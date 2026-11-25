@@ -23,6 +23,8 @@
 #pragma once
 #include "types/base/constants.h"
 #include "types/base/buffer_base.h"
+#include "types/base/buffer_unicode.h"
+#include "types/base/allocator.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -52,6 +54,13 @@ static inline Bool Buffer_createBits(U64 length, Bool value, const Allocator *al
 }
 
 void Buffer_free(Buffer *buf, const Allocator *alloc);
+
+//Makes an owned buffer read only or writable again, see EGuardAccess. Pass the allocator the buffer was allocated with.
+//Only the guard allocator of a Debug run with OXC3_GUARD_ALLOC=1 protects, so this does nothing in Release, for a ref,
+// for an empty buffer or for an allocator without protect.
+//An aligned buffer is unwrapped to its whole block and declines EGuardAccess_NoAccess.
+//A buffer that isn't the whole allocation, such as a slice, is not valid to pass.
+void Buffer_protectDbg(Buffer buf, const Allocator *alloc, EGuardAccess access);
 
 static inline Bool Buffer_createEmptyBytes(U64 length, const Allocator *alloc, Buffer *output, Error *e_rr) {
 	return Buffer_createZeroBits(length >> 61 ? U64_MAX : length << 3, alloc, output, e_rr);
@@ -94,19 +103,7 @@ Bool Buffer_resize(
 
 Bool Buffer_combine(const Buffer *a, const Buffer *b, const Allocator *alloc, Buffer *output, Error *e_rr);
 
-//UTF-8 helpers
-
-typedef U32 UnicodeCodePoint;
-
-typedef struct UnicodeCodePointInfo {
-	U8 chars, bytes, padding[2];
-	UnicodeCodePoint index;
-} UnicodeCodePointInfo;
-
-Bool Buffer_readAsUTF8(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
-Bool Buffer_writeAsUTF8(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
-Bool Buffer_readAsUTF16(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
-Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
+//Unicode detection
 
 //If the threshold (%) is met, it is identified as (mostly) unicode.
 //If isUTF16 is set, it will try to find 2-byte width encoding (UTF16),
@@ -149,14 +146,8 @@ static inline U32 Buffer_crc32c(const Buffer buf) {
 	return Buffer_crc32cChained(buf, 0);
 }
 
-//Fowler-Noll-Vo-1A 64-bit (fast non HW accelerated hashes)
-
-static const U64 Buffer_fnv1a64Offset = 0xCBF29CE484222325;
-static const U64 Buffer_fnv1a64Prime = 0x00000100000001B3;
-
-static inline U64 Buffer_fnv1a64Single(U64 a, U64 hash) {
-	return (a ^ hash) * Buffer_fnv1a64Prime;
-}
+//Fowler-Noll-Vo-1A 64-bit (fast non HW accelerated hashes), its step and constants are Buffer_fnv1a64Single,
+// Buffer_fnv1a64Offset and Buffer_fnv1a64Prime
 
 U64 Buffer_fnv1a64(const Buffer buf, U64 hash);        //Put hash as Buffer_fnv1a64Offset if none
 

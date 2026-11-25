@@ -62,6 +62,13 @@ typedef struct CompilerInterfaces {
 	IHLSLReflector *reflector;
 } CompilerInterfaces;
 
+//The extra compiler flag a vendor's binary needs, if any.
+//AMD's shader intrinsics (AGS) only work with strictness on, as well as optimized (-O3 is always passed).
+
+static const C8 *Compiler_getVendorFlag(ESHVendor vendor, EGfxBinaryType outputType) {
+	return vendor == ESHVendor_AMD && outputType == EGfxBinaryType_DXIL ? "-Ges" : NULL;
+}
+
 Bool Compiler_compile(
 	const Compiler *comp,
 	const CompilerSettings *settings,
@@ -115,12 +122,8 @@ Bool Compiler_compile(
 			if ((toCompile->extensions >> i) & 1)
 				lastExtension = i + 1;
 
-		Bool isRt = !!(toCompile->extensions & ESHExtension_RayQuery);
-
-		if(settings->isRt) {
+		if(settings->isRt)
 			gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-D__OXC_EXT_RAYTRACING", alloc, e_rr));
-			isRt = true;
-		}
 
 		//keep-all keeps unused resources bound and reflected (D3D_SIF_UNUSED); reserve-all only reserves their slots.
 		gotoIfError3(clean, Compiler_registerArgCStr(
@@ -138,7 +141,32 @@ Bool Compiler_compile(
 			gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-Qkeep_reflect_in_dxil", alloc, e_rr));
 
 		gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-D__OXC", alloc, e_rr));
-		gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-Zpc", alloc, e_rr));
+
+		//__OXC_VENDOR_<X> foreach vendor of a binary restricted to some vendors, and none for a binary for any vendor.
+		//The flags of a vendor come with its macro, or with its path in a DXIL compile that links the vendor as a uniform.
+
+		{
+			const U16 allVendors = ESHVendor_allMask(ESHVendor_Count);
+			const U16 restricted = (settings->vendorMask & allVendors) == allVendors ? 0 : settings->vendorMask & allVendors;
+			const U16 flagged = restricted | (settings->dxilVendors & allVendors);
+
+			for(U32 i = 0; i < ESHVendor_Count; ++i) {
+
+				if((restricted >> i) & 1) {
+					gotoIfError3(clean, CharString_format(alloc, &tempStr, e_rr, "-D__OXC_VENDOR_%s", ESHVendor_names[i]));
+					gotoIfError3(clean, Compiler_registerArgStr(&stringsUTF8, tempStr, alloc, e_rr));
+					tempStr = CharString_createNull();
+				}
+
+				const C8 *flag = ((flagged >> i) & 1) ? Compiler_getVendorFlag((ESHVendor) i, settings->outputType) : NULL;
+
+				if(flag)
+					gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, flag, alloc, e_rr));
+			}
+		}
+
+		//Row major packing: a C F32x4x4 uploads as is into a cbuffer, a struct or a structured buffer and is used as mul(v, M).
+		gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-Zpr", alloc, e_rr));
 		gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-O3", alloc, e_rr));
 
 		gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-HV", alloc, e_rr));
@@ -168,6 +196,9 @@ Bool Compiler_compile(
 			gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-spirv", alloc, e_rr));
 			gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-fvk-use-dx-layout", alloc, e_rr));
 
+			//Raw buffer matrices (a ByteAddressBuffer Load<float4x4>) read row major on SPIRV as on DXIL.
+			gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-fspv-use-legacy-buffer-matrix-order", alloc, e_rr));
+
 			//The SPIRV backend drops unused bindings regardless of the unused-resource-bindings mode, so preserve them too
 
 			if(settings->keepUnusedRegisters)
@@ -182,11 +213,6 @@ Bool Compiler_compile(
 			if(toCompile->extensions & ESHExtension_UnsafeExperimentExecution)
 				gotoIfError3(clean, Compiler_registerArgCStr(&stringsUTF8, "-Vd", alloc, e_rr));
 
-			ESHExtension vk13 = (ESHExtension) (
-				ESHExtension_CoopVec | ESHExtension_CoopMat | ESHExtension_CoopFP8 | ESHExtension_CoopVecTraining
-			);
-
-			Bool isCoop = !!(toCompile->extensions & vk13);
 			Bool isMeshTask =
 				settings->isMeshTask ||
 				toCompile->stageType == EGfxPipelineStage_MeshExt ||
@@ -194,9 +220,7 @@ Bool Compiler_compile(
 
 			const C8 *targetEnvArg;
 
-			Bool isDescriptorHeap = !!(toCompile->extensions & ESHExtension_DescriptorHeap);
-
-			switch(Compiler_requiredSpirvVersion(isRt, isCoop, isMeshTask, isDescriptorHeap)) {
+			switch(Compiler_requiredSpirvVersion(toCompile->extensions, settings->isRt, isMeshTask)) {
 				case ESpirvVersion_1_6:    targetEnvArg = "-fspv-target-env=vulkan1.3";          break;    //SPIR-V 1.6
 				case ESpirvVersion_1_4:    targetEnvArg = "-fspv-target-env=vulkan1.1spirv1.4";  break;    //SPIR-V 1.4
 				default:                   targetEnvArg = "-fspv-target-env=vulkan1.1";          break;    //SPIR-V 1.3

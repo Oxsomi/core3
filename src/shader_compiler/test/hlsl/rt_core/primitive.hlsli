@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -38,7 +38,7 @@ struct Sphere {
 
 		//Fix to increase sphere precision.
 		//Check raytracing gems I: Chapter 7
-		// (https://www.realtimerendering.com/raytracinggems/unofficial_RayTracingGems_v1.4.pdf#0004286892.INDD%3AAnchor%2018%3A18)
+		// (https://www.realtimerendering.com/raytracinggems/unofficial_RayTracingGems_v1.4.pdf)
 		//and https://iquilezles.org/articles/intersectors/
 
 		F32x3 dif = ray.Origin - pos;

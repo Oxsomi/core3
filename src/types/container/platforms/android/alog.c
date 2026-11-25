@@ -21,7 +21,6 @@
 //types/container/platforms/android/alog.c
 
 #include "types/container/log.h"
-#include "types/base/thread.h"
 #include "types/base/string_base.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
@@ -30,39 +29,6 @@
 
 #include <unwind.h>
 #include <dlfcn.h>
-#include <android/log.h>
-
-void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const CharString *arg) {
-
-	(void) alloc;
-
-	if(lvl >= ELogLevel_Count)
-		return;
-
-	//[<thread>]: <ourStuff><\n if enabled>
-
-	int androidLvl;
-
-	switch(lvl) {
-		default:                        androidLvl = ANDROID_LOG_DEBUG;     break;
-		case ELogLevel_Performance:     androidLvl = ANDROID_LOG_INFO;      break;
-		case ELogLevel_Warn:            androidLvl = ANDROID_LOG_WARN;      break;
-		case ELogLevel_Error:           androidLvl = ANDROID_LOG_ERROR;     break;
-	}
-	
-	U64 thread = Thread_getId();
-	const C8 *newLine = options & ELogOptions_NewLine ? "\n" : "";
-
-	if(options & ELogOptions_Thread)
-		__android_log_print(
-			androidLvl, "OxC3", "[%"PRIu64"]: %.*s%s",
-			thread, !arg ? 0 : (int) CharString_length(*arg), !arg ? "" : arg->ptr, newLine
-		);
-
-	else __android_log_print(
-		androidLvl, "OxC3", "%.*s%s", !arg ? 0 : (int) CharString_length(*arg), !arg ? "" : arg->ptr, newLine
-	);
-}
 
 void Log_printCapturedStackTraceCustom(
 	const Allocator *alloc,

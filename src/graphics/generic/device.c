@@ -25,6 +25,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
+#include "graphics/generic/command_list_internal.h"
 #include "types/container/memory_stream.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/interface.h"
@@ -1025,7 +1026,7 @@ Bool GraphicsDeviceRef_create(
 	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 	alloc = instance->alloc;
 
-	gotoIfError3(clean, RefPtr_create(&instance->types.device, deviceRef, e_rr));
+	gotoIfError3(clean, RefPtr_create(&instance->types->device, deviceRef, e_rr));
 	allocated = true;
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(*deviceRef);
@@ -1631,6 +1632,9 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 
 	if(extensions2 & ESHExtension2_IntegerDot4x8)           features2 |= EGraphicsFeatures2_IntegerDot4x8;
 
+	if(extensions2 & ESHExtension2_ShaderClockSubgroup)     features2 |= EGraphicsFeatures2_ShaderClockSubgroup;
+	if(extensions2 & ESHExtension2_ShaderClockDevice)       features2 |= EGraphicsFeatures2_ShaderClockDevice;
+
 	if(extensions & ESHExtension_F64)                       dataTypes |= EGraphicsDataTypes_F64;
 	if(extensions & ESHExtension_I64)                       dataTypes |= EGraphicsDataTypes_I64;
 
@@ -1659,9 +1663,8 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 		GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Direct3D12 ?
 		EGfxBinaryType_DXIL : EGfxBinaryType_SPIRV;
 
-	//An unsafe experiment runs only on a device made to take one, and there its author vouches for what it
-	// declares, so its features are not held against the device.
-	//What is not a matter of support stays checked: the bindless layout, the vendor and a blob for this api.
+	//An unsafe experiment runs only on a device made to take one, and its author vouches for what it declares, so its
+	// features, features2 and dataTypes are not held against the device. Everything else stays checked.
 
 	const Bool isUnsafe = !!(declared & ESHExtension_UnsafeExperimentExecution);
 
@@ -1730,10 +1733,36 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 			retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() DXIL binary is missing"));
 	}
 
-	//Check for SPIRV
+	//Check for SPIRV and its version, which the device has to accept as D3D12 has to the shader model
 
-	else if(!Buffer_length(bin->binaries[EGfxBinaryType_SPIRV]))
-		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() SPIRV binary is missing"));
+	else {
+
+		if(!Buffer_length(bin->binaries[EGfxBinaryType_SPIRV]))
+			retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() SPIRV binary is missing"));
+
+		//SHFile_addBinary only stores versions in range, but a binary info can be built without it
+
+		if(bin->spirvVersion < OISH_SPIRV_VERSION_MIN || bin->spirvVersion > OISH_SPIRV_VERSION_MAX)
+			retError(clean, Error_invalidState(
+				0, "GraphicsDeviceRef_checkShaderFeatures() the binary's SPIR-V version is unknown or out of range"
+			));
+
+		EVkGraphicsFeatures spirvFeature = 0;
+
+		if(bin->spirvVersion > OISH_SPIRV_VERSION(1, 5))
+			spirvFeature = EVkGraphicsFeatures_Spirv1_6;
+
+		else if(bin->spirvVersion > OISH_SPIRV_VERSION(1, 4))
+			spirvFeature = EVkGraphicsFeatures_Spirv1_5;
+
+		else if(bin->spirvVersion > OISH_SPIRV_VERSION(1, 3))
+			spirvFeature = EVkGraphicsFeatures_Spirv1_4;
+
+		if((device->info.capabilities.flags.featuresExt & (U32) spirvFeature) != (U32) spirvFeature)
+			retError(clean, Error_invalidState(
+				0, "GraphicsDeviceRef_checkShaderFeatures() the device doesn't accept the binary's SPIR-V version"
+			));
+	}
 
 	//A wave size outside the device's range is refused here rather than by the pipeline, as D3D12 would refuse it.
 	//It counts for an unsafe experiment too, since it is no feature the author could vouch for.
@@ -1823,6 +1852,13 @@ Bool GraphicsDeviceRef_removePending(GraphicsDeviceRef *deviceRef, RefPtr *resou
 
 	if(!supported || !pendingList)
 		return false;
+
+	//Its queued upload never happens, and the resource's own lock is already held by the free that got us here.
+
+	if(type == EGraphicsTypeId_DeviceBuffer)
+		GraphicsDevice_unqueue(&device->pendingBytes, &DeviceBufferRef_ptr(resource)->queuedBytes);
+
+	else GraphicsDevice_unqueue(&device->pendingBytes, &DeviceTextureRef_ptr(resource)->queuedBytes);
 
 	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
 
@@ -1995,12 +2031,16 @@ Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *comma
 
 		switch(type) {
 
+			//Recorded, so no longer queued; the submit holds the resource's lock.
+
 			case EGraphicsTypeId_DeviceBuffer:
 				gotoIfError3(clean, DeviceBufferRef_flushExt(commandBuffer, deviceRef, pending, e_rr));
+				GraphicsDevice_unqueue(&device->pendingBytes, &DeviceBufferRef_ptr(pending)->queuedBytes);
 				break;
 
 			case EGraphicsTypeId_DeviceTexture:
 				gotoIfError3(clean, DeviceTextureRef_flushExt(commandBuffer, deviceRef, pending, e_rr));
+				GraphicsDevice_unqueue(&device->pendingBytes, &DeviceTextureRef_ptr(pending)->queuedBytes);
 				break;
 
 			default:
@@ -2812,10 +2852,18 @@ Bool GraphicsDeviceRef_submitCommands(
 
 		lockPtr = NULL;
 
-		if(cmd->state != ECommandListState_Closed)
-			retError(clean, Error_invalidParameter(
-				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
-			));
+		if(cmd->state != ECommandListState_Closed) {
+
+			if(CommandList_failure(cmd, e_rr)) {
+				s_uccess = false;
+				goto clean;
+			}
+
+			retError(
+				clean,
+				Error_invalidParameter(1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly")
+			);
+		}
 	}
 
 	for (U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
@@ -2921,6 +2969,11 @@ Bool GraphicsDeviceRef_submitCommands(
 	++device->submitId;
 	frameStarted = true;
 
+	//A submit records from nothing, whatever the one before it left; a flush starts the count over mid submit.
+
+	device->recordedBytes = 0;
+	device->recordedPrimitives = 0;
+
 	//Fill in the per frame globals
 
 	Ns now = Time_now();
@@ -2940,7 +2993,19 @@ Bool GraphicsDeviceRef_submitCommands(
 	//Submit impl should also set the swapchains and process all command lists and swapchains.
 	//This is not present here because the API impl is the one in charge of how it is threaded.
 
-	gotoIfError3(clean, GraphicsDevice_submitCommandsExt(deviceRef, commandLists, swapchains, &data, e_rr));
+	const Bool submitted = GraphicsDevice_submitCommandsExt(deviceRef, commandLists, swapchains, &data, e_rr);
+
+	//A submit that succeeded took the builds its lists queued. One that failed took none, but can have built structures,
+	// which a build recorded in another list then has no work on.
+	//The submit holds every list's lock.
+
+	for (U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j)
+		CommandList_takeBuilds(CommandListRef_ptr(commandLists->ptr[j]), submitted);
+
+	if(!submitted) {
+		s_uccess = false;
+		goto clean;
+	}
 
 	//Add resources from command lists to resources in flight
 
@@ -2967,9 +3032,6 @@ Bool GraphicsDeviceRef_submitCommands(
 
 	if(!device->firstSubmit)
 		device->firstSubmit = device->lastSubmit;
-
-	device->pendingBytes = 0;
-	device->pendingPrimitives = 0;
 
 clean:
 
@@ -3104,6 +3166,32 @@ U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage m
 	return (U64) AtomicI64_store(&device->logFolded[slot], 0);
 }
 
+void GraphicsDevice_unqueue(AtomicI64 *pending, U64 *queued) {
+
+	if(*queued)
+		AtomicI64_sub(pending, (I64) *queued);
+
+	*queued = 0;
+}
+
+GraphicsSubmitBudget GraphicsDeviceRef_submitBudget(GraphicsDeviceRef *deviceRef) {
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		return (GraphicsSubmitBudget) { 0 };
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+
+	const I64 bytes = AtomicI64_load(&device->pendingBytes);
+	const I64 primitives = AtomicI64_load(&device->pendingPrimitives);
+
+	return (GraphicsSubmitBudget) {
+		.pendingBytes = bytes > 0 ? (U64) bytes : 0,
+		.thresholdBytes = device->flushThreshold,
+		.pendingPrimitives = primitives > 0 ? (U64) primitives : 0,
+		.thresholdPrimitives = device->flushThresholdPrimitives
+	};
+}
+
 //midSubmit is the flush that splits a submit still being recorded: submitId already counts that submit, so it is
 // not complete, and its frame in flight (fifId) keeps what it holds until the submit's own fence proves it done.
 
@@ -3145,8 +3233,8 @@ static Bool GraphicsDeviceRef_waitIntern(GraphicsDeviceRef *deviceRef, Bool midS
 	// after the first flush of a submit would flush again.
 
 	if(midSubmit) {
-		device->pendingBytes = 0;
-		device->pendingPrimitives = 0;
+		device->recordedBytes = 0;
+		device->recordedPrimitives = 0;
 	}
 
 	for (U64 i = 0; i < device->framesInFlight; ++i) {
@@ -3226,7 +3314,7 @@ const Allocator *GraphicsDeviceRef_getAlloc(GraphicsDeviceRef *device) {
 }
 
 const GraphicsObjectTypes *GraphicsDevice_getTypes(const GraphicsDevice *device) {
-	return device ? &GraphicsInstanceRef_ptr(device->instance)->types : NULL;
+	return device ? GraphicsInstanceRef_ptr(device->instance)->types : NULL;
 }
 
 const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device) {

@@ -1,0 +1,26 @@
+name: Windows ARM64 Vulkan static (guard allocator)
+
+# Nightly companion to the sanitizer jobs, for the one configuration they cannot cover: no sanitizer runtime
+# exists for Windows ARM64. The Debug suites run with OXC3_GUARD_ALLOC=1 instead, so an overrun or a use after
+# free faults at the access and the suite names its module and last assert. Release has no guard mode and is
+# the per push job's.
+
+# The nightly workflow starts this each night with the rest of the round.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      name: Windows ARM64 Vulkan static (guard allocator)
+      runner: windows-11-arm
+      os: windows
+      build_flags: '-o forceVulkan=True -o cliGraphics=False'
+      python_cmd: python
+      setup_python: true
+      python_version: '3.13'
+      guard_alloc: true
+      hook_name: Windows-arm64-vk-static-guard
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}

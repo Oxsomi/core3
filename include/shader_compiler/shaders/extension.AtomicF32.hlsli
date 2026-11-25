@@ -25,6 +25,8 @@
 //The declaration is unconditional (not under #ifdef __spirv__): the vk:: attributes are no-ops off SPIRV, and it
 //must still be visible during the (non-SPIRV) reflection pass so a shader body that calls it parses.
 
+#pragma once
+
 //The oxc:: type names and the memory scope/semantics constants both live in types.hlsli
 #include "@types.hlsli"
 

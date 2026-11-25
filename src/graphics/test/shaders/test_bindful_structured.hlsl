@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //Structured buffers address by ELEMENT, not by byte, so the descriptor carries a stride the table validates

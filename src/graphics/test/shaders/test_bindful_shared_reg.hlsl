@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //One register read by BOTH stages, which is the only way to produce a binding whose visibility is a union

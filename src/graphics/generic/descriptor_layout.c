@@ -25,6 +25,7 @@
 #include "graphics/generic/descriptor_layout.h"
 #include "formats/oiPL/pl_file.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "formats/oiSH/sh_file.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/string.h"
@@ -333,12 +334,12 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 					3, 0, "DescriptorLayoutInfo_detect() detected mismatching register names with same binding"
 				));
 
-			//Find visibility; e.g. by checking if it's unused and by finding all entries
+			//Visible to the stage of the entry the register was reflected from, if that entry uses it
 
 			U32 visibility = 0;
 
 			if ((reg->reg.isUsedFlag >> binaryType) & 1)
-				visibility |= (U32) 1 << binary->entries.ptr[i].stage;
+				visibility |= (U32) 1 << entryInfo->stage;
 
 			//Unique register, create another
 
@@ -949,6 +950,12 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 	}
 
 	gotoIfError3(clean, GraphicsDeviceRef_createDescriptorLayoutExt(dev, layout, name, e_rr));
+
+	//Every draw validation reads these and nothing writes them from here on, so a stray write faults at the writer
+
+	ListDescriptorBinding_protectDbg(layout->info.bindings, alloc, EGuardAccess_Read);
+	ListU16_protectDbg(layout->bindlessTypeToBinding, alloc, EGuardAccess_Read);
+	ListU8_protectDbg(layout->bindingToBindlessType, alloc, EGuardAccess_Read);
 
 clean:
 

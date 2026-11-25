@@ -173,16 +173,22 @@ void Test_SHFileRoundTripBinaryExtensions(Test *t) {
 	Test_assert(t, "addEntry", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
 
 	Test_assert(t, "round-trip", roundTrip(&sh, t->alloc, &msType, &rt, &t->err));
+	Test_assert(t, "1 binary", rt.binaries.length == 1);
 
-	Test_assert(t, "F64 preserved", (rt.binaries.ptr[0].identifier.extensions & ESHExtension_F64) != 0);
-	Test_assert(t, "I64 preserved", (rt.binaries.ptr[0].identifier.extensions & ESHExtension_I64) != 0);
+	if (rt.binaries.length == 1) {
 
-	Test_assert(
-		t, "extensions2 preserved",
-		rt.binaries.ptr[0].identifier.extensions2 == (ESHExtension2_ExperimentTier1 | ESHExtension2_ExperimentTier2)
-	);
+		Test_assert(t, "F64 preserved", (rt.binaries.ptr[0].identifier.extensions & ESHExtension_F64) != 0);
+		Test_assert(t, "I64 preserved", (rt.binaries.ptr[0].identifier.extensions & ESHExtension_I64) != 0);
 
-	Test_assert(t, "dormantExtensions2 preserved", rt.binaries.ptr[0].dormantExtensions2 == ESHExtension2_ExperimentTier2);
+		Test_assert(
+			t, "extensions2 preserved",
+			rt.binaries.ptr[0].identifier.extensions2 == (ESHExtension2_ExperimentTier1 | ESHExtension2_ExperimentTier2)
+		);
+
+		Test_assert(
+			t, "dormantExtensions2 preserved", rt.binaries.ptr[0].dormantExtensions2 == ESHExtension2_ExperimentTier2
+		);
+	}
 
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&rt, t->alloc);
@@ -255,8 +261,8 @@ void Test_SHFileReadExtension2Count(Test *t) {
 	SHFile_free(&sh, t->alloc);
 }
 
-//A writer whose ESHExtension2_Count was 2 couldn't have reflected IntegerDot4x8, so the reader marks it dormant.
-//The count is patched in place and the header's hash, which covers it, is recomputed.
+//The reader marks extensions the writer couldn't have reflected dormant: a count of 2 lacks IntegerDot4x8, 3 the subgroup
+// shader clock, 4 its device scope.
 
 void Test_SHFileReadAutoDormant2(Test *t) {
 
@@ -291,35 +297,47 @@ void Test_SHFileReadAutoDormant2(Test *t) {
 	const U64 countAt = sizeof(U32) + offsetof(SHHeader, extension2Count);
 	const U64 hashAt = sizeof(U32) + offsetof(SHHeader, hash);
 	const U64 hashFrom = sizeof(U32) + offsetof(SHHeader, uniqueDefines);
-	const U16 counts[2] = { ESHExtension2_Count, 2 };
+	const U16 counts[4] = { ESHExtension2_Count, 4, 3, 2 };
+	const ESHExtension2 afterDot = (ESHExtension2)(ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice);
 
-	for(U8 i = 0; i < 2 && writeOff > countAt + sizeof(U16) && writeOff <= Buffer_length(bytes); ++i) {
+	if(Test_assert(t, "written past the count", writeOff > countAt + sizeof(U16) && writeOff <= Buffer_length(bytes)))
+		for(U8 i = 0; i < 4; ++i) {
 
-		const Buffer count = Buffer_createRefConst(&counts[i], sizeof(U16));
-		Buffer_memcpy(Buffer_createRef(bytes.ptrNonConst + countAt, sizeof(U16)), count);
+			const Buffer count = Buffer_createRefConst(&counts[i], sizeof(U16));
+			Buffer_memcpy(Buffer_createRef(bytes.ptrNonConst + countAt, sizeof(U16)), count);
 
-		const U32 hash = Buffer_crc32c(Buffer_createRefConst(bytes.ptr + hashFrom, writeOff - hashFrom));
-		Buffer_memcpy(Buffer_createRef(bytes.ptrNonConst + hashAt, sizeof(U32)), Buffer_createRefConst(&hash, sizeof(U32)));
+			const U32 hash = Buffer_crc32c(Buffer_createRefConst(bytes.ptr + hashFrom, writeOff - hashFrom));
+			Buffer_memcpy(Buffer_createRef(bytes.ptrNonConst + hashAt, sizeof(U32)), Buffer_createRefConst(&hash, sizeof(U32)));
 
-		SHFile rt = (SHFile) { 0 };
-		MemoryStreamRef *in = NULL;
-		U64 readOff = 0;
-		Buffer region = Buffer_createRefFromBuffer(bytes, true);
+			SHFile rt = (SHFile) { 0 };
+			MemoryStreamRef *in = NULL;
+			U64 readOff = 0;
+			Buffer region = Buffer_createRefFromBuffer(bytes, true);
 
-		const Bool read =
-			MemoryStream_createFromBuffer(&region, EMemoryStreamFlags_None, &msType, &in, &t->err) &&
-			SHFile_read((StreamRef*) in, &readOff, false, t->alloc, &rt, &t->err) && rt.binaries.length == 1;
+			const Bool read =
+				MemoryStream_createFromBuffer(&region, EMemoryStreamFlags_None, &msType, &in, &t->err) &&
+				SHFile_read((StreamRef*) in, &readOff, false, t->alloc, &rt, &t->err) && rt.binaries.length == 1;
 
-		const ESHExtension2 dormant = read ? rt.binaries.ptr[0].dormantExtensions2 : ESHExtension2_None;
+			const ESHExtension2 dormant = read ? rt.binaries.ptr[0].dormantExtensions2 : ESHExtension2_None;
 
-		if(!i)
-			Test_assert(t, "own count reads as written", read && !dormant);
+			if(!i)
+				Test_assert(t, "own count reads as written", read && !dormant);
 
-		else Test_assert(t, "count 2 reads IntegerDot4x8 dormant", read && (dormant & ESHExtension2_IntegerDot4x8));
+			else if(i == 1)
+				Test_assert(t, "count 4 reads ShaderClockDevice dormant",
+					read && (dormant & ESHExtension2_ShaderClockDevice) && !(dormant & ESHExtension2_ShaderClockSubgroup)
+				);
 
-		RefPtr_dec(&in);
-		SHFile_free(&rt, t->alloc);
-	}
+			else if(i == 2)
+				Test_assert(t, "count 3 reads both ShaderClock scopes dormant",
+					read && (dormant & afterDot) == afterDot && !(dormant & ESHExtension2_IntegerDot4x8)
+				);
+
+			else Test_assert(t, "count 2 reads IntegerDot4x8 dormant", read && (dormant & ESHExtension2_IntegerDot4x8));
+
+			RefPtr_dec(&in);
+			SHFile_free(&rt, t->alloc);
+		}
 
 	RefPtr_dec(&ms);
 	Buffer_free(&bytes, t->alloc);
@@ -347,10 +365,13 @@ void Test_SHFileRoundTripComputeGroupSize(Test *t) {
 	Test_assert(t, "addEntry", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
 
 	Test_assert(t, "round-trip", roundTrip(&sh, t->alloc, &msType, &rt, &t->err));
+	Test_assert(t, "1 entry", rt.entries.length == 1);
 
-	Test_assert(t, "groupX preserved", rt.entries.ptr[0].groupX == 16);
-	Test_assert(t, "groupY preserved", rt.entries.ptr[0].groupY == 8);
-	Test_assert(t, "groupZ preserved", rt.entries.ptr[0].groupZ == 2);
+	if (rt.entries.length == 1) {
+		Test_assert(t, "groupX preserved", rt.entries.ptr[0].groupX == 16);
+		Test_assert(t, "groupY preserved", rt.entries.ptr[0].groupY == 8);
+		Test_assert(t, "groupZ preserved", rt.entries.ptr[0].groupZ == 2);
+	}
 
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&rt, t->alloc);
@@ -461,11 +482,13 @@ void Test_SHFileRoundTripMultipleBinaries(Test *t) {
 	Test_assert(t, "3 binaries rt", rt.binaries.length == 3);
 	Test_assert(t, "3 entries rt",  rt.entries.length  == 3);
 
-	for(U64 i = 0; i < rt.binaries.length; ++i)
-		Test_assert(t, "Binary contents", SHBinaryInfo_equalsExact(&rt.binaries.ptr[i], &copyBin[i]));
+	if (rt.binaries.length == 3)
+		for(U64 i = 0; i < 3; ++i)
+			Test_assert(t, "Binary contents", SHBinaryInfo_equalsExact(&rt.binaries.ptr[i], &copyBin[i]));
 
-	for(U64 i = 0; i < rt.entries.length; ++i)
-		Test_assert(t, "Entry contents", SHEntry_equals(&rt.entries.ptr[i], &copy[i]));
+	if (rt.entries.length == 3)
+		for(U64 i = 0; i < 3; ++i)
+			Test_assert(t, "Entry contents", SHEntry_equals(&rt.entries.ptr[i], &copy[i]));
 
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&rt, t->alloc);

@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //An append buffer carries a counter resource alongside the data, which is a descriptor shape of its own:

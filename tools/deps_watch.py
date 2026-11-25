@@ -153,10 +153,21 @@ def nugetPins(root):
 	with open(path) as f:
 		text = f.read()
 
+	# A package can be pinned once per release line (the Agility SDK's two cores), so a pin is named by its line too.
+
 	return [
-		{ "kind": "nuget", "id": package, "pin": version, "home": f"https://www.nuget.org/packages/{package}" }
+		{
+			"kind": "nuget", "id": package, "line": nugetLine(version), "name": f"{package} ({nugetLine(version)})",
+			"pin": version, "home": f"https://www.nuget.org/packages/{package}"
+		}
 		for package, version in re.findall(r'nuget\.org/api/v2/package/([^/"]+)/([^/"]+)"', text)
 	]
+
+def nugetLine(version):
+	return "preview" if "-" in version else "stable"
+
+def stateKey(dep):
+	return f"{dep['kind']}:{dep['id']}" + (f":{dep['line']}" if dep.get("line") else "")
 
 def waylandPins(root):
 
@@ -232,6 +243,12 @@ def watchGit(dep, token):
 def watchNuget(dep):
 
 	versions = fetch(f"https://api.nuget.org/v3-flatcontainer/{dep['id'].lower()}/index.json")["versions"]
+
+	# A stable pin is only behind stable releases.
+
+	if dep["line"] == "stable":
+		versions = [v for v in versions if nugetLine(v) == "stable"]
+
 	pin = dep["pin"].lower()
 	newer = versions[versions.index(pin) + 1:] if pin in versions else versions[-3:]
 
@@ -348,7 +365,7 @@ def describeVersions(dep, now, before, everything, url):
 	lines.append("Newer: " + ", ".join(f"`{v}`" for v in now["newer"][-12:]))
 
 	return {
-		"title": clip(dep["id"], 256), "url": url,
+		"title": clip(dep.get("name", dep["id"]), 256), "url": url,
 		"description": clip("\n".join(lines), CHARS_PER_DESCRIPTION), "color": COLOR_MOVED
 	}
 
@@ -472,7 +489,7 @@ def main():
 	for dep in gitPins(args.root, args.conandata) + nugetPins(args.root) + waylandPins(args.root):
 
 		dep["branch"] = branches.get(dep["id"])
-		key = f"{dep['kind']}:{dep['id']}"
+		key = stateKey(dep)
 		before = deps.get(key)
 
 		# A query that fails is reported and leaves its state as it was, so the change it missed comes next time.
@@ -503,7 +520,7 @@ def main():
 
 			failed += 1
 			embed = {
-				"title": clip(f"{dep['id']}: query failed", 256), "url": dep["home"],
+				"title": clip(f"{dep.get('name', dep['id'])}: query failed", 256), "url": dep["home"],
 				"description": clip(f"{type(e).__name__}: {e}", CHARS_PER_DESCRIPTION), "color": COLOR_FAILED
 			}
 

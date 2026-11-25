@@ -170,6 +170,13 @@ U8 SHEntryRuntime_getSupportedBinaryTypes(const SHEntryRuntime *runtime);
 //= (the [[oxc::binary(...)]] annotation, or all backends if unset) AND SHEntryRuntime_getSupportedBinaryTypes.
 U8 SHEntryRuntime_getBinaryTypes(const SHEntryRuntime *runtime);
 
+//An entrypoint using an ESHExtension2_VendorDxil extension has no generic DXIL binary, only one per vendor.
+Bool SHEntryRuntime_hasVendorDxil(const SHEntryRuntime *runtime);
+
+//The vendors (vendorMask bitset) that get DXIL for a vendor specific entrypoint: those with a path for every such
+// extension it uses, limited to the entrypoint's [[oxc::vendor(...)]].
+U16 SHEntryRuntime_getDxilVendors(const SHEntryRuntime *runtime);
+
 U32 SHEntryRuntime_getCombinations(const SHEntryRuntime *runtime);             //How many binaries are stored (compile + link)
 U32 SHEntryRuntime_getCombinationsCompiled(const SHEntryRuntime *runtime);     //How many binaries are compiled
 

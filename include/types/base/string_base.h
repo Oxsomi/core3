@@ -24,6 +24,8 @@
 #include "types/base/buffer_base.h"
 #include "types/base/constants.h"
 #include "types/base/c8.h"
+#include "types/base/platform_types.h"
+#include <stdarg.h>
 
 #ifdef __cplusplus
 	extern "C" {
@@ -245,6 +247,29 @@ static inline Bool CharString_clear(CharString *str) {
 static inline CharString CharString_newLine() {            //Always \n since all OSes can handle that nowadays
 	return CharString_createRefCStrConst("\n");
 }
+
+//Converts UTF16 to UTF8 into dst without allocating.
+//ptr is read up to limit units or its null terminator, U64_MAX being as far as the terminator.
+//result is a null terminated ref to the start of dst, which needs a byte for the terminator.
+//A string that doesn't fit is cut at the last code point that does, which isn't an error.
+//An unpaired surrogate fails like Buffer_readAsUTF16, but result still holds what came before it.
+//result is null when the call fails before converting.
+
+Bool CharString_createFromUTF16Fixed(const U16 *ptr, U64 limit, Buffer dst, CharString *result, Error *e_rr);
+
+//Formats into dst without allocating, such as a stack array through Buffer_createRef. This is the one place that formats.
+//result is a null terminated ref to the start of dst, which needs a byte for the terminator.
+//A result that doesn't fit is cut at the last whole UTF-8 code point that does, which isn't an error.
+//needed gets the length of the whole result without its terminator, so needed >= Buffer_length(dst) means it was cut.
+//An empty dst only measures. result and needed may be NULL.
+//It fails if format can't be formatted, leaving an empty string in dst.
+//NEVER pass user generated content as the format; use "%.*s" with length + ptr instead.
+
+Bool CharString_formatVariadicFixed(Buffer dst, CharString *result, U64 *needed, Error *e_rr, const C8 *format, va_list args);
+
+Bool CharString_formatFixed(
+	Buffer dst, CharString *result, U64 *needed, Error *e_rr, const C8 *format, ...
+) OXC3_PRINTF_FORMAT(5, 6);
 
 #ifdef __cplusplus
 	}

@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 #include "@indirect.hlsli"
 

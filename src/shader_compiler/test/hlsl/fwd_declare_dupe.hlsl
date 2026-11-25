@@ -1,5 +1,24 @@
-struct PSInput
-{
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
+*
+*  This program is free software: you can redistribute it and/or modify
+*  it under the terms of the GNU General Public License as published by
+*  the Free Software Foundation, either version 3 of the License, or
+*  (at your option) any later version.
+*
+*  This program is distributed in the hope that it will be useful,
+*  but WITHOUT ANY WARRANTY; without even the implied warranty of
+*  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+*  GNU General Public License for more details.
+*
+*  You should have received a copy of the GNU General Public License
+*  along with this program. If not, see https://github.com/Oxsomi/core3/blob/main/LICENSE.
+*  Be aware that GPL3 requires closed source products to be GPL3 too if released to the public.
+*  To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
+*  This is called dual licensing.
+*/
+
+struct PSInput {
 	float4 color : COLOR;
 };
 
@@ -8,11 +27,11 @@ struct Test;
 
 struct A {
 	float a;
-	float t(Test t);  
+	float t(Test t);
 };
 
 struct Test {
-	float a;  
+	float a;
 };
 
 float A::t(Test t) {
@@ -22,14 +41,12 @@ float A::t(Test t) {
 float4 test();
 float4 test();
 
-float4 test()
-{
-    return 0.xxxx;
+float4 test() {
+	return 0.xxxx;
 }
 
 [[oxc::stage("pixel")]]
-float4 PSMain(PSInput input) : SV_TARGET
-{
+float4 PSMain(PSInput input) : SV_TARGET {
 	A a;
 	Test t;
 	return input.color * a.t(t);

@@ -33,7 +33,7 @@
 //Reserved memory for error printing.
 //A small static pool so logging (and thus error reporting) still works when the normal allocator is failing
 // (e.g. the process is out of memory); the pool is reset before each fallback print.
-//32KiB fits a long message, its UTF16 conversion for the console and a symbolicated stack trace.
+//32KiB fits a long message and a symbolicated stack trace.
 
 static U8 Log_reservedMem[32768];
 static U64 Log_reservedOff = 0;
@@ -83,6 +83,11 @@ static const Allocator Log_reservedAllocator = {
 	.alloc = Log_reservedAlloc,
 	.free = Log_reservedFree
 };
+
+void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const CharString *arg) {
+	(void) alloc;
+	Log_write(lvl, options, arg ? *arg : CharString_createNull());
+}
 
 void Log_printCapturedStackTrace(const Allocator *alloc, const StackTrace stackTrace, ELogLevel lvl, ELogOptions options) {
 	Log_printCapturedStackTraceCustom(alloc, (const void**) stackTrace, STACKTRACE_SIZE, lvl, options);

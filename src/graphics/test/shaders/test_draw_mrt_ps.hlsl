@@ -43,7 +43,6 @@ struct MRTOutput {
 [[oxc::model("6.6")]]
 [shader("pixel")]
 MRTOutput mainMrt(float4 pos : SV_POSITION) {
-
 	MRTOutput o;
 	o.a = float4(1, 102.0 / 255, 51.0 / 255, 1);        //0xFF3366FF once packed
 	o.b = float4(0, 204.0 / 255, 0, 1);                 //0xFF00CC00

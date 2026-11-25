@@ -22,14 +22,24 @@
 
 #include "types/test/test.h"
 #include "test_types_base_shared.h"
+#include <stdlib.h>
 
 OXC3_TEST_MAIN(types_base) {
+
+	//The guard allocator's fatal path ends the process, so its own ctest entry runs the suite in this mode.
+	//It is read before any module, which keeps the test library's crash report out of the way.
+
+	const C8 *guardFatal = getenv("OXC3_TEST_GUARD_FATAL");
+
+	if(guardFatal && guardFatal[0] == '1')
+		return Test_guardAllocFatal();
 
 	Test t = (Test) { 0 };
 
 	Test_time(&t);
 	Test_typeId(&t);
 	Test_endianness(&t);
+	Test_cpuFeatures(&t);
 
 	Test_fixedPoint(&t);
 	Test_mathi(&t);
@@ -38,10 +48,16 @@ OXC3_TEST_MAIN(types_base) {
 	Test_mathd(&t);
 
 	Test_buffer(&t);
+	Test_unicode(&t);
+	Test_error(&t);
+	Test_log(&t);
+	Test_guardAlloc(&t);
+	Test_guardProtect(&t);
 	Test_lockHpp(&t);
 	Test_thread(&t);
 
 	Test_baseString(&t);
+	Test_stringFormat(&t);
 	Test_stringMut(&t);
 	Test_stringRead(&t);
 	Test_stringToken(&t);

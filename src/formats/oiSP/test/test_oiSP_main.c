@@ -151,6 +151,9 @@ void Test_SPFileRoundTrip(Test *t) {
 	Test_assert(t, "sameHash", read.hash == sp.hash);
 	Test_assert(t, "sameAssumed", SPFile_assumedCount(&read, 0) == assumedBefore);
 
+	if(read.pipelines.length != 1 || read.stages.length != 2)
+		goto clean;
+
 	const SPPipelineBase pipeline = read.pipelines.ptr[0];
 
 	Test_assert(t, "isGraphics", pipeline.type == (U8) ESPPipelineType_Graphics);
@@ -172,12 +175,15 @@ void Test_SPFileRoundTrip(Test *t) {
 
 	//The stage's shader name and entrypoint are what let a loader resolve it again.
 
+	if(pipeline.stageStart >= read.stages.length)
+		goto clean;
+
 	const SPStage stage0 = read.stages.ptr[pipeline.stageStart];
 
 	Test_assert(t, "shaderNameStored", stage0.shaderFile != U32_MAX);
 	Test_assert(t, "entrypointStored", stage0.entrypoint != U32_MAX);
 
-	if (stage0.shaderFile != U32_MAX && stage0.entrypoint != U32_MAX) {
+	if (stage0.shaderFile < read.names.entryStrings.length && stage0.entrypoint < read.names.entryStrings.length) {
 
 		const CharString file = read.names.entryStrings.ptr[stage0.shaderFile];
 		const CharString entry = read.names.entryStrings.ptr[stage0.entrypoint];
@@ -269,9 +275,13 @@ void Test_SPFileManyPipelines(Test *t) {
 		goto clean;
 
 	Test_assert(t, "threePipelines", read.pipelines.length == 3);
-	Test_assert(t, "computeKept", read.pipelines.ptr[computeId].type == (U8) ESPPipelineType_Compute);
-	Test_assert(t, "graphicsKept", read.pipelines.ptr[gfxId].type == (U8) ESPPipelineType_Graphics);
-	Test_assert(t, "raytracingKept", read.pipelines.ptr[rtId].type == (U8) ESPPipelineType_Raytracing);
+
+	if(computeId < read.pipelines.length && gfxId < read.pipelines.length && rtId < read.pipelines.length) {
+		Test_assert(t, "computeKept", read.pipelines.ptr[computeId].type == (U8) ESPPipelineType_Compute);
+		Test_assert(t, "graphicsKept", read.pipelines.ptr[gfxId].type == (U8) ESPPipelineType_Graphics);
+		Test_assert(t, "raytracingKept", read.pipelines.ptr[rtId].type == (U8) ESPPipelineType_Raytracing);
+	}
+
 	Test_assert(t, "sameHash", read.hash == sp.hash);
 
 clean:
@@ -489,8 +499,8 @@ void Test_SPFileSubFileAndSize(Test *t) {
 	if (Test_assert(t, "subFileRoundTrip", spRoundTrip(t, &sp, true, &archive, &read, &type))) {
 
 		Test_assert(t, "onePipeline", read.pipelines.length == 1);
-		Test_assert(t, "isCompute", read.pipelines.ptr[0].type == (U8) ESPPipelineType_Compute);
-		Test_assert(t, "exact", SPFile_isExact(&read, 0));
+		Test_assert(t, "isCompute", read.pipelines.length == 1 && read.pipelines.ptr[0].type == (U8) ESPPipelineType_Compute);
+		Test_assert(t, "exact", read.pipelines.length == 1 && SPFile_isExact(&read, 0));
 
 		MemoryStream *ms = RefPtr_data(archive, MemoryStream);
 		Test_assert(t, "sizeMatches", sizeOnly == ms->parent.size);
@@ -1383,13 +1393,25 @@ static void Test_SPLayoutDeriveSupplyRoundTrip(Test *t) {
 
 	if (Test_assert(t, "roundTrip", spRoundTrip(t, &sp, false, &archive, &reread, &msType))) {
 
-		const SPPipelineBase rbase = reread.pipelines.ptr[pipelineId];
-		Test_assert(t, "layoutSurvives", rbase.layoutIndex != U32_MAX);
+		const Bool hasLayout =
+			pipelineId < reread.pipelines.length && reread.pipelines.ptr[pipelineId].layoutIndex < reread.layouts.length;
 
-		const PLFile *rlayout = &reread.layouts.ptr[rbase.layoutIndex];
-		Test_assert(t, "rowsSurvive", rlayout->bindings.length == 2 && rlayout->bindings.ptr[0].count == 8);
-		Test_assert(t, "provenanceSurvives", PLDescriptorBinding_source(rlayout->bindings.ptr[0]) == EPLSource_Supplied);
-		Test_assert(t, "pcSurvives", rlayout->hasPushConstant && rlayout->pushConstant.strideOrLength == 32);
+		Test_assert(t, "layoutSurvives", hasLayout);
+
+		if (hasLayout) {
+
+			const PLFile *rlayout = &reread.layouts.ptr[reread.pipelines.ptr[pipelineId].layoutIndex];
+			Test_assert(t, "rowsSurvive", rlayout->bindings.length == 2 && rlayout->bindings.ptr[0].count == 8);
+
+			Test_assert(
+				t, "provenanceSurvives",
+				rlayout->bindings.length == 2 &&
+				PLDescriptorBinding_source(rlayout->bindings.ptr[0]) == EPLSource_Supplied
+			);
+
+			Test_assert(t, "pcSurvives", rlayout->hasPushConstant && rlayout->pushConstant.strideOrLength == 32);
+		}
+
 		Test_assert(t, "hashMatches", reread.hash == sp.hash);
 
 		//The NULL stream form has to reserve exactly the bytes the streamed write produced

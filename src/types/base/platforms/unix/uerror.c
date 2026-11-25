@@ -20,6 +20,12 @@
 
 //types/base/platforms/unix/uerror.c
 
+//dladdr and the register names of ucontext_t are not in strict C11 headers; before any include, since the first one decides
+
+#ifndef _GNU_SOURCE
+	#define _GNU_SOURCE
+#endif
+
 #include "types/base/platform_types.h"
 #include "types/base/error.h"
 #include "types/base/atomic.h"
@@ -145,17 +151,27 @@
 
 	#include <execinfo.h>
 
-	void Error_captureStackTrace(void **stack, U8 stackSize, U8 skipTmp) {
+	//The trace starts at the caller's return address, searched for since a sanitizer's backtrace adds a frame before it.
+
+	NO_INLINE void Error_captureStackTrace(void **stack, U8 stackSize, U8 skipTmp) {
 
 		if(!stack || !stackSize)
 			return;
 
 		void *tmpStack[128];
-		const I32 count = backtrace(tmpStack, 128);
+		I32 count = backtrace(tmpStack, 128);
 
-		const U64 first = (U64) skipTmp + 1;
+		if(count < 0)
+			count = 0;
 
-		if(count <= 0 || first >= (U32) count) {
+		U64 first = 0;
+
+		while(first < (U32) count && tmpStack[first] != __builtin_return_address(0))
+			++first;
+
+		first = (first == (U32) count ? 1 : first) + skipTmp;
+
+		if(first >= (U32) count) {
 			stack[0] = NULL;
 			return;
 		}
@@ -168,6 +184,129 @@
 
 		if(written < stackSize)
 			stack[written] = NULL;
+	}
+
+#endif
+
+#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
+
+	//The trace is the handler's: one more skipped frame passes this one
+
+	NO_INLINE void Error_captureStackTraceFromContext(void **stack, U8 stackSize, U8 skip, const void *context) {
+
+		if(!stack || !stackSize)
+			return;
+
+		if(!context) {
+			stack[0] = NULL;
+			return;
+		}
+
+		Error_captureStackTrace(stack, stackSize, skip < U8_MAX ? (U8) (skip + 1) : U8_MAX);
+	}
+
+#elif _PLATFORM_TYPE != PLATFORM_WEB
+
+	#include <sys/ucontext.h>
+	#include <dlfcn.h>
+	#include <unistd.h>
+
+	#if _ARCH == ARCH_ARM64
+
+		#define Error_pc(uc) ((uc)->uc_mcontext.pc)
+		#define Error_sp(uc) ((uc)->uc_mcontext.sp)
+
+		//A call leaves its return address in the link register
+
+		static Bool Error_returnFromCall(ucontext_t *uc) {
+			Error_pc(uc) = uc->uc_mcontext.regs[30];
+			return true;
+		}
+
+	#else
+
+		#define Error_pc(uc) ((uc)->uc_mcontext.gregs[REG_RIP])
+		#define Error_sp(uc) ((uc)->uc_mcontext.gregs[REG_RSP])
+
+		//A call leaves its return address on top of the stack.
+		//A pipe reads it, so an unreadable stack pointer fails the write instead of faulting the handler.
+
+		static Bool Error_returnFromCall(ucontext_t *uc) {
+
+			int pipes[2];
+			U64 address = 0;
+
+			if(pipe(pipes))
+				return false;
+
+			const Bool readable =
+				write(pipes[1], (const void*) (U64) Error_sp(uc), 8) == 8 && read(pipes[0], &address, 8) == 8;
+
+			close(pipes[0]);
+			close(pipes[1]);
+
+			if(readable) {
+				Error_pc(uc) = address;
+				Error_sp(uc) += 8;
+			}
+
+			return readable;
+		}
+
+	#endif
+
+	//The walk crosses the signal frame through the registers the handler received.
+	//A pc in no module can't be unwound, so the walk starts from its return address instead.
+
+	NO_INLINE void Error_captureStackTraceFromContext(void **stack, U8 stackSize, U8 skip, const void *context) {
+
+		if(!stack || !stackSize)
+			return;
+
+		stack[0] = NULL;
+
+		if(!context)
+			return;
+
+		ucontext_t *uc = (ucontext_t*) context;
+		const U64 pc = (U64) Error_pc(uc), sp = (U64) Error_sp(uc);
+
+		Dl_info module;
+		const Bool noFrame = (!pc || !dladdr((const void*) pc, &module)) && Error_returnFromCall(uc);
+
+		const void *start = (const void*) (U64) Error_pc(uc);
+		void *walk[128];
+		Error_captureStackTrace(walk, 128, 0);
+
+		Error_pc(uc) = pc;
+		Error_sp(uc) = sp;
+
+		U32 first = 0;
+
+		while(first < 128 && walk[first] && walk[first] != start)
+			++first;
+
+		const Bool found = first < 128 && walk[first];
+		U32 count = 0;
+
+		//Not found starts at walk[1], the handler
+
+		if(!found)
+			first = 1;
+
+		else if(noFrame && pc) {
+
+			if(skip)
+				--skip;
+
+			else stack[count++] = (void*) pc;
+		}
+
+		for(U32 i = first + skip; i < 128 && walk[i] && count < stackSize; ++i)
+			stack[count++] = walk[i];
+
+		if(count < stackSize)
+			stack[count] = NULL;
 	}
 
 #endif

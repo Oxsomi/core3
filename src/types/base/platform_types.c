@@ -144,11 +144,28 @@
 		#define WIN32_LEAN_AND_MEAN
 		#define NOMINMAX
 		#include <Windows.h>
+
+		//Older SDKs don't define this one, and older Windows may answer false for it, which only skips FP16 paths.
+		#ifndef PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE
+			#define PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE 67
+		#endif
 	#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 		#include <sys/sysctl.h>
+		static Bool Platform_hasSysctl(const C8 *name) {
+			int v = 0; size_t siz = sizeof(v);
+			return !sysctlbyname(name, &v, &siz, NULL, 0) && v;
+		}
 	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 		#include <asm/hwcap.h>
 		#include <sys/auxv.h>
+
+		//Older kernel headers lack these; the bits are ABI.
+		#ifndef HWCAP_ASIMDHP
+			#define HWCAP_ASIMDHP (1 << 10)
+		#endif
+		#ifndef HWCAP_ASIMDDP
+			#define HWCAP_ASIMDDP (1 << 20)
+		#endif
 	#endif
 
 	void Platform_getCPUId(int leaf, U32 result[4]) { (void) leaf; (void) result; }
@@ -158,23 +175,27 @@
 		//NEON baseline (ARMv8-A): FMLA (FMA) and FP16<->FP32 conversion (FCVT) are always present.
 		ECPUFeatures f = ECPUFeatures_FMA | ECPUFeatures_F16C;
 
-		Bool hasCrypto = false, hasCRC = false, hasSHA = false;
+		Bool hasCrypto = false, hasCRC = false, hasSHA = false, hasFP16 = false, hasDotProd = false;
 
 		#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-			hasCrypto = !!IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE);
-			hasSHA    = hasCrypto;
-			hasCRC    = !!IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
+			hasCrypto  = !!IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE);
+			hasSHA     = hasCrypto;
+			hasCRC     = !!IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
+			hasFP16    = !!IsProcessorFeaturePresent(PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE);
+			hasDotProd = !!IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE);
 		#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
-			hasCrypto = true;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
-			hasSHA    = true;
-			int v = 0; size_t siz = sizeof(v);
-			sysctlbyname("hw.optional.armv8_crc32", &v, &siz, NULL, 0);
-			hasCRC = v != 0;
+			hasCrypto  = true;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
+			hasSHA     = true;
+			hasCRC     = Platform_hasSysctl("hw.optional.armv8_crc32");
+			hasFP16    = Platform_hasSysctl("hw.optional.arm.FEAT_FP16") || Platform_hasSysctl("hw.optional.neon_hpfp");
+			hasDotProd = Platform_hasSysctl("hw.optional.arm.FEAT_DotProd");
 		#elif defined(HWCAP_AES)
 			const unsigned long hwcap = getauxval(AT_HWCAP);
-			hasCrypto = (hwcap & HWCAP_AES)   != 0;
-			hasSHA    = (hwcap & HWCAP_SHA2)  != 0;
-			hasCRC    = (hwcap & HWCAP_CRC32) != 0;
+			hasCrypto  = (hwcap & HWCAP_AES)     != 0;
+			hasSHA     = (hwcap & HWCAP_SHA2)    != 0;
+			hasCRC     = (hwcap & HWCAP_CRC32)   != 0;
+			hasFP16    = (hwcap & HWCAP_ASIMDHP) != 0;        //Vector arithmetic; HWCAP_FPHP is the scalar half
+			hasDotProd = (hwcap & HWCAP_ASIMDDP) != 0;
 		#endif
 
 		if (hasCRC)
@@ -187,15 +208,11 @@
 		if (hasSHA)
 			f |= ECPUFeatures_HwSHA256;
 
-		//int8 dot-product (ARMv8.4 DotProd).
-		//Windows-on-ARM has no dedicated PF_ flag, so it's best-effort there.
+		if (hasFP16)
+			f |= ECPUFeatures_F16Arith;
 
-		#if _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
-			f |= ECPUFeatures_Int8Dot;        //Apple silicon supports DotProd
-		#elif defined(HWCAP_ASIMDDP)
-			if (getauxval(AT_HWCAP) & HWCAP_ASIMDDP)
-				f |= ECPUFeatures_Int8Dot;
-		#endif
+		if (hasDotProd)
+			f |= ECPUFeatures_Int8Dot;
 
 		return f;
 	}

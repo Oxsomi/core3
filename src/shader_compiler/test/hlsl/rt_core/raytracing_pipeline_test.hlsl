@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 */
 
 #include "resource_bindings.hlsli"
+#include "@camera.hlsli"
 #include "camera.hlsli"
 #include "atmosphere.hlsli"
 
@@ -65,7 +66,7 @@ void mainRaygen() {
 
 	U32x2 id = DispatchRaysIndex().xy;
 	U32x2 dims = DispatchRaysDimensions().xy;
-	
+
 	U32 orientation = _bindings.orientation;
 
 	U32x2 ogId = id;
@@ -99,26 +100,28 @@ void mainRaygen() {
 
 	Camera cam;
 	cam.v = F32x4x4_lookDir(camPos, F32x3(0, 0, -1), F32x3(0, 1, 0));
-	cam.p = F32x4x4_perspective(45 * F32_degToRad, aspect, 0.1, 100);
+	cam.p = F32x4x4_perspective(45 * F32_DEG_TO_RAD, aspect, 0.1, 100);
 
 	cam.vp = mul(cam.v, cam.p);
 
-	cam.vInv = inverseSlow(cam.v);
-	cam.pInv = inverseSlow(cam.p);
-	cam.vpInv = inverseSlow(cam.vp);
+	//Zero where the inverse fails
+	cam.vInv = cam.pInv = cam.vpInv = (F32x4x4) 0;
+
+	F32x4x4_inverse(cam.v, cam.vInv);
+	F32x4x4_inverse(cam.p, cam.pInv);
+	F32x4x4_inverse(cam.vp, cam.vpInv);
 
 	//RayDesc ray = cam.getRay(id, dims);
 
 	F32x2 uv = (id + 0.5) / dims;
-    uv.y = 1 - uv.y;		//Flip to avoid overlap with inline RT
+	uv.y = 1 - uv.y;        //Flip to avoid overlap with inline RT
 
-	/*F32 scale = tan(45 * F32_degToRad);
+	/*F32 scale = tan(45 * F32_DEG_TO_RAD);
 	uv.x = (2 * uv.x - 1) * aspect * scale;
 	uv.y = (1 - 2 * uv.y) * scale;*/
 
 	//ray.Origin = ray.Origin;
 	//ray.Direction = normalize(F32x3(uv, -1));
-
 
 	//Trace against
 
@@ -126,7 +129,7 @@ void mainRaygen() {
 	RayDesc ray = { F32x3(uv * 10 - 5, 5), 0, F32x3(0, 0, -1), 1e6 };
 
 	if(!tlasId)
-		ray.TMax = 0;		//Deactivate ray
+		ray.TMax = 0;       //Deactivate ray
 
 	U32 flags = RAY_FLAG_CULL_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
 
@@ -134,7 +137,7 @@ void mainRaygen() {
 	TraceRay(tlasExtUniform(tlasId), flags, 0xFF, 0, 0, 0, ray, payload);
 
 	/*Sphere sphere = (Sphere) 0;
-	sphere.pos = F32x3(0, 0, -1);		//1 unit behind our traced object
+	sphere.pos = F32x3(0, 0, -1);       //1 unit behind our traced object
 	sphere.rad = 1;
 
 	F32x3 tmp = F32x3(payload.hitT, 0.xx);

@@ -37,16 +37,16 @@ Last full revision: 2026-09-02.
   (test_draw_mrt_ps / test_logicop_ps / test_draw_dualsrc_ps). Confirmed on isa_and_sr_file: several graphics
   stages in one file DO compile to a single SPIR-V module carrying several OpEntryPoints, so the multi-entry
   premise is no longer a guess.
-- **AMD's driver fail-fasts tearing a virtual GPU down.** Targeting another ASIC for DXIL ISA works
+- **The D3D12 driver fail-fasts tearing a virtual GPU down.** Targeting another ASIC for DXIL ISA works
   (`-asic <name>` resolves the name, hands it to the driver and re-runs itself so the adapter initializes as
   the target), but the second process dies with STATUS_STACK_BUFFER_OVERRUN on the way out, after the
   disassembly is produced. A fail-fast bypasses the child's own reporting, so the parent can only say which
   half of the run the driver reached. Two other quirks are already handled and worth not rediscovering: the
   D3D12 debug layer faults in the same driver as soon as a virtual GPU is selected, and an emulated ASIC
   reports that ASIC's memory rather than the machine's, which the 512 MiB device requirement rejected it
-  over. All three want a discrete AMD card to check whether they are specific to an integrated adapter.
-- **NV returns 1:1 nondeterministically.** Measured on an RTX 3080: the same geometry compacts to ~35-70%
-  on most runs and reports no saving on others. The compaction test's staleness asserts are gated on the
+  over. All three want a discrete card to check whether they are specific to an integrated adapter.
+- **Some drivers return 1:1 nondeterministically.** The same geometry compacts to ~35-70% on most
+  runs and reports no saving on others. The compaction test's staleness asserts are gated on the
   structure actually having moved for exactly this reason; any assert downstream of "compaction shrank" is
   a coin flip without that gate.
 - **Command scopes: every command has to register its own accesses.** A scope derives its barriers from the
@@ -60,7 +60,7 @@ Last full revision: 2026-09-02.
 - **Command scopes: a dependency must synchronize, or not exist.** `ECommandScopeDependencyType_Unconditional`
   declares "scope B after scope A", and callers read it as an execution and memory dependency (a TLAS update
   declared after a compaction copy is expected not to start before the copy lands). Nothing turns it into a barrier,
-  which is exactly the race behind the 2026-10 AMD Vulkan fault. Either a dependency emits the barrier between
+  which is exactly the race behind the 2026-10 Vulkan fault. Either a dependency emits the barrier between
   the two scopes' accesses, or it is removed so it cannot promise what it does not do.
 - **-fvk-invert-y double flip (latent).** The compiler applies the y flip to vertex AND domain AND geometry
   AND lib compiles, so a VS->GS Vulkan pipeline flips twice. Only decidable at PSO create time (whichever
@@ -68,6 +68,9 @@ Last full revision: 2026-09-02.
 - **Compiler_linkSPIRV entrypoint strip (TODO in code).** Lifting it removes the one-entrypoint-per-file
   constraint on non-RT test/package shaders (multi-entry SPIR-V below 1.4 trips validation, multi-entry
   DXIL lib-linking renumbers implicit cbuffer registers).
+- **The platform's crash handler loses the stack after a call through NULL on POSIX.** `Platform_create` installs it
+  with `signal()`, so it has no context; with `SA_SIGINFO` it can print `Error_captureStackTraceFromContext` as the test
+  crash report does. Needs a test that crashes on purpose and matches the printed frames.
 
 ## Feature backlog
 
@@ -99,7 +102,7 @@ Roughly ordered by how often the gap bites.
 - **Our DXC fork writes an invalid shader flag into standalone DXIL stages.** The fork stores
   `-fhlsl-unused-resource-bindings` in `ShaderFlags::m_UnusedResourceBinding` (bits 41-43), so it is
   serialized into the entry's DXIL shader flags; OxC3 passes `reserve-all`, so every `[[oxc::stage]]` binary
-  carries bit 41. NVIDIA's driver rejects any flag bit at 41 or above with E_OUTOFMEMORY (WARP ignores it),
+  carries bit 41. Some drivers reject any flag bit at 41 or above with E_OUTOFMEMORY (WARP ignores it),
   and the official validator rejects the module ("Flags must match usage"). Library entries escape because
   IDxcLinker recomputes the flags. Fix in the fork: keep the setting out of the serialized flags (its own
   metadata for reflection). Graphics stages declared with `[[oxc::stage]]` are affected too.
@@ -278,6 +281,14 @@ Roughly ordered by how often the gap bites.
   pipeline cache given at device creation that they load from. On D3D12 that also stops the device's table of
   pipeline sizes naming internal keys that an application's `ID3D12PipelineLibrary` may not hold.
 
+- **`Error` holding an `ErrorSmall`.** With the stack trace beside an `ErrorSmall` member, `ErrorSmall_fromError` and
+  `ErrorSmall_toError` become plain copies and the small half passes by value as it is. Every access to an error's
+  fields changes with it, a change across most of the tree, so not soon.
+
+- **A capture from a signal's context on macOS and iOS is the handler's trace.** Their frame pointer walk never reaches
+  the interrupted pc. Walking from the context's pc, lr and fp (`arm_thread_state64_get_pc` and siblings, arm64e
+  included) would start at the fault as elsewhere; needs a macOS run.
+
 ### Usability (review 2 Oct 2026, detail in `docs/proposals/gfx_usability_review.md`)
 
 - **Dynamic graphics linking as the default**, static as an opt-in (performance, Android). Document which
@@ -323,6 +334,25 @@ Roughly ordered by how often the gap bites.
   buffer, not per range.
 - **TLAS scratch is per TLAS** (vk_tlas.c ~272-286): follow-up to a caller provided BLAS scratch.
 - **Defrag, promotion and demotion of GFX memory** (GitHub #155).
+- **Guard allocator: more structures protected.** Still open for `Buffer_protectDbg`: the loaded
+  archives (`DLFile_free` wipes plaintext before freeing, so it unprotects first), a command list's `data`, `commandOps`
+  and `transitions` after `end` (two page calls per list), the shader compile fan out's source text and the oiSB, oiPL,
+  oiSP and oiSR parse results. A protected list that grows ends its protection silently; refusing the growth needs a protected
+  flag in the block header.
+- **Protected memory in release builds, on the CPU and the GPU.** The guard allocator's protection is a debug check and
+  does nothing in a release build or on web. Key material wants memory protected in every build: its own pages between
+  guard pages, locked in RAM so it never reaches the page file, left out of crash dumps where the OS allows it, wiped on
+  free and readable only while in use. That helps only once a key has one home: `U32 encryptionKey[8]` is copied into
+  the oiCA settings, `BCFile`, `DLFile` and `EncryptionStream`, and the keys derived from it sit elsewhere too. On the
+  GPU, Vulkan's protected memory and queues and D3D12's protected resource sessions keep a resource out of reach of the
+  CPU and of unprotected work: a resource flag and a capability bit on both backends.
+- **Fewer allocations, a full investigation.** Many paths allocate and free per call where a modest stack buffer would
+  do, or free a list or string only to build the same one again. Reserving on the stack where it isn't wasteful,
+  reusing lists and strings across calls and bundling what is built and freed together into one allocation should make
+  much of the code simpler to build on, and a bundled structure is protected by one call over its block instead of one
+  per part. The catch is the output check: about 50 functions refuse an output that already holds memory ("result
+  wasn't empty, might indicate memleak") by its pointer, so reuse needs them to check its length instead and keep the
+  capacity they are handed.
 
 ### Locking, threads and robustness
 
@@ -341,6 +371,26 @@ Roughly ordered by how often the gap bites.
   (vulkan.c ~71 maps it to Error_invalidState; GitHub #167). Vulkan flicker when dragging a window on Windows (#168).
   #171: wwindow_manager.c ~123 still sets CS_HREDRAW | CS_VREDRAW.
 
+### CPU instruction set features
+
+- **F16: bulk conversions and F16 lanes.** Every ARMv8 converts F16 and F32 in bulk (`FCVTL`, `FCVTN`), as does x64
+  with F16C (`ECPUFeatures_F16C`), yet `U32_packF16x2` and the mesh attribute packing convert one value at a time.
+  F16 arithmetic lanes double the lanes of F32 for shading and BRDF work: NEON FP16 (FEAT_FP16, 8 lanes a register,
+  ARMv8.2 and later, which current ARM64 laptop CPUs have, `ECPUFeatures_F16Arith`) and AVX-512 FP16 (32 lanes, on few
+  x64 CPUs so far), tested within a tolerance of the F32 twin. Lane types:
+  [proposals/lane_kernels.md](proposals/lane_kernels.md) section 3.
+- **Int8 dot products.** ARM DotProd (FEAT_DotProd, ARMv8.2: `SDOT` / `UDOT` sum four int8 products into each int32
+  lane) and x64 VNNI. `ECPUFeatures_Int8Dot` names them and ARM detects DotProd, but nothing uses it. For
+  the snorm8 and I8 delta forms in [proposals/lane_kernels.md](proposals/lane_kernels.md) (compressed triangle
+  blocks, octahedral normals) and quantized data generally.
+- **SHA-256 optimization pass.** AES-GCM is already tuned (`buffer_encrypt_avx256.c`, `buffer_encrypt_avx512.c`) and
+  SHA-256 is not: on an ARM64 laptop CPU in Release it hashes about 400 MB/s, where AES-256-GCM runs at 4.5 GB/s
+  (`OxC3 profile sha256`). Both SIMD paths share `buffer_simd_sha.inc.h`, ported from x86 SHA-NI code that keeps the
+  state as ABEF / CDGH, so `neon_buffer_hash.c` rebuilds ARM's ABCD / EFGH from it and splits it back around every
+  four rounds, on the dependency chain the rounds already serialize on. ARM wants its own round loop in its native
+  layout. On x64 the SHA-NI path is in its native layout and needs measuring on real hardware, and CPUs without SHA-NI
+  take the scalar fallback, where a vector message schedule would help.
+
 ### Tracked upstream, not yet local (Oxsomi/core3)
 
 - #129 printf in shaders. #165 device thermals and clock speeds (NVAPI) so benches can be interpreted. #146 DXIL PDB
@@ -353,7 +403,7 @@ Roughly ordered by how often the gap bites.
 - **Coverage groups A-D are done** (shader execution, formats, capability execution, config variants) and
   the suite is validation-clean on VK + D3D12; per-device teardown asserts zero validation errors AND
   warnings, so regressions fail the suite itself.
-- **VK validation layers on CI: installed** (linux lavapipe and osx legs), pinned near the header version
+- **VK validation layers on CI: run nightly** by the Linux x64 lavapipe validation job, pinned near the header version
   the conanfile pins; the workflow comment says to bump both together, and that policy is what makes a
   specVersion gate for the newest pNext feature structs unnecessary (a layer can only warn "validation is
   undefined" for structs it predates when it is allowed to lag the headers).
@@ -370,8 +420,15 @@ Roughly ordered by how often the gap bites.
 - **Sanitizers and analysis:** a ThreadSanitizer job (JobQueue, SpinLock, atomics, the graphics locking contracts),
   a coverage report, static analysis (clang-tidy / MSVC /analyze). LeakSanitizer is off (detect_leaks=0), so paths
   that bypass Platform_instance->alloc (process/argv code in uprocess.c ~54,108, wplatform.c ~221) are unchecked.
-- **Graphics tests missing:** VRS, dispatchMesh on either backend. Device loss and multi queue are
-  only lightly covered. The MoltenVK pass rate has never been measured.
+- **Header cost per platform.** The nightly preprocesses each public header alone with every leg's flags and keeps its
+  lines and the system headers it reaches against a committed baseline per platform. A header that grows past a
+  threshold, reaches a new system header or costs far more on one platform than the others (a platform SDK header
+  leaking into a public one) warns, and a baseline updated in the same change is the override. A textual pass over the
+  include graph is cheap enough to run on every build.
+- **Graphics tests missing:** VRS, dispatchMesh on either backend. Multi queue is only lightly covered, and a real
+  Vulkan device loss is never provoked (the loss report is tested against a D3D12 removal, a Vulkan loss simulated at
+  the backend's result check and injected data, so what a driver answers through `VK_EXT_device_fault` never runs). The
+  MoltenVK pass rate has never been measured.
 - **Unit tests for the command recorder / validator** (API independent, so testable without a device).
 - **Integrity:** oiSH/oiSB use CRC32C (corruption, not tampering) and have no encryption. State the trust boundary:
   a shader loaded from disk is unauthenticated unless it sits inside an encrypted oiCA.
@@ -416,11 +473,12 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   run any instrumented test binary with no arguments, and if it faults too, nothing in the tree is
   implicated. The `windows_hook_rtl_allocators=0` and `windows_hook_legacy_allocators=0` ASAN_OPTIONS do
   not help. A newer LLVM is the fix; meanwhile clang-cl without `-asan` still gives the compiler coverage
-  that is the reason to run it on Windows, and the sanitizer legs are Linux's anyway.
+  that is the reason to run it on Windows, and the sanitizer legs are Linux's anyway. Where nothing sanitizes
+  (Windows ARM64), `OXC3_GUARD_ALLOC=1` in a debug build faults overruns and use after free at the access.
 - **A work item the scope system does not see gets no barrier, and a forgiving driver hides it.** Acceleration structure
   builds, compaction copies and the compacted size query left their buffers' tracked barrier state alone, so the
   next barrier went out with no source stage (D3D12 SyncBefore NONE, debug layer error 1417; Vulkan srcStage 0)
-  and waited for nothing. Some drivers serialize acceleration structure work anyway, so nothing showed there; on AMD's
+  and waited for nothing. Some drivers serialize acceleration structure work anyway, so nothing showed there; on one
   Windows Vulkan driver a TLAS refit raced the compaction copy and traversal later read through garbage: a GPU
   page fault at an address in nothing OxC3 allocated, about one run in three, only with compaction on. What found
   it: `VK_EXT_device_fault` saying fault rather than timeout, breadcrumbs putting it in the frame after
@@ -429,7 +487,7 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   scope's declared transitions needs one (see the command scope items above).
 - **A lost device makes GPU-AV report nonsense, and the nonsense looks like the bug.** An unaligned shader
   binding table (the SBT base was not aligned to shaderGroupBaseAlignment) lost the device mid-suite on
-  NVIDIA. What the log showed was not that: it was GPU-AV claiming `(set = 1, binding = 4) Descriptor index
+  one driver. What the log showed was not that: it was GPU-AV claiming `(set = 1, binding = 4) Descriptor index
   0 is uninitialized` for `_rwBuffer`, bindless dispatches reading back wrong values, and thirty-odd
   unrelated modules failing on submit afterwards. Turning the layer off made the suite pass, which reads as
   "the layer is at fault" and is exactly the wrong conclusion: it only removed the instrumentation that made
@@ -518,9 +576,6 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   Until that lands, DescriptorHeap is in ESHExtension_NoSpirvCompile. Re-enabling it means removing it there and
   restoring the SPIR-V cases of the descriptor heap block in test_shader_compiler_features.c (in git history). One
   of them is that an unused heap stays active on SPIR-V, because heap mode declares the capability regardless.
-- The D3D12 debug layer OMM input-alignment false positive was confirmed fixed in Agility 1.619.5 but not in
-  the 1.721 preview line; the engine floors ASRead alignment based on the accepted SDK version until the
-  preview line picks the fix up.
 - **amdgpu-dis is redundant: amdllpc disassembles itself.** `--filetype=asm --show-encoding` emits the ISA as
   text with per instruction encodings, from which the addresses and code size are derivable, so the ELF plus
   second tool are unnecessary for what OxC3 needs. Both are LLVM with the AMDGPU backend, vendored in the RGA
@@ -535,8 +590,18 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   cannot be avoided.** Compile is SPIR-V -> machine code, print is machine code -> text. ACO (Mesa, MIT,
   actively maintained, GFX6-GFX12) is the only viable portable compiler half, but it ships no disassembler:
   aco_print_asm.cpp either calls LLVM's `LLVMDisasmInstruction` under AMD_LLVM_AVAILABLE or shells out to
-  clrxdisasm, and CLRX
-  stops at GCN/Vega so it cannot do gfx11/gfx12. So ISA text always needs LLVM's AMDGPU MC disassembler
-  (~20 MB, builds fine on macOS/Android) whichever compiler produced the code. The two halves are one project:
-  the disassembler alone disassembles nothing, and today's src/amd/spirv2isa folds into RADV and pulls
-  libdrm_amdgpu, LLVM and Vulkan WSI, so carving ACO free is real work rather than packaging.
+  clrxdisasm, and CLRX stops at GCN/Vega so it cannot do gfx11/gfx12. So ISA text always needs LLVM's AMDGPU
+  MC disassembler (~20 MB, builds fine on macOS/Android) whichever compiler produced the code. The two halves
+  are one project: the disassembler alone disassembles nothing, and today's src/amd/spirv2isa folds into RADV
+  and pulls libdrm_amdgpu, LLVM and Vulkan WSI, so carving ACO free is real work rather than packaging.
+- **F16 below the F32 rate on D3D12 can be the driver, not the kernel.** DXC emits a `half2` multiply add as
+  scalar `half` FMad in DXIL. A D3D12 driver that doesn't pair scalar halves runs them below the F32 rate
+  (0.4x measured), while the same GPU's Vulkan driver pairs scalar halves itself and reaches 2x.
+  `dot2add(half2, half2, float)` still reaches the packed path through D3D12, and a standalone D3D12 harness
+  rules out OxC3's runner.
+- **ARMv8.1 LSE atomics lose to the default build's exclusive load and store loops; do not measure them again.**
+  `OxC3 profile atomics` on an 8 core ARM64 laptop CPU (Release, MSVC and clang-cl agree): uncontended, LSE (`LDADD`,
+  `CAS`, `SWP`) runs 99 million operations a second per thread against 119, about 16% slower. With 8 threads on one
+  counter it is faster only for `add` and `store` (28 against 18) and slightly for the bit operations (21 against 18),
+  while a `cmpStore` retry loop is 2 to 3 times slower (4 against 11 to 16); at 2 and 4 threads they overlap. ARM builds
+  stay at ARMv8.0 with no LSE baseline and no outline atomics, and the CPU features carry no LSE bit.

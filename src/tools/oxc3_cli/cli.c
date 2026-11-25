@@ -580,8 +580,8 @@ U64 CLI_parseGraphicsAPIs(const ParsedArgs *args) {
 			else {
 
 				Log_debugLnx(
-					"CLI_graphicsDevices() -graphics-api must be one of: "
-					"vulkan/vk, d3d12/d3d12/direct3d12/directx12, native or all"
+					"CLI_parseGraphicsAPIs() -graphics-api must be one of: "
+					"vulkan/vk, d3d12/dx12/direct3d12/directx12, native/def or all"
 				);
 
 				s_uccess = false;

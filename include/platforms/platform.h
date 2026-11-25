@@ -140,7 +140,20 @@ typedef struct Platform {
 
 extern Platform *Platform_instance;     //DLLs that call this need to also call Platform_create or get the same pointer passed.
 
-Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocator, Bool useWorkingDir, Error *e_rr);
+//UseWorkingDir resolves files under the working directory instead of the application directory.
+//PrepareAES runs AES-GCM's known answer test here instead of at the first AES use (see Buffer_aesEnabled).
+//A failure there disables AES with a warning; the platform is still created.
+
+typedef enum EPlatformCreateFlags {
+	EPlatformCreateFlags_None            = 0,
+	EPlatformCreateFlags_UseWorkingDir   = 1 << 0,
+	EPlatformCreateFlags_PrepareAES      = 1 << 1,
+	EPlatformCreateFlags_Count           = 2,
+	EPlatformCreateFlags_Invalid         = 0xFFFFFFFF << EPlatformCreateFlags_Count
+} EPlatformCreateFlags;
+
+//Refused without touching an existing platform when flags has a bit outside EPlatformCreateFlags.
+Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocator, EPlatformCreateFlags flags, Error *e_rr);
 
 //True once an interrupt (Ctrl+C, SIGINT) or SIGTERM arrived. The first only sets this, so the application stops at a
 // point of its choosing: WindowManager_wait returns at its next step. A second ends the process at once.

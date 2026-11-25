@@ -31,7 +31,6 @@
 #include "types/base/constants.h"
 
 #include <ctype.h>
-#include <stdio.h>
 
 TListImpl(CharString);
 TListNamedImpl(ListConstC8);
@@ -142,6 +141,11 @@ void CharString_free(CharString *str, const Allocator *alloc) {
 		alloc->free(alloc->ptr, Buffer_createManagedPtr((U8*) str->ptr, str->capacityAndRefInfo));
 
 	*str = CharString_createNull();
+}
+
+void CharString_protectDbg(const CharString str, const Allocator *alloc, EGuardAccess access) {
+	if(!CharString_isRef(str))
+		Buffer_protectDbg(Buffer_createManagedPtr((U8*) str.ptrNonConst, str.capacityAndRefInfo), alloc, access);
 }
 
 Bool CharString_split(const CharStringSplit *split, C8 c, EStringCase casing, Error *e_rr) {
@@ -749,20 +753,16 @@ clean:
 }
 
 //Format
-//https://stackoverflow.com/questions/56331128/call-to-snprintf-and-vsnprintf-inside-a-variadic-function
 
-#ifdef _WIN32
-	#define calcFormatLen _vscprintf
-#else
-	int calcFormatLen(const char *format, va_list pargs) {
-		int retval;
-		va_list argcopy;
-		va_copy(argcopy, pargs);
-		retval = vsnprintf(NULL, 0, format, argcopy);
-		va_end(argcopy);
-		return retval;
-	}
-#endif
+static Bool CharString_formatLength(const C8 *format, va_list args, U64 *length, Error *e_rr) {
+
+	va_list lenArgs;
+	va_copy(lenArgs, args);
+	const Bool measured = CharString_formatVariadicFixed(Buffer_createNull(), NULL, length, e_rr, format, lenArgs);
+	va_end(lenArgs);
+
+	return measured;
+}
 
 Bool CharString_formatVariadic(const Allocator *alloc, CharString *result, Error *e_rr, const C8 *format, va_list args) {
 
@@ -771,14 +771,8 @@ Bool CharString_formatVariadic(const Allocator *alloc, CharString *result, Error
 	if(!result || !format)
 		retError(clean, Error_nullPointer(!result ? 1 : 2, "CharString_formatVariadic()::result and format are required"));
 
-	va_list arg2;
-	va_copy(arg2, args);
-
-	const int len = calcFormatLen(format, arg2);
-	va_end(arg2);
-
-	if(len < 0)
-		retError(clean, Error_stderr(0, "CharString_formatVariadic() len can't be <0"));
+	U64 len = 0;
+	gotoIfError3(clean, CharString_formatLength(format, args, &len, e_rr));
 
 	if (result->ptr)
 		retError(clean, Error_invalidOperation(0, "CharString_formatVariadic()::result isn't empty, could indicate memleak"));
@@ -788,11 +782,11 @@ Bool CharString_formatVariadic(const Allocator *alloc, CharString *result, Error
 		goto clean;
 	}
 
-	gotoIfError3(clean, CharString_create('\0', (U64) len, alloc, result, e_rr));
+	gotoIfError3(clean, CharString_create('\0', len, alloc, result, e_rr));
 
-	if(vsnprintf((C8*) result->ptr, len + 1, format, args) < 0) {
+	if(!CharString_formatVariadicFixed(Buffer_createRef(result->ptrNonConst, len + 1), NULL, NULL, e_rr, format, args)) {
 		CharString_free(result, alloc);
-		retError(clean, Error_stderr(0, "CharString_formatVariadic() vsnprintf failed"));
+		s_uccess = false;
 	}
 
 clean:
@@ -834,9 +828,12 @@ Bool CharString_formatDecimal(F64 v, U8 precision, C8 out[CharString_decimalLen]
 	}
 
 	C8 tmp[64];
-	const int len = snprintf(tmp, sizeof(tmp), "%.*g", (int) precision, v);
+	U64 len = 0;
 
-	if(len < 0 || (U64) len >= sizeof(tmp))
+	if(!CharString_formatFixed(Buffer_createRef(tmp, sizeof(tmp)), NULL, &len, NULL, "%.*g", (int) precision, v))
+		return false;
+
+	if(len >= sizeof(tmp))
 		return false;
 
 	//"%g" writes a sign, digits, the decimal point, digits, an exponent "e+dd", or the letters of inf and nan.
@@ -880,24 +877,21 @@ Bool CharString_appendFormatVariadic(const Allocator *alloc, CharString *s, Erro
 	if(CharString_isRef(*s) && oldLen)
 		retError(clean, Error_invalidParameter(1, 0, "CharString_appendFormatVariadic()::s has to be managed memory"));
 
-	va_list lenArgs;
-	va_copy(lenArgs, args);
-	const int len = calcFormatLen(format, lenArgs);
-	va_end(lenArgs);
-
-	if(len < 0)
-		retError(clean, Error_stderr(0, "CharString_appendFormatVariadic() len can't be <0"));
+	U64 len = 0;
+	gotoIfError3(clean, CharString_formatLength(format, args, &len, e_rr));
 
 	if(!len)
 		goto clean;
 
-	//The resize keeps a byte past the new length for the terminator vsnprintf writes.
+	//Resize keeps a byte past the new length for the terminator the format writes.
 
-	gotoIfError3(clean, CharString_resize(s, oldLen + (U64) len, ' ', alloc, e_rr));
+	gotoIfError3(clean, CharString_resize(s, oldLen + len, ' ', alloc, e_rr));
 
-	if(vsnprintf(s->ptrNonConst + oldLen, (size_t) len + 1, format, args) < 0) {
+	if(!CharString_formatVariadicFixed(
+		Buffer_createRef(s->ptrNonConst + oldLen, len + 1), NULL, NULL, e_rr, format, args
+	)) {
 		CharString_resize(s, oldLen, ' ', alloc, NULL);        //Shrinking only moves the terminator back
-		retError(clean, Error_stderr(0, "CharString_appendFormatVariadic() vsnprintf failed"));
+		s_uccess = false;
 	}
 
 clean:

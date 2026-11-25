@@ -260,5 +260,43 @@ void Test_thread(Test *test) {
 
 		Test_assert(test, "restore test affinity", !sched_setaffinity(0, sizeof(original), &original));
 
+	#elif _PLATFORM_TYPE == PLATFORM_WINDOWS
+
+		//A CPU set id from the OS rather than from PlatformCPUInfo, so a wrong id there doesn't hide here
+
+		static SYSTEM_CPU_SET_INFORMATION sets[1024];
+		ULONG setsLength = 0, original[64], originalCount = 0, selected[2], selectedCount = 0;
+
+		if (
+			!Test_assert(test, "read CPU sets", GetSystemCpuSetInformation(
+				sets, (ULONG) sizeof(sets), &setsLength, GetCurrentProcess(), 0
+			)) ||
+			!Test_assert(test, "read original affinity", GetThreadSelectedCpuSets(
+				GetCurrentThread(), original, 64, &originalCount
+			))
+		)
+			return;
+
+		const U32 id = (U32) sets[0].CpuSet.Id;
+
+		if(Test_assert(test, "restrict affinity", Thread_setAffinity(&id, 1, &test->err))) {
+
+			Test_assert(
+				test, "only requested CPU selected",
+				GetThreadSelectedCpuSets(GetCurrentThread(), selected, 2, &selectedCount) &&
+				selectedCount == 1 && selected[0] == id
+			);
+
+			Test_assert(test, "repeat affinity selection", Thread_setAffinity(&id, 1, &test->err));
+			Test_assert(test, "clear affinity", Thread_setAffinity(NULL, 0, &test->err));
+
+			Test_assert(
+				test, "cleared affinity selects nothing",
+				GetThreadSelectedCpuSets(GetCurrentThread(), selected, 2, &selectedCount) && !selectedCount
+			);
+		}
+
+		Test_assert(test, "restore test affinity", SetThreadSelectedCpuSets(GetCurrentThread(), original, originalCount));
+
 	#endif
 }

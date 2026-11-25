@@ -571,6 +571,72 @@ static void Test_aesExpertMisuse(Test *t) {
 	}
 }
 
+//The known answer test Platform_create runs,
+// and what disabling AES does to creating a context and to the Auto functions.
+//Each refusal is one that only that entry point's own check can give.
+//The decrypt has a genuine tag and IV, so it would succeed past the check, and the encrypt would draw an IV.
+
+static void Test_aesSelfTestGate(Test *t) {
+
+	Test_setModule(t, "aesSelfTest");
+
+	const Bool wasEnabled = Buffer_aesEnabled();
+	Buffer_aesSetEnabled(true);
+
+	Test_assert(t, "known answer test passes", Buffer_aesSelfTest());
+
+	alignas(16) U8 data[32] = { 0 };
+	alignas(16) U8 sealed[32] = { 0 };
+	static const U8 zero[32] = { 0 };
+
+	U32 key[8] = { 0 };
+	I32x4 tag = I32x4_zero(), iv = I32x4_zero();
+	Buffer target = Buffer_createRef(data, sizeof(data));
+
+	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
+	U8 blockSizeMax = 0, use256Or512 = 0;
+	Error err = Error_none();
+
+	Test_assert(t, "encrypt while enabled", Buffer_encryptAuto(&target, NULL, false, key, &tag, &iv, &t->err));
+	Buffer_memcpy(Buffer_createRef(sealed, sizeof(sealed)), target);
+
+	Buffer_aesSetEnabled(false);
+
+	Test_assert(t, "decrypt refused", !Buffer_decryptAuto(&target, NULL, key, tag, iv, &err));
+	Test_assert(t, "decrypt refused as unsupported", err.genericError == EGenericError_UnsupportedOperation);
+	Test_assert(t, "decrypt left the ciphertext", Buffer_eq(target, Buffer_createRefConst(sealed, sizeof(sealed))));
+
+	Buffer_unsetAllBits(target, NULL);
+	tag = I32x4_zero();
+	iv = I32x4_zero();
+	err = Error_none();
+
+	Test_assert(t, "encrypt refused", !Buffer_encryptAuto(&target, NULL, false, key, &tag, &iv, &err));
+	Test_assert(t, "encrypt refused as unsupported", err.genericError == EGenericError_UnsupportedOperation);
+	Test_assert(t, "encrypt drew no IV", !I32x4_any(iv));
+	Test_assert(t, "encrypt left the data", Buffer_eq(target, Buffer_createRefConst(zero, sizeof(zero))));
+
+	err = Error_none();
+
+	Test_assert(t, "expert refused", !Buffer_aesExpertCreate(
+		iv, EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
+		&blockSizeMax, &use256Or512, &ctx, &err
+	));
+
+	Test_assert(t, "expert refused as unsupported", err.genericError == EGenericError_UnsupportedOperation);
+
+	//The test measures the kernels whatever the flag says, so a later Platform_create can enable AES again
+
+	Test_assert(t, "known answer test passes while disabled", Buffer_aesSelfTest());
+	Test_assert(t, "known answer test leaves the flag", !Buffer_aesEnabled());
+
+	Buffer_aesSetEnabled(true);
+
+	Test_assert(t, "encrypt after enabling", Buffer_encryptAuto(&target, NULL, false, key, &tag, &iv, NULL));
+
+	Buffer_aesSetEnabled(wasEnabled);
+}
+
 //Test vectors 13-16: https://luca-giuzzi.unibs.it/corsi/Support/papers-cryptography/gcm-spec.pdf
 //Test vectors 2.1.2, 2.8.2: https://www.ieee802.org/1/files/public/docs2011/bn-randall-test-vectors-0511-v1.pdf
 
@@ -862,6 +928,7 @@ void Test_aes256gcm(Test *t) {
 	Test_aesValidation(t);
 	Test_aesBatchTails(t);
 	Test_aesExpertMisuse(t);
+	Test_aesSelfTestGate(t);
 }
 
 void Test_aes128gcm(Test *t) {

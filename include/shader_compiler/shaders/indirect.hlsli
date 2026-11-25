@@ -38,7 +38,7 @@ struct IndirectDrawIndexed {
 	I32 vertexOffset;
 
 	U32 instanceOffset;
-	U32 padding[3];			//For alignment
+	U32 padding[3];         //For alignment
 };
 
 struct IndirectDispatch {

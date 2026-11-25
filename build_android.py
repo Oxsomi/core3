@@ -229,8 +229,7 @@ def doBuild(
 
 	# Build dependencies for the target.
 	# Keyed per profile so x64 and arm64 don't invalidate each other.
-	# openal_soft (and dxc/spirv_reflect below) resolve their sanitizer wiring through a python_requires, so
-	# that recipe has to be exported before any of them is created.
+	# dxc and spirv_reflect resolve their sanitizer wiring through a python_requires, exported before either is created.
 
 	common.exportSharedRecipes()
 

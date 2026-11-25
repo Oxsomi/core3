@@ -70,12 +70,8 @@ target_include_directories(${TARGET_NAME} PUBLIC "${CMAKE_BINARY_DIR}/external/a
 # AMD AGS and NVAPI are required because Direct3D12 was apparently not good enough :/
 # NVAPI gives NV extensions and the real driver version, on x64 and arm64 alike.
 
-find_package(nvapi)
-
-if (nvapi_FOUND)
-	target_link_libraries(${TARGET_NAME} PUBLIC nvapi::nvapi)
-	target_compile_definitions(${TARGET_NAME} PUBLIC -D_HAS_NV_API)
-endif()
+find_package(nvapi REQUIRED)
+target_link_libraries(${TARGET_NAME} PUBLIC nvapi::nvapi)
 
 # AGS gives AMD extensions and the real driver version, and ships no arm64 library.
 
@@ -86,6 +82,34 @@ if(NOT ${ARM})
 	if (ags_FOUND)
 		target_link_libraries(${TARGET_NAME} PUBLIC ags::ags)
 		target_compile_definitions(${TARGET_NAME} PUBLIC -D_HAS_AMD_AGS)
+	endif()
+
+endif()
+
+# CI has Developer Mode on, so the preview core always wins; this run sets OXC3_D3D12_STABLE_CORE to test the stable core.
+# The OXC3_TEST_GPU filter on WARP makes it fail rather than skip when the stable core can't create a device.
+
+if(EnableTests AND OxC3TestExecutables)
+
+	oxc3_add_test_command(
+		NAME        OxC3_graphics_interface_test_stable_core
+		TARGET      OxC3_graphics_interface_test
+		FOLDER      Oxsomi/test/graphics
+		COMMAND     $<TARGET_FILE:OxC3_graphics_interface_test>
+		WORKING_DIR $<TARGET_FILE_DIR:OxC3_graphics_interface_test>
+		EXPECT      "-- End: Success \\([0-9]+\\)"
+		DATA        ${graphicsTestShaders}
+	)
+
+	oxc3_test_env(OxC3_graphics_interface_test_stable_core
+		"OXC3_D3D12_STABLE_CORE=set:1"
+		"OXC3_TEST_GPU=set:Basic Render"
+	)
+
+	# After the first run when both run at build time, since they share WARP and the files the suite writes.
+
+	if(TARGET OxC3_graphics_interface_test_stable_core_run AND TARGET OxC3_graphics_interface_test_run)
+		add_dependencies(OxC3_graphics_interface_test_stable_core_run OxC3_graphics_interface_test_run)
 	endif()
 
 endif()

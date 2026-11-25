@@ -32,7 +32,7 @@ typedef enum EDepthStencilFormat {
 	EDepthStencilFormat_None,
 	EDepthStencilFormat_D16,            //Prefer this if stencil isn't needed and precision is no concern on mobile
 	EDepthStencilFormat_D32,            //Prefer on desktop if stencil isn't needed
-	EDepthStencilFormat_D24S8Ext,       //On AMD this is unsupported, use D32S8 instead
+	EDepthStencilFormat_D24S8Ext,       //Unsupported on some GPUs, use D32S8 instead
 	EDepthStencilFormat_D32S8X24Ext,    //Some older systems might not support stencil at all
 	EDepthStencilFormat_S8X24Ext,       //Some APIs and devices might support this, but unlikely
 

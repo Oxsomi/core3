@@ -89,6 +89,10 @@ TListFn Buffer Name##_allocatedBufferConst(const Name l) {                      
 	return GenericList_allocatedBufferConst(Name##_toList(l));                                                              \
 }                                                                                                                           \
 																															\
+TListFn void Name##_protectDbg(const Name l, const Allocator *allocator, EGuardAccess access) {                             \
+	GenericList_protectDbg(Name##_toList(l), allocator, access);                                                            \
+}                                                                                                                           \
+																															\
 TListFn Name##_Type *Name##_begin(const Name l) { return (Name##_Type*) GenericList_begin(Name##_toList(l)); }              \
 TListFn Name##_Type *Name##_end(const Name l) { return (Name##_Type*) GenericList_end(Name##_toList(l)); }                  \
 TListFn Name##_Type *Name##_last(const Name l) { return (Name##_Type*) GenericList_last(Name##_toList(l)); }                \

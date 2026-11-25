@@ -88,8 +88,11 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineCompute)(
 		key = Pipeline_hash(key, dxil.ptr, Buffer_length(dxil));
 		key = Pipeline_hashLayout(key, pipeline->layout);
 
+		const Bool nvExtension =
+			deviceExt->vendorUavSpace == DX_NV_EXTENSION_SPACE && (binary->identifier.extensions2 & ESHExtension2_VendorDxil);
+
 		gotoIfError3(clean, DxGraphicsDevice_buildPipeline(
-			device, pipeline, &compute, key, compute.CS.BytecodeLength, pipelinei, e_rr
+			device, pipeline, &compute, key, compute.CS.BytecodeLength, nvExtension, pipelinei, e_rr
 		));
 	}
 

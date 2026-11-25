@@ -51,10 +51,7 @@
 #include <dxgi1_6.h>
 #include <d3d11.h>            //AMD AGS needs it...
 
-#ifdef _HAS_NV_API
-	#include <nvapi.h>
-	#define USE_NVAPI
-#endif
+#include <nvapi.h>
 
 #ifdef _HAS_AMD_AGS
 	#include <amd_ags.h>
@@ -62,6 +59,51 @@
 
 TListNamed(IDXGIAdapter4*, ListIDXGIAdapter4)
 TListNamedImpl(ListIDXGIAdapter4)
+
+//AMD: a device made through AGS, whose shader intrinsics only work on such a device.
+
+Bool DxVendorExtension_createAgsDevice(
+	AGSContext *context, IDXGIAdapter *adapter, ID3D12Device10 **device, Bool *shaderClock
+) {
+
+	*device = NULL;
+	*shaderClock = false;
+
+	#ifdef _HAS_AMD_AGS
+
+		//The reserved UAV is the default u0 of AGS_DX12_SHADER_INTRINSICS_SPACE_ID
+
+		const AGSDX12DeviceCreationParams creation = (AGSDX12DeviceCreationParams) {
+			.pAdapter = adapter,
+			.iid = IID_ID3D12Device10,
+			.FeatureLevel = D3D_FEATURE_LEVEL_11_0
+		};
+
+		const AGSDX12ExtensionParams extension = (AGSDX12ExtensionParams) { 0 };
+		AGSDX12ReturnedParams returned = (AGSDX12ReturnedParams) { 0 };
+
+		if(agsDriverExtensionsDX12_CreateDevice(context, &creation, &extension, &returned) != AGS_SUCCESS || !returned.pDevice)
+			return false;
+
+		*device = (ID3D12Device10*) returned.pDevice;
+		*shaderClock = returned.extensionsSupported.shaderClock != 0;
+		return true;
+
+	#else
+
+		(void) context; (void) adapter;
+		return false;
+
+	#endif
+}
+
+void DxVendorExtension_destroyAgsDevice(AGSContext *context, ID3D12Device10 *device) {
+	#ifdef _HAS_AMD_AGS
+		agsDriverExtensionsDX12_DestroyDevice(context, (ID3D12Device*) device, NULL);
+	#else
+		(void) context; (void) device;
+	#endif
+}
 
 GraphicsObjectSizes DxGraphicsObjectSizes = {
 	.blas = GraphicsObjectSize_create(DxBLAS),
@@ -187,6 +229,7 @@ static_assert(sizeof(DxSwapchain) % 16 == 0, "DxSwapchain has to be a multiple o
 			.deviceFinishInit = D3D12GraphicsDevice_finishInit,
 			.deviceWait = D3D12GraphicsDeviceRef_wait,
 			.deviceReportLoss = D3D12GraphicsDeviceRef_reportLoss,
+			.deviceSimulateLoss = D3D12GraphicsDeviceRef_simulateLoss,
 			.deviceFree = D3D12GraphicsDevice_free,
 			.deviceSubmitCommands = D3D12GraphicsDevice_submitCommands,
 			.deviceGetMemoryBudget = D3D12GraphicsDevice_getMemoryBudget,
@@ -216,10 +259,8 @@ void DX_WRAP_FUNC(GraphicsInstance_free)(GraphicsInstance *data, const Allocator
 	if(instanceExt->debug1Singleton)
 		instanceExt->debug1Singleton->lpVtbl->Release(instanceExt->debug1Singleton);
 
-	#ifdef USE_NVAPI
-		if(instanceExt->flags & EDxGraphicsInstanceFlags_HasNVApi)
-			NvAPI_Unload();
-	#endif
+	if(instanceExt->flags & EDxGraphicsInstanceFlags_HasNVApi)
+		NvAPI_Unload();
 
 	#ifdef _HAS_AMD_AGS
 		if(instanceExt->flags & EDxGraphicsInstanceFlags_HasAMDAgs)
@@ -258,12 +299,12 @@ Bool DX_WRAP_FUNC(GraphicsInstance_create)(
 	//Braced so the else unambiguously belongs to the FAILED check, which is what it always meant.
 	//A debug factory that came up fine skips the non-debug creation below.
 
-	//A virtual GPU and the debug layer can't be had together: the AMD driver faults reading its settings as soon
+	//A virtual GPU and the debug layer can't be had together: the driver faults reading its settings as soon
 	// as one is selected. Compiling for another ASIC is what the run asked for, so the layer is what gives way,
 	// and it says so rather than leaving validation quietly off.
 
 	if ((instance->flags & EGraphicsInstanceFlags_IsDebug) && DxAmdShaderAnalyzer_virtualGpuSelected()) {
-		Log_debugLnx("D3D12: debug layer left off, since it faults in the AMD driver while a virtual GPU is selected");
+		Log_debugLnx("D3D12: debug layer left off, since it faults in the driver while a virtual GPU is selected");
 		instance->flags &=~ EGraphicsInstanceFlags_IsDebug;
 	}
 
@@ -289,56 +330,68 @@ Bool DX_WRAP_FUNC(GraphicsInstance_create)(
 
 setup:
 
-	const CharString d3d12Dir = CharString_createRefCStrConst("./D3D12/");
-
-	gotoIfError3(clean, File_resolve(
-		&d3d12Dir,
-		&isVirtual,
-		0,
-		&Platform_instance->appDirectory,
-		alloc,
-		&locationD3D12,
-		e_rr
-	));
-
 	gotoIfError3(clean, dxCheck(D3D12GetInterface(
 		&CLSID_D3D12SDKConfiguration, &IID_ID3D12SDKConfiguration1, (void**) &instanceExt->config
 	), e_rr));
 
-	//CreateDeviceFactory must request the SDK version matching the D3D12Core.dll deployed next to us.
-	//A preview Agility SDK ships a preview core (exports D3D12_PREVIEW_SDK_VERSION); a stable SDK ships the stable core.
-	//Prefer the preview core (unlocks SM6.9/6.10 - cooperative vectors/matrix - but needs Windows Developer Mode),
-	// and fall back to the stable version when the preview core isn't there so we still run on non-dev-mode machines.
+	//CreateDeviceFactory must request the SDK version of the D3D12Core.dll in the directory it is pointed at.
+	//The preview core (SM6.10) only loads with Windows Developer Mode on, so it is tried first and the stable core,
+	// always the last entry, is what every other machine runs on.
+	//OXC3_D3D12_STABLE_CORE starts at that last entry.
 
-	U32 sdkVersions[2];
-	U32 sdkVersionCount = 0;
+	typedef struct DxAgilityCore { U32 version; const C8 *dir; } DxAgilityCore;
 
-	#if defined(D3D12_PREVIEW_SDK_VERSION) && D3D12_PREVIEW_SDK_VERSION >= 720
-		sdkVersions[sdkVersionCount++] = D3D12_PREVIEW_SDK_VERSION;
-	#endif
+	const DxAgilityCore cores[] = {
 
-	sdkVersions[sdkVersionCount++] = D3D12_SDK_VERSION;
+		#if defined(D3D12_PREVIEW_SDK_VERSION) && D3D12_PREVIEW_SDK_VERSION >= 720
+			{ D3D12_PREVIEW_SDK_VERSION, "./D3D12/" },
+			{ D3D12_SDK_VERSION, "./D3D12_stable/" }
+		#else
+			{ D3D12_SDK_VERSION, "./D3D12/" }
+		#endif
+	};
+
+	const U32 coreCount = (U32) (sizeof(cores) / sizeof(cores[0]));
+
+	Bool stableCoreOnly = false;
+
+	gotoIfError3(clean, Platform_getEnvBool(
+		CharString_createRefCStrConst("OXC3_D3D12_STABLE_CORE"), alloc, &stableCoreOnly, e_rr
+	));
 
 	U32 usedSdkVersion = 0;
 	HRESULT factoryHr = E_FAIL;
 
-	for(U32 i = 0; i < sdkVersionCount; ++i) {
+	for(U32 i = stableCoreOnly ? coreCount - 1 : 0; i < coreCount; ++i) {
+
+		const CharString dir = CharString_createRefCStrConst(cores[i].dir);
+		CharString_free(&locationD3D12, alloc);
+
+		gotoIfError3(clean, File_resolve(&dir, &isVirtual, 0, &Platform_instance->appDirectory, alloc, &locationD3D12, e_rr));
 
 		factoryHr = instanceExt->config->lpVtbl->CreateDeviceFactory(
-			instanceExt->config, sdkVersions[i], locationD3D12.ptr,
+			instanceExt->config, cores[i].version, locationD3D12.ptr,
 			&IID_ID3D12DeviceFactory, (void**) &instanceExt->deviceFactoryNoSingleton
 		);
 
 		if(SUCCEEDED(factoryHr)) {
-			usedSdkVersion = sdkVersions[i];
+			usedSdkVersion = cores[i].version;
 			break;
 		}
 
-		if(i + 1 < sdkVersionCount)
+		//Every failed attempt is named, since the directory differs per core and dxCheck's error names neither.
+
+		if(i + 1 < coreCount)
 			Log_debugLnx(
-				"D3D12: preview SDK core unavailable (needs Windows Developer Mode + preview Agility SDK); "
-				"falling back to the stable SDK version - SM6.10 / cooperative features are off"
+				"D3D12: Agility core %"PRIu32" in %s didn't load (0x%08"PRIX32", the preview needs Windows Developer Mode); "
+				"falling back to the next, so SM6.10 / cooperative features are off",
+				cores[i].version, cores[i].dir, (U32) factoryHr
 			);
+
+		else Log_warnLnx(
+			"D3D12: Agility core %"PRIu32" in %s didn't load (0x%08"PRIX32"), so no D3D12 instance can be created",
+			cores[i].version, cores[i].dir, (U32) factoryHr
+		);
 	}
 
 	gotoIfError3(clean, dxCheck(factoryHr, e_rr));
@@ -349,7 +402,8 @@ setup:
 		instanceExt->deviceFactoryNoSingleton, D3D12_DEVICE_FACTORY_FLAG_DISALLOW_STORING_NEW_DEVICE_AS_SINGLETON
 	), e_rr));
 
-	//Second factory reuses the version that just worked - no need to re-probe.
+	//The second factory takes the version and directory that just loaded, so nothing is probed again.
+	//The loop breaks before freeing locationD3D12, which is why it still names that directory.
 
 	gotoIfError3(clean, dxCheck(instanceExt->config->lpVtbl->CreateDeviceFactory(
 		instanceExt->config,
@@ -361,22 +415,21 @@ setup:
 		instanceExt->deviceFactorySingleton, D3D12_DEVICE_FACTORY_FLAG_ALLOW_RETURNING_EXISTING_DEVICE
 	), e_rr));
 
-	//Preview shader models (SM6.9/6.10, required for the cooperative-vector/matrix ops) are experimental on D3D12.
-	//Only meaningful when we actually got the preview core; enable per-instance on both factories (before any device).
-	//Failure is non-fatal - SM6.10 simply isn't reported and the coop features aren't advertised
-	// (they'd also be flagged in caps.experimentalFeatures).
-	//It's an opt-in preview path, never a hard requirement.
+	//SM6.10 (cooperative vector and matrix) is experimental and only the preview core has it.
+	//It is enabled on both factories before any device exists, and failure is non-fatal.
 
 	#if defined(D3D12_PREVIEW_SDK_VERSION) && D3D12_PREVIEW_SDK_VERSION >= 720
 
 		if(usedSdkVersion == D3D12_PREVIEW_SDK_VERSION) {
 
-			if(FAILED(instanceExt->deviceFactoryNoSingleton->lpVtbl->EnableExperimentalFeatures(
+			const HRESULT experimentalHr = instanceExt->deviceFactoryNoSingleton->lpVtbl->EnableExperimentalFeatures(
 				instanceExt->deviceFactoryNoSingleton, 1, &D3D12ExperimentalShaderModels, NULL, NULL
-			)))
+			);
+
+			if(FAILED(experimentalHr))
 				Log_debugLnx(
-					"D3D12: experimental shader models unavailable "
-					"(needs Windows Developer Mode); SM6.10 / cooperative features are off"
+					"D3D12: enabling experimental shader models failed (0x%08"PRIX32"); SM6.10 / cooperative features are off",
+					(U32) experimentalHr
 				);
 
 			(void) instanceExt->deviceFactorySingleton->lpVtbl->EnableExperimentalFeatures(
@@ -458,35 +511,31 @@ setup:
 
 	//Check for NVApi
 
-	#ifdef USE_NVAPI
+	const NvAPI_Status status = NvAPI_Initialize();
 
-		const NvAPI_Status status = NvAPI_Initialize();
+	if(status == NVAPI_OK) {
 
-		if(status == NVAPI_OK) {
+		instanceExt->flags |= EDxGraphicsInstanceFlags_HasNVApi;
 
-			instanceExt->flags |= EDxGraphicsInstanceFlags_HasNVApi;
+		U32 driverVersion = 0;
+		NvAPI_ShortString shortString = { 0 };
 
-			U32 driverVersion = 0;
-			NvAPI_ShortString shortString = { 0 };
-
-			if(NvAPI_SYS_GetDriverAndBranchVersion((NvU32*)&driverVersion, shortString) != NVAPI_OK) {
-				NvAPI_Unload();
-				instanceExt->flags &=~ EDxGraphicsInstanceFlags_HasNVApi;
-			}
-
-			else {
-				gotoIfError3(clean, CharString_format(
-					alloc,
-					&instanceExt->nvDriverVersion,
-					e_rr,
-					"%"PRIu32".%"PRIu32,
-					driverVersion / 100,
-					driverVersion % 100
-				));
-			}
+		if(NvAPI_SYS_GetDriverAndBranchVersion((NvU32*)&driverVersion, shortString) != NVAPI_OK) {
+			NvAPI_Unload();
+			instanceExt->flags &=~ EDxGraphicsInstanceFlags_HasNVApi;
 		}
 
-	#endif
+		else {
+			gotoIfError3(clean, CharString_format(
+				alloc,
+				&instanceExt->nvDriverVersion,
+				e_rr,
+				"%"PRIu32".%"PRIu32,
+				driverVersion / 100,
+				driverVersion % 100
+			));
+		}
+	}
 
 	#ifdef _HAS_AMD_AGS
 
@@ -755,7 +804,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			EGraphicsDataTypes_I64 | EGraphicsDataTypes_BCn | EGraphicsDataTypes_MSAA2x | EGraphicsDataTypes_MSAA8x |
 			EGraphicsDataTypes_D32S8;
 
-		if(vendorId != EGraphicsVendorId_AMD)            //AMD creates D24X8 and S8X24 internally, don't want to report D24S8.
+		//Some drivers create D24X8 and S8X24 internally, so D24S8 isn't reported there.
+		if(vendorId != EGraphicsVendorId_AMD)
 			caps.flags.dataTypes |= EGraphicsDataTypes_D24S8;
 
 		caps.flags.features |= EGraphicsFeatures_DirectRendering;
@@ -777,6 +827,33 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 				caps.flags.features2 |= EGraphicsFeatures2_PipelineExecutableInfo;
 
 			DxAmdShaderAnalyzer_free(&analyzer);
+		}
+
+		//The shader clock needs a vendor path: an AGS device on AMD, the NVAPI extension on NVIDIA.
+
+		if(!DxVendorExtension_isDisabled()) {
+
+			if(isAmd) {
+
+				ID3D12Device10 *agsDevice = NULL;
+				Bool agsClock = false;
+
+				IDXGIAdapter *adapter = (IDXGIAdapter*) adapters.ptr[i];
+
+				if(DxVendorExtension_createAgsDevice(instanceExt->agsContext, adapter, &agsDevice, &agsClock)) {
+
+					if(agsClock)
+						caps.flags.features2 |= EGraphicsFeatures2_ShaderClockSubgroup | EGraphicsFeatures2_ShaderClockDevice;
+
+					DxVendorExtension_destroyAgsDevice(instanceExt->agsContext, agsDevice);
+				}
+			}
+
+			if (
+				vendorId == EGraphicsVendorId_NV && (instanceExt->flags & EDxGraphicsInstanceFlags_HasNVApi) &&
+				DxVendorExtension_nvSupportsShaderClock(device)
+			)
+				caps.flags.features2 |= EGraphicsFeatures2_ShaderClockDevice;
 		}
 
 		//Timestamps: D3D12 supports timestamp queries on the direct and compute queues on every device.
@@ -1061,7 +1138,7 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 				caps.flags.featuresExt |= EDxGraphicsFeatures_SM6_10;
 
-				//Ray tri vertex position fetch is an SM6.9 raytracing feature; still proxied off SM6.10 (no query wired).
+				//Ray triangle position fetch has no query of its own, so SM6.10 gates it.
 
 				caps.flags.features |= EGraphicsFeatures_RayTriPosition;
 				caps.experimentalFeatures |= EGraphicsFeatures_RayTriPosition;
@@ -1175,22 +1252,11 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		//SER's API claim (DXR tier 1.2, set above) is only usable from a shader written at SM6.9,
 		// since dx::HitObject requires it.
 		//A device below that ceiling claims an API no shader can reach, so the claim is withdrawn.
-		//Where it holds, it stays experimental while SM6.9 itself is preview only.
+		//SM6.9 is retail, so a claim that holds is not experimental.
 
-		if (caps.flags.features & EGraphicsFeatures_RayReorder) {
-
-			if(!(caps.flags.featuresExt & EDxGraphicsFeatures_SM6_9)) {
-				caps.flags.features &= ~EGraphicsFeatures_RayReorder;
-				caps.flags.features2 &= ~EGraphicsFeatures2_RayReorderActual;
-			}
-
-			else {
-
-				caps.experimentalFeatures |= EGraphicsFeatures_RayReorder;
-
-				if(caps.flags.features2 & EGraphicsFeatures2_RayReorderActual)
-					caps.experimentalFeatures2 |= EGraphicsFeatures2_RayReorderActual;
-			}
+		if ((caps.flags.features & EGraphicsFeatures_RayReorder) && !(caps.flags.featuresExt & EDxGraphicsFeatures_SM6_9)) {
+			caps.flags.features &= ~EGraphicsFeatures_RayReorder;
+			caps.flags.features2 &= ~EGraphicsFeatures2_RayReorderActual;
 		}
 
 		const Bool hasArch =
@@ -1342,6 +1408,51 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		)
 			caps.flags.dataTypes |= EGraphicsDataTypes_RGB32u;
 
+		//Linear filtering of the two families EGraphicsDataTypes_LinearFilter* gates, queried as Vulkan does: a bit
+		// means every format in its family filters.
+		//SHADER_SAMPLE is D3D12's filter bit, since a format that can't be filtered can only be loaded.
+
+		static const DXGI_FORMAT filter16Norm[] = {
+			DXGI_FORMAT_R16_UNORM,          DXGI_FORMAT_R16_SNORM,
+			DXGI_FORMAT_R16G16_UNORM,       DXGI_FORMAT_R16G16_SNORM,
+			DXGI_FORMAT_R16G16B16A16_UNORM, DXGI_FORMAT_R16G16B16A16_SNORM
+		};
+
+		static const DXGI_FORMAT filter32f[] = {
+			DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT
+		};
+
+		const struct {
+			const DXGI_FORMAT *formats;
+			U64 count;
+			EGraphicsDataTypes bit;
+		} filterFamilies[] = {
+			{ filter16Norm, sizeof(filter16Norm) / sizeof(DXGI_FORMAT), EGraphicsDataTypes_LinearFilter16Norm },
+			{ filter32f,    sizeof(filter32f)    / sizeof(DXGI_FORMAT), EGraphicsDataTypes_LinearFilter32f }
+		};
+
+		for (U64 k = 0; k < sizeof(filterFamilies) / sizeof(filterFamilies[0]); ++k) {
+
+			Bool all = true;
+
+			for (U64 f = 0; f < filterFamilies[k].count; ++f) {
+
+				format.Format = filterFamilies[k].formats[f];
+
+				const HRESULT formatHr = device->lpVtbl->CheckFeatureSupport(
+					device, D3D12_FEATURE_FORMAT_SUPPORT, &format, sizeof(format)
+				);
+
+				if(FAILED(formatHr) || !(format.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE)) {
+					all = false;
+					break;
+				}
+			}
+
+			if(all)
+				caps.flags.dataTypes |= filterFamilies[k].bit;
+		}
+
 		//8x MSAA is optional for RGBA32f and RGB32f
 
 		Bool supportRGBX32MSAA = true;
@@ -1385,6 +1496,12 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(vendorId == EGraphicsVendorId_QCOM)
 			caps.maxAllocationSize = caps.maxBufferSize = 1 * GIBI;
 
+		//D3D12 fixes the compute group limits and the raw view alignment for every device rather than reporting them
+
+		caps.nativeGroupThreads = D3D12_CS_THREAD_GROUP_MAX_THREADS_PER_GROUP;
+		caps.nativeGroupSharedBytes = D3D12_CS_TGSM_REGISTER_COUNT * 4;
+		caps.bufferViewAlignment = D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT;
+
 		//Fully converted type
 
 		gotoIfError3(clean, ListGraphicsDeviceInfo_resize(&tempInfos, tempInfos.length + 1, alloc, e_rr));
@@ -1422,63 +1539,59 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 				CharString_bufferConst(instanceExt->nvDriverVersion)
 			);
 
-			#ifdef USE_NVAPI
+			//Raytracing validation
 
-				//Raytracing validation
+			NvAPI_Status status = NvAPI_D3D12_EnableRaytracingValidation(
+				(ID3D12Device5*)device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE
+			);
 
-				NvAPI_Status status = NvAPI_D3D12_EnableRaytracingValidation(
-					(ID3D12Device5*)device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE
-				);
+			if(status != NVAPI_ACCESS_DENIED && status != NVAPI_OK)
+				Log_debugLnx("D3D12: NVAPI: Couldn't enable raytracing validation on device %"PRIu64"", i);
 
-				if(status != NVAPI_ACCESS_DENIED && status != NVAPI_OK)
-					Log_debugLnx("D3D12: NVAPI: Couldn't enable raytracing validation on device %"PRIu64"", i);
+			if(status == NVAPI_OK)
+				info->capabilities.flags.features |= EGraphicsFeatures_RayValidation;
 
-				if(status == NVAPI_OK)
-					info->capabilities.flags.features |= EGraphicsFeatures_RayValidation;
+			//SER and opacity micromaps are detected vendor-neutrally via D3D12_RAYTRACING_TIER_1_2 (see above).
 
-				//SER and opacity micromaps are detected vendor-neutrally via D3D12_RAYTRACING_TIER_1_2 (see above).
+			//Mega geometry (RTXMG) has no vendor-neutral D3D12 query, so it goes through NVAPI raytracing caps.
+			//Two separate bits to match the Vulkan split (cluster acceleration structures vs partitioned TLAS).
 
-				//Mega geometry (RTXMG) has no vendor-neutral D3D12 query, so it goes through NVAPI raytracing caps.
-				//Two separate bits to match the Vulkan split (cluster acceleration structures vs partitioned TLAS).
+			if(info->capabilities.flags.features & EGraphicsFeatures_Raytracing) {
 
-				if(info->capabilities.flags.features & EGraphicsFeatures_Raytracing) {
+				NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAPS clusterCaps =
+					NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAP_NONE;
 
-					NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAPS clusterCaps =
-						NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAP_NONE;
+				if (
+					NvAPI_D3D12_GetRaytracingCaps(
+						(ID3D12Device*)device,
+						NVAPI_D3D12_RAYTRACING_CAPS_TYPE_CLUSTER_OPERATIONS,
+						&clusterCaps, sizeof(clusterCaps)
+					) == NVAPI_OK &&
+					(clusterCaps & NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAP_STANDARD)
+				)
+					info->capabilities.flags.features2 |= EGraphicsFeatures2_RayClusterAS;
 
-					if (
-						NvAPI_D3D12_GetRaytracingCaps(
-							(ID3D12Device*)device,
-							NVAPI_D3D12_RAYTRACING_CAPS_TYPE_CLUSTER_OPERATIONS,
-							&clusterCaps, sizeof(clusterCaps)
-						) == NVAPI_OK &&
-						(clusterCaps & NVAPI_D3D12_RAYTRACING_CLUSTER_OPERATIONS_CAP_STANDARD)
-					)
-						info->capabilities.flags.features2 |= EGraphicsFeatures2_RayClusterAS;
+				NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAPS ptlasCaps =
+					NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAP_NONE;
 
-					NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAPS ptlasCaps =
-						NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAP_NONE;
+				if (
+					NvAPI_D3D12_GetRaytracingCaps(
+						(ID3D12Device*)device,
+						NVAPI_D3D12_RAYTRACING_CAPS_TYPE_PARTITIONED_TLAS,
+						&ptlasCaps, sizeof(ptlasCaps)
+					) == NVAPI_OK &&
+					(ptlasCaps & NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAP_STANDARD)
+				)
+					info->capabilities.flags.features2 |= EGraphicsFeatures2_RayPartitionedTLAS;
 
-					if (
-						NvAPI_D3D12_GetRaytracingCaps(
-							(ID3D12Device*)device,
-							NVAPI_D3D12_RAYTRACING_CAPS_TYPE_PARTITIONED_TLAS,
-							&ptlasCaps, sizeof(ptlasCaps)
-						) == NVAPI_OK &&
-						(ptlasCaps & NVAPI_D3D12_RAYTRACING_PARTITIONED_TLAS_CAP_STANDARD)
-					)
-						info->capabilities.flags.features2 |= EGraphicsFeatures2_RayPartitionedTLAS;
+				//Indirect AS builds are inherent to the mega geometry APIs, so either implies the bit
 
-					//Indirect AS builds are inherent to the mega geometry APIs, so either implies the bit
-
-					if (
-						info->capabilities.flags.features2 &
-						(EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS)
-					)
-						info->capabilities.flags.features2 |= EGraphicsFeatures2_RayIndirectASBuild;
-				}
-
-			#endif
+				if (
+					info->capabilities.flags.features2 &
+					(EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS)
+				)
+					info->capabilities.flags.features2 |= EGraphicsFeatures2_RayIndirectASBuild;
+			}
 		}
 
 		else {

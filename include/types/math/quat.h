@@ -32,88 +32,127 @@
 	extern "C" {
 #endif
 
-#define QUAT_FUNC(T, relErr, absErr)                                                                            \
-																												\
-typedef T##x4 Quat##T;                                                                                          \
-																												\
-static inline Quat##T Quat##T##_create(T x, T y, T z, T w) { return T##x4_create4(x, y, z, w); }                \
-																												\
-static inline Quat##T Quat##T##_identity() { return Quat##T##_create(0, 0, 0, 1); }                             \
-																												\
-/* Negating xyz, as a MULTIPLY over the whole vector rather than four lane extractions and a rebuild.     */    \
-																												\
-static inline Quat##T Quat##T##_conj(Quat##T q) { return T##x4_mul(q, T##x4_create4(-1, -1, -1, 1)); }          \
-static inline Quat##T Quat##T##_normalize(Quat##T q) { return T##x4_normalize4(q); }                            \
-																												\
-/* conj(q) / |q|^2, which is the inverse for ANY quaternion. Dividing by |q| instead only lands on the      */  \
-/* inverse when |q| is already 1, and silently scales the result by |q| when it is not.                     */  \
-																												\
-static inline Quat##T Quat##T##_inverse(Quat##T q) {                                                            \
-		return T##x4_div(Quat##T##_conj(q), T##x4_xxxx4(T##x4_sqLen4(q)));                                      \
-}                                                                                                               \
-																												\
-/* The same thing for a UNIT quaternion, where |q|^2 is 1 and the divide changes nothing, so the inverse    */  \
-/* IS the conjugate: three sign flips against a length, a divide and four multiplies.                       */  \
-/* Named for its PRECONDITION rather than called Fast, because it is exact where that holds and wrong where */  \
-/* it does not, which is a different bargain from the one normalizeFast and rsqrtFast offer.                */  \
-																												\
-static inline Quat##T Quat##T##_inverseNormalized(Quat##T q) { return Quat##T##_conj(q); }                      \
-																												\
-static inline Bool Quat##T##_eqPrecise(Quat##T a, Quat##T b) { return T##x4_eqApprox4(a, b); }                  \
-static inline Bool Quat##T##_neqPrecise(Quat##T a, Quat##T b) { return T##x4_neqApprox4(a, b); }                \
-static inline Bool Quat##T##_eq(Quat##T a, Quat##T b) { return T##x4_eqApproxAdv4(a, b, relErr, absErr); }      \
-static inline Bool Quat##T##_neq(Quat##T a, Quat##T b) { return T##x4_neqApproxAdv4(a, b, relErr, absErr); }    \
-																												\
-static inline T Quat##T##_x(Quat##T a) { return T##x4_x(a); }                                                   \
-static inline T Quat##T##_z(Quat##T a) { return T##x4_z(a); }                                                   \
-static inline T Quat##T##_y(Quat##T a) { return T##x4_y(a); }                                                   \
-static inline T Quat##T##_w(Quat##T a) { return T##x4_w(a); }                                                   \
-static inline T Quat##T##_get(Quat##T a, U8 i) { return T##x4_get(a, i); }                                      \
-																												\
-static inline void Quat##T##_setX(Quat##T *a, T v) { T##x4_setXRef(a, v); }                                     \
-static inline void Quat##T##_setY(Quat##T *a, T v) { T##x4_setYRef(a, v); }                                     \
-static inline void Quat##T##_setZ(Quat##T *a, T v) { T##x4_setZRef(a, v); }                                     \
-static inline void Quat##T##_setW(Quat##T *a, T v) { T##x4_setWRef(a, v); }                                     \
-static inline void Quat##T##_set(Quat##T *a, U8 i, T v) { T##x4_setRef(a, i, v); }                              \
-																												\
-static inline Quat##T Quat##T##_lerp(Quat##T a, Quat##T b, T perc) { return T##x4_lerp(a, b, perc); }           \
-																												\
-/* Applies the unit quaternion using the convention above */                                                     \
-static inline T##x4 Quat##T##_applyToNormal(Quat##T Q, T##x4 P) {                                               \
-	T##x4 qXyz = T##x4_trunc3(Q);                                                                               \
-	T##x4 t = T##x4_mul(T##x4_cross3(P, qXyz), T##x4_xxxx4(2));                                                 \
-	return T##x4_add(P, T##x4_add(                                                                              \
-		T##x4_mul(t, T##x4_xxxx4(T##x4_w(Q))),                                                                  \
-		T##x4_cross3(t, qXyz)                                                                                   \
-	));                                                                                                         \
-}                                                                                                               \
-																												\
-/* Helper funcs */                                                                                              \
-/* For euler angle functions, we use XYZ rotation order */                                                      \
-																												\
-Quat##T Quat##T##_angleAxis(T##x4 axis, T angle);                                                               \
-Quat##T Quat##T##_fromEuler(T##x4 eulerXYZDeg);                                                                 \
-T##x4 Quat##T##_toEuler(Quat##T q);                                                                             \
-Quat##T Quat##T##_mul(Quat##T a, Quat##T b);                                                                    \
-Quat##T Quat##T##_targetDirection(T##x4 origin, T##x4 target, T##x4 up);                                        \
-Quat##T Quat##T##_fromOrientation(T##x4 right, T##x4 up, T##x4 fwd);                                            \
-																												\
-Quat##T Quat##T##_slerp(Quat##T a, Quat##T b, T perc);                                                          \
-																												\
-static inline T##x4 Quat##T##_forward(Quat##T q) { return Quat##T##_applyToNormal(q, T##x4_create3(0, 0, 1)); } \
-static inline T##x4 Quat##T##_up(Quat##T q) { return Quat##T##_applyToNormal(q, T##x4_create3(0, 1, 0)); }      \
-static inline T##x4 Quat##T##_right(Quat##T q) { return Quat##T##_applyToNormal(q, T##x4_create3(1, 0, 0)); }   \
-																												\
-static inline void Quat##T##_toOrientation(Quat##T q, T##x4 *fwd, T##x4 *up, T##x4 *right) {                    \
-	if (fwd) *fwd = Quat##T##_forward(q);                                                                       \
-	if (up) *up = Quat##T##_up(q);                                                                              \
-	if (right) *right = Quat##T##_right(q);                                                                     \
+//A quaternion is a four lane float vector holding (x, y, z, w), QuatF32 over F32x4.
+//The prototypes below name every function so each can be found by search, and the compiler rejects one that disagrees with
+// its definition in the included fragment, which documents them.
+
+typedef F32x4 QuatF32;
+
+static inline QuatF32 QuatF32_create(F32 x, F32 y, F32 z, F32 w);
+static inline QuatF32 QuatF32_identity();
+static inline QuatF32 QuatF32_conj(QuatF32 q);
+static inline QuatF32 QuatF32_normalize(QuatF32 q);
+static inline QuatF32 QuatF32_inverse(QuatF32 q);
+static inline QuatF32 QuatF32_inverseNormalized(QuatF32 q);
+
+static inline Bool QuatF32_eqPrecise(QuatF32 a, QuatF32 b);
+static inline Bool QuatF32_neqPrecise(QuatF32 a, QuatF32 b);
+static inline Bool QuatF32_eq(QuatF32 a, QuatF32 b);
+static inline Bool QuatF32_neq(QuatF32 a, QuatF32 b);
+
+static inline F32 QuatF32_x(QuatF32 a);
+static inline F32 QuatF32_y(QuatF32 a);
+static inline F32 QuatF32_z(QuatF32 a);
+static inline F32 QuatF32_w(QuatF32 a);
+static inline F32 QuatF32_get(QuatF32 a, U8 i);
+
+static inline void QuatF32_setX(QuatF32 *a, F32 v);
+static inline void QuatF32_setY(QuatF32 *a, F32 v);
+static inline void QuatF32_setZ(QuatF32 *a, F32 v);
+static inline void QuatF32_setW(QuatF32 *a, F32 v);
+static inline void QuatF32_set(QuatF32 *a, U8 i, F32 v);
+
+static inline QuatF32 QuatF32_lerp(QuatF32 a, QuatF32 b, F32 perc);
+static inline F32x4 QuatF32_applyToNormal(QuatF32 Q, F32x4 P);
+
+static inline F32x4 QuatF32_forward(QuatF32 q);
+static inline F32x4 QuatF32_up(QuatF32 q);
+static inline F32x4 QuatF32_right(QuatF32 q);
+static inline void QuatF32_toOrientation(QuatF32 q, F32x4 *fwd, F32x4 *up, F32x4 *right);
+
+QuatF32 QuatF32_angleAxis(F32x4 axis, F32 angle);
+QuatF32 QuatF32_fromEuler(F32x4 eulerXYZDeg);
+F32x4 QuatF32_toEuler(QuatF32 q);
+QuatF32 QuatF32_mul(QuatF32 a, QuatF32 b);
+QuatF32 QuatF32_targetDirection(F32x4 origin, F32x4 target, F32x4 up);
+QuatF32 QuatF32_fromOrientation(F32x4 right, F32x4 up, F32x4 fwd);
+QuatF32 QuatF32_slerp(QuatF32 a, QuatF32 b, F32 perc);
+
+#define QUAT_T F32
+#define QUAT_VEC F32x4
+#define QUAT_TYPE QuatF32
+#define QUAT_NAME(x) QuatF32_##x
+#define QUAT_VEC_NAME(x) F32x4_##x
+#define QUAT_REL_ERR 2e-4f
+#define QUAT_ABS_ERR 2e-2f
+#include "types/math/quat.inc.h"
+
+//TODO: a QuatF64 instantiation here and in the quaternion source, once F64x4 exists
+
+//Compressing quaternions
+
+//Three 20 bit components in [-1/sqrt(2), 1/sqrt(2)], the omitted component index in bits 60..61, its sign in bit 62 and a zero
+// bit 63. Omitting the largest component avoids loss near a half turn.
+//Both directions stay scalar in F64, which the omitted component's 1 - sum needs and no vector type holds.
+typedef struct QuatS16 {
+	U64 packed;
+} QuatS16;
+
+static inline QuatF32 QuatS16_unpack(QuatS16 q) {
+
+	const U8 omitted = (q.packed >> 60) & 3;
+	const F64 bound = 0.7071067811865475244;
+	F32 values[4] = { 0 };
+	F64 sum = 0;
+
+	for(U8 i = 0, slot = 0; i < 4; ++i) {
+
+		if(i == omitted)
+			continue;
+
+		const U32 bits = (U32) ((q.packed >> (20 * slot++)) & 0xFFFFF);
+		const F64 value = ((F64) bits / 1048575 * 2 - 1) * bound;
+
+		values[i] = (F32) value;
+		sum += value * value;
+	}
+
+	values[omitted] = (F32) F64_sqrt(F64_max(0, 1 - sum)) * ((q.packed >> 62) & 1 ? -1 : 1);
+	return F32x4_load4(values);
 }
 
-/* Quat##T Quat##T##_fromLookRotation(T##x4 fwd, T##x4 up); */
+static inline QuatS16 QuatF32_pack(QuatF32 q) {
 
-QUAT_FUNC(F32, 2e-4f, 2e-2f);
-//QUAT_FUNC(F64);        TODO:
+	const F32 lengthSquared = F32x4_sqLen4(q);
+
+	q = lengthSquared > 0 && F32_isValid(lengthSquared) ? QuatF32_normalize(q) : QuatF32_identity();
+
+	F32 values[4];
+
+	F32x4_store4(values, q);
+
+	U8 omitted = 0;
+
+	for(U8 i = 1; i < 4; ++i)
+		if(F32_abs(values[i]) > F32_abs(values[omitted]))
+			omitted = i;
+
+	U64 packed = ((U64) omitted << 60) | ((U64) (values[omitted] < 0) << 62);
+
+	for(U8 i = 0, slot = 0; i < 4; ++i) {
+
+		if(i == omitted)
+			continue;
+
+		const F64 unit = F64_clamp((F64) values[i] * 0.7071067811865475244 + 0.5, 0, 1);
+
+		packed |= (U64) F64_floor(unit * 1048575 + 0.5) << (20 * slot++);
+	}
+
+	const QuatS16 result = { packed };
+
+	return result;
+}
 
 #ifdef __cplusplus
 	}

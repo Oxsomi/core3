@@ -1413,7 +1413,6 @@ clean:
 //slowest. Matches HDR_scanAndDecode's split (formats/hdr/hdr_read.c).
 
 static U64 Ply_parallelChunkCount(U64 total, U64 threadCount) {
-
 	const U64 want = U64_min(total, threadCount * 4);
 	return want ? want : 1;
 }

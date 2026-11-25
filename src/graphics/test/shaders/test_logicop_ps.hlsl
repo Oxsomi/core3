@@ -41,5 +41,7 @@ PUSH_CONSTANT PixelPush _push;
 
 [shader("pixel")]
 U32x4 main(F32x4 pos : SV_POSITION, nointerpolation U32 instance : TEXCOORD0) : SV_TARGET {
-	return instance == 0 ? U32x4(_push.logicSrc0R, _push.logicSrc0G, _push.logicSrc0B, _push.logicSrc0A) : U32x4(_push.logicSrc1R, _push.logicSrc1G, _push.logicSrc1B, _push.logicSrc1A);
+	return instance == 0 ?
+		U32x4(_push.logicSrc0R, _push.logicSrc0G, _push.logicSrc0B, _push.logicSrc0A) :
+		U32x4(_push.logicSrc1R, _push.logicSrc1G, _push.logicSrc1B, _push.logicSrc1A);
 }

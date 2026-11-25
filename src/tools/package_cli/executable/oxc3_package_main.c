@@ -34,7 +34,9 @@ Platform_defineEntrypoint() {
 
 	int status = 0;
 	(void) status;
-	Bool s_uccess = Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, NULL);
+	Bool s_uccess = Platform_create(
+		Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, NULL
+	);
 
 	if(!s_uccess)        //Can't print
 		Platform_return(-2);

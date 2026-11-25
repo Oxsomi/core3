@@ -33,9 +33,9 @@ struct CopyImageRegion {
 
 //Command signature
 //Note: mip dst and src are present, but only because they exist on the CPU.
-//		these aren't really needed, since _input and _output are already set so only that mip is active.
-//		In the case of mainMultiple they can be brought together to form the image dispatch offset instead.
-//		This will allow each dispatch to quickly identify which group is responsible for which region.
+//      these aren't really needed, since _input and _output are already set so only that mip is active.
+//      In the case of mainMultiple they can be brought together to form the image dispatch offset instead.
+//      This will allow each dispatch to quickly identify which group is responsible for which region.
 
 struct CopyImageCommand {
 

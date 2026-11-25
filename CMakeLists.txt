@@ -17,7 +17,7 @@
 # To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
 # This is called dual licensing.
 
-cmake_minimum_required(VERSION 3.26.0)
+cmake_minimum_required(VERSION 4.0.0)
 
 # The dependencies come from conan, so the toolchain it writes has to exist before project() runs.
 # Checked here because project() is where CMake consumes it, and the error it raises there names a missing
@@ -219,6 +219,9 @@ set(CMAKE_CXX_STANDARD 20)				# We need some C++ to interface with DXC, but we w
 set(CMAKE_CXX_STANDARD_REQUIRED OFF)
 set(CMAKE_CXX_EXTENSIONS ON)
 
+# Nothing uses C++ modules, so C++ sources are not scanned for imports (CMP0155).
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
 	message(FATAL_ERROR "32-bit builds are disabled by core3 because it's legacy and could cause unintended behavior if built anyways.")
 endif()
@@ -267,6 +270,15 @@ set(DynamicLinkingShaderCompiler ON CACHE BOOL "Turn on/off OxC3 shader compiler
 
 # Set general compile options
 
+# CMAKE_SYSTEM_PROCESSOR names the host unless CMake cross compiles, and x64 on arm64 Windows isn't that.
+# cl and clang-cl report the architecture they emit, so that wins where it exists.
+
+if(MSVC AND CMAKE_C_COMPILER_ARCHITECTURE_ID)
+	set(targetProcessor "${CMAKE_C_COMPILER_ARCHITECTURE_ID}")
+else()
+	set(targetProcessor "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
 if(EMSCRIPTEN)
 
 	message("-- Targeting wasm64 (emscripten)")
@@ -298,7 +310,7 @@ if(EMSCRIPTEN)
 		set(target "${target}_ubsan")
 	endif()
 
-elseif("${CMAKE_SYSTEM_PROCESSOR}" MATCHES "ARM64|arm64|aarch64|armv8" OR "${ANDROID_ABI}" MATCHES "arm64-v8a")
+elseif("${targetProcessor}" MATCHES "ARM64|arm64|aarch64|armv8" OR "${ANDROID_ABI}" MATCHES "arm64-v8a")
 	message("-- Enabling ARM specific optimizations")
 	set(ARM ON)
 	set(target "arm64")

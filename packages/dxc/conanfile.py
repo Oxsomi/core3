@@ -28,8 +28,8 @@ class dxc(ConanFile):
 
 	python_requires = "oxc3_sanitizers/1.0"
 
-	# Sanitizer wiring lives in the shared oxc3_sanitizers python_requires so dxc, spirv_reflect and
-	# openal_soft can't drift apart. Only the disabled UBSan checks differ per dependency:
+	# Sanitizer wiring lives in the shared oxc3_sanitizers python_requires so dxc and spirv_reflect
+	# can't drift apart. Only the disabled UBSan checks differ per dependency:
 	#  vptr             needs RTTI across the whole program, which the prebuilt setup lacks.
 	#  enum             DXC's reflection uses 0xFFFFFFFF as an "unknown" _D3D_SHADER_VARIABLE_TYPE
 	#                   sentinel, a deliberate out-of-range enum value.
@@ -44,6 +44,14 @@ class dxc(ConanFile):
 
 	def _sanitizerLinkFlags(self):
 		return self.python_requires["oxc3_sanitizers"].module.sanitizerLinkFlags(self)
+
+	# Only a sanitized binary is built from oxc3_sanitizers, so only its id follows that recipe's revision.
+
+	def package_id(self):
+		if self.info.options.enableASAN or self.info.options.enableUBSAN:
+			self.info.python_requires.recipe_revision_mode()
+		else:
+			self.info.python_requires.unrelated_mode()
 
 
 	exports_sources = [ "include/dxc/*", "external/SPIRV-Tools/include/*", "external/DirectX-Headers/include/*" ]

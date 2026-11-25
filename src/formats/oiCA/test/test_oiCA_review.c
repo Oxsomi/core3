@@ -46,7 +46,6 @@ CAHandle addFile(Test *t, CAFile *ca, CAHandle parent, const C8 *name, Ns time, 
 CAHandle addFolder(Test *t, CAFile *ca, CAHandle parent, const C8 *name, Bool failIsSuccess);
 
 static void fillBytes(U8 *ptr, U8 value, U64 length) {
-
 	for (U64 i = 0; i < length; ++i)
 		ptr[i] = value;
 }
@@ -223,7 +222,6 @@ typedef struct Model {
 } Model;
 
 static U64 Model_rand(Model *m) {
-
 	m->rng ^= m->rng << 13;
 	m->rng ^= m->rng >> 7;
 	m->rng ^= m->rng << 17;

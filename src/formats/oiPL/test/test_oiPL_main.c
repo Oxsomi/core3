@@ -155,8 +155,12 @@ static void Test_PLRoundTrip(Test *t) {
 		if (Test_assert(t, "read", PLFile_read(stream, &readOff, false, t->alloc, &reread, &t->err))) {
 
 			Test_assert(t, "rows", reread.bindings.length == 3);
-			Test_assert(t, "unboundedSurvives", reread.bindings.ptr[0].count == 0);
-			Test_assert(t, "sourceSurvives", PLDescriptorBinding_source(reread.bindings.ptr[1]) == EPLSource_Derived);
+
+			if (reread.bindings.length == 3) {
+				Test_assert(t, "unboundedSurvives", reread.bindings.ptr[0].count == 0);
+				Test_assert(t, "sourceSurvives", PLDescriptorBinding_source(reread.bindings.ptr[1]) == EPLSource_Derived);
+			}
+
 			Test_assert(t, "samplerSurvives", reread.samplers.length == 1 && reread.samplers.ptr[0].aniso == 8);
 			Test_assert(t, "pcSurvives", reread.hasPushConstant && reread.pushConstant.strideOrLength == 32);
 			Test_assert(t, "nameSurvives", reread.names.entryStrings.length == 1);
@@ -188,7 +192,9 @@ static void Test_PLCopy(Test *t) {
 
 		Test_assert(t, "copyRows", copy.bindings.length == pl.bindings.length);
 		Test_assert(t, "copyNames", copy.names.entryStrings.length == 1);
-		Test_assert(t, "copyOwnsStrings", copy.names.entryStrings.ptr[0].ptr != pl.names.entryStrings.ptr[0].ptr);
+
+		if (copy.names.entryStrings.length == 1 && pl.names.entryStrings.length == 1)
+			Test_assert(t, "copyOwnsStrings", copy.names.entryStrings.ptr[0].ptr != pl.names.entryStrings.ptr[0].ptr);
 
 		Test_assert(t, "refinalize", PLFile_finalize(&copy, t->alloc, &t->err));
 		Test_assert(t, "copyHash", copy.hash == pl.hash);

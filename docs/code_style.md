@@ -52,26 +52,26 @@ C "Member functions" should be using ClassName_functionName. This makes it clear
 If a function has more than 4 parameters (excluding Error/Allocator), consider if it should have a struct as initializer. If not, make sure to reserve a newline per parameter to make the function easier to read:
 
 ```c++
-void myFunction(U8 x, U16 y, U32 z, U32 w);		// Correct
+void myFunction(U8 x, U16 y, U32 z, U32 w);     // Correct
 
-void myFunction(								// Incorrect, prefer a custom struct for U8,U16,U32,U64
+void myFunction(                                // Incorrect, prefer a custom struct for U8,U16,U32,U64
 	U8 x,
-    U16 y,
-    U32 z,
-    U64 w,
-    U8 x0,
-    U16 y0,
-    U32 z0,
-    U64 w0
+	U16 y,
+	U32 z,
+	U64 w,
+	U8 x0,
+	U16 y0,
+	U32 z0,
+	U64 w0
 );
 
-Bool myFunction(								//Correct, easily readable.
+Bool myFunction(                                //Correct, easily readable.
 	MyClass test1,
-    U64 value,
-    U32 otherValue,
-    Allocator alloc,
-    T *myOutput,
-    Error *e_rr
+	U64 value,
+	U32 otherValue,
+	Allocator alloc,
+	T *myOutput,
+	Error *e_rr
 );
 ```
 
@@ -82,6 +82,8 @@ Don't expose internal helper functions in the header file. Only use them in the 
 Early returns should be preferred over nested ifs. Functions should use the checks & execution patterns; validate first and then execute.
 
 If a function is swapped out based on architecture or platform, it should be marked as `impl`. This indicates that if a new architecture or platform is implemented, it requires a new version of this function.
+
+Library code prints through `Log`, never the printf family. Below `types/container`, where `Log` is out of reach, that is `Log_write` and `Log_writeFormat` (`types/base/log_write.h`), which never allocate. Formatting into a stack array is `CharString_formatFixed` (`types/base/string_base.h`) and into an allocation `CharString_format`. check_style allows the printf family only in `types/base/string_base.c`, which every other formatter builds on, and in the web test runner, whose stdout protocol has to stay undecorated.
 
 ## Variables
 
@@ -100,8 +102,8 @@ To handle cleanup code, use the following:
 ```c
 Bool MyThing_frobnicate(MyThing *t, const Allocator *alloc, Error *e_rr) {
 
-	Bool s_uccess = true;							//Exact name, the macros use it
-	MyResult myResult = MyResult_createNull();		//Init everything that clean frees to NULL or empty struct
+	Bool s_uccess = true;                           //Exact name, the macros use it
+	MyResult myResult = MyResult_createNull();      //Init everything that clean frees to NULL or empty struct
 
 	if(!t)
 		retError(clean, Error_nullPointer(0, "MyThing_frobnicate()::t is required"));
@@ -144,6 +146,10 @@ Use brackets around operators that aren't in PEMDAS such as bitwise operators.
 
 Switch cases are indented.
 
+Preprocessor blocks indent what they hold: every line inside an `#if`, `#ifdef` or `#ifndef` block, in each branch of an
+`#else` or `#elif` and including the directives nested in it, is deeper than the block's directive. A guard without
+`#else` or `#elif` that runs to the end of the file leaves the file flush, since it is the file's own condition.
+
 Using tabs instead of space; spaces are only for formatting if the alignment is slighly off (a few characters). Line width is 4 by default, but could be configured manually.
 
 Using LF instead of CRLF.
@@ -159,6 +165,15 @@ if(count == capacity)
 	return false;
 ```
 
+A `for` or `while` whose header and single statement share one line is a short body, not a check, and can follow the
+declarations directly:
+
+```c
+MAT_TYPE m = MAT_NAME(zero)();
+for(U8 i = 0; i < 4; ++i) m.v[i] = MAT_NAME(transform)(b, a.v[i]);
+return m;
+```
+
 Blank lines between logical steps depend on the surrounding code. Short bodies can stay compact; braces do not
 require blank lines immediately inside them:
 
@@ -167,6 +182,41 @@ do {
 	digits[count++] = (C8) ('0' + exponent % 10);
 	exponent /= 10;
 } while(exponent);
+```
+
+A function body with no blank line inside it opens right after its `{`. A body that has blank lines inside keeps the
+blank line under its brace:
+
+```c
+static Bool Buffer_isAligned(const Buffer *buf) {
+	return buf && ((buf->lengthAndRefBits >> 61) & 1);
+}
+
+static U64 Slots_count(const Slots *slots, U64 stream) {
+
+	U64 count = 0;
+
+	for (U64 i = 0; i < slots->length; ++i)
+		count += slots->arr[i].stream == stream;
+
+	return count;
+}
+```
+
+A comment inside a body follows a blank line, since it describes the code after it and not the code before it. No blank
+line is needed where one would split a construct: right under an opening brace or an `#if`, `#elif` or `#else` line, under
+a `case` or label, between the items of a wrapped call, condition, enum or initializer, when the comment continues the
+trailing comment above it, and for a fallthrough marker, the TODO or last comment under a stub's `(void)` casts,
+commented out code, the first line of an unbraced body and anywhere in a preprocessor branch that holds no blank line:
+
+```c
+U64 count = readCount(stream);
+
+//Skipped children keep their slot, so the table is never shorter than the stream
+for (U64 i = 0; i < count; ++i) {
+	//No blank line under the brace
+	slots[i] = readSlot(stream, i);
+}
 ```
 
 When a call's arguments wrap, the closing `)` starts a line at the indent of the line that opened it.
@@ -217,10 +267,19 @@ if (
 	return false;
 ```
 
-`src/tools/check_style.py` checks cast spacing for recognized types, declaration/control-flow separation and wrapped
-call/condition layout. These checks ignore comments, strings and preprocessor directives, including continued macros,
-and leave ambiguous syntax for review. They do not choose logical groups or add padding inside braces. The accepted
-and rejected examples in `src/tools/test_check_style.py` run with the style build target and as `OxC3_style_test` in CTest.
+`src/tools/check_style.py` checks cast spacing for recognized types, declaration/control-flow separation, wrapped
+call/condition layout, the preprocessor block indentation, the blank line before a comment paragraph and the opening of a
+function body. Shaders (`.hlsl`, `.hlsli`, `.hlsl.disabled`) are held to every rule except the C only ones (the file path
+comment, the platform headers, the banned symbols, the C++ rules and the duplicate name check), `#pragma once` applying to a
+`.hlsli` only, plus three of their own: no mixed line endings, no dash used as punctuation in a comment (`word - word`,
+write a colon, comma or parentheses) and no `(void)` parameter list. The spacing checks ignore comments, strings and
+preprocessor directives, including continued macros, and leave ambiguous syntax for review. They do not choose logical
+groups or add padding inside braces. The accepted and rejected examples in `src/tools/test_check_style.py` run with the
+style build target and as `OxC3_style_test` in CTest.
+
+A Markdown code block tagged `c`, `h`, `c++`, `cpp`, `hpp`, `hlsl` or `hlsli` is held to the rules of that language, less
+the ones that need a whole file (the license, the path comment, `#pragma once`, includes, banned symbols and the file's
+ending). `check_style.py --fix-indentation` rewrites the indentation of those blocks as it does in sources.
 
 ## Defines & Macros
 
@@ -262,5 +321,7 @@ Comments are laid out one sentence per line. A line that starts a new sentence b
 ```
 
 Comments belong above the thing they explain, never inside an argument list; a `target_link_options` call keeps its rationale in one block above the command rather than interleaved between the flags.
+
+Keep comments short enough to read. A comment that grows past about five lines, or past the code it explains, gets reread for length: cut what the name, the code or another comment already says, and derivations or measurements nobody needs to use the code. A reader faced with a wall of text skips it, and the one line that mattered goes unread with it.
 
 Generated headers are exempt from the sentence-per-line rule: `src/tools/generate_hpp.py` emits doc lines as `\t//{docLine}` with no continuation form, and the `check_generated_hpp` target rejects hand edits to them.

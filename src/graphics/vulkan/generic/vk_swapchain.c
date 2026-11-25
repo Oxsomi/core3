@@ -27,6 +27,7 @@
 #include "graphics/vulkan/vk_swapchain.h"
 #include "graphics/vulkan/vk_instance.h"
 #include "graphics/vulkan/vk_device.h"
+#include "graphics/generic/device_internal.h"
 #include "platforms/window.h"
 #include "platforms/logx.h"
 #include "types/container/ref_ptr.h"

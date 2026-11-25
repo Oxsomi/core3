@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 //Two register spaces in one layout: space0 and space1 map to two descriptor sets on Vulkan and to
 // distinct RegisterSpace ranges on D3D12; nothing else exercises a nonzero space.
 //Deliberately includes NO bindless headers.

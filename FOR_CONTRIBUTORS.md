@@ -16,7 +16,7 @@ Pull requests must follow the code style of this repository and may be rejected 
 
 1. **Builds green locally**: `python build.py -mode Debug -tests True` (and `Release`), on at least one platform; state which platforms you tested in the PR description. If you touched platform code, the per-OS backends must stay symmetrical: stub + `Error_unimplemented` beats silent divergence.
 2. **Tests**: new behavior comes with tests in `src/<module>/test/`. Formats/compiler changes should add or update golden fixtures. Bug fixes add the regression case that would have caught them.
-3. **No leaks**: run the debug build; the tracked allocator prints `Leaked N bytes in M allocations` with stacktraces at shutdown. A PR that introduces leaks in tests won't merge.
+3. **No leaks**: run the debug build; the tracked allocator prints `Leaked N bytes in M allocations` with stacktraces at shutdown. A PR that introduces leaks in tests won't merge. Memory errors are caught by the sanitizer CI jobs; where one can't run locally (Windows ARM64), run the debug tests with `OXC3_GUARD_ALLOC=1` in the environment, which makes an overrun or a use after free fault at the access.
 4. **Validate all inputs** in any new public function: null, bounds, enum `< _Count`, overflow via `types/math/type_cast_safe.h`. Error strings follow `"Function()::param reason"`.
 5. **Both graphics backends or neither**: a feature landing in `graphics/generic` lands in `vulkan/generic` *and* `d3d12/generic` (or gates itself with a capability + clear error).
 6. **Docs**: public API changes update the relevant `docs/*.md`; new formats need a spec doc + entry in `docs/id_registry.md` **with a Status line**.

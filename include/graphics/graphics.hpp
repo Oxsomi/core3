@@ -43,14 +43,12 @@
 //   CommandRender nests inside a scope the same way for startRenderExt/endRenderExt.
 // - Fallible calls follow the house idiom: [[nodiscard]] c::Bool + trailing c::Error *e_rr =
 //   nullptr, except where an optional parameter was added later, which trails e_rr so existing
-//   calls keep compiling. RAII destructors that must call an end*() swallow its error; call
-//   end(e_rr) explicitly when it matters.
+//   calls keep compiling. RAII destructors can't return an end*() error. CommandScope's lands on the list, where
+//   the next call that refuses it and submit report it; the others swallow theirs. Call end(e_rr) explicitly when
+//   it matters.
 //
 //NOT wrapped:
-// the explicit-binding descriptor path (descriptor layouts/heaps/tables, pipeline layouts,
-// bindless descriptor allocation), descriptor_table.h cannot enter a C++ namespace as it stands,
-// see the include block below; MSAA attachments (both texture factories pin EMSAASamples_Off); render passes,
-// which have no C creator either.
+// render passes, which have no C creator.
 
 #pragma once
 
@@ -71,6 +69,7 @@
 
 #include "types/container/list.hpp"
 #include "types/math/vec4f.hpp"
+#include "types/math/mat.hpp"
 
 #include <stddef.h>            //swapchain.h / device_texture.h use it; must not first appear in a namespace
 #include <initializer_list>
@@ -137,20 +136,6 @@ namespace oxc {
 		#include "graphics/generic/device_texture.h"
 		#include "graphics/generic/depth_stencil.h"
 		#include "graphics/generic/sampler.h"
-
-		//TODO:
-		// NOT included:
-		// descriptor_layout/heap/table, pipeline_layout, bindless_descriptor,
-		// the explicit-binding path. descriptor_table.h cannot enter a C++ namespace as it stands:
-		// TList(DescriptorTableBinding) expands _at/_atConst returning the element BY VALUE,
-		// and DescriptorTableBinding embeds a SpinLock whose AtomicI64 is a std::atomic in C++, copy ctor deleted,
-		// so those bodies are ill-formed even unused,
-		// since they are concrete static inline functions rather than templates.
-		//Upstream fix is one of:
-		// guard _at/_atConst on std::is_copy_constructible in C++ mode,
-		// make them templates so the body only instantiates when called,
-		// or keep ListDescriptorTableBinding out of TList.
-		//Bindless is the shipped path and needs none of this.
 	}
 
 	namespace gfx {
@@ -702,6 +687,17 @@ namespace oxc {
 
 				return c::TLASRef_setInstancesExt(handle(), &list, e_rr);
 			}
+
+			//TLASInstance::transform is a 3x4 column vector transform; these convert it from and to the row vector
+			// F32x4x4, see TLASTransform.
+
+			static void transformFromMatrix(const F32x4x4 &m, c::TLASTransform result) noexcept {
+				c::F32x4x4_toTLASTransform(m.handle(), result);
+			}
+
+			[[nodiscard]] static F32x4x4 matrixFromTransform(const c::TLASTransform t) noexcept {
+				return c::TLASTransform_toF32x4x4(t);
+			}
 		};
 
 		class OpacityMicromap : public Handle<c::OpacityMicromap> { public: using Handle::Handle; };
@@ -923,23 +919,22 @@ namespace oxc {
 			//Private-ish:
 			// made by CommandList::scope.
 			//A null list means startScope REFUSED, which is fatal to the recording rather than a benign skip:
-			// the C side sets ECommandStateFlags_InvalidState (command_list.c, startScope's clean path),
-			// and from there CommandListRef_end() hard-fails ("can't close a recording that was invalidated"),
-			// while calling endScope anyway trips validateScope, no scope is open,
-			// and marks the list permanently ECommandListState_Invalid.
+			// the C side sets ECommandStateFlags_InvalidState, and from there CommandListRef_end() hard-fails
+			// ("can't close a recording that was invalidated") and endScope has no scope to close.
 			//So this object holds no list when refused (nothing to end), and the CALLER must treat falsy as an error:
 			// report it and abandon the recording.
 			//Testing it only to skip the body silently produces an empty frame,
 			// which is how a black window at a great frame rate happens.
-			//Worse for anyone tempted to continue:
-			// the next scope inherits InvalidState|HasScope,
-			// so ITS endScope rewinds everything it recorded and still reports success (CommandListRef_endScope's hide
-			// branch), work vanishes with no error anywhere.
-			//There is also no recovery:
-			// begin() and clear() never touch tempStateFlags.
+			//Recording again takes clear() or begin(true), which drop the state; begin(false) refuses an invalid list.
 
 			explicit CommandScope(c::CommandListRef *l) noexcept : list(l) {}
-			~CommandScope() noexcept { end(); }
+
+			//A destructor can't return the failure, so the C side keeps it on the list for the calls that refuse it.
+
+			~CommandScope() noexcept {
+				c::Error err{};
+				(void) end(&err);
+			}
 
 			CommandScope(const CommandScope&) = delete;
 			CommandScope &operator=(const CommandScope&) = delete;
@@ -1058,7 +1053,7 @@ namespace oxc {
 				return c::CommandListRef_dispatchRaysIndirectExt(list, buffer.handle(), offset, raygenLocalId, e_rr);
 			}
 
-			//Records the compacting copy. See GraphicsDeviceRef_prepareCompactBLAS for the ordering and
+			//Records the compacting copy. See CommandListRef_compactBLASExt for the ordering and
 			//timing rules, all of which are checked here rather than left to the caller.
 
 			[[nodiscard]] c::Bool compactBlas(const Blas &b, c::Error *e_rr = nullptr) noexcept {
@@ -1504,8 +1499,7 @@ namespace oxc {
 		// not a requirement, the resolver retries without it,
 		// so a device missing the extension still gets the baseline binary rather than failing to find the entry at
 		// all. defines and uniforms are [key, value][] pairs selecting among variants compiled from the same source;
-		// a uniform's value is compared against the binary's stringified value (GraphicsDeviceRef_getFirstShaderEntry's
-		// defines/uniforms params).
+		// a uniform's value is read as the uniform's type and compared by value (SHBinaryIdentifier_hasUniforms).
 		//BORROWED, like every other initializer_list here:
 		// build it in the call expression, never store it.
 
@@ -1537,6 +1531,7 @@ namespace oxc {
 		struct ShaderVariant {
 			c::ESHExtension prefer = c::ESHExtension_None;
 			c::ESHExtension disallow = c::ESHExtension_None;
+
 			//No initializer on these two: MSVC rejects list initialization in a non-static data member
 			// initializer (C2797), = {} included.
 			//initializer_list default constructs to empty, so leaving it off means the same thing.
@@ -1729,6 +1724,13 @@ namespace oxc {
 
 			//Whether a submit or wait found the device lost; see GraphicsDeviceRef_isLost.
 			[[nodiscard]] c::Bool isLost() const noexcept { return c::GraphicsDeviceRef_isLost(handle()); }
+
+			//What the device knows about its loss, or nullptr while it is not lost; see GraphicsDeviceRef_getLossReport.
+			//Owned by the device.
+
+			[[nodiscard]] const c::GraphicsDeviceLossReport *lossReport() const noexcept {
+				return c::GraphicsDeviceRef_getLossReport(handle());
+			}
 
 			//Timestamps feature: copies the most recently completed frame's GPU timings into out, keyed by id and
 			// name, latent by framesInFlight submits. out is caller-owned; free it with c::ListGraphicsTiming_freeUnderlying.
@@ -2134,6 +2136,13 @@ namespace oxc {
 
 			[[nodiscard]] c::Bool forbidOverBudgetFallback(BoolArg forbid, c::Error *e_rr = nullptr) noexcept {
 				return c::GraphicsDeviceRef_forbidOverBudgetFallback(handle(), forbid, e_rr);
+			}
+
+			//What is queued for the next submit against what one submit records before it is split;
+			// see GraphicsDeviceRef_submitBudget.
+
+			[[nodiscard]] c::GraphicsSubmitBudget submitBudget() const noexcept {
+				return c::GraphicsDeviceRef_submitBudget(handle());
 			}
 
 			//The allocator every object of this device's instance was created with;

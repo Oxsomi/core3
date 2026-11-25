@@ -27,36 +27,38 @@ Finally, this would become a part of an oiSC file (Oxsomi Shader Cache). Which i
 ## File format spec
 
 ```c
-typedef struct SHHeader {		//4-byte aligned
+typedef struct SHHeader {       //4-byte aligned
 
-	U32 magicNumber;			//oiSH (0x4853696F); optional if it's part of an oiSC.
+	U32 magicNumber;            //oiSH (0x4853696F); optional if it's part of an oiSC.
 
-    U32 compilerVersion;
+	U32 compilerVersion;
 
-	U32 hash;					//CRC32C of contents starting at uniqueDefines
+	U32 hash;                   //CRC32C of contents starting at uniqueDefines
 
-    U32 sourceHash;				//CRC32C of source(s), for determining if it's dirty. See CRC32C section.
+	U32 sourceHash;             //CRC32C of source(s), for determining if it's dirty. See CRC32C section.
 
 	U16 uniqueDefines;
-	U8 version;					//major.minor (%10 = minor, /10 = major (+1 to get real major)) at least 1
-    U8 sizeTypes;				//Every 2 bits size type of spirv, dxil
+	U8 version;                 //major.minor (%10 = minor, /10 = major (+1 to get real major)) at least 1
+	U8 sizeTypes;               //Every 2 bits size type of the blob sizes of spirv, dxil
 
-    U16 binaryCount;			//How many unique binaries are stored
-    U16 stageCount;				//How many stages reference into the binaries
+	U16 binaryCount;            //How many unique binaries are stored
+	U16 stageCount;             //How many stages reference into the binaries
 
-    U16 includeFileCount;		//Number of (recursive) include files
-    U16 semanticCount;
+	U16 includeFileCount;       //Number of (recursive) include files
+	U16 semanticCount;
 
-    U16 arrayDimCount;
-    U16 registerNameCount;
+	U16 arrayDimCount;
+	U16 registerNameCount;
 
 	U16 uniformNameCount;
-	U16 flags;					//Persisted ESHSettingsFlags (see below); HideMagicNumber is derived, not persisted
+	U16 flags;                  //Persisted ESHSettingsFlags (see below); HideMagicNumber is derived, not persisted
 
-	U16 extensionCount;			//ESHExtension_Count of the writer, so newer readers can fix up dormant extensions
-	U16 vendorCount;			//ESHVendor_Count of the writer, so newer readers can widen an all-vendors mask
+	U16 extensionCount;         //ESHExtension_Count of the writer, so newer readers can fix up dormant extensions
+	U16 vendorCount;            //ESHVendor_Count of the writer, so newer readers can widen an all-vendors mask
 
-	U16 extension2Count;		//ESHExtension2_Count of the writer, as extensionCount is for ESHExtension
+	U16 extension2Count;        //ESHExtension2_Count of the writer, as extensionCount is for ESHExtension
+
+	U16 blobCount[2];           //Distinct payloads stored per binary type: spirv, dxil
 	U16 padding;
 
 } SHHeader;
@@ -64,10 +66,10 @@ typedef struct SHHeader {		//4-byte aligned
 //Settings that are persisted in SHHeader::flags (the low 16 bits are stored; the rest must be 0)
 
 typedef enum ESHSettingsFlags {
-	ESHSettingsFlags_None				= 0,
-	ESHSettingsFlags_HideMagicNumber	= 1 << 0,	//Derived on read from whether we're a subfile; never written into flags
-	ESHSettingsFlags_ReflectionOnly		= 1 << 1,	//Carries reflection but no compiled binaries (SHFile_isComplete is false)
-	ESHSettingsFlags_Invalid			= 0xFFFFFFFF << 2
+	ESHSettingsFlags_None               = 0,
+	ESHSettingsFlags_HideMagicNumber    = 1 << 0,   //Derived on read from whether we're a subfile; never written into flags
+	ESHSettingsFlags_ReflectionOnly     = 1 << 1,   //Carries reflection but no compiled binaries (SHFile_isComplete is false)
+	ESHSettingsFlags_Invalid            = 0xFFFFFFFF << 2
 } ESHSettingsFlags;
 
 //Loosely maps to EPipelineStage in OxC3 graphics
@@ -77,7 +79,7 @@ typedef enum EGfxPipelineStage {
 	EGfxPipelineStage_Vertex,
 	EGfxPipelineStage_Pixel,
 	EGfxPipelineStage_Compute,
-	EGfxPipelineStage_GeometryExt,		//GeometryShader extension is required
+	EGfxPipelineStage_GeometryExt,      //GeometryShader extension is required
 	EGfxPipelineStage_Hull,
 	EGfxPipelineStage_Domain,
 
@@ -90,7 +92,7 @@ typedef enum EGfxPipelineStage {
 	EGfxPipelineStage_AnyHitExt,
 	EGfxPipelineStage_IntersectionExt,
 
-    //MeshShader extension is required
+	//MeshShader extension is required
 
 	EGfxPipelineStage_MeshExt,
 	EGfxPipelineStage_TaskExt,
@@ -100,91 +102,100 @@ typedef enum EGfxPipelineStage {
 } EGfxPipelineStage;
 
 typedef struct EntryInfoFixedSize {
-    U8 pipelineStage;			//EGfxPipelineStage
-	U8 binaryCount;				//How many binaries this entrypoint references
+	U8 pipelineStage;           //EGfxPipelineStage
+	U8 binaryCount;             //How many binaries this entrypoint references
 } EntryInfoFixedSize;
 
 typedef enum ESHBinaryFlags {
 
-	ESHBinaryFlags_None 					= 0,
+	ESHBinaryFlags_None                     = 0,
 
 	//What type of binaries it includes
 	//Must be one at least
 
-	ESHBinaryFlags_HasSPIRV					= 1 << 0,
-	ESHBinaryFlags_HasDXIL					= 1 << 1,
+	ESHBinaryFlags_HasSPIRV                 = 1 << 0,
+	ESHBinaryFlags_HasDXIL                  = 1 << 1,
 
 	//Reserved
-	//ESHBinaryFlags_HasAIR					= 1 << 2,
-	//ESHBinaryFlags_HasWGSL				= 1 << 3
+	//ESHBinaryFlags_HasAIR                 = 1 << 2,
+	//ESHBinaryFlags_HasWGSL                = 1 << 3
 
-	ESHBinaryFlags_HasShaderAnnotation		= 1 << 4,
+	ESHBinaryFlags_HasShaderAnnotation      = 1 << 4,
 
-	ESHBinaryFlags_HasBinary				= ESHBinaryFlags_HasSPIRV | ESHBinaryFlags_HasDXIL,		//| ESHBinaryFlags_HasAIR
-	//ESHBinaryFlags_HasText				= ESHBinaryFlags_HasWGSL,
-	ESHBinaryFlags_HasSource				= ESHBinaryFlags_HasBinary // | ESHBinaryFlags_HasText
+	ESHBinaryFlags_HasBinary                = ESHBinaryFlags_HasSPIRV | ESHBinaryFlags_HasDXIL,     //| ESHBinaryFlags_HasAIR
+	//ESHBinaryFlags_HasText                = ESHBinaryFlags_HasWGSL,
+	ESHBinaryFlags_HasSource                = ESHBinaryFlags_HasBinary // | ESHBinaryFlags_HasText
 
 } ESHBinaryFlags;
 
 typedef enum ESHExtension {
 
-    ESHExtension_None						= 0,
+	ESHExtension_None                       = 0,
 
 	//These losely map to EGraphicsDataTypes in OxC3 graphics
 
-	ESHExtension_F64						= 1 << 0,
-	ESHExtension_I64						= 1 << 1,
-	ESHExtension_16BitTypes					= 1 << 2,		//I16, F16
+	ESHExtension_F64                        = 1 << 0,
+	ESHExtension_I64                        = 1 << 1,
+	ESHExtension_16BitTypes                 = 1 << 2,       //I16, F16
 
-	ESHExtension_AtomicI64					= 1 << 3,
-	ESHExtension_AtomicF32					= 1 << 4,
-	ESHExtension_AtomicF64					= 1 << 5,
+	ESHExtension_AtomicI64                  = 1 << 3,
+	ESHExtension_AtomicF32                  = 1 << 4,
+	ESHExtension_AtomicF64                  = 1 << 5,
 
 	//Some of them are present in EGraphicsFeatures in OxC3 graphics
 
-	ESHExtension_SubgroupArithmetic			= 1 << 6,
-	ESHExtension_SubgroupShuffle			= 1 << 7,
+	ESHExtension_SubgroupArithmetic         = 1 << 6,
+	ESHExtension_SubgroupShuffle            = 1 << 7,
 
-	ESHExtension_RayQuery					= 1 << 8,
-	ESHExtension_RayMicromapOpacity			= 1 << 9,
-	ESHExtension_RayTriPosition				= 1 << 10,		//SM6.10 tri vertex position fetch (RayQuery + ray-pipeline)
-	ESHExtension_Barycentrics				= 1 << 11,		//SV_Barycentrics (fragment); BaryCoordKHR in SPIRV
-	ESHExtension_RayReorder					= 1 << 12,
+	ESHExtension_RayQuery                   = 1 << 8,
+	ESHExtension_RayMicromapOpacity         = 1 << 9,
+	ESHExtension_RayTriPosition             = 1 << 10,      //SM6.10 tri vertex position fetch (RayQuery + ray-pipeline)
+	ESHExtension_Barycentrics               = 1 << 11,      //SV_Barycentrics (fragment); BaryCoordKHR in SPIRV
+	ESHExtension_RayReorder                 = 1 << 12,
 
-	ESHExtension_Multiview					= 1 << 13,
-	ESHExtension_ComputeDeriv				= 1 << 14,
+	ESHExtension_Multiview                  = 1 << 13,
+	ESHExtension_ComputeDeriv               = 1 << 14,
 
-	ESHExtension_PAQ						= 1 << 15,		//Payload access qualifiers
+	ESHExtension_PAQ                        = 1 << 15,      //Payload access qualifiers
 
-    ESHExtension_MeshTaskTexDeriv			= 1 << 16,
+	ESHExtension_MeshTaskTexDeriv           = 1 << 16,
 
-	ESHExtension_WriteMSTexture				= 1 << 17,
+	ESHExtension_WriteMSTexture             = 1 << 17,
 
-	ESHExtension_Bindless					= 1 << 18,
-	ESHExtension_UnboundArraySize			= 1 << 19,
-    
-	ESHExtension_SubgroupOperations			= 1 << 20,
+	ESHExtension_Bindless                   = 1 << 18,
+	ESHExtension_UnboundArraySize           = 1 << 19,
+	
+	ESHExtension_SubgroupOperations         = 1 << 20,
 
-	ESHExtension_CoopVec					= 1 << 21		//SM6.10 cooperative vectors (matvec, SPV_NV_cooperative_vector)
-	ESHExtension_CoopMat					= 1 << 22		//SM6.10 cooperative matrix (GEMM, SPV_KHR_cooperative_matrix)
-	ESHExtension_CoopFP8					= 1 << 23		//FP8 (e4m3/e5m2) cooperative tier (additive gate; base is FP16 + INT8)
-	ESHExtension_CoopVecTraining			= 1 << 24,		//Cooperative-vector training (outer-product / reduce-sum accumulate; Tier 1.1)
-	ESHExtension_DescriptorHeap				= 1 << 25,		//Full bindless: SM6.6 dynamic resources / SPV_EXT_descriptor_heap
-	ESHExtension_SubgroupQuad				= 1 << 26,		//QuadReadAcrossX/Y/Diagonal, QuadReadLaneAt
-	ESHExtension_DynamicSamplers			= 1 << 27,		//An array of samplers, served by the bindless _samplers[]
-	ESHExtension_UnsafeExperimentExecution	= 1 << 28,		//Unvalidated SPIR-V an author vouches for (graphics_api.md)
-	ESHExtension_UnsafeExtensionExecution	= 1 << 29		//Extensions oiSH doesn't recognize pass unchecked (graphics_api.md)
+	ESHExtension_CoopVec                    = 1 << 21,      //SM6.10 cooperative vectors (matvec, SPV_NV_cooperative_vector)
+	ESHExtension_CoopMat                    = 1 << 22,      //SM6.10 cooperative matrix (GEMM, SPV_KHR_cooperative_matrix)
+	ESHExtension_CoopFP8                    = 1 << 23,      //FP8 (e4m3/e5m2) cooperative tier, beyond the FP16 and INT8 base
+	ESHExtension_CoopVecTraining            = 1 << 24,      //Cooperative vector training (outer product, reduce sum; Tier 1.1)
+	ESHExtension_DescriptorHeap             = 1 << 25,      //Full bindless: SM6.6 dynamic resources / SPV_EXT_descriptor_heap
+	ESHExtension_SubgroupQuad               = 1 << 26,      //QuadReadAcrossX/Y/Diagonal, QuadReadLaneAt
+	ESHExtension_DynamicSamplers            = 1 << 27,      //An array of samplers, served by the bindless _samplers[]
+	ESHExtension_UnsafeExperimentExecution  = 1 << 28,      //Unvalidated SPIR-V an author vouches for (graphics_api.md)
+	ESHExtension_UnsafeExtensionExecution   = 1 << 29       //Extensions oiSH doesn't recognize pass unchecked (graphics_api.md)
 
 } ESHExtension;
 
 //The extensions past ESHExtension, which is full: 1 << ESHExtension_Count has to stay an int.
-//SPIR-V reflection detects IntegerDot4x8, so it can be dormant there; DXIL reflection detects none of these.
+//SPIR-V reflection detects every extension past the tiers, so those can be dormant there; DXIL reflection detects none.
+//ShaderClock only has vendor DXIL (AMD both scopes, NVIDIA the device scope).
+//An entry declaring it has a DXIL binary per vendor with a path, each with its vendorMask, and no DXIL binary for any vendor.
 
 typedef enum ESHExtension2 {
-	ESHExtension2_None						= 0,
-	ESHExtension2_ExperimentTier1			= 1 << 0,		//An experiment tier the driver claims; OxC3 gives it no meaning
-	ESHExtension2_ExperimentTier2			= 1 << 1,		//(graphics_api.md, EGraphicsFeatures2_ExperimentTier1)
-	ESHExtension2_IntegerDot4x8				= 1 << 2		//Packed 4 x 8 bit integer dot products (dot4add_i8packed); needs EGraphicsFeatures2_IntegerDot4x8
+	ESHExtension2_None                      = 0,
+	ESHExtension2_ExperimentTier1           = 1 << 0,       //An experiment tier the driver claims; OxC3 gives it no meaning
+	ESHExtension2_ExperimentTier2           = 1 << 1,       //(graphics_api.md, EGraphicsFeatures2_ExperimentTier1)
+
+	//Packed 4 x 8 bit integer dot products (dot4add_i8packed); needs EGraphicsFeatures2_IntegerDot4x8
+	ESHExtension2_IntegerDot4x8             = 1 << 2,
+
+	//Reading the shader clock at subgroup or device scope (oxc::ReadClockSubgroup, oxc::ReadClockDevice).
+	//Each needs the EGraphicsFeatures2 bit of the same name.
+	ESHExtension2_ShaderClockSubgroup       = 1 << 3,
+	ESHExtension2_ShaderClockDevice         = 1 << 4
 } ESHExtension2;
 
 //Maps to EGraphicsVendorId
@@ -206,24 +217,26 @@ typedef enum ESHVendor {
 
 typedef struct BinaryInfoFixedSize {
 
-	U8 shaderModel;				//U4 major, minor
-	U8 entrypointType;			//See entrypointType section
-	U16 entrypoint;				//U16_MAX if library, otherwise index into stageNames
+	U8 shaderModel;             //U4 major, minor
+	U8 entrypointType;          //See entrypointType section
+	U16 entrypoint;             //U16_MAX if library, otherwise index into stageNames
 
-	U16 vendorMask;				//Bitset of ESHVendor, all bits below SHHeader::vendorCount means any vendor
+	//Bitset of ESHVendor; all bits below SHHeader::vendorCount means any vendor.
+	//One identifier can have a binary per vendorMask.
+	U16 vendorMask;
 	U8 defineCount;
-	U8 binaryFlags;				//ESHBinaryFlags
+	U8 binaryFlags;             //ESHBinaryFlags
 
-	ESHExtension extensions;	//&~ dormantExt = used extensions, this is what the shader was compiled with
+	ESHExtension extensions;    //&~ dormantExt = used extensions, this is what the shader was compiled with
 
-	ESHExtension dormantExt;	//Dormant extensions (not detected in final executable)
+	ESHExtension dormantExt;    //Dormant extensions (not detected in final executable)
 
-	ESHExtension2 extensions2;	//The same pair for ESHExtension2
+	ESHExtension2 extensions2;  //The same pair for ESHExtension2
 	ESHExtension2 dormantExt2;
 
 	U16 registerCount;
-    U8 uniformCount;
-	U8 padding;
+	U8 uniformCount;
+	U8 spirvVersion;            //U4 major, minor: the SPIR-V binary's own version, 0 without a SPIR-V binary
 
 } BinaryInfoFixedSize;
 
@@ -232,11 +245,11 @@ typedef enum EGfxRegisterType {
 	EGfxRegisterType_Sampler,
 	EGfxRegisterType_SamplerComparisonState,
 
-	EGfxRegisterType_ConstantBuffer,					//UBO or CBuffer
-	EGfxRegisterType_PushConstants,					//Push constants or CBuffer (DXIL)
+	EGfxRegisterType_ConstantBuffer,                    //UBO or CBuffer
+	EGfxRegisterType_PushConstants,                 //Push constants or CBuffer (DXIL)
 	EGfxRegisterType_ByteAddressBuffer,
 	EGfxRegisterType_StructuredBuffer,
-	EGfxRegisterType_StructuredBufferAtomic,			//SBuffer + atomic counter
+	EGfxRegisterType_StructuredBufferAtomic,            //SBuffer + atomic counter
 	EGfxRegisterType_StorageBuffer,
 	EGfxRegisterType_StorageBufferAtomic,
 	EGfxRegisterType_AccelerationStructure,
@@ -250,14 +263,14 @@ typedef enum EGfxRegisterType {
 
 	EGfxRegisterType_Count,
 
-	EGfxRegisterType_TypeMask			= 0xF,
-	EGfxRegisterType_IsArray				= 1 << 4,	//Only valid on textures
-	EGfxRegisterType_IsCombinedSampler	= 1 << 5,	//Only valid on textures
+	EGfxRegisterType_TypeMask           = 0xF,
+	EGfxRegisterType_IsArray                = 1 << 4,   //Only valid on textures
+	EGfxRegisterType_IsCombinedSampler  = 1 << 5,   //Only valid on textures
 
 	//Invalid on samplers, AS and CBuffer
 	//Required on append/consume buffer
 	//Valid on everything else (textures and various buffers)
-	EGfxRegisterType_IsWrite				= 1 << 6
+	EGfxRegisterType_IsWrite                = 1 << 6
 
 } EGfxRegisterType;
 
@@ -272,14 +285,14 @@ typedef enum EGfxTexturePrimitive {
 	EGfxTexturePrimitive_Double,
 	EGfxTexturePrimitive_Count,
 
-	EGfxTexturePrimitive_TypeMask	= 0x0F,
+	EGfxTexturePrimitive_TypeMask   = 0x0F,
 
-	EGfxTexturePrimitive_Component1	= 0x00,		//R
-	EGfxTexturePrimitive_Component2	= 0x10,		//RG
-	EGfxTexturePrimitive_Component3	= 0x20,		//RGB
-	EGfxTexturePrimitive_Component4	= 0x30,		//RGBA
+	EGfxTexturePrimitive_Component1 = 0x00,     //R
+	EGfxTexturePrimitive_Component2 = 0x10,     //RG
+	EGfxTexturePrimitive_Component3 = 0x20,     //RGB
+	EGfxTexturePrimitive_Component4 = 0x30,     //RGBA
 
-	EGfxTexturePrimitive_Unused		= 0xC0
+	EGfxTexturePrimitive_Unused     = 0xC0
 
 } EGfxTexturePrimitive;
 
@@ -293,38 +306,38 @@ typedef union GfxBindings {
 	GfxBinding arr[EGfxBinaryType_Count];
 } GfxBindings;
 
-typedef struct GfxTextureFormat {	//Primitive is set for DXIL always and formatId can be set only for SPIRV (only when RW)
-	U8 primitive;					//Optional for readonly registers: EGfxTexturePrimitive must match format approximately
-	U8 formatId;					//Optional for write registers: ETextureFormatId Must match formatPrimitive and uncompressed
+typedef struct GfxTextureFormat {   //Primitive is set for DXIL always and formatId can be set only for SPIRV (only when RW)
+	U8 primitive;                   //Optional for readonly registers: EGfxTexturePrimitive must match format approximately
+	U8 formatId;                    //Optional for write registers: ETextureFormatId Must match formatPrimitive and uncompressed
 } GfxTextureFormat;
 
 typedef struct SHRegister {
 
 	GfxBindings bindings;
 
-	U8 registerType;				//EGfxRegisterType
-	U8 isUsedFlag;					//Per EGfxBinaryType if the register is used
+	U8 registerType;                //EGfxRegisterType
+	U8 isUsedFlag;                  //Per EGfxBinaryType if the register is used
 
 	union {
-		U16 padding;				//Used for samplers, (RW)BAB or AS (should be 0)
-		U16 shaderBufferId;			//Used only at serialization (Buffer registers only, ex )
-		U16 inputAttachmentId;		//U16_MAX indicates "nothing", otherwise <7, only valid for SubpassInput
-		GfxTextureFormat texture;	//Read/write textures
+		U16 padding;                //Used for samplers, (RW)BAB or AS (should be 0)
+		U16 shaderBufferId;         //Used only at serialization (Buffer registers only, ex )
+		U16 inputAttachmentId;      //U16_MAX indicates "nothing", otherwise <7, only valid for SubpassInput
+		GfxTextureFormat texture;   //Read/write textures
 	};
 
-    //Used at serialization time only, can't be used on subpass inputs
-    //0 if no array, <=32767 if 1D array, >=32768 for ND arrays or 32Ki+ 1D arrays
-    //An unbound array ([0], count 0) is not a 1D array of 0 elements here, since 0 means 'no array': it is always an id.
-    //The id is 15 bits, so a file holds at most 32768 distinct array tables (the writer refuses more).
+	//Used at serialization time only, can't be used on subpass inputs
+	//0 if no array, <=32767 if 1D array, >=32768 for ND arrays or 32Ki+ 1D arrays
+	//An unbound array ([0], count 0) is not a 1D array of 0 elements here, since 0 means 'no array': it is always an id.
+	//The id is 15 bits, so a file holds at most 32768 distinct array tables (the writer refuses more).
 	U16 arrayDimOrId;
-    
+	
 	U16 nameId;
 
 } SHRegister;
 
 typedef struct SHUniform {
 	U16 bufferOffset;
-	U8 typeIdShort;					//ETypeId_arr[typeIdShort] = TypeId
+	U8 typeIdShort;                 //ETypeId_arr[typeIdShort] = TypeId
 	U8 nameId;
 } SHUniform;
 
@@ -332,97 +345,97 @@ typedef struct SHUniform {
 //Verify if everything's in bounds.
 //Verify if SHFile includes any invalid data.
 
-SHFile {		//Must be 16-byte aligned
+SHFile {        //Must be 16-byte aligned
 
-    SHHeader header;
-    
-    U8[N] pad;	//Padding to align to 16-byte
+	SHHeader header;
+	
+	U8[N] pad;  //Padding to align to 16-byte
 
-    //No magic number, no encryption/compression (see oiDL.md).
-    //strings[len - semanticCount,  len] contains semantics for inputs/outputs.
-    //strings[^ - stageCount,       ^ - semanticCount] contains entrypoint names.
-    //strings[^ - includeFileCount, ^ - stageCount] contains (relative) include names.
-    //strings[^ - stageCount, 		^ - includeFileCount] contains unique register names.
+	//No magic number, no encryption/compression (see oiDL.md).
+	//strings[len - semanticCount,  len] contains semantics for inputs/outputs.
+	//strings[^ - stageCount,       ^ - semanticCount] contains entrypoint names.
+	//strings[^ - includeFileCount, ^ - stageCount] contains (relative) include names.
+	//strings[^ - stageCount,       ^ - includeFileCount] contains unique register names.
 	//strings[^ - registerNameCount, ^ - stageCount] contains register names
 	//strings[^ - uniformNameCount, ^ - registerNameCount] contains uniform names
-    //strings[0,                    ^ - uniformNameCount] contains define values & names.
-    DLFile strings;
-    
-    U8[N] pad;	//Padding to align to 16-byte
+	//strings[0,                    ^ - uniformNameCount] contains define values & names.
+	DLFile strings;
+	
+	U8[N] pad;  //Padding to align to 16-byte
 
-    //No magic number, no encryption/compression (see oiDL.md).
-    //Each entry includes a oiSB file (see oiSB.md) that describes the shader buffer.
-    //Each shader buffer has to be referenced by a register.
-    //Each oiSB is a subfile, so doesn't preserve oiSB magic number.
-    DLFile shaderBuffers;
+	//No magic number, no encryption/compression (see oiDL.md).
+	//Each entry includes a oiSB file (see oiSB.md) that describes the shader buffer.
+	//Each shader buffer has to be referenced by a register.
+	//Each oiSB is a subfile, so doesn't preserve oiSB magic number.
+	DLFile shaderBuffers;
 
-    BinaryInfoFixedSize binaryInfos[binaryCount];
-    EntryInfoFixedSize pipelineStages[stageCount];
-    U32 includeFileHashes[includeFileCount];
-    U8 arrayDims[arrayDimCount];		//Max of 32 per array dim
+	BinaryInfoFixedSize binaryInfos[binaryCount];
+	EntryInfoFixedSize pipelineStages[stageCount];
+	U32 includeFileHashes[includeFileCount];
+	U8 arrayDims[arrayDimCount];        //Max of 32 per array dim
 
-    for i < arrayDimCount:
-	    U32 arraySizes[arrayDims[i]];
+	for i < arrayDimCount:
+		U32 arraySizes[arrayDims[i]];
 
-    for i < binaryCount:
+	//Per binary and per type it has (spirv, dxil): the index of its payload in that type's blob table.
+	U16 blobIds[for i < binaryCount, for each type in binaryInfos[i].binaryFlags];
 
-    	U16 defineNames[binaryInfos[i].defineCount];		//offset to strings[0]
-    	U16 defineValues[binaryInfos[i].defineCount];		//^ [defineCount]
-    
-    	SHUniform uniforms[binaryInfo[i].uniformCount];
+	//Each distinct payload is stored once, however many binaries use it.
+	EXXDataSizeType<spirvType> spirvBlobSizes[blobCount[0]];
+	EXXDataSizeType<dxilType> dxilBlobSizes[blobCount[1]];
+	U8 spirvBlobs[blobCount[0]][size];          //Non empty
+	U8 dxilBlobs[blobCount[1]][size];
 
-	    //Name starts after all define values & define/uniform names
-    	SHRegister registers[binaryInfos[i].registerCount];
-    
-    	U8 uniformData[
-            max(uniforms[i].bufferOffset + ETypeId_getBytes(ETypeId_arr[uniforms[i].typeId]))
-       	];
+	for i < binaryCount:
 
-        if binary[i] has SPIRV:
-            EXXDataSizeType<spirvType> spirvLength;
+		U16 defineNames[binaryInfos[i].defineCount];        //offset to strings[0]
+		U16 defineValues[binaryInfos[i].defineCount];       //^ [defineCount]
+	
+		SHUniform uniforms[binaryInfo[i].uniformCount];
 
-        if binary[i] has DXIL:
-            EXXDataSizeType<dxilType> dxilLength;
+		//Name starts after all define values & define/uniform names
+		SHRegister registers[binaryInfos[i].registerCount];
+	
+		U8 uniformData[
+			max(uniforms[i].bufferOffset + ETypeId_getBytes(ETypeId_arr[uniforms[i].typeId]))
+		];
 
-        foreach binary with [ spirvLength, dxilLength ]:
-            U8[binary.size] data;
+	for pipelineStages[i]   //Entrypoint name is stored at [strings.len - stageCount]
 
-    for pipelineStages[i]	//Entrypoint name is stored at [strings.len - stageCount]
+		if is graphics:
 
-	    if is graphics:
+			U8 inputsAvailAndHasSemantics;      //Upper bit: has semantics
+			U8 outputsAvail;
 
-    		U8 inputsAvailAndHasSemantics;		//Upper bit: has semantics
-    		U8 outputsAvail;
+			//Each element: [ ESBStride as U2, ESBPrimitive as U2, ESBVector as U2 ]
+			//inputsAvail / outputsAvail run up to the last used slot; an unused slot in between is stored as 0.
+			U8 inputs[inputsAvail];
+			U8 outputs[outputsAvail];
 
-		    //Each element: [ ESBStride as U2, ESBPrimitive as U2, ESBVector as U2 ]
-    		//inputsAvail / outputsAvail run up to the last used slot; an unused slot in between is stored as 0.
-    		U8 inputs[inputsAvail];
-    		U8 outputs[outputsAvail];
+			//If shader source supports it, stores the index of the semantic in strings[].
+			//One byte per available slot, 0 for an unused (gap) slot.
+			//U4 semanticId, U4 semanticName.
+			//semanticName of 0 is reserved as TEXCOORD or SV_TARGET (pixel shader output only).
+			//This leaves up to 15 unique semantics (input has a unique one and output too).
+			if(hasSemantics)
+				U8 semanticCounts;                      //U4 input, output: Unique semantic counts
+				U8 inputSemantics[inputsAvail];         //Starting at: semantics[0]
+				U8 outputSemantics[outputsAvail];       //Starting at: semantics[uniqueInputSemantics]
 
-    		//If shader source supports it, stores the index of the semantic in strings[].
-    		//One byte per available slot, 0 for an unused (gap) slot.
-    		//U4 semanticId, U4 semanticName.
-    		//semanticName of 0 is reserved as TEXCOORD or SV_TARGET (pixel shader output only).
-    		//This leaves up to 15 unique semantics (input has a unique one and output too).
-    		if(hasSemantics)
-                U8 semanticCounts;						//U4 input, output: Unique semantic counts
-     			U8 inputSemantics[inputsAvail];			//Starting at: semantics[0]
-     			U8 outputSemantics[outputsAvail];		//Starting at: semantics[uniqueInputSemantics]
+		if compute, mesh or task:
+			U16x4 groups;
+				groups.w = waveSize: U4[4] required, min, max, preferred
+					Where the U4: 0 = None, 3-8 = 4-128 lanes (log2 + 1), else invalid
+					Either required alone ([WaveSize(N)]) or min and max, with preferred inside them if set
+					groups.w should be 0 for mesh or task shader
 
-	    if compute, mesh or task:
-		    U16x4 groups;
-               	groups.w = waveSize: U4[4] required, min, max, preferred
-                    Where the U4: 0 = None, 3-8 = 4-128 lanes (log2 + 1), else invalid
-                    Either required alone ([WaveSize(N)]) or min and max, with preferred inside them if set
-                    groups.w should be 0 for mesh or task shader
+		if closestHit, anyHit or intersection:
+			U8 intersectionSize;
 
-    	if closestHit, anyHit or intersection:
-    	    U8 intersectionSize;
+		if miss,callable,closestHit,anyHit or intersection
+			U8 payloadSize;
 
-	    if miss,callable,closestHit,anyHit or intersection
-   	 		U8 payloadSize;
-
-    	U16 binaryIds[pipelineStages[i].binaryCount];
+		U16 binaryIds[pipelineStages[i].binaryCount];
 }
 ```
 
@@ -464,7 +477,14 @@ The following define the requirements of binaries embedded in oiSH files.
 ### SPIRV spec
 
 - Main entrypoint should be called "main" unless it's compiled as a lib file (raytracing, etc.).
-- SPV1.3 is used by default but SPV1.4 is used when RT is present (RT stage or RayQuery).
+- SPV1.3 is used by default. SPV1.4 is used for raytracing (an RT stage or RayQuery) and mesh/task shaders, and SPV1.6
+  for cooperative vectors and matrices and descriptor heaps. A library compiled for one entry that needs a newer version
+  holds its other entries at that version too.
+- A SPIR-V binary has to start with its module header (magic 0x07230203, version 1.0 to 1.6), and `spirvVersion` in
+  BinaryInfoFixedSize has to equal that header's version (word 1). A file storing 0 for a SPIR-V binary, or a nonzero
+  version on a binary without SPIR-V (which includes every binary of a reflection-only file), is refused. A Vulkan
+  device only runs a binary whose version it accepts (EVkGraphicsFeatures_Spirv1_4 to 1_6), as D3D12 only runs shader
+  models it has.
 - Capabilities:
   - Always supported:
     - Shader
@@ -522,6 +542,7 @@ The following define the requirements of binaries embedded in oiSH files.
   - ComputeDerivativeGroupLinearNV / ComputeDerivativeGroupQuadsNV as ComputeDeriv (DXC emits the Quads variant for ddx/ddy in even 2D compute groups).
   - GroupNonUniformArithmetic as SubgroupArithmetic.
   - GroupNonUniformShuffle as SubgroupShuffle.
+  - ShaderClockKHR as ShaderClockSubgroup or ShaderClockDevice (ESHExtension2), by the scope of each OpReadClockKHR.
   - ImageMSArray as WriteMSTexture.
   - RayTracingKHR required if Raytracing shader stage.
   - Tessellation required if Hull or Domain shader stage.
@@ -574,7 +595,7 @@ Tier 0 (without bindless) has the following limits:
 - maxPerStageResources of 44.
 - maximum UAVs of 64.
 - maximum SRVs of 128.
-- Acceleration structures: 16 per binary if RT is supported. Due to Intel not supporting more.
+- Acceleration structures: 16 per binary if RT is supported. Due to some devices not supporting more.
 
 ### Binding limits (tier 1)
 
@@ -588,7 +609,7 @@ Tier 1 (with bindless) has the following limits:
 - maxPerStageDescriptorStorageImages of 250k.
 - maxPerStageResources of 1M.
 - maximum UAV+SRV+CBV of 1M.
-- Acceleration structures: 16 per binary if RT is supported. Due to Intel not supporting more.
+- Acceleration structures: 16 per binary if RT is supported. Due to some devices not supporting more.
 
 ## Rules the writer enforces
 
@@ -597,14 +618,22 @@ The writer refuses what the reader refuses, so a file it produces always reads b
 - An entrypoint can only reference binaries that belong to it: a binary compiled for a named entrypoint (not `[[oxc::stage()]]` annotated) can only be referenced by the entry of that name. `SHFile_addEntrypoint` checks this; annotated binaries can be shared by any entry.
 - Graphics inputs and outputs are stored up to their last used slot, with unused slots in between stored as 0, so a gap round-trips. `SHFile_addEntrypoint` computes the stored count the same way.
 - Register arrays: `[0]` (unbound) is stored through the array table. More than 32768 distinct array tables are refused, because the id has 15 bits.
+- Payloads are shared by content: the writer finds candidates with a hash and then compares the bytes, so a collision never merges different payloads. A blob size of 0 or an index past `blobCount` is refused. `SHFile_read` keeps the sharing: `SHFile::payloads` holds each payload once, and every binary that uses it is a const ref into it.
 - Array-table deduplication and lookup use an index while retaining first-appearance order in the serialized table.
 - Register array counts (the product of all dimensions) and their sums saturate when checked against the binding limits, so a product that would overflow 64 bits is over every limit.
 - Uniform names are looked up among the uniform names only: a uniform spelled like a define name or value is a separate string.
+- `spirvVersion` is written from the SPIR-V binary's own header rather than from `SHBinaryInfo::spirvVersion`, so a
+  binary changed or dropped after `SHFile_addBinary` still writes a file that reads back. A SPIR-V binary without a
+  module header of version 1.0 to 1.6 is refused.
 - The string table must fit `DLFile_read`'s automatic loading policy.
   The reader rejects a table with any deferred string, and the writer checks `DLFile_canReadFullyLoaded` before writing.
   oiDL owns the per-entry and aggregate allocation limits.
 - The CRC32C starts at `SHHeader::uniqueDefines`, so it does not cover `compilerVersion`, `hash` or `sourceHash` (the fields before it). Covering them would change the format.
 - The reader and writer compute that CRC32C incrementally using 16 KiB of scratch storage. The checksum pass rereads the serialized range without allocating a second copy of the whole file.
+
+## Vendor merge
+
+`SHFile_mergeVendorBinaries` (run by the shader compiler before it writes) merges binaries that match in everything but `vendorMask`: identifier, extensions, dormant extensions, payloads and reflection. The first one takes the OR of the masks and the entries that named any of them name it once. A pair stays apart while another binary of an equal identifier has a mask overlapping the merged one, as the lookup for those vendors would turn ambiguous.
 
 ## Quirks between DXIL and SPIRV
 
@@ -633,7 +662,7 @@ When combining DXIL and SPIRV binaries and/or switching binary type, there are a
 
 1.2(.1): No major bump, because no oiSH files exist in the wild yet. Made extensions per stage, made file format more efficient, now allowing multiple binaries to exist allowing 1 compile for all entries even for non lib formats. Added defines. Also swapped binaries and stages. Added include files (relative paths) and CRC32Cs for dirty checking. Also added a better language spec about what is legal to be contained in a oiSH file (SPIRV and DXIL subsets). Various extensions and abilities to use HLSL or GLSL specific features for all backends.
 
-1.2(.2): No major bump, because no oiSH files exist in the wild yet. Added 'dormant' extension, which is an extension enabled by the shader compiler but isn't used by the final executable. If for example SPIRV and DXIL are merged, then only extensions present by both can be marked as dormant, because for example SER (Shader Execution Reordering) can be present in DXIL but is undetectable without writing custom code processing DXIL due to NVAPI hackery. Due to this it could be possible that for example SER is enabled but isn't present in DXIL or SPIRV but since both are merged it (DXIL can't detect) it can't be certain that this extension is dormant. Same is true for SPIRV only extensions that DXIL doesn't have or vice versa.
+1.2(.2): No major bump, because no oiSH files exist in the wild yet. Added 'dormant' extension, which is an extension enabled by the shader compiler but isn't used by the final executable. If for example SPIRV and DXIL are merged, then only extensions present by both can be marked as dormant, because for example SER (Shader Execution Reordering) can be present in DXIL but is undetectable without writing custom code processing DXIL due to how a vendor extension encodes it. Due to this it could be possible that for example SER is enabled but isn't present in DXIL or SPIRV but since both are merged it (DXIL can't detect) it can't be certain that this extension is dormant. Same is true for SPIRV only extensions that DXIL doesn't have or vice versa.
 
 1.2(.3): No major bump, no oiSH files exist in the wild yet. Added uniforms, which are like defines except they're not strings; they're a type, name and value. These are a replacement for defines and will allow the linker to take care of the shader variants rather than the defines. They're comparable to specialization constants (Vulkan) or linking library functions (DirectX). They will still store duplicate shader binaries, but will be quicker to compile.
 
@@ -650,3 +679,9 @@ When combining DXIL and SPIRV binaries and/or switching binary type, there are a
 1.2(.8): No major bump, no oiSH files exist in the wild yet. A uniform's data is stored at its type's width, as `uniformData`'s size above always said: `ETypeId_getBytes` had taken an element's size from its data type instead of its stride, one byte for every unsigned type, two for every signed one and eight for every float. Not backwards compatible for files with uniforms: their data was laid out at those sizes, which the reader either refuses as out of bounds or reads at the wrong offsets, so they are recompiled. Files without uniforms are unchanged.
 
 1.2(.9): No major bump, no oiSH files exist in the wild yet. Added ESHExtension2_IntegerDot4x8, which SPIR-V reflection detects; `SHHeader::extension2Count` is 3 from now on. Backwards compatible: a file with a count of 2 reads with it dormant, and a reader that doesn't know it refuses a binary that declares it.
+
+1.2(.10): No major bump, no oiSH files exist in the wild yet. `BinaryInfoFixedSize::padding` is now `spirvVersion` (U4 major, minor of the SPIR-V binary's module header; 0 without SPIR-V), and a SPIR-V binary has to start with a module header (magic, version 1.0 to 1.6). Not backwards compatible for files with a SPIR-V binary: they stored 0 there, so they read as invalid and are recompiled. Files without SPIR-V are unchanged.
+
+1.2(.11): No major bump, no oiSH files exist in the wild yet. Added ESHExtension2_ShaderClockSubgroup and ESHExtension2_ShaderClockDevice, which SPIR-V reflection detects per scope and whose DXIL exists per vendor; `SHHeader::extension2Count` is 5 from now on. A binary is identified by its identifier and its vendorMask, so one identifier holds a SPIR-V binary for every vendor and a DXIL binary per vendor. Backwards compatible: a file with a count of 4 reads the device scope dormant and one with a count of 3 both scopes, and a reader that doesn't know them refuses a binary that declares them.
+
+1.2(.12): No major bump, no oiSH files exist in the wild yet. Binaries refer to their payload by index into a table of distinct payloads per binary type, so identical payloads of different identifiers are stored once: `SHHeader` gains `blobCount` (in the padding), `sizeTypes` now sizes the blobs and the per binary size and data fields are gone. Not backwards compatible: files written before read as invalid and are recompiled.

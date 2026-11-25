@@ -32,8 +32,20 @@
 #include "types/container/buffer.h"
 #include "types/container/ref_ptr.h"
 #include "types/base/constants.h"
+#include "types/math/mat.h"
 
 TListImpl(TLASInstance);
+
+void F32x4x4_toTLASTransform(F32x4x4 m, TLASTransform result) {
+	const F32x4x4 t = F32x4x4_transpose(m);
+	for(U8 i = 0; i < 3; ++i) F32x4_store4(result[i], t.v[i]);
+}
+
+F32x4x4 TLASTransform_toF32x4x4(const TLASTransform t) {
+	F32x4x4 m = F32x4x4_identity();
+	for(U8 i = 0; i < 3; ++i) m.v[i] = F32x4_load4(t[i]);
+	return F32x4x4_transpose(m);
+}
 
 Bool TLAS_getInstanceDataCpuInternal(const TLAS *tlas, U64 i, TLASInstanceData **result) {
 

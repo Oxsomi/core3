@@ -49,10 +49,25 @@ typedef Bool (*AllocFunc)(void *allocator, U64 length, Buffer *output, Error *e_
 //
 typedef void (*FreeFunc)(void *allocator, Buffer buf);
 
+//What a protected block lets through: ReadWrite undoes a protection, Read faults a write and NoAccess faults any access.
+//An allocator that can't do one declines it and the block keeps the access it had.
+
+typedef enum EGuardAccess {
+	EGuardAccess_ReadWrite,
+	EGuardAccess_Read,
+	EGuardAccess_NoAccess,
+	EGuardAccess_Count
+} EGuardAccess;
+
+//Optional: protects a buffer this allocator returned, see EGuardAccess. NULL where it can't.
+//An allocator that wraps another and changes a block's pointer or length leaves it NULL.
+typedef Bool (*ProtectFunc)(void *allocator, Buffer buf, EGuardAccess access);
+
 typedef struct Allocator {
 	void *ptr;
 	AllocFunc alloc;
 	FreeFunc free;
+	ProtectFunc protect;
 } Allocator;
 
 #ifdef __cplusplus

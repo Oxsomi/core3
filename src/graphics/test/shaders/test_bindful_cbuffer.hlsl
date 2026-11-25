@@ -18,15 +18,12 @@
 *  This is called dual licensing.
 */
 
-
 //A constant buffer in a bindful table; the only executor of the CBV descriptor path.
-//Declared as exactly 256 bytes because a CBV descriptor's length must be 256-byte aligned AND match the
-// reflected size exactly.
+//Declared as 16 bytes, so the 256 byte aligned range bound to it is larger than the reflected size.
 //Deliberately includes NO bindless headers.
 
 cbuffer consts : register(b0, space0) {
 	uint4 scaleBias;
-	uint4 padTo256[15];
 };
 
 RWByteAddressBuffer output : register(u1, space0);

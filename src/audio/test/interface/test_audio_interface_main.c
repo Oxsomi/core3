@@ -562,7 +562,7 @@ OXC3_TEST_MAIN(audio_interface) {
 	t.alloc = &alloc;
 
 	#ifdef AUDIO_TEST_DEBUG
-		if(!Platform_create(0, NULL, NULL, NULL, false, NULL))
+		if(!Platform_create(0, NULL, NULL, NULL, EPlatformCreateFlags_None, NULL))
 			Log_errorLn(&alloc, "Couldn't create platform for debug utils");
 		else Log_debugLn(&alloc, "Created platform for debug utils");
 	#endif

@@ -63,6 +63,7 @@ namespace oxc {
 
 	constexpr ELogOptions ELogOptions_None = c::ELogOptions_None;
 	constexpr ELogOptions ELogOptions_NewLine = c::ELogOptions_NewLine;
+	constexpr ELogOptions ELogOptions_NoColor = c::ELogOptions_NoColor;
 	constexpr ELogOptions ELogOptions_Default = c::ELogOptions_Default;
 
 	class Log {
@@ -149,6 +150,12 @@ namespace oxc {
 		template<typename... Args>
 		static void errorLn(const c::Allocator &alloc, const c::C8 *fmt, Args... args) noexcept {
 			error(alloc, ELogOptions_NewLine, fmt, args...);
+		}
+
+		//Everything written so far has left the process, for before a path that skips stdio's flush at exit
+
+		static void flush() noexcept {
+			c::Log_flush();
 		}
 
 		//Errors and stack traces

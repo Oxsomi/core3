@@ -447,13 +447,13 @@ U8 SHEntryRuntime_getSupportedBinaryTypes(const SHEntryRuntime *runtime) {
 
 	//Backends this entrypoint's stage + extensions can actually be expressed on (ignores the annotation).
 	//This depends only on stage + extensions, both of which are part of the SHBinaryIdentifier, so every
-	//entrypoint sharing a compile agrees on it - which is what makes it safe to skip a whole compile with.
+	//entrypoint sharing a compile agrees on it, which is what makes it safe to skip a whole compile with.
 
 	U8 mask = (U8) ((1 << EGfxBinaryType_Count) - 1);
 
 	//Extension compile support: a feature restricts to one backend only when the other has no path at all,
-	// per the ESHExtension_NoDxilCompile / ESHExtension_NoSpirvCompile sets in sh_binaries.h.
-	//Everything else stays dual - a DXIL-only intrinsic (OMM / SER / triangle position fetch / cooperative vectors)
+	// per the ESHExtension_NoDxilCompile / ESHExtension_NoSpirvCompile sets.
+	//Everything else stays dual: a DXIL-only intrinsic (OMM / SER / triangle position fetch / cooperative vectors)
 	// is still reachable on SPIRV via inline SPIR-V, so which backend a shader targets is left to the shader,
 	// not forced here.
 
@@ -469,6 +469,31 @@ U8 SHEntryRuntime_getSupportedBinaryTypes(const SHEntryRuntime *runtime) {
 		mask &= (U8) (1 << EGfxBinaryType_DXIL);
 
 	return mask;
+}
+
+static ESHExtension2 SHEntryRuntime_usedExtensions2(const SHEntryRuntime *runtime) {
+
+	ESHExtension2 used2 = ESHExtension2_None;
+
+	for (U64 i = 0; i < runtime->extensions.length; ++i)
+		used2 = (ESHExtension2)(used2 | runtime->extensions.ptr[i].extensions2);
+
+	return used2;
+}
+
+Bool SHEntryRuntime_hasVendorDxil(const SHEntryRuntime *runtime) {
+	return runtime && (SHEntryRuntime_usedExtensions2(runtime) & ESHExtension2_VendorDxil) != 0;
+}
+
+U16 SHEntryRuntime_getDxilVendors(const SHEntryRuntime *runtime) {
+
+	if (!SHEntryRuntime_hasVendorDxil(runtime))
+		return 0;
+
+	return (U16) (
+		ESHExtension2_getDxilVendors(SHEntryRuntime_usedExtensions2(runtime)) &
+		runtime->vendorMask & ESHVendor_allMask(ESHVendor_Count)
+	);
 }
 
 U8 SHEntryRuntime_getBinaryTypes(const SHEntryRuntime *runtime) {

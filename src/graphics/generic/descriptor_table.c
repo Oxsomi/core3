@@ -30,6 +30,7 @@
 #include "graphics/generic/texture.h"
 #include "graphics/generic/sampler.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "platforms/logx.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/u128.h"
@@ -69,15 +70,16 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	DescriptorTable *table = (DescriptorTable*) tableGeneric;
 
-	//Announce descriptor leaks
+	//Announce descriptor leaks, which only the device's bindless table can have, since any other table releases below.
 
 	DescriptorHeap *parentPtr = DescriptorHeapRef_ptr(table->parent);
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(parentPtr->device);
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(device->instance);
 
 	const DescriptorLayoutInfo *info = &DescriptorLayoutRef_ptr(table->layout)->info;
 	ListDescriptorBinding bindings = info->bindings;
 
-	if(device->flags & EGraphicsDeviceFlags_IsDebug)
+	if((device->flags & EGraphicsDeviceFlags_IsDebug) && (table->flags & EDescriptorTableFlags_InternalWeakDeviceRef))
 		for (U64 i = 0; i < table->bindings.length; ++i) {
 
 			const DescriptorBinding *b = &bindings.ptr[i];
@@ -96,6 +98,8 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 							"Leaked descriptor at %.*s[%"PRIu64"] (#%"PRIu64", id %"PRIu32", space %"PRIu32")",
 							(int) CharString_length(name), name.ptr, j, i, b->binding.binding, b->binding.space
 						);
+
+						AtomicI64_inc(&instance->validationWarnings);
 
 						if (tb->multiple.stackTraces.length) {
 
@@ -129,6 +133,8 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 					"Leaked descriptor at %.*s (#%"PRIu64", id %"PRIu32", space %"PRIu32")",
 					(int) CharString_length(name), name.ptr, i, b->binding.binding, b->binding.space
 				);
+
+				AtomicI64_inc(&instance->validationWarnings);
 
 				if(tb->single.stackTrace.stackTrace[0])
 					Log_printCapturedStackTraceCustom(
@@ -353,6 +359,36 @@ U64 Descriptor_bufferViewLength(const Descriptor *d, EGfxRegisterType type) {
 		return len;
 
 	return DeviceBuffer_allocSize(len);
+}
+
+Bool Descriptor_validateBufferStart(
+	GraphicsDeviceRef *deviceRef, EGfxRegisterType type, U32 structuredStride, U64 start, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+
+	const Bool structured = type == EGfxRegisterType_StructuredBuffer || type == EGfxRegisterType_StructuredBufferAtomic;
+	const U32 alignment = U32_max(GraphicsDeviceRef_ptr(deviceRef)->info.capabilities.bufferViewAlignment, 4);
+
+	if(type == EGfxRegisterType_ConstantBuffer && (start & 255))
+		retError(clean, Error_invalidParameter(
+			3, 0, "Descriptor_validateBufferStart()::start of a constant buffer view needs to be a multiple of 256"
+		));
+
+	if((structured || type == EGfxRegisterType_ByteAddressBuffer) && (start % alignment))
+		retError(clean, Error_invalidParameter(
+			3, 0,
+			"Descriptor_validateBufferStart()::start of a byte address or structured buffer view needs to be a multiple of "
+			"the device's bufferViewAlignment"
+		));
+
+	if(structured && (!structuredStride || start % structuredStride))
+		retError(clean, Error_invalidParameter(
+			3, 0, "Descriptor_validateBufferStart()::start of a structured buffer view needs to be a multiple of its stride"
+		));
+
+clean:
+	return s_uccess;
 }
 
 U32 Descriptor_counterOffset(const Descriptor *d) {
@@ -758,21 +794,22 @@ Bool DescriptorTableRef_setDescriptors(
 						3, 0, "DescriptorTableRef_setDescriptors() buffer resource set at a non buffer register"
 					));
 
-				if(type == EGfxRegisterType_ConstantBuffer) {
+				gotoIfError3(clean, Descriptor_validateBufferStart(
+					heapPtr->device, type, b->structedBufferStride, start, e_rr
+				));
 
-					if(start & 255)
-						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorTableRef_setDescriptors() constant buffer offset needs to be 256-byte aligned"
-						));
+				if(type == EGfxRegisterType_ConstantBuffer) {
 
 					if(descLen & 255)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() constant buffer length needs to be 256-byte aligned"
 						));
 
-					if(descLen != b->constantBufferSize)
+					//The reflected size needn't be a multiple of 256, so the range may be larger than it.
+
+					if(descLen < b->constantBufferSize)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorTableRef_setDescriptors() constant buffer offset needs to be 256-byte aligned"
+							3, 0, "DescriptorTableRef_setDescriptors() constant buffer range is smaller than the declared size"
 						));
 
 					if(descLen > 64 * KIBI)
@@ -809,12 +846,6 @@ Bool DescriptorTableRef_setDescriptors(
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() structured buffer length should be aligned to stride"
 						));
-
-					if(start % b->structedBufferStride)
-						retError(clean, Error_invalidParameter(
-							3, 0,
-							"DescriptorTableRef_setDescriptors() structured buffer startRange should be aligned to stride"
-						));
 				}
 
 				if (type == EGfxRegisterType_ByteAddressBuffer) {
@@ -825,11 +856,6 @@ Bool DescriptorTableRef_setDescriptors(
 					if((descLen % 4) && start + descLen != len)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() byte address buffer length should be aligned to 4"
-						));
-
-					if(start % 4)
-						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorTableRef_setDescriptors() byte address buffer startRange should be aligned to 4"
 						));
 				}
 

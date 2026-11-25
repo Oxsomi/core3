@@ -157,10 +157,7 @@ typedef struct VkBLAS {
 
 	VkAccelerationStructureKHR pendingAs;
 
-	//Summed over the geometries once, which is what a build contributes to the device's pending work.
-
-	U64 primitives;
-	U8 padding[8];
+	U8 padding[16];
 
 } VkBLAS;
 

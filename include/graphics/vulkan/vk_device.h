@@ -118,11 +118,16 @@ typedef struct VkGraphicsDevice {
 
 	VkFence commitFence[MAX_FRAMES_IN_FLIGHT];
 
-	//A submit, wait or present saw VK_ERROR_DEVICE_LOST. Remembered rather than asked again: AMD's driver answers a
+	//A submit, wait or present saw VK_ERROR_DEVICE_LOST. Remembered rather than asked again: some drivers answer a
 	// later vkDeviceWaitIdle on a lost device with VK_SUCCESS, so the loss is only known from the call that saw it.
 	//Atomic, since a compaction query recorded into a command list sets it without the device lock.
 
 	AtomicI64 lost;
+
+	//GraphicsDeviceRef_simulateLoss: 1 while armed, 2 once VkGraphicsDevice_check reported VK_ERROR_DEVICE_LOST for it.
+
+	AtomicI64 simulatedLoss;
+	U64 lossPadding;
 
 	//Breadcrumbs (GraphicsDevice::breadcrumbs): memory the process allocated, imported as device memory with
 	// VK_EXT_external_memory_host so it stays readable after the device is lost, and a buffer over it the scopes'
@@ -517,9 +522,8 @@ Bool VkGraphicsDevice_findAllMemory(VkGraphicsDevice *deviceExt, Error *e_rr);
 
 Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *commandBuffer, Error *e_rr);
 
-//Has the device commit a new allocation now, as D3D12 does when it creates a heap: Vulkan commits memory on the first
-// submit that references it, which put the cost of a big resize into its first frame (340 ms for 1.1 GB at 4K on an
-// RTX 3070). A 4 byte fill of buffer, a resource in that allocation, submitted and waited on.
+//Has the device commit a new allocation now, as D3D12 does when it creates a heap, instead of on the first submit that
+// references it. A 4 byte fill of buffer, a resource in that allocation, submitted and waited on.
 
 Bool VkGraphicsDevice_commitMemory(GraphicsDevice *device, VkBuffer buffer, Error *e_rr);
 

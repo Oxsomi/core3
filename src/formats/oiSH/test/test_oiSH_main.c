@@ -80,6 +80,7 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddBinZeroVendorMask(&t);
 	Test_SHFileAddBinZeroVendorMask(&t);
 	Test_SHFileAddBinVendorMaskNormalized(&t);
+	Test_SHFileAddBinPerVendor(&t);
 	Test_SHFileAddBinVendorMaskOutOfBounds(&t);
 	Test_SHVendorMaskWidening(&t);
 	Test_SHFileAddBinInvalidExtensions(&t);
@@ -87,6 +88,9 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddBinShaderVersionOutOfRange(&t);
 	Test_SHFileAddBinShaderVersionAtBoundaries(&t);
 	Test_SHFileAddBinSPIRVMisaligned(&t);
+	Test_SHFileAddBinSPIRVVersion(&t);
+	Test_SHFileSPIRVVersionRoundtrip(&t);
+	Test_SHFileWriteSPIRVVersionFromBinary(&t);
 	Test_SHFileAddBinEntrypointAnnotationMutuallyExclusive(&t);
 	Test_SHFileAddBinOddDefinesRejected(&t);
 	Test_SHFileAddBinDuplicateDefineNameRejected(&t);
@@ -100,6 +104,7 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddBinValid(&t);
 	Test_SHFileAddBinDuplicateIdentifierRejected(&t);
 	Test_SHFileAddBinMultipleDistinct(&t);
+	Test_SHFileAddBinProtected(&t);
 	Test_SHFileAddBinExtensionFlagsStored(&t);
 
 	Test_SHFileRegisterAddSampler(&t);
@@ -172,6 +177,17 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddEntryRejectsOtherEntrypointsBinary(&t);
 	Test_SHFileReadBadBinaryIdFreesEntry(&t);
 	Test_SHFileReadDefineValueBound(&t);
+	Test_SHFileReadSPIRVVersion(&t);
+
+	Test_SHFileSharedBlobRoundTrip(&t);
+	Test_SHFileBlobOneByteApartNotShared(&t);
+	Test_SHFileBlobsWithoutDuplicates(&t);
+	Test_SHFilePayloadRefs(&t);
+	Test_SHFileCombineSharedBlobs(&t);
+	Test_SHFileReadRefusesBadBlobs(&t);
+	Test_SHFileReflectionOnlyWithoutBlobs(&t);
+	Test_SHFileMergeVendorBinaries(&t);
+	Test_SHFileMergeVendorBinariesKeepsDifferent(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

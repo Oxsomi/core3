@@ -4,18 +4,17 @@ import os
 
 required_conan_version = ">=2.0"
 
-# Shared sanitizer wiring for the dependencies OxC3 compiles from source (dxc, spirv_reflect, openal_soft).
+# Shared sanitizer wiring for the dependencies OxC3 compiles from source (dxc, spirv_reflect).
 #
 # A sanitized consumer can't link unsanitized dependencies, so these flags have to reach them too, and the
-# details are fiddly enough (platform spelling, which clang's runtime, MSVC STL annotations) that three
-# copies drifted apart in practice. Consumed as a python_requires so there is exactly one copy:
+# details are fiddly enough (platform spelling, which clang's runtime, MSVC STL annotations) that separate
+# copies drift apart. Consumed as a python_requires so there is exactly one copy:
 #
 #   python_requires = "oxc3_sanitizers/1.0"
 #   def _sanitizerFlags(self):
 #       return self.python_requires["oxc3_sanitizers"].module.sanitizerFlags(self, "vptr,enum")
 #
-# build_common.py exports this before creating any package that uses it, and folds this folder into the
-# dependency hash so editing it rebuilds the packages that consume it.
+# Consumers also copy dxc's package_id(): a sanitized binary follows this recipe's revision, an unsanitized one ignores it.
 
 class oxc3Sanitizers(ConanFile):
 	name = "oxc3_sanitizers"
@@ -97,9 +96,7 @@ def sanitizerFlags(conanfile, disabledUBSanChecks, ubsanIgnorelist = None):
 		# path like C:\Users\... is a CMake escape error ("Invalid character escape '\U'").
 		# clang takes either spelling.
 		# clang only, since gcc has no equivalent flag.
-		# No dependency passes an ignorelist today: openal_soft was the only one, and it is no longer sanitized
-		# at all. Kept because it is the right shape for per-file noise in dxc or spirv_reflect later, but it is
-		# untested from here on, so re-verify the flag actually reaches the compiler before relying on it.
+		# No dependency passes an ignorelist today, so this is untested: verify the flag reaches the compiler first.
 
 		if ubsanIgnorelist and conanfile.settings.compiler == "clang":
 			ignorelistFlag = "-fsanitize-ignorelist=%s" % ubsanIgnorelist.replace("\\", "/")
@@ -121,7 +118,7 @@ def sanitizerLinkFlags(conanfile):
 	if conanfile.settings.os != "Windows":
 		return []
 
-	import glob as _glob
+	import re as _re
 	import shutil as _shutil
 	import subprocess as _subprocess
 
@@ -131,9 +128,25 @@ def sanitizerLinkFlags(conanfile):
 	# also carry a standalone LLVM at a different major version: linking one version's clang_rt against
 	# another's instrumentation yields a DLL whose exports do not match, which surfaces at process start as
 	# 0xC0000139 STATUS_ENTRYPOINT_NOT_FOUND rather than as a link error.
-	# PATH is only a fallback, for a toolchain that has no VS bundled LLVM at all.
+	# The profile's compiler.version comes from the clang-cl on PATH, which can be another LLVM, so the version is
+	# read from the VS clang-cl itself. VS lays out one LLVM version for every host.
+	# PATH, with the profile's version, is only a fallback for a toolchain with no VS bundled LLVM.
 
-	binDir = ""
+	# compiler-rt names these after the target arch, so it can't be pinned to x86_64 or an arm64 build
+	# silently links the wrong runtime (or none).
+
+	arch = "aarch64" if str(conanfile.settings.arch) in ("armv8", "arm64", "aarch64") else "x86_64"
+
+	libs = []
+
+	if conanfile.options.enableASAN:
+		libs += [ "clang_rt.asan_dynamic-%s.lib" % arch, "clang_rt.asan_dynamic_runtime_thunk-%s.lib" % arch ]
+
+	if conanfile.options.enableUBSAN:
+		libs += [ "clang_rt.ubsan_standalone-%s.lib" % arch ]
+
+	binDirs = []
+	major = None
 
 	vswhere = os.path.join(
 		os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
@@ -150,29 +163,48 @@ def sanitizerLinkFlags(conanfile):
 		except Exception:
 			vsRoot = ""
 
-		# x64 is the only host that ships a usable sanitizer runtime today; the plain bin/ is the 32 bit host
-		# and is checked purely as a fallback.
+		# The target's own architecture first; the plain bin/ is the 32 bit host.
 
-		for hostDir in ("x64", ""):
+		for hostDir in ("ARM64" if arch == "aarch64" else "x64", "x64", "ARM64", ""):
+			if vsRoot:
+				binDirs.append(os.path.join(vsRoot, "VC", "Tools", "Llvm", hostDir, "bin"))
 
-			candidate = os.path.join(vsRoot, "VC", "Tools", "Llvm", hostDir, "bin") if vsRoot else ""
+		for binDir in binDirs:
 
-			if candidate and os.path.isfile(os.path.join(candidate, "clang-cl.exe")):
-				binDir = candidate
+			clangCl = os.path.join(binDir, "clang-cl.exe")
+
+			if not os.path.isfile(clangCl):
+				continue
+
+			try:
+				banner = _subprocess.run([ clangCl, "--version" ], capture_output=True, text=True, timeout=30).stdout
+			except Exception:
+				continue
+
+			version = _re.search(r"clang version ([0-9]+)", banner)
+
+			if version:
+				major = version.group(1)
 				break
 
-	if not binDir:
+	if not major:
 
 		executables = conanfile.conf.get("tools.build:compiler_executables", default={}, check_type=dict)
 		cc = executables.get("c") or "clang-cl"
 		resolved = cc if os.path.isabs(cc) else (_shutil.which(cc) or "")
 
-		if not resolved:
-			return []
+		binDirs = [ os.path.dirname(resolved) ] if resolved else []
+		major = str(conanfile.settings.compiler.version).split(".")[0]
 
-		binDir = os.path.dirname(resolved)
+	found = None
 
-	found = _glob.glob(os.path.join(binDir, "..", "lib", "clang", "*", "lib", "windows"))
+	for binDir in binDirs:
+
+		candidate = os.path.join(binDir, "..", "lib", "clang", major, "lib", "windows")
+
+		if all(os.path.isfile(os.path.join(candidate, lib)) for lib in libs):
+			found = candidate
+			break
 
 	if not found:
 		return []
@@ -182,17 +214,4 @@ def sanitizerLinkFlags(conanfile):
 	# The escaped quotes keep the space in "Program Files" from splitting the flag into two linker arguments;
 	# an unescaped quote would instead terminate the CMake string and silently corrupt the path.
 
-	flags = [ "-libpath:\\\"%s\\\"" % os.path.normpath(found[0]).replace("\\", "/") ]
-
-	# compiler-rt names these after the target arch, so it can't be pinned to x86_64 or an arm64 build
-	# silently links the wrong runtime (or none).
-
-	arch = "aarch64" if str(conanfile.settings.arch) in ("armv8", "arm64", "aarch64") else "x86_64"
-
-	if conanfile.options.enableASAN:
-		flags += [ "clang_rt.asan_dynamic-%s.lib" % arch, "clang_rt.asan_dynamic_runtime_thunk-%s.lib" % arch ]
-
-	if conanfile.options.enableUBSAN:
-		flags += [ "clang_rt.ubsan_standalone-%s.lib" % arch ]
-
-	return flags
+	return [ "-libpath:\\\"%s\\\"" % os.path.normpath(found).replace("\\", "/") ] + libs

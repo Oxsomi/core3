@@ -31,13 +31,14 @@
 #include "graphics/generic/sampler.h"
 #include "graphics/generic/tlas.h"
 #include "graphics/generic/blas.h"
+#include "graphics/generic/command_list_internal.h"
 #include "types/container/buffer.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/texture_format.h"
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
+#include "types/math/vec2i.h"
 #include "types/base/constants.h"
-#include "graphics/generic/command_list_internal.h"
 
 //Dynamic rendering
 
@@ -73,14 +74,18 @@ Bool CommandListRef_startRenderExt(
 	if(colors && colors->length > 8)
 		retError(clean, Error_outOfBounds(3, colors->length, 8, "CommandListRef_startRenderExt()::colors has to be <=8"));
 
+	//A depth only pass may pass NULL colors, so colors is only read below an index this count bounds.
+
+	const U64 colorCount = colors ? colors->length : 0;
+
 	I32x2 targetSize = size;
 	I32x2 firstSize = I32x2_zero;
 	U8 counter = 0;
 	EMSAASamples sampleCount = 0;
 
-	for (U64 i = 0; i < (colors ? colors->length : 0) + (depthStencil && depthStencil->image); ++i) {
+	for (U64 i = 0; i < colorCount + (depthStencil && depthStencil->image); ++i) {
 
-		Bool isDepthStencil = i == (colors ? colors->length : 0);
+		Bool isDepthStencil = i == colorCount;
 		AttachmentInfo info;
 
 		if(isDepthStencil)
@@ -329,7 +334,7 @@ Bool CommandListRef_startRenderExt(
 		.offset = offset,
 		.size = size,
 		.resolveDepthStencilMode = !depthStencil ? EMSAAResolveMode_Average : depthStencil->depthStencilResolve,
-		.colorCount = (U8) (!colors ? 0 : colors->length),
+		.colorCount = (U8) colorCount,
 		.clearStencil = (U8) (!depthStencil ? 0 : depthStencil->clearStencil),
 		.clearDepth = !depthStencil ? 0 : depthStencil->clearDepth,
 		.depthStencilRange = !depthStencil ? (ImageRange) { 0 } : depthStencil->range,
@@ -391,11 +396,11 @@ Bool CommandListRef_startRenderExt(
 	AttachmentInfoInternal *attachments = (AttachmentInfoInternal*)(startRender + 1);
 	counter = 0;
 
-	for (U64 i = 0; i < (colors ? colors->length : 0) + (depthStencil && depthStencil->image); ++i) {
+	for (U64 i = 0; i < colorCount + (depthStencil && depthStencil->image); ++i) {
 
 		AttachmentInfo info;
 
-		if(i == (colors ? colors->length : 0))
+		if(i == colorCount)
 			info = (AttachmentInfo) {
 				.range = depthStencil->range,
 				.image = depthStencil->image,
@@ -408,7 +413,7 @@ Bool CommandListRef_startRenderExt(
 		if (!info.image)
 			continue;
 
-		if(i < colors->length) {
+		if(i < colorCount) {
 
 			startRender->activeMask |= (U8) 1 << i;
 
@@ -449,7 +454,7 @@ Bool CommandListRef_startRenderExt(
 			//Depth stencil is allowed to transition twice as Depth & Stencil.
 			//However, you're not allowed to use an RTV twice.
 
-			if(i < (colors ? colors->length : 0) || state->type != transition.type)
+			if(i < colorCount || state->type != transition.type)
 				retError(clean, Error_invalidOperation(
 					4, "CommandListRef_startRenderExt()::colors[i] or depthStencil was already transitioned!"
 				));
@@ -495,7 +500,7 @@ Bool CommandListRef_startRenderExt(
 		commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
 	commandList->currentSize = size;
-	commandList->boundImageCount = (U8) (!colors ? 0 : colors->length);
+	commandList->boundImageCount = (U8) colorCount;
 
 	for (U8 i = 0; i < commandList->boundImageCount; ++i)
 		commandList->boundImages[i] = (ImageAndRange) { .image = colors->ptr[i].image, .range = colors->ptr[i].range };

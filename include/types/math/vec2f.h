@@ -133,7 +133,7 @@ static inline F32x2 F32x2_normalize(F32x2 v) { return F32x2_div(v, F32x2_xx2(F32
 static inline F32x2 F32x2_min(F32x2 a, F32x2 b) { NONE_OP2F(F32_min(a.v[i], b.v[i])); }
 static inline F32x2 F32x2_max(F32x2 a, F32x2 b) { NONE_OP2F(F32_max(a.v[i], b.v[i])); }
 
-static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { return F32x2_max(mi, F32x2_min(ma, a)); }
+static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { NONE_OP2F(F32_clamp(a.v[i], mi.v[i], ma.v[i])); }
 static inline F32x2 F32x2_saturate(F32x2 a) { return F32x2_clamp(a, F32x2_zero, F32x2_one); }
 
 //Transcedendals
@@ -142,6 +142,8 @@ static inline F32x2 F32x2_acos(F32x2 v) { NONE_OP2F(F32_acos(v.v[i])); }
 static inline F32x2 F32x2_cos(F32x2 v) { NONE_OP2F(F32_cos(v.v[i])); }
 static inline F32x2 F32x2_asin(F32x2 v) { NONE_OP2F(F32_asin(v.v[i])); }
 static inline F32x2 F32x2_sin(F32x2 v) { NONE_OP2F(F32_sin(v.v[i])); }
+static inline F32x2 F32x2_cosTurn(F32x2 v) { NONE_OP2F(F32_cosTurn(v.v[i])); }
+static inline F32x2 F32x2_sinTurn(F32x2 v) { NONE_OP2F(F32_sinTurn(v.v[i])); }
 static inline F32x2 F32x2_atan(F32x2 v) { NONE_OP2F(F32_atan(v.v[i])); }
 static inline F32x2 F32x2_atan2(F32x2 y, F32x2 x) { NONE_OP2F(F32_atan2(y.v[i], x.v[i])); }
 static inline F32x2 F32x2_tan(F32x2 v) { NONE_OP2F(F32_tan(v.v[i])); }

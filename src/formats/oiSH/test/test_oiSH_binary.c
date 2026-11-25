@@ -22,6 +22,8 @@
 
 #include "test_oiSH_shared.h"
 #include "types/container/list_basic_types.h"
+#include "types/base/guard_alloc.h"
+#include "types/container/memory_stream.h"
 
 void Test_SHFileAddBinNullGuards(Test *t) {
 
@@ -79,6 +81,34 @@ void Test_SHFileAddBinVendorMaskNormalized(Test *t) {
 	SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
 	info.vendorMask   = U16_MAX;
 	Test_assert(t, "U16_MAX accepted", SHFile_addBinary(&sh, &info, t->alloc, &t->err));
+	SHFile_free(&sh, t->alloc);
+}
+
+//One identifier can hold a binary per vendor set: the identifier and the vendorMask together tell binaries apart.
+
+void Test_SHFileAddBinPerVendor(Test *t) {
+
+	Test_setModule(t, "SHFile addBinary: one identifier takes a binary per vendorMask");
+
+	SHFile sh = (SHFile) { 0 };
+	Test_assert(t, "create", Test_SHFileCreate(t, &sh));
+
+	const U16 masks[4] = { 1 << ESHVendor_AMD, 1 << ESHVendor_NV, (U16) ((1u << ESHVendor_Count) - 1), 1 << ESHVendor_AMD };
+
+	for(U8 i = 0; i < 4; ++i) {
+
+		SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
+		info.vendorMask = masks[i];
+
+		const Bool added = SHFile_addBinary(&sh, &info, t->alloc, NULL);
+
+		if(i < 3)
+			Test_assert(t, "new vendorMask accepted", added);
+
+		else Test_assert(t, "same identifier and vendorMask rejected", !added);
+	}
+
+	Test_assert(t, "three binaries", sh.binaries.length == 3);
 	SHFile_free(&sh, t->alloc);
 }
 
@@ -211,6 +241,225 @@ void Test_SHFileAddBinSPIRVMisaligned(Test *t) {
 
 	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(oddSPIRV, 5);
 	Test_assert(t, "misaligned SPIRV rejected", !SHFile_addBinary(&sh, &info, t->alloc, NULL));
+	SHFile_free(&sh, t->alloc);
+}
+
+static void makeSpirvHeader(U8 header[20], U8 major, U8 minor) {
+	Buffer_memcpy(Buffer_createRef(header, 20), Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV)));
+	header[5] = minor;
+	header[6] = major;
+}
+
+//Adds one SPIR-V binary to a file of its own, so no case can be refused as a duplicate of another.
+
+static U8 addSpirv(Test *t, const U8 *spirv, U64 length, U8 spirvVersion) {
+
+	SHFile sh = (SHFile) { 0 };
+
+	if(!Test_SHFileCreate(t, &sh))
+		return 0xFF;
+
+	SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
+	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(spirv, length);
+	info.spirvVersion = spirvVersion;
+
+	U8 stored = 0xFF;
+
+	if(SHFile_addBinary(&sh, &info, t->alloc, NULL) && sh.binaries.length == 1)
+		stored = sh.binaries.ptr[0].spirvVersion;
+
+	SHFile_free(&sh, t->alloc);
+	return stored;
+}
+
+void Test_SHFileAddBinSPIRVVersion(Test *t) {
+
+	Test_setModule(t, "SHFile addBinary: spirvVersion comes from the SPIR-V header");
+
+	U8 header[20];
+
+	Test_assert(t, "derived 1.3", addSpirv(t, kDummySPIRV, sizeof(kDummySPIRV), 0) == OISH_SPIRV_VERSION(1, 3));
+
+	makeSpirvHeader(header, 1, 6);
+	Test_assert(t, "derived 1.6", addSpirv(t, header, sizeof(header), 0) == OISH_SPIRV_VERSION(1, 6));
+	Test_assert(t, "matching 1.6", addSpirv(t, header, sizeof(header), OISH_SPIRV_VERSION(1, 6)) == OISH_SPIRV_VERSION(1, 6));
+	Test_assert(t, "mismatch refused", addSpirv(t, header, sizeof(header), OISH_SPIRV_VERSION(1, 4)) == 0xFF);
+
+	makeSpirvHeader(header, 1, 0);
+	Test_assert(t, "1.0 accepted", addSpirv(t, header, sizeof(header), 0) == OISH_SPIRV_VERSION(1, 0));
+
+	makeSpirvHeader(header, 1, 7);
+	Test_assert(t, "1.7 refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 2, 0);
+	Test_assert(t, "2.0 refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 0, 9);
+	Test_assert(t, "0.9 refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 1, 0x13);
+	Test_assert(t, "minor past a nibble refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 1, 3);
+	header[7] = 1;
+	Test_assert(t, "reserved high byte refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 1, 3);
+	header[4] = 1;
+	Test_assert(t, "reserved low byte refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	makeSpirvHeader(header, 1, 3);
+	Test_assert(t, "shorter than a header refused", addSpirv(t, header, 16, 0) == 0xFF);
+
+	header[0] = 0;
+	Test_assert(t, "no magic refused", addSpirv(t, header, sizeof(header), 0) == 0xFF);
+
+	//A ref can start at any address, so the header can't be read as U32s in place
+
+	U32 words[6];
+	U8 *shifted = (U8*) words + 1;
+
+	Buffer_memcpy(Buffer_createRef(shifted, sizeof(kDummySPIRV)), Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV)));
+	Test_assert(t, "misaligned ref read", addSpirv(t, shifted, sizeof(kDummySPIRV), 0) == OISH_SPIRV_VERSION(1, 3));
+
+	//The version belongs to the SPIR-V binary, so a binary without one can't carry it
+
+	SHFile sh = (SHFile) { 0 };
+	Test_assert(t, "create", Test_SHFileCreate(t, &sh));
+
+	static const U8 dxil[4] = { 'D', 'X', 'B', 'C' };
+	SHBinaryInfo noSpirv = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
+	noSpirv.binaries[EGfxBinaryType_SPIRV] = Buffer_createNull();
+	noSpirv.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(dxil, sizeof(dxil));
+
+	noSpirv.spirvVersion = OISH_SPIRV_VERSION(1, 3);
+	Test_assert(t, "version without SPIR-V refused", !SHFile_addBinary(&sh, &noSpirv, t->alloc, NULL));
+
+	noSpirv.spirvVersion = 0;
+	Test_assert(t, "no version without SPIR-V accepted", SHFile_addBinary(&sh, &noSpirv, t->alloc, &t->err));
+	Test_assert(t, "stored as none", sh.binaries.length == 1 && !sh.binaries.ptr[0].spirvVersion);
+
+	SHFile_free(&sh, t->alloc);
+}
+
+void Test_SHFileSPIRVVersionRoundtrip(Test *t) {
+
+	Test_setModule(t, "SHFile write/read: spirvVersion survives the roundtrip");
+
+	const RefPtrType msType = MemoryStream_makeType(t->alloc);
+
+	SHFile sh = (SHFile) { 0 }, readBack = (SHFile) { 0 };
+	MemoryStreamRef *ms = NULL;
+	U64 off = 0, readOff = 0;
+	U8 header[20];
+
+	Test_assert(t, "create", Test_SHFileCreate(t, &sh));
+
+	makeSpirvHeader(header, 1, 6);
+	SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
+	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(header, sizeof(header));
+	Test_assert(t, "binary", SHFile_addBinary(&sh, &info, t->alloc, &t->err));
+
+	const U16 zero = 0;
+	SHEntry e = (SHEntry) {
+		.name = CharString_createRefCStrConst("main"),
+		.stage = EGfxPipelineStage_Compute,
+		.groupX = 1, .groupY = 1, .groupZ = 1
+	};
+
+	Test_assert(t, "binary ids", ListU16_createRefConst(&zero, 1, &e.binaryIds, &t->err));
+	Test_assert(t, "entry", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
+
+	Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &msType, &ms, &t->err));
+	Test_assert(t, "write", SHFile_write((StreamRef*) ms, &off, &sh, t->alloc, &t->err));
+	Test_assert(t, "read", SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &readBack, &t->err));
+
+	Test_assert(
+		t, "1.6 read back", readBack.binaries.length == 1 && readBack.binaries.ptr[0].spirvVersion == OISH_SPIRV_VERSION(1, 6)
+	);
+
+	SHFile_free(&readBack, t->alloc);
+	RefPtr_dec(&ms);
+	SHFile_free(&sh, t->alloc);
+}
+
+//SHFile_write takes the version from the SPIR-V binary, so a binary altered after SHFile_addBinary still reads back.
+
+void Test_SHFileWriteSPIRVVersionFromBinary(Test *t) {
+
+	Test_setModule(t, "SHFile write: spirvVersion is the written SPIR-V binary's");
+
+	const RefPtrType msType = MemoryStream_makeType(t->alloc);
+
+	SHFile sh = (SHFile) { 0 }, readBack = (SHFile) { 0 };
+	MemoryStreamRef *ms = NULL;
+	U64 off = 0, readOff = 0;
+	U8 header[20];
+
+	static const U8 dxil[4] = { 'D', 'X', 'B', 'C' };
+
+	Test_assert(t, "create", Test_SHFileCreate(t, &sh));
+
+	makeSpirvHeader(header, 1, 6);
+	SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
+	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(header, sizeof(header));
+	info.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(dxil, sizeof(dxil));
+	Test_assert(t, "binary", SHFile_addBinary(&sh, &info, t->alloc, &t->err));
+
+	const U16 zero = 0;
+	SHEntry e = (SHEntry) {
+		.name = CharString_createRefCStrConst("main"),
+		.stage = EGfxPipelineStage_Compute,
+		.groupX = 1, .groupY = 1, .groupZ = 1
+	};
+
+	Test_assert(t, "binary ids", ListU16_createRefConst(&zero, 1, &e.binaryIds, &t->err));
+	Test_assert(t, "entry", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
+
+	if (sh.binaries.length == 1) {
+
+		SHBinaryInfo *bin = &sh.binaries.ptrNonConst[0];
+
+		//The file's binaries are read only, and this damages the stored copy on purpose
+
+		Buffer_protectDbg(bin->binaries[EGfxBinaryType_SPIRV], t->alloc, EGuardAccess_ReadWrite);
+
+		bin->binaries[EGfxBinaryType_SPIRV].ptrNonConst[5] = 4;
+
+		Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &msType, &ms, &t->err));
+		Test_assert(t, "write changed", SHFile_write((StreamRef*) ms, &off, &sh, t->alloc, &t->err));
+		Test_assert(t, "read changed", SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &readBack, &t->err));
+
+		Test_assert(
+			t, "changed binary reads back as 1.4",
+			readBack.binaries.length == 1 && readBack.binaries.ptr[0].spirvVersion == OISH_SPIRV_VERSION(1, 4)
+		);
+
+		SHFile_free(&readBack, t->alloc);
+		RefPtr_dec(&ms);
+
+		bin->binaries[EGfxBinaryType_SPIRV].ptrNonConst[0] = 0;
+		off = 0;
+
+		Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &msType, &ms, &t->err));
+		Test_assert(t, "non SPIR-V binary refused", !SHFile_write((StreamRef*) ms, &off, &sh, t->alloc, NULL));
+		RefPtr_dec(&ms);
+
+		Buffer_free(&bin->binaries[EGfxBinaryType_SPIRV], t->alloc);
+		off = readOff = 0;
+
+		Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &msType, &ms, &t->err));
+		Test_assert(t, "write dropped", SHFile_write((StreamRef*) ms, &off, &sh, t->alloc, &t->err));
+		Test_assert(t, "read dropped", SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &readBack, &t->err));
+
+		Test_assert(
+			t, "dropped binary reads back without a version",
+			readBack.binaries.length == 1 && !readBack.binaries.ptr[0].spirvVersion
+		);
+	}
+
+	SHFile_free(&readBack, t->alloc);
+	RefPtr_dec(&ms);
 	SHFile_free(&sh, t->alloc);
 }
 
@@ -445,6 +694,57 @@ void Test_SHFileAddBinMultipleDistinct(Test *t) {
 	SHFile_free(&sh, t->alloc);
 }
 
+//A binary the file owns is read only once added, whether copied from a ref or moved in, and still reads and frees
+
+void Test_SHFileAddBinProtected(Test *t) {
+
+	Test_setModule(t, "SHFile addBinary: stored binaries are read only");
+
+	const Bool guarded = GuardAlloc_enabled();
+
+	SHFile sh = (SHFile) { 0 };
+	U8 header[20];
+
+	static const U8 dxil[4] = { 'D', 'X', 'B', 'C' };
+
+	Test_assert(t, "create", Test_SHFileCreate(t, &sh));
+
+	makeSpirvHeader(header, 1, 6);
+
+	SHBinaryInfo copied = makeBinaryInfo(EGfxPipelineStage_Compute, "copied", false);
+	copied.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(header, sizeof(header));
+	copied.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(dxil, sizeof(dxil));
+
+	SHBinaryInfo moved = makeBinaryInfo(EGfxPipelineStage_Vertex, "moved", false);
+	Test_assert(t, "moved binary", Buffer_createCopy(
+		Buffer_createRefConst(dxil, sizeof(dxil)), t->alloc, &moved.binaries[EGfxBinaryType_DXIL], &t->err
+	));
+
+	Test_assert(t, "add copied", SHFile_addBinary(&sh, &copied, t->alloc, &t->err));
+	Test_assert(t, "add moved", SHFile_addBinary(&sh, &moved, t->alloc, &t->err));
+	Test_assert(t, "two binaries", sh.binaries.length == 2);
+
+	for(U64 i = 0; i < sh.binaries.length; ++i)
+		for(U8 j = 0; j < EGfxBinaryType_Count; ++j) {
+
+			const Buffer bin = sh.binaries.ptr[i].binaries[j];
+
+			if(!Buffer_length(bin))
+				continue;
+
+			Test_assert(t, "binary first byte reads", !Test_readFaults(bin.ptr));
+			Test_assert(t, "binary last byte reads", !Test_readFaults(bin.ptr + Buffer_length(bin) - 1));
+			Test_assert(t, "binary first byte write", Test_writeFaults(bin.ptrNonConst) == guarded);
+			Test_assert(t, "binary last byte write", Test_writeFaults(bin.ptrNonConst + Buffer_length(bin) - 1) == guarded);
+		}
+
+	Test_assert(t, "spirv contents kept", Buffer_eq(
+		sh.binaries.ptr[0].binaries[EGfxBinaryType_SPIRV], Buffer_createRefConst(header, sizeof(header))
+	));
+
+	SHFile_free(&sh, t->alloc);
+}
+
 void Test_SHFileAddBinExtensionFlagsStored(Test *t) {
 
 	Test_setModule(t, "SHFile addBinary: valid extension flags stored correctly");
@@ -455,8 +755,12 @@ void Test_SHFileAddBinExtensionFlagsStored(Test *t) {
 	SHBinaryInfo info = makeBinaryInfo(EGfxPipelineStage_Compute, "main", false);
 	info.identifier.extensions = ESHExtension_F64 | ESHExtension_I64;
 	Test_assert(t, "addBinary ok", SHFile_addBinary(&sh, &info, t->alloc, &t->err));
-	Test_assert(t, "F64 flag stored", (sh.binaries.ptr[0].identifier.extensions & ESHExtension_F64) != 0);
-	Test_assert(t, "I64 flag stored", (sh.binaries.ptr[0].identifier.extensions & ESHExtension_I64) != 0);
+	Test_assert(t, "1 binary", sh.binaries.length == 1);
+
+	if (sh.binaries.length == 1) {
+		Test_assert(t, "F64 flag stored", (sh.binaries.ptr[0].identifier.extensions & ESHExtension_F64) != 0);
+		Test_assert(t, "I64 flag stored", (sh.binaries.ptr[0].identifier.extensions & ESHExtension_I64) != 0);
+	}
 
 	SHFile_free(&sh, t->alloc);
 }

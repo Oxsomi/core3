@@ -66,24 +66,24 @@ All fields are little endian. The file format can be supported on big endian mac
 ## oiXX header
 
 ```c
-typedef enum EXXCompressionType {	//Has to be represented as 4-bit at the least
+typedef enum EXXCompressionType {   //Has to be represented as 4-bit at the least
 	EXXCompressionType_None,
 	EXXCompressionType_Brotli11,
 	EXXCompressionType_Brotli1,
 	EXXCompressionType_Count
 } EXXCompressionType;
 
-typedef enum EXXEncryptionType {	//Has to be represented as 4-bit at the least
-    EXXEncryptionType_None,
-    EXXEncryptionType_AES256GCM,
-    EXXEncryptionType_Count
+typedef enum EXXEncryptionType {    //Has to be represented as 4-bit at the least
+	EXXEncryptionType_None,
+	EXXEncryptionType_AES256GCM,
+	EXXEncryptionType_Count
 } EXXEncryptionType;
 
-typedef enum EXXDataSizeType {		//Can be represented as a 2-bit array or larger
-    EXXDataSizeType_U8,
-    EXXDataSizeType_U16,
-    EXXDataSizeType_U32,
-    EXXDataSizeType_U64
+typedef enum EXXDataSizeType {      //Can be represented as a 2-bit array or larger
+	EXXDataSizeType_U8,
+	EXXDataSizeType_U16,
+	EXXDataSizeType_U32,
+	EXXDataSizeType_U64
 } EXXDataSizeType;
 ```
 

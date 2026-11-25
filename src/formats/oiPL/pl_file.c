@@ -305,7 +305,6 @@ clean:
 //Whether two rows would bind the same register on either binary type
 
 static Bool PLDescriptorBinding_clash(const PLDescriptorBinding *b, const PLDescriptorBinding *o) {
-
 	return
 		GfxBinding_overlaps(
 			b->bindings.arr[EGfxBinaryType_SPIRV], b->registerType, b->count,

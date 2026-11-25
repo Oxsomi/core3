@@ -23,6 +23,7 @@
 #pragma once
 #include "graphics/generic/device_info.h"
 #include "graphics/generic/device_allocator.h"
+#include "graphics/generic/device_loss.h"
 #include "types/container/job_queue.h"
 #include "graphics/generic/resource.h"
 #include "types/container/ref_ptr.h"
@@ -119,8 +120,8 @@ typedef enum EGraphicsDeviceMessage {
 
 	EGraphicsDeviceMessage_OmmLikelyEmulated    = 1 << 0,
 
-	//A submit was split mid recording because pending copies or AS builds crossed the flush threshold,
-	// which inserts a GPU sync point; frequent hits want a higher flushThreshold or smaller upload batches.
+	//A submit was split mid recording because the copies or AS builds it records crossed the flush threshold,
+	// which inserts a GPU sync point. A caller that submits by GraphicsDeviceRef_submitBudget never causes it.
 
 	EGraphicsDeviceMessage_SubmitFlushed        = 1 << 1,
 
@@ -282,8 +283,10 @@ typedef struct GraphicsDevice {
 
 	//Non zero once a loss was reported, which happens once per device. Set under lock, but read without it
 	// (GraphicsDeviceRef_isLost, the submit's early refusal), so it is only ever accessed atomically.
+	//lossReport is complete before it is set and never written after, so whoever reads it set can read the report.
 
 	AtomicI64 lossReported;
+	GraphicsDeviceLossReport lossReport;
 
 	//Breadcrumbs (EGraphicsDeviceFlags_Breadcrumbs): GRAPHICS_BREADCRUMBS slots per frame in flight in memory the
 	// process owns, so they outlive a lost device. A scope's slot reads 1 once the GPU began it and 2 once it ended.
@@ -352,12 +355,20 @@ typedef struct GraphicsDevice {
 
 	ListSpinLockPtr currentLocks;
 
-	U64 pendingBytes;                                //For determining if it's time to flush or to resize staging buffer
+	//Work queued for the next submit, in the units of the thresholds below (GraphicsDeviceRef_submitBudget).
+	//Atomic: each resource and command list queues under its own lock and no lock spans them.
 
-	U64 flushThreshold;                              //When the pending bytes are too much and the device should flush
+	AtomicI64 pendingBytes;
+	AtomicI64 pendingPrimitives;
+	SpinLock blasBudgetLock;                         //Covers each BLAS's queuedBuilds and budgetCounted
 
-	U64 pendingPrimitives;                           //For determining if it's time to flush because of BLAS creation
-	U64 flushThresholdPrimitives;                    //When the pending primitives are too much and the device should flush
+	U64 flushThreshold;                              //What one submit records before the device splits it
+	U64 flushThresholdPrimitives;
+
+	//What the submit being recorded has recorded since its last split, under the device lock; reaching a threshold splits.
+
+	U64 recordedBytes;
+	U64 recordedPrimitives;
 
 	U64 blockSizeCpu, blockSizeGpu;                  //Block sizes for memory allocator
 
@@ -388,7 +399,7 @@ typedef struct GraphicsDevice {
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
 	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame)
+	// frames that has been
 
 	U32 stagingPeakKiB, stagingQuietFrames;
 
@@ -406,7 +417,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[40];
+	U8 padding[32];
 
 } GraphicsDevice;
 
@@ -603,6 +614,12 @@ Bool GraphicsDeviceRef_findResourceByAddress(GraphicsDeviceRef *deviceRef, U64 a
 
 Bool GraphicsDeviceRef_isLost(GraphicsDeviceRef *deviceRef);
 
+//What the device knows about its loss (GraphicsDeviceLossReport, absent fields marked), or NULL while it is not lost.
+//Asks the backend first, so a loss no submit or wait has seen yet (a D3D12 removal) is found here too.
+//Owned by the device and valid for as long as it lives; it never changes once returned.
+
+const GraphicsDeviceLossReport *GraphicsDeviceRef_getLossReport(GraphicsDeviceRef *deviceRef);
+
 //Copies the GPU timings of the most recently completed frame into a caller-owned list, one per manual region,
 // insert or timed scope, keyed by id and name.
 //Latent by framesInFlight submits, since a timestamp is only readable once its frame's fence signals.
@@ -655,25 +672,25 @@ Bool GraphicsDevice_clearInFlight(GraphicsDevice *device, U8 fifId, Error *e_rr)
 
 U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage message, Ns interval);
 
+//The work queued for the next submit against what one submit records before the device splits it.
+//pendingBytes counts each queued upload byte once however the ranges overlap; pendingPrimitives the primitives of each
+// BLAS with a pending build, once however many recordings hold it. Both are 0 once a submit has taken the work.
+//A submit splits when what it records reaches a threshold, so a caller that submits while pending plus its next piece
+// of work stays below the threshold has no split, bar D3D12 padding the rows of a texture upload. All 0 for a null device.
+
+typedef struct GraphicsSubmitBudget {
+	U64 pendingBytes, thresholdBytes;
+	U64 pendingPrimitives, thresholdPrimitives;
+} GraphicsSubmitBudget;
+
+GraphicsSubmitBudget GraphicsDeviceRef_submitBudget(GraphicsDeviceRef *deviceRef);
+
 //Create the pullRegion readback buffers ahead of time, sized for sizePerFrame bytes of pulls per frame.
 //The readback memory is otherwise created at the first pull, which on D3D12 can bring in a whole new memory
 // block mid frame; reserving during load time moves that hitch to a predictable place.
 //Zero reserves the minimum. The buffers grow for bigger pulls and shrink back once pulls stay small, but never below
 // the most reserved for a frame; underestimating just re-grows at the next pull.
 Bool GraphicsDeviceRef_reserveReadback(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
-
-//Private
-
-Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *commandBuffer, Error *e_rr);
-
-//Records the queued pullRegion reads into the command buffer; called by backends after the frame's commands.
-Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *commandBuffer, Error *e_rr);
-Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 newSize, Error *e_rr);
-
-//The size a staging buffer of prevSize bytes grows to for an upload or readback of needed bytes: twice prevSize plus
-// three times needed, capped at the device's largest buffer.
-//Returns 0 when needed is over a third of that cap, and for a deviceRef that is not a device.
-U64 GraphicsDeviceRef_stagingSizeFor(GraphicsDeviceRef *deviceRef, U64 prevSize, U64 needed);
 
 //Shader targets this device's driver can compile for besides the device itself; empty on a backend or driver
 // that offers none, which is every one but AMD's D3D12 today.

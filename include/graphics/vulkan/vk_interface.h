@@ -208,7 +208,8 @@
 	void VkGraphicsDevice_free(const GraphicsInstance *instance, void *ext);
 
 	Bool VkGraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
-	Bool VkGraphicsDeviceRef_reportLoss(GraphicsDeviceRef *deviceRef);
+	Bool VkGraphicsDeviceRef_reportLoss(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report);
+	Bool VkGraphicsDeviceRef_simulateLoss(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
 	Bool VkGraphicsDevice_submitCommands(
 		GraphicsDeviceRef *deviceRef,

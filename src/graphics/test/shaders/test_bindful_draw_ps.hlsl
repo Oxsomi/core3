@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //The pixel color comes from a classic register the bindful table feeds, not a push constant or bindless.

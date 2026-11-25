@@ -24,6 +24,8 @@
 //Declared unconditionally (see extension.AtomicF32.hlsli): the vk:: attributes are no-ops off SPIRV, and it must be
 //visible during the non-SPIRV reflection pass.
 
+#pragma once
+
 //The oxc:: type names and the memory scope/semantics constants both live in types.hlsli
 #include "@types.hlsli"
 

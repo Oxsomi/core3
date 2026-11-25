@@ -22,6 +22,8 @@
 //DXIL has the native RayQuery::CommittedTriangleObjectPositions(); DXC's SPIR-V backend has no such intrinsic, so
 //there it is a single inline SPIR-V instruction on the (native, valid) HLSL ray query.
 
+#pragma once
+
 namespace oxc {
 
 	struct TrianglePositions {
@@ -63,7 +65,7 @@ namespace oxc {
 
 	//Ray-pipeline (closesthit / anyhit) position fetch: the hit triangle's object-space vertices come from the
 	//HitTriangleVertexPositionsKHR builtin input on SPIRV, or the global TriangleObjectPositions() intrinsic on
-	//DXIL (unqualified - oxc deliberately has no same-named member so this resolves to the builtin). RT stage only.
+	//DXIL (unqualified, since oxc deliberately has no same-named member, so this resolves to the builtin). RT stage only.
 #ifdef __OXC_EXT_RAYTRACING
 
 	#ifdef __spirv__

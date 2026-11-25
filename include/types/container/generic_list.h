@@ -25,6 +25,7 @@
 #include "types/base/buffer_base.h"
 #include "types/base/c8.h"
 #include "types/base/algorithm.h"
+#include "types/base/allocator.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -440,14 +441,19 @@ static inline Bool GenericList_clear(GenericList *list, Error *e_rr) {
 
 void GenericList_free(GenericList *result, const Allocator *allocator);
 
-//TList template helper
+//Makes the list's whole allocation, slack included, read only or writable again, see Buffer_protectDbg.
+//The list must not grow afterwards, see EGuardAccess.
+void GenericList_protectDbg(GenericList list, const Allocator *allocator, EGuardAccess access);
 
-#define TListWrapModifying(Name, ...) {                                                                                 \
+//TList template helper: the body of the generated Name##_##Function, which modifies *l.
+//Its errors name it as Name_Function().
+
+#define TListWrapModifying(Name, Function, ...) {                                                                       \
 																														\
 	Bool s_uccess = true;                                                                                               \
 																														\
 	if(!l)                                                                                                              \
-		retError(clean, Error_nullPointer(0, #Name " TListWrapNullCheck::l is required"));                              \
+		retError(clean, Error_nullPointer(0, #Name "_" #Function "()::l is required"));                                 \
 																														\
 	GenericList list = Name##_toList(*l);                                                                               \
 	__VA_ARGS__;                                                                                                        \

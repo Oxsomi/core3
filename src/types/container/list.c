@@ -124,7 +124,7 @@ Bool ListListU16_createCopyUnderlying(const ListListU16 *src, const Allocator *a
 	Bool s_uccess = true;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU16_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU16_createCopyUnderlying()::dst not empty, indicates memleak"));
@@ -143,7 +143,7 @@ Bool ListListU32_createCopyUnderlying(const ListListU32 *src, const Allocator *a
 	Bool s_uccess = true;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU32_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU32_createCopyUnderlying()::dst not empty, indicates memleak"));
@@ -162,7 +162,7 @@ Bool ListListU64_createCopyUnderlying(const ListListU64 *src, const Allocator *a
 	Bool s_uccess = true;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU64_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU64_createCopyUnderlying()::dst not empty, indicates memleak"));

@@ -152,7 +152,7 @@ typedef struct IAmdExtD3DShaderAnalyzer1Vtbl {
 		U32 *size
 	);
 
-	//IAmdExtD3DShaderAnalyzer2 adds ray tracing, the half Vulkan can't answer on NVIDIA at all.
+	//IAmdExtD3DShaderAnalyzer2 adds ray tracing, the half Vulkan can't answer on some drivers.
 	//These entries always exist because the vtable is one contiguous layout; whether they may be CALLED is what
 	// hasRaytracing records, since a version 1 object simply has no slots there.
 

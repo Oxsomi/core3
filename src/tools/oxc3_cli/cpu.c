@@ -141,7 +141,8 @@ Bool CLI_cpuDevices(const ParsedArgs *args) {
 		{ ECPUFeatures_Int8Dot,   "int8 dot-product (VNNI / DotProd)" },
 		{ ECPUFeatures_PCLMULQDQ, "Carry-less multiply (GHASH / GCM)" },
 		{ ECPUFeatures_FMA,       "Fused multiply-add" },
-		{ ECPUFeatures_AVX,       "256-bit float SIMD (AVX)" }
+		{ ECPUFeatures_AVX,       "256-bit float SIMD (AVX)" },
+		{ ECPUFeatures_F16Arith,  "F16 arithmetic lanes (FP16)" }
 	};
 
 	for(U64 i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i)
@@ -151,8 +152,9 @@ Bool CLI_cpuDevices(const ParsedArgs *args) {
 }
 
 //One-shot diagnostic dump: CPU + graphics devices + audio devices.
-//Handy for "please run OxC3 info all and paste the output" support requests.
-//CLI_graphicsDevices is a no-op stub when graphics is compiled out, so no #ifdef here.
+//Handy for "please run OxC3 devices all and paste the output" support requests.
+//The GPUs are listed as `OxC3 devices gpu` lists them, every GPU once across the graphics APIs.
+//CLI_devicesGpu is a no-op stub when graphics is compiled out, so no #ifdef here.
 
 Bool CLI_infoAll(const ParsedArgs *args) {
 
@@ -167,7 +169,7 @@ Bool CLI_infoAll(const ParsedArgs *args) {
 	const Bool cpu = CLI_cpuDevices(args);
 
 	Log_debugLnx("");
-	const Bool gpu = CLI_graphicsDevices(&verbose);
+	const Bool gpu = CLI_devicesGpu(&verbose);
 
 	Log_debugLnx("");
 	const Bool audio = CLI_audioDevices(args);

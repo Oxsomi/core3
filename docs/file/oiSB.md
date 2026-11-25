@@ -15,47 +15,47 @@ Just like any oiXX file it's made with the following things in mind:
 ## File format spec
 
 ```c
-typedef struct SBHeader {		//Should be aligned to 4-byte
+typedef struct SBHeader {       //Should be aligned to 4-byte
 
-	U32 magicNumber;			//oiSB (0x4253696F); optional if it's part of an oiSH.
+	U32 magicNumber;            //oiSB (0x4253696F); optional if it's part of an oiSH.
 
-	U8 version;					//major.minor (%10 = minor, /10 = major (+1 to get real major)) at least 1
-    U8 flags;					//& 1 = isTightlyPacked
-    U16 arrays;					//Multi dimensional arrays or 1D arrays geq 32Ki
+	U8 version;                 //major.minor (%10 = minor, /10 = major (+1 to get real major)) at least 1
+	U8 flags;                   //& 1 = isTightlyPacked
+	U16 arrays;                 //Multi dimensional arrays or 1D arrays geq 32Ki
 
-    U16 structs;
-    U16 vars;					//Should always contain at least 1
+	U16 structs;
+	U16 vars;                   //Should always contain at least 1
 
-    U32 bufferSize;
+	U32 bufferSize;
 
 } SBHeader;
 
 typedef enum ESBPrimitive {
-  	ESBPrimitive_Invalid,
-    ESBPrimitive_Float,
-  	ESBPrimitive_Int,
-  	ESBPrimitive_UInt
+	ESBPrimitive_Invalid,
+	ESBPrimitive_Float,
+	ESBPrimitive_Int,
+	ESBPrimitive_UInt
 } ESBPrimitive;
 
 typedef enum ESBStride {
-    ESBStride_X8,
-    ESBStride_X16,
-    ESBStride_X32,
-    ESBStride_X64
+	ESBStride_X8,
+	ESBStride_X16,
+	ESBStride_X32,
+	ESBStride_X64
 } ESBStride;
 
 typedef enum ESBVector {
-    ESBVector_N1,
-    ESBVector_N2,
-    ESBVector_N3,
-    ESBVector_N4
+	ESBVector_N1,
+	ESBVector_N2,
+	ESBVector_N3,
+	ESBVector_N4
 } ESBVector;
 
 typedef enum ESBMatrix {
-    ESBMatrix_N1,
-    ESBMatrix_N2,
-    ESBMatrix_N3,
-    ESBMatrix_N4
+	ESBMatrix_N1,
+	ESBMatrix_N2,
+	ESBMatrix_N3,
+	ESBMatrix_N4
 } ESBMatrix;
 
 //Without flags every matrix is 16-byte aligned. F32x3x4 becomes the same size as F32x4x4 with unused bytes.
@@ -64,31 +64,31 @@ typedef enum ESBMatrix {
 define ESBType as U8: [ U2 from ESBStride, U2 from ESBPrimitive, U2 from ESBVector, U2 from ESBMatrix ]
 
 typedef struct SBStruct {
-    U32 stride;			//stride to next element (e.g. next neighbor or next array entry)
+	U32 stride;         //stride to next element (e.g. next neighbor or next array entry)
 } SBStruct;
 
 typedef enum ESBVarFlag {
-    ESBVarFlag_None				= 0,
-    ESBVarFlag_IsUsedVarSPIRV	= 1 << 0,		//Variable is used by shader (SPIRV)
-    ESBVarFlag_IsUsedVarDXIL	= 1 << 1		//Variable is used by shader (DXIL)
+	ESBVarFlag_None             = 0,
+	ESBVarFlag_IsUsedVarSPIRV   = 1 << 0,       //Variable is used by shader (SPIRV)
+	ESBVarFlag_IsUsedVarDXIL    = 1 << 1        //Variable is used by shader (DXIL)
 } ESBVarFlag;
 
 typedef struct SBVar {
 
-    U16 structId;		//If not U16_MAX, ESBType needs to be 0 and this should be a valid struct
-    
-    //Either arrayIndex or arrayDim depending on highest bit (>>15).
-    // Limiting inline 1D arrays to 32767 (require an arrayIndex to represent them)
-    union {
-	    U16 arrayIndexAndTrue;		//(>> 15) = arrayIndex used, requires valid array referenced
-        U16 arrayDimAndFalse;		//!(>> 15) = array dimension used (can be 0 to turn off arrays)
-    };
+	U16 structId;       //If not U16_MAX, ESBType needs to be 0 and this should be a valid struct
+	
+	//Either arrayIndex or arrayDim depending on highest bit (>>15).
+	// Limiting inline 1D arrays to 32767 (require an arrayIndex to represent them)
+	union {
+		U16 arrayIndexAndTrue;      //(>> 15) = arrayIndex used, requires valid array referenced
+		U16 arrayDimAndFalse;       //!(>> 15) = array dimension used (can be 0 to turn off arrays)
+	};
 
-    U32 offset;
+	U32 offset;
 
-    U8 type;			//ESBType if structId == U16_MAX
-    U8 flags;			//ESBStructVarFlag
-    U16 parentId;		//root = U16_MAX
+	U8 type;            //ESBType if structId == U16_MAX
+	U8 flags;           //ESBStructVarFlag
+	U16 parentId;       //root = U16_MAX
 
 } SBVar;
 
@@ -96,26 +96,26 @@ typedef struct SBVar {
 //Verify if everything's in bounds.
 //Verify if SBFile includes any invalid data.
 
-SBFile {		//Has to be 16-byte aligned
+SBFile {        //Has to be 16-byte aligned
 
-    SBHeader header;
+	SBHeader header;
 
-    SBStruct structs[header.structs];
-    SBVar vars[header.vars];				//Last variable is the root
-    U8 arrayDimCount[header.arrays];		//For example 1 = [], 2 = [][], etc.
+	SBStruct structs[header.structs];
+	SBVar vars[header.vars];                //Last variable is the root
+	U8 arrayDimCount[header.arrays];        //For example 1 = [], 2 = [][], etc.
 
-    for i < header.arrays:
-    	U32 dimensions[arrayDimCount[i]]
+	for i < header.arrays:
+		U32 dimensions[arrayDimCount[i]]
 
-    U8[N] pad;	//Padding to align to 16-byte
-    
-    //No magic number, no encryption/compression/SHA256 (see oiDL.md).
-    //[0, 			structs]  		= structNames
-    //[structs, 	structs + vars] = varNames
-    //Empty strings are valid, as nameless vars/structs exist.
-    //Duplicates are also allowed, as one struct can have multiple layouts.
-    //Needs to be leq 128 bytes per string and all strings must fit into 1 MiB max (all loaded at DLFile_read time).
-    DLFile strings;
+	U8[N] pad;  //Padding to align to 16-byte
+	
+	//No magic number, no encryption/compression/SHA256 (see oiDL.md).
+	//[0,           structs]        = structNames
+	//[structs,     structs + vars] = varNames
+	//Empty strings are valid, as nameless vars/structs exist.
+	//Duplicates are also allowed, as one struct can have multiple layouts.
+	//Needs to be leq 128 bytes per string and all strings must fit into 1 MiB max (all loaded at DLFile_read time).
+	DLFile strings;
 }
 ```
 

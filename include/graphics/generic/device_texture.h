@@ -41,7 +41,7 @@ typedef struct DeviceTexture {
 	Buffer cpuData;                         //If not cpu backed this will free post upload
 
 	ListDevicePendingRange pendingChanges;
-	U8 pad2[8];
+	U64 queuedBytes;                        //What pendingChanges has given the device's pendingBytes, as for DeviceBuffer
 
 	SpinLock lock;
 

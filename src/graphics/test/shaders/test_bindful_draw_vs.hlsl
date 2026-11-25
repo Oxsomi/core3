@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //A fullscreen triangle from nothing but the vertex id, so no vertex buffers are needed.

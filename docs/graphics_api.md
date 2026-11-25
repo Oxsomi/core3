@@ -63,6 +63,8 @@ gotoIfError3(clean, GraphicsInstance_create(
 
 Once this instance is acquired, it can be used to query devices and to detect what API the runtime supports.
 
+On D3D12 the instance loads an Agility SDK core shipped next to the executable. The preview core in `D3D12/` is tried first: it is what brings SM6.10 (cooperative vectors and matrices, ray triangle position fetch), and it only loads with Windows Developer Mode on. Everywhere else the stable core in `D3D12_stable/` loads instead, which has every shader model up to SM6.9 (so shader execution reordering and opacity micromaps), and apiVersion reports its SDK version. A package that ships no preview core puts its stable core in `D3D12/`, which is then the only core tried. Setting the environment variable `OXC3_D3D12_STABLE_CORE=1` skips the preview, so a machine with Developer Mode on runs what every other machine runs; the graphics interface suite has a second run, `OxC3_graphics_interface_test_stable_core`, that does this on WARP. When no core loads, instance creation fails and a warning names the directory and HRESULT of the last core tried.
+
 *Note: GraphicsInterface_create must be called before GraphicsInstance_makeType/GraphicsInstance_create; it initializes the interface (and with dynamic linking, discovers the graphics API dylibs in the app directory). GraphicsInterface_supportsApi and EGraphicsApi_resolve can be used to query what's available. For dynamic libraries it is important that GraphicsInterface_instance and Platform_instance are set to the final exe/dll's instance (GraphicsInterface_getTable handles this) to ensure the same exact settings and memory allocation is handled by the same instance. It also hands over the host's hash seed (`Platform.hashSeed`).*
 
 ### Properties
@@ -100,7 +102,7 @@ Once this instance is acquired, it can be used to query devices and to detect wh
   U64 getValidationWarnings();
   ```
 
-  - How many validation errors and warnings the api's debug layers reported so far across every device of this instance (0 when validation is off). Performance and info messages aren't counted. CI uses these to hard fail whenever a run isn't validation clean; deliberate exceptions are suppressed explicitly at the source (the D3D12 info queue deny list, GPU assisted validation's settings adjustment notice on Vulkan) rather than subtracted here.
+  - How many validation errors and warnings the api's debug layers reported so far across every device of this instance (0 when validation is off). Performance and info messages aren't counted. Warnings also count every descriptor a debug device logs as leaked from its bindless table (see DescriptorLayout). The nightly Linux x64 validation job (lavapipe, `OXC3_TEST_VALIDATION=1`, Debug) hard fails on any of them; deliberate exceptions are suppressed explicitly at the source (the D3D12 info queue deny list, GPU assisted validation's settings adjustment notice on Vulkan) rather than subtracted here.
 
 ### Used functions and obtained
 
@@ -147,11 +149,11 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 
 - flags.features: DirectRendering, VariableRateShading, MultiDrawIndirectCount, MeshShader, GeometryShader, SubgroupArithmetic, SubgroupShuffle, Multiview, Raytracing, RayPipeline, RayQuery, RayMicromapOpacity, RayReorder, RayTriPosition, RayValidation, LUID, Wireframe, LogicOp, DualSrcBlend, Barycentrics, SwapchainCompute, ComputeDeriv, MeshTaskTexDeriv, WriteMSTexture, Bindless, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, SubgroupQuad.
 
-- experimentalFeatures and experimentalFeatures2: the subsets of `flags.features` and `flags.features2` that are experimental/preview on this device+build (not final; may change or be removed across SDK/driver updates). On D3D12 the SM6.10-gated cooperative features land here (enabled best-effort via the preview Agility SDK + D3D12ExperimentalShaderModels + Developer Mode); on Vulkan they're real extensions so these stay empty. Check them if you want to opt into preview features knowingly.
+- experimentalFeatures and experimentalFeatures2: the subsets of `flags.features` and `flags.features2` that are experimental/preview on this device+build (not final; may change or be removed across SDK/driver updates). On D3D12 the SM6.10-gated features land here, the cooperative ones and RayTriPosition (enabled best-effort via the preview Agility SDK + D3D12ExperimentalShaderModels + Developer Mode; without Developer Mode the stable Agility core shipped beside it runs instead, and they aren't reported). SM6.9 is retail and in the stable core, so RayReorder, which needs it, is a regular capability. On Vulkan they're real extensions so these stay empty. Check them if you want to opt into preview features knowingly.
   - RayValidation: extra raytracing validation for NV cards; requires envar NV_ALLOW_RAYTRACING_VALIDATION=1 and reboot.
-- flags.features2: RayReorderActual, DescriptorHeap, RayClusterAS, RayPartitionedTLAS, RayIndirectASBuild, RayMicromapOpacityActual, Timestamps, Predication, PipelineExecutableInfo, RaySoftware, DeviceFault, WriteBufferImmediate, ExperimentTier1, ExperimentTier2, IntegerDot4x8.
+- flags.features2: RayReorderActual, DescriptorHeap, RayClusterAS, RayPartitionedTLAS, RayIndirectASBuild, RayMicromapOpacityActual, Timestamps, Predication, PipelineExecutableInfo, RaySoftware, DeviceFault, WriteBufferImmediate, ExperimentTier1, ExperimentTier2, IntegerDot4x8, ShaderClockSubgroup, ShaderClockDevice.
   - RayReorderActual: SER (RayReorder) means the shader-execution-reordering API is available (always valid to call, but may be a no-op); RayReorderActual means the device actually performs the reordering, so it's worth restructuring shaders around it.
-  - RayMicromapOpacityActual: same shape one feature over. RayMicromapOpacity means the API accepts opacity micromaps; this bit means they're likely backed by dedicated hardware rather than emulated, so a real micromap object is worth building. Neither API reports it (D3D12 ships OMM wholesale with RAYTRACING_TIER_1_2, Vulkan's VkPhysicalDeviceOpacityMicromapFeaturesKHR is one bool, and an Ampere 3080 reports the same 12/12 subdivision maximum as hardware that has the units), so OxC3 derives it: NVIDIA needs RayReorderActual since the reordering and OMM hardware shipped in the same generation, every other vendor is taken at its word. It is a heuristic, so treat it as "worth it" rather than as a guarantee; special-index-only OMM costs nothing either way.
+  - RayMicromapOpacityActual: same shape one feature over. RayMicromapOpacity means the API accepts opacity micromaps; this bit means they're likely backed by dedicated hardware rather than emulated, so a real micromap object is worth building. Neither API reports it (D3D12 ships OMM wholesale with RAYTRACING_TIER_1_2, Vulkan's VkPhysicalDeviceOpacityMicromapFeaturesKHR is one bool, and a GPU without the units reports the same 12/12 subdivision maximum as hardware that has them), so OxC3 derives it: one vendor's GPUs need RayReorderActual since the reordering and OMM hardware shipped in the same generation, every other vendor is taken at its word. It is a heuristic, so treat it as "worth it" rather than as a guarantee; special-index-only OMM costs nothing either way.
   - DescriptorHeap: full bindless; shaders index the descriptor heap directly without a fixed descriptor layout. D3D12: SM6.6 dynamic resources (ResourceDescriptorHeap/SamplerDescriptorHeap) + resource binding tier 3; Vulkan: VK_EXT_descriptor_heap. Always implies Bindless on both APIs.
   - RayClusterAS + RayPartitionedTLAS: mega geometry (RTXMG), split the way Vulkan splits it: cluster acceleration structures (CLAS/cluster BLAS) and partitioned TLAS. Vulkan: VK_NV_cluster_acceleration_structure / VK_NV_partitioned_acceleration_structure; D3D12: NVAPI raytracing caps (cluster operations / partitioned TLAS).
   - Timestamps: the device can write GPU timestamps and reports a period to convert ticks to nanoseconds. Vulkan gates it on timestampComputeAndGraphics with a non-zero timestampValidBits on the submit queue; D3D12 has it on the graphics/compute queues at root-signature level, so it is effectively always present there. It drives the per-scope and manual timing commands (see the Timestamps feature below) and GraphicsDeviceRef_getTimings; the nanoseconds per tick lives in capabilities.timestampPeriod.
@@ -162,11 +164,12 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
   - DeviceFault: a lost device reports what it faulted on, addresses included (see Device loss). D3D12: DRED; Vulkan: VK_EXT_device_fault.
   - WriteBufferImmediate: the graphics queue can write a 32-bit value to a buffer address, ordered before or after the work around it (crash breadcrumbs). D3D12: WriteBufferImmediate on the direct queue; Vulkan: VK_AMD_buffer_marker.
   - IntegerDot4x8: packed 4 x 8 bit integer dot products with a 32-bit accumulate (`dot4add_i8packed`, `dot4add_u8packed`), declared with `[[oxc::extension("IntegerDot4x8")]]`; `GraphicsDeviceRef_checkShaderFeatures` refuses such a binary on a device without the bit. D3D12: every device; Vulkan: VK_KHR_shader_integer_dot_product's shaderIntegerDotProduct. A SPIR-V binary that declares it without using it isn't held to the bit, as reflection sees it unused; a DXIL binary, or one combined with DXIL, is.
+  - ShaderClockSubgroup, ShaderClockDevice: the shader reads a clock at that scope. Vulkan: VK_KHR_shader_clock's shaderSubgroupClock and shaderDeviceClock, each its own bit. D3D12 on AMD: `agsDriverExtensionsDX12_CreateDevice` makes the device (plain creation stays the fallback) and its `shaderClock` support claims both bits; the shader reads `AmdExtD3DShaderIntrinsics_ShaderClock` (subgroup) and `ShaderRealtimeClock` (device), through a UAV every root signature of the device reserves as a null root descriptor at u0 of the AGS space. D3D12 on NVIDIA: only the device bit, when `NvAPI_D3D12_IsNvShaderExtnOpCodeSupported` reports the GET_SPECIAL opcode; the shader reads the global timer (high, low, high, so a carry of the low word can't tear the count), compute and graphics PSOs are created through `NvAPI_D3D12_Create*PipelineState` with the extension slot of their own space, and state objects get it from `NvAPI_D3D12_SetNvShaderExtnSlotSpace`, set on the device once at its creation (the device gives the claim up if that fails). NVIDIA PSOs made this way stay out of the pipeline library. `OXC3_NO_VENDOR_SHADER_EXTENSIONS` set leaves D3D12 unclaimed. A shader calls `oxc::ReadClockSubgroup()` or `oxc::ReadClockDevice()` from `extensions.hlsli` after declaring `[[oxc::extension("ShaderClockSubgroup")]]` or `"ShaderClockDevice"` (ESHExtension2); its binaries are SPIR-V for every vendor plus DXIL per vendor with a path, so a D3D12 device picks the one for its vendor and an entrypoint with none for it is refused by `GraphicsDeviceRef_checkShaderFeatures` (missing DXIL binary or incompatible vendor). It returns the low then the high word of a 64 bit count; the ticks have no defined rate and the two scopes share no base, so only the difference between two reads of one scope means anything. A SPIR-V binary that reads no clock isn't held to the scopes it declares; one that reads it is held to every scope it declares, since SPIR-V has one capability for both. The interface test runs per scope on every device that claims it (a busy loop per thread, and for the device scope a second dispatch that reads no earlier than the first one's end), prints a skip with the reason otherwise, and with `OXC3_TEST_SHADER_OPS` set to the bitset of scopes (1 subgroup, 2 device) asserts that a Vulkan device claims exactly those.
   - ExperimentTier1, ExperimentTier2: experiment tiers the driver claims for itself, through the Vulkan device extensions VK_MESA_experiment_tier1 and VK_MESA_experiment_tier2 that a driver built for experiments may advertise. OxC3 enables the extension and reports the claim, nothing more: it gives the tiers no meaning and says nothing about what an experiment at one may use, which is between the driver and the application. A binary declares the tier it needs with `[[oxc::extension("ExperimentTier1")]]` (ESHExtension2), and `GraphicsDeviceRef_checkShaderFeatures` refuses it on a device whose driver doesn't claim that tier, an UnsafeExperimentExecution binary included, so first fit takes the entry's fallback there. D3D12 has no such extension, so a D3D12 device never claims one. The interface test prints what each device claims, and with `OXC3_TEST_EXPERIMENT_TIERS` set (a mask: 1 for the first tier, 2 for the second) asserts that it claims exactly that.
 - flags.dataTypes: F64, I64, F16, I16, AtomicI64, AtomicF32, AtomicF64, ASTC, BCn, MSAA2x, MSAA8x, RGB32f, RGB32i, RGB32u, D24S8, S8, D32S8, LinearFilter16Norm, LinearFilter32f, WriteRGB9E5.
   - MSAA4 and MSAA1 (off) are supported by default.
 - flags.featuresExt: API dependent features that aren't expected to be standardized in the same way.
-  - Vulkan: PerfQuery, Maintenance4, BufferDeviceAddress, DriverProperties, MemoryBudget, PerformantPushDescriptor, NoCompactionQuery, AddressBindingReport, ExternalHostMemory, MemoryPriority, PageableMemory, SubgroupSizeControl.
+  - Vulkan: PerfQuery, Maintenance4, BufferDeviceAddress, DriverProperties, MemoryBudget, PerformantPushDescriptor, NoCompactionQuery, AddressBindingReport, ExternalHostMemory, MemoryPriority, PageableMemory, SubgroupSizeControl, Spirv1_4, Spirv1_5, Spirv1_6.
     - PerformantPushDescriptor: VK_KHR_push_descriptor with at least `OXC3_MAX_PUSH_DESCRIPTORS` push descriptors, so a descriptor is pushed straight into the command buffer instead of bound from a set allocated to hold it. The threshold is what a layout may actually declare rather than the spec's 32 minimum (one descriptor per binding, since a push binding can't be an array), so a driver reporting a smaller but sufficient number still takes the native path. Named for the performance rather than the capability, because pushing descriptors always works; the flag only says the device does it natively. It lives here rather than in `features2` because Vulkan is the only API where that isn't a given; D3D12 has root descriptors and Metal has argument buffers. Without it OxC3 emulates both kinds. The device's own globals buffer gets one descriptor set per frame in flight, written once and bound unchanged afterwards, which works because that buffer is fixed for the whole frame. A caller's push descriptors (and the rotated copy's textures) change per work op, so each push instead takes a set of its own from that frame's descriptor pools, which are reset wholesale once the frame's fence proves the GPU done with them; the pools grow by appending another rather than failing. Unlike a real push, an emulated set is a live object the GPU reads from, which is what that per frame lifetime exists to guarantee. Backend finalization allocates the globals sets during device creation, after their buffers and layouts exist, and logs a one-time performance warning; allocation failure fails device creation. Android emulators are the usual case, since gfxstream drops the extension from the guest even where the host driver exposes it.
     - MemoryBudget: VK_EXT_memory_budget, so new blocks can respect the OS budget (see the device's Properties).
     - NoCompactionQuery: the driver can't be asked for a compacted size, so a BLAS built with AllowCompaction is marked compacted by its build, with no query and no copy.
@@ -175,10 +178,13 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
     - MemoryPriority: VK_EXT_memory_priority; blocks carry a priority so the OS pages staging out before acceleration structures.
     - PageableMemory: VK_EXT_pageable_device_local_memory (needs MemoryPriority); device local memory pages out to host memory under pressure instead of failing, as a D3D12 heap does.
     - SubgroupSizeControl: VK_EXT_subgroup_size_control with compute among its stages, so a compute pipeline asks for the subgroup size its entry's `[WaveSize]` names and waveSizeMin to waveSizeMax is the device's whole range (see Wave size under Pipeline).
+    - Spirv1_4, Spirv1_5, Spirv1_6: the SPIR-V versions the device accepts beyond 1.3, set together up to the highest. The device runs at the lower of its own Vulkan version and the instance's (up to 1.3): 1.4 at Vulkan 1.1 with VK_KHR_spirv_1_4 and VK_KHR_shader_float_controls, up to 1.5 at 1.2 and up to 1.6 at 1.3. A binary whose oiSH spirvVersion the device doesn't accept is refused, like a D3D12 shader model it doesn't have; raytracing and mesh shaders need 1.4, and cooperative vectors and matrices and descriptor heaps need 1.6.
   - Direct3D12: ReBAR (for checking if quick access path to GPU is available), HardwareCopyQueue (If the copy queue makes sense to use), BatchedAsyncCommandList (batched async command list submission, SM6.10 / Agility 1.720+), CacheCoherentUMA (UMA that snoops CPU caches; upload heaps then use WRITE_BACK instead of WRITE_COMBINE), AllowTearing (DXGI tearing support, needed for the Immediate present mode).
 - maxBufferSize and maxAllocationSize: Device limit on how big a buffer or a single allocation may be.
+- bufferViewAlignment: a byte address or structured buffer view on part of a buffer, in a table or pushed, starts at a multiple of this: a power of two from 4 to 256. D3D12 fixes it at 16 (D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT); Vulkan reports minStorageBufferOffsetAlignment, raised to 4. A start that is a multiple of 256 suits every device.
 - waveSizeMin and waveSizeMax: the wave sizes, in lanes, a compute shader's `[WaveSize]` can name on this device: every power of two from one to the other. D3D12 reports WaveLaneCountMin and WaveLaneCountMax; Vulkan the subgroup size control range, or without SubgroupSizeControl its one subgroup size as both.
 - waveSizeDefault: Vulkan's native subgroup size, retained so disabling SubgroupSizeControl narrows the queried range correctly. Zero on APIs without a fixed native size. Disabling SubgroupOperations clears waveSizeMin and waveSizeMax.
+- nativeGroupThreads and nativeGroupSharedBytes: informational only. The most threads a compute group may have and the most groupshared bytes it may declare, as the device itself reports them: Vulkan's maxComputeWorkGroupInvocations and maxComputeSharedMemorySize, and on D3D12 the values it fixes for every device, D3D12_CS_THREAD_GROUP_MAX_THREADS_PER_GROUP (1024) and D3D12_CS_TGSM_REGISTER_COUNT registers of 4 bytes (32 KiB). OxC3 shaders stay within the portable limits (512 threads per group, 16 KiB groupshared; see graphics_spec.md) so every shader runs on every device, and nothing in OxC3 depends on these.
 
 ### Functions
 
@@ -215,7 +221,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 ### Used functions and obtained
 
 - Obtained through GraphicsInstance's getDeviceInfos and getPreferredDevice.
-- Passed to `GraphicsDeviceRef_create` to turn the physical device into a logical device.
+- Passed to `GraphicsDeviceRef_create` to turn the physical device into a logical device. It has to come from the same instance: on Vulkan its uuid looks up the version the device runs at, which enumeration stored, and a uuid the instance never enumerated is refused. The id is an enumeration index, so neither api finds the device by it.
 
 ## Graphics device
 
@@ -226,14 +232,14 @@ The graphics device is the logical device that is used to create objects and exe
 ```c
 GraphicsDeviceRef *device = NULL;
 gotoIfError3(clean, GraphicsDeviceRef_create(
-    instance, 						//See "Graphics instance"
-    &deviceInfo, 					//See "Graphics device info"
-    EGraphicsDeviceFlags_None,		//See "Device flags"
-    EGraphicsBufferingMode_Default,	//Frames in flight: Default, Double or Triple
-    NULL,							//Bindless DescriptorLayoutInfo; NULL is OxC3's default layout
-    NULL,                           //No reserved descriptors
-    &device,
-    e_rr
+	instance,                       //See "Graphics instance"
+	&deviceInfo,                    //See "Graphics device info"
+	EGraphicsDeviceFlags_None,      //See "Device flags"
+	EGraphicsBufferingMode_Default, //Frames in flight: Default, Double or Triple
+	NULL,                           //Bindless DescriptorLayoutInfo; NULL is OxC3's default layout
+	NULL,                           //No reserved descriptors
+	&device,
+	e_rr
 ));
 ```
 
@@ -258,8 +264,8 @@ Whichever layout the device ends up with is the one every shader is held to. Whe
 For experiments with instructions no API can report support for, such as a private extended instruction set in a patched driver. A binary is marked with `[[oxc::extension("UnsafeExperimentExecution")]]` and its author vouches for it instead of OxC3 checking it:
 
 - **Compiling.** SPIR-V only, as there is no unvalidated path into DXIL, so the whole entry compiles no DXIL (as AtomicF32 does) and an experiment belongs in an entry of its own beside its fallback. The module is not validated, neither by DXC (`-Vd`) nor by OxC3's own SPIRV-Tools passes. A capability oiSH has no extension for still fails the compile; an experiment that needs one is marked `UnsafeExtensionExecution` as well (see "Unsafe extension execution"). An unknown instruction has to come in through a `NonSemantic.` extended instruction set (`[[vk::ext_instruction(id, "NonSemantic.Name")]]`), the only kind SPIRV-Tools reads without a grammar; it then takes every operand as an id, so constants go in as values rather than `[[vk::ext_literal]]`, and the instruction's result may be used, which the validator would refuse. Such a binary keeps its NonSemantic instructions, which every other binary has stripped in a release compile; any strip of them run later deletes the experiment's own instructions and leaves their results undefined. SPIRV-Tools also skips dead code elimination and its local variable passes on any module importing a NonSemantic set other than its own debug info, since it cannot optimize around one it doesn't know, so HLSL that leans on legalization, such as resources inside structs, can come out unlegalized: keep an experiment's kernel plain, or register the set in the SPIRV-Tools inside DXC.
-- **Running.** `GraphicsDeviceRef_checkShaderFeatures` refuses such a binary by name on a device created without `EGraphicsDeviceFlags_AllowUnsafeExperimentExecution`, so it is never an entry's first fit there. On a device with the flag it skips the features, features2 and dataTypes checks for it, so it also runs where an extension it declares is unsupported; what is not a matter of support stays checked: the bindless layout, the vendor mask and a blob for the api.
-- **Gating.** No API reports what such a binary needs, so whether a device can run it is the caller's to know. The one thing it is still checked for is an experiment tier it declares (`[[oxc::extension("UnsafeExperimentExecution", "ExperimentTier1")]]`): a device whose driver doesn't claim the tier refuses it, so it runs only where the driver says its experiment does, and first fit takes the entry's fallback elsewhere. The device logs a warning naming itself when it is created with the flag. API validation runs the same SPIR-V validator over every module, so an experiment with an instruction it doesn't know runs without validation layers.
+- **Running.** `GraphicsDeviceRef_checkShaderFeatures` refuses such a binary by name on a device created without `EGraphicsDeviceFlags_AllowUnsafeExperimentExecution`, so it is never an entry's first fit there. On a device with the flag it skips the features, features2 and dataTypes checks for it, so it also runs where an extension it declares is unsupported; everything else stays checked: an experiment tier (see "Gating"), the SPIR-V version the device accepts, the wave size, the bindless layout, the vendor mask and a blob for the api.
+- **Gating.** No API reports what such a binary needs, so whether a device can run it is the caller's to know. Besides the SPIR-V version and wave size every binary is held to, the one thing it is still checked for is an experiment tier it declares (`[[oxc::extension("UnsafeExperimentExecution", "ExperimentTier1")]]`): a device whose driver doesn't claim the tier refuses it, so it runs only where the driver says its experiment does, and first fit takes the entry's fallback elsewhere. The device logs a warning naming itself when it is created with the flag. API validation runs the same SPIR-V validator over every module, so an experiment with an instruction it doesn't know runs without validation layers.
 
 ### Unsafe extension execution
 
@@ -280,13 +286,14 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
 - staging, stagingAllocations; staging allocations are used if the resources that are being updated are already in flight, if the resource is a tiled texture (non linear texture) or if the device doesn't support ReBAR/shared memory (and so the GPU memory isn't accessible).
 - frameData; current frame data for this frame.
 - currentLocks; which resources are currently locked while submitCommands is active.
-- pendingBytes, flushThreshold; how many bytes of copy data are pending. The higher this is the bigger the chance of a flush happening. This is when there's so much data pending that the submitCommands will split the record in multiple submits. The reason it does this is because too much data can result in the operation taking too long and the GPU will cause a device lost error. Another reason is because these copies might make temporary staging resources which take up VRAM. Surpassing too many copies at once can result in out of memory errors or the device paging the memory to disk (resulting in too slow operations, which might cause a device lost). flushThreshold can be set to control when this happens; though it is set to a default value of < 4 GIBI (20% of cpuHeapSize when on shared memory otherwise 20% of gpuHeapSize + 10% of cpuHeapSize < 33% gpuHeapSize). For example on a system with an RTX 4090 (24GiB) and 128GiB of RAM (64 shared) the formula turns into 24GiB / 5 + 64GiB / 10 = 4.8 + 6.4 = 11.2GiB < 8GiB (24GiB/3) < 4 GiB (so limited to 4GiB). For more normal systems it is expected that flushThreshold is <4GiB.
-  - A flush (pending bytes or BLAS primitives crossing flushThreshold / flushThresholdPrimitives) waits for the work recorded so far but does not complete the submit it splits: completedSubmitId only counts submits that finished entirely, so for example a compaction size from a build in that submit is only available from a later submit. The split submit keeps its resources in flight until its own fence signals; only internal temporary staging buffers are released early. Both counters restart from zero after each flush.
+- flushThreshold, flushThresholdPrimitives; how much copy data and how many BLAS primitives one submit may record before submitCommands splits it in multiple submits (a flush). The reason it does this is because too much data can result in the operation taking too long and the GPU will cause a device lost error. Another reason is because these copies might make temporary staging resources which take up VRAM. Surpassing too many copies at once can result in out of memory errors or the device paging the memory to disk (resulting in too slow operations, which might cause a device lost). flushThreshold can be set to control when this happens; though it is set to a default value of < 4 GIBI (20% of cpuHeapSize when on shared memory otherwise 20% of gpuHeapSize + 10% of cpuHeapSize < 33% gpuHeapSize). For example on a system with a 24GiB GPU and 128GiB of RAM (64 shared) the formula turns into 24GiB / 5 + 64GiB / 10 = 4.8 + 6.4 = 11.2GiB < 8GiB (24GiB/3) < 4 GiB (so limited to 4GiB). For more normal systems it is expected that flushThreshold is <4GiB.
+  - pendingBytes, pendingPrimitives; the work queued for the next submit, in the units of the thresholds. pendingBytes counts every byte queued for upload (a buffer or texture creation, a markDirty, a host visible buffer's direct write), overlapping ranges once. pendingPrimitives counts the primitives of every BLAS that a command list no submit has taken holds a recorded build of, while that build has work (the structure is unbuilt or can update), once however many recordings hold it. A submit takes the work, so both are 0 after one. A list keeps the BLASes it recorded alive until it is cleared or freed. `GraphicsDeviceRef_submitBudget` reads them.
+  - A flush (the work a submit records, recordedBytes or recordedPrimitives, reaching flushThreshold / flushThresholdPrimitives) waits for the work recorded so far but does not complete the submit it splits: completedSubmitId only counts submits that finished entirely, so for example a compaction size from a build in that submit is only available from a later submit. The split submit keeps its resources in flight until its own fence signals; only internal temporary staging buffers are released early. The recorded counters, which the device lock covers, restart from zero after each flush and each submit. A flush is a backstop for a caller that queues more than one submit should hold: it logs the SubmitFlushed performance message through `GraphicsDevice_logThrottled`, at most once a second and carrying how many flushes happened since the previous line, so a caller that submits by the budget logs nothing.
   - A resource larger than half the allocator's block size gets a memory block (D3D12 heap or Vulkan VkDeviceMemory) of its own, released as soon as the resource is. The resource is placed at its own reported alignment (tight alignment included); on D3D12 the heap's size is rounded to the heap's alignment, which is the only part that is a D3D12 constant (a heap may only be 64 KiB aligned, or 4 MiB when the resource needs more than 64 KiB), and on Vulkan the block is the memory requirement's size. Smaller resources share standard blocks: the full block size is 64, 128 or 256 MiB depending on the heap's size, and the first three blocks of a kind are 1/8, 1/4 and 1/2 of it (grown if the request needs more).
   - Shared blocks hold any alignment up to the heap's own. On D3D12 render targets, depth stencils and swapchain images keep blocks of their own, since on some drivers a buffer placed in memory one of them used earlier gave wrong results (and the other way around), even after that resource was released and its frame had completed. Small sampled textures ask for 4 KiB placement where tight alignment isn't available. On Vulkan a resource the driver says requires or prefers a dedicated allocation gets one, and the driver is told which resource it is for (`VkMemoryDedicatedAllocateInfo`); readback memory prefers HOST_CACHED, since CPU reads from write combined memory are many times slower.
-  - New blocks respect the OS budget (`VK_EXT_memory_budget` or DXGI's `QueryVideoMemoryInfo`): a shared block that would go past it is halved down to what the request needs, a device local one on Vulkan is then placed in host memory instead (unless `GraphicsDeviceRef_forbidOverBudgetFallback` turned that off), and what still goes over logs the OverBudget performance message once. Going past the device's total memory still fails.
+  - New blocks respect the OS budget (`VK_EXT_memory_budget` or DXGI's `QueryVideoMemoryInfo`) and the device's total memory: a shared block that would go past either is halved down to what the request needs, a device local one on Vulkan that is still over the budget is then placed in host memory instead (unless `GraphicsDeviceRef_forbidOverBudgetFallback` turned that off), and what still goes over logs the OverBudget performance message once. A request that doesn't fit in the device's total memory by itself fails.
   - Blocks carry a residency priority (D3D12 `SetResidencyPriority`, Vulkan `VK_EXT_memory_priority`), so under memory pressure the OS pages out CPU side staging first and dedicated acceleration structures, render targets and depth stencils last. A shared block stays normal, since it holds whatever lands in it. With `VK_EXT_pageable_device_local_memory` Vulkan's device local memory is pageable like a D3D12 heap.
-  - New device memory is committed when the resource that needed it is created, on both APIs. D3D12 does so in heap creation; Vulkan commits memory on the first submit that references it, so a buffer whose creation allocated new device local memory (ReBAR included: mapping doesn't commit it) gets a 4 byte fill submitted and waited on right there (the device lock is held for the submit only). Without it a 1.1 GB allocation cost its first frame 340 ms on an RTX 3070. Images aren't filled yet, so a new allocation made for an image still commits in its first frame on Vulkan.
+  - New device memory is committed when the resource that needed it is created, on both APIs. D3D12 does so in heap creation; Vulkan commits memory on the first submit that references it, so a buffer whose creation allocated new device local memory (ReBAR included: mapping doesn't commit it) gets a 4 byte fill submitted and waited on right there (the device lock is held for the submit only). Without it a 1.1 GB allocation cost its first frame 340 ms on a desktop GPU. Images aren't filled yet, so a new allocation made for an image still commits in its first frame on Vulkan.
 
 ### Functions
 
@@ -313,10 +320,23 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   - Waits for all currently queued commands on the device.
 
 - ```c
+  GraphicsSubmitBudget GraphicsDeviceRef_submitBudget(GraphicsDeviceRef *deviceRef);
+  ```
+
+  - How much is queued for the next submit against how much one submit records before the device splits it: `pendingBytes` and `pendingPrimitives` as counted by the device (see Properties), with `thresholdBytes` and `thresholdPrimitives` the current flushThreshold and flushThresholdPrimitives. All 0 for a null device. A submit splits when what it records reaches a threshold, so a caller that submits while pending plus its next piece of work stays below the threshold has no split, and a caller that ignores the budget still works, through the flush. The budget counts what was queued, not what a backend records: D3D12 pads each row of a texture upload to 256 bytes and each region to 512, so a texture with narrow rows can still split a submit while the budget shows room, and a host visible buffer's direct write counts although nothing is recorded for it. C++: `Device::submitBudget()`.
+
+```c
+const GraphicsSubmitBudget budget = GraphicsDeviceRef_submitBudget(deviceRef);
+
+if(budget.pendingBytes + nextUploadBytes >= budget.thresholdBytes)
+	gotoIfError3(clean, GraphicsDeviceRef_submitCommands(deviceRef, commandLists, NULL, -1, 0, e_rr));
+```
+
+- ```c
   Bool GraphicsDevice_logOnce(GraphicsDevice *device, EGraphicsDeviceMessage message);
   ```
 
-  - One time runtime hints: returns true exactly once per device per message (an atomic test and set on GraphicsDevice::runtimeMessages), so the caller logs on true and stays silent forever after, preventing a per call hint from spamming. Current messages: OmmLikelyEmulated (a BLAS links a real opacity micromap on a device without RayMicromapOpacityActual, where the free special indices usually serve better), SubmitFlushed (a submit was split mid recording because pending copies or AS builds crossed flushThreshold, adding a GPU sync point), RootSignature13Dwords (a pipeline layout exceeds the 13 root signature DWORDs D3D12 drivers keep in fast memory), TooManyMemoryBlocks (a dedicated allocation fell back to shared because the device already holds >= 2000 blocks), PullStreamFailed (a pull's destination stream refused its bytes) and OverBudget (a memory block went past the OS budget: shrunk, placed in host memory, or allocated over it).
+  - One time runtime hints: returns true exactly once per device per message (an atomic test and set on GraphicsDevice::runtimeMessages), so the caller logs on true and stays silent forever after, preventing a per call hint from spamming. Current messages: OmmLikelyEmulated (a BLAS links a real opacity micromap on a device without RayMicromapOpacityActual, where the free special indices usually serve better), RootSignature13Dwords (a pipeline layout exceeds the 13 root signature DWORDs D3D12 drivers keep in fast memory), TooManyMemoryBlocks (a dedicated allocation fell back to shared because the device already holds >= 2000 blocks) and OverBudget (a memory block went past the OS budget: shrunk, placed in host memory, or allocated over it). SubmitFlushed and PullStreamFailed report load, not a fact about the device, so they go through `GraphicsDevice_logThrottled`: at most once per interval, carrying how many happened since the previous line.
 
 - ```c
   Bool createSwapchain(
@@ -579,28 +599,32 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
 - `Bool GraphicsDeviceRef_forbidOverBudgetFallback(dev, Bool forbid, Error *e_rr)` turns the allocator's over budget fallbacks off for later allocations, counted per device (true takes one, false gives one back; none by default). Vulkan: no host memory fallback for device local blocks. D3D12: new heaps and dedicated resources are created not resident and made resident with `DENY_OVERBUDGET`, so one past the budget fails with `Error_outOfMemory` instead of evicting. Memory already allocated is not protected. A non device: `Error_nullPointer`. `budgetOverride` is for tests.
 - `GraphicsDeviceRef_getMemoryStats(dev, alloc, &json, e_rr)` writes the allocator's state as JSON for finding where memory goes. The top level object has `usage` (`deviceLocal` and `shared` from getMemoryBudget, `blocks` and `used` bytes over the active blocks, `resources` for the bytes attributed to resources, and `outsideBlocks` for descriptor heaps and pipelines, which the allocator doesn't hold), `summary` (an array of `category`, `count` and `bytes`, descriptor heaps and pipelines included; `pipeline` is code size the driver reported (a D3D12 PSO's cached blob, which some drivers keep to a small fixed size rather than the code, or what a Vulkan pipeline added to its pipeline cache) and `pipelineEstimate` is the IR size (DXIL or SPIR-V) where the driver doesn't say: a D3D12 ray tracing state object always, since D3D12 has no way to get its compiled form, and a Vulkan pipeline whose driver keeps nothing in a pipeline cache), `blocks` (per active block: `id`, `size`, `used`, `allocations`, `freeRanges` as a count, `largestFree`, `dedicated`, `typeExt`, `allocationTypeExt`) and `resources` (per registered buffer and texture: `name`, `category`, `bytes`, `size`, `block` (-1 if not in a block) and `offset`). `json` has to be empty; the caller frees it.
 - `GraphicsDeviceRef_getPipelineCache(dev, alloc, &data, e_rr)` returns what the device compiled so far as one blob ([oiPC](file/oiPC.md); the caller frees it), and `GraphicsDeviceRef_setPipelineCache(dev, data, e_rr)` merges such a blob back in, best before creating pipelines. OxC3 never touches a file for it: the application decides where the blob lives, one per API and device, since a blob from another API, device or driver version is ignored. Each pipeline is keyed by a hash of its shaders, fixed function state and layout. On Vulkan every new pipeline is built into a pipeline cache of its own first, which is how its code size becomes known, then merged into the device's; one the device's cache already holds is built from it. On D3D12 PSOs are stored in an `ID3D12PipelineLibrary` under their key and loaded from it when it has them; the library can't merge, so a blob set after PSOs were built is ignored. A ray tracing state object can't be cached by an application on D3D12 at all.
-- `GraphicsDeviceRef_getTypes(dev)` / `GraphicsDevice_getTypes(device)` return the `GraphicsObjectTypes` (the RefPtrTypes of the instance's allocator/objects); `GraphicsDeviceRef_getAlloc` returns the allocator. Valid for as long as the device lives.
+- `GraphicsDeviceRef_getTypes(dev)` / `GraphicsDevice_getTypes(device)` return the `GraphicsObjectTypes` (the RefPtrTypes of the instance's allocator/objects); `GraphicsDeviceRef_getAlloc` returns the allocator. Valid for as long as the device lives. The instance owns the table in an allocation of its own, filled in `GraphicsInstance_create` and freed after its backend, and makes it read only under the guard allocator (`OXC3_GUARD_ALLOC`, see [platforms](platforms.md)): a write into it faults at the writer, which would otherwise hijack the free `RefPtr_dec` calls.
 - `GraphicsDeviceRef_getObjectSizes(dev)` returns the `GraphicsObjectSizes` of the backend (the size of each backend object, e.g. blas, buffer, image); `GraphicsInterface_getObjectSizes(api)` does the same per API. Mostly useful to code that allocates RefPtrs itself.
 - `GraphicsDeviceRef_listShaderTargets(dev, alloc, &list, e_rr)` lists the ASIC targets the driver can compile for besides the device itself (empty except on AMD's D3D12 today); the names can be passed back as an ISA target.
 - `GraphicsDeviceRef_selectShaderTarget(dev, &name, e_rr)` picks which target the NEXT device created in this process compiles for (empty name = the real GPU). Process wide; the driver reads it while initializing the adapter, so it cannot apply to a device that already exists (create one to enumerate, release it, create a second to compile with). A backend that only compiles for the device refuses any other name.
-- Internal, called by backends: `GraphicsDeviceRef_flushPendingPulls` (records the queued pullRegion reads after the frame's commands) and `GraphicsDeviceRef_resizeStagingBuffer` (resizes the staging buffer). `GraphicsDeviceRef_stagingSizeFor(dev, size, need)` is what a staging buffer grows to for `need` bytes: twice `size` plus three times `need`, capped at the largest buffer the device can create; a `need` over a third of the cap returns 0, and the upload or readback then fails with an out of bounds error. The device also shrinks staging on its own: every 64 frames, if that window's peak use stayed at or below a quarter of a region, it shrinks to three regions of 4 MiB doubled until each holds twice the peak (uploads through a temporary buffer count toward the peak). Apps use `GraphicsDeviceRef_reserveReadback` instead of touching these.
+- Internal, called by backends (`src/graphics/generic/device_internal.h`): `GraphicsDeviceRef_flushPendingPulls` (records the queued pullRegion reads after the frame's commands) and `GraphicsDeviceRef_resizeStagingBuffer` (resizes the staging buffer). `GraphicsDeviceRef_stagingSizeFor(dev, size, need)` is what a staging buffer grows to for `need` bytes: twice `size` plus three times `need`, capped at the largest buffer the device can create; a `need` over a third of the cap returns 0, and the upload or readback then fails with an out of bounds error. The device also shrinks staging on its own: every 64 frames, if that window's peak use stayed at or below a quarter of a region, it shrinks to three regions of 4 MiB doubled until each holds twice the peak (uploads through a temporary buffer count toward the peak). Apps use `GraphicsDeviceRef_reserveReadback` instead of touching these.
 - Internal, called by backends: `GraphicsDevice_addInFlight`, `reserveInFlight`, `isInFlight`, `isInAnyFlight` and `clearInFlight` are how a backend uses `resourcesInFlight`; a frame holds one reference per resource.
 
 ### Device loss
 
-When a submit or a wait fails because the device was lost (removed on D3D12), the device logs once what the backend
-can tell about why, through `GraphicsDeviceRef_reportLoss`. Without it a loss ends in "device lost" and nothing else.
+When a submit or a wait fails because the device was lost (removed on D3D12), the device gathers what the backend and
+the device can tell about why into a `GraphicsDeviceLossReport` once, logs it and keeps it ("The report"). Without it a
+loss ends in "device lost" and nothing else.
 `EGraphicsFeatures2_DeviceFault` says whether the device can report what it faulted on, on either API.
-Apps only use `GraphicsDeviceRef_isLost` and `GraphicsDeviceRef_findResourceByAddress`; reporting, the registry and
-breadcrumbs are internal (`src/graphics/generic/device_internal.h`), as are the backend table entries around them.
+Apps use `GraphicsDeviceRef_isLost`, `GraphicsDeviceRef_getLossReport` and `GraphicsDeviceRef_findResourceByAddress`;
+gathering, the registry, breadcrumbs and `GraphicsDeviceRef_simulateLoss` (the tests use it, see "Simulating a loss")
+are internal (`src/graphics/generic/device_internal.h`), as are the backend
+table entries around them.
 
-- **D3D12:** the removal reason, then DRED: whether the device **hung** (a timeout: nothing faulted, the work took too
-  long for a submit) or **faulted**, and for a page fault the address and the allocations DRED found there, existing
-  and recently freed. DRED's page fault reporting is always on, set on both device factories before any device is
-  created; its auto breadcrumbs stay off, since they cost every command. DRED is part of the runtime, so every device
-  has DeviceFault unless the runtime refused the settings.
-- **Vulkan:** with `VK_EXT_device_fault` (DeviceFault), the driver's description, each fault
-  address with its kind (invalid read, write, execute, instruction pointer) and precision, and vendor codes.
+- **D3D12:** the removal reason (the HRESULT), then DRED: whether the device **hung** (a timeout: nothing faulted, the
+  work took too long for a submit) or **faulted**, and for a page fault the address and the allocations DRED found
+  there, existing and recently freed. DRED's page fault reporting is always on, set on both device factories before any
+  device is created; its auto breadcrumbs stay off, since they cost every command. DRED is part of the runtime, so
+  every device has DeviceFault unless the runtime refused the settings.
+- **Vulkan:** the reason is always `VK_ERROR_DEVICE_LOST`; with `VK_EXT_device_fault` (DeviceFault), the driver's
+  description, each fault address with its kind (invalid read, write, execute, instruction pointer) and precision, and
+  vendor codes.
 
 Every address and object is named through the device's **resource registry**: each buffer and texture registers on
 creation with a copy of its name, its API object (the D3D12 resource's IUnknown, the Vulkan handle) and its device
@@ -612,8 +636,8 @@ tool unless the device is a debug one, as before.
 - A D3D12 texture has no device address, but DRED reports the object itself, which resolves it.
 - A Vulkan image resolves through `VK_EXT_device_address_binding_report`
   (`EVkGraphicsFeatures_AddressBindingReport`): the instance enables `VK_EXT_debug_utils` whenever it is there and
-  keeps a messenger that listens only for address bindings, recording where each object's memory is bound. Object
-  naming and debug labels still load only on a debug instance.
+  the first device that enables the extension makes a messenger that listens only for address bindings, recording
+  where each object's memory is bound. Object naming and debug labels still load only on a debug instance.
 - What resolves nowhere is reported by DRED's own name and allocation type, or as an address nothing registered.
 
 The registry is also queryable: `GraphicsDeviceRef_findResourceByAddress(dev, address, &resource, &offset)` gives the
@@ -626,6 +650,36 @@ A D3D12 wait also checks for removal: a removed device reports every fence as pa
 asks whether the device was removed rather than taking it as done. A Vulkan device remembers the
 `VK_ERROR_DEVICE_LOST` any queue, fence, command buffer, present or query result reported, since a driver may answer a later `vkDeviceWaitIdle` on a lost
 device with `VK_SUCCESS` (some drivers do).
+
+#### The report
+
+`GraphicsDeviceRef_getLossReport(dev)` (`Device::lossReport()`) returns the `GraphicsDeviceLossReport` (`device_loss.h`),
+or NULL while the device is not lost. It asks the backend first, so a loss no submit or wait has seen yet (a D3D12
+removal) is found by it too. The device owns the report: it stays valid for as long as the device lives and never
+changes once returned. `GraphicsDeviceLossReport_format` writes it as the text the device logs.
+
+What a backend or the device could not know is **absent**, not empty or zero: each such field has a bit in `fields`
+(`EGraphicsLossFields`). A present bit over an empty list is a known nothing, as a timeout faults no address.
+
+- Always: `api`, `apiVersion` (Vulkan: the packed `VK_MAKE_API_VERSION` the instance runs at; D3D12: the Agility SDK
+  version), `vendorId`, `deviceId`, `deviceName`, `time`.
+- `DriverInfo`: `driverInfo`, which the device info holds; absent where the driver gives none.
+- `Reason`: `reasonCode`, the API's own (HRESULT, VkResult), and `reasonName` where OxC3 knows the code. Both APIs.
+- `State`: hung, fault, page fault or unknown. D3D12 only; `VK_EXT_device_fault` can't tell a timeout from a fault.
+- `Description` and `VendorInfo`: the driver's own words and its vendor codes. Vulkan only.
+- `Faults`: each address with its kind (read, write, execute or instruction pointer; D3D12 classifies none) and
+  precision, resolved by the device. `object.resource` is the live or freed buffer or texture that holds it: the
+  offset into it, its size, memory block and how long ago it was freed. An image with no device address is found
+  through the binding report (`viaBinding`). Where nothing holds the address, `registered` and `bound` hold the ranges
+  nearest below and above it, registered by the device or reported bound by the API.
+- `Allocations`: D3D12 only: what DRED found at the page fault, existing and freed, resolved the same way and
+  otherwise known by DRED's own name and type.
+- `Breadcrumbs`: when the device has them, each submit's scopes as in "Breadcrumbs", newest frame first. The scopes
+  that began and never ended are in the report's one `openScopes` list, each submit holding its range of it
+  (`openStart`, `openCount`).
+
+A fault, each range `bound` to it and each allocation hold a `GraphicsLossObject`: the API's object (`apiObject`, which
+the backend fills) and the `resource` the device resolved it to, whose `match` is None for an object it never registered.
 
 #### Breadcrumbs
 
@@ -651,13 +705,26 @@ the scope ids that began without ending, and the last scope that ended.
 - The first scope that began and never ended is the one to look at: a begin is written once the GPU front end reaches
   it, so the scopes queued right behind a stalled one can show as begun too.
 
+#### Simulating a loss
+
+`GraphicsDeviceRef_simulateLoss` loses a healthy device, for the tests. D3D12 calls `RemoveDevice`, which
+`GraphicsDeviceRef_getLossReport` finds without a submit. No Vulkan call removes a healthy device, so the backend idles
+the device and makes the next result it checks (a submit, wait, present or query) `VK_ERROR_DEVICE_LOST`: the path a
+driver's own result takes, with nothing lost until a submit or wait sees it.
+
+On Vulkan that runs the reason, identity, resolution, text, the refusal of later submits and freeing the device for
+real. The driver is not asked what it faulted on, since `vkGetDeviceFaultInfoEXT` is only valid on a device that is in
+the lost state, and this one is healthy. With `VK_EXT_device_fault` the report holds the nothing that is known:
+`Faults` and `VendorInfo` present and empty, `Description` absent. What a driver answers (addresses, kinds, vendor
+codes) is only exercised by a real fault, which no test provokes since it resets the GPU for the whole machine.
+
 #### After a loss
 
-`GraphicsDeviceRef_isLost` says whether a submit or wait found the device lost. Every later submit is refused, so an app
-ends or recreates the device rather than retrying each frame. The work a lost device had in flight is released by the
-next wait as if it completed, so freeing the device leaks nothing; readbacks still pending are dropped rather than
-handing on what the readback memory happened to hold, a stream's callback hearing that it failed and the others never
-firing.
+`GraphicsDeviceRef_isLost` says whether a submit or wait found the device lost, and `GraphicsDeviceRef_getLossReport`
+why. Every later submit is refused, so an app ends or recreates the device rather than retrying each frame. The work a
+lost device had in flight is released by the next wait as if it completed, so freeing the device leaks nothing;
+readbacks still pending are dropped rather than handing on what the readback memory happened to hold, a stream's
+callback hearing that it failed and the others never firing.
 
 ### Obtained
 
@@ -673,13 +740,13 @@ A command list in OxC3 is a virtual command list. The commands get recorded in a
 ```c
 CommandListRef *commandList = NULL;
 gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
-    device, 	//See "Graphics device"
-    2 * KIBI, 	//Max command buffer size
-    64, 		//Estimated command count (can auto resize)
-    64, 		//Estimated resource count (can auto resize)
-    true,		//Allow resize of command buffer data (the 2 KIBI in this example)
-    &commandList,
-    e_rr
+	device,     //See "Graphics device"
+	2 * KIBI,   //Max command buffer size
+	64,         //Estimated command count (can auto resize)
+	64,         //Estimated resource count (can auto resize)
+	true,       //Allow resize of command buffer data (the 2 KIBI in this example)
+	&commandList,
+	e_rr
 ));
 ```
 
@@ -689,11 +756,13 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
 gotoIfError3(clean, CommandListRef_begin(commandList, true /* clear previous */, U64_MAX /* long timeout */, e_rr));
 
 gotoIfError3(clean, CommandListRef_startScope(
-    commandList, (ListTransition) { 0 }, 0, (ListCommandScopeDependency) { 0 }, e_rr
+	commandList, (ListTransition) { 0 }, 0, (ListCommandScopeDependency) { 0 }, e_rr
 ));
+
 gotoIfError3(clean, CommandListRef_clearImagef(
-    commandList, F32x4_create4(1, 0, 0, 1), (ImageRange){ 0 }, swapchain, e_rr
+	commandList, F32x4_create4(1, 0, 0, 1), (ImageRange){ 0 }, swapchain, e_rr
 ));
+
 gotoIfError3(clean, CommandListRef_endScope(commandList, e_rr));
 
 gotoIfError3(clean, CommandListRef_end(commandList, e_rr));
@@ -709,7 +778,7 @@ gotoIfError3(clean, ListCommandListRef_createRefConst(&commandList, 1, &commandL
 gotoIfError3(clean, ListSwapchainRef_createRefConst(&swapchain, 1, &swapchains, e_rr));
 
 gotoIfError3(clean, GraphicsDeviceRef_submitCommands(
-    device, commandLists, swapchains, -1, 0, e_rr
+	device, commandLists, swapchains, -1, 0, e_rr
 ));
 ```
 
@@ -735,6 +804,7 @@ For more info on commands check out the "Commands" section.
 - currentSize; size of the current renderpass.
 - pendingTransitions; list of transitions waiting for the current scope. Get pushed into transitions if the scope is visible.
 - activeSwapchains; what swapchains are used in the command list including their versionId, to ensure the command list can't be re-submitted once the swapchains were resized.
+- failure; an ErrorSmall (an Error without its stack trace) holding why endScope failed, kept for the next call that refuses the invalid list and for submit; CommandList_failure fills an Error from it. Begin drops it.
 
 ### Functions
 
@@ -863,10 +933,10 @@ A swapchain is the interface between the platform Window and the API-dependent w
 
 SwapchainRef *swapchain = NULL;
 gotoIfError3(clean, GraphicsDeviceRef_createSwapchain(
-	device, 		//See "Graphics device"
+	device,         //See "Graphics device"
 	(SwapchainInfo) { .window = w },
-	false,			//allowComputeExt
-	NULL,			//bindlessDescriptorTable; NULL = device's default bindless table
+	false,          //allowComputeExt
+	NULL,           //bindlessDescriptorTable; NULL = device's default bindless table
 	&swapchain,
 	e_rr
 ));
@@ -974,16 +1044,16 @@ A DeviceTexture is a texture that can be sent from the CPU to the device. It's e
 
 ```c
 gotoIfError3(clean, GraphicsDeviceRef_createTexture(
-    twm->device,
-    ETextureType_2D,
-    ETextureFormatId_BGRA8,
-    EGraphicsResourceFlag_ShaderRead,
+	twm->device,
+	ETextureType_2D,
+	ETextureFormatId_BGRA8,
+	EGraphicsResourceFlag_ShaderRead,
 	128, 128, 1,
-    NULL,						//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test image"),
-    &imageData,					//Is able to move the Buffer if it's not a ref
-    &twm->deviceTextureRef,
-    e_rr
+	NULL,                       //bindlessDescriptorTable; NULL = device's default bindless table
+	CharString_createRefCStrConst("Test image"),
+	&imageData,                 //Is able to move the Buffer if it's not a ref
+	&twm->deviceTextureRef,
+	e_rr
 ));
 ```
 
@@ -1015,13 +1085,13 @@ The depth stencil is quite straight forward; it has up to 3 stencil enabled form
 
 ```c
 gotoIfError3(clean, GraphicsDeviceRef_createDepthStencil(
-    twm->device,
-    width, height, EDepthStencilFormat_D16, false /* allow shader access */,
-    EMSAASamples_Off,
-    NULL,							//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test depth stencil"),
-    &tw->depthStencil,
-    e_rr
+	twm->device,
+	width, height, EDepthStencilFormat_D16, false /* allow shader access */,
+	EMSAASamples_Off,
+	NULL,                           //bindlessDescriptorTable; NULL = device's default bindless table
+	CharString_createRefCStrConst("Test depth stencil"),
+	&tw->depthStencil,
+	e_rr
 ));
 ```
 
@@ -1048,12 +1118,12 @@ A RenderTexture itself can currently only be 2D, but will be possible to be 3D o
 ```c
 gotoIfError3(clean, GraphicsDeviceRef_createRenderTexture(
 	twm->device,
-	ETextureType_2D, 				//2D is only supported currently
-    width, height, 1, 				//x, y, z
-    ETextureFormatId_BGRA8, 		//Non compressed texture format
-    EGraphicsResourceFlag_ShaderRW, //Allow both shader writes and reads
-    EMSAASamples_Off,				//No MSAA
-    NULL,							//bindlessDescriptorTable; NULL = device's default bindless table
+	ETextureType_2D,                //2D is only supported currently
+	width, height, 1,               //x, y, z
+	ETextureFormatId_BGRA8,         //Non compressed texture format
+	EGraphicsResourceFlag_ShaderRW, //Allow both shader writes and reads
+	EMSAASamples_Off,               //No MSAA
+	NULL,                           //bindlessDescriptorTable; NULL = device's default bindless table
 	CharString_createRefCStrConst("Virtual window backbuffer"),
 	&tw->swapchain,
 	e_rr
@@ -1130,10 +1200,14 @@ Shaders spell it as `OXC3_RESERVED_SPACE` (from types.hlsli), which expands to `
 ### Used functions and obtained
 
 - Obtained through GraphicsDeviceRef's createDescriptorLayout.
+- A created layout is immutable. Its bindings and the two bindless maps are read on every draw validation and nothing writes them, so under the guard allocator (`OXC3_GUARD_ALLOC`, see [platforms](platforms.md)) a write to them faults at the writer.
 - A DescriptorLayoutInfo (to create the layout itself) can generally be obtained through the shader reflection by using `GraphicsDeviceRef_detectLayoutFromEntry` (one entrypoint) or `GraphicsDeviceRef_detectLayoutFromEntries` (several sharing one layout). The identifier they take is the packed one `GraphicsDeviceRef_getFirstShaderEntry` returns and `PipelineStage::binaryId` carries: the entrypoint in the low 16 bits, and in the high 16 bits an index into THAT entrypoint's binary list rather than into the file's binaries, so reflection reads the same variant the pipeline will be built from, though this might not be optimal if all shaders have a similar / the same DescriptorLayout (unless you manually avoid creating duplicates). Naming a register there also splits it out as push constants or push descriptors rather than an ordinary binding.
 - Used when creating a PipelineLayout.
 - `GraphicsDeviceRef_isRuntimeRegister(dev, &name)` says whether a reflected register name is one the RUNTIME owns (bindless set or per frame globals) rather than the caller's; names, not spaces, since spaces differ per backend. `GraphicsDeviceRef_runtimeRegisterNames(dev, &list, alloc, e_rr)` lists them (refs into the device's layouts; the list is the caller's).
 - DescriptorTable by name: `DescriptorTableRef_resolveRegisterName` maps a register name to its binding (U64_MAX if invalid); `DescriptorTableRef_setDescriptorByName` / `setDescriptorsByName` / `unsetDescriptorsByName` / `allocDescriptorByName` are the allocDescriptor/setDescriptor family keyed by register name instead of binding id. `DescriptorTableRef_findBindlessRegister(table, type, strideOrLength, &bindId, &bindlessTypeId, resource, planeId, e_rr)` finds the bindless register matching the type, format and size without allocating into it; `allocDescriptorBindless` finds and allocates in one go.
+- A constant buffer descriptor needs a buffer with `EDeviceBufferUsage_Uniform`, and an offset and length that are 256 byte aligned. The length is at most 64 KiB and at least the binding's `constantBufferSize`; that is the reflected size, which needn't be a multiple of 256, so the range may be larger than it.
+- A byte address or structured buffer descriptor's offset is a multiple of the device's bufferViewAlignment, and a structured one's of its stride as well. Push descriptors (CommandListRef_setPushDescriptors) are held to the same offsets, the constant buffer's 256 included, when the work op that uses them is recorded.
+- Freeing a DescriptorTable releases whatever descriptors it still holds, so a table can go with its bindings set, as one released right after `bindDescriptorTable` does. The device's bindless table is the exception: it lives as long as the device, so a descriptor still set there when the device is freed was never freed by its owner, and a debug device logs it as leaked and counts it in the instance's `getValidationWarnings`.
 
 ## Pipeline
 
@@ -1291,7 +1365,7 @@ Compilation spits out a single binary with HLSL, which means that only a single 
 ### Compute example
 
 ```c
-SHFile tempShader = ...;		//SHFile: Load from virtual file or hardcode.
+SHFile tempShader = ...;        //SHFile: Load from virtual file or hardcode.
 CharString name = CharString_createRefCStrConst("Test compute pipeline");
 CharString entrypoint = CharString_createRefCStrConst("main");
 
@@ -1299,10 +1373,10 @@ U32 entryId = GraphicsDeviceRef_getFirstShaderEntry(
 	device,
 	&tempShader,
 	&entrypoint,
-	NULL,						//Defines ([ key, value ][], NULL = none)
-	NULL,						//Uniforms ([ name, value ][], NULL = none), each value compared as the uniform's type
-	ESHExtension_None,			//Extensions to disallow
-	ESHExtension_None			//Extensions to require
+	NULL,                       //Defines ([ key, value ][], NULL = none)
+	NULL,                       //Uniforms ([ name, value ][], NULL = none), each value compared as the uniform's type
+	ESHExtension_None,          //Extensions to disallow
+	ESHExtension_None           //Extensions to require
 );
 
 gotoIfError3(clean, GraphicsDeviceRef_createPipelineCompute(
@@ -1319,16 +1393,16 @@ It is recommended to generate all pipelines that are needed in this one call at 
 ### Graphics example
 
 ```c
-ListSHFile tempShaders = ...;		//SHFile: Load from virtual file or hardcode.
+ListSHFile tempShaders = ...;       //SHFile: Load from virtual file or hardcode.
 
 //Define the entrypoints
 
-U32 mainVSDepth = GraphicsDeviceRef_getFirstShaderEntry(...);		//Check the compute example for more
+U32 mainVSDepth = GraphicsDeviceRef_getFirstShaderEntry(...);       //Check the compute example for more
 U32 mainPS = GraphicsDeviceRef_getFirstShaderEntry(...);
 
 PipelineStage stage[2] = {
-    (PipelineStage) { .binaryId = mainVSDepth, .shFileId = 1 },		//tempShaders[1] contains mainVSDepth entrypoint
-    (PipelineStage) { .binaryId = mainPS, .shFileId = 0 }			//tempShaders[0] contains mainPS entrypoint
+	(PipelineStage) { .binaryId = mainVSDepth, .shFileId = 1 },     //tempShaders[1] contains mainVSDepth entrypoint
+	(PipelineStage) { .binaryId = mainPS, .shFileId = 0 }           //tempShaders[0] contains mainPS entrypoint
 };
 
 ListPipelineStage stageInfos = (ListPipelineStage) { 0 };
@@ -1353,7 +1427,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createPipelineGraphics(
 	device, &tempShaders, &stageInfos, &info, &name, EPipelineFlags_None, NULL, &graphicsShaders, e_rr
 ));
 
-...;	//Free binaries (tempShaders)
+...;    //Free binaries (tempShaders)
 ```
 
 Create pipelines will take ownership of the buffers referenced in stages and it will therefore free the list (if unmanaged). If the buffers are managed memory (e.g. created with Buffer_createCopy or Buffer_createUninitializedBytes that use the allocator) then the Pipeline object will safely delete it. This is why the tempShader is set to null after (the list is a ref, so doesn't need to be). In clean, this temp buffer gets deleted, just in case the createPipelines fails. Using virtual files for this is recommend, as they'll already be present in memory and our ref will be available for the lifetime of our app. If it's a ref then the implementation will copy to avoid unsafe behavior.
@@ -1363,18 +1437,18 @@ It is recommended to generate all pipelines that are needed in this one call at 
 ### Raytracing example
 
 ```c
-ListSHFile tempShaders = ...;		//SHFile: Load from virtual file or hardcode.
+ListSHFile tempShaders = ...;       //SHFile: Load from virtual file or hardcode.
 
 //Define our entrypoints; a single compiled binary with specified entry points.
 
-U32 mainClosestHit = GraphicsDeviceRef_getFirstShaderEntry(...);		//Check the compute example for more
+U32 mainClosestHit = GraphicsDeviceRef_getFirstShaderEntry(...);        //Check the compute example for more
 U32 mainMiss = GraphicsDeviceRef_getFirstShaderEntry(...);
 U32 mainRaygen = GraphicsDeviceRef_getFirstShaderEntry(...);
 
 PipelineStage stageArr[] = {
-	(PipelineStage) { .binaryId = mainClosestHit,	.shFileId = 0 },
-	(PipelineStage) { .binaryId = mainMiss,			.shFileId = 0 },
-	(PipelineStage) { .binaryId = mainRaygen,		.shFileId = 0 }
+	(PipelineStage) { .binaryId = mainClosestHit,   .shFileId = 0 },
+	(PipelineStage) { .binaryId = mainMiss,         .shFileId = 0 },
+	(PipelineStage) { .binaryId = mainRaygen,       .shFileId = 0 }
 };
 
 //Define a hit group
@@ -1420,7 +1494,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createPipelineRaytracingExt(
 	e_rr
 ));
 
-...;	//Free binaries (tempShaders)
+...;    //Free binaries (tempShaders)
 ```
 
 ## Shader binary types
@@ -1452,10 +1526,10 @@ A DeviceBuffer is a buffer partially or fully located on the device (such as a G
 
 ```c
 VertexPosBuffer vertexPos[] = {
-    (VertexPosBuffer) { { F32_castF16(-0.5f), F32_castF16(-0.5f) } },
-    (VertexPosBuffer) { { F32_castF16(0.5f), F32_castF16(-0.5f) } },
-    (VertexPosBuffer) { { F32_castF16(0.5f), F32_castF16(0.5f) } },
-    (VertexPosBuffer) { { F32_castF16(-0.5f), F32_castF16(0.5f) } }
+	(VertexPosBuffer) { { F32_castF16(-0.5f), F32_castF16(-0.5f) } },
+	(VertexPosBuffer) { { F32_castF16(0.5f), F32_castF16(-0.5f) } },
+	(VertexPosBuffer) { { F32_castF16(0.5f), F32_castF16(0.5f) } },
+	(VertexPosBuffer) { { F32_castF16(-0.5f), F32_castF16(0.5f) } }
 };
 
 Buffer vertexData = Buffer_createRefConst(vertexPos, sizeof(vertexPos));
@@ -1508,13 +1582,15 @@ MSAA can be enabled by making sure all pipelines for MSAA targets have PipelineG
 
 If MSAA is enabled for the current target, a resolve image can be passed in the attachmentInfo.resolveImage and resolveRange passed to startRenderExt. This can directly resolve the MSAA texture to a render target, swapchain or depth stencil. attachmentInfo.resolveMode can be used to change it from averaging all samples to EMSAAResolveMode_Min/Max.
 
+A depth stencil resolves through DepthStencilAttachmentInfo::resolveImage with depthStencilResolve set to EMSAAResolveMode_Min or EMSAAResolveMode_Max; startRenderExt refuses Average there, since averaging depth isn't something an implementation has to support. Known driver defect: one mobile Vulkan driver binds a depth stencil resolve target to the first of Min and Max it is resolved with and applies that mode to every later Min or Max resolve into it, so on an affected driver resolve the two modes into separate depth stencils. The same vendor's D3D12 driver is unaffected.
+
 ### Raytracing
 
 Raytracing enables the creation of acceleration structures that are usable by the underlying API; either as a hardware or software layer.
 
 Raytracing has two modes:
 
-- Inline raytracing (RayQuery); this can be invoked from any shader and has more flexibility. This is available on some mobile devices and certain desktop GPUs (excluding Pascal).
+- Inline raytracing (RayQuery); this can be invoked from any shader and has more flexibility. This is available on some mobile devices and certain desktop GPUs, so check the RayQuery feature bit.
 - Raytracing pipelines (RayPipeline); old pipeline which may or may not be more efficient because of certain features such as intersection or anyHit shaders or micromaps. Also makes porting from older raytracing implementations easier.
 
 In both of these modes, EGraphicsFeatures_Raytracing will be set and that means that BLASes/TLASes can be created.
@@ -1575,19 +1651,19 @@ The latter can only be used through intersection shaders, while the former has w
 
 ```c
 BLASGeometry geometry = BLASGeometry_indexed(
-	ETextureFormatId_RG16f, 0,				//No pos attrib offset and format is RG16f
-	(U16) sizeof(vertexPos[0]),				//Stride is F16[2]
+	ETextureFormatId_RG16f, 0,              //No pos attrib offset and format is RG16f
+	(U16) sizeof(vertexPos[0]),             //Stride is F16[2]
 	(DeviceData) {
-        .buffer = twm->vertexBuffers[0]		//Entire buffer is accessible
-    },
-	ETextureFormatId_R16u,					//Indices are 16-bit
+		.buffer = twm->vertexBuffers[0]     //Entire buffer is accessible
+	},
+	ETextureFormatId_R16u,                  //Indices are 16-bit
 	(DeviceData) {
-        .buffer = twm->indexBuffer,
-        .len = sizeof(U16) * 6 				//Only use sub region
-   	}
+		.buffer = twm->indexBuffer,
+		.len = sizeof(U16) * 6              //Only use sub region
+	}
 );
 
-geometry.flags = EBLASGeometryFlag_DisableAnyHit;		//No transparency needed, optimize for opaque
+geometry.flags = EBLASGeometryFlag_DisableAnyHit;       //No transparency needed, optimize for opaque
 
 //Fast trace & allow compaction
 const BLASCreateInfo blasInfo = BLASCreateInfo_single(ERTASBuildFlags_DefaultBLAS, &geometry);
@@ -1635,19 +1711,19 @@ In a shader, micromaps are traced with the ray flag RAY_FLAG_FORCE_OMM_2_STATE u
 
 F32 aabbBuffer[] = {
 
-	-1, -1, -1,		//min 0
-	0, 0, 0,		//max 0
+	-1, -1, -1,     //min 0
+	0, 0, 0,        //max 0
 
-	0, 0, 0,		//min 1
-	1, 1, 1			//max 1
+	0, 0, 0,        //min 1
+	1, 1, 1         //max 1
 };
 
 Buffer aabbData = Buffer_createRefConst(aabbBuffer, sizeof(aabbBuffer));
 name = CharString_createRefCStrConst("AABB buffer");
 gotoIfError3(clean, GraphicsDeviceRef_createBufferData(
 	twm->device,
-    EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, NULL,
-    name, &aabbData, &twm->aabbs, e_rr
+	EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, NULL,
+	name, &aabbData, &twm->aabbs, e_rr
 ));
 
 gotoIfError3(clean, GraphicsDeviceRef_createBLASProceduralExt(
@@ -1682,13 +1758,13 @@ In the example above, two AABBs are created from a buffer.
     - positionOffset: offset in the vertex to point to the position. Needs to be less than positionBufferStride (including the position itself).
     - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers.
 - One BLAS holds at most BLAS_MAX_PRIMITIVES (16Mi - 1) triangles or AABBs, summed over all its geometries, on every device and API: the minimum OxC3 requires of a device (see graphics_spec.md), so a BLAS that creates on one device creates on all of them. A larger mesh is split into several BLASes, each its own TLAS instance; more geometries in one BLAS don't lift the limit.
-- The acceleration structure and its scratch are each one buffer, so they are also capped by maxBufferSize, and how many bytes a primitive costs differs per driver. Under BLAS_MAX_PRIMITIVES a BLAS can still be too big for the device.
+- The acceleration structure and its scratch are each one buffer, so they are also capped by maxBufferSize and maxAllocationSize, and how many bytes a primitive costs differs per driver. Under BLAS_MAX_PRIMITIVES a BLAS can still be too big for the device. The sizes the driver reports are checked right after its query, so the BLAS, TLAS and opacity micromap creates and getBLASSizesExt refuse a structure or scratch past either limit (Error_outOfBounds) before anything is allocated.
 
 ##### Querying the size: getBLASSizesExt
 
 `GraphicsDeviceRef_getBLASSizesExt(dev, &info, &asSize, &scratchSize, e_rr)` returns the size of the acceleration structure buffer and of the build scratch that createBLASExt would allocate for the same BLASCreateInfo, without allocating either. With ERTASBuildFlags_AllowUpdate the scratch is the larger of the build and refit scratch. The info is validated like create, so the geometry buffers have to exist already; their contents aren't read. The sizes are before compaction.
 
-A caller that has to stay under maxBufferSize can query the sizes of a candidate chunk of geometry and lower it until both fit.
+A caller that has to stay under maxBufferSize can query the sizes of a candidate chunk of geometry and lower it until the query stops refusing it.
 
 ##### Providing the scratch: BLASCreateInfo::scratchBuffer
 
@@ -1701,7 +1777,7 @@ Any number of BLASes may share one buffer, in one scope or across submits: their
 - Obtained through createBLASProceduralExt and createBLASExt (via a BLASCreateInfo) from GraphicsDeviceRef.
 - Sized up front through getBLASSizesExt.
 - `createBLASFromCacheExt` / `createTLASFromCacheExt` (serialized AS) are only commented-out TODO stubs in the headers; there is no caching of built structures yet.
-- `GraphicsDeviceRef_prepareCompactBLAS` is internal to `CommandListRef_compactBLASExt` (it reports whether anything needs recording); call the latter.
+- `GraphicsDeviceRef_prepareCompactBLAS` (`src/graphics/generic/device_internal.h`) is internal to `CommandListRef_compactBLASExt` (it reports whether anything needs recording); call the latter.
 - Used in TLAS creation and can be copied to/from the CPU.
 
 #### TLAS
@@ -1717,35 +1793,35 @@ A TLAS can be initialized through two different methods:
 
 ```c
 TLASInstance instances[1] = {
-    (TLASInstance) {
-        .transform = {
-            { 1, 0, 0, 0 },
-            { 0, 1, 0, 0 },
-            { 0, 0, 1, 0 }
-        },
-        .data = (TLASInstanceData) {
-            .blasCpu = twm->blas,
-            .instanceId24_mask8 = ((U32)0xFF << 24),
-            .sbtOffset24_flags8 = (ETLASInstanceFlag_Default << 24) | 0	//Hit index 0
-        }
-    }
+	(TLASInstance) {
+		.transform = {
+			{ 1, 0, 0, 0 },
+			{ 0, 1, 0, 0 },
+			{ 0, 0, 1, 0 }
+		},
+		.data = (TLASInstanceData) {
+			.blasCpu = twm->blas,
+			.instanceId24_mask8 = ((U32) 0xFF << 24),
+			.sbtOffset24_flags8 = (ETLASInstanceFlag_Default << 24) | 0 //Hit index 0
+		}
+	}
 };
 
 ListTLASInstance instanceList = (ListTLASInstance) { 0 };
 gotoIfError3(clean, ListTLASInstance_createRefConst(
-    instances, sizeof(instances) / sizeof(instances[0]), &instanceList, e_rr
+	instances, sizeof(instances) / sizeof(instances[0]), &instanceList, e_rr
 ));
 
 gotoIfError3(clean, GraphicsDeviceRef_createTLASExt(
-    twm->device,
-    ERTASBuildFlags_DefaultTLAS,
-    NULL,
-    instanceList,
-    false,				//disallowBindlessDescriptor
-    NULL,				//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test TLAS"),
-    &twm->tlas,
-    e_rr
+	twm->device,
+	ERTASBuildFlags_DefaultTLAS,
+	NULL,
+	instanceList,
+	false,              //disallowBindlessDescriptor
+	NULL,               //bindlessDescriptorTable; NULL = device's default bindless table
+	CharString_createRefCStrConst("Test TLAS"),
+	&twm->tlas,
+	e_rr
 ));
 ```
 
@@ -1766,6 +1842,13 @@ For GPU construction, the same can be done and has to follow the exact struct; e
     - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU.
   - else
     - cpuInstances: List of TLASInstance.
+
+##### Instance transform
+
+`transform` is a `TLASTransform`, a 3x4 affine transform for column vectors: `[row][column]`, with the translation in column 3, so row i is the output component i of `(point, 1)`.
+`F32x4x4` is the row vector form, with the translation in row 3 (see `types/math/mat.h`), and it uploads as is.
+`F32x4x4_toTLASTransform(m, result)` and `TLASTransform_toF32x4x4(t)` convert between the two, a transpose; the C++ layer exposes them as `Tlas::transformFromMatrix` and `Tlas::matrixFromTransform`.
+The 3x4 has an implied last row `(0, 0, 0, 1)`, so converting to it drops the last column of the matrix; a matrix that is not affine comes back affine.
 
 ##### Instance data
 
@@ -1806,6 +1889,8 @@ Invalid API usage will be attempted to be found out when inserting the command, 
 
 To make sure a command list is ready for recording and submission it needs begin and end respectively. Begin has the ability to clear the command list (which is generally desired). However, it's also possible that the command list was closed by one library and then given back to another. In this case, it can safely be re-opened without the clear flag. After ending it, it can be passed to submitCommands. These "commands" are special, as they're not inserted into the command list itself, they just affect the state of the command list. Only one submit is allowed per frame, as it handles synchronization implicitly.
 
+A command list that failed to start a scope, or never closed one, keeps that scope's state until `CommandListRef_clear` or `CommandListRef_begin` with the clear flag drops it; otherwise a later scope is hidden at endScope and its work lost with no error. An invalid list is closed out with end, which refuses it, and begun again with the clear flag. Begin without the flag is refused on an invalid list, since its recording may hold a scope that never closed. When endScope fails the list becomes invalid and keeps the reason: while the thread still holds the list, the calls that refuse it report that error instead of a generic one, and so does submit, until begin drops it. That is how the failure of a C++ `CommandScope` destructor becomes visible, since a destructor can't return it. The destructors of the render and region sub scopes still swallow theirs, so call their `end` when it matters.
+
 ### setViewport/(And)Scissor
 
 setViewport and setScissor are used to set viewport and scissor rects respectively. However, since in a lot of cases they are set at the same time, there's also a command that does both at once "setViewportAndScissor".
@@ -1813,8 +1898,8 @@ setViewport and setScissor are used to set viewport and scissor rects respective
 ```c
 gotoIfError3(clean, CommandListRef_setViewportAndScissor(
 	commandList,
-    I32x2_create2(0, 0),	//Offset
-    I32x2_create2(0, 0)		//Size
+	I32x2_create2(0, 0),    //Offset
+	I32x2_create2(0, 0)     //Size
 ));
 ```
 
@@ -1834,7 +1919,7 @@ And the blend constants can be set like so:
 
 ```c
 gotoIfError3(clean, CommandListRef_setBlendConstants(
-    commandList, F32x4_create4(1, 0, 0, 1), e_rr
+	commandList, F32x4_create4(1, 0, 0, 1), e_rr
 ));
 ```
 
@@ -1844,11 +1929,11 @@ clearImagef/clearImageu/clearImagei and clearImages are actually the same comman
 
 ```c
 gotoIfError3(clean, CommandListRef_clearImagef(
-    commandList, 				//See "Command list"
-    F32x4_create4(1, 0, 0, 1), 	//Clear red
-    (ImageRange){ 0 }, 			//Clear layer and level 0
-    swapchain,					//See "Swapchain" or "RenderTexture"
-    e_rr
+	commandList,                //See "Command list"
+	F32x4_create4(1, 0, 0, 1),  //Clear red
+	(ImageRange){ 0 },          //Clear layer and level 0
+	swapchain,                  //See "Swapchain" or "RenderTexture"
+	e_rr
 ));
 ```
 
@@ -1864,11 +1949,11 @@ copyImage and copyImageRegions are actually the same command. They allow copying
 
 ```c
 gotoIfError3(clean, CommandListRef_copyImage(
-    commandList,
-    tw->swapchain, 				//src (Swapchain, DepthStencil, RenderTexture)
-    tw->renderTextureBackup, 	//dst (^)
-    (CopyImageRegion) { 0 },	//Copy everything
-    e_rr
+	commandList,
+	tw->swapchain,              //src (Swapchain, DepthStencil, RenderTexture)
+	tw->renderTextureBackup,    //dst (^)
+	(CopyImageRegion) { 0 },    //Copy everything
+	e_rr
 ));
 ```
 
@@ -1882,7 +1967,7 @@ A region can ask for the copied pixels to land rotated, with `outputRotation` se
 
 Neither API's image copy can express a rotation, so a rotated region is replayed as a dispatch of the device's own copy shader rather than as a transfer. That changes what the command needs:
 
-- A descriptor heap with `maxPushDescriptors >= 2` has to be bound in the scope (`CommandListRef_bindDescriptorHeap`): the replay's two transient descriptors come from that heap's push ring, and the runtime deliberately never binds a heap of its own choosing, because a hidden `SetDescriptorHeaps` is heavy (it can drain the GPU on NV). Vulkan needs no heap, but recording is refused on both backends so a command list that records on one records on the other. A bindless app does not need a heap of its own for this: the device's heap reserves a ring (`OXC3_MAX_PUSH_DESCRIPTORS * 64` per frame in flight, also when the device was created from a user supplied bindless layout), so binding `Device::defaultHeap()` explicitly serves the copy, and a scope already running bindless work has that heap current anyway, making the bind free.
+- A descriptor heap with `maxPushDescriptors >= 2` has to be bound in the scope (`CommandListRef_bindDescriptorHeap`): the replay's two transient descriptors come from that heap's push ring, and the runtime deliberately never binds a heap of its own choosing, because a hidden `SetDescriptorHeaps` is heavy (it can drain the GPU on some drivers). Vulkan needs no heap, but recording is refused on both backends so a command list that records on one records on the other. A bindless app does not need a heap of its own for this: the device's heap reserves a ring (`OXC3_MAX_PUSH_DESCRIPTORS * 64` per frame in flight, also when the device was created from a user supplied bindless layout), so binding `Device::defaultHeap()` explicitly serves the copy, and a scope already running bindless work has that heap current anyway, making the bind free.
 
 The same heap can also hold **bindful descriptor tables**: `GraphicsDeviceRef_create` takes an optional `reservedDescriptors` (a `DescriptorHeapInfo`), extra capacity added on top of what the bindless set consumes, `maxDescriptorTables` included since the default table takes the one the heap starts with. A bindful table created from `Device::defaultHeap()` then lives beside the bindless set, so interleaving bindful and bindless work never switches heaps at all.
 
@@ -1907,11 +1992,11 @@ Copies byte ranges from one DeviceBuffer into another, one region or up to 128 a
 
 ```c
 gotoIfError3(clean, CommandListRef_copyBuffer(
-    commandList,
-    staging,                                        //src
-    pool,                                           //dst
-    (CopyBufferRegion) { .srcOffset = 0, .dstOffset = at, .length = bytes },
-    e_rr
+	commandList,
+	staging,                                        //src
+	pool,                                           //dst
+	(CopyBufferRegion) { .srcOffset = 0, .dstOffset = at, .length = bytes },
+	e_rr
 ));
 ```
 
@@ -1960,7 +2045,7 @@ When issuing the draw, the state needs to be valid: a render has to be started (
 //Bind primitive buffers (allocate all meshes into one buffer for less rebinds)
 //Foreach shader:
 //  Bind pipeline
-//	All draw calls of relevant objects
+//  All draw calls of relevant objects
 ```
 
 The example above should be fine as long as the draw calls don't need extra synchronization because they write and read from a shared resource. In that case, it would need a transition before drawing the next (and might need to end the scope). However, this transition should only be done for the resources that can be modified from the draw call(s), as long as they're not the currently bound textures. These currently bound textures can't be used in a transition or the shader as a read/write input as well.
@@ -2003,10 +2088,10 @@ Sets the primitive buffers (vertex + index buffer(s)) for use by draw commands s
 
 ```c
 SetPrimitiveBuffersCmd primitiveBuffers = (SetPrimitiveBuffersCmd) {
-    .vertexBuffers = { vertexBuffers[0], vertexBuffers[1] },
-    .indexBuffer = indexBuffer,
-    .vertexOffsets = { 0, 256 },
-    .isIndex32Bit = false
+	.vertexBuffers = { vertexBuffers[0], vertexBuffers[1] },
+	.indexBuffer = indexBuffer,
+	.vertexOffsets = { 0, 256 },
+	.isIndex32Bit = false
 };
 
 gotoIfError3(clean, CommandListRef_setPrimitiveBuffers(commandList, primitiveBuffers, e_rr));
@@ -2034,9 +2119,9 @@ The commands addMarkerDebugExt, startRegionDebugExt and endRegionDebugExt provid
 
 ```c
 gotoIfError3(clean, CommandListRef_startRegionDebugExt(
-    commandList, 							//See "Command list"
-    F32x4_create4(1, 0, 0, 1), 				//Marker color
-    CharString_createConstRefCStr("Test")	//Marker name
+	commandList,                            //See "Command list"
+	F32x4_create4(1, 0, 0, 1),              //Marker color
+	CharString_createConstRefCStr("Test")   //Marker name
 ));
 
 //Insert operation that needs to be in the debug region
@@ -2064,9 +2149,9 @@ gotoIfError3(clean, CommandListRef_setScopeTimingExt(commandList, true, e_rr)); 
 //Or a manual region inside a scope:
 
 gotoIfError3(clean, CommandListRef_startTimingRegionExt(
-    commandList, 							//See "Command list"
-    1, 										//id, a hot-path key
-    CharString_createConstRefCStr("Shadows")	//optional name
+	commandList,                            //See "Command list"
+	1,                                      //id, a hot-path key
+	CharString_createConstRefCStr("Shadows")    //optional name
 ));
 
 //... work to time ...
@@ -2080,7 +2165,7 @@ Results are read back with GraphicsDeviceRef_getTimings, one GraphicsTiming per 
 
 ### Predicated scopes feature
 
-A scope can carry a PREDICATE (`EGraphicsFeatures2_Predication`): pass a `DeviceBufferRef` with `EDeviceBufferUsage_Predicate` and an 8-byte-aligned offset to `CommandListRef_startScope`. When the scope executes, the GPU reads a `U64` at that offset; zero skips the scope's draws and dispatches while its barriers still run, so a pass whose input count a shader computed can cost almost nothing on the frames it has no work. Writers fill all 64 bits: Vulkan (`VK_EXT_conditional_rendering`) reads the low word, D3D12 (`SetPredication`, core) reads the whole thing with `EQUAL_ZERO`, and the shared convention is NONZERO RUNS. The buffer is transitioned and kept alive by the scope itself and must not also appear in the scope's transitions. Without the capability, requesting a predicate is refused at record time, and `EDeviceBufferUsage_Predicate` is refused at buffer creation, matching how `startRenderExt` treats DirectRendering: silently running a scope the caller asked to be conditional would be correct only for the skip-empty-work use and silently wrong for any predicate that guards correctness. A caller that wants the run-anyway behavior branches on the capability and passes no predicate. Only Vulkan devices can lack it (D3D12's SetPredication is core). A predicated scope only takes draws and dispatches, enforced at record time: copies, clears, acceleration structure updates and ray dispatches are refused with an error. D3D12 predication suppresses copies, clears, resolves, ray dispatches and acceleration structure builds (its documented operation list predates DXR; the D3D12 team confirms RT work predicates), where Vulkan's conditional rendering is limited to draws, compute dispatches and attachment clears: the spec defines ray work as unaffected, so it executes regardless of the predicate (measured on NVIDIA), an omission likely unintended given that D3D12 supports predicating it. The refusal is therefore a portability rule, not an API limit; should Vulkan ever add the interaction, the record gate can admit ray work behind that capability. Draws and dispatches are the subset both APIs suppress identically; everything outside it skips on D3D12 and executes on Vulkan, so allowing it would give one command list two meanings.
+A scope can carry a PREDICATE (`EGraphicsFeatures2_Predication`): pass a `DeviceBufferRef` with `EDeviceBufferUsage_Predicate` and an 8-byte-aligned offset to `CommandListRef_startScope`. When the scope executes, the GPU reads a `U64` at that offset; zero skips the scope's draws and dispatches while its barriers still run, so a pass whose input count a shader computed can cost almost nothing on the frames it has no work. Writers fill all 64 bits: Vulkan (`VK_EXT_conditional_rendering`) reads the low word, D3D12 (`SetPredication`, core) reads the whole thing with `EQUAL_ZERO`, and the shared convention is NONZERO RUNS. The buffer is transitioned and kept alive by the scope itself and must not also appear in the scope's transitions. Without the capability, requesting a predicate is refused at record time, and `EDeviceBufferUsage_Predicate` is refused at buffer creation, matching how `startRenderExt` treats DirectRendering: silently running a scope the caller asked to be conditional would be correct only for the skip-empty-work use and silently wrong for any predicate that guards correctness. A caller that wants the run-anyway behavior branches on the capability and passes no predicate. Only Vulkan devices can lack it (D3D12's SetPredication is core). A predicated scope only takes draws and dispatches, enforced at record time: copies, clears, acceleration structure updates and ray dispatches are refused with an error. D3D12 predication suppresses copies, clears, resolves, ray dispatches and acceleration structure builds (its documented operation list predates DXR; the D3D12 team confirms RT work predicates), where Vulkan's conditional rendering is limited to draws, compute dispatches and attachment clears: the spec defines ray work as unaffected, so it executes regardless of the predicate (measured on one driver), an omission likely unintended given that D3D12 supports predicating it. The refusal is therefore a portability rule, not an API limit; should Vulkan ever add the interaction, the record gate can admit ray work behind that capability. Draws and dispatches are the subset both APIs suppress identically; everything outside it skips on D3D12 and executes on Vulkan, so allowing it would give one command list two meanings.
 
 ### DirectRendering feature
 
@@ -2094,24 +2179,24 @@ Just like *most* commands, this will automatically transition the resources (ren
 //In command list recording
 
 AttachmentInfo attachmentInfo = (AttachmentInfo) {
-    .range = (ImageRange) { 0 },					//Layer 0, level 0
-    .image = swapchain,								//See "Swapchain" or "RenderTexture"
-    .unusedAfterRender = false,						//Don't discard after endRender
-    .readOnly = false,								//Allow draw calls to write
-    .load = ELoadAttachmentType_Clear,				//Clear image
-    .color = (ClearColor) { .colorf = {  1, 0, 0, 1 } }
+	.range = (ImageRange) { 0 },                    //Layer 0, level 0
+	.image = swapchain,                             //See "Swapchain" or "RenderTexture"
+	.unusedAfterRender = false,                     //Don't discard after endRender
+	.readOnly = false,                              //Allow draw calls to write
+	.load = ELoadAttachmentType_Clear,              //Clear image
+	.color = (ClearColor) { .colorf = {  1, 0, 0, 1 } }
 };
 
 ListAttachmentInfo colors = (ListAttachmentInfo) { 0 };
 gotoIfError3(clean, ListAttachmentInfo_createRefConst(attachmentInfo, 1, &colors, e_rr));
 
 gotoIfError3(clean, CommandListRef_startRenderExt(
-    commandList, 							//See "Command list"
-    I32x2_zero(), 							//No offset
-    I32x2_zero(), 							//Use attachment's size
-    colors,
-    (DepthStencilAttachmentInfo) { 0 },		//No depth stencil attachment
-    e_rr
+	commandList,                            //See "Command list"
+	I32x2_zero(),                           //No offset
+	I32x2_zero(),                           //Use attachment's size
+	colors,
+	(DepthStencilAttachmentInfo) { 0 },     //No depth stencil attachment
+	e_rr
 ));
 
 //Draw calls here
@@ -2151,7 +2236,7 @@ All of them are written at once rather than one at a time, because a partial set
 
 **Buffer class** push descriptors (a constant buffer, a byte address or structured buffer, or an acceleration structure) are root descriptors on D3D12: one raw GPU virtual address, costing 2 of a root signature's 64 DWORDs each, which is why at most `OXC3_MAX_PUSH_DESCRIPTORS` can be recorded. Vulkan writes buffer or acceleration-structure descriptors through its native or emulated path. On D3D12 a pipeline layout's root parameters come in the order push constants, push descriptors, then the binding tables, so what changes per draw or dispatch lands in the first 13 DWORDs, the ones drivers keep in fast memory. A push binding is a single descriptor, so an array binding is refused when the layout is created: a root descriptor can't be one, and the work op writes exactly one descriptor per binding.
 
-**Textures** can be pushed too, but not as a root descriptor, because an address has nowhere to carry a format, a mip range or a swizzle. D3D12 gives the binding a single entry descriptor table instead and fills it at the work op; Vulkan writes an image descriptor through its native or emulated push path. That table needs a shader visible slot, and it has to come from a heap the CALLER put in play: a heap the runtime picked itself would need a `SetDescriptorHeaps` behind the caller's back, and that switch is heavy (it can drain the GPU on NV), which is the entire reason heap binds are explicit. So a heap carries a ring of its own for them, sized by `DescriptorHeapInfo::maxPushDescriptors`:
+**Textures** can be pushed too, but not as a root descriptor, because an address has nowhere to carry a format, a mip range or a swizzle. D3D12 gives the binding a single entry descriptor table instead and fills it at the work op; Vulkan writes an image descriptor through its native or emulated push path. That table needs a shader visible slot, and it has to come from a heap the CALLER put in play: a heap the runtime picked itself would need a `SetDescriptorHeaps` behind the caller's back, and that switch is heavy (it can drain the GPU on some drivers), which is the entire reason heap binds are explicit. So a heap carries a ring of its own for them, sized by `DescriptorHeapInfo::maxPushDescriptors`:
 
 - The slot comes from the bound DescriptorHeap (`bindDescriptorHeap`), or, only when the pipeline layout uses the runtime bindless set, from the device's own heap, since that pipeline binds the device heap for itself either way and the push adds no switch. Anything else is refused at the work op; there is no silent fallback.
 - `maxPushDescriptors` is **per frame in flight**, and every emission takes fresh slots rather than reusing them, because the earlier ones stay live until that frame retires. Size it for a frame's worth of texture pushes, not for a single bind. The device's own heap reserves `OXC3_MAX_PUSH_DESCRIPTORS * 64`. Exhausting it mid frame logs an error and wraps.
@@ -2196,6 +2281,8 @@ Vulkan emulates pushes when `PerformantPushDescriptor` is unavailable or disable
 
 Are used to force update TLAS and BLAS respectively. This is useful when the TLAS/BLAS is entirely GPU generated with compute and thus, it needs to be issued on the GPU (not CPU). The CPU generated one only works if GPU buffers were filled previous frame or if the CPU does. For more complex scenarios, auto update should be turned off when BLAS/TLAS is generated and manual updates should be done.
 
+The command list keeps a BLAS alive from the moment its build is recorded, and the build counts in the submit budget (see `GraphicsDeviceRef_submitBudget`) until a submit runs it or the list is cleared or freed.
+
 ### RayPipeline feature
 
 #### dispatchRaysExt
@@ -2215,40 +2302,40 @@ One dispatch launches at most 64 Mi rays (width * height * depth), on every devi
 A scope is the replacement of the "transition" command. The scope makes sure all resources are in the right state for the commands that follow and it collects transitions from any other commands in the scope. It also makes sure to signal the api that the resources referenced are still in flight and shouldn't be deleted. When a scope is exited, it will undo the sets of temporary command states (though under the hood the api's command list is allowed to maintain these states to reduce api overhead). Scopes allow the implementation to figure out more clearly what areas of the command list are important together, and as such it can use them to determine dependencies between them and/or optimize unnecessary calls. It also allows the recorder to optimally record them in separate threads (if supported) since each scope doesn't maintain a global state. There can only be one scope active at a time: nesting scopes is unsupported.
 
 ```C
-startScope		//Transitions resources
+startScope      //Transitions resources
 
-    addMarkerDebugExt
-    startRegionDebugExt (starts deb region, push)
-        endRegionDebugExt (end deb region, pop: req for each startRegionDebugExt)
+	addMarkerDebugExt
+	startRegionDebugExt (starts deb region, push)
+		endRegionDebugExt (end deb region, pop: req for each startRegionDebugExt)
 
-	clearImages								//Keeps scope alive
-    copyImageRegions						//Keeps scope alive
-    copyBufferRegions						//Keeps scope alive
+	clearImages                             //Keeps scope alive
+	copyImageRegions                        //Keeps scope alive
+	copyBufferRegions                       //Keeps scope alive
 	setGraphicsPipeline
-    setComputePipeline
-    	dispatch(Indirect)					//Keeps scope alive
+	setComputePipeline
+		dispatch(Indirect)                  //Keeps scope alive
 
 	//Update RTASes not allowed within startRenderExt
-	updateBLASExt							//Keeps scope alive
-	updateTLASExt							//Keeps scope alive
+	updateBLASExt                           //Keeps scope alive
+	updateTLASExt                           //Keeps scope alive
 
-    setRaytracingPipelineExt
-    	dispatchRaysExt						//Keeps scope alive
+	setRaytracingPipelineExt
+		dispatchRaysExt                     //Keeps scope alive
 
-    startRenderExt							//Keeps scope alive if any attachment uses a Clear load
-        setPrimitiveBuffers
-        setViewport/Scissor
-        setBlendConstants
-        setStencil
-        draw(Indirect(Count))				//Keeps scope alive
-            requires:
-                setGraphicsPipeline
-                setViewport/Scissor
-                probably setPrimitiveBuffers
-                optional setBlendConstants & setStencil
-        endRenderExt (required for each startRender)
+	startRenderExt                          //Keeps scope alive if any attachment uses a Clear load
+		setPrimitiveBuffers
+		setViewport/Scissor
+		setBlendConstants
+		setStencil
+		draw(Indirect(Count))               //Keeps scope alive
+			requires:
+				setGraphicsPipeline
+				setViewport/Scissor
+				probably setPrimitiveBuffers
+				optional setBlendConstants & setStencil
+		endRenderExt (required for each startRender)
 
-    endScope
+	endScope
 ```
 
 Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed.
@@ -2285,7 +2372,7 @@ For raytracing shaders, EPipelineStage_RtStart can safely be used, as all RT sha
 
 Transition transitions[] = {
 	(Transition) {
-		.resource = swapchain,				//See "Swapchain" or "RenderTexture"
+		.resource = swapchain,              //See "Swapchain" or "RenderTexture"
 		.range = (ImageRange) { 0 },
 		.stage = EPipelineStage_Compute,
 		.isWrite = true
@@ -2295,7 +2382,10 @@ Transition transitions[] = {
 ListTransition transitionArr = (ListTransition) { 0 };
 gotoIfError3(clean, ListTransition_createRefConst(transitions, 1, &transitionArr, e_rr));
 
-gotoIfError3(clean, CommandListRef_startScope(commandList, transitionArr, 0 /* id */, (ListCommandScopeDependency) { 0 } /* deps */, e_rr));
+gotoIfError3(clean, CommandListRef_startScope(
+	commandList, transitionArr, 0 /* id */, (ListCommandScopeDependency) { 0 } /* deps */, e_rr
+));
+
 //TODO: Bind compute shader(s) and dispatch
 gotoIfError3(clean, CommandListRef_endScope(commandList, e_rr));
 ```

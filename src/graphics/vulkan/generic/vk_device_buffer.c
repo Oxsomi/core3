@@ -377,7 +377,7 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 			allocRange += bufferj.endRange - bufferj.startRange;
 		}
 
-		device->pendingBytes += allocRange;
+		device->recordedBytes += allocRange;
 
 		gotoIfError3(clean, ListVkBufferCopy_resize(&deviceExt->bufferCopies, buffer->pendingChanges.length, alloc, e_rr));
 
@@ -647,7 +647,7 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 	if(!GraphicsDevice_isInFlight(device, pending) && RefPtr_inc(pending))
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
 
-	if (device->pendingBytes >= device->flushThreshold)
+	if (device->recordedBytes >= device->flushThreshold)
 		gotoIfError3(clean, VkGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 clean:

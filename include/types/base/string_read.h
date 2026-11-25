@@ -115,6 +115,11 @@ Bool CharString_parseOct(CharString s, U64 *result);
 Bool CharString_parseBin(CharString s, U64 *result);
 Bool CharString_parseU64(const CharString s, U64 *result);
 
+//1 or true is on, 0 or false is off, with true and false in any case. Anything else, an empty string too, is rejected.
+//Doesn't allocate, so it is usable below the allocator. Leaves the output unchanged on failure.
+
+Bool CharString_parseBool(CharString s, Bool *result);
+
 #define CharString_matchesPattern(testFunc, ...)                                \
 																				\
 	U64 strl = CharString_length(s);                                            \

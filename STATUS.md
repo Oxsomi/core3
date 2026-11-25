@@ -3,7 +3,7 @@
 Honest, per-feature maturity so nobody designs against something that doesn't exist yet.
 Legend: ✅ implemented + tested · 🟡 implemented, caveats · 🚧 in progress · 📄 spec/design only · ❌ not planned near-term
 
-Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the feature.
+Last updated: 2026-11-16 (v3.2.108). Update this table in the same PR as the feature.
 
 ## Core (types_*)
 
@@ -54,6 +54,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | --- | --- | --- | --- | --- | --- |
 | Platform init / CPU topology | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Tracked allocator + leak report | ✅ | ✅ | ✅ | ✅ | ✅ (aligned_alloc, wasm max_align_t is 8) |
+| Guard allocator (`OXC3_GUARD_ALLOC`, Debug) | ✅ | ✅ | ✅ | ✅ | ❌ no page protection |
 | Sandboxed file IO + FileStream | ✅ | ✅ | ✅ | ✅ (assets read-only via AAsset) | 🟡 read-only, NODERAWFS |
 | Virtual FS (embedded oiCA) | ✅ | ✅ | ✅ | ✅ (apk `section_*` workaround) | ✅ (packaged oiCA) |
 | Window + monitors | ✅ | 🟡 Wayland only (no X11) | ❌ yet | ✅ | 🟡 canvas per window, CPU blit only |
@@ -67,6 +68,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | Feature | Vulkan | D3D12 | Notes |
 | --- | --- | --- | --- |
 | Instance/device/swapchain | ✅ | ✅ | Side-by-side APIs via dynamic linking (desktop) |
+| Device loss report | 🟡 | ✅ | D3D12 reports through DRED; the Vulkan device fault query has not run on hardware yet |
 | Capability exclusions | ✅ | ✅ | Query masks and OXC3_DISABLE_CAPABILITIES; dependencies and experimental subsets stay consistent |
 | Virtual command lists + auto transitions | ✅ | ✅ | API-independent recorder (unit tests wanted) |
 | Buffers/textures + suballocation | ✅ | ✅ | |

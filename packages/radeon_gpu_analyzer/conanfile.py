@@ -69,13 +69,22 @@ class radeon_gpu_analyzer(ConanFile):
 
 	def source(self):
 
-		# Clone into an explicitly named subfolder so git.folder can't end up pointing at a non-repo (conan's implicit
-		# clone-target name is derived from the URL, which is brittle if the URL ever changes or gets a trailing slash).
+		# Only the pinned commit, shallow, with git-lfs's smudge off: a plain clone fetches the whole history and every
+		# vendored compiler, well over a gigabyte, where OxC3 uses one file per platform.
 
-		git = Git(self)
-		git.clone(url=self.conan_data["sources"][self.version]["url"], target="radeon_gpu_analyzer")
-		git.folder = "radeon_gpu_analyzer"
-		git.checkout(self.conan_data["sources"][self.version]["checkout"])
+		sources = self.conan_data["sources"][self.version]
+		git = Git(self, folder="radeon_gpu_analyzer")
+
+		smudge = os.environ.get("GIT_LFS_SKIP_SMUDGE")
+		os.environ["GIT_LFS_SKIP_SMUDGE"] = "1"
+
+		try:
+			git.fetch_commit(url=sources["url"], commit=sources["checkout"])
+		finally:
+			if smudge is None:
+				del os.environ["GIT_LFS_SKIP_SMUDGE"]
+			else:
+				os.environ["GIT_LFS_SKIP_SMUDGE"] = smudge
 
 		# The compilers are git-lfs blobs; without git-lfs the checkout silently contains pointer files and the
 		# tools are useless, so pull them explicitly and fail loud.

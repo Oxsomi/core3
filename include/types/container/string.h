@@ -53,6 +53,9 @@ static inline Bool ListCharString_sortInsensitive(ListCharString list) {
 
 void CharString_free(CharString *str, const Allocator *alloc);
 
+//Makes an owned string's allocation read only or writable again, see Buffer_protectDbg. A ref does nothing.
+void CharString_protectDbg(const CharString str, const Allocator *alloc, EGuardAccess access);
+
 Bool CharString_create(C8 c, U64 size, const Allocator *alloc, CharString *result, Error *e_rr);
 Bool CharString_createCopy(const CharString str, const Allocator *alloc, CharString *result, Error *e_rr);
 

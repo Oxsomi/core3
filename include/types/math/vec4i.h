@@ -35,6 +35,11 @@ static inline I32 I32_truncateF32(F32 value) {
 
 BUFFER_OP_IMPL(I32x4)
 
+//The compares give 1 or 0 per lane, and their Mask forms all ones or zero.
+//I32x4_selectMask(mask, a, b) takes a where the mask is all ones and b where it is zero, and needs every lane to be one of
+// the two, since a backend may blend by the top bit of each byte only.
+//I32x4_fromF32x4Unsigned truncates a lane in (-1, 2^32) toward zero to its U32 bits; any other lane is unspecified.
+
 #if _SIMD == SIMD_SSE
 	#define VEC4I_SSE_GUARD
 	#include "types/math/vec4i_sse.inc.h"
@@ -129,13 +134,13 @@ static inline I32x4 I32x4_pow2(I32x4 a) { return I32x4_mul(a, a); }
 static inline I32x4 I32x4_mod(I32x4 v, I32x4 d) {
 
 	//Multiples of -1 have zero remainder; zero the dividend to keep I32_MIN / -1 representable.
-	v = I32x4_mul(v, I32x4_neq(d, I32x4_negOne()));
+	v = I32x4_and(v, I32x4_neqMask(d, I32x4_negOne()));
 
 	const I32x4 zero = I32x4_zero();
 	const I32x4 r = I32x4_sub(v, I32x4_mul(I32x4_div(v, d), d));
-	const I32x4 adjust = I32x4_and(I32x4_neq(r, zero), I32x4_lt(I32x4_xor(r, d), zero));
+	const I32x4 adjust = I32x4_and(I32x4_neqMask(r, zero), I32x4_ltMask(I32x4_xor(r, d), zero));
 
-	return I32x4_add(r, I32x4_mul(adjust, d));
+	return I32x4_add(r, I32x4_and(adjust, d));
 }
 
 static inline I32x4 I32x4_clamp(I32x4 a, I32x4 mi, I32x4 ma) { return I32x4_max(mi, I32x4_min(ma, a)); }
@@ -143,7 +148,7 @@ static inline I32x4 I32x4_clamp(I32x4 a, I32x4 mi, I32x4 ma) { return I32x4_max(
 //Zero has no sign here either, and abs is the difference rather than a multiply by one.
 
 static inline I32x4 I32x4_sign(I32x4 v) {
-	return I32x4_sub(I32x4_gt(v, I32x4_zero()), I32x4_lt(v, I32x4_zero()));
+	return I32x4_sub(I32x4_ltMask(v, I32x4_zero()), I32x4_gtMask(v, I32x4_zero()));
 }
 
 static inline I32x4 I32x4_abs(I32x4 v) { return I32x4_max(v, I32x4_sub(I32x4_zero(), v)); }
@@ -155,6 +160,12 @@ static inline Bool I32x4_any(I32x4 a) { return I32x4_reduce(I32x4_neq(a, I32x4_z
 
 static inline Bool I32x4_eq4(I32x4 a, I32x4 b) { return I32x4_all(I32x4_eq(a, b)); }
 static inline Bool I32x4_neq4(I32x4 a, I32x4 b) { return !I32x4_eq4(a, b); }
+
+//a where cond is nonzero and b where it is zero, a bitwise blend like F32x4_select.
+
+static inline I32x4 I32x4_select(I32x4 cond, I32x4 a, I32x4 b) {
+	return I32x4_selectMask(I32x4_eqMask(cond, I32x4_zero()), b, a);
+}
 
 //Generic helper functions
 //Adapted from https://stackoverflow.com/questions/17610696/shift-a-m128i-of-n-bits

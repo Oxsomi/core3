@@ -22,14 +22,12 @@
 //
 //Narrow float and normal packing, for the places a value has to survive a trip through storage it does not fit:
 // a ray payload, a G-buffer texel, an accumulator.
-//Everything here is plain 32-bit integer math,
-// so none of it needs 16BitTypes and all of it works on any shader model this compiler targets.
+//Everything here is plain 32-bit math, so none of it needs 16BitTypes.
 //
-//Rounding is ROUND-TO-NEAREST-EVEN throughout,
-// done by biasing the discarded bits before the shift so a carry ripples into the exponent for free.
-//That matters more than it sounds:
-// a truncating pack of a running mean drifts,
-// because what rounds away is the small corrections while the rare large ones still land.
+//packF21 and packF21x3 round to nearest even, since a truncating pack of a running mean drifts: what rounds away is the
+// small corrections while the rare large ones still land.
+//The oct and normal packers use round(), also to even. packUnorm4x8, packRGB10A2 and packRGB9E5 round a tie up, and
+// packF16 and packF16x2 take the GPU's own rounding.
 
 #pragma once
 #include "@types.hlsli"
@@ -39,6 +37,7 @@
 //Upcast/downcast without 16BitTypes:
 // f32tof16/f16tof32 are U32-in, U32-out intrinsics, so the half only ever exists as bits.
 //Use these when a struct field must stay a U32.
+//f32tof16 rounds as the GPU does: U32_packF16x2 states how far that strays from round to nearest.
 
 F32 unpackF16(U32 v)            { return f16tof32(v & 0xFFFF); }
 U32 packF16(F32 v)              { return f32tof16(v); }
@@ -157,12 +156,55 @@ F32x3 unpackF21x3(U32x2 v) {
 	);
 }
 
+//A packF21 that rounds up with a probability equal to the dropped fraction, from the top bits of the caller's random word, so
+// an accumulator does not drift. Mirrors U32_packUF21Stochastic bit for bit, which states the rule.
+
+U32 packF21Stochastic(F32 v, U32 bits) {
+
+	const U32 u = asuint(v);
+
+	if(u >> 31)
+		return 0;
+
+	const U32 exponent = (u >> 23) & 0xFF, mantissa = u & 0x7FFFFF;
+
+	if(exponent == 255)
+		return (F21_EXP_MAX << F21_MANT) | (mantissa ? (mantissa >> F21_DROP) | (1u << (F21_MANT - 1)) : 0);
+
+	const I32 e = asint(exponent) - asint(127 - F21_BIAS);
+
+	if(e <= 0) {
+
+		const U32 shift = asuint(asint(F21_DROP + 1) - e);
+
+		if(shift > 31)
+			return 0;
+
+		const U32 significand = mantissa | 0x800000;
+		const U32 discarded = significand & ((1u << shift) - 1);
+
+		return (significand >> shift) + U32((bits >> (32 - shift)) < discarded);
+	}
+
+	if(e >= asint(F21_EXP_MAX))
+		return F21_EXP_MAX << F21_MANT;
+
+	const U32 discarded = mantissa & ((1u << F21_DROP) - 1);
+	return (asuint(e) << F21_MANT) + (mantissa >> F21_DROP) + U32((bits >> (32 - F21_DROP)) < discarded);
+}
+
+U32x2 packF21x3Stochastic(F32x3 v, U32x3 bits) {
+	const U32 x = packF21Stochastic(v.r, bits.x), y = packF21Stochastic(v.g, bits.y), z = packF21Stochastic(v.b, bits.z);
+	return U32x2(x | (y << 21), (y >> 11) | (z << 10));
+}
+
 //---------------------------------------------------------------- RGB9E5
 
 //DXGI_FORMAT_R9G9B9E5_SHAREDEXP:
 // three 9-bit mantissas over one 5-bit exponent. 32 bits for an HDR triple whose channels are within a few stops of
 // each other, emission, irradiance, a probe.
 //Channels far apart lose the dim ones, since they all pay for the brightest one's exponent.
+//The powers of two are built from their exponent bits, as exp2 is not exact on every GPU.
 
 static const F32 rgb9e5Max = (511.0 / 512) * 65536;      //((2^9-1)/2^9) * 2^(31-15)
 
@@ -172,9 +214,10 @@ U32 packRGB9E5(F32x3 v) {
 
 	const F32 maxC = max(v.r, max(v.g, v.b));
 
-	I32 e = maxC > 0 ? max((I32) floor(log2(maxC)) + 1, -15) : -15;
+	//log2(0) is undefined on SPIR-V, so maxC is lifted first, and the max on e holds -15 if a GPU's log2 lands below -16.
+	I32 e = (I32) max(floor(log2(max(maxC, 1.0 / 65536))) + 1, -15);
 
-	F32 denom = exp2((F32)(e - 9));
+	F32 denom = asfloat((U32) (e - 9 + 127) << 23);
 
 	//A mantissa that rounds up to 2^9 needs one more exponent step, so re-derive once
 	if((I32) floor(maxC / denom + 0.5) >= 512) {
@@ -184,11 +227,11 @@ U32 packRGB9E5(F32x3 v) {
 
 	const U32x3 m = (U32x3) floor(v / denom + 0.5.xxx);
 
-	return m.r | (m.g << 9) | (m.b << 18) | ((U32)(e + 15) << 27);
+	return m.r | (m.g << 9) | (m.b << 18) | ((U32) (e + 15) << 27);
 }
 
 F32x3 unpackRGB9E5(U32 p) {
-	const F32 scale = exp2((F32)((I32)(p >> 27) - 15 - 9));
+	const F32 scale = asfloat(((p >> 27) + (127 - 15 - 9)) << 23);
 	return F32x3(p & 0x1FF, (p >> 9) & 0x1FF, (p >> 18) & 0x1FF) * scale;
 }
 
@@ -206,26 +249,30 @@ F32x4 unpackRGB10A2(U32 p) {
 	return F32x4((p.xxxx >> U32x4(0, 10, 20, 30)) & U32x4(0x3FF, 0x3FF, 0x3FF, 3)) / F32x4(1023, 1023, 1023, 3);
 }
 
-//---------------------------------------------------------------- oct18
+//---------------------------------------------------------------- octahedral
 
-//A unit vector as an 18 bit octahedral in the low 18 bits, 9 an axis, the top 14 left to the caller.
-//Mirrors U32_packOct18 in types/math/pack.h, which is what writes the per triangle word a mesh reader emits:
-// the geometric normal a hit loads instead of three positions and a cross product, with the triangle's material
-// index above it. About a third of a degree, uniform over the sphere, which is plenty for deciding which side of a
-// surface a ray is on.
+//A unit vector as two octahedral axes, packed as snorm of `scale` steps biased by `bias`, with everything above the two
+// fields left to the caller. Mirrors U32_packOct and F32x4_unpackOct*.
+//An axis that comes out NaN (n zero, infinite or NaN) is taken as zero, so such a direction packs as +z on every API,
+// where clamp alone gives a NaN the lower bound on one and leaves it undefined on another.
+//Snorm is symmetric on purpose: -1, 0 and 1 all land exactly, so an axis aligned direction survives untouched.
 
-U32 packOct18(F32x3 n) {
-
+F32x2 octAxes(F32x3 n) {
 	precise F32x2 p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
 	const F32x2 e = n.z >= 0 ? p : (1.xx - abs(p.yx)) * select(p >= 0, 1.xx, (-1).xx);
-	const U32x2 q = U32x2((I32x2) round(clamp(e, -1, 1) * 255) + 256);
-
-	return q.x | (q.y << 9);
+	return select(isnan(e), 0.xx, clamp(e, -1, 1));
 }
 
-F32x3 unpackOct18(U32 v) {
+U32 packOct(F32x3 n, F32 scale, I32 bias, U32 bits) {
+	const U32x2 q = U32x2((I32x2) round(octAxes(n) * scale) + bias);
+	return q.x | (q.y << bits);
+}
 
-	const F32x2 e = F32x2(I32x2(v & 0x1FF, (v >> 9) & 0x1FF) - 256) / 255;
+//The axes unbiased and scaled back, with z the rest of the L1 norm and x and y unfolded where z is negative, normalized.
+
+F32x3 unpackOct(I32x2 fields, I32 bias, F32 scale) {
+
+	const F32x2 e = F32x2(fields - bias) / scale;
 	F32x3 n = F32x3(e, 1 - abs(e.x) - abs(e.y));
 
 	if(n.z < 0)
@@ -234,35 +281,38 @@ F32x3 unpackOct18(U32 v) {
 	return normalize(n);
 }
 
-//---------------------------------------------------------------- oct32
+//oct12: worst case 3.9 degrees.
 
-//A unit vector as two snorm16 octahedral axes, x | y<<16, each biased by 32768. Mirrors U32_packOct32 in
-// types/math/pack.h, which is what a mesh reader packs its shading normals with. About 0.005 degrees.
+U32 packOct12(F32x3 n)          { return packOct(n, 31, 32, 6); }
+F32x3 unpackOct12(U32 v)        { return unpackOct(I32x2(v & 0x3F, (v >> 6) & 0x3F), 32, 31); }
 
-U32 packOct32(F32x3 n) {
+//oct18: the top 14 bits are left to the caller.
+//It is the geometric normal a hit loads instead of three positions and a cross product, which only has to decide which
+// side of a surface a ray is on. Worst case 0.48 degrees.
 
-	precise F32x2 p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
-	const F32x2 e = n.z >= 0 ? p : (1.xx - abs(p.yx)) * select(p >= 0, 1.xx, (-1).xx);
-	const U32x2 q = U32x2((I32x2) round(clamp(e, -1, 1) * 32767) + 32768);
+U32 packOct18(F32x3 n)          { return packOct(n, 255, 256, 9); }
+F32x3 unpackOct18(U32 v)        { return unpackOct(I32x2(v & 0x1FF, (v >> 9) & 0x1FF), 256, 255); }
 
-	return q.x | (q.y << 16);
-}
+//oct32: two snorm16 axes, x | y<<16, each biased by 32768. About 0.005 degrees.
 
-F32x3 unpackOct32(U32 v) {
+U32 packOct32(F32x3 n)          { return packOct(n, 32767, 32768, 16); }
+F32x3 unpackOct32(U32 v)        { return unpackOct(I32x2(v & 0xFFFF, v >> 16), 32768, 32767); }
 
-	const F32x2 e = F32x2(I32x2(v & 0xFFFF, v >> 16) - 32768) / 32767;
-	F32x3 n = F32x3(e, 1 - abs(e.x) - abs(e.y));
+//oct unorm16: the axes of oct32 as two floats in [0, 1] for an R16G16_UNORM target, whose conversion quantizes them.
+//The map puts e = 0 on 32768 / 65535, so zero stays exact and the stored fields are oct32's to within 1.
+//The decode rounds what a load of the texel returns back onto the fields. Mirrors F32x4_packOctUnorm16.
 
-	if(n.z < 0)
-		n.xy = (1.xx - abs(n.yx)) * select(n.xy >= 0, 1.xx, (-1).xx);
+F32x2 packOctUnorm16(F32x3 n)   { return octAxes(n) * 0.499992371 + 0.500007629; }
 
-	return normalize(n);
+F32x3 unpackOctUnorm16(F32x2 v) {
+	const I32x2 fields = (I32x2) round(v * 65535);
+	return unpackOct(fields, 32768, 32767);
 }
 
 //---------------------------------------------------------------- normals
 
 //17 bits:
-// 8:8 for x/y plus one sign bit for the reconstructed z. Coarse for SHADING, roughly a degree,
+// 8:8 for x/y plus one sign bit for the reconstructed z. Coarse for SHADING, up to 6 degrees near the equator,
 // but exact enough for what a geometric normal is used for, which is deciding which side of a surface a ray starts on.
 //Prefer octahedral for a shading normal at the same bit count.
 

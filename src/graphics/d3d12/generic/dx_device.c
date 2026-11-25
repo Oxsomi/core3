@@ -49,9 +49,7 @@
 #include "types/base/constants.h"
 #include "types/container/string_unicode.h"
 
-#ifdef _HAS_NV_API
-	#include <nvapi.h>
-#endif
+#include <nvapi.h>
 
 void onDebugReport(
 	D3D12_MESSAGE_CATEGORY category,
@@ -106,39 +104,35 @@ void onDebugReport(
 	}
 }
 
-#ifdef _HAS_NV_API
+void onDebugReportNv(
+	void *pUserData,
+	NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY severity,
+	const char *messageCode,
+	const char *message,
+	const char *messageDetails
+) {
 
-	void onDebugReportNv(
-		void *pUserData,
-		NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY severity,
-		const char *messageCode,
-		const char *message,
-		const char *messageDetails
-	) {
+	GraphicsInstance *instance = (GraphicsInstance*) pUserData;
 
-		GraphicsInstance *instance = (GraphicsInstance*) pUserData;
+	if(instance) {
 
-		if(instance) {
+		if(severity == NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR)
+			AtomicI64_inc(&instance->validationErrors);
 
-			if(severity == NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR)
-				AtomicI64_inc(&instance->validationErrors);
-
-			else AtomicI64_inc(&instance->validationWarnings);
-		}
-
-		switch(severity) {
-
-			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR:
-				Log_errorLnx("NVAPI D3D12 Error %s (%s): %s", messageCode, message, messageDetails);
-				break;
-
-			default:
-				Log_warnLnx("NVAPI D3D12 Warning %s (%s): %s", messageCode, message, messageDetails);
-				break;
-		}
+		else AtomicI64_inc(&instance->validationWarnings);
 	}
 
-#endif
+	switch(severity) {
+
+		case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR:
+			Log_errorLnx("NVAPI D3D12 Error %s (%s): %s", messageCode, message, messageDetails);
+			break;
+
+		default:
+			Log_warnLnx("NVAPI D3D12 Warning %s (%s): %s", messageCode, message, messageDetails);
+			break;
+	}
+}
 
 TListImpl(DxCommandAllocator);
 TListNamedImpl(ListID3D12Fence);
@@ -227,23 +221,70 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 
 	dxVerbose("D3D12: creating the device");
 
-	if(device->info.capabilities.flags.featuresExt & EDxGraphicsFeatures_IndependentDevices)
-	{
-		gotoIfError3(clean, dxCheck(instanceExt->deviceFactoryNoSingleton->lpVtbl->CreateDevice(
-			instanceExt->deviceFactoryNoSingleton,
-			(IUnknown*)deviceExt->adapter4, D3D_FEATURE_LEVEL_11_0,
-			&IID_ID3D12Device10, (void**) &deviceExt->device
-		), e_rr));
+	//AMD's shader intrinsics only run on a device AGS created, so a device that claims the shader clock is made there.
+	//Where AGS can't make one that has it, the device is made as any other and gives up the claim below.
+
+	const EGraphicsFeatures2 clockFeatures =
+		(EGraphicsFeatures2)(EGraphicsFeatures2_ShaderClockSubgroup | EGraphicsFeatures2_ShaderClockDevice);
+
+	if (
+		(device->info.capabilities.flags.features2 & clockFeatures) &&
+		device->info.vendor == EGraphicsVendorId_AMD && (instanceExt->flags & EDxGraphicsInstanceFlags_HasAMDAgs)
+	) {
+
+		dxVerbose("D3D12: creating the device through AGS");
+
+		Bool agsClock = false;
+
+		deviceExt->agsDevice = DxVendorExtension_createAgsDevice(
+			instanceExt->agsContext, (IDXGIAdapter*) deviceExt->adapter4, &deviceExt->device, &agsClock
+		);
+
+		if (deviceExt->agsDevice && !agsClock) {
+			DxVendorExtension_destroyAgsDevice(instanceExt->agsContext, deviceExt->device);
+			deviceExt->device = NULL;
+			deviceExt->agsDevice = false;
+		}
 	}
 
-	else gotoIfError3(clean, dxCheck(
-		instanceExt->deviceFactorySingleton->lpVtbl->CreateDevice(
-			instanceExt->deviceFactorySingleton,
-			(IUnknown*)deviceExt->adapter4, D3D_FEATURE_LEVEL_11_0,
-			&IID_ID3D12Device10, (void**) &deviceExt->device
-		),
-		e_rr
-	));
+	if (!deviceExt->device) {
+
+		if(device->info.capabilities.flags.featuresExt & EDxGraphicsFeatures_IndependentDevices)
+		{
+			gotoIfError3(clean, dxCheck(instanceExt->deviceFactoryNoSingleton->lpVtbl->CreateDevice(
+				instanceExt->deviceFactoryNoSingleton,
+				(IUnknown*)deviceExt->adapter4, D3D_FEATURE_LEVEL_11_0,
+				&IID_ID3D12Device10, (void**) &deviceExt->device
+			), e_rr));
+		}
+
+		else gotoIfError3(clean, dxCheck(
+			instanceExt->deviceFactorySingleton->lpVtbl->CreateDevice(
+				instanceExt->deviceFactorySingleton,
+				(IUnknown*)deviceExt->adapter4, D3D_FEATURE_LEVEL_11_0,
+				&IID_ID3D12Device10, (void**) &deviceExt->device
+			),
+			e_rr
+		));
+	}
+
+	//The reserved UAV every root signature of this device holds, for the vendor path that claimed the clock.
+	//NVIDIA's state objects take the slot from the device, which gives the claim up if it can't be set.
+
+	if(deviceExt->agsDevice)
+		deviceExt->vendorUavSpace = DX_AMD_INTRINSICS_SPACE;
+
+	else if (
+		device->info.vendor == EGraphicsVendorId_NV &&
+		(device->info.capabilities.flags.features2 & EGraphicsFeatures2_ShaderClockDevice) &&
+		DxVendorExtension_setNvDeviceSlot(deviceExt->device)
+	)
+		deviceExt->vendorUavSpace = DX_NV_EXTENSION_SPACE;
+
+	else {
+		device->info.capabilities.flags.features2 &= ~clockFeatures;
+		device->info.capabilities.experimentalFeatures2 &= ~clockFeatures;
+	}
 
 	dxVerbose("D3D12: querying the device configuration");
 
@@ -352,35 +393,31 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 			), e_rr));
 		}
 
-		#ifdef _HAS_NV_API
+		//Nv specific initialization
 
-			//Nv specific initialization
+		if(isNv) {
 
-			if(isNv) {
+			//Enable RT validation
 
-				//Enable RT validation
+			if(device->info.capabilities.flags.features & EGraphicsFeatures_RayValidation) {
 
-				if(device->info.capabilities.flags.features & EGraphicsFeatures_RayValidation) {
+				NvAPI_D3D12_EnableRaytracingValidation(
+					(ID3D12Device5*)deviceExt->device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE
+				);
 
-					NvAPI_D3D12_EnableRaytracingValidation(
-						(ID3D12Device5*)deviceExt->device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE
-					);
+				void *handle = NULL;
+				NvAPI_Status status = NvAPI_D3D12_RegisterRaytracingValidationMessageCallback(
+					(ID3D12Device5*)deviceExt->device, onDebugReportNv,
+					(GraphicsInstance*) instance,        //Outlives the device, so the context stays valid
+					&handle
+				);
 
-					void *handle = NULL;
-					NvAPI_Status status = NvAPI_D3D12_RegisterRaytracingValidationMessageCallback(
-						(ID3D12Device5*)deviceExt->device, onDebugReportNv,
-						(GraphicsInstance*) instance,        //Outlives the device, so the context stays valid
-						&handle
-					);
-
-					if(status != NVAPI_OK)
-						retError(clean, Error_invalidState(
-							0, "NvAPI_D3D12_RegisterRaytracingValidationMessageCallback couldn't be called"
-						));
-				}
+				if(status != NVAPI_OK)
+					retError(clean, Error_invalidState(
+						0, "NvAPI_D3D12_RegisterRaytracingValidationMessageCallback couldn't be called"
+					));
 			}
-
-		#endif
+		}
 	}
 
 	dxVerbose("D3D12: creating the command queues");
@@ -738,7 +775,10 @@ void DX_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		if(deviceExt->pipelineLibrary)
 			deviceExt->pipelineLibrary->lpVtbl->Release(deviceExt->pipelineLibrary);
 
-		deviceExt->device->lpVtbl->Release(deviceExt->device);
+		if(deviceExt->agsDevice)
+			DxVendorExtension_destroyAgsDevice(GraphicsInstance_ext(instance, Dx)->agsContext, deviceExt->device);
+
+		else deviceExt->device->lpVtbl->Release(deviceExt->device);
 	}
 
 	Buffer_free(&deviceExt->pipelineLibraryData, alloc);
@@ -874,31 +914,55 @@ clean:
 	return s_uccess;
 }
 
-//Names an allocation DRED reports through the device's resource registry, by its object rather than a name, since
-// objects are only named on a debug device. What the registry cannot name is reported by DRED's own name and type.
+static const C8 *DxGraphicsDevice_reasonName(HRESULT reason) {
+	switch(reason) {
+		case DXGI_ERROR_DEVICE_HUNG:                return "DXGI_ERROR_DEVICE_HUNG";
+		case DXGI_ERROR_DEVICE_REMOVED:             return "DXGI_ERROR_DEVICE_REMOVED";
+		case DXGI_ERROR_DEVICE_RESET:               return "DXGI_ERROR_DEVICE_RESET";
+		case DXGI_ERROR_DRIVER_INTERNAL_ERROR:      return "DXGI_ERROR_DRIVER_INTERNAL_ERROR";
+		case DXGI_ERROR_INVALID_CALL:               return "DXGI_ERROR_INVALID_CALL";
+		default:                                    return NULL;
+	}
+}
 
-static void DxGraphicsDevice_logDredNodes(
-	GraphicsDevice *device, const D3D12_DRED_ALLOCATION_NODE1 *node, const C8 *what, const Allocator *alloc
+//What DRED reports at a page fault, as the allocations around it: the objects by their pointer, which the device names
+// through its resource registry, and DRED's own name and type for what it cannot.
+
+static Bool DxGraphicsDevice_addDredNodes(
+	GraphicsDeviceLossReport *report, const D3D12_DRED_ALLOCATION_NODE1 *node, Bool freed, const Allocator *alloc
 ) {
 
 	for(U32 i = 0; node && i < 64; node = node->pNext, ++i) {
 
-		CharString str = CharString_createNull();
+		GraphicsLossAllocation allocation = (GraphicsLossAllocation) {
+			.freed = freed,
+			.apiType = (U32) node->AllocationType,
+			.object = (GraphicsLossObject) { .apiObject = (U64) (size_t) node->pObject }
+		};
 
-		if(GraphicsDevice_describeResource(device, 0, (U64) (size_t) node->pObject, &str, alloc, NULL))
-			Log_errorLnx("\t%s: %.*s", what, (int) CharString_length(str), str.ptr);
+		if(node->ObjectNameA && !CharString_createCopy(
+			CharString_createRefCStrConst(node->ObjectNameA), alloc, &allocation.apiName, NULL
+		))
+			return false;
 
-		else Log_errorLnx(
-			"\t%s: %s (DRED allocation type %" PRIu32 ")",
-			what, node->ObjectNameA ? node->ObjectNameA : "an object this device didn't register",
-			(U32) node->AllocationType
-		);
-
-		CharString_free(&str, alloc);
+		if(!ListGraphicsLossAllocation_pushBack(&report->allocations, allocation, alloc, NULL)) {
+			CharString_free(&allocation.apiName, alloc);
+			return false;
+		}
 	}
+
+	return true;
 }
 
-Bool DX_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef) {
+static void DxGraphicsDevice_dropAllocations(GraphicsDeviceLossReport *report, const Allocator *alloc) {
+
+	for(U64 i = 0; i < report->allocations.length; ++i)
+		CharString_free(&report->allocations.ptrNonConst[i].apiName, alloc);
+
+	ListGraphicsLossAllocation_free(&report->allocations, alloc);
+}
+
+Bool DX_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report) {
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
@@ -912,7 +976,9 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef) {
 	if(SUCCEEDED(reason))
 		return false;
 
-	Log_errorLnx("D3D12: device \"%s\" was removed, reason 0x%08" PRIX32, device->info.name, (U32) reason);
+	report->reasonCode = (U32) reason;
+	report->reasonName = DxGraphicsDevice_reasonName(reason);
+	report->fields |= EGraphicsLossFields_Reason;
 
 	if(!(device->info.capabilities.flags.features2 & EGraphicsFeatures2_DeviceFault))
 		return true;
@@ -921,55 +987,61 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef) {
 
 	if(FAILED(deviceExt->device->lpVtbl->QueryInterface(
 		deviceExt->device, &IID_ID3D12DeviceRemovedExtendedData2, (void**) &dred
-	))) {
-		Log_errorLnx("\tDRED isn't available, so nothing is known about what it faulted on");
+	)))
 		return true;
-	}
-
-	//HUNG is a timeout with nothing faulting, which is the case a budget prevents; a fault is a bug to find.
 
 	switch(dred->lpVtbl->GetDeviceState(dred)) {
-
-		case D3D12_DRED_DEVICE_STATE_HUNG:
-			Log_errorLnx("\tstate: hung (a timeout, nothing faulted)");
-			break;
-
-		case D3D12_DRED_DEVICE_STATE_FAULT:
-			Log_errorLnx("\tstate: fault");
-			break;
-
-		case D3D12_DRED_DEVICE_STATE_PAGEFAULT:
-			Log_errorLnx("\tstate: page fault");
-			break;
-
-		default:
-			Log_errorLnx("\tstate: unknown");
-			break;
+		case D3D12_DRED_DEVICE_STATE_HUNG:          report->state = EGraphicsLossState_Hung;        break;
+		case D3D12_DRED_DEVICE_STATE_FAULT:         report->state = EGraphicsLossState_Fault;       break;
+		case D3D12_DRED_DEVICE_STATE_PAGEFAULT:     report->state = EGraphicsLossState_PageFault;   break;
+		default:                                    report->state = EGraphicsLossState_Unknown;     break;
 	}
+
+	report->fields |= EGraphicsLossFields_State;
+
+	//A hang has no page fault to report; DRED answers with an empty output then, which is a known nothing.
 
 	D3D12_DRED_PAGE_FAULT_OUTPUT2 pageFault = (D3D12_DRED_PAGE_FAULT_OUTPUT2) { 0 };
 
-	if(SUCCEEDED(dred->lpVtbl->GetPageFaultAllocationOutput2(dred, &pageFault)) && pageFault.PageFaultVA) {
+	if(SUCCEEDED(dred->lpVtbl->GetPageFaultAllocationOutput2(dred, &pageFault))) {
 
-		CharString str = CharString_createNull();
+		Bool added = true;
 
-		if(GraphicsDevice_describeResource(device, pageFault.PageFaultVA, 0, &str, alloc, NULL))
-			Log_errorLnx("\tpage fault at 0x%" PRIx64 ", in %.*s",
-				(U64) pageFault.PageFaultVA, (int) CharString_length(str), str.ptr
-			);
+		if(pageFault.PageFaultVA) {
 
-		else Log_errorLnx("\tpage fault at 0x%" PRIx64, (U64) pageFault.PageFaultVA);
+			const GraphicsLossFault fault = (GraphicsLossFault) { .address = pageFault.PageFaultVA };
 
-		CharString_free(&str, alloc);
+			added =
+				ListGraphicsLossFault_pushBack(&report->faults, fault, alloc, NULL) &&
+				DxGraphicsDevice_addDredNodes(report, pageFault.pHeadExistingAllocationNode, false, alloc) &&
+				DxGraphicsDevice_addDredNodes(report, pageFault.pHeadRecentFreedAllocationNode, true, alloc);
+		}
 
-		DxGraphicsDevice_logDredNodes(device, pageFault.pHeadExistingAllocationNode, "allocation there", alloc);
-		DxGraphicsDevice_logDredNodes(device, pageFault.pHeadRecentFreedAllocationNode, "freed allocation there", alloc);
+		if(added)
+			report->fields |= EGraphicsLossFields_Faults | EGraphicsLossFields_Allocations;
+
+		else {
+			ListGraphicsLossFault_free(&report->faults, alloc);
+			DxGraphicsDevice_dropAllocations(report, alloc);
+		}
 	}
-
-	else Log_errorLnx("\tno page fault reported");
 
 	dred->lpVtbl->Release(dred);
 	return true;
+}
+
+Bool DX_WRAP_FUNC(GraphicsDeviceRef_simulateLoss)(GraphicsDeviceRef *deviceRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+	const DxGraphicsDevice *deviceExt = GraphicsDevice_ext(GraphicsDeviceRef_ptr(deviceRef), Dx);
+
+	if(!deviceExt || !deviceExt->device)
+		retError(clean, Error_invalidState(0, "D3D12GraphicsDeviceRef_simulateLoss() the device doesn't exist"));
+
+	deviceExt->device->lpVtbl->RemoveDevice(deviceExt->device);
+
+clean:
+	return s_uccess;
 }
 
 Bool DX_WRAP_FUNC(GraphicsDeviceRef_wait)(GraphicsDeviceRef *deviceRef, Error *e_rr) {
@@ -1085,6 +1157,13 @@ void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, DxCommandBuffer *c
 
 	commandBuffer->lpVtbl->SetComputeRootSignature(commandBuffer, defaultLayoutExt->rootSig);
 	commandBuffer->lpVtbl->SetGraphicsRootSignature(commandBuffer, defaultLayoutExt->rootSig);
+
+	//The vendor extension UAV is no resource, so its root descriptor stays null.
+
+	if(GraphicsDevice_ext(device, Dx)->vendorUavSpace) {
+		commandBuffer->lpVtbl->SetComputeRootUnorderedAccessView(commandBuffer, defaultLayoutExt->rootParamVendorUav, 0);
+		commandBuffer->lpVtbl->SetGraphicsRootUnorderedAccessView(commandBuffer, defaultLayoutExt->rootParamVendorUav, 0);
+	}
 
 	for(U32 i = 0; i < descriptorCount; ++i) {
 		const U32 rootParam = defaultLayoutExt->rootParamBindings + i;
@@ -1688,24 +1767,20 @@ clean:
 		device->timingSlots[device->fifId] = 0;
 	}
 
-	#ifdef _HAS_NV_API
+	//Regardless of device removal, we'll ask NV to report anything fishy to us.
+	//It's technically possible that a TDR/Device removal is caused during setup time, but it's very unlikely.
+	//As we do the bulk of D3D12 calls and all RT calls in submitCommands.
+	//Otherwise we'd have to guard every dxCheck, which might not even have a device (could happen on an instance).
 
-		//Regardless of device removal, we'll ask NV to report anything fishy to us.
-		//It's technically possible that a TDR/Device removal is caused during setup time, but it's very unlikely.
-		//As we do the bulk of D3D12 calls and all RT calls in submitCommands.
-		//Otherwise we'd have to guard every dxCheck, which might not even have a device (could happen on an instance).
+	if(device->info.capabilities.flags.features & EGraphicsFeatures_RayValidation) {
 
-		if(device->info.capabilities.flags.features & EGraphicsFeatures_RayValidation) {
+		NvAPI_Status status = NvAPI_D3D12_FlushRaytracingValidationMessages((ID3D12Device5*)deviceExt->device);
 
-			NvAPI_Status status = NvAPI_D3D12_FlushRaytracingValidationMessages((ID3D12Device5*)deviceExt->device);
+		//Diagnostics only (and already past clean), so a failure is logged rather than failing the submit
 
-			//Diagnostics only (and already past clean), so a failure is logged rather than failing the submit
-
-			if(status != NVAPI_OK)
-				Log_warnLnx("D3D12GraphicsDevice_submitCommands() couldn't flush RT validation messages (%i)", (int) status);
-		}
-
-	#endif
+		if(status != NVAPI_OK)
+			Log_warnLnx("D3D12GraphicsDevice_submitCommands() couldn't flush RT validation messages (%i)", (int) status);
+	}
 
 	ListU16_free(&temp16, alloc);
 	CharString_free(&temp, alloc);
@@ -1722,8 +1797,8 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 
 	if(splits)
 		Log_performanceLnx(
-			"D3D12: submit was split mid recording because pending copies or AS builds crossed the flush "
-			"threshold, which adds a GPU sync point; raise flushThreshold or batch smaller uploads "
+			"D3D12: submit was split mid recording because the copies or AS builds it records crossed the flush "
+			"threshold, which adds a GPU sync point; submit by GraphicsDeviceRef_submitBudget or raise flushThreshold "
 			"(%u since the last report)", (U32) splits
 		);
 

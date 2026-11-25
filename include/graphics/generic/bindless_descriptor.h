@@ -23,7 +23,7 @@
 #pragma once
 #include "types/container/list.h"
 #include "types/math/vec4.h"
-#include "types/math/pack.h"
+#include "types/base/bit_pack.h"
 
 #ifdef __cplusplus
 	extern "C" {

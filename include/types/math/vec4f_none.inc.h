@@ -62,6 +62,7 @@ static inline void F32x4_setRef(F32x4 *a, U8 i, F32 v) {
 }
 
 static inline F32x4 F32x4_fromI32x4(I32x4 a) { NONE_OP4F((F32) a.v[i]); }
+static inline F32x4 F32x4_fromI32x4Unsigned(I32x4 a) { NONE_OP4F((F32) (U32) a.v[i]); }
 
 //Arithmetic
 	

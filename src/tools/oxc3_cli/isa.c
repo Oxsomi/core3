@@ -144,7 +144,7 @@ static Bool CLI_isaPrintLiveTargets(const Allocator *alloc, Error *e_rr) {
 		for(U64 i = 0; i < liveTargets.length; ++i)
 			Log_debugLnx("\t%.*s", (int) CharString_length(liveTargets.ptr[i]), liveTargets.ptr[i].ptr);
 
-	clean:
+		clean:
 
 		//The device holds on to the info it was created from, so the list outlives it
 
@@ -277,7 +277,7 @@ clean:
 
 			const CharString none = CharString_createRefCStrConst(
 				";   (the driver returned no executables for this pipeline; some drivers expose none for certain "
-				"pipeline types, e.g. ray tracing on NVIDIA)\n"
+				"pipeline types, e.g. ray tracing)\n"
 			);
 
 			return CharString_appendString(out, &none, alloc, e_rr);
@@ -923,9 +923,9 @@ clean:
 
 		gotoIfError3(clean, Process_run(self, true, &args, NULL, 0, NULL, NULL, &result, e_rr));
 
-		//The AMD driver fail-fasts (STATUS_STACK_BUFFER_OVERRUN) with a virtual GPU selected, and where it does so
-		// varies: a compute run gets its disassembly out first and dies tearing the GPU down, while a ray tracing
-		// one dies before producing anything.
+		//The driver fail-fasts (STATUS_STACK_BUFFER_OVERRUN) with a virtual GPU selected, and where it does so varies:
+		// a compute run gets its disassembly out first and dies tearing the GPU down, while a ray tracing one dies before
+		// producing anything.
 		//A fail-fast bypasses the child's own error reporting, so which of the two happened can only be read off
 		// what the child managed to emit, and this says exactly that rather than claiming either.
 
@@ -1617,8 +1617,8 @@ clean:
 			(int) CharString_length(entryName), entryName.ptr, infos.ptr[deviceId].name
 		));
 
-		//How many stages the pipeline was built from, since a driver that exposes no executables (ray tracing on
-		// NVIDIA) would otherwise give no sign of what was actually compiled.
+		//How many stages the pipeline was built from: a driver that exposes no executables, as some do for ray tracing,
+		// would otherwise give no sign of what was actually compiled.
 
 		if (boundStageCount) {
 

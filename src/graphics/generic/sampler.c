@@ -27,6 +27,7 @@
 #include "graphics/generic/pipeline_structs.h"
 #include "graphics/generic/descriptor_table.h"
 #include "graphics/generic/bindless_descriptor.h"
+#include "graphics/generic/device_internal.h"
 #include "formats/oiSH/sh_registers.h"
 #include "types/container/ref_ptr.h"
 

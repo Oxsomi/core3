@@ -220,7 +220,8 @@
 	void D3D12GraphicsDevice_free(const GraphicsInstance *instance, void *ext);
 
 	Bool D3D12GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
-	Bool D3D12GraphicsDeviceRef_reportLoss(GraphicsDeviceRef *deviceRef);
+	Bool D3D12GraphicsDeviceRef_reportLoss(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report);
+	Bool D3D12GraphicsDeviceRef_simulateLoss(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
 	Bool D3D12GraphicsDevice_submitCommands(
 		GraphicsDeviceRef *deviceRef,

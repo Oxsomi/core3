@@ -83,13 +83,14 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_KHR_ray_tracing_pipeline as RaytracingPipeline
   - VK_KHR_ray_query as RayQuery
   - VK_KHR_acceleration_structure && (RaytracingPipeline || RaytracingQuery) as Raytracing
-  - VK_NV_ray_tracing_invocation_reorder (.rayTracingInvocationReorder) as RayReorder; if .rayTracingInvocationReorderReorderingHint is also set, RayReorderActual (features2) - the device actually reorders rather than exposing a no-op API
+  - VK_EXT_ray_tracing_invocation_reorder (.rayTracingInvocationReorder) as RayReorder, never the NV extension, whose SPIR-V form OxC3 doesn't emit; if its .rayTracingInvocationReorderReorderingHint property is also set, RayReorderActual (features2): the device actually reorders rather than exposing a no-op API
   - VK_KHR_ray_tracing_position_fetch as RayTriPosition (covers both the RayQuery and ray-pipeline shader forms)
   - VK_NV_cluster_acceleration_structure (.clusterAccelerationStructure) as RayClusterAS (features2; mega geometry cluster BLAS/CLAS)
   - VK_NV_partitioned_acceleration_structure (.partitionedAccelerationStructure) as RayPartitionedTLAS (features2; mega geometry PTLAS)
   - VK_KHR_acceleration_structure .accelerationStructureIndirectBuild as RayIndirectASBuild (features2; GPU-driven classic AS builds)
   - VK_EXT_descriptor_heap (.descriptorHeap) as DescriptorHeap (features2); only reported when Bindless also passed, so the feature implies the same baseline on both APIs
   - VkPhysicalDeviceLimits.timestampComputeAndGraphics, with a non-zero timestampValidBits on the graphics queue family, as Timestamps (features2); limits.timestampPeriod gives the nanoseconds per tick stored in capabilities.timestampPeriod, and results are masked to timestampValidBits before conversion
+  - VkPhysicalDeviceLimits.maxComputeWorkGroupInvocations and maxComputeSharedMemorySize as the informational capabilities.nativeGroupThreads and nativeGroupSharedBytes
   - VK_NV_cooperative_vector as CoopVec (cooperative vectors; .cooperativeVectorTraining as CoopVecTraining)
   - VK_KHR_cooperative_matrix as CoopMat (cooperative matrix / GEMM)
   - VK_EXT_shader_float8 as CoopFP8 (.shaderFloat8 - the additive FP8 e4m3/e5m2 cooperative tier)
@@ -108,11 +109,12 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_EXT_device_fault (.deviceFault) as DeviceFault (features2).
   - VK_AMD_buffer_marker as WriteBufferImmediate (features2).
   - VK_KHR_shader_integer_dot_product (.shaderIntegerDotProduct) as IntegerDot4x8 (features2).
+  - VK_KHR_shader_clock (.shaderSubgroupClock and .shaderDeviceClock) as ShaderClockSubgroup and ShaderClockDevice (features2), one bit each.
   - VK_EXT_external_memory_host as Vk extension ExternalHostMemory.
   - VK_EXT_memory_priority (.memoryPriority) as Vk extension MemoryPriority.
   - VK_MESA_experiment_tier1 and VK_MESA_experiment_tier2 as ExperimentTier1 and ExperimentTier2 (features2), a tier the driver claims and OxC3 gives no meaning (see graphics_api.md).
   - VK_EXT_pageable_device_local_memory (.pageableDeviceLocalMemory), with MemoryPriority, as Vk extension PageableMemory.
-  - VK_EXT_device_address_binding_report (.reportAddressBinding), when the instance has a debug utils messenger, as Vk extension AddressBindingReport.
+  - VK_EXT_device_address_binding_report (.reportAddressBinding), when the instance has VK_EXT_debug_utils, as Vk extension AddressBindingReport.
   - VK_EXT_subgroup_size_control (.subgroupSizeControl, with compute in requiredSubgroupSizeStages) as Vk extension SubgroupSizeControl, and minSubgroupSize to maxSubgroupSize (held to 4 to 128) as waveSizeMin and waveSizeMax; without it both are subgroupSize.
 - sampleRateShading of true.
 - maxMemoryAllocationSize and maxBufferSize of a minimum of 256MiB (ideally should use <=128MiB).
@@ -143,7 +145,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
 - maxVertexInputAttributes, maxVertexInputBindings of 16 or higher.
 - maxVertexInputBindingStride of 2048 or higher.
 - maxVertexOutputComponents of 124 or higher.
-- maxComputeWorkGroupSize[0,1] of 512 or higher. and maxComputeWorkGroupSize[2] of 64 or higher.
+- maxComputeWorkGroupSize[0,1] of 512 or higher and maxComputeWorkGroupSize[2] of 64 or higher.
 - maxMemoryAllocationCount of 4096 or higher.
 - viewportBoundsRange[0] <= -32768.
 - viewportBoundsRange[1] >= 32767.
@@ -215,9 +217,8 @@ Without bindless, it should be guaranteed that at least the following are availa
 ##### Why 996 samplers
 
 The sampler heap is 996 entries rather than a round 1024 because Metal caps the number of samplers
-reachable per stage from an argument buffer at 996 on Apple7 and Apple8 (M1/M2, A14 through A16); it only
-rises to 500,000 at Apple9 (M3, A17 Pro). A 1024 entry heap excluded every Apple GPU below M3 from
-Bindless.
+reachable per stage from an argument buffer at 996 on some GPUs; newer ones raise it to 500,000. A 1024
+entry heap excluded every GPU with the cap from Bindless.
 
 It also excluded them from running OxC3 at all, but that is a placement choice rather than a consequence:
 maxSamplerAllocationCount is checked with the hard minimum spec limits, where a miss rejects the device,
@@ -243,7 +244,7 @@ _samplers array in include/shader_compiler/shaders/resources.hlsli.
 
 This covers the update after bind limits only. maxPerStageDescriptorSamplers and maxDescriptorSetSamplers
 are separate Vulkan limits and are still required at 2048; whether MoltenVK reports those above 996 on
-Apple7/Apple8 is unverified, and is one of the things a macOS runtime test would answer.
+a GPU with the cap is unverified, and is one of the things a macOS runtime test would answer.
 
 #### Multi draw indirect count
 
@@ -263,7 +264,11 @@ Geometry shaders aren't always supported. They're only supported if there's hard
 
 Raytracing requires VK_KHR_acceleration_structure, but also requires either VK_KHR_ray_tracing_pipeline or VK_KHR_ray_query to be set.
 
-OxC3 requests Vulkan 1.1. On that API path, enabling
+OxC3 requests the highest Vulkan version up to 1.3 that the loader offers, and each device runs at the lower of that
+and its own version, at least 1.1. That version decides the SPIR-V a device takes: 1.3 at Vulkan 1.1 (1.4 with
+`VK_KHR_spirv_1_4` and `VK_KHR_shader_float_controls`, which such a device then always enables), up to 1.5 at 1.2 and
+up to 1.6 at 1.3. Raytracing and mesh shaders need SPIR-V 1.4, and cooperative vectors and matrices and descriptor
+heaps need 1.6, so a device that doesn't take that version doesn't get the feature. On a Vulkan 1.1 device, enabling
 [`VK_KHR_acceleration_structure`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_acceleration_structure.html)
 also requires the
 `VK_EXT_descriptor_indexing`, `VK_KHR_buffer_device_address` and `VK_KHR_deferred_host_operations` extension
@@ -280,7 +285,7 @@ are not a universal acceleration-structure requirement.
     triangles or AABBs over all its geometries on every device and API, D3D12 included; a larger mesh is split into
     several BLASes, one TLAS instance each.
 - VK_KHR_ray_tracing_pipeline:
-  - maxRayDispatchInvocationCount >= 64 Mi. Below Vulkan's own 1 Gi minimum because RADV and lavapipe report 64 Mi;
+  - maxRayDispatchInvocationCount >= 64 Mi. Below Vulkan's own 1 Gi minimum because lavapipe and a hardware driver report 64 Mi;
     one dispatchRays is limited to 64 Mi rays on every device and API, D3D12 included, so a dispatch that
     validates runs everywhere. 64 Mi is 8 rays a pixel at 4K.
   - maxRayHitAttributeSize >= 32.
@@ -290,9 +295,9 @@ are not a universal acceleration-structure requirement.
 - shaderGroupBaseAlignment should be a power of two of at most 64; the alignment is a divisor
   requirement, so the shader binding table laid out at 64 satisfies any of them (ANV reports 16).
   - rayTraversalPrimitiveCulling and rayTracingPipelineTraceRaysIndirect should be enabled.
-- VK_KHR_ray_tracing_position_fetch is claimed as RayTriPosition except on RADV before Mesa 25.1 and lavapipe
-  before Mesa 25.2 (the version read from driverInfo): there a hit on any geometry but a BLAS's first fetched the
-  first geometry's triangle.
+- VK_KHR_ray_tracing_position_fetch is claimed as RayTriPosition except on a Mesa hardware driver before Mesa 25.1
+  and lavapipe before Mesa 25.2 (the version read from driverInfo): there a hit on any geometry but a BLAS's
+  first fetched the first geometry's triangle.
 - Compaction is a no-op on lavapipe before Mesa 24.3.4 (EVkGraphicsFeatures_NoCompactionQuery): resetting an
   acceleration structure query from a command buffer crashes it (Mesa issue 12289), so a compactable build records no
   query and is marked compacted. That lavapipe reports the full size as the compacted one, so nothing is lost.
@@ -325,7 +330,7 @@ maxPreferred*WorkGroupInvocations values are scheduling advice, and the meshOutp
 values only describe how coarsely output allocations round (ANV 8, NV 32); a device may report any
 of them.
 
-MeshShader does NOT guarantee the multiview interplay: ANV reports maxMeshMultiviewViewCount of 1
+MeshShader does NOT guarantee the multiview interplay: a device may report maxMeshMultiviewViewCount of 1
 with multiviewMeshShader disabled, so combining mesh shaders with multiview means checking those
 properties yourself.
 
@@ -456,7 +461,7 @@ Since Vulkan is more fragmented, the features are more split up. However in Dire
 - EGraphicsFeatures_SubgroupOperations, EGraphicsFeatures_SubgroupArithmetic, EGraphicsFeatures_SubgroupShuffle, EGraphicsFeatures_SubgroupQuad, EGraphicsFeatures_GeometryShader, EGraphicsFeatures_MultiDrawIndirectCount, EGraphicsFeatures_LUID, EGraphicsFeatures_LogicOp, EGraphicsFeatures_DualSrcBlend, EGraphicsFeatures_Wireframe and EGraphicsFeatures_Multiview are reported before capability exclusions. Debug markers have no public capability bit.
 - EGraphicsFeatures_Raytracing, EGraphicsFeatures_RayPipeline, EGraphicsFeatures_RayQuery, EGraphicsFeatures_MeshShaders, EGraphicsFeatures_VariableRateShading are a part of Direct3D12 Ultimate (Turing, RDNA2, Arc and up).
 - If EGraphicsFeatures_Raytracing is enabled, so is EGraphicsFeatures_RayPipeline. The other RT extensions are optional.
-- EGraphicsFeatures_DirectRendering is most often available, only not on QCOM chips.
+- EGraphicsFeatures_DirectRendering is most often available, only not on some mobile chips.
 - EDeviceDataTypes_BCn, EGraphicsDataTypes_I64 are always set.
 - MSAA8x and MSAA2x are supported by default (on top of already supported MSAA 1 and 4).
 
@@ -469,11 +474,13 @@ Since Vulkan is more fragmented, the features are more split up. However in Dire
 - RaytracingTier>1_0 as EGraphicsFeatures_Raytracing + EGraphicsFeatures_RayPipeline
 - RaytracingTier>1_1 as EGraphicsFeatures_Raytracing + EGraphicsFeatures_RayPipeline + EGraphicsFeatures_RayQuery.
 - RaytracingTier>=1_2 (DXR 1.2) as EGraphicsFeatures_RayMicromapOpacity + EGraphicsFeatures_RayReorder (DXR accepts DXGI_FORMAT_R8_UINT OMM index buffers wherever it accepts micromaps, as Vulkan's KHR extension does). Additionally OPTIONS22.ShaderExecutionReorderingActuallyReorders as RayReorderActual (features2) - RayReorder only means the SER API is available (can be a no-op), RayReorderActual means the device really reorders. RayMicromapOpacityActual (features2) has no equivalent query on either API and is derived instead, see below.
+- D3D12_CS_THREAD_GROUP_MAX_THREADS_PER_GROUP and D3D12_CS_TGSM_REGISTER_COUNT * 4 as the informational capabilities.nativeGroupThreads and nativeGroupSharedBytes, which D3D12 fixes for every device.
 - Native16BitShaderOpsSupported as EGraphicsDataTypes_F16 and EGraphicsDataTypes_I16.
 - DoublePrecisionFloatShaderOps as EGraphicsDataTypes_F64.
-- EGraphicsDataTypes_D24S8 on everything except AMD (AMD allocates D32S8 internally), D32S8 is always available.
+- EGraphicsDataTypes_D24S8 on everything except devices that allocate D32S8 internally, D32S8 is always available.
 - For format RGB32(u/i) to be enabled, it has to support render target.
 - For format RGB32f to be enabled, it has to support render target, blend, shader sample.
+- D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE on every format of a family as EGraphicsDataTypes_LinearFilter16Norm (R16, RG16, RGBA16 and their snorm twins) and EGraphicsDataTypes_LinearFilter32f (R32f, RG32f, RGBA32f). SHADER_SAMPLE is D3D12's filter bit, since a format that can't be filtered can only be loaded. Feature level 11_0 mandates both families, so every supported device reports them, but they are queried like on Vulkan rather than assumed.
 - If RGBA32f supports msaa 4x and 8x it will be exposed as EDxGraphicsFeatures_RGBX32fMSAA. However, it does also require RGB32f to also support it (if RGB32f textures are supported).
 - AtomicInt64OnTypedResourceSupported, AtomicInt64OnGroupSharedSupported as EGraphicsDataTypes_AtomicI64.
 - DerivativesInMeshAndAmplificationShadersSupported as MeshTaskTexDeriv.
@@ -490,6 +497,7 @@ Since Vulkan is more fragmented, the features are more split up. However in Dire
 - D3D12_FEATURE_ARCHITECTURE1 CacheCoherentUMA as EDxGraphicsFeatures_CacheCoherentUMA, which switches upload heaps to WRITE_BACK (snooping is free there, and WRITE_COMBINE would make CPU reads disastrous for no gain).
 - ExperimentTier1 and ExperimentTier2 (features2) are never set: D3D12 has no extension a driver could claim them through.
 - IntegerDot4x8 (features2) is always set: the packed dot product is shader model 6.4, below the 6.5 a device needs here.
+- ShaderClockSubgroup and ShaderClockDevice (features2) come from a vendor path. AMD, when AGS initialized: both, from `AGSDX12ExtensionsSupported::shaderClock` of a device made with `agsDriverExtensionsDX12_CreateDevice`, which then also has to destroy it. NVIDIA, when NVAPI initialized: the device scope, when `NvAPI_D3D12_IsNvShaderExtnOpCodeSupported` reports `NV_EXTN_OP_GET_SPECIAL`. Every root signature of such a device ends with a null root UAV at u0 of the AGS space (AMD) or of the space handed to NVAPI (NVIDIA). Other vendors never set them.
 
 #### Direct3D12 specific extensions
 
@@ -500,24 +508,24 @@ There are specific extensions that are not relevant to other extensions, hence t
 - D3D12_FEATURE_DATA_HARDWARE_COPY.Supported as HardwareCopyQueue.
 - ShaderModel 6.6 support as WaveSize and PAQ.
 - ShaderModel 6.8 support as WaveSizeMinMax.
-- ShaderModel 6.6 to 6.9 as SM6_6 and SM6_9 respectively. To distance features and shader models a bit.
+- ShaderModel 6.6 to 6.10 as SM6_6 to SM6_10. Like every api's shading language versions (Vulkan's SPIR-V versions), they take the bits of `featuresExt` from `GRAPHICS_FEATURES_EXT_VERSIONS` (16) up, one per version in order, apart from the api's features below them, so a newer version takes the next bit and moves nothing.
 
 ## Derived capabilities
 
 Most capability bits map onto something an API reports. These do not: no API exposes them, so OxC3 works them out from bits that are reported. `GraphicsDeviceInfo_deriveCapabilities` fills them in for every device the instance hands out, which is what lets `GraphicsInstance_getPreferredDevice` filter on them like on any other bit.
 
-- **RayMicromapOpacityActual** (features2): whether opacity micromaps are worth building a real micromap object for, as opposed to being accepted by the API and emulated. D3D12 ships OMM wholesale with RAYTRACING_TIER_1_2, Vulkan's VkPhysicalDeviceOpacityMicromapFeaturesKHR is a single bool, and the subdivision level properties are no help either (an Ampere 3080 reports the spec maximum of 12/12, the same as hardware that has the units). Derivation: on NVIDIA the bit requires RayReorderActual, since the SER reordering hardware and the OMM engines shipped in the same generation; every other vendor is taken at its word. Deliberately not a device ID table, so an unknown future GPU that reports reordering is treated as capable rather than falling off the end of a lookup, and it needs no vendor SDK. It is a HEURISTIC: treat a set bit as "worth it", not as a guarantee, and note that special-index-only OMM costs nothing either way so it is always fine to use.
-- **RaySoftware** (features2): ray traversal runs on the shader cores rather than dedicated units. Derivation: NVIDIA with a ray pipeline but no ray query, the set NVIDIA ships on parts without RT cores (D3D12 draws the same line at raytracing tier 1.0). A HEURISTIC too: an NVIDIA driver too old to expose ray query reads as a false positive.
+- **RayMicromapOpacityActual** (features2): whether opacity micromaps are worth building a real micromap object for, as opposed to being accepted by the API and emulated. D3D12 ships OMM wholesale with RAYTRACING_TIER_1_2, Vulkan's VkPhysicalDeviceOpacityMicromapFeaturesKHR is a single bool, and the subdivision level properties are no help either (a GPU without the units reports the spec maximum of 12/12, the same as hardware that has them). Derivation: on one vendor's GPUs the bit requires RayReorderActual, since the SER reordering hardware and the OMM engines shipped in the same generation; every other vendor is taken at its word. Deliberately not a device ID table, so an unknown future GPU that reports reordering is treated as capable rather than falling off the end of a lookup, and it needs no vendor SDK. It is a HEURISTIC: treat a set bit as "worth it", not as a guarantee, and note that special-index-only OMM costs nothing either way so it is always fine to use.
+- **RaySoftware** (features2): ray traversal runs on the shader cores rather than dedicated units. Derivation: one vendor's GPUs with a ray pipeline but no ray query, the set that vendor ships on parts without RT cores (D3D12 draws the same line at raytracing tier 1.0). A HEURISTIC too: a driver too old to expose ray query reads as a false positive.
 
 ## Disabling capabilities
 
 A device's capability bits live in `GraphicsDeviceCapabilities.flags`, a `GraphicsDeviceCapFlags` containing `features`, `features2`, `dataTypes` and API-dependent `featuresExt`. Pass an optional `disabledCaps` mask to `GraphicsInstance_getDeviceInfos` or `GraphicsInstance_getPreferredDevice`; set bits are removed before required-capability filtering. `NULL` means no explicit exclusions. A caller can also clear bits in a queried `GraphicsDeviceInfo` before passing it to `GraphicsDeviceRef_create`, which normalizes dependencies in its own copy and gives that copy to the backend. Changing an info does not change existing devices.
 
-`GraphicsDeviceInfo_disableCapability` clears a bit by name and normalizes its dependencies. Names are case-sensitive enum names minus the prefix (`Raytracing`, `F16`, `PerformantPushDescriptor`), listed in the bit-indexed `EGraphicsFeatures_names`, `EGraphicsFeatures2_names`, `EGraphicsDataTypes_names`, `EVkGraphicsFeatures_names` and `EDxGraphicsFeatures_names` tables. It returns true for recognized names, even if already disabled, and false without mutation for invalid inputs or unknown names. Experimental sets remain subsets of enabled features. `featuresExt` is API dependent, so only the running API's names resolve against it.
+`GraphicsDeviceInfo_disableCapability` clears a bit by name and normalizes its dependencies. Names are case-sensitive enum names minus the prefix (`Raytracing`, `F16`, `PerformantPushDescriptor`), listed in the bit-indexed `EGraphicsFeatures_names`, `EGraphicsFeatures2_names`, `EGraphicsDataTypes_names`, `EVkGraphicsFeatures_names` and `EDxGraphicsFeatures_names` tables, and for the version bits of `featuresExt` in `EVkGraphicsFeatures_versionNames` and `EDxGraphicsFeatures_versionNames`. It returns true for recognized names, even if already disabled, and false without mutation for invalid inputs or unknown names. Experimental sets remain subsets of enabled features. `featuresExt` is API dependent, so only the running API's names resolve against it.
 
 Derivation runs on the hardware report before any masks. Normalization then only removes capabilities: disabling `Raytracing` clears the entire ray family, disabling `Bindless` clears `DescriptorHeap`, and other prerequisite relationships are kept consistent. Disabling `RayQuery` cannot make hardware traversal look like software traversal, and explicitly disabled derived bits stay disabled. Features whose fallback is unavailable can still cause an operation to report unsupported; exclusions do not relax OxC3's minimum physical-device requirements.
 
-Backend prerequisites remain consistent too. On Vulkan, removing `BufferDeviceAddress` clears raytracing and `DescriptorHeap`, removing `MemoryPriority` clears `PageableMemory`, and removing `SubgroupSizeControl` narrows the wave range to the preserved `waveSizeDefault`. On D3D12, removing a shader model lowers the reported model ceiling and clears features requiring that model or a higher one. Removing `SubgroupOperations` clears its dependent operations and zeroes the wave range; removing `Timestamps` zeroes `timestampPeriod`. Normalization never restores a disabled bit.
+Backend prerequisites remain consistent too. On Vulkan, removing `BufferDeviceAddress` clears raytracing and `DescriptorHeap`, removing `MemoryPriority` clears `PageableMemory`, and removing `SubgroupSizeControl` narrows the wave range to the preserved `waveSizeDefault`. Removing a SPIR-V version lowers the version ceiling the same way a shader model does on D3D12, and clears what is compiled to that version or a higher one: raytracing and mesh shaders with `Spirv1_4`, the cooperative types and `DescriptorHeap` with `Spirv1_6`. On D3D12, removing a shader model lowers the reported model ceiling and clears features requiring that model or a higher one. Removing `SubgroupOperations` clears its dependent operations and zeroes the wave range; removing `Timestamps` zeroes `timestampPeriod`. Normalization never restores a disabled bit.
 
 `OXC3_DISABLE_CAPABILITIES` is a comma-separated list of those names added to every query's explicit mask: `OXC3_DISABLE_CAPABILITIES=PerformantPushDescriptor` runs the Vulkan push descriptor emulation on a desktop GPU. Spaces and tabs around names are trimmed and empty entries are ignored. A name that resolves to nothing is logged rather than silently dropped, since a typo would otherwise test the path it was meant to disable.
 

@@ -79,14 +79,14 @@ void traceProbe(U32 i) {
 
 #if !defined(__OXC_EXT_RAYTRACING) || defined(__OXC_PREPROCESS)
 
-[[oxc::extension("RayQuery", "RayMicromapOpacity")]]
-[[oxc::model("6.9")]]
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void main(U32 i : SV_DispatchThreadID) {
-	OXC_ENABLE_OPACITY_MICROMAP();
-	traceProbe(i);
-}
+	[[oxc::extension("RayQuery", "RayMicromapOpacity")]]
+	[[oxc::model("6.9")]]
+	[shader("compute")]
+	[numthreads(64, 1, 1)]
+	void main(U32 i : SV_DispatchThreadID) {
+		OXC_ENABLE_OPACITY_MICROMAP();
+		traceProbe(i);
+	}
 
 #endif
 

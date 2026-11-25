@@ -27,119 +27,43 @@
 #include "types/container/buffer.h"
 #include <stddef.h>
 
-//info is an expression for the set's const HashIndexInfo *, whose stride is sizeof(entry).
+//info is an expression for the set's const HashIndexInfo *, whose stride is sizeof(entry) unless it has a getKey.
 //_insert hands a getKey callback the new entry as entries[0], so it has to read entries as the list's element type.
+//Every function forwards to its HashSetVoid twin, which holds the logic and checks info against the
+// entry size. The lookups stay on the typed set, so a constant info folds into them.
 
 #define THashSetNamedImpl(ListName, Name, info)                                                                             \
+																															\
+static_assert(                                                                                                              \
+	sizeof(Name) == sizeof(HashSetVoid) && offsetof(Name, index) == offsetof(HashSetVoid, index),                           \
+	#Name " has to share the layout of HashSetVoid, which its functions forward to"                                         \
+);                                                                                                                          \
 																															\
 U64 Name##_find(const Name *set, const void *key) {                                                                         \
 	return set ? HashIndex_find(&set->index, (info), set->list.ptr, key) : U64_MAX;                                         \
 }                                                                                                                           \
 																															\
 Bool Name##_reserve(Name *set, U64 count, const Allocator *allocator, Error *e_rr) {                                        \
-																															\
-	Bool s_uccess = true;                                                                                                   \
-	U64 capacity = 0, grown = 0;                                                                                            \
-																															\
-	if(!set)                                                                                                                \
-		retError(clean, Error_nullPointer(0, #Name "_reserve()::set is required"));                                         \
-																															\
-	gotoIfError3(clean, HashIndex_reserve(&set->index, (info), set->list.ptr, count, allocator, e_rr));                     \
-	capacity = GenericList_capacity(ListName##_toList(set->list));                                                          \
-	grown = capacity * 3 / 2;                                                                                               \
-																															\
-	if(count > capacity)                                                                                                    \
-		gotoIfError3(clean, ListName##_reserve(&set->list, count > grown ? count : grown, allocator, e_rr));                \
-																															\
-clean:                                                                                                                      \
-	return s_uccess;                                                                                                        \
+	return HashSetVoid_reserve((HashSetVoid*) set, sizeof(ListName##_Type), (info), count, allocator, e_rr);                \
 }                                                                                                                           \
 																															\
 Bool Name##_insert(Name *set, ListName##_Type entry, U64 *existing, const Allocator *allocator, Error *e_rr) {              \
-																															\
-	Bool s_uccess = true;                                                                                                   \
-	U64 found = U64_MAX;                                                                                                    \
-																															\
-	const HashIndexInfo *keyInfo = (info);                                                                                  \
-																															\
-	const void *key = keyInfo->getKey ?                                                                                     \
-		keyInfo->getKey(&entry, 0, keyInfo->context) :                                                                      \
-		(const void*)((const U8*) &entry + keyInfo->keyOffset);                                                             \
-																															\
-	if(existing)                                                                                                            \
-		*existing = U64_MAX;                                                                                                \
-																															\
-	if(!set)                                                                                                                \
-		retError(clean, Error_nullPointer(0, #Name "_insert()::set is required"));                                          \
-																															\
-	found = HashIndex_find(&set->index, keyInfo, set->list.ptr, key);                                                       \
-																															\
-	if(found != U64_MAX) {                                                                                                  \
-		if(existing)                                                                                                        \
-			*existing = found;                                                                                              \
-		goto clean;                                                                                                         \
-	}                                                                                                                       \
-																															\
-	gotoIfError3(clean, HashIndex_reserve(                                                                                  \
-		&set->index, keyInfo, set->list.ptr, set->list.length + 1, allocator, e_rr                                          \
-	));                                                                                                                     \
-																															\
-	gotoIfError3(clean, ListName##_reserveForPush(&set->list, allocator, e_rr));                                            \
-																															\
-	gotoIfError3(clean, HashIndex_insert(                                                                                   \
-		&set->index, keyInfo, set->list.ptr, key, set->list.length, &found, allocator, e_rr                                 \
-	));                                                                                                                     \
-																															\
-	if(existing)                                                                                                            \
-		*existing = found;                                                                                                  \
-																															\
-	if(found == U64_MAX)                                                                                                    \
-		gotoIfError3(clean, ListName##_pushBack(&set->list, entry, allocator, e_rr));                                       \
-																															\
-clean:                                                                                                                      \
-	return s_uccess;                                                                                                        \
+	const U64 found = Name##_find(set, HashIndex_keyOf((info), &entry, 0));                                                 \
+	return HashSetVoid_insertFound(                                                                                         \
+		(HashSetVoid*) set, sizeof(ListName##_Type), (info), &entry, found, existing, allocator, e_rr                       \
+	);                                                                                                                      \
 }                                                                                                                           \
 																															\
 Bool Name##_eraseSwap(Name *set, U64 entryIndex, ListName##_Type *erased, Error *e_rr) {                                    \
-																															\
-	Bool s_uccess = true;                                                                                                   \
-																															\
-	if(!set)                                                                                                                \
-		retError(clean, Error_nullPointer(0, #Name "_eraseSwap()::set is required"));                                       \
-																															\
-	gotoIfError3(clean, HashIndex_eraseSwap(&set->index, (info), set->list.ptr, entryIndex, e_rr));                         \
-																															\
-	if(erased)                                                                                                              \
-		*erased = set->list.ptr[entryIndex];                                                                                \
-																															\
-	set->list.ptrNonConst[entryIndex] = set->list.ptr[set->list.length - 1];                                                \
-	--set->list.length;                                                                                                     \
-																															\
-clean:                                                                                                                      \
-	return s_uccess;                                                                                                        \
+	return HashSetVoid_eraseSwap((HashSetVoid*) set, sizeof(ListName##_Type), (info), entryIndex, erased, e_rr);            \
 }                                                                                                                           \
 																															\
 Bool Name##_clear(Name *set, Error *e_rr) {                                                                                 \
-																															\
-	Bool s_uccess = true;                                                                                                   \
-																															\
-	if(!set)                                                                                                                \
-		retError(clean, Error_nullPointer(0, #Name "_clear()::set is required"));                                           \
-																															\
-	gotoIfError3(clean, HashIndex_clear(&set->index, e_rr));                                                                \
-	gotoIfError3(clean, ListName##_clear(&set->list, e_rr));                                                                \
-																															\
-clean:                                                                                                                      \
-	return s_uccess;                                                                                                        \
+	return HashSetVoid_clear((HashSetVoid*) set, e_rr);                                                                     \
 }                                                                                                                           \
 																															\
 void Name##_free(Name *set, const Allocator *allocator) {                                                                   \
-																															\
-	if(!set)                                                                                                                \
-		return;                                                                                                             \
-																															\
-	HashIndex_free(&set->index, allocator);                                                                                 \
-	ListName##_free(&set->list, allocator);                                                                                 \
+	HashSetVoid_free((HashSetVoid*) set, sizeof(ListName##_Type), allocator);                                               \
 }
 
 #define THashSetImpl(T, info) THashSetNamedImpl(List##T, HashSet##T, info)

@@ -119,7 +119,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 		.DepthStencilState = (D3D12_DEPTH_STENCIL_DESC) {
 			.DepthEnable = (Bool) (info->depthStencil.flags & EDepthStencilFlags_DepthTest),
-			.DepthWriteMask = (Bool) (info->depthStencil.flags & EDepthStencilFlags_DepthWrite),
+			.DepthWriteMask = (Bool) (info->depthStencil.flags & EDepthStencilFlags_DepthWriteBit),
 			.DepthFunc = mapDxCompareOp(info->depthStencil.depthCompare),
 			.StencilEnable = (Bool) (info->depthStencil.flags & EDepthStencilFlags_StencilTest),
 			.StencilReadMask = info->depthStencil.stencilReadMask,
@@ -273,6 +273,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	//Init pipeline stages
 
+	Bool nvExtension = false;
+
 	for(U64 j = 0; j < pipeline->stages.length; ++j) {
 
 		PipelineStage stage = pipeline->stages.ptr[j];
@@ -283,6 +285,11 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		const SHFile *binary = &binaries->ptr[stage.shFileId];
 		const SHBinaryInfo *binj = &binary->binaries.ptr[binary->entries.ptr[entrypointId].binaryIds.ptr[binaryId]];
 		Buffer bin = binj->binaries[EGfxBinaryType_DXIL];
+
+		//A stage reading an NVIDIA extension takes the whole pipeline through NVAPI
+
+		if(deviceExt->vendorUavSpace == DX_NV_EXTENSION_SPACE && (binj->identifier.extensions2 & ESHExtension2_VendorDxil))
+			nvExtension = true;
 
 		D3D12_SHADER_BYTECODE bytecode = (D3D12_SHADER_BYTECODE) {
 			.pShaderBytecode = bin.ptr,
@@ -336,7 +343,9 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		key = Pipeline_hash(key, &state, sizeof(state));
 		key = Pipeline_hashLayout(key, pipeline->layout);
 
-		gotoIfError3(clean, DxGraphicsDevice_buildPipeline(device, pipeline, &graphics, key, irBytes, pipelinei, e_rr));
+		gotoIfError3(clean, DxGraphicsDevice_buildPipeline(
+			device, pipeline, &graphics, key, irBytes, nvExtension, pipelinei, e_rr
+		));
 	}
 
 	if((device->flags & EGraphicsDeviceFlags_IsDebug) && name && CharString_length(*name)) {

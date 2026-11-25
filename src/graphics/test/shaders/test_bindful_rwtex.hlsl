@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 //A storage image (RW texture) in a bindful table; the only executor of the UAV texture descriptor path.
 //k / 255 is exactly representable in 8 bit UNORM, so the readback can byte compare.
 //unorm float4 matches DXIL reflection to the format; SPIRV needs the explicit vk::image_format, since

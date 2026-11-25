@@ -251,6 +251,13 @@ Bool VK_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 		&sizes
 	);
 
+	//One scratch buffer serves the build and every refit, and the update size isn't guaranteed to be the smaller.
+
+	const U64 scratchSize = tlas->base.flags & ERTASBuildFlags_AllowUpdate ?
+		U64_max(sizes.buildScratchSize, sizes.updateScratchSize) : sizes.buildScratchSize;
+
+	gotoIfError3(clean, RTAS_checkBuildSizes(deviceRef, sizes.accelerationStructureSize, scratchSize, e_rr));
+
 	//Allocate scratch and final buffer
 
 	gotoIfError3(clean, GraphicsDeviceRef_createBuffer(
@@ -278,11 +285,7 @@ Bool VK_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 		EGraphicsResourceFlag_None,
 		NULL,
 		&tmp,
-		//One scratch buffer serves both, since the same object now does the full build and every refit after
-		// it; the update size is not required to be the smaller of the two, so neither is assumed.
-
-		tlas->base.flags & ERTASBuildFlags_AllowUpdate ?
-			U64_max(sizes.buildScratchSize, sizes.updateScratchSize) : sizes.buildScratchSize,
+		scratchSize,
 		&tlas->base.tempScratchBuffer,
 		e_rr
 	));

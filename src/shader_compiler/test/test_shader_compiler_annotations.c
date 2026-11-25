@@ -296,6 +296,37 @@ void Test_shaderCompilerAnnotations(Test *t) {
 		SHEntryRuntime_getSupportedBinaryTypes(&r.shEntriesRuntime.ptr[0]) == (1 << EGfxBinaryType_SPIRV)
 	);
 
+	//The shader clock has DXIL only through vendor intrinsics, so both backends stay and the DXIL is per vendor:
+	// AMD for the subgroup scope, AMD and NVIDIA for the device scope.
+
+	static const C8 *vendorDxil[] = { "ShaderClockSubgroup", "ShaderClockDevice" };
+	static const U16 vendorDxilMasks[] = { 1 << ESHVendor_AMD, (1 << ESHVendor_AMD) | (1 << ESHVendor_NV) };
+
+	for (U64 i = 0; i < sizeof(vendorDxil) / sizeof(vendorDxil[0]); ++i) {
+
+		CharString_free(&src, alloc);
+		gotoIfError3(clean, CharString_format(
+			alloc, &src, e_rr,
+			"[[oxc::extension(\"%s\")]]\n"
+			"[[oxc::stage(\"compute\")]]\n"
+			"[numthreads(1, 1, 1)]\n"
+			"void main() {}\n",
+			vendorDxil[i]
+		));
+
+		CompileResult_free(&r, alloc);
+		Test_assert(
+			t, vendorDxil[i],
+			parseShader(&comp, src, alloc, &r, false) && r.shEntriesRuntime.length == 1 &&
+			SHEntryRuntime_getSupportedBinaryTypes(&r.shEntriesRuntime.ptr[0]) ==
+				((1 << EGfxBinaryType_SPIRV) | (1 << EGfxBinaryType_DXIL)) &&
+			SHEntryRuntime_hasVendorDxil(&r.shEntriesRuntime.ptr[0]) &&
+			SHEntryRuntime_getDxilVendors(&r.shEntriesRuntime.ptr[0]) == vendorDxilMasks[i]
+		);
+	}
+
+	CharString_free(&src, alloc);
+
 	//ComputeDeriv is only natively *detected* on SPIRV (ComputeDerivativeGroupQuads) but DXC compiles compute
 	//derivatives on DXIL too (SM6.6), so it must NOT auto-restrict - it stays dual-backend.
 	src = CharString_createRefCStrConst(

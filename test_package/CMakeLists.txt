@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 4.0)
 project(OxC3PackageConsumer LANGUAGES C CXX)
 
 find_package(oxc3 CONFIG REQUIRED)

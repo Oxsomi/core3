@@ -26,6 +26,7 @@
 #include "graphics/vulkan/vk_instance.h"
 #include "graphics/vulkan/vk_swapchain.h"
 #include "graphics/vulkan/vk_buffer.h"
+#include "graphics/vulkan/vk_internal.h"
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
@@ -90,8 +91,7 @@ TListImpl(VkDescriptorTableRange);
 } (void) 0
 
 //Names the extensions vkCreateDevice refused, since it only reports that one of them was missing.
-//Most are requested because the device advertised them, but the raytracing, render pass and depth stencil resolve
-// ones are requested off a feature bit instead, so those can be asked for on a device that never offered them.
+//Only a driver that refuses an extension it advertised reaches this.
 
 static Bool VkGraphicsDevice_logMissingExtensions(
 	const VkGraphicsInstance *instanceExt,
@@ -234,8 +234,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 
 	Bool s_uccess = true;
 
-	const VkGraphicsInstance *instanceExt = GraphicsInstance_ext(instance, Vk);
-	(void) instanceExt;
+	VkGraphicsInstance *instanceExt = GraphicsInstance_ext(instance, Vk);
 
 	EGraphicsFeatures feat = physicalDevice->capabilities.flags.features;
 	EGraphicsFeatures2 feat2 = physicalDevice->capabilities.flags.features2;
@@ -380,6 +379,16 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		(VkPhysicalDeviceShaderIntegerDotProductFeatures) {
 			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_FEATURES,
 			.shaderIntegerDotProduct = true
+		}
+	)
+
+	bindNextVkStruct(
+		VkPhysicalDeviceShaderClockFeaturesKHR,
+		feat2 & (EGraphicsFeatures2_ShaderClockSubgroup | EGraphicsFeatures2_ShaderClockDevice),
+		(VkPhysicalDeviceShaderClockFeaturesKHR) {
+			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR,
+			.shaderSubgroupClock = !!(feat2 & EGraphicsFeatures2_ShaderClockSubgroup),
+			.shaderDeviceClock = !!(feat2 & EGraphicsFeatures2_ShaderClockDevice)
 		}
 	)
 
@@ -696,17 +705,46 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	for(U64 i = 0; i < reqExtensionsNameCount; ++i)
 		gotoIfError3(clean, ListConstC8_pushBack(&extensions, reqExtensionsName[i], alloc, e_rr));
 
+	//The Vulkan version the device runs at decides whether SPIR-V 1.4 needs its extensions enabled.
+	//It is found by uuid, since a later enumeration may give the id to another device.
+
+	const ELockAcquire acq = SpinLock_lock(&instanceExt->runVersionLock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "VkGraphicsDevice_init() couldn't lock runVersions"));
+
+	U32 runVersion = 0;
+
+	for(U64 i = 0; i < instanceExt->runVersions.length; ++i) {
+
+		const VkRunVersion *entry = instanceExt->runVersions.ptr + i;
+
+		if(entry->uuid[0] == physicalDevice->uuid[0] && entry->uuid[1] == physicalDevice->uuid[1]) {
+			runVersion = entry->version;
+			break;
+		}
+	}
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&instanceExt->runVersionLock);
+
+	if(!runVersion)
+		retError(clean, Error_invalidParameter(
+			1, 0, "VkGraphicsDevice_init()::physicalDevice wasn't enumerated by this instance"
+		));
+
+	const U32 runMinor = VK_API_VERSION_MINOR(runVersion);
+
 	//Every extension below comes from the optional table, so nothing is ever requested that the device didn't
 	// advertise during enumeration.
-	//The dependency extensions used to be pushed here off a feature bit instead, which is how a device could be
-	// offered a feature it advertised and then refused for an extension it never had.
+	//The switch has no default, so a forgotten EOptExtensions fails the build.
 
 	for (U64 i = 0; i < optExtensionsNameCount; ++i) {
 
 		const C8 *ptr = optExtensionsName[i];
 		Bool on = false;
 
-		switch (i) {
+		switch ((EOptExtensions) i) {
 
 			case EOptExtensions_PerfQuery:                  on = featEx & EVkGraphicsFeatures_PerfQuery;            break;
 			case EOptExtensions_RayPipeline:                on = feat & EGraphicsFeatures_RayPipeline;              break;
@@ -764,6 +802,9 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 			case EOptExtensions_ExperimentTier2:              on = feat2 & EGraphicsFeatures2_ExperimentTier2;            break;
 			case EOptExtensions_SubgroupSizeControl:          on = featEx & EVkGraphicsFeatures_SubgroupSizeControl;      break;
 			case EOptExtensions_IntegerDotProduct:            on = feat2 & EGraphicsFeatures2_IntegerDot4x8;              break;
+			case EOptExtensions_ShaderClock:
+				on = feat2 & (EGraphicsFeatures2_ShaderClockSubgroup | EGraphicsFeatures2_ShaderClockDevice);
+				break;
 
 			//Only for breadcrumbs, which also need the buffer marker
 
@@ -782,19 +823,19 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 				on = feat & (EGraphicsFeatures_VariableRateShading | EGraphicsFeatures_DirectRendering);
 				break;
 
-			//VK_EXT_mesh_shader depends on VK_KHR_spirv_1_4 the same way the raytracing extensions do, and
-			// spirv_1_4 is only core from Vulkan 1.2 while the instance asks for 1.1, so it stays an
-			// extension that has to be listed explicitly.
-			//Leaving mesh shaders out here enables VK_EXT_mesh_shader without its dependency, which fails
+			//Below Vulkan 1.2 these are extensions, on whenever Spirv1_4 is.
+			//VK_EXT_mesh_shader and the raytracing extensions depend on them there, and enabling one without them fails
 			// vkCreateDevice with VUID-vkCreateDevice-ppEnabledExtensionNames-01387.
 
 			case EOptExtensions_Spirv14:
 			case EOptExtensions_ShaderFloatControls:
-				on = feat & (EGraphicsFeatures_RayPipeline | EGraphicsFeatures_RayQuery | EGraphicsFeatures_MeshShader);
+				on = VkGraphicsDevice_enablesSpirv14Extensions(runMinor, featEx);
 				break;
 
-			default:
-				continue;
+			//Not an extension; the loop ends before it
+
+			case EOptExtensions_Count:
+				break;
 		}
 
 		if(on)
@@ -922,14 +963,15 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	const VkResult createResult = instanceExt->createDevice(physicalDeviceExt, &deviceInfo, NULL, &deviceExt->device);
 
 	//vkCreateDevice reports that an extension was missing but never which one.
-	//Four of them are requested from a feature bit rather than from the device's own extension list, so a device
-	// advertising the feature without the extension fails here with nothing to go on.
 	//Diagnostic only, so its own errors are swallowed and the original result is what propagates.
 
 	if(createResult == VK_ERROR_EXTENSION_NOT_PRESENT)
 		VkGraphicsDevice_logMissingExtensions(instanceExt, physicalDeviceExt, &extensions, alloc, NULL);
 
 	gotoIfError3(clean, checkVkError(createResult, e_rr));
+
+	if(featEx & EVkGraphicsFeatures_AddressBindingReport)
+		VkGraphicsInstance_createBindingMessenger(instance);
 
 	//Load functions even generic 1.1 functionality;
 	//This is not done statically to prevent hard to track down issues if a function is missing.
@@ -990,6 +1032,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	getVkFunctionDevice(clean, vkAllocateCommandBuffers, deviceExt->allocateCommandBuffers);
 	getVkFunctionDevice(clean, vkBeginCommandBuffer, deviceExt->beginCommandBuffer);
 	getVkFunctionDevice(clean, vkCmdBindDescriptorSets, deviceExt->cmdBindDescriptorSets);
+
 	//Only resolvable when the extension was enabled, so a device without it leaves this NULL.
 	//GraphicsDevice_rebindDescriptors reads that as "emulate" and binds a per frame set instead.
 
@@ -1257,8 +1300,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT
 	};
 
-	//An extension's struct is chained only where the extension is on: at the Vulkan 1.1 the instance asks for, it doesn't
-	// exist otherwise.
+	//An extension's struct is chained only where the extension is on, as it isn't core on every device.
 
 	VkPhysicalDeviceSubgroupSizeControlPropertiesEXT subgroupSizeProperties =
 		(VkPhysicalDeviceSubgroupSizeControlPropertiesEXT) {
@@ -1405,7 +1447,7 @@ Bool VkGraphicsDevice_findAllMemory(VkGraphicsDevice *deviceExt, Error *e_rr) {
 		VkMemoryHeap heap = deviceExt->memoryProperties.memoryHeaps[i];
 		heap.flags &= 1;                                                //OOB
 
-		//Ignore 256MB 'BAR' aperture to allow AMD APU to work.
+		//Ignore a 256MB 'BAR' aperture so APUs that expose one work.
 		if (heap.size > deviceExt->maxHeapSizes[heap.flags] && heap.size > 256 * MIBI) {
 			deviceExt->maxHeapSizes[heap.flags] = heap.size;
 			deviceExt->heapIds[heap.flags] = i;
@@ -1419,7 +1461,7 @@ Bool VkGraphicsDevice_findAllMemory(VkGraphicsDevice *deviceExt, Error *e_rr) {
 		deviceExt->hasOnlyLocalMemory = true;
 	}
 
-	else if (!deviceExt->maxHeapSizes[1]) {        //If there's only host heaps then we know we're on AMD APU. Use host heap.
+	else if (!deviceExt->maxHeapSizes[1]) {        //If there's only host heaps then we know we're on an APU. Use host heap.
 		deviceExt->maxHeapSizes[1] = deviceExt->maxHeapSizes[0];
 		deviceExt->heapIds[1] = deviceExt->heapIds[0];
 		deviceExt->hasDistinctMemory = false;
@@ -1618,7 +1660,8 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 	ListVkBufferCopy_free(&deviceExt->bufferCopies, alloc);
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-		deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
+		if(deviceExt->dxgiAdapter)
+			deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
 	#endif
 }
 
@@ -1626,105 +1669,65 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 
 Bool VkGraphicsDevice_check(VkGraphicsDevice *deviceExt, VkResult res, Error *e_rr) {
 
+	if(AtomicI64_cmpStore(&deviceExt->simulatedLoss, 1, 2) == 1)
+		res = VK_ERROR_DEVICE_LOST;
+
 	if(res == VK_ERROR_DEVICE_LOST)
 		AtomicI64_store(&deviceExt->lost, 1);
 
 	return checkVkError(res, e_rr);
 }
 
-static const C8 *VkDeviceFault_addressType(VkDeviceFaultAddressTypeEXT type) {
-
+static EGraphicsLossFaultKind VkDeviceFault_addressType(VkDeviceFaultAddressTypeEXT type) {
 	switch(type) {
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT:                  return "invalid read";
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT:                 return "invalid write";
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT:               return "invalid execute";
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT:   return "instruction pointer";
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT:   return "invalid instruction pointer";
-		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT:     return "faulting instruction";
-		default:                                                             return "address";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT:                  return EGraphicsLossFaultKind_ReadInvalid;
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT:                 return EGraphicsLossFaultKind_WriteInvalid;
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT:               return EGraphicsLossFaultKind_ExecuteInvalid;
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT:   return EGraphicsLossFaultKind_IPUnknown;
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT:   return EGraphicsLossFaultKind_IPInvalid;
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT:     return EGraphicsLossFaultKind_IPFault;
+		default:                                                             return EGraphicsLossFaultKind_Unknown;
 	}
 }
 
-//Names a fault address: a buffer by its own device address, an image (or a buffer without one) by the binding the
-// instance's messenger reported for it.
+//A fault address as the report holds it.
+//Only the instance knows the bindings, so this says which one holds the address and which lie either side.
 
-static void VkGraphicsDevice_logFaultAddress(
-	GraphicsDevice *device, VkGraphicsInstance *instanceExt, const VkDeviceFaultAddressInfoEXT *info,
-	const Allocator *alloc
+static GraphicsLossFault VkGraphicsDevice_faultAddress(
+	VkGraphicsInstance *instanceExt, const VkDeviceFaultAddressInfoEXT *info
 ) {
 
-	CharString str = CharString_createNull();
-	U64 offset = 0;
 	const U64 address = info->reportedAddress;
-	const C8 *type = VkDeviceFault_addressType(info->addressType);
 
-	Bool named = GraphicsDevice_describeResource(device, address, 0, &str, alloc, NULL);
+	GraphicsLossFault fault = (GraphicsLossFault) {
+		.address = address,
+		.precision = info->addressPrecision,
+		.kind = VkDeviceFault_addressType(info->addressType)
+	};
 
-	if(!named) {
+	fault.object.apiObject = VkGraphicsInstance_findBinding(instanceExt, address, &fault.boundOffset);
 
-		const U64 handle = VkGraphicsInstance_findBinding(instanceExt, address, &offset);
+	VkAddressBinding sides[2] = { 0 };
+	fault.boundCount = VkGraphicsInstance_nearestBindings(instanceExt, address, &sides[0], &sides[1]);
 
-		if(handle && GraphicsDevice_describeResource(device, 0, handle, &str, alloc, NULL)) {
-			Log_errorLnx(
-				"\t%s at 0x%" PRIx64 " (precision 0x%" PRIx64 "), in %.*s, +0x%" PRIx64 " into its binding",
-				type, address, (U64) info->addressPrecision, (int) CharString_length(str), str.ptr, offset
-			);
+	for(U32 i = 0; i < 2; ++i) {
 
-			CharString_free(&str, alloc);
-			return;
-		}
+		if(!sides[i].handle)
+			continue;
+
+		fault.bound[i] = (GraphicsLossNeighbour) {
+			.present = true,
+			.address = sides[i].address,
+			.size = sides[i].size,
+			.distance = i ? sides[i].address - address : address - (sides[i].address + sides[i].size),
+			.object = (GraphicsLossObject) { .apiObject = sides[i].handle }
+		};
 	}
 
-	if(named)
-		Log_errorLnx(
-			"\t%s at 0x%" PRIx64 " (precision 0x%" PRIx64 "), in %.*s",
-			type, address, (U64) info->addressPrecision, (int) CharString_length(str), str.ptr
-		);
-
-	else {
-
-		Log_errorLnx(
-			"\t%s at 0x%" PRIx64 " (precision 0x%" PRIx64 "), in nothing this device registered",
-			type, address, (U64) info->addressPrecision
-		);
-
-		//What lies around it, since a read past a buffer's end lands right after it: the registered ranges, then the
-		// bound ones (which also cover images and anything the registry has no address for).
-
-		if(GraphicsDevice_describeNearest(device, address, &str, alloc, NULL))
-			Log_errorLnx("\t\tnearest registered: %.*s", (int) CharString_length(str), str.ptr);
-
-		CharString_free(&str, alloc);
-
-		VkAddressBinding below, above;
-		const U64 count = VkGraphicsInstance_nearestBindings(instanceExt, address, &below, &above);
-
-		Log_errorLnx("\t\t%" PRIu64 " bindings reported", count);
-
-		const VkAddressBinding sides[2] = { below, above };
-
-		for(U32 i = 0; i < 2; ++i) {
-
-			if(!sides[i].handle)
-				continue;
-
-			const Bool sideNamed = GraphicsDevice_describeResource(device, 0, sides[i].handle, &str, alloc, NULL);
-			const C8 *what = sideNamed ? str.ptr : "not a registered object";
-
-			Log_errorLnx(
-				"\t\tnearest binding %s: 0x%" PRIx64 " to 0x%" PRIx64 " (0x%" PRIx64 " away), %s",
-				i ? "above" : "below", sides[i].address, sides[i].address + sides[i].size,
-				i ? sides[i].address - address : address - (sides[i].address + sides[i].size), what
-			);
-
-			CharString_free(&str, alloc);
-		}
-	}
-
-	CharString_free(&str, alloc);
+	return fault;
 }
 
-Bool VK_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef) {
+Bool VK_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report) {
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
@@ -1734,63 +1737,117 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_reportLoss)(GraphicsDeviceRef *deviceRef) {
 	if(!deviceExt || !deviceExt->device || !AtomicI64_load(&deviceExt->lost))
 		return false;
 
-	Log_errorLnx("Vulkan: device \"%s\" was lost", device->info.name);
+	report->reasonCode = (U32) VK_ERROR_DEVICE_LOST;
+	report->reasonName = "VK_ERROR_DEVICE_LOST";
+	report->fields |= EGraphicsLossFields_Reason;
 
-	if(!deviceExt->getDeviceFaultInfo) {
-		Log_errorLnx("\tVK_EXT_device_fault isn't available, so nothing is known about what it faulted on");
+	if(!deviceExt->getDeviceFaultInfo)
 		return true;
-	}
 
 	//The counts first, then every entry they announce; the vendor binary is left out, being opaque.
+	//What cannot be allocated or queried stays absent from the report.
+	//A simulated loss doesn't ask, as the driver only answers for a device it lost.
+
+	const Bool ask = AtomicI64_load(&deviceExt->simulatedLoss) != 2;
 
 	VkDeviceFaultCountsEXT counts = (VkDeviceFaultCountsEXT) { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT };
 	ListVkDeviceFaultAddressInfoEXT addresses = (ListVkDeviceFaultAddressInfoEXT) { 0 };
 	ListVkDeviceFaultVendorInfoEXT vendors = (ListVkDeviceFaultVendorInfoEXT) { 0 };
 
-	if(deviceExt->getDeviceFaultInfo(deviceExt->device, &counts, NULL) < 0) {
-		Log_errorLnx("\tvkGetDeviceFaultInfoEXT failed, so nothing is known about what it faulted on");
+	VkDeviceFaultInfoEXT info = (VkDeviceFaultInfoEXT) { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT };
+
+	if(ask && deviceExt->getDeviceFaultInfo(deviceExt->device, &counts, NULL) < 0)
 		return true;
-	}
 
 	counts.vendorBinarySize = 0;
 
 	if (
 		!ListVkDeviceFaultAddressInfoEXT_resize(&addresses, counts.addressInfoCount, alloc, NULL) ||
 		!ListVkDeviceFaultVendorInfoEXT_resize(&vendors, counts.vendorInfoCount, alloc, NULL)
-	) {
-		Log_errorLnx("\tcouldn't allocate the fault report's %" PRIu32 " addresses", counts.addressInfoCount);
+	)
 		goto clean;
+
+	info.pAddressInfos = addresses.ptrNonConst;
+	info.pVendorInfos = vendors.ptrNonConst;
+
+	if(ask && deviceExt->getDeviceFaultInfo(deviceExt->device, &counts, &info) < 0)
+		goto clean;
+
+	if (
+		info.description[0] &&
+		CharString_createCopy(CharString_createRefCStrConst(info.description), alloc, &report->description, NULL)
+	)
+		report->fields |= EGraphicsLossFields_Description;
+
+	if(ListGraphicsLossFault_reserve(&report->faults, counts.addressInfoCount, alloc, NULL)) {
+
+		Bool pushed = true;
+
+		for(U32 i = 0; i < counts.addressInfoCount && pushed; ++i)
+			pushed = ListGraphicsLossFault_pushBack(
+				&report->faults, VkGraphicsDevice_faultAddress(instanceExt, &addresses.ptr[i]), alloc, NULL
+			);
+
+		if(pushed)
+			report->fields |= EGraphicsLossFields_Faults;
+
+		else ListGraphicsLossFault_free(&report->faults, alloc);
 	}
 
-	VkDeviceFaultInfoEXT info = (VkDeviceFaultInfoEXT) {
-		.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT,
-		.pAddressInfos = addresses.ptrNonConst,
-		.pVendorInfos = vendors.ptrNonConst
-	};
+	Bool pushed = ListGraphicsLossVendor_reserve(&report->vendorInfo, counts.vendorInfoCount, alloc, NULL);
 
-	if(deviceExt->getDeviceFaultInfo(deviceExt->device, &counts, &info) < 0) {
-		Log_errorLnx("\tvkGetDeviceFaultInfoEXT failed, so nothing is known about what it faulted on");
-		goto clean;
+	for(U32 i = 0; i < counts.vendorInfoCount && pushed; ++i) {
+
+		GraphicsLossVendor vendor = (GraphicsLossVendor) {
+			.code = vendors.ptr[i].vendorFaultCode,
+			.data = vendors.ptr[i].vendorFaultData
+		};
+
+		const CharString description = CharString_createRefCStrConst(vendors.ptr[i].description);
+
+		pushed =
+			CharString_createCopy(description, alloc, &vendor.description, NULL) &&
+			ListGraphicsLossVendor_pushBack(&report->vendorInfo, vendor, alloc, NULL);
+
+		if(!pushed)
+			CharString_free(&vendor.description, alloc);
 	}
 
-	Log_errorLnx("\t%s", info.description[0] ? info.description : "no description");
+	if(pushed)
+		report->fields |= EGraphicsLossFields_VendorInfo;
 
-	if(!counts.addressInfoCount)
-		Log_errorLnx("\tno fault address reported (a timeout faults nothing)");
+	else {
 
-	for(U32 i = 0; i < counts.addressInfoCount; ++i)
-		VkGraphicsDevice_logFaultAddress(device, instanceExt, &addresses.ptr[i], alloc);
+		for(U64 i = 0; i < report->vendorInfo.length; ++i)
+			CharString_free(&report->vendorInfo.ptrNonConst[i].description, alloc);
 
-	for(U32 i = 0; i < counts.vendorInfoCount; ++i)
-		Log_errorLnx(
-			"\tvendor: %s (code 0x%" PRIx64 ", data 0x%" PRIx64 ")",
-			vendors.ptr[i].description, (U64) vendors.ptr[i].vendorFaultCode, (U64) vendors.ptr[i].vendorFaultData
-		);
+		ListGraphicsLossVendor_free(&report->vendorInfo, alloc);
+	}
 
 clean:
 	ListVkDeviceFaultAddressInfoEXT_free(&addresses, alloc);
 	ListVkDeviceFaultVendorInfoEXT_free(&vendors, alloc);
 	return true;
+}
+
+Bool VK_WRAP_FUNC(GraphicsDeviceRef_simulateLoss)(GraphicsDeviceRef *deviceRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+
+	if(!deviceExt->device || AtomicI64_load(&deviceExt->lost))
+		retError(clean, Error_invalidState(0, "VkGraphicsDeviceRef_simulateLoss() the device is already lost"));
+
+	//What the device had in flight finishes first, since a lost device's work is released as if it completed
+
+	gotoIfError3(clean, checkVkError(deviceExt->deviceWaitIdle(deviceExt->device), e_rr));
+
+	if(AtomicI64_cmpStore(&deviceExt->simulatedLoss, 0, 1) != 0)
+		retError(clean, Error_invalidState(0, "VkGraphicsDeviceRef_simulateLoss() a loss is already simulated"));
+
+clean:
+	return s_uccess;
 }
 
 static Bool VkGraphicsDevice_isFencePending(const VkGraphicsDevice *deviceExt, U8 fifId) {
@@ -3010,8 +3067,8 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 
 	if(splits)
 		Log_performanceLnx(
-			"Vulkan: submit was split mid recording because pending copies or AS builds crossed the flush "
-			"threshold, which adds a GPU sync point; raise flushThreshold or batch smaller uploads "
+			"Vulkan: submit was split mid recording because the copies or AS builds it records crossed the flush "
+			"threshold, which adds a GPU sync point; submit by GraphicsDeviceRef_submitBudget or raise flushThreshold "
 			"(%u since the last report)", (U32) splits
 		);
 

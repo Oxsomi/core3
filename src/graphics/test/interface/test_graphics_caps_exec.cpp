@@ -150,6 +150,19 @@ typedef struct TestCapabilityShader {
 
 #define TEST_CAPS_SUM_64 2080
 
+//Fixed point positions (test_caps_fixed_point.hlsl): both forms write the same words, the float bits of five differences
+//and then the packed U32x4 three values convert to.
+
+#define TEST_CAPS_FIXED_POINT_WORDS                                                                                     \
+	{                                                                                                                   \
+		{ 0, 0xBD800000u }, { 4, 0x51800000u }, { 8, 0x4D800000u }, { 12, 0xD2000000u }, { 16, 0xD1818000u },           \
+		{ 20, 0xFED29782u }, { 24, 0 }, { 28, 0 }, { 32, 0x403FFu }                                                     \
+	}
+
+//The packed form's binary carries no extension, so on a device with I64 it is only reached by refusing that one.
+
+static const gfx::ShaderVariant testFixedPointPacked = { c::ESHExtension_None, c::ESHExtension_I64, {}, {} };
+
 //Uniform values at run time (test_uniform_values.hlsl): each row's binary is found by its values spelled otherwise than
 //its annotation writes them, so the lookup has to compare values rather than text.
 
@@ -197,6 +210,21 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64), c::ESHExtension_I64,
 		{ { 0, TEST_CAPS_SUM_64 } }, 1,
 		false, false
+	},
+
+	//Fixed point in its unpacked U64x3 form, and the packed U32x4 form every device runs, on the same inputs.
+	{
+		"//OxC3_gtest/test_shaders/test_caps_fixed_point.oiSH", "fixedPoint",
+		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64), c::ESHExtension_I64,
+		TEST_CAPS_FIXED_POINT_WORDS, 9,
+		false, false
+	},
+
+	{
+		"//OxC3_gtest/test_shaders/test_caps_fixed_point.oiSH", "fixedPointPacked",
+		c::EGraphicsFeatures_None, c::EGraphicsDataTypes_None, c::ESHExtension_None,
+		TEST_CAPS_FIXED_POINT_WORDS, 9,
+		false, false, &testFixedPointPacked
 	},
 
 	//Doubles: 2^24 + k round trips only at 64 bit width, so an F32 computation lands on the sum of the even k.

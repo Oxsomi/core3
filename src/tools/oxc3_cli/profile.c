@@ -21,6 +21,7 @@
 //tools/oxc3_cli/profile.c
 
 #include "tools/oxc3_cli/cli.h"
+#include "tools/oxc3_cli/profile_gpu.h"
 #include "types/container/buffer.h"
 #include "types/container/buffer_encrypt.h"
 #include "types/container/string.h"
@@ -523,13 +524,18 @@ Bool CLI_profileAES128Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	return CLI_profileEncryptionImpl(args, buf, EBufferEncryptionType_AES128GCM, e_rr);
 }
 
+//The first AES use runs the known answer test, so it is done here, before any timer starts.
+//Disabled AES is reported by the encryption itself.
+
 Bool CLI_profileAES256(const ParsedArgs *args) {
 	if(!args) return false;
+	(void) Buffer_aesEnabled();
 	return CLI_profileData(args, CLI_profileAES256Impl);
 }
 
 Bool CLI_profileAES128(const ParsedArgs *args) {
 	if(!args) return false;
+	(void) Buffer_aesEnabled();
 	return CLI_profileData(args, CLI_profileAES128Impl);
 }
 
@@ -903,13 +909,13 @@ Bool CLI_profileVec(const ParsedArgs *args) {
 	return CLI_profileData(args, CLI_profileVecImpl);
 }
 
-Bool CLI_profileAll(const ParsedArgs *args) {
+Bool CLI_profileCpuAll(const ParsedArgs *args) {
 
 	if(!args) return false;
 
 	const OperationFunc all[] = {
 		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256, CLI_profileMD5,
-		CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy, CLI_profileMemset, CLI_profileVec
+		CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy, CLI_profileMemset, CLI_profileVec, CLI_profileAtomics
 	};
 
 	Bool s_uccess = true;
@@ -918,5 +924,39 @@ Bool CLI_profileAll(const ParsedArgs *args) {
 		if(!all[i](args))            //Keep going so one failure doesn't hide the other results
 			s_uccess = false;
 
+	return s_uccess;
+}
+
+//The CPU profiles, then the GPU ones as their own sections.
+//A build or machine without a graphics device skips the GPU part, which isn't a failure; a GPU profile failing is.
+
+Bool CLI_profileAll(const ParsedArgs *args) {
+
+	if(!args) return false;
+
+	#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
+
+		if(CLI_parseGraphicsAPIs(args) == U64_MAX)        //Before the CPU part runs
+			return false;
+
+	#endif
+
+	Log_debugLnx("Profile cpu_all");
+	Bool s_uccess = CLI_profileCpuAll(args);
+
+	Log_debugLnx("Profile gpu_all");
+
+	#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
+
+		const C8 *skipReason = ProfileGpu_skipReason(args);
+
+		if(!skipReason)
+			return CLI_profileGpuAll(args) && s_uccess;
+
+	#else
+		const C8 *skipReason = "this build has no graphics or no shader compiler";
+	#endif
+
+	Log_debugLnx("\tSkipped: %s", skipReason);
 	return s_uccess;
 }

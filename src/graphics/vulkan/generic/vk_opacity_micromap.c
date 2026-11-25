@@ -143,6 +143,10 @@ Bool VK_WRAP_FUNC(OpacityMicromap_init)(OpacityMicromap *micromap, Error *e_rr) 
 		deviceExt->device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &micromapExt->build, NULL, &sizes
 	);
 
+	gotoIfError3(clean, RTAS_checkBuildSizes(
+		micromap->base.device, sizes.accelerationStructureSize, sizes.buildScratchSize, e_rr
+	));
+
 	gotoIfError3(clean, GraphicsDeviceRef_createBuffer(
 		micromap->base.device,
 		EDeviceBufferUsage_ASExt,

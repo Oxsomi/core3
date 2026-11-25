@@ -1,0 +1,28 @@
+name: Linux x64 Vulkan static (guard allocator)
+
+# Nightly companion to the sanitizer jobs, for the one thing they cannot give: the guard allocator's pages on mprotect.
+# The Debug suites run with OXC3_GUARD_ALLOC=1 and no sanitizer, so an overrun or a use after free faults at the access and
+# a structure made read only with Buffer_protect faults at the writer, on the POSIX page calls as the Windows ARM64 guard job
+# does on the Windows ones. A sanitizer turns the guard allocator off, which is why this is a job of its own.
+# Release has no guard mode and is the per push job's.
+
+# The nightly workflow starts this each night with the rest of the round.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      name: Linux x64 Vulkan static (guard allocator)
+      runner: ubuntu-latest
+      os: linux
+      build_flags: '-o cliGraphics=False'
+      vulkan_icd: true
+      python_cmd: python3
+      setup_python: false
+      python_version: ''
+      guard_alloc: true
+      hook_name: Linux-x64-static-guard
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}

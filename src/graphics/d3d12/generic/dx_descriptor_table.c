@@ -31,6 +31,7 @@
 #include "graphics/generic/instance.h"
 #include "graphics/d3d12/dx_device.h"
 #include "graphics/d3d12/dx_buffer.h"
+#include "graphics/generic/device_internal.h"
 #include "types/container/string.h"
 #include "types/container/string.h"
 

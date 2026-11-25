@@ -955,6 +955,30 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
+	//Vulkan runs a SPIR-V binary only at a version the device takes, as D3D12 does with the shader model, so the same
+	// binary has to be refused once it claims a version past the device's highest.
+
+	using c::GraphicsDevice;
+	using c::GraphicsInstance;
+
+	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+
+	if (GraphicsInstanceRef_ptr(device->instance)->api == c::EGraphicsApi_Vulkan) {
+
+		const c::U32 fx = dev.info().capabilities.flags.featuresExt;
+
+		//OISH_SPIRV_VERSION casts to an unqualified U8, which isn't in scope here
+		const auto spirv1 = [](c::U8 minor) { return (c::U8) (0x10 | minor); };
+
+		c::SHBinaryInfo newer = *binary;
+		newer.spirvVersion =
+			fx & c::EVkGraphicsFeatures_Spirv1_6 ? spirv1(7) :
+			fx & c::EVkGraphicsFeatures_Spirv1_5 ? spirv1(6) :
+			fx & c::EVkGraphicsFeatures_Spirv1_4 ? spirv1(5) : spirv1(4);
+
+		Test_assert(t, "checkFeaturesSpirvTooNew", !dev.checkShaderFeatures(newer, *entry, nullptr));
+	}
+
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.
 
 	Test_assert(t, "checkFeaturesNullDevice", !c::GraphicsDeviceRef_checkShaderFeatures(nullptr, binary, entry, nullptr));

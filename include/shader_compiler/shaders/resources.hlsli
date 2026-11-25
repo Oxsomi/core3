@@ -52,16 +52,16 @@ static const U32 ResourceId_mask = (1 << 17) - 1;
 //The arrays below keep their own set and bindings either way, so turning this off renumbers nothing.
 
 #ifdef __OXC_EXT_DYNAMICSAMPLERS
-	_binding( 0, 0, s0, 		SamplerState _samplers[996]);
+	_binding( 0, 0, s0,         SamplerState _samplers[996]);
 #endif
 
-_binding( 0, 1, t0, 		Texture2D _textures2D[131072]);
-_binding( 1, 1, t131072, 	TextureCube _textureCubes[32768]);
-_binding( 2, 1, t163840,	Texture3D _textures3D[32768]);
+_binding( 0, 1, t0,         Texture2D _textures2D[131072]);
+_binding( 1, 1, t131072,    TextureCube _textureCubes[32768]);
+_binding( 2, 1, t163840,    Texture3D _textures3D[32768]);
 
-_binding( 3, 1, t196608, 	ByteAddressBuffer _buffer[131072]);
+_binding( 3, 1, t196608,    ByteAddressBuffer _buffer[131072]);
 
-_binding( 4, 1, u0, 		RWByteAddressBuffer _rwBuffer[131072]);
+_binding( 4, 1, u0,         RWByteAddressBuffer _rwBuffer[131072]);
 
 UNKNOWN_FORMAT _binding( 5, 1, u131072, RWTexture3D<F32x4> _rwTextures3D[32768]);
 UNKNOWN_FORMAT _binding( 6, 1, u163840, RWTexture3D<I32x4> _rwTextures3Di[8192]);
@@ -80,14 +80,14 @@ UNKNOWN_FORMAT _binding(10, 1, u327680, RWTexture2D<U32x4> _rwTextures2Du[16384]
 //The space is OxC3's reserved one rather than 0: custom layouts let anyone declare their own b0, and space 0
 // is exactly what they reach for first, so leaving globals there made a collision a matter of time.
 
-_vkBinding( 0, 2) cbuffer globals : register(b0, OXC3_RESERVED_SPACE) {	//Globals used for the entire frame.
+_vkBinding( 0, 2) cbuffer globals : register(b0, OXC3_RESERVED_SPACE) { //Globals used for the entire frame.
 
-	U32 _frameId;					//Can loop back to 0 after U32_MAX!
-	F32 _time;						//Time since launch of app
-	F32 _deltaTime;					//deltaTime since last frame.
-	U32 _swapchainCount;			//How many swapchains are present
+	U32 _frameId;                   //Can loop back to 0 after U32_MAX!
+	F32 _time;                      //Time since launch of app
+	F32 _deltaTime;                 //deltaTime since last frame.
+	U32 _swapchainCount;            //How many swapchains are present
 
-	U32x4 _swapchains[8];			//Descriptors of swapchains: (Read, write)[2][16]
+	U32x4 _swapchains[8];           //Descriptors of swapchains: (Read, write)[2][16]
 };
 
 //Fetch a swapchain id the application pushed for this frame.

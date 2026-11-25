@@ -76,6 +76,7 @@ void Test_SHFileAddBinNoBinaryData(Test *t);
 void Test_SHFileAddBinZeroVendorMask(Test *t);
 void Test_SHFileAddBinZeroVendorMask(Test *t);
 void Test_SHFileAddBinVendorMaskNormalized(Test *t);
+void Test_SHFileAddBinPerVendor(Test *t);
 void Test_SHFileAddBinVendorMaskOutOfBounds(Test *t);
 void Test_SHVendorMaskWidening(Test *t);
 void Test_SHFileAddBinInvalidExtensions(Test *t);
@@ -83,6 +84,9 @@ void Test_SHFileAddBinInvalidStageType(Test *t);
 void Test_SHFileAddBinShaderVersionOutOfRange(Test *t);
 void Test_SHFileAddBinShaderVersionAtBoundaries(Test *t);
 void Test_SHFileAddBinSPIRVMisaligned(Test *t);
+void Test_SHFileAddBinSPIRVVersion(Test *t);
+void Test_SHFileSPIRVVersionRoundtrip(Test *t);
+void Test_SHFileWriteSPIRVVersionFromBinary(Test *t);
 void Test_SHFileAddBinEntrypointAnnotationMutuallyExclusive(Test *t);
 void Test_SHFileAddBinOddDefinesRejected(Test *t);
 void Test_SHFileAddBinDuplicateDefineNameRejected(Test *t);
@@ -96,6 +100,7 @@ void Test_SHFileAddBinUniformDuplicateName(Test *t);
 void Test_SHFileAddBinValid(Test *t);
 void Test_SHFileAddBinDuplicateIdentifierRejected(Test *t);
 void Test_SHFileAddBinMultipleDistinct(Test *t);
+void Test_SHFileAddBinProtected(Test *t);
 void Test_SHFileAddBinExtensionFlagsStored(Test *t);
 
 void Test_SHFileRegisterAddSampler(Test *t);
@@ -167,12 +172,27 @@ void Test_SHFileRoundTripUniformNamedLikeDefine(Test *t);
 void Test_SHFileAddEntryRejectsOtherEntrypointsBinary(Test *t);
 void Test_SHFileReadBadBinaryIdFreesEntry(Test *t);
 void Test_SHFileReadDefineValueBound(Test *t);
+void Test_SHFileReadSPIRVVersion(Test *t);
+
+void Test_SHFileSharedBlobRoundTrip(Test *t);
+void Test_SHFileBlobOneByteApartNotShared(Test *t);
+void Test_SHFileBlobsWithoutDuplicates(Test *t);
+void Test_SHFilePayloadRefs(Test *t);
+void Test_SHFileCombineSharedBlobs(Test *t);
+void Test_SHFileReadRefusesBadBlobs(Test *t);
+void Test_SHFileReflectionOnlyWithoutBlobs(Test *t);
+void Test_SHFileMergeVendorBinaries(Test *t);
+void Test_SHFileMergeVendorBinariesKeepsDifferent(Test *t);
 
 static inline Bool Test_SHFileCreate(Test *t, SHFile *sh) {
 	return SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, sh, &t->err);
 }
 
-static const U8 kDummySPIRV[4] = { 0x03, 0x02, 0x23, 0x07 };
+//The smallest SPIR-V a binary takes: a version 1.3 header and no code.
+
+static const U8 kDummySPIRV[20] = {
+	0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
 
 static inline GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
 	GfxBindings b = GfxBindings_dummy();

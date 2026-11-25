@@ -46,8 +46,15 @@ typedef RefPtr RTASRef;
 	if(!SpinLock_isLockedForThread(&commandList->lock))                                                         \
 		retError(clean, Error_invalidOperation(0, "CommandListRef_validate() cmdlist isn't locked"));           \
 																												\
-	if(commandList->state != ECommandListState_Open)                                                            \
-		retError(clean, Error_invalidOperation(1, "CommandListRef_validate() cmdlist isn't open"));
+	if(commandList->state != ECommandListState_Open) {                                                          \
+																												\
+		if(CommandList_failure(commandList, e_rr)) {                                                            \
+			s_uccess = false;                                                                                   \
+			goto clean;                                                                                         \
+		}                                                                                                       \
+																												\
+		retError(clean, Error_invalidOperation(1, "CommandListRef_validate() cmdlist isn't open"));             \
+	}
 
 #define CommandListRef_validateScope(v, label)                                                                  \
 																												\
@@ -62,6 +69,12 @@ Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32
 //One whose refcount cannot be raised is left untracked.
 
 Bool CommandList_trackResource(CommandList *commandList, RefPtr *resource, const Allocator *alloc, Error *e_rr);
+
+//Takes the BLAS builds this list queued off their structures, for a submit that took the list and for clear and free.
+//A submit that failed leaves them queued and only settles the structures, since it can have finished some already.
+//The list's lock is held.
+
+void CommandList_takeBuilds(CommandList *commandList, Bool taken);
 
 Bool CommandListRef_isBound(CommandList *commandList, RefPtr *resource, ResourceRange range, TransitionInternal **found);
 

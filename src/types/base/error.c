@@ -189,3 +189,39 @@ Error Error_stderr(U32 subId, const C8 *errorStr) {
 }
 
 Error Error_none() { return (Error) { 0 }; }
+
+void ErrorSmall_fromError(const Error *err, ErrorSmall *small) {
+
+	if(!small)
+		return;
+
+	*small = (ErrorSmall) { 0 };
+
+	if(!err)
+		return;
+
+	small->genericError = err->genericError;
+	small->errorSubId = err->errorSubId;
+	small->paramId = err->paramId;
+	small->paramValue0 = err->paramValue0;
+	small->paramValue1 = err->paramValue1;
+	small->errorStr = err->errorStr;
+}
+
+void ErrorSmall_toError(const ErrorSmall *small, Error *e_rr) {
+
+	if(!e_rr)
+		return;
+
+	*e_rr = (Error) { 0 };
+
+	if(!small)
+		return;
+
+	e_rr->genericError = small->genericError;
+	e_rr->errorSubId = small->errorSubId;
+	e_rr->paramId = small->paramId;
+	e_rr->paramValue0 = small->paramValue0;
+	e_rr->paramValue1 = small->paramValue1;
+	e_rr->errorStr = small->errorStr;
+}

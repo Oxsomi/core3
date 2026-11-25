@@ -52,6 +52,11 @@ def main():
 	)
 	parser.add_argument("-dynamic_linking", type=str, default="False", choices=["True", "False"], help="Dynamic linking graphics")
 	parser.add_argument(
+		"-arch", type=str, default=None, choices=list(common.TARGET_ARCHS),
+		help="Architecture to build for; defaults to the machine's own. Another one only where the machine runs "
+		     "its binaries (x64 on arm64 Windows), since the build and its tests execute what it compiles"
+	)
+	parser.add_argument(
 		"-dynamic_linking_shader_compiler", type=str, default="True", choices=["True", "False"],
 		help="Build the shader compiler as a shared library, so DXC lives in one module instead of "
 		     "in every executable that links it. On by default; independent of -dynamic_linking"
@@ -98,8 +103,10 @@ def main():
 
 	args, remainder = parser.parse_known_args()
 
+	common.setTargetArch(args.arch)
+
 	system        = common.hostSystem()
-	arch          = common.hostArch()[0]
+	arch          = common.targetArch()[0]
 	platform_name = common.hostPlatformName()
 
 	# The Vulkan loader takes the pinned Mesa's drivers and no others, for this build and anything it runs.
@@ -144,6 +151,26 @@ def main():
 
 	compiler = args.compiler or common.defaultCompiler()
 	suffix   = "" if compiler == common.defaultCompiler() else f"_{compiler}"
+
+	if system == "Windows" and compiler == "clang" and (args.asan == "True" or args.ubsan == "True"):
+		if not common.clangSanitizerRuntimeExists(arch, args.asan == "True", args.ubsan == "True"):
+			print(
+				f"-- Error: no clang-cl here ships the {arch} sanitizer runtimes, so -asan/-ubsan can't link for this target",
+				file=sys.stderr
+			)
+			sys.exit(1)
+
+	# clang-cl's UBSan runtime references symbols only its ASan runtime defines, so on Windows it needs ASan too.
+	# ASan patches x64 prologues of ntdll and ucrt, which are ARM64X thunks under emulation, so it can't run emulated.
+	# Both are refused here rather than after the sanitized DXC they first fail in.
+
+	if system == "Windows" and args.ubsan == "True" and args.asan != "True":
+		print("-- Error: -ubsan on Windows needs -asan too, its runtime depends on ASan's", file=sys.stderr)
+		sys.exit(1)
+
+	if system == "Windows" and args.asan == "True" and arch != common.hostArch()[0]:
+		print(f"-- Error: -asan can't run emulated ({arch} on {common.hostArch()[0]})", file=sys.stderr)
+		sys.exit(1)
 
 	# A CMake cache belongs to its generator just as much as to its compiler, so Ninja gets its own tree
 	# rather than making every switch a full reconfigure.

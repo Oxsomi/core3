@@ -184,7 +184,7 @@ void Test_DLCombine(Test *t) {
 
 		Test_assert(t, "combine empty data", DLFile_combine(&a, &b, t->alloc, &c, &t->err));
 		Test_assert(t, "combine empty data count", c.entryBuffers.length == 1);
-		Test_assert(t, "combine empty data length", !Buffer_length(c.entryBuffers.ptr[0]));
+		Test_assert(t, "combine empty data length", c.entryBuffers.length == 1 && !Buffer_length(c.entryBuffers.ptr[0]));
 
 		DLFile_free(&a, t->alloc);
 		DLFile_free(&b, t->alloc);
@@ -201,7 +201,7 @@ void Test_DLCombine(Test *t) {
 
 		Test_assert(t, "combine empty string", DLFile_combine(&a, &b, t->alloc, &c, &t->err));
 		Test_assert(t, "combine empty string count", c.entryStrings.length == 1);
-		Test_assert(t, "combine empty string length", !CharString_length(c.entryStrings.ptr[0]));
+		Test_assert(t, "combine empty string length", c.entryStrings.length == 1 && !CharString_length(c.entryStrings.ptr[0]));
 
 		DLFile_free(&a, t->alloc);
 		DLFile_free(&b, t->alloc);

@@ -305,8 +305,6 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 			goto clean;
 		}
 
-		//A shared block is halved while it would go past the budget, down to what the request needs
-
 		const U64 newBlockSize = cpuSided ? allocator->device->blockSizeCpu : allocator->device->blockSizeGpu;
 		memAlloc.allocationSize = isDedicated ? memReq.size :
 			DeviceMemoryAllocator_newBlockSize(U64_min(newBlockSize, maxAllocationSize), blocksOfKind, memReq.size);
@@ -318,11 +316,10 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 		const Bool known = usedMem != U64_MAX && budget != U64_MAX;
 
-		while (
-			known && !isDedicated &&
-			usedMem + memAlloc.allocationSize > budget && (memAlloc.allocationSize >> 1) >= memReq.size
-		)
-			memAlloc.allocationSize >>= 1;
+		if(!isDedicated)
+			memAlloc.allocationSize = DeviceMemoryAllocator_fitBlockSize(
+				memAlloc.allocationSize, memReq.size, 0, usedMem, budget, maxAlloc
+			);
 
 		const Bool overBudget = known && usedMem + memAlloc.allocationSize > budget;
 

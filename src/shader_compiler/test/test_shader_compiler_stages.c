@@ -37,8 +37,6 @@
 //Graphics + compute + mesh/task + raytracing (raygen/closesthit/anyhit/miss/intersection/callable) stages are covered.
 //
 //Most stages run on BOTH backends.
-//The only remaining parked stage is inheritance
-// (an upstream DXC SPIR-V assert on multi-base-class structs, unrelated to a specific stage).
 
 #define ST_SPIRV (1 << EGfxBinaryType_SPIRV)
 #define ST_DXIL  (1 << EGfxBinaryType_DXIL)
@@ -102,20 +100,15 @@ void Test_shaderCompilerStages(Test *t) {
 
 				const CharString expected = CharString_createRefCStrConst(stages[i].stageName);
 
-				for (U64 j = 0; j < shFile.entries.length; ++j) {
-
-					const C8 *nm = SHEntry_stageName(&shFile.entries.ptr[j]);
-
-					if (nm) {
-						const CharString got = CharString_createRefCStrConst(nm);
-
-						if (CharString_equalsStringSensitive(&got, &expected)) { stageOk = true; break; }
+				for (U64 j = 0; j < shFile.entries.length; ++j)
+					if (CharString_equalsCStringSensitive(&expected, SHEntry_stageName(&shFile.entries.ptr[j]))) {
+						stageOk = true;
+						break;
 					}
-				}
 			}
 
 			//The produced oiSH must also round-trip (read -> write -> byte-identical) on this backend.
-			stageOk = stageOk && oiSHRoundtrips(alloc, out.ptr[0], &err);
+			stageOk = stageOk && oiSHRoundtrips(alloc, out.ptr[0], &err) && spirvVersionsFit(alloc, &shFile, file);
 
 			if (!stageOk)
 				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
@@ -187,7 +180,7 @@ void Test_shaderCompilerStages(Test *t) {
 				ok = ok && entry->binaryIds.length == 2 && rowsSeen == 6;
 			}
 
-			ok = ok && oiSHRoundtrips(alloc, out.ptr[0], &err);
+			ok = ok && oiSHRoundtrips(alloc, out.ptr[0], &err) && spirvVersionsFit(alloc, &shFile, uniformStages[i].file);
 
 			if (!ok)
 				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);

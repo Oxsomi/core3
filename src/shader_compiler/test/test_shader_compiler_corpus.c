@@ -145,20 +145,24 @@ static Bool shNormalize(const Allocator *alloc, Buffer in, Buffer *out) {
 	// high half and the tool's own version in the low half) while emitting byte identical instructions,
 	// so keeping that low half turns the entire corpus red whenever the toolchain package is rebuilt.
 	//Only the version half is dropped, so a binary that came out of a different tool is still caught.
+	//The binaries are const refs into the read file's payloads, which are read only, and this edits them on purpose.
+
+	Buffer_protectDbg(file.payloads, alloc, EGuardAccess_ReadWrite);
 
 	for(U64 i = 0; i < file.binaries.length; ++i) {
 
 		const Buffer spirv = file.binaries.ptr[i].binaries[EGfxBinaryType_SPIRV];
 		Bool readMagic = false;
 
-		if(Buffer_length(spirv) < sizeof(U32) * 5 || Buffer_isConstRef(spirv))
+		if(Buffer_length(spirv) < sizeof(U32) * 5)
 			continue;
 
 		if(Buffer_readU32(spirv, 0, &readMagic, NULL) != 0x07230203 || !readMagic)
 			continue;
 
 		const U32 generator = Buffer_readU32(spirv, sizeof(U32) * 2, NULL, NULL);
-		Buffer_writeU32(spirv, sizeof(U32) * 2, generator & 0xFFFF0000, NULL);
+		const U64 at = (U64) (spirv.ptr - file.payloads.ptr);
+		Buffer_writeU32(file.payloads, at + sizeof(U32) * 2, generator & 0xFFFF0000, NULL);
 	}
 
 	if(!MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &msType, &ms, &err))
@@ -476,9 +480,8 @@ void Test_shaderCompilerCorpus(Test *t) {
 
 	Test_assert(t, "corpus folder enumerated .hlsl shaders", isFolder && allFiles.length >= 1);
 
-	//Shaders that can't be compiled here (e.g. inheritance, which provokes an uncatchable DXC assert on a
-	// multi-base-class StructuredBuffer element) are renamed to *.hlsl.disabled on disk
-	// so the .hlsl-only enumerator skips them, while keeping the source around as a repro.
+	//Shaders the corpus can't snapshot are renamed to *.hlsl.disabled on disk, so the .hlsl-only enumerator skips them
+	// while the source stays around as a repro.
 	//No in-test filtering needed.
 
 	//Sibling .hlsli includes resolve relative to the corpus folder
@@ -531,6 +534,12 @@ void Test_shaderCompilerCorpus(Test *t) {
 		));
 
 		const CharString ref = CharString_createRefStrConst(refPath);
+
+		SHFile producedFile = (SHFile) { 0 };
+		const Bool versionsFit = shReadFile(alloc, produced, &producedFile) && spirvVersionsFit(alloc, &producedFile, ref.ptr);
+		SHFile_free(&producedFile, alloc);
+
+		Test_assert(t, "SPIR-V versions fit the features", versionsFit);
 
 		if (File_has(&ref, alloc)) {
 
@@ -753,178 +762,170 @@ void Test_shaderCompilerCorpus(Test *t) {
 
 	#ifdef SHADER_COMPILER_OFFLINE_ISA
 
-	{
-		const RefPtrType msTypeIsa = MemoryStream_makeType(alloc);
+		{
+			const RefPtrType msTypeIsa = MemoryStream_makeType(alloc);
 
-		//Two architectures the bundled amdllpc supports: RDNA3 (gfx1100) and RDNA4 (gfx1201).
-		//The golden suffix is the family (gfx11 / gfx12) so a later minor bump doesn't rename every reference.
+			//Two architectures the bundled amdllpc supports: RDNA3 (gfx1100) and RDNA4 (gfx1201).
+			//The golden suffix is the family (gfx11 / gfx12) so a later minor bump doesn't rename every reference.
 
-		const C8 *isaTargets[2] = { "gfx1100", "gfx1201" };
-		const C8 *isaSuffix[2] = { "gfx11", "gfx12" };
+			const C8 *isaTargets[2] = { "gfx1100", "gfx1201" };
+			const C8 *isaSuffix[2] = { "gfx11", "gfx12" };
 
-		Bool isaProbed = false, isaAvailable = false;
+			Bool isaProbed = false, isaAvailable = false;
 
-		for (U64 i = 0; i < allBuffers.length && (!isaProbed || isaAvailable); ++i) {
+			for (U64 i = 0; i < allBuffers.length && (!isaProbed || isaAvailable); ++i) {
 
-			const Buffer oiSH = allBuffers.ptr[i];
+				const Buffer oiSH = allBuffers.ptr[i];
 
-			if (!Buffer_length(oiSH))
-				continue;
-
-			SHFile sh = (SHFile) { 0 };
-			MemoryStreamRef *ms = NULL;
-			U64 shOff = 0;
-
-			if (
-				!MemoryStream_createFromBufferRegion(
-					Buffer_createRefFromBuffer(oiSH, true), 0, Buffer_length(oiSH),
-					EMemoryStreamFlags_None, &msTypeIsa, &ms, &err
-				) ||
-				!SHFile_read((StreamRef*) ms, &shOff, false, alloc, &sh, &err)
-			) {
-				err = Error_none();
-				RefPtr_dec(&ms);
-				SHFile_free(&sh, alloc);
-				continue;
-			}
-
-			//base = <output> minus the ".oiSH" suffix
-
-			const CharString out = allOutputs.ptr[i];
-			const U64 baseLen = CharString_length(out) >= 5 ? CharString_length(out) - 5 : CharString_length(out);
-			const Bool multi = sh.binaries.length > 1;
-
-			//A multi-entry / lib oiSH carries several binaries; disassemble each offline-capable (raster/compute/mesh)
-			// SPIR-V one.
-			//RT / no-SPIRV binaries are skipped.
-			//The golden is keyed by the binary index when there's more than one, so each entrypoint's ISA is pinned
-			// separately.
-
-			for (U64 b = 0; b < sh.binaries.length && (!isaProbed || isaAvailable); ++b) {
-
-				const Buffer spv = sh.binaries.ptr[b].binaries[EGfxBinaryType_SPIRV];
-
-				if (!Buffer_length(spv) || !SpvISA_stageHasOfflinePath(spv, alloc))
+				if (!Buffer_length(oiSH))
 					continue;
 
-				for (U64 tI = 0; tI < 2; ++tI) {
+				SHFile sh = (SHFile) { 0 };
+				MemoryStreamRef *ms = NULL;
+				U64 shOff = 0;
 
-					Buffer isa = Buffer_createNull();
-					CharString ref = CharString_createNull();
-					const CharString target = CharString_createRefCStrConst(isaTargets[tI]);
+				if (
+					!MemoryStream_createFromBufferRegion(
+						Buffer_createRefFromBuffer(oiSH, true), 0, Buffer_length(oiSH),
+						EMemoryStreamFlags_None, &msTypeIsa, &ms, &err
+					) ||
+					!SHFile_read((StreamRef*) ms, &shOff, false, alloc, &sh, &err)
+				) {
+					err = Error_none();
+					RefPtr_dec(&ms);
+					SHFile_free(&sh, alloc);
+					continue;
+				}
 
-					//Pass the binary's entrypoint so amdllpc lowers the RIGHT one out of a multi-entry (library) module,
-					//not just the module's first entrypoint (which would make every non-vertex lib stage wrong).
+				const CharString out = allOutputs.ptr[i];
+				const U64 baseLen = CharString_length(out) >= 5 ? CharString_length(out) - 5 : CharString_length(out);
+				const Bool multi = sh.binaries.length > 1;
 
-					const Bool ok =
-						SpvISA_disassemble(spv, target, sh.binaries.ptr[b].identifier.entrypoint, &isa, alloc, &err);
+				//Each binary with an offline path is disassembled; RT and binaries without SPIR-V are skipped.
 
-					//The first attempt doubles as the availability probe: a launch failure (tools absent) skips the
-					//whole phase, while any other failure is a real regression to surface.
+				for (U64 b = 0; b < sh.binaries.length && (!isaProbed || isaAvailable); ++b) {
 
-					if (!isaProbed) {
-						isaProbed = true;
-						isaAvailable = ok || err.genericError != EGenericError_NotFound;
-						if (!isaAvailable)
-							Log_warnLn(
-								alloc,
-								"ISA snapshot skipped: amdllpc not found next to the test (rga/utils not bundled)"
+					const Buffer spv = sh.binaries.ptr[b].binaries[EGfxBinaryType_SPIRV];
+
+					if (!Buffer_length(spv) || !SpvISA_stageHasOfflinePath(spv, alloc))
+						continue;
+
+					for (U64 tI = 0; tI < 2; ++tI) {
+
+						Buffer isa = Buffer_createNull();
+						CharString ref = CharString_createNull();
+						const CharString target = CharString_createRefCStrConst(isaTargets[tI]);
+
+						//The entrypoint picks the right stage out of a library module.
+
+						const Bool ok =
+							SpvISA_disassemble(spv, target, sh.binaries.ptr[b].identifier.entrypoint, &isa, alloc, &err);
+
+						//The first attempt is the availability probe: absent tools skip the phase, any other failure is real.
+
+						if (!isaProbed) {
+							isaProbed = true;
+							isaAvailable = ok || err.genericError != EGenericError_NotFound;
+							if (!isaAvailable)
+								Log_warnLn(
+									alloc,
+									"ISA snapshot skipped: amdllpc not found next to the test (rga/utils not bundled)"
+								);
+						}
+
+						if (!isaAvailable) {
+							err = Error_none();
+							Buffer_free(&isa, alloc);
+							break;
+						}
+
+						if (!ok) {
+							Log_errorLn(
+								alloc, "ISA disassembly failed for %.*s binary %"PRIu64" @ %s",
+								(int) baseLen, out.ptr, b, isaTargets[tI]
 							);
-					}
 
-					if (!isaAvailable) {
-						err = Error_none();
-						Buffer_free(&isa, alloc);
-						break;
-					}
+							Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
+							err = Error_none();
+							Test_assert(t, "ISA disassembly", false);
+							Buffer_free(&isa, alloc);
+							continue;
+						}
 
-					if (!ok) {
-						Log_errorLn(
-							alloc, "ISA disassembly failed for %.*s binary %"PRIu64" @ %s",
-							(int) baseLen, out.ptr, b, isaTargets[tI]
-						);
+						//A file with several binaries keys its goldens by binary index
 
-						Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
-						err = Error_none();
-						Test_assert(t, "ISA disassembly", false);
-						Buffer_free(&isa, alloc);
-						continue;
-					}
+						const Bool made = multi ?
+							CharString_format(
+								alloc, &ref, &err, TEST_SHADER_ROOT "%.*s.%"PRIu64".%s.isa",
+								(int) baseLen, out.ptr, b, isaSuffix[tI]
+							) :
+							CharString_format(
+								alloc, &ref, &err, TEST_SHADER_ROOT "%.*s.%s.isa", (int) baseLen, out.ptr, isaSuffix[tI]
+							);
 
-					//Golden = <base>.gfxNN.isa for a single-binary oiSH, <base>.<binaryIndex>.gfxNN.isa when it has several
+						if (!made) {
+							err = Error_none();
+							Buffer_free(&isa, alloc);
+							continue;
+						}
 
-					const Bool made = multi ?
-						CharString_format(
-							alloc, &ref, &err, TEST_SHADER_ROOT "%.*s.%"PRIu64".%s.isa",
-							(int) baseLen, out.ptr, b, isaSuffix[tI]
-						) :
-						CharString_format(
-							alloc, &ref, &err, TEST_SHADER_ROOT "%.*s.%s.isa", (int) baseLen, out.ptr, isaSuffix[tI]
-						);
+						if (File_has(&ref, alloc)) {
 
-					if (!made) {
-						err = Error_none();
-						Buffer_free(&isa, alloc);
-						continue;
-					}
+							Buffer_free(&golden, alloc);
 
-					if (File_has(&ref, alloc)) {
+							if (File_read(&ref, 1 * SECOND, 0, 0, &fileHandleType, &golden, &err)) {
 
-						Buffer_free(&golden, alloc);
+								//As text, since a golden checked out on Windows may carry CRLF
 
-						if (File_read(&ref, 1 * SECOND, 0, 0, &fileHandleType, &golden, &err)) {
+								const CharString isaText =
+									CharString_createRefSizedConst((const C8*) isa.ptr, Buffer_length(isa), false);
 
-							//As text: a golden checked out on Windows may carry CRLF, which says nothing about the ISA
+								const CharString goldenText =
+									CharString_createRefSizedConst((const C8*) golden.ptr, Buffer_length(golden), false);
 
-							const CharString isaText =
-								CharString_createRefSizedConst((const C8*) isa.ptr, Buffer_length(isa), false);
+								const Bool matches = CharString_equalsStringIgnoreEolSensitive(&isaText, &goldenText);
 
-							const CharString goldenText =
-								CharString_createRefSizedConst((const C8*) golden.ptr, Buffer_length(golden), false);
+								if (!matches)
+									Log_errorLn(alloc, "ISA mismatch vs reference %.*s", (int) CharString_length(ref), ref.ptr);
 
-							const Bool matches = CharString_equalsStringIgnoreEolSensitive(&isaText, &goldenText);
+								Test_assert(t, ref.ptr, matches);
+							}
 
-							if (!matches)
-								Log_errorLn(alloc, "ISA mismatch vs reference %.*s", (int) CharString_length(ref), ref.ptr);
+							else {
+								err = Error_none();
+								Test_assert(t, ref.ptr, false);
+							}
+						}
 
-							Test_assert(t, ref.ptr, matches);
+						else if (!corpusWritable) {
+							Log_errorLn(
+								alloc, "ISA reference %.*s is missing from the bundled corpus",
+								(int) CharString_length(ref), ref.ptr
+							);
+
+							Test_assert(t, ref.ptr, false);     //Can't regenerate from a read only bundle; fix on desktop
 						}
 
 						else {
+							File_write(&isa, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
 							err = Error_none();
+							Log_warnLn(
+								alloc, "Generated missing ISA reference %.*s (review & commit)",
+								(int) CharString_length(ref), ref.ptr
+							);
+
 							Test_assert(t, ref.ptr, false);
 						}
+
+						Buffer_free(&isa, alloc);
+						CharString_free(&ref, alloc);
 					}
-
-					else if (!corpusWritable) {
-						Log_errorLn(
-							alloc, "ISA reference %.*s is missing from the bundled corpus",
-							(int) CharString_length(ref), ref.ptr
-						);
-
-						Test_assert(t, ref.ptr, false);     //Can't regenerate from a read only bundle; fix on desktop
-					}
-
-					else {
-						File_write(&isa, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
-						err = Error_none();
-						Log_warnLn(
-							alloc, "Generated missing ISA reference %.*s (review & commit)",
-							(int) CharString_length(ref), ref.ptr
-						);
-
-						Test_assert(t, ref.ptr, false);
-					}
-
-					Buffer_free(&isa, alloc);
-					CharString_free(&ref, alloc);
 				}
-			}
 
-			RefPtr_dec(&ms);
-			SHFile_free(&sh, alloc);
+				RefPtr_dec(&ms);
+				SHFile_free(&sh, alloc);
+			}
 		}
-	}
 
 	#endif
 

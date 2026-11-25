@@ -32,13 +32,13 @@
 //  scale(s) * rotate(r) * translate(t)
 //
 //operator* is the matrix product, so it keeps the C's ordering: a * b applies a first, then b, and m * v transforms v by m.
-//The conventions themselves (row major, row vectors, left handed, [0,1] depth) are documented on the C side in mat.h
-// and are not restated here so they can't drift.
+//The conventions themselves (row major, row vectors, left handed, [0,1] depth) are documented on the C side only.
 
 namespace oxc {
 
 	namespace c {
 		#include "types/math/mat.h"
+		#include "types/math/quat.h"
 	}
 
 	class F32x4x4 {
@@ -145,38 +145,6 @@ namespace oxc {
 			return c::F32x4x4_transformSRT(scale.handle(), eulerRad.handle(), translate.handle());
 		}
 
-		[[nodiscard]] static F32x4x4 view(const F32x4 &position, const F32x4 &eulerRad) noexcept {
-			return c::F32x4x4_view(position.handle(), eulerRad.handle());
-		}
-
-		[[nodiscard]] static F32x4x4 perspective(c::F32 fovYRad, c::F32 aspect, c::F32 near, c::F32 far) noexcept {
-			return c::F32x4x4_perspective(fovYRad, aspect, near, far);
-		}
-
-		[[nodiscard]] static F32x4x4 ortho(
-			c::F32 left, c::F32 right, c::F32 bottom, c::F32 top, c::F32 near, c::F32 far
-		) noexcept {
-			return c::F32x4x4_ortho(left, right, bottom, top, near, far);
-		}
-
-		[[nodiscard]] static F32x4x4 orthoSize(c::F32 width, c::F32 height, c::F32 near, c::F32 far) noexcept {
-			return c::F32x4x4_orthoSize(width, height, near, far);
-		}
-
-		[[nodiscard]] static F32x4x4 construct(
-			const F32x4 &x, const F32x4 &y, const F32x4 &z, const F32x4 &eye
-		) noexcept {
-			return c::F32x4x4_construct(x.handle(), y.handle(), z.handle(), eye.handle());
-		}
-
-		[[nodiscard]] static F32x4x4 lookDir(const F32x4 &eye, const F32x4 &dir, const F32x4 &up) noexcept {
-			return c::F32x4x4_lookDir(eye.handle(), dir.handle(), up.handle());
-		}
-
-		[[nodiscard]] static F32x4x4 lookAt(const F32x4 &eye, const F32x4 &center, const F32x4 &up) noexcept {
-			return c::F32x4x4_lookAt(eye.handle(), center.handle(), up.handle());
-		}
-
 		//Comparison; use eqApprox for anything that went through arithmetic
 
 		[[nodiscard]] bool operator==(const F32x4x4 &o) const noexcept { return c::F32x4x4_eq(m, o.m); }
@@ -186,11 +154,6 @@ namespace oxc {
 
 		[[nodiscard]] bool eqApprox(const F32x4x4 &o, c::F32 relEps, c::F32 absEps) const noexcept {
 			return c::F32x4x4_eqApproxAdv(m, o.m, relEps, absEps);
-		}
-
-		//Debug dump; 0 if it didn't fit
-		[[nodiscard]] c::U64 format(c::C8 *buffer, c::U64 bufferSize) const noexcept {
-			return c::F32x4x4_format(m, buffer, bufferSize);
 		}
 
 		//Interop

@@ -27,12 +27,38 @@
 #include "platforms/logx.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "types/container/string.h"
 #include "types/container/ref_ptr.h"
 #include "types/base/constants.h"
 #include "types/container/list_impl.h"
 
 TListImpl(BLASGeometry);
+
+//The delta never takes the count below 0, so a give back without a take changes nothing.
+
+void BLAS_queueBuilds(BLAS *blas, I64 delta) {
+
+	RTAS *base = &blas->base;
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(base->device);
+
+	const ELockAcquire acq = SpinLock_lock(&device->blasBudgetLock, U64_MAX);
+
+	if(delta < 0 && (U64) -delta > base->queuedBuilds)
+		base->queuedBuilds = 0;
+
+	else base->queuedBuilds = (U32) ((I64) base->queuedBuilds + delta);
+
+	const Bool counted = base->queuedBuilds && (!base->isCompleted || (base->flags & ERTASBuildFlags_AllowUpdate));
+
+	if(counted != base->budgetCounted) {
+		AtomicI64_add(&device->pendingPrimitives, counted ? (I64) base->buildPrimitives : -(I64) base->buildPrimitives);
+		base->budgetCounted = counted;
+	}
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->blasBudgetLock);
+}
 
 void BLAS_free(void *blasGeneric, const Allocator *alloc) {
 
@@ -41,6 +67,11 @@ void BLAS_free(void *blasGeneric, const Allocator *alloc) {
 	(void) alloc;
 
 	SpinLock_lock(&blas->base.lock, U64_MAX);
+
+	//A freed structure keeps no share of the budget.
+
+	if(blas->base.device)
+		BLAS_queueBuilds(blas, -(I64) blas->base.queuedBuilds);
 
 	BLAS_freeExt(blas);
 	CharString_free(&blas->base.name, alloc);
@@ -557,7 +588,6 @@ clean:
 //Kept local because the legal formats are validated at create time; anything else has no width to report.
 
 static U8 EOMMIndex_stride(ETextureFormatId ommIndexFormat) {
-
 	switch (ommIndexFormat) {
 		case ETextureFormatId_R8u:     return 1;
 		case ETextureFormatId_R16u:    return 2;

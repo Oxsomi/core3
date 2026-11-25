@@ -39,8 +39,10 @@
 #include "types/container/texture_format.h"
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
+#include "types/math/vec2i.h"
 #include "types/base/constants.h"
 #include "graphics/generic/command_list_internal.h"
+#include "graphics/generic/device_internal.h"
 
 TListImpl(CommandOpInfo);
 TListImpl(TransitionInternal);
@@ -75,13 +77,54 @@ clean:
 	return s_uccess;
 }
 
+void CommandList_takeBuilds(CommandList *commandList, Bool taken) {
+
+	for (U64 i = 0; i < commandList->queuedBlases.length; ++i)
+		BLAS_queueBuilds(BLASRef_ptr(commandList->queuedBlases.ptr[i]), taken ? -1 : 0);
+
+	if(taken)
+		ListRefPtr_clear(&commandList->queuedBlases, NULL);
+}
+
 //Clear, append, begin and end
+
+//Everything a scope leaves on the list while it is open.
+//Dropped when the scope closes, and by clear for a scope that never did.
+
+static Bool CommandList_resetScopeState(CommandList *commandList, Error *e_rr) {
+
+	for(U64 i = 0; i < EPipelineType_Count; ++i)
+		commandList->pipeline[i] = NULL;
+
+	commandList->boundDescriptorTable = NULL;
+	commandList->boundDescriptorHeap = NULL;
+	commandList->pushConstantSize = 0;
+	commandList->pushDescriptorCount = 0;
+
+	//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
+	// new one, so the cache doesn't outlive the scope that proved it.
+
+	commandList->validatedPipeline = NULL;
+	commandList->validatedTable = NULL;
+	commandList->validatedHeap = NULL;
+
+	commandList->tempStateFlags = 0;
+	commandList->debugRegionStack = 0;
+	commandList->timingRegionStack = 0;
+	commandList->currentSize = I32x2_zero;
+
+	return ListTransitionInternal_clear(&commandList->pendingTransitions, e_rr);
+}
 
 Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 
 	Bool s_uccess = true;
 
 	CommandListRef_validate(commandListRef);
+
+	//The builds it recorded go with the recording, before the references that keep their structures alive.
+
+	CommandList_takeBuilds(commandList, true);
 
 	for (U64 i = 0; i < commandList->resources.list.length; ++i)
 		RefPtr_dec(&commandList->resources.list.ptrNonConst[i]);
@@ -97,9 +140,9 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	// each frame counts only its own slots rather than accumulating across frames.
 
 	commandList->timingSlotCount = 0;
-	commandList->timingRegionStack = 0;
-
 	commandList->next = 0;
+
+	gotoIfError3(clean, CommandList_resetScopeState(commandList, e_rr));
 
 clean:
 	return s_uccess;
@@ -124,7 +167,13 @@ Bool CommandListRef_begin(CommandListRef *commandListRef, Bool doClear, U64 lock
 	if(commandList->state == ECommandListState_Open)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_begin() can only be called on non open cmdlist"));
 
+	//An invalid recording may hold a scope that never closed, which submit can't take.
+
+	if(!doClear && commandList->state == ECommandListState_Invalid)
+		retError(clean, Error_invalidOperation(2, "CommandListRef_begin() can't continue an invalid recording without clear"));
+
 	commandList->state = ECommandListState_Open;
+	commandList->failure = (ErrorSmall) { 0 };
 
 	if(doClear)
 		gotoIfError3(clean, CommandListRef_clear(commandListRef, e_rr));
@@ -870,6 +919,7 @@ Bool CommandListRef_startScope(
 	//TODO: Append deps to array so runtime can use it (U32 only)
 
 	commandList->lastCommandId = (U32) commandList->commandOps.length;
+	commandList->lastQueuedBlases = (U32) commandList->queuedBlases.length;
 	commandList->lastOffset = commandList->next;
 	commandList->lastScopeSlotBase = commandList->timingSlotCount;
 	commandList->lastScopeId = id;
@@ -955,6 +1005,11 @@ Bool CommandListRef_endScope(CommandListRef *commandListRef, Error *e_rr) {
 		commandList->next = commandList->lastOffset;
 		commandList->timingSlotCount = commandList->lastScopeSlotBase;
 
+		for(U64 i = commandList->lastQueuedBlases; i < commandList->queuedBlases.length; ++i)
+			BLAS_queueBuilds(BLASRef_ptr(commandList->queuedBlases.ptr[i]), -1);
+
+		gotoIfError3(clean, ListRefPtr_resize(&commandList->queuedBlases, commandList->lastQueuedBlases, NULL, e_rr));
+
 		goto clean;
 	}
 
@@ -1032,33 +1087,28 @@ clean:
 
 	if (commandList) {
 
-		for(U64 i = 0; i < EPipelineType_Count; ++i)
-			commandList->pipeline[i] = NULL;
+		//Recorded before the reset, which can overwrite the error.
+		//Only for a list this thread holds, and only the first reason, since later failures stem from it.
 
-		commandList->boundDescriptorTable = NULL;
-		commandList->boundDescriptorHeap = NULL;
-		commandList->pushConstantSize = 0;
-		commandList->pushDescriptorCount = 0;
+		if(!s_uccess && e_rr && !commandList->failure.genericError && SpinLock_isLockedForThread(&commandList->lock))
+			ErrorSmall_fromError(e_rr, &commandList->failure);
 
-		//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
-		// new one, so the cache doesn't outlive the scope that proved it.
-
-		commandList->validatedPipeline = NULL;
-		commandList->validatedTable = NULL;
-		commandList->validatedHeap = NULL;
-
-		ListTransitionInternal_clear(&commandList->pendingTransitions, e_rr);
-
-		commandList->tempStateFlags = 0;
-		commandList->debugRegionStack = 0;
-		commandList->timingRegionStack = 0;
-		commandList->currentSize = I32x2_zero;
+		CommandList_resetScopeState(commandList, e_rr);
 
 		if(!s_uccess)
 			commandList->state = ECommandListState_Invalid;
 	}
 
 	return s_uccess;
+}
+
+Bool CommandList_failure(const CommandList *commandList, Error *e_rr) {
+
+	if(!commandList->failure.genericError)
+		return false;
+
+	ErrorSmall_toError(&commandList->failure, e_rr);
+	return true;
 }
 
 //Free and create
@@ -1071,9 +1121,12 @@ void CommandList_free(void *cmdGeneric, const Allocator *alloc) {
 
 	SpinLock_lock(&cmd->lock, U64_MAX);
 
+	CommandList_takeBuilds(cmd, true);
+
 	for (U64 i = 0; i < cmd->resources.list.length; ++i)
 		RefPtr_dec(cmd->resources.list.ptrNonConst + i);
 
+	ListRefPtr_free(&cmd->queuedBlases, alloc);
 	ListCommandOpInfo_free(&cmd->commandOps, alloc);
 	HashSetRefPtr_free(&cmd->resources, alloc);
 	HashSetCommandScope_free(&cmd->activeScopes, alloc);

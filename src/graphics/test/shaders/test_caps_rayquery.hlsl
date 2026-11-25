@@ -24,59 +24,60 @@
 //RayQuery is a separate capability from RayPipeline, and a device can have either without the other,
 // so the two need separate coverage rather than one standing in for the other.
 
-#include "@buffer.hlsli"
-#include "@resources.hlsli"
+#include "@types.hlsli"
+#include "@intersect.hlsli"
 
-//Per dispatch data this shader reads, declared as a push constant.
-//Scalars rather than an array: on DXIL each array element takes its own 16 byte cbuffer row, so the size the
-//work op checks would not match what the shader declares.
+RWByteAddressBuffer output;
+RaytracingAccelerationStructure scene;
 
-struct CapsPush {
-	U32 output;        //Bindless write handle of the output buffer
-	U32 aux;           //Second handle, where the test needs one (a TLAS for the ray query cases)
-	U32 padding0, padding1;
-};
-
-PUSH_CONSTANT CapsPush _push;
-
-//Three rays against a TLAS holding TWO instances of the same triangle, the second translated +2 along X.
+//Four rays against a TLAS holding TWO instances of the same triangle, the second translated +2 along X.
 //Thread 0 aims into instance 0 and must hit, thread 1 aims into instance 1 and must hit, thread 2 aims away
-// from both and must miss.
-//Writing all three outcomes means a shader that always reports a hit, or always a miss, fails rather than
-// passing part of it by accident.
-//Thread 1 is the one that matters most: it only hits if the SECOND instance received its acceleration
-// structure reference, which is exactly what vk_tlas.c used to get wrong by writing every instance's
-// reference into instance 0's slot.
-//App data: [0] = bindless write handle of the output buffer, [1] = bindless handle of the TLAS.
+// from both and must miss, and thread 3 aims into instance 0 from the other side and must hit.
+//Thread 1 is the one that matters most: it only hits if the SECOND instance has its own acceleration structure reference.
+//
+//A hit also writes the face the hardware committed and the face intersectRayTriangle reports for the same ray.
+//The triangle's cross(v1 - v0, v2 - v0) is +Z, so threads 0 and 1 meet its back face and thread 3 its front:
+// the helper has to call front the face the hardware does, as the CPU twin claims.
 
 [[oxc::extension("RayQuery")]]
 [[oxc::model("6.5")]]
 [shader("compute")]
-[numthreads(3, 1, 1)]
+[numthreads(4, 1, 1)]
 void main(U32 i : SV_DispatchThreadID) {
 
-	if(i >= 3)
+	if(i >= 4)
 		return;
 
 	RayDesc ray;
 	ray.TMin = 0;
 	ray.TMax = 10;
 
-	//Instance 0 covers x in [0, 1].
-	//Instance 1 is the same triangle translated to x in [2, 3].
-	//Both are aimed at from z = -1 along +Z, so they differ only in which instance can answer.
+	//Threads 0 and 1 aim at them from z = -1 along +Z, so they differ only in which instance can answer.
 
-	ray.Origin = F32x3(i == 1 ? 2.25f : 0.25f, 0.25f, -1);
+	const F32 x = i == 1 ? 2 : 0;
 
-	//Thread 2 fires along -Z, away from both instances.
+	ray.Origin = F32x3(x + 0.25f, 0.25f, i == 3 ? 1 : -1);
 
-	ray.Direction = i == 2 ? F32x3(0, 0, -1) : F32x3(0, 0, 1);
+	//Thread 2 fires along -Z, away from both instances, and thread 3 back down at instance 0 from z = 1.
+
+	ray.Direction = F32x3(0, 0, i >= 2 ? -1 : 1);
 
 	RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-	query.TraceRayInline(tlasExtUniform(_push.aux), RAY_FLAG_NONE, 0xFF, ray);
+	query.TraceRayInline(scene, RAY_FLAG_NONE, 0xFF, ray);
 	query.Proceed();
 
-	const U32 hit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? 1 : 0;
+	const Bool hit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 
-	setAtUniform<U32>(_push.output, i << 2, hit);
+	RayTriangleHit helper;
+	const Bool helperHit = intersectRayTriangle(
+		ray.Origin, ray.Direction, F32x3(x, 0, 0), F32x3(x + 1, 0, 0), F32x3(x, 1, 0), ray.TMin, ray.TMax, helper
+	);
+
+	U32 face = 0;
+
+	if(hit)
+		face = (U32) query.CommittedTriangleFrontFace() | ((U32) helper.frontFace << 1) | ((U32) helperHit << 2);
+
+	output.Store<U32>(i << 2, hit ? 1 : 0);
+	output.Store<U32>(16 + (i << 2), face);
 }

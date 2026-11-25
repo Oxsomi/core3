@@ -54,6 +54,11 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	Buffer staticBuf = Buffer_createNull();
 	Buffer arraysBuf = Buffer_createNull();
 	Buffer tmp = Buffer_createNull();
+	Buffer blobIdBuf = Buffer_createNull();
+	Buffer blobSizeBuf = Buffer_createNull();
+	Buffer blobBuf = Buffer_createNull();
+	Buffer payloads = Buffer_createNull();
+	U64 blobTotal = 0;
 
 	if (!shFile)
 		retError(clean, Error_nullPointer(2, "SHFile_read()::shFile is required"));
@@ -189,6 +194,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 	const BinaryInfoFixedSize *fixedBinaryInfo = (const BinaryInfoFixedSize*) staticBuf.ptr;
 	const EntryInfoFixedSize *fixedEntryInfo    = (const EntryInfoFixedSize*) (fixedBinaryInfo + header.binaryCount);
+
 	//The sections behind the fixed-size structs are byte-packed, so a U32 here sits at whatever offset the
 	// entry array ended on and an odd stageCount leaves it 2-aligned.
 	//Reading through a typed pointer would be a misaligned load, so this cursor stays U8 and every element is
@@ -227,6 +233,95 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		}
 	}
 
+	U64 blobBase[EGfxBinaryType_Count] = { 0 };
+
+	for (U8 i = 0; i < EGfxBinaryType_Count; ++i) {
+		blobBase[i] = blobTotal;
+		blobTotal += header.blobCount[i];
+	}
+
+	U64 blobIdCount = 0;
+
+	for (U64 j = 0; j < header.binaryCount; ++j)
+		for (U8 i = 0; i < EGfxBinaryType_Count; ++i)
+			blobIdCount += (fixedBinaryInfo[j].binaryFlags >> i) & 1;
+
+	gotoIfError3(clean, Buffer_createUninitializedBytes(blobIdCount * sizeof(U16), alloc, &blobIdBuf, e_rr));
+	gotoIfError3(clean, StreamCursor_consume(&cursor, offset, blobIdBuf.ptrNonConst, blobIdCount * sizeof(U16), alloc, e_rr));
+
+	const U16 *blobIds = (const U16*) blobIdBuf.ptr;
+	U64 blobIdAt = 0;
+
+	for (U64 j = 0; j < header.binaryCount; ++j)
+		for (U8 i = 0; i < EGfxBinaryType_Count; ++i)
+			if ((fixedBinaryInfo[j].binaryFlags >> i) & 1) {
+
+				if (blobIds[blobIdAt] >= header.blobCount[i])
+					retError(clean, Error_outOfBounds(
+						1, blobIds[blobIdAt], header.blobCount[i], "SHFile_read() binary payload index out of bounds"
+					));
+
+				++blobIdAt;
+			}
+
+	//A reflection only file has no payloads, so there is nothing to size or read
+
+	if (blobTotal)
+		gotoIfError3(clean, Buffer_createEmptyBytes(blobTotal * sizeof(U64), alloc, &blobSizeBuf, e_rr));
+
+	U64 *blobSizes = (U64*) blobSizeBuf.ptrNonConst;
+
+	for (U8 i = 0; i < EGfxBinaryType_Count; ++i)
+		for (U64 k = 0; k < header.blobCount[i]; ++k) {
+
+			gotoIfError3(clean, StreamCursor_consumeSizeType(
+				&cursor, offset, (header.sizeTypes >> (i << 1)) & 3, &blobSizes[blobBase[i] + k], alloc, e_rr
+			));
+
+			if (!blobSizes[blobBase[i] + k])
+				retError(clean, Error_invalidState(1, "SHFile_read() payload was empty"));
+		}
+
+	//The declared sizes come from the file, so the stream has to hold all of them before anything is allocated.
+	//One buffer holds them, each from a 16 byte boundary as an allocation of its own would start.
+
+	U64 payloadBytes = 0;
+
+	{
+		const U64 bytesLeft = *offset > inStream->size ? 0 : inStream->size - *offset;
+		U64 claimed = 0;
+
+		for (U64 k = 0; k < blobTotal; ++k) {
+
+			if (claimed > bytesLeft || blobSizes[k] > bytesLeft - claimed)
+				retError(clean, Error_outOfBounds(
+					1, blobSizes[k], bytesLeft, "SHFile_read() payload size exceeds the remaining stream"
+				));
+
+			claimed += blobSizes[k];
+			payloadBytes += (blobSizes[k] + 15) & ~(U64) 15;
+		}
+	}
+
+	if (blobTotal) {
+		gotoIfError3(clean, Buffer_createEmptyBytes(blobTotal * sizeof(Buffer), alloc, &blobBuf, e_rr));
+		gotoIfError3(clean, Buffer_createEmptyBytes(payloadBytes, alloc, &payloads, e_rr));
+	}
+
+	Buffer *blobs = (Buffer*) blobBuf.ptrNonConst;
+
+	for (U64 k = 0, at = 0; k < blobTotal; ++k) {
+
+		gotoIfError3(clean, StreamCursor_consumeBuffer(
+			&cursor, offset, Buffer_createRef(payloads.ptrNonConst + at, blobSizes[k]), alloc, e_rr
+		));
+
+		blobs[k] = Buffer_createRefConst(payloads.ptr + at, blobSizes[k]);
+		at += (blobSizes[k] + 15) & ~(U64) 15;
+	}
+
+	blobIdAt = 0;
+
 	//Create SHFile container
 
 	//HideMagicNumber is derived from whether we're a subfile; the rest (e.g. ReflectionOnly) is persisted in the header.
@@ -239,6 +334,8 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 	gotoIfError3(clean, SHFile_create(flags, header.compilerVersion, header.sourceHash, alloc, shFile, e_rr));
 	allocate = true;
+	shFile->payloads = payloads;
+	payloads = Buffer_createNull();
 
 	//Precompute string section offsets
 
@@ -324,7 +421,8 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			.dormantExtensions = (ESHExtension) (binary.dormantExt | autoDormant),
 			.dormantExtensions2 = (ESHExtension2) (binary.dormantExt2 | autoDormant2),
 			.vendorMask = ESHVendor_widenMask(binary.vendorMask, header.vendorCount),
-			.hasShaderAnnotation = binary.binaryFlags & ESHBinaryFlags_HasShaderAnnotation
+			.hasShaderAnnotation = binary.binaryFlags & ESHBinaryFlags_HasShaderAnnotation,
+			.spirvVersion = binary.spirvVersion
 		};
 
 		if (binary.entrypoint != U16_MAX) {
@@ -539,45 +637,16 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			SBFile_free(sbFile, alloc);
 		}
 
-		//Read binary sizes and data
+		//Every binary that uses a payload refers to the one copy in shFile->payloads, which SHFile_addBinary keeps.
 
-		U64 claimedBinaryBytes = 0;
+		for (U8 i = 0; i < EGfxBinaryType_Count; ++i)
+			if ((binary.binaryFlags >> i) & 1)
+				binaryInfo.binaries[i] = blobs[blobBase[i] + blobIds[blobIdAt++]];
 
-		for (U8 i = 0; i < EGfxBinaryType_Count; ++i) {
+		//A stored 0 would ask SHFile_addBinary to derive it, so a SPIR-V binary that stored none is a corrupt file.
 
-			if (!((binary.binaryFlags >> i) & 1))
-				continue;
-
-			U64 binarySize = 0;
-			gotoIfError3(clean, StreamCursor_consumeSizeType(
-				&cursor, offset, (header.sizeTypes >> (i << 1)) & 3, &binarySize, alloc, e_rr
-			));
-
-			if (!binarySize)
-				continue;
-
-			//The declared size comes from the file, so the stream has to hold it before anything is allocated.
-			//The data of all binary types follows their sizes, so what is already claimed counts too.
-
-			const U64 bytesLeft = *offset > inStream->size ? 0 : inStream->size - *offset;
-
-			if (claimedBinaryBytes > bytesLeft || binarySize > bytesLeft - claimedBinaryBytes)
-				retError(clean, Error_outOfBounds(
-					1, binarySize, bytesLeft, "SHFile_read() binary size exceeds the remaining stream"
-				));
-
-			claimedBinaryBytes += binarySize;
-
-			gotoIfError3(clean, Buffer_createUninitializedBytes(binarySize, alloc, &binaryInfo.binaries[i], e_rr));
-		}
-
-		for (U8 i = 0; i < EGfxBinaryType_Count; ++i) {
-
-			if (!((binary.binaryFlags >> i) & 1))
-				continue;
-
-			gotoIfError3(clean, StreamCursor_consumeBuffer(&cursor, offset, binaryInfo.binaries[i], alloc, e_rr));
-		}
+		if(Buffer_length(binaryInfo.binaries[EGfxBinaryType_SPIRV]) && !binaryInfo.spirvVersion)
+			retError(clean, Error_invalidState(1, "SHFile_read() SPIR-V binary had no spirvVersion"));
 
 		gotoIfError3(clean, SHFile_addBinary(shFile, &binaryInfo, alloc, e_rr));
 		Buffer_free(&tmp, alloc);
@@ -772,12 +841,20 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			retError(clean, Error_unauthorized(0, "SHFile_read() mismatching CRC32C"));
 	}
 
+	//Read only from here on, like the binaries SHFile_addBinary owns
+
+	Buffer_protectDbg(shFile->payloads, alloc, EGuardAccess_Read);
+
 clean:
 	if (!s_uccess && allocate)
 		SHFile_free(shFile, alloc);
 
 	StreamCursor_close(&cursor, alloc);
 	Buffer_free(&tmp, alloc);
+	Buffer_free(&payloads, alloc);
+	Buffer_free(&blobBuf, alloc);
+	Buffer_free(&blobSizeBuf, alloc);
+	Buffer_free(&blobIdBuf, alloc);
 	Buffer_free(&staticBuf, alloc);
 	Buffer_free(&arraysBuf, alloc);
 	SBFile_free(&copySB, alloc);

@@ -45,6 +45,8 @@
 #include "types/base/buffer_base.h"
 #include "types/base/error.h"
 #include "types/base/constants.h"
+#include "types/math/vec2i.h"
+#include "types/math/vec4f.h"
 
 static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderingAttachmentInfoKHR *result) {
 

@@ -111,6 +111,25 @@ typedef struct Error {
 
 } Error;
 
+//An Error without its stack trace, for a failure kept past the call that raised it.
+//errorStr is not copied, so it has to outlive the copy, as every string the Error_x functions take does.
+//genericError is EGenericError_None when nothing is kept.
+
+typedef struct ErrorSmall {
+
+	EGenericError genericError;
+	U32 errorSubId;
+
+	U32 paramId;
+	U32 pad;
+
+	U64 paramValue0;
+	U64 paramValue1;
+
+	const C8 *errorStr;
+
+} ErrorSmall;
+
 //Error handling; functions return Bool success and set an optional Error.
 //do while (0) makes each one a single statement that needs its ;, so it also stands alone as the body of an if with
 // an else after it.
@@ -129,7 +148,38 @@ typedef struct Error {
 } while(0)
 
 //Writes at most stackSize entries; short traces end in NULL and an unavailable trace starts with NULL.
+//The first frame is the caller of this, and skip drops that many frames from it.
 impl void Error_captureStackTrace(void **stackTrace, U8 stackSize, U8 skip);
+
+#if _PLATFORM_TYPE != PLATFORM_WEB
+
+	//The same from a fault's context, starting at its pc unless that is 0.
+	//The context is a CONTEXT on Windows, elsewhere the ucontext_t of the SA_SIGINFO handler this is called from.
+	//macOS and iOS give the handler's trace.
+	impl void Error_captureStackTraceFromContext(void **stackTrace, U8 stackSize, U8 skip, const void *context);
+
+#endif
+
+#if _PLATFORM_TYPE == PLATFORM_WINDOWS
+
+	#define ERROR_FRAME_PATH 512
+	#define ERROR_FRAME_SYMBOL 256
+
+	//A frame's module, symbol and source line as UTF8, each cut at its buffer. Without symbols or line info those stay
+	// empty and line is 0. module is the file name of modulePath without its extension.
+
+	typedef struct ErrorFrame {
+		U32 line;
+		C8 module[64];
+		C8 modulePath[ERROR_FRAME_PATH];
+		C8 symbol[ERROR_FRAME_SYMBOL];
+		C8 file[ERROR_FRAME_PATH];
+	} ErrorFrame;
+
+	//False for an address in no module. Any thread may call this.
+	impl Bool Error_symbolizeFrame(const void *address, ErrorFrame *frame);
+
+#endif
 
 #if _PLATFORM_TYPE == PLATFORM_WEB
 
@@ -177,6 +227,12 @@ Error Error_timedOut(U32 subId, U64 limit, const C8 *errorStr);
 Error Error_constData(U32 paramId, U32 subId, const C8 *errorStr);
 Error Error_stderr(U32 subId, const C8 *errorStr);
 Error Error_none();
+
+//Keeps err without its stack trace; a NULL err keeps nothing.
+void ErrorSmall_fromError(const Error *err, ErrorSmall *small);
+
+//Writes small to e_rr with an empty stack trace; a NULL e_rr is left alone, as it always may be.
+void ErrorSmall_toError(const ErrorSmall *small, Error *e_rr);
 
 #ifdef __cplusplus
 	}

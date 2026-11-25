@@ -53,7 +53,8 @@ typedef enum EGraphicsInstanceFlags {
 } EGraphicsInstanceFlags;
 
 //RefPtrTypes of every object kind the instance (and its devices) can create.
-//These are stored here because the RefPtrType must stay alive for as long as any RefPtr created with it.
+//The instance owns them in an allocation of their own, since each must outlive every RefPtr created with it.
+//It is filled in GraphicsInstance_create and read only from then on, so a write into it faults under the guard allocator.
 //The lengths depend on the api's ext sizes, the allocator is the one the instance was created with.
 
 //The three pipeline types share EGraphicsTypeId_Pipeline but differ in length: graphics and raytracing
@@ -76,7 +77,7 @@ typedef struct GraphicsInstance {
 	U32 apiVersion;
 
 	EGraphicsInstanceFlags flags;
-	U32 padding[15];
+	U32 padding[13];
 
 	//Validation messages the api's debug layers reported, so CI can hard fail when any slip through.
 	//They live on the instance because the backends run as their own DLLs and share it through this memory.
@@ -86,7 +87,7 @@ typedef struct GraphicsInstance {
 
 	const Allocator *alloc;             //Allocator all graphics objects of this instance are created with
 
-	GraphicsObjectTypes types;
+	const GraphicsObjectTypes *types;
 
 } GraphicsInstance;
 
@@ -132,6 +133,7 @@ Bool GraphicsInstance_getDeviceInfos(
 
 //How many validation errors and warnings the api's debug layers reported so far (0 when validation is off).
 //Performance and info messages aren't counted, only real errors and warnings.
+//Warnings also count descriptors a debug device's bindless table still held when it was freed.
 U64 GraphicsInstance_getValidationErrors(GraphicsInstance *inst);
 U64 GraphicsInstance_getValidationWarnings(GraphicsInstance *inst);
 

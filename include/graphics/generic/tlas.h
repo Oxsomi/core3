@@ -23,12 +23,12 @@
 #pragma once
 #include "graphics/generic/acceleration_structure.h"
 #include "graphics/generic/device_buffer.h"
-#include "types/math/quat.h"
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
+typedef struct F32x4x4 F32x4x4;
 typedef RefPtr BLASRef;
 
 typedef enum ETLASInstanceFlag {
@@ -90,7 +90,16 @@ typedef enum ETLASConstructionType {
 	ETLASConstructionType_Count
 } ETLASConstructionType;
 
+//An affine transform, [row][column] on a column vector with the translation in column 3, so the three rows are
+// the output x, y and z of (point, 1). F32x4x4 is the row vector form and uploads as is,
+// so these two convert between them, a transpose.
+//The last row (0, 0, 0, 1) is implied: toTLASTransform drops the last column of the matrix, which a non affine
+// matrix (a projection) loses, and toF32x4x4 restores it.
+
 typedef F32 TLASTransform[3][4];
+
+void F32x4x4_toTLASTransform(F32x4x4 m, TLASTransform result);
+F32x4x4 TLASTransform_toF32x4x4(const TLASTransform t);
 
 typedef struct TLASInstanceData {
 

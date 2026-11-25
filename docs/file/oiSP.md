@@ -420,7 +420,8 @@ typedef enum EPipelineRaytracingFlags { //rt.flags; a derived pipeline assumes E
 	EPipelineRaytracingFlags_AllowOpacityMicromapExt = 1 << 7, //Requires feature RayMicromapOpacity; opt in at creation
 	EPipelineRaytracingFlags_Count              = 8,
 	EPipelineRaytracingFlags_Default            = EPipelineRaytracingFlags_SkipAABBs,
-	EPipelineRaytracingFlags_DefaultStrict      = EPipelineRaytracingFlags_SkipAABBs | EPipelineRaytracingFlags_NoNullClosestHit | EPipelineRaytracingFlags_NoNullMiss
+	EPipelineRaytracingFlags_DefaultStrict      =
+		EPipelineRaytracingFlags_SkipAABBs | EPipelineRaytracingFlags_NoNullClosestHit | EPipelineRaytracingFlags_NoNullMiss
 } EPipelineRaytracingFlags;
 
 typedef enum ECullMode {

@@ -200,6 +200,26 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		{ "SubgroupSizeControl", c::EGraphicsApi_Vulkan, {
 			.featuresExt = c::EVkGraphicsFeatures_SubgroupSizeControl
 		} },
+		{ "Spirv1_4", c::EGraphicsApi_Vulkan, {
+			.features = (c::EGraphicsFeatures) (
+				c::EGraphicsFeatures_RaytracingFeats | c::EGraphicsFeatures_MeshShader |
+				c::EGraphicsFeatures_MeshTaskTexDeriv | c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat |
+				c::EGraphicsFeatures_CoopFP8 | c::EGraphicsFeatures_CoopVecTraining
+			),
+			.features2 = (c::EGraphicsFeatures2) (
+				c::EGraphicsFeatures2_RaytracingFeats | c::EGraphicsFeatures2_DescriptorHeap
+			),
+			.featuresExt =
+				c::EVkGraphicsFeatures_Spirv1_4 | c::EVkGraphicsFeatures_Spirv1_5 | c::EVkGraphicsFeatures_Spirv1_6
+		} },
+		{ "Spirv1_6", c::EGraphicsApi_Vulkan, {
+			.features = (c::EGraphicsFeatures) (
+				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
+				c::EGraphicsFeatures_CoopVecTraining
+			),
+			.features2 = c::EGraphicsFeatures2_DescriptorHeap,
+			.featuresExt = c::EVkGraphicsFeatures_Spirv1_6
+		} },
 		{ "SM6_6", c::EGraphicsApi_Direct3D12, {
 			.features = (c::EGraphicsFeatures) (
 				c::EGraphicsFeatures_ComputeDeriv | c::EGraphicsFeatures_MeshTaskTexDeriv |
@@ -285,6 +305,8 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		{ "UnknownCapability", c::EGraphicsApi_Vulkan },
 		{ "ReBAR", c::EGraphicsApi_Vulkan },
 		{ "PerformantPushDescriptor", c::EGraphicsApi_Direct3D12 },
+		{ "SM6_6", c::EGraphicsApi_Vulkan },
+		{ "Spirv1_4", c::EGraphicsApi_Direct3D12 },
 		{ "Bindless", (c::EGraphicsApi) -1 },
 		{ "Bindless", c::EGraphicsApi_Count }
 	};
@@ -426,6 +448,31 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 		if(fx & c::EDxGraphicsFeatures_SM6_7)
 			Test_assert(t, "sm67ImpliesSm66", (fx & c::EDxGraphicsFeatures_SM6_6) != 0);
+	}
+
+	//SPIR-V versions are cumulative the same way, and the features compiled to them need them.
+
+	else {
+
+		const c::U32 fx = caps.flags.featuresExt;
+
+		if(fx & c::EVkGraphicsFeatures_Spirv1_6)
+			Test_assert(t, "spirv16ImpliesSpirv15", (fx & c::EVkGraphicsFeatures_Spirv1_5) != 0);
+
+		if(fx & c::EVkGraphicsFeatures_Spirv1_5)
+			Test_assert(t, "spirv15ImpliesSpirv14", (fx & c::EVkGraphicsFeatures_Spirv1_4) != 0);
+
+		if(f & (c::EGraphicsFeatures_RayQuery | c::EGraphicsFeatures_RayPipeline | c::EGraphicsFeatures_MeshShader))
+			Test_assert(t, "rayAndMeshNeedSpirv14", (fx & c::EVkGraphicsFeatures_Spirv1_4) != 0);
+
+		if (
+			(f & (
+				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
+				c::EGraphicsFeatures_CoopVecTraining
+			)) ||
+			(f2 & c::EGraphicsFeatures2_DescriptorHeap)
+		)
+			Test_assert(t, "coopAndHeapNeedSpirv16", (fx & c::EVkGraphicsFeatures_Spirv1_6) != 0);
 	}
 
 	//Cooperative FP8 and training are refinements of the cooperative types, not standalone features.

@@ -217,50 +217,9 @@ U32 GraphicsDeviceRef_getFirstShaderEntry(
 			if(missing)
 				continue;
 
-			//Match uniforms the same way as defines: the binary's uniform set must equal the requested set.
-			//A uniform carries a typed value, so the requested text is read as that type and compared by value: "3",
-			//"+3", "1.5" and "1.50" each find the binary that holds them.
+			//Match uniforms the same way as defines: the binary's uniform set must equal the requested set
 
-			ListSHUniformRuntime uniforms2 = binInfo.identifier.uniforms;
-
-			if (uniforms2.length != (!uniforms ? 0 : uniforms->length / 2))
-				continue;
-
-			Bool uniformMissing = false;
-
-			for (U64 k = 0; k < (uniforms ? uniforms->length / 2 : 0); ++k) {
-
-				const CharString reqName  = uniforms->ptr[k << 1];
-				const CharString reqValue = uniforms->ptr[(k << 1) | 1];
-
-				Bool contains = false;
-
-				for (U64 l = 0; l < uniforms2.length; ++l) {
-
-					const SHUniformRuntime u = uniforms2.ptr[l];
-
-					if (!CharString_equalsString(&u.name, &reqName, EStringCase_Sensitive))
-						continue;
-
-					const TypeId typeId = ETypeId_arr[u.typeIdShort];
-
-					SHValue value = (SHValue) { 0 }, requested = (SHValue) { 0 };
-					Buffer_memcpy(
-						Buffer_createRef(&value, sizeof(value)),
-						Buffer_createRefConst(binInfo.identifier.uniformData.ptr + u.dataOffset, ETypeId_getBytes(typeId))
-					);
-
-					contains = SHValue_parse(reqValue, typeId, &requested, NULL) && SHValue_equals(&value, &requested, typeId);
-					break;
-				}
-
-				if (!contains) {
-					uniformMissing = true;
-					break;
-				}
-			}
-
-			if (uniformMissing)
+			if(!SHBinaryIdentifier_hasUniforms(&binInfo.identifier, uniforms))
 				continue;
 
 			//Ensure it's compatible

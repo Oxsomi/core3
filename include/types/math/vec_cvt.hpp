@@ -82,4 +82,12 @@ namespace oxc {
 
 	[[nodiscard]] inline I32x4 toI32x4(const F32x4 &v) noexcept { return c::I32x4_fromF32x4(v.handle()); }
 	[[nodiscard]] inline F32x4 toF32x4(const I32x4 &v) noexcept { return c::F32x4_fromI32x4(v.handle()); }
+
+	[[nodiscard]] inline F32x4 toF32x4Unsigned(const I32x4 &v) noexcept {
+		return c::F32x4_fromI32x4Unsigned(v.handle());
+	}
+
+	[[nodiscard]] inline I32x4 toI32x4Unsigned(const F32x4 &v) noexcept {
+		return c::I32x4_fromF32x4Unsigned(v.handle());
+	}
 }

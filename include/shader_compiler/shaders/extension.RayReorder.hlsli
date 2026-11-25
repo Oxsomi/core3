@@ -31,12 +31,14 @@
 //A composite is not.
 //
 //Usage:
-//	OXC_HITOBJECT(hit);
-//	oxc::HitObject_TraceRay(hit, tlas, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
-//	oxc::MaybeReorderThread(hit);
-//	oxc::HitObject_Invoke(hit, payload);
+//  OXC_HITOBJECT(hit);
+//  oxc::HitObject_TraceRay(hit, tlas, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, payload);
+//  oxc::MaybeReorderThread(hit);
+//  oxc::HitObject_Invoke(hit, payload);
 //On SPIR-V every function takes the handle by reference and never copies it, since the handle is opaque.
 //On DXIL creators take it out, reads take it by value and the set macro below mutates it in place.
+
+#pragma once
 
 //TraceRay / FromRayQuery / Invoke / GetAttributes take a payload or attributes struct that SPIR-V requires
 // to be an OpVariable of a specific storage class.
@@ -126,22 +128,38 @@ namespace oxc {
 	OXC_SER_OP(/* OpHitObjectIsMissEXT */ 5352)  bool  __hoIsMiss ([[vk::ext_reference]] HitObject h);
 	OXC_SER_OP(/* OpHitObjectIsEmptyEXT */ 5350) bool  __hoIsNop  ([[vk::ext_reference]] HitObject h);
 
-	OXC_SER_OP(/* OpHitObjectGetRayFlagsEXT */ 5308)             uint __hoGetRayFlags       ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetRayTMinEXT */ 5347)              float __hoGetRayTMin        ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetRayTMaxEXT */ 5333)              float __hoGetRayTCurrent    ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetWorldRayOriginEXT */ 5330)      float3 __hoGetWorldRayOrigin([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetWorldRayDirectionEXT */ 5329)   float3 __hoGetWorldRayDir   ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetObjectRayOriginEXT */ 5327)     float3 __hoGetObjectRayOrigin([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetObjectRayDirectionEXT */ 5328)  float3 __hoGetObjectRayDir  ([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetRayFlagsEXT */ 5308)
+	uint __hoGetRayFlags([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetRayTMinEXT */ 5347)
+	float __hoGetRayTMin([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetRayTMaxEXT */ 5333)
+	float __hoGetRayTCurrent([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetWorldRayOriginEXT */ 5330)
+	float3 __hoGetWorldRayOrigin([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetWorldRayDirectionEXT */ 5329)
+	float3 __hoGetWorldRayDir([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetObjectRayOriginEXT */ 5327)
+	float3 __hoGetObjectRayOrigin([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetObjectRayDirectionEXT */ 5328)
+	float3 __hoGetObjectRayDir([[vk::ext_reference]] HitObject h);
+
 	//These return a 4-column x 3-row matrix (SPIR-V mat4v3float, i.e. HLSL float4x3); the 3x4 accessors transpose.
-	OXC_SER_OP(/* OpHitObjectGetObjectToWorldEXT */ 5331)       float4x3 __hoGetObjectToWorld([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetWorldToObjectEXT */ 5332)       float4x3 __hoGetWorldToObject([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetInstanceIdEXT */ 5325)          uint __hoGetInstanceIndex   ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetInstanceCustomIndexEXT */ 5326) uint __hoGetInstanceID      ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetGeometryIndexEXT */ 5324)       uint __hoGetGeometryIndex   ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetPrimitiveIndexEXT */ 5323)      uint __hoGetPrimitiveIndex  ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetHitKindEXT */ 5322)            uint __hoGetHitKind         ([[vk::ext_reference]] HitObject h);
-	OXC_SER_OP(/* OpHitObjectGetShaderBindingTableRecordIndexEXT */ 5348) uint __hoGetShaderTableIndex([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetObjectToWorldEXT */ 5331)
+	float4x3 __hoGetObjectToWorld([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetWorldToObjectEXT */ 5332)
+	float4x3 __hoGetWorldToObject([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetInstanceIdEXT */ 5325)
+	uint __hoGetInstanceIndex([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetInstanceCustomIndexEXT */ 5326)
+	uint __hoGetInstanceID([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetGeometryIndexEXT */ 5324)
+	uint __hoGetGeometryIndex([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetPrimitiveIndexEXT */ 5323)
+	uint __hoGetPrimitiveIndex([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetHitKindEXT */ 5322)
+	uint __hoGetHitKind([[vk::ext_reference]] HitObject h);
+	OXC_SER_OP(/* OpHitObjectGetShaderBindingTableRecordIndexEXT */ 5348)
+	uint __hoGetShaderTableIndex([[vk::ext_reference]] HitObject h);
 
 	OXC_SER_OP(/* OpHitObjectSetShaderBindingTableRecordIndexEXT */ 5309)
 	void __hoSetShaderTableIndex([[vk::ext_reference]] HitObject h, uint index);
@@ -151,6 +169,7 @@ namespace oxc {
 	void __hoGetAttributes([[vk::ext_reference]] HitObject h, [[vk::ext_reference]] Attr attributes);
 
 	#undef OXC_SER_OP
+
 	//Public API
 
 	void HitObject_MakeNop(inout HitObject h) { __hoRecordEmpty(h); }

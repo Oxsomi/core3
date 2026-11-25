@@ -34,6 +34,7 @@
 #include "graphics/vulkan/vk_device.h"
 #include "graphics/vulkan/vk_buffer.h"
 #include "graphics/vulkan/vk_swapchain.h"
+#include "graphics/vulkan/vk_internal.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/device_info.h"
 #include "platforms/platform.h"
@@ -189,6 +190,7 @@ static_assert(sizeof(VkSwapchain) % 16 == 0, "VkSwapchain has to be a multiple o
 			.deviceFinishInit = VkGraphicsDevice_finishInit,
 			.deviceWait = VkGraphicsDeviceRef_wait,
 			.deviceReportLoss = VkGraphicsDeviceRef_reportLoss,
+			.deviceSimulateLoss = VkGraphicsDeviceRef_simulateLoss,
 			.deviceFree = VkGraphicsDevice_free,
 			.deviceSubmitCommands = VkGraphicsDevice_submitCommands,
 			.deviceGetMemoryBudget = VkGraphicsDevice_getMemoryBudget,
@@ -238,15 +240,18 @@ VkBool32 onDebugReport(
 		//That's an expected side effect of running maximum validation, not an app defect, so it's only logged.
 		//The entrypoint warning is GPU-AV admitting its own push constant lookup can't attribute variables in
 		// multi entrypoint SPIR-V below 1.4: legal modules and no validation lost, so it's noise rather than a defect.
+		//The advisories about extensions concern the engine's own list, which enables debug tool and promoted ones on purpose.
 
 		const CharString messageStr = CharString_createRefCStrConst(message);
 		const CharString adjusting = CharString_createRefCStrConst("validation is adjusting settings");
 		const CharString multiEntry = CharString_createRefCStrConst("can't determine which entrypoint");
+		const CharString enabling = CharString_createRefCStrConst("Attempting to enable");
 
 		if (
 			instance &&
 			!CharString_containsStringInsensitive(&messageStr, &adjusting, 0, 0) &&
-			!CharString_containsStringInsensitive(&messageStr, &multiEntry, 0, 0)
+			!CharString_containsStringInsensitive(&messageStr, &multiEntry, 0, 0) &&
+			!CharString_containsStringInsensitive(&messageStr, &enabling, 0, 0)
 		)
 			AtomicI64_inc(&instance->validationWarnings);
 
@@ -275,6 +280,7 @@ TList(VkExtensionProperties);
 TList(VkLayerProperties);
 TListImpl(VkExtensionProperties);
 TListImpl(VkAddressBinding);
+TListImpl(VkRunVersion);
 
 //The key is the entry's handle and type, so the entry itself is what hash and compare read, on both sides.
 
@@ -368,11 +374,10 @@ static VkBool32 VKAPI_PTR onAddressBinding(
 }
 
 //Listens for address bindings only, which a device reports once it enabled VK_EXT_device_address_binding_report.
-//Made by the first device found with that extension, since the validation layer refuses a messenger that asks for address
-// bindings when no physical device has it (lavapipe), and nothing could report to it anyway.
+//Made after vkCreateDevice, since the validation layer refuses the message type before a device enabled the extension.
 //A failure only costs a lost device the names of the images its fault addresses fall in.
 
-static Bool VkGraphicsInstance_createBindingMessenger(const GraphicsInstance *inst) {
+Bool VkGraphicsInstance_createBindingMessenger(const GraphicsInstance *inst) {
 
 	VkGraphicsInstance *instanceExt = GraphicsInstance_ext(inst, Vk);
 
@@ -650,13 +655,27 @@ Bool VK_WRAP_FUNC(GraphicsInstance_create)(
 	if(hasDebugLayer & 2)
 		gotoIfError3(clean, ListConstC8_pushBack(&enabledLayers, "VK_LAYER_LUNARG_api_dump", alloc, e_rr));
 
+	//Each device runs at the lower of this and its own version, and only from 1.3 does it take SPIR-V 1.6.
+
+	const PFN_vkEnumerateInstanceVersion enumerateInstanceVersion =
+		(PFN_vkEnumerateInstanceVersion) instanceExt->getInstanceProcAddr(NULL, "vkEnumerateInstanceVersion");
+
+	U32 loaderVersion = 0;
+
+	if(!enumerateInstanceVersion || enumerateInstanceVersion(&loaderVersion) != VK_SUCCESS)
+		loaderVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
+
+	const U32 apiVersion = VK_MAKE_API_VERSION(
+		0, 1, VkGraphicsInstance_requestMinor(VK_API_VERSION_MAJOR(loaderVersion), VK_API_VERSION_MINOR(loaderVersion)), 0
+	);
+
 	VkApplicationInfo application = (VkApplicationInfo) {
 		.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
 		.pApplicationName = title.ptr,
 		.applicationVersion = info->version,
 		.pEngineName = "OxC3",
 		.engineVersion = VK_MAKE_VERSION(OXC3_MAJOR, OXC3_MINOR, OXC3_PATCH),
-		.apiVersion = VK_MAKE_VERSION(1, 1, 0)
+		.apiVersion = apiVersion
 	};
 
 	VkInstanceCreateInfo instanceInfo = (VkInstanceCreateInfo) {
@@ -771,7 +790,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_create)(
 		), e_rr));
 	}
 
-	//The address binding messenger is made once a device turns out to have the extension, see getDeviceInfos.
+	//The address binding messenger is made by the first device that enables VK_EXT_device_address_binding_report.
 
 	if(supportsDebugUtils) {
 
@@ -821,6 +840,7 @@ void VK_WRAP_FUNC(GraphicsInstance_free)(GraphicsInstance *inst, const Allocator
 		instanceExt->destroyMessenger(instanceExt->instance, instanceExt->bindingMessenger, NULL);
 
 	HashSetVkAddressBinding_free((HashSetVkAddressBinding*) &instanceExt->bindings, inst->alloc);
+	ListVkRunVersion_free((ListVkRunVersion*) &instanceExt->runVersions, inst->alloc);
 
 	//Instance creation can fail partway (e.g. no compatible driver);
 	// in that case the RefPtr is still dec'd, so the ext might not be initialized yet.
@@ -837,6 +857,11 @@ const C8 *reqExtensionsName[] = {
 };
 
 U64 reqExtensionsNameCount = sizeof(reqExtensionsName) / sizeof(reqExtensionsName[0]);
+
+static_assert(
+	sizeof(reqExtensionsName) / sizeof(reqExtensionsName[0]) == EReqExtensions_Count,
+	"reqExtensionsName needs exactly one name per EReqExtensions, in its order"
+);
 
 const C8 *optExtensionsName[] = {
 
@@ -897,10 +922,17 @@ const C8 *optExtensionsName[] = {
 
 	"VK_EXT_subgroup_size_control",
 
-	"VK_KHR_shader_integer_dot_product"
+	"VK_KHR_shader_integer_dot_product",
+
+	"VK_KHR_shader_clock"
 };
 
 U64 optExtensionsNameCount = sizeof(optExtensionsName) / sizeof(optExtensionsName[0]);
+
+static_assert(
+	sizeof(optExtensionsName) / sizeof(optExtensionsName[0]) == EOptExtensions_Count,
+	"optExtensionsName needs exactly one name per EOptExtensions, in its order"
+);
 
 #define getDeviceProperties(Condition, StructName, Name, StructType)            \
 	StructName Name = (StructName) { .sType = StructType };                     \
@@ -981,9 +1013,8 @@ static U32 VkDriver_mesaVersion(const VkPhysicalDeviceDriverProperties *driver) 
 
 //Position fetch on a hit in any geometry but the BLAS's first returned the FIRST geometry's triangle at that
 // primitive index, on RADV before Mesa 25.1 and lavapipe before 25.2 (Mesa MRs 34460 and 34496).
-//AMD's proprietary Windows driver returns wrong positions too (26.9.2 on a Raphael iGPU: a Cornell box with two meshes
-// per BLAS rendered 2.8% dark against WARP, while the same scene without position fetch matched it). Whether it is the
-// same first-geometry bug is unconfirmed and no fixed version is known, so it's withheld on every version for now.
+//One proprietary Windows driver returns wrong positions too.
+//Whether it is the same bug is unconfirmed and no fixed version is known, so it's withheld on every version.
 //It's withheld there rather than claimed, so a caller takes the path that doesn't need it instead of shading with
 // another triangle's positions; the rayTriPosition capability test is what catches a driver like this.
 
@@ -1029,6 +1060,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 	ListGraphicsDeviceInfo temp2 = (ListGraphicsDeviceInfo) { 0 };
 	ListVkLayerProperties temp3 = (ListVkLayerProperties) { 0 };
 	ListVkExtensionProperties temp4 = (ListVkExtensionProperties) { 0 };
+	ListVkRunVersion runVersions = (ListVkRunVersion) { 0 };
 
 	if(!inst || !result)
 		retError(clean, Error_nullPointer(!inst ? 0 : 2, "VkGraphicsInstance_getDeviceInfos()::inst and result are required"));
@@ -1045,6 +1077,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 	gotoIfError3(clean, ListVkPhysicalDevice_create(deviceCount, alloc, &temp, e_rr));
 	gotoIfError3(clean, ListGraphicsDeviceInfo_reserve(&temp2, deviceCount, alloc, e_rr));
+	gotoIfError3(clean, ListVkRunVersion_reserve(&runVersions, deviceCount, alloc, e_rr));
 
 	gotoIfError3(clean, checkVkError(
 		instanceExt->enumeratePhysicalDevices(instanceExt->instance, &deviceCount, temp.ptrNonConst),
@@ -1059,8 +1092,8 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		U64 unsupportedCount = 0;
 
-		//VkOnD3D12 might not match our feature set and it might cause confusion, because it shows 2 extra devices on QCOM
-		//Even though we only really have 1 physical device there (it exists only for emulating GL).
+		//VkOnD3D12 might not match our feature set and it might cause confusion, because it shows 2 extra devices where it is
+		// installed even though we only really have 1 physical device there (it exists only for emulating GL).
 
 		{
 			VkPhysicalDeviceProperties2 properties2 = (VkPhysicalDeviceProperties2) {
@@ -1258,8 +1291,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_PROPERTIES
 		);
 
-		//Gated on the extension rather than chained unconditionally, because the instance asks for Vulkan 1.1,
-		// where this struct only exists if VK_KHR_push_descriptor does.
+		//Gated on the extension rather than chained unconditionally: below Vulkan 1.4 this struct only exists with it.
 		//Handing a driver a struct for an extension it never advertised is exactly what emulators mishandle.
 		//A device without the extension keeps a zeroed struct, which reads as no push descriptors and turns on
 		// the emulated path rather than rejecting the device.
@@ -1271,7 +1303,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		instanceExt->getPhysicalDeviceProperties2(dev, &properties2);
 
-		//This hack is because BAR aperture is 256 MiB, this is used to distinguish AMD APUs
+		//This hack is because the BAR aperture is 256 MiB, which is how APUs are told apart
 
 		if (
 			optExtensions[EOptExtensions_Maintenance4] && (
@@ -1486,6 +1518,13 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		);
 
 		getDeviceFeatures(
+			optExtensions[EOptExtensions_ShaderClock],
+			VkPhysicalDeviceShaderClockFeaturesKHR,
+			shaderClockFeat,
+			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR
+		);
+
+		getDeviceFeatures(
 			optExtensions[EOptExtensions_PageableMemory],
 			VkPhysicalDevicePageableDeviceLocalMemoryFeaturesEXT,
 			pageableFeat,
@@ -1632,8 +1671,9 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		requireLimit(maxComputeWorkGroupCount[0], U16_MAX);
 		requireLimit(maxComputeWorkGroupCount[1], U16_MAX);
 		requireLimit(maxComputeWorkGroupCount[2], U16_MAX);
-		requireLimit(maxComputeWorkGroupSize[0], 1024);
-		requireLimit(maxComputeWorkGroupSize[1], 1024);
+		requireLimit(maxComputeWorkGroupInvocations, 512);
+		requireLimit(maxComputeWorkGroupSize[0], 512);
+		requireLimit(maxComputeWorkGroupSize[1], 512);
 		requireLimit(maxComputeWorkGroupSize[2], 64);
 		requireLimit(maxFragmentCombinedOutputResources, 16);
 		requireLimit(maxFragmentInputComponents, 112);
@@ -1740,6 +1780,19 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		GraphicsDeviceCapabilities capabilities = (GraphicsDeviceCapabilities) { 0 };
 
+		//The Vulkan version the device runs at decides the SPIR-V it takes.
+		//The instance keeps it under the device's uuid for device creation.
+
+		const U32 deviceVersion = properties2.properties.apiVersion;
+
+		const U32 runMinor = VkGraphicsDevice_runMinor(
+			VK_API_VERSION_MAJOR(deviceVersion), VK_API_VERSION_MINOR(deviceVersion), VK_API_VERSION_MINOR(inst->apiVersion)
+		);
+
+		capabilities.flags.featuresExt |= VkGraphicsDevice_spirvVersions(
+			runMinor, optExtensions[EOptExtensions_Spirv14] && optExtensions[EOptExtensions_ShaderFloatControls]
+		);
+
 		//Timestamps: core Vulkan, gated by timestampComputeAndGraphics, which implies non-zero valid bits on the
 		// graphics and compute queues. timestampPeriod is the nanoseconds per tick used to convert results.
 
@@ -1773,6 +1826,12 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(optExtensions[EOptExtensions_IntegerDotProduct] && integerDotFeat.shaderIntegerDotProduct)
 			capabilities.flags.features2 |= EGraphicsFeatures2_IntegerDot4x8;
 
+		if(optExtensions[EOptExtensions_ShaderClock] && shaderClockFeat.shaderSubgroupClock)
+			capabilities.flags.features2 |= EGraphicsFeatures2_ShaderClockSubgroup;
+
+		if(optExtensions[EOptExtensions_ShaderClock] && shaderClockFeat.shaderDeviceClock)
+			capabilities.flags.features2 |= EGraphicsFeatures2_ShaderClockDevice;
+
 		if(optExtensions[EOptExtensions_ExternalMemoryHost])
 			capabilities.flags.featuresExt |= EVkGraphicsFeatures_ExternalHostMemory;
 
@@ -1787,7 +1846,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		if (
 			optExtensions[EOptExtensions_DeviceAddressBindingReport] && bindingReportFeat.reportAddressBinding &&
-			VkGraphicsInstance_createBindingMessenger(inst)
+			instanceExt->createMessenger && instanceExt->destroyMessenger
 		)
 			capabilities.flags.featuresExt |= EVkGraphicsFeatures_AddressBindingReport;
 
@@ -2002,11 +2061,9 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		))
 			capabilities.flags.features |= EGraphicsFeatures_MeshShader;
 
-		//Mesh shaders are compiled against SPIRV 1.4, which brings the two below with it, same as raytracing.
-		//Without them the device would advertise mesh shaders and then fail creation on an extension it never
-		// offered, so the feature is dropped instead.
+		//Mesh shaders are compiled against SPIR-V 1.4, so a device that doesn't take it doesn't get them.
 
-		if(!optExtensions[EOptExtensions_Spirv14] || !optExtensions[EOptExtensions_ShaderFloatControls])
+		if(!(capabilities.flags.featuresExt & EVkGraphicsFeatures_Spirv1_4))
 			capabilities.flags.features &= ~(EGraphicsFeatures)EGraphicsFeatures_MeshShader;
 
 		//The preference and hint properties gate nothing above: prefersCompactPrimitiveOutput and the
@@ -2052,6 +2109,14 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		if(shaderFloat8Feat.shaderFloat8)
 			capabilities.flags.features |= EGraphicsFeatures_CoopFP8;
+
+		//They're compiled to SPIR-V 1.6, which only a device at Vulkan 1.3 takes
+
+		if(!(capabilities.flags.featuresExt & EVkGraphicsFeatures_Spirv1_6))
+			capabilities.flags.features &= ~(EGraphicsFeatures) (
+				EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopVecTraining | EGraphicsFeatures_CoopMat |
+				EGraphicsFeatures_CoopFP8
+			);
 
 		if(!optExtensions[EOptExtensions_DeferredHostOperations])
 			optExtensions[EOptExtensions_RayAcceleration] = false;
@@ -2134,11 +2199,9 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 					optExtensions[EOptExtensions_RayPipeline] = false;
 				}
 
-				//Raytracing shaders are compiled against SPIRV 1.4, which brings the two below with it.
-				//Without them the device would advertise raytracing and then fail creation on the extensions it
-				// never offered, so the feature is dropped instead.
+				//Raytracing shaders are compiled against SPIR-V 1.4, so a device that doesn't take it doesn't get them.
 
-				if(!optExtensions[EOptExtensions_Spirv14] || !optExtensions[EOptExtensions_ShaderFloatControls]) {
+				if(!(capabilities.flags.featuresExt & EVkGraphicsFeatures_Spirv1_4)) {
 					optExtensions[EOptExtensions_RayQuery] = false;
 					optExtensions[EOptExtensions_RayPipeline] = false;
 				}
@@ -2301,10 +2364,11 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		//Full bindless (descriptor heap); requires regular bindless too so the feature implies the same on both APIs
 
 		//VK_EXT_descriptor_heap requires VK_KHR_maintenance5 in the enabled list, so a device that doesn't
-		// advertise the dependency simply doesn't get the feature.
+		// advertise the dependency simply doesn't get the feature. Its shaders are SPIR-V 1.6, which needs Vulkan 1.3.
 
 		if (
 			(capabilities.flags.features & EGraphicsFeatures_Bindless) &&
+			(capabilities.flags.featuresExt & EVkGraphicsFeatures_Spirv1_6) &&
 			optExtensions[EOptExtensions_DescriptorHeap] &&
 			optExtensions[EOptExtensions_Maintenance5] &&
 			descriptorHeapFeat.descriptorHeap
@@ -2612,6 +2676,13 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		capabilities.maxBufferSize = maxBufferSize.maxBufferSize ? maxBufferSize.maxBufferSize : 256 * MIBI;
 		capabilities.maxAllocationSize = memorySizeAndDescriptorSets.maxMemoryAllocationSize;
 
+		capabilities.nativeGroupThreads = limits.maxComputeWorkGroupInvocations;
+		capabilities.nativeGroupSharedBytes = limits.maxComputeSharedMemorySize;
+
+		//Raw views are word addressed, so never less than 4
+
+		capabilities.bufferViewAlignment = (U32) U64_max(limits.minStorageBufferOffsetAlignment, 4);
+
 		//Fully converted type
 
 		gotoIfError3(clean, ListGraphicsDeviceInfo_resize(&temp2, temp2.length + 1, alloc, e_rr));
@@ -2627,6 +2698,13 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.uuid = { ((const U64*) id.deviceUUID)[0], ((const U64*) id.deviceUUID)[1] },
 			.ext = dev
 		};
+
+		const VkRunVersion runVersion = (VkRunVersion) {
+			.uuid = { info->uuid[0], info->uuid[1] },
+			.version = VK_MAKE_API_VERSION(0, 1, runMinor, 0)
+		};
+
+		gotoIfError3(clean, ListVkRunVersion_pushBack(&runVersions, runVersion, alloc, e_rr));
 
 		Buffer_memcpy(
 			Buffer_createRef(info->name, sizeof(info->name)),
@@ -2660,6 +2738,20 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		retError(clean, Error_unsupportedOperation(0, "VkGraphicsInstance_getDeviceInfos() no supported OxC3 device found"));
 	}
 
+	//Swapped in whole, so device creation never reads a half written table
+
+	const ELockAcquire acq = SpinLock_lock(&instanceExt->runVersionLock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "VkGraphicsInstance_getDeviceInfos() couldn't lock runVersions"));
+
+	const ListVkRunVersion previous = instanceExt->runVersions;
+	instanceExt->runVersions = runVersions;
+	runVersions = previous;
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&instanceExt->runVersionLock);
+
 	*result = temp2;
 
 clean:
@@ -2670,6 +2762,7 @@ clean:
 	ListVkPhysicalDevice_free(&temp, alloc);
 	ListVkLayerProperties_free(&temp3, alloc);
 	ListVkExtensionProperties_free(&temp4, alloc);
+	ListVkRunVersion_free(&runVersions, alloc);
 	return s_uccess;
 }
 

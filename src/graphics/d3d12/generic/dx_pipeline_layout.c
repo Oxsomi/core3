@@ -57,6 +57,7 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createPipelineLayout)(
 
 	ListU16 nameUtf16 = (ListU16) { 0 };
 	ListD3D12_ROOT_PARAMETER1 rootParams = (ListD3D12_ROOT_PARAMETER1) { 0 };
+	ListD3D12_ROOT_PARAMETER1 vendorParams = (ListD3D12_ROOT_PARAMETER1) { 0 };
 	DxPipelineLayout *layoutExt = PipelineLayout_ext(layout, Dx);
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
@@ -195,6 +196,28 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createPipelineLayout)(
 		}
 	}
 
+	//A vendor shader extension reserves its UAV as one more root parameter, last so no other one moves.
+
+	if (deviceExt->vendorUavSpace) {
+
+		const U64 count = rootSig.Desc_1_1.NumParameters;
+
+		gotoIfError3(clean, ListD3D12_ROOT_PARAMETER1_resize(&vendorParams, count + 1, alloc, e_rr));
+
+		for(U64 i = 0; i < count; ++i)
+			vendorParams.ptrNonConst[i] = rootSig.Desc_1_1.pParameters[i];
+
+		vendorParams.ptrNonConst[count] = (D3D12_ROOT_PARAMETER1) {
+			.ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV,
+			.Descriptor = (D3D12_ROOT_DESCRIPTOR1) { .RegisterSpace = deviceExt->vendorUavSpace },
+			.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+		};
+
+		layoutExt->rootParamVendorUav = (U32) count;
+		rootSig.Desc_1_1.NumParameters = (U32) (count + 1);
+		rootSig.Desc_1_1.pParameters = vendorParams.ptr;
+	}
+
 	if(!dxCheck(deviceExt->deviceConfig->lpVtbl->SerializeVersionedRootSignature(
 		deviceExt->deviceConfig, &rootSig, &rootSigBlob, &errBlob
 	), e_rr)) {
@@ -225,6 +248,7 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createPipelineLayout)(
 clean:
 	ListD3D12_STATIC_SAMPLER_DESC_free(&staticSamplers, alloc);
 	ListD3D12_ROOT_PARAMETER1_free(&rootParams, alloc);
+	ListD3D12_ROOT_PARAMETER1_free(&vendorParams, alloc);
 	ListU16_free(&nameUtf16, alloc);
 	if(rootSigBlob) rootSigBlob->lpVtbl->Release(rootSigBlob);
 	if(errBlob) errBlob->lpVtbl->Release(errBlob);

@@ -444,23 +444,9 @@ ESHExtension Compiler_parseExtension(CharString extensionName) {
 
 ESHExtension2 Compiler_parseExtension2(CharString extensionName) {
 
-	const Buffer buf = CharString_bufferConst(extensionName);
-
-	if (
-		CharString_length(extensionName) == 15 &&
-		Buffer_readU64(buf, 0, NULL, NULL) == C8x8('E', 'x', 'p', 'e', 'r', 'i', 'm', 'e')
-	)
-		switch (Buffer_readU64(buf, 7, NULL, NULL)) {
-			case C8x8('e', 'n', 't', 'T', 'i', 'e', 'r', '1'):        return ESHExtension2_ExperimentTier1;
-			case C8x8('e', 'n', 't', 'T', 'i', 'e', 'r', '2'):        return ESHExtension2_ExperimentTier2;
-		}
-
-	else if (
-		CharString_length(extensionName) == 13 &&
-		Buffer_readU64(buf, 0, NULL, NULL) == C8x8('I', 'n', 't', 'e', 'g', 'e', 'r', 'D') &&
-		Buffer_readU64(buf, 5, NULL, NULL) == C8x8('e', 'r', 'D', 'o', 't', '4', 'x', '8')
-	)
-		return ESHExtension2_IntegerDot4x8;
+	for(U64 i = 0; i < ESHExtension2_Count; ++i)
+		if(CharString_equalsCStringSensitive(&extensionName, ESHExtension2_names[i]))
+			return (ESHExtension2)(1u << i);
 
 	return (ESHExtension2)(1u << ESHExtension2_Count);
 }

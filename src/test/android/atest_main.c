@@ -132,9 +132,7 @@ static const ATestSuite ATest_suites[] = {
 
 };
 
-//Test_print and friends use printf (they sit below OxC3_types_container, so they have no access to Log).
-//stdout goes nowhere on android, so pump it into logcat; that makes every existing test print visible
-//through `adb logcat -s OxC3` without touching the suites themselves.
+//stdout goes nowhere on android, so it is pumped into logcat (`adb logcat -s OxC3`).
 
 static pthread_t ATest_logThread;
 static Bool ATest_logThreadStarted = false;

@@ -625,6 +625,7 @@ Bool ListSHRegisterRuntime_addTextureBase(
 
 			case ETexturePrimitive_Float:
 				primitive = EGfxTexturePrimitive_Float;
+
 				//TODO: 64 bit texture formats
 				//primitive =
 				// ETextureFormat_getRedBits(format) == 64 ? EGfxTexturePrimitive_Double : EGfxTexturePrimitive_Float;

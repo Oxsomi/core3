@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 4.0)
 project(OxC3TypesConsumer C CXX)
 
 # Configure this as its own project so no producer directory flags reach the consumer.

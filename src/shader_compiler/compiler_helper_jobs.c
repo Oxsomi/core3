@@ -33,6 +33,7 @@
 #include "types/container/memory_stream.h"
 #include "types/container/ref_ptr.h"
 #include "types/base/constants.h"
+#include "types/base/mathi.h"
 #include "formats/oiSH/sh_file.h"
 #include "platforms/file.h"
 #include "platforms/platform.h"
@@ -82,9 +83,12 @@ typedef struct CompilerShaderFileJob {
 TList(CompilerShaderFileJob);
 TListImpl(CompilerShaderFileJob);
 
+//includes are those of the compile, which a linked binary doesn't have in its own result.
+
 Bool Compiler_registerShaderBinary(
 	SHFile *shFile,
 	CompileResult *tempResult,
+	const ListIncludeInfo *includes,
 	EGfxBinaryType compileMode,
 	CharString sourceFile,
 	const SHEntryRuntime *runtimeEntry,
@@ -171,6 +175,7 @@ typedef struct CompilerLeafCtx {
 	CompilerComboCtx *combo;                //Parent; alive until this combination's finalize (after all leaves)
 	const Allocator *alloc;                 //Self-contained so the destructor never derefs sibling contexts
 	U64 linkIndex;                          //Index into combo->linkEntries
+	U16 vendorMask;                         //The one vendor of a vendor specific DXIL link, 0 for any other link
 } CompilerLeafCtx;
 
 //Frees the file context and everything it still owns.
@@ -253,11 +258,19 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 
 	CharString inputPath = job->allFiles.ptr[job->fileId];
 	CompileResult tempResult2 = (CompileResult) { 0 };
+	ListSHUniformRuntime vendorUniforms = (ListSHUniformRuntime) { 0 };
+	ListU8 vendorUniformData = (ListU8) { 0 };
 
 	//runtimeEntry is a private shallow copy (refs into file->runtimeEntries, alive for the whole file).
 	//The annotation branch below mutates it, which is why each leaf needs its own.
 
 	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[combo->runtimeEntryId];
+
+	//A vendor specific DXIL binary only runs on its own vendor.
+
+	if(leaf->vendorMask)
+		runtimeEntry.vendorMask = leaf->vendorMask;
+
 	LinkEntry linkEntry = combo->linkEntries.ptr[leaf->linkIndex];
 	Buffer uniformData = linkEntry.uniformData;
 	U16 currentCombinationId = linkEntry.combinationId;
@@ -310,6 +323,21 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 
 		tempResult2.type = ECompileResultType_Binary;
 
+		//The vendor of a vendor specific binary is the row of one more uniform, whose value folds the other vendors away.
+
+		const ListSHUniformRuntime *linkUniforms = &runtimeEntry.uniforms;
+
+		if(leaf->vendorMask) {
+
+			gotoIfError3(clean, Compiler_withVendorUniform(
+				&runtimeEntry.uniforms, uniformData.ptr, Buffer_length(uniformData), (U32) U64_bitScan(leaf->vendorMask),
+				alloc, &vendorUniforms, &vendorUniformData, e_rr
+			));
+
+			linkUniforms = &vendorUniforms;
+			uniformData = Buffer_createRefConst(vendorUniformData.ptr, vendorUniformData.length);
+		}
+
 		gotoIfError3(clean, Compiler_linkSingle(
 			compiler,
 			inputPath,
@@ -317,7 +345,7 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 			currentCombinationId,
 			file->binaryType,
 			&inputs,
-			&runtimeEntry.uniforms,
+			linkUniforms,
 			uniformData,
 			entry.name,
 			binaryIdentifier.shaderVersion,
@@ -396,6 +424,39 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 		}
 	}
 
+	//A vendor's reserved UAV only carries its intrinsics, so it is no register of the binary.
+	//A binary still declaring another vendor's UAV kept that vendor's intrinsics, which the link was to fold away.
+
+	if(leaf->vendorMask) {
+
+		CompileResult *processed = tempResult2.binary.ptr ? &tempResult2 : &combo->tempResult;
+
+		static const struct { const C8 *name; ESHVendor vendor; } vendorUavs[2] = {
+			{ "AmdExtD3DShaderIntrinsicsUAV", ESHVendor_AMD },
+			{ "g_NvidiaExt", ESHVendor_NV }
+		};
+
+		for (U64 i = processed->registers.length; i > 0; --i) {
+
+			SHRegisterRuntime *reg = &processed->registers.ptrNonConst[i - 1];
+
+			for (U64 j = 0; j < 2; ++j) {
+
+				if(!CharString_equalsCStringSensitive(&reg->name, vendorUavs[j].name))
+					continue;
+
+				if(!((leaf->vendorMask >> vendorUavs[j].vendor) & 1))
+					retError(clean, Error_invalidState(
+						0, "Compiler_compileLinkJob() a vendor binary still declares the intrinsic UAV of another vendor"
+					));
+
+				SHRegisterRuntime_free(reg, alloc);
+				gotoIfError3(clean, ListSHRegisterRuntime_erase(&processed->registers, i - 1, e_rr));
+				break;
+			}
+		}
+	}
+
 	//A non-RT lib with no named entrypoint falls back to the Count sentinel, which dxil_link treats as "maintain lib
 	// linking".
 
@@ -416,6 +477,7 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 	gotoIfError3(clean, Compiler_registerShaderBinary(
 		&file->shFile,
 		tempResult2.binary.ptr ? &tempResult2 : &combo->tempResult,
+		&combo->tempResult.includeInfo,
 		file->binaryType,
 		inputPath,
 		&runtimeEntry,
@@ -453,6 +515,8 @@ clean:
 	}
 
 	CompileResult_free(&tempResult2, alloc);
+	ListSHUniformRuntime_free(&vendorUniforms, alloc);
+	ListU8_free(&vendorUniformData, alloc);
 
 	alloc->free(alloc->ptr, Buffer_createManagedPtr(leaf, sizeof(*leaf)));
 
@@ -528,6 +592,7 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 		&file->runtimeEntries,
 		ctx->runtimeEntryId,
 		ctx->combinationId,
+		runtimeEntry.vendorMask,
 		&job->includeDirs,
 		job->enableLogging,
 		alloc
@@ -618,29 +683,42 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 	gotoIfError3(clean, JobGroup_enter(&ctx->group, 1, e_rr));
 	spawning = true;
 
-	for (U64 k = 0; k < ctx->linkEntries.length; ++k) {
+	//A DXIL binary of an entry using a vendor intrinsic is linked once per vendor with a path for it, the vendor being one
+	// more uniform row (a leaf per vendor), and has no generic link.
+	//The entry's own [[oxc::vendor(...)]] leaves out the vendors it doesn't run on.
 
-		Buffer buf = Buffer_createNull();
-		gotoIfError3(cleanSpawn, Buffer_createUninitializedBytes(sizeof(CompilerLeafCtx), alloc, &buf, e_rr));
+	const Bool vendorDxil = file->binaryType == EGfxBinaryType_DXIL && SHEntryRuntime_hasVendorDxil(&runtimeEntry);
+	const U16 vendors = vendorDxil ? SHEntryRuntime_getDxilVendors(&runtimeEntry) : 0;
 
-		CompilerLeafCtx *leaf = (CompilerLeafCtx*) buf.ptrNonConst;
-		*leaf = (CompilerLeafCtx) { .combo = ctx, .alloc = alloc, .linkIndex = k };
+	for (U64 k = 0; k < ctx->linkEntries.length; ++k)
+		for (U64 vendor = 0; vendor < (vendorDxil ? ESHVendor_Count : 1); ++vendor) {
 
-		gotoIfError3(cleanLeaf, JobGroup_enter(&ctx->group, 1, e_rr));
+			const U16 vendorMask = vendorDxil ? (U16) (1 << vendor) : 0;
 
-		if(!JobQueue_pushDestructor(queue, Compiler_compileLinkJob, leaf, CompilerLeafCtx_freeDiscarded, e_rr)) {
-			Error e2 = Error_none();
-			JobGroup_leave(&ctx->group, &e2);       //Undo this leaf's token; the push never took ownership
+			if(vendorDxil && !(vendors & vendorMask))
+				continue;
+
+			Buffer buf = Buffer_createNull();
+			gotoIfError3(cleanSpawn, Buffer_createUninitializedBytes(sizeof(CompilerLeafCtx), alloc, &buf, e_rr));
+
+			CompilerLeafCtx *leaf = (CompilerLeafCtx*) buf.ptrNonConst;
+			*leaf = (CompilerLeafCtx) { .combo = ctx, .alloc = alloc, .linkIndex = k, .vendorMask = vendorMask };
+
+			gotoIfError3(cleanLeaf, JobGroup_enter(&ctx->group, 1, e_rr));
+
+			if(!JobQueue_pushDestructor(queue, Compiler_compileLinkJob, leaf, CompilerLeafCtx_freeDiscarded, e_rr)) {
+				Error e2 = Error_none();
+				JobGroup_leave(&ctx->group, &e2);       //Undo this leaf's token; the push never took ownership
+				alloc->free(alloc->ptr, Buffer_createManagedPtr(leaf, sizeof(*leaf)));
+				retError(cleanSpawn, Error_invalidState(0, "Compiler_compileCombinationJob() couldn't push leaf"));
+			}
+
+			continue;
+
+		cleanLeaf:
 			alloc->free(alloc->ptr, Buffer_createManagedPtr(leaf, sizeof(*leaf)));
-			retError(cleanSpawn, Error_invalidState(0, "Compiler_compileCombinationJob() couldn't push leaf"));
+			goto cleanSpawn;
 		}
-
-		continue;
-
-	cleanLeaf:
-		alloc->free(alloc->ptr, Buffer_createManagedPtr(leaf, sizeof(*leaf)));
-		goto cleanSpawn;
-	}
 
 	spawning = false;
 	{
@@ -713,6 +791,9 @@ Bool Compiler_binaryOrderLess(const SHBinaryInfo *a, const SHBinaryInfo *b) {
 
 	if(name != ECompareResult_Eq)
 		return name == ECompareResult_Lt;
+
+	if(a->vendorMask != b->vendorMask)
+		return a->vendorMask < b->vendorMask;
 
 	//Two binaries can still share an identifier (different defines or uniform data), so the compiled bytes
 	//are the last tiebreaker. Blobs that hash the same are interchangeable, so any order between them is
@@ -1039,6 +1120,7 @@ Bool Compiler_compileShaderFileJob(void *data, U64 threadId, JobQueue *queue) {
 Bool Compiler_registerShaderBinary(
 	SHFile *shFile,
 	CompileResult *tempResult,
+	const ListIncludeInfo *includes,
 	EGfxBinaryType compileMode,
 	CharString sourceFile,
 	const SHEntryRuntime *runtimeEntry,
@@ -1063,15 +1145,13 @@ Bool Compiler_registerShaderBinary(
 	//Add info regarding includes.
 	//Merge includes, since different entrypoints can have different includes
 
-	for(U64 k = 0; k < tempResult->includeInfo.length; ++k) {
+	for(U64 k = 0; k < includes->length; ++k) {
 
-		IncludeInfo *includeInfok = &tempResult->includeInfo.ptrNonConst[k];
+		const IncludeInfo *includeInfok = &includes->ptr[k];
 		shInclude = (SHInclude) {
 			.crc32c = includeInfok->crc32c,
-			.relativePath = includeInfok->file
+			.relativePath = CharString_createRefStrConst(includeInfok->file)
 		};
-
-		includeInfok->file = CharString_createNull();
 
 		//Make sure our includes are relative to source, rather than absolute.
 		//Otherwise it's not reproducible
@@ -1082,7 +1162,6 @@ Bool Compiler_registerShaderBinary(
 				Platform_instance->defaultDir, sourceFile, shInclude.relativePath, 256, alloc, &tempStr, e_rr
 			));
 
-			CharString_free(&shInclude.relativePath, alloc);
 			shInclude.relativePath = tempStr;
 			tempStr = CharString_createNull();
 		}
@@ -1146,9 +1225,14 @@ Bool Compiler_registerShaderEntries(
 
 		const U64 l = end - k;
 
-		if(l > SHEntryRuntime_getCombinations(runtime))
+		//A vendor specific DXIL entry has a binary per vendor and combination.
+
+		const U64 maxBinaries = (U64) SHEntryRuntime_getCombinations(runtime) *
+			U64_max(1, SHEntryRuntime_hasVendorDxil(runtime) ? U64_bitCount(SHEntryRuntime_getDxilVendors(runtime)) : 1);
+
+		if(l > maxBinaries)
 			retError(clean, Error_outOfBounds(
-				0, l, SHEntryRuntime_getCombinations(runtime),
+				0, l, maxBinaries,
 				"Compiler_registerShaderEntries() an entry has more binaries than combinations"
 			));
 
@@ -1310,6 +1394,11 @@ Bool Compiler_compileShaders(
 		}
 
 		else if (previous.entries.ptr) {
+
+			//Binaries that differ only in vendor are one binary after combining both backends,
+			// as combine pairs binaries by identifier and vendor.
+
+			gotoIfError3(clean, SHFile_mergeVendorBinaries(&previous, alloc, e_rr));
 
 			if(extraWarnings)
 				gotoIfError3(clean, Compiler_handleExtraWarnings(&previous, extraWarnings, alloc, e_rr));

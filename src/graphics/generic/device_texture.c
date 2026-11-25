@@ -40,6 +40,29 @@ static inline U16 alignUp(U16 x, U16 alignment) {
 	return (x + alignment - 1) / alignment * alignment;
 }
 
+//As DeviceBuffer_syncQueued: the bytes the ranges upload, a full copy being the whole texture.
+
+static void DeviceTexture_syncQueued(DeviceTexture *texture) {
+
+	const ETextureFormat format = ETextureFormatId_unpack[texture->base.textureFormatId];
+	U64 bytes = texture->isPendingFullCopy ? texture->base.resource.size : 0;
+
+	if(!texture->isPendingFullCopy)
+		for(U64 i = 0; i < texture->pendingChanges.length; ++i) {
+
+			const TextureRange range = texture->pendingChanges.ptr[i].texture;
+
+			bytes += ETextureFormat_getSize(
+				format, TextureRange_width(range), TextureRange_height(range), TextureRange_length(range)
+			);
+		}
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(texture->base.resource.device);
+
+	AtomicI64_add(&device->pendingBytes, (I64) bytes - (I64) texture->queuedBytes);
+	texture->queuedBytes = bytes;
+}
+
 Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 w, U16 h, U16 l, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -244,6 +267,9 @@ clean:
 
 	if(acq1 == ELockAcquire_Acquired)
 		SpinLock_unlock(&device->lock);
+
+	if(acq0 >= ELockAcquire_Success)
+		DeviceTexture_syncQueued(texture);
 
 	if(acq0 == ELockAcquire_Acquired)
 		SpinLock_unlock(&texture->lock);

@@ -287,9 +287,12 @@ void Test_SHFileAddIncSortedOrder(Test *t) {
 	}
 
 	Test_assert(t, "count 3",           sh.includes.length == 3);
-	Test_assert(t, "idx0 = a_first",    cmpstr(sh.includes.ptr[0].relativePath.ptr, "a_first.hlsli"));
-	Test_assert(t, "idx1 = m_middle",   cmpstr(sh.includes.ptr[1].relativePath.ptr, "m_middle.hlsli"));
-	Test_assert(t, "idx2 = z_last",     cmpstr(sh.includes.ptr[2].relativePath.ptr, "z_last.hlsli"));
+
+	if (sh.includes.length == 3) {
+		Test_assert(t, "idx0 = a_first",    cmpstr(sh.includes.ptr[0].relativePath.ptr, "a_first.hlsli"));
+		Test_assert(t, "idx1 = m_middle",   cmpstr(sh.includes.ptr[1].relativePath.ptr, "m_middle.hlsli"));
+		Test_assert(t, "idx2 = z_last",     cmpstr(sh.includes.ptr[2].relativePath.ptr, "z_last.hlsli"));
+	}
 
 	SHFile_free(&sh, t->alloc);
 }
@@ -547,4 +550,51 @@ void Test_SHValueParse(Test *t) {
 
 		CharString_free(&str, alloc);
 	}
+
+	//A binary matches exactly the uniforms it holds, each value compared as its type.
+
+	Test_setModule(t, "SHBinaryIdentifier uniforms");
+
+	const U32 data[2] = { 3, 1 };
+	const TypeIdShort u32 = ETypeId_toShortId((TypeId) ETypeId_U32);
+
+	const SHUniformRuntime held[2] = {
+		{ .name = CharString_createRefCStrConst("TYPE"), .typeIdShort = u32, .dataOffset = 0 },
+		{ .name = CharString_createRefCStrConst("OP"), .typeIdShort = u32, .dataOffset = sizeof(U32) }
+	};
+
+	SHBinaryIdentifier identifier = (SHBinaryIdentifier) { 0 };
+	const SHBinaryIdentifier none = (SHBinaryIdentifier) { 0 };
+
+	const Bool created =
+		ListSHUniformRuntime_createRefConst(held, 2, &identifier.uniforms, NULL) &&
+		ListU8_createRefConst((const U8*) data, sizeof(data), &identifier.uniformData, NULL);
+
+	static const struct { const C8 *what; const C8 *pairs[5]; U8 count; Bool match; } requests[] = {
+		{ "both, in any order and spelling", { "OP", "+1", "TYPE", "3" }, 4, true },
+		{ "a value it doesn't hold", { "TYPE", "3", "OP", "2" }, 4, false },
+		{ "fewer uniforms than it holds", { "TYPE", "3" }, 2, false },
+		{ "a name it doesn't hold", { "TYPE", "3", "MODE", "1" }, 4, false },
+		{ "a name given twice", { "TYPE", "3", "TYPE", "3" }, 4, false },
+		{ "a value its type can't hold", { "TYPE", "-3", "OP", "1" }, 4, false },
+		{ "an unpaired name", { "TYPE", "3", "OP", "1", "X" }, 5, false }
+	};
+
+	for (U64 i = 0; i < sizeof(requests) / sizeof(requests[0]); ++i) {
+
+		CharString strs[5];
+		ListCharString request = (ListCharString) { 0 };
+
+		for(U8 j = 0; j < requests[i].count; ++j)
+			strs[j] = CharString_createRefCStrConst(requests[i].pairs[j]);
+
+		Test_assert(t, requests[i].what,
+			created && ListCharString_createRefConst(strs, requests[i].count, &request, NULL) &&
+			SHBinaryIdentifier_hasUniforms(&identifier, &request) == requests[i].match
+		);
+	}
+
+	Test_assert(t, "no uniforms only match a binary without any",
+		created && !SHBinaryIdentifier_hasUniforms(&identifier, NULL) && SHBinaryIdentifier_hasUniforms(&none, NULL)
+	);
 }

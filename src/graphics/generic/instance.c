@@ -41,7 +41,9 @@
 #include "graphics/generic/pipeline_layout.h"
 #include "graphics/generic/command_list.h"
 #include "types/container/ref_ptr.h"
+#include "types/container/buffer.h"
 #include "types/base/error.h"
+#include "types/base/mathi.h"
 #include "platforms/platform.h"
 #include "platforms/logx.h"
 #include "types/container/string_helper.h"
@@ -311,8 +313,14 @@ EGraphicsApi EGraphicsApi_resolve(EGraphicsApi api) {
 // GraphicsInstance* because it is also invoked through the interface table.
 //This tiny shim adapts it to ObjectFreeFunc, so registering it below is a real type match under
 // -fsanitize=function rather than a cast across mismatched function types.
+//It also frees the object type table, last: every object holds its device, and the device the instance.
 static void GraphicsInstance_freeRefPtr(void *instGeneric, const Allocator *alloc) {
-	GraphicsInstance_freeExt((GraphicsInstance*) instGeneric, alloc);
+
+	GraphicsInstance *inst = (GraphicsInstance*) instGeneric;
+	Buffer types = Buffer_createManagedPtr((void*) inst->types, sizeof(GraphicsObjectTypes));
+
+	GraphicsInstance_freeExt(inst, alloc);
+	Buffer_free(&types, alloc);
 }
 
 RefPtrType GraphicsInstance_makeType(EGraphicsApi api, const Allocator *alloc) {
@@ -359,7 +367,7 @@ void PipelineLayout_free(void *layout, const Allocator *alloc);
 void CommandList_free(void *cmd, const Allocator *alloc);
 
 //Fills the RefPtrTypes of all objects that can be created through this instance (or its devices).
-//They live in the GraphicsInstance so they're guaranteed to outlive the objects created with them,
+//The instance owns them in a block of their own, so they outlive the objects created with them,
 // since every graphics object holds a reference to the device and the device to the instance.
 
 static GraphicsObjectTypes GraphicsInstance_makeObjectTypes(EGraphicsApi api, const Allocator *alloc) {
@@ -600,9 +608,17 @@ Bool GraphicsInstance_create(
 		.application = *info,
 		.api = api,
 		.flags = flags,
-		.alloc = alloc,
-		.types = GraphicsInstance_makeObjectTypes(api, alloc)
+		.alloc = alloc
 	};
+
+	//Owned by the instance from here on, so a failure below releases it with the instance.
+	//Nothing writes it after the fill, so it is sealed once nothing can fail anymore.
+
+	Buffer types = Buffer_createNull();
+	gotoIfError3(clean, Buffer_createUninitializedBytes(sizeof(GraphicsObjectTypes), alloc, &types, e_rr));
+
+	*(GraphicsObjectTypes*) types.ptrNonConst = GraphicsInstance_makeObjectTypes(api, alloc);
+	instance->types = (const GraphicsObjectTypes*) types.ptr;
 
 	#ifndef NDEBUG
 		if(!(flags & EGraphicsInstanceFlags_DisableDebug))
@@ -610,6 +626,8 @@ Bool GraphicsInstance_create(
 	#endif
 
 	gotoIfError3(clean, GraphicsInstance_createExt(info, instanceRef, e_rr));
+
+	Buffer_protectDbg(types, alloc, EGuardAccess_Read);
 
 clean:
 

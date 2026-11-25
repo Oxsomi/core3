@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //Push constants: a root constant range rather than a descriptor, so the values travel with the command

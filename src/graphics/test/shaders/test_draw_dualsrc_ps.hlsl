@@ -53,7 +53,6 @@ struct DualSrcOutput {
 
 [shader("pixel")]
 DualSrcOutput mainDualSrc(F32x4 pos : SV_POSITION) {
-
 	DualSrcOutput o;
 	o.src0 = F32x4(_push.colorR, _push.colorG, _push.colorB, _push.colorA);
 	o.src1 = F32x4(0.5f, 0.5f, 0.5f, 0.5f);

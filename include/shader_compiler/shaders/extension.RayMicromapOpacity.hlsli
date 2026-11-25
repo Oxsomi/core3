@@ -38,6 +38,8 @@
 // the pipeline flag AllowOpacityMicromapExt covers those, so no entry point needs the mode.
 //It can be called once from anywhere in the module, a helper included; the macro calls it too.
 
+#pragma once
+
 namespace oxc {
 
 	#ifdef __spirv__

@@ -184,7 +184,8 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 		allocInfo.Alignment = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT;
 
 	//Raw views (ByteAddressBuffer) address their buffer in 16 byte units (D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT), and tight
-	// alignment can place a buffer at less (AMD hands out 8): a raw view on it is invalid and gets the device removed.
+	// alignment can place a buffer at less (some drivers hand out 8): a raw view on it is invalid and gets the device
+	// removed.
 	//Any buffer a shader reads or writes can be bound as a ByteAddressBuffer, so the floor covers all of them.
 
 	if (
@@ -520,7 +521,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 			allocRange += bufferj.endRange - bufferj.startRange;
 		}
 
-		device->pendingBytes += allocRange;
+		device->recordedBytes += allocRange;
 
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
@@ -704,6 +705,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 					));
 
 					RefPtr_inc(device->staging);
+
 					//Add to in flight
 					gotoIfError3(clean, GraphicsDevice_addInFlight(device, device->staging, alloc, e_rr));
 				}
@@ -735,7 +737,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 	if(!GraphicsDevice_isInFlight(device, pending) && RefPtr_inc(pending))
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
 
-	if (device->pendingBytes >= device->flushThreshold)
+	if (device->recordedBytes >= device->flushThreshold)
 		gotoIfError3(clean, DxGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 clean:

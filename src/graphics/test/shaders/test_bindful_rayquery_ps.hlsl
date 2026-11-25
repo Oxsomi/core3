@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //Inline raytracing from a GRAPHICS stage, which nothing else covers: every other RayQuery test traces from

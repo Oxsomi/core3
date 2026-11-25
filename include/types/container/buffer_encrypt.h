@@ -159,6 +159,32 @@ Bool Buffer_encryptAdvanced(const BufferEncrypt *restrict encrypt, Error *restri
 //- additionalData and target must be 16-byte aligned
 Bool Buffer_decryptAdvanced(const BufferEncrypt *restrict decrypt, Error *restrict e_rr);
 
+//Known answer test of this build's AES-GCM kernels, run whatever Buffer_aesEnabled says.
+//Each kernel width the CPU runs has to round trip every batch size it dispatches and refuse a forged tag.
+Bool Buffer_aesSelfTest();
+
+typedef enum EBufferAesState {
+	EBufferAesState_Untested,        //The next Buffer_aesEnabled runs Buffer_aesSelfTest
+	EBufferAesState_Passed,
+	EBufferAesState_Failed
+} EBufferAesState;
+
+//Whether AES may be used.
+//The first call runs Buffer_aesSelfTest and keeps its result, at the first AES use or at Platform_create with
+// EPlatformCreateFlags_PrepareAES.
+//The state is per module, so a DLL linking its own types library tests on its own first use.
+//Off, no new context can be made: Buffer_aesExpertCreate and the Auto and Advanced functions refuse with an unsupported
+// operation error. A context created while it was on keeps working.
+Bool Buffer_aesEnabled();
+
+//For tests only: sets the result without running Buffer_aesSelfTest.
+void Buffer_aesSetEnabled(Bool enabled);
+
+//For tests only, which need to see when Buffer_aesSelfTest runs: the state without running it,
+// and back to untested.
+EBufferAesState Buffer_aesState();
+void Buffer_aesResetState();
+
 //Expert AES functions; these are way more sensitive than the Auto and Advanced functions.
 //They assume that:
 //- You adhere to the basic rules of AES

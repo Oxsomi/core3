@@ -26,6 +26,7 @@ same code path as a normal host build.
 """
 
 import ast
+import glob
 import hashlib
 import json
 import os
@@ -200,6 +201,42 @@ def hostArch():
 	print(f"Unsupported architecture: {machine}", file=sys.stderr)
 	sys.exit(1)
 
+# The architecture the build produces, which is the machine's own unless setTargetArch picked another.
+# Both conan contexts use it, so this is an emulated host rather than a cross build: every tool the build compiles
+# for itself (DXC's tablegen, the packaging tool) and every test suite runs as the target architecture.
+# That only works where the machine runs those binaries, which is why setTargetArch refuses everything else.
+
+TARGET_ARCHS = { "x64": "x86_64", "aarch64": "armv8" }
+
+_targetArch = None
+
+def setTargetArch(arch):
+
+	if arch is None or arch == hostArch()[0]:
+		return
+
+	if arch not in TARGET_ARCHS:
+		print(f"-- Error: unknown -arch {arch}; expected one of {', '.join(TARGET_ARCHS)}", file=sys.stderr)
+		sys.exit(1)
+
+	# Windows on arm64 runs x64 binaries under emulation; nothing else this builds on runs a foreign architecture.
+
+	if not (hostSystem() == "Windows" and hostArch()[0] == "aarch64" and arch == "x64"):
+		print(
+			f"-- Error: -arch {arch} needs a machine that runs {arch} binaries, since the build and its tests "
+			f"execute what it compiles; this {hostSystem()} {hostArch()[0]} machine doesn't",
+			file=sys.stderr
+		)
+		sys.exit(1)
+
+	global _targetArch
+	_targetArch = arch
+
+def targetArch():
+	"""Returns (arch, conanArch) of what the build produces; see setTargetArch."""
+
+	return (_targetArch, TARGET_ARCHS[_targetArch]) if _targetArch else hostArch()
+
 def hostPlatformName():
 
 	system = hostSystem()
@@ -236,6 +273,35 @@ PROFILE_COMPILER_EXE = {
 	("Linux",   "gcc"):   "gcc",
 	("Linux",   "clang"): "clang"
 }
+
+def clangSanitizerRuntimeExists(arch, asan, ubsan):
+	"""Whether the clang-cl this build would use, or another LLVM in the same Visual Studio, ships the Windows
+	sanitizer runtimes for `arch` (x64 or aarch64).
+
+	The build picks the exact directory by compiler version (packages/sanitizers, cmake/build_options.cmake); this only
+	lets build.py refuse a target no toolchain here can link before it spends an hour on a sanitized DXC. Visual
+	Studio's ARM64 LLVM, for one, carries no sanitizer runtime at all.
+	"""
+
+	rtArch = "aarch64" if arch == "aarch64" else "x86_64"
+	libs = ([ f"clang_rt.asan_dynamic-{rtArch}.lib" ] if asan else []) + ([ f"clang_rt.ubsan_standalone-{rtArch}.lib" ] if ubsan else [])
+	exe = resolveCompilerExe("clang-cl")
+
+	if not exe:
+		return True                     #Nothing to look in; the compiler checks report a missing clang-cl themselves
+
+	roots = [ os.path.dirname(os.path.dirname(exe)) ]
+	llvm = os.path.dirname(roots[0])
+
+	if os.path.basename(llvm).lower() == "llvm":
+		roots += glob.glob(os.path.join(llvm, "*"))
+
+	for root in roots:
+		for directory in glob.glob(os.path.join(root, "lib", "clang", "*", "lib", "windows")):
+			if all(os.path.isfile(os.path.join(directory, lib)) for lib in libs):
+				return True
+
+	return False
 
 def resolveCompilerExe(exe):
 	"""`exe` as something runnable, or None.
@@ -404,7 +470,7 @@ def verifyHostCompiler(compiler, system):
 
 def hostProfileBase(compiler = None):
 
-	arch = hostArch()[0]
+	arch = targetArch()[0]
 	system = hostSystem()
 	compiler = compiler or defaultCompiler()
 
@@ -761,10 +827,12 @@ def conanCreateIfChanged(packagePath, profile, mode, profileArgs, cache, key=Non
 	`force` builds even on a hash hit, for a caller that found the binary itself gone from the conan cache.
 	"""
 
-	# options is part of the identity: the same recipe and profile built with and without a sanitizer are
-	# different binaries, and without this the cache would hand back the wrong one.
+	# The profile and options are part of the identity: one recipe built for two architectures or compilers, or
+	# with and without a sanitizer, is several binaries. Keyed on less, each build overwrites the other's entry and
+	# alternating between them recreates every dependency each time.
 
-	key         = f"{key or packagePath}::{mode}{('::' + options) if options else ''}"
+	profileName = os.path.basename(profile)
+	key         = f"{key or packagePath}::{profileName}::{mode}{('::' + options) if options else ''}"
 	resolved    = packagePath if os.path.isabs(packagePath) else os.path.join(ROOT, packagePath)
 	profilePath = profile if os.path.isabs(profile) else os.path.join(ROOT, profile)
 	currentHash = hashPackage(resolved, profilePath, mode)
@@ -905,7 +973,7 @@ def buildHostDependencies(modes, cache, debugShaderCompiler=False, compiler=None
 		# The hash cache makes the repeat calls free.
 		# Windows/Linux x64 only, since it vendors AMD's compilers.
 
-		if system in ("Windows", "Linux") and hostArch()[1] == "x86_64":
+		if system in ("Windows", "Linux") and targetArch()[1] == "x86_64":
 			conanCreateIfChanged("packages/radeon_gpu_analyzer", profile, mode, profileArgs, cache)
 
 		conanCreateIfChanged("packages/vulkan_headers",     profile, mode, profileArgs, cache)
@@ -1010,7 +1078,7 @@ def buildHostToolPackage(mode=HOST_TOOL_MODE, forceDeps=False, compiler=None):
 	suffix       = "" if (compiler or defaultCompiler()) == defaultCompiler() else f"/host_{compiler}"
 	outputFolder = f"build{suffix}"
 
-	print(f"-- Building {reference} for the host ({hostPlatformName()}/{hostArch()[0]}, {mode}) to package virtual files")
+	print(f"-- Building {reference} for the host ({hostPlatformName()}/{targetArch()[0]}, {mode}) to package virtual files")
 
 	# export-pkg packages whatever is sitting in bin/, and CMakeLists pins the output directory to a source-relative path,
 	# so every configuration shares it regardless of the build folder.
@@ -1021,7 +1089,7 @@ def buildHostToolPackage(mode=HOST_TOOL_MODE, forceDeps=False, compiler=None):
 	# Matches the suffix CMakeLists puts on the output directory for a non default toolchain; without it
 	# this would clean the default compiler's bin/ and leave the real stale DLL in place.
 
-	archName = hostArch()[0]
+	archName = targetArch()[0]
 
 	if (compiler or defaultCompiler()) != defaultCompiler():
 		archName += f"_{compiler}"

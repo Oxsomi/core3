@@ -149,8 +149,13 @@ void Test_SHFileCombineMergesSPIRVAndDXIL(Test *t) {
 
 	Test_assert(t, "combine ok",      SHFile_combine(&shA, &shB, t->alloc, &out, &t->err));
 	Test_assert(t, "1 merged binary", out.binaries.length == 1);
-	Test_assert(t, "SPIRV present", Buffer_length(out.binaries.ptr[0].binaries[EGfxBinaryType_SPIRV]) == sizeof(kDummySPIRV));
-	Test_assert(t, "DXIL present", Buffer_length(out.binaries.ptr[0].binaries[EGfxBinaryType_DXIL]) == sizeof(dxil));
+
+	if (out.binaries.length == 1) {
+		const SHBinaryInfo *merged = &out.binaries.ptr[0];
+
+		Test_assert(t, "SPIRV present", Buffer_length(merged->binaries[EGfxBinaryType_SPIRV]) == sizeof(kDummySPIRV));
+		Test_assert(t, "DXIL present", Buffer_length(merged->binaries[EGfxBinaryType_DXIL]) == sizeof(dxil));
+	}
 
 	SHFile_free(&shA, t->alloc);
 	SHFile_free(&shB, t->alloc);
@@ -542,8 +547,13 @@ void Test_SHFileCombineConflictingBinaryContents(Test *t) {
 	Test_assert(t, "create A", Test_SHFileCreate(t, &shA));
 	Test_assert(t, "create B", Test_SHFileCreate(t, &shB));
 
-	static const U8 spirvA[8] = { 0x03, 0x02, 0x23, 0x07, 0x01, 0x00, 0x00, 0x00 };
-	static const U8 spirvB[8] = { 0x03, 0x02, 0x23, 0x07, 0xFF, 0xFF, 0xFF, 0xFF };
+	static const U8 spirvA[20] = {
+		0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+	};
+
+	static const U8 spirvB[20] = {
+		0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+	};
 
 	SHBinaryInfo infoA = (SHBinaryInfo) {
 		.identifier = {

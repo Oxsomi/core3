@@ -42,8 +42,11 @@ extern U64 reqExtensionsNameCount;
 typedef enum EReqExtensions {
 	EReqExtensions_Synchronization2,
 	EReqExtensions_Swapchain,
-	EReqExtensions_ScalarBlockLayout
+	EReqExtensions_ScalarBlockLayout,
+	EReqExtensions_Count
 } EReqExtensions;
+
+//Indexes optExtensionsName, so the order has to match that table.
 
 typedef enum EOptExtensions {
 	EOptExtensions_PerfQuery,
@@ -95,8 +98,7 @@ typedef enum EOptExtensions {
 
 	EOptExtensions_ConditionalRendering,
 
-	//A dependency of DeviceAddressCommands above. That extension requires Vulkan 1.3, or below it
-	// synchronization2 (required, so always on), buffer device address and this one; the instance asks for 1.1.
+	//A dependency of DeviceAddressCommands above, which below Vulkan 1.3 also needs buffer device address.
 
 	EOptExtensions_ExtendedDynamicState,
 
@@ -111,7 +113,7 @@ typedef enum EOptExtensions {
 	EOptExtensions_BufferMarker,
 
 	//A dependency of RayMicromapOpacity: VK_INDEX_TYPE_UINT8 is only a valid index type with it (or Vulkan 1.4,
-	// above the 1.1 the instance asks for), and 8-bit OMM indices are legal wherever micromaps are.
+	// above the 1.3 the instance asks for at most), and 8-bit OMM indices are legal wherever micromaps are.
 
 	EOptExtensions_IndexTypeUint8,
 
@@ -123,7 +125,11 @@ typedef enum EOptExtensions {
 
 	EOptExtensions_SubgroupSizeControl,    //EVkGraphicsFeatures_SubgroupSizeControl
 
-	EOptExtensions_IntegerDotProduct       //EGraphicsFeatures2_IntegerDot4x8
+	EOptExtensions_IntegerDotProduct,      //EGraphicsFeatures2_IntegerDot4x8
+
+	EOptExtensions_ShaderClock,            //EGraphicsFeatures2_ShaderClockSubgroup and EGraphicsFeatures2_ShaderClockDevice
+
+	EOptExtensions_Count
 
 } EOptExtensions;
 
@@ -140,6 +146,15 @@ typedef struct VkAddressBinding {
 
 TList(VkAddressBinding);
 THashSet(VkAddressBinding);        //Keyed on (handle, type); find takes a VkAddressBinding with those two set
+
+//The version a physical device runs at as VK_API_VERSION, under its GraphicsDeviceInfo uuid.
+
+typedef struct VkRunVersion {
+	U64 uuid[2];
+	U32 version, padding;
+} VkRunVersion;
+
+TList(VkRunVersion);
 
 typedef struct VkGraphicsInstance {
 
@@ -198,7 +213,7 @@ typedef struct VkGraphicsInstance {
 
 	//The messenger VK_EXT_device_address_binding_report reports through, and what it reported, for a lost device to
 	// name an image by a fault address. Instance wide, since a report does not say which device it came from.
-	//Created by the first device with that extension; it only listens for bindings, so nothing is named or validated.
+	//Created by the first device that enables that extension; it only listens for bindings, so nothing is named or validated.
 
 	VkDebugUtilsMessengerEXT bindingMessenger;
 	PFN_vkCreateDebugUtilsMessengerEXT createMessenger;
@@ -208,10 +223,22 @@ typedef struct VkGraphicsInstance {
 
 	SpinLock bindingLock;
 
+	//The run version of each device the last getDeviceInfos returned, found by uuid; both sides lock runVersionLock.
+
+	ListVkRunVersion runVersions;
+	U8 padding1[32];
+
+	SpinLock runVersionLock;
+
 } VkGraphicsInstance;
 
 //The handle whose reported binding holds address, and where in it; 0 when no binding report covers it.
 U64 VkGraphicsInstance_findBinding(VkGraphicsInstance *instanceExt, U64 address, U64 *offset);
+
+typedef struct GraphicsInstance GraphicsInstance;
+
+//Starts listening for address bindings, once a device enabled VK_EXT_device_address_binding_report; true if it is listening.
+Bool VkGraphicsInstance_createBindingMessenger(const GraphicsInstance *inst);
 
 //The reported bindings nearest below and above address (0 handles where there is none), and how many there are.
 U64 VkGraphicsInstance_nearestBindings(

@@ -25,6 +25,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/container/file_base.h"
 #include "types/base/atomic.h"
+#include "types/base/guard_alloc.h"
 
 #include <unistd.h>
 #include <fcntl.h>
@@ -61,15 +62,33 @@ void Platform_freePages(void *ptr, U64 size) {
 
 	void *Platform_allocate(void *allocator, U64 length) {
 		(void) allocator;
+
 		//aligned_alloc wants a size that's a multiple of the alignment (C11 7.22.3.1)
 		return aligned_alloc(16, length ? (length + 15) &~ (U64) 15 : 16);
 	}
 
 #else
-	void *Platform_allocate(void *allocator, U64 length) { (void) allocator; return malloc(length); }
+	void *Platform_allocate(void *allocator, U64 length) {
+
+		(void) allocator;
+
+		if(GuardAlloc_enabled())
+			return GuardAlloc_alloc(length);
+
+		return malloc(length);
+	}
+
 #endif
 
-void Platform_free(void *allocator, void *ptr, U64 length) { (void) allocator; (void) length; free(ptr); }
+void Platform_free(void *allocator, void *ptr, U64 length) {
+
+	(void) allocator;
+
+	if(GuardAlloc_enabled())
+		GuardAlloc_free(ptr, length);
+
+	else free(ptr);
+}
 
 impl Bool Platform_initUnixExt(Error *e_rr);
 impl void Platform_cleanupUnixExt();

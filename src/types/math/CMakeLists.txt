@@ -21,15 +21,34 @@ file(GLOB_RECURSE typesMathHeaders CONFIGURE_DEPENDS "../../../include/types/mat
 file(GLOB typesMathSources CONFIGURE_DEPENDS "*.c")
 file(GLOB_RECURSE typesMathSIMDSources CONFIGURE_DEPENDS "simd/${simdMath}/*.c")
 
+# These sources and the SIMD backend stay optimized in Debug, for the reason OxC3_types_container_optimized gives.
+
+set(typesMathOptimizedSources flp.c mat.c quat.c type_cast_safe.c)
+list(TRANSFORM typesMathOptimizedSources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM typesMathSources ${typesMathOptimizedSources})
+list(APPEND typesMathOptimizedSources ${typesMathSIMDSources})
+
 add_library(
 	OxC3_types_math
 	STATIC
 	${typesMathHeaders}
 	${typesMathSources}
 	${typesMathPlatformSources}
-	${typesMathSIMDSources}
 	CMakeLists.txt
 )
+
+add_library(
+	OxC3_types_math_optimized
+	OBJECT
+	${typesMathOptimizedSources}
+)
+
+oxc3_optimize_debug_target(OxC3_types_math_optimized)
+target_sources(OxC3_types_math PRIVATE $<TARGET_OBJECTS:OxC3_types_math_optimized>)
+target_link_libraries(OxC3_types_math_optimized PRIVATE OxC3_types_base)
+set_target_properties(OxC3_types_math_optimized PROPERTIES FOLDER Oxsomi/types)
+
+target_compile_definitions(OxC3_types_math_optimized PRIVATE -D_FORCE_FLOAT_FALLBACK=${_FORCE_FLOAT_FALLBACK})
 
 source_group("Source Files (${platform})" FILES ${typesMathPlatformSources})
 source_group("Source Files (simd: ${simdMath})" FILES ${typesMathSIMDSources})
@@ -39,8 +58,9 @@ target_link_libraries(OxC3_types_math PUBLIC OxC3_types_base)
 
 target_compile_definitions(OxC3_types_math PUBLIC -D_ENABLE_SIMD=${SIMD} -D_FORCE_FLOAT_FALLBACK=${_FORCE_FLOAT_FALLBACK})
 
-# Public inline functions use the same instructions and vector ABI as the library.
-# Private build options do not propagate, so consumers need the target's interface too.
+# Public inline functions need the library's instructions, vector ABI and rounding, and private options don't propagate.
+
+target_compile_options(OxC3_types_math INTERFACE "$<$<COMPILE_LANGUAGE:C,CXX>:${OXC3_FP_FLAGS}>")
 
 if(OXC3_SIMD_FLAGS)
 	target_compile_options(OxC3_types_math INTERFACE "$<$<COMPILE_LANGUAGE:C,CXX>:${OXC3_SIMD_FLAGS}>")

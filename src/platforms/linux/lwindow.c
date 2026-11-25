@@ -91,6 +91,7 @@ clean:
 }
 
 static void LWindow_bufferRelease(void *data, struct wl_buffer *buf) {
+
 	LWindow *lwin = (LWindow*) data;
 	U64 n = sizeof(lwin->buffers) / sizeof(lwin->buffers[0]);
 
@@ -107,6 +108,7 @@ static const struct wl_buffer_listener LWindow_bufferListener = {
 };
 
 static void LWindow_frameCallback(void *data, struct wl_callback *cb, U32 time) {
+
 	(void) time;
 	Window  *w    = (Window*) data;
 	LWindow *lwin = WindowExt(w, LWindow);
@@ -131,7 +133,8 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 	I32 totalWidth  = I32x2_x(size);
 	I32 totalHeight = I32x2_y(size);
 
-	//Resize the bar whenever the window width changes.
+	//Resize the bar whenever the window width changes
+
 	gotoIfError3(clean, LWindow_initBar(w, (U32) totalWidth, e_rr));
 
 	//Tell the compositor the full visible extent of the window (including bar).
@@ -163,7 +166,6 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 
 		gotoIfError3(clean, LWindow_openShmFd(poolSize, &fd, e_rr));
 
-		//Tear down old resources.
 		U64 nbuffers = LWINDOW_BUFFER_COUNT;
 
 		for(U64 i = 0; i < nbuffers; ++i) {
@@ -232,7 +234,8 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 		lwin->bufferBusy[0] = false;
 		lwin->bufferBusy[1] = false;
 
-		//cpuVisibleBuffer points to the content area; user sees nothing of the bar.
+		//cpuVisibleBuffer points to the content area; user sees nothing of the bar
+
 		w->cpuVisibleBuffer = Buffer_createRef(lwin->mainBufferPtr, stride * height);
 	}
 
@@ -271,6 +274,7 @@ static void LWindow_updateSize(
 
 	//Parse the states array to track minimized and suspended flags,
 	// matching the EWindowFlags_IsMinimized gate on Windows (WM_SIZE/SIZE_MINIMIZED)
+
 	Bool isMinimized  = false;
 	Bool isSuspended  = false;
 	Bool isMaximized  = false;
@@ -279,7 +283,7 @@ static void LWindow_updateSize(
 	U32 *s = (U32*) states->data;
 	U32  n = (U32) (states->size / sizeof(U32));
 
-	for(U32 i = 0; i < n; ++i) {
+	for(U32 i = 0; i < n; ++i)
 		switch(s[i]) {
 			case XDG_TOPLEVEL_STATE_MAXIMIZED:  isMaximized  = true; break;
 			case XDG_TOPLEVEL_STATE_FULLSCREEN: isFullscreen = true; break;
@@ -289,7 +293,6 @@ static void LWindow_updateSize(
 			// minimization is inferred from a 0x0 configure with no other states
 			default: break;
 		}
-	}
 
 	//Track whether compositor ever gave us a real size
 
@@ -311,7 +314,6 @@ static void LWindow_updateSize(
 	if(isMaximized) w->flags |=  EWindowFlags_IsMaximized;
 	else            w->flags &= ~EWindowFlags_IsMaximized;
 
-	//Sync fullscreen flag with compositor state
 	if(isFullscreen) w->flags |=  EWindowFlags_IsFullscreen;
 	else             w->flags &= ~EWindowFlags_IsFullscreen;
 
@@ -323,13 +325,14 @@ static void LWindow_updateSize(
 	Bool stateChanged = isMinimized != prevMinimized || !lwin->configured;
 
 	if(skip) {
-		//Still notify if the minimized state changed.
+
 		if(stateChanged && w->callbacks.onResize && (w->flags & EWindowFlags_IsFinalized)) {
 			Error err = Error_none();
 
 			if(!w->callbacks.onResize(w, &err))
 				Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 		}
+
 		return;
 	}
 
@@ -348,6 +351,7 @@ static void LWindow_updateSize(
 	//xdg_toplevel maximize/tiling are allowed by protocol to exceed min/max size hints.
 	//Clamp here so CSD maximize matches the Windows backend (which clamps via WM_GETMINMAXINFO).
 	//Fullscreen is intentionally exempt.
+
 	if(!isFullscreen && !w->owner->isSingleWindow)
 		newContentSize = I32x2_clamp(newContentSize, w->minSize, w->maxSize);
 
@@ -387,7 +391,8 @@ void WindowManager_freePhysical(Window *w) {
 		return;
 
 	//Drain pending events so in-flight callbacks (e.g. frame callback) complete
-	// and dereference lwin before we free it.
+	// and dereference lwin before we free it
+
 	LWindowManager *manager = (LWindowManager*)w->owner->platformData.ptr;
 
 	if(w->nativeHandle && manager && manager->display)
@@ -526,7 +531,6 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 
 	lwin->frameReady = false;
 
-	//Find a free buffer
 	U64 chosen = U64_MAX;
 
 	for(U64 i = 0; i < LWINDOW_BUFFER_COUNT; ++i) {
@@ -549,7 +553,8 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 	U64 stride = (U64) lwin->pixelStride * height;
 
 	//Force Gamescope to treat this as a new buffer (see ValveSoftware/gamescope#1749:
-	// wl_shm buffers aren't re-uploaded on repeat commits of the same buffer object).
+	// wl_shm buffers aren't re-uploaded on repeat commits of the same buffer object)
+
 	if(w->owner->isSingleWindow) {
 
 		if(lwin->buffers[chosen])
@@ -586,7 +591,7 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 	//LWindow_initSize only prints its failure rather than tearing the window down, so a window whose shm pool
 	// never mapped still finalizes and reaches here with a null base and zero geometry.
 	//Offsetting that null is undefined even by the zero the stride and id are then, and there is no mapping to
-	// expose either way, so the view stays empty.
+	// expose either way, so the view stays empty
 
 	w->cpuVisibleBuffer.ptr =
 		lwin->mainBufferPtr ? lwin->mainBufferPtr + stride * lwin->backBufferId : NULL;
@@ -626,7 +631,8 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	//Note: Wayland does not expose the window's position in global compositor coordinates to clients
 	// (by design, for security).
 	//w->offset is always zero on this platform.
-	//Use w->monitors[i].offsetPixels for output origins, which is sufficient for subpixel rendering decisions.
+	//Use w->monitors[i].offsetPixels for output origins, which is sufficient for subpixel rendering decisions
+
 	struct wl_surface *surface = wl_compositor_create_surface(compositor);
 
 	if(!surface)
@@ -637,13 +643,12 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	wl_surface_add_listener(surface, &LWindow_surfaceListener, w);
 
-	//Allocate LWindow
 	LWindow *lwin = WindowExt(w, LWindow);
 	lwin->fileDescriptor = -1;
 	lwin->frameReady     = true;
 
-	//xkb context for keyboard input
 	lwin->xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+
 	if(!lwin->xkbContext)
 		retError(clean, Error_invalidState(0, "WindowManager_createWindowPhysical() xkb_context_new failed"));
 
@@ -744,6 +749,7 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 		}
 
 		if((manager->seatCapabilities & WL_SEAT_CAPABILITY_TOUCH)) {
+
 			struct wl_touch *touch = wl_seat_get_touch(manager->seat);
 
 			if(touch) {

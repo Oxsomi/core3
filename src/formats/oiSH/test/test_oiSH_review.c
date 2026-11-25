@@ -131,7 +131,10 @@ void Test_SHFileCombineSemanticsSingleSided(Test *t) {
 	Test_assert(t, "combine", SHFile_combine(&a, &b, t->alloc, &out, &t->err));
 	Test_assert(t, "2 entries", out.entries.length == 2);
 
-	if(out.entries.length == 2) {
+	if (
+		out.entries.length == 2 && out.entries.ptr[0].semanticNames.length == 1 &&
+		out.entries.ptr[1].semanticNames.length == 1
+	) {
 
 		const CharString outA = out.entries.ptr[0].semanticNames.ptr[0], outB = out.entries.ptr[1].semanticNames.ptr[0];
 
@@ -259,6 +262,10 @@ void Test_SHFileBoundedChecksum(Test *t) {
 
 	for (U64 i = 0; i < Buffer_length(binaryData); ++i)
 		binaryData.ptrNonConst[i] = (U8) (i * 17 + i / 251);
+
+	//The payload is filler, but SHFile_addBinary reads the SPIR-V header
+
+	Buffer_memcpy(binaryData, Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV)));
 
 	for (U16 i = 0; i < 4; ++i) {
 
@@ -1068,19 +1075,17 @@ static void Test_SHFileArrayTableReuse(Test *t) {
 		Test_assert(t, "read", SHFile_read(stream, &readOff, false, t->alloc, &readBack, &t->err));
 	}
 
-	Test_assert(t, "two binaries", readBack.binaries.length == 2);
+	if(Test_assert(t, "two binaries", readBack.binaries.length == 2))
+		for(U64 i = 0; i < 2; ++i) {
 
-	for(U64 i = 0; i < readBack.binaries.length; ++i) {
+			const ListSHRegisterRuntime registers = readBack.binaries.ptr[i].registers;
 
-		ListSHRegisterRuntime registers = readBack.binaries.ptr[i].registers;
-
-		Test_assert(t, "all registers", registers.length == 129);
-
-		for(U64 j = 0; j < registers.length; ++j)
-			Test_assert(t, "array contents preserved", ListU32_eq(
-				registers.ptr[j].arrays, sh.binaries.ptr[i].registers.ptr[j].arrays
-			));
-	}
+			if(Test_assert(t, "all registers", registers.length == 129))
+				for(U64 j = 0; j < 129; ++j)
+					Test_assert(t, "array contents preserved", ListU32_eq(
+						registers.ptr[j].arrays, sh.binaries.ptr[i].registers.ptr[j].arrays
+					));
+		}
 
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&readBack, t->alloc);
@@ -1261,7 +1266,10 @@ void Test_SHFileRoundTripUniformNamedLikeDefine(Test *t) {
 	Test_assert(t, "write", writeFile(&sh, &msType, &ms, &size, t, true));
 	Test_assert(t, "read", SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &rt, &t->err));
 
-	if(rt.binaries.length == 1 && rt.binaries.ptr[0].identifier.uniforms.length == 2) {
+	if (
+		rt.binaries.length == 1 && rt.binaries.ptr[0].identifier.uniforms.length == 2 &&
+		rt.binaries.ptr[0].identifier.defines.length == 2
+	) {
 
 		const ListSHUniformRuntime u = rt.binaries.ptr[0].identifier.uniforms;
 
@@ -1337,7 +1345,8 @@ void Test_SHFileReadBadBinaryIdFreesEntry(Test *t) {
 	MemoryStreamRef *ms = NULL;
 	U64 size = 0, readOff = 0;
 
-	Test_assert(t, "write", writeFile(&sh, &msType, &ms, &size, t, true));
+	if (!Test_assert(t, "write", writeFile(&sh, &msType, &ms, &size, t, true)))
+		goto clean;
 
 	MemoryStream *mem = RefPtr_data(ms, MemoryStream);
 
@@ -1346,8 +1355,21 @@ void Test_SHFileReadBadBinaryIdFreesEntry(Test *t) {
 
 	Test_assert(t, "corrupt binary id refused", !SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &rt, NULL));
 
+clean:
 	RefPtr_dec(&ms);
 	SHFile_free(&sh, t->alloc);
+}
+
+//The CRC covers everything behind the header's own hash, so it has to follow an edit of the file.
+
+static void rehashFile(U8 *data8, U64 size) {
+
+	const U64 hashStart = 4 + offsetof(SHHeader, uniqueDefines);
+	const U32 hash = Buffer_crc32c(Buffer_createRefConst(data8 + hashStart, size - hashStart));
+
+	Buffer_memcpy(
+		Buffer_createRef(data8 + 4 + offsetof(SHHeader, hash), sizeof(hash)), Buffer_createRefConst(&hash, sizeof(hash))
+	);
 }
 
 //A define value is one of the define values, not any string up to the register names.
@@ -1411,15 +1433,7 @@ void Test_SHFileReadDefineValueBound(Test *t) {
 	if(at + sizeof(pattern) <= size) {
 
 		data8[at + 10] = 3;
-
-		//The CRC covers everything behind the header's own hash, so it has to follow the edit.
-
-		const U64 hashStart = 4 + offsetof(SHHeader, uniqueDefines);
-		const U32 hash = Buffer_crc32c(Buffer_createRefConst(data8 + hashStart, size - hashStart));
-
-		Buffer_memcpy(
-			Buffer_createRef(data8 + 4 + offsetof(SHHeader, hash), sizeof(hash)), Buffer_createRefConst(&hash, sizeof(hash))
-		);
+		rehashFile(data8, size);
 
 		readOff = 0;
 
@@ -1430,4 +1444,95 @@ void Test_SHFileReadDefineValueBound(Test *t) {
 
 	RefPtr_dec(&ms);
 	SHFile_free(&sh, t->alloc);
+}
+
+static Bool writeSpirvFile(Test *t, const RefPtrType *msType, const U8 *spirv, MemoryStreamRef **ms, U64 *size) {
+
+	SHFile sh = (SHFile) { 0 };
+
+	SHBinaryInfo bin = makeBinaryInfo(EGfxPipelineStage_Compute, "cs", false);
+	bin.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(spirv, sizeof(kDummySPIRV));
+
+	const U16 zero = 0;
+	SHEntry e = makeEntry("cs", EGfxPipelineStage_Compute, &zero, t);
+
+	const Bool written =
+		Test_SHFileCreate(t, &sh) &&
+		SHFile_addBinary(&sh, &bin, t->alloc, &t->err) &&
+		SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err) &&
+		writeFile(&sh, msType, ms, size, t, true);
+
+	SHFile_free(&sh, t->alloc);
+	return written;
+}
+
+//SHFile_read refuses a spirvVersion of 0, or one that disagrees with the SPIR-V header.
+
+void Test_SHFileReadSPIRVVersion(Test *t) {
+
+	Test_setModule(t, "SHFile read: a SPIR-V binary's spirvVersion has to be stored");
+
+	const RefPtrType msType = MemoryStream_makeType(t->alloc);
+
+	U8 spirv14[sizeof(kDummySPIRV)];
+	Buffer_memcpy(Buffer_createRef(spirv14, sizeof(spirv14)), Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV)));
+	spirv14[5] = 4;
+
+	MemoryStreamRef *ms13 = NULL, *ms14 = NULL;
+	U64 size13 = 0, size14 = 0;
+
+	Test_assert(t, "write 1.3", writeSpirvFile(t, &msType, kDummySPIRV, &ms13, &size13));
+	Test_assert(t, "write 1.4", writeSpirvFile(t, &msType, spirv14, &ms14, &size14));
+
+	//Within the hashed range the files differ only in the header's minor and spirvVersion.
+	//So the byte that is 0x13 in one file and 0x14 in the other is spirvVersion.
+
+	const U64 hashStart = 4 + offsetof(SHHeader, uniqueDefines);
+	U64 at = 0, found = 0;
+
+	if (ms13 && ms14 && size13 == size14) {
+
+		const U8 *data13 = RefPtr_data(ms13, MemoryStream)->data.ptr;
+		const U8 *data14 = RefPtr_data(ms14, MemoryStream)->data.ptr;
+
+		for(U64 i = hashStart; i < size13; ++i)
+			if(data13[i] == OISH_SPIRV_VERSION(1, 3) && data14[i] == OISH_SPIRV_VERSION(1, 4)) {
+				at = i;
+				++found;
+			}
+	}
+
+	Test_assert(t, "found spirvVersion", found == 1);
+
+	if (found == 1) {
+
+		SHFile rt = (SHFile) { 0 };
+		U64 readOff = 0;
+
+		Test_assert(t, "untouched file reads", SHFile_read((StreamRef*) ms13, &readOff, false, t->alloc, &rt, &t->err));
+		SHFile_free(&rt, t->alloc);
+
+		U8 *data8 = RefPtr_data(ms13, MemoryStream)->data.ptrNonConst;
+
+		data8[at] = 0;
+		rehashFile(data8, size13);
+		readOff = 0;
+
+		const Bool readNone = SHFile_read((StreamRef*) ms13, &readOff, false, t->alloc, &rt, NULL);
+		SHFile_free(&rt, t->alloc);
+
+		Test_assert(t, "SPIR-V binary without spirvVersion refused", !readNone);
+
+		data8[at] = OISH_SPIRV_VERSION(1, 4);
+		rehashFile(data8, size13);
+		readOff = 0;
+
+		const Bool readOther = SHFile_read((StreamRef*) ms13, &readOff, false, t->alloc, &rt, NULL);
+		SHFile_free(&rt, t->alloc);
+
+		Test_assert(t, "spirvVersion other than the header's refused", !readOther);
+	}
+
+	RefPtr_dec(&ms13);
+	RefPtr_dec(&ms14);
 }

@@ -41,7 +41,8 @@ typedef enum ECompilerFormat {
 //Kept in one place so the DXC compile target-env, the spirv-opt optimizer and the linker all stay in sync.
 //- Cooperative vectors/matrix (linalg) need SPIR-V 1.6 (vulkan1.3): StorageBuffer storage class + Vulkan memory model.
 //- Descriptor heaps need SPIR-V 1.6 (vulkan1.3): DXC refuses SPV_EXT_descriptor_heap below it.
-//- Raytracing and mesh/task shaders need SPIR-V 1.4: SPV_KHR_ray_tracing / SPV_EXT_mesh_shader emit >= 1.4 opcodes.
+//- Raytracing (ray queries included) and mesh/task shaders need SPIR-V 1.4: VK_KHR_ray_tracing_pipeline, VK_KHR_ray_query
+// and VK_EXT_mesh_shader all require VK_KHR_spirv_1_4.
 //- Everything else is fine at SPIR-V 1.3 (vulkan1.1).
 
 typedef enum ESpirvVersion {
@@ -50,15 +51,42 @@ typedef enum ESpirvVersion {
 	ESpirvVersion_1_6
 } ESpirvVersion;
 
-static inline ESpirvVersion Compiler_requiredSpirvVersion(Bool isRt, Bool isCoop, Bool isMeshTask, Bool isDescriptorHeap) {
+static inline Bool Compiler_needsSpirv16(ESHExtension extensions) {
+	return !!(
+		extensions & (
+			ESHExtension_CoopVec | ESHExtension_CoopMat | ESHExtension_CoopFP8 | ESHExtension_CoopVecTraining |
+			ESHExtension_DescriptorHeap
+		)
+	);
+}
 
-	if(isCoop || isDescriptorHeap)
+//isRtStage and isMeshTask aren't in the extensions: a raytracing or mesh stage needs no extension to say so.
+
+static inline ESpirvVersion Compiler_requiredSpirvVersion(ESHExtension extensions, Bool isRtStage, Bool isMeshTask) {
+
+	if(Compiler_needsSpirv16(extensions))
 		return ESpirvVersion_1_6;
 
-	if(isRt || isMeshTask)
+	if(isRtStage || isMeshTask || (extensions & ESHExtension_RayQuery))
 		return ESpirvVersion_1_4;
 
 	return ESpirvVersion_1_3;
+}
+
+//At least the module's own version from its header, since a library compiled for one entry holds the others at that
+// version too. 1.5 is validated as 1.6, its superset.
+
+static inline ESpirvVersion Compiler_moduleSpirvVersion(ESpirvVersion required, U32 versionWord) {
+
+	const U32 minor = (versionWord >> 8) & 0xFF;
+
+	if(minor >= 5)
+		return ESpirvVersion_1_6;
+
+	if(minor == 4 && required != ESpirvVersion_1_6)
+		return ESpirvVersion_1_4;
+
+	return required;
 }
 
 //Each compiler
@@ -90,6 +118,10 @@ typedef struct CompilerSettings {
 	Bool keepUnusedRegisters;   //Keep declared but unused resources bound and reflected (stable layouts across variants)
 	Bool isMeshTask;            //A library compile with a mesh or task entry, which needs the mesh extension
 	U8 padding;
+
+	U16 vendorMask;             //The vendors the binary is for: each gets __OXC_VENDOR_<X> unless it is any vendor (0 or all)
+	U16 dxilVendors;            //The vendors a DXIL compile with the vendor uniform (COMPILER_VENDOR_UNIFORM) links for
+	U16 padding1[2];
 
 } CompilerSettings;
 

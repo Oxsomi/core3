@@ -152,7 +152,8 @@
 		return s_uccess;
 	}
 
-	//shader feature_set: show the shader model, binary types and extensions used across an oiSH's binaries.
+	//shader feature_set: show the shader model, binary types (with each SPIR-V binary's version) and extensions used
+	// across an oiSH's binaries.
 
 	Bool CLI_shaderFeatureSet(const ParsedArgs *args) {
 
@@ -183,6 +184,9 @@
 			for(U8 j = 0; j < EGfxBinaryType_Count; ++j)
 				if(Buffer_length(bin->binaries[j]))
 					Log_debugLnx("\t\t%s: %"PRIu64" bytes", EGfxBinaryType_names[j], Buffer_length(bin->binaries[j]));
+
+			if(bin->spirvVersion)
+				Log_debugLnx("\t\tSPIR-V version %u.%u", (U32) (bin->spirvVersion >> 4), (U32) (bin->spirvVersion & 0xF));
 
 			for(U8 j = 0; j < ESHExtension_Count; ++j)
 				if(id->extensions & (1 << j))

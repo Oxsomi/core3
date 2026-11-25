@@ -1,6 +1,6 @@
 name: Nightly
 
-# Starts every sanitizer workflow and the dependency watch together, at 05:00 Amsterdam time.
+# Starts every sanitizer, guard allocator and validation workflow and the dependency watch together, at 05:00 Amsterdam time.
 #
 # GitHub's own schedule runs hours late, so the start comes from an outside clock.
 # It needs a fine grained token with Actions: write on this repository, and makes one call:
@@ -50,7 +50,8 @@ jobs:
           sent=0
           for workflow in \
             linux_clang_sanitizers windows_clang_sanitizers osx_arm_sanitizers linux_arm_clang_sanitizers \
-            osx_clang_sanitizers linux_gcc_sanitizers android_sanitizers web_sanitizers deps_watch
+            osx_clang_sanitizers linux_gcc_sanitizers android_sanitizers web_sanitizers \
+            windows_arm_guard linux_guard linux_validation deps_watch
           do
             for attempt in 1 2 3; do
               if gh workflow run "$workflow.yml" --ref "$REF_NAME"; then

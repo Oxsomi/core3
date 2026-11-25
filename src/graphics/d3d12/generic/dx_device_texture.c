@@ -80,7 +80,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 		allocRange += (siz + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
 	}
 
-	device->pendingBytes += allocRange;
+	device->recordedBytes += allocRange;
 
 	D3D12_BARRIER_GROUP bufDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 	D3D12_BARRIER_GROUP imgDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_TEXTURE };
@@ -464,7 +464,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 	if(!GraphicsDevice_isInFlight(device, pending) && RefPtr_inc(pending))
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
 
-	if (device->pendingBytes >= device->flushThreshold)
+	if (device->recordedBytes >= device->flushThreshold)
 		gotoIfError3(clean, DxGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 clean:

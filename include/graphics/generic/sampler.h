@@ -40,13 +40,6 @@ typedef RefPtr GraphicsDeviceRef;
 typedef RefPtr SamplerRef;
 typedef RefPtr DescriptorTableRef;
 
-//Internal: a layout the device owns bakes samplers of its own, and those must not keep the device alive.
-
-typedef enum ESamplerFlags {
-	ESamplerFlags_None                      = 0,
-	ESamplerFlags_InternalWeakDeviceRef     = 1 << 0
-} ESamplerFlags;
-
 typedef struct Sampler {
 
 	GraphicsDeviceRef *device;
@@ -54,7 +47,7 @@ typedef struct Sampler {
 	DescriptorTableRef *bindlessDescriptorTable;
 
 	SamplerInfo info;
-	U16 flags;              //ESamplerFlags
+	U16 flags;              //Internal
 	U16 padding[10];
 
 	U32 samplerLocation;
@@ -70,19 +63,6 @@ Bool GraphicsDeviceRef_createSampler(
 	GraphicsDeviceRef *dev,
 	SamplerInfo info,
 	Bool disallowBindlessDescriptor,                //Won't try to allocate into bindlessDescriptorTable or device's default
-	DescriptorTableRef *bindlessDescriptorTable,
-	const CharString *name,
-	SamplerRef **sampler,
-	Error *e_rr
-);
-
-//Internal: createSampler with ESamplerFlags, which the public entry point never sets.
-
-Bool GraphicsDeviceRef_createSamplerInternal(
-	GraphicsDeviceRef *dev,
-	SamplerInfo info,
-	ESamplerFlags flags,
-	Bool disallowBindlessDescriptor,
 	DescriptorTableRef *bindlessDescriptorTable,
 	const CharString *name,
 	SamplerRef **sampler,

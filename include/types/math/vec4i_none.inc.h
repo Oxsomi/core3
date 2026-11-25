@@ -87,6 +87,7 @@ static inline I32 I32x4_get(I32x4 a, U8 i) {
 }
 
 static inline I32x4 I32x4_fromF32x4(F32x4 a) { NONE_OP4I(I32_truncateF32(a.v[i])); }
+static inline I32x4 I32x4_fromF32x4Unsigned(F32x4 a) { NONE_OP4I((I32) (U32) a.v[i]); }
 
 //Trunc & reduce
 
@@ -128,12 +129,35 @@ static inline I32x4 I32x4_max(I32x4 a, I32x4 b) { NONE_OP4I((I32) I64_max(a.v[i]
 
 //Comparison
 
+static inline I32x4 I32x4_eqMask(I32x4 a, I32x4 b)  { NONE_OP4I(-(a.v[i] == b.v[i])); }
+static inline I32x4 I32x4_neqMask(I32x4 a, I32x4 b) { NONE_OP4I(-(a.v[i] != b.v[i])); }
+static inline I32x4 I32x4_geqMask(I32x4 a, I32x4 b) { NONE_OP4I(-(a.v[i] >= b.v[i])); }
+static inline I32x4 I32x4_gtMask(I32x4 a, I32x4 b)  { NONE_OP4I(-(a.v[i] > b.v[i])); }
+static inline I32x4 I32x4_leqMask(I32x4 a, I32x4 b) { NONE_OP4I(-(a.v[i] <= b.v[i])); }
+static inline I32x4 I32x4_ltMask(I32x4 a, I32x4 b)  { NONE_OP4I(-(a.v[i] < b.v[i])); }
+
+static inline I32x4 I32x4_geqUnsignedMask(I32x4 a, I32x4 b) { NONE_OP4I(-((U32) a.v[i] >= (U32) b.v[i])); }
+static inline I32x4 I32x4_gtUnsignedMask(I32x4 a, I32x4 b)  { NONE_OP4I(-((U32) a.v[i] > (U32) b.v[i])); }
+static inline I32x4 I32x4_leqUnsignedMask(I32x4 a, I32x4 b) { NONE_OP4I(-((U32) a.v[i] <= (U32) b.v[i])); }
+static inline I32x4 I32x4_ltUnsignedMask(I32x4 a, I32x4 b)  { NONE_OP4I(-((U32) a.v[i] < (U32) b.v[i])); }
+
+static inline I32x4 I32x4_selectMask(I32x4 mask, I32x4 a, I32x4 b) {
+	NONE_OP4I((mask.v[i] & a.v[i]) | (~mask.v[i] & b.v[i]));
+}
+
+static inline I32x4 I32x4_maskToOne(I32x4 mask) { NONE_OP4I(mask.v[i] & 1); }
+
 static inline I32x4 I32x4_eq(I32x4 a, I32x4 b)  { NONE_OP4I(a.v[i] == b.v[i]); }
 static inline I32x4 I32x4_neq(I32x4 a, I32x4 b) { NONE_OP4I(a.v[i] != b.v[i]); }
 static inline I32x4 I32x4_geq(I32x4 a, I32x4 b) { NONE_OP4I(a.v[i] >= b.v[i]); }
 static inline I32x4 I32x4_gt(I32x4 a, I32x4 b)  { NONE_OP4I(a.v[i] > b.v[i]); }
 static inline I32x4 I32x4_leq(I32x4 a, I32x4 b) { NONE_OP4I(a.v[i] <= b.v[i]); }
 static inline I32x4 I32x4_lt(I32x4 a, I32x4 b)  { NONE_OP4I(a.v[i] < b.v[i]); }
+
+static inline I32x4 I32x4_geqUnsigned(I32x4 a, I32x4 b) { NONE_OP4I((U32) a.v[i] >= (U32) b.v[i]); }
+static inline I32x4 I32x4_gtUnsigned(I32x4 a, I32x4 b)  { NONE_OP4I((U32) a.v[i] > (U32) b.v[i]); }
+static inline I32x4 I32x4_leqUnsigned(I32x4 a, I32x4 b) { NONE_OP4I((U32) a.v[i] <= (U32) b.v[i]); }
+static inline I32x4 I32x4_ltUnsigned(I32x4 a, I32x4 b)  { NONE_OP4I((U32) a.v[i] < (U32) b.v[i]); }
 
 //Bitwise
 
@@ -249,7 +273,6 @@ static inline I32x4 I32x4_blend(I32x4 a, I32x4 b, U8 xyzw) {
 }
 
 static inline I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
-
 	switch (v) {
 		default: return b;
 		case 1:  return I32x4_create4(I32x4_y(b), I32x4_z(b), I32x4_w(b), I32x4_x(a));

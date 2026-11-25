@@ -511,6 +511,43 @@ class SpacingTests(unittest.TestCase):
                 os.remove(path)
             os.rmdir(directory)
 
+    def test_command_line_requires_shader_license(self):
+        license_text = "/*\n" + "\n".join(check_style.LICENSE_LINES) + "\n*/\n\n"
+        command = [sys.executable, check_style.__file__]
+
+        # Shaders get the license check alone, so the body uses a cast the C rules would reject.
+        body = "uint value = (uint)input;\n"
+
+        directory = os.path.join(tempfile.gettempdir(), "oxc3_style_test_" + uuid.uuid4().hex)
+        os.mkdir(directory)
+
+        try:
+            for name in ("fixture.hlsl", "fixture.hlsli", "fixture.hlsl.disabled"):
+                path = os.path.join(directory, name)
+
+                for header, expected_code in ((license_text, 0), ("", 1)):
+                    with self.subTest(name=name, licensed=bool(header)):
+                        with open(path, "w", encoding="ascii", newline="\n") as source:
+                            source.write(header + body)
+
+                        result = subprocess.run(
+                            command + [directory, "--no-todo-report"],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            universal_newlines=True,
+                            check=False,
+                        )
+                        self.assertEqual(result.returncode, expected_code, result.stdout)
+                        if expected_code:
+                            self.assertIn("missing license header", result.stdout)
+
+                os.remove(path)
+
+        finally:
+            for name in os.listdir(directory):
+                os.remove(os.path.join(directory, name))
+            os.rmdir(directory)
+
 
 if __name__ == "__main__":
     unittest.main()

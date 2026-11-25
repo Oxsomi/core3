@@ -21,9 +21,11 @@
 //graphics/generic/rtas.c
 
 #include "graphics/generic/acceleration_structure.h"
+#include "graphics/generic/device.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/graphics_types.h"
 #include "types/container/ref_ptr.h"
+#include "types/base/mathi.h"
 
 Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
 
@@ -52,6 +54,29 @@ Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
 	if(!(buf->usage & EDeviceBufferUsage_ASReadExt))
 		retError(clean, Error_invalidParameter(
 			1, 0, "BLAS_validateDeviceBuffer()::buf usage ASReadExt is required for BLAS create"
+		));
+
+clean:
+	return s_uccess;
+}
+
+//The primitive limits don't bound these: a structure within them can still need more than one buffer may hold.
+
+Bool RTAS_checkBuildSizes(GraphicsDeviceRef *deviceRef, U64 structureSize, U64 scratchSize, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const GraphicsDeviceCapabilities *caps = &GraphicsDeviceRef_ptr(deviceRef)->info.capabilities;
+	const U64 limit = U64_min(caps->maxBufferSize, caps->maxAllocationSize);
+
+	if(structureSize > limit)
+		retError(clean, Error_outOfBounds(
+			1, structureSize, limit, "RTAS_checkBuildSizes()::structureSize exceeds maxBufferSize or maxAllocationSize"
+		));
+
+	if(scratchSize > limit)
+		retError(clean, Error_outOfBounds(
+			2, scratchSize, limit, "RTAS_checkBuildSizes()::scratchSize exceeds maxBufferSize or maxAllocationSize"
 		));
 
 clean:

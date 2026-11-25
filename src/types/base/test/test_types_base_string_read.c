@@ -68,10 +68,17 @@ void Test_stringRead(Test *test) {
 	Test_assert(test, "CharString_endsWithStringSensitive", CharString_endsWithStringSensitive(&str, &world, 0));
 	Test_assert(test, "CharString_endsWithStringSensitive", !CharString_endsWithStringSensitive(&str, &hello, 0));
 
+	Test_assert(test, "CharString_endsWithCStringSensitive", CharString_endsWithCStringSensitive(&str, "World!", 0));
+	Test_assert(test, "CharString_endsWithCStringSensitive", !CharString_endsWithCStringSensitive(&str, "world!", 0));
+	Test_assert(test, "CharString_endsWithCStringSensitive", CharString_endsWithCStringSensitive(&str, "World", 1));
+
 	//startsWith / endsWith (string, insensitive)
 
 	Test_assert(test, "CharString_startsWithStringInsensitive", CharString_startsWithStringInsensitive(&str, &helloL, 0));
 	Test_assert(test, "CharString_startsWithStringInsensitive", CharString_startsWithStringInsensitive(&str, &hello, 0));
+
+	Test_assert(test, "CharString_endsWithCStringInsensitive", CharString_endsWithCStringInsensitive(&str, "world!", 0));
+	Test_assert(test, "CharString_endsWithCStringInsensitive", !CharString_endsWithCStringInsensitive(&str, "hello", 0));
 
 	//countAll (char, sensitive)
 
@@ -713,7 +720,8 @@ void Test_stringRead(Test *test) {
 		"./file.txt",
 		"../file.txt",
 		"a/../b",
-		"//virtual/file.txt"
+		"//virtual/file.txt",
+		"/C/folder/file.txt"
 	};
 
 	static const C8 *invalidFilePaths[] = {
@@ -723,7 +731,10 @@ void Test_stringRead(Test *test) {
 		"folder/CON.txt",
 		"a/NUL/b",
 		"folder./file.txt",
-		"folder/LPT1.txt"
+		"folder/LPT1.txt",
+		"C:",
+		"C:folder/file.txt",
+		"0:/folder"
 	};
 
 	for (U64 i = 0; i < sizeof(validFilePaths) / sizeof(validFilePaths[0]); ++i) {
@@ -745,6 +756,8 @@ void Test_stringRead(Test *test) {
 	Test_assert(test, "(null string)", !CharString_isValidFilePath(s));
 	Test_assert(test, "(null string) filename", !CharString_isValidFileName(s));
 
+	//A drive prefix is a path on Windows only
+
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 
 		static const C8 *validFilePathsWin[] = {
@@ -753,43 +766,46 @@ void Test_stringRead(Test *test) {
 			"C:\\folder\\file.txt"
 		};
 
-		static const C8 *invalidFilePathsWin[] = {
-			"C:",
-			"C:folder/file.txt",
-			"0:/folder"
-		};
-
 		for (U64 i = 0; i < sizeof(validFilePathsWin) / sizeof(validFilePathsWin[0]); ++i) {
 			s = CharString_createRefCStrConst(validFilePathsWin[i]);
 			Test_assert(test, validFilePathsWin[i], CharString_isValidFilePath(s));
 		}
 
-		for (U64 i = 0; i < sizeof(invalidFilePathsWin) / sizeof(invalidFilePathsWin[0]); ++i) {
-			s = CharString_createRefCStrConst(invalidFilePathsWin[i]);
-			Test_assert(test, invalidFilePathsWin[i], !CharString_isValidFilePath(s));
-		}
-
 	#else
-
-		static const C8 *validFilePathsUnix[] = {
-			"/C/folder/file.txt"
-		};
-
-		static const C8 *invalidFilePathsUnix[] = {
-			"C:/folder/file.txt"
-		};
-
-		for (U64 i = 0; i < sizeof(validFilePathsUnix) / sizeof(validFilePathsUnix[0]); ++i) {
-			s = CharString_createRefCStrConst(validFilePathsUnix[i]);
-			Test_assert(test, validFilePathsUnix[i], CharString_isValidFilePath(s));
-		}
-
-		for (U64 i = 0; i < sizeof(invalidFilePathsUnix) / sizeof(invalidFilePathsUnix[0]); ++i) {
-			s = CharString_createRefCStrConst(invalidFilePathsUnix[i]);
-			Test_assert(test, invalidFilePathsUnix[i], !CharString_isValidFilePath(s));
-		}
-
+		s = CharString_createRefCStrConst("C:/folder/file.txt");
+		Test_assert(test, "C:/folder/file.txt", !CharString_isValidFilePath(s));
 	#endif
+
+	//Bool: 1 and true are on, 0 and false are off, true and false in any case, and nothing else parses
+
+	{
+		static const struct { const C8 *text; Bool valid, value; } boolCases[] = {
+			{ "1", true, true }, { "true", true, true }, { "TRUE", true, true }, { "tRuE", true, true },
+			{ "0", true, false }, { "false", true, false }, { "FALSE", true, false }, { "fAlSe", true, false },
+			{ "00", false, false }, { "01", false, false }, { "11", false, false }, { "2", false, false },
+			{ "off", false, false }, { "on", false, false }, { "yes", false, false }, { "truee", false, false },
+			{ "tru", false, false }, { " 1", false, false }, { "1 ", false, false }, { "-1", false, false },
+			{ "", false, false }
+		};
+
+		for(U64 i = 0; i < sizeof(boolCases) / sizeof(boolCases[0]); ++i) {
+
+			const CharString text = CharString_createRefCStrConst(boolCases[i].text);
+
+			for(U8 sentinel = 0; sentinel < 2; ++sentinel) {
+
+				Bool value = sentinel;
+				const Bool parsed = CharString_parseBool(text, &value);
+
+				Test_assert(test, "CharString_parseBool valid", parsed == boolCases[i].valid);
+				Test_assert(test, "CharString_parseBool value", value == (parsed ? boolCases[i].value : (Bool) sentinel));
+			}
+		}
+
+		Bool value = true;
+		Test_assert(test, "CharString_parseBool null string", !CharString_parseBool(CharString_createNull(), &value) && value);
+		Test_assert(test, "CharString_parseBool null result", !CharString_parseBool(CharString_createRefCStrConst("1"), NULL));
+	}
 }
 
 //The tokenizer: whitespace of any kind separates, a run of it is one separator, and nothing comes back empty.

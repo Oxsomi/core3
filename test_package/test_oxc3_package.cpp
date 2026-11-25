@@ -27,6 +27,20 @@
 static_assert(_ENABLE_SIMD == OXC3_TEST_SIMD, "Consumer SIMD ABI differs from the installed library");
 static_assert(_OXC3_ERROR_STACKTRACE == OXC3_TEST_ERROR_FRAMES, "Consumer Error ABI differs from the installed library");
 
+//With all four 1 + 2^-12, c * d rounds off 2^-24, which a contracted a * b - c * d keeps.
+// Each volatile read is its own value, so nothing folds.
+
+static bool consumerUnfused() {
+
+	volatile float opaque = 1 + 1.f / 4096;
+	const float a = opaque, b = opaque, c = opaque, d = opaque;
+
+	const float expression = a * b - c * d;
+	const oxc::F32x4 lanes = oxc::F32x4(a) * oxc::F32x4(b) - oxc::F32x4(c) * oxc::F32x4(d);
+
+	return expression == 0 && !lanes.any();
+}
+
 int main() {
 
 	oxc::Lock lock;
@@ -40,6 +54,9 @@ int main() {
 
 	if(reversed.x() != 4 || reversed.y() != 3 || reversed.z() != 2 || reversed.w() != 1)
 		return 2;
+
+	if(!consumerUnfused())
+		return 4;
 
 	const oxc::StringView name("OxC3 installed consumer");
 

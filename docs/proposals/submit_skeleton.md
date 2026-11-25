@@ -158,8 +158,7 @@ if(lists && lists->length) {
 	s.stage = ESubmitStage_Recording;
 	GraphicsDevice_startBreadcrumbs(device);
 	timingSlots[fif] = buildTimings(...);
-	gotoIfError3(clean, prepareFrameExt(&s, e_rr));   //hook: grow query storage, reset pool, D3D12 DRI args,
-	                                                  //      frame cbuffer barrier
+	gotoIfError3(clean, prepareFrameExt(&s, e_rr));   //hook: grow queries, reset pool, D3D12 DRI args, cbuffer barrier
 	breadcrumbScope(&s, GRAPHICS_BREADCRUMB_UPLOADS, recordUploads);   //handleNextFrame's upload half
 	for each list, for each op: CommandList_processExt(...);           //moved verbatim from both backends
 	breadcrumbScope(&s, GRAPHICS_BREADCRUMB_READBACKS, GraphicsDeviceRef_flushPendingPulls);

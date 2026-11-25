@@ -119,6 +119,10 @@ Bool DX_WRAP_FUNC(OpacityMicromap_init)(OpacityMicromap *micromap, Error *e_rr) 
 		&sizes
 	);
 
+	gotoIfError3(clean, RTAS_checkBuildSizes(
+		micromap->base.device, sizes.ResultDataMaxSizeInBytes, sizes.ScratchDataSizeInBytes, e_rr
+	));
+
 	gotoIfError3(clean, GraphicsDeviceRef_createBuffer(
 		micromap->base.device,
 		EDeviceBufferUsage_ASExt,

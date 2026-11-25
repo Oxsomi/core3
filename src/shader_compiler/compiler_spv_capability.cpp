@@ -144,6 +144,11 @@ Bool spvMapCapabilityToESHExtension(
 			ext = ESHExtension_SubgroupOperations;
 			break;
 
+		//One capability for both scopes, which Compiler_processSPIRV narrows to the scopes the binary declares.
+		case SpvCapabilityShaderClockKHR:
+			ext2 = (ESHExtension2)(ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice);
+			break;
+
 		case SpvCapabilityMultiView:
 			ext = ESHExtension_Multiview;
 			break;
@@ -428,7 +433,6 @@ Bool spvMapCapabilityToESHExtension(
 		case SpvCapabilityDotProductInputAll:
 		case SpvCapabilityDotProductInput4x8Bit:
 
-		case SpvCapabilityShaderClockKHR:
 		case SpvCapabilityFragmentFullyCoveredEXT:
 		case SpvCapabilityFragmentDensityEXT:
 		case SpvCapabilityPhysicalStorageBufferAddresses:

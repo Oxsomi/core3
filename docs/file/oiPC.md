@@ -7,24 +7,24 @@ oiPC is what `GraphicsDeviceRef_getPipelineCache` returns and `GraphicsDeviceRef
 ## File format spec
 
 ```c
-typedef struct PipelineCacheHeader {	//Aligned to 8 bytes, 24 bytes
+typedef struct PipelineCacheHeader {    //Aligned to 8 bytes, 24 bytes
 
-	U32 magicNumber;			//oiPC (0x4350696F)
+	U32 magicNumber;            //oiPC (0x4350696F)
 
-	U8 version;					//10 (1.0)
-	U8 flags;					//None yet
-	U8 api;						//EGraphicsApi that wrote it
+	U8 version;                 //10 (1.0)
+	U8 flags;                   //None yet
+	U8 api;                     //EGraphicsApi that wrote it
 	U8 padding;
 
-	U32 sizeCount;				//(key, bytes) pairs following the header
+	U32 sizeCount;              //(key, bytes) pairs following the header
 	U32 padding1;
 
-	U64 driverBytes;			//Size of the driver's data following the pairs
+	U64 driverBytes;            //Size of the driver's data following the pairs
 
 } PipelineCacheHeader;
 
 //PipelineCacheHeader header;
-//U64 sizes[sizeCount][2];		//Sorted by key: { key, bytes }
+//U64 sizes[sizeCount][2];      //Sorted by key: { key, bytes }
 //U8 driverData[driverBytes];
 ```
 

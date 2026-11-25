@@ -67,6 +67,27 @@ static inline U32 Random_nextInt(U32 *seed, U32 max) {
 	return (U32) (((U64) (*seed >> 8) * max) >> 24);
 }
 
+//The PCG hash (Jarzynski and Olano, "Hash Functions for GPU Rendering", JCGT 9(3), 2020).
+//Integer only, so the HLSL twin returns the same bits on every device.
+//Stateless: a stream feeds each result back in as the next input.
+//Unlike the LCG of Random_nextFloat, every output bit is mixed.
+
+static inline U32 Random_pcgHash(U32 v) {
+	const U32 state = v * 747796405U + 2891336453U;
+	const U32 word = ((state >> ((state >> 28) + 4)) ^ state) * 277803737U;
+	return (word >> 22) ^ word;
+}
+
+//The first state of the stream of a pixel (its linear index), sample and bounce, each hashed so neighbours are unrelated.
+
+static inline U32 Random_pcgSeed(U32 pixel, U32 sample, U32 bounce) {
+	return Random_pcgHash(pixel + Random_pcgHash(sample + Random_pcgHash(bounce)));
+}
+
+//[0, 1> from the top 24 bits of a hash, which an F32 holds exactly.
+
+static inline F32 Random_pcgFloat(U32 hash) { return (F32) (hash >> 8) * (1.f / 16777216.f); }
+
 #ifdef __cplusplus
 	}
 #endif

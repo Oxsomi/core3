@@ -88,8 +88,13 @@ typedef struct DeviceBuffer {
 
 	ListDevicePendingRange pendingChanges;
 
+	//The bytes of pendingChanges this buffer has given the device's pendingBytes, so the submit that records them or the
+	// free that drops them gives back exactly that.
+
+	U64 queuedBytes;
+
 	U32 readHandle, writeHandle;
-	U8 padding[56];
+	U8 padding[48];
 
 	SpinLock lock;
 

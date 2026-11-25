@@ -136,10 +136,20 @@ static_assert(sizeof(void*) == 8, "OxC3 is only supported on 64-bit");
 
 #if _COMPILER == COMPILER_MSVC || _COMPILER == COMPILER_CLANG_CL
 	#define MIGHT_BE_UNUSED
+	#define NO_INLINE __declspec(noinline)
 	#define __forceinline__ __forceinline
 #else
 	#define MIGHT_BE_UNUSED __attribute__((unused))
+	#define NO_INLINE __attribute__((noinline))
 	#define __forceinline__ __attribute__((always_inline)) inline
+#endif
+
+//A printf like function's format is checked against its arguments at compile time, where the compiler has the attribute.
+
+#if _COMPILER == COMPILER_MSVC
+	#define OXC3_PRINTF_FORMAT(fmt, args)
+#else
+	#define OXC3_PRINTF_FORMAT(fmt, args) __attribute__((format(printf, fmt, args)))
 #endif
 
 //Whether the transcendental _mm_*_ps intrinsics (pow, log, exp, sin, ...) and _mm_div_epi32 resolve.
@@ -178,7 +188,9 @@ typedef enum ECPUFeatures {
 	ECPUFeatures_FMA        = 1 << 8,        //Fused multiply-add
 	ECPUFeatures_AVX        = 1 << 9,        //256-bit float SIMD (AVX, OS-enabled)
 
-	ECPUFeatures_Int8Dot    = 1 << 10        //int8 dot-product accel (AVX-VNNI / AVX512-VNNI / ARM DotProd) - ML/AIU
+	ECPUFeatures_Int8Dot    = 1 << 10,       //int8 dot-product accel (AVX-VNNI / AVX512-VNNI / ARM DotProd) - ML/AIU
+
+	ECPUFeatures_F16Arith   = 1 << 11        //F16 arithmetic lanes (ARM FEAT_FP16, 8 per vector register), ARM64 only
 
 } ECPUFeatures;
 
@@ -198,7 +210,8 @@ typedef enum ECPUFeatures {
 
 #endif
 
-//Detects the ECPUFeatures above (cpuid + xgetbv on x86; ECPUFeatures_None on unsupported arch).
+//Detects the ECPUFeatures above: cpuid and xgetbv on x86, the OS's own report on ARM64.
+//An unsupported arch gets ECPUFeatures_None.
 //Called once at Platform_create, prefer reading Platform_instance->cpuFeatures at runtime.
 ECPUFeatures Platform_detectCPUFeatures();
 

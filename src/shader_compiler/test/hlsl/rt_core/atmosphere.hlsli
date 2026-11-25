@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -22,42 +22,40 @@
 #include "@resources.hlsli"
 #include "primitive.hlsli"
 
-static const U32 test0	= 0x123;
-static const U32 test1	= 0123;
-static const U32 test2	= 0b101;
-static const U32 test3	= 123;
-static const F32 test4	= 123.;
-static const F32 test5	= 123.f;
-static const F32 test6	= 0.f;
-static const F32 test7	= 0.0f;
-static const F32 test8	= 0.0;
-static const F32 test9	= 0123.f;
-static const F32 testA	= 3.4f;
-static const F32 testB	= 3.4e-4f;
-static const F32 testC	= 3.4e-4;
-static const F32 testD	= 3.4e+4;
-static const F32 testE	= 3.4e+4f;
-static const F32 testF	= .4f;
-static const F32 test10	= .4;
-static const F32 test11	= .4e+5;
-static const F32 test12	= .4e-5;
+static const U32 test0  = 0x123;
+static const U32 test1  = 0123;
+static const U32 test2  = 0b101;
+static const U32 test3  = 123;
+static const F32 test4  = 123.;
+static const F32 test5  = 123.f;
+static const F32 test6  = 0.f;
+static const F32 test7  = 0.0f;
+static const F32 test8  = 0.0;
+static const F32 test9  = 0123.f;
+static const F32 testA  = 3.4f;
+static const F32 testB  = 3.4e-4f;
+static const F32 testC  = 3.4e-4;
+static const F32 testD  = 3.4e+4;
+static const F32 testE  = 3.4e+4f;
+static const F32 testF  = .4f;
+static const F32 test10 = .4;
+static const F32 test11 = .4e+5;
+static const F32 test12 = .4e-5;
 
-static const I32 test13	= -123;
-static const U32 test14	= +123;
-static const F32 test15	= 0e1;
-static const U32 test17	= 0;
-static const U32 test18	= 1;
-static const U32 test19	= 9;
-static const U32 test1A	= +9;
-static const I32 test1B	= -9;
-static const F32 test1C	= 089.f;
-static const F32 test1D	= 1e9;
+static const I32 test13 = -123;
+static const U32 test14 = +123;
+static const F32 test15 = 0e1;
+static const U32 test17 = 0;
+static const U32 test18 = 1;
+static const U32 test19 = 9;
+static const U32 test1A = +9;
+static const I32 test1B = -9;
+static const F32 test1C = 089.f;
+static const F32 test1D = 1e9;
 static const U32x3 test1F = 3.xxx;
 static const U32x3 test20 = 1.f.xxx;
 
 static const F32 test = 1;
-
-//Generating camera rays using a vInv and vpInv
 
 struct Atmosphere {
 
@@ -95,12 +93,12 @@ struct Atmosphere {
 	}
 
 	static F32 rayleighPhaseFunction(F32 LoV) {
-		return 3.f / (16 * F32_pi) * (1 + pow(LoV, 2));
+		return 3.f / (16 * F32_PI) * (1 + pow(LoV, 2));
 	}
 
 	static F32 miePhaseFunction(F32 LoV) {
 		F32 g = 0.76, g2 = pow(g, 2);     //Anisotropy
-		return 3.f / (8 * F32_pi) * (1 - g2) * (1 + pow(LoV, 2)) / ((2 + g2) * pow(1 + g2 - 2 * g * LoV, 1.5));
+		return 3.f / (8 * F32_PI) * (1 - g2) * (1 + pow(LoV, 2)) / ((2 + g2) * pow(1 + g2 - 2 * g * LoV, 1.5));
 	}
 
 	//Properties of earth
@@ -114,7 +112,7 @@ struct Atmosphere {
 		a.planetRadius = 6371000;
 		a.atmosphereRadius = a.planetRadius + 80000;
 
-		F32 sunSolidAngle = 0.0000711;                                    //In steradian
+		F32 sunSolidAngle = 0.0000711;                                //In steradian
 
 		a.sunRadianceLux = F32x3(255, 244, 234) / 255 * 120000;       //5900K at 120k lux
 		a.sunRadianceNits = a.sunRadianceLux / sunSolidAngle;
@@ -134,11 +132,7 @@ struct Atmosphere {
 
 	//Ray marching
 
-	Bool getOpticalDepthLight(
-		F32x3 pos,
-		ScatteringType rayleigh, ScatteringType mie,
-		out F32 rayleighDepth, out F32 mieDepth
-	) {
+	Bool getOpticalDepthLight(F32x3 pos, out F32 rayleighDepth, out F32 mieDepth) {
 
 		rayleighDepth = mieDepth = 0;
 
@@ -165,7 +159,7 @@ struct Atmosphere {
 			F32 dist = length(pos) - planetRadius;
 
 			//if(dist <= 0)
-			//	break;
+			//  break;
 
 			rayleighDepth += getDensity(pos, step, rayleigh);
 			mieDepth += getDensity(pos, step, mie);
@@ -175,7 +169,7 @@ struct Atmosphere {
 	}
 
 	F32x3 getSunContribution(F32x3 nrm) {
-		return saturate(dot(nrm, -sunDir)) * sunRadianceLux / F32_pi;
+		return saturate(dot(nrm, -sunDir)) * sunRadianceLux / F32_PI;
 	}
 
 	F32x3 getContribution(RayDesc ray) {
@@ -201,7 +195,7 @@ struct Atmosphere {
 		F32x3 pos = norm * height;                                 //TODO: For this, position and camera have to be changed!
 		ray.Origin += pos;*/
 
-		ray.Origin += float3(0, planetRadius + 10, 0);
+		ray.Origin += F32x3(0, planetRadius + 10, 0);
 
 		//Get start and end intersection
 
@@ -242,7 +236,7 @@ struct Atmosphere {
 
 			F32 depthLightRayleigh, depthLightMie;
 
-			if(getOpticalDepthLight(pos, rayleigh, mie, depthLightRayleigh, depthLightMie)) {
+			if(getOpticalDepthLight(pos, depthLightRayleigh, depthLightMie)) {
 
 				F32x3 tauRayleighOzone = (rayleigh.coefficient + ozoneCoefficient) * (depthLightRayleigh + sumRayleigh.w);
 				F32x3 tauMie = mie.coefficient * 1.11 * (depthLightMie + sumMie.w);
@@ -254,10 +248,10 @@ struct Atmosphere {
 			}
 		}
 
-		float LoV = saturate(dot(ray.Direction, -sunDir));
+		F32 LoV = saturate(dot(ray.Direction, -sunDir));
 		F32x3 rayleighContrib = sumRayleigh.xyz * rayleigh.coefficient * rayleighPhaseFunction(LoV);
 		F32x3 mieContrib = sumMie.xyz * mie.coefficient * miePhaseFunction(LoV);
 
-		return (rayleighContrib + mieContrib) * sunRadianceLux / F32_pi;
+		return (rayleighContrib + mieContrib) * sunRadianceLux / F32_PI;
 	}
 };

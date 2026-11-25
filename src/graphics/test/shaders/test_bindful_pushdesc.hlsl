@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //Push descriptors: root descriptors rather than table entries, so both resources ride in the command stream

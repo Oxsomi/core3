@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -77,19 +77,6 @@ struct ViewProjMatrices {
 	F32x4x4 viewInv, projInv, viewProjInv;
 };
 
-#ifdef __OXC_EXT_I64
-	struct TransformPreciseFixed {		//Stride 4, Length 16
-		//U32x4 pos;		//fixedPointUnpack
-		U64x3 pos;
-	};
-#endif
-
-#ifdef __OXC_EXT_F64
-	struct TransformPreciseDouble {		//Stride 8, Length 24
-		F64x3 pos;
-	};
-#endif
-
-struct TransformImprecise {			//Stride 4, Length 12
-	F32x3 pos;		//Relative to the camera origin
+struct TransformImprecise {         //Stride 4, Length 12
+	F32x3 pos;      //Relative to the camera origin
 };

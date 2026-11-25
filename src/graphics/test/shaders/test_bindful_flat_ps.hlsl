@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
 //A constant color with no resources at all, so a pipeline pairing this with a register free vertex shader

@@ -58,6 +58,17 @@ void Test_mathf(Test *test) {
 	Test_assert(test, "F32_saturate", F32_approxEqRel(F32_saturate(-1), 0, eps));
 	Test_assert(test, "F32_saturate", F32_approxEqRel(F32_saturate(2), 1, eps));
 
+	//Clamp takes the maximum with the lower bound first, so a NaN becomes the lower bound and -0 the lower bound's +0
+
+	const F32 nan = F32_fromU32Bits(0x7FC00000), inf = F32_fromU32Bits(0x7F800000);
+	volatile U32 negZeroBits = 0x80000000;        //Run time read: an optimizer may fold a clamp of a visible -0 to -0, not +0
+	const F32 negZero = F32_fromU32Bits(negZeroBits), saturatedNegZero = F32_saturate(negZero);
+
+	Test_assert(test, "F32_clamp", F32_clamp(5, -2, 3) == 3 && F32_clamp(-5, -2, 3) == -2 && F32_clamp(1, -2, 3) == 1);
+	Test_assert(test, "F32_clamp of NaN", F32_clamp(nan, -2, 3) == -2);
+	Test_assert(test, "F32_saturate of NaN", F32_saturate(nan) == 0);
+	Test_assert(test, "F32_saturate of -0", saturatedNegZero == 0 && U32_fromF32Bits(saturatedNegZero) == 0);
+
 	//Lerp
 	
 	Test_assert(test, "F32_lerp", F32_approxEqRel(F32_lerp(0, 10, 0), 0, eps));
@@ -155,6 +166,11 @@ void Test_mathf(Test *test) {
 	Test_assert(test, "F32_round", F32_approxEqRel(F32_round(-2), -2, eps));
 	Test_assert(test, "F32_round", F32_approxEqRel(F32_round(0), 0, eps));
 
+	Test_assert(test, "F32_round keeps the sign of a zero", U32_fromF32Bits(F32_round(-0.4f)) == 0x80000000);
+	Test_assert(test, "F32_round keeps the sign of a tie to zero", U32_fromF32Bits(F32_round(-0.5f)) == 0x80000000);
+	Test_assert(test, "F32_round of a positive zero result", U32_fromF32Bits(F32_round(0.4f)) == 0);
+	Test_assert(test, "F32_round of a negative zero", U32_fromF32Bits(F32_round(-0.f)) == 0x80000000);
+
 	//Mod
 
 	Test_assert(test, "F32_mod", F32_approxEqRel(F32_mod(5, 3), 2, eps));
@@ -175,15 +191,13 @@ void Test_mathf(Test *test) {
 
 	//isNaN / isInf / isValid
 
-	volatile F32 zero = 0;        //Supress errors
-
-	Test_assert(test, "F32_isNaN", F32_isNaN(0 / zero));
+	Test_assert(test, "F32_isNaN", F32_isNaN(nan));
 	Test_assert(test, "F32_isNaN", !F32_isNaN(1));
-	Test_assert(test, "F32_isInf", F32_isInf(1 / zero));
+	Test_assert(test, "F32_isInf", F32_isInf(inf));
 	Test_assert(test, "F32_isInf", !F32_isInf(1));
 	Test_assert(test, "F32_isValid", F32_isValid(1));
-	Test_assert(test, "F32_isValid", !F32_isValid(0 / zero));
-	Test_assert(test, "F32_isValid", !F32_isValid(1 / zero));
+	Test_assert(test, "F32_isValid", !F32_isValid(nan));
+	Test_assert(test, "F32_isValid", !F32_isValid(inf));
 }
 
 void Test_mathd(Test *test) {
@@ -329,13 +343,13 @@ void Test_mathd(Test *test) {
 
 	//isNaN / isInf / isValid
 
-	volatile F64 zero = 0;
+	const F64 nan = F64_fromU64Bits(0x7FF8000000000000), inf = F64_fromU64Bits(0x7FF0000000000000);
 
-	Test_assert(test, "F64_isNaN", F64_isNaN(0 / zero));
+	Test_assert(test, "F64_isNaN", F64_isNaN(nan));
 	Test_assert(test, "F64_isNaN", !F64_isNaN(1));
-	Test_assert(test, "F64_isInf", F64_isInf(1 / zero));
+	Test_assert(test, "F64_isInf", F64_isInf(inf));
 	Test_assert(test, "F64_isInf", !F64_isInf(1));
 	Test_assert(test, "F64_isValid", F64_isValid(1));
-	Test_assert(test, "F64_isValid", !F64_isValid(0 / zero));
-	Test_assert(test, "F64_isValid", !F64_isValid(1 / zero));
+	Test_assert(test, "F64_isValid", !F64_isValid(nan));
+	Test_assert(test, "F64_isValid", !F64_isValid(inf));
 }

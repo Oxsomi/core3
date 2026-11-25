@@ -29,6 +29,7 @@ void Test_flpF64(Test *test);
 void Test_flpRoundTrip(Test *test);
 void Test_floatType(Test *test);
 void Test_pack(Test *test);
+void Test_intersect(Test *test);
 void Test_rand(Test *test);
 void Test_quat(Test *test);
 void Test_typeCast(Test *test);

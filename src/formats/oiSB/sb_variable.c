@@ -22,6 +22,7 @@
 
 #include "formats/oiDL/dl_entry.h"
 #include "formats/oiSB/sb_file.h"
+#include "sb_internal.h"
 #include "types/container/list_impl.h"
 #include "types/container/list_basic_types.h"
 #include "types/base/constants.h"

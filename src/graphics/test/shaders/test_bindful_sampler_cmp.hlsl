@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 //A comparison sampler against a depth texture: the only shape that exercises the SamplerComparisonState
 // register type, which the table's descriptor write type checks separately from a plain sampler.
 //Every thread compares its own reference against the same cleared depth, so the boundary between passing

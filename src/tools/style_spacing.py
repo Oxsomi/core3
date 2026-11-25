@@ -223,6 +223,18 @@ def _declaration(tokens: list[Token]) -> bool:
     return i < len(tokens) and tokens[i].text in {';', '=', ',', '[', '{'}
 
 
+def _one_line_loop(tokens: list[Token], pairs: dict[int, int], i: int) -> bool:
+    """A for or while whose header and single unbraced statement share one line."""
+    if tokens[i].text not in {'for', 'while'} or i + 1 >= len(tokens) or tokens[i + 1].text != '(' or (i + 1) not in pairs:
+        return False
+    j = pairs[i + 1] + 1
+    while j < len(tokens) and tokens[j].text != ';':
+        if tokens[j].text == '{' or tokens[j].kind == 'barrier':
+            return False
+        j = pairs[j] + 1 if tokens[j].text in {'(', '['} and j in pairs else j + 1
+    return j < len(tokens) and tokens[j].line == tokens[i].line
+
+
 def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
     result = []
     pairs = _pairs(tokens)
@@ -251,6 +263,9 @@ def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
             continue
         # Statements sharing a line and for-header components are not declaration groups.
         if tokens[end].line >= token.line:
+            continue
+        # A compact loop is a short body step, not a check on the declarations.
+        if _one_line_loop(tokens, pairs, i):
             continue
         result.append(token)
     return result

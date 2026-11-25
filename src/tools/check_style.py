@@ -10,7 +10,8 @@
 #   7.  No tab in non-indentation position (mid-line tab used for alignment)
 #   8.  No semicolon after closing brace of a function/class/struct/enum body
 #   9.  #pragma once required in headers (not #ifndef guards)
-#   10. OxC3 license header required at top of every file
+#   10. OxC3 license header required at top of every file, shaders (.hlsl, .hlsli, .hlsl.disabled) included;
+#       this is the only rule shaders are held to
 #   10b.File-path comment required after license header (e.g. //types/container/generic/test.h)
 #   11. No #include with absolute path (must be relative or <system>)
 #   12. No consecutive blank lines (more than 1 in a row)
@@ -94,6 +95,16 @@ from style_spacing import check_spacing
 C_EXTENSIONS      = {'.c', '.cpp', '.hpp', '.h', '.inc'}
 HEADER_EXTENSIONS = {'.hpp', '.h'}
 ALL_EXTENSIONS    = C_EXTENSIONS
+
+# Shaders only get the license check: the C rules don't describe HLSL, and the path comment isn't a shader convention.
+# A shader disabled by renaming it to .hlsl.disabled is still one, so its header can't lapse while it is parked.
+SHADER_EXTENSIONS      = {'.hlsl', '.hlsli'}
+SHADER_DISABLED_SUFFIX = '.hlsl.disabled'
+
+
+def is_shader(fname: str) -> bool:
+    lower = fname.lower()
+    return os.path.splitext(lower)[1] in SHADER_EXTENSIONS or lower.endswith(SHADER_DISABLED_SUFFIX)
 
 # Files whose full name contains these substrings are include-fragments
 # (e.g. foo.inc.h, bar.inc.hpp).  os.path.splitext sees only the last
@@ -1077,9 +1088,14 @@ def scan(
     all_files: list[str]                 = []
     names_to_paths: dict[str, list[str]] = defaultdict(list)
 
+    shader_files: list[str]              = []
+
     for dirpath, dirs, filenames in os.walk(root):
         prune_dirs(dirpath, dirs)
         for fname in filenames:
+            if is_shader(fname):
+                shader_files.append(os.path.join(dirpath, fname))
+                continue
             ext = os.path.splitext(fname)[1].lower()
             if ext not in ALL_EXTENSIONS:
                 continue
@@ -1088,6 +1104,16 @@ def scan(
             names_to_paths[fname].append(full)
 
     bad_files = 0
+
+    # ── 10. License header on shaders ─────────────────────────────────────
+    for path in sorted(shader_files):
+        lines = open(path, 'rb').read().decode('ascii', errors='replace').splitlines()
+        lic_err = check_license(lines)
+        if lic_err:
+            bad_files += 1
+            print(f"FAIL  {_norm(os.path.relpath(path, root))}")
+            print(f"  {lic_err}")
+            print()
     all_todos: list[tuple[str, int, str, str]] = []
 
     # ── Embedded shader header size check ─────────────────────────────────
@@ -1191,6 +1217,7 @@ def main() -> None:
 
     print(f"Scanning {root}")
     print(f"  extensions     : {', '.join(sorted(ALL_EXTENSIONS))}")
+    print(f"  license only   : {', '.join(sorted(SHADER_EXTENSIONS) + [SHADER_DISABLED_SUFFIX])}")
     print(f"  max line length: {args.max_line_length}")
     print(f"  warn cap/file  : {args.max_warnings_per_file}")
     print()

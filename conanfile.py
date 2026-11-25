@@ -38,7 +38,7 @@ HOST_TOOL_OPTIONS = {
 class oxc3(ConanFile):
 
 	name = "oxc3"
-	version = "3.2.107"
+	version = "3.2.108"
 
 	# Optional metadata
 	license = "GPLv3 and dual licensable"
@@ -232,7 +232,7 @@ class oxc3(ConanFile):
 
 		# agility_sdk ships d3d12shader.h, which DXC's dxcreflect.h includes.
 		if hasD3D12 or self.options.enableShaderCompiler:
-			self.requires("agility_sdk/2026.11.02")
+			self.requires("agility_sdk/2026.11.12")
 
 		if hasD3D12 and self.settings.arch == "x86_64":
 			self.requires("ags/2026.10.11")

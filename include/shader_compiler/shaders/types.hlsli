@@ -230,7 +230,7 @@ typedef bool4 Boolx4;
 #define _flat nointerpolation
 
 //Split out of this header once it got too broad to read. Included at the exact spot the code used
-//to sit so declaration order - and therefore the generated SPIR-V ids - is unchanged.
+//to sit so declaration order, and therefore the generated SPIR-V ids, is unchanged.
 
 #include "@indirect.hlsli"
 #include "@mat.hlsli"
@@ -254,7 +254,7 @@ F32x4 F32x4_fma(F32x4 a, F32x4 b, F32x4 c) { return mad(a, b, c); }
 #ifdef __spirv__
 
 	#define UNKNOWN_FORMAT [[vk::image_format("unknown")]]
-	#define PUSH_CONSTANT [[vk::push_constant]] 
+	#define PUSH_CONSTANT [[vk::push_constant]]
 
 	//A register's SPIR-V binding and set, beside its register() for DXIL: what a bindful declaration needs,
 	//without pulling in the bindless arrays of @resources.hlsli.

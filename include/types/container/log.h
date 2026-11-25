@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/error.h"
+#include "types/base/log_write.h"
 #include <inttypes.h>
 
 #ifdef __cplusplus
@@ -30,27 +31,6 @@
 
 typedef struct CharString CharString;
 typedef struct Allocator Allocator;
-
-typedef enum ELogLevel {
-	ELogLevel_Debug,
-	ELogLevel_Performance,
-	ELogLevel_Warn,
-	ELogLevel_Error,
-	ELogLevel_Count
-} ELogLevel;
-
-typedef enum ELogOptions {
-
-	ELogOptions_None        = 0,
-
-	ELogOptions_Timestamp    = 1 << 0,
-	ELogOptions_NewLine        = 1 << 1,
-	ELogOptions_Thread        = 1 << 2,
-	ELogOptions_NoBreak        = 1 << 3,        //No debug break
-
-	ELogOptions_Default        = ELogOptions_Timestamp | ELogOptions_NewLine | ELogOptions_Thread
-
-} ELogOptions;
 
 impl void Log_printCapturedStackTraceCustom(
 	const Allocator *alloc,
@@ -62,7 +42,8 @@ impl void Log_printCapturedStackTraceCustom(
 
 //TODO: Proper logging system where you put them on a message queue unformatted so it doesn't impact perf at record time.
 
-impl void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const CharString *arg);
+//The allocator is unused, since Log_write needs none; it stays so callers of the formatting variants don't change.
+void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const CharString *arg);
 
 void Log_printCapturedStackTrace(const Allocator *alloc, const StackTrace stackTrace, ELogLevel lvl, ELogOptions options);
 void Log_printStackTrace(const Allocator *alloc, U8 skip, ELogLevel lvl, ELogOptions options);

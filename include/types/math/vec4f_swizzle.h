@@ -113,6 +113,8 @@ static inline F32x4 F32x4_mul3x4(F32x4 v4, F32x4 v3x4[4]) {
 	);
 }
 
+//Where the compiler fuses a product into the subtraction, the cross of parallel vectors is a rounding residue rather than 0.
+
 static inline F32x4 F32x4_cross3(F32x4 a, F32x4 b) {
 	return F32x4_sub(
 		F32x4_mul(F32x4_yzx(a), F32x4_zxy(b)),

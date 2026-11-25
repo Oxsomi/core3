@@ -48,24 +48,27 @@ For the following types there exist these registers:
       - loadVar Af
 
 ```c
-F32x4 vf[8];		//5th is accumulator register
-I32x4 vi[8];		//5th is accumulator register
+F32x4 vf[8];        //5th is accumulator register
+I32x4 vi[8];        //5th is accumulator register
 union {
-	F64 d[8];		//5th is accumulator register
-    F32 f[8];
-    F16 h[8];
+	F64 d[8];       //5th is accumulator register
+	F32 f[8];
+	F16 h[8];
 };
 union {
-  I64 l[8];			//5th is accumulator register
-  U64 u[8
-  I32 i[8];
-  U32 ui[8];
-  I16 s[8];
-  U16 us[8];
-  I8 b[8];
-  U8 ub[8];
+	I64 l[8];       //5th is accumulator register
+	U64 u[8];
+	I32 i[8];
+	U32 ui[8];
+	I16 s[8];
+	U16 us[8];
+	I8 b[8];
+	U8 ub[8];
 };
-U64 effects;		//Such as &3 = comparison 0: lt, 1: eq, 2: gt, 3: unordered (NaN), constantOffset = (>>2) & 0xFF, constantCursor (>>10) & 3
+
+//Such as &3 = comparison (0: lt, 1: eq, 2: gt, 3: unordered (NaN)).
+//constantOffset = (>>2) & 0xFF, constantCursor = (>>10) & 3.
+U64 effects;
 ```
 
 ## Architectures
@@ -101,8 +104,8 @@ Functions are defined in a function table provided by the executable or library.
 
 ```c
 //Optional names for functions (linear)
-optional oiDL format (UTF8 or Ascii)				//No magic for oiDL present
-    A CharString entry per element
+optional oiDL format (UTF8 or Ascii)                //No magic for oiDL present
+	A CharString entry per element
 
 //0-8: FidiA, FidiB, Gida, Leon size types.
 U2 lengths[0-4] as EXXDataSizeType;
@@ -122,12 +125,12 @@ Function functions[fidiA + fidiB + gida + leon]:
 ## File structure
 
 ```c
-U32 magicNumber;				//oiXX format, magicNumber here is oiBC
+U32 magicNumber;                //oiXX format, magicNumber here is oiBC
 
-U16 versionId;					//>0 (check changelog)
+U16 versionId;                  //>0 (check changelog)
 U16 flags;
 
-U8 compressionEncryptionType;	//(compressionType << 4) | encryptionType
+U8 compressionEncryptionType;   //(compressionType << 4) | encryptionType
 U8 padding[3];
 
 //See 'Functions and calling convention'
@@ -169,158 +172,159 @@ foreach leon function:
 
 ```c++
 class Sphere {
-    F32x3 pos = 0.xxx;
-    F32 radius2 = 1;		//Radius squared
+	F32x3 pos = 0.xxx;
+	F32 radius2 = 1;        //Radius squared
 };
 
 class Ray {
 
-    F32x3 pos;				//Require or error
-    F32 minT = 0;
+	F32x3 pos;              //Require or error
+	F32 minT = 0;
 
-    F32x3 dir;
-    F32 maxT = 64992;
+	F32x3 dir;
+	F32 maxT = 64992;
 
-    //Raytracing gems I: Chapter 7
-    Bool intersect(Sphere sphere, ref F32 hitT) {
+	//Raytracing gems I: Chapter 7
+	Bool intersect(Sphere sphere, ref F32 hitT) {
 
-        F32x3 dif = _pos - sphere.pos;
-        F32 b = (-dif).dot(_dir);
+		F32x3 dif = _pos - sphere.pos;
+		F32 b = (-dif).dot(_dir);
 
-        F32x3 qc = dif + _dir * b;
-        F32 D = sphere.radius2 - qc.sqDist();
+		F32x3 qc = dif + _dir * b;
+		F32 D = sphere.radius2 - qc.sqDist();
 
-        if(D < 0)
-            return false;
+		if(D < 0)
+			return false;
 
-        F32 q = b + b.sign() * D.sqrt();
-        F32 c = dif.sqDist() - sphere.radius2;
+		F32 q = b + b.sign() * D.sqrt();
+		F32 c = dif.sqDist() - sphere.radius2;
 
-        F32 hitT1 = c / q, hitT2 = q;
-        hitT = hitT1 < _minT ? hitT1 : hitT2;
-        return hitT >= _minT && hitT < _maxT;
-    }
+		F32 hitT1 = c / q, hitT2 = q;
+		hitT = hitT1 < _minT ? hitT1 : hitT2;
+		return hitT >= _minT && hitT < _maxT;
+	}
 };
 
 F32x3 traceRay(I32x2 id, I32x2 dims, F32x3 origin) {
 
-    F32x2 uv = (F32x2(id) + 0.5f) / dims;
+	F32x2 uv = (F32x2(id) + 0.5f) / dims;
 
-    Sphere sphere;
-    Ray ray{ .pos = origin, .dir = F32x3(uv, -1).normalize() };
+	Sphere sphere;
+	Ray ray{ .pos = origin, .dir = F32x3(uv, -1).normalize() };
 
-    F32 hit;
-    if(ray.intersect(sphere, ref hitT))
-        return (ray.pos + ray.dir * hitT - sphere.pos).normalize() * 2 - 1;
+	F32 hitT;
 
-    return F32x3(0.25f, 0.5f, 1);
+	if(ray.intersect(sphere, ref hitT))
+		return (ray.pos + ray.dir * hitT - sphere.pos).normalize() * 2 - 1;
+
+	return F32x3(0.25f, 0.5f, 1);
 }
 ```
 
 ### FidiA binary
 
 ```c
-oiBC		//magicNumber (U32)
+oiBC        //magicNumber (U32)
 
-0000		//version (U16)
-00			//flag (U8): no names available
-00			//uncompressed & unencrypted
+0000        //version (U16)
+00          //flag (U8): no names available
+00          //uncompressed & unencrypted
 
-FC			//FidiA count is a U8, the rest is unavailable
+FC          //FidiA count is a U8, the rest is unavailable
 
-02			//Two FidiA functions
+02          //Two FidiA functions
 
-00			//Constants and functions use 1 byte for length each
+00          //Constants and functions use 1 byte for length each
 
 //Function table
 
-1D			//Ray::intersect has 29 instructions
-00			//No constants (> 0 is a branch call)
+1D          //Ray::intersect has 29 instructions
+00          //No constants (> 0 is a branch call)
 
-17 			//traceRay has 23 instructions
-06			//6 constants
+17          //traceRay has 23 instructions
+06          //6 constants
 
 //Constant table
 
-3C 00		//F16 1
-7B EF		//F16 ~65k
-40 00		//F16 2
-38 00		//F16 0.5
-34 00		//F16 0.25
-BC 00		//F16 -1
+3C 00       //F16 1
+7B EF       //F16 ~65k
+40 00       //F16 2
+38 00       //F16 0.5
+34 00       //F16 0.25
+BC 00       //F16 -1
 
 //Functions
 
 //Sphere::intersects starts here
 
-bank fv0, fv1		//Bank until ret
-bank f2, f0, f1		//Bank until ret or unbank
+bank fv0, fv1       //Bank until ret
+bank f2, f0, f1     //Bank until ret or unbank
 
-sub fv0, fv2 		//_pos - sphere.pos
-negate fv3, fv0		//-^
-dot3 fv3, fv1		//f0 = dot(-dif, _dir)
-mul fv1, f0			//b * _dir
-add fv1, fv0		//qc = ^ + dif
-sqDist f1, fv1		//qc.sqDist()
-sub f1, f2			//sphere.radius2 - ^
+sub fv0, fv2        //_pos - sphere.pos
+negate fv3, fv0     //-^
+dot3 fv3, fv1       //f0 = dot(-dif, _dir)
+mul fv1, f0         //b * _dir
+add fv1, fv0        //qc = ^ + dif
+sqDist f1, fv1      //qc.sqDist()
+sub f1, f2          //sphere.radius2 - ^
 
-bgeq 1				//>= 0 ? jump 1 instruction
-retz				//ret zero
+bgeq 1              //>= 0 ? jump 1 instruction
+retz                //ret zero
 
-sign f2, f0			//b.sign()
-sqrt f3, f1			//D.sqrt()
-mul f2, f3			//sign * sqrt
-add f0, f2			//q = b + ^
+sign f2, f0         //b.sign()
+sqrt f3, f1         //D.sqrt()
+mul f2, f3          //sign * sqrt
+add f0, f2          //q = b + ^
 
-sqDist f1, fv0		//dif.sqDist()
-unbank f2			//unbank last float reg (sphere.radius2) into f2
-sub f1, f2			//c = sqDist - radius2
-div f1, f0			//c / q = hitT1
-unbank f2, f3		//unbank prev float reg (minT, maxT)
-lt f2, f1, f2		//hitT1 < _minT
-lerp f0, f1, f2		//^ ? hitT1 : q = hitT
+sqDist f1, fv0      //dif.sqDist()
+unbank f2           //unbank last float reg (sphere.radius2) into f2
+sub f1, f2          //c = sqDist - radius2
+div f1, f0          //c / q = hitT1
+unbank f2, f3       //unbank prev float reg (minT, maxT)
+lt f2, f1, f2       //hitT1 < _minT
+lerp f0, f1, f2     //^ ? hitT1 : q = hitT
 
-cmp f0, f3			//hitT - _maxT
-bgeq 1				//If false; return false
+cmp f0, f3          //hitT - _maxT
+bgeq 1              //If false; return false
 retz
 
-cmp f3, f2			//_minT - hitT
+cmp f3, f2          //_minT - hitT
 beq 1
 retz
-retnz				//Return not zero (1)
+retnz               //Return not zero (1)
 
 //traceRay starts here
 
 //traceRay, fi0, fi1 and fv0 contains id, dims and origin respectively
-cvtflp fv0, fi0		//F32x2(id)
-add fv1, #3			//^ + 0.5
-cvtflp fv3, fi1		//F32x2(dims)
-div fv1, fv3		//loc / dims -> fv1
-setZ fv1, #5		//.z = -1
-normalize fv1		//ray dir
+cvtflp fv0, fi0     //F32x2(id)
+add fv1, #3         //^ + 0.5
+cvtflp fv3, fi1     //F32x2(dims)
+div fv1, fv3        //loc / dims -> fv1
+setZ fv1, #5        //.z = -1
+normalize fv1       //ray dir
 
 //Init sphere at fv2 and f0
-zero fv2			//origin: 0
-load f2, #0			//radius^2: 1
+zero fv2            //origin: 0
+load f2, #0         //radius^2: 1
 
 //fv0 and fv1 contain the ray origin and direction. f0 and f1 minT, maxT
-zero f0				//minT: 0
-load f1, #1			//maxT: 65k
+zero f0             //minT: 0
+load f1, #1         //maxT: 65k
 
-call #0				//call Sphere::intersects
+call #0             //call Sphere::intersects
 
-bz 4				//Skip 4 if branch zero last result (e.g. if not intersects)
-setX fv0, #4		//0.25
-setY fv0, #3		//0.5
-setZ fv0, #0		//1
+bz 4                //Skip 4 if branch zero last result (e.g. if not intersects)
+setX fv0, #4        //0.25
+setY fv0, #3        //0.5
+setZ fv0, #0        //1
 ret
 
-mul fv1, f0			//dir * t
-add fv0, fv1		//origin + dir * t
-sub fv0, fv2		//- sphere.pos
+mul fv1, f0         //dir * t
+add fv0, fv1        //origin + dir * t
+sub fv0, fv2        //- sphere.pos
 normalize fv0
-mul fv0, #2			//* 2
-sub fv0, #0			//- 1
+mul fv0, #2         //* 2
+sub fv0, #0         //- 1
 ret
 ```
 

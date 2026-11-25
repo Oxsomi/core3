@@ -116,7 +116,29 @@ Bool CLI_profileAES128(const ParsedArgs *args);
 Bool CLI_profileMemcpy(const ParsedArgs *args);
 Bool CLI_profileMemset(const ParsedArgs *args);
 Bool CLI_profileVec(const ParsedArgs *args);
-Bool CLI_profileAll(const ParsedArgs *args);        //Runs every profile in sequence
+Bool CLI_profileAtomics(const ParsedArgs *args);
+
+//GPU throughput; only registered with both graphics and the shader compiler, which compiles the kernels
+Bool CLI_profileGpuF64vF32(const ParsedArgs *args);
+Bool CLI_profileGpuF32vF16(const ParsedArgs *args);
+Bool CLI_profileGpuInt(const ParsedArgs *args);
+Bool CLI_profileGpuAtomics(const ParsedArgs *args);
+Bool CLI_profileGpuFixedPoint(const ParsedArgs *args);
+Bool CLI_profileGpuRayTriangle(const ParsedArgs *args);
+Bool CLI_profileGpuRayQuery(const ParsedArgs *args);
+Bool CLI_profileGpuTexture(const ParsedArgs *args);
+Bool CLI_profileGpuBandwidth(const ParsedArgs *args);
+Bool CLI_profileGpuCache(const ParsedArgs *args);
+Bool CLI_profileGpuSharedMem(const ParsedArgs *args);
+Bool CLI_profileGpuTransfer(const ParsedArgs *args);
+Bool CLI_profileGpuPipeline(const ParsedArgs *args);
+Bool CLI_profileGpuRtPipeline(const ParsedArgs *args);
+Bool CLI_profileGpuOverhead(const ParsedArgs *args);
+Bool CLI_profileGpuRaster(const ParsedArgs *args);
+Bool CLI_profileGpuAll(const ParsedArgs *args);        //Runs every gpu_ profile in sequence
+
+Bool CLI_profileCpuAll(const ParsedArgs *args);        //Runs every CPU profile in sequence
+Bool CLI_profileAll(const ParsedArgs *args);           //Runs cpu_all, then gpu_all where the build and machine have a device
 
 Bool CLI_floatConvert(const ParsedArgs *args);       //Convert a value to a float format (or --fixed)
 Bool CLI_floatDissect(const ParsedArgs *args);       //Show sign/exponent/mantissa of a float value
@@ -156,6 +178,7 @@ Bool CLI_fileHexdump(const ParsedArgs *args);        //Hexdump a file or region
 Bool CLI_fileGmac(const ParsedArgs *args);           //AES-GMAC (AAD-only authentication tag) over a file
 
 Bool CLI_cpuDevices(const ParsedArgs *args);
+Bool CLI_devicesGpu(const ParsedArgs *args);       //Every GPU once across graphics APIs (needs graphics)
 Bool CLI_infoAll(const ParsedArgs *args);        //CPU + graphics + audio in one dump (support diagnostics)
 
 U64 CLI_parseGraphicsAPIs(const ParsedArgs *args);        //U64_MAX indicates invalid, U32_MAX means all, otherwise bitmask

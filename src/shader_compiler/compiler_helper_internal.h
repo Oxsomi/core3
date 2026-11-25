@@ -50,6 +50,23 @@ Bool Compiler_getUniqueCompiles(
 	Error *e_rr
 );
 
+//The uniform a DXIL binary using a vendor intrinsic (ESHExtension2_VendorDxil) links its vendor through, a U32 holding the
+// ESHVendor. It isn't one of the entry's own uniforms, so it never reaches a binary's identifier.
+
+#define COMPILER_VENDOR_UNIFORM "_oxcVendor"
+
+//The uniforms and their row data, plus the vendor uniform with the given value; uniforms and data stay owned by the caller.
+Bool Compiler_withVendorUniform(
+	const ListSHUniformRuntime *uniforms,
+	const U8 *data,
+	U64 dataLength,
+	U32 vendor,
+	const Allocator *alloc,
+	ListSHUniformRuntime *result,
+	ListU8 *resultData,
+	Error *e_rr
+);
+
 Bool Compiler_compileShaderSingle(
 	const Compiler *compiler,
 	EGfxBinaryType binaryType,
@@ -63,6 +80,7 @@ Bool Compiler_compileShaderSingle(
 	const ListSHEntryRuntime *runtimeEntries,
 	U16 runtimeEntryId,
 	U16 combinationId,
+	U16 vendorMask,
 	const ListCharString *includeDirs,
 	Bool enableLogging,
 	const Allocator *alloc

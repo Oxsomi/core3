@@ -135,26 +135,12 @@ extern "C" Bool Compiler_processSPIRV(
 	ESHExtension exts = ESHExtension_None;
 	ESHExtension2 exts2 = ESHExtension2_None;
 	SpvReflectShaderModule spvMod{};
-	Bool isRt = !!(toCompile->extensions & ESHExtension_RayQuery);
+	Bool isRtStage = false;
 
 	//Mesh/task shaders also need the >= 1.4 optimizer (SPV_EXT_mesh_shader).
 	//Detected from the execution model below.
 
 	Bool isMeshTask = false;
-
-	//Linalg (cooperative vectors) is compiled at vulkan1.3 (SPIR-V 1.6),
-	// so its storage buffers get the StorageBuffer class the matmul requires,
-	// so its optimizer must run at a matching (>= 1.6) environment.
-
-	ESHExtension linalg = (ESHExtension) (
-		ESHExtension_CoopVec | ESHExtension_CoopMat | ESHExtension_CoopFP8 | ESHExtension_CoopVecTraining
-	);
-
-	Bool isLinalg = !!(toCompile->extensions & linalg);
-
-	//Descriptor heaps (SPV_EXT_descriptor_heap) need SPIR-V 1.6 as well.
-
-	Bool isDescriptorHeap = !!(toCompile->extensions & ESHExtension_DescriptorHeap);
 
 	//Nothing in an unsafe experiment's module is validated (ESHExtension_UnsafeExperimentExecution), and capabilities
 	// oiSH has no extension for pass for a binary that uses unrecognized extensions (UnsafeExtensionExecution)
@@ -234,6 +220,17 @@ extern "C" Bool Compiler_processSPIRV(
 			exts = (ESHExtension) (exts | ext);
 
 		exts2 = (ESHExtension2) (exts2 | ext2);
+	}
+
+	//The one ShaderClockKHR capability covers both scopes, so a module that has it is held to the scopes it declares.
+	//A scope's helper only exists where the scope is declared; one declared by none leaves both to be refused below.
+
+	{
+		const ESHExtension2 clockScopes = (ESHExtension2)(ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice);
+		const ESHExtension2 declared = (ESHExtension2)(toCompile->extensions2 & clockScopes);
+
+		if((exts2 & clockScopes) && declared)
+			exts2 = (ESHExtension2)((exts2 &~ clockScopes) | declared);
 	}
 
 	if((toCompile->extensions & exts) != exts || (toCompile->extensions2 & exts2) != exts2)
@@ -403,7 +400,7 @@ extern "C" Bool Compiler_processSPIRV(
 			retError(clean, Error_invalidState(0, "Compiler_processSPIRV() intersection attribute wasn't found in SPIRV"));
 
 		if(searchPayload || searchIntersection)
-			isRt = true;
+			isRtStage = true;
 
 		if(stage == EGfxPipelineStage_Count)
 			retError(clean, Error_invalidState(
@@ -413,7 +410,7 @@ extern "C" Bool Compiler_processSPIRV(
 		Bool isStageRt = stage >= EGfxPipelineStage_RtStartExt && stage <= EGfxPipelineStage_RtEndExt;
 		Bool isGfx = !isStageRt && stage != EGfxPipelineStage_Compute;
 
-		isRt |= isStageRt;
+		isRtStage |= isStageRt;
 
 		//Reflect inputs & outputs
 
@@ -652,7 +649,13 @@ extern "C" Bool Compiler_processSPIRV(
 	//Strip debug and optimize
 
 	{
-		ESpirvVersion spvVer = Compiler_requiredSpirvVersion(isRt, isLinalg, isMeshTask, isDescriptorHeap);
+		//The optimizer runs at the version the module needs: what DXC compiled it at, or more when reflection found
+		// a raytracing or mesh stage that the compile settings didn't say.
+
+		const ESpirvVersion spvVer = Compiler_moduleSpirvVersion(
+			Compiler_requiredSpirvVersion(toCompile->extensions, isRtStage, isMeshTask), Buffer_readU32(*result, 4, NULL, NULL)
+		);
+
 		spvtools::Optimizer &optimizer =
 			spvVer == ESpirvVersion_1_6 ? optimizerLinalg : (spvVer == ESpirvVersion_1_4 ? optimizerRt : optimizerNoRt);
 
@@ -911,20 +914,9 @@ extern "C" Bool Compiler_linkSPIRV(
 	(void) compiler;
 	Bool s_uccess = true;
 
-	Bool isRt = stage >= EGfxPipelineStage_RtStartExt && stage <= EGfxPipelineStage_RtEndExt;
-
-	isRt |= !!(exts & ESHExtension_RayQuery);
-
-	//Cooperative vectors/matrix compile at vulkan1.3 (SPIR-V 1.6),
-	// so their optimizer/validator must match (mirrors Compiler_processSPIRV).
-	//1.6 is a superset of 1.4, so RT + coop is safe too.
-	Bool isLinalg =
-		!!(exts & (ESHExtension_CoopVec | ESHExtension_CoopMat | ESHExtension_CoopFP8 | ESHExtension_CoopVecTraining));
-
+	Bool isRtStage = stage >= EGfxPipelineStage_RtStartExt && stage <= EGfxPipelineStage_RtEndExt;
 	Bool isMeshTask = stage == EGfxPipelineStage_MeshExt || stage == EGfxPipelineStage_TaskExt;
-	Bool isDescriptorHeap = !!(exts & ESHExtension_DescriptorHeap);
-
-	ESpirvVersion spvVer = Compiler_requiredSpirvVersion(isRt, isLinalg, isMeshTask, isDescriptorHeap);
+	ESpirvVersion spvVer = Compiler_requiredSpirvVersion(exts, isRtStage, isMeshTask);
 	spv_target_env env = SPV_ENV_UNIVERSAL_1_3;
 
 	//Link (or just use the already linked binary)
@@ -954,19 +946,8 @@ extern "C" Bool Compiler_linkSPIRV(
 		linkedBinPtr = alignedBin.data();
 	}
 
-	//A library compiled for one of its entries (a mesh one at SPIR-V 1.4) holds the others at that version too, so the
-	//module's own version is the floor of the optimizer's, whatever the entry being linked needs.
-
-	if (linkedBinSiz > 1) {
-
-		const U32 minor = (linkedBinPtr[1] >> 8) & 0xFF;
-
-		if (minor >= 6)
-			spvVer = ESpirvVersion_1_6;
-
-		else if (minor >= 4 && spvVer != ESpirvVersion_1_6)
-			spvVer = ESpirvVersion_1_4;
-	}
+	if(linkedBinSiz > 1)
+		spvVer = Compiler_moduleSpirvVersion(spvVer, linkedBinPtr[1]);
 
 	env =
 		spvVer == ESpirvVersion_1_6 ? SPV_ENV_UNIVERSAL_1_6 :
@@ -1076,6 +1057,13 @@ extern "C" Bool Compiler_linkSPIRV(
 		//Remove dead code and resolve branches generated by spec constants or entrypoint strip
 
 		opt.RegisterPerformancePasses();
+
+		//DXC declares the capabilities of the whole module, which a row's specialized code may no longer use.
+		//Trimming them lets Compiler_processSPIRV demote the extensions they stood for.
+		//The pass assumes a valid module, so an unsafe experiment's keeps what DXC declared.
+
+		if(!(exts & ESHExtension_UnsafeExperimentExecution))
+			opt.RegisterPass(spvtools::CreateTrimCapabilitiesPass());
 
 		//An unsafe experiment's module is not validated here either (see Compiler_processSPIRV)
 

@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -19,12 +19,13 @@
 */
 
 #include "resource_bindings.hlsli"
+#include "@camera.hlsli"
 
 [shader("compute")]
-[numthreads(256, 1, 1)]
+[numthreads(4, 1, 1)]
 void main(U32 i : SV_DispatchThreadID) {
 
-	if(i >= 2)			//As a test, we always draw 2 objects from the same buffer
+	if(i >= 2)          //As a test, we always draw 2 objects from the same buffer
 		return;
 
 	//View projection matrices
@@ -44,25 +45,28 @@ void main(U32 i : SV_DispatchThreadID) {
 				U32x3 dims;
 				texture2DUniform(readSwapchain).GetDimensions(0, dims.x, dims.y, dims.z);
 
-				aspect = (float)dims.x / dims.y;
+				aspect = (float) dims.x / dims.y;
 			}
 		}
 
 		U32 orientation = _bindings.orientation;
 
 		F32x4x4 v = F32x4x4_lookAt(camPos, 0.xxx, F32x3(0, 1, 0));
-		v = mul(v, F32x4x4_rotateZ(orientation * F32_degToRad));
+		v = mul(v, F32x4x4_rotateZ(orientation * F32_DEG_TO_RAD));
 
-		F32x4x4 p = F32x4x4_perspective(120 * F32_degToRad, aspect, 0.1, 100);
+		F32x4x4 p = F32x4x4_perspective(120 * F32_DEG_TO_RAD, aspect, 0.1, 100);
 
 		ViewProjMatrices vp;
 		vp.view = v;
 		vp.proj = p;
 		vp.viewProj = mul(v, p);
 
-		vp.viewInv = inverseSlow(vp.view);
-		vp.projInv = inverseSlow(vp.proj);
-		vp.viewProjInv = inverseSlow(vp.viewProj);
+		//Zero where the inverse fails
+		vp.viewInv = vp.projInv = vp.viewProjInv = (F32x4x4) 0;
+
+		F32x4x4_inverse(vp.view, vp.viewInv);
+		F32x4x4_inverse(vp.proj, vp.projInv);
+		F32x4x4_inverse(vp.viewProj, vp.viewProjInv);
 
 		U32 viewProjMatRW = _bindings.viewProjMatricesRW;
 		setAtUniform<ViewProjMatrices>(viewProjMatRW, 0, vp);

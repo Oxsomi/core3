@@ -200,6 +200,14 @@ Bool DX_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 		&sizes
 	);
 
+	//One scratch buffer serves both, since the same object does the full build and every refit after it; the update
+	// size is not required to be the smaller of the two, so neither is assumed.
+
+	const U64 scratchSize = tlas->base.flags & ERTASBuildFlags_AllowUpdate ?
+		U64_max(sizes.ScratchDataSizeInBytes, sizes.UpdateScratchDataSizeInBytes) : sizes.ScratchDataSizeInBytes;
+
+	gotoIfError3(clean, RTAS_checkBuildSizes(tlas->base.device, sizes.ResultDataMaxSizeInBytes, scratchSize, e_rr));
+
 	//Allocate scratch and final buffer
 
 	gotoIfError3(clean, GraphicsDeviceRef_createBuffer(
@@ -228,11 +236,7 @@ Bool DX_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 		EGraphicsResourceFlag_None,
 		NULL,
 		&tmp,
-		//One scratch buffer serves both, since the same object now does the full build and every refit after
-		// it; the update size is not required to be the smaller of the two, so neither is assumed.
-
-		tlas->base.flags & ERTASBuildFlags_AllowUpdate ?
-			U64_max(sizes.ScratchDataSizeInBytes, sizes.UpdateScratchDataSizeInBytes) : sizes.ScratchDataSizeInBytes,
+		scratchSize,
 		&tlas->base.tempScratchBuffer,
 		e_rr
 	));

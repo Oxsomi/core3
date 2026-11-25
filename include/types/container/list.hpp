@@ -160,6 +160,10 @@ namespace oxc {
 			return oxc::c::Name##_createUninitialized(len, &a, result, e);                                              \
 		}                                                                                                               \
 																														\
+		static void protectDbg(const oxc::c::Name &l, const oxc::c::Allocator &a, oxc::c::EGuardAccess access) {        \
+			oxc::c::Name##_protectDbg(l, &a, access);                                                                   \
+		}                                                                                                               \
+																														\
 		static oxc::c::Bool clear(oxc::c::Name &l) { return oxc::c::Name##_clear(&l, nullptr); }                        \
 		static void freeList(oxc::c::Name &l, const oxc::c::Allocator &a) { FreeFunc; }                                 \
 	};
@@ -345,6 +349,9 @@ namespace oxc {
 		}
 
 		void clear() noexcept { Traits::clear(list); }
+
+		//See GenericList_protectDbg
+		void protectDbg(c::EGuardAccess access) const noexcept { Traits::protectDbg(list, alloc, access); }
 
 		//Comparison
 

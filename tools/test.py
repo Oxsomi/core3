@@ -40,6 +40,7 @@ SHA256_HELLO = "64EC88CA00B268E5BA1A35678A1B5316D212F4F366B2477232534A8AECA37F3C
 CRC32C_HELLO = "72B51F78"                                                          # CRC32C("Hello world")
 F32_ONE_HALF = "0x3fc00000"                                                        # IEEE-754 of 1.5
 HEADLESS_GPU = "headless / no driver"                                              # the CLI's marker for a graphics build running without a driver/ICD
+NO_GPU       = (HEADLESS_GPU, "no graphics devices to show", "No graphics devices found")  # what devices gpu prints with no GPU to list
 AES_KEY      = "CD00324F4CBAAE3467924E0578012F155A8F573AA066652DDDB8C2E1F76AF7FE"
 
 passed = 0
@@ -369,13 +370,16 @@ def main():
 		run(exe, ["info", "license"], contains=["Oxsomi"])
 		run(exe, ["info", "about"], contains=["OxC3"])
 		run(exe, ["devices", "cpu"], contains=["CPU:", "Cores"])
-		# devices all dumps CPU + GPU + audio.
-		# Live VRAM needs a created device (deferred prebuilt binary),
-		# but the command degrades gracefully ("Memory in use: unavailable") and still succeeds.
-		# Without a driver/ICD (headless CI) there is no GPU list either, just the CLI's headless marker,
-		# so the GPU expectation only applies when that marker is absent.
-		_, all_out = call(exe, ["devices", "all"])
-		gpu_expect = [] if HEADLESS_GPU in all_out else ["graphics devices"]
+		# devices gpu names the APIs of every GPU it lists. Without one (headless CI, a build without graphics, a
+		# machine without a GPU) it says so and still succeeds, so the GPU expectations only apply when it lists one.
+		# --measure times every GPU, which needs the shader compiler as well; without it the listing still succeeds.
+		_, gpu_list = call(exe, ["devices", "gpu"])
+		gpu_expect = [] if any(m in gpu_list for m in NO_GPU) else ["APIs:"]
+		run(exe, ["devices", "gpu"], contains=gpu_expect)
+		run(exe, ["devices", "gpu", "--verbose"], contains=gpu_expect + (["Max buffer size:"] if gpu_expect else []))
+		measures = gpu_expect and available(exe, "profile", "gpu_fixedpoint")
+		run(exe, ["devices", "gpu", "--measure"], contains=["F32 FMA:", "Read bandwidth:"] if measures else gpu_expect)
+		# devices all dumps the CPU, the GPUs as devices gpu --verbose lists them, and audio.
 		run(exe, ["devices", "all"], contains=["CPU:"] + gpu_expect)
 
 		# ---- help (categories, operations-in-category, one operation, one format) -----------------
@@ -418,7 +422,7 @@ def main():
 			run(exe, ["shader", "compile", "-input", sh, "-output", p("s.oiSH")], contains=["success"])
 			soiSH = p("s.oiSH.spv.oiSH")
 			run(exe, ["shader", "entrypoints", "-input", soiSH], contains=["entrypoint", "main"])
-			run(exe, ["shader", "feature_set", "-input", soiSH], contains=["shader model"])
+			run(exe, ["shader", "feature_set", "-input", soiSH], contains=["shader model", "SPIR-V version 1.3"])
 			run(exe, ["shader", "includes", "-input", soiSH], contains=["include"])
 			# reflect: strips binaries -> reflection-only oiSH (round-trips back through entrypoints)
 			run(exe, ["shader", "reflect", "-input", sh, "-output", p("sr.oiSH")], contains=["reflection-only"])
@@ -452,6 +456,33 @@ def main():
 			# create passes on a real GPU (creates + destroys each device) and on headless CI (no interface/driver ->
 			# nothing to create, still success); a genuine device-create failure on a machine that HAS a GPU still fails.
 			run(exe, ["graphics", "create"])
+
+			# The GPU profiles need the shader compiler as well, and a device to time. Device 0 alone keeps them short;
+			# headless they report there is nothing to profile, which is a skip rather than a pass.
+			gpu_profs = [
+				("gpu_f32vf16", "FLOPS"),
+				("gpu_f64vf32", "FLOPS"),
+				("gpu_fixedpoint", "conversions/s"),
+				("gpu_raytri", "tests/s"),
+				("gpu_rayquery", "rays/s"),
+				("gpu_overhead", "dispatches/s"),
+				("gpu_int", "OPS"),
+				("gpu_atomics", "additions/s"),
+				("gpu_texture", "texels/s"),
+				("gpu_bandwidth", "B/s"),
+				("gpu_sharedmem", "B/s"),
+				("gpu_transfer", "B/s"),
+				("gpu_pipeline", "ms median"),
+				("gpu_rtpipeline", "ray tracing pipeline"),
+				("gpu_raster", "samples/s")
+			]
+			if not available(exe, "profile", "gpu_fixedpoint"):
+				skip("profile gpu_*", "needs graphics and the shader compiler")
+			elif HEADLESS_GPU in gpu_out and "device" not in gpu_out:
+				skip("profile gpu_*", "no driver (headless CI)")
+			else:
+				for name, unit in gpu_profs:
+					run(exe, ["profile", name, "-entry", "0"], contains=[unit])
 		else:
 			skip("graphics", "graphics not in this build")
 

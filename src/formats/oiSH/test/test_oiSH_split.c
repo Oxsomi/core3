@@ -267,10 +267,15 @@ void Test_SHFileSplitDropsUnboundRegisters(Test *t) {
 	SHFile sh = (SHFile) { 0 }, spv = (SHFile) { 0 }, dxil = (SHFile) { 0 };
 	Test_assert(t, "merged input", Test_SHSplitMakeMerged(t, &sh));
 
-	Test_assert(t, "3 registers before", sh.binaries.ptr[0].registers.length == 3);
+	Test_assert(t, "3 registers before", sh.binaries.length == 1 && sh.binaries.ptr[0].registers.length == 3);
 
 	Test_assert(t, "split spv",  SHFile_split(&sh, EGfxBinaryType_SPIRV, t->alloc, &spv,  &t->err));
 	Test_assert(t, "split dxil", SHFile_split(&sh, EGfxBinaryType_DXIL,  t->alloc, &dxil, &t->err));
+
+	if (sh.binaries.length != 1 || spv.binaries.length != 1 || dxil.binaries.length != 1) {
+		Test_assert(t, "one binary each", false);
+		goto clean;
+	}
 
 	const SHBinaryInfo *spvBin = &spv.binaries.ptr[0], *dxilBin = &dxil.binaries.ptr[0];
 
@@ -301,10 +306,10 @@ void Test_SHFileSplitDropsUnboundRegisters(Test *t) {
 
 	//The hash goes along with it, since a copy has to keep answering for the same register
 
-	Test_assert(t, "shared register hash kept",
-		before && Test_SHSplitFindRegister(spvBin, &sharedName)->hash == before->hash
-	);
+	const SHRegisterRuntime *spvShared = Test_SHSplitFindRegister(spvBin, &sharedName);
+	Test_assert(t, "shared register hash kept", before && spvShared && spvShared->hash == before->hash);
 
+clean:
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&spv, t->alloc);
 	SHFile_free(&dxil, t->alloc);
@@ -389,11 +394,16 @@ void Test_SHFileSplitKeepsSpirvPushConstant(Test *t) {
 	Test_assert(t, "split spv",  SHFile_split(&sh, EGfxBinaryType_SPIRV, t->alloc, &spv,  &t->err));
 	Test_assert(t, "split dxil", SHFile_split(&sh, EGfxBinaryType_DXIL,  t->alloc, &dxil, &t->err));
 
-	Test_assert(t, "spv keeps push constants", Test_SHSplitHasRegisterNamed(&spv.binaries.ptr[0], "constants"));
-	Test_assert(t, "spv drops $Globals",      !Test_SHSplitHasRegisterNamed(&spv.binaries.ptr[0], "$Globals"));
+	Test_assert(t, "one binary each", spv.binaries.length == 1 && dxil.binaries.length == 1);
 
-	Test_assert(t, "dxil keeps $Globals",      Test_SHSplitHasRegisterNamed(&dxil.binaries.ptr[0], "$Globals"));
-	Test_assert(t, "dxil drops push constants", !Test_SHSplitHasRegisterNamed(&dxil.binaries.ptr[0], "constants"));
+	if (spv.binaries.length == 1 && dxil.binaries.length == 1) {
+
+		Test_assert(t, "spv keeps push constants", Test_SHSplitHasRegisterNamed(&spv.binaries.ptr[0], "constants"));
+		Test_assert(t, "spv drops $Globals",      !Test_SHSplitHasRegisterNamed(&spv.binaries.ptr[0], "$Globals"));
+
+		Test_assert(t, "dxil keeps $Globals",      Test_SHSplitHasRegisterNamed(&dxil.binaries.ptr[0], "$Globals"));
+		Test_assert(t, "dxil drops push constants", !Test_SHSplitHasRegisterNamed(&dxil.binaries.ptr[0], "constants"));
+	}
 
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&spv, t->alloc);
@@ -467,6 +477,9 @@ void Test_SHFileSplitCombineRoundTrip(Test *t) {
 	Test_assert(t, "one binary", out.binaries.length == 1);
 	Test_assert(t, "one entry",  out.entries.length  == 1);
 
+	if (sh.binaries.length != 1 || out.binaries.length != 1)
+		goto clean;
+
 	const SHBinaryInfo *before = &sh.binaries.ptr[0], *after = &out.binaries.ptr[0];
 
 	Test_assert(t, "SPIRV back",
@@ -497,6 +510,7 @@ void Test_SHFileSplitCombineRoundTrip(Test *t) {
 	Test_assert(t, "dormant back",        after->dormantExtensions == before->dormantExtensions);
 	Test_assert(t, "vendorMask back",     after->vendorMask == before->vendorMask);
 
+clean:
 	SHFile_free(&sh, t->alloc);
 	SHFile_free(&spv, t->alloc);
 	SHFile_free(&dxil, t->alloc);

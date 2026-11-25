@@ -85,9 +85,11 @@ on:
         type: string
         required: false
         default: default
-      # Asks the graphics suite to create its instance and device with the API's own validation on.
+      # Asks the graphics suite to create its instance and device with the API's own validation on, and to name each
+      # module it enters. Only a Debug build asks the api for its layer, so this skips the Release builds.
       # Off by default because the debug layers cost real run time; on where a configuration is being
       # diagnosed, since a crash the process cannot report is only ever described from outside it.
+      # Linux installs the Khronos layer for it (needs vulkan_icd), Windows the D3D12 debug layer.
       graphics_validation:
         type: boolean
         required: false
@@ -98,6 +100,12 @@ on:
       # Sets the sanitizer runtime options for a job whose build_flags turn on -asan/-ubsan.
       # A reusable workflow doesn't inherit env from its caller, so the caller can't set these itself.
       sanitizers:
+        type: boolean
+        required: false
+        default: false
+      # Runs the Debug build and its tests with OXC3_GUARD_ALLOC=1 and skips the Release builds,
+      # which have no guard mode. For Windows ARM64, where no sanitizer runs, and Linux, whose mprotect pages only it reaches.
+      guard_alloc:
         type: boolean
         required: false
         default: false
@@ -218,6 +226,18 @@ jobs:
         if: inputs.os != 'steamos' && runner.os != 'Linux'
         uses: turtlebrowser/get-conan@e41c1e039be765c0ed9d9d38cc2a287566e1d8b3 # = main on 2026-10-02 (unchanged since its last commit, 2023-02-28)
 
+      # The tree needs CMake 4.0 and an image's own CMake (or the SteamOS container's) may be older, so every job gets the
+      # PyPI wheel's binary (pip is already there for conan) ahead of the one on PATH, pinned like Ninja above: 4.0.3 is the
+      # newest 4.0 release on PyPI. --target is exempt from PEP 668, so no --break-system-packages, and the binary is run from
+      # the wheel's data directory rather than through its python entry point, which sits on PATH only when the interpreter's
+      # scripts directory is.
+      - name: Install CMake
+        shell: bash
+        run: |
+          ${{ inputs.python_cmd }} -m pip install --target "$RUNNER_TEMP/cmake-pip" "cmake==4.0.3"
+          echo "$RUNNER_TEMP/cmake-pip/cmake/data/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cmake-pip/cmake/data/bin/cmake" --version
+
       # ── Host platform deps ─────────────────────────────────────────────────
       # Needed by every build that produces host binaries, including the android job's OxC3_package.
       # wayland-protocols supplies the protocol xml that packages/xdg_shell and packages/xdg_decoration used to
@@ -272,16 +292,16 @@ jobs:
           VK_DRIVER_FILES="$icd" vulkaninfo --summary \
             || echo "vulkaninfo failed; the graphics suite will report what it found"
 
-      # The Khronos validation layer, pinned near the header version conanfile.py pins (vulkan_headers is
-      # 1.4.367 today; the LunarG tarball stays at 1.4.363.0 because LunarG has published nothing newer).
+      # The Khronos validation layer, pinned near the Vulkan headers version the conan recipe pins (1.4.367 today;
+      # the LunarG tarball stays at 1.4.363.0 because LunarG has published nothing newer). Bump both together.
       # Ubuntu's vulkan-validationlayers package is far too old and an old layer silently weakens validation.
       # Khronos only publishes Android prebuilts, so the layer comes out of the LunarG SDK tarball; only the two
       # layer files are extracted, the rest of the SDK stays untouched.
-      # The graphics suite enables the layer by name in debug builds and counts every message it reports;
-      # a single validation error or warning turns the run red, which is the entire point of installing this.
+      # Only a job with graphics_validation installs it: its Debug suite enables the layer by name and a single
+      # validation error or warning fails the run.
       # arm64 has no LunarG tarball, so this stays x64 only until the layer is built from source there.
       - name: Install Vulkan validation layer (lavapipe)
-        if: inputs.vulkan_icd && runner.os == 'Linux' && runner.arch == 'X64'
+        if: inputs.vulkan_icd && inputs.graphics_validation && runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           VVL_VERSION=1.4.363.0
           curl -fL -o vvl.tar.xz "https://sdk.lunarg.com/sdk/download/${VVL_VERSION}/linux/vulkansdk-linux-x86_64-${VVL_VERSION}.tar.xz" \
@@ -373,7 +393,9 @@ jobs:
           # 16 groups (~11 GB) on edits that cannot alter a single dependency package id.
           # The profiles are in because they pin compiler versions: bumping one changes every package id, which
           # would otherwise hit an unchanged key, find nothing useful, rebuild, and never save.
-          key: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
+          # The sanitizers package only reaches a sanitized build (see SHARED_RECIPES),
+          # so only the sanitizer jobs key on it and an edit to it leaves every other group's entry alone.
+          key: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-${{ inputs.sanitizers && hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') || hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**', '!packages/sanitizers/**') }}
           restore-keys: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-
 
       # emsdk pinned rather than 'latest': docs/bug_wasm64_o3_constfold.md records an LLVM wasm64 -O3
@@ -506,11 +528,13 @@ jobs:
       # A cross job that also ran these would pay for three native builds nothing looks at,
       # and could go red on a host failure that says nothing about the target it exists to test.
 
-      # packages/agility_sdk ships the preview Agility SDK, whose D3D12Core.dll is internally named
-      # D3D12CoreRequireDevMode.dll and exports only D3D12SDKVersion 722.
-      # Without Developer Mode CreateDeviceFactory fails for every version dx_instance.c tries, so
-      # GraphicsInstance_create gives up before enumerating a single adapter and the graphics suite skips.
-      # With it, the runner's Microsoft Basic Render Driver shows up and binds the WARP we already deploy next
+      # The Agility SDK package ships two Agility cores: the preview one in D3D12/, whose D3D12Core.dll is internally
+      # named D3D12CoreRequireDevMode.dll and exports only D3D12SDKVersion 722, and the stable 620 one in D3D12_stable/.
+      # The preview core only loads with Developer Mode. Without it the D3D12 instance falls back to the stable core, which
+      # leaves the preview only features (SM6.10, so the cooperative vectors and matrices) unreported.
+      # Developer Mode is enabled so the preview core is the one the main suite exercises.
+      # OxC3_graphics_interface_test_stable_core then covers the stable core.
+      # Either way the runner's Microsoft Basic Render Driver shows up and binds the WARP we already deploy next
       # to the executables, which meets every D3D12 requirement OxC3 asks for.
 
       # CMakeLists links ASan's dynamic runtime on clang-cl (a static one can't be shared with the shader
@@ -524,6 +548,8 @@ jobs:
       # i.e. the LLVM bundled inside the VS install, NOT whatever clang-cl happens to be on PATH (the runners
       # also carry a standalone LLVM under C:\Program Files\LLVM at a different major version). So resolve the
       # VS copy via vswhere and only fall back to PATH if there is no VS LLVM at all.
+      # Within that LLVM the runtime is the version clang-cl reports, since an older version's directory can stay
+      # beside it after an update (see the sanitizer runtime lookup of the build options).
 
       - name: Add the clang sanitizer runtime to PATH
         if: inputs.sanitizers && runner.os == 'Windows'
@@ -555,12 +581,13 @@ jobs:
 
           if (-not $clangDir) { throw "No clang-cl found, neither in the VS install nor on PATH" }
 
-          $runtime = Get-ChildItem (Join-Path $clangDir "..\lib\clang") -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object { Join-Path $_.FullName "lib\windows" } |
-            Where-Object { Test-Path $_ } |
-            Select-Object -First 1
+          $banner = & (Join-Path $clangDir "clang-cl.exe") --version | Select-Object -First 1
 
-          if (-not $runtime) { throw "No clang sanitizer runtime directory found next to $clangDir" }
+          if ($banner -notmatch 'clang version ([0-9]+)') { throw "Can't read the version of $clangDir\clang-cl.exe: $banner" }
+
+          $runtime = [IO.Path]::GetFullPath((Join-Path $clangDir "..\lib\clang\$($Matches[1])\lib\windows"))
+
+          if (-not (Test-Path $runtime)) { throw "No clang sanitizer runtime directory at $runtime" }
 
           # Logged so a future mismatch is visible in the run rather than only as a startup failure.
           Write-Host "Compiler dir      : $clangDir"
@@ -595,7 +622,7 @@ jobs:
 
           Write-Host "Graphics Tools now: $((Get-WindowsCapability -Online -Name $cap.Name).State)"
 
-      - name: Enable Developer Mode (the preview Agility SDK requires it)
+      - name: Enable Developer Mode (to load the preview Agility core)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -610,14 +637,16 @@ jobs:
 
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
+        env:
+          OXC3_GUARD_ALLOC: ${{ inputs.guard_alloc && '1' || '' }}
         run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
 
       - name: Build Release
-        if: inputs.os != 'android' && inputs.os != 'web'
+        if: inputs.os != 'android' && inputs.os != 'web' && !inputs.guard_alloc && !inputs.graphics_validation
         run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
 
       - name: Build Release (SIMD fallback)
-        if: inputs.os != 'android' && inputs.os != 'web'
+        if: inputs.os != 'android' && inputs.os != 'web' && !inputs.guard_alloc && !inputs.graphics_validation
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
@@ -689,6 +718,10 @@ jobs:
         shell: bash
         run: |
           conan remove "*" --lru=4w -c || true
+          # Every conan create above re-exports its recipe, which makes it the latest, so the older revisions are dead weight.
+          # Without this a saved cache holds each superseded dxc as well as the current one.
+          conan remove "*#!latest" -c || true
+          conan remove "*#latest:*#!latest" -c || true
           # rm -rf ~/.conan2/p/b/*/b only caught build folders.
           # The dxc source clone under ~/.conan2/p/<recipe>/s is another ~292 MB per recipe revision and rode
           # along in every save; conan's own command clears source, build, download and temp together.

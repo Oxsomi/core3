@@ -21,6 +21,7 @@
 //types/container/buffer_encrypt.c
 
 #include "types/base/error.h"
+#include "types/base/atomic.h"
 #include "types/container/buffer_encrypt.h"
 #include "types/container/buffer.h"
 #include "types/container/host_crypto.h"
@@ -1349,7 +1350,43 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 	}
 }
 
-Bool Buffer_aesExpertCreate(
+static AtomicI64 Buffer_aesStateValue = { 0 };
+
+//A kernel with a wrong result (an emulated CPU is the usual cause) writes unreadable data or accepts a forged tag.
+//The known answer test runs once on first use, so a process that never encrypts never pays for it.
+//No lock: racing first callers each run it and the first result wins, and only an untested state is replaced.
+
+Bool Buffer_aesEnabled() {
+
+	I64 state = AtomicI64_load(&Buffer_aesStateValue);
+
+	if (state == EBufferAesState_Untested) {
+
+		const I64 result = Buffer_aesSelfTest() ? EBufferAesState_Passed : EBufferAesState_Failed;
+		state = AtomicI64_cmpStore(&Buffer_aesStateValue, EBufferAesState_Untested, result);
+
+		if(state == EBufferAesState_Untested)
+			state = result;
+	}
+
+	return state == EBufferAesState_Passed;
+}
+
+void Buffer_aesSetEnabled(Bool enabled) {
+	AtomicI64_store(&Buffer_aesStateValue, enabled ? EBufferAesState_Passed : EBufferAesState_Failed);
+}
+
+EBufferAesState Buffer_aesState() {
+	return (EBufferAesState) AtomicI64_load(&Buffer_aesStateValue);
+}
+
+void Buffer_aesResetState() {
+	AtomicI64_store(&Buffer_aesStateValue, EBufferAesState_Untested);
+}
+
+//Buffer_aesExpertCreate without the enabled check, which the known answer test can't pass since it runs inside it.
+
+static Bool Buffer_aesExpertCreateInternal(
 	I32x4 iv,
 	EBufferEncryptionType type,
 	AESEncryptionKey key,
@@ -1497,6 +1534,35 @@ clean:
 	return s_uccess;
 }
 
+Bool Buffer_aesExpertCreate(
+	I32x4 iv,
+	EBufferEncryptionType type,
+	AESEncryptionKey key,
+	I64 streamSizeHint,
+	U64 oneTimeHint,
+	U8 use256Or512Override,
+	U8 *restrict blockSizeMax,
+	U8 *restrict use256Or512,
+	AESEncryptionContext *restrict ctx,
+	Error *restrict e_rr
+) {
+
+	Bool s_uccess = true;
+
+	if(!Buffer_aesEnabled())
+		retError(clean, Error_unsupportedOperation(
+			0, "Buffer_aesExpertCreate() AES is disabled, its known answer test failed"
+		));
+
+	gotoIfError3(clean, Buffer_aesExpertCreateInternal(
+		iv, type, key, streamSizeHint, oneTimeHint, use256Or512Override, blockSizeMax, use256Or512, ctx, e_rr
+	));
+
+clean:
+	Buffer_clearAllSecure(Buffer_createRef(&key, sizeof(key)));        //The caller's key arrives as a copy on our stack
+	return s_uccess;
+}
+
 static inline Bool AESEncryptionContext_create(
 	const BufferEncrypt *restrict encrypt,
 	AESEncryptionContext *restrict ctx,
@@ -1566,7 +1632,7 @@ static inline Bool AESEncryptionContext_create(
 			0, "AESEncryptionContext_create()::target + additional data is limited to 63-bit"
 		));
 
-	gotoIfError3(clean, Buffer_aesExpertCreate(
+	gotoIfError3(clean, Buffer_aesExpertCreateInternal(
 		*encrypt->constDecrypt.iv,
 		encrypt->type,
 		key,
@@ -2228,6 +2294,13 @@ Bool Buffer_encryptAdvanced(const BufferEncrypt *restrict encrypt, Error *restri
 
 	Bool s_uccess = true;
 
+	//Checked before anything is generated, since the web target can hand the GCM to the host instead.
+
+	if(!Buffer_aesEnabled())
+		retError(clean, Error_unsupportedOperation(
+			0, "Buffer_encryptAdvanced() AES is disabled, its known answer test failed"
+		));
+
 	if(!encrypt)
 		retError(clean, Error_nullPointer(0, "Buffer_encryptAdvanced()::encrypt must be non zero"));
 
@@ -2302,6 +2375,11 @@ Bool Buffer_decryptAdvanced(const BufferEncrypt *restrict decrypt, Error *restri
 
 	Bool s_uccess = true;
 
+	if(!Buffer_aesEnabled())
+		retError(clean, Error_unsupportedOperation(
+			0, "Buffer_decryptAdvanced() AES is disabled, its known answer test failed"
+		));
+
 	if (!decrypt)
 		retError(clean, Error_nullPointer(0, "Buffer_decryptAdvanced()::decrypt must be non zero"));
 
@@ -2312,4 +2390,236 @@ Bool Buffer_decryptAdvanced(const BufferEncrypt *restrict decrypt, Error *restri
 
 clean:
 	return s_uccess;
+}
+
+//The short vectors: test cases 4 (AES128) and 16 (AES256) of the GCM specification (McGrew and Viega).
+//AES128 takes the first half of the key, which AES256 repeats.
+//Neither the additional data nor the data ends on a block, so both tail paths are checked.
+
+static const U8 Buffer_aesSelfTestKey[32] = {
+	0xFE, 0xFF, 0xE9, 0x92, 0x86, 0x65, 0x73, 0x1C, 0x6D, 0x6A, 0x8F, 0x94, 0x67, 0x30, 0x83, 0x08,
+	0xFE, 0xFF, 0xE9, 0x92, 0x86, 0x65, 0x73, 0x1C, 0x6D, 0x6A, 0x8F, 0x94, 0x67, 0x30, 0x83, 0x08
+};
+
+static const U8 Buffer_aesSelfTestIv[12] = {
+	0xCA, 0xFE, 0xBA, 0xBE, 0xFA, 0xCE, 0xDB, 0xAD, 0xDE, 0xCA, 0xF8, 0x88
+};
+
+static const U8 Buffer_aesSelfTestAad[20] = {
+	0xFE, 0xED, 0xFA, 0xCE, 0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED, 0xFA, 0xCE, 0xDE, 0xAD, 0xBE, 0xEF,
+	0xAB, 0xAD, 0xDA, 0xD2
+};
+
+static const U8 Buffer_aesSelfTestPlain[60] = {
+	0xD9, 0x31, 0x32, 0x25, 0xF8, 0x84, 0x06, 0xE5, 0xA5, 0x59, 0x09, 0xC5, 0xAF, 0xF5, 0x26, 0x9A,
+	0x86, 0xA7, 0xA9, 0x53, 0x15, 0x34, 0xF7, 0xDA, 0x2E, 0x4C, 0x30, 0x3D, 0x8A, 0x31, 0x8A, 0x72,
+	0x1C, 0x3C, 0x0C, 0x95, 0x95, 0x68, 0x09, 0x53, 0x2F, 0xCF, 0x0E, 0x24, 0x49, 0xA6, 0xB5, 0x25,
+	0xB1, 0x6A, 0xED, 0xF5, 0xAA, 0x0D, 0xE6, 0x57, 0xBA, 0x63, 0x7B, 0x39
+};
+
+static const U8 Buffer_aesSelfTestCipher[EBufferEncryptionType_Count][60] = {
+
+	[EBufferEncryptionType_AES256GCM] = {
+		0x52, 0x2D, 0xC1, 0xF0, 0x99, 0x56, 0x7D, 0x07, 0xF4, 0x7F, 0x37, 0xA3, 0x2A, 0x84, 0x42, 0x7D,
+		0x64, 0x3A, 0x8C, 0xDC, 0xBF, 0xE5, 0xC0, 0xC9, 0x75, 0x98, 0xA2, 0xBD, 0x25, 0x55, 0xD1, 0xAA,
+		0x8C, 0xB0, 0x8E, 0x48, 0x59, 0x0D, 0xBB, 0x3D, 0xA7, 0xB0, 0x8B, 0x10, 0x56, 0x82, 0x88, 0x38,
+		0xC5, 0xF6, 0x1E, 0x63, 0x93, 0xBA, 0x7A, 0x0A, 0xBC, 0xC9, 0xF6, 0x62
+	},
+
+	[EBufferEncryptionType_AES128GCM] = {
+		0x42, 0x83, 0x1E, 0xC2, 0x21, 0x77, 0x74, 0x24, 0x4B, 0x72, 0x21, 0xB7, 0x84, 0xD0, 0xD4, 0x9C,
+		0xE3, 0xAA, 0x21, 0x2F, 0x2C, 0x02, 0xA4, 0xE0, 0x35, 0xC1, 0x7E, 0x23, 0x29, 0xAC, 0xA1, 0x2E,
+		0x21, 0xD5, 0x14, 0xB2, 0x54, 0x66, 0x93, 0x1C, 0x7D, 0x8F, 0x6A, 0x5A, 0xAC, 0x84, 0xAA, 0x05,
+		0x1B, 0xA3, 0x0B, 0x39, 0x6A, 0x0A, 0xAC, 0x97, 0x3D, 0x58, 0xE0, 0x91
+	}
+};
+
+static const U8 Buffer_aesSelfTestTag[EBufferEncryptionType_Count][16] = {
+
+	[EBufferEncryptionType_AES256GCM] = {
+		0x76, 0xFC, 0x6E, 0xCE, 0x0F, 0x4E, 0x17, 0x68, 0xCD, 0xDF, 0x88, 0x53, 0xBB, 0x2D, 0x55, 0x1B
+	},
+
+	[EBufferEncryptionType_AES128GCM] = {
+		0x5B, 0xC9, 0x4F, 0xBC, 0x32, 0x21, 0xA5, 0xDB, 0x94, 0xFA, 0xE9, 0x5A, 0xE7, 0x12, 0x1A, 0x47
+	}
+};
+
+//The long message reaches the batched kernels, which the short vectors are too short for.
+//Its data (47 blocks and a partial one) runs every batch size of a width,
+// and its additional data (31 and a partial) every hash batch.
+//The key is that of IEEE 802.1AE test 2.1.2, whose halves differ, so a key schedule reading the wrong half fails.
+//AES128 takes its first half.
+//The tags come from an independent AES-GCM implementation, over the bytes Buffer_aesSelfTestFill gives.
+
+#define AES_SELF_TEST_AAD_LENGTH 500
+#define AES_SELF_TEST_DATA_LENGTH 764
+
+static const U8 Buffer_aesSelfTestLongKey[32] = {
+	0xE3, 0xC0, 0x8A, 0x8F, 0x06, 0xC6, 0xE3, 0xAD, 0x95, 0xA7, 0x05, 0x57, 0xB2, 0x3F, 0x75, 0x48,
+	0x3C, 0xE3, 0x30, 0x21, 0xA9, 0xC7, 0x2B, 0x70, 0x25, 0x66, 0x62, 0x04, 0xC6, 0x9C, 0x0B, 0x72
+};
+
+static const U8 Buffer_aesSelfTestLongIv[12] = {
+	0x12, 0x15, 0x35, 0x24, 0xC0, 0x89, 0x5E, 0x81, 0xB2, 0xC2, 0x84, 0x65
+};
+
+static const U8 Buffer_aesSelfTestLongTag[EBufferEncryptionType_Count][16] = {
+
+	[EBufferEncryptionType_AES256GCM] = {
+		0xB4, 0xB0, 0xE9, 0x0C, 0x95, 0x34, 0x2B, 0xE2, 0xE8, 0x11, 0xCA, 0x2A, 0x9F, 0xCA, 0x01, 0x9A
+	},
+
+	[EBufferEncryptionType_AES128GCM] = {
+		0xF5, 0x19, 0x59, 0x4D, 0x1D, 0x01, 0x6A, 0xE6, 0x5A, 0xC5, 0xB2, 0x2E, 0xBE, 0xFF, 0x51, 0x69
+	}
+};
+
+//The top byte of each step of a linear congruential generator, so no block of the long message repeats another.
+
+static void Buffer_aesSelfTestFill(U8 *ptr, U64 length, U32 *seed) {
+	for (U64 i = 0; i < length; ++i) {
+		*seed = *seed * 1664525 + 1013904223;
+		ptr[i] = (U8) (*seed >> 24);
+	}
+}
+
+//Encrypts and decrypts plain in place through one kernel width and batch size hint.
+//The encryption has to give expectTag (and expectCipher when non NULL); recordCipher, when non NULL, receives the ciphertext.
+//The decryption has to refuse a tag with any one word changed, then accept the genuine one.
+//False when the width ran and got anything wrong; true when it matched or this CPU doesn't run the width.
+
+static Bool Buffer_aesSelfTestRun(
+	EBufferEncryptionType type,
+	AESEncryptionKey key,
+	I32x4 iv,
+	U8 width,
+	I8 blockSizeHint,
+	Buffer aad,
+	Buffer data,
+	Buffer plain,
+	const U8 *expectCipher,
+	U8 *recordCipher,
+	const U8 *expectTag
+) {
+
+	const U64 aadLen = Buffer_length(aad), dataLen = Buffer_length(data);
+	Buffer_memcpy(data, plain);
+
+	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
+	U8 blockSizeMax = 0, use256Or512 = 0;
+
+	if(!Buffer_aesExpertCreateInternal(
+		iv, type, key, blockSizeHint, 0, width, &blockSizeMax, &use256Or512, &ctx, NULL
+	))
+		return false;
+
+	if(use256Or512 != width)
+		return true;
+
+	if (
+		!Buffer_aesExpertUpdateAAD(&ctx, aad, blockSizeMax, use256Or512) ||
+		!Buffer_aesExpertEncUpdate(&ctx, data, 0, blockSizeMax, use256Or512)
+	)
+		return false;
+
+	Buffer_aesExpertFinalize(&ctx, aadLen, dataLen, I32x4_zero());
+
+	if (
+		!Buffer_eq(Buffer_createRefConst(&ctx.tag, sizeof(ctx.tag)), Buffer_createRefConst(expectTag, 16)) ||
+		(expectCipher && !Buffer_eq(data, Buffer_createRefConst(expectCipher, dataLen)))
+	)
+		return false;
+
+	if(recordCipher)
+		Buffer_memcpy(Buffer_createRef(recordCipher, dataLen), data);
+
+	//Each forgery finalizes a copy of the context, so a compare that only looks at part of the tag fails here.
+
+	I32x4 tag = I32x4_zero();
+	Buffer_memcpy(Buffer_createRef(&tag, sizeof(tag)), Buffer_createRefConst(expectTag, 16));
+
+	if (
+		!Buffer_aesExpertCreateInternal(
+			iv, type, key, blockSizeHint, 0, width, &blockSizeMax, &use256Or512, &ctx, NULL
+		) ||
+		!Buffer_aesExpertUpdateAAD(&ctx, aad, blockSizeMax, use256Or512) ||
+		!Buffer_aesExpertDecUpdate(&ctx, data, 0, blockSizeMax, use256Or512)
+	)
+		return false;
+
+	for (U8 i = 0; i < 4; ++i) {
+
+		AESEncryptionContext forged = ctx;
+		const I32x4 flip = I32x4_create4(i == 0, i == 1, i == 2, i == 3);
+
+		if(Buffer_aesExpertFinalize(&forged, aadLen, dataLen, I32x4_xor(tag, flip)))
+			return false;
+	}
+
+	if(!Buffer_aesExpertFinalize(&ctx, aadLen, dataLen, tag))
+		return false;
+
+	return Buffer_eq(data, plain);
+}
+
+Bool Buffer_aesSelfTest() {
+
+	//The short vectors run at -16, the largest batch each width allows.
+
+	static const U8 widths[] = { 0, 1, 3 };
+
+	//The first run records the ciphertext every later one has to give.
+	//Batch size 2 runs the batch 2 loop, which a larger batch leaves at most one pass of.
+
+	static const U8 longWidths[] = { 0, 0, 0, 1, 3 };
+	static const I8 longHints[] = { -1, -2, -16, -16, -16 };
+
+	alignas(16) U8 shortAad[32] = { 0 };
+	alignas(16) U8 aad[512] = { 0 };
+	alignas(16) U8 plain[768] = { 0 };
+	alignas(16) U8 data[768] = { 0 };
+	alignas(16) U8 cipher[768] = { 0 };
+
+	Buffer_memcpy(
+		Buffer_createRef(shortAad, sizeof(Buffer_aesSelfTestAad)),
+		Buffer_createRefConst(Buffer_aesSelfTestAad, sizeof(Buffer_aesSelfTestAad))
+	);
+
+	U32 seed = 1;
+	Buffer_aesSelfTestFill(aad, AES_SELF_TEST_AAD_LENGTH, &seed);
+	Buffer_aesSelfTestFill(plain, AES_SELF_TEST_DATA_LENGTH, &seed);
+
+	AESEncryptionKey key = (AESEncryptionKey) { 0 }, longKey = (AESEncryptionKey) { 0 };
+	I32x4 iv = I32x4_zero(), longIv = I32x4_zero();
+
+	Buffer_memcpy(Buffer_createRef(&key, sizeof(key)), Buffer_createRefConst(Buffer_aesSelfTestKey, 32));
+	Buffer_memcpy(Buffer_createRef(&iv, 12), Buffer_createRefConst(Buffer_aesSelfTestIv, 12));
+	Buffer_memcpy(Buffer_createRef(&longKey, sizeof(longKey)), Buffer_createRefConst(Buffer_aesSelfTestLongKey, 32));
+	Buffer_memcpy(Buffer_createRef(&longIv, 12), Buffer_createRefConst(Buffer_aesSelfTestLongIv, 12));
+
+	for (U8 type = 0; type < EBufferEncryptionType_Count; ++type) {
+
+		for (U8 i = 0; i < sizeof(widths) / sizeof(widths[0]); ++i)
+			if(!Buffer_aesSelfTestRun(
+				(EBufferEncryptionType) type, key, iv, widths[i], -16,
+				Buffer_createRef(shortAad, sizeof(Buffer_aesSelfTestAad)),
+				Buffer_createRef(data, sizeof(Buffer_aesSelfTestPlain)),
+				Buffer_createRefConst(Buffer_aesSelfTestPlain, sizeof(Buffer_aesSelfTestPlain)),
+				Buffer_aesSelfTestCipher[type], NULL, Buffer_aesSelfTestTag[type]
+			))
+				return false;
+
+		for (U8 i = 0; i < sizeof(longWidths) / sizeof(longWidths[0]); ++i)
+			if(!Buffer_aesSelfTestRun(
+				(EBufferEncryptionType) type, longKey, longIv, longWidths[i], longHints[i],
+				Buffer_createRef(aad, AES_SELF_TEST_AAD_LENGTH),
+				Buffer_createRef(data, AES_SELF_TEST_DATA_LENGTH),
+				Buffer_createRefConst(plain, AES_SELF_TEST_DATA_LENGTH),
+				i ? cipher : NULL, i ? NULL : cipher, Buffer_aesSelfTestLongTag[type]
+			))
+				return false;
+	}
+
+	return true;
 }

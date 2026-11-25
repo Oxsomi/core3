@@ -21,6 +21,7 @@
 //formats/oiSB/sb_combine.c
 
 #include "formats/oiSB/sb_file.h"
+#include "sb_internal.h"
 #include "formats/oiDL/dl_file.h"
 #include "formats/oiDL/dl_entry.h"
 #include "formats/oiDL/dl_load.h"

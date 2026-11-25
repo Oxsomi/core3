@@ -25,6 +25,7 @@
 #endif
 
 static inline F32x4 F32x4_fromI32x4(I32x4 a) { return vcvtq_f32_s32(a); }
+static inline F32x4 F32x4_fromI32x4Unsigned(I32x4 a) { return vcvtq_f32_u32(vreinterpretq_u32_s32(a)); }
 
 //Swizzles
 

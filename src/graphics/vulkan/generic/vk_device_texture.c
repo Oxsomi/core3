@@ -82,7 +82,7 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 	else allocRange = texture->base.resource.size;
 
-	device->pendingBytes += allocRange;
+	device->recordedBytes += allocRange;
 
 	gotoIfError3(clean, ListVkBufferImageCopy_resize(
 		&deviceExt->bufferImageCopyRanges,
@@ -463,7 +463,7 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 	if(!GraphicsDevice_isInFlight(device, pending) && RefPtr_inc(pending))
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
 
-	if (device->pendingBytes >= device->flushThreshold)
+	if (device->recordedBytes >= device->flushThreshold)
 		gotoIfError3(clean, VkGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 clean:

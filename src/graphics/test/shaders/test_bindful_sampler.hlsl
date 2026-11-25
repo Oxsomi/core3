@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 //A texture, a sampler and an output buffer in ONE bindful table: the sampler range lands in the separate
 // sampler root table on D3D12, a path no other test exercises.
 //Distinct register indices because t/s/u share one SPIRV binding namespace per space.

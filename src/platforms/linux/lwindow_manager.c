@@ -224,6 +224,7 @@ static inline Monitor LOutputInfo_toMonitor(const LOutputInfo *info) {
 	//Vertical: along Y.
 	//RGB order: R is at -1, G at 0, B at 1 (offset in that direction).
 	//BGR order: R is at 1, G at 0, B at -1.
+
 	I32x2 spR = I32x2_zero, spG = I32x2_zero, spB = I32x2_zero;
 
 	switch (info->subpixel) {
@@ -400,6 +401,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	//XDG edge values: NONE=0, TOP=1, BOTTOM=2, LEFT=4, RIGHT=8,
 	//                 TOP_LEFT=5, TOP_RIGHT=9, BOTTOM_LEFT=6, BOTTOM_RIGHT=10
 	//We pack them by a small local index (see LWindow_edgeIndex).
+
 	static const C8 *cursorNames[9] = {
 		"left_ptr",         //0: default / interior
 		"n-resize",         //1: top
@@ -496,17 +498,9 @@ clean:
 	return true;
 }
 
-//Pumps the compositor without waiting on it.
-//
-//wl_display_roundtrip, which this used to call, sends a sync request and BLOCKS until the compositor
-//replies. Called once per frame it puts a full client/server round trip on the critical path of every
-//frame, and because the frame loop times itself around this call the cost lands inside the frame time
-//rather than beside it. It is why a window that draws nothing still cost milliseconds.
-//
-//This is the pattern wl_display_prepare_read exists for. prepare_read claims the right to read the socket
-//and fails while this thread still has events queued, so the loop drains those first; the poll with a
-//zero timeout then asks whether anything is actually waiting, and only then is the socket read. Nothing
-//here waits on the compositor, and events that have arrived are still dispatched the same frame.
+//Pumps the compositor without waiting on it, since a blocking round trip lands inside the frame time.
+//wl_display_prepare_read fails while events are still queued, so those are dispatched first.
+//A zero timeout poll then decides whether the socket is read.
 
 void WindowManager_updateExt(WindowManager *manager) {
 

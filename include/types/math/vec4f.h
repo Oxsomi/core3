@@ -25,6 +25,7 @@
 #include "types/base/mathf.h"
 #include "types/math/vec4.h"
 #include "types/math/type_cast.h"
+#include "types/base/sin_cos_const.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -36,6 +37,8 @@ BUFFER_OP_IMPL(F32x4);
 //min/max select the second operand for unordered or equal inputs, including NaNs and signed zeros.
 //negate flips the sign of every lane, including zeros.
 //dot2/dot3 sum the unused lanes as +0 in the same pairs, so their values are ignored and a zero result is +0.
+//round is to nearest with ties to even and keeps the sign of its input, so -0.4 and -0.5 give -0.
+//fromI32x4Unsigned reads each lane as unsigned, and like fromI32x4 rounds to nearest with ties to even.
 
 #if _SIMD == SIMD_SSE
 	#define VEC4F_SSE_GUARD
@@ -108,12 +111,9 @@ static inline F32 F32x4_get(F32x4 a, U8 i) {
 	static inline F32x4 F32x4_exp2(F32x4 a) { NONE_OP4F(F32_exp2(F32x4_get(a, i))); }
 
 	static inline F32x4 F32x4_acos(F32x4 a) { NONE_OP4F(F32_acos(F32x4_get(a, i))); }
-	static inline F32x4 F32x4_cos(F32x4 a) { NONE_OP4F(F32_cos(F32x4_get(a, i))); }
 	static inline F32x4 F32x4_asin(F32x4 a) { NONE_OP4F(F32_asin(F32x4_get(a, i))); }
-	static inline F32x4 F32x4_sin(F32x4 a) { NONE_OP4F(F32_sin(F32x4_get(a, i))); }
 	static inline F32x4 F32x4_atan(F32x4 a) { NONE_OP4F(F32_atan(F32x4_get(a, i))); }
 	static inline F32x4 F32x4_atan2(F32x4 a, F32x4 x) { NONE_OP4F(F32_atan2(F32x4_get(a, i), F32x4_get(x, i))); }
-	static inline F32x4 F32x4_tan(F32x4 a) { NONE_OP4F(F32_tan(F32x4_get(a, i))); }
 
 #endif
 
@@ -126,10 +126,138 @@ static inline F32x4 F32x4_negTwo() { return F32x4_xxxx4(-2); }
 
 //Clamp (standardized)
 
-static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_max(mi, F32x4_min(ma, a)); }
+//The maximum with the lower bound first, as HLSL's clamp, so a NaN lane becomes the lower bound.
+static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_min(F32x4_max(a, mi), ma); }
 
 //Saturate maps NaN and negative zero to positive zero.
 static inline F32x4 F32x4_saturate(F32x4 a) { return F32x4_min(F32x4_max(a, F32x4_zero()), F32x4_one()); }
+
+//sin, cos, sincos and tan are one evaluation on every backend and on x64 with SVML alike, within 4 ulps of F32_sin, F32_cos
+// and F32_sincos and 8 of F32_tan on every lane.
+
+static inline F32x4 F32x4_sinPoly(F32x4 f) {
+
+	const F32x4 z = F32x4_mul(f, f);
+
+	F32x4 r = F32x4_mul(F32x4_xxxx4(F32_SIN_TURN_C9), z);
+	r = F32x4_add(r, F32x4_xxxx4(F32_SIN_TURN_C7));
+	r = F32x4_mul(r, z);
+	r = F32x4_add(r, F32x4_xxxx4(F32_SIN_TURN_C5));
+	r = F32x4_mul(r, z);
+	r = F32x4_add(r, F32x4_xxxx4(F32_SIN_TURN_C3));
+	r = F32x4_mul(r, z);
+	r = F32x4_add(r, F32x4_xxxx4(F32_SIN_TURN_C1));
+	return F32x4_min(F32x4_one(), F32x4_max(F32x4_negOne(), F32x4_mul(f, r)));
+}
+
+//The quadrant q = k mod 4 in [-2, 2] picks a polynomial and its sign: sin is a ps + b pc and cos is a pc - b ps, with a and b
+// the cos and sin of q pi/2, which are -1, 0 or 1, so the picking is exact.
+//sin keeps x below TINY for the sign of a zero.
+
+static inline void F32x4_sinCosInternal(F32x4 x, F32x4 *s, F32x4 *c) {
+
+	const F32x4 k = F32x4_round(F32x4_mul(x, F32x4_xxxx4(F32_SINCOS_TWO_OVER_PI)));
+	F32x4 r = F32x4_fma(k, F32x4_xxxx4(F32_SINCOS_NEG_HALF_PI_1), x);
+	r = F32x4_fma(k, F32x4_xxxx4(F32_SINCOS_NEG_HALF_PI_2), r);
+	r = F32x4_fma(k, F32x4_xxxx4(F32_SINCOS_NEG_HALF_PI_3), r);
+
+	const F32x4 z = F32x4_mul(r, r);
+
+	const F32x4 sinTail = F32x4_fma(
+		F32x4_fma(F32x4_xxxx4(F32_SINCOS_S3), z, F32x4_xxxx4(F32_SINCOS_S2)), z, F32x4_xxxx4(F32_SINCOS_S1)
+	);
+
+	const F32x4 cosTail = F32x4_fma(
+		F32x4_fma(F32x4_xxxx4(F32_SINCOS_C3), z, F32x4_xxxx4(F32_SINCOS_C2)), z, F32x4_xxxx4(F32_SINCOS_C1)
+	);
+
+	const F32x4 ps = F32x4_fma(F32x4_mul(r, z), sinTail, r);
+	const F32x4 pc = F32x4_fma(F32x4_fma(cosTail, z, F32x4_xxxx4(-0.5f)), z, F32x4_one());
+
+	const F32x4 q = F32x4_sub(k, F32x4_mul(F32x4_xxxx4(4), F32x4_round(F32x4_mul(k, F32x4_xxxx4(0.25f)))));
+	const F32x4 e = F32x4_abs(q);
+	const F32x4 a = F32x4_sub(F32x4_one(), e), b = F32x4_mul(q, F32x4_sub(F32x4_two(), e));
+
+	if (s)
+		*s = F32x4_select(F32x4_lt(F32x4_abs(x), F32x4_xxxx4(F32_SINCOS_TINY)), x, F32x4_fma(a, ps, F32x4_mul(b, pc)));
+
+	if (c)
+		*c = F32x4_fma(F32x4_negate(b), ps, F32x4_mul(a, pc));
+}
+
+//The lanes at or past the limit and the non finite ones, where in is 0, take the scalar function's result
+
+static inline F32x4 F32x4_sinCosLanesInternal(F32x4 r, F32x4 x, F32x4 in, F32 (*f)(F32)) {
+
+	if (F32x4_reduce(in) == 4)
+		return r;
+
+	for (U8 i = 0; i < 4; ++i)
+		if (F32x4_get(in, i) == 0)
+			r = F32x4_setCopy(r, i, f(F32x4_get(x, i)));
+
+	return r;
+}
+
+static inline F32x4 F32x4_sinCosInInternal(F32x4 x) { return F32x4_lt(F32x4_abs(x), F32x4_xxxx4(F32_SINCOS_LIMIT)); }
+
+static inline F32x4 F32x4_sin(F32x4 x) {
+	F32x4 s;
+	F32x4_sinCosInternal(x, &s, NULL);
+	return F32x4_sinCosLanesInternal(s, x, F32x4_sinCosInInternal(x), F32_sin);
+}
+
+static inline F32x4 F32x4_cos(F32x4 x) {
+	F32x4 c;
+	F32x4_sinCosInternal(x, NULL, &c);
+	return F32x4_sinCosLanesInternal(c, x, F32x4_sinCosInInternal(x), F32_cos);
+}
+
+static inline void F32x4_sincos(F32x4 x, F32x4 *s, F32x4 *c) {
+
+	F32x4 sv, cv;
+	F32x4_sinCosInternal(x, s ? &sv : NULL, c ? &cv : NULL);
+	const F32x4 in = F32x4_sinCosInInternal(x);
+
+	if (s)
+		*s = F32x4_sinCosLanesInternal(sv, x, in, F32_sin);
+
+	if (c)
+		*c = F32x4_sinCosLanesInternal(cv, x, in, F32_cos);
+}
+
+static inline F32x4 F32x4_tan(F32x4 x) {
+	F32x4 s, c;
+	F32x4_sinCosInternal(x, &s, &c);
+	return F32x4_sinCosLanesInternal(F32x4_div(s, c), x, F32x4_sinCosInInternal(x), F32_tan);
+}
+
+//sinTurn, cosTurn and sincosTurn are F32_sinTurn, F32_cosTurn and F32_sincosTurn on every lane, for any t.
+
+static inline F32x4 F32x4_turnReduceInternal(F32x4 t) { return F32x4_sub(t, F32x4_round(t)); }
+
+static inline F32x4 F32x4_sinTurnReducedInternal(F32x4 r) {
+	const F32x4 c = F32x4_clamp(r, F32x4_xxxx4(-0.25f), F32x4_xxxx4(0.25f));
+	return F32x4_sinPoly(F32x4_sub(F32x4_add(c, c), r));
+}
+
+static inline F32x4 F32x4_cosTurnReducedInternal(F32x4 r) {
+	return F32x4_sinPoly(F32x4_sub(F32x4_xxxx4(0.25f), F32x4_max(r, F32x4_negate(r))));
+}
+
+static inline F32x4 F32x4_sinTurn(F32x4 t) { return F32x4_sinTurnReducedInternal(F32x4_turnReduceInternal(t)); }
+static inline F32x4 F32x4_cosTurn(F32x4 t) { return F32x4_cosTurnReducedInternal(F32x4_turnReduceInternal(t)); }
+
+static inline void F32x4_sincosTurn(F32x4 t, F32x4 *s, F32x4 *c) {
+
+	const F32x4 r = F32x4_turnReduceInternal(t);
+
+	if (s)
+		*s = F32x4_sinTurnReducedInternal(r);
+
+	if (c)
+		*c = F32x4_cosTurnReducedInternal(r);
+}
 
 //Math (standardized)
 

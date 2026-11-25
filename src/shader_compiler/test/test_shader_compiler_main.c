@@ -32,7 +32,7 @@ OXC3_TEST_ENTRY(shader_compiler) {
 
 	Error err = Error_none();
 
-	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, &err)) {
+	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &err)) {
 		Test_printPlatformCreateFail(&err);
 		Platform_return(1);
 	}
@@ -48,23 +48,25 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	//See TEST_SHADER_ROOT in test_shader_compiler_shared.h.
 
 	#ifdef TEST_SHADER_SECTION
-	{
-		CharString section = CharString_createRefCStrConst(TEST_SHADER_SECTION);
+		{
+			CharString section = CharString_createRefCStrConst(TEST_SHADER_SECTION);
 
-		if(!File_loadVirtual(&section, NULL, NULL, NULL, t.alloc, &err))
-			Test_print(&t, "WARN: couldn't mount the shader test data, file backed shaders will fail");
-	}
+			if(!File_loadVirtual(&section, NULL, NULL, NULL, t.alloc, &err))
+				Test_print(&t, "WARN: couldn't mount the shader test data, file backed shaders will fail");
+		}
 	#endif
 
 	Test_shaderCompilerParse(&t);
 	Test_shaderCompilerReflectSR(&t);
 	Test_shaderCompilerBuiltInIncludes(&t);
+	Test_shaderCompilerSpirvVersion(&t);
 	Test_shaderCompilerAnnotations(&t);
 	Test_shaderCompilerFeatures(&t);
 	Test_shaderCompilerStages(&t);
 	Test_shaderCompilerReflection(&t);
 	Test_shaderCompilerDriver(&t);
 	Test_shaderCompilerPermutations(&t);
+
 	//Runs bundled too: the corpus and its committed reference oiSHs ship in the virtual file system
 	// (see TEST_SHADER_ROOT), where the test compares byte for byte but never regenerates,
 	// since the bundle is read only.

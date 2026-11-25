@@ -350,8 +350,8 @@ static void LWindow_pointerButtonBar(
 
 				if(w->flags & EWindowFlags_IsMaximized)
 					xdg_toplevel_unset_maximized(lwin->topLevel);
-				else
-					xdg_toplevel_set_maximized(lwin->topLevel);
+
+				else xdg_toplevel_set_maximized(lwin->topLevel);
 			}
 		}
 
@@ -389,8 +389,6 @@ static void LWindow_pointerButtonBar(
 
 	InputDevice *mouse = &w->devices.ptrNonConst[w->defaultMouseId];
 
-	//Map linux BTN_ codes to EMouseButton.
-	//EMouseButton values start after EMouseAxis_End; mirror the Windows mapping.
 	EMouseActions mb;
 	switch(button) {
 		case BTN_LEFT:    mb = EMouseButton_Left;    break;
@@ -752,6 +750,7 @@ static void LWindow_kbLeave(
 	Window  *w    = (Window*) data;
 
 	//Reset all key states on focus loss, matching Windows WM_KILLFOCUS behavior
+
 	for(U64 i = 0; i < w->devices.length; ++i) {
 
 		InputDevice *dev = &w->devices.ptrNonConst[i];
@@ -801,6 +800,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 	switch(sc) {
 
 		//Row 0
+
 		case KEY_ESC:        return EKey_Escape;
 
 		case KEY_F1:         return EKey_F1;
@@ -817,6 +817,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_F12:        return EKey_F12;
 
 		//Row 1
+
 		case KEY_GRAVE:      return EKey_Backtick;
 		case KEY_1:          return EKey_1;
 		case KEY_2:          return EKey_2;
@@ -833,6 +834,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_BACKSPACE:  return EKey_Backspace;
 
 		//Row 2
+
 		case KEY_TAB:        return EKey_Tab;
 		case KEY_Q:          return EKey_Q;
 		case KEY_W:          return EKey_W;
@@ -848,6 +850,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_RIGHTBRACE: return EKey_RBracket;
 
 		//Row 3
+
 		case KEY_CAPSLOCK:   return EKey_Caps;
 		case KEY_A:          return EKey_A;
 		case KEY_S:          return EKey_S;
@@ -864,6 +867,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_ENTER:      return EKey_Enter;
 
 		//Row 4
+
 		case KEY_LEFTSHIFT:  return EKey_LShift;
 		case KEY_102ND:      return EKey_Bar;
 		case KEY_Z:          return EKey_Z;
@@ -879,6 +883,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_RIGHTSHIFT: return EKey_RShift;
 
 		//Row 5
+
 		case KEY_LEFTCTRL:   return EKey_LCtrl;
 		case KEY_LEFTMETA:   return EKey_LMenu;
 		case KEY_LEFTALT:    return EKey_LAlt;
@@ -889,6 +894,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_RIGHTCTRL:  return EKey_RCtrl;
 
 		//Navigation cluster
+
 		case KEY_SYSRQ:      return EKey_PrintScreen;
 		case KEY_SCROLLLOCK: return EKey_ScrollLock;
 		case KEY_PAUSE:      return EKey_Pause;
@@ -900,12 +906,14 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_PAGEDOWN:   return EKey_PageDown;
 
 		//Arrow keys
+
 		case KEY_UP:         return EKey_Up;
 		case KEY_LEFT:       return EKey_Left;
 		case KEY_DOWN:       return EKey_Down;
 		case KEY_RIGHT:      return EKey_Right;
 
 		//Numpad
+
 		case KEY_NUMLOCK:    return EKey_NumLock;
 		case KEY_KP0:        return EKey_Numpad0;
 		case KEY_KP1:        return EKey_Numpad1;
@@ -925,6 +933,7 @@ static InputHandle LWindow_scancodeToKey(U32 sc) {
 		case KEY_KPENTER:    return EKey_Enter;
 
 		//Media / browser
+
 		case KEY_BACK:          return EKey_Back;
 		case KEY_FORWARD:       return EKey_Forward;
 		case KEY_SLEEP:         return EKey_Sleep;
@@ -959,6 +968,7 @@ static void LWindow_kbKey(
 
 	//Keep modifier tracking self-consistent with the key stream itself,
 	// instead of relying solely on a possibly-delayed wl_keyboard::modifiers event. (SteamOS specific)
+
 	xkb_state_update_key(lwin->xkbState, keycode, isDown ? XKB_KEY_DOWN : XKB_KEY_UP);
 
 	if(!w->devices.ptr)
@@ -987,6 +997,7 @@ static void LWindow_kbKey(
 
 	//Text input, only on key press, only when we have a valid UTF-8 sequence.
 	//Matches Windows WM_CHAR: fires for printable characters only.
+
 	if(isDown && w->callbacks.onTypeChar) {
 
 		C8 utf8[5] = { 0 };

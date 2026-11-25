@@ -36,13 +36,20 @@
 //|a| < 2^31 converts; -2^31 is INT_MIN either way.
 
 static inline I32x4 I32x4_fromF32x4(F32x4 a) {
-
 	#if _COMPILER == COMPILER_GCC && __GNUC__ >= 7 && __GNUC__ < 15
 		const F32x4 inRange = _mm_cmplt_ps(_mm_andnot_ps(_mm_set1_ps(-0.f), a), _mm_set1_ps(2147483648.0f));
 		return _mm_blendv_epi8(_mm_set1_epi32(-2147483647 - 1), _mm_cvttps_epi32(a), _mm_castps_si128(inRange));
 	#else
 		return _mm_cvttps_epi32(a);
 	#endif
+}
+
+//cvttps2dq converts signed lanes only, so a lane from 2^31 up is converted 2^31 lower and gets its top bit back.
+
+static inline I32x4 I32x4_fromF32x4Unsigned(F32x4 a) {
+	const F32x4 big = _mm_cmpge_ps(a, _mm_set1_ps(2147483648.0f));
+	const F32x4 low = _mm_blendv_ps(a, _mm_sub_ps(a, _mm_set1_ps(2147483648.0f)), big);
+	return _mm_or_si128(_mm_cvttps_epi32(low), _mm_slli_epi32(_mm_castps_si128(big), 31));
 }
 
 static inline I32x4 I32x4_createFromU64x2(U64 i0, U64 i1) { return _mm_set_epi64x(i1, i0); }
@@ -92,15 +99,44 @@ static inline I32x4 I32x4_min(I32x4 a, I32x4 b) { return _mm_min_epi32(a, b); }
 static inline I32x4 I32x4_max(I32x4 a, I32x4 b) { return _mm_max_epi32(a, b); }
 
 //Comparison
+//pblendvb reads the top bit of each byte, so a select mask lane must be all ones or zero.
 
 static inline I32x4 I32x4_one() { return I32x4_xxxx4(1); }
 
-static inline I32x4 I32x4_eq(I32x4 a, I32x4 b) { return I32x4_negate(_mm_cmpeq_epi32(a, b)); }
-static inline I32x4 I32x4_neq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), _mm_cmpeq_epi32(a, b)); }
-static inline I32x4 I32x4_geq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), _mm_cmplt_epi32(a, b)); }
-static inline I32x4 I32x4_gt(I32x4 a, I32x4 b) { return I32x4_negate(_mm_cmpgt_epi32(a, b)); }
-static inline I32x4 I32x4_leq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), _mm_cmpgt_epi32(a, b)); }
-static inline I32x4 I32x4_lt(I32x4 a, I32x4 b) { return I32x4_negate(_mm_cmplt_epi32(a, b)); }
+static inline I32x4 I32x4_eqMask(I32x4 a, I32x4 b) { return _mm_cmpeq_epi32(a, b); }
+static inline I32x4 I32x4_neqMask(I32x4 a, I32x4 b) { return _mm_xor_si128(_mm_cmpeq_epi32(a, b), _mm_set1_epi32(-1)); }
+static inline I32x4 I32x4_gtMask(I32x4 a, I32x4 b) { return _mm_cmpgt_epi32(a, b); }
+static inline I32x4 I32x4_ltMask(I32x4 a, I32x4 b) { return _mm_cmplt_epi32(a, b); }
+static inline I32x4 I32x4_geqMask(I32x4 a, I32x4 b) { return _mm_cmpeq_epi32(_mm_min_epi32(a, b), b); }
+static inline I32x4 I32x4_leqMask(I32x4 a, I32x4 b) { return _mm_cmpeq_epi32(_mm_max_epi32(a, b), b); }
+
+//SSE has no unsigned compare below AVX-512: geq and leq compare against the unsigned max, the strict forms flip the sign bit.
+
+static inline I32x4 I32x4_geqUnsignedMask(I32x4 a, I32x4 b) { return _mm_cmpeq_epi32(_mm_max_epu32(a, b), a); }
+static inline I32x4 I32x4_leqUnsignedMask(I32x4 a, I32x4 b) { return _mm_cmpeq_epi32(_mm_max_epu32(a, b), b); }
+
+static inline I32x4 I32x4_gtUnsignedMask(I32x4 a, I32x4 b) {
+	const I32x4 flip = _mm_set1_epi32((I32) 0x80000000u);
+	return _mm_cmpgt_epi32(_mm_xor_si128(a, flip), _mm_xor_si128(b, flip));
+}
+
+static inline I32x4 I32x4_ltUnsignedMask(I32x4 a, I32x4 b) { return I32x4_gtUnsignedMask(b, a); }
+
+static inline I32x4 I32x4_selectMask(I32x4 mask, I32x4 a, I32x4 b) { return _mm_blendv_epi8(b, a, mask); }
+
+static inline I32x4 I32x4_maskToOne(I32x4 mask) { return _mm_srli_epi32(mask, 31); }
+
+static inline I32x4 I32x4_eq(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_eqMask(a, b)); }
+static inline I32x4 I32x4_neq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), I32x4_eqMask(a, b)); }
+static inline I32x4 I32x4_geq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), I32x4_ltMask(a, b)); }
+static inline I32x4 I32x4_gt(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_gtMask(a, b)); }
+static inline I32x4 I32x4_leq(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), I32x4_gtMask(a, b)); }
+static inline I32x4 I32x4_lt(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_ltMask(a, b)); }
+
+static inline I32x4 I32x4_geqUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_geqUnsignedMask(a, b)); }
+static inline I32x4 I32x4_leqUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_leqUnsignedMask(a, b)); }
+static inline I32x4 I32x4_gtUnsigned(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), I32x4_leqUnsignedMask(a, b)); }
+static inline I32x4 I32x4_ltUnsigned(I32x4 a, I32x4 b) { return I32x4_add(I32x4_one(), I32x4_geqUnsignedMask(a, b)); }
 
 //Bitwise
 

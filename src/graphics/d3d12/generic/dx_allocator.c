@@ -381,16 +381,10 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		inVideoMemory ? allocator->device->info.capabilities.dedicatedMemory :
 		allocator->device->info.capabilities.sharedMemory;
 
-	//A shared block is halved while it would go past the OS budget, down to what the request needs
-
 	const Bool known = usedMem != U64_MAX && budget != U64_MAX;
 
-	while (
-		known && !isDedicated &&
-		usedMem + realBlockSize > budget && (realBlockSize >> 1) >= req.length &&
-		(realBlockSize >> 1) >= heapAlignment
-	)
-		realBlockSize >>= 1;
+	if(!isDedicated)
+		realBlockSize = DeviceMemoryAllocator_fitBlockSize(realBlockSize, req.length, heapAlignment, usedMem, budget, maxAlloc);
 
 	heapDesc.SizeInBytes = realBlockSize;
 

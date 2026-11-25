@@ -1,4 +1,4 @@
-; gfx1201  SGPRs 34  VGPRs 34  code 1592 B  instrs 293  scratch 0  lds 8192
+; gfx1201  SGPRs 33  VGPRs 34  code 1592 B  instrs 293  scratch 0  lds 8192
 _amdgpu_cs_main:
 	s_mov_b32 s6, s1                                           // 000000000000
 	s_getpc_b64 s[0:1]                                         // 000000000004
@@ -82,7 +82,7 @@ _amdgpu_cs_main:
 	s_wait_alu depctr_sa_sdst(0)                               // 0000000001A0
 	s_and_b32 s0, s0, 0x1ffff0                                 // 0000000001A4
 	v_cvt_f32_u32_e32 v1, v1                                   // 0000000001AC
-	s_load_b128 s[24:27], s[6:7], s0 offset:0x0                // 0000000001B0
+	s_load_b128 s[16:19], s[6:7], s0 offset:0x0                // 0000000001B0
 	v_cvt_f32_u32_e32 v2, v2                                   // 0000000001B8
 	v_rcp_f32_e32 v3, v3                                       // 0000000001BC
 	v_cvt_f32_u32_e32 v0, v0                                   // 0000000001C0
@@ -90,32 +90,32 @@ _amdgpu_cs_main:
 	s_cmp_eq_u32 s3, 0                                         // 0000000001C8
 	v_rcp_f32_e32 v2, v2                                       // 0000000001CC
 	s_wait_kmcnt 0x0                                           // 0000000001D0
-	s_clause 0x3                                               // 0000000001D4
-	s_buffer_load_b32 s0, s[24:27], 0xdc                       // 0000000001D8
-	s_buffer_load_b32 s1, s[24:27], 0xcc                       // 0000000001E0
-	s_buffer_load_b256 s[16:23], s[24:27], 0x140               // 0000000001E8
-	s_buffer_load_b128 s[28:31], s[24:27], 0x160               // 0000000001F0
-	v_add_f32_e32 v4, 0.5, v0                                  // 0000000001F8
-	v_mul_f32_e32 v0, v1, v3                                   // 0000000001FC
-	s_buffer_load_b32 s2, s[24:27], 0xec                       // 000000000200
-	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)// 000000000208
+	s_clause 0x2                                               // 0000000001D4
+	s_buffer_load_b96 s[0:2], s[16:19], 0x150                  // 0000000001D8
+	s_buffer_load_b96 s[20:22], s[16:19], 0x160                // 0000000001E0
+	s_buffer_load_b96 s[24:26], s[16:19], 0x140                // 0000000001E8
+	v_add_f32_e32 v4, 0.5, v0                                  // 0000000001F0
+	v_mul_f32_e32 v0, v1, v3                                   // 0000000001F4
+	s_clause 0x1                                               // 0000000001F8
+	s_buffer_load_b96 s[28:30], s[16:19], 0x170                // 0000000001FC
+	s_buffer_load_b96 s[16:18], s[16:19], 0xf0                 // 000000000204
 	v_mul_f32_e32 v1, v4, v2                                   // 00000000020C
 	v_fma_f32 v2, v0, 2.0, -1.0                                // 000000000210
 	s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)// 000000000218
 	v_fma_f32 v3, v1, 2.0, -1.0                                // 00000000021C
 	s_wait_kmcnt 0x0                                           // 000000000224
-	v_fma_f32 v4, s21, v2, s22                                 // 000000000228
-	v_fma_f32 v5, s17, v2, s18                                 // 000000000230
-	v_fma_f32 v2, s29, v2, s30                                 // 000000000238
+	v_fma_f32 v4, s1, v2, s21                                  // 000000000228
+	v_fma_f32 v5, s0, v2, s20                                  // 000000000230
+	v_fma_f32 v2, s2, v2, s22                                  // 000000000238
 	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)// 000000000240
-	v_dual_fmac_f32 v4, s20, v3 :: v_dual_fmac_f32 v5, s16, v3 // 000000000244
-	v_fmac_f32_e32 v2, s28, v3                                 // 00000000024C
+	v_dual_fmac_f32 v4, s25, v3 :: v_dual_fmac_f32 v5, s24, v3 // 000000000244
+	v_fmac_f32_e32 v2, s26, v3                                 // 00000000024C
 	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)// 000000000250
-	v_dual_add_f32 v4, s23, v4 :: v_dual_add_f32 v3, s19, v5   // 000000000254
-	v_dual_subrev_f32 v3, s1, v3 :: v_dual_subrev_f32 v4, s0, v4// 00000000025C
+	v_dual_add_f32 v4, s29, v4 :: v_dual_add_f32 v3, s28, v5   // 000000000254
+	v_dual_subrev_f32 v3, s16, v3 :: v_dual_subrev_f32 v4, s17, v4// 00000000025C
 	s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)// 000000000264
-	v_dual_add_f32 v2, s31, v2 :: v_dual_mul_f32 v5, v4, v4    // 000000000268
-	v_dual_subrev_f32 v2, s2, v2 :: v_dual_fmac_f32 v5, v3, v3 // 000000000270
+	v_dual_add_f32 v2, s30, v2 :: v_dual_mul_f32 v5, v4, v4    // 000000000268
+	v_dual_subrev_f32 v2, s18, v2 :: v_dual_fmac_f32 v5, v3, v3// 000000000270
 	s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)// 000000000278
 	v_fmac_f32_e32 v5, v2, v2                                  // 00000000027C
 	v_rsq_f32_e32 v5, v5                                       // 000000000280

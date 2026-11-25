@@ -51,6 +51,24 @@ U8 *DeviceBufferRef_hostMemoryWritable(DeviceBufferRef *buffer) {
 	return (U8*) DeviceBufferRef_hostMemory(buffer);
 }
 
+//Brings the device's pendingBytes in line with what the ranges queue, overlapping marks counting once.
+//Under the buffer's lock.
+
+static void DeviceBuffer_syncQueued(DeviceBuffer *buffer) {
+
+	U64 bytes = 0;
+
+	for(U64 i = 0; i < buffer->pendingChanges.length; ++i) {
+		const BufferRange range = buffer->pendingChanges.ptr[i].buffer;
+		bytes += range.endRange - range.startRange;
+	}
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(buffer->resource.device);
+
+	AtomicI64_add(&device->pendingBytes, (I64) bytes - (I64) buffer->queuedBytes);
+	buffer->queuedBytes = bytes;
+}
+
 Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -230,6 +248,11 @@ clean:
 
 	if(acq1 == ELockAcquire_Acquired)
 		SpinLock_unlock(&device->lock);
+
+	//The ranges as they ended are what is queued, a call that failed halfway included.
+
+	if(acq0 >= ELockAcquire_Success)
+		DeviceBuffer_syncQueued(buffer);
 
 	if(acq0 == ELockAcquire_Acquired)
 		SpinLock_unlock(&buffer->lock);
@@ -581,8 +604,8 @@ Bool GraphicsDeviceRef_createBufferIntern(
 			3, "GraphicsDeviceRef_createBufferIntern() predicate buffer requires the Predication feature"
 		));
 
-	//Which buffer and by how much: drivers differ by 2x on this limit (AMD's Windows driver reports 2 GiB where RADV
-	// reports 4), and an acceleration structure's size is the driver's own choice, so the caller can't predict it.
+	//Names which buffer and by how much, since drivers differ on this limit and an acceleration structure's size is the
+	// driver's own choice.
 
 	if(len > device->info.capabilities.maxBufferSize) {
 

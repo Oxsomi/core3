@@ -74,7 +74,9 @@ const C8 *ESHExtension_defines[ESHExtension_Count] = {
 const C8 *ESHExtension2_defines[ESHExtension2_Count] = {
 	"EXPERIMENTTIER1",
 	"EXPERIMENTTIER2",
-	"INTEGERDOT4X8"
+	"INTEGERDOT4X8",
+	"SHADERCLOCKSUBGROUP",
+	"SHADERCLOCKDEVICE"
 };
 
 const C8 *ESHExtension_names[ESHExtension_Count] = {
@@ -113,7 +115,9 @@ const C8 *ESHExtension_names[ESHExtension_Count] = {
 const C8 *ESHExtension2_names[ESHExtension2_Count] = {
 	"ExperimentTier1",
 	"ExperimentTier2",
-	"IntegerDot4x8"
+	"IntegerDot4x8",
+	"ShaderClockSubgroup",
+	"ShaderClockDevice"
 };
 
 void SHExtensionSet_logNames(SHExtensionSet set, const Allocator *alloc) {
@@ -131,6 +135,21 @@ void SHExtensionSet_logNames(SHExtensionSet set, const Allocator *alloc) {
 			Log_debug(alloc, ELogOptions_None, "%s\"%s\"", prev ? ", " : "", ESHExtension2_names[j]);
 			prev = true;
 		}
+}
+
+//AMD reads both scopes through its shader intrinsics, NVIDIA only the device scope (NvGetSpecial's global timer).
+
+U16 ESHExtension2_getDxilVendors(ESHExtension2 extensions2) {
+
+	U16 vendors = ESHVendor_allMask(ESHVendor_Count);
+
+	if(extensions2 & ESHExtension2_ShaderClockSubgroup)
+		vendors &= (U16) (1 << ESHVendor_AMD);
+
+	if(extensions2 & ESHExtension2_ShaderClockDevice)
+		vendors &= (U16) ((1 << ESHVendor_AMD) | (1 << ESHVendor_NV));
+
+	return vendors;
 }
 
 const C8 *ESHVendor_names[ESHVendor_Count + 1] = {
@@ -153,6 +172,45 @@ const C8 *ESHVendor_names[ESHVendor_Count + 1] = {
 
 static void SHBinary_addSat(U64 *counter, U64 add) {
 	*counter = add > U64_MAX - *counter ? U64_MAX : *counter + add;
+}
+
+//The binary can be a ref at any address, so its words are read without an in-place U32 access.
+
+Bool SHFile_spirvVersionOf(Buffer spirv, U8 *spirvVersion, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!spirvVersion)
+		retError(clean, Error_nullPointer(1, "SHFile_spirvVersionOf()::spirvVersion is required"));
+
+	*spirvVersion = 0;
+
+	if(!Buffer_length(spirv))
+		goto clean;
+
+	if(Buffer_length(spirv) & 3)
+		retError(clean, Error_invalidParameter(0, 0, "SHFile_spirvVersionOf()::spirv needs to be a U32[]"));
+
+	if(Buffer_length(spirv) < 5 * sizeof(U32) || Buffer_readU32(spirv, 0, NULL, NULL) != 0x07230203)
+		retError(clean, Error_invalidParameter(0, 0, "SHFile_spirvVersionOf()::spirv isn't a SPIR-V module"));
+
+	const U32 versionWord = Buffer_readU32(spirv, sizeof(U32), NULL, NULL);
+	const U8 major = (U8) (versionWord >> 16), minor = (U8) (versionWord >> 8);
+
+	if((versionWord & 0xFF0000FF) || major > 0xF || minor > 0xF)
+		retError(clean, Error_invalidParameter(0, 0, "SHFile_spirvVersionOf()::spirv has an invalid version"));
+
+	const U8 version = OISH_SPIRV_VERSION(major, minor);
+
+	if(version < OISH_SPIRV_VERSION_MIN || version > OISH_SPIRV_VERSION_MAX)
+		retError(clean, Error_invalidParameter(
+			0, 0, "SHFile_spirvVersionOf()::spirv has an unsupported version, must be 1.0 -> 1.6"
+		));
+
+	*spirvVersion = version;
+
+clean:
+	return s_uccess;
 }
 
 Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *alloc, Error *e_rr) {
@@ -271,8 +329,13 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 			2, 0, "SHFile_addBinary()::binaries->identifier.shaderVersion is unsupported must be 6.5 -> 6.10"
 		));
 
-	if(Buffer_length(binaries->binaries[EGfxBinaryType_SPIRV]) & 3)
-		retError(clean, Error_invalidParameter(2, 0, "SHFile_addBinary()::binaries->binaries[SPIRV] needs to be a U32[]"));
+	U8 spirvVersion = 0;
+	gotoIfError3(clean, SHFile_spirvVersionOf(binaries->binaries[EGfxBinaryType_SPIRV], &spirvVersion, e_rr));
+
+	if(binaries->spirvVersion && binaries->spirvVersion != spirvVersion)
+		retError(clean, Error_invalidParameter(
+			2, 0, "SHFile_addBinary()::binaries->spirvVersion doesn't match the SPIR-V binary, or there is none"
+		));
 
 	//Ensure bindless extension is correctly identified
 
@@ -473,10 +536,14 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 	
 	}
 
-	//Find binary
+	//Find binary.
+	//A binary is told apart by its identifier and its vendors: one identifier can have a binary per vendor.
 
 	for(U64 i = 0; i < shFile->binaries.length; ++i)
-		if(SHBinaryIdentifier_equals(&shFile->binaries.ptr[i].identifier, &binaries->identifier))
+		if (
+			shFile->binaries.ptr[i].vendorMask == binaries->vendorMask &&
+			SHBinaryIdentifier_equals(&shFile->binaries.ptr[i].identifier, &binaries->identifier)
+		)
 			retError(clean, Error_alreadyDefined(0, "SHFile_addBinary() binary identifier was already defined"));
 
 	if(shFile->binaries.length + 1 >= U16_MAX)
@@ -509,18 +576,26 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 
 	info.identifier.extensions2 = binaries->identifier.extensions2;
 
-	//Copy buffers
+	//Copy buffers, but keep a ref into the file's payloads
+
+	const U8 *payloads = shFile->payloads.ptr;
+	const U8 *payloadsEnd = payloads ? payloads + Buffer_length(shFile->payloads) : NULL;
 
 	for(U8 i = 0; i < EGfxBinaryType_Count; ++i) {
 
 		Buffer *entry = &binaries->binaries[i];
 		Buffer *result = &info.binaries[i];
 
-		if (Buffer_isRef(*entry)) {
-			gotoIfError3(clean, Buffer_createCopy(*entry, alloc, result, e_rr));
-		}
+		const U8 *ptr = entry->ptr;
+		const Bool inPayloads = ptr >= payloads && ptr < payloadsEnd && (U64) (payloadsEnd - ptr) >= Buffer_length(*entry);
 
-		else *result = *entry;
+		if (!Buffer_isRef(*entry))
+			*result = *entry;
+
+		else if (inPayloads)
+			*result = Buffer_createRefFromBuffer(*entry, true);
+
+		else gotoIfError3(clean, Buffer_createCopy(*entry, alloc, result, e_rr));
 
 		*entry = Buffer_createNull();
 	}
@@ -628,10 +703,17 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 
 	info.vendorMask = binaries->vendorMask;
 	info.hasShaderAnnotation = binaries->hasShaderAnnotation;
+	info.spirvVersion = spirvVersion;
 	info.dormantExtensions = binaries->dormantExtensions;
 	info.dormantExtensions2 = binaries->dormantExtensions2;
 
 	gotoIfError3(clean, ListSHBinaryInfo_pushBack(&shFile->binaries, info, alloc, e_rr));
+
+	//Nothing writes a binary once the file owns it, so a stray write faults at the writer instead of reaching a driver
+
+	for(U8 i = 0; i < EGfxBinaryType_Count; ++i)
+		Buffer_protectDbg(info.binaries[i], alloc, EGuardAccess_Read);
+
 	*binaries = info = (SHBinaryInfo) { 0 };
 
 clean:
@@ -709,10 +791,7 @@ Bool SHBinaryIdentifier_equals(const SHBinaryIdentifier *a, const SHBinaryIdenti
 	return true;
 }
 
-Bool SHBinaryInfo_equalsExact(const SHBinaryInfo *a, const SHBinaryInfo *b) {
-
-	if (!a || !b)
-		return a == b;
+static Bool SHBinaryInfo_equalsExceptVendor(const SHBinaryInfo *a, const SHBinaryInfo *b) {
 
 	if (!SHBinaryIdentifier_equals(&a->identifier, &b->identifier))
 		return false;
@@ -726,7 +805,6 @@ Bool SHBinaryInfo_equalsExact(const SHBinaryInfo *a, const SHBinaryInfo *b) {
 		a->registers.length != b->registers.length ||
 		a->dormantExtensions != b->dormantExtensions ||
 		a->dormantExtensions2 != b->dormantExtensions2 ||
-		a->vendorMask != b->vendorMask ||
 		a->hasShaderAnnotation != b->hasShaderAnnotation
 	)
 		return false;
@@ -740,6 +818,109 @@ Bool SHBinaryInfo_equalsExact(const SHBinaryInfo *a, const SHBinaryInfo *b) {
 			return false;
 
 	return true;
+}
+
+Bool SHBinaryInfo_equalsExact(const SHBinaryInfo *a, const SHBinaryInfo *b) {
+
+	if (!a || !b)
+		return a == b;
+
+	return a->vendorMask == b->vendorMask && SHBinaryInfo_equalsExceptVendor(a, b);
+}
+
+Bool SHFile_mergeVendorBinaries(SHFile *shFile, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	Buffer mapBuf = Buffer_createNull();
+
+	if (!shFile)
+		retError(clean, Error_nullPointer(0, "SHFile_mergeVendorBinaries()::shFile is required"));
+
+	const U64 count = shFile->binaries.length;
+
+	if (count < 2)
+		goto clean;
+
+	gotoIfError3(clean, Buffer_createUninitializedBytes(count * 2 * sizeof(U16), alloc, &mapBuf, e_rr));
+
+	U16 *mergedInto = (U16*) mapBuf.ptrNonConst, *newId = mergedInto + count;
+	SHBinaryInfo *binaries = shFile->binaries.ptrNonConst;
+	U64 merged = 0;
+
+	for (U64 i = 0; i < count; ++i)
+		mergedInto[i] = U16_MAX;
+
+	for (U64 i = 0; i < count; ++i) {
+
+		if (mergedInto[i] != U16_MAX)
+			continue;
+
+		for (U64 j = i + 1; j < count; ++j) {
+
+			if (mergedInto[j] != U16_MAX || !SHBinaryInfo_equalsExceptVendor(&binaries[i], &binaries[j]))
+				continue;
+
+			const U16 combined = binaries[i].vendorMask | binaries[j].vendorMask;
+			Bool ambiguous = false;
+
+			for (U64 k = 0; k < count && !ambiguous; ++k)
+				ambiguous =
+					k != i && k != j && mergedInto[k] == U16_MAX && (binaries[k].vendorMask & combined) &&
+					SHBinaryIdentifier_equals(&binaries[k].identifier, &binaries[i].identifier);
+
+			if (ambiguous)
+				continue;
+
+			binaries[i].vendorMask = combined;
+			mergedInto[j] = (U16) i;
+			++merged;
+		}
+	}
+
+	if (!merged)
+		goto clean;
+
+	U64 kept = 0;
+
+	for (U64 i = 0; i < count; ++i) {
+
+		if (mergedInto[i] != U16_MAX) {
+			newId[i] = newId[mergedInto[i]];
+			SHBinaryInfo_free(&binaries[i], alloc);
+			continue;
+		}
+
+		newId[i] = (U16) kept;
+		binaries[kept++] = binaries[i];
+	}
+
+	shFile->binaries.length = kept;
+
+	//An entry that named several of the merged binaries names the survivor once, at its first position.
+
+	for (U64 i = 0; i < shFile->entries.length; ++i) {
+
+		ListU16 *ids = &shFile->entries.ptrNonConst[i].binaryIds;
+		U64 used = 0;
+
+		for (U64 k = 0; k < ids->length; ++k) {
+
+			const U16 id = newId[ids->ptr[k]];
+			U64 seen = 0;
+
+			while (seen < used && ids->ptr[seen] != id)
+				++seen;
+
+			if (seen == used)
+				ids->ptrNonConst[used++] = id;
+		}
+
+		ids->length = used;
+	}
+
+clean:
+	Buffer_free(&mapBuf, alloc);
+	return s_uccess;
 }
 
 void SHBinaryInfo_print(const SHBinaryInfo *binary, Bool isVerbose, const Allocator *alloc) {
@@ -760,6 +941,9 @@ void SHBinaryInfo_print(const SHBinaryInfo *binary, Bool isVerbose, const Alloca
 
 	if (isVerbose || (shaderVersion != OISH_SHADER_MODEL_MIN))
 		Log_debugLn(alloc, "\t[[oxc::model(\"%"PRIu8".%"PRIu8"\")]]", (U8) (shaderVersion >> 8), (U8) shaderVersion);
+
+	if(binary->spirvVersion)
+		Log_debugLn(alloc, "\t//SPIR-V %"PRIu8".%"PRIu8, (U8) (binary->spirvVersion >> 4), (U8) (binary->spirvVersion & 0xF));
 
 	const SHExtensionSet exts = (SHExtensionSet) {
 		.extensions = binary->identifier.extensions,

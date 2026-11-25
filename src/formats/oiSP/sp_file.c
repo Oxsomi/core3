@@ -438,7 +438,6 @@ static ETextureFormatId SPFile_vertexFormat(U8 esbType) {
 // makes, so every render target format is reported as a field to specialize.
 
 static ETextureFormatId SPFile_renderTargetFormat(U8 esbType) {
-
 	switch(ESBType_getPrimitive(esbType)) {
 		case ESBPrimitive_Float: return ETextureFormatId_RGBA8;
 		case ESBPrimitive_UInt:  return ETextureFormatId_RGBA32u;
@@ -1880,6 +1879,7 @@ Bool SPFile_finalize(SPFile *spFile, const Allocator *alloc, Error *e_rr) {
 	hash = Buffer_fnv1a64(ListSPSpecialization_bufferConst(spFile->specializations), hash);
 	hash = Buffer_fnv1a64(ListSPGraphicsState_bufferConst(spFile->graphicsStates), hash);
 	hash = Buffer_fnv1a64(ListSPRaytracingState_bufferConst(spFile->raytracingStates), hash);
+
 	//Each layout hashes itself, so a standalone oiPL and an embedded one can never disagree
 
 	for (U64 i = 0; i < spFile->layouts.length; ++i) {

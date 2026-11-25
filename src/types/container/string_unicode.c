@@ -28,42 +28,23 @@ Bool CharString_createFromUTF16(const U16 *ptr, U64 limit, const Allocator *allo
 	Bool s_uccess = true;
 	Bool alloc = false;
 
-	gotoIfError3(clean, CharString_reserve(result, limit == U64_MAX ? 16 : (limit * 4 + 1), allocator, e_rr));
+	if(!ptr)
+		retError(clean, Error_nullPointer(0, "CharString_createFromUTF16()::ptr is required"));
+
+	U64 units = 0;
+
+	while(units < limit && ptr[units])
+		++units;
+
+	//A unit takes at most 3 bytes of UTF8, so this always fits
+
+	gotoIfError3(clean, CharString_reserve(result, units * 3 + 1, allocator, e_rr));
 	alloc = true;
 
-	UnicodeCodePointInfo codepoint = { 0 };
-	U64 j = 0;
+	CharString converted = CharString_createNull();
+	gotoIfError3(clean, CharString_createFromUTF16Fixed(ptr, units, CharString_allocatedBuffer(*result), &converted, e_rr));
 
-	const Buffer buf = Buffer_createRefConst(ptr, limit == U64_MAX ? ((U64) 1 << 48) - 1 : limit * sizeof(U16));
-	Buffer buf0 = CharString_allocatedBuffer(*result);
-
-	for(U64 i = 0; i < limit * 2; ) {
-
-		U16 c = ptr[i >> 1];
-
-		if (!c) {
-			result->lenAndNullTerminated = j | ((U64) 1 << 63);
-			break;
-		}
-
-		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
-		}
-
-		//Read as UTF16 encoding
-
-		gotoIfError3(clean, Buffer_readAsUTF16(buf, i, &codepoint, e_rr));
-		i += codepoint.bytes;
-
-		//Write as UTF8 encoding
-
-		gotoIfError3(clean, Buffer_writeAsUTF8(buf0, j, codepoint.index, &codepoint.bytes, e_rr));
-		j += codepoint.bytes;
-		result->lenAndNullTerminated = j | ((U64) 1 << 63);
-	}
-
-	result->ptrNonConst[j] = '\0';
+	result->lenAndNullTerminated = CharString_length(converted) | ((U64) 1 << 63);
 
 clean:
 

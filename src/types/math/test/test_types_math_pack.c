@@ -79,6 +79,101 @@ void Test_pack20x3u4(Test *test) {
 	Test_assert(test, "U64_setPacked20x3u4", !U64_setPacked20x3u4(&packed, 3, 0x10));
 }
 
+void Test_packFP37f4x3(Test *test) {
+
+	Test_setModule(test, "I32x4_packFP37f4x3");
+
+	//A positive value past 32 bits, -1 and the most negative value, so every high part and the sign are exercised.
+
+	const FP37f4 x = 0x123456789, y = -1, z = -((FP37f4) 1 << 41);
+	I32x4 packed = I32x4_zero();
+
+	Test_assert(test, "I32x4_packFP37f4x3", I32x4_packFP37f4x3(&packed, x, y, z));
+
+	//The layout fixed_point.hlsli reads: low halves in x, y and z, the 10 bit high parts at 0, 10 and 20 of w.
+
+	Test_assert(test, "low x", (U32) I32x4_x(packed) == 0x23456789);
+	Test_assert(test, "low y", (U32) I32x4_y(packed) == 0xFFFFFFFF);
+	Test_assert(test, "low z", (U32) I32x4_z(packed) == 0);
+	Test_assert(test, "high", (U32) I32x4_w(packed) == (0x1 | (0x3FF << 10) | (0x200 << 20)));
+
+	Test_assert(test, "I32x4_unpackFP37f4x3", I32x4_unpackFP37f4x3(packed, 0) == x);
+	Test_assert(test, "I32x4_unpackFP37f4x3", I32x4_unpackFP37f4x3(packed, 1) == y);
+	Test_assert(test, "I32x4_unpackFP37f4x3", I32x4_unpackFP37f4x3(packed, 2) == z);
+	Test_assert(test, "I32x4_unpackFP37f4x3", I32x4_unpackFP37f4x3(packed, 3) == 0);
+
+	//Past 42 bits either way doesn't fit
+
+	Test_assert(test, "too large", !I32x4_packFP37f4x3(&packed, (FP37f4) 1 << 41, 0, 0));
+	Test_assert(test, "too small", !I32x4_packFP37f4x3(&packed, 0, -((FP37f4) 1 << 41) - 1, 0));
+}
+
+static Bool Test_floatBits(F32x4 v, U32 x, U32 y, U32 z) {
+	return
+		U32_fromF32Bits(F32x4_x(v)) == x && U32_fromF32Bits(F32x4_y(v)) == y && U32_fromF32Bits(F32x4_z(v)) == z &&
+		F32x4_w(v) == 0;
+}
+
+//The values test_caps_fixed_point.hlsl runs on the GPU, which test_graphics_caps_exec.cpp expects the same words of.
+
+void Test_packFP37f4x3Twins(Test *test) {
+
+	Test_setModule(test, "FP37f4x3 shader twins");
+
+	//x: 0 - 1, y: (2^40 + 5) - 0, z: (2^32 + 5) - (-3), a positive minus a negative
+
+	const I32x4 first = I32x4_subFP37f4x3(I32x4_create4(0, 5, 5, 0x140000), I32x4_create4(1, 0, (I32) 0xFFFFFFFDu, 0x3FF00000));
+
+	Test_assert(test, "sub crosses zero", I32x4_unpackFP37f4x3(first, 0) == -1);
+	Test_assert(test, "sub wraps at 42 bits", I32x4_unpackFP37f4x3(first, 2) == ((FP37f4) 1 << 32) + 8);
+	Test_assert(test, "sub float", Test_floatBits(F32x4_unpackFP37f4x3(first), 0xBD800000, 0x51800000, 0x4D800000));
+
+	//x: (2^41 - 1) - (-1) wraps to -2^41, y: -2^40 - 3 * 2^32
+
+	const I32x4 second = I32x4_subFP37f4x3(
+		I32x4_create4((I32) 0xFFFFFFFFu, 0, 7, 0xC01FF), I32x4_create4((I32) 0xFFFFFFFFu, 0, 7, 0xFFF)
+	);
+
+	Test_assert(test, "sub wraps to -2^41", I32x4_unpackFP37f4x3(second, 0) == -((FP37f4) 1 << 41));
+	Test_assert(test, "sub borrows", Test_floatBits(F32x4_unpackFP37f4x3(second), 0xD2000000, 0xD1818000, 0));
+
+	//x: (2^32 + 5) + (-3) carries and wraps past 2^42, y: (2^41 - 2^32) + 2^32 adds a zero low half and wraps to -2^41,
+	// z: (2^32 - 1) + (2^31 + 258) is 2^32 + 2^31 + 257, where the halves round to 2^32 + 2^31.
+
+	const I32x4 sum = I32x4_addFP37f4x3(
+		I32x4_create4(5, 0, (I32) 0xFFFFFFFFu, 0x7FC01), I32x4_create4((I32) 0xFFFFFFFDu, 0, (I32) 0x80000102u, 0x7FF)
+	);
+
+	Test_assert(test, "add carries", I32x4_unpackFP37f4x3(sum, 0) == ((FP37f4) 1 << 32) + 2);
+	Test_assert(test, "add wraps to -2^41", I32x4_unpackFP37f4x3(sum, 1) == -((FP37f4) 1 << 41));
+	Test_assert(test, "add float", Test_floatBits(F32x4_unpackFP37f4x3(sum), 0x4D800000, 0xD2000000, 0x4DC00000));
+
+	//Converting once would round z up instead, which is what makes it tell the two apart
+
+	const F32 once = (F32) FP37f4_toDouble(I32x4_unpackFP37f4x3(sum, 2));
+	Test_assert(test, "float rounds in halves", U32_fromF32Bits(once) == 0x4DC00001);
+
+	//-1975311.5 and 0.75 units truncate to -1975311 and 0, where flooring gives -1975312 and rounding gives 1
+
+	I32x4 packed = I32x4_zero();
+	Test_assert(test, "from float", I32x4_packFP37f4x3F32(&packed, F32x4_create3(-123456.96875f, 68719476736.f, 0.046875f)));
+
+	Test_assert(test, "from float truncates", I32x4_eq4(packed, I32x4_create4((I32) 0xFFE1DBF1u, 0, 0, 0x403FF)));
+	Test_assert(test, "from float -0", I32x4_packFP37f4x3F32(&packed, F32x4_create3(-0.f, -0.01f, 0)));
+	Test_assert(test, "from float -0 is 0", I32x4_eq4(packed, I32x4_zero()));
+
+	Test_assert(test, "from float too large", !I32x4_packFP37f4x3F32(&packed, F32x4_create3(0, -0x1p37f, 0)));
+	Test_assert(test, "from float NaN", !I32x4_packFP37f4x3F32(&packed, F32x4_create3(0, 0, F32_fromU32Bits(0x7FC00000))));
+
+	//2^40 + 5, -1 and -2^41 units in cm as doubles, the bits fixedPointToDouble gives as well
+
+	const I32x4 doubles = I32x4_create4(5, (I32) 0xFFFFFFFFu, 0, 0x200FFD00);
+
+	Test_assert(test, "double x", U64_fromF64Bits(FP37f4_toDouble(I32x4_unpackFP37f4x3(doubles, 0))) == 0x4230000000005000);
+	Test_assert(test, "double y", U64_fromF64Bits(FP37f4_toDouble(I32x4_unpackFP37f4x3(doubles, 1))) == 0xBFB0000000000000);
+	Test_assert(test, "double z", U64_fromF64Bits(FP37f4_toDouble(I32x4_unpackFP37f4x3(doubles, 2))) == 0xC240000000000000);
+}
+
 void Test_packBit(Test *test) {
 
 	Test_setModule(test, "U32 bit set/get");
@@ -261,6 +356,8 @@ void Test_tonemap(Test *test) {
 void Test_pack(Test *test) {
 	Test_pack21x3(test);
 	Test_pack20x3u4(test);
+	Test_packFP37f4x3(test);
+	Test_packFP37f4x3Twins(test);
 	Test_packBit(test);
 	Test_packQuat(test);
 

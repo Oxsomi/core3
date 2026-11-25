@@ -113,6 +113,39 @@ void Test_buffer(Test *test) {
 		) && Buffer_isZero(Buffer_createRefConst(zero + 129, sizeof(zero) - 129)));
 	}
 
+	//All one value: any value, not only zero
+
+	{
+		U8 filled[257];
+		Test_assert(test, "Buffer_isAllU8 fill", Buffer_setAllToU8(Buffer_createRef(filled, sizeof(filled)), 0xFD, &test->err));
+
+		const Buffer all = Buffer_createRefConst(filled, sizeof(filled));
+
+		Test_assert(test, "Buffer_isAllU8 empty", Buffer_isAllU8(Buffer_createNull(), 0xFD));
+		Test_assert(test, "Buffer_isAllU8 empty (1)", Buffer_isAllU8(Buffer_createRefConst(filled, 0), 0x12));
+		Test_assert(test, "Buffer_isAllU8 one byte", Buffer_isAllU8(Buffer_createRefConst(filled, 1), 0xFD));
+		Test_assert(test, "Buffer_isAllU8 one byte (1)", !Buffer_isAllU8(Buffer_createRefConst(filled, 1), 0xFB));
+		Test_assert(test, "Buffer_isAllU8", Buffer_isAllU8(all, 0xFD));
+		Test_assert(test, "Buffer_isAllU8 other value", !Buffer_isAllU8(all, 0xFB));
+		Test_assert(test, "Buffer_isAllU8 zero", !Buffer_isAllU8(all, 0));
+
+		filled[0] = 0xFB;
+		Test_assert(test, "Buffer_isAllU8 first byte differs", !Buffer_isAllU8(all, 0xFD));
+		Test_assert(test, "Buffer_isAllU8 first byte differs (1)", !Buffer_isAllU8(all, 0xFB));
+
+		filled[0] = 0xFD;
+		filled[sizeof(filled) - 1] = 0xFB;
+		Test_assert(test, "Buffer_isAllU8 last byte differs", !Buffer_isAllU8(all, 0xFD));
+
+		filled[sizeof(filled) - 1] = 0xFD;
+		filled[128] = 0xFB;
+		Test_assert(test, "Buffer_isAllU8 middle byte differs", !Buffer_isAllU8(all, 0xFD));
+
+		Test_assert(test, "Buffer_isAllU8 around a differing byte", Buffer_isAllU8(
+			Buffer_createRefConst(filled, 128), 0xFD
+		) && Buffer_isAllU8(Buffer_createRefConst(filled + 129, sizeof(filled) - 129), 0xFD));
+	}
+
 	//Bitwise
 
 	Test_assert(test, "Buffer_bitwiseNot", Buffer_bitwiseNot(buf1, &test->err));

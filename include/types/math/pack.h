@@ -21,172 +21,163 @@
 //types/math/pack.h
 
 #pragma once
-#include "types/math/quat.h"
 #include "types/math/flp.h"
 #include "types/math/vec4i.h"
-#include "types/base/fixed_point.h"
 #include "types/math/vec4f.h"
-#include "types/base/constants.h"
+#include "types/math/vec4f_swizzle.h"
+#include "types/math/vec4i_swizzle.h"
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
-//U64 packing
-
-static inline U64 U64_pack21x3(U32 x, U32 y, U32 z) {
-
-	if ((x >> 21) || (y >> 21) || (z >> 21))
-		return U64_MAX;                                    //Returns U64_MAX on invalid
-
-	return x | ((U64) y << 21) | ((U64) z << 42);
-}
-
-static inline Bool U64_pack20x3u4(U64 *dst, U32 x, U32 y, U32 z, U8 u4) {
-
-	if (!dst || (x >> 20) || (y >> 20) || (z >> 20) || (u4 >> 4))
-		return false;
-
-	*dst = x | ((U64) y << 20) | ((U64) z << 40) | ((U64) u4 << 60);
-	return true;
-}
-
-static inline U32 U64_unpack21x3(U64 packed, U8 off) {
-
-	if ((packed >> 63) || (off >= 3))
-		return U32_MAX;                                    //Returns U32_MAX on invalid
-
-	return (U32) ((packed >> (21 * off)) & ((1 << 21) - 1));
-}
-
-static inline U32 U64_unpack20x3u4(U64 packed, U8 off) {
-
-	if (off > 3)
-		return U32_MAX;                                    //Returns U32_MAX on invalid
-
-	if (off == 3)
-		return packed >> 60;
-
-	return (U32) ((packed >> (20 * off)) & ((1 << 20) - 1));
-}
-
-static inline Bool U64_setPacked20x3u4(U64 *packed, U8 off, U32 v) {
-
-	if (off == 3) {
-
-		if(!packed || v >> 4)
-			return false;
-
-		*packed &= ~((U64) 0xF << 60);
-		*packed |= (U64) v << 60;
-		return true;
-	}
-
-	if (v >> 20 || off > 3 || !packed)
-		return false;
-
-	off *= 20;
-	*packed &= ~((U64) ((1 << 20) - 1) << off);        //Reset bits
-	*packed |= (U64) v << off;                         //Set bits
-	return true;
-}
-
-static inline Bool U64_setPacked21x3(U64 *packed, U8 off, U32 v) {
-
-	if (v >> 21 || off >= 3 || !packed)
-		return false;
-
-	off *= 21;
-	*packed &= ~((U64) ((1 << 21) - 1) << off);        //Reset bits
-	*packed |= (U64) v << off;                         //Set bits
-	return true;
-}
-
-#define GET_BIT_OP(T)                                       \
-static inline Bool T##_getBit(T packed, U8 off) {           \
-															\
-	if (off >= sizeof(T) * 8)                               \
-		return false;                                       \
-															\
-	return (packed >> off) & 1;                             \
-}                                                           \
-															\
-static inline Bool T##_setBit(T *packed, U8 off, Bool b) {  \
-															\
-	if (off >= sizeof(T) * 8)                               \
-		return false;                                       \
-															\
-	T shift = (T)1 << off;                                  \
-															\
-	if (b)                                                  \
-		*packed |= shift;                                   \
-															\
-	else *packed &= ~shift;                                 \
-															\
-	return true;                                            \
-}
-
-GET_BIT_OP(U64);
-GET_BIT_OP(U32);
-GET_BIT_OP(U16);
-GET_BIT_OP(U8);
-
 //UF21x3
 
-//Three UF21 in the 64 bits of an RG32u texel, the layout @pack.hlsli reads and writes:
-// x in bits 0..20, y ACROSS 21..41, z in 42..62, and bit 63 spare.
-//An accumulator wants exactly this. F16's 10-bit mantissa cannot hold a progressive mean:
-// once the increment falls under half an ulp the downward corrections round away while the upward ones still land,
-// and a non-negative heavy-tailed signal then drifts UP by tens of percent.
-//UF21 keeps a wider exponent than F16 both ways, so neither an emissive value nor a deep-shadow one leaves the range.
-//
-//Both implementations round to nearest with ties to even and preserve subnormals, infinity and quiet NaNs.
+//Three UF21 in the 64 bits of an RG32u texel: x in bits 0..20, y in 21..41, z in 42..62, bit 63 spare.
+//F16's 10 bit mantissa cannot hold a progressive mean, since the downward corrections round away under half an ulp.
+//Round to nearest with ties to even, preserving subnormals, infinity and quiet NaNs.
 //Negative inputs, including negative NaNs, clamp to zero.
 
-static inline U64 U64_packF21x3(F32x4 v) {
+//F32_castUF21 and UF21_castF32 on every lane at once, with the same bits.
+//Below 2^-30, UF21's smallest normal, 2^-22 is added: the sum's ulp is UF21's subnormal spacing, so the F32 adder rounds
+// onto it and the sum's low bits are the subnormal.
 
-	const U64 x = F32_castUF21(F32x4_x(v));
-	const U64 y = F32_castUF21(F32x4_y(v));
-	const U64 z = F32_castUF21(F32x4_z(v));
+static inline I32x4 I32x4_packUF21(F32x4 v) {
+
+	const I32x4 u = I32x4_bitsF32x4(v);
+	const I32x4 shifted = I32x4_rsh32(u, 8);
+	const I32x4 dropped = I32x4_and(u, I32x4_xxxx4(0xFF));
+
+	const I32x4 roundUp = I32x4_or(
+		I32x4_gt(dropped, I32x4_xxxx4(0x80)),
+		I32x4_and(I32x4_eqMask(dropped, I32x4_xxxx4(0x80)), I32x4_and(shifted, I32x4_one()))
+	);
+
+	const I32x4 inf = I32x4_xxxx4(0x1F8000);
+	const I32x4 normal = I32x4_min(I32x4_add(I32x4_sub(shifted, I32x4_xxxx4(96 << 15)), roundUp), inf);
+
+	const F32x4 subnormalBias = F32x4_xxxx4(0x1p-22f);
+	const I32x4 subnormal = I32x4_sub(I32x4_bitsF32x4(F32x4_add(v, subnormalBias)), I32x4_bitsF32x4(subnormalBias));
+
+	//A NaN is made quiet, so one whose payload sat in the dropped byte stays a NaN
+
+	const I32x4 quiet = I32x4_and(I32x4_neqMask(I32x4_and(u, I32x4_xxxx4(0x7FFFFF)), I32x4_zero()), I32x4_xxxx4(0x4000));
+	const I32x4 special = I32x4_or(I32x4_or(inf, quiet), I32x4_and(shifted, I32x4_xxxx4(0x7FFF)));
+
+	//The infinity and NaN test is u >= 0x7F800000, written strictly since SSE has no native geq
+
+	const I32x4 magnitude = I32x4_selectMask(
+		I32x4_gtMask(u, I32x4_xxxx4(0x7F7FFFFF)), special,
+		I32x4_selectMask(I32x4_ltMask(u, I32x4_xxxx4(97 << 23)), subnormal, normal)
+	);
+
+	//A set sign bit makes the lane a negative I32, and a negative input clamps to zero
+
+	return I32x4_andnot(I32x4_ltMask(u, I32x4_zero()), magnitude);
+}
+
+//Every lane holds a UF21 in its low 21 bits and nothing above them.
+
+static inline F32x4 F32x4_unpackUF21(I32x4 packed) {
+
+	const I32x4 mantissa = I32x4_and(packed, I32x4_xxxx4(0x7FFF));
+
+	const I32x4 normal = I32x4_add(I32x4_mul(packed, I32x4_xxxx4(1 << 8)), I32x4_xxxx4(96 << 23));
+	const I32x4 subnormal = I32x4_bitsF32x4(F32x4_mul(F32x4_fromI32x4(mantissa), F32x4_xxxx4(0x1p-45f)));
+
+	const I32x4 quiet = I32x4_and(I32x4_neqMask(mantissa, I32x4_zero()), I32x4_xxxx4(0x400000));
+	const I32x4 payload = I32x4_mul(mantissa, I32x4_xxxx4(1 << 8));
+	const I32x4 special = I32x4_or(I32x4_or(I32x4_xxxx4(0x7F800000), quiet), payload);
+
+	//Infinity and NaN are packed >= 0x1F8000, written strictly as in I32x4_packUF21
+
+	return F32x4_bitsI32x4(I32x4_selectMask(
+		I32x4_gtMask(packed, I32x4_xxxx4(0x1F7FFF)), special,
+		I32x4_selectMask(I32x4_ltMask(packed, I32x4_xxxx4(0x8000)), subnormal, normal)
+	));
+}
+
+static inline U64 U64_packF21x3(F32x4 v) {
+	const I32x4 p = I32x4_packUF21(v);
+	return (U64) (U32) I32x4_x(p) | ((U64) (U32) I32x4_y(p) << 21) | ((U64) (U32) I32x4_z(p) << 42);
+}
+
+static inline F32x4 F32x4_unpackF21x3(U64 packed) {
+	return F32x4_unpackUF21(I32x4_create3(
+		(I32) (packed & 0x1FFFFF), (I32) ((packed >> 21) & 0x1FFFFF), (I32) ((packed >> 42) & 0x1FFFFF)
+	));
+}
+
+//A UF21 that rounds up with a probability equal to the dropped fraction, so the expected value of the unpacked result is the
+// input and an accumulator updated with it does not drift.
+//The random bits are the caller's, one U32 per channel, so the HLSL packF21Stochastic gives the same result.
+//The dropped value is compared with as many bits as it has, taken from the top. A channel below 2^-53 packs zero.
+//Negative inputs clamp to zero, and infinities and NaNs pack as in F32_castUF21.
+
+static inline U32 U32_packUF21Stochastic(F32 v, U32 bits) {
+
+	const U32 u = U32_fromF32Bits(v);
+
+	if(u >> 31)
+		return 0;
+
+	const U32 exponent = (u >> 23) & 0xFF, mantissa = u & 0x7FFFFF;
+
+	if(exponent == 255)
+		return (63 << 15) | (mantissa ? (mantissa >> 8) | (1 << 14) : 0);
+
+	const I32 e = (I32) exponent - 96;
+
+	if(e <= 0) {
+
+		const U32 shift = (U32) (9 - e);
+
+		if(shift > 31)
+			return 0;
+
+		const U32 significand = mantissa | 0x800000;
+		const U32 discarded = significand & ((1u << shift) - 1);
+
+		return (significand >> shift) + ((bits >> (32 - shift)) < discarded);
+	}
+
+	if(e >= 63)
+		return 63 << 15;
+
+	return ((U32) e << 15) + (mantissa >> 8) + ((bits >> 24) < (mantissa & 0xFF));
+}
+
+//The lanes x, y and z of bits are the three channels' random words.
+
+static inline U64 U64_packF21x3Stochastic(F32x4 v, I32x4 bits) {
+
+	const U64 x = U32_packUF21Stochastic(F32x4_x(v), (U32) I32x4_x(bits));
+	const U64 y = U32_packUF21Stochastic(F32x4_y(v), (U32) I32x4_y(bits));
+	const U64 z = U32_packUF21Stochastic(F32x4_z(v), (U32) I32x4_z(bits));
 
 	return x | (y << 21) | (z << 42);
 }
 
-static inline F32x4 F32x4_unpackF21x3(U64 packed) {
-	return F32x4_create3(
-		UF21_castF32((U32) ( packed        & 0x1FFFFF)),
-		UF21_castF32((U32) ((packed >> 21) & 0x1FFFFF)),
-		UF21_castF32((U32) ((packed >> 42) & 0x1FFFFF))
-	);
-}
-
 //RGB9E5
 
-//DXGI_FORMAT_R9G9B9E5_SHAREDEXP, the layout @pack.hlsli reads:
-// r | g<<9 | b<<18 | (e+15)<<27, scale 2^(e-24).
-//Three 9-bit mantissas over one shared 5-bit exponent, 32 bits for an HDR triple whose channels sit within a few
-// stops of each other, emission, irradiance, a probe.
+//DXGI_FORMAT_R9G9B9E5_SHAREDEXP: r | g<<9 | b<<18 | (e+15)<<27, scale 2^(e-24).
 //Channels far apart lose the dim ones, since they all pay for the brightest one's exponent.
-//
-//Written out rather than approximated: a value written here is read back by the shader through unpackRGB9E5,
-// so a disagreement between the two is a BIAS rather than a rounding error.
+//Written out rather than approximated, since the shader reads it back through unpackRGB9E5 and a disagreement would be a bias.
+//Both powers of two are built from their exponent bits, which is exact, as they are always normal floats.
+//A NaN channel packs as zero.
 
 static inline U32 U32_packRGB9E5(F32x4 v) {
 
 	const F32 maxV = (511.0f / 512) * 65536;               //((2^9-1)/2^9) * 2^(31-15)
 
-	const F32 r = F32_clamp(F32x4_x(v), 0, maxV);
-	const F32 g = F32_clamp(F32x4_y(v), 0, maxV);
-	const F32 b = F32_clamp(F32x4_z(v), 0, maxV);
+	const F32x4 c = F32x4_clamp(v, F32x4_zero(), F32x4_xxxx4(maxV));
+	const F32 maxC = F32_max(F32x4_x(c), F32_max(F32x4_y(c), F32x4_z(c)));
 
-	const F32 maxC = F32_max(r, F32_max(g, b));
+	//Lifts maxC so log2 stays defined and holds e at the lowest the field stores, as the HLSL packRGB9E5 does.
 
-	I32 e = maxC > 0 ? (I32) F32_floor(F32_log2(maxC)) + 1 : -15;
+	I32 e = (I32) F32_max(F32_floor(F32_log2(F32_max(maxC, 0x1p-16f))) + 1, -15);
 
-	if (e < -15)
-		e = -15;
-
-	F32 denom = F32_exp2((F32) (e - 9));
+	F32 denom = F32_fromU32Bits((U32) (e - 9 + 127) << 23);
 
 	//A mantissa that rounds up to 2^9 needs one more exponent step, so re-derive once
 
@@ -195,60 +186,80 @@ static inline U32 U32_packRGB9E5(F32x4 v) {
 		++e;
 	}
 
-	return
-		(U32) F32_floor(r / denom + 0.5f) |
-		((U32) F32_floor(g / denom + 0.5f) << 9) |
-		((U32) F32_floor(b / denom + 0.5f) << 18) |
-		((U32) (e + 15) << 27);
+	//Every mantissa is below 2^9, so a multiply into its field and a sum is the or
+
+	const F32x4 m = F32x4_floor(F32x4_add(F32x4_div(c, F32x4_xxxx4(denom)), F32x4_xxxx4(0.5f)));
+	const I32x4 fields = I32x4_mul(I32x4_fromF32x4(m), I32x4_create3(1, 1 << 9, 1 << 18));
+
+	return (U32) I32x4_reduce(fields) | ((U32) (e + 15) << 27);
 }
+
+//The power of two that moves each mantissa down is folded into the scale, so each channel is the shader's single exact product.
 
 static inline F32x4 F32x4_unpackRGB9E5(U32 packed) {
 
-	const F32 scale = F32_exp2((F32) ((I32) (packed >> 27) - 15 - 9));
+	const F32 scale = F32_fromU32Bits(((packed >> 27) + (127 - 15 - 9)) << 23);
+	const I32x4 fields = I32x4_and(I32x4_xxxx4((I32) packed), I32x4_create3(0x1FF, 0x1FF << 9, 0x1FF << 18));
 
-	return F32x4_create3(
-		(F32) ( packed        & 0x1FF) * scale,
-		(F32) ((packed >>  9) & 0x1FF) * scale,
-		(F32) ((packed >> 18) & 0x1FF) * scale
-	);
+	return F32x4_mul(F32x4_fromI32x4(fields), F32x4_mul(F32x4_create3(1, 0x1p-9f, 0x1p-18f), F32x4_xxxx4(scale)));
 }
 
 //RGB10A2
 
-//DXGI_FORMAT_R10G10B10A2_UNORM, the layout @pack.hlsli reads: r | g<<10 | b<<20 | a<<30.
-//Three unorm10 channels and a unorm2, clamped to [0, 1] and rounded to nearest. 0 and 1 are exact, which is what an
-// albedo of exactly 1 (a furnace surface that loses nothing) needs.
+//DXGI_FORMAT_R10G10B10A2_UNORM: r | g<<10 | b<<20 | a<<30.
+//Saturated to [0, 1] with NaN as zero and rounded to nearest. 0 and 1 are exact.
+//A channel times its scale plus a half floors the same whether or not a fused multiply add contracts them.
+//The unpack divides, which a GPU does to within 2.5 ulp, so the HLSL unpackRGB10A2 agrees with it to 3 ulp.
 
 static inline U32 U32_packRGB10A2(F32x4 v) {
-	return
-		(U32) F32_floor(F32_clamp(F32x4_x(v), 0, 1) * 1023 + 0.5f) |
-		((U32) F32_floor(F32_clamp(F32x4_y(v), 0, 1) * 1023 + 0.5f) << 10) |
-		((U32) F32_floor(F32_clamp(F32x4_z(v), 0, 1) * 1023 + 0.5f) << 20) |
-		((U32) F32_floor(F32_clamp(F32x4_w(v), 0, 1) * 3 + 0.5f) << 30);
+
+	const F32x4 scaled = F32x4_mul(F32x4_saturate(v), F32x4_create4(1023, 1023, 1023, 3));
+	const I32x4 q = I32x4_fromF32x4(F32x4_floor(F32x4_add(scaled, F32x4_xxxx4(0.5f))));
+
+	//The fields don't overlap, so a multiply into place and a sum is the or
+
+	return (U32) I32x4_reduce(I32x4_mul(q, I32x4_create4(1, 1 << 10, 1 << 20, 1 << 30)));
 }
 
 static inline F32x4 F32x4_unpackRGB10A2(U32 packed) {
-	return F32x4_create4(
-		(F32) ( packed        & 0x3FF) / 1023,
-		(F32) ((packed >> 10) & 0x3FF) / 1023,
-		(F32) ((packed >> 20) & 0x3FF) / 1023,
-		(F32) ( packed >> 30)          / 3
+
+	const I32x4 masks = I32x4_create4(0x3FF, 0x3FF << 10, 0x3FF << 20, (I32) (3u << 30));
+	const F32x4 fields = F32x4_fromI32x4Unsigned(I32x4_and(I32x4_xxxx4((I32) packed), masks));
+
+	return F32x4_div(
+		F32x4_mul(fields, F32x4_create4(1, 0x1p-10f, 0x1p-20f, 0x1p-30f)), F32x4_create4(1023, 1023, 1023, 3)
 	);
 }
 
-//Oct18
+//Unorm8
 
-//A unit vector as an 18 bit octahedral, 9 bits an axis in the low 18 bits, the top 14 left ZERO for the caller.
-//The layout @pack.hlsli reads back through unpackOct18.
-//
-//Octahedral rather than two axes and a sign for the third: the same bits, but no square root to rebuild z
-// and no cliff at the equator where sqrt(1 - x^2 - y^2) loses everything. Its error is uniform over the sphere,
-// about a third of a degree here, which is coarse for shading and plenty for deciding which side of a surface
-// a ray is on. It exists so a mesh can carry one word per TRIANGLE rather than have every hit fetch three positions
-// and take a cross product, and the fourteen spare bits are for whatever else a triangle wants to say about itself.
-//
-//Snorm per axis is symmetric on purpose: -1, 0 and 1 all land exactly, so an axis aligned face normal survives
-// untouched, which is what the walls of any box are.
+//Four unorm8 channels as x | y<<8 | z<<16 | w<<24, saturated to [0, 1] with NaN as zero and rounded to nearest, a tie up.
+//Not F32x4_rgb8Pack, which truncates and orders the bytes as a color.
+//The unpack divides, which a GPU does to within 2.5 ulp, so the HLSL unpackUnorm4x8 agrees with it to 3 ulp.
+
+static inline U32 U32_packUnorm4x8(F32x4 v) {
+
+	const F32x4 scaled = F32x4_mul(F32x4_saturate(v), F32x4_xxxx4(255));
+	const I32x4 q = I32x4_fromF32x4(F32x4_floor(F32x4_add(scaled, F32x4_xxxx4(0.5f))));
+
+	return (U32) I32x4_reduce(I32x4_mul(q, I32x4_create4(1, 1 << 8, 1 << 16, 1 << 24)));
+}
+
+static inline F32x4 F32x4_unpackUnorm4x8(U32 packed) {
+
+	const I32x4 masks = I32x4_create4(0xFF, 0xFF << 8, 0xFF << 16, (I32) (0xFFu << 24));
+	const F32x4 fields = F32x4_fromI32x4Unsigned(I32x4_and(I32x4_xxxx4((I32) packed), masks));
+
+	return F32x4_div(F32x4_mul(fields, F32x4_create4(1, 0x1p-8f, 0x1p-16f, 0x1p-24f)), F32x4_xxxx4(255));
+}
+
+//Octahedral
+
+//The packers divide by the L1 norm, which a GPU does to within 2.5 ulp, so the HLSL packers may land a tie one code off.
+//The unpackers agree with the HLSL ones to 4 * 2^-23 absolute per component, since a small folded axis is a difference of
+// nearly equal numbers.
+
+//Round to nearest with ties to even, matching HLSL round() and F32x4_round, for a value that fits an I32.
 
 static inline I32 I32_packRoundEven(F32 value) {
 
@@ -259,220 +270,145 @@ static inline I32 I32_packRoundEven(F32 value) {
 	return integer + (fraction > 0.5f || (fraction == 0.5f && (integer & 1)));
 }
 
-static inline U32 U32_packOct18(F32x4 n) {
+//The fold that maps the lower hemisphere onto the square's corners, and back, with zero counting as positive.
 
-	const F32 x = F32x4_x(n), y = F32x4_y(n), z = F32x4_z(n);
-	const F32 sum = F32_abs(x) + F32_abs(y) + F32_abs(z);
-
-	F32 e[2] = { x / sum, y / sum };
-
-	if(z < 0) {
-		const F32 ox = (1 - F32_abs(e[1])) * (e[0] >= 0 ? 1 : -1);
-		const F32 oy = (1 - F32_abs(e[0])) * (e[1] >= 0 ? 1 : -1);
-		e[0] = ox;
-		e[1] = oy;
-	}
-
-	U32 packed = 0;
-
-	//Round to nearest with ties to even, matching HLSL round().
-
-	for(U8 i = 0; i < 2; ++i) {
-		const F32 c = F32_clamp(e[i], -1, 1) * 255;
-		const I32 q = I32_packRoundEven(c) + 256;
-
-		packed |= (U32) q << (9 * i);
-	}
-
-	return packed;
+static inline F32x4 F32x4_foldOct(F32x4 e) {
+	const F32x4 sign = F32x4_select(F32x4_geq(e, F32x4_zero()), F32x4_one(), F32x4_negOne());
+	return F32x4_mul(F32x4_sub(F32x4_one(), F32x4_abs(F32x4_yxzw(e))), sign);
 }
 
+//The axes of n in x and y: n over its L1 norm, folded where z is negative, clamped to [-1, 1].
+//An axis that comes out NaN (n zero, infinite or NaN) is zero, so such a direction packs as +z.
+//It is selected to zero before the clamp, which alone would give it a bound or leave it to the integer conversion.
+
+static inline F32x4 F32x4_octAxes(F32x4 n) {
+
+	const F32 sum = F32x4_reduce(F32x4_trunc3(F32x4_abs(n)));     //(|x| + |y|) + |z| on every backend
+
+	F32x4 e = F32x4_div(n, F32x4_xxxx4(sum));
+
+	if(F32x4_z(n) < 0)
+		e = F32x4_foldOct(e);
+
+	return F32x4_select(F32x4_neqExact(e, e), F32x4_zero(), F32x4_clamp(e, F32x4_negOne(), F32x4_one()));
+}
+
+//The axes scaled to snorm, rounded to nearest with ties to even like HLSL round(), and biased into an unsigned field of the
+// given bits, x low.
+
+static inline U32 U32_packOct(F32x4 n, F32 scale, I32 bias, U8 bits) {
+
+	const F32x4 c = F32x4_round(F32x4_mul(F32x4_octAxes(n), F32x4_xxxx4(scale)));
+	const I32x4 q = I32x4_add(I32x4_fromF32x4(c), I32x4_xxxx4(bias));
+
+	return (U32) I32x4_x(q) | ((U32) I32x4_y(q) << bits);
+}
+
+//The direction before it is normalized: the fields unbiased and scaled back, z the rest of the L1 norm, unfolded where z < 0.
+
+static inline F32x4 F32x4_unfoldOct(I32x4 fields, I32 bias, F32 scale) {
+
+	const F32x4 e = F32x4_div(F32x4_fromI32x4(I32x4_sub(fields, I32x4_xxxx4(bias))), F32x4_xxxx4(scale));
+	const F32x4 a = F32x4_abs(e);
+	const F32 z = 1 - F32x4_x(a) - F32x4_y(a);
+
+	return F32x4_setZCopy(F32x4_trunc2(z < 0 ? F32x4_foldOct(e) : e), z);
+}
+
+//Oct12
+
+//A unit vector as a 12 bit octahedral, 6 bits an axis in the low 12 bits, the top 20 left zero for the caller.
+//Worst case 3.9 degrees. -1, 0 and 1 land exactly, so an axis aligned direction survives untouched.
+
+static inline U32 U32_packOct12(F32x4 n) { return U32_packOct(n, 31, 32, 6); }
+
+static inline F32x4 F32x4_unpackOct12(U32 packed) {
+	const I32x4 fields = I32x4_create2((I32) (packed & 0x3F), (I32) ((packed >> 6) & 0x3F));
+	return F32x4_normalize3(F32x4_unfoldOct(fields, 32, 31));
+}
+
+//Oct18
+
+//A unit vector as an 18 bit octahedral, 9 bits an axis in the low 18 bits, the top 14 left zero for the caller.
+//Its error is uniform over the sphere, worst case 0.48 degrees, so too coarse for shading, but plenty for deciding which side
+// of a surface a ray is on.
+//The snorm per axis is symmetric, so -1, 0 and 1 land exactly and an axis aligned face normal survives untouched.
+
+static inline U32 U32_packOct18(F32x4 n) { return U32_packOct(n, 255, 256, 9); }
+
 static inline F32x4 F32x4_unpackOct18(U32 packed) {
-
-	const F32 ex = (F32) ((I32) (packed & 0x1FF) - 256) / 255;
-	const F32 ey = (F32) ((I32) ((packed >> 9) & 0x1FF) - 256) / 255;
-
-	F32 x = ex, y = ey;
-	const F32 z = 1 - F32_abs(ex) - F32_abs(ey);
-
-	if(z < 0) {
-		x = (1 - F32_abs(ey)) * (ex >= 0 ? 1 : -1);
-		y = (1 - F32_abs(ex)) * (ey >= 0 ? 1 : -1);
-	}
-
-	return F32x4_normalize3(F32x4_create3(x, y, z));
+	const I32x4 fields = I32x4_create2((I32) (packed & 0x1FF), (I32) ((packed >> 9) & 0x1FF));
+	return F32x4_normalize3(F32x4_unfoldOct(fields, 256, 255));
 }
 
 //Oct32
 
-//A unit vector as two snorm16 octahedral axes, x | y<<16, each stored biased by 32768 so the word is unsigned.
-//The layout @pack.hlsli's unpackOct32 reads, and what a SHADING normal wants: about 0.005 degrees, which no lobe
-// can tell from exact, in the four bytes a shading normal should cost.
+//A unit vector as two snorm16 octahedral axes, x | y<<16, each biased by 32768 so the word is unsigned.
+//About 0.005 degrees, which no lobe can tell from exact, so fit for a shading normal.
 
-static inline U32 U32_packOct32(F32x4 n) {
-
-	const F32 x = F32x4_x(n), y = F32x4_y(n), z = F32x4_z(n);
-	const F32 sum = F32_abs(x) + F32_abs(y) + F32_abs(z);
-
-	F32 e[2] = { x / sum, y / sum };
-
-	if(z < 0) {
-		const F32 ox = (1 - F32_abs(e[1])) * (e[0] >= 0 ? 1 : -1);
-		const F32 oy = (1 - F32_abs(e[0])) * (e[1] >= 0 ? 1 : -1);
-		e[0] = ox;
-		e[1] = oy;
-	}
-
-	U32 packed = 0;
-
-	for(U8 i = 0; i < 2; ++i) {
-		const F32 c = F32_clamp(e[i], -1, 1) * 32767;
-		const I32 q = I32_packRoundEven(c) + 32768;
-
-		packed |= (U32) q << (16 * i);
-	}
-
-	return packed;
-}
+static inline U32 U32_packOct32(F32x4 n) { return U32_packOct(n, 32767, 32768, 16); }
 
 static inline F32x4 F32x4_unpackOct32(U32 packed) {
+	const I32x4 fields = I32x4_create2((I32) (packed & 0xFFFF), (I32) (packed >> 16));
+	return F32x4_normalize3(F32x4_unfoldOct(fields, 32768, 32767));
+}
 
-	const F32 ex = (F32) ((I32) (packed & 0xFFFF) - 32768) / 32767;
-	const F32 ey = (F32) ((I32) (packed >> 16) - 32768) / 32767;
+//OctUnorm16
 
-	F32 x = ex, y = ey;
-	const F32 z = 1 - F32_abs(ex) - F32_abs(ey);
+//The axes of Oct32 as two floats in [0, 1], in x and y, for an R16G16_UNORM target whose conversion quantizes them.
+//The map 32767 / 65535 * e + 32768 / 65535 puts e = 0 on 32768 / 65535, so zero stays exact.
+//A float within 0.005 of a rounding boundary may land on either neighbour on another device, so the stored fields are Oct32's
+// to within 1.
+//Either side may fuse the multiply and the add, so this and the HLSL packOctUnorm16 agree with the map to 2^-23.
+//The unpack rounds what a texel load returns back onto the fields, so it is Oct32's unpack of them.
 
-	if(z < 0) {
-		x = (1 - F32_abs(ey)) * (ex >= 0 ? 1 : -1);
-		y = (1 - F32_abs(ex)) * (ey >= 0 ? 1 : -1);
-	}
+static inline F32x4 F32x4_packOctUnorm16(F32x4 n) {
+	const F32x4 axes = F32x4_octAxes(n);
+	return F32x4_trunc2(F32x4_add(F32x4_mul(axes, F32x4_xxxx4(0.499992371f)), F32x4_xxxx4(0.500007629f)));
+}
 
-	const F32x4 n = F32x4_create3(x, y, z);
-	return F32x4_div(n, F32x4_xxxx4(F32x4_len3(n)));
+static inline F32x4 F32x4_unpackOctUnorm16(F32x4 uv) {
+	const I32x4 fields = I32x4_fromF32x4(F32x4_round(F32x4_mul(uv, F32x4_xxxx4(65535))));
+	return F32x4_normalize3(F32x4_unfoldOct(fields, 32768, 32767));
+}
+
+//Normal17
+
+//A unit vector as 8 bits an axis and the sign of z: x | y<<8 | (z < 0)<<16.
+//The axes are n * 0.5 + 0.5 saturated, a NaN as zero, scaled by 255 and rounded to nearest with ties to even.
+//Up to 6 degrees near the equator and under 0.7 degrees from |z| 0.5 up, so not for shading: Oct18 is better for one more bit.
+//The unpack divides and takes a square root that cancels where z is near 0, so the HLSL unpackNormal17 agrees with it to
+// 4 * 2^-23 on x and y, and on z once squared to 8 * 2^-23.
+
+static inline U32 U32_packNormal17(F32x4 n) {
+
+	const F32x4 unit = F32x4_saturate(F32x4_add(F32x4_mul(n, F32x4_xxxx4(0.5f)), F32x4_xxxx4(0.5f)));
+	const I32x4 q = I32x4_fromF32x4(F32x4_round(F32x4_mul(unit, F32x4_xxxx4(255))));
+
+	return (U32) I32x4_x(q) | ((U32) I32x4_y(q) << 8) | (F32x4_z(n) < 0 ? 1u << 16 : 0);
+}
+
+//Clamped before the square root: the 8-bit quantisation can push x^2 + y^2 just past 1.
+
+static inline F32x4 F32x4_unpackNormal17(U32 packed) {
+
+	const F32x4 fields = F32x4_create2((F32) (packed & 0xFF), (F32) ((packed >> 8) & 0xFF));
+	const F32x4 xy = F32x4_sub(F32x4_mul(F32x4_div(fields, F32x4_xxxx4(255)), F32x4_xxxx4(2)), F32x4_xxxx4(1));
+	const F32 z = F32_sqrt(F32_saturate(1 - F32x4_dot2(xy, xy)));
+
+	return F32x4_setZCopy(F32x4_trunc2(xy), (packed >> 16) & 1 ? -z : z);
 }
 
 //F16x2
 
-//Two halves in one word, x low, the layout @pack.hlsli's unpackF16x2 reads. What a uv should cost.
+//Two halves in one word, x low.
+//This rounds to nearest with ties to even and keeps subnormal halves and infinity. A GPU's f32tof16 may round toward zero,
+// clamp to the largest finite half where this gives infinity and flush a subnormal half to zero, so the HLSL packF16 and
+// packF16x2 agree with it to one code per half, or zero where this gives a subnormal one.
+//A NaN packs to a NaN, whose payload is the GPU's to choose.
 
 static inline U32 U32_packF16x2(F32 x, F32 y) {
 	return (U32) F32_castF16(x) | ((U32) F32_castF16(y) << 16);
-}
-
-//Fixed point positions
-
-//Three FP37f4 in a U32x4: x in bits 0..41, y in 42..83, z in 84..125, and bits 126..127 spare.
-//
-//Fixed point rather than F32 because a POSITION wants uniform absolute precision, where F32's is
-//proportional to magnitude. 42 bits of 1 sign, 37 integer and 4 fractional cover +-1.4M km at 1/16 cm,
-//so one representation serves a site and its geographic context without the far end going coarse.
-//
-//The intended use is a world REBASED against a moving anchor: the fixed point value is the truth and the
-//instance's F32 transform is derived from it. Both the scale and a whole-unit anchor step are powers of
-//two, so that subtraction is exact in F32 and object-space traversal comes out bit identical across a
-//rebase. An acceleration structure over the result may be REFIT rather than rebuilt: a global rebase
-//translates every instance rigidly, and the surface area heuristic is translation invariant.
-
-static inline Bool I32x4_packFP37f4x3(I32x4 *dst, FP37f4 x, FP37f4 y, FP37f4 z) {
-
-	const I64 lo = -((I64) 1 << 41), hi = ((I64) 1 << 41) - 1;
-
-	if (!dst || x < lo || x > hi || y < lo || y > hi || z < lo || z > hi)
-		return false;                                      //Returns false on invalid, like the packers above
-
-	const U64 ux = (U64) x & 0x3FFFFFFFFFF;
-	const U64 uy = (U64) y & 0x3FFFFFFFFFF;
-	const U64 uz = (U64) z & 0x3FFFFFFFFFF;
-
-	const U64 lo64 = ux | (uy << 42);
-	const U64 hi64 = (uy >> 22) | (uz << 20);
-
-	*dst = I32x4_create4(
-		(I32) (U32) lo64, (I32) (U32) (lo64 >> 32),
-		(I32) (U32) hi64, (I32) (U32) (hi64 >> 32)
-	);
-
-	return true;
-}
-
-static inline FP37f4 I32x4_unpackFP37f4x3(I32x4 packed, U8 off) {
-
-	if (off >= 3)
-		return 0;
-
-	const U64 lo64 = (U32) I32x4_x(packed) | ((U64) (U32) I32x4_y(packed) << 32);
-	const U64 hi64 = (U32) I32x4_z(packed) | ((U64) (U32) I32x4_w(packed) << 32);
-
-	const U64 v = !off ? lo64 : (off == 1 ? ((lo64 >> 42) | (hi64 << 22)) : (hi64 >> 20));
-
-	//Sign extend from the 42nd bit: the field is two's complement in 42 bits, not in 64.
-
-	return (FP37f4)(((v & 0x3FFFFFFFFFF) ^ ((U64) 1 << 41)) - ((U64) 1 << 41));
-}
-
-//Compressing quaternions
-
-//Three 20-bit components in [-1/sqrt(2), 1/sqrt(2)], followed by the omitted component index in bits 60..61,
-// its sign in bit 62, and a zero reserved bit 63. Omitting the largest component avoids loss near a half turn.
-typedef struct QuatS16 {
-	U64 packed;
-} QuatS16;
-
-static inline QuatF32 QuatS16_unpack(QuatS16 q) {
-
-	const U8 omitted = (q.packed >> 60) & 3;
-	const F64 bound = 0.7071067811865475244;
-	F32 values[4] = { 0 };
-	F64 sum = 0;
-
-	for(U8 i = 0, slot = 0; i < 4; ++i) {
-
-		if(i == omitted)
-			continue;
-
-		const U32 bits = (U32) ((q.packed >> (20 * slot++)) & 0xFFFFF);
-		const F64 value = ((F64) bits / 1048575 * 2 - 1) * bound;
-
-		values[i] = (F32) value;
-		sum += value * value;
-	}
-
-	values[omitted] = (F32) F64_sqrt(F64_max(0, 1 - sum)) * ((q.packed >> 62) & 1 ? -1 : 1);
-	return F32x4_load4(values);
-}
-
-static inline QuatS16 QuatF32_pack(QuatF32 q) {
-
-	const F32 lengthSquared = F32x4_sqLen4(q);
-
-	q = lengthSquared > 0 && F32_isValid(lengthSquared) ? QuatF32_normalize(q) : QuatF32_identity();
-
-	F32 values[4];
-
-	F32x4_store4(values, q);
-
-	U8 omitted = 0;
-
-	for(U8 i = 1; i < 4; ++i)
-		if(F32_abs(values[i]) > F32_abs(values[omitted]))
-			omitted = i;
-
-	U64 packed = ((U64) omitted << 60) | ((U64) (values[omitted] < 0) << 62);
-
-	for(U8 i = 0, slot = 0; i < 4; ++i) {
-
-		if(i == omitted)
-			continue;
-
-		const F64 unit = F64_clamp((F64) values[i] * 0.7071067811865475244 + 0.5, 0, 1);
-
-		packed |= (U64) F64_floor(unit * 1048575 + 0.5) << (20 * slot++);
-	}
-
-	const QuatS16 result = { packed };
-
-	return result;
 }
 
 #ifdef __cplusplus

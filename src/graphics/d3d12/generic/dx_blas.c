@@ -28,6 +28,7 @@
 #include "graphics/d3d12/dx_device.h"
 #include "graphics/d3d12/dx_buffer.h"
 #include "graphics/d3d12/direct3d12.h"
+#include "graphics/generic/device_internal.h"
 #include "types/container/string.h"
 #include "types/base/constants.h"
 #include "types/container/list_impl.h"
@@ -233,7 +234,7 @@ Bool DX_WRAP_FUNC(BLAS_init)(BLAS *blas, Error *e_rr) {
 		};
 	}
 
-	blasExt->primitives = primitives;
+	blas->base.buildPrimitives = primitives;
 
 	blasExt->inputs = (D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS) {
 		.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
@@ -257,6 +258,8 @@ Bool DX_WRAP_FUNC(BLAS_init)(BLAS *blas, Error *e_rr) {
 
 	const U64 scratchSize = blas->base.flags & ERTASBuildFlags_AllowUpdate ?
 		U64_max(sizes.ScratchDataSizeInBytes, sizes.UpdateScratchDataSizeInBytes) : sizes.ScratchDataSizeInBytes;
+
+	gotoIfError3(clean, RTAS_checkBuildSizes(blas->base.device, sizes.ResultDataMaxSizeInBytes, scratchSize, e_rr));
 
 	if(blas->base.sizeQueryOnly) {
 		blas->base.queriedSize = sizes.ResultDataMaxSizeInBytes;
@@ -649,7 +652,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	//Add as flight and ensure flushes are done if too many ASes are queued this frame
 
-	device->pendingPrimitives += blasExt->primitives;
+	device->recordedPrimitives += blas->base.buildPrimitives;
 
 	if(!GraphicsDevice_isInFlight(device, pending)) {
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
@@ -668,7 +671,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 	//Ensure we don't exceed a maximum amount of time spent on the GPU.
 	//Before letting go of the scratch, so a failed flush leaves the structure unbuilt but still able to build.
 
-	if (device->pendingPrimitives >= device->flushThresholdPrimitives)
+	if (device->recordedPrimitives >= device->flushThresholdPrimitives)
 		gotoIfError3(clean, DxGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 	if(!(blas->base.flags & ERTASBuildFlags_AllowUpdate))

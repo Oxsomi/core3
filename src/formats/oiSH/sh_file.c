@@ -144,7 +144,7 @@ Bool SHFile_isComplete(const SHFile *shFile) {
 
 void SHFile_free(SHFile *shFile, const Allocator *alloc) {
 
-	if(!shFile || !shFile->entries.ptr)
+	if(!shFile)
 		return;
 
 	for(U64 i = 0; i < shFile->entries.length; ++i) {
@@ -171,6 +171,7 @@ void SHFile_free(SHFile *shFile, const Allocator *alloc) {
 	ListSHEntry_freeUnderlying(&shFile->entries, alloc);
 	ListSHBinaryInfo_free(&shFile->binaries, alloc);
 	ListSHInclude_freeUnderlying(&shFile->includes, alloc);
+	Buffer_free(&shFile->payloads, alloc);
 
 	*shFile = (SHFile) { 0 };
 }
@@ -603,4 +604,63 @@ Bool SHValue_equals(const SHValue *a, const SHValue *b, TypeId typeId) {
 
 	const U64 len = ETypeId_getBytes(typeId);
 	return Buffer_eq(Buffer_createRefConst(a, len), Buffer_createRefConst(b, len));
+}
+
+Bool SHBinaryIdentifier_hasUniforms(const SHBinaryIdentifier *identifier, const ListCharString *uniforms) {
+
+	if(!identifier || (uniforms && (uniforms->length & 1)))
+		return false;
+
+	const U64 count = uniforms ? uniforms->length / 2 : 0;
+
+	if(identifier->uniforms.length != count)
+		return false;
+
+	for (U64 k = 0; k < count; ++k) {
+
+		const CharString *name = &uniforms->ptr[k << 1];
+		Bool contains = false;
+
+		//A name given twice would leave one of the binary's uniforms unchecked
+
+		for(U64 earlier = 0; earlier < k; ++earlier)
+			if(CharString_equalsStringSensitive(&uniforms->ptr[earlier << 1], name))
+				return false;
+
+		for (U64 l = 0; l < identifier->uniforms.length; ++l) {
+
+			const SHUniformRuntime *uniform = &identifier->uniforms.ptr[l];
+
+			if(!CharString_equalsStringSensitive(&uniform->name, name))
+				continue;
+
+			if(uniform->typeIdShort >= ETypeId_Max)
+				break;
+
+			const TypeId typeId = ETypeId_arr[uniform->typeIdShort];
+			const U64 bytes = ETypeId_getBytes(typeId);
+			const U64 dataLength = identifier->uniformData.length;
+
+			if(uniform->dataOffset > dataLength || dataLength - uniform->dataOffset < bytes)
+				break;
+
+			SHValue held = (SHValue) { 0 }, requested = (SHValue) { 0 };
+
+			Buffer_memcpy(
+				Buffer_createRef(&held, sizeof(held)),
+				Buffer_createRefConst(identifier->uniformData.ptr + uniform->dataOffset, bytes)
+			);
+
+			contains =
+				SHValue_parse(uniforms->ptr[(k << 1) | 1], typeId, &requested, NULL) &&
+				SHValue_equals(&held, &requested, typeId);
+
+			break;
+		}
+
+		if(!contains)
+			return false;
+	}
+
+	return true;
 }

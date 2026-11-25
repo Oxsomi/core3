@@ -46,6 +46,7 @@ void Test_SHFileRegisterAddSampler(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "type is Sampler",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_Sampler
 	);
 
@@ -65,6 +66,7 @@ void Test_SHFileRegisterAddSamplerComparisonState(Test *t) {
 	);
 
 	Test_assert(t, "type is SamplerComparisonState",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_SamplerComparisonState
 	);
 
@@ -171,11 +173,12 @@ void Test_SHFileRegisterAddTexture(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "is Texture2D",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_Texture2D
 	);
 
 	Test_assert(t, "not write",
-		!(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
+		info.registers.length > 0 && !(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
 	);
 
 	ListSHRegisterRuntime_freeUnderlying(&info.registers, t->alloc);
@@ -203,7 +206,7 @@ void Test_SHFileRegisterAddRWTexture(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "is write",
-		info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite
+		info.registers.length > 0 && info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite
 	);
 
 	ListSHRegisterRuntime_freeUnderlying(&info.registers, t->alloc);
@@ -327,7 +330,7 @@ void Test_SHFileRegisterStoredInBinary(Test *t) {
 
 	Test_assert(t, "addBinary ok", SHFile_addBinary(&sh, &info, t->alloc, &t->err));
 	Test_assert(t, "1 binary",     sh.binaries.length == 1);
-	Test_assert(t, "2 registers",  sh.binaries.ptr[0].registers.length == 2);
+	Test_assert(t, "2 registers",  sh.binaries.length == 1 && sh.binaries.ptr[0].registers.length == 2);
 
 	SHFile_free(&sh, t->alloc);
 }
@@ -416,11 +419,12 @@ void Test_SHFileRegisterAddConstantBuffer(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "type is ConstantBuffer",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_ConstantBuffer
 	);
 
 	Test_assert(t, "not write",
-		!(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
+		info.registers.length > 0 && !(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
 	);
 
 	SBFile_free(&cbSB, t->alloc);
@@ -444,7 +448,7 @@ void Test_SHFileRegisterAddByteAddressBuffer(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "BAB not write",
-		!(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
+		info.registers.length > 0 && !(info.registers.ptr[0].reg.registerType & EGfxRegisterType_IsWrite)
 	);
 
 	CharString n2 = CharString_createRefCStrConst("myRWBAB");
@@ -458,7 +462,7 @@ void Test_SHFileRegisterAddByteAddressBuffer(Test *t) {
 
 	Test_assert(t, "count 2", info.registers.length == 2);
 	Test_assert(t, "RW BAB write flag set",
-		info.registers.ptr[1].reg.registerType & EGfxRegisterType_IsWrite
+		info.registers.length > 1 && info.registers.ptr[1].reg.registerType & EGfxRegisterType_IsWrite
 	);
 
 	ListSHRegisterRuntime_freeUnderlying(&info.registers, t->alloc);
@@ -482,6 +486,7 @@ void Test_SHFileRegisterAddStructuredBuffer(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "SB type",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_StructuredBuffer
 	);
 
@@ -497,7 +502,7 @@ void Test_SHFileRegisterAddStructuredBuffer(Test *t) {
 
 	Test_assert(t, "count 2", info.registers.length == 2);
 	Test_assert(t, "RW SB write flag set",
-		info.registers.ptr[1].reg.registerType & EGfxRegisterType_IsWrite
+		info.registers.length > 1 && info.registers.ptr[1].reg.registerType & EGfxRegisterType_IsWrite
 	);
 
 	SBFile_free(&sbRead,  t->alloc);
@@ -522,6 +527,7 @@ void Test_SHFileRegisterAddAccelerationStructure(Test *t) {
 
 	Test_assert(t, "count 1", info.registers.length == 1);
 	Test_assert(t, "AS type",
+		info.registers.length > 0 &&
 		(info.registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_AccelerationStructure
 	);
 
@@ -622,7 +628,7 @@ void Test_SHFileRegisterHashCollisionKeepsBoth(Test *t) {
 
 	Test_assert(t, "first register added", ok && info.registers.length == 1);
 
-	const U64 target = info.registers.ptr[0].hash;
+	const U64 target = info.registers.length ? info.registers.ptr[0].hash : 0;
 
 	//A zeroed dimension pair exposes the state the last step folds into: state * prime.
 
@@ -638,7 +644,7 @@ void Test_SHFileRegisterHashCollisionKeepsBoth(Test *t) {
 	//Solve the last step: (state ^ word) * prime == target, so word = (zeroed ^ target) * prime inverse.
 
 	const U64 inverse = SHTest_modInverse(Buffer_fnv1a64Prime);
-	const U64 solved  = (probe.registers.ptr[0].hash * inverse) ^ (target * inverse);
+	const U64 solved  = ((probe.registers.length ? probe.registers.ptr[0].hash : 0) * inverse) ^ (target * inverse);
 
 	ok &= SHTest_setArrays(&arrays, (U32) solved, (U32) (solved >> 32), t);
 	name = CharString_createRefCStrConst("second");

@@ -15,16 +15,31 @@ on Android, with `Platform_argc`, `Platform_argv` and `Platform_getData()` stand
 it. The application calls `Platform_create` first, which also refuses a CPU without the SIMD level OxC3 was built
 for, returns through `Platform_return` (Android has no exit code to return) and calls `Platform_cleanup` last. An
 application whose entry point belongs to someone else (a Java or C# host) calls `Platform_create` the same way.
+`Platform_create`'s flags pick the root files resolve under (below) and, with `EPlatformCreateFlags_PrepareAES`,
+run AES-GCM's known answer test during creation instead of at the first AES use, for an application that times its
+first encryption (see [types](types.md)). A flag it doesn't know is refused.
 
 What the platform provides from then on:
 
 - **The allocator.** Every allocation goes through it and is tracked, so the leaks left at exit are reported, in a
   debug build with where they were allocated. A custom allocator reports its own allocations to the same tracking.
+  Where no sanitizer runs (Windows ARM64), a debug build with `OXC3_GUARD_ALLOC=1` in the environment gives each
+  allocation its own pages, ending against an inaccessible page and staying inaccessible after the free, so an
+  overrun or a use after free faults at the access. The test allocator does the same, and a test suite that faults
+  prints its module, its last completed assert and the stack. What it doesn't catch is in `types/base/guard_alloc.h`.
+  The variable reads like the other boolean ones (`1` or `true` on, `0` or `false` off); any other value leaves it
+  off and is reported.
+  The same mode makes a structure nothing writes after it is built read only (`Buffer_protectDbg` and `ListX_protectDbg` with
+  `EGuardAccess_Read`), so a stray write faults at the writer: `Platform_create` does it to the directories, the
+  arguments and the CPU lists, and a test that writes on purpose makes the block `EGuardAccess_ReadWrite` first.
+  `EGuardAccess_NoAccess` makes a block unreadable too, and its free needs no unprotect either.
 - **The types.** The `RefPtrType`s of memory and encryption streams, file handles and file streams
   (`Platform_instance->types`), made from its allocator and kept until `Platform_cleanup`. A file call given NULL
   for a type uses the platform's; `File_read`'s output then comes from the platform's allocator.
 - **The machine.** CPU vendor, features and topology (physical and logical cores, hybrid core counts, caches),
   installed and available memory, and what can still be committed where the system limits commit (Windows).
+  `cpuFeatures` is cpuid and xgetbv on x64 and what the OS reports on ARM64 (`IsProcessorFeaturePresent`, `getauxval`,
+  `sysctlbyname`), where it includes `ECPUFeatures_F16Arith` and `ECPUFeatures_Int8Dot` (DotProd).
 - **The environment.** Variables read as UTF-8 on every platform, Windows included, with typed readers that refuse
   a malformed value rather than reading it as a default. The C++ layer (`oxc::env`) reads any integer or float
   width with its range checked, comma separated lists, and a settings form that logs a malformed value by name. An empty variable is unset everywhere, since Windows cannot
@@ -33,9 +48,9 @@ What the platform provides from then on:
 
 ## Files
 
-Paths are OxC3's own, forward slashes on every platform, and resolve under one root: the working directory or the
-application directory, chosen at `Platform_create`. A path escaping that root is refused, which is what makes it
-safe to open a path that came out of a file.
+Paths are OxC3's own, forward slashes on every platform, and resolve under one root: the working directory with
+`EPlatformCreateFlags_UseWorkingDir`, the application directory without. A path escaping that root is refused,
+which is what makes it safe to open a path that came out of a file.
 
 There are two file systems behind one API:
 
@@ -95,3 +110,9 @@ and `SUPPORTS_PROCESS` say whether they do. Sandboxed targets (web, mobile) have
 
 A function whose name ends in `x` (`Log_debugx`, `Log_errorx`) is the extended form of one that takes an allocator:
 it uses the platform's instead, for code that has no reason to choose.
+
+## Logging
+
+`Log_write` (types/base) writes to stdout, which is the console on Windows with colors, and to the debugger when one is
+attached. On Android it writes to logcat under the tag `OxC3`, so `OxC3_types_base` links `liblog` there. `Log_log`
+forwards to it on every platform, iOS included.

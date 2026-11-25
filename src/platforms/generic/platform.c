@@ -23,6 +23,7 @@
 #include "types/container/list_impl.h"
 #include "types/container/hash_set_impl.h"
 #include "types/container/buffer.h"
+#include "types/container/buffer_encrypt.h"
 #include "types/container/memory_stream.h"
 #include "types/container/encryption_stream.h"
 #include "platforms/platform.h"
@@ -30,6 +31,7 @@
 #include "platforms/logx.h"
 #include "formats/oiCA/ca_file.h"
 #include "types/base/allocator.h"
+#include "types/base/guard_alloc.h"
 #include "types/base/thread.h"
 #include "types/base/time.h"
 #include "types/base/constants.h"
@@ -276,6 +278,10 @@ void Platform_freeTracked(void *allocator, Buffer buf) {
 
 	if(Platform_onFree(buf.ptrNonConst, Buffer_length(buf)))
 		Platform_free(allocator, buf.ptrNonConst, Buffer_length(buf));
+}
+
+static Bool Platform_protectTracked(void *allocator, Buffer buf, EGuardAccess access) {
+	return GuardAlloc_enabled() && GuardAlloc_protect(allocator, buf, access);
 }
 
 Bool Platform_onAllocate(void *ptr, U64 length, Error *e_rr) {
@@ -568,9 +574,21 @@ void Allocator_reportLeaks() {
 
 Platform *Platform_instance = 0, platformInstance = { 0 };
 
-Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocator, Bool useWorkingDir, Error *e_rr) {
+Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocator, EPlatformCreateFlags flags, Error *e_rr) {
 
 	Bool s_uccess = true;
+
+	//First, and returned from directly like the check below, so a bad call never tears down a platform that exists.
+
+	if(flags & EPlatformCreateFlags_Invalid) {
+
+		if(e_rr)
+			*e_rr = Error_invalidEnum(
+				4, (U64) flags, ((U64) 1 << EPlatformCreateFlags_Count) - 1, "Platform_create()::flags has unknown bits"
+			);
+
+		return false;
+	}
 
 	//Returns directly rather than through clean, which runs Platform_cleanup() on the way out.
 	//Every other failure below happens to a platform this call is building, so tearing it down is right;
@@ -608,7 +626,8 @@ Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocat
 	Allocator_trackedAllocator = (Allocator) {
 		.ptr = allocator,
 		.alloc = Platform_allocTracked,
-		.free = Platform_freeTracked
+		.free = Platform_freeTracked,
+		.protect = Platform_protectTracked
 	};
 
 	//Seeded before anything builds a slot array, because a table captures the seed once and keeps it.
@@ -657,6 +676,12 @@ Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocat
 			0, "Platform_create() failed: Unsupported CPU. Please look at the minimum requirements to run OxC3"
 		));
 
+	//A failure disables AES instead of the platform: everything else still works, and the AES functions refuse with
+	// an error that says why.
+
+	if((flags & EPlatformCreateFlags_PrepareAES) && !Buffer_aesEnabled())
+		Log_warnLnx("Platform_create() AES-GCM failed its known answer test on this CPU, so encryption is disabled");
+
 	ListCharString sl = (ListCharString) { 0 };
 
 	if(cmdArgc > 1) {
@@ -671,9 +696,19 @@ Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocat
 	}
 
 	Platform_instance->args = sl;
-	Platform_instance->useWorkingDir = useWorkingDir;
+	Platform_instance->useWorkingDir = !!(flags & EPlatformCreateFlags_UseWorkingDir);
 
 	gotoIfError3(clean, Platform_initExt(e_rr));
+
+	//Nothing writes these after the platform is up and every path resolution and job queue reads them,
+	// so a stray write faults at the writer.
+	//defaultDir refs workDirectory or appDirectory, so it is covered with them.
+
+	CharString_protectDbg(Platform_instance->workDirectory, Platform_instance->alloc, EGuardAccess_Read);
+	CharString_protectDbg(Platform_instance->appDirectory, Platform_instance->alloc, EGuardAccess_Read);
+	ListCharString_protectDbg(Platform_instance->args, Platform_instance->alloc, EGuardAccess_Read);
+	ListU32_protectDbg(Platform_instance->cpuInfo.performance.cpus, Platform_instance->alloc, EGuardAccess_Read);
+	ListU32_protectDbg(Platform_instance->cpuInfo.efficiency.cpus, Platform_instance->alloc, EGuardAccess_Read);
 
 clean:
 

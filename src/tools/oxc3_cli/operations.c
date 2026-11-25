@@ -167,7 +167,8 @@ const C8 *EOperationFlags_names[EOperationFlags_Count] = {
 	"--fixed",
 	"--aes-stdin",
 	"--keep-registers",
-	"--assume-defaults"
+	"--assume-defaults",
+	"--measure"
 };
 
 const C8 *EOperationFlags_descriptions[EOperationFlags_Count] = {
@@ -199,7 +200,8 @@ const C8 *EOperationFlags_descriptions[EOperationFlags_Count] = {
 	"Emit a fixed-point value instead of a float format (float convert).",
 	"Read the 32-byte AES key (hex) from one line of stdin instead of a plaintext argument.",
 	"Keep declared but unused resources bound and reflected (stable register layouts across shader variants).",
-	"Compile with assumed pipeline state instead of refusing; the assumed fields print with the disassembly."
+	"Compile with assumed pipeline state instead of refusing; the assumed fields print with the disassembly.",
+	"Also time each device briefly (devices gpu): a few seconds per device and graphics API."
 };
 
 //Operations
@@ -954,6 +956,24 @@ void Operations_init() {
 		.isFormatLess = true
 	};
 
+	#ifdef CLI_GRAPHICS
+
+		Operation_values[EOperation_DevicesGPU] = (Operation) {
+
+			.category = EOperationCategory_Devices,
+
+			.name = "gpu",
+			.desc = "Shows every GPU once across the graphics APIs, marking what differs between them.",
+
+			.func = &CLI_devicesGpu,
+
+			.optionalParameters = EOperationHasParameter_GraphicsApi,
+			.operationFlags = EOperationFlags_Verbose | EOperationFlags_Measure,
+			.isFormatLess = true
+		};
+
+	#endif
+
 	Operation_values[EOperation_DevicesAll] = (Operation) {
 
 		.category = EOperationCategory_Devices,
@@ -1111,16 +1131,275 @@ void Operations_init() {
 		.isFormatLess = true
 	};
 
+	Operation_values[EOperation_ProfileAtomics] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "atomics",
+		.desc = "Profiles atomics (load, store, add, or, and, xor, cmpStore) contended and uncontended.",
+
+		.func = &CLI_profileAtomics,
+
+		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		.isFormatLess = true
+	};
+
+	//GPU throughput: the kernels are compiled for whichever API runs them, so these need the shader compiler too
+
+	#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
+
+		Operation_values[EOperation_ProfileGpuF64vF32] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_f64vf32",
+			.desc = "Profiles F64 against F32 fused multiply add throughput on the GPU (FLOPS).",
+
+			.func = &CLI_profileGpuF64vF32,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuF32vF16] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_f32vf16",
+			.desc = "Profiles F32 against packed F16 fused multiply add throughput on the GPU (FLOPS).",
+
+			.func = &CLI_profileGpuF32vF16,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuInt] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_int",
+			.desc = "Profiles integer arithmetic throughput on the GPU, in 32 bit and the 64 and 16 bit types it has.",
+
+			.func = &CLI_profileGpuInt,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuAtomics] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_atomics",
+			.desc = "Profiles wave sums and group and global atomics on the GPU, alone and combined, contended or not.",
+
+			.func = &CLI_profileGpuAtomics,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuFixedPoint] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_fixedpoint",
+			.desc = "Profiles turning world positions camera relative on the GPU: doubles, U64x3 and packed U32x4 fixed point.",
+
+			.func = &CLI_profileGpuFixedPoint,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuRayTriangle] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_raytri",
+			.desc = "Profiles software ray triangle intersection (Moller-Trumbore) throughput on the GPU.",
+
+			.func = &CLI_profileGpuRayTriangle,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuRayQuery] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_rayquery",
+			.desc = "Profiles BLAS/TLAS memory and build time, then closest hit ray query throughput on the GPU.",
+
+			.func = &CLI_profileGpuRayQuery,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuTexture] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_texture",
+			.desc = "Profiles texture sampling and pixel fill rates on the GPU.",
+
+			.func = &CLI_profileGpuTexture,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuBandwidth] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_bandwidth",
+			.desc = "Profiles GPU memory bandwidth: reading, writing and copying a buffer larger than the caches.",
+
+			.func = &CLI_profileGpuBandwidth,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuCache] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_cache",
+			.desc = "Profiles GPU load latency by working set size, and estimates the cache sizes from where it steps up.",
+
+			.func = &CLI_profileGpuCache,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuSharedMem] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_sharedmem",
+			.desc = "Profiles groupshared memory bandwidth on the GPU, with and without bank conflicts.",
+
+			.func = &CLI_profileGpuSharedMem,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuTransfer] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_transfer",
+			.desc = "Profiles uploading data to the GPU, copying it on the GPU and reading it back (B/s).",
+
+			.func = &CLI_profileGpuTransfer,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuPipeline] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_pipeline",
+			.desc = "Profiles compiling a compute shader and creating its pipeline, unique every time so no cache helps.",
+
+			.func = &CLI_profileGpuPipeline,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuRtPipeline] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_rtpipeline",
+			.desc = "Profiles compiling ray tracing shaders and creating their pipeline, unique every time so no cache helps.",
+
+			.func = &CLI_profileGpuRtPipeline,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuOverhead] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_overhead",
+			.desc = "Profiles the fixed cost of a dispatch and a draw on the GPU, and of a submit on the CPU.",
+
+			.func = &CLI_profileGpuOverhead,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuRaster] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_raster",
+			.desc = "Profiles a depth only shadow map pass on the GPU, in triangles and depth samples per second.",
+
+			.func = &CLI_profileGpuRaster,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+		Operation_values[EOperation_ProfileGpuAll] = (Operation) {
+
+			.category = EOperationCategory_Profile,
+
+			.name = "gpu_all",
+			.desc = "Runs every gpu_ profile in sequence on the selected devices; this takes a while.",
+
+			.func = &CLI_profileGpuAll,
+
+			.optionalParameters = EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+			.isFormatLess = true
+		};
+
+	#endif
+
+	Operation_values[EOperation_ProfileCpuAll] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "cpu_all",
+		.desc = "Runs every CPU profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec, atomics).",
+
+		.func = &CLI_profileCpuAll,
+
+		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		.isFormatLess = true
+	};
+
 	Operation_values[EOperation_ProfileAll] = (Operation) {
 
 		.category = EOperationCategory_Profile,
 
 		.name = "all",
-		.desc = "Runs every profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec).",
+		.desc = "Runs cpu_all, then gpu_all where the build has graphics and a device exists.",
 
 		.func = &CLI_profileAll,
 
-		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
+			.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length |
+				EOperationHasParameter_Entry | EOperationHasParameter_GraphicsApi,
+		#else
+			.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		#endif
+
 		.isFormatLess = true
 	};
 

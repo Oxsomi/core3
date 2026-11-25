@@ -58,6 +58,7 @@ static void LDecor_drawMaximise(U32 *px, U32 stride4, I32 bx, I32 by, U32 col) {
 }
 
 static void LDecor_drawClose(U32 *px, U32 stride4, I32 bx, I32 by, U32 col) {
+
 	I32 sx = bx + 18, sy = by + (LWINDOW_DECOR_BTN_H - 10) / 2;
 
 	for(I32 i = 0; i < 10; ++i) {
@@ -165,10 +166,14 @@ static const U8 LDecor_font6x8[95][6] = {
 };
 
 static void LDecor_drawChar(U32 *px, U32 stride4, I32 cx, I32 cy, C8 ch, U32 col) {
-	if(ch < 32 || ch > 126) return;
+
+	if(ch < 32 || ch > 126)
+		return;
+
 	const U8 *glyph = LDecor_font6x8[ch - 32];
 
 	for(I32 row = 0; row < 6; ++row) {
+
 		U8 bits = glyph[row];
 
 		for(I32 col2 = 0; col2 < 6; ++col2) {
@@ -179,6 +184,7 @@ static void LDecor_drawChar(U32 *px, U32 stride4, I32 cx, I32 cy, C8 ch, U32 col
 }
 
 static void LDecor_drawString(U32 *px, U32 stride4, I32 x, I32 y, const C8 *str, U32 col, I32 maxW) {
+
 	I32 cx = x;
 
 	while(*str && (cx + 6) <= (x + maxW)) {
@@ -201,9 +207,9 @@ void LWindow_redrawBar(Window *w) {
 
 	LDecor_fillRect(lwin->barPixels, stride, 0, 0, (I32) width, (I32) height, DECOR_COL_BG);
 
-	I32 closeX = (I32) width  - LWINDOW_DECOR_BTN_W;
-	I32 maxX   = closeX      - LWINDOW_DECOR_BTN_W;
-	I32 minX   = maxX        - LWINDOW_DECOR_BTN_W;
+	I32 closeX   = (I32) width - LWINDOW_DECOR_BTN_W;
+	I32 maxX     = closeX      - LWINDOW_DECOR_BTN_W;
+	I32 minX     = maxX        - LWINDOW_DECOR_BTN_W;
 
 	Bool inClose = lwin->pointerInBar && lwin->pointerX >= closeX;
 	Bool inMax   = lwin->pointerInBar && lwin->pointerX >= maxX && lwin->pointerX < closeX;

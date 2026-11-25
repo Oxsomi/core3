@@ -32,6 +32,8 @@ static inline I32x4 I32x4_fromF32x4(F32x4 a) {
 	return vbslq_s32(valid, vcvtq_s32_f32(a), vdupq_n_s32(-2147483647 - 1));
 }
 
+static inline I32x4 I32x4_fromF32x4Unsigned(F32x4 a) { return vreinterpretq_s32_u32(vcvtq_u32_f32(a)); }
+
 static inline I32x4 I32x4_createFromU64x2(U64 i0, U64 i1) {
 	uint64x2_t v = vdupq_n_u64(0);
 	v = vsetq_lane_u64(i0, v, 0);
@@ -77,7 +79,6 @@ static inline I32x4 I32x4_addI64x2(I32x4 a, I32x4 b) {
 }
 
 static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
-
 	const uint32x2_t ax = vget_low_u32(vuzp1q_u32(vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(a)));
 	const uint32x2_t bx = vget_low_u32(vuzp1q_u32(vreinterpretq_u32_s32(b), vreinterpretq_u32_s32(b)));
 	uint64x2_t result = vmull_u32(ax, bx);
@@ -91,14 +92,49 @@ static inline I32x4 I32x4_max(I32x4 a, I32x4 b) { return vmaxq_s32(a, b); }
 
 //Comparison
 
-static inline I32x4 I32x4_eq(I32x4 a, I32x4 b) { return vandq_s32(vreinterpretq_s32_u32(vceqq_s32(a, b)), vdupq_n_s32(1)); }
-static inline I32x4 I32x4_geq(I32x4 a, I32x4 b) { return vandq_s32(vreinterpretq_s32_u32(vcgeq_s32(a, b)), vdupq_n_s32(1)); }
-static inline I32x4 I32x4_gt(I32x4 a, I32x4 b) { return vandq_s32(vreinterpretq_s32_u32(vcgtq_s32(a, b)), vdupq_n_s32(1)); }
-static inline I32x4 I32x4_leq(I32x4 a, I32x4 b) { return vandq_s32(vreinterpretq_s32_u32(vcleq_s32(a, b)), vdupq_n_s32(1)); }
-static inline I32x4 I32x4_lt(I32x4 a, I32x4 b) { return vandq_s32(vreinterpretq_s32_u32(vcltq_s32(a, b)), vdupq_n_s32(1)); }
-static inline I32x4 I32x4_neq(I32x4 a, I32x4 b) {
-	return vandq_s32(vreinterpretq_s32_u32(vmvnq_u32(vceqq_s32(a, b))), vdupq_n_s32(1));
+static inline I32x4 I32x4_fromNeonMask(uint32x4_t mask) { return vreinterpretq_s32_u32(mask); }
+static inline uint32x4_t I32x4_asU32(I32x4 a) { return vreinterpretq_u32_s32(a); }
+
+static inline I32x4 I32x4_eqMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vceqq_s32(a, b)); }
+static inline I32x4 I32x4_neqMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vmvnq_u32(vceqq_s32(a, b))); }
+static inline I32x4 I32x4_geqMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vcgeq_s32(a, b)); }
+static inline I32x4 I32x4_gtMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vcgtq_s32(a, b)); }
+static inline I32x4 I32x4_leqMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vcleq_s32(a, b)); }
+static inline I32x4 I32x4_ltMask(I32x4 a, I32x4 b) { return I32x4_fromNeonMask(vcltq_s32(a, b)); }
+
+//The same compares with the lanes read as U32
+
+static inline I32x4 I32x4_geqUnsignedMask(I32x4 a, I32x4 b) {
+	return I32x4_fromNeonMask(vcgeq_u32(I32x4_asU32(a), I32x4_asU32(b)));
 }
+
+static inline I32x4 I32x4_gtUnsignedMask(I32x4 a, I32x4 b) {
+	return I32x4_fromNeonMask(vcgtq_u32(I32x4_asU32(a), I32x4_asU32(b)));
+}
+
+static inline I32x4 I32x4_leqUnsignedMask(I32x4 a, I32x4 b) {
+	return I32x4_fromNeonMask(vcleq_u32(I32x4_asU32(a), I32x4_asU32(b)));
+}
+
+static inline I32x4 I32x4_ltUnsignedMask(I32x4 a, I32x4 b) {
+	return I32x4_fromNeonMask(vcltq_u32(I32x4_asU32(a), I32x4_asU32(b)));
+}
+
+static inline I32x4 I32x4_selectMask(I32x4 mask, I32x4 a, I32x4 b) { return vbslq_s32(I32x4_asU32(mask), a, b); }
+
+static inline I32x4 I32x4_maskToOne(I32x4 mask) { return I32x4_fromNeonMask(vshrq_n_u32(I32x4_asU32(mask), 31)); }
+
+static inline I32x4 I32x4_eq(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_eqMask(a, b)); }
+static inline I32x4 I32x4_neq(I32x4 a, I32x4 b) { return vbicq_s32(vdupq_n_s32(1), I32x4_eqMask(a, b)); }
+static inline I32x4 I32x4_geq(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_geqMask(a, b)); }
+static inline I32x4 I32x4_gt(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_gtMask(a, b)); }
+static inline I32x4 I32x4_leq(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_leqMask(a, b)); }
+static inline I32x4 I32x4_lt(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_ltMask(a, b)); }
+
+static inline I32x4 I32x4_geqUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_geqUnsignedMask(a, b)); }
+static inline I32x4 I32x4_gtUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_gtUnsignedMask(a, b)); }
+static inline I32x4 I32x4_leqUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_leqUnsignedMask(a, b)); }
+static inline I32x4 I32x4_ltUnsigned(I32x4 a, I32x4 b) { return I32x4_maskToOne(I32x4_ltUnsignedMask(a, b)); }
 
 //Bitwise
 

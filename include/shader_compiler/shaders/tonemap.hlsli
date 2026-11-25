@@ -46,6 +46,12 @@ F32x3 srgbDecode(F32x3 v) {
 	return select(v <= 0.04045, v / 12.92, pow((v + 0.055) / 1.055, 2.4));
 }
 
+//Relative luminance of linear Rec.709, as F32x4_luminance, whose header states the tolerance.
+
+F32 luminance(F32x3 c) {
+	return dot(c, F32x3(0.2126, 0.7152, 0.0722));
+}
+
 //https://www.cs.utah.edu/docs/techreports/2002/pdf/UUCS-02-001.pdf
 
 F32x3 tonemapReinhard(F32x3 c) {

@@ -160,10 +160,7 @@ typedef struct DxBLAS {
 	ListDxBLASOmmTriangles ommTriangles;
 
 	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs;
-
-	//Summed over the geometries once, which is what a build contributes to the device's pending work.
-
-	U64 primitives;
+	U8 padding[8];
 
 } DxBLAS;
 

@@ -59,6 +59,9 @@
 		"type": "Buffer",
 		"allocator": "alloc",
 		"free": "Buffer_free",
+		"alsoParse": [
+			"include/types/base/buffer_unicode.h"
+		],
 		"doc": [
 			"RAII around the C Buffer. Only the allocating half is owned; the createRef* helpers in",
 			"buffer_base.h deliberately aren't wrapped, since a ref must not be freed and that distinction",

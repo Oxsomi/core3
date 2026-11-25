@@ -610,6 +610,7 @@ void Test_SRFileCreateAndWriteGuards(Test *t) {
 			U32 id = 0; CharString n = CharString_createRefCStrConst("n");
 			SRFile_addString(&sr, &n, t->alloc, &id, &t->err);
 			ListSRNode_pushBack(&sr.nodes, srNode(ESRNodeType_Struct, id, U32_MAX), t->alloc, &t->err);
+
 			//No symbol pushed -> symbols.length (0) != nodes.length (1) while HasSymbols set
 
 			Test_assert(t, "finalize rejects symbol/node mismatch", !SRFile_finalize(&sr, t->alloc, NULL));

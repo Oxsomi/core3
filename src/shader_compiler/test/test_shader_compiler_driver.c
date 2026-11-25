@@ -195,6 +195,43 @@ void Test_shaderCompilerDriver(Test *t) {
 		err = Error_none();
 	}
 
+	//--- A binary records the file's includes, a linked one ([shader(...)]) as much as one that isn't ---
+
+	{
+		static const C8 *included[2] = {
+			"#include \"@types.hlsli\"\nRWStructuredBuffer<U32> a;\n"
+			"[shader(\"compute\")]\n[numthreads(8, 1, 1)]\nvoid main(U32 i : SV_DispatchThreadID) { a[i] = i; }\n",
+			"#include \"@types.hlsli\"\nRWStructuredBuffer<U32> a;\n"
+			"[[oxc::stage(\"compute\")]]\n[numthreads(8, 1, 1)]\nvoid main(U32 i : SV_DispatchThreadID) { a[i] = i; }\n"
+		};
+
+		static const C8 *names[2] = { "SPIR-V binaries record their includes", "DXIL binaries record their includes" };
+
+		for (U8 mode = EGfxBinaryType_SPIRV; mode <= EGfxBinaryType_DXIL; ++mode) {
+
+			ListBuffer out = (ListBuffer) { 0 };
+			Bool recorded = compileInlineShaders(alloc, included, 2, mode, 1, "driver_includes", true, &out, &err);
+			recorded &= out.length == 2;
+
+			for (U64 i = 0; recorded && i < out.length; ++i) {
+
+				SHFile sh = (SHFile) { 0 };
+				Bool found = false;
+
+				if(readOiSH(alloc, out.ptr[i], &sh, &err))
+					for (U64 j = 0; j < sh.includes.length; ++j)
+						found |= CharString_equalsCStringSensitive(&sh.includes.ptr[j].relativePath, "@types.hlsli");
+
+				recorded = found;
+				SHFile_free(&sh, alloc);
+			}
+
+			Test_assert(t, names[mode], recorded);
+
+			ListBuffer_freeUnderlying(&out, alloc);
+		}
+	}
+
 	//--- Invalid HLSL is reported as failure, not a crash ---
 
 	{
@@ -204,6 +241,7 @@ void Test_shaderCompilerDriver(Test *t) {
 
 		//enableLogging=false: the failure is expected and asserted on below, so keep the compiler quiet
 		//instead of printing DXC diagnostics for a shader we deliberately broke.
+
 		Bool compiledBad = compileInlineShaders(alloc, bad, 1, EGfxBinaryType_SPIRV, 1, "driver_invalid", false, &out, &e2);
 
 		Test_assert(t, "invalid shader fails cleanly", !compiledBad);

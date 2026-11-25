@@ -50,7 +50,39 @@ void Test_printPlatformCreateFail(const Error *e);
 
 void Test_setModule(Test *test, const C8 *moduleName);
 
+//Whether reading, or writing, the byte at ptr takes an access fault, caught here instead of ending the suite.
+//A write stores the byte's own value. Web has no protected memory, so nothing faults there.
+Bool Test_readFaults(const void *ptr);
+Bool Test_writeFaults(void *ptr);
+
+//Runs fn(ctx, page) with page inaccessible and captures the stack from the fault's context, as the crash report does.
+//False when nothing faulted.
+
+typedef void (*TestFaultFunc)(void *ctx, volatile U8 *page);
+Bool Test_captureFault(TestFaultFunc fn, void *ctx, StackTrace stack);
+
+//The floats from a to b, -0 and +0 counting as one. Two NaNs are 0 apart, a NaN and a number the largest U32.
+//A result a compiler may fuse a multiply and an add in is held to a count of these rather than to its bits.
+
+static inline U32 Test_ulps(F32 a, F32 b) {
+
+	if(a != a || b != b)
+		return a != a && b != b ? 0 : UINT32_MAX;
+
+	const union { F32 f; U32 u; } ua = { a }, ub = { b };
+	const I64 ka = ua.u >> 31 ? -(I64) (ua.u & 0x7FFFFFFF) : (I64) ua.u;
+	const I64 kb = ub.u >> 31 ? -(I64) (ub.u & 0x7FFFFFFF) : (I64) ub.u;
+
+	return (U32) (ka < kb ? kb - ka : ka - kb);
+}
+
 int Test_end(Test *test);
+
+//Runs fn with stdout pointed at a temp file, then copies what it wrote (cut to outSize) into out and its size into length.
+//False where the platform can't (android, web, iOS) or the file can't be had, leaving out and length alone.
+
+typedef void (*TestCaptureFunc)(void *ctx);
+Bool Test_captureStdout(TestCaptureFunc fn, void *ctx, C8 *out, U64 outSize, U64 *length);
 
 //Every suite is its own executable on desktop. Android has no exec, so the whole set runs as one .so inside an
 // APK, and the web build bundles the same way rather than shipping a wasm module per suite.

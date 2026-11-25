@@ -30,6 +30,7 @@
 #include "types/container/list_basic_types.h"
 #include "types/container/memory_stream.h"
 #include "types/container/ref_ptr.h"
+#include "types/container/log.h"
 #include "types/base/time.h"
 
 Bool compileInlineShaders(
@@ -225,4 +226,53 @@ Bool writeOiSH(const Allocator *alloc, const SHFile *file, Buffer *out, Error *e
 clean:
 	RefPtr_dec(&ms);
 	return s_uccess;
+}
+
+//The floor a SPIR-V binary's version is held to: 1.6 for cooperative vectors and matrices and descriptor heaps, 1.4 for
+// ray queries and raytracing, mesh or task stages, 1.3 otherwise.
+//A binary can be higher than its own stage needs, since its module is compiled for the highest of all its entries.
+//SHFile_read already holds each spirvVersion to its binary's header, so only the floor is left to check.
+
+Bool spirvVersionsFit(const Allocator *alloc, const SHFile *file, const C8 *label) {
+
+	Bool fits = true;
+
+	for (U64 i = 0; i < file->binaries.length; ++i) {
+
+		const SHBinaryInfo *bin = &file->binaries.ptr[i];
+
+		if(!Buffer_length(bin->binaries[EGfxBinaryType_SPIRV]))
+			continue;
+
+		const ESHExtension ext = bin->identifier.extensions;
+		const EGfxPipelineStage stage = bin->identifier.stageType;
+		U8 needed = OISH_SPIRV_VERSION(1, 3);
+
+		if (
+			ext & (
+				ESHExtension_CoopVec | ESHExtension_CoopMat | ESHExtension_CoopFP8 | ESHExtension_CoopVecTraining |
+				ESHExtension_DescriptorHeap
+			)
+		)
+			needed = OISH_SPIRV_VERSION(1, 6);
+
+		else if (
+			(ext & ESHExtension_RayQuery) ||
+			(stage >= EGfxPipelineStage_RtStartExt && stage <= EGfxPipelineStage_RtEndExt) ||
+			stage == EGfxPipelineStage_MeshExt || stage == EGfxPipelineStage_TaskExt
+		)
+			needed = OISH_SPIRV_VERSION(1, 4);
+
+		if (bin->spirvVersion < needed) {
+
+			Log_errorLn(
+				alloc, "\t%s: binary %"PRIu64" records SPIR-V %u.%u, its features need at least %u.%u", label, i,
+				(U32) (bin->spirvVersion >> 4), (U32) (bin->spirvVersion & 0xF), (U32) (needed >> 4), (U32) (needed & 0xF)
+			);
+
+			fits = false;
+		}
+	}
+
+	return fits;
 }

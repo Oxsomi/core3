@@ -77,6 +77,11 @@ static inline F32x4 F32x4_srgbDecode(F32x4 v) {
 	return F32x4_setWCopy(d, F32x4_w(v));
 }
 
+//The relative luminance of linear Rec.709 rgb (ITU-R BT.709). Alpha is ignored.
+//The HLSL luminance may fuse and sum in its own order, so for a non negative color it is within 2 ulps of this.
+
+static inline F32 F32x4_luminance(F32x4 v) { return F32x4_dot3(v, F32x4_create3(0.2126f, 0.7152f, 0.0722f)); }
+
 //The curves below take non negative linear Rec.709 and return LINEAR display values, except AgX, whose curve
 // already produces display encoded ones; F32x4_tonemap applies the encoding the rest need. Alpha passes through.
 //Matrices are given as their three COLUMNS (F32x4_mul3x3), so a column vector transform reads as it's published.

@@ -37,10 +37,11 @@ typedef struct Error Error;
 // so a corner sharing a position with its neighbor but not a normal is two vertices here and one there.
 //That deduplication is the whole job; the arithmetic of the format is trivial.
 //
-//Only the geometry is read. Groups, objects, smoothing groups and material assignments are skipped rather
-// than refused, since a mesh is still a mesh without them, and a reader that stopped at a usemtl it could
-// not resolve would refuse most files in the wild. Lines, points and continuation backslashes are skipped or
-// refused the same way.
+//The geometry and which material each triangle uses are read. Groups, objects, smoothing groups and the material
+// library are skipped rather than refused, since a reader that stopped at an mtllib it could not resolve would refuse
+// most files in the wild. Lines, points and continuation backslashes are skipped or refused the same way.
+//A usemtl numbers its material by first use of the name; faces before the first usemtl are material 0, and a file
+// without usemtl has one material. Names are not kept and no .mtl is read, so only MeshInfo::materialCount says how many.
 //
 //The input is pulled through a window rather than mapped whole, and vertices leave in chunks as faces first
 // name them. What is held is the file's own position, normal and uv arrays and the dedup table over them,
@@ -64,7 +65,7 @@ Bool Obj_read(
 //Writing the flat mesh form back out as an OBJ.
 //What comes out is the form, not the file it was read from: one v per vertex and, where the info says they are
 // meaningful, one vn and one vt beside it, so the three arrays are parallel and a corner names the same index
-// three times. Materials, groups, smoothing and n-gons have no spelling here, since nothing survives a read.
+// three times. Materials, groups, smoothing and n-gons have no spelling here, since the input carries none of them.
 //Positions are written at full F32 precision whether or not they were quantized on the way in.
 //Written positions, normals and uvs must be finite.
 //Text costs a format call per line, which is what OBJ is; PLY's binary form is the one for large meshes.

@@ -55,7 +55,7 @@ typedef struct BinaryInfoFixedSize {
 
 	U16 registerCount;
 	U8 uniformCount;
-	U8 padding;
+	U8 spirvVersion;            //OISH_SPIRV_VERSION, 0 without SPIR-V
 
 } BinaryInfoFixedSize;
 
@@ -74,7 +74,7 @@ typedef struct SHHeader {
 
 	U16 uniqueDefines;
 	U8 version;                 //major.minor (%10 = minor, /10 = major (+1 to get real major)) at least 1
-	U8 sizeTypes;               //Every 2 bits size type of spirv, dxil
+	U8 sizeTypes;               //Every 2 bits size type of the blob sizes of spirv, dxil
 
 	U16 binaryCount;            //How many unique binaries are stored
 	U16 stageCount;             //How many stages reference into the binaries
@@ -101,9 +101,14 @@ typedef struct SHHeader {
 
 	//ESHExtension2_Count of the writer, as extensionCount is for ESHExtension.
 	U16 extension2Count;
+
+	//Distinct payloads stored per binary type, which each binary names by index.
+	U16 blobCount[EGfxBinaryType_Count];
 	U16 padding;
 
 } SHHeader;
+
+static_assert(sizeof(SHHeader) == 44, "SHHeader size is part of oiSH");
 
 typedef struct SHGroups {
 	U16 x, y, z, waveSize;

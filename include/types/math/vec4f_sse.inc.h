@@ -30,6 +30,15 @@
 
 static inline F32x4 F32x4_fromI32x4(I32x4 a) { return _mm_cvtepi32_ps(a); }
 
+//SSE converts signed lanes only, so the two 16 bit halves are converted exactly and added once, which is the single rounding
+// a direct conversion makes.
+
+static inline F32x4 F32x4_fromI32x4Unsigned(I32x4 a) {
+	const F32x4 high = _mm_cvtepi32_ps(_mm_srli_epi32(a, 16));
+	const F32x4 low = _mm_cvtepi32_ps(_mm_and_si128(a, _mm_set1_epi32(0xFFFF)));
+	return _mm_add_ps(_mm_mul_ps(high, _mm_set1_ps(65536)), low);
+}
+
 //Swizzles
 
 static inline F32 F32x4_x(F32x4 a) { return _mm_cvtss_f32(a); }
@@ -124,12 +133,9 @@ static inline F32x4 F32x4_rsqrtFast(F32x4 a) { return _mm_rsqrt_ps(a); }
 	static inline F32x4 F32x4_exp2(F32x4 v) { return _mm_exp2_ps(v); }
 
 	static inline F32x4 F32x4_acos(F32x4 v) { return _mm_acos_ps(v); }
-	static inline F32x4 F32x4_cos(F32x4 v) { return _mm_cos_ps(v); }
 	static inline F32x4 F32x4_asin(F32x4 v) { return _mm_asin_ps(v); }
-	static inline F32x4 F32x4_sin(F32x4 v) { return _mm_sin_ps(v); }
 	static inline F32x4 F32x4_atan(F32x4 v) { return _mm_atan_ps(v); }
 	static inline F32x4 F32x4_atan2(F32x4 y, F32x4 x) { return _mm_atan2_ps(y, x); }
-	static inline F32x4 F32x4_tan(F32x4 v) { return _mm_tan_ps(v); }
 
 #else
 

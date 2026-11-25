@@ -343,6 +343,44 @@ clean:
 	return s_uccess;
 }
 
+Bool Compiler_withVendorUniform(
+	const ListSHUniformRuntime *uniforms,
+	const U8 *data,
+	U64 dataLength,
+	U32 vendor,
+	const Allocator *alloc,
+	ListSHUniformRuntime *result,
+	ListU8 *resultData,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const U64 count = uniforms ? uniforms->length : 0;
+
+	gotoIfError3(clean, ListSHUniformRuntime_resize(result, count + 1, alloc, e_rr));
+
+	for(U64 i = 0; i < count; ++i)
+		result->ptrNonConst[i] = uniforms->ptr[i];
+
+	result->ptrNonConst[count] = (SHUniformRuntime) {
+		.name = CharString_createRefCStrConst(COMPILER_VENDOR_UNIFORM),
+		.typeIdShort = ETypeId_toShortId((TypeId) ETypeId_U32),
+		.dataOffset = (U16) dataLength
+	};
+
+	gotoIfError3(clean, ListU8_resize(resultData, dataLength + sizeof(U32), alloc, e_rr));
+
+	if(dataLength)
+		Buffer_memcpy(Buffer_createRef(resultData->ptrNonConst, dataLength), Buffer_createRefConst(data, dataLength));
+
+	Buffer_memcpy(
+		Buffer_createRef(resultData->ptrNonConst + dataLength, sizeof(U32)), Buffer_createRefConst(&vendor, sizeof(U32))
+	);
+
+clean:
+	return s_uccess;
+}
+
 Bool Compiler_compileShaderSingle(
 	const Compiler *compiler,
 	EGfxBinaryType binaryType,
@@ -356,6 +394,7 @@ Bool Compiler_compileShaderSingle(
 	const ListSHEntryRuntime *runtimeEntries,
 	U16 runtimeEntryId,
 	U16 combinationId,
+	U16 vendorMask,
 	const ListCharString *includeDirs,
 	Bool enableLogging,
 	const Allocator *alloc
@@ -363,6 +402,8 @@ Bool Compiler_compileShaderSingle(
 
 	Error errTemp = Error_none(), *e_rr = &errTemp;
 	Bool s_uccess = true;
+	ListSHUniformRuntime vendorUniforms = (ListSHUniformRuntime) { 0 };
+	ListU8 vendorUniformData = (ListU8) { 0 };
 
 	if(!dest)
 		retError(clean, Error_nullPointer(5, "Compiler_compileShaderSingle()::dest is required"));
@@ -380,7 +421,8 @@ Bool Compiler_compileShaderSingle(
 		.format = ECompilerFormat_HLSL,
 		.outputType = binaryType,
 		.infoAboutIncludes = true,        //Required to supply oiSH info about includes
-		.includeDirs = *includeDirs
+		.includeDirs = *includeDirs,
+		.vendorMask = vendorMask
 	};
 
 	//First we need to go from text with includes and defines to easy to parse text
@@ -393,6 +435,26 @@ Bool Compiler_compileShaderSingle(
 	settings.isLib = entry.isShaderAnnotation;
 	settings.containsGfxOrComp = SHEntryRuntime_containsGfxOrComp(entry);
 	settings.isRt = SHEntryRuntime_isRt(entry);
+
+	//A DXIL compile with vendor intrinsics holds the paths of every vendor, which the link of each vendor row picks from.
+	//The vendor is a uniform, which only a library links (a [shader(...)] entry).
+
+	if (binaryType == EGfxBinaryType_DXIL && SHEntryRuntime_hasVendorDxil(&entry)) {
+
+		if(!entry.isShaderAnnotation)
+			retError(clean, Error_invalidState(
+				0, "Compiler_compileShaderSingle() a vendor DXIL extension needs [shader(...)], not [[oxc::stage]]"
+			));
+
+		gotoIfError3(clean, Compiler_withVendorUniform(
+			&binaryIdentifier.uniforms, binaryIdentifier.uniformData.ptr, binaryIdentifier.uniformData.length, 0,
+			alloc, &vendorUniforms, &vendorUniformData, e_rr
+		));
+
+		binaryIdentifier.uniforms = vendorUniforms;
+		binaryIdentifier.uniformData = vendorUniformData;
+		settings.dxilVendors = SHEntryRuntime_getDxilVendors(&entry);
+	}
 
 	//A library compile holds every [shader()] entry of the file, so a mesh or task one among them needs the mesh
 	//extension allowed and its SPIR-V version, or DXC falls back to NV's.
@@ -426,6 +488,9 @@ clean:
 
 	else if(enableLogging)
 		Compiler_logStatus(binaryType, "Compile", inputPath, runtimeEntryId, combinationId, alloc, s_uccess);
+
+	ListSHUniformRuntime_free(&vendorUniforms, alloc);
+	ListU8_free(&vendorUniformData, alloc);
 		
 	Error_print(alloc, &errTemp, ELogLevel_Error, ELogOptions_Default);
 	return s_uccess;

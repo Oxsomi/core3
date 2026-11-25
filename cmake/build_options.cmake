@@ -77,22 +77,6 @@ if(MSVC)
 		# clang-cl accepts but reports MSVC-only flags from elsewhere (including conan's toolchain) as unused, which /WX makes fatal.
 		list(APPEND BUILD_FLAGS "-Wno-unused-command-line-argument")
 
-		# CMake drives lld-link directly, so the /defaultlib directives clang-cl embeds for the sanitizer runtimes never reach it.
-		# Point it at clang's own runtime directory.
-
-		if(EnableASAN OR EnableUBSAN)
-
-			get_filename_component(clangBinDir "${CMAKE_C_COMPILER}" DIRECTORY)
-			file(GLOB clangRtDirs "${clangBinDir}/../lib/clang/*/lib/windows")
-
-			if(NOT clangRtDirs)
-				message(FATAL_ERROR "Sanitizer runtimes not found next to ${CMAKE_C_COMPILER}")
-			endif()
-
-			list(GET clangRtDirs 0 clangRtDir)
-			link_directories("${clangRtDir}")
-		endif()
-
 		# /Oy- is clang-cl's frame pointer flag; -fno-omit-frame-pointer is rejected, fatally under /WX.
 		# The dynamic runtime is used because dynamicLinkingShaderCompiler adds a DLL, and a static ASan in several modules doesn't work.
 		# The annotation defines are required: MSVC's STL records its ASan annotation mode in an object directive, and lld-link rejects
@@ -100,7 +84,7 @@ if(MSVC)
 
 		# compiler-rt names its Windows runtimes after the target arch.
 
-		if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64|aarch64")
+		if(ARM)
 			set(sanitizerArch "aarch64")
 		else()
 			set(sanitizerArch "x86_64")
@@ -124,6 +108,39 @@ if(MSVC)
 
 		if(EnableUBSAN)
 			list(APPEND requiredSanitizerLibs "clang_rt.ubsan_standalone-${sanitizerArch}.lib")
+		endif()
+
+		# CMake drives lld-link directly, so the /defaultlib directives clang-cl embeds for the sanitizer runtimes never reach it.
+		# Point it at the runtime directory of the clang version that compiles: an LLVM can keep an older version's
+		# directory beside the current one after an update, so it is picked by version rather than by what sorts first.
+		# A target's runtimes ship with the LLVM built for that architecture: VS's ARM64 LLVM compiles for x64 but has no
+		# x86_64 runtime, which sits in its x64 LLVM. So VS's other LLVMs are searched after the compiler's own.
+
+		if(EnableASAN OR EnableUBSAN)
+
+			string(REGEX MATCH "^[0-9]+" clangMajor "${CMAKE_C_COMPILER_VERSION}")
+			get_filename_component(clangBinDir "${CMAKE_C_COMPILER}" DIRECTORY)
+			get_filename_component(llvmRoot "${clangBinDir}/../.." ABSOLUTE)
+			get_filename_component(llvmRootName "${llvmRoot}" NAME)
+
+			set(clangRtDirs "${clangBinDir}/../lib/clang/${clangMajor}/lib/windows")
+
+			if(llvmRootName STREQUAL "Llvm")
+				file(GLOB siblingRtDirs "${llvmRoot}/*/lib/clang/${clangMajor}/lib/windows")
+				list(APPEND clangRtDirs ${siblingRtDirs})
+			endif()
+
+			list(GET clangRtDirs 0 clangRtDir)
+			list(GET requiredSanitizerLibs 0 firstSanitizerLib)
+
+			foreach(candidate ${clangRtDirs})
+				if(EXISTS "${candidate}/${firstSanitizerLib}")
+					set(clangRtDir "${candidate}")
+					break()
+				endif()
+			endforeach()
+
+			link_directories("${clangRtDir}")
 		endif()
 
 		foreach(sanitizerLib ${requiredSanitizerLibs})

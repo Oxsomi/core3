@@ -228,6 +228,16 @@ static void DxCommandBufferState_bindDescriptors(
 
 		else buffer->lpVtbl->SetGraphicsRootSignature(buffer, layoutExt->rootSig);
 
+		//The vendor extension UAV is no resource, so its root descriptor stays null.
+
+		if(GraphicsDevice_ext(device, Dx)->vendorUavSpace) {
+
+			if(isCompute)
+				buffer->lpVtbl->SetComputeRootUnorderedAccessView(buffer, layoutExt->rootParamVendorUav, 0);
+
+			else buffer->lpVtbl->SetGraphicsRootUnorderedAccessView(buffer, layoutExt->rootParamVendorUav, 0);
+		}
+
 		temp->lastRootSig[bindPoint] = layoutExt->rootSig;
 		temp->lastBoundTable[bindPoint] = NULL;        //The switch dropped every root argument
 		temp->pushConstantsEmitted[bindPoint] = false;
@@ -348,7 +358,7 @@ static void DxCommandBufferState_bindDescriptors(
 		// the layout uses the runtime bindless set, because THAT pipeline binds the device heap for itself
 		// either way and the push adds no switch.
 		//There is deliberately no other fallback: a heap this emit picked itself would need a background
-		// SetDescriptorHeaps, and that switch is heavy (it can drain the GPU on NV), which is the entire
+		// SetDescriptorHeaps, and that switch is heavy (it can drain the GPU on some drivers), which is the entire
 		// reason heap binds are explicit.
 
 		DescriptorHeapRef *pushHeapRef = temp->boundDescriptorHeap;
@@ -693,7 +703,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					.left = I32x2_x(offset),
 					.top = I32x2_y(offset),
 					.right = I32x2_x(offset) + I32x2_x(size),
-					.bottom = I32x2_x(offset) + I32x2_y(size)
+					.bottom = I32x2_y(offset) + I32x2_y(size)
 				};
 
 			break;
@@ -759,7 +769,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			// descriptors.
 			//They come from the push ring of the heap the USER bound (the recorder refused the command
 			// without one): a heap this replay picked itself would need a SetDescriptorHeaps behind the
-			// caller's back, and that switch is heavy (it can drain the GPU on NV), which is the entire
+			// caller's back, and that switch is heavy (it can drain the GPU on some drivers), which is the entire
 			// reason heap binds are explicit.
 			//Per command that is two descriptor writes; the only heap bind ever emitted is the caller's own.
 

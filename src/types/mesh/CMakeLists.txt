@@ -25,6 +25,12 @@
 file(GLOB formatsMeshHeaders CONFIGURE_DEPENDS "../../../include/types/mesh/*.h" "../../../include/types/mesh.hpp")
 file(GLOB formatsMeshSources CONFIGURE_DEPENDS "*.c" "*.h")
 
+# The mesh sources stay optimized in Debug, like OxC3_types_container_optimized.
+
+set(typesMeshOptimizedSources mesh_derive.c mesh_input.c mesh_internal.c)
+list(TRANSFORM typesMeshOptimizedSources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM formatsMeshSources ${typesMeshOptimizedSources})
+
 add_library(
 	OxC3_types_mesh
 	STATIC
@@ -32,6 +38,17 @@ add_library(
 	${formatsMeshSources}
 	CMakeLists.txt
 )
+
+add_library(
+	OxC3_types_mesh_optimized
+	OBJECT
+	${typesMeshOptimizedSources}
+)
+
+oxc3_optimize_debug_target(OxC3_types_mesh_optimized)
+target_sources(OxC3_types_mesh PRIVATE $<TARGET_OBJECTS:OxC3_types_mesh_optimized>)
+target_link_libraries(OxC3_types_mesh_optimized PRIVATE OxC3_types_base OxC3_types_math OxC3_types_container)
+set_target_properties(OxC3_types_mesh_optimized PROPERTIES FOLDER Oxsomi/types)
 
 set_target_properties(OxC3_types_mesh PROPERTIES FOLDER Oxsomi/types)
 target_link_libraries(OxC3_types_mesh PUBLIC OxC3_types_base OxC3_types_math OxC3_types_container)

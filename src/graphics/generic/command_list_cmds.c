@@ -37,6 +37,7 @@
 #include "types/container/texture_format.h"
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
+#include "types/math/vec_cvt.h"
 #include "types/base/constants.h"
 #include "graphics/generic/command_list_internal.h"
 
@@ -345,7 +346,7 @@ Bool CommandListRef_copyImageRegions(
 
 		//The replay's two descriptors come from the push ring of the heap the caller bound: a heap the
 		// replay picked itself would need a SetDescriptorHeaps behind the caller's back, and that switch is
-		// heavy (it can drain the GPU on NV), which is the entire reason heap binds are explicit.
+		// heavy (it can drain the GPU on some drivers), which is the entire reason heap binds are explicit.
 		//Vulkan needs no heap, but recording is refused on both backends so a command list that records on
 		// one records on the other.
 

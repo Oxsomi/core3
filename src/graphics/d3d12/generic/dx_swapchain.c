@@ -25,6 +25,7 @@
 #include "graphics/generic/instance.h"
 #include "graphics/d3d12/dx_swapchain.h"
 #include "graphics/d3d12/dx_device.h"
+#include "graphics/generic/device_internal.h"
 #include "platforms/window.h"
 #include "platforms/platform.h"
 #include "types/container/ref_ptr.h"

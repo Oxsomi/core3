@@ -85,7 +85,9 @@ const C8 *EGraphicsFeatures2_names[EGraphicsFeatures2_Count] = {
 	"WriteBufferImmediate",
 	"ExperimentTier1",
 	"ExperimentTier2",
-	"IntegerDot4x8"
+	"IntegerDot4x8",
+	"ShaderClockSubgroup",
+	"ShaderClockDevice"
 };
 
 const C8 *EGraphicsDataTypes_names[EGraphicsDataTypes_Count] = {
@@ -127,6 +129,12 @@ const C8 *EVkGraphicsFeatures_names[EVkGraphicsFeatures_Count] = {
 	"SubgroupSizeControl"
 };
 
+const C8 *EVkGraphicsFeatures_versionNames[EVkGraphicsFeatures_VersionCount] = {
+	"Spirv1_4",
+	"Spirv1_5",
+	"Spirv1_6"
+};
+
 const C8 *EDxGraphicsFeatures_names[EDxGraphicsFeatures_Count] = {
 	"Reserved0",
 	"ReBAR",
@@ -141,15 +149,33 @@ const C8 *EDxGraphicsFeatures_names[EDxGraphicsFeatures_Count] = {
 	"IndependentDevices",
 	"BatchedAsyncCommandList",
 	"CacheCoherentUMA",
-	"AllowTearing",
-	"Reserved14",
-	"Reserved15",
+	"AllowTearing"
+};
+
+const C8 *EDxGraphicsFeatures_versionNames[EDxGraphicsFeatures_VersionCount] = {
 	"SM6_6",
 	"SM6_7",
 	"SM6_8",
 	"SM6_9",
 	"SM6_10"
 };
+
+//An api's features stay below its versions and its versions inside featuresExt, so no feature and version share a bit.
+//The highest version has to be the last bit VersionCount gives, so a version is never added without its count and name.
+
+static_assert(
+	EDxGraphicsFeatures_Count <= GRAPHICS_FEATURES_EXT_VERSIONS &&
+	GRAPHICS_FEATURES_EXT_VERSIONS + EDxGraphicsFeatures_VersionCount <= 32 &&
+	EDxGraphicsFeatures_SM6_10 == 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + EDxGraphicsFeatures_VersionCount - 1),
+	"EDxGraphicsFeatures: features overlap the shader models, or the models don't fit or don't match their count"
+);
+
+static_assert(
+	EVkGraphicsFeatures_Count <= GRAPHICS_FEATURES_EXT_VERSIONS &&
+	GRAPHICS_FEATURES_EXT_VERSIONS + EVkGraphicsFeatures_VersionCount <= 32 &&
+	EVkGraphicsFeatures_Spirv1_6 == 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + EVkGraphicsFeatures_VersionCount - 1),
+	"EVkGraphicsFeatures: features overlap the SPIR-V versions, or the versions don't fit or don't match their count"
+);
 
 //Shared only with generic/instance.c and generic/device.c when applying capability masks.
 
@@ -189,11 +215,20 @@ Bool GraphicsDeviceInfo_disableCapability(GraphicsDeviceInfo *deviceInfo, EGraph
 
 	const Bool isDx = api == EGraphicsApi_Direct3D12;
 	const C8 **extNames = isDx ? EDxGraphicsFeatures_names : EVkGraphicsFeatures_names;
+	const C8 **versionNames = isDx ? EDxGraphicsFeatures_versionNames : EVkGraphicsFeatures_versionNames;
 	const U64 extCount = isDx ? (U64) EDxGraphicsFeatures_Count : (U64) EVkGraphicsFeatures_Count;
+	const U64 versionCount = isDx ? (U64) EDxGraphicsFeatures_VersionCount : (U64) EVkGraphicsFeatures_VersionCount;
 
 	for (U64 i = 0; i < extCount; ++i)
 		if(CharString_equalsCStringSensitive(&name, extNames[i])) {
 			cap->flags.featuresExt &=~ ((U32) 1 << i);
+			GraphicsDeviceInfo_fixCapabilities(deviceInfo, api);
+			return true;
+		}
+
+	for (U64 i = 0; i < versionCount; ++i)
+		if(CharString_equalsCStringSensitive(&name, versionNames[i])) {
+			cap->flags.featuresExt &=~ ((U32) 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + i));
 			GraphicsDeviceInfo_fixCapabilities(deviceInfo, api);
 			return true;
 		}
@@ -208,7 +243,7 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 
 	Log_debugLnx(
 		"%s: %s (%s): %"PRIu64" bytes shared memory, %"PRIu64" bytes %s memory\n\t"
-		"Max buffer size: %"PRIu64" bytes, max allocation size: %"PRIu64" bytes\n\t"
+		"Max buffer size: %"PRIu64" bytes, max allocation size: %"PRIu64" bytes, buffer view alignment: %"PRIu32" bytes\n\t"
 		"%s %"PRIu64"\n\tLUID %016"PRIx64"\n\tUUID %016"PRIx64"%016"PRIx64"\n\t"
 		"Vendor: %s",
 		api == EGraphicsApi_Direct3D12 ? "D3D12" : (api == EGraphicsApi_Vulkan ? "Vulkan" : "Unknown"),
@@ -219,6 +254,7 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		deviceInfo->type != EGraphicsDeviceType_Dedicated ? "total" : "dedicated",
 		deviceInfo->capabilities.maxBufferSize,
 		deviceInfo->capabilities.maxAllocationSize,
+		deviceInfo->capabilities.bufferViewAlignment,
 		(deviceInfo->type == EGraphicsDeviceType_CPU ? "CPU" : (
 			deviceInfo->type == EGraphicsDeviceType_Dedicated ? "dGPU" : (
 				deviceInfo->type == EGraphicsDeviceType_Integrated ? "iGPU" : "Simulated GPU"
@@ -229,6 +265,12 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		U64_swapEndianness(deviceInfo->uuid[0]),
 		U64_swapEndianness(deviceInfo->uuid[1]),
 		ESHVendor_names[deviceInfo->vendor]
+	);
+
+	Log_debugLnx(
+		"\tNative compute group limits (informational, OxC3 shaders stay within portable ones): "
+		"%"PRIu32" threads, %"PRIu32" bytes groupshared",
+		deviceInfo->capabilities.nativeGroupThreads, deviceInfo->capabilities.nativeGroupSharedBytes
 	);
 
 	if (printCapabilities) {
@@ -332,6 +374,12 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 
 		if(cap.flags.features2 & EGraphicsFeatures2_IntegerDot4x8)
 			Log_debugLnx("\t\tInteger dot products (4 x 8 bit packed)");
+
+		if(cap.flags.features2 & EGraphicsFeatures2_ShaderClockSubgroup)
+			Log_debugLnx("\t\tShader clock at subgroup scope");
+
+		if(cap.flags.features2 & EGraphicsFeatures2_ShaderClockDevice)
+			Log_debugLnx("\t\tShader clock at device scope");
 
 		if(feat & EGraphicsFeatures_Wireframe)
 			Log_debugLnx("\t\tWireframe (rasterizer fill mode: line)");
@@ -555,6 +603,15 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 
 			if(cap.flags.featuresExt & EVkGraphicsFeatures_SubgroupSizeControl)
 				Log_debugLnx("\t\tSubgroup size control");
+
+			if(cap.flags.featuresExt & EVkGraphicsFeatures_Spirv1_4)
+				Log_debugLnx("\t\tSPIR-V 1.4");
+
+			if(cap.flags.featuresExt & EVkGraphicsFeatures_Spirv1_5)
+				Log_debugLnx("\t\tSPIR-V 1.5");
+
+			if(cap.flags.featuresExt & EVkGraphicsFeatures_Spirv1_6)
+				Log_debugLnx("\t\tSPIR-V 1.6");
 		}
 	}
 }
@@ -568,7 +625,7 @@ void GraphicsDeviceInfo_deriveCapabilities(GraphicsDeviceInfo *deviceInfo) {
 	if(!deviceInfo)
 		return;
 
-	//See the header for why a ray pipeline without a ray query is NVIDIA's software traversal set.
+	//See the header for why a ray pipeline without a ray query is the software traversal set.
 
 	if (
 		deviceInfo->vendor == EGraphicsVendorId_NV &&
@@ -580,10 +637,9 @@ void GraphicsDeviceInfo_deriveCapabilities(GraphicsDeviceInfo *deviceInfo) {
 	if(!(deviceInfo->capabilities.flags.features & EGraphicsFeatures_RayMicromapOpacity))
 		return;
 
-	//NVIDIA is the only vendor we have evidence of reporting OMM on hardware without the units (Ampere), so it
-	// is the only one that gets a carve out.
+	//Only one vendor is known to report OMM on hardware without the units, so only its devices get a carve out.
 	//RayReorderActual means the driver hints it ACTUALLY reorders rather than accepting the SER API as a
-	// no-op, which on NVIDIA only holds from the generation that also introduced the OMM hardware.
+	// no-op, which for that vendor only holds from the generation that also introduced the OMM hardware.
 	//See the header for why this is a heuristic and why it isn't a device ID table.
 	//Every other vendor is taken at its word: a reported capability is assumed real until profiling proves it
 	// is emulated, rather than being denied on suspicion.
@@ -621,6 +677,25 @@ void GraphicsDeviceInfo_fixCapabilities(GraphicsDeviceInfo *info, EGraphicsApi a
 
 		if(!(flags->featuresExt & EVkGraphicsFeatures_SubgroupSizeControl) && info->capabilities.waveSizeDefault)
 			info->capabilities.waveSizeMin = info->capabilities.waveSizeMax = info->capabilities.waveSizeDefault;
+
+		//A SPIR-V version includes every earlier one, so removing one lowers the ceiling and the features compiled to it.
+
+		if(!(flags->featuresExt & EVkGraphicsFeatures_Spirv1_4)) {
+			flags->featuresExt &= ~EVkGraphicsFeatures_Spirv1_5;
+			flags->features &= ~(EGraphicsFeatures_RayQuery | EGraphicsFeatures_RayPipeline | EGraphicsFeatures_MeshShader);
+		}
+
+		if(!(flags->featuresExt & EVkGraphicsFeatures_Spirv1_5))
+			flags->featuresExt &= ~EVkGraphicsFeatures_Spirv1_6;
+
+		if(!(flags->featuresExt & EVkGraphicsFeatures_Spirv1_6)) {
+			flags->features &= ~(
+				EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat | EGraphicsFeatures_CoopFP8 |
+				EGraphicsFeatures_CoopVecTraining
+			);
+
+			flags->features2 &= ~EGraphicsFeatures2_DescriptorHeap;
+		}
 	}
 
 	else if(api == EGraphicsApi_Direct3D12) {

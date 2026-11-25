@@ -146,8 +146,13 @@ static Bool File_removeDirRecursivePhysical(const char *path, Ns *maxTimeout, Er
  
 		//Build child path
 		C8 child[MAX_OXC_PATH + 1];
+		U64 childLength = 0;
 
-		if(snprintf(child, sizeof(child), "%s/%s", path, entry->d_name) >= MAX_OXC_PATH) {
+		const Bool joined = CharString_formatFixed(
+			Buffer_createRef(child, sizeof(child)), NULL, &childLength, NULL, "%s/%s", path, entry->d_name
+		);
+
+		if(!joined || childLength >= MAX_OXC_PATH) {
 			Log_warnLnx("File_foreach()::path out of bounds. Skipping...");
 			continue;
 		}

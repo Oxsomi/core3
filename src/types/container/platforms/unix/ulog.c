@@ -23,18 +23,13 @@
 #define _GNU_SOURCE
 
 #include "types/container/log.h"
-#include "types/base/thread.h"
-#include "types/base/time.h"
 #include "types/container/buffer.h"
 #include "types/container/string.h"
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
-#include "types/base/lock.h"
 
-//Required for the _PLATFORM_TYPE / PLATFORM_* checks below.
-//Without it the preprocessor silently treats all of them as 0, the ANDROID/IOS exclusion below excludes *every* platform
-// and Log_log is never compiled (surfacing as "undefined reference to Log_log" when linking on Linux/OSX).
+//Required for the _PLATFORM_TYPE checks below: unset they read as 0 and the exclusion drops Log_printCapturedStackTraceCustom.
 #include "types/base/platform_types.h"
 
 #include <stdio.h>
@@ -109,304 +104,229 @@ CharString Error_formatPlatformError(const Allocator *alloc, const Error *e_rr) 
 
 	#else
 
-	static FILE *Log_openSymbolizer(C8 *const *arguments, pid_t *process) {
+		static FILE *Log_openSymbolizer(C8 *const *arguments, pid_t *process) {
 
-		int descriptors[2];
+			int descriptors[2];
 
-		if(pipe(descriptors))
-			return NULL;
+			if(pipe(descriptors))
+				return NULL;
 
-		for(U64 i = 0; i < 2; ++i) {
+			for(U64 i = 0; i < 2; ++i) {
 
-			if(descriptors[i] < 3) {
+				if(descriptors[i] < 3) {
 
-				const int original = descriptors[i];
+					const int original = descriptors[i];
 
-				descriptors[i] = fcntl(original, F_DUPFD, 3);
-				close(original);
+					descriptors[i] = fcntl(original, F_DUPFD, 3);
+					close(original);
+				}
+
+				if(descriptors[i] < 0 || fcntl(descriptors[i], F_SETFD, FD_CLOEXEC)) {
+
+					close(descriptors[0]);
+					close(descriptors[1]);
+					return NULL;
+				}
 			}
 
-			if(descriptors[i] < 0 || fcntl(descriptors[i], F_SETFD, FD_CLOEXEC)) {
+			posix_spawn_file_actions_t actions;
+
+			int result = posix_spawn_file_actions_init(&actions);
+
+			if(!result) {
+
+				result = posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDOUT_FILENO);
+
+				if(!result)
+					result = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+
+				if(!result)
+					result = posix_spawnp(process, arguments[0], &actions, NULL, arguments, environ);
+
+				posix_spawn_file_actions_destroy(&actions);
+			}
+
+			close(descriptors[1]);
+
+			FILE *output = result ? NULL : fdopen(descriptors[0], "r");
+
+			if(!output) {
 
 				close(descriptors[0]);
-				close(descriptors[1]);
-				return NULL;
+
+				if(!result)
+					while(waitpid(*process, NULL, 0) < 0 && errno == EINTR)
+						;
 			}
+
+			return output;
 		}
 
-		posix_spawn_file_actions_t actions;
+		void Log_printCapturedStackTraceCustom(
+			const Allocator *alloc,
+			const void **stackTrace,
+			U64 stackSize,
+			ELogLevel lvl,
+			ELogOptions opt
+		) {
+			if(!stackTrace || lvl >= ELogLevel_Count)
+				return;
 
-		int result = posix_spawn_file_actions_init(&actions);
+			Log_logFormat(alloc, lvl, opt, "Stacktrace:");
 
-		if(!result) {
+			U64 count = 0;
 
-			result = posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDOUT_FILENO);
+			for(; count < stackSize && count < 64 && stackTrace[count]; ++count)
+				;
 
-			if(!result)
-				result = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+			const C8 *modules[64] = { 0 };
+			U64 moduleCount = 0;
 
-			if(!result)
-				result = posix_spawnp(process, arguments[0], &actions, NULL, arguments, environ);
+			for(U64 i = 0; i < count; ++i) {
+				Dl_info info = (Dl_info) { 0 };
+				dladdr(stackTrace[i], &info);
+				const C8 *mod = info.dli_fname ? info.dli_fname : "";
 
-			posix_spawn_file_actions_destroy(&actions);
-		}
+				const CharString modStr = CharString_createRefCStrConst(mod);
 
-		close(descriptors[1]);
+				Bool found = false;
 
-		FILE *output = result ? NULL : fdopen(descriptors[0], "r");
+				for(U64 m = 0; m < moduleCount; ++m)
+					if(CharString_equalsCStringSensitive(&modStr, modules[m])) { found = true; break; }
 
-		if(!output) {
+				if(!found)
+					modules[moduleCount++] = mod;
+			}
 
-			close(descriptors[0]);
+			//One symbolizer call per module, so addr2line and atos run once for all of its frames
+			C8 output[64][256];
+			U64 resolved = 0;
 
-			if(!result)
-				while(waitpid(*process, NULL, 0) < 0 && errno == EINTR)
-					;
-		}
+			for(U64 m = 0; m < moduleCount; ++m) {
 
-		return output;
-	}
+				//Pass module paths as arguments so shell syntax and path length cannot alter the command.
+				C8 *arguments[71] = { 0 };
+				C8 addresses[64][32];
+				U64 argumentCount = 0;
+				U64 frameIndices[64];
+				U64 frameCount = 0;
 
-	void Log_printCapturedStackTraceCustom(
-		const Allocator *alloc,
-		const void **stackTrace,
-		U64 stackSize,
-		ELogLevel lvl,
-		ELogOptions opt
-	) {
-		if(!stackTrace || lvl >= ELogLevel_Count)
-			return;
+				#if _PLATFORM_TYPE == PLATFORM_OSX
+					//atos needs the module's load address
+					void *base = NULL;
 
-		Log_logFormat(alloc, lvl, opt, "Stacktrace:");
+					for(U64 i = 0; i < count; ++i) {
+						Dl_info info = (Dl_info){ 0 };
+						dladdr(stackTrace[i], &info);
+						const C8 *mod = info.dli_fname ? info.dli_fname : "";
+						const CharString modStr = CharString_createRefCStrConst(mod);
 
-		//Group frames by module so we can batch addr2line calls per module.
-		//With 32 frames max, a simple O(n^2) grouping is fine.
+						if(CharString_equalsCStringSensitive(&modStr, modules[m])) {
+							base = info.dli_fbase;
+							break;
+						}
+					}
 
-		U64 count = 0;
+					C8 baseAddress[32];
 
-		for(; count < stackSize && count < 64 && stackTrace[count]; ++count)
-			;
+					(void) CharString_formatFixed(
+						Buffer_createRef(baseAddress, sizeof(baseAddress)), NULL, NULL, NULL, "%p", base
+					);
 
-		//Collect unique modules
-		const C8 *modules[64] = { 0 };
-		U64 moduleCount = 0;
-
-		for(U64 i = 0; i < count; ++i) {
-			Dl_info info = (Dl_info) { 0 };
-			dladdr(stackTrace[i], &info);
-			const C8 *mod = info.dli_fname ? info.dli_fname : "";
-
-			const CharString modStr = CharString_createRefCStrConst(mod);
-
-			Bool found = false;
-
-			for(U64 m = 0; m < moduleCount; ++m)
-				if(CharString_equalsCStringSensitive(&modStr, modules[m])) { found = true; break; }
-
-			if(!found)
-				modules[moduleCount++] = mod;
-		}
-
-		//One addr2line/atos call per unique module, capturing all frames for it
-		C8 output[64][256];    //per-frame resolved string, filled in by module pass
-		U64 resolved = 0;
-
-		for(U64 m = 0; m < moduleCount; ++m) {
-
-			//Pass module paths as arguments so shell syntax and path length cannot alter the command.
-			C8 *arguments[71] = { 0 };
-			C8 addresses[64][32];
-			U64 argumentCount = 0;
-			U64 frameIndices[64];
-			U64 frameCount = 0;
-
-			#if _PLATFORM_TYPE == PLATFORM_OSX
-				//atos: atos -o <module> -l <base> <addr> <addr> ...
-				//We need dli_fbase for the load address
-				void *base = NULL;
+					arguments[argumentCount++] = "atos";
+					arguments[argumentCount++] = "-o";
+					arguments[argumentCount++] = (C8*) modules[m];
+					arguments[argumentCount++] = "-l";
+					arguments[argumentCount++] = baseAddress;
+				#else
+					arguments[argumentCount++] = "addr2line";
+					arguments[argumentCount++] = "-Cpe";
+					arguments[argumentCount++] = (C8*) modules[m];
+				#endif
 
 				for(U64 i = 0; i < count; ++i) {
+
 					Dl_info info = (Dl_info){ 0 };
 					dladdr(stackTrace[i], &info);
 					const C8 *mod = info.dli_fname ? info.dli_fname : "";
 					const CharString modStr = CharString_createRefCStrConst(mod);
 
-					if(CharString_equalsCStringSensitive(&modStr, modules[m])) {
-						base = info.dli_fbase;
-						break;
-					}
+					if(!CharString_equalsCStringSensitive(&modStr, modules[m]))
+						continue;
+
+					#ifdef __APPLE__
+						(void) CharString_formatFixed(
+							Buffer_createRef(addresses[frameCount], sizeof(addresses[0])), NULL, NULL, NULL, "%p", stackTrace[i]
+						);
+					#else
+						uintptr_t offset = (uintptr_t) stackTrace[i] - (uintptr_t) info.dli_fbase;
+						(void) CharString_formatFixed(
+							Buffer_createRef(addresses[frameCount], sizeof(addresses[0])), NULL, NULL, NULL,
+							"0x%"PRIxPTR, offset
+						);
+					#endif
+
+					arguments[argumentCount++] = addresses[frameCount];
+					frameIndices[frameCount++] = i;
 				}
 
-				C8 baseAddress[32];
+				pid_t process;
 
-				snprintf(baseAddress, sizeof(baseAddress), "%p", base);
-				arguments[argumentCount++] = "atos";
-				arguments[argumentCount++] = "-o";
-				arguments[argumentCount++] = (C8*) modules[m];
-				arguments[argumentCount++] = "-l";
-				arguments[argumentCount++] = baseAddress;
-			#else
-				arguments[argumentCount++] = "addr2line";
-				arguments[argumentCount++] = "-Cpe";
-				arguments[argumentCount++] = (C8*) modules[m];
-			#endif
+				FILE *fp = Log_openSymbolizer(arguments, &process);
+
+				if(!fp)
+					continue;
+
+				//Both tools produce one line per address with these options.
+
+				for(U64 f = 0; f < frameCount; ++f) {
+
+					C8 *line = output[frameIndices[f]];
+
+					if(!fgets(line, sizeof(output[0]), fp))
+						break;
+
+					const U64 length = CharString_calcStrLen(line, sizeof(output[0]));
+
+					if(length && line[length - 1] == '\n')
+						line[length - 1] = '\0';
+
+					else {
+
+						int next;
+
+						while((next = fgetc(fp)) != '\n' && next != EOF)
+							;
+					}
+
+					if(line[0] && line[0] != '?')
+						resolved |= ((U64) 1 << frameIndices[f]);
+				}
+
+				fclose(fp);
+
+				while(waitpid(process, NULL, 0) < 0 && errno == EINTR)
+					;
+			}
 
 			for(U64 i = 0; i < count; ++i) {
 
-				Dl_info info = (Dl_info){ 0 };
-				dladdr(stackTrace[i], &info);
-				const C8 *mod = info.dli_fname ? info.dli_fname : "";
-				const CharString modStr = CharString_createRefCStrConst(mod);
-
-				if(!CharString_equalsCStringSensitive(&modStr, modules[m]))
+				if((resolved >> i) & 1) {
+					Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine, "%s", output[i]);
 					continue;
-
-				#ifdef __APPLE__
-					snprintf(addresses[frameCount], sizeof(addresses[0]), "%p", stackTrace[i]);
-				#else
-					uintptr_t offset = (uintptr_t) stackTrace[i] - (uintptr_t) info.dli_fbase;
-					snprintf(addresses[frameCount], sizeof(addresses[0]), "0x%"PRIxPTR, offset);
-				#endif
-
-				arguments[argumentCount++] = addresses[frameCount];
-				frameIndices[frameCount++] = i;
-			}
-
-			pid_t process;
-
-			FILE *fp = Log_openSymbolizer(arguments, &process);
-
-			if(!fp)
-				continue;
-
-			//Both tools produce one line per address with these options.
-
-			for(U64 f = 0; f < frameCount; ++f) {
-
-				C8 *line = output[frameIndices[f]];
-
-				if(!fgets(line, sizeof(output[0]), fp))
-					break;
-
-				const U64 length = CharString_calcStrLen(line, sizeof(output[0]));
-
-				if(length && line[length - 1] == '\n')
-					line[length - 1] = '\0';
-
-				else {
-
-					int next;
-
-					while((next = fgetc(fp)) != '\n' && next != EOF)
-						;
 				}
 
-				if(line[0] && line[0] != '?')
-					resolved |= ((U64) 1 << frameIndices[f]);
+				Dl_info info = (Dl_info){ 0 };
+				if(dladdr(stackTrace[i], &info) && info.dli_sname)
+					Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine,
+						info.dli_fname ? "%p: %s (%s)" : "%p: %s",
+						stackTrace[i], info.dli_sname, info.dli_fname
+					);
+
+				else Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine, "%p", stackTrace[i]);
 			}
-
-			fclose(fp);
-
-			while(waitpid(process, NULL, 0) < 0 && errno == EINTR)
-				;
 		}
-
-		//Print all frames in order, using resolved output or dladdr fallback
-		for(U64 i = 0; i < count; ++i) {
-
-			if((resolved >> i) & 1) {
-				Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine, "%s", output[i]);
-				continue;
-			}
-
-			//dladdr fallback
-			Dl_info info = (Dl_info){ 0 };
-			if(dladdr(stackTrace[i], &info) && info.dli_sname)
-				Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine,
-					info.dli_fname ? "%p: %s (%s)" : "%p: %s",
-					stackTrace[i], info.dli_sname, info.dli_fname
-				);
-
-			else Log_logFormat(alloc, lvl, opt | ELogOptions_NewLine, "%p", stackTrace[i]);
-		}
-	}
 
 	#endif
-
-	#define FONT_GREEN  "\e[1;32m"
-	#define FONT_CYAN   "\e[1;36m"
-	#define FONT_YELLOW "\e[1;33m"
-	#define FONT_RED    "\e[1;31m"
-	#define FONT_RESET  "\e[1;0m"
-
-	#define printColor(lvl, str, ...)                                                                     \
-		switch(lvl) {                                                                                     \
-			default:                       printf(FONT_GREEN  str FONT_RESET, __VA_ARGS__);        break;    \
-			case ELogLevel_Performance:    printf(FONT_CYAN   str FONT_RESET, __VA_ARGS__);        break; \
-			case ELogLevel_Warn:           printf(FONT_YELLOW str FONT_RESET, __VA_ARGS__);        break;    \
-			case ELogLevel_Error:          printf(FONT_RED    str FONT_RESET, __VA_ARGS__);        break;   \
-		}
-
-	#define printColorSimple(lvl, str)                                                                       \
-		switch(lvl) {                                                                                        \
-			default:                       printf(FONT_GREEN  str FONT_RESET);        break;                    \
-			case ELogLevel_Performance:    printf(FONT_CYAN   str FONT_RESET);        break;                 \
-			case ELogLevel_Warn:           printf(FONT_YELLOW str FONT_RESET);        break;                    \
-			case ELogLevel_Error:          printf(FONT_RED    str FONT_RESET);        break;                   \
-		}
-
-	static SpinLock LogPrettyPrintLock = { 0 };
-
-	void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const CharString *arg) {
-
-		(void) alloc;
-
-		Ns t = Time_now();
-
-		if(lvl >= ELogLevel_Count)
-			return;
-
-		const ELockAcquire acq = SpinLock_lock(&LogPrettyPrintLock, U64_MAX);
-
-		if(acq < ELockAcquire_Success)
-			return;
-
-		//[<thread> <time>]: <hr\n><ourStuff> <\n if enabled>
-
-		Bool hasTimestamp = options & ELogOptions_Timestamp;
-		Bool hasThread = options & ELogOptions_Thread;
-		Bool hasNewLine = options & ELogOptions_NewLine;
-		Bool hasPrepend = hasTimestamp || hasThread;
-
-		if (hasPrepend)
-			printColorSimple(lvl, "[");
-
-		if (hasThread)
-			printColor(lvl, "%"PRIu64, Thread_getId());
-
-		if (hasTimestamp) {
-
-			TimeFormat tf;
-			Time_format(t, tf, true);
-
-			printColor(lvl, "%s%s", hasThread ? " " : "", tf);
-		}
-
-		if (hasPrepend)
-			printColorSimple(lvl, "]: ");
-
-		//Print to console and debug window
-
-		const C8 *newLine = hasNewLine ? "\n" : "";
-
-		printColor(lvl,
-			"%.*s%s",
-			!arg ? 0 : (int) CharString_length(*arg), !arg ? "" : arg->ptr,
-			newLine
-		);
-
-		if(acq == ELockAcquire_Acquired)
-			SpinLock_unlock(&LogPrettyPrintLock);
-	}
 
 #endif

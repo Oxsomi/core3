@@ -20,6 +20,12 @@
 file(GLOB_RECURSE typesBaseHeaders CONFIGURE_DEPENDS "../../../include/types/base/*.h")
 file(GLOB typesBaseSources CONFIGURE_DEPENDS "*.c")
 
+# The math source is an object of its own that stays optimized in Debug, for the reason OxC3_types_container_optimized gives.
+
+set(typesBaseOptimizedSources math.c)
+list(TRANSFORM typesBaseOptimizedSources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM typesBaseSources ${typesBaseOptimizedSources})
+
 if(WIN32)
 	file(GLOB_RECURSE typesBasePlatformSources CONFIGURE_DEPENDS "platforms/windows/*.c")
 elseif(UNIX)
@@ -34,6 +40,23 @@ add_library(
 	${typesBasePlatformSources}
 	CMakeLists.txt
 )
+
+add_library(
+	OxC3_types_base_optimized
+	OBJECT
+	${typesBaseOptimizedSources}
+)
+
+oxc3_optimize_debug_target(OxC3_types_base_optimized)
+target_sources(OxC3_types_base PRIVATE $<TARGET_OBJECTS:OxC3_types_base_optimized>)
+set_target_properties(OxC3_types_base_optimized PROPERTIES FOLDER Oxsomi/types)
+
+# OxC3_types_base takes these objects in, so it can't be linked to. Its public settings are read from the target instead.
+
+target_compile_definitions(OxC3_types_base_optimized PRIVATE "$<TARGET_PROPERTY:OxC3_types_base,INTERFACE_COMPILE_DEFINITIONS>")
+target_compile_options(OxC3_types_base_optimized PRIVATE "$<TARGET_PROPERTY:OxC3_types_base,INTERFACE_COMPILE_OPTIONS>")
+target_compile_features(OxC3_types_base_optimized PRIVATE "$<TARGET_PROPERTY:OxC3_types_base,INTERFACE_COMPILE_FEATURES>")
+target_include_directories(OxC3_types_base_optimized PRIVATE "$<TARGET_PROPERTY:OxC3_types_base,INTERFACE_INCLUDE_DIRECTORIES>")
 
 target_compile_definitions(OxC3_types_base PUBLIC
 	_ENABLE_SIMD=${SIMD}
@@ -56,6 +79,7 @@ endif()
 if(ANDROID)
 	file(GLOB_RECURSE typesBaseAndroidSources CONFIGURE_DEPENDS "platforms/android/*.c")
 	target_sources(OxC3_types_base PRIVATE ${typesBaseAndroidSources})
+	target_link_libraries(OxC3_types_base PUBLIC log)
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -85,11 +109,18 @@ if(EnableTests)
 	file(GLOB typesTestHeaders CONFIGURE_DEPENDS "../../../include/types/test/*.h")
 	file(GLOB testsSharedC CONFIGURE_DEPENDS "test/shared/*.c")
 
+	if(WIN32)
+		file(GLOB testsSharedPlatformC CONFIGURE_DEPENDS "test/shared/windows/*.c")
+	elseif(UNIX)
+		file(GLOB testsSharedPlatformC CONFIGURE_DEPENDS "test/shared/unix/*.c")
+	endif()
+
 	add_library(
 		OxC3_types_test
 		STATIC
 		${typesTestHeaders}
 		${testsSharedC}
+		${testsSharedPlatformC}
 		CMakeLists.txt
 	)
 
@@ -109,6 +140,17 @@ if(EnableTests)
 			NAME     OxC3_types_base_test
 			FOLDER   Oxsomi/test/types
 			LIBS     OxC3_types_base OxC3_types_test
+		)
+
+		# The guard allocator ends the process when a free finds a damaged block, so that is a run of its own: the suite in
+		# OXC3_TEST_GUARD_FATAL mode frees a block it wrote past, and passes on the report the allocator leaves before abort.
+		# Debug only, since release builds don't carry the allocator.
+
+		add_test(NAME OxC3_types_base_guard_fatal_test COMMAND OxC3_types_base_test CONFIGURATIONS Debug)
+
+		set_tests_properties(OxC3_types_base_guard_fatal_test PROPERTIES
+			ENVIRONMENT "OXC3_TEST_GUARD_FATAL=1"
+			PASS_REGULAR_EXPRESSION "a write outside the block was found at free"
 		)
 
 	endif()

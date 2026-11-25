@@ -42,6 +42,7 @@ typedef struct DescriptorTable DescriptorTable;
 typedef struct DescriptorHeap DescriptorHeap;
 typedef struct PipelineLayout PipelineLayout;
 typedef struct GraphicsDevice GraphicsDevice;
+typedef struct GraphicsDeviceLossReport GraphicsDeviceLossReport;
 typedef struct SHBinaryInfo SHBinaryInfo;
 typedef struct SHEntry SHEntry;
 typedef struct DeviceMemoryAllocator DeviceMemoryAllocator;
@@ -336,7 +337,8 @@ typedef struct GraphicsObjectSizes {
 
 	typedef Bool (*GraphicsDeviceRef_waitImpl)(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
-	typedef Bool (*GraphicsDeviceRef_reportLossImpl)(GraphicsDeviceRef *deviceRef);
+	typedef Bool (*GraphicsDeviceRef_reportLossImpl)(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report);
+	typedef Bool (*GraphicsDeviceRef_simulateLossImpl)(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
 	typedef Bool (*GraphicsDevice_submitCommandsImpl)(
 		GraphicsDeviceRef *deviceRef,
@@ -435,6 +437,7 @@ typedef struct GraphicsObjectSizes {
 		GraphicsDevice_finishInitImpl                    deviceFinishInit;
 		GraphicsDeviceRef_waitImpl                       deviceWait;
 		GraphicsDeviceRef_reportLossImpl                 deviceReportLoss;
+		GraphicsDeviceRef_simulateLossImpl               deviceSimulateLoss;
 		GraphicsDevice_freeImpl                          deviceFree;
 		GraphicsDevice_submitCommandsImpl                deviceSubmitCommands;
 		GraphicsDevice_getMemoryBudgetImpl               deviceGetMemoryBudget;
@@ -659,8 +662,12 @@ void GraphicsDevice_freeExt(const GraphicsInstance *instance, void *ext);
 
 Bool GraphicsDeviceRef_waitExt(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
-//Returns whether the device is lost, and if so logs why; see GraphicsDeviceRef_reportLoss.
-Bool GraphicsDeviceRef_reportLossExt(GraphicsDeviceRef *deviceRef);
+//Returns whether the device is lost, and if so fills report with what the backend knows: the reason, state, faults,
+// vendor info and allocations, marked in report->fields. The device adds the rest; see GraphicsDeviceRef_reportLoss.
+Bool GraphicsDeviceRef_reportLossExt(GraphicsDeviceRef *deviceRef, GraphicsDeviceLossReport *report);
+
+//Loses a healthy device for the tests of a report (GraphicsDeviceRef_simulateLoss).
+Bool GraphicsDeviceRef_simulateLossExt(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
 Bool GraphicsDevice_submitCommandsExt(
 	GraphicsDeviceRef *deviceRef,

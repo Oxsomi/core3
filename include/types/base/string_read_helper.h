@@ -52,6 +52,11 @@ static inline Bool CharString_endsWithStringSensitive(const CharString *str, con
 	return CharString_endsWithString(&strSensOff, other);
 }
 
+static inline Bool CharString_endsWithCStringSensitive(const CharString *str, const C8 *other, U64 off) {
+	CharString otherStr = CharString_createRefCStrConst(other);
+	return CharString_endsWithStringSensitive(str, &otherStr, off);
+}
+
 static inline U64 CharString_countAllSensitive(const CharString *str, C8 c, U64 off) {
 	CharStringSensOff strSensOff = { str, EStringCase_Sensitive, off };
 	return CharString_countAll(&strSensOff, c);
@@ -83,6 +88,11 @@ static inline Bool CharString_endsWithInsensitive(const CharString str, C8 c, U6
 static inline Bool CharString_endsWithStringInsensitive(const CharString *str, const CharString *other, U64 off) {
 	CharStringSensOff strSensOff = { str, EStringCase_Insensitive, off };
 	return CharString_endsWithString(&strSensOff, other);
+}
+
+static inline Bool CharString_endsWithCStringInsensitive(const CharString *str, const C8 *other, U64 off) {
+	CharString otherStr = CharString_createRefCStrConst(other);
+	return CharString_endsWithStringInsensitive(str, &otherStr, off);
 }
 
 static inline U64 CharString_countAllInsensitive(const CharString *str, C8 c, U64 off) {

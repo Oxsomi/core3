@@ -629,7 +629,10 @@ void Test_SHFileEntryAndBinaryLinked(Test *t) {
 	Test_assert(t, "addEntrypoint ok", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
 	Test_assert(t, "1 entry", sh.entries.length == 1);
 	Test_assert(t, "1 binary", sh.binaries.length == 1);
-	Test_assert(t, "binaryId correct", sh.entries.ptr[0].binaryIds.ptr[0] == 0);
+	Test_assert(
+		t, "binaryId correct",
+		sh.entries.length == 1 && sh.entries.ptr[0].binaryIds.length == 1 && sh.entries.ptr[0].binaryIds.ptr[0] == 0
+	);
 
 	SHFile_free(&sh, t->alloc);
 }

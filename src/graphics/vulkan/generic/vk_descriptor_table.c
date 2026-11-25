@@ -32,6 +32,7 @@
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/instance.h"
+#include "graphics/generic/device_internal.h"
 #include "types/container/string.h"
 #include "platforms/logx.h"
 #include "types/base/constants.h"

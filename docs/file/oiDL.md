@@ -25,31 +25,31 @@ Just like any oiXX file it's made with the following things in mind:
 
 typedef enum EDLFlags {
 
-	EDLFlags_None 					= 0,
+	EDLFlags_None                   = 0,
 
-	EDLFlags_UseSHA256				= 1 << 0,		//Whether SHA256 (1) or CRC32C (0) is used as hash
+	EDLFlags_UseSHA256              = 1 << 0,       //Whether SHA256 (1) or CRC32C (0) is used as hash
 
-    EDLFlags_IsString				= 1 << 1,		//If true; string must contain valid UTF8 characters
+	EDLFlags_IsString               = 1 << 1,       //If true; string must contain valid UTF8 characters
 
-    //Chunk size of AES for multi threading. 0 = 128KiB, 1 = 1MiB, 2 = 8MiB, 3 = 64MiB
+	//Chunk size of AES for multi threading. 0 = 128KiB, 1 = 1MiB, 2 = 8MiB, 3 = 64MiB
 
-    EDLFlags_UseAESChunksA			= 1 << 2,
-    EDLFlags_UseAESChunksB			= 1 << 3,
+	EDLFlags_UseAESChunksA          = 1 << 2,
+	EDLFlags_UseAESChunksB          = 1 << 3,
 
-    //If it includes DLExtraInfo
+	//If it includes DLExtraInfo
 
-    EDLFlags_HasExtendedData		= 1 << 4
+	EDLFlags_HasExtendedData        = 1 << 4
 
 } EDLFlags;
 
 typedef struct DLHeader {
 
-	U32 magicNumber;			//oiDL (0x4C44696F); optional if a sub file
+	U32 magicNumber;            //oiDL (0x4C44696F); optional if a sub file
 
-	U8 version;					//major.minor (%10 = minor, /10 = major (+1 to get real major))
-	U8 flags;					//EDLFlags
-	U8 type;					//(EXXCompressionType << 4) | EXXEncryptionType. Each enum should be <Count (see oiXX.md).
-	U8 sizeTypes;				//EXXDataSizeTypes: entryType | (compressedSizType << 2) | (dataType << 4) (Upper 2 bits are empty)
+	U8 version;                 //major.minor (%10 = minor, /10 = major (+1 to get real major))
+	U8 flags;                   //EDLFlags
+	U8 type;                    //(EXXCompressionType << 4) | EXXEncryptionType. Each enum should be <Count (see oiXX.md).
+	U8 sizeTypes;               //EXXDataSizeTypes: entryType | (compressedSizeType << 2) | (dataType << 4); upper 2 bits 0
 
 } DLHeader;
 
@@ -59,8 +59,8 @@ typedef struct DLExtraInfo {
 	//0x0 - 0x1FFFFFFF are version headers, others are extensions.
 	U32 extendedMagicNumber;
 
-	U16 extendedHeader;			//If extensions want to add extra data to the header
-	U16 perEntryExtendedData;	//What to store per entry besides a DataSizeType
+	U16 extendedHeader;         //If extensions want to add extra data to the header
+	U16 perEntryExtendedData;   //What to store per entry besides a DataSizeType
 
 } DLExtraInfo;
 
@@ -72,47 +72,47 @@ typedef struct DLExtraInfo {
 //Verify if AES256 tag is valid with supplied data (if applicable).
 //Verify if DLFile includes any invalid data.
 
-DLFile {		//Must be 16-byte aligned
+DLFile {        //Must be 16-byte aligned
 
-    DLHeader header;
+	DLHeader header;
 
-    EXXDataSizeType<entrySizeType> entryCount;
+	EXXDataSizeType<entrySizeType> entryCount;
 
-    if header.flags has extended data:
-    	DLExtraInfo extraInfo;
-	    U8 headerExt[extendedHeader];
+	if header.flags has extended data:
+		DLExtraInfo extraInfo;
+		U8 headerExt[extendedHeader];
 
 	EXXDataSizeType<dataSizeType>[entryCount] entries
 		with stride (sizeof(EXXDataSizeType<dataSizeType>) + header.perDataExtendedData);
 
-    if compression:		//TODO: Think this through with chunking
-	    EXXDataSizeType<compressedSizeType> compressedSize;
-	    U32[header.useSHA256 ? 8 : 1] hash;				//CRC32C or SHA256
+	if compression:     //TODO: Think this through with chunking
+		EXXDataSizeType<compressedSizeType> compressedSize;
+		U32[header.useSHA256 ? 8 : 1] hash;             //CRC32C or SHA256
 
-    if encryption:
-    
+	if encryption:
+	
 		//Authenticates the header and identifies the HKDF key domain for this stream.
-    	//Do note that when this is a subFile, the parent controls the rootIv.
-    	//This is to provide security guarantees when multiple oiDLs are embedded in an encrypted container.
-    	//In that case, the header of the container must be verified with a tag independently (before touching this oiDL)
+		//Do note that when this is a subFile, the parent controls the rootIv.
+		//This is to provide security guarantees when multiple oiDLs are embedded in an encrypted container.
+		//In that case, the header of the container must be verified with a tag independently (before touching this oiDL)
 		// and the rootIv shall be parent.rootIv ^ U64x2(0, 1 + N) to distinguish embedded streams.
-    	// (do note that N may not exceed U32_MAX - 1, since our IV is truncated to 12-bytes)
+		// (do note that N may not exceed U32_MAX - 1, since our IV is truncated to 12-bytes)
 		optional if not subFile U32[3] rootIv;
-    
+	
 		I32x4 tag;
-    
-    U8[N] pad; /* padding to make next section 16-byte aligned */
+	
+	U8[N] pad; /* padding to make next section 16-byte aligned */
 
-    //Entry contents are concatenated in order; encryption chunks may cross entry boundaries.
-    //See oiXX.md for compression, if enabled.
-    if encryption:
-        foreach chunkSize-byte chunk in the concatenated payload (last chunk may be shorter):
-            U8[12] nonce             //Fresh CSPRNG nonce for every encryption, including overwrites.
-            U32 reserved             //Must be zero.
-            U8[16] tag               //Authenticates the ciphertext and chunk AAD.
-            U8[chunk.size] ciphertext;
-    else:
-        U8[payload.size] data;       //Concatenated entry contents, without null terminators.
+	//Entry contents are concatenated in order; encryption chunks may cross entry boundaries.
+	//See oiXX.md for compression, if enabled.
+	if encryption:
+		foreach chunkSize-byte chunk in the concatenated payload (last chunk may be shorter):
+			U8[12] nonce             //Fresh CSPRNG nonce for every encryption, including overwrites.
+			U32 reserved             //Must be zero.
+			U8[16] tag               //Authenticates the ciphertext and chunk AAD.
+			U8[chunk.size] ciphertext;
+	else:
+		U8[payload.size] data;       //Concatenated entry contents, without null terminators.
 }
 ```
 

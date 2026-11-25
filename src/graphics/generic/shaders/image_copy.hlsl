@@ -33,9 +33,9 @@ struct CopyImageRegion {
 
 //Command signature
 //Note: mip dst and src are present, but only because they exist on the CPU.
-//		these aren't really needed, since _input and _output are already set so only that mip is active.
-//		In the case of mainMultiple they can be brought together to form the image dispatch offset instead.
-//		This will allow each dispatch to quickly identify which group is responsible for which region.
+//      these aren't really needed, since _input and _output are already set so only that mip is active.
+//      In the case of mainMultiple they can be brought together to form the image dispatch offset instead.
+//      This will allow each dispatch to quickly identify which group is responsible for which region.
 
 struct CopyImageCommand {
 
@@ -132,12 +132,12 @@ void mainSingle(U32x3 id : SV_DispatchThreadID) {
 
 [[oxc::stage("compute")]]
 [[oxc::extension("SubgroupOperations")]]
-[[oxc::defines("THREAD_COUNT" = "4")]]		//Warp
-[[oxc::defines("THREAD_COUNT" = "8")]]		//Samsung (sometimes)
-[[oxc::defines("THREAD_COUNT" = "16")]]	//Intel (sometimes)
-[[oxc::defines("THREAD_COUNT" = "32")]]	//NV/AMD/Intel
-[[oxc::defines("THREAD_COUNT" = "64")]]	//AMD & Samsung
-[[oxc::defines("THREAD_COUNT" = "128")]]	//QCOM, ARM
+[[oxc::defines("THREAD_COUNT" = "4")]]      //Warp
+[[oxc::defines("THREAD_COUNT" = "8")]]      //Samsung (sometimes)
+[[oxc::defines("THREAD_COUNT" = "16")]] //Intel (sometimes)
+[[oxc::defines("THREAD_COUNT" = "32")]] //NV/AMD/Intel
+[[oxc::defines("THREAD_COUNT" = "64")]] //AMD & Samsung
+[[oxc::defines("THREAD_COUNT" = "128")]]    //QCOM, ARM
 [numthreads(16, 8, 1)]
 void mainMultiple(U32x3 id : SV_DispatchThreadID, U32 threadId : SV_GroupIndex) {
 
@@ -145,7 +145,7 @@ void mainMultiple(U32x3 id : SV_DispatchThreadID, U32 threadId : SV_GroupIndex) 
 
 	U32x3 regionPixelCountI;
 	U32x3 regionPixelOffsetI;
-	
+
 	U32 copyFootprint = 0;
 
 	if(threadId < _regionCount) {

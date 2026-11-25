@@ -81,6 +81,28 @@ if(CLIGraphics)
 	add_virtual_dependencies(TARGET OxC3 DEPENDENCIES OxC3_graphics)
 endif()
 
+# The kernels `OxC3 profile gpu_*` times, compiled by the packager for every backend.
+# Only with the shader compiler, which the packager needs to compile them and the profiles are gated on.
+
+if(CLIGraphics AND EnableShaderCompiler)
+	add_virtual_files(
+		TARGET OxC3 NAME gpu_profile
+		ROOT ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+		SELF ${CMAKE_CURRENT_SOURCE_DIR}/../../..
+		FORCE_PACKAGER
+	)
+
+	# Sources the gpu_ profiles compile at runtime, packaged as text by -raw.
+
+	add_virtual_files(
+		TARGET OxC3 NAME gpu_profile_src
+		ROOT ${CMAKE_CURRENT_SOURCE_DIR}/shader_sources
+		SELF ${CMAKE_CURRENT_SOURCE_DIR}/../../..
+		FORCE_PACKAGER
+		ARGS -raw
+	)
+endif()
+
 apply_dependencies(OxC3)
 
 # Done automatically by apply_dependencies in things that use OxC3 as a conan package

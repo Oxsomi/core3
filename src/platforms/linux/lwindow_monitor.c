@@ -41,7 +41,7 @@ void LWindow_updateMonitors(Window *w) {
 	LWindow *lwin = WindowExt(w, LWindow);
 
 	const U32 *ids   = lwin->activeOutputCount ? lwin->activeOutputIds : NULL;
-	U32        count = lwin->activeOutputCount  ? lwin->activeOutputCount : 0;
+	U32        count = lwin->activeOutputCount ? lwin->activeOutputCount : 0;
 
 	Error err = Error_none();
 
@@ -58,11 +58,13 @@ void LWindow_updateMonitors(Window *w) {
 
 //wl_surface::enter fires when the surface (fully or partially) enters an output
 static void LWindow_surfaceEnter(void *data, struct wl_surface *surface, struct wl_output *output) {
+
 	(void) surface;
 	Window  *w    = (Window*) data;
 	LWindow *lwin = WindowExt(w, LWindow);
  
 	//Find the output id from the manager's table
+
 	LWindowManager *manager = (LWindowManager*)w->owner->platformData.ptr;
 	U32 id = 0;
  
@@ -76,7 +78,8 @@ static void LWindow_surfaceEnter(void *data, struct wl_surface *surface, struct 
 	if(!id)
 		return;
  
-	//Add to active set if not already present.
+	//Add to active set if not already present
+
 	for(U32 i = 0; i < lwin->activeOutputCount; ++i)
 		if(lwin->activeOutputIds[i] == id)
 			return;
@@ -89,6 +92,7 @@ static void LWindow_surfaceEnter(void *data, struct wl_surface *surface, struct 
  
 //wl_surface::leave fires when the surface fully leaves an output.
 static void LWindow_surfaceLeave(void *data, struct wl_surface *surface, struct wl_output *output) {
+
 	(void) surface;
 	Window  *w    = (Window*) data;
 	LWindow *lwin = WindowExt(w, LWindow);
@@ -107,6 +111,7 @@ static void LWindow_surfaceLeave(void *data, struct wl_surface *surface, struct 
 		return;
  
 	//Remove from active set (swap with last)
+
 	for(U32 i = 0; i < lwin->activeOutputCount; ++i) {
 		if(lwin->activeOutputIds[i] == id) {
 			lwin->activeOutputIds[i] = lwin->activeOutputIds[lwin->activeOutputCount - 1];

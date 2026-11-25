@@ -978,6 +978,23 @@ Bool CharString_parseU64(const CharString s, U64 *result) {
 	return CharString_parseDec(s, result);
 }
 
+Bool CharString_parseBool(CharString s, Bool *result) {
+
+	Bool value = false;
+
+	if(!result)
+		return false;
+
+	if(CharString_equalsCStringSensitive(&s, "1") || CharString_equalsCStringInsensitive(&s, "true"))
+		value = true;
+
+	else if(!CharString_equalsCStringSensitive(&s, "0") && !CharString_equalsCStringInsensitive(&s, "false"))
+		return false;
+
+	*result = value;
+	return true;
+}
+
 Bool CharString_isFloat(const CharString s) {
 	return CharString_decimalText(s, NULL);
 }

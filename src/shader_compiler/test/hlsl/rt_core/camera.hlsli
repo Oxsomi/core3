@@ -1,5 +1,5 @@
-/* OxC3/RT Core(Oxsomi core 3/RT Core), a general framework for raytracing applications.
-*  Copyright (C) 2023 - 2024 Oxsomi / Nielsbishere (Niels Brunekreef)
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
 *
 *  This program is free software: you can redistribute it and/or modify
 *  it under the terms of the GNU General Public License as published by
@@ -18,6 +18,7 @@
 *  This is called dual licensing.
 */
 
+#pragma once
 #include "@resources.hlsli"
 #include "ray_basics.hlsli"
 
@@ -40,6 +41,6 @@ struct Camera {
 		F32x3 rayDest = mul(F32x4(uv * 2 - 1, 1, 1), vpInv).xyz;
 		F32x3 rayDir = normalize(rayDest - eye);
 
-		return createRay(eye, 0, rayDir, 1e6);		//1e6 limit is to please NV drivers
+		return createRay(eye, 0, rayDir, 1e6);      //1e6 limit is to please some drivers
 	}
 };

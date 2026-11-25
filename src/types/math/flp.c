@@ -33,16 +33,6 @@
 	#include <arm_neon.h>
 #endif
 
-//The generic path stays out of line on purpose:
-// it is too big to copy into every cast helper, and only the dispatcher in EFloatType_convert needs to inline.
-//That way LTCG folds the constant types of each X_castY into a single instruction or a direct call to this.
-
-#if _MSC_VER
-	#define EFloatType_noinline __declspec(noinline)
-#else
-	#define EFloatType_noinline __attribute__((noinline))
-#endif
-
 static U64 EFloatType_roundRight(U64 value, I32 shift) {
 
 	if(shift <= 0)
@@ -58,7 +48,8 @@ static U64 EFloatType_roundRight(U64 value, I32 shift) {
 	return rounded + (discarded > half || (discarded == half && (rounded & 1)));
 }
 
-static EFloatType_noinline U64 EFloatType_convertSoftware(EFloatType type, U64 v, EFloatType conversionType) {
+//Out of line on purpose: only the dispatcher in EFloatType_convert inlines, so LTCG can fold each X_castY's constant types.
+static NO_INLINE U64 EFloatType_convertSoftware(EFloatType type, U64 v, EFloatType conversionType) {
 
 	//A negative going to an unsigned type has to CLAMP:
 	// signMask is 0 there, so without this the magnitude would convert cleanly and -3.5 would arrive as +3.5.

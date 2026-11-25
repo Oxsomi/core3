@@ -83,14 +83,6 @@ if(NOT DynamicLinkingGraphics)
 	target_link_libraries(OxC3_graphics_target INTERFACE OxC3_graphics)
 endif()
 
-if(graphicsAllowVk)
-	add_subdirectory(vulkan)
-endif()
-
-if(graphicsAllowD3D12)
-	add_subdirectory(d3d12)
-endif()
-
 if(EnableTests)
 
 	# Test shaders ship as their own package instead of polluting //OxC3_graphics.
@@ -128,6 +120,9 @@ if(EnableTests AND OxC3TestExecutables)
 	target_include_directories(OxC3_graphics_interface_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	set_target_properties(OxC3_graphics_interface_test PROPERTIES FOLDER Oxsomi/test/graphics)
 
+	# The CPU twins held to the GPU's bits build with contraction forced on, as the math test does.
+	set_source_files_properties(test/interface/test_graphics_caps_exec.cpp PROPERTIES COMPILE_OPTIONS "${OXC3_CONTRACT_FLAGS}")
+
 	add_virtual_dependencies(TARGET OxC3_graphics_interface_test DEPENDENCIES OxC3_graphics OxC3_gtest)
 
 	apply_dependencies(OxC3_graphics_interface_test)
@@ -152,4 +147,14 @@ if(EnableTests AND OxC3TestExecutables)
 
 	oxc3SanitizerDeviceTestEnv(OxC3_graphics_interface_test)
 
+endif()
+
+# The backends come after the tests, so a backend can add runs of the interface test that only it needs.
+
+if(graphicsAllowVk)
+	add_subdirectory(vulkan)
+endif()
+
+if(graphicsAllowD3D12)
+	add_subdirectory(d3d12)
 endif()

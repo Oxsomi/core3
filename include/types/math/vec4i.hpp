@@ -151,6 +151,30 @@ namespace oxc {
 		[[nodiscard]] bool operator==(const I32x4 &o) const noexcept { return c::I32x4_eq4(v, o.v); }
 		[[nodiscard]] bool operator!=(const I32x4 &o) const noexcept { return c::I32x4_neq4(v, o.v); }
 
+		//Per lane compares that give all ones or zero, which selectMask takes as the mask
+
+		[[nodiscard]] I32x4 eqMask(const I32x4 &o) const noexcept { return c::I32x4_eqMask(v, o.v); }
+		[[nodiscard]] I32x4 neqMask(const I32x4 &o) const noexcept { return c::I32x4_neqMask(v, o.v); }
+		[[nodiscard]] I32x4 ltMask(const I32x4 &o) const noexcept { return c::I32x4_ltMask(v, o.v); }
+		[[nodiscard]] I32x4 gtMask(const I32x4 &o) const noexcept { return c::I32x4_gtMask(v, o.v); }
+		[[nodiscard]] I32x4 leqMask(const I32x4 &o) const noexcept { return c::I32x4_leqMask(v, o.v); }
+		[[nodiscard]] I32x4 geqMask(const I32x4 &o) const noexcept { return c::I32x4_geqMask(v, o.v); }
+
+		[[nodiscard]] I32x4 ltUnsignedMask(const I32x4 &o) const noexcept { return c::I32x4_ltUnsignedMask(v, o.v); }
+		[[nodiscard]] I32x4 gtUnsignedMask(const I32x4 &o) const noexcept { return c::I32x4_gtUnsignedMask(v, o.v); }
+		[[nodiscard]] I32x4 leqUnsignedMask(const I32x4 &o) const noexcept { return c::I32x4_leqUnsignedMask(v, o.v); }
+		[[nodiscard]] I32x4 geqUnsignedMask(const I32x4 &o) const noexcept { return c::I32x4_geqUnsignedMask(v, o.v); }
+
+		[[nodiscard]] I32x4 selectMask(const I32x4 &a, const I32x4 &b) const noexcept {
+			return c::I32x4_selectMask(v, a.v, b.v);
+		}
+
+		//Per lane compares with the lanes read as U32, giving 1 or 0
+		[[nodiscard]] I32x4 ltUnsigned(const I32x4 &o) const noexcept { return c::I32x4_ltUnsigned(v, o.v); }
+		[[nodiscard]] I32x4 gtUnsigned(const I32x4 &o) const noexcept { return c::I32x4_gtUnsigned(v, o.v); }
+		[[nodiscard]] I32x4 leqUnsigned(const I32x4 &o) const noexcept { return c::I32x4_leqUnsigned(v, o.v); }
+		[[nodiscard]] I32x4 geqUnsigned(const I32x4 &o) const noexcept { return c::I32x4_geqUnsigned(v, o.v); }
+
 		[[nodiscard]] bool all() const noexcept { return c::I32x4_all(v); }
 		[[nodiscard]] bool any() const noexcept { return c::I32x4_any(v); }
 

@@ -24,6 +24,15 @@ file(GLOB typesContainerSources CONFIGURE_DEPENDS "*.c")
 file(GLOB_RECURSE typesContainerPlatformSources CONFIGURE_DEPENDS "platforms/${platform}/*.c")
 file(GLOB_RECURSE typesContainerSIMDSources CONFIGURE_DEPENDS "simd/${simd}/*.c")
 
+# The hash and crypto sources, the texture codec and the SIMD backend are objects of their own that stay optimized in Debug.
+# Their vector wrappers are static inline and only collapse once inlined, which /Od never does, so they run orders of magnitude
+# slower there. The rest of the library keeps /Od and its runtime checks.
+
+set(typesContainerOptimizedSources buffer_encrypt.c buffer_hash.c buffer_kdf.c encryption_stream.c texture_format.c)
+list(TRANSFORM typesContainerOptimizedSources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM typesContainerSources ${typesContainerOptimizedSources})
+list(APPEND typesContainerOptimizedSources ${typesContainerSIMDSources})
+
 if(UNIX)
 	file(GLOB_RECURSE typesContainerUnixSources CONFIGURE_DEPENDS "platforms/unix/*.c")
 endif()
@@ -36,10 +45,20 @@ add_library(
 	${typesContainerHeadersSimdTarg}
 	${typesContainerSources}
 	${typesContainerPlatformSources}
-	${typesContainerSIMDSources}
 	${typesContainerUnixSources}
 	CMakeLists.txt
 )
+
+add_library(
+	OxC3_types_container_optimized
+	OBJECT
+	${typesContainerOptimizedSources}
+)
+
+oxc3_optimize_debug_target(OxC3_types_container_optimized)
+target_sources(OxC3_types_container PRIVATE $<TARGET_OBJECTS:OxC3_types_container_optimized>)
+target_link_libraries(OxC3_types_container_optimized PRIVATE OxC3_types_base OxC3_types_math)
+set_target_properties(OxC3_types_container_optimized PROPERTIES FOLDER Oxsomi/types)
 
 if("${simd}" STREQUAL "sse")
 	if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -57,13 +76,14 @@ if("${simd}" STREQUAL "sse")
 endif()
 
 source_group("Source Files (${platform})" FILES ${typesContainerPlatformSources})
-source_group("Source Files (simd: ${simd})" FILES ${typesContainerSIMDSources})
 source_group("Source Files (unix)" FILES ${typesContainerUnixSources})
+source_group("Source Files (simd: ${simd})" FILES ${typesContainerSIMDSources})
 source_group("Header Files (simd: ${simd})" FILES ${typesContainerHeadersSimdTarg})
 
 if(EnableHostCrypto)
 	message("-- Routing SHA-256/AES-GCM to the host crypto on web (-DEnableHostCrypto=ON)")
 	target_compile_definitions(OxC3_types_container PUBLIC -D_OXC3_HOST_CRYPTO)
+	target_compile_definitions(OxC3_types_container_optimized PRIVATE -D_OXC3_HOST_CRYPTO)
 endif()
 
 set_target_properties(OxC3_types_container PROPERTIES FOLDER Oxsomi/types)

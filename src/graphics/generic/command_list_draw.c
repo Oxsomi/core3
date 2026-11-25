@@ -42,8 +42,10 @@
 #include "types/container/texture_format.h"
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
+#include "types/math/vec2i.h"
 #include "types/base/constants.h"
 #include "graphics/generic/command_list_internal.h"
+#include "graphics/generic/device_internal.h"
 
 //Ray triangle position fetch requires every BLAS it reads to be built with ERTASBuildFlags_AllowDataAccessExt,
 // but the shader picks its TLAS descriptor at runtime, so the exact target is unknowable at record time.
@@ -217,6 +219,12 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 					continue;
 				}
 
+				//A pushed view starts where a table's may, since Vulkan pushes it as a descriptor of the same kind
+
+				gotoIfError3(clean, Descriptor_validateBufferStart(
+					commandList->device, type, binding.structedBufferStride, Descriptor_startBuffer(&d), e_rr
+				));
+
 				const BufferRange range = (BufferRange) {
 					.startRange = Descriptor_startBuffer(&d),
 					.endRange = Descriptor_endBuffer(&d)
@@ -229,7 +237,7 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 			// layout that records here is one the backend can actually emit: the caller's own bound heap,
 			// or the device's bindless heap when the layout uses the runtime bindless set, since that
 			// pipeline binds the device heap for itself either way and the push adds no switch.
-			//No other fallback exists on purpose: it would hide a heap switch, which is heavy on NV.
+			//No other fallback exists on purpose: it would hide a heap switch, which is heavy on some drivers.
 
 			if (texturePushes) {
 
@@ -1176,12 +1184,33 @@ Bool CommandListRef_updateRTASExt(CommandListRef *commandListRef, RTASRef *rtas,
 
 	RTASRef *args[2] = { rtas, NULL };
 
-	gotoIfError3(clean, CommandList_append(
+	//A BLAS build is queued in the submit budget until a submit takes the list. The list keeps the structure alive and
+	// remembers the op, which is entered before the append so a failed entry leaves no op behind.
+
+	if(isBLAS) {
+
+		const Allocator *alloc = GraphicsDeviceRef_getAlloc(commandList->device);
+
+		gotoIfError3(clean, CommandList_trackResource(commandList, rtas, alloc, e_rr));
+		gotoIfError3(clean, ListRefPtr_pushBack(&commandList->queuedBlases, rtas, alloc, e_rr));
+	}
+
+	if(!CommandList_append(
 		commandList,
 		isBLAS ? ECommandOp_UpdateBLASExt : ECommandOp_UpdateTLASExt,
 		Buffer_createRefConst(args, sizeof(args)),
 		0, e_rr
-	));
+	)) {
+
+		if(isBLAS)
+			ListRefPtr_popBack(&commandList->queuedBlases, NULL, NULL);
+
+		s_uccess = false;
+		goto clean;
+	}
+
+	if(isBLAS)
+		BLAS_queueBuilds(BLASRef_ptr(rtas), 1);
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 

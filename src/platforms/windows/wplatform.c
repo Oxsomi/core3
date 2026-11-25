@@ -31,6 +31,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/string_mut_helper.h"
 #include "types/base/constants.h"
+#include "types/base/guard_alloc.h"
 
 #define UNICODE
 #define WIN32_LEAN_AND_MEAN
@@ -350,8 +351,25 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 	return true;
 }
 
-void *Platform_allocate(void *allocator, U64 length) { (void) allocator; return malloc(length); }
-void Platform_free(void *allocator, void *ptr, U64 length) { (void) allocator; (void) length; free(ptr); }
+void *Platform_allocate(void *allocator, U64 length) {
+
+	(void) allocator;
+
+	if(GuardAlloc_enabled())
+		return GuardAlloc_alloc(length);
+
+	return malloc(length);
+}
+
+void Platform_free(void *allocator, void *ptr, U64 length) {
+
+	(void) allocator;
+
+	if(GuardAlloc_enabled())
+		GuardAlloc_free(ptr, length);
+
+	else free(ptr);
+}
 
 void Platform_cleanupExt() { }
 

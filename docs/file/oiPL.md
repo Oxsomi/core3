@@ -13,12 +13,12 @@ Just like any oiXX file it's made with the following things in mind:
 ## File format spec
 
 ```c
-typedef struct PLHeader {		//Should be aligned to 4-byte
+typedef struct PLHeader {       //Should be aligned to 4-byte
 
-	U32 magicNumber;			//oiPL (0x4C50696F); optional if it's embedded in a parent format.
+	U32 magicNumber;            //oiPL (0x4C50696F); optional if it's embedded in a parent format.
 
-	U8 version;					//EPLVersion; on-disk byte 1, displayed as 1.1
-	U8 flags;					//EPLFlag; unknown flags refuse the file
+	U8 version;                 //EPLVersion; on-disk byte 1, displayed as 1.1
+	U8 flags;                   //EPLFlag; unknown flags refuse the file
 	U8 bindingCount;
 	U8 samplerCount;
 
@@ -26,17 +26,17 @@ typedef struct PLHeader {		//Should be aligned to 4-byte
 
 typedef enum EPLFlag {
 	EPLFlag_None            = 0,
-	EPLFlag_HasPushConstant = 1 << 0,		//The push constant row follows bindings[]
-	EPLFlag_Unsupported     = 0xFE			//Every bit above HasPushConstant
+	EPLFlag_HasPushConstant = 1 << 0,       //The push constant row follows bindings[]
+	EPLFlag_Unsupported     = 0xFE          //Every bit above HasPushConstant
 } EPLFlag;
 
 //Where a value came from, per record.
 //Sampler values can never come from reflection, so every sampler a file carries counts as supplied.
 
 typedef enum EPLSource {
-	EPLSource_Derived,			//Proven by shader reflection
-	EPLSource_Supplied,			//The caller chose it
-	EPLSource_Assumed,			//Nobody chose it, so a value was picked
+	EPLSource_Derived,          //Proven by shader reflection
+	EPLSource_Supplied,         //The caller chose it
+	EPLSource_Assumed,          //Nobody chose it, so a value was picked
 	EPLSource_Count
 } EPLSource;
 
@@ -44,36 +44,36 @@ typedef enum EPLSource {
 
 typedef struct PLDescriptorBinding {
 
-	U32 registerType;			//EGfxRegisterType, including its mask bits
-	U32 count;					//Descriptor count; 0 is an unbounded array whose capacity has to be supplied
+	U32 registerType;           //EGfxRegisterType, including its mask bits
+	U32 count;                  //Descriptor count; 0 is an unbounded array whose capacity has to be supplied
 
 	//A layout depends on which api consumes it, so both numberings travel and the device picks its own.
 
 	GfxBindings bindings;
 
-	U32 visibility;				//Bit mask of EGfxPipelineStage
+	U32 visibility;             //Bit mask of EGfxPipelineStage
 
 	//The active member follows the register class
 
 	union {
-		U32 strideOrLength;		//Buffer classes: structured stride or constant buffer size
-		GfxTextureFormat texture;	//Writable texture classes
-		U32 samplerId;			//Sampler classes: 1 + an index into samplers[], 0 keeps the sampler dynamic
+		U32 strideOrLength;     //Buffer classes: structured stride or constant buffer size
+		GfxTextureFormat texture;   //Writable texture classes
+		U32 samplerId;          //Sampler classes: 1 + an index into samplers[], 0 keeps the sampler dynamic
 	};
 
-	U32 name24_source8;			//Low 24 bits string id (0xFFFFFF = unnamed), high 8 bits EPLSource
-	U32 padding;				//Zeroes; the U64 view of bindings aligns the row to 8 bytes
+	U32 name24_source8;         //Low 24 bits string id (0xFFFFFF = unnamed), high 8 bits EPLSource
+	U32 padding;                //Zeroes; the U64 view of bindings aligns the row to 8 bytes
 
 } PLDescriptorBinding;
 
 typedef struct PLSamplerInfo {
 
-	U8 filter;					//ESamplerFilterMode
-	U8 addressU, addressV, addressW;	//ESamplerAddressMode[3]
+	U8 filter;                  //ESamplerFilterMode
+	U8 addressU, addressV, addressW;    //ESamplerAddressMode[3]
 
-	U8 aniso;					//0-16
-	U8 borderColor;				//ESamplerBorderColor
-	U8 comparisonFunction;		//ECompareOp
+	U8 aniso;                   //0-16
+	U8 borderColor;             //ESamplerBorderColor
+	U8 comparisonFunction;      //ECompareOp
 	Bool enableComparison;
 
 	F16 mipBias, minLod, maxLod;
@@ -81,14 +81,14 @@ typedef struct PLSamplerInfo {
 
 } PLSamplerInfo;
 
-typedef enum ESamplerFilterMode {	//Bit per linear property; all off is nearest
+typedef enum ESamplerFilterMode {   //Bit per linear property; all off is nearest
 
 	ESamplerFilterMode_Nearest,
-	ESamplerFilterMode_Linear			= 7,
+	ESamplerFilterMode_Linear           = 7,
 
-	ESamplerFilterMode_LinearMag		= 1 << 0,
-	ESamplerFilterMode_LinearMin		= 1 << 1,
-	ESamplerFilterMode_LinearMip		= 1 << 2
+	ESamplerFilterMode_LinearMag        = 1 << 0,
+	ESamplerFilterMode_LinearMin        = 1 << 1,
+	ESamplerFilterMode_LinearMip        = 1 << 2
 
 } ESamplerFilterMode;
 
@@ -100,11 +100,11 @@ typedef enum ESamplerAddressMode {
 } ESamplerAddressMode;
 
 typedef enum ESamplerBorderColor {
-	ESamplerBorderColor_TransparentBlack,		//0.xxxx
-	ESamplerBorderColor_OpaqueBlackFloat,		//0.xxx, 1.f
-	ESamplerBorderColor_ReservedOpaqueBlackInt,	//0.xxx, 1 (reserved, refused at sampler creation)
-	ESamplerBorderColor_OpaqueWhiteFloat,		//1.f.xxxx
-	ESamplerBorderColor_ReservedOpaqueWhiteInt	//1.xxxx (reserved, refused at sampler creation)
+	ESamplerBorderColor_TransparentBlack,       //0.xxxx
+	ESamplerBorderColor_OpaqueBlackFloat,       //0.xxx, 1.f
+	ESamplerBorderColor_ReservedOpaqueBlackInt, //0.xxx, 1 (reserved, refused at sampler creation)
+	ESamplerBorderColor_OpaqueWhiteFloat,       //1.f.xxxx
+	ESamplerBorderColor_ReservedOpaqueWhiteInt  //1.xxxx (reserved, refused at sampler creation)
 } ESamplerBorderColor;
 
 //Final file format; please manually parse the members.
@@ -116,12 +116,12 @@ PLFile {
 	PLHeader header;
 
 	PLDescriptorBinding bindings[header.bindingCount];
-	PLDescriptorBinding pushConstant;		//Only present if header.flags & HasPushConstant
+	PLDescriptorBinding pushConstant;       //Only present if header.flags & HasPushConstant
 	PLSamplerInfo samplers[header.samplerCount];
 
-	U8 padding[..];							//Zeroes until the next 16-byte boundary
+	U8 padding[..];                         //Zeroes until the next 16-byte boundary
 
-	DLFile names;							//String pool: binding and push constant names (16-byte aligned)
+	DLFile names;                           //String pool: binding and push constant names (16-byte aligned)
 }
 ```
 
@@ -141,11 +141,11 @@ typedef enum EGfxRegisterType {
 	EGfxRegisterType_Sampler,
 	EGfxRegisterType_SamplerComparisonState,
 
-	EGfxRegisterType_ConstantBuffer,				//UBO or CBuffer
-	EGfxRegisterType_PushConstants,					//Push constants or CBuffer (DXIL)
+	EGfxRegisterType_ConstantBuffer,                //UBO or CBuffer
+	EGfxRegisterType_PushConstants,                 //Push constants or CBuffer (DXIL)
 	EGfxRegisterType_ByteAddressBuffer,
 	EGfxRegisterType_StructuredBuffer,
-	EGfxRegisterType_StructuredBufferAtomic,		//SBuffer + atomic counter
+	EGfxRegisterType_StructuredBufferAtomic,        //SBuffer + atomic counter
 	EGfxRegisterType_StorageBuffer,
 	EGfxRegisterType_StorageBufferAtomic,
 	EGfxRegisterType_AccelerationStructure,
@@ -157,14 +157,14 @@ typedef enum EGfxRegisterType {
 	EGfxRegisterType_Texture2DMS,
 	EGfxRegisterType_SubpassInput,
 
-	EGfxRegisterType_TypeMask			= 0xF,
-	EGfxRegisterType_IsArray			= 1 << 4,	//Only valid on textures
-	EGfxRegisterType_IsCombinedSampler	= 1 << 5,	//Only valid on textures
-	EGfxRegisterType_IsWrite			= 1 << 6	//Invalid on samplers, AS and CBuffer classes
+	EGfxRegisterType_TypeMask           = 0xF,
+	EGfxRegisterType_IsArray            = 1 << 4,   //Only valid on textures
+	EGfxRegisterType_IsCombinedSampler  = 1 << 5,   //Only valid on textures
+	EGfxRegisterType_IsWrite            = 1 << 6    //Invalid on samplers, AS and CBuffer classes
 
 } EGfxRegisterType;
 
-typedef enum EGfxPipelineStage {	//visibility is a bit mask of these (1 << stage)
+typedef enum EGfxPipelineStage {    //visibility is a bit mask of these (1 << stage)
 
 	EGfxPipelineStage_Vertex,
 	EGfxPipelineStage_Pixel,
@@ -194,7 +194,7 @@ typedef enum EGfxBinaryType {
 } EGfxBinaryType;
 
 typedef struct GfxBinding {
-	U32 space;					//Space or set, depending on binary type
+	U32 space;                  //Space or set, depending on binary type
 	U32 binding;
 } GfxBinding;
 
@@ -205,8 +205,8 @@ typedef union GfxBindings {
 } GfxBindings;
 
 typedef struct GfxTextureFormat {
-	U8 primitive;					//EGfxTexturePrimitive (gfx_util.h)
-	U8 formatId;					//ETextureFormatId; must match primitive and be uncompressed
+	U8 primitive;                   //EGfxTexturePrimitive (gfx_util.h)
+	U8 formatId;                    //ETextureFormatId; must match primitive and be uncompressed
 } GfxTextureFormat;
 
 typedef enum ECompareOp {

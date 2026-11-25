@@ -33,7 +33,7 @@ OXC3_TEST_ENTRY(platforms_functional) {
 
 	Error err = Error_none();
 
-	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, false, &err)) {
+	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_None, &err)) {
 		Test_printPlatformCreateFail(&err);
 		Platform_return(1);
 	}

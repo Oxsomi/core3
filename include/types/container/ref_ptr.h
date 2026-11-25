@@ -94,6 +94,7 @@ THashSetNamed(ListRefPtr, HashSetRefPtr);        //Keyed on the RefPtr* itself
 //Needs type to stay allocated through the lifetime of the RefPtr.
 //Also needs a unique one per length & alloc.
 //So there can be multiple RefPtrType* that reference to the same typeId.
+//The type may live in a block the object's own free releases.
 Bool RefPtr_create(const RefPtrType *type, RefPtr **result, Error *e_rr);
 
 Bool RefPtr_inc(RefPtr *ptr);

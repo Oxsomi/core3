@@ -74,7 +74,6 @@ static inline Bool Buffer_isAligned(const Buffer buf) {
 //Only the aligned creators in buffer.c should call this, it is here so every use of the bit sits in one file.
 
 static inline void Buffer_markAligned(Buffer *buf) {
-
 	if(buf)
 		buf->lengthAndRefBits |= (U64) 1 << 61;
 }
@@ -253,6 +252,15 @@ ECompareResult Buffer_cmp(const Buffer buf0, const Buffer buf1);
 static inline Bool Buffer_eq(const Buffer buf0, const Buffer buf1) { return Buffer_cmp(buf0, buf1) == ECompareResult_Eq; }
 static inline Bool Buffer_neq(const Buffer buf0, const Buffer buf1) { return !Buffer_eq(buf0, buf1); }
 
+//Fowler-Noll-Vo-1A 64-bit step (Buffer_fnv1a64 hashes whole buffers with it)
+
+static const U64 Buffer_fnv1a64Offset = 0xCBF29CE484222325;
+static const U64 Buffer_fnv1a64Prime = 0x00000100000001B3;
+
+static inline U64 Buffer_fnv1a64Single(U64 a, U64 hash) {
+	return (a ^ hash) * Buffer_fnv1a64Prime;
+}
+
 //Use this instead of simply copying the Buffer to a new location
 //A copy like this is only fine if the other doesn't get freed.
 //In all other cases, createRefFromBuffer should be called on the one that shouldn't be freeing.
@@ -333,15 +341,19 @@ static inline Bool Buffer_isAscii(const Buffer buf) {
 	return !!Buffer_length(buf);
 }
 
-//Every byte is zero when the first is and each byte equals the one after it, which is one memcmp at libc's own speed.
-//An empty buffer holds no non-zero byte, so it counts as zero.
-static inline Bool Buffer_isZero(const Buffer buf) {
+//Every byte is b8 when the first is and each byte equals the one after it, which is one memcmp at libc's own speed.
+//An empty buffer holds no other byte, so it counts as filled.
+static inline Bool Buffer_isAllU8(const Buffer buf, U8 b8) {
 
 	const U64 len = Buffer_length(buf);
 
-	return !len || (!buf.ptr[0] && Buffer_eq(
+	return !len || (buf.ptr[0] == b8 && Buffer_eq(
 		Buffer_createRefConst(buf.ptr, len - 1), Buffer_createRefConst(buf.ptr + 1, len - 1)
 	));
+}
+
+static inline Bool Buffer_isZero(const Buffer buf) {
+	return Buffer_isAllU8(buf, 0);
 }
 
 typedef struct BitRef {

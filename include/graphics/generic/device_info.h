@@ -91,6 +91,13 @@ static const U32 EGraphicsVendor_PCIE[] = {
 	EGraphicsVendorPCIE_MESA
 };
 
+//featuresExt depends on the api. Its low bits are the api's own features, E<Api>GraphicsFeatures_Count of them, and
+// from bit GRAPHICS_FEATURES_EXT_VERSIONS up are the shading language versions it accepts, one bit per version in
+// order, E<Api>GraphicsFeatures_VersionCount of them: D3D12 shader models, Vulkan SPIR-V versions, and where Metal
+// would keep its MSL versions. A newer version takes the next bit without moving a feature.
+
+#define GRAPHICS_FEATURES_EXT_VERSIONS 16
+
 //If api type is Direct3D12
 
 typedef enum EDxGraphicsFeatures {
@@ -106,7 +113,7 @@ typedef enum EDxGraphicsFeatures {
 	EDxGraphicsFeatures_ReportReBARWrites       = 1 << 6,        //A tool is attached and requires marking updates to ReBAR
 
 	EDxGraphicsFeatures_TightAlignment          = 1 << 7,
-	EDxGraphicsFeatures_AllowCombineHeaps       = 1 << 8,        //Some devices don't (Arc alchemist, <= Nv Pascal)
+	EDxGraphicsFeatures_AllowCombineHeaps       = 1 << 8,        //Some devices don't (resource heap tier 1)
 
 	EDxGraphicsFeatures_RGBX32fMSAA             = 1 << 9,        //3 and 4 element float MSAA
 
@@ -118,15 +125,19 @@ typedef enum EDxGraphicsFeatures {
 
 	EDxGraphicsFeatures_AllowTearing            = 1 << 13,        //DXGI_FEATURE_PRESENT_ALLOW_TEARING: Immediate present mode
 
+	EDxGraphicsFeatures_Count                   = 14,
+
 	EDxGraphicsFeatures_ReallyReportReBARWrites = EDxGraphicsFeatures_ReportReBARWrites | EDxGraphicsFeatures_ReBAR,
 
-	EDxGraphicsFeatures_SM6_6                   = 1 << 16,        //Last bits are for shader model
-	EDxGraphicsFeatures_SM6_7                   = 1 << 17,
-	EDxGraphicsFeatures_SM6_8                   = 1 << 18,
-	EDxGraphicsFeatures_SM6_9                   = 1 << 19,
-	EDxGraphicsFeatures_SM6_10                  = 1 << 20,
+	//Shader models from GRAPHICS_FEATURES_EXT_VERSIONS
 
-	EDxGraphicsFeatures_Count                   = 21
+	EDxGraphicsFeatures_SM6_6                   = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 0),
+	EDxGraphicsFeatures_SM6_7                   = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 1),
+	EDxGraphicsFeatures_SM6_8                   = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 2),
+	EDxGraphicsFeatures_SM6_9                   = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 3),
+	EDxGraphicsFeatures_SM6_10                  = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 4),
+
+	EDxGraphicsFeatures_VersionCount            = 5
 
 } EDxGraphicsFeatures;
 
@@ -185,7 +196,18 @@ typedef enum EVkGraphicsFeatures {
 
 	EVkGraphicsFeatures_SubgroupSizeControl      = 1 << 12,
 
-	EVkGraphicsFeatures_Count                    = 13
+	EVkGraphicsFeatures_Count                    = 13,
+
+	//SPIR-V versions from GRAPHICS_FEATURES_EXT_VERSIONS: those the device accepts beyond 1.3, which every Vulkan 1.1
+	// device does, set together up to the highest.
+	//1.4 at Vulkan 1.1 with VK_KHR_spirv_1_4 and VK_KHR_shader_float_controls, up to 1.5 at 1.2 and 1.6 at 1.3.
+	//A binary's SHBinaryInfo::spirvVersion has to be 1.3 or below, or one of them.
+
+	EVkGraphicsFeatures_Spirv1_4                 = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 0),
+	EVkGraphicsFeatures_Spirv1_5                 = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 1),
+	EVkGraphicsFeatures_Spirv1_6                 = 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + 2),
+
+	EVkGraphicsFeatures_VersionCount             = 3
 
 } EVkGraphicsFeatures;
 
@@ -312,15 +334,14 @@ typedef enum EGraphicsFeatures2 {
 	// rather than emulated, in the same shape as RayReorderActual above.
 	//Neither API exposes this: D3D12 ships OMM wholesale with RAYTRACING_TIER_1_2, Vulkan's
 	// VkPhysicalDeviceOpacityMicromapFeaturesKHR is a single bool, and the subdivision level properties are no
-	// help either (an Ampere 3080 reports the spec maximum of 12/12, same as hardware that has the units).
+	// help either (a device without the units reports the spec maximum of 12/12, same as hardware that has them).
 	//So this bit is a HEURISTIC rather than a query, which is why it is derived once per device instead of
 	// being reported by a backend.
-	//On NVIDIA the SER reordering hardware and the OMM engines arrived in the same generation, so the SER
-	// reordering hint doubles as "this generation or newer".
+	//On the one vendor known to report OMM without the units, the SER reordering hardware and the OMM engines arrived in the
+	// same generation, so the SER reordering hint doubles as "this generation or newer".
 	//Deliberately not a device ID table: an unknown future GPU that reports reordering is treated as capable
 	// instead of falling off the end of a lookup, and this works on every OS unlike NVAPI.
-	//Other vendors are taken at their word, so NVIDIA is the only carve out and only because Ampere is known
-	// to report OMM without the units.
+	//Other vendors are taken at their word, so that vendor is the only carve out.
 	//Use it to decide whether a REAL micromap is worth building; special index only OMM costs nothing either
 	// way, so on a device without this bit prefer special indices over a micromap object.
 
@@ -351,11 +372,11 @@ typedef enum EGraphicsFeatures2 {
 	//Ray traversal runs on the shader cores rather than on dedicated units. Never refuses work: it picks
 	// between arms that are both correct, such as rasterized primaries against traced ones.
 	//A HEURISTIC like RayMicromapOpacityActual, since neither API reports how traversal is implemented.
-	//Set for NVIDIA ONLY: it is the one vendor shipping raytracing on parts without the units, and it gates
-	// ray query on having them while the ray pipeline goes back to Pascal, so on NV a ray pipeline without a
-	// ray query names that set. D3D12 draws the same line at raytracing tier 1.0.
-	//An NV driver too old to expose ray query reads as a false positive, which costs that install the faster
-	// arm and nothing else.
+	//Set only for the one vendor shipping raytracing on parts without the units: it gates ray query on having them
+	// while the ray pipeline goes back further, so there a ray pipeline without a ray query names that set. D3D12 draws
+	// the same line at raytracing tier 1.0.
+	//A driver too old to expose ray query reads as a false positive, which costs that install the faster arm and
+	// nothing else.
 
 	EGraphicsFeatures2_RaySoftware              = 1 << 10,
 
@@ -386,11 +407,23 @@ typedef enum EGraphicsFeatures2 {
 
 	EGraphicsFeatures2_IntegerDot4x8            = 1 << 15,
 
+	//Reading the shader clock at subgroup scope (ESHExtension2_ShaderClockSubgroup).
+	//Vulkan with VK_KHR_shader_clock's shaderSubgroupClock.
+	//D3D12 on AMD, through the shader clock intrinsic of AGS.
+
+	EGraphicsFeatures2_ShaderClockSubgroup      = 1 << 16,
+
+	//Reading the shader clock at device scope (ESHExtension2_ShaderClockDevice).
+	//Vulkan with VK_KHR_shader_clock's shaderDeviceClock.
+	//D3D12 on AMD, through the shader clock intrinsic of AGS, and on NVIDIA, through the global timer of NVAPI.
+
+	EGraphicsFeatures2_ShaderClockDevice        = 1 << 17,
+
 	EGraphicsFeatures2_RaytracingFeats           =
 		EGraphicsFeatures2_RayReorderActual | EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS |
 		EGraphicsFeatures2_RayIndirectASBuild | EGraphicsFeatures2_RayMicromapOpacityActual | EGraphicsFeatures2_RaySoftware,
 
-	EGraphicsFeatures2_Count                    = 16
+	EGraphicsFeatures2_Count                    = 18
 
 } EGraphicsFeatures2;
 
@@ -440,9 +473,9 @@ typedef enum EGraphicsDataTypes {
 	//
 	//Two bits and not one: the hardware that lacks each is almost disjoint. Measured over the devices
 	// reporting Vulkan 1.1+ within a year, 42 lack the 16 bit norm filter and 40 lack the 32 bit float one,
-	// and only 9 lack both, because it splits by vendor. ARM (Mali) filters 32 bit float but not 16 bit
-	// norm; Qualcomm (Adreno) is the mirror image. Folding them together would deny each vendor the half
-	// it actually supports.
+	// and only 9 lack both, because it splits by GPU family. One mobile family filters 32 bit float but not 16 bit
+	// norm and another is the mirror image. Folding them together would deny each the half it actually
+	// supports.
 
 	EGraphicsDataTypes_LinearFilter16Norm       = 1 << 17,        //R16, RG16, RGBA16 and their snorm twins
 	EGraphicsDataTypes_LinearFilter32f          = 1 << 18,        //R32f, RG32f, RGBA32f
@@ -494,6 +527,18 @@ typedef struct GraphicsDeviceCapabilities {
 	U8 waveSizeDefault;
 	U8 padding;
 
+	//Informational only: the most threads a compute group may have and the most groupshared bytes it may declare.
+	//OxC3 shaders stay within the portable limits of the graphics spec, so nothing in OxC3 depends on these.
+
+	U32 nativeGroupThreads;
+	U32 nativeGroupSharedBytes;
+
+	//A byte address or structured buffer view, in a table or pushed, starts at a multiple of this: a power of two from 4
+	// to 256. D3D12: D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT. Vulkan: minStorageBufferOffsetAlignment, at least 4.
+
+	U32 bufferViewAlignment;
+	U32 padding1;
+
 	U64 dedicatedMemory;            //Memory accessible directly to the device
 	U64 sharedMemory;               //Memory accessible through the CPU (can be equal to dedicatedMemory if iGPU or CPU)
 
@@ -543,18 +588,22 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 //Every capability bit by name, bit indexed: entry i names 1 << i, and a bit with nothing behind it is named
 // ReservedN so the tables stay dense and a name can never silently resolve to the wrong bit.
 //The names are the enum's own, minus the prefix, so EGraphicsFeatures_Raytracing is "Raytracing".
-//featuresExt is api dependent, which is why it takes two tables rather than one.
+//featuresExt is api dependent, so each api has a table for its features and one for its versions, where entry i names
+// 1 << (GRAPHICS_FEATURES_EXT_VERSIONS + i).
 
 extern const C8 *EGraphicsFeatures_names[EGraphicsFeatures_Count];
 extern const C8 *EGraphicsFeatures2_names[EGraphicsFeatures2_Count];
 extern const C8 *EGraphicsDataTypes_names[EGraphicsDataTypes_Count];
 extern const C8 *EVkGraphicsFeatures_names[EVkGraphicsFeatures_Count];
+extern const C8 *EVkGraphicsFeatures_versionNames[EVkGraphicsFeatures_VersionCount];
 extern const C8 *EDxGraphicsFeatures_names[EDxGraphicsFeatures_Count];
+extern const C8 *EDxGraphicsFeatures_versionNames[EDxGraphicsFeatures_VersionCount];
 
 //Clears a capability by its case-sensitive enum suffix, plus capabilities that depend on it.
 //Apply this to queried device info before passing it to GraphicsDeviceRef_create.
 //Only the selected api's names resolve against flags.featuresExt.
-//Disabling a D3D12 shader model also disables higher models and features requiring them.
+//Disabling a version (a D3D12 shader model, a Vulkan SPIR-V version) also disables higher versions and the features
+// requiring them.
 //Returns true for a recognized name, including one already disabled; false for NULL deviceInfo, an empty
 // or NULL name, an invalid api, or an unknown name. False leaves the device info unchanged.
 

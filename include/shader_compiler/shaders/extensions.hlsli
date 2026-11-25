@@ -21,6 +21,8 @@
 //Umbrella for the per-extension helpers that abstract the DXIL/SPIR-V split behind one oxc:: API.
 //Each header is pulled in only when its extension is enabled (OxC3 defines __OXC_EXT_<NAME> per [[oxc::extension]]).
 
+#pragma once
+
 //RayTriPosition is included before RayReorder so the hit-object triangle-position accessor can reuse its types.
 #ifdef __OXC_EXT_RAYTRIPOSITION
 	#include "@extension.RayTriPosition.hlsli"
@@ -40,6 +42,10 @@
 
 #ifdef __OXC_EXT_ATOMICF64
 	#include "@extension.AtomicF64.hlsli"
+#endif
+
+#if defined(__OXC_EXT_SHADERCLOCKSUBGROUP) || defined(__OXC_EXT_SHADERCLOCKDEVICE)
+	#include "@extension.ShaderClock.hlsli"
 #endif
 
 //dx/linalg.h (DXC's cooperative-vector/matrix DXIL header) has no include guard of its own and is needed by both

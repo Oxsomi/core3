@@ -283,7 +283,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 				hasBinary && readOiSH(alloc, out.ptr[0], &shFile, &err) &&
 				shFile.binaries.length >= 1 &&
 				(shFile.binaries.ptr[0].identifier.extensions & features[i].ext) &&
-				oiSHRoundtrips(alloc, out.ptr[0], &err);
+				oiSHRoundtrips(alloc, out.ptr[0], &err) &&
+				spirvVersionsFit(alloc, &shFile, features[i].file);
 
 			if (!reflected)
 				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
@@ -420,6 +421,78 @@ void Test_shaderCompilerFeatures(Test *t) {
 		ListBuffer_freeUnderlying(&spirv, alloc);
 		ListBuffer_freeUnderlying(&dxil, alloc);
 		err = Error_none();
+	}
+
+	//One extension line declaring what any row uses: each row's binary keeps active only the extensions its specialized
+	// code uses, so a row runs on a device without the others.
+	//The row's USE picks that extension, 0 none; DXIL can't tell SubgroupArithmetic is unused, so it stays active there.
+
+	{
+		const ESHExtension used[] = {
+			ESHExtension_None,
+			ESHExtension_16BitTypes,
+			ESHExtension_F64,
+			ESHExtension_I64,
+			ESHExtension_SubgroupArithmetic,
+			ESHExtension_SubgroupOperations
+		};
+
+		const C8 *file = "features/uniform_row_demotion.hlsl";
+
+		for (U64 b = 0; b < sizeof(backends) / sizeof(backends[0]); ++b) {
+
+			ListBuffer out = (ListBuffer) { 0 };
+			SHFile shFile = (SHFile) { 0 };
+			CharString label = CharString_createNull();
+
+			const Bool isDxil = backends[b].mode == EGfxBinaryType_DXIL;
+			const ESHExtension undetected = isDxil ? ESHExtension_SubgroupArithmetic : ESHExtension_None;
+
+			Bool ok =
+				compileFileShader(alloc, file, backends[b].mode, true, false, &out, &err) &&
+				out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err) &&
+				shFile.binaries.length == sizeof(used) / sizeof(used[0]);
+
+			for (U64 i = 0; ok && i < shFile.binaries.length; ++i) {
+
+				const SHBinaryInfo *bin = &shFile.binaries.ptr[i];
+				const SHBinaryIdentifier *id = &bin->identifier;
+
+				if (id->uniforms.length != 1) {
+					ok = false;
+					break;
+				}
+
+				const U32 use = Buffer_readU32(ListU8_bufferConst(id->uniformData), id->uniforms.ptr[0].dataOffset, NULL, NULL);
+
+				if (use >= sizeof(used) / sizeof(used[0])) {
+					ok = false;
+					break;
+				}
+
+				ESHExtension expected = (ESHExtension) (used[use] | undetected);
+
+				//DXIL has one flag for every wave operation, which is SubgroupOperations
+
+				if(isDxil && used[use] == ESHExtension_SubgroupArithmetic)
+					expected = (ESHExtension) (expected | ESHExtension_SubgroupOperations);
+
+				ok &= (ESHExtension) (id->extensions & ~bin->dormantExtensions) == expected;
+			}
+
+			if (!ok)
+				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+			if (!CharString_format(alloc, &label, &err, "uniform rows demote what they don't use (%s)", backends[b].name))
+				label = CharString_createRefCStrConst("uniform rows demote what they don't use");
+
+			Test_assert(t, label.ptr, ok);
+
+			CharString_free(&label, alloc);
+			SHFile_free(&shFile, alloc);
+			ListBuffer_freeUnderlying(&out, alloc);
+			err = Error_none();
+		}
 	}
 
 	//The SPIR-V it declares needs the extension named: DXC emits OpSDot with the DotProduct and

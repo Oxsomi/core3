@@ -18,12 +18,13 @@
 # This is called dual licensing.
 
 # python tools/test_deps_watch.py
-# The retry behavior of deps_watch.fetch, with the network and the clock replaced.
+# The retry behavior of deps_watch.fetch, with the network and the clock replaced, and how NuGet pins are told apart.
 
 import email.message
 import io
 import os
 import sys
+import tempfile
 import unittest
 import urllib.error
 from unittest import mock
@@ -96,6 +97,58 @@ class FetchRetries(unittest.TestCase):
 	def test_gives_up_after_three_attempts(self):
 		result, calls, sleeps = run([httpError(503), httpError(503), httpError(503)])
 		self.assertEqual((result, calls, len(sleeps)), (503, 3, 2))
+
+# The Agility SDK recipe pins one package twice, once per release line, beside a package pinned once.
+
+AGILITY_RECIPE = """
+download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.65535.20-preview", "warp.zip")
+download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.722.0-preview", "d3d12.zip")
+download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2", "d3d12_stable.zip")
+"""
+
+D3D12_VERSIONS = [ "1.620.0", "1.620.2", "1.700.10-preview", "1.720.0", "1.722.0-preview", "1.723.0-preview" ]
+
+def agilityPins():
+
+	with tempfile.TemporaryDirectory() as root:
+
+		os.makedirs(os.path.join(root, "packages", "agility_sdk"))
+
+		with open(os.path.join(root, "packages", "agility_sdk", "conanfile.py"), "w") as f:
+			f.write(AGILITY_RECIPE)
+
+		return { dep["pin"]: dep for dep in deps_watch.nugetPins(root) }
+
+def watch(dep):
+	with mock.patch("deps_watch.fetch", lambda url, *args: { "versions": D3D12_VERSIONS }):
+		return deps_watch.watchNuget(dep)
+
+class NugetLines(unittest.TestCase):
+
+	def test_each_line_keeps_its_own_state(self):
+		pins = agilityPins()
+		keys = { deps_watch.stateKey(dep) for dep in pins.values() }
+		self.assertEqual(len(keys), 3)
+		self.assertNotEqual(deps_watch.stateKey(pins["1.722.0-preview"]), deps_watch.stateKey(pins["1.620.2"]))
+
+	def test_stable_pin_is_only_behind_stable_releases(self):
+		now = watch(agilityPins()["1.620.2"])
+		self.assertEqual((now["latest"], now["newer"]), ("1.720.0", [ "1.720.0" ]))
+
+	def test_preview_pin_follows_every_release(self):
+		now = watch(agilityPins()["1.722.0-preview"])
+		self.assertEqual((now["latest"], now["newer"]), ("1.723.0-preview", [ "1.723.0-preview" ]))
+
+	def test_reports_name_the_line(self):
+
+		pins = agilityPins()
+		titles = set()
+
+		for pin in ("1.722.0-preview", "1.620.2"):
+			embed = deps_watch.describeVersions(pins[pin], watch(pins[pin]), None, False, "https://www.nuget.org")
+			titles.add(embed["title"])
+
+		self.assertEqual(len(titles), 2)
 
 if __name__ == "__main__":
 	unittest.main()

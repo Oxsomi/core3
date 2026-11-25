@@ -92,7 +92,8 @@ The following flags are commonly used in any format:
 - `--uncompressed`: Store the data uncompressed (currently the default, and always applied).
   - Compression is a work in progress and isn't supported yet, so the native formats always store data uncompressed for now (readers reject compressed files).
 - `--not-recursive`: If folder is selected, blocks recursive file searching. Can be handy if only the direct directory should be included.
-- `--verbose`: Print full information to the console. Used by `file data`, `shader entrypoints` and `graphics devices`.
+- `--verbose`: Print full information to the console. Used by `file data`, `shader entrypoints`, `graphics devices` and `devices gpu`.
+- `--measure`: Used by `devices gpu` to also measure each device's speed briefly.
 - `--includes`: Display includes. Used by `file data` to request the include list of an oiSH.
 - `--aes-stdin`: Read the 32-byte AES key (hex) from one line of stdin instead of a plaintext argument.
 
@@ -223,6 +224,8 @@ When operating on a folder, it will attempt to find `.hlsl` files and then proce
 
 `@myFile.hlsl` specifies builtin shaders, such as `@types.hlsl` and `@resources.hlsl` which are bindings to be compatible with OxC3. This can also access NV specific HLSL extensions when DXIL is used as a target and the `extension` annotation is used.
 
+Next to the bindings, builtin headers hold helpers that have a CPU twin in `types/math` (see types.md) computing the same thing: `@mat.hlsli` (scale, translate, rotations, transformSRT and the checked 4x4 inverse), `@camera.hlsli` (view and projection matrices and jitter), `@frustum.hlsli` (frustum planes and frustum tests), `@pack.hlsli` (narrow float and normal packing), `@tonemap.hlsli` (display transforms and luminance), `@intersect.hlsli` (ray triangle intersection and the ray origin offset), `@rand.hlsli` (the PCG hash), `@brdf.hlsli` (microfacet shading terms, a light's falloff, the reflectance and refraction of a dielectric boundary, and cosine hemisphere sampling with its basis, also C++ through `types/math/brdf.hpp`) and `@fixed_point.hlsli` (fixed point world positions and their camera relative F32).
+
 ### Compile
 
 Compile mode (default) will turn the text into shaders ready for consumption by a graphics API. This could be DXIL, SPIRV or even text representations (MSL, WGSL or even GLSL in the future). These are then stored in an oiSH file, which contains information about the defines, inputs/outputs, basic reflection info and entrypoint binary/name as well as other metadata. These oiSH files can be either bulky (works for every backend) or lean (works only for the target(s)).
@@ -243,6 +246,7 @@ The following defines are set by OxC3 during compilation or preprocess:
 - `__OXC_VERSION` same layout as `OXC3_MAKE_VERSION` aka (major << 22) | (minor << 12) | patch.
 - `__OXC_EXT_<X>` foreach extension that's enabled by the current compilation. For example: `__OXC_EXT_F16`, `__OXC_EXT_F64`, `__OXC_EXT_RAYQUERY`, etc.
   - `__OXC_EXT_RAYTRACING` is set when raytracing shaders are used.
+- `__OXC_VENDOR_<X>` foreach vendor of `[[oxc::vendor(...)]]` that the binary is restricted to (`__OXC_VENDOR_NV`, `__OXC_VENDOR_AMD`, `__OXC_VENDOR_QCOM`, ...). A binary for any vendor, which is every binary without the annotation, defines none, so a shader uses them to pick vendor specific instructions and keeps a path without them. A combined mask (`[[oxc::vendor("AMD", "NV")]]`) defines each of its vendors, which suits code that only needs to know it runs on one of them.
 
 #### Semantics
 
@@ -261,16 +265,17 @@ Each entrypoint can have annotations on top of the ones used by DXC (have to be 
   - Do keep in mind that each stage needs a full compile. It might be beneficial to bundle them as a single lib using the "shader" type.
   - If not defined, the compiler will ignore the functions if they don't have either a `stage` or `shader` annotation.
   - Note: Please prefer the use of `[shader("type")]` since stage is deprecated. It's there to support backwards compatibility, but introduces extra compile time compared to the 'shader' annotation. This is required for oxc::uniforms.
-- `[[oxc::vendor("NV", "AMD", "QCOM")]]` which vendors are allowed to run this entrypoint. There could be a reason to restrict this, for example when NV specific instructions are used (specifically together with DXIL). Must be one of: NV, AMD, ARM, QCOM, INTC, IMGT, MSFT, APPL, SMSG, HWEI, GOGL, MESA. If not defined, will assume all vendors are applicable. Multiple annotations for vendor is illegal to clarify that it won't induce a new compile for each vendor.
+- `[[oxc::vendor("NV", "AMD", "QCOM")]]` which vendors are allowed to run this entrypoint. There could be a reason to restrict this, for example when NV specific instructions are used (specifically together with DXIL). Must be one of: NV, AMD, ARM, QCOM, INTC, IMGT, MSFT, APPL, SMSG, HWEI, GOGL, MESA. If not defined, will assume all vendors are applicable. Multiple annotations for vendor is illegal to clarify that it won't induce a new compile for each vendor: the listed vendors combine into the vendor mask of one binary, which compiles once with `__OXC_VENDOR_<X>` defined for each of them. Only an extension with vendor intrinsics (ShaderClock) splits it, and not by a define: its DXIL links one row of the reserved uniform `_oxcVendor` per vendor with a path, limited to the vendors of this annotation, each binary with a single vendor mask.
 - `[[oxc::extension("16BitTypes")]]` which extensions to enable. For example 16BitTypes will enable 16-bit types for that entrypoint.
   - Do keep in mind that extensions might introduce another recompile for entrypoints that don't have the same extensions. For example with raytracing shaders. In their case, it will introduce two compiles if one entrypoint doesn't support 16-bit ints and another does.
   - `__OXC_EXT_<X>` can be used to see which extension is enabled. For example `__OXC_EXT_ATOMICI64`.
-  - Extension must be one of F64, I64, 16BitTypes, AtomicI64, AtomicF32, AtomicF64, SubgroupArithmetic, SubgroupShuffle, RayQuery, RayMicromapOpacity, RayTriPosition, Barycentrics, RayReorder, Multiview, ComputeDeriv, PAQ, MeshTaskTexDeriv, WriteMSTexture, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, DescriptorHeap, SubgroupQuad, DynamicSamplers, UnsafeExperimentExecution, UnsafeExtensionExecution, ExperimentTier1, ExperimentTier2, IntegerDot4x8.
+  - Extension must be one of F64, I64, 16BitTypes, AtomicI64, AtomicF32, AtomicF64, SubgroupArithmetic, SubgroupShuffle, RayQuery, RayMicromapOpacity, RayTriPosition, Barycentrics, RayReorder, Multiview, ComputeDeriv, PAQ, MeshTaskTexDeriv, WriteMSTexture, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, DescriptorHeap, SubgroupQuad, DynamicSamplers, UnsafeExperimentExecution, UnsafeExtensionExecution, ExperimentTier1, ExperimentTier2, IntegerDot4x8, ShaderClockSubgroup, ShaderClockDevice.
     - **Note**: RayReorder is currently only available for raygeneration shaders.
     - **Note**: UnsafeExperimentExecution marks a binary its author vouches for rather than one OxC3 checks: it compiles to SPIR-V only and unvalidated, and only runs on a device created with `EGraphicsDeviceFlags_AllowUnsafeExperimentExecution` (see "Unsafe experiment execution" in graphics_api.md).
     - **Note**: UnsafeExtensionExecution lets in extensions oiSH doesn't recognize, on both backends: SPIR-V capabilities and DXIL requirement flags it has no extension for, and any SPIR-V extension DXC knows. It only runs on a device created with `EGraphicsDeviceFlags_AllowUnsafeExtensionExecution` (see "Unsafe extension execution" in graphics_api.md).
     - **Note**: ExperimentTier1 and ExperimentTier2 (ESHExtension2) declare an experiment tier the device's driver has to claim (`EGraphicsFeatures2_ExperimentTier1`), which every binary declaring one is held to, an UnsafeExperimentExecution binary included. The compile sees `__OXC_EXT_EXPERIMENTTIER1` or `__OXC_EXT_EXPERIMENTTIER2`. OxC3 gives the tiers no meaning.
     - **Note**: IntegerDot4x8 (ESHExtension2) declares the packed 4 x 8 bit integer dot products (`dot4add_i8packed`, `dot4add_u8packed`), which need `EGraphicsFeatures2_IntegerDot4x8`; the compile sees `__OXC_EXT_INTEGERDOT4X8`. A SPIR-V compile refuses a shader that uses them without declaring it.
+    - **Note**: ShaderClockSubgroup and ShaderClockDevice (ESHExtension2) declare reading the shader clock at that scope, which needs `EGraphicsFeatures2_ShaderClockSubgroup` or `EGraphicsFeatures2_ShaderClockDevice`; the compile sees `__OXC_EXT_SHADERCLOCKSUBGROUP` or `__OXC_EXT_SHADERCLOCKDEVICE`. `oxc::ReadClockSubgroup()` and `oxc::ReadClockDevice()` from `extensions.hlsli` read the clock as a low then high U32. SPIR-V uses `OpReadClockKHR`, once for every vendor. DXIL has no vendor neutral form (AMD intrinsics for both scopes, NVIDIA's global timer for the device scope), so its source compiles once holding both paths and each vendor with a path is a link row of the uniform `_oxcVendor` (an ESHVendor, reserved by OxC3 and not one of the entrypoint's uniforms), which folds the other vendor's intrinsics away. Each row is a binary whose vendor mask is that single vendor; the compile fails if a linked binary still declares another vendor's intrinsic UAV (`AmdExtD3DShaderIntrinsicsUAV`, `g_NvidiaExt`), and removes its own from the reflection. The entrypoint has to be `[shader(...)]` annotated, as only libraries link. Declaring the subgroup scope leaves NVIDIA without a DXIL binary, and a D3D12 device of such a vendor refuses the entrypoint. The DXIL compile passes `-Ges`, which AMD's intrinsics need.
     - **Note**: Multiple extension annotations will indicate there will be a separate compile with each. For example: `[[extension()]]` and `[[extension("16BitTypes")]]` in front of the same function will indicate the function will be compiled with 16-bit types on and off. 16-bit off would for example run on <=Pascal (GTX 10xx). This will allow the same entrypoint to be ran with different functionality. This could aid for example in unpacking vertex/texture data with native support (rather than manual f16tof32).
       - Another good example could be RayReorder, which could give substantial boosts in path tracing workloads. Lovelace would need `[[extension("RayReorder")]]` while the rest such as non NV and Pascal, Turing, Ampere would need `[[extension()]]`. This will force a recompile.
       - If multiple extensions are available, it will pick from top to bottom if they're all available. So `[[extension("16BitTypes")]]` and `[[extension("RayReorder")]]` would for example only pick the second one if the first one isn't available.
@@ -286,6 +291,7 @@ Each entrypoint can have annotations on top of the ones used by DXC (have to be 
   - Uniforms require the use of the DXC `[shader("type")]` intrinsics (lib compilation), whereafter this will be turned into a specialized shader afterwards. Every stage takes them this way: ray tracing stages link one library a row, and a mesh or amplification entry is written `[shader("mesh")]` or `[shader("amplification")]`, DXC's name for the task stage (`[[oxc::stage("task")]]` still spells it task).
   - If a compilation unit has uniforms that are used by only one entrypoint, it still has to be available and they can't change types. This is because every compilation unit is only compiled once per combination (defines, shader models, extensions).
   - Each entrypoint has rows of its own: two entrypoints of one file may give the same uniform different values, and each gets a binary a row of its own (one compile of the file serves both).
+  - An extension line may declare what only some of the rows use: each row's binary keeps dormant the extensions its specialized code doesn't use, so it runs on a device without them, and the file compiles once rather than once per extension line. Reflection decides it, so an extension DXIL can't detect (SubgroupArithmetic, IntegerDot4x8) stays active in every DXIL binary that declares it, and SubgroupOperations stays active in every SPIR-V row compiled alongside code that uses a ballot (`WaveReadLaneFirst`, `WavePrefixCountBits`), as SPIR-V Tools can't trim GroupNonUniformBallot. Where a row has to run without such an extension, give it an extension line of its own and drop the other rows there (see "Disabling combinations").
   - The app finds a binary by its uniforms' values (`GraphicsDeviceRef_getFirstShaderEntry`'s `uniforms`, name and value pairs): each value is read as the uniform's type and compared as a value, so `3` and `+3`, or `1.5` and `1.50`, find the same binary, and a float written with more digits than it holds finds the binary its annotation rounded to the same value.
 - `[[oxc::defines("X" = "F32x3(1, 0, 0)", "Y" = "F32x3(0, 1, 0)")]]` Introduces one subtype of the stage that has the defines `$X` and `$Y` set to the relevant values of `(F32x3(1, 0, 0))` and `(F32x3(0, 1, 0))`.
   - Try to avoid defines in favor of uniforms to reduce compilation time (each unique define combo will cause an additional full HLSL compile).
@@ -361,7 +367,7 @@ Alongside the older `OxC3 compile shaders` operation (which still exists and is 
 - `OxC3 shader reflect -input <src> -output <file.oiSH>`: Produce a reflection-only oiSH from a shader source (no compiled binary; not usable for a pipeline). Accepts `-threads` and `-include-dir`.
 - `OxC3 shader entrypoints -input <file.oiSH>`: List the entrypoints (name + stage) declared in an oiSH shader. `--verbose` prints full details.
 - `OxC3 shader includes -input <file.oiSH>`: List the include files (relative path + CRC32C) an oiSH shader was compiled from.
-- `OxC3 shader feature_set -input <file.oiSH>`: Show the extensions, shader models and binary types used across an oiSH shader's binaries.
+- `OxC3 shader feature_set -input <file.oiSH>`: Show the extensions, shader models and binary types used across an oiSH shader's binaries, with the SPIR-V version of each binary that has SPIR-V.
 - `OxC3 shader disassemble -input <file.spv|.dxil>`: Disassemble a standalone .spv or .dxil binary to text (stdout, or `-output <file>`).
 - `OxC3 shader assemble -input <file.spv.txt> -output <file.spv>`: Assemble SPIR-V text (.spv.txt) into a .spv binary. DXIL assembly isn't supported yet.
 
@@ -449,11 +455,11 @@ OxC3 drives the AMD offline compiler that [Radeon GPU Analyzer](https://github.c
 What comes back differs by backend, and the run says which it got:
 
 - **Vulkan** implements `VK_KHR_pipeline_executable_properties`, so statistics come from any driver that supports it and disassembly text from AMD's own driver and the open-source Mesa drivers.
-- **Another ASIC can be targeted by name.** AMD's D3D12 driver compiles for its whole generation and `isa devices` lists those targets; `-asic NAVI48:gfx1201 -compile-output dxil` disassembles for that one instead of the installed adapter. The driver takes the choice through a setting it reads while initializing the adapter, so it cannot be made by a process that already has a device, while resolving the name needs one: the run therefore resolves the name, hands it to the driver, and runs itself again to do the work, which is why two device listings appear. The second run has the D3D12 debug layer left off (the driver faults with one selected) and skips the video memory requirement (an emulated ASIC reports its own memory, not the machine's). AMD's driver fail-fasts while tearing a virtual GPU down, after the disassembly is printed or written; that is reported rather than treated as a failed run. Use plain `live` for the adapter itself, which keeps validation on.
-- **D3D12** has no equivalent API, so ISA there comes from AMD's own driver extension (`IAmdExtD3DShaderAnalyzer`, exported by the AMD user mode driver `amdxc64.dll`). Where that driver is present, a graphics or compute pipeline created with ISA capture hands back per-stage disassembly plus VGPR/SGPR, LDS, scratch and ISA size, in the same shape Vulkan returns. **Ray tracing works there too**, through version 2 of the same extension: the state object's shaders are enumerated by index, so each export comes back with its own ISA, registers and stack size without having to be named. That is the one case where D3D12 beats Vulkan, since NVIDIA's Vulkan driver returns nothing at all for ray tracing pipelines. A shader the driver folded into an uber shader reports `Inlined` and has no ISA of its own, so the pipeline-wide disassembly is added once instead.
+- **Another ASIC can be targeted by name.** The D3D12 driver compiles for its whole generation and `isa devices` lists those targets; `-asic NAVI48:gfx1201 -compile-output dxil` disassembles for that one instead of the installed adapter. The driver takes the choice through a setting it reads while initializing the adapter, so it cannot be made by a process that already has a device, while resolving the name needs one: the run therefore resolves the name, hands it to the driver, and runs itself again to do the work, which is why two device listings appear. The second run has the D3D12 debug layer left off (the driver faults with one selected) and skips the video memory requirement (an emulated ASIC reports its own memory, not the machine's). The driver fail-fasts while tearing a virtual GPU down, after the disassembly is printed or written; that is reported rather than treated as a failed run. Use plain `live` for the adapter itself, which keeps validation on.
+- **D3D12** has no equivalent API, so ISA there comes from AMD's own driver extension (`IAmdExtD3DShaderAnalyzer`, exported by the AMD user mode driver `amdxc64.dll`). Where that driver is present, a graphics or compute pipeline created with ISA capture hands back per-stage disassembly plus VGPR/SGPR, LDS, scratch and ISA size, in the same shape Vulkan returns. **Ray tracing works there too**, through version 2 of the same extension: the state object's shaders are enumerated by index, so each export comes back with its own ISA, registers and stack size without having to be named. That is the one case where D3D12 beats Vulkan, since some Vulkan drivers return nothing at all for ray tracing pipelines. A shader the driver folded into an uber shader reports `Inlined` and has no ISA of its own, so the pipeline-wide disassembly is added once instead.
 - On any **other** D3D12 driver there is nothing to read back, so the run still creates the pipeline (a real check that the binary and the state are accepted by the driver) and prints the state with its provenance, then says so rather than returning an empty disassembly.
 
-- On Vulkan, what comes back still depends on the driver: register/VGPR/SGPR statistics come from any driver implementing the extension, but the disassembly **text** only comes from AMD's own driver and the open-source Mesa drivers (RADV/ANV/Turnip/NVK/PanVK, i.e. Linux); other proprietary drivers (NVIDIA, Qualcomm, ARM) return statistics only, and NVIDIA additionally returns nothing at all for ray tracing pipelines.
+- On Vulkan, what comes back still depends on the driver: register/VGPR/SGPR statistics come from any driver implementing the extension, but the disassembly **text** only comes from AMD's own driver and the open-source Mesa drivers (RADV/ANV/Turnip/NVK/PanVK, i.e. Linux); other proprietary drivers return statistics only, and some additionally return nothing at all for ray tracing pipelines.
 - The **descriptor layout** is derived alongside the state, as the oiSP's embedded oiPL. A shader that declares nothing of its own (everything it reads is the runtime's bindless set and per frame globals) runs on the device's default layout; one that declares push constants or registers of its own gets the layout its derivation describes, composed with the device's own so the bindless handles and `_frameId`/`_time` stay reachable. The layout is part of what the shader compiled into, so `-pso-output` carries it and `-pso-input` replays it.
 - The pipeline state is **derived from the oiSH first**, and every field records where its value came from: *derived* (proven by the shader's reflection), *supplied* (you gave it) or *assumed*. The state prints above the disassembly with that provenance, so an assumed value is never mistaken for something the shader itself declared. The report **mirrors `PipelineGraphicsInfo` field for field** (rasterizer, full depth/stencil, per-target blend factors and write masks, sample-rate shading, patch control points, and the ray tracing flags), so supplying everything it lists gives a whole pipeline rather than a partially specified one, and every field it reports is lowered into the pipeline that gets compiled.
 - **Compute** derives completely, so its state is exact and it just runs. **Ray tracing** derives its stages and hit group from the lib, leaving only `rt.maxRecursionDepth` (a pipeline limit no shader declares) and `rt.flags` (assumed as the engine default, skip AABBs) to supply, both through `-pso-set`. **Graphics** needs state that no shader signature can carry: a render target's storage format (the signature only proves `float4` vs `uint4`), blending, MSAA, the depth attachment, topology, and how vertex locations pack into buffers.
@@ -461,7 +467,7 @@ What comes back differs by backend, and the run says which it got:
 - Before the driver sees the pipeline, the state is **structurally validated** against the shader (a pixel stage writing more targets than the state declares, a declared target with no format, depth state with no depth attachment, a vertex location the state has no format for), so a mismatch names itself instead of surfacing as an opaque driver error.
 - **One oiSH can hold several pipelines.** Compute, graphics and ray tracing stages sitting in the same file are separate pipelines, so one is compiled (compute first, then graphics, then ray tracing) and the command says which, instead of quietly picking one and dropping the rest. Two entries of the same stage kind (say two vertex shaders) are refused rather than guessed between; use `-entry` to pick.
 - **Every graphics stage the shader declares is bound**, and only the missing ends of the chain are generated. A pixel-only shader gets a vertex stand-in whose outputs mirror the pixel inputs (matching type, semantic and flat-vs-interpolated), reading its values from the app data buffer so the driver can't fold them into the pixel stage. A vertex-only shader gets a pixel stand-in that consumes every input it receives, so the vertex stage's output writes aren't eliminated as dead. A geometry-only shader gets both. Each generated stage is stated with the state, and only the shader's own stages mean anything. A lone hull or domain stage is refused, since generating the other half of a tessellation pair isn't supported yet, and a shader built against its own bindless layout can't be inspected live until a custom descriptor layout can be supplied.
-- The same holds for ray tracing: **every stage in the lib is bound**, not just the raygen/miss/closest-hit trio a minimal pipeline needs, so any-hit, intersection and callable shaders are measured too. Hit shaders are paired into groups by order; with more than one of a kind that pairing is inferred and said so. The number of stages the pipeline was built from is always printed, since a driver that exposes no executables (ray tracing on NVIDIA) would otherwise give no sign of what was compiled.
+- The same holds for ray tracing: **every stage in the lib is bound**, not just the raygen/miss/closest-hit trio a minimal pipeline needs, so any-hit, intersection and callable shaders are measured too. Hit shaders are paired into groups by order; with more than one of a kind that pairing is inferred and said so. The number of stages the pipeline was built from is always printed, since a driver that exposes no executables (as some do for ray tracing) would otherwise give no sign of what was compiled.
 - **Tessellation and mesh/task stages aren't inspectable yet.** They compile and reflect correctly (the compiler's per-stage tests cover them), but no pipeline can be built from them here: `ETopologyMode` has no patch-list topology, which Vulkan requires whenever tessellation stages are present. A lone hull or domain stage is refused with that reason rather than attempted, and mesh/task stages aren't wired.
 - `-pso-set "<path>=<value>,..."` supplies **any** field the report lists, by exactly the path it prints (it is the only override; there are no per-field flags, so there's one vocabulary and no precedence to remember): `-pso-set "blend.enable=1,blend.targetMask=1,blend.src[0]=2,rtv.format[0]=rgba16f,raster.depthBiasClamp=0.5,topology=1"`. `rtv.format` takes a texture format name (or an id), the three F32 fields (`raster.depthBiasClamp`, `raster.depthBiasSlope`, `msaa.minSampleShading`) and the three F16 sampler fields (`layout.sampler.mipBias/minLod/maxLod`) take a float literal, everything else an integer; an unknown path or an index past the field's range is refused by name rather than landing on another field. With every assumed field supplied the refusal goes away without `--assume-defaults`, and that's the intended way to see what a single PSO change does to the ISA.
 - `-pso-input <file.oiSP>` replays a stored pipeline (one a previous `-pso-output` wrote, possibly edited through the oiSP tooling) over the derived one; every value it carries counts as supplied. The stored pipeline has to be the same kind (compute, graphics or ray tracing) as the one the shader forms. `-pso-set` applies after it, so a replayed run can still be tweaked.
@@ -474,7 +480,7 @@ Other vendors' offline compilers aren't integrated yet (view them manually for n
 
 - (spv or DXIL) + Qualcomm: [Qualcomm Adreno GPU Offline Compiler](https://qpm.qualcomm.com/#/main/tools/details/Adreno_GPU_Offline_Compiler).
 - spv + Mali: [Mali Offline Compiler](https://developer.arm.com/documentation/101863/0804/Using-Mali-Offline-Compiler/Compiling-Vulkan-shaders).
-- Intel's shader compiler doesn't support SM6+, so it isn't supported; the Intel profiler itself does have a view for the new assembly.
+- A vendor's shader compiler that doesn't support SM6+ isn't supported; that vendor's profiler itself does have a view for the new assembly.
 
 ## Encrypt
 
@@ -493,7 +499,20 @@ The `devices` category reports this machine's hardware (distinct from the `graph
 - `OxC3 devices cpu`: Shows this machine's CPU: logical cores, physical memory and hardware capability flags. On a
   hybrid CPU also its performance and efficiency cores, and on Windows, Linux and Android the CPUs each class's job
   queue workers are placed on.
-- `OxC3 devices all`: Dumps CPU + graphics devices + audio devices in one go (handy for support / bug reports).
+- `OxC3 devices gpu`: Shows every GPU once, however many graphics APIs expose it. A value the APIs report alike is shown once,
+  and one that differs or that only one API reports is marked `[Vulkan]` or `[D3D12]`. `APIs` lists the GPU's device index
+  under each API, which is what `-entry` takes in `graphics devices` and the `profile gpu_` operations.
+  `-graphics-api vulkan` or `-graphics-api d3d12` keeps one API.
+  - Each GPU shows its name, vendor and type, driver, memory, wave sizes, highest D3D12 shader model and SPIR-V version, and
+    ray tracing support. Its native group limits are informational: OxC3 shaders stay within limits every GPU supports, and
+    on D3D12 they are the values D3D12 fixes for every device.
+  - `--verbose` adds the LUID, the largest buffer and allocation, the buffer view alignment, and every capability by name,
+    marked with its API where only one API has it and `(experimental)` where it is a preview.
+  - `--measure` adds rough F32, packed F16 and F64 FMA throughput in FLOPS, the read bandwidth of memory beyond the caches
+    in B/s and the cache sizes, per API, measured as the `profile gpu_` operations below do but with fewer runs.
+    `unsupported on this device` means the GPU can't run that test, and `failed` names the profile that shows the error.
+    It needs a build with the shader compiler.
+- `OxC3 devices all`: Dumps CPU + graphics devices + audio devices in one go (handy for support / bug reports). The graphics devices are listed as `devices gpu --verbose` lists them.
 
 ## Float
 
@@ -523,9 +542,76 @@ Profiles the speed of important operations that might be happening a lot or oper
 - `OxC3 profile memcpy`: Profiles memory copy bandwidth (Buffer_memcpy).
 - `OxC3 profile memset`: Profiles memory clear bandwidth (Buffer_unsetAllBits).
 - `OxC3 profile vec`: Profiles 128-bit float SIMD throughput (vec4f add / mul / fma).
-- `OxC3 profile all`: Runs every profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec).
+- `OxC3 profile atomics`: the `AtomicI64` operations of `types/base/atomic.h` (`load`, `store` (an exchange), `add`, `or`,
+  `and`, `xor` and `cmpStore`) in millions of operations a second over 1, 2, 4, and so on up to `-threads` threads (default
+  every hardware thread), `-length` operations per thread (default 1048576). `contended` has every thread on one counter,
+  `uncontended` one counter per thread on a cache line of its own. The atomics are the ones the build compiled. Run it on an
+  idle machine.
 
-Every profile operation accepts `-threads` (thread count) and `-length` (work size per run).
+The `gpu_` profiles measure the GPU on every device under every graphics API, so a GPU that Vulkan and D3D12 both expose is
+measured through each. `-graphics-api vulkan` or `-graphics-api d3d12` keeps one API, and `-entry <index>` the device with
+that index under each API, as `OxC3 devices gpu` lists them; an index no device has is an error. They need a build with
+graphics and the shader compiler.
+
+Every number is an estimate from a few short timed runs, so it varies a little between invocations. A rate is followed by how
+long its run took, and the ratio under it compares it to the line it names, as in `2.101x F32`. Rates use decimal prefixes
+(1 GB/s is 10^9 bytes a second) and sizes in labels binary ones (MiB, KiB). Lines are timed with GPU timestamps, except
+gpu_pipeline, gpu_rtpipeline and lines marked `wall clock` or `(CPU)`, which are timed on the CPU's clock and so include the
+CPU's work and the wait for the GPU. `unsupported on this device` means the device lacks something the line needs, named in
+parentheses where the profile knows it, and `failed` is an error, printed after it, which makes the profile exit with a failure
+once every device has run. On a CPU device such as WARP the numbers
+show how fast it emulates a GPU, so its memory and cache lines say little about memory or caches.
+
+- `OxC3 profile gpu_f64vf32`: F64 against F32 math throughput in FLOPS, counting two per fused multiply add as GPU vendors do.
+- `OxC3 profile gpu_f32vf16`: F32 against F16 math throughput in FLOPS, where a pair of packed halves counts as two. On D3D12,
+  DXC emits the halves as scalar operations, so there the row also measures how well the driver pairs them.
+- `OxC3 profile gpu_int`: 32, 64 and packed 16 bit integer add, multiply, multiply add and bit operations, in operations per
+  second (OPS). A packed pair and a multiply add count as two and `and, xor, shift` as three, so fused ones can beat an add.
+- `OxC3 profile gpu_atomics`: summing a value from every thread, in additions per second, through atomics on a buffer
+  (`global`) or groupshared memory (`group`), wave sums (`wave`) and combinations of these, which need subgroup arithmetic
+  once a wave sum is involved. `wave then group then global` and `wave tree then global` are two ways to reduce a group
+  before its one global add: the first waits for a group word, the second sums the wave sums with further wave sums, 2 to 4
+  levels for a 256 thread group, so the wave lines compare GPUs of different wave sizes only loosely. `contended` sums
+  into one address and `uncontended` into one per thread, wave or group; a GPU that merges a wave's atomics to one address
+  can be faster contended. Each kernel then runs once more untimed, and its line fails unless the buffer grew by the sum of
+  every thread's values.
+- `OxC3 profile gpu_fixedpoint`: world positions made camera relative per second, stored as doubles, as 64 bit fixed point
+  and as the packed fixed point of `@fixed_point.hlsli`, which needs neither doubles nor 64 bit integers.
+- `OxC3 profile gpu_raytri`: ray triangle intersection tests per second, computed in a shader without ray tracing hardware.
+- `OxC3 profile gpu_rayquery`: hardware ray queries against about 33 million triangles (one 32768 triangle mesh, instanced):
+  the mesh's acceleration structure size, the BLAS and TLAS build times, then rays per second.
+- `OxC3 profile gpu_texture`: texels sampled per second from a texture that fits in cache, in RGBA8, RGBA16f and RGBA32f
+  with point and bilinear filtering (one texel per sample, as vendors count), then pixels written per second to an RGBA8
+  render target, plain and alpha blended.
+- `OxC3 profile gpu_bandwidth`: device memory read, write and copy speed in B/s on a buffer beyond the caches, counting every
+  byte read and written, then reads of 64 MiB, 4 MiB and 256 KiB, where a rise in rate shows a cache holding the working set.
+- `OxC3 profile gpu_cache`: the latency of one dependent load in ns as the working set grows from 4 KiB to 128 MiB, or
+  512 MiB on a dedicated GPU, and the cache sizes where latency steps up. The sizes are rough: a cache with a latency close
+  to the next level's can be missed, and a step past the last cache can be address translation rather than a cache.
+- `OxC3 profile gpu_sharedmem`: groupshared memory bandwidth in B/s at strides of 1, 2, 4 and 8 words between neighboring
+  threads; stride 1 has no bank conflicts, so the ratios show what conflicts cost. Only a wave's lanes conflict, so narrower
+  waves lose less: at 16 lanes each stride costs half, at 8 only stride 8 conflicts and at 4 none does.
+- `OxC3 profile gpu_transfer`: moving data between the CPU and the GPU through OxC3's buffers, in B/s for the large rows and
+  as the time each for the 4 KiB ones, a transfer's fixed cost. A copy counts each byte once, where gpu_bandwidth counts
+  its read and its write, and the `CPU copy` row does no GPU work. On an integrated GPU, host and device memory are one
+  memory, so the rows measure the copies rather than a bus.
+- `OxC3 profile gpu_pipeline`: the median and range in milliseconds, over several compute shaders no cache can help with, of
+  compiling one with OxC3's shader compiler, creating its pipeline (mostly the driver's compile) and running it twice. A
+  first dispatch clearly slower than the second is compile work the driver left until first use.
+- `OxC3 profile gpu_rtpipeline`: the same for a ray tracing pipeline and its shader binding table, without the dispatches,
+  so compile work a driver leaves until first use isn't counted.
+- `OxC3 profile gpu_overhead`: what an empty dispatch, a dispatch waiting on the one before and a draw without area cost
+  the GPU, and what an empty command list costs the CPU: submitting it and waiting, or recording and submitting it without
+  waiting, which the slower of CPU and GPU limits. The GPU lines are the least a command costs; the CPU lines include
+  OxC3's own work, more in a debug build.
+- `OxC3 profile gpu_raster`: a depth only shadow map pass of 1, 8, 128 and 8192 pixel triangles covering the same pixels,
+  in triangles and depth samples per second; the 1 pixel rate is the primitive rate, the 8192 pixel depth rate the depth
+  fill rate.
+- `OxC3 profile cpu_all`: runs every CPU profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec, atomics). It needs no GPU.
+- `OxC3 profile gpu_all`: runs every `gpu_` profile above in sequence, in the order listed, with the `-entry` and `-graphics-api` it is given, and prints which one runs before each. A profile that prints `failed` on any device doesn't stop the rest; the run ends by naming the failed ones. It can take long, so narrow it with `-entry`.
+- `OxC3 profile all`: runs `cpu_all` and then `gpu_all`, each as its own section, with the arguments each accepts: `-threads` and `-length` for the CPU part, `-entry` and `-graphics-api` for the GPU part. A build without graphics or a machine without a device skips the GPU part and says why, which isn't a failure; a GPU profile that fails is.
+
+Every profile operation except the `gpu_` ones accepts `-threads` (thread count) and `-length` (work size per run; for `atomics` operations per thread, and `-threads` is its largest thread count).
 
 ## Helper functions
 

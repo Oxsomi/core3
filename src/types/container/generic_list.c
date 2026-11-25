@@ -78,16 +78,16 @@ static Bool GenericList_alloc(
 		Buffer_createUninitializedBytesAligned(bytes, alignment, 0, allocator, result, e_rr);
 }
 
-static void GenericList_dealloc(Buffer *buf, U64 stride, const Allocator *allocator) {
+//A GenericList keeps a raw pointer, so a Buffer rebuilt from it has lost the aligned bit.
+//The stride decides it, as it decided the allocator in GenericList_alloc, and marking twice is harmless.
 
-	//A GenericList keeps a raw pointer rather than the Buffer, so two of the three callers rebuild one with
-	// Buffer_createManagedPtr and the aligned bit the creator set is long gone by the time we get here.
-	//Stride is what decides it, exactly as it decided which allocator GenericList_alloc used, and marking is
-	// idempotent so the one caller that still holds the original buffer is unaffected.
-
+static void GenericList_markAligned(Buffer *buf, U64 stride) {
 	if(GenericList_alignment(stride) > BUFFER_DEFAULT_ALIGNMENT)
 		Buffer_markAligned(buf);
+}
 
+static void GenericList_dealloc(Buffer *buf, U64 stride, const Allocator *allocator) {
+	GenericList_markAligned(buf, stride);
 	Buffer_free(buf, allocator);
 }
 
@@ -1152,6 +1152,16 @@ Bool GenericList_popBack(GenericList *list, Buffer *output, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+void GenericList_protectDbg(GenericList list, const Allocator *allocator, EGuardAccess access) {
+
+	if(GenericList_isRef(list))
+		return;
+
+	Buffer buf = Buffer_createManagedPtr(list.ptrNonConst, GenericList_allocatedBytes(list));
+	GenericList_markAligned(&buf, list.stride);
+	Buffer_protectDbg(buf, allocator, access);
 }
 
 void GenericList_free(GenericList *result, const Allocator *allocator) {

@@ -18,7 +18,6 @@
 *  This is called dual licensing.
 */
 
-
 //A descriptor ARRAY in a non bindless layout: one binding, four elements, each element addressed.
 //The loop is unrolled so the indices stay compile time constant and no dynamic indexing caps are implied.
 //Deliberately includes NO bindless headers.

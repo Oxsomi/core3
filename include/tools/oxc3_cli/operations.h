@@ -210,7 +210,9 @@ typedef enum EOperationFlags {
 
 	EOperationFlags_AssumeDefaults      = 1 << 28,        //--assume-defaults: compile with assumed pipeline state anyway
 
-	EOperationFlags_Count               = 29
+	EOperationFlags_Measure             = 1 << 29,        //--measure: devices gpu also times each device briefly
+
+	EOperationFlags_Count               = 30
 
 } EOperationFlags;
 
@@ -287,6 +289,7 @@ typedef enum EOperation {
 	EOperation_InfoAbout,
 
 	EOperation_DevicesCPU,
+	EOperation_DevicesGPU,
 	EOperation_DevicesAll,
 
 	EOperation_ProfileCast,
@@ -300,6 +303,25 @@ typedef enum EOperation {
 	EOperation_ProfileMemcpy,
 	EOperation_ProfileMemset,
 	EOperation_ProfileVec,
+	EOperation_ProfileAtomics,
+	EOperation_ProfileCpuAll,
+	EOperation_ProfileGpuF64vF32,
+	EOperation_ProfileGpuF32vF16,
+	EOperation_ProfileGpuInt,
+	EOperation_ProfileGpuAtomics,
+	EOperation_ProfileGpuFixedPoint,
+	EOperation_ProfileGpuRayTriangle,
+	EOperation_ProfileGpuRayQuery,
+	EOperation_ProfileGpuTexture,
+	EOperation_ProfileGpuBandwidth,
+	EOperation_ProfileGpuCache,
+	EOperation_ProfileGpuSharedMem,
+	EOperation_ProfileGpuTransfer,
+	EOperation_ProfileGpuPipeline,
+	EOperation_ProfileGpuRtPipeline,
+	EOperation_ProfileGpuOverhead,
+	EOperation_ProfileGpuRaster,
+	EOperation_ProfileGpuAll,
 	EOperation_ProfileAll,
 
 	EOperation_FloatConvert,

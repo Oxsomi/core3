@@ -46,6 +46,7 @@ Bool DxGraphicsDevice_buildPipeline(
 	const void *desc,
 	U64 key,
 	U64 irBytes,
+	Bool nvExtension,
 	ID3D12PipelineState **result,
 	Error *e_rr
 ) {
@@ -55,6 +56,12 @@ Bool DxGraphicsDevice_buildPipeline(
 	Bool isStored = false;
 
 	const Bool isCompute = pipeline->type == EPipelineType_Compute;
+
+	if (nvExtension) {
+		gotoIfError3(clean, DxVendorExtension_createNvPipeline(deviceExt->device, isCompute, desc, result, e_rr));
+		DxPipeline_trackMemory(pipeline, *result, irBytes);
+		goto clean;
+	}
 
 	wchar_t name[17];
 	DxPipeline_keyName(key, name);

@@ -68,87 +68,87 @@
 
 #ifndef _OXC3_TEST_BUNDLED
 
-typedef struct FileStream {
-	OxStream parent;
-	FILE *f;
-} FileStream;
+	typedef struct FileStream {
+		OxStream parent;
+		FILE *f;
+	} FileStream;
 
-typedef RefPtr FileStreamRef;
+	typedef RefPtr FileStreamRef;
 
-static Bool FileStream_read(
-	OxStream *stream,
-	U64 offset,
-	U64 length,
-	Buffer buf,
-	const Allocator *alloc,
-	Error *e_rr
-) {
-	(void) alloc;
-	Bool s_uccess = true;
-	FileStream *fs = (FileStream *)stream;
+	static Bool FileStream_read(
+		OxStream *stream,
+		U64 offset,
+		U64 length,
+		Buffer buf,
+		const Allocator *alloc,
+		Error *e_rr
+	) {
+		(void) alloc;
+		Bool s_uccess = true;
+		FileStream *fs = (FileStream *)stream;
 
-	if (offset + length > stream->size)
-		retError(clean, Error_outOfBounds(0, offset + length, stream->size, "FileStream_read() out of bounds"));
+		if (offset + length > stream->size)
+			retError(clean, Error_outOfBounds(0, offset + length, stream->size, "FileStream_read() out of bounds"));
 
-	if (fseek(fs->f, (long) offset, SEEK_SET) != 0)
-		retError(clean, Error_invalidState(0, "FileStream_read() fseek failed"));
+		if (fseek(fs->f, (long) offset, SEEK_SET) != 0)
+			retError(clean, Error_invalidState(0, "FileStream_read() fseek failed"));
 
-	if (fread(buf.ptrNonConst, 1, length, fs->f) != length)
-		retError(clean, Error_invalidState(0, "FileStream_read() fread failed"));
+		if (fread(buf.ptrNonConst, 1, length, fs->f) != length)
+			retError(clean, Error_invalidState(0, "FileStream_read() fread failed"));
 
-clean:
-	return s_uccess;
-}
-
-static void FileStream_close(OxStream *stream, const Allocator *alloc) {
-	(void) alloc;
-	FileStream *fs = (FileStream *)stream;
-
-	if (fs->f) {
-		fclose(fs->f);
-		fs->f = NULL;
+	clean:
+		return s_uccess;
 	}
-}
 
-static Bool FileStream_open(
-	const C8 *path,
-	FileStreamRef **outRef,
-	const RefPtrType *type,
-	Error *e_rr
-) {
-	Bool s_uccess = true;
-	FILE *f = NULL;
+	static void FileStream_close(OxStream *stream, const Allocator *alloc) {
+		(void) alloc;
+		FileStream *fs = (FileStream *)stream;
 
-	f = fopen(path, "rb");
-	if (!f)
-		retError(clean, Error_invalidState(0, "FileStream_open() fopen failed"));
+		if (fs->f) {
+			fclose(fs->f);
+			fs->f = NULL;
+		}
+	}
 
-	fseek(f, 0, SEEK_END);
-	U64 size = (U64) ftell(f);
-	fseek(f, 0, SEEK_SET);
+	static Bool FileStream_open(
+		const C8 *path,
+		FileStreamRef **outRef,
+		const RefPtrType *type,
+		Error *e_rr
+	) {
+		Bool s_uccess = true;
+		FILE *f = NULL;
 
-	gotoIfError3(clean, Stream_create(
-		FileStream_read,
-		NULL,        //write
-		NULL,        //reserve
-		FileStream_close,
-		size,
-		EStreamType_File,
-		type,
-		outRef,
-		e_rr
-	));
+		f = fopen(path, "rb");
+		if (!f)
+			retError(clean, Error_invalidState(0, "FileStream_open() fopen failed"));
 
-	FileStream *fs = RefPtr_data(*outRef, FileStream);
-	fs->f = f;
-	f = NULL;    //Ownership transferred
+		fseek(f, 0, SEEK_END);
+		U64 size = (U64) ftell(f);
+		fseek(f, 0, SEEK_SET);
 
-clean:
-	if (f)
-		fclose(f);
+		gotoIfError3(clean, Stream_create(
+			FileStream_read,
+			NULL,        //write
+			NULL,        //reserve
+			FileStream_close,
+			size,
+			EStreamType_File,
+			type,
+			outRef,
+			e_rr
+		));
 
-	return s_uccess;
-}
+		FileStream *fs = RefPtr_data(*outRef, FileStream);
+		fs->f = f;
+		f = NULL;    //Ownership transferred
+
+	clean:
+		if (f)
+			fclose(f);
+
+		return s_uccess;
+	}
 
 #endif
 
@@ -903,7 +903,7 @@ OXC3_TEST_MAIN(audio_functional) {
 	//This has to come before Types_create, which needs the platform's allocator for the virtual file system types.
 
 	#ifdef _OXC3_TEST_BUNDLED
-		if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, false, &err)) {
+		if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_None, &err)) {
 			Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 			return 1;
 		}
@@ -914,7 +914,7 @@ OXC3_TEST_MAIN(audio_functional) {
 	ctx.types = &types;
 
 	#if defined(AUDIO_TEST_DEBUG) && !defined(_OXC3_TEST_BUNDLED)
-		if(!Platform_create(0, NULL, NULL, NULL, false, NULL))
+		if(!Platform_create(0, NULL, NULL, NULL, EPlatformCreateFlags_None, NULL))
 			Log_errorLn(alloc, "Couldn't create platform for debug utils");
 		else Log_debugLn(alloc, "Created platform for debug utils");
 	#endif

@@ -48,6 +48,7 @@
 #include "formats/oiCA/ca_lookup.h"
 #include "formats/oiCA/ca_props.h"
 #include "types/test/test.h"
+#include "types/container/buffer_encrypt.h"
 #include "types/container/string.h"
 #include "types/container/buffer.h"
 #include "types/container/memory_stream.h"
@@ -1902,6 +1903,56 @@ static void Test_deferInterrupts(Test *t) {
 	#endif
 }
 
+// -- 9. AES-GCM known answer test and Platform_create's flags -------------------------------------
+
+//AES-GCM's known answer test runs at Platform_create with PrepareAES, and otherwise at the first AES use.
+//The entry point creates the platform both ways and passes the state each left.
+//Every CPU the suite runs on is one OxC3 supports, so the test has to pass there.
+//A kernel or an emulator that breaks a vector fails the first assertion rather than encrypting wrongly in a later test.
+
+static void Test_platformAesSelfTest(Test *t, EBufferAesState atPreparedCreate, EBufferAesState atCreate) {
+
+	Test_setModule(t, "Platform/AesSelfTest");
+
+	Test_assert(t, "passed at a prepared create", atPreparedCreate == EBufferAesState_Passed);
+	Test_assert(t, "untested after a plain create", atCreate == EBufferAesState_Untested);
+
+	//Buffer_aesExpertCreate as the first use, so the test reaches it through an entry point's own check
+
+	Buffer_aesResetState();
+
+	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
+	U8 blockSizeMax = 0, use256Or512 = 0;
+
+	Test_assert(t, "first use succeeds", Buffer_aesExpertCreate(
+		I32x4_zero(), EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
+		&blockSizeMax, &use256Or512, &ctx, &t->err
+	));
+
+	Test_assert(t, "passed at first use", Buffer_aesState() == EBufferAesState_Passed);
+
+	//The override replaces an untested state instead of the test running
+
+	Buffer_aesResetState();
+	Buffer_aesSetEnabled(false);
+
+	Test_assert(t, "override disables", !Buffer_aesEnabled() && Buffer_aesState() == EBufferAesState_Failed);
+
+	Buffer_aesResetState();
+
+	//A flag bit Platform_create doesn't know is refused, and the platform this suite runs on stays
+
+	Error err = Error_none();
+	const Platform *platform = Platform_instance;
+
+	Test_assert(t, "unknown flag refused", !Platform_create(
+		0, NULL, NULL, NULL, (EPlatformCreateFlags) (1 << EPlatformCreateFlags_Count), &err
+	));
+
+	Test_assert(t, "unknown flag as invalid enum", err.genericError == EGenericError_InvalidEnum && err.paramId == 4);
+	Test_assert(t, "unknown flag keeps the platform", Platform_instance == platform && platform->alloc);
+}
+
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
@@ -1912,10 +1963,29 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Error err = Error_none();
 
-	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, &err)) {
+	//Created with PrepareAES and then without, for Test_platformAesSelfTest to see when each ran the known answer test.
+	//Untested before each, since another suite in this process may have used AES already.
+
+	Buffer_aesResetState();
+
+	const EPlatformCreateFlags prepared = EPlatformCreateFlags_UseWorkingDir | EPlatformCreateFlags_PrepareAES;
+
+	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, prepared, &err)) {
 		Test_printPlatformCreateFail(&err);        //Can't even set up the platform, hard fail (but say why first)
 		Platform_return(1);
 	}
+
+	const EBufferAesState aesAtPreparedCreate = Buffer_aesState();
+
+	Platform_cleanup();
+	Buffer_aesResetState();
+
+	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &err)) {
+		Test_printPlatformCreateFail(&err);
+		Platform_return(1);
+	}
+
+	const EBufferAesState aesAtCreate = Buffer_aesState();
 
 	Test t = (Test) { .alloc = Platform_instance->alloc };
 
@@ -1953,6 +2023,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_allocatorTracking(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
+	Test_platformAesSelfTest(&t, aesAtPreparedCreate, aesAtCreate);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);

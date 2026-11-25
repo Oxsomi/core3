@@ -59,6 +59,26 @@ static const HashIndexInfo SHArray_indexInfo = {
 	.smallLimit = 4
 };
 
+//Payloads are told apart by content: the hash only finds candidates, the byte compare decides.
+
+static U64 SHBlob_hash(const void *key, U64 seed, void *context) {
+	(void) context;
+	const Buffer blob = *(const Buffer*) key;
+	return Buffer_fnv1a64(blob, Buffer_fnv1a64Single(Buffer_length(blob), seed));
+}
+
+static ECompareResult SHBlob_compare(const void *a, const void *b, void *context) {
+	(void) context;
+	return Buffer_eq(*(const Buffer*) a, *(const Buffer*) b) ? ECompareResult_Eq : ECompareResult_Gt;
+}
+
+static const HashIndexInfo SHBlob_indexInfo = {
+	.hash = SHBlob_hash,
+	.compare = SHBlob_compare,
+	.stride = sizeof(Buffer),
+	.smallLimit = 4
+};
+
 Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -70,6 +90,10 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 	ListListU32 arrays = (ListListU32) { 0 };            //Only contains references
 	HashIndex arrayIndex = { 0 };
 	ListSBFile shaderBufferList = (ListSBFile) { 0 };    //Only contains references
+
+	ListBuffer blobs[EGfxBinaryType_Count] = { 0 };      //The distinct payloads per binary type, only references
+	HashIndex blobIndex[EGfxBinaryType_Count] = { 0 };
+	ListU16 blobIds = (ListU16) { 0 };
 
 	StreamCursor cursor = (StreamCursor) { 0 };
 
@@ -136,7 +160,6 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 
 	U64 dataSize = 0;
 
-	U64 binaryCount[EGfxBinaryType_Count] = { 0 };
 	U8 requiredTypes[EGfxBinaryType_Count] = { 0 };
 
 	for(U64 i = 0; i < shFile->binaries.length; ++i) {
@@ -166,18 +189,42 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 			binary.identifier.defines.length * sizeof(U16) +
 			binary.registers.length * sizeof(SHRegister);
 
+	}
+
+	gotoIfError3(clean, ListU16_resize(&blobIds, shFile->binaries.length * EGfxBinaryType_Count, alloc, e_rr));
+
+	for(U64 i = 0; i < shFile->binaries.length; ++i)
 		for(U8 j = 0; j < EGfxBinaryType_Count; ++j) {
 
-			U64 leni = Buffer_length(binary.binaries[j]);
-			dataSize += leni;
+			Buffer blob = shFile->binaries.ptr[i].binaries[j];
 
-			if(leni) {
-				++binaryCount[j];
-				EXXDataSizeType requiredType = EXXDataSizeType_getRequiredType(leni);
-				requiredTypes[j] = U8_max(requiredTypes[j], (U8) requiredType);
+			if(!Buffer_length(blob))
+				continue;
+
+			U64 blobId = HashIndex_find(&blobIndex[j], &SHBlob_indexInfo, blobs[j].ptr, &blob);
+
+			if(blobId == U64_MAX) {
+
+				gotoIfError3(clean, HashIndex_reserve(
+					&blobIndex[j], &SHBlob_indexInfo, blobs[j].ptr, blobs[j].length + 1, alloc, e_rr
+				));
+
+				gotoIfError3(clean, ListBuffer_reserveForPush(&blobs[j], alloc, e_rr));
+				gotoIfError3(clean, HashIndex_insert(
+					&blobIndex[j], &SHBlob_indexInfo, blobs[j].ptr, &blob, blobs[j].length, NULL, alloc, e_rr
+				));
+
+				blobId = blobs[j].length;
+				gotoIfError3(clean, ListBuffer_pushBack(&blobs[j], blob, alloc, e_rr));
+
+				const U64 leni = Buffer_length(blob);
+				dataSize += leni;
+				requiredTypes[j] = U8_max(requiredTypes[j], (U8) EXXDataSizeType_getRequiredType(leni));
 			}
+
+			blobIds.ptrNonConst[i * EGfxBinaryType_Count + j] = (U16) blobId;
+			dataSize += sizeof(U16);
 		}
-	}
 
 	//Add define values
 
@@ -467,7 +514,7 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 	U8 sizeTypes = 0;
 
 	for (U8 j = 0; j < EGfxBinaryType_Count; ++j) {
-		len += SIZE_BYTE_TYPE[requiredTypes[j]] * binaryCount[j];
+		len += SIZE_BYTE_TYPE[requiredTypes[j]] * blobs[j].length;
 		sizeTypes |= requiredTypes[j] << (j << 1);
 	}
 
@@ -508,6 +555,9 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 			.flags = (U16) (shFile->flags & ~(ESHSettingsFlags) ESHSettingsFlags_HideMagicNumber)
 		}
 	};
+
+	for(U8 j = 0; j < EGfxBinaryType_Count; ++j)
+		header.header.blobCount[j] = (U16) blobs[j].length;
 
 	U64 hdrOff = (shFile->flags & ESHSettingsFlags_HideMagicNumber) ? sizeof(U32) : 0;
 
@@ -558,6 +608,11 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 				retError(clean, Error_invalidState(0, "SHFile_write() couldn't link binary to entrypoint"));
 		}
 
+		//The version comes from the SPIR-V binary itself, so one altered after SHFile_addBinary still reads back.
+
+		U8 spirvVersion = 0;
+		gotoIfError3(clean, SHFile_spirvVersionOf(binary.binaries[EGfxBinaryType_SPIRV], &spirvVersion, e_rr));
+
 		BinaryInfoFixedSize binInfo = (BinaryInfoFixedSize) {
 
 			.shaderModel = ((binary.identifier.shaderVersion >> 4) & 0xF0) | (binary.identifier.shaderVersion & 0xF),
@@ -574,7 +629,8 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 			.dormantExt2 = binary.dormantExtensions2,
 
 			.registerCount = (U16) binary.registers.length,
-			.uniformCount = (U8) binary.identifier.uniforms.length
+			.uniformCount = (U8) binary.identifier.uniforms.length,
+			.spirvVersion = spirvVersion
 		};
 
 		gotoIfError3(clean, StreamCursor_append(&cursor, &offset, &binInfo, sizeof(binInfo), alloc, e_rr));
@@ -600,6 +656,23 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 
 	for (U64 i = 0; i < arrays.length; ++i)
 		gotoIfError3(clean, StreamCursor_appendBuffer(&cursor, &offset, ListU32_bufferConst(arrays.ptr[i]), alloc, e_rr));
+
+	for(U64 i = 0; i < shFile->binaries.length; ++i)
+		for(U8 j = 0; j < EGfxBinaryType_Count; ++j)
+			if(Buffer_length(shFile->binaries.ptr[i].binaries[j]))
+				gotoIfError3(clean, StreamCursor_appendU16(
+					&cursor, &offset, blobIds.ptr[i * EGfxBinaryType_Count + j], alloc, e_rr
+				));
+
+	for(U8 j = 0; j < EGfxBinaryType_Count; ++j)
+		for(U64 k = 0; k < blobs[j].length; ++k)
+			gotoIfError3(clean, StreamCursor_appendSizeType(
+				&cursor, &offset, Buffer_length(blobs[j].ptr[k]), requiredTypes[j], alloc, e_rr
+			));
+
+	for(U8 j = 0; j < EGfxBinaryType_Count; ++j)
+		for(U64 k = 0; k < blobs[j].length; ++k)
+			gotoIfError3(clean, StreamCursor_appendBuffer(&cursor, &offset, blobs[j].ptr[k], alloc, e_rr));
 
 	//Fill binaries
 
@@ -700,16 +773,6 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 			&cursor, &offset, ListU8_bufferConst(binary.identifier.uniformData), alloc, e_rr
 		));
 
-		for (U8 j = 0; j < EGfxBinaryType_Count; ++j) {
-
-			U64 length = Buffer_length(binary.binaries[j]);
-
-			if(length)
-				gotoIfError3(clean, StreamCursor_appendSizeType(&cursor, &offset, length, requiredTypes[j], alloc, e_rr));
-		}
-
-		for (U8 j = 0; j < EGfxBinaryType_Count; ++j)
-			gotoIfError3(clean, StreamCursor_appendBuffer(&cursor, &offset, binary.binaries[j], alloc, e_rr));
 	}
 
 	//Fill entries
@@ -830,6 +893,13 @@ clean:
 	StreamCursor_close(&cursor, alloc);
 	RefPtr_dec(&memoryStream);
 	ListSBFile_free(&shaderBufferList, alloc);
+
+	for(U8 j = 0; j < EGfxBinaryType_Count; ++j) {
+		ListBuffer_free(&blobs[j], alloc);
+		HashIndex_free(&blobIndex[j], alloc);
+	}
+
+	ListU16_free(&blobIds, alloc);
 	ListListU32_free(&arrays, alloc);            //Doesn't need freeUnderlying, it's all references
 	HashIndex_free(&arrayIndex, alloc);
 	DLFile_free(&shaderBuffers, alloc);

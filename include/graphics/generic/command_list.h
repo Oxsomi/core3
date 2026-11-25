@@ -46,6 +46,7 @@ typedef struct CommandList {
 
 	Buffer data;                                       //Data for all commands
 	ListCommandOpInfo commandOps;
+
 	//Resources used by this command list: CommandListRef_end references each one its transitions name, until the list
 	// is begun again with a clear, or freed.
 
@@ -141,7 +142,20 @@ typedef struct CommandList {
 	ListTransitionInternal pendingTransitions;
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
-	U8 padding5[56];
+
+	//Why endScope failed, kept for the next call that refuses the list and for submit; begin drops it.
+	//genericError is None when nothing was recorded.
+
+	ErrorSmall failure;
+
+	//The BLASes of the UpdateBLASExt ops recorded here that no submit has taken, one entry per op, each counted by
+	// BLAS_queueBuilds. Submit, clear, free and a hidden scope take them off. Not references: resources keeps each alive.
+
+	ListRefPtr queuedBlases;
+
+	U32 lastQueuedBlases;                              //queuedBlases length at startScope, restored if the scope is hidden
+
+	U8 padding5[52];
 
 } CommandList;
 
@@ -161,6 +175,10 @@ Bool GraphicsDeviceRef_createCommandList(
 	CommandListRef **commandList,
 	Error *e_rr
 );
+
+//Fills e_rr with the failure recorded on an invalid list, and returns whether there was one.
+
+Bool CommandList_failure(const CommandList *commandList, Error *e_rr);
 
 #ifdef __cplusplus
 	}

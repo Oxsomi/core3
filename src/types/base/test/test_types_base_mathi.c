@@ -80,6 +80,11 @@ void Test_mathu(Test *test) {
 	Test_assert(test, "U64_rol", U64_rol(0xDEADBEEFCAFEBABE, 8) == 0xADBEEFCAFEBABEDE);
 	Test_assert(test, "U64_ror", U64_ror(0xDEADBEEFCAFEBABE, 8) == 0xBEDEADBEEFCAFEBA);
 
+	//Clamp
+
+	Test_assert(test, "U32_clamp", U32_clamp(5, 1, 3) == 3 && U32_clamp(0, 1, 3) == 1 && U32_clamp(2, 1, 3) == 2);
+	Test_assert(test, "I32_clamp", I32_clamp(-5, -2, 3) == -2 && I32_clamp(7, -2, 3) == 3 && I32_clamp(-1, -2, 3) == -1);
+
 	//U16
 
 	Test_assert(test, "U16_exp10", U16_exp10(0) == 1);

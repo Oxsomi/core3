@@ -25,18 +25,14 @@
 #pragma once
 #include "@types.hlsli"
 
-static const F32 F32_pi = 3.1415926535;
-static const F32 F32_twoPi = 2 * F32_pi;
-static const F32 F32_invPi = 1 / F32_pi;
-static const F32 F32_degToRad = F32_pi / 180;
-static const F32 F32_radToDeg = 180 / F32_pi;
+#include "@f32_const.h"
 
 template<typename T>
 T pow2(T v) { return v * v; }
 
 //1 / v kept finite: v clamped away from zero to a magnitude of at least 1e-5, keeping its own sign bit, so an exactly
 // zero component (a ray along an axis has two) gives a large reciprocal of its sign instead of an infinity, and a slab
-// test over it never computes inf - inf. sign(v) is 0 for a zero, which is what this exists to avoid.
+// test over it never computes inf minus inf. sign(v) is 0 for a zero, which is what this exists to avoid.
 //Twin of vec4f.h's F32_rcpSafe and F32x4_rcpSafe: the clamp is the same bits on both sides, the division as exact as
 // each side makes it.
 

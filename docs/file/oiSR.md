@@ -17,52 +17,52 @@ Just like any oiXX file it's made with the following things in mind:
 ## File format spec
 
 ```c
-typedef struct SRHeader {		//Should be aligned to 4-byte
+typedef struct SRHeader {       //Should be aligned to 4-byte
 
-	U32 magicNumber;			//oiSR (0x5253696F); optional if it's part of an oiSH.
+	U32 magicNumber;            //oiSR (0x5253696F); optional if it's part of an oiSH.
 
-	U8 version;					//ESRVersion; on-disk byte 1 (ESRVersion_V1_1), displayed as 1.1
-	U8 flags;					//ESRFlag: & 1 = HasSymbols (the symbols[] location array is present)
+	U8 version;                 //ESRVersion; on-disk byte 1 (ESRVersion_V1_1), displayed as 1.1
+	U8 flags;                   //ESRFlag: & 1 = HasSymbols (the symbols[] location array is present)
 	U16 padding;
 
-	U32 features;				//ESRFeature bitset: which reflection tiers this file carries
+	U32 features;               //ESRFeature bitset: which reflection tiers this file carries
 
 	U32 nodeCount;
 	U32 annotationCount;
 
-	U32 registerCount;			//Frontend bind info records (for Register nodes)
-	U32 enumValueCount;			//Enumerator records (for EnumValue nodes)
+	U32 registerCount;          //Frontend bind info records (for Register nodes)
+	U32 enumValueCount;         //Enumerator records (for EnumValue nodes)
 
-	U32 typeCount;				//Per-node type records (for Variable/Typedef/Struct/Union nodes)
-	U32 arrayDimCount;			//Shared multi-dimensional array-length pool
+	U32 typeCount;              //Per-node type records (for Variable/Typedef/Struct/Union nodes)
+	U32 arrayDimCount;          //Shared multi-dimensional array-length pool
 
-} SRHeader;					//Note: unlike SBHeader the magic + header aren't a single struct on disk;
+} SRHeader;                 //Note: unlike SBHeader the magic + header aren't a single struct on disk;
 							// when magic is present it's a separate U32 written before SRHeader.
 
 //Which reflection tiers a file carries, mirroring the backend reflector's feature mask.
 //Stripping ESRFeature_SymbolInfo removes names and source locations; the others gate node categories.
 typedef enum ESRFeature {
 	ESRFeature_None        = 0,
-	ESRFeature_Basics      = 1 << 0,	//cbuffer and registers only
+	ESRFeature_Basics      = 1 << 0,    //cbuffer and registers only
 	ESRFeature_Functions   = 1 << 1,
 	ESRFeature_Namespaces  = 1 << 2,
-	ESRFeature_UserTypes   = 1 << 3,	//struct, enum, typedef, union
-	ESRFeature_Scopes      = 1 << 4,	//variables/structs/functions defined inside functions (control flow)
-	ESRFeature_SymbolInfo  = 1 << 16,	//names and file/line/column info
+	ESRFeature_UserTypes   = 1 << 3,    //struct, enum, typedef, union
+	ESRFeature_Scopes      = 1 << 4,    //variables/structs/functions defined inside functions (control flow)
+	ESRFeature_SymbolInfo  = 1 << 16,   //names and file/line/column info
 	ESRFeature_All         = ESRFeature_SymbolInfo - 1
 } ESRFeature;
 
 //A node's kind. Kept in the same order as the producer's enum (D3D12_HLSL_NODE_TYPE) so the walk is a validated cast.
 typedef enum ESRNodeType {
 	ESRNodeType_Register, ESRNodeType_Function, ESRNodeType_Enum, ESRNodeType_EnumValue, ESRNodeType_Namespace,
-	ESRNodeType_Variable, ESRNodeType_Typedef,			//localId points to the type
-	ESRNodeType_Struct, ESRNodeType_Union,				//child variables like buffers; localId = typeId (if not fwd decl)
+	ESRNodeType_Variable, ESRNodeType_Typedef,          //localId points to the type
+	ESRNodeType_Struct, ESRNodeType_Union,              //child variables like buffers; localId = typeId (if not fwd decl)
 	ESRNodeType_StaticVariable,
-	ESRNodeType_Interface, ESRNodeType_Parameter,		//Interface is only kept to match DXC's enum; a reader refuses it
-	ESRNodeType_IfRoot, ESRNodeType_Scope, ESRNodeType_Do, ESRNodeType_Switch,	//control flow
+	ESRNodeType_Interface, ESRNodeType_Parameter,       //Interface is only kept to match DXC's enum; a reader refuses it
+	ESRNodeType_IfRoot, ESRNodeType_Scope, ESRNodeType_Do, ESRNodeType_Switch,  //control flow
 	ESRNodeType_While, ESRNodeType_For,
 	ESRNodeType_GroupsharedVariable,
-	ESRNodeType_Case, ESRNodeType_Default,				//branches
+	ESRNodeType_Case, ESRNodeType_Default,              //branches
 	ESRNodeType_Using,
 	ESRNodeType_IfFirst, ESRNodeType_ElseIf, ESRNodeType_Else,
 	ESRNodeType_Count
@@ -78,11 +78,11 @@ typedef enum ESRInterpolation {
 
 typedef enum ESRNodeFlag {
 	ESRNodeFlag_None         = 0,
-	ESRNodeFlag_IsFwdDeclare = 1 << 0,	//This node is a forward declaration; fwdBckDeclareNode has the definition
-	ESRNodeFlag_HasReturn    = 1 << 1,	//Function nodes: the function returns a value (rather than void)
-	ESRNodeFlag_ParamReturn  = 1 << 2,	//Parameter nodes: the function's return-value slot (D3D_RETURN_PARAMETER_INDEX)
-	ESRNodeFlag_ParamIn      = 1 << 3,	//Parameter nodes: 'in'  (in + out = inout)
-	ESRNodeFlag_ParamOut     = 1 << 4	//Parameter nodes: 'out'
+	ESRNodeFlag_IsFwdDeclare = 1 << 0,  //This node is a forward declaration; fwdBckDeclareNode has the definition
+	ESRNodeFlag_HasReturn    = 1 << 1,  //Function nodes: the function returns a value (rather than void)
+	ESRNodeFlag_ParamReturn  = 1 << 2,  //Parameter nodes: the function's return-value slot (D3D_RETURN_PARAMETER_INDEX)
+	ESRNodeFlag_ParamIn      = 1 << 3,  //Parameter nodes: 'in'  (in + out = inout)
+	ESRNodeFlag_ParamOut     = 1 << 4   //Parameter nodes: 'out'
 } ESRNodeFlag;
 
 //A symbol AST node. POD and hashable (treated as a raw byte buffer).
@@ -90,33 +90,33 @@ typedef enum ESRNodeFlag {
 //A node's direct children are those nodes whose parent == this node's index.
 typedef struct SRNode {
 
-	U32 nameId;					//Into strings, U32_MAX = anonymous (also U32_MAX for every node when SymbolInfo is absent)
-	U32 semanticId;				//Into strings, U32_MAX = none
+	U32 nameId;                 //Into strings, U32_MAX = anonymous (also U32_MAX for every node when SymbolInfo is absent)
+	U32 semanticId;             //Into strings, U32_MAX = none
 
-	U32 localId;				//Type/enum/backref id, meaning depends on type; opaque
-	U32 parent;					//Parent node index, U32_MAX = root
+	U32 localId;                //Type/enum/backref id, meaning depends on type; opaque
+	U32 parent;                 //Parent node index, U32_MAX = root
 
-	U32 fwdBckDeclareNode;		//Linked forward/backward declaration node, U32_MAX = none
-	U32 childCount;				//Number of direct children (informational; children are also found by scanning parent)
+	U32 fwdBckDeclareNode;      //Linked forward/backward declaration node, U32_MAX = none
+	U32 childCount;             //Number of direct children (informational; children are also found by scanning parent)
 
-	U32 annotationStart;		//First annotation into annotations[], U32_MAX = none
+	U32 annotationStart;        //First annotation into annotations[], U32_MAX = none
 	U16 annotationCount;
 
-	U8 type;					//ESRNodeType
-	U8 interpolation;			//ESRInterpolation
+	U8 type;                    //ESRNodeType
+	U8 interpolation;           //ESRInterpolation
 
-	U8 flags;					//ESRNodeFlag
+	U8 flags;                   //ESRNodeFlag
 	U8 padding[3];
 
-} SRNode;						//36 bytes
+} SRNode;                       //36 bytes
 
 //Source location of a node, the strippable "SymbolInfo" tier.
 //When present, symbols[] is parallel to nodes[] (symbols[i] describes nodes[i]).
 typedef struct SRSymbol {
 
-	U32 fileNameId;				//Into strings, U32_MAX = none
+	U32 fileNameId;             //Into strings, U32_MAX = none
 
-	U32 line;					//1-based first line
+	U32 line;                   //1-based first line
 	U32 lineCount;
 
 	U32 columnStart;
@@ -124,36 +124,36 @@ typedef struct SRSymbol {
 
 	U32 padding;
 
-} SRSymbol;						//24 bytes
+} SRSymbol;                     //24 bytes
 
 //An annotation on a node ([shader(...)]/[numthreads(...)] builtins, or [[oxc::...]] / [[vk::...]] custom attributes).
 typedef struct SRAnnotation {
-	U32 nameId;					//Into strings
-	U8 isBuiltin;				//[name] (builtin) vs [[name]] (custom)
+	U32 nameId;                 //Into strings
+	U8 isBuiltin;               //[name] (builtin) vs [[name]] (custom)
 	U8 padding[3];
-} SRAnnotation;					//8 bytes
+} SRAnnotation;                 //8 bytes
 
 //Frontend bind info for a Register node (kind/shape only; space/bindPoint are backend concerns, left invalid).
 //type/dimension/returnType mirror D3D_SHADER_INPUT_TYPE / D3D_SRV_DIMENSION / D3D_RESOURCE_RETURN_TYPE
 // (see ESRResourceType / ESRResourceDimension / ESRResourceReturnType).
 typedef struct SRRegister {
-	U32 nodeId;					//The Register node this describes
-	U8 type;					//ESRResourceType (cbuffer/Texture/SamplerState/RW.../RaytracingAccelerationStructure/...)
-	U8 dimension;				//ESRResourceDimension
-	U8 returnType;				//ESRResourceReturnType (0 = none)
-	U8 arrayDimCount;			//Resource-array dimension count in arrayDims[] (0/1 = use bindCount; >=2 = multi-dim)
-	U32 bindCount;				//Descriptor count (array size, flattened); 0 = unbounded, 1 = single
-	U32 arrayDimStart;			//Into SRFile::arrayDims when arrayDimCount >= 2, else U32_MAX
-} SRRegister;					//16 bytes
+	U32 nodeId;                 //The Register node this describes
+	U8 type;                    //ESRResourceType (cbuffer/Texture/SamplerState/RW.../RaytracingAccelerationStructure/...)
+	U8 dimension;               //ESRResourceDimension
+	U8 returnType;              //ESRResourceReturnType (0 = none)
+	U8 arrayDimCount;           //Resource-array dimension count in arrayDims[] (0/1 = use bindCount; >=2 = multi-dim)
+	U32 bindCount;              //Descriptor count (array size, flattened); 0 = unbounded, 1 = single
+	U32 arrayDimStart;          //Into SRFile::arrayDims when arrayDimCount >= 2, else U32_MAX
+} SRRegister;                   //16 bytes
 
 //A single enumerator. Keyed by its EnumValue node; enumType is the parent enum's underlying type (ESREnumType,
 // mirror of D3D12_HLSL_ENUM_TYPE: uint/int/uint64_t/int64_t/uint16_t/int16_t).
 typedef struct SREnumValue {
-	U32 nodeId;					//The EnumValue node this describes
-	U8 enumType;				//ESREnumType (the parent enum's underlying integer type)
+	U32 nodeId;                 //The EnumValue node this describes
+	U8 enumType;                //ESREnumType (the parent enum's underlying integer type)
 	U8 padding[3];
 	I64 value;
-} SREnumValue;					//16 bytes
+} SREnumValue;                  //16 bytes
 
 //The resolved type of a value node. Keyed by node index; typeName is the underlying (resolved) spelling ("float3",
 // "Light", "Texture2D"), and typeClass/rows/cols/elements let a consumer tell scalar/vector/matrix/struct/object apart
@@ -169,18 +169,18 @@ typedef struct SREnumValue {
 // member types + go-to-def come for free). typeClass mirrors D3D_SHADER_VARIABLE_CLASS (ESRTypeClass: scalar/vector/
 // matrixRows/matrixColumns/object/struct/interfaceClass/interfacePointer).
 typedef struct SRType {
-	U32 nodeId;					//The value node this type describes
-	U8 typeClass;				//ESRTypeClass
-	U8 rows;					//Matrix row count (1 for scalar/vector/object)
-	U8 cols;					//Vector width / matrix column count (1 for scalar/object)
-	U8 arrayDimCount;			//Array dimension count in arrayDims[] (0/1 = use `elements`; >=2 = multi-dim)
-	U32 elements;				//Total array element count (product of dims), 0 = not an array
-	U32 typeNameId;				//Underlying (resolved) type spelling into strings[], or U32_MAX
-	U32 displayNameId;			//Display/alias spelling into strings[] (for tooltips); U32_MAX = same as typeName
-	U32 defNodeId;				//Struct/Union node defining this type (go-to-definition), U32_MAX = builtin/none
-	U32 baseNodeId;				//Base-class struct node (single inheritance), U32_MAX = none; set on the definition only
-	U32 arrayDimStart;			//Into SRFile::arrayDims when arrayDimCount >= 2, else U32_MAX
-} SRType;						//32 bytes
+	U32 nodeId;                 //The value node this type describes
+	U8 typeClass;               //ESRTypeClass
+	U8 rows;                    //Matrix row count (1 for scalar/vector/object)
+	U8 cols;                    //Vector width / matrix column count (1 for scalar/object)
+	U8 arrayDimCount;           //Array dimension count in arrayDims[] (0/1 = use `elements`; >=2 = multi-dim)
+	U32 elements;               //Total array element count (product of dims), 0 = not an array
+	U32 typeNameId;             //Underlying (resolved) type spelling into strings[], or U32_MAX
+	U32 displayNameId;          //Display/alias spelling into strings[] (for tooltips); U32_MAX = same as typeName
+	U32 defNodeId;              //Struct/Union node defining this type (go-to-definition), U32_MAX = builtin/none
+	U32 baseNodeId;             //Base-class struct node (single inheritance), U32_MAX = none; set on the definition only
+	U32 arrayDimStart;          //Into SRFile::arrayDims when arrayDimCount >= 2, else U32_MAX
+} SRType;                       //32 bytes
 
 //Shared pool of multi-dimensional array lengths (a plain U32[]), referenced by SRType / SRRegister via
 //(arrayDimStart, arrayDimCount) for arrays of 2+ dimensions; the flattened total stays in elements / bindCount.
@@ -192,19 +192,19 @@ typedef struct SRType {
 //The counts in the header come from the file: a reader checks that the stream holds every record they declare
 // (sum of count * record size) before it sizes any list, so a tiny file can't ask for gigabytes.
 
-SRFile {		//Has to be 16-byte aligned
+SRFile {        //Has to be 16-byte aligned
 
 	SRHeader header;
 
 	SRNode nodes[header.nodeCount];
-	SRSymbol symbols[header.nodeCount];		//Only present if (header.flags & HasSymbols); else 0 bytes
+	SRSymbol symbols[header.nodeCount];     //Only present if (header.flags & HasSymbols); else 0 bytes
 	SRAnnotation annotations[header.annotationCount];
 	SRRegister registers[header.registerCount];
 	SREnumValue enumValues[header.enumValueCount];
 	SRType types[header.typeCount];
-	U32 arrayDims[header.arrayDimCount];	//Shared multi-dimensional array-length pool
+	U32 arrayDims[header.arrayDimCount];    //Shared multi-dimensional array-length pool
 
-	U8[N] pad;								//Padding to align to 16-byte
+	U8[N] pad;                              //Padding to align to 16-byte
 
 	//No magic number, no encryption/compression/SHA256 (see oiDL.md).
 	//A single flat string pool; records reference it by explicit id (nameId/semanticId/fileNameId/annotation.nameId),

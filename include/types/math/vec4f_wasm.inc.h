@@ -31,6 +31,7 @@
 //Loads
 
 static inline F32x4 F32x4_fromI32x4(I32x4 a) { return wasm_f32x4_convert_i32x4(a); }
+static inline F32x4 F32x4_fromI32x4Unsigned(I32x4 a) { return wasm_f32x4_convert_u32x4(a); }
 
 //Swizzles
 
@@ -101,7 +102,6 @@ static inline F32x4 F32x4_rsqrtFast(F32x4 a) { return F32x4_rsqrt(a); }
 //SIMD128 has no fused instruction; scalar fmaf preserves one-rounding semantics.
 
 static inline F32x4 F32x4_fma(F32x4 a, F32x4 b, F32x4 c) {
-
 	return F32x4_create4(
 		fmaf(F32x4_x(a), F32x4_x(b), F32x4_x(c)), fmaf(F32x4_y(a), F32x4_y(b), F32x4_y(c)),
 		fmaf(F32x4_z(a), F32x4_z(b), F32x4_z(c)), fmaf(F32x4_w(a), F32x4_w(b), F32x4_w(c))

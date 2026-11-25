@@ -261,7 +261,6 @@ namespace oxc {
 
 		//Formats onto the end of what this holds. NEVER pass user generated content as the format.
 		[[nodiscard]] c::Bool appendFormat(c::Error *e_rr, const c::C8 *fmt, ...) noexcept {
-
 			va_list args;
 			va_start(args, fmt);
 			const c::Bool res = c::CharString_appendFormatVariadic(alloc, &str, e_rr, fmt, args);
@@ -312,6 +311,8 @@ namespace oxc {
 		[[nodiscard]] c::Bool toUpper() noexcept { return c::CharString_toUpper(&str); }
 
 		void clear() noexcept { c::CharString_clear(&str); }
+
+		void protectDbg(c::EGuardAccess access) const noexcept { c::CharString_protectDbg(str, alloc, access); }
 
 		//Read-only surface comes from StringView; implicit so a String can be passed to anything taking one
 
@@ -418,6 +419,36 @@ namespace oxc {
 		}
 
 		void clear() noexcept { len = 0; buf[0] = '\0'; }
+
+		//From UTF16, cut at the last code point that fits.
+		//An unpaired surrogate is false, keeping what came before it.
+
+		[[nodiscard]] c::Bool assignUTF16(const c::U16 *units, c::U64 limit = c::U64_MAX, c::Error *e_rr = nullptr) noexcept {
+
+			c::CharString out{};
+			const c::Bool ok = c::CharString_createFromUTF16Fixed(units, limit, c::Buffer_createRef(buf, N), &out, e_rr);
+
+			len = out.ptr ? c::CharString_length(out) : 0;
+			buf[len] = '\0';
+			return ok;
+		}
+
+		//Formats in place, cut at the last code point that fits, which isn't an error.
+		//NEVER pass user generated content as the format; use "%.*s" with length + ptr instead.
+
+		[[nodiscard]] c::Bool format(c::Error *e_rr, const c::C8 *fmt, ...) noexcept {
+
+			c::CharString out{};
+
+			va_list args;
+			va_start(args, fmt);
+			const c::Bool ok = c::CharString_formatVariadicFixed(c::Buffer_createRef(buf, N), &out, nullptr, e_rr, fmt, args);
+			va_end(args);
+
+			len = out.ptr ? c::CharString_length(out) : 0;
+			buf[len] = '\0';
+			return ok;
+		}
 
 		[[nodiscard]] const c::C8 *data() const noexcept { return buf; }
 		[[nodiscard]] c::C8 *data() noexcept { return buf; }

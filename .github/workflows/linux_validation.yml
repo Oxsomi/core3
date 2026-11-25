@@ -1,0 +1,26 @@
+name: Linux x64 Vulkan static (validation)
+
+# Nightly companion to the per push Linux x64 Vulkan static job, which never turns the Vulkan validation layer on.
+# The Debug suite runs on lavapipe with the Khronos layer enabled, and any validation error or warning it reports fails
+# the run. Release has no layer, so it is the per push job's alone.
+
+# The nightly workflow starts this each night with the rest of the round.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      name: Linux x64 Vulkan static (validation)
+      runner: ubuntu-latest
+      os: linux
+      build_flags: '-o cliGraphics=False'
+      vulkan_icd: true
+      python_cmd: python3
+      setup_python: false
+      python_version: ''
+      graphics_validation: true
+      hook_name: Linux-x64-static-validation
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}

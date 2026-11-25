@@ -114,7 +114,8 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 		gotoIfError3(clean, SHFile_addInclude(combined, &include, alloc, e_rr));
 	}
 
-	//Try to merge binaries if possible
+	//Try to merge binaries if possible.
+	//Binaries of one identifier for different vendors stay apart, as each only runs on its own vendors.
 
 	gotoIfError3(clean, ListU16_resize(&remappedBinaries, b->binaries.length, alloc, e_rr));
 
@@ -123,7 +124,10 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 		U64 j = 0;
 
 		for (; j < b->binaries.length; ++j)
-			if(SHBinaryIdentifier_equals(&a->binaries.ptr[i].identifier, &b->binaries.ptr[j].identifier))
+			if (
+				a->binaries.ptr[i].vendorMask == b->binaries.ptr[j].vendorMask &&
+				SHBinaryIdentifier_equals(&a->binaries.ptr[i].identifier, &b->binaries.ptr[j].identifier)
+			)
 				break;
 
 		SHBinaryInfo ai = a->binaries.ptr[i];
@@ -170,9 +174,9 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 			c.dormantExtensions &= bi.dormantExtensions;
 			c.dormantExtensions2 &= bi.dormantExtensions2;
 
-			if(ai.vendorMask != bi.vendorMask || ai.hasShaderAnnotation != bi.hasShaderAnnotation)
+			if(ai.hasShaderAnnotation != bi.hasShaderAnnotation)
 				retError(clean, Error_invalidState(
-					(U32) i, "SHFile_combine()::a and b have binary with mismatching vendorMask or hasShaderAnnotation"
+					(U32) i, "SHFile_combine()::a and b have binary with mismatching hasShaderAnnotation"
 				));
 
 			for(U8 k = 0; k < EGfxBinaryType_Count; ++k)
@@ -444,7 +448,10 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 		U64 j = 0;
 
 		for (; j < a->binaries.length; ++j)
-			if(SHBinaryIdentifier_equals(&b->binaries.ptr[i].identifier, &a->binaries.ptr[j].identifier))
+			if (
+				b->binaries.ptr[i].vendorMask == a->binaries.ptr[j].vendorMask &&
+				SHBinaryIdentifier_equals(&b->binaries.ptr[i].identifier, &a->binaries.ptr[j].identifier)
+			)
 				break;
 
 		if(j != a->binaries.length)

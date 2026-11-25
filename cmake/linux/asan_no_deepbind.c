@@ -22,7 +22,7 @@
 
 //RTLD_DEEPBIND gives a library its own symbol scope, which the sanitizer runtimes can't interpose through,
 // so a driver loaded that way gets the real allocator while the process that calls it gets the poisoned one.
-//NVIDIA's Vulkan driver loads its compiler that way, and the failure it produces is silent from the outside:
+//Some proprietary Vulkan drivers load their compiler that way, and the failure it produces is silent from the outside:
 // vkCreateDevice returns VK_ERROR_INITIALIZATION_FAILED and the adapter looks broken rather than unsupported.
 //A sanitizer can't be made to skip one library, since interception is per process, so the flag is dropped
 // here instead. Dropping it only costs the driver its private symbol scope.

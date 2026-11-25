@@ -48,7 +48,7 @@
 
 static void HDR_encodeTexel(F32 r, F32 g, F32 b, U8 *out) {
 
-	//NaN has no encoding here, and is undefined both to clamp and to cast, so it goes before either sees it.
+	//NaN has no encoding here, and would reach the brightest channel, so it goes before max sees it.
 	//An infinity needs no such handling: it clamps to the format's maximum like any other overflow.
 
 	if(F32_isNaN(r)) r = 0;

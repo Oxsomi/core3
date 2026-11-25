@@ -54,7 +54,7 @@ typedef enum ESHExtension {
 	ESHExtension_RayTriPosition              = 1 << 10,       //SM6.10 tri vertex position fetch (RayQuery + ray-pipeline)
 	//SV_Barycentrics / GetAttributeAtVertex (SM6.1+); SPIR-V BaryCoordKHR via SPV_KHR_fragment_shader_barycentric.
 	//Hardware-gated:
-	// RDNA1 lacks the Vulkan extension,
+	// some GPUs lack the Vulkan extension,
 	// so a fragment shader that reads barycentrics ships as a variant beside a fallback.
 	//Reuses the reserved bit 11 slot; old oiSH files never set it, so dormant masks stay valid.
 	ESHExtension_Barycentrics                = 1 << 11,
@@ -245,13 +245,29 @@ typedef enum ESHExtension2 {
 
 	ESHExtension2_IntegerDot4x8              = 1 << 2,
 
+	//Reading the shader clock at one scope (oxc::ReadClockSubgroup and oxc::ReadClockDevice).
+	//SPIR-V has one capability for both scopes, so a binary reading it is held to every scope it declares.
+	//DXIL is per vendor (ESHExtension2_VendorDxil).
+	//The device needs EGraphicsFeatures2_ShaderClockSubgroup or EGraphicsFeatures2_ShaderClockDevice.
+
+	ESHExtension2_ShaderClockSubgroup        = 1 << 3,
+	ESHExtension2_ShaderClockDevice          = 1 << 4,
+
 	//What reflection detects, as ESHExtension_DxilNative and ESHExtension_SpirvNative are for the first mask.
-	//SPIR-V detects IntegerDot4x8, so a SPIR-V binary that declares it without using it has it dormant; DXIL detects none.
+	//SPIR-V detects every extension past the tiers, so a SPIR-V binary that declares one without using it has it
+	// dormant, the clock's scopes counting as one; DXIL detects none.
 
 	ESHExtension2_DxilNative                 = ESHExtension2_None,
-	ESHExtension2_SpirvNative                = ESHExtension2_IntegerDot4x8,
 
-	ESHExtension2_Count                      = 3,
+	ESHExtension2_SpirvNative                =
+		ESHExtension2_IntegerDot4x8 | ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice,
+
+	//DXIL only through a vendor's own intrinsics: an entry using one links its DXIL once per vendor that has a path
+	// for every such extension it uses (ESHExtension2_getDxilVendors), each binary masked to its vendor.
+
+	ESHExtension2_VendorDxil                 = ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice,
+
+	ESHExtension2_Count                      = 5,
 
 	ESHExtension2_All                        = (1 << ESHExtension2_Count) - 1
 
@@ -305,6 +321,11 @@ static inline U16 ESHVendor_allMask(U16 count) {
 static inline U16 ESHVendor_widenMask(U16 mask, U16 writerCount) {
 	return mask == ESHVendor_allMask(writerCount) ? ESHVendor_allMask(ESHVendor_Count) : mask;
 }
+
+//The vendors whose DXIL can hold every extension in extensions2, as a vendorMask bitset.
+//Every vendor for a set with nothing in ESHExtension2_VendorDxil: its DXIL is not vendor specific.
+
+U16 ESHExtension2_getDxilVendors(ESHExtension2 extensions2);
 
 typedef enum ESHBinaryFlags {
 
@@ -386,7 +407,13 @@ typedef struct SHBinaryInfo {
 
 	U16 vendorMask;
 	Bool hasShaderAnnotation;      //If [shader("")] is used rather than [[oxc::stage("")]]
-	U8 padding[5];
+
+	//OISH_SPIRV_VERSION of the SPIR-V binary's header, 0 without a SPIR-V binary.
+	//SHFile_addBinary derives it from the binary: 0 asks it to, anything else has to match what the header says.
+	//SHFile_write stores the version of the binary it writes, whatever this says.
+	U8 spirvVersion;
+
+	U8 padding[4];
 
 	Buffer binaries[EGfxBinaryType_Count];
 

@@ -41,7 +41,13 @@ endif()
 # Generating them into a translation unit of their own is what keeps editing one header from recompiling
 # compiler.cpp and relinking the whole module.
 
-file(GLOB builtInHlsli CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../include/shader_compiler/shaders/*.hlsli")
+# types/shared holds the constants C includes by path and a shader by name (#include "@f32_const.h").
+
+file(
+	GLOB builtInHlsli CONFIGURE_DEPENDS
+	"${CMAKE_CURRENT_SOURCE_DIR}/../../include/shader_compiler/shaders/*.hlsli"
+	"${CMAKE_CURRENT_SOURCE_DIR}/../../include/types/shared/*"
+)
 
 if(NOT Python3_EXECUTABLE)
 	find_package(Python3 COMPONENTS Interpreter REQUIRED)
@@ -175,7 +181,7 @@ if(EnableTests AND OxC3TestExecutables)
 	# Editing any of them has to re-run the test, and none of them relinks the executable.
 
 	file(GLOB_RECURSE shaderCompilerGoldens CONFIGURE_DEPENDS "test/*.oiSH" "test/*.oiSR" "test/*.isa")
-	file(GLOB_RECURSE shaderCompilerEmbedded CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../include/shader_compiler/shaders/*.hlsli")
+	set(shaderCompilerEmbedded ${builtInHlsli})
 
 	# The corpus test reads/writes shaders + their reference oiSH relative to the working directory, so
 	# run it from the corpus folder (OxC3 restricts file access to the working dir).

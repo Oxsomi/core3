@@ -46,51 +46,70 @@ static_assert(_OXC3_ERROR_STACKTRACE == OXC3_TEST_ERROR_FRAMES, "Consumer Error 
 
 #if OXC3_TEST_COMPILER
 
-static Bool Consumer_compile(const Allocator *alloc, Error *e_rr) {
+	static Bool Consumer_compile(const Allocator *alloc, Error *e_rr) {
 
-	Bool s_uccess = true;
-	Compiler compiler = (Compiler) { 0 };
-	CompileResult result = (CompileResult) { 0 };
-	Bool created = false;
+		Bool s_uccess = true;
+		Compiler compiler = (Compiler) { 0 };
+		CompileResult result = (CompileResult) { 0 };
+		Bool created = false;
 
-	CompilerSettings settings = (CompilerSettings) {
-		.string = CharString_createRefCStrConst(
-			"#include \"@types.hlsli\"\n"
-			"RWByteAddressBuffer output;\n"
-			"[numthreads(1, 1, 1)]\n"
-			"void main(U32x3 id : SV_DispatchThreadID) { output.Store(id.x * 4, 42u); }\n"
-		),
-		.path = CharString_createRefCStrConst("installed_consumer.hlsl"),
-		.format = ECompilerFormat_HLSL,
-		.outputType = EGfxBinaryType_SPIRV,
-		.containsGfxOrComp = true
-	};
+		CompilerSettings settings = (CompilerSettings) {
+			.string = CharString_createRefCStrConst(
+				"#include \"@types.hlsli\"\n"
+				"RWByteAddressBuffer output;\n"
+				"[numthreads(1, 1, 1)]\n"
+				"void main(U32x3 id : SV_DispatchThreadID) { output.Store(id.x * 4, 42u); }\n"
+			),
+			.path = CharString_createRefCStrConst("installed_consumer.hlsl"),
+			.format = ECompilerFormat_HLSL,
+			.outputType = EGfxBinaryType_SPIRV,
+			.containsGfxOrComp = true
+		};
 
-	SHBinaryIdentifier identifier = (SHBinaryIdentifier) {
-		.entrypoint = CharString_createRefCStrConst("main"),
-		.shaderVersion = OISH_SHADER_MODEL(6, 5),
-		.stageType = EGfxPipelineStage_Compute
-	};
+		SHBinaryIdentifier identifier = (SHBinaryIdentifier) {
+			.entrypoint = CharString_createRefCStrConst("main"),
+			.shaderVersion = OISH_SHADER_MODEL(6, 5),
+			.stageType = EGfxPipelineStage_Compute
+		};
 
-	Compiler_setPlatform(Platform_instance);
-	gotoIfError3(clean, Compiler_create(alloc, &compiler, e_rr));
-	created = true;
-	gotoIfError3(clean, Compiler_compile(&compiler, &settings, &identifier, alloc, &result, e_rr));
+		Compiler_setPlatform(Platform_instance);
+		gotoIfError3(clean, Compiler_create(alloc, &compiler, e_rr));
+		created = true;
+		gotoIfError3(clean, Compiler_compile(&compiler, &settings, &identifier, alloc, &result, e_rr));
 
-	if(!result.isSuccess || result.type != ECompileResultType_Binary || !Buffer_length(result.binary))
-		retError(clean, Error_invalidState(0, "Consumer_compile()::compiler did not produce a shader"));
+		if(!result.isSuccess || result.type != ECompileResultType_Binary || !Buffer_length(result.binary))
+			retError(clean, Error_invalidState(0, "Consumer_compile()::compiler did not produce a shader"));
 
-clean:
-	CompileResult_free(&result, alloc);
+	clean:
+		CompileResult_free(&result, alloc);
 
-	if(created)
-		Compiler_free(&compiler, alloc);
+		if(created)
+			Compiler_free(&compiler, alloc);
 
-	Compiler_shutdown();
-	return s_uccess;
-}
+		Compiler_shutdown();
+		return s_uccess;
+	}
 
 #endif
+
+//With all four 1 + 2^-12, c * d rounds off 2^-24, which a contracted a * b - c * d keeps.
+// Each volatile read is its own value, so nothing folds.
+
+static Bool Consumer_unfused() {
+
+	volatile F32 opaque = 1 + 1.f / 4096;
+	const F32 a = opaque, b = opaque, c = opaque, d = opaque;
+
+	const F32 expression = a * b - c * d;
+
+	const F32 ab = a * b;
+	const F32 cd = c * d;
+	const F32 statements = ab - cd;
+
+	const F32x4 lanes = F32x4_sub(F32x4_mul(F32x4_xxxx4(a), F32x4_xxxx4(b)), F32x4_mul(F32x4_xxxx4(c), F32x4_xxxx4(d)));
+
+	return expression == 0 && statements == 0 && !F32x4_any(lanes);
+}
 
 static Bool Consumer_check(const Allocator *alloc, Error *e_rr) {
 
@@ -112,6 +131,9 @@ static Bool Consumer_check(const Allocator *alloc, Error *e_rr) {
 
 	if(!F32x4_eqApprox4(F32x4x4_transformPoint(inverse, F32x4_create3(2, 4, 8)), F32x4_one()))
 		retError(clean, Error_invalidState(2, "Consumer_check()::matrix ABI differs"));
+
+	if(!Consumer_unfused())
+		retError(clean, Error_invalidState(6, "Consumer_check()::the consumer's flags contract a * b - c * d"));
 
 	//Creating the interface checks the OpenAL dependency without opening or playing to an audio device.
 	gotoIfError3(clean, AudioInterface_create(&audio, alloc, &audioType, e_rr));
@@ -154,7 +176,7 @@ Platform_defineEntrypoint() {
 
 	Error error = Error_none();
 
-	if(!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, &error))
+	if(!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &error))
 		Platform_return(1);
 
 	const Allocator *alloc = Platform_instance->alloc;

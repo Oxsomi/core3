@@ -28,6 +28,7 @@
 #include "graphics/vulkan/vk_device.h"
 #include "graphics/vulkan/vk_buffer.h"
 #include "graphics/vulkan/vulkan.h"
+#include "graphics/generic/device_internal.h"
 #include "types/container/string.h"
 #include "types/base/constants.h"
 #include "types/container/list_impl.h"
@@ -222,7 +223,7 @@ Bool VK_WRAP_FUNC(BLAS_init)(BLAS *blas, Error *e_rr) {
 		blasExt->maxPrimitiveCounts.ptrNonConst[0] = (U32) primitives;
 	}
 
-	blasExt->primitives = primitives;
+	blas->base.buildPrimitives = primitives;
 
 	VkBuildAccelerationStructureFlagsKHR flags = (VkBuildAccelerationStructureFlagsKHR) 0;
 
@@ -274,6 +275,8 @@ Bool VK_WRAP_FUNC(BLAS_init)(BLAS *blas, Error *e_rr) {
 
 	const U64 scratchSize = blas->base.flags & ERTASBuildFlags_AllowUpdate ?
 		U64_max(sizes.buildScratchSize, sizes.updateScratchSize) : sizes.buildScratchSize;
+
+	gotoIfError3(clean, RTAS_checkBuildSizes(blas->base.device, sizes.accelerationStructureSize, scratchSize, e_rr));
 
 	if(blas->base.sizeQueryOnly) {
 		blas->base.queriedSize = sizes.accelerationStructureSize;
@@ -534,7 +537,7 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	//Add as flight and ensure flushes are done if too many ASes are queued this frame
 
-	device->pendingPrimitives += blasExt->primitives;
+	device->recordedPrimitives += blas->base.buildPrimitives;
 
 	if(!GraphicsDevice_isInFlight(device, pending)) {
 		gotoIfError3(clean, GraphicsDevice_addInFlight(device, pending, alloc, e_rr));
@@ -553,7 +556,7 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 	//Ensure we don't exceed a maximum amount of time spent on the GPU.
 	//Before letting go of the scratch, so a failed flush leaves the structure unbuilt but still able to build.
 
-	if (device->pendingPrimitives >= device->flushThresholdPrimitives)
+	if (device->recordedPrimitives >= device->flushThresholdPrimitives)
 		gotoIfError3(clean, VkGraphicsDevice_flush(deviceRef, commandBuffer, e_rr));
 
 	if(!(blas->base.flags & ERTASBuildFlags_AllowUpdate))

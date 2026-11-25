@@ -115,13 +115,24 @@ typedef struct RTAS {
 	U64 queriedSize, queriedScratchSize;
 
 	CharString name;                           //Debug name
-	U8 padding4[32];
+
+	//BLAS only, for GraphicsDeviceRef_submitBudget: buildPrimitives is what one build covers; queuedBuilds and budgetCounted
+	// are covered by the device's blasBudgetLock (BLAS_queueBuilds).
+
+	U64 buildPrimitives;
+	U32 queuedBuilds;
+	Bool budgetCounted;
+	U8 padding4[19];
 
 	SpinLock lock;                             //Before reading on CPU; for example for refitting
 
 } RTAS;
 
 Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr);        //Check if buffer is accessible by RTAS (BLAS/TLAS)
+
+//The sizes a driver's build query reported, refused (Error_outOfBounds) past the device's maxBufferSize or
+// maxAllocationSize before anything is allocated.
+Bool RTAS_checkBuildSizes(GraphicsDeviceRef *deviceRef, U64 structureSize, U64 scratchSize, Error *e_rr);
 
 #ifdef __cplusplus
 	}

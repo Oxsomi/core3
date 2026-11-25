@@ -164,88 +164,94 @@ Bool Name##_find(const Name l, Name##_Type t, EqualsFunction eq, const Allocator
 Bool Name##_popBack(Name *l, Name##_Type *output, Error *e_rr) {                                                            \
 	Buffer buf = Buffer_createNull();                                                                                       \
 	if(output) buf = Buffer_createRef(output, sizeof(Name##_Type));                                                         \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_popBack(&list, !output ? NULL : &buf, e_rr)));                 \
+	TListWrapModifying(Name, popBack, gotoIfError3(clean, GenericList_popBack(&list, !output ? NULL : &buf, e_rr)));        \
 }                                                                                                                           \
 																															\
 Bool Name##_popFront(Name *l, Name##_Type *output, Error *e_rr) {                                                           \
 	Buffer buf = Buffer_createNull();                                                                                       \
 	if(output) buf = Buffer_createRef(output, sizeof(Name##_Type));                                                         \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_popFront(&list, !output ? NULL : &buf, e_rr)));                \
+	TListWrapModifying(Name, popFront, gotoIfError3(clean, GenericList_popFront(&list, !output ? NULL : &buf, e_rr)));      \
 }                                                                                                                           \
 																															\
 Bool Name##_popLocation(Name *l, U64 index, Name##_Type *output, Error *e_rr) {                                             \
 	Buffer buf = Buffer_createNull();                                                                                       \
 	if(output) buf = Buffer_createRef(output, sizeof(Name##_Type));                                                         \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_popLocation(&list, index, !output ? NULL : &buf, e_rr)));      \
+	TListWrapModifying(Name, popLocation, gotoIfError3(                                                                     \
+		clean, GenericList_popLocation(&list, index, !output ? NULL : &buf, e_rr)                                           \
+	));                                                                                                                     \
 }                                                                                                                           \
 																															\
 Bool Name##_pushBack(Name *l, Name##_Type t, const Allocator *allocator, Error *e_rr) {                                     \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_pushBack(&list, &buf, allocator, e_rr)));                      \
+	TListWrapModifying(Name, pushBack, gotoIfError3(clean, GenericList_pushBack(&list, &buf, allocator, e_rr)));            \
 }                                                                                                                           \
 																															\
 Bool Name##_pushFront(Name *l, Name##_Type t, const Allocator *allocator, Error *e_rr) {                                    \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_pushFront(&list, &buf, allocator, e_rr)));                     \
+	TListWrapModifying(Name, pushFront, gotoIfError3(clean, GenericList_pushFront(&list, &buf, allocator, e_rr)));          \
 }                                                                                                                           \
 																															\
 Bool Name##_eraseAllIndices(Name *l, const ListU64 *indices, Error *e_rr) {                                                 \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_eraseAllIndices(&list, indices, e_rr)));                       \
+	TListWrapModifying(Name, eraseAllIndices, gotoIfError3(clean, GenericList_eraseAllIndices(&list, indices, e_rr)));      \
 }                                                                                                                           \
 																															\
 Bool Name##_reserve(Name *l, U64 capacity, const Allocator *allocator, Error *e_rr) {                                       \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_reserve(&list, capacity, allocator, e_rr)));                   \
+	TListWrapModifying(Name, reserve, gotoIfError3(clean, GenericList_reserve(&list, capacity, allocator, e_rr)));          \
 }                                                                                                                           \
 																															\
 Bool Name##_resize(Name *l, U64 size, const Allocator *allocator, Error *e_rr) {                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_resize(&list, size, allocator, e_rr)));                        \
+	TListWrapModifying(Name, resize, gotoIfError3(clean, GenericList_resize(&list, size, allocator, e_rr)));                \
 }                                                                                                                           \
 																															\
 Bool Name##_resizeUninitialized(Name *l, U64 size, const Allocator *allocator, Error *e_rr) {                               \
-	TListWrapModifying(Name, gotoIfError3(                                                                                  \
+	TListWrapModifying(Name, resizeUninitialized, gotoIfError3(                                                             \
 		clean, GenericList_resizeUninitialized(&list, size, allocator, e_rr)                                                \
 	));                                                                                                                     \
 }                                                                                                                           \
 																															\
 Bool Name##_shrinkToFit(Name *l, const Allocator *allocator, Error *e_rr) {                                                 \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_shrinkToFit(&list, allocator, e_rr)));                         \
+	TListWrapModifying(Name, shrinkToFit, gotoIfError3(clean, GenericList_shrinkToFit(&list, allocator, e_rr)));            \
 }                                                                                                                           \
 																															\
 Bool Name##_eraseFirst(Name *l, Name##_Type t, U64 offset, EqualsFunction eq, Error *e_rr) {                                \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_eraseFirst(&list, &buf, offset, eq, e_rr)));                   \
+	TListWrapModifying(Name, eraseFirst, gotoIfError3(clean, GenericList_eraseFirst(&list, &buf, offset, eq, e_rr)));       \
 }                                                                                                                           \
 																															\
 Bool Name##_eraseLast(Name *l, Name##_Type t, U64 offset, EqualsFunction eq, Error *e_rr) {                                 \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_eraseLast(&list, &buf, offset, eq, e_rr)));                    \
+	TListWrapModifying(Name, eraseLast, gotoIfError3(clean, GenericList_eraseLast(&list, &buf, offset, eq, e_rr)));         \
 }                                                                                                                           \
 																															\
 Bool Name##_eraseAll(Name *l, Name##_Type t, const Allocator *allocator, EqualsFunction eq, Error *e_rr) {                  \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_eraseAll(&list, &buf, allocator, eq, e_rr)));                  \
+	TListWrapModifying(Name, eraseAll, gotoIfError3(clean, GenericList_eraseAll(&list, &buf, allocator, eq, e_rr)));        \
 }                                                                                                                           \
 																															\
 Bool Name##_erase(Name *l, U64 index, Error *e_rr) {                                                                        \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_erase(&list, index, e_rr)));                                   \
+	TListWrapModifying(Name, erase, gotoIfError3(clean, GenericList_erase(&list, index, e_rr)));                            \
 }                                                                                                                           \
 																															\
 Bool Name##_insert(Name *l, U64 index, Name##_Type t, const Allocator *allocator, Error *e_rr) {                            \
 	Buffer buf = Buffer_createRefConst(&t, sizeof(Name##_Type));                                                            \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_insert(&list, index, &buf, allocator, e_rr)));                 \
+	TListWrapModifying(Name, insert, gotoIfError3(clean, GenericList_insert(&list, index, &buf, allocator, e_rr)));         \
 }                                                                                                                           \
 																															\
 Bool Name##_pushAll(Name *l, const Name other, const Allocator *allocator, Error *e_rr) {                                   \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_pushAll(&list, Name##_toList(other), allocator, e_rr)));       \
+	TListWrapModifying(Name, pushAll, gotoIfError3(                                                                         \
+		clean, GenericList_pushAll(&list, Name##_toList(other), allocator, e_rr)                                            \
+	));                                                                                                                     \
 }                                                                                                                           \
 																															\
 Bool Name##_insertAll(Name *l, const Name oth, U64 off, const Allocator *allocator, Error *e_rr) {                          \
-	TListWrapModifying(Name, gotoIfError3(clean, GenericList_insertAll(&list, Name##_toList(oth), off, allocator, e_rr)));  \
+	TListWrapModifying(Name, insertAll, gotoIfError3(                                                                       \
+		clean, GenericList_insertAll(&list, Name##_toList(oth), off, allocator, e_rr)                                       \
+	));                                                                                                                     \
 }                                                                                                                           \
 																															\
 Bool Name##_clear(Name *l, Error *e_rr) {                                                                                   \
 	Bool s_uccess = true;                                                                                                   \
-	if(!l) retError(clean, Error_nullPointer(0, #Name "_clear::l is required"));                                            \
+	if(!l) retError(clean, Error_nullPointer(0, #Name "_clear()::l is required"));                                          \
 	l->length = 0;                                                                                                          \
 clean:                                                                                                                      \
 	return s_uccess;                                                                                                        \

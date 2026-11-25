@@ -137,12 +137,20 @@ typedef struct DxDescriptorLayout {
 //Root parameters in this order: push constants, push descriptors, then the binding tables, so what changes per draw or
 // dispatch lands in the first DWORDs, the ones drivers keep in fast memory. Each field is where its group starts.
 
+//The reserved UAV of a vendor shader extension (ESHExtension2_VendorDxil) sits last, as a root descriptor that stays
+// null: the driver rewrites its accesses, so no resource backs it.
+//It is register u0 of DX_AMD_INTRINSICS_SPACE (reserved by AGS) or DX_NV_EXTENSION_SPACE (handed to NVAPI).
+
+#define DX_AMD_INTRINSICS_SPACE 0x7FFF0ADEu
+#define DX_NV_EXTENSION_SPACE   0x7FFF0ADFu
+
 typedef struct DxPipelineLayout {
 	ID3D12RootSignature *rootSig;
 	U32 rootParamPushDescriptors;
 	U32 rootParamPushConstants;
 	U32 rootParamBindings;
-	U32 padding[3];
+	U32 rootParamVendorUav;             //Only on a device with a vendorUavSpace
+	U32 padding[2];
 } DxPipelineLayout;
 
 typedef struct DxDescriptorTable {
@@ -173,6 +181,14 @@ typedef struct DxGraphicsDevice {
 	ID3D12InfoQueue1 *infoQueue0;
 
 	ID3D12DeviceConfiguration1 *deviceConfig;
+
+	//The space of the vendor extension UAV (DX_AMD_INTRINSICS_SPACE or DX_NV_EXTENSION_SPACE) that every root signature
+	// reserves, 0 when the device has no vendor shader extension.
+	//agsDevice is set when AGS created the device, which AGS then has to destroy.
+
+	U32 vendorUavSpace;
+	Bool agsDevice;
+	U8 vendorPadding[3];
 
 	DxCommandQueue queues[EDxCommandQueue_Count];        //Don't have to be unique queues! Indexed by EVkCommandQueue
 
@@ -344,12 +360,38 @@ Bool DxGraphicsDevice_waitSubmit(GraphicsDeviceRef *deviceRef, U64 submitId, Err
 //Bytes in use in the local or the non local segment, and the OS budget for it (U64_MAX when either is unknown).
 U64 DxGraphicsDevice_getMemoryUsage(GraphicsDevice *device, Bool isDeviceLocal, U64 *budget);
 
+//Vendor shader extensions (ESHExtension2_VendorDxil), claimed through GraphicsDeviceCapabilities and made real on the device.
+//OXC3_NO_VENDOR_SHADER_EXTENSIONS leaves them unclaimed.
+
+Bool DxVendorExtension_isDisabled();
+
+//AMD: a device made through AGS, whose shader intrinsics only work on such a device, and whether it supports the clock.
+//Destroyed through AGS too, which releases it.
+
+Bool DxVendorExtension_createAgsDevice(
+	AGSContext *context, IDXGIAdapter *adapter, ID3D12Device10 **device, Bool *shaderClock
+);
+
+void DxVendorExtension_destroyAgsDevice(AGSContext *context, ID3D12Device10 *device);
+
+//NVIDIA: whether the device runs the special register read that the global timer is.
+//The driver learns the UAV slot per compute or graphics PSO, and for state objects from the device, once before any.
+
+Bool DxVendorExtension_nvSupportsShaderClock(ID3D12Device10 *device);
+
+Bool DxVendorExtension_createNvPipeline(
+	ID3D12Device10 *device, Bool isCompute, const void *desc, ID3D12PipelineState **result, Error *e_rr
+);
+
+Bool DxVendorExtension_setNvDeviceSlot(ID3D12Device10 *device);
+
 //Counts a PSO's code in the memory stats: the driver's cached blob, else the bytecode it was created from as an estimate
 typedef struct Pipeline Pipeline;
 void DxPipeline_trackMemory(Pipeline *pipeline, ID3D12PipelineState *pso, U64 bytecodeLength);
 
 //Builds a compute or graphics PSO through the device's pipeline library: loaded under key when the library has it,
 // else created and stored there. Counts its code in the memory stats (DxPipeline_trackMemory).
+//A pipeline with an NVIDIA extension binary (nvExtension) is created through NVAPI instead, which has no library.
 
 Bool DxGraphicsDevice_buildPipeline(
 	GraphicsDevice *device,
@@ -357,6 +399,7 @@ Bool DxGraphicsDevice_buildPipeline(
 	const void *desc,                    //D3D12_COMPUTE or D3D12_GRAPHICS_PIPELINE_STATE_DESC, by pipeline->type
 	U64 key,
 	U64 irBytes,
+	Bool nvExtension,
 	ID3D12PipelineState **result,
 	Error *e_rr
 );
