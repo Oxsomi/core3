@@ -148,6 +148,85 @@ static Bool Test_disasmHasToken(const CharString *disasm, const C8 *token) {
 	}
 }
 
+//The cooperative matrix words of a SPIR-V binary, read off the instruction stream (word 5 on, each instruction a word count
+// in the high half and the opcode in the low half).
+//MulAdd's last operand word is the signed component mask (OpCooperativeMatrixMulAddKHR, 4459: 0xF is A, B, C and the result
+// signed); a load's memory layout is the id of an OpConstant (OpCooperativeMatrixLoadKHR, 4457, its fourth operand: 0 row
+// major, 1 column major).
+//So a wrong signedness mask or a wrong layout, which compile just the same, fails here without a device.
+
+typedef struct CoopMatWords {
+	U32 mulAdds;
+	U32 signedMulAdds;      //Of them, the ones with the mask 0xF
+	U32 rowLoads;
+	U32 columnLoads;
+} CoopMatWords;
+
+static U32 Test_spirvWord(Buffer spirv, U64 index) {
+
+	U32 word = 0;
+
+	if (index * 4 + 4 <= Buffer_length(spirv))
+		Buffer_memcpy(Buffer_createRef(&word, sizeof(word)), Buffer_createRefConst(spirv.ptr + index * 4, 4));
+
+	return word;
+}
+
+//The value of the OpConstant (43) with this result id, U32_MAX if there is none
+
+static U32 Test_spirvConstant(Buffer spirv, U32 id) {
+
+	const U64 words = Buffer_length(spirv) / 4;
+
+	for (U64 at = 5; at < words; ) {
+
+		const U32 head = Test_spirvWord(spirv, at);
+		const U32 count = head >> 16, op = head & 0xFFFF;
+
+		if (!count)
+			break;
+
+		if (op == 43 && count >= 4 && Test_spirvWord(spirv, at + 2) == id)
+			return Test_spirvWord(spirv, at + 3);
+
+		at += count;
+	}
+
+	return U32_MAX;
+}
+
+static CoopMatWords Test_spirvCoopMatWords(Buffer spirv) {
+
+	CoopMatWords result = (CoopMatWords) { 0 };
+	const U64 words = Buffer_length(spirv) / 4;
+
+	for (U64 at = 5; at < words; ) {
+
+		const U32 head = Test_spirvWord(spirv, at);
+		const U32 count = head >> 16, op = head & 0xFFFF;
+
+		if (!count)
+			break;
+
+		if (op == 4459 && count >= 7) {
+			++result.mulAdds;
+			result.signedMulAdds += Test_spirvWord(spirv, at + count - 1) == 0xF;
+		}
+
+		if (op == 4457 && count >= 5) {
+
+			const U32 layout = Test_spirvConstant(spirv, Test_spirvWord(spirv, at + 4));
+
+			result.rowLoads += layout == 0;
+			result.columnLoads += layout == 1;
+		}
+
+		at += count;
+	}
+
+	return result;
+}
+
 void Test_shaderCompilerFeatures(Test *t) {
 
 	Test_setModule(t, "Compiler features");
@@ -244,6 +323,11 @@ void Test_shaderCompilerFeatures(Test *t) {
 		// SPV_KHR_cooperative_matrix via DXC's vk::khr::CooperativeMatrix (load / mul-add / store).
 		//Works on both.
 		{ "features/coop_mat.hlsl",             ESHExtension_CoopMat,            B_BOTH },
+
+		//The F32 accumulator shape loaded from and stored to groupshared memory with an offset and a stride: DXIL's
+		// dx::linalg Matrix<F32, Accumulator> with its groupshared Load and Store, SPIRV's KHR ops on Workgroup pointers.
+		//Works on both.
+		{ "features/coop_mat_f32.hlsl",         ESHExtension_CoopMat,            B_BOTH },
 
 		//FP8 (e4m3) cooperative-matrix GEMM (F16 accumulate): DXIL Matrix<F8_E4M3FN,Wave>; SPIRV SPV_EXT_float8 +
 		// Float8CooperativeMatrixEXT (an inline FP8 OpTypeFloat).
@@ -415,6 +499,99 @@ void Test_shaderCompilerFeatures(Test *t) {
 			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
 
 		Test_assert(t, "int8_declared.hlsl carries I8 (spirv)", carried);
+
+		SHFile_free(&shFile, alloc);
+		ListBuffer_freeUnderlying(&out, alloc);
+		err = Error_none();
+	}
+
+	//The int8 cooperative matrix shape (16 x 16 x 32, signed bytes into signed 32 bit sums, and the read of a lane's
+	// components) and the 8 row shapes (F32 and int8): SPIR-V alone, as the int8 component is an inline 8 bit OpTypeInt
+	// (the Int8 capability).
+	//Each entry carries CoopMat in the first mask and I8 in the second, CoopMat used (the ops are in the SPIR-V, not only
+	// declared), and the binary round trips.
+
+	{
+		//Per entry: whether it declares I8, then how many MulAdds carry the signed mask 0xF, and the loads of each layout
+		//(f32: A row, B column; i8: A and the accumulator row, B column; m8: three row, two column)
+
+		static const struct { const C8 *file; Bool i8; U32 signedMulAdds, rowLoads, columnLoads; } coopMatFiles[] = {
+			{ "features/coop_mat_f32.hlsl", false, 0, 1, 1 },
+			{ "features/coop_mat_i8.hlsl",  true,  1, 2, 1 },
+			{ "features/coop_mat_m8.hlsl",  true,  1, 3, 2 }
+		};
+
+		for (U64 i = 0; i < sizeof(coopMatFiles) / sizeof(coopMatFiles[0]); ++i) {
+
+			ListBuffer out = (ListBuffer) { 0 };
+			SHFile shFile = (SHFile) { 0 };
+			CharString label = CharString_createNull();
+
+			const Bool read =
+				compileFileShader(alloc, coopMatFiles[i].file, EGfxBinaryType_SPIRV, true, false, &out, &err) &&
+				out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
+
+			const Bool carried =
+				read && shFile.binaries.length == 1 &&
+				(shFile.binaries.ptr[0].identifier.extensions & ESHExtension_CoopMat) &&
+				!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_CoopMat) &&
+				(!coopMatFiles[i].i8 || (shFile.binaries.ptr[0].identifier.extensions2 & ESHExtension2_I8)) &&
+				(!coopMatFiles[i].i8 || !(shFile.binaries.ptr[0].dormantExtensions2 & ESHExtension2_I8)) &&
+				oiSHRoundtrips(alloc, out.ptr[0], &err);
+
+			if (!carried)
+				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+			if (!CharString_format(alloc, &label, &err, "%s carries CoopMat (and I8) (spirv)", coopMatFiles[i].file))
+				label = CharString_createRefCStrConst(coopMatFiles[i].file);
+
+			Test_assert(t, label.ptr, carried);
+			CharString_free(&label, alloc);
+
+			const CoopMatWords words =
+				carried ? Test_spirvCoopMatWords(shFile.binaries.ptr[0].binaries[EGfxBinaryType_SPIRV]) : (CoopMatWords) { 0 };
+
+			if (carried)
+				Log_debugLn(
+					alloc, "%s: %"PRIu32" MulAdd (%"PRIu32" signed), %"PRIu32" row and %"PRIu32" column loads",
+					coopMatFiles[i].file, words.mulAdds, words.signedMulAdds, words.rowLoads, words.columnLoads
+				);
+
+			if (!CharString_format(alloc, &label, &err, "%s MulAdd masks and load layouts (spirv)", coopMatFiles[i].file))
+				label = CharString_createRefCStrConst(coopMatFiles[i].file);
+
+			Test_assert(t, label.ptr,
+				carried && words.mulAdds && words.signedMulAdds == coopMatFiles[i].signedMulAdds &&
+				words.rowLoads == coopMatFiles[i].rowLoads && words.columnLoads == coopMatFiles[i].columnLoads
+			);
+
+			CharString_free(&label, alloc);
+			SHFile_free(&shFile, alloc);
+			ListBuffer_freeUnderlying(&out, alloc);
+			err = Error_none();
+		}
+	}
+
+	//The DXIL binary of a cooperative matrix entry records CoopMat too, and never as dormant: CoopMat is not among the
+	// extensions DXIL reflection can find (ESHExtension_DxilNative), so the device holds that binary to the CoopMat feature.
+
+	{
+		ListBuffer out = (ListBuffer) { 0 };
+		SHFile shFile = (SHFile) { 0 };
+
+		const Bool read =
+			compileFileShader(alloc, "features/coop_mat_f32.hlsl", EGfxBinaryType_DXIL, true, false, &out, &err) &&
+			out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
+
+		const Bool recorded =
+			read && shFile.binaries.length == 1 &&
+			(shFile.binaries.ptr[0].identifier.extensions & ESHExtension_CoopMat) &&
+			!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_CoopMat);
+
+		if (!recorded)
+			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+		Test_assert(t, "coop_mat_f32.hlsl records CoopMat, not dormant (dxil)", recorded);
 
 		SHFile_free(&shFile, alloc);
 		ListBuffer_freeUnderlying(&out, alloc);

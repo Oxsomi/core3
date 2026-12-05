@@ -1626,6 +1626,8 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 
 	if(extensions & ESHExtension_WriteMSTexture)            features |= EGraphicsFeatures_WriteMSTexture;
 
+	if(extensions & ESHExtension_CoopMat)                   features |= EGraphicsFeatures_CoopMat;
+
 	if(extensions & ESHExtension_Bindless)                  features |= EGraphicsFeatures_Bindless;
 	if(extensions & ESHExtension_DescriptorHeap)            features2 |= EGraphicsFeatures2_DescriptorHeap;
 
