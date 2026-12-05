@@ -474,9 +474,15 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		if (!allocator->blocks.ptr[i].isActive)
 			break;
 
+	//The first allocation of a block sits at offset 0, which every alignment divides. A block of its own can be smaller
+	// than the alignment asked of it, and the allocation buffer refuses an alignment past its length, so the alignment is
+	// capped to the block (the same fix as vk_allocator.c's, where a 16 byte buffer on ANV asks for 64).
+	//On D3D12 the cap is practically inert: small HostMemory buffers get a committed resource of their own
+	// (dx_device_buffer.c), and the blocks this allocator makes are far larger than any alignment asked of them.
+
 	AllocationBufferAllocate allocation = (AllocationBufferAllocate) {
 		.allocationBuffer = &block.allocations,
-		.alignment = req.alignment,
+		.alignment = U64_min(req.alignment, realBlockSize),
 		.isNonLinearResource = false,
 		.alloc = alloc
 	};
