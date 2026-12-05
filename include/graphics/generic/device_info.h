@@ -386,11 +386,39 @@ typedef enum EGraphicsFeatures2 {
 
 	EGraphicsFeatures2_IntegerDot4x8            = 1 << 15,
 
+	//Cooperative matrices of 16 x 16 x 16 at subgroup scope with F16 A and B and an F32 accumulator and result, the
+	// shape a quantized GEMM stages dequantized F16 tiles into.
+	//Vulkan lists every shape a device runs (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and the bit says this
+	// one is among them, on a device that reports EGraphicsFeatures_CoopMat. D3D12 asks its wave matrix multiply query
+	// for an F32 accumulator, and marks the bit experimental with the rest of the SM6.10 cooperative features.
+	//The D3D12 query is compile checked only: no D3D12 device at hand reports the shape.
+	//A device with CoopMat and without this bit runs the F16 accumulator shape only.
+
+	EGraphicsFeatures2_CoopMatF32Acc            = 1 << 16,
+
+	//Cooperative matrices of 16 x 16 x 32 at subgroup scope with signed 8 bit A and B and a signed 32 bit accumulator
+	// and result, the shape an exact integer GEMM multiplies 8 bit weights and activations on.
+	//Vulkan: the shape is in the list the device reports and the device has EGraphicsDataTypes_I8 (the component type),
+	// on top of what CoopMat needs.
+	//The integer sums are exact, so every device that runs the shape gives the same results.
+	//D3D12 reports no int8 cooperative matrix yet.
+
+	EGraphicsFeatures2_CoopMatI8                = 1 << 17,
+
+	//The same two multiplies on the shapes of 8 rows instead of 16: 8 x 16 x 16 with F16 A and B and an F32 accumulator
+	// and result (CoopMatF32AccM8), 8 x 16 x 32 with signed 8 bit A and B and a signed 32 bit accumulator and result
+	// (CoopMatI8M8), the shapes Intel Xe2 lists at subgroup scope instead of the 16 row ones.
+	//Set when the shape is in the Vulkan list, whatever the 16 row shape does (a device may list both).
+	//CoopMatI8M8 also needs EGraphicsDataTypes_I8, as CoopMatI8 does.
+
+	EGraphicsFeatures2_CoopMatF32AccM8          = 1 << 18,
+	EGraphicsFeatures2_CoopMatI8M8              = 1 << 19,
+
 	EGraphicsFeatures2_RaytracingFeats           =
 		EGraphicsFeatures2_RayReorderActual | EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS |
 		EGraphicsFeatures2_RayIndirectASBuild | EGraphicsFeatures2_RayMicromapOpacityActual | EGraphicsFeatures2_RaySoftware,
 
-	EGraphicsFeatures2_Count                    = 16
+	EGraphicsFeatures2_Count                    = 20
 
 } EGraphicsFeatures2;
 
@@ -455,7 +483,13 @@ typedef enum EGraphicsDataTypes {
 
 	EGraphicsDataTypes_WriteRGB9E5              = 1 << 19,
 
-	EGraphicsDataTypes_Count                    = 20
+	//8 bit integer arithmetic types in shaders: Vulkan's shaderInt8 (VK_KHR_shader_float16_int8), the SPIR-V Int8
+	// capability (ESHExtension2_I8).
+	//DXIL has no 8 bit scalar type (8 bit data is packed into 32 bit words there), so D3D12 never reports it.
+
+	EGraphicsDataTypes_I8                       = 1 << 20,
+
+	EGraphicsDataTypes_Count                    = 21
 
 } EGraphicsDataTypes;
 

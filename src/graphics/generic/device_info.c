@@ -85,7 +85,11 @@ const C8 *EGraphicsFeatures2_names[EGraphicsFeatures2_Count] = {
 	"WriteBufferImmediate",
 	"ExperimentTier1",
 	"ExperimentTier2",
-	"IntegerDot4x8"
+	"IntegerDot4x8",
+	"CoopMatF32Acc",
+	"CoopMatI8",
+	"CoopMatF32AccM8",
+	"CoopMatI8M8"
 };
 
 const C8 *EGraphicsDataTypes_names[EGraphicsDataTypes_Count] = {
@@ -108,7 +112,8 @@ const C8 *EGraphicsDataTypes_names[EGraphicsDataTypes_Count] = {
 	"D32S8",
 	"LinearFilter16Norm",
 	"LinearFilter32f",
-	"WriteRGB9E5"
+	"WriteRGB9E5",
+	"I8"
 };
 
 const C8 *EVkGraphicsFeatures_names[EVkGraphicsFeatures_Count] = {
@@ -374,6 +379,18 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		if(feat & EGraphicsFeatures_CoopMat)
 			Log_debugLnx("\t\tCooperative matrix (GEMM)");
 
+		if(cap.flags.features2 & EGraphicsFeatures2_CoopMatF32Acc)
+			Log_debugLnx("\t\tCooperative matrix F32 accumulation (16 x 16 x 16, F16 inputs, subgroup scope)");
+
+		if(cap.flags.features2 & EGraphicsFeatures2_CoopMatI8)
+			Log_debugLnx("\t\tCooperative matrix int8 (16 x 16 x 32, S8 inputs, S32 accumulator, subgroup scope)");
+
+		if(cap.flags.features2 & EGraphicsFeatures2_CoopMatF32AccM8)
+			Log_debugLnx("\t\tCooperative matrix F32 accumulation (8 x 16 x 16, F16 inputs, subgroup scope)");
+
+		if(cap.flags.features2 & EGraphicsFeatures2_CoopMatI8M8)
+			Log_debugLnx("\t\tCooperative matrix int8 (8 x 16 x 32, S8 inputs, S32 accumulator, subgroup scope)");
+
 		if(feat & EGraphicsFeatures_CoopFP8)
 			Log_debugLnx("\t\tCooperative FP8 (e4m3/e5m2)");
 
@@ -401,6 +418,9 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 
 		if(dat & EGraphicsDataTypes_I16)
 			Log_debugLnx("\t\t16-bit ints");
+
+		if(dat & EGraphicsDataTypes_I8)
+			Log_debugLnx("\t\t8-bit ints");
 
 		if(dat & EGraphicsDataTypes_AtomicI64)
 			Log_debugLnx("\t\t64-bit integer atomics (buffer)");
@@ -694,6 +714,17 @@ void GraphicsDeviceInfo_fixCapabilities(GraphicsDeviceInfo *info, EGraphicsApi a
 
 	if(!(flags->features & (EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat)))
 		flags->features &= ~EGraphicsFeatures_CoopFP8;
+
+	//Every cooperative matrix shape refines CoopMat, and the int8 shapes also need their component type
+
+	if(!(flags->features & EGraphicsFeatures_CoopMat))
+		flags->features2 &= ~(
+			EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatI8 |
+			EGraphicsFeatures2_CoopMatF32AccM8 | EGraphicsFeatures2_CoopMatI8M8
+		);
+
+	if(!(flags->dataTypes & EGraphicsDataTypes_I8))
+		flags->features2 &= ~(EGraphicsFeatures2_CoopMatI8 | EGraphicsFeatures2_CoopMatI8M8);
 
 	if(!(flags->features & EGraphicsFeatures_Bindless))
 		flags->features2 &= ~EGraphicsFeatures2_DescriptorHeap;

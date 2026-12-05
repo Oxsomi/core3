@@ -1631,6 +1631,8 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 
 	if(extensions2 & ESHExtension2_IntegerDot4x8)           features2 |= EGraphicsFeatures2_IntegerDot4x8;
 
+	if(extensions2 & ESHExtension2_I8)                      dataTypes |= EGraphicsDataTypes_I8;
+
 	if(extensions & ESHExtension_F64)                       dataTypes |= EGraphicsDataTypes_F64;
 	if(extensions & ESHExtension_I64)                       dataTypes |= EGraphicsDataTypes_I64;
 
