@@ -656,6 +656,10 @@ Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, Bi
 			gotoIfError3(clean, BigInt_base2(stringify, encoding, b, e_rr));
 			break;
 
+		case EIntEncoding_Dec:
+			gotoIfError3(clean, BigInt_dec(stringify, b, e_rr));
+			break;
+
 		default:
 			retError(clean, Error_invalidParameter(3, 0, "BigInt_toString()::encoding is invalid"));
 	}
@@ -663,5 +667,3 @@ Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, Bi
 clean:
 	return s_uccess;
 }
-
-//Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr);

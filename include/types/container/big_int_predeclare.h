@@ -77,7 +77,9 @@ typedef enum EIntEncoding {
 	EIntEncoding_Oct,
 	EIntEncoding_Nyto,
 	EIntEncoding_Count,
-	EIntEncoding_Base2End = EIntEncoding_Count        //TODO: If dec is added, keep this in mind!
+	EIntEncoding_Dec,
+	//Dec is not a base2 encoding: it sits after Count, so Base2End == Count keeps the base2 guards rejecting it
+	EIntEncoding_Base2End = EIntEncoding_Count
 } EIntEncoding;
 
 Bool BigInt_createFromBase2Type(const BigIntCreate *bigIntCreate, EIntEncoding type, Error *e_rr);
@@ -90,8 +92,12 @@ typedef struct BigIntStringify {
 
 Bool BigInt_base2(const BigIntStringify *stringify, EIntEncoding type, BigInt b, Error *e_rr);
 
-//Exists for the whole purpose of non base2 (like dec)
+//Exists for the whole purpose of non base2 (like dec).
+//With leadingZeros the dec output is zero padded to the decimal digit bound of the storage width,
+//mirroring how the base2 encodings keep the full bit width of the storage.
 Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, BigInt b, Error *e_rr);
+
+Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr);
 
 //Find highest bit that was on.
 //Returns U16_MAX if 0
