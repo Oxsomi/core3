@@ -603,6 +603,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsHostMemory(t, deviceRef);
 	c::Test_graphicsHostPlacement(t, deviceRef);
 
+	//Video memory the OS may demote first: a block of its own at a low priority, and the refusals
+
+	c::Test_graphicsDemoteFirst(t, deviceRef);
+
 	//Forbidding the allocator to go past the OS budget, and the opt in leg that really fills the budget
 
 	c::Test_graphicsOverBudget(t, deviceRef);

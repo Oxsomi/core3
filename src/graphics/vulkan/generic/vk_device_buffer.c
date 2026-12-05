@@ -221,7 +221,8 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 			(buf->resource.flags & EGraphicsResourceFlag_HostMemoryBit ? EVkBlockFlags_HostMemory : EVkBlockFlags_None) |
 			(dedicatedReq.requiresDedicatedAllocation ? EVkBlockFlags_RequiresDedicated : EVkBlockFlags_None) |
 			(dedicatedReq.prefersDedicatedAllocation ? EVkBlockFlags_PrefersDedicated : EVkBlockFlags_None) |
-			(buf->usage & EDeviceBufferUsage_ASExt ? EVkBlockFlags_HighPriority : EVkBlockFlags_None)
+			(buf->usage & EDeviceBufferUsage_ASExt ? EVkBlockFlags_HighPriority : EVkBlockFlags_None) |
+			(buf->resource.flags & EGraphicsResourceFlag_DemoteFirst ? EVkBlockFlags_DemoteFirst : EVkBlockFlags_None)
 	};
 
 	DeviceMemoryBlock block;
