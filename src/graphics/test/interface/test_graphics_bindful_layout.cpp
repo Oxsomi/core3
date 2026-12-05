@@ -149,10 +149,14 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 
 	CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!c::Test_assert(t, "listCreate", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!c::Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -626,7 +630,9 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderRead | c::EGraphicsResourceFlag_ShaderWrite),
 			"Push class read write", readWrite, c::EMSAASamples_Off, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 32, 16, commandList, true, e_rr))
+		!c::Test_assert(t, "listCreate", dev.createCommandList(
+			4 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		))
 	)
 		return;
 
@@ -723,7 +729,9 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 			c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
 			"Push class pattern", &texelRef, pattern, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		))
 	)
 		return;
 

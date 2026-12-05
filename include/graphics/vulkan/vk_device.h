@@ -91,6 +91,43 @@ TList(VkPipelineStageFlags);
 TList(VkDescriptorPool);
 TList(VkQueryPool);
 TList(VkAccelerationStructureKHR);
+TList(VkCommandBuffer);
+
+//A kept translation of a replayable recording (ECommandListFlags_Replayable, CommandList::cacheable): a secondary command
+// buffer translated once, from a fresh VkCommandBufferState and with every buffer of the list untracked (no stage, no
+// access), and the state each buffer it transitions is left in.
+//A submit executes it behind one global barrier, which makes the state its buffers are in at its start irrelevant, then
+// writes the exits into the buffers' trackers, which leaves them where a fresh translation would have.
+
+typedef struct VkReplayExit {
+	struct VkDeviceBuffer *buffer;
+	VkPipelineStageFlags2 stage;
+	VkAccessFlags2 access;
+} VkReplayExit;
+
+TList(VkReplayExit);
+
+typedef struct VkReplayBody {
+
+	const void *list;                //The CommandList it translates; only compared, as the list may have been freed
+	U64 recordId;                    //CommandList::recordId it translates
+	U64 lastSubmitId;                //The last submit that executed it
+
+	VkCommandBuffer cmd;
+
+	U8 lastFifId;                    //Frame in flight of lastSubmitId
+	U8 fifId;                        //It binds this frame's globals, so only this frame replays it; U8_MAX for any frame
+	U8 padding[6];
+
+	ListVkReplayExit exits;
+
+} VkReplayBody;
+
+TList(VkReplayBody);
+
+//How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
+
+#define VK_REPLAY_MAX_IDLE_SUBMITS 64
 
 //The highest descriptor set index OxC3 will bind on Vulkan, and so the highest register space a layout may
 //name there: on SPIR-V a space IS a set index, and a pipeline layout has to describe EVERY index up to the
@@ -167,6 +204,19 @@ typedef struct VkGraphicsDevice {
 	//recreating one may not cost the caller a device idle. Destroyed when its slot's fence comes back.
 
 	ListVkSwapchainKHR retiredSwapchains[MAX_FRAMES_IN_FLIGHT];
+
+	//Replay (ECommandListFlags_Replayable): the kept translations and the pool their secondaries come from (made at the
+	// first).
+	//A body that a newer recording or disuse retired waits in retiredBodies of the frame that last executed it, and is
+	// freed once that frame's fence proves it done.
+	//replayEntry is temp storage: the trackers a translation into a body set aside.
+
+	VkCommandPool replayPool;
+	ListVkReplayBody replayBodies;
+	ListVkCommandBuffer retiredBodies[MAX_FRAMES_IN_FLIGHT];
+	ListVkReplayExit replayEntry;
+	U64 padding7;
+
 	U32 timestampCapacity[MAX_FRAMES_IN_FLIGHT];
 	F32 timestampPeriod;
 	U32 timestampValidBits;
@@ -315,6 +365,7 @@ typedef struct VkGraphicsDevice {
 	PFN_vkCreateDescriptorPool createDescriptorPool;
 	PFN_vkAllocateDescriptorSets allocateDescriptorSets;
 	PFN_vkFreeCommandBuffers freeCommandBuffers;
+	PFN_vkCmdExecuteCommands cmdExecuteCommands;
 	PFN_vkDestroyCommandPool destroyCommandPool;
 	PFN_vkDestroySemaphore destroySemaphore;
 	PFN_vkDestroyDescriptorSetLayout destroyDescriptorSetLayout;
@@ -454,7 +505,8 @@ typedef struct VkCommandBufferState {
 
 	U32 scopeCounter;
 	U8 curScopeFlags;                                  //ECommandScopeInternalFlags of the open scope, StartScope -> EndScope
-	U8 padding5[3];
+	Bool usesFrameData;                                //Bound the frame in flight's globals (frameData, cbufferSets)
+	U8 padding5[2];
 	U32 breadcrumbSlot;                                //Of the open scope, U32_MAX without one
 	U32 padding6;
 
@@ -516,6 +568,11 @@ VkCommandAllocator *VkGraphicsDevice_getCommandAllocator(
 Bool VkGraphicsDevice_findAllMemory(VkGraphicsDevice *deviceExt, Error *e_rr);
 
 Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *commandBuffer, Error *e_rr);
+
+//Forgets what the state says is bound, so the next work op binds again: for a fresh command buffer, and after
+// vkCmdExecuteCommands, which leaves the primary's bound state undefined.
+
+void VkCommandBufferState_forgetBound(VkCommandBufferState *commandBuffer);
 
 //Has the device commit a new allocation now, as D3D12 does when it creates a heap: Vulkan commits memory on the first
 // submit that references it, which put the cost of a big resize into its first frame (340 ms for 1.1 GB at 4K on an

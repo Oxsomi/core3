@@ -40,6 +40,24 @@ TList(AttachmentInfoInternal);
 TList(CommandScope);
 THashSet(CommandScope);                                //Keyed on scopeId
 
+//Fixed at creation (GraphicsDeviceRef_createCommandList); a list has no setter for them.
+//AllowResize: the command buffer grows when a command doesn't fit; without it the command is refused.
+//Replayable: the backend may keep the translation of a recording and submit it again for as long as the recording is
+// unchanged, instead of translating every op at every submit.
+//A replayed translation assumes nothing about the state its resources are in when it starts (Vulkan puts one global
+// barrier before it; D3D12 starts it in its own ExecuteCommandLists) and leaves each resource it transitions in that
+// resource's last state in the recording, the same as a fresh translation would.
+//Recordings it can't keep are translated every submit as without the flag (CommandList::cacheable says which).
+//Everything a recording names is held by the list, so what a kept translation refers to lives as long as it can be
+// replayed; per submit values reach the GPU through buffer contents only.
+
+typedef enum ECommandListFlags {
+	ECommandListFlags_None        = 0,
+	ECommandListFlags_AllowResize = 1 << 0,
+	ECommandListFlags_Replayable  = 1 << 1,
+	ECommandListFlags_All         = (1 << 2) - 1
+} ECommandListFlags;
+
 typedef struct CommandList {
 
 	GraphicsDeviceRef *device;
@@ -57,8 +75,7 @@ typedef struct CommandList {
 	//Neither set erases: a recording only inserts and clear empties both, so the order submit walks
 	// activeScopes.list in, against the command ops, is never disturbed.
 
-	U8 padding0[3];
-	Bool allowResize;
+	U8 padding0[4];
 	ECommandListState state;
 
 	SpinLock lock;                                     //Begin locks this, end unlocks this.
@@ -141,7 +158,18 @@ typedef struct CommandList {
 	ListTransitionInternal pendingTransitions;
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
-	U8 padding5[56];
+
+	//Replay (ECommandListFlags_Replayable).
+	//recordId names the current recording, set by every CommandListRef_end from a process wide counter, so a translation
+	// kept for an earlier recording, or for a freed list at the same address, never matches it.
+	//cacheable is set by the same end when the list is replayable and the recording holds only what a kept translation
+	// can replay: compute work, buffer copies, push constants and debug markers, buffers as the only transitioned
+	// resources, no swapchains and no timing.
+
+	U64 recordId;
+	ECommandListFlags flags;
+	Bool cacheable;
+	U8 padding5[43];
 
 } CommandList;
 
@@ -152,12 +180,14 @@ typedef RefPtr CommandListRef;
 #define CommandList_ext(ptr, T) (!ptr ? NULL : (T##CommandList*)(ptr + 1))        //impl
 #define CommandListRef_ptr(ptr) RefPtr_data(ptr, CommandList)
 
+//flags (ECommandListFlags) stay fixed for the list's lifetime; unknown bits are refused.
+
 Bool GraphicsDeviceRef_createCommandList(
 	GraphicsDeviceRef *device,
 	U64 commandListLen,
 	U64 estimatedCommandCount,
 	U64 estimatedResources,
-	Bool allowResize,
+	ECommandListFlags flags,
 	CommandListRef **commandList,
 	Error *e_rr
 );

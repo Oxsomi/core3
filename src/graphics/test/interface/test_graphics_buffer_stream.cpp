@@ -113,7 +113,9 @@ static void Test_streamedTail(
 
 	gfx::CommandList bigList;
 
-	if(!Test_assert(t, "bigList", fx.dev.createCommandList(2 * c::KIBI, 32, 16, bigList, true, e_rr)))
+	if(!Test_assert(t, "bigList", fx.dev.createCommandList(
+		2 * c::KIBI, 32, 16, bigList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "bigBegin", bigList.begin(true, e_rr));
@@ -283,7 +285,9 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 
 	gfx::CommandList mappedList;
 
-	if(!Test_assert(t, "mappedListCreate", fx.dev.createCommandList(2 * c::KIBI, 32, 16, mappedList, true, e_rr)))
+	if(!Test_assert(t, "mappedListCreate", fx.dev.createCommandList(
+		2 * c::KIBI, 32, 16, mappedList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "mappedBegin", mappedList.begin(true, e_rr));
@@ -604,7 +608,9 @@ static void Test_streamPullRegion(
 
 	gfx::CommandList list;
 
-	if(!Test_assert(t, "sinkListCreate", fx.dev.createCommandList(2 * c::KIBI, 32, 16, list, true, e_rr)))
+	if(!Test_assert(t, "sinkListCreate", fx.dev.createCommandList(
+		2 * c::KIBI, 32, 16, list, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "sinkBegin", list.begin(true, e_rr));
@@ -874,8 +880,12 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 		!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 			file.list, "main", "Stream pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) ||
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(
+			2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		))
 	)
 		return;
 

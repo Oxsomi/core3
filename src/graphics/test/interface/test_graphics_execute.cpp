@@ -80,7 +80,9 @@ extern "C" void Test_graphicsSubmit(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *
 
 	gfx::CommandList commandList;
 
-	if(!Test_assert(t, "create", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "create", dev.createCommandList(
+		2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
@@ -358,7 +360,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"Execute pattern buffer", &patternRef, pattern, nullptr, e_rr
 	));
 
-	if(texture && Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+	if(texture && Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	))) {
 
 		Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -514,7 +518,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		//An op-less list, so upload and readback rounds don't replay the clear and copy above
 
 		if (
-			Test_assert(t, "createEmptyList", dev.createCommandList(4 * c::KIBI, 64, 16, emptyList, true, e_rr)) &&
+			Test_assert(t, "createEmptyList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, emptyList, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) &&
 			Test_assert(t, "endEmptyList", emptyList.end(e_rr))
 		) {
@@ -664,7 +670,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				gfx::CommandList depthList;
 
 				if (Test_assert(t, "depthListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, depthList, true, e_rr
+					4 * c::KIBI, 64, 16, depthList, c::ECommandListFlags_AllowResize, e_rr
 				))) {
 
 					Test_assert(t, "depthListBegin", depthList.begin(true, e_rr));
@@ -742,7 +748,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				));
 
 				if (stencilTex && Test_assert(t, "stencilListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, stencilList, true, e_rr
+					4 * c::KIBI, 64, 16, stencilList, c::ECommandListFlags_AllowResize, e_rr
 				))) {
 
 					Test_assert(t, "stencilListBegin", stencilList.begin(true, e_rr));
@@ -898,7 +904,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (
 			copySrc && copyDst && copyOther &&
-			Test_assert(t, "copyBufferList", dev.createCommandList(4 * c::KIBI, 16, 16, copyList, true, e_rr))
+			Test_assert(t, "copyBufferList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, copyList, c::ECommandListFlags_AllowResize, e_rr
+			))
 		) {
 
 			//A refused copy invalidates its recording, which can then be neither ended nor begun again, so every
@@ -907,7 +915,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			{
 				gfx::CommandList noScope;
 
-				const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, noScope, true, e_rr);
+				const c::Bool listMade = dev.createCommandList(
+					4 * c::KIBI, 16, 16, noScope, c::ECommandListFlags_AllowResize, e_rr
+				);
 
 				if (Test_assert(t, "copyBufferNoScopeList", listMade)) {
 
@@ -935,7 +945,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				gfx::CommandList refusedList;
 
-				const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, refusedList, true, e_rr);
+				const c::Bool listMade = dev.createCommandList(
+					4 * c::KIBI, 16, 16, refusedList, c::ECommandListFlags_AllowResize, e_rr
+				);
 
 				if(!Test_assert(t, "copyBufferRefusedList", listMade))
 					continue;
@@ -989,7 +1001,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			gfx::CommandList pullList;
 
-			const c::Bool pullListMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
+			const c::Bool pullListMade = dev.createCommandList(
+				4 * c::KIBI, 16, 16, pullList, c::ECommandListFlags_AllowResize, e_rr
+			);
 
 			if (Test_assert(t, "copyBufferPullList", pullListMade)) {
 				Test_assert(t, "copyBufferPullBegin", pullList.begin(true, e_rr));
@@ -1058,9 +1072,15 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (
 			src && dstA && dstB &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, first, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, second, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(c::KIBI, 16, 8, pullList, true, e_rr))
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, first, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, second, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				c::KIBI, 16, 8, pullList, c::ECommandListFlags_AllowResize, e_rr
+			))
 		) {
 
 			Test_assert(t, "copyBufferAcrossRecord", first.begin(true, e_rr));
@@ -1125,7 +1145,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		));
 
 		gfx::CommandList pullList;
-		const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
+		const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, c::ECommandListFlags_AllowResize, e_rr);
 
 		if (shared && Test_assert(t, "rgb9e5List", listMade)) {
 
@@ -1153,6 +1173,844 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "rgb9e5RoundTrip", matches);
 		}
 	}
+}
+
+// -- 29b. Replayable command lists -----------------------------------------------
+
+//A replayable list (ECommandListFlags_Replayable) submitted again and again has to do what a fresh translation does: read
+// what an upload or an earlier list of the same submit just wrote, leave its buffers where a pull after it finds them, give
+// the next list a command buffer it can bind its own state on, follow a new recording rather than an earlier one, and be
+// freed while its submit may still run.
+//Every value is checked after every submit.
+//The counters say whether the backend kept the translation, which both do unless the device has breadcrumbs (their slots
+// are claimed per submit).
+//What only the GPU would get wrong (the barrier before a kept translation, the state it leaves its buffers in, executing
+// one a running submit still holds) is what the validation layer reports, so under OXC3_TEST_VALIDATION=1 this module
+// also asserts that nothing it submitted was reported.
+
+//What a pull of the replayed output read: the callbacks of several frames in flight fire in the order the frames are
+// waited for, which needn't be the order they were submitted in
+
+struct ReplayPull {
+	const c::U32 *words;
+	c::U32 copy[16];
+	c::U32 calls;
+};
+
+static void Test_replayPullCallback(void *resource, void *context) {
+
+	(void) resource;
+
+	ReplayPull *pull = (ReplayPull*) context;
+
+	for(c::U32 i = 0; i < 16; ++i)
+		pull->copy[i] = pull->words[i];
+
+	++pull->calls;
+}
+
+extern "C" void Test_graphicsReplay(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+	using namespace oxc::gfxtest;
+
+	c::Error *e_rr = &t->err;
+
+	c::Test_setModule(t, "Execute/replay");
+
+	Device dev = Device::share(deviceRef);
+	c::GraphicsDevice *device = RefPtr_data(deviceRef, c::GraphicsDevice);
+	const c::Bool keeps = !device->breadcrumbs;
+	const c::U64 framesInFlight = device->framesInFlight;
+	const c::U32 rounds = (c::U32) (3 * framesInFlight);
+
+	const c::ECommandListFlags replayable = c::ECommandListFlags_AllowResize | c::ECommandListFlags_Replayable;
+
+	c::GraphicsInstance *instance = RefPtr_data(device->instance, c::GraphicsInstance);
+	const c::U64 errorsBefore = c::GraphicsInstance_getValidationErrors(instance);
+	const c::U64 warningsBefore = c::GraphicsInstance_getValidationWarnings(instance);
+
+	c::U32 zero[16] = {};
+	c::Buffer zeroRef = c::Buffer_createRefConst(zero, sizeof(zero));
+
+	gfx::DeviceBuffer input, staged, mid, output;
+	gfx::CommandList replay, writer, emptyList;
+
+	const c::EGraphicsResourceFlag cpu = c::EGraphicsResourceFlag_CPUBacked;
+
+	if (
+		!c::Test_assert(t, "replayInput", dev.createBufferData(
+			c::EDeviceBufferUsage_None, cpu, "Replay input", &zeroRef, input, nullptr, e_rr
+		)) ||
+		!c::Test_assert(t, "replayStaged", dev.createBufferData(
+			c::EDeviceBufferUsage_None, cpu, "Replay staged", &zeroRef, staged, nullptr, e_rr
+		)) ||
+		!c::Test_assert(t, "replayMid", dev.createBufferData(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Replay mid", &zeroRef, mid, nullptr, e_rr
+		)) ||
+		!c::Test_assert(t, "replayOutput", dev.createBufferData(
+			c::EDeviceBufferUsage_None, cpu, "Replay output", &zeroRef, output, nullptr, e_rr
+		)) ||
+		!c::Test_assert(t, "replayList", dev.createCommandList(4 * c::KIBI, 16, 16, replay, replayable, e_rr)) ||
+		!c::Test_assert(t, "replayWriter", dev.createCommandList(
+			4 * c::KIBI, 16, 16, writer, c::ECommandListFlags_AllowResize, e_rr
+		)) ||
+		!c::Test_assert(t, "replayEmpty", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		))
+	)
+		return;
+
+	c::Test_assert(t, "replayFlagsKept", replay.data()->flags == replayable && !replay.data()->recordId);
+
+	c::Test_assert(t, "replayEmptyBegin", emptyList.begin(true, e_rr));
+	c::Test_assert(t, "replayEmptyEnd", emptyList.end(e_rr));
+
+	//The writer puts staged into input: a list earlier in the same submit writing what the replayed one reads
+
+	c::Test_assert(t, "replayWriterBegin", writer.begin(true, e_rr));
+
+	{
+		gfx::CommandScope scope = writer.scope({}, 1, {}, e_rr);
+		c::Test_assert(t, "replayWriterCopy", scope.copyBuffer(staged, input, { 0, 0, sizeof(zero) }, e_rr));
+	}
+
+	c::Test_assert(t, "replayWriterEnd", writer.end(e_rr));
+
+	//The same recording in a list without the flag can't be kept, and the writer's is not
+
+	c::Test_assert(t, "replayWriterNotCacheable", !writer.data()->cacheable && writer.data()->recordId);
+
+	//input -> mid -> output, the second copy reading what the first wrote; swapped moves the halves on the way, which an
+	// earlier recording's translation would not
+
+	auto recordChain = [&](c::Bool swapped) -> c::Bool {
+
+		c::Bool ok = replay.begin(true, e_rr);
+
+		{
+			gfx::CommandScope scope = replay.scope({}, 1, {}, e_rr);
+
+			ok = ok && (
+				swapped ?
+				scope.copyBufferRegions(input, mid, { { 0, 32, 32 }, { 32, 0, 32 } }, e_rr) :
+				scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr)
+			);
+		}
+
+		{
+			gfx::CommandScope scope = replay.scope({}, 2, {}, e_rr);
+			ok = ok && scope.copyBuffer(mid, output, { 0, 0, sizeof(zero) }, e_rr);
+		}
+
+		return replay.end(e_rr) && ok;
+	};
+
+	//An upload of input (or of staged, which the writer copies into input) before the replayed list, a pull of output
+	// after it, all in one submit
+
+	c::U32 *outputWords = (c::U32*) output.data()->cpuData.ptrNonConst;
+
+	auto replayRound = [&](const c::C8 *name, c::U32 n, c::Bool viaWriter, c::Bool swapped) {
+
+		gfx::DeviceBuffer &source = viaWriter ? staged : input;
+		c::U32 *sourceWords = (c::U32*) source.data()->cpuData.ptrNonConst;
+
+		for(c::U32 i = 0; i < 16; ++i) {
+			sourceWords[i] = (n + 1) * 0x10000u + (viaWriter ? 0x8000u : 0) + i;
+			outputWords[i] = 0xCCCCCCCCu;
+		}
+
+		c::U32 pulled = 0;
+
+		const c::Bool ok =
+			source.markDirty(0, 0, e_rr) &&
+			output.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr) &&
+			(viaWriter ? dev.submit({ &writer, &replay }, {}, 0, 0, e_rr) : dev.submit({ &replay }, {}, 0, 0, e_rr)) &&
+			dev.wait(e_rr);
+
+		c::U32 matching = 0;
+
+		for(c::U32 i = 0; i < 16; ++i)
+			matching += outputWords[i] == sourceWords[swapped ? (i + 8) % 16 : i];
+
+		c::Test_assert(t, name, ok && pulled == 1 && matching == 16);
+	};
+
+	c::U64 hits = device->replayHits, misses = device->replayMisses, uncached = device->replayUncacheable;
+
+	c::Test_assert(t, "replayRecord", recordChain(false));
+
+	const c::U64 firstRecord = replay.data()->recordId;
+
+	c::Test_assert(t, "replayCacheable", replay.data()->cacheable && firstRecord);
+
+	for(c::U32 n = 0; n < rounds; ++n)
+		replayRound("replayRound", n, n % 3 == 2, false);
+
+	hits = device->replayHits - hits;
+	misses = device->replayMisses - misses;
+	uncached = device->replayUncacheable - uncached;
+
+	c::Test_assert(t, "replayCounted", hits + misses + uncached == rounds);
+
+	c::Test_assert(t, "replayKept", keeps ?
+		!uncached && misses >= 1 && misses <= framesInFlight && hits == rounds - misses :
+		uncached == rounds
+	);
+
+	//A new recording is translated again; replaying the earlier one would leave the halves where they were
+
+	hits = device->replayHits;
+	misses = device->replayMisses;
+
+	c::Test_assert(t, "replayRerecord", recordChain(true));
+	c::Test_assert(t, "replayRecordIdNew", replay.data()->recordId > firstRecord && replay.data()->cacheable);
+
+	for(c::U32 n = 0; n < rounds; ++n)
+		replayRound("replayRerecorded", n + rounds, n % 3 == 2, true);
+
+	c::Test_assert(t, "replayRerecordMissed", !keeps || (
+		device->replayMisses - misses >= 1 && device->replayMisses - misses <= framesInFlight &&
+		device->replayHits - hits == rounds - (device->replayMisses - misses)
+	));
+
+	//A recording with an op a kept translation can't replay (here a stencil reference, which needs a render pass to mean
+	// anything) is translated every submit, as is the same list once the op is gone and the flag is not set
+
+	{
+		gfx::CommandList stencilList;
+
+		if(c::Test_assert(t, "replayStencilList", dev.createCommandList(4 * c::KIBI, 16, 16, stencilList, replayable, e_rr))) {
+
+			c::Bool ok = stencilList.begin(true, e_rr);
+
+			{
+				gfx::CommandScope scope = stencilList.scope({}, 1, {}, e_rr);
+				ok = ok && scope.setStencil(1, e_rr) && scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr);
+			}
+
+			ok = stencilList.end(e_rr) && ok;
+
+			c::Test_assert(t, "replayStencilNotCacheable", ok && !stencilList.data()->cacheable);
+
+			uncached = device->replayUncacheable;
+			hits = device->replayHits;
+			misses = device->replayMisses;
+
+			ok = ok && dev.submit({ &stencilList }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+			c::Test_assert(t, "replayStencilUncached", ok &&
+				device->replayUncacheable - uncached == 1 && device->replayHits == hits && device->replayMisses == misses
+			);
+		}
+	}
+
+	//The same list twice in one submit: the submit holds its translation after the first, so the second gets one of its
+	// own (a command buffer recorded without simultaneous use may not be executed twice by one).
+	//The list moves mid into output and then input into mid, so output only holds the round's input if both ran.
+
+	{
+		gfx::CommandList twice;
+
+		if(c::Test_assert(t, "replayTwiceList", dev.createCommandList(4 * c::KIBI, 16, 16, twice, replayable, e_rr))) {
+
+			c::Bool ok = twice.begin(true, e_rr);
+
+			{
+				gfx::CommandScope scope = twice.scope({}, 1, {}, e_rr);
+				ok = ok && scope.copyBuffer(mid, output, { 0, 0, sizeof(zero) }, e_rr);
+			}
+
+			{
+				gfx::CommandScope scope = twice.scope({}, 2, {}, e_rr);
+				ok = ok && scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr);
+			}
+
+			ok = twice.end(e_rr) && ok;
+
+			c::Test_assert(t, "replayTwiceCacheable", ok && twice.data()->cacheable);
+
+			c::U32 *inputWords = (c::U32*) input.data()->cpuData.ptrNonConst;
+
+			hits = device->replayHits;
+			misses = device->replayMisses;
+			uncached = device->replayUncacheable;
+
+			for(c::U32 n = 0; n < rounds; ++n) {
+
+				for(c::U32 i = 0; i < 16; ++i) {
+					inputWords[i] = 0x7A000000u + n * 0x100u + i;
+					outputWords[i] = 0xCCCCCCCCu;
+				}
+
+				c::U32 pulled = 0;
+
+				const c::Bool submitted =
+					input.markDirty(0, 0, e_rr) &&
+					output.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr) &&
+					dev.submit({ &twice, &twice }, {}, 0, 0, e_rr) &&
+					dev.wait(e_rr);
+
+				c::U32 matching = 0;
+
+				for(c::U32 i = 0; i < 16; ++i)
+					matching += outputWords[i] == inputWords[i];
+
+				c::Test_assert(t, "replayTwiceRound", submitted && pulled == 1 && matching == 16);
+
+				//The first submit translates the new recording once for each of the two
+
+				if(!n)
+					c::Test_assert(t, "replayTwiceFirst", keeps ?
+						device->replayMisses - misses == 2 && device->replayHits == hits :
+						device->replayUncacheable - uncached == 2
+					);
+			}
+
+			hits = device->replayHits - hits;
+			misses = device->replayMisses - misses;
+			uncached = device->replayUncacheable - uncached;
+
+			c::Test_assert(t, "replayTwiceCounted", keeps ?
+				!uncached && hits + misses == 2 * rounds && misses <= 2 * framesInFlight :
+				uncached == 2 * rounds
+			);
+		}
+	}
+
+	//A recording with timed scopes is translated every submit: its timestamps go to the query slots of the submit's own
+	// frame, and a kept translation would write to those of the frame it was translated in.
+	//Every round's frame also times a scope of a list recorded for that round, so the timings read back are known to be
+	// that frame's, and the replayable list's scope has to be among them.
+
+	if(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps) {
+
+		gfx::CommandList timed, roundList;
+
+		if (
+			c::Test_assert(t, "replayTimedList", dev.createCommandList(4 * c::KIBI, 16, 16, timed, replayable, e_rr)) &&
+			c::Test_assert(t, "replayTimedRoundList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, roundList, c::ECommandListFlags_AllowResize, e_rr
+			))
+		) {
+
+			c::Bool ok = timed.begin(true, e_rr) && timed.setScopeTiming(true, e_rr);
+
+			{
+				gfx::CommandScope scope = timed.scope({}, 61, {}, e_rr);
+				ok = ok && scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr);
+			}
+
+			ok = timed.end(e_rr) && ok;
+
+			c::Test_assert(t, "replayTimedNotCacheable", ok && !timed.data()->cacheable);
+
+			const c::U32 timedRounds = (c::U32) framesInFlight + 2;
+			c::ListGraphicsTiming timings = {};
+
+			hits = device->replayHits;
+			misses = device->replayMisses;
+			uncached = device->replayUncacheable;
+
+			for(c::U32 n = 0; n < timedRounds; ++n) {
+
+				c::Bool roundOk = roundList.begin(true, e_rr) && roundList.setScopeTiming(true, e_rr);
+
+				{
+					gfx::CommandScope scope = roundList.scope({}, 100 + n, {}, e_rr);
+					roundOk = roundOk && scope.copyBuffer(input, output, { 0, 0, sizeof(zero) }, e_rr);
+				}
+
+				roundOk =
+					roundList.end(e_rr) && roundOk &&
+					dev.submit({ &roundList, &timed }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+				//The frame's timestamps are read once its slot is used again, framesInFlight submits later
+
+				for(c::U64 i = 0; i <= framesInFlight; ++i)
+					roundOk = roundOk && dev.submit({ &emptyList }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+				roundOk = roundOk && dev.timings(timings, e_rr);
+
+				c::Bool sawRound = false, sawTimed = false;
+
+				for(c::U64 i = 0; roundOk && i < timings.length; ++i) {
+					sawRound = sawRound || timings.ptr[i].id == 100 + n;
+					sawTimed = sawTimed || timings.ptr[i].id == 61;
+				}
+
+				c::Test_assert(t, "replayTimedRound", roundOk && sawRound && sawTimed);
+			}
+
+			c::ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+
+			c::Test_assert(t, "replayTimedUncached",
+				device->replayUncacheable - uncached == timedRounds &&
+				device->replayHits == hits && device->replayMisses == misses
+			);
+		}
+	}
+
+	else c::Test_print(t, "The device has no timestamps, so the timed replayable list isn't checked");
+
+	//A recording that transitions an image is translated every submit, even when every op in it is one a kept translation
+	// can replay: the image's layout would need a prologue of its own
+
+	{
+		gfx::RenderTexture image;
+		gfx::CommandList imageList;
+
+		if (
+			c::Test_assert(t, "replayImageTexture", dev.createRenderTexture(
+				8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRWBindful, "Replay image", image,
+				c::EMSAASamples_Off, nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayImageList", dev.createCommandList(4 * c::KIBI, 16, 16, imageList, replayable, e_rr))
+		) {
+
+			const c::Transition imageWrite = {
+				.resource = image.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+			};
+
+			c::Bool ok = imageList.begin(true, e_rr);
+
+			{
+				gfx::CommandScope scope = imageList.scope({ .transitions = { imageWrite }, .id = 1 }, e_rr);
+				ok = ok && (c::Bool) scope && scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr);
+			}
+
+			ok = imageList.end(e_rr) && ok;
+
+			c::Test_assert(t, "replayImageNotCacheable", ok && !imageList.data()->cacheable);
+
+			hits = device->replayHits;
+			misses = device->replayMisses;
+			uncached = device->replayUncacheable;
+
+			for(c::U32 n = 0; n < 2; ++n)
+				ok = ok && dev.submit({ &imageList }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+			c::Test_assert(t, "replayImageUncached", ok &&
+				device->replayUncacheable - uncached == 2 && device->replayHits == hits && device->replayMisses == misses
+			);
+		}
+	}
+
+	//A list recorded again retires the translation of its earlier recording at its next submit, rather than keeping it
+	// until it went unused for VK_REPLAY_MAX_IDLE_SUBMITS submits.
+	//That gives back what the translation holds in the device's own memory (the states it leaves its buffers in), so once
+	// every list involved has grown, recording a list again and submitting it leaves as many allocations as there were.
+
+	if(keeps) {
+
+		gfx::CommandList again;
+
+		if(c::Test_assert(t, "replayAgainList", dev.createCommandList(4 * c::KIBI, 16, 16, again, replayable, e_rr))) {
+
+			auto recordAgain = [&]() -> c::Bool {
+
+				c::Bool ok = again.begin(true, e_rr);
+
+				{
+					gfx::CommandScope scope = again.scope({}, 1, {}, e_rr);
+					ok = ok && scope.copyBuffer(input, mid, { 0, 0, sizeof(zero) }, e_rr);
+				}
+
+				return again.end(e_rr) && ok;
+			};
+
+			//Every frame in flight retires a few first, so the lists the device keeps them in have grown
+
+			c::Bool ok = true;
+
+			for(c::U64 i = 0; i < 2 * framesInFlight; ++i)
+				ok = ok && recordAgain() && dev.submit({ &again }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+			c::U64 allocated = 0, freed = 0;
+
+			for(c::U64 i = 0; i < 2 * framesInFlight; ++i) {
+
+				ok = ok && recordAgain();
+
+				const c::U64 before = c::Platform_getActiveAllocations(0);
+
+				ok = ok && dev.submit({ &again }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+				const c::U64 after = c::Platform_getActiveAllocations(0);
+
+				allocated += after > before ? after - before : 0;
+				freed += before > after ? before - after : 0;
+			}
+
+			c::Test_assert(t, "replayAgainRetired", ok && allocated == freed);
+		}
+	}
+
+	//A translation that a submit which may still run holds is never executed by another one: the backend translates
+	// another for that frame.
+	//A fresh recording copying 256 MiB keeps its first submit busy for a while; its last copy writes a marker into
+	// readback memory the device keeps mapped (what pullRegion's staging is made of).
+	//If the marker is still unwritten after the second submit returned, the first submit was running when the second one
+	// looked for a translation, so both must have translated.
+	//Otherwise the device finished in between, or the host doesn't see the marker, which decides nothing: no assert is
+	// counted, and the reason is printed.
+
+	if(framesInFlight > 1) {
+
+		const c::U64 busySize = 64 * c::MIBI;
+		const c::U32 done[4] = { 0x600DF00Du, 0x600DF00Du, 0x600DF00Du, 0x600DF00Du };
+
+		c::Buffer doneRef = c::Buffer_createRefConst(done, sizeof(done));
+
+		const c::EGraphicsResourceFlag readback =
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_CPUAllocatedBit | c::EGraphicsResourceFlag_CPUReadBit);
+
+		gfx::DeviceBuffer busySource, busyTarget, markerSource, marker;
+		gfx::CommandList busy;
+
+		if (
+			c::Test_assert(t, "replayBusySource", dev.createBuffer(
+				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Replay busy source", busySize, busySource,
+				nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayBusyTarget", dev.createBuffer(
+				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Replay busy target", busySize, busyTarget,
+				nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayBusyMarkerSource", dev.createBufferData(
+				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Replay busy marker source", &doneRef,
+				markerSource, nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayBusyMarker", dev.createBuffer(
+				c::EDeviceBufferUsage_None, readback, "Replay busy marker", sizeof(done), marker, nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayBusyList", dev.createCommandList(4 * c::KIBI, 16, 16, busy, replayable, e_rr))
+		) {
+
+			c::Bool ok = busy.begin(true, e_rr);
+
+			for(c::U32 i = 0; i < 4; ++i) {
+				gfx::CommandScope scope = busy.scope({}, i + 1, {}, e_rr);
+				ok = ok && scope.copyBuffer(busySource, busyTarget, { 0, 0, busySize }, e_rr);
+			}
+
+			{
+				gfx::CommandScope scope = busy.scope({}, 5, {}, e_rr);
+				ok = ok && scope.copyBuffer(markerSource, marker, { 0, 0, sizeof(done) }, e_rr);
+			}
+
+			ok = busy.end(e_rr) && ok;
+
+			//Nothing runs before the first submit, so the marker is cleared through the pointer it is read through
+
+			volatile c::U32 *markerWords = (volatile c::U32*) marker.data()->resource.mappedMemoryExt;
+
+			for(c::U32 i = 0; markerWords && i < 4; ++i)
+				markerWords[i] = 0;
+
+			misses = device->replayMisses;
+			uncached = device->replayUncacheable;
+
+			ok = ok && dev.submit({ &busy }, {}, 0, 0, e_rr) && dev.submit({ &busy }, {}, 0, 0, e_rr);
+
+			const c::Bool unwritten = ok && markerWords && markerWords[0] != done[0];
+
+			ok = ok && dev.wait(e_rr);
+			misses = device->replayMisses - misses;
+			uncached = device->replayUncacheable - uncached;
+
+			const c::Bool seen = markerWords && markerWords[0] == done[0];
+
+			c::Test_assert(t, "replayBusyRun", ok);
+
+			if(!keeps)
+				c::Test_assert(t, "replayBusyUncached", uncached == 2 && !misses);
+
+			else if(!seen)
+				c::Test_print(t, "The host can't read the busy replay's marker, which decides nothing");
+
+			else if(unwritten)
+				c::Test_assert(t, "replayBusyPending", misses == 2);
+
+			else c::Test_print(
+				t, "The device finished the busy replay before the next submit returned, which decides nothing"
+			);
+		}
+	}
+
+	//Submitted again before the earlier submits finished, twice round the frames in flight, each with its own upload
+
+	{
+		const c::U32 burst = (c::U32) (2 * framesInFlight);
+		ReplayPull pulls[2 * MAX_FRAMES_IN_FLIGHT] = {};
+		c::U32 sources[2 * MAX_FRAMES_IN_FLIGHT][16];
+		c::U32 *inputWords = (c::U32*) input.data()->cpuData.ptrNonConst;
+
+		hits = device->replayHits;
+		misses = device->replayMisses;
+		uncached = device->replayUncacheable;
+
+		c::Bool ok = true;
+
+		for(c::U32 n = 0; n < burst; ++n) {
+
+			for(c::U32 i = 0; i < 16; ++i)
+				sources[n][i] = inputWords[i] = (n + 1) * 0x1000000u + 0x4000u + i;
+
+			pulls[n].words = outputWords;
+
+			ok = ok &&
+				input.markDirty(0, 0, e_rr) &&
+				output.pullRegion(0, 0, Test_replayPullCallback, &pulls[n], e_rr) &&
+				dev.submit({ &replay }, {}, 0, 0, e_rr);
+		}
+
+		ok = ok && dev.wait(e_rr);
+
+		c::U32 matching = 0;
+
+		for(c::U32 n = 0; n < burst; ++n)
+			for(c::U32 i = 0; i < 16; ++i)
+				matching += pulls[n].calls == 1 && pulls[n].copy[i] == sources[n][(i + 8) % 16];
+
+		c::Test_assert(t, "replayBurst", ok && matching == 16 * burst);
+
+		hits = device->replayHits - hits;
+		misses = device->replayMisses - misses;
+		uncached = device->replayUncacheable - uncached;
+
+		c::Test_assert(t, "replayBurstCounted", hits + misses + uncached == burst && (
+			keeps ? !uncached && misses <= framesInFlight : uncached == burst
+		));
+	}
+
+	//Pipelines, push constants and descriptors inside a kept translation, and a list after it that binds its own on the
+	// same command buffer
+
+	OwnedSHFile writeFile(dev.alloc());
+
+	if(dev.hasBindlessTable() && loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", writeFile.list)) {
+
+		gfx::DeviceBuffer written, other;
+		Pipeline pipelineWrite;
+		PipelineLayout writeLayout;
+		gfx::CommandList dispatchList, plainList;
+
+		const c::EGraphicsResourceFlag writable =
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked);
+
+		if (
+			c::Test_assert(t, "replayWritten", dev.createBuffer(
+				c::EDeviceBufferUsage_None, writable, "Replay written", 64 * sizeof(c::U32), written, nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayOther", dev.createBuffer(
+				c::EDeviceBufferUsage_None, writable, "Replay other", 64 * sizeof(c::U32), other, nullptr, e_rr
+			)) &&
+			computePipelinePush(t, dev, writeFile.list, pipelineWrite, writeLayout) &&
+			c::Test_assert(t, "replayDispatchList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, dispatchList, replayable, e_rr
+			)) &&
+			c::Test_assert(t, "replayPlainList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, plainList, c::ECommandListFlags_AllowResize, e_rr
+			))
+		) {
+
+			const struct { gfx::CommandList *list; gfx::DeviceBuffer *target; c::U32 base; } lists[] = {
+				{ &dispatchList, &written, 0xABC00000u }, { &plainList, &other, 0xDEF00000u }
+			};
+
+			for (const auto &l : lists) {
+
+				const c::Transition targetWrite = {
+					.resource = l.target->handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+				};
+
+				c::U32 pushData[4] = { l.target->writeHandle(), l.base, 0, 0 };
+
+				c::Test_assert(t, "replayDispatchBegin", l.list->begin(true, e_rr));
+
+				{
+					CommandScope scope = l.list->scope({ targetWrite }, 1, {}, e_rr);
+					c::Test_assert(t, "replayDispatchScope", (c::Bool) scope);
+					c::Test_assert(t, "replayDispatchPipeline", scope.setComputePipeline(pipelineWrite, e_rr));
+					c::Test_assert(t, "replayDispatchPush", scope.setPushConstants(pushData, e_rr));
+					c::Test_assert(t, "replayDispatch", scope.dispatch1D(1, e_rr));
+					c::Test_assert(t, "replayDispatchScopeEnd", scope.end(e_rr));
+				}
+
+				c::Test_assert(t, "replayDispatchEnd", l.list->end(e_rr));
+			}
+
+			c::Test_assert(t, "replayDispatchCacheable", dispatchList.data()->cacheable);
+
+			const c::U32 *writtenWords = (const c::U32*) written.data()->cpuData.ptr;
+			const c::U32 *otherWords = (const c::U32*) other.data()->cpuData.ptr;
+
+			for(c::U32 n = 0; n < rounds; ++n) {
+
+				for(c::U32 i = 0; i < 64; ++i) {
+					written.data()->cpuData.ptrNonConst[i * sizeof(c::U32)] = 0xCC;
+					other.data()->cpuData.ptrNonConst[i * sizeof(c::U32)] = 0xCC;
+				}
+
+				c::U32 pulled = 0;
+
+				const c::Bool ok =
+					written.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr) &&
+					other.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr) &&
+					dev.submit({ &dispatchList, &plainList }, {}, 0, 0, e_rr) &&
+					dev.wait(e_rr);
+
+				c::U32 matching = 0;
+
+				for(c::U32 i = 0; i < 64; ++i)
+					matching += (writtenWords[i] == 0xABC00000u + i) + (otherWords[i] == 0xDEF00000u + i);
+
+				c::Test_assert(t, "replayDispatchRound", ok && pulled == 2 && matching == 128);
+			}
+		}
+	}
+
+	//A translation that binds the frame's globals (a layout with runtime globals) belongs to its frame in flight: run in
+	// another frame, it would read that frame's block, which an older submit filled.
+	//So each frame gets its own, and every submit's dispatch reads that submit's frame id and time.
+
+	OwnedSHFile globalsFile(dev.alloc());
+
+	if(dev.hasBindlessTable() && loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", globalsFile.list)) {
+
+		const c::U32 entryId = entry(t, dev, globalsFile.list, "main");
+		OwnedLayoutInfo layoutInfo(dev.alloc());
+		c::DescriptorBinding pushConstants{};
+		c::PipelineLayoutInfo globalsLayoutInfo{};
+		gfx::PipelineLayout globalsLayout;
+		Pipeline globalsPipeline;
+		gfx::DeviceBuffer globals;
+		gfx::CommandList globalsList;
+
+		const c::EGraphicsResourceFlag writable =
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked);
+
+		const c::Bool detected = entryId != c::U32_MAX && c::Test_assert(t, "replayGlobalsDetect", dev.detectLayout(
+			globalsFile.list, entryId, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
+			c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+		));
+
+		globalsLayoutInfo.bindings = dev.defaultDescLayout();
+		globalsLayoutInfo.pushDescriptors = dev.defaultCBufferLayout();
+		globalsLayoutInfo.pushConstants = pushConstants;
+
+		if (
+			detected &&
+			c::Test_assert(t, "replayGlobalsLayout", dev.createPipelineLayout(
+				globalsLayoutInfo, "Replay globals layout", globalsLayout, e_rr
+			)) &&
+			c::Test_assert(t, "replayGlobalsPipeline", dev.createComputePipeline(
+				globalsFile.list, "main", "Replay globals pipeline", globalsPipeline, {}, &globalsLayout, e_rr
+			)) &&
+			c::Test_assert(t, "replayGlobalsBuffer", dev.createBuffer(
+				c::EDeviceBufferUsage_None, writable, "Replay globals", 4 * sizeof(c::U32), globals, nullptr, e_rr
+			)) &&
+			c::Test_assert(t, "replayGlobalsList", dev.createCommandList(2 * c::KIBI, 16, 16, globalsList, replayable, e_rr))
+		) {
+
+			const c::Transition globalsWrite = {
+				.resource = globals.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+			};
+
+			const c::U32 pushData[4] = { globals.writeHandle(), 0, 0, 0 };
+
+			c::Test_assert(t, "replayGlobalsBegin", globalsList.begin(true, e_rr));
+
+			{
+				CommandScope scope = globalsList.scope({ globalsWrite }, 1, {}, e_rr);
+				c::Test_assert(t, "replayGlobalsScope", (c::Bool) scope);
+				c::Test_assert(t, "replayGlobalsBind", scope.setComputePipeline(globalsPipeline, e_rr));
+				c::Test_assert(t, "replayGlobalsPush", scope.setPushConstants(pushData, e_rr));
+				c::Test_assert(t, "replayGlobalsDispatch", scope.dispatch1D(1, e_rr));
+				c::Test_assert(t, "replayGlobalsScopeEnd", scope.end(e_rr));
+			}
+
+			c::Test_assert(t, "replayGlobalsEnd", globalsList.end(e_rr));
+
+			c::U32 *globalsWords = (c::U32*) globals.data()->cpuData.ptrNonConst;
+
+			hits = device->replayHits;
+			misses = device->replayMisses;
+			uncached = device->replayUncacheable;
+
+			for(c::U32 n = 0; n < rounds; ++n) {
+
+				for(c::U32 i = 0; i < 4; ++i)
+					globalsWords[i] = 0xCCCCCCCCu;
+
+				const c::F32 submitTime = 2.5f + (c::F32) n;
+				c::U32 pulled = 0;
+
+				const c::Bool ok =
+					globals.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr) &&
+					dev.submit({ &globalsList }, {}, 0.25f, submitTime, e_rr) &&
+					dev.wait(e_rr);
+
+				c::F32 seenTime = 0;
+
+				c::Buffer_memcpy(
+					c::Buffer_createRef(&seenTime, sizeof(c::F32)),
+					c::Buffer_createRefConst(&globalsWords[1], sizeof(c::U32))
+				);
+
+				c::Test_assert(t, "replayGlobalsRound", ok && pulled == 1 &&
+					globalsWords[0] == (c::U32) device->submitId && seenTime == submitTime
+				);
+			}
+
+			hits = device->replayHits - hits;
+			misses = device->replayMisses - misses;
+			uncached = device->replayUncacheable - uncached;
+
+			c::Test_assert(t, "replayGlobalsPerFrame", hits + misses + uncached == rounds && (
+				keeps ? !uncached && misses == framesInFlight && hits == rounds - framesInFlight : uncached == rounds
+			));
+		}
+	}
+
+	//Freed while its submit may still run: the list's references go to the frame in flight, and the kept translation
+	// is retired once unused, then freed after its frame's fence
+
+	{
+		gfx::CommandList freed;
+
+		if(c::Test_assert(t, "replayFreedList", dev.createCommandList(4 * c::KIBI, 16, 16, freed, replayable, e_rr))) {
+
+			c::Test_assert(t, "replayFreedBegin", freed.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = freed.scope({}, 1, {}, e_rr);
+				c::Test_assert(t, "replayFreedCopy", scope.copyBuffer(input, output, { 0, 0, sizeof(zero) }, e_rr));
+			}
+
+			c::Test_assert(t, "replayFreedEnd", freed.end(e_rr));
+			c::Test_assert(t, "replayFreedSubmit", dev.submit({ &freed }, {}, 0, 0, e_rr));
+		}
+	}
+
+	c::Bool emptied = true;
+
+	for(c::U64 i = 0; i < 80 + 2 * framesInFlight; ++i)
+		emptied &= dev.submit({ &emptyList }, {}, 0, 0, e_rr);
+
+	c::Test_assert(t, "replayFreedRetired", emptied && dev.wait(e_rr));
+
+	//And the list kept all along still replays right afterwards
+
+	replayRound("replayAfterRetire", 2 * rounds, false, true);
+
+	c::Test_assert(t, "replayValidationClean",
+		c::GraphicsInstance_getValidationErrors(instance) == errorsBefore &&
+		c::GraphicsInstance_getValidationWarnings(instance) == warningsBefore
+	);
 }
 
 // -- 30. Acceleration structures -------------------------------------------------
@@ -1417,7 +2275,9 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 
 	//Recording the updates and submitting is what runs the actual builds on the device
 
-	if(Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+	if(Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	))) {
 
 		Test_assert(t, "begin", commandList.begin(true, e_rr));
 

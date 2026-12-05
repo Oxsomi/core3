@@ -348,6 +348,12 @@ typedef struct GraphicsDevice {
 	U32 timingCursor;                                       //Transient: next slot while building; total slot count after
 	U32 timingSlots[MAX_FRAMES_IN_FLIGHT];                  //Query slots each frame in flight wrote, for the delayed read
 
+	//Replay (ECommandListFlags_Replayable), counted per submitted replayable list: a kept translation executed again
+	// (hit), a recording translated into a new kept one (miss), or one translated as without the flag because it can't
+	// be kept (CommandList::cacheable false, or a device with breadcrumbs, whose slots are claimed per submit).
+
+	U64 replayHits, replayMisses, replayUncacheable;
+
 	//Temporary for processing command list and to avoid allocations
 
 	ListSpinLockPtr currentLocks;
@@ -406,7 +412,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[40];
+	U8 padding[16];
 
 } GraphicsDevice;
 

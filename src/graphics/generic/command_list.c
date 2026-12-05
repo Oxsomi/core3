@@ -40,6 +40,7 @@
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
+#include "types/base/atomic.h"
 #include "graphics/generic/command_list_internal.h"
 
 TListImpl(CommandOpInfo);
@@ -166,6 +167,53 @@ clean:
 	return s_uccess;
 }
 
+//Recordings are numbered across every list of the process, see CommandList::recordId.
+
+static AtomicI64 CommandList_lastRecordId = { 0 };
+
+//Whether a backend may keep this recording's translation (ECommandListFlags_Replayable).
+//What one op translates to may not depend on the submit beyond the state of the resources it transitions, which the
+// replay handles.
+//So: no swapchain (its current image changes every frame), no timing (its queries and their slots are the submit's), no
+// images (their layouts would need a prologue of their own), and only ops whose translation is fixed by their payload and
+// the list's own earlier ops.
+//Ray tracing structure ops build and compact at submit, descriptor tables can be rewritten after recording, and draws
+// need render targets, so a recording with any of them is translated every submit.
+
+static Bool CommandList_isCacheable(const CommandList *commandList) {
+
+	if(!(commandList->flags & ECommandListFlags_Replayable))
+		return false;
+
+	if(commandList->activeSwapchains.length || commandList->timeScopes || commandList->timingSlotCount)
+		return false;
+
+	for(U64 i = 0; i < commandList->commandOps.length; ++i)
+		switch(commandList->commandOps.ptr[i].op) {
+
+			case ECommandOp_StartScope:
+			case ECommandOp_EndScope:
+			case ECommandOp_SetComputePipeline:
+			case ECommandOp_Dispatch:
+			case ECommandOp_DispatchIndirect:
+			case ECommandOp_CopyBuffer:
+			case ECommandOp_SetPushConstants:
+			case ECommandOp_AddMarkerDebugExt:
+			case ECommandOp_StartRegionDebugExt:
+			case ECommandOp_EndRegionDebugExt:
+				break;
+
+			default:
+				return false;
+		}
+
+	for(U64 i = 0; i < commandList->transitions.length; ++i)
+		if(commandList->transitions.ptr[i].resource->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+			return false;
+
+	return true;
+}
+
 Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -196,6 +244,8 @@ Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 			commandList, commandList->transitions.ptrNonConst[i].resource, alloc, e_rr
 		));
 
+	commandList->recordId = (U64) AtomicI64_inc(&CommandList_lastRecordId);
+	commandList->cacheable = CommandList_isCacheable(commandList);
 	commandList->state = ECommandListState_Closed;
 
 clean:
@@ -335,7 +385,7 @@ Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32
 
 	if(commandList->next + len > Buffer_length(commandList->data)) {
 
-		if(!commandList->allowResize)
+		if(!(commandList->flags & ECommandListFlags_AllowResize))
 			retError(clean, Error_outOfMemory(0, "CommandList_append() out of bounds"));
 
 		//Resize buffer to allow allocation
@@ -1090,7 +1140,7 @@ Bool GraphicsDeviceRef_createCommandList(
 	U64 commandListLen,
 	U64 estimatedCommandCount,
 	U64 estimatedResources,
-	Bool allowResize,
+	ECommandListFlags flags,
 	CommandListRef **commandListRef,
 	Error *e_rr
 ) {
@@ -1101,6 +1151,9 @@ Bool GraphicsDeviceRef_createCommandList(
 
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createCommandList()::deviceRef is required"));
+
+	if(flags & ~ECommandListFlags_All)
+		retError(clean, Error_invalidParameter(4, 0, "GraphicsDeviceRef_createCommandList()::flags has unknown bits"));
 
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
@@ -1118,7 +1171,7 @@ Bool GraphicsDeviceRef_createCommandList(
 
 	RefPtr_inc(deviceRef);
 	commandList->device = deviceRef;
-	commandList->allowResize = allowResize;
+	commandList->flags = flags;
 
 	goto success;
 

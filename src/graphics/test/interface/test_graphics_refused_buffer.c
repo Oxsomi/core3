@@ -28,6 +28,9 @@
 //That half runs on a device of its own, whose instance allocates through FailingAllocator; the suite's device is untouched.
 //GraphicsDevice/refusedReadback runs on that device too: a readback over a third of the largest buffer is refused, and the
 // device reads back what is queued after it.
+//GraphicsDevice/refusedReplay runs on that device too: a submit of a replayable list fails at each of its allocations in
+// turn, and leaves the state of the list's buffers as it was.
+//GraphicsDevice/refusedListFlags runs on the suite's device: a command list flag the device doesn't know is refused.
 
 #include "test_graphics_shared.h"
 #include "graphics/generic/instance.h"
@@ -271,7 +274,9 @@ static void TestGraphics_refusedReadback(Test *t, GraphicsDeviceRef *deviceRef) 
 	const EGraphicsResourceFlag flags = EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked;
 
 	if (
-		!Test_assert(t, "readbackList", GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, true, &list, &err)) ||
+		!Test_assert(t, "readbackList", GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, ECommandListFlags_AllowResize, &list, &err
+		)) ||
 		!Test_assert(t, "readbackListBegin", CommandListRef_begin(list, true, U64_MAX, &err)) ||
 		!Test_assert(t, "readbackListEnd", CommandListRef_end(list, &err)) ||
 		!Test_assert(t, "readbackSmall", GraphicsDeviceRef_createBuffer(
@@ -316,7 +321,235 @@ clean:
 	RefPtr_dec(&list);
 }
 
+//Records list as one copy of len bytes from src to dst
+
+static Bool TestGraphics_recordCopy(
+	CommandListRef *list, DeviceBufferRef *src, DeviceBufferRef *dst, U64 len, Error *e_rr
+) {
+	return
+		CommandListRef_begin(list, true, U64_MAX, e_rr) &&
+		CommandListRef_startScope(list, NULL, 1, NULL, ECommandScopeFlags_None, NULL, NULL, 0, e_rr) &&
+		CommandListRef_copyBuffer(list, src, dst, (CopyBufferRegion) { .length = len }, e_rr) &&
+		CommandListRef_endScope(list, e_rr) &&
+		CommandListRef_end(list, e_rr);
+}
+
+//Submits one recorded list without waiting for it
+
+static Bool TestGraphics_submitList(GraphicsDeviceRef *deviceRef, CommandListRef *list, Error *e_rr) {
+
+	CommandListRef *lists[1] = { list };
+	ListCommandListRef refs = (ListCommandListRef) { 0 };
+
+	return
+		ListCommandListRef_createRefConst(lists, 1, &refs, e_rr) &&
+		GraphicsDeviceRef_submitCommands(deviceRef, &refs, NULL, -1, 0, e_rr);
+}
+
+//GraphicsDevice/refusedReplay: a submit of a replayable list that fails at one of its allocations, whichever one, leaves
+// the device's state of the list's buffers as it was, and nothing that the next submits trip over.
+//Before each failing submit a plain list writes the replayable list's source without a wait, so that write may still run
+// when the failure happens; a plain list reading the source next has to be ordered after that write by the source's
+// state, which the validation layer checks under OXC3_TEST_VALIDATION=1.
+//The replayable list is recorded again before every failing submit, so each of them translates it anew.
+
+static void TestGraphics_refusedReplay(Test *t, FailingAllocator *failing, GraphicsDeviceRef *deviceRef) {
+
+	Test_setModule(t, "GraphicsDevice/refusedReplay");
+
+	const CharString name = CharString_createRefCStrConst("refusedReplay");
+	Error err = Error_none();
+
+	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const ECommandListFlags flags = (ECommandListFlags) (ECommandListFlags_AllowResize | ECommandListFlags_Replayable);
+	const U64 len = 16 * sizeof(U32);
+
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(device->instance);
+	const U64 errorsBefore = GraphicsInstance_getValidationErrors(instance);
+	const U64 warningsBefore = GraphicsInstance_getValidationWarnings(instance);
+
+	CommandListRef *replay = NULL;
+	CommandListRef *writer = NULL;
+	CommandListRef *reader = NULL;
+	DeviceBufferRef *seed = NULL;
+	DeviceBufferRef *source = NULL;
+	DeviceBufferRef *target = NULL;
+	U32 pulled = 0;
+
+	if (
+		!Test_assert(t, "replaySeed", GraphicsDeviceRef_createBuffer(
+			deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, NULL, &name, len, &seed, &err
+		)) ||
+		!Test_assert(t, "replaySource", GraphicsDeviceRef_createBuffer(
+			deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_None, NULL, &name, len, &source, &err
+		)) ||
+		!Test_assert(t, "replayTarget", GraphicsDeviceRef_createBuffer(
+			deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, NULL, &name, len, &target, &err
+		)) ||
+		!Test_assert(t, "replayList", GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, flags, &replay, &err)) ||
+		!Test_assert(t, "replayWriter", GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, ECommandListFlags_AllowResize, &writer, &err
+		)) ||
+		!Test_assert(t, "replayReader", GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, ECommandListFlags_AllowResize, &reader, &err
+		)) ||
+		!Test_assert(t, "replayWriterRecord", TestGraphics_recordCopy(writer, seed, source, len, &err)) ||
+		!Test_assert(t, "replayReaderRecord", TestGraphics_recordCopy(reader, source, target, len, &err))
+	)
+		goto clean;
+
+	U32 *seedWords = (U32*) DeviceBufferRef_ptr(seed)->cpuData.ptrNonConst;
+	const U32 *targetWords = (const U32*) DeviceBufferRef_ptr(target)->cpuData.ptr;
+	Bool swept = false;
+
+	for(U32 failAt = 1; failAt <= 512; ++failAt) {
+
+		//New words go through the seed into the source, by a write that isn't waited for
+
+		for(U32 i = 0; i < 16; ++i)
+			seedWords[i] = (failAt << 8) | i;
+
+		if (
+			!Test_assert(t, "replayRecord", TestGraphics_recordCopy(replay, source, target, len, &err)) ||
+			!Test_assert(t, "replayDirty", DeviceBufferRef_markDirty(seed, 0, 0, &err)) ||
+			!Test_assert(t, "replayWrite", TestGraphics_submitList(deviceRef, writer, &err))
+		)
+			break;
+
+		const U64 misses = device->replayMisses;
+
+		FailingAllocator_arm(failing, failAt);
+
+		const Bool submitted = TestGraphics_submitList(deviceRef, replay, &err);
+		const Bool hit = failing->hit;
+
+		FailingAllocator_arm(failing, 0);
+		err = Error_none();
+
+		//Fewer allocations than failAt: the sweep has covered every one and the submit translated it
+
+		if(!hit) {
+			swept = Test_assert(t, "replaySwept", submitted && (device->breadcrumbs || device->replayMisses == misses + 1));
+			break;
+		}
+
+		Test_assert(t, "replayRefused", !submitted);
+
+		//The reader copies what the writer put in the source, ordered after that write by the source's state
+
+		const U32 before = pulled;
+
+		Test_assert(t, "replayAfterPull", DeviceBufferRef_pullRegion(target, 0, 0, TestGraphics_countPull, &pulled, &err));
+		Test_assert(t, "replayAfterSubmit", TestGraphics_submitEmpty(deviceRef, reader, &err));
+		Test_assert(t, "replayAfterPulled", pulled == before + 1);
+
+		Bool copied = true;
+
+		for(U32 i = 0; i < 16; ++i)
+			copied = copied && targetWords[i] == ((failAt << 8) | i);
+
+		Test_assert(t, "replayAfterCopied", copied);
+		err = Error_none();
+	}
+
+	Test_assert(t, "replaySweepComplete", swept);
+
+	//Only counts under OXC3_TEST_VALIDATION=1; this device's instance is not the one the suite checks at its end
+
+	Test_assert(t, "replayValidationClean",
+		GraphicsInstance_getValidationErrors(instance) == errorsBefore &&
+		GraphicsInstance_getValidationWarnings(instance) == warningsBefore
+	);
+
+clean:
+
+	FailingAllocator_arm(failing, 0);
+	GraphicsDeviceRef_wait(deviceRef, NULL);
+	RefPtr_dec(&reader);
+	RefPtr_dec(&writer);
+	RefPtr_dec(&replay);
+	RefPtr_dec(&target);
+	RefPtr_dec(&source);
+	RefPtr_dec(&seed);
+}
+
+//GraphicsDevice/refusedListFlags: a command list keeps the ECommandListFlags it was created with, and a flag the device
+// doesn't know is refused before anything is created or referenced.
+//In C, since a C++ enum can't hold a value outside its enumerators' bits.
+
+static void TestGraphics_refusedListFlags(Test *t, GraphicsDeviceRef *deviceRef) {
+
+	Test_setModule(t, "GraphicsDevice/refusedListFlags");
+
+	Error err = Error_none();
+	const I64 before = AtomicI64_load(&deviceRef->refCount);
+
+	const ECommandListFlags known[4] = {
+		ECommandListFlags_None,
+		ECommandListFlags_AllowResize,
+		ECommandListFlags_Replayable,
+		ECommandListFlags_All
+	};
+
+	for(U64 i = 0; i < 4; ++i) {
+
+		CommandListRef *list = NULL;
+		err = Error_none();
+
+		const Bool created = GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, known[i], &list, &err);
+
+		Test_assert(t, "flagsCreated", created && list && !err.genericError);
+		Test_assert(t, "flagsKept", list && CommandListRef_ptr(list)->flags == known[i]);
+		Test_assert(t, "flagsNotRecorded", list && !CommandListRef_ptr(list)->recordId);
+
+		RefPtr_dec(&list);
+	}
+
+	{
+		CommandListRef *list = NULL;
+		Test_assert(t, "flagsNoErrorCreated", GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, ECommandListFlags_All, &list, NULL
+		) && list);
+		RefPtr_dec(&list);
+	}
+
+	//The first bit past the known ones, the known ones with it, and a far one
+
+	const ECommandListFlags unknown[3] = {
+		(ECommandListFlags) (ECommandListFlags_All + 1),
+		(ECommandListFlags) (ECommandListFlags_All | (ECommandListFlags_All + 1)),
+		(ECommandListFlags) (1 << 30)
+	};
+
+	for(U64 i = 0; i < 3; ++i) {
+
+		CommandListRef *list = NULL;
+		err = Error_none();
+
+		const Bool created = GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, unknown[i], &list, &err);
+
+		Test_assert(t, "flagsRefused", !created && !list);
+		Test_assert(t, "flagsInvalid", err.genericError == EGenericError_InvalidParameter && err.paramId == 4);
+
+		//An out of its own: if the row above created a list by mistake, its out would be refused for not being empty
+
+		CommandListRef *quiet = NULL;
+		err = Error_none();
+
+		Test_assert(t, "flagsNoErrorRefused", !GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, unknown[i], &quiet, NULL
+		) && !quiet);
+
+		RefPtr_dec(&list);
+		RefPtr_dec(&quiet);
+	}
+
+	Test_assert(t, "flagsReference", AtomicI64_load(&deviceRef->refCount) == before);
+}
+
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
+
+	TestGraphics_refusedListFlags(t, deviceRef);
 
 	Test_setModule(t, "GraphicsDevice/refusedBuffer");
 
@@ -358,6 +591,7 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 	TestGraphics_sweepCreate(t, &failing, failingDevice, false);
 	TestGraphics_sweepCreate(t, &failing, failingDevice, true);
 	TestGraphics_refusedReadback(t, failingDevice);
+	TestGraphics_refusedReplay(t, &failing, failingDevice);
 
 	RefPtr_dec(&failingDevice);
 	RefPtr_dec(&instanceRef);

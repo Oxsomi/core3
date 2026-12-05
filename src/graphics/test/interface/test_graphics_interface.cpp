@@ -554,6 +554,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulReservedSpace(t, deviceRef);
 	c::Test_graphicsBindfulPushClass(t, deviceRef);
 	c::Test_graphicsGpuExecute(t, deviceRef);
+	c::Test_graphicsReplay(t, deviceRef);
 	c::Test_graphicsBufferStream(t, deviceRef);
 	c::Test_graphicsAccelerationStructures(t, deviceRef);
 
@@ -1008,7 +1009,7 @@ static void Test_graphicsNullDevice(c::Test *t) {
 	));
 
 	Test_assert(t, "commandList", !c::GraphicsDeviceRef_createCommandList(
-		NULL, 2 * c::KIBI, 128, 64, true, &commandList, NULL
+		NULL, 2 * c::KIBI, 128, 64, c::ECommandListFlags_AllowResize, &commandList, NULL
 	));
 
 	//A rejection must not leave a half built object behind, since the caller has no way to free one.

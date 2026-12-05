@@ -138,6 +138,12 @@ namespace oxc {
 		#include "graphics/generic/depth_stencil.h"
 		#include "graphics/generic/sampler.h"
 
+		//ECommandListFlags is a bit set, but C++ ORs two enumerators into an int, which doesn't convert back to the enum.
+
+		[[nodiscard]] constexpr ECommandListFlags operator|(ECommandListFlags a, ECommandListFlags b) noexcept {
+			return (ECommandListFlags) ((U32) a | (U32) b);
+		}
+
 		//TODO:
 		// NOT included:
 		// descriptor_layout/heap/table, pipeline_layout, bindless_descriptor,
@@ -1739,19 +1745,18 @@ namespace oxc {
 
 			//---- factories (each adopts the C factory's reference)
 
-			//allowResize false pins the recording to bufferLen, which is what the fixed size tests need; the C
-			//API refuses a command that would grow past it instead of reallocating.
+			//flags (ECommandListFlags, combined with |) are fixed for the list's lifetime.
+			//Without AllowResize the recording is pinned to bufferLen, which is what the fixed size tests need: a command
+			// that would grow past it is refused instead of reallocating.
 
 			[[nodiscard]] c::Bool createCommandList(
-				c::U64 bufferLen, c::U64 estCommands, c::U64 estResources,
-				CommandList &result, BoolArg allowResize = true, c::Error *e_rr = nullptr
+				c::U64 bufferLen, c::U64 estCommands, c::U64 estResources, CommandList &result,
+				c::ECommandListFlags flags = c::ECommandListFlags_AllowResize, c::Error *e_rr = nullptr
 			) noexcept {
 
 				c::CommandListRef *raw = nullptr;
 
-				if(!c::GraphicsDeviceRef_createCommandList(
-					handle(), bufferLen, estCommands, estResources, allowResize, &raw, e_rr
-				))
+				if(!c::GraphicsDeviceRef_createCommandList(handle(), bufferLen, estCommands, estResources, flags, &raw, e_rr))
 					return false;
 
 				result = CommandList(RefPtr<c::CommandList>::adopt(raw));

@@ -366,10 +366,14 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "ommRqEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		Test_assert(t, "ommRqEmptyList", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "ommRqEmptyBegin", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "ommRqEmptyEnd", emptyList.end(e_rr)) &&
-		Test_assert(t, "ommRqBuildList", dev.createCommandList(16 * c::KIBI, 128, 64, buildList, true, e_rr)) &&
+		Test_assert(t, "ommRqBuildList", dev.createCommandList(
+			16 * c::KIBI, 128, 64, buildList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "ommRqBuildBegin", buildList.begin(true, e_rr))
 	))
 		return;
@@ -415,7 +419,9 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 		Test_assert(t, "ommRqPipeline", dev.createComputePipeline(
 			file.list, "main", "OMM ray query pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
-		Test_assert(t, "ommRqTraceList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		Test_assert(t, "ommRqTraceList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "ommRqBegin", commandList.begin(true, e_rr))
 	))
 		return;
@@ -470,7 +476,9 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 			file.list, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "OMM ray query raygen pipeline",
 			raygenPipeline, {}, 1, c::EPipelineRaytracingFlags_Default, &raygenLayout, e_rr
 		)) &&
-		Test_assert(t, "ommRqRaygenList", dev.createCommandList(4 * c::KIBI, 64, 16, raygenList, true, e_rr)) &&
+		Test_assert(t, "ommRqRaygenList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, raygenList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "ommRqRaygenBegin", raygenList.begin(true, e_rr))
 	))
 		return;

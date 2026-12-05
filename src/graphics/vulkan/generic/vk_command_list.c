@@ -101,6 +101,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 			GraphicsDevice_rebindDescriptors(device, temp->buffer);
 			temp->defaultDescriptorsBound = true;
+			temp->usesFrameData = true;        //The default sets carry the frame's globals
 
 			for(U8 i = 0; i < 3; ++i) {
 				temp->lastBoundTable[i] = NULL;
@@ -182,6 +183,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 		const U32 globalsSet = cbufferExt->setIds[0];
 
 		DeviceBuffer *frameData = DeviceBufferRef_ptr(device->frameData[device->fifId]);
+		temp->usesFrameData = true;
 
 		//Without VK_KHR_push_descriptor the device emulates it with one set per frame in flight, already
 		// written to that frame's globals buffer, so the emulated path binds it instead of pushing.

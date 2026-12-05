@@ -264,10 +264,14 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	if(!target || !TestShaders_graphicsPipeline(t, dev, &fileList, 0, 1, &flatInfo, flatPipeline))
 		return;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(8 * c::KIBI, 128, 32, commandList, true, e_rr)))
+	if(!Test_assert(t, "createList", dev.createCommandList(
+		8 * c::KIBI, 128, 32, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "createEmptyList", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));

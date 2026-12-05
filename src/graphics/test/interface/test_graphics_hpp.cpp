@@ -70,7 +70,9 @@ namespace {
 	static_assert(TABLE_SET<bool> && !TABLE_SET<c::Error*>);
 	static_assert(TABLE_ALLOC<bool> && !TABLE_ALLOC<c::Error*>);
 	static_assert(LIST_BEGIN<bool> && !LIST_BEGIN<c::Error*>);
-	static_assert(CREATE_LIST<bool> && !CREATE_LIST<c::Error*>);
+	static_assert(CREATE_LIST<c::ECommandListFlags> && !CREATE_LIST<bool> && !CREATE_LIST<c::Error*>);
+	static_assert(CREATE_LIST<decltype(c::ECommandListFlags_AllowResize | c::ECommandListFlags_Replayable)>);
+	static_assert((c::ECommandListFlags_AllowResize | c::ECommandListFlags_Replayable) == c::ECommandListFlags_All);
 	static_assert(CREATE_TLAS<bool> && !CREATE_TLAS<c::Error*>);
 	static_assert(CREATE_BITS<bool> && !CREATE_BITS<c::Error*>);
 }
@@ -164,7 +166,7 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 	//Scope local bindful state.
 
 	CommandList list;
-	(void) dev.createCommandList(2 * c::KIBI, 32, 16, list, true, e_rr);
+	(void) dev.createCommandList(2 * c::KIBI, 32, 16, list, c::ECommandListFlags_AllowResize, e_rr);
 
 	struct PushData { c::U32 scale, bias, xorMask, offset; };
 	const PushData constants{};

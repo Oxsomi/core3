@@ -51,7 +51,9 @@ namespace {
 
 		CommandList commandList;
 
-		if(!Test_assert(t, label, dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, &t->err)))
+		if(!Test_assert(t, label, dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, &t->err
+		)))
 			return CommandList();
 
 		if(!Test_assert(t, label, commandList.begin(true, &t->err)))
@@ -84,18 +86,20 @@ extern "C" void Test_graphicsCommandList(oxc::c::Test *t, oxc::c::GraphicsDevice
 	c::CommandListRef *raw = nullptr;
 
 	Test_assert(t, "createNullDevice", !c::GraphicsDeviceRef_createCommandList(
-		nullptr, 2 * c::KIBI, 128, 64, true, &raw, nullptr
+		nullptr, 2 * c::KIBI, 128, 64, c::ECommandListFlags_AllowResize, &raw, nullptr
 	));
 
 	Test_assert(t, "createNullOut", !c::GraphicsDeviceRef_createCommandList(
-		deviceRef, 2 * c::KIBI, 128, 64, true, nullptr, nullptr
+		deviceRef, 2 * c::KIBI, 128, 64, c::ECommandListFlags_AllowResize, nullptr, nullptr
 	));
 
 	Test_assert(t, "rejectedNothing", !raw);
 
 	CommandList commandList;
 
-	if(!Test_assert(t, "create", dev.createCommandList(2 * c::KIBI, 128, 64, commandList, true, e_rr)))
+	if(!Test_assert(t, "create", dev.createCommandList(
+		2 * c::KIBI, 128, 64, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "typeId", commandList.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_CommandList);
@@ -104,7 +108,8 @@ extern "C" void Test_graphicsCommandList(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	Test_assert(t, "device", listPtr->device == deviceRef);
 	Test_assert(t, "size", c::Buffer_length(listPtr->data) == 2 * c::KIBI);
-	Test_assert(t, "allowResize", listPtr->allowResize);
+	Test_assert(t, "flags", listPtr->flags == c::ECommandListFlags_AllowResize);
+	Test_assert(t, "notRecorded", !listPtr->recordId && !listPtr->cacheable);
 	Test_assert(t, "stateNew", listPtr->state == c::ECommandListState_New);
 	Test_assert(t, "noCommands", !listPtr->commandOps.length);
 	Test_assert(t, "noResources", !listPtr->resources.list.length);
@@ -437,13 +442,12 @@ extern "C" void Test_graphicsCommandValidation(oxc::c::Test *t, oxc::c::Graphics
 		Test_assert(t, "invalidAfterRegion", commandList.data()->state == c::ECommandListState_Invalid);
 	}
 
-	//allowResize decides whether the command buffer grows or the recording is refused once it's full.
+	//ECommandListFlags_AllowResize decides whether the command buffer grows or the recording is refused once it's full.
 	//setStencil writes exactly 16 bytes, so a 64 byte buffer takes four of them and refuses the fifth.
-	//Device::createCommandList pins allowResize to true, so these two go through the C factory and adopt the
-	// reference straight into the wrapper.
+	//These two go through the C factory and adopt the reference straight into the wrapper.
 
 	if(c::CommandListRef *raw = nullptr; Test_assert(t, "createFixed", c::GraphicsDeviceRef_createCommandList(
-		deviceRef, 64, 8, 4, false, &raw, e_rr
+		deviceRef, 64, 8, 4, c::ECommandListFlags_None, &raw, e_rr
 	))) {
 
 		CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };
@@ -466,7 +470,7 @@ extern "C" void Test_graphicsCommandValidation(oxc::c::Test *t, oxc::c::Graphics
 	}
 
 	if(c::CommandListRef *raw = nullptr; Test_assert(t, "createResizable", c::GraphicsDeviceRef_createCommandList(
-		deviceRef, 64, 8, 4, true, &raw, e_rr
+		deviceRef, 64, 8, 4, c::ECommandListFlags_AllowResize, &raw, e_rr
 	))) {
 
 		CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };

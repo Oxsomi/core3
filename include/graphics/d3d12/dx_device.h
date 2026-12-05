@@ -85,6 +85,41 @@ typedef struct DxCommandAllocator {
 TList(DxCommandAllocator);
 TListNamed(ID3D12Fence*, ListID3D12Fence);
 
+//A kept translation of a replayable recording (ECommandListFlags_Replayable, CommandList::cacheable): a direct command list
+// with an allocator of its own, translated once from a fresh DxCommandBufferState with every buffer of the list decayed (no
+// sync, no access), closed, and executed again by every submit that names the recording in an ExecuteCommandLists of its own.
+//Buffers decay at the end of every ExecuteCommandLists and are promoted by their first use in the next, which makes the
+// state earlier work left them in irrelevant at its start.
+//exits is the state each buffer it transitions is left in, written into the trackers after every execution, which leaves
+// them where a fresh translation would have.
+
+typedef struct DxReplayExit {
+	struct DxDeviceBuffer *buffer;
+	D3D12_BARRIER_SYNC sync;
+	D3D12_BARRIER_ACCESS access;
+} DxReplayExit;
+
+TList(DxReplayExit);
+
+typedef struct DxReplayBody {
+
+	const void *list;                    //The CommandList it translates; only compared, as the list may have been freed
+	U64 recordId;                        //CommandList::recordId it translates
+	U64 lastSubmitId;                    //The last submit that executed it
+
+	DxCommandBuffer *cmd;
+	ID3D12CommandAllocator *allocator;
+
+	U8 lastFifId;                        //Frame in flight of lastSubmitId
+	U8 fifId;                            //It binds this frame's globals, so only this frame replays it; U8_MAX for any frame
+	U8 padding[6];
+
+	ListDxReplayExit exits;
+
+} DxReplayBody;
+
+TList(DxReplayBody);
+
 typedef struct DxDescriptorHeapSingle {
 
 	ID3D12DescriptorHeap *heap;
@@ -208,6 +243,16 @@ typedef struct DxGraphicsDevice {
 	ListD3D12_BUFFER_BARRIER bufferTransitions;
 	ListD3D12_TEXTURE_BARRIER imageTransitions;
 
+	//Replay (ECommandListFlags_Replayable): the kept translations.
+	//A body that a newer recording or disuse retired waits in retiredBodies of the frame that last executed it, and is
+	// released once that frame's fence proves it done.
+	//replayEntry is temp storage: the trackers a translation into a body set aside.
+
+	ListDxReplayBody replayBodies;
+	ListDxReplayBody retiredBodies[MAX_FRAMES_IN_FLIGHT];
+	ListDxReplayExit replayEntry;
+	U64 padding2;
+
 	//Values of commitSemaphore, one per execute, so a submit split by a flush takes several.
 	//fenceId is the last value queued to signal; it only advances once the queue accepted the Signal, so a wait on it
 	// always ends.
@@ -294,7 +339,7 @@ typedef struct DxCommandBufferState {
 	U8 pushDescriptorCount;
 	U8 pushDescriptorsEmitted[2];                     //Per bind point: [0] = graphics, [1] = compute
 	Bool defaultDescriptorsBound;
-	U8 padding0;
+	Bool usesFrameData;                               //Bound the frame in flight's globals (frameData)
 
 	Descriptor pushDescriptors[OXC3_MAX_PUSH_DESCRIPTORS];
 

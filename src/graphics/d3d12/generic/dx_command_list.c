@@ -199,6 +199,7 @@ static void DxCommandBufferState_bindDescriptors(
 		if (!temp->defaultDescriptorsBound) {
 
 			temp->defaultDescriptorsBound = true;
+			temp->usesFrameData = true;        //The default bindings carry the frame's globals
 			GraphicsDevice_rebindDescriptors(device, buffer);
 
 			//The rebind switched the root signatures back to the defaults, so the custom path's trackers no
@@ -295,6 +296,8 @@ static void DxCommandBufferState_bindDescriptors(
 		// layout's own bind never runs for it and the root signature switch just dropped every argument.
 
 		if (PipelineLayout_hasRuntimeGlobals(layout)) {
+
+			temp->usesFrameData = true;
 
 			const DeviceBuffer *frameData = DeviceBufferRef_ptr(device->frameData[device->fifId]);
 			const D3D12_GPU_VIRTUAL_ADDRESS cbvLoc = frameData->resource.deviceAddress;

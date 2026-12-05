@@ -533,7 +533,9 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	)))
 		return;
 
-	if(!Test_assert(t, "allocListCreate", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "allocListCreate", dev.createCommandList(
+		2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	c::Transition transition{};

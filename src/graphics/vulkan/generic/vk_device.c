@@ -77,6 +77,9 @@ TList(VkExtensionProperties);
 TListImpl(VkDescriptorBufferInfo);
 TListImpl(VkDescriptorImageInfo);
 TListImpl(VkAccelerationStructureKHR);
+TListImpl(VkCommandBuffer);
+TListImpl(VkReplayExit);
+TListImpl(VkReplayBody);
 TListImpl(VkDescriptorTableRange);
 
 #define getVkFunctionDevice(label, function, result) {                                          \
@@ -979,6 +982,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	getVkFunctionDevice(clean, vkResetDescriptorPool, deviceExt->resetDescriptorPool);
 	getVkFunctionDevice(clean, vkAllocateDescriptorSets, deviceExt->allocateDescriptorSets);
 	getVkFunctionDevice(clean, vkFreeCommandBuffers, deviceExt->freeCommandBuffers);
+	getVkFunctionDevice(clean, vkCmdExecuteCommands, deviceExt->cmdExecuteCommands);
 	getVkFunctionDevice(clean, vkDestroyCommandPool, deviceExt->destroyCommandPool);
 	getVkFunctionDevice(clean, vkDestroySemaphore, deviceExt->destroySemaphore);
 	getVkFunctionDevice(clean, vkDestroyDescriptorSetLayout, deviceExt->destroyDescriptorSetLayout);
@@ -1561,6 +1565,11 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 			for(U64 j = 0; j < deviceExt->retiredSwapchains[i].length; ++j)
 				deviceExt->destroySwapchain(deviceExt->device, deviceExt->retiredSwapchains[i].ptr[j], NULL);
 
+		//Destroying the pool frees every replay body, kept or retired
+
+		if(deviceExt->replayPool)
+			deviceExt->destroyCommandPool(deviceExt->device, deviceExt->replayPool, NULL);
+
 		//Only set when push descriptors were emulated; destroying the pool frees the sets with it.
 
 		if(deviceExt->cbufferPool)
@@ -1604,7 +1613,14 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
 		ListVkAccelerationStructureKHR_free(&deviceExt->retiredAs[i], alloc);
 		ListVkSwapchainKHR_free(&deviceExt->retiredSwapchains[i], alloc);
+		ListVkCommandBuffer_free(&deviceExt->retiredBodies[i], alloc);
 	}
+
+	for(U64 i = 0; i < deviceExt->replayBodies.length; ++i)
+		ListVkReplayExit_free(&deviceExt->replayBodies.ptrNonConst[i].exits, alloc);
+
+	ListVkReplayBody_free(&deviceExt->replayBodies, alloc);
+	ListVkReplayExit_free(&deviceExt->replayEntry, alloc);
 
 	ListVkQueryPool_free(&deviceExt->compactionPools, alloc);
 	ListVkResult_free(&deviceExt->results, alloc);
@@ -2209,6 +2225,265 @@ void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, VkCommandBuffer co
 	}
 }
 
+//Replay (ECommandListFlags_Replayable)
+
+//Whether a submit that may still run holds the body.
+//Bodies are recorded without SIMULTANEOUS_USE, so one only goes into another primary once nothing pending holds it;
+// recording it there invalidates the earlier primary, which its frame resets before using again anyway.
+
+static Bool VkGraphicsDevice_isBodyPending(
+	const GraphicsDevice *device,
+	const VkGraphicsDevice *deviceExt,
+	const VkReplayBody *body
+) {
+
+	if(body->lastSubmitId == device->submitId)        //This submit's primary holds it already
+		return true;
+
+	//Its frame is this one, whose fence this submit waited for (or which had nothing pending); or a later submit reused its
+	// frame and waited for it then; or the submit is known to have completed; or its frame's fence was reset since.
+
+	if (
+		body->lastFifId == device->fifId ||
+		device->submitId - body->lastSubmitId >= device->framesInFlight ||
+		body->lastSubmitId <= device->completedSubmitId ||
+		!VkGraphicsDevice_isFencePending(deviceExt, body->lastFifId)
+	)
+		return false;
+
+	//Otherwise that fence still belongs to the body's submit
+
+	return deviceExt->waitForFences(deviceExt->device, 1, &deviceExt->commitFence[body->lastFifId], VK_TRUE, 0) != VK_SUCCESS;
+}
+
+//Moves the body to the retired list of the frame that last executed it, which frees it once that frame's fence came back
+
+static Bool VkGraphicsDevice_retireBody(VkGraphicsDevice *deviceExt, U64 i, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	VkReplayBody *body = &deviceExt->replayBodies.ptrNonConst[i];
+
+	gotoIfError3(clean, ListVkCommandBuffer_pushBack(&deviceExt->retiredBodies[body->lastFifId], body->cmd, alloc, e_rr));
+	ListVkReplayExit_free(&body->exits, alloc);
+	gotoIfError3(clean, ListVkReplayBody_erase(&deviceExt->replayBodies, i, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+//Executes the kept translation of a cacheable recording from the frame's primary, translating it into a new one first when
+// none that nothing pending holds exists for this recording (and frame, if it binds the frame's globals).
+
+static Bool VkGraphicsDevice_executeReplayable(
+	GraphicsDeviceRef *deviceRef,
+	CommandList *commandList,
+	VkCommandBufferState *state,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+
+	VkReplayBody fresh = (VkReplayBody) { 0 };
+	Bool setAside = false, installed = false;
+	U64 found = U64_MAX;
+
+	//A body of an earlier recording of this list, or of a freed list at its address, never matches again
+
+	for(U64 i = deviceExt->replayBodies.length; i > 0; --i) {
+
+		const VkReplayBody *body = &deviceExt->replayBodies.ptr[i - 1];
+
+		if(body->list == commandList && body->recordId != commandList->recordId)
+			gotoIfError3(clean, VkGraphicsDevice_retireBody(deviceExt, i - 1, alloc, e_rr));
+	}
+
+	for(U64 i = 0; i < deviceExt->replayBodies.length && found == U64_MAX; ++i) {
+
+		const VkReplayBody *body = &deviceExt->replayBodies.ptr[i];
+
+		if (
+			body->list == commandList && body->recordId == commandList->recordId &&
+			(body->fifId == U8_MAX || body->fifId == device->fifId) &&
+			!VkGraphicsDevice_isBodyPending(device, deviceExt, body)
+		)
+			found = i;
+	}
+
+	if(found != U64_MAX)
+		++device->replayHits;
+
+	else {
+
+		if(!deviceExt->replayPool) {
+
+			//Not TRANSIENT: bodies live as long as their recording is submitted
+
+			const VkCommandPoolCreateInfo poolInfo = (VkCommandPoolCreateInfo) {
+				.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+				.queueFamilyIndex = deviceExt->queues[EVkCommandQueue_Graphics].queueId
+			};
+
+			gotoIfError3(clean, checkVkError(
+				deviceExt->createCommandPool(deviceExt->device, &poolInfo, NULL, &deviceExt->replayPool), e_rr
+			));
+		}
+
+		const VkCommandBufferAllocateInfo bufferInfo = (VkCommandBufferAllocateInfo) {
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+			.commandPool = deviceExt->replayPool,
+			.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY,
+			.commandBufferCount = 1
+		};
+
+		gotoIfError3(clean, checkVkError(deviceExt->allocateCommandBuffers(deviceExt->device, &bufferInfo, &fresh.cmd), e_rr));
+
+		//Without ONE_TIME_SUBMIT, so it can be executed again once its submit completed; without SIMULTANEOUS_USE,
+		// since it is never executed while pending (isBodyPending). It begins no render pass and inherits nothing.
+
+		const VkCommandBufferInheritanceInfo inheritance = (VkCommandBufferInheritanceInfo) {
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO
+		};
+
+		const VkCommandBufferBeginInfo beginInfo = (VkCommandBufferBeginInfo) {
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+			.pInheritanceInfo = &inheritance
+		};
+
+		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->beginCommandBuffer(fresh.cmd, &beginInfo), e_rr));
+
+		//The body may not depend on what earlier work left its buffers in, since it runs again after other work: translate
+		// it from untracked buffers (no stage, no access), with their trackers set aside until it is done.
+
+		gotoIfError3(clean, ListVkReplayExit_clear(&deviceExt->replayEntry, e_rr));
+
+		for(U64 i = 0; i < commandList->resources.list.length; ++i) {
+
+			RefPtr *resource = commandList->resources.list.ptr[i];
+
+			if(resource->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+				continue;
+
+			VkDeviceBuffer *bufferExt = DeviceBuffer_ext(DeviceBufferRef_ptr(resource), Vk);
+
+			gotoIfError3(clean, ListVkReplayExit_pushBack(
+				&deviceExt->replayEntry,
+				(VkReplayExit) { .buffer = bufferExt, .stage = bufferExt->lastStage, .access = bufferExt->lastAccess },
+				alloc, e_rr
+			));
+		}
+
+		setAside = true;
+
+		for(U64 i = 0; i < deviceExt->replayEntry.length; ++i) {
+			deviceExt->replayEntry.ptr[i].buffer->lastStage = 0;
+			deviceExt->replayEntry.ptr[i].buffer->lastAccess = 0;
+		}
+
+		VkCommandBufferState bodyState = (VkCommandBufferState) { .buffer = fresh.cmd, .breadcrumbSlot = U32_MAX };
+		const U8 *ptr = commandList->data.ptr;
+
+		for (U64 j = 0; j < commandList->commandOps.length; ++j) {
+			CommandOpInfo info = commandList->commandOps.ptr[j];
+			(VK_WRAP_FUNC(CommandList_process))(commandList, deviceRef, info.op, ptr, &bodyState);
+			ptr += info.opSize;
+		}
+
+		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->endCommandBuffer(fresh.cmd), e_rr));
+
+		//What the body leaves each buffer it transitions in; a buffer it never transitioned is still untracked
+
+		for(U64 i = 0; i < deviceExt->replayEntry.length; ++i) {
+
+			VkDeviceBuffer *bufferExt = deviceExt->replayEntry.ptr[i].buffer;
+
+			if(bufferExt->lastStage || bufferExt->lastAccess)
+				gotoIfError3(clean, ListVkReplayExit_pushBack(
+					&fresh.exits,
+					(VkReplayExit) { .buffer = bufferExt, .stage = bufferExt->lastStage, .access = bufferExt->lastAccess },
+					alloc, e_rr
+				));
+		}
+
+		fresh.list = commandList;
+		fresh.recordId = commandList->recordId;
+		fresh.fifId = (U8) (bodyState.usesFrameData ? device->fifId : U8_MAX);
+
+		gotoIfError3(clean, ListVkReplayBody_pushBack(&deviceExt->replayBodies, fresh, alloc, e_rr));
+		installed = true;
+		found = deviceExt->replayBodies.length - 1;
+
+		//The buffers it didn't transition get their own state back; the others get the exits below like at every replay
+
+		for(U64 i = 0; i < deviceExt->replayEntry.length; ++i) {
+
+			const VkReplayExit entry = deviceExt->replayEntry.ptr[i];
+
+			if(!entry.buffer->lastStage && !entry.buffer->lastAccess) {
+				entry.buffer->lastStage = (VkPipelineStageFlagBits2) entry.stage;
+				entry.buffer->lastAccess = (VkAccessFlagBits2) entry.access;
+			}
+		}
+
+		++device->replayMisses;
+	}
+
+	VkReplayBody *body = &deviceExt->replayBodies.ptrNonConst[found];
+
+	//One global barrier: its first scope is every earlier command on the queue, earlier submits included, so whatever
+	// touched the body's buffers before (uploads, pulls, other lists, the last step) is done and visible when it starts.
+
+	const VkMemoryBarrier2 global = (VkMemoryBarrier2) {
+		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+		.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+		.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
+	};
+
+	const VkDependencyInfo dependency = (VkDependencyInfo) {
+		.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+		.memoryBarrierCount = 1,
+		.pMemoryBarriers = &global
+	};
+
+	deviceExt->cmdPipelineBarrier2(state->buffer, &dependency);
+	deviceExt->cmdExecuteCommands(state->buffer, 1, &body->cmd);
+	VkCommandBufferState_forgetBound(state);
+
+	for(U64 i = 0; i < body->exits.length; ++i) {
+		body->exits.ptr[i].buffer->lastStage = (VkPipelineStageFlagBits2) body->exits.ptr[i].stage;
+		body->exits.ptr[i].buffer->lastAccess = (VkAccessFlagBits2) body->exits.ptr[i].access;
+	}
+
+	body->lastSubmitId = device->submitId;
+	body->lastFifId = device->fifId;
+
+clean:
+
+	//Nothing of a body that didn't make it into the cache ran or stays: the trackers go back to what they were
+
+	if(!installed) {
+
+		if(setAside)
+			for(U64 i = 0; i < deviceExt->replayEntry.length; ++i) {
+				const VkReplayExit entry = deviceExt->replayEntry.ptr[i];
+				entry.buffer->lastStage = (VkPipelineStageFlagBits2) entry.stage;
+				entry.buffer->lastAccess = (VkAccessFlagBits2) entry.access;
+			}
+
+		if(fresh.cmd)
+			deviceExt->freeCommandBuffers(deviceExt->device, deviceExt->replayPool, 1, &fresh.cmd);
+
+		ListVkReplayExit_free(&fresh.exits, alloc);
+	}
+
+	return s_uccess;
+}
+
 Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -2309,6 +2584,20 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			deviceExt->destroySwapchain(deviceExt->device, retiredChains->ptr[i], NULL);
 
 		gotoIfError3(clean, ListVkSwapchainKHR_clear(retiredChains, e_rr));
+	}
+
+	//Whatever this frame last ran is done now, its fence came back above or had nothing pending: the replay bodies
+	// retired from it can go.
+
+	ListVkCommandBuffer *retiredBodies = &deviceExt->retiredBodies[device->fifId];
+
+	if(retiredBodies->length) {
+
+		deviceExt->freeCommandBuffers(
+			deviceExt->device, deviceExt->replayPool, (U32) retiredBodies->length, retiredBodies->ptr
+		);
+
+		gotoIfError3(clean, ListVkCommandBuffer_clear(retiredBodies, e_rr));
 	}
 
 	//An emulated push descriptor set lives exactly as long as the frame that recorded it, and the fence above
@@ -2674,6 +2963,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//Descriptors bind lazily at the first work op that needs them (bindful), so a purely bindful frame
 		// never pays for the default set setup.
 
+		//Bodies kept for recordings that weren't submitted for a while are retired; a freed list's never come back
+
+		for(U64 i = deviceExt->replayBodies.length; i > 0; --i)
+			if(device->submitId - deviceExt->replayBodies.ptr[i - 1].lastSubmitId > VK_REPLAY_MAX_IDLE_SUBMITS)
+				gotoIfError3(clean, VkGraphicsDevice_retireBody(deviceExt, i - 1, alloc, e_rr));
+
 		//Record commands
 
 		for (U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
@@ -2681,6 +2976,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			state.scopeCounter = 0;
 			state.breadcrumbSlot = U32_MAX;
 			CommandList *commandList = CommandListRef_ptr(commandLists->ptr[i]);
+
+			//A cacheable recording executes its kept translation.
+			//Breadcrumbs claim their slots per submit, so a device with them translates every list, as it does a
+			// replayable recording that can't be kept.
+
+			if(commandList->cacheable && !device->breadcrumbs) {
+				gotoIfError3(clean, VkGraphicsDevice_executeReplayable(deviceRef, commandList, &state, e_rr));
+				continue;
+			}
+
+			device->replayUncacheable += !!(commandList->flags & ECommandListFlags_Replayable);
+
 			const U8 *ptr = commandList->data.ptr;
 
 			for (U64 j = 0; j < commandList->commandOps.length; ++j) {
@@ -2997,6 +3304,34 @@ clean:
 	return s_uccess;
 }
 
+void VkCommandBufferState_forgetBound(VkCommandBufferState *commandBuffer) {
+
+	//The emitted state trackers reset and the next work op's lazy bind re-emits whatever was last bound (default or
+	// custom), rather than eagerly binding defaults the remaining commands might never use.
+
+	commandBuffer->defaultDescriptorsBound = false;
+
+	for(U8 bindfulI = 0; bindfulI < 3; ++bindfulI) {
+		commandBuffer->lastBoundTable[bindfulI] = NULL;
+		commandBuffer->lastBoundLayout[bindfulI] = VK_NULL_HANDLE;
+		commandBuffer->lastPushLayout[bindfulI] = VK_NULL_HANDLE;
+		commandBuffer->pushConstantsEmitted[bindfulI] = false;
+		commandBuffer->lastPushDescLayout[bindfulI] = VK_NULL_HANDLE;
+		commandBuffer->pushDescriptorsEmitted[bindfulI] = false;
+	}
+
+	//Reset temporary variables to avoid invalid caching behavior
+
+	for (U64 i = 0; i < EPipelineType_Count; ++i)
+		commandBuffer->pipelines[i] = NULL;
+
+	commandBuffer->boundScissor = (VkRect2D) { 0 };
+	commandBuffer->boundViewport = (VkViewport) { 0 };
+	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
+	commandBuffer->stencilRef = 0;
+	commandBuffer->blendConstants = F32x4_zero();
+}
+
 Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *commandBuffer, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -3073,31 +3408,9 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 		deviceExt, deviceExt->beginCommandBuffer(commandBuffer->buffer, &beginInfo), e_rr
 	));
 
-	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
-	// lazy bind re-emits whatever was last bound (default or custom), rather than eagerly binding defaults
-	// the remaining commands might never use.
+	//The fresh buffer has no descriptor state
 
-	commandBuffer->defaultDescriptorsBound = false;
-
-	for(U8 bindfulI = 0; bindfulI < 3; ++bindfulI) {
-		commandBuffer->lastBoundTable[bindfulI] = NULL;
-		commandBuffer->lastBoundLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->lastPushLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->pushConstantsEmitted[bindfulI] = false;
-		commandBuffer->lastPushDescLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->pushDescriptorsEmitted[bindfulI] = false;
-	}
-
-	//Reset temporary variables to avoid invalid caching behavior
-
-	for (U64 i = 0; i < EPipelineType_Count; ++i)
-		commandBuffer->pipelines[i] = NULL;
-
-	commandBuffer->boundScissor = (VkRect2D) { 0 };
-	commandBuffer->boundViewport = (VkViewport) { 0 };
-	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
-	commandBuffer->stencilRef = 0;
-	commandBuffer->blendConstants = F32x4_zero();
+	VkCommandBufferState_forgetBound(commandBuffer);
 
 clean:
 	return s_uccess;
