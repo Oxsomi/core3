@@ -25,6 +25,12 @@
 
 void Test_string(Test *test);
 void Test_stringOps(Test *test);   //CharString beyond number conversion
+void Test_stringSplitAll(Test *test);   //CharString split / splitString tables, cases and failure paths
+void Test_stringFindAll(Test *test);   //CharString_findAll / CharString_findAllString
+void Test_stringReplaceString(Test *test);  //CharString_replaceString / CharString_replaceAllString
+void Test_listCharStringConcat(Test *test);   //ListCharString_concat/concatString/combine/move
+void Test_typeIdStrings(Test *test);   //TypeId <-> CharString names and parse
+void Test_stringFormat(Test *test); //CharString_format / appendFormat
 void Test_containerBuffer(Test *test);
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative
 void Test_list(Test *test);
