@@ -200,6 +200,14 @@ namespace oxc {
 			c::Buffer_sha256Fallback(self, output);
 		}
 
+		void sha512(c::U64 output[8]) const noexcept {
+			c::Buffer_sha512(self, output);
+		}
+
+		void sha384(c::U64 output[6]) const noexcept {
+			c::Buffer_sha384(self, output);
+		}
+
 		[[nodiscard]] c::Bool csprng() const noexcept {
 			return c::Buffer_csprng(self);
 		}
