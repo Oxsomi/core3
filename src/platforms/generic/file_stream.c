@@ -74,6 +74,27 @@ static void FileStream_close(OxStream *stream, const Allocator *alloc) {
 	RefPtr_dec(&((FileStream*)stream)->handle);
 }
 
+impl Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity);
+
+Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity) {
+
+	const OxStream *s = RefPtr_data(stream, OxStream);
+
+	if(!identity || !s || s->close != FileStream_close)
+		return false;
+
+	const FileHandle *handle = RefPtr_data(RefPtr_data(stream, FileStream)->handle, FileHandle);
+
+	//A handle that was never assigned, or one that is not open (ext NULL), refuses too: an unguarded
+	//delegate would fstat(0) on Unix and report whatever stdin is (the generic layer reads ext NULL as "not open",
+	//the same way FileHandleRef_write and FileHandleRef_read do)
+
+	if(!handle || !handle->ext)
+		return false;
+
+	return FileHandle_identityPhysical(handle, identity);
+}
+
 RefPtrType FileStream_makeType(const Allocator *alloc) {
 	return Stream_inheritType(alloc, sizeof(FileStream) - sizeof(OxStream));
 }

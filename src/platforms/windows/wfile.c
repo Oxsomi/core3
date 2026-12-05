@@ -374,6 +374,34 @@ clean:
 	return s_uccess;
 }
 
+Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity) {
+
+	BY_HANDLE_FILE_INFORMATION info;
+	FILE_BASIC_INFO basic;
+
+	if (
+		!GetFileInformationByHandle((HANDLE) handle->ext, &info) ||
+		!GetFileInformationByHandleEx((HANDLE) handle->ext, FileBasicInfo, &basic, sizeof(basic)) ||
+		!(info.nFileIndexHigh | info.nFileIndexLow) || !basic.ChangeTime.QuadPart
+	)
+		return false;
+
+	const FILETIME change = (FILETIME) { basic.ChangeTime.LowPart, (DWORD) basic.ChangeTime.HighPart };
+	identity->bytes = ((U64) info.nFileSizeHigh << 32) | info.nFileSizeLow;
+	identity->device = info.dwVolumeSerialNumber;
+	identity->file = ((U64) info.nFileIndexHigh << 32) | info.nFileIndexLow;
+	identity->modified = Ns_fromFileTime(info.ftLastWriteTime);
+	identity->changed = Ns_fromFileTime(change);
+	//Remote shares can report NTFS for the server. A local volume has a volume GUID path;
+	//a network handle cannot supply one. Request only its length, without allocating a path.
+	WCHAR fs[32] = { 0 };
+	const Bool local = GetFinalPathNameByHandleW((HANDLE) handle->ext, NULL, 0, FILE_NAME_OPENED | VOLUME_NAME_GUID) != 0;
+	identity->strongChange = local && GetVolumeInformationByHandleW(
+		(HANDLE) handle->ext, NULL, 0, NULL, NULL, NULL, fs, sizeof(fs) / sizeof(*fs)
+	) && (!lstrcmpiW(fs, L"NTFS") || !lstrcmpiW(fs, L"ReFS"));
+	return true;
+}
+
 Bool FileHandle_writePhysical(FileHandle *handle, U64 offset, U64 length, const Buffer *buf, Error *e_rr) {
 
 	Bool s_uccess = true;

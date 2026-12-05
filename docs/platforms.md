@@ -53,6 +53,12 @@ everywhere, `FileHandle::open` and `FileStream::open` included, so a missing fil
 to wait out another process holding the file; `U64_MAX` retries a file that never appears forever. Between tries it
 sleeps a quarter of the timeout plus a nanosecond, at most a second (`File_retryPause`).
 
+An open file stream exposes its identity with `FileStream_identity`: bytes, device and file index of the open
+regular file, modified and changed times in nanoseconds since the Unix epoch, and `strongChange`, true only on
+filesystems that track changes finely on the open object (the ext family with non-zero fractional ctime, XFS, Btrfs,
+tmpfs, APFS; local NTFS/ReFS on Windows). The identity follows the open file, not the path: later
+replacements of the path do not change it.
+
 In CMake, a section is added with `add_virtual_files(TARGET t NAME section ROOT folder SELF dir)`, a dependency on
 another target's sections with `add_virtual_dependencies`, and both are applied by `apply_dependencies`.
 Dependencies may not overlap: two dependencies that both include a third cannot be combined.
