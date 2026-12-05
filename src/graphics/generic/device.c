@@ -3104,6 +3104,38 @@ U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage m
 	return (U64) AtomicI64_store(&device->logFolded[slot], 0);
 }
 
+Bool GraphicsDevice_replayKeeps(GraphicsDevice *device, const CommandList *commandList) {
+
+	if(!(commandList->flags & ECommandListFlags_Replayable))
+		return false;
+
+	const C8 *blocker = commandList->replayBlocker;
+
+	//A kept translation's scopes take one breadcrumb slot each, from where the frame's claims are; without room for all of
+	// them it would be kept without some, so it is translated as usual (claiming what is left)
+
+	if (
+		!blocker && device->breadcrumbs &&
+		device->breadcrumbScopes[device->fifId].length + commandList->activeScopes.list.length > GRAPHICS_BREADCRUMBS
+	)
+		blocker = "more scopes than breadcrumb slots left in the frame";
+
+	if(!blocker)
+		return true;
+
+	++device->replayUncacheable;
+
+	const U64 refused = GraphicsDevice_logThrottled(device, EGraphicsDeviceMessage_ReplayRefused, 1 * SECOND);
+
+	if(refused)
+		Log_performanceLnx(
+			"Replayable command list translated at every submit, since its translation can't be kept: %s "
+			"(%"PRIu64" since the last report, %"PRIu64" in total)", blocker, refused, device->replayUncacheable
+		);
+
+	return false;
+}
+
 //midSubmit is the flush that splits a submit still being recorded: submitId already counts that submit, so it is
 // not complete, and its frame in flight (fifId) keeps what it holds until the submit's own fence proves it done.
 

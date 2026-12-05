@@ -171,47 +171,121 @@ clean:
 
 static AtomicI64 CommandList_lastRecordId = { 0 };
 
-//Whether a backend may keep this recording's translation (ECommandListFlags_Replayable).
-//What one op translates to may not depend on the submit beyond the state of the resources it transitions, which the
-// replay handles.
-//So: no swapchain (its current image changes every frame), no timing (its queries and their slots are the submit's), no
-// images (their layouts would need a prologue of their own), and only ops whose translation is fixed by their payload and
-// the list's own earlier ops.
-//Ray tracing structure ops build and compact at submit, descriptor tables can be rewritten after recording, and draws
-// need render targets, so a recording with any of them is translated every submit.
+//What keeps a backend from keeping this recording's translation (ECommandListFlags_Replayable), NULL when nothing does.
+//A kept translation is made once per frame in flight and swapchain image, against the state each resource is in at its
+// first use, so an op may only depend on the submit through those.
+//Ray tracing doesn't: structures build and compact at submit, the barrier of a structure depends on whether it was built
+// by then, and D3D12 writes indirect ray arguments into a buffer of the submit's own.
+//Push descriptors and a rotated image copy take descriptor slots out of pools the frame resets (Vulkan without
+// VK_KHR_push_descriptor, D3D12's transient ring).
 
-static Bool CommandList_isCacheable(const CommandList *commandList) {
+//A recording names a swapchain through any op (a render target, a clear, a copy, a transition), so its swapchains are
+// the ones among its resources; activeSwapchains only has the render targets.
 
-	if(!(commandList->flags & ECommandListFlags_Replayable))
-		return false;
+static Bool CommandList_isSwapchain(const RefPtr *resource) {
+	return resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_Swapchain;
+}
 
-	if(commandList->activeSwapchains.length || commandList->timeScopes || commandList->timingSlotCount)
-		return false;
+static const C8 *CommandList_replayBlocker(const CommandList *commandList) {
 
-	for(U64 i = 0; i < commandList->commandOps.length; ++i)
-		switch(commandList->commandOps.ptr[i].op) {
+	U64 swapchains = 0;
 
-			case ECommandOp_StartScope:
-			case ECommandOp_EndScope:
-			case ECommandOp_SetComputePipeline:
-			case ECommandOp_Dispatch:
-			case ECommandOp_DispatchIndirect:
-			case ECommandOp_CopyBuffer:
-			case ECommandOp_SetPushConstants:
-			case ECommandOp_AddMarkerDebugExt:
-			case ECommandOp_StartRegionDebugExt:
-			case ECommandOp_EndRegionDebugExt:
+	for(U64 i = 0; i < commandList->resources.list.length; ++i)
+		swapchains += CommandList_isSwapchain(commandList->resources.list.ptr[i]);
+
+	if(swapchains > 8)
+		return "more than 8 swapchains";
+
+	const U8 *ptr = commandList->data.ptr;
+
+	for(U64 i = 0; i < commandList->commandOps.length; ++i) {
+
+		const CommandOpInfo info = commandList->commandOps.ptr[i];
+		const U8 *data = ptr;
+		ptr += info.opSize;
+
+		switch(info.op) {
+
+			case ECommandOp_DispatchRaysExt: return "DispatchRaysExt";
+			case ECommandOp_DispatchRaysIndirect: return "DispatchRaysIndirect";
+			case ECommandOp_SetRaytracingPipelineExt: return "SetRaytracingPipelineExt";
+			case ECommandOp_UpdateBLASExt: return "UpdateBLASExt";
+			case ECommandOp_CompactBLASExt: return "CompactBLASExt";
+			case ECommandOp_UpdateTLASExt: return "UpdateTLASExt";
+			case ECommandOp_UpdateOmmExt: return "UpdateOmmExt";
+			case ECommandOp_SetPushDescriptors: return "SetPushDescriptors";
+
+			case ECommandOp_CopyImage: {
+
+				const CopyImageCmd *copy = (const CopyImageCmd*) data;
+				const CopyImageRegion *regions = (const CopyImageRegion*) (data + sizeof(CopyImageCmd));
+
+				for(U32 j = 0; j < copy->regionCount; ++j)
+					if(regions[j].outputRotation)
+						return "CopyImage with a rotated region";
+
 				break;
+			}
 
 			default:
-				return false;
+				break;
 		}
+	}
 
-	for(U64 i = 0; i < commandList->transitions.length; ++i)
-		if(commandList->transitions.ptr[i].resource->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
-			return false;
+	for(U64 i = 0; i < commandList->transitions.length; ++i) {
 
-	return true;
+		const TypeId typeId = commandList->transitions.ptr[i].resource->refPtrType->typeId;
+
+		if (
+			typeId == (TypeId) EGraphicsTypeId_BLASExt || typeId == (TypeId) EGraphicsTypeId_TLASExt ||
+			typeId == (TypeId) EGraphicsTypeId_OpacityMicromapExt
+		)
+			return "an acceleration structure transition";
+	}
+
+	return NULL;
+}
+
+UnifiedTexture *TextureRef_getUnifiedTextureIntern(TextureRef *tex, DeviceResourceVersion *version);
+
+U64 CommandList_replayImageKey(const CommandList *commandList) {
+
+	U64 key = 0;
+	U8 shift = 0;
+
+	for(U64 i = 0; i < commandList->resources.list.length && shift < 64; ++i) {
+
+		RefPtr *resource = commandList->resources.list.ptr[i];
+
+		if(!CommandList_isSwapchain(resource))
+			continue;
+
+		key |= (U64) TextureRef_getUnifiedTextureIntern(resource, NULL)->currentImageId << shift;
+		shift += 8;
+	}
+
+	return key;
+}
+
+U64 CommandList_replayStamp(const CommandList *commandList) {
+
+	//versionId and writeId only grow, and the newest write of any of the tables is the newest of them all, so a resize
+	// or a write always grows the stamp
+
+	U64 stamp = 0, newestWrite = 0;
+
+	for(U64 i = 0; i < commandList->resources.list.length; ++i) {
+
+		RefPtr *resource = commandList->resources.list.ptr[i];
+
+		if(CommandList_isSwapchain(resource))
+			stamp += SwapchainRef_ptr(resource)->versionId;
+
+		else if(resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorTable)
+			newestWrite = U64_max(newestWrite, DescriptorTableRef_ptr(resource)->writeId);
+	}
+
+	return stamp + newestWrite;
 }
 
 Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
@@ -245,7 +319,9 @@ Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 		));
 
 	commandList->recordId = (U64) AtomicI64_inc(&CommandList_lastRecordId);
-	commandList->cacheable = CommandList_isCacheable(commandList);
+	commandList->replayBlocker =
+		commandList->flags & ECommandListFlags_Replayable ? CommandList_replayBlocker(commandList) : NULL;
+
 	commandList->state = ECommandListState_Closed;
 
 clean:

@@ -167,7 +167,12 @@ typedef struct DescriptorTable {
 
 	HashSetDescriptorTableResourceRef resources;     //All resources that are bound by the table
 	ListDescriptorTableBinding bindings;
-	U8 padding1[56];
+
+	//Stamped by every write (set or unset) from a process wide counter, so a newer write has a higher one: a kept
+	// translation of a command list that names the table is made again after it (CommandList_replayStamp).
+
+	U64 writeId;
+	U8 padding1[48];
 
 	SpinLock lock;                                   //To access resources
 

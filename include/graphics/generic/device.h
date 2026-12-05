@@ -45,6 +45,7 @@ typedef RefPtr DescriptorLayoutRef;
 typedef RefPtr PipelineLayoutRef;
 typedef RefPtr DescriptorHeapRef;
 typedef RefPtr DescriptorTableRef;
+typedef struct CommandList CommandList;
 typedef enum EGfxBinaryType EGfxBinaryType;
 
 typedef struct CBufferData {        //TODO: Replace this entirely when we can.
@@ -143,10 +144,15 @@ typedef enum EGraphicsDeviceMessage {
 
 	EGraphicsDeviceMessage_OverBudget           = 1 << 5,
 
+	//A Replayable command list was translated as without the flag, because something in its recording or the device
+	// keeps it from being kept (CommandList::replayBlocker, breadcrumb slots); see GraphicsDevice_replayKeeps.
+
+	EGraphicsDeviceMessage_ReplayRefused        = 1 << 6,
+
 	//How many distinct messages the enum carries, which is what the per message throttle state is sized by.
 	//A count rather than another bit, so it names a size and never a message.
 
-	EGraphicsDeviceMessage_Bits                 = 6
+	EGraphicsDeviceMessage_Bits                 = 7
 
 } EGraphicsDeviceMessage;
 
@@ -348,9 +354,9 @@ typedef struct GraphicsDevice {
 	U32 timingCursor;                                       //Transient: next slot while building; total slot count after
 	U32 timingSlots[MAX_FRAMES_IN_FLIGHT];                  //Query slots each frame in flight wrote, for the delayed read
 
-	//Replay (ECommandListFlags_Replayable), counted per submitted replayable list: a kept translation executed again
+	//Replay (ECommandListFlags_Replayable), counted per submitted Replayable list: a kept translation executed again
 	// (hit), a recording translated into a new kept one (miss), or one translated as without the flag because it can't
-	// be kept (CommandList::cacheable false, or a device with breadcrumbs, whose slots are claimed per submit).
+	// be kept, which is the count GraphicsDevice_replayKeeps reports with its warning.
 
 	U64 replayHits, replayMisses, replayUncacheable;
 
@@ -660,6 +666,14 @@ Bool GraphicsDevice_clearInFlight(GraphicsDevice *device, U8 fifId, Error *e_rr)
 // is a tolerance a log can afford and a lock here would not be worth.
 
 U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage message, Ns interval);
+
+//Whether the backend keeps the translation of this Replayable list's recording, for a submit that names it.
+//When it can't (CommandList::replayBlocker, or breadcrumbs: more scopes than slots left in the frame) the list counts in
+// replayUncacheable and a performance warning naming what prevented it goes out at most once a second, with how many
+// refusals it covers.
+//False for a list without the flag, which counts nothing.
+
+Bool GraphicsDevice_replayKeeps(GraphicsDevice *device, const CommandList *commandList);
 
 //Create the pullRegion readback buffers ahead of time, sized for sizePerFrame bytes of pulls per frame.
 //The readback memory is otherwise created at the first pull, which on D3D12 can bring in a whole new memory

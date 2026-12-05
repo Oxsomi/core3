@@ -42,14 +42,10 @@ THashSet(CommandScope);                                //Keyed on scopeId
 
 //Fixed at creation (GraphicsDeviceRef_createCommandList); a list has no setter for them.
 //AllowResize: the command buffer grows when a command doesn't fit; without it the command is refused.
-//Replayable: the backend may keep the translation of a recording and submit it again for as long as the recording is
-// unchanged, instead of translating every op at every submit.
-//A replayed translation assumes nothing about the state its resources are in when it starts (Vulkan puts one global
-// barrier before it; D3D12 starts it in its own ExecuteCommandLists) and leaves each resource it transitions in that
-// resource's last state in the recording, the same as a fresh translation would.
-//Recordings it can't keep are translated every submit as without the flag (CommandList::cacheable says which).
-//Everything a recording names is held by the list, so what a kept translation refers to lives as long as it can be
-// replayed; per submit values reach the GPU through buffer contents only.
+//Replayable: the backend keeps the translation of a recording and submits it again for as long as the recording is
+// unchanged, instead of translating every op at every submit (docs/graphics_api.md, "Replayable command lists").
+//A recording it can't keep (CommandList::replayBlocker, or a frame without a breadcrumb slot left for each of its scopes)
+// is translated every submit, which GraphicsDevice_replayKeeps reports with a rate limited performance warning.
 
 typedef enum ECommandListFlags {
 	ECommandListFlags_None        = 0,
@@ -75,7 +71,7 @@ typedef struct CommandList {
 	//Neither set erases: a recording only inserts and clear empties both, so the order submit walks
 	// activeScopes.list in, against the command ops, is never disturbed.
 
-	U8 padding0[4];
+	ECommandListFlags flags;
 	ECommandListState state;
 
 	SpinLock lock;                                     //Begin locks this, end unlocks this.
@@ -159,17 +155,15 @@ typedef struct CommandList {
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
 
-	//Replay (ECommandListFlags_Replayable).
-	//recordId names the current recording, set by every CommandListRef_end from a process wide counter, so a translation
-	// kept for an earlier recording, or for a freed list at the same address, never matches it.
-	//cacheable is set by the same end when the list is replayable and the recording holds only what a kept translation
-	// can replay: compute work, buffer copies, push constants and debug markers, buffers as the only transitioned
-	// resources, no swapchains and no timing.
+	//Replay (ECommandListFlags_Replayable), both set by every CommandListRef_end.
+	//recordId names the current recording, from a process wide counter, so a translation kept for an earlier recording,
+	// or for a freed list at the same address, never matches it.
+	//replayBlocker names what keeps a Replayable recording from being kept (an op or a resource kind), NULL when it can be
+	// kept and for a list without the flag.
 
 	U64 recordId;
-	ECommandListFlags flags;
-	Bool cacheable;
-	U8 padding5[43];
+	const C8 *replayBlocker;
+	U8 padding5[40];
 
 } CommandList;
 
@@ -191,6 +185,15 @@ Bool GraphicsDeviceRef_createCommandList(
 	CommandListRef **commandList,
 	Error *e_rr
 );
+
+//What a kept translation of the recording depends on beyond the recording itself (backends, at submit).
+//The image key is the current image of each swapchain the recording names through any op, 8 bits each in the order of
+// its resources, so each image gets a translation of its own (more than 8 swapchains is a replayBlocker).
+//The stamp grows when one of those swapchains is resized or one of the descriptor tables the recording names is written
+// (DescriptorTable::writeId), either of which a translation made before can't follow.
+
+U64 CommandList_replayImageKey(const CommandList *commandList);
+U64 CommandList_replayStamp(const CommandList *commandList);
 
 #ifdef __cplusplus
 	}

@@ -93,37 +93,84 @@ TList(VkQueryPool);
 TList(VkAccelerationStructureKHR);
 TList(VkCommandBuffer);
 
-//A kept translation of a replayable recording (ECommandListFlags_Replayable, CommandList::cacheable): a secondary command
-// buffer translated once, from a fresh VkCommandBufferState and with every buffer of the list untracked (no stage, no
-// access), and the state each buffer it transitions is left in.
-//A submit executes it behind one global barrier, which makes the state its buffers are in at its start irrelevant, then
-// writes the exits into the buffers' trackers, which leaves them where a fresh translation would have.
+typedef struct VkDeviceBuffer VkDeviceBuffer;
 
-typedef struct VkReplayExit {
-	struct VkDeviceBuffer *buffer;
-	VkPipelineStageFlags2 stage;
-	VkAccessFlags2 access;
-} VkReplayExit;
+//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a primary command buffer translated once for
+// one frame in flight, swapchain image key and breadcrumb claim position, and submitted again by every later submit of
+// the recording in that frame.
+//states holds each resource the recording transitions, with the state of its first use (entry), which the translation
+// starts from, and of its last (exit), which it leaves the resource in. A submit transitions every one of them to its
+// entry at the end of the command buffer before the kept one, and sets their trackers to the exits after it.
+//saved is only used while translating: the tracker the first use found, which it gets back once the translation is done.
 
-TList(VkReplayExit);
+typedef struct VkReplayState {
 
-typedef struct VkReplayBody {
+	union {
+		VkDeviceBuffer *buffer;
+		VkUnifiedTexture *image;
+	};
 
-	const void *list;                //The CommandList it translates; only compared, as the list may have been freed
-	U64 recordId;                    //CommandList::recordId it translates
-	U64 lastSubmitId;                //The last submit that executed it
+	VkPipelineStageFlagBits2 entryStage, exitStage, savedStage;
+	VkAccessFlagBits2 entryAccess, exitAccess, savedAccess;
+	VkImageLayout entryLayout, exitLayout, savedLayout;
+
+	VkImageSubresourceRange range;        //Images only, what the entry transition covers
+
+	Bool isImage;
+	U8 padding[7];
+
+} VkReplayState;
+
+TList(VkReplayState);
+
+typedef struct VkReplayKept {
+
+	const void *list;                  //The CommandList it translates; only compared, as the list may have been freed
+	U64 recordId;                      //CommandList::recordId it translates
+	U64 imageKey, stamp;               //CommandList_replayImageKey and CommandList_replayStamp it was translated for
+	U64 lastSubmitId;                  //The last submit that executed it
 
 	VkCommandBuffer cmd;
 
-	U8 lastFifId;                    //Frame in flight of lastSubmitId
-	U8 fifId;                        //It binds this frame's globals, so only this frame replays it; U8_MAX for any frame
-	U8 padding[6];
+	//The query slots its timed scopes and timing regions write, its own rather than the frame's, reset at its start.
+	//NULL when it writes none or the device has no timestamps.
 
-	ListVkReplayExit exits;
+	VkQueryPool timestamps;
+	U32 timestampCount;                //Slots it writes, in the order GraphicsDevice_buildTimings numbers the list's
 
-} VkReplayBody;
+	U8 fifId;                          //The frame in flight it runs in
+	U8 padding[3];
 
-TList(VkReplayBody);
+	//Breadcrumbs (GraphicsDevice::breadcrumbs): its scopes' slots are baked in, from the frame's claim position at its
+	// start (breadcrumbBase, so part of the key), and a replay claims breadcrumbScopes (scope ids, in order) there again.
+
+	U32 breadcrumbBase;
+	U32 padding2;
+	ListU32 breadcrumbScopes;
+
+	ListVkReplayState states;
+
+} VkReplayKept;
+
+TList(VkReplayKept);
+
+//What a retired kept translation still holds until the frame that last ran it is done
+
+typedef struct VkReplayRetired {
+	VkCommandBuffer cmd;
+	VkQueryPool timestamps;
+} VkReplayRetired;
+
+TList(VkReplayRetired);
+
+//The slots of a frame's timing (GraphicsDevice_buildTimings) that a kept translation wrote into its own pool
+
+typedef struct VkReplayTiming {
+	VkQueryPool pool;
+	U32 base, count;
+} VkReplayTiming;
+
+TList(VkReplayTiming);
 
 //How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
 
@@ -205,17 +252,20 @@ typedef struct VkGraphicsDevice {
 
 	ListVkSwapchainKHR retiredSwapchains[MAX_FRAMES_IN_FLIGHT];
 
-	//Replay (ECommandListFlags_Replayable): the kept translations and the pool their secondaries come from (made at the
+	//Replay (ECommandListFlags_Replayable): the kept translations and the pool their command buffers come from (made at the
 	// first).
-	//A body that a newer recording or disuse retired waits in retiredBodies of the frame that last executed it, and is
-	// freed once that frame's fence proves it done.
-	//replayEntry is temp storage: the trackers a translation into a body set aside.
+	//A kept translation that a newer recording, a stamp or disuse retired waits in replayRetired of its frame in flight,
+	// and is freed once that frame's fence came back and its timestamps were read; replayTimings is what that read takes
+	// from the kept translations the frame ran.
+	//A frame that runs kept translations is split around them: frameSegments are the frame's command buffers after its
+	// first (from the frame's own pool, reset with it), submitBuffers the frame's and the kept ones in submit order.
 
 	VkCommandPool replayPool;
-	ListVkReplayBody replayBodies;
-	ListVkCommandBuffer retiredBodies[MAX_FRAMES_IN_FLIGHT];
-	ListVkReplayExit replayEntry;
-	U64 padding7;
+	ListVkReplayKept replayKept;
+	ListVkReplayRetired replayRetired[MAX_FRAMES_IN_FLIGHT];
+	ListVkReplayTiming replayTimings[MAX_FRAMES_IN_FLIGHT];
+	ListVkCommandBuffer frameSegments[MAX_FRAMES_IN_FLIGHT];
+	ListVkCommandBuffer submitBuffers;
 
 	U32 timestampCapacity[MAX_FRAMES_IN_FLIGHT];
 	F32 timestampPeriod;
@@ -365,7 +415,6 @@ typedef struct VkGraphicsDevice {
 	PFN_vkCreateDescriptorPool createDescriptorPool;
 	PFN_vkAllocateDescriptorSets allocateDescriptorSets;
 	PFN_vkFreeCommandBuffers freeCommandBuffers;
-	PFN_vkCmdExecuteCommands cmdExecuteCommands;
 	PFN_vkDestroyCommandPool destroyCommandPool;
 	PFN_vkDestroySemaphore destroySemaphore;
 	PFN_vkDestroyDescriptorSetLayout destroyDescriptorSetLayout;
@@ -505,12 +554,19 @@ typedef struct VkCommandBufferState {
 
 	U32 scopeCounter;
 	U8 curScopeFlags;                                  //ECommandScopeInternalFlags of the open scope, StartScope -> EndScope
-	Bool usesFrameData;                                //Bound the frame in flight's globals (frameData, cbufferSets)
+	Bool replayFailed;                                 //A step of the kept translation failed (printed), so it isn't kept
 	U8 padding5[2];
 	U32 breadcrumbSlot;                                //Of the open scope, U32_MAX without one
 	U32 padding6;
 
 	VkCommandBuffer buffer;
+
+	//Set while translating a kept translation (VkReplayKept): the first transition of each resource is taken as its entry
+	// state (VkCommandBufferState_takeReplayEntry) rather than emitted, and timestamps go to replayTimestamps.
+
+	ListVkReplayState *replayStates;
+	VkQueryPool replayTimestamps;
+	U32 replayTimestampCount, replayCursor;
 
 	SetPrimitiveBuffersCmd boundBuffers, tempBoundBuffers;
 
@@ -569,10 +625,26 @@ Bool VkGraphicsDevice_findAllMemory(VkGraphicsDevice *deviceExt, Error *e_rr);
 
 Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *commandBuffer, Error *e_rr);
 
-//Forgets what the state says is bound, so the next work op binds again: for a fresh command buffer, and after
-// vkCmdExecuteCommands, which leaves the primary's bound state undefined.
+//Forgets what the state says is bound, so the next work op binds again: for a fresh command buffer.
 
 void VkCommandBufferState_forgetBound(VkCommandBufferState *commandBuffer);
+
+//While a kept translation is translated (replayStates set): takes the transition of resource (a VkUnifiedTexture if
+// isImage, else a VkDeviceBuffer) as its entry state if it is the first of that resource, writing it into the tracker
+// without a barrier; *taken says whether it was. Otherwise the caller transitions as usual.
+
+Bool VkCommandBufferState_takeReplayEntry(
+	VkCommandBufferState *temp,
+	void *resource,
+	Bool isImage,
+	VkPipelineStageFlags2 stage,
+	VkAccessFlags2 access,
+	VkImageLayout layout,
+	const VkImageSubresourceRange *range,
+	Bool *taken,
+	const Allocator *alloc,
+	Error *e_rr
+);
 
 //Has the device commit a new allocation now, as D3D12 does when it creates a heap: Vulkan commits memory on the first
 // submit that references it, which put the cost of a big resize into its first frame (340 ms for 1.1 GB at 4K on an

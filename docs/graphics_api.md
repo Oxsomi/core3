@@ -725,25 +725,19 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
 ));
 ```
 
-In C++ (graphics.hpp) the flags combine with `|` as well, which gives an `ECommandListFlags` again:
-
-```cpp
-dev.createCommandList(64 * c::KIBI, 256, 64, list, c::ECommandListFlags_AllowResize | c::ECommandListFlags_Replayable, e_rr)
-```
-
-- A kept translation assumes nothing about the state its resources are in when it starts. On Vulkan it is a secondary command buffer, translated once from a fresh command buffer state with its buffers untracked, executed behind one global memory barrier (all earlier work on the queue done and visible), after which each buffer it transitioned is set to its last state in the recording, exactly what a fresh translation leaves. So uploads before it, pulls after it and other lists around it see the same ordering as without the flag.
-- On D3D12 a kept translation is a direct command list with an allocator of its own, translated once with its buffers decayed (no sync, no access) and executed in an ExecuteCommandLists of its own: what the submit recorded before it is executed first, and the frame's list goes on after it. Buffers decay at the end of every ExecuteCommandLists and are promoted by their first use, so it needs no barrier at its start; afterwards each buffer it transitioned is set to its last state in the recording, as on Vulkan. A replayed list adds two ExecuteCommandLists calls to the submit.
-- Only what the recording names reaches a kept translation, and the list holds all of it. Values that change per submit have to reach the GPU through buffer contents (an argument buffer that is uploaded or written to mapped memory), never through push constants, dispatch sizes or a different resource: those are frozen with the recording. Recording again (`CommandListRef_begin` .. `CommandListRef_end`) makes a new recording; the old translation is retired, and freed once the last submit that ran it completed. A translation no submit used for 64 submits is retired the same way, which is what frees the translation of a list that was freed.
-- A translation that binds the frame in flight's globals (default layout pipelines, or a layout with runtime globals) is kept per frame in flight. A translation that a submit which may still run holds is never executed again, not even by the same submit when a list is in it twice; the submit gets a translation of its own.
-- A recording is kept only when it holds compute work, buffer copies, push constants, debug markers and buffer transitions; `CommandList::cacheable` says whether it is. Swapchains, images, timing, draws, descriptor tables and ray tracing structure ops make it translate every submit as without the flag, as does a device with breadcrumbs.
-- `GraphicsDevice::replayHits`, `replayMisses` and `replayUncacheable` count, per submitted replayable list, a kept translation executed again, a recording translated into a new kept one, and one translated without being kept.
+- A kept translation is a primary command buffer on Vulkan and a direct command list on D3D12, one per frame in flight, per swapchain image the recording uses (the image every swapchain in it acquired for the submit) and per breadcrumb claim position (below).
+- It is translated once against fixed entry states: the state each resource (buffer or image) is in at its first use in the recording. At every submit the frame's command buffer before it ends with the transitions from the tracked states to those entry states; then the kept translation runs, and every resource it uses is tracked in the state of its last use. The frame goes on in the next command buffer, and all of them go into the submit's one `vkQueueSubmit` or `ExecuteCommandLists`, in order. So uploads before it, pulls after it and the lists around it see the same ordering as without the flag.
+- Only what the recording names reaches a kept translation. Values that change per submit have to reach the GPU through buffer contents, never through push constants, dispatch sizes or a different resource: those are frozen with the recording. Recording again, resizing a swapchain it uses or writing a descriptor table it binds retires its translations; so do 64 submits without it, which is what frees the translations of a list that was freed. A step that fails while a kept translation is made (printed, as without the flag) fails that submit instead of being left out of every later one.
+- With breadcrumbs, a kept translation has the slots of its scopes baked in, from the frame's claim position where it starts, so that position is part of what it is kept for (in a steady frame it is the same every submit). Running it again claims the same scopes in the same slots, so a device loss names them as without the flag. A frame that doesn't have a slot left for each of its scopes translates it as without the flag.
+- What can't be kept is translated every submit, as without the flag, with a performance warning at most once a second naming why (`CommandList::replayBlocker`, or no breadcrumb slots left): ray tracing ops and acceleration structure transitions, push descriptors, a rotated `CopyImage` and more than 8 swapchains in one recording.
+- `GraphicsDevice::replayHits`, `replayMisses` and `replayUncacheable` count, per submitted replayable list, a kept translation run again, a recording translated into a new kept one, and one translated without being kept.
 
 ### Properties
 
 - device; owning device.
 - state; if the command list has been opened before and if it's open or closed right now.
 - flags; ECommandListFlags, fixed at creation: AllowResize lets the command buffer grow when it runs out of memory (without it the command that doesn't fit is refused), Replayable lets the backend keep its translation (see "Replayable command lists").
-- recordId, cacheable; which recording the list holds (unique in the process) and whether a backend may keep its translation.
+- recordId, replayBlocker; which recording the list holds (unique in the process) and, for a Replayable list, what keeps the backend from keeping its translation (NULL when nothing does).
 - resources; which resources are in use by the command list (a `HashSetRefPtr`).
 - data; The current recorded commands.
 - commandOps; The opcodes for which commands are recorded.

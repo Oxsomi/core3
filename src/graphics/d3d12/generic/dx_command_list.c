@@ -199,7 +199,6 @@ static void DxCommandBufferState_bindDescriptors(
 		if (!temp->defaultDescriptorsBound) {
 
 			temp->defaultDescriptorsBound = true;
-			temp->usesFrameData = true;        //The default bindings carry the frame's globals
 			GraphicsDevice_rebindDescriptors(device, buffer);
 
 			//The rebind switched the root signatures back to the defaults, so the custom path's trackers no
@@ -296,8 +295,6 @@ static void DxCommandBufferState_bindDescriptors(
 		// layout's own bind never runs for it and the root signature switch just dropped every argument.
 
 		if (PipelineLayout_hasRuntimeGlobals(layout)) {
-
-			temp->usesFrameData = true;
 
 			const DeviceBuffer *frameData = DeviceBufferRef_ptr(device->frameData[device->fifId]);
 			const D3D12_GPU_VIRTUAL_ADDRESS cbvLoc = frameData->resource.deviceAddress;
@@ -614,12 +611,26 @@ static D3D12_BARRIER_SYNC DxBarrierSync_fromMask(U32 stageMask) {
 
 //Writes one timestamp to the frame's query heap at the current cursor when timing is active, then advances it.
 //The cursor advances even where the heap is absent, so it stays in lockstep with GraphicsDevice_buildTimings.
+//A kept translation (DxReplayKept) writes into its own heap instead, from its slot 0, since it runs again in frames
+// whose slot numbering before it differs.
 
-static void dxTimestampWrite(DxGraphicsDevice *deviceExt, U8 fifId, DxCommandBuffer *buffer) {
+static void dxTimestampWrite(DxGraphicsDevice *deviceExt, DxCommandBufferState *temp, U8 fifId) {
+
+	if (temp->replayStates) {
+
+		if(temp->replayTimestamps && temp->replayCursor < temp->replayTimestampCount)
+			temp->buffer->lpVtbl->EndQuery(
+				temp->buffer, temp->replayTimestamps, D3D12_QUERY_TYPE_TIMESTAMP, temp->replayCursor
+			);
+
+		++temp->replayCursor;
+		++deviceExt->timestampCursor;
+		return;
+	}
 
 	if(deviceExt->timestampHeap[fifId] && deviceExt->timestampCursor < deviceExt->timestampCapacity[fifId])
-		buffer->lpVtbl->EndQuery(
-			buffer, deviceExt->timestampHeap[fifId], D3D12_QUERY_TYPE_TIMESTAMP, deviceExt->timestampCursor
+		temp->buffer->lpVtbl->EndQuery(
+			temp->buffer, deviceExt->timestampHeap[fifId], D3D12_QUERY_TYPE_TIMESTAMP, deviceExt->timestampCursor
 		);
 
 	++deviceExt->timestampCursor;
@@ -1991,7 +2002,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			}
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_Timed))
-				dxTimestampWrite(deviceExt, device->fifId, buffer);
+				dxTimestampWrite(deviceExt, temp, device->fifId);
 
 			temp->breadcrumbSlot = GraphicsDevice_claimBreadcrumb(device, scope.scopeId);
 			DxGraphicsDevice_breadcrumb(
@@ -2172,30 +2183,49 @@ void DX_WRAP_FUNC(CommandList_process)(
 					if(isDepthStencil && unif.depthFormat >= EDepthStencilFormat_StencilStart)
 						++range.NumPlanes;
 
-					gotoIfError3(nextTransition, DxUnifiedTexture_transition(
+					//A kept translation starts from the state of each resource's first use, which the submit moves it to
 
-						imageExt,
-						pipelineStage,
-						access,
-						layout,
-						&range,
+					Bool taken = false;
 
-						&deviceExt->imageTransitions,
-						&dep[0], alloc, e_rr
-					));
+					if(temp->replayStates)
+						gotoIfError3(nextTransition, DxCommandBufferState_takeReplayEntry(
+							temp, imageExt, true, pipelineStage, access, layout, &range, &taken, alloc, e_rr
+						));
+
+					if(!taken)
+						gotoIfError3(nextTransition, DxUnifiedTexture_transition(
+
+							imageExt,
+							pipelineStage,
+							access,
+							layout,
+							&range,
+
+							&deviceExt->imageTransitions,
+							&dep[0], alloc, e_rr
+						));
 				}
 
 				else {
 
 					DeviceBuffer *devBuffer = DeviceBufferRef_ptr(transition.resource);
+					DxDeviceBuffer *bufferExt = DeviceBuffer_ext(devBuffer, Dx);
+					Bool taken = false;
 
-					gotoIfError3(nextTransition, DxDeviceBuffer_transition(
-						DeviceBuffer_ext(devBuffer, Dx),
-						pipelineStage,
-						access,
-						&deviceExt->bufferTransitions,
-						&dep[1], alloc, e_rr
-					));
+					if(temp->replayStates)
+						gotoIfError3(nextTransition, DxCommandBufferState_takeReplayEntry(
+							temp, bufferExt, false, pipelineStage, access, D3D12_BARRIER_LAYOUT_UNDEFINED, NULL, &taken,
+							alloc, e_rr
+						));
+
+					if(!taken)
+						gotoIfError3(nextTransition, DxDeviceBuffer_transition(
+							bufferExt,
+							pipelineStage,
+							access,
+							&deviceExt->bufferTransitions,
+							&dep[1], alloc, e_rr
+						));
 				}
 
 			nextTransition:
@@ -2277,7 +2307,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 		case ECommandOp_StartTimingRegion:
 		case ECommandOp_EndTimingRegion:
 		case ECommandOp_InsertTiming:
-			dxTimestampWrite(deviceExt, device->fifId, buffer);
+			dxTimestampWrite(deviceExt, temp, device->fifId);
 			break;
 
 		//The end timestamp and end debug region of a scope; the barriers ran at StartScope.
@@ -2288,7 +2318,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				buffer->lpVtbl->SetPredication(buffer, NULL, 0, D3D12_PREDICATION_OP_EQUAL_ZERO);
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_Timed))
-				dxTimestampWrite(deviceExt, device->fifId, buffer);
+				dxTimestampWrite(deviceExt, temp, device->fifId);
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_DebugRegion))
 				buffer->lpVtbl->EndEvent(buffer);
@@ -2306,4 +2336,9 @@ void DX_WRAP_FUNC(CommandList_process)(
 			Log_errorLnx("Unsupported command issued.");
 			break;
 	}
+
+	//A step that failed is printed and skipped, which a kept translation would repeat at every later submit
+
+	if(!s_uccess && temp->replayStates)
+		temp->replayFailed = true;
 }

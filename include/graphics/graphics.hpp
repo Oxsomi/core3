@@ -65,6 +65,7 @@
 #include "types/container/buffer.hpp"
 #include "types/container/texture_format.hpp"
 #include "types/base/bool_arg.hpp"
+#include "types/base/flag_enum.hpp"
 
 //For the basic element lists (ListU32 among them), which it declares inside oxc::c with the right
 //pre-include discipline; detectLayoutFromEntries takes one.
@@ -138,11 +139,7 @@ namespace oxc {
 		#include "graphics/generic/depth_stencil.h"
 		#include "graphics/generic/sampler.h"
 
-		//ECommandListFlags is a bit set, but C++ ORs two enumerators into an int, which doesn't convert back to the enum.
-
-		[[nodiscard]] constexpr ECommandListFlags operator|(ECommandListFlags a, ECommandListFlags b) noexcept {
-			return (ECommandListFlags) ((U32) a | (U32) b);
-		}
+		OXC_FLAG_ENUM(ECommandListFlags, ECommandListFlags_All)
 
 		//TODO:
 		// NOT included:
@@ -1745,7 +1742,7 @@ namespace oxc {
 
 			//---- factories (each adopts the C factory's reference)
 
-			//flags (ECommandListFlags, combined with |) are fixed for the list's lifetime.
+			//flags (ECommandListFlags) are fixed for the list's lifetime.
 			//Without AllowResize the recording is pinned to bufferLen, which is what the fixed size tests need: a command
 			// that would grow past it is refused instead of reallocating.
 

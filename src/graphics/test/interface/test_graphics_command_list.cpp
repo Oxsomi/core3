@@ -109,7 +109,7 @@ extern "C" void Test_graphicsCommandList(oxc::c::Test *t, oxc::c::GraphicsDevice
 	Test_assert(t, "device", listPtr->device == deviceRef);
 	Test_assert(t, "size", c::Buffer_length(listPtr->data) == 2 * c::KIBI);
 	Test_assert(t, "flags", listPtr->flags == c::ECommandListFlags_AllowResize);
-	Test_assert(t, "notRecorded", !listPtr->recordId && !listPtr->cacheable);
+	Test_assert(t, "notRecorded", !listPtr->recordId && !listPtr->replayBlocker);
 	Test_assert(t, "stateNew", listPtr->state == c::ECommandListState_New);
 	Test_assert(t, "noCommands", !listPtr->commandOps.length);
 	Test_assert(t, "noResources", !listPtr->resources.list.length);
