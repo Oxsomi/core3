@@ -1155,6 +1155,28 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 					)
 						coopFeatures |= EGraphicsFeatures_CoopMat;
 
+					//The same multiply with an F32 accumulator (EGraphicsFeatures2_CoopMatF32Acc), preview like the rest
+					// of the SM6.10 cooperative features, and only on top of the F16 form.
+
+					D3D12_FEATURE_DATA_LINEAR_ALGEBRA_MATRIX_OPERATION_SUPPORT waveF32 =
+						(D3D12_FEATURE_DATA_LINEAR_ALGEBRA_MATRIX_OPERATION_SUPPORT) { 0 };
+
+					waveF32.OperationType = D3D12_LINEAR_ALGEBRA_OPERATION_TYPE_WAVE_MATRIX_MULTIPLY;
+					waveF32.WaveMatrixMultiply.Inputs = wave.WaveMatrixMultiply.Inputs;
+					waveF32.WaveMatrixMultiply.Inputs.AccumulatorComponentType = D3D12_LINEAR_ALGEBRA_DATATYPE_FLOAT32;
+
+					if (
+						(coopFeatures & EGraphicsFeatures_CoopMat) &&
+						SUCCEEDED(device->lpVtbl->CheckFeatureSupport(
+							device, D3D12_FEATURE_LINEAR_ALGEBRA_MATRIX_OPERATION_SUPPORT,
+							&waveF32, sizeof(waveF32)
+						)) &&
+						(waveF32.WaveMatrixMultiply.SupportFlags & D3D12_LINEAR_ALGEBRA_MULTIPLICATION_SUPPORT_FLAG_SUPPORTED)
+					) {
+						caps.flags.features2 |= EGraphicsFeatures2_CoopMatF32Acc;
+						caps.experimentalFeatures2 |= EGraphicsFeatures2_CoopMatF32Acc;
+					}
+
 					caps.flags.features |= coopFeatures;
 					caps.experimentalFeatures |= coopFeatures;
 				}
