@@ -1727,14 +1727,32 @@ namespace oxc {
 				return c::GraphicsDeviceRef_wait(handle(), e_rr);
 			}
 
+			//The id of the last submit, which waitFrame takes to wait for that submit alone.
+
+			[[nodiscard]] c::U64 submitId() const noexcept { return ref.data()->submitId; }
+
+			//Waits for the submit with this id and only that one, then completes its pulls and reads its timestamps
+			// back (see GraphicsDeviceRef_waitFrame).
+
+			[[nodiscard]] c::Bool waitFrame(c::U64 id, c::Error *e_rr = nullptr) noexcept {
+				return c::GraphicsDeviceRef_waitFrame(handle(), id, e_rr);
+			}
+
 			//Whether a submit or wait found the device lost; see GraphicsDeviceRef_isLost.
 			[[nodiscard]] c::Bool isLost() const noexcept { return c::GraphicsDeviceRef_isLost(handle()); }
 
-			//Timestamps feature: copies the most recently completed frame's GPU timings into out, keyed by id and
-			// name, latent by framesInFlight submits. out is caller-owned; free it with c::ListGraphicsTiming_freeUnderlying.
+			//Timestamps feature: copies the most recently read frame's GPU timings into out, keyed by id and name:
+			// the frame waitFrame waited for, or the one a submit recycled framesInFlight submits later.
+			//out is caller-owned; free it with c::ListGraphicsTiming_freeUnderlying.
 
 			[[nodiscard]] c::Bool timings(c::ListGraphicsTiming &out, c::Error *e_rr = nullptr) noexcept {
-				return c::GraphicsDeviceRef_getTimings(handle(), &out, e_rr);
+				return c::GraphicsDeviceRef_getTimings(handle(), &out, nullptr, e_rr);
+			}
+
+			//As above, with the submit the timings are of (the id waitFrame takes), 0 before any frame's were read.
+
+			[[nodiscard]] c::Bool timings(c::ListGraphicsTiming &out, c::U64 &id, c::Error *e_rr = nullptr) noexcept {
+				return c::GraphicsDeviceRef_getTimings(handle(), &out, &id, e_rr);
 			}
 
 			//---- factories (each adopts the C factory's reference)

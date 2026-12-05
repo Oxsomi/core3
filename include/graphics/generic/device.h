@@ -246,6 +246,8 @@ typedef struct GraphicsDevice {
 
 	Ns firstSubmit;                                         //Start of time
 
+	AtomicI64 waitSpin;                                     //Ns GraphicsDeviceRef_waitFrame polls first (setWaitSpin)
+
 	AtomicI64 noOverBudgetFallback;                         //Forbids taken (GraphicsDeviceRef_forbidOverBudgetFallback)
 	U64 budgetOverride;                                     //Tests only, set directly: the OS budget in bytes, 0 = the OS's
 
@@ -339,14 +341,16 @@ typedef struct GraphicsDevice {
 
 	//Timing (EGraphicsFeatures2_Timestamps): per frame in flight, the owned name copies and the descriptors of the
 	// timestamps that frame recorded, kept from submit until that frame recycles, plus the resolved results of the
-	// most recently completed frame that GraphicsDeviceRef_getTimings hands back.
+	// most recently read frame that GraphicsDeviceRef_getTimings hands back.
 
 	ListCharString timingNames[MAX_FRAMES_IN_FLIGHT];
 	ListTimingEntry timingEntries[MAX_FRAMES_IN_FLIGHT];
 	ListGraphicsTiming timings;
 	ListU64 timingStack;                                    //Transient: pending entry indices for begin/end matching
 	U32 timingCursor;                                       //Transient: next slot while building; total slot count after
-	U32 timingSlots[MAX_FRAMES_IN_FLIGHT];                  //Query slots each frame in flight wrote, for the delayed read
+	U32 timingSlots[MAX_FRAMES_IN_FLIGHT];                  //Query slots each frame in flight wrote; 0 once they are read
+	U64 timingSubmitIds[MAX_FRAMES_IN_FLIGHT];              //The submit whose timing entries each frame in flight holds
+	U64 timingsSubmitId;                                    //The submit timings describes; 0 before any frame's were read
 
 	//Temporary for processing command list and to avoid allocations
 
@@ -406,7 +410,6 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[40];
 
 } GraphicsDevice;
 
@@ -588,6 +591,40 @@ Bool GraphicsDeviceRef_submitCommands(
 //Wait on previously submitted commands
 Bool GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
+//Waits until the submit with this id (GraphicsDevice::submitId right after its GraphicsDeviceRef_submitCommands) has
+// finished on the device, and only that one: submits made after it keep running.
+//Then its pulls complete (callbacks fire, cpuData holds the data) and its GPU timestamps are read back, so
+// GraphicsDeviceRef_getTimings returns that frame's timings until another frame's are read.
+//A frame that already finished returns without waiting, and one whose slot a later submit already recycled returns at
+// once: that submit completed its pulls and read its timestamps.
+//Either way completedSubmitId is raised to submitId when below it. Every frame runs on the device's one queue, so that
+// frame being done means every earlier one is: a Vulkan vkQueueSubmit fence has every command submitted earlier on
+// that queue in its first synchronization scope, and a D3D12 ID3D12CommandQueue::Signal runs after all earlier work on it.
+//The device's lock is held for the whole wait: another thread's submit, wait, waitFrame or frameDone spins on its core
+// (pausing, then yielding) until the frame finished, so with GraphicsDeviceRef_setWaitSpin a long frame occupies two
+// cores.
+//submitId 0 or above GraphicsDevice::submitId is refused with Error_outOfBounds.
+
+Bool GraphicsDeviceRef_waitFrame(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr);
+
+//Whether the submit with this id has finished on the device, without waiting: its fence signalled or a later submit
+// recycled its slot. It completes nothing (the frame's pulls land and its timestamps are read by
+// GraphicsDeviceRef_waitFrame, which then returns at once), so a caller that polls the submits of several devices
+// waits only on the one that finished.
+//A device the query finds lost answers true, so the caller's waitFrame reports the loss.
+//It takes the device's lock, so it waits for a waitFrame on another thread to return (GraphicsDeviceRef_waitFrame).
+//submitId 0 or above GraphicsDevice::submitId is refused with Error_outOfBounds, and done is left as it was.
+
+Bool GraphicsDeviceRef_frameDone(GraphicsDeviceRef *deviceRef, U64 submitId, Bool *done, Error *e_rr);
+
+//How long GraphicsDeviceRef_waitFrame polls the frame's fence before it blocks on it (0 by default: it blocks at once).
+//A blocked wait wakes some tens of microseconds after the fence signalled (the OS's scheduler), which a caller that
+// waits for a short frame again and again pays every time; polling costs the host's core for up to spin and returns
+// as the fence signals, and a frame that takes longer falls back to the blocking wait.
+//The device's setting, for every thread, with no effect on GraphicsDeviceRef_wait. Limited to 1 second.
+
+Bool GraphicsDeviceRef_setWaitSpin(GraphicsDeviceRef *deviceRef, Ns spin, Error *e_rr);
+
 //Device loss diagnostics (docs/graphics_api.md, "Device loss").
 
 //The live buffer or texture whose device address range holds address.
@@ -603,13 +640,18 @@ Bool GraphicsDeviceRef_findResourceByAddress(GraphicsDeviceRef *deviceRef, U64 a
 
 Bool GraphicsDeviceRef_isLost(GraphicsDeviceRef *deviceRef);
 
-//Copies the GPU timings of the most recently completed frame into a caller-owned list, one per manual region,
+//Copies the GPU timings of the most recently read frame into a caller-owned list, one per manual region,
 // insert or timed scope, keyed by id and name.
-//Latent by framesInFlight submits, since a timestamp is only readable once its frame's fence signals.
+//A frame's timestamps are read once its fence signalled: by GraphicsDeviceRef_waitFrame of it, or else when a submit
+// recycles its slot, framesInFlight submits later.
+//submitId, when not NULL, gets the submit the timings are of (the id GraphicsDeviceRef_waitFrame takes), 0 before any
+// frame's timings were read: a caller that waited for a frame knows from it whether the timings are that frame's.
+//It reads the device's timings without its lock, so it must not run while another thread is in
+// GraphicsDeviceRef_submitCommands or GraphicsDeviceRef_waitFrame, which replace them.
 //The caller owns the result, names and all, and frees it with ListGraphicsTiming_freeUnderlying;
 // a list a previous call filled may be passed back, its old contents are released first.
 
-Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTiming *timings, Error *e_rr);
+Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTiming *timings, U64 *submitId, Error *e_rr);
 
 //Frees a list filled by GraphicsDeviceRef_getTimings: the owned name copies, then the array.
 

@@ -78,12 +78,12 @@ void ListGraphicsTiming_freeUnderlying(ListGraphicsTiming *timings, const Alloca
 	ListGraphicsTiming_free(timings, alloc);
 }
 
-//Copies the most recently completed frame's timings into a caller-owned list, names and all,
-// so the result outlives the next submit that overwrites the device's own copy.
+//Copies the most recently read frame's timings into a caller-owned list, names and all,
+// so the result outlives the next read that overwrites the device's own copy; submitId gets the frame's submit.
 //The caller frees it with ListGraphicsTiming_freeUnderlying; a list a previous call filled may be passed back,
 // its old contents are released first.
 
-Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTiming *timings, Error *e_rr) {
+Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTiming *timings, U64 *submitId, Error *e_rr) {
 
 	Bool s_uccess = true;
 
@@ -113,6 +113,9 @@ Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTimi
 		}
 	}
 
+	if(submitId)
+		*submitId = device->timingsSubmitId;
+
 clean:
 	return s_uccess;
 }
@@ -126,6 +129,7 @@ clean:
 U32 GraphicsDevice_buildTimings(GraphicsDevice *device, U8 fifId, const ListCommandListRef *lists, const Allocator *alloc) {
 
 	device->timingCursor = 0;
+	device->timingSubmitIds[fifId] = device->submitId;                //The submit being recorded, see submitCommands
 	ListTimingEntry_clear(&device->timingEntries[fifId], NULL);
 	ListCharString_freeUnderlying(&device->timingNames[fifId], alloc);
 	ListU64_clear(&device->timingStack, NULL);
@@ -289,12 +293,13 @@ Bool GraphicsDevice_resolveTimings(
 
 	Bool s_uccess = true;
 
-	//device->timings owns its name copies; free the previous frame's before refilling, since the timingNames they
-	// were copied from is freed by buildTimings this same submit.
+	//device->timings owns its name copies (the timingNames they are copied from go when buildTimings reuses the slot),
+	// so the previous frame's are freed before refilling; from here on the timings are this frame's.
 
 	for(U64 i = 0; i < device->timings.length; ++i)
 		CharString_free(&device->timings.ptrNonConst[i].name, alloc);
 
+	device->timingsSubmitId = device->timingSubmitIds[fifId];
 	gotoIfError3(clean, ListGraphicsTiming_clear(&device->timings, e_rr));
 
 	const ListTimingEntry entries = device->timingEntries[fifId];
@@ -1936,6 +1941,19 @@ static U64 GraphicsDevice_allocatedBytes(const AllocationBuffer *allocations) {
 	return used;
 }
 
+//The readback ring's use by a frame, counted toward the shrink's peak before its pulls complete and free it
+
+static void GraphicsDevice_noteReadbackUse(GraphicsDevice *device, U8 fifId) {
+
+	if(!device->stagingReadback)
+		return;
+
+	const U64 used = GraphicsDevice_allocatedBytes(&device->stagingReadbackAllocations[fifId]);
+	const U64 peakKiB = U64_max(device->stagingReadbackPeakKiB, (used + KIBI - 1) / KIBI);
+
+	device->stagingReadbackPeakKiB = (U32) U64_min(U32_MAX, peakKiB);
+}
+
 Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *commandBuffer, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -1971,11 +1989,7 @@ Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *comma
 	//The readback buffer's use by the same frame, counted before its pulls complete and free it
 
 	if (device->stagingReadback) {
-
-		const U64 used = GraphicsDevice_allocatedBytes(&device->stagingReadbackAllocations[device->fifId]);
-		const U64 peakKiB = U64_max(device->stagingReadbackPeakKiB, (used + KIBI - 1) / KIBI);
-
-		device->stagingReadbackPeakKiB = (U32) U64_min(U32_MAX, peakKiB);
+		GraphicsDevice_noteReadbackUse(device, device->fifId);
 		++device->stagingReadbackQuietFrames;
 	}
 
@@ -3215,6 +3229,115 @@ Bool GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr) {
 
 Bool GraphicsDeviceRef_waitFlush(GraphicsDeviceRef *deviceRef, Error *e_rr) {
 	return GraphicsDeviceRef_waitIntern(deviceRef, true, e_rr);
+}
+
+//The backend waits for the frame's own fence and reads its timestamps back, then its pulls land.
+//completedSubmitId doesn't decide whether to wait: a frame a full wait completed still has its timestamps to read, and
+// the fence of a finished frame answers at once.
+
+Bool GraphicsDeviceRef_waitFrame(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	GraphicsDevice *device = NULL;
+	ELockAcquire acq = ELockAcquire_Invalid;
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_waitFrame()::deviceRef is required"));
+
+	device = GraphicsDeviceRef_ptr(deviceRef);
+
+	acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(0, "GraphicsDeviceRef_waitFrame() device's lock couldn't be acquired"));
+
+	if(!submitId || submitId > device->submitId)
+		retError(clean, Error_outOfBounds(
+			1, submitId, device->submitId, "GraphicsDeviceRef_waitFrame()::submitId must name a submit made on the device"
+		));
+
+	//The first submit into the frame's slot after it waited for it, completed its pulls and read its timestamps; the
+	// frame is known complete either way
+
+	if(device->submitId - submitId < device->framesInFlight) {
+
+		const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
+
+		//As for GraphicsDeviceRef_wait: a wait that failed may have found the device lost
+
+		if(!GraphicsDeviceRef_waitFrameExt(deviceRef, submitId, e_rr)) {
+			GraphicsDeviceRef_reportLoss(deviceRef);
+			s_uccess = false;
+			goto clean;
+		}
+
+		GraphicsDevice_noteReadbackUse(device, fifId);
+		GraphicsDevice_completePulls(device, fifId);
+	}
+
+	if(submitId > device->completedSubmitId)
+		device->completedSubmitId = submitId;
+
+clean:
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return s_uccess;
+}
+
+//completedSubmitId isn't asked either (GraphicsDeviceRef_waitFrame): the fence of the frame's slot answers
+
+Bool GraphicsDeviceRef_frameDone(GraphicsDeviceRef *deviceRef, U64 submitId, Bool *done, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	GraphicsDevice *device = NULL;
+	ELockAcquire acq = ELockAcquire_Invalid;
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_frameDone()::deviceRef is required"));
+
+	if(!done)
+		retError(clean, Error_nullPointer(2, "GraphicsDeviceRef_frameDone()::done is required"));
+
+	device = GraphicsDeviceRef_ptr(deviceRef);
+
+	acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(0, "GraphicsDeviceRef_frameDone() device's lock couldn't be acquired"));
+
+	if(!submitId || submitId > device->submitId)
+		retError(clean, Error_outOfBounds(
+			1, submitId, device->submitId, "GraphicsDeviceRef_frameDone()::submitId must name a submit made on the device"
+		));
+
+	*done = device->submitId - submitId >= device->framesInFlight || GraphicsDeviceRef_frameDoneExt(deviceRef, submitId);
+
+clean:
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return s_uccess;
+}
+
+Bool GraphicsDeviceRef_setWaitSpin(GraphicsDeviceRef *deviceRef, Ns spin, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_setWaitSpin()::deviceRef is required"));
+
+	if(spin > SECOND)
+		retError(clean, Error_outOfBounds(1, spin, SECOND, "GraphicsDeviceRef_setWaitSpin()::spin is limited to 1s"));
+
+	AtomicI64_store(&GraphicsDeviceRef_ptr(deviceRef)->waitSpin, (I64) spin);
+
+clean:
+	return s_uccess;
 }
 
 const Allocator *GraphicsDevice_getAlloc(const GraphicsDevice *device) {
