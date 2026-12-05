@@ -522,6 +522,34 @@ U64 GraphicsDeviceRef_getMemoryBudget(GraphicsDeviceRef *deviceRef, Bool isDevic
 //It returns U64_MAX on error (e.g. nullptr) and where the api reports no budget.
 U64 GraphicsDeviceRef_getMemoryLimit(GraphicsDeviceRef *deviceRef, Bool isDeviceLocal);
 
+//Where the OS keeps the process's video memory on the device's adapter (all of the process's devices on it together).
+//The memory in use (GraphicsDeviceRef_getMemoryBudget) still counts what the OS moved to host memory to make room for
+// other processes, and the device then reads that over the bus; demoted is that part, in bytes, and demotedByClass splits
+// it by residency priority class (minimum, low, normal, high, maximum).
+//budget and usage are the OS's figures for the same video memory, as GraphicsDeviceRef_getMemoryLimit and _getMemoryBudget.
+
+typedef enum EGraphicsResidencyClass {
+	EGraphicsResidencyClass_Minimum,
+	EGraphicsResidencyClass_Low,
+	EGraphicsResidencyClass_Normal,
+	EGraphicsResidencyClass_High,
+	EGraphicsResidencyClass_Maximum,
+	EGraphicsResidencyClass_Count
+} EGraphicsResidencyClass;
+
+typedef struct GraphicsDeviceResidency {
+	U64 budget, usage, demoted;
+	U64 demotedByClass[EGraphicsResidencyClass_Count];
+} GraphicsDeviceResidency;
+
+//False with a zeroed result where the platform doesn't report it: only Windows does (the kernel's per process statistics
+// of the video memory manager, which both apis run on), and only for an adapter with a LUID (EGraphicsFeatures_LUID).
+//A dedicated adapter's video memory only: on an integrated one nothing can be demoted.
+//A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
+// false return after the null result check.
+//Thread safe: the lookup of the kernel function is atomic and result is only written by the calling thread.
+Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result);
+
 //Turns the allocator's over budget fallbacks off for allocations made after the call (GraphicsDeviceRef_getMemoryLimit).
 //Forbids are counted per device: forbid true takes one and false gives one back; none is taken by default.
 //Vulkan: a device local block past the budget stays in video memory instead of moving to host memory.

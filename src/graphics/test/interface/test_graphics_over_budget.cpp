@@ -525,3 +525,80 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 	c::Test_assert(t, "usageWithinBudget", used != c::U64_MAX && limitAfter != c::U64_MAX && used <= limitAfter);
 	c::Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
 }
+
+//GraphicsDevice/residency: GraphicsDeviceRef_getResidency reports where the OS keeps the process's video memory, which
+// only Windows does and only for a dedicated adapter with a LUID. Everywhere else it returns false with a zeroed result, as
+// it does for a null or foreign device; a null result is refused. Where it reports, the classes add up to the demoted total.
+//The numbers belong to the adapter and the other processes on it, so none of them is compared to a value.
+
+namespace {
+
+	c::Bool residencyIsZero(const c::GraphicsDeviceResidency &r) noexcept {
+
+		c::U64 classes = 0;
+
+		for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+			classes |= r.demotedByClass[i];
+
+		return !r.budget && !r.usage && !r.demoted && !classes;
+	}
+}
+
+extern "C" void Test_graphicsResidency(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	c::Test_setModule(t, "GraphicsDevice/residency");
+
+	const c::GraphicsDevice *device = c::deviceOf(deviceRef);
+
+	const c::GraphicsDeviceResidency sentinel = {
+		.budget = 1, .usage = 2, .demoted = 3, .demotedByClass = { 4, 5, 6, 7, 8 }
+	};
+
+	c::Test_assert(t, "residencyNullResult", !c::GraphicsDeviceRef_getResidency(deviceRef, nullptr));
+
+	//A null handle and one that is not a graphics device report nothing and leave a zeroed result
+
+	c::GraphicsDeviceResidency nullOut = sentinel;
+	c::GraphicsDeviceResidency typeOut = sentinel;
+
+	c::Test_assert(t, "residencyNullDevice", !c::GraphicsDeviceRef_getResidency(nullptr, &nullOut));
+	c::Test_assert(t, "residencyNullDeviceZero", residencyIsZero(nullOut));
+
+	c::Test_assert(
+		t, "residencyWrongType", !c::GraphicsDeviceRef_getResidency((c::GraphicsDeviceRef*) device->instance, &typeOut)
+	);
+
+	c::Test_assert(t, "residencyWrongTypeZero", residencyIsZero(typeOut));
+
+	//The device itself
+
+	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
+		const c::Bool expected =
+			device->info.type == c::EGraphicsDeviceType_Dedicated &&
+			!!(device->info.capabilities.flags.features & c::EGraphicsFeatures_LUID);
+	#else
+		const c::Bool expected = false;
+	#endif
+
+	c::GraphicsDeviceResidency out = sentinel;
+	const c::Bool reported = c::GraphicsDeviceRef_getResidency(deviceRef, &out);
+
+	if(!expected) {
+		c::Test_assert(t, "residencyNotReported", !reported);
+		c::Test_assert(t, "residencyNotReportedZero", residencyIsZero(out));
+		return;
+	}
+
+	c::U64 sum = 0;
+
+	for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+		sum += out.demotedByClass[i];
+
+	c::Test_assert(t, "residencyReported", reported);
+	c::Test_assert(t, "residencyClassesSum", sum == out.demoted);
+
+	//A second reading of the same adapter reports too
+
+	c::GraphicsDeviceResidency again = sentinel;
+	c::Test_assert(t, "residencyReportedAgain", c::GraphicsDeviceRef_getResidency(deviceRef, &again));
+}
