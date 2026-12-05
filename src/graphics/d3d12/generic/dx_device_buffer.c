@@ -50,7 +50,14 @@ Bool DxDeviceBuffer_transition(
 	//direct3d12.has the concept of UAVBarriers, which always need to be inserted in-between two compute calls.
 	//Otherwise, it's not synchronized correctly.
 
-	if(buffer->lastSync == sync && buffer->lastAccess == access && !(access & D3D12BarrierAccess_Write))
+	//A copy source isn't skipped either: a buffer's access doesn't outlive its submit on every heap (an upload heap's
+	// buffer is promoted implicitly by a copy that finds no barrier of its own submit), and the debug layer then refuses
+	// the next barrier on it in that submit.
+
+	if (
+		buffer->lastSync == sync && buffer->lastAccess == access &&
+		!(access & (D3D12BarrierAccess_Write | D3D12_BARRIER_ACCESS_COPY_SOURCE))
+	)
 		return s_uccess;
 
 	//Handle buffer barrier
