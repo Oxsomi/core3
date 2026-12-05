@@ -91,6 +91,8 @@ and a scalar one for targets without; matrices and quaternions; conversions betw
 and `pack.h`, the CPU twins of the packing functions shaders use (RGB9E5, RGB10A2, oct normals, F21 triples), kept
 bit identical to `@pack.hlsli` so data packed on either side reads back the same on the other. `tonemap.h` holds the
 display transforms (Reinhard, ACES, AgX, PBR Neutral) and the sRGB transfer function, with twins in `@tonemap.hlsli`.
+128 bit arithmetic lives with `U128` in `u128_base.h`: `U128_mul` gives the low 128 bits of a product, and
+`U128_divMod` is the checked division, with `U128_div` and `U128_mod` returning zero for a zero divisor.
 
 `F32x4_saturate` clamps lanes to [0, 1], mapping NaN and negative zero to positive zero.
 The RGB8 and sRGB8 packers use it before conversion. `F32x4_dot4` sums adjacent pairs on every backend,

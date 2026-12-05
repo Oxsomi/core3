@@ -201,9 +201,18 @@ static inline U128 U128_clamp(U128 a, U128 mi, U128 ma) { return U128_max(U128_m
 
 //Arithmetic
 
-//U128 U128_div(U128 a, U128 b);
-//U128 U128_mod(U128 a, U128 b);
-//U128 U128_mul(U128 a, U128 b);
+//The low 128 bits of the product of a and b.
+U128 U128_mul(U128 a, U128 b);
+
+//Divides a by b and stores the quotient in *quot and the remainder in *rem, when those pointers are not NULL.
+//Returns false for b == 0 and leaves the outputs untouched then.
+Bool U128_divMod(U128 a, U128 b, U128 *quot, U128 *rem);
+
+//The quotient of a by b, or zero when b == 0 (U128_divMod is the checked form).
+U128 U128_div(U128 a, U128 b);
+
+//The remainder of a by b, or zero when b == 0 (U128_divMod is the checked form).
+U128 U128_mod(U128 a, U128 b);
 
 //clmul64 and clmul64Fallback need imm to be a compile time constant, else it's UB.
 static inline I32x4 I32x4_clmul64Fallback(I32x4 avec, I32x4 bvec, U8 imm) {
