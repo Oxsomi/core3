@@ -153,6 +153,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 	const Bool requiresDedicated = !!(req.flags & EVkBlockFlags_RequiresDedicated);
 	const Bool prefersDedicated = !!(req.flags & EVkBlockFlags_PrefersDedicated);
 	const Bool hostMemory = !!(req.flags & EVkBlockFlags_HostMemory);
+	const Bool demoteFirst = !!(req.flags & EVkBlockFlags_DemoteFirst);
 	U64 maxAllocationSize = allocator->device->info.capabilities.maxAllocationSize;
 
 	if(memReq.size > maxAllocationSize)
@@ -181,6 +182,11 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 	cpuSided |= hostMemory;
 	isDedicated |= hostMemory;
+
+	//A buffer the OS may demote first (EGraphicsResourceFlag_DemoteFirst) gets a block of its own: a priority is a block's,
+	// and a shared block would lower everything placed beside it.
+
+	isDedicated |= demoteFirst;
 
 	const Bool requestedCpu = cpuSided;                                  //Before the device type can force it
 
@@ -367,17 +373,22 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 	if(isDedicated && (req.image || req.buffer))
 		memAlloc.pNext = &dedicatedInfo;
 
-	//CPU side memory (staging) is paged out first and dedicated high priority blocks last.
+	//CPU side memory (staging) is paged out first, with a block the OS may demote first, and dedicated high priority blocks
+	// last.
 	//A shared block holds whatever lands in it, so it stays normal unless staging can't share it: on an integrated
 	// GPU everything is CPU side, so staging and device data use the same memory type there.
 
 	const Bool lowPriority =
-		requestedCpu && (isDedicated || allocator->device->info.type == EGraphicsDeviceType_Dedicated);
+		(requestedCpu && (isDedicated || allocator->device->info.type == EGraphicsDeviceType_Dedicated)) || demoteFirst;
+
+	const EDeviceMemoryPriority blockPriority = lowPriority ? EDeviceMemoryPriority_Low :
+		(isDedicated && (req.flags & EVkBlockFlags_HighPriority) ? EDeviceMemoryPriority_High : EDeviceMemoryPriority_Normal);
 
 	VkMemoryPriorityAllocateInfoEXT priority = (VkMemoryPriorityAllocateInfoEXT) {
 		.sType = VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT,
 		.pNext = memAlloc.pNext,
-		.priority = lowPriority ? 0.25f : (isDedicated && (req.flags & EVkBlockFlags_HighPriority) ? 0.75f : 0.5f)
+		.priority =
+			blockPriority == EDeviceMemoryPriority_Low ? 0.25f : (blockPriority == EDeviceMemoryPriority_High ? 0.75f : 0.5f)
 	};
 
 	if(allocator->device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_MemoryPriority)
@@ -416,6 +427,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 	block = (DeviceMemoryBlock) {
 		.isActive = true,
+		.priority = (U8) blockPriority,
 		.typeExt = memoryId,
 		.allocationTypeExt = (U16) prop,
 		.isDedicated = isDedicated,

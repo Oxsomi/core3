@@ -263,11 +263,17 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 			device->info.type == EGraphicsDeviceType_Dedicated
 		) {
 
+			const EDeviceMemoryPriority priority = DxGraphicsDevice_priorityOf(
+				!!(texture->resource.flags & EGraphicsResourceFlag_CPUAllocatedBit),
+				texture->resource.type != EResourceType_DeviceTexture
+			);
+
 			DeviceMemoryBlock block = (DeviceMemoryBlock) {
 				.isActive = true,
 				.typeExt = (U32) allocInfo.Alignment,
 				.allocationTypeExt = !cpuSided,        //Don't share dedicated and non dedicated allocations
-				.isDedicated = true
+				.isDedicated = true,
+				.priority = (U8) priority
 			};
 
 			if(device->flags & EGraphicsDeviceFlags_IsDebug)
@@ -363,11 +369,7 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 					device, (ID3D12Pageable*) managedImageExt->image, e_rr
 				));
 
-			DxGraphicsDevice_setResidencyPriority(
-				deviceExt, (ID3D12Pageable*) managedImageExt->image,
-				!!(texture->resource.flags & EGraphicsResourceFlag_CPUAllocatedBit),
-				texture->resource.type != EResourceType_DeviceTexture
-			);
+			DxGraphicsDevice_setResidencyPriority(deviceExt, (ID3D12Pageable*) managedImageExt->image, priority);
 
 			texture->resource.allocated = true;
 			texture->resource.blockId = blockId;

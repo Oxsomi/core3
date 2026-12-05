@@ -106,7 +106,8 @@ typedef enum EVkBlockFlags {
 	EVkBlockFlags_RequiresDedicated = 1 << 1,
 	EVkBlockFlags_PrefersDedicated  = 1 << 2,
 	EVkBlockFlags_HighPriority      = 1 << 3,        //Paged out last: acceleration structures, render targets
-	EVkBlockFlags_HostMemory        = 1 << 4         //HostMemoryBit: CPU sided, a block of its own, never video memory
+	EVkBlockFlags_HostMemory        = 1 << 4,        //HostMemoryBit: CPU sided, a block of its own, never video memory
+	EVkBlockFlags_DemoteFirst       = 1 << 5         //EGraphicsResourceFlag_DemoteFirst: a block of its own, paged out first
 } EVkBlockFlags;
 
 //What VkDeviceMemoryAllocator_allocate takes as requirementsExt.

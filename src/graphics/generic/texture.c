@@ -535,6 +535,11 @@ Bool UnifiedTexture_create(TextureRef *ref, DescriptorTableRef *bindlessDescript
 			1, 1, "UnifiedTexture_create()::texturePtr->flags HostMemoryBit is only allowed for a DeviceBuffer"
 		));
 
+	if(texture.resource.flags & EGraphicsResourceFlag_DemoteFirst)
+		retError(clean, Error_invalidParameter(
+			1, 2, "UnifiedTexture_create()::texturePtr->flags DemoteFirst is only allowed for a DeviceBuffer"
+		));
+
 	GraphicsDeviceRef *deviceRef = texture.resource.device;
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	const GraphicsDeviceInfo *info = &device->info;
