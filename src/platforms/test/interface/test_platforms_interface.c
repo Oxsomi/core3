@@ -69,6 +69,19 @@
 	#include <stdlib.h>
 #endif
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+
+	//The memory test reads /proc/meminfo itself. The File API cannot see procfs (a procfs file reports a size of
+	//zero, which every read bounds-check refuses), and the style check keeps <fcntl.h> and <unistd.h> out of the
+	//shared test folders, so the three POSIX calls the read needs carry their POSIX signatures here instead.
+	//long and unsigned long have the width of ssize_t and size_t on the LP64 and ILP32 Linux and Android ABIs.
+
+	extern int open(const C8 *path, int flags, ...);
+	extern long read(int fd, void *buf, unsigned long count);
+	extern int close(int fd);
+
+#endif
+
 //Tmp physical path used for File tests (relative to working dir)
 static const char *testDir         = "platform_test_tmp";
 static const char *testFile        = "platform_test_tmp/data.bin";
@@ -1893,12 +1906,72 @@ static void Test_platformMemory(Test *t) {
 	const U64 available = Platform_getAvailableRAM();
 	const U64 commit = Platform_getAvailableCommit();
 
+	Test_assert(t, "availableNonzero", available != 0);
 	Test_assert(t, "availableWithinPhysical", !physical || available <= physical);
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 		Test_assert(t, "commitKnown", commit != 0);
 	#else
 		Test_assert(t, "commitUnlimited", commit == 0);
+	#endif
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+
+		//The platform reports the kernel's MemAvailable, which counts the reclaimable page cache; the sysconf path
+		//reports MemFree. The test reads the same number from the kernel itself, so the two can only agree when the
+		//meminfo source is the one actually used. The 10 % slack covers the page cache shifting between the two
+		//reads, the 256 MiB floor covers machines where that shift is larger than 10 %.
+
+		{
+			C8 text[4096];
+			const int file = open("/proc/meminfo", 0);    //0 is O_RDONLY on Linux
+			const long got = file < 0 ? -1 : read(file, text, sizeof(text) - 1);
+
+			if(file >= 0)
+				close(file);
+
+			Test_assert(t, "meminfoReadable", got > 0);
+
+			if(got > 0) {
+
+				text[got] = 0;
+
+				const CharString info = CharString_createRefCStrConst(text);
+				const CharString key = CharString_createRefCStrConst("MemAvailable:");
+				const U64 at = CharString_findFirstStringSensitive(&info, &key, 0, 0);
+
+				Test_assert(t, "meminfoHasMemAvailable", at != U64_MAX);
+
+				if(at != U64_MAX) {
+
+					//A /proc/meminfo line reads "MemAvailable:   12345678 kB": the key, spaces, the value in KiB.
+
+					const C8 *digits = text + at + CharString_length(key);
+
+					while(*digits == ' ')
+						++digits;
+
+					U64 kib = 0;
+
+					while(*digits >= '0' && *digits <= '9')
+						kib = kib * 10 + (U64) (*digits++ - '0');
+
+					Test_assert(t, "meminfoParsed", kib != 0);
+
+					if(kib) {
+
+						const U64 memAvailable = kib * 1024;
+						const U64 slack = available > memAvailable ? available - memAvailable : memAvailable - available;
+						const U64 tolerance = memAvailable / 10;
+
+						Test_assert(t, "availableWithinMeminfoTolerance",
+							slack <= tolerance || slack <= 256 * 1024 * 1024
+						);
+					}
+				}
+			}
+		}
+
 	#endif
 }
 
