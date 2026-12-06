@@ -25,6 +25,7 @@
 #include "formats/oiSH/sh_file.h"
 #include "formats/oiSB/sb_variable.h"
 #include "types/test/test.h"
+#include "test_oiSP_shared.h"
 #include "types/container/memory_stream.h"
 #include "types/container/test/basic_alloc.h"
 #include "types/container/test/failing_stream.h"
@@ -1830,6 +1831,11 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPLayoutPcGlobalsMerge(&t);
 	Test_SPCountsBounded(&t);
 	Test_SPWriteFailures(&t);
+	Test_SPFieldMaxValue(&t);
+	Test_SPBlendStoresAttachment(&t);
+	Test_SPGraphicsStoreExpand(&t);
+	Test_SPFileAddString(&t);
+	Test_SPRaytracingStateMut(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
