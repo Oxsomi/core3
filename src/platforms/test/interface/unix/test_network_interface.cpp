@@ -250,7 +250,7 @@ extern "C" void Test_networkTcp(Test *t) {
 	v6.bytes[15] = 1;    //::1
 	_tcpRoundTrip(t, v6);
 
-	//Item 5: V6ONLY. Binding [::]:P and then 0.0.0.0:P both succeed; without IPV6_V6ONLY the
+	//V6ONLY: binding [::]:P and then 0.0.0.0:P both succeed; without IPV6_V6ONLY the
 	// dual-stack bind would hold the port for both families.
 
 	Test_setModule(t, "Network/Tcp/V6ONLY");
@@ -361,7 +361,7 @@ extern "C" void Test_networkConnect(Test *t) {
 		// as POLLHUP/POLLERR without POLLOUT, so the readiness this row requires is Write or Error.
 		Test_assert(t, "refusal readiness observed", sawWrite || sawError);
 
-		//Item 4: a refused connect leaves the socket marked failed: a second finishConnect, send and
+		//A refused connect leaves the socket marked failed: a second finishConnect, send and
 		// receive all fail, never a clean success.
 
 		err = Error_none();
@@ -787,7 +787,7 @@ extern "C" void Test_networkPoller(Test *t) {
 		!SocketPoller_add(&poller, a.handle, ESocketEvent_Read, NULL, &dup, &err)
 	);
 
-	//POLLHUP rows (item 2): a POLLHUP-only entry is never counted ready with ready == 0.
+	//POLLHUP rows: a POLLHUP-only entry is never counted ready with ready == 0.
 
 	//A pipe whose write end is closed reports POLLHUP; registered for Read the POLLHUP-only mapping
 	// gives it Read, and it is counted.
@@ -1254,7 +1254,7 @@ extern "C" void Test_networkContract(Test *t) {
 
 	SocketPoller_free(&woPoller);
 
-	//Item 1: receive keeps the Buffer's capacity, so the documented retry with the SAME Buffer
+	//Receive keeps the Buffer's capacity, so the documented retry with the SAME Buffer
 	// value works; the server is waited on through a Read registration (a real wait).
 
 	Test_assert(t, "item1 client read-only", SocketPoller_modify(
