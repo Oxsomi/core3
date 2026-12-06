@@ -33,19 +33,19 @@
 #define OXC_FLAG_ENUM(T, all)                                                                                         \
 																													\
 	[[nodiscard]] constexpr T operator|(T a, T b) noexcept {                                                           \
-		return (T) ((std::underlying_type_t<T>) a | (std::underlying_type_t<T>) b);                                    \
+		return (T) ((::std::underlying_type_t<T>) a | (::std::underlying_type_t<T>) b);                                \
 	}                                                                                                                  \
 																													\
 	[[nodiscard]] constexpr T operator&(T a, T b) noexcept {                                                           \
-		return (T) ((std::underlying_type_t<T>) a & (std::underlying_type_t<T>) b);                                   \
+		return (T) ((::std::underlying_type_t<T>) a & (::std::underlying_type_t<T>) b);                               \
 	}                                                                                                                  \
 																													\
 	[[nodiscard]] constexpr T operator^(T a, T b) noexcept {                                                           \
-		return (T) ((std::underlying_type_t<T>) a ^ (std::underlying_type_t<T>) b);                                   \
+		return (T) ((::std::underlying_type_t<T>) a ^ (::std::underlying_type_t<T>) b);                               \
 	}                                                                                                                  \
 																													\
 	[[nodiscard]] constexpr T operator~(T a) noexcept {                                                                \
-		return (T) (~(std::underlying_type_t<T>) a & (std::underlying_type_t<T>) (all));                               \
+		return (T) (~(::std::underlying_type_t<T>) a & (::std::underlying_type_t<T>) (all));                           \
 	}                                                                                                                  \
 																													\
 	constexpr T &operator|=(T &a, T b) noexcept { return a = a | b; }                                                  \
