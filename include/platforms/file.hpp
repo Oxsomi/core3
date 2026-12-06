@@ -345,6 +345,10 @@ namespace oxc {
 			return true;
 		}
 
+		[[nodiscard]] c::Bool identity(c::FileIdentity &result, c::Error *e_rr = nullptr) noexcept {
+			return c::FileStream_identity(ref.handle(), &result, e_rr);
+		}
+
 		[[nodiscard]] c::Bool valid() const noexcept { return ref.valid(); }
 		[[nodiscard]] explicit operator bool() const noexcept { return ref.valid(); }
 		[[nodiscard]] c::RefPtr *handle() const noexcept { return ref.handle(); }

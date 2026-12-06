@@ -74,14 +74,22 @@ static void FileStream_close(OxStream *stream, const Allocator *alloc) {
 	RefPtr_dec(&((FileStream*)stream)->handle);
 }
 
-impl Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity);
+impl Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity, Error *e_rr);
 
-Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity) {
+Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!stream)
+		retError(clean, Error_nullPointer(0, "FileStream_identity()::stream is required"));
+
+	if(!identity)
+		retError(clean, Error_nullPointer(1, "FileStream_identity()::identity is required"));
 
 	const OxStream *s = RefPtr_data(stream, OxStream);
 
-	if(!identity || !s || s->close != FileStream_close)
-		return false;
+	if(s->close != FileStream_close)
+		retError(clean, Error_invalidParameter(0, 0, "FileStream_identity()::stream must be a file stream"));
 
 	const FileHandle *handle = RefPtr_data(RefPtr_data(stream, FileStream)->handle, FileHandle);
 
@@ -90,9 +98,13 @@ Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity) {
 	//the same way FileHandleRef_write and FileHandleRef_read do)
 
 	if(!handle || !handle->ext)
-		return false;
+		retError(clean, Error_invalidOperation(0, "FileStream_identity()::stream has no open file"));
 
-	return FileHandle_identityPhysical(handle, identity);
+	if(!FileHandle_identityPhysical(handle, identity, e_rr))
+		s_uccess = false;
+
+clean:
+	return s_uccess;
 }
 
 RefPtrType FileStream_makeType(const Allocator *alloc) {

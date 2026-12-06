@@ -370,12 +370,20 @@ clean:
 	return s_uccess;
 }
 
-Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity) {
+Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity, Error *e_rr) {
+
+	Bool s_uccess = true;
 
 	struct stat info;
 
-	if(fstat((int) (intptr_t) handle->ext, &info) || !S_ISREG(info.st_mode) || !info.st_ino)
-		return false;
+	if(fstat((int) (intptr_t) handle->ext, &info))
+		retError(clean, Error_stderr(0, "FileHandle_identityPhysical() fstat failed"));
+
+	if(!S_ISREG(info.st_mode))
+		retError(clean, Error_invalidOperation(0, "FileHandle_identityPhysical()::handle is not a regular file"));
+
+	if(!info.st_ino)
+		retError(clean, Error_stderr(1, "FileHandle_identityPhysical() file number is 0"));
 
 	identity->bytes = (U64) info.st_size;
 	identity->device = (U64) info.st_dev;
@@ -417,7 +425,8 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 		identity->changed = Ns_fromTimespec(info.st_ctim);
 	#endif
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 Bool FileHandle_writePhysical(FileHandle *handle, U64 offset, U64 length, const Buffer *buf, Error *e_rr) {
