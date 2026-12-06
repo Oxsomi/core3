@@ -58,7 +58,7 @@ if(EnableTests AND OxC3TestExecutables)
 	oxc3_add_test(
 		NAME     OxC3_types_math_test
 		FOLDER   Oxsomi/test/types
-		LIBS     OxC3_types_math OxC3_types_test
+		LIBS     OxC3_types_math OxC3_types_test OxC3_formats_oiXX OxC3_types_container_test_util OxC3_platforms
 	)
 
 	if(NOT CMAKE_CROSSCOMPILING)

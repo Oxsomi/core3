@@ -27,11 +27,14 @@ void Test_flpF16(Test *test);
 void Test_flpF32(Test *test);
 void Test_flpF64(Test *test);
 void Test_flpRoundTrip(Test *test);
+void Test_flpConvert(Test *test);   //Defined in the C++ TU test_types_math_flp_convert.cpp
 void Test_floatType(Test *test);
 void Test_pack(Test *test);
 void Test_rand(Test *test);
 void Test_quat(Test *test);
 void Test_typeCast(Test *test);
+void Test_typeCastSafeIntRows(Test *test);   //Defined in the C++ TU test_types_math_type_cast_safe_int.cpp
+void Test_typeCastSafeFloat(Test *test);   //Defined in the C++ TU test_types_math_type_cast_safe_float.cpp
 void Test_mathU128(Test *test);
 void Test_vec4i(Test *test);
 void Test_vec4f(Test *test);
@@ -39,3 +42,6 @@ void Test_hppVec(Test *test);       //Defined in the C++ TU test_types_math_hpp.
 void Test_mat(Test *test);
 void Test_vec2i(Test *test);
 void Test_vec2f(Test *test);
+void Test_errorConstructors(Test *test);   //Defined in the C++ TU test_types_math_error_constructors.cpp
+void Test_oiXXSizeType(Test *test);   //Defined in the C++ TU test_types_math_oiXX_size_type.cpp
+void Test_platformEnvParse(Test *test);   //Defined in the C++ TU test_types_math_platform_env_parse.cpp
