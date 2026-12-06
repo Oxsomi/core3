@@ -25,7 +25,7 @@
 #include "types/container/stream.h"
 
 //C++ test TUs include this inside oxc::c, so the declarations need C linkage to match the C compiled
-//definitions; without it the helpers below mangle as C++ and fail to link.
+// definitions; without it the helpers below mangle as C++ and fail to link.
 
 #ifdef __cplusplus
 	extern "C" {
@@ -48,7 +48,7 @@ void Test_DecodeWavAllocFailures(Test *t);
 void Test_DecodeWavAdversarial(Test *t);
 
 //A read counter for the probe bound row, in C (test_decode_counting_stream.c): the test swaps a stream's read
-//for TestDecode_countingRead, which counts every byte it serves and forwards to TestDecode_countedReadBase.
+// for TestDecode_countingRead, which counts every byte it serves and forwards to TestDecode_countedReadBase.
 
 extern U64 TestDecode_countedBytes;
 extern StreamFunc TestDecode_countedReadBase;

@@ -163,7 +163,7 @@ namespace {
 	}
 
 	//A whole WAV as bytes: RIFF header, an optional `extra` chunk, a fmt chunk of `fmtBodyLength` body
-	//bytes, and a data chunk declaring `dataSize` while only `sampleBytes` of samples are written.
+	// bytes, and a data chunk declaring `dataSize` while only `sampleBytes` of samples are written.
 
 	U64 buildWav(U8 *out, U64 capacity, const U8 *extra, U64 extraLength, const U8 *fmtBody,
 		U64 fmtBodyLength, U64 dataSize, const void *samples, U64 sampleBytes) {
@@ -200,7 +200,7 @@ namespace {
 	}
 
 	//Opens `file` through the decode layer with the Unknown format; expectFail routes the expected error
-	//to a local. Returns the open decoder, NULL when the open was refused or an assert failed.
+	// to a local. Returns the open decoder, NULL when the open was refused or an assert failed.
 	DecodeAudio *openCrafted(Test *t, const char *name, const U8 *file, U64 length, Bool expectFail) {
 
 		oxc::RefPtr<MemoryStream> stream;
@@ -232,7 +232,7 @@ namespace {
 	}
 
 	//A recording allocator for the rows below: allocations recorded by size, the call armed in failAt
-	//fails out of memory, buffers padded so an undersized scratch overruns padding, not the heap.
+	// fails out of memory, buffers padded so an undersized scratch overruns padding, not the heap.
 	const U64 recordGuardBytes = 64 * 1024;
 	const U64 recordMaxSizes = 16;
 
@@ -287,7 +287,7 @@ namespace {
 	}
 
 	//Opens a WAV made of `samples`, checks the info fields and the full decode against `expected`
-	//(totalFrames * channels floats), then reads again to confirm the end reports 0 frames.
+	// (totalFrames * channels floats), then reads again to confirm the end reports 0 frames.
 	bool decodeCheck(Test *t, const char *name, const void *samples, U64 sampleBytes, Bool isStereo,
 		U32 freq, U16 stride, Bool isPcm, U16 channels, U64 totalFrames, const F32 *expected) {
 
@@ -357,7 +357,7 @@ namespace {
 	}
 
 	//The large-read generator: frame i is largeGen(i) left and largeGenRight(i) right, both well inside
-	//I16; largeExp scales a sample to the expected F32, n / 32767.
+	// I16; largeExp scales a sample to the expected F32, n / 32767.
 	I16 largeGen(U64 i) {
 
 		return (I16) ((I32) (i * 257) % 50000 - 25000);
@@ -401,7 +401,7 @@ namespace {
 	}
 
 	//One adversarial row: opens `file` through the layer with the Unknown format, expects the refusal,
-	//and checks the decoder stays NULL and the caller's reference the only one left.
+	// and checks the decoder stays NULL and the caller's reference the only one left.
 	void adversarialRefused(Test *t, const char *name, const U8 *file, U64 length) {
 
 		oxc::RefPtr<MemoryStream> stream;
@@ -666,7 +666,7 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	Test_assert(t, "null decoder seek", !DecodeAudio_seekFrame(nullptr, 0, &err) && err.genericError);
 
 	//The same null-argument rows with e_rr NULL: the checks run before anything is written, so the NULL
-	//error pointer is never touched.
+	// error pointer is never touched.
 
 	Test_assert(t, "null decoder read null err", !DecodeAudio_readFrames(nullptr, 1, nullptr, nullptr, NULL));
 	Test_assert(t, "null decoder seek null err", !DecodeAudio_seekFrame(nullptr, 0, NULL));
@@ -755,7 +755,7 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	}
 
 	//The whole success path with e_rr NULL: open, read, seek and read again, then close. None of these
-	//calls may write to the error pointer they were handed NULL.
+	// calls may write to the error pointer they were handed NULL.
 
 	oxc::RefPtr<MemoryStream> nullErr;
 
@@ -780,7 +780,7 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	}
 
 	//One refusal with e_rr NULL: the junk stream is rejected without a pointer to write to. Refill junk
-	//first, it still holds the FLAC bytes from above, so the row tests an unrecognized stream as named.
+	// first, it still holds the FLAC bytes from above, so the row tests an unrecognized stream as named.
 
 	if(bytesStream(t, "hello world!", 12, junk))
 		Test_assert(t, "junk refused null err",
@@ -797,7 +797,7 @@ extern "C" void Test_DecodeWavCrafted(Test *t) {
 	DecodeAudio *decoder = nullptr;
 
 	//WAVE_FORMAT_EXTENSIBLE with the PCM subformat: the GUID decides and the decode layer sees plain
-	//16 bit PCM.
+	// 16 bit PCM.
 
 	fmtBodyExt(fmt, 1, 44100, 16, 16, 1);
 
@@ -853,7 +853,7 @@ extern "C" void Test_DecodeWavCrafted(Test *t) {
 	}
 
 	//An odd-sized chunk before data: the pad byte after its three content bytes must not shift the
-	//data start. 8-bit PCM is unsigned with a 0x80 bias, so 0x00 is -1 and 0x80 is 0.
+	// data start. 8-bit PCM is unsigned with a 0x80 bias, so 0x00 is -1 and 0x80 is 0.
 
 	fmtBody16(fmt, 1, 1, 8000, 8);
 
@@ -882,7 +882,7 @@ extern "C" void Test_DecodeWavCrafted(Test *t) {
 	}
 
 	//A data chunk claiming more than the file holds, and a RIFF size overshooting the stream: both
-	//refused, with no decoder handed out.
+	// refused, with no decoder handed out.
 
 	fmtBody16(fmt, 1, 1, 8000, 16);
 
@@ -915,7 +915,7 @@ extern "C" void Test_DecodeWavCrafted(Test *t) {
 	}
 
 	//An open that fails after the layer took its stream reference: a probed WAV whose chunks are missing
-	//fails in the backend, and the caller's reference has to be the only one left afterwards.
+	// fails in the backend, and the caller's reference has to be the only one left afterwards.
 
 	U8 broken[12];
 	Buffer_memcpy(Buffer_createRef(broken, 4), Buffer_createRefConst("RIFF", 4));
@@ -942,7 +942,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 	Test_setModule(t, "DecodeAudio WAV large reads");
 
 	//One generator for every row below: 8229 frames, more than twice the 4096-frame read chunk, so the
-	//chunk loop runs three times and the scratch grows through the free + realloc branch.
+	// chunk loop runs three times and the scratch grows through the free + realloc branch.
 
 	const U64 frames = 4096 * 2 + 37;
 	I16 mono[4096 * 2 + 37];
@@ -1001,7 +1001,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 		Test_assert(t, "mono samples exact", false);
 
 	//Exact chunk sizes: 4096 fills one chunk, 4097 runs the loop a second time with a single frame. A
-	//read that ignores the chunk progress would re-serve the first chunk and fail here.
+	// read that ignores the chunk progress would re-serve the first chunk and fail here.
 
 	Test_assert(t, "exact 4096",
 		DecodeAudio_seekFrame(decoder, 0, &t->err) &&
@@ -1021,7 +1021,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 	t->alloc->free(t->alloc->ptr, whole);
 
 	//The same over stereo, through the recording allocator: the scratch request must be the whole chunk,
-	//4096 * 4 bytes for 16-bit stereo; an undersized scratch is caught by the size assert below.
+	// 4096 * 4 bytes for 16-bit stereo; an undersized scratch is caught by the size assert below.
 
 	I16 stereo[2 * (4096 * 2 + 37)];
 
@@ -1100,7 +1100,7 @@ extern "C" void Test_DecodeWavAllocFailures(Test *t) {
 		return;
 
 	//Open through the recording allocator with the first call armed: the decoder storage allocation
-	//fails before anything is held, so no decoder comes out and the caller keeps the only reference.
+	// fails before anything is held, so no decoder comes out and the caller keeps the only reference.
 
 	RecordingAllocator rec;
 	recordingInit(&rec, t->alloc);
@@ -1117,7 +1117,7 @@ extern "C" void Test_DecodeWavAllocFailures(Test *t) {
 	Test_assert(t, "storage failure one reference", AtomicI64_load(&stream.handle()->refCount) == 1);
 
 	//Fourth call armed: the storage and the WAV cursor cache went through, the backend state allocation
-	//fails. The layer must drop the reference it took and free the storage it already holds.
+	// fails. The layer must drop the reference it took and free the storage it already holds.
 
 	rec.failAt = 4;
 	err = Error_none();
@@ -1130,7 +1130,7 @@ extern "C" void Test_DecodeWavAllocFailures(Test *t) {
 	Test_assert(t, "backend failure one reference", AtomicI64_load(&stream.handle()->refCount) == 1);
 
 	//Disarmed open, then the scratch allocation of the first read fails: readFrames reports false and
-	//zero frames, and the decoder stays usable afterwards.
+	// zero frames, and the decoder stays usable afterwards.
 
 	rec.failAt = 0;
 	err = Error_none();
@@ -1181,7 +1181,7 @@ extern "C" void Test_DecodeWavAdversarial(Test *t) {
 	const U8 four[4] = { 0x00, 0x40, 0x00, 0xC0 };
 
 	//A valid WAV cut at every length shorter than the whole file: every cut must be refused with no
-	//decoder and the caller's reference the only one left. One loop, one assert after it.
+	// decoder and the caller's reference the only one left. One loop, one assert after it.
 
 	const U64 whole = buildWav(file, sizeof(file), nullptr, 0, fmt, 16, sizeof(four), four, sizeof(four));
 
@@ -1228,7 +1228,7 @@ extern "C" void Test_DecodeWavAdversarial(Test *t) {
 	Test_assert(t, "every cut refused", made == whole && refused == whole && clean == whole);
 
 	//Chunk sizes that lie about what the file holds. WAV_read bounds every section, so all four rows are
-	//refused before a sample is read, with no decoder and the caller's reference the only one left.
+	// refused before a sample is read, with no decoder and the caller's reference the only one left.
 
 	U64 length = buildWav(file, sizeof(file), nullptr, 0, fmt, 16, sizeof(four), four, sizeof(four));
 

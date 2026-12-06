@@ -24,7 +24,7 @@
 #include "types/container/stream.h"
 
 //In C rather than next to the test that uses it: the probe calls a stream's read from C, and UBSan's function
-//check only accepts a callee whose type is the C one, which a C++ definition never is.
+// check only accepts a callee whose type is the C one, which a C++ definition never is.
 
 U64 TestDecode_countedBytes = 0;
 StreamFunc TestDecode_countedReadBase = NULL;

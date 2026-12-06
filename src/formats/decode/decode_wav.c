@@ -31,7 +31,7 @@
 #include "types/math/type_cast.h"
 
 //One read through the scratch. A bigger request is served in chunks of this size, so the scratch stays small
-//however large the caller asks.
+// however large the caller asks.
 #define DECODE_WAV_CHUNK_FRAMES 4096
 
 typedef struct WavDecode {
@@ -57,7 +57,7 @@ static Bool WavDecode_open(StreamRef *stream, U64 off, U64 length,
 	gotoIfError3(clean, WAV_read(stream, off, length, alloc, &file, e_rr));
 
 	//WAV_read guarantees the rest: a positive frequency, 1 or 2 channels, a stride of 8, 16, 24, 32 or 64,
-	//bytesPerBlock matching them and a dataLength that is a whole number of blocks.
+	// bytesPerBlock matching them and a dataLength that is a whole number of blocks.
 
 	gotoIfError3(clean, alloc->alloc(alloc->ptr, sizeof(WavDecode), &decoder->backendData, e_rr));
 

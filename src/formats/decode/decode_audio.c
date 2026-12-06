@@ -27,11 +27,11 @@
 #include "types/container/ref_ptr.h"
 
 //The WAV backend lives in decode_wav.c. Extension backends join this table through the core3 registry in a
-//later step; until then every backend is a compile-time constant and the layer needs no locking.
+// later step; until then every backend is a compile-time constant and the layer needs no locking.
 extern const DecodeAudioBackend DecodeWav_backend;
 
 //Not `*const` on the array itself: DecodeAudio_builtinBackends hands out a `const DecodeAudioBackend **`
-//and the extra qualifier on the elements would not survive the assignment.
+// and the extra qualifier on the elements would not survive the assignment.
 static const DecodeAudioBackend *builtinBackends[] = {
 	&DecodeWav_backend
 };

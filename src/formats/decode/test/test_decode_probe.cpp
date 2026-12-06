@@ -110,7 +110,7 @@ extern "C" void Test_DecodeProbeMagics(Test *t) {
 	Test_assert(t, "mp3 sync", DecodeFormat_probe(mp3Sync, sizeof(mp3Sync)) == EDecodeFormat_Mp3);
 
 	//Frame header fields a real stream never carries: free bitrate, the reserved sample rate index,
-	//the reserved layer, the reserved version and the invalid bitrate index 15; each leaves the rest valid.
+	// the reserved layer, the reserved version and the invalid bitrate index 15; each leaves the rest valid.
 
 	const U8 mp3FreeBitrate[] = { 0xFF, 0xFB, 0x00, 0x00 };
 	Test_assert(t, "mp3 free bitrate", DecodeFormat_probe(mp3FreeBitrate, 4) == EDecodeFormat_Unknown);
@@ -170,7 +170,7 @@ extern "C" void Test_DecodeProbeId3(Test *t) {
 	Test_assert(t, "id3 window too small", DecodeFormat_probe(tagFlac, 141) == EDecodeFormat_Unknown);
 
 	//ID3v2.4 with the footer flag (bit 4): the size field excludes the footer, so the payload runs to
-	//10 + size and the 10-byte "3DI" footer sits between payload and audio.
+	// 10 + size and the 10-byte "3DI" footer sits between payload and audio.
 
 	U8 tagFooter[10 + 128 + 10 + 4] = { 0 };
 	tagFooter[0] = 'I'; tagFooter[1] = 'D'; tagFooter[2] = '3'; tagFooter[3] = 0x04;
@@ -202,7 +202,7 @@ extern "C" void Test_DecodeProbeId3(Test *t) {
 	Test_assert(t, "id3v2.2 mp3", DecodeFormat_probe(tag22Mp3, sizeof(tag22Mp3)) == EDecodeFormat_Mp3);
 
 	//The same header with a size that sets the second byte: 00 01 00 00 is 16384, so the audio sits at
-	//10 + 16384; a reader that still shifts the size for v2.2 lands on a zero byte and answers Unknown.
+	// 10 + 16384; a reader that still shifts the size for v2.2 lands on a zero byte and answers Unknown.
 
 	U8 tag22Big[10 + 16384 + 4] = { 0 };
 	tag22Big[0] = 'I'; tag22Big[1] = 'D'; tag22Big[2] = '3'; tag22Big[3] = 0x02;
@@ -212,13 +212,13 @@ extern "C" void Test_DecodeProbeId3(Test *t) {
 	Test_assert(t, "id3v2.2 big size mp3", DecodeFormat_probe(tag22Big, sizeof(tag22Big)) == EDecodeFormat_Mp3);
 
 	//The high bit of a v2.2 size byte is malformed even when the rest is valid: the tag is refused, so
-	//the MP3 frame after it is not reached.
+	// the MP3 frame after it is not reached.
 
 	const U8 tag22HighBit[] = { 'I', 'D', '3', 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00 };
 	Test_assert(t, "id3v2.2 high bit", DecodeFormat_probe(tag22HighBit, sizeof(tag22HighBit)) == EDecodeFormat_Unknown);
 
 	//ID3v2.3 with a 4-byte size whose second byte is set: synchsafe 00 01 00 00 is 16384, so the audio
-	//sits at 10 + 16384 and the buffer ends exactly behind the frame.
+	// sits at 10 + 16384 and the buffer ends exactly behind the frame.
 
 	U8 tag23Shift[10 + 16384 + 4] = { 0 };
 	tag23Shift[0] = 'I'; tag23Shift[1] = 'D'; tag23Shift[2] = '3'; tag23Shift[3] = 0x03;
@@ -228,7 +228,7 @@ extern "C" void Test_DecodeProbeId3(Test *t) {
 	Test_assert(t, "id3v2.3 shift 14 mp3", DecodeFormat_probe(tag23Shift, sizeof(tag23Shift)) == EDecodeFormat_Mp3);
 
 	//A synchsafe size byte with the high bit set is malformed, and what follows a tag that is neither
-	//FLAC nor an MP3 frame is Unknown either way.
+	// FLAC nor an MP3 frame is Unknown either way.
 
 	const U8 badSynchsafe[] = { 'I', 'D', '3', 0x03, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00 };
 	Test_assert(t, "id3 bad synchsafe", DecodeFormat_probe(badSynchsafe, sizeof(badSynchsafe)) == EDecodeFormat_Unknown);
@@ -268,7 +268,7 @@ extern "C" void Test_DecodeProbeStream(Test *t) {
 	stream.release();
 
 	//ID3v2.3 with a 200 byte tag, then an MP3 frame: 214 bytes, past any window, so only the stream
-	//probe reads around the tag. 200 is synchsafe 00 00 01 48.
+	// probe reads around the tag. 200 is synchsafe 00 00 01 48.
 
 	U8 big[10 + 200 + 4] = { 0 };
 	big[0] = 'I'; big[1] = 'D'; big[2] = '3'; big[3] = 0x03;
@@ -289,7 +289,7 @@ extern "C" void Test_DecodeProbeStream(Test *t) {
 	Test_assert(t, "mid tag unknown", format == EDecodeFormat_Unknown);
 
 	//The read bound, counted by the stream itself: the tag reaches past the window, so the probe reads
-	//the 16 byte window and the 4 bytes behind the tag, and nothing more.
+	// the 16 byte window and the 4 bytes behind the tag, and nothing more.
 
 	{
 		OxStream *str = RefPtr_data(stream.handle(), OxStream);
@@ -309,7 +309,7 @@ extern "C" void Test_DecodeProbeStream(Test *t) {
 	stream.release();
 
 	//The same with a v2.4 footer tag past the window: the extra read has to land on the audio, not on
-	//the footer's "3DI". The size field excludes the footer, so the audio sits at 10 + 200 + 10.
+	// the footer's "3DI". The size field excludes the footer, so the audio sits at 10 + 200 + 10.
 
 	U8 bigFooter[10 + 200 + 10 + 4] = { 0 };
 	bigFooter[0] = 'I'; bigFooter[1] = 'D'; bigFooter[2] = '3'; bigFooter[3] = 0x04;
@@ -328,7 +328,7 @@ extern "C" void Test_DecodeProbeStream(Test *t) {
 	stream.release();
 
 	//ID3v2.3 with a 4-byte size whose top byte is set: synchsafe 01 00 00 00 is 2 MiB, so the audio sits
-	//at 10 + 2097152; a size term that shifts lands on a zero byte and answers Unknown.
+	// at 10 + 2097152; a size term that shifts lands on a zero byte and answers Unknown.
 
 	MemoryStreamRef *raw21 = nullptr;
 

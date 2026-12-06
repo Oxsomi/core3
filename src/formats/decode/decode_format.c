@@ -85,10 +85,10 @@ static Bool hasMagic(const U8 *bytes, U64 length, U64 off, const U8 *magic, U64 
 }
 
 //A leading ID3v2 tag: returns its total size (header plus payload), or 0 when these bytes are not a
-//well-formed ID3v2 header. Every version from 2 to 4 carries the same 10-byte header: "ID3", version,
-//revision, flags and a 4-byte synchsafe size; only the frame headers inside differ, which this does
-//not read. Of the flags only v2.4's footer bit matters for the size: a footer of 10 bytes sits after
-//the payload, so the audio starts behind it.
+// well-formed ID3v2 header. Every version from 2 to 4 carries the same 10-byte header: "ID3", version,
+// revision, flags and a 4-byte synchsafe size; only the frame headers inside differ, which this does
+// not read. Of the flags only v2.4's footer bit matters for the size: a footer of 10 bytes sits after
+// the payload, so the audio starts behind it.
 static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 
 	if (length < 8 || bytes[0] != 'I' || bytes[1] != 'D' || bytes[2] != '3')
@@ -113,7 +113,7 @@ static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 }
 
 //An MPEG audio frame start: 11 set sync bits, then a version, layer, bitrate and sample rate index a real
-//stream uses. Reserved and invalid combinations are refused so random data rarely reads as MP3.
+// stream uses. Reserved and invalid combinations are refused so random data rarely reads as MP3.
 static Bool isMp3FrameSync(const U8 *bytes, U64 length) {
 
 	if (length < 4 || bytes[0] != 0xFF || (bytes[1] & 0xE0) != 0xE0)
