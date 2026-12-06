@@ -118,6 +118,16 @@ if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
+	# The wait frame D3D12 helper is picked here the way the library picks its backend: the real file in
+	# test/interface/d3d12/ only where the D3D12 backend is linked statically into this test, the stub
+	# (test_graphics_wait_frame_dx_stub.c, directly under test/interface/ so the android bundle's glob takes it)
+	# everywhere else (a dynamically linked build and a Vulkan only build). Neither file branches on the API.
+
+	if(graphicsAllowD3D12 AND NOT DynamicLinkingGraphics)
+		list(FILTER testsInterface EXCLUDE REGEX "/test_graphics_wait_frame_dx_stub\\.c$")
+		list(APPEND testsInterface "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/d3d12/test_graphics_wait_frame_dx.c")
+	endif()
+
 	add_executable(
 		OxC3_graphics_interface_test
 		${testsInterface}

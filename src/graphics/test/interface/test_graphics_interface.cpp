@@ -68,7 +68,8 @@
 //  test_graphics_formats_frames.c - 34, 35, 36 (per format round trips, shape gates, frame ring)
 //  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
 //  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
-//  test_graphics_wait_frame.cpp - 70 (test_graphics_wait_frame_dx.c reaches into a statically linked D3D12 backend)
+//  test_graphics_wait_frame.cpp - 70 (its D3D12 helper is swapped in by CMake: d3d12/test_graphics_wait_frame_dx.c
+//                                 on a statically linked D3D12 backend, test_graphics_wait_frame_dx_stub.c elsewhere)
 //
 //Numbering follows the order the modules were added, not the order they run in.
 //

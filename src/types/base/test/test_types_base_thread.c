@@ -139,6 +139,20 @@ void Test_thread(Test *test) {
 
 	Test_setModule(test, "Thread");
 
+	//SpinLock_backoff is the shared wait step of a spin loop: a pause below the short spin count, a yield past it.
+	U8 backoffSpins = 0;
+
+	SpinLock_backoff(&backoffSpins);
+	Test_assert(test, "backoff counts a pause step", backoffSpins == 1);
+
+	backoffSpins = 255;
+	SpinLock_backoff(&backoffSpins);
+	Test_assert(test, "backoff past the short spin does not count", backoffSpins == 255);
+
+	//The null counter takes the plain yield branch and must not touch memory; the row records that it returns.
+	SpinLock_backoff(NULL);
+	Test_assert(test, "backoff NULL does not crash", true);
+
 	void *captured[STACKTRACE_SIZE];
 
 	for(U64 i = 0; i < STACKTRACE_SIZE; ++i)

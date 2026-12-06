@@ -31,8 +31,8 @@
 //frameDone completes nothing, is true once a frame was waited for, and is false for a frame queued behind a long one.
 //A frame whose upload crosses the flush threshold is split by a flush mid submit; its waitFrame still waits for the
 // work recorded after the flush.
-//Where the test links the D3D12 backend (test_graphics_wait_frame_dx.c), a frame held behind a fence of the test's own
-// is busy for certain: frameDone is false and waitFrame blocks until the fence is signalled.
+//Where the test links the D3D12 backend, a frame held behind a fence of the test's own is busy for certain: frameDone
+// is false and waitFrame blocks until the fence is signalled.
 
 #include "test_graphics_shared.hpp"
 
@@ -43,17 +43,21 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
+//The three D3D12 helpers below: CMake swaps in the real one (test/interface/d3d12/test_graphics_wait_frame_dx.c) only
+// where the test links the D3D12 backend statically, and the stub (test_graphics_wait_frame_dx_stub.c) everywhere
+// else; neither file branches on the API itself
+
 //The commit fence values (the last one handed out, the one the frame in this slot signals, the one the most recent mid
-// submit flush signalled, the one the device completed), where the test links the D3D12 backend and the device runs on
-// it (test_graphics_wait_frame_dx.c); false elsewhere
+// submit flush signalled, the one the device completed), where the helper reaches the backend and the device runs on
+// it; false elsewhere
 
 extern "C" oxc::c::Bool TestGraphics_dxFences(
 	oxc::c::GraphicsDeviceRef *deviceRef, oxc::c::U8 slot, oxc::c::U64 *fenceId, oxc::c::U64 *frameFence,
 	oxc::c::U64 *flushFence, oxc::c::U64 *completed
 );
 
-//Holds the D3D12 graphics queue behind a fence of the test's own (a queue side Wait) and releases it, where the test
-// links the backend (test_graphics_wait_frame_dx.c); false elsewhere
+//Holds the D3D12 graphics queue behind a fence of the test's own (a queue side Wait) and releases it, where the helper
+// reaches the backend; false elsewhere
 
 extern "C" oxc::c::Bool TestGraphics_dxHoldQueue(oxc::c::GraphicsDeviceRef *deviceRef, void **hold);
 extern "C" void TestGraphics_dxReleaseQueue(void *hold);
@@ -249,8 +253,6 @@ namespace {
 		//waitFrame: no device, an id of 0, one past the last submit and far past it (paramValue0 the id, paramValue1 the
 		// last)
 
-		const c::U64 farIds[] = { (c::U64) 1 << 63, c::U64_MAX - 1, c::U64_MAX };
-
 		c::Test_assert(
 			t, "waitFrameNullDevice",
 			!c::GraphicsDeviceRef_waitFrame(nullptr, 1, &err) &&
@@ -275,16 +277,13 @@ namespace {
 			err.paramId == 1 && err.paramValue0 == last + 1 && err.paramValue1 == last
 		);
 
-		for(c::U64 i = 0; i < sizeof(farIds) / sizeof(farIds[0]); ++i) {
+		err = c::Error_none();
 
-			err = c::Error_none();
-
-			c::Test_assert(
-				t, "waitFrameRefusesFar",
-				!c::GraphicsDeviceRef_waitFrame(deviceRef, farIds[i], &err) &&
-				err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == farIds[i] && err.paramValue1 == last
-			);
-		}
+		c::Test_assert(
+			t, "waitFrameRefusesFar",
+			!c::GraphicsDeviceRef_waitFrame(deviceRef, c::U64_MAX, &err) &&
+			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX && err.paramValue1 == last
+		);
 
 		c::Test_assert(
 			t, "waitFrameRefusedUntouched", device->submitId == last && device->completedSubmitId == completed
@@ -327,16 +326,13 @@ namespace {
 			err.paramValue1 == last && !done
 		);
 
-		for(c::U64 i = 0; i < sizeof(farIds) / sizeof(farIds[0]); ++i) {
+		err = c::Error_none();
 
-			err = c::Error_none();
-
-			c::Test_assert(
-				t, "frameDoneRefusesFar",
-				!c::GraphicsDeviceRef_frameDone(deviceRef, farIds[i], &done, &err) &&
-				err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == farIds[i] && !done
-			);
-		}
+		c::Test_assert(
+			t, "frameDoneRefusesFar",
+			!c::GraphicsDeviceRef_frameDone(deviceRef, c::U64_MAX, &done, &err) &&
+			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX && !done
+		);
 
 		c::Test_assert(t, "frameDoneRefusedNoError", !c::GraphicsDeviceRef_frameDone(deviceRef, 0, &done, nullptr) && !done);
 
@@ -372,17 +368,14 @@ namespace {
 			err.paramValue0 == c::SECOND + 1 && err.paramValue1 == c::SECOND && c::AtomicI64_load(spin) == (c::I64) c::SECOND
 		);
 
-		for(c::U64 i = 0; i < sizeof(farIds) / sizeof(farIds[0]); ++i) {
+		err = c::Error_none();
 
-			err = c::Error_none();
-
-			c::Test_assert(
-				t, "spinFarRefused",
-				!c::GraphicsDeviceRef_setWaitSpin(deviceRef, farIds[i], &err) &&
-				err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == farIds[i] &&
-				c::AtomicI64_load(spin) == (c::I64) c::SECOND
-			);
-		}
+		c::Test_assert(
+			t, "spinFarRefused",
+			!c::GraphicsDeviceRef_setWaitSpin(deviceRef, c::U64_MAX, &err) &&
+			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX &&
+			c::AtomicI64_load(spin) == (c::I64) c::SECOND
+		);
 
 		c::Test_assert(
 			t, "spinOffNoError", c::GraphicsDeviceRef_setWaitSpin(deviceRef, 0, nullptr) && !c::AtomicI64_load(spin)

@@ -1005,7 +1005,8 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64
 	const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
 	const U64 fenceValue = deviceExt->slotFenceValue[fifId];
 
-	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait, which would wake later than the fence.
+	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait: polling spends the host's core
+	//instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here.
 	//A removed device reports U64_MAX, which ends the poll; the wait below tells it apart from a finished frame.
 
 	const Ns waitSpin = (Ns) AtomicI64_load(&device->waitSpin);
@@ -1013,11 +1014,15 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64
 	if(waitSpin && deviceExt->commitSemaphore) {
 
 		const Ns start = Time_now();
+		U8 spins = 0;
 
 		while (
 			deviceExt->commitSemaphore->lpVtbl->GetCompletedValue(deviceExt->commitSemaphore) < fenceValue &&
 			Time_now() - start < waitSpin
-		) { }
+		) {
+
+			SpinLock_backoff(&spins);
+		}
 	}
 
 	gotoIfError3(clean, DxGraphicsDevice_waitFence(deviceRef, fenceValue, e_rr));
