@@ -21,7 +21,7 @@
 //types/math/test/test_types_math_type_cast_safe_float.cpp
 
 //error.hpp is the C++ wrapper for the error.h that test.h pulls in; it goes first at global
-//scope so the system headers it needs (stdbool/stdint/assert) land outside any namespace.
+// scope so the system headers it needs (stdbool/stdint/assert) land outside any namespace.
 #include "types/base/error.hpp"
 
 namespace oxc { namespace c {
@@ -32,7 +32,7 @@ namespace oxc { namespace c {
 }}
 
 //Constants, macros and helpers live in an anonymous namespace: internal linkage keeps the
-//names from colliding with any other TU; the extern "C" entry below is the only exported symbol.
+// names from colliding with any other TU; the extern "C" entry below is the only exported symbol.
 namespace {
 
 using namespace oxc::c;
@@ -201,7 +201,7 @@ static void Test_typeCastSafeFloatToFloat(Test *test) {
 	Error tempErr = Error_none();
 
 	//F32_fromUInt: only rows that test something new. 2^24+1 is the first integer F32 cannot hold
-	//exactly, so it fails the round-trip check; the last exact value below 2^64 fits.
+	// exactly, so it fails the round-trip check; the last exact value below 2^64 fits.
 
 	CastOK(test, "F32_fromUInt last exact", F32_fromUInt(lastF32, &f32, NULL), f32, (F32) lastF32);
 

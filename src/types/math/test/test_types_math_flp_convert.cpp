@@ -22,7 +22,7 @@
 //Direct tests for EFloatType_convert: self, special, rounding and edge rows, plus an all-pattern F16 round trip.
 
 //flp.hpp is the C++ wrapper for flp.h; it goes first at global scope so the system headers
-//it needs land outside any namespace. test.h is the suite header the C registration uses.
+// it needs land outside any namespace. test.h is the suite header the C registration uses.
 #include "types/math/flp.hpp"
 
 namespace oxc { namespace c {
@@ -30,7 +30,7 @@ namespace oxc { namespace c {
 }}
 
 //Tables, row struct and helpers live in an anonymous namespace: internal linkage keeps the
-//names from colliding with any other TU; the extern "C" entry below is the only exported symbol.
+// names from colliding with any other TU; the extern "C" entry below is the only exported symbol.
 namespace {
 
 using namespace oxc::c;

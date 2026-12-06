@@ -22,7 +22,7 @@
 //Tests the 18 Error constructors and Error_fillStackTrace: the genericError code and stored fields.
 
 //error.hpp is the C++ wrapper for error.h; it goes first at global scope so the system
-//headers it needs (stdbool/stdint/assert) land outside any namespace.
+// headers it needs (stdbool/stdint/assert) land outside any namespace.
 #include "types/base/error.hpp"
 
 //System header at global scope: never let one land inside a namespace.
@@ -33,13 +33,13 @@ namespace oxc { namespace c {
 }}
 
 //The enum-order check lives in an anonymous namespace: internal linkage keeps the names from colliding
-//with any other TU; the extern "C" entry below is the only exported symbol.
+// with any other TU; the extern "C" entry below is the only exported symbol.
 namespace {
 
 using namespace oxc::c;
 
 //EGenericError declaration order is the code: the struct crosses FFI and the printer indexes
-//EGenericError_TO_STRING by value, so one static_assert per member pins codes 0 to 23.
+// EGenericError_TO_STRING by value, so one static_assert per member pins codes 0 to 23.
 static_assert((U32) EGenericError_None == 0, "EGenericError_None must be code 0");
 static_assert((U32) EGenericError_OutOfMemory == 1, "EGenericError_OutOfMemory must be code 1");
 static_assert((U32) EGenericError_OutOfBounds == 2, "EGenericError_OutOfBounds must be code 2");
@@ -74,7 +74,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 	Test_setModule(test, "Error constructors");
 
 	//Trace rows exist only when the full trace is on (_OXC3_ERROR_STACKTRACE > 1, Debug) and the platform
-	//yields frames; when it does not (Windows ARM64 clang-cl Debug) they are skipped with one line.
+	// yields frames; when it does not (Windows ARM64 clang-cl Debug) they are skipped with one line.
 #if _OXC3_ERROR_STACKTRACE > 1
 	Error traceCalibration = Error_none();
 	Error_fillStackTrace(&traceCalibration);
@@ -85,7 +85,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 #endif
 
 	//Every result below is truthy: genericError equals a non-None member, which is the truthiness the
-	//harness itself tests against (Test_assert2 in src/types/base/test/shared/shared.c).
+	// harness itself tests against (Test_assert2 in src/types/base/test/shared/shared.c).
 	{
 		const C8 msgPlatform[]             = "Error_platformError()::subId platformError";
 		const C8 msgUnauthorized[]         = "Error_unauthorized()::subId";
@@ -203,7 +203,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 #if _OXC3_ERROR_STACKTRACE > 1
 	if(tracesAvailable) {
 		//Every constructor fills the trace through Error_fillStackTrace, so each must yield a frame once
-		//calibration proved the platform does; one assert covers the table.
+		// calibration proved the platform does; one assert covers the table.
 		Bool allFilled = true;
 		allFilled = allFilled && Error_platformError(101, 0xDEADBEEFCAFEBABEull, NULL).stackTrace[0] != NULL;
 		allFilled = allFilled && Error_unauthorized(102, NULL).stackTrace[0] != NULL;
@@ -230,7 +230,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 	Test_setModule(test, "Error_none");
 
 	//Error_none() is the falsy value: genericError == EGenericError_None, what the harness tests
-	//truthiness against (Test_assert2); every constructor row above is a non-None member.
+	// truthiness against (Test_assert2); every constructor row above is a non-None member.
 	{
 		Error e = Error_none();
 		Test_assert(test, "Error_none::falsy", e.genericError == EGenericError_None);
@@ -252,7 +252,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 		Error e;
 
 		//paramValue0 stores (U64) (U32) errno. The -1 row is the bite row: (U32) -1 must stay 32 bits
-		//wide in the U64; a sign-extending cast would store 0xFFFFFFFFFFFFFFFF instead.
+		// wide in the U64; a sign-extending cast would store 0xFFFFFFFFFFFFFFFF instead.
 		errno = 0x7FFFFFFF;
 		e = Error_stderr(119, msgErrno);
 		Test_assert(test, "Error_stderr::errno", e.paramValue0 == 0x7FFFFFFF && e.errorSubId == 119);

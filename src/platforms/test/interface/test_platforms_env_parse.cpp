@@ -22,11 +22,11 @@
 //Tests the four typed readers Platform_parseEnvBool/U64/I64/F64: which spellings each accepts and refuses.
 
 //vec4f.hpp must lead when _SIMD is on: platform.hpp's chain ends in <cstdlib>, a C++ header that may not
-//first appear inside a namespace, so vec4f.hpp puts the SSE intrinsics at global scope first.
+// first appear inside a namespace, so vec4f.hpp puts the SSE intrinsics at global scope first.
 #include "types/math/vec4f.hpp"
 
 //platform.hpp is the C++ wrapper for platform.h; it goes at global scope so the system headers it needs
-//land outside any namespace.
+// land outside any namespace.
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
@@ -35,10 +35,10 @@ namespace oxc { namespace c {
 }}
 
 //The grammar under test is documented in include/platforms/platform.h; the tables pin the acceptances the
-//grammar comment does not spell out and the ASCII-only Bool compare.
+// grammar comment does not spell out and the ASCII-only Bool compare.
 
 //The four parse helpers live in an anonymous namespace: internal linkage keeps the names from colliding
-//with any other TU; the extern "C" entry below is the only exported symbol.
+// with any other TU; the extern "C" entry below is the only exported symbol.
 namespace {
 
 using namespace oxc::c;
@@ -64,7 +64,7 @@ void Test_platformEnvParseBool(Test *test) {
 	};
 
 	//Refused spellings. "fal\xc5\xbfe" folds into "false" under Unicode case folding, but the grammar is
-	//ASCII case insensitive and an ASCII-only compare must refuse it.
+	// ASCII case insensitive and an ASCII-only compare must refuse it.
 
 	const C8 *s_boolReject[] = {
 		"",
@@ -121,7 +121,7 @@ void Test_platformEnvParseU64(Test *test) {
 	const U64 sentinel = 0xDEADBEEFDEADBEEF;    //Not among the expected values, so a no-write fails
 
 	//Accepted values: 0 and 1, leading zeros (a leading 0 is NOT octal), 2^63, U64_MAX - 1 and
-	//U64_MAX (exact fit), hex behind 0x in either prefix case and either digit case, 0x0, U64_MAX in hex.
+	// U64_MAX (exact fit), hex behind 0x in either prefix case and either digit case, 0x0, U64_MAX in hex.
 
 	const struct { const C8 *text; U64 value; } s_u64[] = {
 		{ "0", 0 },
@@ -142,7 +142,7 @@ void Test_platformEnvParseU64(Test *test) {
 	};
 
 	//Refused values: U64_MAX + 1 and 2^64 (one past the type), leading +/-, the bare 0x/0X prefix,
-	//garbage in or after the digits, empty, whitespace, underscores, other bases, 23 digits.
+	// garbage in or after the digits, empty, whitespace, underscores, other bases, 23 digits.
 
 	const C8 *s_u64Reject[] = {
 		"18446744073709551616",
@@ -193,7 +193,7 @@ void Test_platformEnvParseI64(Test *test) {
 	const I64 sentinel = 12345678;    //Not among the expected values, so a no-write fails
 
 	//Accepted values: 0, 1, -1, +5 (a leading plus is allowed), leading zeros, -0 (zero), I64_MAX and
-	//I64_MIN (both exact fits).
+	// I64_MIN (both exact fits).
 
 	const struct { const C8 *text; I64 value; } s_i64[] = {
 		{ "0", 0 },
@@ -208,7 +208,7 @@ void Test_platformEnvParseI64(Test *test) {
 	};
 
 	//Refused values: I64_MAX + 1 and I64_MIN - 1 (one past the type), doubled signs, a bare sign,
-	//a fraction, hex, whitespace, empty, garbage.
+	// a fraction, hex, whitespace, empty, garbage.
 
 	const C8 *s_i64Reject[] = {
 		"9223372036854775808",
@@ -254,7 +254,7 @@ void Test_platformEnvParseF64(Test *test) {
 	const F64 sentinel = 12345.0;    //Not among the expected values, so a no-write fails
 
 	//Accepted values: integers, fractions, exponents in either case and sign, a trailing f/F suffix
-	//(ignored), and 1e-999 (documented underflow: rounds to zero).
+	// (ignored), and 1e-999 (documented underflow: rounds to zero).
 
 	const struct { const C8 *text; F64 value; } s_f64[] = {
 		{ "1", 1.0 },
@@ -275,7 +275,7 @@ void Test_platformEnvParseF64(Test *test) {
 	};
 
 	//Refused values: inf/nan in any case, 1e999 (documented overflow), dangling exponent markers or
-	//signs, bare points, fractions in the exponent, whitespace, empty, underscores, hex.
+	// signs, bare points, fractions in the exponent, whitespace, empty, underscores, hex.
 
 	const C8 *s_f64Reject[] = {
 		"inf",
