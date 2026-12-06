@@ -91,6 +91,26 @@ Polling a device's state can miss a press shorter than a frame; the events do no
 Loading a library and spawning a child process exist only where the platform allows them: `SUPPORTS_DYNAMIC_LINKING`
 and `SUPPORTS_PROCESS` say whether they do. Sandboxed targets (web, mobile) have neither.
 
+## Extension registry
+
+`platforms/extension.h` turns loaded libraries into one registry of named, versioned tables of function pointers.
+An extension is data across the boundary: one `ExtensionInfo` (name, kind, version, capabilities, and an opaque
+table the registry never reads through) plus the single entry symbol `OxcExtension_entry`. A module links nothing
+and calls no core3 function directly: a shared library cannot bind to the symbols of the executable that loads
+it, so everything core3 offers arrives through the `ExtensionHost` table the registry hands to the entry call.
+Tables compiled into the binary register with `ExtensionRegistry_add`; a library goes in through
+`ExtensionRegistry_load` (or `loadSystem` for an apk's search path), which calls the entry symbol and refuses
+the module before it registers
+when the entry is missing, the `structSize` layout guard does not match, or the `interfaceVersion` is outside the
+range the loader states. A refusal carries the found version and the limit in the error so a log says which was
+which. Loaded libraries stay open until the registry frees, and everything a module handed out dangles with them.
+`ExtensionRegistry_find` answers by kind and capability, `findName` by name.
+
+A library comes from the app folder (`ExtensionRegistry_load` with `isAppDir`, the same sandboxed path every
+other library load uses) or from the loader's system search path (`loadSystem`, the way in for an apk's bundled
+libraries); no other location is resolved. Loading a library runs the native code it carries, so load modules
+only from those two places and only when you trust them.
+
 ## Extended functions
 
 A function whose name ends in `x` (`Log_debugx`, `Log_errorx`) is the extended form of one that takes an allocator:

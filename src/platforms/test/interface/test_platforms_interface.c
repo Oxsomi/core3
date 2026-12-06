@@ -2009,6 +2009,10 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+//Defined in the C++ TU test_extension_interface.cpp.
+
+void Test_extension(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2049,6 +2053,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_virtualPlatformOwned(&t);
 
 	Test_dynamicLibrary(&t);
+	Test_extension(&t);
 
 	Test_resolution(&t);
 	Test_windowNullguards(&t);

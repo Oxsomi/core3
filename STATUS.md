@@ -59,6 +59,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | Window + monitors | ✅ | 🟡 Wayland only (no X11) | ❌ yet | ✅ | 🟡 canvas per window, CPU blit only |
 | Keyboard/mouse (multi-device) | ✅ | ✅ | ❌ yet | 🟡 touch story undocumented | ❌ yet |
 | Dynamic libraries | ✅ | ✅ | ✅ | ✅ | ❌ needs MAIN_MODULE |
+| Extension registry | ✅ (plinttst Extension) | ✅ (plinttst Extension) | 🟡 generic sources, not run yet | 🟡 loadSystem path, not run yet | 🟡 static registry only (no dynamic loading) |
 | SIMD | ✅ SSE | ✅ SSE | ✅ SSE/NEON | ✅ NEON | 🟡 SIMD_WASM for vector math, crypto scalar |
 | Hardware crypto | ✅ AES-NI/SHA | ✅ AES-NI/SHA | ✅ | ✅ | 🟡 routed to host, needs a Worker + COOP/COEP |
 
