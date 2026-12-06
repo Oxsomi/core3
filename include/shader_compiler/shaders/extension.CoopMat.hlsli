@@ -174,21 +174,8 @@ namespace oxc {
 	#define OXC_COOPMAT_GEMM_FP8_16(bufA, bufB, bufOut) oxc::CoopMatGemmFP8_16((bufA), (bufB), (bufOut))
 #endif
 
-//F32 accumulation: A and B F16, the accumulator and its result F32, the 16 x 16 x 16 subgroup shape a device reports through
-// EGraphicsFeatures2_CoopMatF32Acc (graphics/generic/device_info.h), and loads and stores that take an element offset and
-// a row stride from groupshared memory, so a kernel that stages dequantized tiles there feeds them to the hardware
-// multiply and reads the sums back.
-//SPIR-V: the KHR ops on a Workgroup pointer, which is what [[vk::ext_reference]] binds a groupshared element to.
-//DXIL: dx::linalg's Matrix<F32, Accumulator, Wave> and the Load and Store overloads that take a groupshared array, an
-// element index, a stride and a layout (the linked DXC's dx/linalg.h, "Load(groupshared T Arr[Size], uint StartIdx,
-// uint Stride, MatrixLayoutEnum Layout)").
-//The stride is in elements on both backends (float16_t for A and B, float for the accumulator).
-//The element offset and the stride are multiples of 16 bytes (8 halves, 4 floats): the Vulkan rule aligns the pointer
-// and the stride to the lesser of 16 bytes and a row's bytes, and no layer checks it.
-//Cooperative loads and stores need a 16 byte aligned offset and stride; a misaligned one gives wrong data without an
-// error on at least one NVIDIA driver (reported by another project, not reproduced here).
-//A is row major (element (m, k) at index + m * stride + k), B column major (element (k, n) at index + n * stride + k),
-// so a weight tile stored as rows of k serves as B without a transpose; the accumulator stores row major.
+//F32 accumulation: A and B F16 into an F32 accumulator, the 16 x 16 x 16 shape (EGraphicsFeatures2_CoopMatF32Acc).
+//Loads and stores take a groupshared element offset and row stride, both multiples of 16 bytes; misalignment is silent.
 
 namespace oxc {
 
@@ -285,20 +272,9 @@ namespace oxc {
 	#define OXC_COOPMAT_STORE_ACC_16_F32(arr, index, stride, acc) (acc).Store((arr), (index), (stride), dx::linalg::MatrixLayout::RowMajor)
 #endif
 
-//Int8: A of 16 x 32 and B of 32 x 16 signed 8 bit integers, the accumulator and result 16 x 16 signed 32 bit integers, the
-// subgroup shape a device reports through EGraphicsFeatures2_CoopMatI8 (graphics/generic/device_info.h).
-//Every product and sum is an integer, exact and wrapping, so the result is the same in any order the hardware takes.
-//SPIR-V only, and only with the I8 extension (the SPIR-V Int8 capability of the 8 bit component type, ESHExtension2_I8).
-//An entry declares 16BitTypes as well, as every user of this header does: its F16 declarations need it on SPIR-V.
-//A and B load from a groupshared uint array (four int8 per uint, little endian, as FP8 loads): the element offset and
-// the stride count uints, and both are multiples of 16 bytes (4 uints), as the F32 accumulator shape's rule says.
-//A is row major (element (m, k) at byte 4 index + 4 m stride + k), B column major (element (k, n) at byte 4 index +
-// 4 n stride + k), so a tile of 8 bit weights stored as rows of k serves as B without a transpose.
-//The accumulator loads from and stores to a groupshared int array, row major, its offset and stride in ints.
-//OXC_COOPMAT_EXTRACT_ACC_16_I32 reads component index of the invocation's own share of an accumulator (OpCompositeExtract,
-// index a literal below the type's length, 256 / the subgroup size on a device that spreads the elements evenly).
-//Which element of the matrix a component is depends on the implementation, the same for every matrix of the type, so a
-// shader learns it by loading a matrix of known values and reading its components back.
+//Int8: A of 16 x 32 and B of 32 x 16 signed bytes, accumulator and result 16 x 16 signed 32 bit ints, the shape
+// EGraphicsFeatures2_CoopMatI8 reports; SPIR-V only with the I8 extension; products and sums are integers, any order.
+//A and B load from a groupshared uint array (4 int8 each), the accumulator from an int array; offset and stride in those units.
 
 #if defined(__spirv__) && defined(__OXC_EXT_I8)
 

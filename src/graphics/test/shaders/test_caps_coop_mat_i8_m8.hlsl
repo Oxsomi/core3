@@ -18,18 +18,8 @@
 *  This is called dual licensing.
 */
 
-//Capability execution shader: the 8 row int8 cooperative matrix shape from groupshared memory
-// (EGraphicsFeatures2_CoopMatI8M8), which GraphicsDevice/coopMatI8M8 dispatches where a device reports the bit.
-//The input buffer holds A (8 rows of 32 signed bytes, row major) and then B as 16 rows of 32 signed bytes, row n holding
-// column n of B, both packed four to a word.
-//The group stages both in groupshared memory at a row stride of 12 words (48 bytes), the first subgroup multiplies them
-// (8 x 32 by 32 x 16) into an 8 x 16 accumulator splat to 1000000 and stores the result to a 20 wide tile at row 2 and
-// column 4 (element 44, a multiple of 16 bytes), whose other elements keep the -1 the group filled.
-//The same subgroup then loads an 8 x 16 matrix of the accumulator type whose element (r, c) holds 16 r + c and writes each
-// lane's first 8 components out, which says which element each component of each lane holds.
-//Words past the tile: word 400 the subgroup size WaveGetLaneCount answers, word 401 the lanes WaveActiveCountBits counts
-// in the first subgroup (what the hardware runs), then lane l's component e at word 402 + 8 l + e.
-//The ops are SPIR-V only, and the stand-ins off SPIR-V only have to type check for the annotation parse.
+//Capability execution shader: the 8 row int8 cooperative matrix shape from groupshared memory.
+//Which GraphicsDevice/coopMatI8M8 dispatches where a device reports EGraphicsFeatures2_CoopMatI8M8.
 
 #include "@resources.hlsli"
 #include "@buffer.hlsli"

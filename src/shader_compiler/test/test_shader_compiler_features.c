@@ -148,12 +148,8 @@ static Bool Test_disasmHasToken(const CharString *disasm, const C8 *token) {
 	}
 }
 
-//The cooperative matrix words of a SPIR-V binary, read off the instruction stream (word 5 on, each instruction a word count
-// in the high half and the opcode in the low half).
-//MulAdd's last operand word is the signed component mask (OpCooperativeMatrixMulAddKHR, 4459: 0xF is A, B, C and the result
-// signed); a load's memory layout is the id of an OpConstant (OpCooperativeMatrixLoadKHR, 4457, its fourth operand: 0 row
-// major, 1 column major).
-//So a wrong signedness mask or a wrong layout, which compile just the same, fails here without a device.
+//The cooperative matrix words of a SPIR-V binary, read off the instruction stream: a MulAdd's signed component mask and
+// a load's memory layout, which compile the same whichever they are.
 
 typedef struct CoopMatWords {
 	U32 mulAdds;
@@ -325,8 +321,7 @@ void Test_shaderCompilerFeatures(Test *t) {
 		{ "features/coop_mat.hlsl",             ESHExtension_CoopMat,            B_BOTH },
 
 		//The F32 accumulator shape loaded from and stored to groupshared memory with an offset and a stride: DXIL's
-		// dx::linalg Matrix<F32, Accumulator> with its groupshared Load and Store, SPIRV's KHR ops on Workgroup pointers.
-		//Works on both.
+		// dx::linalg Matrix, SPIRV's KHR ops on Workgroup pointers.
 		{ "features/coop_mat_f32.hlsl",         ESHExtension_CoopMat,            B_BOTH },
 
 		//FP8 (e4m3) cooperative-matrix GEMM (F16 accumulate): DXIL Matrix<F8_E4M3FN,Wave>; SPIRV SPV_EXT_float8 +
@@ -475,10 +470,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 			err = Error_none();
 		}
 
-	//8 bit integer types, ESHExtension2's fourth: SPIR-V only (DXIL has no 8 bit scalar type), carried in the second mask
-	// alone and, as it is in neither Native set, never dormant (the mask holds the unused native ones, IntegerDot4x8 here).
-	//The inline Int8 capability maps to it (spvMapCapabilityToESHExtension), and the DXIL compile of the same entry has no
-	// binary to make, as it is restricted to SPIR-V.
+	//8 bit integer types, ESHExtension2's I8: SPIR-V only, carried in the second mask alone and, as it is in neither
+	// Native set, never dormant.
 
 	{
 		ListBuffer out = (ListBuffer) { 0 };
@@ -505,11 +498,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 		err = Error_none();
 	}
 
-	//The int8 cooperative matrix shape (16 x 16 x 32, signed bytes into signed 32 bit sums, and the read of a lane's
-	// components) and the 8 row shapes (F32 and int8): SPIR-V alone, as the int8 component is an inline 8 bit OpTypeInt
-	// (the Int8 capability).
-	//Each entry carries CoopMat in the first mask and I8 in the second, CoopMat used (the ops are in the SPIR-V, not only
-	// declared), and the binary round trips.
+	//The int8 and 8 row cooperative matrix shapes, SPIR-V alone: each carries CoopMat used and I8, the binary's
+	// cooperative matrix words are the shape's, and it round trips.
 
 	{
 		//Per entry: whether it declares I8, then how many MulAdds carry the signed mask 0xF, and the loads of each layout

@@ -18,17 +18,8 @@
 *  This is called dual licensing.
 */
 
-//Capability execution shader: the int8 cooperative matrix shape from groupshared memory (EGraphicsFeatures2_CoopMatI8),
-// which GraphicsDevice/coopMatI8 dispatches where a device reports the bit.
-//The input buffer holds A (16 rows of 32 signed bytes, row major) and then B as 16 rows of 32 signed bytes, row n holding
-// column n of B (the column major layout a weight tile of rows of k has), both packed four to a word.
-//The group stages both in groupshared memory at a row stride of 12 words (48 bytes), the first subgroup multiplies them
-// into an accumulator splat to 1000000 and stores the result to a 20 wide tile at row 2 and column 4 (element 44, a
-// multiple of 16 bytes), whose other elements keep the -1 the group filled.
-//The same subgroup then loads a 16 x 16 matrix of the accumulator type whose element (r, c) holds 16 r + c and writes each
-// lane's first 8 components out (lane l's component e at word 401 + 8 l + e, its lane count at word 400), which says which
-// element each component of each lane holds.
-//The annotation parse runs without -spirv, where extension.CoopMat.hlsli's int8 ops are scalar stand-ins that type check.
+//Capability execution shader: the int8 cooperative matrix shape from groupshared memory.
+//Which GraphicsDevice/coopMatI8 dispatches where a device reports EGraphicsFeatures2_CoopMatI8.
 
 #include "@resources.hlsli"
 #include "@buffer.hlsli"

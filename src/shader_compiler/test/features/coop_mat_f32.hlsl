@@ -2,14 +2,8 @@
 #include "@buffer.hlsli"
 #include "@extensions.hlsli"
 
-//The F32 accumulator shape of the cooperative matrix extension (16 x 16 x 16, F16 A and B, F32 sums), loaded from and
-// stored to groupshared memory with an element offset and a row stride: DXIL's dx::linalg Matrix<F32, Accumulator>
-// with its groupshared Load and Store, SPIR-V's KHR ops on Workgroup pointers.
-//The same source as graphics/test/shaders/test_caps_coop_mat_f32.hlsl, which GraphicsDevice/coopMat executes: A and B
-// are staged from a bindless buffer as F16, the fragment is taken at row 8 and column 8 of a 32 wide tile, and the sums
-// land at row 2 and column 4 of a 20 wide F32 tile (element 44, a multiple of 16 bytes, the alignment the cooperative
-// loads and stores need) before they leave through the output buffer.
-//The ops are only spelled where the extension is on: the annotation discovery precompile runs without it.
+//The F32 accumulator cooperative matrix shape (16 x 16 x 16, F16 A and B, F32 sums), loaded from and stored to
+// groupshared memory with an element offset and a row stride, on DXIL's dx::linalg Matrix and SPIR-V's KHR ops.
 
 struct CoopMatPush {
 	U32 input;

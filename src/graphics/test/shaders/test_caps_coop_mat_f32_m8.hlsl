@@ -18,17 +18,8 @@
 *  This is called dual licensing.
 */
 
-//Capability execution shader: the 8 row F32 accumulator cooperative matrix shape from groupshared memory
-// (EGraphicsFeatures2_CoopMatF32AccM8), which GraphicsDevice/coopMatM8 dispatches where a device reports the bit.
-//The group stages A and B (the input buffer's 32 x 32 F32 values each, A then B, row major) as F16, the first subgroup
-// loads the 8 x 16 fragment of A and the 16 x 16 fragment of B at row 8 and column 8 with a row stride of 32, multiplies
-// them into an 8 x 16 accumulator splat to 2049 (an integer F32 holds and F16 does not), stores it to a 20 wide F32 tile at
-// row 2 and column 4 (element 44, a multiple of 16 bytes), and the group writes the tile and the guard words past it out;
-// the elements the store never reaches keep the -1 the group filled.
-//B is loaded column major, so output (m, n) is row 8 + m of A dot row 8 + n of B over columns 8 to 23.
-//Words past the guard: the subgroup size WaveGetLaneCount answers, then the lanes WaveActiveCountBits counts in the
-// first subgroup (what the hardware runs), which tell a device that reports one size and runs another.
-//The ops are SPIR-V only (no DXIL device reports the shape), so they are only spelled under __spirv__.
+//Capability execution shader: the 8 row F32 accumulator cooperative matrix shape from groupshared memory.
+//Which GraphicsDevice/coopMatM8 dispatches where a device reports EGraphicsFeatures2_CoopMatF32AccM8.
 
 #include "@resources.hlsli"
 #include "@buffer.hlsli"

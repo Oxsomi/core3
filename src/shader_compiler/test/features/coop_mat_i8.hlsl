@@ -2,11 +2,8 @@
 #include "@buffer.hlsli"
 #include "@extensions.hlsli"
 
-//The int8 shape of the cooperative matrix extension (16 x 16 x 32, signed bytes into signed 32 bit sums) and the read of
-// a lane's components: SPIR-V's KHR ops on Workgroup pointers with an inline 8 bit OpTypeInt, which needs the I8
-// extension (the SPIR-V Int8 capability); DXIL has no 8 bit scalar type, so the entry is SPIR-V only.
-//The same source as graphics/test/shaders/test_caps_coop_mat_i8.hlsl, which GraphicsDevice/coopMatI8 executes.
-//The annotation parse runs without -spirv, where extension.CoopMat.hlsli's int8 ops are scalar stand-ins that type check.
+//The int8 cooperative matrix shape (16 x 16 x 32, signed bytes into signed 32 bit sums) and the read of a lane's
+// components, SPIR-V only: its 8 bit component is an inline OpTypeInt and DXIL has no 8 bit scalar type.
 
 struct CoopMatI8Push {
 	U32 input;

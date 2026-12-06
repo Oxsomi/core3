@@ -2,11 +2,8 @@
 #include "@buffer.hlsli"
 #include "@extensions.hlsli"
 
-//The 8 row shapes of the cooperative matrix extension, SPIR-V alone (DXIL has no device that reports them, and the int8
-// component is an inline 8 bit OpTypeInt): A of 8 x 16 F16 into an 8 x 16 F32 accumulator (EGraphicsFeatures2_CoopMatF32AccM8)
-// and A of 8 x 32 signed bytes into an 8 x 16 signed 32 bit accumulator (EGraphicsFeatures2_CoopMatI8M8), each with the
-// 16 x 16 and 32 x 16 B of the 16 row shapes.
-//Every op of both shapes is spelled once, so the compile checks each one's types and operands.
+//The 8 row shapes, SPIR-V alone: A of 8 x 16 F16 into an 8 x 16 F32 accumulator and A of 8 x 32 signed bytes into an
+// 8 x 16 signed 32 bit accumulator, every op of both shapes spelled once so the compile checks each one's types.
 
 struct CoopMatM8Push {
 	U32 output;

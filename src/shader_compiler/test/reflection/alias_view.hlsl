@@ -1,8 +1,7 @@
 #include "@resources.hlsli"
 
-//A second view over a bindless array: a storage buffer of words declared on the binding of _rwBuffer (set 1, binding 4),
-// the way a cooperative matrix load takes an element of a buffer as its pointer.
-//Both are the same descriptors, so the SPIR-V reflects one register for the binding.
+//A second view over the bindless array on _rwBuffer's binding (set 1, binding 4): a storage buffer of words, the way
+// a cooperative matrix load takes a buffer element as its pointer; the SPIR-V reflects one register for the binding.
 
 [[vk::binding(4, 1)]] RWStructuredBuffer<U32> _rwWords[131072];
 

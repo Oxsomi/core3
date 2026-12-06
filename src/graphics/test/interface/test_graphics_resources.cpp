@@ -955,10 +955,8 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
-	//A binary that declares the I8 extension needs shaderInt8 (EGraphicsDataTypes_I8): the device takes it exactly when it
-	// reports the type.
-	//The type is set and cleared on the device's own info for the check, so both answers are held on any device, and put
-	// back after; the device is the harness's and no other thread uses it here.
+	//A binary that declares the I8 extension is taken exactly when the device reports shaderInt8 (EGraphicsDataTypes_I8);
+	// the type is set and cleared on the device's own info for the check, so both answers hold on any device.
 
 	c::SHBinaryInfo i8Binary = *binary;
 	i8Binary.identifier.extensions2 = (c::ESHExtension2) (i8Binary.identifier.extensions2 | c::ESHExtension2_I8);

@@ -185,9 +185,8 @@ void Test_shaderCompilerReflection(Test *t) {
 		err = Error_none();
 	}
 
-	//A second view of a binding that is already listed adds no register (SPIR-V only: DXIL has one register per resource).
-	//alias_view.hlsl declares a storage buffer of words over the bindless byte address buffers' binding.
-	//The binding is reflected once, as a register bound at set 1 binding 4, and the push constant stays reflected.
+	//A second view of a binding that is already listed adds no register (SPIR-V only: DXIL has one register per
+	// resource); the binding reflects once and the push constant stays reflected.
 
 	{
 		ListBuffer out = (ListBuffer) { 0 };
@@ -220,9 +219,8 @@ void Test_shaderCompilerReflection(Test *t) {
 		err = Error_none();
 	}
 
-	//Only a word view of a byte address buffer is merged (SPIR-V): the same binding with anything else still reaches the
-	// duplicate binding error, so a shader that declares two resources on one binding keeps being refused.
-	//The first entry is the accepted view, written inline; the others are each one thing off.
+	//Only a word view of a byte address buffer is merged (SPIR-V): the same binding with anything else still reaches
+	// the duplicate binding error; the first case is the accepted view, the others each one thing off.
 
 	{
 		static const C8 *aliasCases[] = {
@@ -278,9 +276,8 @@ void Test_shaderCompilerReflection(Test *t) {
 		}
 	}
 
-	//A read-only byte address buffer with a writable typed view on its binding keeps the writable register: the merge
-	// would otherwise drop the view and leave a read-only register on a binding the shader writes through, and the
-	// writes would bypass the write checks and transitions. The one register reflected at the binding is writable.
+	//A read-only byte address buffer with a writable typed view on its binding keeps the writable register: dropping
+	// the view would leave writes bypassing the write checks and transitions.
 
 	{
 		static const C8 *src =

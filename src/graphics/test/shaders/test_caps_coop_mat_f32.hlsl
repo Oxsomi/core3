@@ -18,21 +18,8 @@
 *  This is called dual licensing.
 */
 
-//Capability execution shader: the F32 accumulator cooperative matrix shape from groupshared memory
-// (EGraphicsFeatures2_CoopMatF32Acc), which GraphicsDevice/coopMat dispatches where a device reports the bit.
-//The group stages A and B (the input buffer's 32 x 32 F32 values each, A then B, row major) as F16, the first subgroup
-// loads the 16 x 16 fragment of each at row 8 and column 8 with a row stride of 32, multiplies them into an
-// accumulator splat to 2049 (an integer F32 holds and F16 does not), stores it to a 20 wide F32 tile at row 2 and
-// column 4, and the group writes the tile and the guard words past it out; the elements the store never reaches
-// keep the -1 the group filled.
-//The store's element (44, at 176 bytes) and the stride (80 bytes) are multiples of 16 bytes, the alignment the
-// cooperative loads and stores need and no layer checks.
-//At element 43 (172 bytes) the RTX 3080 stored the fragment from element 42 (168 bytes, 8 byte aligned).
-//The guard words (CoopMat_guard) past the tile show a store whose stride or offset overruns the tile.
-//B is loaded column major, so output (m, n) is row 8 + m of A dot row 8 + n of B over columns 8 to 23.
-//The first subgroup alone, in a branch uniform over it, since a whole subgroup executes every cooperative op; its lane
-// count comes from WaveGetLaneCount, so the branch holds at any lane count.
-//The ops are only spelled where the extension is on: the annotation discovery precompile runs without it.
+//Capability execution shader: the F32 accumulator cooperative matrix shape from groupshared memory.
+//Which GraphicsDevice/coopMat dispatches where a device reports EGraphicsFeatures2_CoopMatF32Acc.
 
 #include "@resources.hlsli"
 #include "@buffer.hlsli"
