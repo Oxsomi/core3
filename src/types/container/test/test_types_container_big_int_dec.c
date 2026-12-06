@@ -1019,7 +1019,7 @@ static const C8 *decWideExp[] = {
 };
 
 //leadingZeros pads to the decimal digit bound of the storage width: 20 chars for 64 bit storage,
-//39 for 128 bit, 58 for 192 bit. The 2**128-1 case fills its storage: exactly 39 chars.
+// 39 for 128 bit, 58 for 192 bit. The 2**128-1 case fills its storage: exactly 39 chars.
 static const U64 decLZLimbs[][3] = {
 	{ 0x0000000000000005, 0x0000000000000000, 0x0000000000000000 },  // 5 in 1 limb
 	{ 0x0000000000000005, 0x0000000000000000, 0x0000000000000000 },  // 5 in 2 limbs

@@ -94,7 +94,7 @@ Bool BigInt_base2(const BigIntStringify *stringify, EIntEncoding type, BigInt b,
 
 //Exists for the whole purpose of non base2 (like dec).
 //With leadingZeros the dec output is zero padded to the decimal digit bound of the storage width,
-//mirroring how the base2 encodings keep the full bit width of the storage.
+// mirroring how the base2 encodings keep the full bit width of the storage.
 Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, BigInt b, Error *e_rr);
 
 Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr);

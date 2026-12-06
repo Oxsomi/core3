@@ -29,7 +29,7 @@
 
 //Divides the limbs in place by a divisor between 1 and U32_MAX and returns the remainder.
 //The 32 bit halves keep every intermediate inside a U64, the same path BigInt_createFromDec
-//takes to multiply by 10; no 128 bit native type is needed anywhere.
+// takes to multiply by 10; no 128 bit native type is needed anywhere.
 static U64 BigInt_decDivide(U64 *limbs, U64 len, U64 divisor) {
 
 	U64 rem = 0;
@@ -68,7 +68,7 @@ static Bool BigInt_decAny(const U64 *limbs, U64 len) {
 
 //Writes the decimal digits of b into stringify->result in groups of nine, least significant group first.
 //The buffer holds the digit bound of BigInt_bitCount rounded up to full groups. leadingZeros true pads the
-//output to the digit bound itself, the decimal width of the storage, false trims it back to the digits.
+// output to the digit bound itself, the decimal width of the storage, false trims it back to the digits.
 Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -79,7 +79,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 		retError(clean, Error_nullPointer(0, "BigInt_dec()::stringify and result are required"));
 
 	//0.30103 sits above log10 of 2, so floor(bits * 0.30103) + 1 never runs below the digit count
-	//of any value that fits the storage bits, and the zero value still needs its single digit
+	// of any value that fits the storage bits, and the zero value still needs its single digit
 	const U64 digits = ((U64) BigInt_bitCount(b) * 30103) / 100000 + 1;
 	const U64 len = ((digits + 8) / 9) * 9;
 
