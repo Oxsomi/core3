@@ -23,11 +23,11 @@
 #include "types/container/string.hpp"
 
 //sb_file.h reaches vec4.h, whose SSE include pulls <stdlib.h> in through mm_malloc.h; pulled for
-//the first time inside a namespace it lands the C library declarations in the namespace
+// the first time inside a namespace it lands the C library declarations in the namespace
 #include <stdlib.h>
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-//wrapper, which already pulled the string C headers in there.
+// wrapper, which already pulled the string C headers in there.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -39,11 +39,9 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //Live allocation counter for the freeUnderlying test: it wraps the basic allocator so the run
-//stays balanced for the suite's leak gate while the test counts what freeUnderlying returned
+// stays balanced for the suite's leak gate while the test counts what freeUnderlying returned
 typedef struct SbLiveCount {
-
 	I64 live;
-
 } SbLiveCount;
 
 //Builds a file holding a single root scalar variable, optionally carrying a multi dimensional array.

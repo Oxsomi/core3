@@ -21,7 +21,7 @@
 //formats/oiPL/test/test_oiPL_sampler_validate.cpp
 
 //string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-//scope, since the vec4.h chain would otherwise pull it into the namespace block below
+// scope, since the vec4.h chain would otherwise pull it into the namespace block below
 #include "types/container/string.hpp"
 #include <stdlib.h>
 #include <stddef.h>
@@ -38,13 +38,11 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //Refusal rows for PLSamplerInfo_validate, one field of an otherwise valid all zero sampler
-//out of range; each row carries the subId the validator has to report for that field
+// out of range; each row carries the subId the validator has to report for that field
 typedef struct PLRefusalRow {
-
 	const C8 *label;        //Names the case in the assert section
 	PLSamplerInfo sampler;  //The valid sampler with exactly one field out of range
 	U32 subId;              //The error subId PLSamplerInfo_validate has to report for this field
-
 } PLRefusalRow;
 
 static const PLRefusalRow PLRefusalRows[] = {
@@ -65,7 +63,7 @@ static const PLRefusalRow PLRefusalRows[] = {
 };
 
 //The enum limits the refusal rows target: filter All = 7, address Count = 4, border Count = 5,
-//compare Count = 8, as the headers document them
+// compare Count = 8, as the headers document them
 extern "C" void Test_PLSamplerEnumValues(Test *t) {
 
 	Test_setModule(t, "PLSamplerInfo: the enum limits match the documented oiPL ranges");
@@ -79,13 +77,13 @@ extern "C" void Test_PLSamplerEnumValues(Test *t) {
 }
 
 //Every value the headers and docs document as valid has to pass, with e_rr set and
-//with e_rr NULL; a success must leave e_rr alone.
+// with e_rr NULL; a success must leave e_rr alone.
 extern "C" void Test_PLSamplerValidateValid(Test *t) {
 
 	Test_setModule(t, "PLSamplerInfo_validate: every documented valid value passes");
 
 	//The default: every field at its lowest valid value. Test_assert also requires
-	//t->err to be at none, so this row checks that a success leaves e_rr alone
+	// t->err to be at none, so this row checks that a success leaves e_rr alone
 	PLSamplerInfo sampler = { };
 
 	t->err = Error_none();
@@ -93,7 +91,7 @@ extern "C" void Test_PLSamplerValidateValid(Test *t) {
 	Test_assert(t, "default", PLSamplerInfo_validate(&sampler, &t->err));
 
 	//filter is a bitset of three linear properties, so every combination from 0 to 7
-	//is valid, not only the named enum values
+	// is valid, not only the named enum values
 	PLSamplerInfo filterBitset = { .filter = ESamplerFilterMode_LinearMagMinNearestMip };
 	PLSamplerInfo filterLinear = { .filter = ESamplerFilterMode_Linear };
 
@@ -117,7 +115,7 @@ extern "C" void Test_PLSamplerValidateValid(Test *t) {
 	Test_assert(t, "addressClampToBorder", PLSamplerInfo_validate(&addressed, NULL));
 
 	//The two reserved integer border colors pass the validator: the docs refuse them
-	//at sampler creation, which is the device side, not this function
+	// at sampler creation, which is the device side, not this function
 	PLSamplerInfo reservedBlack = { .borderColor = ESamplerBorderColor_ReservedOpaqueBlackInt };
 	PLSamplerInfo reservedWhite = { .borderColor = ESamplerBorderColor_ReservedOpaqueWhiteInt };
 
@@ -133,7 +131,7 @@ extern "C" void Test_PLSamplerValidateValid(Test *t) {
 	Test_assert(t, "compareNever", PLSamplerInfo_validate(&compared, NULL));
 
 	//A fully populated sampler with real lod values passes; the F16 bits hold
-	//-2.5, 0.5 and 10.0
+	// -2.5, 0.5 and 10.0
 	PLSamplerInfo populated = { };
 
 	populated.filter = ESamplerFilterMode_Linear;
@@ -152,7 +150,7 @@ extern "C" void Test_PLSamplerValidateValid(Test *t) {
 }
 
 //One field at a time out of range: the validator has to refuse, report the field's subId,
-//leave the input untouched, and survive e_rr NULL.
+// leave the input untouched, and survive e_rr NULL.
 extern "C" void Test_PLSamplerValidateRefusals(Test *t) {
 
 	Test_setModule(t, "PLSamplerInfo_validate: one field at a time out of range is refused");
@@ -182,7 +180,7 @@ extern "C" void Test_PLSamplerValidateRefusals(Test *t) {
 	}
 
 	//A Bool can only hold 0 or 1, so the invalid enableComparison state is laid as
-	//the raw stored byte; PLFile_read memcpys such a byte straight out of a file
+	// the raw stored byte; PLFile_read memcpys such a byte straight out of a file
 	PLSamplerInfo comparison = { };
 
 	((U8 *) &comparison)[offsetof(PLSamplerInfo, enableComparison)] = 2;
@@ -208,7 +206,7 @@ extern "C" void Test_PLSamplerValidateRefusals(Test *t) {
 }
 
 //Creates one real file with a pooled string and pushes it into the list; the
-//allocation stays tracked, so the suite end leak check sees whatever survives.
+// allocation stays tracked, so the suite end leak check sees whatever survives.
 static Bool pushPLFile(Test *t, ListPLFile *files, const C8 *name) {
 
 	PLFile pl = { };
@@ -261,7 +259,7 @@ extern "C" void Test_PLListFreeUnderlying(Test *t) {
 	Test_assert(t, "three files in the list", verts && pixels && names && files.length == 3);
 
 	//Frees all three files and the list buffer; any allocation left live fails the
-	//suite end leak check
+	// suite end leak check
 	ListPLFile_freeUnderlying(&files, t->alloc);
 
 	Test_assert(t, "list zeroed", files.length == 0 && files.ptr == NULL);

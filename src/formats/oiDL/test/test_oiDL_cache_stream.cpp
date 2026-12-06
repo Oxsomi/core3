@@ -21,7 +21,7 @@
 //formats/oiDL/test/test_oiDL_cache_stream.cpp
 
 //memory_stream.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-//scope, since the vec4.h chain would otherwise pull it into the namespace block below
+// scope, since the vec4.h chain would otherwise pull it into the namespace block below
 #include "types/container/memory_stream.hpp"
 #include <stdlib.h>
 
@@ -43,7 +43,7 @@ extern "C" const DLSettings kSettingsData;
 extern "C" const DLSettings kSettingsStr;
 
 //Every byte pattern below is laid by hand from the oiDL API docs, including the documented
-//zero-fill gap rule; nothing is derived by calling the functions under test
+// zero-fill gap rule; nothing is derived by calling the functions under test
 
 static const U8 kEntry0Bytes[4] = { 0x11, 0x22, 0x33, 0x44 };
 static const U8 kEntry1Bytes[4] = { 0xDE, 0xAD, 0xBE, 0xEF };
@@ -62,7 +62,7 @@ static const U8 kTruncTailBytes[4] = { 0x01, 0x23, 0x45, 0x67 };
 static const U8 kHelloBytes[11] = { 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x77, 0x6F, 0x72, 0x6C, 0x64 };
 
 //An allocator that always fails, simulating the process being out of memory
-//(the pattern from test_types_container_log_oom.c)
+// (the pattern from test_types_container_log_oom.c)
 
 //The callbacks are stored in the C Allocator struct, so they carry C language linkage
 
@@ -89,7 +89,7 @@ static void failingFree(void *allocator, Buffer buf) {
 }
 
 //A read-only MemoryStream holding the given hand laid bytes, like buildMemoryStream in
-//test_oiDL_streams.c but with distinct content per entry instead of one fill byte
+// test_oiDL_streams.c but with distinct content per entry instead of one fill byte
 
 static Bool buildByteStream(
 	Test *t,
@@ -155,7 +155,7 @@ static Bool buildWriteCursor(Test *t, const RefPtrType *type, MemoryStreamRef **
 }
 
 //Read size bytes from a stream into a fresh buffer with a read cursor, for comparing against the
-//hand laid expectations. Takes no ownership of the stream.
+// hand laid expectations. Takes no ownership of the stream.
 
 static Bool readStreamBytes(Test *t, StreamRef *stream, U64 size, Buffer *output) {
 	Error err = Error_none();
@@ -180,7 +180,7 @@ static Bool readStreamBytes(Test *t, StreamRef *stream, U64 size, Buffer *output
 }
 
 //A file with three stream entries for the load rows; streams[] aliases the file's streams on
-//success and is NULL on failure, and a fourth shrunk entry sits at the exact-limit index
+// success and is NULL on failure, and a fourth shrunk entry sits at the exact-limit index
 
 static Bool buildThreeEntryFile(Test *t, const RefPtrType *type, DLFile *f, MemoryStreamRef **streams) {
 	Error err = Error_none();
@@ -241,7 +241,7 @@ fail:
 }
 
 //Load entry i of a file with no cache at offset 0 into a fresh write stream and read the bytes
-//back, so a row can compare the result against a hand laid table in one assert
+// back, so a row can compare the result against a hand laid table in one assert
 
 static Bool loadStreamToBytes(Test *t, const DLFile *f, U64 i, Buffer *output) {
 	Error err = Error_none();
@@ -461,7 +461,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		}
 
 		//On success the file owns the three refs and DLFile_free decs them; on failure the list
-		//still holds them, so dec each before freeing the list.
+		// still holds them, so dec each before freeing the list.
 
 		if (!created)
 			for (U64 i = 0; i < 3; ++i)
@@ -626,7 +626,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 
 	cleanOom:
 		//createStreamList failed, so the list still holds the stream ref (if any); dec it once
-		//(NULL-safe) before freeing the list.
+		// (NULL-safe) before freeing the list.
 
 		RefPtr_dec(&ms);
 		DLFile_free(&f, t->alloc);
@@ -941,7 +941,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		Buffer_free(&out, t->alloc);
 
 		//addEntry takes ownership of buf on success (it nulls the caller's Buffer), so only free
-		//it here if the entry was never added.
+		// it here if the entry was never added.
 
 		if (!created)
 			Buffer_free(&buf, t->alloc);

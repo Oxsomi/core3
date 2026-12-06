@@ -21,7 +21,7 @@
 //formats/oiSP/test/test_oiSP_helpers.cpp
 
 //string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-//scope, since the vec4.h chain would otherwise pull it into the namespace block below
+// scope, since the vec4.h chain would otherwise pull it into the namespace block below
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -39,7 +39,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //The shader entries are built by hand and referenced, as in test_oiSP_main.c, so a case describes exactly
-//the signature it wants without satisfying every unrelated rule that adding an entrypoint enforces.
+// the signature it wants without satisfying every unrelated rule that adding an entrypoint enforces.
 
 static SHEntry entryOf(const C8 *name, EGfxPipelineStage stage) {
 	SHEntry e = { };
@@ -82,7 +82,7 @@ static void spZeroDroppedEntries(SPGraphicsState *state) {
 }
 
 //A budget allocator that refuses every allocation once its budget is spent, so a failing call can be
-//reached without waiting for the process to run out of memory.
+// reached without waiting for the process to run out of memory.
 
 typedef struct SPBudgetAlloc {
 	const Allocator *inner;
@@ -114,14 +114,14 @@ static void spBudgetFree(void *ctx, Buffer buf) {
 }
 
 //Hand-picked mixed vertex layout: strides on 0,2,..,12, formats on 1,2,5,9,13, and slot 14 with
-//only the per instance bit set (sp_state.h packs the stride in bits 0-11, the flag in bit 12)
+// only the per instance bit set (sp_state.h packs the stride in bits 0-11, the flag in bit 12)
 static const U16 kMixedStrides[16] = { 16u, 0u, 48u, 0u, 80u, 0u, 112u, 0u, 144u, 0u, 176u, 0u, 208u, 0u, 4096u, 0u };
 static const U8 kMixedFormats[16] = { 0u, 1u, 2u, 0u, 0u, 3u, 0u, 0u, 0u, 4u, 0u, 0u, 0u, 255u, 0u, 0u };
 static const U16 kMixedBufferMask = 0x5555;    // bits set where the stride or instance rate is nonzero
 static const U16 kMixedAttributeMask = 0x2226; // bits set where the format is nonzero
 
 //Every field's reported maximum equals the widest value its storage can hold; expected values are
-//derived by hand from the documented storage widths, never from the function under test
+// derived by hand from the documented storage widths, never from the function under test
 
 extern "C" void Test_SPFieldMaxValue(Test *t) {
 
@@ -193,7 +193,7 @@ extern "C" void Test_SPFieldMaxValue(Test *t) {
 }
 
 //Blending reaches an attachment only when it is on, and then only through attachments[0] when
-//independent blending is off, or through the targets the mask selects when it is on (sp_file.h).
+// independent blending is off, or through the targets the mask selects when it is on (sp_file.h).
 
 extern "C" void Test_SPBlendStoresAttachment(Test *t) {
 
@@ -255,7 +255,7 @@ extern "C" void Test_SPBlendStoresAttachment(Test *t) {
 }
 
 //Store and expand are the difference between the runtime and stored states: what expand brings
-//back is what store kept, and what store drops reads back as zero (sp_file.h)
+// back is what store kept, and what store drops reads back as zero (sp_file.h)
 
 extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 
@@ -336,7 +336,7 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 	Test_assert(t, "max state stores every attribute bit", maxStored.inputAssembler.vertexLayout.attributeMask == 65535);
 
 	//Values above the documented domain are kept as they are: clamping belongs to the reader and to
-	//SPFile_supply, not to the store. sp_file.h promises nothing is lost between the two forms.
+	// SPFile_supply, not to the store. sp_file.h promises nothing is lost between the two forms.
 
 	SPGraphicsState aboveMax = {
 
@@ -361,7 +361,7 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 	Test_assert(t, "above-max values are kept, not clamped", spStateRoundTrips(&aboveMax, &aboveMaxExpected));
 
 	//The oracle's mixed layout: masks say which entries follow, and expand leaves the entries that
-	//were not stored zeroed.
+	// were not stored zeroed.
 
 	SPGraphicsState mixed = {
 
@@ -420,7 +420,7 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 }
 
 //The string pool hands out ids from 0, deduplicates, treats the empty string as "no string", refuses
-//what the file cannot store and reports allocation failure without touching the pool
+// what the file cannot store and reports allocation failure without touching the pool
 
 extern "C" void Test_SPFileAddString(Test *t) {
 
@@ -466,7 +466,7 @@ extern "C" void Test_SPFileAddString(Test *t) {
 		Test_assert(t, "null CharString does not grow the pool", sp.names.entryStrings.length == lengthAfterTwo);
 
 		//A NUL inside the string is not a valid string (docs/file/oiDL.md: valid characters are
-		//[0x20,0x7F], tab, newline and carriage return, plus UTF-8 from U+0080 up), so the pool refuses it.
+		// [0x20,0x7F], tab, newline and carriage return, plus UTF-8 from U+0080 up), so the pool refuses it.
 
 		const C8 nulInside[] = { 'a', 0, 'b' };
 		CharString withNul = CharString_createRefSizedConst(nulInside, 3, false);
@@ -543,7 +543,7 @@ extern "C" void Test_SPFileAddString(Test *t) {
 		Test_assert(t, "gamma is in the pool", sp.names.entryStrings.length == lengthAfterTwo + 1);
 
 		//The pool's reserve is wider than its length, so shrink it back: the next push has to grow the
-		//list, and a budget of one refuses that growth after the copy already exists
+		// list, and a budget of one refuses that growth after the copy already exists
 
 		Test_assert(t, "pool shrinks to its length", ListCharString_shrinkToFit(&sp.names.entryStrings, t->alloc, &t->err));
 
@@ -569,7 +569,7 @@ clean:
 }
 
 //The ray tracing accessor pair: Mut reaches the pipeline's state in place, the const accessor reads
-//the same bytes back, and paths that cannot name a state hand back NULL rather than guessing
+// the same bytes back, and paths that cannot name a state hand back NULL rather than guessing
 
 extern "C" void Test_SPRaytracingStateMut(Test *t) {
 
@@ -616,7 +616,7 @@ extern "C" void Test_SPRaytracingStateMut(Test *t) {
 			goto clean;
 
 		//Mut hands back the pipeline's own state: writing through it is seen by the const accessor,
-		//and both point at the one record the file holds.
+		// and both point at the one record the file holds.
 
 		SPRaytracingState *mut = SPFile_raytracingStateMut(&sp, rtId);
 
@@ -640,7 +640,7 @@ extern "C" void Test_SPRaytracingStateMut(Test *t) {
 		}
 
 		//Every path that cannot name a ray tracing state hands back NULL: the wrong kind, an id past
-		//the end, a missing file, and the const accessor on the graphics pipeline.
+		// the end, a missing file, and the const accessor on the graphics pipeline.
 
 		Test_assert(t, "graphics pipeline has no raytracing state", SPFile_raytracingStateMut(&sp, gfxId) == NULL);
 		Test_assert(t, "compute pipeline has no raytracing state", SPFile_raytracingStateMut(&sp, computeId) == NULL);

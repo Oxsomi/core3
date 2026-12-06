@@ -23,7 +23,7 @@
 #include "formats/oiSH.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-//wrapper, which already pulled sh_file.h (and with it the string and stream C headers) in there.
+// wrapper, which already pulled sh_file.h (and with it the string and stream C headers) in there.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -284,7 +284,7 @@ static const struct {
 };
 
 //An allocator that always fails, for the out-of-memory rows; the callbacks travel to the C
-//Allocator struct, so they keep C linkage
+// Allocator struct, so they keep C linkage
 
 static U64 failingAllocCalls = 0;
 
@@ -320,7 +320,7 @@ static const Allocator kFailingAllocator = {
 };
 
 //Counts allocations while delegating to the tracked BasicAllocator, so the
-//leak check in main still sees every buffer this test allocates.
+// leak check in main still sees every buffer this test allocates.
 
 static U64 countingAllocs = 0;
 
@@ -410,7 +410,7 @@ static const StringifyFailCase kStringifyFail[] = {
 		EGenericError_OutOfMemory, NULL, false },
 };
 //Runs one failing row twice, with a real Error and with e_rr NULL: a rejection must leave val as
-//it was seeded, and a failing-allocator row must see at least one allocation attempt first
+// it was seeded, and a failing-allocator row must see at least one allocation attempt first
 static void runStringifyFailCase(Test *t, const StringifyFailCase *row) {
 
 	const Allocator *alloc = row->allocator ? row->allocator : t->alloc;
@@ -432,14 +432,14 @@ static void runStringifyFailCase(Test *t, const StringifyFailCase *row) {
 }
 
 //The four entry points below keep their C names and C linkage; the shared header declares them
-//with C linkage for the C registration line in test_oiSH_main.c.
+// with C linkage for the C registration line in test_oiSH_main.c.
 
 extern "C" void Test_SHEntryIsValidWaveSize(Test *t) {
 
 	Test_setModule(t, "SHEntry_isValidWaveSize");
 
 	//The spot rows pin each edge of the rule: the four lane-count codes, the required-code exclusion,
-	//the min/max ordering, and the preferred code falling inside the bounds
+	// the min/max ordering, and the preferred code falling inside the bounds
 
 	for (U64 i = 0; i < sizeof(kWaveSpot) / sizeof(kWaveSpot[0]); ++i)
 		Test_assert(t, kWaveSpot[i].section,
@@ -452,7 +452,7 @@ extern "C" void Test_ESHExtensionMinShaderModel(Test *t) {
 	Test_setModule(t, "ESHExtension_minShaderModel");
 
 	//The empty set, every bit of every bump group on its own, combinations stacking to the highest
-	//model they name, all bits set, and bits no group names (30 and 31), which leave the base model
+	// model they name, all bits set, and bits no group names (30 and 31), which leave the base model
 
 	for (U64 i = 0; i < sizeof(kMinShaderModel) / sizeof(kMinShaderModel[0]); ++i)
 		Test_assert(t, kMinShaderModel[i].section,
@@ -483,7 +483,7 @@ extern "C" void Test_SHValueStringifyHLSL(Test *t) {
 	}
 
 	//The table above lists every failing case; each runs twice inside runStringifyFailCase, and the
-	//failing allocator counts its calls, so start the count from zero
+	// failing allocator counts its calls, so start the count from zero
 
 	failingAllocCalls = 0;
 
@@ -496,7 +496,7 @@ extern "C" void Test_SHExtensionSetLogNames(Test *t) {
 	Test_setModule(t, "SHExtensionSet_logNames");
 
 	//The function only logs, so the rows check that it runs clean: an empty set allocates nothing, a
-	//full set allocates through the tracked allocator, and a failing allocator is survived
+	// full set allocates through the tracked allocator, and a failing allocator is survived
 
 	countingAllocs = 0;
 

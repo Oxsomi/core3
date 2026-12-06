@@ -23,7 +23,7 @@
 #include "formats/oiSH.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-//wrapper, which already pulled the sh headers this file tests against in there
+// wrapper, which already pulled the sh headers this file tests against in there
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -36,7 +36,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //The shared test header keeps compound literals in its helpers and stays C only, so the one
-//helper this file needs from it is defined here instead (its body is plain assignments).
+// helper this file needs from it is defined here instead (its body is plain assignments).
 
 static GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
 
@@ -49,7 +49,7 @@ static GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
 }
 
 //An allocator that always fails, used to prove SHRegisterRuntime_createCopy propagates allocation errors
-//The callbacks are stored in the C Allocator struct, so they carry C language linkage
+// The callbacks are stored in the C Allocator struct, so they carry C language linkage
 
 extern "C" {
 
@@ -121,7 +121,7 @@ extern "C" void Test_SHRegister_arrayCount(Test *t) {
 	Test_setModule(t, "SHRegister_arrayCount: flattened descriptor counts");
 
 	//One row per distinct case: the zero-iteration path, a zero dim, the products, the exact fits and the
-	//saturate, including the row that sits exactly on the overflow guard boundary
+	// saturate, including the row that sits exactly on the overflow guard boundary
 
 	//A NULL list never enters the loop, so it flattens to one
 	Test_assert(t, "NULL list is one", SHRegister_arrayCount(NULL) == 1);
@@ -187,7 +187,7 @@ extern "C" void Test_SHRegister_isPresentIn(Test *t) {
 	Test_setModule(t, "SHRegister_isPresentIn: binding and push constant presence");
 
 	//One row per branch: the NULL/type guard, the dummy-binding absence, a set binding per type and the
-	//push constant used-flag path (SPIRV) versus the binding fallback (everything else)
+	// push constant used-flag path (SPIRV) versus the binding fallback (everything else)
 	Test_assert(t, "NULL register", !SHRegister_isPresentIn(NULL, EGfxBinaryType_SPIRV));
 
 	SHRegister reg = { };

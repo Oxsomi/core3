@@ -21,7 +21,7 @@
 //formats/oiSR/test/test_oiSR_names_find.cpp
 
 //string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-//scope, since the vec4.h chain would otherwise pull it into the namespace block below
+// scope, since the vec4.h chain would otherwise pull it into the namespace block below
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -98,7 +98,7 @@ static const SRExpectedName srTypeClassExpected[] = {
 };
 
 //Every value below nameCount: a non-empty string equal to its hand-table expectation (the row
-//section names the function and the member). A NULL return fails the row without dereferencing.
+// section names the function and the member). A NULL return fails the row without dereferencing.
 static void srCheckNameRows(Test *t, U32 nameCount, const C8 *const *names, const SRExpectedName *expected) {
 
 	for(U32 i = 0; i < nameCount; ++i) {
@@ -132,7 +132,7 @@ static void srCheckNamesDistinct(Test *t, const C8 *section, U32 nameCount, cons
 }
 
 //Name tables of the four oiSR enums that mirror D3D/HLSL constructs: table size, one row per value,
-//distinctness, and the "Invalid" fallback for _Count and 0xFF (the guard in each name function)
+// distinctness, and the "Invalid" fallback for _Count and 0xFF (the guard in each name function)
 extern "C" void Test_ESRNameTables(Test *t) {
 
 	Test_setModule(t, "oiSR: ESR name tables");
@@ -242,7 +242,7 @@ static SRNode srFindNode(ESRNodeType type, U32 nameId) {
 }
 
 //Build the 13-node file the findNodeByName rows search; names go through SRFile_addString, and the
-//layout includes a duplicate (first wins) and an anonymous node
+// layout includes a duplicate (first wins) and an anonymous node
 static Bool srBuildFindFile(Test *t, SRFile *sr) {
 
 	if(!SRFile_create(ESRSettingsFlags_None, ESRFeature_All, t->alloc, sr, &t->err))
@@ -292,7 +292,7 @@ static Bool srBuildFindFile(Test *t, SRFile *sr) {
 }
 
 //SRFile_findNodeByName over the 13-node file: first/last hit, absent, type filter, case sensitivity,
-//exact-not-prefix, empty and null names; refusals return U32_MAX and touch nothing
+// exact-not-prefix, empty and null names; refusals return U32_MAX and touch nothing
 extern "C" void Test_SRFileFindNodeByName(Test *t) {
 
 	Test_setModule(t, "SRFile_findNodeByName");
@@ -373,7 +373,7 @@ extern "C" void Test_SRFileFindNodeByName(Test *t) {
 		Test_assert(t, "FooBar exact", found == 7);
 
 		//Empty name: neither the null CharString (queried as Variable, the anonymous node's type, so
-		//a nameless match would show up) nor "" matches anything.
+		// a nameless match would show up) nor "" matches anything.
 		found = SRFile_findNodeByName(&sr, CharString_createNull(), ESRNodeType_Variable);
 		Test_assert(t, "null name", found == U32_MAX);
 

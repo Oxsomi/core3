@@ -26,7 +26,7 @@
 #include "formats/hdr.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-//wrappers, which already pulled their C header dependencies in there.
+// wrappers, which already pulled their C header dependencies in there.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -35,7 +35,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //Rows are small hand written Radiance files; expected values come from the format spec and
-//byte counts, never from the code under test; each row runs with a real Error and with NULL e_rr
+// byte counts, never from the code under test; each row runs with a real Error and with NULL e_rr
 
 struct HDRHeaderCase {
 
@@ -168,7 +168,7 @@ static const HDRHeaderCase hdrReadHeaderRefusedCases[] = {
 };
 
 //A refusal has to leave *off and *info exactly as it found them, so every run starts from a
-//sentinel and a refusal asserts the sentinel is still there.
+// sentinel and a refusal asserts the sentinel is still there.
 
 static HDRInfo headerInfoSentinel() {
 
@@ -186,7 +186,7 @@ static Bool headerInfoUntouched(const HDRInfo *info) {
 }
 
 //One row, run twice: once with a real Error, once with e_rr NULL. A refusal has to carry its
-//documented kind, refuse silently without an Error, and leave the outputs untouched.
+// documented kind, refuse silently without an Error, and leave the outputs untouched.
 
 static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 
@@ -273,7 +273,7 @@ extern "C" void Test_HDRReadHeaderRefused(Test *t) {
 }
 
 //Each NULL argument is refused with its parameter index, once with a real Error and once with
-//none; the refusal happens before anything is read, so the outputs keep whatever they held
+// none; the refusal happens before anything is read, so the outputs keep whatever they held
 
 extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 
@@ -334,7 +334,7 @@ extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 }
 
 //HDR_readHeader makes exactly one allocation before it reads anything, so an allocator that
-//refuses everything must surface as the function's failure, not as a crash
+// refuses everything must surface as the function's failure, not as a crash
 
 extern "C" {
 

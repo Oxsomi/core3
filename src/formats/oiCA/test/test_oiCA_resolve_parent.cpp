@@ -21,7 +21,7 @@
 //formats/oiCA/test/test_oiCA_resolve_parent.cpp
 
 //string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-//scope, since the vec4.h chain would otherwise pull it into the namespace block below
+// scope, since the vec4.h chain would otherwise pull it into the namespace block below
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -64,7 +64,7 @@ static const U64 kSceneATxtFile         = 1;
 static const U64 kSceneDocsFolder       = 1;
 
 //Hand built for the empty folder scene with the same layout rule as the oracle tree: the first file
-//added gets file id 0 and the first folder after the root gets folder id 1
+// added gets file id 0 and the first folder after the root gets folder id 1
 
 static const U64 kSceneEmptyFile        = 0;
 static const U64 kSceneEmptyFolder      = 1;
@@ -89,7 +89,7 @@ typedef struct CAAddState {
 } CAAddState;
 
 //The archive state a refusal must not change: the four entry counts, the version and every folder's
-//link fields, so a refusal that writes into a folder info before it quits is caught
+// link fields, so a refusal that writes into a folder info before it quits is caught
 
 static CAAddState snapshotCAAdd(const CAFile *ca) {
 
@@ -159,7 +159,7 @@ static CharString nameFromCStr(Test *t, const C8 *str) {
 }
 
 //Runs one refused CAFile_add row: the handle must come back invalid, the error kind must match and
-//the archive must be unchanged, both with e_rr set and with e_rr NULL
+// the archive must be unchanged, both with e_rr set and with e_rr NULL
 
 static void refuseAddRow(
 	Test *t, CAFile *ca, CAHandle parent, const C8 *name,
@@ -186,7 +186,7 @@ static void refuseAddRow(
 }
 
 //Wrapper around the tracked test allocator that fails the Nth allocation and lets the others through,
-//so CAFile_add can be run against a failing allocator at any allocation point of one add
+// so CAFile_add can be run against a failing allocator at any allocation point of one add
 
 typedef struct CAAddFailNAllocator {
 	const Allocator *alloc;
@@ -571,7 +571,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 			fileLoopFailures += !caAddStateSame(before, snapshotCAAdd(&ca));
 
 			//The null e_rr variant must fail at the same allocation point; the counter restarts,
-			//so the injection check proves the refusal came from the Nth allocation
+			// so the injection check proves the refusal came from the Nth allocation
 
 			state.calls = 0;
 
@@ -629,7 +629,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 			folderLoopFailures += !(state.calls == failN);
 
 			//The null e_rr variant must fail at the same allocation point; the counter restarts,
-			//so the injection check proves the refusal came from the Nth allocation
+			// so the injection check proves the refusal came from the Nth allocation
 
 			state.calls = 0;
 
