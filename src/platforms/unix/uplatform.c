@@ -146,6 +146,43 @@ U64 Platform_getAvailableRAM() {
 
 	#else        //Linux / Android
 
+		//MemAvailable counts the page cache the system gives back on demand; sysconf's available pages are MemFree,
+		//which a long running machine's file cache shrinks to nothing (a server that read its models all day has 20
+		//of 500 GB free)
+
+		{
+			C8 text[4096];
+			const int file = open("/proc/meminfo", O_RDONLY);
+			const ssize_t got = file < 0 ? -1 : read(file, text, sizeof(text) - 1);
+
+			if(file >= 0)
+				close(file);
+
+			if(got > 0) {
+
+				text[got] = 0;
+
+				const C8 key[] = "MemAvailable:";
+				const U64 keyLen = sizeof(key) - 1;
+
+				for(U64 i = 0; i + keyLen < (U64) got; ++i) {
+
+					U64 k = 0;
+
+					while(k < keyLen && text[i + k] == key[k])
+						++k;
+
+					if(k == keyLen) {
+						const U64 kib = strtoull(text + i + keyLen, NULL, 10);
+
+						if(kib)
+							return kib * 1024;
+						break;
+					}
+				}
+			}
+		}
+
 		long pages    = sysconf(_SC_AVPHYS_PAGES);
 		long pageSize = sysconf(_SC_PAGE_SIZE);
 		return pages > 0 && pageSize > 0 ? (U64) pages * (U64) pageSize : 0;
