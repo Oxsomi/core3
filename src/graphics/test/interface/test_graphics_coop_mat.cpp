@@ -24,9 +24,6 @@
 
 #include "test_graphics_shared.hpp"
 
-//Log::debugLn is the C++ front for Log_debugLnx, whose x macros name ELogOptions_NewLine unqualified and so cannot be
-// reached through the c namespace
-
 #include "types/container/log.hpp"
 #include <inttypes.h>
 
