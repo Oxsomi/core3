@@ -104,6 +104,37 @@ namespace {
 		return of;
 	}
 
+	//The skip paths of the busy rows, where a CPU adapter finished the long frame before frameDone was asked: that frameDone
+	// said "done" is then checked against the clock. A correct frameDone reports a frame done only after its GPU work
+	// finished, so the frame's GPU time (the sum of its timed scopes) fits in the host time from before its submit to
+	// after the query, up to the clock conversion (twice, plus a millisecond). A frameDone that always says done fails.
+	//The timings are of the frame only once waitFrame read it back; the adapter needs timestamps for this.
+
+	void stallDoneConsistent(
+		c::Test *t, gfx::Device &dev, const c::C8 *row, c::U64 stallSubmit, c::Ns hostNs, c::Error *e_rr
+	) {
+
+		const c::Bool timestamps = dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps;
+
+		c::ListGraphicsTiming timings = {};
+		c::U64 gpuNs = 0, of = 0;
+
+		const c::Bool read = timestamps && dev.waitFrame(stallSubmit, e_rr) && dev.timings(timings, of, e_rr);
+
+		for(c::U64 i = 0; read && i < timings.length; ++i)
+			gpuNs += timings.ptr[i].gpuNs;
+
+		const c::Bool known = read && of == stallSubmit && timings.length;
+
+		c::ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+
+		if(known)
+			c::Test_assert(t, row, gpuNs <= 2 * (c::U64) hostNs + 1000000);
+
+		else
+			c::Test_print(t, "The stall frame's GPU time is unavailable (no timestamps), its done report was not checked");
+	}
+
 	void poison(gfx::DeviceBuffer &buffer) {
 
 		c::DeviceBuffer *data = buffer.data();
@@ -174,6 +205,11 @@ namespace {
 		const c::Transition bigWrite = { .resource = big.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
 		c::U32 bigPush[4] = { big.writeHandle(), 0xD0000000u, 0, 0 };
 		c::Bool recorded = c::Test_assert(t, "stallBegin", list.begin(true, e_rr));
+
+		//On a CPU adapter the scopes are timed (without a row of their own): the busy rows' skip checks them
+
+		if(cpu && (dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps))
+			recorded = recorded && list.setScopeTiming(true, e_rr);
 
 		//One assert for all scopes, so the count doesn't depend on the device
 
@@ -649,10 +685,15 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 
 	const c::U64 boundaryFrame = dev.submitId(), nextFrame = boundaryFrame + 1;
 
+	c::Ns stallStart = 0;
+
 	for(c::U32 i = 0; i < device->framesInFlight; ++i) {
 
 		const c::Bool stall = !i, newest = i + 1 == device->framesInFlight;
 		CommandList *list = stall ? &recycleStall : newest ? &lists[1] : &emptyList;
+
+		if(stall)
+			stallStart = c::Time_now();
 
 		if (
 			(stall && !c::Test_assert(t, "stallPull", outputs[0].pullRegion(0, 0, countFramePull, &stallPulled, e_rr))) ||
@@ -674,14 +715,35 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 		c::GraphicsDeviceRef_frameDone(deviceRef, newestFrame, &newestDone, e_rr) &&
 		c::GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDone, e_rr);
 
+	const c::Ns queryEnd = c::Time_now();
+
 	//waitFrame of B returns at once with its pull there, and completes nothing of the frames after it
 
 	const c::Bool boundaryWaited = dev.waitFrame(boundaryFrame, e_rr);
 	const c::Bool othersPending = !stallPulled && !newestPulled;
 
 	c::Test_assert(t, "frameDoneBoundary", queried && boundaryDone);
-	c::Test_assert(t, "frameDoneNewestBusy", queried && !newestDone);
-	c::Test_assert(t, "frameDoneNextBusy", queried && !nextDone);
+
+	//A CPU adapter can finish the long frame before it is asked (a fast many-core one does), so "busy" is only a timing
+	// assumption there. Frames of one queue complete in submit order: when the long frame was still busy at the last
+	// query, the newest frame, submitted after it and asked before it, was busy at that earlier query too. That holds at
+	// any speed. So on a CPU adapter the busy rows run only if the long frame was still busy (frameDoneNextBusy is then
+	// true by construction), and a GPU adapter keeps both rows strict. A failed query always fails.
+
+	const c::Bool cpuAdapter = dev.info().type == c::EGraphicsDeviceType_CPU;
+
+	const c::Bool nextSkipped = cpuAdapter && queried && nextDone;
+
+	if (nextSkipped)
+		c::Test_print(
+			t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy rows are skipped "
+			"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
+		);
+
+	else {
+		c::Test_assert(t, "frameDoneNewestBusy", queried && !newestDone);
+		c::Test_assert(t, "frameDoneNextBusy", queried && !nextDone);
+	}
 
 	c::Test_assert(
 		t, "waitBoundary",
@@ -700,6 +762,11 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 		dev.waitFrame(nextFrame, e_rr) && c::GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDoneAfter, e_rr) &&
 		nextDoneAfter && stallPulled == 1 && !newestPulled
 	);
+
+	//On the skip path the clock vouches for the done report of the long frame
+
+	if(nextSkipped)
+		stallDoneConsistent(t, dev, "frameDoneNextConsistent", nextFrame, queryEnd - stallStart, e_rr);
 
 	c::Bool newestDoneAfter = false;
 
@@ -772,20 +839,54 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 
 		poison(outputs[0]);
 
-		c::Bool busy = true;
+		c::Bool busy = true, stallDone = true;
 		done = true;
 
-		const c::Bool waited =
-			c::Test_assert(t, "stallSubmit", dev.submit({ &stallList }, {}, 0, 0, e_rr)) &&
+		const c::Ns behindStart = c::Time_now();
+		const c::Bool stallSubmitted = c::Test_assert(t, "stallSubmit", dev.submit({ &stallList }, {}, 0, 0, e_rr));
+		const c::U64 stallId = dev.submitId();
+
+		const c::Bool behindQueued =
+			stallSubmitted &&
 			c::Test_assert(t, "behindPull", outputs[0].pullRegion(0, 0, countFramePull, &behindPulled, e_rr)) &&
-			c::Test_assert(t, "behindSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr)) &&
-			c::Test_assert(t, "frameDoneBehind", c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &busy, e_rr)) &&
+			c::Test_assert(t, "behindSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr));
+
+		const c::Bool behindAsked =
+			behindQueued &&
+			c::Test_assert(
+				t, "frameDoneBehind",
+				c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &busy, e_rr) &&
+				c::GraphicsDeviceRef_frameDone(deviceRef, stallId, &stallDone, e_rr)
+			);
+
+		const c::Ns behindEnd = c::Time_now();
+
+		const c::Bool waited =
+			behindAsked &&
 			c::Test_assert(t, "behindWait", dev.waitFrame(dev.submitId(), e_rr)) &&
 			c::Test_assert(t, "frameDoneAfterBehind", c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &done, e_rr));
 
-		c::Test_assert(t, "frameDoneFalseBehindStall", waited && !busy);
+		//The behind frame was asked first, the long frame after it. On a CPU adapter that finished the long frame by then
+		// the behind frame may be done too, so the row runs only while the long frame was still running (a frame
+		// submitted after it cannot be done earlier). A GPU adapter keeps it strict.
+
+		const c::Bool behindSkipped = dev.info().type == c::EGraphicsDeviceType_CPU && waited && stallDone;
+
+		if (behindSkipped)
+			c::Test_print(
+				t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy row is skipped "
+				"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
+			);
+
+		else c::Test_assert(t, "frameDoneFalseBehindStall", waited && !busy);
+
 		c::Test_assert(t, "frameDoneTrueAfterWait", waited && done);
 		c::Test_assert(t, "waitFrameBehindStall", waited && behindPulled == 1 && written(outputs[0], behindBase, 64));
+
+		//On the skip path the clock vouches for the done report of the long frame
+
+		if(behindSkipped)
+			stallDoneConsistent(t, dev, "frameDoneBehindConsistent", stallId, behindEnd - behindStart, e_rr);
 
 		//On D3D12, where the fences are in reach: the commit fence reached the frame's value
 
