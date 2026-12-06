@@ -1206,6 +1206,7 @@ extern "C" void Test_DecodeWavAdversarial(oxc::c::Test *t) {
 	const c::U64 whole = buildWav(file, sizeof(file), nullptr, 0, fmt, 16, sizeof(four), four, sizeof(four));
 
 	c::U64 made = 0, refused = 0, clean = 0;
+	c::U64 firstBad = whole;    //The first cut not refused cleanly, whole when every cut passed
 
 	for (c::U64 cut = 0; cut < whole; ++cut) {
 
@@ -1222,10 +1223,26 @@ extern "C" void Test_DecodeWavAdversarial(oxc::c::Test *t) {
 			c::EDecodeFormat_Unknown, cutStream.handle(), 0, 0, t->alloc, &cutDecoder, &cutErr
 		);
 
-		refused += !opened && !cutDecoder && cutErr.genericError ? 1 : 0;
-		clean += c::AtomicI64_load(&cutStream.handle()->refCount) == 1 ? 1 : 0;
+		const c::Bool refusedCut = !opened && !cutDecoder && cutErr.genericError;
+		const c::Bool cleanCut = c::AtomicI64_load(&cutStream.handle()->refCount) == 1;
+
+		refused += refusedCut ? 1 : 0;
+		clean += cleanCut ? 1 : 0;
+
+		if(firstBad == whole && !(refusedCut && cleanCut))
+			firstBad = cut;
 
 		cutStream.release();
+	}
+
+	if (firstBad != whole) {
+
+		c::CharString msg = c::CharString_createNull();
+
+		if (c::CharString_format(t->alloc, &msg, NULL, "first cut not refused cleanly %llu", (unsigned long long) firstBad))
+			c::Test_print(t, msg.ptr);
+
+		c::CharString_free(&msg, t->alloc);
 	}
 
 	Test_assert(t, "every cut refused", made == whole && refused == whole && clean == whole);

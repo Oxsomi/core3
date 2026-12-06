@@ -81,7 +81,9 @@ U64 DecodeFormat_probeWindow();
 
 //Reads the probe window (plus what it has to skip past an ID3v2 tag) from stream[off, off+length), where
 //length 0 means the rest of the stream, and identifies it. Unknown is a result, not a failure:
-//e_rr only reports stream read errors. Reads at most DecodeFormat_probeWindow() + 4 bytes.
+//e_rr only reports stream read errors. It reads the window, at most DecodeFormat_probeWindow() + 4 bytes,
+//and up to 4 more for the bytes behind a leading ID3v2 tag the window does not reach past:
+//DecodeFormat_probeWindow() + 8 bytes in all.
 Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allocator *alloc,
 	DecodeFormat *out, Error *e_rr);
 

@@ -34,6 +34,7 @@
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "formats/decode/decode_format.h"
+	#include "test_decode_shared.h"
 } }
 
 using namespace oxc;
@@ -197,26 +198,31 @@ extern "C" void Test_DecodeProbeId3(oxc::c::Test *t) {
 
 	Test_assert(t, "id3v2.3 bit4 no footer", c::DecodeFormat_probe(tag3NoFooter, sizeof(tag3NoFooter)) == c::EDecodeFormat_Mp3);
 
-	//ID3v2.2: 8 byte header, 3-byte synchsafe size, then an MP3 frame.
+	//ID3v2.2: the same 10-byte header as v2.3 and v2.4 with a 4-byte synchsafe size, then an MP3 frame.
+	//00 00 10 00 is 2048, so the audio sits at 10 + 2048 and the buffer ends exactly behind the frame.
 
-	const c::U8 tag22Mp3[] = { 'I', 'D', '3', 0x02, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00 };
+	c::U8 tag22Mp3[10 + 2048 + 4] = { 0 };
+	tag22Mp3[0] = 'I'; tag22Mp3[1] = 'D'; tag22Mp3[2] = '3'; tag22Mp3[3] = 0x02;
+	tag22Mp3[8] = 0x10;
+	c::Buffer_memcpy(c::Buffer_createRef(tag22Mp3 + 10 + 2048, 4), c::Buffer_createRefConst(mp3Sync, 4));
+
 	Test_assert(t, "id3v2.2 mp3", c::DecodeFormat_probe(tag22Mp3, sizeof(tag22Mp3)) == c::EDecodeFormat_Mp3);
 
-	//ID3v2.2 with a size that uses all three synchsafe bytes: 01 01 01 is 16384 + 128 + 1, so the audio
-	//sits at 8 + 16513 and the buffer ends exactly behind the frame. A size term that shifts lands on a
-	//zero byte and answers Unknown.
+	//The same header with a size that sets the second byte: 00 01 00 00 is 16384, so the audio sits at
+	//10 + 16384 and the buffer ends exactly behind the frame. A reader that still shifts the size for
+	//v2.2 lands on a zero byte and answers Unknown.
 
-	c::U8 tag22Big[8 + 16513 + 4] = { 0 };
+	c::U8 tag22Big[10 + 16384 + 4] = { 0 };
 	tag22Big[0] = 'I'; tag22Big[1] = 'D'; tag22Big[2] = '3'; tag22Big[3] = 0x02;
-	tag22Big[5] = 0x01; tag22Big[6] = 0x01; tag22Big[7] = 0x01;
-	c::Buffer_memcpy(c::Buffer_createRef(tag22Big + 8 + 16513, 4), c::Buffer_createRefConst(mp3Sync, 4));
+	tag22Big[7] = 0x01;
+	c::Buffer_memcpy(c::Buffer_createRef(tag22Big + 10 + 16384, 4), c::Buffer_createRefConst(mp3Sync, 4));
 
 	Test_assert(t, "id3v2.2 big size mp3", c::DecodeFormat_probe(tag22Big, sizeof(tag22Big)) == c::EDecodeFormat_Mp3);
 
 	//The high bit of a v2.2 size byte is malformed even when the rest is valid: the tag is refused, so
-	//the MP3 frame inside it is not reached.
+	//the MP3 frame after it is not reached.
 
-	const c::U8 tag22HighBit[] = { 'I', 'D', '3', 0x02, 0x00, 0x80, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00 };
+	const c::U8 tag22HighBit[] = { 'I', 'D', '3', 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00 };
 	Test_assert(t, "id3v2.2 high bit", c::DecodeFormat_probe(tag22HighBit, sizeof(tag22HighBit)) == c::EDecodeFormat_Unknown);
 
 	//ID3v2.3 with a 4-byte size whose second byte is set: synchsafe 00 01 00 00 is 16384, so the audio
@@ -289,6 +295,24 @@ extern "C" void Test_DecodeProbeStream(oxc::c::Test *t) {
 	format = c::EDecodeFormat_Mp3;
 	Test_assert(t, "mid tag ok", c::DecodeFormat_probeStream(stream.handle(), 5, 0, t->alloc, &format, &t->err));
 	Test_assert(t, "mid tag unknown", format == c::EDecodeFormat_Unknown);
+
+	//The read bound, counted by the stream itself: the tag reaches past the window, so the probe reads
+	//the 16 byte window and the 4 bytes behind the tag, and nothing more.
+
+	{
+		c::OxStream *str = RefPtr_data(stream.handle(), c::OxStream);
+		const c::StreamFunc read = str->read;
+
+		c::TestDecode_countedBytes = 0;
+		c::TestDecode_countedReadBase = read;
+		str->read = c::TestDecode_countingRead;
+
+		format = c::EDecodeFormat_Unknown;
+		Test_assert(t, "bound ok", c::DecodeFormat_probeStream(stream.handle(), 0, 0, t->alloc, &format, &t->err));
+		Test_assert(t, "bound bytes", c::TestDecode_countedBytes == 20);
+
+		str->read = read;
+	}
 
 	stream.release();
 
@@ -395,8 +419,28 @@ extern "C" void Test_DecodeFormatTables(oxc::c::Test *t) {
 
 	Test_setModule(t, "EDecodeFormat tables");
 
+	c::U32 missingNames = 0;
+	c::U32 firstMissing = c::EDecodeFormat_Count;    //The first format without a name, Count when all have one
+
 	for (c::U32 i = 0; i < c::EDecodeFormat_Count; ++i)
-		Test_assert(t, "name set", c::EDecodeFormat_name[i] && c::EDecodeFormat_name[i][0]);
+		if(!c::EDecodeFormat_name[i] || !c::EDecodeFormat_name[i][0]) {
+			++missingNames;
+
+			if (firstMissing == c::EDecodeFormat_Count)
+				firstMissing = i;
+		}
+
+	if (missingNames) {
+
+		c::CharString msg = c::CharString_createNull();
+
+		if (c::CharString_format(t->alloc, &msg, NULL, "name missing for format %u", (unsigned) firstMissing))
+			c::Test_print(t, msg.ptr);
+
+		c::CharString_free(&msg, t->alloc);
+	}
+
+	Test_assert(t, "name set", missingNames == 0);
 
 	Test_assert(t, "wav owned", c::DecodeFormat_isOwned(c::EDecodeFormat_Wav));
 	Test_assert(t, "mp3 owned", c::DecodeFormat_isOwned(c::EDecodeFormat_Mp3));

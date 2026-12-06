@@ -85,9 +85,10 @@ static Bool hasMagic(const U8 *bytes, U64 length, U64 off, const U8 *magic, U64 
 }
 
 //A leading ID3v2 tag: returns its total size (header plus payload), or 0 when these bytes are not a
-//well-formed ID3v2 header. v2.2 carries a 3-byte synchsafe size, v2.3 and v2.4 a 4-byte one.
-//Of the flags only v2.4's footer bit matters for the size: a footer of 10 bytes sits after the payload,
-//so the audio starts behind it.
+//well-formed ID3v2 header. Every version from 2 to 4 carries the same 10-byte header: "ID3", version,
+//revision, flags and a 4-byte synchsafe size; only the frame headers inside differ, which this does
+//not read. Of the flags only v2.4's footer bit matters for the size: a footer of 10 bytes sits after
+//the payload, so the audio starts behind it.
 static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 
 	if (length < 8 || bytes[0] != 'I' || bytes[1] != 'D' || bytes[2] != '3')
@@ -97,14 +98,6 @@ static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 
 	if (version < 2 || version > 4)
 		return 0;
-
-	if(version == 2) {
-
-		if (bytes[5] & 0x80 || bytes[6] & 0x80 || bytes[7] & 0x80)
-			return 0;
-
-		return 8 + ((((U64) bytes[5] & 0x7F) << 14) | (((U64) bytes[6] & 0x7F) << 7) | (U64) (bytes[7] & 0x7F));
-	}
 
 	if (length < 10)
 		return 0;

@@ -22,6 +22,14 @@
 
 #pragma once
 #include "types/test/test.h"
+#include "types/container/stream.h"
+
+//C++ test TUs include this inside oxc::c, so the declarations need C linkage to match the C compiled
+//definitions; without it the helpers below mangle as C++ and fail to link.
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
 
 //Defined in the C++ TU test_decode_probe.cpp, with extern "C" so this C main resolves them.
 void Test_DecodeProbeMagics(Test *t);
@@ -38,3 +46,16 @@ void Test_DecodeWavCrafted(Test *t);
 void Test_DecodeWavLargeRead(Test *t);
 void Test_DecodeWavAllocFailures(Test *t);
 void Test_DecodeWavAdversarial(Test *t);
+
+//A read counter for the probe bound row (test_decode_counting_stream.c): the C++ test swaps a stream's
+//read for TestDecode_countingRead, which counts every byte it serves and forwards to the base read the
+//test saved in TestDecode_countedReadBase.
+
+extern U64 TestDecode_countedBytes;
+extern StreamFunc TestDecode_countedReadBase;
+
+Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr);
+
+#ifdef __cplusplus
+	}
+#endif
