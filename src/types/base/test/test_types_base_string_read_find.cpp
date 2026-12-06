@@ -31,7 +31,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //CharString_findFirst/findLast, the string and Match variants: window and offset guards, overlapping
-//matches, case modes, match lengths, embedded NULs and unicode folds.
+// matches, case modes, match lengths, embedded NULs and unicode folds.
 
 namespace {
 
@@ -208,7 +208,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 	Test_assert(test, "emptyNeedle", CharString_findLastString(&wholeSol, &empty) == U64_MAX);
 
 	//Refusal rows must leave every output untouched: the Match variants get a nonzero sentinel
-	//and the guards must not write it when they refuse.
+	// and the guards must not write it when they refuse.
 	const U64 matchLenSentinel = 0xDEADBEEF;
 	U64 matchLen = matchLenSentinel;
 
@@ -218,7 +218,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 	Test_assert(test, "emptyNeedleMatch", matchLen == matchLenSentinel);
 
 	//The Match variants report how many bytes the match covered, which for a folded needle differs
-	//from the needle's own byte length; matchLen stays untouched on no match, and NULL is allowed.
+	// from the needle's own byte length; matchLen stays untouched on no match, and NULL is allowed.
 
 	const CharString cde = CharString_createRefCStrConst("cde");
 	const CharString repeats = CharString_createRefCStrConst("abcdefabcdef");
@@ -254,7 +254,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 	Test_assert(test, "matchLenMissLast", matchLen == matchLenSentinel);
 
 	//Embedded NULs are ordinary bytes. A trailing NUL only survives when the string was made
-	//with createRefSizedConst and isNullTerminated true.
+	// with createRefSizedConst and isNullTerminated true.
 
 	const CharString embedded = CharString_createRefSizedConst("a\0bc", 4, false);
 	const CharString nulNeedle = CharString_createRefSizedConst("\0b", 2, false);

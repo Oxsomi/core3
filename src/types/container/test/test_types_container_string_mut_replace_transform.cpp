@@ -29,7 +29,7 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 
 	//A failing allocator that refuses every allocation with OutOfMemory, so CharString_transform reports
-	//its allocation failure branch instead of it being assumed; the free side delegates to the tracked allocator.
+	// its allocation failure branch instead of it being assumed; the free side delegates to the tracked allocator.
 
 	struct TransformFailAllocator {
 		const Allocator *alloc;
@@ -66,14 +66,14 @@ clean:
 	}
 
 	//Creates a managed heap copy of a NUL terminated string through the tracked test allocator, so every
-	//mutation lands in memory the allocator tracks and the NUL at ptr[length] is guaranteed.
+	// mutation lands in memory the allocator tracks and the NUL at ptr[length] is guaranteed.
 
 	static Bool Test_mutableCopy(Test *t, const C8 *str, CharString *out) {
 		return CharString_createCopy(CharString_createRefCStrConst(str), t->alloc, out, &t->err);
 	}
 
 	//The transform folds ASCII only: every byte 0x80 and up passes through, so the expected map over 0..255
-	//is the ASCII case flip; the loop counts the bytes that differ from it and asserts once after the loop.
+	// is the ASCII case flip; the loop counts the bytes that differ from it and asserts once after the loop.
 
 	static void Test_transformAllBytes(Test *t) {
 
@@ -118,7 +118,7 @@ clean:
 	}
 
 	//Empty strings fold to empty, NULL strings are refused with NullPointer, and a successful transform does
-	//not need an Error out param. The const ref rows pin the error kind the refusal reports.
+	// not need an Error out param. The const ref rows pin the error kind the refusal reports.
 
 	static void Test_transformEmptyAndNull(Test *t) {
 
@@ -170,7 +170,7 @@ clean:
 	}
 
 	//U+023A (0xC8 0xBA) folds to a code point that needs three bytes, so toLower rebuilds through the
-	//allocator; with the failing allocator that rebuild must report OutOfMemory and leave the string unchanged.
+	// allocator; with the failing allocator that rebuild must report OutOfMemory and leave the string unchanged.
 
 	static void Test_transformRebuildFailure(Test *t) {
 
@@ -229,7 +229,7 @@ clean:
 	};
 
 	//The runner checks the NUL at ptr[length] once for every row instead of every row repeating it: a one-byte
-	//write has to leave the NUL in place, not just the length flag.
+	// write has to leave the NUL in place, not just the length flag.
 
 	static void runReplaceRows(Test *t, const ReplaceRow *rows, U64 count, Bool isAll) {
 
@@ -294,7 +294,7 @@ clean:
 	}
 
 	//CharString_formatPath turns every backslash into a forward slash through a whole-string replaceAll: it
-	//refuses a const ref and leaves a string with no backslash untouched.
+	// refuses a const ref and leaves a string with no backslash untouched.
 
 	static void Test_formatPath(Test *t) {
 

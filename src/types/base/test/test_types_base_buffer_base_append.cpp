@@ -119,7 +119,7 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	Test_assert(test, "Buffer_appendBuffer (null append NULL e_rr)", !Buffer_appendBuffer(&dstRef, nullAppend, NULL));
 
 	//A null destination buffer is refused with NullPointer before any write: appendBuffer hands the bounds
-	//work to Buffer_offset, which checks the ptr. The NULL buf pointer row lives in the main buffer test.
+	// work to Buffer_offset, which checks the ptr. The NULL buf pointer row lives in the main buffer test.
 
 	Buffer nullDst = Buffer_createNull();
 
@@ -129,7 +129,7 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	Test_assert(test, "Buffer_appendBuffer (null dst NULL e_rr)", !Buffer_appendBuffer(&nullDst, append1, NULL));
 
 	//A disjoint adjacent source inside the same allocation is an ordinary copy: bytes land at the cursor and
-	//the source after it stays untouched; touching ranges are defined, overlapping ones are not.
+	// the source after it stays untouched; touching ranges are defined, overlapping ones are not.
 
 	U8 adjDst[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 	Buffer adjRef = Buffer_createRef(adjDst, sizeof(adjDst));
@@ -145,7 +145,7 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	Test_setModule(test, "Buffer base helpers");
 
 	//Buffer_offset directly: the cursor moves and the remaining count shrinks, and a move past the end is
-	//rejected with OutOfBounds and leaves both alone. appendBuffer runs its bounds check through this call.
+	// rejected with OutOfBounds and leaves both alone. appendBuffer runs its bounds check through this call.
 
 	U8 offDst[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
 	Buffer offRef = Buffer_createRef(offDst, sizeof(offDst));

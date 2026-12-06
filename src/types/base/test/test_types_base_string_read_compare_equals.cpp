@@ -45,7 +45,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	CharString empty = CharString_createNull();
 
 	//compare (sensitive): unsigned byte order with a length tiebreak
-	//The header documents unsigned bytes, so a byte >= 0x80 sorts above every ASCII byte.
+	// The header documents unsigned bytes, so a byte >= 0x80 sorts above every ASCII byte.
 
 	Test_assert(
 		test, "compare sensitive equal", CharString_compare(&abc, &abc, EStringCase_Sensitive) == ECompareResult_Eq
@@ -88,7 +88,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	);
 
 	//compare (NULL): the header does not describe NULL, the code treats it as an empty string
-	//These rows pin that guard so a refactor cannot turn it into a crash or a different answer.
+	// These rows pin that guard so a refactor cannot turn it into a crash or a different answer.
 
 	Test_assert(
 		test, "compare null equal", CharString_compare(NULL, NULL, EStringCase_Sensitive) == ECompareResult_Eq
@@ -146,7 +146,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	);
 
 	//compare (Insensitive): folded code points order byte-differing strings; a byte that doesn't start valid
-	//UTF-8 compares as itself, after every code point (string_read.h)
+	// UTF-8 compares as itself, after every code point (string_read.h)
 
 	const CharString eAcute = CharString_createRefCStrConst("\xC3\xA9");
 
@@ -251,7 +251,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	Test_assert(test, "equalsString folded high", CharString_equalsString(&highPair, &highPair, EStringCase_Insensitive));
 
 	//equalsCString: a NULL literal compares as the empty string, the header does not say so
-	//These rows pin the code path that builds an empty ref for a NULL literal.
+	// These rows pin the code path that builds an empty ref for a NULL literal.
 
 	Test_assert(test, "equalsCString longer literal", !CharString_equalsCString(&abc, "abcd", EStringCase_Sensitive));
 	Test_assert(test, "equalsCString shorter literal", !CharString_equalsCString(&abc, "ab", EStringCase_Sensitive));
@@ -419,7 +419,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	Test_assert(test, "endsWith null str", !CharString_endsWithString(&noStr, &abc));
 
 	//endsWithString (case modes): the bracket row needs a string that ENDS in '[', the window is the
-	//last bytes; the folded needle "def" matches the "DEF" tail through the fold, a byte compare rejects it.
+	// last bytes; the folded needle "def" matches the "DEF" tail through the fold, a byte compare rejects it.
 
 	Test_assert(test, "endsWith folded", CharString_endsWithString(&abcDEFAtZero, &def));
 	Test_assert(test, "endsWith ascii bracket", !CharString_endsWithString(&braceBracketAtZero, &openBrace));

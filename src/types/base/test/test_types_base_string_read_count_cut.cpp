@@ -31,7 +31,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //The count and cut functions (countAll, countAllString, cutBefore/cutAfter/cutBeforeString/cutAfterString) called with struct
-//literals; explicit sections below add the NULL, untouched-result, ref-kind and termination rules.
+// literals; explicit sections below add the NULL, untouched-result, ref-kind and termination rules.
 
 namespace {
 
@@ -407,7 +407,7 @@ extern "C" void Test_stringReadCountCut(Test *test) {
 	}
 
 	//The char at position 0 cuts after to an empty result and cuts before to the rest; the
-	//char at the last position cuts after to the rest
+	// char at the last position cuts after to the rest
 
 	{
 		const CharString atStart = CharString_createRefCStrConst("/a/b");

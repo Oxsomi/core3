@@ -273,7 +273,7 @@ extern "C" void Test_stringMutErase(Test *test) {
 	CharString plainRef = CharString_createRefAuto(plainBuf, sizeof(plainBuf));
 
 	//Reset before every failing call below: a call that fills no Error would otherwise leave the
-	//previous OutOfBounds/ConstData in place and the (code) assert would pass on a stale value
+	// previous OutOfBounds/ConstData in place and the (code) assert would pass on a stale value
 	err = Error_none();
 	Test_assert(test, "eraseAtCount const ref", !CharString_eraseAtCount(&constRef, 0, 1, &err));
 	Test_assert(test, "eraseAtCount const ref (code)", err.genericError == EGenericError_ConstData);
@@ -379,7 +379,7 @@ extern "C" void Test_stringMutErase(Test *test) {
 	Test_assert(test, "eraseAllString null other (value)", CharString_equalsCStringSensitive(&str, "abc"));
 
 	//Window edges on erase/eraseString: off at the length, and len overflowing the string. The needle "a" is
-	//in "abc" but outside these windows, so only the window guard rejects the calls.
+	// in "abc" but outside these windows, so only the window guard rejects the calls.
 	CharStringReplaceErase offEnd = { &str, EStringCase_Sensitive, 3, 0 };
 	CharStringReplaceErase lenOverflow = { &str, EStringCase_Sensitive, 0, U64_MAX };
 	CharString aNeedle = CharString_createRefCStrConst("a");
@@ -405,7 +405,7 @@ extern "C" void Test_stringMutErase(Test *test) {
 	Test_assert(test, "eraseAll length one past (value)", CharString_equalsCStringSensitive(&str, "abc"));
 
 	//Refill between the two sub-blocks: every rejecting row above leaves the string untouched, so this
-	//is a no-op on correct code, but it keeps each row's state independent of the row before it
+	// is a no-op on correct code, but it keeps each row's state independent of the row before it
 	fillStr(buf, "abc", &str);
 
 	Test_assert(test, "eraseAllString offset at length", !CharString_eraseAllString(&offEnd, &hello));
@@ -430,7 +430,7 @@ extern "C" void Test_stringMutErase(Test *test) {
 	Test_assert(test, "eraseAllString exact end (byte)", str.ptr[CharString_length(str)] == '\0');
 
 	//len == U64_MAX is past the end for any string; last, because under a dropped window check
-	//these two rows would read past the string before the value assert could run
+	// these two rows would read past the string before the value assert could run
 	fillStr(buf, "abc", &str);
 
 	Test_assert(test, "eraseAll length U64_MAX", !CharString_eraseAll(&lenOverflow, 'a'));
