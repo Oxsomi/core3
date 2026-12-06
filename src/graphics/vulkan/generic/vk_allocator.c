@@ -183,7 +183,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 	cpuSided |= hostMemory;
 	isDedicated |= hostMemory;
 
-	//A buffer the OS may demote first (EGraphicsResourceFlag_DemoteFirst) gets a block of its own: a priority is a block's,
+	//A resource the OS may demote first (EGraphicsResourceFlag_DemoteFirst) gets a block of its own: a priority is a block's,
 	// and a shared block would lower everything placed beside it.
 
 	isDedicated |= demoteFirst;

@@ -535,10 +535,26 @@ Bool UnifiedTexture_create(TextureRef *ref, DescriptorTableRef *bindlessDescript
 			1, 1, "UnifiedTexture_create()::texturePtr->flags HostMemoryBit is only allowed for a DeviceBuffer"
 		));
 
-	if(texture.resource.flags & EGraphicsResourceFlag_DemoteFirst)
-		retError(clean, Error_invalidParameter(
-			1, 2, "UnifiedTexture_create()::texturePtr->flags DemoteFirst is only allowed for a DeviceBuffer"
-		));
+	if(texture.resource.flags & EGraphicsResourceFlag_DemoteFirst) {
+
+		//Swapchain images aren't allocated by the app, so there is nothing that asks for the demotion; anything
+		//the app creates can be demoted
+
+		if (
+			texture.resource.type != EResourceType_DeviceTexture &&
+			texture.resource.type != EResourceType_RenderTargetOrDepthStencil
+		)
+			retError(clean, Error_invalidParameter(
+				1, 2, "UnifiedTexture_create()::texturePtr->flags DemoteFirst is only allowed for an app-created texture"
+			));
+
+		//Only video memory can be demoted, so memory the CPU allocates or reads back has nothing to say it for
+
+		if(texture.resource.flags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit))
+			retError(clean, Error_invalidParameter(
+				1, 3, "UnifiedTexture_create()::texturePtr->flags DemoteFirst refuses CPUAllocatedBit and CPUReadBit"
+			));
+	}
 
 	GraphicsDeviceRef *deviceRef = texture.resource.device;
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
