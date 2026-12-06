@@ -1,11 +1,12 @@
 # OxC3 text (id: 0x1C36)
 
-OxC3 text draws glyphs on the CPU: a TrueType (sfnt) parser and a quadratic outline rasterizer
-with exact area coverage. Everything here is deterministic integer math: the same input renders
-bit-identically on every platform and compiler.
+OxC3 text draws glyphs on the CPU: a TrueType (sfnt) parser, a quadratic outline rasterizer with
+exact area coverage, and a glyph atlas that caches rasterized coverage for reuse. Everything here
+is deterministic integer math: the same input renders bit-identically on every platform and
+compiler.
 
 This page is a map, not a reference. The API of a part is its header under `include/text/`, plus
-the C++ wrappers `truetype.hpp` and `raster.hpp`. Maturity and known gaps live in
+the C++ wrappers `truetype.hpp`, `raster.hpp` and `atlas.hpp`. Maturity and known gaps live in
 the [Text table in STATUS.md](../STATUS.md#text).
 
 ## How the parts behave
@@ -21,6 +22,8 @@ the [Text table in STATUS.md](../STATUS.md#text).
   (`RASTER_COORD_LIMIT`); font parsing reads nothing outside the sfnt image it was given.
 - **No hinting.** Coverage and metrics are unhinted; grid-fitting is out of scope. Kerning is
   format 0 pairs only; there is no GPOS/GSUB shaping.
+- **The atlas never evicts.** Pages grow up to `maxPages`; a full atlas reports failure and the
+  caller resets or grows it.
 
 ## The parts
 
@@ -28,6 +31,7 @@ the [Text table in STATUS.md](../STATUS.md#text).
 | --- | --- | --- |
 | TrueType parser | `text/truetype.h` | sfnt table directory, cmap formats 4 and 12, hmtx advance and left side bearing, glyf simple and composite glyphs into a `RasterPath`, kern format 0 pairs |
 | Rasterizer | `text/raster.h` | lines and quadratic beziers into R8 coverage (0..255); a pixel's coverage is the absolute value of the path's net signed area inside it, row 0 at the top |
+| Glyph atlas | `text/atlas.h` | square R8 pages with shelf packing and padding between slots, plus a key -> placement hash set; `GlyphAtlas_key(fontId, glyphId, sizePx)` builds cache keys |
 
 ## Testing
 

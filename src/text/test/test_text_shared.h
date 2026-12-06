@@ -40,3 +40,9 @@ void Test_truetypeHostile2(Test *t);         //Defined in the C++ TU test_truety
 void Test_truetypeOffCurve(Test *t);         //Defined in the C++ TU test_truetype.cpp
 void Test_truetypeGlyphGolden(Test *t);      //Defined in the C++ TU test_truetype.cpp
 void Test_textHpp(Test *t);                  //Defined in the C++ TU test_text_hpp.cpp
+void Test_atlasPacking(Test *t);             //Defined in the C++ TU test_atlas.cpp
+void Test_atlasPageReuse(Test *t);           //Defined in the C++ TU test_atlas.cpp
+void Test_atlasEntries(Test *t);             //Defined in the C++ TU test_atlas.cpp
+void Test_atlasWrite(Test *t);               //Defined in the C++ TU test_atlas.cpp
+void Test_atlasNullguards(Test *t);          //Defined in the C++ TU test_atlas.cpp
+void Test_atlasAllocationFailure(Test *t);   //Defined in the C++ TU test_atlas.cpp

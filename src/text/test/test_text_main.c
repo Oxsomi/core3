@@ -49,6 +49,12 @@ OXC3_TEST_MAIN(text) {
 	Test_truetypeOffCurve(&t);
 	Test_truetypeGlyphGolden(&t);
 	Test_textHpp(&t);
+	Test_atlasPacking(&t);
+	Test_atlasPageReuse(&t);
+	Test_atlasEntries(&t);
+	Test_atlasWrite(&t);
+	Test_atlasNullguards(&t);
+	Test_atlasAllocationFailure(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 
