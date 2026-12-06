@@ -55,14 +55,16 @@ sleeps a quarter of the timeout plus a nanosecond, at most a second (`File_retry
 
 Durability is explicit: writes reach the file, but the operating system decides when they reach the storage.
 `FileHandleRef_flush` forces everything written through an open handle to durable storage (fsync,
-FlushFileBuffers); `File_flush` does it by path, and on a folder it syncs the folder's own entries, the step that
-makes a create, delete or rename inside it survive a power loss. A read handle may flush too, which is how a reader
-syncs a file another writer produced; on Windows, where syncing requires write access, flushing a handle without it
-(or a read-only path) is a no-op that reports success, since nothing was written through it. Flushes are safe to
-repeat; virtual files have nothing to flush and are refused. Sync is full fsync: data and metadata both reach
-storage, there is no fdatasync variant. Creating a file is only durable once its parent folder has been flushed
-too; a rename is durable only once the new name, the old name's folder and (for a rename across folders) the
-destination folder have each been flushed.
+FlushFileBuffers); `File_flush` does it by path, and on a folder it asks Windows to flush the folder handle
+(Microsoft documents FlushFileBuffers for files and volumes), unix syncs the folder itself. A read handle may
+flush too, which is how a reader syncs a file another writer produced; on Windows, where syncing requires
+write access, flushing a handle opened without it is a no-op that reports success (nothing was written through
+it), but a path the process cannot open for writing fails, since its cached data cannot be synced from here.
+Flushes are safe to repeat; virtual files have nothing to flush and are refused. Sync is full fsync: data and
+metadata both reach storage, there is no fdatasync variant; on Apple fsync does not flush the drive cache, so
+the sync there is F_FULLFSYNC, falling back to fsync where the filesystem refuses it. Creating a file is only
+durable once its parent folder has been flushed too; a rename is durable only once the new name, the old name's
+folder and (for a rename across folders) the destination folder have each been flushed.
 
 In CMake, a section is added with `add_virtual_files(TARGET t NAME section ROOT folder SELF dir)`, a dependency on
 another target's sections with `add_virtual_dependencies`, and both are applied by `apply_dependencies`.

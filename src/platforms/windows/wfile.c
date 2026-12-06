@@ -485,17 +485,15 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 	DWORD flags = FILE_ATTRIBUTE_NORMAL | (isFolder ? FILE_FLAG_BACKUP_SEMANTICS : 0);
 
-	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing. A target that refuses
-	//the write open (a read-only file) cannot have been dirtied here: no-op success, as for a
-	//read handle in FileHandle_flushPhysical. Missing paths still fail.
+	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing. A path the process
+	//cannot open for writing (a read-only file or an ACL) fails here: its cached data cannot be
+	//synced from this process. A handle opened without write access is different: it wrote
+	//nothing, so FileHandle_flushPhysical keeps its no-op success for it. Missing paths fail.
 	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
 
 	if(h == INVALID_HANDLE_VALUE) {
 
 		DWORD lastError = GetLastError();
-
-		if(lastError == ERROR_ACCESS_DENIED)
-			goto clean;
 
 		retError(clean, Error_platformError(0, lastError, "File_flushPhysical() couldn't open for sync"));
 	}

@@ -21,10 +21,11 @@
 //platforms/test/interface/test_platforms_file_flush.cpp
 //
 //Runs platforms/file.h's durability rows: FileHandleRef_flush on an open handle, File_flush by path for a
-//file and a folder, the refusals (no handle, wrong type, virtual path, missing path, invalid path), the
-//read-handle sync that lets a reader flush a file another writer produced, and the content that reads back
-//after a flush. The read-only path row is a Windows behaviour and lives in the platform folder
-//test/interface/windows/, which CMake picks; this file calls it through Test_fileFlushPlatformRows.
+//file and a folder, the refusals (no handle, closed handle, wrong type, virtual path, missing path, invalid
+//path), the read-handle sync that lets a reader flush a file another writer produced, and the content that
+//reads back intact after a flush. The Windows-only rows (a read-only path refusal and the sharing violation
+//against an open handle) live in the platform folder test/interface/windows/, which CMake picks; this file
+//calls them through Test_fileFlushPlatformRows.
 
 #include "platforms/file.hpp"
 
@@ -85,8 +86,12 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	writeBuf = c::Buffer_createRefConst((const c::U8 *) payload, payloadLen);
 
 	Test_assert(t, "write", c::FileHandleRef_write(handle, 0, payloadLen, &writeBuf, &t->err));
+
+	//The positive rows check the call succeeds on that kind of target. A test cannot observe durability
+	//(the drive cache is not readable from here), so a `return true` mutant passes every positive row and
+	//fails only the refusal rows.
 	Test_assert(t, "flushHandle", c::FileHandleRef_flush(handle, &t->err));
-	Test_assert(t, "flushHandleTwice", c::FileHandleRef_flush(handle, &t->err));
+	Test_assert(t, "flushHandleTwice", c::FileHandleRef_flush(handle, &t->err));    //Repeating a flush is safe.
 
 	//The type check compares typeId, not only nullness: the real handle wearing another platforms type
 	//(Window, not FileHandle) is refused. The object behind the RefPtr stays the real one, so a mutant
@@ -105,6 +110,16 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 		handle->refPtrType = savedType;
 	}
 
+	//A released handle: the type's free callback closes the fd and zeroes the FileHandle while the
+	//RefPtr itself lives on. The flush refuses it as not open instead of syncing a dead fd.
+	fhType.free(RefPtr_data(handle, c::FileHandle), t->alloc);
+
+	err = c::Error_none();
+
+	Test_assert(t, "flushClosedHandleRefused", !c::FileHandleRef_flush(handle, &err) &&
+		err.genericError == c::EGenericError_InvalidOperation
+	);
+
 	c::RefPtr_dec(&handle);
 
 	//The refusals, branch by branch: NULL, and a RefPtr without a type. The wrong-typeId branch above
@@ -120,7 +135,8 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 			!c::FileHandleRef_flush(&zeroRef, &err) && err.genericError == c::EGenericError_InvalidOperation
 		);
 	}
-	//A read handle may flush: the sync is valid for a file another writer produced.
+	//A read handle may flush: the call succeeds on it, which is how a reader syncs a file another
+	//writer produced.
 	if(!Test_assert(t, "openRead", c::File_open(&filePath, 50 * c::MS, c::EFileOpenType_Read, false, &fhType,
 		&roHandle, &t->err
 	)))
@@ -128,11 +144,12 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 
 	Test_assert(t, "flushReadHandle", c::FileHandleRef_flush(roHandle, &t->err));
 
-	//What the write handle flushed reads back through this freshly opened handle: the read buffer is
-	//pre-sized like the direct-handle rows do, since FileHandleRef_read refuses an output too small.
+	//The bytes written through the handle read back intact through this freshly opened handle. The read
+	//buffer is pre-sized like the direct-handle rows do, since FileHandleRef_read refuses an output too
+	//small. This reads through the page cache: it proves the content is intact, not that it is durable.
 	Test_assert(t, "createReadBuf", c::Buffer_createUninitializedBytes(payloadLen, t->alloc, &readBack, &t->err));
 
-	Test_assert(t, "flushedContentReadsBack",
+	Test_assert(t, "contentIntactAfterFlush",
 		c::FileHandleRef_read(roHandle, 0, payloadLen, &readBack, &t->err) &&
 		c::Buffer_eq(readBack, c::Buffer_createRefConst(payload, payloadLen))
 	);
@@ -140,11 +157,13 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	c::Buffer_free(&readBack, t->alloc);
 	c::RefPtr_dec(&roHandle);
 
-	//The read-only path row is a Windows behaviour (FlushFileBuffers needs write access, so a read-only
-	//path flush is a no-op that reports success); it lives in the platform folder, which CMake picks.
+	//The Windows rows live in the platform folder, which CMake picks: a read-only path refuses the write
+	//open and the by-path flush fails with the platform error, and a by-path flush of a file an OxC3
+	//handle holds open hits a sharing violation (File_openPhysical shares read-only or nothing).
 	Test_fileFlushPlatformRows(t);
 
-	//By path: file and folder both sync; a missing or invalid path is refused.
+	//Positive by-path rows: the call succeeds on a file path and on a folder path; a missing or invalid
+	//path is refused below.
 	Test_assert(t, "flushFile", c::File_flush(&filePath, 50 * c::MS, t->alloc, &t->err));
 	Test_assert(t, "flushFolder", c::File_flush(&dir, 50 * c::MS, t->alloc, &t->err));
 
@@ -161,7 +180,8 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 		err.genericError == c::EGenericError_InvalidOperation
 	);
 
-	//After a rename the new name flushes: the sync follows the resolved path, not a cached type.
+	//Positive row: the call succeeds on the renamed path, so the sync follows the resolved path, not a
+	//cached type.
 	Test_assert(t, "rename", c::File_rename(&filePath, &renamedTo, 50 * c::MS, t->alloc, &t->err));
 
 	Test_assert(t, "flushRenamed", c::File_flush(&renamedPath, 50 * c::MS, t->alloc, &t->err));

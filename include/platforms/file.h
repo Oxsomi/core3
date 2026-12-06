@@ -65,15 +65,18 @@ Bool File_add(
 Bool File_rename(const CharString *loc, const CharString *newFileName, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 Bool File_move(const CharString *loc, const CharString *directoryName, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 
-//Durability. File_flush forces the file or folder at loc to durable storage; on a folder it syncs
-//the folder's own entries, the step that makes a create, delete or rename inside it survive a
-//power loss. All flush calls are safe to repeat, and a flush of a read handle (or a read-only
-//open by path) is a valid sync of a file another writer produced. Windows needs write access to
-//sync: there, flushing a handle opened without it, or a path that refuses the write open, is a
-//no-op that reports success. Virtual files have nothing to flush and are refused.
-//Sync is full fsync (data and metadata; there is no fdatasync variant). Creating a file is only
-//durable once File_flush of its parent folder has run too, exactly like a rename. maxTimeout is
-//unused: a sync failure is not retried.
+//Durability. File_flush forces the file or folder at loc to durable storage; on a folder it asks Windows
+//to flush the folder handle (Microsoft documents FlushFileBuffers for files and volumes), unix syncs the
+//folder itself. All flush calls are safe to repeat, and a flush of a read handle is a valid sync of a file
+//another writer produced. Windows needs write access to sync: there, flushing a handle opened without it
+//is a no-op that reports success (that handle wrote nothing), but a path the process cannot open for
+//writing fails: its cached data cannot be synced from here. File_flush opens the path for writing itself,
+//so while an OxC3 handle on the same file is open (handles share read-only or nothing) that open fails
+//with a sharing violation on Windows: flush the handle instead. Virtual files have nothing to flush and
+//are refused. Sync is a full fsync (data and metadata; there is no fdatasync variant); on Apple fsync does
+//not flush the drive cache, so the sync there is F_FULLFSYNC, falling back to fsync where the filesystem
+//refuses it. Creating a file is only durable once File_flush of its parent folder has run too, exactly
+//like a rename. maxTimeout is unused: a sync failure is not retried.
 
 Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 

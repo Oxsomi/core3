@@ -438,6 +438,25 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 		close(fd);
 }
 
+//Full sync (data and metadata) of fd. On Apple fsync does not flush the drive cache, F_FULLFSYNC
+//does: try it first where it exists and fall back to fsync where the filesystem refuses it
+//(ENOTSUP/EINVAL/ENOTTY). A signal can interrupt either; retry until the failure is real.
+static int File_syncFull(int fd) {
+
+	int res;
+
+#ifdef F_FULLFSYNC
+	while((res = fcntl(fd, F_FULLFSYNC)) < 0 && errno == EINTR) { }
+
+	if(res >= 0 || (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY))
+		return res;
+#endif
+
+	while((res = fsync(fd)) < 0 && errno == EINTR) { }
+
+	return res;
+}
+
 Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -445,10 +464,7 @@ Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
 	if(!handle || (int) (intptr_t) handle->ext < 0)
 		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
 
-	int res;
-
-	//Full fsync (data and metadata). A signal can interrupt it; retry until the failure is real.
-	while((res = fsync((int) (intptr_t) handle->ext)) < 0 && errno == EINTR) { }
+	int res = File_syncFull((int) (intptr_t) handle->ext);
 
 	if(res < 0)
 		retError(clean, Error_stderr(0, "FileHandle_flushPhysical() fsync failed"));
@@ -463,17 +479,14 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 
 	Bool s_uccess = true;
 
-	//A directory is synced by fsync on a read-only fd of it: that flushes the folder's own
-	//entries, the durability step after a create, delete or rename inside it.
+	//A directory is synced by a full sync (File_syncFull) on a read-only fd of it: that flushes the
+	//folder's own entries, the durability step after a create, delete or rename inside it.
 	int fd = open(resolved->ptr, O_RDONLY | O_CLOEXEC | (isFolder ? O_DIRECTORY : 0));
 
 	if(fd < 0)
 		retError(clean, Error_stderr(0, "File_flushPhysical() couldn't open for sync"));
 
-	int res;
-
-	//Full fsync (data and metadata); a signal can interrupt it, so retry until the failure is real.
-	while((res = fsync(fd)) < 0 && errno == EINTR) { }
+	int res = File_syncFull(fd);
 
 	if(res < 0)
 		retError(clean, Error_stderr(1, "File_flushPhysical() fsync failed"));
