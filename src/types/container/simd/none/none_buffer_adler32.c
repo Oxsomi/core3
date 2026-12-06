@@ -21,8 +21,8 @@
 //types/container/simd/none/none_buffer_adler32.c
 //
 //Adler-32 scalar path: there is no portable hardware instruction beyond the plain loop, so this
-//is the fallback from src/types/container/buffer_hash.c. The SSE and NEON builds carry the
-//vector versions of the same block formulation.
+// is the fallback from src/types/container/buffer_hash.c. The SSE and NEON builds carry the
+// vector versions of the same block formulation.
 
 #include "types/base/platform_types.h"
 #include "types/container/buffer.h"

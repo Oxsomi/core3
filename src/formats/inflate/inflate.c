@@ -21,23 +21,23 @@
 //formats/inflate/inflate.c
 //
 //The DEFLATE (RFC 1951) and zlib (RFC 1950) reader. Decoding runs off a U64 bit buffer that
-//refills eight bytes at a time and a table-driven Huffman decode: the primary table is indexed by
-//the next INFLATE_FAST_BITS bits with bit-reversed codes, and codes longer than that resolve
-//through a second-level subtable (the zlib inflate_table / libdeflate shape: the primary slot
-//then holds the subtable's index width and offset, and the subtable itself is one more lookup).
+// refills eight bytes at a time and a table-driven Huffman decode: the primary table is indexed by
+// the next INFLATE_FAST_BITS bits with bit-reversed codes, and codes longer than that resolve
+// through a second-level subtable (the zlib inflate_table / libdeflate shape: the primary slot
+// then holds the subtable's index width and offset, and the subtable itself is one more lookup).
 //Match copies bound-check the whole copy once, then move eight bytes at a time when the distance
-//allows it. The checksum is Buffer_adler32, which picks its own SIMD shape.
+// allows it. The checksum is Buffer_adler32, which picks its own SIMD shape.
 
 #include "inflate_internal.h"
 #include "types/base/error.h"
 
 //Bit 15 of a primary entry marks "not a short code": the slot then holds a second-level
-//subtable pointer (width << 10 | offset) or, when the width field is zero, nothing at all
-//(unused slot or subtable gap), which the decode refuses.
+// subtable pointer (width << 10 | offset) or, when the width field is zero, nothing at all
+// (unused slot or subtable gap), which the decode refuses.
 #define INFLATE_LONG_MARKER 0x8000
 
 //The fixed tables of RFC 1951 3.2.7: length codes 257..285 get a base length and extra bits,
-//distance codes 0..29 likewise, and the code length alphabet uses the permutation below.
+// distance codes 0..29 likewise, and the code length alphabet uses the permutation below.
 static const U16 s_lenBase[29] = {
 	3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
 };
@@ -52,7 +52,7 @@ static const U8 s_distExtra[30] = {
 static const U8 s_clOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
 
 //Reverses the low sixteen bits of x (x below 2^16), so a canonical MSB-first code can become
-//the LSB-first index the primary table is keyed by.
+// the LSB-first index the primary table is keyed by.
 static inline U32 ib_reverse16(U32 x) {
 
 	x = ((x >> 1) & 0x5555) | ((x & 0x5555) << 1);
@@ -63,10 +63,10 @@ static inline U32 ib_reverse16(U32 x) {
 }
 
 //Loads source bytes into the buffer while fewer than 32 bits are held. Each round takes at most
-//eight bytes and never more than the input holds, so the end of the input is checked once per
-//refill and never per bit; near the end the load simply shrinks to what is left. The bytes land
-//little-endian (buffer bit 0 becomes the next stream bit), which is core3's native order, so the
-//copy is a plain Buffer_memcpy into the U64.
+// eight bytes and never more than the input holds, so the end of the input is checked once per
+// refill and never per bit; near the end the load simply shrinks to what is left. The bytes land
+// little-endian (buffer bit 0 becomes the next stream bit), which is core3's native order, so the
+// copy is a plain Buffer_memcpy into the U64.
 static void ib_refill(InflateBit *bs) {
 
 	while(bs->bitPos < 32 && bs->bytePos < bs->srcLen) {
@@ -103,7 +103,7 @@ static inline Bool ib_peek(InflateBit *bs, U64 n, U64 *out) {
 }
 
 //Consumes the next n bits; false when the stream ends first. Peeks usually ran first, so the
-//fast path is the plain shift.
+// fast path is the plain shift.
 static inline Bool ib_consume(InflateBit *bs, U64 n) {
 
 	if(bs->bitPos < n) {
@@ -128,8 +128,8 @@ static inline Bool ib_align(InflateBit *bs) {
 }
 
 //Jumps to an absolute bit offset, dropping whatever the buffer held (stored blocks skip their
-//payload this way). The caller bounds absBit by srcLen * 8 before calling, so the next refill
-//cannot read past the input either.
+// payload this way). The caller bounds absBit by srcLen * 8 before calling, so the next refill
+// cannot read past the input either.
 static inline void ib_seekToBit(InflateBit *bs, U64 absBit) {
 
 	bs->bytePos = absBit >> 3;
@@ -139,7 +139,7 @@ static inline void ib_seekToBit(InflateBit *bs, U64 absBit) {
 }
 
 //Reads the next n bits (0..32) and consumes them; false when the stream ends first. n of 0
-//reads nothing and succeeds, which the zero-width extra-bit tables rely on.
+// reads nothing and succeeds, which the zero-width extra-bit tables rely on.
 static inline Bool ib_read(InflateBit *bs, U64 n, U64 *out) {
 
 	if(!ib_peek(bs, n, out))
@@ -149,14 +149,14 @@ static inline Bool ib_read(InflateBit *bs, U64 n, U64 *out) {
 }
 
 //Builds one canonical code set from the per-symbol code lengths (RFC 1951 3.2.2): rejects
-//lengths over INFLATE_MAX_BITS, over-subscribed codes and incomplete codes, keeping the single
-//allowed short code of length one that an unused distance tree may carry. Symbols of at most
-//INFLATE_FAST_BITS bits fill their bit-reversed primary slot and every stride of 2^len beyond
-//it (the other 9-bit values that share the code's prefix). Longer codes tile second-level
-//subtables in the zlib inflate_table shape: codes that share a 9-bit prefix diverge only from
-//bit 9 on, so one subtable serves the whole prefix; the index width comes from a Kraft
-//lookahead over the codes still to come, and every long code replicates over the subtable
-//entries its bits do not pin down, so zero-extended reads past the stream end stay safe.
+// lengths over INFLATE_MAX_BITS, over-subscribed codes and incomplete codes, keeping the single
+// allowed short code of length one that an unused distance tree may carry. Symbols of at most
+// INFLATE_FAST_BITS bits fill their bit-reversed primary slot and every stride of 2^len beyond
+// it (the other 9-bit values that share the code's prefix). Longer codes tile second-level
+// subtables in the zlib inflate_table shape: codes that share a 9-bit prefix diverge only from
+// bit 9 on, so one subtable serves the whole prefix; the index width comes from a Kraft
+// lookahead over the codes still to come, and every long code replicates over the subtable
+// entries its bits do not pin down, so zero-extended reads past the stream end stay safe.
 //allowEmpty admits an all-zero length set (the distance table of a literals-only block);
 //the literal table and the code length table always refuse it.
 static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool allowEmpty) {
@@ -188,7 +188,7 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 		return allowEmpty;    //Only the distance table may be empty; decoding then refuses every symbol.
 
 	//The Kraft sum: doubling per length and subtracting the codes must never go negative
-	//(over-subscribed) and may end above zero only for the single short code the RFC allows.
+	// (over-subscribed) and may end above zero only for the single short code the RFC allows.
 	I64 left = 1;
 
 	for(U32 len = 1; len <= INFLATE_MAX_BITS; ++len) {
@@ -204,8 +204,8 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 		return false;
 
 	//Canonical assignment: symbols in order within each length get consecutive codes, and the
-	//running code shifts left one per length. entered[] counts the codes of each length already
-	//placed, which the subtable lookahead needs (zlib decrements count[] the same way).
+	// running code shifts left one per length. entered[] counts the codes of each length already
+	// placed, which the subtable lookahead needs (zlib decrements count[] the same way).
 	U32 code = 0, used = 0;
 	U32 lastRev = 0, lastBase = 0, lastWidth = 0;
 	U16 entered[INFLATE_MAX_BITS + 1] = {0};
@@ -224,23 +224,23 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 				const U32 rev = ib_reverse16(code) >> (16 - len);
 
 				//The entry packs the symbol below the length: symbols stay below 2^9 and lengths
-				//below 2^4, so the pair never reaches the marker bit above it.
+				// below 2^4, so the pair never reaches the marker bit above it.
 				for(U32 j = rev; j < (1 << INFLATE_FAST_BITS); j += (U32) 1 << len)
 					h->primary[j] = (U16) (i | (len << 9));
 			}
 			else {
 
 				//The bit-reversed 9-bit prefix is the primary slot this code shares with the
-				//long codes around it; a new prefix starts a new subtable, and the first long
-				//code always does, even when its prefix is zero.
+				// long codes around it; a new prefix starts a new subtable, and the first long
+				// code always does, even when its prefix is zero.
 				const U32 rev = ib_reverse16(code >> (len - INFLATE_FAST_BITS)) >> (16 - INFLATE_FAST_BITS);
 
 				if(lastWidth == 0 || rev != lastRev) {
 
 					//Size the subtable with a Kraft lookahead over the codes still to come:
 					//double the width while the prefix subtree still has room (zlib
-					//inflate_table's left/curr loop). The width saturates at
-					//INFLATE_MAX_BITS - INFLATE_FAST_BITS, the deepest code the RFC allows.
+					// inflate_table's left/curr loop). The width saturates at
+					// INFLATE_MAX_BITS - INFLATE_FAST_BITS, the deepest code the RFC allows.
 					U32 width = len - INFLATE_FAST_BITS;
 					I64 room = ((I64) 1) << width;
 
@@ -260,7 +260,7 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 					const U32 size = ((U32) 1) << width;
 
 					//RFC-legal sets stay far below the bound (zlib's exhaustive search says
-					//852); the guard keeps a malformed table inside the fixed array either way.
+					// 852); the guard keeps a malformed table inside the fixed array either way.
 					if(used + size > INFLATE_SECOND_MAX)
 						return false;
 
@@ -273,8 +273,8 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 				}
 
 				//The code's low `extra` bits index inside the subtable; replicate the entry over
-				//every index those bits do not pin down, so a zero-extended read past the end of
-				//the stream still lands on this code (zlib's fill loop).
+				// every index those bits do not pin down, so a zero-extended read past the end of
+				// the stream still lands on this code (zlib's fill loop).
 				const U32 extra = len - INFLATE_FAST_BITS;
 				const U32 tailRev = ib_reverse16(code & ((((U32) 1) << extra) - 1)) >> (16 - extra);
 
@@ -292,8 +292,8 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 }
 
 //The fixed tables of RFC 1951 3.2.6, built once per stream: literal/length codes 0..143 at
-//8 bits, 144..255 at 9, 256..279 at 7 and 280..287 at 8; distance codes all 5 bits, padded to
-//32 so the set is complete (30 and 31 are refused at decode time).
+// 8 bits, 144..255 at 9, 256..279 at 7 and 280..287 at 8; distance codes all 5 bits, padded to
+// 32 so the set is complete (30 and 31 are refused at decode time).
 static void huff_buildFixed(InflateHuffman *lit, InflateHuffman *dist) {
 
 	U8 litLens[INFLATE_LITSYM_COUNT];
@@ -319,17 +319,17 @@ static void huff_buildFixed(InflateHuffman *lit, InflateHuffman *dist) {
 }
 
 //Decodes one symbol: the next INFLATE_FAST_BITS bits index the primary table, which resolves
-//every code up to that length in one lookup and points longer codes at a second-level subtable
-//(the zlib inflate_table shape): the slot's width field says how many further bits index the
-//subtable, one more lookup resolves the symbol, and the entry's own length field is checked
-//against the bits left, so a hit running past them is a truncated stream.
+// every code up to that length in one lookup and points longer codes at a second-level subtable
+// (the zlib inflate_table shape): the slot's width field says how many further bits index the
+// subtable, one more lookup resolves the symbol, and the entry's own length field is checked
+// against the bits left, so a hit running past them is a truncated stream.
 static inline Bool huff_decodeSymbol(const InflateHuffman *h, InflateBit *bs, U32 *symOut) {
 
 	ib_refill(bs);
 
 	//Near the end of the stream fewer than INFLATE_FAST_BITS bits may remain. The index is then
-	//the zero-extended remainder; codes are prefix free, so a slot belongs to one length only and
-	//a hit whose length runs past the bits left is a truncated stream.
+	// the zero-extended remainder; codes are prefix free, so a slot belongs to one length only and
+	// a hit whose length runs past the bits left is a truncated stream.
 	const U64 avail = bs->bitPos < INFLATE_FAST_BITS ? bs->bitPos : INFLATE_FAST_BITS;
 
 	if(avail == 0)
@@ -352,8 +352,8 @@ static inline Bool huff_decodeSymbol(const InflateHuffman *h, InflateBit *bs, U3
 	}
 
 	//A long code: the slot holds the subtable's index width and offset. The index takes the
-	//next `width` bits, LSB-first, zero-extended past the end of the stream; that is safe
-	//because gaps refuse and the entry's declared length is checked against the bits left.
+	// next `width` bits, LSB-first, zero-extended past the end of the stream; that is safe
+	// because gaps refuse and the entry's declared length is checked against the bits left.
 	const U32 width = (entry >> 10) & 7;
 
 	if(width == 0)
@@ -377,7 +377,7 @@ static inline Bool huff_decodeSymbol(const InflateHuffman *h, InflateBit *bs, U3
 }
 
 //Inflate_inflate with the consumed bit count reported; Inflate_zlib locates the trailer from
-//it (see inflate_internal.h). The public Inflate_inflate is this with NULL consumedBitsOut.
+// it (see inflate_internal.h). The public Inflate_inflate is this with NULL consumedBitsOut.
 Bool Inflate_inflateConsumed(
 	const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, U64 *consumedBitsOut,
 	Error *e_rr
@@ -405,8 +405,8 @@ Bool Inflate_inflateConsumed(
 	bs.srcLen = srcLen;
 
 	//The dynamic path builds its tables in place in lit/dist while cl holds the code length
-	//tree; the fixed pair lives in its own storage, built on the first fixed block, so a dynamic
-	//block can never overwrite the tables a later fixed block decodes with.
+	// tree; the fixed pair lives in its own storage, built on the first fixed block, so a dynamic
+	// block can never overwrite the tables a later fixed block decodes with.
 	InflateHuffman lit, dist, cl;
 	InflateHuffman fixedLit, fixedDist;
 
@@ -441,7 +441,7 @@ Bool Inflate_inflateConsumed(
 				retError(clean, Error_invalidParameter(0, 4, "Inflate_inflate()::stored length check failed"));
 
 			//The payload starts on a byte boundary; its bounds are checked as a whole before the
-			//copy, and the reader jumps past it afterwards.
+			// copy, and the reader jumps past it afterwards.
 			const U64 bytePos = bs.bitRead >> 3;
 
 			if(bytePos + len > srcLen)
@@ -571,9 +571,9 @@ Bool Inflate_inflateConsumed(
 			}
 
 			//The literal table must carry symbol 256 (end of block); a dynamic header can
-			//assign it length zero, which would leave the block loop without an end symbol.
+			// assign it length zero, which would leave the block loop without an end symbol.
 			//The distance table may be empty (a literals-only block); allowEmpty admits that
-			//and decoding any distance symbol then refuses (subId 26).
+			// and decoding any distance symbol then refuses (subId 26).
 			if (
 				lens[256] == 0 ||
 				!huff_build(&lit, lens, hlit, false) ||
@@ -607,7 +607,7 @@ Bool Inflate_inflateConsumed(
 			else {
 
 				//286 and 287 are reserved; a dynamic header cannot reach them (hlit stops at
-				//286), but the fixed table gives them codes, so a fixed block can produce them.
+				// 286), but the fixed table gives them codes, so a fixed block can produce them.
 				if(sym >= 286)
 					retError(clean, Error_invalidParameter(0, 24, "Inflate_inflate()::invalid length code"));
 
@@ -637,15 +637,15 @@ Bool Inflate_inflateConsumed(
 					retError(clean, Error_invalidParameter(0, 29, "Inflate_inflate()::distance before output start"));
 
 				//The whole copy is bound-checked here, once; the chunk loop below cannot write
-				//past dstCap or read past the source it just validated.
+				// past dstCap or read past the source it just validated.
 				if(written + length > dstCap)
 					retError(clean, Error_invalidParameter(0, 30, "Inflate_inflate()::output buffer too small"));
 
 				//With distance >= 8 an eight-byte chunk's source never reaches into bytes this
-				//match has not written yet (the chunk ends at written + done, and the source ends
-				//at written - d + done + 8 <= written + done), so each chunk is a plain load-then-
-				//store; distance < 8 falls back to the byte loop, the only overlap-safe form for
-				//those.
+				// match has not written yet (the chunk ends at written + done, and the source ends
+				// at written - d + done + 8 <= written + done), so each chunk is a plain load-then-
+				// store; distance < 8 falls back to the byte loop, the only overlap-safe form for
+				// those.
 				if(d >= 8) {
 
 					U64 done = 0;
@@ -732,9 +732,9 @@ Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOu
 		retError(clean, Error_invalidParameter(0, 5, "Inflate_zlib()::preset dictionary not supported"));
 
 	//The deflate stream ends where its final block ends; zlib aligns to a byte boundary there
-	//and reads the trailer. The consumed bit count locates the trailer at exactly that position:
+	// and reads the trailer. The consumed bit count locates the trailer at exactly that position:
 	//junk between the block end and the trailer is rejected (those bytes would not read as the
-	//checksum), junk after the trailer is tolerated as unused data, matching zlib.
+	// checksum), junk after the trailer is tolerated as unused data, matching zlib.
 	U64 consumedBits = 0;
 
 	if(!Inflate_inflateConsumed(src + 2, srcLen - 2 - 4, dst, dstCap, &written, &consumedBits, e_rr)) {

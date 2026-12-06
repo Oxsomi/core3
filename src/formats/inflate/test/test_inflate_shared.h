@@ -25,7 +25,7 @@
 #include "types/test/test.h"
 
 //The suite entries (test_inflate_bitexact.cpp, test_inflate_rejects.cpp, test_inflate_adler32.cpp,
-//called from test_inflate_main.cpp).
+// called from test_inflate_main.cpp).
 void Test_inflateBitExact(Test *t);
 void Test_inflateWriterRows(Test *t);
 void Test_inflateCapacityEdges(Test *t);
@@ -33,7 +33,7 @@ void Test_inflateRejects(Test *t);
 void Test_inflateAdler32(Test *t);
 
 //One good row: a complete stream and the exact bytes it must decode to; expectKind picks
-//between the embedded expect array and a run of one repeated byte.
+// between the embedded expect array and a run of one repeated byte.
 typedef enum InflateExpectKind {
 	InflateExpect_Bytes,
 	InflateExpect_Repeat,
@@ -52,7 +52,7 @@ typedef struct InflateFixture {
 } InflateFixture;
 
 //One bad row: a stream that must be refused with exactly errSubId. Rows decode into a dstCap
-//buffer with a guard region behind it and assert nothing past the limit was written.
+// buffer with a guard region behind it and assert nothing past the limit was written.
 typedef struct InflateBadFixture {
 	const C8 *name;
 	const U8 *stream;
@@ -68,7 +68,7 @@ extern const InflateBadFixture inflateBadFixtures[];
 extern const U32 inflateBadFixtureCount;
 
 //The in-test bit writer (test_inflate_writer.cpp): emits stored, fixed and dynamic-Huffman
-//blocks; plain and extra bits go LSB-first, Huffman codes MSB-first.
+// blocks; plain and extra bits go LSB-first, Huffman codes MSB-first.
 typedef struct InflateWriter {
 	U8 *out;
 	U64 outCap;
@@ -87,14 +87,14 @@ void InflateWriter_align(InflateWriter *w);
 void InflateWriter_storedBlock(InflateWriter *w, Bool final, const U8 *data, U64 dataLen);
 
 //A fixed-Huffman block ending with the EOB code and alignment; lit is a literal/length symbol
-//0..287, distSym a distance symbol 0..31 with its extra bits (LSB-first).
+// 0..287, distSym a distance symbol 0..31 with its extra bits (LSB-first).
 void InflateWriter_fixedBegin(InflateWriter *w, Bool final);
 void InflateWriter_fixedLit(InflateWriter *w, U32 lit);
 void InflateWriter_fixedDist(InflateWriter *w, U32 distSym, U32 extra, U32 extraBits);
 void InflateWriter_fixedEnd(InflateWriter *w);
 
 //A dynamic-Huffman block (RFC 1951 3.2.3): dynamicBegin emits the header, dynamicCl the
-//run-length coded code lengths and dynamicSym the block symbols (canonical code, MSB-first).
+// run-length coded code lengths and dynamicSym the block symbols (canonical code, MSB-first).
 void InflateWriter_dynamicBegin(InflateWriter *w, Bool final, U32 hlit, U32 hdist, const U8 *clLens, U32 hclen);
 void InflateWriter_dynamicSym(InflateWriter *w, const U8 *lengths, U32 count, U32 sym);
 void InflateWriter_dynamicCl(InflateWriter *w, const U8 *clLens, U32 clSym);

@@ -36,7 +36,7 @@ void Test_inflateAdler32(Test *t) {
 		buf[i] = (U8) (i * 31 + 7);
 
 	//Known vectors: empty, three bytes, the 43-byte pangram, a 300-byte pattern run and one
-	//past NMAX (5552 zero bytes, where the fallback's chunk reduction first kicks in).
+	// past NMAX (5552 zero bytes, where the fallback's chunk reduction first kicks in).
 	static U8 zeros[5552];    //zero by construction
 
 	const Buffer bEmpty = Buffer_createRefConst(buf, 0);

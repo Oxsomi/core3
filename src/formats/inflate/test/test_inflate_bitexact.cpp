@@ -28,11 +28,11 @@
 #include "types/base/allocator.h"
 
 //Big enough for every fixture and writer row below; the backing allocation stays inside our own
-//memory so a hypothetical over-write trips the guard assert instead of the heap.
+// memory so a hypothetical over-write trips the guard assert instead of the heap.
 #define INFLATE_TEST_CAP (1024 * 1024)
 
 //Deterministic filler for the writer rows: an LCG, so the suite needs no fixture bytes and every
-//run builds the same streams.
+// run builds the same streams.
 static U32 s_lcgState = 12345;
 
 static U8 lcgByte() {
@@ -112,7 +112,7 @@ void Test_inflateBitExact(Test *t) {
 }
 
 //Hand-built stored, fixed and multi-block streams round-trip byte for byte, including a
-//length-258 match at every copy distance and an empty fixed block.
+// length-258 match at every copy distance and an empty fixed block.
 void Test_inflateWriterRows(Test *t) {
 
 	Buffer streamBuf = Buffer_createNull();
@@ -194,7 +194,7 @@ void Test_inflateWriterRows(Test *t) {
 	}
 
 	//A non-final dynamic block followed by a final fixed block: the dynamic tables must not
-	//leak into the fixed block that follows, the order zlib emits after a full flush.
+	// leak into the fixed block that follows, the order zlib emits after a full flush.
 	{
 		U8 litLens[257] = {0};
 		litLens[65] = 2;
@@ -213,7 +213,7 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_dynamicBegin(&w, false, 257, 1, clLens, 19);
 
 		//lens expansion: 65 zeros, syms 65 and 66 at length 2, 189 zeros (138 + 51),
-		//EOB at length 1, and the distance length 0.
+		// EOB at length 1, and the distance length 0.
 		InflateWriter_dynamicCl(&w, clLens, 18);
 		InflateWriter_putBits(&w, 54, 7);     //18-run of 65 zeros
 		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 65 -> length 2
@@ -248,7 +248,7 @@ void Test_inflateWriterRows(Test *t) {
 				&& written == 263;
 
 			//'A', 'B' from the dynamic block, then "xyz"; the match replays it, so
-			//out[2 + k] == "xyz"[k % 3] over the remaining 261 bytes.
+			// out[2 + k] == "xyz"[k % 3] over the remaining 261 bytes.
 			static const U8 head[3] = {'x', 'y', 'z'};
 
 			ok = ok && out[0] == 'A' && out[1] == 'B';
@@ -261,7 +261,7 @@ void Test_inflateWriterRows(Test *t) {
 	}
 
 	//Fixed, dynamic, fixed in one stream: the fixed pair the first block built must survive the
-	//dynamic block's tables and decode the last block byte for byte.
+	// dynamic block's tables and decode the last block byte for byte.
 	{
 		U8 litLens[257] = {0};
 		litLens[65] = 2;
@@ -281,13 +281,13 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_fixedLit(&w, 'q');
 
 		//EOB only, no alignment: a Huffman block's successor header follows at once, and
-		//alignment only belongs before stored blocks or at the very end of the stream.
+		// alignment only belongs before stored blocks or at the very end of the stream.
 		InflateWriter_fixedLit(&w, 256);
 
 		InflateWriter_dynamicBegin(&w, false, 257, 1, clLens, 19);
 
 		//lens expansion: 65 zeros, syms 65 and 66 at length 2, 189 zeros (138 + 51),
-		//EOB at length 1, and the distance length 0.
+		// EOB at length 1, and the distance length 0.
 		InflateWriter_dynamicCl(&w, clLens, 18);
 		InflateWriter_putBits(&w, 54, 7);     //18-run of 65 zeros
 		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 65 -> length 2
@@ -362,7 +362,7 @@ void Test_inflateWriterRows(Test *t) {
 	}
 
 	//Length 258 at distances 16 and 4..7, length 20 at distance 9: the 8-byte chunk copy with
-	//a chunk ending mid-match, and the byte-loop copy just below the threshold.
+	// a chunk ending mid-match, and the byte-loop copy just below the threshold.
 	{
 		static const U64 dists[6] = { 16, 9, 4, 5, 6, 7 };
 		static const U32 distSyms[6] = { 7, 6, 3, 4, 4, 5 };
@@ -384,7 +384,7 @@ void Test_inflateWriterRows(Test *t) {
 				InflateWriter_fixedLit(&w, pattern[i]);
 
 			//Length 258 is symbol 285 with no extra bits; length 20 is symbol 269 (base 19)
-			//with two extra bits carrying the value 1.
+			// with two extra bits carrying the value 1.
 			if(length == 258)
 				InflateWriter_fixedLit(&w, 285);
 			else {
@@ -485,7 +485,7 @@ void Test_inflateWriterRows(Test *t) {
 }
 
 //One capacity row: decode into a cap-sized buffer with a guard region behind it; on failure the
-//error kind and subId are checked, the guard must stay untouched and written must equal wantWritten.
+// error kind and subId are checked, the guard must stay untouched and written must equal wantWritten.
 static void capacityRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen,
 	U64 cap, Bool wantOk, U32 wantSubId, U64 wantWritten) {
 
@@ -524,7 +524,7 @@ static void capacityRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen
 }
 
 //Capacity edges: an exactly-sized buffer succeeds, one byte short fails with the whole stored
-//block refused, and literal/match overflow stops at the cap reporting bytes-before-failure.
+// block refused, and literal/match overflow stops at the cap reporting bytes-before-failure.
 void Test_inflateCapacityEdges(Test *t) {
 
 	Buffer streamBuf = Buffer_createNull();

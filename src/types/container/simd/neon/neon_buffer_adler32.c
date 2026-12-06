@@ -21,10 +21,10 @@
 //types/container/simd/neon/neon_buffer_adler32.c
 //
 //Adler-32 (the zlib RFC 1950 trailer checksum) with NEON. vpaddlq widens pairwise for the
-//chunk sum, vmull_u8 against a static [0..15] weight vector gives the position-weighted sum.
+// chunk sum, vmull_u8 against a static [0..15] weight vector gives the position-weighted sum.
 //-march=armv8-a+simd (cmake/build_options.cmake) makes NEON baseline, so no runtime check is
-//needed; Buffer_adler32Fallback (src/types/container/buffer_hash.c) is the scalar reference
-//the tests compare against.
+// needed; Buffer_adler32Fallback (src/types/container/buffer_hash.c) is the scalar reference
+// the tests compare against.
 
 #include "types/base/platform_types.h"
 #include "types/container/buffer.h"
@@ -37,7 +37,7 @@ static const U8 s_adlerPositions[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1
 static inline void adlerChunk16Neon(const uint8x16_t v, U64 *sumOut, U64 *weightedOut) {
 
 	//vpaddlq widens pairwise: bytes -> u16 (largest pair sum 510) -> u32 -> u64, so the plain
-	//sum never truncates at any stage.
+	// sum never truncates at any stage.
 	uint16x8_t pairSums = vpaddlq_u8(v);
 	uint32x4_t quadSums = vpaddlq_u16(pairSums);
 	uint64x2_t sums = vpaddlq_u32(quadSums);
@@ -45,7 +45,7 @@ static inline void adlerChunk16Neon(const uint8x16_t v, U64 *sumOut, U64 *weight
 	*sumOut = vgetq_lane_u64(sums, 0) + vgetq_lane_u64(sums, 1);
 
 	//Weighted: multiply each half against its weights 0..7 / 8..15 (largest product 255 * 15 =
-	//3825, fits the u16 vmull_u8 produces), then widen and fold.
+	// 3825, fits the u16 vmull_u8 produces), then widen and fold.
 	const uint8x16_t position = vld1q_u8(s_adlerPositions);
 
 	uint16x8_t lowProducts = vmull_u8(vget_low_u8(v), vget_low_u8(position));
@@ -75,7 +75,7 @@ U32 Buffer_adler32(const Buffer buf) {
 		len -= chunk;
 
 		//Within one block the weighted sum stays below 2^33 (255 * n * (n + 1) / 2), so the U64
-		//accumulators need no reduction until the block ends, where the fallback's modulo applies.
+		// accumulators need no reduction until the block ends, where the fallback's modulo applies.
 		U64 blockSum = 0, blockWeighted = 0;
 		U64 pos = 0, remaining = chunk;
 

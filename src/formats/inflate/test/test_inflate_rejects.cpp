@@ -31,7 +31,7 @@
 #define INFLATE_REJECT_CAP (64 * 1024)
 
 //One runtime reject row: decode a hand-built stream into an exactly-sized buffer with a guard
-//region behind it, and assert the exact subId plus an untouched guard.
+// region behind it, and assert the exact subId plus an untouched guard.
 static void rejectRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen, Bool raw,
 	U64 cap, U32 wantSubId) {
 
@@ -68,7 +68,7 @@ static void rejectRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen, 
 void Test_inflateRejects(Test *t) {
 
 	//The generated bad fixtures: reserved block types, broken stored headers, invalid code
-	//length tables, repeat overruns, truncations, bad zlib headers and Adler-32 trailers.
+	// length tables, repeat overruns, truncations, bad zlib headers and Adler-32 trailers.
 	for(U32 i = 0; i < inflateBadFixtureCount; ++i) {
 
 		const InflateBadFixture *fx = &inflateBadFixtures[i];
@@ -78,7 +78,7 @@ void Test_inflateRejects(Test *t) {
 		);
 	}
 	//Hand-built rejects: the shapes a fixture file would carry only as opaque bytes, built here
-	//so each row's intent is visible in the test.
+	// so each row's intent is visible in the test.
 	Buffer streamBuf = Buffer_createNull();
 	Buffer outBuf = Buffer_createNull();
 
@@ -113,7 +113,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//Reserved distance symbols: after a length symbol, distance codes 30 and 31 decode, but the
-	//body must refuse them.
+	// body must refuse them.
 	static const U32 reservedDists[2] = { 30, 31 };
 
 	for(U32 r = 0; r < 2; ++r) {
@@ -170,7 +170,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A valid zlib stream: header, one stored block holding "A", and the big-endian Adler-32
-	//trailer directly behind the final block. The trailer must sit exactly where the block ends.
+	// trailer directly behind the final block. The trailer must sit exactly where the block ends.
 	{
 		static const U8 payload[1] = { 'A' };
 		InflateWriter w = {0};
@@ -194,7 +194,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A junk byte between the final block and the trailer: the decoder reads the trailer from
-	//right behind the block, so the shifted bytes fail the checksum.
+	// right behind the block, so the shifted bytes fail the checksum.
 	{
 		static const U8 payload[1] = { 'A' };
 		InflateWriter w = {0};
@@ -213,7 +213,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//Truncated fixed block: the second symbol's code is cut mid-way (bits 12-15 of a 7-bit
-	//code, stream ends at 16 bits).
+	// code, stream ends at 16 bits).
 	{
 		InflateWriter w = {0};
 
@@ -227,7 +227,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//Truncated length extra bits: six 9-bit literals fill bits 3-56, the symbol 269 code
-	//completes at bit 63, and its two extra bits (64-65) never arrive (stream ends at 64 bits).
+	// completes at bit 63, and its two extra bits (64-65) never arrive (stream ends at 64 bits).
 	{
 		InflateWriter w = {0};
 
@@ -243,7 +243,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//Truncated distance extra bits: after a length symbol, distance code 29 completes at bit 23
-	//and its 13 extra bits never arrive (stream ends at 24 bits).
+	// and its 13 extra bits never arrive (stream ends at 24 bits).
 	{
 		InflateWriter w = {0};
 
@@ -258,7 +258,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A literal-only dynamic block: the distance table is all zeros, which is legal as long as no
-	//match ever references it. Exercises the dynamic writer end to end.
+	// match ever references it. Exercises the dynamic writer end to end.
 	{
 		U8 litLens[257] = {0};
 		litLens[65] = 2;
@@ -277,7 +277,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_dynamicBegin(&w, true, 257, 1, clLens, 19);
 
 		//lens expansion: 65 zeros, syms 65 and 66 at length 2, then 189 zeros (too long for one
-		//18-run, so 138 + 51), EOB at length 1, and the distance length 0.
+		// 18-run, so 138 + 51), EOB at length 1, and the distance length 0.
 		InflateWriter_dynamicCl(&w, clLens, 18);
 		InflateWriter_putBits(&w, 54, 7);     //18-run of 65 zeros
 		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 65 -> length 2
@@ -304,7 +304,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A length symbol whose distance table is empty: the match must be refused as an invalid
-	//distance code rather than decoded.
+	// distance code rather than decoded.
 	{
 		U8 litLens[258] = {0};
 		litLens[65] = 2;
@@ -323,7 +323,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_dynamicBegin(&w, true, 258, 1, clLens, 19);
 
 		//lens expansion: 65 zeros, sym 65 at length 2, then 190 zeros (138 + 52), EOB at length
-		//1, sym 257 at length 2, and the distance length 0.
+		// 1, sym 257 at length 2, and the distance length 0.
 		InflateWriter_dynamicCl(&w, clLens, 18);
 		InflateWriter_putBits(&w, 54, 7);     //18-run of 65 zeros
 		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 65 -> length 2
@@ -343,7 +343,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A literal table missing the end-of-block symbol: the code set is complete on its own, but
-	//without symbol 256 no block can ever end, so the dynamic header is refused outright.
+	// without symbol 256 no block can ever end, so the dynamic header is refused outright.
 	{
 		//No body: the block is refused at the header, so only the code length table matters.
 		U8 clLens[19] = {0};
@@ -369,7 +369,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A skewed but complete code set: symbols of length 10, 11 and two of length 15 share one
-	//primary prefix, so the decoder must use the second-level table; output compared byte for byte.
+	// primary prefix, so the decoder must use the second-level table; output compared byte for byte.
 	{
 		U8 litLens[257] = {0};
 
@@ -391,7 +391,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_dynamicBegin(&w, true, 257, 12, clLens, 19);
 
 		//lens expansion: raw lengths 2..14 for syms 0..12, two 15s, then 241 zeros (138 + 103),
-		//EOB at length 1, and twelve distance zeros as one 18-run.
+		// EOB at length 1, and twelve distance zeros as one 18-run.
 		for(U32 s = 2; s < 15; ++s)
 			InflateWriter_dynamicCl(&w, clLens, s);    //raw 2..14
 		InflateWriter_dynamicCl(&w, clLens, 15);    //sym 13 -> length 15
@@ -421,7 +421,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//Null arguments: neither entry point may touch memory it cannot report through, and each
-	//refusal must carry the null-pointer error code, the offending parameter and a message.
+	// refusal must carry the null-pointer error code, the offending parameter and a message.
 	{
 		static const C8 *names[6] = {
 			"inflate_null_src", "inflate_null_dst", "inflate_null_written",
@@ -455,7 +455,7 @@ void Test_inflateRejects(Test *t) {
 	}
 
 	//A null Error is accepted, on success and on failure alike: the return value carries the
-	//outcome and the byte count still arrives through writtenOut.
+	// outcome and the byte count still arrives through writtenOut.
 	{
 		InflateWriter w = {0};
 

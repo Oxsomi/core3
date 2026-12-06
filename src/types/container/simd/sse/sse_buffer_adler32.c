@@ -21,11 +21,11 @@
 //types/container/simd/sse/sse_buffer_adler32.c
 //
 //Adler-32 (the zlib RFC 1950 trailer checksum) with SSE2/SSSE3. The plain byte sum folds with
-//_mm_sad_epu8 over the data bytes themselves; the position-weighted sum unpacks to u16 words and
-//multiplies with the position weights through _mm_madd_epi16, then folds horizontally. -mssse3
-//-msse4.2 are in the x64 baseline flags (cmake/build_options.cmake X64_SIMD_FLAGS), so no
-//runtime CPU check is needed; Buffer_adler32Fallback (src/types/container/buffer_hash.c) is the
-//scalar reference the tests compare against.
+// _mm_sad_epu8 over the data bytes themselves; the position-weighted sum unpacks to u16 words and
+// multiplies with the position weights through _mm_madd_epi16, then folds horizontally. -mssse3
+// -msse4.2 are in the x64 baseline flags (cmake/build_options.cmake X64_SIMD_FLAGS), so no
+// runtime CPU check is needed; Buffer_adler32Fallback (src/types/container/buffer_hash.c) is the
+// scalar reference the tests compare against.
 
 #include "types/base/platform_types.h"
 #include "types/container/buffer.h"
@@ -39,18 +39,18 @@ static inline void adlerChunk16Sse(const __m128i v, U64 *sumOut, U64 *weightedOu
 	const __m128i zero = _mm_setzero_si128();
 
 	//Plain sum: psadbw over the data bytes themselves; each 64-bit lane covers eight bytes (at
-	//most 2040), so adding the two lanes cannot overflow. Folding the maddubs pair words here
-	//instead would be wrong: those words reach 510 and psadbw sums their bytes, not their values.
+	// most 2040), so adding the two lanes cannot overflow. Folding the maddubs pair words here
+	// instead would be wrong: those words reach 510 and psadbw sums their bytes, not their values.
 	const __m128i sad = _mm_sad_epu8(v, zero);
 
 	*sumOut = (U64) _mm_cvtsi128_si64(sad)
 		+ (U64) _mm_cvtsi128_si64(_mm_shuffle_epi32(sad, _MM_SHUFFLE(1, 0, 3, 2)));
 
 	//Weighted sum: pmaddubsw multiplies each adjacent byte pair against its positions, so word
-	//i holds 2i * byte[2i] + (2i + 1) * byte[2i + 1] (at most 7395, inside the signed u16
-	//product); pmaddwd then widens the pairs to i32 exactly and the two-step horizontal fold
-	//finishes the chunk sum. unpacklo/hi would scramble the byte order here, so they are not
-	//used; psadbw over product words would sum their bytes instead of their values.
+	// i holds 2i * byte[2i] + (2i + 1) * byte[2i + 1] (at most 7395, inside the signed u16
+	// product); pmaddwd then widens the pairs to i32 exactly and the two-step horizontal fold
+	// finishes the chunk sum. unpacklo/hi would scramble the byte order here, so they are not
+	// used; psadbw over product words would sum their bytes instead of their values.
 	const __m128i positions = _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
 	const __m128i ones = _mm_set1_epi16(1);
 
@@ -79,7 +79,7 @@ U32 Buffer_adler32(const Buffer buf) {
 		len -= chunk;
 
 		//Within one block the weighted sum stays below 2^33 (255 * n * (n + 1) / 2), so the U64
-		//accumulators need no reduction until the block ends, where the fallback's modulo applies.
+		// accumulators need no reduction until the block ends, where the fallback's modulo applies.
 		U64 blockSum = 0, blockWeighted = 0;
 		U64 pos = 0, remaining = chunk;
 
