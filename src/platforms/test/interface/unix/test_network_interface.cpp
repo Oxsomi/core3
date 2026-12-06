@@ -514,7 +514,7 @@ extern "C" void Test_networkUdp(Test *t) {
 		Buffer_eq(Buffer_createRef(exactIn, received), Buffer_createRefConst(exact, sizeof(exact)))
 	);
 
-	//IPv6 loopback datagram; skipped with one log line if the platform has no IPv6 (owner rule).
+	//IPv6 loopback datagram; skipped with one log line if the platform has no IPv6.
 
 	Test_setModule(t, "Network/Udp/IPv6");
 
