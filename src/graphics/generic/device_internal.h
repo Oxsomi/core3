@@ -27,7 +27,7 @@
 	extern "C" {
 #endif
 
-//Internal declarations shared between the generic device and the backends; not part of the public API.
+//Internal declarations shared between the generic device, the backends and the platform parts; not part of the public API.
 
 //Device loss diagnostics (docs/graphics_api.md, "Device loss").
 //A backend registers each buffer and texture it creates, once; DeviceBuffer_free and UnifiedTexture_free unregister it
@@ -58,6 +58,16 @@ Bool GraphicsDevice_describeNearest(
 );
 
 void GraphicsDevice_freeResourceRegistry(GraphicsDevice *device, const Allocator *alloc);      //Last, at device free
+
+//The platform part of the device (the platform field in device.h): set up when the device is created and freed
+//with it. Every platform implements all three: the real version in its own folder under src/graphics/, a stub for
+//the others. initPlatform fails device creation where the platform cannot be set up at all, except where the
+//platform records "unsupported" itself (Windows without the gdi32 export). queryResidencyPlatform fills result
+//where the platform reported it; the caller has checked its arguments and zeroed result before calling it.
+
+Bool GraphicsDevice_initPlatform(GraphicsDevice *device, const Allocator *alloc, Error *e_rr);
+void GraphicsDevice_freePlatform(GraphicsDevice *device, const Allocator *alloc);
+Bool GraphicsDevice_queryResidencyPlatform(const GraphicsDevice *device, GraphicsDeviceResidency *result);
 
 //Counts a descriptor heap or pipeline's GPU memory in the device's memory stats once, after it was created; its
 // free takes it out again. A pipeline's is an estimate when only its IR size was available.
