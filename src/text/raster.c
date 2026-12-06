@@ -29,6 +29,7 @@
 #include "text/raster.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
+#include "types/base/mathi.h"
 #include "types/container/buffer.h"
 #include "types/container/log.h"
 
@@ -137,14 +138,14 @@ static U32 Raster_conicSteps(I64 ax, I64 ay) {
 	if(devY > dev)
 		dev = devY;
 
-	U32 steps = 1;
+	if(dev <= RASTER_FLAT_DEV)
+		return 1;
 
-	while(dev > RASTER_FLAT_DEV) {
-		dev >>= 2;
-		steps <<= 1;
-	}
+	//dev >> 2n <= RASTER_FLAT_DEV <=> dev < (RASTER_FLAT_DEV + 1) << 2n: the smallest n is the
+	//highest set bit of dev / (RASTER_FLAT_DEV + 1) halved, plus one: U64_bitScan(q) / 2 + 1.
+	const U32 n = U64_bitScan((U64) dev / (RASTER_FLAT_DEV + 1)) / 2 + 1;
 
-	return steps;
+	return (U32) 1 << n;
 }
 
 Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRasterSegment *out,
@@ -247,24 +248,9 @@ static void Raster_integrate(RasterWorker *w, I32 ex, I32 ey, I64 dy, I64 fxSum)
 	cell->area += dy * fxSum;
 }
 
-//Walks one line segment and integrates its exact signed area into the cell grid.
-//
-//Method (derived here from the maths, written without reference to any other rasterizer):
-//treat every raster row as a horizontal band [ey * RASTER_ONE, (ey + 1) * RASTER_ONE). The
-//segment meets the band in one piece: clip the segment's y range to the band, then get the x
-//coordinate at each clip y with one exact division, x = x0 + dx * (y - y0) / dy. Split that
-//piece at every vertical pixel column boundary it crosses; the y where the segment crosses
-//the column boundary x = k * RASTER_ONE is again one exact division,
-//y = y0 + dy * (k * RASTER_ONE - x0) / dx, and the interior crossing values telescope, so the
-//pieces' signed y extents add up to the piece's full y extent with no accumulated rounding.
-//Every piece then lies inside one column, and integrating a straight piece exactly is the
-//trapezoid rule: cover += dy and area += dy * (fxStart + fxEnd), where fx is the piece's x
-//measured from the column's left edge. Raster_integrate applies the buffer rules: rows outside
-//[0, height) are dropped, columns left of the buffer clamp to the spill column x = -1 (they
-//only seed the row's running cover) and columns right of the last pixel are dropped.
-//
-//Overflow: coordinates are bounded by RASTER_COORD_LIMIT << RASTER_BITS = 2^28, so every
-//difference is at most 2^29 and every product below at most 2^58, inside I64.
+//Walks one line segment and integrates its exact signed area into the cell grid: clip the segment
+//to each raster-row band, split at column boundaries, add each piece by the trapezoid rule. One
+//exact division per clip keeps it rounding-free; every product stays inside I64.
 static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 
 	const I64 dx = (I64) x1 - x0;

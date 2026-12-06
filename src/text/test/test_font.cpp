@@ -20,9 +20,7 @@
 
 //text/test/test_font.cpp
 
-//Wrapper include before the namespace block (the C++ test file rule): c8.hpp brings the system
-//headers in at global scope and the basic types into oxc::c, the way the truetype/raster
-//wrappers do in the sibling test TUs.
+//c8.hpp brings the system headers in at global scope and the basic types into oxc::c.
 
 #include "types/base/c8.hpp"
 
