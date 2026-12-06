@@ -19,17 +19,10 @@
 */
 
 //shader_compiler/test/test_shader_compiler_hlsli.cpp
-//
-//The embedded HLSL libraries are source the compiler hands to DXC and nothing in the build compiles them on
-//their own, so a library only reaches a compiler when a test asks for it.
-//Each case below includes one and calls into it, which is what fails loudly when a header rots: an unresolved
-//include or a call to a function that no longer exists cannot compile, so the assert below is also proof that
-//the include itself was found and used.
 
-//The C headers below reach for system and C++ headers (platform.h through vec4.h wants the SIMD intrinsics,
-//through ref_ptr.h wants <atomic>, lock.h wants stdalign.h, log.h wants inttypes.h) and a header included for
-//the first time inside a namespace leaves its symbols there, which the C++ wrappers of the C library then fail
-//on; vec4f.hpp pre-includes the math ones at the global scope they require and these join it there
+//Compile tests for the embedded HLSL libraries: each case compiles one library and calls into it.
+
+//The C headers below reach for system headers and must land at the global scope, before the namespace block.
 
 #include "types/math/vec4f.hpp"
 #include <atomic>

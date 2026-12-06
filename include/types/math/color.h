@@ -20,35 +20,7 @@
 
 //types/math/color.h
 
-//Y'Cb'Cr' <-> R'G'B' on encoded, display referred values: the transform between what a video frame stores and
-// what a display takes. Everything here is normalized [0, 1], which is what an 8 bit plane through a UNORM view
-// gives, so a shader converts what it sampled with no rescale of its own.
-//
-//Two settings travel with a frame and both come out of the container:
-//
-//  Matrix   the luma weights. BT.601 for SD, BT.709 for HD; they are far enough apart that picking the wrong
-//           one is a visible color cast, not a subtlety.
-//  Range    where black and white sit. Limited (studio swing) puts them at 16 and 235 of 8 bit codes for luma
-//           and 16 and 240 for chroma; full range spans the whole 0..255.
-//
-//Chroma sits on 128/255 in both ranges: that is the code a codec writes for neutral, while the 0.5 shaders
-//often subtract is half a code value off, which tints every grey.
-//
-//Both directions follow from the Kr/Kb luma weights each recommendation publishes, with Kg = 1 - Kr - Kb:
-//
-//  Y' = Kr R + Kg G + Kb B      Cb = (B - Y') / (2 (1 - Kb))      Cr = (R - Y') / (2 (1 - Kr))
-//
-//and the inverse of that pair, so a round trip is identity to float error. Out of range codes (a superblack,
-//chroma a filter overshot) pass through unclamped; the 8 bit packers and a UNORM render target clamp on write.
-//
-//The HLSL twins in @color.hlsli use the same weights and fold them into a 3x3 as well - what differs is where
-//the studio pedestal comes off. The HLSL subtracts it from the input before the matrix, mul(m, v - pedestal);
-//this header pre-multiplies it through the matrix and adds that as an offset, F32x4_mul3x3(v, column) + offset.
-//Same affine map, different association, and a GPU's fused multiply add is not required to contract the way the
-//CPU's does, so the two are not guaranteed to come out bit for bit; their difference has not been measured.
-//
-//https://en.wikipedia.org/wiki/Rec._601
-//https://en.wikipedia.org/wiki/Rec._709
+//Y'Cb'Cr' <-> R'G'B' on encoded, display referred values, normalized [0, 1]; Matrix and Range come from the container.
 
 #pragma once
 #include "types/math/vec4f.h"
@@ -81,12 +53,14 @@ static inline F32 Color_kb(EColorMatrix matrix) {
 	return matrix == EColorMatrix_BT601 ? 0.114f : 0.0722f;
 }
 
-//Where a range centers, as the values above state them: both directions read these two, so the pedestal and the
-// neutral chroma code cannot drift apart between them.
+//Where a range centers: both directions read these two, so the pedestal and the neutral chroma code cannot
+// drift apart between them.
 
 static inline F32 Color_lumaPedestal(EColorRange range) {
 	return range == EColorRange_Limited ? 16.0f / 255.0f : 0.0f;
 }
+
+//The neutral chroma code a codec writes in both ranges; the 0.5 shaders often subtract tints every grey.
 
 static inline F32 Color_neutralChroma() {
 	return 128.0f / 255.0f;

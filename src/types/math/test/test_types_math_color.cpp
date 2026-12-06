@@ -19,10 +19,8 @@
 */
 
 //types/math/test/test_types_math_color.cpp
-//
-//BT.601/BT.709 Y'CbCr <-> R'G'B' colour conversion. The code goldens below are the 8 bit codes the two
-//recommendations publish for the three primaries, written out by hand from the standards; the round trips
-//and the enum mismatch checks are self checking properties.
+
+//BT.601/BT.709 Y'CbCr <-> R'G'B' color conversion against the published 8 bit primary codes.
 
 //C++ header first: it lands the vec4f C API in oxc::c and pre-includes the system and intrinsic headers at
 //the global scope they require, the way every other C++ test in this suite does
@@ -38,9 +36,8 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The references below are the 8 bit codes the recommendations publish for the three primaries. Comparing on
-//codes rather than on floats is what makes a wrong weight, a wrong swing or a swapped Cb and Cr show up by a
-//whole code value instead of hiding inside a tolerance.
+//The 8 bit codes the recommendations publish for the three primaries, as { Y, Cb, Cr }; comparing on codes
+//shows a wrong weight, a wrong swing or a swapped Cb and Cr by a whole code value.
 
 static const U32 primaryCodes[EColorMatrix_Count][3][3] = {
 	{ { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 } },     //BT.601 red, green, blue as { Y, Cb, Cr }
@@ -87,10 +84,8 @@ static void testColorWeights(Test *t) {
 	Test_assert(t, "full range white encodes to Y = 1", whiteY);
 }
 
-//The anchors below land on their expected value on all three channels within float tolerance: the black code
-// decodes to zero and the white code to one in both ranges, limited grey to 112/219 of full swing (the 128
-// code sits that far between the 16 and 235 codes) and full range grey to its own code, where no pedestal
-// comes off and the neutral chroma contributes nothing
+//The decode anchors, checked on all three channels: black to zero, white to one, limited grey to 112/219 of
+//full swing and full range grey to its own code.
 
 static Bool anchorMatches(F32x4 v, F32 expected) {
 	return F32_abs(F32x4_x(v) - expected) < 1e-6f && F32_abs(F32x4_y(v) - expected) < 1e-6f &&
@@ -223,9 +218,8 @@ static void testColorRoundTrip(Test *t) {
 
 		for(U32 r = 0; r < (U32) EColorRange_Count; ++r) {
 
-			//i sweeps 0..1 in full; the j += 3 and k += 7 strides keep the sample count down while still
-			// hitting 0 and values near 1 on every axis (j: 0, 0.3, 0.6, 0.9; k: 0, 0.7), so the corners
-			// and the interior are both covered by the one assert below
+			//i sweeps 0..1 in full; the j += 3 and k += 7 strides still hit 0 and values near 1 on every
+			// axis, so the corners and the interior are both covered.
 
 			for(U32 i = 0; i <= 10; ++i) {
 
