@@ -114,16 +114,16 @@ extern "C" void Test_textHpp(Test *t) {
 	if(!Test_assert(t, "atlasInit", atlas.init(64, 2, 2, t->alloc, NULL)))
 		return;
 
-	c::U32 page = 0;
+	U32 page = 0;
 	oxc::text::Rect rect = {};
 
 	if(Test_assert(t, "atlasAlloc", atlas.alloc(10, 10, &page, &rect, NULL))) {
 
-		static const c::U8 pixels[10 * 10] = { 7 };
+		static const U8 pixels[10 * 10] = { 7 };
 
 		if(Test_assert(t, "atlasWrite", atlas.write(page, &rect, pixels, 10, 10, 10, NULL))) {
 
-			const c::U64 key = oxc::text::Atlas::key(1, 2, 3);
+			const U64 key = oxc::text::Atlas::key(1, 2, 3);
 			oxc::text::Entry found = {};
 
 			Test_assert(t, "missBeforePut", !atlas.find(key, &found));
