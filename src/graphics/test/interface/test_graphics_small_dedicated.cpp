@@ -19,12 +19,9 @@
 */
 
 //graphics/test/interface/test_graphics_small_dedicated.cpp
-//
-//GraphicsDevice/smallDedicated: a dedicated block never asks for more alignment than its own size.
-//A driver can ask a 16 byte buffer for an alignment past its size (lavapipe and Intel ANV ask 64). The first allocation
-//of a block sits at offset 0, so the alignment is capped to the block (vk_allocator.c and dx_allocator.c).
-//HostMemoryRead buffers of 1, 4 and 16 bytes get a block of their own; without the cap their create fails on lavapipe.
-//CPUBacked buffers of the same sizes share a block, so the cap never applies to them.
+
+//GraphicsDevice/smallDedicated: 1, 4 and 16 byte HostMemoryRead buffers each get their own block, with the alignment
+// capped to the block's size; CPUBacked buffers of the same sizes share a block.
 
 #include "graphics/graphics.hpp"
 #include "test_graphics_shared.hpp"
@@ -37,80 +34,81 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::c;
 
 namespace {
 
 	//The smallest buffers the API takes, in bytes. Each is allocated rounded to 4 (DeviceBuffer_allocSize), so the
 	//dedicated blocks are 4, 4 and 16 bytes against the alignment of 64 the probe measured on lavapipe
-	constexpr c::U64 smallSizes[3] = { 1, 4, 16 };
+	constexpr U64 smallSizes[3] = { 1, 4, 16 };
 
 	//The name of each size, so a failure says which buffer it is
-	constexpr const c::C8 *smallNames[3] = { "smallDedicated1", "smallDedicated4", "smallDedicated16" };
-	constexpr const c::C8 *smallPlainNames[3] = { "smallPlain1", "smallPlain4", "smallPlain16" };
+	constexpr const C8 *smallNames[3] = { "smallDedicated1", "smallDedicated4", "smallDedicated16" };
+	constexpr const C8 *smallPlainNames[3] = { "smallPlain1", "smallPlain4", "smallPlain16" };
 
 	//Byte i of the pattern of this seed
-	c::U8 smallByte(c::U32 seed, c::U64 i) noexcept {
-		return (c::U8) ((i * 131u) ^ seed);
+	U8 smallByte(U32 seed, U64 i) noexcept {
+		return (U8) ((i * 131u) ^ seed);
 	}
 
 	//The block a buffer's memory lives in
-	const c::DeviceMemoryBlock &smallBlock(gfx::Device &dev, const gfx::DeviceBuffer &buffer) {
-		return c::deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
+	const DeviceMemoryBlock &smallBlock(gfx::Device &dev, const gfx::DeviceBuffer &buffer) {
+		return deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
 	}
 }
 
 extern "C" void Test_graphicsSmallDedicated(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/smallDedicated");
+	Test_setModule(t, "GraphicsDevice/smallDedicated");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//One recorded empty list moves the queued uploads and waits for them
 	gfx::CommandList emptyList;
 
 	if (
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) ||
-		!c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr)) ||
-		!c::Test_assert(t, "endEmpty", emptyList.end(e_rr))
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) ||
+		!Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr)) ||
+		!Test_assert(t, "endEmpty", emptyList.end(e_rr))
 	)
 		return;
 
-	for(c::U64 s = 0; s < 3; ++s) {
+	for(U64 s = 0; s < 3; ++s) {
 
-		const c::U64 bytes = smallSizes[s];
-		const c::U32 seed = 0x5A11CE00u + (c::U32) s;
-		const c::C8 *name = smallNames[s];
+		const U64 bytes = smallSizes[s];
+		const U32 seed = 0x5A11CE00u + (U32) s;
+		const C8 *name = smallNames[s];
 
 		//The dedicated leg: a HostMemoryRead buffer of a block of its own, filled through the upload path and read
 		//back through the CPU view
 
 		{
-			c::Buffer data = c::Buffer_createNull();
+			oxc::c::Buffer data = Buffer_createNull();
 
-			if(!c::Test_assert(t, "smallData", c::Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
+			if(!Test_assert(t, "smallData", Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
 				return;
 
-			c::U8 *pattern = (c::U8*) data.ptrNonConst;
+			U8 *pattern = (U8*) data.ptrNonConst;
 
-			for(c::U64 i = 0; i < bytes; ++i)
+			for(U64 i = 0; i < bytes; ++i)
 				pattern[i] = smallByte(seed, i);
 
 			gfx::DeviceBuffer buffer;
 
-			const c::Bool created = dev.createBufferData(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_HostMemoryRead, name, &data, buffer, nullptr, e_rr
+			const Bool created = dev.createBufferData(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_HostMemoryRead, name, &data, buffer, nullptr, e_rr
 			);
 
-			c::Buffer_free(&data, dev.alloc());
+			Buffer_free(&data, dev.alloc());
 
 			//Without the alignment cap this is the assertion that fails: the allocation buffer refuses alignment 64
 			//in a dedicated block of 4 or 16 bytes
 
-			if(!c::Test_assert(t, name, created))
+			if(!Test_assert(t, name, created))
 				continue;
 
-			c::Test_assert(t, "smallDedicatedBlock", smallBlock(dev, buffer).isDedicated);
+			Test_assert(t, "smallDedicatedBlock", smallBlock(dev, buffer).isDedicated);
 
 			if(!gfxtest::submitAndWait(t, dev, emptyList))
 				return;
@@ -118,51 +116,51 @@ extern "C" void Test_graphicsSmallDedicated(oxc::c::Test *t, oxc::c::GraphicsDev
 			//The CPU view reads the pattern back. A driver without a host cached memory type has no view, and the
 			//creation and the dedicated block above still prove the fix
 
-			const c::Bool cachedRead = !buffer.data()->resource.hostUncached;
+			const Bool cachedRead = !buffer.data()->resource.hostUncached;
 
 			if(cachedRead) {
 
-				const c::U8 *view = (const c::U8*) buffer.hostMemory();
-				c::Bool equal = !!view;
+				const U8 *view = (const U8*) buffer.hostMemory();
+				Bool equal = !!view;
 
-				for(c::U64 i = 0; view && i < bytes; ++i)
+				for(U64 i = 0; view && i < bytes; ++i)
 					equal &= view[i] == smallByte(seed, i);
 
-				c::Test_assert(t, "smallDedicatedCpuRead", equal);
+				Test_assert(t, "smallDedicatedCpuRead", equal);
 			}
 
 			else {
-				c::Test_assert(t, "smallDedicatedNoView", !buffer.hostMemory());
-				c::Test_print(t, "No host cached memory type: the CPU view is absent, skipping the CPU read");
+				Test_assert(t, "smallDedicatedNoView", !buffer.hostMemory());
+				Test_print(t, "No host cached memory type: the CPU view is absent, skipping the CPU read");
 			}
 		}
 
 		//The shared leg: a plain CPUBacked buffer of the same sizes shares a block, so the cap never applies to it
 
 		{
-			c::Buffer data = c::Buffer_createNull();
+			oxc::c::Buffer data = Buffer_createNull();
 
-			if(!c::Test_assert(t, "smallPlainData", c::Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
+			if(!Test_assert(t, "smallPlainData", Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
 				return;
 
-			c::U8 *pattern = (c::U8*) data.ptrNonConst;
+			U8 *pattern = (U8*) data.ptrNonConst;
 
-			for(c::U64 i = 0; i < bytes; ++i)
+			for(U64 i = 0; i < bytes; ++i)
 				pattern[i] = smallByte(seed, i);
 
 			gfx::DeviceBuffer buffer;
 
-			const c::Bool created = dev.createBufferData(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_CPUBacked, smallPlainNames[s], &data, buffer,
+			const Bool created = dev.createBufferData(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, smallPlainNames[s], &data, buffer,
 				nullptr, e_rr
 			);
 
-			c::Buffer_free(&data, dev.alloc());
+			Buffer_free(&data, dev.alloc());
 
-			if(!c::Test_assert(t, "smallPlainCreated", created))
+			if(!Test_assert(t, "smallPlainCreated", created))
 				continue;
 
-			c::Test_assert(t, "smallPlainShared", !smallBlock(dev, buffer).isDedicated);
+			Test_assert(t, "smallPlainShared", !smallBlock(dev, buffer).isDedicated);
 		}
 	}
 }
