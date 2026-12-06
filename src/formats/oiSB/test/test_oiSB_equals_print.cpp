@@ -22,8 +22,6 @@
 
 #include "types/container/string.hpp"
 
-//sb_file.h reaches vec4.h, whose SSE include pulls <stdlib.h> in through mm_malloc.h; pulled for
-// the first time inside a namespace it lands the C library declarations in the namespace
 #include <stdlib.h>
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
