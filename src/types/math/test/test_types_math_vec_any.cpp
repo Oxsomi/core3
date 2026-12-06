@@ -34,40 +34,57 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_vecAny(oxc::c::Test *t) {
+//The four-lane types go through their C++ wrappers.
 
-	using namespace oxc::c;
+static void Test_vecAny4(oxc::c::Test *t) {
 
-	Test_setModule(t, "vecAny");
+	using namespace oxc;
 
-	//F32x4_any: a non-zero lane in any of the four positions is true, all zero is false.
+	//F32x4::any: a non-zero lane in any of the four positions is true, all zero is false.
 
-	Test_assert(t, "F32x4_any: zero", !F32x4_any(F32x4_zero()));
-	Test_assert(t, "F32x4_any: x lane", F32x4_any(F32x4_create4(1, 0, 0, 0)));
-	Test_assert(t, "F32x4_any: y lane", F32x4_any(F32x4_create4(0, 1, 0, 0)));
-	Test_assert(t, "F32x4_any: z lane", F32x4_any(F32x4_create4(0, 0, 1, 0)));
-	Test_assert(t, "F32x4_any: w lane", F32x4_any(F32x4_create4(0, 0, 0, 1)));
+	Test_assert(t, "F32x4 any: zero", !F32x4::zero().any());
+	Test_assert(t, "F32x4 any: x lane", F32x4(1, 0, 0, 0).any());
+	Test_assert(t, "F32x4 any: y lane", F32x4(0, 1, 0, 0).any());
+	Test_assert(t, "F32x4 any: z lane", F32x4(0, 0, 1, 0).any());
+	Test_assert(t, "F32x4 any: w lane", F32x4(0, 0, 0, 1).any());
 
 	//+1 and -1 both count; -0.0 is zero and must not trip any().
 
-	Test_assert(t, "F32x4_any: mixed signs", F32x4_any(F32x4_create4(1, -1, 0, 0)));
-	Test_assert(t, "F32x4_any: neg zero is zero", !F32x4_any(F32x4_create4(-0.0f, -0.0f, -0.0f, -0.0f)));
+	Test_assert(t, "F32x4 any: mixed signs", F32x4(1, -1, 0, 0).any());
+	Test_assert(t, "F32x4 any: neg zero is zero", !F32x4(-0.0f, -0.0f, -0.0f, -0.0f).any());
 
-	//F32x4_any3: the same over xyz alone; w is padding and never counts.
+	//F32x4::any3: the same over xyz alone; w is padding and never counts.
 
-	Test_assert(t, "F32x4_any3: zero", !F32x4_any3(F32x4_zero()));
-	Test_assert(t, "F32x4_any3: x lane", F32x4_any3(F32x4_create4(1, 0, 0, 0)));
-	Test_assert(t, "F32x4_any3: y lane", F32x4_any3(F32x4_create4(0, 1, 0, 0)));
-	Test_assert(t, "F32x4_any3: z lane", F32x4_any3(F32x4_create4(0, 0, 1, 0)));
-	Test_assert(t, "F32x4_any3: w outside mask", !F32x4_any3(F32x4_create4(0, 0, 0, 1)));
+	Test_assert(t, "F32x4 any3: zero", !F32x4::zero().any3());
+	Test_assert(t, "F32x4 any3: x lane", F32x4(1, 0, 0, 0).any3());
+	Test_assert(t, "F32x4 any3: y lane", F32x4(0, 1, 0, 0).any3());
+	Test_assert(t, "F32x4 any3: z lane", F32x4(0, 0, 1, 0).any3());
+	Test_assert(t, "F32x4 any3: w outside mask", !F32x4(0, 0, 0, 1).any3());
 
-	//F32x4_any2: the same over xy alone; z and w are padding and never count.
+	//F32x4::any2: the same over xy alone; z and w are padding and never count.
 
-	Test_assert(t, "F32x4_any2: zero", !F32x4_any2(F32x4_zero()));
-	Test_assert(t, "F32x4_any2: x lane", F32x4_any2(F32x4_create4(1, 0, 0, 0)));
-	Test_assert(t, "F32x4_any2: y lane", F32x4_any2(F32x4_create4(0, 1, 0, 0)));
-	Test_assert(t, "F32x4_any2: z outside mask", !F32x4_any2(F32x4_create4(0, 0, 1, 0)));
-	Test_assert(t, "F32x4_any2: w outside mask", !F32x4_any2(F32x4_create4(0, 0, 0, 1)));
+	Test_assert(t, "F32x4 any2: zero", !F32x4::zero().any2());
+	Test_assert(t, "F32x4 any2: x lane", F32x4(1, 0, 0, 0).any2());
+	Test_assert(t, "F32x4 any2: y lane", F32x4(0, 1, 0, 0).any2());
+	Test_assert(t, "F32x4 any2: z outside mask", !F32x4(0, 0, 1, 0).any2());
+	Test_assert(t, "F32x4 any2: w outside mask", !F32x4(0, 0, 0, 1).any2());
+
+	//I32x4::any: any non-zero lane counts, sign does not matter.
+
+	Test_assert(t, "I32x4 any: zero", !I32x4::zero().any());
+	Test_assert(t, "I32x4 any: x lane", I32x4(1, 0, 0, 0).any());
+	Test_assert(t, "I32x4 any: y lane", I32x4(0, 1, 0, 0).any());
+	Test_assert(t, "I32x4 any: z lane", I32x4(0, 0, 1, 0).any());
+	Test_assert(t, "I32x4 any: w lane", I32x4(0, 0, 0, 1).any());
+	Test_assert(t, "I32x4 any: negative lane", I32x4(-1, 0, 0, 0).any());
+	Test_assert(t, "I32x4 any: mixed signs", I32x4(1, -1, 0, 0).any());
+}
+
+//The two-lane types have no C++ wrapper, so they go through the C calls.
+
+static void Test_vecAny2(oxc::c::Test *t) {
+
+	using namespace oxc::c;
 
 	//F32x2_any: the same semantics over the scalar two-lane type.
 
@@ -77,20 +94,18 @@ extern "C" void Test_vecAny(oxc::c::Test *t) {
 	Test_assert(t, "F32x2_any: mixed signs", F32x2_any(F32x2_create2(1, -1)));
 	Test_assert(t, "F32x2_any: neg zero is zero", !F32x2_any(F32x2_create2(-0.0f, -0.0f)));
 
-	//I32x4_any: any non-zero lane counts, sign does not matter.
-
-	Test_assert(t, "I32x4_any: zero", !I32x4_any(I32x4_zero()));
-	Test_assert(t, "I32x4_any: x lane", I32x4_any(I32x4_create4(1, 0, 0, 0)));
-	Test_assert(t, "I32x4_any: y lane", I32x4_any(I32x4_create4(0, 1, 0, 0)));
-	Test_assert(t, "I32x4_any: z lane", I32x4_any(I32x4_create4(0, 0, 1, 0)));
-	Test_assert(t, "I32x4_any: w lane", I32x4_any(I32x4_create4(0, 0, 0, 1)));
-	Test_assert(t, "I32x4_any: negative lane", I32x4_any(I32x4_create4(-1, 0, 0, 0)));
-	Test_assert(t, "I32x4_any: mixed signs", I32x4_any(I32x4_create4(1, -1, 0, 0)));
-
 	//I32x2_any: the same over the scalar two-lane integer type.
 
 	Test_assert(t, "I32x2_any: zero", !I32x2_any(I32x2_zero));
 	Test_assert(t, "I32x2_any: x lane", I32x2_any(I32x2_create2(1, 0)));
 	Test_assert(t, "I32x2_any: y lane", I32x2_any(I32x2_create2(0, 1)));
 	Test_assert(t, "I32x2_any: mixed signs", I32x2_any(I32x2_create2(1, -1)));
+}
+
+extern "C" void Test_vecAny(oxc::c::Test *t) {
+
+	Test_setModule(t, "vecAny");
+
+	Test_vecAny4(t);
+	Test_vecAny2(t);
 }
