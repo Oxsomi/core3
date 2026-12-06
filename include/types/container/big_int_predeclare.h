@@ -50,7 +50,7 @@ typedef struct BigInt {
 
 } BigInt;
 
-static inline BigInt BigInt_createNull() { BigInt bi = { 0 }; return bi; }
+static inline BigInt BigInt_createNull() { BigInt bi = {}; return bi; }
 
 Bool BigInt_create(U16 bitCount, const Allocator *allocator, BigInt *big, Error *e_rr);        //Aligns bitCount to 64.
 Bool BigInt_createRef(U64 *ptr, U64 ptrCount, BigInt *big, Error *e_rr);                       //ref U64 ptr[ptrCount]
