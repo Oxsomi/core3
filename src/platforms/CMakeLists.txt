@@ -112,9 +112,9 @@ if(EnableTests AND OxC3TestExecutables)
 	file(GLOB testsInterfaceC CONFIGURE_DEPENDS "test/interface/*.c")
 	file(GLOB testsInterfaceCpp CONFIGURE_DEPENDS "test/interface/*.cpp")    #C++ TUs (e.g. hpp wrapper tests)
 
-	# Platform-dependent test rows (owner rule: no platform #if in a shared test file): CMake picks the
-	# folder the way the library sources above do. The bundles glob test/interface recursively and never
-	# compile a Windows TU there (cmake/oxc3.cmake filters it); the unix folder compiles on every UNIX platform.
+	# Platform-dependent test rows: CMake picks the folder the way the library sources above do.
+	# The bundles glob test/interface recursively and never compile a Windows TU there (cmake/oxc3.cmake filters it).
+	# The unix folder compiles on every UNIX platform.
 	if(WIN32)
 		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/windows/*.cpp")
 	elseif(UNIX)
