@@ -53,3 +53,22 @@ has to include another to name a value.
 
 Texture formats (the channel layout of a texture's texels) are types rather than a file format, see
 [types.md](types.md).
+
+## Inflate
+
+`formats/inflate` is the DEFLATE/zlib decompressor (RFC 1951 and 1950). It is allocation-free: the
+caller sizes and owns the output buffer.
+
+- **Entry points** (`formats/inflate/inflate.h`): `Inflate_inflate` takes a raw DEFLATE stream;
+  `Inflate_zlib` wraps it with the 2-byte zlib header (method, window, FCHECK, preset dictionary
+  refused) and the Adler-32 trailer check.
+- **Coverage**: stored, fixed-Huffman and dynamic-Huffman blocks, all code-length encodings (repeat
+  16/17/18), canonical table builds with the oversubscribed and incomplete-table rules of the spec
+  enforced; a truncated stream, a bad block type, a bad Huffman table or an output that would
+  overflow the caller's buffer is an error, not a partial success.
+- **Shape**: a 64-bit bit buffer feeds a 9-bit primary Huffman table, with a canonical walk for the
+  10..15-bit codes; one table build per dynamic block, the fixed tables once per stream. Matches at
+  distance >= 8 copy eight bytes at a time, the whole copy bound-checked once.
+- **Checksums**: Adler-32 is verified against the trailer; the check covers the whole output,
+  matching zlib's own behaviour. It runs through `Buffer_adler32` (SSE2/SSSE3 on x64, NEON on
+  arm64, the scalar `Buffer_adler32Fallback` elsewhere).

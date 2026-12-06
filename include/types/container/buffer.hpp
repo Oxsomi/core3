@@ -200,6 +200,14 @@ namespace oxc {
 			c::Buffer_sha256Fallback(self, output);
 		}
 
+		[[nodiscard]] c::U32 adler32() const noexcept {
+			return c::Buffer_adler32(self);
+		}
+
+		[[nodiscard]] c::U32 adler32Fallback() const noexcept {
+			return c::Buffer_adler32Fallback(self);
+		}
+
 		[[nodiscard]] c::Bool csprng() const noexcept {
 			return c::Buffer_csprng(self);
 		}

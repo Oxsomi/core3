@@ -183,6 +183,11 @@ MD5Hash Buffer_md5(const Buffer buf);
 void Buffer_sha256(const Buffer buf, U32 output[8]);
 void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
 
+//Adler-32 (the zlib RFC 1950 trailer checksum; not cryptographic)
+
+U32 Buffer_adler32(const Buffer buf);
+U32 Buffer_adler32Fallback(const Buffer buf);        //In case of no native Adler-32, but don't manually call
+
 //Cryptographically secure random on a sized buffer
 
 Bool Buffer_csprng(const Buffer target);

@@ -295,6 +295,7 @@ typedef enum EOperation {
 	EOperation_ProfileFNV1A64,
 	EOperation_ProfileSHA256,
 	EOperation_ProfileMD5,
+	EOperation_ProfileAdler32,
 	EOperation_ProfileAES256,
 	EOperation_ProfileAES128,
 	EOperation_ProfileMemcpy,
@@ -364,6 +365,7 @@ typedef enum EFormat {
 	EFormat_CRC32C,
 	EFormat_MD5,
 	EFormat_FNV1A64,
+	EFormat_ADLER32,
 
 	EFormat_HLSL,
 

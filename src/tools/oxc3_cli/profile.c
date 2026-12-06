@@ -373,6 +373,32 @@ Bool CLI_profileCRC32C(const ParsedArgs *args) {
 	return CLI_profileData(args, CLI_profileCRC32CImpl);
 }
 
+Bool CLI_profileAdler32Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
+
+	(void) args;
+	(void) e_rr;
+
+	const Ns then = Time_now();
+	const U32 hash = Buffer_adler32(buf);
+	const Ns now = Time_now();
+
+	Log_debugLnx(
+		"Profile Adler32: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash %u.",
+		Buffer_length(buf),
+		(F64) (now - then) / SECOND,
+		(F64) (now - then) / Buffer_length(buf),
+		(F64) Buffer_length(buf) / (now - then) * SECOND,
+		hash
+	);
+
+	return true;
+}
+
+Bool CLI_profileAdler32(const ParsedArgs *args) {
+	if(!args) return false;
+	return CLI_profileData(args, CLI_profileAdler32Impl);
+}
+
 Bool CLI_profileFNV1A64Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	(void) args;
@@ -908,8 +934,9 @@ Bool CLI_profileAll(const ParsedArgs *args) {
 	if(!args) return false;
 
 	const OperationFunc all[] = {
-		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256, CLI_profileMD5,
-		CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy, CLI_profileMemset, CLI_profileVec
+		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256,
+		CLI_profileMD5, CLI_profileAdler32, CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy,
+		CLI_profileMemset, CLI_profileVec
 	};
 
 	Bool s_uccess = true;
