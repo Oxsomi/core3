@@ -48,6 +48,9 @@ oxc3_add_bundled_test(
 	ENTRY   wtest_main.c
 	SOURCES ${webShaderTestSources}
 	LIBS    OxC3_shader_compiler
+	# Emscripten's sockets are WebSocket emulation: no loopback TCP/UDP under node, so the unix
+	# network rows stay out and test/interface/web/ pins the webnetwork.c stub contract instead.
+	EXCLUDE "/platforms/test/interface/unix/"
 )
 
 apply_web_link_options(OxC3_wtest)

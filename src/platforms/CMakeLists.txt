@@ -28,6 +28,11 @@ file(GLOB_RECURSE platformsSIMDSources CONFIGURE_DEPENDS "simd/${simd}/*.c")
 
 if(UNIX)
 	file(GLOB_RECURSE platformsUnixSources CONFIGURE_DEPENDS "unix/*.c")
+	if(EMSCRIPTEN)
+		# Emscripten's sockets are WebSocket emulation: there is no loopback TCP/UDP under node, so
+		# unix/unetwork.c stays out of the web build and web/webnetwork.c refuses every call instead.
+		list(FILTER platformsUnixSources EXCLUDE REGEX "/unix/unetwork[.]c$")
+	endif()
 	list(APPEND platformsSources ${platformsUnixSources})
 endif()
 
@@ -112,10 +117,20 @@ if(EnableTests AND OxC3TestExecutables)
 	file(GLOB testsInterfaceC CONFIGURE_DEPENDS "test/interface/*.c")
 	file(GLOB testsInterfaceCpp CONFIGURE_DEPENDS "test/interface/*.cpp")    #C++ TUs (e.g. hpp wrapper tests)
 
+	# Platform-dependent test rows (owner rule: no platform #if in a shared test file): CMake picks the
+	# folder the way the library sources above do. The bundles glob test/interface recursively and never
+	# compile a Windows TU there (cmake/oxc3.cmake filters it); the unix folder compiles on every UNIX platform.
+	if(WIN32)
+		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/windows/*.cpp")
+	elseif(UNIX)
+		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
+	endif()
+
 	add_executable(
 		OxC3_plinttst
 		${testsInterfaceC}
 		${testsInterfaceCpp}
+		${testsInterfacePlatformCpp}
 		CMakeLists.txt
 	)
 
