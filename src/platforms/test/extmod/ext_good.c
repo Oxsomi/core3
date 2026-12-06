@@ -20,11 +20,8 @@
 
 //platforms/test/extmod/ext_good.c
 
-//A well-formed extension module for the registry test: interfaceVersion 1, one capability. The
-//module links nothing and calls no core3 function directly: the only core3 surface it may use is
-//the ExtensionHost table the registry hands to the entry call.
-//Stays C on purpose: it models the plain C ABI the extension boundary is, so the C++ test suite
-//loads a module that knows nothing about C++.
+//A well-formed extension module for the registry test: interfaceVersion 1, one capability.
+//In C rather than C++: it models the plain C ABI the extension boundary is.
 
 #include "platforms/extension.h"
 

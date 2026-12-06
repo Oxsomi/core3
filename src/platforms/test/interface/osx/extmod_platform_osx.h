@@ -19,11 +19,7 @@
 */
 
 //platforms/test/interface/osx/extmod_platform_osx.h
-//
-//The extension test's load rows on osx: the module file names this platform's build produces
-//(.dylib), loaded by path from the app directory. CMake copies this file into the build directory
-//as extmod_platform.h (see src/platforms/CMakeLists.txt), so the shared test file holds no
-//platform branches.
+//The extension test's load rows on osx: the module file names and the by-path load macro.
 
 #pragma once
 

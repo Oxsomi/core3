@@ -19,12 +19,7 @@
 */
 
 //platforms/test/interface/android/extmod_platform_android.h
-//
-//The extension test's load rows on android: an apk's native libraries sit in the loader's search
-//path, not the app data directory isAppDir resolves against, so the rows load by the full file
-//name through ExtensionRegistry_loadSystem, as Test_dynamicLibrary does. CMake copies this file
-//into the build directory as extmod_platform.h (see src/platforms/CMakeLists.txt), so the shared
-//test file holds no platform branches.
+//The extension test's load rows on android: the module file names and the search-path load macro.
 
 #pragma once
 

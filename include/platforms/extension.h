@@ -19,36 +19,8 @@
 */
 
 //platforms/extension.h
-//
-//The extension registry: named, versioned tables of function pointers, registered at start-up
-//or loaded from a shared library. It is the one way extensions reach the code that uses them,
-//so an extension is data across the boundary: one ExtensionInfo describing one table, no C++
-//and no linking against the user's binary.
-//
-//The boundary is plain C ABI. An interface kind (a decoder, an importer, a feature) defines the
-//table's layout; the registry never reads through it, only the code that speaks that kind does.
-//interfaceVersion belongs to the kind: it moves when the table's layout or contracts move, and
-//a loader states the range it accepts. structSize guards the ExtensionInfo layout itself: a
-//module built against a different platforms/extension.h is refused, not misread.
-//
-//A dynamic module exports exactly one symbol next to its data, and the registry looks for it:
-//
-//    EXPORT_SYMBOL const ExtensionInfo *OxcExtension_entry(const ExtensionHost *host);
-//
-//A module never links against core3 and never calls its functions directly: a shared library
-//cannot resolve symbols of the executable that loads it (Windows DLLs have no import path back
-//into the host .exe, and Linux only tolerates it by accident of visibility). Everything core3
-//offers across the boundary arrives through the ExtensionHost table the registry hands to the
-//entry call, so the module's only linkage is that pointer. Growing the table moves the host's
-//structSize; a module checks it before using anything past what it was built against.
-//
-//The ExtensionInfo the entry returns lives in the module and must stay valid until the library
-//closes; the registry keeps every library it loaded open until ExtensionRegistry_free.
-//Statically registered tables must outlive the registry entry that names them.
-//
-//Thread safety: the registry is not thread safe. One owner thread registers, loads and reads,
-//like the record store; a loaded module's own thread behaviour is the kind interface's contract,
-//not the registry's.
+//The extension registry: named, versioned tables of function pointers, registered at start-up or loaded from a shared library.
+//The registry is not thread safe: one owner thread registers, loads and reads.
 
 #pragma once
 #include "platforms/dynamic_library.h"

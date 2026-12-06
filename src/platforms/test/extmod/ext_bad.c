@@ -20,11 +20,8 @@
 
 //platforms/test/extmod/ext_bad.c
 
-//An extension module built for a newer interface version than the registry test accepts: the
-//registry must refuse it with the found version and the limit in the error. Like every module it
-//calls no core3 function directly; the host table at the entry call is its only core3 surface.
-//Stays C on purpose: it models the plain C ABI the extension boundary is, so the C++ test suite
-//loads a module that knows nothing about C++.
+//An extension module built for a newer interface version than the registry test accepts.
+//In C rather than C++: it models the plain C ABI the extension boundary is.
 
 #include "platforms/extension.h"
 
