@@ -32,9 +32,9 @@
 typedef struct Error Error;
 
 //Minimal TrueType outline reader (sfnt with glyf outlines; no CFF, no hinting). All reads are
-//bounds-checked against the buffer: a hostile font reports errors, it never reads out of bounds.
+// bounds-checked against the buffer: a hostile font reports errors, it never reads out of bounds.
 //The font keeps a reference to the sfnt buffer and does not copy it: the caller must keep the
-//buffer alive for as long as the font is used.
+// buffer alive for as long as the font is used.
 
 typedef struct TrueType {
 
@@ -47,7 +47,7 @@ typedef struct TrueType {
 } TrueType;
 
 //Parses and validates the sfnt directory and the required tables (head, hhea, maxp, loca, glyf,
-//hmtx, cmap; kern is optional). OpenType collections (ttcf) and CFF-flavored fonts are rejected.
+// hmtx, cmap; kern is optional). OpenType collections (ttcf) and CFF-flavored fonts are rejected.
 Bool TrueType_init(TrueType *font, Buffer sfnt, Error *e_rr);
 void TrueType_done(TrueType *font);
 
@@ -58,7 +58,7 @@ U16 TrueType_glyphId(const TrueType *font, U32 codepoint);
 Bool TrueType_advance(const TrueType *font, U16 gid, U32 *advance, Error *e_rr);
 
 //Left side bearing of gid in font units (hmtx; glyphs past numHMetrics read the lsb-only array
-//that follows the pairs).
+// that follows the pairs).
 Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_rr);
 
 //Bounding box in font units, from the glyph header (authoritative for composites too).
@@ -66,8 +66,8 @@ Bool TrueType_glyphBounds(const TrueType *font, U16 gid, I32 *xMin, I32 *yMin, I
 	Error *e_rr);
 
 //Decodes the glyph outline into `path` in font units, y up, each contour closed. TrueType
-//quadratic outlines map straight onto RasterPath quadratics: off-curve points are control points,
-//on-curve points are endpoints, and consecutive off-curve points get the implied on-curve midpoint.
+// quadratic outlines map straight onto RasterPath quadratics: off-curve points are control points,
+// on-curve points are endpoints, and consecutive off-curve points get the implied on-curve midpoint.
 //Composite glyphs are resolved recursively (max depth 10) with their transforms applied.
 //A glyph with no outline (.notdef, spaces) succeeds with an empty path.
 Bool TrueType_outline(const TrueType *font, U16 gid, RasterPath *path, Error *e_rr);

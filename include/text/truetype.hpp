@@ -26,8 +26,8 @@
 #pragma once
 
 //Pre-include the system headers the C headers below reach, at global scope: a stdint.h/stddef.h
-//first seen inside a namespace is ill-formed on MSVC (platforms/file.hpp documents the same
-//discipline).
+// first seen inside a namespace is ill-formed on MSVC (platforms/file.hpp documents the same
+// discipline).
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -75,7 +75,7 @@ namespace oxc {
 			}
 
 			//Parses a borrowed sfnt image; a previous font is released first. The image must stay
-			//alive while this Font is used.
+			// alive while this Font is used.
 
 			[[nodiscard]] c::Bool init(c::Buffer sfnt, c::Error *e_rr) noexcept {
 

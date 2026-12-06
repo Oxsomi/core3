@@ -27,7 +27,7 @@
 #include <string.h>
 
 //The builder and its helpers live in oxc::c, the namespace the sibling test TUs see test_font.h
-//in: TestFont and the extern "C" builders are one declaration everywhere.
+// in: TestFont and the extern "C" builders are one declaration everywhere.
 
 namespace oxc { namespace c {
 
@@ -144,7 +144,7 @@ static U32 Tf_glyphTriangle(TestFont *f) {
 }
 
 //Glyph 2: square with the top-right corner rounded by a quadratic: points
-//(0,0) on, (0,512) on, (256,640) off, (512,512) on, (512,0) on.
+// (0,0) on, (0,512) on, (256,640) off, (512,512) on, (512,0) on.
 static U32 Tf_glyphQuadSquare(TestFont *f) {
 
 	Tf_put16(f, 1);
@@ -377,7 +377,7 @@ void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool wit
 	Tf_pad4(font);
 
 	//glyf: empty slot 0, then the three glyphs. Slot sizes are already 4-aligned, and slot 0 is
-	//empty: writing must not pad it, or every loca offset would lie.
+	// empty: writing must not pad it, or every loca offset would lie.
 
 	for(U32 i = 0; i < TEST_FONT_NUM_GLYPHS; ++i) {
 

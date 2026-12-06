@@ -66,13 +66,13 @@ extern "C" void Test_truetypeParse(Test *t) {
 	if(Test_assert(t, "lsbB", TrueType_leftSideBearing(&tt, 1, &lsb, NULL) && lsb == 16))
 
 		//Glyph 3 is past numHMetrics, so it has no (advance, lsb) pair of its own: its lsb comes
-		//from the lsb-only array that follows the pairs.
+		// from the lsb-only array that follows the pairs.
 		Test_assert(t, "lsbLast", TrueType_leftSideBearing(&tt, 3, &lsb, NULL) && lsb == 48);
 
 	Test_assert(t, "lsbOutOfRange", !TrueType_leftSideBearing(&tt, TEST_FONT_NUM_GLYPHS, &lsb, NULL));
 
 	//Truncating the hmtx record below the lsb-only entry's reach must make the same lsb read fail
-	//with invalidParameter and leave the output untouched.
+	// with invalidParameter and leave the output untouched.
 
 	{
 		TestFont shortHmtx = font;
@@ -140,7 +140,7 @@ extern "C" void Test_truetypeParseAlternates(Test *t) {
 }
 
 //Outlines: the triangle decodes to three line segments; the quadratic square decodes to lines
-//plus one quadTo at the off-curve corner; the composite decodes to the triangle transformed.
+// plus one quadTo at the off-curve corner; the composite decodes to the triangle transformed.
 
 extern "C" void Test_truetypeOutlines(Test *t) {
 
@@ -229,7 +229,7 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 }
 
 //Hostile fonts: one named row per bounds check the parser must make, asserting the error kind,
-//sub id, and untouched outputs for each corrupted field.
+// sub id, and untouched outputs for each corrupted field.
 
 extern "C" void Test_truetypeHostile(Test *t) {
 
@@ -240,7 +240,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	TestFont_build(&font, false, false, true);
 
 	//Table record past the end: the head record's offset is set so head + 54 bytes runs past the
-	//buffer, and init must refuse with notFound sub 0.
+	// buffer, and init must refuse with notFound sub 0.
 
 	{
 		TestFont broken = font;
@@ -261,7 +261,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//cmap subtable offset past the cmap table: the subtable offset is set so the subtable would
-	//start past the table, and init must refuse with notFound sub 7.
+	// start past the table, and init must refuse with notFound sub 7.
 
 	{
 		TestFont broken = font;
@@ -283,7 +283,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//Format 4 glyph array past the end: idRangeOffset[0] is set so the glyph index for 'A' lands
-	//past the buffer, and glyphId must return 0.
+	// past the buffer, and glyphId must return 0.
 
 	{
 		TestFont broken = font;
@@ -304,7 +304,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//Format 12 numGroups past the end: numGroups claims more groups than fit before the kern
-	//table, and glyphId(0x10000) must return 0.
+	// table, and glyphId(0x10000) must return 0.
 
 	{
 		TestFont f12;
@@ -337,7 +337,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//loca entry past glyf: loca[3] is set so glyph 2 would end past the glyf table, and
-	//glyphBounds must refuse with invalidParameter sub 4 and leave the outputs untouched.
+	// glyphBounds must refuse with invalidParameter sub 4 and leave the outputs untouched.
 
 	{
 		TestFont broken = font;
@@ -364,7 +364,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//Composite depth: a glyph that references itself must fail with invalidParameter sub 14
-	//before the component budget can catch the cycle.
+	// before the component budget can catch the cycle.
 
 	{
 		static const U8 selfComposite[18] = {
@@ -410,7 +410,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//Kern nPairs past the table: nPairs claims more pairs than the pair array holds, and kerning
-	//must return 0.
+	// must return 0.
 
 	{
 		TestFont broken = font;
@@ -457,7 +457,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//A font claiming 60000 glyphs: the 10-byte loca covers at most 5 entries, so init must
-	//refuse with invalidParameter sub 2 (loca too small) rather than index out of bounds later.
+	// refuse with invalidParameter sub 2 (loca too small) rather than index out of bounds later.
 
 	{
 		TestFont broken = font;
@@ -496,7 +496,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	Test_setModule(t, "TrueType/Hostile2");
 
 	//Two contours whose per-contour spans fit but whose total point count exceeds the parser's
-	//working set: the total must be rejected even though no single contour is over the limit.
+	// working set: the total must be rejected even though no single contour is over the limit.
 
 	static U8 manyPoints[80];
 
@@ -541,7 +541,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	TrueType_done(&tt);
 
 	//A composite listing 300 components of glyph 1: without a component budget the outline is
-	//900 segments of pure padding, and recursive references make such counts exponential.
+	// 900 segments of pure padding, and recursive references make such counts exponential.
 
 	static U8 manyComp[10 + 300 * 8];
 
@@ -553,7 +553,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 		const U64 at = 10 + comp * 8;
 
 		//Each component is a translated copy of glyph 1; the component budget (256) is what must
-		//stop the list, not a point-attach refusal.
+		// stop the list, not a point-attach refusal.
 		manyComp[at] = 0x00;
 		manyComp[at + 1] = (U8) ((comp + 1 < 300 ? 0x0020 : 0x0000) | 0x0003);
 		manyComp[at + 2] = 0x00;
@@ -583,7 +583,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	TrueType_done(&tt);
 
 	//Point-based component attachment (ARGS_ARE_XY_VALUES clear): unsupported, and silently
-	//placing the component unshifted is a wrong glyph, so it must be an error.
+	// placing the component unshifted is a wrong glyph, so it must be an error.
 
 	static const U8 pointAttach[18] = {
 
@@ -611,7 +611,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	TrueType_done(&tt);
 
 	//cmap format 12: a group whose computed glyph id exceeds the font's glyph count must map to
-	//.notdef (0), not wrap to a small id.
+	// .notdef (0), not wrap to a small id.
 
 	{
 		TestFont wrap;
@@ -631,7 +631,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	}
 
 	//cmap format 4: idDelta is added with wrap-around; a result past the last glyph must map to
-	//.notdef as well.
+	// .notdef as well.
 
 	{
 		TestFont wrap;
@@ -670,7 +670,7 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 	Test_setModule(t, "TrueType/OffCurve");
 
 	//A contour of only off-curve points: four control points at the corners of a square; the
-	//quads come out in ring order, starting at the midpoint of the last and first points.
+	// quads come out in ring order, starting at the midpoint of the last and first points.
 
 	static const U8 offCircle[36] = {
 
@@ -708,7 +708,7 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 	if(Test_assert(t, "outline", TrueType_outline(&tt, 2, &path, NULL))) {
 
 		//Points: (512,0), (512,512), (0,512), (0,0), all off-curve. Start (256,0); quads to
-		//(512,256), (256,512), (0,256), (256,0) with the corners as controls.
+		// (512,256), (256,512), (0,256), (256,0) with the corners as controls.
 
 		Bool ok = path.segments.length == 4;
 
@@ -751,7 +751,7 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 			if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
 
 				//The rendered disc: everything outside the circle is zero, the interior is fully
-				//covered, and the curve-clipped edge pixels are partial.
+				// covered, and the curve-clipped edge pixels are partial.
 
 				const U8 *c = cov.ptrNonConst;
 
@@ -856,7 +856,7 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	}
 
 	//Scale the glyph from font units to the 16 px raster and shift it 2 px right and 3 px up so it
-	//sits inside the bitmap instead of on its left and bottom edges.
+	// sits inside the bitmap instead of on its left and bottom edges.
 
 	const I32 offX = 2 << RASTER_BITS;
 	const I32 offY = 3 << RASTER_BITS;
@@ -899,7 +899,7 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
 
 		//The rendered quad square: the body and bulge land where the glyph geometry puts them and
-		//the frame rows stay zero.
+		// the frame rows stay zero.
 
 		const U8 *c = cov.ptrNonConst;
 

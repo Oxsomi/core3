@@ -28,39 +28,35 @@
 #endif
 
 //A tiny, fully synthetic TrueType font built in memory: no licensed font bytes anywhere in the
-//suite, and every table is hand-assembled so the parser is pinned against known-exact values.
+// suite, and every table is hand-assembled so the parser is pinned against known-exact values.
 //
 //Glyphs: 0 .notdef (empty), 1 a three-point triangle, 2 a square with one quadratic corner,
-//3 a composite of glyph 1 (half scale, translated). Codepoints 'A'..'C' map to 1..3.
+// 3 a composite of glyph 1 (half scale, translated). Codepoints 'A'..'C' map to 1..3.
 //Kerning: pair (1, 2) = -50.
 
 #define TEST_FONT_UNITS_PER_EM 1024
 #define TEST_FONT_NUM_GLYPHS 4
 
 typedef struct TestFont {
-
 	U8 bytes[4096];
 	U64 length;
-
 } TestFont;
 
 //longLoca switches loca to 32 bit entries; cmapFormat12 uses a format 12 cmap (which also maps
-//U+10000 to glyph 3); withKern adds the format 0 kern table.
+// U+10000 to glyph 3); withKern adds the format 0 kern table.
 
 void TestFont_build(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool withKern);
 
 //One glyph's raw bytes, for hostile variants: the builder places them verbatim (4-aligned) and
-//computes loca around them.
+// computes loca around them.
 
 typedef struct TestFontGlyph {
-
 	const U8 *bytes;    //NULL keeps the built-in glyph
 	U32 length;
-
 } TestFontGlyph;
 
 //glyphOverrides is a TEST_FONT_NUM_GLYPHS-entry array (entries with bytes NULL keep the built-in
-//glyph); kernCoverage overrides the kern subtable coverage word (0xFFFF keeps the default).
+// glyph); kernCoverage overrides the kern subtable coverage word (0xFFFF keeps the default).
 
 void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool withKern,
 	const TestFontGlyph *glyphOverrides, U16 kernCoverage);
