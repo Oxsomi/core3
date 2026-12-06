@@ -730,10 +730,8 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 // -- 23. CommandList resource set ------------------------------------------------
 
-//A big but flat recording: two scopes, each with a copy so the scope is kept, over many
-//distinct buffers and some repeated ones. end() has to collect every transition's resource
-//into the set exactly once and take exactly one reference per resource, so the reference
-//counts below are the assertion that the dedup works.
+//Checks that end() dedupes the resource set: every transition resource is tracked exactly once
+//and holds exactly one reference, repeated resources included.
 
 extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
@@ -815,15 +813,11 @@ extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::Graphic
 
 		Test_assert(t, "allResourcesTracked", foundCount == resourceCount);
 
-		//The +2 is exactly copySrc and copyDst: the only resources in the transitions besides the 4096
-		//buffers (which allResourcesTracked above pins in) are the two copyBuffer calls' src/dst
-		//transitions, and the set dedupes, so this length implies both copy resources are tracked.
+		//The +2: the two copyBuffer calls' src and dst resources are the only extras in the set.
 
 		Test_assert(t, "resourceListLength", ptr->resources.list.length == resourceCount + 2);
 
-		//The +4: each scope's copyBuffer adds a CopyRead transition for copySrc and a CopyWrite transition
-		//for copyDst (CommandListRef_copyBufferRegions), and isBound only merges within the open scope's
-		//pending list, so both scopes pay the pair: 2 scopes x (1 src read + 1 dst write).
+		//The +4: each scope's copyBuffer adds one CopyRead (src) and one CopyWrite (dst) transition.
 		Test_assert(t, "transitionLength", ptr->transitions.length == resourceCount + repeatCount + 4);
 		Test_assert(t, "resourceIndexCount", ptr->resources.index.count == ptr->resources.list.length);
 
