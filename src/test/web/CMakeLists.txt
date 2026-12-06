@@ -39,7 +39,10 @@ include(${testRoot}/../cmake/oxc3.cmake)
 # The shader suites are passed in rather than shared, since bundling them is a per platform decision:
 # web always does, android only when EnableShaderCompiler is on.
 
-file(GLOB webShaderTestSources CONFIGURE_DEPENDS "${testRoot}/shader_compiler/test/*.c")
+file(GLOB webShaderTestSources CONFIGURE_DEPENDS
+	"${testRoot}/shader_compiler/test/*.c"
+	"${testRoot}/shader_compiler/test/*.cpp"
+)
 
 oxc3_add_bundled_test(
 	TARGET  OxC3_wtest
