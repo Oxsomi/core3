@@ -220,6 +220,15 @@ namespace oxc {
 		) noexcept {
 			return c::File_move(&loc.handle(), &directoryName.handle(), maxTimeout, alloc, e_rr);
 		}
+
+		//Sync the file, or the folder's own entries, to durable storage; file.h states the contract.
+
+		[[nodiscard]] inline c::Bool flush(
+			const StringView &loc, const c::Allocator *alloc,
+			c::Error *e_rr = nullptr, c::Ns maxTimeout = 0
+		) noexcept {
+			return c::File_flush(&loc.handle(), maxTimeout, alloc, e_rr);
+		}
 	}
 
 	//---------------------------------------------------------------- handles
@@ -281,6 +290,10 @@ namespace oxc {
 		) noexcept {
 			return c::FileHandleRef_write(ref.handle(), off, len, &data, e_rr);
 		}
+
+		//Everything written through this handle is on durable storage when this returns true.
+
+		[[nodiscard]] c::Bool flush(c::Error *e_rr = nullptr) noexcept { return c::FileHandleRef_flush(ref.handle(), e_rr); }
 
 		[[nodiscard]] c::Bool valid() const noexcept { return ref.valid(); }
 		[[nodiscard]] explicit operator bool() const noexcept { return ref.valid(); }
