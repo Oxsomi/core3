@@ -249,10 +249,10 @@ RefPtrType FileStream_makeType(const Allocator *alloc);
 //Identity of the open regular file, independent of later replacements of its path.
 //Times are in nanoseconds since the Unix epoch. A filesystem determines their effective resolution.
 //strongChange is true only on a filesystem that tracks changes finely on the open object; the ext
-//family reports false when the fractional ctime is zero, which its older inode formats leave
-//inconclusive. Windows reports false when the volume gives no change time (FAT and exFAT; changed
-//then stays 0), and when the volume's 128-bit file ID does not fit the 64-bit file field, because
-//the low 64 bits alone can alias another file.
+// family reports false when the fractional ctime is zero, which its older inode formats leave
+// inconclusive. Windows reports false when the volume gives no change time (FAT and exFAT; changed
+// then stays 0), and when the volume's 128-bit file ID does not fit the 64-bit file field, because
+// the low 64 bits alone can alias another file.
 
 typedef struct FileIdentity {
 	U64 bytes, device, file;
@@ -262,10 +262,10 @@ typedef struct FileIdentity {
 
 //Returns false and leaves *identity untouched, writing the reason to *e_rr when it is not NULL:
 //NullPointer for a NULL stream or identity, InvalidParameter for a stream that is not a file
-//stream, InvalidOperation when the stream has no open file, and the platform's own error when the
-//platform cannot report the identity (a file that is not a regular file, or a failing query). The
-//call is a read-only query, safe to run concurrently with reads of the same stream; the values
-//describe the moment of the call, not any later change to the file.
+// stream, InvalidOperation when the stream has no open file, and the platform's own error when the
+// platform cannot report the identity (a file that is not a regular file, or a failing query). The
+// call is a read-only query, safe to run concurrently with reads of the same stream; the values
+// describe the moment of the call, not any later change to the file.
 Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity, Error *e_rr);
 
 Bool File_openStream(

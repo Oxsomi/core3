@@ -391,7 +391,7 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 	identity->strongChange = false;
 
 	//Unknown, network and FAT volumes require a content check. The ext family shares
-	//a magic number; a zero fractional ctime is inconclusive on its older inode formats.
+	// a magic number; a zero fractional ctime is inconclusive on its older inode formats.
 	#if defined(__APPLE__)
 		struct statfs volume;
 

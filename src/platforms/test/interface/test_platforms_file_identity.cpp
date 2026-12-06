@@ -78,7 +78,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 		goto clean;
 
 	//The first call reports through an Error, the second through NULL: both shapes the header
-	//documents. Two calls without a change in between return the same identity.
+	// documents. Two calls without a change in between return the same identity.
 
 	err = Error_none();
 
@@ -92,7 +92,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 	);
 
 	//Same-size rewrite: close first (a read handle on Windows shares read only, so the rewrite
-	//reopens everywhere, not only there), write the same byte count, reopen
+	// reopens everywhere, not only there), write the same byte count, reopen
 
 	RefPtr_dec(&stream);
 
@@ -134,7 +134,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 	Test_assert(t, "diffSizeFile", id4.file == id.file && id4.device == id.device);
 
 	//Append through a write handle: the open truncates, so the bytes below the offset are zero-filled
-	//up to it; the size and the file index are what the row reads
+	// up to it; the size and the file index are what the row reads
 
 	RefPtr_dec(&stream);
 
@@ -155,7 +155,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 	Test_assert(t, "appendSameFile", idAppend.file == id.file && idAppend.device == id.device);
 
 	//Replacement by rename: the path now points at another file. The stream is closed first, Windows
-	//refuses to replace a file that is open (share mode) and the rewrite pattern above covers both
+	// refuses to replace a file that is open (share mode) and the rewrite pattern above covers both
 
 	if(!Test_assert(t, "addOther", File_add(&otherPath, EFileType_File, false, t->alloc, &t->err)))
 		goto clean;
@@ -188,7 +188,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 
 	{
 		//Refusals: each reaches its own check and leaves the probe identity untouched. The probe holds
-		//values no call would write (bytes 1, file 3), so any write shows up as a changed field
+		// values no call would write (bytes 1, file 3), so any write shows up as a changed field
 	
 		FileIdentity probe = { .bytes = 1, .device = 2, .file = 3, .modified = 4, .changed = 5, .strongChange = true };
 	
@@ -225,7 +225,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 		);
 	
 		//A file stream whose handle was never assigned refuses: releasing the stream's only handle ref
-		//takes it to zero, which closes the fd and clears the pointer (no leak)
+		// takes it to zero, which closes the fd and clears the pointer (no leak)
 	
 		if(Test_assert(t, "openForNoHandle",
 			File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleNoHandle, &t->err)

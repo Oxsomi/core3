@@ -400,7 +400,7 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 	identity->modified = Ns_fromFileTime(info.ftLastWriteTime);
 
 	//FAT and exFAT report no change time: the identity still holds, but such a volume cannot track
-	//changes finely, so changed stays 0 and strongChange is false.
+	// changes finely, so changed stays 0 and strongChange is false.
 	const Bool changeTimeMissing = !basic.ChangeTime.QuadPart;
 
 	FILETIME changeTime = { 0 };
@@ -410,8 +410,8 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 	identity->changed = changeTimeMissing ? 0 : Ns_fromFileTime(changeTime);
 
 	//ReFS file IDs are 128-bit and the file field holds 64. FILE_ID_INFO gives the full ID: when its
-	//high 64 bits are nonzero the low 64 bits alone can alias another file, so report strongChange
-	//false. Volumes without file IDs refuse FileIdInfo; fall back to the 64-bit index.
+	// high 64 bits are nonzero the low 64 bits alone can alias another file, so report strongChange
+	// false. Volumes without file IDs refuse FileIdInfo; fall back to the 64-bit index.
 	Bool strongChange = !changeTimeMissing;
 	const Bool haveFileId = GetFileInformationByHandleEx(
 		(HANDLE) handle->ext, FileIdInfo, &fileIdInfo, sizeof(fileIdInfo)

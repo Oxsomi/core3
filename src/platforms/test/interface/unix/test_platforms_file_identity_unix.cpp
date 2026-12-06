@@ -45,7 +45,7 @@ using namespace oxc::c;
 extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
 	//The rows run on the shared fixture folder (platform_test_identity_tmp, created by the shared
-	//test before this call) and clean up after themselves.
+	// test before this call) and clean up after themselves.
 
 	//rename while open: unix renames an open file; the open stream keeps seeing the same file
 	{
@@ -93,7 +93,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 	}
 
 	//replace keeps the open stream unaffected: on unix the old file lives on through the open
-	//descriptor after the path points at the new one
+	// descriptor after the path points at the new one
 	{
 		CharString oldPath = CharString_createRefCStrConst("platform_test_identity_tmp/unix_old.bin");
 		CharString newPath = CharString_createRefCStrConst("platform_test_identity_tmp/unix_new.bin");
@@ -206,7 +206,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 	}
 
 	//strongChange is true on the filesystems ufile.c recognizes; the row reads the fixture filesystem
-	//itself and skips, naming it, on every other filesystem
+	// itself and skips, naming it, on every other filesystem
 	{
 		CharString fsPath = CharString_createRefCStrConst("platform_test_identity_tmp/fs_strong.bin");
 

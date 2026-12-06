@@ -40,7 +40,7 @@ using namespace oxc::c;
 extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
 	//The rows run on the shared fixture folder (platform_test_identity_tmp, created by the shared
-	//test before this call) and clean up after themselves.
+	// test before this call) and clean up after themselves.
 
 	//rename over the open file is refused with EGenericError_Stderr: the read handle shares read only.
 	{
