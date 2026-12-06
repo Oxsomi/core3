@@ -26,6 +26,19 @@
 #include "types/base/allocator.h"
 #include "types/base/mathi.h"
 
+//True when b represents zero: b is empty or all of its words are zero. A zero word is
+//padding and does not make b zero, so the scan has to look at every word.
+static Bool bigIntIsZero(BigInt b) {
+
+	for(U64 i = 0; i < b.length; ++i) {
+
+		if(b.data[i])
+			return false;
+	}
+
+	return true;
+}
+
 //Divides a by the single 32 bit digit d, highest digit first, the short division way.
 //The remainder stays below d, so the window (remainder, digit) fits 64 bits and every
 //quotient digit fits 32 bits. This takes one step per 32 bit digit of a, two per word,
@@ -124,6 +137,7 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 
 		const U64 word = b.data[j >> 1];
 		const U32 digit = (U32) ((j & 1) ? (word >> 32) : word);
+
 		//vCarry already holds the top shift bits of the previous digit, so it ORs in directly.
 		const U32 shifted = shift ? (digit << shift) | vCarry : digit;
 
@@ -240,12 +254,7 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 	if(a->isConst)
 		retError(clean, Error_constData(1, 0, "BigInt_divMod()::a is read only"));
 
-	Bool bIsZero = !b.length;
-
-	for(U64 i = 0; !bIsZero && i < b.length; ++i)
-		bIsZero = !b.data[i];
-
-	if(bIsZero)
+	if(bigIntIsZero(b))
 		retError(clean, Error_invalidParameter(2, 0, "BigInt_divMod()::b is zero"));
 
 	//The Knuth path copies a into the window and zeroes a before filling the divisor
@@ -285,8 +294,7 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 		goto clean;
 	}
 
-	//a < b: the quotient is zero and the remainder is a. Do this before allocating the
-	//work buffers, which is also cheaper.
+	//a < b: the quotient is zero and the remainder is a; checked before the work buffers are allocated.
 	U64 topA = a->length;
 
 	while(topA && !a->data[topA - 1])
@@ -345,12 +353,7 @@ Bool BigInt_mod(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr) {
 	if(a->isConst)
 		retError(clean, Error_constData(1, 0, "BigInt_mod()::a is read only"));
 
-	Bool bIsZero = !b.length;
-
-	for(U64 i = 0; !bIsZero && i < b.length; ++i)
-		bIsZero = !b.data[i];
-
-	if(bIsZero)
+	if(bigIntIsZero(b))
 		retError(clean, Error_invalidParameter(2, 0, "BigInt_mod()::b is zero"));
 
 	gotoIfError3(clean, Buffer_createEmptyBytes(b.length * sizeof(U64), alloc, &remBuffer, e_rr));
