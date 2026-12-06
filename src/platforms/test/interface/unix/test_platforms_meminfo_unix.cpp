@@ -19,16 +19,9 @@
 */
 
 //platforms/test/interface/unix/test_platforms_meminfo_unix.cpp
-//
-//The platform memory rows that read the machine's own memory report, for the unix like platforms (owner rule: no
-//platform #if in a shared test file; CMake picks this folder the way src/platforms/CMakeLists.txt picks the
-//library sources). The shared test calls Test_platformMemoryPlatformRows. The android and web bundles compile
-//this file too (they keep the unix folder); macOS and web find /proc/meminfo unreadable and the row skips.
+//The platform memory rows that read the machine's own memory report; the row skips where /proc/meminfo is unreadable.
 
-//Pre-include <stdlib.h> at global scope: platform.hpp includes platform.h inside its oxc::c namespace block,
-//and platform.h's SIMD chain (ca_file.h -> vec4.h -> emmintrin.h -> mm_malloc.h) reaches <stdlib.h> for the
-//first time there, which fails (COMMON.md's ldiv rule). file.hpp pre-includes the same way for its own chain;
-//platform.hpp's own pre-include list does not cover this one.
+//<stdlib.h> must be included first at global scope: platform.hpp reaches it inside the oxc::c namespace, which fails on macOS.
 
 #include <stdlib.h>
 
@@ -50,19 +43,19 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_platformMemoryPlatformRows(oxc::c::Test *t) {
+using namespace oxc::c;
+
+extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 
 	using namespace oxc;
 
-	const c::U64 available = c::Platform_getAvailableRAM();
+	const U64 available = Platform_getAvailableRAM();
 
-	//The platform reports the kernel's MemAvailable, which counts the reclaimable page cache; the sysconf path
-	//reports MemFree. The row reads the same number from the kernel itself, so the two can only agree when the
-	//meminfo source is the one actually used. The 10 % slack covers the page cache shifting between the two
-	//reads, the 256 MiB floor covers machines where that shift is larger than 10 %.
+	//Compares Platform_getAvailableRAM against the kernel's MemAvailable read from /proc/meminfo; the slack and
+	//floor cover the page cache shifting between the two reads.
 
 	{
-		c::C8 text[4096];
+		C8 text[4096];
 		const int file = open("/proc/meminfo", O_RDONLY);
 		const ssize_t got = file < 0 ? -1 : read(file, text, sizeof(text) - 1);
 
@@ -79,33 +72,33 @@ extern "C" void Test_platformMemoryPlatformRows(oxc::c::Test *t) {
 
 		text[got] = 0;
 
-		const c::CharString info = c::CharString_createRefCStrConst(text);
-		const c::CharString key = c::CharString_createRefCStrConst("MemAvailable:");
-		const c::U64 at = c::CharString_findFirstStringSensitive(&info, &key, 0, 0);
+		const CharString info = CharString_createRefCStrConst(text);
+		const CharString key = CharString_createRefCStrConst("MemAvailable:");
+		const U64 at = CharString_findFirstStringSensitive(&info, &key, 0, 0);
 
-		Test_assert(t, "meminfoHasMemAvailable", at != c::U64_MAX);
+		Test_assert(t, "meminfoHasMemAvailable", at != U64_MAX);
 
-		if(at != c::U64_MAX) {
+		if(at != U64_MAX) {
 
 			//A /proc/meminfo line reads "MemAvailable:   12345678 kB": the key, spaces, the value in KiB.
 
-			const c::C8 *digits = text + at + c::CharString_length(key);
+			const C8 *digits = text + at + CharString_length(key);
 
 			while(*digits == ' ')
 				++digits;
 
-			c::U64 kib = 0;
+			U64 kib = 0;
 
 			while(*digits >= '0' && *digits <= '9')
-				kib = kib * 10 + (c::U64) (*digits++ - '0');
+				kib = kib * 10 + (U64) (*digits++ - '0');
 
 			Test_assert(t, "meminfoParsed", kib != 0);
 
 			if(kib) {
 
-				const c::U64 memAvailable = kib * 1024;
-				const c::U64 slack = available > memAvailable ? available - memAvailable : memAvailable - available;
-				const c::U64 tolerance = memAvailable / 10;
+				const U64 memAvailable = kib * 1024;
+				const U64 slack = available > memAvailable ? available - memAvailable : memAvailable - available;
+				const U64 tolerance = memAvailable / 10;
 
 				Test_assert(t, "availableWithinMeminfoTolerance",
 					slack <= tolerance || slack <= 256 * 1024 * 1024

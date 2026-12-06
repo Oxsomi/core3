@@ -1881,9 +1881,7 @@ static void Test_platformEnv(Test *t) {
 	Test_setEnv(t, name, NULL);
 }
 
-//The rows that read the machine's own memory report are platform dependent (owner rule: no platform #if
-//in a shared test file), so they live in test/interface/<platform>/ and CMake picks the folder the way
-//it picks the library sources.
+//The platform memory rows live in test/interface/<platform>/; CMake picks the folder like the library sources.
 void Test_platformMemoryPlatformRows(Test *t);
 
 //The memory the machine reports.

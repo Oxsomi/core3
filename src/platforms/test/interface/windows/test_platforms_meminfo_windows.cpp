@@ -19,16 +19,9 @@
 */
 
 //platforms/test/interface/windows/test_platforms_meminfo_windows.cpp
-//
-//The platform memory row for Windows (owner rule: no platform #if in a shared test file; CMake picks this
-//folder the way src/platforms/CMakeLists.txt picks the library sources). The shared test calls
-//Test_platformMemoryPlatformRows. Windows has no meminfo file, so the row reads the number the platform reports
-//from GlobalMemoryStatusEx itself and compares the two: it checks the wrapper reads the available physical
-//memory field, not the commit limit or the total.
+//The platform memory row for Windows: Platform_getAvailableRAM against GlobalMemoryStatusEx's available physical memory.
 
-//Pre-include <stdlib.h> at global scope: platform.hpp includes platform.h inside its oxc::c namespace block,
-//and a C++ library header first reached inside a namespace fails (COMMON.md's ldiv rule; the unix twin of this
-//file hits exactly that through platform.h's SIMD chain). file.hpp pre-includes the same way for its own chain.
+//<stdlib.h> must be included first at global scope: platform.hpp reaches it inside the oxc::c namespace, which fails.
 
 #include <stdlib.h>
 
@@ -47,7 +40,9 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_platformMemoryPlatformRows(oxc::c::Test *t) {
+using namespace oxc::c;
+
+extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 
 	using namespace oxc;
 
@@ -59,14 +54,14 @@ extern "C" void Test_platformMemoryPlatformRows(oxc::c::Test *t) {
 		return;
 	}
 
-	const c::U64 available = c::Platform_getAvailableRAM();
-	const c::U64 availPhys = status.ullAvailPhys;
+	const U64 available = Platform_getAvailableRAM();
+	const U64 availPhys = status.ullAvailPhys;
 
 	//The two reads happen moments apart while the page cache shifts, so the row allows the same 10 % slack and
 	//256 MiB floor the unix meminfo row allows.
 
-	const c::U64 slack = available > availPhys ? available - availPhys : availPhys - available;
-	const c::U64 tolerance = availPhys / 10;
+	const U64 slack = available > availPhys ? available - availPhys : availPhys - available;
+	const U64 tolerance = availPhys / 10;
 
 	Test_assert(t, "availableWithinAvailPhysTolerance",
 		slack <= tolerance || slack <= 256 * 1024 * 1024
