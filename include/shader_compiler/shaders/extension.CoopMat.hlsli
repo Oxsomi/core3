@@ -185,8 +185,8 @@ namespace oxc {
 //The stride is in elements on both backends (float16_t for A and B, float for the accumulator).
 //The element offset and the stride are multiples of 16 bytes (8 halves, 4 floats): the Vulkan rule aligns the pointer
 // and the stride to the lesser of 16 bytes and a row's bytes, and no layer checks it.
-//Observed on the RTX 3080: a store at element 43 of an F32 tile (172 bytes) landed the fragment at element 42 (168 bytes,
-// 8 byte aligned).
+//Cooperative loads and stores need a 16 byte aligned offset and stride; a misaligned one gives wrong data without an
+// error on at least one NVIDIA driver (reported in the aiu project, not reproduced here).
 //A is row major (element (m, k) at index + m * stride + k), B column major (element (k, n) at index + n * stride + k),
 // so a weight tile stored as rows of k serves as B without a transpose; the accumulator stores row major.
 
@@ -472,6 +472,7 @@ namespace oxc {
 	typedef int CoopMatAcc8I32;
 }
 
+//Off SPIR-V with __OXC_EXT_I8 the int8 macros are inert: loads give 0, stores do nothing.
 #define OXC_COOPMAT_LOAD_A_8X32_I8(arr, index, stride) (0u)
 #define OXC_COOPMAT_LOAD_ACC_8_I32(arr, index, stride) (0)
 #define OXC_COOPMAT_SPLAT_ACC_8_I32(value) (0)

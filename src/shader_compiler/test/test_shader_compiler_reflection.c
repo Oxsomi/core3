@@ -278,5 +278,51 @@ void Test_shaderCompilerReflection(Test *t) {
 		}
 	}
 
+	//A read-only byte address buffer with a writable typed view on its binding keeps the writable register: the merge
+	// would otherwise drop the view and leave a read-only register on a binding the shader writes through, and the
+	// writes would bypass the write checks and transitions. The one register reflected at the binding is writable.
+
+	{
+		static const C8 *src =
+			"[[vk::binding(4, 1)]] ByteAddressBuffer raw[16];\n"
+			"[[vk::binding(4, 1)]] RWStructuredBuffer<uint> words[16];\n"
+			"[[oxc::stage(\"compute\")]]\n[numthreads(1, 1, 1)]\n"
+			"void main() { words[0][1] = raw[0].Load(0); }\n";
+
+		ListBuffer out = (ListBuffer) { 0 };
+		SHFile sh = (SHFile) { 0 };
+
+		const Bool ok =
+			compileInlineShaders(alloc, &src, 1, EGfxBinaryType_SPIRV, 1, "alias_writability", true, &out, &err) &&
+			out.length == 1 && Buffer_length(out.ptr[0]) &&
+			readOiSH(alloc, out.ptr[0], &sh, &err) && sh.binaries.length == 1;
+
+		U64 atBinding = 0;
+		const SHRegisterRuntime *at = NULL;
+
+		for (U64 i = 0; ok && i < sh.binaries.ptr[0].registers.length; ++i) {
+
+			const GfxBinding b = sh.binaries.ptr[0].registers.ptr[i].reg.bindings.arr[EGfxBinaryType_SPIRV];
+
+			if (b.space == 1 && b.binding == 4) {
+				++atBinding;
+				at = &sh.binaries.ptr[0].registers.ptr[i];
+			}
+		}
+
+		if (!ok)
+			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+		Test_assert(t, "read-only raw with an RW view compiles (spirv)", ok);
+		Test_assert(t, "read-only raw with an RW view reflects one register (spirv)", ok && atBinding == 1);
+		Test_assert(t, "read-only raw with an RW view keeps the writable register (spirv)",
+			ok && at && (at->reg.registerType & EGfxRegisterType_IsWrite) != 0
+		);
+
+		SHFile_free(&sh, alloc);
+		ListBuffer_freeUnderlying(&out, alloc);
+		err = Error_none();
+	}
+
 	Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 }

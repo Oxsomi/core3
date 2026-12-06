@@ -23,16 +23,17 @@
 //GraphicsDevice/coopMat: the F32 accumulator cooperative matrix shape (EGraphicsFeatures2_CoopMatF32Acc) executed
 // from groupshared memory on a device that reports the bit; a device without it, or one that reports it on a preview
 // stack, prints why it skipped.
-//A device without CoopMat refuses the shader's entry and every pipeline made of it (D3D12 WARP does, lavapipe reports
-// CoopMat). The features check itself is held to the CoopMat bit on every device, by taking the bit off the capabilities
-// around the check.
+//A device without CoopMat refuses the shader's entry and every pipeline made of it (D3D12 WARP does). Lavapipe reports
+// the CoopMat feature bit but none of the accumulator shape bits, so the refusal block below is for devices without the
+// bit and lavapipe prints why it executes nothing instead. The features check itself is held to the CoopMat bit on
+// every device, by taking the bit off the capabilities around the check.
 //test_caps_coop_mat_f32.hlsl stages A and B (32 x 32 small integers each) as F16, loads a 16 x 16 fragment of each at
 // row 8 and column 8 with a row stride of 32, multiplies them into an accumulator splat to 2049 (an integer F32 holds
 // and F16 does not), stores it to a 20 wide F32 tile at row 2 and column 4 with the tile's stride, and writes the tile
 // and the 32 guard words past it out.
-//The store's element (44, at 176 bytes) and its stride (80 bytes) are multiples of 16 bytes, the alignment the
-// cooperative loads and stores need and no validation layer checks.
-//At element 43 (172 bytes) the RTX 3080 stored the fragment from element 42 (168 bytes, 8 byte aligned).
+//The store's element (44, at 176 bytes) and its stride (80 bytes) are multiples of 16 bytes: cooperative loads and
+// stores need a 16 byte aligned offset and stride, a misaligned one gives wrong data without an error on at least one
+// NVIDIA driver (reported in the aiu project, not reproduced here), and no validation layer checks it.
 //Every product and sum is an integer far below 2^24, so the tile equals the CPU's bit for bit (coopMatF32Acc), the
 // elements outside the fragment keep the -1 the group filled, which is what shows the store's offset and stride, the
 // guard words keep theirs, which is what shows a store that overruns the tile (coopMatStoreGuard), and the words past
