@@ -2774,11 +2774,6 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_submitCommands()::deviceRef is required"));
 
-	if((!swapchains || !swapchains->length) && (!commandLists || !commandLists->length))
-		retError(clean, Error_invalidOperation(
-			0, "GraphicsDeviceRef_submitCommands()::swapchains or commandLists is required"
-		));
-
 	if(swapchains && swapchains->length > sizeof(((CBufferData*)NULL)->swapchains) / 8)
 		retError(clean, Error_invalidParameter(
 			2, 1, "GraphicsDeviceRef_submitCommands()::swapchains.length is limited to 16"
@@ -2802,6 +2797,18 @@ Bool GraphicsDeviceRef_submitCommands(
 		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
 
 	lockPtr = NULL;
+
+	//Empty lists are allowed only while uploads or pulls are pending; that submit only moves the data
+
+	if (
+		(!swapchains || !swapchains->length) &&
+		(!commandLists || !commandLists->length) &&
+		!device->pendingResources.length &&
+		!device->pendingPulls.length
+	)
+		retError(clean, Error_invalidOperation(
+			0, "GraphicsDeviceRef_submitCommands()::swapchains or commandLists is required"
+		));
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
 	//that TLAS. Letting it through would trace against a structure released when the frame completes, which

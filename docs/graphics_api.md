@@ -300,7 +300,7 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   );
   ```
 
-  - Submits commands to the device and readies the swapchains to present if available. If the device doesn't have any swapchains, it can be used to just submit commands. This is useful for multi GPU rendering as well. If deltaTime is set to -1 it will automatically calculate deltaTime itself, but some applications might want to bypass this by manually passing deltaTime and time (for example when rendering a movie or a photo). The time argument is also ignored if deltaTime is -1 and will be calculated automatically.
+  - Submits commands to the device and readies the swapchains to present if available. If the device doesn't have any swapchains, it can be used to just submit commands. This is useful for multi GPU rendering as well. If deltaTime is set to -1 it will automatically calculate deltaTime itself, but some applications might want to bypass this by manually passing deltaTime and time (for example when rendering a movie or a photo). The time argument is also ignored if deltaTime is -1 and will be calculated automatically. Both lists may be empty when a buffer or texture has pending CPU data or a pull is pending; that submit only moves the data. An empty submit with nothing pending is refused.
 
 - There's a limit of 16 swapchains per device.
 

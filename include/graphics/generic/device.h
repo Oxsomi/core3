@@ -573,6 +573,9 @@ Bool GraphicsDeviceRef_submitCommandsJob(
 	Error *e_rr
 );
 
+//Both lists may be empty when a buffer or texture has pending CPU data or a pull is pending; that submit only moves
+//the data. An empty submit with nothing pending is refused.
+
 Bool GraphicsDeviceRef_submitCommands(
 
 	GraphicsDeviceRef *deviceRef,
