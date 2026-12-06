@@ -38,7 +38,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //The corpus seed and the iterations per seed. Every mutation derives from this one value, and the first
-//invariant failure prints it along with the iteration and rand, so a red run points at the exact input.
+// invariant failure prints it along with the iteration and rand, so a red run points at the exact input.
 
 #define OBJ_MUT_SEED 0x9E3779B97F4A7C15ULL
 #define OBJ_MUT_ITERATIONS 1500
@@ -51,10 +51,8 @@ using namespace oxc::c;
 #define OBJ_MUT_ACCEPT_FLOOR 200
 
 typedef struct ObjMutSeed {
-
 	const C8 *name;
 	Buffer bytes;
-
 } ObjMutSeed;
 
 //One counter per invariant, the per-seed accepted counts, the withheld count and the first-failure latch.
@@ -100,7 +98,7 @@ static const C8 *const quadCornerObj =
 	"f 1/1/1 3/3/1 4/4/1\n";
 
 //The two fixture .obj files the repo ships, embedded verbatim. This suite links no Platform, so File_read
-//is unusable here and a literal is the only way the corpus can reach them.
+// is unusable here and a literal is the only way the corpus can reach them.
 
 static const C8 *const fixtureInterleavedObj =
 	"# The same cube with three materials, each used twice and NOT contiguously.\n"
@@ -158,7 +156,7 @@ static const C8 *const fixturePerFaceObj =
 	"f 1 2 6 5\n";
 
 //Hand written from the Wavefront specification: a negative index counts back from the end of its list, the
-//form a file written incrementally uses.
+// form a file written incrementally uses.
 
 static const C8 *const specNegativeObj =
 	"# Hand written from the spec: negative indices count back from the end.\n"
@@ -166,7 +164,7 @@ static const C8 *const specNegativeObj =
 	"f -3 -2 -1\n";
 
 //Hand written from the Wavefront specification: an object name and corners that leave the uv unnamed, the
-//v//vn form the reader names as one of the four corner shapes it accepts.
+// v//vn form the reader names as one of the four corner shapes it accepts.
 
 static const C8 *const specCornerObj =
 	"# Hand written from the spec: an object name and v//vn corners, the uv left unnamed.\n"
@@ -250,7 +248,7 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 		const U64 size = 1 + Test_objMutRand(rand) % (len - start);
 
 		//Buffer_memmove copies the shorter of the two lengths, which here is exactly the tail past the
-		//deleted range, and it memmoves, so the overlap of the shift is its business, not mine.
+		// deleted range, and it memmoves, so the overlap of the shift is its business, not mine.
 		Buffer_memmove(
 			Buffer_createRef(bytes + start, len - start), Buffer_createRef(bytes + start + size, len - start - size)
 		);
@@ -293,7 +291,7 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	default: {
 
 		//An ASCII number token out with one of the four the corpus names. A maximal run of token characters
-		//is one token, so a mutation lands inside one number and never across two lines.
+		// is one token, so a mutation lands inside one number and never across two lines.
 
 		U64 starts[32];
 		U64 count = 0;
@@ -319,7 +317,7 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 			if(len + tokenLen - (end - start) <= cap) {
 
 				//Tail right by the difference, then the token into the gap the old token leaves. Both ride
-				//Buffer_memmove: the first copies the shorter of the two, the tail, and the second the token.
+				// Buffer_memmove: the first copies the shorter of the two, the tail, and the second the token.
 				Buffer_memmove(
 					Buffer_createRef(bytes + start + tokenLen, len - end),
 					Buffer_createRefConst(bytes + end, len - end)
@@ -399,7 +397,7 @@ static Bool Test_objMutIndicesWellFormed(const MeshResult *r) {
 }
 
 //Whether c is one of the four whitespace characters the tokenizer skips; a NUL byte is an ordinary
-//token character here, so the oracle scans raw bytes.
+// token character here, so the oracle scans raw bytes.
 
 //Resolve one file index the way the format does: positive counts from the start, negative counts back from the end.
 //Returns the resolved 1 based index, or 0 when the index does not resolve inside the list.
@@ -492,7 +490,7 @@ static Bool Test_objMutCheckCorner(const C8 *s, U64 len, U64 vCount, U64 vtCount
 }
 
 //The oracle over the mutated bytes: every face index has to resolve inside the v/vt/vn lines the input declared, and
-//readSafe says whether the reader may be handed this input at all.
+// readSafe says whether the reader may be handed this input at all.
 
 static Bool Test_objMutScanOracle(const C8 *bytes, U64 len, U64 *cornerTokens, Bool *readSafe) {
 
@@ -549,7 +547,7 @@ static Bool Test_objMutScanOracle(const C8 *bytes, U64 len, U64 *cornerTokens, B
 }
 
 //Counts one invariant failure; the first failure prints its seed, iteration and rand value, later
-//ones only bump the counter the post-loop assert reports.
+// ones only bump the counter the post-loop assert reports.
 
 static void Test_objMutFail(
 	Test *t, ObjMutCounts *counts, U64 *field, const C8 *which, const C8 *seedName, U64 iter, U64 rand
@@ -574,7 +572,7 @@ static void Test_objMutFail(
 }
 
 //Reads one unmutated seed and asserts the reader takes it: the vacuity half of the fixed rows, so a corpus
-//whose own inputs the reader no longer accepts fails here rather than only on the per-seed floors.
+// whose own inputs the reader no longer accepts fails here rather than only on the per-seed floors.
 
 static void Test_objMutReadSeedOk(Test *t, const C8 *bytes, const C8 *name) {
 
@@ -586,7 +584,7 @@ static void Test_objMutReadSeedOk(Test *t, const C8 *bytes, const C8 *name) {
 }
 
 //Reads one fixed refusal row and asserts the reader refuses it: the index the row names is one a healthy
-//reader turns down, and one a truncating or ungated parser would wrongly accept.
+// reader turns down, and one a truncating or ungated parser would wrongly accept.
 
 static void Test_objMutReadRowRefused(Test *t, const C8 *bytes, const C8 *name) {
 
@@ -605,7 +603,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		seedSpecNegative = Buffer_createNull(), seedSpecCorner = Buffer_createNull();
 
 	//Seeds one to four: the literals below through the repo's own writer, so the corpus also mutates what
-	//Obj_write emits.
+	// Obj_write emits.
 
 	MeshResult tri = Test_meshRead(
 		t, Obj_read, triObj, CharString_calcStrLen(triObj, U64_MAX), EMeshFlags_None, true, false, &t->err
@@ -654,7 +652,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 	MeshResult_free(t, &quadCorner);
 
 	//Seeds five to eight, hand written: the two fixture literals the repo ships and two more from the
-	//Wavefront specification, copied into owned buffers.
+	// Wavefront specification, copied into owned buffers.
 
 	Error copyErr = Error_none();
 
@@ -699,7 +697,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 			const Bool workOk = Buffer_createUninitializedBytes(cap, t->alloc, &work, &t->err);
 
 			//The work buffer is infrastructure, not an invariant: a seed whose buffer cannot be made is
-			//counted and skipped, and the post loop assert reports the count instead of a per-seed one.
+			// counted and skipped, and the post loop assert reports the count instead of a per-seed one.
 
 			if(!(workOk && Buffer_length(work) == cap)) {
 				++counts.workFails;
@@ -746,7 +744,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 				const Bool oracleOk = Test_objMutScanOracle((const C8 *) exact.ptr, len, &cornerTokens, &readSafe);
 
 				//The safety gate: an input the oracle would not hand to the reader is withheld and skipped,
-				//never dereferenced; the rest are checked against the five invariants below, counted not asserted.
+				// never dereferenced; the rest are checked against the five invariants below, counted not asserted.
 
 				if(!readSafe) {
 					++counts.withheld;
@@ -754,7 +752,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 				} else {
 
 					//Obj_read over the mutated bytes. The read's own error goes to a local slot, never to
-					//t->err, so an expected refusal leaves the harness clean for the next assert.
+					// t->err, so an expected refusal leaves the harness clean for the next assert.
 
 					Error readErr = Error_none();
 
@@ -804,7 +802,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		}
 
 		//One assert per invariant after the loops: failures were counted inside, and the first failure
-		//already printed its seed, iteration and rand, so a red run says which invariant broke.
+		// already printed its seed, iteration and rand, so a red run says which invariant broke.
 
 		Test_assert(t, "objMutExact", counts.exactFails == 0);
 		Test_assert(t, "objMutOracle", counts.oracleFails == 0);
@@ -826,7 +824,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		Test_assert(t, "objMutAcceptSpecCorner", counts.seedAccepted[7] >= OBJ_MUT_ACCEPT_FLOOR);
 
 		//The runs and the true/false count, which is what the corpus reports. A failed append only drops
-		//the report line, so the summary is logged, not asserted.
+		// the report line, so the summary is logged, not asserted.
 
 		CharString summary = CharString_createNull();
 
@@ -849,7 +847,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 	}
 
 	//Every unmutated seed must read: the four writer seeds read while their buffers are built, the four
-	//hand written ones here, so a corpus the reader no longer takes fails on its seeds.
+	// hand written ones here, so a corpus the reader no longer takes fails on its seeds.
 
 	Test_objMutReadSeedOk(t, fixtureInterleavedObj, "objSeedFixtureInterleaved");
 	Test_objMutReadSeedOk(t, fixturePerFaceObj, "objSeedFixturePerFace");
