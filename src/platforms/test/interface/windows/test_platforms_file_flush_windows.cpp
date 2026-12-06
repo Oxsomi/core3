@@ -47,7 +47,7 @@ extern "C" void Test_fileFlushPlatformRows(oxc::c::Test *t) {
 		Bool roSet = SetFileAttributesW(L"platform_test_flush_tmp/readonly.bin", FILE_ATTRIBUTE_READONLY) != 0;
 
 		//A read-only path refuses the write open, so the by-path flush fails with the platform error
-		//instead of claiming a sync that cannot happen: its cached data cannot be synced from here.
+		// instead of claiming a sync that cannot happen: its cached data cannot be synced from here.
 		if(Test_assert(t, "roSet", roSet)) {
 
 			err = Error_none();
@@ -61,7 +61,7 @@ extern "C" void Test_fileFlushPlatformRows(oxc::c::Test *t) {
 	}
 
 	//File_flush opens the path for writing itself, but an OxC3 handle on the same file shares read-only or
-	//nothing, so the by-path flush hits a sharing violation: flush the handle instead.
+	// nothing, so the by-path flush hits a sharing violation: flush the handle instead.
 	CharString sharedPath = CharString_createRefCStrConst("platform_test_flush_tmp/shared.bin");
 
 	if(Test_assert(t, "sharedCreate", File_add(&sharedPath, EFileType_File, false, t->alloc, &t->err))) {

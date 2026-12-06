@@ -456,8 +456,8 @@ Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
 		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
 
 	//Syncing needs write access: FlushFileBuffers fails with ERROR_ACCESS_DENIED on a handle
-	//opened without GENERIC_WRITE. Nothing was written through a read handle, so syncing it is
-	//a no-op that reports success, matching the Linux allowance for fsync on a read-only fd.
+	// opened without GENERIC_WRITE. Nothing was written through a read handle, so syncing it is
+	// a no-op that reports success, matching the Linux allowance for fsync on a read-only fd.
 	if(!EFileHandle_isWrite(handle))
 		goto clean;
 
@@ -475,7 +475,7 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	Bool s_uccess = true;
 
 	//Backup semantics is the way to open a folder to sync it; FlushFileBuffers then flushes the
-	//folder's own entries, the durability step after a create, delete or rename inside it.
+	// folder's own entries, the durability step after a create, delete or rename inside it.
 	//Closed in clean: every jump to clean after the open must still release the handle.
 	HANDLE h = INVALID_HANDLE_VALUE;
 	wchar_t buf[WIN_PATH_MAX];
@@ -486,9 +486,9 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	DWORD flags = FILE_ATTRIBUTE_NORMAL | (isFolder ? FILE_FLAG_BACKUP_SEMANTICS : 0);
 
 	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing. A path the process
-	//cannot open for writing (a read-only file or an ACL) fails here: its cached data cannot be
-	//synced from this process. A handle opened without write access is different: it wrote
-	//nothing, so FileHandle_flushPhysical keeps its no-op success for it. Missing paths fail.
+	// cannot open for writing (a read-only file or an ACL) fails here: its cached data cannot be
+	// synced from this process. A handle opened without write access is different: it wrote
+	// nothing, so FileHandle_flushPhysical keeps its no-op success for it. Missing paths fail.
 	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
 
 	if(h == INVALID_HANDLE_VALUE) {

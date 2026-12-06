@@ -439,8 +439,8 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 }
 
 //Full sync (data and metadata) of fd. On Apple fsync does not flush the drive cache, F_FULLFSYNC
-//does: try it first where it exists and fall back to fsync where the filesystem refuses it
-//(ENOTSUP/EINVAL/ENOTTY). A signal can interrupt either; retry until the failure is real.
+// does: try it first where it exists and fall back to fsync where the filesystem refuses it
+// (ENOTSUP/EINVAL/ENOTTY). A signal can interrupt either; retry until the failure is real.
 static int File_syncFull(int fd) {
 
 	int res;
@@ -480,7 +480,7 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	Bool s_uccess = true;
 
 	//A directory is synced by a full sync (File_syncFull) on a read-only fd of it: that flushes the
-	//folder's own entries, the durability step after a create, delete or rename inside it.
+	// folder's own entries, the durability step after a create, delete or rename inside it.
 	int fd = open(resolved->ptr, O_RDONLY | O_CLOEXEC | (isFolder ? O_DIRECTORY : 0));
 
 	if(fd < 0)

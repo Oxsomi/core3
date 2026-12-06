@@ -24,7 +24,7 @@
 #include "platforms/file.hpp"
 
 //The C test framework is included inside oxc::c after the wrapper: on macOS assert.h pulls in stdlib.h,
-//which must not be first seen inside a namespace.
+// which must not be first seen inside a namespace.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"

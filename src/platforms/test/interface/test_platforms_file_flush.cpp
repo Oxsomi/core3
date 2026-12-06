@@ -99,7 +99,7 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	}
 
 	//A released handle: the type's free callback closes the fd and zeroes the FileHandle while the
-	//RefPtr itself lives on. The flush refuses it as not open instead of syncing a dead fd.
+	// RefPtr itself lives on. The flush refuses it as not open instead of syncing a dead fd.
 	fhType.free(RefPtr_data(handle, FileHandle), t->alloc);
 
 	err = Error_none();
@@ -111,7 +111,7 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	RefPtr_dec(&handle);
 
 	//The refusals, branch by branch: NULL, and a RefPtr without a type. The wrong-typeId branch above
-	//refuses a real handle wearing another platforms type.
+	// refuses a real handle wearing another platforms type.
 	Test_assert(t, "flushNullRefused", !FileHandleRef_flush(nullptr, nullptr));
 
 	{
@@ -124,7 +124,7 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 		);
 	}
 	//A read handle may flush: the call succeeds on it, which is how a reader syncs a file another
-	//writer produced.
+	// writer produced.
 	if(!Test_assert(t, "openRead", File_open(&filePath, 50 * MS, EFileOpenType_Read, false, &fhType,
 		&roHandle, &t->err
 	)))
@@ -148,7 +148,7 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	Test_fileFlushPlatformRows(t);
 
 	//Positive by-path rows: the call succeeds on a file path and on a folder path; a missing or invalid
-	//path is refused below.
+	// path is refused below.
 	Test_assert(t, "flushFile", File_flush(&filePath, 50 * MS, t->alloc, &t->err));
 	Test_assert(t, "flushFolder", File_flush(&dir, 50 * MS, t->alloc, &t->err));
 
@@ -159,14 +159,14 @@ extern "C" void Test_fileFlush(oxc::c::Test *t) {
 	Test_assert(t, "flushEmptyRefused", !File_flush(&empty, 50 * MS, t->alloc, &err));
 
 	//Virtual files have nothing to flush and are refused by their own branch: the error says InvalidOperation,
-	//not the NotFound a physical stat of the same path would give.
+	// not the NotFound a physical stat of the same path would give.
 	err = Error_none();
 	Test_assert(t, "flushVirtualRefused", !File_flush(&virtualPath, 50 * MS, t->alloc, &err) &&
 		err.genericError == EGenericError_InvalidOperation
 	);
 
 	//Positive row: the call succeeds on the renamed path, so the sync follows the resolved path, not a
-	//cached type.
+	// cached type.
 	Test_assert(t, "rename", File_rename(&filePath, &renamedTo, 50 * MS, t->alloc, &t->err));
 
 	Test_assert(t, "flushRenamed", File_flush(&renamedPath, 50 * MS, t->alloc, &t->err));
