@@ -35,8 +35,8 @@
 #include <sys/uio.h>
 
 //SO_NOSIGPIPE covers the BSDs and macOS; Linux uses MSG_NOSIGNAL at the send sites instead and
-//has no such option, where the fallback defines it as 0 and _configureSocket skips the call
-//instead of issuing a setsockopt that is known to fail.
+// has no such option, where the fallback defines it as 0 and _configureSocket skips the call
+// instead of issuing a setsockopt that is known to fail.
 #ifndef SO_NOSIGPIPE
 	#define SO_NOSIGPIPE 0
 #endif
@@ -65,7 +65,7 @@ clean:
 static Bool _configureSocket(I64 fd, Error *e_rr) {
 
 	//SO_NOSIGPIPE is the fallback 0 where the platform lacks it (Linux): a setsockopt with
-	//option 0 always fails, so the call is skipped rather than issued as a known-failing syscall.
+	// option 0 always fails, so the call is skipped rather than issued as a known-failing syscall.
 #if SO_NOSIGPIPE != 0
 	const int enable = 1;
 	(void) setsockopt((int) fd, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
@@ -80,7 +80,7 @@ static sa_family_t _familyOf(const IpAddress *address) {
 }
 
 //Fills a caller-owned storage with the sockaddr for address and answers its length; NULL on an
-//invalid family so callers fail before touching the kernel.
+// invalid family so callers fail before touching the kernel.
 static struct sockaddr *_toSockaddr(const IpAddress *address, struct sockaddr_storage *storage, socklen_t *length) {
 
 	if(address->family == EAddressFamily_IPv4) {
@@ -149,8 +149,8 @@ Bool Error_isWouldBlock(const Error *err) {
 }
 
 //The API reads handle 0 as "closed", so a socket must never land on 0. With stdin closed the
-//kernel hands out 0 first; dup moves such a descriptor to the lowest free slot, which is 1 or 2
-//when those are closed too. The result is non-zero either way, so the "0 means closed" invariant holds.
+// kernel hands out 0 first; dup moves such a descriptor to the lowest free slot, which is 1 or 2
+// when those are closed too. The result is non-zero either way, so the "0 means closed" invariant holds.
 static I64 _moveUpLowFd(I64 fd) {
 
 	if(fd >= 0 && fd <= 2) {
@@ -178,7 +178,7 @@ static Bool _openSocket(I64 *fd, sa_family_t family, int type, Error *e_rr) {
 	if(family == AF_INET6) {
 
 		//v6-only on every OS: without this [::] binds dual-stack on some systems and a later
-		//0.0.0.0 bind on the same port fails there (network.h).
+		// 0.0.0.0 bind on the same port fails there (network.h).
 		const int v6Only = 1;
 		(void) setsockopt((int) opened, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only));
 	}
@@ -224,7 +224,7 @@ Bool TcpListener_create(TcpListener *listener, const IpAddress *bindAddress, U32
 		retError(clean, Error_platformError(0, errno, "TcpListener_create() bind failed"));
 
 	//A U32 backlog above INT_MAX would cast negative; the header promises the platform maximum
-	//caps it, so clamp before the cast.
+	// caps it, so clamp before the cast.
 	const int backlogCapped = backlog > (U32) INT_MAX ? INT_MAX : (int) backlog;
 
 	if(listen((int) fd, backlogCapped) < 0)
@@ -336,8 +336,8 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 		return true;
 
 	//SO_ERROR reads 0 while a connect is still in flight, so ask writability first: a socket
-	//that is not write-ready yet is still connecting. A poll cut short by a signal retries
-	//inside: letting the -1 fall through would read that 0 SO_ERROR as "connected".
+	// that is not write-ready yet is still connecting. A poll cut short by a signal retries
+	// inside: letting the -1 fall through would read that 0 SO_ERROR as "connected".
 	struct pollfd probe = { .fd = (int) socket->handle, .events = POLLOUT };
 
 	int ready = 0;
@@ -364,8 +364,8 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 	if(soError != 0) {
 
 		//A refused or reset connect: the handshake is over and the socket is dead. Mark it so a
-		//second finishConnect (or a send or receive) fails instead of reporting a connection
-		//that never happened (network.h).
+		// second finishConnect (or a send or receive) fails instead of reporting a connection
+		// that never happened (network.h).
 		socket->connecting = false;
 		socket->failed = true;
 		retError(clean, Error_platformError(1, (U64) soError, "TcpSocket_finishConnect() connect failed"));
@@ -415,8 +415,8 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *pe
 		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::peerClosed NULL"));
 
 	//dst is passed by value: its length is the capacity and never changes, so a retry after
-	//WouldBlock passes the same Buffer again. A const dst cannot be read into and a zero
-	//capacity cannot be told apart from a close, so both are refused before any syscall.
+	// WouldBlock passes the same Buffer again. A const dst cannot be read into and a zero
+	// capacity cannot be told apart from a close, so both are refused before any syscall.
 	const U64 capacity = Buffer_length(dst);
 
 	if(Buffer_isConstRef(dst))
@@ -437,7 +437,7 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *pe
 	}
 
 	//Every output is written only after the syscall succeeded, so a failure leaves the
-	//caller's receivedOut and peerClosed untouched.
+	// caller's receivedOut and peerClosed untouched.
 	*receivedOut = (U64) received;
 	*peerClosed = received == 0;
 	return true;
@@ -606,8 +606,8 @@ Bool UdpSocket_receiveFrom(
 		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::truncated NULL"));
 
 	//dst is passed by value like TcpSocket_receive: the capacity never changes, a const dst
-	//cannot be read into and zero capacity is refused before any syscall, so a retry passes the
-	//same Buffer again.
+	// cannot be read into and zero capacity is refused before any syscall, so a retry passes the
+	// same Buffer again.
 	const U64 capacity = Buffer_length(dst);
 
 	if(Buffer_isConstRef(dst))
@@ -620,8 +620,8 @@ Bool UdpSocket_receiveFrom(
 	struct sockaddr_storage storage;
 
 	//MSG_TRUNC through recvfrom reports the datagram's real length on Linux but clips to the
-	//capacity on macOS/BSD, so *truncated would never be set there; recvmsg reports the clipping
-	//in msg_flags on every platform instead.
+	// capacity on macOS/BSD, so *truncated would never be set there; recvmsg reports the clipping
+	// in msg_flags on every platform instead.
 	struct msghdr message = { .msg_name = &storage, .msg_namelen = sizeof(storage) };
 	struct iovec io = { .iov_base = dst.ptrNonConst, .iov_len = capacity };
 	message.msg_iov = &io;
@@ -636,14 +636,14 @@ Bool UdpSocket_receiveFrom(
 	}
 
 	//The sender is parsed into a local first: a failure here must leave the caller's *sender
-	//untouched.
+	// untouched.
 	IpAddress from;
 
 	if(!_fromSockaddr((struct sockaddr *) &storage, message.msg_namelen, &from, e_rr))
 		gotoIfError3(clean, false);
 
 	//Every output is written only after everything succeeded, so a failure leaves the
-	//caller's receivedOut, sender and truncated untouched.
+	// caller's receivedOut, sender and truncated untouched.
 	*receivedOut = (U64) received < capacity ? (U64) received : capacity;
 	*truncated = (message.msg_flags & MSG_TRUNC) != 0;
 	*sender = from;
@@ -782,14 +782,14 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 		retError(clean, Error_invalidState(0, "SocketPoller_poll() poller is not created"));
 
 	//The scratch buffer lives in the poller: grown when needed, and untouched when there is
-	//nothing to watch (poll accepts a null array with a zero count).
+	// nothing to watch (poll accepts a null array with a zero count).
 	if(poller->count && Buffer_length(poller->scratch) < sizeof(struct pollfd) * poller->count) {
 
 		if(poller->scratch.ptr)
 			poller->alloc->free(poller->alloc->ptr, poller->scratch);
 
 		//Null the handle before the alloc: when the alloc fails, scratch must not be left
-		//pointing at freed memory for SocketPoller_free to free a second time.
+		// pointing at freed memory for SocketPoller_free to free a second time.
 		poller->scratch = Buffer_createNull();
 
 		gotoIfError3(clean, poller->alloc->alloc(
@@ -813,9 +813,9 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 	}
 
 	//Ns to milliseconds, rounded up so a sub-millisecond timeout still waits; U64_MAX blocks
-	//forever. The division comes first so a timeout near U64_MAX cannot overflow, and the result
-	//clamps to INT_MAX so a large finite timeout stays a finite wait instead of casting to a
-	//negative value, which poll reads as "block forever".
+	// forever. The division comes first so a timeout near U64_MAX cannot overflow, and the result
+	// clamps to INT_MAX so a large finite timeout stays a finite wait instead of casting to a
+	// negative value, which poll reads as "block forever".
 	int millis = 0;
 	if(timeout == U64_MAX)
 		millis = -1;
@@ -825,8 +825,8 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 	}
 
 	//A signal can cut the wait short; a finite wait retries inside with the time left on the
-	//monotonic clock, so the total wait stays the relative timeout the caller asked for. A
-	//blocking wait has no timeout to hold and falls through to the EINTR outcome below.
+	// monotonic clock, so the total wait stays the relative timeout the caller asked for. A
+	// blocking wait has no timeout to hold and falls through to the EINTR outcome below.
 	const Ns started = Time_now();
 	const int totalMillis = millis;
 	int ready = 0;
@@ -869,9 +869,9 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 				entryEvents |= ESocketEvent_Error;
 
 			//POLLHUP alone is the far end gone: a Read waiter gets Read (the read that follows
-			//sees end of stream), anyone else gets Error. Without this an entry with revents
-			//set but no mapped event would be counted ready with ready == 0, and poll would
-			//return at once forever without the caller seeing anything flagged.
+			// sees end of stream), anyone else gets Error. Without this an entry with revents
+			// set but no mapped event would be counted ready with ready == 0, and poll would
+			// return at once forever without the caller seeing anything flagged.
 			if((revents & POLLHUP) && !entryEvents)
 				entryEvents = (poller->entries[i].requested & ESocketEvent_Read)
 					? ESocketEvent_Read : ESocketEvent_Error;

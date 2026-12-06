@@ -62,7 +62,7 @@ static void _finishConnect(Test *t, TcpSocket *socket, SocketPoller *poller, U32
 }
 
 //The address rows themselves live in the shared header (test_network_address.h); this is the
-//extern "C" entry point test_network_unix.cpp calls for them.
+// extern "C" entry point test_network_unix.cpp calls for them.
 extern "C" void Test_networkAddress(Test *t) {
 	Test_networkAddressRows(t);
 }
@@ -107,7 +107,7 @@ static void _tcpRoundTrip(Test *t, IpAddress bindAddress) {
 	_finishConnect(t, &client, &poller, clientIndex);
 
 	//The client is Read-only from here: a connected socket always reports POLLOUT, so keeping Write
-	//would make every wait below return at once.
+	// would make every wait below return at once.
 	Test_assert(t, "client read-only", SocketPoller_modify(
 		&poller, clientIndex, ESocketEvent_Read, &t->err
 	));
@@ -253,7 +253,7 @@ extern "C" void Test_networkTcp(Test *t) {
 	_tcpRoundTrip(t, v6);
 
 	//Item 5: V6ONLY. Binding [::]:P and then 0.0.0.0:P both succeed; without IPV6_V6ONLY the
-	//dual-stack bind would hold the port for both families.
+	// dual-stack bind would hold the port for both families.
 
 	Test_setModule(t, "Network/Tcp/V6ONLY");
 
@@ -291,7 +291,7 @@ extern "C" void Test_networkTcp(Test *t) {
 }
 
 //The connect half of the contract on loopback: a connect to a closed port resolves to a real
-//refusal, never a hang and never dressed up as WouldBlock.
+// refusal, never a hang and never dressed up as WouldBlock.
 
 extern "C" void Test_networkConnect(Test *t) {
 
@@ -316,7 +316,7 @@ extern "C" void Test_networkConnect(Test *t) {
 	if(Test_assert(t, "connect started", TcpSocket_connect(&socket, &closed, &err))) {
 
 		//In progress: it has to resolve to a refusal through the poll loop, and poll has to
-		//report the writability the refusal arrives with.
+		// report the writability the refusal arrives with.
 
 		SocketPoller poller = { .alloc = NULL };
 		Test_assert(t, "poller create", SocketPoller_create(&poller, 1, t->alloc, &t->err));
@@ -346,7 +346,7 @@ extern "C" void Test_networkConnect(Test *t) {
 			if(TcpSocket_finishConnect(&socket, &err)) {
 
 				//A closed port cannot complete a connect; if it ever does, something else is
-				//listening on that port and this is no longer the refusal under test.
+				// listening on that port and this is no longer the refusal under test.
 				Test_assert(t, "closed port stays closed", false);
 				refused = true;
 			}
@@ -360,11 +360,11 @@ extern "C" void Test_networkConnect(Test *t) {
 		Test_assert(t, "connect refused", refused);
 
 		//A refusal arrives as write readiness on Linux, but BSD/macOS can report a refused connect
-		//as POLLHUP/POLLERR without POLLOUT, so the readiness this row requires is Write or Error.
+		// as POLLHUP/POLLERR without POLLOUT, so the readiness this row requires is Write or Error.
 		Test_assert(t, "refusal readiness observed", sawWrite || sawError);
 
 		//Item 4: a refused connect leaves the socket marked failed: a second finishConnect, send and
-		//receive all fail, never a clean success.
+		// receive all fail, never a clean success.
 
 		err = Error_none();
 		Test_assert(t, "failed second finishConnect refused", !TcpSocket_finishConnect(&socket, &err));
@@ -388,12 +388,12 @@ extern "C" void Test_networkConnect(Test *t) {
 	}
 	else {
 		//The platform refused the connect synchronously: the same outcome arrived early, and
-		//still not a WouldBlock.
+		// still not a WouldBlock.
 		Test_assert(t, "sync refusal is not would block", !Error_isWouldBlock(&err));
 	}
 
 	//finishConnect on a handle that is not write-ready yet: a listening socket is never
-	//POLLOUT-ready, so the ready == 0 branch must answer WouldBlock; only the listener is closed.
+	// POLLOUT-ready, so the ready == 0 branch must answer WouldBlock; only the listener is closed.
 
 	{
 		TcpListener stillListener = { .handle = 0 };
@@ -629,7 +629,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	);
 
 	//Swap removal: removing the first entry moves the last one into its place, so the entry at
-	//zero is the one that moved and the middle one keeps its slot.
+	// zero is the one that moved and the middle one keeps its slot.
 
 	Test_assert(t, "remove a", SocketPoller_remove(&poller, indexA, &t->err));
 	Test_assert(t, "count after remove", poller.count == 2);
@@ -638,7 +638,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	Test_assert(t, "remove out of bounds fails", !SocketPoller_remove(&poller, 2, &err));
 
 	//Adding an already-registered handle is refused with AlreadyDefined; the poller has room,
-	//so the refusal is the already-registered check, not the capacity check.
+	// so the refusal is the already-registered check, not the capacity check.
 
 	U32 regIndex = 12345;
 	err = Error_none();
@@ -662,7 +662,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	));
 
 	//Timeout conversion: 0 returns at once; 1 ns still rounds up to a millisecond wait; a huge
-	//finite timeout on a ready socket returns at once instead of clamping to block forever.
+	// finite timeout on a ready socket returns at once instead of clamping to block forever.
 
 	U32 ready = 0;
 	Ns start = Time_now();
@@ -677,7 +677,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	Test_assert(t, "1ns timeout ready zero", ready == 0);
 
 	//Make b ready with a probe datagram and wait until it really is, so the huge-timeout poll
-	//below cannot be waiting on a socket that is not ready.
+	// below cannot be waiting on a socket that is not ready.
 
 	IpAddress bAddr = { .family = EAddressFamily_IPv4, .port = 0 };
 	Test_assert(t, "b address", UdpSocket_localAddress(&b, &bAddr, &t->err));
@@ -705,7 +705,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	Test_assert(t, "huge timeout ready one", ready == 1);
 
 	//Read-only readiness: the probe's entry at index one asked for Read only, so the readable
-	//socket reports Read and not Write, even though the UDP socket is also writable.
+	// socket reports Read and not Write, even though the UDP socket is also writable.
 
 	Test_assert(t, "read only reports read", poller.entries[1].ready & ESocketEvent_Read);
 	Test_assert(t, "read only not write", !(poller.entries[1].ready & ESocketEvent_Write));
@@ -722,13 +722,13 @@ extern "C" void Test_networkPoller(Test *t) {
 	));
 
 	//With the probe drained nothing is readable: a zero-timeout poll reports nothing and clears the Read flag that
-	//the poll above left on the probe's entry, since every poll starts from empty readiness.
+	// the poll above left on the probe's entry, since every poll starts from empty readiness.
 
 	Test_assert(t, "drained poll", SocketPoller_poll(&poller, 0, &ready, &t->err));
 	Test_assert(t, "drained ready none", ready == 0 && !poller.entries[1].ready);
 
 	//SocketPoller_create under a failing allocator: the entry alloc fails and the poller is left
-	//zeroed, so there is nothing allocated and nothing to free.
+	// zeroed, so there is nothing allocated and nothing to free.
 
 	const Allocator oom = { .ptr = (void *) alloc, .alloc = _failAlloc, .free = _failFree };
 	SocketPoller oomPoller = { .alloc = NULL };
@@ -738,7 +738,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	Test_assert(t, "create oom zeroed", oomPoller.entries == NULL && oomPoller.count == 0);
 
 	//Scratch growth under a failing allocator: a second entry forces a re-growth whose
-	//free-then-null leaves no dangling handle for the failed alloc to double-free.
+	// free-then-null leaves no dangling handle for the failed alloc to double-free.
 
 	SocketPoller growPoller = { .alloc = NULL };
 	Test_assert(t, "grow poller create", SocketPoller_create(&growPoller, 2, alloc, &t->err));
@@ -749,7 +749,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	));
 
 	//A real poll allocates the scratch for that one entry, so the failing poll below runs the
-	//free-then-null growth path rather than a first alloc from null.
+	// free-then-null growth path rather than a first alloc from null.
 	Test_assert(t, "grow prime poll", SocketPoller_poll(&growPoller, 0, &ready, &t->err));
 
 	Test_assert(t, "grow add second", SocketPoller_add(
@@ -763,13 +763,13 @@ extern "C" void Test_networkPoller(Test *t) {
 	Test_assert(t, "grow oom scratch null", growPoller.scratch.ptr == NULL);
 
 	//A mutant that skips the nulling leaves the handle dangling; clearing it before the free
-	//keeps the failed row from taking the process down with a second free.
+	// keeps the failed row from taking the process down with a second free.
 	growPoller.scratch = Buffer_createNull();
 	growPoller.alloc = alloc;
 	SocketPoller_free(&growPoller);
 
 	//A registered descriptor that is closed under the poller reports POLLNVAL as the Error flag,
-	//not readability, so the entry has to be seen as errored.
+	// not readability, so the entry has to be seen as errored.
 
 	Test_assert(t, "add a for nval", SocketPoller_add(
 		&poller, a.handle, ESocketEvent_Read, NULL, &indexA, &t->err
@@ -792,7 +792,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	//POLLHUP rows (item 2): a POLLHUP-only entry is never counted ready with ready == 0.
 
 	//A pipe whose write end is closed reports POLLHUP; registered for Read the POLLHUP-only mapping
-	//gives it Read, and it is counted.
+	// gives it Read, and it is counted.
 
 	{
 		int pipeFds[2];
@@ -824,7 +824,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	}
 
 	//The same POLLHUP for a Write-only waiter: the mapping must give it Error, never Read and
-	//never the silent ready == 0.
+	// never the silent ready == 0.
 
 	{
 		int pipeFds[2];
@@ -857,7 +857,7 @@ extern "C" void Test_networkPoller(Test *t) {
 	}
 
 	//A TCP peer closed with a byte still unread resets the connection; the reset's POLLERR must
-	//surface as the Error flag, never as ready == 0.
+	// surface as the Error flag, never as ready == 0.
 
 	{
 		const IpAddress rstAddress = IpAddress_v4(127, 0, 0, 1, 0);
@@ -931,7 +931,7 @@ extern "C" void Test_networkPoller(Test *t) {
 		TcpSocket_close(&rstServer);    //closed with the byte unread, so the kernel resets
 
 		//Wait for the reset on a fresh poller with the client Read-only: the poll really blocks until
-		//the reset makes the client readable or errored.
+		// the reset makes the client readable or errored.
 		SocketPoller rstWoPoller = { .alloc = NULL };
 		Test_assert(t, "rst wo poller create", SocketPoller_create(&rstWoPoller, 1, alloc, &t->err));
 
@@ -954,7 +954,7 @@ extern "C" void Test_networkPoller(Test *t) {
 		Test_assert(t, "rst reset seen", rstErrored);
 
 		//Re-register the client Write-only: the reset's error state persists, so the Write-only poll
-		//must still report Error, and readyCount must match the nonzero entries.
+		// must still report Error, and readyCount must match the nonzero entries.
 		Test_assert(t, "rst re-register write", SocketPoller_modify(
 			&rstWoPoller, rstWoIndex, ESocketEvent_Write, &t->err
 		));
@@ -983,7 +983,7 @@ extern "C" void Test_networkPoller(Test *t) {
 }
 
 //The error contract the header promises, on loopback only: invalidState and NullPointer answers
-//with defined outputs, idempotent close, busy port and the Write-only readiness split.
+// with defined outputs, idempotent close, busy port and the Write-only readiness split.
 
 extern "C" void Test_networkContract(Test *t) {
 
@@ -994,7 +994,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Error err = Error_none();
 
 	//Zeroed sockets answer invalidState with every output left defined; the sentinels below prove
-	//the call, not a pre-existing zero, wrote them.
+	// the call, not a pre-existing zero, wrote them.
 
 	TcpSocket zeroedTcp = { .handle = 0 };
 	TcpListener zeroedListener = { .handle = 0 };
@@ -1012,7 +1012,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "zeroed tcp send bytes zero", zeroSent == 0);
 
 	//A refused receive leaves receivedOut and peerClosed untouched (the sentinel survives), while the
-	//send above zeroes bytesSent at entry. The capacity and const refusals are further below.
+	// send above zeroes bytesSent at entry. The capacity and const refusals are further below.
 
 	err = Error_none();
 	Test_assert(t, "zeroed tcp receive refused", !TcpSocket_receive(&zeroedTcp, zeroRecv, &zeroReceived, &zeroPeer, &err));
@@ -1025,7 +1025,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "zeroed finishConnect kind", err.genericError == EGenericError_InvalidState);
 
 	//The address-query rows reset the output first, so the zeroed assertion proves the call wrote
-	//the defined any-address rather than leaving the sentinel behind.
+	// the defined any-address rather than leaving the sentinel behind.
 
 	IpAddress zeroAddr = IpAddress_v4(203, 0, 113, 9, 7);
 	err = Error_none();
@@ -1066,7 +1066,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "zeroed udp localAddress zeroed", zeroAddr.port == 0 && zeroAddr.bytes[0] == 0);
 
 	//NULL pointer arguments are refused with NullPointer, not a crash; these checks precede the
-	//handle check, so a zeroed struct is enough.
+	// handle check, so a zeroed struct is enough.
 
 	TcpListener nullListener = { .handle = 0 };
 	TcpSocket nullSocket = { .handle = 0 };
@@ -1152,7 +1152,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "poller create NULL kind", err.genericError == EGenericError_NullPointer);
 
 	//A live loopback pair for the rows that need a real connection; the non-blocking connect and
-	//accept are polled because loopback can report them in progress.
+	// accept are polled because loopback can report them in progress.
 
 	SocketPoller pairPoller = { .alloc = NULL };
 	Test_assert(t, "pair poller create", SocketPoller_create(&pairPoller, 4, alloc, &t->err));
@@ -1197,7 +1197,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "pair udp", UdpSocket_create(&datagram, &loopback, &t->err));
 
 	//The send/sendTo data checks come after the handle check, so these NULL rows need a live
-	//socket; a zeroed one would answer invalidState before it ever saw the NULL pointer.
+	// socket; a zeroed one would answer invalidState before it ever saw the NULL pointer.
 
 	err = Error_none();
 	Test_assert(t, "send NULL data refused", !TcpSocket_send(&client, NULL, &zeroSent, &err));
@@ -1212,7 +1212,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "sendTo NULL target kind", err.genericError == EGenericError_NullPointer);
 
 	//Error_isWouldBlock is false for NULL and for any non-platform error; only the three
-	//retry-after-ready errno values on a platform error are true.
+	// retry-after-ready errno values on a platform error are true.
 
 	Test_assert(t, "isWouldBlock NULL false", !Error_isWouldBlock(NULL));
 
@@ -1223,7 +1223,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "isWouldBlock non-platform false", !Error_isWouldBlock(&oomErr));
 
 	//Binding a second listener to the first's port is a platform error, not WouldBlock: the first
-	//listener is actively listening, so the kernel refuses with EADDRINUSE.
+	// listener is actively listening, so the kernel refuses with EADDRINUSE.
 
 	TcpListener busy = { .handle = 0 };
 	err = Error_none();
@@ -1232,13 +1232,13 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "busy port not would block", !Error_isWouldBlock(&err));
 
 	//An accepted socket is already connected, so finishConnect returns true at once instead of
-	//waiting for a connection that never was in progress.
+	// waiting for a connection that never was in progress.
 
 	err = Error_none();
 	Test_assert(t, "accepted finishConnect at once", TcpSocket_finishConnect(&server, &err));
 
 	//A Write-only entry of a connected socket reports Write and not Read: the socket is writable
-	//but has no incoming data, so only POLLOUT is set.
+	// but has no incoming data, so only POLLOUT is set.
 
 	SocketPoller woPoller = { .alloc = NULL };
 	Test_assert(t, "wo poller create", SocketPoller_create(&woPoller, 1, alloc, &t->err));
@@ -1257,7 +1257,7 @@ extern "C" void Test_networkContract(Test *t) {
 	SocketPoller_free(&woPoller);
 
 	//Item 1: receive keeps the Buffer's capacity, so the documented retry with the SAME Buffer
-	//value works; the server is waited on through a Read registration (a real wait).
+	// value works; the server is waited on through a Read registration (a real wait).
 
 	Test_assert(t, "item1 client read-only", SocketPoller_modify(
 		&pairPoller, clientIndex, ESocketEvent_Read, &t->err
@@ -1269,7 +1269,7 @@ extern "C" void Test_networkContract(Test *t) {
 	));
 
 	//(a) Nothing queued: the receive reports WouldBlock, then the peer sends and the SAME Buffer
-	//value receives the data with peerClosed false.
+	// value receives the data with peerClosed false.
 
 	U8 item1In[16];
 	Buffer item1Dst = Buffer_createRef(item1In, sizeof(item1In));
@@ -1314,7 +1314,7 @@ extern "C" void Test_networkContract(Test *t) {
 	);
 
 	//(b) A 4-byte send into a 16-byte dst reports receivedOut 4, and a second send is read with the
-	//same dst; the capacity is never consumed by the read.
+	// same dst; the capacity is never consumed by the read.
 
 	const C8 item1First[4] = { 'a', 'b', 'c', 'd' };
 	Buffer item1FirstBuf = Buffer_createRefConst(item1First, sizeof(item1First));
@@ -1375,7 +1375,7 @@ extern "C" void Test_networkContract(Test *t) {
 	);
 
 	//(e) The UDP equivalent: an empty receiveFrom reports WouldBlock, then the SAME Buffer value
-	//receives the peer's datagram through a fresh Read poller.
+	// receives the peer's datagram through a fresh Read poller.
 
 	UdpSocket udpSender = { .handle = 0 };
 	Test_assert(t, "udp retry sender", UdpSocket_create(&udpSender, &loopback, &t->err));
@@ -1439,7 +1439,7 @@ extern "C" void Test_networkContract(Test *t) {
 	SocketPoller_free(&udpRetryPoller);
 
 	//Partial send: the pair's buffers are shrunk with SO_SNDBUF/SO_RCVBUF and a small fill buffer is
-	//sent until WouldBlock, with the round count bounded and the asserts after the loop.
+	// sent until WouldBlock, with the round count bounded and the asserts after the loop.
 
 	I32 smallBuf = 4096;
 	setsockopt(client.handle, SOL_SOCKET, SO_SNDBUF, &smallBuf, sizeof(smallBuf));
@@ -1468,7 +1468,7 @@ extern "C" void Test_networkContract(Test *t) {
 	Test_assert(t, "fill bounded", totalSent < (U64) 4096 * sizeof(fillData));
 
 	//Close is idempotent per network.h: closing an open socket, then closing it again, is safe and
-	//leaves the handle at zero for every socket type.
+	// leaves the handle at zero for every socket type.
 
 	TcpListener_close(&listener);
 	TcpListener_close(&listener);

@@ -73,7 +73,7 @@ namespace oxc { namespace c {
 	}
 
 	//The address rows. Every platform runs these: parse and toString are generic now, so the same
-	//oracle pins them on unix, windows and web alike.
+	// oracle pins them on unix, windows and web alike.
 	static void Test_networkAddressRows(c::Test *t) {
 
 		Test_setModule(t, "Network/Address");
@@ -113,7 +113,7 @@ namespace oxc { namespace c {
 		PARSE_REFUSED("reject port overflow", "1.2.3.4:65536");
 
 		//A bare IPv6 with a port always hits the "needs brackets" branch, whether it is zone-less,
-		//unbracketed or zoned; one row pins that branch.
+		// unbracketed or zoned; one row pins that branch.
 		PARSE_REFUSED("reject bare v6", "::1:80");
 
 		PARSE_REFUSED("reject unterminated bracket", "[::1:80");
@@ -121,7 +121,7 @@ namespace oxc { namespace c {
 		PARSE_REFUSED("reject empty", "");
 
 		//Zone forms that are not a bare v6: a non-numeric zone, an empty zone and a scope id that
-		//overflows U32 are all refused, as is a bracketed or zoned IPv4.
+		// overflows U32 are all refused, as is a bracketed or zoned IPv4.
 		PARSE_REFUSED("reject non-numeric zone", "[fe80::1%eth0]:9");
 		PARSE_REFUSED("reject empty zone", "[fe80::1%]:9");
 		PARSE_REFUSED("reject scope overflow", "[fe80::1%4294967296]:9");
@@ -148,7 +148,7 @@ namespace oxc { namespace c {
 		PARSE_REFUSED("reject non-numeric port", "1.2.3.4:http");
 
 		//An embedded NUL in the host text must be refused: the parser reads the whole sized string,
-		//not just up to the first NUL, so "[::1\0junk]:80" cannot smuggle a valid address past it.
+		// not just up to the first NUL, so "[::1\0junk]:80" cannot smuggle a valid address past it.
 		{
 			const c::C8 nulHost[] = { '[', ':', ':', '1', '\0', 'j', 'u', 'n', 'k', ']', ':', '8', '0' };
 			err = c::Error_none();
@@ -181,7 +181,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "toString v6", c::IpAddress_toString(&v6, alloc, &text, &t->err));
 
 		//The exact text: the printer compresses the zero run, and a round trip alone would not notice
-		//a printer that drops the compression, so the compressed form is asserted by name.
+		// a printer that drops the compression, so the compressed form is asserted by name.
 		Test_assert(t, "v6 compressed text",
 			c::CharString_equalsCString(&text, "[::1]:9000", c::EStringCase_Sensitive)
 		);
@@ -191,7 +191,7 @@ namespace oxc { namespace c {
 		c::CharString_free(&text, alloc);
 
 		//IPv6 with a port is bracketed (docs/network.md); the bare zoned form would split its port
-		//at the wrong colon, so the bracketed form is the one that parses.
+		// at the wrong colon, so the bracketed form is the one that parses.
 
 		Test_assert(t, "bracketed zoned v6 with port",
 			c::IpAddress_parse(c::CharString_createRefCStrConst("[fe80::1%2]:9"), &back, &t->err)
@@ -218,7 +218,7 @@ namespace oxc { namespace c {
 		c::CharString_free(&scopedText, alloc);
 
 		//Accepted boundary values: the largest numeric scope id, the largest valid port next to the
-		//refused 65536 above, and port 0, which the parser accepts.
+		// refused 65536 above, and port 0, which the parser accepts.
 
 		Test_assert(t, "parse max scope", c::IpAddress_parse(
 			c::CharString_createRefCStrConst("[fe80::1%4294967295]:9"), &address, &t->err
@@ -239,7 +239,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "port 0", address.port == 0);
 
 		//A NULL e_rr must be tolerated on the success path: the call still reports success and the
-		//result is still written.
+		// result is still written.
 
 		Test_assert(t, "parse NULL e_rr", c::IpAddress_parse(
 			c::CharString_createRefCStrConst("127.0.0.1:4242"), &address, NULL
@@ -261,7 +261,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "parse NULL address kind", err.genericError == c::EGenericError_NullPointer);
 
 		//toString under a failing allocator: the first string alloc fails and the result is left
-		//null, so there is nothing allocated and nothing to free.
+		// null, so there is nothing allocated and nothing to free.
 
 		const c::Allocator oom = { .ptr = (void *) alloc, .alloc = _failAlloc, .free = _failFree };
 		c::CharString oomText = c::CharString_createNull();

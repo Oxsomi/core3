@@ -29,7 +29,7 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 
 	//Every entry point answers Error_unsupportedOperation, never a would-block, and every out param
-	//is zeroed before the failure.
+	// is zeroed before the failure.
 
 	static void Test_networkStubContract(c::Test *t, const C8 *moduleName) {
 
@@ -44,7 +44,7 @@ namespace oxc { namespace c {
 		c::IpAddress address = {};
 
 		//Error_isWouldBlock is false for a NULL error and a plain parameter error: nothing the stub
-		//produces is a retryable would-block.
+		// produces is a retryable would-block.
 		Test_assert(t, "wouldblock NULL false", !c::Error_isWouldBlock(NULL));
 
 		err = c::Error_invalidParameter(0, 0, "test");
@@ -111,7 +111,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "socket close idempotent", socket.handle == 0);
 
 		//The UDP family: create refuses with a zeroed handle, sendTo refuses, receiveFrom zeroes
-		//received, truncated and the sender before failing, and closing is idempotent.
+		// received, truncated and the sender before failing, and closing is idempotent.
 		c::UdpSocket udp = {};
 
 		err = c::Error_none();
@@ -146,7 +146,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "udp close idempotent", udp.handle == 0);
 
 		//The poller family: create refuses (with the alloc stored), add, modify, remove and poll all
-		//refuse with their out params zeroed, and free is idempotent.
+		// refuse with their out params zeroed, and free is idempotent.
 		c::SocketPoller poller = {};
 		c::U32 index = 7;
 		c::U32 readyCount = 7;
@@ -157,7 +157,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "poller create stores alloc", poller.alloc == alloc && poller.count == 0 && poller.entries == NULL);
 
 		//The pinned difference from the unix implementation: capacity 0 and a NULL allocator are not
-		//refused here, they just reach the unsupported answer instead of an invalid-parameter one.
+		// refused here, they just reach the unsupported answer instead of an invalid-parameter one.
 		err = c::Error_none();
 		Test_assert(t, "poller create capacity 0 unsupported", !c::SocketPoller_create(&poller, 0, alloc, &err));
 		Test_assert(t, "poller create capacity 0 not invalid", err.genericError == c::EGenericError_UnsupportedOperation);

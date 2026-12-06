@@ -26,7 +26,7 @@
 #include "types/container/string.hpp"
 
 //Pre-include system headers used by the C headers below at global scope; see file.hpp for why
-//<atomic> is here and lock.hpp for <intrin0.h>.
+// <atomic> is here and lock.hpp for <intrin0.h>.
 
 #include <atomic>
 #include <stdalign.h>
@@ -63,7 +63,7 @@ namespace oxc {
 		}
 
 		//True when err is the "not now" outcome of a non-blocking call, so callers can retry
-		//without knowing platform error numbers.
+		// without knowing platform error numbers.
 
 		[[nodiscard]] inline c::Bool isWouldBlock(const c::Error *err) noexcept { return c::Error_isWouldBlock(err); }
 
@@ -111,7 +111,7 @@ namespace oxc {
 
 			//The next connection into socket, or a WouldBlock error when none is pending.
 			//socket is an owning net::Tcp wrapper: any socket it owns is closed first, so
-			//accepting into the same wrapper twice replaces instead of leaking.
+			// accepting into the same wrapper twice replaces instead of leaking.
 
 			[[nodiscard]] c::Bool accept(Tcp *socket, c::Error *e_rr) noexcept;
 
@@ -148,8 +148,8 @@ namespace oxc {
 			}
 
 			//Start a connection without waiting: true means connected or in progress (confirm with
-			//finishConnect after the socket turns writable). An owned socket from an earlier
-			//connect is closed first.
+			// finishConnect after the socket turns writable). An owned socket from an earlier
+			// connect is closed first.
 
 			[[nodiscard]] c::Bool connect(const c::IpAddress *address, c::Error *e_rr) noexcept {
 				c::TcpSocket_close(&_socket);
@@ -169,8 +169,8 @@ namespace oxc {
 			}
 
 			//Read into dst, which is passed by value: its length is the capacity and never
-			//changes, so a retry passes the same Buffer again. Zero bytes with *peerClosed set
-			//is the orderly close of the far end.
+			// changes, so a retry passes the same Buffer again. Zero bytes with *peerClosed set
+			// is the orderly close of the far end.
 
 			[[nodiscard]] c::Bool receive(
 				c::Buffer dst, c::U64 *receivedOut, c::Bool *peerClosed, c::Error *e_rr
@@ -239,7 +239,7 @@ namespace oxc {
 			}
 
 			//One whole datagram in, dst passed by value like Tcp::receive; a datagram larger than
-			//the capacity is truncated by the platform and reported through *truncated.
+			// the capacity is truncated by the platform and reported through *truncated.
 
 			[[nodiscard]] c::Bool receiveFrom(
 				c::Buffer dst, c::U64 *receivedOut, c::IpAddress *sender, c::Bool *truncated, c::Error *e_rr
@@ -301,14 +301,14 @@ namespace oxc {
 			}
 
 			//Swap removal: the entry that moved into index gets renumbered, so callers must not
-			//keep stale indices.
+			// keep stale indices.
 
 			[[nodiscard]] c::Bool remove(c::U32 index, c::Error *e_rr) noexcept {
 				return c::SocketPoller_remove(&_poller, index, e_rr);
 			}
 
 			//Wait up to timeout (Ns relative, 0 checks, U64_MAX blocks); *readyCount answers how
-			//many entries turned ready, 0 being the timeout and not an error.
+			// many entries turned ready, 0 being the timeout and not an error.
 
 			[[nodiscard]] c::Bool poll(c::Ns timeout, c::U32 *readyCount, c::Error *e_rr) noexcept {
 				return c::SocketPoller_poll(&_poller, timeout, readyCount, e_rr);
