@@ -19,50 +19,50 @@
 */
 
 //types/container/test/test_types_container_string_mut_replace_transform.cpp
-//
-//Direct tests for CharString_replace, CharString_replaceAll, CharString_transform, CharString_toLower,
-//CharString_toUpper and the inline CharString_formatPath normalizer. The all byte row computes its expected
-//map in C, the multi-byte rows lay their bytes by hand from the Unicode data.
+//Replace/replaceAll/transform/toLower/toUpper/formatPath rows main suites lack; basic and UTF-8 transform rows live in main.
 
 #include "types/container/string.hpp"
 
-//The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
-//which already pulled the C string headers into oxc::c). Its declarations then live in oxc::c with C
-//linkage, matching the C-compiled framework, and share the oxc::c::Allocator / Error types, so t->alloc
-//is already an oxc::c::Allocator* (no cast, no shim).
+//The C test framework is declared inside oxc::c with C linkage, matching the C-compiled framework.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 
-	//A failing allocator that refuses every allocation with OutOfMemory, so the rebuild path of
-	//CharString_transform reports its allocation failure branch instead of it being assumed. The free side
-	//delegates to the tracked test allocator, which the Allocator contract requires.
+	//A failing allocator that refuses every allocation with OutOfMemory, so CharString_transform reports
+	//its allocation failure branch instead of it being assumed; the free side delegates to the tracked allocator.
 
 	struct TransformFailAllocator {
 		const Allocator *alloc;
 		U64 calls;
 	};
 
-	static Bool TransformFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+	//The Allocator function pointers come from a C header, so the two callbacks get C language linkage:
+	//-fsanitize=function reads a C++ function type as a call through an incorrect function type.
 
-		Bool s_uccess = true;
-		TransformFailAllocator *state = (TransformFailAllocator*) allocator;
+	extern "C" {
 
-		(void) length;
-		(void) output;
+		static Bool TransformFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
-		++state->calls;
-		retError(clean, Error_outOfMemory(0, "TransformFail_alloc() injected an allocation failure"));
+			Bool s_uccess = true;
+			TransformFailAllocator *state = (TransformFailAllocator*) allocator;
+
+			(void) length;
+			(void) output;
+
+			++state->calls;
+			retError(clean, Error_outOfMemory(0, "TransformFail_alloc() injected an allocation failure"));
 
 clean:
-		return s_uccess;
-	}
+			return s_uccess;
+		}
 
-	static void TransformFail_free(void *allocator, Buffer buffer) {
+		static void TransformFail_free(void *allocator, Buffer buffer) {
 
-		TransformFailAllocator *state = (TransformFailAllocator*) allocator;
+			TransformFailAllocator *state = (TransformFailAllocator*) allocator;
 
-		state->alloc->free(state->alloc->ptr, buffer);
+			state->alloc->free(state->alloc->ptr, buffer);
+		}
+
 	}
 
 	//Creates a managed heap copy of a NUL terminated string through the tracked test allocator, so every
@@ -72,9 +72,8 @@ clean:
 		return CharString_createCopy(CharString_createRefCStrConst(str), t->alloc, out, &t->err);
 	}
 
-	//The transform folds ASCII only: every byte 0x80 and up is a one byte run that is invalid UTF-8 on its
-	//own and passes through, so the expected map over 0..255 is the ASCII case flip and nothing else. The
-	//loop counts the bytes that differ from that rule and asserts once after it; no generated tables.
+	//The transform folds ASCII only: every byte 0x80 and up passes through, so the expected map over 0..255
+	//is the ASCII case flip; the loop counts the bytes that differ from it and asserts once after the loop.
 
 	static void Test_transformAllBytes(Test *t) {
 
@@ -114,101 +113,6 @@ clean:
 
 		Test_assert(t, "toUpper folds only ASCII a-z over all bytes", !upperBad);
 		Test_assert(t, "toUpper leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
-	}
-
-	//Valid multi-byte UTF-8 through CharString_transform, one row group per path: a same-length mapping in
-	//place, a shrinking and a growing mapping that succeed through the tracked allocator, EStringTransform_None
-	//as a no-op, a length-changing mapping on a ref, and valid UTF-8 mixed with a stray invalid byte.
-
-	static void Test_transformUtf8(Test *t) {
-
-		CharString s = CharString_createNull();
-
-		//a. Same-length mapping in place: e-acute up to E-acute and back down again, on a heap copy
-
-		Test_assert(t, "utf8 setup same length copy", Test_mutableCopy(t, "\xC3\xA9", &s));
-		Test_assert(t, "utf8 toUpper same length succeeds", CharString_toUpper(&s, t->alloc, &t->err));
-		Test_assert(t, "utf8 toUpper same length produced E-acute", CharString_equalsCStringSensitive(&s, "\xC3\x89"));
-		Test_assert(t, "utf8 toUpper same length keeps length 2", CharString_length(s) == 2);
-		Test_assert(t, "utf8 toUpper same length leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		Test_assert(t, "utf8 toLower same length succeeds", CharString_toLower(&s, t->alloc, &t->err));
-		Test_assert(t, "utf8 toLower same length produced e-acute", CharString_equalsCStringSensitive(&s, "\xC3\xA9"));
-		Test_assert(t, "utf8 toLower same length leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
-
-		//b. Shrinking mapping through the allocator: U+212A KELVIN SIGN, three bytes, lowers to 'k', one
-		//byte, so the string is rebuilt; the suite's end of run leak check is what sees the old buffer freed
-
-		Test_assert(t, "utf8 setup shrink copy", Test_mutableCopy(t, "\xE2\x84\xAA", &s));
-		Test_assert(t, "utf8 toLower shrink succeeds", CharString_toLower(&s, t->alloc, &t->err));
-		Test_assert(t, "utf8 toLower shrink produced k", CharString_equalsCStringSensitive(&s, "k"));
-		Test_assert(t, "utf8 toLower shrink has length 1", CharString_length(s) == 1);
-		Test_assert(t, "utf8 toLower shrink leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
-
-		//c. Growing mapping through the allocator: U+023A, two bytes, lowers to U+2C65, three bytes, the same
-		//pair the failing allocator row drives into OutOfMemory, here with the real tracked allocator
-
-		Test_assert(t, "utf8 setup grow copy", Test_mutableCopy(t, "\xC8\xBA", &s));
-		Test_assert(t, "utf8 toLower grow succeeds", CharString_toLower(&s, t->alloc, &t->err));
-		Test_assert(t, "utf8 toLower grow produced U+2C65", CharString_equalsCStringSensitive(&s, "\xE2\xB1\xA5"));
-		Test_assert(t, "utf8 toLower grow has length 3", CharString_length(s) == 3);
-		Test_assert(t, "utf8 toLower grow leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
-
-		//d. EStringTransform_None leaves a mixed ASCII/UTF-8 string alone, and a const ref is refused
-		//before the None check runs, so the refusal kind is pinned here too
-
-		Test_assert(t, "utf8 setup none copy", Test_mutableCopy(t, "a\xC3\xA9Z", &s));
-		Test_assert(t, "utf8 transform None succeeds", CharString_transform(&s, EStringTransform_None, t->alloc, &t->err));
-		Test_assert(t, "utf8 transform None leaves the string alone", CharString_equalsCStringSensitive(&s, "a\xC3\xA9Z"));
-		Test_assert(t, "utf8 transform None leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
-
-		CharString constRef = CharString_createRefCStrConst("a\xC3\xA9");
-		Error err = Error_none();
-
-		Test_assert(t, "utf8 None on a const ref is refused",
-			!CharString_transform(&constRef, EStringTransform_None, t->alloc, &err)
-		);
-
-		Test_assert(t, "utf8 None on a const ref reports ConstData", err.genericError == EGenericError_ConstData);
-		Test_assert(t, "utf8 None on a const ref leaves it alone", CharString_equalsCStringSensitive(&constRef, "a\xC3\xA9"));
-
-		//e. A length-changing mapping on a ref is refused: a ref cannot be rebuilt, so the string stays
-		//untouched and the error says InvalidOperation
-
-		C8 growBuf[] = "\xC8\xBA";
-		CharString growRef = CharString_createRefSized(growBuf, 2, true);
-		Error growErr = Error_none();
-
-		Test_assert(t, "utf8 grow on a ref is refused", !CharString_toLower(&growRef, t->alloc, &growErr));
-		Test_assert(t, "utf8 grow on a ref reports InvalidOperation",
-			growErr.genericError == EGenericError_InvalidOperation
-		);
-
-		Test_assert(t, "utf8 grow on a ref leaves the bytes alone", (U8) growBuf[0] == 0xC8 && (U8) growBuf[1] == 0xBA);
-		Test_assert(t, "utf8 grow on a ref keeps length 2", CharString_length(growRef) == 2);
-
-		CharString_free(&growRef, t->alloc);
-
-		//f. Valid UTF-8 mixed with a stray invalid byte: the invalid byte passes through untouched
-
-		Test_assert(t, "utf8 setup stray invalid byte copy", Test_mutableCopy(t, "A\xFF" "b\xC3\xA9", &s));
-		Test_assert(t, "utf8 toLower with a stray invalid byte succeeds", CharString_toLower(&s, t->alloc, &t->err));
-		Test_assert(t, "utf8 stray invalid byte passed through and folded",
-			CharString_equalsCStringSensitive(&s, "a\xFF" "b\xC3\xA9")
-		);
-
-		Test_assert(t, "utf8 stray invalid byte keeps length 5", CharString_length(s) == 5);
-		Test_assert(t, "utf8 stray invalid byte leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
 
 		CharString_free(&s, t->alloc);
 	}
@@ -265,9 +169,8 @@ clean:
 		Test_assert(t, "toLower on a NULL string is refused with a NULL Error too", !CharString_toLower(NULL, t->alloc, NULL));
 	}
 
-	//U+023A (0xC8 0xBA) folds to a code point that needs three bytes, so toLower has to rebuild the string
-	//through the allocator. With the failing allocator that rebuild must report OutOfMemory and leave the
-	//string unchanged.
+	//U+023A (0xC8 0xBA) folds to a code point that needs three bytes, so toLower rebuilds through the
+	//allocator; with the failing allocator that rebuild must report OutOfMemory and leave the string unchanged.
 
 	static void Test_transformRebuildFailure(Test *t) {
 
@@ -290,180 +193,74 @@ clean:
 		CharString_free(&s, t->alloc);
 	}
 
-	//CharString_replace swaps the first or last matching byte inside the [off, off + len) window and reports
-	//success even when there is nothing to swap. Unlike CharString_replaceAll it never refuses an out of range
-	//window; the window and the case flag come from the struct. The two insensitive flags fold a single C8
-	//identically (C8_caseVariants is ASCII only for both), so one insensitive row covers the family. Each row
-	//builds its own replace struct because the fields differ per row.
+	//One ReplaceRow per replace call: source, window, case flag, the two bytes, first or last match, expected outcome.
+	//CharString_replace swaps the byte in the window and reports success even with nothing to swap; it never refuses a window.
+
+	struct ReplaceRow {
+		const C8 *desc;
+		const C8 *source;
+		const C8 *expected;
+		U64 off;
+		U64 len;
+		EStringCase caseSensitive;
+		C8 from;
+		C8 to;
+		Bool isFirst;
+		Bool expectOk;
+	};
+
+	static const ReplaceRow replaceRows[] = {
+		{ "replace of an absent byte", "banana", "banana", 0, 0, EStringCase_Sensitive, 'z', 'x', true, true },
+		{ "replace inside a window", "banana", "banxna", 3, 0, EStringCase_Sensitive, 'a', 'x', true, true },
+		{ "replace inside a short window", "banana", "bxnana", 0, 2, EStringCase_Sensitive, 'a', 'x', false, true },
+		{ "replace at the exact limit", "banana", "bananx", 5, 1, EStringCase_Sensitive, 'a', 'x', true, true },
+		{ "replace one past the limit", "banana", "banana", 5, 2, EStringCase_Sensitive, 'a', 'x', true, true },
+		{ "replace with the same byte", "banana", "banana", 0, 0, EStringCase_Sensitive, 'a', 'a', true, true },
+		{ "sensitive replace", "bAnana", "bAnxna", 0, 0, EStringCase_Sensitive, 'a', 'x', true, true },
+		{ "insensitive replace", "bAnana", "bxnana", 0, 0, EStringCase_Insensitive, 'a', 'x', true, true },
+		{ "insensitive replace of the last match", "bananA", "bananx", 0, 0, EStringCase_Insensitive, 'a', 'x', false, true },
+		{ "replace past the end", "banana", "banana", 10, 0, EStringCase_Sensitive, 'a', 'x', true, true },
+	};
+
+	static const ReplaceRow replaceAllRows[] = {
+		{ "replaceAll exact fit", "aaa", "axx", 1, 2, EStringCase_Sensitive, 'a', 'x', true, true },
+		{ "replaceAll offset at end", "aaa", "aaa", 3, 0, EStringCase_Sensitive, 'a', 'x', true, false },
+		{ "replaceAll swap in one pass", "ab", "bb", 0, 0, EStringCase_Sensitive, 'a', 'b', true, true },
+	};
+
+	//The runner checks the NUL at ptr[length] once for every row instead of every row repeating it: a one-byte
+	//write has to leave the NUL in place, not just the length flag.
+
+	static void runReplaceRows(Test *t, const ReplaceRow *rows, U64 count, Bool isAll) {
+
+		for (U64 r = 0; r < count; ++r) {
+
+			const ReplaceRow *row = &rows[r];
+			CharString s = CharString_createNull();
+			CharStringReplaceErase replace = { .s = &s, .caseSensitive = row->caseSensitive, .off = row->off, .len = row->len };
+
+			Test_assert(t, row->desc, Test_mutableCopy(t, row->source, &s));
+
+			Bool ok;
+
+			if (isAll)
+				ok = CharString_replaceAll(&replace, row->from, row->to);
+			else
+				ok = CharString_replace(&replace, row->from, row->to, row->isFirst);
+
+			Test_assert(t, row->desc, ok == row->expectOk);
+			Test_assert(t, row->desc, CharString_equalsCStringSensitive(&s, row->expected));
+			Test_assert(t, row->desc, s.ptr[CharString_length(s)] == '\0');
+
+			CharString_free(&s, t->alloc);
+		}
+	}
 
 	static void Test_replace(Test *t) {
 
-		CharString s = CharString_createNull();
+		runReplaceRows(t, replaceRows, sizeof(replaceRows) / sizeof(replaceRows[0]), false);
+
 		CharString constRef = CharString_createRefCStrConst("ABC");
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup first replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace first reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "replace first produced bxnana", CharString_equalsCStringSensitive(&s, "bxnana"));
-			Test_assert(t, "replace first leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup last replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace last reports success", CharString_replace(&replace, 'a', 'x', false));
-			Test_assert(t, "replace last produced bananx", CharString_equalsCStringSensitive(&s, "bananx"));
-			Test_assert(t, "replace last leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup start replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace at the start reports success", CharString_replace(&replace, 'b', 'x', true));
-			Test_assert(t, "replace at the start produced xanana", CharString_equalsCStringSensitive(&s, "xanana"));
-			Test_assert(t, "replace at the start leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup unique end replace copy", Test_mutableCopy(t, "bcdefa", &s));
-			Test_assert(t, "replace unique at the end reports success", CharString_replace(&replace, 'a', 'x', false));
-			Test_assert(t, "replace unique at the end produced bcdefx", CharString_equalsCStringSensitive(&s, "bcdefx"));
-			Test_assert(t, "replace unique at the end leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup absent replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace of an absent byte reports success", CharString_replace(&replace, 'z', 'x', true));
-			Test_assert(t, "replace of an absent byte leaves the string alone",
-				CharString_equalsCStringSensitive(&s, "banana")
-			);
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 3 };
-
-			Test_assert(t, "setup window replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace inside a window reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "replace inside a window produced banxna", CharString_equalsCStringSensitive(&s, "banxna"));
-			Test_assert(t, "replace inside a window leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .len = 2 };
-
-			Test_assert(t, "setup short window replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace inside a short window reports success", CharString_replace(&replace, 'a', 'x', false));
-			Test_assert(t, "replace inside a short window produced bxnana", CharString_equalsCStringSensitive(&s, "bxnana"));
-			Test_assert(t, "replace inside a short window leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 5, .len = 1 };
-
-			Test_assert(t, "setup exact limit replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace at the exact limit reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "replace at the exact limit produced bananx", CharString_equalsCStringSensitive(&s, "bananx"));
-			Test_assert(t, "replace at the exact limit leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 5, .len = 2 };
-
-			Test_assert(t, "setup past limit replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace one past the limit reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "replace one past the limit leaves the string alone",
-				CharString_equalsCStringSensitive(&s, "banana")
-			);
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup same byte replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace with the same byte reports success", CharString_replace(&replace, 'a', 'a', true));
-			Test_assert(t, "replace with the same byte leaves the string alone",
-				CharString_equalsCStringSensitive(&s, "banana")
-			);
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup sensitive replace copy", Test_mutableCopy(t, "bAnana", &s));
-			Test_assert(t, "sensitive replace reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "sensitive replace produced bAnxna", CharString_equalsCStringSensitive(&s, "bAnxna"));
-			Test_assert(t, "sensitive replace leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Insensitive };
-
-			Test_assert(t, "setup insensitive replace copy", Test_mutableCopy(t, "bAnana", &s));
-			Test_assert(t, "insensitive replace reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "insensitive replace produced bxnana", CharString_equalsCStringSensitive(&s, "bxnana"));
-			Test_assert(t, "insensitive replace leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Insensitive };
-
-			Test_assert(t, "setup insensitive last replace copy", Test_mutableCopy(t, "bananA", &s));
-			Test_assert(t, "insensitive replace of the last match reports success",
-				CharString_replace(&replace, 'a', 'x', false)
-			);
-
-			Test_assert(t, "insensitive replace of the last match produced bananx",
-				CharString_equalsCStringSensitive(&s, "bananx")
-			);
-
-			Test_assert(t, "insensitive replace of the last match leaves a NUL at ptr[length]",
-				s.ptr[CharString_length(s)] == '\0'
-			);
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 10 };
-
-			Test_assert(t, "setup past end replace copy", Test_mutableCopy(t, "banana", &s));
-			Test_assert(t, "replace past the end reports success", CharString_replace(&replace, 'a', 'x', true));
-			Test_assert(t, "replace past the end leaves the string alone", CharString_equalsCStringSensitive(&s, "banana"));
-
-			CharString_free(&s, t->alloc);
-		}
 
 		Test_assert(t, "replace with a NULL struct reports failure", !CharString_replace(NULL, 'a', 'x', true));
 
@@ -481,85 +278,12 @@ clean:
 		}
 	}
 
-	//CharString_replaceAll swaps every matching byte inside the [off, off + len) window in a single pass. It
-	//refuses a NULL struct, a NULL string, a const ref, an offset at or past the end, and a window that runs
-	//past the end; an empty window length means up to the end. The two insensitive flags fold a single C8
-	//identically (C8_caseVariants is ASCII only for both), so one insensitive row covers the family.
+	//One ReplaceRow per replaceAll call: window, case flag, the two bytes, expected outcome.
+	//CharString_replaceAll swaps every matching byte in the window in one pass; refuses NULL, const ref and past-end windows.
 
 	static void Test_replaceAll(Test *t) {
 
-		CharString s = CharString_createNull();
-		CharString empty = CharString_createNull();
-		CharString constRef = CharString_createRefCStrConst("ABC");
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup replaceAll copy", Test_mutableCopy(t, "aaa", &s));
-			Test_assert(t, "replaceAll reports success", CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll produced xxx", CharString_equalsCStringSensitive(&s, "xxx"));
-			Test_assert(t, "replaceAll leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 1, .len = 1 };
-
-			Test_assert(t, "setup window replaceAll copy", Test_mutableCopy(t, "aaa", &s));
-			Test_assert(t, "replaceAll inside a window reports success", CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll inside a window produced axa", CharString_equalsCStringSensitive(&s, "axa"));
-			Test_assert(t, "replaceAll inside a window leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 1, .len = 2 };
-
-			Test_assert(t, "setup exact fit replaceAll copy", Test_mutableCopy(t, "aaa", &s));
-			Test_assert(t, "replaceAll exact fit reports success", CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll exact fit produced axx", CharString_equalsCStringSensitive(&s, "axx"));
-			Test_assert(t, "replaceAll exact fit leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 1, .len = 3 };
-
-			Test_assert(t, "setup limit plus one replaceAll copy", Test_mutableCopy(t, "aaa", &s));
-			Test_assert(t, "replaceAll past the end reports failure", !CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll past the end leaves it alone", CharString_equalsCStringSensitive(&s, "aaa"));
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive, .off = 3 };
-
-			Test_assert(t, "setup offset at end replaceAll copy", Test_mutableCopy(t, "aaa", &s));
-			Test_assert(t, "replaceAll offset at end reports failure", !CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll offset at end leaves it alone", CharString_equalsCStringSensitive(&s, "aaa"));
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup swap replaceAll copy", Test_mutableCopy(t, "ab", &s));
-			Test_assert(t, "replaceAll swap in one pass reports success", CharString_replaceAll(&replace, 'a', 'b'));
-			Test_assert(t, "replaceAll swap in one pass produced bb", CharString_equalsCStringSensitive(&s, "bb"));
-			Test_assert(t, "replaceAll swap leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &empty, .caseSensitive = EStringCase_Sensitive };
-			Test_assert(t, "replaceAll on an empty string reports failure", !CharString_replaceAll(&replace, 'a', 'x'));
-		}
+		runReplaceRows(t, replaceAllRows, sizeof(replaceAllRows) / sizeof(replaceAllRows[0]), true);
 
 		Test_assert(t, "replaceAll with a NULL struct reports failure", !CharString_replaceAll(NULL, 'a', 'x'));
 
@@ -567,51 +291,15 @@ clean:
 			CharStringReplaceErase replace = { .s = NULL, .caseSensitive = EStringCase_Sensitive };
 			Test_assert(t, "replaceAll with a NULL string reports failure", !CharString_replaceAll(&replace, 'a', 'x'));
 		}
-
-		{
-			CharStringReplaceErase replace = { .s = &constRef, .caseSensitive = EStringCase_Sensitive };
-			Test_assert(t, "replaceAll on a const ref reports failure", !CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "replaceAll on a const ref leaves it alone", CharString_equalsCStringSensitive(&constRef, "ABC"));
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Insensitive };
-
-			Test_assert(t, "setup insensitive replaceAll copy", Test_mutableCopy(t, "aAa", &s));
-			Test_assert(t, "insensitive replaceAll reports success", CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "insensitive replaceAll produced xxx", CharString_equalsCStringSensitive(&s, "xxx"));
-			Test_assert(t, "insensitive replaceAll leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
-
-		{
-			CharStringReplaceErase replace = { .s = &s, .caseSensitive = EStringCase_Sensitive };
-
-			Test_assert(t, "setup sensitive replaceAll copy", Test_mutableCopy(t, "aAa", &s));
-			Test_assert(t, "sensitive replaceAll reports success", CharString_replaceAll(&replace, 'a', 'x'));
-			Test_assert(t, "sensitive replaceAll produced xAx", CharString_equalsCStringSensitive(&s, "xAx"));
-			Test_assert(t, "sensitive replaceAll leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-			CharString_free(&s, t->alloc);
-		}
 	}
 
-	//CharString_formatPath is the inline normalizer that turns every backslash into a forward slash. It is a
-	//CharString_replaceAll over the whole string, so it refuses a const ref and leaves a string with no
-	//backslash untouched.
+	//CharString_formatPath turns every backslash into a forward slash through a whole-string replaceAll: it
+	//refuses a const ref and leaves a string with no backslash untouched.
 
 	static void Test_formatPath(Test *t) {
 
 		CharString s = CharString_createNull();
 		CharString constRef = CharString_createRefCStrConst("ABC");
-
-		Test_assert(t, "setup formatPath copy", Test_mutableCopy(t, "a\\b\\c", &s));
-		Test_assert(t, "formatPath reports success", CharString_formatPath(&s));
-		Test_assert(t, "formatPath produced a/b/c", CharString_equalsCStringSensitive(&s, "a/b/c"));
-		Test_assert(t, "formatPath leaves a NUL at ptr[length]", s.ptr[CharString_length(s)] == '\0');
-
-		CharString_free(&s, t->alloc);
 
 		Test_assert(t, "setup no backslash copy", Test_mutableCopy(t, "abc", &s));
 		Test_assert(t, "formatPath without backslash reports success", CharString_formatPath(&s));
@@ -625,19 +313,18 @@ clean:
 
 }}
 
-//The container suite entry point: sets the module once and runs the seven sections in order.
+using namespace oxc::c;
 
-extern "C" void Test_stringMutReplaceTransform(oxc::c::Test *t) {
+//The container suite entry point: sets the module once and runs the six sections in order.
 
-	using namespace oxc;
+extern "C" void Test_stringMutReplaceTransform(Test *t) {
 
 	Test_setModule(t, "CharString replace transform");
 
-	c::Test_transformAllBytes(t);
-	c::Test_transformUtf8(t);
-	c::Test_transformEmptyAndNull(t);
-	c::Test_transformRebuildFailure(t);
-	c::Test_replace(t);
-	c::Test_replaceAll(t);
-	c::Test_formatPath(t);
+	Test_transformAllBytes(t);
+	Test_transformEmptyAndNull(t);
+	Test_transformRebuildFailure(t);
+	Test_replace(t);
+	Test_replaceAll(t);
+	Test_formatPath(t);
 }
