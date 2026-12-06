@@ -526,10 +526,8 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 	c::Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
 }
 
-//GraphicsDevice/residency: GraphicsDeviceRef_getResidency reports where the OS keeps the process's video memory.
-//These are the rows every platform shares: a null result is refused, and a null handle or one that is not a graphics
-//device reports nothing and leaves a zeroed result. The platform-dependent rows live in Test_graphicsResidencyPlatform,
-//one definition per platform folder under test/interface/, picked by CMake.
+//GraphicsDevice/residency: shared rows for GraphicsDeviceRef_getResidency: a null result is refused, and a null handle
+//or one that is not a graphics device reports nothing and leaves a zeroed result.
 
 namespace {
 

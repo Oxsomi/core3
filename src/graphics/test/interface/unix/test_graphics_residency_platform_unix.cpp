@@ -19,12 +19,7 @@
 */
 
 //graphics/test/interface/unix/test_graphics_residency_platform_unix.cpp
-//
-//GraphicsDevice/residency/platform: the unix-like platforms hold no platform part, so the device's platform field stays
-//NULL and GraphicsDeviceRef_getResidency reports nothing for them, whatever the adapter is: false with a zeroed result.
-//CMake picks this folder for linux, osx, android and ios. The shared argument rows stay in Test_graphicsResidency.
-//The public call may return false at its Dedicated and LUID gate before the platform is called, so the direct
-//queryResidencyPlatform row below is what tests the stub body itself.
+//GraphicsDevice/residency/platform rows: the unix-like platforms hold no platform part, so the query reports nothing.
 
 #include "graphics/graphics.hpp"
 #include "../test_graphics_shared.hpp"
@@ -37,16 +32,17 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::c;
 
 namespace {
 
 	//A residency result counts as zeroed when every field is zero; the classes are ORed so one leftover byte fails it
 
-	c::Bool residencyIsZero(const c::GraphicsDeviceResidency &r) noexcept {
+	Bool residencyIsZero(const GraphicsDeviceResidency &r) noexcept {
 
-		c::U64 classes = 0;
+		U64 classes = 0;
 
-		for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
 			classes |= r.demotedByClass[i];
 
 		return !r.budget && !r.usage && !r.demoted && !classes;
@@ -54,12 +50,12 @@ namespace {
 
 	//A result equals the sentinel when every field matches; the direct row uses it to check the stub left it untouched
 
-	c::Bool residencyIsSentinel(const c::GraphicsDeviceResidency &r, const c::GraphicsDeviceResidency &s) noexcept {
+	Bool residencyIsSentinel(const GraphicsDeviceResidency &r, const GraphicsDeviceResidency &s) noexcept {
 
 		if(r.budget != s.budget || r.usage != s.usage || r.demoted != s.demoted)
 			return false;
 
-		for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
 			if(r.demotedByClass[i] != s.demotedByClass[i])
 				return false;
 
@@ -67,33 +63,31 @@ namespace {
 	}
 }
 
-extern "C" void Test_graphicsResidencyPlatform(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResidencyPlatform(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/residency");
+	Test_setModule(t, "GraphicsDevice/residency");
 
 	//A sentinel with every field non zero, so a refusal that left the result untouched would fail the zero row
 
-	const c::GraphicsDeviceResidency sentinel = {
+	const GraphicsDeviceResidency sentinel = {
 		.budget = 1, .usage = 2, .demoted = 3, .demotedByClass = { 4, 5, 6, 7, 8 }
 	};
 
-	c::GraphicsDeviceResidency out = sentinel;
+	GraphicsDeviceResidency out = sentinel;
 
-	const c::Bool reported = c::GraphicsDeviceRef_getResidency(deviceRef, &out);
+	const Bool reported = GraphicsDeviceRef_getResidency(deviceRef, &out);
 
 	//The stub holds nothing, so the query is unsupported here whatever the adapter reports about itself
 
-	c::Test_assert(t, "residencyPlatformNotReported", !reported);
-	c::Test_assert(t, "residencyPlatformNotReportedZero", residencyIsZero(out));
+	Test_assert(t, "residencyPlatformNotReported", !reported);
+	Test_assert(t, "residencyPlatformNotReportedZero", residencyIsZero(out));
 
-	//The direct row reaches the stub itself: the gate in device_residency.c returns false before the platform
-	//for a device that is not Dedicated with a LUID. A real caller zeroes result first and the stub fills it
-	//only where the platform reported (device_internal.h), so the refusal must leave the sentinel untouched.
+	//The direct row calls the stub itself, past the public gate: a refusal must leave the result untouched.
 
-	c::GraphicsDeviceResidency direct = sentinel;
+	GraphicsDeviceResidency direct = sentinel;
 
-	const c::Bool stubReported = c::GraphicsDevice_queryResidencyPlatform(c::deviceOf(deviceRef), &direct);
+	const Bool stubReported = GraphicsDevice_queryResidencyPlatform(deviceOf(deviceRef), &direct);
 
-	c::Test_assert(t, "residencyPlatformStubRefuses", !stubReported);
-	c::Test_assert(t, "residencyPlatformStubRefusesUntouched", residencyIsSentinel(direct, sentinel));
+	Test_assert(t, "residencyPlatformStubRefuses", !stubReported);
+	Test_assert(t, "residencyPlatformStubRefusesUntouched", residencyIsSentinel(direct, sentinel));
 }

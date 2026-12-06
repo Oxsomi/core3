@@ -119,6 +119,7 @@ void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsResidency(Test *t, GraphicsDeviceRef *deviceRef);
+
 //Platform-specific residency rows, one definition per platform folder under test/interface/ (CMake picks them):
 //the real query rows on Windows, the stub refusal rows on the unix-like platforms.
 void Test_graphicsResidencyPlatform(Test *t, GraphicsDeviceRef *deviceRef);

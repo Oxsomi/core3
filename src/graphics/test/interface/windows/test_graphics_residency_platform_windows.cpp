@@ -19,79 +19,75 @@
 */
 
 //graphics/test/interface/windows/test_graphics_residency_platform_windows.cpp
-//
-//GraphicsDevice/residency/platform: on Windows the device's platform part holds the kernel's per process video memory
-// statistics entry (D3DKMTQueryStatistics, from gdi32, looked up once at device creation), so the query reports for a
-// dedicated adapter with a LUID and refuses everywhere else. The rows are structural: the numbers belong to the adapter
-// and the other processes on it and can move between calls, so none of them is compared to a value. This file needs no
-// Windows headers: CMake picks it on Windows and it only goes through the public api.
+//GraphicsDevice/residency/platform rows: the query reports only for a dedicated adapter with a LUID.
 
 #include "graphics/graphics.hpp"
 #include "../test_graphics_shared.hpp"
 
 using namespace oxc;
+using namespace oxc::c;
 
 namespace {
 
 	//A residency result counts as zeroed when every field is zero; the classes are ORed so one leftover byte fails it
 
-	c::Bool residencyIsZero(const c::GraphicsDeviceResidency &r) noexcept {
+	Bool residencyIsZero(const GraphicsDeviceResidency &r) noexcept {
 
-		c::U64 classes = 0;
+		U64 classes = 0;
 
-		for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
 			classes |= r.demotedByClass[i];
 
 		return !r.budget && !r.usage && !r.demoted && !classes;
 	}
 }
 
-extern "C" void Test_graphicsResidencyPlatform(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResidencyPlatform(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/residency");
+	Test_setModule(t, "GraphicsDevice/residency");
 
-	const c::GraphicsDevice *device = c::deviceOf(deviceRef);
+	const GraphicsDevice *device = deviceOf(deviceRef);
 
 	//Whether this adapter reports at all: the kernel's statistics need a dedicated adapter's video memory and a LUID
 
-	const c::Bool expected =
-		device->info.type == c::EGraphicsDeviceType_Dedicated &&
-		!!(device->info.capabilities.flags.features & c::EGraphicsFeatures_LUID);
+	const Bool expected =
+		device->info.type == EGraphicsDeviceType_Dedicated &&
+		!!(device->info.capabilities.flags.features & EGraphicsFeatures_LUID);
 
 	//A sentinel with every field non zero, so a refusal that left the result untouched would fail the zero row
 
-	const c::GraphicsDeviceResidency sentinel = {
+	const GraphicsDeviceResidency sentinel = {
 		.budget = 1, .usage = 2, .demoted = 3, .demotedByClass = { 4, 5, 6, 7, 8 }
 	};
 
-	c::GraphicsDeviceResidency out = sentinel;
-	const c::Bool reported = c::GraphicsDeviceRef_getResidency(deviceRef, &out);
+	GraphicsDeviceResidency out = sentinel;
+	const Bool reported = GraphicsDeviceRef_getResidency(deviceRef, &out);
 
 	if(!expected) {
 
 		//Not dedicated or no LUID: there is nothing to query, and the result is zeroed
 
-		c::Test_assert(t, "residencyPlatformNotReported", !reported);
-		c::Test_assert(t, "residencyPlatformNotReportedZero", residencyIsZero(out));
+		Test_assert(t, "residencyPlatformNotReported", !reported);
+		Test_assert(t, "residencyPlatformNotReportedZero", residencyIsZero(out));
 		return;
 	}
 
 	//A dedicated adapter with a LUID reports: the platform part found the kernel entry when the device was created
 
-	c::Test_assert(t, "residencyPlatformReported", reported);
+	Test_assert(t, "residencyPlatformReported", reported);
 
-	c::U64 sum = 0;
+	U64 sum = 0;
 
-	for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+	for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
 		sum += out.demotedByClass[i];
 
 	//The per class figures add up to the demoted total, and demoted memory is still in use, so it stays within usage
 
-	c::Test_assert(t, "residencyPlatformClassesSum", sum == out.demoted);
-	c::Test_assert(t, "residencyPlatformDemotedWithinUsage", out.demoted <= out.usage);
+	Test_assert(t, "residencyPlatformClassesSum", sum == out.demoted);
+	Test_assert(t, "residencyPlatformDemotedWithinUsage", out.demoted <= out.usage);
 
 	//A second reading of the same device reports too
 
-	c::GraphicsDeviceResidency again = sentinel;
-	c::Test_assert(t, "residencyPlatformReportedAgain", c::GraphicsDeviceRef_getResidency(deviceRef, &again));
+	GraphicsDeviceResidency again = sentinel;
+	Test_assert(t, "residencyPlatformReportedAgain", GraphicsDeviceRef_getResidency(deviceRef, &again));
 }
