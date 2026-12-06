@@ -25,9 +25,11 @@
 //range is refused with the found version and the limit in the error. Every refusal row carries its
 //own name so it reaches the check it targets and asserts the error kind the check reports; a
 //failing allocator drives the pushBack failure path of add and of the registration inside a load;
-//a failed load leaves the registry unchanged and out untouched. The module file names and the
-//load-vs-loadSystem choice come from the platform header CMake picked
-//(test/interface/<platform>/extmod_platform.h), so this file holds no platform branches.
+//a failed load leaves the registry unchanged and out untouched. The static rows need no loader and
+//run on every platform; only the load rows sit behind SUPPORTS_DYNAMIC_LINKING, the build feature
+//macro, never a platform #if. The module file names and the load-vs-loadSystem choice come from the
+//platform header CMake picked (test/interface/<platform>/extmod_platform.h), so this file holds no
+//platform branches.
 
 //Pre-include the system headers the C headers below use, at global scope; they must not be
 //pulled in for the first time inside a namespace, the discipline platforms/file.hpp documents.
@@ -52,22 +54,21 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-//The load rows name their modules and pick their loader through the platform header CMake put on
-//the include path (test/interface/<platform>/extmod_platform.h); it defines EXT_TEST_GOOD_NAME,
-//EXT_TEST_BAD_NAME, EXT_TEST_DUMMY_NAME and EXT_LOAD. Web opts out of dynamic linking and never
-//compiles the load rows, so the include sits behind the same macro.
-#if defined(SUPPORTS_DYNAMIC_LINKING)
-	#include "extmod_platform.h"
+//A failing allocator for the allocation-failure rows: every allocation through it fails with
+//Out of memory, driving ExtensionRegistry_add and the registration inside a load down their
+//pushBack failure path. The free forwards to the wrapped allocator, as the suite's other
+//failing allocators do. C linkage: the C list code calls these through C function pointers.
+//Static: the web and android bundles link every suite into one library, where a global name of
+//this shape would collide with another suite's. They sit outside the loader guard because the
+//add rows run on every platform.
 
-	//A failing allocator for the allocation-failure rows: every allocation through it fails with
-	//Out of memory, driving ExtensionRegistry_add and the registration inside a load down their
-	//pushBack failure path. The free forwards to the wrapped allocator, as the suite's other
-	//failing allocators do. C linkage: the C list code calls these through C function pointers.
-	typedef struct ExtFailAllocator {
-		const oxc::c::Allocator *alloc;
-	} ExtFailAllocator;
+typedef struct ExtFailAllocator {
+	const oxc::c::Allocator *alloc;
+} ExtFailAllocator;
 
-	extern "C" oxc::c::Bool ExtFail_alloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
+extern "C" {
+
+	static oxc::c::Bool ExtFail_alloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
 
 		(void) allocator;
 		(void) length;
@@ -79,23 +80,25 @@ namespace oxc { namespace c {
 		return false;
 	}
 
-	extern "C" void ExtFail_free(void *allocator, oxc::c::Buffer buffer) {
+	static void ExtFail_free(void *allocator, oxc::c::Buffer buffer) {
 
 		const oxc::c::Allocator *base = ((const ExtFailAllocator *) allocator)->alloc;
 		base->free(base->ptr, buffer);
 	}
+}
+
+//The load rows name their modules and pick their loader through the platform header CMake put on
+//the include path (test/interface/<platform>/extmod_platform.h); it defines EXT_TEST_GOOD_NAME,
+//EXT_TEST_BAD_NAME, EXT_TEST_DUMMY_NAME and EXT_LOAD. Only the load rows use it, and they compile
+//wherever SUPPORTS_DYNAMIC_LINKING does; web has no loader and compiles the static rows only.
+
+#if defined(SUPPORTS_DYNAMIC_LINKING)
+	#include "extmod_platform.h"
 #endif
 
 extern "C" void Test_extension(oxc::c::Test *test) {
 
 	using namespace oxc;
-
-	#if !defined(SUPPORTS_DYNAMIC_LINKING)
-
-	Test_setModule(test, "Extension");
-	Test_print(test, "Extension needs the dynamic loader, skipped");
-
-	#else
 
 	Test_setModule(test, "Extension");
 
@@ -118,6 +121,11 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "create null reg refused", !c::ExtensionRegistry_create(NULL, alloc, &err));
 		Test_assert(test, "create null alloc refused", !c::ExtensionRegistry_create(&probe, NULL, &err));
 		Test_assert(test, "add null reg refused", !c::ExtensionRegistry_add(NULL, NULL, &err));
+
+		//The load rows need a loader; the guard is the build feature macro, not a platform #if.
+
+		#if defined(SUPPORTS_DYNAMIC_LINKING)
+
 		Test_assert(test, "load null reg refused", !c::ExtensionRegistry_load(
 			NULL, c::CharString_createRefCStrConst("x"), true, 1, 1, NULL, &err
 		));
@@ -125,6 +133,8 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "loadSystem null reg refused", !c::ExtensionRegistry_loadSystem(
 			NULL, c::CharString_createRefCStrConst("x"), 1, 1, NULL, &err
 		));
+
+		#endif
 
 		Test_assert(test, "count null", c::ExtensionRegistry_count(NULL) == 0);
 		Test_assert(test, "get null", c::ExtensionRegistry_get(NULL, 0) == NULL);
@@ -303,7 +313,11 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		c::ExtensionRegistry_free(&reg2);
 	}
 
-	// -- loading modules
+	#if defined(SUPPORTS_DYNAMIC_LINKING)
+
+	// -- loading modules: every row here needs a loader, so it compiles only where one exists;
+	//SUPPORTS_DYNAMIC_LINKING is the build feature macro dynamic_library.h defines, never a
+	//platform #if.
 
 	//The good module loads and registers; its info answers to find by name and capability.
 	const c::ExtensionInfo *loaded = NULL;
@@ -379,6 +393,8 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "still two after duplicate load", c::ExtensionRegistry_count(&reg) == 2);
 	}
 
+	#endif
+
 	// -- allocation failure: a failing allocator drives the pushBack failure path of add and of
 	//the registration inside a load.
 	{
@@ -395,6 +411,8 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "add failure is out of memory", err.genericError == c::EGenericError_OutOfMemory);
 		Test_assert(test, "count zero after add failure", c::ExtensionRegistry_count(&failReg) == 0);
 
+		#if defined(SUPPORTS_DYNAMIC_LINKING)
+
 		//A load opens the library and its entry answers, but the registration fails the same
 		//way: nothing registers and out stays untouched.
 		const c::ExtensionInfo *failOut = NULL;
@@ -405,11 +423,11 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "count zero after load failure", c::ExtensionRegistry_count(&failReg) == 0);
 		Test_assert(test, "load failure out untouched", failOut == NULL);
 
+		#endif
+
 		c::ExtensionRegistry_free(&failReg);
 	}
 
 	c::ExtensionRegistry_free(&reg);
 	Test_assert(test, "freed empty", c::ExtensionRegistry_count(&reg) == 0);
-
-	#endif
 }

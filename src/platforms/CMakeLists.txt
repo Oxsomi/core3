@@ -106,19 +106,28 @@ if(EnableTests)
 	# checker bans duplicate filenames in the tree). CMake copies the current platform's header into
 	# the build directory under the one name the test includes, "extmod_platform.h", so the test
 	# itself holds no #if _PLATFORM_TYPE; CMAKE_CONFIGURE_DEPENDS reruns the configure when the
-	# platform header is edited, so the copy is never stale. PUBLIC because the android and web
-	# bundles compile the same test source and link the library rather than the plinttst target.
-	# Web and iOS have no folder: web never compiles the rows (it opts out of dynamic linking) and
-	# iOS builds no test target, so the copy is made only when the folder exists.
+	# platform header is edited, so the copy is never stale.
+	# The check is on the header FILE, not on the folder: a platform folder can hold other test
+	# data without this header, and configure_file would fail on a missing source. The generated
+	# folder is a test-only include path: it goes on the test targets (OxC3_plinttst below, the
+	# bundles through OXC3_extmodGenDir), never PUBLIC on OxC3_platforms, where it would leak into
+	# every consumer of the library.
 
-	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/${platform}")
-		set(_extmod_platform_header "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/${platform}/extmod_platform_${platform}.h")
+	set(_extmod_platform_header "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/${platform}/extmod_platform_${platform}.h")
+	set(_extmod_gen_dir "")
+
+	if(EXISTS "${_extmod_platform_header}")
 		set(_extmod_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/extmod_platform")
 		file(MAKE_DIRECTORY "${_extmod_gen_dir}")
 		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_extmod_platform_header}")
 		configure_file("${_extmod_platform_header}" "${_extmod_gen_dir}/extmod_platform.h" COPYONLY)
-		target_include_directories(OxC3_platforms PUBLIC "${_extmod_gen_dir}")
 	endif()
+
+	# The bundles live in other directories and see no local variable, so the folder crosses
+	# through the cache; empty where the platform has no header, and the bundles then add no
+	# include folder.
+
+	set(OXC3_extmodGenDir "${_extmod_gen_dir}" CACHE INTERNAL "Extension test's generated platform header folder, for the test targets only" FORCE)
 
 endif()
 
@@ -151,6 +160,14 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	target_link_libraries(OxC3_plinttst PUBLIC OxC3_platforms OxC3_types_test OxC3_platforms_interface_dylib_test)
+
+	# The extension test includes the generated extmod_platform.h by bare name; the folder is
+	# test-only, so it goes on this target and not on OxC3_platforms. Empty where the platform has
+	# no extension test header.
+
+	if(_extmod_gen_dir)
+		target_include_directories(OxC3_plinttst PRIVATE "${_extmod_gen_dir}")
+	endif()
 
 	# The extension modules are dlopened only, never linked: linking would put their
 	# OxcExtension_entry into plinttst's symbol table and dlsym would find it for any

@@ -106,10 +106,14 @@ range the loader states. A refusal carries the found version and the limit in th
 which. Loaded libraries stay open until the registry frees, and everything a module handed out dangles with them.
 `ExtensionRegistry_find` answers by kind and capability, `findName` by name.
 
-A library comes from the app folder (`ExtensionRegistry_load` with `isAppDir`, the same sandboxed path every
-other library load uses) or from the loader's system search path (`loadSystem`, the way in for an apk's bundled
-libraries); no other location is resolved. Loading a library runs the native code it carries, so load modules
-only from those two places and only when you trust them.
+`ExtensionRegistry_load` resolves its path through `File_resolve`: with `isAppDir` against the app folder, without
+it against the working directory; a relative path lands inside that folder and an absolute one must be inside it,
+since `File_resolve` refuses to leave the folder it was given. `ExtensionRegistry_loadSystem` takes a bare library
+name, path separators refused, and hands it to the OS loader's whole search path: `LD_LIBRARY_PATH` and the system
+directories on linux, and LoadLibraryA's search order, the app's DLL directories and the system directories before
+`PATH`, on windows. Any writable folder on those paths, or the working directory, can therefore supply a library.
+Loading a library runs the native code it carries, so load modules only from places you trust and only when you
+trust them.
 
 ## Extended functions
 
