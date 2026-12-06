@@ -29,7 +29,12 @@
 //The C++ test TU convention: the plain C headers, the test framework and the table .inc go inside
 //oxc::c, so their declarations carry C linkage and share the same types with the C-compiled
 //framework, and the entry point below is extern "C" taking an oxc::c::Test. The test bodies then
-//use the C API through c:: prefixes, as test_types_container_hpp.cpp does.
+//use the C API through c:: prefixes, as test_types_container_hpp.cpp does. A C++ wrapper comes first
+//so the C headers' own system includes (assert.h, stdint.h, ...) are seen at global scope: on macOS,
+//assert.h pulls in libc++'s stdlib.h, which must not be seen for the first time inside a namespace.
+
+#include "types/container/string.hpp"
+
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/allocator.h"
