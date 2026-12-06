@@ -20,7 +20,7 @@
 
 //graphics/test/interface/windows/test_graphics_interface_env_windows.cpp
 
-//The Windows half of Test_setEnv (declared extern "C" in test_graphics_interface.cpp): SetEnvironmentVariableW
+//The Windows half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): SetEnvironmentVariableW
 //writes the process block Platform_getEnv reads, and a NULL value removes the variable. CMake compiles this folder
 //on Windows and the unix folder on every UNIX platform (src/graphics/CMakeLists.txt), so the shared test file
 //carries no platform #if.
@@ -35,7 +35,7 @@ namespace oxc { namespace c {
 #define NOMINMAX
 #include <Windows.h>
 
-extern "C" oxc::c::Bool Test_setEnv(const oxc::c::Test *t, const oxc::c::C8 *name, const oxc::c::C8 *value) {
+extern "C" oxc::c::Bool Test_graphicsSetEnv(const oxc::c::Test *t, const oxc::c::C8 *name, const oxc::c::C8 *value) {
 
 	oxc::c::ListU16 nameW {}, valueW {};
 	oxc::c::Bool ok = oxc::c::CharString_toUTF16(oxc::c::CharString_createRefCStrConst(name), t->alloc, &nameW, NULL);

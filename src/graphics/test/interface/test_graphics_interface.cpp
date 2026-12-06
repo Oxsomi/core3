@@ -178,8 +178,9 @@ static void Test_skipIgnored(c::Test *t, const c::GraphicsDeviceInfo *info) {
 //The definition is the platform folder's copy (test_graphics_interface_env_windows.cpp on Windows, the
 //test_graphics_interface_env_unix.cpp on UNIX, which CMake picks for this build), declared here the way the
 //platform suite declares its own in test_platforms_hpp.cpp, so this shared file carries no platform #if.
+//It is named apart from the platform suite's Test_setEnv: the android bundle links every suite into one library.
 
-extern "C" c::Bool Test_setEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
+extern "C" c::Bool Test_graphicsSetEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
 
 //What a run with OXC3_TEST_GPU set has to account for: it asked for a device, so a run that tested none is a failure,
 // not a skip. Without the filter a machine may have no usable device and stays green.
@@ -951,7 +952,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 			c::CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &savedIgnore, NULL
 		);
 
-		const c::Bool ignoreSet = Test_setEnv(t, "OXC3_GPU_IGNORE", "ffff:ff:1f.7");
+		const c::Bool ignoreSet = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", "ffff:ff:1f.7");
 
 		c::Error err = c::Error_none();
 		const c::Bool refused = c::GraphicsDeviceInfo_checkUsable(&envMarked, alloc, &err);
@@ -962,7 +963,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 			err.paramValue0 == absentSlot && err.paramValue1 == (c::U64) c::EGraphicsDeviceIgnored_Env
 		);
 
-		const c::Bool restored = Test_setEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
+		const c::Bool restored = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
 
 		err = c::Error_none();
 		const c::Bool usable = c::GraphicsDeviceInfo_checkUsable(&envMarked, alloc, &err);
@@ -997,7 +998,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 				c::CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &savedIgnore, NULL
 			);
 
-			const c::Bool ignoreSet = Test_setEnv(t, "OXC3_GPU_IGNORE", pci);
+			const c::Bool ignoreSet = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", pci);
 
 			//Enumerating again re-runs the marking, so the named adapter comes back ignored and the others do not
 
@@ -1032,7 +1033,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 
 			Test_assert(t, "pciIgnorePreferred", !found || preferred.pciSlot != ignoreSlot);
 
-			const c::Bool restored = Test_setEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
+			const c::Bool restored = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
 
 			Test_assert(t, "pciIgnoreRestored", restored);
 
