@@ -25,7 +25,6 @@
 // headers it needs (stdbool/stdint/assert) land outside any namespace.
 #include "types/base/error.hpp"
 
-//System header at global scope: never let one land inside a namespace.
 #include <errno.h>
 
 namespace oxc { namespace c {

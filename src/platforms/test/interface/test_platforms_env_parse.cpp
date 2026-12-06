@@ -25,8 +25,6 @@
 // first appear inside a namespace, so vec4f.hpp puts the SSE intrinsics at global scope first.
 #include "types/math/vec4f.hpp"
 
-//platform.hpp is the C++ wrapper for platform.h; it goes at global scope so the system headers it needs
-// land outside any namespace.
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
