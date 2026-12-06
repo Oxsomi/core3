@@ -2748,7 +2748,7 @@ Bool GraphicsDeviceRef_submitCommands(
 		!device->pendingPulls.length
 	)
 		retError(clean, Error_invalidOperation(
-			0, "GraphicsDeviceRef_submitCommands()::swapchains or commandLists is required"
+			0, "GraphicsDeviceRef_submitCommands()::swapchains, commandLists, pending resources or pending pulls are required"
 		));
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
