@@ -36,10 +36,9 @@ typedef struct Allocator Allocator;
 
 //What the host offers a module at its entry: the only core3 surface an extension may call.
 //refCString wraps a literal C string in a CharString without any allocation (the same contract
-//as CharString_createRefCStrConst); the reserved slots are NULL and carry future additions.
+// as CharString_createRefCStrConst); the reserved slots are NULL and carry future additions.
 
 typedef struct ExtensionHost {
-
 	U32 structSize;                                            //sizeof(ExtensionHost) as the host built it
 	CharString (*refCString)(const C8 *str);
 	void *reserved[2];
@@ -47,7 +46,7 @@ typedef struct ExtensionHost {
 
 //One extension: what it is, which kind interface its table speaks, and what it can do.
 //capabilities is searched, never called, so a data-only module (or a script host) can describe
-//itself completely.
+// itself completely.
 
 typedef struct ExtensionInfo {
 
@@ -65,10 +64,9 @@ typedef struct ExtensionInfo {
 
 //One registered extension: its info, and the library that carries it when it was loaded.
 //Entries live in creation order; a loaded library stays open until the registry frees, and its
-//ExtensionInfo (and everything reachable from the table) dangles after that.
+// ExtensionInfo (and everything reachable from the table) dangles after that.
 
 typedef struct ExtensionEntry {
-
 	const ExtensionInfo *info;
 	DynamicLibrary lib;              //NULL for a statically registered extension
 } ExtensionEntry;
@@ -76,10 +74,9 @@ typedef struct ExtensionEntry {
 TList(ExtensionEntry);
 
 //Only usable through ExtensionRegistry_create: a zero-initialised registry has a NULL alloc,
-//and add/load crash in pushBack.
+// and add/load crash in pushBack.
 
 typedef struct ExtensionRegistry {
-
 	ListExtensionEntry entries;
 	const Allocator *alloc;
 } ExtensionRegistry;
@@ -88,22 +85,22 @@ Bool ExtensionRegistry_create(ExtensionRegistry *reg, const Allocator *alloc, Er
 void ExtensionRegistry_free(ExtensionRegistry *reg);
 
 //Registers a compiled-in table. Validates the layout guard, a non-empty name and a non-null
-//table, and refuses a duplicate name. The caller keeps the table and the info alive.
+// table, and refuses a duplicate name. The caller keeps the table and the info alive.
 
 Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Error *e_rr);
 
 //The load path needs a dynamic loader; platforms without one (web) keep only the static
-//registry, as dynamic_library.h does with SUPPORTS_DYNAMIC_LINKING.
+// registry, as dynamic_library.h does with SUPPORTS_DYNAMIC_LINKING.
 
 #ifdef SUPPORTS_DYNAMIC_LINKING
 
 //Loads a shared library (DynamicLibrary_load semantics for path and isAppDir), finds
-//Extension_entrySymbol, calls it, and registers what it returns. The path resolves through
-//File_resolve: relative to the app folder with isAppDir, to the working directory without it, and
-//an absolute path must be inside the folder it was given, since File_resolve refuses to leave it.
+// Extension_entrySymbol, calls it, and registers what it returns. The path resolves through
+// File_resolve: relative to the app folder with isAppDir, to the working directory without it, and
+// an absolute path must be inside the folder it was given, since File_resolve refuses to leave it.
 //A missing symbol, a structSize that is not sizeof(ExtensionInfo), or an interfaceVersion outside
-//[minVersion, maxVersion] is refused, the version case as Error_outOfBounds with the found version
-//in paramValue0 and the limit in paramValue1, and the library is closed again on any refusal.
+// [minVersion, maxVersion] is refused, the version case as Error_outOfBounds with the found version
+// in paramValue0 and the limit in paramValue1, and the library is closed again on any refusal.
 //out may be NULL.
 
 Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
@@ -111,9 +108,9 @@ Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppD
 );
 
 //The same, from a bare library name (DynamicLibrary_loadSystem semantics); the way in when the
-//libraries ride along in an apk. Path separators are refused and the name goes to the OS loader's
-//whole search path as it is (LD_LIBRARY_PATH and the system directories on linux, LoadLibraryA's
-//search order on windows), so any writable folder on those paths can supply the module.
+// libraries ride along in an apk. Path separators are refused and the name goes to the OS loader's
+// whole search path as it is (LD_LIBRARY_PATH and the system directories on linux, LoadLibraryA's
+// search order on windows), so any writable folder on those paths can supply the module.
 
 Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
 	const ExtensionInfo **out, Error *e_rr
@@ -128,7 +125,7 @@ U32 ExtensionRegistry_count(const ExtensionRegistry *reg);
 const ExtensionInfo *ExtensionRegistry_get(const ExtensionRegistry *reg, U32 index);
 
 //The first entry with that name, or with that kind and one of that kind entry's capabilities
-//exactly equal to capability; NULL when none matches.
+// exactly equal to capability; NULL when none matches.
 
 const ExtensionInfo *ExtensionRegistry_findName(const ExtensionRegistry *reg, CharString name);
 const ExtensionInfo *ExtensionRegistry_find(const ExtensionRegistry *reg, CharString kind, CharString capability);

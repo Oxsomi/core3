@@ -124,7 +124,7 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 }
 
 //The load path needs a dynamic loader: on platforms without one (web) the registry stays
-//static, and the DynamicLibrary calls below would have no declarations to compile against.
+// static, and the DynamicLibrary calls below would have no declarations to compile against.
 
 #ifdef SUPPORTS_DYNAMIC_LINKING
 
@@ -142,7 +142,7 @@ static const ExtensionHost _extensionHost = {
 };
 
 //The entry symbol, the guards, and the move of the library handle into the entry: shared by both
-//load paths, so a module is checked identically however it was opened.
+// load paths, so a module is checked identically however it was opened.
 static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minVersion, U32 maxVersion,
 	const ExtensionInfo **out, Error *e_rr
 ) {
@@ -163,7 +163,7 @@ static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minV
 		retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol returned no ExtensionInfo"));
 
 	//The kind interface the loader speaks is what the range is about; a module outside it is
-	//refused with the found version and the limit it broke, so a log says which was which.
+	// refused with the found version and the limit it broke, so a log says which was which.
 
 	if(info->interfaceVersion < minVersion)
 		retError(clean, Error_outOfBounds(0, info->interfaceVersion, minVersion,
@@ -178,7 +178,7 @@ static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minV
 	gotoIfError3(clean, ExtensionRegistry_add(reg, info, e_rr));
 
 	//From here the registry owns the library: it must stay open as long as the registry names
-	//the extension, so the handle moves into the entry.
+	// the extension, so the handle moves into the entry.
 	ListExtensionEntry_ptr(reg->entries, reg->entries.length - 1)->lib = lib;
 	lib = NULL;
 

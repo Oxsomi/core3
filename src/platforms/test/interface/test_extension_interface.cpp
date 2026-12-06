@@ -22,7 +22,7 @@
 //The extension registry test: static registration and search, the add and load refusals, and the failing-allocator paths.
 
 //Pre-include the system headers the C headers below use, at global scope; they must not be
-//pulled in for the first time inside a namespace, the discipline platforms/file.hpp documents.
+// pulled in for the first time inside a namespace, the discipline platforms/file.hpp documents.
 
 #include <assert.h>
 #include <stdarg.h>
@@ -34,7 +34,7 @@
 #endif
 
 //The C test framework carries an extern "C" guard, so it and the registry header are included
-//inside oxc::c, where every C type the test names lives.
+// inside oxc::c, where every C type the test names lives.
 
 namespace oxc { namespace c {
 	#include "platforms/extension.h"
@@ -72,7 +72,7 @@ extern "C" {
 }
 
 //The load rows name their modules and pick their loader through the platform header on the include
-//path, and they compile wherever SUPPORTS_DYNAMIC_LINKING does.
+// path, and they compile wherever SUPPORTS_DYNAMIC_LINKING does.
 
 #if defined(SUPPORTS_DYNAMIC_LINKING)
 	#include "extmod_platform.h"
@@ -100,7 +100,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Error err = Error_none();
 
 		//The refusal rows use a local Error, never e_rr: Test_assert2 fails an assert whose
-		//value is true but which left an error on the test, and these errors are expected.
+		// value is true but which left an error on the test, and these errors are expected.
 		Test_assert(test, "create null reg refused", !ExtensionRegistry_create(NULL, alloc, &err));
 		Test_assert(test, "create null alloc refused", !ExtensionRegistry_create(&probe, NULL, &err));
 		Test_assert(test, "add null reg refused", !ExtensionRegistry_add(NULL, NULL, &err));
@@ -162,7 +162,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	);
 
 	//find answers to the kind and to one of the entry's capabilities; another capability or kind
-	//finds nothing.
+	// finds nothing.
 	Test_assert(test, "find capability", ExtensionRegistry_find(&reg,
 		CharString_createRefCStrConst("test"), CharString_createRefCStrConst("run")
 	) == &staticInfo);
@@ -185,7 +185,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	) == NULL);
 
 	// -- add() refusals: each row carries its own name so it reaches the check it targets and asserts
-	//the error kind the check reports; the block ends with one count row.
+	// the error kind the check reports; the block ends with one count row.
 	{
 		Error err = Error_none();
 
@@ -284,7 +284,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	}
 
 	//A success row with e_rr NULL, on its own registry: the add succeeds and the duplicate is
-	//refused with e_rr NULL too, which must not dereference it.
+	// refused with e_rr NULL too, which must not dereference it.
 	{
 		ExtensionRegistry reg2;
 
@@ -312,7 +312,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	) == loaded);
 
 	//The bad module: interfaceVersion 9999, outside every range the test speaks. The error
-	//carries the found version and the limit so a log says which was which.
+	// carries the found version and the limit so a log says which was which.
 	{
 		Error err = Error_none();
 		const ExtensionInfo *never = NULL;
@@ -327,7 +327,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		Test_assert(test, "bad not out param", never == NULL);
 
 		//The good module outside the range the loader speaks: 1 is below the minimum, and the
-		//error names the limit it broke - the minimum, not the maximum.
+		// error names the limit it broke - the minimum, not the maximum.
 		err = Error_none();
 		Test_assert(test, "good out of range refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 2, 4, NULL, &err));
 		Test_assert(test, "range error versions", err.genericError == EGenericError_OutOfBounds &&
@@ -336,7 +336,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	}
 
 	//The dummy library has no entry symbol: the loader opens it, finds no symbol, refuses with the
-	//platform loader's error and writes nothing to out.
+	// platform loader's error and writes nothing to out.
 	{
 		Error err = Error_none();
 		const ExtensionInfo *noEntryOut = NULL;
@@ -348,7 +348,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	}
 
 	//A missing path is refused by the loader before anything opens (InvalidState from dlopen,
-	//PlatformError from LoadLibrary): nothing registers and out stays untouched.
+	// PlatformError from LoadLibrary): nothing registers and out stays untouched.
 	{
 		Error err = Error_none();
 		const ExtensionInfo *missingOut = NULL;
@@ -373,7 +373,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	#endif
 
 	// -- allocation failure: a failing allocator drives the pushBack failure path of add and of
-	//the registration inside a load.
+	// the registration inside a load.
 	{
 		ExtFailAllocator state = { .alloc = alloc };
 		const Allocator failAlloc = { .ptr = &state, .alloc = ExtFail_alloc, .free = ExtFail_free };
@@ -391,7 +391,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 		#if defined(SUPPORTS_DYNAMIC_LINKING)
 
 		//A load opens the library and its entry answers, but the registration fails the same
-		//way: nothing registers and out stays untouched.
+		// way: nothing registers and out stays untouched.
 		const ExtensionInfo *failOut = NULL;
 
 		err = Error_none();
