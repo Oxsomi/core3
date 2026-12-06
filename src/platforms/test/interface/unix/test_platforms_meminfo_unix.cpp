@@ -21,23 +21,13 @@
 //platforms/test/interface/unix/test_platforms_meminfo_unix.cpp
 //The platform memory rows that read the machine's own memory report; the row skips where /proc/meminfo is unreadable.
 
-//<stdlib.h> must be included first at global scope: platform.hpp reaches it inside the oxc::c namespace, which fails on macOS.
-
 #include <stdlib.h>
-
-//The C++ wrappers of the C headers the rows use, at global scope before any namespace block (macOS: a C header
-// reached for the first time inside the namespace fails against libc++).
 
 #include "types/container/string.hpp"
 #include "platforms/platform.hpp"
 
-//The POSIX headers the meminfo read needs; check_style allows them inside a unix/ folder (rule 14).
-
 #include <fcntl.h>
 #include <unistd.h>
-
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrappers, which
-// already pulled their C header dependencies in there (test_platforms_file_hpp.cpp does the same).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"

@@ -21,20 +21,13 @@
 //platforms/test/interface/windows/test_platforms_meminfo_windows.cpp
 //The platform memory row for Windows: Platform_getAvailableRAM against GlobalMemoryStatusEx's available physical memory.
 
-//<stdlib.h> must be included first at global scope: platform.hpp reaches it inside the oxc::c namespace, which fails.
-
 #include <stdlib.h>
-
-//The C++ wrapper of the C header the row uses, at global scope before any namespace block.
 
 #include "platforms/platform.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <Windows.h>    //check_style allows it inside a windows/ folder (rule 13)
-
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which
-// already pulled its C header dependencies in there (test_platforms_file_hpp.cpp does the same).
+#include <Windows.h>
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
