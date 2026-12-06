@@ -40,6 +40,20 @@ TList(AttachmentInfoInternal);
 TList(CommandScope);
 THashSet(CommandScope);                                //Keyed on scopeId
 
+//Fixed at creation (GraphicsDeviceRef_createCommandList); a list has no setter for them.
+//AllowResize: the command buffer grows when a command doesn't fit; without it the command is refused.
+//Replayable: the backend keeps the translation of a recording and submits it again for as long as the recording is
+// unchanged, instead of translating every op at every submit (docs/graphics_api.md, "Replayable command lists").
+//A recording it can't keep (CommandList::replayBlocker, or a frame without a breadcrumb slot left for each of its scopes)
+// is translated every submit, which GraphicsDevice_replayKeeps reports with a rate limited performance warning.
+
+typedef enum ECommandListFlags {
+	ECommandListFlags_None        = 0,
+	ECommandListFlags_AllowResize = 1 << 0,
+	ECommandListFlags_Replayable  = 1 << 1,
+	ECommandListFlags_All         = (1 << 2) - 1
+} ECommandListFlags;
+
 typedef struct CommandList {
 
 	GraphicsDeviceRef *device;
@@ -57,8 +71,7 @@ typedef struct CommandList {
 	//Neither set erases: a recording only inserts and clear empties both, so the order submit walks
 	// activeScopes.list in, against the command ops, is never disturbed.
 
-	U8 padding0[3];
-	Bool allowResize;
+	ECommandListFlags flags;
 	ECommandListState state;
 
 	SpinLock lock;                                     //Begin locks this, end unlocks this.
@@ -141,7 +154,16 @@ typedef struct CommandList {
 	ListTransitionInternal pendingTransitions;
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
-	U8 padding5[56];
+
+	//Replay (ECommandListFlags_Replayable), both set by every CommandListRef_end.
+	//recordId names the current recording, from a process wide counter, so a translation kept for an earlier recording,
+	// or for a freed list at the same address, never matches it.
+	//replayBlocker names what keeps a Replayable recording from being kept (an op or a resource kind), NULL when it can be
+	// kept and for a list without the flag.
+
+	U64 recordId;
+	const C8 *replayBlocker;
+	U8 padding5[40];
 
 } CommandList;
 
@@ -152,15 +174,26 @@ typedef RefPtr CommandListRef;
 #define CommandList_ext(ptr, T) (!ptr ? NULL : (T##CommandList*)(ptr + 1))        //impl
 #define CommandListRef_ptr(ptr) RefPtr_data(ptr, CommandList)
 
+//flags (ECommandListFlags) stay fixed for the list's lifetime; unknown bits are refused.
+
 Bool GraphicsDeviceRef_createCommandList(
 	GraphicsDeviceRef *device,
 	U64 commandListLen,
 	U64 estimatedCommandCount,
 	U64 estimatedResources,
-	Bool allowResize,
+	ECommandListFlags flags,
 	CommandListRef **commandList,
 	Error *e_rr
 );
+
+//What a kept translation of the recording depends on beyond the recording itself (backends, at submit).
+//The image key is the current image of each swapchain the recording names through any op, 8 bits each in the order of
+// its resources, so each image gets a translation of its own (more than 8 swapchains is a replayBlocker).
+//The stamp grows when one of those swapchains is resized or one of the descriptor tables the recording names is written
+// (DescriptorTable::writeId), either of which a translation made before can't follow.
+
+U64 CommandList_replayImageKey(const CommandList *commandList);
+U64 CommandList_replayStamp(const CommandList *commandList);
 
 #ifdef __cplusplus
 	}

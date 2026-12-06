@@ -137,8 +137,12 @@ namespace {
 		CommandList commandList, emptyList;
 
 		if (
-			!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-			!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+			!Test_assert(t, "listCreate", dev.createCommandList(
+				4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+			)) ||
+			!Test_assert(t, "emptyListCreate", dev.createCommandList(
+				c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+			))
 		)
 			return;
 

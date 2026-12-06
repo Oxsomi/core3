@@ -84,6 +84,93 @@ typedef struct DxCommandAllocator {
 
 TList(DxCommandAllocator);
 TListNamed(ID3D12Fence*, ListID3D12Fence);
+TListNamed(DxCommandBuffer*, ListDxCommandBuffer);
+
+typedef struct DxDeviceBuffer DxDeviceBuffer;
+
+//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a direct command list with an allocator of its
+// own, translated once for one frame in flight, swapchain image key and breadcrumb claim position, and executed again by
+// every later submit of the recording in that frame, in the frame's one ExecuteCommandLists.
+//states holds each resource the recording transitions, with the state of its first use (entry), which the translation
+// starts from, and of its last (exit), which it leaves the resource in. A submit transitions every one of them to its
+// entry at the end of the command list before the kept one, and sets their trackers to the exits after it.
+//saved is only used while translating: the tracker the first use found, which it gets back once the translation is done.
+
+typedef struct DxReplayState {
+
+	union {
+		DxDeviceBuffer *buffer;
+		DxUnifiedTexture *image;
+	};
+
+	D3D12_BARRIER_SYNC entrySync, exitSync, savedSync;
+	D3D12_BARRIER_ACCESS entryAccess, exitAccess, savedAccess;
+	D3D12_BARRIER_LAYOUT entryLayout, exitLayout, savedLayout;
+
+	D3D12_BARRIER_SUBRESOURCE_RANGE range;        //Images only, what the entry transition covers
+
+	Bool isImage;
+	U8 padding[3];
+
+} DxReplayState;
+
+TList(DxReplayState);
+
+typedef struct DxReplayKept {
+
+	const void *list;                  //The CommandList it translates; only compared, as the list may have been freed
+	U64 recordId;                      //CommandList::recordId it translates
+	U64 imageKey, stamp;               //CommandList_replayImageKey and CommandList_replayStamp it was translated for
+	U64 lastSubmitId;                  //The last submit that executed it
+
+	DxCommandBuffer *cmd;
+	ID3D12CommandAllocator *allocator;
+
+	//The query slots its timed scopes and timing regions write, its own rather than the frame's.
+	//NULL when it writes none or the device has no timestamps.
+
+	ID3D12QueryHeap *timestamps;
+	U32 timestampCount;                //Slots it writes, in the order GraphicsDevice_buildTimings numbers the list's
+
+	U8 fifId;                          //The frame in flight it runs in
+	U8 padding[3];
+
+	//Breadcrumbs (GraphicsDevice::breadcrumbs): its scopes' slots are baked in, from the frame's claim position at its
+	// start (breadcrumbBase, so part of the key), and a replay claims breadcrumbScopes (scope ids, in order) there again.
+
+	U32 breadcrumbBase;
+	U32 padding2;
+	ListU32 breadcrumbScopes;
+
+	ListDxReplayState states;
+
+} DxReplayKept;
+
+TList(DxReplayKept);
+
+//What a retired kept translation still holds until the frame that last ran it is done
+
+typedef struct DxReplayRetired {
+	DxCommandBuffer *cmd;
+	ID3D12CommandAllocator *allocator;
+	ID3D12QueryHeap *timestamps;
+	U64 padding;
+} DxReplayRetired;
+
+TList(DxReplayRetired);
+
+//The slots of a frame's timing (GraphicsDevice_buildTimings) that a kept translation wrote into its own heap
+
+typedef struct DxReplayTiming {
+	ID3D12QueryHeap *heap;
+	U32 base, count;
+} DxReplayTiming;
+
+TList(DxReplayTiming);
+
+//How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
+
+#define DX_REPLAY_MAX_IDLE_SUBMITS 64
 
 typedef struct DxDescriptorHeapSingle {
 
@@ -208,6 +295,20 @@ typedef struct DxGraphicsDevice {
 	ListD3D12_BUFFER_BARRIER bufferTransitions;
 	ListD3D12_TEXTURE_BARRIER imageTransitions;
 
+	//Replay (ECommandListFlags_Replayable): the kept translations.
+	//A kept translation that a newer recording, a stamp or disuse retired waits in replayRetired of its frame in flight,
+	// and is released once that frame's fence came back.
+	//A frame that runs kept translations is split around them: frameSegments are the frame's command lists after its
+	// first (on the frame's allocator, one recording at a time), submitLists the frame's and the kept ones in execution
+	// order, and replayTimings the frame's timing slots the kept ones wrote, resolved at the end of the frame.
+
+	ListDxReplayKept replayKept;
+	ListDxReplayRetired replayRetired[MAX_FRAMES_IN_FLIGHT];
+	ListDxCommandBuffer frameSegments[MAX_FRAMES_IN_FLIGHT];
+	ListDxCommandBuffer submitLists;
+	ListDxReplayTiming replayTimings;
+	U64 padding2;
+
 	//Values of commitSemaphore, one per execute, so a submit split by a flush takes several.
 	//fenceId is the last value queued to signal; it only advances once the queue accepted the Signal, so a wait on it
 	// always ends.
@@ -269,6 +370,18 @@ typedef struct DxCommandBufferState {
 
 	DxCommandBuffer *buffer;
 
+	//Where the frame's open command list is kept (the frame allocator's or a frameSegments slot), NULL while none is open.
+	//A failed submit closes and drops the list there, so the frame allocator is never Reset under a list still recording.
+
+	DxCommandBuffer **recording;
+
+	//Set while translating a kept translation (DxReplayKept): the first transition of each resource is taken as its entry
+	// state (DxCommandBufferState_takeReplayEntry) rather than emitted, and timestamps go to replayTimestamps.
+
+	ListDxReplayState *replayStates;
+	ID3D12QueryHeap *replayTimestamps;
+	U32 replayTimestampCount, replayCursor;
+
 	RefPtr *tempPipelines[EPipelineType_Count];       //Pipelines that were set via command, but not bound yet
 	RefPtr *pipeline;
 
@@ -303,7 +416,7 @@ typedef struct DxCommandBufferState {
 	U32 breadcrumbSlot;                               //Of the open scope, U32_MAX without one
 	U16 scopeCounter;
 	U8 curScopeFlags;                                 //ECommandScopeInternalFlags of the open scope
-	U8 padding1;
+	Bool replayFailed;                                //A step of the kept translation failed (printed), so it isn't kept
 
 	//Render state
 
@@ -330,6 +443,23 @@ typedef struct DxCommandBufferState {
 } DxCommandBufferState;
 
 Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *commandBuffer, Error *e_rr);
+
+//While a kept translation is translated (replayStates set): takes the transition of resource (a DxUnifiedTexture if
+// isImage, else a DxDeviceBuffer) as its entry state if it is the first of that resource, writing it into the tracker
+// without a barrier; *taken says whether it was. Otherwise the caller transitions as usual.
+
+Bool DxCommandBufferState_takeReplayEntry(
+	DxCommandBufferState *temp,
+	void *resource,
+	Bool isImage,
+	D3D12_BARRIER_SYNC sync,
+	D3D12_BARRIER_ACCESS access,
+	D3D12_BARRIER_LAYOUT layout,
+	const D3D12_BARRIER_SUBRESOURCE_RANGE *range,
+	Bool *taken,
+	const Allocator *alloc,
+	Error *e_rr
+);
 
 //One fence value rather than everything submitted, so a caller needing only its own frame back does not stall
 //the rest. A value already passed, 0 included, returns without waiting.

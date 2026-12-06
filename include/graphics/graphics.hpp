@@ -65,6 +65,7 @@
 #include "types/container/buffer.hpp"
 #include "types/container/texture_format.hpp"
 #include "types/base/bool_arg.hpp"
+#include "types/base/flag_enum.hpp"
 
 //For the basic element lists (ListU32 among them), which it declares inside oxc::c with the right
 //pre-include discipline; detectLayoutFromEntries takes one.
@@ -137,6 +138,8 @@ namespace oxc {
 		#include "graphics/generic/device_texture.h"
 		#include "graphics/generic/depth_stencil.h"
 		#include "graphics/generic/sampler.h"
+
+		OXC_FLAG_ENUM(ECommandListFlags, ECommandListFlags_All)
 
 		//TODO:
 		// NOT included:
@@ -1739,19 +1742,18 @@ namespace oxc {
 
 			//---- factories (each adopts the C factory's reference)
 
-			//allowResize false pins the recording to bufferLen, which is what the fixed size tests need; the C
-			//API refuses a command that would grow past it instead of reallocating.
+			//flags (ECommandListFlags) are fixed for the list's lifetime.
+			//Without AllowResize the recording is pinned to bufferLen, which is what the fixed size tests need: a command
+			// that would grow past it is refused instead of reallocating.
 
 			[[nodiscard]] c::Bool createCommandList(
-				c::U64 bufferLen, c::U64 estCommands, c::U64 estResources,
-				CommandList &result, BoolArg allowResize = true, c::Error *e_rr = nullptr
+				c::U64 bufferLen, c::U64 estCommands, c::U64 estResources, CommandList &result,
+				c::ECommandListFlags flags = c::ECommandListFlags_AllowResize, c::Error *e_rr = nullptr
 			) noexcept {
 
 				c::CommandListRef *raw = nullptr;
 
-				if(!c::GraphicsDeviceRef_createCommandList(
-					handle(), bufferLen, estCommands, estResources, allowResize, &raw, e_rr
-				))
+				if(!c::GraphicsDeviceRef_createCommandList(handle(), bufferLen, estCommands, estResources, flags, &raw, e_rr))
 					return false;
 
 				result = CommandList(RefPtr<c::CommandList>::adopt(raw));

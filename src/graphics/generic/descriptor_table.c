@@ -37,6 +37,7 @@
 #include "types/base/string_read.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
+#include "types/base/atomic.h"
 
 TListImpl(TextureDescriptorRange);
 TListImpl(BufferDescriptorRange);
@@ -453,6 +454,10 @@ clean:
 	return s_uccess;
 }
 
+//Numbers every write of every table of the process, see DescriptorTable::writeId
+
+static AtomicI64 DescriptorTable_lastWriteId = { 0 };
+
 Bool DescriptorTableRef_unsetDescriptors(
 	DescriptorTableRef *table,
 	U64 bindId,
@@ -512,6 +517,7 @@ Bool DescriptorTableRef_unsetDescriptors(
 		));
 
 	gotoIfError3(clean, DescriptorTable_unsetDescriptorsExt(tablePtr, bindId, arrayId, count, e_rr));
+	tablePtr->writeId = (U64) AtomicI64_inc(&DescriptorTable_lastWriteId);
 
 	if(b.count > 1)
 		for (U64 i = arrayId; i < arrayId + count; ++i) {
@@ -1088,6 +1094,7 @@ Bool DescriptorTableRef_setDescriptors(
 
 	gotoIfError3(clean, DescriptorTableRef_unsetDescriptors(table, bindId, arrayId, darr->length, e_rr));
 	gotoIfError3(clean, DescriptorTable_setDescriptorsExt(tablePtr, bindId, arrayId, darr, e_rr));
+	tablePtr->writeId = (U64) AtomicI64_inc(&DescriptorTable_lastWriteId);
 
 	if(maintainRef)
 		for(U64 j = 0; j < darr->length; ++j) {

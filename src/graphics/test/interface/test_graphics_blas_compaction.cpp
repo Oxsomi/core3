@@ -103,7 +103,7 @@ namespace {
 		c::Test *t, gfx::Device &dev, gfx::CommandList &list, gfx::Blas &blas, const c::C8 *name
 	) noexcept {
 
-		if (!c::Test_assert(t, name, dev.createCommandList(c::KIBI, 32, 32, list, true, &t->err)))
+		if (!c::Test_assert(t, name, dev.createCommandList(c::KIBI, 32, 32, list, c::ECommandListFlags_AllowResize, &t->err)))
 			return false;
 
 		if (!c::Test_assert(t, name, list.begin(true, &t->err)))
@@ -132,7 +132,7 @@ namespace {
 		gfx::CommandList list;
 
 		if (
-			!c::Test_assert(t, name, dev.createCommandList(c::KIBI, 32, 32, list, true, &t->err)) ||
+			!c::Test_assert(t, name, dev.createCommandList(c::KIBI, 32, 32, list, c::ECommandListFlags_AllowResize, &t->err)) ||
 			!c::Test_assert(t, name, list.begin(true, &t->err))
 		)
 			return false;
@@ -157,7 +157,9 @@ namespace {
 
 		gfx::CommandList list;
 
-		if (!dev.createCommandList(c::KIBI, 32, 32, list, true, nullptr) || !list.begin(true, nullptr))
+		if (!dev.createCommandList(
+			c::KIBI, 32, 32, list, c::ECommandListFlags_AllowResize, nullptr
+		) || !list.begin(true, nullptr))
 			return false;
 
 		gfx::CommandScope scope = list.scope({}, 0, {}, nullptr);
@@ -286,7 +288,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 				gfx::CommandList tlasList;
 
 				if (
-					c::Test_assert(t, "createTlasList", dev.createCommandList(c::KIBI, 32, 32, tlasList, true, e_rr)) &&
+					c::Test_assert(t, "createTlasList", dev.createCommandList(
+						c::KIBI, 32, 32, tlasList, c::ECommandListFlags_AllowResize, e_rr
+					)) &&
 					c::Test_assert(t, "beginTlasList", tlasList.begin(true, e_rr))
 				) {
 					{
@@ -346,7 +350,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 				// resolves the moved address after the adopt and legitimately clears the mark: adoption
 				// means a completed structure, not a pending one.
 
-				c::Test_assert(t, "createAdoptList", dev.createCommandList(c::KIBI, 32, 32, adoptList, true, e_rr)) &&
+				c::Test_assert(t, "createAdoptList", dev.createCommandList(
+					c::KIBI, 32, 32, adoptList, c::ECommandListFlags_AllowResize, e_rr
+				)) &&
 				c::Test_assert(t, "beginAdoptList", adoptList.begin(true, e_rr)) &&
 				c::Test_assert(t, "endAdoptList", adoptList.end(e_rr)) &&
 				gfxtest::submitAndWait(t, dev, adoptList)
@@ -385,7 +391,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 							gfx::CommandList idle;
 
 							if (
-								c::Test_assert(t, "createIdleList", dev.createCommandList(c::KIBI, 32, 32, idle, true, e_rr)) &&
+								c::Test_assert(t, "createIdleList", dev.createCommandList(
+									c::KIBI, 32, 32, idle, c::ECommandListFlags_AllowResize, e_rr
+								)) &&
 								c::Test_assert(t, "beginIdle", idle.begin(true, e_rr)) &&
 								c::Test_assert(t, "endIdle", idle.end(e_rr))
 							)
@@ -402,7 +410,7 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 
 							if (
 								c::Test_assert(t, "createDiscarded", dev.createCommandList(
-									c::KIBI, 32, 32, discarded, true, e_rr
+									c::KIBI, 32, 32, discarded, c::ECommandListFlags_AllowResize, e_rr
 								)) &&
 								c::Test_assert(t, "beginDiscarded", discarded.begin(true, e_rr))
 							) {
@@ -423,7 +431,7 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 
 							if (
 								c::Test_assert(t, "createUnrelated", dev.createCommandList(
-									c::KIBI, 32, 32, unrelated, true, e_rr
+									c::KIBI, 32, 32, unrelated, c::ECommandListFlags_AllowResize, e_rr
 								)) &&
 								c::Test_assert(t, "beginUnrelated", unrelated.begin(true, e_rr)) &&
 								c::Test_assert(t, "endUnrelated", unrelated.end(e_rr))
@@ -443,7 +451,7 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 
 						if (
 							c::Test_assert(t, "createRebuildList", dev.createCommandList(
-								c::KIBI, 32, 32, rebuild, true, e_rr
+								c::KIBI, 32, 32, rebuild, c::ECommandListFlags_AllowResize, e_rr
 							)) &&
 							c::Test_assert(t, "beginRebuild", rebuild.begin(true, e_rr))
 						) {
@@ -565,7 +573,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 
 				//Built to completion first, for the same reason as the publish phase above
 
-				c::Test_assert(t, "createAdoptListB", dev.createCommandList(c::KIBI, 32, 32, adoptList, true, e_rr)) &&
+				c::Test_assert(t, "createAdoptListB", dev.createCommandList(
+					c::KIBI, 32, 32, adoptList, c::ECommandListFlags_AllowResize, e_rr
+				)) &&
 				c::Test_assert(t, "beginAdoptListB", adoptList.begin(true, e_rr)) &&
 				c::Test_assert(t, "endAdoptListB", adoptList.end(e_rr)) &&
 				gfxtest::submitAndWait(t, dev, adoptList) &&
@@ -590,7 +600,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 				gfx::CommandList rebuildB;
 
 				if (
-					c::Test_assert(t, "createRebuildB", dev.createCommandList(c::KIBI, 32, 32, rebuildB, true, e_rr)) &&
+					c::Test_assert(t, "createRebuildB", dev.createCommandList(
+						c::KIBI, 32, 32, rebuildB, c::ECommandListFlags_AllowResize, e_rr
+					)) &&
 					c::Test_assert(t, "beginRebuildB", rebuildB.begin(true, e_rr))
 				) {
 					{
@@ -639,7 +651,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 		);
 
 		ok = ok &&
-			c::Test_assert(t, "createChunkList", dev.createCommandList(c::MIBI, 1024, 1024, list, true, e_rr)) &&
+			c::Test_assert(t, "createChunkList", dev.createCommandList(
+				c::MIBI, 1024, 1024, list, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			c::Test_assert(t, "beginChunkList", list.begin(true, e_rr));
 
 		if (ok) {
@@ -664,7 +678,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 			gfx::CommandList compactList;
 
 			c::Bool recorded =
-				c::Test_assert(t, "createCompactList", dev.createCommandList(c::MIBI, 1024, 1024, compactList, true, e_rr)) &&
+				c::Test_assert(t, "createCompactList", dev.createCommandList(
+					c::MIBI, 1024, 1024, compactList, c::ECommandListFlags_AllowResize, e_rr
+				)) &&
 				c::Test_assert(t, "beginCompactList", compactList.begin(true, e_rr));
 
 			if (recorded) {
@@ -718,7 +734,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 			++slot;
 
 		c::Bool ok =
-			c::Test_assert(t, "createSplitList", dev.createCommandList(c::KIBI, 32, 32, list, true, e_rr)) &&
+			c::Test_assert(t, "createSplitList", dev.createCommandList(
+				c::KIBI, 32, 32, list, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			c::Test_assert(t, "beginSplitList", list.begin(true, e_rr));
 
 		if (ok) {
@@ -764,7 +782,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 			gfx::CommandList compactList;
 
 			c::Bool recorded =
-				c::Test_assert(t, "createSplitCompact", dev.createCommandList(c::KIBI, 32, 32, compactList, true, e_rr)) &&
+				c::Test_assert(t, "createSplitCompact", dev.createCommandList(
+					c::KIBI, 32, 32, compactList, c::ECommandListFlags_AllowResize, e_rr
+				)) &&
 				c::Test_assert(t, "beginSplitCompact", compactList.begin(true, e_rr));
 
 			if (recorded) {
@@ -806,7 +826,9 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 					c::Test_assert(t, "createSplitTlas", dev.createTlas(
 						c::ERTASBuildFlags_DefaultTLAS, instances, SPLIT_COUNT, "Split TLAS", tlas, true, e_rr
 					)) &&
-					c::Test_assert(t, "createSplitTlasList", dev.createCommandList(c::KIBI, 32, 32, tlasList, true, e_rr)) &&
+					c::Test_assert(t, "createSplitTlasList", dev.createCommandList(
+						c::KIBI, 32, 32, tlasList, c::ECommandListFlags_AllowResize, e_rr
+					)) &&
 					c::Test_assert(t, "beginSplitTlasList", tlasList.begin(true, e_rr))
 				) {
 					{

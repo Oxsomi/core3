@@ -61,6 +61,7 @@
 //  test_graphics_descriptors.c  - 11, 12, 13
 //  test_graphics_resources.c    - 23, 25, 26, 27
 //  test_graphics_execute.c      - 16, 28, 29, 30 (submission, readback, acceleration structures)
+//  test_graphics_replay.cpp     - Replay/* (Replayable command lists, on a device of their own)
 //  test_graphics_shaders_*.cpp  - 31, 32, 33 (shader execution against the //OxC3_gtest test shaders; the
 //                                 serialize module creates a named entrypoint pair, round trips an oiSP and
 //                                 instantiates a derived one against the driver's own introspection)
@@ -554,6 +555,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulReservedSpace(t, deviceRef);
 	c::Test_graphicsBindfulPushClass(t, deviceRef);
 	c::Test_graphicsGpuExecute(t, deviceRef);
+	c::Test_graphicsReplay(t, deviceRef);
 	c::Test_graphicsBufferStream(t, deviceRef);
 	c::Test_graphicsAccelerationStructures(t, deviceRef);
 
@@ -1008,7 +1010,7 @@ static void Test_graphicsNullDevice(c::Test *t) {
 	));
 
 	Test_assert(t, "commandList", !c::GraphicsDeviceRef_createCommandList(
-		NULL, 2 * c::KIBI, 128, 64, true, &commandList, NULL
+		NULL, 2 * c::KIBI, 128, 64, c::ECommandListFlags_AllowResize, &commandList, NULL
 	));
 
 	//A rejection must not leave a half built object behind, since the caller has no way to free one.

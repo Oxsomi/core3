@@ -55,9 +55,10 @@ drops the error channel and changes behaviour. A real incident: `createTlas(...,
 bindless descriptor, so every ray missed, and a furnace test still passed.
 
 Sites in `include/graphics/graphics.hpp`: the DescriptorTable set functions' `maintainRef` (519, 529, 541, 562,
-586, 593, 614); `CommandList::begin(Bool doClear = true, Error*)` (1259); `createCommandList(..., Bool allowResize =
-true, Error*)` (1708); `createTlas(..., Bool disallowBindlessDescriptor = false, Error*)` (1883). Near misses:
-`keepSource` (1800), `disallowBindlessDescriptor` (2276).
+586, 593, 614); `CommandList::begin(Bool doClear = true, Error*)` (1259); `createTlas(..., Bool
+disallowBindlessDescriptor = false, Error*)` (1883). Near misses: `keepSource` (1800), `disallowBindlessDescriptor`
+(2276). `createCommandList` was one too and now takes a flags enum instead:
+`createCommandList(..., ECommandListFlags flags = ECommandListFlags_AllowResize, Error*)`.
 
 Fix: a strong argument type that deletes pointer constructors (`struct BoolArg { constexpr BoolArg(bool v);
 BoolArg(const void*) = delete; };`) or a flags enum, plus a style-check rule so it can't come back. The C API has no

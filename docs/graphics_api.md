@@ -339,7 +339,7 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   	U64 commandListLen,
   	U64 estimatedCommandCount,
   	U64 estimatedResources,
-  	Bool allowResize,
+  	ECommandListFlags flags,		//AllowResize, Replayable; fixed for the list's lifetime, unknown bits are refused
   	CommandListRef **commandList,
   	Error *e_rr
   );
@@ -668,7 +668,7 @@ firing.
 
 ### Summary
 
-A command list in OxC3 is a virtual command list. The commands get recorded in a standardized format, but they don't get translated until they're submitted to the graphics device. The graphics device is then responsible for synchronization and ensuring the commands are recorded in the optimal way. Command lists themselves don't have any API specific implementation to avoid unexpected caching behavior. When submitting multiple command lists, they'll act as if they're one long command list. This would allow maintaining state from the old command list as well.
+A command list in OxC3 is a virtual command list. The commands get recorded in a standardized format, but they don't get translated until they're submitted to the graphics device. The graphics device is then responsible for synchronization and ensuring the commands are recorded in the optimal way. Command lists themselves don't have any API specific implementation to avoid unexpected caching behavior, unless they're created replayable (see "Replayable command lists"). When submitting multiple command lists, they'll act as if they're one long command list. This would allow maintaining state from the old command list as well.
 
 ```c
 CommandListRef *commandList = NULL;
@@ -677,7 +677,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
     2 * KIBI, 	//Max command buffer size
     64, 		//Estimated command count (can auto resize)
     64, 		//Estimated resource count (can auto resize)
-    true,		//Allow resize of command buffer data (the 2 KIBI in this example)
+    ECommandListFlags_AllowResize,	//Allow resize of command buffer data (the 2 KIBI in this example)
     &commandList,
     e_rr
 ));
@@ -715,11 +715,29 @@ gotoIfError3(clean, GraphicsDeviceRef_submitCommands(
 
 For more info on commands check out the "Commands" section.
 
+#### Replayable command lists
+
+A list created with `ECommandListFlags_Replayable` lets the backend keep the translation of a recording and submit it again for as long as the recording is unchanged, instead of translating every op at every submit. The flags are passed at creation and stay fixed:
+
+```c
+gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
+    device, 64 * KIBI, 256, 64, ECommandListFlags_AllowResize | ECommandListFlags_Replayable, &commandList, e_rr
+));
+```
+
+- A kept translation is a primary command buffer on Vulkan and a direct command list on D3D12, one per frame in flight, per swapchain image the recording uses (the image every swapchain in it acquired for the submit) and per breadcrumb claim position (below).
+- It is translated once against fixed entry states: the state each resource (buffer or image) is in at its first use in the recording. At every submit the frame's command buffer before it ends with the transitions from the tracked states to those entry states; then the kept translation runs, and every resource it uses is tracked in the state of its last use. The frame goes on in the next command buffer, and all of them go into the submit's one `vkQueueSubmit` or `ExecuteCommandLists`, in order. So uploads before it, pulls after it and the lists around it see the same ordering as without the flag.
+- Only what the recording names reaches a kept translation. Values that change per submit have to reach the GPU through buffer contents, never through push constants, dispatch sizes or a different resource: those are frozen with the recording. Recording again, resizing a swapchain it uses or writing a descriptor table it binds retires its translations; so do 64 submits without it, which is what frees the translations of a list that was freed. A step that fails while a kept translation is made (printed, as without the flag) fails that submit instead of being left out of every later one.
+- With breadcrumbs, a kept translation has the slots of its scopes baked in, from the frame's claim position where it starts, so that position is part of what it is kept for (in a steady frame it is the same every submit). Running it again claims the same scopes in the same slots, so a device loss names them as without the flag. A frame that doesn't have a slot left for each of its scopes translates it as without the flag.
+- What can't be kept is translated every submit, as without the flag, with a performance warning at most once a second naming why (`CommandList::replayBlocker`, or no breadcrumb slots left): ray tracing ops and acceleration structure transitions, push descriptors, a rotated `CopyImage` and more than 8 swapchains in one recording.
+- `GraphicsDevice::replayHits`, `replayMisses` and `replayUncacheable` count, per submitted replayable list, a kept translation run again, a recording translated into a new kept one, and one translated without being kept.
+
 ### Properties
 
 - device; owning device.
 - state; if the command list has been opened before and if it's open or closed right now.
-- allowResize; if command list is allowed to resize if it runs out of memory.
+- flags; ECommandListFlags, fixed at creation: AllowResize lets the command buffer grow when it runs out of memory (without it the command that doesn't fit is refused), Replayable lets the backend keep its translation (see "Replayable command lists").
+- recordId, replayBlocker; which recording the list holds (unique in the process) and, for a Replayable list, what keeps the backend from keeping its translation (NULL when nothing does).
 - resources; which resources are in use by the command list (a `HashSetRefPtr`).
 - data; The current recorded commands.
 - commandOps; The opcodes for which commands are recorded.

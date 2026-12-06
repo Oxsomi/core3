@@ -70,9 +70,29 @@ namespace {
 	static_assert(TABLE_SET<bool> && !TABLE_SET<c::Error*>);
 	static_assert(TABLE_ALLOC<bool> && !TABLE_ALLOC<c::Error*>);
 	static_assert(LIST_BEGIN<bool> && !LIST_BEGIN<c::Error*>);
-	static_assert(CREATE_LIST<bool> && !CREATE_LIST<c::Error*>);
+	static_assert(CREATE_LIST<c::ECommandListFlags> && !CREATE_LIST<bool> && !CREATE_LIST<c::Error*>);
 	static_assert(CREATE_TLAS<bool> && !CREATE_TLAS<c::Error*>);
 	static_assert(CREATE_BITS<bool> && !CREATE_BITS<c::Error*>);
+
+	//OXC_FLAG_ENUM (types/base/flag_enum.hpp): each operator gives the enum back, so the result goes straight into a
+	// parameter of the enum's type; ~ keeps to the known bits, and the compound forms write the result back.
+
+	constexpr c::ECommandListFlags allowResize = c::ECommandListFlags_AllowResize;
+	constexpr c::ECommandListFlags replayable = c::ECommandListFlags_Replayable;
+
+	static_assert(std::is_same_v<decltype(allowResize | replayable), c::ECommandListFlags>);
+	static_assert((allowResize | replayable) == c::ECommandListFlags_All);
+	static_assert((c::ECommandListFlags_All & replayable) == replayable);
+	static_assert((c::ECommandListFlags_All ^ replayable) == allowResize);
+	static_assert(~allowResize == replayable && ~c::ECommandListFlags_All == c::ECommandListFlags_None);
+
+	static_assert([] {
+		c::ECommandListFlags f = c::ECommandListFlags_None;
+		f |= c::ECommandListFlags_All;
+		f &= ~replayable;
+		f ^= c::ECommandListFlags_All;
+		return f;
+	}() == replayable);
 }
 
 //Never invoked. See the file comment: this is a compile time check, not a test module.
@@ -164,7 +184,7 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 	//Scope local bindful state.
 
 	CommandList list;
-	(void) dev.createCommandList(2 * c::KIBI, 32, 16, list, true, e_rr);
+	(void) dev.createCommandList(2 * c::KIBI, 32, 16, list, c::ECommandListFlags_AllowResize, e_rr);
 
 	struct PushData { c::U32 scale, bias, xorMask, offset; };
 	const PushData constants{};

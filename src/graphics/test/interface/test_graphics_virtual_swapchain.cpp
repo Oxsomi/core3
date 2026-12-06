@@ -165,7 +165,9 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 
 		CommandList commandList;
 
-		if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+		if(c::Test_assert(t, "createList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		))) {
 
 			const c::ImageRange all = {};
 
@@ -356,7 +358,9 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 			CommandList commandList;
 
-			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+			if(c::Test_assert(t, "createList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+			))) {
 
 				const c::ImageRange all = {};
 

@@ -80,7 +80,9 @@ extern "C" void Test_graphicsSubmit(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *
 
 	gfx::CommandList commandList;
 
-	if(!Test_assert(t, "create", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "create", dev.createCommandList(
+		2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
@@ -358,7 +360,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"Execute pattern buffer", &patternRef, pattern, nullptr, e_rr
 	));
 
-	if(texture && Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+	if(texture && Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	))) {
 
 		Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -514,7 +518,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		//An op-less list, so upload and readback rounds don't replay the clear and copy above
 
 		if (
-			Test_assert(t, "createEmptyList", dev.createCommandList(4 * c::KIBI, 64, 16, emptyList, true, e_rr)) &&
+			Test_assert(t, "createEmptyList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, emptyList, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) &&
 			Test_assert(t, "endEmptyList", emptyList.end(e_rr))
 		) {
@@ -664,7 +670,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				gfx::CommandList depthList;
 
 				if (Test_assert(t, "depthListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, depthList, true, e_rr
+					4 * c::KIBI, 64, 16, depthList, c::ECommandListFlags_AllowResize, e_rr
 				))) {
 
 					Test_assert(t, "depthListBegin", depthList.begin(true, e_rr));
@@ -742,7 +748,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				));
 
 				if (stencilTex && Test_assert(t, "stencilListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, stencilList, true, e_rr
+					4 * c::KIBI, 64, 16, stencilList, c::ECommandListFlags_AllowResize, e_rr
 				))) {
 
 					Test_assert(t, "stencilListBegin", stencilList.begin(true, e_rr));
@@ -898,7 +904,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (
 			copySrc && copyDst && copyOther &&
-			Test_assert(t, "copyBufferList", dev.createCommandList(4 * c::KIBI, 16, 16, copyList, true, e_rr))
+			Test_assert(t, "copyBufferList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, copyList, c::ECommandListFlags_AllowResize, e_rr
+			))
 		) {
 
 			//A refused copy invalidates its recording, which can then be neither ended nor begun again, so every
@@ -907,7 +915,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			{
 				gfx::CommandList noScope;
 
-				const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, noScope, true, e_rr);
+				const c::Bool listMade = dev.createCommandList(
+					4 * c::KIBI, 16, 16, noScope, c::ECommandListFlags_AllowResize, e_rr
+				);
 
 				if (Test_assert(t, "copyBufferNoScopeList", listMade)) {
 
@@ -935,7 +945,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				gfx::CommandList refusedList;
 
-				const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, refusedList, true, e_rr);
+				const c::Bool listMade = dev.createCommandList(
+					4 * c::KIBI, 16, 16, refusedList, c::ECommandListFlags_AllowResize, e_rr
+				);
 
 				if(!Test_assert(t, "copyBufferRefusedList", listMade))
 					continue;
@@ -989,7 +1001,9 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			gfx::CommandList pullList;
 
-			const c::Bool pullListMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
+			const c::Bool pullListMade = dev.createCommandList(
+				4 * c::KIBI, 16, 16, pullList, c::ECommandListFlags_AllowResize, e_rr
+			);
 
 			if (Test_assert(t, "copyBufferPullList", pullListMade)) {
 				Test_assert(t, "copyBufferPullBegin", pullList.begin(true, e_rr));
@@ -1058,9 +1072,15 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (
 			src && dstA && dstB &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, first, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, second, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(c::KIBI, 16, 8, pullList, true, e_rr))
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, first, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				4 * c::KIBI, 16, 16, second, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(
+				c::KIBI, 16, 8, pullList, c::ECommandListFlags_AllowResize, e_rr
+			))
 		) {
 
 			Test_assert(t, "copyBufferAcrossRecord", first.begin(true, e_rr));
@@ -1125,7 +1145,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		));
 
 		gfx::CommandList pullList;
-		const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
+		const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, c::ECommandListFlags_AllowResize, e_rr);
 
 		if (shared && Test_assert(t, "rgb9e5List", listMade)) {
 
@@ -1417,7 +1437,9 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 
 	//Recording the updates and submitting is what runs the actual builds on the device
 
-	if(Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+	if(Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	))) {
 
 		Test_assert(t, "begin", commandList.begin(true, e_rr));
 
