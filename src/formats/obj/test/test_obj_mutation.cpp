@@ -340,9 +340,8 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	return len;
 }
 
-//Whether the input carries a NaN already, as an F32 NaN pattern at any alignment or as the three letters
-//"nan" in any case. The no-NaN invariant only holds for an input that never named one; an infinity parses
-//to an infinity, not to a NaN, so it does not lift the invariant.
+//Whether the input already names a NaN: an F32 NaN pattern at any alignment or "nan" in any case.
+//An infinity parses to an infinity, so it does not lift the no-NaN invariant.
 
 static Bool Test_objMutInputHasNaN(const U8 *bytes, U64 len) {
 
@@ -399,9 +398,8 @@ static Bool Test_objMutIndicesWellFormed(const MeshResult *r) {
 	return true;
 }
 
-//Whether c is one of the four whitespace characters the format's tokenizer skips, the same set the reader's
-//own tokenizer uses. A NUL byte is not whitespace here, it is an ordinary token character, so the oracle
-//scans raw bytes and never leans on a C-string function.
+//Whether c is one of the four whitespace characters the tokenizer skips; a NUL byte is an ordinary
+//token character here, so the oracle scans raw bytes.
 
 //Resolve one file index the way the format does: positive counts from the start, negative counts back from the end.
 //Returns the resolved 1 based index, or 0 when the index does not resolve inside the list.
@@ -548,10 +546,10 @@ static Bool Test_objMutScanOracle(const C8 *bytes, U64 len, U64 *cornerTokens, B
 	}
 
 	return resolves;
-}//Counts one invariant failure and bumps that invariant's counter. The first failure of any kind prints the
-//seed, the iteration and the rand value, so a red run still names the exact input that produced it; every
-//later failure only bumps the counter the post loop assert reports, which keeps the run to one assert per
-//invariant however often an input breaks it.
+}
+
+//Counts one invariant failure; the first failure prints its seed, iteration and rand value, later
+//ones only bump the counter the post-loop assert reports.
 
 static void Test_objMutFail(
 	Test *t, ObjMutCounts *counts, U64 *field, const C8 *which, const C8 *seedName, U64 iter, U64 rand
@@ -747,9 +745,8 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 				Bool readSafe = false;
 				const Bool oracleOk = Test_objMutScanOracle((const C8 *) exact.ptr, len, &cornerTokens, &readSafe);
 
-				//The safety gate: an input the oracle would not hand to the reader is counted withheld and
-				//skipped, so a gone bound is never dereferenced pages out. Every input that does reach the
-				//reader is checked against the five invariants below, each failure counted, not asserted.
+				//The safety gate: an input the oracle would not hand to the reader is withheld and skipped,
+				//never dereferenced; the rest are checked against the five invariants below, counted not asserted.
 
 				if(!readSafe) {
 					++counts.withheld;
@@ -806,9 +803,8 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 			Buffer_free(&work, t->alloc);
 		}
 
-		//One assert per invariant, after the loops: every failure was counted inside them, and the first
-		//failure already printed its seed, iteration and rand, so a red run says which invariant broke and
-		//where, while a green run stays a handful of asserts instead of tens of thousands.
+		//One assert per invariant after the loops: failures were counted inside, and the first failure
+		//already printed its seed, iteration and rand, so a red run says which invariant broke.
 
 		Test_assert(t, "objMutExact", counts.exactFails == 0);
 		Test_assert(t, "objMutOracle", counts.oracleFails == 0);
@@ -852,18 +848,15 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		CharString_free(&summary, t->alloc);
 	}
 
-	//Every unmutated seed must read. The four writer seeds are read while their seed buffers are built
-	//(triSeed, triCornerSeed, quadSeed, quadCornerSeed), and the four hand written ones are read here, so a
-	//corpus whose own inputs the reader no longer takes fails on its seeds instead of only on the floors.
+	//Every unmutated seed must read: the four writer seeds read while their buffers are built, the four
+	//hand written ones here, so a corpus the reader no longer takes fails on its seeds.
 
 	Test_objMutReadSeedOk(t, fixtureInterleavedObj, "objSeedFixtureInterleaved");
 	Test_objMutReadSeedOk(t, fixturePerFaceObj, "objSeedFixturePerFace");
 	Test_objMutReadSeedOk(t, specNegativeObj, "objSeedSpecNegative");
 	Test_objMutReadSeedOk(t, specCornerObj, "objSeedSpecCorner");
 
-	//The fixed refusal rows the safety gate cannot reach: each names one index Obj_read must turn down, so a
-	//parser that truncated a huge index into range, or let a negative or an undeclared list through, fails
-	//here even while the mutation corpus stays gated.
+	//The fixed refusal rows the safety gate cannot reach: each names one index Obj_read must turn down.
 
 	Test_objMutReadRowRefused(t, hugeIndexObj, "objRowRefuseHugeIndex");
 	Test_objMutReadRowRefused(t, truncIndexObj, "objRowRefuseTruncIndex");

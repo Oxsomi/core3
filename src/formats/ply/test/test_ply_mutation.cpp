@@ -23,9 +23,8 @@
 
 #include "types/container/memory_stream.hpp"
 
-//The C test framework carries an extern "C" guard, so it goes inside oxc::c after the wrapper, which
-//already pulled its C-header dependencies into oxc::c. mesh_test.h has no such guard, so its include is
-//wrapped here to give the harness functions C linkage, matching the C-compiled mesh_test_util.
+//The C test framework carries an extern "C" guard, so it goes inside oxc::c after the wrapper;
+//mesh_test.h has no such guard, so its include is wrapped here for C linkage.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	extern "C" {
@@ -144,9 +143,8 @@ static const C8 *const headerOnlyPly =
 	"property float x\nproperty float y\nproperty float z\n"
 	"element face 0\nproperty list uchar int vertex_indices\nend_header\n";
 
-//Hand written from the PLY specification: an ASCII file carrying a comment and runs of whitespace inside a
-//vertex record. No blank line, though: the ASCII body is parsed one line per element record, so a blank line
-//would be read as an empty record and refuse the file.
+//Hand written from the PLY specification: an ASCII file with a comment and whitespace runs inside a
+//vertex record. No blank line: the body parses one record per line, so a blank line would refuse the file.
 
 static const C8 *const specAsciiPly =
 	"ply\nformat ascii 1.0\ncomment hand written from the spec\n"
@@ -299,9 +297,8 @@ static U64 Test_plyMutFaceTokenStart(const U8 *bytes, U64 len, U64 *rand) {
 	if(!(sawEndHeader && sawVertex && sawFace) || vertexCount == 0 || faceCount == 0)
 		return U64_MAX;
 
-	//The body: skip the vertex records the way the ASCII reader does, one line each, then read the face
-	//records. A run of the input without a newline ends the walk early, which a binary body does almost
-	//immediately, and the scanner returns the fallback.
+	//The body: skip the vertex records one line each the way the ASCII reader does, then read the face
+	//records; a run without a newline ends the walk early and the scanner returns the fallback.
 
 	U64 candidates[32];
 	U64 candidateCount = 0;
@@ -501,9 +498,8 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	return len;
 }
 
-//Whether the input carries a NaN already, as an F32 NaN pattern at any alignment or as the three letters
-//"nan" in any case. The no-NaN invariant only holds for an input that never named one; an infinity parses
-//to an infinity, not to a NaN, so it does not lift the invariant.
+//Whether the input already names a NaN: an F32 NaN pattern at any alignment or "nan" in any case.
+//An infinity parses to an infinity, so it does not lift the no-NaN invariant.
 
 static Bool Test_plyMutInputHasNaN(const U8 *bytes, U64 len) {
 
@@ -618,9 +614,8 @@ static Bool Test_plyMutReadRange(
 	if(ok && !MemoryStream_move(&posStream, positions, &t->err))
 		ok = false;
 
-	//MemoryStream_move consumed posStream's reference when it succeeded and left the pointer NULL; when
-	//the move refused early the stream is still live. The guard takes whatever remains, which is the one
-	//dec the C shape owed at its clean label.
+	//MemoryStream_move consumed posStream's reference on success and left the pointer NULL; on an early
+	//refusal the stream is still live. The guard takes whatever remains, the one dec the C shape owed.
 	const oxc::RefPtr<MemoryStream> posStreamRef = oxc::RefPtr<MemoryStream>::adopt(posStream);
 
 	return ok;
@@ -673,9 +668,8 @@ static void Test_plyMutRunOne(
 	if(headerOk && bodyOff > len)
 		Test_plyMutFail(t, counts, &counts->headerOffFails, "headerOffset", seedName, iter, rand);
 
-	//Ply_readRange over the declared span, and one past it: the second is the span bound seen from outside,
-	//and a true from it carrying more vertices than the header declared is that bound gone. Ascii reports no
-	//stride, so a span of it is refused rather than guessed at.
+	//Ply_readRange over the declared span and one past it: a true from the second carrying more vertices
+	//than the header declared is that bound gone. Ascii reports no stride, so a span of it is refused.
 
 	if(headerOk && header.vertexStride) {
 
@@ -754,9 +748,8 @@ static void Test_plyMutRunOne(
 	MeshResult_free(t, &r);
 }
 
-//Reads one unmutated seed and asserts the reader takes it: the vacuity half of the corpus, so a corpus whose
-//own inputs the reader no longer accepts fails here rather than only on the per-seed floors. len is passed
-//because the binary seed carries NUL bytes and so has no string length to derive.
+//Reads one unmutated seed and asserts the reader takes it: the vacuity half of the corpus. len is passed
+//because the binary seed carries NUL bytes and has no string length to derive.
 
 static void Test_plyMutReadSeedOk(Test *t, const C8 *bytes, U64 len, const C8 *name) {
 
@@ -803,9 +796,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 	MeshResult_free(t, &quad);
 
-	//Seeds five to eight, hand written from the specification: the polygon list the writer cannot emit, the
-	//header-only file it has no tested path for, an ASCII file with comments and stray whitespace and a
-	//binary little endian file whose bytes are spelled out rather than produced by the writer.
+	//Seeds five to eight, hand written from the specification: the polygon list the writer cannot emit,
+	//the header-only file, an ASCII file with comments and whitespace, and a binary little endian file.
 
 	Error copyErr = Error_none();
 
@@ -857,9 +849,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 				continue;
 			}
 
-			//The per-seed accepted counts are the diffs of the reader counters across this seed's loop, so
-			//the vacuity floors the post loop asserts read are taken per seed and per reader. The span readers
-			//only run on a seed whose header parsed with a stride, so their run counts are diffed too.
+			//The per-seed accepted counts are diffs of the reader counters across this seed's loop, so the
+			//vacuity floors are per seed and per reader; the span readers run only where a stride parsed.
 			const U64 headerBefore = counts.headerOk, rangeBefore = counts.rangeOk, probeBefore = counts.probeOk;
 			const U64 readBefore = counts.readOk, rangeRunsBefore = counts.rangeRuns, probeRunsBefore = counts.probeRuns;
 
@@ -922,9 +913,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 			Buffer_free(&work, t->alloc);
 		}
 
-		//One assert per invariant, after the loops: every failure was counted inside them, and the first
-		//failure already printed its seed, iteration and rand, so a red run says which invariant broke and
-		//where, while a green run stays a handful of asserts instead of tens of thousands.
+		//One assert per invariant after the loops: failures were counted inside, and the first failure
+		//already printed its seed, iteration and rand, so a red run says which invariant broke.
 
 		Test_assert(t, "plyMutExact", counts.exactFails == 0);
 		Test_assert(t, "plyMutHeaderOffset", counts.headerOffFails == 0);
@@ -999,9 +989,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 		CharString_free(&summary, t->alloc);
 	}
 
-	//Every unmutated seed must read. The four writer seeds are read while their seed buffers are built
-	//(triSeed, quadSeed), and the four hand written ones are read here, so a corpus whose own inputs the
-	//reader no longer takes fails on its seeds instead of only on the floors.
+	//Every unmutated seed must read: the writer seeds read while their buffers are built, the hand
+	//written ones here, so a corpus the reader no longer takes fails on its seeds.
 
 	Test_plyMutReadSeedOk(
 		t, quadListPly, CharString_calcStrLen(quadListPly, U64_MAX), "plySeedQuadList"
