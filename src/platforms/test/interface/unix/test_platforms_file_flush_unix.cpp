@@ -26,6 +26,12 @@
 //CMake compiles this folder on every UNIX platform and the windows folder on Windows
 //(src/platforms/CMakeLists.txt), so the shared test file carries no platform #if.
 
+#include "platforms/file.hpp"
+
+//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which already
+// pulled its C header dependencies in at global scope (macOS's assert.h pulls in libc++'s stdlib.h, which must not
+// be seen for the first time inside a namespace; the windows half does the same).
+
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
