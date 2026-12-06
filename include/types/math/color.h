@@ -45,7 +45,7 @@
 //the studio pedestal comes off. The HLSL subtracts it from the input before the matrix, mul(m, v - pedestal);
 //this header pre-multiplies it through the matrix and adds that as an offset, F32x4_mul3x3(v, column) + offset.
 //Same affine map, different association, and a GPU's fused multiply add is not required to contract the way the
-//CPU's does, so the two agree to a few ulp rather than bit for bit.
+//CPU's does, so the two are not guaranteed to come out bit for bit; their difference has not been measured.
 //
 //https://en.wikipedia.org/wiki/Rec._601
 //https://en.wikipedia.org/wiki/Rec._709

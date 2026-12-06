@@ -87,35 +87,56 @@ static void testColorWeights(Test *t) {
 	Test_assert(t, "full range white encodes to Y = 1", whiteY);
 }
 
+//The anchors below land on their expected value on all three channels within float tolerance: the black code
+// decodes to zero and the white code to one in both ranges, limited grey to 112/219 of full swing (the 128
+// code sits that far between the 16 and 235 codes) and full range grey to its own code, where no pedestal
+// comes off and the neutral chroma contributes nothing
+
+static Bool anchorMatches(F32x4 v, F32 expected) {
+	return F32_abs(F32x4_x(v) - expected) < 1e-6f && F32_abs(F32x4_y(v) - expected) < 1e-6f &&
+		F32_abs(F32x4_z(v) - expected) < 1e-6f;
+}
+
 static void testYcbcrToRgbAnchors(Test *t) {
 
 	Test_setModule(t, "ycbcrToRgb anchors");
 
 	const F32 black = 16.0f / 255.0f, white = 235.0f / 255.0f, neutral = 128.0f / 255.0f;
 
-	Bool limited = true, full = true, grey = true;
+	Bool limitedBlack = true, limitedWhite = true, limitedGrey = true;
+	Bool fullBlack = true, fullWhite = true, fullGrey = true;
 
 	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
 
 		const F32x4 b = F32x4_ycbcrToRgb(F32x4_create4(black, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
 		const F32x4 w = F32x4_ycbcrToRgb(F32x4_create4(white, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
-
-		limited &= F32x4_x(b) < 1e-6f && F32x4_z(b) < 1e-6f && F32x4_x(w) > 1.0f - 1e-6f && F32x4_z(w) > 1.0f - 1e-6f;
-
-		//A grey luma code with neutral chroma is the same grey on all three channels
-
 		const F32x4 g = F32x4_ycbcrToRgb(F32x4_create4(neutral, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
-		grey &= F32_abs(F32x4_x(g) - 0.511416f) < 1e-4f && F32_abs(F32x4_x(g) - F32x4_z(g)) < 1e-6f;
+
+		//Every anchor is checked on all three channels: a dropped or zeroed matrix coefficient shows up on
+		// the channel it belongs to, where one sided bounds on R and B alone would miss it
+
+		limitedBlack &= anchorMatches(b, 0.0f);
+		limitedWhite &= anchorMatches(w, 1.0f);
+		limitedGrey &= anchorMatches(g, 112.0f / 219.0f);
 
 		const F32x4 fb = F32x4_ycbcrToRgb(F32x4_create4(0, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
 		const F32x4 fw = F32x4_ycbcrToRgb(F32x4_create4(1, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
+		const F32x4 fg = F32x4_ycbcrToRgb(F32x4_create4(neutral, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
 
-		full &= F32x4_x(fb) < 1e-6f && F32x4_z(fb) < 1e-6f && F32x4_x(fw) > 1.0f - 1e-6f && F32x4_z(fw) > 1.0f - 1e-6f;
+		//Full range carries no pedestal and neutral chroma contributes nothing, so the grey code decodes
+		// to itself; the limited grey above is the one value the swing moves off the code
+
+		fullBlack &= anchorMatches(fb, 0.0f);
+		fullWhite &= anchorMatches(fw, 1.0f);
+		fullGrey &= anchorMatches(fg, neutral);
 	}
 
-	Test_assert(t, "limited black and white", limited);
-	Test_assert(t, "limited grey is neutral", grey);
-	Test_assert(t, "full black and white", full);
+	Test_assert(t, "limited black decodes to zero on all channels", limitedBlack);
+	Test_assert(t, "limited white decodes to one on all channels", limitedWhite);
+	Test_assert(t, "limited grey decodes to 112/219 on all channels", limitedGrey);
+	Test_assert(t, "full black decodes to zero on all channels", fullBlack);
+	Test_assert(t, "full white decodes to one on all channels", fullWhite);
+	Test_assert(t, "full grey decodes to its own code on all channels", fullGrey);
 }
 
 static void testYcbcrToRgbPrimaries(Test *t) {

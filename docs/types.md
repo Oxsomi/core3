@@ -92,7 +92,8 @@ and `pack.h`, the CPU twins of the packing functions shaders use (RGB9E5, RGB10A
 bit identical to `@pack.hlsli` so data packed on either side reads back the same on the other. `tonemap.h` holds the
 display transforms (Reinhard, ACES, AgX, PBR Neutral) and the sRGB transfer function, with twins in `@tonemap.hlsli`.
 `color.h` converts encoded video between Y'Cb'Cr' and R'G'B' (BT.601 and BT.709, limited and full range), with
-twins in `@color.hlsli`; like tonemap.h's they agree to a few ulp rather than bit for bit.
+twins in `@color.hlsli` that use the same constants; they are not guaranteed to be bit for bit and their
+difference has not been measured.
 
 `F32x4_saturate` clamps lanes to [0, 1], mapping NaN and negative zero to positive zero.
 The RGB8 and sRGB8 packers use it before conversion. `F32x4_dot4` sums adjacent pairs on every backend,
