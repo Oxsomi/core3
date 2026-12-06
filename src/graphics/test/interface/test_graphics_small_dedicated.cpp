@@ -39,7 +39,7 @@ using namespace oxc::c;
 namespace {
 
 	//The smallest buffers the API takes, in bytes. Each is allocated rounded to 4 (DeviceBuffer_allocSize), so the
-	//dedicated blocks are 4, 4 and 16 bytes against the alignment of 64 the probe measured on lavapipe
+	// dedicated blocks are 4, 4 and 16 bytes against the alignment of 64 the probe measured on lavapipe
 	constexpr U64 smallSizes[3] = { 1, 4, 16 };
 
 	//The name of each size, so a failure says which buffer it is
@@ -81,7 +81,7 @@ extern "C" void Test_graphicsSmallDedicated(oxc::c::Test *t, oxc::c::GraphicsDev
 		const C8 *name = smallNames[s];
 
 		//The dedicated leg: a HostMemoryRead buffer of a block of its own, filled through the upload path and read
-		//back through the CPU view
+		// back through the CPU view
 
 		{
 			oxc::c::Buffer data = Buffer_createNull();
@@ -103,7 +103,7 @@ extern "C" void Test_graphicsSmallDedicated(oxc::c::Test *t, oxc::c::GraphicsDev
 			Buffer_free(&data, dev.alloc());
 
 			//Without the alignment cap this is the assertion that fails: the allocation buffer refuses alignment 64
-			//in a dedicated block of 4 or 16 bytes
+			// in a dedicated block of 4 or 16 bytes
 
 			if(!Test_assert(t, name, created))
 				continue;
@@ -114,7 +114,7 @@ extern "C" void Test_graphicsSmallDedicated(oxc::c::Test *t, oxc::c::GraphicsDev
 				return;
 
 			//The CPU view reads the pattern back. A driver without a host cached memory type has no view, and the
-			//creation and the dedicated block above still prove the fix
+			// creation and the dedicated block above still prove the fix
 
 			const Bool cachedRead = !buffer.data()->resource.hostUncached;
 
