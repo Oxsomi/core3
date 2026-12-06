@@ -1397,7 +1397,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.id = i,
 			.capabilities = caps,
 			.luid = luid,
-			.uuid = { luid, 0 }
+			.uuid = { luid, 0 },
+			.pciSlot = U64_MAX        //The PCI address isn't queried on D3D12
 		};
 
 		gotoIfError3(clean, CharString_createFromUTF16(desc.Description, 128, alloc, &tmp, e_rr));

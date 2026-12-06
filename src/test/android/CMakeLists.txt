@@ -45,6 +45,11 @@ file(GLOB_RECURSE androidExtraSources CONFIGURE_DEPENDS
 	"${testRoot}/graphics/test/interface/*.cpp"
 )
 
+# The GLOB_RECURSE above descends into the platform folders of the graphics interface test too: its env
+# writer (Test_setEnv) lives in one per platform, so the other platform's copy is dropped here - android
+# is UNIX and compiles unix/, never windows/.
+list(FILTER androidExtraSources EXCLUDE REGEX "/graphics/test/interface/windows/")
+
 set(androidExtraLibs OxC3_graphics)
 
 if(EnableShaderCompiler)

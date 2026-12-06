@@ -33,10 +33,11 @@
 // 18. Descriptor pack   - buffer region + counter offset bit packing, texture/tlas/sampler union
 // 19. TextureRange      - extent helpers
 // 24. Default layout    - the bindless layout OxC3 shaders compile against (DXIL chain law, SPIRV sets, rt gating)
+// 69. PCI addresses     - GraphicsDeviceInfo::pciSlot as text, the OXC3_GPU_IGNORE list, the ignore gate
 //
 //What is covered when an adapter is present (skipped with a message otherwise;
 //CI Linux may provide lavapipe, but a GPU is never guaranteed):
-//  7. Device enumeration - getDeviceInfos / getPreferredDevice (+ validation)
+//  7. Device enumeration - getDeviceInfos / getPreferredDevice (+ validation, ignored adapters skipped and refused)
 //  8. Device             - create / wait / free
 //  9. DeviceBuffer       - create, CPU-backed create, markDirty validation
 // 10. Swapchain          - rejects a NULL window; a virtual one presents to memory (own module)
@@ -67,6 +68,7 @@
 //  test_graphics_formats_frames.c - 34, 35, 36 (per format round trips, shape gates, frame ring)
 //  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
 //  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
+//  test_graphics_pci.cpp        - 69 (pure, headless)
 //
 //Numbering follows the order the modules were added, not the order they run in.
 //
@@ -89,6 +91,7 @@
 namespace oxc { namespace c {
 	#include "types/base/error.h"
 	#include "types/base/string_base.h"
+	#include "types/container/string_unicode.h"
 	#include "types/container/texture_format.h"
 	#include "types/test/test.h"
 	#include "formats/oiSH/sh_registers.h"
@@ -150,6 +153,33 @@ static c::Bool Test_wantsAdapter(const c::GraphicsDeviceInfo *info, const c::All
 	c::CharString_free(&filter, alloc);
 	return wanted;
 }
+
+//The SKIP line of an adapter OxC3 ignores (GraphicsDeviceInfo::ignored), naming it, its PCI address and why
+
+static void Test_skipIgnored(c::Test *t, const c::GraphicsDeviceInfo *info) {
+
+	c::C8 pci[GRAPHICS_PCI_SLOT_CHARS];
+	c::GraphicsDeviceInfo_formatPciSlot(info->pciSlot, pci);
+
+	c::CharString msg = c::CharString_createNull();
+
+	if(c::CharString_format(
+		t->alloc, &msg, NULL, "SKIP: %s (PCI %s) is ignored: %s", info->name, pci,
+		c::EGraphicsDeviceIgnored_reason(info->ignored)
+	))
+		c::Test_print(t, msg.ptr);
+
+	c::CharString_free(&msg, t->alloc);
+}
+
+//The OXC3_GPU_IGNORE rows write the variable through the OS the way the platform suite's Test_setEnv does, not
+//through the CRT: Platform_getEnv reads the block each OS stores it in (getenv reads the environ block on POSIX,
+//GetEnvironmentVariableW reads the process block on Windows), and a NULL value removes the variable.
+//The definition is the platform folder's copy (test_graphics_interface_env_windows.cpp on Windows, the
+//test_graphics_interface_env_unix.cpp on UNIX, which CMake picks for this build), declared here the way the
+//platform suite declares its own in test_platforms_hpp.cpp, so this shared file carries no platform #if.
+
+extern "C" c::Bool Test_setEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
 
 //What a run with OXC3_TEST_GPU set has to account for: it asked for a device, so a run that tested none is a failure,
 // not a skip. Without the filter a machine may have no usable device and stays green.
@@ -854,9 +884,162 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		}
 	}
 
-	Test_assert(t, "getPreferredDevice", c::GraphicsInstance_getPreferredDevice(
-		inst, NULL, NULL, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, &preferred, &t->err
-	));
+	//The preferred device is never an ignored one (GraphicsDeviceInfo::ignored); with every adapter ignored there is none
+
+	{
+		c::Bool anyUsable = false;
+
+		for (c::U64 i = 0; i < infos.length; ++i)
+			if (!infos.ptr[i].ignored)
+				anyUsable = true;
+
+		const c::Bool found = c::GraphicsInstance_getPreferredDevice(
+			inst, NULL, NULL, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, &preferred,
+			anyUsable ? &t->err : NULL
+		);
+
+		if (anyUsable)
+			Test_assert(t, "getPreferredDevice", found && !preferred.ignored);
+
+		else Test_assert(t, "getPreferredDeviceAllIgnored", !found);
+	}
+
+	//An adapter without a PCI address can't be named by OXC3_GPU_IGNORE nor read off the bus, so it is never ignored.
+	//The gate of GraphicsDeviceRef_create, on an adapter marked ignored: refused with Unsupported before anything exists.
+
+	{
+		c::Bool unknownUsable = true;
+
+		for (c::U64 i = 0; i < infos.length; ++i)
+			if (infos.ptr[i].pciSlot == c::U64_MAX && infos.ptr[i].ignored)
+				unknownUsable = false;
+
+		Test_assert(t, "ignoredNeedsPci", unknownUsable);
+
+		c::GraphicsDeviceInfo marked = infos.ptr[0];
+		marked.ignored = c::EGraphicsDeviceIgnored_Env;
+
+		c::GraphicsDeviceRef *refused = NULL;
+		c::Error err = c::Error_none();
+
+		const c::Bool created = c::GraphicsDeviceRef_create(
+			instRef, &marked, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, NULL, NULL, &refused, &err
+		);
+
+		Test_assert(t, "ignoredRefused", !created && !refused && err.genericError == c::EGenericError_UnsupportedOperation);
+		c::RefPtr_dec(&refused);        //Only holds a device when the gate let it through
+	}
+
+	//The env path of the gate itself, host independent: an info the enumeration never marked (ignored None) whose
+	// PCI address OXC3_GPU_IGNORE names is refused by the fresh findIgnored inside checkUsable. ffff:ff:1f.7 is an
+	// address no host has, so the row runs the same everywhere; the variable is saved and restored around the calls
+	// so the rest of the run never sees the test's value.
+
+	{
+		c::U64 absentSlot = 0;
+
+		Test_assert(t, "absentSlotParses", c::GraphicsDeviceInfo_parsePciSlot(
+			c::CharString_createRefCStrConst("ffff:ff:1f.7"), &absentSlot
+		));
+
+		c::GraphicsDeviceInfo envMarked = infos.ptr[0];
+		envMarked.pciSlot = absentSlot;
+		envMarked.ignored = c::EGraphicsDeviceIgnored_None;
+
+		c::CharString savedIgnore = c::CharString_createNull();
+		const c::Bool hadIgnore = c::Platform_getEnv(
+			c::CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &savedIgnore, NULL
+		);
+
+		const c::Bool ignoreSet = Test_setEnv(t, "OXC3_GPU_IGNORE", "ffff:ff:1f.7");
+
+		c::Error err = c::Error_none();
+		const c::Bool refused = c::GraphicsDeviceInfo_checkUsable(&envMarked, alloc, &err);
+
+		Test_assert(
+			t, "checkUsableEnvIgnored",
+			ignoreSet && hadIgnore && !refused && err.genericError == c::EGenericError_UnsupportedOperation &&
+			err.paramValue0 == absentSlot && err.paramValue1 == (c::U64) c::EGraphicsDeviceIgnored_Env
+		);
+
+		const c::Bool restored = Test_setEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
+
+		err = c::Error_none();
+		const c::Bool usable = c::GraphicsDeviceInfo_checkUsable(&envMarked, alloc, &err);
+
+		Test_assert(t, "checkUsableEnvRestored", restored && usable);
+
+		c::CharString_free(&savedIgnore, alloc);
+	}
+
+	//The enumeration rows: the marking in getDeviceInfosDerived and the getPreferredDevice skip only show through
+	// an adapter that reports a PCI address (lavapipe and WARP report none), so the row runs only where one exists
+	// and prints a note where none does; OXC3_GPU_IGNORE is saved and restored around it.
+
+	{
+		c::U64 ignoreSlot = c::U64_MAX;
+
+		for (c::U64 i = 0; i < infos.length; ++i)
+			if (infos.ptr[i].pciSlot != c::U64_MAX) {
+				ignoreSlot = infos.ptr[i].pciSlot;
+				break;
+			}
+
+		if (ignoreSlot == c::U64_MAX)
+			c::Test_print(t, "pciIgnore: no adapter with a PCI address; the enumeration rows need a real GPU");
+
+		else {
+			c::C8 pci[GRAPHICS_PCI_SLOT_CHARS];
+			c::GraphicsDeviceInfo_formatPciSlot(ignoreSlot, pci);
+
+			c::CharString savedIgnore = c::CharString_createNull();
+			const c::Bool hadIgnore = c::Platform_getEnv(
+				c::CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &savedIgnore, NULL
+			);
+
+			const c::Bool ignoreSet = Test_setEnv(t, "OXC3_GPU_IGNORE", pci);
+
+			//Enumerating again re-runs the marking, so the named adapter comes back ignored and the others do not
+
+			c::ListGraphicsDeviceInfo again {};
+			const c::Bool enumerated = c::GraphicsInstance_getDeviceInfos(inst, &again, NULL, NULL);
+
+			//Same adapters at the same indices: ignoring marks an adapter, it never reorders or drops one
+
+			c::Bool sameLayout = enumerated && again.length == infos.length;
+
+			for (c::U64 i = 0; sameLayout && i < again.length; ++i)
+				sameLayout = again.ptr[i].pciSlot == infos.ptr[i].pciSlot;
+
+			Test_assert(t, "pciIgnoreSameLayout", ignoreSet && hadIgnore && sameLayout);
+
+			c::Bool marked = sameLayout;
+
+			for (c::U64 i = 0; marked && i < again.length; ++i)
+				if (again.ptr[i].pciSlot == ignoreSlot)
+					marked = (again.ptr[i].ignored & c::EGraphicsDeviceIgnored_Env) != 0;
+
+			Test_assert(t, "pciIgnoreMarked", marked);
+
+			//The preferred device is never the ignored one either
+
+			preferred = {};
+
+			const c::Bool found = c::GraphicsInstance_getPreferredDevice(
+				inst, NULL, NULL, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, &preferred,
+				NULL
+			);
+
+			Test_assert(t, "pciIgnorePreferred", !found || preferred.pciSlot != ignoreSlot);
+
+			const c::Bool restored = Test_setEnv(t, "OXC3_GPU_IGNORE", savedIgnore.ptr);
+
+			Test_assert(t, "pciIgnoreRestored", restored);
+
+			c::ListGraphicsDeviceInfo_free(&again, alloc);
+			c::CharString_free(&savedIgnore, alloc);
+		}
+	}
 
 	//LUID is host side identity rather than anything a shader can observe, so this is the only place it can be
 	// checked at all.
@@ -890,6 +1073,13 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		if(!Test_wantsAdapter(&infos.ptr[i], t->alloc)) {
 			c::Test_print(t, "OXC3_TEST_GPU leaves this adapter out");
 			Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], infos.ptr[i].name, "left out by OXC3_TEST_GPU");
+			continue;
+		}
+
+		//An ignored adapter is skipped, as GraphicsDeviceRef_create refuses it by design
+
+		if(infos.ptr[i].ignored) {
+			Test_skipIgnored(t, &infos.ptr[i]);
 			continue;
 		}
 
@@ -1046,6 +1236,7 @@ OXC3_TEST_ENTRY(graphics_interface) {
 	Test_descriptorPacking(&t);
 	Test_textureRange(&t);
 	Test_graphicsDefaultBindlessLayout(&t);
+	Test_graphicsPciAddresses(&t);
 	Test_graphicsNullDevice(&t);
 	Test_graphicsCapabilityDisable(&t);
 	Test_graphicsDevice(&t);

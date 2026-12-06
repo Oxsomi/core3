@@ -174,6 +174,13 @@
 		GraphicsDeviceRef *deviceRef = NULL;
 		Error err = Error_none();
 
+		//An ignored adapter has no device to ask, GraphicsDeviceRef_create refuses it (its PCI line says why)
+
+		if(info->ignored) {
+			Log_debugLnx("\tMemory in use: (unavailable, the adapter is ignored)");
+			return;
+		}
+
 		//Querying live memory requires a real device.
 		//If creation fails (e.g. a build without embedded graphics shaders, or a driver issue) we just note it
 		// rather than dumping the full error/stacktrace per device.

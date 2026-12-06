@@ -44,11 +44,16 @@ endif()
 file(GLOB_RECURSE graphicsHeaders CONFIGURE_DEPENDS "../../include/graphics/generic/*.h")
 file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
+# What the generic layer needs of the platform itself, where it has a folder here (linux: a PCI device's sysfs files)
+
+file(GLOB graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
+
 add_library(
 	OxC3_graphics
 	STATIC
 	${graphicsHeaders}
 	${graphicsSources}
+	${graphicsPlatformSources}
 	${shaders}
 	CMakeLists.txt
 )
@@ -117,6 +122,18 @@ if(EnableTests AND OxC3TestExecutables)
 	include(../../cmake/oxc3.cmake)
 
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
+
+	#The env writer of the OXC3_GPU_IGNORE rows (Test_setEnv) is platform code, so it lives in the platform
+	#folder's TU rather than behind a #if in the shared test file: windows.h's SetEnvironmentVariableW or
+	#POSIX's setenv/unsetenv. Same shape as the library's own ${platform}/*.c glob above.
+
+	if(WIN32)
+		file(GLOB testsInterfacePlatform CONFIGURE_DEPENDS "test/interface/windows/*.cpp")
+	elseif(UNIX)
+		file(GLOB testsInterfacePlatform CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
+	endif()
+
+	list(APPEND testsInterface ${testsInterfacePlatform})
 
 	add_executable(
 		OxC3_graphics_interface_test

@@ -42,6 +42,7 @@ void Test_bindlessDescriptorPacking(Test *t);
 void Test_descriptorPacking(Test *t);
 void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
+void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
 
 //Modules that need a live device, called from the device test loop once per adapter.
 //They own everything they create, so they can run in any order.

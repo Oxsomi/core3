@@ -103,6 +103,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_KHR_maintenance4 as Vk extension Maintainance4. Without this extension, max buffer size and allocation size is 256 MiB.
   - VK_KHR_buffer_device_address as Vk extension BufferDeviceAddress. Without this extension the device buffer addresses are 0.
   - VK_KHR_driver_properties as GraphicsDeviceInfo::driverInfo; empty if unsupported.
+  - VK_EXT_pci_bus_info as GraphicsDeviceInfo::pciSlot; U64_MAX if the device doesn't list it. Its properties are only queried, the extension is never enabled.
   - VK_EXT_conditional_rendering (.conditionalRendering) as Predication (features2).
   - VK_KHR_pipeline_executable_properties (.pipelineExecutableInfo) as PipelineExecutableInfo (features2).
   - VK_EXT_device_fault (.deviceFault) as DeviceFault (features2).
