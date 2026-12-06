@@ -727,3 +727,119 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	Test_assert(t, "endRenderTwice", !c::CommandListRef_endRenderExt(scope.raw(), nullptr));
 }
+
+// -- 23. CommandList resource set ------------------------------------------------
+
+//A big but flat recording: two scopes, each with a copy so the scope is kept, over many
+//distinct buffers and some repeated ones. end() has to collect every transition's resource
+//into the set exactly once and take exactly one reference per resource, so the reference
+//counts below are the assertion that the dedup works.
+
+extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+
+	c::Error *e_rr = &t->err;
+
+	Test_setModule(t, "CommandList/ResourceSet");
+
+	//The harness owns this ref, so it is borrowed rather than adopted.
+
+	Device dev = Device::share(deviceRef);
+
+	const c::U64 resourceCount = 4096, repeatCount = 256;
+
+	gfx::DeviceBuffer buffers[4096];
+
+	c::Bool allCreated = true;
+	for(c::U64 i = 0; i < resourceCount; ++i)
+		allCreated &= (c::Bool) dev.createBuffer(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderWrite, "Resource set buffer", 256,
+			buffers[i], nullptr, e_rr
+		);
+
+	if(!Test_assert(t, "createBuffers", allCreated))
+		return;
+
+	c::U32 copySrcData[32] = {}, copyDstData[32] = {};
+	c::Buffer copySrcRef = c::Buffer_createRefConst(copySrcData, sizeof(copySrcData));
+	c::Buffer copyDstRef = c::Buffer_createRefConst(copyDstData, sizeof(copyDstData));
+	gfx::DeviceBuffer copySrc, copyDst;
+
+	c::Bool copyCreated = true;
+	copyCreated &= (c::Bool) dev.createBufferData(
+		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_CPUBacked, "Copy src", &copySrcRef, copySrc, nullptr, e_rr
+	);
+
+	copyCreated &= (c::Bool) dev.createBufferData(
+		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_CPUBacked, "Copy dst", &copyDstRef, copyDst, nullptr, e_rr
+	);
+
+	if(!Test_assert(t, "createCopyBuffers", copyCreated))
+		return;
+
+	const c::CopyBufferRegion region = { 0, 0, 64 };
+
+	c::Transition transA[4096], transB[256];
+
+	for(c::U64 i = 0; i < resourceCount; ++i)
+		transA[i] = c::Transition { .resource = buffers[i].handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
+
+	for(c::U64 i = 0; i < repeatCount; ++i)
+		transB[i] = c::Transition { .resource = buffers[i].handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
+
+	const c::I64 baseRefs = c::AtomicI64_load(&buffers[0].handle()->refCount);
+
+	if(CommandList commandList = beginList(t, dev, "resourceSetList")) {
+
+		CommandScope scopeA = commandList.scopeSpan(transA, resourceCount, 1, nullptr, 0, e_rr);
+		Test_assert(t, "startScopeA", (c::Bool) scopeA);
+		Test_assert(t, "copyA", scopeA.copyBuffer(copySrc, copyDst, region, e_rr));
+		Test_assert(t, "endScopeA", scopeA.end(e_rr));
+
+		CommandScope scopeB = commandList.scopeSpan(transB, repeatCount, 2, nullptr, 0, e_rr);
+		Test_assert(t, "startScopeB", (c::Bool) scopeB);
+		Test_assert(t, "copyB", scopeB.copyBuffer(copySrc, copyDst, region, e_rr));
+		Test_assert(t, "endScopeB", scopeB.end(e_rr));
+
+		Test_assert(t, "end", commandList.end(e_rr));
+
+		const c::CommandList *ptr = commandList.data();
+
+		c::U64 foundCount = 0;
+		for(c::U64 i = 0; i < resourceCount; ++i) {
+			c::RefPtr *res = buffers[i].handle();
+			foundCount += (c::HashSetRefPtr_find(&ptr->resources, &res) != c::U64_MAX) ? 1 : 0;
+		}
+
+		Test_assert(t, "allResourcesTracked", foundCount == resourceCount);
+
+		//The +2 is exactly copySrc and copyDst: the only resources in the transitions besides the 4096
+		//buffers (which allResourcesTracked above pins in) are the two copyBuffer calls' src/dst
+		//transitions, and the set dedupes, so this length implies both copy resources are tracked.
+
+		Test_assert(t, "resourceListLength", ptr->resources.list.length == resourceCount + 2);
+
+		//The +4: each scope's copyBuffer adds a CopyRead transition for copySrc and a CopyWrite transition
+		//for copyDst (CommandListRef_copyBufferRegions), and isBound only merges within the open scope's
+		//pending list, so both scopes pay the pair: 2 scopes x (1 src read + 1 dst write).
+		Test_assert(t, "transitionLength", ptr->transitions.length == resourceCount + repeatCount + 4);
+		Test_assert(t, "resourceIndexCount", ptr->resources.index.count == ptr->resources.list.length);
+
+		c::U64 refOk = 0;
+		for(c::U64 i = 0; i < resourceCount; ++i)
+			refOk += (c::AtomicI64_load(&buffers[i].handle()->refCount) == baseRefs + 1) ? 1 : 0;
+
+		Test_assert(t, "singleReferencePerResource", refOk == resourceCount);
+
+		if(Test_assert(t, "submit", c::TestShaders_submitAndWait(t, deviceRef, commandList.handle()))) {
+
+			c::U64 refOkAfter = 0;
+			for(c::U64 i = 0; i < resourceCount; ++i)
+				refOkAfter += (c::AtomicI64_load(&buffers[i].handle()->refCount) == baseRefs + 1) ? 1 : 0;
+
+			Test_assert(t, "singleReferenceAfterWait", refOkAfter == resourceCount);
+		}
+	}
+}
