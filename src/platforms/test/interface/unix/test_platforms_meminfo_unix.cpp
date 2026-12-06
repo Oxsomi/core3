@@ -26,7 +26,7 @@
 #include <stdlib.h>
 
 //The C++ wrappers of the C headers the rows use, at global scope before any namespace block (macOS: a C header
-//reached for the first time inside the namespace fails against libc++).
+// reached for the first time inside the namespace fails against libc++).
 
 #include "types/container/string.hpp"
 #include "platforms/platform.hpp"
@@ -37,7 +37,7 @@
 #include <unistd.h>
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrappers, which
-//already pulled their C header dependencies in there (test_platforms_file_hpp.cpp does the same).
+// already pulled their C header dependencies in there (test_platforms_file_hpp.cpp does the same).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -52,7 +52,7 @@ extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 	const U64 available = Platform_getAvailableRAM();
 
 	//Compares Platform_getAvailableRAM against the kernel's MemAvailable read from /proc/meminfo; the slack and
-	//floor cover the page cache shifting between the two reads.
+	// floor cover the page cache shifting between the two reads.
 
 	{
 		C8 text[4096];
@@ -63,7 +63,7 @@ extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 			close(file);
 
 		//A chroot, a sandbox, macOS and web have no /proc/meminfo, and the implementation falls back there, so
-		//the row skips instead of failing (there is no meminfoReadable assert).
+		// the row skips instead of failing (there is no meminfoReadable assert).
 
 		if(got <= 0) {
 			Test_print(t, "/proc/meminfo is unreadable here, skipping the meminfo comparison");

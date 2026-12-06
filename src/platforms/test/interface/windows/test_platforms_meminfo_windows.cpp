@@ -34,7 +34,7 @@
 #include <Windows.h>    //check_style allows it inside a windows/ folder (rule 13)
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which
-//already pulled its C header dependencies in there (test_platforms_file_hpp.cpp does the same).
+// already pulled its C header dependencies in there (test_platforms_file_hpp.cpp does the same).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -58,7 +58,7 @@ extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 	const U64 availPhys = status.ullAvailPhys;
 
 	//The two reads happen moments apart while the page cache shifts, so the row allows the same 10 % slack and
-	//256 MiB floor the unix meminfo row allows.
+	// 256 MiB floor the unix meminfo row allows.
 
 	const U64 slack = available > availPhys ? available - availPhys : availPhys - available;
 	const U64 tolerance = availPhys / 10;

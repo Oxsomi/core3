@@ -147,8 +147,8 @@ U64 Platform_getAvailableRAM() {
 	#else        //Linux / Android
 
 		//MemAvailable counts the page cache the system gives back on demand; sysconf's available pages are MemFree,
-		//which a long running machine's file cache shrinks to nothing (a server that read its models all day has 20
-		//of 500 GB free)
+		// which a long running machine's file cache shrinks to nothing (a server that read its models all day has 20
+		// of 500 GB free)
 
 		{
 			C8 text[4096];
