@@ -391,10 +391,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 			err = Error_none();
 		}
 
-	//8 bit integer types, ESHExtension2's fourth: SPIR-V only (DXIL has no 8 bit scalar type), carried in the second mask
-	// alone and, as it is in neither Native set, never dormant (the mask holds the unused native ones, IntegerDot4x8 here).
-	//The inline Int8 capability maps to it (spvMapCapabilityToESHExtension), and the DXIL compile of the same entry has no
-	// binary to make, as it is restricted to SPIR-V.
+	//8 bit integer types, ESHExtension2's I8: SPIR-V only, carried in the second mask alone and, as it is in neither
+	// Native set, never dormant.
 
 	{
 		ListBuffer out = (ListBuffer) { 0 };
