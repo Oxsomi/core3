@@ -19,11 +19,8 @@
 */
 
 //graphics/test/interface/d3d12/test_graphics_wait_frame_dx.c
-//
-//What GraphicsDevice/waitFrame reads of the D3D12 backend itself. CMake adds this file to the test interface build
-//only where the test links the D3D12 backend statically; every other build compiles the stub
-//test_graphics_wait_frame_dx_stub.c beside the test instead, and neither file branches on the API itself.
-//Written in C, since the D3D12 headers declare their COM interfaces for C here as the backend's own sources use them.
+
+//What GraphicsDevice/waitFrame reads of the D3D12 backend; in C, as the D3D12 headers declare their COM interfaces for C.
 
 #include "graphics/generic/device.h"
 #include "graphics/generic/instance.h"

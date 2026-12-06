@@ -19,11 +19,8 @@
 */
 
 //graphics/test/interface/test_graphics_wait_frame_dx_stub.c
-//
-//The stand in for test/interface/d3d12/test_graphics_wait_frame_dx.c in every test interface build that does not
-// link the D3D12 backend statically (a dynamically linked build and a Vulkan only build); CMake adds the real file
-// in the one case where the backend is linked into the test statically. Neither file branches on the API itself, so
-// this stub compiles everywhere; the test skips the D3D12 only rows where these answer false.
+
+//Stand-in for the d3d12 wait-frame helper where the D3D12 backend is not linked statically; those rows skip on false.
 
 #include "graphics/generic/device.h"
 

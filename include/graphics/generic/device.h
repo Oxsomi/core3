@@ -591,19 +591,8 @@ Bool GraphicsDeviceRef_submitCommands(
 //Wait on previously submitted commands
 Bool GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
-//Waits until the submit with this id (GraphicsDevice::submitId right after its GraphicsDeviceRef_submitCommands) has
-// finished on the device, and only that one: submits made after it keep running.
-//Then its pulls complete (callbacks fire, cpuData holds the data) and its GPU timestamps are read back, so
-// GraphicsDeviceRef_getTimings returns that frame's timings until another frame's are read.
-//A frame that already finished returns without waiting, and one whose slot a later submit already recycled returns at
-// once: that submit completed its pulls and read its timestamps.
-//Either way completedSubmitId is raised to submitId when below it. Every frame runs on the device's one queue, so that
-// frame being done means every earlier one is: a Vulkan vkQueueSubmit fence has every command submitted earlier on
-// that queue in its first synchronization scope, and a D3D12 ID3D12CommandQueue::Signal runs after all earlier work on it.
-//The device's lock is held for the whole wait: another thread's submit, wait, waitFrame or frameDone spins on its core
-// (pausing, then yielding) until the frame finished, so with GraphicsDeviceRef_setWaitSpin a long frame occupies two
-// cores.
-//submitId 0 or above GraphicsDevice::submitId is refused with Error_outOfBounds.
+//Waits until the submit with this id has finished on the device (later submits keep running); its pulls then complete and
+//its GPU timestamps are read back for GraphicsDeviceRef_getTimings. A finished or recycled frame returns at once.
 
 Bool GraphicsDeviceRef_waitFrame(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr);
 

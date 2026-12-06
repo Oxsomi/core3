@@ -19,20 +19,8 @@
 */
 
 //graphics/test/interface/test_graphics_wait_frame.cpp
-//
-//GraphicsDeviceRef_waitFrame, _frameDone and _setWaitSpin end to end, and the submit getTimings names:
-// two frames are submitted back to back, each a timed scope whose dispatch writes a buffer of its own and a pull of
-// that buffer; waiting for the first frame returns with its pull landed and its scope in getTimings (which names its
-// submit) while the second frame's pull has not landed, then waiting for the second does the same for it.
-//A frame waited for already returns at once, and so does one never waited for whose slot later submits recycled: that
-// recycling completed its pull and read its timestamps, while the timestamps of the frames waited for are never read
-// again.
-//The ids that name no submit, a NULL device or output and a spin past its limit are refused, the outputs untouched.
-//frameDone completes nothing, is true once a frame was waited for, and is false for a frame queued behind a long one.
-//A frame whose upload crosses the flush threshold is split by a flush mid submit; its waitFrame still waits for the
-// work recorded after the flush.
-//Where the test links the D3D12 backend, a frame held behind a fence of the test's own is busy for certain: frameDone
-// is false and waitFrame blocks until the fence is signalled.
+
+//GraphicsDeviceRef_waitFrame, _frameDone and _setWaitSpin end to end, and the submit getTimings names.
 
 #include "test_graphics_shared.hpp"
 
@@ -43,6 +31,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
+using namespace oxc::c;
+
 //The three D3D12 helpers below: CMake swaps in the real one (test/interface/d3d12/test_graphics_wait_frame_dx.c) only
 // where the test links the D3D12 backend statically, and the stub (test_graphics_wait_frame_dx_stub.c) everywhere
 // else; neither file branches on the API itself
@@ -51,15 +41,15 @@ namespace oxc { namespace c {
 // submit flush signalled, the one the device completed), where the helper reaches the backend and the device runs on
 // it; false elsewhere
 
-extern "C" oxc::c::Bool TestGraphics_dxFences(
-	oxc::c::GraphicsDeviceRef *deviceRef, oxc::c::U8 slot, oxc::c::U64 *fenceId, oxc::c::U64 *frameFence,
-	oxc::c::U64 *flushFence, oxc::c::U64 *completed
+extern "C" Bool TestGraphics_dxFences(
+	GraphicsDeviceRef *deviceRef, U8 slot, U64 *fenceId, U64 *frameFence,
+	U64 *flushFence, U64 *completed
 );
 
 //Holds the D3D12 graphics queue behind a fence of the test's own (a queue side Wait) and releases it, where the helper
 // reaches the backend; false elsewhere
 
-extern "C" oxc::c::Bool TestGraphics_dxHoldQueue(oxc::c::GraphicsDeviceRef *deviceRef, void **hold);
+extern "C" Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold);
 extern "C" void TestGraphics_dxReleaseQueue(void *hold);
 
 namespace {
@@ -68,19 +58,19 @@ namespace {
 
 	void countFramePull(void *resource, void *context) {
 		(void) resource;
-		++*(c::U32*) context;
+		++*(U32*) context;
 	}
 
 	//The span of the timing with this id in the device's current timings (0 when it is absent) and the submit they are of
 
-	c::U64 timingOf(gfx::Device &dev, c::U32 id, c::Bool *found, c::U64 *submitId, c::Error *e_rr) {
+	U64 timingOf(gfx::Device &dev, U32 id, Bool *found, U64 *submitId, Error *e_rr) {
 
-		c::ListGraphicsTiming timings = {};
-		c::U64 ns = 0, of = 0;
+		ListGraphicsTiming timings = {};
+		U64 ns = 0, of = 0;
 		*found = false;
 
 		if(dev.timings(timings, of, e_rr))
-			for(c::U64 i = 0; i < timings.length; ++i)
+			for(U64 i = 0; i < timings.length; ++i)
 				if(timings.ptr[i].id == id) {
 					*found = true;
 					ns = timings.ptr[i].gpuNs;
@@ -89,72 +79,69 @@ namespace {
 		if(submitId)
 			*submitId = of;
 
-		c::ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+		ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
 		return ns;
 	}
 
-	c::Bool hasTiming(gfx::Device &dev, c::U32 id, c::Error *e_rr) {
-		c::Bool found = false;
+	Bool hasTiming(gfx::Device &dev, U32 id, Error *e_rr) {
+		Bool found = false;
 		(void) timingOf(dev, id, &found, nullptr, e_rr);
 		return found;
 	}
 
 	//The submit the device's current timings are of
 
-	c::U64 timedSubmitOf(gfx::Device &dev, c::Error *e_rr) {
-		c::Bool found = false;
-		c::U64 of = 0;
+	U64 timedSubmitOf(gfx::Device &dev, Error *e_rr) {
+		Bool found = false;
+		U64 of = 0;
 		(void) timingOf(dev, 0, &found, &of, e_rr);
 		return of;
 	}
 
-	//The skip paths of the busy rows, where a CPU adapter finished the long frame before frameDone was asked: that frameDone
-	// said "done" is then checked against the clock. A correct frameDone reports a frame done only after its GPU work
-	// finished, so the frame's GPU time (the sum of its timed scopes) fits in the host time from before its submit to
-	// after the query, up to the clock conversion (twice, plus a millisecond). A frameDone that always says done fails.
-	//The timings are of the frame only once waitFrame read it back; the adapter needs timestamps for this.
+	//Cross-check of frameDone where a CPU adapter may have finished the long frame before the query: a frame it calls
+	//done must fit its GPU time (its timed scopes) in the host time from before its submit to after the query.
 
 	void stallDoneConsistent(
-		c::Test *t, gfx::Device &dev, const c::C8 *row, c::U64 stallSubmit, c::Ns hostNs, c::Error *e_rr
+		Test *t, gfx::Device &dev, const C8 *row, U64 stallSubmit, Ns hostNs, Error *e_rr
 	) {
 
-		const c::Bool timestamps = dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps;
+		const Bool timestamps = dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps;
 
-		c::ListGraphicsTiming timings = {};
-		c::U64 gpuNs = 0, of = 0;
+		ListGraphicsTiming timings = {};
+		U64 gpuNs = 0, of = 0;
 
-		const c::Bool read = timestamps && dev.waitFrame(stallSubmit, e_rr) && dev.timings(timings, of, e_rr);
+		const Bool read = timestamps && dev.waitFrame(stallSubmit, e_rr) && dev.timings(timings, of, e_rr);
 
-		for(c::U64 i = 0; read && i < timings.length; ++i)
+		for(U64 i = 0; read && i < timings.length; ++i)
 			gpuNs += timings.ptr[i].gpuNs;
 
-		const c::Bool known = read && of == stallSubmit && timings.length;
+		const Bool known = read && of == stallSubmit && timings.length;
 
-		c::ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+		ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
 
 		if(known)
-			c::Test_assert(t, row, gpuNs <= 2 * (c::U64) hostNs + 1000000);
+			Test_assert(t, row, gpuNs <= 2 * (U64) hostNs + 1000000);
 
 		else
-			c::Test_print(t, "The stall frame's GPU time is unavailable (no timestamps), its done report was not checked");
+			Test_print(t, "The stall frame's GPU time is unavailable (no timestamps), its done report was not checked");
 	}
 
 	void poison(gfx::DeviceBuffer &buffer) {
 
-		c::DeviceBuffer *data = buffer.data();
+		DeviceBuffer *data = buffer.data();
 
-		for(c::U64 j = 0; j < c::Buffer_length(data->cpuData); ++j)
+		for(U64 j = 0; j < Buffer_length(data->cpuData); ++j)
 			data->cpuData.ptrNonConst[j] = 0xCC;
 	}
 
 	//Whether the buffer's first words hold what test_write writes: base plus the thread id
 
-	c::Bool written(gfx::DeviceBuffer &buffer, c::U32 base, c::U32 words) {
+	Bool written(gfx::DeviceBuffer &buffer, U32 base, U32 words) {
 
-		const c::U32 *data = (const c::U32*) buffer.data()->cpuData.ptr;
-		c::Bool equal = true;
+		const U32 *data = (const U32*) buffer.data()->cpuData.ptr;
+		Bool equal = true;
 
-		for(c::U32 j = 0; j < words; ++j)
+		for(U32 j = 0; j < words; ++j)
 			equal &= data[j] == base + j;
 
 		return equal;
@@ -162,332 +149,332 @@ namespace {
 
 	//A list whose scope id runs test_write over groups of 64 threads into output; the list's scopes are timed when timed
 
-	c::Bool recordWrite(
-		c::Test *t, gfx::CommandList &list, gfx::Pipeline &pipeline, gfx::DeviceBuffer &output,
-		c::U32 base, c::U32 id, c::U32 groups, c::Bool timed, c::Error *e_rr
+	Bool recordWrite(
+		Test *t, gfx::CommandList &list, gfx::Pipeline &pipeline, gfx::DeviceBuffer &output,
+		U32 base, U32 id, U32 groups, Bool timed, Error *e_rr
 	) {
 
-		const c::Transition write = { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
-		c::U32 pushData[4] = { output.writeHandle(), base, 0, 0 };
+		const Transition write = { .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
+		U32 pushData[4] = { output.writeHandle(), base, 0, 0 };
 
-		c::Bool ok = c::Test_assert(t, "begin", list.begin(true, e_rr));
-		ok &= c::Test_assert(t, "scopeTiming", list.setScopeTiming(timed, e_rr));
+		Bool ok = Test_assert(t, "begin", list.begin(true, e_rr));
+		ok &= Test_assert(t, "scopeTiming", list.setScopeTiming(timed, e_rr));
 
 		{
 			gfx::CommandScope scope = list.scope({ .transitions = { write }, .id = id }, e_rr);
-			ok &= c::Test_assert(t, "scope", (c::Bool) scope);
-			ok &= c::Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
-			ok &= c::Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
-			ok &= c::Test_assert(t, "dispatch", scope.dispatch1D(groups, e_rr));
-			ok &= c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+			ok &= Test_assert(t, "scope", (Bool) scope);
+			ok &= Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
+			ok &= Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
+			ok &= Test_assert(t, "dispatch", scope.dispatch1D(groups, e_rr));
+			ok &= Test_assert(t, "scopeEnd", scope.end(e_rr));
 		}
 
-		return ok && c::Test_assert(t, "end", list.end(e_rr));
+		return ok && Test_assert(t, "end", list.end(e_rr));
 	}
 
 	//A long frame: scopes over a big buffer, a write after write barrier each, sized to the device: tens of milliseconds
 	// on a GPU, and on a CPU device (lavapipe) fewer threads, which still take that long. The list is new, so its scopes
 	// are untimed.
 
-	c::Bool recordStall(
-		c::Test *t, gfx::Device &dev, gfx::Pipeline &pipeline, gfx::DeviceBuffer &big, gfx::CommandList &list,
-		c::Error *e_rr
+	Bool recordStall(
+		Test *t, gfx::Device &dev, gfx::Pipeline &pipeline, gfx::DeviceBuffer &big, gfx::CommandList &list,
+		Error *e_rr
 	) {
 
-		const c::Bool cpu = dev.info().type == c::EGraphicsDeviceType_CPU;
-		const c::U32 stallScopes = cpu ? 32 : 6000, stallGroups = cpu ? 16384 : 60000;
+		const Bool cpu = dev.info().type == EGraphicsDeviceType_CPU;
+		const U32 stallScopes = cpu ? 32 : 6000, stallGroups = cpu ? 16384 : 60000;
 
 		if (
-			!c::Test_assert(t, "createStallBig", dev.createBuffer(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderWriteBindless, "Wait frame stall output",
-				(c::U64) stallGroups * 64 * sizeof(c::U32), big, nullptr, e_rr
+			!Test_assert(t, "createStallBig", dev.createBuffer(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWriteBindless, "Wait frame stall output",
+				(U64) stallGroups * 64 * sizeof(U32), big, nullptr, e_rr
 			)) ||
-			!c::Test_assert(t, "createStallList", dev.createCommandList(4 * c::KIBI, 64, 16, list, true, e_rr))
+			!Test_assert(t, "createStallList", dev.createCommandList(4 * KIBI, 64, 16, list, true, e_rr))
 		)
 			return false;
 
-		const c::Transition bigWrite = { .resource = big.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
-		c::U32 bigPush[4] = { big.writeHandle(), 0xD0000000u, 0, 0 };
-		c::Bool recorded = c::Test_assert(t, "stallBegin", list.begin(true, e_rr));
+		const Transition bigWrite = { .resource = big.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
+		U32 bigPush[4] = { big.writeHandle(), 0xD0000000u, 0, 0 };
+		Bool recorded = Test_assert(t, "stallBegin", list.begin(true, e_rr));
 
 		//On a CPU adapter the scopes are timed (without a row of their own): the busy rows' skip checks them
 
-		if(cpu && (dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps))
+		if(cpu && (dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps))
 			recorded = recorded && list.setScopeTiming(true, e_rr);
 
 		//One assert for all scopes, so the count doesn't depend on the device
 
-		c::Bool scopes = recorded;
+		Bool scopes = recorded;
 
-		for(c::U32 j = 0; scopes && j < stallScopes; ++j) {
+		for(U32 j = 0; scopes && j < stallScopes; ++j) {
 			gfx::CommandScope scope = list.scope({ .transitions = { bigWrite }, .id = j + 1 }, e_rr);
-			scopes = (c::Bool) scope && scope.setComputePipeline(pipeline, e_rr) && scope.setPushConstants(bigPush, e_rr);
+			scopes = (Bool) scope && scope.setComputePipeline(pipeline, e_rr) && scope.setPushConstants(bigPush, e_rr);
 			scopes = scopes && scope.dispatch1D(stallGroups, e_rr) && scope.end(e_rr);
 		}
 
-		return recorded && c::Test_assert(t, "stallScopes", scopes) && c::Test_assert(t, "stallEnd", list.end(e_rr));
+		return recorded && Test_assert(t, "stallScopes", scopes) && Test_assert(t, "stallEnd", list.end(e_rr));
 	}
 
 	//The waiter of the held frame (D3D12 only): waitFrame on a second thread, which notes when it returned
 
 	struct HeldWait {
-		c::GraphicsDeviceRef *deviceRef;
-		c::U64 submitId;
-		c::AtomicI64 returned, waited;
+		GraphicsDeviceRef *deviceRef;
+		U64 submitId;
+		AtomicI64 returned, waited;
 	};
 
 	void heldWaitRun(void *ptr) {
 		HeldWait *held = (HeldWait*) ptr;
-		c::AtomicI64_store(&held->waited, c::GraphicsDeviceRef_waitFrame(held->deviceRef, held->submitId, nullptr));
-		c::AtomicI64_store(&held->returned, 1);
+		AtomicI64_store(&held->waited, GraphicsDeviceRef_waitFrame(held->deviceRef, held->submitId, nullptr));
+		AtomicI64_store(&held->returned, 1);
 	}
 
 	//The rows that need no shader: refused ids, devices and outputs, with the outputs left as they were
 
-	void refusals(c::Test *t, c::GraphicsDeviceRef *deviceRef) {
+	void refusals(Test *t, GraphicsDeviceRef *deviceRef) {
 
-		c::GraphicsDevice *device = c::deviceOf(deviceRef);
-		const c::U64 last = device->submitId, completed = device->completedSubmitId;
-		c::Error err = c::Error_none();
+		GraphicsDevice *device = deviceOf(deviceRef);
+		const U64 last = device->submitId, completed = device->completedSubmitId;
+		Error err = Error_none();
 
 		//waitFrame: no device, an id of 0, one past the last submit and far past it (paramValue0 the id, paramValue1 the
 		// last)
 
-		c::Test_assert(
+		Test_assert(
 			t, "waitFrameNullDevice",
-			!c::GraphicsDeviceRef_waitFrame(nullptr, 1, &err) &&
-			err.genericError == c::EGenericError_NullPointer && !err.paramId
+			!GraphicsDeviceRef_waitFrame(nullptr, 1, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId
 		);
 
-		c::Test_assert(t, "waitFrameNullDeviceNoError", !c::GraphicsDeviceRef_waitFrame(nullptr, 1, nullptr));
+		Test_assert(t, "waitFrameNullDeviceNoError", !GraphicsDeviceRef_waitFrame(nullptr, 1, nullptr));
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "waitFrameRefusesZero",
-			!c::GraphicsDeviceRef_waitFrame(deviceRef, 0, &err) && err.genericError == c::EGenericError_OutOfBounds &&
+			!GraphicsDeviceRef_waitFrame(deviceRef, 0, &err) && err.genericError == EGenericError_OutOfBounds &&
 			err.paramId == 1 && !err.paramValue0 && err.paramValue1 == last
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "waitFrameRefusesUnsubmitted",
-			!c::GraphicsDeviceRef_waitFrame(deviceRef, last + 1, &err) && err.genericError == c::EGenericError_OutOfBounds &&
+			!GraphicsDeviceRef_waitFrame(deviceRef, last + 1, &err) && err.genericError == EGenericError_OutOfBounds &&
 			err.paramId == 1 && err.paramValue0 == last + 1 && err.paramValue1 == last
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "waitFrameRefusesFar",
-			!c::GraphicsDeviceRef_waitFrame(deviceRef, c::U64_MAX, &err) &&
-			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX && err.paramValue1 == last
+			!GraphicsDeviceRef_waitFrame(deviceRef, U64_MAX, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramValue0 == U64_MAX && err.paramValue1 == last
 		);
 
-		c::Test_assert(
+		Test_assert(
 			t, "waitFrameRefusedUntouched", device->submitId == last && device->completedSubmitId == completed
 		);
 
 		//frameDone: the same ids, a missing device or done; done keeps what it held (true in some rows, false in others)
 
-		c::Bool done = true;
-		err = c::Error_none();
+		Bool done = true;
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "frameDoneNullDevice",
-			!c::GraphicsDeviceRef_frameDone(nullptr, 1, &done, &err) && err.genericError == c::EGenericError_NullPointer &&
+			!GraphicsDeviceRef_frameDone(nullptr, 1, &done, &err) && err.genericError == EGenericError_NullPointer &&
 			!err.paramId && done
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "frameDoneNullDone",
-			!c::GraphicsDeviceRef_frameDone(deviceRef, last ? last : 1, nullptr, &err) &&
-			err.genericError == c::EGenericError_NullPointer && err.paramId == 2
+			!GraphicsDeviceRef_frameDone(deviceRef, last ? last : 1, nullptr, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 2
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "frameDoneRefusesZero",
-			!c::GraphicsDeviceRef_frameDone(deviceRef, 0, &done, &err) && err.genericError == c::EGenericError_OutOfBounds &&
+			!GraphicsDeviceRef_frameDone(deviceRef, 0, &done, &err) && err.genericError == EGenericError_OutOfBounds &&
 			err.paramId == 1 && !err.paramValue0 && err.paramValue1 == last && done
 		);
 
 		done = false;
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "frameDoneRefusesUnsubmitted",
-			!c::GraphicsDeviceRef_frameDone(deviceRef, last + 1, &done, &err) &&
-			err.genericError == c::EGenericError_OutOfBounds && err.paramId == 1 && err.paramValue0 == last + 1 &&
+			!GraphicsDeviceRef_frameDone(deviceRef, last + 1, &done, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 1 && err.paramValue0 == last + 1 &&
 			err.paramValue1 == last && !done
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "frameDoneRefusesFar",
-			!c::GraphicsDeviceRef_frameDone(deviceRef, c::U64_MAX, &done, &err) &&
-			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX && !done
+			!GraphicsDeviceRef_frameDone(deviceRef, U64_MAX, &done, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramValue0 == U64_MAX && !done
 		);
 
-		c::Test_assert(t, "frameDoneRefusedNoError", !c::GraphicsDeviceRef_frameDone(deviceRef, 0, &done, nullptr) && !done);
+		Test_assert(t, "frameDoneRefusedNoError", !GraphicsDeviceRef_frameDone(deviceRef, 0, &done, nullptr) && !done);
 
 		//setWaitSpin: off by default; 1 s is the limit (taken), 1 s and 1 ns or far more is refused, which keeps what was
 		// set
 
-		c::AtomicI64 *spin = &device->waitSpin;
+		AtomicI64 *spin = &device->waitSpin;
 
-		c::Test_assert(t, "spinDefaultOff", !c::AtomicI64_load(spin));
+		Test_assert(t, "spinDefaultOff", !AtomicI64_load(spin));
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "spinNullDevice",
-			!c::GraphicsDeviceRef_setWaitSpin(nullptr, c::MS, &err) && err.genericError == c::EGenericError_NullPointer &&
-			!err.paramId && !c::AtomicI64_load(spin)
+			!GraphicsDeviceRef_setWaitSpin(nullptr, MS, &err) && err.genericError == EGenericError_NullPointer &&
+			!err.paramId && !AtomicI64_load(spin)
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "spinAtLimit",
-			c::GraphicsDeviceRef_setWaitSpin(deviceRef, c::SECOND, &err) && err.genericError == c::EGenericError_None &&
-			c::AtomicI64_load(spin) == (c::I64) c::SECOND
+			GraphicsDeviceRef_setWaitSpin(deviceRef, SECOND, &err) && err.genericError == EGenericError_None &&
+			AtomicI64_load(spin) == (I64) SECOND
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "spinPastLimit",
-			!c::GraphicsDeviceRef_setWaitSpin(deviceRef, c::SECOND + 1, &err) &&
-			err.genericError == c::EGenericError_OutOfBounds && err.paramId == 1 &&
-			err.paramValue0 == c::SECOND + 1 && err.paramValue1 == c::SECOND && c::AtomicI64_load(spin) == (c::I64) c::SECOND
+			!GraphicsDeviceRef_setWaitSpin(deviceRef, SECOND + 1, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 1 &&
+			err.paramValue0 == SECOND + 1 && err.paramValue1 == SECOND && AtomicI64_load(spin) == (I64) SECOND
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "spinFarRefused",
-			!c::GraphicsDeviceRef_setWaitSpin(deviceRef, c::U64_MAX, &err) &&
-			err.genericError == c::EGenericError_OutOfBounds && err.paramValue0 == c::U64_MAX &&
-			c::AtomicI64_load(spin) == (c::I64) c::SECOND
+			!GraphicsDeviceRef_setWaitSpin(deviceRef, U64_MAX, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramValue0 == U64_MAX &&
+			AtomicI64_load(spin) == (I64) SECOND
 		);
 
-		c::Test_assert(
-			t, "spinOffNoError", c::GraphicsDeviceRef_setWaitSpin(deviceRef, 0, nullptr) && !c::AtomicI64_load(spin)
+		Test_assert(
+			t, "spinOffNoError", GraphicsDeviceRef_setWaitSpin(deviceRef, 0, nullptr) && !AtomicI64_load(spin)
 		);
 
 		//getTimings: no device or no list is refused and leaves submitId alone; a NULL submitId and e_rr are fine
 
-		c::ListGraphicsTiming timings = {};
-		c::U64 of = 0x5A5A;
-		err = c::Error_none();
+		ListGraphicsTiming timings = {};
+		U64 of = 0x5A5A;
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "timingsNullDevice",
-			!c::GraphicsDeviceRef_getTimings(nullptr, &timings, &of, &err) &&
-			err.genericError == c::EGenericError_NullPointer && !err.paramId && of == 0x5A5A
+			!GraphicsDeviceRef_getTimings(nullptr, &timings, &of, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && of == 0x5A5A
 		);
 
-		err = c::Error_none();
+		err = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "timingsNullList",
-			!c::GraphicsDeviceRef_getTimings(deviceRef, nullptr, &of, &err) &&
-			err.genericError == c::EGenericError_NullPointer && err.paramId == 1 && of == 0x5A5A
+			!GraphicsDeviceRef_getTimings(deviceRef, nullptr, &of, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && of == 0x5A5A
 		);
 
-		c::Test_assert(t, "timingsNoSubmitIdNoError", c::GraphicsDeviceRef_getTimings(deviceRef, &timings, nullptr, nullptr));
-		c::ListGraphicsTiming_freeUnderlying(&timings, c::GraphicsDeviceRef_getAlloc(deviceRef));
+		Test_assert(t, "timingsNoSubmitIdNoError", GraphicsDeviceRef_getTimings(deviceRef, &timings, nullptr, nullptr));
+		ListGraphicsTiming_freeUnderlying(&timings, GraphicsDeviceRef_getAlloc(deviceRef));
 	}
 }
 
 // -- 70. Waiting for one frame ---------------------------------------------------
 
-extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	c::Test_setModule(t, "GraphicsDevice/waitFrame");
+	Test_setModule(t, "GraphicsDevice/waitFrame");
 
 	Device dev = Device::share(deviceRef);
-	c::GraphicsDevice *device = c::deviceOf(deviceRef);
+	GraphicsDevice *device = deviceOf(deviceRef);
 
 	refusals(t, deviceRef);
 
 	if(!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping");
+		Test_print(t, "Device has no bindless descriptor table, skipping");
 		return;
 	}
 
 	OwnedSHFile writeFile(dev.alloc());
 
 	if(!loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", writeFile.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	Pipeline pipelineWrite;
-	PipelineLayout writeLayout;
+	gfx::Pipeline pipelineWrite;
+	gfx::PipelineLayout writeLayout;
 
 	if(!computePipelinePush(t, dev, writeFile.list, pipelineWrite, writeLayout))
 		return;
 
 	//Each frame has its own list and output, so no frame's commands touch what another's pull reads
 
-	DeviceBuffer outputs[3];
-	CommandList lists[3], emptyList;
+	gfx::DeviceBuffer outputs[3];
+	gfx::CommandList lists[3], emptyList;
 
-	for(c::U32 i = 0; i < 3; ++i)
+	for(U32 i = 0; i < 3; ++i)
 		if (
-			!c::Test_assert(t, "createOutput", dev.createBuffer(
-				c::EDeviceBufferUsage_None,
-				(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
-				"Wait frame output", 64 * sizeof(c::U32), outputs[i], nullptr, e_rr
+			!Test_assert(t, "createOutput", dev.createBuffer(
+				EDeviceBufferUsage_None,
+				(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+				"Wait frame output", 64 * sizeof(U32), outputs[i], nullptr, e_rr
 			)) ||
-			!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, lists[i], true, e_rr))
+			!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, lists[i], true, e_rr))
 		)
 			return;
 
 	if (
-		!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) ||
-		!c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) ||
-		!c::Test_assert(t, "endEmptyList", emptyList.end(e_rr))
+		!Test_assert(t, "createEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) ||
+		!Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) ||
+		!Test_assert(t, "endEmptyList", emptyList.end(e_rr))
 	)
 		return;
 
 	//Every slot recycled once by an empty frame, so the timed frames of earlier modules are read before these start
 
-	for(c::U32 i = 0; i < device->framesInFlight; ++i)
-		if(!c::Test_assert(t, "drainSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
+	for(U32 i = 0; i < device->framesInFlight; ++i)
+		if(!Test_assert(t, "drainSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
 			return;
 
 	//1, the oldest id there is, is taken: that frame is done and its wait succeeds
 
-	c::Bool oldestDone = false;
+	Bool oldestDone = false;
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitFrameOldest",
-		c::GraphicsDeviceRef_waitFrame(deviceRef, 1, e_rr) &&
-		c::GraphicsDeviceRef_frameDone(deviceRef, 1, &oldestDone, e_rr) && oldestDone
+		GraphicsDeviceRef_waitFrame(deviceRef, 1, e_rr) &&
+		GraphicsDeviceRef_frameDone(deviceRef, 1, &oldestDone, e_rr) && oldestDone
 	);
 
 	//Frame i writes 0xA0000000 + i * 0x10000 plus the thread id to its output in a scope timed as 60 + i, and pulls
 	// the output back; cpuData is poisoned first, so a pull that has not landed shows.
 
-	c::U32 pulled[3] = { 0, 0, 0 };
-	c::U64 frames[3] = { 0, 0, 0 };
-	const c::U32 bases[3] = { 0xA0000000u, 0xA0010000u, 0xA0020000u };
+	U32 pulled[3] = { 0, 0, 0 };
+	U64 frames[3] = { 0, 0, 0 };
+	const U32 bases[3] = { 0xA0000000u, 0xA0010000u, 0xA0020000u };
 
-	for(c::U32 i = 0; i < 2; ++i) {
+	for(U32 i = 0; i < 2; ++i) {
 
 		if(!recordWrite(t, lists[i], pipelineWrite, outputs[i], bases[i], 60 + i, 1, true, e_rr))
 			return;
@@ -495,69 +482,69 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 		poison(outputs[i]);
 
 		if (
-			!c::Test_assert(t, "queuePull", outputs[i].pullRegion(0, 0, countFramePull, &pulled[i], e_rr)) ||
-			!c::Test_assert(t, "submit", dev.submit({ &lists[i] }, {}, 0, 0, e_rr))
+			!Test_assert(t, "queuePull", outputs[i].pullRegion(0, 0, countFramePull, &pulled[i], e_rr)) ||
+			!Test_assert(t, "submit", dev.submit({ &lists[i] }, {}, 0, 0, e_rr))
 		)
 			return;
 
 		frames[i] = dev.submitId();
 	}
 
-	const c::Bool timestamps = dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Timestamps;
+	const Bool timestamps = dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps;
 
 	//The query completes nothing: whatever it answers, the frame's pull lands only with its wait.
 	//The newest submit is the exact fit of the id's bound.
 
-	c::Bool done = false;
+	Bool done = false;
 
-	c::Test_assert(
+	Test_assert(
 		t, "frameDoneNewest",
-		frames[1] == dev.submitId() && c::GraphicsDeviceRef_frameDone(deviceRef, frames[1], &done, e_rr)
+		frames[1] == dev.submitId() && GraphicsDeviceRef_frameDone(deviceRef, frames[1], &done, e_rr)
 	);
 
-	c::Test_assert(t, "frameDoneCompletesNothing", !pulled[0] && !pulled[1]);
+	Test_assert(t, "frameDoneCompletesNothing", !pulled[0] && !pulled[1]);
 
-	for(c::U32 i = 0; i < 2; ++i) {
+	for(U32 i = 0; i < 2; ++i) {
 
 		//The frame alone: its pull landed with what its dispatch wrote, a later frame's pull has not
 
-		if(!c::Test_assert(t, "waitFrame", dev.waitFrame(frames[i], e_rr)))
+		if(!Test_assert(t, "waitFrame", dev.waitFrame(frames[i], e_rr)))
 			return;
 
 		done = false;
 
-		c::Test_assert(t, "ownPullLanded", pulled[i] == 1);
-		c::Test_assert(t, "laterPullPending", i == 1 || !pulled[1]);
-		c::Test_assert(t, "frameDoneAfterWait", c::GraphicsDeviceRef_frameDone(deviceRef, frames[i], &done, e_rr) && done);
-		c::Test_assert(t, "completedSubmit", device->completedSubmitId >= frames[i]);
+		Test_assert(t, "ownPullLanded", pulled[i] == 1);
+		Test_assert(t, "laterPullPending", i == 1 || !pulled[1]);
+		Test_assert(t, "frameDoneAfterWait", GraphicsDeviceRef_frameDone(deviceRef, frames[i], &done, e_rr) && done);
+		Test_assert(t, "completedSubmit", device->completedSubmitId >= frames[i]);
 
 		done = false;
-		c::Test_assert(t, "frameDoneNoError", c::GraphicsDeviceRef_frameDone(deviceRef, frames[i], &done, nullptr) && done);
-		c::Test_assert(t, "pulledData", written(outputs[i], bases[i], 64));
+		Test_assert(t, "frameDoneNoError", GraphicsDeviceRef_frameDone(deviceRef, frames[i], &done, nullptr) && done);
+		Test_assert(t, "pulledData", written(outputs[i], bases[i], 64));
 
 		//Its timed scope is the frame getTimings describes now, of its submit; the other frame's is not
 
 		if(!timestamps)
 			continue;
 
-		c::Bool own = false, other = false;
-		c::U64 timedSubmit = 0;
-		const c::U64 ns = timingOf(dev, 60 + i, &own, &timedSubmit, e_rr);
+		Bool own = false, other = false;
+		U64 timedSubmit = 0;
+		const U64 ns = timingOf(dev, 60 + i, &own, &timedSubmit, e_rr);
 		(void) timingOf(dev, 61 - i, &other, nullptr, e_rr);
 
-		c::Test_assert(t, "ownTiming", own && ns > 0 && timedSubmit == frames[i]);
-		c::Test_assert(t, "otherTimingAbsent", !other);
+		Test_assert(t, "ownTiming", own && ns > 0 && timedSubmit == frames[i]);
+		Test_assert(t, "otherTimingAbsent", !other);
 	}
 
 	if(!timestamps)
-		c::Test_print(t, "Device has no Timestamps capability, the timing checks were skipped");
+		Test_print(t, "Device has no Timestamps capability, the timing checks were skipped");
 
 	//A frame waited for already returns at once: no pull fires twice and the timings are still its own.
 	//e_rr may be NULL.
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitAgain",
-		c::GraphicsDeviceRef_waitFrame(deviceRef, frames[1], nullptr) && pulled[1] == 1 && pulled[0] == 1 &&
+		GraphicsDeviceRef_waitFrame(deviceRef, frames[1], nullptr) && pulled[1] == 1 && pulled[0] == 1 &&
 		(!timestamps || timedSubmitOf(dev, e_rr) == frames[1])
 	);
 
@@ -565,32 +552,32 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	// none, which falls back to the blocking wait at once) returns with the frame's pull landed and its data there.
 	//The frames are untimed, so the timings stay those of frame 1.
 
-	for(c::U32 spinCase = 0; spinCase < 2; ++spinCase) {
+	for(U32 spinCase = 0; spinCase < 2; ++spinCase) {
 
-		const c::U32 base = 0xB0000000u + spinCase * 0x10000u;
-		c::U32 spinPulled = 0;
+		const U32 base = 0xB0000000u + spinCase * 0x10000u;
+		U32 spinPulled = 0;
 
 		if(!recordWrite(t, lists[0], pipelineWrite, outputs[0], base, 70 + spinCase, 1, false, e_rr))
 			return;
 
 		poison(outputs[0]);
 
-		const c::Bool spun =
-			c::Test_assert(t, "spinSet", c::GraphicsDeviceRef_setWaitSpin(deviceRef, spinCase ? 1 : 50 * c::MS, e_rr)) &&
-			c::Test_assert(t, "spinPull", outputs[0].pullRegion(0, 0, countFramePull, &spinPulled, e_rr)) &&
-			c::Test_assert(t, "spinSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr)) &&
-			c::Test_assert(t, "spinWait", dev.waitFrame(dev.submitId(), e_rr));
+		const Bool spun =
+			Test_assert(t, "spinSet", GraphicsDeviceRef_setWaitSpin(deviceRef, spinCase ? 1 : 50 * MS, e_rr)) &&
+			Test_assert(t, "spinPull", outputs[0].pullRegion(0, 0, countFramePull, &spinPulled, e_rr)) &&
+			Test_assert(t, "spinSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr)) &&
+			Test_assert(t, "spinWait", dev.waitFrame(dev.submitId(), e_rr));
 
-		c::Test_assert(t, "spinReset", c::GraphicsDeviceRef_setWaitSpin(deviceRef, 0, e_rr));
+		Test_assert(t, "spinReset", GraphicsDeviceRef_setWaitSpin(deviceRef, 0, e_rr));
 
-		const c::Bool landed = spun && spinPulled == 1 && written(outputs[0], base, 64);
-		c::Test_assert(t, spinCase ? "spinShortLanded" : "spinLongLanded", landed);
+		const Bool landed = spun && spinPulled == 1 && written(outputs[0], base, 64);
+		Test_assert(t, spinCase ? "spinShortLanded" : "spinLongLanded", landed);
 
 		//With at most 3 frames in flight one of these submits recycles the slot of frame 0, whose waitFrame read its
 		// timestamps already: that read is the only one, so the timings stay frame 1's
 
 		if(timestamps)
-			c::Test_assert(
+			Test_assert(
 				t, "spinTimingsKept", timedSubmitOf(dev, e_rr) == frames[1] && !hasTiming(dev, 60, e_rr)
 			);
 	}
@@ -605,18 +592,18 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	poison(outputs[2]);
 
 	if (
-		!c::Test_assert(t, "queuePull", outputs[2].pullRegion(0, 0, countFramePull, &pulled[2], e_rr)) ||
-		!c::Test_assert(t, "submit", dev.submit({ &lists[2] }, {}, 0, 0, e_rr))
+		!Test_assert(t, "queuePull", outputs[2].pullRegion(0, 0, countFramePull, &pulled[2], e_rr)) ||
+		!Test_assert(t, "submit", dev.submit({ &lists[2] }, {}, 0, 0, e_rr))
 	)
 		return;
 
 	frames[2] = dev.submitId();
 
-	c::Bool readOnce = !hasTiming(dev, 60, e_rr) && (!timestamps || timedSubmitOf(dev, e_rr) == frames[1]);
+	Bool readOnce = !hasTiming(dev, 60, e_rr) && (!timestamps || timedSubmitOf(dev, e_rr) == frames[1]);
 
-	for(c::U32 i = 0; i < device->framesInFlight; ++i) {
+	for(U32 i = 0; i < device->framesInFlight; ++i) {
 
-		if(!c::Test_assert(t, "recycleSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
+		if(!Test_assert(t, "recycleSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
 			return;
 
 		readOnce &= !hasTiming(dev, 60, e_rr);
@@ -627,38 +614,34 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 
 	if(timestamps) {
 
-		c::Bool recycled = false;
-		c::U64 timedSubmit = 0;
-		const c::U64 ns = timingOf(dev, 62, &recycled, &timedSubmit, e_rr);
+		Bool recycled = false;
+		U64 timedSubmit = 0;
+		const U64 ns = timingOf(dev, 62, &recycled, &timedSubmit, e_rr);
 
-		c::Test_assert(t, "timingsReadOnce", readOnce);
-		c::Test_assert(t, "recycledTiming", recycled && ns > 0 && timedSubmit == frames[2]);
+		Test_assert(t, "timingsReadOnce", readOnce);
+		Test_assert(t, "recycledTiming", recycled && ns > 0 && timedSubmit == frames[2]);
 	}
 
 	done = false;
 
-	c::Test_assert(
-		t, "frameDoneRecycled", c::GraphicsDeviceRef_frameDone(deviceRef, frames[2], &done, e_rr) && done
+	Test_assert(
+		t, "frameDoneRecycled", GraphicsDeviceRef_frameDone(deviceRef, frames[2], &done, e_rr) && done
 	);
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitRecycled",
 		dev.waitFrame(frames[2], e_rr) && pulled[2] == 1 && written(outputs[2], bases[2], 64) &&
 		device->completedSubmitId >= frames[2]
 	);
 
-	//The boundary of the recycle, with the frames after it still running. Frame B (untimed, with a pull) is followed by a
-	// long frame (recordStall, with a pull of its own), empty frames, and last the newest frame, which takes B's slot: a
-	// write with a pull, queued behind the long frame.
-	//So B is the newest id whose slot a later submit took and the long frame, the next id, the oldest one in flight.
-	//B is untimed: reading a frame's timestamps (the newest submit would read B's) returns on lavapipe only once the
-	// queue is idle, which would end the long frame before anything is asked.
+	//Slot-recycle boundary: B is the newest id whose slot a later submit took, the long frame the oldest in flight, and
+	//the newest frame (behind the long one) takes B's slot. B is untimed: a timestamp read would idle the queue first.
 
-	const c::U32 boundaryBase = 0xA0060000u, newestBase = 0xA0040000u;
-	c::U32 boundaryPulled = 0, stallPulled = 0, newestPulled = 0;
+	const U32 boundaryBase = 0xA0060000u, newestBase = 0xA0040000u;
+	U32 boundaryPulled = 0, stallPulled = 0, newestPulled = 0;
 
-	DeviceBuffer recycleStallBig;
-	CommandList recycleStall;
+	gfx::DeviceBuffer recycleStallBig;
+	gfx::CommandList recycleStall;
 
 	if (
 		!recordStall(t, dev, pipelineWrite, recycleStallBig, recycleStall, e_rr) ||
@@ -671,88 +654,85 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	poison(outputs[1]);
 
 	if (
-		!c::Test_assert(t, "boundaryPull", outputs[2].pullRegion(0, 0, countFramePull, &boundaryPulled, e_rr)) ||
-		!c::Test_assert(t, "boundarySubmit", dev.submit({ &lists[2] }, {}, 0, 0, e_rr))
+		!Test_assert(t, "boundaryPull", outputs[2].pullRegion(0, 0, countFramePull, &boundaryPulled, e_rr)) ||
+		!Test_assert(t, "boundarySubmit", dev.submit({ &lists[2] }, {}, 0, 0, e_rr))
 	)
 		return;
 
-	const c::U64 boundaryFrame = dev.submitId(), nextFrame = boundaryFrame + 1;
+	const U64 boundaryFrame = dev.submitId(), nextFrame = boundaryFrame + 1;
 
-	c::Ns stallStart = 0;
+	Ns stallStart = 0;
 
-	for(c::U32 i = 0; i < device->framesInFlight; ++i) {
+	for(U32 i = 0; i < device->framesInFlight; ++i) {
 
-		const c::Bool stall = !i, newest = i + 1 == device->framesInFlight;
-		CommandList *list = stall ? &recycleStall : newest ? &lists[1] : &emptyList;
+		const Bool stall = !i, newest = i + 1 == device->framesInFlight;
+		gfx::CommandList *list = stall ? &recycleStall : newest ? &lists[1] : &emptyList;
 
 		if(stall)
-			stallStart = c::Time_now();
+			stallStart = Time_now();
 
 		if (
-			(stall && !c::Test_assert(t, "stallPull", outputs[0].pullRegion(0, 0, countFramePull, &stallPulled, e_rr))) ||
-			(newest && !c::Test_assert(t, "newestPull", outputs[1].pullRegion(0, 0, countFramePull, &newestPulled, e_rr))) ||
-			!c::Test_assert(t, "boundaryNextSubmit", dev.submit({ list }, {}, 0, 0, e_rr))
+			(stall && !Test_assert(t, "stallPull", outputs[0].pullRegion(0, 0, countFramePull, &stallPulled, e_rr))) ||
+			(newest && !Test_assert(t, "newestPull", outputs[1].pullRegion(0, 0, countFramePull, &newestPulled, e_rr))) ||
+			!Test_assert(t, "boundaryNextSubmit", dev.submit({ list }, {}, 0, 0, e_rr))
 		)
 			return;
 	}
 
-	const c::U64 newestFrame = dev.submitId();
+	const U64 newestFrame = dev.submitId();
 
 	//Asked while the long frame runs: B is done (its slot was recycled, the frame now in it is not), the newest frame and
 	// the next one are not
 
-	c::Bool boundaryDone = false, newestDone = true, nextDone = true;
+	Bool boundaryDone = false, newestDone = true, nextDone = true;
 
-	const c::Bool queried =
-		c::GraphicsDeviceRef_frameDone(deviceRef, boundaryFrame, &boundaryDone, e_rr) &&
-		c::GraphicsDeviceRef_frameDone(deviceRef, newestFrame, &newestDone, e_rr) &&
-		c::GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDone, e_rr);
+	const Bool queried =
+		GraphicsDeviceRef_frameDone(deviceRef, boundaryFrame, &boundaryDone, e_rr) &&
+		GraphicsDeviceRef_frameDone(deviceRef, newestFrame, &newestDone, e_rr) &&
+		GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDone, e_rr);
 
-	const c::Ns queryEnd = c::Time_now();
+	const Ns queryEnd = Time_now();
 
 	//waitFrame of B returns at once with its pull there, and completes nothing of the frames after it
 
-	const c::Bool boundaryWaited = dev.waitFrame(boundaryFrame, e_rr);
-	const c::Bool othersPending = !stallPulled && !newestPulled;
+	const Bool boundaryWaited = dev.waitFrame(boundaryFrame, e_rr);
+	const Bool othersPending = !stallPulled && !newestPulled;
 
-	c::Test_assert(t, "frameDoneBoundary", queried && boundaryDone);
+	Test_assert(t, "frameDoneBoundary", queried && boundaryDone);
 
-	//A CPU adapter can finish the long frame before it is asked (a fast many-core one does), so "busy" is only a timing
-	// assumption there. Frames of one queue complete in submit order: when the long frame was still busy at the last
-	// query, the newest frame, submitted after it and asked before it, was busy at that earlier query too. That holds at
-	// any speed. So on a CPU adapter the busy rows run only if the long frame was still busy (frameDoneNextBusy is then
-	// true by construction), and a GPU adapter keeps both rows strict. A failed query always fails.
+	//A CPU adapter can finish the long frame before the busy query, so those rows run only while it was still busy;
+	//a GPU adapter keeps both strict. One queue completes frames in submit order, so this holds at any speed.
 
-	const c::Bool cpuAdapter = dev.info().type == c::EGraphicsDeviceType_CPU;
+	const Bool cpuAdapter = dev.info().type == EGraphicsDeviceType_CPU;
 
-	const c::Bool nextSkipped = cpuAdapter && queried && nextDone;
+	const Bool nextSkipped = cpuAdapter && queried && nextDone;
 
 	if (nextSkipped)
-		c::Test_print(
+		Test_print(
 			t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy rows are skipped "
 			"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
 		);
 
 	else {
-		c::Test_assert(t, "frameDoneNewestBusy", queried && !newestDone);
-		c::Test_assert(t, "frameDoneNextBusy", queried && !nextDone);
+		Test_assert(t, "frameDoneNewestBusy", queried && !newestDone);
+		Test_assert(t, "frameDoneNextBusy", queried && !nextDone);
 	}
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitBoundary",
 		boundaryWaited && boundaryPulled == 1 && written(outputs[2], boundaryBase, 64) &&
 		device->completedSubmitId >= boundaryFrame
 	);
 
-	c::Test_assert(t, "waitBoundaryLeavesNewer", boundaryWaited && othersPending);
+	Test_assert(t, "waitBoundaryLeavesNewer", boundaryWaited && othersPending);
 
 	//The next id waits for the long frame: its pull lands, frameDone turns true, and the newest frame's pull still waits
 
-	c::Bool nextDoneAfter = false;
+	Bool nextDoneAfter = false;
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitFrameNext",
-		dev.waitFrame(nextFrame, e_rr) && c::GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDoneAfter, e_rr) &&
+		dev.waitFrame(nextFrame, e_rr) && GraphicsDeviceRef_frameDone(deviceRef, nextFrame, &nextDoneAfter, e_rr) &&
 		nextDoneAfter && stallPulled == 1 && !newestPulled
 	);
 
@@ -761,35 +741,33 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	if(nextSkipped)
 		stallDoneConsistent(t, dev, "frameDoneNextConsistent", nextFrame, queryEnd - stallStart, e_rr);
 
-	c::Bool newestDoneAfter = false;
+	Bool newestDoneAfter = false;
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitFrameNewest",
 		dev.waitFrame(newestFrame, e_rr) &&
-		c::GraphicsDeviceRef_frameDone(deviceRef, newestFrame, &newestDoneAfter, e_rr) && newestDoneAfter &&
+		GraphicsDeviceRef_frameDone(deviceRef, newestFrame, &newestDoneAfter, e_rr) && newestDoneAfter &&
 		newestPulled == 1 && written(outputs[1], newestBase, 64)
 	);
 
 	//Waiting for an older frame that already finished, after the newest, leaves completedSubmitId where the newest
 	// frame's wait put it: the id is only ever raised
 
-	const c::U64 completedNewest = device->completedSubmitId;
+	const U64 completedNewest = device->completedSubmitId;
 
-	c::Test_assert(
+	Test_assert(
 		t, "waitOlderKeepsCompleted",
 		dev.waitFrame(boundaryFrame, e_rr) && completedNewest >= newestFrame && device->completedSubmitId == completedNewest
 	);
 
-	//The readback ring's peak (what its shrink sizes the ring to) counts a frame whose pull only waitFrame completed.
-	//After a drain (wait completes every pull) and with the peak cleared, the frame's submit counts the frame its slot held
-	// before it allocates its own pull in the ring, so only waitFrame of the frame sees that allocation before freeing it.
-	//The peak is put back to at least what it was.
+	//The readback ring peak counts a frame whose pull only waitFrame completed: after a drain and with the peak cleared,
+	//the frame's submit still counts the frame its slot held, and the peak returns to at least what it was.
 
-	const c::U32 peakBase = 0xA0050000u, peakBefore = device->stagingReadbackPeakKiB;
-	c::U32 peakPulled = 0;
+	const U32 peakBase = 0xA0050000u, peakBefore = device->stagingReadbackPeakKiB;
+	U32 peakPulled = 0;
 
 	if (
-		!c::Test_assert(t, "peakDrain", dev.wait(e_rr)) ||
+		!Test_assert(t, "peakDrain", dev.wait(e_rr)) ||
 		!recordWrite(t, lists[0], pipelineWrite, outputs[0], peakBase, 65, 1, false, e_rr)
 	)
 		return;
@@ -797,19 +775,19 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	device->stagingReadbackPeakKiB = 0;
 	poison(outputs[0]);
 
-	const c::Bool peakSubmitted =
-		c::Test_assert(t, "peakPull", outputs[0].pullRegion(0, 0, countFramePull, &peakPulled, e_rr)) &&
-		c::Test_assert(t, "peakSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr));
+	const Bool peakSubmitted =
+		Test_assert(t, "peakPull", outputs[0].pullRegion(0, 0, countFramePull, &peakPulled, e_rr)) &&
+		Test_assert(t, "peakSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr));
 
-	const c::U32 peakAfterSubmit = device->stagingReadbackPeakKiB;
+	const U32 peakAfterSubmit = device->stagingReadbackPeakKiB;
 
-	const c::Bool peakWaited =
+	const Bool peakWaited =
 		peakSubmitted && dev.waitFrame(dev.submitId(), e_rr) && peakPulled == 1 && written(outputs[0], peakBase, 64);
 
-	const c::U32 peakAfterWait = device->stagingReadbackPeakKiB;
+	const U32 peakAfterWait = device->stagingReadbackPeakKiB;
 
-	c::Test_assert(t, "readbackPeakNotBySubmit", peakSubmitted && !peakAfterSubmit);
-	c::Test_assert(t, "readbackPeakByWaitFrame", peakWaited && peakAfterWait > 0);
+	Test_assert(t, "readbackPeakNotBySubmit", peakSubmitted && !peakAfterSubmit);
+	Test_assert(t, "readbackPeakByWaitFrame", peakWaited && peakAfterWait > 0);
 
 	device->stagingReadbackPeakKiB = peakBefore > peakAfterWait ? peakBefore : peakAfterWait;
 
@@ -818,63 +796,63 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	// frameDone is true after.
 
 	{
-		DeviceBuffer stallBig;
-		CommandList stallList;
+		gfx::DeviceBuffer stallBig;
+		gfx::CommandList stallList;
 
 		if(!recordStall(t, dev, pipelineWrite, stallBig, stallList, e_rr))
 			return;
 
-		const c::U32 behindBase = 0xC0000000u;
-		c::U32 behindPulled = 0;
+		const U32 behindBase = 0xC0000000u;
+		U32 behindPulled = 0;
 
 		if(!recordWrite(t, lists[0], pipelineWrite, outputs[0], behindBase, 80, 1, false, e_rr))
 			return;
 
 		poison(outputs[0]);
 
-		c::Bool busy = true, stallDone = true;
+		Bool busy = true, stallDone = true;
 		done = true;
 
-		const c::Ns behindStart = c::Time_now();
-		const c::Bool stallSubmitted = c::Test_assert(t, "stallSubmit", dev.submit({ &stallList }, {}, 0, 0, e_rr));
-		const c::U64 stallId = dev.submitId();
+		const Ns behindStart = Time_now();
+		const Bool stallSubmitted = Test_assert(t, "stallSubmit", dev.submit({ &stallList }, {}, 0, 0, e_rr));
+		const U64 stallId = dev.submitId();
 
-		const c::Bool behindQueued =
+		const Bool behindQueued =
 			stallSubmitted &&
-			c::Test_assert(t, "behindPull", outputs[0].pullRegion(0, 0, countFramePull, &behindPulled, e_rr)) &&
-			c::Test_assert(t, "behindSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr));
+			Test_assert(t, "behindPull", outputs[0].pullRegion(0, 0, countFramePull, &behindPulled, e_rr)) &&
+			Test_assert(t, "behindSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr));
 
-		const c::Bool behindAsked =
+		const Bool behindAsked =
 			behindQueued &&
-			c::Test_assert(
+			Test_assert(
 				t, "frameDoneBehind",
-				c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &busy, e_rr) &&
-				c::GraphicsDeviceRef_frameDone(deviceRef, stallId, &stallDone, e_rr)
+				GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &busy, e_rr) &&
+				GraphicsDeviceRef_frameDone(deviceRef, stallId, &stallDone, e_rr)
 			);
 
-		const c::Ns behindEnd = c::Time_now();
+		const Ns behindEnd = Time_now();
 
-		const c::Bool waited =
+		const Bool waited =
 			behindAsked &&
-			c::Test_assert(t, "behindWait", dev.waitFrame(dev.submitId(), e_rr)) &&
-			c::Test_assert(t, "frameDoneAfterBehind", c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &done, e_rr));
+			Test_assert(t, "behindWait", dev.waitFrame(dev.submitId(), e_rr)) &&
+			Test_assert(t, "frameDoneAfterBehind", GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &done, e_rr));
 
 		//The behind frame was asked first, the long frame after it. On a CPU adapter that finished the long frame by then
 		// the behind frame may be done too, so the row runs only while the long frame was still running (a frame
 		// submitted after it cannot be done earlier). A GPU adapter keeps it strict.
 
-		const c::Bool behindSkipped = dev.info().type == c::EGraphicsDeviceType_CPU && waited && stallDone;
+		const Bool behindSkipped = dev.info().type == EGraphicsDeviceType_CPU && waited && stallDone;
 
 		if (behindSkipped)
-			c::Test_print(
+			Test_print(
 				t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy row is skipped "
 				"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
 			);
 
-		else c::Test_assert(t, "frameDoneFalseBehindStall", waited && !busy);
+		else Test_assert(t, "frameDoneFalseBehindStall", waited && !busy);
 
-		c::Test_assert(t, "frameDoneTrueAfterWait", waited && done);
-		c::Test_assert(t, "waitFrameBehindStall", waited && behindPulled == 1 && written(outputs[0], behindBase, 64));
+		Test_assert(t, "frameDoneTrueAfterWait", waited && done);
+		Test_assert(t, "waitFrameBehindStall", waited && behindPulled == 1 && written(outputs[0], behindBase, 64));
 
 		//On the skip path the clock vouches for the done report of the long frame
 
@@ -883,126 +861,119 @@ extern "C" void Test_graphicsWaitFrame(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 
 		//On D3D12, where the fences are in reach: the commit fence reached the frame's value
 
-		c::U64 fenceId = 0, frameFence = 0, flushFence = 0, completed = 0;
+		U64 fenceId = 0, frameFence = 0, flushFence = 0, completed = 0;
 
 		if(waited && TestGraphics_dxFences(deviceRef, device->fifId, &fenceId, &frameFence, &flushFence, &completed))
-			c::Test_assert(t, "behindFenceReached", completed >= frameFence);
+			Test_assert(t, "behindFenceReached", completed >= frameFence);
 
-		c::Test_assert(t, "behindDrain", dev.wait(e_rr));
+		Test_assert(t, "behindDrain", dev.wait(e_rr));
 	}
 
-	//A frame whose upload crosses the flush threshold is split mid submit: the flush submits the upload and waits for
-	// it, then the rest of the frame (a dispatch over the whole buffer, and its pull) is recorded and submitted.
-	//Only a dedicated adapter uploads through staging, which is what flushes: another maps the buffer and copies on the
-	// CPU.
-	//waitFrame of it waits for that rest too, so its pull holds what the dispatch wrote over the upload.
-	//On D3D12, where the test links the backend, the frame's fence value is above the one the flush signalled (and
-	// waited for), so a wait for the frame waits for the work after the flush.
+	//A frame whose upload crosses the flush threshold is split mid submit (the flush submits and waits for the upload,
+	//then the rest is recorded); waitFrame waits for that rest too, so its pull holds the dispatch's write.
 
-	const c::U32 groups = 16384, words = groups * 64, flushBase = 0xA0030000u;
-	DeviceBuffer big;
-	CommandList bigList;
-	c::U32 bigPulled = 0;
+	const U32 groups = 16384, words = groups * 64, flushBase = 0xA0030000u;
+	gfx::DeviceBuffer big;
+	gfx::CommandList bigList;
+	U32 bigPulled = 0;
 
 	if (
-		!c::Test_assert(t, "createFlushed", dev.createBuffer(
-			c::EDeviceBufferUsage_None,
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
-			"Wait frame flushed output", (c::U64) words * sizeof(c::U32), big, nullptr, e_rr
+		!Test_assert(t, "createFlushed", dev.createBuffer(
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+			"Wait frame flushed output", (U64) words * sizeof(U32), big, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "createFlushedList", dev.createCommandList(4 * c::KIBI, 64, 16, bigList, true, e_rr)) ||
+		!Test_assert(t, "createFlushedList", dev.createCommandList(4 * KIBI, 64, 16, bigList, true, e_rr)) ||
 		!recordWrite(t, bigList, pipelineWrite, big, flushBase, 64, groups, false, e_rr)
 	)
 		return;
 
 	c::DeviceBuffer *bigData = big.data();
 
-	for(c::U64 j = 0; j < c::Buffer_length(bigData->cpuData); ++j)
+	for(U64 j = 0; j < Buffer_length(bigData->cpuData); ++j)
 		bigData->cpuData.ptrNonConst[j] = 0x5A;
 
-	const c::U64 threshold = device->flushThreshold;
+	const U64 threshold = device->flushThreshold;
 
-	c::Bool ok =
-		c::Test_assert(t, "markFlushedDirty", big.markDirty(0, 0, e_rr)) &&
-		c::Test_assert(t, "queueFlushedPull", big.pullRegion(0, 0, countFramePull, &bigPulled, e_rr));
+	Bool ok =
+		Test_assert(t, "markFlushedDirty", big.markDirty(0, 0, e_rr)) &&
+		Test_assert(t, "queueFlushedPull", big.pullRegion(0, 0, countFramePull, &bigPulled, e_rr));
 
-	c::U64 fenceBefore = 0, frameFence = 0, flushFence = 0, completed = 0;
-	const c::Bool dx = TestGraphics_dxFences(deviceRef, 0, &fenceBefore, &frameFence, &flushFence, &completed);
+	U64 fenceBefore = 0, frameFence = 0, flushFence = 0, completed = 0;
+	const Bool dx = TestGraphics_dxFences(deviceRef, 0, &fenceBefore, &frameFence, &flushFence, &completed);
 
 	device->flushThreshold = 1;
-	ok = ok && c::Test_assert(t, "flushedSubmit", dev.submit({ &bigList }, {}, 0, 0, e_rr));
+	ok = ok && Test_assert(t, "flushedSubmit", dev.submit({ &bigList }, {}, 0, 0, e_rr));
 	device->flushThreshold = threshold;
 
-	c::U64 fenceAfter = 0;
-	const c::U64 bigFrame = dev.submitId();
-	const c::Bool staged = dev.info().type == c::EGraphicsDeviceType_Dedicated;
+	U64 fenceAfter = 0;
+	const U64 bigFrame = dev.submitId();
+	const Bool staged = dev.info().type == EGraphicsDeviceType_Dedicated;
 
 	if (
 		dx && ok && staged &&
 		TestGraphics_dxFences(deviceRef, device->fifId, &fenceAfter, &frameFence, &flushFence, &completed)
 	)
-		c::Test_assert(t, "flushedFenceAhead", flushFence > fenceBefore && frameFence > flushFence);
+		Test_assert(t, "flushedFenceAhead", flushFence > fenceBefore && frameFence > flushFence);
 
 	poison(big);
 
-	c::Test_assert(
+	Test_assert(
 		t, "flushedPulledData",
 		ok && dev.waitFrame(bigFrame, e_rr) && bigPulled == 1 && written(big, flushBase, words)
 	);
 
 	if(!staged)
-		c::Test_print(t, "The adapter maps its buffers, so the upload was a CPU copy and nothing flushed");
+		Test_print(t, "The adapter maps its buffers, so the upload was a CPU copy and nothing flushed");
 
 	else if(!dx)
-		c::Test_print(t, "The flushed frame's fence value is checked where the test links the D3D12 backend");
+		Test_print(t, "The flushed frame's fence value is checked where the test links the D3D12 backend");
 
-	c::Test_assert(t, "idle", dev.wait(e_rr));
+	Test_assert(t, "idle", dev.wait(e_rr));
 
-	//On D3D12, where the test links the backend: a frame that is busy for certain. The queue waits for a fence of the
-	// test's before it runs the frame, so frameDone is false and waitFrame (on a second thread) must not return until
-	// the fence is signalled, whatever the speed of the GPU or of the host; once it is, the frame ran and its pull landed.
-	//frameDone is asked before the waiter starts: the waiter holds the device's lock for as long as it waits.
+	//D3D12 only: the queue holds the frame behind the test's fence, so frameDone is false and a second thread's waitFrame
+	//cannot return until the fence is signalled. frameDone is asked first: the waiter holds the device's lock while it waits.
 
 	void *hold = nullptr;
 
 	if(!TestGraphics_dxHoldQueue(deviceRef, &hold)) {
-		c::Test_print(t, "The queue hold (frame busy for certain) is checked where the test links the D3D12 backend");
+		Test_print(t, "The queue hold (frame busy for certain) is checked where the test links the D3D12 backend");
 		return;
 	}
 
-	c::U32 heldPulled = 0;
-	const c::U32 heldBase = 0xC1000000u;
+	U32 heldPulled = 0;
+	const U32 heldBase = 0xC1000000u;
 
-	c::Bool heldOk = recordWrite(t, lists[0], pipelineWrite, outputs[0], heldBase, 81, 1, true, e_rr);
+	Bool heldOk = recordWrite(t, lists[0], pipelineWrite, outputs[0], heldBase, 81, 1, true, e_rr);
 
 	poison(outputs[0]);
 
-	c::Bool heldDone = true;
+	Bool heldDone = true;
 
 	heldOk = heldOk &&
-		c::Test_assert(t, "heldPull", outputs[0].pullRegion(0, 0, countFramePull, &heldPulled, e_rr)) &&
-		c::Test_assert(t, "heldSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr)) &&
-		c::Test_assert(t, "heldFrameDone", c::GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &heldDone, e_rr));
+		Test_assert(t, "heldPull", outputs[0].pullRegion(0, 0, countFramePull, &heldPulled, e_rr)) &&
+		Test_assert(t, "heldSubmit", dev.submit({ &lists[0] }, {}, 0, 0, e_rr)) &&
+		Test_assert(t, "heldFrameDone", GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &heldDone, e_rr));
 
-	c::Test_assert(t, "heldNotDone", heldOk && !heldDone);
+	Test_assert(t, "heldNotDone", heldOk && !heldDone);
 
 	HeldWait held = { .deviceRef = deviceRef, .submitId = dev.submitId(), .returned = { 0 }, .waited = { 0 } };
-	c::Thread *waiter = nullptr;
+	Thread *waiter = nullptr;
 
-	if(!heldOk || !c::Test_assert(t, "heldWaiter", c::Thread_create(dev.alloc(), heldWaitRun, &held, &waiter, e_rr))) {
+	if(!heldOk || !Test_assert(t, "heldWaiter", Thread_create(dev.alloc(), heldWaitRun, &held, &waiter, e_rr))) {
 		TestGraphics_dxReleaseQueue(hold);
-		c::Test_assert(t, "heldIdle", dev.wait(e_rr));
+		Test_assert(t, "heldIdle", dev.wait(e_rr));
 		return;
 	}
 
-	c::Thread_sleep(150 * c::MS);
-	c::Test_assert(t, "heldWaitBlocks", !c::AtomicI64_load(&held.returned));
+	Thread_sleep(150 * MS);
+	Test_assert(t, "heldWaitBlocks", !AtomicI64_load(&held.returned));
 
 	TestGraphics_dxReleaseQueue(hold);
-	c::Test_assert(t, "heldWaiterJoin", c::Thread_waitAndCleanup(dev.alloc(), &waiter, e_rr));
+	Test_assert(t, "heldWaiterJoin", Thread_waitAndCleanup(dev.alloc(), &waiter, e_rr));
 
-	c::Test_assert(t, "heldWaitReturns", c::AtomicI64_load(&held.returned) && c::AtomicI64_load(&held.waited));
-	c::Test_assert(t, "heldPullLanded", heldPulled == 1 && written(outputs[0], heldBase, 64));
-	c::Test_assert(t, "heldTiming", !timestamps || timedSubmitOf(dev, e_rr) == held.submitId);
-	c::Test_assert(t, "heldIdle", dev.wait(e_rr));
+	Test_assert(t, "heldWaitReturns", AtomicI64_load(&held.returned) && AtomicI64_load(&held.waited));
+	Test_assert(t, "heldPullLanded", heldPulled == 1 && written(outputs[0], heldBase, 64));
+	Test_assert(t, "heldTiming", !timestamps || timedSubmitOf(dev, e_rr) == held.submitId);
+	Test_assert(t, "heldIdle", dev.wait(e_rr));
 }
