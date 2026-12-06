@@ -609,7 +609,6 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsOverBudgetReal(t, deviceRef);
 
 	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
-
 	c::Test_graphicsStagingCap(t, deviceRef);
 	c::Test_graphicsStagingShrink(t, deviceRef);
 

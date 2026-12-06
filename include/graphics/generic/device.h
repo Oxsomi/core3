@@ -665,15 +665,12 @@ U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage m
 Bool GraphicsDeviceRef_reserveReadback(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
 
 //Shrink the upload staging buffer now instead of after 64 quiet frames, for an application that knows when its big
-// uploads (a load) are over: the device shrinks it on its own inside a later submit, where freeing the old buffer can
-// stall that submit for tens of milliseconds.
-//Waits for the device to idle first, so the frames that copied from the old buffer release it and it is freed inside
-// this call. sizePerFrame is the most the application expects a frame to upload from now on (0 when it doesn't know):
-// the buffer becomes three regions of 4 MiB doubled until each holds twice that (or the largest size an earlier call
-// asked for), and the shrink after the quiet frames keeps at least that size from then on. A buffer already that small
-// is left as it is; a larger upload later still grows it. Call it outside of a submit, from the thread that submits.
-//A failed call leaves the floor and the frame counters untouched. The device lock is held across the wait, so other
-//threads' submits block until it returns.
+// uploads (a load) are over. sizePerFrame is the most the application expects a frame to upload from now on (0 when it
+// doesn't know): the buffer shrinks now to three regions of 4 MiB doubled until each holds twice that (or the largest
+// size an earlier call asked for), and that size becomes the floor the automatic shrink after the quiet frames keeps
+// from then on. A buffer already that small is left as it is; a larger upload later still grows it. The old buffer is
+// released once no frame in flight uses it. Call it outside of a submit, from the thread that submits. A failed call
+// leaves the floor and the frame counters untouched.
 Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
 
 //Private

@@ -2061,8 +2061,9 @@ static void GraphicsDevice_shrinkStaging(GraphicsDeviceRef *deviceRef) {
 }
 
 //The same shrink on the application's word (it knows its load is over), with the region sized for sizePerFrame rather
-// than the peak, which still holds the load's uploads. Waiting first ends every frame in flight, so the old buffer's last
-// reference is the device's own and goes in the resize: nothing of it is left for a later submit to free.
+// than the peak. It shrinks now to three regions for sizePerFrame and stores the floor; the device lock is held for the
+// resize only, nothing waits under it. The old buffer is released the normal way: a frame that copied from it keeps its
+// own reference in flight, and GraphicsDevice_clearInFlight frees it once that frame is out of flight.
 
 Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr) {
 
@@ -2085,8 +2086,6 @@ Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 siz
 
 	if(acq < ELockAcquire_Success)
 		retError(clean, Error_invalidOperation(0, "GraphicsDeviceRef_shrinkStagingBuffer() couldn't acquire device lock"));
-
-	gotoIfError3(clean, GraphicsDeviceRef_wait(deviceRef, e_rr));
 
 	//Never below what an earlier call asked for: several users of one device each state their own frames' need
 
