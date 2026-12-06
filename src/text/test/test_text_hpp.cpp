@@ -27,13 +27,7 @@
 #include "text/raster.hpp"
 #include "text/truetype.hpp"
 
-//Buffer_createZeroBits/Buffer_free below come from buffer.h, which atlas.hpp reaches through
-// text/atlas.h; no separate buffer.hpp wrapper is needed.
-
 #include <utility>
-
-//Keep the system headers the C headers below reach at global scope: MSVC rejects a stdio.h first
-// included inside a namespace (platforms/file.hpp documents the same discipline).
 
 #include <stdalign.h>
 #include <stdbool.h>

@@ -25,10 +25,6 @@
 
 #pragma once
 
-//Pre-include the system headers the C headers below reach, at global scope: a stdint.h/stddef.h
-// first seen inside a namespace is ill-formed on MSVC, and <assert.h> pulls in libc++'s <stdlib.h>,
-// which macOS rejects when first seen inside a namespace (platforms/file.hpp documents the discipline).
-
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>

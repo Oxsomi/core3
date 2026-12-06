@@ -25,10 +25,6 @@
 
 #pragma once
 
-//Pre-include the system headers the C headers below reach, at global scope: a stdint.h/stddef.h
-// first seen inside a namespace is ill-formed on MSVC (platforms/file.hpp documents the same
-// discipline).
-
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
