@@ -19,11 +19,7 @@
 */
 
 //platforms/test/interface/windows/test_network_windows.cpp
-//
-//The windows side of the network tests. wnetwork.c refuses every call until winsock lands, so
-//instead of the unix loopback exchanges (test/interface/unix/) this TU pins the stub contract:
-//the rows live in test_network_stub_shared.h, shared with the web stub
-//(test/interface/web/), and this TU calls them with the module name Network/Windows.
+//The windows side: the single stub refuses every call, so this TU pins the stub contract.
 
 #include "platforms/network.hpp"
 
@@ -32,10 +28,14 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::c;
 
-//The shared header is self-contained: the wrapper and test.h above re-include as no-ops.
+//The shared headers are self-contained: the wrapper and test.h above re-include as no-ops.
+#include "../test_network_address.h"
 #include "../test_network_stub_shared.h"
 
-extern "C" void Test_networkAll(c::Test *t) {
+extern "C" void Test_networkAll(Test *t) {
+	//parse/toString are generic now, so the address rows run on windows as well; then the stub rows.
+	Test_networkAddressRows(t);
 	Test_networkStubContract(t, "Network/Windows");
 }

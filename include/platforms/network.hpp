@@ -19,16 +19,7 @@
 */
 
 //platforms/network.hpp
-//
-//C++ layer over the platforms network API.
-//Everything platforms/network.h exposes is here: endpoints, TCP listeners and sockets, UDP sockets
-//and the poll loop.
-//Deliberately complete rather than demand-driven, see file.hpp for why.
-//
-//The socket classes own their handle: they close it in the destructor and move like any other
-//owner, so a socket cannot be closed twice from two places or leak when a scope exits early.
-//The C convention carries over unchanged: every socket is non-blocking, a call that cannot
-//complete now fails with a WouldBlock error (net::isWouldBlock), and readiness comes from Poller.
+//C++ layer over the platforms network API: endpoints, TCP, UDP and the poll loop.
 
 #pragma once
 
@@ -76,6 +67,8 @@ namespace oxc {
 
 		[[nodiscard]] inline c::Bool isWouldBlock(const c::Error *err) noexcept { return c::Error_isWouldBlock(err); }
 
+		class Tcp;    //Listener::accept hands out an owning Tcp wrapper; defined out-of-line below
+
 		//---------------------------------------------------------------- listener
 
 		class Listener {
@@ -105,8 +98,10 @@ namespace oxc {
 			}
 
 			//Bind and listen in one step; port 0 picks an ephemeral port (see localAddress).
+			//An owned listener from an earlier create is closed first.
 
 			[[nodiscard]] c::Bool create(const c::IpAddress *bindAddress, c::U32 backlog, c::Error *e_rr) noexcept {
+				c::TcpListener_close(&_listener);
 				return c::TcpListener_create(&_listener, bindAddress, backlog, e_rr);
 			}
 
@@ -115,10 +110,10 @@ namespace oxc {
 			}
 
 			//The next connection into socket, or a WouldBlock error when none is pending.
+			//socket is an owning net::Tcp wrapper: any socket it owns is closed first, so
+			//accepting into the same wrapper twice replaces instead of leaking.
 
-			[[nodiscard]] c::Bool accept(c::TcpSocket *socket, c::Error *e_rr) noexcept {
-				return c::TcpListener_accept(&_listener, socket, e_rr);
-			}
+			[[nodiscard]] c::Bool accept(Tcp *socket, c::Error *e_rr) noexcept;
 
 			void close() noexcept { c::TcpListener_close(&_listener); }
 			[[nodiscard]] c::TcpListener *raw() noexcept { return &_listener; }
@@ -153,9 +148,11 @@ namespace oxc {
 			}
 
 			//Start a connection without waiting: true means connected or in progress (confirm with
-			//finishConnect after the socket turns writable).
+			//finishConnect after the socket turns writable). An owned socket from an earlier
+			//connect is closed first.
 
 			[[nodiscard]] c::Bool connect(const c::IpAddress *address, c::Error *e_rr) noexcept {
+				c::TcpSocket_close(&_socket);
 				return c::TcpSocket_connect(&_socket, address, e_rr);
 			}
 
@@ -171,11 +168,14 @@ namespace oxc {
 				return c::TcpSocket_send(&_socket, data, bytesSent, e_rr);
 			}
 
-			//*buffer carries capacity in and is resized to what arrived; zero bytes with
-			//*peerClosed set is the orderly close of the far end.
+			//Read into dst, which is passed by value: its length is the capacity and never
+			//changes, so a retry passes the same Buffer again. Zero bytes with *peerClosed set
+			//is the orderly close of the far end.
 
-			[[nodiscard]] c::Bool receive(c::Buffer *buffer, c::Bool *peerClosed, c::Error *e_rr) noexcept {
-				return c::TcpSocket_receive(&_socket, buffer, peerClosed, e_rr);
+			[[nodiscard]] c::Bool receive(
+				c::Buffer dst, c::U64 *receivedOut, c::Bool *peerClosed, c::Error *e_rr
+			) noexcept {
+				return c::TcpSocket_receive(&_socket, dst, receivedOut, peerClosed, e_rr);
 			}
 
 			[[nodiscard]] c::Bool localAddress(c::IpAddress *address, c::Error *e_rr) const noexcept {
@@ -189,6 +189,14 @@ namespace oxc {
 			void close() noexcept { c::TcpSocket_close(&_socket); }
 			[[nodiscard]] c::TcpSocket *raw() noexcept { return &_socket; }
 		};
+
+		//Listener::accept hands out an owning wrapper, so it needs the full Tcp definition.
+
+		inline c::Bool Listener::accept(Tcp *socket, c::Error *e_rr) noexcept {
+
+			socket->close();
+			return c::TcpListener_accept(&_listener, socket->raw(), e_rr);
+		}
 
 		//---------------------------------------------------------------- udp
 
@@ -219,8 +227,10 @@ namespace oxc {
 			}
 
 			//Bind a datagram socket; port 0 picks an ephemeral port, family of bindAddress picks v4/v6.
+			//An owned socket from an earlier create is closed first.
 
 			[[nodiscard]] c::Bool create(const c::IpAddress *bindAddress, c::Error *e_rr) noexcept {
+				c::UdpSocket_close(&_socket);
 				return c::UdpSocket_create(&_socket, bindAddress, e_rr);
 			}
 
@@ -228,13 +238,13 @@ namespace oxc {
 				return c::UdpSocket_sendTo(&_socket, data, target, e_rr);
 			}
 
-			//One whole datagram in; a datagram larger than the capacity is truncated by the
-			//platform and reported through *truncated.
+			//One whole datagram in, dst passed by value like Tcp::receive; a datagram larger than
+			//the capacity is truncated by the platform and reported through *truncated.
 
 			[[nodiscard]] c::Bool receiveFrom(
-				c::Buffer *buffer, c::IpAddress *sender, c::Bool *truncated, c::Error *e_rr
+				c::Buffer dst, c::U64 *receivedOut, c::IpAddress *sender, c::Bool *truncated, c::Error *e_rr
 			) noexcept {
-				return c::UdpSocket_receiveFrom(&_socket, buffer, sender, truncated, e_rr);
+				return c::UdpSocket_receiveFrom(&_socket, dst, receivedOut, sender, truncated, e_rr);
 			}
 
 			[[nodiscard]] c::Bool localAddress(c::IpAddress *address, c::Error *e_rr) const noexcept {
@@ -273,7 +283,10 @@ namespace oxc {
 				return *this;
 			}
 
+			//An owned poller from an earlier create is freed first.
+
 			[[nodiscard]] c::Bool create(c::U32 capacity, const c::Allocator *alloc, c::Error *e_rr) noexcept {
+				c::SocketPoller_free(&_poller);
 				return c::SocketPoller_create(&_poller, capacity, alloc, e_rr);
 			}
 

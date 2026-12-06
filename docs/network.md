@@ -25,13 +25,19 @@ failure of the connection, it is the way the API says "try again once the socket
 `Error_isWouldBlock` is the test for it, and every loop in this layer has the same shape:
 
 ```c
-if(!TcpSocket_receive(&socket, &buffer, &peerClosed, &err)) {
+U64 received = 0;
+Bool peerClosed = false;
+if(!TcpSocket_receive(&socket, buffer, &received, &peerClosed, &err)) {
 	if(Error_isWouldBlock(&err))
-		/* wait for a read event, then retry */;
+		/* wait for a read event, then retry with the same buffer */;
 	else
 		/* real failure */;
 }
 ```
+
+`buffer` is passed by value and its length is the capacity. `receive` never modifies it, so a
+retry passes the very same `Buffer` and reads into the same storage: a blocked read consumes
+nothing and shrinks nothing. `UdpSocket_receiveFrom` follows the same rule.
 
 Partial sends are the normal case, not an error: `TcpSocket_send` reports how many bytes went
 out in `bytesSent`, and the caller keeps the rest until the socket is write-ready.
@@ -41,6 +47,9 @@ out in `bytesSent`, and the caller keeps the rest until the socket is write-read
 `TcpListener_create` binds and listens in one step; port 0 picks an ephemeral port, which
 `TcpListener_localAddress` reads back. `TcpListener_accept` hands out the next connection, or a
 WouldBlock error when none is pending.
+
+IPv6 listeners set `IPV6_V6ONLY`, so an `[::]` wildcard bind claims IPv6 only: `0.0.0.0` on the
+same port still binds afterwards, and a dual-stack wildcard never silently holds the IPv4 port.
 
 `TcpSocket_connect` starts the handshake and returns while it is still in progress; the socket
 is usable once `TcpSocket_finishConnect` succeeds, which is done by polling for write and
@@ -79,7 +88,7 @@ the [Platforms table](../STATUS.md#platforms).
 ## Tests
 
 CMake picks the platform test folder: `src/platforms/test/interface/unix/` holds the loopback
-tests, `src/platforms/test/interface/windows/` pins the wnetwork.c stub contract, and the shared
+tests, `windows/` and `web/` pin the network_stub.c contract, and the shared
 `test_platforms_interface.c` only calls `Test_networkAll`.
 
 `unix/test_network_interface.cpp` runs address parsing and formatting, TCP echo over IPv4 and

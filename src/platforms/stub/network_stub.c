@@ -18,41 +18,12 @@
 *  This is called dual licensing.
 */
 
-//platforms/web/webnetwork.c
-
-//Emscripten emulates sockets over WebSockets: there is no loopback TCP/UDP under node, so every
-//call refuses with unsupportedOperation. The contract matches the windows stub
-//(src/platforms/windows/wnetwork.c); the real implementation is unix-only
-//(src/platforms/unix/unetwork.c).
+//platforms/stub/network_stub.c
+//Single stub for the platforms without real sockets: every entry point refuses with unsupportedOperation.
 
 #include "platforms/network.h"
 
-#define NOT_IMPLEMENTED(fn) Error_unsupportedOperation(0, fn "() is not implemented on web yet")
-
-Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
-
-	(void) text;
-	Bool s_uccess = true;
-
-	*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
-	retError(clean, NOT_IMPLEMENTED("IpAddress_parse"));
-
-clean:
-	return s_uccess;
-}
-
-Bool IpAddress_toString(const IpAddress *address, const Allocator *alloc, CharString *result, Error *e_rr) {
-
-	(void) address;
-	(void) alloc;
-	Bool s_uccess = true;
-
-	*result = CharString_createNull();
-	retError(clean, NOT_IMPLEMENTED("IpAddress_toString"));
-
-clean:
-	return s_uccess;
-}
+#define NOT_IMPLEMENTED(fn) Error_unsupportedOperation(0, fn "() is not implemented on this platform yet")
 
 Bool Error_isWouldBlock(const Error *err) {
 
@@ -139,12 +110,13 @@ clean:
 	return s_uccess;
 }
 
-Bool TcpSocket_receive(TcpSocket *socket, Buffer *buffer, Bool *peerClosed, Error *e_rr) {
+Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *peerClosed, Error *e_rr) {
 
 	(void) socket;
-	(void) buffer;
+	(void) dst;
 	Bool s_uccess = true;
 
+	*receivedOut = 0;
 	*peerClosed = false;
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_receive"));
 
@@ -208,13 +180,14 @@ clean:
 }
 
 Bool UdpSocket_receiveFrom(
-	UdpSocket *socket, Buffer *buffer, IpAddress *sender, Bool *truncated, Error *e_rr
+	UdpSocket *socket, Buffer dst, U64 *receivedOut, IpAddress *sender, Bool *truncated, Error *e_rr
 ) {
 
 	(void) socket;
-	(void) buffer;
+	(void) dst;
 	Bool s_uccess = true;
 
+	*receivedOut = 0;
 	*truncated = false;
 	*sender = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("UdpSocket_receiveFrom"));

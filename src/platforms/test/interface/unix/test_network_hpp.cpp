@@ -19,48 +19,48 @@
 */
 
 //platforms/test/interface/unix/test_network_hpp.cpp
-//
-//Runs platforms/network.hpp end to end: endpoints through parse and toString, a TCP echo over
-//Listener, Tcp and Poller, a UDP datagram round trip, and the move semantics that keep handles
-//owned by exactly one place. Every wait runs through a Poller, never a sleep.
+//Runs platforms/network.hpp end to end: endpoints, a TCP echo, a UDP round trip and the move semantics.
 
 #include "platforms/network.hpp"
 
 #include <utility>
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-//wrapper, which already pulled its C header dependencies in there (test_platforms_file_hpp.cpp
-//does the same).
+//Unix-only system headers for the re-create row at the end: errno/EBADF for the closed-descriptor
+//check and fcntl/F_GETFD for the probe itself. The C++ wrapper above stays the first include.
+#include <errno.h>
+#include <fcntl.h>
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_networkHpp(oxc::c::Test *t) {
+using namespace oxc::c;
+
+extern "C" void Test_networkHpp(Test *t) {
 
 	using namespace oxc;
 
 	Test_setModule(t, "Network/Hpp");
 
-	const c::Allocator *alloc = t->alloc;
-	c::Error *e_rr = &t->err;
+	const Allocator *alloc = t->alloc;
+	Error *e_rr = &t->err;
 
 	// -- endpoints
 
 	net::Address endpoint = {};
 
-	Test_assert(t, "parse v4", net::parse(c::CharString_createRefCStrConst("127.0.0.1:1234"), &endpoint, e_rr));
-	Test_assert(t, "v4 shape", endpoint.family == c::EAddressFamily_IPv4 && endpoint.port == 1234);
+	Test_assert(t, "parse v4", net::parse(CharString_createRefCStrConst("127.0.0.1:1234"), &endpoint, e_rr));
+	Test_assert(t, "v4 shape", endpoint.family == EAddressFamily_IPv4 && endpoint.port == 1234);
 
-	c::CharString text = c::CharString_createNull();
+	CharString text = CharString_createNull();
 	Test_assert(t, "toString", net::toString(&endpoint, alloc, &text, e_rr));
-	Test_assert(t, "text", c::CharString_equalsCString(&text, "127.0.0.1:1234", c::EStringCase_Sensitive));
-	c::CharString_free(&text, alloc);
+	Test_assert(t, "text", CharString_equalsCString(&text, "127.0.0.1:1234", EStringCase_Sensitive));
+	CharString_free(&text, alloc);
 
 	// -- TCP echo over the wrappers
 
 	net::Listener listener;
-	const net::Address bind = c::IpAddress_v4(127, 0, 0, 1, 0);
+	const net::Address bind = IpAddress_v4(127, 0, 0, 1, 0);
 
 	Test_assert(t, "listener create", listener.create(&bind, 4, e_rr));
 
@@ -72,20 +72,39 @@ extern "C" void Test_networkHpp(oxc::c::Test *t) {
 
 	if(client.connecting()) {
 
-		for(c::I32 attempt = 0; attempt < 100 && client.connecting(); ++attempt) {
+		//finishConnect only settles once the socket is writable: wait for Write between attempts.
 
-			if(client.finishConnect(e_rr))
-				break;
+		net::Poller connectPoller;
+		Test_assert(t, "connect poller create", connectPoller.create(1, alloc, e_rr));
 
-			if(!net::isWouldBlock(e_rr))
-				break;
+		U32 connectIndex = 0;
+		Test_assert(t, "poll client connect", connectPoller.add(
+			client.raw()->handle, ESocketEvent_Write, NULL, &connectIndex, e_rr
+		));
+
+		Bool connectPollOk = true;
+
+		for(I32 attempt = 0; attempt < 100 && client.connecting(); ++attempt) {
+
+			U32 readyCount = 0;
+			connectPollOk &= connectPoller.poll(SECOND, &readyCount, e_rr);
+
+			if(readyCount && (connectPoller.entry(connectIndex).ready & ESocketEvent_Write)) {
+
+				if(client.finishConnect(e_rr))
+					break;
+
+				if(!net::isWouldBlock(e_rr))
+					break;
+			}
 		}
+		Test_assert(t, "connect wait poll", connectPollOk);
 	}
 
 	Test_assert(t, "client connected", !client.connecting());
 
 	net::Tcp server;
-	c::Bool accepted = false;
+	Bool accepted = false;
 
 	//The pending connection is waited for through a poller: the listener turns readable the
 	//moment the kernel finished the handshake, so no sleep is needed.
@@ -93,86 +112,100 @@ extern "C" void Test_networkHpp(oxc::c::Test *t) {
 	net::Poller acceptPoller;
 	Test_assert(t, "accept poller create", acceptPoller.create(2, alloc, e_rr));
 
-	c::U32 listenerIndex = 0;
+	U32 listenerIndex = 0;
 	Test_assert(t, "poll listener", acceptPoller.add(
-		listener.raw()->handle, c::ESocketEvent_Read, NULL, &listenerIndex, e_rr
+		listener.raw()->handle, ESocketEvent_Read, NULL, &listenerIndex, e_rr
 	));
 
-	for(c::I32 attempt = 0; attempt < 100 && !accepted; ++attempt) {
+	Bool acceptPollOk = true;
 
-		c::U32 readyCount = 0;
-		Test_assert(t, "accept poll", acceptPoller.poll(c::SECOND, &readyCount, e_rr));
+	for(I32 attempt = 0; attempt < 100 && !accepted; ++attempt) {
 
-		if(readyCount && (acceptPoller.entry(listenerIndex).ready & c::ESocketEvent_Read)) {
+		U32 readyCount = 0;
+		acceptPollOk &= acceptPoller.poll(SECOND, &readyCount, e_rr);
 
-			c::Error err = c::Error_none();
+		if(readyCount && (acceptPoller.entry(listenerIndex).ready & ESocketEvent_Read)) {
 
-			if(listener.accept(server.raw(), &err))
+			Error err = Error_none();
+
+			if(listener.accept(&server, &err))
 				accepted = true;
 			else if(!net::isWouldBlock(&err))
 				break;
 		}
 	}
 
+	Test_assert(t, "accept poll", acceptPollOk);
 	Test_assert(t, "accepted", accepted);
 
 	net::Poller poller;
 	Test_assert(t, "poller create", poller.create(4, alloc, e_rr));
 
-	c::U32 clientIndex = 0;
-	c::U32 serverIndex = 0;
+	U32 clientIndex = 0;
+	U32 serverIndex = 0;
 	Test_assert(t, "poll client",
-		poller.add(client.raw()->handle, c::ESocketEvent_Read | c::ESocketEvent_Write, NULL, &clientIndex, e_rr)
+		poller.add(client.raw()->handle, ESocketEvent_Read | ESocketEvent_Write, NULL, &clientIndex, e_rr)
 	);
 
-	Test_assert(t, "poll server", poller.add(server.raw()->handle, c::ESocketEvent_Read, NULL, &serverIndex, e_rr));
+	Test_assert(t, "poll server", poller.add(server.raw()->handle, ESocketEvent_Read, NULL, &serverIndex, e_rr));
 
-	const c::C8 message[] = "ping";
-	c::U64 sent = 0;
-	const c::Buffer out = c::Buffer_createRefConst(message, 4);
+	const C8 message[] = "ping";
+	U64 sent = 0;
+	const Buffer out = Buffer_createRefConst(message, 4);
 	Test_assert(t, "client send", client.send(&out, &sent, e_rr) && sent == 4);
 
-	c::U8 scratch[16] = {};
-	c::Buffer in = c::Buffer_createRef(scratch, sizeof(scratch));
-	c::Bool peerClosed = false;
-	c::Bool gotPing = false;
+	U8 scratch[16] = {};
+	Buffer in = Buffer_createRef(scratch, sizeof(scratch));
+	Bool peerClosed = false;
+	Bool gotPing = false;
+	U64 received = 0;
 
-	for(c::I32 attempt = 0; attempt < 100 && !gotPing; ++attempt) {
+	Bool pollWaitOk = true;
 
-		c::U32 readyCount = 0;
-		Test_assert(t, "poll wait", poller.poll(c::SECOND, &readyCount, e_rr));
+	for(I32 attempt = 0; attempt < 100 && !gotPing; ++attempt) {
 
-		if(readyCount && (poller.entry(serverIndex).ready & c::ESocketEvent_Read))
-			gotPing = server.receive(&in, &peerClosed, e_rr) && c::Buffer_length(in) == 4;
+		U32 readyCount = 0;
+		pollWaitOk &= poller.poll(SECOND, &readyCount, e_rr);
+
+		if(readyCount && (poller.entry(serverIndex).ready & ESocketEvent_Read))
+			gotPing = server.receive(in, &received, &peerClosed, e_rr) && received == 4;
 	}
 
+	Test_assert(t, "poll wait", pollWaitOk);
 	Test_assert(t, "server got ping", gotPing && scratch[0] == 'p');
 
-	Test_assert(t, "server echoes", server.send(&in, &sent, e_rr) && sent == 4);
+	//dst is passed by value, so in keeps its 16-byte capacity; the echo sends only the received bytes.
 
-	c::Buffer back = c::Buffer_createRef(scratch, sizeof(scratch));
-	c::Bool gotEcho = false;
+	Buffer echoIn = Buffer_createRef(scratch, received);
+	Test_assert(t, "server echoes", server.send(&echoIn, &sent, e_rr) && sent == 4);
 
-	for(c::I32 attempt = 0; attempt < 100 && !gotEcho; ++attempt) {
+	Buffer back = Buffer_createRef(scratch, sizeof(scratch));
+	Bool gotEcho = false;
+	received = 0;
 
-		c::U32 readyCount = 0;
-		Test_assert(t, "poll wait echo", poller.poll(c::SECOND, &readyCount, e_rr));
+	Bool pollWaitEchoOk = true;
 
-		if(readyCount && (poller.entry(clientIndex).ready & c::ESocketEvent_Read))
-			gotEcho = client.receive(&back, &peerClosed, e_rr) && c::Buffer_length(back) == 4;
+	for(I32 attempt = 0; attempt < 100 && !gotEcho; ++attempt) {
+
+		U32 readyCount = 0;
+		pollWaitEchoOk &= poller.poll(SECOND, &readyCount, e_rr);
+
+		if(readyCount && (poller.entry(clientIndex).ready & ESocketEvent_Read))
+			gotEcho = client.receive(back, &received, &peerClosed, e_rr) && received == 4;
 	}
 
+	Test_assert(t, "poll wait echo", pollWaitEchoOk);
 	Test_assert(t, "client got echo", gotEcho && scratch[0] == 'p');
 
 	Test_assert(t, "poller count", poller.count() == 2);
-	Test_assert(t, "poller modify", poller.modify(clientIndex, c::ESocketEvent_Read, e_rr));
+	Test_assert(t, "poller modify", poller.modify(clientIndex, ESocketEvent_Read, e_rr));
 	Test_assert(t, "poller remove", poller.remove(clientIndex, e_rr) && poller.count() == 1);
 
 	// -- UDP datagram round trip
 
 	net::Udp a;
 	net::Udp b;
-	const net::Address any = c::IpAddress_v4(127, 0, 0, 1, 0);
+	const net::Address any = IpAddress_v4(127, 0, 0, 1, 0);
 
 	Test_assert(t, "udp create a", a.create(&any, e_rr));
 	Test_assert(t, "udp create b", b.create(&any, e_rr));
@@ -186,36 +219,59 @@ extern "C" void Test_networkHpp(oxc::c::Test *t) {
 	net::Poller udpPoller;
 	Test_assert(t, "udp poller create", udpPoller.create(2, alloc, e_rr));
 
-	c::U32 bIndex = 0;
-	Test_assert(t, "poll udp b", udpPoller.add(b.raw()->handle, c::ESocketEvent_Read, NULL, &bIndex, e_rr));
+	U32 bIndex = 0;
+	Test_assert(t, "poll udp b", udpPoller.add(b.raw()->handle, ESocketEvent_Read, NULL, &bIndex, e_rr));
 
-	const c::C8 datagram[] = "dgram";
-	const c::Buffer outDatagram = c::Buffer_createRefConst(datagram, 5);
+	const C8 datagram[] = "dgram";
+	const Buffer outDatagram = Buffer_createRefConst(datagram, 5);
 	Test_assert(t, "udp send", a.sendTo(&outDatagram, &bAddress, e_rr));
 
-	c::U8 dscratch[16] = {};
-	c::Buffer inD = c::Buffer_createRef(dscratch, sizeof(dscratch));
+	U8 dscratch[16] = {};
+	Buffer inD = Buffer_createRef(dscratch, sizeof(dscratch));
 	net::Address sender = {};
-	c::Bool truncated = false;
-	c::Bool arrived = false;
+	Bool truncated = false;
+	Bool arrived = false;
+	received = 0;
 
-	for(c::I32 attempt = 0; attempt < 100 && !arrived; ++attempt) {
+	Bool udpPollOk = true;
 
-		c::U32 readyCount = 0;
-		Test_assert(t, "udp poll", udpPoller.poll(c::SECOND, &readyCount, e_rr));
+	for(I32 attempt = 0; attempt < 100 && !arrived; ++attempt) {
 
-		if(readyCount && (udpPoller.entry(bIndex).ready & c::ESocketEvent_Read)) {
+		U32 readyCount = 0;
+		udpPollOk &= udpPoller.poll(SECOND, &readyCount, e_rr);
 
-			c::Error err = c::Error_none();
+		if(readyCount && (udpPoller.entry(bIndex).ready & ESocketEvent_Read)) {
 
-			if(b.receiveFrom(&inD, &sender, &truncated, &err))
+			Error err = Error_none();
+
+			if(b.receiveFrom(inD, &received, &sender, &truncated, &err))
 				arrived = true;
 			else if(!net::isWouldBlock(&err))
 				break;
 		}
 	}
 
-	Test_assert(t, "udp arrived", arrived && c::Buffer_length(inD) == 5 && dscratch[0] == 'd' && !truncated);
+	Test_assert(t, "udp poll", udpPollOk);
+	Test_assert(t, "udp arrived", arrived && received == 5 && dscratch[0] == 'd' && !truncated);
+
+	// -- item 7: creating twice on one wrapper closes the first descriptor; a ballast socket keeps
+	//the descriptor numbering unambiguous for the fcntl probe.
+
+	net::Udp ballast;
+	Test_assert(t, "ballast create", ballast.create(&any, e_rr));
+
+	net::Udp dup;
+	Test_assert(t, "dup create 1", dup.create(&any, e_rr));
+	I64 oldFd = dup.raw()->handle;
+
+	ballast.close();    //free the lower descriptor so the re-create cannot reuse oldFd
+
+	Test_assert(t, "dup create 2", dup.create(&any, e_rr));
+	I64 newFd = dup.raw()->handle;
+
+	Test_assert(t, "dup fd changed", oldFd != newFd);
+	Test_assert(t, "dup old fd closed", fcntl((int) oldFd, F_GETFD) == -1 && errno == EBADF);
+	Test_assert(t, "dup new fd valid", fcntl((int) newFd, F_GETFD) != -1);
 
 	// -- moves: the moved-from object must not close the live handle
 
@@ -228,8 +284,8 @@ extern "C" void Test_networkHpp(oxc::c::Test *t) {
 
 		net::Udp moved = std::move(holder);    //holder's destructor now closes nothing
 
-		const c::C8 ping[] = "x";
-		const c::Buffer pingBuffer = c::Buffer_createRefConst(ping, 1);
+		const C8 ping[] = "x";
+		const Buffer pingBuffer = Buffer_createRefConst(ping, 1);
 		Test_assert(t, "moved udp sends", moved.sendTo(&pingBuffer, &holderAddress, e_rr));
 	}
 }

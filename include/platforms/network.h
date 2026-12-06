@@ -31,9 +31,11 @@
 #endif
 
 //Non-blocking sockets and a poll loop; the shape is the same on every platform, the implementation
-//lives in src/platforms/unix/unetwork.c (windows: wnetwork.c). Every socket this API hands out is
-//non-blocking from the moment it exists, so a call that cannot complete now says so
-//(Error_isWouldBlock) instead of parking the thread; readiness comes from SocketPoller_poll.
+//lives in src/platforms/unix/unetwork.c (windows and web carry one socket stub). Every socket this
+//API hands out is non-blocking from the moment it exists, so a call that cannot complete now says
+//so (Error_isWouldBlock) instead of parking the thread; readiness comes from SocketPoller_poll.
+//IPv6 sockets are set to v6-only (IPV6_V6ONLY = 1), so binding [::] never also claims IPv4 and a
+//later 0.0.0.0 bind on the same port succeeds.
 
 typedef enum EAddressFamily {
 	EAddressFamily_IPv4,
@@ -78,6 +80,7 @@ typedef struct TcpListener {
 typedef struct TcpSocket {
 	I64 handle;
 	Bool connecting;    //non-blocking connect not confirmed yet; see TcpSocket_finishConnect
+	Bool failed;        //a connect attempt ended in an error; every call on this socket is refused
 } TcpSocket;
 
 typedef struct UdpSocket {
@@ -105,8 +108,11 @@ void TcpListener_close(TcpListener *listener);
 
 Bool TcpSocket_connect(TcpSocket *socket, const IpAddress *address, Error *e_rr);
 
-//After a connect and a writable poll: true once the handshake completed, WouldBlock while it is
-//still running, a real error if it failed. Returns true immediately for an accepted socket.
+//After a connect and a writable poll: true once the handshake completed, a WouldBlock error while
+//it is still running (connecting stays set; poll again once the socket turns writable), and a real
+//error if it failed. A failed socket stays failed: every later finishConnect, send or receive on
+//it is refused instead of reporting a connection that never happened. Returns true immediately
+//for an accepted socket.
 
 Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr);
 
@@ -115,10 +121,12 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr);
 
 Bool TcpSocket_send(TcpSocket *socket, const Buffer *data, U64 *bytesSent, Error *e_rr);
 
-//Read into *buffer, which carries its capacity in; *buffer is resized to what arrived.
-//true with zero bytes and *peerClosed set is the orderly close of the far end.
+//Read into dst, which is passed by value: its length is the capacity and never changes, so a
+//retry after a WouldBlock error passes the same Buffer again. *receivedOut gets the byte count;
+//a zero count with *peerClosed set is the orderly close of the far end. A const or zero-capacity
+//dst is refused with invalidParameter before any syscall. On failure every output is untouched.
 
-Bool TcpSocket_receive(TcpSocket *socket, Buffer *buffer, Bool *peerClosed, Error *e_rr);
+Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *peerClosed, Error *e_rr);
 
 Bool TcpSocket_localAddress(const TcpSocket *socket, IpAddress *address, Error *e_rr);
 Bool TcpSocket_remoteAddress(const TcpSocket *socket, IpAddress *address, Error *e_rr);
@@ -134,12 +142,13 @@ Bool UdpSocket_create(UdpSocket *socket, const IpAddress *bindAddress, Error *e_
 
 Bool UdpSocket_sendTo(UdpSocket *socket, const Buffer *data, const IpAddress *target, Error *e_rr);
 
-//One whole datagram in; *buffer carries capacity in and is resized to the datagram, sender gets
-//the origin. A datagram larger than the capacity is truncated by the platform and reported:
-//*truncated is set and the rest is dropped.
+//One whole datagram in, dst passed by value like TcpSocket_receive (its length is the capacity,
+//a zero capacity is refused before any syscall, and a failure leaves every output untouched).
+//*receivedOut gets the bytes read, *sender the origin. A datagram larger than the capacity is
+//truncated by the platform and reported: *truncated is set and the rest is dropped.
 
 Bool UdpSocket_receiveFrom(
-	UdpSocket *socket, Buffer *buffer, IpAddress *sender, Bool *truncated, Error *e_rr
+	UdpSocket *socket, Buffer dst, U64 *receivedOut, IpAddress *sender, Bool *truncated, Error *e_rr
 );
 
 Bool UdpSocket_localAddress(const UdpSocket *socket, IpAddress *address, Error *e_rr);
@@ -151,7 +160,7 @@ void UdpSocket_close(UdpSocket *socket);
 typedef enum ESocketEvents {
 	ESocketEvent_Read  = 1 << 0,
 	ESocketEvent_Write = 1 << 1,
-	ESocketEvent_Error = 1 << 2    //reported by poll on POLLERR/POLLNVAL, never requested
+	ESocketEvent_Error = 1 << 2    //reported by poll on POLLERR/POLLNVAL and on a hangup with no read asked, never requested
 } ESocketEvents;
 
 //A fixed-capacity set of sockets to wait on. Entries are addressed by the index add returns;
@@ -190,9 +199,11 @@ Bool SocketPoller_modify(SocketPoller *poller, U32 index, U32 requested, Error *
 Bool SocketPoller_remove(SocketPoller *poller, U32 index, Error *e_rr);
 
 //Wait up to timeout for any entry to become ready; *readyCount answers how many did (0 is the
-//timeout, not an error). timeout is Ns relative, 0 checks without waiting and U64_MAX blocks
-//until something is ready. A signal interrupting the wait is reported as WouldBlock so a loop
-//can re-check its exit flag.
+//timeout, not an error, and an entry whose revents map to no event is never counted). timeout is
+//Ns relative, 0 checks without waiting and U64_MAX blocks until something is ready. A signal
+//cutting a finite wait short retries inside with the time left, so the total wait stays the
+//requested timeout; a signal cutting the blocking wait short returns WouldBlock so a loop can
+//re-check its exit flag.
 
 Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error *e_rr);
 

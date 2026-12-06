@@ -23,12 +23,10 @@
 #include "platforms/network.h"
 #include "types/base/allocator.h"
 #include "types/base/constants.h"
-#include "types/base/string_read.h"
 
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netinet/in.h>
-#include <arpa/inet.h>
 #include <poll.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -45,9 +43,6 @@
 #ifndef MSG_NOSIGNAL
 	#define MSG_NOSIGNAL 0
 #endif
-
-//The largest numeric endpoint text: IPv6 full form, zone, brackets, port.
-#define MAX_ADDRESS_TEXT 64
 
 static Bool _setNonBlocking(I64 fd, Error *e_rr) {
 
@@ -145,201 +140,6 @@ clean:
 	return s_uccess;
 }
 
-//The last colon separates the port; brackets make the IPv6 form unambiguous.
-static Bool _splitHostPort(CharString text, CharString *host, CharString *port, Error *e_rr) {
-
-	Bool s_uccess = true;
-
-	if(CharString_isEmpty(text))
-		retError(clean, Error_invalidParameter(0, 0, "_splitHostPort() empty address text"));
-
-	I64 last = -1;
-
-	for(I64 i = (I64) CharString_length(text) - 1; i >= 0; --i) {
-		if(CharString_getAt(text, (U64) i) == ':') {
-			last = i;
-			break;
-		}
-	}
-
-	if(last <= 0 || (U64) last + 1 >= CharString_length(text))
-		retError(clean, Error_invalidParameter(0, 0, "_splitHostPort() missing or empty port"));
-
-	*host = CharString_createRefAutoConst(text.ptr, (U64) last);
-	*port = CharString_createRefAutoConst(text.ptr + (U64) last + 1, CharString_length(text) - (U64) last - 1);
-
-	return true;
-
-clean:
-	return s_uccess;
-}
-
-Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
-
-	Bool s_uccess = true;
-
-	if(!address)
-		retError(clean, Error_nullPointer(0, "IpAddress_parse()::address NULL"));
-
-	CharString host = CharString_createNull();
-
-	CharString port = CharString_createNull();
-
-	gotoIfError3(clean, _splitHostPort(text, &host, &port, e_rr));
-
-	U64 portValue = 0;
-
-	if(!CharString_parseDec(port, &portValue) || portValue > 65535)
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() port out of range or not numeric"));
-
-	//The result is built locally and written to *address only on success: a failed parse leaves
-	//the caller's address untouched, so a kept previous value stays a valid address (network.h).
-	IpAddress parsed = { .family = EAddressFamily_IPv4, .port = (U16) portValue };
-
-	Bool bracketed = CharString_getAt(host, 0) == '[';
-
-	if(bracketed) {
-
-		if(CharString_getAt(host, CharString_length(host) - 1) != ']')
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() unterminated IPv6 bracket"));
-		host = CharString_createRefAutoConst(host.ptr + 1, CharString_length(host) - 2);
-	}
-
-	//A zone (fe80::1%eth0) is not supported; only numeric scope ids, and only after stripping brackets.
-	CharString zone = CharString_createNull();
-
-	U64 percent = 0;
-
-	for(U64 i = 0; i < CharString_length(host); ++i) {
-		if(CharString_getAt(host, i) == '%') {
-			zone = CharString_createRefAutoConst(host.ptr + i + 1, CharString_length(host) - i - 1);
-			host = CharString_createRefAutoConst(host.ptr, i);
-			percent = 1;
-			break;
-		}
-	}
-
-	//inet_pton wants a NUL terminated string and host is a length-carrying slice of the input.
-	char hostText[MAX_ADDRESS_TEXT];
-
-	if(CharString_length(host) >= MAX_ADDRESS_TEXT)
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() address text too long"));
-
-	for(U64 i = 0; i < CharString_length(host); ++i)
-		hostText[i] = (char) CharString_getAt(host, i);
-	hostText[CharString_length(host)] = '\0';
-
-	struct in6_addr v6;
-	struct in_addr v4;
-
-	if(inet_pton(AF_INET6, hostText, &v6) == 1) {
-
-		if(!bracketed)
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() IPv6 with a port needs brackets"));
-
-		parsed.family = EAddressFamily_IPv6;
-		for(U64 i = 0; i < 16; ++i)
-			parsed.bytes[i] = v6.s6_addr[i];
-
-		if(percent) {
-
-			U64 scope = 0;
-
-			if(CharString_isEmpty(zone) || !CharString_parseDec(zone, &scope) || scope > 0xFFFFFFFF)
-				retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() zone is not a numeric scope id"));
-			parsed.scopeId = (U32) scope;
-		}
-	}
-	else if(inet_pton(AF_INET, hostText, &v4) == 1) {
-
-		if(bracketed || percent)
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() IPv4 cannot be bracketed or zoned"));
-
-		for(U64 i = 0; i < 4; ++i)
-			parsed.bytes[i] = ((const U8 *) &v4.s_addr)[i];
-	}
-	else
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() not a numeric IPv4 or IPv6 address"));
-
-	*address = parsed;
-	return true;
-
-clean:
-	return s_uccess;
-}
-
-Bool IpAddress_toString(const IpAddress *address, const Allocator *alloc, CharString *result, Error *e_rr) {
-
-	Bool s_uccess = true;
-
-	*result = CharString_createNull();
-	CharString portText = CharString_createNull();
-	CharString scopeText = CharString_createNull();
-
-	gotoIfError3(clean, CharString_create('\0', 0, alloc, result, e_rr));
-
-	char text[MAX_ADDRESS_TEXT];
-	const char *numeric = NULL;
-
-	if(address->family == EAddressFamily_IPv4) {
-
-		struct in_addr v4;
-
-		for(U64 i = 0; i < 4; ++i)
-			((U8 *) &v4.s_addr)[i] = address->bytes[i];
-		numeric = inet_ntop(AF_INET, &v4, text, (socklen_t) sizeof(text));
-	}
-	else if(address->family == EAddressFamily_IPv6) {
-
-		struct in6_addr v6;
-
-		for(U64 i = 0; i < 16; ++i)
-			v6.s6_addr[i] = address->bytes[i];
-		numeric = inet_ntop(AF_INET6, &v6, text, (socklen_t) sizeof(text));
-	}
-
-	if(!numeric)
-		retError(clean, Error_platformError(0, errno, "IpAddress_toString() inet_ntop failed"));
-
-	CharString numericText = CharString_createRefCStrConst(numeric);
-
-	const CharStringCreateNumber portNumber = { .v = address->port, .allocator = alloc, .result = &portText };
-	gotoIfError3(clean, CharString_createDec(&portNumber, e_rr));
-
-	if(address->family == EAddressFamily_IPv6) {
-
-		gotoIfError3(clean, CharString_append(result, '[', alloc, e_rr));
-		gotoIfError3(clean, CharString_appendString(result, &numericText, alloc, e_rr));
-
-		//inet_ntop leaves the scope out; parse accepts %<scopeId>, so print it back.
-		if(address->scopeId) {
-
-			const CharStringCreateNumber scopeNumber = { .v = address->scopeId, .allocator = alloc, .result = &scopeText };
-
-			gotoIfError3(clean, CharString_append(result, '%', alloc, e_rr));
-			gotoIfError3(clean, CharString_createDec(&scopeNumber, e_rr));
-			gotoIfError3(clean, CharString_appendString(result, &scopeText, alloc, e_rr));
-		}
-
-		gotoIfError3(clean, CharString_append(result, ']', alloc, e_rr));
-	}
-	else
-		gotoIfError3(clean, CharString_appendString(result, &numericText, alloc, e_rr));
-
-	gotoIfError3(clean, CharString_append(result, ':', alloc, e_rr));
-	gotoIfError3(clean, CharString_appendString(result, &portText, alloc, e_rr));
-
-	CharString_free(&portText, alloc);
-	CharString_free(&scopeText, alloc);
-	return true;
-
-clean:
-	CharString_free(result, alloc);
-	CharString_free(&portText, alloc);
-	CharString_free(&scopeText, alloc);
-	return s_uccess;
-}
-
 Bool Error_isWouldBlock(const Error *err) {
 
 	//EINPROGRESS is the connect-shaped "not yet": same retry-after-ready contract as EAGAIN.
@@ -374,6 +174,14 @@ static Bool _openSocket(I64 *fd, sa_family_t family, int type, Error *e_rr) {
 
 	if(opened < 0)
 		retError(clean, Error_platformError(0, errno, "_openSocket() socket() failed"));
+
+	if(family == AF_INET6) {
+
+		//v6-only on every OS: without this [::] binds dual-stack on some systems and a later
+		//0.0.0.0 bind on the same port fails there (network.h).
+		const int v6Only = 1;
+		(void) setsockopt((int) opened, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only));
+	}
 
 	if(!_configureSocket(opened, e_rr))
 		gotoIfError3(clean, false);
@@ -522,16 +330,27 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_finishConnect() socket is closed"));
+	if(socket->failed)
+		retError(clean, Error_invalidState(0, "TcpSocket_finishConnect() socket failed to connect"));
 	if(!socket->connecting)
 		return true;
 
 	//SO_ERROR reads 0 while a connect is still in flight, so ask writability first: a socket
-	//that is not write-ready yet is still connecting.
+	//that is not write-ready yet is still connecting. A poll cut short by a signal retries
+	//inside: letting the -1 fall through would read that 0 SO_ERROR as "connected".
 	struct pollfd probe = { .fd = (int) socket->handle, .events = POLLOUT };
 
-	const int ready = poll(&probe, 1, 0);
+	int ready = 0;
 
-	if(ready < 0 && errno != EINTR)
+	for(U32 attempt = 0; attempt < 100; ++attempt) {
+
+		ready = poll(&probe, 1, 0);
+
+		if(ready >= 0 || errno != EINTR)
+			break;
+	}
+
+	if(ready < 0)
 		retError(clean, Error_platformError(0, errno, "TcpSocket_finishConnect() poll failed"));
 
 	if(ready == 0)
@@ -542,8 +361,15 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 	if(getsockopt((int) socket->handle, SOL_SOCKET, SO_ERROR, &soError, &length) < 0)
 		retError(clean, Error_platformError(0, errno, "TcpSocket_finishConnect() getsockopt SO_ERROR failed"));
 
-	if(soError != 0)
+	if(soError != 0) {
+
+		//A refused or reset connect: the handshake is over and the socket is dead. Mark it so a
+		//second finishConnect (or a send or receive) fails instead of reporting a connection
+		//that never happened (network.h).
+		socket->connecting = false;
+		socket->failed = true;
 		retError(clean, Error_platformError(1, (U64) soError, "TcpSocket_finishConnect() connect failed"));
+	}
 
 	socket->connecting = false;
 	return true;
@@ -559,6 +385,8 @@ Bool TcpSocket_send(TcpSocket *socket, const Buffer *data, U64 *bytesSent, Error
 	*bytesSent = 0;
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_send() socket is closed"));
+	if(socket->failed)
+		retError(clean, Error_invalidState(0, "TcpSocket_send() socket failed to connect"));
 	if(!data)
 		retError(clean, Error_nullPointer(0, "TcpSocket_send()::data NULL"));
 
@@ -577,22 +405,30 @@ clean:
 	return s_uccess;
 }
 
-Bool TcpSocket_receive(TcpSocket *socket, Buffer *buffer, Bool *peerClosed, Error *e_rr) {
+Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *peerClosed, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	if(!buffer)
-		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::buffer NULL"));
+	if(!receivedOut)
+		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::receivedOut NULL"));
 	if(!peerClosed)
 		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::peerClosed NULL"));
 
-	*peerClosed = false;
-	const U64 capacity = Buffer_length(*buffer);
-	Buffer_setLength(buffer, 0);
+	//dst is passed by value: its length is the capacity and never changes, so a retry after
+	//WouldBlock passes the same Buffer again. A const dst cannot be read into and a zero
+	//capacity cannot be told apart from a close, so both are refused before any syscall.
+	const U64 capacity = Buffer_length(dst);
+
+	if(Buffer_isConstRef(dst))
+		retError(clean, Error_invalidParameter(0, 0, "TcpSocket_receive()::dst is const"));
+	if(capacity == 0)
+		retError(clean, Error_invalidParameter(0, 0, "TcpSocket_receive()::dst capacity zero"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_receive() socket is closed"));
+	if(socket->failed)
+		retError(clean, Error_invalidState(0, "TcpSocket_receive() socket failed to connect"));
 
-	const ssize_t received = recv((int) socket->handle, buffer->ptrNonConst, (size_t) capacity, 0);
+	const ssize_t received = recv((int) socket->handle, dst.ptrNonConst, (size_t) capacity, 0);
 
 	if(received < 0) {
 		if(errno == EAGAIN || errno == EWOULDBLOCK)
@@ -600,10 +436,10 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer *buffer, Bool *peerClosed, Erro
 		retError(clean, Error_platformError(1, errno, "TcpSocket_receive() recv failed"));
 	}
 
-	if(received == 0)
-		*peerClosed = true;
-
-	Buffer_setLength(buffer, (U64) received);
+	//Every output is written only after the syscall succeeded, so a failure leaves the
+	//caller's receivedOut and peerClosed untouched.
+	*receivedOut = (U64) received;
+	*peerClosed = received == 0;
 	return true;
 
 clean:
@@ -757,21 +593,27 @@ clean:
 }
 
 Bool UdpSocket_receiveFrom(
-	UdpSocket *socket, Buffer *buffer, IpAddress *sender, Bool *truncated, Error *e_rr
+	UdpSocket *socket, Buffer dst, U64 *receivedOut, IpAddress *sender, Bool *truncated, Error *e_rr
 ) {
 
 	Bool s_uccess = true;
 
-	if(!buffer)
-		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::buffer NULL"));
+	if(!receivedOut)
+		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::receivedOut NULL"));
 	if(!sender)
 		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::sender NULL"));
 	if(!truncated)
 		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::truncated NULL"));
 
-	*truncated = false;
-	const U64 capacity = Buffer_length(*buffer);
-	Buffer_setLength(buffer, 0);
+	//dst is passed by value like TcpSocket_receive: the capacity never changes, a const dst
+	//cannot be read into and zero capacity is refused before any syscall, so a retry passes the
+	//same Buffer again.
+	const U64 capacity = Buffer_length(dst);
+
+	if(Buffer_isConstRef(dst))
+		retError(clean, Error_invalidParameter(0, 0, "UdpSocket_receiveFrom()::dst is const"));
+	if(capacity == 0)
+		retError(clean, Error_invalidParameter(0, 0, "UdpSocket_receiveFrom()::dst capacity zero"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "UdpSocket_receiveFrom() socket is closed"));
 
@@ -781,7 +623,7 @@ Bool UdpSocket_receiveFrom(
 	//capacity on macOS/BSD, so *truncated would never be set there; recvmsg reports the clipping
 	//in msg_flags on every platform instead.
 	struct msghdr message = { .msg_name = &storage, .msg_namelen = sizeof(storage) };
-	struct iovec io = { .iov_base = buffer->ptrNonConst, .iov_len = capacity };
+	struct iovec io = { .iov_base = dst.ptrNonConst, .iov_len = capacity };
 	message.msg_iov = &io;
 	message.msg_iovlen = 1;
 
@@ -793,15 +635,21 @@ Bool UdpSocket_receiveFrom(
 		retError(clean, Error_platformError(1, errno, "UdpSocket_receiveFrom() recvmsg failed"));
 	}
 
-	Buffer_setLength(buffer, (U64) received < capacity ? (U64) received : capacity);
-	*truncated = (message.msg_flags & MSG_TRUNC) != 0;
+	//The sender is parsed into a local first: a failure here must leave the caller's *sender
+	//untouched.
+	IpAddress from;
 
-	return _fromSockaddr((struct sockaddr *) &storage, message.msg_namelen, sender, e_rr);
+	if(!_fromSockaddr((struct sockaddr *) &storage, message.msg_namelen, &from, e_rr))
+		gotoIfError3(clean, false);
+
+	//Every output is written only after everything succeeded, so a failure leaves the
+	//caller's receivedOut, sender and truncated untouched.
+	*receivedOut = (U64) received < capacity ? (U64) received : capacity;
+	*truncated = (message.msg_flags & MSG_TRUNC) != 0;
+	*sender = from;
+	return true;
 
 clean:
-	//Every failure path leaves the sender in a defined state, matching the other entry points.
-	if(sender)
-		*sender = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	return s_uccess;
 }
 
@@ -976,7 +824,30 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 		millis = (int) (millisU64 > (U64) INT_MAX ? INT_MAX : millisU64);
 	}
 
-	const int ready = poll(descriptors, (nfds_t) poller->count, millis);
+	//A signal can cut the wait short; a finite wait retries inside with the time left on the
+	//monotonic clock, so the total wait stays the relative timeout the caller asked for. A
+	//blocking wait has no timeout to hold and falls through to the EINTR outcome below.
+	const Ns started = Time_now();
+	const int totalMillis = millis;
+	int ready = 0;
+
+	for(;;) {
+
+		ready = poll(descriptors, (nfds_t) poller->count, millis);
+
+		if(ready >= 0 || errno != EINTR || millis < 0)
+			break;
+
+		const Ns waited = Time_now() - started;
+
+		if(waited >= (Ns) totalMillis * MS)
+			millis = 0;
+		else {
+
+			const Ns left = (Ns) totalMillis * MS - waited;
+			millis = (int) (left / MS + (left % MS != 0 ? 1 : 0));
+		}
+	}
 
 	//revents stays untouched by a failed poll, so only a successful one may read it back.
 	if(ready >= 0) {
@@ -996,6 +867,18 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 				entryEvents |= ESocketEvent_Write;
 			if(revents & (POLLERR | POLLNVAL))
 				entryEvents |= ESocketEvent_Error;
+
+			//POLLHUP alone is the far end gone: a Read waiter gets Read (the read that follows
+			//sees end of stream), anyone else gets Error. Without this an entry with revents
+			//set but no mapped event would be counted ready with ready == 0, and poll would
+			//return at once forever without the caller seeing anything flagged.
+			if((revents & POLLHUP) && !entryEvents)
+				entryEvents = (poller->entries[i].requested & ESocketEvent_Read)
+					? ESocketEvent_Read : ESocketEvent_Error;
+
+			//An entry whose revents map to no event is not ready: never flagged, never counted.
+			if(!entryEvents)
+				continue;
 
 			poller->entries[i].ready = entryEvents;
 			*readyCount += 1;

@@ -68,7 +68,7 @@ oxc3_add_bundled_test(
 	SHARED
 	SOURCES ${androidExtraSources}
 	LIBS    ${androidExtraLibs}
-	# test/interface/web/ pins the webnetwork.c stub contract; android has real unix sockets and
+	# test/interface/web/ pins the network_stub.c contract; android has real unix sockets and
 	# runs the unix loopback rows instead, and a bundle holds exactly one Test_networkAll.
 	EXCLUDE "/platforms/test/interface/web/"
 )

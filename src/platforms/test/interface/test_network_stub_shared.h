@@ -19,13 +19,7 @@
 */
 
 //platforms/test/interface/test_network_stub_shared.h
-//
-//The stub-contract rows shared by the platforms whose network implementation refuses every call:
-//windows (wnetwork.c) and web (webnetwork.c). Each platform's TU defines Test_networkAll and
-//calls Test_networkStubContract with its own module name, so the rows live in one place and
-//every bundle holds exactly one Test_networkAll.
-//
-//The stubs dereference their pointer arguments without checking them, so no row here passes NULL.
+//Stub-contract rows shared by the platforms whose network implementation refuses every call.
 
 #pragma once
 
@@ -34,12 +28,8 @@
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 
-	//Every entry point answers Error_unsupportedOperation and never a would-block a caller could
-	//retry, Error_isWouldBlock is false for everything including NULL, the close and free functions
-	//are idempotent, and the out params are zeroed before the failure.
-	//The SocketPoller_create rows also pin the one place a stub differs from the unix
-	//implementation: it does not refuse capacity 0 or a NULL allocator, those arguments just reach
-	//the unsupported answer.
+	//Every entry point answers Error_unsupportedOperation, never a would-block, and every out param
+	//is zeroed before the failure.
 
 	static void Test_networkStubContract(c::Test *t, const C8 *moduleName) {
 
@@ -50,24 +40,11 @@ namespace oxc { namespace c {
 		//Expected failures use a local Error: an assert fails if t->err carries anything.
 		c::Error err = c::Error_none();
 
-		//The address API refuses, and the refusal is unsupported, not a would-block the caller
-		//could retry by polling.
+		//IpAddress_parse/toString run on every platform now; the address below is only a placeholder.
 		c::IpAddress address = {};
-		c::CharString text = c::CharString_createNull();
 
-		Test_assert(t, "parse unsupported", !c::IpAddress_parse(
-			c::CharString_createRefCStrConst("127.0.0.1:80"), &address, &err
-		));
-
-		Test_assert(t, "parse unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
-		Test_assert(t, "parse not wouldblock", !c::Error_isWouldBlock(&err));
-
-		err = c::Error_none();
-		Test_assert(t, "toString unsupported", !c::IpAddress_toString(&address, alloc, &text, &err));
-		Test_assert(t, "toString unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
-
-		//Error_isWouldBlock is false for a NULL error, a plain parameter error and the unsupported
-		//error itself: nothing the stub produces is a retryable would-block.
+		//Error_isWouldBlock is false for a NULL error and a plain parameter error: nothing the stub
+		//produces is a retryable would-block.
 		Test_assert(t, "wouldblock NULL false", !c::Error_isWouldBlock(NULL));
 
 		err = c::Error_invalidParameter(0, 0, "test");
@@ -94,8 +71,7 @@ namespace oxc { namespace c {
 		c::TcpListener_close(&listener);
 		Test_assert(t, "listener close idempotent", listener.handle == 0);
 
-		//The TCP socket family: connect refuses, finishConnect refuses on the zeroed socket, send
-		//zeroes bytesSent and receive zeroes peerClosed before failing, and closing is idempotent.
+		//The TCP socket family rows: connect, finishConnect, send, receive and close on the stub.
 		err = c::Error_none();
 		Test_assert(t, "connect unsupported", !c::TcpSocket_connect(&socket, &address, &err));
 		Test_assert(t, "connect unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
@@ -114,9 +90,12 @@ namespace oxc { namespace c {
 		Test_assert(t, "send unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
 		Test_assert(t, "send zeroes bytesSent", bytesSent == 0);
 
+		c::U64 received = 999;
+
 		err = c::Error_none();
-		Test_assert(t, "receive unsupported", !c::TcpSocket_receive(&socket, &buffer, &peerClosed, &err));
+		Test_assert(t, "receive unsupported", !c::TcpSocket_receive(&socket, buffer, &received, &peerClosed, &err));
 		Test_assert(t, "receive unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		Test_assert(t, "receive zeroes received", received == 0);
 		Test_assert(t, "receive zeroes peerClosed", !peerClosed);
 
 		err = c::Error_none();
@@ -132,7 +111,7 @@ namespace oxc { namespace c {
 		Test_assert(t, "socket close idempotent", socket.handle == 0);
 
 		//The UDP family: create refuses with a zeroed handle, sendTo refuses, receiveFrom zeroes
-		//truncated and the sender before failing, and closing is idempotent.
+		//received, truncated and the sender before failing, and closing is idempotent.
 		c::UdpSocket udp = {};
 
 		err = c::Error_none();
@@ -146,10 +125,15 @@ namespace oxc { namespace c {
 
 		c::Bool truncated = true;
 		c::IpAddress sender = c::IpAddress_v4(9, 9, 9, 9, 9);
+		c::U64 receivedD = 999;
 
 		err = c::Error_none();
-		Test_assert(t, "receiveFrom unsupported", !c::UdpSocket_receiveFrom(&udp, &buffer, &sender, &truncated, &err));
+		Test_assert(t, "receiveFrom unsupported", !c::UdpSocket_receiveFrom(
+			&udp, buffer, &receivedD, &sender, &truncated, &err
+		));
+
 		Test_assert(t, "receiveFrom unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		Test_assert(t, "receiveFrom zeroes received", receivedD == 0);
 		Test_assert(t, "receiveFrom zeroes truncated", !truncated);
 		Test_assert(t, "receiveFrom zeroes sender", sender.family == c::EAddressFamily_IPv4 && sender.port == 0);
 

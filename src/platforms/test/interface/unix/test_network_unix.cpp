@@ -19,13 +19,7 @@
 */
 
 //platforms/test/interface/unix/test_network_unix.cpp
-//
-//Registration TU for the unix build of the network tests. The seven modules live in this folder
-//(test_network_interface.cpp and test_network_hpp.cpp) because they all run loopback tests over
-//the unix socket implementation; windows carries its own TU (test/interface/windows/) that pins
-//the stub's contract instead. CMake picks the folder per platform (UNIX vs WIN32, the same rule
-//the platform sources follow), so the shared test_platforms_interface.c carries no #if
-//_PLATFORM_TYPE and only calls this one function.
+//Registration TU for the unix build: runs the seven loopback network modules in this folder.
 
 #include "platforms/network.hpp"
 
@@ -34,18 +28,19 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::c;
 
 //Defined in test_network_interface.cpp and test_network_hpp.cpp, this folder.
 
-extern "C" void Test_networkAddress(c::Test *t);
-extern "C" void Test_networkTcp(c::Test *t);
-extern "C" void Test_networkConnect(c::Test *t);
-extern "C" void Test_networkUdp(c::Test *t);
-extern "C" void Test_networkPoller(c::Test *t);
-extern "C" void Test_networkContract(c::Test *t);
-extern "C" void Test_networkHpp(c::Test *t);
+extern "C" void Test_networkAddress(Test *t);
+extern "C" void Test_networkTcp(Test *t);
+extern "C" void Test_networkConnect(Test *t);
+extern "C" void Test_networkUdp(Test *t);
+extern "C" void Test_networkPoller(Test *t);
+extern "C" void Test_networkContract(Test *t);
+extern "C" void Test_networkHpp(Test *t);
 
-extern "C" void Test_networkAll(c::Test *t) {
+extern "C" void Test_networkAll(Test *t) {
 
 	Test_networkAddress(t);
 	Test_networkTcp(t);

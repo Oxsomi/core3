@@ -2010,9 +2010,8 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-//Defined by the platform test TU CMake picks: unix/test_network_unix.cpp runs the loopback
-//modules, windows/test_network_windows.cpp pins the wnetwork.c stub contract and
-//web/test_network_web.cpp pins the webnetwork.c one.
+//Defined by the platform test TU CMake picks: unix runs the loopback modules, windows and web
+//pin their stub contracts.
 
 void Test_networkAll(Test *t);
 
