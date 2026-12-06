@@ -27,7 +27,7 @@
 // Windows headers: CMake picks it on Windows and it only goes through the public api.
 
 #include "graphics/graphics.hpp"
-#include "test_graphics_shared.hpp"
+#include "../test_graphics_shared.hpp"
 
 using namespace oxc;
 

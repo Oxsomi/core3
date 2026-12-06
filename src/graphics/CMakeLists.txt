@@ -151,12 +151,7 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	target_link_libraries(OxC3_graphics_interface_test PUBLIC OxC3_graphics_target OxC3_platforms OxC3_types_test)
-	# The platform test folders sit below test/interface, so the shared header they include by bare name needs
-	# that folder on the include path too; the .. entry keeps the graphics/... includes of the test files working.
-	target_include_directories(OxC3_graphics_interface_test PRIVATE
-		"${CMAKE_CURRENT_SOURCE_DIR}/.."
-		"${CMAKE_CURRENT_SOURCE_DIR}/test/interface"
-	)
+	target_include_directories(OxC3_graphics_interface_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	set_target_properties(OxC3_graphics_interface_test PROPERTIES FOLDER Oxsomi/test/graphics)
 
 	add_virtual_dependencies(TARGET OxC3_graphics_interface_test DEPENDENCIES OxC3_graphics OxC3_gtest)

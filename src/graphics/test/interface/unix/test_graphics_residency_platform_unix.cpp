@@ -27,7 +27,7 @@
 //queryResidencyPlatform row below is what tests the stub body itself.
 
 #include "graphics/graphics.hpp"
-#include "test_graphics_shared.hpp"
+#include "../test_graphics_shared.hpp"
 
 //device_internal.h enters oxc::c with the C headers, as graphics.hpp and test_graphics_shared.hpp establish
 //(test_graphics_resources.cpp includes it the same way); it carries GraphicsDevice_queryResidencyPlatform.
