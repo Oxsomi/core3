@@ -33,7 +33,7 @@
 // and the 32 guard words past it out.
 //The store's element (44, at 176 bytes) and its stride (80 bytes) are multiples of 16 bytes: cooperative loads and
 // stores need a 16 byte aligned offset and stride, a misaligned one gives wrong data without an error on at least one
-// NVIDIA driver (reported in the aiu project, not reproduced here), and no validation layer checks it.
+// NVIDIA driver (reported by another project, not reproduced here), and no validation layer checks it.
 //Every product and sum is an integer far below 2^24, so the tile equals the CPU's bit for bit (coopMatF32Acc), the
 // elements outside the fragment keep the -1 the group filled, which is what shows the store's offset and stride, the
 // guard words keep theirs, which is what shows a store that overruns the tile (coopMatStoreGuard), and the words past

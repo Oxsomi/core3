@@ -186,7 +186,7 @@ namespace oxc {
 //The element offset and the stride are multiples of 16 bytes (8 halves, 4 floats): the Vulkan rule aligns the pointer
 // and the stride to the lesser of 16 bytes and a row's bytes, and no layer checks it.
 //Cooperative loads and stores need a 16 byte aligned offset and stride; a misaligned one gives wrong data without an
-// error on at least one NVIDIA driver (reported in the aiu project, not reproduced here).
+// error on at least one NVIDIA driver (reported by another project, not reproduced here).
 //A is row major (element (m, k) at index + m * stride + k), B column major (element (k, n) at index + n * stride + k),
 // so a weight tile stored as rows of k serves as B without a transpose; the accumulator stores row major.
 
