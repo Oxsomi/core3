@@ -23,7 +23,6 @@
 
 #include "platforms/file.hpp"
 
-//POSIX calls of the platform rows: symlink, open and the filesystem query
 #include <unistd.h>
 #include <fcntl.h>
 #if defined(__APPLE__)
