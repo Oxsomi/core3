@@ -19,20 +19,13 @@
 */
 
 //types/container/test/test_types_container_string_replace_string.cpp
-//
-//CharString_replaceString / CharString_replaceAllString: direct tests for the
-// gap-scan row (T09, fix round 1). Expected values come from python
-// str.find/rfind/replace/lower (replace_oracle.py), not from the code under
-// test. The rows cover the window (replace->off / replace->len), Unicode
-// Insensitive folding (U+212A Kelvin sign folds to k), same size and
-// shrink/grow matches at the start and end, NULL argument refusal, const ref
-// refusal and allocation failure.
+//CharString_replaceString / CharString_replaceAllString. Expected values come from Python's str.find, rfind, replace
+// and lower, not from the code under test. The rows cover the window (replace->off / replace->len), Unicode
+// insensitive folding (U+212A Kelvin sign folds to k), same size, shrinking and growing matches at the start and end,
+// NULL argument refusal, const ref refusal and allocation failure.
 
 #include "types/container/string.hpp"
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-// which already pulled its C-header deps into oxc::c). string_helper.h has no wrapper of its own and is a
-// plain C header, so it joins the same oxc::c block.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/string_helper.h"
