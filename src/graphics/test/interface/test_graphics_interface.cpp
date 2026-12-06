@@ -608,6 +608,13 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsOverBudget(t, deviceRef);
 	c::Test_graphicsOverBudgetReal(t, deviceRef);
 
+	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
+	c::Test_graphicsStagingCap(t, deviceRef);
+	c::Test_graphicsStagingShrink(t, deviceRef);
+
+	//Submits with empty lists: refused when nothing is pending, accepted while pending data or a pull moves it
+	c::Test_graphicsSubmitEmpty(t, deviceRef);
+
 	//39. Config variants run after this adapter's device is gone so the extra devices don't share its
 	// memory, so the handles are released here rather than left to the end of the scope.
 
