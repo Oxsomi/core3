@@ -35,6 +35,7 @@
 //                       tracker refuses a free inside a live allocation and keeps one record per address
 //  8. Environment     - UTF-8 round trip, unset and empty, name validation, typed readers, the C++ layer
 //  9. Interrupts      - Platform_deferInterrupts nests, checked with a real SIGINT
+// 10. Network         - address parse/format, TCP and UDP loopback, the poll loop
 //
 //Run in CI, no display, no human interaction required.
 
@@ -2009,6 +2010,12 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+//Defined by the platform test TU CMake picks: unix/test_network_unix.cpp runs the loopback
+//modules, windows/test_network_windows.cpp pins the wnetwork.c stub contract and
+//web/test_network_web.cpp pins the webnetwork.c one.
+
+void Test_networkAll(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2057,6 +2064,8 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_allocatorTracking(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
+
+	Test_networkAll(&t);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);

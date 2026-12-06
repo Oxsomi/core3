@@ -92,6 +92,7 @@ endfunction()
 #       [SHARED]                        # a library the platform loads, instead of an executable it runs
 #       [SOURCES    <files...>]         # suites this platform bundles on top of the shared set
 #       [LIBS       <targets...>]       # the libraries those extra suites test
+#       [EXCLUDE    <regex...>]         # a path matching one of these leaves the shared pick
 #   )
 #
 # The caller keeps what differs per platform: link options, how the module is launched, and any further data
@@ -103,7 +104,7 @@ function(oxc3_add_bundled_test)
 
 	set(options SHARED)
 	set(oneValue TARGET ROOT SELF ENTRY)
-	set(multiValue SOURCES LIBS)
+	set(multiValue SOURCES LIBS EXCLUDE)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
 
 	# A misspelled keyword otherwise vanishes and the function silently does less than the caller asked.
@@ -170,9 +171,22 @@ function(oxc3_add_bundled_test)
 		"${T_ROOT}/platforms/test/interface/*.cpp"
 	)
 
+	# A caller may drop folders from the pick above: each EXCLUDE argument is a regex, and a path
+	# matching any of them leaves the bundle, so a platform can swap a folder for its own.
+
+	foreach(exclude ${T_EXCLUDE})
+		list(FILTER bundledSources EXCLUDE REGEX "${exclude}")
+	endforeach()
+
 	# The math consumer test is its own project with its own main() (types/math/test/consumer), not a suite.
 
 	list(FILTER bundledSources EXCLUDE REGEX "/types/math/test/consumer/")
+
+	# platforms/test/interface/<platform>/ holds rows for one platform each (owner rule: no platform #if
+	# in a shared test file), picked by the module's own CMakeLists for its suite. A bundle
+	# compiles every interface suite on every bundling platform, so it keeps the unix folder (android and
+	# web are unix-like) and never the Windows one, which needs Windows.h.
+	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
 
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
