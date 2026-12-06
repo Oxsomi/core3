@@ -125,7 +125,7 @@ void Test_shaderCompilerBuiltInIncludes(Test *t) {
 	));
 
 	//Every header in include/shader_compiler/shaders is embedded by the build's glob, so a new one is a tool
-	//visible built-in without any registration; this is what says so
+	// visible built-in without any registration; this is what says so
 
 	Test_assert(t, "@color.hlsli is built in", Compiler_findBuiltInInclude(CharString_createRefCStrConst("@color.hlsli")));
 

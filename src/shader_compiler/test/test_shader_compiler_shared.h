@@ -28,7 +28,7 @@ typedef struct ListBuffer ListBuffer;
 typedef struct SHFile SHFile;
 
 //C++ test TUs include this inside oxc::c, so the declarations need C linkage to match the C compiled
-//definitions; without it the helpers below mangle as C++ and fail to link.
+// definitions; without it the helpers below mangle as C++ and fail to link.
 
 #ifdef __cplusplus
 	extern "C" {

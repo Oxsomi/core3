@@ -23,7 +23,7 @@
 //BT.601/BT.709 Y'CbCr <-> R'G'B' color conversion against the published 8 bit primary codes.
 
 //C++ header first: it lands the vec4f C API in oxc::c and pre-includes the system and intrinsic headers at
-//the global scope they require, the way every other C++ test in this suite does
+// the global scope they require, the way every other C++ test in this suite does
 #include "types/math/vec4f.hpp"
 
 namespace oxc { namespace c {
@@ -32,12 +32,12 @@ namespace oxc { namespace c {
 }}
 
 //The C API names resolve as they do in the C suites. Not oxc:: itself: its F32x4 wrapper class would
-//shadow the C struct this test exercises.
+// shadow the C struct this test exercises.
 
 using namespace oxc::c;
 
 //The 8 bit codes the recommendations publish for the three primaries, as { Y, Cb, Cr }; comparing on codes
-//shows a wrong weight, a wrong swing or a swapped Cb and Cr by a whole code value.
+// shows a wrong weight, a wrong swing or a swapped Cb and Cr by a whole code value.
 
 static const U32 primaryCodes[EColorMatrix_Count][3][3] = {
 	{ { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 } },     //BT.601 red, green, blue as { Y, Cb, Cr }
@@ -85,7 +85,7 @@ static void testColorWeights(Test *t) {
 }
 
 //The decode anchors, checked on all three channels: black to zero, white to one, limited grey to 112/219 of
-//full swing and full range grey to its own code.
+// full swing and full range grey to its own code.
 
 static Bool anchorMatches(F32x4 v, F32 expected) {
 	return F32_abs(F32x4_x(v) - expected) < 1e-6f && F32_abs(F32x4_y(v) - expected) < 1e-6f &&
@@ -152,7 +152,7 @@ static void testYcbcrToRgbPrimaries(Test *t) {
 			const F32x4 rgb = F32x4_ycbcrToRgb(in, (EColorMatrix) m, EColorRange_Limited);
 
 			//The primary comes back within a code value and a half: the published codes are rounded to 8 bit,
-			//so the round trip through them cannot be tighter than that
+			// so the round trip through them cannot be tighter than that
 
 			for(U8 c = 0; c < 3; ++c)
 				back &= F32_abs(F32x4_get(rgb, c) - primaryRGB[p][c]) <= 1.5f / 255.0f;
@@ -251,7 +251,7 @@ static void testColorMismatches(Test *t) {
 	Test_setModule(t, "color matrix and range");
 
 	//A frame encoded one way and decoded the other must not come out the same, or one of the two enums is
-	//being ignored somewhere
+	// being ignored somewhere
 
 	const F32x4 in = F32x4_create4(150.0f / 255.0f, 90.0f / 255.0f, 200.0f / 255.0f, 1);
 
@@ -284,7 +284,7 @@ static void testColorTransformStruct(Test *t) {
 	Test_setModule(t, "ColorYcbcrToRgb");
 
 	//The struct is what goes to a shader as constants, so it is checked against the rounded three decimal
-	//magic numbers every reference implementation prints, and not against itself
+	// magic numbers every reference implementation prints, and not against itself
 
 	ColorYcbcrToRgb transform = Color_ycbcrToRgbTransform(EColorMatrix_BT601, EColorRange_Limited);
 
@@ -297,7 +297,7 @@ static void testColorTransformStruct(Test *t) {
 	Test_assert(t, "BT.601 limited matrix", columns);
 
 	//The red row's offset is both pedestals costing what that row charges for them: 16/255 through luma's
-	//scale and the neutral chroma code through the Cr coefficient, and negative, since it comes off
+	// scale and the neutral chroma code through the Cr coefficient, and negative, since it comes off
 
 	Bool offset = F32_abs(F32x4_x(transform.offset) + (1.164f * 16.0f / 255.0f + 1.596f * 128.0f / 255.0f)) < 1e-3f;
 	Test_assert(t, "pedestals folded into the offset", offset);

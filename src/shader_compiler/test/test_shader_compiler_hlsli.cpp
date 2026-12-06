@@ -48,7 +48,7 @@ extern "C" void Test_shaderCompilerHlsli(oxc::c::Test *t) {
 	const Allocator *alloc = Platform_instance->alloc;
 
 	//Both directions of the video color library, with the matrix and range coming from a thread index so
-	//neither call folds into a constant and neither enum value goes uncompiled
+	// neither call folds into a constant and neither enum value goes uncompiled
 
 	{
 		static const C8 *colorLib =
