@@ -25,8 +25,6 @@
 
 #include <utility>
 
-//Unix-only system headers for the re-create row at the end: errno/EBADF for the closed-descriptor
-// check and fcntl/F_GETFD for the probe itself. The C++ wrapper above stays the first include.
 #include <errno.h>
 #include <fcntl.h>
 
@@ -255,7 +253,7 @@ extern "C" void Test_networkHpp(Test *t) {
 	Test_assert(t, "udp arrived", arrived && received == 5 && dscratch[0] == 'd' && !truncated);
 
 	// -- item 7: creating twice on one wrapper closes the first descriptor; a ballast socket keeps
-	// the descriptor numbering unambiguous for the fcntl probe.
+	//  the descriptor numbering unambiguous for the fcntl probe.
 
 	net::Udp ballast;
 	Test_assert(t, "ballast create", ballast.create(&any, e_rr));

@@ -23,7 +23,6 @@
 
 #include "platforms/network.hpp"
 
-//Unix-only system headers for the platform-specific rows below.
 #include <errno.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -37,7 +36,6 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::c;
 
-//Shared address rows and OOM allocator helpers, also used by this TU's poller out-of-memory rows.
 #include "../test_network_address.h"
 
 //Drives a non-blocking connect to completion through the poll loop.

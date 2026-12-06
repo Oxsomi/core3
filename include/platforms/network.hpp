@@ -25,9 +25,6 @@
 
 #include "types/container/string.hpp"
 
-//Pre-include system headers used by the C headers below at global scope; see file.hpp for why
-// <atomic> is here and lock.hpp for <intrin0.h>.
-
 #include <atomic>
 #include <stdalign.h>
 #include <assert.h>

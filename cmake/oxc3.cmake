@@ -172,7 +172,7 @@ function(oxc3_add_bundled_test)
 	)
 
 	# A caller may drop folders from the pick above: each EXCLUDE argument is a regex, and a path
-	# matching any of them leaves the bundle, so a platform can swap a folder for its own.
+	#  matching any of them leaves the bundle, so a platform can swap a folder for its own.
 
 	foreach(exclude ${T_EXCLUDE})
 		list(FILTER bundledSources EXCLUDE REGEX "${exclude}")

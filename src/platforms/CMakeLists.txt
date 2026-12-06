@@ -30,7 +30,7 @@ if(UNIX)
 	file(GLOB_RECURSE platformsUnixSources CONFIGURE_DEPENDS "unix/*.c")
 	if(EMSCRIPTEN)
 		# Emscripten's sockets are WebSocket emulation: there is no loopback TCP/UDP under node, so
-		# unix/unetwork.c stays out of the web build and the single stub refuses every call instead.
+		#  unix/unetwork.c stays out of the web build and the single stub refuses every call instead.
 		list(FILTER platformsUnixSources EXCLUDE REGEX "/unix/unetwork[.]c$")
 	endif()
 	list(APPEND platformsSources ${platformsUnixSources})
@@ -38,8 +38,8 @@ endif()
 
 if(WIN32 OR EMSCRIPTEN)
 	# Windows (Winsock not wired up) and web (no loopback sockets under node) have no real network
-	# implementation yet: the one stub in stub/ refuses every call. That folder is not covered by the
-	# ${platform} glob (windows/ or web/), so CMake picks it here for both; there is no #if in the file.
+	#  implementation yet: the one stub in stub/ refuses every call. That folder is not covered by the
+	#  ${platform} glob (windows/ or web/), so CMake picks it here for both; there is no #if in the file.
 	file(GLOB_RECURSE platformsStubSources CONFIGURE_DEPENDS "stub/*.c")
 	list(APPEND platformsSources ${platformsStubSources})
 endif()

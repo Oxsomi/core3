@@ -30,7 +30,6 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::c;
 
-//The shared headers are self-contained: the wrapper and test.h above re-include as no-ops.
 #include "../test_network_address.h"
 #include "../test_network_stub_shared.h"
 
