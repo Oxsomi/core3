@@ -183,10 +183,10 @@ impl Bool Platform_getEnvExt(CharString name, const Allocator *alloc, CharString
 //Each leaves *result untouched when the variable is unset, so the caller stores its default first.
 //A variable that is set but does not parse is an error rather than the default: a typo must not pass for
 // the value it failed to set.
-//  Bool  0, 1, true, false, case insensitive
+//  Bool  0, 1, true, false, ASCII case insensitive
 //  U64   decimal, or hex behind 0x (a leading 0 is NOT octal)
-//  I64   decimal with an optional minus
-//  F64   decimal with an optional minus, fraction and exponent
+//  I64   decimal with an optional + or - sign
+//  F64   decimal with an optional sign, fraction and exponent; a trailing f/F suffix is ignored
 
 //The grammar the typed readers apply, for a caller parsing part of a variable itself, such as one entry of a list.
 //False when the value doesn't parse; *result is then untouched.

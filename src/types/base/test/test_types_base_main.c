@@ -30,6 +30,7 @@ OXC3_TEST_MAIN(types_base) {
 	Test_time(&t);
 	Test_typeId(&t);
 	Test_endianness(&t);
+	Test_errorConstructors(&t);
 
 	Test_fixedPoint(&t);
 	Test_mathi(&t);

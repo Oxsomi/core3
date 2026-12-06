@@ -42,6 +42,3 @@ void Test_hppVec(Test *test);       //Defined in the C++ TU test_types_math_hpp.
 void Test_mat(Test *test);
 void Test_vec2i(Test *test);
 void Test_vec2f(Test *test);
-void Test_errorConstructors(Test *test);   //Defined in the C++ TU test_types_math_error_constructors.cpp
-void Test_oiXXSizeType(Test *test);   //Defined in the C++ TU test_types_math_oiXX_size_type.cpp
-void Test_platformEnvParse(Test *test);   //Defined in the C++ TU test_types_math_platform_env_parse.cpp

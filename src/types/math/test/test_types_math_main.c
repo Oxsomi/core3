@@ -51,9 +51,5 @@ OXC3_TEST_MAIN(types_math) {
 	Test_typeCastSafeFloat(&t);
 	Test_typeCastSafeIntRows(&t);
 
-	Test_errorConstructors(&t);
-	Test_oiXXSizeType(&t);
-	Test_platformEnvParse(&t);
-
 	return Test_end(&t);
 }

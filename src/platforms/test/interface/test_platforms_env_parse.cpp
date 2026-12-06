@@ -18,19 +18,15 @@
 *  This is called dual licensing.
 */
 
-//types/math/test/test_types_math_platform_env_parse.cpp
-//Migrated from .c to .cpp 12-06 (cpp_famC): same rows/asserts; C++ TU per CPP_MIGRATION.md.
+//platforms/test/interface/test_platforms_env_parse.cpp
+//Tests the four typed readers Platform_parseEnvBool/U64/I64/F64: which spellings each accepts and refuses.
 
-//vec4f.hpp must lead when _SIMD is on; the same discipline memory_stream.hpp applies to its own chain:
-//platform.hpp includes platform.h inside oxc::c, and platform.h reaches ca_file.h -> dl_file.h ->
-//vec4.h -> vec4_sse.inc.h -> emmintrin.h, a chain that ends in <cstdlib>, a C++ header that may not
-//first appear inside a namespace. vec4f.hpp puts the SSE intrinsics at global scope first, so the
-//chain inside oxc::c hits the include guards and stops there.
+//vec4f.hpp must lead when _SIMD is on: platform.hpp's chain ends in <cstdlib>, a C++ header that may not
+//first appear inside a namespace, so vec4f.hpp puts the SSE intrinsics at global scope first.
 #include "types/math/vec4f.hpp"
 
-//platform.hpp is the C++ wrapper for platform.h; it goes at global scope so the system headers it
-//needs land outside any namespace. Along the way it pulls string.hpp (CharString) and log.hpp into
-//oxc::c, and platform.h itself inside oxc::c. test.h and constants.h follow beside them.
+//platform.hpp is the C++ wrapper for platform.h; it goes at global scope so the system headers it needs
+//land outside any namespace.
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
@@ -38,21 +34,8 @@ namespace oxc { namespace c {
 	#include "types/base/constants.h"
 }}
 
-//The grammar under test is documented in include/platforms/platform.h ("Typed readers over Platform_getEnv"):
-//  Bool  0, 1, true, false, case insensitive
-//  U64   decimal, or hex behind 0x (a leading 0 is NOT octal)
-//  I64   decimal with an optional minus
-//  F64   decimal with an optional minus, fraction and exponent
-//  "False when the value doesn't parse; *result is then untouched."
-//
-//Every expected value in the tables below is env_oracle.py output: a strict regex over that grammar
-//plus int()/float() for the values, never the C implementation. The script lives in the task's unit
-//folder and prints these tables; this file carries plain constants and no generator logic.
-//
-//Method: every accept row runs against a sentinel that differs from the expected value, so a function
-//returning true without writing fails; every refusal row asserts the sentinel survives, so *result is
-//provably untouched. Bool has one bit, so its refusal rows run two sentinel passes (false, then true).
-//Each function also gets a NULL-result row and a null-CharString row (what an unset variable returns).
+//The grammar under test is documented in include/platforms/platform.h; the tables pin the acceptances the
+//grammar comment does not spell out and the ASCII-only Bool compare.
 
 //The four parse helpers live in an anonymous namespace: internal linkage keeps the names from colliding
 //with any other TU; the extern "C" entry below is the only exported symbol.
@@ -80,8 +63,8 @@ void Test_platformEnvParseBool(Test *test) {
 		{ "fAlSe", false },
 	};
 
-	//Refused spellings. "tru\xc5\xbf" is "tru" plus U+017F (long s, UTF-8 C5 BF): a non-ASCII look
-	//alike must not fold into "true" (the grammar is ASCII case insensitive, not Unicode case insensitive).
+	//Refused spellings. "fal\xc5\xbfe" folds into "false" under Unicode case folding, but the grammar is
+	//ASCII case insensitive and an ASCII-only compare must refuse it.
 
 	const C8 *s_boolReject[] = {
 		"",
@@ -96,7 +79,7 @@ void Test_platformEnvParseBool(Test *test) {
 		"-1",
 		"+1",
 		"1.0",
-		"tru\xc5\xbf",
+		"fal\xc5\xbf" "e",    //Split literal: \xbfe would parse as one out-of-range hex escape
 		"TRuE ",
 		"TRUE\t",
 	};
@@ -209,12 +192,14 @@ void Test_platformEnvParseI64(Test *test) {
 
 	const I64 sentinel = 12345678;    //Not among the expected values, so a no-write fails
 
-	//Accepted values: 0, 1, -1, leading zeros, -0 (zero), I64_MAX and I64_MIN (both exact fits).
+	//Accepted values: 0, 1, -1, +5 (a leading plus is allowed), leading zeros, -0 (zero), I64_MAX and
+	//I64_MIN (both exact fits).
 
 	const struct { const C8 *text; I64 value; } s_i64[] = {
 		{ "0", 0 },
 		{ "1", 1 },
 		{ "-1", -1 },
+		{ "+5", 5 },
 		{ "5", 5 },
 		{ "007", 7 },
 		{ "-0", 0 },
@@ -268,13 +253,16 @@ void Test_platformEnvParseF64(Test *test) {
 
 	const F64 sentinel = 12345.0;    //Not among the expected values, so a no-write fails
 
-	//Accepted values: integers, fractions with digits on either side (.5, 5.), exponents in either
-	//case with a minus sign, and 1e-999 (documented underflow: rounds to zero).
+	//Accepted values: integers, fractions, exponents in either case and sign, a trailing f/F suffix
+	//(ignored), and 1e-999 (documented underflow: rounds to zero).
 
 	const struct { const C8 *text; F64 value; } s_f64[] = {
 		{ "1", 1.0 },
 		{ "-1.5", -1.5 },
+		{ "+1.5", 1.5 },
+		{ "1.5f", 1.5 },
 		{ "1e3", 1000.0 },
+		{ "1e+3", 1000.0 },
 		{ "1E-3", 0.001 },
 		{ ".5", 0.5 },
 		{ "5.", 5.0 },
@@ -286,9 +274,8 @@ void Test_platformEnvParseF64(Test *test) {
 		{ "1e-999", 0.0 },
 	};
 
-	//Refused values: inf/nan in any case (the grammar is decimal only), 1e999 (documented overflow
-	//refusal), dangling exponent markers or signs, bare points, fractions in the exponent,
-	//whitespace, empty, underscores, hex.
+	//Refused values: inf/nan in any case, 1e999 (documented overflow), dangling exponent markers or
+	//signs, bare points, fractions in the exponent, whitespace, empty, underscores, hex.
 
 	const C8 *s_f64Reject[] = {
 		"inf",

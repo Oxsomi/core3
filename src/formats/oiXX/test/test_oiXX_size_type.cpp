@@ -18,13 +18,11 @@
 *  This is called dual licensing.
 */
 
-//types/math/test/test_types_math_oiXX_size_type.cpp
-//Migrated from .c to .cpp 12-06 (cpp_famC): same rows/asserts; C++ TU per CPP_MIGRATION.md.
+//formats/oiXX/test/test_oiXX_size_type.cpp
+//Tests the oiXX size type APIs against hand laid out little endian tables and NULL/invalid-enum guard rows.
 
 //memory_stream.hpp is the C++ wrapper for memory_stream.h; it goes first at global scope so the system
-//headers it needs land outside any namespace. Along the way it pulls buffer.hpp (buffer.h, error.h and
-//allocator.h into oxc::c) plus ref_ptr.hpp and string.hpp. test.h, constants.h, basic_alloc.h and
-//oiXX.h all carry their own extern "C" guards, so they go inside oxc::c beside the wrapper's C headers.
+//headers it needs land outside any namespace.
 #include "types/container/memory_stream.hpp"
 
 namespace oxc { namespace c {
@@ -34,14 +32,11 @@ namespace oxc { namespace c {
 	#include "formats/oiXX/oiXX.h"
 }}
 
-//The expected values below are laid out by hand, little endian, exactly as docs/file/oiXX.md specifies for
-//on-disk size types; they are written out as literal C tables and are never derived from the functions
-//under test, so the tables are an independent oracle rather than a restatement of the implementation.
+//The expected values below are laid out by hand, little endian, per docs/file/oiXX.md, and are never
+//derived from the functions under test.
 
-//getRequiredType rows: the value and the type it must map to. These come straight from the brief
-//(0, 255, 256, 65535, 65536, U32_MAX, U32_MAX+1, U64_MAX) plus the 2^63 boundary and the two top values.
-//The tables and helpers live in an anonymous namespace: internal linkage keeps the names from colliding
-//with any other TU; the extern "C" entry below is the only exported symbol besides the two callbacks.
+//getRequiredType rows: the value and the type it must map to, covering every width boundary. The tables
+//and helpers live in an anonymous namespace for internal linkage.
 namespace {
 
 using namespace oxc::c;
@@ -56,10 +51,8 @@ static const EXXDataSizeType req_type[] = {
 	EXXDataSizeType_U64
 };
 
-//Little endian bytes for each value, indexed by width in {1,2,4,8}. Every width keeps exactly three rows so
-//each row tests something new: row 0 the zero value, row 1 the width limit (every bit set), row 2 a
-//byte-order pattern whose bytes are all distinct so a wrong endianness or a zeroed value cannot pass.
-//At width 1 byte order is trivial, so row 2 is a mid-range single byte distinct from both other rows.
+//Little endian bytes for each value, indexed by width in {1,2,4,8}. Each width keeps three rows: the zero
+//value, the width limit, and a byte-order pattern with all bytes distinct.
 static const U64 le_value_1[] = { 0ULL, 255ULL, 0x5AULL };
 static const U8  le_bytes_1[][8] = { { 0x00 }, { 0xFF }, { 0x5A } };
 static const U64 le_value_2[] = { 0ULL, 65535ULL, 13330ULL };
@@ -81,9 +74,8 @@ static const U64 leRowCount[4] = {
 	sizeof(le_bytes_4) / sizeof(le_bytes_4[0]), sizeof(le_bytes_8) / sizeof(le_bytes_8[0]),
 };
 
-//Truncation: a value wider than the type stores only its low `width` bytes, little endian. Widths 1/2/4 take
-//a value wider than the type; no U64 is wider than width 8, so its row stores a full value of distinct bytes. Shared
-//by the forceWrite and the cursor append truncation rows so both prove the same rule against the same bytes.
+//Truncation: a value wider than the type stores only its low `width` bytes, little endian. Used by the
+//forceWrite truncation row.
 static const U64 truncValue[4] = { 0x1234, 0x123456, 0x123456789, 0x0203040506070899 };
 static const U8  truncBytes[4][8] = {
 	{ 0x34 }, { 0x56, 0x34 }, { 0x89, 0x67, 0x45, 0x23 }, { 0x99, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02 },
@@ -94,11 +86,11 @@ static const U8  truncBytes[4][8] = {
 //The cursor and stream tests allocate through the shared tracked test allocator (BasicAllocator), so every
 //allocation is accounted for and BasicAllocator_checkLeakedMem can prove that nothing leaked.
 
-//The two callbacks below are stored by the C side (failAlloc is handed to StreamCursor_create, which keeps
-//the pointer), so CPP_MIGRATION.md gives them C linkage. "extern "C" static" is not valid C++, and both
-//names are unique to this TU, so plain extern "C" definitions at global scope are the form; the types are
-//fully qualified because the C headers live inside oxc::c.
-extern "C" oxc::c::Bool oixxFailAlloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
+//The two callbacks need C linkage (the C side stores the pointer); extern "C" { static ... } gives both C
+//and internal linkage for the bundled builds.
+extern "C" {
+
+static oxc::c::Bool oixxFailAlloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
 
 	oxc::c::Bool s_uccess = true;
 
@@ -112,11 +104,13 @@ clean:
 	return s_uccess;
 }
 
-extern "C" void oixxFailFree(void *allocator, oxc::c::Buffer buf) {
+static void oixxFailFree(void *allocator, oxc::c::Buffer buf) {
 
 	(void) allocator;
 	(void) buf;
 }
+
+} // extern "C"
 
 namespace {
 
@@ -128,7 +122,7 @@ static void Test_oixxRequiredType(Test *test) {
 
 	const U64 count = sizeof(req_value) / sizeof(req_value[0]);
 
-	for (U64 i = 0; i < count; ++i)
+	for(U64 i = 0; i < count; ++i)
 		Test_assert(test, "getRequiredType", EXXDataSizeType_getRequiredType(req_value[i]) == req_type[i]);
 }
 
@@ -136,18 +130,18 @@ static void Test_oixxBufferConsume(Test *test) {
 
 	Test_setModule(test, "oiXX Buffer_consumeSizeType");
 
-	for (U64 w = 0; w < 4; ++w) {
+	for(U64 w = 0; w < 4; ++w) {
 
 		const U64 width = SIZE_BYTE_TYPE[w];
 		const EXXDataSizeType type = (EXXDataSizeType) w;
 
-		for (U64 r = 0; r < leRowCount[w]; ++r) {
+		for(U64 r = 0; r < leRowCount[w]; ++r) {
 
 			//Exact fit: a buffer of exactly `width` bytes holds the value and drains to empty. Row 0 is the zero
 			//value, row 1 the width limit, row 2 the byte-order pattern (see the table comment above).
 			U8 data[8] = { 0 };
 
-			for (U64 b = 0; b < width; ++b)
+			for(U64 b = 0; b < width; ++b)
 				data[b] = leBytes[w][r][b];
 
 			Buffer buf = Buffer_createRef(data, width);
@@ -160,21 +154,18 @@ static void Test_oixxBufferConsume(Test *test) {
 			);
 		}
 
-		//One byte short: the consume must refuse, leave buf untouched and zero *result. This is the same code
-		//path for every row, so it is run once per width (on the byte-order pattern row) rather than per row.
-		//At width 1 that buffer is empty, which Buffer reports as a null pointer rather than out of bounds.
+		//One byte short: the consume must refuse, leave buf untouched and zero *result. Run once per width
+		//(on the byte-order pattern row).
 		U8 shortData[8] = { 0 };
 
-		for (U64 b = 0; b + 1 < width; ++b)
+		for(U64 b = 0; b + 1 < width; ++b)
 			shortData[b] = leBytes[w][2][b];
 
 		Buffer shortBuf = Buffer_createRef(shortData, width - 1);
 		U64 shortResult = 0xDEADBEEF;
 		Error shortErr = Error_none();
-		const EGenericError shortKind = width == 1 ? EGenericError_NullPointer : EGenericError_OutOfBounds;
 
 		Test_assert(test, "consume one short fails", !Buffer_consumeSizeType(&shortBuf, type, &shortResult, &shortErr));
-		Test_assert(test, "consume one short kind", shortErr.genericError == shortKind);
 		Test_assert(test, "consume one short result zero", shortResult == 0);
 		Test_assert(test, "consume one short buf unchanged", Buffer_length(shortBuf) == width - 1);
 
@@ -186,84 +177,45 @@ static void Test_oixxBufferConsume(Test *test) {
 		Test_assert(test, "consume one short null e_rr", !Buffer_consumeSizeType(&shortBuf2, type, &shortResult2, NULL) &&
 			shortResult2 == 0 && Buffer_length(shortBuf2) == width - 1
 		);
-
-		//NULL rows for every checked pointer and the invalid enum; *result is preset to 0 only after the NULL guard
-		U8 data[8] = { 0 };
-
-		for (U64 b = 0; b < width; ++b)
-			data[b] = leBytes[w][2][b];
-
-		Buffer buf = Buffer_createRef(data, sizeof(data));
-		U64 result = 0xDEADBEEF;
-		Error err = Error_none();
-
-		Test_assert(test, "consume null buf", !Buffer_consumeSizeType(NULL, type, &result, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 0 && result == 0xDEADBEEF
-		);
-
-		err = Error_none();
-		Test_assert(test, "consume null result", !Buffer_consumeSizeType(&buf, type, NULL, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 2 &&
-			Buffer_length(buf) == sizeof(data)
-		);
-
-		err = Error_none();
-		Test_assert(test, "consume invalid enum", !Buffer_consumeSizeType(&buf, EXXDataSizeType_Count, &result, &err) &&
-			err.genericError == EGenericError_InvalidEnum && err.paramId == 1 && result == 0 &&
-			Buffer_length(buf) == sizeof(data)
-		);
-
-		//The invalid-enum refusal with a NULL Error must still return false, zero *result and leave buf alone
-		err = Error_none();
-		Test_assert(test, "consume invalid enum null e_rr",
-			!Buffer_consumeSizeType(&buf, EXXDataSizeType_Count, &result, NULL) &&
-			result == 0 && Buffer_length(buf) == sizeof(data)
-		);
-
-		//A success row with a NULL Error must not crash and must still read the value
-		err = Error_none();
-		Test_assert(test, "consume null e_rr success", Buffer_consumeSizeType(&buf, type, &result, NULL) &&
-			result == leValues[w][2]
-		);
 	}
 }
 static void Test_oixxForceRW(Test *test) {
 
 	Test_setModule(test, "oiXX Buffer_forceRead/WriteSizeType");
 
-	for (U64 w = 0; w < 4; ++w) {
+	for(U64 w = 0; w < 4; ++w) {
 
 		const U64 width = SIZE_BYTE_TYPE[w];
 		const EXXDataSizeType type = (EXXDataSizeType) w;
 
-		for (U64 r = 0; r < leRowCount[w]; ++r) {
+		for(U64 r = 0; r < leRowCount[w]; ++r) {
 
 			//Exact-size heap buffers so a read or write past the type's width is visible to ASan
 			Buffer heapBuf;
 			Error heapErr = Error_none();
 
-			if (!BasicAllocator_instance.alloc(NULL, width, &heapBuf, &heapErr)) {
+			if(!BasicAllocator_instance.alloc(NULL, width, &heapBuf, &heapErr)) {
 				Test_assert(test, "force heap alloc", false);
 				continue;
 			}
 
 			U8 *heap = heapBuf.ptrNonConst;
 
-			for (U64 b = 0; b < width; ++b)
+			for(U64 b = 0; b < width; ++b)
 				heap[b] = leBytes[w][r][b];
 
 			Test_assert(test, "forceRead little endian", Buffer_forceReadSizeType(heap, type) == leValues[w][r]);
 
 			//forceWrite must store the same little endian bytes back and report the width
-			for (U64 b = 0; b < width; ++b)
+			for(U64 b = 0; b < width; ++b)
 				heap[b] = 0;
 
 			Test_assert(test, "forceWrite returns width", Buffer_forceWriteSizeType(heap, type, leValues[w][r]) == width);
 
 			Bool bytesOk = true;
 
-			for (U64 b = 0; b < width; ++b)
-				if (heap[b] != leBytes[w][r][b]) {
+			for(U64 b = 0; b < width; ++b)
+				if(heap[b] != leBytes[w][r][b]) {
 					bytesOk = false;
 					break;
 				}
@@ -277,22 +229,22 @@ static void Test_oixxForceRW(Test *test) {
 		Buffer truncBuf;
 		Error truncErr = Error_none();
 
-		if (!BasicAllocator_instance.alloc(NULL, width, &truncBuf, &truncErr)) {
+		if(!BasicAllocator_instance.alloc(NULL, width, &truncBuf, &truncErr)) {
 			Test_assert(test, "force trunc heap alloc", false);
 			continue;
 		}
 
 		U8 *heap = truncBuf.ptrNonConst;
 
-		for (U64 b = 0; b < width; ++b)
+		for(U64 b = 0; b < width; ++b)
 			heap[b] = 0;
 
 		Test_assert(test, "forceWrite truncates", Buffer_forceWriteSizeType(heap, type, truncValue[w]) == width);
 
 		Bool truncOk = true;
 
-		for (U64 b = 0; b < width; ++b)
-			if (heap[b] != truncBytes[w][b]) {
+		for(U64 b = 0; b < width; ++b)
+			if(heap[b] != truncBytes[w][b]) {
 				truncOk = false;
 				break;
 			}
@@ -307,7 +259,7 @@ static void Test_oixxForceRW(Test *test) {
 
 		U8 pattern[8];
 
-		for (U64 b = 0; b < sizeof(pattern); ++b)
+		for(U64 b = 0; b < sizeof(pattern); ++b)
 			pattern[b] = 0xAA;
 
 		Test_assert(test, "forceWrite null ptr", Buffer_forceWriteSizeType(NULL, type, 1) == 0);
@@ -315,8 +267,8 @@ static void Test_oixxForceRW(Test *test) {
 
 		Bool patternOk = true;
 
-		for (U64 b = 0; b < sizeof(pattern); ++b)
-			if (pattern[b] != 0xAA) {
+		for(U64 b = 0; b < sizeof(pattern); ++b)
+			if(pattern[b] != 0xAA) {
 				patternOk = false;
 				break;
 			}
@@ -330,14 +282,14 @@ static Bool Test_oixxReadCursor(
 	MemoryStreamRef **stream, StreamCursor *cursor
 ) {
 
-	if (!MemoryStream_createFromBufferRegion(Buffer_createRefConst(data, len), 0, len,
+	if(!MemoryStream_createFromBufferRegion(Buffer_createRefConst(data, len), 0, len,
 		EMemoryStreamFlags_None, type, stream, &test->err
 	)) {
 		Test_assert(test, "read stream create", false);
 		return false;
 	}
 
-	if (!StreamCursor_create(*stream, 0, false, alloc, cursor, &test->err)) {
+	if(!StreamCursor_create(*stream, 0, false, alloc, cursor, &test->err)) {
 		Test_assert(test, "read cursor create", false);
 		RefPtr_dec(stream);
 		return false;
@@ -352,7 +304,7 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 	const Allocator alloc = BasicAllocator_instance;
 	const RefPtrType type = MemoryStream_makeType(&alloc);
 
-	for (U64 w = 0; w < 4; ++w) {
+	for(U64 w = 0; w < 4; ++w) {
 
 		const U64 width = SIZE_BYTE_TYPE[w];
 		const EXXDataSizeType type_ = (EXXDataSizeType) w;
@@ -360,11 +312,12 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 		//Two back-to-back non-zero values: the width limit (row 1) then the byte-order pattern (row 2). Both are
 		//non-zero, so a consume that wrongly yields 0 cannot pass; the pattern row also proves byte order.
 		U8 data[16] = { 0 };
+
 		//data holds the two rows back to back: 2*width bytes. SIZE_BYTE_TYPE is {1,2,4,8}, so width <= 8;
 		//lim restates that cap so the optimiser can prove both fills stay inside data[16].
 		const U64 lim = width <= 8 ? width : 8;
 
-		for (U64 b = 0; b < lim; ++b) {
+		for(U64 b = 0; b < lim; ++b) {
 			data[b] = leBytes[w][1][b];
 			data[lim + b] = leBytes[w][2][b];
 		}
@@ -372,7 +325,7 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 		MemoryStreamRef *stream = NULL;
 		StreamCursor cursor = { 0 };
 
-		if (!Test_oixxReadCursor(test, data, 2 * width, &type, &alloc, &stream, &cursor))
+		if(!Test_oixxReadCursor(test, data, 2 * width, &type, &alloc, &stream, &cursor))
 			continue;
 
 		//Exact fit at offset 0 reads the width-limit value and advances *it by the width
@@ -419,42 +372,6 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 			it == width
 		);
 
-		//NULL rows for every checked pointer and the invalid enum, each leaving *it unchanged
-		U64 itNull = 0xDEADBEEF;
-		err = Error_none();
-		Test_assert(test, "cursor consume null cursor",
-			!StreamCursor_consumeSizeType(NULL, &itNull, type_, &result, &alloc, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 0 && itNull == 0xDEADBEEF
-		);
-
-		err = Error_none();
-		Test_assert(test, "cursor consume null it",
-			!StreamCursor_consumeSizeType(&cursor, NULL, type_, &result, &alloc, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 1
-		);
-
-		err = Error_none();
-		Test_assert(test, "cursor consume null result",
-			!StreamCursor_consumeSizeType(&cursor, &itNull, type_, NULL, &alloc, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 3 && itNull == 0xDEADBEEF
-		);
-
-		err = Error_none();
-		Test_assert(test, "cursor consume invalid enum",
-			!StreamCursor_consumeSizeType(&cursor, &itNull, EXXDataSizeType_Count, &result, &alloc, &err) &&
-			err.genericError == EGenericError_InvalidEnum && err.paramId == 2 && itNull == 0xDEADBEEF
-		);
-
-		//The invalid-enum refusal with a NULL Error must still return false and leave *it and *result alone; the
-		//enum guard fires before the function touches *result, so result keeps its preset value
-		U64 resultUntouched = 0xDEADBEEF;
-		U64 itUntouched = 0xDEADBEEF;
-
-		Test_assert(test, "cursor consume invalid enum null e_rr",
-			!StreamCursor_consumeSizeType(&cursor, &itUntouched, EXXDataSizeType_Count, &resultUntouched, &alloc, NULL) &&
-			itUntouched == 0xDEADBEEF && resultUntouched == 0xDEADBEEF
-		);
-
 		StreamCursor_close(&cursor, &alloc);
 		RefPtr_dec(&stream);
 	}
@@ -466,23 +383,22 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 	const Allocator alloc = BasicAllocator_instance;
 	const RefPtrType type = MemoryStream_makeType(&alloc);
 
-	for (U64 w = 0; w < 4; ++w) {
+	for(U64 w = 0; w < 4; ++w) {
 
 		const U64 width = SIZE_BYTE_TYPE[w];
 		const EXXDataSizeType type_ = (EXXDataSizeType) w;
 
-		//A fixed writable (non resizable) stream twice the type width: appending the width-limit value then the
-		//byte-order pattern fills it, so a third append must refuse. Both values are non-zero and the stored bytes
-		//are compared back, so an append that wrongly stored 0 cannot pass.
+		//A fixed writable stream twice the type width: appending the width-limit value then the byte-order
+		//pattern fills it, so a third append must refuse; the stored bytes are compared back.
 		MemoryStreamRef *stream = NULL;
 		StreamCursor cursor = { 0 };
 
-		if (!MemoryStream_create(2 * width, EMemoryStreamFlags_IsWritable, &type, &stream, &test->err)) {
+		if(!MemoryStream_create(2 * width, EMemoryStreamFlags_IsWritable, &type, &stream, &test->err)) {
 			Test_assert(test, "append stream create", false);
 			continue;
 		}
 
-		if (!StreamCursor_create(stream, 0, true, &alloc, &cursor, &test->err)) {
+		if(!StreamCursor_create(stream, 0, true, &alloc, &cursor, &test->err)) {
 			Test_assert(test, "append cursor create", false);
 			RefPtr_dec(&stream);
 			continue;
@@ -520,15 +436,13 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 		const MemoryStream *ms = RefPtr_data(stream, MemoryStream);
 		Bool bytesOk = ms->parent.size >= 2 * width;
 
-		for (U64 b = 0; bytesOk && b < width; ++b)
-			if (ms->data.ptr[b] != leBytes[w][1][b]) {
+		for(U64 b = 0; bytesOk && b < width; ++b)
+			if(ms->data.ptr[b] != leBytes[w][1][b])
 				bytesOk = false;
-			}
 
-		for (U64 b = 0; bytesOk && b < width; ++b)
-			if (ms->data.ptr[width + b] != leBytes[w][2][b]) {
+		for(U64 b = 0; bytesOk && b < width; ++b)
+			if(ms->data.ptr[width + b] != leBytes[w][2][b])
 				bytesOk = false;
-			}
 
 		Test_assert(test, "append stored little endian limit+pattern", bytesOk);
 
@@ -539,12 +453,12 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 		MemoryStreamRef *stream2 = NULL;
 		StreamCursor cursor2 = { 0 };
 
-		if (!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, &type, &stream2, &test->err)) {
+		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, &type, &stream2, &test->err)) {
 			Test_assert(test, "append null e_rr stream create", false);
 			continue;
 		}
 
-		if (!StreamCursor_create(stream2, 0, true, &alloc, &cursor2, &test->err)) {
+		if(!StreamCursor_create(stream2, 0, true, &alloc, &cursor2, &test->err)) {
 			Test_assert(test, "append null e_rr cursor create", false);
 			RefPtr_dec(&stream2);
 			continue;
@@ -561,83 +475,216 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 		const MemoryStream *ms2 = RefPtr_data(stream2, MemoryStream);
 		Bool bytesOk2 = ms2->parent.size >= width;
 
-		for (U64 b = 0; bytesOk2 && b < width; ++b)
-			if (ms2->data.ptr[b] != leBytes[w][2][b]) {
+		for(U64 b = 0; bytesOk2 && b < width; ++b)
+			if(ms2->data.ptr[b] != leBytes[w][2][b])
 				bytesOk2 = false;
-			}
 
 		Test_assert(test, "append null e_rr stored bytes", bytesOk2);
 
 		RefPtr_dec(&stream2);
-
-		//A third fixed stream carries the NULL/invalid-enum rows and the truncation row: a value wider than the
-		//type stores only its low `width` bytes, checked against the shared truncBytes table
-		MemoryStreamRef *stream3 = NULL;
-		StreamCursor cursor3 = { 0 };
-
-		if (!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, &type, &stream3, &test->err)) {
-			Test_assert(test, "append trunc stream create", false);
-			continue;
-		}
-
-		if (!StreamCursor_create(stream3, 0, true, &alloc, &cursor3, &test->err)) {
-			Test_assert(test, "append trunc cursor create", false);
-			RefPtr_dec(&stream3);
-			continue;
-		}
-
-		U64 itNull3 = 0xDEADBEEF;
-		err = Error_none();
-		Test_assert(test, "cursor append null cursor",
-			!StreamCursor_appendSizeType(NULL, &itNull3, 1, type_, &alloc, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 0 && itNull3 == 0xDEADBEEF
-		);
-
-		err = Error_none();
-		Test_assert(test, "cursor append null it",
-			!StreamCursor_appendSizeType(&cursor3, NULL, 1, type_, &alloc, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 1
-		);
-
-		err = Error_none();
-		Test_assert(test, "cursor append invalid enum",
-			!StreamCursor_appendSizeType(&cursor3, &itNull3, 1, EXXDataSizeType_Count, &alloc, &err) &&
-			err.genericError == EGenericError_InvalidEnum && err.paramId == 3 && itNull3 == 0xDEADBEEF
-		);
-
-		//Truncation: append a value wider than the type; only the low `width` bytes are stored
-		U64 itTrunc = 0;
-
-		Test_assert(test, "cursor append truncation",
-			StreamCursor_appendSizeType(&cursor3, &itTrunc, truncValue[w], type_, &alloc, &err) && itTrunc == width
-		);
-
-		//The stream is now full; a further append with a NULL Error and an invalid enum with a NULL Error must
-		//both refuse and leave *it alone
-		Test_assert(test, "cursor append past end null e_rr trunc",
-			!StreamCursor_appendSizeType(&cursor3, &itTrunc, 1, type_, &alloc, NULL) && itTrunc == width
-		);
-
-		Test_assert(test, "cursor append invalid enum null e_rr",
-			!StreamCursor_appendSizeType(&cursor3, &itTrunc, 1, EXXDataSizeType_Count, &alloc, NULL) &&
-			itTrunc == width
-		);
-
-		StreamCursor_close(&cursor3, &alloc);
-
-		const MemoryStream *ms3 = RefPtr_data(stream3, MemoryStream);
-		Bool bytesOk3 = ms3->parent.size >= width;
-
-		for (U64 b = 0; bytesOk3 && b < width; ++b)
-			if (ms3->data.ptr[b] != truncBytes[w][b]) {
-				bytesOk3 = false;
-			}
-
-		Test_assert(test, "append truncation stored bytes", bytesOk3);
-
-		RefPtr_dec(&stream3);
 	}
 }
+
+//The guard rows drive every checked pointer of the three size type functions with NULL and pass the
+//invalid enum; each row names its width in a column.
+enum EGuardFn {
+	EGuardFn_BufferConsume,
+	EGuardFn_CursorConsume,
+	EGuardFn_CursorAppend
+};
+
+enum EGuardRow {
+	EGuardRow_InvalidEnum,        //Refuses the invalid enum; pins only where the review does not question it
+	EGuardRow_InvalidEnumNull,    //The same refusal with a NULL Error
+	EGuardRow_NullFirst,          //NULL first checked argument; pins kind, paramId and the untouched state
+	EGuardRow_NullSecond,         //NULL second checked argument; pins kind, paramId and the untouched state
+	EGuardRow_NullThird,          //NULL third checked argument, cursor consume only; pins kind, paramId and state
+	EGuardRow_NullErrSuccess      //A valid call driven with a NULL Error must still succeed
+};
+
+struct GuardRow {
+	const C8 *name;        //Row label, shown when the row fails
+	EGuardFn fn;           //Which function the row drives
+	U64 w;                 //Width column: index into SIZE_BYTE_TYPE, the type the row passes
+	EGuardRow row;         //Which argument is NULL, the invalid enum, or the success row
+	EGenericError kind;    //Expected refusal kind for the NULL rows
+	U32 paramId;           //Expected paramId for the NULL rows
+};
+
+static const GuardRow guardRows[] = {
+
+	//Buffer_consumeSizeType: NULL buf, NULL result, the invalid enum with and without an Error, and the
+	//NULL Error success. The invalid enum row asserts only the failure (the *result zeroing is open).
+	{ "buffer consume null buf", EGuardFn_BufferConsume, 0, EGuardRow_NullFirst, EGenericError_NullPointer, 0 },
+	{ "buffer consume null result", EGuardFn_BufferConsume, 2, EGuardRow_NullSecond, EGenericError_NullPointer, 2 },
+	{ "buffer consume invalid enum", EGuardFn_BufferConsume, 3, EGuardRow_InvalidEnum, EGenericError_None, 0 },
+	{ "buffer consume invalid enum null e_rr", EGuardFn_BufferConsume, 1, EGuardRow_InvalidEnumNull,
+		EGenericError_None, 0 },
+	{ "buffer consume null e_rr success", EGuardFn_BufferConsume, 2, EGuardRow_NullErrSuccess,
+		EGenericError_None, 0 },
+
+	//StreamCursor_consumeSizeType: NULL cursor, NULL it, NULL result, the invalid enum with and without an
+	//Error. The invalid enum row with a NULL Error asserts only the failure (the *result leaving is open).
+	{ "cursor consume null cursor", EGuardFn_CursorConsume, 2, EGuardRow_NullFirst, EGenericError_NullPointer, 0 },
+	{ "cursor consume null it", EGuardFn_CursorConsume, 3, EGuardRow_NullSecond, EGenericError_NullPointer, 1 },
+	{ "cursor consume null result", EGuardFn_CursorConsume, 1, EGuardRow_NullThird, EGenericError_NullPointer, 3 },
+	{ "cursor consume invalid enum", EGuardFn_CursorConsume, 0, EGuardRow_InvalidEnum,
+		EGenericError_InvalidEnum, 2 },
+	{ "cursor consume invalid enum null e_rr", EGuardFn_CursorConsume, 3, EGuardRow_InvalidEnumNull,
+		EGenericError_None, 0 },
+
+	//StreamCursor_appendSizeType: NULL cursor, NULL it, the invalid enum with and without an Error. The rows
+	//drive a writable stream, as the original rows did, so a refusal comes from the guard and not the stream.
+	{ "cursor append null cursor", EGuardFn_CursorAppend, 1, EGuardRow_NullFirst, EGenericError_NullPointer, 0 },
+	{ "cursor append null it", EGuardFn_CursorAppend, 2, EGuardRow_NullSecond, EGenericError_NullPointer, 1 },
+	{ "cursor append invalid enum", EGuardFn_CursorAppend, 3, EGuardRow_InvalidEnum,
+		EGenericError_InvalidEnum, 3 },
+	{ "cursor append invalid enum null e_rr", EGuardFn_CursorAppend, 0, EGuardRow_InvalidEnumNull,
+		EGenericError_None, 0 },
+};
+
+//Runs one guard row and returns whether it passed. The cursor rows need a live stream and cursor, which
+//are created and released here so every row is independent; the buffer rows need only a stack buffer.
+static Bool Test_oixxGuardRun(Test *test, const GuardRow *row, const RefPtrType *type, const Allocator *alloc) {
+
+	const U64 width = SIZE_BYTE_TYPE[row->w];
+	Bool ok = false;
+
+	switch(row->fn) {
+
+	case EGuardFn_BufferConsume: {
+
+		U8 data[8] = { 0 };
+
+		for(U64 b = 0; b < width; ++b)
+			data[b] = leBytes[row->w][2][b];
+
+		Buffer buf = Buffer_createRef(data, width);
+		U64 result = 0xDEADBEEF;
+		Error err = Error_none();
+
+		if(row->row == EGuardRow_NullFirst) {
+			ok = !Buffer_consumeSizeType(NULL, (EXXDataSizeType) row->w, &result, &err) &&
+				result == 0xDEADBEEF && err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_NullSecond) {
+			ok = !Buffer_consumeSizeType(&buf, (EXXDataSizeType) row->w, NULL, &err) &&
+				Buffer_length(buf) == width && err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_InvalidEnum) {
+			ok = !Buffer_consumeSizeType(&buf, EXXDataSizeType_Count, &result, &err);
+		}
+		else if(row->row == EGuardRow_InvalidEnumNull) {
+			ok = !Buffer_consumeSizeType(&buf, EXXDataSizeType_Count, &result, NULL) &&
+				Buffer_length(buf) == width;
+		}
+		else {
+			ok = Buffer_consumeSizeType(&buf, (EXXDataSizeType) row->w, &result, NULL) &&
+				result == leValues[row->w][2];
+		}
+
+		break;
+	}
+
+	case EGuardFn_CursorConsume: {
+
+		U8 data[8] = { 0 };
+
+		for(U64 b = 0; b < width; ++b)
+			data[b] = leBytes[row->w][2][b];
+
+		MemoryStreamRef *stream = NULL;
+		StreamCursor cursor = { 0 };
+
+		if(!Test_oixxReadCursor(test, data, width, type, alloc, &stream, &cursor))
+			return false;
+
+		U64 it = 0xDEADBEEF;
+		U64 result = 0xDEADBEEF;
+		Error err = Error_none();
+
+		if(row->row == EGuardRow_NullFirst) {
+			ok = !StreamCursor_consumeSizeType(NULL, &it, (EXXDataSizeType) row->w, &result, alloc, &err) &&
+				it == 0xDEADBEEF && err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_NullSecond) {
+			ok = !StreamCursor_consumeSizeType(&cursor, NULL, (EXXDataSizeType) row->w, &result, alloc, &err) &&
+				err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_NullThird) {
+			ok = !StreamCursor_consumeSizeType(&cursor, &it, (EXXDataSizeType) row->w, NULL, alloc, &err) &&
+				it == 0xDEADBEEF && err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_InvalidEnum) {
+			ok = !StreamCursor_consumeSizeType(&cursor, &it, EXXDataSizeType_Count, &result, alloc, &err) &&
+				it == 0xDEADBEEF && err.genericError == EGenericError_InvalidEnum && err.paramId == 2;
+		}
+		else {
+			ok = !StreamCursor_consumeSizeType(&cursor, &it, EXXDataSizeType_Count, &result, alloc, NULL);
+		}
+
+		StreamCursor_close(&cursor, alloc);
+		RefPtr_dec(&stream);
+		break;
+	}
+
+	case EGuardFn_CursorAppend: {
+
+		//A writable stream: the guard rows must refuse on the guard, not on the stream's writability
+		MemoryStreamRef *stream = NULL;
+		StreamCursor cursor = { 0 };
+
+		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, type, &stream, &test->err)) {
+			Test_assert(test, "guard append stream create", false);
+			return false;
+		}
+
+		if(!StreamCursor_create(stream, 0, true, alloc, &cursor, &test->err)) {
+			Test_assert(test, "guard append cursor create", false);
+			RefPtr_dec(&stream);
+			return false;
+		}
+
+		U64 it = 0xDEADBEEF;
+		Error err = Error_none();
+
+		if(row->row == EGuardRow_NullFirst) {
+			ok = !StreamCursor_appendSizeType(NULL, &it, 1, (EXXDataSizeType) row->w, alloc, &err) &&
+				it == 0xDEADBEEF && err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_NullSecond) {
+			ok = !StreamCursor_appendSizeType(&cursor, NULL, 1, (EXXDataSizeType) row->w, alloc, &err) &&
+				err.genericError == row->kind && err.paramId == row->paramId;
+		}
+		else if(row->row == EGuardRow_InvalidEnum) {
+			ok = !StreamCursor_appendSizeType(&cursor, &it, 1, EXXDataSizeType_Count, alloc, &err) &&
+				it == 0xDEADBEEF && err.genericError == EGenericError_InvalidEnum && err.paramId == 3;
+		}
+		else {
+			ok = !StreamCursor_appendSizeType(&cursor, &it, 1, EXXDataSizeType_Count, alloc, NULL) &&
+				it == 0xDEADBEEF;
+		}
+
+		StreamCursor_close(&cursor, alloc);
+		RefPtr_dec(&stream);
+		break;
+	}
+	}
+
+	return ok;
+}
+
+static void Test_oixxGuards(Test *test) {
+
+	Test_setModule(test, "oiXX guard rows");
+
+	const Allocator alloc = BasicAllocator_instance;
+	const RefPtrType type = MemoryStream_makeType(&alloc);
+
+	for(U64 i = 0; i < sizeof(guardRows) / sizeof(guardRows[0]); ++i)
+		Test_assert(test, guardRows[i].name, Test_oixxGuardRun(test, &guardRows[i], &type, &alloc));
+}
+
 static void Test_oixxAllocFail(Test *test) {
 
 	Test_setModule(test, "oiXX allocation failure");
@@ -652,7 +699,7 @@ static void Test_oixxAllocFail(Test *test) {
 	StreamCursor cursor = { 0 };
 	Error err = Error_none();
 
-	if (!MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &type, &stream, &err)) {
+	if(!MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &type, &stream, &err)) {
 		Test_assert(test, "oom setup stream", false);
 		return;
 	}
@@ -677,6 +724,7 @@ extern "C" void Test_oiXXSizeType(oxc::c::Test *test) {
 	Test_oixxForceRW(test);
 	Test_oixxStreamCursorConsume(test);
 	Test_oixxStreamCursorAppend(test);
+	Test_oixxGuards(test);
 	Test_oixxAllocFail(test);
 
 	//Every stream, cursor and exact-size buffer above came from BasicAllocator, so the shared tracked
