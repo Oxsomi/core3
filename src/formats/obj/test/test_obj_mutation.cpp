@@ -71,6 +71,13 @@ using namespace oxc::c;
 //within a few dozen bytes of the file's own arrays instead of pages past them.
 #define OBJ_MUT_SAFE_SLACK 9
 
+//The vacuity floor: the least number of accepted mutated inputs every seed must hand Obj_read. Measured on
+//a healthy run (8 seeds x 1500 iterations) the per-seed accepted counts are 409 to 1121, so the floor sits
+//at about half the lowest; a healthy run clears it with room and a reader that refuses everything fails all
+//eight floor asserts.
+
+#define OBJ_MUT_ACCEPT_FLOOR 200
+
 typedef struct ObjMutSeed {
 
 	const C8 *name;
@@ -81,13 +88,16 @@ typedef struct ObjMutSeed {
 //One counter per invariant the corpus checks, so a failing run reports which invariant broke and how
 //often instead of printing an assert per iteration. withheld counts the inputs the safety gate kept from
 //the reader, firstFailSeen latches the first invariant failure so its seed, iteration and rand are
-//printed once.
+//printed once, seedAccepted counts per seed how many mutated inputs Obj_read accepted (the vacuity floor
+//the post loop asserts read), and workFails counts the seeds whose mutation work buffer could not be made.
 
 typedef struct ObjMutCounts {
 
 	U64 readRuns, readOk;
 	U64 withheld;
 	U64 exactFails, oracleFails, vcountFails, indicesFails, posLenFails, nanFails;
+	U64 workFails;
+	U64 seedAccepted[8];
 	Bool firstFailSeen;
 
 } ObjMutCounts;
@@ -196,6 +206,32 @@ static const C8 *const specCornerObj =
 	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
 	"vn 0 0 1\n"
 	"f 1//1 2//1 3//1\n";
+
+//Fixed refusal rows, not mutations: a valid three position file whose single face names one index the reader
+//must refuse, so the safety gate can never withhold them and a truncating index parser is caught here rather
+//than hidden. The first four name a position index too large, too large for the signed parse, an overflow of
+//the unsigned range, or a negative that counts back past the start; the last names a uv the file never
+//declared. Each must come back refused.
+
+static const C8 *const hugeIndexObj =
+	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+	"f 1 2 99999999999\n";
+
+static const C8 *const truncIndexObj =
+	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+	"f 1 2 4294967297\n";
+
+static const C8 *const overflowIndexObj =
+	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+	"f 1 2 18446744073709551616\n";
+
+static const C8 *const negTruncIndexObj =
+	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+	"f 1 2 -4294967297\n";
+
+static const C8 *const undeclaredListIndexObj =
+	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+	"f 1/1 2/2 3/3\n";
 
 static U64 Test_objMutRand(U64 *state) {
 
@@ -582,8 +618,8 @@ static Bool Test_objMutScanOracle(const C8 *bytes, U64 len, U64 *cornerTokens, B
 	return resolves;
 }//Counts one invariant failure and bumps that invariant's counter. The first failure of any kind prints the
 //seed, the iteration and the rand value, so a red run still names the exact input that produced it; every
-//later failure only bumps the counter the post loop assert reports, which keeps the suite out of the
-//thousands of asserts the owner rejected.
+//later failure only bumps the counter the post loop assert reports, which keeps the run to one assert per
+//invariant however often an input breaks it.
 
 static void Test_objMutFail(
 	Test *t, ObjMutCounts *counts, U64 *field, const C8 *which, const C8 *seedName, U64 iter, U64 rand
@@ -605,6 +641,29 @@ static void Test_objMutFail(
 
 		CharString_free(&line, t->alloc);
 	}
+}
+
+//Reads one unmutated seed and asserts the reader takes it: the vacuity half of the fixed rows, so a corpus
+//whose own inputs the reader no longer accepts fails here rather than only on the per-seed floors.
+
+static void Test_objMutReadSeedOk(Test *t, const C8 *bytes, const C8 *name) {
+
+	const U64 len = CharString_calcStrLen(bytes, U64_MAX);
+	Error err = Error_none();
+	MeshResult r = Test_meshRead(t, Obj_read, bytes, len, EMeshFlags_None, true, false, &err);
+	Test_assert(t, name, r.ok);
+	MeshResult_free(t, &r);
+}
+
+//Reads one fixed refusal row and asserts the reader refuses it: the index the row names is one a healthy
+//reader turns down, and one a truncating or ungated parser would wrongly accept.
+
+static void Test_objMutReadRowRefused(Test *t, const C8 *bytes, const C8 *name) {
+
+	const U64 len = CharString_calcStrLen(bytes, U64_MAX);
+	MeshResult r = Test_meshRead(t, Obj_read, bytes, len, EMeshFlags_None, true, false, NULL);
+	Test_assert(t, name, !r.ok);
+	MeshResult_free(t, &r);
 }
 
 extern "C" void Test_objMutation(oxc::c::Test *t) {
@@ -709,7 +768,11 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 			Buffer work = {};
 			const Bool workOk = Buffer_createUninitializedBytes(cap, t->alloc, &work, &t->err);
 
-			if(!Test_assert(t, "work", workOk && Buffer_length(work) == cap)) {
+			//The work buffer is infrastructure, not an invariant: a seed whose buffer cannot be made is
+			//counted and skipped, and the post loop assert reports the count instead of a per-seed one.
+
+			if(!(workOk && Buffer_length(work) == cap)) {
+				++counts.workFails;
 				Buffer_free(&work, t->alloc);
 				continue;
 			}
@@ -801,17 +864,20 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 			}
 
 			//Per seed: how many of this seed's mutated inputs Obj_read accepted, how many the safety gate
-			//withheld, which also shows whether a hand written seed is one the reader takes at all.
+			//withheld, which also shows whether a hand written seed is one the reader takes at all. The
+			//accepted count is what the post loop floor asserts read; the line is a log, so a failed
+			//append only drops the line and never fails the run.
+
+			counts.seedAccepted[s] = counts.readOk - seedReadBefore;
 
 			CharString seedLine = CharString_createNull();
 
-			if(Test_assert(t, "seedLine", CharString_appendFormat(t->alloc, &seedLine, NULL,
+			if(CharString_appendFormat(t->alloc, &seedLine, NULL,
 				"seed %s: %llu of %llu reads true, %llu withheld", seeds[s].name,
-				(unsigned long long) (counts.readOk - seedReadBefore), (unsigned long long) OBJ_MUT_ITERATIONS,
+				(unsigned long long) counts.seedAccepted[s], (unsigned long long) OBJ_MUT_ITERATIONS,
 				(unsigned long long) withheldThisSeed
-			))) {
+			))
 				Test_print(t, seedLine.ptr);
-			}
 
 			CharString_free(&seedLine, t->alloc);
 
@@ -828,15 +894,32 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		Test_assert(t, "objMutIndices", counts.indicesFails == 0);
 		Test_assert(t, "objMutPosLen", counts.posLenFails == 0);
 		Test_assert(t, "objMutNaN", counts.nanFails == 0);
+		Test_assert(t, "objMutWork", counts.workFails == 0);
 
-		//The runs and the true/false count, which is what the corpus reports.
+		//The vacuity floors: every seed must hand Obj_read at least OBJ_MUT_ACCEPT_FLOOR accepted mutated
+		//inputs, so a reader that refuses everything - including one a mutant has turned into refusing
+		//everything - fails here instead of keeping the suite green on zero accepted reads. The measured
+		//accepted counts per seed (tri, triCorner, quad, quadCorner, fixtureA, fixtureB, specNegative,
+		//specCorner) are printed in the seed lines above; the floor sits at about half the lowest.
+
+		Test_assert(t, "objMutAcceptTri", counts.seedAccepted[0] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptTriCorner", counts.seedAccepted[1] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptQuad", counts.seedAccepted[2] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptQuadCorner", counts.seedAccepted[3] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptFixtureA", counts.seedAccepted[4] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptFixtureB", counts.seedAccepted[5] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptSpecNegative", counts.seedAccepted[6] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptSpecCorner", counts.seedAccepted[7] >= OBJ_MUT_ACCEPT_FLOOR);
+
+		//The runs and the true/false count, which is what the corpus reports. A failed append only drops
+		//the report line, so the summary is logged, not asserted.
 
 		CharString summary = CharString_createNull();
 
-		if(Test_assert(t, "summary", CharString_appendFormat(t->alloc, &summary, NULL,
+		if(CharString_appendFormat(t->alloc, &summary, NULL,
 			"OBJ mutation corpus: 8 seeds x %llu iterations, xorshift64 seed 0x%llx",
 			(unsigned long long) OBJ_MUT_ITERATIONS, (unsigned long long) OBJ_MUT_SEED
-		))) {
+		)) {
 
 			//OOM here would truncate the report, not corrupt anything, so the append rides unchecked.
 			CharString_appendFormat(t->alloc, &summary, NULL,
@@ -850,6 +933,25 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 
 		CharString_free(&summary, t->alloc);
 	}
+
+	//Every unmutated seed must read. The four writer seeds are read while their seed buffers are built
+	//(triSeed, triCornerSeed, quadSeed, quadCornerSeed), and the four hand written ones are read here, so a
+	//corpus whose own inputs the reader no longer takes fails on its seeds instead of only on the floors.
+
+	Test_objMutReadSeedOk(t, fixtureInterleavedObj, "objSeedFixtureInterleaved");
+	Test_objMutReadSeedOk(t, fixturePerFaceObj, "objSeedFixturePerFace");
+	Test_objMutReadSeedOk(t, specNegativeObj, "objSeedSpecNegative");
+	Test_objMutReadSeedOk(t, specCornerObj, "objSeedSpecCorner");
+
+	//The fixed refusal rows the safety gate cannot reach: each names one index Obj_read must turn down, so a
+	//parser that truncated a huge index into range, or let a negative or an undeclared list through, fails
+	//here even while the mutation corpus stays gated.
+
+	Test_objMutReadRowRefused(t, hugeIndexObj, "objRowRefuseHugeIndex");
+	Test_objMutReadRowRefused(t, truncIndexObj, "objRowRefuseTruncIndex");
+	Test_objMutReadRowRefused(t, overflowIndexObj, "objRowRefuseOverflowIndex");
+	Test_objMutReadRowRefused(t, negTruncIndexObj, "objRowRefuseNegTruncIndex");
+	Test_objMutReadRowRefused(t, undeclaredListIndexObj, "objRowRefuseUndeclaredListIndex");
 
 	Buffer_free(&seedTri, t->alloc);
 	Buffer_free(&seedTriCorner, t->alloc);

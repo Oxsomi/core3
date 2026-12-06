@@ -56,6 +56,15 @@ using namespace oxc::c;
 #define PLY_MUT_SEED 0x9E3779B97F4A7C15ULL
 #define PLY_MUT_ITERATIONS 1500
 
+//The vacuity floors: the least number of accepted mutated inputs the header and full readers must take on
+//every seed, and the least the range reader must take on each strided seed. Set to about half the lowest
+//measured count, so a healthy run clears them with room and a reader that refuses everything fails its floor
+//asserts. The probe reader reads one vertex past the declared count and must refuse every input, so it has
+//no acceptance floor; see the floor block for the measured numbers.
+
+#define PLY_MUT_ACCEPT_FLOOR 150
+#define PLY_MUT_RANGE_FLOOR 200
+
 typedef struct PlyMutSeed {
 
 	const C8 *name;
@@ -66,7 +75,10 @@ typedef struct PlyMutSeed {
 //The runs and the trues per reader, then the invariant failure counters. Every mutated input is checked
 //against the invariants below and each failure is counted here instead of printing an assert per iteration;
 //the loops then end in one assert per counter. firstFailSeen latches the first invariant failure so its seed,
-//iteration and rand are printed once, naming the exact input that produced it.
+//iteration and rand are printed once, naming the exact input that produced it. The seed arrays hold the
+//per-seed accepted counts and, for the two span readers, the per-seed run counts: the vacuity floors the post
+//loop asserts read, since a reader turned into refusing everything must fail here instead of going green.
+//workFails counts the seeds whose mutation work buffer could not be made.
 
 typedef struct PlyMutCounts {
 
@@ -75,6 +87,9 @@ typedef struct PlyMutCounts {
 	U64 probeRuns, probeOk;
 	U64 readRuns, readOk;
 	U64 exactFails, headerOffFails, vcountFails, posLenFails, nanFails, indexFails;
+	U64 workFails;
+	U64 seedHeaderOk[8], seedRangeOk[8], seedProbeOk[8], seedReadOk[8];
+	U64 seedRangeRuns[8], seedProbeRuns[8];
 	Bool firstFailSeen;
 
 } PlyMutCounts;
@@ -481,10 +496,9 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 			//Half the token replacements aim at a face line's number tokens, which is where the ASCII face
 			//index bound is the only thing standing between a mutated input and a face naming a vertex that
-			//doesn't exist. The aim coin and the scanner's own pick both ride the corpus rand, so the stream
-			//the bias shifts is the stream the handback's counts come from. A seed with no face line the
-			//scanner can follow falls back to the uniform pick over every token, the treatment every seed had
-			//before the bias.
+			//doesn't exist. The aim coin and the scanner's own pick both ride the corpus rand, so the bias
+			//shifts the rand stream deterministically and the corpus stays exactly reproducible. A seed with
+			//no face line the scanner can follow falls back to the uniform pick over every token.
 
 			const Bool aimFace = (Test_plyMutRand(rand) & 1) != 0;
 			const U64 faceStart = aimFace ? Test_plyMutFaceTokenStart(bytes, len, rand) : U64_MAX;
@@ -649,8 +663,8 @@ static Bool Test_plyMutReadRange(
 
 //Counts one invariant failure and bumps that invariant's counter. The first failure of any kind prints the
 //seed, the iteration and the rand value, so a red run still names the exact input that produced it; every
-//later failure only bumps the counter the post loop assert reports, which keeps the suite out of the
-//thousands of asserts the owner rejected.
+//later failure only bumps the counter the post loop assert reports, which keeps the run to one assert per
+//invariant however often an input breaks it.
 
 static void Test_plyMutFail(
 	Test *t, PlyMutCounts *counts, U64 *field, const C8 *which, const C8 *seedName, U64 iter, U64 rand
@@ -777,6 +791,18 @@ static void Test_plyMutRunOne(
 	MeshResult_free(t, &r);
 }
 
+//Reads one unmutated seed and asserts the reader takes it: the vacuity half of the corpus, so a corpus whose
+//own inputs the reader no longer accepts fails here rather than only on the per-seed floors. len is passed
+//because the binary seed carries NUL bytes and so has no string length to derive.
+
+static void Test_plyMutReadSeedOk(Test *t, const C8 *bytes, U64 len, const C8 *name) {
+
+	Error err = Error_none();
+	MeshResult r = Test_meshRead(t, Ply_read, bytes, len, EMeshFlags_None, true, false, &err);
+	Test_assert(t, name, r.ok);
+	MeshResult_free(t, &r);
+}
+
 extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 	Test_setModule(t, "PLY/mutation");
@@ -860,12 +886,20 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 			Buffer work = {};
 			const Bool workOk = Buffer_createUninitializedBytes(cap, t->alloc, &work, &t->err);
 
-			if(!Test_assert(t, "work", workOk && Buffer_length(work) == cap)) {
+			//The work buffer is infrastructure, not an invariant: a seed whose buffer cannot be made is
+			//counted and skipped, and the post loop assert reports the count instead of a per-seed one.
+
+			if(!(workOk && Buffer_length(work) == cap)) {
+				++counts.workFails;
 				Buffer_free(&work, t->alloc);
 				continue;
 			}
 
-			const U64 seedReadBefore = counts.readOk;
+			//The per-seed accepted counts are the diffs of the reader counters across this seed's loop, so
+			//the vacuity floors the post loop asserts read are taken per seed and per reader. The span readers
+			//only run on a seed whose header parsed with a stride, so their run counts are diffed too.
+			const U64 headerBefore = counts.headerOk, rangeBefore = counts.rangeOk, probeBefore = counts.probeOk;
+			const U64 readBefore = counts.readOk, rangeRunsBefore = counts.rangeRuns, probeRunsBefore = counts.probeRuns;
 
 			for(U64 i = 0; i < PLY_MUT_ITERATIONS; ++i) {
 
@@ -879,11 +913,11 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 				len = Test_plyMutApply(&randState, work.ptrNonConst, len, cap);
 
-				//Fix 2: every entry point reads an exact-length heap buffer, not the mutated copy's
-				//slack. A read past the input's end leaves the allocation and lands on whatever the heap
-				//holds next, which is the over-read the corpus exists to catch; work's cap stays the
-				//mutation's room to grow into. len 0 makes Buffer_createUninitializedBytes hand back a
-				//null buffer, the empty input every entry point already refuses.
+				//Every entry point reads an exact-length heap buffer, not the mutated copy's slack. A read
+				//past the input's end leaves the allocation and lands on whatever the heap holds next, which
+				//is the over-read the corpus exists to catch; work's cap stays the mutation's room to grow
+				//into. len 0 makes Buffer_createUninitializedBytes hand back a null buffer, the empty input
+				//every entry point already refuses.
 
 				Buffer exact = Buffer_createNull();
 				const Bool exactOk = Buffer_createUninitializedBytes(len, t->alloc, &exact, &t->err);
@@ -903,17 +937,29 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 				Buffer_free(&exact, t->alloc);
 			}
 
-			//Per seed: how many of this seed's mutated inputs Ply_read accepted, which also shows
-			//whether a hand written seed is one the reader takes at all.
+			//Per seed: how many of this seed's mutated inputs each reader accepted, which also shows whether
+			//a hand written seed is one the reader takes at all and whether the span readers ran on it. The
+			//accepted counts are what the post loop floor asserts read; the line is a log, so a failed append
+			//only drops the line and never fails the run.
+
+			counts.seedHeaderOk[s] = counts.headerOk - headerBefore;
+			counts.seedRangeOk[s] = counts.rangeOk - rangeBefore;
+			counts.seedProbeOk[s] = counts.probeOk - probeBefore;
+			counts.seedReadOk[s] = counts.readOk - readBefore;
+			counts.seedRangeRuns[s] = counts.rangeRuns - rangeRunsBefore;
+			counts.seedProbeRuns[s] = counts.probeRuns - probeRunsBefore;
 
 			CharString seedLine = CharString_createNull();
 
-			if(Test_assert(t, "seedLine", CharString_appendFormat(t->alloc, &seedLine, NULL,
-				"seed %s: %llu of %llu reads true", seeds[s].name,
-				(unsigned long long) (counts.readOk - seedReadBefore), (unsigned long long) PLY_MUT_ITERATIONS
-			))) {
+			if(CharString_appendFormat(t->alloc, &seedLine, NULL,
+				"seed %s: header %llu/%llu, range %llu/%llu, probe %llu/%llu, read %llu/%llu true",
+				seeds[s].name,
+				(unsigned long long) counts.seedHeaderOk[s], (unsigned long long) PLY_MUT_ITERATIONS,
+				(unsigned long long) counts.seedRangeOk[s], (unsigned long long) counts.seedRangeRuns[s],
+				(unsigned long long) counts.seedProbeOk[s], (unsigned long long) counts.seedProbeRuns[s],
+				(unsigned long long) counts.seedReadOk[s], (unsigned long long) PLY_MUT_ITERATIONS
+			))
 				Test_print(t, seedLine.ptr);
-			}
 
 			CharString_free(&seedLine, t->alloc);
 
@@ -930,15 +976,53 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 		Test_assert(t, "plyMutPosLen", counts.posLenFails == 0);
 		Test_assert(t, "plyMutNaN", counts.nanFails == 0);
 		Test_assert(t, "plyMutIndices", counts.indexFails == 0);
+		Test_assert(t, "plyMutWork", counts.workFails == 0);
 
-		//The runs and the true/false counts per reader, which is what the corpus reports.
+		//The vacuity floors. Every mutated input each reader accepted per seed is counted above; a reader
+		//turned into refusing everything drops its seed counts to zero and fails here instead of leaving the
+		//suite green on zero accepted reads. Measured on a healthy run (8 seeds x 1500 iterations): the header
+		//reader accepts 320 to 672 per seed and the full reader 312 to 465, so PLY_MUT_ACCEPT_FLOOR sits at
+		//about half the lowest of those. The range reader only runs on a seed whose header parsed with a
+		//stride - the four ASCII seeds report none - and accepts 457 to 567 of the strided seeds, so
+		//PLY_MUT_RANGE_FLOOR is about half that and is checked on the four strided seeds only. The probe
+		//reader asks for one vertex past the declared count and must refuse every input, so it has no
+		//acceptance floor; its floor is that it ran at all (plyMutProbeRan), and an accepted probe read
+		//would trip the vertex-count invariant above instead.
+
+		Test_assert(t, "plyMutAcceptHeaderAscii", counts.seedHeaderOk[0] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderLittle", counts.seedHeaderOk[1] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderBig", counts.seedHeaderOk[2] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderNuv", counts.seedHeaderOk[3] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderQuadList", counts.seedHeaderOk[4] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderHeaderOnly", counts.seedHeaderOk[5] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderSpecAscii", counts.seedHeaderOk[6] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderSpecBinary", counts.seedHeaderOk[7] >= PLY_MUT_ACCEPT_FLOOR);
+
+		Test_assert(t, "plyMutAcceptReadAscii", counts.seedReadOk[0] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadLittle", counts.seedReadOk[1] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadBig", counts.seedReadOk[2] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadNuv", counts.seedReadOk[3] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadQuadList", counts.seedReadOk[4] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadHeaderOnly", counts.seedReadOk[5] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadSpecAscii", counts.seedReadOk[6] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadSpecBinary", counts.seedReadOk[7] >= PLY_MUT_ACCEPT_FLOOR);
+
+		Test_assert(t, "plyMutRangeRan", counts.rangeRuns > 0);
+		Test_assert(t, "plyMutProbeRan", counts.probeRuns > 0);
+		Test_assert(t, "plyMutRangeAcceptLittle", counts.seedRangeOk[1] >= PLY_MUT_RANGE_FLOOR);
+		Test_assert(t, "plyMutRangeAcceptBig", counts.seedRangeOk[2] >= PLY_MUT_RANGE_FLOOR);
+		Test_assert(t, "plyMutRangeAcceptNuv", counts.seedRangeOk[3] >= PLY_MUT_RANGE_FLOOR);
+		Test_assert(t, "plyMutRangeAcceptSpecBinary", counts.seedRangeOk[7] >= PLY_MUT_RANGE_FLOOR);
+
+		//The runs and the true/false counts per reader, which is what the corpus reports. A failed append
+		//only drops the report line, so the summary is logged, not asserted.
 
 		CharString summary = CharString_createNull();
 
-		if(Test_assert(t, "summary", CharString_appendFormat(t->alloc, &summary, NULL,
+		if(CharString_appendFormat(t->alloc, &summary, NULL,
 			"PLY mutation corpus: 8 seeds x %llu iterations, xorshift64 seed 0x%llx",
 			(unsigned long long) PLY_MUT_ITERATIONS, (unsigned long long) PLY_MUT_SEED
-		))) {
+		)) {
 
 			//OOM here would truncate the report, not corrupt anything, so the appends ride unchecked.
 			CharString_appendFormat(t->alloc, &summary, NULL,
@@ -966,6 +1050,24 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 		CharString_free(&summary, t->alloc);
 	}
+
+	//Every unmutated seed must read. The four writer seeds are read while their seed buffers are built
+	//(triSeed, quadSeed), and the four hand written ones are read here, so a corpus whose own inputs the
+	//reader no longer takes fails on its seeds instead of only on the floors.
+
+	Test_plyMutReadSeedOk(
+		t, quadListPly, CharString_calcStrLen(quadListPly, U64_MAX), "plySeedQuadList"
+	);
+
+	Test_plyMutReadSeedOk(
+		t, headerOnlyPly, CharString_calcStrLen(headerOnlyPly, U64_MAX), "plySeedHeaderOnly"
+	);
+
+	Test_plyMutReadSeedOk(
+		t, specAsciiPly, CharString_calcStrLen(specAsciiPly, U64_MAX), "plySeedSpecAscii"
+	);
+
+	Test_plyMutReadSeedOk(t, specBinaryPly, (U64) (sizeof(specBinaryPly) - 1), "plySeedSpecBinary");
 
 	Buffer_free(&seedAscii, t->alloc);
 	Buffer_free(&seedLittle, t->alloc);

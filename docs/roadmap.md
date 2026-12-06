@@ -365,8 +365,11 @@ Roughly ordered by how often the gap bites.
 
 ## Testing
 
-- **Parser corpus / fuzzing** beyond oiCA/oiDL/oiSH/DDS: WAV, oiSP (sp_file.c, 1922 lines), oiPL, oiBC.
-  oiSP and oiPL have a single thin test file each.
+- **Parser corpus / fuzzing** beyond oiCA/oiDL/oiSH/DDS: PLY, OBJ, WAV, oiSP (sp_file.c, 1922 lines), oiPL, oiBC.
+  oiSP and oiPL have a single thin test file each. The PLY and OBJ mutation corpora cover the sequential readers
+  (Ply_read, Ply_readHeader, Ply_readRange, Obj_read); what is left there is Ply_readParallel, which has no corpus
+  row, two surviving PLY mutants (ply_read.c ~:1312 `<=`, ~:984 slow path) and a negative resolved face index that
+  the OBJ corpus's safety gate passes through ungated.
 - **Sanitizers and analysis:** a ThreadSanitizer job (JobQueue, SpinLock, atomics, the graphics locking contracts),
   a coverage report, static analysis (clang-tidy / MSVC /analyze). LeakSanitizer is off (detect_leaks=0), so paths
   that bypass Platform_instance->alloc (process/argv code in uprocess.c ~54,108, wplatform.c ~221) are unchecked.
