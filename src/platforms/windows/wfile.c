@@ -448,6 +448,68 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 	CloseHandle((HANDLE)ext);
 }
 
+Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!handle || !handle->ext || handle->ext == INVALID_HANDLE_VALUE)
+		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
+
+	//Syncing needs write access: FlushFileBuffers fails with ERROR_ACCESS_DENIED on a handle
+	//opened without GENERIC_WRITE. Nothing was written through a read handle, so syncing it is
+	//a no-op that reports success, matching the Linux allowance for fsync on a read-only fd.
+	if(!EFileHandle_isWrite(handle))
+		goto clean;
+
+	if(!FlushFileBuffers((HANDLE)handle->ext))
+		retError(clean, Error_platformError(0, GetLastError(), "FileHandle_flushPhysical() FlushFileBuffers failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr) {
+
+	(void) alloc;
+
+	Bool s_uccess = true;
+
+	//Backup semantics is the way to open a folder to sync it; FlushFileBuffers then flushes the
+	//folder's own entries, the durability step after a create, delete or rename inside it.
+	//Closed in clean: every jump to clean after the open must still release the handle.
+	HANDLE h = INVALID_HANDLE_VALUE;
+	wchar_t buf[WIN_PATH_MAX];
+
+	gotoIfError3(clean, CharString_toLongPath(buf, resolved, e_rr));
+
+	DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+	DWORD flags = FILE_ATTRIBUTE_NORMAL | (isFolder ? FILE_FLAG_BACKUP_SEMANTICS : 0);
+
+	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing. A target that refuses
+	//the write open (a read-only file) cannot have been dirtied here: no-op success, as for a
+	//read handle in FileHandle_flushPhysical. Missing paths still fail.
+	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
+
+	if(h == INVALID_HANDLE_VALUE) {
+
+		DWORD lastError = GetLastError();
+
+		if(lastError == ERROR_ACCESS_DENIED)
+			goto clean;
+
+		retError(clean, Error_platformError(0, lastError, "File_flushPhysical() couldn't open for sync"));
+	}
+
+	if(!FlushFileBuffers(h))
+		retError(clean, Error_platformError(1, GetLastError(), "File_flushPhysical() FlushFileBuffers failed"));
+
+clean:
+	if(h != INVALID_HANDLE_VALUE)
+		CloseHandle(h);
+
+	return s_uccess;
+}
+
 Bool File_foreachVirtual(
 	const CharString *loc,
 	FileCallback callback,

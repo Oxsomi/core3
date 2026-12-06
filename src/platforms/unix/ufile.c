@@ -438,6 +438,53 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 		close(fd);
 }
 
+Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!handle || (int) (intptr_t) handle->ext < 0)
+		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
+
+	int res;
+
+	//Full fsync (data and metadata). A signal can interrupt it; retry until the failure is real.
+	while((res = fsync((int) (intptr_t) handle->ext)) < 0 && errno == EINTR) { }
+
+	if(res < 0)
+		retError(clean, Error_stderr(0, "FileHandle_flushPhysical() fsync failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr) {
+
+	(void) alloc;
+
+	Bool s_uccess = true;
+
+	//A directory is synced by fsync on a read-only fd of it: that flushes the folder's own
+	//entries, the durability step after a create, delete or rename inside it.
+	int fd = open(resolved->ptr, O_RDONLY | O_CLOEXEC | (isFolder ? O_DIRECTORY : 0));
+
+	if(fd < 0)
+		retError(clean, Error_stderr(0, "File_flushPhysical() couldn't open for sync"));
+
+	int res;
+
+	//Full fsync (data and metadata); a signal can interrupt it, so retry until the failure is real.
+	while((res = fsync(fd)) < 0 && errno == EINTR) { }
+
+	if(res < 0)
+		retError(clean, Error_stderr(1, "File_flushPhysical() fsync failed"));
+
+clean:
+	if(fd >= 0)
+		close(fd);
+
+	return s_uccess;
+}
+
 Bool File_foreachVirtual(
 	const CharString *loc,
 	FileCallback callback,
