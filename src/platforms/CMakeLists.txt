@@ -89,6 +89,46 @@ if(EnableTests)
 	target_link_libraries(OxC3_platforms_interface_dylib_test PUBLIC OxC3_platforms)
 	set_target_properties(OxC3_platforms_interface_dylib_test PROPERTIES FOLDER Oxsomi/test/platforms)
 
+	# The extension modules Test_extension loads: one at the interface version the test accepts,
+	# one at a version no loader accepts. They describe themselves with data only and link
+	# nothing, so they build on every platform that builds the dummy library above.
+
+	add_library(OxC3_platforms_ext_good SHARED "test/extmod/ext_good.c" CMakeLists.txt)
+	target_include_directories(OxC3_platforms_ext_good PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
+	set_target_properties(OxC3_platforms_ext_good PROPERTIES FOLDER Oxsomi/test/platforms)
+
+	add_library(OxC3_platforms_ext_bad SHARED "test/extmod/ext_bad.c" CMakeLists.txt)
+	target_include_directories(OxC3_platforms_ext_bad PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
+	set_target_properties(OxC3_platforms_ext_bad PROPERTIES FOLDER Oxsomi/test/platforms)
+
+	# The extension test's load rows: the module file names and the load-vs-loadSystem choice live
+	# in a per-platform header under test/interface/<platform>/, named after the platform (the style
+	# checker bans duplicate filenames in the tree). CMake copies the current platform's header into
+	# the build directory under the one name the test includes, "extmod_platform.h", so the test
+	# itself holds no #if _PLATFORM_TYPE; CMAKE_CONFIGURE_DEPENDS reruns the configure when the
+	# platform header is edited, so the copy is never stale.
+	# The check is on the header FILE, not on the folder: a platform folder can hold other test
+	# data without this header, and configure_file would fail on a missing source. The generated
+	# folder is a test-only include path: it goes on the test targets (OxC3_plinttst below, the
+	# bundles through OXC3_extmodGenDir), never PUBLIC on OxC3_platforms, where it would leak into
+	# every consumer of the library.
+
+	set(_extmod_platform_header "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/${platform}/extmod_platform_${platform}.h")
+	set(_extmod_gen_dir "")
+
+	if(EXISTS "${_extmod_platform_header}")
+		set(_extmod_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/extmod_platform")
+		file(MAKE_DIRECTORY "${_extmod_gen_dir}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_extmod_platform_header}")
+		configure_file("${_extmod_platform_header}" "${_extmod_gen_dir}/extmod_platform.h" COPYONLY)
+	endif()
+
+	# The bundles live in other directories and see no local variable, so the folder crosses
+	# through the cache; empty where the platform has no header, and the bundles then add no
+	# include folder.
+
+	set(OXC3_extmodGenDir "${_extmod_gen_dir}" CACHE INTERNAL "Extension test's generated platform header folder, for the test targets only" FORCE)
+
 endif()
 
 if(EnableTests AND OxC3TestExecutables)
@@ -120,6 +160,20 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	target_link_libraries(OxC3_plinttst PUBLIC OxC3_platforms OxC3_types_test OxC3_platforms_interface_dylib_test)
+
+	# The extension test includes the generated extmod_platform.h by bare name; the folder is
+	# test-only, so it goes on this target and not on OxC3_platforms. Empty where the platform has
+	# no extension test header.
+
+	if(_extmod_gen_dir)
+		target_include_directories(OxC3_plinttst PRIVATE "${_extmod_gen_dir}")
+	endif()
+
+	# The extension modules are dlopened only, never linked: linking would put their
+	# OxcExtension_entry into plinttst's symbol table and dlsym would find it for any
+	# handle. A dependency edge is enough to build them before the run.
+
+	add_dependencies(OxC3_plinttst OxC3_platforms_ext_good OxC3_platforms_ext_bad)
 	set_target_properties(OxC3_plinttst PROPERTIES FOLDER Oxsomi/test/platforms)
 
 	add_virtual_files(
