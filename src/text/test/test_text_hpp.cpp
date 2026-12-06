@@ -21,19 +21,19 @@
 //text/test/test_text_hpp.cpp
 
 //Runs the text/*.hpp wrappers end to end: Font over the synthetic test font, Path + render of a
-//square, the Atlas cycle, and a move that leaves ownership with exactly one Font.
+// square, the Atlas cycle, and a move that leaves ownership with exactly one Font.
 
 #include "text/atlas.hpp"
 #include "text/raster.hpp"
 #include "text/truetype.hpp"
 
 //Buffer_createZeroBits/Buffer_free below come from buffer.h, which atlas.hpp reaches through
-//text/atlas.h; no separate buffer.hpp wrapper is needed.
+// text/atlas.h; no separate buffer.hpp wrapper is needed.
 
 #include <utility>
 
 //Keep the system headers the C headers below reach at global scope: MSVC rejects a stdio.h first
-//included inside a namespace (platforms/file.hpp documents the same discipline).
+// included inside a namespace (platforms/file.hpp documents the same discipline).
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -42,7 +42,7 @@
 #include <stdlib.h>
 
 //The C test framework carries an extern "C" guard; it is included inside oxc::c so its types are
-//the same declarations the wrappers see there (test_http_hpp.cpp does the same).
+// the same declarations the wrappers see there (test_http_hpp.cpp does the same).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"

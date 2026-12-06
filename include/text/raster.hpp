@@ -22,13 +22,13 @@
 //
 //C++ layer over the text rasterizer (text/raster.h); everything it exposes is here.
 //Path owns its segment list and frees it through the allocator it was created with; it moves
-//like any other owner.
+// like any other owner.
 
 #pragma once
 
 //Pre-include the system headers the C headers below reach, at global scope: a stdint.h/stddef.h
-//first seen inside a namespace is ill-formed on MSVC (platforms/file.hpp documents the same
-//discipline).
+// first seen inside a namespace is ill-formed on MSVC (platforms/file.hpp documents the same
+// discipline).
 
 #include <stdalign.h>
 #include <stdbool.h>

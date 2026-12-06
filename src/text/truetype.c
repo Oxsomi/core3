@@ -21,7 +21,7 @@
 //text/truetype.c
 
 //sfnt reading follows the OpenType layout tables: every byte comes through the cursor below, so
-//a truncated or lying table can only set the error flag, never read outside the buffer.
+// a truncated or lying table can only set the error flag, never read outside the buffer.
 
 #include "text/truetype.h"
 #include "types/base/error.h"
@@ -41,17 +41,15 @@
 #define TT_MAX_COMPOSITE_DEPTH 10
 
 //Simple-glyph decode caps, generous for real fonts and small enough to keep the decode on the
-//stack. A glyph bigger than this is rejected rather than heap-allocated.
+// stack. A glyph bigger than this is rejected rather than heap-allocated.
 #define TT_MAX_POINTS 4096
 #define TT_MAX_TOTAL_COMPONENTS 256
 #define TT_MAX_CONTOURS 256
 
 typedef struct TrueTypeCursor {
-
 	const U8 *ptr;
 	U64 remaining;
 	Bool ok;
-
 } TrueTypeCursor;
 
 static U8 Tt_u8(TrueTypeCursor *c) {
@@ -104,7 +102,7 @@ static U32 Tt_u32(TrueTypeCursor *c) {
 }
 
 //Finds one table record by tag in the offset table. Offset 0 cannot be a real table (the offset
-//table itself lives there), so 0 means missing. Only the TrueType flavor 0x00010000 is accepted;
+// table itself lives there), so 0 means missing. Only the TrueType flavor 0x00010000 is accepted;
 //CFF-flavored (OTTO) fonts are refused explicitly in TrueType_init before this is reached.
 static Bool Tt_findTable(const U8 *sfnt, U64 size, U32 tag, U32 *offset, U32 *length) {
 
@@ -180,8 +178,8 @@ Bool TrueType_init(TrueType *font, Buffer sfnt, Error *e_rr) {
 		retError(clean, Error_invalidParameter(1, 0, "TrueType_init()::sfnt is too small for an offset table"));
 
 	//CFF-flavored fonts carry the OTTO version and a CFF table instead of glyf; this reader only
-	//decodes glyf outlines, so refuse them here with their own error instead of failing later on
-	//a missing table.
+	// decodes glyf outlines, so refuse them here with their own error instead of failing later on
+	// a missing table.
 
 	TrueTypeCursor dir = { .ptr = (const U8 *) sfnt.ptr, .remaining = size, .ok = true };
 
@@ -321,7 +319,7 @@ void TrueType_done(TrueType *font) {
 }
 
 //Glyph ids past the last glyph (idDelta or idRangeOffset arithmetic wrapping around) map to
-//.notdef instead of wrapping into the glyph range.
+// .notdef instead of wrapping into the glyph range.
 
 static U16 Tt_boundedGid(const TrueType *font, U32 gid) {
 
@@ -569,9 +567,9 @@ Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_
 		));
 
 	//hmtx entries are (advance, lsb) pairs for the first numHMetrics glyphs. Glyphs past
-	//numHMetrics have no pair of their own: their advance repeats the last pair (see
-	//TrueType_advance) and their lsb comes from the lsb-only array that follows the pairs,
-	//two bytes per glyph at hmtxOffset + numHMetrics * 4 + (gid - numHMetrics) * 2.
+	// numHMetrics have no pair of their own: their advance repeats the last pair (see
+	// TrueType_advance) and their lsb comes from the lsb-only array that follows the pairs,
+	// two bytes per glyph at hmtxOffset + numHMetrics * 4 + (gid - numHMetrics) * 2.
 
 	const Bool pair = gid < font->numHMetrics;
 	const U64 at = pair ? (U64) gid * 4
@@ -636,12 +634,10 @@ clean:
 }
 
 //Transform state for composite glyphs: p' = (a x + c y + tx, b x + d y + ty) >> 14, matrix in
-//F2Dot14, translation in font units with 14 fractional bits.
+// F2Dot14, translation in font units with 14 fractional bits.
 typedef struct TrueTypeTransform {
-
 	I32 a, b, c, d;
 	I64 tx, ty;
-
 } TrueTypeTransform;
 
 static const TrueTypeTransform tt_identity = { .a = 1 << 14, .b = 0, .c = 0, .d = 1 << 14, .tx = 0, .ty = 0 };
@@ -679,7 +675,7 @@ static void Tt_emitPoint(RasterPath *path, const TrueTypeTransform *t, I32 x, I3
 }
 
 //Emits one contour of a simple glyph: on-curve points are corners, off-curve points are quadratic
-//control points, and two control points in a row get their implied on-curve midpoint.
+// control points, and two control points in a row get their implied on-curve midpoint.
 static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I32 *xs, const I32 *ys,
 	const U8 *flags, U32 count) {
 
@@ -687,7 +683,7 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 		return;
 
 	//Rotate the walk to start on an on-curve point when there is one; a contour of only control
-	//points (degenerate but legal) starts at the midpoint of its last and first points.
+	// points (degenerate but legal) starts at the midpoint of its last and first points.
 
 	U32 start = count;
 
@@ -719,7 +715,7 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 	for(U32 n = 1; n <= count; ++n) {
 
 		//With no on-curve point the walk starts at the midpoint of last and first and must then
-		//visit point 0 first, not last.
+		// visit point 0 first, not last.
 
 		const U32 idx = start == count ? n - 1 : (start + n) % count;
 		const Bool onCurve = (flags[idx] & 0x01) != 0;
@@ -907,7 +903,7 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 	}
 
 	//The spec stores each coordinate as the delta from the previous point; the contour emitter
-	//works on absolute coordinates.
+	// works on absolute coordinates.
 
 	for(U32 i = 1; i < numPoints; ++i) {
 
@@ -945,7 +941,7 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 	while(more && c.ok) {
 
 		//A component budget per outline call: depth alone does not bound the work, because a
-		//glyph listing hundreds of self/sibling references costs depth^N expansions.
+		// glyph listing hundreds of self/sibling references costs depth^N expansions.
 
 		if(*components >= TT_MAX_TOTAL_COMPONENTS) {
 
@@ -987,7 +983,7 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 		else {
 
 			//Point-based attachment is not supported: placing the component unshifted would draw
-			//a wrong glyph silently, so the outline fails instead.
+			// a wrong glyph silently, so the outline fails instead.
 
 			if(e_rr)
 				*e_rr = Error_invalidParameter(0, 21, "glyf::point-based component attachment unsupported");
@@ -1072,9 +1068,9 @@ Bool TrueType_outline(const TrueType *font, U16 gid, RasterPath *path, Error *e_
 	U64 components = 0;
 
 	//Decoding reports its own specific error (recursion depth, bounds, truncation, ...); only
-	//when it fails without setting one do we add the generic decoding failure on top. A failed
-	//outline is not rolled back: the path keeps whatever segments were decoded before the failure,
-	//so this returning false is the only signal that the path is incomplete and must not be used.
+	// when it fails without setting one do we add the generic decoding failure on top. A failed
+	// outline is not rolled back: the path keeps whatever segments were decoded before the failure,
+	// so this returning false is the only signal that the path is incomplete and must not be used.
 
 	Error err = Error_none();
 
@@ -1115,7 +1111,7 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 			return 0;
 
 		//Coverage: high byte is the format, low byte the flags (bit 0 horizontal, bit 4 cross
-		//stream). Only horizontal format 0 pairs are usable.
+		// stream). Only horizontal format 0 pairs are usable.
 
 		if((coverage >> 8) == 0 && (coverage & 0x01) && !(coverage & 0x10)) {
 

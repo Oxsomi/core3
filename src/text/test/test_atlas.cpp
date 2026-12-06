@@ -23,7 +23,7 @@
 //Tests for the CPU glyph atlas (text/atlas.h): shelf packing, the key -> placement set, page pixel writes, and the guards.
 
 //The atlas C++ layer manages its own namespaces, so it's included at global scope; plain C
-//test headers go inside oxc::c (test.h has an extern "C" guard).
+// test headers go inside oxc::c (test.h has an extern "C" guard).
 #include "text/atlas.hpp"
 #include "types/base/error.hpp"
 
@@ -55,7 +55,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 		Test_assert(t, "firstPos", page == 0 && rect.x == 0 && rect.y == 0 && rect.w == 10 && rect.h == 10);
 
 	//Slot 2: 20 x 15 reserves 22 x 17. 12 + 22 = 34 <= 64 stays on the first shelf at x = 12,
-	//the previous slot's 10 px plus 2 px padding.
+	// the previous slot's 10 px plus 2 px padding.
 
 	if(Test_assert(t, "second", GlyphAtlas_alloc(&atlas, 20, 15, &page, &rect, NULL)))
 		Test_assert(t, "secondPos", page == 0 && rect.x == 12 && rect.y == 0 && rect.w == 20 && rect.h == 15);
@@ -66,19 +66,19 @@ extern "C" void Test_atlasPacking(Test *t) {
 		Test_assert(t, "thirdPos", page == 0 && rect.x == 34 && rect.y == 0 && rect.w == 18 && rect.h == 8);
 
 	//Slot 4: 40 x 10 reserves 42 x 12; 54 + 42 = 96 > 64 leaves the first shelf, so the slot
-	//lands at (0, 17) on a new shelf of page 0.
+	// lands at (0, 17) on a new shelf of page 0.
 
 	if(Test_assert(t, "wrap", GlyphAtlas_alloc(&atlas, 40, 10, &page, &rect, NULL)))
 		Test_assert(t, "wrapPos", page == 0 && rect.x == 0 && rect.y == 17 && rect.w == 40 && rect.h == 10);
 
 	//Slot 5: 8 x 48 reserves 10 x 50; the current shelf needs 17 + 50 = 67 > 64 and a new shelf
-	//at y = 29 would need 29 + 50 = 79 > 64, so page 1 opens at (0, 0).
+	// at y = 29 would need 29 + 50 = 79 > 64, so page 1 opens at (0, 0).
 
 	if(Test_assert(t, "newPage", GlyphAtlas_alloc(&atlas, 8, 48, &page, &rect, NULL)))
 		Test_assert(t, "newPagePos", page == 1 && rect.x == 0 && rect.y == 0 && rect.w == 8 && rect.h == 48);
 
 	//Slot 6: 8 x 8 reserves 10 x 10; page 0's second shelf still has room (42 + 10 = 52 <= 64,
-	//17 + 10 = 27 <= 64), so the slot goes back to page 0 at (42, 17).
+	// 17 + 10 = 27 <= 64), so the slot goes back to page 0 at (42, 17).
 
 	if(Test_assert(t, "page0Shelf2", GlyphAtlas_alloc(&atlas, 8, 8, &page, &rect, NULL)))
 		Test_assert(t, "page0Shelf2Pos", page == 0 && rect.x == 42 && rect.y == 17 && rect.w == 8 && rect.h == 8);
@@ -99,7 +99,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	GlyphAtlas_done(&atlas);
 
 	//Second shelf page-full boundary: 30 x 30 reserves 32 x 32 at (0, 0); 62 x 30 reserves
-	//64 x 32, does not fit the first shelf (32 + 64 > 64) and exactly fills the second at (0, 32).
+	// 64 x 32, does not fit the first shelf (32 + 64 > 64) and exactly fills the second at (0, 32).
 	GlyphAtlas shelf2;
 
 	if(!Test_assert(t, "shelf2Init", GlyphAtlas_init(&shelf2, 64, 2, 1, t->alloc, NULL)))
@@ -114,7 +114,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	GlyphAtlas_done(&shelf2);
 
 	//Exact fit: a 62 x 62 slot reserves exactly 64 x 64 (62 + 2 padding) and succeeds at the
-	//origin; one pixel more in either direction is refused and the outputs keep their sentinels.
+	// origin; one pixel more in either direction is refused and the outputs keep their sentinels.
 
 	GlyphAtlas fit;
 
@@ -162,7 +162,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	GlyphAtlas_done(&fit);
 
 	//Padding is not range-checked at init; a padding that leaves no room is refused at alloc
-	//with the same slot error, so a huge padding can never pack a slot out of bounds.
+	// with the same slot error, so a huge padding can never pack a slot out of bounds.
 
 	GlyphAtlas pad;
 
@@ -179,7 +179,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	GlyphAtlas_done(&pad);
 
 	//Init guards: both pointers are required, the page size must be in [1, 16384] and the page
-	//count in [1, 0xFFFF]. Each bound gets its limit row and its limit + 1 row.
+	// count in [1, 0xFFFF]. Each bound gets its limit row and its limit + 1 row.
 
 	GlyphAtlas bad;
 
@@ -221,7 +221,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 }
 
 //Page reuse: a request that no page can take opens the next page but never marks earlier pages
-//dead; smaller slots still find room on page 0 afterwards.
+// dead; smaller slots still find room on page 0 afterwards.
 
 extern "C" void Test_atlasPageReuse(Test *t) {
 
@@ -241,13 +241,13 @@ extern "C" void Test_atlasPageReuse(Test *t) {
 		Test_assert(t, "tall1Pos", page == 0 && rect.x == 0 && rect.y == 0 && rect.w == 33 && rect.h == 60);
 
 	//tall2: the same reserve. Page 0's shelf is 35 px in and 35 + 35 = 70 > 64; a new shelf
-	//would start at 0 + 62 and 62 + 62 = 124 > 64. Page 1 opens and takes (0, 0).
+	// would start at 0 + 62 and 62 + 62 = 124 > 64. Page 1 opens and takes (0, 0).
 
 	if(Test_assert(t, "tall2", GlyphAtlas_alloc(&atlas, 33, 60, &page, &rect, NULL)))
 		Test_assert(t, "tall2Pos", page == 1 && rect.x == 0 && rect.y == 0 && rect.w == 33 && rect.h == 60);
 
 	//small: 5 x 5 reserves 7 x 7. Page 0 is not dead: its first shelf still has 64 - 35 = 29 px
-	//and the slot fits at (35, 0).
+	// and the slot fits at (35, 0).
 
 	if(Test_assert(t, "small", GlyphAtlas_alloc(&atlas, 5, 5, &page, &rect, NULL)))
 		Test_assert(t, "smallPos", page == 0 && rect.x == 35 && rect.y == 0 && rect.w == 5 && rect.h == 5);
@@ -261,7 +261,7 @@ extern "C" void Test_atlasPageReuse(Test *t) {
 }
 
 //The key -> placement set: miss, put, find round trip, update in place, a find that never
-//repicks or consumes space, deterministic and spread keys, the pageIndex guard and reset.
+// repicks or consumes space, deterministic and spread keys, the pageIndex guard and reset.
 
 extern "C" void Test_atlasEntries(Test *t) {
 
@@ -340,7 +340,7 @@ extern "C" void Test_atlasEntries(Test *t) {
 	);
 
 	//Reset frees every page and empties the set; the key is a miss afterwards and the atlas
-	//packs from scratch again.
+	// packs from scratch again.
 
 	GlyphAtlas_reset(&atlas);
 
@@ -373,7 +373,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 		return;
 
 	//Content: a 4 x 3 slot takes rows 0..2 of a 4 x 5 pitch-5 source, so pixel (row, x) holds
-	//5 * row + x + 1: the rows hold 1 2 3 4, 6 7 8 9 and 11 12 13 14.
+	// 5 * row + x + 1: the rows hold 1 2 3 4, 6 7 8 9 and 11 12 13 14.
 
 	U8 src[4 * 5];
 
@@ -392,7 +392,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 		Test_assert(t, "contentLands", content);
 
 		//Padding: a write only touches its own slot, so the padding column at x = 4 (rows 0..2)
-		//and the padding row at y = 3 (x = 0..5) stay zero.
+		// and the padding row at y = 3 (x = 0..5) stay zero.
 
 		Bool paddingZero = true;
 
@@ -467,7 +467,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 	}
 
 	//Short source: a 2 x 1 source into a 2 x 3 slot at (20, 20) dirtied with 0xFF; row y = 20
-	//holds 0x11 0x12 and the two missing rows are zero-filled.
+	// holds 0x11 0x12 and the two missing rows are zero-filled.
 
 	AtlasRect tall = { 20, 20, 2, 3 };
 	U8 dirty2x3[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -489,7 +489,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 }
 
 //Every checked pointer argument gets a NULL row: the call is refused with NullPointer and the
-//outputs keep their sentinels; the teardown paths take NULL silently.
+// outputs keep their sentinels; the teardown paths take NULL silently.
 
 extern "C" void Test_atlasNullguards(Test *t) {
 
@@ -630,7 +630,7 @@ extern "C" void Test_atlasAllocationFailure(Test *t) {
 		return;
 
 	//A page creation fails: the refusal comes from the buffer layer, no page is created and the
-	//atlas is unchanged.
+	// atlas is unchanged.
 
 	err = Error_none();
 	Bool pageRefused = !GlyphAtlas_alloc(&atlas, 8, 8, &page, &rect, &err);
@@ -670,7 +670,7 @@ extern "C" void Test_atlasAllocationFailure(Test *t) {
 	);
 
 	//The atlas holds its allocator by pointer; pointing it at the tracked one shows the failures
-	//left nothing half done: the same atlas now packs and caches.
+	// left nothing half done: the same atlas now packs and caches.
 
 	atlas.alloc = t->alloc;
 

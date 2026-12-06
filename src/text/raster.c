@@ -21,9 +21,9 @@
 //text/raster.c
 
 //Accumulation-buffer scan rasterizer with exact area coverage. Every coordinate is 16.16 fixed
-//point and every product fits in I64, so a path rasterizes to the exact same bytes on every
-//platform. The line walker is derived from the maths in this file (see Raster_walkLine); it does
-//not follow any other rasterizer's implementation.
+// point and every product fits in I64, so a path rasterizes to the exact same bytes on every
+// platform. The line walker is derived from the maths in this file (see Raster_walkLine); it does
+// not follow any other rasterizer's implementation.
 
 #include "types/container/list_impl.h"
 #include "text/raster.h"
@@ -129,7 +129,7 @@ void RasterPath_close(RasterPath *path) {
 }
 
 //Steps of the conic DDA: the smallest n with |a| / 2^(2n) <= RASTER_FLAT_DEV for both axes, where
-//a = p0 + p2 - 2*p1 bounds the deviation of the arc from its chord (max |a| / 4 at the midpoint).
+// a = p0 + p2 - 2*p1 bounds the deviation of the arc from its chord (max |a| / 4 at the midpoint).
 static U32 Raster_conicSteps(I64 ax, I64 ay) {
 
 	I64 dev = ax < 0 ? -ax : ax;
@@ -142,7 +142,7 @@ static U32 Raster_conicSteps(I64 ax, I64 ay) {
 		return 1;
 
 	//dev >> 2n <= RASTER_FLAT_DEV <=> dev < (RASTER_FLAT_DEV + 1) << 2n: the smallest n is the
-	//highest set bit of dev / (RASTER_FLAT_DEV + 1) halved, plus one: U64_bitScan(q) / 2 + 1.
+	// highest set bit of dev / (RASTER_FLAT_DEV + 1) halved, plus one: U64_bitScan(q) / 2 + 1.
 	const U32 n = U64_bitScan((U64) dev / (RASTER_FLAT_DEV + 1)) / 2 + 1;
 
 	return (U32) 1 << n;
@@ -153,7 +153,7 @@ Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRast
 
 	//P(t) = P0 + 2*B*t + A*t^2 with A = P0 + P2 - 2*P1 and B = P1 - P0. Stepping by h = 1/steps:
 	//P += Q; Q += R with R = 2*A*h^2 and Q0 = 2*B*h + A*h^2. Scaled by 2^32 so every step is exact
-	//integer arithmetic; the emitted points are the exact curve points at k/steps.
+	// integer arithmetic; the emitted points are the exact curve points at k/steps.
 
 	const I64 bx = 2 * ((I64) cx - x0);
 	const I64 by = 2 * ((I64) cy - y0);
@@ -164,8 +164,8 @@ Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRast
 
 	//steps is a power of two <= 2^16. With h = 1 / steps and everything scaled by 2^32:
 	//R = 2 * A * h^2 * 2^32 = A << (33 - 2 * log2(steps)), and
-	//Q0 = 2 * B * h * 2^32 + A * h^2 * 2^32 = (B << (32 - log2(steps))) + (A << (32 - 2 *
-	//log2(steps))), which sums to exactly (2 * B + A) << 32 over all steps.
+	// Q0 = 2 * B * h * 2^32 + A * h^2 * 2^32 = (B << (32 - log2(steps))) + (A << (32 - 2 *
+	// log2(steps))), which sums to exactly (2 * B + A) << 32 over all steps.
 
 	U32 lsteps = 0;
 
@@ -173,7 +173,7 @@ Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRast
 		++lsteps;
 
 	//The shifts below can carry negative operands; shifting them is UB in C, so the shift
-	//happens on the unsigned reinterpretation (two's complement, value preserved at 64 bits).
+	// happens on the unsigned reinterpretation (two's complement, value preserved at 64 bits).
 
 	const U32 rShift = 33 - 2 * (I32) lsteps;
 	const U32 bShift = 32 - (I32) lsteps;
@@ -198,7 +198,7 @@ Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRast
 		qy += ry;
 
 		//The exact endpoint on the last step: the DDA truncates, the contract is that the curve
-		//lands where the caller said it does.
+		// lands where the caller said it does.
 
 		const RasterSegment seg = {
 			.x0 = lastX, .y0 = lastY, .cx = 0, .cy = 0,
@@ -218,18 +218,16 @@ Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRast
 }
 
 //Per-cell accumulation: cover is the signed y-extent (raster units) of the edge crossing this
-//column in this row, and area is twice the signed area between the edge and the pixel's left
-//edge (the doubling is the convention that keeps the sweep free of multiplies).
+// column in this row, and area is twice the signed area between the edge and the pixel's left
+// edge (the doubling is the convention that keeps the sweep free of multiplies).
 typedef struct RasterCells {
 	I64 cover;
 	I64 area;
 } RasterCells;
 
 typedef struct RasterWorker {
-
 	U32 width, height;
 	RasterCells *cells;    //height rows of (width + 2) cells; column index is cell x + 1
-
 } RasterWorker;
 
 static void Raster_integrate(RasterWorker *w, I32 ex, I32 ey, I64 dy, I64 fxSum) {
@@ -249,8 +247,8 @@ static void Raster_integrate(RasterWorker *w, I32 ex, I32 ey, I64 dy, I64 fxSum)
 }
 
 //Walks one line segment and integrates its exact signed area into the cell grid: clip the segment
-//to each raster-row band, split at column boundaries, add each piece by the trapezoid rule. One
-//exact division per clip keeps it rounding-free; every product stays inside I64.
+// to each raster-row band, split at column boundaries, add each piece by the trapezoid rule. One
+// exact division per clip keeps it rounding-free; every product stays inside I64.
 static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 
 	const I64 dx = (I64) x1 - x0;
@@ -289,14 +287,14 @@ static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 			continue;
 
 		//The x coordinate at the two clip values: one exact division each. The rounding is at
-		//most one raster unit and lands only on the piece ends, never on an interior crossing.
+		// most one raster unit and lands only on the piece ends, never on an interior crossing.
 
 		const I64 xa = x0 + dx * (ya - y0) / dy;
 		const I64 xb = x0 + dx * (yb - y0) / dy;
 
 		//The piece runs in travel order from (xs, ys) to (xe, ye): an upward segment traverses
-		//ya -> yb, a downward one yb -> ya. Its columns run kS -> kE monotonically (x is
-		//monotonic along the segment), one column per interior boundary crossed.
+		// ya -> yb, a downward one yb -> ya. Its columns run kS -> kE monotonically (x is
+		// monotonic along the segment), one column per interior boundary crossed.
 
 		const I64 xs = up ? xa : xb;
 		const I64 xe = up ? xb : xa;
@@ -307,9 +305,9 @@ static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 		const I64 kE = xe >> RASTER_BITS;
 
 		//Walk the columns in travel order. For every column boundary between them the segment
-		//has one crossing y (exact division); the piece between consecutive breakpoints lies
-		//inside one column. A breakpoint pair that rounds onto itself gives dy = 0 and adds
-		//nothing, so boundaries landing exactly on a piece end are harmless.
+		// has one crossing y (exact division); the piece between consecutive breakpoints lies
+		// inside one column. A breakpoint pair that rounds onto itself gives dy = 0 and adds
+		// nothing, so boundaries landing exactly on a piece end are harmless.
 
 		const I64 kStep = kE >= kS ? 1 : -1;
 
@@ -325,8 +323,8 @@ static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 			const I64 yNext = last ? ye : y0 + dy * (k * RASTER_ONE - x0) / dx;
 
 			//Integrate the piece from (xPrev, yPrev) to (xNext, yNext) inside its column: the
-			//piece before an ascending boundary k * ONE lies in column k - 1, before a
-			//descending one in column k itself, and the final piece in column kE.
+			// piece before an ascending boundary k * ONE lies in column k - 1, before a
+			// descending one in column k itself, and the final piece in column kE.
 
 			const I64 kPrev = last ? kE : (kStep > 0 ? k - 1 : k);
 			const I32 ex = (I32) kPrev;
@@ -361,7 +359,7 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 		goto clean;
 
 	//The cell array is height * (width + 2) entries; without a bound the size computation can
-	//wrap (width + 2 already wraps in U32 for 0xFFFFFFFF) and the walker writes outside.
+	// wrap (width + 2 already wraps in U32 for 0xFFFFFFFF) and the walker writes outside.
 
 	if(width > RASTER_COORD_LIMIT || height > RASTER_COORD_LIMIT)
 		retError(clean, Error_outOfBounds(0, 0, RASTER_COORD_LIMIT,
@@ -369,7 +367,7 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 		));
 
 	//Flatten quads to lines first: every segment the walker sees is straight, and the flattening
-	//is the only approximation in the pipeline (bounded by RASTER_FLAT_DEV per arc).
+	// is the only approximation in the pipeline (bounded by RASTER_FLAT_DEV per arc).
 	for(U64 i = 0; i < path->segments.length; ++i) {
 
 		const RasterSegment *seg = &path->segments.ptr[i];
@@ -426,10 +424,10 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 		Raster_walkLine(&worker, flat.ptr[i].x0, flat.ptr[i].y0, flat.ptr[i].x1, flat.ptr[i].y1);
 
 	//Sweep: the running cover (in doubled raster units) carries through the row; a pixel's
-	//coverage is the absolute value of its cell's net signed area taken off the running cover.
+	// coverage is the absolute value of its cell's net signed area taken off the running cover.
 	//The >> (2*RASTER_BITS + 1 - 8) maps doubled raster-area units onto 0..256; negative area
-	//comes from a contour running the opposite way, which is how a reversed contour punches a
-	//hole. The winding direction of a contour on its own does not matter.
+	// comes from a contour running the opposite way, which is how a reversed contour punches a
+	// hole. The winding direction of a contour on its own does not matter.
 	for(U32 row = 0; row < height; ++row) {
 
 		//Bitmap row 0 is the top; raster row ey = height - 1 - row (y up).
@@ -437,7 +435,7 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 		RasterCells *rowCells = &cells[(U64) ey * (width + 2)];
 
 		//The spill cell at x = -1 seeds the running cover for the whole row; its area belongs to
-		//a pixel off the buffer and is dropped. Cell x lives in column x + 1.
+		// a pixel off the buffer and is dropped. Cell x lives in column x + 1.
 
 		I64 cover = rowCells[0].cover * (RASTER_ONE * 2);
 

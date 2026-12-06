@@ -21,7 +21,7 @@
 //text/test/test_raster.cpp
 
 //The raster C++ layer manages its own namespaces, so it's included at global scope; plain C
-//test headers go inside oxc::c (test.h has an extern "C" guard).
+// test headers go inside oxc::c (test.h has an extern "C" guard).
 #include "text/raster.hpp"
 #include "types/base/error.hpp"
 #include "types/container/buffer.hpp"
@@ -55,7 +55,7 @@ extern "C" void Test_rasterNullguards(Test *t) {
 }
 
 //A square with fractional edges: every pixel's coverage is the exact overlap area, so the
-//comparison is exact, not a tolerance.
+// comparison is exact, not a tolerance.
 
 extern "C" void Test_rasterSquare(Test *t) {
 
@@ -118,7 +118,7 @@ extern "C" void Test_rasterSquare(Test *t) {
 }
 
 //Total coverage of a triangle equals its analytic area: summing the exact per-pixel areas can
-//only lose fractions (truncation) and the 255 clamp, so the sum lands just under area * 256.
+// only lose fractions (truncation) and the 255 clamp, so the sum lands just under area * 256.
 
 extern "C" void Test_rasterTriangleSum(Test *t) {
 
@@ -159,7 +159,7 @@ extern "C" void Test_rasterTriangleSum(Test *t) {
 }
 
 //A reversed inner contour punches a hole: coverage is the path's net signed area, so the inner
-//contour cancels the outer one's in the middle, leaving 0 there.
+// contour cancels the outer one's in the middle, leaving 0 there.
 
 extern "C" void Test_rasterHole(Test *t) {
 
@@ -205,7 +205,7 @@ extern "C" void Test_rasterHole(Test *t) {
 }
 
 //Quadratic flattening: endpoints land exactly, the step count is a power of two, and every
-//segment midpoint is within the deviation bound of the true curve point at the same parameter.
+// segment midpoint is within the deviation bound of the true curve point at the same parameter.
 
 extern "C" void Test_rasterQuadFlatten(Test *t) {
 
@@ -285,7 +285,7 @@ extern "C" void Test_rasterQuadFlatten(Test *t) {
 }
 
 //Quad flattening step count doubles at dev = (RASTER_FLAT_DEV + 1) * 4^k: a quad one raster unit
-//below such a boundary emits half the segments of a quad exactly at the boundary.
+// below such a boundary emits half the segments of a quad exactly at the boundary.
 
 extern "C" void Test_rasterQuadSteps(Test *t) {
 
@@ -315,7 +315,7 @@ extern "C" void Test_rasterBounds(Test *t) {
 	Test_setModule(t, "Raster/Bounds");
 
 	//The coverage buffer must match the largest size that still reaches the render code, or a
-	//missing size bound would corrupt the heap instead of failing the assert.
+	// missing size bound would corrupt the heap instead of failing the assert.
 
 	Buffer cov = {};
 
@@ -337,7 +337,7 @@ extern "C" void Test_rasterBounds(Test *t) {
 	RasterPath_close(&path);
 
 	//Huge dimensions are rejected, not wrapped: a U32 width of 0xFFFFFFFF wraps width + 2 to 1, so
-	//Raster_render must fail instead of walking a cell array that small.
+	// Raster_render must fail instead of walking a cell array that small.
 
 	Test_assert(t, "hugeWidth", !Raster_render(&path, 0xFFFFFFFFu, 1, cov.ptrNonConst, t->alloc, NULL));
 	Test_assert(t, "hugeHeight", !Raster_render(&path, 1, 0x80000001u, cov.ptrNonConst, t->alloc, NULL));
@@ -361,7 +361,7 @@ extern "C" void Test_rasterGuard(Test *t) {
 		return;
 
 	//Quads: the control point is part of the geometry the walker steps through and must respect
-	//the coordinate limit too.
+	// the coordinate limit too.
 
 	RasterPath quad = {};
 
@@ -380,7 +380,7 @@ extern "C" void Test_rasterGuard(Test *t) {
 	}
 
 	//A path whose segment push failed is poisoned: rendering it must be an error, not a silently
-	//wrong glyph.
+	// wrong glyph.
 
 	RasterPath path = {};
 
@@ -404,7 +404,7 @@ extern "C" void Test_rasterGuard(Test *t) {
 }
 
 //Render bitmap: a hand built 'Q' (a circle of four quadratics plus a tail) at 24 px, checked
-//against hand-derived golden rows.
+// against hand-derived golden rows.
 
 extern "C" void Test_rasterGolden(Test *t) {
 
@@ -416,7 +416,7 @@ extern "C" void Test_rasterGolden(Test *t) {
 		return;
 
 	//Circle of radius 8 around (11.5, 13.5), four quadratics with the control point at the corner
-	//of the bounding box.
+	// of the bounding box.
 
 	const I32 c = 11 * RASTER_ONE + RASTER_ONE / 2;
 	const I32 d = 13 * RASTER_ONE + RASTER_ONE / 2;
@@ -448,7 +448,7 @@ extern "C" void Test_rasterGolden(Test *t) {
 	}
 
 	//The golden rows below pin the 'Q' bitmap: the border rows stay zero, row 10 cuts the circle
-	//near its centre, and the tail's covered pixels match the path geometry.
+	// near its centre, and the tail's covered pixels match the path geometry.
 
 	const U8 *bmp = cov.ptrNonConst;
 
@@ -505,7 +505,7 @@ extern "C" void Test_rasterGolden(Test *t) {
 }
 
 //Leftward multi-column coverage: a descending edge crossing four columns in one pixel row places
-//each piece in the correct column, pinned by the exact bytes asserted below.
+// each piece in the correct column, pinned by the exact bytes asserted below.
 
 extern "C" void Test_rasterLeftwardEdge(Test *t) {
 

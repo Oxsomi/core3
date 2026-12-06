@@ -32,7 +32,7 @@ TListImpl(GlyphAtlasEntry);
 THashSetImplKeyField(GlyphAtlasEntry, U64, key);
 
 //A page edge of 16384 px is 256 MB of R8, far past any glyph atlas; keeping it under 2^14 also
-//means every rect coordinate fits a U16 with room for the padding.
+// means every rect coordinate fits a U16 with room for the padding.
 static const U32 Atlas_maxPageSize = 16384;
 
 Bool GlyphAtlas_init(GlyphAtlas *atlas, U32 pageSize, U32 padding, U32 maxPages,
@@ -101,7 +101,7 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 		GlyphAtlasPage *page = &atlas->pages.ptrNonConst[i];
 
 		//Try the current shelf, then a new shelf below it. A request that does not fit must not
-		//kill the page: a later, smaller slot may still find room.
+		// kill the page: a later, smaller slot may still find room.
 
 		const Bool onShelf = page->shelfX + slotW <= page->width && page->shelfY + slotH <= page->height;
 		const Bool newShelf = !onShelf && page->shelfHeight > 0 &&
@@ -191,7 +191,7 @@ Bool GlyphAtlas_write(GlyphAtlas *atlas, U32 pageIndex, const AtlasRect *rect, c
 	}
 
 	//Only srcW x srcH of the source is read; the rest of the slot is zeroed so stale bytes from
-	//an earlier glyph never show through.
+	// an earlier glyph never show through.
 
 	const U32 copyW = srcW < rect->w ? srcW : rect->w;
 	const U32 copyH = srcH < rect->h ? srcH : rect->h;
