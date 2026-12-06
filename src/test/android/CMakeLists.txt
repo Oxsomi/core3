@@ -45,9 +45,8 @@ file(GLOB_RECURSE androidExtraSources CONFIGURE_DEPENDS
 	"${testRoot}/graphics/test/interface/*.cpp"
 )
 
-# The GLOB_RECURSE above descends into the platform folders of the graphics interface test too: its env
-# writer (Test_setEnv) lives in one per platform, so the other platform's copy is dropped here - android
-# is UNIX and compiles unix/, never windows/.
+# The GLOB_RECURSE above also descends into the platform folders of the graphics interface test, which hold rows for
+# one platform each: android is UNIX, so it keeps unix/ and drops windows/, which needs Windows.h.
 list(FILTER androidExtraSources EXCLUDE REGEX "/graphics/test/interface/windows/")
 
 set(androidExtraLibs OxC3_graphics)
