@@ -19,20 +19,7 @@
 */
 
 //formats/ply/test/test_ply_mutation.cpp
-//
-//A deterministic mutation corpus for the PLY readers: every mutated input has to come back as a plain true
-//or false in bounded time, never crash and never leak, and every true has to satisfy the invariants a
-//consumer binds a BLAS to - indexCount a multiple of three, every index inside the vertex count, the vertex
-//count inside the header's declared bound, and no NaN in positions the input never carried one in.
-//
-//The corpus is a fixed xorshift64, not libFuzzer and not a CMake flag: the seed is a constant below, and
-//the first invariant failure prints its seed, iteration and rand, so a red run names its own input and the
-//run reproduces exactly. Each iteration mutates one seed once and runs every reader over the result:
-//Ply_readHeader, two
-//Ply_readRange spans (the declared one and one past it, which is the span bound seen from outside),
-//Ply_read. The runs and true/false counts per reader are printed at the end.
-//Ply_readParallel stays out of this corpus: its refusal rows live in Test_plyParallelTruncated, and the
-//queue's thread count is platform state this suite, which links no Platform, cannot query.
+//Deterministic mutation corpus for the PLY readers: true or false, no crash, no leak, invariants on every true.
 
 #include "types/container/memory_stream.hpp"
 
@@ -56,11 +43,8 @@ using namespace oxc::c;
 #define PLY_MUT_SEED 0x9E3779B97F4A7C15ULL
 #define PLY_MUT_ITERATIONS 1500
 
-//The vacuity floors: the least number of accepted mutated inputs the header and full readers must take on
-//every seed, and the least the range reader must take on each strided seed. Set to about half the lowest
-//measured count, so a healthy run clears them with room and a reader that refuses everything fails its floor
-//asserts. The probe reader reads one vertex past the declared count and must refuse every input, so it has
-//no acceptance floor; see the floor block for the measured numbers.
+//The vacuity floors: the least accepted mutated inputs the header and full readers must take on every seed and
+//the range reader on each strided seed; the probe reader must refuse every input, so it has no floor.
 
 #define PLY_MUT_ACCEPT_FLOOR 150
 #define PLY_MUT_RANGE_FLOOR 200
@@ -72,13 +56,8 @@ typedef struct PlyMutSeed {
 
 } PlyMutSeed;
 
-//The runs and the trues per reader, then the invariant failure counters. Every mutated input is checked
-//against the invariants below and each failure is counted here instead of printing an assert per iteration;
-//the loops then end in one assert per counter. firstFailSeen latches the first invariant failure so its seed,
-//iteration and rand are printed once, naming the exact input that produced it. The seed arrays hold the
-//per-seed accepted counts and, for the two span readers, the per-seed run counts: the vacuity floors the post
-//loop asserts read, since a reader turned into refusing everything must fail here instead of going green.
-//workFails counts the seeds whose mutation work buffer could not be made.
+//Runs and trues per reader, the invariant failure counters, the per-seed accepted and run counts and the
+//first-failure latch; one assert per counter after the loops.
 
 typedef struct PlyMutCounts {
 
@@ -180,11 +159,8 @@ static const C8 *const specAsciiPly =
 	"3 0 1 2\n"
 	"3 0 2 1\n";
 
-//Hand written from the PLY specification: a binary little endian file with a comment, three vertices and one
-//face, the floats spelled out so the bytes do not come from the writer. The face names vertices 0, 1 and 2,
-//all of which the header declares: a face index past the vertex count is an out of bounds read the reader
-//refuses. The array holds embedded NUL bytes, so its length is sizeof minus the trailing terminator, never
-//strlen.
+//Hand written from the PLY specification: a binary little endian file, the floats spelled out so the bytes do not
+//come from the writer. It carries NUL bytes, so its length is sizeof minus the terminator, never strlen.
 
 static const C8 specBinaryPly[] =
 	"ply\nformat binary_little_endian 1.0\ncomment hand written\n"
@@ -233,13 +209,8 @@ static Bool Test_plyMutTokenIs(const U8 *bytes, U64 start, U64 end, const C8 *li
 	return true;
 }
 
-//A start offset of a number token sitting on a face line, for the token replacement to aim at. The header is
-//scanned for the vertex and face element counts and the end of the header, then the body is walked the way
-//the ASCII reader walks it: one line per vertex record, then one line per face record whose first token is
-//the corner count. Every remaining token whose first byte can start a number is a candidate, and one is
-//picked with the corpus rand. U64_MAX back means no face line was found, and the caller falls back to the
-//uniform pick over every token of the input. Binary bodies carry no line structure the scanner can follow,
-//so they mostly land on the fallback, which is the same treatment they had before the bias.
+//A start offset of a number token on a face line, for the token replacement to aim at; U64_MAX when no face
+//line was found and the caller falls back to the uniform pick over every token.
 
 static U64 Test_plyMutFaceTokenStart(const U8 *bytes, U64 len, U64 *rand) {
 
@@ -399,10 +370,7 @@ static U64 Test_plyMutFaceTokenStart(const U8 *bytes, U64 len, U64 *rand) {
 	return candidates[Test_plyMutRand(rand) % candidateCount];
 }
 
-//One mutation per category, picked by the corpus rand: flip one to three bits, set one byte to one of the
-//four values a boundary check cares about, truncate, delete a range, duplicate a range onto the end, stamp
-//one of the three 4-byte windows over a random offset, or replace one ASCII number token with one of four
-//tokens that parse to a huge number, a negative, an infinity or a NaN. Returns the new length.
+//One mutation per category, picked by the corpus rand; returns the new length.
 
 static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
@@ -494,11 +462,8 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 		if(count) {
 
-			//Half the token replacements aim at a face line's number tokens, which is where the ASCII face
-			//index bound is the only thing standing between a mutated input and a face naming a vertex that
-			//doesn't exist. The aim coin and the scanner's own pick both ride the corpus rand, so the bias
-			//shifts the rand stream deterministically and the corpus stays exactly reproducible. A seed with
-			//no face line the scanner can follow falls back to the uniform pick over every token.
+			//Half the token replacements aim at a face line's number tokens, where the ASCII face index bound is all that
+			//stands between a mutated input and a face naming a vertex that does not exist.
 
 			const Bool aimFace = (Test_plyMutRand(rand) & 1) != 0;
 			const U64 faceStart = aimFace ? Test_plyMutFaceTokenStart(bytes, len, rand) : U64_MAX;
@@ -661,10 +626,8 @@ static Bool Test_plyMutReadRange(
 	return ok;
 }
 
-//Counts one invariant failure and bumps that invariant's counter. The first failure of any kind prints the
-//seed, the iteration and the rand value, so a red run still names the exact input that produced it; every
-//later failure only bumps the counter the post loop assert reports, which keeps the run to one assert per
-//invariant however often an input breaks it.
+//Counts one invariant failure and bumps that invariant's counter; the first failure prints its seed, iteration
+//and rand, every later failure only bumps the counter.
 
 static void Test_plyMutFail(
 	Test *t, PlyMutCounts *counts, U64 *field, const C8 *which, const C8 *seedName, U64 iter, U64 rand
@@ -835,9 +798,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 	const Bool quadOk = Test_assert(t, "quadSeed", quad.ok);
 
-	if(quadOk) {
+	if(quadOk)
 		seedNuv = Test_meshWrite(t, Ply_writeLittle, &quad, EMeshFlags_None);
-	}
 
 	MeshResult_free(t, &quad);
 
@@ -913,11 +875,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 				len = Test_plyMutApply(&randState, work.ptrNonConst, len, cap);
 
-				//Every entry point reads an exact-length heap buffer, not the mutated copy's slack. A read
-				//past the input's end leaves the allocation and lands on whatever the heap holds next, which
-				//is the over-read the corpus exists to catch; work's cap stays the mutation's room to grow
-				//into. len 0 makes Buffer_createUninitializedBytes hand back a null buffer, the empty input
-				//every entry point already refuses.
+				//Every entry point reads an exact-length heap buffer, so a read past the input's end lands on heap that was
+				//never the input's; len 0 hands back a null buffer, the empty input every entry point refuses.
 
 				Buffer exact = Buffer_createNull();
 				const Bool exactOk = Buffer_createUninitializedBytes(len, t->alloc, &exact, &t->err);
@@ -937,10 +896,7 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 				Buffer_free(&exact, t->alloc);
 			}
 
-			//Per seed: how many of this seed's mutated inputs each reader accepted, which also shows whether
-			//a hand written seed is one the reader takes at all and whether the span readers ran on it. The
-			//accepted counts are what the post loop floor asserts read; the line is a log, so a failed append
-			//only drops the line and never fails the run.
+			//Per seed: how many of this seed's mutated inputs each reader accepted and whether the span readers ran on it.
 
 			counts.seedHeaderOk[s] = counts.headerOk - headerBefore;
 			counts.seedRangeOk[s] = counts.rangeOk - rangeBefore;
@@ -978,16 +934,8 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 		Test_assert(t, "plyMutIndices", counts.indexFails == 0);
 		Test_assert(t, "plyMutWork", counts.workFails == 0);
 
-		//The vacuity floors. Every mutated input each reader accepted per seed is counted above; a reader
-		//turned into refusing everything drops its seed counts to zero and fails here instead of leaving the
-		//suite green on zero accepted reads. Measured on a healthy run (8 seeds x 1500 iterations): the header
-		//reader accepts 320 to 672 per seed and the full reader 312 to 465, so PLY_MUT_ACCEPT_FLOOR sits at
-		//about half the lowest of those. The range reader only runs on a seed whose header parsed with a
-		//stride - the four ASCII seeds report none - and accepts 457 to 567 of the strided seeds, so
-		//PLY_MUT_RANGE_FLOOR is about half that and is checked on the four strided seeds only. The probe
-		//reader asks for one vertex past the declared count and must refuse every input, so it has no
-		//acceptance floor; its floor is that it ran at all (plyMutProbeRan), and an accepted probe read
-		//would trip the vertex-count invariant above instead.
+		//The vacuity floors: a reader turned into refusing everything drops its per-seed counts to zero and fails here;
+		//the probe reader must refuse every input, so its floor is that it ran at all (plyMutProbeRan).
 
 		Test_assert(t, "plyMutAcceptHeaderAscii", counts.seedHeaderOk[0] >= PLY_MUT_ACCEPT_FLOOR);
 		Test_assert(t, "plyMutAcceptHeaderLittle", counts.seedHeaderOk[1] >= PLY_MUT_ACCEPT_FLOOR);

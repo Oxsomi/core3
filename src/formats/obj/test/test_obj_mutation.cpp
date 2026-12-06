@@ -19,35 +19,13 @@
 */
 
 //formats/obj/test/test_obj_mutation.cpp
-//
-//A deterministic mutation corpus for the OBJ reader: every mutated input has to come back as a plain true
-//or false in bounded time, never crash and never leak, and every true has to satisfy the invariants a
-//consumer binds a BLAS to - indexCount a multiple of three, every index inside the vertex count, and no
-//NaN in positions the input never carried one in.
-//
-//The corpus is a fixed xorshift64, not libFuzzer and not a CMake flag: the seed is a constant below, and
-//the first invariant failure prints its seed, iteration and rand, so a red run names its own input and the
-//run reproduces exactly. OBJ has no header, so there is no declared bound to hold the vertex count to; the corpus holds
-//the reader to what an OBJ file can express and to the invariants above. The runs and the true/false count
-//are printed at the end.
-//
-//Inputs that name an index a gone bound would deref far past the file's own arrays are kept from the
-//reader by the oracle's safety flag, so a mutant that loses a bound shows up as a failed assert on the
-//mild inputs rather than a wild index taking the process down before the oracle can speak.
-//
-//The mutation categories, the rand and the invariant helpers mirror test_ply_mutation.cpp one for one. The
-//two live in separate files because the two suites are separate binaries and share no header beyond the
-//test harness.
+//Deterministic mutation corpus for the OBJ reader: true or false, no crash, no leak, invariants on every true.
 
 #include "types/math/vec4f.hpp"
 #include "types/container/buffer.hpp"
 #include "types/container/string.hpp"
 
-//The C test framework carries an extern "C" guard, so it goes inside oxc::c after the wrappers, which
-//already pulled their C-header dependencies into oxc::c. mesh_test.h has no such guard, so its include
-//is wrapped here to give the harness functions C linkage, matching the C-compiled mesh_test_util. The
-//vec4f.hpp above comes first because mesh_test.h reaches vec4f.h through mesh.h, and the SSE intrinsics
-//that header needs may not be picked up for the first time inside a namespace.
+//The C++ wrappers come first: C headers first included inside the namespace break macOS; mesh_test.h needs C linkage.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	extern "C" {
@@ -65,16 +43,10 @@ using namespace oxc::c;
 #define OBJ_MUT_SEED 0x9E3779B97F4A7C15ULL
 #define OBJ_MUT_ITERATIONS 1500
 
-//How far past the end of its list a positive face index may name and the corpus still hands the input to
-//the reader: a single bit flip on one decimal digit moves an index by at most nine, so every mild
-//out-of-range index a flip produces stays inside the slack, and the deref a gone bound would do stays
-//within a few dozen bytes of the file's own arrays instead of pages past them.
+//How far past the end of its list a positive face index may name and the corpus still hands the input to the reader.
 #define OBJ_MUT_SAFE_SLACK 9
 
-//The vacuity floor: the least number of accepted mutated inputs every seed must hand Obj_read. Measured on
-//a healthy run (8 seeds x 1500 iterations) the per-seed accepted counts are 409 to 1121, so the floor sits
-//at about half the lowest; a healthy run clears it with room and a reader that refuses everything fails all
-//eight floor asserts.
+//The vacuity floor: the least number of accepted mutated inputs every seed must hand Obj_read.
 
 #define OBJ_MUT_ACCEPT_FLOOR 200
 
@@ -85,11 +57,7 @@ typedef struct ObjMutSeed {
 
 } ObjMutSeed;
 
-//One counter per invariant the corpus checks, so a failing run reports which invariant broke and how
-//often instead of printing an assert per iteration. withheld counts the inputs the safety gate kept from
-//the reader, firstFailSeen latches the first invariant failure so its seed, iteration and rand are
-//printed once, seedAccepted counts per seed how many mutated inputs Obj_read accepted (the vacuity floor
-//the post loop asserts read), and workFails counts the seeds whose mutation work buffer could not be made.
+//One counter per invariant, the per-seed accepted counts, the withheld count and the first-failure latch.
 
 typedef struct ObjMutCounts {
 
@@ -207,11 +175,7 @@ static const C8 *const specCornerObj =
 	"vn 0 0 1\n"
 	"f 1//1 2//1 3//1\n";
 
-//Fixed refusal rows, not mutations: a valid three position file whose single face names one index the reader
-//must refuse, so the safety gate can never withhold them and a truncating index parser is caught here rather
-//than hidden. The first four name a position index too large, too large for the signed parse, an overflow of
-//the unsigned range, or a negative that counts back past the start; the last names a uv the file never
-//declared. Each must come back refused.
+//Fixed refusal rows, not mutations: a valid three position file whose single face names one index the reader must refuse.
 
 static const C8 *const hugeIndexObj =
 	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
@@ -249,10 +213,7 @@ static Bool Test_objMutTokenChar(C8 c) {
 	return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E';
 }
 
-//One mutation per category, picked by the corpus rand: flip one to three bits, set one byte to one of the
-//four values a boundary check cares about, truncate, delete a range, duplicate a range onto the end, stamp
-//one of the three 4-byte windows over a random offset, or replace one ASCII number token with one of four
-//tokens that parse to a huge number, a negative, an infinity or a NaN. Returns the new length.
+//One mutation per category, picked by the corpus rand; returns the new length.
 
 static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
@@ -442,10 +403,8 @@ static Bool Test_objMutIndicesWellFormed(const MeshResult *r) {
 //own tokenizer uses. A NUL byte is not whitespace here, it is an ordinary token character, so the oracle
 //scans raw bytes and never leans on a C-string function.
 
-//Resolve one file index the way the format does, against the list the file held when the face named it:
-//positive counts from the start of the list, negative counts back from its end, and 0 names nothing.
-//Returns the resolved 1 based index, or 0 when the index does not resolve inside the list. The negative
-//branch works in the unsigned domain, so the sum can never overflow the signed range whatever raw is.
+//Resolve one file index the way the format does: positive counts from the start, negative counts back from the end.
+//Returns the resolved 1 based index, or 0 when the index does not resolve inside the list.
 
 static U64 Test_objMutResolveIndex(I64 raw, U64 count) {
 
@@ -468,13 +427,7 @@ static U64 Test_objMutResolveIndex(I64 raw, U64 count) {
 	return (U64) raw;
 }
 
-//Whether one parsed face index part can be handed to the reader at all. A positive index at or one past
-//the last element, up to the slack, names memory just past the file's own arrays, which a gone bound
-//derefs without leaving the heap; a positive index farther out, or any index into a list the input never
-//declared, names memory a gone bound would deref pages away or into a null pointer, so the corpus keeps
-//those inputs from the reader and the oracle refuses them on the mild ones instead. Zero names nothing
-//and the reader refuses it before any deref, and a negative resolves inside the list or is refused the
-//same way, so both are safe whatever the count.
+//Whether one parsed face index part may reach the reader: non positive always, positive only within its list plus the slack.
 
 static Bool Test_objMutPartSafe(I64 raw, U64 count) {
 
@@ -484,10 +437,7 @@ static Bool Test_objMutPartSafe(I64 raw, U64 count) {
 	return count != 0 && (U64) raw <= count + OBJ_MUT_SAFE_SLACK;
 }
 
-//One corner part checked the way the reader checks it: the same signed decimal parse the reader runs
-//over it, then the resolution rule the format applies. False when the part does not parse or does not
-//resolve inside the list, which is the reader's refusal too; a part that parses but names memory past
-//the list plus the slack sets the gate's flag, because a gone bound would deref there.
+//One corner part checked the way the reader checks it: the same signed decimal parse, then the resolution rule.
 
 static Bool Test_objMutCheckPart(const C8 *s, U64 partLen, U64 count, Bool *readSafe) {
 
@@ -503,10 +453,7 @@ static Bool Test_objMutCheckPart(const C8 *s, U64 partLen, U64 count, Bool *read
 	return Test_objMutResolveIndex(raw, count) != 0;
 }
 
-//One face corner: split on the slashes the way Obj_parseCorner does and check each part with
-//Test_objMutCheckPart. The v part is always checked; the vt and vn parts only when the corner carries
-//a non-empty one, which is the reader's rule. A corner with a third slash is refused whole by the
-//reader before any part is parsed, so it never reaches a deref and counts as unresolved here.
+//One face corner: split on the slashes the way Obj_parseCorner does and check each part with Test_objMutCheckPart.
 
 static Bool Test_objMutCheckCorner(const C8 *s, U64 len, U64 vCount, U64 vtCount, U64 vnCount, Bool *readSafe) {
 
@@ -546,23 +493,8 @@ static Bool Test_objMutCheckCorner(const C8 *s, U64 len, U64 vCount, U64 vtCount
 	return true;
 }
 
-//The oracle over the mutated bytes: every face index the input names has to resolve inside the v/vt/vn
-//lines the input declared, the way the format resolves them. It shares the reader's own tokenizer
-//(CharString_nextToken), keyword comparison and index parser (CharString_parseDecSigned), so the
-//tokens, the keywords and the parses are the reader's by construction and the resolution rule in
-//Test_objMutCheckPart is the only mirror left. What stays here is the line split on '\n' with one
-//trailing '\r' dropped the way MeshSource_readLine does, the line ref dropping one trailing '\0' the
-//way the reader's line ref does and the v/vt/vn counts; the corner's slash split and its part checks
-//are Test_objMutCheckCorner. It is false when any index does not resolve inside the lists the file
-//held when the face named it, and it keeps scanning either way, so the safety flag below covers the
-//whole input.
-//
-//readSafe says whether the reader may be handed this input at all: an index more than OBJ_MUT_SAFE_SLACK
-//past the end of its list, or any index into a list the input never declared, is one a gone bound would
-//deref far out of the file's own arrays, and the corpus keeps those inputs from the reader. The oracle
-//runs before the reader on every safe input: on healthy code every accepted input has every index
-//resolving, so this can never fail there, and an input that now comes back true with an index that does
-//not resolve is a bound gone, which is exactly what this catches.
+//The oracle over the mutated bytes: every face index has to resolve inside the v/vt/vn lines the input declared, and
+//readSafe says whether the reader may be handed this input at all.
 
 static Bool Test_objMutScanOracle(const C8 *bytes, U64 len, U64 *cornerTokens, Bool *readSafe) {
 
@@ -792,10 +724,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 
 				len = Test_objMutApply(&randState, work.ptrNonConst, len, cap);
 
-				//The reader sees an exactly sized heap allocation every call: the mutated bytes copied into
-				//a fresh buffer of exactly len bytes, so a read that steps past the input steps into heap
-				//that was never the input's. A zero length iteration takes the NULL buffer, which is what
-				//an empty input is to the reader.
+				//The reader sees an exactly sized heap buffer every call: a read past the input leaves the allocation.
 
 				Buffer exact = Buffer_createNull();
 				const Bool exactOk = Buffer_createUninitializedBytes(len, t->alloc, &exact, &t->err);
@@ -812,11 +741,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 
 				const Bool inputHasNaN = Test_objMutInputHasNaN(exact.ptr, len);
 
-				//The oracle over the raw bytes, before the reader: it ties every face index to the lists
-				//the input declared and says whether the input is one the reader may be handed at all. An
-				//input that names an index a gone bound would deref far past the file's own arrays never
-				//reaches the reader, so the mild out-of-range acceptances are what the oracle refuses and
-				//the run ends in a failed assert naming this file instead of a process down.
+				//The oracle over the raw bytes runs before the reader and says whether the input may be handed to it at all.
 
 				U64 cornerTokens = 0;
 				Bool readSafe = false;
@@ -863,10 +788,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 				Buffer_free(&exact, t->alloc);
 			}
 
-			//Per seed: how many of this seed's mutated inputs Obj_read accepted, how many the safety gate
-			//withheld, which also shows whether a hand written seed is one the reader takes at all. The
-			//accepted count is what the post loop floor asserts read; the line is a log, so a failed
-			//append only drops the line and never fails the run.
+			//Per seed: how many of this seed's mutated inputs Obj_read accepted and how many the safety gate withheld.
 
 			counts.seedAccepted[s] = counts.readOk - seedReadBefore;
 
@@ -896,11 +818,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		Test_assert(t, "objMutNaN", counts.nanFails == 0);
 		Test_assert(t, "objMutWork", counts.workFails == 0);
 
-		//The vacuity floors: every seed must hand Obj_read at least OBJ_MUT_ACCEPT_FLOOR accepted mutated
-		//inputs, so a reader that refuses everything - including one a mutant has turned into refusing
-		//everything - fails here instead of keeping the suite green on zero accepted reads. The measured
-		//accepted counts per seed (tri, triCorner, quad, quadCorner, fixtureA, fixtureB, specNegative,
-		//specCorner) are printed in the seed lines above; the floor sits at about half the lowest.
+		//The vacuity floors: every seed must hand Obj_read at least OBJ_MUT_ACCEPT_FLOOR accepted mutated inputs.
 
 		Test_assert(t, "objMutAcceptTri", counts.seedAccepted[0] >= OBJ_MUT_ACCEPT_FLOOR);
 		Test_assert(t, "objMutAcceptTriCorner", counts.seedAccepted[1] >= OBJ_MUT_ACCEPT_FLOOR);
