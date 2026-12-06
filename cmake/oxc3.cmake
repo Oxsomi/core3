@@ -217,13 +217,13 @@ function(oxc3_add_bundled_test)
 	add_dependencies(${T_TARGET} OxC3_platforms_interface_dylib_test)
 
 	# The extension modules are dlopened only too, and the bundle's extension test loads them by
-	# name, so the same dependency ties them to the bundle: without it, building only the bundle
-	# leaves them unbuilt and the apk has no module files for the load rows to find.
+	#  name, so the same dependency ties them to the bundle: without it, building only the bundle
+	#  leaves them unbuilt and the apk has no module files for the load rows to find.
 
 	add_dependencies(${T_TARGET} OxC3_platforms_ext_good OxC3_platforms_ext_bad)
 
 	# The extension test includes the generated extmod_platform.h by bare name; the folder CMake
-	# generated it into is test-only, so it goes on the bundle here rather than on OxC3_platforms.
+	#  generated it into is test-only, so it goes on the bundle here rather than on OxC3_platforms.
 	# Empty where the platform has no extension test header (web today), adding no folder.
 
 	if(OXC3_extmodGenDir)

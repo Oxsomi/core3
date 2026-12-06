@@ -185,7 +185,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	) == NULL);
 
 	// -- add() refusals: each row carries its own name so it reaches the check it targets and asserts
-	// the error kind the check reports; the block ends with one count row.
+	//  the error kind the check reports; the block ends with one count row.
 	{
 		Error err = Error_none();
 
@@ -373,7 +373,7 @@ extern "C" void Test_extension(oxc::c::Test *test) {
 	#endif
 
 	// -- allocation failure: a failing allocator drives the pushBack failure path of add and of
-	// the registration inside a load.
+	//  the registration inside a load.
 	{
 		ExtFailAllocator state = { .alloc = alloc };
 		const Allocator failAlloc = { .ptr = &state, .alloc = ExtFail_alloc, .free = ExtFail_free };
