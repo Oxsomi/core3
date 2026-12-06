@@ -35,9 +35,14 @@
 		
 //U128
 
+//U128 is the compiler's native __uint128_t everywhere except Windows, where it is an I32x4
+//struct; U128_NATIVE is 1 for the native type and 0 for the struct, so generic code branches
+//on the type it actually has instead of on _PLATFORM_TYPE.
 #if _PLATFORM_TYPE != PLATFORM_WINDOWS
+	#define U128_NATIVE 1
 	typedef __uint128_t U128;
 #else
+	#define U128_NATIVE 0
 	typedef I32x4 U128;
 #endif
 
@@ -207,6 +212,11 @@ U128 U128_mul(U128 a, U128 b);
 //Divides a by b and stores the quotient in *quot and the remainder in *rem, when those pointers are not NULL.
 //Returns false for b == 0 and leaves the outputs untouched then.
 Bool U128_divMod(U128 a, U128 b, U128 *quot, U128 *rem);
+
+//The portable fallback for U128_divMod with the same contract, compiled on every platform.
+//Windows has no native 128-bit division and U128_divMod calls this there; the tests call it
+//directly on every platform and check it against the table and the native result.
+Bool U128_divModFallback(U128 a, U128 b, U128 *quot, U128 *rem);
 
 //The quotient of a by b, or zero when b == 0 (U128_divMod is the checked form).
 U128 U128_div(U128 a, U128 b);
