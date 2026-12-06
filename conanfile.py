@@ -511,9 +511,13 @@ class oxc3(ConanFile):
 		if self.options.dynamicLinkingGraphics:
 			self.cpp_info.defines.append("GRAPHICS_API_DYNAMIC")
 
+		# OxC3_formats_decode calls into OxC3_formats_wav, so it comes first: a static GNU ld resolves a
+		# library only against the libraries that follow it.
+
 		self.cpp_info.libs += [
 			"OxC3_formats_oiSP", "OxC3_formats_oiSH", "OxC3_formats_oiSB", "OxC3_formats_oiPL", "OxC3_formats_oiSR",
-			"OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds", "OxC3_formats_oiCA", "OxC3_formats_oiDL",
+			"OxC3_formats_decode", "OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds",
+			"OxC3_formats_oiCA", "OxC3_formats_oiDL",
 			"OxC3_formats_oiXX", "OxC3_formats_json", "OxC3_types_container", "OxC3_types_math", "OxC3_types_base"
 		]
 
