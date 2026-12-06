@@ -43,6 +43,7 @@
 #include "types/base/buffer_base.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
+#include "types/base/time.h"
 
 TListImpl(VkCommandAllocator);
 TListImpl(VkSemaphore);
@@ -1801,6 +1802,141 @@ static void VkGraphicsDevice_setFencePending(VkGraphicsDevice *deviceExt, U8 fif
 	deviceExt->commitFencePending = (U8) ((deviceExt->commitFencePending & ~(1 << fifId)) | (!!pending << fifId));
 }
 
+//Waits for the commit fence of a frame in flight until it signals, however long that takes, in one second slices that
+// report the stall every 5 s, as GraphicsDeviceRef_wait waits for all of them. VK_TIMEOUT is tested by name, since
+// checkVkError treats every non-negative result as success and would let the caller reset a fence still to signal.
+//On success the fence is signalled and left so; an error (device loss, for one) fails with the fence as the device left it.
+
+static Bool VkGraphicsDevice_waitCommitFence(VkGraphicsDevice *deviceExt, U8 fifId, const C8 *caller, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	for(U64 waited = 0; ; ) {
+
+		const VkResult res = deviceExt->waitForFences(
+			deviceExt->device, 1, &deviceExt->commitFence[fifId], true, 1 * SECOND
+		);
+
+		if(res != VK_TIMEOUT) {
+			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
+			break;
+		}
+
+		++waited;
+
+		if(!(waited % 5))
+			Log_performanceLnx(
+				"%s still waiting on the commit fence of frame in flight %"PRIu32" after %"PRIu64"s, "
+				"the device may be wedged", caller, (U32) fifId, waited
+			);
+	}
+
+clean:
+	return s_uccess;
+}
+
+//Reads back and resolves the timestamps the frame in this slot recorded, and marks them read (timingSlots 0), so the
+// frame's waitFrame and the submit that recycles its slot read them once. The caller's wait on the slot's commit fence
+// proved the frame done: a host read, no GPU copy, the fence is the barrier.
+//Best effort, since a failed read back only costs a frame of timings, never the caller.
+
+static void VkGraphicsDevice_readTimings(GraphicsDevice *device, U8 fifId, const Allocator *alloc) {
+
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+	const U32 slots = device->timingSlots[fifId];
+
+	if(!(device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps) || !slots)
+		return;
+
+	device->timingSlots[fifId] = 0;
+
+	Buffer ticks = Buffer_createNull();
+
+	if(!Buffer_createUninitializedBytes(slots * sizeof(U64), alloc, &ticks, NULL))
+		return;
+
+	const VkResult qr = deviceExt->getQueryPoolResults(
+		deviceExt->device, deviceExt->timestampPool[fifId], 0, slots,
+		slots * sizeof(U64), ticks.ptrNonConst, sizeof(U64), VK_QUERY_RESULT_64_BIT
+	);
+
+	if(qr == VK_ERROR_DEVICE_LOST)
+		AtomicI64_store(&deviceExt->lost, 1);
+
+	if(qr == VK_SUCCESS) {
+
+		const U32 vb = deviceExt->timestampValidBits;
+		const U64 mask = vb >= 64 ? U64_MAX : (((U64) 1 << vb) - 1);
+		U64 *t = (U64*) ticks.ptrNonConst;
+
+		for(U32 k = 0; k < slots; ++k)
+			t[k] &= mask;
+
+		GraphicsDevice_resolveTimings(device, fifId, t, slots, deviceExt->timestampPeriod, alloc, NULL);
+	}
+
+	Buffer_free(&ticks, alloc);
+}
+
+Bool VK_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr) {
+
+	Bool s_uccess = true;
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+	const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
+
+	//A fence with no submit pending (creation failed, or a failed frame's empty submit failed too) has nothing to wait
+	// for. The fence stays signalled: the next submit into the slot resets it.
+
+	if(!deviceExt->device || !VkGraphicsDevice_isFencePending(deviceExt, fifId))
+		goto clean;
+
+	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait: polling spends the host's core
+	//instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here
+
+	const Ns waitSpin = (Ns) AtomicI64_load(&device->waitSpin);
+
+	if(waitSpin) {
+
+		const Ns start = Time_now();
+		U8 spins = 0;
+
+		while (
+			deviceExt->waitForFences(deviceExt->device, 1, &deviceExt->commitFence[fifId], true, 0) == VK_TIMEOUT &&
+			Time_now() - start < waitSpin
+		) {
+
+			SpinLock_backoff(&spins);
+		}
+	}
+
+	gotoIfError3(clean, VkGraphicsDevice_waitCommitFence(deviceExt, fifId, "GraphicsDeviceRef_waitFrame()", e_rr));
+	VkGraphicsDevice_readTimings(device, fifId, GraphicsDeviceRef_getAlloc(deviceRef));
+
+clean:
+	return s_uccess;
+}
+
+//A fence with no submit pending has nothing to wait for; any answer but VK_TIMEOUT ends the frame, a loss too, which
+// goes through VkGraphicsDevice_check so GraphicsDeviceRef_reportLoss learns of it
+
+Bool VK_WRAP_FUNC(GraphicsDeviceRef_frameDone)(GraphicsDeviceRef *deviceRef, U64 submitId) {
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+	const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
+
+	if(!deviceExt->device || !VkGraphicsDevice_isFencePending(deviceExt, fifId))
+		return true;
+
+	const VkResult res = deviceExt->waitForFences(deviceExt->device, 1, &deviceExt->commitFence[fifId], true, 0);
+
+	if(res != VK_TIMEOUT)
+		(void) VkGraphicsDevice_check(deviceExt, res, NULL);
+
+	return res != VK_TIMEOUT;
+}
+
 Bool VK_WRAP_FUNC(GraphicsDeviceRef_wait)(GraphicsDeviceRef *deviceRef, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -2266,27 +2402,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	if (device->submitId > device->framesInFlight && slotWasPending) {
 
 		//Until it signals, however long that takes: the fence and the slot's command pool are reset right after, and
-		// resetting either while the submit still runs is undefined. VK_TIMEOUT is tested by name, since checkVkError
-		// treats every non-negative result as success. A CPU device executing a backlog of slow frames is where a
-		// single bounded wait runs out.
+		// resetting either while the submit still runs is undefined. A CPU device executing a backlog of slow frames is
+		// where a single bounded wait runs out.
 
-		for(U64 waited = 0; ; ) {
-
-			const VkResult res = deviceExt->waitForFences(deviceExt->device, 1, fence, true, 1 * SECOND);
-
-			if(res != VK_TIMEOUT) {
-				gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
-				break;
-			}
-
-			++waited;
-
-			if(!(waited % 5))
-				Log_performanceLnx(
-					"GraphicsDevice_submitCommands() still waiting on the frame's commit fence after %"PRIu64"s, "
-					"the device may be wedged", waited
-				);
-		}
+		gotoIfError3(clean, VkGraphicsDevice_waitCommitFence(
+			deviceExt, device->fifId, "GraphicsDevice_submitCommands()", e_rr
+		));
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->resetFences(deviceExt->device, 1, fence), e_rr));
 		VkGraphicsDevice_setFencePending(deviceExt, device->fifId, false);
@@ -2326,41 +2447,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	deviceExt->pushPoolSetCount[device->fifId] = 0;
 
 	//Read back and resolve the timestamps of the frame that used this slot framesInFlight submits ago, now that its
-	// fence has proven it done. A host read, no GPU copy: the fence is the barrier. Best effort, since a failed read
-	// back only costs a frame of timings, never the submit.
+	// fence has proven it done, unless its waitFrame read them already.
 
-	if (
-		(device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps) &&
-		device->submitId > device->framesInFlight && slotWasPending && device->timingSlots[device->fifId]
-	) {
-		const U32 slots = device->timingSlots[device->fifId];
-		Buffer ticks = Buffer_createNull();
-
-		if(Buffer_createUninitializedBytes(slots * sizeof(U64), alloc, &ticks, NULL)) {
-
-			const VkResult qr = deviceExt->getQueryPoolResults(
-				deviceExt->device, deviceExt->timestampPool[device->fifId], 0, slots,
-				slots * sizeof(U64), ticks.ptrNonConst, sizeof(U64), VK_QUERY_RESULT_64_BIT
-			);
-
-			if(qr == VK_ERROR_DEVICE_LOST)
-				AtomicI64_store(&deviceExt->lost, 1);
-
-			if(qr == VK_SUCCESS) {
-
-				const U32 vb = deviceExt->timestampValidBits;
-				const U64 mask = vb >= 64 ? U64_MAX : (((U64) 1 << vb) - 1);
-				U64 *t = (U64*) ticks.ptrNonConst;
-
-				for(U32 k = 0; k < slots; ++k)
-					t[k] &= mask;
-
-				GraphicsDevice_resolveTimings(device, device->fifId, t, slots, deviceExt->timestampPeriod, alloc, NULL);
-			}
-
-			Buffer_free(&ticks, alloc);
-		}
-	}
+	if (device->submitId > device->framesInFlight && slotWasPending)
+		VkGraphicsDevice_readTimings(device, device->fifId, alloc);
 
 	//Acquire swapchain images
 

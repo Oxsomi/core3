@@ -335,6 +335,8 @@ typedef struct GraphicsObjectSizes {
 	typedef void (*GraphicsDevice_freeImpl)(const GraphicsInstance *instance, void *ext);
 
 	typedef Bool (*GraphicsDeviceRef_waitImpl)(GraphicsDeviceRef *deviceRef, Error *e_rr);
+	typedef Bool (*GraphicsDeviceRef_waitFrameImpl)(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr);
+	typedef Bool (*GraphicsDeviceRef_frameDoneImpl)(GraphicsDeviceRef *deviceRef, U64 submitId);
 
 	typedef Bool (*GraphicsDeviceRef_reportLossImpl)(GraphicsDeviceRef *deviceRef);
 
@@ -434,6 +436,8 @@ typedef struct GraphicsObjectSizes {
 		GraphicsDevice_initImpl                          deviceInit;
 		GraphicsDevice_finishInitImpl                    deviceFinishInit;
 		GraphicsDeviceRef_waitImpl                       deviceWait;
+		GraphicsDeviceRef_waitFrameImpl                  deviceWaitFrame;
+		GraphicsDeviceRef_frameDoneImpl                  deviceFrameDone;
 		GraphicsDeviceRef_reportLossImpl                 deviceReportLoss;
 		GraphicsDevice_freeImpl                          deviceFree;
 		GraphicsDevice_submitCommandsImpl                deviceSubmitCommands;
@@ -658,6 +662,16 @@ Bool GraphicsDevice_savePipelineCacheExt(GraphicsDevice *device, const Allocator
 void GraphicsDevice_freeExt(const GraphicsInstance *instance, void *ext);
 
 Bool GraphicsDeviceRef_waitExt(GraphicsDeviceRef *deviceRef, Error *e_rr);
+
+//Waits for the submit with this id alone and reads its timestamps back; the caller holds the device's lock and
+// checked that no later submit recycled its slot (GraphicsDeviceRef_waitFrame).
+
+Bool GraphicsDeviceRef_waitFrameExt(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr);
+
+//Whether the submit with this id finished, without waiting (its fence's status); the caller holds the device's lock and
+// checked that no later submit recycled its slot (GraphicsDeviceRef_frameDone). A lost device answers true.
+
+Bool GraphicsDeviceRef_frameDoneExt(GraphicsDeviceRef *deviceRef, U64 submitId);
 
 //Returns whether the device is lost, and if so logs why; see GraphicsDeviceRef_reportLoss.
 Bool GraphicsDeviceRef_reportLossExt(GraphicsDeviceRef *deviceRef);
