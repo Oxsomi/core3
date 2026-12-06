@@ -45,6 +45,10 @@ typedef struct AudioIfCtx {
 	AudioDeviceRef *device;
 } AudioIfCtx;
 
+//test_audio_ring_stream.cpp
+
+void Test_audioRingStreamRead(Test *t);
+
 //Set by Test_audioInterfaceGetDeviceInfos: false in headless environments (e.g. CI with no audio hardware),
 // where device enumeration returns zero devices. main() then skips the device-dependent modules.
 static Bool hasAudioDevice = false;
@@ -1576,6 +1580,8 @@ OXC3_TEST_MAIN(audio_interface) {
 	//Tests that require an actual audio device.
 	//Headless environments (CI without audio hardware) enumerate zero devices,
 	// so skip these there rather than failing every device-dependent assertion.
+	Test_audioRingStreamRead(&t);    //The ring itself needs no device.
+
 	if (hasAudioDevice) {
 		Test_audioInterfaceGetPreferredDevice(&t);
 		Test_audioDeviceCreateDestroy(&t);

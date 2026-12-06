@@ -166,6 +166,7 @@ function(oxc3_add_bundled_test)
 		"${T_ROOT}/formats/*/test/*.c"
 		"${T_ROOT}/formats/*/test/*.cpp"
 		"${T_ROOT}/audio/test/interface/*.c"
+		"${T_ROOT}/audio/test/interface/*.cpp"
 		"${T_ROOT}/platforms/test/interface/*.c"
 		"${T_ROOT}/platforms/test/interface/*.cpp"
 	)
