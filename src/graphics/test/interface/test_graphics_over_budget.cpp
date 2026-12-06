@@ -526,10 +526,10 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 	c::Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
 }
 
-//GraphicsDevice/residency: GraphicsDeviceRef_getResidency reports where the OS keeps the process's video memory, which
-// only Windows does and only for a dedicated adapter with a LUID. Everywhere else it returns false with a zeroed result, as
-// it does for a null or foreign device; a null result is refused. Where it reports, the classes add up to the demoted total.
-//The numbers belong to the adapter and the other processes on it, so none of them is compared to a value.
+//GraphicsDevice/residency: GraphicsDeviceRef_getResidency reports where the OS keeps the process's video memory.
+//These are the rows every platform shares: a null result is refused, and a null handle or one that is not a graphics
+//device reports nothing and leaves a zeroed result. The platform-dependent rows live in Test_graphicsResidencyPlatform,
+//one definition per platform folder under test/interface/, picked by CMake.
 
 namespace {
 
@@ -569,36 +569,4 @@ extern "C" void Test_graphicsResidency(oxc::c::Test *t, oxc::c::GraphicsDeviceRe
 	);
 
 	c::Test_assert(t, "residencyWrongTypeZero", residencyIsZero(typeOut));
-
-	//The device itself
-
-	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-		const c::Bool expected =
-			device->info.type == c::EGraphicsDeviceType_Dedicated &&
-			!!(device->info.capabilities.flags.features & c::EGraphicsFeatures_LUID);
-	#else
-		const c::Bool expected = false;
-	#endif
-
-	c::GraphicsDeviceResidency out = sentinel;
-	const c::Bool reported = c::GraphicsDeviceRef_getResidency(deviceRef, &out);
-
-	if(!expected) {
-		c::Test_assert(t, "residencyNotReported", !reported);
-		c::Test_assert(t, "residencyNotReportedZero", residencyIsZero(out));
-		return;
-	}
-
-	c::U64 sum = 0;
-
-	for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
-		sum += out.demotedByClass[i];
-
-	c::Test_assert(t, "residencyReported", reported);
-	c::Test_assert(t, "residencyClassesSum", sum == out.demoted);
-
-	//A second reading of the same adapter reports too
-
-	c::GraphicsDeviceResidency again = sentinel;
-	c::Test_assert(t, "residencyReportedAgain", c::GraphicsDeviceRef_getResidency(deviceRef, &again));
 }

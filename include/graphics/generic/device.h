@@ -216,9 +216,17 @@ typedef struct FreedResource {
 //Every frame in flight's slots, rounded up to the 64 KiB a D3D12 heap and a host pointer import are both happy with
 #define GRAPHICS_BREADCRUMB_BYTES ((MAX_FRAMES_IN_FLIGHT * GRAPHICS_BREADCRUMBS * sizeof(U32) + 0xFFFF) &~ (U64) 0xFFFF)
 
+typedef struct GraphicsDevicePlatform GraphicsDevicePlatform;
+
 typedef struct GraphicsDevice {
 
 	GraphicsInstanceRef *instance;
+
+	//The platform part of the device: per platform state such as the kernel's residency statistics entry,
+	//set up when the device is created and freed with it (GraphicsDevice_initPlatform). NULL where the
+	//platform part holds nothing.
+
+	GraphicsDevicePlatform *platform;
 
 	GraphicsDeviceInfo info;
 
@@ -406,7 +414,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[40];
+	U8 padding[32];
 
 } GraphicsDevice;
 
@@ -547,7 +555,8 @@ typedef struct GraphicsDeviceResidency {
 //A dedicated adapter's video memory only: on an integrated one nothing can be demoted.
 //A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
 // false return after the null result check.
-//Thread safe: the lookup of the kernel function is atomic and result is only written by the calling thread.
+//Thread safe: the platform's query entry is looked up once when the device is created, so a call resolves nothing,
+// and result is only written by the calling thread.
 Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result);
 
 //Turns the allocator's over budget fallbacks off for allocations made after the call (GraphicsDeviceRef_getMemoryLimit).

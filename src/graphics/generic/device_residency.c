@@ -23,55 +23,12 @@
 #include "types/base/platform_types.h"
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device.h"
-#include "types/base/atomic.h"
+#include "graphics/generic/device_internal.h"
 
-//Windows reports a process's video memory per segment group to any api on its video memory manager, through the kernel's
-// statistics (D3DKMTQueryStatistics, exported by gdi32.dll and looked up at run time, so nothing links against it).
-
-#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-
-	#define UNICODE
-	#define WIN32_LEAN_AND_MEAN
-	#define MICROSOFT_WINDOWS_WINBASE_H_DEFINE_INTERLOCKED_CPLUSPLUS_OVERLOADS 0
-	#define NOMINMAX
-	#include <Windows.h>
-	#include <winternl.h>
-	#include <d3dkmthk.h>
-
-	typedef NTSTATUS (APIENTRY *GraphicsDevice_queryStatisticsFunc)(const D3DKMT_QUERYSTATISTICS *query);
-
-	static_assert(
-		EGraphicsResidencyClass_Count == D3DKMT_QUERYSTATISTICS_ALLOCATION_PRIORITY_CLASS_MAX,
-		"GraphicsDeviceResidency::demotedByClass mirrors the kernel's residency priority classes"
-	);
-
-	//Looked up once: 0 not yet, 1 found, 2 missing
-
-	static AtomicI64 GraphicsDevice_queryStatisticsState;
-	static GraphicsDevice_queryStatisticsFunc GraphicsDevice_queryStatistics;
-
-	static GraphicsDevice_queryStatisticsFunc GraphicsDevice_queryStatisticsGet(void) {
-
-		const I64 state = AtomicI64_load(&GraphicsDevice_queryStatisticsState);
-
-		if(state)
-			return state == 1 ? GraphicsDevice_queryStatistics : NULL;
-
-		const HMODULE gdi = GetModuleHandleW(L"gdi32.dll");
-		const HMODULE module = gdi ? gdi : LoadLibraryW(L"gdi32.dll");
-		GraphicsDevice_queryStatisticsFunc func = NULL;
-
-		if(module)
-			func = (GraphicsDevice_queryStatisticsFunc) (void*) GetProcAddress(module, "D3DKMTQueryStatistics");
-
-		//Two threads may both look it up; they find the same function, so either store is right
-
-		GraphicsDevice_queryStatistics = func;
-		AtomicI64_store(&GraphicsDevice_queryStatisticsState, func ? 1 : 2);
-		return func;
-	}
-
-#endif
+//The kernel's per process video memory statistics (D3DKMTQueryStatistics, exported by gdi32.dll so nothing links
+//against it) are a platform concern: the platform part of the device holds that entry, looked up once when the
+//device is created. This file checks the arguments, zeroes the result, gates on Dedicated with a LUID and hands
+//the call to the platform, which decides whether it can report and fills result when it can.
 
 Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result) {
 
@@ -91,37 +48,5 @@ Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDevice
 	)
 		return false;
 
-	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-
-		const GraphicsDevice_queryStatisticsFunc query = GraphicsDevice_queryStatisticsGet();
-
-		if(!query)
-			return false;
-
-		D3DKMT_QUERYSTATISTICS stats = (D3DKMT_QUERYSTATISTICS) { 0 };
-		stats.Type = D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP;
-		stats.AdapterLuid.LowPart = (DWORD) device->info.luid;
-		stats.AdapterLuid.HighPart = (LONG) (device->info.luid >> 32);
-		stats.hProcess = GetCurrentProcess();
-		stats.QueryProcessSegmentGroup = D3DKMT_MEMORY_SEGMENT_GROUP_LOCAL;
-
-		if(query(&stats) < 0)
-			return false;
-
-		const D3DKMT_QUERYSTATISTICS_PROCESS_SEGMENT_GROUP_INFORMATION *info =
-			&stats.QueryResult.ProcessSegmentGroupInformation;
-
-		result->budget = info->Budget;
-		result->usage = info->Usage;
-
-		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i) {
-			result->demotedByClass[i] = info->Demoted[i];
-			result->demoted += info->Demoted[i];
-		}
-
-		return true;
-
-	#else
-		return false;
-	#endif
+	return GraphicsDevice_queryResidencyPlatform(device, result);
 }
