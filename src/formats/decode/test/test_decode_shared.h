@@ -47,8 +47,8 @@ void Test_DecodeWavLargeRead(Test *t);
 void Test_DecodeWavAllocFailures(Test *t);
 void Test_DecodeWavAdversarial(Test *t);
 
-//A read counter for the probe bound row: the test swaps a stream's read for TestDecode_countingRead,
-//which counts every byte it serves and forwards to the base read saved in TestDecode_countedReadBase.
+//A read counter for the probe bound row, in C (test_decode_counting_stream.c): the test swaps a stream's read
+//for TestDecode_countingRead, which counts every byte it serves and forwards to TestDecode_countedReadBase.
 
 extern U64 TestDecode_countedBytes;
 extern StreamFunc TestDecode_countedReadBase;

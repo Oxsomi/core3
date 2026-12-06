@@ -18,25 +18,19 @@
 *  This is called dual licensing.
 */
 
-//formats/decode/test/test_decode_counting_stream.cpp
+//formats/decode/test/test_decode_counting_stream.c
 
-#include "types/container/memory_stream.hpp"
+#include "test_decode_shared.h"
+#include "types/container/stream.h"
 
-namespace oxc { namespace c {
-	#include "test_decode_shared.h"
-}}
+//In C rather than next to the test that uses it: the probe calls a stream's read from C, and UBSan's function
+//check only accepts a callee whose type is the C one, which a C++ definition never is.
 
-//The read counter the probe bound row swaps into a stream: counts every byte served, then forwards to
-//the base read. Defined in oxc::c, where the shared header declares it with C linkage.
+U64 TestDecode_countedBytes = 0;
+StreamFunc TestDecode_countedReadBase = NULL;
 
-namespace oxc { namespace c {
+Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr) {
 
-	U64 TestDecode_countedBytes = 0;
-	StreamFunc TestDecode_countedReadBase = NULL;
-
-	Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr) {
-
-		TestDecode_countedBytes += length;
-		return TestDecode_countedReadBase(stream, offset, length, buf, alloc, e_rr);
-	}
-}}
+	TestDecode_countedBytes += length;
+	return TestDecode_countedReadBase(stream, offset, length, buf, alloc, e_rr);
+}
