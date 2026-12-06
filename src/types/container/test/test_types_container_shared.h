@@ -25,11 +25,17 @@
 
 void Test_string(Test *test);
 void Test_stringOps(Test *test);   //CharString beyond number conversion
+//Defined in the C++ TU test_types_container_string_split.cpp
 void Test_stringSplitAll(Test *test);   //CharString split / splitString tables, cases and failure paths
+//Defined in the C++ TU test_types_container_string_find_all.cpp
 void Test_stringFindAll(Test *test);   //CharString_findAll / CharString_findAllString
+//Defined in the C++ TU test_types_container_string_replace_string.cpp
 void Test_stringReplaceString(Test *test);  //CharString_replaceString / CharString_replaceAllString
+//Defined in the C++ TU test_types_container_list_charstring_concat.cpp
 void Test_listCharStringConcat(Test *test);   //ListCharString_concat/concatString/combine/move
+//Defined in the C++ TU test_types_container_typeid_strings.cpp
 void Test_typeIdStrings(Test *test);   //TypeId <-> CharString names and parse
+//Defined in the C++ TU test_types_container_string_format.cpp
 void Test_stringFormat(Test *test); //CharString_format / appendFormat
 void Test_containerBuffer(Test *test);
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative

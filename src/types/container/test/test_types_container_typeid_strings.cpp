@@ -18,13 +18,22 @@
 *  This is called dual licensing.
 */
 
-//types/container/test/test_types_container_typeid_strings.c
+//types/container/test/test_types_container_typeid_strings.cpp
 
-#include "test_types_container_shared.h"
-#include "types/base/allocator.h"
-#include "types/base/string_read_helper.h"
-#include "types/base/type_id.h"
-#include "types/container/string.h"
+#include "types/container/string.hpp"
+
+//The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
+//which already pulled its C-header deps into oxc::c; type_id.h arrives through string.h).
+namespace oxc { namespace c {
+	#include "types/test/test.h"
+}}
+
+using namespace oxc;
+
+//makeObjectId is a macro whose expansion refers to bare U32 and EDataType_Object, and those names only
+//exist inside oxc::c, so the two are brought into file scope to keep the macro usable as written.
+using c::U32;
+using c::EDataType_Object;
 
 //Tests for CharString_createFromETypeId, CharString_createFromETypeIdHLSL and ETypeId_parse over every
 //named ETypeId plus invalid inputs. The expected name tables below are constants checked against the
@@ -34,8 +43,8 @@
 //so invalid ids are not asserted here.
 
 typedef struct TestTypeIdName {
-	TypeId id;
-	const C8 *name;
+	c::TypeId id;
+	const c::C8 *name;
 } TestTypeIdName;
 
 /* The C name table below is a constant: 193 rows in enum order, ids from the type_id.h bit layout,
@@ -437,13 +446,13 @@ static const TestTypeIdName typeIdHlsl[] = {
 
 //The section string names the table row a failing assert belongs to ("prefix<row> name"), so a Failed line
 //points at the id and not only at the test. No banned formatters are used here, hence the manual copies.
-static void Test_sectionRow(C8 *out, U64 capacity, const C8 *prefix, U64 row, const C8 *name) {
+static void Test_sectionRow(c::C8 *out, c::U64 capacity, const c::C8 *prefix, c::U64 row, const c::C8 *name) {
 
-	C8 digits[4];
-	U64 digitCount = 0, i = 0, k = 0;
+	c::C8 digits[4];
+	c::U64 digitCount = 0, i = 0, k = 0;
 
 	do {
-		digits[digitCount++] = (C8) ('0' + row % 10);
+		digits[digitCount++] = (c::C8) ('0' + row % 10);
 		row /= 10;
 	} while (row && digitCount < sizeof(digits));
 
@@ -469,210 +478,220 @@ static void Test_sectionRow(C8 *out, U64 capacity, const C8 *prefix, U64 row, co
 	out[i] = '\0';
 }
 
-static void Test_typeIdCNames(Test *t) {
+static void Test_typeIdCNames(c::Test *t) {
 
-	Test_setModule(t, "CharString typeid C names");
+	c::Test_setModule(t, "CharString typeid C names");
 
-	const U64 rowCount = sizeof(typeIdNames) / sizeof(typeIdNames[0]);
+	const c::U64 rowCount = sizeof(typeIdNames) / sizeof(typeIdNames[0]);
 
-	Test_assert(t, "name table has one row per ETypeId", rowCount == ETypeId_Max);
-	Test_assert(t, "HLSL table drops only ETypeId_C8", sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]) == ETypeId_Max - 1);
+	Test_assert(t, "name table has one row per ETypeId", rowCount == c::ETypeId_Max);
+	Test_assert(t, "HLSL table drops only ETypeId_C8", sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]) == c::ETypeId_Max - 1);
 
-	C8 section[80];
+	c::C8 section[80];
 
-	Bool tableMatches = true;
+	c::Bool tableMatches = true;
 
-	for (U64 i = 0; i < rowCount; ++i) {
+	for (c::U64 i = 0; i < rowCount; ++i) {
 
-		const TypeId id = typeIdNames[i].id;
-		const C8 *name = typeIdNames[i].name;
+		const c::TypeId id = typeIdNames[i].id;
+		const c::C8 *name = typeIdNames[i].name;
 
-		tableMatches = tableMatches && id == (TypeId) ETypeId_arr[i];
+		tableMatches = tableMatches && id == (c::TypeId) c::ETypeId_arr[i];
 
 		Test_sectionRow(section, sizeof(section), "createFromETypeId ", i, name);
 
-		CharString result = CharString_createNull();
-		const Bool named = CharString_createFromETypeId(id, t->alloc, &result, &t->err) &&
-			CharString_equalsCStringSensitive(&result, name);
-		CharString_free(&result, t->alloc);
+		c::CharString result = c::CharString_createNull();
+		const c::Bool named = c::CharString_createFromETypeId(id, t->alloc, &result, &t->err) &&
+			c::CharString_equalsCStringSensitive(&result, name);
+		c::CharString_free(&result, t->alloc);
 
 		Test_assert(t, section, named);
 
 		Test_sectionRow(section, sizeof(section), "parse ", i, name);
-		Test_assert(t, section, ETypeId_parse(CharString_createRefCStrConst(name)) == id);
+		Test_assert(t, section, c::ETypeId_parse(c::CharString_createRefCStrConst(name)) == id);
 	}
 
 	Test_assert(t, "table ids match ETypeId_arr", tableMatches);
 }
 
-static void Test_typeIdHlslNames(Test *t) {
+static void Test_typeIdHlslNames(c::Test *t) {
 
-	Test_setModule(t, "CharString typeid HLSL names");
+	c::Test_setModule(t, "CharString typeid HLSL names");
 
-	const EHLSLStringifyFlags fullFlags =
-		EHLSLStringifyFlags_Has16Bit | EHLSLStringifyFlags_HasF64 | EHLSLStringifyFlags_HasI64;
+	//The flags are ORed, and the int result of enum arithmetic is cast back to the enum (C++ has no
+	//implicit int-to-enum conversion)
+	const c::EHLSLStringifyFlags fullFlags = (c::EHLSLStringifyFlags)(
+		c::EHLSLStringifyFlags_Has16Bit | c::EHLSLStringifyFlags_HasF64 | c::EHLSLStringifyFlags_HasI64);
 
-	const U64 rowCount = sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]);
+	const c::U64 rowCount = sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]);
 
-	C8 section[80];
+	c::C8 section[80];
 
-	for (U64 i = 0; i < rowCount; ++i) {
+	for (c::U64 i = 0; i < rowCount; ++i) {
 
-		const TypeId id = typeIdHlsl[i].id;
-		const C8 *name = typeIdHlsl[i].name;
+		const c::TypeId id = typeIdHlsl[i].id;
+		const c::C8 *name = typeIdHlsl[i].name;
 
 		Test_sectionRow(section, sizeof(section), "HLSL ", i, name);
 
-		CharString result = CharString_createNull();
-		const Bool named = CharString_createFromETypeIdHLSL(id, fullFlags, t->alloc, &result, &t->err) &&
-			CharString_equalsCStringSensitive(&result, name);
-		CharString_free(&result, t->alloc);
+		c::CharString result = c::CharString_createNull();
+		const c::Bool named = c::CharString_createFromETypeIdHLSL(id, fullFlags, t->alloc, &result, &t->err) &&
+			c::CharString_equalsCStringSensitive(&result, name);
+		c::CharString_free(&result, t->alloc);
 
 		Test_assert(t, section, named);
 	}
 }
 
-static Bool Test_hlslIs(Test *t, TypeId id, EHLSLStringifyFlags flags, const C8 *expected) {
+static c::Bool Test_hlslIs(c::Test *t, c::TypeId id, c::EHLSLStringifyFlags flags, const c::C8 *expected) {
 
-	CharString result = CharString_createNull();
-	const Bool named = CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, &t->err) &&
-		CharString_equalsCStringSensitive(&result, expected);
-	CharString_free(&result, t->alloc);
+	c::CharString result = c::CharString_createNull();
+	const c::Bool named = c::CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, &t->err) &&
+		c::CharString_equalsCStringSensitive(&result, expected);
+	c::CharString_free(&result, t->alloc);
 
 	return named;
 }
 
 //A failing HLSL call is run once with a real Error and once with e_rr NULL; the output must stay untouched.
-static Bool Test_hlslErrors(Test *t, TypeId id, EHLSLStringifyFlags flags) {
+static c::Bool Test_hlslErrors(c::Test *t, c::TypeId id, c::EHLSLStringifyFlags flags) {
 
-	CharString result = CharString_createNull();
-	Error err = Error_none();
+	c::CharString result = c::CharString_createNull();
+	c::Error err = c::Error_none();
 
-	const Bool reported = !CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, &err) &&
-		err.genericError == EGenericError_InvalidState && !result.ptr;
-	CharString_free(&result, t->alloc);
+	const c::Bool reported = !c::CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, &err) &&
+		err.genericError == c::EGenericError_InvalidState && !result.ptr;
+	c::CharString_free(&result, t->alloc);
 
-	const Bool nullErr = !CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, NULL) && !result.ptr;
-	CharString_free(&result, t->alloc);
+	const c::Bool nullErr = !c::CharString_createFromETypeIdHLSL(id, flags, t->alloc, &result, NULL) && !result.ptr;
+	c::CharString_free(&result, t->alloc);
 
 	return reported && nullErr;
 }
 
-static void Test_typeIdHlslFlags(Test *t) {
+static void Test_typeIdHlslFlags(c::Test *t) {
 
-	Test_setModule(t, "CharString typeid HLSL flags");
+	c::Test_setModule(t, "CharString typeid HLSL flags");
 
-	const EHLSLStringifyFlags none = EHLSLStringifyFlags_None;
-	const EHLSLStringifyFlags has16 = EHLSLStringifyFlags_Has16Bit;
-	const EHLSLStringifyFlags hasF64 = EHLSLStringifyFlags_HasF64;
-	const EHLSLStringifyFlags hasI64 = EHLSLStringifyFlags_HasI64;
-	const EHLSLStringifyFlags strict = EHLSLStringifyFlags_IsStrict;
-	const EHLSLStringifyFlags all = has16 | hasF64 | hasI64 | strict;
+	const c::EHLSLStringifyFlags none = c::EHLSLStringifyFlags_None;
+	const c::EHLSLStringifyFlags has16 = c::EHLSLStringifyFlags_Has16Bit;
+	const c::EHLSLStringifyFlags hasF64 = c::EHLSLStringifyFlags_HasF64;
+	const c::EHLSLStringifyFlags hasI64 = c::EHLSLStringifyFlags_HasI64;
+	const c::EHLSLStringifyFlags strict = c::EHLSLStringifyFlags_IsStrict;
+	const c::EHLSLStringifyFlags all = (c::EHLSLStringifyFlags)(has16 | hasF64 | hasI64 | strict);
 
 	//No 16/64-bit support: 8 and 16-bit ints soft-promote to int/uint, F16 to float, 64-bit types error
 
-	Test_assert(t, "HLSL none I8 promotes to int", Test_hlslIs(t, (TypeId) ETypeId_I8, none, "int"));
-	Test_assert(t, "HLSL none U8 promotes to uint", Test_hlslIs(t, (TypeId) ETypeId_U8, none, "uint"));
-	Test_assert(t, "HLSL none I16 promotes to int", Test_hlslIs(t, (TypeId) ETypeId_I16, none, "int"));
-	Test_assert(t, "HLSL none U16 promotes to uint", Test_hlslIs(t, (TypeId) ETypeId_U16, none, "uint"));
-	Test_assert(t, "HLSL none F16 promotes to float", Test_hlslIs(t, (TypeId) ETypeId_F16, none, "float"));
-	Test_assert(t, "HLSL none B1 is bool", Test_hlslIs(t, (TypeId) ETypeId_B1, none, "bool"));
-	Test_assert(t, "HLSL none I32 is int", Test_hlslIs(t, (TypeId) ETypeId_I32, none, "int"));
-	Test_assert(t, "HLSL none U32 is uint", Test_hlslIs(t, (TypeId) ETypeId_U32, none, "uint"));
-	Test_assert(t, "HLSL none F32 is float", Test_hlslIs(t, (TypeId) ETypeId_F32, none, "float"));
-	Test_assert(t, "HLSL none I8x2 is int2", Test_hlslIs(t, (TypeId) ETypeId_I8x2, none, "int2"));
-	Test_assert(t, "HLSL none F16x4 is float4", Test_hlslIs(t, (TypeId) ETypeId_F16x4, none, "float4"));
-	Test_assert(t, "HLSL none B1x3 is bool3", Test_hlslIs(t, (TypeId) ETypeId_B1x3, none, "bool3"));
-	Test_assert(t, "HLSL none I32x2x3 is int2x3", Test_hlslIs(t, (TypeId) ETypeId_I32x2x3, none, "int2x3"));
-	Test_assert(t, "HLSL none I32x1x2 is int1x2", Test_hlslIs(t, (TypeId) ETypeId_I32x1x2, none, "int1x2"));
-	Test_assert(t, "HLSL none I64 errors", Test_hlslErrors(t, (TypeId) ETypeId_I64, none));
-	Test_assert(t, "HLSL none U64 errors", Test_hlslErrors(t, (TypeId) ETypeId_U64, none));
-	Test_assert(t, "HLSL none F64 errors", Test_hlslErrors(t, (TypeId) ETypeId_F64, none));
-	Test_assert(t, "HLSL none C8 errors", Test_hlslErrors(t, (TypeId) ETypeId_C8, none));
-	Test_assert(t, "HLSL none Undefined errors", Test_hlslErrors(t, (TypeId) ETypeId_Undefined, none));
+	Test_assert(t, "HLSL none I8 promotes to int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I8, none, "int"));
+	Test_assert(t, "HLSL none U8 promotes to uint", Test_hlslIs(t, (c::TypeId) c::ETypeId_U8, none, "uint"));
+	Test_assert(t, "HLSL none I16 promotes to int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I16, none, "int"));
+	Test_assert(t, "HLSL none U16 promotes to uint", Test_hlslIs(t, (c::TypeId) c::ETypeId_U16, none, "uint"));
+	Test_assert(t, "HLSL none F16 promotes to float", Test_hlslIs(t, (c::TypeId) c::ETypeId_F16, none, "float"));
+	Test_assert(t, "HLSL none B1 is bool", Test_hlslIs(t, (c::TypeId) c::ETypeId_B1, none, "bool"));
+	Test_assert(t, "HLSL none I32 is int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32, none, "int"));
+	Test_assert(t, "HLSL none U32 is uint", Test_hlslIs(t, (c::TypeId) c::ETypeId_U32, none, "uint"));
+	Test_assert(t, "HLSL none F32 is float", Test_hlslIs(t, (c::TypeId) c::ETypeId_F32, none, "float"));
+	Test_assert(t, "HLSL none I8x2 is int2", Test_hlslIs(t, (c::TypeId) c::ETypeId_I8x2, none, "int2"));
+	Test_assert(t, "HLSL none F16x4 is float4", Test_hlslIs(t, (c::TypeId) c::ETypeId_F16x4, none, "float4"));
+	Test_assert(t, "HLSL none B1x3 is bool3", Test_hlslIs(t, (c::TypeId) c::ETypeId_B1x3, none, "bool3"));
+	Test_assert(t, "HLSL none I32x2x3 is int2x3", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32x2x3, none, "int2x3"));
+	Test_assert(t, "HLSL none I32x1x2 is int1x2", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32x1x2, none, "int1x2"));
+	Test_assert(t, "HLSL none I64 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I64, none));
+	Test_assert(t, "HLSL none U64 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_U64, none));
+	Test_assert(t, "HLSL none F64 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_F64, none));
+	Test_assert(t, "HLSL none C8 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_C8, none));
+	Test_assert(t, "HLSL none Undefined errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_Undefined, none));
 	Test_assert(t, "HLSL none object id errors", Test_hlslErrors(t, makeObjectId(LIBRARYID_DEFAULT, 3, 0), none));
 
 	//Has16Bit gives the 16-bit names for 8 and 16-bit ints and F16, and leaves 32-bit types alone
 
-	Test_assert(t, "HLSL 16bit I8 is int16_t", Test_hlslIs(t, (TypeId) ETypeId_I8, has16, "int16_t"));
-	Test_assert(t, "HLSL 16bit U8 is uint16_t", Test_hlslIs(t, (TypeId) ETypeId_U8, has16, "uint16_t"));
-	Test_assert(t, "HLSL 16bit I16 is int16_t", Test_hlslIs(t, (TypeId) ETypeId_I16, has16, "int16_t"));
-	Test_assert(t, "HLSL 16bit U16 is uint16_t", Test_hlslIs(t, (TypeId) ETypeId_U16, has16, "uint16_t"));
-	Test_assert(t, "HLSL 16bit F16 is float16_t", Test_hlslIs(t, (TypeId) ETypeId_F16, has16, "float16_t"));
-	Test_assert(t, "HLSL 16bit I32 stays int", Test_hlslIs(t, (TypeId) ETypeId_I32, has16, "int"));
-	Test_assert(t, "HLSL 16bit F32 stays float", Test_hlslIs(t, (TypeId) ETypeId_F32, has16, "float"));
-	Test_assert(t, "HLSL 16bit I8x2 is int16_t2", Test_hlslIs(t, (TypeId) ETypeId_I8x2, has16, "int16_t2"));
-	Test_assert(t, "HLSL 16bit F16x3 is float16_t3", Test_hlslIs(t, (TypeId) ETypeId_F16x3, has16, "float16_t3"));
-	Test_assert(t, "HLSL 16bit I64 still errors", Test_hlslErrors(t, (TypeId) ETypeId_I64, has16));
-	Test_assert(t, "HLSL 16bit F64 still errors", Test_hlslErrors(t, (TypeId) ETypeId_F64, has16));
+	Test_assert(t, "HLSL 16bit I8 is int16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_I8, has16, "int16_t"));
+	Test_assert(t, "HLSL 16bit U8 is uint16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_U8, has16, "uint16_t"));
+	Test_assert(t, "HLSL 16bit I16 is int16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_I16, has16, "int16_t"));
+	Test_assert(t, "HLSL 16bit U16 is uint16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_U16, has16, "uint16_t"));
+	Test_assert(t, "HLSL 16bit F16 is float16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_F16, has16, "float16_t"));
+	Test_assert(t, "HLSL 16bit I32 stays int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32, has16, "int"));
+	Test_assert(t, "HLSL 16bit F32 stays float", Test_hlslIs(t, (c::TypeId) c::ETypeId_F32, has16, "float"));
+	Test_assert(t, "HLSL 16bit I8x2 is int16_t2", Test_hlslIs(t, (c::TypeId) c::ETypeId_I8x2, has16, "int16_t2"));
+	Test_assert(t, "HLSL 16bit F16x3 is float16_t3", Test_hlslIs(t, (c::TypeId) c::ETypeId_F16x3, has16, "float16_t3"));
+	Test_assert(t, "HLSL 16bit I64 still errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I64, has16));
+	Test_assert(t, "HLSL 16bit F64 still errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_F64, has16));
 
 	//IsStrict denies every soft promotion: 8-bit and 16-bit and F16 error without Has16Bit, 32-bit stays
 
-	Test_assert(t, "HLSL strict I8 errors", Test_hlslErrors(t, (TypeId) ETypeId_I8, strict));
-	Test_assert(t, "HLSL strict I16 errors", Test_hlslErrors(t, (TypeId) ETypeId_I16, strict));
-	Test_assert(t, "HLSL strict U16 errors", Test_hlslErrors(t, (TypeId) ETypeId_U16, strict));
-	Test_assert(t, "HLSL strict F16 errors", Test_hlslErrors(t, (TypeId) ETypeId_F16, strict));
-	Test_assert(t, "HLSL strict I32 is int", Test_hlslIs(t, (TypeId) ETypeId_I32, strict, "int"));
-	Test_assert(t, "HLSL strict F32 is float", Test_hlslIs(t, (TypeId) ETypeId_F32, strict, "float"));
-	Test_assert(t, "HLSL strict B1 is bool", Test_hlslIs(t, (TypeId) ETypeId_B1, strict, "bool"));
+	Test_assert(t, "HLSL strict I8 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I8, strict));
+	Test_assert(t, "HLSL strict I16 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I16, strict));
+	Test_assert(t, "HLSL strict U16 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_U16, strict));
+	Test_assert(t, "HLSL strict F16 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_F16, strict));
+	Test_assert(t, "HLSL strict I32 is int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32, strict, "int"));
+	Test_assert(t, "HLSL strict F32 is float", Test_hlslIs(t, (c::TypeId) c::ETypeId_F32, strict, "float"));
+	Test_assert(t, "HLSL strict B1 is bool", Test_hlslIs(t, (c::TypeId) c::ETypeId_B1, strict, "bool"));
 
 	//Strict plus Has16Bit still denies the 8-bit type but accepts the 16-bit ones
 
-	Test_assert(t, "HLSL strict 16bit I8 errors", Test_hlslErrors(t, (TypeId) ETypeId_I8, has16 | strict));
-	Test_assert(t, "HLSL strict 16bit I16 is int16_t", Test_hlslIs(t, (TypeId) ETypeId_I16, has16 | strict, "int16_t"));
-	Test_assert(t, "HLSL strict 16bit F16 is float16_t", Test_hlslIs(t, (TypeId) ETypeId_F16, has16 | strict, "float16_t"));
+	Test_assert(t, "HLSL strict 16bit I8 errors",
+		Test_hlslErrors(t, (c::TypeId) c::ETypeId_I8, (c::EHLSLStringifyFlags)(has16 | strict))
+	);
+
+	Test_assert(t, "HLSL strict 16bit I16 is int16_t",
+		Test_hlslIs(t, (c::TypeId) c::ETypeId_I16, (c::EHLSLStringifyFlags)(has16 | strict), "int16_t")
+	);
+
+	Test_assert(t, "HLSL strict 16bit F16 is float16_t",
+		Test_hlslIs(t, (c::TypeId) c::ETypeId_F16, (c::EHLSLStringifyFlags)(has16 | strict), "float16_t")
+	);
 
 	//HasI64 and HasF64 unlock the 64-bit names only
 
-	Test_assert(t, "HLSL 64int I64 is int64_t", Test_hlslIs(t, (TypeId) ETypeId_I64, hasI64, "int64_t"));
-	Test_assert(t, "HLSL 64int U64 is uint64_t", Test_hlslIs(t, (TypeId) ETypeId_U64, hasI64, "uint64_t"));
-	Test_assert(t, "HLSL 64int I64x2 is int64_t2", Test_hlslIs(t, (TypeId) ETypeId_I64x2, hasI64, "int64_t2"));
-	Test_assert(t, "HLSL 64int U64x1x2 is uint64_t1x2", Test_hlslIs(t, (TypeId) ETypeId_U64x1x2, hasI64, "uint64_t1x2"));
-	Test_assert(t, "HLSL 64int I32 stays int", Test_hlslIs(t, (TypeId) ETypeId_I32, hasI64, "int"));
-	Test_assert(t, "HLSL 64float F64 is double", Test_hlslIs(t, (TypeId) ETypeId_F64, hasF64, "double"));
-	Test_assert(t, "HLSL 64float F64x2x3 is double2x3", Test_hlslIs(t, (TypeId) ETypeId_F64x2x3, hasF64, "double2x3"));
-	Test_assert(t, "HLSL 64float F32 stays float", Test_hlslIs(t, (TypeId) ETypeId_F32, hasF64, "float"));
-	Test_assert(t, "HLSL 64float I64 still errors", Test_hlslErrors(t, (TypeId) ETypeId_I64, hasF64));
+	Test_assert(t, "HLSL 64int I64 is int64_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_I64, hasI64, "int64_t"));
+	Test_assert(t, "HLSL 64int U64 is uint64_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_U64, hasI64, "uint64_t"));
+	Test_assert(t, "HLSL 64int I64x2 is int64_t2", Test_hlslIs(t, (c::TypeId) c::ETypeId_I64x2, hasI64, "int64_t2"));
+	Test_assert(t, "HLSL 64int U64x1x2 is uint64_t1x2", Test_hlslIs(t, (c::TypeId) c::ETypeId_U64x1x2, hasI64, "uint64_t1x2"));
+	Test_assert(t, "HLSL 64int I32 stays int", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32, hasI64, "int"));
+	Test_assert(t, "HLSL 64float F64 is double", Test_hlslIs(t, (c::TypeId) c::ETypeId_F64, hasF64, "double"));
+	Test_assert(t, "HLSL 64float F64x2x3 is double2x3", Test_hlslIs(t, (c::TypeId) c::ETypeId_F64x2x3, hasF64, "double2x3"));
+	Test_assert(t, "HLSL 64float F32 stays float", Test_hlslIs(t, (c::TypeId) c::ETypeId_F32, hasF64, "float"));
+	Test_assert(t, "HLSL 64float I64 still errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I64, hasF64));
 
 	//All flags together: everything except the 8-bit type, which IsStrict denies even with Has16Bit
 
-	Test_assert(t, "HLSL all I8 errors", Test_hlslErrors(t, (TypeId) ETypeId_I8, all));
-	Test_assert(t, "HLSL all I16 is int16_t", Test_hlslIs(t, (TypeId) ETypeId_I16, all, "int16_t"));
-	Test_assert(t, "HLSL all F16 is float16_t", Test_hlslIs(t, (TypeId) ETypeId_F16, all, "float16_t"));
-	Test_assert(t, "HLSL all I64 is int64_t", Test_hlslIs(t, (TypeId) ETypeId_I64, all, "int64_t"));
-	Test_assert(t, "HLSL all F64 is double", Test_hlslIs(t, (TypeId) ETypeId_F64, all, "double"));
-	Test_assert(t, "HLSL all B1 is bool", Test_hlslIs(t, (TypeId) ETypeId_B1, all, "bool"));
-	Test_assert(t, "HLSL all I32x2x3 is int2x3", Test_hlslIs(t, (TypeId) ETypeId_I32x2x3, all, "int2x3"));
+	Test_assert(t, "HLSL all I8 errors", Test_hlslErrors(t, (c::TypeId) c::ETypeId_I8, all));
+	Test_assert(t, "HLSL all I16 is int16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_I16, all, "int16_t"));
+	Test_assert(t, "HLSL all F16 is float16_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_F16, all, "float16_t"));
+	Test_assert(t, "HLSL all I64 is int64_t", Test_hlslIs(t, (c::TypeId) c::ETypeId_I64, all, "int64_t"));
+	Test_assert(t, "HLSL all F64 is double", Test_hlslIs(t, (c::TypeId) c::ETypeId_F64, all, "double"));
+	Test_assert(t, "HLSL all B1 is bool", Test_hlslIs(t, (c::TypeId) c::ETypeId_B1, all, "bool"));
+	Test_assert(t, "HLSL all I32x2x3 is int2x3", Test_hlslIs(t, (c::TypeId) c::ETypeId_I32x2x3, all, "int2x3"));
 }
 
 //A success call with e_rr NULL: every e_rr write in both functions goes through retError, which guards
 //the pointer, so the success path never touches it.
-static void Test_typeIdNullErr(Test *t) {
+static void Test_typeIdNullErr(c::Test *t) {
 
-	Test_setModule(t, "CharString typeid NULL e_rr");
+	c::Test_setModule(t, "CharString typeid NULL e_rr");
 
-	CharString result = CharString_createNull();
-	const Bool cNamed = CharString_createFromETypeId((TypeId) ETypeId_F32, t->alloc, &result, NULL) &&
-		CharString_equalsCStringSensitive(&result, "F32");
-	CharString_free(&result, t->alloc);
+	c::CharString result = c::CharString_createNull();
+	const c::Bool cNamed = c::CharString_createFromETypeId((c::TypeId) c::ETypeId_F32, t->alloc, &result, NULL) &&
+		c::CharString_equalsCStringSensitive(&result, "F32");
+	c::CharString_free(&result, t->alloc);
 	Test_assert(t, "createFromETypeId succeeds with NULL e_rr", cNamed);
 
-	result = CharString_createNull();
-	const Bool hNamed = CharString_createFromETypeIdHLSL(
-		(TypeId) ETypeId_F32, EHLSLStringifyFlags_None, t->alloc, &result, NULL
-	) && CharString_equalsCStringSensitive(&result, "float");
-	CharString_free(&result, t->alloc);
+	result = c::CharString_createNull();
+	const c::Bool hNamed = c::CharString_createFromETypeIdHLSL(
+		(c::TypeId) c::ETypeId_F32, c::EHLSLStringifyFlags_None, t->alloc, &result, NULL
+	) && c::CharString_equalsCStringSensitive(&result, "float");
+	c::CharString_free(&result, t->alloc);
 	Test_assert(t, "createFromETypeIdHLSL succeeds with NULL e_rr", hNamed);
 }
 
-static void Test_typeIdParseInvalid(Test *t) {
+static void Test_typeIdParseInvalid(c::Test *t) {
 
-	Test_setModule(t, "ETypeId_parse invalid");
+	c::Test_setModule(t, "ETypeId_parse invalid");
 
 	//Every string the grammar does not accept must give ETypeId_Undefined; the valid names themselves round
 	//trip in the C names test above.
 
-	static const C8 *invalid[] = {
+	static const c::C8 *invalid[] = {
 		"",                          //Empty
 		"C", "I", "U", "F", "B",     //Prefix only
 		"c8", "i8", "u8", "f16", "b1",   //Lower case is not accepted
@@ -689,113 +708,120 @@ static void Test_typeIdParseInvalid(Test *t) {
 		"F16x2x", "F32x0x2", "U64x1x5",
 	};
 
-	C8 section[80];
+	c::C8 section[80];
 
-	for (U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+	for (c::U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 
 		Test_sectionRow(section, sizeof(section), "parse ", i, invalid[i]);
 
-		Test_assert(t, section, ETypeId_parse(CharString_createRefCStrConst(invalid[i])) == (TypeId) ETypeId_Undefined);
+		Test_assert(t, section,
+			c::ETypeId_parse(c::CharString_createRefCStrConst(invalid[i])) == (c::TypeId) c::ETypeId_Undefined
+		);
 	}
 }
 
-static void Test_typeIdParseNul(Test *t) {
+static void Test_typeIdParseNul(c::Test *t) {
 
-	Test_setModule(t, "ETypeId_parse embedded NUL");
+	c::Test_setModule(t, "ETypeId_parse embedded NUL");
 
 	//The grammar sees the CharString length, not a C string stop: an embedded NUL is just another byte.
 
-	static const C8 nulI8[] = { 'I', '8', '\0', '\0' };       //Length 3: NUL where 'x' should follow
-	static const C8 nulDigit[] = { 'I', '\0', '8', '\0' };    //Length 3: NUL where a digit should be
-	static const C8 nulC8[] = { 'C', '8', '\0', '\0' };       //Length 3: trailing NUL after a full name
-	static const C8 nulLead[] = { '\0', 'I', '8', '\0' };     //Length 3: NUL lead
+	static const c::C8 nulI8[] = { 'I', '8', '\0', '\0' };       //Length 3: NUL where 'x' should follow
+	static const c::C8 nulDigit[] = { 'I', '\0', '8', '\0' };    //Length 3: NUL where a digit should be
+	static const c::C8 nulC8[] = { 'C', '8', '\0', '\0' };       //Length 3: trailing NUL after a full name
+	static const c::C8 nulLead[] = { '\0', 'I', '8', '\0' };     //Length 3: NUL lead
 
-	const CharString nulTests[] = {
-		CharString_createRefSizedConst(nulI8, 3, true),
-		CharString_createRefSizedConst(nulDigit, 3, true),
-		CharString_createRefSizedConst(nulC8, 3, true),
-		CharString_createRefSizedConst(nulLead, 3, true),
+	const c::CharString nulTests[] = {
+		c::CharString_createRefSizedConst(nulI8, 3, true),
+		c::CharString_createRefSizedConst(nulDigit, 3, true),
+		c::CharString_createRefSizedConst(nulC8, 3, true),
+		c::CharString_createRefSizedConst(nulLead, 3, true),
 	};
 
-	C8 section[80];
+	c::C8 section[80];
 
-	for (U64 i = 0; i < sizeof(nulTests) / sizeof(nulTests[0]); ++i) {
+	for (c::U64 i = 0; i < sizeof(nulTests) / sizeof(nulTests[0]); ++i) {
 
 		Test_sectionRow(section, sizeof(section), "parse NUL ", i, "(embedded)");
 
-		Test_assert(t, section, ETypeId_parse(nulTests[i]) == (TypeId) ETypeId_Undefined);
+		Test_assert(t, section, c::ETypeId_parse(nulTests[i]) == (c::TypeId) c::ETypeId_Undefined);
 	}
 }
 
 typedef struct TestTypeIdFailAllocator {
-	const Allocator *alloc;
-	U64 calls, live, failAt;
+	const c::Allocator *alloc;
+	c::U64 calls, live, failAt;
 } TestTypeIdFailAllocator;
 
-static Bool TestTypeIdFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+//The Allocator stores these pointers and the C code calls them through them, so they are defined with
+//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+extern "C" {
+	static c::Bool TestTypeIdFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 
-	Bool s_uccess = true;
-	TestTypeIdFailAllocator *state = (TestTypeIdFailAllocator*) allocator;
+		c::Bool s_uccess = true;
+		TestTypeIdFailAllocator *state = (TestTypeIdFailAllocator*) allocator;
 
-	if(++state->calls == state->failAt)
-		retError(clean, Error_outOfMemory(0, "TypeIdFail_alloc() injected allocation failure"));
+		if(++state->calls == state->failAt)
+			retError(clean, c::Error_outOfMemory(0, "TypeIdFail_alloc() injected allocation failure"));
 
-	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
-	++state->live;
+		gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
+		++state->live;
 
-clean:
-	return s_uccess;
+	clean:
+		return s_uccess;
+	}
+
+	static void TestTypeIdFail_free(void *allocator, c::Buffer buffer) {
+
+		TestTypeIdFailAllocator *state = (TestTypeIdFailAllocator*) allocator;
+
+		state->alloc->free(state->alloc->ptr, buffer);
+		--state->live;
+	}
 }
 
-static void TestTypeIdFail_free(void *allocator, Buffer buffer) {
+static void Test_typeIdFailures(c::Test *t) {
 
-	TestTypeIdFailAllocator *state = (TestTypeIdFailAllocator*) allocator;
-
-	state->alloc->free(state->alloc->ptr, buffer);
-	--state->live;
-}
-
-static void Test_typeIdFailures(Test *t) {
-
-	Test_setModule(t, "CharString typeid allocation failure");
+	c::Test_setModule(t, "CharString typeid allocation failure");
 
 	//The suffix append fails after a successful prefix copy: the prefix must be released and the output cleared
 
 	TestTypeIdFailAllocator cState = { .alloc = t->alloc, .failAt = 2 };
-	const Allocator cAlloc = { .ptr = &cState, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
-	CharString result = CharString_createNull();
-	Error err = Error_none();
+	const c::Allocator cAlloc = { .ptr = &cState, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
+	c::CharString result = c::CharString_createNull();
+	c::Error err = c::Error_none();
 
-	Test_assert(t, "C suffix allocation fails", !CharString_createFromETypeId(
-		(TypeId) ETypeId_U32x2, &cAlloc, &result, &err
+	Test_assert(t, "C suffix allocation fails", !c::CharString_createFromETypeId(
+		(c::TypeId) c::ETypeId_U32x2, &cAlloc, &result, &err
 	));
 
-	Test_assert(t, "C suffix failure reports allocation error", err.genericError == EGenericError_OutOfMemory);
+	Test_assert(t, "C suffix failure reports allocation error", err.genericError == c::EGenericError_OutOfMemory);
 	Test_assert(t, "C failure follows a successful prefix allocation", cState.calls == 2);
 	Test_assert(t, "C failure releases the prefix allocation", !cState.live);
-	Test_assert(t, "C failure clears the output", !result.ptr && !CharString_length(result));
+	Test_assert(t, "C failure clears the output", !result.ptr && !c::CharString_length(result));
 
-	CharString_free(&result, &cAlloc);
+	c::CharString_free(&result, &cAlloc);
 
 	Test_assert(t, "C failed output cleanup is safe", !cState.live);
 
 	//The same function with the very first allocation failing: nothing is created, nothing leaks
 
 	TestTypeIdFailAllocator hState = { .alloc = t->alloc, .failAt = 1 };
-	const Allocator hAlloc = { .ptr = &hState, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
-	result = CharString_createNull();
-	err = Error_none();
+	const c::Allocator hAlloc = { .ptr = &hState, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
+	result = c::CharString_createNull();
+	err = c::Error_none();
 
-	Test_assert(t, "HLSL prefix allocation fails", !CharString_createFromETypeIdHLSL(
-		(TypeId) ETypeId_F32, EHLSLStringifyFlags_None, &hAlloc, &result, &err
+	Test_assert(t, "HLSL prefix allocation fails", !c::CharString_createFromETypeIdHLSL(
+		(c::TypeId) c::ETypeId_F32, c::EHLSLStringifyFlags_None, &hAlloc, &result, &err
 	));
 
-	Test_assert(t, "HLSL prefix failure reports allocation error", err.genericError == EGenericError_OutOfMemory);
+	Test_assert(t, "HLSL prefix failure reports allocation error", err.genericError == c::EGenericError_OutOfMemory);
 	Test_assert(t, "HLSL prefix failure makes no allocation", hState.calls == 1);
 	Test_assert(t, "HLSL prefix failure leaks nothing", !hState.live);
-	Test_assert(t, "HLSL prefix failure clears the output", !result.ptr && !CharString_length(result));
+	Test_assert(t, "HLSL prefix failure clears the output", !result.ptr && !c::CharString_length(result));
 
-	CharString_free(&result, &hAlloc);
+	c::CharString_free(&result, &hAlloc);
 
 	Test_assert(t, "HLSL failed output cleanup is safe", !hState.live);
 
@@ -803,25 +829,25 @@ static void Test_typeIdFailures(Test *t) {
 	//released by its cleanup and the output cleared
 
 	TestTypeIdFailAllocator hState2 = { .alloc = t->alloc, .failAt = 2 };
-	const Allocator hAlloc2 = { .ptr = &hState2, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
-	result = CharString_createNull();
-	err = Error_none();
+	const c::Allocator hAlloc2 = { .ptr = &hState2, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
+	result = c::CharString_createNull();
+	err = c::Error_none();
 
-	Test_assert(t, "HLSL suffix allocation fails", !CharString_createFromETypeIdHLSL(
-		(TypeId) ETypeId_F32x2, EHLSLStringifyFlags_None, &hAlloc2, &result, &err
+	Test_assert(t, "HLSL suffix allocation fails", !c::CharString_createFromETypeIdHLSL(
+		(c::TypeId) c::ETypeId_F32x2, c::EHLSLStringifyFlags_None, &hAlloc2, &result, &err
 	));
 
-	Test_assert(t, "HLSL suffix failure reports allocation error", err.genericError == EGenericError_OutOfMemory);
+	Test_assert(t, "HLSL suffix failure reports allocation error", err.genericError == c::EGenericError_OutOfMemory);
 	Test_assert(t, "HLSL suffix failure follows a successful prefix allocation", hState2.calls == 2);
 	Test_assert(t, "HLSL suffix failure releases the prefix allocation", !hState2.live);
-	Test_assert(t, "HLSL suffix failure clears the output", !result.ptr && !CharString_length(result));
+	Test_assert(t, "HLSL suffix failure clears the output", !result.ptr && !c::CharString_length(result));
 
-	CharString_free(&result, &hAlloc2);
+	c::CharString_free(&result, &hAlloc2);
 
 	Test_assert(t, "HLSL suffix failed output cleanup is safe", !hState2.live);
 }
 
-void Test_typeIdStrings(Test *t) {
+extern "C" void Test_typeIdStrings(c::Test *t) {
 	Test_typeIdCNames(t);
 	Test_typeIdHlslNames(t);
 	Test_typeIdHlslFlags(t);
