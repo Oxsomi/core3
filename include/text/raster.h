@@ -70,6 +70,7 @@ void RasterPath_done(RasterPath *path, const Allocator *alloc);
 void RasterPath_moveTo(RasterPath *path, I32 x, I32 y);
 void RasterPath_lineTo(RasterPath *path, I32 x, I32 y);
 void RasterPath_quadTo(RasterPath *path, I32 cx, I32 cy, I32 x, I32 y);
+
 //Closes the contour with a line back to its start (if not already there).
 void RasterPath_close(RasterPath *path);
 

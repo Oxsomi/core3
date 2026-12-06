@@ -36,6 +36,7 @@ OXC3_TEST_MAIN(text) {
 	Test_rasterTriangleSum(&t);
 	Test_rasterHole(&t);
 	Test_rasterQuadFlatten(&t);
+	Test_rasterQuadSteps(&t);
 	Test_rasterBounds(&t);
 	Test_rasterGuard(&t);
 	Test_rasterGolden(&t);

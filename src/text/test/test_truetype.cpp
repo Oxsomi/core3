@@ -65,19 +65,14 @@ extern "C" void Test_truetypeParse(Test *t) {
 
 	if(Test_assert(t, "lsbB", TrueType_leftSideBearing(&tt, 1, &lsb, NULL) && lsb == 16))
 
-		//Glyph 3 is past numHMetrics (3), so it has no (advance, lsb) pair of its own: its lsb
-		//sits in the lsb-only array after the pairs, at hmtxOffset + numHMetrics * 4, which the
-		//builder fills with 48. (The last pair's lsb is 32; returning that for glyph 3 was the
-		//old bug, and this row used to enshrine it.)
+		//Glyph 3 is past numHMetrics, so it has no (advance, lsb) pair of its own: its lsb comes
+		//from the lsb-only array that follows the pairs.
 		Test_assert(t, "lsbLast", TrueType_leftSideBearing(&tt, 3, &lsb, NULL) && lsb == 48);
 
 	Test_assert(t, "lsbOutOfRange", !TrueType_leftSideBearing(&tt, TEST_FONT_NUM_GLYPHS, &lsb, NULL));
 
-	//Exact fit and limit+1 for the lsb-only entry: glyph 3's lsb occupies hmtx bytes 12..14 and
-	//the hmtx record length is exactly 14, so the read above just fits. Truncating the record to
-	//13 bytes must make the same read fail with invalidParameter (param 0, sub 4) and leave the
-	//output untouched. The hmtx record is directory record 5, so its length field is at bytes
-	//12 + 5 * 16 + 12 = 104..108.
+	//Truncating the hmtx record below the lsb-only entry's reach must make the same lsb read fail
+	//with invalidParameter and leave the output untouched.
 
 	{
 		TestFont shortHmtx = font;
@@ -233,12 +228,8 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	TrueType_done(&tt);
 }
 
-//Hostile fonts: one named row per bounds check the parser must make. Each row corrupts exactly
-//one field of the synthetic font, calls with err = Error_none() first, and asserts the error kind
-//and sub id plus untouched outputs. The old every-prefix truncation sweep asserted nothing but
-//"did not crash"; these rows pin each check individually. A few rows plant bytes past font.length
-//but inside the 4096-byte TestFont array: the check under test is bounded by the buffer length,
-//so only a mutant that drops the check can observe the planted bytes.
+//Hostile fonts: one named row per bounds check the parser must make, asserting the error kind,
+//sub id, and untouched outputs for each corrupted field.
 
 extern "C" void Test_truetypeHostile(Test *t) {
 
@@ -248,11 +239,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 
 	TestFont_build(&font, false, false, true);
 
-	//Table record past the end: the head record's offset (directory record 0, bytes 20..24) is
-	//set to 412, so head + 54 bytes runs past the 432-byte buffer. init must refuse with
-	//notFound sub 0. The mutant that drops the offset+length check in Tt_findTable instead reads
-	//unitsPerEm from bytes 430..432 (the kern pair value, 65486 > 16384) and fails with
-	//invalidParameter sub 1, so this row also kills that mutant.
+	//Table record past the end: the head record's offset is set so head + 54 bytes runs past the
+	//buffer, and init must refuse with notFound sub 0.
 
 	{
 		TestFont broken = font;
@@ -272,12 +260,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		);
 	}
 
-	//cmap subtable offset past the cmap table: the subtable offset field (bytes 372..376) is set
-	//to 70, so the subtable would start at 434, past the 408-byte cmap table. init must refuse
-	//with notFound sub 7. The mutant that drops the subAbs+4 check builds a cursor whose length
-	//offset+length-subAbs underflows to a huge U64 and reads the planted format 4 header at
-	//bytes 434..436 (past font.length, inside the array), so it inits successfully and this row
-	//kills it.
+	//cmap subtable offset past the cmap table: the subtable offset is set so the subtable would
+	//start past the table, and init must refuse with notFound sub 7.
 
 	{
 		TestFont broken = font;
@@ -298,10 +282,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		);
 	}
 
-	//Format 4 glyph array past the end: idRangeOffset[0] (bytes 404..406) is set to 40, so the
-	//glyph index for 'A' lands at subtable byte 444, past the 432-byte buffer. glyphId must
-	//return 0. The planted 0x0041 at bytes 444..446 (past font.length, inside the array) makes
-	//the mutant that drops the glyphAddr check observably return 1 instead.
+	//Format 4 glyph array past the end: idRangeOffset[0] is set so the glyph index for 'A' lands
+	//past the buffer, and glyphId must return 0.
 
 	{
 		TestFont broken = font;
@@ -321,11 +303,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		}
 	}
 
-	//Format 12 numGroups past the end: a format 12 cmap with numGroups (bytes 388..392) claiming
-	//5 groups; only 24 bytes of group array fit before the kern table. glyphId(0x10000) must
-	//return 0. The planted group at bytes 416..428 (past the cmap table, inside the array) has
-	//start 0x20000, above the probe codepoint, so the mutant that drops the numGroups*12 check
-	//walks its binary search onto the real group 1 and observably returns 3 instead.
+	//Format 12 numGroups past the end: numGroups claims more groups than fit before the kern
+	//table, and glyphId(0x10000) must return 0.
 
 	{
 		TestFont f12;
@@ -357,9 +336,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		}
 	}
 
-	//loca entry past glyf: loca[3] (bytes 246..248, stored as offset/2) is set to 100, so glyph
-	//2 would end at byte 200, past the 96-byte glyf table. glyphBounds must refuse with
-	//invalidParameter sub 4 and leave the outputs untouched.
+	//loca entry past glyf: loca[3] is set so glyph 2 would end past the glyf table, and
+	//glyphBounds must refuse with invalidParameter sub 4 and leave the outputs untouched.
 
 	{
 		TestFont broken = font;
@@ -386,9 +364,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 	}
 
 	//Composite depth: a glyph that references itself must fail with invalidParameter sub 14
-	//before the component budget can catch the cycle. The mutant that drops the depth check is
-	//caught by the budget at sub 20, so the sub id assert kills it. The failed outline adds no
-	//segments: the depth check fires before any component is expanded.
+	//before the component budget can catch the cycle.
 
 	{
 		static const U8 selfComposite[18] = {
@@ -433,10 +409,8 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		}
 	}
 
-	//Kern nPairs past the table: nPairs (bytes 418..420) claims 2 pairs but only 6 bytes of pair
-	//array remain. kerning must return 0. The planted pair (1, 2, -77) at bytes 432..438 (past
-	//font.length, inside the array) makes the mutant that drops the nPairs*6 check observably
-	//return -77: its probe cursor keeps a fixed remaining of 6 and walks off the table.
+	//Kern nPairs past the table: nPairs claims more pairs than the pair array holds, and kerning
+	//must return 0.
 
 	{
 		TestFont broken = font;
@@ -460,9 +434,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		}
 	}
 
-	//OTTO (CFF) sfnt: refused with invalidParameter sub 22 before any table lookup. The mutant
-	//that drops the refusal accepts the header and inits a font that has no glyf table, so the
-	//row fails on it.
+	//OTTO (CFF) sfnt: refused with invalidParameter sub 22 before any table lookup.
 
 	{
 		TestFont broken = font;
@@ -523,9 +495,8 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 
 	Test_setModule(t, "TrueType/Hostile2");
 
-	//Two contours ending at 4000 and 8000: every per-contour span is within the limit, but the
-	//total point count (8001) exceeds the parser's working set. The flag stream repeats to cover
-	//all points, so the bounds check has to happen on the total, before any flag is stored.
+	//Two contours whose per-contour spans fit but whose total point count exceeds the parser's
+	//working set: the total must be rejected even though no single contour is over the limit.
 
 	static U8 manyPoints[80];
 
@@ -581,9 +552,8 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 
 		const U64 at = 10 + comp * 8;
 
-		//Flags are a big-endian U16: high byte first. 0x0023 = MORE_COMPONENTS | ARGS_ARE_XY_VALUES
-		//| ARG_1_AND_2_ARE_WORDS, so each component is a translated copy of glyph 1 and the
-		//component budget (256) is what must stop the list, not a point-attach refusal.
+		//Each component is a translated copy of glyph 1; the component budget (256) is what must
+		//stop the list, not a point-attach refusal.
 		manyComp[at] = 0x00;
 		manyComp[at + 1] = (U8) ((comp + 1 < 300 ? 0x0020 : 0x0000) | 0x0003);
 		manyComp[at + 2] = 0x00;
@@ -641,9 +611,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	TrueType_done(&tt);
 
 	//cmap format 12: a group whose computed glyph id exceeds the font's glyph count must map to
-	//.notdef (0), not wrap to a small id. In the format 12 font the U+10000 group's startGlyph is
-	//at bytes 396..400; setting it to 0xFFFF makes glyphId(0x10000) compute 0xFFFF, which is past
-	//the last glyph, so it must return 0.
+	//.notdef (0), not wrap to a small id.
 
 	{
 		TestFont wrap;
@@ -663,8 +631,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	}
 
 	//cmap format 4: idDelta is added with wrap-around; a result past the last glyph must map to
-	//.notdef as well. In the format 4 font the first idDelta (0xFFC0 for 'A'..'C') is at bytes
-	//384..386; setting it to 0x0100 makes 'A' map to 0x0141, which is past the last glyph.
+	//.notdef as well.
 
 	{
 		TestFont wrap;
@@ -702,9 +669,8 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 
 	Test_setModule(t, "TrueType/OffCurve");
 
-	//A contour of only off-curve points: four control points at the corners of a square. The
-	//contour starts at the midpoint of its last and first points and must then visit point 0
-	//first, so the quads come out in ring order.
+	//A contour of only off-curve points: four control points at the corners of a square; the
+	//quads come out in ring order, starting at the midpoint of the last and first points.
 
 	static const U8 offCircle[36] = {
 
@@ -784,19 +750,8 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 
 			if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
 
-				//The off-curve contour is the four-quad approximation of a circle inscribed in the
-				//512x512 em square: it passes through the four edge midpoints and uses the square's
-				//corners as control points, so it stays inside that square. Scaled by 1024 it spans
-				//8x8 px; with row 0 at the top (ey = 15 - row) the disc lands in the bottom-left 8x8
-				//of the 16x16 bitmap. The exact partial values on the curve depend on the quadratic
-				//coverage integration, so only the structure that follows is pinned by hand, derived
-				//from the quad geometry rather than read back from the renderer:
-				//- rows 0-7 and cols 8-15 lie outside the disc: zero. The disc reaches y = 8 px only
-				//  at its single top midpoint, so the ey = 8 pixel (row 7) has zero area too.
-				//- the interior (rows 9-14, cols 1-6) is fully covered: 255.
-				//- the top/bottom edges (rows 8 and 15, cols 1-6) and left/right edges (cols 0 and 7,
-				//  rows 9-14) are clipped by the curve: non-zero but below 255.
-				//- the four bounding-box corners (rows 8/15 with cols 0/7) are outside: zero.
+				//The rendered disc: everything outside the circle is zero, the interior is fully
+				//covered, and the curve-clipped edge pixels are partial.
 
 				const U8 *c = cov.ptrNonConst;
 
@@ -900,9 +855,8 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 		return;
 	}
 
-	//Scale font units to 16 px: px = units * 16 / 1024 = units / 64, and raster units are px * 65536,
-	//so raster = units * 1024 = units << 10. The glyph is shifted 2 px right and 3 px up so it sits
-	//inside the bitmap instead of on its left and bottom edges.
+	//Scale the glyph from font units to the 16 px raster and shift it 2 px right and 3 px up so it
+	//sits inside the bitmap instead of on its left and bottom edges.
 
 	const I32 offX = 2 << RASTER_BITS;
 	const I32 offY = 3 << RASTER_BITS;
@@ -944,14 +898,8 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 
 	if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
 
-		//The glyph is the test font's quad square: a 512x512 square whose top edge is a quadratic
-		//bulge peaking one pixel higher at the middle. Scaled by 1024 and shifted (2, 3) px it spans
-		//x in [2, 10] and y in [3, 12] px. With row 0 at the top the body fills rows 5-12, the bulge
-		//clips row 4, and rows 0-3 and 13-15 are untouched. Because the control point makes x linear
-		//in t, the bulge's top edge is exactly the parabola y(x) = 11 + (x - 2)(10 - x) / 16, so row
-		//4's coverage is 255 times the integral of (y(x) - 11) across each pixel column, which hands
-		//out 58, 154, 218, 250 and, by symmetry, 250, 218, 154, 58. Everything below is pinned by
-		//that geometry rather than read back from the renderer.
+		//The rendered quad square: the body and bulge land where the glyph geometry puts them and
+		//the frame rows stay zero.
 
 		const U8 *c = cov.ptrNonConst;
 

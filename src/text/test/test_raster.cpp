@@ -158,9 +158,8 @@ extern "C" void Test_rasterTriangleSum(Test *t) {
 	RasterPath_done(&path, t->alloc);
 }
 
-//A reversed inner contour punches a hole: coverage is the path's net signed area, so the reversed
-//inner contour cancels the outer one's area in the middle, leaving 0 there. The winding direction
-//of a contour on its own does not matter; what matters is that the two run opposite ways.
+//A reversed inner contour punches a hole: coverage is the path's net signed area, so the inner
+//contour cancels the outer one's in the middle, leaving 0 there.
 
 extern "C" void Test_rasterHole(Test *t) {
 
@@ -285,6 +284,32 @@ extern "C" void Test_rasterQuadFlatten(Test *t) {
 	ListRasterSegment_free(&segs, t->alloc);
 }
 
+//Quad flattening step count doubles at dev = (RASTER_FLAT_DEV + 1) * 4^k: a quad one raster unit
+//below such a boundary emits half the segments of a quad exactly at the boundary.
+
+extern "C" void Test_rasterQuadSteps(Test *t) {
+
+	Test_setModule(t, "Raster/QuadSteps");
+
+	const I32 belowX = ((RASTER_ONE >> 6) + 1) * 4 - 1;
+
+	ListRasterSegment segs = {};
+
+	if(Test_assert(t, "flattenBelow", Raster_flattenQuad(0, 0, 0, 0, belowX, 0, &segs, t->alloc, NULL)))
+		Test_assert(t, "stepsBelow", segs.length == 2);
+
+	ListRasterSegment_free(&segs, t->alloc);
+
+	const I32 atX = ((RASTER_ONE >> 6) + 1) * 4;
+
+	ListRasterSegment atSegs = {};
+
+	if(Test_assert(t, "flattenAt", Raster_flattenQuad(0, 0, 0, 0, atX, 0, &atSegs, t->alloc, NULL)))
+		Test_assert(t, "stepsAt", atSegs.length == 4);
+
+	ListRasterSegment_free(&atSegs, t->alloc);
+}
+
 extern "C" void Test_rasterBounds(Test *t) {
 
 	Test_setModule(t, "Raster/Bounds");
@@ -311,9 +336,8 @@ extern "C" void Test_rasterBounds(Test *t) {
 	RasterPath_lineTo(&path, 0, 8 * RASTER_ONE);
 	RasterPath_close(&path);
 
-	//A U32 width of 0xFFFFFFFF wraps (width + 2) to 1 in U32 math: without a size bound the cell
-	//array is a few cells and the walker writes outside it. (Break-check: segfaults without the
-	//bound; the assert below is the fixed behaviour.)
+	//Huge dimensions are rejected, not wrapped: a U32 width of 0xFFFFFFFF wraps width + 2 to 1, so
+	//Raster_render must fail instead of walking a cell array that small.
 
 	Test_assert(t, "hugeWidth", !Raster_render(&path, 0xFFFFFFFFu, 1, cov.ptrNonConst, t->alloc, NULL));
 	Test_assert(t, "hugeHeight", !Raster_render(&path, 1, 0x80000001u, cov.ptrNonConst, t->alloc, NULL));
@@ -379,9 +403,8 @@ extern "C" void Test_rasterGuard(Test *t) {
 	Buffer_free(&cov, t->alloc);
 }
 
-//Render bitmap: a hand built 'Q' (a circle of four quadratics plus a tail) at 24 px. The
-//rasterizer is pure integer arithmetic, so the rows below are the contract on every platform;
-//they are derived by hand from the path geometry, not read back from the renderer.
+//Render bitmap: a hand built 'Q' (a circle of four quadratics plus a tail) at 24 px, checked
+//against hand-derived golden rows.
 
 extern "C" void Test_rasterGolden(Test *t) {
 
@@ -393,8 +416,7 @@ extern "C" void Test_rasterGolden(Test *t) {
 		return;
 
 	//Circle of radius 8 around (11.5, 13.5), four quadratics with the control point at the corner
-	//of the bounding box: the arc bulges about 6 percent past the circle, which is the shape the
-	//analytic rows below pin by hand.
+	//of the bounding box.
 
 	const I32 c = 11 * RASTER_ONE + RASTER_ONE / 2;
 	const I32 d = 13 * RASTER_ONE + RASTER_ONE / 2;
@@ -425,20 +447,8 @@ extern "C" void Test_rasterGolden(Test *t) {
 		return;
 	}
 
-	//The circle is centred at (11.5, 13.5) px with radius 8, so it spans x in [3.5, 19.5] and
-	//y in [5.5, 21.5]; the four quadratics use the bounding-box corners as controls, which keeps
-	//the curve inside that box (it bulges past the radius only towards the diagonals). The tail is
-	//the quadrilateral (13.5, 9.5), (19.5, 3.5), (21.5, 5.5), (15.5, 11.5). With row 0 at the top
-	//(ey = 23 - row) the shape never reaches the bitmap border, and the rows below are pinned by
-	//hand from that geometry rather than read back from the renderer:
-	//- rows 0-1 and 21-23 are outside both the circle and the tail: zero. The circle reaches
-	//  y = 21.5 only at its top midpoint and the tail y = 3.5 only at its lowest vertex, so the
-	//  next pixel bands in each direction have zero area.
-	//- row 10 cuts the circle near its centre (ey = 13): cols 4-18 are fully covered, cols 3 and 19
-	//  are the clipped left/right edges (non-zero, below 255), and cols 0-2 and 20-23 are outside.
-	//- the tail body fully covers (row 18, col 19) and tapers to a single partial pixel at (row 20,
-	//  col 19); its lowest vertex (19.5, 3.5) lands inside that one column, and the wedge between
-	//  the two lower edges stays strictly within x in (19, 20), so the neighbours stay zero.
+	//The golden rows below pin the 'Q' bitmap: the border rows stay zero, row 10 cuts the circle
+	//near its centre, and the tail's covered pixels match the path geometry.
 
 	const U8 *bmp = cov.ptrNonConst;
 
@@ -494,24 +504,8 @@ extern "C" void Test_rasterGolden(Test *t) {
 	RasterPath_done(&path, t->alloc);
 }
 
-//The walker's leftward multi-column branch: a descending edge (kStep < 0) puts the piece before
-//column boundary k in column k itself (an ascending one goes in k - 1). This triangle's long edge
-//runs right to left across four columns inside one pixel row, so a piece placed one column too
-//far left moves coverage between cells and the exact bytes below change.
-//
-//Hand derivation (the cells under a straight edge are exact fractions here): the triangle
-//(0,0), (4,0), (4,1) is the region 0 <= y <= x / 4 for x in [0, 4], so column x holds the area
-//under the line y = x / 4 over [x, x + 1]:
-//
-// area(x) = integral over [x, x + 1] of x / 4 = ((x + 1)^2 - x^2) / 8 = (2x + 1) / 8 px^2,
-//
-//and one pixel maps onto 256 coverage units, so
-//
-// byte(x) = (2x + 1) / 8 * 256 = 32 * (2x + 1) = 32, 96, 160, 224 for x = 0..3.
-//
-//Column 4 holds only the border x = 4 (zero area): the vertical edge (4,0)-(4,1) lands exactly on
-//its left border, so it is 0. The edge is dx = -4 px over dy = -1 px inside a single row, so every
-//division the walker does is exact and the bytes are pinned exactly, not as ranges.
+//Leftward multi-column coverage: a descending edge crossing four columns in one pixel row places
+//each piece in the correct column, pinned by the exact bytes asserted below.
 
 extern "C" void Test_rasterLeftwardEdge(Test *t) {
 

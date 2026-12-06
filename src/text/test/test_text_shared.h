@@ -27,6 +27,7 @@ void Test_rasterSquare(Test *t);             //Defined in the C++ TU test_raster
 void Test_rasterTriangleSum(Test *t);        //Defined in the C++ TU test_raster.cpp
 void Test_rasterHole(Test *t);               //Defined in the C++ TU test_raster.cpp
 void Test_rasterQuadFlatten(Test *t);        //Defined in the C++ TU test_raster.cpp
+void Test_rasterQuadSteps(Test *t);          //Defined in the C++ TU test_raster.cpp
 void Test_rasterBounds(Test *t);             //Defined in the C++ TU test_raster.cpp
 void Test_rasterGuard(Test *t);              //Defined in the C++ TU test_raster.cpp
 void Test_rasterGolden(Test *t);             //Defined in the C++ TU test_raster.cpp

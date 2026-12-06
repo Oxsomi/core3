@@ -19,7 +19,7 @@
 */
 
 //text/test/test_text_hpp.cpp
-//
+
 //Runs the text/*.hpp wrappers end to end: Font over the synthetic test font, Path + render of a
 //square, the Atlas cycle, and a move that leaves ownership with exactly one Font.
 
@@ -50,27 +50,28 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::c;
 
-extern "C" void Test_textHpp(oxc::c::Test *t) {
+extern "C" void Test_textHpp(Test *t) {
 
 	Test_setModule(t, "Text/Hpp");
 
-	c::TestFont font;
+	TestFont font;
 
-	c::TestFont_build(&font, false, false, true);
+	TestFont_build(&font, false, false, true);
 
 	oxc::text::Font f;
 
-	if(!Test_assert(t, "fontInit", f.init(c::Buffer_createRef(font.bytes, font.length), NULL)))
+	if(!Test_assert(t, "fontInit", f.init(Buffer_createRef(font.bytes, font.length), NULL)))
 		return;
 
 	Test_assert(t, "glyphId", f.glyphId('A') == 1);
 
-	c::U32 advance = 0;
+	U32 advance = 0;
 
 	if(Test_assert(t, "advance", f.advance(1, &advance, NULL) && advance == 700)) {
 
-		c::I32 lsb = 0;
+		I32 lsb = 0;
 		Test_assert(t, "lsb", f.leftSideBearing(1, &lsb, NULL) && lsb == 16);
 		Test_assert(t, "kerning", f.kerning(1, 2) == -50);
 	}
@@ -98,12 +99,12 @@ extern "C" void Test_textHpp(oxc::c::Test *t) {
 
 	c::Buffer cov = { { 0 } };
 
-	if(Test_assert(t, "covInit", c::Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL))) {
+	if(Test_assert(t, "covInit", Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL))) {
 
 		if(Test_assert(t, "render", oxc::text::render(path, 16, 16, cov.ptrNonConst, t->alloc, NULL)))
 			Test_assert(t, "inside", cov.ptrNonConst[(16 - 4) * 16 + 4] == 255);
 
-		c::Buffer_free(&cov, t->alloc);
+		Buffer_free(&cov, t->alloc);
 	}
 
 	//Atlas cycle: alloc a slot, write coverage, cache and find the placement, reset.
