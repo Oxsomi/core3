@@ -57,3 +57,4 @@ void Test_plyParallelSerialFlagsFallBack(Test *t);
 void Test_plyParallelBelowThreshold(Test *t);
 void Test_plyParallelFaceBeforeVertex(Test *t);
 void Test_plyParallelTruncated(Test *t);
+void Test_plyMutation(Test *t);  //Defined in the C++ TU test_ply_mutation.cpp

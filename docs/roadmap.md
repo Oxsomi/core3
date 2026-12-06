@@ -365,7 +365,7 @@ Roughly ordered by how often the gap bites.
 
 ## Testing
 
-- **Parser corpus / fuzzing** beyond oiCA/oiDL/oiSH/DDS: PLY, OBJ, WAV, oiSP (sp_file.c, 1922 lines), oiPL, oiBC.
+- **Parser corpus / fuzzing** beyond oiCA/oiDL/oiSH/DDS: WAV, oiSP (sp_file.c, 1922 lines), oiPL, oiBC.
   oiSP and oiPL have a single thin test file each.
 - **Sanitizers and analysis:** a ThreadSanitizer job (JobQueue, SpinLock, atomics, the graphics locking contracts),
   a coverage report, static analysis (clang-tidy / MSVC /analyze). LeakSanitizer is off (detect_leaks=0), so paths
