@@ -23,7 +23,7 @@
 //BigInt_divMod, BigInt_div and BigInt_mod against fixed tables and a 300 pair property loop.
 
 //The plain C headers, framework and table .inc go inside oxc::c for C linkage; the wrapper include
-//above comes first at global scope because macOS pulls stdlib.h through the C headers.
+// above comes first at global scope because macOS pulls stdlib.h through the C headers.
 
 #include "types/container/string.hpp"
 
@@ -59,7 +59,7 @@ extern "C" void bigIntDivFailFree(void *allocator, Buffer buf) {
 }
 
 //xorshift64 exactly as the Python generator uses it, so the stream is deterministic and a
-//failure names the pair index.
+// failure names the pair index.
 static U64 Test_bigIntDivXs(U64 state) {
 
 	state ^= state << 13;
@@ -83,7 +83,7 @@ static void Test_bigIntDivGenBits(U64 *words, U64 count, U64 bits, U64 *state) {
 }
 
 //Logs the first failing pair of the property loop once, so a failure names its pair while the
-//loop itself holds no assert. The flag makes the log happen at most once per run.
+// loop itself holds no assert. The flag makes the log happen at most once per run.
 static void Test_bigIntDivLogFail(Test *t, Bool *logged, U64 index, const C8 *what) {
 
 	if (*logged)
@@ -113,7 +113,7 @@ static void Test_bigIntDivFixed(Test *t) {
 		BigInt aBig = {}, bBig = {}, rBig = {}, qTableBig = {}, rTableBig = {};
 
 		//divMod writes the quotient into a in place, so a starts as a writable copy of the
-		//table dividend.
+		// table dividend.
 		for (U64 w = 0; w < row->aWords; ++w)
 			aBuf[w] = row->a[w];
 
@@ -135,7 +135,7 @@ static void Test_bigIntDivFixed(Test *t) {
 }
 
 //300 stream pairs, every fourth one structured as a = b * Q + R with R at b - 1, b - 2 or just
-//under b; checks divMod succeeds, r < b, a == q * b + r and the div and mod wrappers agree.
+// under b; checks divMod succeeds, r < b, a == q * b + r and the div and mod wrappers agree.
 static void Test_bigIntDivProperty(Test *t) {
 
 	U64 aBuf[64] = { 0 };
@@ -150,7 +150,7 @@ static void Test_bigIntDivProperty(Test *t) {
 	U64 state = 0x243F6A8885A308D3;
 
 	//Per property failure counts and the once only log flag: the loop counts instead of
-	//asserting, and the four property asserts at the end of the function run once after it.
+	// asserting, and the four property asserts at the end of the function run once after it.
 	U64 failDivMod = 0, failRemainder = 0, failIdentity = 0, failWrappers = 0;
 	Bool loggedFail = false;
 
@@ -172,7 +172,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		if ((state & 3) == 0) {
 
 			//Structured overwrite: b of 2..7 words with a forced top digit, Q of all ones
-			//words, and R at b - 1, b - 2 or a random value stepped under b.
+			// words, and R at b - 1, b - 2 or a random value stepped under b.
 			const U64 topDigits[3] = { 0x80000000, 0x80000001, 0xFFFFFFFF };
 			U64 sBWords = 2 + (state % 6);
 			U64 topDigit = 0, sQWords = 0, sSel = 0;
@@ -210,7 +210,7 @@ static void Test_bigIntDivProperty(Test *t) {
 				state = Test_bigIntDivXs(state);
 
 				//Step R under b when the random value landed at or above it; R is below
-				//2 * b, so one subtraction is enough. Equal means R is b and steps to 0.
+				// 2 * b, so one subtraction is enough. Equal means R is b and steps to 0.
 				atLeast = true;
 
 				for (U64 w = sBWords; w-- > 0;) {
@@ -232,7 +232,7 @@ static void Test_bigIntDivProperty(Test *t) {
 			} else {
 
 				//R = b - 1 or b - 2 with a borrow walk; b is at least 2^63 times
-				//2^(64 * (sBWords - 1)), so the walk never leaves the top word.
+				// 2^(64 * (sBWords - 1)), so the walk never leaves the top word.
 				const U64 sub = (sSel == 0) ? 1 : 2;
 				borrow = sub;
 
@@ -251,7 +251,7 @@ static void Test_bigIntDivProperty(Test *t) {
 			}
 
 			//a = b * Q + R through the container ops; the words above b are zeroed first so
-			//the multiply never reads a stale word.
+			// the multiply never reads a stale word.
 			for (U64 w = sBWords; w < sBWords + sQWords; ++w)
 				bQBuf[w] = 0;
 
@@ -297,7 +297,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		}
 
 		//divMod must succeed; the remainder and identity checks below need its results, so a
-		//failed pair is counted and skipped.
+		// failed pair is counted and skipped.
 		if (BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err)) {
 
 			if (!BigInt_lt(rBig, bBig)) {
@@ -338,7 +338,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		}
 
 		//Rebuild a == q * b + r from the pieces divMod produced; this runs last and
-		//overwrites aBuf.
+		// overwrites aBuf.
 		BigInt aOrigBig = {}, qBig = {};
 
 		if (
@@ -360,7 +360,7 @@ static void Test_bigIntDivProperty(Test *t) {
 	}
 
 	//One assert per property: each count holds the pairs that broke that property, and the first
-	//failing pair was already logged inside the loop.
+	// failing pair was already logged inside the loop.
 	Test_assert(t, "BigInt_divMod property divMod succeeded", failDivMod == 0);
 	Test_assert(t, "BigInt_divMod property remainder below divisor", failRemainder == 0);
 	Test_assert(t, "BigInt_divMod property identity", failIdentity == 0);
@@ -399,18 +399,18 @@ static void Test_bigIntDivExtreme(Test *t) {
 	Test_assert(t, "BigInt_divMod extreme remainder below divisor", BigInt_lt(rBig, bBig));
 
 	//The quotient sits in aBuf with zero words above it, so the a word view holds q exactly
-	//and q * b stays below a, which fits the same 255 words.
+	// and q * b stays below a, which fits the same 255 words.
 	Test_assert(t, "BigInt_divMod extreme identity mul", BigInt_mul(&aBig, bBig, t->alloc, &t->err));
 	Test_assert(t, "BigInt_divMod extreme identity add", BigInt_add(&aBig, rBig));
 	Test_assert(t, "BigInt_divMod extreme identity", !BigInt_neq(aBig, aOrigBig));
 }
 
 //Refusal rows: every check of BigInt_divMod, BigInt_div and BigInt_mod fires with the expected
-//error, leaves a and rem untouched, and each refusal also runs with e_rr = NULL.
+// error, leaves a and rem untouched, and each refusal also runs with e_rr = NULL.
 static void Test_bigIntDivErrors(Test *t) {
 
 	//a must stay above b on every refusal row below: the a < b early return legitimately
-	//writes the quotient zero and the remainder, which would clobber the untouched checks.
+	// writes the quotient zero and the remainder, which would clobber the untouched checks.
 	U64 aBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
 	U64 aCheckBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
 	U64 bBuf[2] = { 0x0FEDCBA9876543210, 0x1234567890ABCDEF };
@@ -444,7 +444,7 @@ static void Test_bigIntDivErrors(Test *t) {
 	}
 
 	//A real zero divisor spanning two words is refused before anything is allocated, so it
-	//cannot leak: the zero check has to look at every word, and a zero word is padding.
+	// cannot leak: the zero check has to look at every word, and a zero word is padding.
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod b zero fails", !BigInt_divMod(&aBig, zeroBBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod b zero generic", err.genericError == EGenericError_InvalidParameter);
@@ -490,7 +490,7 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_divMod rem alias rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
 	//A remainder too small for the divisor is refused. This is the limit + 1 row: rem holds
-	//b.length - 1 words, one short of the b.length the divisor needs.
+	// b.length - 1 words, one short of the b.length the divisor needs.
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod rem small fails", !BigInt_divMod(&aBig, bBig, &smallRBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod rem small generic", err.genericError == EGenericError_OutOfBounds);
@@ -509,7 +509,7 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_mod b zero a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	//A failing allocator drives the allocation path: the scratch buffers cannot be created, so the
-	//call reports out of memory before any arithmetic and a and rem stay untouched.
+	// call reports out of memory before any arithmetic and a and rem stay untouched.
 	const Allocator failAlloc = { .ptr = NULL, .alloc = bigIntDivFailAlloc, .free = bigIntDivFailFree };
 
 	err = Error_none();
@@ -519,14 +519,14 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_divMod alloc fail rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
 	//The BigInt_mod wrapper allocates its remainder buffer through the same allocator, so a failing
-	//allocator is refused there too, before any arithmetic, leaving a untouched.
+	// allocator is refused there too, before any arithmetic, leaving a untouched.
 	err = Error_none();
 	Test_assert(t, "BigInt_mod alloc fail", !BigInt_mod(&aBig, bBig, &failAlloc, &err));
 	Test_assert(t, "BigInt_mod alloc fail generic", err.genericError == EGenericError_OutOfMemory);
 	Test_assert(t, "BigInt_mod alloc fail a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	//A divisor sharing the dividend's storage is refused before the Knuth path zeroes a, which
-	//would leave a zeroed divisor and crash on a division by zero. This also covers the wrappers.
+	// would leave a zeroed divisor and crash on a division by zero. This also covers the wrappers.
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod b alias fails", !BigInt_divMod(&aBig, aliasBBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod b alias generic", err.genericError == EGenericError_InvalidParameter);
@@ -550,7 +550,7 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_mod b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	//Every refusal also runs with e_rr = NULL: the retError macro is NULL safe, so the call
-	//still reports failure through its return value and leaves the outputs untouched.
+	// still reports failure through its return value and leaves the outputs untouched.
 	Test_assert(t, "BigInt_divMod b zero e_rr null", !BigInt_divMod(&aBig, zeroBBig, &rBig, t->alloc, NULL));
 	Test_assert(t, "BigInt_divMod null a e_rr null", !BigInt_divMod(0, bBig, &rBig, t->alloc, NULL));
 	Test_assert(t, "BigInt_divMod const a e_rr null", !BigInt_divMod(&constABig, bBig, &rBig, t->alloc, NULL));
@@ -565,7 +565,7 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_divMod e_rr null rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
 	//The remainder may share the divisor's storage, which is safe: 2^128 - 1 over 2^127 + 2^63 + 1
-	//gives quotient 1 and remainder 0x7FFFFFFFFFFFFFFF7FFFFFFFFFFFFFFE; this row runs last.
+	// gives quotient 1 and remainder 0x7FFFFFFFFFFFFFFF7FFFFFFFFFFFFFFE; this row runs last.
 	U64 rabABuf[2] = { 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF };
 	U64 rabBBuf[2] = { 0x8000000000000001, 0x8000000000000000 };
 	U64 rabQBuf[1] = { 1 };
@@ -589,7 +589,7 @@ static void Test_bigIntDivErrors(Test *t) {
 }
 
 //The BigInt_div and BigInt_mod wrappers over 2^128 - 1: dividing by three gives an all fives
-//quotient with no remainder, modulo seven leaves three, and a zero high word is padding.
+// quotient with no remainder, modulo seven leaves three, and a zero high word is padding.
 static void Test_bigIntDivWrappers(Test *t) {
 
 	U64 aBuf[2] = { 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF };
@@ -622,7 +622,7 @@ static void Test_bigIntDivWrappers(Test *t) {
 	Test_assert(t, "BigInt_mod remainder", !BigInt_neq(aBig, threeRemBig));
 
 	//A padded divisor is not a zero divisor: b = {5, 0} holds 5 with a zero high word, so BigInt_mod
-	//divides by 5; the remainder of 2^128 + 3 * 2^64 + 7 mod 5 is 1 and a keeps its word count.
+	// divides by 5; the remainder of 2^128 + 3 * 2^64 + 7 mod 5 is 1 and a keeps its word count.
 	U64 padABuf[3] = { 7, 3, 1 };
 	U64 padBBuf[2] = { 5, 0 };
 	U64 padRemBuf[3] = { 1, 0, 0 };
@@ -662,7 +662,7 @@ static void Test_bigIntDivWrappers(Test *t) {
 	Test_assert(t, "BigInt_divMod e_rr null remainder", !BigInt_neq(nullRBig, nullRExpectedBig));
 
 	//The Knuth path with e_rr = NULL on success: (2^96 + 13) / (2^95 + 5) is two with remainder
-	//three; the dividend is larger than the divisor, so the real Knuth loop runs.
+	// three; the dividend is larger than the divisor, so the real Knuth loop runs.
 	U64 knABuf[2] = { 13, 0x100000000 };
 	U64 knBBuf[2] = { 5, 0x80000000 };
 	U64 knRBuf[2] = { 0, 0 };
