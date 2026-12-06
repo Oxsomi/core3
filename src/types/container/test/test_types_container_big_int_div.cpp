@@ -37,13 +37,6 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//Checks that a refused call carries the expected message, which the harness stores as a C string.
-static Bool Test_bigIntDivMsg(const Error *err, const C8 *expected) {
-
-	const CharString message = CharString_createRefCStrConst(err->errorStr);
-	return CharString_equalsCStringSensitive(&message, expected);
-}
-
 //An allocator that always fails, driving the allocation failure path of BigInt_divMod and BigInt_mod;
 //the free is a no op because no allocation ever succeeds.
 extern "C" Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
@@ -455,7 +448,8 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod b zero fails", !BigInt_divMod(&aBig, zeroBBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod b zero generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod b zero message", Test_bigIntDivMsg(&err, "BigInt_divMod()::b is zero"));
+	Test_assert(t, "BigInt_divMod b zero paramId", err.paramId == 2);
+	Test_assert(t, "BigInt_divMod b zero errorSubId", err.errorSubId == 0);
 	Test_assert(t, "BigInt_divMod b zero a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod b zero rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
@@ -463,7 +457,8 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod null a fails", !BigInt_divMod(0, bBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod null a generic", err.genericError == EGenericError_NullPointer);
-	Test_assert(t, "BigInt_divMod null a message", Test_bigIntDivMsg(&err, "BigInt_divMod()::a is required"));
+	Test_assert(t, "BigInt_divMod null a paramId", err.paramId == 1);
+	Test_assert(t, "BigInt_divMod null a errorSubId", err.errorSubId == 0);
 	Test_assert(t, "BigInt_divMod null a a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod null a rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
@@ -471,7 +466,8 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod const a fails", !BigInt_divMod(&constABig, bBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod const a generic", err.genericError == EGenericError_ConstData);
-	Test_assert(t, "BigInt_divMod const a message", Test_bigIntDivMsg(&err, "BigInt_divMod()::a is read only"));
+	Test_assert(t, "BigInt_divMod const a paramId", err.paramId == 1);
+	Test_assert(t, "BigInt_divMod const a errorSubId", err.errorSubId == 0);
 	Test_assert(t, "BigInt_divMod const a a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod const a rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
@@ -479,7 +475,8 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod const rem fails", !BigInt_divMod(&aBig, bBig, &constRBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod const rem generic", err.genericError == EGenericError_ConstData);
-	Test_assert(t, "BigInt_divMod const rem message", Test_bigIntDivMsg(&err, "BigInt_divMod()::rem is read only"));
+	Test_assert(t, "BigInt_divMod const rem paramId", err.paramId == 3);
+	Test_assert(t, "BigInt_divMod const rem errorSubId", err.errorSubId == 0);
 	Test_assert(t, "BigInt_divMod const rem a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod const rem rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
@@ -487,7 +484,8 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod rem alias fails", !BigInt_divMod(&aBig, bBig, &aliasRBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod rem alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod rem alias message", Test_bigIntDivMsg(&err, "BigInt_divMod()::rem may not alias a"));
+	Test_assert(t, "BigInt_divMod rem alias paramId", err.paramId == 3);
+	Test_assert(t, "BigInt_divMod rem alias errorSubId", err.errorSubId == 0);
 	Test_assert(t, "BigInt_divMod rem alias a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod rem alias rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
@@ -496,19 +494,18 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod rem small fails", !BigInt_divMod(&aBig, bBig, &smallRBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod rem small generic", err.genericError == EGenericError_OutOfBounds);
-	Test_assert(
-		t, "BigInt_divMod rem small message",
-		Test_bigIntDivMsg(&err, "BigInt_divMod()::rem needs at least b.length words")
-	);
+	Test_assert(t, "BigInt_divMod rem small paramId", err.paramId == 3);
+	Test_assert(t, "BigInt_divMod rem small errorSubId", err.errorSubId == 0);
 
 	Test_assert(t, "BigInt_divMod rem small a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod rem small rem untouched", !BigInt_neq(smallRBig, smallExpectedBig));
 
-	//The BigInt_mod wrapper carries its own zero divisor message.
+	//The BigInt_mod wrapper refuses a zero divisor with its own error code.
 	err = Error_none();
 	Test_assert(t, "BigInt_mod b zero fails", !BigInt_mod(&aBig, zeroBBig, t->alloc, &err));
 	Test_assert(t, "BigInt_mod b zero generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_mod b zero message", Test_bigIntDivMsg(&err, "BigInt_mod()::b is zero"));
+	Test_assert(t, "BigInt_mod b zero paramId", err.paramId == 2);
+	Test_assert(t, "BigInt_mod b zero errorSubId", err.errorSubId == 2);
 	Test_assert(t, "BigInt_mod b zero a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	//A failing allocator drives the allocation path: the scratch buffers cannot be created, so the
@@ -533,20 +530,23 @@ static void Test_bigIntDivErrors(Test *t) {
 	err = Error_none();
 	Test_assert(t, "BigInt_divMod b alias fails", !BigInt_divMod(&aBig, aliasBBig, &rBig, t->alloc, &err));
 	Test_assert(t, "BigInt_divMod b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod b alias message", Test_bigIntDivMsg(&err, "BigInt_divMod()::b may not alias a"));
+	Test_assert(t, "BigInt_divMod b alias paramId", err.paramId == 2);
+	Test_assert(t, "BigInt_divMod b alias errorSubId", err.errorSubId == 1);
 	Test_assert(t, "BigInt_divMod b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod b alias rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
 	err = Error_none();
 	Test_assert(t, "BigInt_div b alias fails", !BigInt_div(&aBig, aliasBBig, t->alloc, &err));
 	Test_assert(t, "BigInt_div b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_div b alias message", Test_bigIntDivMsg(&err, "BigInt_divMod()::b may not alias a"));
+	Test_assert(t, "BigInt_div b alias paramId", err.paramId == 2);
+	Test_assert(t, "BigInt_div b alias errorSubId", err.errorSubId == 1);
 	Test_assert(t, "BigInt_div b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	err = Error_none();
 	Test_assert(t, "BigInt_mod b alias fails", !BigInt_mod(&aBig, aliasBBig, t->alloc, &err));
 	Test_assert(t, "BigInt_mod b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_mod b alias message", Test_bigIntDivMsg(&err, "BigInt_divMod()::b may not alias a"));
+	Test_assert(t, "BigInt_mod b alias paramId", err.paramId == 2);
+	Test_assert(t, "BigInt_mod b alias errorSubId", err.errorSubId == 1);
 	Test_assert(t, "BigInt_mod b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
 
 	//Every refusal also runs with e_rr = NULL: the retError macro is NULL safe, so the call

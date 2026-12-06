@@ -261,7 +261,7 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 	//from b, so b sharing a's storage would leave a zeroed divisor and crash on a
 	//division by zero. This also covers BigInt_div and BigInt_mod, which reach here.
 	if(b.data == a->data)
-		retError(clean, Error_invalidParameter(2, 0, "BigInt_divMod()::b may not alias a"));
+		retError(clean, Error_invalidParameter(2, 1, "BigInt_divMod()::b may not alias a"));
 
 	if(rem) {
 
@@ -354,7 +354,7 @@ Bool BigInt_mod(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr) {
 		retError(clean, Error_constData(1, 0, "BigInt_mod()::a is read only"));
 
 	if(bigIntIsZero(b))
-		retError(clean, Error_invalidParameter(2, 0, "BigInt_mod()::b is zero"));
+		retError(clean, Error_invalidParameter(2, 2, "BigInt_mod()::b is zero"));
 
 	gotoIfError3(clean, Buffer_createEmptyBytes(b.length * sizeof(U64), alloc, &remBuffer, e_rr));
 
