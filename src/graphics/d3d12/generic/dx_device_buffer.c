@@ -239,20 +239,34 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 	const Bool readback = buf->resource.flags & EGraphicsResourceFlag_CPUReadBit;
 	const Bool hostMemory = buf->resource.flags & EGraphicsResourceFlag_HostMemoryBit;
 	const Bool hostRead = buf->resource.flags & EGraphicsResourceFlag_HostMemoryReadBit;
+	const Bool demoteFirst = buf->resource.flags & EGraphicsResourceFlag_DemoteFirst;
+
+	//Staging and host memory are paged out first, and so is a buffer the OS may demote first (at LOW, below the NORMAL of
+	// read only resources and the HIGH bucket D3D12 gives acceleration structures)
+
+	const EDeviceMemoryPriority priority = DxGraphicsDevice_priorityOf(
+		!!(buf->resource.flags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit)) || demoteFirst,
+		!!(buf->usage & EDeviceBufferUsage_ASExt)
+	);
 
 	DeviceMemoryBlock block;
 
 	//When a buffer gets "too big" we will give it a dedicated allocation.
 	//This means ring buffers are always dedicated resources (they're always >64MiB).
 	//Host memory (EGraphicsResourceFlag_HostMemoryBit) always gets a committed resource of its own, sized to it.
+	//So does a buffer the OS may demote first (EGraphicsResourceFlag_DemoteFirst), since a residency priority is a heap's
+	// and a shared heap would lower the buffers placed beside it too.
 
-	if ((buf->resource.size >= 64 * MIBI && device->info.type == EGraphicsDeviceType_Dedicated) || hostMemory) {
+	if (
+		(buf->resource.size >= 64 * MIBI && device->info.type == EGraphicsDeviceType_Dedicated) || hostMemory || demoteFirst
+	) {
 
 		block = (DeviceMemoryBlock) {
 			.isActive = true,
 			.typeExt = (U32) allocInfo.Alignment,
 			.allocationTypeExt = !cpuSided,        //Don't share dedicated and non dedicated allocations
-			.isDedicated = true
+			.isDedicated = true,
+			.priority = (U8) priority
 		};
 
 		if(device->flags & EGraphicsDeviceFlags_IsDebug)
@@ -347,11 +361,7 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 		if(forbidden)
 			gotoIfError3(clean, DxGraphicsDevice_makeResident(device, (ID3D12Pageable*) bufExt->buffer, e_rr));
 
-		DxGraphicsDevice_setResidencyPriority(
-			deviceExt, (ID3D12Pageable*) bufExt->buffer,
-			!!(buf->resource.flags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit)),
-			!!(buf->usage & EDeviceBufferUsage_ASExt)
-		);
+		DxGraphicsDevice_setResidencyPriority(deviceExt, (ID3D12Pageable*) bufExt->buffer, priority);
 
 		buf->resource.allocated = true;
 		buf->resource.blockId = blockId;
