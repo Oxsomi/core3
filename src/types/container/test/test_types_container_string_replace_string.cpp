@@ -21,18 +21,18 @@
 //types/container/test/test_types_container_string_replace_string.cpp
 //
 //CharString_replaceString / CharString_replaceAllString: direct tests for the
-//gap-scan row (T09, fix round 1). Expected values come from python
-//str.find/rfind/replace/lower (replace_oracle.py), not from the code under
-//test. The rows cover the window (replace->off / replace->len), Unicode
-//Insensitive folding (U+212A Kelvin sign folds to k), same size and
-//shrink/grow matches at the start and end, NULL argument refusal, const ref
-//refusal and allocation failure.
+// gap-scan row (T09, fix round 1). Expected values come from python
+// str.find/rfind/replace/lower (replace_oracle.py), not from the code under
+// test. The rows cover the window (replace->off / replace->len), Unicode
+// Insensitive folding (U+212A Kelvin sign folds to k), same size and
+// shrink/grow matches at the start and end, NULL argument refusal, const ref
+// refusal and allocation failure.
 
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c). string_helper.h has no wrapper of its own and is a
-//plain C header, so it joins the same oxc::c block.
+// which already pulled its C-header deps into oxc::c). string_helper.h has no wrapper of its own and is a
+// plain C header, so it joins the same oxc::c block.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/string_helper.h"
@@ -97,7 +97,7 @@ static const ReplaceRow rows[] = {
 	{ "replaceAll_overlap_aaaa", "aaaa", "aa", "X", false, true, c::EStringCase_Sensitive, 0, 0, "XX" },
 	{ "replaceAll_overlap_selfneed", "aaa", "aa", "aaa", false, true, c::EStringCase_Sensitive, 0, 0, "aaaa" },
 	//Edge sizes: single char. The empty haystack is unreachable: CharString_createCopy
-	//of an empty string returns a null (const ref) string, which both functions refuse.
+	// of an empty string returns a null (const ref) string, which both functions refuse.
 	{ "replaceString_first_single_hit", "a", "a", "bb", true, false, c::EStringCase_Sensitive, 0, 0, "bb" },
 	{ "replaceAll_single_hit", "a", "a", "", false, true, c::EStringCase_Sensitive, 0, 0, "" },
 	//Case sensitivity: Sensitive vs InsensitiveAscii (ASCII inputs)
@@ -150,7 +150,7 @@ static const ReplaceRow rows[] = {
 	{ "replaceString_last_insensitive_kelvin", "x" KELVIN "yk", "k", "!", false, false,
 		c::EStringCase_Insensitive, 0, 0, "x" KELVIN "y!" },
 	//The only Insensitive row with off > 0: the window [1, 7) is strictly inside the string, so
-	//replace->off + replace->len is the real window end. KELVIN@1 and k@4 are non-uniform matches;
+	// replace->off + replace->len is the real window end. KELVIN@1 and k@4 are non-uniform matches;
 	//KELVIN@5 starts inside the window but ends past its edge, so it is excluded.
 	{ "replaceAll_insensitive_window_off", "x" KELVIN "k" KELVIN, "k", "z", false, true,
 		c::EStringCase_Insensitive, 1, 6, "xzz" KELVIN },
@@ -199,7 +199,7 @@ static void Test_replaceString_constRef(c::Test *t) {
 	c::Test_setModule(t, "CharString replaceString/replaceAllString const ref");
 
 	//A const ref destination must be refused with a ConstData error, for both functions. The error is captured
-	//and reset right after the call, since the framework counts an assert while an error is set as a failure.
+	// and reset right after the call, since the framework counts an assert while an error is set as a failure.
 
 	const c::CharString needle = c::CharString_createRefCStrConst("world");
 	const c::CharString repl = c::CharString_createRefCStrConst("there");
@@ -234,8 +234,8 @@ static void Test_replaceString_constRef(c::Test *t) {
 }
 
 //One NULL argument shape, for both functions: the call must be refused with a NullPointer error, once with a
-//real Error and once with e_rr NULL. The error is captured and reset right after the call, since the framework
-//counts an assert while an error is set as a failure.
+// real Error and once with e_rr NULL. The error is captured and reset right after the call, since the framework
+// counts an assert while an error is set as a failure.
 static void Test_nullArgRefusal(
 	c::Test *t, const c::C8 *name, const c::C8 *nameNull, const c::CharStringReplace2 *replace, c::Bool isAll
 ) {
@@ -302,7 +302,7 @@ static void Test_replaceString_nullArgs(c::Test *t) {
 }
 
 //Same pattern as the failing allocator in test_types_container_string.c; each test file is its own translation
-//unit, so the static helper there cannot be linked from here
+// unit, so the static helper there cannot be linked from here
 
 typedef struct StringFailAllocator {
 	const c::Allocator *alloc;
@@ -310,8 +310,8 @@ typedef struct StringFailAllocator {
 } StringFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
-//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+// type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 	static c::Bool StringFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 
@@ -342,8 +342,8 @@ static void Test_replaceString_failAlloc(c::Test *t) {
 	c::Test_setModule(t, "CharString replaceString/replaceAllString allocation failure");
 
 	//The failing allocator lets the first allocation through and fails the second one. Every scenario lines up
-	//exactly one allocation before the call under test, so the injected failure lands on the resize or reserve
-	//the scenario is about, and the counter is reset between scenarios.
+	// exactly one allocation before the call under test, so the injected failure lands on the resize or reserve
+	// the scenario is about, and the counter is reset between scenarios.
 
 	StringFailAllocator state = { .alloc = t->alloc };
 	const c::Allocator alloc = { .ptr = &state, .alloc = StringFail_alloc, .free = StringFail_free };
@@ -374,7 +374,7 @@ static void Test_replaceString_failAlloc(c::Test *t) {
 	Test_assert(t, "grow failure leaves nothing live", !state.live);
 
 	//Growing replaceAllString: the find list is allocation 1, the grow resize is allocation 2. The haystack
-	//itself is made through the normal allocator, so only the replace side goes through the failing one.
+	// itself is made through the normal allocator, so only the replace side goes through the failing one.
 
 	state.calls = 0;
 	state.live = 0;
@@ -403,7 +403,7 @@ static void Test_replaceString_failAlloc(c::Test *t) {
 	Test_assert(t, "grow replaceAll leaves nothing live", !state.live);
 
 	//Rebuild path: the Insensitive fold makes the matches differ in length (U+212A is 3 bytes, k is 1), so the
-	//result is built anew; the find list is allocation 1 and the reserve of the rebuilt string is allocation 2
+	// result is built anew; the find list is allocation 1 and the reserve of the rebuilt string is allocation 2
 
 	state.calls = 0;
 	state.live = 0;

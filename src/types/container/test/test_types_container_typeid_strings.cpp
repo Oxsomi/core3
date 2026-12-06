@@ -23,7 +23,7 @@
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c; type_id.h arrives through string.h).
+// which already pulled its C-header deps into oxc::c; type_id.h arrives through string.h).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -31,16 +31,16 @@ namespace oxc { namespace c {
 using namespace oxc;
 
 //makeObjectId is a macro whose expansion refers to bare U32 and EDataType_Object, and those names only
-//exist inside oxc::c, so the two are brought into file scope to keep the macro usable as written.
+// exist inside oxc::c, so the two are brought into file scope to keep the macro usable as written.
 using c::U32;
 using c::EDataType_Object;
 
 //Tests for CharString_createFromETypeId, CharString_createFromETypeIdHLSL and ETypeId_parse over every
-//named ETypeId plus invalid inputs. The expected name tables below are constants checked against the
-//ETypeId enum and bit layout in include/types/base/type_id.h; HLSL names follow docs/shader_compiler.md
-//and the EHLSLStringifyFlags enum. CharString_createFromETypeId has no validation path: any id is
-//formatted from its bits and succeeds (the Undefined id formats as "C8"), the docs are silent on that,
-//so invalid ids are not asserted here.
+// named ETypeId plus invalid inputs. The expected name tables below are constants checked against the
+// ETypeId enum and bit layout in include/types/base/type_id.h; HLSL names follow docs/shader_compiler.md
+// and the EHLSLStringifyFlags enum. CharString_createFromETypeId has no validation path: any id is
+// formatted from its bits and succeeds (the Undefined id formats as "C8"), the docs are silent on that,
+// so invalid ids are not asserted here.
 
 typedef struct TestTypeIdName {
 	c::TypeId id;
@@ -445,7 +445,7 @@ static const TestTypeIdName typeIdHlsl[] = {
 };
 
 //The section string names the table row a failing assert belongs to ("prefix<row> name"), so a Failed line
-//points at the id and not only at the test. No banned formatters are used here, hence the manual copies.
+// points at the id and not only at the test. No banned formatters are used here, hence the manual copies.
 static void Test_sectionRow(c::C8 *out, c::U64 capacity, const c::C8 *prefix, c::U64 row, const c::C8 *name) {
 
 	c::C8 digits[4];
@@ -519,7 +519,7 @@ static void Test_typeIdHlslNames(c::Test *t) {
 	c::Test_setModule(t, "CharString typeid HLSL names");
 
 	//The flags are ORed, and the int result of enum arithmetic is cast back to the enum (C++ has no
-	//implicit int-to-enum conversion)
+	// implicit int-to-enum conversion)
 	const c::EHLSLStringifyFlags fullFlags = (c::EHLSLStringifyFlags)(
 		c::EHLSLStringifyFlags_Has16Bit | c::EHLSLStringifyFlags_HasF64 | c::EHLSLStringifyFlags_HasI64);
 
@@ -665,7 +665,7 @@ static void Test_typeIdHlslFlags(c::Test *t) {
 }
 
 //A success call with e_rr NULL: every e_rr write in both functions goes through retError, which guards
-//the pointer, so the success path never touches it.
+// the pointer, so the success path never touches it.
 static void Test_typeIdNullErr(c::Test *t) {
 
 	c::Test_setModule(t, "CharString typeid NULL e_rr");
@@ -689,7 +689,7 @@ static void Test_typeIdParseInvalid(c::Test *t) {
 	c::Test_setModule(t, "ETypeId_parse invalid");
 
 	//Every string the grammar does not accept must give ETypeId_Undefined; the valid names themselves round
-	//trip in the C names test above.
+	// trip in the C names test above.
 
 	static const c::C8 *invalid[] = {
 		"",                          //Empty
@@ -754,8 +754,8 @@ typedef struct TestTypeIdFailAllocator {
 } TestTypeIdFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
-//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+// type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 	static c::Bool TestTypeIdFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 
@@ -826,7 +826,7 @@ static void Test_typeIdFailures(c::Test *t) {
 	Test_assert(t, "HLSL failed output cleanup is safe", !hState.live);
 
 	//The HLSL suffix append fails after a successful prefix copy: the string the function created must be
-	//released by its cleanup and the output cleared
+	// released by its cleanup and the output cleared
 
 	TestTypeIdFailAllocator hState2 = { .alloc = t->alloc, .failAt = 2 };
 	const c::Allocator hAlloc2 = { .ptr = &hState2, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };

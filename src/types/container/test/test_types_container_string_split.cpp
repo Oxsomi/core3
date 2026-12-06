@@ -21,8 +21,8 @@
 //types/container/test/test_types_container_string_split.cpp
 //
 //Direct coverage of CharString_split and CharString_splitString: the piece tables for all three
-//EStringCase modes, the ref semantics of the pieces and every failure path. CharString_splitLine
-//is covered by test_types_container_string_ops.c and is deliberately not repeated here.
+// EStringCase modes, the ref semantics of the pieces and every failure path. CharString_splitLine
+// is covered by test_types_container_string_ops.c and is deliberately not repeated here.
 //
 //Expected values: Python str.split over the same inputs (casefold for the Insensitive modes);
 //this file holds plain constants only.
@@ -30,7 +30,7 @@
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c).
+// which already pulled its C-header deps into oxc::c).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -170,7 +170,7 @@ static void Test_splitRefs(c::Test *t) {
 	c::Test_setModule(t, "CharString split refs");
 
 	//The pieces are refs into the source: middle pieces are not null terminated (the byte after them
-	//is the separator), the last piece carries the source's termination flag
+	// is the separator), the last piece carries the source's termination flag
 
 	const c::CharString s = S("a,b");
 	c::ListCharString parts = {};
@@ -211,7 +211,7 @@ static void Test_splitRefs(c::Test *t) {
 	c::CharString_free(&copy, t->alloc);
 
 	//The same ref semantics for CharString_splitString, with a multi char separator so the pieces
-	//and the termination flags come from the separator match, not from a single char position
+	// and the termination flags come from the separator match, not from a single char position
 	const c::CharString sep = S("::");
 	const c::CharString s2 = S("a::b");
 	c::ListCharString parts3 = {};
@@ -340,8 +340,8 @@ typedef struct SplitFailAllocator {
 } SplitFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
-//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+// type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 	static c::Bool SplitFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 

@@ -23,15 +23,15 @@
 //ListCharString_concat, ListCharString_concatString, ListCharString_combine and ListCharString_move.
 //
 //The join functions combine all strings of a list into one, putting the separator between items only and
-//never after the last item. combine is concatString with a NULL separator. move transfers a list to another
-//list, moving data wherever possible and allocating only where data cannot be moved.
+// never after the last item. combine is concatString with a NULL separator. move transfers a list to another
+// list, moving data wherever possible and allocating only where data cannot be moved.
 //
 //The expected join results are Python str.join outputs over the same inputs.
 
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c).
+// which already pulled its C-header deps into oxc::c).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -106,8 +106,8 @@ typedef struct ConcatFailAllocator {
 } ConcatFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with C
-//linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function type,
-//the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function type,
+// the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 
 	static c::Bool ConcatFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
@@ -698,7 +698,7 @@ static void Test_moveFailingAlloc(c::Test *t) {
 }
 
 //A successful call must not touch a NULL Error, so each join and the move get a
-//success row that passes NULL as the Error out-parameter
+// success row that passes NULL as the Error out-parameter
 
 static void Test_concatNullERrSuccess(c::Test *t) {
 

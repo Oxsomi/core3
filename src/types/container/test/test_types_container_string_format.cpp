@@ -23,8 +23,8 @@
 //CharString_format, CharString_formatVariadic, CharString_appendFormat and CharString_appendFormatVariadic.
 //
 //The value rows hold plain constants: every expected string is python % formatting of the same specifier
-//and value. The error rows check the documented refusals: null pointers, a result that already holds
-//memory, a const ref with content, and the first allocation failing.
+// and value. The error rows check the documented refusals: null pointers, a result that already holds
+// memory, a const ref with content, and the first allocation failing.
 
 //System header for setlocale below; it stays at global scope.
 #include <locale.h>
@@ -32,7 +32,7 @@
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c).
+// which already pulled its C-header deps into oxc::c).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -54,8 +54,8 @@ typedef struct FormatFailAllocator {
 } FormatFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
-//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+// type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 	static c::Bool FormatFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 
@@ -128,7 +128,7 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	c::Test_setModule(t, "CharString format");
 
 	//========================= format values =========================
-	//Every expected string is python % formatting of the same specifier and value.
+	// Every expected string is python % formatting of the same specifier and value.
 	//The float rows need the C numeric locale, pinned here the same way Test_stringDecimal does.
 	setlocale(LC_NUMERIC, "C");
 
@@ -547,7 +547,7 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	c::CharString_free(&result, t->alloc);
 
 	//========================= appendFormat values =========================
-	//The append rows build on one seeded managed string; s keeps its contents across the appends.
+	// The append rows build on one seeded managed string; s keeps its contents across the appends.
 	c::CharString s = c::CharString_createNull();
 	Test_assert(
 		t, "append seed",
@@ -648,7 +648,7 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	c::CharString_free(&nulS, t->alloc);
 
 	//========================= format refusals =========================
-	//The documented refusals, first with a real Error and then once with a NULL e_rr.
+	// The documented refusals, first with a real Error and then once with a NULL e_rr.
 
 	c::Error err = c::Error_none();
 
@@ -794,7 +794,7 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	);
 
 	//========================= allocator failures =========================
-	//The first allocation failing must report out of memory and leave the string untouched.
+	// The first allocation failing must report out of memory and leave the string untouched.
 
 	FormatFailAllocator state = { .alloc = t->alloc };
 	const c::Allocator alloc = { .ptr = &state, .alloc = FormatFail_alloc, .free = FormatFail_free };

@@ -23,18 +23,18 @@
 //CharString_findAll and CharString_findAllString: hit positions, search windows, case folding and the error paths.
 //
 //The expected positions are pasted from findall_oracle.py as plain constants. That model is independent of the
-//implementation: Sensitive compares bytes, InsensitiveAscii folds A-Z only, Insensitive is Unicode simple case
-//folding plus the documented U+0131 to i rule.
+// implementation: Sensitive compares bytes, InsensitiveAscii folds A-Z only, Insensitive is Unicode simple case
+// folding plus the documented U+0131 to i rule.
 //
 //findAllString is non-overlapping: after a hit the scan resumes past the bytes the match covers, which under
-//Insensitive can be more than the needle's own length (U+212A Kelvin sign is 3 bytes and folds to k), so
-//"aaaa" searched for "aa" is [0, 2] rather than [0, 1, 2].
+// Insensitive can be more than the needle's own length (U+212A Kelvin sign is 3 bytes and folds to k), so
+// "aaaa" searched for "aa" is [0, 2] rather than [0, 1, 2].
 
 #include "types/container/string.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c (after the wrapper,
-//which already pulled its C-header deps into oxc::c). string_helper.h and list_basic_types.h have no
-//wrapper of their own and are plain C headers, so they join the same oxc::c block.
+// which already pulled its C-header deps into oxc::c). string_helper.h and list_basic_types.h have no
+// wrapper of their own and are plain C headers, so they join the same oxc::c block.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/string_helper.h"
@@ -50,7 +50,7 @@ using namespace oxc;
 #define DOTLESS_I "\xC4\xB1"      //U+0131 DOTLESS I: 2 bytes, folds to i under Insensitive only
 
 //Oracle tables from findall_oracle.py, the findAll rows. NO_POSITIONS stands for every row the oracle
-//reports as empty; its single element is never read because expectedLength is 0.
+// reports as empty; its single element is never read because expectedLength is 0.
 static const c::U64 FA_sensitive_all[] = { 2, 3, 9, 14, 15 };
 static const c::U64 FA_window_off[] = { 9, 14, 15 };
 static const c::U64 FA_window_offlen[] = { 9 };
@@ -228,8 +228,8 @@ static void Test_findAllWrappers(c::Test *t) {
 }
 
 //Every failing call runs once with a real Error and once with NULL, and the result list must come
-//back untouched on every refused call. The Error is reset before every kind assert so a stale value
-//from an earlier row cannot make the check vacuous.
+// back untouched on every refused call. The Error is reset before every kind assert so a stale value
+// from an earlier row cannot make the check vacuous.
 static void Test_findAllErrors(c::Test *t) {
 
 	c::Test_setModule(t, "CharString findAll errors");
@@ -430,17 +430,17 @@ static void Test_findAllStringErrors(c::Test *t) {
 }
 
 //The reserve inside both functions is the first allocation they make, so failing allocator call 1
-//refuses the whole call before anything is owned. A later pushBack growth (the list needs more slots
-//than the reserve gave it) is the second allocation: the function must then free the list it owns and
-//leave the result untouched, which is what the live==0 checks below pin down.
+// refuses the whole call before anything is owned. A later pushBack growth (the list needs more slots
+// than the reserve gave it) is the second allocation: the function must then free the list it owns and
+// leave the result untouched, which is what the live==0 checks below pin down.
 typedef struct FindAllFailAllocator {
 	const c::Allocator *alloc;
 	c::U64 calls, live, failCall;
 } FindAllFailAllocator;
 
 //The Allocator stores these pointers and the C code calls them through them, so they are defined with
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
-//type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
+// C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function
+// type, the same reason test_platforms_hpp.cpp defines its File_foreach callback here.
 extern "C" {
 	static c::Bool FindAllFail_alloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
 
@@ -518,7 +518,7 @@ static void Test_findAllFailures(c::Test *t) {
 	Test_assert(t, "findAllString reserve failure stays clean", state.calls == 1 && !state.live && finds.length == 0);
 
 	//growth failure (call 2), findAll: the 17-slot reserve succeeds and is owned, the 40 hits need
-	//an 18th slot, that growth allocation is the second one and must be refused with the list freed
+	// an 18th slot, that growth allocation is the second one and must be refused with the list freed
 	const c::CharStringFind manyFind = { .s = &many, .alloc = &alloc, .off = 0, .len = 0, .result = &finds };
 	state.calls = 0;
 	state.failCall = 2;
@@ -539,7 +539,7 @@ static void Test_findAllFailures(c::Test *t) {
 	Test_assert(t, "findAll growth failure stays clean", state.calls == 2 && !state.live && finds.length == 0);
 
 	//growth failure (call 2), findAllString: 40 "ab" hits over an 80 byte haystack, same 17-slot
-	//reserve, the 18th hit forces the growth allocation that must be refused with the list freed
+	// reserve, the 18th hit forces the growth allocation that must be refused with the list freed
 	const c::CharStringFind pairsFind = { .s = &pairs, .alloc = &alloc, .off = 0, .len = 0, .result = &finds };
 	state.calls = 0;
 	state.failCall = 2;
