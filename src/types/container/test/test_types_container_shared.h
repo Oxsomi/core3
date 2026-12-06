@@ -35,6 +35,7 @@ void Test_jobQueueLanes(Test *test);
 void Test_hpp(Test *test);          //Defined in the C++ TU test_types_container_hpp.cpp
 void Test_hppWrappers(Test *test);  //Defined in the C++ TU test_types_container_hpp_wrappers.cpp
 void Test_bigInt(Test *test);
+void Test_bigIntDivMod(Test *test); //Defined in the C++ TU test_types_container_big_int_div.cpp
 void Test_u128(Test *test);
 void Test_aes128gcm(Test *test);
 void Test_aes256gcm(Test *test);
