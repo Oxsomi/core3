@@ -61,7 +61,7 @@ static_assert(
 );
 
 static_assert(
-	alignof(GraphicsDevicePlatform) <= alignof(((GraphicsDevice*) 0)->platform),
+	alignof(GraphicsDevicePlatform) <= alignof(U64),
 	"GraphicsDevicePlatform must not need more alignment than the device's inline platform block"
 );
 
