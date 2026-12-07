@@ -808,7 +808,7 @@ Bool CharString_formatFixedVariadic(C8 *out, U64 capacity, Error *e_rr, const C8
 	Bool s_uccess = true;
 
 	if(!out || !format)
-		retError(clean, Error_nullPointer(!out ? 1 : 2, "CharString_formatFixedVariadic()::out and format are required"));
+		retError(clean, Error_nullPointer(!out ? 0 : 3, "CharString_formatFixedVariadic()::out and format are required"));
 
 	va_list arg2;
 	va_copy(arg2, args);
@@ -826,7 +826,7 @@ Bool CharString_formatFixedVariadic(C8 *out, U64 capacity, Error *e_rr, const C8
 		if(capacity)
 			out[0] = 0;
 
-		retError(clean, Error_outOfBounds(2, need, capacity, "CharString_formatFixedVariadic()::capacity too small"));
+		retError(clean, Error_outOfBounds(1, need, capacity, "CharString_formatFixedVariadic()::capacity too small"));
 	}
 
 	if(vsnprintf(out, need, format, args) < 0)
@@ -841,7 +841,7 @@ Bool CharString_formatFixed(C8 *out, U64 capacity, Error *e_rr, const C8 *format
 	Bool s_uccess = true;
 
 	if(!out || !format)
-		retError(clean, Error_nullPointer(!out ? 1 : 2, "CharString_formatFixed()::out and format are required"));
+		retError(clean, Error_nullPointer(!out ? 0 : 3, "CharString_formatFixed()::out and format are required"));
 
 	va_list arg1;
 	va_start(arg1, format);
