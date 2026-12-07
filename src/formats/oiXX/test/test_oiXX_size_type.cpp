@@ -32,14 +32,14 @@ namespace oxc { namespace c {
 	#include "formats/oiXX/oiXX.h"
 }}
 
+using namespace oxc::c;
+
 //The expected values below are laid out by hand, little endian, per docs/file/oiXX.md, and are never
 // derived from the functions under test.
 
 //getRequiredType rows: the value and the type it must map to, covering every width boundary. The tables
 // and helpers live in an anonymous namespace for internal linkage.
 namespace {
-
-using namespace oxc::c;
 
 static const U64 req_value[] = {
 	0ULL, 1ULL, 255ULL, 256ULL, 65535ULL, 65536ULL, 4294967295ULL, 4294967296ULL,
@@ -90,21 +90,21 @@ static const U8  truncBytes[4][8] = {
 // and internal linkage for the bundled builds.
 extern "C" {
 
-static oxc::c::Bool oixxFailAlloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
+static Bool oixxFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
-	oxc::c::Bool s_uccess = true;
+	Bool s_uccess = true;
 
 	(void) allocator;
 	(void) length;
 	(void) output;
 
-	retError(clean, oxc::c::Error_outOfMemory(0, "oixxFailAlloc() simulated OOM"));
+	retError(clean, Error_outOfMemory(0, "oixxFailAlloc() simulated OOM"));
 
 clean:
 	return s_uccess;
 }
 
-static void oixxFailFree(void *allocator, oxc::c::Buffer buf) {
+static void oixxFailFree(void *allocator, Buffer buf) {
 
 	(void) allocator;
 	(void) buf;
@@ -113,8 +113,6 @@ static void oixxFailFree(void *allocator, oxc::c::Buffer buf) {
 } // extern "C"
 
 namespace {
-
-using namespace oxc::c;
 
 static void Test_oixxRequiredType(Test *test) {
 
@@ -715,9 +713,7 @@ static void Test_oixxAllocFail(Test *test) {
 
 } // namespace
 
-extern "C" void Test_oiXXSizeType(oxc::c::Test *test) {
-
-	using namespace oxc::c;
+extern "C" void Test_oiXXSizeType(Test *test) {
 
 	Test_oixxRequiredType(test);
 	Test_oixxBufferConsume(test);
