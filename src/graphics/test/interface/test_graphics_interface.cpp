@@ -607,7 +607,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	c::Test_graphicsDemoteFirst(t, deviceRef);
 
-	//The smallest buffers a dedicated block can hold: a driver alignment past the block's own size is capped to it
+	//Buffers smaller than the driver's alignment get a block of their own
 
 	c::Test_graphicsSmallDedicated(t, deviceRef);
 

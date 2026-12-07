@@ -455,13 +455,11 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		if (!allocator->blocks.ptr[i].isActive)
 			break;
 
-	//The first allocation of a block sits at offset 0, which every alignment divides. A block of its own can be smaller
-	// than the alignment the driver asks of it (a 16 byte buffer on ANV asks for 64), and the allocation buffer refuses an
-	// alignment past its length, so the alignment is capped to the block.
+	//A dedicated block holds one allocation at offset 0: no alignment inside; a shared block keeps the driver's alignment
 
 	AllocationBufferAllocate allocation = (AllocationBufferAllocate) {
 		.allocationBuffer = &block.allocations,
-		.alignment = U64_min(memReq.alignment, memAlloc.allocationSize),
+		.alignment = isDedicated ? 1 : memReq.alignment,
 		.isNonLinearResource = resourceType != EResourceType_DeviceBuffer,
 		.alloc = GraphicsDevice_getAlloc(allocator->device)
 	};
