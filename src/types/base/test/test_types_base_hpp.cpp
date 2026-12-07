@@ -79,6 +79,9 @@ extern "C" void Test_typesBaseHppTypeCheck(
 
 	using namespace oxc;
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::Thread;
+
 	//========================= oxc::Lock and oxc::AcquiredLock =========================
 
 	//Lock owns its SpinLock, so it hands out an AcquiredLock either on the default infinite wait or on a timeout.
@@ -106,21 +109,21 @@ extern "C" void Test_typesBaseHppTypeCheck(
 
 	//init replaces whatever the target held, so the same object can be handed a second thread later.
 
-	oxc::Thread thread;
-	(void) oxc::Thread::init(thread, alloc, callback, obj, e_rr);
+	Thread thread;
+	(void) Thread::init(thread, alloc, callback, obj, e_rr);
 	(void) thread.join(e_rr);
 	(void) thread.join();
 
 	//Move only as well, since the destructor of the source would otherwise wait on a thread it no longer owns.
 
-	oxc::Thread movedThread(std::move(thread));
+	Thread movedThread(std::move(thread));
 	(void) movedThread.join();
 
-	oxc::Thread target;
+	Thread target;
 	target = std::move(movedThread);
 
 	//Both statics work without an instance; sleep and getId are plain wrappers over the C entrypoints.
 
-	(void) oxc::Thread::getId();
-	(void) oxc::Thread::sleep(MS);
+	(void) Thread::getId();
+	(void) Thread::sleep(MS);
 }

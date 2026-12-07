@@ -154,6 +154,9 @@ static Bool TestShaders_namedPipeline(
 	Test *t, Device &dev, const NamedFiles &named, const PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
 ) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	const U32 vertexId = gfxtest::entry(t, dev, named.files[0], "mainVS");
 	const U32 pixelId = gfxtest::entry(t, dev, named.files[1], "mainPS");
 
@@ -177,7 +180,7 @@ static Bool TestShaders_namedPipeline(
 	)))
 		return false;
 
-	pipeline = gfx::Pipeline(::oxc::RefPtr<c::Pipeline>::share(raw));
+	pipeline = gfx::Pipeline(RefPtr<c::Pipeline>::share(raw));
 	RefPtr_dec(&raw);
 	return true;
 }
@@ -346,6 +349,9 @@ extern "C" void Test_graphicsShaderPipelineSerialize(Test *t, GraphicsDeviceRef 
 
 extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *deviceRef) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	Test_setModule(t, "Shaders/live ISA");
 
 	Device dev = Device::share(deviceRef);
@@ -416,7 +422,7 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	)))
 		return;
 
-	gfx::PipelineLayout layout(oxc::RefPtr<c::PipelineLayout>::adopt(layoutRaw));
+	gfx::PipelineLayout layout(RefPtr<c::PipelineLayout>::adopt(layoutRaw));
 
 	if(!Test_assert(t, "layoutDescribed", layout.valid()))
 		return;
@@ -442,7 +448,7 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	)))
 		return;
 
-	gfx::Pipeline pipeline(oxc::RefPtr<c::Pipeline>::adopt(pipelineRaw));
+	gfx::Pipeline pipeline(RefPtr<c::Pipeline>::adopt(pipelineRaw));
 
 	if (!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_PipelineExecutableInfo)) {
 		Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");

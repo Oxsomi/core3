@@ -81,6 +81,9 @@ extern "C" void Test_hpp(Test *t) {
 
 	using namespace oxc;
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::JobQueue;
+
 	const Allocator &alloc = *t->alloc;
 	Error *e_rr = &t->err;
 
@@ -188,7 +191,7 @@ extern "C" void Test_hpp(Test *t) {
 	//Multi threaded: N C++ callables each increment a shared atomic exactly once.
 
 	{
-		oxc::JobQueue queue;
+		JobQueue queue;
 		Test_assert(t, "JobQueue: init", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 		Test_assert(t, "JobQueue: threadCount", queue.threadCount() == JOBQUEUE_TEST_THREADS);
 
@@ -208,7 +211,7 @@ extern "C" void Test_hpp(Test *t) {
 
 	{
 
-		oxc::JobQueue queue;
+		JobQueue queue;
 
 		Test_assert(t, "JobQueue: init for callable storage", queue.init(1, alloc));
 
@@ -230,7 +233,7 @@ extern "C" void Test_hpp(Test *t) {
 	}
 
 	{
-		oxc::JobQueue queue;
+		JobQueue queue;
 		Test_assert(t, "JobQueue: init for failure", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
 		AtomicI64 ran{};
@@ -251,7 +254,7 @@ extern "C" void Test_hpp(Test *t) {
 	//Fan-out: a callable pushes more callables; wait must drain the whole tree.
 
 	{
-		oxc::JobQueue queue;
+		JobQueue queue;
 		Test_assert(t, "JobQueue: init for fan-out", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
 		AtomicI64 counter{};
@@ -272,7 +275,7 @@ extern "C" void Test_hpp(Test *t) {
 	//(the suite's leak detector is the real check).
 
 	{
-		oxc::JobQueue queue;
+		JobQueue queue;
 		Test_assert(t, "JobQueue: init for discard", queue.init(1, alloc));
 		for (int i = 0; i < 20; ++i)
 			(void) queue.push([](U64) { return true; });

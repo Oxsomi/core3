@@ -40,6 +40,10 @@ extern "C" void Test_hppMemoryStreamTypeCheck(const Allocator *alloc, Error *e_r
 
 	using namespace oxc;
 
+	//The wrappers share their names with the C types; these pick the wrapper
+	using oxc::Buffer;
+	using oxc::MemoryStream;
+
 	//The RefPtrType every stream is created through, which has to outlive all of them.
 
 	MemoryStreamType types(alloc);
@@ -47,18 +51,18 @@ extern "C" void Test_hppMemoryStreamTypeCheck(const Allocator *alloc, Error *e_r
 
 	//The bytes the stream borrows; it does not own them, so this must outlive every copy below.
 
-	oxc::Buffer bytes(*alloc);
+	Buffer bytes(*alloc);
 
 	//Default construction, then the factory in both its defaulted and its fully spelled out form.
 
-	oxc::MemoryStream stream;
-	(void) oxc::MemoryStream::fromBufferRegion(bytes, types, stream);
-	(void) oxc::MemoryStream::fromBufferRegion(bytes, types, stream, 16, 32, e_rr);
+	MemoryStream stream;
+	(void) MemoryStream::fromBufferRegion(bytes, types, stream);
+	(void) MemoryStream::fromBufferRegion(bytes, types, stream, 16, 32, e_rr);
 
 	//Copyable on purpose: a copy is one more reference, which is what the C refcount is for.
 
-	oxc::MemoryStream copy = stream;
-	oxc::MemoryStream assigned;
+	MemoryStream copy = stream;
+	MemoryStream assigned;
 	assigned = copy;
 
 	(void) stream.valid();

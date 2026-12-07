@@ -336,6 +336,9 @@ extern "C" void Test_graphicsCapabilityDisable(Test *t) {
 
 extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -486,7 +489,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 
 		Test_assert(t, "msaa2xMatchesCapability", created2x == has2x);
 
-		gfx::RenderTexture owned2x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned2x(RefPtr<c::RenderTexture>::adopt(rt));
 		rt = nullptr;
 
 		const Bool has8x = (d & EGraphicsDataTypes_MSAA8x) != 0;
@@ -498,7 +501,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 
 		Test_assert(t, "msaa8xMatchesCapability", created8x == has8x);
 
-		gfx::RenderTexture owned8x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned8x(RefPtr<c::RenderTexture>::adopt(rt));
 	}
 
 	//MSAA off is not a capability, it is the baseline, so it must always work.

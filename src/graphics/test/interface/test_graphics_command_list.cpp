@@ -309,6 +309,9 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "CommandList/commands");
@@ -438,7 +441,7 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 		deviceRef, 64, 8, 4, false, &raw, e_rr
 	))) {
 
-		gfx::CommandList commandList{ oxc::RefPtr<c::CommandList>::adopt(raw) };
+		gfx::CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };
 		const c::CommandList *ptr = commandList.data();
 
 		Test_assert(t, "beginFixed", commandList.begin(true, e_rr));
@@ -461,7 +464,7 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 		deviceRef, 64, 8, 4, true, &raw, e_rr
 	))) {
 
-		gfx::CommandList commandList{ oxc::RefPtr<c::CommandList>::adopt(raw) };
+		gfx::CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };
 		const c::CommandList *ptr = commandList.data();
 
 		Test_assert(t, "beginResizable", commandList.begin(true, e_rr));

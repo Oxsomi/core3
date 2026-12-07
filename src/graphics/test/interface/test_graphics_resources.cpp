@@ -510,6 +510,10 @@ extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRe
 	using namespace oxc;
 	using namespace oxc::gfx;
 
+	//The wrappers share their names with the C types; these pick the wrapper
+	using oxc::RefPtr;
+	using oxc::Buffer;
+
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -581,7 +585,7 @@ extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRe
 		deviceRef, valid, true, nullptr, &samplerName, &rawSampler, e_rr
 	))) {
 
-		sampler = gfx::Sampler(oxc::RefPtr<c::Sampler>::adopt(rawSampler));
+		sampler = gfx::Sampler(RefPtr<c::Sampler>::adopt(rawSampler));
 
 		Test_assert(t, "device", sampler.data()->device == deviceRef);
 		Test_assert(t, "noBindless", !sampler.data()->bindlessDescriptorTable);
@@ -595,7 +599,7 @@ extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRe
 
 	Test_setModule(t, "DeviceBuffer/data");
 
-	oxc::Buffer owned(*alloc);
+	Buffer owned(*alloc);
 	Test_assert(t, "ownedAlloc", owned.createEmptyBytes(64, e_rr));
 
 	if(Test_assert(t, "createMoved", dev.createBufferData(
@@ -623,7 +627,7 @@ extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRe
 
 	Test_setModule(t, "DeviceTexture");
 
-	oxc::Buffer texData(*alloc);
+	Buffer texData(*alloc);
 	Test_assert(t, "texAlloc", texData.createEmptyBytes(4 * 4 * 4, e_rr));
 
 	if(Test_assert(t, "texCreate", dev.createTexture(
@@ -784,6 +788,10 @@ extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *device
 	using namespace oxc;
 	using namespace oxc::gfx;
 
+	//The wrappers share their names with the C types; these pick the wrapper
+	using oxc::Buffer;
+	using oxc::RefPtr;
+
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -804,8 +812,8 @@ extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *device
 	//Declared so the destructors unwind in the order the old clean block released them: pipeline, pipeline
 	//layout, bindings layout, push descriptor layout, the two detected infos, the oiSH, the stream, the bytes.
 
-	oxc::Buffer data(*alloc);
-	oxc::RefPtr<MemoryStream> stream;
+	Buffer data(*alloc);
+	RefPtr<c::MemoryStream> stream;
 	OwnedSHFile shader(alloc);
 	OwnedLayoutInfo info(alloc);
 	OwnedLayoutInfo pushDesc(alloc);
@@ -834,7 +842,7 @@ extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *device
 		EMemoryStreamFlags_None, &memStreamType, &rawStream, e_rr
 	));
 
-	stream = oxc::RefPtr<MemoryStream>::adopt(rawStream);
+	stream = RefPtr<c::MemoryStream>::adopt(rawStream);
 
 	//MemoryStreamRef and the StreamRef the oiSH reader consumes are both bare RefPtr typedefs, so the handle
 	// crosses without the C module's cast.
@@ -974,7 +982,7 @@ extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *device
 		deviceRef, &shader.list, &pipelineName, idFalse, &entryName, EPipelineFlags_None,
 		pipelineLayout.handle(), &rawPipeline, e_rr
 	))) {
-		pipeline = gfx::Pipeline(oxc::RefPtr<c::Pipeline>::adopt(rawPipeline));
+		pipeline = gfx::Pipeline(RefPtr<c::Pipeline>::adopt(rawPipeline));
 		Test_assert(t, "pipelineTypeId", pipeline.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_Pipeline);
 	}
 

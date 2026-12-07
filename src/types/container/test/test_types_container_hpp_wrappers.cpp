@@ -72,6 +72,12 @@ extern "C" void Test_hppWrappers(Test *t) {
 
 	using namespace oxc;
 
+	//The wrappers share their names with the C types; these pick the wrapper
+	using oxc::LongString;
+	using oxc::RefPtr;
+	using oxc::ELogOptions_NewLine;
+	using oxc::Buffer;
+
 	const Allocator &alloc = *t->alloc;
 	c::Error *e_rr = &t->err;
 
@@ -197,8 +203,8 @@ extern "C" void Test_hppWrappers(Test *t) {
 		Test_assert(t, "SmallString: clear", s.empty() && s == StringView(""));
 
 		//The buffer is layout compatible with the C ShortString
-		oxc::LongString l;
-		Test_assert(t, "LongString: capacity", oxc::LongString::capacity() == LONGSTRING_LEN - 1);
+		LongString l;
+		Test_assert(t, "LongString: capacity", LongString::capacity() == LONGSTRING_LEN - 1);
 		Test_assert(t, "LongString: assign", l.assign(StringView("longer stack string")));
 		Test_assert(t, "LongString: C ref sees same content", CharString_length(
 			CharString_createRefLongStringConst(l.buffer())
@@ -217,13 +223,13 @@ extern "C" void Test_hppWrappers(Test *t) {
 		};
 
 		{
-			oxc::RefPtr<Payload> p;
+			RefPtr<Payload> p;
 			Test_assert(t, "RefPtr: default is null", !p && !p.valid());
 
 			//Returns instead of carrying on: everything below dereferences p, so a failed create used to take
 			// the whole binary down and the buffered output naming the failed assert went with it.
 
-			if(!Test_assert(t, "RefPtr: create", oxc::RefPtr<Payload>::create(&type, p, e_rr) && p))
+			if(!Test_assert(t, "RefPtr: create", RefPtr<Payload>::create(&type, p, e_rr) && p))
 				return;
 
 			p->value = 7;
@@ -234,20 +240,20 @@ extern "C" void Test_hppWrappers(Test *t) {
 
 			//A copy shares the object, so dropping it must not free
 			{
-				oxc::RefPtr<Payload> copy = p;
+				RefPtr<Payload> copy = p;
 				Test_assert(t, "RefPtr: copy shares object", copy.data() == p.data());
 				Test_assert(t, "RefPtr: copies compare equal", copy == p);
 			}
 			Test_assert(t, "RefPtr: copy destruction didn't free", freed == 0);
 
 			//A move doesn't touch the count
-			oxc::RefPtr<Payload> moved = std::move(p);
+			RefPtr<Payload> moved = std::move(p);
 			Test_assert(t, "RefPtr: move transfers", moved && !p);
 			Test_assert(t, "RefPtr: move didn't free", freed == 0);
 
 			//Self-assignment must not drop the last reference.
 			//Aliased through a pointer so the compiler doesn't fold it away as an obvious self-assign.
-			oxc::RefPtr<Payload> *alias = &moved;
+			RefPtr<Payload> *alias = &moved;
 			moved = *alias;
 			Test_assert(t, "RefPtr: self-assign survives", moved && freed == 0);
 
@@ -262,7 +268,7 @@ extern "C" void Test_hppWrappers(Test *t) {
 	//Nothing to assert on beyond "it compiles and doesn't crash"; the C side has its own coverage.
 	{
 		Log::debugLn(alloc, "hpp log: %" PRIu64 " and %.*s", (U64) 1, 3, "str");
-		Log::warn(alloc, oxc::ELogOptions_NewLine, "hpp log: warn");
+		Log::warn(alloc, ELogOptions_NewLine, "hpp log: warn");
 		Log::logLn(alloc, ELogLevel_Debug, StringView("hpp log: preformatted view"));
 
 		String msg(alloc);
@@ -274,7 +280,7 @@ extern "C" void Test_hppWrappers(Test *t) {
 	//========================= generated oxc::Buffer =========================
 
 	{
-		oxc::Buffer b(alloc);
+		Buffer b(alloc);
 
 		Test_assert(t, "Buffer: createEmptyBytes", b.createEmptyBytes(64, e_rr));
 		Test_assert(t, "Buffer: length", Buffer_length(b.handle()) == 64);

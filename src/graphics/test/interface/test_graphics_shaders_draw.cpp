@@ -98,6 +98,9 @@ static Bool TestShaders_graphicsPipelineNamed(
 	const C8 *pixelEntry, const PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
 ) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	const U32 vertexId = gfxtest::entry(t, dev, files->ptr[vertexFile], "main");
 	const U32 pixelId = gfxtest::entry(t, dev, files->ptr[pixelFile], pixelEntry);
 
@@ -130,7 +133,7 @@ static Bool TestShaders_graphicsPipelineNamed(
 	)))
 		return false;
 
-	pipeline = gfx::Pipeline(::oxc::RefPtr<c::Pipeline>::share(raw));
+	pipeline = gfx::Pipeline(RefPtr<c::Pipeline>::share(raw));
 	RefPtr_dec(&raw);
 	return true;
 }

@@ -71,6 +71,9 @@ extern "C" void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef) {
 
 extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef) {
 
+	//The wrapper shares its name with the C type; this picks the wrapper
+	using oxc::RefPtr;
+
 	Test_setModule(t, "GraphicsDevice/stagingShrink");
 
 	Device dev = Device::share(deviceRef);
@@ -81,7 +84,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	ListCommandListRef lists{};
 	const ListSwapchainRef swapchains{};
 
-	oxc::RefPtr<c::DeviceBuffer> oldRef;
+	RefPtr<c::DeviceBuffer> oldRef;
 	gfx::DeviceBuffer buffer, after;
 	gfx::CommandList list;
 	CommandListRef *listRaw = nullptr;
@@ -139,7 +142,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
 		return;
 
-	oldRef = oxc::RefPtr<c::DeviceBuffer>::share(device->staging);
+	oldRef = RefPtr<c::DeviceBuffer>::share(device->staging);
 
 	//Hold a frame in flight over the old buffer, the way a submit does: reserve a slot, add the buffer to the
 	//frame's set, and take the frame's reference, under the device lock
