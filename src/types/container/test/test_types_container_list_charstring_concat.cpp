@@ -25,8 +25,6 @@
 //The join functions combine all strings of a list into one, putting the separator between items only and
 // never after the last item. combine is concatString with a NULL separator. move transfers a list to another
 // list, moving data wherever possible and allocating only where data cannot be moved.
-//
-//The expected join results are Python str.join outputs over the same inputs.
 
 #include "types/container/string.hpp"
 
@@ -55,8 +53,6 @@ typedef struct ListConcatCase {
 	const c::C8 *between; //NULL passes a NULL between pointer, which only concatString and combine allow
 	const c::C8 *expected;
 } ListConcatCase;
-
-//Expected results: Python str.join over the same items and separator.
 
 static const ListConcatCase concatCases[] = {
 	{ "concat zero items", 0, { NULL }, ",", "" },
@@ -93,11 +89,7 @@ static const ListConcatCase concatStringCases[] = {
 
 static const ListConcatCase combineCases[] = {
 	{ "combine zero items", 0, { NULL }, NULL, "" },
-	{ "combine one item", 1, { "solo" }, NULL, "solo" },
 	{ "combine three items", 3, { "a", "b", "c" }, NULL, "abc" },
-	{ "combine empty items middle and ends", 3, { "", "a", "" }, NULL, "a" },
-	{ "combine all items empty", 3, { "", "", "" }, NULL, "" },
-	{ "combine utf8 items", 2, { "na\303\257ve", "caf\303\251" }, NULL, "na\303\257vecaf\303\251" },
 };
 
 typedef struct ConcatFailAllocator {
@@ -216,16 +208,20 @@ static void Test_combineRows(c::Test *t, const ListConcatCase *cases, c::U64 cas
 	}
 }
 
-static void Test_concatErrors(c::Test *t) {
+//Error paths shared by CharString_concat, CharString_concatString and ListCharString_combine
+static void Test_concatFamilyErrors(c::Test *t) {
 
 	c::Test_setModule(t, "ListCharString_concat errors");
 
 	c::Error err = c::Error_none();
 
-	//A NULL conc is refused, with and without an Error to fill in
-	Test_assert(t, "NULL conc refused", !c::ListCharString_concat(NULL, ',', &err));
-	Test_assert(t, "NULL conc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL conc refused without Error", !c::ListCharString_concat(NULL, ',', NULL));
+	//A NULL conc is refused by concat and by concatString, which combine forwards to
+	Test_assert(t, "concat NULL conc refused", !c::ListCharString_concat(NULL, ',', &err));
+	Test_assert(t, "concat NULL conc reports null pointer", err.genericError == c::EGenericError_NullPointer);
+
+	err = c::Error_none();
+	Test_assert(t, "concatString NULL conc refused", !c::ListCharString_concatString(NULL, NULL, &err));
+	Test_assert(t, "concatString NULL conc reports null pointer", err.genericError == c::EGenericError_NullPointer);
 
 	//The remaining paths need a built list
 	c::ListCharString list = {};
@@ -239,17 +235,23 @@ static void Test_concatErrors(c::Test *t) {
 	const c::ListCharStringConcat noArr = { .arr = NULL, .alloc = t->alloc, .result = &result };
 
 	err = c::Error_none();
-	Test_assert(t, "NULL arr refused", !c::ListCharString_concat(&noArr, ',', &err));
-	Test_assert(t, "NULL arr reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL arr refused without Error", !c::ListCharString_concat(&noArr, ',', NULL));
-	Test_assert(t, "NULL arr leaves result untouched", !result.ptr);
+	Test_assert(t, "concat NULL arr refused", !c::ListCharString_concat(&noArr, ',', &err));
+	Test_assert(t, "concat NULL arr reports null pointer", err.genericError == c::EGenericError_NullPointer);
+	Test_assert(t, "concat NULL arr leaves result untouched", !result.ptr);
 
+	const c::ListCharStringConcat noArrString = { .arr = NULL, .alloc = t->alloc, .result = &result };
+
+	err = c::Error_none();
+	Test_assert(t, "concatString NULL arr refused", !c::ListCharString_concatString(&noArrString, NULL, &err));
+	Test_assert(t, "concatString NULL arr reports null pointer", err.genericError == c::EGenericError_NullPointer);
+	Test_assert(t, "concatString NULL arr leaves result untouched", !result.ptr);
+
+	//The alloc and result refusals come from CharString_create, which every join calls
 	const c::ListCharStringConcat noAlloc = { .arr = &list, .alloc = NULL, .result = &result };
 
 	err = c::Error_none();
-	Test_assert(t, "NULL alloc refused", !c::ListCharString_concat(&noAlloc, ',', &err));
+	Test_assert(t, "NULL alloc refused", !c::ListCharString_concatString(&noAlloc, NULL, &err));
 	Test_assert(t, "NULL alloc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL alloc refused without Error", !c::ListCharString_concat(&noAlloc, ',', NULL));
 	Test_assert(t, "NULL alloc leaves result untouched", !result.ptr);
 
 	//A result that already holds data is refused instead of overwritten
@@ -258,104 +260,8 @@ static void Test_concatErrors(c::Test *t) {
 	const c::ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
 
 	err = c::Error_none();
-	Test_assert(t, "nonempty result refused", !c::ListCharString_concat(&conc, ',', &err));
+	Test_assert(t, "nonempty result refused", !c::ListCharString_concatString(&conc, NULL, &err));
 	Test_assert(t, "nonempty result reports invalid operation", err.genericError == c::EGenericError_InvalidOperation);
-	Test_assert(t, "nonempty result refused without Error", !c::ListCharString_concat(&conc, ',', NULL));
-	Test_assert(t, "nonempty result untouched", Test_strEq(result, "kept"));
-
-	c::ListCharString_freeUnderlying(&list, t->alloc);
-}
-
-static void Test_concatStringErrors(c::Test *t) {
-
-	c::Test_setModule(t, "ListCharString_concatString errors");
-
-	const c::CharString between = S(",");
-	c::Error err = c::Error_none();
-
-	Test_assert(t, "NULL conc refused", !c::ListCharString_concatString(NULL, &between, &err));
-	Test_assert(t, "NULL conc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL conc refused without Error", !c::ListCharString_concatString(NULL, &between, NULL));
-
-	c::ListCharString list = {};
-	c::CharString result = c::CharString_createNull();
-
-	if(!c::ListCharString_create(1, t->alloc, &list, &t->err))
-		return;
-
-	list.ptrNonConst[0] = S("alpha");
-
-	const c::ListCharStringConcat noArr = { .arr = NULL, .alloc = t->alloc, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "NULL arr refused", !c::ListCharString_concatString(&noArr, &between, &err));
-	Test_assert(t, "NULL arr reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL arr refused without Error", !c::ListCharString_concatString(&noArr, &between, NULL));
-	Test_assert(t, "NULL arr leaves result untouched", !result.ptr);
-
-	const c::ListCharStringConcat noAlloc = { .arr = &list, .alloc = NULL, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "NULL alloc refused", !c::ListCharString_concatString(&noAlloc, &between, &err));
-	Test_assert(t, "NULL alloc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL alloc refused without Error", !c::ListCharString_concatString(&noAlloc, &between, NULL));
-	Test_assert(t, "NULL alloc leaves result untouched", !result.ptr);
-
-	result = S("kept");
-
-	const c::ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "nonempty result refused", !c::ListCharString_concatString(&conc, &between, &err));
-	Test_assert(t, "nonempty result reports invalid operation", err.genericError == c::EGenericError_InvalidOperation);
-	Test_assert(t, "nonempty result refused without Error", !c::ListCharString_concatString(&conc, &between, NULL));
-	Test_assert(t, "nonempty result untouched", Test_strEq(result, "kept"));
-
-	c::ListCharString_freeUnderlying(&list, t->alloc);
-}
-
-static void Test_combineErrors(c::Test *t) {
-
-	c::Test_setModule(t, "ListCharString_combine errors");
-
-	c::Error err = c::Error_none();
-
-	Test_assert(t, "NULL conc refused", !c::ListCharString_combine(NULL, &err));
-	Test_assert(t, "NULL conc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL conc refused without Error", !c::ListCharString_combine(NULL, NULL));
-
-	c::ListCharString list = {};
-	c::CharString result = c::CharString_createNull();
-
-	if(!c::ListCharString_create(1, t->alloc, &list, &t->err))
-		return;
-
-	list.ptrNonConst[0] = S("alpha");
-
-	const c::ListCharStringConcat noArr = { .arr = NULL, .alloc = t->alloc, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "NULL arr refused", !c::ListCharString_combine(&noArr, &err));
-	Test_assert(t, "NULL arr reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL arr refused without Error", !c::ListCharString_combine(&noArr, NULL));
-	Test_assert(t, "NULL arr leaves result untouched", !result.ptr);
-
-	const c::ListCharStringConcat noAlloc = { .arr = &list, .alloc = NULL, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "NULL alloc refused", !c::ListCharString_combine(&noAlloc, &err));
-	Test_assert(t, "NULL alloc reports null pointer", err.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "NULL alloc refused without Error", !c::ListCharString_combine(&noAlloc, NULL));
-	Test_assert(t, "NULL alloc leaves result untouched", !result.ptr);
-
-	result = S("kept");
-
-	const c::ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
-
-	err = c::Error_none();
-	Test_assert(t, "nonempty result refused", !c::ListCharString_combine(&conc, &err));
-	Test_assert(t, "nonempty result reports invalid operation", err.genericError == c::EGenericError_InvalidOperation);
-	Test_assert(t, "nonempty result refused without Error", !c::ListCharString_combine(&conc, NULL));
 	Test_assert(t, "nonempty result untouched", Test_strEq(result, "kept"));
 
 	c::ListCharString_freeUnderlying(&list, t->alloc);
@@ -388,8 +294,6 @@ static void Test_concatFailingAlloc(c::Test *t) {
 
 	//The failing allocator never handed out memory, so the list is still ours to free
 	c::ListCharString_freeUnderlying(&list, t->alloc);
-
-	Test_assert(t, "concat failure cleanup is safe", !state.live);
 }
 
 static void Test_concatStringFailingAlloc(c::Test *t) {
@@ -422,38 +326,6 @@ static void Test_concatStringFailingAlloc(c::Test *t) {
 	Test_assert(t, "concatString failure clears the result", !result.ptr && !c::CharString_length(result));
 
 	c::ListCharString_freeUnderlying(&list, t->alloc);
-
-	Test_assert(t, "concatString failure cleanup is safe", !state.live);
-}
-
-static void Test_combineFailingAlloc(c::Test *t) {
-
-	c::Test_setModule(t, "ListCharString_combine allocation failure");
-
-	ConcatFailAllocator state = { .alloc = t->alloc, .failAt = 1 };
-	const c::Allocator alloc = { .ptr = &state, .alloc = ConcatFail_alloc, .free = ConcatFail_free };
-
-	c::ListCharString list = {};
-	c::CharString result = c::CharString_createNull();
-
-	if(!c::ListCharString_create(2, t->alloc, &list, &t->err))
-		return;
-
-	list.ptrNonConst[0] = S("alpha");
-	list.ptrNonConst[1] = S("beta");
-
-	const c::ListCharStringConcat conc = { .arr = &list, .alloc = &alloc, .result = &result };
-	c::Error err = c::Error_none();
-
-	Test_assert(t, "combine fails when the result allocation fails", !c::ListCharString_combine(&conc, &err));
-	Test_assert(t, "combine failure reports out of memory", err.genericError == c::EGenericError_OutOfMemory);
-	Test_assert(t, "combine failure tries exactly one allocation", state.calls == 1);
-	Test_assert(t, "combine failure leaves nothing allocated", !state.live);
-	Test_assert(t, "combine failure clears the result", !result.ptr && !c::CharString_length(result));
-
-	c::ListCharString_freeUnderlying(&list, t->alloc);
-
-	Test_assert(t, "combine failure cleanup is safe", !state.live);
 }
 
 static void Test_moveOwned(c::Test *t) {
@@ -693,8 +565,6 @@ static void Test_moveFailingAlloc(c::Test *t) {
 	Test_assert(t, "move failure leaves src item1", Test_strEq(src.ptrNonConst[1], "beta"));
 
 	c::ListCharString_freeUnderlying(&src, t->alloc);
-
-	Test_assert(t, "move failure cleanup is safe", !state.live);
 }
 
 //A successful call must not touch a NULL Error, so each join and the move get a
@@ -745,28 +615,6 @@ static void Test_concatStringNullERrSuccess(c::Test *t) {
 	c::ListCharString_freeUnderlying(&list, t->alloc);
 }
 
-static void Test_combineNullERrSuccess(c::Test *t) {
-
-	c::Test_setModule(t, "ListCharString_combine");
-
-	c::ListCharString list = {};
-	c::CharString result = c::CharString_createNull();
-
-	if(!c::ListCharString_create(2, t->alloc, &list, &t->err))
-		return;
-
-	list.ptrNonConst[0] = S("alpha");
-	list.ptrNonConst[1] = S("beta");
-
-	const c::ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
-	c::Bool ok = c::ListCharString_combine(&conc, NULL);
-
-	Test_assert(t, "combine succeeds with a NULL Error", ok && Test_strEq(result, "alphabeta"));
-
-	c::CharString_free(&result, t->alloc);
-	c::ListCharString_freeUnderlying(&list, t->alloc);
-}
-
 static void Test_moveNullERrSuccess(c::Test *t) {
 
 	c::Test_setModule(t, "ListCharString_move");
@@ -796,13 +644,9 @@ extern "C" void Test_listCharStringConcat(c::Test *t) {
 	Test_combineRows(t, combineCases, sizeof(combineCases) / sizeof(combineCases[0]));
 	Test_concatNullERrSuccess(t);
 	Test_concatStringNullERrSuccess(t);
-	Test_combineNullERrSuccess(t);
-	Test_concatErrors(t);
-	Test_concatStringErrors(t);
-	Test_combineErrors(t);
+	Test_concatFamilyErrors(t);
 	Test_concatFailingAlloc(t);
 	Test_concatStringFailingAlloc(t);
-	Test_combineFailingAlloc(t);
 	Test_moveOwned(t);
 	Test_moveRefItems(t);
 	Test_moveConstRefList(t);

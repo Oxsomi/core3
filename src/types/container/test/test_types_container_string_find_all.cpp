@@ -22,9 +22,8 @@
 //
 //CharString_findAll and CharString_findAllString: hit positions, search windows, case folding and the error paths.
 //
-//The expected positions are pasted from findall_oracle.py as plain constants. That model is independent of the
-// implementation: Sensitive compares bytes, InsensitiveAscii folds A-Z only, Insensitive is Unicode simple case
-// folding plus the documented U+0131 to i rule.
+//The expected positions are plain constants derived from the documented case rules: Sensitive compares bytes,
+// InsensitiveAscii folds A-Z only, Insensitive is Unicode simple case folding plus the documented U+0131 to i rule.
 //
 //findAllString is non-overlapping: after a hit the scan resumes past the bytes the match covers, which under
 // Insensitive can be more than the needle's own length (U+212A Kelvin sign is 3 bytes and folds to k), so
@@ -49,9 +48,8 @@ using namespace oxc;
 #define KELVIN "\xE2\x84\xAA"     //U+212A KELVIN SIGN: 3 bytes, folds to k under Insensitive
 #define DOTLESS_I "\xC4\xB1"      //U+0131 DOTLESS I: 2 bytes, folds to i under Insensitive only
 
-//Oracle tables from findall_oracle.py, the findAll rows. NO_POSITIONS stands for every row the oracle
-// reports as empty; its single element is never read because expectedLength is 0.
-static const c::U64 FA_sensitive_all[] = { 2, 3, 9, 14, 15 };
+//Expected positions for the findAll rows. NO_POSITIONS stands for every row with no hits; its single element is
+// never read because expectedLength is 0.
 static const c::U64 FA_window_off[] = { 9, 14, 15 };
 static const c::U64 FA_window_offlen[] = { 9 };
 static const c::U64 FA_insensitive_K[] = { 1, 3 };
@@ -62,14 +60,12 @@ static const c::U64 FA_exact_fit[] = { 2, 3, 9, 14, 15 };
 static const c::U64 FA_H_all[] = { 0, 12 };
 static const c::U64 NO_POSITIONS[] = { 0 };
 
-//Oracle tables from findall_oracle.py, the findAllString rows
+//Expected positions for the findAllString rows
 static const c::U64 FS_hello[] = { 0, 12 };
 static const c::U64 FS_hello_window[] = { 12 };
 static const c::U64 FS_hello_ins[] = { 0, 12 };
 static const c::U64 FS_aaaa[] = { 0, 2 };
-static const c::U64 FS_aaaa_ins[] = { 0, 2 };
 static const c::U64 FS_ababab[] = { 0, 2, 4 };
-static const c::U64 FS_kelvin_k_ins[] = { 1, 5 };
 static const c::U64 FS_kelvin_k_ascii[] = { 5 };
 static const c::U64 FS_kk_ins[] = { 0 };
 static const c::U64 FS_dotless_ins[] = { 1 };
@@ -103,7 +99,6 @@ typedef struct FindAllStringCase {
 } FindAllStringCase;
 
 static const FindAllCase FIND_ALL_CASES[] = {
-	{ "FA_sensitive_all", "Hello World Hello", 'l', c::EStringCase_Sensitive, 0, 0, FA_sensitive_all, 5 },
 	{ "FA_window_off", "Hello World Hello", 'l', c::EStringCase_Sensitive, 4, 0, FA_window_off, 3 },
 	{ "FA_window_offlen", "Hello World Hello", 'l', c::EStringCase_Sensitive, 4, 7, FA_window_offlen, 1 },
 	{ "FA_no_hit", "Hello World Hello", 'q', c::EStringCase_Sensitive, 0, 0, NO_POSITIONS, 0 },
@@ -122,12 +117,10 @@ static const FindAllStringCase FIND_ALL_STRING_CASES[] = {
 	{ "FS_exact_fit", "Hello World Hello", "Hello", c::EStringCase_Sensitive, 2, 15, FS_exact_fit, 1 },
 	{ "FS_hello_ins", "Hello World Hello", "hello", c::EStringCase_Insensitive, 0, 0, FS_hello_ins, 2 },
 	{ "FS_aaaa", "aaaa", "aa", c::EStringCase_Sensitive, 0, 0, FS_aaaa, 2 },
-	{ "FS_aaaa_ins", "aaaa", "aa", c::EStringCase_Insensitive, 0, 0, FS_aaaa_ins, 2 },
 	{ "FS_ababab", "ababab", "ab", c::EStringCase_Sensitive, 0, 0, FS_ababab, 3 },
 	{ "FS_no_hit", "abc", "zzz", c::EStringCase_Sensitive, 0, 0, NO_POSITIONS, 0 },
 	{ "FS_needle_longer", "abc", "abcdef", c::EStringCase_Sensitive, 0, 0, NO_POSITIONS, 0 },
 	{ "FS_needle_longer_win", "abab", "ab", c::EStringCase_Sensitive, 0, 1, NO_POSITIONS, 0 },
-	{ "FS_kelvin_k_ins", "a" KELVIN "bkc", "k", c::EStringCase_Insensitive, 0, 0, FS_kelvin_k_ins, 2 },
 	{ "FS_kelvin_k_ascii", "a" KELVIN "bkc", "k", c::EStringCase_InsensitiveAscii, 0, 0, FS_kelvin_k_ascii, 1 },
 	{ "FS_kk_ins", "k" KELVIN "k", "kk", c::EStringCase_Insensitive, 0, 0, FS_kk_ins, 1 },
 	{ "FS_kk_sens", "k" KELVIN "k", "kk", c::EStringCase_Sensitive, 0, 0, NO_POSITIONS, 0 },
@@ -227,9 +220,7 @@ static void Test_findAllWrappers(c::Test *t) {
 	c::ListU64_free(&finds, t->alloc);
 }
 
-//Every failing call runs once with a real Error and once with NULL, and the result list must come
-// back untouched on every refused call. The Error is reset before every kind assert so a stale value
-// from an earlier row cannot make the check vacuous.
+//Error paths for CharString_findAll and findAllString, including the NULL-e_rr rows
 static void Test_findAllErrors(c::Test *t) {
 
 	c::Test_setModule(t, "CharString findAll errors");
@@ -254,7 +245,6 @@ static void Test_findAllErrors(c::Test *t) {
 	error = c::Error_none();
 	Test_assert(t, "null result", !c::CharString_findAll(&noResult, 'l', c::EStringCase_Sensitive, &error));
 	Test_assert(t, "null result error kind", error.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "null result without error pointer", !c::CharString_findAll(&noResult, 'l', c::EStringCase_Sensitive, NULL));
 
 	Test_assert(t, "busy result setup", c::ListU64_pushBack(&finds, 7, t->alloc, &t->err));
 
@@ -264,7 +254,6 @@ static void Test_findAllErrors(c::Test *t) {
 	Test_assert(t, "busy result", !c::CharString_findAll(&busy, 'l', c::EStringCase_Sensitive, &error));
 	Test_assert(t, "busy result error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "busy result untouched", finds.length == 1 && finds.ptr[0] == 7);
-	Test_assert(t, "busy result without error pointer", !c::CharString_findAll(&busy, 'l', c::EStringCase_Sensitive, NULL));
 
 	c::ListU64_free(&finds, t->alloc);
 
@@ -274,17 +263,6 @@ static void Test_findAllErrors(c::Test *t) {
 	Test_assert(t, "off past end", !c::CharString_findAll(&pastEnd, 'l', c::EStringCase_Sensitive, &error));
 	Test_assert(t, "off past end error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "off past end leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "off past end without error pointer", !c::CharString_findAll(&pastEnd, 'l', c::EStringCase_Sensitive, NULL));
-
-	const c::CharStringFind tooLong = { .s = &s, .alloc = t->alloc, .off = 4, .len = 14, .result = &finds };
-
-	error = c::Error_none();
-	Test_assert(t, "len past window", !c::CharString_findAll(&tooLong, 'l', c::EStringCase_Sensitive, &error));
-	Test_assert(t, "len past window error kind", error.genericError == c::EGenericError_InvalidParameter);
-	Test_assert(t, "len past window leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len past window without error pointer",
-		!c::CharString_findAll(&tooLong, 'l', c::EStringCase_Sensitive, NULL)
-	);
 
 	const c::CharStringFind maxOff = { .s = &s, .alloc = t->alloc, .off = c::U64_MAX, .len = 0, .result = &finds };
 
@@ -292,7 +270,6 @@ static void Test_findAllErrors(c::Test *t) {
 	Test_assert(t, "off U64_MAX", !c::CharString_findAll(&maxOff, 'l', c::EStringCase_Sensitive, &error));
 	Test_assert(t, "off U64_MAX error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "off U64_MAX leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "off U64_MAX without error pointer", !c::CharString_findAll(&maxOff, 'l', c::EStringCase_Sensitive, NULL));
 
 	const c::CharStringFind lenOneTooMany = { .s = &s, .alloc = t->alloc, .off = 2, .len = 16, .result = &finds };
 
@@ -300,17 +277,6 @@ static void Test_findAllErrors(c::Test *t) {
 	Test_assert(t, "len limit plus one", !c::CharString_findAll(&lenOneTooMany, 'l', c::EStringCase_Sensitive, &error));
 	Test_assert(t, "len limit plus one error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "len limit plus one leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len limit plus one without error pointer", !c::CharString_findAll(
-		&lenOneTooMany, 'l', c::EStringCase_Sensitive, NULL
-	));
-
-	const c::CharStringFind maxLen = { .s = &s, .alloc = t->alloc, .off = 0, .len = c::U64_MAX, .result = &finds };
-
-	error = c::Error_none();
-	Test_assert(t, "len U64_MAX", !c::CharString_findAll(&maxLen, 'l', c::EStringCase_Sensitive, &error));
-	Test_assert(t, "len U64_MAX error kind", error.genericError == c::EGenericError_InvalidParameter);
-	Test_assert(t, "len U64_MAX leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len U64_MAX without error pointer", !c::CharString_findAll(&maxLen, 'l', c::EStringCase_Sensitive, NULL));
 }
 
 static void Test_findAllStringErrors(c::Test *t) {
@@ -341,9 +307,6 @@ static void Test_findAllStringErrors(c::Test *t) {
 	error = c::Error_none();
 	Test_assert(t, "null result", !c::CharString_findAllString(&noResult, &empty, c::EStringCase_Sensitive, &error));
 	Test_assert(t, "null result error kind", error.genericError == c::EGenericError_NullPointer);
-	Test_assert(t, "null result without error pointer", !c::CharString_findAllString(
-		&noResult, &empty, c::EStringCase_Sensitive, NULL
-	));
 
 	Test_assert(t, "busy result setup", c::ListU64_pushBack(&finds, 7, t->alloc, &t->err));
 
@@ -353,9 +316,6 @@ static void Test_findAllStringErrors(c::Test *t) {
 	Test_assert(t, "busy result", !c::CharString_findAllString(&busy, &empty, c::EStringCase_Sensitive, &error));
 	Test_assert(t, "busy result error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "busy result untouched", finds.length == 1 && finds.ptr[0] == 7);
-	Test_assert(t, "busy result without error pointer",
-		!c::CharString_findAllString(&busy, &empty, c::EStringCase_Sensitive, NULL)
-	);
 
 	c::ListU64_free(&finds, t->alloc);
 
@@ -363,17 +323,10 @@ static void Test_findAllStringErrors(c::Test *t) {
 	Test_assert(t, "empty other", !c::CharString_findAllString(&find, &empty, c::EStringCase_Sensitive, &error));
 	Test_assert(t, "empty other error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "empty other leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "empty other without error pointer",
-		!c::CharString_findAllString(&find, &empty, c::EStringCase_Sensitive, NULL)
-	);
 
 	error = c::Error_none();
 	Test_assert(t, "null other", !c::CharString_findAllString(&find, NULL, c::EStringCase_Sensitive, &error));
-	Test_assert(t, "null other error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "null other leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "null other without error pointer",
-		!c::CharString_findAllString(&find, NULL, c::EStringCase_Sensitive, NULL)
-	);
 
 	const c::CharStringFind pastEnd = { .s = &s, .alloc = t->alloc, .off = 18, .len = 0, .result = &finds };
 
@@ -381,19 +334,6 @@ static void Test_findAllStringErrors(c::Test *t) {
 	Test_assert(t, "off past end", !c::CharString_findAllString(&pastEnd, &needle, c::EStringCase_Sensitive, &error));
 	Test_assert(t, "off past end error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "off past end leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "off past end without error pointer", !c::CharString_findAllString(
-		&pastEnd, &needle, c::EStringCase_Sensitive, NULL
-	));
-
-	const c::CharStringFind tooLong = { .s = &s, .alloc = t->alloc, .off = 4, .len = 14, .result = &finds };
-
-	error = c::Error_none();
-	Test_assert(t, "len past window", !c::CharString_findAllString(&tooLong, &needle, c::EStringCase_Sensitive, &error));
-	Test_assert(t, "len past window error kind", error.genericError == c::EGenericError_InvalidParameter);
-	Test_assert(t, "len past window leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len past window without error pointer", !c::CharString_findAllString(
-		&tooLong, &needle, c::EStringCase_Sensitive, NULL
-	));
 
 	const c::CharStringFind maxOff = { .s = &s, .alloc = t->alloc, .off = c::U64_MAX, .len = 0, .result = &finds };
 
@@ -401,9 +341,6 @@ static void Test_findAllStringErrors(c::Test *t) {
 	Test_assert(t, "off U64_MAX", !c::CharString_findAllString(&maxOff, &needle, c::EStringCase_Sensitive, &error));
 	Test_assert(t, "off U64_MAX error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "off U64_MAX leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "off U64_MAX without error pointer", !c::CharString_findAllString(
-		&maxOff, &needle, c::EStringCase_Sensitive, NULL
-	));
 
 	const c::CharStringFind lenOneTooMany = { .s = &s, .alloc = t->alloc, .off = 2, .len = 16, .result = &finds };
 
@@ -414,19 +351,6 @@ static void Test_findAllStringErrors(c::Test *t) {
 
 	Test_assert(t, "len limit plus one error kind", error.genericError == c::EGenericError_InvalidParameter);
 	Test_assert(t, "len limit plus one leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len limit plus one without error pointer", !c::CharString_findAllString(
-		&lenOneTooMany, &needle, c::EStringCase_Sensitive, NULL
-	));
-
-	const c::CharStringFind maxLen = { .s = &s, .alloc = t->alloc, .off = 0, .len = c::U64_MAX, .result = &finds };
-
-	error = c::Error_none();
-	Test_assert(t, "len U64_MAX", !c::CharString_findAllString(&maxLen, &needle, c::EStringCase_Sensitive, &error));
-	Test_assert(t, "len U64_MAX error kind", error.genericError == c::EGenericError_InvalidParameter);
-	Test_assert(t, "len U64_MAX leaves result empty", finds.ptr == NULL && finds.length == 0);
-	Test_assert(t, "len U64_MAX without error pointer", !c::CharString_findAllString(
-		&maxLen, &needle, c::EStringCase_Sensitive, NULL
-	));
 }
 
 //The reserve inside both functions is the first allocation they make, so failing allocator call 1

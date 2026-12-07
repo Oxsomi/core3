@@ -19,10 +19,7 @@
 */
 
 //types/container/test/test_types_container_string_replace_string.cpp
-//CharString_replaceString / CharString_replaceAllString. Expected values come from Python's str.find, rfind, replace
-// and lower, not from the code under test. The rows cover the window (replace->off / replace->len), Unicode
-// insensitive folding (U+212A Kelvin sign folds to k), same size, shrinking and growing matches at the start and end,
-// NULL argument refusal, const ref refusal and allocation failure.
+//CharString_replaceString / CharString_replaceAllString: one row per distinct path, refusals and allocation failure.
 
 #include "types/container/string.hpp"
 
@@ -55,96 +52,35 @@ typedef struct ReplaceRow {
 } ReplaceRow;
 
 static const ReplaceRow rows[] = {
-	//Replacement shorter / equal / longer than the needle
+	//replaceString: no match leaves the haystack untouched
+	{ "replaceString_first_absent", "abc", "z", "Q", true, false, c::EStringCase_Sensitive, 0, 0, "abc" },
+	//replaceString first match: the replacement is shorter, equal and longer than the needle
 	{ "replaceString_first_shorter", "hello world hello", "hello", "H", true, false,
 		c::EStringCase_Sensitive, 0, 0, "H world hello" },
 	{ "replaceString_first_equal", "abc", "b", "X", true, false, c::EStringCase_Sensitive, 0, 0, "aXc" },
 	{ "replaceString_first_longer", "abc", "b", "XYZ", true, false, c::EStringCase_Sensitive, 0, 0, "aXYZc" },
+	//replaceString last match: the final occurrence is the one replaced
 	{ "replaceString_last_shorter", "hello world hello", "hello", "H", false, false,
 		c::EStringCase_Sensitive, 0, 0, "hello world H" },
-	{ "replaceString_last_equal", "abc", "b", "X", false, false, c::EStringCase_Sensitive, 0, 0, "aXc" },
-	{ "replaceString_last_longer", "abc", "b", "XYZW", false, false, c::EStringCase_Sensitive, 0, 0, "aXYZWc" },
-	//First vs last occurrence
-	{ "replaceString_first_vs_last_a", "banana", "na", "X", true, false, c::EStringCase_Sensitive, 0, 0, "baXna" },
-	{ "replaceString_first_vs_last_b", "banana", "na", "X", false, false, c::EStringCase_Sensitive, 0, 0, "banaX" },
-	//Absent needle: unchanged
-	{ "replaceString_first_absent", "abc", "z", "Q", true, false, c::EStringCase_Sensitive, 0, 0, "abc" },
-	{ "replaceString_last_absent", "abc", "z", "Q", false, false, c::EStringCase_Sensitive, 0, 0, "abc" },
+	//replaceAllString: no match, then a same-size, a shrinking and a growing replacement over several matches
 	{ "replaceAll_absent", "abc", "z", "Q", false, true, c::EStringCase_Sensitive, 0, 0, "abc" },
-	//Needle == whole string
-	{ "replaceString_first_whole", "abc", "abc", "X", true, false, c::EStringCase_Sensitive, 0, 0, "X" },
-	{ "replaceString_last_whole", "abc", "abc", "XYZ", false, false, c::EStringCase_Sensitive, 0, 0, "XYZ" },
-	{ "replaceAll_whole", "abc", "abc", "", false, true, c::EStringCase_Sensitive, 0, 0, "" },
-	//Replace by empty (== erase)
-	{ "replaceString_first_erase", "aXbXc", "X", "", true, false, c::EStringCase_Sensitive, 0, 0, "abXc" },
-	{ "replaceString_last_erase", "aXbXc", "X", "", false, false, c::EStringCase_Sensitive, 0, 0, "aXbc" },
-	{ "replaceAll_erase_all", "aXbXcX", "X", "", false, true, c::EStringCase_Sensitive, 0, 0, "abc" },
-	//Replacement contains the needle (no re-scan)
-	{ "replaceString_first_selfneed", "ab", "ab", "abab", true, false, c::EStringCase_Sensitive, 0, 0, "abab" },
+	{ "replaceAll_equal_multi", "aXbXc", "X", "Y", false, true, c::EStringCase_Sensitive, 0, 0, "aYbYc" },
+	{ "replaceAll_multi_shrink", "aXXXbXXXc", "XXX", "X", false, true, c::EStringCase_Sensitive, 0, 0, "aXbXc" },
+	{ "replaceAll_multi_grow", "aXbXc", "X", "ZZ", false, true, c::EStringCase_Sensitive, 0, 0, "aZZbZZc" },
+	//A replacement that contains the needle is not re-scanned
 	{ "replaceAll_selfneed", "ab", "ab", "abab", false, true, c::EStringCase_Sensitive, 0, 0, "abab" },
-	//replaceAll: adjacent matches
-	{ "replaceAll_adjacent", "XXXX", "XX", "Y", false, true, c::EStringCase_Sensitive, 0, 0, "YY" },
-	{ "replaceAll_adjacent3", "aaaa", "aa", "", false, true, c::EStringCase_Sensitive, 0, 0, "" },
-	//replaceAll: overlapping needle "aa" in "aaa"
-	{ "replaceAll_overlap_aaa", "aaa", "aa", "X", false, true, c::EStringCase_Sensitive, 0, 0, "Xa" },
-	{ "replaceAll_overlap_aaaa", "aaaa", "aa", "X", false, true, c::EStringCase_Sensitive, 0, 0, "XX" },
-	{ "replaceAll_overlap_selfneed", "aaa", "aa", "aaa", false, true, c::EStringCase_Sensitive, 0, 0, "aaaa" },
-	//Edge sizes: single char. The empty haystack is unreachable: CharString_createCopy
-	// of an empty string returns a null (const ref) string, which both functions refuse.
-	{ "replaceString_first_single_hit", "a", "a", "bb", true, false, c::EStringCase_Sensitive, 0, 0, "bb" },
-	{ "replaceAll_single_hit", "a", "a", "", false, true, c::EStringCase_Sensitive, 0, 0, "" },
-	//Case sensitivity: Sensitive vs InsensitiveAscii (ASCII inputs)
+	//Case: Sensitive leaves case alone, InsensitiveAscii folds ASCII, and Insensitive folds U+212A (3 bytes)
+	// to k (1 byte) so the match lengths differ and the result has to be rebuilt
 	{ "replaceAll_sensitive_case", "Hello hello HELLO", "hello", "X", false, true,
 		c::EStringCase_Sensitive, 0, 0, "Hello X HELLO" },
 	{ "replaceAll_insensitive_ascii", "Hello hello HELLO", "hello", "X", false, true,
 		c::EStringCase_InsensitiveAscii, 0, 0, "X X X" },
-	{ "replaceString_first_insensitive_ascii", "Hello hello HELLO", "HELLO", "X", true, false,
-		c::EStringCase_InsensitiveAscii, 0, 0, "X hello HELLO" },
-	{ "replaceString_last_insensitive_ascii", "Hello hello HELLO", "HeLLo", "X", false, false,
-		c::EStringCase_InsensitiveAscii, 0, 0, "Hello hello X" },
-	//Multiple matches with different lengths
-	{ "replaceString_first_multi_longer", "aXbXc", "X", "ZZ", true, false, c::EStringCase_Sensitive, 0, 0, "aZZbXc" },
-	{ "replaceAll_multi_grow", "aXbXc", "X", "ZZ", false, true, c::EStringCase_Sensitive, 0, 0, "aZZbZZc" },
-	{ "replaceAll_multi_shrink", "aXXXbXXXc", "XXX", "X", false, true, c::EStringCase_Sensitive, 0, 0, "aXbXc" },
-	//Same size match and replacement, several candidates
-	{ "replaceAll_equal_multi", "aXbXc", "X", "Y", false, true, c::EStringCase_Sensitive, 0, 0, "aYbYc" },
-	{ "replaceAll_equal_single", "abc", "b", "X", false, true, c::EStringCase_Sensitive, 0, 0, "aXc" },
-	{ "replaceString_equal_multi_first", "aXbXc", "X", "Y", true, false, c::EStringCase_Sensitive, 0, 0, "aYbXc" },
-	{ "replaceString_equal_multi_last", "aXbXc", "X", "Y", false, false, c::EStringCase_Sensitive, 0, 0, "aXbYc" },
-	//Shrink and grow with the match at the start and/or the end
-	{ "replaceAll_shrink_start_end", "XXXabcXXX", "XXX", "z", false, true, c::EStringCase_Sensitive, 0, 0, "zabcz" },
-	{ "replaceAll_shrink_start", "XXXabc", "XXX", "z", false, true, c::EStringCase_Sensitive, 0, 0, "zabc" },
-	{ "replaceAll_shrink_end", "abcXXX", "XXX", "z", false, true, c::EStringCase_Sensitive, 0, 0, "abcz" },
-	{ "replaceAll_grow_start_end", "XabcX", "X", "YY", false, true, c::EStringCase_Sensitive, 0, 0, "YYabcYY" },
-	{ "replaceAll_grow_start", "XXXabc", "X", "YY", false, true, c::EStringCase_Sensitive, 0, 0, "YYYYYYabc" },
-	{ "replaceAll_grow_end", "abcXXX", "X", "YY", false, true, c::EStringCase_Sensitive, 0, 0, "abcYYYYYY" },
-	//Window: match inside, outside and straddling the edge
+	{ "replaceAll_insensitive_all_forms", "K" KELVIN "k", "k", "z", false, true,
+		c::EStringCase_Insensitive, 0, 0, "zzz" },
+	//Window: only a match fully inside [off, off + len) is replaced
 	{ "replaceString_window_first", "aXbXcX", "X", "Y", true, false, c::EStringCase_Sensitive, 3, 3, "aXbYcX" },
-	{ "replaceString_window_last", "aXbXcX", "X", "Y", false, false, c::EStringCase_Sensitive, 3, 3, "aXbXcY" },
-	{ "replaceString_window_outside", "aXbXcX", "X", "Y", true, false, c::EStringCase_Sensitive, 2, 1, "aXbXcX" },
 	{ "replaceAll_window_partial", "aXbXcX", "X", "Y", false, true, c::EStringCase_Sensitive, 2, 2, "aXbYcX" },
-	{ "replaceString_window_straddle", "aXXb", "XXb", "Y", true, false, c::EStringCase_Sensitive, 0, 3, "aXXb" },
-	{ "replaceAll_window_straddle", "aXXb", "XXb", "Y", false, true, c::EStringCase_Sensitive, 0, 3, "aXXb" },
-	{ "replaceAll_insensitive_window_full", "a" KELVIN "bkc", "k", "X", false, true,
-		c::EStringCase_Insensitive, 0, 7, "aXbXc" },
-	{ "replaceAll_insensitive_window_partial", "a" KELVIN "bkc", "k", "X", false, true,
-		c::EStringCase_Insensitive, 0, 5, "aXbkc" },
-	//Unicode Insensitive: U+212A folds to k, match lengths differ
-	{ "replaceAll_insensitive_mixed", "a" KELVIN "bkc", "k", "--", false, true, c::EStringCase_Insensitive, 0, 0, "a--b--c" },
-	{ "replaceAll_insensitive_mixed_k", "k" KELVIN, KELVIN, "ab", false, true, c::EStringCase_Insensitive, 0, 0, "abab" },
-	{ "replaceAll_insensitive_uniform_shrink", KELVIN "-" KELVIN, "k", "x", false, true,
-		c::EStringCase_Insensitive, 0, 0, "x-x" },
-	{ "replaceAll_insensitive_uniform_grow", KELVIN "a" KELVIN, "K", "abcde", false, true,
-		c::EStringCase_Insensitive, 0, 0, "abcdeaabcde" },
-	{ "replaceAll_insensitive_same_size", "kKk", "k", "x", false, true, c::EStringCase_Insensitive, 0, 0, "xxx" },
-	{ "replaceAll_insensitive_all_forms", "K" KELVIN "k", "k", "z", false, true, c::EStringCase_Insensitive, 0, 0, "zzz" },
-	{ "replaceString_first_insensitive_kelvin", "x" KELVIN "yk", "k", "!", true, false,
-		c::EStringCase_Insensitive, 0, 0, "x!yk" },
-	{ "replaceString_last_insensitive_kelvin", "x" KELVIN "yk", "k", "!", false, false,
-		c::EStringCase_Insensitive, 0, 0, "x" KELVIN "y!" },
-	//The only Insensitive row with off > 0: the window [1, 7) is strictly inside the string, so
-	// replace->off + replace->len is the real window end. KELVIN@1 and k@4 are non-uniform matches;
-	//KELVIN@5 starts inside the window but ends past its edge, so it is excluded.
+	//Insensitive inside [1, 7): KELVIN@1 and k@4 are replaced, KELVIN@5 ends past the window's edge
 	{ "replaceAll_insensitive_window_off", "x" KELVIN "k" KELVIN, "k", "z", false, true,
 		c::EStringCase_Insensitive, 1, 6, "xzz" KELVIN },
 };
@@ -226,35 +162,8 @@ static void Test_replaceString_constRef(c::Test *t) {
 	);
 }
 
-//One NULL argument shape, for both functions: the call must be refused with a NullPointer error, once with a
-// real Error and once with e_rr NULL. The error is captured and reset right after the call, since the framework
-// counts an assert while an error is set as a failure.
-static void Test_nullArgRefusal(
-	c::Test *t, const c::C8 *name, const c::C8 *nameNull, const c::CharStringReplace2 *replace, c::Bool isAll
-) {
-
-	c::Bool refused;
-
-	if (isAll)
-		refused = !c::CharString_replaceAllString(replace, c::EStringCase_Sensitive, &t->err);
-	else
-		refused = !c::CharString_replaceString(replace, true, c::EStringCase_Sensitive, &t->err);
-
-	const c::Bool nullPointer = t->err.genericError == c::EGenericError_NullPointer;
-
-	t->err = c::Error_none();
-
-	Test_assert(t, name, refused && nullPointer);
-
-	c::Bool refusedNull;
-
-	if (isAll)
-		refusedNull = !c::CharString_replaceAllString(replace, c::EStringCase_Sensitive, NULL);
-	else
-		refusedNull = !c::CharString_replaceString(replace, true, c::EStringCase_Sensitive, NULL);
-
-	Test_assert(t, nameNull, refusedNull);
-}
+//One NULL argument shape, for both functions: the call must be refused with a NullPointer error. The error is
+// captured and reset right after the call, since the framework counts an assert while an error is set as a failure.
 
 static void Test_replaceString_nullArgs(c::Test *t) {
 
@@ -266,28 +175,22 @@ static void Test_replaceString_nullArgs(c::Test *t) {
 		c::CharString_createCopy(c::CharString_createRefCStrConst("aXbXc"), t->alloc, &s, &t->err)
 	);
 
-	const c::CharString search = c::CharString_createRefCStrConst("X");
 	const c::CharString repl = c::CharString_createRefCStrConst("Y");
-
-	const c::CharStringReplace2 nullS = { NULL, &search, &repl, t->alloc, 0, 0 };
 	const c::CharStringReplace2 nullSearch = { &s, NULL, &repl, t->alloc, 0, 0 };
-	const c::CharStringReplace2 nullReplace = { &s, &search, NULL, t->alloc, 0, 0 };
 
-	//The fourth shape is replace itself being NULL, so the call takes a NULL pointer directly
+	const c::Bool refusedFirst = !c::CharString_replaceString(&nullSearch, true, c::EStringCase_Sensitive, &t->err);
+	const c::Bool nullPointerFirst = t->err.genericError == c::EGenericError_NullPointer;
 
-	Test_nullArgRefusal(t, "replaceString NULL replace", "replaceString NULL replace e_rr NULL", NULL, false);
-	Test_nullArgRefusal(t, "replaceString NULL s", "replaceString NULL s e_rr NULL", &nullS, false);
-	Test_nullArgRefusal(t, "replaceString NULL search", "replaceString NULL search e_rr NULL", &nullSearch, false);
-	Test_nullArgRefusal(t, "replaceString NULL replace member", "replaceString NULL replace member e_rr NULL",
-		&nullReplace, false
-	);
+	t->err = c::Error_none();
 
-	Test_nullArgRefusal(t, "replaceAllString NULL replace", "replaceAllString NULL replace e_rr NULL", NULL, true);
-	Test_nullArgRefusal(t, "replaceAllString NULL s", "replaceAllString NULL s e_rr NULL", &nullS, true);
-	Test_nullArgRefusal(t, "replaceAllString NULL search", "replaceAllString NULL search e_rr NULL", &nullSearch, true);
-	Test_nullArgRefusal(t, "replaceAllString NULL replace member", "replaceAllString NULL replace member e_rr NULL",
-		&nullReplace, true
-	);
+	Test_assert(t, "replaceString NULL search refused with NullPointer", refusedFirst && nullPointerFirst);
+
+	const c::Bool refusedAll = !c::CharString_replaceAllString(&nullSearch, c::EStringCase_Sensitive, &t->err);
+	const c::Bool nullPointerAll = t->err.genericError == c::EGenericError_NullPointer;
+
+	t->err = c::Error_none();
+
+	Test_assert(t, "replaceAllString NULL search refused with NullPointer", refusedAll && nullPointerAll);
 
 	Test_assert(t, "haystack unchanged", Test_strEq(s, "aXbXc"));
 

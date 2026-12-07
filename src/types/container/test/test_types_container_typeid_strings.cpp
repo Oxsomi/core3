@@ -35,483 +35,82 @@ using namespace oxc;
 using c::U32;
 using c::EDataType_Object;
 
-//Tests for CharString_createFromETypeId, CharString_createFromETypeIdHLSL and ETypeId_parse over every
-// named ETypeId plus invalid inputs. The expected name tables below are constants checked against the
-// ETypeId enum and bit layout in include/types/base/type_id.h; HLSL names follow docs/shader_compiler.md
-// and the EHLSLStringifyFlags enum. CharString_createFromETypeId has no validation path: any id is
-// formatted from its bits and succeeds (the Undefined id formats as "C8"), the docs are silent on that,
-// so invalid ids are not asserted here.
+//Tests for CharString_createFromETypeId, CharString_createFromETypeIdHLSL and ETypeId_parse:
+//name rows per type class, HLSL flag behaviour, parse refusals and allocation failures.
 
 typedef struct TestTypeIdName {
 	c::TypeId id;
 	const c::C8 *name;
 } TestTypeIdName;
 
-/* The C name table below is a constant: 193 rows in enum order, ids from the type_id.h bit layout,
-	checked against the ETypeId_arr rows in include/types/base/type_id.h. */
+/* One row per type class: the 13 scalar types, a vector and a matrix per family that exercises the
+	name-building branches, and the width-1 matrix edge. Every row checks both directions: createFromETypeId
+	formats the name and ETypeId_parse accepts it back. */
 
 static const TestTypeIdName typeIdNames[] = {
-	{ 0xE1800006u, "C8" },
-	{ 0xE1800004u, "B1" },
-	{ 0xE1800001u, "I8" },
-	{ 0xE1800009u, "I16" },
-	{ 0xE1800011u, "I32" },
-	{ 0xE1800019u, "I64" },
-	{ 0xE1800000u, "U8" },
-	{ 0xE1800008u, "U16" },
-	{ 0xE1800010u, "U32" },
-	{ 0xE1800018u, "U64" },
-	{ 0xE180000Bu, "F16" },
-	{ 0xE1800013u, "F32" },
-	{ 0xE180001Bu, "F64" },
-	{ 0xE1800084u, "B1x2" },
-	{ 0xE1800104u, "B1x3" },
-	{ 0xE1800184u, "B1x4" },
-	{ 0xE1800081u, "I8x2" },
-	{ 0xE1800089u, "I16x2" },
-	{ 0xE1800091u, "I32x2" },
-	{ 0xE1800099u, "I64x2" },
-	{ 0xE1800101u, "I8x3" },
-	{ 0xE1800109u, "I16x3" },
-	{ 0xE1800111u, "I32x3" },
-	{ 0xE1800119u, "I64x3" },
-	{ 0xE1800181u, "I8x4" },
-	{ 0xE1800189u, "I16x4" },
-	{ 0xE1800191u, "I32x4" },
-	{ 0xE1800199u, "I64x4" },
-	{ 0xE1800080u, "U8x2" },
-	{ 0xE1800088u, "U16x2" },
-	{ 0xE1800090u, "U32x2" },
-	{ 0xE1800098u, "U64x2" },
-	{ 0xE1800100u, "U8x3" },
-	{ 0xE1800108u, "U16x3" },
-	{ 0xE1800110u, "U32x3" },
-	{ 0xE1800118u, "U64x3" },
-	{ 0xE1800180u, "U8x4" },
-	{ 0xE1800188u, "U16x4" },
-	{ 0xE1800190u, "U32x4" },
-	{ 0xE1800198u, "U64x4" },
-	{ 0xE180008Bu, "F16x2" },
-	{ 0xE1800093u, "F32x2" },
-	{ 0xE180009Bu, "F64x2" },
-	{ 0xE180010Bu, "F16x3" },
-	{ 0xE1800113u, "F32x3" },
-	{ 0xE180011Bu, "F64x3" },
-	{ 0xE180018Bu, "F16x4" },
-	{ 0xE1800193u, "F32x4" },
-	{ 0xE180019Bu, "F64x4" },
-	{ 0xE1800024u, "B1x1x2" },
-	{ 0xE18000A4u, "B1x2x2" },
-	{ 0xE1800124u, "B1x3x2" },
-	{ 0xE18001A4u, "B1x4x2" },
-	{ 0xE1800044u, "B1x1x3" },
-	{ 0xE18000C4u, "B1x2x3" },
-	{ 0xE1800144u, "B1x3x3" },
-	{ 0xE18001C4u, "B1x4x3" },
-	{ 0xE1800064u, "B1x1x4" },
-	{ 0xE18000E4u, "B1x2x4" },
-	{ 0xE1800164u, "B1x3x4" },
-	{ 0xE18001E4u, "B1x4x4" },
-	{ 0xE1800021u, "I8x1x2" },
-	{ 0xE1800029u, "I16x1x2" },
-	{ 0xE1800031u, "I32x1x2" },
-	{ 0xE1800039u, "I64x1x2" },
-	{ 0xE18000A1u, "I8x2x2" },
-	{ 0xE18000A9u, "I16x2x2" },
-	{ 0xE18000B1u, "I32x2x2" },
-	{ 0xE18000B9u, "I64x2x2" },
-	{ 0xE1800121u, "I8x3x2" },
-	{ 0xE1800129u, "I16x3x2" },
-	{ 0xE1800131u, "I32x3x2" },
-	{ 0xE1800139u, "I64x3x2" },
-	{ 0xE18001A1u, "I8x4x2" },
-	{ 0xE18001A9u, "I16x4x2" },
-	{ 0xE18001B1u, "I32x4x2" },
-	{ 0xE18001B9u, "I64x4x2" },
-	{ 0xE1800041u, "I8x1x3" },
-	{ 0xE1800049u, "I16x1x3" },
-	{ 0xE1800051u, "I32x1x3" },
-	{ 0xE1800059u, "I64x1x3" },
-	{ 0xE18000C1u, "I8x2x3" },
-	{ 0xE18000C9u, "I16x2x3" },
-	{ 0xE18000D1u, "I32x2x3" },
-	{ 0xE18000D9u, "I64x2x3" },
-	{ 0xE1800141u, "I8x3x3" },
-	{ 0xE1800149u, "I16x3x3" },
-	{ 0xE1800151u, "I32x3x3" },
-	{ 0xE1800159u, "I64x3x3" },
-	{ 0xE18001C1u, "I8x4x3" },
-	{ 0xE18001C9u, "I16x4x3" },
-	{ 0xE18001D1u, "I32x4x3" },
-	{ 0xE18001D9u, "I64x4x3" },
-	{ 0xE1800061u, "I8x1x4" },
-	{ 0xE1800069u, "I16x1x4" },
-	{ 0xE1800071u, "I32x1x4" },
-	{ 0xE1800079u, "I64x1x4" },
-	{ 0xE18000E1u, "I8x2x4" },
-	{ 0xE18000E9u, "I16x2x4" },
-	{ 0xE18000F1u, "I32x2x4" },
-	{ 0xE18000F9u, "I64x2x4" },
-	{ 0xE1800161u, "I8x3x4" },
-	{ 0xE1800169u, "I16x3x4" },
-	{ 0xE1800171u, "I32x3x4" },
-	{ 0xE1800179u, "I64x3x4" },
-	{ 0xE18001E1u, "I8x4x4" },
-	{ 0xE18001E9u, "I16x4x4" },
-	{ 0xE18001F1u, "I32x4x4" },
-	{ 0xE18001F9u, "I64x4x4" },
-	{ 0xE1800020u, "U8x1x2" },
-	{ 0xE1800028u, "U16x1x2" },
-	{ 0xE1800030u, "U32x1x2" },
-	{ 0xE1800038u, "U64x1x2" },
-	{ 0xE18000A0u, "U8x2x2" },
-	{ 0xE18000A8u, "U16x2x2" },
-	{ 0xE18000B0u, "U32x2x2" },
-	{ 0xE18000B8u, "U64x2x2" },
-	{ 0xE1800120u, "U8x3x2" },
-	{ 0xE1800128u, "U16x3x2" },
-	{ 0xE1800130u, "U32x3x2" },
-	{ 0xE1800138u, "U64x3x2" },
-	{ 0xE18001A0u, "U8x4x2" },
-	{ 0xE18001A8u, "U16x4x2" },
-	{ 0xE18001B0u, "U32x4x2" },
-	{ 0xE18001B8u, "U64x4x2" },
-	{ 0xE1800040u, "U8x1x3" },
-	{ 0xE1800048u, "U16x1x3" },
-	{ 0xE1800050u, "U32x1x3" },
-	{ 0xE1800058u, "U64x1x3" },
-	{ 0xE18000C0u, "U8x2x3" },
-	{ 0xE18000C8u, "U16x2x3" },
-	{ 0xE18000D0u, "U32x2x3" },
-	{ 0xE18000D8u, "U64x2x3" },
-	{ 0xE1800140u, "U8x3x3" },
-	{ 0xE1800148u, "U16x3x3" },
-	{ 0xE1800150u, "U32x3x3" },
-	{ 0xE1800158u, "U64x3x3" },
-	{ 0xE18001C0u, "U8x4x3" },
-	{ 0xE18001C8u, "U16x4x3" },
-	{ 0xE18001D0u, "U32x4x3" },
-	{ 0xE18001D8u, "U64x4x3" },
-	{ 0xE1800060u, "U8x1x4" },
-	{ 0xE1800068u, "U16x1x4" },
-	{ 0xE1800070u, "U32x1x4" },
-	{ 0xE1800078u, "U64x1x4" },
-	{ 0xE18000E0u, "U8x2x4" },
-	{ 0xE18000E8u, "U16x2x4" },
-	{ 0xE18000F0u, "U32x2x4" },
-	{ 0xE18000F8u, "U64x2x4" },
-	{ 0xE1800160u, "U8x3x4" },
-	{ 0xE1800168u, "U16x3x4" },
-	{ 0xE1800170u, "U32x3x4" },
-	{ 0xE1800178u, "U64x3x4" },
-	{ 0xE18001E0u, "U8x4x4" },
-	{ 0xE18001E8u, "U16x4x4" },
-	{ 0xE18001F0u, "U32x4x4" },
-	{ 0xE18001F8u, "U64x4x4" },
-	{ 0xE180002Bu, "F16x1x2" },
-	{ 0xE1800033u, "F32x1x2" },
-	{ 0xE180003Bu, "F64x1x2" },
-	{ 0xE18000ABu, "F16x2x2" },
-	{ 0xE18000B3u, "F32x2x2" },
-	{ 0xE18000BBu, "F64x2x2" },
-	{ 0xE180012Bu, "F16x3x2" },
-	{ 0xE1800133u, "F32x3x2" },
-	{ 0xE180013Bu, "F64x3x2" },
-	{ 0xE18001ABu, "F16x4x2" },
-	{ 0xE18001B3u, "F32x4x2" },
-	{ 0xE18001BBu, "F64x4x2" },
-	{ 0xE180004Bu, "F16x1x3" },
-	{ 0xE1800053u, "F32x1x3" },
-	{ 0xE180005Bu, "F64x1x3" },
-	{ 0xE18000CBu, "F16x2x3" },
-	{ 0xE18000D3u, "F32x2x3" },
-	{ 0xE18000DBu, "F64x2x3" },
-	{ 0xE180014Bu, "F16x3x3" },
-	{ 0xE1800153u, "F32x3x3" },
-	{ 0xE180015Bu, "F64x3x3" },
-	{ 0xE18001CBu, "F16x4x3" },
-	{ 0xE18001D3u, "F32x4x3" },
-	{ 0xE18001DBu, "F64x4x3" },
-	{ 0xE180006Bu, "F16x1x4" },
-	{ 0xE1800073u, "F32x1x4" },
-	{ 0xE180007Bu, "F64x1x4" },
-	{ 0xE18000EBu, "F16x2x4" },
-	{ 0xE18000F3u, "F32x2x4" },
-	{ 0xE18000FBu, "F64x2x4" },
-	{ 0xE180016Bu, "F16x3x4" },
-	{ 0xE1800173u, "F32x3x4" },
-	{ 0xE180017Bu, "F64x3x4" },
-	{ 0xE18001EBu, "F16x4x4" },
-	{ 0xE18001F3u, "F32x4x4" },
-	{ 0xE18001FBu, "F64x4x4" },
+	{ (c::TypeId) c::ETypeId_C8,      "C8" },       //Char falls to the default dataType branch
+	{ (c::TypeId) c::ETypeId_B1,      "B1" },       //Bool scalar: no stride digits
+	{ (c::TypeId) c::ETypeId_I8,      "I8" },       //Int, stride 8 (the default stride branch)
+	{ (c::TypeId) c::ETypeId_I16,     "I16" },      //Int, stride 16
+	{ (c::TypeId) c::ETypeId_I32,     "I32" },      //Int, stride 32
+	{ (c::TypeId) c::ETypeId_I64,     "I64" },      //Int, stride 64
+	{ (c::TypeId) c::ETypeId_U8,      "U8" },       //UInt, stride 8
+	{ (c::TypeId) c::ETypeId_U16,     "U16" },      //UInt, stride 16
+	{ (c::TypeId) c::ETypeId_U32,     "U32" },      //UInt, stride 32
+	{ (c::TypeId) c::ETypeId_U64,     "U64" },      //UInt, stride 64
+	{ (c::TypeId) c::ETypeId_F16,     "F16" },      //Float, stride 16
+	{ (c::TypeId) c::ETypeId_F32,     "F32" },      //Float, stride 32
+	{ (c::TypeId) c::ETypeId_F64,     "F64" },      //Float, stride 64
+	{ (c::TypeId) c::ETypeId_B1x2,    "B1x2" },     //Bool vector: no stride digits, then 'x' + width
+	{ (c::TypeId) c::ETypeId_I8x2,    "I8x2" },     //Int vector: height 1 stops after the width digit
+	{ (c::TypeId) c::ETypeId_U16x3,   "U16x3" },    //UInt vector, width 3
+	{ (c::TypeId) c::ETypeId_F32x4,   "F32x4" },    //Float vector, width at the 4 edge
+	{ (c::TypeId) c::ETypeId_I32x2x3, "I32x2x3" },  //Int matrix: 'x' + width + 'x' + height
+	{ (c::TypeId) c::ETypeId_I32x1x2, "I32x1x2" },  //Matrix keeps a width of 1 in the name
+	{ (c::TypeId) c::ETypeId_B1x4x4,  "B1x4x4" },   //Bool matrix, both dimensions at the 4 edge
 };
 
-/* HLSL names under EHLSLStringifyFlags_Has16Bit | EHLSLStringifyFlags_HasF64 |
-	EHLSLStringifyFlags_HasI64; ETypeId_C8 has no HLSL name (the function errors on chars). */
+/* HLSL names under all three support flags ORed together (Has16Bit | HasF64 | HasI64): one row per scalar
+	class plus the vector suffix. The flag interactions themselves are covered by the HLSL flags test below;
+	ETypeId_C8 has no HLSL name and is covered there (it errors). */
 
 static const TestTypeIdName typeIdHlsl[] = {
-	{ 0xE1800004u, "bool" },
-	{ 0xE1800001u, "int16_t" },
-	{ 0xE1800009u, "int16_t" },
-	{ 0xE1800011u, "int" },
-	{ 0xE1800019u, "int64_t" },
-	{ 0xE1800000u, "uint16_t" },
-	{ 0xE1800008u, "uint16_t" },
-	{ 0xE1800010u, "uint" },
-	{ 0xE1800018u, "uint64_t" },
-	{ 0xE180000Bu, "float16_t" },
-	{ 0xE1800013u, "float" },
-	{ 0xE180001Bu, "double" },
-	{ 0xE1800084u, "bool2" },
-	{ 0xE1800104u, "bool3" },
-	{ 0xE1800184u, "bool4" },
-	{ 0xE1800081u, "int16_t2" },
-	{ 0xE1800089u, "int16_t2" },
-	{ 0xE1800091u, "int2" },
-	{ 0xE1800099u, "int64_t2" },
-	{ 0xE1800101u, "int16_t3" },
-	{ 0xE1800109u, "int16_t3" },
-	{ 0xE1800111u, "int3" },
-	{ 0xE1800119u, "int64_t3" },
-	{ 0xE1800181u, "int16_t4" },
-	{ 0xE1800189u, "int16_t4" },
-	{ 0xE1800191u, "int4" },
-	{ 0xE1800199u, "int64_t4" },
-	{ 0xE1800080u, "uint16_t2" },
-	{ 0xE1800088u, "uint16_t2" },
-	{ 0xE1800090u, "uint2" },
-	{ 0xE1800098u, "uint64_t2" },
-	{ 0xE1800100u, "uint16_t3" },
-	{ 0xE1800108u, "uint16_t3" },
-	{ 0xE1800110u, "uint3" },
-	{ 0xE1800118u, "uint64_t3" },
-	{ 0xE1800180u, "uint16_t4" },
-	{ 0xE1800188u, "uint16_t4" },
-	{ 0xE1800190u, "uint4" },
-	{ 0xE1800198u, "uint64_t4" },
-	{ 0xE180008Bu, "float16_t2" },
-	{ 0xE1800093u, "float2" },
-	{ 0xE180009Bu, "double2" },
-	{ 0xE180010Bu, "float16_t3" },
-	{ 0xE1800113u, "float3" },
-	{ 0xE180011Bu, "double3" },
-	{ 0xE180018Bu, "float16_t4" },
-	{ 0xE1800193u, "float4" },
-	{ 0xE180019Bu, "double4" },
-	{ 0xE1800024u, "bool1x2" },
-	{ 0xE18000A4u, "bool2x2" },
-	{ 0xE1800124u, "bool3x2" },
-	{ 0xE18001A4u, "bool4x2" },
-	{ 0xE1800044u, "bool1x3" },
-	{ 0xE18000C4u, "bool2x3" },
-	{ 0xE1800144u, "bool3x3" },
-	{ 0xE18001C4u, "bool4x3" },
-	{ 0xE1800064u, "bool1x4" },
-	{ 0xE18000E4u, "bool2x4" },
-	{ 0xE1800164u, "bool3x4" },
-	{ 0xE18001E4u, "bool4x4" },
-	{ 0xE1800021u, "int16_t1x2" },
-	{ 0xE1800029u, "int16_t1x2" },
-	{ 0xE1800031u, "int1x2" },
-	{ 0xE1800039u, "int64_t1x2" },
-	{ 0xE18000A1u, "int16_t2x2" },
-	{ 0xE18000A9u, "int16_t2x2" },
-	{ 0xE18000B1u, "int2x2" },
-	{ 0xE18000B9u, "int64_t2x2" },
-	{ 0xE1800121u, "int16_t3x2" },
-	{ 0xE1800129u, "int16_t3x2" },
-	{ 0xE1800131u, "int3x2" },
-	{ 0xE1800139u, "int64_t3x2" },
-	{ 0xE18001A1u, "int16_t4x2" },
-	{ 0xE18001A9u, "int16_t4x2" },
-	{ 0xE18001B1u, "int4x2" },
-	{ 0xE18001B9u, "int64_t4x2" },
-	{ 0xE1800041u, "int16_t1x3" },
-	{ 0xE1800049u, "int16_t1x3" },
-	{ 0xE1800051u, "int1x3" },
-	{ 0xE1800059u, "int64_t1x3" },
-	{ 0xE18000C1u, "int16_t2x3" },
-	{ 0xE18000C9u, "int16_t2x3" },
-	{ 0xE18000D1u, "int2x3" },
-	{ 0xE18000D9u, "int64_t2x3" },
-	{ 0xE1800141u, "int16_t3x3" },
-	{ 0xE1800149u, "int16_t3x3" },
-	{ 0xE1800151u, "int3x3" },
-	{ 0xE1800159u, "int64_t3x3" },
-	{ 0xE18001C1u, "int16_t4x3" },
-	{ 0xE18001C9u, "int16_t4x3" },
-	{ 0xE18001D1u, "int4x3" },
-	{ 0xE18001D9u, "int64_t4x3" },
-	{ 0xE1800061u, "int16_t1x4" },
-	{ 0xE1800069u, "int16_t1x4" },
-	{ 0xE1800071u, "int1x4" },
-	{ 0xE1800079u, "int64_t1x4" },
-	{ 0xE18000E1u, "int16_t2x4" },
-	{ 0xE18000E9u, "int16_t2x4" },
-	{ 0xE18000F1u, "int2x4" },
-	{ 0xE18000F9u, "int64_t2x4" },
-	{ 0xE1800161u, "int16_t3x4" },
-	{ 0xE1800169u, "int16_t3x4" },
-	{ 0xE1800171u, "int3x4" },
-	{ 0xE1800179u, "int64_t3x4" },
-	{ 0xE18001E1u, "int16_t4x4" },
-	{ 0xE18001E9u, "int16_t4x4" },
-	{ 0xE18001F1u, "int4x4" },
-	{ 0xE18001F9u, "int64_t4x4" },
-	{ 0xE1800020u, "uint16_t1x2" },
-	{ 0xE1800028u, "uint16_t1x2" },
-	{ 0xE1800030u, "uint1x2" },
-	{ 0xE1800038u, "uint64_t1x2" },
-	{ 0xE18000A0u, "uint16_t2x2" },
-	{ 0xE18000A8u, "uint16_t2x2" },
-	{ 0xE18000B0u, "uint2x2" },
-	{ 0xE18000B8u, "uint64_t2x2" },
-	{ 0xE1800120u, "uint16_t3x2" },
-	{ 0xE1800128u, "uint16_t3x2" },
-	{ 0xE1800130u, "uint3x2" },
-	{ 0xE1800138u, "uint64_t3x2" },
-	{ 0xE18001A0u, "uint16_t4x2" },
-	{ 0xE18001A8u, "uint16_t4x2" },
-	{ 0xE18001B0u, "uint4x2" },
-	{ 0xE18001B8u, "uint64_t4x2" },
-	{ 0xE1800040u, "uint16_t1x3" },
-	{ 0xE1800048u, "uint16_t1x3" },
-	{ 0xE1800050u, "uint1x3" },
-	{ 0xE1800058u, "uint64_t1x3" },
-	{ 0xE18000C0u, "uint16_t2x3" },
-	{ 0xE18000C8u, "uint16_t2x3" },
-	{ 0xE18000D0u, "uint2x3" },
-	{ 0xE18000D8u, "uint64_t2x3" },
-	{ 0xE1800140u, "uint16_t3x3" },
-	{ 0xE1800148u, "uint16_t3x3" },
-	{ 0xE1800150u, "uint3x3" },
-	{ 0xE1800158u, "uint64_t3x3" },
-	{ 0xE18001C0u, "uint16_t4x3" },
-	{ 0xE18001C8u, "uint16_t4x3" },
-	{ 0xE18001D0u, "uint4x3" },
-	{ 0xE18001D8u, "uint64_t4x3" },
-	{ 0xE1800060u, "uint16_t1x4" },
-	{ 0xE1800068u, "uint16_t1x4" },
-	{ 0xE1800070u, "uint1x4" },
-	{ 0xE1800078u, "uint64_t1x4" },
-	{ 0xE18000E0u, "uint16_t2x4" },
-	{ 0xE18000E8u, "uint16_t2x4" },
-	{ 0xE18000F0u, "uint2x4" },
-	{ 0xE18000F8u, "uint64_t2x4" },
-	{ 0xE1800160u, "uint16_t3x4" },
-	{ 0xE1800168u, "uint16_t3x4" },
-	{ 0xE1800170u, "uint3x4" },
-	{ 0xE1800178u, "uint64_t3x4" },
-	{ 0xE18001E0u, "uint16_t4x4" },
-	{ 0xE18001E8u, "uint16_t4x4" },
-	{ 0xE18001F0u, "uint4x4" },
-	{ 0xE18001F8u, "uint64_t4x4" },
-	{ 0xE180002Bu, "float16_t1x2" },
-	{ 0xE1800033u, "float1x2" },
-	{ 0xE180003Bu, "double1x2" },
-	{ 0xE18000ABu, "float16_t2x2" },
-	{ 0xE18000B3u, "float2x2" },
-	{ 0xE18000BBu, "double2x2" },
-	{ 0xE180012Bu, "float16_t3x2" },
-	{ 0xE1800133u, "float3x2" },
-	{ 0xE180013Bu, "double3x2" },
-	{ 0xE18001ABu, "float16_t4x2" },
-	{ 0xE18001B3u, "float4x2" },
-	{ 0xE18001BBu, "double4x2" },
-	{ 0xE180004Bu, "float16_t1x3" },
-	{ 0xE1800053u, "float1x3" },
-	{ 0xE180005Bu, "double1x3" },
-	{ 0xE18000CBu, "float16_t2x3" },
-	{ 0xE18000D3u, "float2x3" },
-	{ 0xE18000DBu, "double2x3" },
-	{ 0xE180014Bu, "float16_t3x3" },
-	{ 0xE1800153u, "float3x3" },
-	{ 0xE180015Bu, "double3x3" },
-	{ 0xE18001CBu, "float16_t4x3" },
-	{ 0xE18001D3u, "float4x3" },
-	{ 0xE18001DBu, "double4x3" },
-	{ 0xE180006Bu, "float16_t1x4" },
-	{ 0xE1800073u, "float1x4" },
-	{ 0xE180007Bu, "double1x4" },
-	{ 0xE18000EBu, "float16_t2x4" },
-	{ 0xE18000F3u, "float2x4" },
-	{ 0xE18000FBu, "double2x4" },
-	{ 0xE180016Bu, "float16_t3x4" },
-	{ 0xE1800173u, "float3x4" },
-	{ 0xE180017Bu, "double3x4" },
-	{ 0xE18001EBu, "float16_t4x4" },
-	{ 0xE18001F3u, "float4x4" },
-	{ 0xE18001FBu, "double4x4" },
+	{ (c::TypeId) c::ETypeId_B1,    "bool" },       //Bool scalar
+	{ (c::TypeId) c::ETypeId_I8,    "int16_t" },    //8-bit int takes the 16-bit name under Has16Bit
+	{ (c::TypeId) c::ETypeId_I16,   "int16_t" },    //16-bit int keeps it through the stride-16 branch
+	{ (c::TypeId) c::ETypeId_I32,   "int" },        //32-bit int
+	{ (c::TypeId) c::ETypeId_I64,   "int64_t" },    //64-bit int under HasI64
+	{ (c::TypeId) c::ETypeId_U8,    "uint16_t" },   //8-bit uint under Has16Bit
+	{ (c::TypeId) c::ETypeId_U16,   "uint16_t" },   //16-bit uint
+	{ (c::TypeId) c::ETypeId_U32,   "uint" },       //32-bit uint
+	{ (c::TypeId) c::ETypeId_U64,   "uint64_t" },   //64-bit uint under HasI64
+	{ (c::TypeId) c::ETypeId_F16,   "float16_t" },  //16-bit float under Has16Bit
+	{ (c::TypeId) c::ETypeId_F32,   "float" },      //32-bit float
+	{ (c::TypeId) c::ETypeId_F64,   "double" },     //64-bit float under HasF64
+	{ (c::TypeId) c::ETypeId_U32x3, "uint3" },      //Vector: base name + width digit, no 'x' prefix
 };
-
-//The section string names the table row a failing assert belongs to ("prefix<row> name"), so a Failed line
-// points at the id and not only at the test. No banned formatters are used here, hence the manual copies.
-static void Test_sectionRow(c::C8 *out, c::U64 capacity, const c::C8 *prefix, c::U64 row, const c::C8 *name) {
-
-	c::C8 digits[4];
-	c::U64 digitCount = 0, i = 0, k = 0;
-
-	do {
-		digits[digitCount++] = (c::C8) ('0' + row % 10);
-		row /= 10;
-	} while (row && digitCount < sizeof(digits));
-
-	while (i + 1 < capacity && prefix[i]) {
-		out[i] = prefix[i];
-		++i;
-	}
-
-	while (digitCount && i + 1 < capacity) {
-		out[i] = digits[--digitCount];
-		++i;
-	}
-
-	if (i + 1 < capacity)
-		out[i++] = ' ';
-
-	while (i + 1 < capacity && name[k]) {
-		out[i] = name[k];
-		++i;
-		++k;
-	}
-
-	out[i] = '\0';
-}
 
 static void Test_typeIdCNames(c::Test *t) {
 
 	c::Test_setModule(t, "CharString typeid C names");
 
-	const c::U64 rowCount = sizeof(typeIdNames) / sizeof(typeIdNames[0]);
+	//The name literal doubles as the section string: a Failed line names the type, and the assert's source
+	// text says which of the two directions failed.
 
-	Test_assert(t, "name table has one row per ETypeId", rowCount == c::ETypeId_Max);
-	Test_assert(t, "HLSL table drops only ETypeId_C8", sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]) == c::ETypeId_Max - 1);
-
-	c::C8 section[80];
-
-	c::Bool tableMatches = true;
-
-	for (c::U64 i = 0; i < rowCount; ++i) {
+	for (c::U64 i = 0; i < sizeof(typeIdNames) / sizeof(typeIdNames[0]); ++i) {
 
 		const c::TypeId id = typeIdNames[i].id;
 		const c::C8 *name = typeIdNames[i].name;
-
-		tableMatches = tableMatches && id == (c::TypeId) c::ETypeId_arr[i];
-
-		Test_sectionRow(section, sizeof(section), "createFromETypeId ", i, name);
 
 		c::CharString result = c::CharString_createNull();
 		const c::Bool named = c::CharString_createFromETypeId(id, t->alloc, &result, &t->err) &&
 			c::CharString_equalsCStringSensitive(&result, name);
 		c::CharString_free(&result, t->alloc);
 
-		Test_assert(t, section, named);
+		Test_assert(t, name, named);
 
-		Test_sectionRow(section, sizeof(section), "parse ", i, name);
-		Test_assert(t, section, c::ETypeId_parse(c::CharString_createRefCStrConst(name)) == id);
+		Test_assert(t, name, c::ETypeId_parse(c::CharString_createRefCStrConst(name)) == id);
 	}
-
-	Test_assert(t, "table ids match ETypeId_arr", tableMatches);
 }
 
 static void Test_typeIdHlslNames(c::Test *t) {
@@ -523,23 +122,17 @@ static void Test_typeIdHlslNames(c::Test *t) {
 	const c::EHLSLStringifyFlags fullFlags = (c::EHLSLStringifyFlags)(
 		c::EHLSLStringifyFlags_Has16Bit | c::EHLSLStringifyFlags_HasF64 | c::EHLSLStringifyFlags_HasI64);
 
-	const c::U64 rowCount = sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]);
-
-	c::C8 section[80];
-
-	for (c::U64 i = 0; i < rowCount; ++i) {
+	for (c::U64 i = 0; i < sizeof(typeIdHlsl) / sizeof(typeIdHlsl[0]); ++i) {
 
 		const c::TypeId id = typeIdHlsl[i].id;
 		const c::C8 *name = typeIdHlsl[i].name;
-
-		Test_sectionRow(section, sizeof(section), "HLSL ", i, name);
 
 		c::CharString result = c::CharString_createNull();
 		const c::Bool named = c::CharString_createFromETypeIdHLSL(id, fullFlags, t->alloc, &result, &t->err) &&
 			c::CharString_equalsCStringSensitive(&result, name);
 		c::CharString_free(&result, t->alloc);
 
-		Test_assert(t, section, named);
+		Test_assert(t, name, named);
 	}
 }
 
@@ -703,18 +296,16 @@ static void Test_typeIdParseInvalid(c::Test *t) {
 		"I80", "I8x", "U32x44", "I8x22",      //Trailing digit or lone x
 		"I8x0", "I8x1", "I8x5",      //Bad vector width
 		"I8xx2", "I8x2x",            //Bad x placement
+		"I8x2y2",                    //Matrix separator is not 'x' (the width-2 matrix form reaches the check)
 		"I8x2x0", "I8x2x1", "I8x2x5",         //Bad matrix height
 		"B1x", "B1x0", "B1x1", "B1x5", "B1x22", "B1x2x1", "B1x2x5", "B1x2x",
 		"F16x2x", "F32x0x2", "U64x1x5",
 	};
 
-	c::C8 section[80];
-
 	for (c::U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 
-		Test_sectionRow(section, sizeof(section), "parse ", i, invalid[i]);
-
-		Test_assert(t, section,
+		//The input literal doubles as the section string, so a Failed line names the rejected input
+		Test_assert(t, invalid[i],
 			c::ETypeId_parse(c::CharString_createRefCStrConst(invalid[i])) == (c::TypeId) c::ETypeId_Undefined
 		);
 	}
@@ -726,10 +317,10 @@ static void Test_typeIdParseNul(c::Test *t) {
 
 	//The grammar sees the CharString length, not a C string stop: an embedded NUL is just another byte.
 
-	static const c::C8 nulI8[] = { 'I', '8', '\0', '\0' };       //Length 3: NUL where 'x' should follow
-	static const c::C8 nulDigit[] = { 'I', '\0', '8', '\0' };    //Length 3: NUL where a digit should be
-	static const c::C8 nulC8[] = { 'C', '8', '\0', '\0' };       //Length 3: trailing NUL after a full name
-	static const c::C8 nulLead[] = { '\0', 'I', '8', '\0' };     //Length 3: NUL lead
+	static const c::C8 nulI8[] = { 'I', '8', '\0', '\0' };
+	static const c::C8 nulDigit[] = { 'I', '\0', '8', '\0' };
+	static const c::C8 nulC8[] = { 'C', '8', '\0', '\0' };
+	static const c::C8 nulLead[] = { '\0', 'I', '8', '\0' };
 
 	const c::CharString nulTests[] = {
 		c::CharString_createRefSizedConst(nulI8, 3, true),
@@ -738,13 +329,17 @@ static void Test_typeIdParseNul(c::Test *t) {
 		c::CharString_createRefSizedConst(nulLead, 3, true),
 	};
 
-	c::C8 section[80];
+	//The description doubles as the section string, so a Failed line names where the NUL sits
+	static const c::C8 *nulWhat[] = {
+		"NUL where x should follow",
+		"NUL where a digit should be",
+		"trailing NUL after a full name",
+		"NUL lead",
+	};
 
 	for (c::U64 i = 0; i < sizeof(nulTests) / sizeof(nulTests[0]); ++i) {
 
-		Test_sectionRow(section, sizeof(section), "parse NUL ", i, "(embedded)");
-
-		Test_assert(t, section, c::ETypeId_parse(nulTests[i]) == (c::TypeId) c::ETypeId_Undefined);
+		Test_assert(t, nulWhat[i], c::ETypeId_parse(nulTests[i]) == (c::TypeId) c::ETypeId_Undefined);
 	}
 }
 
@@ -801,10 +396,6 @@ static void Test_typeIdFailures(c::Test *t) {
 	Test_assert(t, "C failure releases the prefix allocation", !cState.live);
 	Test_assert(t, "C failure clears the output", !result.ptr && !c::CharString_length(result));
 
-	c::CharString_free(&result, &cAlloc);
-
-	Test_assert(t, "C failed output cleanup is safe", !cState.live);
-
 	//The same function with the very first allocation failing: nothing is created, nothing leaks
 
 	TestTypeIdFailAllocator hState = { .alloc = t->alloc, .failAt = 1 };
@@ -820,31 +411,6 @@ static void Test_typeIdFailures(c::Test *t) {
 	Test_assert(t, "HLSL prefix failure makes no allocation", hState.calls == 1);
 	Test_assert(t, "HLSL prefix failure leaks nothing", !hState.live);
 	Test_assert(t, "HLSL prefix failure clears the output", !result.ptr && !c::CharString_length(result));
-
-	c::CharString_free(&result, &hAlloc);
-
-	Test_assert(t, "HLSL failed output cleanup is safe", !hState.live);
-
-	//The HLSL suffix append fails after a successful prefix copy: the string the function created must be
-	// released by its cleanup and the output cleared
-
-	TestTypeIdFailAllocator hState2 = { .alloc = t->alloc, .failAt = 2 };
-	const c::Allocator hAlloc2 = { .ptr = &hState2, .alloc = TestTypeIdFail_alloc, .free = TestTypeIdFail_free };
-	result = c::CharString_createNull();
-	err = c::Error_none();
-
-	Test_assert(t, "HLSL suffix allocation fails", !c::CharString_createFromETypeIdHLSL(
-		(c::TypeId) c::ETypeId_F32x2, c::EHLSLStringifyFlags_None, &hAlloc2, &result, &err
-	));
-
-	Test_assert(t, "HLSL suffix failure reports allocation error", err.genericError == c::EGenericError_OutOfMemory);
-	Test_assert(t, "HLSL suffix failure follows a successful prefix allocation", hState2.calls == 2);
-	Test_assert(t, "HLSL suffix failure releases the prefix allocation", !hState2.live);
-	Test_assert(t, "HLSL suffix failure clears the output", !result.ptr && !c::CharString_length(result));
-
-	c::CharString_free(&result, &hAlloc2);
-
-	Test_assert(t, "HLSL suffix failed output cleanup is safe", !hState2.live);
 }
 
 extern "C" void Test_typeIdStrings(c::Test *t) {

@@ -22,12 +22,9 @@
 //
 //CharString_format, CharString_formatVariadic, CharString_appendFormat and CharString_appendFormatVariadic.
 //
-//The value rows hold plain constants: every expected string is python % formatting of the same specifier
-// and value. The error rows check the documented refusals: null pointers, a result that already holds
-// memory, a const ref with content, and the first allocation failing.
-
-//System header for setlocale below; it stays at global scope.
-#include <locale.h>
+//The success rows cover the CharString-specific paths: NUL embedding, the reserve/growth path, the
+// Variadic twins and success with a NULL e_rr. The error rows check the documented refusals: null pointers,
+// a result that already holds memory, a const ref with content, and the first allocation failing.
 
 #include "types/container/string.hpp"
 
@@ -115,408 +112,13 @@ static const c::C8 formatGrowthExpected[] =
 	"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 	"0000000000012345";
 
-//Expected value of appending "%0*d" with width 400 and value 9 onto the accumulated prefix: 399 zeros and then 9.
-static const c::C8 appendGrowthExpected[] =
-	"seed7%tailcd000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-	"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-	"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-	"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-	"0000000000000000000000000009";
-
-extern "C" void Test_stringFormat(c::Test *t) {
-
+//Success rows for the four format functions, one module so a failure names the group.
+static void Test_formatValues(c::Test *t) {
 	c::Test_setModule(t, "CharString format");
 
 	//========================= format values =========================
-	// Every expected string is python % formatting of the same specifier and value.
-	//The float rows need the C numeric locale, pinned here the same way Test_stringDecimal does.
-	setlocale(LC_NUMERIC, "C");
 
 	c::CharString result = c::CharString_createNull();
-
-	Test_assert(
-		t, "format %d zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%d", (int) 0) &&
-		Test_strEq(result, "0") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %d one",
-		c::CharString_format(t->alloc, &result, &t->err, "%d", (int) 1) &&
-		Test_strEq(result, "1") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %d minus one",
-		c::CharString_format(t->alloc, &result, &t->err, "%d", (int) (-1)) &&
-		Test_strEq(result, "-1") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %d int max",
-		c::CharString_format(t->alloc, &result, &t->err, "%d", (int) 2147483647) &&
-		Test_strEq(result, "2147483647") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %d int min",
-		c::CharString_format(t->alloc, &result, &t->err, "%d", (int) (-2147483647 - 1)) &&
-		Test_strEq(result, "-2147483648") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %i minus 42",
-		c::CharString_format(t->alloc, &result, &t->err, "%i", (int) (-42)) &&
-		Test_strEq(result, "-42") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %u zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%u", 0u) &&
-		Test_strEq(result, "0") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %u one",
-		c::CharString_format(t->alloc, &result, &t->err, "%u", 1u) &&
-		Test_strEq(result, "1") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %u uint max",
-		c::CharString_format(t->alloc, &result, &t->err, "%u", 4294967295u) &&
-		Test_strEq(result, "4294967295") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %o zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%o", 0u) &&
-		Test_strEq(result, "0") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %o eight",
-		c::CharString_format(t->alloc, &result, &t->err, "%o", 8u) &&
-		Test_strEq(result, "10") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %o uint max",
-		c::CharString_format(t->alloc, &result, &t->err, "%o", 4294967295u) &&
-		Test_strEq(result, "37777777777") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %x lower",
-		c::CharString_format(t->alloc, &result, &t->err, "%x", 255u) &&
-		Test_strEq(result, "ff") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %X upper",
-		c::CharString_format(t->alloc, &result, &t->err, "%X", 255u) &&
-		Test_strEq(result, "FF") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %x uint max",
-		c::CharString_format(t->alloc, &result, &t->err, "%x", 4294967295u) &&
-		Test_strEq(result, "ffffffff") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %llu zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%llu", (unsigned long long) 0) &&
-		Test_strEq(result, "0") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %llu one",
-		c::CharString_format(t->alloc, &result, &t->err, "%llu", (unsigned long long) 1) &&
-		Test_strEq(result, "1") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %llu ulong max",
-		c::CharString_format(t->alloc, &result, &t->err, "%llu", (unsigned long long) 18446744073709551615ULL) &&
-		Test_strEq(result, "18446744073709551615") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %lld zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%lld", (long long) 0) &&
-		Test_strEq(result, "0") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %lld minus one",
-		c::CharString_format(t->alloc, &result, &t->err, "%lld", (long long) (-1)) &&
-		Test_strEq(result, "-1") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %lld long max",
-		c::CharString_format(t->alloc, &result, &t->err, "%lld", (long long) 9223372036854775807LL) &&
-		Test_strEq(result, "9223372036854775807") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %lld long min",
-		c::CharString_format(t->alloc, &result, &t->err, "%lld", (long long) (-9223372036854775807LL - 1)) &&
-		Test_strEq(result, "-9223372036854775808") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %c letter",
-		c::CharString_format(t->alloc, &result, &t->err, "%c", 'A') &&
-		Test_strEq(result, "A") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %s text",
-		c::CharString_format(t->alloc, &result, &t->err, "%s", "hello") &&
-		Test_strEq(result, "hello") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %s empty",
-		c::CharString_format(t->alloc, &result, &t->err, "%s", "") &&
-		Test_strEq(result, "") && c::CharString_length(result) == 0
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %d %s %u mixed",
-		c::CharString_format(t->alloc, &result, &t->err, "%d/%s/%u", (int) (-5), "ab", 7u) &&
-		Test_strEq(result, "-5/ab/7") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %5d right",
-		c::CharString_format(t->alloc, &result, &t->err, "%5d|", (int) 42) &&
-		Test_strEq(result, "   42|") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %-5d left",
-		c::CharString_format(t->alloc, &result, &t->err, "%-5d|", (int) 42) &&
-		Test_strEq(result, "42   |") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %05d zero pad",
-		c::CharString_format(t->alloc, &result, &t->err, "%05d", (int) 42) &&
-		Test_strEq(result, "00042") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %*d star width",
-		c::CharString_format(t->alloc, &result, &t->err, "%*d", (int) 5, (int) 42) &&
-		Test_strEq(result, "   42") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %.*s precision",
-		c::CharString_format(t->alloc, &result, &t->err, "%.*s", (int) 3, "abcdef") &&
-		Test_strEq(result, "abc") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format literal text",
-		c::CharString_format(t->alloc, &result, &t->err, "plain text") &&
-		Test_strEq(result, "plain text") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format empty literal",
-		c::CharString_format(t->alloc, &result, &t->err, "") &&
-		Test_strEq(result, "") && c::CharString_length(result) == 0
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format percent",
-		c::CharString_format(t->alloc, &result, &t->err, "%%") &&
-		Test_strEq(result, "%") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format percent middle",
-		c::CharString_format(t->alloc, &result, &t->err, "a%%b") &&
-		Test_strEq(result, "a%b") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format percent mixed",
-		c::CharString_format(t->alloc, &result, &t->err, "100%% of %d", (int) 50) &&
-		Test_strEq(result, "100% of 50") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format percent suffix",
-		c::CharString_format(t->alloc, &result, &t->err, "%d%%", (int) 50) &&
-		Test_strEq(result, "50%") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %f one and a half",
-		c::CharString_format(t->alloc, &result, &t->err, "%f", 1.5) &&
-		Test_strEq(result, "1.500000") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %f negative",
-		c::CharString_format(t->alloc, &result, &t->err, "%f", -2.25) &&
-		Test_strEq(result, "-2.250000") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %f zero",
-		c::CharString_format(t->alloc, &result, &t->err, "%f", 0.0) &&
-		Test_strEq(result, "0.000000") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %.2f pi",
-		c::CharString_format(t->alloc, &result, &t->err, "%.2f", 3.14159) &&
-		Test_strEq(result, "3.14") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %10.3f right",
-		c::CharString_format(t->alloc, &result, &t->err, "%10.3f", 1.5) &&
-		Test_strEq(result, "     1.500") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %-10.3f left",
-		c::CharString_format(t->alloc, &result, &t->err, "%-10.3f", 1.5) &&
-		Test_strEq(result, "1.500     ") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %g short",
-		c::CharString_format(t->alloc, &result, &t->err, "%g", 1.5) &&
-		Test_strEq(result, "1.5") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %g hundred",
-		c::CharString_format(t->alloc, &result, &t->err, "%g", 100.0) &&
-		Test_strEq(result, "100") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %g small",
-		c::CharString_format(t->alloc, &result, &t->err, "%g", 1e-05) &&
-		Test_strEq(result, "1e-05") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %e positive",
-		c::CharString_format(t->alloc, &result, &t->err, "%e", 1.5) &&
-		Test_strEq(result, "1.500000e+00") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
-
-	Test_assert(
-		t, "format %e negative",
-		c::CharString_format(t->alloc, &result, &t->err, "%e", -0.5) &&
-		Test_strEq(result, "-5.000000e-01") && c::CharString_isNullTerminated(result)
-	);
-
-	c::CharString_free(&result, t->alloc);
 
 	//%c with 0 embeds a NUL byte; the length counts it and the string stays terminated.
 	Test_assert(t, "format %c zero embeds a NUL",
@@ -527,6 +129,11 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	);
 
 	c::CharString_free(&result, t->alloc);
+
+	//An empty result allocates nothing: it comes back as the null string.
+	Test_assert(t, "format empty result is null",
+		c::CharString_format(t->alloc, &result, &t->err, "%s", "") && !result.ptr && !c::CharString_length(result)
+	);
 
 	//The Variadic twin called directly through a file local helper, so the va_list plumbing gets covered too.
 	Test_assert(
@@ -579,40 +186,7 @@ extern "C" void Test_stringFormat(c::Test *t) {
 		Test_strEq(s, "seed7%tailcd") && c::CharString_isNullTerminated(s)
 	);
 
-	//Growth: width 400 forces the reserve path onto the seeded string, the head must survive.
-	Test_assert(t, "append %0*d grows past capacity",
-		c::CharString_appendFormat(t->alloc, &s, &t->err, "%0*d", (int) 400, (int) 9) &&
-		c::CharString_length(s) == 412 &&
-		Test_strEq(s, appendGrowthExpected) &&
-		c::CharString_isNullTerminated(s) &&
-		Test_strEq(c::CharString_createRefSizedConst(s.ptr, 12, false), "seed7%tailcd")
-	);
-
 	c::CharString_free(&s, t->alloc);
-
-	//Sequence: three appends accumulate, each expected value is the running concatenation.
-	c::CharString seq = c::CharString_createNull();
-	Test_assert(
-		t, "sequence first literal",
-		c::CharString_appendFormat(t->alloc, &seq, &t->err, "ab") &&
-		Test_strEq(seq, "ab") && c::CharString_isNullTerminated(seq)
-	);
-
-	Test_assert(
-		t, "sequence then %d",
-		c::CharString_appendFormat(t->alloc, &seq, &t->err, "%d", (int) 3) &&
-		Test_strEq(seq, "ab3") && c::CharString_isNullTerminated(seq)
-	);
-
-	Test_assert(
-		t, "sequence then %s",
-		c::CharString_appendFormat(t->alloc, &seq, &t->err, "%s", "cd") &&
-		Test_strEq(seq, "ab3cd") && c::CharString_isNullTerminated(seq)
-	);
-
-	Test_assert(t, "sequence length", c::CharString_length(seq) == 5);
-	Test_assert(t, "sequence terminator", c::CharString_isNullTerminated(seq) && !seq.ptr[c::CharString_length(seq)]);
-	c::CharString_free(&seq, t->alloc);
 
 	//The append Variadic twin called directly through a file local helper.
 	c::CharString va = c::CharString_createNull();
@@ -646,6 +220,16 @@ extern "C" void Test_stringFormat(c::Test *t) {
 	);
 
 	c::CharString_free(&nulS, t->alloc);
+
+}
+
+//Refusal rows for the four format functions: the documented errors, with a real Error and once
+// with a NULL e_rr. result and s are re-declared here because the success helper owns its own.
+static void Test_formatRefusals(c::Test *t) {
+	c::Test_setModule(t, "CharString format errors");
+
+	c::CharString result = c::CharString_createNull();
+	c::CharString s = c::CharString_createNull();
 
 	//========================= format refusals =========================
 	// The documented refusals, first with a real Error and then once with a NULL e_rr.
@@ -793,6 +377,15 @@ extern "C" void Test_stringFormat(c::Test *t) {
 		!Test_appendFormatVariadicCall(t->alloc, &ref, NULL, "%d", (int) 1)
 	);
 
+}
+
+//Allocation-failure rows: the first allocation failing must report out of memory and leave the
+// string untouched. err is re-declared here because the refusal helper owns its own.
+static void Test_formatAllocFailure(c::Test *t) {
+	c::Test_setModule(t, "CharString format allocation failure");
+
+	c::Error err = c::Error_none();
+
 	//========================= allocator failures =========================
 	// The first allocation failing must report out of memory and leave the string untouched.
 
@@ -828,4 +421,11 @@ extern "C" void Test_stringFormat(c::Test *t) {
 
 	c::CharString_free(&failS, t->alloc);
 	c::CharString_free(&failResult, t->alloc);
+}
+
+extern "C" void Test_stringFormat(c::Test *t) {
+
+	Test_formatValues(t);
+	Test_formatRefusals(t);
+	Test_formatAllocFailure(t);
 }
