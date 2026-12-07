@@ -23,6 +23,7 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/container/buffer.h"
+#include "../../buffer_sha512_internal.h"
 #include "types/container/host_crypto.h"
 #include "types/base/mathi.h"
 
@@ -52,8 +53,6 @@ void Buffer_sha512(const Buffer buf, U64 output[8]) {
 	if(!output)
 		return;
 
-	//HwSHA512 kernel: part B
-
 	Buffer_sha512Fallback(buf, output);
 }
 
@@ -62,7 +61,9 @@ void Buffer_sha384(const Buffer buf, U64 output[6]) {
 	if(!output)
 		return;
 
-	//HwSHA512 kernel: part B
-
 	Buffer_sha384Fallback(buf, output);
+}
+
+const C8 *Buffer_sha512KernelName() {
+	return "fallback";
 }

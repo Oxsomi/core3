@@ -66,9 +66,14 @@
 
 	ECPUFeatures Platform_detectCPUFeatures() {
 
-		U32 leaf1[4] = { 0 }, leaf7[4] = { 0 };
+		//Leaf 7 only exists if leaf 0 reports it; otherwise the CPU returns the data of another leaf
+
+		U32 leaf0[4] = { 0 }, leaf1[4] = { 0 }, leaf7[4] = { 0 };
+		Platform_getCPUId(0, leaf0);
 		Platform_getCPUId(1, leaf1);
-		Platform_getCPUId(7, leaf7);
+
+		if(leaf0[0] >= 7)
+			Platform_getCPUId(7, leaf7);
 
 		//Leaf 1 ECX
 
@@ -83,6 +88,8 @@
 		//Leaf 7 EBX / ECX
 
 		const Bool avx2     = (leaf7[1] & (1 << 5))   != 0;
+		const Bool bmi1     = (leaf7[1] & (1 << 3))   != 0;
+		const Bool bmi2     = (leaf7[1] & (1 << 8))   != 0;
 		const Bool avx512f  = (leaf7[1] & (1 << 16))  != 0;
 		const Bool avx512dq = (leaf7[1] & (1 << 17))  != 0;
 		const Bool sha      = (leaf7[1] & (1 << 29))  != 0;
@@ -95,11 +102,14 @@
 		//Leaf 7 sub-leaf 1 for AVX-VNNI (the AVX2-width int8 dot-product, no AVX512 needed) and SHA512
 
 		U32 leaf7_1[4] = { 0 };
-		#if _COMPILER == COMPILER_MSVC
-			__cpuidex((int*) leaf7_1, 7, 1);
-		#else
-			__get_cpuid_count(7, 1, &leaf7_1[0], &leaf7_1[1], &leaf7_1[2], &leaf7_1[3]);
-		#endif
+
+		if(leaf7[0] >= 1) {
+			#if _COMPILER == COMPILER_MSVC
+				__cpuidex((int*) leaf7_1, 7, 1);
+			#else
+				__get_cpuid_count(7, 1, &leaf7_1[0], &leaf7_1[1], &leaf7_1[2], &leaf7_1[3]);
+			#endif
+		}
 		const Bool avxvnni = (leaf7_1[0] & (1 << 4)) != 0;         //AVX-VNNI (leaf 7, sub-leaf 1, EAX)
 		const Bool sha512  = (leaf7_1[0] & (1 << 0)) != 0;         //SHA512 (leaf 7, sub-leaf 1, EAX)
 
@@ -122,6 +132,7 @@
 		if (avx && osAVX)                f |= ECPUFeatures_AVX;
 		if (f16c && osAVX)               f |= ECPUFeatures_F16C;
 		if (avx2 && osAVX)               f |= ECPUFeatures_Vec8i;
+		if (bmi1 && bmi2)                f |= ECPUFeatures_BMI;
 
 		if (avx512f && avx512bw && avx512dq && avx512vl && osZMM)
 			f |= ECPUFeatures_Vec16i;

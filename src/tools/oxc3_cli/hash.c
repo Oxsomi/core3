@@ -75,9 +75,11 @@ Bool CLI_hash(CharString str, Bool isFile, EFormat format, Error *e_rr) {
 			//Stringify
 
 			for (U8 i = 0; i < 8; ++i) {
+
 				const CharStringCreateNumber number = (CharStringCreateNumber) {
 					.v = output[i], .leadingZeros = 16, .allocator = alloc, .result = &tmpi
 				};
+
 				gotoIfError3(clean, CharString_createHex(&number, e_rr));
 				gotoIfError3(clean, CharString_popFrontCount(&tmpi, 2, e_rr));
 				gotoIfError3(clean, CharString_appendString(&tmp, &tmpi, alloc, e_rr));
@@ -95,9 +97,11 @@ Bool CLI_hash(CharString str, Bool isFile, EFormat format, Error *e_rr) {
 			//Stringify
 
 			for (U8 i = 0; i < 6; ++i) {
+
 				const CharStringCreateNumber number = (CharStringCreateNumber) {
 					.v = output[i], .leadingZeros = 16, .allocator = alloc, .result = &tmpi
 				};
+
 				gotoIfError3(clean, CharString_createHex(&number, e_rr));
 				gotoIfError3(clean, CharString_popFrontCount(&tmpi, 2, e_rr));
 				gotoIfError3(clean, CharString_appendString(&tmp, &tmpi, alloc, e_rr));

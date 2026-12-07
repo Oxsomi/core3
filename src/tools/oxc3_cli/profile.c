@@ -443,13 +443,14 @@ Bool CLI_profileSHA512Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	Log_debugLnx(
 		"Profile SHA512: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
-		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64".",
+		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64". Kernel: %s.",
 		Buffer_length(buf),
 		(F64) (now - then) / SECOND,
 		(F64) (now - then) / Buffer_length(buf),
 		(F64) Buffer_length(buf) / (now - then) * SECOND,
 		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5], hash[6], hash[7]
+		hash[4], hash[5], hash[6], hash[7],
+		Buffer_sha512KernelName()
 	);
 
 	return true;
@@ -474,13 +475,14 @@ Bool CLI_profileSHA384Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	Log_debugLnx(
 		"Profile SHA384: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
-		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64".",
+		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64". Kernel: %s.",
 		Buffer_length(buf),
 		(F64) (now - then) / SECOND,
 		(F64) (now - then) / Buffer_length(buf),
 		(F64) Buffer_length(buf) / (now - then) * SECOND,
 		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5]
+		hash[4], hash[5],
+		Buffer_sha512KernelName()
 	);
 
 	return true;

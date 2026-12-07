@@ -180,7 +180,8 @@ typedef enum ECPUFeatures {
 
 	ECPUFeatures_Int8Dot    = 1 << 10,       //int8 dot-product accel (AVX-VNNI / AVX512-VNNI / ARM DotProd) - ML/AIU
 
-	ECPUFeatures_HwSHA512   = 1 << 11        //Hardware SHA-512 (x86 SHA512 / ARMv8.2 SHA512)
+	ECPUFeatures_HwSHA512   = 1 << 11,       //Hardware SHA-512 (x86 SHA512 / ARMv8.2 SHA512)
+	ECPUFeatures_BMI        = 1 << 12        //BMI1 + BMI2 (CPUID leaf 7 EBX bits 3 and 8)
 
 } ECPUFeatures;
 
