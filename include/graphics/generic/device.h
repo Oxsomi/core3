@@ -592,7 +592,7 @@ Bool GraphicsDeviceRef_submitCommands(
 Bool GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
 //Waits until the submit with this id has finished on the device (later submits keep running); its pulls then complete and
-//its GPU timestamps are read back for GraphicsDeviceRef_getTimings. A finished or recycled frame returns at once.
+// its GPU timestamps are read back for GraphicsDeviceRef_getTimings. A finished or recycled frame returns at once.
 
 Bool GraphicsDeviceRef_waitFrame(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr);
 
@@ -608,8 +608,8 @@ Bool GraphicsDeviceRef_frameDone(GraphicsDeviceRef *deviceRef, U64 submitId, Boo
 
 //How long GraphicsDeviceRef_waitFrame polls the frame's fence before it blocks on it (0 by default: it blocks at once).
 //A blocked wait sleeps in the OS and wakes on the fence's signal; polling spends the host's core instead of sleeping
-//and sees the fence as soon as a poll reads it signalled, and a frame that takes longer than spin falls back to the
-//blocking wait. What polling saves over the blocked wait's wake up was not measured here.
+// and sees the fence as soon as a poll reads it signalled, and a frame that takes longer than spin falls back to the
+// blocking wait. What polling saves over the blocked wait's wake up was not measured here.
 //The device's setting, for every thread, with no effect on GraphicsDeviceRef_wait. Limited to 1 second.
 
 Bool GraphicsDeviceRef_setWaitSpin(GraphicsDeviceRef *deviceRef, Ns spin, Error *e_rr);

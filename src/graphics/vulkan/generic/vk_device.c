@@ -1892,7 +1892,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64
 		goto clean;
 
 	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait: polling spends the host's core
-	//instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here
+	// instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here
 
 	const Ns waitSpin = (Ns) AtomicI64_load(&device->waitSpin);
 

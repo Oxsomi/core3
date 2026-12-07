@@ -97,7 +97,7 @@ namespace {
 	}
 
 	//Cross-check of frameDone where a CPU adapter may have finished the long frame before the query: a frame it calls
-	//done must fit its GPU time (its timed scopes) in the host time from before its submit to after the query.
+	// done must fit its GPU time (its timed scopes) in the host time from before its submit to after the query.
 
 	void stallDoneConsistent(
 		Test *t, gfx::Device &dev, const C8 *row, U64 stallSubmit, Ns hostNs, Error *e_rr
@@ -630,7 +630,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	);
 
 	//Slot-recycle boundary: B is the newest id whose slot a later submit took, the long frame the oldest in flight, and
-	//the newest frame (behind the long one) takes B's slot. B is untimed: a timestamp read would idle the queue first.
+	// the newest frame (behind the long one) takes B's slot. B is untimed: a timestamp read would idle the queue first.
 
 	const U32 boundaryBase = 0xA0060000u, newestBase = 0xA0040000u;
 	U32 boundaryPulled = 0, stallPulled = 0, newestPulled = 0;
@@ -756,7 +756,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	);
 
 	//The readback ring peak counts a frame whose pull only waitFrame completed: after a drain and with the peak cleared,
-	//the frame's submit still counts the frame its slot held, and the peak returns to at least what it was.
+	// the frame's submit still counts the frame its slot held, and the peak returns to at least what it was.
 
 	const U32 peakBase = 0xA0050000u, peakBefore = device->stagingReadbackPeakKiB;
 	U32 peakPulled = 0;
@@ -863,7 +863,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	}
 
 	//A frame whose upload crosses the flush threshold is split mid submit (the flush submits and waits for the upload,
-	//then the rest is recorded); waitFrame waits for that rest too, so its pull holds the dispatch's write.
+	// then the rest is recorded); waitFrame waits for that rest too, so its pull holds the dispatch's write.
 
 	const U32 groups = 16384, words = groups * 64, flushBase = 0xA0030000u;
 	gfx::DeviceBuffer big;
@@ -925,7 +925,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	Test_assert(t, "idle", dev.wait(e_rr));
 
 	//D3D12 only: the queue holds the frame behind the test's fence, so frameDone is false and a second thread's waitFrame
-	//cannot return until the fence is signalled. frameDone is asked first: the waiter holds the device's lock while it waits.
+	// cannot return until the fence is signalled. frameDone is asked first: the waiter holds the device's lock while it waits.
 
 	void *hold = nullptr;
 

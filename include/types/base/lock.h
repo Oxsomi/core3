@@ -54,7 +54,7 @@ typedef enum ELockAcquire {
 ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime);
 
 //One wait step of a spin loop: a CPU pause hint while *spins is below the platform's short spin count (incrementing
-//it), a thread yield after that. Start *spins at 0 for each wait; NULL is a plain thread yield.
+// it), a thread yield after that. Start *spins at 0 for each wait; NULL is a plain thread yield.
 void SpinLock_backoff(U8 *spins);
 
 static inline Bool SpinLock_unlock(SpinLock *l) {
