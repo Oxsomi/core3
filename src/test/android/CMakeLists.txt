@@ -46,7 +46,7 @@ file(GLOB_RECURSE androidExtraSources CONFIGURE_DEPENDS
 )
 
 # The GLOB_RECURSE above also descends into the platform folders of the graphics interface test, which hold rows for
-#  one platform each: android is UNIX, so it keeps unix/ and drops windows/, which needs Windows.h.
+# one platform each: android is UNIX, so it keeps unix/ and drops windows/, which needs Windows.h.
 list(FILTER androidExtraSources EXCLUDE REGEX "/graphics/test/interface/windows/")
 
 set(androidExtraLibs OxC3_graphics)

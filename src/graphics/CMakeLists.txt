@@ -123,7 +123,7 @@ if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
-	#The env writer of the OXC3_GPU_IGNORE rows (Test_graphicsSetEnv) is platform code, so it lives in the platform
+	# The env writer of the OXC3_GPU_IGNORE rows (Test_graphicsSetEnv) is platform code, so it lives in the platform
 	# folder's TU rather than behind a #if in the shared test file: windows.h's SetEnvironmentVariableW or
 	# POSIX's setenv/unsetenv. Same shape as the library's own ${platform}/*.c glob above.
 
