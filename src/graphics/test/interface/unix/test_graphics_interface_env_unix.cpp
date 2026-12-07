@@ -20,16 +20,16 @@
 
 //graphics/test/interface/unix/test_graphics_interface_env_unix.cpp
 
-//The POSIX half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): setenv/unsetenv write the
-//environ block Platform_getEnv reads, and a NULL value removes the variable. CMake compiles this folder on every
-//UNIX platform and the windows folder on Windows (src/graphics/CMakeLists.txt), so the shared test file carries
-//no platform #if.
+//The POSIX half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): setenv/unsetenv
+//write the environ block Platform_getEnv reads, and a NULL value removes the variable.
 
 #include <stdlib.h>
 
 #include "../test_graphics_shared.hpp"
 
-extern "C" oxc::c::Bool Test_graphicsSetEnv(const oxc::c::Test *t, const oxc::c::C8 *name, const oxc::c::C8 *value) {
+using namespace oxc::c;
+
+extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value) {
 
 	(void) t;
 	return value ? !setenv(name, value, 1) : !unsetenv(name);

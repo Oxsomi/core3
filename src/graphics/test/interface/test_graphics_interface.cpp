@@ -172,13 +172,8 @@ static void Test_skipIgnored(c::Test *t, const c::GraphicsDeviceInfo *info) {
 	c::CharString_free(&msg, t->alloc);
 }
 
-//The OXC3_GPU_IGNORE rows write the variable through the OS the way the platform suite's Test_setEnv does, not
-//through the CRT: Platform_getEnv reads the block each OS stores it in (getenv reads the environ block on POSIX,
-//GetEnvironmentVariableW reads the process block on Windows), and a NULL value removes the variable.
-//The definition is the platform folder's copy (test_graphics_interface_env_windows.cpp on Windows, the
-//test_graphics_interface_env_unix.cpp on UNIX, which CMake picks for this build), declared here the way the
-//platform suite declares its own in test_platforms_hpp.cpp, so this shared file carries no platform #if.
-//It is named apart from the platform suite's Test_setEnv: the android bundle links every suite into one library.
+//Test_graphicsSetEnv writes OXC3_GPU_IGNORE in the OS environment block Platform_getEnv reads; a NULL value
+//removes it. Named apart from the platform suite's Test_setEnv: the android bundle links every suite together.
 
 extern "C" c::Bool Test_graphicsSetEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
 
@@ -931,10 +926,8 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		c::RefPtr_dec(&refused);        //Only holds a device when the gate let it through
 	}
 
-	//The env path of the gate itself, host independent: an info the enumeration never marked (ignored None) whose
-	// PCI address OXC3_GPU_IGNORE names is refused by the fresh findIgnored inside checkUsable. ffff:ff:1f.7 is an
-	// address no host has, so the row runs the same everywhere; the variable is saved and restored around the calls
-	// so the rest of the run never sees the test's value.
+	//checkUsable refuses by a fresh findIgnored an info the enumeration never marked whose PCI address
+	// OXC3_GPU_IGNORE names; ffff:ff:1f.7 is an address no host has, and the variable is saved and restored.
 
 	{
 		c::U64 absentSlot = 0;
@@ -973,9 +966,8 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		c::CharString_free(&savedIgnore, alloc);
 	}
 
-	//The enumeration rows: the marking in getDeviceInfosDerived and the getPreferredDevice skip only show through
-	// an adapter that reports a PCI address (lavapipe and WARP report none), so the row runs only where one exists
-	// and prints a note where none does; OXC3_GPU_IGNORE is saved and restored around it.
+	//The enumeration rows mark and skip an adapter through OXC3_GPU_IGNORE; they need an adapter that reports a
+	// PCI address (lavapipe and WARP report none) and print a note where none exists; the variable is restored.
 
 	{
 		c::U64 ignoreSlot = c::U64_MAX;

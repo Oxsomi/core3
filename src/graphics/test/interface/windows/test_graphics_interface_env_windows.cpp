@@ -20,10 +20,8 @@
 
 //graphics/test/interface/windows/test_graphics_interface_env_windows.cpp
 
-//The Windows half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): SetEnvironmentVariableW
-//writes the process block Platform_getEnv reads, and a NULL value removes the variable. CMake compiles this folder
-//on Windows and the unix folder on every UNIX platform (src/graphics/CMakeLists.txt), so the shared test file
-//carries no platform #if.
+//The Windows half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp):
+//SetEnvironmentVariableW writes the process block Platform_getEnv reads, and a NULL value removes the variable.
 
 #include "../test_graphics_shared.hpp"
 
@@ -35,17 +33,19 @@ namespace oxc { namespace c {
 #define NOMINMAX
 #include <Windows.h>
 
-extern "C" oxc::c::Bool Test_graphicsSetEnv(const oxc::c::Test *t, const oxc::c::C8 *name, const oxc::c::C8 *value) {
+using namespace oxc::c;
 
-	oxc::c::ListU16 nameW {}, valueW {};
-	oxc::c::Bool ok = oxc::c::CharString_toUTF16(oxc::c::CharString_createRefCStrConst(name), t->alloc, &nameW, NULL);
+extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value) {
+
+	ListU16 nameW {}, valueW {};
+	Bool ok = CharString_toUTF16(CharString_createRefCStrConst(name), t->alloc, &nameW, NULL);
 
 	if(ok && value)
-		ok = oxc::c::CharString_toUTF16(oxc::c::CharString_createRefCStrConst(value), t->alloc, &valueW, NULL);
+		ok = CharString_toUTF16(CharString_createRefCStrConst(value), t->alloc, &valueW, NULL);
 
 	ok = ok && SetEnvironmentVariableW((const wchar_t*) nameW.ptr, value ? (const wchar_t*) valueW.ptr : NULL);
 
-	oxc::c::ListU16_free(&nameW, t->alloc);
-	oxc::c::ListU16_free(&valueW, t->alloc);
+	ListU16_free(&nameW, t->alloc);
+	ListU16_free(&valueW, t->alloc);
 	return ok;
 }
