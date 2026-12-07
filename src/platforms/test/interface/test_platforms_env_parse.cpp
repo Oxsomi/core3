@@ -77,7 +77,7 @@ void Test_platformEnvParseBool(Test *test) {
 		"-1",
 		"+1",
 		"1.0",
-		"fal\xc5\xbf" "e",    //Split literal: \xbfe would parse as one out-of-range hex escape
+		"fal\xc5\xbf\x65",    //"fal", a long s (U+017F) and "e": not "false"
 		"TRuE ",
 		"TRUE\t",
 	};
