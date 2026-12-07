@@ -23,12 +23,36 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 
 | Area | Formats | What they are for |
 | --- | --- | --- |
-| Images | BMP, DDS, HDR | BMP for 8-bit BGRA dumps; DDS for GPU ready textures in the modern DXGI formats, block compressed BC4 to BC7 included; HDR (Radiance RGBE) for environment captures in linear radiance |
+| Images | BMP, DDS, HDR, JPEG | BMP for 8-bit BGRA dumps; DDS for GPU ready textures in the modern DXGI formats, block compressed BC4 to BC7 included; HDR (Radiance RGBE) for environment captures in linear radiance; JPEG for photographs: baseline T.81 decode with 1x to 8x scaling, see the JPEG section below |
 | Meshes | OBJ, PLY | Both read into and write out of the flat mesh form in `types/mesh`: a position, a packed normal and a uv per vertex, and a triangle list. PLY is ASCII or binary in either byte order. A binary PLY with a fixed stride vertex element can also be read on a `JobQueue` (`Ply_readParallel`), splitting the vertex and face records into chunks that decode in parallel and merge into the same bytes `Ply_read` would have produced; ascii, `ComputeNormals`, `QuantizePositions` and a few header shapes a BLAS source rarely has stay on the single pass |
 | Audio | WAV | Wave audio, its chunks found by walking the file through a stream rather than loading it whole |
 
 A mesh file may carry more per vertex properties than the flat form holds. Those are parsed past and dropped, so
 reading and writing a file back gives its geometry, not the file.
+
+## JPEG
+
+`formats/jpeg` decodes baseline JPEG (ITU-T T.81 / ISO/IEC 10918-1 baseline system: sequential DCT, 8-bit
+precision, 8x8 blocks) into texture ready pixel buffers: gray and YCbCr, sampling factors 1 through 4 (4:4:4,
+4:2:2, 4:2:0 and everything else the sampling factors express), restart intervals, FF00 stuffing and JFIF
+density. Progressive and extended sequential streams, 12-bit precision and more than three components are
+refused rather than approximated.
+
+- **Entry points** (`formats/jpeg/jpeg.h`): `Jpeg_readInfo` walks the markers only as far as the frame header
+  and returns dimensions, component count, the texture format the decode will produce and the JFIF density
+  converted to pixels per metre; `Jpeg_decode` returns the whole image in one row-packed buffer, RGBA8
+  (alpha 255) or R8 for gray, top row first. `Jpeg_decode` refuses a non-empty `pixelsOut`: the caller must
+  hand over an empty or null Buffer.
+- **Scaled decode** (`scale` 1, 2, 4 or 8): the reduced-size IDCT kernels run instead of the full transform,
+  so a 1/8 decode costs about 1/64 of a full one; output size is `ceil(full/scale)` and `JpegInfo` reports
+  both the scaled and the full size.
+- **Color semantics**: chroma is nearest-neighbor replicated (plain, non-fancy upsampling) and YCbCr to RGB
+  uses the spec's integer equations, matching the libjpeg-turbo configuration the goldens come from.
+- **Coverage**: 7 generated fixtures (gray, 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1, restart interval, quality
+  30..95) decode at all four scales and compare bit for bit against CRC32C digests taken from the system
+  libjpeg-turbo at authoring time, independent of this decoder; hand-built streams pin DC prediction, restart
+  reset, DC clamping and the reduced kernels; malformed and unsupported streams are refused with an error
+  naming why, and a deterministic mutation pass over the scan bytes is the sanitizer-build tripwire.
 
 ## OxC3's own formats
 

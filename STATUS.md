@@ -35,6 +35,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | BMP | 🟡 | 🟡 | – | BGRA8/BGR8 only, ≤2 GiB |
 | DDS | 🟡 | 🟡 | – | Modern DXGI subset; no YUV/depth/legacy |
 | HDR | ✅ | ✅ | – | RGBE (Radiance); -Y +X orientation; RLE and flat |
+| JPEG | ✅ | – | – | ITU-T T.81 baseline read: gray + YCbCr, sampling 1-4, restart intervals, 1/2/4/8x scaled IDCT, to RGBA8/R8. Bit-exact vs libjpeg-turbo goldens (plain upsampling). Progressive is a separate step. See [formats.md](docs/formats.md) |
 | WAV | ✅ | ✅ | – | |
 | OBJ | ✅ | ✅ | – | The flat mesh form (`types/mesh`) both ways. See the note below on what it carries |
 | PLY | ✅ | ✅ | – | ASCII and binary, little and big endian, read and written. Same flat mesh form as OBJ. `Ply_readParallel` splits a fixed stride binary body across a `JobQueue`; ~4x on Lucy (28M triangles) on a 24 thread desktop, bytes identical to `Ply_read` |
