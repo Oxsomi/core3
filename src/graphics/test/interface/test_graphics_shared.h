@@ -120,8 +120,12 @@ void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 
 //A buffer whose upload source is a stream rather than a host buffer.

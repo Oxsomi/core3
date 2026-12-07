@@ -268,15 +268,15 @@ static inline F32x4 F32x4_reflect3(F32x4 i, F32x4 n) {
 //Boolean
 
 static inline Bool F32x4_all(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())) == 4; }
-static inline Bool F32x4_any(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())); }
+static inline Bool F32x4_any(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())) != 0; }
 
 //The same over xyz and over xy alone, for the vectors that carry three or two components and pad the rest.
 //The family stops at two. One lane is a scalar, and F32_approxEq in types/base/mathf.h is that compare.
 
 static inline Bool F32x4_all3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))) == 3; }
-static inline Bool F32x4_any3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))); }
+static inline Bool F32x4_any3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))) != 0; }
 static inline Bool F32x4_all2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))) == 2; }
-static inline Bool F32x4_any2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))); }
+static inline Bool F32x4_any2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))) != 0; }
 
 //F32x4_select(cond, a, b), per backend: a where cond is set (a comparison's 1) and b where it isn't, as a bitwise
 // blend on a mask rather than arithmetic, so a lane of the side not taken can hold inf or NaN, which a branch computed

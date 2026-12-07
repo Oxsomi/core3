@@ -39,3 +39,4 @@ void Test_hppVec(Test *test);       //Defined in the C++ TU test_types_math_hpp.
 void Test_mat(Test *test);
 void Test_vec2i(Test *test);
 void Test_vec2f(Test *test);
+void Test_vecAny(Test *test);        //Defined in the C++ TU test_types_math_vec_any.cpp
