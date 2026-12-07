@@ -498,6 +498,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
 	c::Test_graphicsCommandRecording(t, deviceRef);
 	c::Test_graphicsCommandValidation(t, deviceRef);
+	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
