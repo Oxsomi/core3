@@ -108,9 +108,9 @@ Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppD
 );
 
 //The same, from a bare library name (DynamicLibrary_loadSystem semantics); the way in when the
-// libraries ride along in an apk. Path separators are refused and the name goes to the OS loader's
-// whole search path as it is (LD_LIBRARY_PATH and the system directories on linux, LoadLibraryA's
-// search order on windows), so any writable folder on those paths can supply the module.
+// libraries ship inside the app package and have no path. Path separators are refused and the name
+// goes to the platform loader's whole search path as it is (docs/platforms.md lists it per platform),
+// so any writable folder on that path can supply the module.
 
 Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
 	const ExtensionInfo **out, Error *e_rr
