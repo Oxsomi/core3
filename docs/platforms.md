@@ -56,10 +56,12 @@ sleeps a quarter of the timeout plus a nanosecond, at most a second (`File_retry
 An open file stream exposes its identity with `FileStream_identity`: bytes, device and file index of the open
 regular file, modified and changed times in nanoseconds since the Unix epoch, and `strongChange`, true only on
 filesystems that track changes finely on the open object (the ext family with non-zero fractional ctime, XFS, Btrfs,
-tmpfs, APFS; local NTFS/ReFS on Windows). The identity follows the open file, not the path: later
+tmpfs, APFS; local NTFS/ReFS on Windows). The ext family reports false when the fractional ctime is zero,
+which its older inode formats leave inconclusive. The identity follows the open file, not the path: later
 replacements of the path do not change it. Windows reports `strongChange` false when the API cannot back a strong
-identity: a missing change time, or a 128-bit file ID whose high half is nonzero (the low half stays in `file`; a
-refused FileIdInfo falls back to the 64-bit file index). A platform failure returns the platform's own error.
+identity: a missing change time (FAT and exFAT; changed then stays 0), or a 128-bit file ID whose high half is
+nonzero, because the low 64 bits alone can alias another file (the low half stays in `file`; a refused
+FileIdInfo falls back to the 64-bit file index). A platform failure returns the platform's own error.
 
 In CMake, a section is added with `add_virtual_files(TARGET t NAME section ROOT folder SELF dir)`, a dependency on
 another target's sections with `add_virtual_dependencies`, and both are applied by `apply_dependencies`.

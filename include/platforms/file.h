@@ -248,11 +248,8 @@ RefPtrType FileStream_makeType(const Allocator *alloc);
 
 //Identity of the open regular file, independent of later replacements of its path.
 //Times are in nanoseconds since the Unix epoch. A filesystem determines their effective resolution.
-//strongChange is true only on a filesystem that tracks changes finely on the open object; the ext
-// family reports false when the fractional ctime is zero, which its older inode formats leave
-// inconclusive. Windows reports false when the volume gives no change time (FAT and exFAT; changed
-// then stays 0), and when the volume's 128-bit file ID does not fit the 64-bit file field, because
-// the low 64 bits alone can alias another file.
+//strongChange is true only on a filesystem that tracks changes finely on the open object; when it
+// is false the changed time may stay 0.
 
 typedef struct FileIdentity {
 	U64 bytes, device, file;
