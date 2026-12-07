@@ -25,7 +25,7 @@
 #include "../test_graphics_shared.hpp"
 
 //device_internal.h enters oxc::c with the C headers, as graphics.hpp and test_graphics_shared.hpp establish
-//(test_graphics_resources.cpp includes it the same way); it carries GraphicsDevice_queryResidencyPlatform.
+// (test_graphics_resources.cpp includes it the same way); it carries GraphicsDevice_queryResidencyPlatform.
 
 namespace oxc { namespace c {
 	#include "graphics/generic/device_internal.h"

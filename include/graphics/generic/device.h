@@ -216,17 +216,9 @@ typedef struct FreedResource {
 //Every frame in flight's slots, rounded up to the 64 KiB a D3D12 heap and a host pointer import are both happy with
 #define GRAPHICS_BREADCRUMB_BYTES ((MAX_FRAMES_IN_FLIGHT * GRAPHICS_BREADCRUMBS * sizeof(U32) + 0xFFFF) &~ (U64) 0xFFFF)
 
-typedef struct GraphicsDevicePlatform GraphicsDevicePlatform;
-
 typedef struct GraphicsDevice {
 
 	GraphicsInstanceRef *instance;
-
-	//The platform part of the device: per platform state such as the kernel's residency statistics entry,
-	//set up when the device is created and freed with it (GraphicsDevice_initPlatform). NULL where the
-	//platform part holds nothing.
-
-	GraphicsDevicePlatform *platform;
 
 	GraphicsDeviceInfo info;
 
@@ -414,7 +406,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[32];
+	U64 platform[5];                        //The platform part of the device, set up with the device; see device_internal.h
 
 } GraphicsDevice;
 
@@ -550,9 +542,9 @@ typedef struct GraphicsDeviceResidency {
 	U64 demotedByClass[EGraphicsResidencyClass_Count];
 } GraphicsDeviceResidency;
 
-//False with a zeroed result where the platform doesn't report it: only Windows does (the kernel's per process statistics
-// of the video memory manager, which both apis run on), and only for an adapter with a LUID (EGraphicsFeatures_LUID).
-//A dedicated adapter's video memory only: on an integrated one nothing can be demoted.
+//False with a zeroed result where the platform doesn't report it (the docs name the platforms that do), and only for
+// an adapter with a LUID (EGraphicsFeatures_LUID). A dedicated adapter's video memory only: on an integrated one
+// nothing can be demoted.
 //A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
 // false return after the null result check.
 //Thread safe: the platform's query entry is looked up once when the device is created, so a call resolves nothing,

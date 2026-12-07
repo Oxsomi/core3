@@ -45,7 +45,7 @@ file(GLOB_RECURSE graphicsHeaders CONFIGURE_DEPENDS "../../include/graphics/gene
 file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
 #The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
-#the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
+# the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
 
 file(GLOB_RECURSE graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
 file(GLOB_RECURSE graphicsPlatformHeaders CONFIGURE_DEPENDS "../../include/graphics/${platform}/*.h")
@@ -134,7 +134,7 @@ if(EnableTests AND OxC3TestExecutables)
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
 	#Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the
-	#unix-like platforms), picked here the same way the library picks its platform part.
+	# unix-like platforms), picked here the same way the library picks its platform part.
 
 	file(GLOB_RECURSE testsInterfacePlatformSources CONFIGURE_DEPENDS "test/interface/${platform}/*.c" "test/interface/${platform}/*.cpp")
 

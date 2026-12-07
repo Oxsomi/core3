@@ -25,10 +25,10 @@
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
 
-//The kernel's per process video memory statistics (D3DKMTQueryStatistics, exported by gdi32.dll so nothing links
-//against it) are a platform concern: the platform part of the device holds that entry, looked up once when the
-//device is created. This file checks the arguments, zeroes the result, gates on Dedicated with a LUID and hands
-//the call to the platform, which decides whether it can report and fills result when it can.
+//The platform part of the device reports the residency where the platform has it: it holds the query entry, looked
+// up once when the device is created, and decides whether it can report. This file checks the arguments, zeroes
+// the result, gates on a dedicated adapter with a LUID and hands the call on; the platform fills result when it
+// can.
 
 Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result) {
 

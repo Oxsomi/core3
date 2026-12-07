@@ -25,23 +25,21 @@
 #include "graphics/generic/device_internal.h"
 
 //The platform part of the device on the unix-like platforms: nothing. These platforms have no kernel residency
-//statistics entry to look up, so the device holds no platform block (the platform field stays NULL) and
-//GraphicsDeviceRef_getResidency reports false for them. The three stubs exist so the generic code calls one set
-//of functions on every platform; CMake picks this folder for linux, osx, android and ios.
+// statistics entry to look up, so the inline block stays zeroed and GraphicsDeviceRef_getResidency reports false
+// for them. The three stubs exist so the generic code calls one set of functions on every platform; CMake picks
+// this folder for linux, osx, android and ios.
 
-Bool GraphicsDevice_initPlatform(GraphicsDevice *device, const Allocator *alloc, Error *e_rr) {
+Bool GraphicsDevice_initPlatform(GraphicsDevice *device, Error *e_rr) {
 
 	(void) device;
-	(void) alloc;
 	(void) e_rr;
 
 	return true;
 }
 
-void GraphicsDevice_freePlatform(GraphicsDevice *device, const Allocator *alloc) {
+void GraphicsDevice_freePlatform(GraphicsDevice *device) {
 
 	(void) device;
-	(void) alloc;
 }
 
 Bool GraphicsDevice_queryResidencyPlatform(const GraphicsDevice *device, GraphicsDeviceResidency *result) {

@@ -23,7 +23,6 @@
 #include "types/base/platform_types.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
-#include "types/container/buffer.h"
 
 #define UNICODE
 #define WIN32_LEAN_AND_MEAN
@@ -34,10 +33,10 @@
 #include <d3dkmthk.h>
 
 //The platform part of a Windows device: the kernel's per process video memory statistics, queried through
-//D3DKMTQueryStatistics, which gdi32.dll exports. The entry is looked up from gdi32 once, when the device is
-//created, together with the process handle the query names; the adapter LUID is already device state (info.luid),
-//so the block holds nothing else. A gdi32 without the export is not a failure: the device records "unsupported"
-//and GraphicsDeviceRef_getResidency returns false.
+// D3DKMTQueryStatistics, which gdi32.dll exports. The entry is looked up from gdi32 once, when the device is
+// created, together with the process handle the query names; the adapter LUID is already device state (info.luid),
+// so the block holds nothing else. A gdi32 without the export is not a failure: the device records "unsupported"
+// and GraphicsDeviceRef_getResidency returns false.
 
 typedef NTSTATUS (APIENTRY *GraphicsDevice_queryStatisticsFunc)(const D3DKMT_QUERYSTATISTICS *query);
 
@@ -46,32 +45,38 @@ static_assert(
 	"GraphicsDeviceResidency::demotedByClass mirrors the kernel's residency priority classes"
 );
 
-//Defined here only: the generic device holds the block through the platform field, and nothing outside this file
-//touches its contents.
+//Defined here only: the device holds the block inline (the U64 platform field in device.h), and nothing outside
+// this file touches its contents.
 
 typedef struct GraphicsDevicePlatform {
-
 	GraphicsDevice_queryStatisticsFunc queryStatistics;   //NULL where gdi32 has no such export: the query is unsupported
 	HMODULE gdi32;                                        //This device's own reference to the module, given back at free
 	HANDLE process;                                       //The process handle the query names, taken at setup
-
 } GraphicsDevicePlatform;
 
-Bool GraphicsDevice_initPlatform(GraphicsDevice *device, const Allocator *alloc, Error *e_rr) {
+//The struct must fit the inline platform block in the device, and not need more alignment than the block has.
+static_assert(
+	sizeof(GraphicsDevicePlatform) <= sizeof(((GraphicsDevice*) 0)->platform),
+	"GraphicsDevicePlatform must fit the device's inline platform block"
+);
 
-	Buffer buf = Buffer_createNull();
+static_assert(
+	alignof(GraphicsDevicePlatform) <= alignof(((GraphicsDevice*) 0)->platform),
+	"GraphicsDevicePlatform must not need more alignment than the device's inline platform block"
+);
 
-	//The block the platform part lives in, zeroed so every field starts out NULL. Only this allocation can fail
-	//here; the lookups below record "unsupported" instead of failing the device.
+Bool GraphicsDevice_initPlatform(GraphicsDevice *device, Error *e_rr) {
 
-	if(!Buffer_createEmptyBytes(sizeof(GraphicsDevicePlatform), alloc, &buf, e_rr))
-		return false;
+	//The device memory is zeroed when the device is created, so the block starts out all NULL. Nothing here can
+	// fail: a gdi32 without the export records "unsupported" instead of failing the device.
 
-	GraphicsDevicePlatform *platform = (GraphicsDevicePlatform*) buf.ptr;
+	(void) e_rr;
+
+	GraphicsDevicePlatform *platform = GraphicsDevice_platformBlock(device);
 
 	//This device takes its own reference to gdi32, so the entry stays valid for as long as the device lives,
-	//whatever else the process does with the module. Through void*, because casting GetProcAddress's FARPROC
-	//straight to the entry's own signature is a cast between incompatible function types, which clang rejects.
+	// whatever else the process does with the module. Through void*, because casting GetProcAddress's FARPROC
+	// straight to the entry's own signature is a cast between incompatible function types, which clang rejects.
 
 	platform->gdi32 = LoadLibraryW(L"gdi32.dll");
 
@@ -81,35 +86,30 @@ Bool GraphicsDevice_initPlatform(GraphicsDevice *device, const Allocator *alloc,
 
 	platform->process = GetCurrentProcess();
 
-	device->platform = platform;
-
 	return true;
 }
 
-void GraphicsDevice_freePlatform(GraphicsDevice *device, const Allocator *alloc) {
+void GraphicsDevice_freePlatform(GraphicsDevice *device) {
 
-	if(!device->platform)
-		return;
-
-	GraphicsDevicePlatform *platform = device->platform;
+	GraphicsDevicePlatform *platform = GraphicsDevice_platformBlock(device);
 
 	//The module reference this device took at setup goes back with it, so the entry stays valid for exactly as
-	//long as the device lives.
+	// long as the device lives.
 
 	if(platform->gdi32)
 		FreeLibrary(platform->gdi32);
 
-	Buffer block = Buffer_createManagedPtr(platform, sizeof(GraphicsDevicePlatform));
-	Buffer_free(&block, alloc);
-
-	device->platform = NULL;
+	//The process handle is a pseudo handle with nothing to give back; zeroing the block leaves no stale state.
+	platform->queryStatistics = NULL;
+	platform->gdi32 = NULL;
+	platform->process = NULL;
 }
 
 Bool GraphicsDevice_queryResidencyPlatform(const GraphicsDevice *device, GraphicsDeviceResidency *result) {
 
-	const GraphicsDevicePlatform *platform = device->platform;
+	const GraphicsDevicePlatform *platform = GraphicsDevice_platformBlockConst(device);
 
-	if(!platform || !platform->queryStatistics)
+	if(!platform->queryStatistics)
 		return false;
 
 	D3DKMT_QUERYSTATISTICS stats = (D3DKMT_QUERYSTATISTICS) { 0 };

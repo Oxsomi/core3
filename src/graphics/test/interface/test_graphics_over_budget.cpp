@@ -527,7 +527,7 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 }
 
 //GraphicsDevice/residency: shared rows for GraphicsDeviceRef_getResidency: a null result is refused, and a null handle
-//or one that is not a graphics device reports nothing and leaves a zeroed result.
+// or one that is not a graphics device reports nothing and leaves a zeroed result.
 
 namespace {
 

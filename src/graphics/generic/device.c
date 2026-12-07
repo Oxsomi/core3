@@ -478,7 +478,7 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 
 	GraphicsDevice_freeResourceRegistry(device, alloc);
 	ListU64_free(&device->pipelineSizes, alloc);
-	GraphicsDevice_freePlatform(device, alloc);
+	GraphicsDevice_freePlatform(device);
 	RefPtr_dec(&device->instance);
 }
 
@@ -1078,9 +1078,9 @@ Bool GraphicsDeviceRef_create(
 	gotoIfError3(clean, RefPtr_inc(instanceRef));
 	device->instance = instanceRef;
 
-	//The platform part of the device (the platform field), set up with the device's allocator.
+	//The platform part of the device, set up with the device.
 
-	gotoIfError3(clean, GraphicsDevice_initPlatform(device, alloc, e_rr));
+	gotoIfError3(clean, GraphicsDevice_initPlatform(device, e_rr));
 
 	//Create mem alloc, set info/instance/pending resources
 

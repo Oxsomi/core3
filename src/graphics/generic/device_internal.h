@@ -59,14 +59,18 @@ Bool GraphicsDevice_describeNearest(
 
 void GraphicsDevice_freeResourceRegistry(GraphicsDevice *device, const Allocator *alloc);      //Last, at device free
 
-//The platform part of the device (the platform field in device.h): set up when the device is created and freed
-//with it. Every platform implements all three: the real version in its own folder under src/graphics/, a stub for
-//the others. initPlatform fails device creation where the platform cannot be set up at all, except where the
-//platform records "unsupported" itself (Windows without the gdi32 export). queryResidencyPlatform fills result
-//where the platform reported it; the caller has checked its arguments and zeroed result before calling it.
+//The platform part of the device lives inline in the U64 platform block at the end of GraphicsDevice (device.h),
+// and the macros below hand it out as the platform's own struct type, defined in the platform's file.
+typedef struct GraphicsDevicePlatform GraphicsDevicePlatform;
 
-Bool GraphicsDevice_initPlatform(GraphicsDevice *device, const Allocator *alloc, Error *e_rr);
-void GraphicsDevice_freePlatform(GraphicsDevice *device, const Allocator *alloc);
+#define GraphicsDevice_platformBlock(device) ((GraphicsDevicePlatform*) (device)->platform)
+#define GraphicsDevice_platformBlockConst(device) ((const GraphicsDevicePlatform*) (device)->platform)
+
+//The platform part of the device: set up when the device is created and freed with it; the real version in each
+// platform's folder, a stub for the others. queryResidencyPlatform fills result where the platform reported it.
+
+Bool GraphicsDevice_initPlatform(GraphicsDevice *device, Error *e_rr);
+void GraphicsDevice_freePlatform(GraphicsDevice *device);
 Bool GraphicsDevice_queryResidencyPlatform(const GraphicsDevice *device, GraphicsDeviceResidency *result);
 
 //Counts a descriptor heap or pipeline's GPU memory in the device's memory stats once, after it was created; its
