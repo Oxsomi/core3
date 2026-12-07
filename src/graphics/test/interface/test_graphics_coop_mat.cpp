@@ -33,6 +33,7 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
+using namespace oxc::gfx;
 
 namespace {
 
@@ -51,6 +52,12 @@ namespace {
 	Bool featuresRefused(const Error &err) noexcept {
 		return err.genericError == EGenericError_InvalidState && err.errorSubId == 1;
 	}
+
+	void coopMatPulled(void *resource, void *context) {
+		(void) resource;
+
+		++*(U32*) context;
+	}
 }
 
 extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
@@ -59,7 +66,7 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/coopMat");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
 	gfxtest::OwnedSHFile file(dev.alloc());
@@ -133,11 +140,11 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 			Error refusal = Error_none();
 
 			Test_assert(t, "coopMatRefusedEntry", dev.resolveEntry(
-				file.list, "main", gfx::ShaderVariant{ .prefer = ESHExtension_CoopMat }
+				file.list, "main", ShaderVariant{ .prefer = ESHExtension_CoopMat }
 			) == U32_MAX);
 
 			Test_assert(t, "coopMatRefusedPipeline", !dev.createComputePipeline(
-				file.list, "main", "coopMat refused", refused, gfx::ShaderVariant{}, nullptr, &refusal
+				file.list, "main", "coopMat refused", refused, ShaderVariant{}, nullptr, &refusal
 			));
 
 			Test_assert(t, "coopMatRefusedWhy", refusal.genericError != EGenericError_None);
@@ -186,7 +193,7 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 	}
 
 	const U32 entryId = dev.resolveEntry(
-		file.list, "main", gfx::ShaderVariant{ .prefer = ESHExtension_CoopMat }
+		file.list, "main", ShaderVariant{ .prefer = ESHExtension_CoopMat }
 	);
 
 	if(!Test_assert(t, "coopMatEntry", entryId != U32_MAX))
@@ -222,13 +229,13 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 			expected[(outRow + m) * outSide + outCol + n] = (F32) ((I32) splat + sum);
 		}
 
-	oxc::c::Buffer inputData = Buffer_createRefConst(inputs, sizeof(inputs));
-	oxc::c::Buffer outputData = Buffer_createRefConst(outputInit, sizeof(outputInit));
+	c::Buffer inputData = Buffer_createRefConst(inputs, sizeof(inputs));
+	c::Buffer outputData = Buffer_createRefConst(outputInit, sizeof(outputInit));
 
 	gfx::DeviceBuffer input, output;
 	gfx::PipelineLayout layout;
 	gfx::Pipeline pipeline;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	const EGraphicsResourceFlag outputFlags = (EGraphicsResourceFlag) (
 		EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked
@@ -244,13 +251,10 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 		)) ||
 		!gfxtest::pushConstantLayout(t, dev, file.list, entryId, layout) ||
 		!Test_assert(t, "coopMatPipeline", dev.createComputePipeline(
-			file.list, "main", "CoopMat pipeline", pipeline, gfx::ShaderVariant{},
+			file.list, "main", "CoopMat pipeline", pipeline, ShaderVariant{},
 			&layout, e_rr
 		)) ||
 		!Test_assert(t, "coopMatList", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "coopMatEmptyList", dev.createCommandList(2 * KIBI, 64, 16, emptyList, true, e_rr)) ||
-		!Test_assert(t, "coopMatEmptyBegin", emptyList.begin(true, e_rr)) ||
-		!Test_assert(t, "coopMatEmptyEnd", emptyList.end(e_rr)) ||
 		!Test_assert(t, "coopMatBegin", commandList.begin(true, e_rr))
 	)
 		return;
@@ -277,8 +281,25 @@ extern "C" void Test_graphicsCoopMat(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	if (
 		!Test_assert(t, "coopMatEnd", commandList.end(e_rr)) ||
-		!gfxtest::submitAndWait(t, dev, commandList) ||
-		!gfxtest::pullBuffer(t, dev, emptyList, output)
+		!gfxtest::submitAndWait(t, dev, commandList)
+	)
+		return;
+
+	//Scribbling the CPU copy first makes sure only a real GPU to CPU pull can produce the expected values.
+
+	for(U64 i = 0; i < Buffer_length(output.data()->cpuData); ++i)
+		output.data()->cpuData.ptrNonConst[i] = 0xCC;
+
+	U32 pulled = 0;
+	Test_assert(t, "coopMatPull", output.pullRegion(0, 0, coopMatPulled, &pulled, e_rr));
+
+	//The pull's submit carries no command list: the device still holds the pull as pending data,
+	// which is all an empty submit moves
+
+	if (
+		!Test_assert(t, "coopMatPullSubmit", dev.submit({}, {}, 0, 0, e_rr)) ||
+		!Test_assert(t, "coopMatPullWait", dev.wait(e_rr)) ||
+		!Test_assert(t, "coopMatPullCompleted", pulled == 1)
 	)
 		return;
 

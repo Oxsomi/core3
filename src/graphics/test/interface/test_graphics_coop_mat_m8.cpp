@@ -33,6 +33,7 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
+using namespace oxc::gfx;
 
 namespace {
 
@@ -61,10 +62,16 @@ namespace {
 		return err.genericError == EGenericError_InvalidState && err.errorSubId == 1;
 	}
 
+	void coopMat8Pulled(void *resource, void *context) {
+		(void) resource;
+
+		++*(U32*) context;
+	}
+
 	//Where a shape is executed: whether the device reports it, else (without CoopMat) the refusal rows, and the skips
 
 	Bool shapeAvailable(
-		Test *t, gfx::Device &dev, const SHFile &file, const C8 *tag, EGraphicsFeatures2 bit, const C8 *what
+		Test *t, Device &dev, const SHFile &file, const C8 *tag, EGraphicsFeatures2 bit, const C8 *what
 	) {
 
 		const GraphicsDeviceCapabilities caps = dev.info().capabilities;
@@ -81,11 +88,11 @@ namespace {
 				CharString label = CharString_createNull();
 
 				const Bool entryRefused = dev.resolveEntry(
-					file, "main", gfx::ShaderVariant{ .prefer = ESHExtension_CoopMat }
+					file, "main", ShaderVariant{ .prefer = ESHExtension_CoopMat }
 				) == U32_MAX;
 
 				const Bool pipelineRefused = !dev.createComputePipeline(
-					file, "main", "coopMat8 refused", refused, gfx::ShaderVariant{}, nullptr, &refusal
+					file, "main", "coopMat8 refused", refused, ShaderVariant{}, nullptr, &refusal
 				);
 
 				if(CharString_format(dev.alloc(), &label, e_rr, "%sRefusedEntry", tag))
@@ -146,25 +153,25 @@ namespace {
 	//Dispatches one group of the shader with the input and the initial output words, and copies the output words back
 
 	Bool run(
-		Test *t, gfx::Device &dev, const SHFile &file, const C8 *tag,
+		Test *t, Device &dev, const SHFile &file, const C8 *tag,
 		const void *inputs, U64 inputBytes, const U32 *outputInit, U32 outputWordCount, U32 *result
 	) {
 
 		Error *e_rr = &t->err;
-		oxc::c::Buffer inputData = Buffer_createRefConst(inputs, inputBytes);
-		oxc::c::Buffer outputData = Buffer_createRefConst(outputInit, outputWordCount * sizeof(U32));
+		c::Buffer inputData = Buffer_createRefConst(inputs, inputBytes);
+		c::Buffer outputData = Buffer_createRefConst(outputInit, outputWordCount * sizeof(U32));
 
 		gfx::DeviceBuffer input, output;
 		gfx::PipelineLayout layout;
 		gfx::Pipeline pipeline;
-		gfx::CommandList commandList, emptyList;
+		gfx::CommandList commandList;
 		CharString label = CharString_createNull();
 
 		const EGraphicsResourceFlag outputFlags = (EGraphicsResourceFlag) (
 			EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked
 		);
 
-		const U32 entryId = dev.resolveEntry(file, "main", gfx::ShaderVariant{ .prefer = ESHExtension_CoopMat });
+		const U32 entryId = dev.resolveEntry(file, "main", ShaderVariant{ .prefer = ESHExtension_CoopMat });
 
 		if(!CharString_format(dev.alloc(), &label, e_rr, "%sEntry", tag))
 			return false;
@@ -185,12 +192,9 @@ namespace {
 			)) ||
 			!gfxtest::pushConstantLayout(t, dev, file, entryId, layout) ||
 			!Test_assert(t, "coopMat8Pipeline", dev.createComputePipeline(
-				file, "main", "CoopMat8 pipeline", pipeline, gfx::ShaderVariant{}, &layout, e_rr
+				file, "main", "CoopMat8 pipeline", pipeline, ShaderVariant{}, &layout, e_rr
 			)) ||
 			!Test_assert(t, "coopMat8List", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr)) ||
-			!Test_assert(t, "coopMat8EmptyList", dev.createCommandList(2 * KIBI, 64, 16, emptyList, true, e_rr)) ||
-			!Test_assert(t, "coopMat8EmptyBegin", emptyList.begin(true, e_rr)) ||
-			!Test_assert(t, "coopMat8EmptyEnd", emptyList.end(e_rr)) ||
 			!Test_assert(t, "coopMat8Begin", commandList.begin(true, e_rr))
 		)
 			return false;
@@ -217,8 +221,25 @@ namespace {
 
 		if (
 			!Test_assert(t, "coopMat8End", commandList.end(e_rr)) ||
-			!gfxtest::submitAndWait(t, dev, commandList) ||
-			!gfxtest::pullBuffer(t, dev, emptyList, output)
+			!gfxtest::submitAndWait(t, dev, commandList)
+		)
+			return false;
+
+		//Scribbling the CPU copy first makes sure only a real GPU to CPU pull can produce the expected values.
+
+		for(U64 i = 0; i < Buffer_length(output.data()->cpuData); ++i)
+			output.data()->cpuData.ptrNonConst[i] = 0xCC;
+
+		U32 pulled = 0;
+		Test_assert(t, "coopMat8Pull", output.pullRegion(0, 0, coopMat8Pulled, &pulled, e_rr));
+
+		//The pull's submit carries no command list: the device still holds the pull as pending data,
+		// which is all an empty submit moves
+
+		if (
+			!Test_assert(t, "coopMat8PullSubmit", dev.submit({}, {}, 0, 0, e_rr)) ||
+			!Test_assert(t, "coopMat8PullWait", dev.wait(e_rr)) ||
+			!Test_assert(t, "coopMat8PullCompleted", pulled == 1)
 		)
 			return false;
 
@@ -233,7 +254,7 @@ namespace {
 	//The reported lanes against the counted ones, logged either way, and the device's own size range
 
 	void checkSubgroup(
-		Test *t, gfx::Device &dev, const C8 *tag, const C8 *assertName, U32 reported, U32 counted
+		Test *t, Device &dev, const C8 *tag, const C8 *assertName, U32 reported, U32 counted
 	) {
 		const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
@@ -252,7 +273,7 @@ extern "C" void Test_graphicsCoopMatM8(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/coopMatM8");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 
 	gfxtest::OwnedSHFile file(dev.alloc());
 
@@ -342,7 +363,7 @@ extern "C" void Test_graphicsCoopMatI8M8(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/coopMatI8M8");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 
 	gfxtest::OwnedSHFile file(dev.alloc());
 
