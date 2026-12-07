@@ -557,6 +557,16 @@ Bool GraphicsDeviceRef_createBufferIntern(
 			5, "GraphicsDeviceRef_createBufferIntern() HostMemoryReadBit needs HostMemoryBit (use HostMemoryRead)"
 		));
 
+	//Only video memory can be demoted, so memory the CPU allocates or reads back has nothing to say it for
+
+	if (
+		(resourceFlags & EGraphicsResourceFlag_DemoteFirst) &&
+		(resourceFlags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit))
+	)
+		retError(clean, Error_invalidState(
+			6, "GraphicsDeviceRef_createBufferIntern() DemoteFirst refuses CPUAllocatedBit and CPUReadBit (host memory)"
+		));
+
 	if((usage & EDeviceBufferUsage_ScratchExt) && (usage != EDeviceBufferUsage_ScratchExt))
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_createBufferIntern() invalid scratch usage/flags"));
 

@@ -1881,6 +1881,9 @@ static void Test_platformEnv(Test *t) {
 	Test_setEnv(t, name, NULL);
 }
 
+//The platform memory rows live in test/interface/<platform>/; CMake picks the folder like the library sources.
+void Test_platformMemoryPlatformRows(Test *t);
+
 //The memory the machine reports.
 //Available memory is a part of the installed memory where that is known, and what can still be committed is only a
 // number where the system enforces a commit limit.
@@ -1893,6 +1896,7 @@ static void Test_platformMemory(Test *t) {
 	const U64 available = Platform_getAvailableRAM();
 	const U64 commit = Platform_getAvailableCommit();
 
+	Test_assert(t, "availableNonzero", available != 0);
 	Test_assert(t, "availableWithinPhysical", !physical || available <= physical);
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
@@ -1900,6 +1904,8 @@ static void Test_platformMemory(Test *t) {
 	#else
 		Test_assert(t, "commitUnlimited", commit == 0);
 	#endif
+
+	Test_platformMemoryPlatformRows(t);
 }
 
 static void Test_allocatorAlignment(Test *t) {

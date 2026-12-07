@@ -1844,7 +1844,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	DxCommandBuffer *commandBuffer = NULL;
 
-	if (commandLists && commandLists->length) {
+	//Empty lists still record while there is pending CPU data or a pending pull: that submit only moves the data
+	//(GraphicsDeviceRef_submitCommands refuses empty lists when nothing is pending)
+
+	if((commandLists && commandLists->length) || device->pendingResources.length || device->pendingPulls.length) {
 
 		U32 threadId = 0;
 
@@ -2055,7 +2058,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		U64 totalOps = 0;
 
-		for (U64 i = 0; i < commandLists->length; ++i)
+		for (U64 i = 0; i < (commandLists ? commandLists->length : 0); ++i)
 			totalOps += CommandListRef_ptr(commandLists->ptr[i])->commandOps.length;
 
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };

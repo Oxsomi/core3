@@ -1032,16 +1032,18 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
-	//A copy source in host memory across submits: one submit ends with a copy from the buffer, the next begins with a copy
-	// from it and then reads it in a shader scope.
+	//A copy source in CPU sided memory across submits: one submit ends with a copy from the buffer, the next begins with a
+	// copy from it and then reads it in a shader scope.
 	//The second copy must find the buffer in the state its own submit expects: a heap whose buffers the API promotes
 	// implicitly (an upload or readback heap) otherwise has the debug layer refuse the barrier of the scope after it, and
 	// the run's validation check is what fails then. The copied bytes must arrive either way.
 
-	for (c::U32 kind = 0; kind < 2; ++kind) {
+	for (c::U32 kind = 0; kind < 4; ++kind) {
 
-		const c::EGraphicsResourceFlag kinds[2] = {
-			c::EGraphicsResourceFlag_HostMemory, c::EGraphicsResourceFlag_HostMemoryRead
+		const c::EGraphicsResourceFlag kinds[4] = {
+			c::EGraphicsResourceFlag_HostMemory, c::EGraphicsResourceFlag_HostMemoryRead,
+			c::EGraphicsResourceFlag_CPUAllocatedBit,
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_CPUAllocatedBit | c::EGraphicsResourceFlag_CPUReadBit)
 		};
 
 		c::U32 words[16];
@@ -1087,7 +1089,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			{
 				gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
-				Test_assert(t, "copyBufferAcrossFirst", scope.copyBuffer(src, dstA, { 0, 0, 32 }, e_rr));
+				Test_assert(t, "copyBufferAcrossFirst", scope.copyBuffer(src, dstA, { 0, 0, 16 }, e_rr));
 			}
 
 			Test_assert(t, "copyBufferAcrossEnd", first.end(e_rr));
@@ -1102,13 +1104,13 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			{
 				gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
-				Test_assert(t, "copyBufferAcrossSecond", scope.copyBuffer(src, dstA, { 32, 32, 32 }, e_rr));
+				Test_assert(t, "copyBufferAcrossSecond", scope.copyBuffer(src, dstA, { 16, 16, 16 }, e_rr));
 			}
 
 			{
 				gfx::CommandScope scope = second.scope({ srcRead }, 2, {}, e_rr);
 				Test_assert(t, "copyBufferAcrossRead", (c::Bool) scope);
-				Test_assert(t, "copyBufferAcrossKeep", scope.copyBuffer(dstA, dstB, { 0, 0, 16 }, e_rr));
+				Test_assert(t, "copyBufferAcrossKeep", scope.copyBuffer(dstA, dstB, { 0, 0, 32 }, e_rr));
 			}
 
 			Test_assert(t, "copyBufferAcrossEnd", second.end(e_rr));
@@ -1124,7 +1126,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				Test_assert(
 					t, "copyBufferAcrossBytes",
-					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 16), c::Buffer_createRefConst(words, 16))
+					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 32), c::Buffer_createRefConst(words, 32))
 				);
 			}
 		}
