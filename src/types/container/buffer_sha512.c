@@ -20,14 +20,16 @@
 
 //types/container/buffer_sha512.c
 
+#include "buffer_sha_common.h"
 #include "types/container/buffer.h"
 #include "types/base/mathi.h"
+#include "types/base/endianness.h"
 
 //SHA-512 and SHA-384 (FIPS 180-4), one shot over a Buffer, the same shape as the SHA256 API.
-//Scalar only: there is no hardware path, x86 has no SHA-512 extension outside very recent parts
-//and ARMv8.2 SHA512 is optional.
+//This is the scalar fallback: hardware paths are selected at runtime when present. x86 has no
+// SHA-512 extension outside very recent parts and ARMv8.2 SHA512 is optional.
 //The round constants and initial values below are the FIPS 180-4 ones: the fractional parts of the
-//cube roots of the first 80 primes and of the primes whose square roots seed the two variants.
+// cube roots of the first 80 primes and of the primes whose square roots seed the two variants.
 //The test suite checks the digests against python hashlib, which covers K and H.
 
 static const U64 SHA512_K[80] = {
@@ -87,60 +89,53 @@ static const U64 SHA384_H[8] = {
 	0x67332667FFC00B31, 0x8EB44A8768581511, 0xDB0C2E0D64F98FA7, 0x47B5481DBEFA4FA4
 };
 
-static inline U64 sigma0(U64 x) {
+static inline U64 U64_sha512sigma0(U64 x) {
 	return (U64_ror(x, 1) ^ U64_ror(x, 8)) ^ (x >> 7);
 }
 
-static inline U64 sigma1(U64 x) {
+static inline U64 U64_sha512sigma1(U64 x) {
 	return (U64_ror(x, 19) ^ U64_ror(x, 61)) ^ (x >> 6);
 }
 
-static inline U64 Sigma0(U64 x) {
+static inline U64 U64_sha512Sigma0(U64 x) {
 	return U64_ror(x, 28) ^ U64_ror(x, 34) ^ U64_ror(x, 39);
 }
 
-static inline U64 Sigma1(U64 x) {
+static inline U64 U64_sha512Sigma1(U64 x) {
 	return U64_ror(x, 14) ^ U64_ror(x, 18) ^ U64_ror(x, 41);
 }
 
-static inline U64 Ch(U64 x, U64 y, U64 z) {
-	return (x & y) ^ (~x & z);
-}
+//SHA words are big endian per the spec and core3 is little endian only, so a word is loaded with a
+// Buffer_memcpy and then byte swapped.
 
-static inline U64 Maj(U64 x, U64 y, U64 z) {
-	return (x & y) ^ (x & z) ^ (y & z);
-}
+static inline U64 Buffer_sha512LoadWord(const U8 *bytes) {
 
-//SHA words are big endian per the spec, so the load assembles the bytes by hand:
-//endian neutral and without an alignment assumption on the Buffer.
+	U64 word;
 
-static inline U64 sha512_loadWord(const U8 *bytes) {
-	return
-		((U64) bytes[0] << 56) | ((U64) bytes[1] << 48) |
-		((U64) bytes[2] << 40) | ((U64) bytes[3] << 32) |
-		((U64) bytes[4] << 24) | ((U64) bytes[5] << 16) |
-		((U64) bytes[6] << 8) | ((U64) bytes[7]);
+	Buffer_memcpy(Buffer_createRef(&word, sizeof(word)), Buffer_createRefConst(bytes, sizeof(word)));
+
+	return U64_swapEndianness(word);
 }
 
 //One 128 byte block: 16 words in, 80 schedule words, 80 rounds, then the feed back into the state.
 
-static inline void sha512_block(U64 state[8], const U8 block[128]) {
+static inline void Buffer_sha512Block(U64 state[8], const U8 block[128]) {
 
 	U64 W[80];
 
 	for(U64 i = 0; i < 16; ++i)
-		W[i] = sha512_loadWord(block + (i << 3));
+		W[i] = Buffer_sha512LoadWord(block + (i << 3));
 
 	for(U64 i = 16; i < 80; ++i)
-		W[i] = W[i - 16] + sigma0(W[i - 15]) + W[i - 7] + sigma1(W[i - 2]);
+		W[i] = W[i - 16] + U64_sha512sigma0(W[i - 15]) + W[i - 7] + U64_sha512sigma1(W[i - 2]);
 
 	U64 a = state[0], b = state[1], c = state[2], d = state[3];
 	U64 e = state[4], f = state[5], g = state[6], h = state[7];
 
 	for(U64 i = 0; i < 80; ++i) {
 
-		U64 t1 = h + Sigma1(e) + Ch(e, f, g) + SHA512_K[i] + W[i];
-		U64 t2 = Sigma0(a) + Maj(a, b, c);
+		U64 t1 = h + U64_sha512Sigma1(e) + U64_shaCh(e, f, g) + SHA512_K[i] + W[i];
+		U64 t2 = U64_sha512Sigma0(a) + U64_shaMaj(a, b, c);
 
 		h = g;
 		g = f;
@@ -164,7 +159,7 @@ static inline void sha512_block(U64 state[8], const U8 block[128]) {
 
 //The full blocks stream straight from the Buffer, only the padded tail is built on the stack.
 //The tail is the remainder, 0x80, zeros and the 128 bit big endian bit length; when the remainder
-//leaves no room for the length, the padding runs over a zero block of its own.
+// leaves no room for the length, the padding runs over a zero block of its own.
 
 static void Buffer_sha512Generic(const Buffer buf, const U64 init[8], U64 state[8]) {
 
@@ -175,40 +170,42 @@ static void Buffer_sha512Generic(const Buffer buf, const U64 init[8], U64 state[
 	U64 fullBlocks = bufLen >> 7;
 
 	for(U64 i = 0; i < fullBlocks; ++i)
-		sha512_block(state, buf.ptr + (i << 7));
+		Buffer_sha512Block(state, buf.ptr + (i << 7));
 
 	U8 tail[128];
 	U64 tailLen = bufLen & 127;
 
-	if(tailLen) {
+	if(tailLen)
 		Buffer_memcpy(
 			Buffer_createRef(tail, 128),
 			Buffer_createRefConst(buf.ptr + (fullBlocks << 7), tailLen)
 		);
-	}
 
 	tail[tailLen] = (U8) 0x80;
 	Buffer_unsetAllBits(Buffer_createRef(tail + tailLen + 1, 127 - tailLen), NULL);
 
 	if(tailLen >= 112) {
-		sha512_block(state, tail);
+		Buffer_sha512Block(state, tail);
 		Buffer_unsetAllBits(Buffer_createRef(tail, 128), NULL);
 	}
 
 	//A Buffer carries at most 48 bits of length, so the bit length fits one word and the high
-	//half of the 128 bit field stays zero.
+	// half of the 128 bit field stays zero.
 
 	U64 bitLen = bufLen << 3;
+	U64 be = U64_swapEndianness(bitLen);
 
-	for(U64 i = 0; i < 8; ++i)
-		tail[120 + i] = (U8) (bitLen >> ((7 - i) << 3));
+	Buffer_memcpy(
+		Buffer_createRef(tail + 120, sizeof(be)),
+		Buffer_createRefConst(&be, sizeof(be))
+	);
 
-	sha512_block(state, tail);
+	Buffer_sha512Block(state, tail);
 
 	Buffer_clearAllSecure(Buffer_createRef(tail, sizeof(tail)));
 }
 
-void Buffer_sha512(const Buffer buf, U64 output[8]) {
+void Buffer_sha512Fallback(const Buffer buf, U64 output[8]) {
 
 	if(!output)
 		return;
@@ -221,7 +218,7 @@ void Buffer_sha512(const Buffer buf, U64 output[8]) {
 		output[i] = state[i];
 }
 
-void Buffer_sha384(const Buffer buf, U64 output[6]) {
+void Buffer_sha384Fallback(const Buffer buf, U64 output[6]) {
 
 	if(!output)
 		return;

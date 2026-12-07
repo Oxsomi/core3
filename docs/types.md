@@ -79,8 +79,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
-- **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, software
-  only, the same shape as SHA-256.
+- **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, the
+  hardware path chosen at runtime like SHA-256's, with only the scalar path today.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,
   bit depth and block compression of a texel, packed into one enum with a compact id beside it, which is what
   graphics, DDS and the shader compiler agree on.

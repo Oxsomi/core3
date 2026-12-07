@@ -183,12 +183,14 @@ MD5Hash Buffer_md5(const Buffer buf);
 void Buffer_sha256(const Buffer buf, U32 output[8]);
 void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
 
-//SHA512/SHA384 (FIPS 180-4), software only: x86 has no SHA-512 extension outside very new parts and
-//ARMv8.2 SHA512 is optional
+//SHA512/SHA384 (FIPS 180-4): hardware paths are selected at runtime when present. x86 has no
+// SHA-512 extension outside very new parts and ARMv8.2 SHA512 is optional
 
 //Big endian words as in the spec: output[0] is H0; a caller that wants bytes stores them big endian
 void Buffer_sha512(const Buffer buf, U64 output[8]);
+void Buffer_sha512Fallback(const Buffer buf, U64 output[8]);        //In case of no native SHA512, but don't manually call
 void Buffer_sha384(const Buffer buf, U64 output[6]);
+void Buffer_sha384Fallback(const Buffer buf, U64 output[6]);        //In case of no native SHA384, but don't manually call
 
 //Cryptographically secure random on a sized buffer
 

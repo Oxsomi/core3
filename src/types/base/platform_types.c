@@ -92,7 +92,7 @@
 		const Bool vpclmul  = (leaf7[2] & (1 << 10))  != 0;
 		const Bool avx512vnni = (leaf7[2] & (1 << 11)) != 0;        //AVX512-VNNI (leaf 7, sub-leaf 0, ECX)
 
-		//Leaf 7 sub-leaf 1 for AVX-VNNI (the AVX2-width int8 dot-product, no AVX512 needed)
+		//Leaf 7 sub-leaf 1 for AVX-VNNI (the AVX2-width int8 dot-product, no AVX512 needed) and SHA512
 
 		U32 leaf7_1[4] = { 0 };
 		#if _COMPILER == COMPILER_MSVC
@@ -101,6 +101,7 @@
 			__get_cpuid_count(7, 1, &leaf7_1[0], &leaf7_1[1], &leaf7_1[2], &leaf7_1[3]);
 		#endif
 		const Bool avxvnni = (leaf7_1[0] & (1 << 4)) != 0;         //AVX-VNNI (leaf 7, sub-leaf 1, EAX)
+		const Bool sha512  = (leaf7_1[0] & (1 << 0)) != 0;         //SHA512 (leaf 7, sub-leaf 1, EAX)
 
 		//OS enablement: bit 1|2 = XMM|YMM (AVX), bits 5-7 = opmask|ZMM_Hi256|Hi16_ZMM (AVX512)
 
@@ -115,6 +116,7 @@
 		if (sse42)                       f |= ECPUFeatures_HwCRC32C;
 		if (aes && pclmul)               f |= ECPUFeatures_HwAES;
 		if (sha)                         f |= ECPUFeatures_HwSHA256;
+		if (sha512 && osAVX)             f |= ECPUFeatures_HwSHA512;
 		if (pclmul)                      f |= ECPUFeatures_PCLMULQDQ;
 		if (fma && osAVX)                f |= ECPUFeatures_FMA;
 		if (avx && osAVX)                f |= ECPUFeatures_AVX;
@@ -149,6 +151,9 @@
 	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 		#include <asm/hwcap.h>
 		#include <sys/auxv.h>
+		#ifndef HWCAP_SHA512        //Older kernel/NDK headers lack the ARMv8.2 SHA-512 hwcap
+			#define HWCAP_SHA512 (1 << 21)
+		#endif
 	#endif
 
 	void Platform_getCPUId(int leaf, U32 result[4]) { (void) leaf; (void) result; }
@@ -158,23 +163,32 @@
 		//NEON baseline (ARMv8-A): FMLA (FMA) and FP16<->FP32 conversion (FCVT) are always present.
 		ECPUFeatures f = ECPUFeatures_FMA | ECPUFeatures_F16C;
 
-		Bool hasCrypto = false, hasCRC = false, hasSHA = false;
+		Bool hasCrypto = false, hasCRC = false, hasSHA = false, hasSHA512 = false;
 
 		#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 			hasCrypto = !!IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE);
 			hasSHA    = hasCrypto;
 			hasCRC    = !!IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
+			#ifdef PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE
+				hasSHA512 = !!IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE);
+			#else
+				hasSHA512 = false;
+			#endif
 		#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 			hasCrypto = true;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
 			hasSHA    = true;
 			int v = 0; size_t siz = sizeof(v);
 			sysctlbyname("hw.optional.armv8_crc32", &v, &siz, NULL, 0);
 			hasCRC = v != 0;
+			int vSha512 = 0; size_t sizSha512 = sizeof(vSha512);
+			sysctlbyname("hw.optional.armv8_2_sha512", &vSha512, &sizSha512, NULL, 0);
+			hasSHA512 = vSha512 != 0;
 		#elif defined(HWCAP_AES)
 			const unsigned long hwcap = getauxval(AT_HWCAP);
 			hasCrypto = (hwcap & HWCAP_AES)   != 0;
 			hasSHA    = (hwcap & HWCAP_SHA2)  != 0;
 			hasCRC    = (hwcap & HWCAP_CRC32) != 0;
+			hasSHA512 = (hwcap & HWCAP_SHA512) != 0;
 		#endif
 
 		if (hasCRC)
@@ -186,6 +200,9 @@
 
 		if (hasSHA)
 			f |= ECPUFeatures_HwSHA256;
+
+		if (hasSHA512)
+			f |= ECPUFeatures_HwSHA512;
 
 		//int8 dot-product (ARMv8.4 DotProd).
 		//Windows-on-ARM has no dedicated PF_ flag, so it's best-effort there.

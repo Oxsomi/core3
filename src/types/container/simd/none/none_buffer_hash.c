@@ -46,3 +46,23 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 
 	Buffer_sha256Fallback(buf, output);
 }
+
+void Buffer_sha512(const Buffer buf, U64 output[8]) {
+
+	if(!output)
+		return;
+
+	//HwSHA512 kernel: part B
+
+	Buffer_sha512Fallback(buf, output);
+}
+
+void Buffer_sha384(const Buffer buf, U64 output[6]) {
+
+	if(!output)
+		return;
+
+	//HwSHA512 kernel: part B
+
+	Buffer_sha384Fallback(buf, output);
+}

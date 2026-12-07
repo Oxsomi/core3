@@ -429,6 +429,68 @@ Bool CLI_profileSHA256(const ParsedArgs *args) {
 	return CLI_profileData(args, CLI_profileSHA256Impl);
 }
 
+Bool CLI_profileSHA512Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
+
+	(void) args;
+	(void) e_rr;
+
+	const Ns then = Time_now();
+
+	U64 hash[8];
+	Buffer_sha512(buf, hash);
+
+	const Ns now = Time_now();
+
+	Log_debugLnx(
+		"Profile SHA512: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
+		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64".",
+		Buffer_length(buf),
+		(F64) (now - then) / SECOND,
+		(F64) (now - then) / Buffer_length(buf),
+		(F64) Buffer_length(buf) / (now - then) * SECOND,
+		hash[0], hash[1], hash[2], hash[3],
+		hash[4], hash[5], hash[6], hash[7]
+	);
+
+	return true;
+}
+
+Bool CLI_profileSHA512(const ParsedArgs *args) {
+	if(!args) return false;
+	return CLI_profileData(args, CLI_profileSHA512Impl);
+}
+
+Bool CLI_profileSHA384Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
+
+	(void) args;
+	(void) e_rr;
+
+	const Ns then = Time_now();
+
+	U64 hash[6];
+	Buffer_sha384(buf, hash);
+
+	const Ns now = Time_now();
+
+	Log_debugLnx(
+		"Profile SHA384: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
+		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64".",
+		Buffer_length(buf),
+		(F64) (now - then) / SECOND,
+		(F64) (now - then) / Buffer_length(buf),
+		(F64) Buffer_length(buf) / (now - then) * SECOND,
+		hash[0], hash[1], hash[2], hash[3],
+		hash[4], hash[5]
+	);
+
+	return true;
+}
+
+Bool CLI_profileSHA384(const ParsedArgs *args) {
+	if(!args) return false;
+	return CLI_profileData(args, CLI_profileSHA384Impl);
+}
+
 Bool CLI_profileMD5Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	(void) args;
@@ -908,7 +970,8 @@ Bool CLI_profileAll(const ParsedArgs *args) {
 	if(!args) return false;
 
 	const OperationFunc all[] = {
-		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256, CLI_profileMD5,
+		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256,
+		CLI_profileSHA512, CLI_profileSHA384, CLI_profileMD5,
 		CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy, CLI_profileMemset, CLI_profileVec
 	};
 
