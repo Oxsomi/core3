@@ -56,14 +56,13 @@ using namespace oxc::c;
 
 namespace {
 
-	//The device the rows run on, a list that submits nothing, and the rounds a row runs: three per frame in flight
+	//The device the rows run on and the rounds a row runs: three per frame in flight
 
 	struct ReplayRig {
 
 		Test *t;
 		Device dev;
 		GraphicsDevice *device;
-		gfx::CommandList emptyList;
 
 		U32 framesInFlight, rounds;
 
@@ -191,6 +190,7 @@ static void Test_replayCopy(ReplayRig &rig) {
 	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 
 	gfx::DeviceBuffer input, staged, mid, output;
+	gfx::DeviceBuffer pullSource;
 	gfx::CommandList replay, writer;
 
 	if (
@@ -202,7 +202,10 @@ static void Test_replayCopy(ReplayRig &rig) {
 			) &&
 			dev.createBufferData(EDeviceBufferUsage_None, cpu, "Replay output", &zeroRef, output, nullptr, e_rr) &&
 			dev.createCommandList(4 * KIBI, 16, 16, replay, replayable, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, writer, ECommandListFlags_AllowResize, e_rr)
+			dev.createCommandList(4 * KIBI, 16, 16, writer, ECommandListFlags_AllowResize, e_rr) &&
+			dev.createBuffer(
+				EDeviceBufferUsage_None, cpu, "Replay pull source", 16 * sizeof(U32), pullSource, nullptr, e_rr
+			)
 		)
 	)
 		return;
@@ -310,8 +313,13 @@ static void Test_replayCopy(ReplayRig &rig) {
 	ok = dev.submit({ &replay }, {}, 0, 0, e_rr);
 	replay.release();
 
+	//The pull queues pending data, so the data-only submit advances the frame with no command list
+
+	U32 advanced = 0;
+
 	for(U32 n = 0; n <= 64; ++n)
-		ok = ok && dev.submit({ &rig.emptyList }, {}, 0, 0, e_rr);
+		ok = ok && pullSource.pullRegion(0, 0, replayCountPull, &advanced, e_rr) &&
+			dev.submit({}, {}, 0, 0, e_rr);
 
 	Test_assert(t, "copyFreedWhilePending", ok && dev.wait(e_rr));
 }
@@ -514,6 +522,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 	const U64 len = 16 * sizeof(U32);
 
 	gfx::DeviceBuffer source, target;
+	gfx::DeviceBuffer pullSource;
 	gfx::CommandList roundList, timed;
 
 	if (
@@ -521,7 +530,11 @@ static void Test_replayTiming(ReplayRig &rig) {
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay timed source", len, source) &&
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay timed target", len, target) &&
 			dev.createCommandList(4 * KIBI, 16, 16, roundList, ECommandListFlags_AllowResize, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, timed, replayable, e_rr)
+			dev.createCommandList(4 * KIBI, 16, 16, timed, replayable, e_rr) &&
+			dev.createBuffer(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Replay pull source",
+				16 * sizeof(U32), pullSource, nullptr, e_rr
+			)
 		)
 	)
 		return;
@@ -538,6 +551,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 
 	ListGraphicsTiming timings = {};
 	ReplayCounters before(rig.device);
+	U32 advanced = 0;
 
 	for (U32 n = 0; n < rig.rounds && ok; ++n) {
 
@@ -553,7 +567,8 @@ static void Test_replayTiming(ReplayRig &rig) {
 		//The frame's timestamps are read when its frame in flight comes around again
 
 		for(U32 i = 0; i < rig.framesInFlight; ++i)
-			ok = ok && dev.submit({ &rig.emptyList }, {}, 0, 0, e_rr) && dev.wait(e_rr);
+			ok = ok && pullSource.pullRegion(0, 0, replayCountPull, &advanced, e_rr) &&
+				dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
 
 		ok = ok && dev.timings(timings, e_rr);
 
@@ -790,6 +805,7 @@ static void Test_replaySwapchain(ReplayRig &rig) {
 
 	{
 		gfx::Swapchain a, b;
+		gfx::DeviceBuffer pullSource;
 		gfx::CommandList clearList, keptList;
 
 		ok =
@@ -797,7 +813,11 @@ static void Test_replaySwapchain(ReplayRig &rig) {
 				dev.createSwapchain(RefPtr_data(windowRefs[0], c::Window), false, a, {}, e_rr) &&
 				dev.createSwapchain(RefPtr_data(windowRefs[1], c::Window), false, b, {}, e_rr) &&
 				dev.createCommandList(4 * KIBI, 16, 16, clearList, ECommandListFlags_AllowResize, e_rr) &&
-				dev.createCommandList(4 * KIBI, 16, 16, keptList, replayable, e_rr)
+				dev.createCommandList(4 * KIBI, 16, 16, keptList, replayable, e_rr) &&
+				dev.createBuffer(
+					EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Replay pull source",
+					16 * sizeof(U32), pullSource, nullptr, e_rr
+				)
 			) &&
 			keptList.begin(true, e_rr);
 
@@ -816,6 +836,7 @@ static void Test_replaySwapchain(ReplayRig &rig) {
 
 		U64 seen[64];
 		U64 seenCount = 0;
+		U32 advanced = 0;
 		ReplayCounters before(rig.device);
 
 		for (U32 n = 0; n < 3 * rig.rounds && ok; ++n) {
@@ -849,8 +870,11 @@ static void Test_replaySwapchain(ReplayRig &rig) {
 			if(!known && seenCount < 64)
 				seen[seenCount++] = key;
 
-			ok = ok && (n % 2 || dev.submit({ &rig.emptyList }, { &a }, 0, 0, e_rr));
-			ok = ok && (n % 3 || dev.submit({ &rig.emptyList }, {}, 0, 0, e_rr));
+			ok = ok && (n % 2 || dev.submit({}, { &a }, 0, 0, e_rr));
+			ok = ok && (n % 3 || (
+				pullSource.pullRegion(0, 0, replayCountPull, &advanced, e_rr) && dev.submit({}, {}, 0, 0, e_rr)
+			));
+
 			ok = ok && dev.wait(e_rr);
 
 			for(U32 i = 0; i < 2; ++i)
@@ -1065,29 +1089,22 @@ extern "C" void Test_graphicsReplay(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *
 	oxc::RefPtr<GraphicsDevice> device = oxc::RefPtr<GraphicsDevice>::adopt(rawDevice);
 
 	{
-		ReplayRig rig { t, Device::share(rawDevice), device.data(), {}, device->framesInFlight, 0 };
+		ReplayRig rig { t, Device::share(rawDevice), device.data(), device->framesInFlight, 0 };
 		rig.rounds = 3 * rig.framesInFlight;
 
 		GraphicsInstance *instancePtr = instance.data();
 		const U64 errorsBefore = GraphicsInstance_getValidationErrors(instancePtr);
 		const U64 warningsBefore = GraphicsInstance_getValidationWarnings(instancePtr);
 
-		const Bool ready =
-			Test_assert(t, "emptyList", rig.dev.createCommandList(
-				KIBI, 16, 8, rig.emptyList, ECommandListFlags_AllowResize, &t->err
-			) && rig.emptyList.begin(true, &t->err) && rig.emptyList.end(&t->err));
-
-		if (ready) {
-			Test_replayCopy(rig);
-			Test_replayImage(rig);
-			Test_replayDraw(rig);
-			Test_replayTiming(rig);
-			Test_replayTable(rig);
-			Test_replayBreadcrumbs(rig);
-			Test_replaySwapchain(rig);
-			Test_replayWarning(rig);
-			Test_replayRefused(rig, &failing);
-		}
+		Test_replayCopy(rig);
+		Test_replayImage(rig);
+		Test_replayDraw(rig);
+		Test_replayTiming(rig);
+		Test_replayTable(rig);
+		Test_replayBreadcrumbs(rig);
+		Test_replaySwapchain(rig);
+		Test_replayWarning(rig);
+		Test_replayRefused(rig, &failing);
 
 		//Only counts under OXC3_TEST_VALIDATION=1; this instance is not the one the suite checks at its end
 
