@@ -64,6 +64,8 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -75,13 +77,13 @@ using namespace oxc;
 //nothing.
 
 static gfx::PipelineLayout raysPushLayout;
-static c::U32 raysPushData[4] = {};
+static U32 raysPushData[4] = {};
 
-static c::Bool TestShaders_raysLayout(c::Test *t, gfx::Device &dev, const c::SHFile &file, c::U32 raygenId) {
+static Bool TestShaders_raysLayout(Test *t, Device &dev, const SHFile &file, U32 raygenId) {
 	return raysPushLayout || gfxtest::pushConstantLayout(t, dev, file, raygenId, raysPushLayout);
 }
 
-static c::Bool TestShaders_pushRays(c::Test *t, gfx::CommandScope &scope) {
+static Bool TestShaders_pushRays(Test *t, gfx::CommandScope &scope) {
 	return Test_assert(t, "pushRays", scope.setPushConstants(raysPushData, &t->err));
 }
 
@@ -104,30 +106,30 @@ static c::Bool TestShaders_pushRays(c::Test *t, gfx::CommandScope &scope) {
 // where a driver would disagree with our packing.
 
 static void TestShaders_ommSpecialIndexWithFormat(
-	c::Test *t,
-	gfx::Device &dev,
-	const c::SHFile &file,
+	Test *t,
+	Device &dev,
+	const SHFile &file,
 	const gfx::DeviceBuffer &positions,
 	const gfx::DeviceBuffer &output,
 	const gfx::CommandList &emptyList,
-	c::ETextureFormatId ommIndexFormat
+	ETextureFormatId ommIndexFormat
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	gfx::DeviceBuffer indices, ommOpaque, ommTransparent;
-	gfx::Blas blasOpaque, blasTransparent;
-	gfx::Tlas tlasOpaque, tlasTransparent;
+	Blas blasOpaque, blasTransparent;
+	Tlas tlasOpaque, tlasTransparent;
 	gfx::Pipeline pipeline;
 	gfx::CommandList opaqueList, transparentList;
 
 	//An OMM index is per triangle, which is why this geometry is indexed where the plain scene is not.
 
-	const c::U16 triangleIndices[3] = { 0, 1, 2 };
-	c::Buffer indexData = c::Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	const U16 triangleIndices[3] = { 0, 1, 2 };
+	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if(!Test_assert(t, "ommCreateIndices", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM triangle indices", &indexData, indices, nullptr, e_rr
 	)))
 		return;
@@ -135,46 +137,46 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	//Packed into a U32 and sliced to the element width, which reads out the low bytes on the little endian
 	// targets OxC3 runs on; one triangle, so the buffer is exactly one element.
 
-	const c::U8 ommStride =
-		ommIndexFormat == c::ETextureFormatId_R32u ? 4 : (ommIndexFormat == c::ETextureFormatId_R16u ? 2 : 1);
+	const U8 ommStride =
+		ommIndexFormat == ETextureFormatId_R32u ? 4 : (ommIndexFormat == ETextureFormatId_R16u ? 2 : 1);
 
-	const c::U32 opaqueIndex = c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyOpaque, ommIndexFormat);
-	const c::U32 transparentIndex = c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyTransparent, ommIndexFormat);
+	const U32 opaqueIndex = EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyOpaque, ommIndexFormat);
+	const U32 transparentIndex = EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, ommIndexFormat);
 
-	c::Buffer opaqueData = c::Buffer_createRefConst(&opaqueIndex, ommStride);
-	c::Buffer transparentData = c::Buffer_createRefConst(&transparentIndex, ommStride);
+	c::Buffer opaqueData = Buffer_createRefConst(&opaqueIndex, ommStride);
+	c::Buffer transparentData = Buffer_createRefConst(&transparentIndex, ommStride);
 
 	if(!Test_assert(t, "ommCreateOpaque", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM indices, fully opaque", &opaqueData, ommOpaque, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "ommCreateTransparent", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM indices, fully transparent", &transparentData, ommTransparent, nullptr, e_rr
 	)))
 		return;
 
-	const c::DeviceData positionData = positions.region();
-	const c::DeviceData indexBufferData = indices.region();
+	const DeviceData positionData = positions.region();
+	const DeviceData indexBufferData = indices.region();
 
-	const c::BLASGeometry opaqueInfoGeometry = c::BLASGeometry_indexedWithOmmIndicesExt(
-		c::ETextureFormatId_RGBA32f, 0, 16, positionData,
-		c::ETextureFormatId_R16u, indexBufferData,
+	const BLASGeometry opaqueInfoGeometry = BLASGeometry_indexedWithOmmIndicesExt(
+		ETextureFormatId_RGBA32f, 0, 16, positionData,
+		ETextureFormatId_R16u, indexBufferData,
 		ommIndexFormat, ommOpaque.region()
 	);
 
-	const c::BLASCreateInfo opaqueInfo = c::BLASCreateInfo_single(c::ERTASBuildFlags_None, &opaqueInfoGeometry
+	const BLASCreateInfo opaqueInfo = BLASCreateInfo_single(ERTASBuildFlags_None, &opaqueInfoGeometry
 	);
 
-	const c::BLASGeometry transparentInfoGeometry = c::BLASGeometry_indexedWithOmmIndicesExt(
-		c::ETextureFormatId_RGBA32f, 0, 16, positionData,
-		c::ETextureFormatId_R16u, indexBufferData,
+	const BLASGeometry transparentInfoGeometry = BLASGeometry_indexedWithOmmIndicesExt(
+		ETextureFormatId_RGBA32f, 0, 16, positionData,
+		ETextureFormatId_R16u, indexBufferData,
 		ommIndexFormat, ommTransparent.region()
 	);
 
-	const c::BLASCreateInfo transparentInfo = c::BLASCreateInfo_single(c::ERTASBuildFlags_None, &transparentInfoGeometry
+	const BLASCreateInfo transparentInfo = BLASCreateInfo_single(ERTASBuildFlags_None, &transparentInfoGeometry
 	);
 
 	if(!Test_assert(t, "ommCreateBlasOpaque", dev.createBlas(opaqueInfo, "OMM BLAS, fully opaque", blasOpaque, e_rr)))
@@ -189,62 +191,62 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	//It is FORCE_OPAQUE on both APIs, and a forced opaque instance makes traversal ignore opacity micromaps
 	// entirely, so the transparent half would report hits and pass for the wrong reason.
 
-	c::TLASInstance ommInstance = {
+	TLASInstance ommInstance = {
 		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 		.data = {
 			.instanceId24_mask8 = 0xFFu << 24,
-			.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_DisableCulling << 24,
+			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_DisableCulling << 24,
 			.blasCpu = blasOpaque.handle()
 		}
 	};
 
 	if(!Test_assert(t, "ommCreateTlasOpaque", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM TLAS, fully opaque", tlasOpaque, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM TLAS, fully opaque", tlasOpaque, false, e_rr
 	)))
 		return;
 
 	ommInstance.data.blasCpu = blasTransparent.handle();
 
 	if(!Test_assert(t, "ommCreateTlasTransparent", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM TLAS, fully transparent", tlasTransparent, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM TLAS, fully transparent", tlasTransparent, false, e_rr
 	)))
 		return;
 
 	//A pipeline of its own: both APIs ignore micromaps unless the pipeline opted in, so the plain one the
 	// module already built would trace straight through the transparent triangle and report hits.
 
-	const c::U32 raygenId = gfxtest::entry(t, dev, file, "mainRaygen");
-	const c::U32 missId = gfxtest::entry(t, dev, file, "mainMiss");
-	const c::U32 hitId = gfxtest::entry(t, dev, file, "mainClosestHit");
+	const U32 raygenId = gfxtest::entry(t, dev, file, "mainRaygen");
+	const U32 missId = gfxtest::entry(t, dev, file, "mainMiss");
+	const U32 hitId = gfxtest::entry(t, dev, file, "mainClosestHit");
 
-	if(raygenId == c::U32_MAX || missId == c::U32_MAX || hitId == c::U32_MAX)
+	if(raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
 
 	TestShaders_raysLayout(t, dev, file, raygenId);
 
 	if(!Test_assert(t, "ommCreatePipeline", dev.createRaytracingPipeline(
 		file, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "OMM ray trace pipeline", pipeline, {}, 1,
-		(c::EPipelineRaytracingFlags) (
-			c::EPipelineRaytracingFlags_Default | c::EPipelineRaytracingFlags_AllowOpacityMicromapExt
+		(EPipelineRaytracingFlags) (
+			EPipelineRaytracingFlags_Default | EPipelineRaytracingFlags_AllowOpacityMicromapExt
 		),
 		&raysPushLayout, e_rr
 	)))
 		return;
 
-	if(!Test_assert(t, "ommCreateOpaqueList", dev.createCommandList(2 * c::KIBI, 32, 16, opaqueList, true, e_rr)))
+	if(!Test_assert(t, "ommCreateOpaqueList", dev.createCommandList(2 * KIBI, 32, 16, opaqueList, true, e_rr)))
 		return;
 
 	if(!Test_assert(t, "ommCreateTransparentList", dev.createCommandList(
-		2 * c::KIBI, 32, 16, transparentList, true, e_rr
+		2 * KIBI, 32, 16, transparentList, true, e_rr
 	)))
 		return;
 
 	//Opaque first, so a failure below can be read as "the OMM path broke tracing" rather than "the micromap
 	// culled something", which are the two ways this can go wrong and want different fixes.
 
-	const c::Transition opaqueTransitions[2] = {
-		{ .resource = output.handle(), .stage = c::EPipelineStage_RaygenExt, .isWrite = true },
-		{ .resource = tlasOpaque.handle(), .stage = c::EPipelineStage_RaygenExt }
+	const Transition opaqueTransitions[2] = {
+		{ .resource = output.handle(), .stage = EPipelineStage_RaygenExt, .isWrite = true },
+		{ .resource = tlasOpaque.handle(), .stage = EPipelineStage_RaygenExt }
 	};
 
 	//Set before the recording: a push constant is captured when the list is recorded, not when it is
@@ -257,21 +259,21 @@ static void TestShaders_ommSpecialIndexWithFormat(
 
 	{
 		gfx::CommandScope scope = opaqueList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "ommScopeBlasOpaque", (c::Bool) scope);
+		Test_assert(t, "ommScopeBlasOpaque", (Bool) scope);
 		Test_assert(t, "ommUpdateBlasOpaque", scope.updateBlas(blasOpaque, e_rr));
 		Test_assert(t, "ommScopeBlasOpaqueEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = opaqueList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "ommScopeTlasOpaque", (c::Bool) scope);
+		Test_assert(t, "ommScopeTlasOpaque", (Bool) scope);
 		Test_assert(t, "ommUpdateTlasOpaque", scope.updateTlas(tlasOpaque, e_rr));
 		Test_assert(t, "ommScopeTlasOpaqueEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = opaqueList.scopeSpan(opaqueTransitions, 2, 3, nullptr, 0, e_rr);
-		Test_assert(t, "ommScopeTraceOpaque", (c::Bool) scope);
+		Test_assert(t, "ommScopeTraceOpaque", (Bool) scope);
 
 		Test_assert(t, "ommBindOpaque", scope.setRaytracingPipeline(pipeline, e_rr));
 		TestShaders_pushRays(t, scope);
@@ -284,14 +286,14 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	if (gfxtest::submitAndWait(t, dev, opaqueList))
 		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 			Test_assert(t, "ommResultsOpaque", values[0] == 1 && values[1] == 1 && !values[2] && !values[3]);
 		}
 
-	const c::Transition transparentTransitions[2] = {
-		{ .resource = output.handle(), .stage = c::EPipelineStage_RaygenExt, .isWrite = true },
-		{ .resource = tlasTransparent.handle(), .stage = c::EPipelineStage_RaygenExt }
+	const Transition transparentTransitions[2] = {
+		{ .resource = output.handle(), .stage = EPipelineStage_RaygenExt, .isWrite = true },
+		{ .resource = tlasTransparent.handle(), .stage = EPipelineStage_RaygenExt }
 	};
 
 	raysPushData[1] = tlasTransparent.bindlessHandle();
@@ -300,21 +302,21 @@ static void TestShaders_ommSpecialIndexWithFormat(
 
 	{
 		gfx::CommandScope scope = transparentList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "ommScopeBlasTransparent", (c::Bool) scope);
+		Test_assert(t, "ommScopeBlasTransparent", (Bool) scope);
 		Test_assert(t, "ommUpdateBlasTransparent", scope.updateBlas(blasTransparent, e_rr));
 		Test_assert(t, "ommScopeBlasTransparentEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = transparentList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "ommScopeTlasTransparent", (c::Bool) scope);
+		Test_assert(t, "ommScopeTlasTransparent", (Bool) scope);
 		Test_assert(t, "ommUpdateTlasTransparent", scope.updateTlas(tlasTransparent, e_rr));
 		Test_assert(t, "ommScopeTlasTransparentEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = transparentList.scopeSpan(transparentTransitions, 2, 3, nullptr, 0, e_rr);
-		Test_assert(t, "ommScopeTraceTransparent", (c::Bool) scope);
+		Test_assert(t, "ommScopeTraceTransparent", (Bool) scope);
 
 		Test_assert(t, "ommBindTransparent", scope.setRaytracingPipeline(pipeline, e_rr));
 		TestShaders_pushRays(t, scope);
@@ -327,7 +329,7 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	if (gfxtest::submitAndWait(t, dev, transparentList))
 		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 			Test_assert(t, "ommResultsTransparent", !values[0] && !values[1] && !values[2] && !values[3]);
 		}
@@ -346,33 +348,33 @@ static void TestShaders_ommSpecialIndexWithFormat(
 //ommIndexFormat is the width of the per triangle entry index linking each BLAS to the micromap.
 
 static void TestShaders_ommMicromapArrayWithFormat(
-	c::Test *t,
-	gfx::Device &dev,
-	const c::SHFile &file,
+	Test *t,
+	Device &dev,
+	const SHFile &file,
 	const gfx::DeviceBuffer &positions,
 	const gfx::DeviceBuffer &output,
 	const gfx::CommandList &emptyList,
-	c::ETextureFormatId ommIndexFormat
+	ETextureFormatId ommIndexFormat
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
 	gfx::DeviceBuffer indices, inputBits, entries;
 	gfx::OpacityMicromap micromap;
 	gfx::Pipeline pipeline;
 
 	gfx::DeviceBuffer ommIndex[5];
-	gfx::Blas blas[5];
-	gfx::Tlas tlas[5];
+	Blas blas[5];
+	Tlas tlas[5];
 	gfx::CommandList lists[5];
 
-	const c::U16 triangleIndices[3] = { 0, 1, 2 };
-	c::Buffer indexData = c::Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	const U16 triangleIndices[3] = { 0, 1, 2 };
+	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if(!Test_assert(t, "ommArrayCreateIndices", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM array triangle indices", &indexData, indices, nullptr, e_rr
 	)))
 		return;
@@ -380,53 +382,53 @@ static void TestShaders_ommMicromapArrayWithFormat(
 	//One byte of opacity bits per entry, 4 bytes apart so every dataOffset stays 4 byte aligned.
 	//2-state: bit set is opaque, cleared is transparent, and only the low 4 bits exist at level 1.
 
-	c::U8 opacityBits[20] = { 0 };
+	U8 opacityBits[20] = { 0 };
 
-	for(c::U8 k = 0; k < 4; ++k)
+	for(U8 k = 0; k < 4; ++k)
 		opacityBits[k * 4] = 0xF & ~(1 << k);
 
 	//opacityBits[16] stays 0: entry 4 is fully transparent
 
-	c::Buffer bitsData = c::Buffer_createRefConst(opacityBits, sizeof(opacityBits));
+	c::Buffer bitsData = Buffer_createRefConst(opacityBits, sizeof(opacityBits));
 
 	if(!Test_assert(t, "ommArrayCreateBits", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM array opacity bits", &bitsData, inputBits, nullptr, e_rr
 	)))
 		return;
 
-	c::OpacityMicromapEntry entryData[5];
+	OpacityMicromapEntry entryData[5];
 
-	for(c::U8 k = 0; k < 5; ++k)
+	for(U8 k = 0; k < 5; ++k)
 		entryData[k] = {
-			.dataOffset = (c::U32) k * 4,
+			.dataOffset = (U32) k * 4,
 			.subdivisionLevel = 1,
-			.format = c::EOpacityMicromapFormat_Opacity2State
+			.format = EOpacityMicromapFormat_Opacity2State
 		};
 
-	c::Buffer entryRef = c::Buffer_createRefConst(entryData, sizeof(entryData));
+	c::Buffer entryRef = Buffer_createRefConst(entryData, sizeof(entryData));
 
 	if(!Test_assert(t, "ommArrayCreateEntries", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"OMM array entries", &entryRef, entries, nullptr, e_rr
 	)))
 		return;
 
-	const c::OpacityMicromapUsage usage = {
-		.count = 5, .subdivisionLevel = 1, .format = c::EOpacityMicromapFormat_Opacity2State
+	const OpacityMicromapUsage usage = {
+		.count = 5, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
 	};
 
 	//Named rather than compound literals: C++ has no address of a braced list, and these are passed by
 	//pointer.
 
-	const c::DeviceData inputBitsData = inputBits.region();
-	const c::DeviceData entriesData = entries.region();
+	const DeviceData inputBitsData = inputBits.region();
+	const DeviceData entriesData = entries.region();
 
-	c::OpacityMicromapCreateInfo micromapInfo = c::OpacityMicromapCreateInfo_uniform(
-		c::ERTASBuildFlags_None,
+	OpacityMicromapCreateInfo micromapInfo = OpacityMicromapCreateInfo_uniform(
+		ERTASBuildFlags_None,
 		&inputBitsData,
 		&entriesData,
-		sizeof(c::OpacityMicromapEntry),
+		sizeof(OpacityMicromapEntry),
 		&usage
 	);
 
@@ -435,19 +437,19 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 	//The same pipeline shape the special index test uses; micromaps are ignored without the opt in
 
-	const c::U32 raygenId = gfxtest::entry(t, dev, file, "mainRaygen");
-	const c::U32 missId = gfxtest::entry(t, dev, file, "mainMiss");
-	const c::U32 hitId = gfxtest::entry(t, dev, file, "mainClosestHit");
+	const U32 raygenId = gfxtest::entry(t, dev, file, "mainRaygen");
+	const U32 missId = gfxtest::entry(t, dev, file, "mainMiss");
+	const U32 hitId = gfxtest::entry(t, dev, file, "mainClosestHit");
 
-	if(raygenId == c::U32_MAX || missId == c::U32_MAX || hitId == c::U32_MAX)
+	if(raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
 
 	TestShaders_raysLayout(t, dev, file, raygenId);
 
 	if(!Test_assert(t, "ommArrayCreatePipeline", dev.createRaytracingPipeline(
 		file, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "OMM array pipeline", pipeline, {}, 1,
-		(c::EPipelineRaytracingFlags) (
-			c::EPipelineRaytracingFlags_Default | c::EPipelineRaytracingFlags_AllowOpacityMicromapExt
+		(EPipelineRaytracingFlags) (
+			EPipelineRaytracingFlags_Default | EPipelineRaytracingFlags_AllowOpacityMicromapExt
 		),
 		&raysPushLayout, e_rr
 	)))
@@ -455,36 +457,36 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 	//How rays 0 and 1 resolved per probe, packed as (ray0Hit << 1) | ray1Hit
 
-	const c::U8 ommStride =
-		ommIndexFormat == c::ETextureFormatId_R32u ? 4 : (ommIndexFormat == c::ETextureFormatId_R16u ? 2 : 1);
+	const U8 ommStride =
+		ommIndexFormat == ETextureFormatId_R32u ? 4 : (ommIndexFormat == ETextureFormatId_R16u ? 2 : 1);
 
-	c::U8 outcomes[4] = { 0 };
-	c::Bool traced = true;
+	U8 outcomes[4] = { 0 };
+	Bool traced = true;
 
-	for (c::U8 k = 0; k < 5 && traced; ++k) {
+	for (U8 k = 0; k < 5 && traced; ++k) {
 
 		//Packed into a U32 and sliced to the element width, which reads out the low bytes on the little endian
 		// targets OxC3 runs on; one triangle, so the buffer is exactly one element.
 
-		const c::U32 entryIndex = k;
-		c::Buffer ommIndexData = c::Buffer_createRefConst(&entryIndex, ommStride);
+		const U32 entryIndex = k;
+		c::Buffer ommIndexData = Buffer_createRefConst(&entryIndex, ommStride);
 
 		traced &= Test_assert(t, "ommArrayCreateIndexBuf", dev.createBufferData(
-			c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+			EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 			"OMM array index buffer", &ommIndexData, ommIndex[k], nullptr, e_rr
 		));
 
 		if(!traced)
 			break;
 
-		const c::BLASGeometry blasInfoGeometry = c::BLASGeometry_indexedWithOmmExt(
-			c::ETextureFormatId_RGBA32f, 0, 16, positions.region(),
-			c::ETextureFormatId_R16u, indices.region(),
+		const BLASGeometry blasInfoGeometry = BLASGeometry_indexedWithOmmExt(
+			ETextureFormatId_RGBA32f, 0, 16, positions.region(),
+			ETextureFormatId_R16u, indices.region(),
 			ommIndexFormat, ommIndex[k].region(),
 			micromap.handle()
 		);
 
-		const c::BLASCreateInfo blasInfo = c::BLASCreateInfo_single(c::ERTASBuildFlags_None, &blasInfoGeometry
+		const BLASCreateInfo blasInfo = BLASCreateInfo_single(ERTASBuildFlags_None, &blasInfoGeometry
 		);
 
 		traced &= Test_assert(t, "ommArrayCreateBlas", dev.createBlas(blasInfo, "OMM array BLAS", blas[k], e_rr));
@@ -496,27 +498,27 @@ static void TestShaders_ommMicromapArrayWithFormat(
 		// one; without this ray 0 would land exactly on the shared edge and the outcome would be tie break
 		// dependent.
 
-		const c::TLASInstance ommInstance = {
+		const TLASInstance ommInstance = {
 			.transform = { { 1, 0, 0, -0.05f }, { 0, 1, 0, -0.05f }, { 0, 0, 1, 0 } },
 			.data = {
 				.instanceId24_mask8 = 0xFFu << 24,
-				.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_DisableCulling << 24,
+				.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_DisableCulling << 24,
 				.blasCpu = blas[k].handle()
 			}
 		};
 
 		traced &= Test_assert(t, "ommArrayCreateTlas", dev.createTlas(
-			c::ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM array TLAS", tlas[k], false, e_rr
+			ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM array TLAS", tlas[k], false, e_rr
 		));
 
-		traced &= Test_assert(t, "ommArrayCreateList", dev.createCommandList(2 * c::KIBI, 32, 16, lists[k], true, e_rr));
+		traced &= Test_assert(t, "ommArrayCreateList", dev.createCommandList(2 * KIBI, 32, 16, lists[k], true, e_rr));
 
 		if(!traced)
 			break;
 
-		const c::Transition traceTransitions[2] = {
-			{ .resource = output.handle(), .stage = c::EPipelineStage_RaygenExt, .isWrite = true },
-			{ .resource = tlas[k].handle(), .stage = c::EPipelineStage_RaygenExt }
+		const Transition traceTransitions[2] = {
+			{ .resource = output.handle(), .stage = EPipelineStage_RaygenExt, .isWrite = true },
+			{ .resource = tlas[k].handle(), .stage = EPipelineStage_RaygenExt }
 		};
 
 		//The micromap build only runs once; recording it again is a no-op after it completed
@@ -528,28 +530,28 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 		{
 			gfx::CommandScope scope = lists[k].scope({}, 1, {}, e_rr);
-			Test_assert(t, "ommArrayScopeOmm", (c::Bool) scope);
+			Test_assert(t, "ommArrayScopeOmm", (Bool) scope);
 			Test_assert(t, "ommArrayUpdateOmm", scope.updateOmm(micromap, e_rr));
 			Test_assert(t, "ommArrayScopeOmmEnd", scope.end(e_rr));
 		}
 
 		{
 			gfx::CommandScope scope = lists[k].scope({}, 2, {}, e_rr);
-			Test_assert(t, "ommArrayScopeBlas", (c::Bool) scope);
+			Test_assert(t, "ommArrayScopeBlas", (Bool) scope);
 			Test_assert(t, "ommArrayUpdateBlas", scope.updateBlas(blas[k], e_rr));
 			Test_assert(t, "ommArrayScopeBlasEnd", scope.end(e_rr));
 		}
 
 		{
 			gfx::CommandScope scope = lists[k].scope({}, 3, {}, e_rr);
-			Test_assert(t, "ommArrayScopeTlas", (c::Bool) scope);
+			Test_assert(t, "ommArrayScopeTlas", (Bool) scope);
 			Test_assert(t, "ommArrayUpdateTlas", scope.updateTlas(tlas[k], e_rr));
 			Test_assert(t, "ommArrayScopeTlasEnd", scope.end(e_rr));
 		}
 
 		{
 			gfx::CommandScope scope = lists[k].scopeSpan(traceTransitions, 2, 4, nullptr, 0, e_rr);
-			Test_assert(t, "ommArrayScopeTrace", (c::Bool) scope);
+			Test_assert(t, "ommArrayScopeTrace", (Bool) scope);
 
 			Test_assert(t, "ommArrayBind", scope.setRaytracingPipeline(pipeline, e_rr));
 			TestShaders_pushRays(t, scope);
@@ -564,7 +566,7 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 		if (traced) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 			//The geometric misses stay misses no matter what the micromap says
 
@@ -573,7 +575,7 @@ static void TestShaders_ommMicromapArrayWithFormat(
 			if(k == 4)
 				Test_assert(t, "ommArrayAllTransparent", !values[0] && !values[1]);
 
-			else outcomes[k] = (c::U8)(((values[0] == 1) << 1) | (values[1] == 1));
+			else outcomes[k] = (U8) (((values[0] == 1) << 1) | (values[1] == 1));
 		}
 	}
 
@@ -581,9 +583,9 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 	if (traced) {
 
-		c::U8 missHit = 0, hitMiss = 0, hitHit = 0, missMiss = 0;
+		U8 missHit = 0, hitMiss = 0, hitHit = 0, missMiss = 0;
 
-		for (c::U8 k = 0; k < 4; ++k)
+		for (U8 k = 0; k < 4; ++k)
 			switch (outcomes[k]) {
 				case 1:     ++missHit;    break;        //ray 0 culled: this bit is the center sub triangle
 				case 2:     ++hitMiss;    break;        //ray 1 culled: this bit is the corner sub triangle
@@ -602,9 +604,9 @@ static void TestShaders_ommMicromapArrayWithFormat(
 
 		Test_assert(
 			t, "ommArrayHintOnce",
-			!!(c::AtomicI64_load(&c::deviceOf(dev.handle())->runtimeMessages) &
-			(c::I64) c::EGraphicsDeviceMessage_OmmLikelyEmulated) ==
-			!(caps.flags.features2 & c::EGraphicsFeatures2_RayMicromapOpacityActual)
+			!!(AtomicI64_load(&deviceOf(dev.handle())->runtimeMessages) &
+			(I64) EGraphicsDeviceMessage_OmmLikelyEmulated) ==
+			!(caps.flags.features2 & EGraphicsFeatures2_RayMicromapOpacityActual)
 		);
 	}
 }
@@ -612,50 +614,50 @@ static void TestShaders_ommMicromapArrayWithFormat(
 //Both OMM forms through every index width, since R8u, R16u and R32u are all legal wherever micromaps are.
 
 static void TestShaders_omm(
-	c::Test *t,
-	gfx::Device &dev,
-	const c::SHFile &file,
+	Test *t,
+	Device &dev,
+	const SHFile &file,
 	const gfx::DeviceBuffer &positions,
 	const gfx::DeviceBuffer &output,
 	const gfx::CommandList &emptyList
 ) {
 
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
-	if (!(caps.flags.features & c::EGraphicsFeatures_RayMicromapOpacity)) {
-		c::Test_print(
+	if (!(caps.flags.features & EGraphicsFeatures_RayMicromapOpacity)) {
+		Test_print(
 			t, "Device lacks opacity micromaps (Vulkan needs VK_KHR_opacity_micromap), skipping OMM trace tests"
 		);
 
 		return;
 	}
 
-	if (caps.experimentalFeatures & c::EGraphicsFeatures_RayMicromapOpacity) {
-		c::Test_print(t, "Opacity micromaps claimed but experimental on this backend, skipping OMM trace tests");
+	if (caps.experimentalFeatures & EGraphicsFeatures_RayMicromapOpacity) {
+		Test_print(t, "Opacity micromaps claimed but experimental on this backend, skipping OMM trace tests");
 		return;
 	}
 
-	const c::ETextureFormatId formats[3] = { c::ETextureFormatId_R8u, c::ETextureFormatId_R16u, c::ETextureFormatId_R32u };
+	const ETextureFormatId formats[3] = { ETextureFormatId_R8u, ETextureFormatId_R16u, ETextureFormatId_R32u };
 
-	const c::C8 *specialIndexNames[3] = {
+	const C8 *specialIndexNames[3] = {
 		"OMM special index pair with R8u indices",
 		"OMM special index pair with R16u indices",
 		"OMM special index pair with R32u indices"
 	};
 
-	const c::C8 *micromapArrayNames[3] = {
+	const C8 *micromapArrayNames[3] = {
 		"OMM micromap array with R8u indices",
 		"OMM micromap array with R16u indices",
 		"OMM micromap array with R32u indices"
 	};
 
-	for (c::U8 i = 0; i < 3; ++i) {
-		c::Test_print(t, specialIndexNames[i]);
+	for (U8 i = 0; i < 3; ++i) {
+		Test_print(t, specialIndexNames[i]);
 		TestShaders_ommSpecialIndexWithFormat(t, dev, file, positions, output, emptyList, formats[i]);
 	}
 
-	for (c::U8 i = 0; i < 3; ++i) {
-		c::Test_print(t, micromapArrayNames[i]);
+	for (U8 i = 0; i < 3; ++i) {
+		Test_print(t, micromapArrayNames[i]);
 		TestShaders_ommMicromapArrayWithFormat(t, dev, file, positions, output, emptyList, formats[i]);
 	}
 }
@@ -667,27 +669,27 @@ static void TestShaders_omm(
 //dev crosses BY VALUE because RtDedicatedDevice rebinds it: the swap must not outlive this call.
 
 static void TestShaders_raysWithFile(
-	c::Test *t, gfx::Device dev, const c::C8 *moduleName, const c::C8 *path, c::Bool testApiExtras
+	Test *t, Device dev, const C8 *moduleName, const C8 *path, Bool testApiExtras
 ) {
 
-	c::Test_setModule(t, moduleName);
+	Test_setModule(t, moduleName);
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_RayPipeline)) {
-		c::Test_print(t, "Device lacks raytracing pipelines, skipping ray trace tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_RayPipeline)) {
+		Test_print(t, "Device lacks raytracing pipelines, skipping ray trace tests");
 		return;
 	}
 
 	if (!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping ray trace tests");
+		Test_print(t, "Device has no bindless descriptor table, skipping ray trace tests");
 		return;
 	}
 
 	gfxtest::OwnedSHFile file(dev.alloc());
 
 	if (!gfxtest::loadFile(t, path, file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping ray trace tests");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping ray trace tests");
 		return;
 	}
 
@@ -705,24 +707,24 @@ static void TestShaders_raysWithFile(
 	} layoutGuard;
 
 	gfx::DeviceBuffer positions, output;
-	gfx::Blas blas;
-	gfx::Tlas tlas;
+	Blas blas;
+	Tlas tlas;
 	gfx::Pipeline pipeline;
 	gfx::CommandList commandList, emptyList, refitList, blasRefitList;
 
-	const c::F32 triangle[12] = {
+	const F32 triangle[12] = {
 		0, 0, 0, 1,
 		1, 0, 0, 1,
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = c::Buffer_createRefConst(triangle, sizeof(triangle));
+	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	//CPUBacked because the BLAS refit below rewrites these positions in place and marks them dirty, which is
 	// what a refit reads: the BLAS keeps pointing at this same buffer.
 
 	if(!Test_assert(t, "createPositions", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_CPUBacked,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_CPUBacked,
 		"Ray trace positions", &triData, positions, nullptr, e_rr
 	)))
 		return;
@@ -731,60 +733,60 @@ static void TestShaders_raysWithFile(
 	// of an update to have been built with it.
 	//Our own validation only checks the refit's flags, so leaving it off here fails in the driver instead.
 
-	const c::BLASGeometry blasInfoGeometry = c::BLASGeometry_unindexed(c::ETextureFormatId_RGBA32f, 0, 16, positions.region());
+	const BLASGeometry blasInfoGeometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positions.region());
 
-	const c::BLASCreateInfo blasInfo = c::BLASCreateInfo_single(c::ERTASBuildFlags_AllowUpdate, &blasInfoGeometry
+	const BLASCreateInfo blasInfo = BLASCreateInfo_single(ERTASBuildFlags_AllowUpdate, &blasInfoGeometry
 	);
 
 	if(!Test_assert(t, "createBlas", dev.createBlas(blasInfo, "Ray trace BLAS", blas, e_rr)))
 		return;
 
-	const c::TLASInstance instance = {
+	const TLASInstance instance = {
 		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 		.data = {
 			.instanceId24_mask8 = 0xFFu << 24,
-			.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_Default << 24,
+			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_Default << 24,
 			.blasCpu = blas.handle()
 		}
 	};
 
 	if(!Test_assert(t, "createTlas", dev.createTlas(
-		(c::ERTASBuildFlags) (c::ERTASBuildFlags_DefaultTLAS | c::ERTASBuildFlags_AllowUpdate),
+		(ERTASBuildFlags) (ERTASBuildFlags_DefaultTLAS | ERTASBuildFlags_AllowUpdate),
 		&instance, 1, "Ray trace TLAS", tlas, false, e_rr
 	)))
 		return;
 
 	//The whole point of this TLAS is being reachable from the raygen shader
 
-	Test_assert(t, "tlasHandle", tlas.bindlessHandle() != c::BindlessDescriptor_None);
+	Test_assert(t, "tlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None);
 
 	Test_assert(t, "createOutput", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
-		"Ray trace output", 4 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+		"Ray trace output", 4 * sizeof(U32), output, nullptr, e_rr
 	));
 
 	//Raygen, miss and closest hit in that stage order; the one triangle group points at stage 2
 
-	const c::U32 raygenId = gfxtest::entry(t, dev, file.list, "mainRaygen");
-	const c::U32 missId = gfxtest::entry(t, dev, file.list, "mainMiss");
-	const c::U32 hitId = gfxtest::entry(t, dev, file.list, "mainClosestHit");
+	const U32 raygenId = gfxtest::entry(t, dev, file.list, "mainRaygen");
+	const U32 missId = gfxtest::entry(t, dev, file.list, "mainMiss");
+	const U32 hitId = gfxtest::entry(t, dev, file.list, "mainClosestHit");
 
-	if(!output || raygenId == c::U32_MAX || missId == c::U32_MAX || hitId == c::U32_MAX)
+	if(!output || raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
 
 	TestShaders_raysLayout(t, dev, file.list, raygenId);
 
 	if(!Test_assert(t, "createPipeline", dev.createRaytracingPipeline(
 		file.list, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "Ray trace pipeline", pipeline, {}, 1,
-		c::EPipelineRaytracingFlags_Default, &raysPushLayout, e_rr
+		EPipelineRaytracingFlags_Default, &raysPushLayout, e_rr
 	)))
 		return;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "createEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
@@ -799,26 +801,26 @@ static void TestShaders_raysWithFile(
 
 	{
 		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scopeBlas", (c::Bool) scope);
+		Test_assert(t, "scopeBlas", (Bool) scope);
 		Test_assert(t, "updateBlas", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "scopeBlasEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "scopeTlas", (c::Bool) scope);
+		Test_assert(t, "scopeTlas", (Bool) scope);
 		Test_assert(t, "updateTlas", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "scopeTlasEnd", scope.end(e_rr));
 	}
 
-	const c::Transition traceTransitions[2] = {
-		{ .resource = output.handle(), .stage = c::EPipelineStage_RaygenExt, .isWrite = true },
-		{ .resource = tlas.handle(), .stage = c::EPipelineStage_RaygenExt }
+	const Transition traceTransitions[2] = {
+		{ .resource = output.handle(), .stage = EPipelineStage_RaygenExt, .isWrite = true },
+		{ .resource = tlas.handle(), .stage = EPipelineStage_RaygenExt }
 	};
 
 	{
 		gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
-		Test_assert(t, "scopeTrace", (c::Bool) scope);
+		Test_assert(t, "scopeTrace", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setRaytracingPipeline(pipeline, e_rr));
 		TestShaders_pushRays(t, scope);
 		Test_assert(t, "trace", scope.dispatch1DRays(0, 4, e_rr));
@@ -832,7 +834,7 @@ static void TestShaders_raysWithFile(
 
 	if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-		const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+		const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 		Test_assert(t, "rayResults", values[0] == 1 && values[1] == 1 && !values[2] && !values[3]);
 	}
@@ -848,14 +850,14 @@ static void TestShaders_raysWithFile(
 
 	if (testApiExtras) {
 
-		const c::BindlessDescriptor handleBeforeRefit = tlas.bindlessHandle();
+		const BindlessDescriptor handleBeforeRefit = tlas.bindlessHandle();
 
-		c::TLASInstance moved = instance;
+		TLASInstance moved = instance;
 		moved.transform[2][3] = 1000;                //Translate Z; the transform is row major 3x4
 
-		c::Bool madeRefit = Test_assert(t, "setInstancesMoved", tlas.setInstances(&moved, 1, e_rr));
+		Bool madeRefit = Test_assert(t, "setInstancesMoved", tlas.setInstances(&moved, 1, e_rr));
 
-		madeRefit &= Test_assert(t, "createRefitList", dev.createCommandList(c::KIBI, 16, 8, refitList, true, e_rr));
+		madeRefit &= Test_assert(t, "createRefitList", dev.createCommandList(KIBI, 16, 8, refitList, true, e_rr));
 
 		if (madeRefit) {
 
@@ -868,14 +870,14 @@ static void TestShaders_raysWithFile(
 
 			{
 				gfx::CommandScope scope = refitList.scope({}, 4, {}, e_rr);
-				Test_assert(t, "scopeRefit", (c::Bool) scope);
+				Test_assert(t, "scopeRefit", (Bool) scope);
 				Test_assert(t, "updateTlasRefit", scope.updateTlas(tlas, e_rr));
 				Test_assert(t, "scopeRefitEnd", scope.end(e_rr));
 			}
 
 			{
 				gfx::CommandScope scope = refitList.scopeSpan(traceTransitions, 2, 5, nullptr, 0, e_rr);
-				Test_assert(t, "scopeTraceRefit", (c::Bool) scope);
+				Test_assert(t, "scopeTraceRefit", (Bool) scope);
 				Test_assert(t, "bindPipelineRefit", scope.setRaytracingPipeline(pipeline, e_rr));
 				TestShaders_pushRays(t, scope);
 				Test_assert(t, "traceRefit", scope.dispatch1DRays(0, 4, e_rr));
@@ -887,7 +889,7 @@ static void TestShaders_raysWithFile(
 			if (gfxtest::submitAndWait(t, dev, refitList))
 				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+					const U32 *values = (const U32*) output.data()->cpuData.ptr;
 					Test_assert(t, "rayResultsRefit", !values[0] && !values[1] && !values[2] && !values[3]);
 				}
 
@@ -905,14 +907,14 @@ static void TestShaders_raysWithFile(
 
 				{
 					gfx::CommandScope scope = refitList.scope({}, 4, {}, e_rr);
-					Test_assert(t, "scopeRefitBack", (c::Bool) scope);
+					Test_assert(t, "scopeRefitBack", (Bool) scope);
 					Test_assert(t, "updateTlasRefitBack", scope.updateTlas(tlas, e_rr));
 					Test_assert(t, "scopeRefitBackEnd", scope.end(e_rr));
 				}
 
 				{
 					gfx::CommandScope scope = refitList.scopeSpan(traceTransitions, 2, 5, nullptr, 0, e_rr);
-					Test_assert(t, "scopeTraceRefitBack", (c::Bool) scope);
+					Test_assert(t, "scopeTraceRefitBack", (Bool) scope);
 					Test_assert(t, "bindPipelineRefitBack", scope.setRaytracingPipeline(pipeline, e_rr));
 					TestShaders_pushRays(t, scope);
 					Test_assert(t, "traceRefitBack", scope.dispatch1DRays(0, 4, e_rr));
@@ -924,7 +926,7 @@ static void TestShaders_raysWithFile(
 				if (gfxtest::submitAndWait(t, dev, refitList))
 					if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-						const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+						const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 						Test_assert(
 							t, "rayResultsRefitBack",
@@ -944,15 +946,15 @@ static void TestShaders_raysWithFile(
 		// already reads; the TLAS is refitted straight after because an instance caches the bounds of the BLAS
 		// it points at, so a BLAS that changed leaves every TLAS over it stale.
 
-		c::Bool madeBlasRefit = Test_assert(t, "createBlasRefitList", dev.createCommandList(
-			2 * c::KIBI, 32, 16, blasRefitList, true, e_rr
+		Bool madeBlasRefit = Test_assert(t, "createBlasRefitList", dev.createCommandList(
+			2 * KIBI, 32, 16, blasRefitList, true, e_rr
 		));
 
 		if (madeBlasRefit) {
 
-			c::F32 *positionData2 = (c::F32*) positions.data()->cpuData.ptrNonConst;
+			F32 *positionData2 = (F32*) positions.data()->cpuData.ptrNonConst;
 
-			for(c::U64 i = 0; i < 3; ++i)
+			for(U64 i = 0; i < 3; ++i)
 				positionData2[i * 4 + 2] = 1000;                //Z of every vertex, the stride is 4 floats
 
 			madeBlasRefit = Test_assert(t, "markPositionsDirty", positions.markDirty(0, sizeof(triangle), e_rr));
@@ -970,21 +972,21 @@ static void TestShaders_raysWithFile(
 
 			{
 				gfx::CommandScope scope = blasRefitList.scope({}, 6, {}, e_rr);
-				Test_assert(t, "scopeBlasRefit", (c::Bool) scope);
+				Test_assert(t, "scopeBlasRefit", (Bool) scope);
 				Test_assert(t, "updateBlasRefit", scope.updateBlas(blas, e_rr));
 				Test_assert(t, "scopeBlasRefitEnd", scope.end(e_rr));
 			}
 
 			{
 				gfx::CommandScope scope = blasRefitList.scope({}, 7, {}, e_rr);
-				Test_assert(t, "scopeTlasAfterBlas", (c::Bool) scope);
+				Test_assert(t, "scopeTlasAfterBlas", (Bool) scope);
 				Test_assert(t, "updateTlasAfterBlas", scope.updateTlas(tlas, e_rr));
 				Test_assert(t, "scopeTlasAfterBlasEnd", scope.end(e_rr));
 			}
 
 			{
 				gfx::CommandScope scope = blasRefitList.scopeSpan(traceTransitions, 2, 8, nullptr, 0, e_rr);
-				Test_assert(t, "scopeTraceBlasRefit", (c::Bool) scope);
+				Test_assert(t, "scopeTraceBlasRefit", (Bool) scope);
 				Test_assert(t, "bindPipelineBlasRefit", scope.setRaytracingPipeline(pipeline, e_rr));
 				TestShaders_pushRays(t, scope);
 				Test_assert(t, "traceBlasRefit", scope.dispatch1DRays(0, 4, e_rr));
@@ -996,16 +998,16 @@ static void TestShaders_raysWithFile(
 			if (gfxtest::submitAndWait(t, dev, blasRefitList))
 				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+					const U32 *values = (const U32*) output.data()->cpuData.ptr;
 					Test_assert(t, "rayResultsBlasRefit", !values[0] && !values[1] && !values[2] && !values[3]);
 				}
 		}
 	}
 }
 
-extern "C" void Test_graphicsShaderRays(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderRays(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 
 	TestShaders_raysWithFile(t, dev, "Shaders/rays", "//OxC3_gtest/test_shaders/test_rays.oiSH", true);
 
@@ -1018,13 +1020,13 @@ extern "C" void Test_graphicsShaderRays(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//An experimental claim is skipped: on Vulkan the NV device extension can't accept the EXT SPIR-V the
 	// shader stack emits, and on D3D12 the SM6.9 the shaders need is preview only.
 
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
-	if(!(caps.flags.features & c::EGraphicsFeatures_RayReorder))
+	if(!(caps.flags.features & EGraphicsFeatures_RayReorder))
 		return;
 
-	if (caps.experimentalFeatures & c::EGraphicsFeatures_RayReorder) {
-		c::Test_print(t, "RayReorder claimed but experimental on this backend, skipping SER trace test");
+	if (caps.experimentalFeatures & EGraphicsFeatures_RayReorder) {
+		Test_print(t, "RayReorder claimed but experimental on this backend, skipping SER trace test");
 		return;
 	}
 

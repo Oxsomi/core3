@@ -53,9 +53,11 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
 
 typedef struct TestStreamElem {
-	c::U32 a, b, c, d;
+	U32 a, b, c, d;
 } TestStreamElem;
 
 //The device objects the legs below share. They are built once because a pipeline, a heap and a descriptor
@@ -66,14 +68,14 @@ typedef struct TestStreamElem {
 // submit whose only job is to carry a flush.
 
 typedef struct StreamFixture {
-	gfx::Device &dev;
+	Device &dev;
 	gfx::DescriptorHeap &heap;
 	gfx::DescriptorTable &table;
 	gfx::Pipeline &pipeline;
 	gfx::DeviceBuffer &output;
 	gfx::CommandList &commandList;
 	gfx::CommandList &emptyList;
-	const c::RefPtrType &streamType;
+	const RefPtrType &streamType;
 } StreamFixture;
 
 //The TAIL of a stream sourced buffer, uploaded and read back through the shader. A buffer past a quarter of
@@ -85,19 +87,19 @@ typedef struct StreamFixture {
 //a file stream's is the kernel writing into the destination, and that destination is memory the graphics API
 // handed out and mapped, so neither stands in for the other.
 static void Test_streamedTail(
-	c::Test *t, const StreamFixture &fx, c::StreamRef *stream, c::U64 bigLen,
-	const c::C8 *name, const c::C8 *resultName
+	Test *t, const StreamFixture &fx, StreamRef *stream, U64 bigLen,
+	const C8 *name, const C8 *resultName
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	const c::U64 count = bigLen / sizeof(TestStreamElem);
-	const c::U64 tailAt = bigLen - 64 * sizeof(TestStreamElem);
+	const U64 count = bigLen / sizeof(TestStreamElem);
+	const U64 tailAt = bigLen - 64 * sizeof(TestStreamElem);
 
 	gfx::DeviceBuffer bigBuf;
 
 	if(!Test_assert(t, name, fx.dev.createBufferStream(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 		name, stream, bigLen, bigBuf, false, nullptr, e_rr
 	)))
 		return;
@@ -106,25 +108,25 @@ static void Test_streamedTail(
 	//maintainRef, because the buffer is scoped to this call while the TABLE outlives it: a descriptor set
 	// without one is a weak pointer the next set has to read to release, and this buffer would be gone by then.
 
-	const c::Descriptor tailDesc = c::Descriptor_buffer(bigBuf.handle(), tailAt, bigLen, NULL, 0);
+	const Descriptor tailDesc = Descriptor_buffer(bigBuf.handle(), tailAt, bigLen, NULL, 0);
 
 	if(!Test_assert(t, "setBigInput", fx.table.setByName("input", tailDesc, 0, true, e_rr)))
 		return;
 
 	gfx::CommandList bigList;
 
-	if(!Test_assert(t, "bigList", fx.dev.createCommandList(2 * c::KIBI, 32, 16, bigList, true, e_rr)))
+	if(!Test_assert(t, "bigList", fx.dev.createCommandList(2 * KIBI, 32, 16, bigList, true, e_rr)))
 		return;
 
 	Test_assert(t, "bigBegin", bigList.begin(true, e_rr));
 
 	{
 		gfx::CommandScope scope = bigList.scope({
-			{ .resource = bigBuf.handle(), .stage = c::EPipelineStage_Compute },
-			{ .resource = fx.output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+			{ .resource = bigBuf.handle(), .stage = EPipelineStage_Compute },
+			{ .resource = fx.output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 		}, 1, {}, e_rr);
 
-		Test_assert(t, "bigScope", (c::Bool) scope);
+		Test_assert(t, "bigScope", (Bool) scope);
 		Test_assert(t, "bigHeap", scope.bindDescriptorHeap(fx.heap, e_rr));
 		Test_assert(t, "bigTable", scope.bindDescriptorTable(fx.table, e_rr));
 		Test_assert(t, "bigPipeline", scope.setComputePipeline(fx.pipeline, e_rr));
@@ -138,12 +140,12 @@ static void Test_streamedTail(
 		return;
 
 	const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
-	const c::U64 base = count - 64;
+	const U64 base = count - 64;
 
-	c::Bool tailMatch = true;
+	Bool tailMatch = true;
 
-	for(c::U32 i = 0; i < 64; ++i) {
-		const c::U32 e = (c::U32) (base + i);
+	for(U32 i = 0; i < 64; ++i) {
+		const U32 e = (U32) (base + i);
 		tailMatch &= v[i].a == e * 2 && v[i].b == e * 7 + 100;
 	}
 
@@ -151,7 +153,7 @@ static void Test_streamedTail(
 }
 
 //A stream source the flag cannot honor, refused at create rather than accepted and quietly ignored.
-static void Test_streamRefusals(c::Test *t, gfx::Device &dev, c::StreamRef *source, c::U64 elemsSize) {
+static void Test_streamRefusals(Test *t, Device &dev, StreamRef *source, U64 elemsSize) {
 
 	//Refusals first, because both of them are the reason the flag exists rather than being a silent fallback.
 
@@ -159,34 +161,34 @@ static void Test_streamRefusals(c::Test *t, gfx::Device &dev, c::StreamRef *sour
 		gfx::DeviceBuffer refused;
 
 		Test_assert(t, "cpuBackedRefused", !dev.createBufferStream(
-			c::EDeviceBufferUsage_None,
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderRead | c::EGraphicsResourceFlag_CPUBacked),
-			"Stream CPUBacked", (c::StreamRef*) source, elemsSize, refused, false, nullptr, nullptr
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+			"Stream CPUBacked", (StreamRef*) source, elemsSize, refused, false, nullptr, nullptr
 		));
 
 		Test_assert(t, "zeroSizeRefused", !dev.createBufferStream(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
-			"Stream empty", (c::StreamRef*) source, 0, refused, false, nullptr, nullptr
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
+			"Stream empty", (StreamRef*) source, 0, refused, false, nullptr, nullptr
 		));
 
 		Test_assert(t, "nullStreamRefused", !dev.createBufferStream(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 			"Stream null", nullptr, elemsSize, refused, false, nullptr, nullptr
 		));
 	}
 }
 
 //The whole point: the bytes reach the GPU and come back transformed.
-static void Test_streamUpload(c::Test *t, const StreamFixture &fx) {
+static void Test_streamUpload(Test *t, const StreamFixture &fx) {
 
 	if (gfxtest::submitAndWait(t, fx.dev, fx.commandList))
 		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &=
 					values[i].a == i * 2 &&
 					values[i].b == i * 7 + 100 &&
@@ -202,20 +204,20 @@ static void Test_streamUpload(c::Test *t, const StreamFixture &fx) {
 
 //Only the marked range is refreshed, out of a source that was rewritten in place.
 static void Test_streamPartialUpdate(
-	c::Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, TestStreamElem *elems, c::U64 elemsSize
+	Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, TestStreamElem *elems, U64 elemsSize
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//A PARTIAL update, which is the reason the read is positional at all. The stream's bytes are rewritten in
 	//place and only the SECOND half is marked dirty, so the first half must keep the values it already has and
 	// the second must take the new ones. A flush that read from offset zero for every range would refresh the
 	// first half instead, which is exactly the failure this catches.
 
-	for(c::U32 i = 32; i < 64; ++i)
+	for(U32 i = 32; i < 64; ++i)
 		elems[i] = { .a = i + 1000, .b = i * 7, .c = i * 3, .d = i * 11 };
 
-	if(!Test_assert(t, "markSecondHalf", c::DeviceBufferRef_markDirty(
+	if(!Test_assert(t, "markSecondHalf", DeviceBufferRef_markDirty(
 		input.handle(), elemsSize / 2, elemsSize / 2, e_rr
 	)))
 		return;
@@ -225,12 +227,12 @@ static void Test_streamPartialUpdate(
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
-			c::Bool lowUnchanged = true, highUpdated = true;
+			Bool lowUnchanged = true, highUpdated = true;
 
-			for(c::U32 i = 0; i < 32; ++i)
+			for(U32 i = 0; i < 32; ++i)
 				lowUnchanged &= values[i].a == i * 2;
 
-			for(c::U32 i = 32; i < 64; ++i)
+			for(U32 i = 32; i < 64; ++i)
 				highUpdated &= values[i].a == (i + 1000) * 2;
 
 			Test_assert(t, "partialKeptTheRest", lowUnchanged);
@@ -239,9 +241,9 @@ static void Test_streamPartialUpdate(
 }
 
 //The same partial update with no source at all, straight into memory the device keeps mapped.
-static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsSize) {
+static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//The OTHER source a partial update can have: none at all. CPUAllocatedBit puts the resource in host visible
 	//memory that stays mapped, so the caller writes into it directly and markDirty only has to record the range
@@ -250,8 +252,8 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 	gfx::DeviceBuffer mapped;
 
 	if(!Test_assert(t, "mappedCreate", fx.dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderRead | c::EGraphicsResourceFlag_CPUAllocatedBit),
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUAllocatedBit),
 		"Mapped input", elemsSize, mapped, nullptr, e_rr
 	)))
 		return;
@@ -259,22 +261,22 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 	c::DeviceBuffer *mappedPtr = mapped.data();
 
 	if(!mappedPtr->resource.mappedMemoryExt) {
-		c::Test_print(t, "Device gave no mapped pointer for a host visible buffer, skipping the mapped leg");
+		Test_print(t, "Device gave no mapped pointer for a host visible buffer, skipping the mapped leg");
 		return;
 	}
 
 	//No cpuData and no stream, so nothing but this write can put the values there.
 
-	Test_assert(t, "mappedHasNoHostCopy", !c::Buffer_length(mappedPtr->cpuData) && !mappedPtr->cpuStream);
+	Test_assert(t, "mappedHasNoHostCopy", !Buffer_length(mappedPtr->cpuData) && !mappedPtr->cpuStream);
 
 	TestStreamElem *live = (TestStreamElem*) mappedPtr->resource.mappedMemoryExt;
 
-	for(c::U32 i = 0; i < 64; ++i)
+	for(U32 i = 0; i < 64; ++i)
 		live[i] = { .a = i + 7, .b = i, .c = i, .d = i };
 
-	Test_assert(t, "markMapped", c::DeviceBufferRef_markDirty(mapped.handle(), 0, 0, e_rr));
+	Test_assert(t, "markMapped", DeviceBufferRef_markDirty(mapped.handle(), 0, 0, e_rr));
 
-	const c::Descriptor mappedDesc = c::Descriptor_buffer(mapped.handle(), 0, 0, NULL, 0);
+	const Descriptor mappedDesc = Descriptor_buffer(mapped.handle(), 0, 0, NULL, 0);
 
 	//maintainRef for the same reason the tail leg needs it: this buffer goes out of scope while the table is
 	// still holding its descriptor.
@@ -283,7 +285,7 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 
 	gfx::CommandList mappedList;
 
-	if(!Test_assert(t, "mappedListCreate", fx.dev.createCommandList(2 * c::KIBI, 32, 16, mappedList, true, e_rr)))
+	if(!Test_assert(t, "mappedListCreate", fx.dev.createCommandList(2 * KIBI, 32, 16, mappedList, true, e_rr)))
 		return;
 
 	Test_assert(t, "mappedBegin", mappedList.begin(true, e_rr));
@@ -291,13 +293,13 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 	{
 		gfx::CommandScope scope = mappedList.scope(
 			{
-				{ .resource = mapped.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = fx.output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = mapped.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = fx.output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "mappedScope", (c::Bool) scope);
+		Test_assert(t, "mappedScope", (Bool) scope);
 		Test_assert(t, "mappedBindHeap", scope.bindDescriptorHeap(fx.heap, e_rr));
 		Test_assert(t, "mappedBindTable", scope.bindDescriptorTable(fx.table, e_rr));
 		Test_assert(t, "mappedBindPipeline", scope.setComputePipeline(fx.pipeline, e_rr));
@@ -312,9 +314,9 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i].a == (i + 7) * 2 && values[i].b == i + 100;
 
 			Test_assert(t, "mappedUploadResults", allMatch);
@@ -324,9 +326,9 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 
 //Past a quarter of the device's staging buffer the flush allocates its own, a branch nothing above
 //reaches.
-static void Test_streamDedicatedStaging(c::Test *t, const StreamFixture &fx) {
+static void Test_streamDedicatedStaging(Test *t, const StreamFixture &fx) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//---- A stream backed buffer big enough to take the DEDICATED staging path, which is a different branch
 	//from the one every test above exercises: past a quarter of the device's staging buffer the flush
@@ -336,49 +338,49 @@ static void Test_streamDedicatedStaging(c::Test *t, const StreamFixture &fx) {
 	// or a texture actually arrives in and its read reaches the destination by a different route.
 
 	{
-		c::GraphicsDeviceRef *dr = fx.dev.handle();
-		c::GraphicsDevice *dp = RefPtr_data(dr, c::GraphicsDevice);
-		const c::U64 threshold = RefPtr_data(dp->staging, c::DeviceBuffer)->resource.size / 4;
-		const c::U64 bigLen = (threshold * 2 + sizeof(TestStreamElem) - 1) /
+		GraphicsDeviceRef *dr = fx.dev.handle();
+		GraphicsDevice *dp = RefPtr_data(dr, GraphicsDevice);
+		const U64 threshold = RefPtr_data(dp->staging, c::DeviceBuffer)->resource.size / 4;
+		const U64 bigLen = (threshold * 2 + sizeof(TestStreamElem) - 1) /
 			sizeof(TestStreamElem) * sizeof(TestStreamElem);
 
-		const c::U64 count = bigLen / sizeof(TestStreamElem);
+		const U64 count = bigLen / sizeof(TestStreamElem);
 
-		c::Buffer backing = c::Buffer_createNull();
+		c::Buffer backing = Buffer_createNull();
 
-		if(Test_assert(t, "bigBacking", c::Buffer_createEmptyBytes(bigLen, fx.dev.alloc(), &backing, e_rr))) {
+		if(Test_assert(t, "bigBacking", Buffer_createEmptyBytes(bigLen, fx.dev.alloc(), &backing, e_rr))) {
 
 			TestStreamElem *src = (TestStreamElem*) backing.ptrNonConst;
 
-			for(c::U64 i = 0; i < count; ++i)
-				src[i] = { .a = (c::U32) i, .b = (c::U32) (i * 7), .c = (c::U32) (i * 3), .d = (c::U32) (i * 11) };
+			for(U64 i = 0; i < count; ++i)
+				src[i] = { .a = (U32) i, .b = (U32) (i * 7), .c = (U32) (i * 3), .d = (U32) (i * 11) };
 
-			c::MemoryStreamRef *bigStream = nullptr;
+			MemoryStreamRef *bigStream = nullptr;
 
-			if(Test_assert(t, "bigStream", c::MemoryStream_createFromBufferRegion(
-				c::Buffer_createRefConst(backing.ptr, bigLen), 0, bigLen,
-				c::EMemoryStreamFlags_None, &fx.streamType, &bigStream, e_rr
+			if(Test_assert(t, "bigStream", MemoryStream_createFromBufferRegion(
+				Buffer_createRefConst(backing.ptr, bigLen), 0, bigLen,
+				EMemoryStreamFlags_None, &fx.streamType, &bigStream, e_rr
 			))) {
 
-				Test_streamedTail(t, fx, (c::StreamRef*) bigStream, bigLen, "Big stream", "bigTailUploaded");
+				Test_streamedTail(t, fx, (StreamRef*) bigStream, bigLen, "Big stream", "bigTailUploaded");
 
-				c::RefPtr_dec((c::RefPtr**) &bigStream);
+				RefPtr_dec((c::RefPtr**) &bigStream);
 			}
 
-			const c::RefPtrType fileHandleType = c::FileHandle_makeType(fx.dev.alloc());
-			const c::RefPtrType fileStreamType = c::FileStream_makeType(fx.dev.alloc());
-			const c::CharString bigPath = c::CharString_createRefCStrConst("graphics_test_big_stream.bin");
+			const RefPtrType fileHandleType = FileHandle_makeType(fx.dev.alloc());
+			const RefPtrType fileStreamType = FileStream_makeType(fx.dev.alloc());
+			const CharString bigPath = CharString_createRefCStrConst("graphics_test_big_stream.bin");
 
-			c::File_remove(&bigPath, 1 * c::SECOND, fx.dev.alloc(), NULL);
+			File_remove(&bigPath, 1 * SECOND, fx.dev.alloc(), NULL);
 
-			if(Test_assert(t, "bigFileWrite", c::File_write(
-				&backing, &bigPath, 0, 0, 1 * c::SECOND, true, &fileHandleType, e_rr
+			if(Test_assert(t, "bigFileWrite", File_write(
+				&backing, &bigPath, 0, 0, 1 * SECOND, true, &fileHandleType, e_rr
 			))) {
 
-				c::StreamRef *fileStream = nullptr;
+				StreamRef *fileStream = nullptr;
 
-				if(Test_assert(t, "bigFileStream", c::File_openStream(
-					&bigPath, 1 * c::SECOND, c::EFileOpenType_Read, false,
+				if(Test_assert(t, "bigFileStream", File_openStream(
+					&bigPath, 1 * SECOND, EFileOpenType_Read, false,
 					&fileHandleType, &fileStreamType, &fileStream, e_rr
 				))) {
 
@@ -388,48 +390,48 @@ static void Test_streamDedicatedStaging(c::Test *t, const StreamFixture &fx) {
 					// than assumed, and its cost is read off readPieces for the same reason.
 
 					Test_assert(t, "fileDeclaresConcurrent", !!(
-						RefPtr_data(fileStream, c::OxStream)->streamType & c::EStreamType_ConcurrentRead
+						RefPtr_data(fileStream, OxStream)->streamType & EStreamType_ConcurrentRead
 					));
 
-					Test_assert(t, "fileReadCostIsFile", RefPtr_data(fileStream, c::OxStream)->readCost ==
-						(c::U16) c::EStreamReadCost_File
+					Test_assert(t, "fileReadCostIsFile", RefPtr_data(fileStream, OxStream)->readCost ==
+						(U16) EStreamReadCost_File
 					);
 
 					Test_streamedTail(t, fx, fileStream, bigLen, "Big file stream", "bigFileTailUploaded");
 
-					c::RefPtr_dec((c::RefPtr**) &fileStream);
+					RefPtr_dec((c::RefPtr**) &fileStream);
 				}
 
 				//A WRITABLE handle over the same file declares nothing: its size moves under a reader, and
 				// the write path updates that size without synchronizing against one.
 
-				c::StreamRef *rw = nullptr;
+				StreamRef *rw = nullptr;
 
-				if(Test_assert(t, "bigFileWritable", c::File_openStream(
-					&bigPath, 1 * c::SECOND, c::EFileOpenType_ReadWrite, false,
+				if(Test_assert(t, "bigFileWritable", File_openStream(
+					&bigPath, 1 * SECOND, EFileOpenType_ReadWrite, false,
 					&fileHandleType, &fileStreamType, &rw, e_rr
 				))) {
 
 					Test_assert(t, "writableDeclaresNoConcurrent", !(
-						RefPtr_data(rw, c::OxStream)->streamType & c::EStreamType_ConcurrentRead
+						RefPtr_data(rw, OxStream)->streamType & EStreamType_ConcurrentRead
 					));
 
-					c::RefPtr_dec((c::RefPtr**) &rw);
+					RefPtr_dec((c::RefPtr**) &rw);
 				}
 
-				c::File_remove(&bigPath, 1 * c::SECOND, fx.dev.alloc(), NULL);
+				File_remove(&bigPath, 1 * SECOND, fx.dev.alloc(), NULL);
 			}
 
-			c::Buffer_free(&backing, fx.dev.alloc());
+			Buffer_free(&backing, fx.dev.alloc());
 		}
 	}
 
 }
 
 //A source whose length does not land on a word, which is what most files are.
-static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 elemsSize) {
+static void Test_streamOddLength(Test *t, const StreamFixture &fx, U64 elemsSize) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//---- A source whose length does not land on a word, which is what most files are. A raw buffer is WORD
 	//addressed, so the resource is rounded up to one and the stream simply ends inside that padding.
@@ -442,30 +444,30 @@ static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 ele
 	{
 		TestStreamElem oddSrc[65];
 
-		for(c::U32 i = 0; i < 65; ++i)
+		for(U32 i = 0; i < 65; ++i)
 			oddSrc[i] = { .a = i, .b = i * 7, .c = i * 3, .d = i * 11 };
 
-		const c::U64 oddLen = elemsSize + 3;        //Three bytes into the 65th element
+		const U64 oddLen = elemsSize + 3;        //Three bytes into the 65th element
 
 		//A device without the runtime's bindless table cannot expose a buffer in one, so there the leg reads the
 		// buffer plainly and has no handle to check.
 
-		const c::Bool hasBindless = fx.dev.hasBindlessTable();
+		const Bool hasBindless = fx.dev.hasBindlessTable();
 
-		const c::EGraphicsResourceFlag oddFlags =
-			hasBindless ? c::EGraphicsResourceFlag_ShaderReadBindless : c::EGraphicsResourceFlag_ShaderRead;
+		const EGraphicsResourceFlag oddFlags =
+			hasBindless ? EGraphicsResourceFlag_ShaderReadBindless : EGraphicsResourceFlag_ShaderRead;
 
-		c::MemoryStreamRef *oddStream = nullptr;
+		MemoryStreamRef *oddStream = nullptr;
 		gfx::DeviceBuffer oddBuf;
 
-		if(Test_assert(t, "oddStream", c::MemoryStream_createFromBufferRegion(
-			c::Buffer_createRefConst(oddSrc, oddLen), 0, oddLen,
-			c::EMemoryStreamFlags_None, &fx.streamType, &oddStream, e_rr
+		if(Test_assert(t, "oddStream", MemoryStream_createFromBufferRegion(
+			Buffer_createRefConst(oddSrc, oddLen), 0, oddLen,
+			EMemoryStreamFlags_None, &fx.streamType, &oddStream, e_rr
 		))) {
 
 			if(Test_assert(t, "oddBuffer", fx.dev.createBufferStream(
-				c::EDeviceBufferUsage_None, oddFlags,
-				"Odd stream", (c::StreamRef*) oddStream, oddLen, oddBuf, false, nullptr, e_rr
+				EDeviceBufferUsage_None, oddFlags,
+				"Odd stream", (StreamRef*) oddStream, oddLen, oddBuf, false, nullptr, e_rr
 			))) {
 
 				if(hasBindless)
@@ -477,7 +479,7 @@ static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 ele
 
 				Test_assert(t, "oddSizeIsExact", oddBuf.data()->resource.size == oddLen);
 
-				const c::Descriptor oddDesc = c::Descriptor_buffer(oddBuf.handle(), 0, elemsSize, NULL, 0);
+				const Descriptor oddDesc = Descriptor_buffer(oddBuf.handle(), 0, elemsSize, NULL, 0);
 
 				//maintainRef for the same reason the tail leg needs it: this buffer goes out of scope while
 				// the fx.table is still holding its descriptor.
@@ -488,9 +490,9 @@ static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 ele
 
 							const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
-							c::Bool allMatch = true;
+							Bool allMatch = true;
 
-							for(c::U32 i = 0; i < 64; ++i)
+							for(U32 i = 0; i < 64; ++i)
 								allMatch &=
 									v[i].a == i * 2 &&
 									v[i].b == i * 7 + 100 &&
@@ -501,32 +503,32 @@ static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 ele
 						}
 			}
 
-			c::RefPtr_dec((c::RefPtr**) &oddStream);
+			RefPtr_dec((c::RefPtr**) &oddStream);
 		}
 	}
 
 }
 
 //A buffer that was never told to keep its source must not still be holding one.
-static void Test_streamSourceReleased(c::Test *t, const StreamFixture &fx, const TestStreamElem *elems, c::U64 elemsSize) {
+static void Test_streamSourceReleased(Test *t, const StreamFixture &fx, const TestStreamElem *elems, U64 elemsSize) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//---- The DEFAULT, which is to let the source go once the upload has consumed it. Holding a stream holds
 	//a file descriptor or a cipher context, so a buffer that was never told to keep one must not.
 
 	{
-		c::MemoryStreamRef *once = nullptr;
+		MemoryStreamRef *once = nullptr;
 		gfx::DeviceBuffer oneShot;
 
-		if(Test_assert(t, "oneShotStream", c::MemoryStream_createFromBufferRegion(
-			c::Buffer_createRefConst(elems, elemsSize), 0, elemsSize,
-			c::EMemoryStreamFlags_None, &fx.streamType, &once, e_rr
+		if(Test_assert(t, "oneShotStream", MemoryStream_createFromBufferRegion(
+			Buffer_createRefConst(elems, elemsSize), 0, elemsSize,
+			EMemoryStreamFlags_None, &fx.streamType, &once, e_rr
 		))) {
 
 			if(Test_assert(t, "oneShotCreate", fx.dev.createBufferStream(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
-				"One shot", (c::StreamRef*) once, elemsSize, oneShot, false, nullptr, e_rr
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
+				"One shot", (StreamRef*) once, elemsSize, oneShot, false, nullptr, e_rr
 			))) {
 
 				//Still held before the upload runs, since that is what it will read from.
@@ -540,25 +542,25 @@ static void Test_streamSourceReleased(c::Test *t, const StreamFixture &fx, const
 					//And with no source left, a range is refused again, the same way it is for a buffer
 					// whose cpuData was freed. Nothing special says so; it falls out of the same check.
 
-					c::Error ignored = c::Error_none();
+					Error ignored = Error_none();
 
-					Test_assert(t, "rangeRefusedWithoutSource", !c::DeviceBufferRef_markDirty(
+					Test_assert(t, "rangeRefusedWithoutSource", !DeviceBufferRef_markDirty(
 						oneShot.handle(), 0, 64, &ignored
 					));
 				}
 			}
 
-			c::RefPtr_dec((c::RefPtr**) &once);
+			RefPtr_dec((c::RefPtr**) &once);
 		}
 	}
 }
 
 typedef struct PullResult {
-	c::U32 fired;
-	c::Bool ok;
+	U32 fired;
+	Bool ok;
 } PullResult;
 
-static void Test_streamPullDone(void *resource, c::Bool ok, void *context) {
+static void Test_streamPullDone(void *resource, Bool ok, void *context) {
 	(void) resource;
 	PullResult *r = (PullResult*) context;
 	++r->fired;
@@ -569,20 +571,20 @@ static void Test_streamPullDone(void *resource, c::Bool ok, void *context) {
 //copy the size of the resource is the reason the entry point exists.
 
 static void Test_streamPullRegion(
-	c::Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, const TestStreamElem *elems, c::U64 elemsSize
+	Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, const TestStreamElem *elems, U64 elemsSize
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	gfx::DeviceBuffer sink;
 
 	if(!Test_assert(t, "sinkCreate", fx.dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderWrite,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite,
 		"Pull sink", elemsSize, sink, nullptr, e_rr
 	)))
 		return;
 
-	Test_assert(t, "sinkHasNoHostCopy", !c::Buffer_length(sink.data()->cpuData));
+	Test_assert(t, "sinkHasNoHostCopy", !Buffer_length(sink.data()->cpuData));
 
 	//The shader reads whatever the table's input slot holds, so this leg names its own input instead of taking
 	// the one an earlier leg left behind.
@@ -590,21 +592,21 @@ static void Test_streamPullRegion(
 	//Its contents are the source it was filled from, which the partial update rewrote in place, so the
 	// expected values below come from that source rather than from the original pattern.
 
-	const c::Descriptor inputDesc = c::Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
+	const Descriptor inputDesc = Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
 
 	if(!Test_assert(t, "setPullInput", fx.table.setByName("input", inputDesc, 0, false, e_rr)))
 		return;
 
 	//maintainRef: the sink is scoped to this call while the table outlives it.
 
-	const c::Descriptor sinkDesc = c::Descriptor_buffer(sink.handle(), 0, 0, NULL, 0);
+	const Descriptor sinkDesc = Descriptor_buffer(sink.handle(), 0, 0, NULL, 0);
 
 	if(!Test_assert(t, "setSinkOutput", fx.table.setByName("output", sinkDesc, 0, true, e_rr)))
 		return;
 
 	gfx::CommandList list;
 
-	if(!Test_assert(t, "sinkListCreate", fx.dev.createCommandList(2 * c::KIBI, 32, 16, list, true, e_rr)))
+	if(!Test_assert(t, "sinkListCreate", fx.dev.createCommandList(2 * KIBI, 32, 16, list, true, e_rr)))
 		return;
 
 	Test_assert(t, "sinkBegin", list.begin(true, e_rr));
@@ -612,13 +614,13 @@ static void Test_streamPullRegion(
 	{
 		gfx::CommandScope scope = list.scope(
 			{
-				{ .resource = input.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = sink.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = input.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = sink.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "sinkScope", (c::Bool) scope);
+		Test_assert(t, "sinkScope", (Bool) scope);
 		Test_assert(t, "sinkBindHeap", scope.bindDescriptorHeap(fx.heap, e_rr));
 		Test_assert(t, "sinkBindTable", scope.bindDescriptorTable(fx.table, e_rr));
 		Test_assert(t, "sinkBindPipeline", scope.setComputePipeline(fx.pipeline, e_rr));
@@ -631,16 +633,16 @@ static void Test_streamPullRegion(
 	if(!Test_assert(t, "sinkSubmit", gfxtest::submitAndWait(t, fx.dev, list)))
 		return;
 
-	c::MemoryStreamRef *dst = nullptr;
+	MemoryStreamRef *dst = nullptr;
 
-	if(Test_assert(t, "pullStream", c::MemoryStream_create(
-		elemsSize, c::EMemoryStreamFlags_IsWritable, &fx.streamType, &dst, e_rr
+	if(Test_assert(t, "pullStream", MemoryStream_create(
+		elemsSize, EMemoryStreamFlags_IsWritable, &fx.streamType, &dst, e_rr
 	))) {
 
 		PullResult res = {};
 
-		Test_assert(t, "pullQueued", c::DeviceBufferRef_pullRegionStream(
-			sink.handle(), 0, elemsSize, (c::StreamRef*) dst, 0, Test_streamPullDone, &res, e_rr
+		Test_assert(t, "pullQueued", DeviceBufferRef_pullRegionStream(
+			sink.handle(), 0, elemsSize, (StreamRef*) dst, 0, Test_streamPullDone, &res, e_rr
 		));
 
 		//The copy is recorded after the next submit's lists and completes once that frame finished
@@ -652,21 +654,21 @@ static void Test_streamPullRegion(
 		//What the shader wrote, read back out of the stream rather than out of a cpuData that never existed
 
 		TestStreamElem got[64];
-		c::OxStream *str = RefPtr_data((c::StreamRef*) dst, c::OxStream);
+		OxStream *str = RefPtr_data((StreamRef*) dst, OxStream);
 
-		if(Test_assert(t, "pullStreamRead", c::Stream_read(
-			str, 0, sizeof(got), c::Buffer_createRef(got, sizeof(got)), fx.dev.alloc(), e_rr
+		if(Test_assert(t, "pullStreamRead", Stream_read(
+			str, 0, sizeof(got), Buffer_createRef(got, sizeof(got)), fx.dev.alloc(), e_rr
 		))) {
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= got[i].a == elems[i].a * 2 && got[i].b == elems[i].b + 100;
 
 			Test_assert(t, "pullStreamContents", allMatch);
 		}
 
-		c::RefPtr_dec((c::RefPtr**) &dst);
+		RefPtr_dec((c::RefPtr**) &dst);
 	}
 
 	//The submits put the sink in flight, so it is handed back before this frame's stack goes
@@ -675,52 +677,52 @@ static void Test_streamPullRegion(
 }
 
 //What decides a split, asserted as a rule rather than inferred from a timing.
-static void Test_streamFanOutPolicy(c::Test *t, const StreamFixture &fx) {
+static void Test_streamFanOutPolicy(Test *t, const StreamFixture &fx) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//---- The fan out POLICY, asserted as a rule rather than inferred from a timing.
 
-	c::JobQueue queue = {};
+	JobQueue queue = {};
 
-	if(!Test_assert(t, "jobQueue", c::JobQueue_create(4, fx.dev.alloc(), &queue, e_rr)))
+	if(!Test_assert(t, "jobQueue", JobQueue_create(4, fx.dev.alloc(), &queue, e_rr)))
 		return;
 
 	//A range big enough to be worth splitting, out of two streams that differ only in whether they declare
 	//concurrent reads: a plain memory stream does, a RESIZABLE one cannot, since a reserve can move the buffer
 	// out from under a reader.
 
-	const c::U64 big = 8 * c::MIBI;
+	const U64 big = 8 * MIBI;
 
-	c::MemoryStreamRef *shared = nullptr, *resizable = nullptr;
+	MemoryStreamRef *shared = nullptr, *resizable = nullptr;
 
-	c::Bool madeStreams =
-		Test_assert(t, "sharedStream", c::MemoryStream_create(
-			big, c::EMemoryStreamFlags_None, &fx.streamType, &shared, e_rr
+	Bool madeStreams =
+		Test_assert(t, "sharedStream", MemoryStream_create(
+			big, EMemoryStreamFlags_None, &fx.streamType, &shared, e_rr
 		)) &&
-		Test_assert(t, "resizableStream", c::MemoryStream_create(
-			big, c::EMemoryStreamFlags_IsResizable, &fx.streamType, &resizable, e_rr
+		Test_assert(t, "resizableStream", MemoryStream_create(
+			big, EMemoryStreamFlags_IsResizable, &fx.streamType, &resizable, e_rr
 		));
 
 	if(madeStreams) {
 
-		c::StreamRef *sharedRef = (c::StreamRef*) shared, *resizableRef = (c::StreamRef*) resizable;
+		StreamRef *sharedRef = (StreamRef*) shared, *resizableRef = (StreamRef*) resizable;
 
-		const c::OxStream *sharedStr = RefPtr_data(sharedRef, c::OxStream);
-		const c::OxStream *resizableStr = RefPtr_data(resizableRef, c::OxStream);
+		const OxStream *sharedStr = RefPtr_data(sharedRef, OxStream);
+		const OxStream *resizableStr = RefPtr_data(resizableRef, OxStream);
 
-		Test_assert(t, "declaresConcurrent", !!(sharedStr->streamType & c::EStreamType_ConcurrentRead));
-		Test_assert(t, "resizableDeclaresNothing", !(resizableStr->streamType & c::EStreamType_ConcurrentRead));
+		Test_assert(t, "declaresConcurrent", !!(sharedStr->streamType & EStreamType_ConcurrentRead));
+		Test_assert(t, "resizableDeclaresNothing", !(resizableStr->streamType & EStreamType_ConcurrentRead));
 
 		gfx::DeviceBuffer sharedBuf, resizableBuf;
 
-		c::Bool madeBuffers =
+		Bool madeBuffers =
 			Test_assert(t, "sharedBuffer", fx.dev.createBufferStream(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 				"Fan out shared", sharedRef, big, sharedBuf, true, nullptr, e_rr
 			)) &&
 			Test_assert(t, "resizableBuffer", fx.dev.createBufferStream(
-				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 				"Fan out resizable", resizableRef, big, resizableBuf, true, nullptr, e_rr
 			));
 
@@ -728,24 +730,24 @@ static void Test_streamFanOutPolicy(c::Test *t, const StreamFixture &fx) {
 
 			//With NO queue lent, everything reads on the calling thread whatever the stream says.
 
-			Test_assert(t, "noQueueNoSplit", c::DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, big) == 1);
+			Test_assert(t, "noQueueNoSplit", DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, big) == 1);
 
-			c::GraphicsDeviceRef *devRef = fx.dev.handle();
-			c::GraphicsDevice *devPtr = RefPtr_data(devRef, c::GraphicsDevice);
+			GraphicsDeviceRef *devRef = fx.dev.handle();
+			GraphicsDevice *devPtr = RefPtr_data(devRef, GraphicsDevice);
 			devPtr->uploadJobQueue = &queue;
 
 			//THE rule: declared concurrent splits, not declared does not, at the identical size and cost.
 
-			Test_assert(t, "concurrentSplits", c::DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, big) > 1);
+			Test_assert(t, "concurrentSplits", DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, big) > 1);
 
 			Test_assert(
 				t, "notConcurrentSerializes",
-				c::DeviceBuffer_readPieces(resizableBuf.data(), resizableStr, big) == 1
+				DeviceBuffer_readPieces(resizableBuf.data(), resizableStr, big) == 1
 			);
 
 			//And a range too small to pay for the split stays whole even on a stream that allows one.
 
-			Test_assert(t, "smallStaysWhole", c::DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, 4096) == 1);
+			Test_assert(t, "smallStaysWhole", DeviceBuffer_readPieces(sharedBuf.data(), sharedStr, 4096) == 1);
 
 			devPtr->uploadJobQueue = nullptr;
 
@@ -766,48 +768,48 @@ static void Test_streamFanOutPolicy(c::Test *t, const StreamFixture &fx) {
 	}
 
 	if(shared)
-		c::RefPtr_dec((c::RefPtr**) &shared);
+		RefPtr_dec((c::RefPtr**) &shared);
 
 	if(resizable)
-		c::RefPtr_dec((c::RefPtr**) &resizable);
+		RefPtr_dec((c::RefPtr**) &resizable);
 
-	c::JobQueue_free(&queue);
+	JobQueue_free(&queue);
 }
 
-extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/bufferStream");
+	Test_setModule(t, "GraphicsDevice/bufferStream");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	Device dev = Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
 	TestStreamElem elems[64];
 
-	for(c::U32 i = 0; i < 64; ++i)
+	for(U32 i = 0; i < 64; ++i)
 		elems[i] = { .a = i, .b = i * 7, .c = i * 3, .d = i * 11 };
 
-	const c::RefPtrType streamType = c::MemoryStream_makeType(dev.alloc());
-	c::MemoryStreamRef *source = nullptr;
+	const RefPtrType streamType = MemoryStream_makeType(dev.alloc());
+	MemoryStreamRef *source = nullptr;
 
-	if(!Test_assert(t, "sourceStream", c::MemoryStream_createFromBufferRegion(
-		c::Buffer_createRefConst(elems, sizeof(elems)), 0, sizeof(elems),
-		c::EMemoryStreamFlags_None, &streamType, &source, e_rr
+	if(!Test_assert(t, "sourceStream", MemoryStream_createFromBufferRegion(
+		Buffer_createRefConst(elems, sizeof(elems)), 0, sizeof(elems),
+		EMemoryStreamFlags_None, &streamType, &source, e_rr
 	)))
 		return;
 
-	Test_streamRefusals(t, dev, (c::StreamRef*) source, sizeof(elems));
+	Test_streamRefusals(t, dev, (StreamRef*) source, sizeof(elems));
 	gfxtest::OwnedSHFile file(dev.alloc());
 
 	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping the executed leg");
-		c::RefPtr_dec((c::RefPtr**) &source);
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping the executed leg");
+		RefPtr_dec((c::RefPtr**) &source);
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = gfxtest::entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX) {
-		c::RefPtr_dec((c::RefPtr**) &source);
+	if(entryId == U32_MAX) {
+		RefPtr_dec((c::RefPtr**) &source);
 		return;
 	}
 
@@ -822,50 +824,50 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	gfxtest::TableGuard tableGuard{ { &table } };
 	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
 
-	c::Bool ready =
+	Bool ready =
 		Test_assert(t, "detectLayout", dev.detectLayout(
 			file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-			c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+			EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 		)) &&
 		Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Stream layout", layout, e_rr));
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
 
 	ready = ready &&
 		Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Stream heap", heap, e_rr)) &&
 		Test_assert(t, "tableCreate", heap.createTable(
-			layout, "Stream table", table, c::EDescriptorTableFlags_None, e_rr
+			layout, "Stream table", table, EDescriptorTableFlags_None, e_rr
 		)) &&
 
 		//THE thing under test: the input never exists as a host buffer, only as the stream behind it.
 
 		Test_assert(t, "inputFromStream", dev.createBufferStream(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
-			"Stream input", (c::StreamRef*) source, sizeof(elems), input, true, nullptr, e_rr
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
+			"Stream input", (StreamRef*) source, sizeof(elems), input, true, nullptr, e_rr
 		)) &&
 
 		Test_assert(t, "outputCreate", dev.createBuffer(
-			c::EDeviceBufferUsage_None,
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
 			"Stream output", sizeof(elems), output, nullptr, e_rr
 		));
 
 	if(!ready) {
-		c::RefPtr_dec((c::RefPtr**) &source);
+		RefPtr_dec((c::RefPtr**) &source);
 		return;
 	}
 
 	//The buffer holds its own reference now, so the caller's handle going away must not take the source with it.
 
-	c::RefPtr_dec((c::RefPtr**) &source);
+	RefPtr_dec((c::RefPtr**) &source);
 
-	const c::Descriptor inputDesc = c::Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor inputDesc = Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setInput", table.setByName("input", inputDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(
 		!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
@@ -874,8 +876,8 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 		!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 			file.list, "main", "Stream pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) ||
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
@@ -887,13 +889,13 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	{
 		gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = input.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = input.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));

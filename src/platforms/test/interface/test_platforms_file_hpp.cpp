@@ -32,49 +32,51 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
+using namespace oxc::c;
+
+extern "C" void Test_fileHandleHpp(Test *t) {
 
 	using namespace oxc;
 
 	Test_setModule(t, "File/HandleHpp");
 
-	const c::Allocator &alloc = *t->alloc;
-	c::Error *e_rr = &t->err;
+	const Allocator &alloc = *t->alloc;
+	Error *e_rr = &t->err;
 
-	const c::C8 payload[] = "0123456789abcdef";
-	const c::U64 length = sizeof(payload) - 1;
+	const C8 payload[] = "0123456789abcdef";
+	const U64 length = sizeof(payload) - 1;
 	const StringView loc("platform_test_hpp_read.bin");
 
 	file::Types types(&alloc);
-	Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc);
-	FileHandle handle;
+	oxc::Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc);
+	oxc::FileHandle handle;
 
-	Test_assert(t, "write", file::write(c::Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
+	Test_assert(t, "write", file::write(Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
 
-	if(Test_assert(t, "open", FileHandle::open(loc, types, handle, c::EFileOpenType_Read, false, e_rr))) {
+	if(Test_assert(t, "open", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
 
-		Test_assert(t, "readWhole", handle.read(whole, 0, 0, e_rr) && c::Buffer_eq(
-			whole.handle(), c::Buffer_createRefConst(payload, length)
+		Test_assert(t, "readWhole", handle.read(whole, 0, 0, e_rr) && Buffer_eq(
+			whole.handle(), Buffer_createRefConst(payload, length)
 		));
 
-		Test_assert(t, "readToEnd", handle.read(tail, 10, 0, e_rr) && c::Buffer_eq(
-			tail.handle(), c::Buffer_createRefConst(payload + 10, length - 10)
+		Test_assert(t, "readToEnd", handle.read(tail, 10, 0, e_rr) && Buffer_eq(
+			tail.handle(), Buffer_createRefConst(payload + 10, length - 10)
 		));
 
-		Test_assert(t, "readRange", handle.read(middle, 4, 6, e_rr) && c::Buffer_eq(
-			middle.handle(), c::Buffer_createRefConst(payload + 4, 6)
+		Test_assert(t, "readRange", handle.read(middle, 4, 6, e_rr) && Buffer_eq(
+			middle.handle(), Buffer_createRefConst(payload + 4, 6)
 		));
 
 		Test_assert(t, "readPastEndFails", !handle.read(past, length, 1));
-		Test_assert(t, "refusedReadLeavesNothing", !c::Buffer_length(past.handle()));
+		Test_assert(t, "refusedReadLeavesNothing", !Buffer_length(past.handle()));
 
 		//Refused on the range rather than on allocating it.
 
-		c::Error rangeErr = c::Error_none();
+		Error rangeErr = Error_none();
 
 		Test_assert(
 			t, "hugeRangeRefusedOnBounds",
-			!handle.read(past, 0, c::U64_MAX / 2, &rangeErr) && rangeErr.genericError == c::EGenericError_OutOfBounds
+			!handle.read(past, 0, U64_MAX / 2, &rangeErr) && rangeErr.genericError == EGenericError_OutOfBounds
 		);
 
 		handle.release();

@@ -34,13 +34,15 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_lockHpp(oxc::c::Test *t) {
+using namespace oxc::c;
+
+extern "C" void Test_lockHpp(Test *t) {
 
 	using namespace oxc;
 
 	Test_setModule(t, "Lock/hpp");
 
-	c::SpinLock lock{};
+	SpinLock lock{};
 
 	{
 		AcquiredLock first;
@@ -48,14 +50,14 @@ extern "C" void Test_lockHpp(oxc::c::Test *t) {
 		Test_assert(t, "acquire same guard", AcquiredLock::acquire(lock, first, 0) && first.lockedForThread());
 
 		AcquiredLock second(std::move(first));
-		Test_assert(t, "move construct keeps the lock", second.lockedForThread() && c::SpinLock_isLockedForThread(&lock));
+		Test_assert(t, "move construct keeps the lock", second.lockedForThread() && SpinLock_isLockedForThread(&lock));
 
 		AcquiredLock third;
 		third = std::move(second);
 		Test_assert(t, "move assign keeps the lock", third.lockedForThread() && !second.lockedForThread());
 	}
 
-	Test_assert(t, "the last owner releases it", !c::SpinLock_isLockedForThread(&lock));
+	Test_assert(t, "the last owner releases it", !SpinLock_isLockedForThread(&lock));
 
 	{
 
@@ -72,21 +74,21 @@ extern "C" void Test_lockHpp(oxc::c::Test *t) {
 		Test_assert(t, "self move preserves ownership", owner.lockedForThread());
 	}
 
-	Test_assert(t, "nested owner releases", !c::SpinLock_isLockedForThread(&lock));
+	Test_assert(t, "nested owner releases", !SpinLock_isLockedForThread(&lock));
 
 	{
 
-		c::SpinLock busy{};
+		SpinLock busy{};
 
-		c::AtomicI64_store(&busy.lockedThreadId, (c::I64) (c::Thread_getId() + 1));
+		AtomicI64_store(&busy.lockedThreadId, (I64) (Thread_getId() + 1));
 
 		AcquiredLock owner;
 
 		Test_assert(t, "switch setup", AcquiredLock::acquire(lock, owner, 0));
 		Test_assert(t, "switch to busy lock times out", !AcquiredLock::acquire(busy, owner, 0));
-		Test_assert(t, "switch releases previous lock before waiting", !c::SpinLock_isLockedForThread(&lock));
+		Test_assert(t, "switch releases previous lock before waiting", !SpinLock_isLockedForThread(&lock));
 		Test_assert(t, "failed switch leaves an empty guard", !owner.lockedForThread());
-		c::AtomicI64_store(&busy.lockedThreadId, 0);
+		AtomicI64_store(&busy.lockedThreadId, 0);
 	}
 
 }

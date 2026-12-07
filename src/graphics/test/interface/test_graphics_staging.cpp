@@ -37,6 +37,7 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
+using namespace oxc::gfx;
 
 namespace {
 
@@ -72,7 +73,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	Test_setModule(t, "GraphicsDevice/stagingShrink");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 	const Allocator *deviceAlloc = dev.alloc();
 
@@ -80,7 +81,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	ListCommandListRef lists{};
 	const ListSwapchainRef swapchains{};
 
-	oxc::RefPtr<DeviceBuffer> oldRef;
+	oxc::RefPtr<c::DeviceBuffer> oldRef;
 	gfx::DeviceBuffer buffer, after;
 	gfx::CommandList list;
 	CommandListRef *listRaw = nullptr;
@@ -90,7 +91,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	struct ShrinkCleanup {
 		GraphicsDevice *device;
-		gfx::Device *dev;
+		Device *dev;
 		const Allocator *alloc;
 		oxc::c::Buffer *data;
 		~ShrinkCleanup() {
@@ -138,7 +139,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
 		return;
 
-	oldRef = oxc::RefPtr<DeviceBuffer>::share(device->staging);
+	oldRef = oxc::RefPtr<c::DeviceBuffer>::share(device->staging);
 
 	//Hold a frame in flight over the old buffer, the way a submit does: reserve a slot, add the buffer to the
 	//frame's set, and take the frame's reference, under the device lock
@@ -273,7 +274,7 @@ extern "C" void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/submitEmpty");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 
 	//Nothing pending: the empty lists are refused, InvalidOperation, and the submit id does not move

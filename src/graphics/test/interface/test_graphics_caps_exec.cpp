@@ -103,6 +103,8 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -118,31 +120,31 @@ using namespace oxc;
 // hold.
 
 typedef struct TestCapabilityWord {
-	c::U32 offset;                             //Byte offset into the readback
-	c::U32 value;                              //Expected U32 there
+	U32 offset;                             //Byte offset into the readback
+	U32 value;                              //Expected U32 there
 } TestCapabilityWord;
 
 #define TEST_CAPS_MAX_WORDS 9
 
 typedef struct TestCapabilityShader {
 
-	const c::C8 *path;
-	const c::C8 *name;
+	const C8 *path;
+	const C8 *name;
 
-	c::EGraphicsFeatures feature;              //Bit in capabilities.flags.features, or 0 if gated on dataTypes
-	c::EGraphicsDataTypes dataType;            //Bit in capabilities.flags.dataTypes, or 0 if gated on features
+	EGraphicsFeatures feature;              //Bit in capabilities.flags.features, or 0 if gated on dataTypes
+	EGraphicsDataTypes dataType;            //Bit in capabilities.flags.dataTypes, or 0 if gated on features
 
-	c::ESHExtension require;                   //Extension the entrypoint declares
+	ESHExtension require;                   //Extension the entrypoint declares
 
 	TestCapabilityWord expected[TEST_CAPS_MAX_WORDS];
-	c::U8 expectedCount;                       //How many of the words above are checked
+	U8 expectedCount;                       //How many of the words above are checked
 
-	c::Bool spirvOnly;                         //No DXIL variant exists, so D3D12 has nothing to run
-	c::Bool needsTlas;                         //Wants the shared TLAS handle in push constant slot 1
+	Bool spirvOnly;                         //No DXIL variant exists, so D3D12 has nothing to run
+	Bool needsTlas;                         //Wants the shared TLAS handle in push constant slot 1
 
 	//The defines and uniforms the binary is found by, where its file has more than one; such an entry needs no device
 	//bit, its extension lines falling back by themselves.
-	const gfx::ShaderVariant *variant;
+	const ShaderVariant *variant;
 
 } TestCapabilityShader;
 
@@ -153,16 +155,16 @@ typedef struct TestCapabilityShader {
 //Uniform values at run time (test_uniform_values.hlsl): each row's binary is found by its values spelled otherwise than
 //its annotation writes them, so the lookup has to compare values rather than text.
 
-static const gfx::ShaderVariant testUniformRowA = {
-	c::ESHExtension_None, c::ESHExtension_None, {},
+static const ShaderVariant testUniformRowA = {
+	ESHExtension_None, ESHExtension_None, {},
 	{
 		"big", "+300", "neg", "-70000", "f", "0.1234567890", "s16", "-2", "s8", "-1",
 		"h", "1.50", "u16", "65535", "u8", "255", "b", "true"
 	}
 };
 
-static const gfx::ShaderVariant testUniformRowB = {
-	c::ESHExtension_None, c::ESHExtension_None, {},
+static const ShaderVariant testUniformRowB = {
+	ESHExtension_None, ESHExtension_None, {},
 	{
 		"big", "4000000000", "neg", "+70000", "f", "-2.50", "s16", "32767", "s8", "-128",
 		"h", "-0.25", "u16", "0", "u8", "1", "b", "false"
@@ -185,7 +187,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	//It stays gated on AtomicI64 because the entrypoint declares that extension, so the lookup needs it.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_atomics.oiSH", "atomicI64",
-		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_AtomicI64), c::ESHExtension_AtomicI64,
+		EGraphicsFeatures_None, (EGraphicsDataTypes) (EGraphicsDataTypes_AtomicI64), ESHExtension_AtomicI64,
 		{ { 0, TEST_CAPS_SUM_64 }, { 8, 0xFFFFFFFEu }, { 12, 0x00000001u } }, 3,
 		false, false
 	},
@@ -194,7 +196,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// atomic, which the entry above skips entirely.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_i64.oiSH", "i64",
-		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64), c::ESHExtension_I64,
+		EGraphicsFeatures_None, (EGraphicsDataTypes) (EGraphicsDataTypes_I64), ESHExtension_I64,
 		{ { 0, TEST_CAPS_SUM_64 } }, 1,
 		false, false
 	},
@@ -205,8 +207,8 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// the module genuinely uses Int64 and has to declare it.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_f64.oiSH", "f64",
-		c::EGraphicsFeatures_None,
-		(c::EGraphicsDataTypes) (c::EGraphicsDataTypes_F64 | c::EGraphicsDataTypes_I64), c::ESHExtension_F64,
+		EGraphicsFeatures_None,
+		(EGraphicsDataTypes) (EGraphicsDataTypes_F64 | EGraphicsDataTypes_I64), ESHExtension_F64,
 		{ { 0, TEST_CAPS_SUM_64 } }, 1,
 		false, false
 	},
@@ -214,7 +216,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	//Halves: three predicates bracket the significand from both sides without depending on a rounding mode.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_f16.oiSH", "f16",
-		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_F16), c::ESHExtension_16BitTypes,
+		EGraphicsFeatures_None, (EGraphicsDataTypes) (EGraphicsDataTypes_F16), ESHExtension_16BitTypes,
 		{ { 0, TEST_CAPS_SUM_64 }, { 4, 64 }, { 8, 64 } }, 3,
 		false, false
 	},
@@ -224,8 +226,8 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	//Both map to this same extension, so either would be accepted, but the quad path is the one worth exercising.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_computederiv.oiSH", "computeDeriv",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_ComputeDeriv), c::EGraphicsDataTypes_None,
-		c::ESHExtension_ComputeDeriv,
+		(EGraphicsFeatures) (EGraphicsFeatures_ComputeDeriv), EGraphicsDataTypes_None,
+		ESHExtension_ComputeDeriv,
 		{ { 0, 4 } }, 1,
 		false, false
 	},
@@ -236,9 +238,9 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// wide wave.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_subgroup_shuffle.oiSH", "subgroupShuffle",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_SubgroupShuffle | c::EGraphicsFeatures_SubgroupOperations),
-		c::EGraphicsDataTypes_None,
-		c::ESHExtension_SubgroupShuffle,
+		(EGraphicsFeatures) (EGraphicsFeatures_SubgroupShuffle | EGraphicsFeatures_SubgroupOperations),
+		EGraphicsDataTypes_None,
+		ESHExtension_SubgroupShuffle,
 		{ { 0, 128 } }, 1,
 		false, false
 	},
@@ -252,9 +254,9 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// annotation-driven rather than demotable, exactly like the shuffle entry above.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_subgroup.oiSH", "subgroupArithmetic",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_SubgroupArithmetic | c::EGraphicsFeatures_SubgroupOperations),
-		c::EGraphicsDataTypes_None,
-		c::ESHExtension_SubgroupArithmetic,
+		(EGraphicsFeatures) (EGraphicsFeatures_SubgroupArithmetic | EGraphicsFeatures_SubgroupOperations),
+		EGraphicsDataTypes_None,
+		ESHExtension_SubgroupArithmetic,
 		{ { 0, TEST_CAPS_SUM_64 } }, 1,
 		false, false
 	},
@@ -263,8 +265,8 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	//Every lane is active, so the counts sum to the thread count rather than the wave count.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_subgroup_ops.oiSH", "subgroupOperations",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_SubgroupOperations), c::EGraphicsDataTypes_None,
-		c::ESHExtension_SubgroupOperations,
+		(EGraphicsFeatures) (EGraphicsFeatures_SubgroupOperations), EGraphicsDataTypes_None,
+		ESHExtension_SubgroupOperations,
 		{ { 0, 64 } }, 1,
 		false, false
 	},
@@ -274,8 +276,8 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// reference into instance 0's slot, which left instance 1 unreachable.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_rayquery.oiSH", "rayQuery",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_RayQuery), c::EGraphicsDataTypes_None,
-		c::ESHExtension_RayQuery,
+		(EGraphicsFeatures) (EGraphicsFeatures_RayQuery), EGraphicsDataTypes_None,
+		ESHExtension_RayQuery,
 		{ { 0, 1 }, { 4, 1 }, { 8, 0 } }, 3,
 		false, true
 	},
@@ -288,9 +290,9 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	// Test_buildCapabilityTlas).
 	{
 		"//OxC3_gtest/test_shaders/test_caps_raytriposition.oiSH", "rayTriPosition",
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_RayQuery | c::EGraphicsFeatures_RayTriPosition),
-		c::EGraphicsDataTypes_None,
-		c::ESHExtension_RayTriPosition,
+		(EGraphicsFeatures) (EGraphicsFeatures_RayQuery | EGraphicsFeatures_RayTriPosition),
+		EGraphicsDataTypes_None,
+		ESHExtension_RayTriPosition,
 		{ { 0, 1 }, { 4, 1 }, { 8, 1 } }, 3,
 		false, true
 	},
@@ -299,7 +301,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 	//decimal, in two rows (test_uniform_values.hlsl).
 	{
 		"//OxC3_gtest/test_shaders/test_uniform_values.oiSH", "uniformValuesA",
-		c::EGraphicsFeatures_None, c::EGraphicsDataTypes_None, c::ESHExtension_None,
+		EGraphicsFeatures_None, EGraphicsDataTypes_None, ESHExtension_None,
 		{
 			{ 0, 300 }, { 4, 0xFFFEEE90u }, { 8, 0x3DFCD6EAu }, { 12, 0xFFFFFFFEu }, { 16, 0xFFFFFFFFu },
 			{ 20, 0x3FC00000u }, { 24, 65535 }, { 28, 255 }, { 32, 7 }
@@ -309,7 +311,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 
 	{
 		"//OxC3_gtest/test_shaders/test_uniform_values.oiSH", "uniformValuesB",
-		c::EGraphicsFeatures_None, c::EGraphicsDataTypes_None, c::ESHExtension_None,
+		EGraphicsFeatures_None, EGraphicsDataTypes_None, ESHExtension_None,
 		{
 			{ 0, 4000000000u }, { 4, 70000 }, { 8, 0xC0200000u }, { 12, 32767 }, { 16, 0xFFFFFF80u },
 			{ 20, 0xBE800000u }, { 24, 0 }, { 28, 1 }, { 32, 9 }
@@ -342,20 +344,20 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 //Everything is left NULL on failure, which the caller reads as "no tracing this run".
 
 static void Test_buildCapabilityTlas(
-	c::Test *t,
-	gfx::Device &dev,
-	c::Bool forceNoDataAccess,        //Deliberately unflagged BLAS, for the negative RayTriPosition guard test
+	Test *t,
+	Device &dev,
+	Bool forceNoDataAccess,        //Deliberately unflagged BLAS, for the negative RayTriPosition guard test
 	gfx::DeviceBuffer &positions,
 	gfx::DeviceBuffer &indices,
-	gfx::Blas &blas,
-	gfx::Tlas &tlas
+	Blas &blas,
+	Tlas &tlas
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	//Triangle 1 sits 2 above triangle 0, clear of every ray the other entries trace.
 
-	const c::F32 vertices[24] = {
+	const F32 vertices[24] = {
 		0, 0, 0, 1,
 		1, 0, 0, 1,
 		0, 1, 0, 1,
@@ -364,51 +366,51 @@ static void Test_buildCapabilityTlas(
 		0, 3, 0, 1
 	};
 
-	const c::U16 triangleIndices[6] = { 0, 1, 2, 3, 4, 5 };
+	const U16 triangleIndices[6] = { 0, 1, 2, 3, 4, 5 };
 
-	c::Buffer vertexData = c::Buffer_createRefConst(vertices, sizeof(vertices));
-	c::Buffer indexData = c::Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	c::Buffer vertexData = Buffer_createRefConst(vertices, sizeof(vertices));
+	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if(!Test_assert(t, "capPositions", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"Capability trace positions", &vertexData, positions, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "capIndices", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"Capability trace indices", &indexData, indices, nullptr, e_rr
 	)))
 		return;
 
-	const c::DeviceData positionData = { .buffer = positions.handle() };
-	const c::U64 triangleBytes = 3 * sizeof(c::U16);
+	const DeviceData positionData = { .buffer = positions.handle() };
+	const U64 triangleBytes = 3 * sizeof(U16);
 
 	//Position fetch is a build time opt in: without AllowDataAccess the vertex data simply isn't kept in the
 	// acceleration structure, so the flag rides along whenever the device claims the capability.
 
-	const c::GraphicsDeviceCapabilities blasCaps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities blasCaps = dev.info().capabilities;
 
-	const c::ERTASBuildFlags blasFlags =
-		(blasCaps.flags.features & c::EGraphicsFeatures_RayTriPosition) &&
-		!(blasCaps.experimentalFeatures & c::EGraphicsFeatures_RayTriPosition) &&
+	const ERTASBuildFlags blasFlags =
+		(blasCaps.flags.features & EGraphicsFeatures_RayTriPosition) &&
+		!(blasCaps.experimentalFeatures & EGraphicsFeatures_RayTriPosition) &&
 		!forceNoDataAccess
-		? c::ERTASBuildFlags_AllowDataAccessExt : c::ERTASBuildFlags_None;
+		? ERTASBuildFlags_AllowDataAccessExt : ERTASBuildFlags_None;
 
-	c::BLASGeometry geometries[2];
+	BLASGeometry geometries[2];
 
-	for(c::U64 g = 0; g < 2; ++g)
-		geometries[g] = c::BLASGeometry_indexed(
-			c::ETextureFormatId_RGBA32f, 0, 4 * sizeof(c::F32), positionData, c::ETextureFormatId_R16u,
-			c::DeviceData { .buffer = indices.handle(), .offset = g * triangleBytes, .len = triangleBytes }
+	for(U64 g = 0; g < 2; ++g)
+		geometries[g] = BLASGeometry_indexed(
+			ETextureFormatId_RGBA32f, 0, 4 * sizeof(F32), positionData, ETextureFormatId_R16u,
+			DeviceData { .buffer = indices.handle(), .offset = g * triangleBytes, .len = triangleBytes }
 		);
 
-	c::ListBLASGeometry geometryList{};
+	ListBLASGeometry geometryList{};
 
-	if(!Test_assert(t, "capGeometries", c::ListBLASGeometry_createRefConst(geometries, 2, &geometryList, e_rr)))
+	if(!Test_assert(t, "capGeometries", ListBLASGeometry_createRefConst(geometries, 2, &geometryList, e_rr)))
 		return;
 
-	const c::BLASCreateInfo blasInfo = c::BLASCreateInfo_geometries(blasFlags, geometryList);
+	const BLASCreateInfo blasInfo = BLASCreateInfo_geometries(blasFlags, geometryList);
 
 	if(!Test_assert(t, "capBlas", dev.createBlas(blasInfo, "Capability trace BLAS", blas, e_rr)))
 		return;
@@ -418,12 +420,12 @@ static void Test_buildCapabilityTlas(
 	//Every other test in the suite uses a single instance, which is why a backend writing all references into
 	// instance 0's slot went unnoticed.
 
-	const c::TLASInstance instance[2] = {
+	const TLASInstance instance[2] = {
 		{
 			.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 			.data = {
 				.instanceId24_mask8 = 0xFFu << 24,
-				.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_Default << 24,
+				.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_Default << 24,
 				.blasCpu = blas.handle()
 			}
 		},
@@ -431,14 +433,14 @@ static void Test_buildCapabilityTlas(
 			.transform = { { 1, 0, 0, 2 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 			.data = {
 				.instanceId24_mask8 = 0xFFu << 24,
-				.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_Default << 24,
+				.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_Default << 24,
 				.blasCpu = blas.handle()
 			}
 		}
 	};
 
 	if(!Test_assert(t, "capTlas", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, instance, 2, "Capability trace TLAS", tlas, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, instance, 2, "Capability trace TLAS", tlas, false, e_rr
 	)))
 		return;
 
@@ -452,7 +454,7 @@ static void Test_buildCapabilityTlas(
 
 	if (
 		!(
-		Test_assert(t, "capAsList", dev.createCommandList(2 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "capAsList", dev.createCommandList(2 * KIBI, 64, 16, buildList, true, e_rr)) &&
 		Test_assert(t, "capAsBegin", buildList.begin(true, e_rr))
 	)) {
 		tlas.release();
@@ -461,14 +463,14 @@ static void Test_buildCapabilityTlas(
 
 	{
 		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "capAsBlasScope", (c::Bool) scope);
+		Test_assert(t, "capAsBlasScope", (Bool) scope);
 		Test_assert(t, "capAsBlas", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "capAsBlasScopeEnd", scope.end(e_rr));
 	}
 
 	{
 		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "capAsTlasScope", (c::Bool) scope);
+		Test_assert(t, "capAsTlasScope", (Bool) scope);
 		Test_assert(t, "capAsTlas", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "capAsTlasScopeEnd", scope.end(e_rr));
 	}
@@ -477,22 +479,22 @@ static void Test_buildCapabilityTlas(
 		!(
 		Test_assert(t, "capAsEnd", buildList.end(e_rr)) &&
 		gfxtest::submitAndWait(t, dev, buildList) &&
-		Test_assert(t, "capTlasHandle", tlas.bindlessHandle() != c::BindlessDescriptor_None)
+		Test_assert(t, "capTlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None)
 	))
 		tlas.release();
 }
 
-static c::Bool Test_runCapabilityShader(
-	c::Test *t,
-	gfx::Device &dev,
+static Bool Test_runCapabilityShader(
+	Test *t,
+	Device &dev,
 	const gfx::CommandList &emptyList,
 	const TestCapabilityShader *cap,
-	const gfx::Tlas &tlas,
-	c::Bool *ranOut
+	const Tlas &tlas,
+	Bool *ranOut
 ) {
 
-	c::Error *e_rr = &t->err;
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	Error *e_rr = &t->err;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
 	*ranOut = false;
 
@@ -500,13 +502,13 @@ static c::Bool Test_runCapabilityShader(
 	//Every bit has to be present rather than any of them, since a shader declaring two extensions needs both;
 	// gating on either would send a device missing one of them into a lookup that can only fail.
 
-	const c::Bool hasFeatures =
+	const Bool hasFeatures =
 		!cap->feature || (caps.flags.features & cap->feature) == cap->feature;
 
-	const c::Bool hasDataTypes =
+	const Bool hasDataTypes =
 		!cap->dataType || (caps.flags.dataTypes & cap->dataType) == cap->dataType;
 
-	const c::Bool supported = (cap->feature || cap->dataType || cap->variant) && hasFeatures && hasDataTypes;
+	const Bool supported = (cap->feature || cap->dataType || cap->variant) && hasFeatures && hasDataTypes;
 
 	if(!supported)
 		return true;
@@ -530,7 +532,7 @@ static c::Bool Test_runCapabilityShader(
 	//That error is harmless here, but it reads like a real failure in the test output,
 	// so decide up front rather than probing and letting the engine complain.
 
-	const c::Bool isSpirvDevice = dev.api() != c::EGraphicsApi_Direct3D12;
+	const Bool isSpirvDevice = dev.api() != EGraphicsApi_Direct3D12;
 
 	if(cap->spirvOnly && !isSpirvDevice)
 		return true;
@@ -540,7 +542,7 @@ static c::Bool Test_runCapabilityShader(
 	if(!gfxtest::loadFile(t, cap->path, file.list))
 		return true;
 
-	c::Bool ok = true;
+	Bool ok = true;
 	gfx::DeviceBuffer output;
 	gfx::Pipeline pipeline;
 	gfx::PipelineLayout pipelineLayout;
@@ -549,12 +551,12 @@ static c::Bool Test_runCapabilityShader(
 	//The entrypoint is only present when compiled with the extension, so this doubles as the check that the
 	// shader really was built for the capability rather than silently falling back.
 
-	const c::U32 entryId =
+	const U32 entryId =
 		cap->variant ?
 		dev.resolveEntry(file.list, "main", *cap->variant) :
-		dev.getFirstShaderEntry(file.list, "main", c::ESHExtension_None, cap->require);
+		dev.getFirstShaderEntry(file.list, "main", ESHExtension_None, cap->require);
 
-	if (entryId == c::U32_MAX) {
+	if (entryId == U32_MAX) {
 
 		//Found by its values, the binary exists on every backend, so missing it is the lookup failing.
 
@@ -576,13 +578,13 @@ static c::Bool Test_runCapabilityShader(
 	}
 
 	ok &= Test_assert(t, "capOutput", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
+		EDeviceBufferUsage_None,
 		//ShaderWriteBindless rather than ShaderWrite: the shaders index the buffer through its bindless write handle,
 		// and only the bindless flag allocates one.
 		//Plain ShaderWrite leaves writeHandle at 0,
 		// which makes every shader write land on descriptor 0 and the readback come back untouched.
 
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
 		"Capability output", TEST_CAPS_MAX_WORDS * 4, output, nullptr, e_rr
 	));
 
@@ -591,14 +593,14 @@ static c::Bool Test_runCapabilityShader(
 		ok = ok && gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout);
 
 		ok = ok && Test_assert(t, "capPipeline", dev.createComputePipeline(
-			file.list, "main", "Capability pipeline", pipeline, cap->variant ? *cap->variant : gfx::ShaderVariant{},
+			file.list, "main", "Capability pipeline", pipeline, cap->variant ? *cap->variant : ShaderVariant{},
 			&pipelineLayout, e_rr
 		));
 	}
 
 	if (ok) {
 
-		ok &= Test_assert(t, "capList", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr));
+		ok &= Test_assert(t, "capList", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr));
 		ok = ok && Test_assert(t, "capBegin", commandList.begin(true, e_rr));
 
 		//The dispatch has to sit in a scope that declares the write, or the backend has no barrier to insert
@@ -607,18 +609,18 @@ static c::Bool Test_runCapabilityShader(
 		//A tracing entry reads the TLAS as well as writing the output, and the scope has to say so or the
 		// backend has no barrier to put the acceleration structure into a readable state.
 
-		const c::Transition outputWrite = {
-			.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+		const Transition outputWrite = {
+			.resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 		};
 
-		const c::Transition tlasRead = {
-			.resource = tlas.handle(), .stage = c::EPipelineStage_Compute
+		const Transition tlasRead = {
+			.resource = tlas.handle(), .stage = EPipelineStage_Compute
 		};
 
 		//The push block: the output handle at slot 0, and the shared TLAS at slot 1
 		//for the entries that trace against it, matching what the shaders read.
 
-		const c::U32 pushData[4] = {
+		const U32 pushData[4] = {
 			output.writeHandle(),
 			tlas.valid() ? tlas.bindlessHandle() : 0,
 			0, 0
@@ -631,7 +633,7 @@ static c::Bool Test_runCapabilityShader(
 				commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr) :
 				commandList.scope({ outputWrite }, 1, {}, e_rr);
 
-			ok &= Test_assert(t, "capScope", (c::Bool) scope);
+			ok &= Test_assert(t, "capScope", (Bool) scope);
 			ok &= Test_assert(t, "capBind", scope.setComputePipeline(pipeline, e_rr));
 			ok &= Test_assert(t, "capPush", scope.setPushConstants(pushData, e_rr));
 			ok &= Test_assert(t, "capDispatch", scope.dispatch1D(1, e_rr));
@@ -650,19 +652,19 @@ static c::Bool Test_runCapabilityShader(
 
 		const c::DeviceBuffer *outputPtr = output.data();
 
-		for (c::U8 w = 0; w < cap->expectedCount; ++w) {
+		for (U8 w = 0; w < cap->expectedCount; ++w) {
 
 			const TestCapabilityWord word = cap->expected[w];
 
 			//A word past the readback is a broken table entry rather than a broken device, so it fails here
 			// instead of silently comparing against a zero that was never written.
 
-			if(!Test_assert(t, "capResultInRange", c::Buffer_length(outputPtr->cpuData) >= (c::U64)word.offset + 4)) {
+			if(!Test_assert(t, "capResultInRange", Buffer_length(outputPtr->cpuData) >= (U64) word.offset + 4)) {
 				ok = false;
 				break;
 			}
 
-			const c::U32 got = *(const c::U32*)(outputPtr->cpuData.ptr + word.offset);
+			const U32 got = *(const U32*) (outputPtr->cpuData.ptr + word.offset);
 
 			ok &= Test_assert(t, "capResult", got == word.value);
 
@@ -686,22 +688,22 @@ static c::Bool Test_runCapabilityShader(
 //The positive side needs no extra test, since the rayTriPosition entry above dispatches through the same
 // check against the properly flagged TLAS.
 
-static void Test_capabilityRayTriPositionGuard(c::Test *t, gfx::Device &dev) {
+static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
 
-	c::Error *e_rr = &t->err;
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	Error *e_rr = &t->err;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
 	//Same gates as the positive entry: claimed, not experimental, and RayQuery for the inline trace.
 
-	const c::EGraphicsFeatures needed =
-		(c::EGraphicsFeatures) (c::EGraphicsFeatures_RayQuery | c::EGraphicsFeatures_RayTriPosition);
+	const EGraphicsFeatures needed =
+		(EGraphicsFeatures) (EGraphicsFeatures_RayQuery | EGraphicsFeatures_RayTriPosition);
 
-	if((caps.flags.features & needed) != needed || (caps.experimentalFeatures & c::EGraphicsFeatures_RayTriPosition))
+	if((caps.flags.features & needed) != needed || (caps.experimentalFeatures & EGraphicsFeatures_RayTriPosition))
 		return;
 
 	gfx::DeviceBuffer positions, indices, output;
-	gfx::Blas blas;
-	gfx::Tlas tlas;
+	Blas blas;
+	Tlas tlas;
 
 	Test_buildCapabilityTlas(t, dev, true, positions, indices, blas, tlas);
 
@@ -710,19 +712,19 @@ static void Test_capabilityRayTriPositionGuard(c::Test *t, gfx::Device &dev) {
 
 	//The cached bits are what the record time check reads, so they are pinned down here as well.
 
-	Test_assert(t, "rtpGuardKnown", c::TLAS_hasFlag(tlas.data(), c::ETLASFlag_BlasDataAccessKnown));
-	Test_assert(t, "rtpGuardAllOff", !c::TLAS_hasFlag(tlas.data(), c::ETLASFlag_BlasDataAccessAll));
+	Test_assert(t, "rtpGuardKnown", TLAS_hasFlag(tlas.data(), ETLASFlag_BlasDataAccessKnown));
+	Test_assert(t, "rtpGuardAllOff", !TLAS_hasFlag(tlas.data(), ETLASFlag_BlasDataAccessAll));
 
 	gfxtest::OwnedSHFile file(dev.alloc());
 
 	if(!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_caps_raytriposition.oiSH", file.list))
 		return;
 
-	const c::U32 entryId = dev.getFirstShaderEntry(
-		file.list, "main", c::ESHExtension_None, c::ESHExtension_RayTriPosition
+	const U32 entryId = dev.getFirstShaderEntry(
+		file.list, "main", ESHExtension_None, ESHExtension_RayTriPosition
 	);
 
-	if(!Test_assert(t, "rtpGuardEntry", entryId != c::U32_MAX))
+	if(!Test_assert(t, "rtpGuardEntry", entryId != U32_MAX))
 		return;
 
 	//The shader reads its output handle from a push constant, and a range the layout doesn't declare is
@@ -741,25 +743,25 @@ static void Test_capabilityRayTriPositionGuard(c::Test *t, gfx::Device &dev) {
 			file.list, "main", "RTP guard pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
 		Test_assert(t, "rtpGuardOutput", dev.createBuffer(
-			c::EDeviceBufferUsage_None,
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
 			"RTP guard output", 16, output, nullptr, e_rr
 		)) &&
-		Test_assert(t, "rtpGuardList", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		Test_assert(t, "rtpGuardList", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr)) &&
 		Test_assert(t, "rtpGuardBegin", commandList.begin(true, e_rr))
 	))
 		return;
 
-	const c::Transition transitions[2] = {
-		{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true },
-		{ .resource = tlas.handle(),   .stage = c::EPipelineStage_Compute }
+	const Transition transitions[2] = {
+		{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true },
+		{ .resource = tlas.handle(),   .stage = EPipelineStage_Compute }
 	};
 
 	gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
 
 	if (
 		!(
-		Test_assert(t, "rtpGuardScope", (c::Bool) scope) &&
+		Test_assert(t, "rtpGuardScope", (Bool) scope) &&
 		Test_assert(t, "rtpGuardBind", scope.setComputePipeline(pipeline, e_rr))
 	))
 		return;
@@ -771,26 +773,26 @@ static void Test_capabilityRayTriPositionGuard(c::Test *t, gfx::Device &dev) {
 
 //38. A shader per capability, dispatched and its results verified.
 
-extern "C" void Test_graphicsCapabilityExecution(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsCapabilityExecution(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	c::Test_setModule(t, "GraphicsDevice/capabilityExec");
+	Test_setModule(t, "GraphicsDevice/capabilityExec");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	gfx::CommandList emptyList;
 
 	//Every entry writes its output through a bindless handle, and a binary that declares Bindless is not selectable
 	// on a device without the runtime's table, so such a device has nothing to execute here.
 
 	if(!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping");
+		Test_print(t, "Device has no bindless descriptor table, skipping");
 		return;
 	}
 
 	if (
 		!(
-		Test_assert(t, "createEmptyList", dev.createCommandList(2 * c::KIBI, 64, 16, emptyList, true, e_rr)) &&
+		Test_assert(t, "createEmptyList", dev.createCommandList(2 * KIBI, 64, 16, emptyList, true, e_rr)) &&
 		Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "endEmptyList", emptyList.end(e_rr))
 	))
@@ -802,17 +804,17 @@ extern "C" void Test_graphicsCapabilityExecution(oxc::c::Test *t, oxc::c::Graphi
 	//Entries that need it are skipped otherwise.
 
 	gfx::DeviceBuffer positions, indices;
-	gfx::Blas blas;
-	gfx::Tlas tlas;
+	Blas blas;
+	Tlas tlas;
 
-	if(dev.info().capabilities.flags.features & c::EGraphicsFeatures_RayQuery)
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayQuery)
 		Test_buildCapabilityTlas(t, dev, false, positions, indices, blas, tlas);
 
-	c::U32 verified = 0, skipped = 0;
+	U32 verified = 0, skipped = 0;
 
-	for (c::U64 i = 0; i < sizeof(testCapabilityShaders) / sizeof(testCapabilityShaders[0]); ++i) {
+	for (U64 i = 0; i < sizeof(testCapabilityShaders) / sizeof(testCapabilityShaders[0]); ++i) {
 
-		c::Bool ran = false;
+		Bool ran = false;
 
 		//An entry that traces has nothing to trace against without the TLAS, so it doesn't run at all rather
 		// than dispatching with a handle that points nowhere.

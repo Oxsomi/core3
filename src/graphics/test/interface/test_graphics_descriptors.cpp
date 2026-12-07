@@ -36,40 +36,42 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
+using namespace oxc::c;
+
 namespace {
 
 	//DescriptorBinding is a plain C struct with no wrapper and every binding these modules declare is compute
 	//visible, so one maker keeps each declaration to a line rather than four assignments.
 
-	oxc::c::DescriptorBinding Test_makeBinding(
-		oxc::c::EGfxRegisterType registerType, oxc::c::U32 count, oxc::c::U32 space, oxc::c::U32 binding
+	DescriptorBinding Test_makeBinding(
+		EGfxRegisterType registerType, U32 count, U32 space, U32 binding
 	) noexcept {
 
-		oxc::c::DescriptorBinding out{};
+		DescriptorBinding out{};
 		out.registerType = registerType;
 		out.count = count;
 		out.binding.space = space;
 		out.binding.binding = binding;
-		out.visibility = 1 << oxc::c::EGfxPipelineStage_Compute;
+		out.visibility = 1 << EGfxPipelineStage_Compute;
 		return out;
 	}
 
 	//Allocates until the binding is full, returning a bitmask of the slots it got.
 	//A slot that repeats or lands outside the array stops the fill, so a full mask is the only way to pass.
 
-	oxc::c::U64 Test_fillDescriptorBinding(
-		oxc::c::Test *t,
+	U64 Test_fillDescriptorBinding(
+		Test *t,
 		oxc::gfx::DescriptorTable &table,
-		const oxc::c::Descriptor &desc,
-		oxc::c::Bool maintainRef,
-		oxc::c::U64 count
+		const Descriptor &desc,
+		Bool maintainRef,
+		U64 count
 	) noexcept {
 
-		oxc::c::U64 taken = 0;
+		U64 taken = 0;
 
-		for (oxc::c::U64 i = 0; i < count; ++i) {
+		for (U64 i = 0; i < count; ++i) {
 
-			oxc::c::U64 arrayId = oxc::c::U64_MAX;
+			U64 arrayId = U64_MAX;
 
 			if(!table.alloc(0, arrayId, desc, maintainRef, &t->err))
 				break;
@@ -77,7 +79,7 @@ namespace {
 			if(arrayId >= count || ((taken >> arrayId) & 1))
 				break;
 
-			taken |= (oxc::c::U64)1 << arrayId;
+			taken |= (U64) 1 << arrayId;
 		}
 
 		return taken;
@@ -91,12 +93,12 @@ namespace {
 //The layout is bindless where the device has the feature and bindful where it doesn't, so whichever adapter CI
 // hands us exercises one of the two paths.
 
-extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "DescriptorLayout");
 
@@ -104,71 +106,71 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	Device dev = Device::share(deviceRef);
 
-	const c::Bool hasBindless = (dev.info().capabilities.flags.features & c::EGraphicsFeatures_Bindless) != 0;
+	const Bool hasBindless = (dev.info().capabilities.flags.features & EGraphicsFeatures_Bindless) != 0;
 
 	//Declared in the order the destructors have to unwind in reverse.
 	//The table reads the layout while it's being freed but never took a ref on it, so it has to go first.
 
-	DescriptorHeap heap;
-	DescriptorLayout layout;
-	DescriptorTable table;
-	DeviceBuffer buffer;
+	gfx::DescriptorHeap heap;
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorTable table;
+	gfx::DeviceBuffer buffer;
 
 	//Two arrays and one single descriptor, all byte address buffers so no texture format rules come into play.
 	//SPIRV wants unique binding ids within a set and DXIL wants non overlapping ranges per register type;
 	// t0-t3, u4-u7 and t8 satisfies both, so the test doesn't have to know which api it's running on.
 
-	c::CharString bindingNames[3] = { name("testBuffers"), name("testRWBuffers"), name("testBuffer") };
+	CharString bindingNames[3] = { name("testBuffers"), name("testRWBuffers"), name("testBuffer") };
 
-	c::DescriptorBinding bindings[3] = {
-		Test_makeBinding(c::EGfxRegisterType_ByteAddressBuffer, 4, 0, 0),
-		Test_makeBinding((c::EGfxRegisterType)(c::EGfxRegisterType_ByteAddressBuffer | c::EGfxRegisterType_IsWrite), 4, 0, 4),
-		Test_makeBinding(c::EGfxRegisterType_ByteAddressBuffer, 1, 0, 8)
+	DescriptorBinding bindings[3] = {
+		Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 4, 0, 0),
+		Test_makeBinding((EGfxRegisterType)(EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite), 4, 0, 4),
+		Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 0, 8)
 	};
 
-	const c::CharString layoutName = name("Test descriptor layout");
+	const CharString layoutName = name("Test descriptor layout");
 
 	//Parameter validation.
 	//Every info here refs stack memory, so a rejected create has nothing to leak.
 
-	c::DescriptorLayoutInfo info{};
-	info.flags = hasBindless ? c::EDescriptorLayoutFlags_AllowBindlessOnArrays : c::EDescriptorLayoutFlags_None;
+	DescriptorLayoutInfo info{};
+	info.flags = hasBindless ? EDescriptorLayoutFlags_AllowBindlessOnArrays : EDescriptorLayoutFlags_None;
 
-	Test_assert(t, "bindingsRef", c::ListDescriptorBinding_createRefConst(bindings, 3, &info.bindings, e_rr));
-	Test_assert(t, "namesRef", c::ListCharString_createRefConst(bindingNames, 3, &info.bindingNames, e_rr));
+	Test_assert(t, "bindingsRef", ListDescriptorBinding_createRefConst(bindings, 3, &info.bindings, e_rr));
+	Test_assert(t, "namesRef", ListCharString_createRefConst(bindingNames, 3, &info.bindingNames, e_rr));
 
 	//A null device, a null info or a null out parameter has no wrapper spelling by design, so these three stay
 	// on the C entry point; everything below that only has a bad info goes through the wrapper.
 
-	c::DescriptorLayoutRef *badLayout = nullptr;
+	DescriptorLayoutRef *badLayout = nullptr;
 
-	Test_assert(t, "layoutNullDevice", !c::GraphicsDeviceRef_createDescriptorLayout(
+	Test_assert(t, "layoutNullDevice", !GraphicsDeviceRef_createDescriptorLayout(
 		nullptr, &info, &layoutName, &badLayout, nullptr
 	));
 
-	Test_assert(t, "layoutNullInfo", !c::GraphicsDeviceRef_createDescriptorLayout(
+	Test_assert(t, "layoutNullInfo", !GraphicsDeviceRef_createDescriptorLayout(
 		deviceRef, nullptr, &layoutName, &badLayout, nullptr
 	));
 
-	Test_assert(t, "layoutNullOut", !c::GraphicsDeviceRef_createDescriptorLayout(
+	Test_assert(t, "layoutNullOut", !GraphicsDeviceRef_createDescriptorLayout(
 		deviceRef, &info, &layoutName, nullptr, nullptr
 	));
 
 	//A constant buffer has to declare its size and push constants belong in a pipeline layout, not a descriptor layout.
 
-	c::DescriptorBinding sizelessCBuffer = Test_makeBinding(c::EGfxRegisterType_ConstantBuffer, 1, 0, 0);
+	DescriptorBinding sizelessCBuffer = Test_makeBinding(EGfxRegisterType_ConstantBuffer, 1, 0, 0);
 
-	c::DescriptorBinding pushConstant = Test_makeBinding(c::EGfxRegisterType_PushConstants, 1, 0, 0);
+	DescriptorBinding pushConstant = Test_makeBinding(EGfxRegisterType_PushConstants, 1, 0, 0);
 	pushConstant.constantBufferSize = 16;
 
-	c::DescriptorLayoutInfo cbufferInfo{};
-	c::DescriptorLayoutInfo pushInfo{};
+	DescriptorLayoutInfo cbufferInfo{};
+	DescriptorLayoutInfo pushInfo{};
 
-	Test_assert(t, "cbufferRef", c::ListDescriptorBinding_createRefConst(&sizelessCBuffer, 1, &cbufferInfo.bindings, e_rr));
+	Test_assert(t, "cbufferRef", ListDescriptorBinding_createRefConst(&sizelessCBuffer, 1, &cbufferInfo.bindings, e_rr));
 
-	Test_assert(t, "pushRef", c::ListDescriptorBinding_createRefConst(&pushConstant, 1, &pushInfo.bindings, e_rr));
+	Test_assert(t, "pushRef", ListDescriptorBinding_createRefConst(&pushConstant, 1, &pushInfo.bindings, e_rr));
 
-	DescriptorLayout rejected;
+	gfx::DescriptorLayout rejected;
 
 	Test_assert(t, "layoutSizelessCBuffer", !dev.createDescriptorLayout(cbufferInfo, "Test descriptor layout", rejected));
 	Test_assert(t, "layoutPushConstants", !dev.createDescriptorLayout(pushInfo, "Test descriptor layout", rejected));
@@ -176,13 +178,13 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	//Bindless and push descriptors exclude each other.
 	//On a device without bindless the flag on its own is already illegal, so this is rejected either way.
 
-	c::DescriptorLayoutInfo mixedInfo{};
+	DescriptorLayoutInfo mixedInfo{};
 
-	mixedInfo.flags = (c::EDescriptorLayoutFlags)(
-		c::EDescriptorLayoutFlags_AllowBindlessOnArrays | c::EDescriptorLayoutFlags_HasPushDescriptors
+	mixedInfo.flags = (EDescriptorLayoutFlags)(
+		EDescriptorLayoutFlags_AllowBindlessOnArrays | EDescriptorLayoutFlags_HasPushDescriptors
 	);
 
-	Test_assert(t, "mixedRef", c::ListDescriptorBinding_createRefConst(bindings, 3, &mixedInfo.bindings, e_rr));
+	Test_assert(t, "mixedRef", ListDescriptorBinding_createRefConst(bindings, 3, &mixedInfo.bindings, e_rr));
 
 	Test_assert(t, "layoutBindlessPushDescriptors", !dev.createDescriptorLayout(mixedInfo, "Test descriptor layout", rejected));
 
@@ -190,23 +192,23 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
 
-	c::DescriptorHeapInfo heapInfo{};
-	heapInfo.flags = hasBindless ? c::EDescriptorHeapFlags_AllowBindless : c::EDescriptorHeapFlags_None;
+	DescriptorHeapInfo heapInfo{};
+	heapInfo.flags = hasBindless ? EDescriptorHeapFlags_AllowBindless : EDescriptorHeapFlags_None;
 	heapInfo.maxBuffersRW = 9;
 	heapInfo.maxDescriptorTables = 1;
 
-	c::DescriptorHeapInfo emptyHeapInfo{};
+	DescriptorHeapInfo emptyHeapInfo{};
 	emptyHeapInfo.maxDescriptorTables = 1;
 
-	const c::CharString heapName = name("Test descriptor heap");
-	c::DescriptorHeapRef *badHeap = nullptr;
+	const CharString heapName = name("Test descriptor heap");
+	DescriptorHeapRef *badHeap = nullptr;
 
 	Test_assert(
-		t, "heapNullDevice", !c::GraphicsDeviceRef_createDescriptorHeap(nullptr, &heapInfo, &heapName, &badHeap, nullptr)
+		t, "heapNullDevice", !GraphicsDeviceRef_createDescriptorHeap(nullptr, &heapInfo, &heapName, &badHeap, nullptr)
 	);
 
 	Test_assert(
-		t, "heapNullInfo", !c::GraphicsDeviceRef_createDescriptorHeap(deviceRef, nullptr, &heapName, &badHeap, nullptr)
+		t, "heapNullInfo", !GraphicsDeviceRef_createDescriptorHeap(deviceRef, nullptr, &heapName, &badHeap, nullptr)
 	);
 
 	Test_assert(t, "heapNoDescriptors", !dev.createDescriptorHeap(emptyHeapInfo, "Test descriptor heap", heap));
@@ -219,7 +221,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(info, "Test descriptor layout", layout, e_rr)))
 		return;
 
-	Test_assert(t, "layoutTypeId", layout.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_DescriptorLayout);
+	Test_assert(t, "layoutTypeId", layout.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorLayout);
 	Test_assert(t, "layoutInfoMoved", !info.bindings.ptr && !info.bindingNames.ptr);
 
 	const c::DescriptorLayout *layoutPtr = layout.data();
@@ -227,7 +229,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "layoutDevice", layoutPtr->device == deviceRef);
 	Test_assert(t, "layoutBindingCount", layoutPtr->info.bindings.length == 3);
 	Test_assert(t, "layoutNameCount", layoutPtr->info.bindingNames.length == 3);
-	Test_assert(t, "layoutOwnsBindings", !c::ListDescriptorBinding_isRef(layoutPtr->info.bindings));
+	Test_assert(t, "layoutOwnsBindings", !ListDescriptorBinding_isRef(layoutPtr->info.bindings));
 	Test_assert(t, "layoutArrayCount", layoutPtr->info.bindings.ptr[0].count == 4);
 	Test_assert(t, "layoutSingleCount", layoutPtr->info.bindings.ptr[2].count == 1);
 	Test_assert(t, "layoutAnyResource", layoutPtr->anyResource);
@@ -246,7 +248,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		if(Test_assert(t, "bindlessMapCount", layoutPtr->bindingToBindlessType.length == 3)) {
 			Test_assert(t, "bindlessMap0", !layoutPtr->bindingToBindlessType.ptr[0]);
 			Test_assert(t, "bindlessMap1", layoutPtr->bindingToBindlessType.ptr[1] == 1);
-			Test_assert(t, "bindlessMapNonArray", layoutPtr->bindingToBindlessType.ptr[2] == c::U8_MAX);
+			Test_assert(t, "bindlessMapNonArray", layoutPtr->bindingToBindlessType.ptr[2] == U8_MAX);
 		}
 	}
 
@@ -259,23 +261,23 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	Test_setModule(t, "DescriptorTable");
 
-	const c::CharString tableName = name("Test descriptor table");
-	c::DescriptorTableRef *badTable = nullptr;
+	const CharString tableName = name("Test descriptor table");
+	DescriptorTableRef *badTable = nullptr;
 
-	Test_assert(t, "tableNullParent", !c::DescriptorHeapRef_createDescriptorTable(
-		nullptr, layout.handle(), c::EDescriptorTableFlags_None, &tableName, &badTable, nullptr
+	Test_assert(t, "tableNullParent", !DescriptorHeapRef_createDescriptorTable(
+		nullptr, layout.handle(), EDescriptorTableFlags_None, &tableName, &badTable, nullptr
 	));
 
-	Test_assert(t, "tableNullLayout", !c::DescriptorHeapRef_createDescriptorTable(
-		heap.handle(), nullptr, c::EDescriptorTableFlags_None, &tableName, &badTable, nullptr
+	Test_assert(t, "tableNullLayout", !DescriptorHeapRef_createDescriptorTable(
+		heap.handle(), nullptr, EDescriptorTableFlags_None, &tableName, &badTable, nullptr
 	));
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Test descriptor table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Test descriptor table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
-	Test_assert(t, "tableTypeId", table.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_DescriptorTable);
+	Test_assert(t, "tableTypeId", table.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorTable);
 
 	const c::DescriptorTable *tablePtr = table.data();
 
@@ -286,7 +288,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	//The heap was created with room for a single table, which is what maxDescriptorTables means.
 
-	DescriptorTable secondTable;
+	gfx::DescriptorTable secondTable;
 
 	Test_assert(t, "tableOutOfSlots", !heap.createTable(layout, "Test descriptor table", secondTable));
 	Test_assert(t, "tableRejectedNothing", !badTable && !secondTable);
@@ -295,18 +297,18 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	Test_assert(t, "resolveFirst", !table.resolveRegisterName("testBuffers"));
 	Test_assert(t, "resolveLast", table.resolveRegisterName("testBuffer") == 2);
-	Test_assert(t, "resolveMissing", table.resolveRegisterName("notARegister") == c::U64_MAX);
+	Test_assert(t, "resolveMissing", table.resolveRegisterName("notARegister") == U64_MAX);
 
 	//A buffer to point descriptors at; the read only bindings above require ShaderRead on the resource.
 
 	if(!Test_assert(t, "bufferCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "Test descriptor table buffer", 256, buffer, nullptr,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Test descriptor table buffer", 256, buffer, nullptr,
 		e_rr
 	)))
 		return;
 
-	const c::Descriptor desc = c::Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
-	c::U64 arrayId = c::U64_MAX;
+	const Descriptor desc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
+	U64 arrayId = U64_MAX;
 
 	//Allocating picks a free slot in an array, so a binding with a count of 1 has nothing to pick from.
 
@@ -317,7 +319,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	// C entry point can spell.
 
 	Test_assert(
-		t, "allocNullArrayId", !c::DescriptorTableRef_allocDescriptor(table.handle(), 0, nullptr, false, &desc, nullptr)
+		t, "allocNullArrayId", !DescriptorTableRef_allocDescriptor(table.handle(), 0, nullptr, false, &desc, nullptr)
 	);
 
 	//That single descriptor is set through its binding index instead.
@@ -371,11 +373,11 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		//A bindless allocation finds the array whose register type matches, which is the first binding here.
 
-		c::U16 bindId = c::U16_MAX;
-		c::U8 bindlessTypeId = c::U8_MAX;
+		U16 bindId = U16_MAX;
+		U8 bindlessTypeId = U8_MAX;
 
 		Test_assert(t, "allocBindless", table.allocBindless(
-			c::EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, arrayId, desc, false, e_rr
+			EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, arrayId, desc, false, e_rr
 		));
 
 		Test_assert(t, "allocBindlessBinding", !bindId);
@@ -385,35 +387,35 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		//findBindlessRegister answers "where would a resource like this go", so the type has to match a binding
 
-		c::U16 foundBind = c::U16_MAX;
-		c::U8 foundType = c::U8_MAX;
+		U16 foundBind = U16_MAX;
+		U8 foundType = U8_MAX;
 
 		Test_assert(t, "findRegister", table.findBindlessRegister(
-			c::EGfxRegisterType_ByteAddressBuffer, 0, foundBind, foundType, buffer.handle(), 0, e_rr
+			EGfxRegisterType_ByteAddressBuffer, 0, foundBind, foundType, buffer.handle(), 0, e_rr
 		));
 
 		Test_assert(t, "findRegisterBinding", !foundBind && !foundType);
 
 		Test_assert(t, "findRegisterMissing", !table.findBindlessRegister(
-			c::EGfxRegisterType_Sampler, 0, foundBind, foundType, buffer.handle()
+			EGfxRegisterType_Sampler, 0, foundBind, foundType, buffer.handle()
 		));
 
 		//Resources can be routed into a table of the caller's own, which is what every creator's trailing
 		// bindlessTable parameter is for; leaving it null routes into the device's own table instead.
 
-		DeviceBuffer routed;
+		gfx::DeviceBuffer routed;
 
 		Test_assert(t, "routedCreate", dev.createBuffer(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderReadBindless, "Test routed buffer", 256,
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless, "Test routed buffer", 256,
 			routed, &table, e_rr
 		));
 
 		if (routed) {
 
 			Test_assert(t, "routedTable", routed.data()->bindlessDescriptorTable == table.handle());
-			Test_assert(t, "routedHandle", routed.readHandle() != c::BindlessDescriptor_None);
-			Test_assert(t, "routedValid", c::BindlessDescriptor_isValid(deviceRef, table.handle(), routed.readHandle()));
-			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
+			Test_assert(t, "routedHandle", routed.readHandle() != BindlessDescriptor_None);
+			Test_assert(t, "routedValid", BindlessDescriptor_isValid(deviceRef, table.handle(), routed.readHandle()));
+			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == BindlessDescriptor_None);
 		}
 	}
 }
@@ -428,12 +430,12 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 // resource" are separate paths: the first frees descriptors nothing ever touched, the second frees descriptors
 // the table owns a reference through and whose buffer is in flight in a submitted command list.
 
-extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "DescriptorTable/alloc");
 
@@ -444,28 +446,28 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	//Declared in the order the destructors have to unwind in reverse, the buffer before the table that keeps a
 	// reference to it.
 
-	DescriptorHeap heap;
-	DescriptorLayout layout;
-	DescriptorTable table;
-	DeviceBuffer buffer;
-	RenderTexture target;
-	CommandList commandList;
+	gfx::DescriptorHeap heap;
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorTable table;
+	gfx::DeviceBuffer buffer;
+	gfx::RenderTexture target;
+	gfx::CommandList commandList;
 
 	//One array of 8, small enough to fill exhaustively and big enough that the bitset behind it spans more than
 	// the handful of slots the rest of the suite ever touches.
 	//Bindless is deliberately left out of both the layout and the heap, so this runs the same on every adapter.
 
-	const c::U64 count = 8;
+	const U64 count = 8;
 
-	c::CharString bindingName = name("allocBuffers");
-	c::DescriptorBinding binding = Test_makeBinding(c::EGfxRegisterType_ByteAddressBuffer, 8, 0, 0);
+	CharString bindingName = name("allocBuffers");
+	DescriptorBinding binding = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 8, 0, 0);
 
-	c::DescriptorLayoutInfo info{};
+	DescriptorLayoutInfo info{};
 
-	Test_assert(t, "allocBindingRef", c::ListDescriptorBinding_createRefConst(&binding, 1, &info.bindings, e_rr));
-	Test_assert(t, "allocNameRef", c::ListCharString_createRefConst(&bindingName, 1, &info.bindingNames, e_rr));
+	Test_assert(t, "allocBindingRef", ListDescriptorBinding_createRefConst(&binding, 1, &info.bindings, e_rr));
+	Test_assert(t, "allocNameRef", ListCharString_createRefConst(&bindingName, 1, &info.bindingNames, e_rr));
 
-	c::DescriptorHeapInfo heapInfo{};
+	DescriptorHeapInfo heapInfo{};
 	heapInfo.maxBuffersRW = 8;
 	heapInfo.maxDescriptorTables = 1;
 
@@ -476,17 +478,17 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 		return;
 
 	if(!Test_assert(t, "allocTableCreate", heap.createTable(
-		layout, "Descriptor alloc table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Descriptor alloc table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "allocBufferCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "Descriptor alloc buffer", 256, buffer, nullptr, e_rr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Descriptor alloc buffer", 256, buffer, nullptr, e_rr
 	)))
 		return;
 
 	const c::DescriptorTable *tablePtr = table.data();
-	const c::Descriptor desc = c::Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
+	const Descriptor desc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
 
 	//Nothing in flight first: the allocator on its own, with no owner of the buffer other than this function.
 	//The binding declares 8 slots, so 8 allocations have to succeed and each has to land on a slot of its own.
@@ -496,14 +498,14 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	//Only a full binding may refuse, and refusing has to leave the caller's id alone rather than report a slot
 	// off the end of the array.
 
-	c::U64 overflowId = c::U64_MAX;
+	U64 overflowId = U64_MAX;
 
 	Test_assert(t, "allocPastCount", !table.alloc(0, overflowId, desc));
-	Test_assert(t, "allocPastCountNothing", overflowId == c::U64_MAX);
+	Test_assert(t, "allocPastCountNothing", overflowId == U64_MAX);
 
 	//Freeing a slot in the middle proves the search finds a hole rather than tracking a high water mark.
 
-	c::U64 recycled = c::U64_MAX;
+	U64 recycled = U64_MAX;
 
 	Test_assert(t, "freeMiddle", table.unset(0, 3, 1, e_rr));
 	Test_assert(t, "reallocMiddle", table.alloc(0, recycled, desc, false, e_rr));
@@ -528,31 +530,31 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	// with its transitions, so the buffer would never reach the device's in flight list.
 
 	if(!Test_assert(t, "allocTargetCreate", dev.createRenderTexture(
-		4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Descriptor alloc target", target,
-		c::EMSAASamples_Off, nullptr, e_rr
+		4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Descriptor alloc target", target,
+		EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
-	if(!Test_assert(t, "allocListCreate", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "allocListCreate", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	c::Transition transition{};
+	Transition transition{};
 	transition.resource = buffer.handle();
-	transition.stage = c::EPipelineStage_Compute;
+	transition.stage = EPipelineStage_Compute;
 
-	c::ImageRange all{};
-	all.levelId = c::U32_MAX;
-	all.layerId = c::U32_MAX;
+	ImageRange all{};
+	all.levelId = U32_MAX;
+	all.layerId = U32_MAX;
 
-	c::Bool recorded = Test_assert(t, "inFlightBegin", commandList.begin(true, e_rr));
+	Bool recorded = Test_assert(t, "inFlightBegin", commandList.begin(true, e_rr));
 
 	if (recorded) {
 
-		CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 
 		recorded =
-			Test_assert(t, "inFlightScope", (c::Bool) scope) &&
-			Test_assert(t, "inFlightClear", scope.clearImagef(c::F32x4_create4(0, 0, 0, 1), all, target.handle(), e_rr)) &&
+			Test_assert(t, "inFlightScope", (Bool) scope) &&
+			Test_assert(t, "inFlightClear", scope.clearImagef(F32x4_create4(0, 0, 0, 1), all, target.handle(), e_rr)) &&
 			Test_assert(t, "inFlightScopeEnd", scope.end(e_rr));
 	}
 
@@ -564,7 +566,7 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	//The list only keeps what its transitions named, so this is what makes the submit below put the buffer in
 	// flight instead of only the render target.
 
-	Test_assert(t, "inFlightTracked", c::ListRefPtr_contains(commandList.data()->resources.list, buffer.handle(), 0, nullptr));
+	Test_assert(t, "inFlightTracked", ListRefPtr_contains(commandList.data()->resources.list, buffer.handle(), 0, nullptr));
 
 	Test_assert(t, "inFlightSubmit", dev.submit({ &commandList }, {}, 0, 0, e_rr));
 
@@ -579,7 +581,7 @@ extern "C" void Test_graphicsDescriptorAlloc(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "inFlightFree", table.unset(0, 0, count, e_rr));
 	Test_assert(t, "inFlightNoRefs", !tablePtr->resources.list.length);
 
-	c::U64 duringId = c::U64_MAX;
+	U64 duringId = U64_MAX;
 
 	Test_assert(t, "inFlightRealloc", table.alloc(0, duringId, desc, true, e_rr));
 	Test_assert(t, "inFlightReallocId", !duringId);

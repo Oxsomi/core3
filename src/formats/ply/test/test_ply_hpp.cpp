@@ -28,15 +28,17 @@
 
 #include "formats/ply.hpp"
 
+using namespace oxc::c;
+
 //NEVER defined, and they do not need to be: an unevaluated operand does not odr-use what it names.
 
-const oxc::c::Buffer &plyTypeCheckBytes();
+const Buffer &plyTypeCheckBytes();
 const oxc::file::Types &plyTypeCheckTypes();
-const oxc::c::Allocator *plyTypeCheckAlloc();
-oxc::c::Error *plyTypeCheckError();
+const Allocator *plyTypeCheckAlloc();
+Error *plyTypeCheckError();
 oxc::Buffer &plyTypeCheckBuffer();
-oxc::c::MeshInfo &plyTypeCheckInfo();
-const oxc::c::MeshOutput &plyTypeCheckOutput();
+MeshInfo &plyTypeCheckInfo();
+const MeshOutput &plyTypeCheckOutput();
 
 //Never invoked.
 
@@ -48,7 +50,7 @@ extern "C" void Test_plyHppTypeCheck() {
 		sizeof(ply::read(
 			plyTypeCheckBytes(), plyTypeCheckTypes(), plyTypeCheckOutput(), plyTypeCheckInfo(),
 			plyTypeCheckAlloc()
-		)) == sizeof(c::Bool),
+		)) == sizeof(Bool),
 		"ply::read into sinks must stay callable on its defaults alone and must return c::Bool"
 	);
 
@@ -56,7 +58,7 @@ extern "C" void Test_plyHppTypeCheck() {
 		sizeof(ply::read(
 			plyTypeCheckBytes(), plyTypeCheckTypes(), plyTypeCheckBuffer(), plyTypeCheckBuffer(),
 			nullptr, &plyTypeCheckBuffer(), plyTypeCheckInfo(), plyTypeCheckAlloc()
-		)) == sizeof(c::Bool),
+		)) == sizeof(Bool),
 		"ply::read into Buffers must stay callable with the optional sinks either way and must return c::Bool"
 	);
 }

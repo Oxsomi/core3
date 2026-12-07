@@ -47,6 +47,8 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
+using namespace oxc::c;
+
 namespace {
 
 	//Creates a device with the given flags and buffering mode, or reports the failure and returns an empty
@@ -59,61 +61,62 @@ namespace {
 	// every caller below still gets RAII teardown.
 
 	oxc::gfx::Device Test_createConfigDevice(
-		oxc::c::Test *t,
-		oxc::c::GraphicsInstanceRef *instRef,
-		const oxc::c::GraphicsDeviceInfo *info,
-		oxc::c::EGraphicsDeviceFlags flags,
-		oxc::c::EGraphicsBufferingMode mode,
-		const oxc::c::C8 *assertName,
-		oxc::c::GraphicsDeviceCapFlags disabledCaps = {},
-		const oxc::c::DescriptorHeapInfo *reserve = nullptr
+		Test *t,
+		GraphicsInstanceRef *instRef,
+		const GraphicsDeviceInfo *info,
+		EGraphicsDeviceFlags flags,
+		EGraphicsBufferingMode mode,
+		const C8 *assertName,
+		GraphicsDeviceCapFlags disabledCaps = {},
+		const DescriptorHeapInfo *reserve = nullptr
 	) noexcept {
 
 		using namespace oxc;
+		using namespace oxc::gfx;
 
-		c::GraphicsDeviceRef *deviceRef = nullptr;
-		c::GraphicsDeviceInfo selected = *info;
-		c::ListGraphicsDeviceInfo infos{};
-		const c::GraphicsInstance *inst = c::instanceOf(instRef);
+		GraphicsDeviceRef *deviceRef = nullptr;
+		GraphicsDeviceInfo selected = *info;
+		ListGraphicsDeviceInfo infos{};
+		const GraphicsInstance *inst = instanceOf(instRef);
 
 		if(disabledCaps.features || disabledCaps.features2 || disabledCaps.dataTypes || disabledCaps.featuresExt) {
 
-			const c::Bool queried = c::GraphicsInstance_getDeviceInfos(inst, &infos, &disabledCaps, &t->err);
-			c::Bool found = false;
+			const Bool queried = GraphicsInstance_getDeviceInfos(inst, &infos, &disabledCaps, &t->err);
+			Bool found = false;
 
 			if(queried)
-				for(c::U64 i = 0; i < infos.length; ++i)
+				for(U64 i = 0; i < infos.length; ++i)
 					if(infos.ptr[i].id == info->id) {
 						selected = infos.ptr[i];
 						found = true;
 						break;
 					}
 
-			c::ListGraphicsDeviceInfo_free(&infos, c::Platform_instance->alloc);
+			ListGraphicsDeviceInfo_free(&infos, Platform_instance->alloc);
 
 			if(!Test_assert(t, "configDisabledDeviceInfo", queried && found))
-				return gfx::Device();
+				return Device();
 		}
 
-		if(!Test_assert(t, assertName, c::GraphicsDeviceRef_create(
+		if(!Test_assert(t, assertName, GraphicsDeviceRef_create(
 			instRef, &selected, flags, mode, nullptr, reserve, &deviceRef, &t->err
 		)))
-			return gfx::Device();
+			return Device();
 
-		gfx::Device dev = gfx::Device::share(deviceRef);
-		c::RefPtr_dec(&deviceRef);
+		Device dev = Device::share(deviceRef);
+		RefPtr_dec(&deviceRef);
 		return dev;
 	}
 }
 
 extern "C" void Test_graphicsConfigVariants(
-	oxc::c::Test *t, oxc::c::GraphicsInstanceRef *instRef, const oxc::c::GraphicsDeviceInfo *info
+	Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info
 ) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
 
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "GraphicsDevice/configVariants");
 
@@ -122,43 +125,43 @@ extern "C" void Test_graphicsConfigVariants(
 	// since device create is allowed to adjust capabilities for reasons unrelated to these flags.
 
 	Device baseDev = Test_createConfigDevice(
-		t, instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configBaseCreate"
+		t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configBaseCreate"
 	);
 
 	if(!baseDev)
 		return;
 
-	const c::GraphicsDeviceCapabilities base = baseDev.info().capabilities;
+	const GraphicsDeviceCapabilities base = baseDev.info().capabilities;
 
 	//39a. Disabling raytracing clears the raytracing bits and nothing else.
 
 	{
 		Device rtOff = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configNoRtCreate",
-			c::GraphicsDeviceCapFlags { .features = c::EGraphicsFeatures_Raytracing }
+			EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configNoRtCreate",
+			GraphicsDeviceCapFlags { .features = EGraphicsFeatures_Raytracing }
 		);
 
 		if (rtOff) {
 
-			const c::GraphicsDeviceCapabilities caps = rtOff.info().capabilities;
+			const GraphicsDeviceCapabilities caps = rtOff.info().capabilities;
 
-			Test_assert(t, "configNoRtFeatures", !(caps.flags.features & c::EGraphicsFeatures_RaytracingFeats));
-			Test_assert(t, "configNoRtFeatures2", !(caps.flags.features2 & c::EGraphicsFeatures2_RaytracingFeats));
+			Test_assert(t, "configNoRtFeatures", !(caps.flags.features & EGraphicsFeatures_RaytracingFeats));
+			Test_assert(t, "configNoRtFeatures2", !(caps.flags.features2 & EGraphicsFeatures2_RaytracingFeats));
 
 			//Everything outside the raytracing set has to survive, which is what makes this a test of the mask
 			// rather than a test that the device came up with fewer features.
 
 			Test_assert(
 				t, "configNoRtKeepsRest",
-				(caps.flags.features  & ~(c::EGraphicsFeatures)  c::EGraphicsFeatures_RaytracingFeats)  ==
-				(base.flags.features  & ~(c::EGraphicsFeatures)  c::EGraphicsFeatures_RaytracingFeats)
+				(caps.flags.features  & ~(EGraphicsFeatures)  EGraphicsFeatures_RaytracingFeats)  ==
+				(base.flags.features  & ~(EGraphicsFeatures)  EGraphicsFeatures_RaytracingFeats)
 			);
 
 			Test_assert(
 				t, "configNoRtKeepsRest2",
-				(caps.flags.features2 & ~(c::EGraphicsFeatures2) c::EGraphicsFeatures2_RaytracingFeats) ==
-				(base.flags.features2 & ~(c::EGraphicsFeatures2) c::EGraphicsFeatures2_RaytracingFeats)
+				(caps.flags.features2 & ~(EGraphicsFeatures2) EGraphicsFeatures2_RaytracingFeats) ==
+				(base.flags.features2 & ~(EGraphicsFeatures2) EGraphicsFeatures2_RaytracingFeats)
 			);
 
 			Test_assert(t, "configNoRtKeepsDataTypes", caps.flags.dataTypes == base.flags.dataTypes);
@@ -176,7 +179,7 @@ extern "C" void Test_graphicsConfigVariants(
 	{
 		Device dynamicSamplers = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_EnableDynamicSamplers, c::EGraphicsBufferingMode_Default,
+			EGraphicsDeviceFlags_EnableDynamicSamplers, EGraphicsBufferingMode_Default,
 			"configDynamicSamplersCreate"
 		);
 
@@ -190,94 +193,94 @@ extern "C" void Test_graphicsConfigVariants(
 	//The negative first: a layout naming a sampler REF (one of the base device's) is refused, since no sampler of
 	// the device being created can exist yet.
 
-	if (base.flags.features & c::EGraphicsFeatures_Bindless) {
+	if (base.flags.features & EGraphicsFeatures_Bindless) {
 
-		const c::Bool isSpirv = RefPtr_data(instRef, c::GraphicsInstance)->api == c::EGraphicsApi_Vulkan;
-		const c::EGfxBinaryType binaryType = isSpirv ? c::EGfxBinaryType_SPIRV : c::EGfxBinaryType_DXIL;
+		const Bool isSpirv = RefPtr_data(instRef, GraphicsInstance)->api == EGraphicsApi_Vulkan;
+		const EGfxBinaryType binaryType = isSpirv ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL;
 
 		//Point sampling with clamped addressing, so the shader's texel center samples come back exact.
 
-		c::SamplerInfo samplerInfo{};
-		samplerInfo.filter = c::ESamplerFilterMode_Nearest;
-		samplerInfo.addressU = samplerInfo.addressV = samplerInfo.addressW = c::ESamplerAddressMode_ClampToEdge;
+		SamplerInfo samplerInfo{};
+		samplerInfo.filter = ESamplerFilterMode_Nearest;
+		samplerInfo.addressU = samplerInfo.addressV = samplerInfo.addressW = ESamplerAddressMode_ClampToEdge;
 
 		//SPIRV set 0 binding 1, beside the slot the dynamic array would take; DXIL s0 in space 0, outside the
 		// reserved space, so neither collides with anything OxC3 declares whatever the device flags are.
 
-		c::DescriptorBinding samplerBinding{};
-		samplerBinding.registerType = c::EGfxRegisterType_Sampler;
+		DescriptorBinding samplerBinding{};
+		samplerBinding.registerType = EGfxRegisterType_Sampler;
 		samplerBinding.count = 1;
 		samplerBinding.binding = { .space = 0, .binding = isSpirv ? 1u : 0u };
-		samplerBinding.visibility = c::U32_MAX;
+		samplerBinding.visibility = U32_MAX;
 
-		const c::CharString samplerName = c::CharString_createRefCStrConst("_staticSampler");
+		const CharString samplerName = CharString_createRefCStrConst("_staticSampler");
 
 		//The second differs only in address mode, so an out of range sample tells the two apart: this one wraps
 		// where the first clamps.
 
-		c::SamplerInfo samplerInfoRepeat = samplerInfo;
+		SamplerInfo samplerInfoRepeat = samplerInfo;
 		samplerInfoRepeat.addressU = samplerInfoRepeat.addressV = samplerInfoRepeat.addressW =
-			c::ESamplerAddressMode_Repeat;
+			ESamplerAddressMode_Repeat;
 
-		c::DescriptorBinding samplerBindingRepeat = samplerBinding;
+		DescriptorBinding samplerBindingRepeat = samplerBinding;
 		samplerBindingRepeat.binding = { .space = 0, .binding = isSpirv ? 2u : 1u };
 
-		const c::CharString samplerNameRepeat = c::CharString_createRefCStrConst("_staticSamplerRepeat");
+		const CharString samplerNameRepeat = CharString_createRefCStrConst("_staticSamplerRepeat");
 
 		{
 			gfxtest::OwnedLayoutInfo refLayout(alloc);
-			Sampler baseSampler;
+			gfx::Sampler baseSampler;
 
 			if (
-				Test_assert(t, "staticSamplerRefLayout", c::GraphicsDevice_defaultBindlessLayout(
-					info, binaryType, c::EGraphicsDeviceFlags_None, &refLayout.list, alloc, &t->err
+				Test_assert(t, "staticSamplerRefLayout", GraphicsDevice_defaultBindlessLayout(
+					info, binaryType, EGraphicsDeviceFlags_None, &refLayout.list, alloc, &t->err
 				)) &&
 				Test_assert(t, "staticSamplerBaseSampler", baseDev.createSampler(
 					samplerInfo, "Base sampler", baseSampler, nullptr, true, &t->err
 				))
 			) {
-				c::U32 refId = 0;
+				U32 refId = 0;
 
-				if (Test_assert(t, "staticSamplerAddRef", c::DescriptorLayoutInfo_addImmutableSampler(
+				if (Test_assert(t, "staticSamplerAddRef", DescriptorLayoutInfo_addImmutableSampler(
 					&refLayout.list, baseSampler.handle(), &refId, alloc, &t->err
 				))) {
-					c::DescriptorBinding refBinding = samplerBinding;
+					DescriptorBinding refBinding = samplerBinding;
 					refBinding.immutableSamplerId = refId;
 
-					Test_assert(t, "staticSamplerRefPush", c::ListDescriptorBinding_pushBack(
+					Test_assert(t, "staticSamplerRefPush", ListDescriptorBinding_pushBack(
 						&refLayout.list.bindings, refBinding, alloc, &t->err
 					));
 
-					Test_assert(t, "staticSamplerRefName", c::ListCharString_pushBack(
+					Test_assert(t, "staticSamplerRefName", ListCharString_pushBack(
 						&refLayout.list.bindingNames, samplerName, alloc, &t->err
 					));
 
-					c::GraphicsDeviceRef *refused = nullptr;
+					GraphicsDeviceRef *refused = nullptr;
 
-					Test_assert(t, "staticSamplerRefRefused", !c::GraphicsDeviceRef_create(
-						instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
+					Test_assert(t, "staticSamplerRefRefused", !GraphicsDeviceRef_create(
+						instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
 						&refLayout.list, nullptr, &refused, nullptr
 					));
 
 					Test_assert(t, "staticSamplerRefNoDevice", !refused);
 
 					if(refused)
-						c::RefPtr_dec(&refused);
+						RefPtr_dec(&refused);
 				}
 			}
 		}
 
 		gfxtest::OwnedLayoutInfo staticLayout(alloc);
-		c::U32 staticId = 0, staticIdRepeat = 0;
+		U32 staticId = 0, staticIdRepeat = 0;
 
 		if (
-			Test_assert(t, "staticSamplerLayout", c::GraphicsDevice_defaultBindlessLayout(
-				info, binaryType, c::EGraphicsDeviceFlags_None, &staticLayout.list, alloc, &t->err
+			Test_assert(t, "staticSamplerLayout", GraphicsDevice_defaultBindlessLayout(
+				info, binaryType, EGraphicsDeviceFlags_None, &staticLayout.list, alloc, &t->err
 			)) &&
-			Test_assert(t, "staticSamplerAdd", c::DescriptorLayoutInfo_addStaticSampler(
+			Test_assert(t, "staticSamplerAdd", DescriptorLayoutInfo_addStaticSampler(
 				&staticLayout.list, samplerInfo, &staticId, alloc, &t->err
 			)) &&
-			Test_assert(t, "staticSamplerAddRepeat", c::DescriptorLayoutInfo_addStaticSampler(
+			Test_assert(t, "staticSamplerAddRepeat", DescriptorLayoutInfo_addStaticSampler(
 				&staticLayout.list, samplerInfoRepeat, &staticIdRepeat, alloc, &t->err
 			))
 		) {
@@ -285,37 +288,37 @@ extern "C" void Test_graphicsConfigVariants(
 			// is the first plus one.
 
 			Test_assert(t, "staticSamplerIds",
-				staticId == (c::DescriptorLayoutInfo_staticSamplerBit | 1) &&
-				staticIdRepeat == (c::DescriptorLayoutInfo_staticSamplerBit | 2)
+				staticId == (DescriptorLayoutInfo_staticSamplerBit | 1) &&
+				staticIdRepeat == (DescriptorLayoutInfo_staticSamplerBit | 2)
 			);
 
 			samplerBinding.immutableSamplerId = staticId;
 			samplerBindingRepeat.immutableSamplerId = staticIdRepeat;
 
-			Test_assert(t, "staticSamplerPush", c::ListDescriptorBinding_pushBack(
+			Test_assert(t, "staticSamplerPush", ListDescriptorBinding_pushBack(
 				&staticLayout.list.bindings, samplerBinding, alloc, &t->err
 			));
 
-			Test_assert(t, "staticSamplerName", c::ListCharString_pushBack(
+			Test_assert(t, "staticSamplerName", ListCharString_pushBack(
 				&staticLayout.list.bindingNames, samplerName, alloc, &t->err
 			));
 
-			Test_assert(t, "staticSamplerPushRepeat", c::ListDescriptorBinding_pushBack(
+			Test_assert(t, "staticSamplerPushRepeat", ListDescriptorBinding_pushBack(
 				&staticLayout.list.bindings, samplerBindingRepeat, alloc, &t->err
 			));
 
-			Test_assert(t, "staticSamplerNameRepeat", c::ListCharString_pushBack(
+			Test_assert(t, "staticSamplerNameRepeat", ListCharString_pushBack(
 				&staticLayout.list.bindingNames, samplerNameRepeat, alloc, &t->err
 			));
 
-			c::GraphicsDeviceRef *staticRef = nullptr;
+			GraphicsDeviceRef *staticRef = nullptr;
 
-			if (Test_assert(t, "configStaticSamplerCreate", c::GraphicsDeviceRef_create(
-				instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
+			if (Test_assert(t, "configStaticSamplerCreate", GraphicsDeviceRef_create(
+				instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
 				&staticLayout.list, nullptr, &staticRef, &t->err
 			))) {
 				Device staticDev = Device::share(staticRef);
-				c::RefPtr_dec(&staticRef);
+				RefPtr_dec(&staticRef);
 				Test_graphicsStaticSamplerDevice(t, staticDev.handle());
 				(void) staticDev.wait();
 
@@ -333,48 +336,48 @@ extern "C" void Test_graphicsConfigVariants(
 	// table slot, so the same creation there has to fail.
 
 	{
-		c::DescriptorHeapInfo reserve = { .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+		DescriptorHeapInfo reserve = { .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 
 		Device reserved = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configReserveCreate", {}, &reserve
+			EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configReserveCreate", {}, &reserve
 		);
 
-		if (reserved && (reserved.info().capabilities.flags.features & c::EGraphicsFeatures_Bindless)) {
+		if (reserved && (reserved.info().capabilities.flags.features & EGraphicsFeatures_Bindless)) {
 
 			//A tiny bindful layout: one texture and one rw buffer, exactly what the reserve holds
 
 			//Plain aggregate init: a compound literal ((c::T) { ... }) is C, which MSVC refuses in C++
 
-			c::DescriptorBinding bindings[2] = {
+			DescriptorBinding bindings[2] = {
 				{
-					.registerType = c::EGfxRegisterType_Texture2D,
+					.registerType = EGfxRegisterType_Texture2D,
 					.count = 1,
-					.visibility = c::U32_MAX
+					.visibility = U32_MAX
 				},
 				{
-					.registerType = (c::EGfxRegisterType)
-						(c::EGfxRegisterType_ByteAddressBuffer | c::EGfxRegisterType_IsWrite),
+					.registerType = (EGfxRegisterType)
+						(EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite),
 					.count = 1,
 					.binding = { .binding = 1 },
-					.visibility = c::U32_MAX
+					.visibility = U32_MAX
 				}
 			};
 
-			c::ListDescriptorBinding bindingsRef = {};
+			ListDescriptorBinding bindingsRef = {};
 			gfxtest::OwnedLayoutInfo layoutInfo(reserved.alloc());
 
 			if (
-				Test_assert(t, "configReserveBindingsRef", c::ListDescriptorBinding_createRefConst(
+				Test_assert(t, "configReserveBindingsRef", ListDescriptorBinding_createRefConst(
 					bindings, 2, &bindingsRef, &t->err
 				)) &&
-				Test_assert(t, "configReserveBindings", c::ListDescriptorBinding_createCopy(
+				Test_assert(t, "configReserveBindings", ListDescriptorBinding_createCopy(
 					bindingsRef, reserved.alloc(), &layoutInfo.list.bindings, &t->err
 				))
 			) {
 
-				DescriptorLayout layout;
-				DescriptorTable table;
+				gfx::DescriptorLayout layout;
+				gfx::DescriptorTable table;
 				gfxtest::TableGuard tableGuard{ { &table } };
 
 				Test_assert(t, "configReserveLayout", reserved.createDescriptorLayout(
@@ -385,17 +388,17 @@ extern "C" void Test_graphicsConfigVariants(
 
 				if(layout)
 					Test_assert(t, "configReserveTable", reserved.defaultHeap().createTable(
-						layout, "Reserve table", table, c::EDescriptorTableFlags_None, &t->err
+						layout, "Reserve table", table, EDescriptorTableFlags_None, &t->err
 					));
 
 				//The base device got no reserve, so its heap holds exactly the bindless set and the one
 				// table the default set took; the SAME creation there has to be refused, which is what
 				// proves the reserve did anything at all.
 
-				if (layout && (base.flags.features & c::EGraphicsFeatures_Bindless)) {
+				if (layout && (base.flags.features & EGraphicsFeatures_Bindless)) {
 
-					DescriptorLayout baseLayout;
-					DescriptorTable baseTable;
+					gfx::DescriptorLayout baseLayout;
+					gfx::DescriptorTable baseTable;
 
 					Test_assert(t, "configNoReserveLayout", baseDev.createDescriptorLayout(
 						layoutInfo.list, "No reserve layout", baseLayout, &t->err
@@ -403,7 +406,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 					if(baseLayout)
 						Test_assert(t, "configNoReserveTableRefused", !baseDev.defaultHeap().createTable(
-							baseLayout, "No reserve table", baseTable, c::EDescriptorTableFlags_None, nullptr
+							baseLayout, "No reserve table", baseTable, EDescriptorTableFlags_None, nullptr
 						));
 				}
 			}
@@ -415,21 +418,21 @@ extern "C" void Test_graphicsConfigVariants(
 	{
 		Device noBindless = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configNoBindlessCreate",
-			c::GraphicsDeviceCapFlags { .features = c::EGraphicsFeatures_Bindless }
+			EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configNoBindlessCreate",
+			GraphicsDeviceCapFlags { .features = EGraphicsFeatures_Bindless }
 		);
 
 		if (noBindless) {
 
-			const c::GraphicsDeviceCapabilities caps = noBindless.info().capabilities;
+			const GraphicsDeviceCapabilities caps = noBindless.info().capabilities;
 
-			Test_assert(t, "configNoBindlessBit", !(caps.flags.features & c::EGraphicsFeatures_Bindless));
-			Test_assert(t, "configNoBindlessHeap", !(caps.flags.features2 & c::EGraphicsFeatures2_DescriptorHeap));
+			Test_assert(t, "configNoBindlessBit", !(caps.flags.features & EGraphicsFeatures_Bindless));
+			Test_assert(t, "configNoBindlessHeap", !(caps.flags.features2 & EGraphicsFeatures2_DescriptorHeap));
 
 			Test_assert(
 				t, "configNoBindlessKeepsRest",
-				(caps.flags.features & ~(c::EGraphicsFeatures) c::EGraphicsFeatures_Bindless) ==
-				(base.flags.features & ~(c::EGraphicsFeatures) c::EGraphicsFeatures_Bindless)
+				(caps.flags.features & ~(EGraphicsFeatures) EGraphicsFeatures_Bindless) ==
+				(base.flags.features & ~(EGraphicsFeatures) EGraphicsFeatures_Bindless)
 			);
 
 			Test_assert(t, "configNoBindlessKeepsDataTypes", caps.flags.dataTypes == base.flags.dataTypes);
@@ -437,7 +440,7 @@ extern "C" void Test_graphicsConfigVariants(
 			//The whole bindful module on a device with bindless OFF: descriptor work must not need it.
 			//These are C entry points taking a GraphicsDeviceRef, so they are handed the wrapper's raw handle.
 
-			c::GraphicsDeviceRef *noBindlessRef = noBindless.handle();
+			GraphicsDeviceRef *noBindlessRef = noBindless.handle();
 
 			Test_graphicsBindful(t, noBindlessRef);
 			Test_graphicsBindfulAdvanced(t, noBindlessRef);
@@ -470,10 +473,10 @@ extern "C" void Test_graphicsConfigVariants(
 			//A device without a bindless layout still has to serve plain resources, since that is the whole
 			// point of being able to turn bindless off.
 
-			DeviceBuffer plainBuffer;
+			gfx::DeviceBuffer plainBuffer;
 
 			Test_assert(t, "configNoBindlessBuffer", noBindless.createBuffer(
-				c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None,
+				EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
 				"Config plain buffer", 256, plainBuffer, nullptr, &t->err
 			));
 
@@ -486,20 +489,20 @@ extern "C" void Test_graphicsConfigVariants(
 	{
 		Device both = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configBothCreate",
-			c::GraphicsDeviceCapFlags {
-				.features = (c::EGraphicsFeatures) (c::EGraphicsFeatures_Bindless | c::EGraphicsFeatures_Raytracing)
+			EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configBothCreate",
+			GraphicsDeviceCapFlags {
+				.features = (EGraphicsFeatures) (EGraphicsFeatures_Bindless | EGraphicsFeatures_Raytracing)
 			}
 		);
 
 		if (both) {
 
-			const c::GraphicsDeviceCapabilities caps = both.info().capabilities;
+			const GraphicsDeviceCapabilities caps = both.info().capabilities;
 
-			Test_assert(t, "configBothRt", !(caps.flags.features & c::EGraphicsFeatures_RaytracingFeats));
-			Test_assert(t, "configBothBindless", !(caps.flags.features & c::EGraphicsFeatures_Bindless));
-			Test_assert(t, "configBothFeatures2", !(caps.flags.features2 & c::EGraphicsFeatures2_RaytracingFeats));
-			Test_assert(t, "configBothHeap", !(caps.flags.features2 & c::EGraphicsFeatures2_DescriptorHeap));
+			Test_assert(t, "configBothRt", !(caps.flags.features & EGraphicsFeatures_RaytracingFeats));
+			Test_assert(t, "configBothBindless", !(caps.flags.features & EGraphicsFeatures_Bindless));
+			Test_assert(t, "configBothFeatures2", !(caps.flags.features2 & EGraphicsFeatures2_RaytracingFeats));
+			Test_assert(t, "configBothHeap", !(caps.flags.features2 & EGraphicsFeatures2_DescriptorHeap));
 
 			(void) both.wait();
 		}
@@ -507,18 +510,18 @@ extern "C" void Test_graphicsConfigVariants(
 
 	//The Vulkan fallback must also serve custom runtime globals before any default layout has been bound.
 
-	if(c::instanceOf(instRef)->api == c::EGraphicsApi_Vulkan) {
+	if(instanceOf(instRef)->api == EGraphicsApi_Vulkan) {
 
 		Device emulatedPush = Test_createConfigDevice(
 			t, instRef, info,
-			c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, "configEmulatedPushCreate",
-			c::GraphicsDeviceCapFlags { .featuresExt = c::EVkGraphicsFeatures_PerformantPushDescriptor }
+			EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configEmulatedPushCreate",
+			GraphicsDeviceCapFlags { .featuresExt = EVkGraphicsFeatures_PerformantPushDescriptor }
 		);
 
 		if(emulatedPush) {
 
 			Test_assert(t, "configEmulatedPushBit",
-				!(emulatedPush.info().capabilities.flags.featuresExt & c::EVkGraphicsFeatures_PerformantPushDescriptor)
+				!(emulatedPush.info().capabilities.flags.featuresExt & EVkGraphicsFeatures_PerformantPushDescriptor)
 			);
 
 			Test_graphicsFrameGlobals(t, emulatedPush.handle());
@@ -536,28 +539,28 @@ extern "C" void Test_graphicsConfigVariants(
 	//It only has to be one of the counts the enum offers.
 
 	{
-		const c::EGraphicsBufferingMode modes[] = {
-			c::EGraphicsBufferingMode_Double, c::EGraphicsBufferingMode_Triple, c::EGraphicsBufferingMode_Default
+		const EGraphicsBufferingMode modes[] = {
+			EGraphicsBufferingMode_Double, EGraphicsBufferingMode_Triple, EGraphicsBufferingMode_Default
 		};
 
-		const c::U8 expected[] = { 2, 3, 0 };
-		const c::C8 *names[] = { "configDouble", "configTriple", "configDefault" };
+		const U8 expected[] = { 2, 3, 0 };
+		const C8 *names[] = { "configDouble", "configTriple", "configDefault" };
 
 		//framesInFlight is a raw device field the wrapper does not expose, and GraphicsDeviceRef_ptr is a macro
 		// naming its result type unqualified, so the read stays on the C side with that type pulled into scope.
 
 		using c::GraphicsDevice;
 
-		for (c::U64 i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+		for (U64 i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
 
 			Device modeDev = Test_createConfigDevice(
-				t, instRef, info, c::EGraphicsDeviceFlags_None, modes[i], names[i]
+				t, instRef, info, EGraphicsDeviceFlags_None, modes[i], names[i]
 			);
 
 			if(!modeDev)
 				continue;
 
-			const c::U8 frames = GraphicsDeviceRef_ptr(modeDev.handle())->framesInFlight;
+			const U8 frames = GraphicsDeviceRef_ptr(modeDev.handle())->framesInFlight;
 
 			if(expected[i])
 				Test_assert(t, "configFrames", frames == expected[i]);
@@ -571,15 +574,15 @@ extern "C" void Test_graphicsConfigVariants(
 	//39e. AllowUnsafeExperimentExecution and AllowUnsafeExtensionExecution: a device per flag, the only devices that take
 	// a binary with the matching marker, each refusing the other's, as the suite's own device refuses both.
 
-	static const struct { c::EGraphicsDeviceFlags flag; const c::C8 *name; } unsafeFlags[] = {
-		{ c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, "configUnsafeExperimentCreate" },
-		{ c::EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, "configUnsafeExtensionCreate" }
+	static const struct { EGraphicsDeviceFlags flag; const C8 *name; } unsafeFlags[] = {
+		{ EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, "configUnsafeExperimentCreate" },
+		{ EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, "configUnsafeExtensionCreate" }
 	};
 
 	for(const auto &unsafe : unsafeFlags) {
 
 		Device unsafeDev = Test_createConfigDevice(
-			t, instRef, info, unsafe.flag, c::EGraphicsBufferingMode_Default, unsafe.name
+			t, instRef, info, unsafe.flag, EGraphicsBufferingMode_Default, unsafe.name
 		);
 
 		if (unsafeDev) {
@@ -595,7 +598,7 @@ extern "C" void Test_graphicsConfigVariants(
 	Log::debugLn(
 		*alloc,
 		"-- configVariants: base features %08X, verified disabling rt/bindless, and buffering modes",
-		(c::U32) base.flags.features
+		(U32) base.flags.features
 	);
 
 	(void) baseDev.wait();

@@ -35,6 +35,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
+using namespace oxc::c;
+
 //A Bool directly before e_rr has to refuse the Error* that lands in it when the Bool is left out.
 //Each pair names one such wrapper: the bool form has to compile, so the Error* form failing is down to BoolArg
 // and not to the call being malformed in some other way.
@@ -46,58 +48,58 @@ namespace {
 	using namespace oxc::gfx;
 
 	template<typename T>
-	constexpr bool TABLE_SET = requires(DescriptorTable t, const c::Descriptor &d, T v) { t.set(0, 0, d, v); };
+	constexpr bool TABLE_SET = requires(gfx::DescriptorTable t, const Descriptor &d, T v) { t.set(0, 0, d, v); };
 
 	template<typename T>
-	constexpr bool TABLE_ALLOC = requires(DescriptorTable t, c::U64 &id, const c::Descriptor &d, T v) {
+	constexpr bool TABLE_ALLOC = requires(gfx::DescriptorTable t, U64 &id, const Descriptor &d, T v) {
 		t.alloc(0, id, d, v);
 	};
 
 	template<typename T>
-	constexpr bool LIST_BEGIN = requires(CommandList l, T v) { l.begin(v); };
+	constexpr bool LIST_BEGIN = requires(gfx::CommandList l, T v) { l.begin(v); };
 
 	template<typename T>
-	constexpr bool CREATE_LIST = requires(Device d, CommandList &l, T v) { d.createCommandList(1, 1, 1, l, v); };
+	constexpr bool CREATE_LIST = requires(Device d, gfx::CommandList &l, T v) { d.createCommandList(1, 1, 1, l, v); };
 
 	template<typename T>
-	constexpr bool CREATE_TLAS = requires(Device d, const c::TLASInstance *i, Tlas &t, T v) {
-		d.createTlas(c::ERTASBuildFlags_DefaultTLAS, i, 1, "tlas", t, v);
+	constexpr bool CREATE_TLAS = requires(Device d, const TLASInstance *i, Tlas &t, T v) {
+		d.createTlas(ERTASBuildFlags_DefaultTLAS, i, 1, "tlas", t, v);
 	};
 
 	template<typename T>
-	constexpr bool CREATE_BITS = requires(Buffer b, T v) { b.createBits(8, v); };
+	constexpr bool CREATE_BITS = requires(oxc::Buffer b, T v) { b.createBits(8, v); };
 
-	static_assert(TABLE_SET<bool> && !TABLE_SET<c::Error*>);
-	static_assert(TABLE_ALLOC<bool> && !TABLE_ALLOC<c::Error*>);
-	static_assert(LIST_BEGIN<bool> && !LIST_BEGIN<c::Error*>);
-	static_assert(CREATE_LIST<bool> && !CREATE_LIST<c::Error*>);
-	static_assert(CREATE_TLAS<bool> && !CREATE_TLAS<c::Error*>);
-	static_assert(CREATE_BITS<bool> && !CREATE_BITS<c::Error*>);
+	static_assert(TABLE_SET<bool> && !TABLE_SET<Error*>);
+	static_assert(TABLE_ALLOC<bool> && !TABLE_ALLOC<Error*>);
+	static_assert(LIST_BEGIN<bool> && !LIST_BEGIN<Error*>);
+	static_assert(CREATE_LIST<bool> && !CREATE_LIST<Error*>);
+	static_assert(CREATE_TLAS<bool> && !CREATE_TLAS<Error*>);
+	static_assert(CREATE_BITS<bool> && !CREATE_BITS<Error*>);
 }
 
 //Never invoked. See the file comment: this is a compile time check, not a test module.
 
-extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, const oxc::c::SHFile *shFile) {
+extern "C" void Test_graphicsHppTypeCheck(GraphicsDeviceRef *deviceRef, const SHFile *shFile) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
 
-	c::Error *e_rr = nullptr;
+	Error *e_rr = nullptr;
 
 	Instance instance;
-	c::ListGraphicsDeviceInfo infos{};
-	c::GraphicsDeviceInfo info{};
-	const c::GraphicsDeviceCapabilities required{};
-	const c::GraphicsDeviceCapFlags disabled = { .features = c::EGraphicsFeatures_Bindless };
+	ListGraphicsDeviceInfo infos{};
+	GraphicsDeviceInfo info{};
+	const GraphicsDeviceCapabilities required{};
+	const GraphicsDeviceCapFlags disabled = { .features = EGraphicsFeatures_Bindless };
 
 	(void) instance.getDeviceInfos(infos);
 	(void) instance.getDeviceInfos(infos, &disabled, e_rr);
 	(void) instance.getPreferredDevice(required, info);
 	(void) instance.getPreferredDevice(
-		required, info, &disabled, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, e_rr
+		required, info, &disabled, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, e_rr
 	);
 
-	(void) disableCapability(info, c::EGraphicsApi_Vulkan, "Bindless");
+	(void) disableCapability(info, EGraphicsApi_Vulkan, "Bindless");
 
 	//Borrowing rather than adopting: the harness owns this ref and decs it itself.
 
@@ -105,27 +107,27 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 
 	//Reflection derived layouts, including the push constant and push descriptor splits.
 
-	c::DescriptorLayoutInfo layoutInfo{};
-	c::DescriptorLayoutInfo pushInfo{};
-	c::DescriptorBinding pushConstants{};
+	DescriptorLayoutInfo layoutInfo{};
+	DescriptorLayoutInfo pushInfo{};
+	DescriptorBinding pushConstants{};
 
 	(void) dev.detectLayout(*shFile, 0, layoutInfo, "constants", &pushConstants, { "params", "output" }, &pushInfo);
 
-	DescriptorLayout layout;
-	DescriptorLayout pushLayout;
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorLayout pushLayout;
 	(void) dev.createDescriptorLayout(layoutInfo, "layout", layout, e_rr);
 	(void) dev.createDescriptorLayout(pushInfo, "pushLayout", pushLayout, e_rr);
 
 	//Heap, table and the two ways of filling one.
 
-	const c::DescriptorHeapInfo heapInfo{};
-	DescriptorHeap heap;
+	const DescriptorHeapInfo heapInfo{};
+	gfx::DescriptorHeap heap;
 	(void) dev.createDescriptorHeap(heapInfo, "heap", heap, e_rr);
 
-	DescriptorTable table;
-	(void) heap.createTable(layout, "table", table, (c::EDescriptorTableFlags) 0, e_rr);
+	gfx::DescriptorTable table;
+	(void) heap.createTable(layout, "table", table, (EDescriptorTableFlags) 0, e_rr);
 
-	const c::Descriptor descriptor{};
+	const Descriptor descriptor{};
 	(void) table.set(0, 0, descriptor, false, e_rr);
 	(void) table.setByName("output", descriptor, 0, false, e_rr);
 	(void) table.setRange(0, 0, { descriptor, descriptor }, false, e_rr);
@@ -135,42 +137,42 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 
 	//The allocation half, which picks the slot instead of taking one.
 
-	c::U64 arrayId = 0;
-	c::U16 bindId = 0;
-	c::U8 bindlessTypeId = 0;
+	U64 arrayId = 0;
+	U16 bindId = 0;
+	U8 bindlessTypeId = 0;
 
 	(void) table.alloc(0, arrayId, descriptor, false, e_rr);
 	(void) table.allocByName("output", arrayId, descriptor, false, e_rr);
 	(void) table.allocBindless(
-		c::EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, arrayId, descriptor, false, e_rr
+		EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, arrayId, descriptor, false, e_rr
 	);
 
 	(void) table.findBindlessRegister(
-		c::EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, nullptr, 0, e_rr
+		EGfxRegisterType_ByteAddressBuffer, 0, bindId, bindlessTypeId, nullptr, 0, e_rr
 	);
 
 	(void) table.resolveRegisterName("output");
 
 	//Pipeline layout carrying all three kinds at once.
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	PipelineLayout pipelineLayout;
+	gfx::PipelineLayout pipelineLayout;
 	(void) dev.createPipelineLayout(pipelineLayoutInfo, "pipelineLayout", pipelineLayout, e_rr);
 
 	//Scope local bindful state.
 
-	CommandList list;
-	(void) dev.createCommandList(2 * c::KIBI, 32, 16, list, true, e_rr);
+	gfx::CommandList list;
+	(void) dev.createCommandList(2 * KIBI, 32, 16, list, true, e_rr);
 
-	struct PushData { c::U32 scale, bias, xorMask, offset; };
+	struct PushData { U32 scale, bias, xorMask, offset; };
 	const PushData constants{};
 
 	{
-		CommandScope scope(list.handle());
+		gfx::CommandScope scope(list.handle());
 
 		(void) scope.bindDescriptorHeap(heap, e_rr);
 		(void) scope.bindDescriptorTable(table, e_rr);

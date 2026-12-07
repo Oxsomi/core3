@@ -28,15 +28,17 @@
 
 #include "formats/obj.hpp"
 
+using namespace oxc::c;
+
 //NEVER defined, and they do not need to be: an unevaluated operand does not odr-use what it names.
 
-const oxc::c::Buffer &objTypeCheckBytes();
+const Buffer &objTypeCheckBytes();
 const oxc::file::Types &objTypeCheckTypes();
-const oxc::c::Allocator *objTypeCheckAlloc();
-oxc::c::Error *objTypeCheckError();
+const Allocator *objTypeCheckAlloc();
+Error *objTypeCheckError();
 oxc::Buffer &objTypeCheckBuffer();
-oxc::c::MeshInfo &objTypeCheckInfo();
-const oxc::c::MeshOutput &objTypeCheckOutput();
+MeshInfo &objTypeCheckInfo();
+const MeshOutput &objTypeCheckOutput();
 
 //Never invoked.
 
@@ -48,7 +50,7 @@ extern "C" void Test_objHppTypeCheck() {
 		sizeof(obj::read(
 			objTypeCheckBytes(), objTypeCheckTypes(), objTypeCheckOutput(), objTypeCheckInfo(),
 			objTypeCheckAlloc()
-		)) == sizeof(c::Bool),
+		)) == sizeof(Bool),
 		"obj::read into sinks must stay callable on its defaults alone and must return c::Bool"
 	);
 
@@ -56,8 +58,8 @@ extern "C" void Test_objHppTypeCheck() {
 		sizeof(obj::read(
 			objTypeCheckBytes(), objTypeCheckTypes(), objTypeCheckBuffer(), objTypeCheckBuffer(),
 			&objTypeCheckBuffer(), nullptr, objTypeCheckInfo(), objTypeCheckAlloc(),
-			c::EMeshFlags_ComputeNormals, objTypeCheckError()
-		)) == sizeof(c::Bool),
+			EMeshFlags_ComputeNormals, objTypeCheckError()
+		)) == sizeof(Bool),
 		"obj::read into Buffers must stay callable with every argument spelled out and must return c::Bool"
 	);
 }

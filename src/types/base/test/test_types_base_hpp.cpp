@@ -40,6 +40,8 @@
 #include "types/base/thread.hpp"
 #include "types/base/bool_arg.hpp"
 
+using namespace oxc::c;
+
 //BoolArg takes a bool and nothing else, so a misplaced pointer can't silently become a flag.
 //Checked here rather than at a call site because the point is that the bad call doesn't compile.
 
@@ -50,15 +52,15 @@ namespace {
 	enum class EBoolArgTest { A };
 
 	static_assert(std::is_convertible_v<bool, BoolArg> && std::is_convertible_v<const bool&, BoolArg>);
-	static_assert(std::is_convertible_v<oxc::c::Bool, BoolArg> && std::is_convertible_v<BoolArg, bool>);
+	static_assert(std::is_convertible_v<Bool, BoolArg> && std::is_convertible_v<BoolArg, bool>);
 
-	static_assert(!std::is_constructible_v<BoolArg, oxc::c::Error*>);
-	static_assert(!std::is_constructible_v<BoolArg, const oxc::c::Error*>);
+	static_assert(!std::is_constructible_v<BoolArg, Error*>);
+	static_assert(!std::is_constructible_v<BoolArg, const Error*>);
 	static_assert(!std::is_constructible_v<BoolArg, void*>);
 	static_assert(!std::is_constructible_v<BoolArg, const char*>);
 	static_assert(!std::is_constructible_v<BoolArg, std::nullptr_t>);
 	static_assert(!std::is_constructible_v<BoolArg, int>);
-	static_assert(!std::is_constructible_v<BoolArg, oxc::c::U64>);
+	static_assert(!std::is_constructible_v<BoolArg, U64>);
 	static_assert(!std::is_constructible_v<BoolArg, float>);
 	static_assert(!std::is_constructible_v<BoolArg, EBoolArgTest>);
 
@@ -68,11 +70,11 @@ namespace {
 //Never invoked. See the file comment: this is a compile time check, not a test module.
 
 extern "C" void Test_typesBaseHppTypeCheck(
-	oxc::c::SpinLock *rawLock,
-	const oxc::c::Allocator *alloc,
-	oxc::c::ThreadCallbackFunction callback,
+	SpinLock *rawLock,
+	const Allocator *alloc,
+	ThreadCallbackFunction callback,
 	void *obj,
-	oxc::c::Error *e_rr
+	Error *e_rr
 ) {
 
 	using namespace oxc;
@@ -85,13 +87,13 @@ extern "C" void Test_typesBaseHppTypeCheck(
 	AcquiredLock acquired;
 
 	(void) lock.acquire(acquired);
-	(void) lock.acquire(acquired, 100 * c::MS);
+	(void) lock.acquire(acquired, 100 * MS);
 
 	//The static acquire is the way in for a SpinLock the caller already owns, such as one inside a C struct.
 
 	AcquiredLock borrowed;
 	(void) AcquiredLock::acquire(*rawLock, borrowed);
-	(void) AcquiredLock::acquire(*rawLock, borrowed, c::SECOND);
+	(void) AcquiredLock::acquire(*rawLock, borrowed, SECOND);
 	(void) borrowed.lockedForThread();
 
 	//Move only: the source hands what it held over without unlocking it, so an acquire stays paired with exactly one
@@ -104,21 +106,21 @@ extern "C" void Test_typesBaseHppTypeCheck(
 
 	//init replaces whatever the target held, so the same object can be handed a second thread later.
 
-	Thread thread;
-	(void) Thread::init(thread, alloc, callback, obj, e_rr);
+	oxc::Thread thread;
+	(void) oxc::Thread::init(thread, alloc, callback, obj, e_rr);
 	(void) thread.join(e_rr);
 	(void) thread.join();
 
 	//Move only as well, since the destructor of the source would otherwise wait on a thread it no longer owns.
 
-	Thread movedThread(std::move(thread));
+	oxc::Thread movedThread(std::move(thread));
 	(void) movedThread.join();
 
-	Thread target;
+	oxc::Thread target;
 	target = std::move(movedThread);
 
 	//Both statics work without an instance; sleep and getId are plain wrappers over the C entrypoints.
 
-	(void) Thread::getId();
-	(void) Thread::sleep(c::MS);
+	(void) oxc::Thread::getId();
+	(void) oxc::Thread::sleep(MS);
 }

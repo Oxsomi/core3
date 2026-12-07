@@ -32,35 +32,36 @@ namespace oxc { namespace c {
 	#include "types/base/string_read_helper.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
+
 namespace {
 
 	//Each gated binary against the device: run where the device has the flag the binary needs and claims the tier it
 	// declares, and otherwise refused by the name of what is missing (the flag first) and never a first fit
 
 	struct UnsafeCase {
-		const oxc::c::C8 *path, *flagName, *module;
-		oxc::c::EGraphicsDeviceFlags flag;    //The device flag the binary needs, or none
-		oxc::c::EGraphicsFeatures2 tier;      //The experiment tier it declares, or none
-		oxc::c::U32 scale;                    //The shader writes id * scale + 1
-		oxc::c::Bool spirvOnly;
-		oxc::c::U8 padding[3];
+		const C8 *path, *flagName, *module;
+		EGraphicsDeviceFlags flag;    //The device flag the binary needs, or none
+		EGraphicsFeatures2 tier;      //The experiment tier it declares, or none
+		U32 scale;                    //The shader writes id * scale + 1
+		Bool spirvOnly;
+		U8 padding[3];
 	};
 
-	void Test_graphicsUnsafeCase(oxc::c::Test *t, oxc::gfx::Device &dev, const UnsafeCase &unsafe) {
+	void Test_graphicsUnsafeCase(Test *t, Device &dev, const UnsafeCase &unsafe) {
 
-		using namespace oxc;
-		using namespace oxc::gfx;
-
-		c::Error *e_rr = &t->err;
-		const c::Allocator *alloc = c::Platform_instance->alloc;
-		const c::GraphicsDevice *device = RefPtr_data(dev.handle(), c::GraphicsDevice);
-		const c::Bool hasFlag = !unsafe.flag || (device->flags & unsafe.flag);
-		const c::Bool claimsTier = (device->info.capabilities.flags.features2 & unsafe.tier) == unsafe.tier;
-		const c::Bool allowed = hasFlag && claimsTier;
+		Error *e_rr = &t->err;
+		const Allocator *alloc = Platform_instance->alloc;
+		const GraphicsDevice *device = RefPtr_data(dev.handle(), GraphicsDevice);
+		const Bool hasFlag = !unsafe.flag || (device->flags & unsafe.flag);
+		const Bool claimsTier = (device->info.capabilities.flags.features2 & unsafe.tier) == unsafe.tier;
+		const Bool allowed = hasFlag && claimsTier;
 
 		Test_setModule(t, unsafe.module);
 
-		if(unsafe.spirvOnly && RefPtr_data(device->instance, c::GraphicsInstance)->api != c::EGraphicsApi_Vulkan) {
+		if(unsafe.spirvOnly && RefPtr_data(device->instance, GraphicsInstance)->api != EGraphicsApi_Vulkan) {
 			Test_print(t, "SPIR-V only, skipping on this api");
 			return;
 		}
@@ -72,88 +73,88 @@ namespace {
 			return;
 		}
 
-		const c::SHFile &file = shader.list;
+		const SHFile &file = shader.list;
 
 		if(!Test_assert(t, "oneMarkedBinary", file.entries.length == 1 && file.entries.ptr[0].binaryIds.length >= 1))
 			return;
 
 		if (!allowed) {
 
-			const c::CharString flagName = c::CharString_createRefCStrConst(hasFlag ? "ExperimentTier" : unsafe.flagName);
-			c::Bool refused = true, refusedDormant = true;
+			const CharString flagName = CharString_createRefCStrConst(hasFlag ? "ExperimentTier" : unsafe.flagName);
+			Bool refused = true, refusedDormant = true;
 
-			for(c::U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
+			for(U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
 
-				c::Error refusal = c::Error_none();
-				const c::SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
+				Error refusal = Error_none();
+				const SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
 
-				const c::Bool binRefused = !c::GraphicsDeviceRef_checkShaderFeatures(
+				const Bool binRefused = !GraphicsDeviceRef_checkShaderFeatures(
 					dev.handle(), &bin, &file.entries.ptr[0], &refusal
 				);
 
-				const c::CharString why = c::CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
+				const CharString why = CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
 
-				refused &= binRefused && c::CharString_containsStringSensitive(
-					&why, &flagName, 0, c::CharString_length(why)
+				refused &= binRefused && CharString_containsStringSensitive(
+					&why, &flagName, 0, CharString_length(why)
 				);
 
 				//The markers are declarations, so marking them dormant doesn't get a binary past them.
 
-				c::SHBinaryInfo dormant = bin;
+				SHBinaryInfo dormant = bin;
 				dormant.dormantExtensions = dormant.identifier.extensions;
 				dormant.dormantExtensions2 = dormant.identifier.extensions2;
 
-				refusedDormant &= !c::GraphicsDeviceRef_checkShaderFeatures(
+				refusedDormant &= !GraphicsDeviceRef_checkShaderFeatures(
 					dev.handle(), &dormant, &file.entries.ptr[0], nullptr
 				);
 			}
 
 			Test_assert(t, "refusedByName", refused);
 			Test_assert(t, "refusedWhenDormant", refusedDormant);
-			Test_assert(t, "noFirstFit", dev.getFirstShaderEntry(file, "main") == c::U32_MAX);
+			Test_assert(t, "noFirstFit", dev.getFirstShaderEntry(file, "main") == U32_MAX);
 			return;
 		}
 
 		if (!dev.hasBindlessTable()) {
-			c::Test_print(t, "Device has no bindless descriptor table, skipping the run");
+			Test_print(t, "Device has no bindless descriptor table, skipping the run");
 			return;
 		}
 
-		DeviceBuffer output;
+		gfx::DeviceBuffer output;
 
 		if(!Test_assert(t, "outputCreate", dev.createBuffer(
-			c::EDeviceBufferUsage_None,
-			(c::EGraphicsResourceFlag)(c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
-			"Unsafe execution output", 64 * sizeof(c::U32), output, nullptr, e_rr
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+			"Unsafe execution output", 64 * sizeof(U32), output, nullptr, e_rr
 		)))
 			return;
 
-		Pipeline pipeline;
-		PipelineLayout layout;
+		gfx::Pipeline pipeline;
+		gfx::PipelineLayout layout;
 
 		if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
 			return;
 
-		CommandList commandList, emptyList;
+		gfx::CommandList commandList, emptyList;
 
 		if (
-			!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-			!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+			!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
+			!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 		)
 			return;
 
 		Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 		Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-		const c::U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
-		const c::Transition transition = { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
+		const U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
+		const Transition transition = { .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
 
 		Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 		{
-			CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+			gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 
-			Test_assert(t, "scope", (c::Bool) scope);
+			Test_assert(t, "scope", (Bool) scope);
 			Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 			Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
 			Test_assert(t, "dispatch", scope.dispatch1D(1, e_rr));
@@ -165,10 +166,10 @@ namespace {
 		if (gfxtest::submitAndWait(t, dev, commandList))
 			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
 
-				const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
-				c::Bool match = true;
+				const U32 *values = (const U32*) output.data()->cpuData.ptr;
+				Bool match = true;
 
-				for(c::U32 i = 0; i < 64; ++i)
+				for(U32 i = 0; i < 64; ++i)
 					match &= values[i] == i * unsafe.scale + 1;
 
 				Test_assert(t, "results", match);
@@ -181,38 +182,36 @@ namespace {
 // its own marker and refuses the other. A tier binary runs only where the driver claims the tier, which an experiment
 // that declares one is held to as well.
 
-extern "C" void Test_graphicsUnsafeExecution(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsUnsafeExecution(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
+	Device dev = Device::share(deviceRef);
+	const GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	const c::GraphicsDevice *device = RefPtr_data(deviceRef, c::GraphicsDevice);
+	const Bool experiments = !!(device->flags & EGraphicsDeviceFlags_AllowUnsafeExperimentExecution);
+	const Bool extensions = !!(device->flags & EGraphicsDeviceFlags_AllowUnsafeExtensionExecution);
 
-	const c::Bool experiments = !!(device->flags & c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution);
-	const c::Bool extensions = !!(device->flags & c::EGraphicsDeviceFlags_AllowUnsafeExtensionExecution);
-
-	const c::Bool tier1 = !!(device->info.capabilities.flags.features2 & c::EGraphicsFeatures2_ExperimentTier1);
+	const Bool tier1 = !!(device->info.capabilities.flags.features2 & EGraphicsFeatures2_ExperimentTier1);
 
 	const UnsafeCase cases[] = {
 		{
 			"//OxC3_gtest/test_shaders/test_unsafe_experiment.oiSH", "AllowUnsafeExperimentExecution",
 			experiments ? "GraphicsDevice/unsafeExperimentAllowed" : "GraphicsDevice/unsafeExperiment",
-			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_None, 3, true, {}
+			EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, EGraphicsFeatures2_None, 3, true, {}
 		},
 		{
 			"//OxC3_gtest/test_shaders/test_unsafe_extension.oiSH", "AllowUnsafeExtensionExecution",
 			extensions ? "GraphicsDevice/unsafeExtensionAllowed" : "GraphicsDevice/unsafeExtension",
-			c::EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, c::EGraphicsFeatures2_None, 5, false, {}
+			EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, EGraphicsFeatures2_None, 5, false, {}
 		},
 		{
 			"//OxC3_gtest/test_shaders/test_experiment_tier.oiSH", "",
 			tier1 ? "GraphicsDevice/experimentTierClaimed" : "GraphicsDevice/experimentTier",
-			c::EGraphicsDeviceFlags_None, c::EGraphicsFeatures2_ExperimentTier1, 7, false, {}
+			EGraphicsDeviceFlags_None, EGraphicsFeatures2_ExperimentTier1, 7, false, {}
 		},
 		{
 			"//OxC3_gtest/test_shaders/test_unsafe_experiment_tier.oiSH", "AllowUnsafeExperimentExecution",
 			experiments && tier1 ? "GraphicsDevice/unsafeExperimentTierAllowed" : "GraphicsDevice/unsafeExperimentTier",
-			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_ExperimentTier1, 11, true, {}
+			EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, EGraphicsFeatures2_ExperimentTier1, 11, true, {}
 		}
 	};
 
@@ -224,32 +223,29 @@ extern "C" void Test_graphicsUnsafeExecution(oxc::c::Test *t, oxc::c::GraphicsDe
 // against a driver known to claim some names them in OXC3_TEST_EXPERIMENT_TIERS, a mask of 1 for the first tier and 2
 // for the second, and the device must claim exactly those; unset, the claim is only printed.
 
-extern "C" void Test_graphicsExperimentTiers(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
+extern "C" void Test_graphicsExperimentTiers(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/experimentTiers");
 
 	Device dev = Device::share(deviceRef);
-	const c::U32 features2 = dev.info().capabilities.flags.features2;
+	const U32 features2 = dev.info().capabilities.flags.features2;
 
-	const c::U64 claimed =
-		(features2 & c::EGraphicsFeatures2_ExperimentTier1 ? 1 : 0) |
-		(features2 & c::EGraphicsFeatures2_ExperimentTier2 ? 2 : 0);
+	const U64 claimed =
+		(features2 & EGraphicsFeatures2_ExperimentTier1 ? 1 : 0) |
+		(features2 & EGraphicsFeatures2_ExperimentTier2 ? 2 : 0);
 
-	c::U64 expected = c::U64_MAX;
+	U64 expected = U64_MAX;
 
 	Test_assert(
 		t, "expectationParses",
-		c::Platform_getEnvU64(
-			c::CharString_createRefCStrConst("OXC3_TEST_EXPERIMENT_TIERS"), c::Platform_instance->alloc, &expected, nullptr
+		Platform_getEnvU64(
+			CharString_createRefCStrConst("OXC3_TEST_EXPERIMENT_TIERS"), Platform_instance->alloc, &expected, nullptr
 		)
 	);
 
-	if(expected != c::U64_MAX)
+	if(expected != U64_MAX)
 		Test_assert(t, "claimedAsExpected", claimed == expected);
 
-	static const c::C8 *claims[4] = { "no tier claimed", "tier 1 claimed", "tier 2 claimed", "tiers 1 and 2 claimed" };
+	static const C8 *claims[4] = { "no tier claimed", "tier 1 claimed", "tier 2 claimed", "tiers 1 and 2 claimed" };
 	Test_print(t, claims[claimed]);
 }

@@ -122,32 +122,34 @@ namespace oxc { namespace c {
 //its entry points, and they all reach c:: the same way.
 
 using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
 
 //Whether this run asks the API to validate itself, off unless OXC3_TEST_VALIDATION says otherwise.
 //Read per call rather than cached, since nothing here runs often enough for that to matter.
 
-static c::Bool Test_wantsValidation(const c::Allocator *alloc) {
+static Bool Test_wantsValidation(const Allocator *alloc) {
 
 	//An EMPTY value counts as off (Platform_getEnv treats it as unset), since that is what a workflow hands over for a
 	// switch it left alone.
 
-	c::Bool validation = false;
-	c::Platform_getEnvBool(c::CharString_createRefCStrConst("OXC3_TEST_VALIDATION"), alloc, &validation, NULL);
+	Bool validation = false;
+	Platform_getEnvBool(CharString_createRefCStrConst("OXC3_TEST_VALIDATION"), alloc, &validation, NULL);
 	return validation;
 }
 
 //Whether an adapter is tested: all of them, unless OXC3_TEST_GPU names part of the ones to test (case insensitive),
 // for leaving out an adapter that is unstable on this machine.
 
-static c::Bool Test_wantsAdapter(const c::GraphicsDeviceInfo *info, const c::Allocator *alloc) {
+static Bool Test_wantsAdapter(const GraphicsDeviceInfo *info, const Allocator *alloc) {
 
-	c::CharString filter = c::CharString_createNull();
-	c::Platform_getEnv(c::CharString_createRefCStrConst("OXC3_TEST_GPU"), alloc, &filter, NULL);
+	CharString filter = CharString_createNull();
+	Platform_getEnv(CharString_createRefCStrConst("OXC3_TEST_GPU"), alloc, &filter, NULL);
 
-	const c::CharString name = c::CharString_createRefCStrConst(info->name);
-	const c::Bool wanted = !c::CharString_length(filter) || c::CharString_containsStringInsensitiveAscii(&name, &filter, 0, 0);
+	const CharString name = CharString_createRefCStrConst(info->name);
+	const Bool wanted = !CharString_length(filter) || CharString_containsStringInsensitiveAscii(&name, &filter, 0, 0);
 
-	c::CharString_free(&filter, alloc);
+	CharString_free(&filter, alloc);
 	return wanted;
 }
 
@@ -157,49 +159,49 @@ static c::Bool Test_wantsAdapter(const c::GraphicsDeviceInfo *info, const c::All
 //An adapter the API turned down as unsupported never reaches the list, so only the device selection log names that one.
 
 typedef struct Test_adapterReport {
-	c::U64 tested;
-	c::CharString text;
+	U64 tested;
+	CharString text;
 } Test_adapterReport;
 
 static void Test_noteAdapter(
-	Test_adapterReport *report, const c::Allocator *alloc, const c::C8 *api, const c::C8 *name, const c::C8 *why
+	Test_adapterReport *report, const Allocator *alloc, const C8 *api, const C8 *name, const C8 *why
 ) {
-	c::CharString line = c::CharString_createNull();
+	CharString line = CharString_createNull();
 
-	if(c::CharString_format(alloc, &line, NULL, "\t%s: %s: %s\n", api, name, why)) {
-		c::CharString_appendString(&report->text, &line, alloc, NULL);
-		c::CharString_free(&line, alloc);
+	if(CharString_format(alloc, &line, NULL, "\t%s: %s: %s\n", api, name, why)) {
+		CharString_appendString(&report->text, &line, alloc, NULL);
+		CharString_free(&line, alloc);
 	}
 }
 
 // -- 1. GraphicsInterface ------------------------------------------------------
 
-static void Test_graphicsInterface(c::Test *t) {
+static void Test_graphicsInterface(Test *t) {
 
-	c::Test_setModule(t, "GraphicsInterface");
+	Test_setModule(t, "GraphicsInterface");
 
-	Test_assert(t, "create", c::GraphicsInterface_create(&t->err));
-	Test_assert(t, "createTwice", c::GraphicsInterface_create(&t->err));        //Guards against multiple inits
+	Test_assert(t, "create", GraphicsInterface_create(&t->err));
+	Test_assert(t, "createTwice", GraphicsInterface_create(&t->err));        //Guards against multiple inits
 
 	//Resolving the default api must give a real api that's supported
 
-	c::EGraphicsApi def = c::EGraphicsApi_resolve(c::EGraphicsApi_Count);
-	Test_assert(t, "resolveDefault", def < c::EGraphicsApi_Count);
-	Test_assert(t, "defaultSupported", c::GraphicsInterface_supportsApi(def));
-	Test_assert(t, "resolveIdentity", c::EGraphicsApi_resolve(def) == def);
+	EGraphicsApi def = EGraphicsApi_resolve(EGraphicsApi_Count);
+	Test_assert(t, "resolveDefault", def < EGraphicsApi_Count);
+	Test_assert(t, "defaultSupported", GraphicsInterface_supportsApi(def));
+	Test_assert(t, "resolveIdentity", EGraphicsApi_resolve(def) == def);
 }
 
 // -- 2. GraphicsInstance_makeType ----------------------------------------------
 
-static void Test_graphicsInstanceType(c::Test *t) {
+static void Test_graphicsInstanceType(Test *t) {
 
-	c::Test_setModule(t, "GraphicsInstance/Type");
+	Test_setModule(t, "GraphicsInstance/Type");
 
-	const c::Allocator *alloc = c::Platform_instance->alloc;
-	c::RefPtrType type = c::GraphicsInstance_makeType(c::EGraphicsApi_Count, alloc);
+	const Allocator *alloc = Platform_instance->alloc;
+	RefPtrType type = GraphicsInstance_makeType(EGraphicsApi_Count, alloc);
 
-	Test_assert(t, "typeId", type.typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsInstance);
-	Test_assert(t, "length", c::RefPtrType_length(&type) >= sizeof(c::GraphicsInstance));
+	Test_assert(t, "typeId", type.typeId == (TypeId) EGraphicsTypeId_GraphicsInstance);
+	Test_assert(t, "length", RefPtrType_length(&type) >= sizeof(GraphicsInstance));
 	Test_assert(t, "alloc", type.alloc == alloc);
 	Test_assert(t, "freeFunc", type.free);
 }
@@ -207,19 +209,19 @@ static void Test_graphicsInstanceType(c::Test *t) {
 // -- 3/4. Instance create / free + object type table ---------------------------
 
 static void Test_checkObjectType(
-	c::Test *t, const c::C8 *name, const c::RefPtrType *type, c::TypeId typeId, c::U64 minLen, const c::Allocator *alloc
+	Test *t, const C8 *name, const RefPtrType *type, TypeId typeId, U64 minLen, const Allocator *alloc
 ) {
-	Test_assert(t, name, type->typeId == typeId && c::RefPtrType_length(type) >= minLen && type->alloc == alloc && type->free);
+	Test_assert(t, name, type->typeId == typeId && RefPtrType_length(type) >= minLen && type->alloc == alloc && type->free);
 }
 
-static void Test_graphicsInstance(c::Test *t) {
+static void Test_graphicsInstance(Test *t) {
 
-	c::Test_setModule(t, "GraphicsInstance");
+	Test_setModule(t, "GraphicsInstance");
 
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	const Allocator *alloc = Platform_instance->alloc;
 
-	c::GraphicsApplicationInfo appInfo = {
-		.name = c::CharString_createRefCStrConst("OxC3 graphics interface test"),
+	GraphicsApplicationInfo appInfo = {
+		.name = CharString_createRefCStrConst("OxC3 graphics interface test"),
 		.version = 1
 	};
 
@@ -227,125 +229,125 @@ static void Test_graphicsInstance(c::Test *t) {
 
 	//Parameter validation: missing instance output
 
-	c::GraphicsInstanceRef *instRef = NULL;
+	GraphicsInstanceRef *instRef = NULL;
 
-	c::Error err = c::Error_none();
-	c::RefPtrType type = c::GraphicsInstance_makeType(c::EGraphicsApi_Count, alloc);
+	Error err = Error_none();
+	RefPtrType type = GraphicsInstance_makeType(EGraphicsApi_Count, alloc);
 
-	Test_assert(t, "createNullApp", !c::GraphicsInstance_create(
-		NULL, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, &type, &instRef, &err
+	Test_assert(t, "createNullApp", !GraphicsInstance_create(
+		NULL, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, &type, &instRef, &err
 	));
 
-	Test_assert(t, "createNullInst", !c::GraphicsInstance_create(
-		&appInfo, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, &type, NULL, &err
+	Test_assert(t, "createNullInst", !GraphicsInstance_create(
+		&appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, &type, NULL, &err
 	));
 
-	Test_assert(t, "createNullType", !c::GraphicsInstance_create(
-		&appInfo, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, NULL, NULL, &err
+	Test_assert(t, "createNullType", !GraphicsInstance_create(
+		&appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, NULL, NULL, &err
 	));
 
 	//Real create.
 	//Instance creation legitimately fails on machines without a compatible driver/ICD;
 	// that's not a test failure, the device tests are simply skipped (like the adapter check below).
 
-	if (!c::GraphicsInstance_create(
-		&appInfo, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, &type, &instRef, &t->err
+	if (!GraphicsInstance_create(
+		&appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, &type, &instRef, &t->err
 	)) {
-		c::Test_print(t, "No compatible graphics driver, skipping instance tests");
-		t->err = c::Error_none();
+		Test_print(t, "No compatible graphics driver, skipping instance tests");
+		t->err = Error_none();
 		return;
 	}
 
-	c::GraphicsInstance *inst = c::instanceOf(instRef);
+	GraphicsInstance *inst = instanceOf(instRef);
 
 	Test_assert(t, "instNotNull", inst != NULL);
-	Test_assert(t, "apiResolved", inst && inst->api == c::EGraphicsApi_resolve(c::EGraphicsApi_Count));
+	Test_assert(t, "apiResolved", inst && inst->api == EGraphicsApi_resolve(EGraphicsApi_Count));
 	Test_assert(t, "allocStored", inst && inst->alloc == alloc);
-	Test_assert(t, "refTypeId", instRef->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsInstance);
+	Test_assert(t, "refTypeId", instRef->refPtrType->typeId == (TypeId) EGraphicsTypeId_GraphicsInstance);
 
 	//Object type table invariants: correct typeIds, length can hold the base struct, same alloc, free func set.
 	//These types live in the instance so they're guaranteed to outlive the objects created with them.
 
 	if (inst) {
 
-		const c::GraphicsObjectTypes *types = &inst->types;
+		const GraphicsObjectTypes *types = &inst->types;
 
 		Test_checkObjectType(
-			t, "device", &types->device, (c::TypeId)c::EGraphicsTypeId_GraphicsDevice, sizeof(c::GraphicsDevice), alloc
+			t, "device", &types->device, (TypeId)EGraphicsTypeId_GraphicsDevice, sizeof(GraphicsDevice), alloc
 		);
 
 		Test_checkObjectType(
-			t, "buffer", &types->buffer, (c::TypeId)c::EGraphicsTypeId_DeviceBuffer, sizeof(c::DeviceBuffer), alloc
+			t, "buffer", &types->buffer, (TypeId)EGraphicsTypeId_DeviceBuffer, sizeof(c::DeviceBuffer), alloc
 		);
 
 		Test_checkObjectType(
 			t, "deviceTexture", &types->deviceTexture,
-			(c::TypeId)c::EGraphicsTypeId_DeviceTexture, sizeof(c::DeviceTexture), alloc
+			(TypeId)EGraphicsTypeId_DeviceTexture, sizeof(c::DeviceTexture), alloc
 		);
 
 		Test_checkObjectType(
 			t, "renderTexture", &types->renderTexture,
-			(c::TypeId)c::EGraphicsTypeId_RenderTexture, sizeof(c::RenderTexture), alloc
+			(TypeId)EGraphicsTypeId_RenderTexture, sizeof(c::RenderTexture), alloc
 		);
 
 		Test_checkObjectType(
 			t, "depthStencil", &types->depthStencil,
-			(c::TypeId)c::EGraphicsTypeId_DepthStencil, sizeof(c::DepthStencil), alloc
+			(TypeId)EGraphicsTypeId_DepthStencil, sizeof(c::DepthStencil), alloc
 		);
 
 		Test_checkObjectType(
-			t, "swapchain", &types->swapchain, (c::TypeId)c::EGraphicsTypeId_Swapchain, sizeof(c::Swapchain), alloc
+			t, "swapchain", &types->swapchain, (TypeId)EGraphicsTypeId_Swapchain, sizeof(c::Swapchain), alloc
 		);
 
 		//The pipeline kinds share a typeId but each length has to fit its own info block (Pipeline_infoOffset),
 		// which is exactly the invariant whose violation used to overrun the heap on graphics pipeline creation
 
 		Test_checkObjectType(
-			t, "pipelineCompute", &types->pipelineCompute, (c::TypeId)c::EGraphicsTypeId_Pipeline, sizeof(c::Pipeline), alloc
+			t, "pipelineCompute", &types->pipelineCompute, (TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineGraphics", &types->pipelineGraphics,
-			(c::TypeId)c::EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(c::PipelineGraphicsInfo), alloc
+			(TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(PipelineGraphicsInfo), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineRaytracing", &types->pipelineRaytracing,
-			(c::TypeId)c::EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(c::PipelineRaytracingInfo), alloc
+			(TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(PipelineRaytracingInfo), alloc
 		);
 
-		Test_checkObjectType(t, "sampler", &types->sampler, (c::TypeId)c::EGraphicsTypeId_Sampler, sizeof(c::Sampler), alloc);
-		Test_checkObjectType(t, "blas", &types->blas, (c::TypeId)c::EGraphicsTypeId_BLASExt, sizeof(c::BLAS), alloc);
-		Test_checkObjectType(t, "tlas", &types->tlas, (c::TypeId)c::EGraphicsTypeId_TLASExt, sizeof(c::TLAS), alloc);
+		Test_checkObjectType(t, "sampler", &types->sampler, (TypeId)EGraphicsTypeId_Sampler, sizeof(c::Sampler), alloc);
+		Test_checkObjectType(t, "blas", &types->blas, (TypeId)EGraphicsTypeId_BLASExt, sizeof(BLAS), alloc);
+		Test_checkObjectType(t, "tlas", &types->tlas, (TypeId)EGraphicsTypeId_TLASExt, sizeof(TLAS), alloc);
 
 		Test_checkObjectType(
 			t, "opacityMicromap", &types->opacityMicromap,
-			(c::TypeId)c::EGraphicsTypeId_OpacityMicromapExt, sizeof(c::OpacityMicromap), alloc
+			(TypeId)EGraphicsTypeId_OpacityMicromapExt, sizeof(c::OpacityMicromap), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorLayout", &types->descriptorLayout,
-			(c::TypeId)c::EGraphicsTypeId_DescriptorLayout, sizeof(c::DescriptorLayout), alloc
+			(TypeId)EGraphicsTypeId_DescriptorLayout, sizeof(c::DescriptorLayout), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorTable", &types->descriptorTable,
-			(c::TypeId)c::EGraphicsTypeId_DescriptorTable, sizeof(c::DescriptorTable), alloc
+			(TypeId)EGraphicsTypeId_DescriptorTable, sizeof(c::DescriptorTable), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorHeap", &types->descriptorHeap,
-			(c::TypeId)c::EGraphicsTypeId_DescriptorHeap, sizeof(c::DescriptorHeap), alloc
+			(TypeId)EGraphicsTypeId_DescriptorHeap, sizeof(c::DescriptorHeap), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineLayout", &types->pipelineLayout,
-			(c::TypeId)c::EGraphicsTypeId_PipelineLayout, sizeof(c::PipelineLayout), alloc
+			(TypeId)EGraphicsTypeId_PipelineLayout, sizeof(c::PipelineLayout), alloc
 		);
 
 		Test_checkObjectType(
 			t, "commandList", &types->commandList,
-			(c::TypeId)c::EGraphicsTypeId_CommandList, sizeof(c::CommandList), alloc
+			(TypeId)EGraphicsTypeId_CommandList, sizeof(c::CommandList), alloc
 		);
 	}
 
@@ -356,47 +358,47 @@ static void Test_graphicsInstance(c::Test *t) {
 
 	Test_assert(
 		t, "ommPackR16u",
-		c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyTransparent, c::ETextureFormatId_R16u) == 0xFFFF
+		EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, ETextureFormatId_R16u) == 0xFFFF
 	);
 
 	Test_assert(
 		t, "ommPackR32u",
-		c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyTransparent, c::ETextureFormatId_R32u) == 0xFFFFFFFF
+		EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, ETextureFormatId_R32u) == 0xFFFFFFFF
 	);
 
 	Test_assert(
 		t, "ommPackUnknownOpaque",
-		c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyUnknownOpaque, c::ETextureFormatId_R32u) == 0xFFFFFFFC
+		EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyUnknownOpaque, ETextureFormatId_R32u) == 0xFFFFFFFC
 	);
 
 	Test_assert(
 		t, "ommPackNarrowDiffers",
-		c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyOpaque, c::ETextureFormatId_R16u) == 0xFFFE
+		EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyOpaque, ETextureFormatId_R16u) == 0xFFFE
 	);
 
 	//A format that carries no OMM has no element to write, so it packs to nothing rather than to a real value.
 
 	Test_assert(
 		t, "ommPackUndefined",
-		!c::EOMMSpecialIndex_pack(c::EOMMSpecialIndex_FullyTransparent, c::ETextureFormatId_Undefined)
+		!EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, ETextureFormatId_Undefined)
 	);
 
-	Test_assert(t, "ommIndexMaxR16u", c::EOMMIndex_max(c::ETextureFormatId_R16u) == 0xFFFB);
-	Test_assert(t, "ommIndexMaxR32u", c::EOMMIndex_max(c::ETextureFormatId_R32u) == 0xFFFFFFFB);
+	Test_assert(t, "ommIndexMaxR16u", EOMMIndex_max(ETextureFormatId_R16u) == 0xFFFB);
+	Test_assert(t, "ommIndexMaxR32u", EOMMIndex_max(ETextureFormatId_R32u) == 0xFFFFFFFB);
 
-	Test_assert(t, "ommIndexSpecialTop", c::EOMMIndex_isSpecial(0xFFFF, c::ETextureFormatId_R16u));
-	Test_assert(t, "ommIndexNotSpecial", !c::EOMMIndex_isSpecial(0xFFFB, c::ETextureFormatId_R16u));
+	Test_assert(t, "ommIndexSpecialTop", EOMMIndex_isSpecial(0xFFFF, ETextureFormatId_R16u));
+	Test_assert(t, "ommIndexNotSpecial", !EOMMIndex_isSpecial(0xFFFB, ETextureFormatId_R16u));
 
 	//0xFFFF is a real index at 32 bit width and a special one at 16, so the check has to be format driven.
 
-	Test_assert(t, "ommIndexWidthMatters", !c::EOMMIndex_isSpecial(0xFFFF, c::ETextureFormatId_R32u));
+	Test_assert(t, "ommIndexWidthMatters", !EOMMIndex_isSpecial(0xFFFF, ETextureFormatId_R32u));
 
 	//Free through the generic ref counter; double-dec must be safe (pointer is NULLed)
 
-	c::RefPtr_dec(&instRef);
+	RefPtr_dec(&instRef);
 	Test_assert(t, "freeNulled", instRef == NULL);
 
-	c::RefPtr_dec(&instRef);
+	RefPtr_dec(&instRef);
 	Test_assert(t, "doubleDecSafe", instRef == NULL);
 }
 
@@ -404,13 +406,13 @@ static void Test_graphicsInstance(c::Test *t) {
 
 //One adapter's full run: create the device, run every device scoped module, tear down again
 
-static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRef, const c::GraphicsDeviceInfo *info) {
+static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info) {
 
-	c::Test_setModule(t, "GraphicsDevice");
+	Test_setModule(t, "GraphicsDevice");
 
-	c::GraphicsInstance *inst = c::instanceOf(instRef);
-	const c::Allocator *alloc = inst->alloc;
-	c::Error *e_rr = &t->err;
+	GraphicsInstance *inst = instanceOf(instRef);
+	const Allocator *alloc = inst->alloc;
+	Error *e_rr = &t->err;
 
 	Log::debugLn(*alloc, "-- GraphicsDevice: testing %s", info->name);
 
@@ -422,30 +424,30 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	// the handle adopts the result: share() takes a reference, the raw dec drops the one create() returned,
 	// and the device is owned by `dev` from there on.
 
-	c::GraphicsDeviceRef *created = NULL;
+	GraphicsDeviceRef *created = NULL;
 
 	//Asked of the INSTANCE rather than of the request: IsDebug there is a wish the instance may turn down
 	//when the machine has no debug layer, and a debug device on an instance without one is refused outright.
 
-	const c::GraphicsInstance *instance = RefPtr_data(instRef, c::GraphicsInstance);
+	const GraphicsInstance *instance = RefPtr_data(instRef, GraphicsInstance);
 
-	const c::EGraphicsDeviceFlags deviceFlags =
-		(instance->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
-		c::EGraphicsDeviceFlags_None;
+	const EGraphicsDeviceFlags deviceFlags =
+		(instance->flags & EGraphicsInstanceFlags_IsDebug) ? EGraphicsDeviceFlags_IsDebug :
+		EGraphicsDeviceFlags_None;
 
-	if(!Test_assert(t, "deviceCreate", c::GraphicsDeviceRef_create(
-		instRef, info, deviceFlags, c::EGraphicsBufferingMode_Default, NULL, NULL, &created, &t->err
+	if(!Test_assert(t, "deviceCreate", GraphicsDeviceRef_create(
+		instRef, info, deviceFlags, EGraphicsBufferingMode_Default, NULL, NULL, &created, &t->err
 	)))
 		return;
 
-	gfx::Device dev = gfx::Device::share(created);
-	c::RefPtr_dec(&created);
+	Device dev = Device::share(created);
+	RefPtr_dec(&created);
 
-	c::GraphicsDeviceRef *deviceRef = (c::GraphicsDeviceRef*) dev.handle();
+	GraphicsDeviceRef *deviceRef = (GraphicsDeviceRef*) dev.handle();
 
-	Test_assert(t, "deviceTypeId", deviceRef->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsDevice);
+	Test_assert(t, "deviceTypeId", deviceRef->refPtrType->typeId == (TypeId) EGraphicsTypeId_GraphicsDevice);
 	Test_assert(t, "deviceAlloc", dev.alloc() == alloc);
-	Test_assert(t, "deviceTypes", c::GraphicsDeviceRef_getTypes(deviceRef) == &inst->types);
+	Test_assert(t, "deviceTypes", GraphicsDeviceRef_getTypes(deviceRef) == &inst->types);
 	Test_assert(t, "deviceWait", dev.wait(e_rr));
 
 	//9. DeviceBuffer
@@ -453,12 +455,12 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	gfx::DeviceBuffer buffer, cpuBuffer;
 
 	Test_assert(t, "bufferCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
 		"Test vertex buffer", 256, buffer, nullptr, e_rr
 	));
 
 	Test_assert(t, "bufferTypeId", buffer.valid() &&
-		buffer.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_DeviceBuffer
+		buffer.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer
 	);
 
 	Test_assert(t, "bufferSize", buffer.valid() && buffer.data()->resource.size == 256);
@@ -467,10 +469,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	//A null resource is not something a handle can hold, so that one stays on the C entry point.
 
 	Test_assert(t, "markDirtyNotBacked", !buffer.markDirty(0, 0, nullptr));
-	Test_assert(t, "markDirtyNull", !c::DeviceBufferRef_markDirty(NULL, 0, 0, NULL));
+	Test_assert(t, "markDirtyNull", !DeviceBufferRef_markDirty(NULL, 0, 0, NULL));
 
 	Test_assert(t, "cpuBufferCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_CPUBacked,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked,
 		"Test cpu buffer", 128, cpuBuffer, nullptr, e_rr
 	));
 
@@ -490,135 +492,135 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	//11-14. Everything that needs a live device but no submission.
 	//Each of these owns and frees the objects it creates, so they can run in any order.
 
-	c::Test_graphicsDescriptorTable(t, deviceRef);
-	c::Test_graphicsBindlessDescriptor(t, deviceRef);
-	c::Test_graphicsBufferBindless(t, deviceRef);
-	c::Test_graphicsCommandList(t, deviceRef);
-	c::Test_graphicsVirtualSwapchain(t, deviceRef);
-	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
-	c::Test_graphicsCommandRecording(t, deviceRef);
-	c::Test_graphicsCommandValidation(t, deviceRef);
-	c::Test_graphicsCommandResourceSet(t, deviceRef);
-	c::Test_graphicsRenderPass(t, deviceRef);
-	c::Test_graphicsTextureRef(t, deviceRef);
-	c::Test_graphicsResourceRegistry(t, deviceRef);
-	c::Test_graphicsResourceRegistrySet(t, deviceRef);
-	c::Test_graphicsSamplerAndData(t, deviceRef);
-	c::Test_graphicsPipelineLayout(t, deviceRef);
-	c::Test_graphicsShaderReflection(t, deviceRef);
-	c::Test_graphicsSubmit(t, deviceRef);
-	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
-	c::Test_graphicsSubmitFlush(t, deviceRef);
-	c::Test_graphicsSubmitFailure(t, deviceRef);
+	Test_graphicsDescriptorTable(t, deviceRef);
+	Test_graphicsBindlessDescriptor(t, deviceRef);
+	Test_graphicsBufferBindless(t, deviceRef);
+	Test_graphicsCommandList(t, deviceRef);
+	Test_graphicsVirtualSwapchain(t, deviceRef);
+	Test_graphicsPhysicalSwapchain(t, deviceRef);
+	Test_graphicsCommandRecording(t, deviceRef);
+	Test_graphicsCommandValidation(t, deviceRef);
+	Test_graphicsCommandResourceSet(t, deviceRef);
+	Test_graphicsRenderPass(t, deviceRef);
+	Test_graphicsTextureRef(t, deviceRef);
+	Test_graphicsResourceRegistry(t, deviceRef);
+	Test_graphicsResourceRegistrySet(t, deviceRef);
+	Test_graphicsSamplerAndData(t, deviceRef);
+	Test_graphicsPipelineLayout(t, deviceRef);
+	Test_graphicsShaderReflection(t, deviceRef);
+	Test_graphicsSubmit(t, deviceRef);
+	Test_graphicsSubmitSwapchainOnly(t, deviceRef);
+	Test_graphicsSubmitFlush(t, deviceRef);
+	Test_graphicsSubmitFailure(t, deviceRef);
 
 	//40. Runs after submit because half of it needs a resource the device is still holding.
 
-	c::Test_graphicsDescriptorAlloc(t, deviceRef);
+	Test_graphicsDescriptorAlloc(t, deviceRef);
 
 	//41. The bindful path: a pipeline with its own layout and a table bound at record time.
 
-	c::Test_graphicsBindful(t, deviceRef);
-	c::Test_graphicsBindfulAdvanced(t, deviceRef);
-	c::Test_graphicsBindfulSampler(t, deviceRef);
-	c::Test_graphicsBindfulDraw(t, deviceRef);
-	c::Test_graphicsBindfulLayoutSwitch(t, deviceRef);
-	c::Test_graphicsBindfulCbuffer(t, deviceRef);
-	c::Test_graphicsBindfulRwTexture(t, deviceRef);
-	c::Test_graphicsBindfulArray(t, deviceRef);
-	c::Test_graphicsBindfulSpaces(t, deviceRef);
-	c::Test_graphicsBindfulIndirect(t, deviceRef);
-	c::Test_graphicsBindfulDrawFixed(t, deviceRef);
-	c::Test_graphicsBindfulTableUpdate(t, deviceRef);
-	c::Test_graphicsBindfulSharedRegister(t, deviceRef);
-	c::Test_graphicsBindfulHeapRecycle(t, deviceRef);
-	c::Test_graphicsBindfulPushDescriptorBoundary(t, deviceRef);
-	c::Test_graphicsBindfulSamplerCmp(t, deviceRef);
-	c::Test_graphicsBindfulStructured(t, deviceRef);
-	c::Test_graphicsBindfulAppendCounter(t, deviceRef);
-	c::Test_graphicsBindlessInterleave(t, deviceRef);
-	c::Test_graphicsBindlessEverywhere(t, deviceRef);
-	c::Test_graphicsFrameGlobals(t, deviceRef);
-	c::Test_graphicsBindfulRays(t, deviceRef);
-	c::Test_graphicsBlasCompaction(t, deviceRef);
-	c::Test_graphicsBlasGeometry(t, deviceRef);
-	c::Test_graphicsBlasScratch(t, deviceRef);
-	c::Test_graphicsOmmRayQuery(t, deviceRef);
-	c::Test_graphicsBindfulOmm(t, deviceRef);
-	c::Test_graphicsBindfulRayQueryGraphics(t, deviceRef);
-	c::Test_graphicsBindfulAtomicFloat(t, deviceRef);
-	c::Test_graphicsBindfulPushConstants(t, deviceRef);
-	c::Test_graphicsPipelineCache(t, deviceRef);
-	c::Test_graphicsBindfulPushDescriptors(t, deviceRef);
-	c::Test_graphicsBindfulPushTexture(t, deviceRef);
-	c::Test_graphicsBindfulStaticSampler(t, deviceRef);
-	c::Test_graphicsBindfulStaticSamplerByValue(t, deviceRef);
-	c::Test_graphicsBindfulReservedSpace(t, deviceRef);
-	c::Test_graphicsBindfulPushClass(t, deviceRef);
-	c::Test_graphicsGpuExecute(t, deviceRef);
-	c::Test_graphicsBufferStream(t, deviceRef);
-	c::Test_graphicsAccelerationStructures(t, deviceRef);
+	Test_graphicsBindful(t, deviceRef);
+	Test_graphicsBindfulAdvanced(t, deviceRef);
+	Test_graphicsBindfulSampler(t, deviceRef);
+	Test_graphicsBindfulDraw(t, deviceRef);
+	Test_graphicsBindfulLayoutSwitch(t, deviceRef);
+	Test_graphicsBindfulCbuffer(t, deviceRef);
+	Test_graphicsBindfulRwTexture(t, deviceRef);
+	Test_graphicsBindfulArray(t, deviceRef);
+	Test_graphicsBindfulSpaces(t, deviceRef);
+	Test_graphicsBindfulIndirect(t, deviceRef);
+	Test_graphicsBindfulDrawFixed(t, deviceRef);
+	Test_graphicsBindfulTableUpdate(t, deviceRef);
+	Test_graphicsBindfulSharedRegister(t, deviceRef);
+	Test_graphicsBindfulHeapRecycle(t, deviceRef);
+	Test_graphicsBindfulPushDescriptorBoundary(t, deviceRef);
+	Test_graphicsBindfulSamplerCmp(t, deviceRef);
+	Test_graphicsBindfulStructured(t, deviceRef);
+	Test_graphicsBindfulAppendCounter(t, deviceRef);
+	Test_graphicsBindlessInterleave(t, deviceRef);
+	Test_graphicsBindlessEverywhere(t, deviceRef);
+	Test_graphicsFrameGlobals(t, deviceRef);
+	Test_graphicsBindfulRays(t, deviceRef);
+	Test_graphicsBlasCompaction(t, deviceRef);
+	Test_graphicsBlasGeometry(t, deviceRef);
+	Test_graphicsBlasScratch(t, deviceRef);
+	Test_graphicsOmmRayQuery(t, deviceRef);
+	Test_graphicsBindfulOmm(t, deviceRef);
+	Test_graphicsBindfulRayQueryGraphics(t, deviceRef);
+	Test_graphicsBindfulAtomicFloat(t, deviceRef);
+	Test_graphicsBindfulPushConstants(t, deviceRef);
+	Test_graphicsPipelineCache(t, deviceRef);
+	Test_graphicsBindfulPushDescriptors(t, deviceRef);
+	Test_graphicsBindfulPushTexture(t, deviceRef);
+	Test_graphicsBindfulStaticSampler(t, deviceRef);
+	Test_graphicsBindfulStaticSamplerByValue(t, deviceRef);
+	Test_graphicsBindfulReservedSpace(t, deviceRef);
+	Test_graphicsBindfulPushClass(t, deviceRef);
+	Test_graphicsGpuExecute(t, deviceRef);
+	Test_graphicsBufferStream(t, deviceRef);
+	Test_graphicsAccelerationStructures(t, deviceRef);
 
 	//31-33. Shader execution: real dispatches, draws and traces with verified results, plus the pipelines
 	// that only have to create: a named entrypoint pair, one stored as an oiSP and rebuilt, and one whose
 	// derived oiSP layout is made real and handed to the driver's own introspection
 
-	c::Test_graphicsShaderCompute(t, deviceRef);
-	c::Test_graphicsTimestamps(t, deviceRef);
-	c::Test_graphicsPredication(t, deviceRef);
-	c::Test_graphicsShaderDraw(t, deviceRef);
-	c::Test_graphicsShaderNamedEntry(t, deviceRef);
-	c::Test_graphicsShaderRays(t, deviceRef);
-	c::Test_graphicsShaderPipelineSerialize(t, deviceRef);
-	c::Test_graphicsShaderPipelineIsa(t, deviceRef);
+	Test_graphicsShaderCompute(t, deviceRef);
+	Test_graphicsTimestamps(t, deviceRef);
+	Test_graphicsPredication(t, deviceRef);
+	Test_graphicsShaderDraw(t, deviceRef);
+	Test_graphicsShaderNamedEntry(t, deviceRef);
+	Test_graphicsShaderRays(t, deviceRef);
+	Test_graphicsShaderPipelineSerialize(t, deviceRef);
+	Test_graphicsShaderPipelineIsa(t, deviceRef);
 
 	//34-36. Resource round trips and the frame ring, rather than what a shader computes
 
-	c::Test_graphicsFormatRoundTrip(t, deviceRef);
-	c::Test_graphicsTextureShapes(t, deviceRef);
-	c::Test_graphicsFramesInFlight(t, deviceRef);
+	Test_graphicsFormatRoundTrip(t, deviceRef);
+	Test_graphicsTextureShapes(t, deviceRef);
+	Test_graphicsFramesInFlight(t, deviceRef);
 
 	//37-38. The capability bits themselves: their invariants, and that gated APIs and shaders agree with them
 
-	c::Test_graphicsCapabilities(t, deviceRef);
-	c::Test_graphicsCapabilityExecution(t, deviceRef);
+	Test_graphicsCapabilities(t, deviceRef);
+	Test_graphicsCapabilityExecution(t, deviceRef);
 
 	//That a compute entry's [WaveSize] runs at the size it names, or is refused where the device runs none of them
 
-	c::Test_graphicsWaveSize(t, deviceRef);
+	Test_graphicsWaveSize(t, deviceRef);
 
 	//That the device refuses both unsafe markers (the config variants run them), and the experiment tiers it claims
 
-	c::Test_graphicsUnsafeExecution(t, deviceRef);
-	c::Test_graphicsExperimentTiers(t, deviceRef);
+	Test_graphicsUnsafeExecution(t, deviceRef);
+	Test_graphicsExperimentTiers(t, deviceRef);
 
 	//The packed 4 x 8 bit integer dot product, on a device that claims it and refused on one that doesn't
 
-	c::Test_graphicsIntegerDot(t, deviceRef);
+	Test_graphicsIntegerDot(t, deviceRef);
 
-	c::Test_graphicsDeviceMemory(t, deviceRef);
-	c::Test_graphicsDirtyRanges(t, deviceRef);
-	c::Test_graphicsRefusedBuffer(t, deviceRef);
+	Test_graphicsDeviceMemory(t, deviceRef);
+	Test_graphicsDirtyRanges(t, deviceRef);
+	Test_graphicsRefusedBuffer(t, deviceRef);
 
 	//Host memory buffers: read by the device over the bus, by the CPU too for HostMemoryRead, and where each one lives
 
-	c::Test_graphicsHostMemory(t, deviceRef);
-	c::Test_graphicsHostPlacement(t, deviceRef);
+	Test_graphicsHostMemory(t, deviceRef);
+	Test_graphicsHostPlacement(t, deviceRef);
 
 	//Video memory the OS may demote first: a block of its own at a low priority, and the refusals
 
-	c::Test_graphicsDemoteFirst(t, deviceRef);
+	Test_graphicsDemoteFirst(t, deviceRef);
 
 	//Forbidding the allocator to go past the OS budget, and the opt in leg that really fills the budget
 
-	c::Test_graphicsOverBudget(t, deviceRef);
-	c::Test_graphicsOverBudgetReal(t, deviceRef);
+	Test_graphicsOverBudget(t, deviceRef);
+	Test_graphicsOverBudgetReal(t, deviceRef);
 
 	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
-	c::Test_graphicsStagingCap(t, deviceRef);
-	c::Test_graphicsStagingShrink(t, deviceRef);
+	Test_graphicsStagingCap(t, deviceRef);
+	Test_graphicsStagingShrink(t, deviceRef);
 
 	//Submits with empty lists: refused when nothing is pending, accepted while pending data or a pull moves it
-	c::Test_graphicsSubmitEmpty(t, deviceRef);
+	Test_graphicsSubmitEmpty(t, deviceRef);
 
 	//39. Config variants run after this adapter's device is gone so the extra devices don't share its
 	// memory, so the handles are released here rather than left to the end of the scope.
@@ -629,37 +631,37 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	(void) dev.wait(nullptr);
 	dev.release();
 
-	c::Test_graphicsConfigVariants(t, instRef, info);
+	Test_graphicsConfigVariants(t, instRef, info);
 }
 
 static void Test_graphicsDisabledQueries(
-	c::Test *t, const c::GraphicsInstance *inst, const c::ListGraphicsDeviceInfo *available
+	Test *t, const GraphicsInstance *inst, const ListGraphicsDeviceInfo *available
 ) {
 
-	c::Test_setModule(t, "GraphicsInstance/disabledCapabilities");
+	Test_setModule(t, "GraphicsInstance/disabledCapabilities");
 
-	const c::GraphicsDeviceCapFlags disabled = {
-		.features = (c::EGraphicsFeatures) (c::EGraphicsFeatures_Bindless | c::EGraphicsFeatures_Raytracing),
-		.features2 = c::EGraphicsFeatures2_Timestamps,
-		.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_F64 | c::EGraphicsDataTypes_I64),
-		.featuresExt = c::U32_MAX
+	const GraphicsDeviceCapFlags disabled = {
+		.features = (EGraphicsFeatures) (EGraphicsFeatures_Bindless | EGraphicsFeatures_Raytracing),
+		.features2 = EGraphicsFeatures2_Timestamps,
+		.dataTypes = (EGraphicsDataTypes) (EGraphicsDataTypes_F64 | EGraphicsDataTypes_I64),
+		.featuresExt = U32_MAX
 	};
 
-	c::ListGraphicsDeviceInfo masked{};
-	c::ListGraphicsDeviceInfo unmasked{};
-	c::ListGraphicsDeviceInfo derivedMasked{};
-	c::GraphicsDeviceInfo preferred{};
+	ListGraphicsDeviceInfo masked{};
+	ListGraphicsDeviceInfo unmasked{};
+	ListGraphicsDeviceInfo derivedMasked{};
+	GraphicsDeviceInfo preferred{};
 
-	if(Test_assert(t, "getMaskedInfos", c::GraphicsInstance_getDeviceInfos(inst, &masked, &disabled, &t->err))) {
+	if(Test_assert(t, "getMaskedInfos", GraphicsInstance_getDeviceInfos(inst, &masked, &disabled, &t->err))) {
 
 		Test_assert(t, "maskKeepsAdapters", masked.length == available->length);
 
-		for(c::U64 i = 0; i < masked.length; ++i) {
+		for(U64 i = 0; i < masked.length; ++i) {
 
-			const c::GraphicsDeviceInfo *info = &masked.ptr[i];
-			const c::GraphicsDeviceInfo *original = nullptr;
+			const GraphicsDeviceInfo *info = &masked.ptr[i];
+			const GraphicsDeviceInfo *original = nullptr;
 
-			for(c::U64 j = 0; j < available->length; ++j)
+			for(U64 j = 0; j < available->length; ++j)
 				if(available->ptr[j].id == info->id) {
 					original = &available->ptr[j];
 					break;
@@ -668,21 +670,21 @@ static void Test_graphicsDisabledQueries(
 			if(!Test_assert(t, "maskedAdapterIdentity", original != nullptr))
 				continue;
 
-			const c::GraphicsDeviceCapFlags flags = info->capabilities.flags;
-			const c::GraphicsDeviceCapFlags base = original->capabilities.flags;
+			const GraphicsDeviceCapFlags flags = info->capabilities.flags;
+			const GraphicsDeviceCapFlags base = original->capabilities.flags;
 
 			Test_assert(t, "queryDisabledFeatures", !(flags.features &
-				(c::EGraphicsFeatures_Bindless | c::EGraphicsFeatures_RaytracingFeats)
+				(EGraphicsFeatures_Bindless | EGraphicsFeatures_RaytracingFeats)
 			));
 
 			Test_assert(t, "queryDisabledFeatures2", !(flags.features2 & (
-				c::EGraphicsFeatures2_DescriptorHeap | c::EGraphicsFeatures2_RaytracingFeats |
-				c::EGraphicsFeatures2_Timestamps
+				EGraphicsFeatures2_DescriptorHeap | EGraphicsFeatures2_RaytracingFeats |
+				EGraphicsFeatures2_Timestamps
 			)));
 
 			Test_assert(t, "queryDisabledDataTypes", !(flags.dataTypes & (
-				c::EGraphicsDataTypes_F64 | c::EGraphicsDataTypes_I64 |
-				c::EGraphicsDataTypes_AtomicF64 | c::EGraphicsDataTypes_AtomicI64
+				EGraphicsDataTypes_F64 | EGraphicsDataTypes_I64 |
+				EGraphicsDataTypes_AtomicF64 | EGraphicsDataTypes_AtomicI64
 			)));
 
 			Test_assert(t, "queryDisabledBackendFeatures", !flags.featuresExt);
@@ -699,8 +701,8 @@ static void Test_graphicsDisabledQueries(
 		}
 	}
 
-	if(Test_assert(t, "getPreferredMasked", c::GraphicsInstance_getPreferredDevice(
-		inst, nullptr, &disabled, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, &preferred, &t->err
+	if(Test_assert(t, "getPreferredMasked", GraphicsInstance_getPreferredDevice(
+		inst, nullptr, &disabled, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, &preferred, &t->err
 	)))
 		Test_assert(t, "preferredUsesMaskedFlags",
 			!(preferred.capabilities.flags.features & disabled.features) &&
@@ -709,38 +711,38 @@ static void Test_graphicsDisabledQueries(
 			!preferred.capabilities.flags.featuresExt
 		);
 
-	const c::GraphicsDeviceCapabilities required = { .flags = { .features = c::EGraphicsFeatures_Bindless } };
-	c::Error rejectedError = c::Error_none();
+	const GraphicsDeviceCapabilities required = { .flags = { .features = EGraphicsFeatures_Bindless } };
+	Error rejectedError = Error_none();
 	preferred = {};
 
-	Test_assert(t, "requiredDisabledRejected", !c::GraphicsInstance_getPreferredDevice(
-		inst, &required, &disabled, c::GraphicsInstance_vendorMaskAll,
-		c::GraphicsInstance_deviceTypeAll, &preferred, &rejectedError
+	Test_assert(t, "requiredDisabledRejected", !GraphicsInstance_getPreferredDevice(
+		inst, &required, &disabled, GraphicsInstance_vendorMaskAll,
+		GraphicsInstance_deviceTypeAll, &preferred, &rejectedError
 	));
 
-	Test_assert(t, "requiredDisabledReason", rejectedError.genericError == c::EGenericError_NotFound);
+	Test_assert(t, "requiredDisabledReason", rejectedError.genericError == EGenericError_NotFound);
 	Test_assert(t, "requiredDisabledNoDevice", !preferred.name[0]);
 
 	//Derived hardware hints stay disabled while their underlying raytracing APIs remain available.
 
-	const c::GraphicsDeviceCapFlags derivedDisabled = {
-		.features2 = (c::EGraphicsFeatures2) (
-			c::EGraphicsFeatures2_RayMicromapOpacityActual | c::EGraphicsFeatures2_RaySoftware
+	const GraphicsDeviceCapFlags derivedDisabled = {
+		.features2 = (EGraphicsFeatures2) (
+			EGraphicsFeatures2_RayMicromapOpacityActual | EGraphicsFeatures2_RaySoftware
 		)
 	};
 
-	if(Test_assert(t, "getDerivedMaskedInfos", c::GraphicsInstance_getDeviceInfos(
+	if(Test_assert(t, "getDerivedMaskedInfos", GraphicsInstance_getDeviceInfos(
 		inst, &derivedMasked, &derivedDisabled, &t->err
 	))) {
 
 		Test_assert(t, "derivedMaskKeepsAdapters", derivedMasked.length == available->length);
 
-		for(c::U64 i = 0; i < derivedMasked.length; ++i)
-			for(c::U64 j = 0; j < available->length; ++j)
+		for(U64 i = 0; i < derivedMasked.length; ++i)
+			for(U64 j = 0; j < available->length; ++j)
 				if(derivedMasked.ptr[i].id == available->ptr[j].id) {
 
-					const c::GraphicsDeviceCapFlags actual = derivedMasked.ptr[i].capabilities.flags;
-					const c::GraphicsDeviceCapFlags original = available->ptr[j].capabilities.flags;
+					const GraphicsDeviceCapFlags actual = derivedMasked.ptr[i].capabilities.flags;
+					const GraphicsDeviceCapFlags original = available->ptr[j].capabilities.flags;
 
 					Test_assert(t, "derivedHintsStayDisabled", !(actual.features2 & derivedDisabled.features2));
 					Test_assert(t, "derivedMaskKeepsApis", actual.features == original.features);
@@ -752,16 +754,16 @@ static void Test_graphicsDisabledQueries(
 				}
 	}
 
-	if(Test_assert(t, "getUnmaskedInfos", c::GraphicsInstance_getDeviceInfos(inst, &unmasked, nullptr, &t->err))) {
+	if(Test_assert(t, "getUnmaskedInfos", GraphicsInstance_getDeviceInfos(inst, &unmasked, nullptr, &t->err))) {
 
 		Test_assert(t, "queryMaskIsLocal", unmasked.length == available->length);
 
-		for(c::U64 i = 0; i < unmasked.length; ++i)
-			for(c::U64 j = 0; j < available->length; ++j)
+		for(U64 i = 0; i < unmasked.length; ++i)
+			for(U64 j = 0; j < available->length; ++j)
 				if(unmasked.ptr[i].id == available->ptr[j].id) {
 
-					const c::GraphicsDeviceCapFlags a = unmasked.ptr[i].capabilities.flags;
-					const c::GraphicsDeviceCapFlags b = available->ptr[j].capabilities.flags;
+					const GraphicsDeviceCapFlags a = unmasked.ptr[i].capabilities.flags;
+					const GraphicsDeviceCapFlags b = available->ptr[j].capabilities.flags;
 
 					Test_assert(t, "queryPreservesPhysicalCapabilities",
 						a.features == b.features && a.features2 == b.features2 &&
@@ -772,26 +774,26 @@ static void Test_graphicsDisabledQueries(
 				}
 	}
 
-	c::ListGraphicsDeviceInfo_free(&masked, t->alloc);
-	c::ListGraphicsDeviceInfo_free(&unmasked, t->alloc);
-	c::ListGraphicsDeviceInfo_free(&derivedMasked, t->alloc);
+	ListGraphicsDeviceInfo_free(&masked, t->alloc);
+	ListGraphicsDeviceInfo_free(&unmasked, t->alloc);
+	ListGraphicsDeviceInfo_free(&derivedMasked, t->alloc);
 }
 
-static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adapterReport *report) {
+static void Test_graphicsDeviceForApi(Test *t, EGraphicsApi api, Test_adapterReport *report) {
 
-	c::Test_setModule(t, "GraphicsDevice");
-	c::Test_print(t, c::EGraphicsApi_name[api]);        //Marks which graphics API this device-test run targets
+	Test_setModule(t, "GraphicsDevice");
+	Test_print(t, EGraphicsApi_name[api]);        //Marks which graphics API this device-test run targets
 
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	const Allocator *alloc = Platform_instance->alloc;
 
-	c::GraphicsApplicationInfo appInfo = {
-		.name = c::CharString_createRefCStrConst("OxC3 graphics interface test"),
+	GraphicsApplicationInfo appInfo = {
+		.name = CharString_createRefCStrConst("OxC3 graphics interface test"),
 		.version = 1
 	};
 
-	c::RefPtrType type = c::GraphicsInstance_makeType(api, alloc);
-	c::GraphicsInstanceRef *instRef = NULL;
-	c::ListGraphicsDeviceInfo infos {};
+	RefPtrType type = GraphicsInstance_makeType(api, alloc);
+	GraphicsInstanceRef *instRef = NULL;
+	ListGraphicsDeviceInfo infos {};
 
 	//OPT IN, through OXC3_TEST_VALIDATION=1. The debug layers cost a lot of run time, so they are not what a
 	//normal run pays for; what they buy is the API's own account of a misuse, which is the only thing that
@@ -799,30 +801,30 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	//GPU based validation stays off: it reports what a shader does, and nothing it watches has run yet at the
 	// point a create fails.
 
-	const c::EGraphicsInstanceFlags instanceFlags = Test_wantsValidation(t->alloc)
-		? (c::EGraphicsInstanceFlags) (c::EGraphicsInstanceFlags_IsDebug | c::EGraphicsInstanceFlags_DisableGPUBV)
-		: c::EGraphicsInstanceFlags_None;
+	const EGraphicsInstanceFlags instanceFlags = Test_wantsValidation(t->alloc)
+		? (EGraphicsInstanceFlags) (EGraphicsInstanceFlags_IsDebug | EGraphicsInstanceFlags_DisableGPUBV)
+		: EGraphicsInstanceFlags_None;
 
-	if (!c::GraphicsInstance_create(&appInfo, api, instanceFlags, alloc, &type, &instRef, &t->err)) {
-		c::Test_print(t, "No compatible graphics driver, skipping device tests");
-		Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], "(instance)", "no compatible graphics driver");
-		t->err = c::Error_none();
+	if (!GraphicsInstance_create(&appInfo, api, instanceFlags, alloc, &type, &instRef, &t->err)) {
+		Test_print(t, "No compatible graphics driver, skipping device tests");
+		Test_noteAdapter(report, alloc, EGraphicsApi_name[api], "(instance)", "no compatible graphics driver");
+		t->err = Error_none();
 		return;
 	}
 
-	c::GraphicsInstance *inst = c::instanceOf(instRef);
+	GraphicsInstance *inst = instanceOf(instRef);
 
 	//getDeviceInfos validation
 
-	Test_assert(t, "getDeviceInfosNullResult", !c::GraphicsInstance_getDeviceInfos(inst, NULL, NULL, NULL));
-	Test_assert(t, "getDeviceInfosNullInst", !c::GraphicsInstance_getDeviceInfos(NULL, &infos, NULL, NULL));
+	Test_assert(t, "getDeviceInfosNullResult", !GraphicsInstance_getDeviceInfos(inst, NULL, NULL, NULL));
+	Test_assert(t, "getDeviceInfosNullInst", !GraphicsInstance_getDeviceInfos(NULL, &infos, NULL, NULL));
 
 	//getPreferredDevice validation
 
-	c::GraphicsDeviceInfo preferred {};
+	GraphicsDeviceInfo preferred {};
 
-	Test_assert(t, "getPreferredNullInfo", !c::GraphicsInstance_getPreferredDevice(
-		inst, NULL, NULL, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, NULL, NULL
+	Test_assert(t, "getPreferredNullInfo", !GraphicsInstance_getPreferredDevice(
+		inst, NULL, NULL, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, NULL, NULL
 	));
 
 	//A GPU (or software rasterizer like lavapipe) is never guaranteed here, so a machine without one has to stay green.
@@ -831,12 +833,12 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	//Any other error means adapters were enumerated but every one of them failed OxC3's requirements.
 	//That is a real result to fail on, and the device selection log right above names each requirement that went unmet.
 
-	if (!c::GraphicsInstance_getDeviceInfos(inst, &infos, NULL, &t->err) || !infos.length) {
+	if (!GraphicsInstance_getDeviceInfos(inst, &infos, NULL, &t->err) || !infos.length) {
 
-		if (t->err.genericError == c::EGenericError_NotFound) {
-			c::Test_print(t, "No graphics adapter present, skipping device tests");
-			Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], "(none)", "the api enumerated no adapter");
-			t->err = c::Error_none();
+		if (t->err.genericError == EGenericError_NotFound) {
+			Test_print(t, "No graphics adapter present, skipping device tests");
+			Test_noteAdapter(report, alloc, EGraphicsApi_name[api], "(none)", "the api enumerated no adapter");
+			t->err = Error_none();
 			goto clean;
 		}
 
@@ -845,7 +847,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	}
 
 	Test_graphicsDisabledQueries(t, inst, &infos);
-	c::Test_setModule(t, "GraphicsDevice");
+	Test_setModule(t, "GraphicsDevice");
 
 	//Device creation loads the prebuilt shaders from the //OxC3_graphics section,
 	// which are only packaged when the build has the shader compiler enabled.
@@ -853,21 +855,21 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	// refuses outright: nothing below the block needs them, and the goto inside it only leaves scopes.
 
 	{
-		const c::CharString graphicsSection = c::CharString_createRefCStrConst("//OxC3_graphics");
-		const c::CharString prebuiltShader = c::CharString_createRefCStrConst("//OxC3_graphics/shaders/image_copy.oiSH");
+		const CharString graphicsSection = CharString_createRefCStrConst("//OxC3_graphics");
+		const CharString prebuiltShader = CharString_createRefCStrConst("//OxC3_graphics/shaders/image_copy.oiSH");
 
 		if (
-			!c::File_loadVirtual(&graphicsSection, NULL, NULL, NULL, alloc, NULL) ||
-			!c::File_hasFile(&prebuiltShader, alloc)
+			!File_loadVirtual(&graphicsSection, NULL, NULL, NULL, alloc, NULL) ||
+			!File_hasFile(&prebuiltShader, alloc)
 		) {
-			c::Test_print(t, "Prebuilt shaders unavailable (built without shader compiler), skipping device tests");
-			Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], "(all)", "prebuilt shaders unavailable");
+			Test_print(t, "Prebuilt shaders unavailable (built without shader compiler), skipping device tests");
+			Test_noteAdapter(report, alloc, EGraphicsApi_name[api], "(all)", "prebuilt shaders unavailable");
 			goto clean;
 		}
 	}
 
-	Test_assert(t, "getPreferredDevice", c::GraphicsInstance_getPreferredDevice(
-		inst, NULL, NULL, c::GraphicsInstance_vendorMaskAll, c::GraphicsInstance_deviceTypeAll, &preferred, &t->err
+	Test_assert(t, "getPreferredDevice", GraphicsInstance_getPreferredDevice(
+		inst, NULL, NULL, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, &preferred, &t->err
 	));
 
 	//LUID is host side identity rather than anything a shader can observe, so this is the only place it can be
@@ -879,15 +881,15 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	//The documented uuid[0] == luid fallback is also left alone: there is no bit saying whether UUIDs are
 	// supported, so the condition can't be told apart from its own consequence.
 
-	for (c::U64 i = 0; i < infos.length; ++i) {
+	for (U64 i = 0; i < infos.length; ++i) {
 
-		const c::GraphicsDeviceInfo *a = &infos.ptr[i];
+		const GraphicsDeviceInfo *a = &infos.ptr[i];
 
-		for (c::U64 j = i + 1; j < infos.length; ++j) {
+		for (U64 j = i + 1; j < infos.length; ++j) {
 
-			const c::GraphicsDeviceInfo *b = &infos.ptr[j];
+			const GraphicsDeviceInfo *b = &infos.ptr[j];
 
-			if((a->capabilities.flags.features & b->capabilities.flags.features) & c::EGraphicsFeatures_LUID)
+			if((a->capabilities.flags.features & b->capabilities.flags.features) & EGraphicsFeatures_LUID)
 				Test_assert(t, "luidUnique", a->luid != b->luid);
 
 			Test_assert(t, "uuidUnique", a->uuid[0] != b->uuid[0] || a->uuid[1] != b->uuid[1]);
@@ -897,11 +899,11 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 	//8-14. Every enumerated adapter gets the full battery, so integrated and software devices are exercised
 	// on machines that have them rather than only the preferred device
 
-	for(c::U64 i = 0; i < infos.length; ++i) {
+	for(U64 i = 0; i < infos.length; ++i) {
 
 		if(!Test_wantsAdapter(&infos.ptr[i], t->alloc)) {
-			c::Test_print(t, "OXC3_TEST_GPU leaves this adapter out");
-			Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], infos.ptr[i].name, "left out by OXC3_TEST_GPU");
+			Test_print(t, "OXC3_TEST_GPU leaves this adapter out");
+			Test_noteAdapter(report, alloc, EGraphicsApi_name[api], infos.ptr[i].name, "left out by OXC3_TEST_GPU");
 			continue;
 		}
 
@@ -913,35 +915,35 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 
 clean:
 
-	c::ListGraphicsDeviceInfo_free(&infos, alloc);
+	ListGraphicsDeviceInfo_free(&infos, alloc);
 
 	//After every device fully shut down, the whole api run has to be validation clean;
 	// any error or warning the debug layers reported is a real defect, which is what hard fails CI
 
-	c::Test_setModule(t, "GraphicsDevice/validation");
-	Test_assert(t, "validationErrors", !c::GraphicsInstance_getValidationErrors(inst));
-	Test_assert(t, "validationWarnings", !c::GraphicsInstance_getValidationWarnings(inst));
+	Test_setModule(t, "GraphicsDevice/validation");
+	Test_assert(t, "validationErrors", !GraphicsInstance_getValidationErrors(inst));
+	Test_assert(t, "validationWarnings", !GraphicsInstance_getValidationWarnings(inst));
 
-	c::RefPtr_dec(&instRef);
+	RefPtr_dec(&instRef);
 }
 
 //Run the full device test suite for every graphics api the build actually supports, so under dynamic
 //linking we exercise e.g. both Direct3D12 and Vulkan (instead of only the platform's default api).
 
-static void Test_graphicsDevice(c::Test *t) {
+static void Test_graphicsDevice(Test *t) {
 
-	c::Test_setModule(t, "GraphicsDevice");
+	Test_setModule(t, "GraphicsDevice");
 
-	c::Bool any = false;
-	Test_adapterReport report = { .text = c::CharString_createNull() };
+	Bool any = false;
+	Test_adapterReport report = { .text = CharString_createNull() };
 
 	//Counted in the underlying type: C++ has no ++ for an enum, and 0 is not one either.
 
-	for (c::U32 apiRaw = 0; apiRaw < (c::U32) c::EGraphicsApi_Count; ++apiRaw) {
+	for (U32 apiRaw = 0; apiRaw < (U32) EGraphicsApi_Count; ++apiRaw) {
 
-		const c::EGraphicsApi api = (c::EGraphicsApi) apiRaw;
+		const EGraphicsApi api = (EGraphicsApi) apiRaw;
 
-		if(!c::GraphicsInterface_supportsApi(api))
+		if(!GraphicsInterface_supportsApi(api))
 			continue;
 
 		any = true;
@@ -949,29 +951,29 @@ static void Test_graphicsDevice(c::Test *t) {
 	}
 
 	if(!any) {
-		c::Test_print(t, "No supported graphics api, skipping device tests");
+		Test_print(t, "No supported graphics api, skipping device tests");
 		Test_noteAdapter(&report, t->alloc, "(any)", "(none)", "no supported graphics api");
 	}
 
 	//A filter that no tested adapter satisfied would otherwise end in Success with the adapter never exercised.
 
-	c::CharString filter = c::CharString_createNull();
-	c::Platform_getEnv(c::CharString_createRefCStrConst("OXC3_TEST_GPU"), t->alloc, &filter, NULL);
+	CharString filter = CharString_createNull();
+	Platform_getEnv(CharString_createRefCStrConst("OXC3_TEST_GPU"), t->alloc, &filter, NULL);
 
-	if(c::CharString_length(filter) && !report.tested) {
+	if(CharString_length(filter) && !report.tested) {
 
-		c::Test_setModule(t, "GraphicsDevice/filter");
+		Test_setModule(t, "GraphicsDevice/filter");
 
 		Log::errorLn(
 			*t->alloc, "OXC3_TEST_GPU=\"%.*s\" matched no adapter that could be tested. Adapters seen:\n%s",
-			(int) c::CharString_length(filter), filter.ptr, c::CharString_length(report.text) ? report.text.ptr : "\tnone\n"
+			(int) CharString_length(filter), filter.ptr, CharString_length(report.text) ? report.text.ptr : "\tnone\n"
 		);
 
 		Test_assert(t, "OXC3_TEST_GPU matched a tested adapter", false);
 	}
 
-	c::CharString_free(&filter, t->alloc);
-	c::CharString_free(&report.text, t->alloc);
+	CharString_free(&filter, t->alloc);
+	CharString_free(&report.text, t->alloc);
 }
 
 // -- 15. Null device rejection ---------------------------------------------------
@@ -982,45 +984,45 @@ static void Test_graphicsDevice(c::Test *t) {
 //Only the first member of GraphicsObjectTypes sits at offset 0, so every other creator is exposed.
 //None of these need a live device, which is why this runs even where no adapter is present.
 
-static void Test_graphicsNullDevice(c::Test *t) {
+static void Test_graphicsNullDevice(Test *t) {
 
-	c::Test_setModule(t, "GraphicsDevice/nullDevice");
+	Test_setModule(t, "GraphicsDevice/nullDevice");
 
-	const c::CharString name = c::CharString_createRefCStrConst("Null device rejection");
+	const CharString name = CharString_createRefCStrConst("Null device rejection");
 
-	c::DeviceBufferRef *buffer = NULL;
-	c::DeviceTextureRef *texture = NULL;
-	c::RenderTextureRef *renderTexture = NULL;
-	c::DepthStencilRef *depthStencil = NULL;
-	c::SwapchainRef *swapchain = NULL;
-	c::CommandListRef *commandList = NULL;
+	DeviceBufferRef *buffer = NULL;
+	DeviceTextureRef *texture = NULL;
+	RenderTextureRef *renderTexture = NULL;
+	DepthStencilRef *depthStencil = NULL;
+	SwapchainRef *swapchain = NULL;
+	CommandListRef *commandList = NULL;
 
-	c::Buffer empty = c::Buffer_createNull();
+	c::Buffer empty = Buffer_createNull();
 
-	Test_assert(t, "buffer", !c::GraphicsDeviceRef_createBuffer(
-		NULL, c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, NULL, &name, 256, &buffer, NULL
+	Test_assert(t, "buffer", !GraphicsDeviceRef_createBuffer(
+		NULL, EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, NULL, &name, 256, &buffer, NULL
 	));
 
-	Test_assert(t, "texture", !c::GraphicsDeviceRef_createTexture(
-		NULL, c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
+	Test_assert(t, "texture", !GraphicsDeviceRef_createTexture(
+		NULL, ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
 		1, 1, 0, NULL, &name, &empty, &texture, NULL
 	));
 
-	Test_assert(t, "renderTexture", !c::GraphicsDeviceRef_createRenderTexture(
-		NULL, c::ETextureType_2D, 1, 1, 1, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-		c::EMSAASamples_Off, NULL, &name, &renderTexture, NULL
+	Test_assert(t, "renderTexture", !GraphicsDeviceRef_createRenderTexture(
+		NULL, ETextureType_2D, 1, 1, 1, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+		EMSAASamples_Off, NULL, &name, &renderTexture, NULL
 	));
 
-	Test_assert(t, "depthStencil", !c::GraphicsDeviceRef_createDepthStencil(
-		NULL, 1, 1, c::EDepthStencilFormat_D32, false, c::EMSAASamples_Off, NULL, &name, &depthStencil, NULL
+	Test_assert(t, "depthStencil", !GraphicsDeviceRef_createDepthStencil(
+		NULL, 1, 1, EDepthStencilFormat_D32, false, EMSAASamples_Off, NULL, &name, &depthStencil, NULL
 	));
 
-	Test_assert(t, "swapchain", !c::GraphicsDeviceRef_createSwapchain(
+	Test_assert(t, "swapchain", !GraphicsDeviceRef_createSwapchain(
 		NULL, { 0 }, false, NULL, &swapchain, NULL
 	));
 
-	Test_assert(t, "commandList", !c::GraphicsDeviceRef_createCommandList(
-		NULL, 2 * c::KIBI, 128, 64, true, &commandList, NULL
+	Test_assert(t, "commandList", !GraphicsDeviceRef_createCommandList(
+		NULL, 2 * KIBI, 128, 64, true, &commandList, NULL
 	));
 
 	//A rejection must not leave a half built object behind, since the caller has no way to free one.
@@ -1035,7 +1037,6 @@ static void Test_graphicsNullDevice(c::Test *t) {
 //Outside the namespace: this expands to the platform's entry point, and main has to be ::main.
 
 using namespace oxc;
-using namespace oxc::c;
 
 OXC3_TEST_ENTRY(graphics_interface) {
 

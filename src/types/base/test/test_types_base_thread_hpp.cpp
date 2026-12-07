@@ -29,30 +29,32 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 } }
 
+using namespace oxc::c;
+
 static void ThreadTest_callback(void *object) {
-	++*(oxc::c::U64*) object;
+	++*(U64*) object;
 }
 
-extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *alloc, const oxc::c::U64 *live) {
+extern "C" void Test_threadHpp(Test *test, const Allocator *alloc, const U64 *live) {
 
 	using namespace oxc;
 
-	c::U64 completed = 0;
-	const c::Error stdErr = Error::stdError(7, "Thread C++ error header test");
+	U64 completed = 0;
+	const c::Error stdErr = oxc::Error::stdError(7, "Thread C++ error header test");
 
-	Test_assert(test, "error wrapper accepts stdio include order", stdErr.genericError == c::EGenericError_Stderr);
+	Test_assert(test, "error wrapper accepts stdio include order", stdErr.genericError == EGenericError_Stderr);
 	Test_assert(test, "standard error wrapper preserves sub ID", stdErr.errorSubId == 7);
-	Test_assert(test, "priority wrapper rejects invalid enum", !Thread::setPriority(c::EThreadPriority_Count));
-	Test_assert(test, "affinity wrapper validates CPU pointer", !Thread::setAffinity(nullptr, 1));
+	Test_assert(test, "priority wrapper rejects invalid enum", !oxc::Thread::setPriority(EThreadPriority_Count));
+	Test_assert(test, "affinity wrapper validates CPU pointer", !oxc::Thread::setAffinity(nullptr, 1));
 
 	{
 
-		Thread thread;
+		oxc::Thread thread;
 
-		if(!Test_assert(test, "thread init", Thread::init(thread, alloc, ThreadTest_callback, &completed, &test->err)))
+		if(!Test_assert(test, "thread init", oxc::Thread::init(thread, alloc, ThreadTest_callback, &completed, &test->err)))
 			return;
 
-		Thread *alias = &thread;
+		oxc::Thread *alias = &thread;
 
 		thread = std::move(*alias);
 		Test_assert(test, "join waits for callback", thread.join(&test->err) && completed == 1);
@@ -63,8 +65,10 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 	Test_assert(test, "joined destructor leaves no storage", *live == 0);
 
 	{
-		Thread thread;
-		Test_assert(test, "thread reinitialization", Thread::init(thread, alloc, ThreadTest_callback, &completed, &test->err));
+		oxc::Thread thread;
+		Test_assert(test, "thread reinitialization",
+			oxc::Thread::init(thread, alloc, ThreadTest_callback, &completed, &test->err)
+		);
 	}
 
 	Test_assert(test, "destructor waits and releases", completed == 2 && *live == 0);

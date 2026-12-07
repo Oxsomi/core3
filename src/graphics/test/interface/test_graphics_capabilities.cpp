@@ -49,71 +49,75 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
+
 namespace {
 
 	//graphics.hpp already has the guard this was: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedLayoutInfo = oxc::gfx::OwnedList<oxc::c::DescriptorLayoutInfo>;
+	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
 
 	//Names are only for the coverage log, so a run says which bits this adapter actually exercised rather than
 	// leaving "it passed" ambiguous between "tested" and "skipped".
 
 	struct TestCapabilityBit {
-		oxc::c::U32 bit;
-		const oxc::c::C8 *name;
+		U32 bit;
+		const C8 *name;
 	};
 
 	const TestCapabilityBit testFeatureBits[] = {
-		{ oxc::c::EGraphicsFeatures_DirectRendering,        "DirectRendering" },
-		{ oxc::c::EGraphicsFeatures_VariableRateShading,    "VariableRateShading" },
-		{ oxc::c::EGraphicsFeatures_MultiDrawIndirectCount, "MultiDrawIndirectCount" },
-		{ oxc::c::EGraphicsFeatures_MeshShader,             "MeshShader" },
-		{ oxc::c::EGraphicsFeatures_GeometryShader,         "GeometryShader" },
-		{ oxc::c::EGraphicsFeatures_SubgroupArithmetic,     "SubgroupArithmetic" },
-		{ oxc::c::EGraphicsFeatures_SubgroupShuffle,        "SubgroupShuffle" },
-		{ oxc::c::EGraphicsFeatures_Multiview,              "Multiview" },
-		{ oxc::c::EGraphicsFeatures_Raytracing,             "Raytracing" },
-		{ oxc::c::EGraphicsFeatures_RayPipeline,            "RayPipeline" },
-		{ oxc::c::EGraphicsFeatures_RayQuery,               "RayQuery" },
-		{ oxc::c::EGraphicsFeatures_RayMicromapOpacity,     "RayMicromapOpacity" },
-		{ oxc::c::EGraphicsFeatures_RayReorder,             "RayReorder" },
-		{ oxc::c::EGraphicsFeatures_RayValidation,          "RayValidation" },
-		{ oxc::c::EGraphicsFeatures_RayTriPosition,         "RayTriPosition" },
-		{ oxc::c::EGraphicsFeatures_LUID,                   "LUID" },
-		{ oxc::c::EGraphicsFeatures_Wireframe,              "Wireframe" },
-		{ oxc::c::EGraphicsFeatures_LogicOp,                "LogicOp" },
-		{ oxc::c::EGraphicsFeatures_DualSrcBlend,           "DualSrcBlend" },
-		{ oxc::c::EGraphicsFeatures_SwapchainCompute,       "SwapchainCompute" },
-		{ oxc::c::EGraphicsFeatures_ComputeDeriv,           "ComputeDeriv" },
-		{ oxc::c::EGraphicsFeatures_MeshTaskTexDeriv,       "MeshTaskTexDeriv" },
-		{ oxc::c::EGraphicsFeatures_WriteMSTexture,         "WriteMSTexture" },
-		{ oxc::c::EGraphicsFeatures_Bindless,               "Bindless" },
-		{ oxc::c::EGraphicsFeatures_SubgroupOperations,     "SubgroupOperations" },
-		{ oxc::c::EGraphicsFeatures_CoopVec,                "CoopVec" },
-		{ oxc::c::EGraphicsFeatures_CoopMat,                "CoopMat" },
-		{ oxc::c::EGraphicsFeatures_CoopFP8,                "CoopFP8" },
-		{ oxc::c::EGraphicsFeatures_CoopVecTraining,        "CoopVecTraining" }
+		{ EGraphicsFeatures_DirectRendering,        "DirectRendering" },
+		{ EGraphicsFeatures_VariableRateShading,    "VariableRateShading" },
+		{ EGraphicsFeatures_MultiDrawIndirectCount, "MultiDrawIndirectCount" },
+		{ EGraphicsFeatures_MeshShader,             "MeshShader" },
+		{ EGraphicsFeatures_GeometryShader,         "GeometryShader" },
+		{ EGraphicsFeatures_SubgroupArithmetic,     "SubgroupArithmetic" },
+		{ EGraphicsFeatures_SubgroupShuffle,        "SubgroupShuffle" },
+		{ EGraphicsFeatures_Multiview,              "Multiview" },
+		{ EGraphicsFeatures_Raytracing,             "Raytracing" },
+		{ EGraphicsFeatures_RayPipeline,            "RayPipeline" },
+		{ EGraphicsFeatures_RayQuery,               "RayQuery" },
+		{ EGraphicsFeatures_RayMicromapOpacity,     "RayMicromapOpacity" },
+		{ EGraphicsFeatures_RayReorder,             "RayReorder" },
+		{ EGraphicsFeatures_RayValidation,          "RayValidation" },
+		{ EGraphicsFeatures_RayTriPosition,         "RayTriPosition" },
+		{ EGraphicsFeatures_LUID,                   "LUID" },
+		{ EGraphicsFeatures_Wireframe,              "Wireframe" },
+		{ EGraphicsFeatures_LogicOp,                "LogicOp" },
+		{ EGraphicsFeatures_DualSrcBlend,           "DualSrcBlend" },
+		{ EGraphicsFeatures_SwapchainCompute,       "SwapchainCompute" },
+		{ EGraphicsFeatures_ComputeDeriv,           "ComputeDeriv" },
+		{ EGraphicsFeatures_MeshTaskTexDeriv,       "MeshTaskTexDeriv" },
+		{ EGraphicsFeatures_WriteMSTexture,         "WriteMSTexture" },
+		{ EGraphicsFeatures_Bindless,               "Bindless" },
+		{ EGraphicsFeatures_SubgroupOperations,     "SubgroupOperations" },
+		{ EGraphicsFeatures_CoopVec,                "CoopVec" },
+		{ EGraphicsFeatures_CoopMat,                "CoopMat" },
+		{ EGraphicsFeatures_CoopFP8,                "CoopFP8" },
+		{ EGraphicsFeatures_CoopVecTraining,        "CoopVecTraining" }
 	};
 
 	const TestCapabilityBit testDataTypeBits[] = {
-		{ oxc::c::EGraphicsDataTypes_F64,        "F64" },
-		{ oxc::c::EGraphicsDataTypes_I64,        "I64" },
-		{ oxc::c::EGraphicsDataTypes_F16,        "F16" },
-		{ oxc::c::EGraphicsDataTypes_I16,        "I16" },
-		{ oxc::c::EGraphicsDataTypes_AtomicI64,  "AtomicI64" },
-		{ oxc::c::EGraphicsDataTypes_AtomicF32,  "AtomicF32" },
-		{ oxc::c::EGraphicsDataTypes_AtomicF64,  "AtomicF64" },
-		{ oxc::c::EGraphicsDataTypes_ASTC,       "ASTC" },
-		{ oxc::c::EGraphicsDataTypes_BCn,        "BCn" },
-		{ oxc::c::EGraphicsDataTypes_MSAA2x,     "MSAA2x" },
-		{ oxc::c::EGraphicsDataTypes_MSAA8x,     "MSAA8x" },
-		{ oxc::c::EGraphicsDataTypes_RGB32f,     "RGB32f" },
-		{ oxc::c::EGraphicsDataTypes_RGB32i,     "RGB32i" },
-		{ oxc::c::EGraphicsDataTypes_RGB32u,     "RGB32u" },
-		{ oxc::c::EGraphicsDataTypes_D24S8,      "D24S8" },
-		{ oxc::c::EGraphicsDataTypes_S8,         "S8" },
-		{ oxc::c::EGraphicsDataTypes_D32S8,      "D32S8" }
+		{ EGraphicsDataTypes_F64,        "F64" },
+		{ EGraphicsDataTypes_I64,        "I64" },
+		{ EGraphicsDataTypes_F16,        "F16" },
+		{ EGraphicsDataTypes_I16,        "I16" },
+		{ EGraphicsDataTypes_AtomicI64,  "AtomicI64" },
+		{ EGraphicsDataTypes_AtomicF32,  "AtomicF32" },
+		{ EGraphicsDataTypes_AtomicF64,  "AtomicF64" },
+		{ EGraphicsDataTypes_ASTC,       "ASTC" },
+		{ EGraphicsDataTypes_BCn,        "BCn" },
+		{ EGraphicsDataTypes_MSAA2x,     "MSAA2x" },
+		{ EGraphicsDataTypes_MSAA8x,     "MSAA8x" },
+		{ EGraphicsDataTypes_RGB32f,     "RGB32f" },
+		{ EGraphicsDataTypes_RGB32i,     "RGB32i" },
+		{ EGraphicsDataTypes_RGB32u,     "RGB32u" },
+		{ EGraphicsDataTypes_D24S8,      "D24S8" },
+		{ EGraphicsDataTypes_S8,         "S8" },
+		{ EGraphicsDataTypes_D32S8,      "D32S8" }
 	};
 
 	//DescriptorLayoutInfo is a plain C struct with no wrapper, so it gets a local guard rather than a manual
@@ -121,18 +125,16 @@ namespace {
 
 }
 
-extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
+extern "C" void Test_graphicsCapabilityDisable(Test *t) {
 
-	using namespace oxc;
+	Test_setModule(t, "GraphicsDeviceInfo/disableCapability");
 
-	c::Test_setModule(t, "GraphicsDeviceInfo/disableCapability");
-
-	c::GraphicsDeviceInfo supported{};
+	GraphicsDeviceInfo supported{};
 	supported.capabilities.flags = {
-		.features = (c::EGraphicsFeatures) c::U32_MAX,
-		.features2 = (c::EGraphicsFeatures2) ((1u << c::EGraphicsFeatures2_Count) - 1),
-		.dataTypes = (c::EGraphicsDataTypes) ((1u << c::EGraphicsDataTypes_Count) - 1),
-		.featuresExt = c::U32_MAX
+		.features = (EGraphicsFeatures) U32_MAX,
+		.features2 = (EGraphicsFeatures2) ((1u << EGraphicsFeatures2_Count) - 1),
+		.dataTypes = (EGraphicsDataTypes) ((1u << EGraphicsDataTypes_Count) - 1),
+		.featuresExt = U32_MAX
 	};
 	supported.capabilities.experimentalFeatures = supported.capabilities.flags.features;
 	supported.capabilities.experimentalFeatures2 = supported.capabilities.flags.features2;
@@ -146,107 +148,107 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 	//Each name family must resolve to its own bits, including names used to force backend fallbacks.
 
 	const struct {
-		const c::C8 *name;
-		c::EGraphicsApi api;
-		c::GraphicsDeviceCapFlags removed;
+		const C8 *name;
+		EGraphicsApi api;
+		GraphicsDeviceCapFlags removed;
 	} cases[] = {
-		{ "Bindless", c::EGraphicsApi_Vulkan, {
-			.features = c::EGraphicsFeatures_Bindless,
-			.features2 = c::EGraphicsFeatures2_DescriptorHeap
+		{ "Bindless", EGraphicsApi_Vulkan, {
+			.features = EGraphicsFeatures_Bindless,
+			.features2 = EGraphicsFeatures2_DescriptorHeap
 		} },
-		{ "Raytracing", c::EGraphicsApi_Vulkan, {
-			.features = c::EGraphicsFeatures_RaytracingFeats,
-			.features2 = c::EGraphicsFeatures2_RaytracingFeats
+		{ "Raytracing", EGraphicsApi_Vulkan, {
+			.features = EGraphicsFeatures_RaytracingFeats,
+			.features2 = EGraphicsFeatures2_RaytracingFeats
 		} },
-		{ "SubgroupOperations", c::EGraphicsApi_Direct3D12, {
-			.features = (c::EGraphicsFeatures) (
-				c::EGraphicsFeatures_SubgroupOperations | c::EGraphicsFeatures_SubgroupArithmetic |
-				c::EGraphicsFeatures_SubgroupShuffle | c::EGraphicsFeatures_SubgroupQuad
+		{ "SubgroupOperations", EGraphicsApi_Direct3D12, {
+			.features = (EGraphicsFeatures) (
+				EGraphicsFeatures_SubgroupOperations | EGraphicsFeatures_SubgroupArithmetic |
+				EGraphicsFeatures_SubgroupShuffle | EGraphicsFeatures_SubgroupQuad
 			),
-			.featuresExt = c::EDxGraphicsFeatures_WaveSize | c::EDxGraphicsFeatures_WaveSizeMinMax
+			.featuresExt = EDxGraphicsFeatures_WaveSize | EDxGraphicsFeatures_WaveSizeMinMax
 		} },
-		{ "CoopVec", c::EGraphicsApi_Direct3D12, {
-			.features = (c::EGraphicsFeatures) (c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopVecTraining)
+		{ "CoopVec", EGraphicsApi_Direct3D12, {
+			.features = (EGraphicsFeatures) (EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopVecTraining)
 		} },
-		{ "MeshShader", c::EGraphicsApi_Vulkan, {
-			.features = (c::EGraphicsFeatures) (c::EGraphicsFeatures_MeshShader | c::EGraphicsFeatures_MeshTaskTexDeriv)
+		{ "MeshShader", EGraphicsApi_Vulkan, {
+			.features = (EGraphicsFeatures) (EGraphicsFeatures_MeshShader | EGraphicsFeatures_MeshTaskTexDeriv)
 		} },
-		{ "RayReorder", c::EGraphicsApi_Vulkan, {
-			.features = c::EGraphicsFeatures_RayReorder,
-			.features2 = c::EGraphicsFeatures2_RayReorderActual
+		{ "RayReorder", EGraphicsApi_Vulkan, {
+			.features = EGraphicsFeatures_RayReorder,
+			.features2 = EGraphicsFeatures2_RayReorderActual
 		} },
-		{ "RaySoftware", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_RaySoftware } },
-		{ "Timestamps", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_Timestamps } },
-		{ "IntegerDot4x8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_IntegerDot4x8 } },
-		{ "I64", c::EGraphicsApi_Direct3D12, {
-			.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64 | c::EGraphicsDataTypes_AtomicI64)
+		{ "RaySoftware", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_RaySoftware } },
+		{ "Timestamps", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_Timestamps } },
+		{ "IntegerDot4x8", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_IntegerDot4x8 } },
+		{ "I64", EGraphicsApi_Direct3D12, {
+			.dataTypes = (EGraphicsDataTypes) (EGraphicsDataTypes_I64 | EGraphicsDataTypes_AtomicI64)
 		} },
-		{ "F64", c::EGraphicsApi_Vulkan, {
-			.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_F64 | c::EGraphicsDataTypes_AtomicF64)
+		{ "F64", EGraphicsApi_Vulkan, {
+			.dataTypes = (EGraphicsDataTypes) (EGraphicsDataTypes_F64 | EGraphicsDataTypes_AtomicF64)
 		} },
-		{ "PerformantPushDescriptor", c::EGraphicsApi_Vulkan, {
-			.featuresExt = c::EVkGraphicsFeatures_PerformantPushDescriptor
+		{ "PerformantPushDescriptor", EGraphicsApi_Vulkan, {
+			.featuresExt = EVkGraphicsFeatures_PerformantPushDescriptor
 		} },
-		{ "BufferDeviceAddress", c::EGraphicsApi_Vulkan, {
-			.features = c::EGraphicsFeatures_RaytracingFeats,
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_RaytracingFeats | c::EGraphicsFeatures2_DescriptorHeap
+		{ "BufferDeviceAddress", EGraphicsApi_Vulkan, {
+			.features = EGraphicsFeatures_RaytracingFeats,
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_RaytracingFeats | EGraphicsFeatures2_DescriptorHeap
 			),
-			.featuresExt = c::EVkGraphicsFeatures_BufferDeviceAddress
+			.featuresExt = EVkGraphicsFeatures_BufferDeviceAddress
 		} },
-		{ "MemoryPriority", c::EGraphicsApi_Vulkan, {
-			.featuresExt = c::EVkGraphicsFeatures_MemoryPriority | c::EVkGraphicsFeatures_PageableMemory
+		{ "MemoryPriority", EGraphicsApi_Vulkan, {
+			.featuresExt = EVkGraphicsFeatures_MemoryPriority | EVkGraphicsFeatures_PageableMemory
 		} },
-		{ "SubgroupSizeControl", c::EGraphicsApi_Vulkan, {
-			.featuresExt = c::EVkGraphicsFeatures_SubgroupSizeControl
+		{ "SubgroupSizeControl", EGraphicsApi_Vulkan, {
+			.featuresExt = EVkGraphicsFeatures_SubgroupSizeControl
 		} },
-		{ "SM6_6", c::EGraphicsApi_Direct3D12, {
-			.features = (c::EGraphicsFeatures) (
-				c::EGraphicsFeatures_ComputeDeriv | c::EGraphicsFeatures_MeshTaskTexDeriv |
-				c::EGraphicsFeatures_WriteMSTexture | c::EGraphicsFeatures_RayReorder |
-				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
-				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
+		{ "SM6_6", EGraphicsApi_Direct3D12, {
+			.features = (EGraphicsFeatures) (
+				EGraphicsFeatures_ComputeDeriv | EGraphicsFeatures_MeshTaskTexDeriv |
+				EGraphicsFeatures_WriteMSTexture | EGraphicsFeatures_RayReorder |
+				EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat | EGraphicsFeatures_CoopFP8 |
+				EGraphicsFeatures_CoopVecTraining | EGraphicsFeatures_RayTriPosition
 			),
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_DescriptorHeap | c::EGraphicsFeatures2_RayReorderActual
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_DescriptorHeap | EGraphicsFeatures2_RayReorderActual
 			),
-			.dataTypes = c::EGraphicsDataTypes_AtomicI64,
+			.dataTypes = EGraphicsDataTypes_AtomicI64,
 			.featuresExt =
-				c::EDxGraphicsFeatures_SM6_6 | c::EDxGraphicsFeatures_SM6_7 | c::EDxGraphicsFeatures_SM6_8 |
-				c::EDxGraphicsFeatures_SM6_9 | c::EDxGraphicsFeatures_SM6_10 | c::EDxGraphicsFeatures_WaveSize |
-				c::EDxGraphicsFeatures_WaveSizeMinMax | c::EDxGraphicsFeatures_PAQ
+				EDxGraphicsFeatures_SM6_6 | EDxGraphicsFeatures_SM6_7 | EDxGraphicsFeatures_SM6_8 |
+				EDxGraphicsFeatures_SM6_9 | EDxGraphicsFeatures_SM6_10 | EDxGraphicsFeatures_WaveSize |
+				EDxGraphicsFeatures_WaveSizeMinMax | EDxGraphicsFeatures_PAQ
 		} },
-		{ "SM6_7", c::EGraphicsApi_Direct3D12, {
-			.features = (c::EGraphicsFeatures) (
-				c::EGraphicsFeatures_WriteMSTexture | c::EGraphicsFeatures_RayReorder |
-				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
-				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
+		{ "SM6_7", EGraphicsApi_Direct3D12, {
+			.features = (EGraphicsFeatures) (
+				EGraphicsFeatures_WriteMSTexture | EGraphicsFeatures_RayReorder |
+				EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat | EGraphicsFeatures_CoopFP8 |
+				EGraphicsFeatures_CoopVecTraining | EGraphicsFeatures_RayTriPosition
 			),
-			.features2 = c::EGraphicsFeatures2_RayReorderActual,
+			.features2 = EGraphicsFeatures2_RayReorderActual,
 			.featuresExt =
-				c::EDxGraphicsFeatures_SM6_7 | c::EDxGraphicsFeatures_SM6_8 | c::EDxGraphicsFeatures_SM6_9 |
-				c::EDxGraphicsFeatures_SM6_10 | c::EDxGraphicsFeatures_WaveSizeMinMax
+				EDxGraphicsFeatures_SM6_7 | EDxGraphicsFeatures_SM6_8 | EDxGraphicsFeatures_SM6_9 |
+				EDxGraphicsFeatures_SM6_10 | EDxGraphicsFeatures_WaveSizeMinMax
 		} },
-		{ "SM6_10", c::EGraphicsApi_Direct3D12, {
-			.features = (c::EGraphicsFeatures) (
-				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
-				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
+		{ "SM6_10", EGraphicsApi_Direct3D12, {
+			.features = (EGraphicsFeatures) (
+				EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat | EGraphicsFeatures_CoopFP8 |
+				EGraphicsFeatures_CoopVecTraining | EGraphicsFeatures_RayTriPosition
 			),
-			.featuresExt = c::EDxGraphicsFeatures_SM6_10
+			.featuresExt = EDxGraphicsFeatures_SM6_10
 		} },
-		{ "ReBAR", c::EGraphicsApi_Direct3D12, { .featuresExt = c::EDxGraphicsFeatures_ReBAR } }
+		{ "ReBAR", EGraphicsApi_Direct3D12, { .featuresExt = EDxGraphicsFeatures_ReBAR } }
 	};
 
 	for(const auto &test : cases) {
 
-		c::GraphicsDeviceInfo info = supported;
-		const c::CharString name = c::CharString_createRefCStrConst(test.name);
+		GraphicsDeviceInfo info = supported;
+		const CharString name = CharString_createRefCStrConst(test.name);
 
-		Test_assert(t, "recognizedName", c::GraphicsDeviceInfo_disableCapability(&info, test.api, name));
-		Test_assert(t, "recognizedAbsentName", c::GraphicsDeviceInfo_disableCapability(&info, test.api, name));
+		Test_assert(t, "recognizedName", GraphicsDeviceInfo_disableCapability(&info, test.api, name));
+		Test_assert(t, "recognizedAbsentName", GraphicsDeviceInfo_disableCapability(&info, test.api, name));
 
-		const c::GraphicsDeviceCapFlags flags = info.capabilities.flags;
-		const c::GraphicsDeviceCapFlags base = supported.capabilities.flags;
+		const GraphicsDeviceCapFlags flags = info.capabilities.flags;
+		const GraphicsDeviceCapFlags base = supported.capabilities.flags;
 
 		Test_assert(t, "disabledFeatureClosure", flags.features == (base.features & ~test.removed.features));
 		Test_assert(t, "disabledFeature2Closure", flags.features2 == (base.features2 & ~test.removed.features2));
@@ -259,15 +261,15 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		);
 
 		Test_assert(t, "disabledTimestampPeriod", info.capabilities.timestampPeriod ==
-			((test.removed.features2 & c::EGraphicsFeatures2_Timestamps) ? 0 : 1.5f)
+			((test.removed.features2 & EGraphicsFeatures2_Timestamps) ? 0 : 1.5f)
 		);
 
-		if(test.removed.features & c::EGraphicsFeatures_SubgroupOperations)
+		if(test.removed.features & EGraphicsFeatures_SubgroupOperations)
 			Test_assert(t, "disabledSubgroupsClearWaveRange",
 				!info.capabilities.waveSizeMin && !info.capabilities.waveSizeMax
 			);
 
-		else if(test.api == c::EGraphicsApi_Vulkan && (test.removed.featuresExt & c::EVkGraphicsFeatures_SubgroupSizeControl))
+		else if(test.api == EGraphicsApi_Vulkan && (test.removed.featuresExt & EVkGraphicsFeatures_SubgroupSizeControl))
 			Test_assert(t, "disabledSizeControlUsesNativeWave",
 				info.capabilities.waveSizeMin == 32 && info.capabilities.waveSizeMax == 32
 			);
@@ -279,66 +281,63 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 
 	//Rejected requests must not normalize or otherwise change the supplied snapshot.
 
-	const struct { const c::C8 *name; c::EGraphicsApi api; } rejected[] = {
-		{ "", c::EGraphicsApi_Vulkan },
-		{ "bindless", c::EGraphicsApi_Vulkan },
-		{ "UnknownCapability", c::EGraphicsApi_Vulkan },
-		{ "ReBAR", c::EGraphicsApi_Vulkan },
-		{ "PerformantPushDescriptor", c::EGraphicsApi_Direct3D12 },
-		{ "Bindless", (c::EGraphicsApi) -1 },
-		{ "Bindless", c::EGraphicsApi_Count }
+	const struct { const C8 *name; EGraphicsApi api; } rejected[] = {
+		{ "", EGraphicsApi_Vulkan },
+		{ "bindless", EGraphicsApi_Vulkan },
+		{ "UnknownCapability", EGraphicsApi_Vulkan },
+		{ "ReBAR", EGraphicsApi_Vulkan },
+		{ "PerformantPushDescriptor", EGraphicsApi_Direct3D12 },
+		{ "Bindless", (EGraphicsApi) -1 },
+		{ "Bindless", EGraphicsApi_Count }
 	};
 
 	for(const auto &test : rejected) {
 
-		c::GraphicsDeviceInfo info = supported;
-		const c::CharString name = c::CharString_createRefCStrConst(test.name);
+		GraphicsDeviceInfo info = supported;
+		const CharString name = CharString_createRefCStrConst(test.name);
 
-		Test_assert(t, "rejectInvalidName", !c::GraphicsDeviceInfo_disableCapability(&info, test.api, name));
-		Test_assert(t, "invalidNamePreservesInfo", c::Buffer_eq(
-			c::Buffer_createRefConst(&info, sizeof(info)), c::Buffer_createRefConst(&supported, sizeof(supported))
+		Test_assert(t, "rejectInvalidName", !GraphicsDeviceInfo_disableCapability(&info, test.api, name));
+		Test_assert(t, "invalidNamePreservesInfo", Buffer_eq(
+			Buffer_createRefConst(&info, sizeof(info)), Buffer_createRefConst(&supported, sizeof(supported))
 		));
 	}
 
-	c::GraphicsDeviceInfo info = supported;
-	Test_assert(t, "rejectNullInfo", !c::GraphicsDeviceInfo_disableCapability(
-		nullptr, c::EGraphicsApi_Vulkan, c::CharString_createRefCStrConst("Bindless")
+	GraphicsDeviceInfo info = supported;
+	Test_assert(t, "rejectNullInfo", !GraphicsDeviceInfo_disableCapability(
+		nullptr, EGraphicsApi_Vulkan, CharString_createRefCStrConst("Bindless")
 	));
 
-	Test_assert(t, "rejectNullName", !c::GraphicsDeviceInfo_disableCapability(
-		&info, c::EGraphicsApi_Vulkan, c::CharString_createNull()
+	Test_assert(t, "rejectNullName", !GraphicsDeviceInfo_disableCapability(
+		&info, EGraphicsApi_Vulkan, CharString_createNull()
 	));
 
-	Test_assert(t, "cppDisableCapability", gfx::disableCapability(info, c::EGraphicsApi_Vulkan, "Bindless"));
+	Test_assert(t, "cppDisableCapability", disableCapability(info, EGraphicsApi_Vulkan, "Bindless"));
 	Test_assert(t, "cppDisabledCapabilityFlags",
-		!(info.capabilities.flags.features & c::EGraphicsFeatures_Bindless) &&
-		!(info.capabilities.flags.features2 & c::EGraphicsFeatures2_DescriptorHeap)
+		!(info.capabilities.flags.features & EGraphicsFeatures_Bindless) &&
+		!(info.capabilities.flags.features2 & EGraphicsFeatures2_DescriptorHeap)
 	);
 
 	//Removing the last ray execution mode must clear acceleration structure and ray feature claims.
 
-	Test_assert(t, "disableRayQuery", c::GraphicsDeviceInfo_disableCapability(
-		&info, c::EGraphicsApi_Vulkan, c::CharString_createRefCStrConst("RayQuery")
+	Test_assert(t, "disableRayQuery", GraphicsDeviceInfo_disableCapability(
+		&info, EGraphicsApi_Vulkan, CharString_createRefCStrConst("RayQuery")
 	));
 
-	Test_assert(t, "pipelineKeepsRaytracing", info.capabilities.flags.features & c::EGraphicsFeatures_Raytracing);
-	Test_assert(t, "disableRayPipeline", c::GraphicsDeviceInfo_disableCapability(
-		&info, c::EGraphicsApi_Vulkan, c::CharString_createRefCStrConst("RayPipeline")
+	Test_assert(t, "pipelineKeepsRaytracing", info.capabilities.flags.features & EGraphicsFeatures_Raytracing);
+	Test_assert(t, "disableRayPipeline", GraphicsDeviceInfo_disableCapability(
+		&info, EGraphicsApi_Vulkan, CharString_createRefCStrConst("RayPipeline")
 	));
 
 	Test_assert(t, "noRayExecutionClearsRaytracing",
-		!(info.capabilities.flags.features & c::EGraphicsFeatures_RaytracingFeats) &&
-		!(info.capabilities.flags.features2 & c::EGraphicsFeatures2_RaytracingFeats)
+		!(info.capabilities.flags.features & EGraphicsFeatures_RaytracingFeats) &&
+		!(info.capabilities.flags.features2 & EGraphicsFeatures2_RaytracingFeats)
 	);
 }
 
-extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "GraphicsDevice/capabilities");
 
@@ -346,57 +345,57 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	Device dev = Device::share(deviceRef);
 
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
-	const c::EGraphicsFeatures f = caps.flags.features;
-	const c::EGraphicsFeatures2 f2 = caps.flags.features2;
-	const c::EGraphicsDataTypes d = caps.flags.dataTypes;
+	const EGraphicsFeatures f = caps.flags.features;
+	const EGraphicsFeatures2 f2 = caps.flags.features2;
+	const EGraphicsDataTypes d = caps.flags.dataTypes;
 
 	// -- Invariants a reported capability set has to satisfy -----------------------------------------
 
 	//Raytracing is the umbrella bit: the backends set it exactly when a ray pipeline or ray query is present,
 	// so it can be neither claimed alone nor omitted when one of those is there.
 
-	const c::Bool anyRay = (f & (c::EGraphicsFeatures_RayPipeline | c::EGraphicsFeatures_RayQuery)) != 0;
+	const Bool anyRay = (f & (EGraphicsFeatures_RayPipeline | EGraphicsFeatures_RayQuery)) != 0;
 
-	Test_assert(t, "raytracingMatchesRayApis", !!(f & c::EGraphicsFeatures_Raytracing) == anyRay);
+	Test_assert(t, "raytracingMatchesRayApis", !!(f & EGraphicsFeatures_Raytracing) == anyRay);
 
 	//Every ray sub-feature is derived inside the raytracing branch, so none can appear without it.
 
-	const c::EGraphicsFeatures raySubFeatures = (c::EGraphicsFeatures)(
-		c::EGraphicsFeatures_RayMicromapOpacity |
-		c::EGraphicsFeatures_RayReorder | c::EGraphicsFeatures_RayValidation | c::EGraphicsFeatures_RayTriPosition
+	const EGraphicsFeatures raySubFeatures = (EGraphicsFeatures)(
+		EGraphicsFeatures_RayMicromapOpacity |
+		EGraphicsFeatures_RayReorder | EGraphicsFeatures_RayValidation | EGraphicsFeatures_RayTriPosition
 	);
 
 	if(f & raySubFeatures)
-		Test_assert(t, "raySubFeatureImpliesRaytracing", (f & c::EGraphicsFeatures_Raytracing) != 0);
+		Test_assert(t, "raySubFeatureImpliesRaytracing", (f & EGraphicsFeatures_Raytracing) != 0);
 
 	//RayReorderActual only says the device really reorders.
 	//The API bit has to be there too.
 
-	if(f2 & c::EGraphicsFeatures2_RayReorderActual)
-		Test_assert(t, "reorderActualImpliesReorder", (f & c::EGraphicsFeatures_RayReorder) != 0);
+	if(f2 & EGraphicsFeatures2_RayReorderActual)
+		Test_assert(t, "reorderActualImpliesReorder", (f & EGraphicsFeatures_RayReorder) != 0);
 
 	//Same shape for opacity micromaps, except this one is derived rather than reported, so the check also
 	//covers the derivation running on a device that never claimed the base feature.
 
-	if(f2 & c::EGraphicsFeatures2_RayMicromapOpacityActual)
-		Test_assert(t, "ommActualImpliesOmm", (f & c::EGraphicsFeatures_RayMicromapOpacity) != 0);
+	if(f2 & EGraphicsFeatures2_RayMicromapOpacityActual)
+		Test_assert(t, "ommActualImpliesOmm", (f & EGraphicsFeatures_RayMicromapOpacity) != 0);
 
 	//The RT specific features2 bits are equally meaningless without raytracing itself.
 
-	const c::EGraphicsFeatures2 rayFeatures2 = (c::EGraphicsFeatures2)(
-		c::EGraphicsFeatures2_RayClusterAS | c::EGraphicsFeatures2_RayPartitionedTLAS |
-		c::EGraphicsFeatures2_RayIndirectASBuild | c::EGraphicsFeatures2_RayReorderActual |
-		c::EGraphicsFeatures2_RayMicromapOpacityActual
+	const EGraphicsFeatures2 rayFeatures2 = (EGraphicsFeatures2)(
+		EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS |
+		EGraphicsFeatures2_RayIndirectASBuild | EGraphicsFeatures2_RayReorderActual |
+		EGraphicsFeatures2_RayMicromapOpacityActual
 	);
 
 	if(f2 & rayFeatures2)
-		Test_assert(t, "rayFeatures2ImpliesRaytracing", (f & c::EGraphicsFeatures_Raytracing) != 0);
+		Test_assert(t, "rayFeatures2ImpliesRaytracing", (f & EGraphicsFeatures_Raytracing) != 0);
 
 	//One of the two block compression families is mandatory, per the enum's own documentation.
 
-	Test_assert(t, "hasBlockCompression", (d & (c::EGraphicsDataTypes_ASTC | c::EGraphicsDataTypes_BCn)) != 0);
+	Test_assert(t, "hasBlockCompression", (d & (EGraphicsDataTypes_ASTC | EGraphicsDataTypes_BCn)) != 0);
 
 	//Shader models are cumulative, so each bit has to imply the one below it.
 	//The D3D12 probe used to satisfy this vacuously by reporting every model the RUNTIME knew.
@@ -411,40 +410,40 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 
-	if (GraphicsInstanceRef_ptr(device->instance)->api == c::EGraphicsApi_Direct3D12) {
+	if (GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Direct3D12) {
 
-		const c::U32 fx = caps.flags.featuresExt;
+		const U32 fx = caps.flags.featuresExt;
 
-		if(fx & c::EDxGraphicsFeatures_SM6_10)
-			Test_assert(t, "sm610ImpliesSm69", (fx & c::EDxGraphicsFeatures_SM6_9) != 0);
+		if(fx & EDxGraphicsFeatures_SM6_10)
+			Test_assert(t, "sm610ImpliesSm69", (fx & EDxGraphicsFeatures_SM6_9) != 0);
 
-		if(fx & c::EDxGraphicsFeatures_SM6_9)
-			Test_assert(t, "sm69ImpliesSm68", (fx & c::EDxGraphicsFeatures_SM6_8) != 0);
+		if(fx & EDxGraphicsFeatures_SM6_9)
+			Test_assert(t, "sm69ImpliesSm68", (fx & EDxGraphicsFeatures_SM6_8) != 0);
 
-		if(fx & c::EDxGraphicsFeatures_SM6_8)
-			Test_assert(t, "sm68ImpliesSm67", (fx & c::EDxGraphicsFeatures_SM6_7) != 0);
+		if(fx & EDxGraphicsFeatures_SM6_8)
+			Test_assert(t, "sm68ImpliesSm67", (fx & EDxGraphicsFeatures_SM6_7) != 0);
 
-		if(fx & c::EDxGraphicsFeatures_SM6_7)
-			Test_assert(t, "sm67ImpliesSm66", (fx & c::EDxGraphicsFeatures_SM6_6) != 0);
+		if(fx & EDxGraphicsFeatures_SM6_7)
+			Test_assert(t, "sm67ImpliesSm66", (fx & EDxGraphicsFeatures_SM6_6) != 0);
 	}
 
 	//Cooperative FP8 and training are refinements of the cooperative types, not standalone features.
 
-	if(d && (f & c::EGraphicsFeatures_CoopVecTraining))
-		Test_assert(t, "coopTrainingImpliesCoopVec", (f & c::EGraphicsFeatures_CoopVec) != 0);
+	if(d && (f & EGraphicsFeatures_CoopVecTraining))
+		Test_assert(t, "coopTrainingImpliesCoopVec", (f & EGraphicsFeatures_CoopVec) != 0);
 
-	if(f & c::EGraphicsFeatures_CoopFP8)
-		Test_assert(t, "coopFP8ImpliesCoopType", (f & (c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat)) != 0);
+	if(f & EGraphicsFeatures_CoopFP8)
+		Test_assert(t, "coopFP8ImpliesCoopType", (f & (EGraphicsFeatures_CoopVec | EGraphicsFeatures_CoopMat)) != 0);
 
 	//Subgroup arithmetic and shuffle are specific subgroup operations, so the umbrella bit has to be set.
 
-	if(f & (c::EGraphicsFeatures_SubgroupArithmetic | c::EGraphicsFeatures_SubgroupShuffle))
-		Test_assert(t, "subgroupSubsetImpliesOperations", (f & c::EGraphicsFeatures_SubgroupOperations) != 0);
+	if(f & (EGraphicsFeatures_SubgroupArithmetic | EGraphicsFeatures_SubgroupShuffle))
+		Test_assert(t, "subgroupSubsetImpliesOperations", (f & EGraphicsFeatures_SubgroupOperations) != 0);
 
 	//Mesh/task derivatives require mesh shaders to exist at all.
 
-	if(f & c::EGraphicsFeatures_MeshTaskTexDeriv)
-		Test_assert(t, "meshDerivImpliesMeshShader", (f & c::EGraphicsFeatures_MeshShader) != 0);
+	if(f & EGraphicsFeatures_MeshTaskTexDeriv)
+		Test_assert(t, "meshDerivImpliesMeshShader", (f & EGraphicsFeatures_MeshShader) != 0);
 
 	//experimentalFeatures is documented as a subset of features, so a bit can't be experimental without also
 	//being reported as present.
@@ -458,8 +457,8 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//Device selection refuses anything below 256 MiB on either, so reaching this point guarantees both.
 
 	Test_assert(t, "hasMemory", caps.sharedMemory || caps.dedicatedMemory);
-	Test_assert(t, "maxBufferSizeFloor", caps.maxBufferSize >= 256 * c::MIBI);
-	Test_assert(t, "maxAllocationSizeFloor", caps.maxAllocationSize >= 256 * c::MIBI);
+	Test_assert(t, "maxBufferSizeFloor", caps.maxBufferSize >= 256 * MIBI);
+	Test_assert(t, "maxAllocationSizeFloor", caps.maxAllocationSize >= 256 * MIBI);
 
 	// -- The API has to agree with what was reported -------------------------------------------------
 
@@ -468,7 +467,7 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//A mismatch here means the reported set and the implementation disagree, which is exactly what a per
 	// feature test that only runs when its own bit is set can never see.
 
-	const c::CharString probeName = c::CharString_createRefCStrConst("Capability probe");
+	const CharString probeName = CharString_createRefCStrConst("Capability probe");
 
 	//MSAA: a render texture at a sample count the device claims must be creatable, and one it doesn't claim
 	// must be refused.
@@ -476,39 +475,39 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// through the C entry point; what comes back is adopted so it still frees itself.
 
 	{
-		c::RenderTextureRef *rt = nullptr;
+		RenderTextureRef *rt = nullptr;
 
-		const c::Bool has2x = (d & c::EGraphicsDataTypes_MSAA2x) != 0;
+		const Bool has2x = (d & EGraphicsDataTypes_MSAA2x) != 0;
 
-		const c::Bool created2x = c::GraphicsDeviceRef_createRenderTexture(
-			deviceRef, c::ETextureType_2D, 4, 4, 1, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-			c::EMSAASamples_x2Ext, nullptr, &probeName, &rt, nullptr
+		const Bool created2x = GraphicsDeviceRef_createRenderTexture(
+			deviceRef, ETextureType_2D, 4, 4, 1, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+			EMSAASamples_x2Ext, nullptr, &probeName, &rt, nullptr
 		);
 
 		Test_assert(t, "msaa2xMatchesCapability", created2x == has2x);
 
-		RenderTexture owned2x(RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned2x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
 		rt = nullptr;
 
-		const c::Bool has8x = (d & c::EGraphicsDataTypes_MSAA8x) != 0;
+		const Bool has8x = (d & EGraphicsDataTypes_MSAA8x) != 0;
 
-		const c::Bool created8x = c::GraphicsDeviceRef_createRenderTexture(
-			deviceRef, c::ETextureType_2D, 4, 4, 1, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-			c::EMSAASamples_x8Ext, nullptr, &probeName, &rt, nullptr
+		const Bool created8x = GraphicsDeviceRef_createRenderTexture(
+			deviceRef, ETextureType_2D, 4, 4, 1, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+			EMSAASamples_x8Ext, nullptr, &probeName, &rt, nullptr
 		);
 
 		Test_assert(t, "msaa8xMatchesCapability", created8x == has8x);
 
-		RenderTexture owned8x(RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned8x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
 	}
 
 	//MSAA off is not a capability, it is the baseline, so it must always work.
 
 	{
-		RenderTexture rt;
+		gfx::RenderTexture rt;
 
 		Test_assert(t, "msaaOffAlwaysWorks", dev.createRenderTexture(
-			4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Capability probe", rt, c::EMSAASamples_Off,
+			4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Capability probe", rt, EMSAASamples_Off,
 			nullptr, e_rr
 		));
 	}
@@ -516,16 +515,16 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//Bindless: a layout that asks for bindless arrays is only legal when the device reports Bindless.
 
 	{
-		const c::Bool hasBindless = (f & c::EGraphicsFeatures_Bindless) != 0;
+		const Bool hasBindless = (f & EGraphicsFeatures_Bindless) != 0;
 
 		//Declared so the layout unwinds before the info it was built from, matching the old teardown order.
 
 		OwnedLayoutInfo info(alloc);
-		DescriptorLayout layout;
+		gfx::DescriptorLayout layout;
 
-		info.list.flags = c::EDescriptorLayoutFlags_AllowBindlessOnArrays;
+		info.list.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
 
-		const c::Bool created = dev.createDescriptorLayout(info.list, "Capability probe", layout, nullptr);
+		const Bool created = dev.createDescriptorLayout(info.list, "Capability probe", layout, nullptr);
 
 		//An empty binding list may be refused for reasons unrelated to bindless, so this only asserts the one
 		// direction that is unambiguous: without the capability it must not succeed.
@@ -539,12 +538,12 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//Which bits this adapter actually has, so a green run is readable as coverage rather than as a claim that
 	// everything was exercised.
 
-	c::U32 featureCount = 0, dataTypeCount = 0;
+	U32 featureCount = 0, dataTypeCount = 0;
 
-	for(c::U64 i = 0; i < sizeof(testFeatureBits) / sizeof(testFeatureBits[0]); ++i)
+	for(U64 i = 0; i < sizeof(testFeatureBits) / sizeof(testFeatureBits[0]); ++i)
 		featureCount += (f & testFeatureBits[i].bit) != 0;
 
-	for(c::U64 i = 0; i < sizeof(testDataTypeBits) / sizeof(testDataTypeBits[0]); ++i)
+	for(U64 i = 0; i < sizeof(testDataTypeBits) / sizeof(testDataTypeBits[0]); ++i)
 		dataTypeCount += (d & testDataTypeBits[i].bit) != 0;
 
 	//Log_debugLnx is a macro that names ELogOptions_NewLine unqualified, so it cannot be spelled through the c
@@ -555,9 +554,9 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	Log::debugLn(
 		*alloc,
 		"-- capabilities: %" PRIu32 "/%" PRIu64 " features, %" PRIu32 "/%" PRIu64 " data types, features2 0x%" PRIx32,
-		featureCount, (c::U64)(sizeof(testFeatureBits) / sizeof(testFeatureBits[0])),
-		dataTypeCount, (c::U64)(sizeof(testDataTypeBits) / sizeof(testDataTypeBits[0])),
-		(c::U32) f2
+		featureCount, (U64) (sizeof(testFeatureBits) / sizeof(testFeatureBits[0])),
+		dataTypeCount, (U64) (sizeof(testDataTypeBits) / sizeof(testDataTypeBits[0])),
+		(U32) f2
 	);
 
 	//A device reporting nothing at all would make every conditional assert above vacuous, so make that loud.

@@ -39,6 +39,7 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
+using namespace oxc::gfx;
 
 namespace {
 
@@ -53,17 +54,17 @@ namespace {
 
 	//The block a resource's memory lives in
 
-	const DeviceMemoryBlock &demoteBlockId(gfx::Device &dev, U32 blockId) {
+	const DeviceMemoryBlock &demoteBlockId(Device &dev, U32 blockId) {
 		return deviceOf(dev.handle())->allocator.blocks.ptr[blockId];
 	}
 
-	const DeviceMemoryBlock &demoteBlock(gfx::Device &dev, const gfx::DeviceBuffer &buffer) {
+	const DeviceMemoryBlock &demoteBlock(Device &dev, const gfx::DeviceBuffer &buffer) {
 		return demoteBlockId(dev, buffer.data()->resource.blockId);
 	}
 
 	//A buffer of data with these flags is refused with the DemoteFirst refusal, and nothing was made
 
-	void demoteRefusedData(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteRefusedData(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		static const U32 words[64] = {};
 		auto data = Buffer_createRefConst(words, sizeof(words));
@@ -76,7 +77,7 @@ namespace {
 
 	//A buffer without data with these flags is refused with the DemoteFirst refusal
 
-	void demoteRefused(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteRefused(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		gfx::DeviceBuffer refused;
 		Error err = Error_none();
@@ -88,7 +89,7 @@ namespace {
 
 	//A 4x4 texture of data with these flags is refused with the texture DemoteFirst CPU refusal
 
-	void demoteTextureRefused(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteTextureRefused(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		static const U32 texels[16] = {};
 		auto texelRef = Buffer_createRefConst(texels, sizeof(texels));
@@ -120,7 +121,7 @@ extern "C" void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/demoteFirst");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	Error *e_rr = &t->err;
 	const Bool dedicatedDevice = dev.info().type == EGraphicsDeviceType_Dedicated;
 	const EGraphicsResourceFlag shaderRead = EGraphicsResourceFlag_ShaderRead;
