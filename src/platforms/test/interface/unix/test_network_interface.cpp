@@ -325,8 +325,7 @@ extern "C" void Test_networkConnect(Test *t) {
 		));
 
 		Bool refused = false;
-		Bool sawWrite = false;
-		Bool sawError = false;
+		Bool sawReady = false;
 		Bool connectPollOk = true;
 
 		for(I32 attempt = 0; attempt < 100 && !refused; ++attempt) {
@@ -334,10 +333,8 @@ extern "C" void Test_networkConnect(Test *t) {
 			U32 readyCount = 0;
 			connectPollOk &= SocketPoller_poll(&poller, SECOND, &readyCount, &t->err);
 
-			if(poller.entries[index].ready & ESocketEvent_Write)
-				sawWrite = true;
-			if(poller.entries[index].ready & ESocketEvent_Error)
-				sawError = true;
+			if(poller.entries[index].ready)
+				sawReady = true;
 
 			err = Error_none();
 
@@ -357,9 +354,8 @@ extern "C" void Test_networkConnect(Test *t) {
 		Test_assert(t, "connect poll", connectPollOk);
 		Test_assert(t, "connect refused", refused);
 
-		//A refusal arrives as write readiness on Linux, but BSD/macOS can report a refused connect
-		// as POLLHUP/POLLERR without POLLOUT, so the readiness this row requires is Write or Error.
-		Test_assert(t, "refusal readiness observed", sawWrite || sawError);
+		//Linux reports the refusal as Write; macOS as POLLHUP alone, which this Read waiter gets as Read
+		Test_assert(t, "refusal readiness observed", sawReady);
 
 		//A refused connect leaves the socket marked failed: a second finishConnect, send and
 		// receive all fail, never a clean success.
@@ -854,8 +850,8 @@ extern "C" void Test_networkPoller(Test *t) {
 		SocketPoller_free(&hupWPoller);
 	}
 
-	//A TCP peer closed with a byte still unread resets the connection; the reset's POLLERR must
-	// surface as the Error flag, never as ready == 0.
+	//A TCP peer closed with a byte still unread resets the connection; the reset must surface as
+	// readiness, never as ready == 0, and the read after it fails.
 
 	{
 		const IpAddress rstAddress = IpAddress_v4(127, 0, 0, 1, 0);
@@ -938,18 +934,20 @@ extern "C" void Test_networkPoller(Test *t) {
 			&rstWoPoller, rstClient.handle, ESocketEvent_Read, NULL, &rstWoIndex, &t->err
 		));
 
-		Bool rstErrored = false;
+		Bool rstSeen = false;
 		Bool rstWoPollOk = true;
 
-		for(I32 attempt = 0; attempt < 100 && !rstErrored; ++attempt) {
+		for(I32 attempt = 0; attempt < 100 && !rstSeen; ++attempt) {
 
 			U32 rstWoReady = 0;
 			rstWoPollOk &= SocketPoller_poll(&rstWoPoller, SECOND, &rstWoReady, &t->err);
-			if(rstWoPoller.entries[rstWoIndex].ready & ESocketEvent_Error)
-				rstErrored = true;
+			if(rstWoPoller.entries[rstWoIndex].ready)
+				rstSeen = true;
 		}
 		Test_assert(t, "rst wo poll", rstWoPollOk);
-		Test_assert(t, "rst reset seen", rstErrored);
+
+		//Linux flags the reset as Error; macOS as POLLIN|POLLHUP, which this Read waiter gets as Read
+		Test_assert(t, "rst reset seen", rstSeen);
 
 		//Re-register the client Write-only: the reset's error state persists, so the Write-only poll
 		// must still report Error, and readyCount must match the nonzero entries.
@@ -967,6 +965,15 @@ extern "C" void Test_networkPoller(Test *t) {
 			if(rstWoPoller.entries[i].ready)
 				rstNonzero += 1;
 		Test_assert(t, "rst readyCount matches", rstFinalReady == rstNonzero);
+
+		U8 rstIn[4];
+		U64 rstReceived = 0;
+		Bool rstPeerClosed = false;
+		err = Error_none();
+
+		Test_assert(t, "rst receive fails", !TcpSocket_receive(
+			&rstClient, Buffer_createRef(rstIn, sizeof(rstIn)), &rstReceived, &rstPeerClosed, &err
+		));
 
 		SocketPoller_free(&rstWoPoller);
 		TcpSocket_close(&rstClient);
