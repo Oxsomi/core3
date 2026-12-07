@@ -614,6 +614,8 @@ static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, con
 
 	Test_graphicsOverBudget(t, deviceRef);
 	Test_graphicsOverBudgetReal(t, deviceRef);
+	Test_graphicsResidency(t, deviceRef);
+	Test_graphicsResidencyPlatform(t, deviceRef);
 
 	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
 	Test_graphicsStagingCap(t, deviceRef);

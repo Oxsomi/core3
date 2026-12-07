@@ -527,3 +527,46 @@ extern "C" void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRe
 	Test_assert(t, "usageWithinBudget", used != U64_MAX && limitAfter != U64_MAX && used <= limitAfter);
 	Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
 }
+
+//GraphicsDevice/residency: shared rows for GraphicsDeviceRef_getResidency: a null result is refused, and a null handle
+// or one that is not a graphics device reports nothing and leaves a zeroed result.
+
+namespace {
+
+	Bool residencyIsZero(const GraphicsDeviceResidency &r) noexcept {
+
+		U64 classes = 0;
+
+		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
+			classes |= r.demotedByClass[i];
+
+		return !r.budget && !r.usage && !r.demoted && !classes;
+	}
+}
+
+extern "C" void Test_graphicsResidency(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	Test_setModule(t, "GraphicsDevice/residency");
+
+	const GraphicsDevice *device = deviceOf(deviceRef);
+
+	const GraphicsDeviceResidency sentinel = {
+		.budget = 1, .usage = 2, .demoted = 3, .demotedByClass = { 4, 5, 6, 7, 8 }
+	};
+
+	Test_assert(t, "residencyNullResult", !GraphicsDeviceRef_getResidency(deviceRef, nullptr));
+
+	//A null handle and one that is not a graphics device report nothing and leave a zeroed result
+
+	GraphicsDeviceResidency nullOut = sentinel;
+	GraphicsDeviceResidency typeOut = sentinel;
+
+	Test_assert(t, "residencyNullDevice", !GraphicsDeviceRef_getResidency(nullptr, &nullOut));
+	Test_assert(t, "residencyNullDeviceZero", residencyIsZero(nullOut));
+
+	Test_assert(
+		t, "residencyWrongType", !GraphicsDeviceRef_getResidency((GraphicsDeviceRef*) device->instance, &typeOut)
+	);
+
+	Test_assert(t, "residencyWrongTypeZero", residencyIsZero(typeOut));
+}
