@@ -50,6 +50,8 @@
 
 #include <dxgi1_6.h>
 #include <d3d11.h>            //AMD AGS needs it...
+#include <winternl.h>
+#include <d3dkmthk.h>
 
 #ifdef _HAS_NV_API
 	#include <nvapi.h>
@@ -560,6 +562,40 @@ clean:
 
 #endif
 
+//The adapter's PCI address from its LUID, through the kernel's adapter info; U64_MAX when the query fails,
+// as an address is only extra info and never a reason to refuse an adapter.
+static U64 DxGraphicsInstance_pciSlotFromLuid(LUID adapterLuid) {
+
+	D3DKMT_OPENADAPTERFROMLUID openAdapter;
+
+	openAdapter.AdapterLuid = adapterLuid;
+
+	NTSTATUS status = D3DKMTOpenAdapterFromLuid(&openAdapter);
+
+	if(status)
+		return U64_MAX;
+
+	D3DKMT_ADAPTERADDRESS address;
+	D3DKMT_QUERYADAPTERINFO query;
+
+	query.hAdapter = openAdapter.hAdapter;
+	query.Type = KMTQAITYPE_ADAPTERADDRESS;
+	query.pPrivateDriverData = &address;
+	query.PrivateDriverDataSize = sizeof(address);
+
+	status = D3DKMTQueryAdapterInfo(&query);
+
+	D3DKMT_CLOSEADAPTER closeAdapter;
+
+	closeAdapter.hAdapter = openAdapter.hAdapter;
+	(void) D3DKMTCloseAdapter(&closeAdapter);
+
+	if(status)
+		return U64_MAX;
+
+	return ((U64) address.BusNumber << 8) | ((U64) address.DeviceNumber << 3) | (U64) address.FunctionNumber;
+}
+
 //Reporting every unmet requirement instead of bailing on the first one is what tells an emulator or a weak GPU apart;
 // one says "this will never run OxC3", the other says "this could run OxC3 if the graphics spec were lowered".
 //deviceUnsupported logs the requirement and counts it, the adapter loop rejects on that count once every check has run.
@@ -713,6 +749,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		U64 luid = 0;
 		Buffer_memcpy(Buffer_createRef(&luid, sizeof(luid)), Buffer_createRefConst(&desc.AdapterLuid, sizeof(luid)));
+
+		U64 pciSlot = DxGraphicsInstance_pciSlotFromLuid(desc.AdapterLuid);
 
 		//Create temporary device.
 		//Unfortunately, there's no other way to query features it seems.
@@ -1398,7 +1436,7 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.capabilities = caps,
 			.luid = luid,
 			.uuid = { luid, 0 },
-			.pciSlot = U64_MAX        //The PCI address isn't queried on D3D12
+			.pciSlot = pciSlot        //From the kernel's adapter info, U64_MAX when the query fails
 		};
 
 		gotoIfError3(clean, CharString_createFromUTF16(desc.Description, 128, alloc, &tmp, e_rr));

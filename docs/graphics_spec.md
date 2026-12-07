@@ -460,6 +460,7 @@ Since Vulkan is more fragmented, the features are more split up. However in Dire
 - EGraphicsFeatures_DirectRendering is most often available, only not on QCOM chips.
 - EDeviceDataTypes_BCn, EGraphicsDataTypes_I64 are always set.
 - MSAA8x and MSAA2x are supported by default (on top of already supported MSAA 1 and 4).
+- GraphicsDeviceInfo::pciSlot comes from the kernel's adapter info (D3DKMT's KMTQAITYPE_ADAPTERADDRESS) for every adapter, U64_MAX when that query fails; it is only extra info and never a reason to refuse an adapter.
 
 #### Extensions in DirectX and NVAPI
 

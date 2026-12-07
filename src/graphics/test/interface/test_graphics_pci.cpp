@@ -56,13 +56,13 @@ static Bool TestPci_refused(const C8 *str) {
 	return !GraphicsDeviceInfo_parsePciSlot(CharString_createRefCStrConst(str), &slot) && slot == 0x1234;
 }
 
-static Bool TestPci_formats(U64 slot, const C8 *expected) {
+static Bool TestPci_formats(U64 slot, const C8 *expected, const Allocator *alloc) {
 
-	C8 text[GRAPHICS_PCI_SLOT_CHARS];
-	GraphicsDeviceInfo_formatPciSlot(slot, text);
-
-	const CharString str = CharString_createRefCStrConst(text);
-	return CharString_equalsCStringSensitive(&str, expected);
+	CharString text = CharString_createNull();
+	const Bool formatted = GraphicsDeviceInfo_formatPciSlot(slot, alloc, &text, NULL);
+	const Bool equal = formatted && CharString_equalsCStringSensitive(&text, expected);
+	CharString_free(&text, alloc);
+	return equal;
 }
 
 static Bool TestPci_listed(const C8 *list, U64 slot, CharString *invalid) {
@@ -93,8 +93,7 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 	Test_assert(t, "parseNullResult", !GraphicsDeviceInfo_parsePciSlot(CharString_createRefCStrConst("c6:00.0"), NULL));
 	Test_assert(t, "parseNull", !GraphicsDeviceInfo_parsePciSlot(CharString_createNull(), &slot) && !slot);
 
-	//One row per distinct refusal, so a failure names the rule that broke: an empty input, too few or too many
-	// fields, a field with the wrong digit count, a field past its value range, and the three separator rules
+	//One row per distinct refusal, so a failure names the rule that broke
 
 	static const C8 *malformed[] = {
 		"",                  //Empty: there is no field to parse
@@ -126,10 +125,10 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 
 	//Lower case with a domain of at least 4 digits, as sysfs names the device, and every form back to the same slot
 
-	Test_assert(t, "formatFull", TestPci_formats(c6, "0000:c6:00.0"));
-	Test_assert(t, "formatFields", TestPci_formats(fields, "0001:03:1f.7"));
-	Test_assert(t, "formatWideDomain", TestPci_formats(wide, "10000:e1:00.0"));
-	Test_assert(t, "formatUnknown", TestPci_formats(U64_MAX, "unknown"));
+	Test_assert(t, "formatFull", TestPci_formats(c6, "0000:c6:00.0", t->alloc));
+	Test_assert(t, "formatFields", TestPci_formats(fields, "0001:03:1f.7", t->alloc));
+	Test_assert(t, "formatWideDomain", TestPci_formats(wide, "10000:e1:00.0", t->alloc));
+	Test_assert(t, "formatUnknown", TestPci_formats(U64_MAX, "unknown", t->alloc));
 
 	//The list: commas, spaces around an entry and empty entries, any form per entry
 
@@ -159,15 +158,14 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 
 	Test_assert(t, "listGarbageOnly", !TestPci_listed("pci-garbage", c6, &invalid) && invalid.ptr);
 
-	//The reasons of an adapter: the list's own on a slot no machine has, so its config space can't be read and only the
-	// list decides; an unknown slot is never ignored, as nothing can name it
+	//The reasons of an adapter: the list decides a slot no machine has; an unknown slot is never ignored
 
 	const U64 absent = ((U64) 0xFFFF << 16) | (0xFF << 8) | (0x1F << 3) | 7;
 	const CharString absentList = CharString_createRefCStrConst("ffff:ff:1f.7");
 
-	Test_assert(t, "ignoredByList", GraphicsDeviceInfo_findIgnored(absentList, absent) == EGraphicsDeviceIgnored_Env);
-	Test_assert(t, "ignoredNotListed", !GraphicsDeviceInfo_findIgnored(absentList, absent - 1));
-	Test_assert(t, "ignoredNeverUnknown", !GraphicsDeviceInfo_findIgnored(absentList, U64_MAX));
+	Test_assert(t, "ignoredByList", GraphicsDeviceInfo_findIgnored(absentList, absent, t->alloc) == EGraphicsDeviceIgnored_Env);
+	Test_assert(t, "ignoredNotListed", !GraphicsDeviceInfo_findIgnored(absentList, absent - 1, t->alloc));
+	Test_assert(t, "ignoredNeverUnknown", !GraphicsDeviceInfo_findIgnored(absentList, U64_MAX, t->alloc));
 
 	const CharString envReason = CharString_createRefCStrConst(
 		EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored_Env)

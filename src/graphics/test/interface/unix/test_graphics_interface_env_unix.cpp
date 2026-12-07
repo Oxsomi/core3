@@ -20,8 +20,7 @@
 
 //graphics/test/interface/unix/test_graphics_interface_env_unix.cpp
 
-//The POSIX half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): setenv/unsetenv
-// write the environ block Platform_getEnv reads, and a NULL value removes the variable.
+//The POSIX half of Test_graphicsSetEnv (setenv/unsetenv); a NULL value removes the variable.
 
 #include <stdlib.h>
 
@@ -32,5 +31,6 @@ using namespace oxc::c;
 extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value) {
 
 	(void) t;
+
 	return value ? !setenv(name, value, 1) : !unsetenv(name);
 }

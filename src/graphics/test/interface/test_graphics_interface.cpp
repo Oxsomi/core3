@@ -158,22 +158,22 @@ static c::Bool Test_wantsAdapter(const c::GraphicsDeviceInfo *info, const c::All
 
 static void Test_skipIgnored(c::Test *t, const c::GraphicsDeviceInfo *info) {
 
-	c::C8 pci[GRAPHICS_PCI_SLOT_CHARS];
-	c::GraphicsDeviceInfo_formatPciSlot(info->pciSlot, pci);
+	c::CharString pci = c::CharString_createNull();
+	c::GraphicsDeviceInfo_formatPciSlot(info->pciSlot, t->alloc, &pci, NULL);
 
 	c::CharString msg = c::CharString_createNull();
 
 	if(c::CharString_format(
-		t->alloc, &msg, NULL, "SKIP: %s (PCI %s) is ignored: %s", info->name, pci,
+		t->alloc, &msg, NULL, "SKIP: %s (PCI %s) is ignored: %s", info->name, pci.ptr ? pci.ptr : "unknown",
 		c::EGraphicsDeviceIgnored_reason(info->ignored)
 	))
 		c::Test_print(t, msg.ptr);
 
+	c::CharString_free(&pci, t->alloc);
 	c::CharString_free(&msg, t->alloc);
 }
 
-//Test_graphicsSetEnv writes OXC3_GPU_IGNORE in the OS environment block Platform_getEnv reads; a NULL value
-// removes it. Named apart from the platform suite's Test_setEnv: the android bundle links every suite together.
+//Test_graphicsSetEnv writes OXC3_GPU_IGNORE in the environment; a NULL value removes it.
 
 extern "C" c::Bool Test_graphicsSetEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
 
@@ -996,19 +996,19 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 			c::Test_print(t, "pciIgnore: no adapter with a PCI address; the enumeration rows need a real GPU");
 
 		else {
-			c::C8 pci[GRAPHICS_PCI_SLOT_CHARS];
-			c::GraphicsDeviceInfo_formatPciSlot(ignoreSlot, pci);
+			c::CharString pci = c::CharString_createNull();
+			c::GraphicsDeviceInfo_formatPciSlot(ignoreSlot, alloc, &pci, NULL);
 
 			c::CharString savedIgnore = c::CharString_createNull();
 			const c::Bool hadIgnore = c::Platform_getEnv(
 				c::CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &savedIgnore, NULL
 			);
 
-			const c::Bool ignoreSet = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", pci);
+			const c::Bool ignoreSet = Test_graphicsSetEnv(t, "OXC3_GPU_IGNORE", pci.ptr ? pci.ptr : "unknown");
 
 			//Enumerating again re-runs the marking, so the named adapter comes back ignored and the others do not
 
-			c::ListGraphicsDeviceInfo again {};
+			c::ListGraphicsDeviceInfo again{};
 			const c::Bool enumerated = c::GraphicsInstance_getDeviceInfos(inst, &again, NULL, NULL);
 
 			//Same adapters at the same indices: ignoring marks an adapter, it never reorders or drops one
@@ -1045,6 +1045,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 
 			c::ListGraphicsDeviceInfo_free(&again, alloc);
 			c::CharString_free(&savedIgnore, alloc);
+			c::CharString_free(&pci, alloc);
 		}
 	}
 

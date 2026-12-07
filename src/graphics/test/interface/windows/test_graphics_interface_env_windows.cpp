@@ -20,8 +20,7 @@
 
 //graphics/test/interface/windows/test_graphics_interface_env_windows.cpp
 
-//The Windows half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp):
-//SetEnvironmentVariableW writes the process block Platform_getEnv reads, and a NULL value removes the variable.
+//The Windows half of Test_graphicsSetEnv (SetEnvironmentVariableW); a NULL value removes the variable.
 
 #include "../test_graphics_shared.hpp"
 
@@ -37,7 +36,7 @@ using namespace oxc::c;
 
 extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value) {
 
-	ListU16 nameW {}, valueW {};
+	ListU16 nameW{}, valueW{};
 	Bool ok = CharString_toUTF16(CharString_createRefCStrConst(name), t->alloc, &nameW, NULL);
 
 	if(ok && value)

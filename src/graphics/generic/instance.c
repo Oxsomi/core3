@@ -177,7 +177,7 @@ static Bool GraphicsInstance_getDeviceInfosDerived(
 		gotoIfError3(clean, GraphicsDevice_disableCapabilitiesFromEnv(info, inst->api, inst->alloc, e_rr));
 		GraphicsDeviceInfo_fixCapabilities(info, inst->api);
 
-		info->ignored = GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot);
+		info->ignored = GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot, inst->alloc);
 	}
 
 clean:

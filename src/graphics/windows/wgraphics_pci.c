@@ -22,12 +22,13 @@
 
 #include "graphics/generic/device_info_internal.h"
 
-//Windows's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): Windows has no equivalent of
-// the Linux sysfs config read, so no adapter here ever reads as off the bus; the real reading is
-// linux/lgraphics_pci.c. CMake picks this file up through the platform folder glob, so the generic code carries
-// no platform #if.
+//Windows's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): Windows has no
+// config-space read to make, so no adapter here ever reads as off the bus.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
+
 	(void) pciSlot;
+	(void) alloc;
+
 	return false;
 }

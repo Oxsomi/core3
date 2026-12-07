@@ -534,8 +534,9 @@ typedef struct GraphicsDeviceInfo {
 
 	void *ext;
 
-	//PCI address: domain << 16 | bus << 8 | device << 3 | function, U64_MAX where the api doesn't report one (D3D12, or a
-	// Vulkan driver without VK_EXT_pci_bus_info such as lavapipe). Every backend sets it, as 0 is a real address.
+	//PCI address: domain << 16 | bus << 8 | device << 3 | function, U64_MAX where the address can't be had: a Vulkan
+	// driver without VK_EXT_pci_bus_info such as lavapipe, or a D3D12 adapter whose kernel query fails. Every backend
+	// sets it, as 0 is a real address.
 
 	U64 pciSlot;
 
@@ -558,7 +559,12 @@ typedef enum EGraphicsApi {
 	EGraphicsApi_Count
 } EGraphicsApi;
 
-void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Bool printCapabilities);
+void GraphicsDeviceInfo_print(
+	EGraphicsApi api,
+	const GraphicsDeviceInfo *deviceInfo,
+	Bool printCapabilities,
+	const Allocator *alloc
+);
 
 //Every capability bit by name, bit indexed: entry i names 1 << i, and a bit with nothing behind it is named
 // ReservedN so the tables stay dense and a name can never silently resolve to the wrong bit.
@@ -599,8 +605,6 @@ Bool GraphicsDeviceInfo_supportsDepthStencilFormat(const GraphicsDeviceInfo *dev
 
 //PCI addresses (GraphicsDeviceInfo::pciSlot) as text, and the adapters OxC3 ignores.
 
-#define GRAPHICS_PCI_SLOT_CHARS 17        //What GraphicsDeviceInfo_formatPciSlot writes at most, its null terminator included
-
 //One PCI address: domain:bus:device.function as lspci -D and sysfs write it (0000:c6:00.0), bus:device.function with
 // domain 0 (c6:00.0), or either with an underscore for every separator (0000_c6_00_0, which a file name can hold).
 //The domain has 4 to 8 hex digits, the bus and the device 2 (a device below 0x20) and the function 1 (0 to 7), in either
@@ -611,7 +615,7 @@ Bool GraphicsDeviceInfo_parsePciSlot(CharString str, U64 *pciSlot);
 //pciSlot as domain:bus:device.function in lower case with a domain of at least 4 digits, the way sysfs names the device
 // (0000:c6:00.0), or "unknown" for U64_MAX.
 
-void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_CHARS]);
+Bool GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, const Allocator *alloc, CharString *result, Error *e_rr);
 
 //Whether list names pciSlot: PCI addresses in any form of GraphicsDeviceInfo_parsePciSlot, separated by commas, each one
 // trimmed of whitespace, empty entries skipped. An unknown slot (U64_MAX) is never named.
@@ -626,7 +630,7 @@ Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot, CharString
 //Best effort and read only: a config space that can't be read counts as reachable. None for an unknown slot (U64_MAX).
 //GraphicsInstance_getDeviceInfos fills GraphicsDeviceInfo::ignored with this.
 
-EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot);
+EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot, const Allocator *alloc);
 
 //What the reasons say in a log line or a skip message ("OXC3_GPU_IGNORE lists it", ...); never NULL.
 

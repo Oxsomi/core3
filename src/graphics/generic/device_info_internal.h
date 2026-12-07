@@ -30,12 +30,10 @@
 //Internal declarations shared between the generic device_info.c and the platform folders' graphics_pci.c files;
 //not part of the public API.
 
-//Whether the device's PCI config space reads vendor 0xFFFF: a card that dropped off the bus answers every config
-// read with all ones (EGraphicsDeviceIgnored_Unreachable). The platform's own reading where it has one
-// (graphics/linux/lgraphics_pci.c reads the sysfs config file), a stub false elsewhere; declared here so the generic
-// code carries no platform #if and every platform folder provides the definition.
+//Whether the device's PCI config space reads vendor 0xFFFF (EGraphicsDeviceIgnored_Unreachable): the platform part
+// reads it where it can (unix/ugraphics_pci.c), a stub false elsewhere.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot);
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc);
 
 #ifdef __cplusplus
 	}

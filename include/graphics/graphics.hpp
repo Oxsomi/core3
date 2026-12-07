@@ -168,8 +168,13 @@ namespace oxc {
 
 		//Device capability dump to the log; api only labels the output.
 
-		inline void print(const c::GraphicsDeviceInfo &info, c::EGraphicsApi api, BoolArg capabilities = true) noexcept {
-			c::GraphicsDeviceInfo_print(api, &info, capabilities);
+		inline void print(
+			const c::GraphicsDeviceInfo &info,
+			c::EGraphicsApi api,
+			const c::Allocator *alloc,
+			BoolArg capabilities = true
+		) noexcept {
+			c::GraphicsDeviceInfo_print(api, &info, capabilities, alloc);
 		}
 
 		[[nodiscard]] inline c::Bool disableCapability(

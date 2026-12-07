@@ -18,48 +18,63 @@
 *  This is called dual licensing.
 */
 
-//graphics/linux/lgraphics_pci.c
+//graphics/unix/ugraphics_pci.c
 
 #include "graphics/generic/device_info.h"
 #include "graphics/generic/device_info_internal.h"
+
+#if _PLATFORM_TYPE == PLATFORM_LINUX
 
 #include <fcntl.h>
 #include <unistd.h>
 
 //Linux's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): the vendor id the device's config
-// space starts with, through /sys/bus/pci/devices/<address>/config, which any user may read.
-//A card that dropped off the bus answers every config read with all ones, so its vendor reads 0xFFFF.
-//Only ever read, and false wherever the file can't be: no sysfs, or a device the kernel already removed.
+// space starts with, through /sys/bus/pci/devices/<address>/config, which any user may read. A card that dropped off
+// the bus answers every config read with all ones, so its vendor reads 0xFFFF. Only ever read, and false wherever the
+// file can't be: no sysfs, or a device the kernel already removed.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
-
-	static const C8 prefix[] = "/sys/bus/pci/devices/", suffix[] = "/config";
-	C8 path[sizeof(prefix) + GRAPHICS_PCI_SLOT_CHARS + sizeof(suffix)];
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
 
 	if(pciSlot == U64_MAX)
 		return false;
 
-	U64 len = 0;
+	CharString address = CharString_createNull(), path = CharString_createNull();
+	Bool offBus = false;
 
-	for(U64 i = 0; prefix[i]; ++i)
-		path[len++] = prefix[i];
+	if (
+		GraphicsDeviceInfo_formatPciSlot(pciSlot, alloc, &address, NULL)
+		&& CharString_format(alloc, &path, NULL, "/sys/bus/pci/devices/%s/config", address.ptr)
+	) {
 
-	GraphicsDeviceInfo_formatPciSlot(pciSlot, path + len);
+		const int fd = open(path.ptr, O_RDONLY | O_CLOEXEC);
 
-	while(path[len])
-		++len;
+		if(fd >= 0) {
 
-	for(U64 i = 0; i < sizeof(suffix); ++i)        //Its null terminator too
-		path[len++] = suffix[i];
+			U8 vendor[2] = { 0 };
+			const ssize_t read = pread(fd, vendor, sizeof(vendor), 0);
+			close(fd);
 
-	const int fd = open(path, O_RDONLY | O_CLOEXEC);
+			offBus = read == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
+		}
+	}
 
-	if(fd < 0)
-		return false;
+	CharString_free(&address, alloc);
+	CharString_free(&path, alloc);
 
-	U8 vendor[2] = { 0 };
-	const ssize_t read = pread(fd, vendor, sizeof(vendor), 0);
-	close(fd);
-
-	return read == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
+	return offBus;
 }
+
+#else
+
+//The half for every other UNIX (android, osx, ios, web): none of them has the Linux sysfs config read to make, so no
+// adapter here ever reads as off the bus.
+
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
+
+	(void) pciSlot;
+	(void) alloc;
+
+	return false;
+}
+
+#endif
