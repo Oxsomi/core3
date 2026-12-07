@@ -389,7 +389,7 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		inVideoMemory ? allocator->device->info.capabilities.dedicatedMemory :
 		allocator->device->info.capabilities.sharedMemory;
 
-	//A shared block is halved while it would go past the OS budget, down to what the request needs
+	//A shared block is halved while it would go past the OS budget, down to what the request needs and the heap alignment
 
 	const Bool known = usedMem != U64_MAX && budget != U64_MAX;
 
