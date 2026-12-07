@@ -442,9 +442,8 @@ extern "C" void Test_graphicsCommandValidation(oxc::c::Test *t, oxc::c::Graphics
 		Test_assert(t, "invalidAfterRegion", commandList.data()->state == c::ECommandListState_Invalid);
 	}
 
-	//ECommandListFlags_AllowResize decides whether the command buffer grows or the recording is refused once it's full.
-	//setStencil writes exactly 16 bytes, so a 64 byte buffer takes four of them and refuses the fifth.
-	//These two go through the C factory and adopt the reference straight into the wrapper.
+	//ECommandListFlags_AllowResize decides whether the command buffer grows or the recording is refused once it's full;
+	//setStencil writes 16 bytes, so a 64 byte buffer takes four of them and refuses the fifth.
 
 	if(c::CommandListRef *raw = nullptr; Test_assert(t, "createFixed", c::GraphicsDeviceRef_createCommandList(
 		deviceRef, 64, 8, 4, c::ECommandListFlags_None, &raw, e_rr

@@ -302,9 +302,8 @@ clean:
 	RefPtr_dec(&list);
 }
 
-//GraphicsDevice/refusedListFlags: a command list keeps the ECommandListFlags it was created with, and a flag the device
-// doesn't know is refused before anything is created or referenced.
-//In C, since a C++ enum can't hold a value outside its enumerators' bits (and UBSan's enum check would report it).
+//GraphicsDevice/refusedListFlags: a command list keeps the ECommandListFlags it was created with, and an unknown flag is
+// refused before anything is created. In C, since a C++ enum can't hold a value outside its bits (UBSan would report it).
 
 static void TestGraphics_refusedListFlags(Test *t, GraphicsDeviceRef *deviceRef) {
 
