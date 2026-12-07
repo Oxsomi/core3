@@ -44,7 +44,7 @@ endif()
 file(GLOB_RECURSE graphicsHeaders CONFIGURE_DEPENDS "../../include/graphics/generic/*.h")
 file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
-#The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
+# The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
 # the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
 
 file(GLOB_RECURSE graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
@@ -73,7 +73,7 @@ endif()
 set_target_properties(OxC3_graphics PROPERTIES FOLDER Oxsomi/graphics)
 target_link_libraries(OxC3_graphics PUBLIC OxC3_types_base OxC3_types_math OxC3_types_container OxC3_platforms OxC3_formats_oiSH OxC3_formats_oiSP OxC3_formats_json)
 
-#Internal headers (graphics/generic/*_internal.h) live under src and are never packaged
+# Internal headers (graphics/generic/*_internal.h) live under src and are never packaged
 
 target_include_directories(OxC3_graphics PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
@@ -108,9 +108,9 @@ endif()
 
 if(EnableTests)
 
-	#Test shaders ship as their own package instead of polluting //OxC3_graphics.
-	#OxC3_gtest is a plain custom target that only exists to own the package; target and name are capped at 15 chars.
-	#Not gated on OxC3TestExecutables, since the android test app consumes this package too.
+	# Test shaders ship as their own package instead of polluting //OxC3_graphics.
+	# OxC3_gtest is a plain custom target that only exists to own the package; target and name are capped at 15 chars.
+	# Not gated on OxC3TestExecutables, since the android test app consumes this package too.
 
 	add_custom_target(OxC3_gtest)
 	set_target_properties(OxC3_gtest PROPERTIES FOLDER Oxsomi/test/graphics)
@@ -126,14 +126,14 @@ endif()
 
 if(EnableTests AND OxC3TestExecutables)
 
-	#Interface test: headless-safe checks always run, device tests skip without an adapter.
-	#add_virtual_dependencies is required so device creation can load the //OxC3_graphics prebuilt shaders.
+	# Interface test: headless-safe checks always run, device tests skip without an adapter.
+	# add_virtual_dependencies is required so device creation can load the //OxC3_graphics prebuilt shaders.
 
 	include(../../cmake/oxc3.cmake)
 
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
-	#Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the
+	# Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the
 	# unix-like platforms), picked here the same way the library picks its platform part.
 
 	file(GLOB_RECURSE testsInterfacePlatformSources CONFIGURE_DEPENDS "test/interface/${platform}/*.c" "test/interface/${platform}/*.cpp")
@@ -158,9 +158,9 @@ if(EnableTests AND OxC3TestExecutables)
 
 	apply_dependencies(OxC3_graphics_interface_test)
 
-	#The shaders this test runs are packaged, not linked, so editing one relinks nothing.
-	#Naming them as data is what makes editing a shader (or an hlsli one of them includes) re-run the test.
-	#Both trees: the test's own shaders and the engine shaders the device itself loads.
+	# The shaders this test runs are packaged, not linked, so editing one relinks nothing.
+	# Naming them as data is what makes editing a shader (or an hlsli one of them includes) re-run the test.
+	# Both trees: the test's own shaders and the engine shaders the device itself loads.
 
 	file(GLOB_RECURSE graphicsTestShaders CONFIGURE_DEPENDS
 		"${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/*"
@@ -173,7 +173,7 @@ if(EnableTests AND OxC3TestExecutables)
 		DATA   ${graphicsTestShaders}
 	)
 
-	#Enumerates every adapter the machine exposes, so it is the test the sanitizer's quarrel with a
+	# Enumerates every adapter the machine exposes, so it is the test the sanitizer's quarrel with a
 	# proprietary driver decides the coverage of.
 
 	oxc3SanitizerDeviceTestEnv(OxC3_graphics_interface_test)
