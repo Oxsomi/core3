@@ -60,6 +60,9 @@ FlushFileBuffers); `File_flush` does it by path, and on a folder it asks Windows
 flush too, which is how a reader syncs a file another writer produced; on Windows, where syncing requires
 write access, flushing a handle opened without it is a no-op that reports success (nothing was written through
 it), but a path the process cannot open for writing fails, since its cached data cannot be synced from here.
+`File_flush` opens the path for writing itself, so while an OxC3 handle on the same file is open
+that open fails with a sharing violation on Windows (handles there share read-only or nothing): flush
+the handle instead.
 Flushes are safe to repeat; virtual files have nothing to flush and are refused. Sync is full fsync: data and
 metadata both reach storage, there is no fdatasync variant; on Apple fsync does not flush the drive cache, so
 the sync there is F_FULLFSYNC, falling back to fsync where the filesystem refuses it. Creating a file is only
