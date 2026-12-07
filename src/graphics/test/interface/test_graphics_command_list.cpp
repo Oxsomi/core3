@@ -748,7 +748,7 @@ extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::Graphic
 
 	const c::U64 resourceCount = 4096, repeatCount = 256;
 
-	gfx::DeviceBuffer buffers[4096];
+	DeviceBuffer buffers[4096];
 
 	c::Bool allCreated = true;
 	for(c::U64 i = 0; i < resourceCount; ++i)
@@ -763,7 +763,7 @@ extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::Graphic
 	c::U32 copySrcData[32] = {}, copyDstData[32] = {};
 	c::Buffer copySrcRef = c::Buffer_createRefConst(copySrcData, sizeof(copySrcData));
 	c::Buffer copyDstRef = c::Buffer_createRefConst(copyDstData, sizeof(copyDstData));
-	gfx::DeviceBuffer copySrc, copyDst;
+	DeviceBuffer copySrc, copyDst;
 
 	c::Bool copyCreated = true;
 	copyCreated &= (c::Bool) dev.createBufferData(
