@@ -252,22 +252,36 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 		DxUnifiedTexture *managedImageExt = TextureRef_getImgExtT(textureRef, Dx, 0, 0);
 
 		Bool cpuSided = texture->resource.flags & EGraphicsResourceFlag_CPUAllocatedBit;
+		const Bool demoteFirst = texture->resource.flags & EGraphicsResourceFlag_DemoteFirst;
 
 		//Dedicated allocations for depth stencil and render targets that are >=512px
 		//Magic number from NV best practices and seems to match Vulkan's behavior closely.
+		//Also for anything the OS may demote first (EGraphicsResourceFlag_DemoteFirst), whatever its size or the device
+		//type: a residency priority is a heap's, and a shared heap would lower the resources placed beside it too.
 
 		if (
 			imageCount == 1 &&
-			!isDeviceTexture &&
-			texture->width >= 512 && texture->height >= 512 &&
-			device->info.type == EGraphicsDeviceType_Dedicated
+			(demoteFirst || (
+				!isDeviceTexture &&
+				texture->width >= 512 && texture->height >= 512 &&
+				device->info.type == EGraphicsDeviceType_Dedicated
+			))
 		) {
+
+			//DemoteFirst rides the first argument, so a demoted render target or depth stencil lands at Low instead
+			//of the High a dedicated one that is not demoted gets
+
+			const EDeviceMemoryPriority priority = DxGraphicsDevice_priorityOf(
+				!!(texture->resource.flags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_DemoteFirst)),
+				texture->resource.type != EResourceType_DeviceTexture
+			);
 
 			DeviceMemoryBlock block = (DeviceMemoryBlock) {
 				.isActive = true,
 				.typeExt = (U32) allocInfo.Alignment,
 				.allocationTypeExt = !cpuSided,        //Don't share dedicated and non dedicated allocations
-				.isDedicated = true
+				.isDedicated = true,
+				.priority = (U8) priority
 			};
 
 			if(device->flags & EGraphicsDeviceFlags_IsDebug)
@@ -363,11 +377,7 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 					device, (ID3D12Pageable*) managedImageExt->image, e_rr
 				));
 
-			DxGraphicsDevice_setResidencyPriority(
-				deviceExt, (ID3D12Pageable*) managedImageExt->image,
-				!!(texture->resource.flags & EGraphicsResourceFlag_CPUAllocatedBit),
-				texture->resource.type != EResourceType_DeviceTexture
-			);
+			DxGraphicsDevice_setResidencyPriority(deviceExt, (ID3D12Pageable*) managedImageExt->image, priority);
 
 			texture->resource.allocated = true;
 			texture->resource.blockId = blockId;

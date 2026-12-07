@@ -2034,10 +2034,23 @@ void GraphicsDevice_noteStagingBypass(GraphicsDevice *device, U64 bytes) {
 	device->stagingPeakKiB = (U32) U64_min(U32_MAX, U64_max(device->stagingPeakKiB, (bytes + KIBI - 1) / KIBI));
 }
 
+//The region (a third of the staging buffer) that holds twice a frame's peak: 4 MiB doubled until it does
+
+static U64 GraphicsDevice_stagingRegionFor(U64 peak) {
+
+	U64 target = 4 * MIBI;
+
+	while(target < peak * 2)
+		target <<= 1;
+
+	return target;
+}
+
 //Loading fills the staging buffer, after which a frame only uploads a little. Once that has held for 64 frames, it
 // shrinks to three regions (one per frame in flight) of 4 MiB doubled until they hold twice the peak, which counts
-// uploads that went through a temporary buffer too. A frame that copied from the old buffer holds it in flight until
-// it completes. Optional, so a failure keeps the old buffer.
+// uploads that went through a temporary buffer too, but not below what GraphicsDeviceRef_shrinkStagingBuffer settled on.
+// A frame that copied from the old buffer holds it in flight until it completes. Optional, so a failure keeps the old
+// buffer.
 
 static void GraphicsDevice_shrinkStaging(GraphicsDeviceRef *deviceRef) {
 
@@ -2052,16 +2065,62 @@ static void GraphicsDevice_shrinkStaging(GraphicsDeviceRef *deviceRef) {
 	device->stagingQuietFrames = 0;
 	device->stagingPeakKiB = 0;
 
-	U64 target = 4 * MIBI;
-
-	while(target < peak * 2)
-		target <<= 1;
+	const U64 target = U64_max(GraphicsDevice_stagingRegionFor(peak), device->stagingFloor);
 
 	if(peak * 4 > region || target >= region)
 		return;
 
 	if(!GraphicsDeviceRef_resizeStagingBuffer(deviceRef, target * 3, NULL))
 		Log_warnLnx("GraphicsDevice_shrinkStaging() couldn't shrink the staging buffer, it keeps its size");
+}
+
+//The same shrink on the application's word (it knows its load is over), with the region sized for sizePerFrame rather
+// than the peak. It shrinks now to three regions for sizePerFrame and stores the floor; the device lock is held for the
+// resize only, nothing waits under it. The old buffer is released the normal way: a frame that copied from it keeps its
+// own reference in flight, and GraphicsDevice_clearInFlight frees it once that frame is out of flight.
+
+Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	GraphicsDevice *device = NULL;
+	ELockAcquire acq = ELockAcquire_Invalid;
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_shrinkStagingBuffer()::deviceRef is required"));
+
+	if(sizePerFrame > TIBI)
+		retError(clean, Error_outOfBounds(
+			1, sizePerFrame, TIBI, "GraphicsDeviceRef_shrinkStagingBuffer()::sizePerFrame is limited to 1TiB"
+		));
+
+	device = GraphicsDeviceRef_ptr(deviceRef);
+
+	acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(0, "GraphicsDeviceRef_shrinkStagingBuffer() couldn't acquire device lock"));
+
+	//Never below what an earlier call asked for: several users of one device each state their own frames' need
+
+	const U64 target = U64_max(GraphicsDevice_stagingRegionFor(sizePerFrame), device->stagingFloor);
+
+	if(device->staging && target < DeviceBufferRef_ptr(device->staging)->resource.size / 3)
+		gotoIfError3(clean, GraphicsDeviceRef_resizeStagingBuffer(deviceRef, target * 3, e_rr));
+
+	//The window starts over: the load's peak would otherwise keep the next quiet frames from shrinking anything.
+	//Only once the resize went through (or none was needed): a failed call leaves floor and counters untouched
+
+	device->stagingFloor = target;
+	device->stagingQuietFrames = 0;
+	device->stagingPeakKiB = 0;
+
+clean:
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return s_uccess;
 }
 
 Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 newSize, Error *e_rr) {
@@ -2729,11 +2788,6 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_submitCommands()::deviceRef is required"));
 
-	if((!swapchains || !swapchains->length) && (!commandLists || !commandLists->length))
-		retError(clean, Error_invalidOperation(
-			0, "GraphicsDeviceRef_submitCommands()::swapchains or commandLists is required"
-		));
-
 	if(swapchains && swapchains->length > sizeof(((CBufferData*)NULL)->swapchains) / 8)
 		retError(clean, Error_invalidParameter(
 			2, 1, "GraphicsDeviceRef_submitCommands()::swapchains.length is limited to 16"
@@ -2757,6 +2811,18 @@ Bool GraphicsDeviceRef_submitCommands(
 		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
 
 	lockPtr = NULL;
+
+	//Empty lists are allowed only while uploads or pulls are pending; that submit only moves the data
+
+	if (
+		(!swapchains || !swapchains->length) &&
+		(!commandLists || !commandLists->length) &&
+		!device->pendingResources.length &&
+		!device->pendingPulls.length
+	)
+		retError(clean, Error_invalidOperation(
+			0, "GraphicsDeviceRef_submitCommands()::swapchains, commandLists, pending resources or pending pulls are required"
+		));
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
 	//that TLAS. Letting it through would trace against a structure released when the frame completes, which

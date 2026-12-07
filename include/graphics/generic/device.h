@@ -392,9 +392,11 @@ typedef struct GraphicsDevice {
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
 	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame)
+	// frames that has been (GraphicsDeviceRef_handleNextFrame), and the largest region GraphicsDeviceRef_shrinkStagingBuffer
+	// settled on, below which no shrink goes (0 until the application asks for one)
 
 	U32 stagingPeakKiB, stagingQuietFrames;
+	U64 stagingFloor;
 
 	//The readback buffer shrinks the same way once pulls stay small, never below the most reserveReadback asked for a
 	// frame
@@ -410,6 +412,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
+	U8 padding[56];
 
 } GraphicsDevice;
 
@@ -574,6 +577,9 @@ Bool GraphicsDeviceRef_submitCommandsJob(
 	Error *e_rr
 );
 
+//Both lists may be empty when a buffer or texture has pending CPU data or a pull is pending; that submit only moves
+//the data. An empty submit with nothing pending is refused.
+
 Bool GraphicsDeviceRef_submitCommands(
 
 	GraphicsDeviceRef *deviceRef,
@@ -692,6 +698,15 @@ U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage m
 //Zero reserves the minimum. The buffers grow for bigger pulls and shrink back once pulls stay small, but never below
 // the most reserved for a frame; underestimating just re-grows at the next pull.
 Bool GraphicsDeviceRef_reserveReadback(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
+
+//Shrink the upload staging buffer now instead of after 64 quiet frames, for an application that knows when its big
+// uploads (a load) are over. sizePerFrame is the most the application expects a frame to upload from now on (0 when it
+// doesn't know): the buffer shrinks now to three regions of 4 MiB doubled until each holds twice that (or the largest
+// size an earlier call asked for), and that size becomes the floor the automatic shrink after the quiet frames keeps
+// from then on. A buffer already that small is left as it is; a larger upload later still grows it. The old buffer is
+// released once no frame in flight uses it. Call it outside of a submit, from the thread that submits. A failed call
+// leaves the floor and the frame counters untouched.
+Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
 
 //Private
 

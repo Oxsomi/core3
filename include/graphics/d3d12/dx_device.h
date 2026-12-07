@@ -363,7 +363,10 @@ Bool DxGraphicsDevice_buildPipeline(
 );
 
 //Residency priority of a heap or committed resource: CPU side memory (staging) is paged out first, high last.
-void DxGraphicsDevice_setResidencyPriority(DxGraphicsDevice *deviceExt, ID3D12Pageable *object, Bool cpuSide, Bool high);
+//DxGraphicsDevice_priorityOf is the decision, which the block records (DeviceMemoryBlock::priority) and
+// DxGraphicsDevice_setResidencyPriority applies.
+EDeviceMemoryPriority DxGraphicsDevice_priorityOf(Bool cpuSide, Bool high);
+void DxGraphicsDevice_setResidencyPriority(DxGraphicsDevice *deviceExt, ID3D12Pageable *object, EDeviceMemoryPriority priority);
 
 //A breadcrumb (GraphicsDevice::breadcrumbs): a slot set to value once the GPU began (MARKER_IN) or finished (MARKER_OUT)
 // what it covers. Nothing for U32_MAX.
