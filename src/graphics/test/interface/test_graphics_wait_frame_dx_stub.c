@@ -38,6 +38,7 @@ Bool TestGraphics_dxFences(
 	(void) frameFence;
 	(void) flushFence;
 	(void) completed;
+
 	return false;
 }
 
@@ -47,6 +48,7 @@ Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
 
 	(void) deviceRef;
 	(void) hold;
+
 	return false;
 }
 

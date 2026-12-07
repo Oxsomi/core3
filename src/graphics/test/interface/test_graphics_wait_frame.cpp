@@ -53,15 +53,17 @@ extern "C" void TestGraphics_dxReleaseQueue(void *hold);
 namespace {
 
 	using namespace oxc;
+	using namespace oxc::gfx;
 
 	void countFramePull(void *resource, void *context) {
 		(void) resource;
+
 		++*(U32*) context;
 	}
 
 	//The span of the timing with this id in the device's current timings (0 when it is absent) and the submit they are of
 
-	U64 timingOf(gfx::Device &dev, U32 id, Bool *found, U64 *submitId, Error *e_rr) {
+	U64 timingOf(Device &dev, U32 id, Bool *found, U64 *submitId, Error *e_rr) {
 
 		ListGraphicsTiming timings = {};
 		U64 ns = 0, of = 0;
@@ -81,7 +83,7 @@ namespace {
 		return ns;
 	}
 
-	Bool hasTiming(gfx::Device &dev, U32 id, Error *e_rr) {
+	Bool hasTiming(Device &dev, U32 id, Error *e_rr) {
 		Bool found = false;
 		(void) timingOf(dev, id, &found, nullptr, e_rr);
 		return found;
@@ -89,7 +91,7 @@ namespace {
 
 	//The submit the device's current timings are of
 
-	U64 timedSubmitOf(gfx::Device &dev, Error *e_rr) {
+	U64 timedSubmitOf(Device &dev, Error *e_rr) {
 		Bool found = false;
 		U64 of = 0;
 		(void) timingOf(dev, 0, &found, &of, e_rr);
@@ -100,7 +102,7 @@ namespace {
 	// done must fit its GPU time (its timed scopes) in the host time from before its submit to after the query.
 
 	void stallDoneConsistent(
-		Test *t, gfx::Device &dev, const C8 *row, U64 stallSubmit, Ns hostNs, Error *e_rr
+		Test *t, Device &dev, const C8 *row, U64 stallSubmit, Ns hostNs, Error *e_rr
 	) {
 
 		const Bool timestamps = dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps;
@@ -126,7 +128,7 @@ namespace {
 
 	void poison(gfx::DeviceBuffer &buffer) {
 
-		DeviceBuffer *data = buffer.data();
+		auto *data = buffer.data();
 
 		for(U64 j = 0; j < Buffer_length(data->cpuData); ++j)
 			data->cpuData.ptrNonConst[j] = 0xCC;
@@ -174,7 +176,7 @@ namespace {
 	// scopes are untimed.
 
 	Bool recordStall(
-		Test *t, gfx::Device &dev, gfx::Pipeline &pipeline, gfx::DeviceBuffer &big, gfx::CommandList &list,
+		Test *t, Device &dev, gfx::Pipeline &pipeline, gfx::DeviceBuffer &big, gfx::CommandList &list,
 		Error *e_rr
 	) {
 
@@ -428,7 +430,8 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	//Each frame has its own list and output, so no frame's commands touch what another's pull reads
 
 	gfx::DeviceBuffer outputs[3];
-	gfx::CommandList lists[3], emptyList;
+	gfx::CommandList lists[3];
+	gfx::DeviceBuffer pullSource;
 
 	for(U32 i = 0; i < 3; ++i)
 		if (
@@ -441,17 +444,22 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 		)
 			return;
 
-	if (
-		!Test_assert(t, "createEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) ||
-		!Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) ||
-		!Test_assert(t, "endEmptyList", emptyList.end(e_rr))
-	)
+	if(!Test_assert(t, "createPullSource", dev.createBuffer(
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Wait frame pull source",
+		64 * sizeof(U32), pullSource, nullptr, e_rr
+	)))
 		return;
 
-	//Every slot recycled once by an empty frame, so the timed frames of earlier modules are read before these start
+	//Every slot recycled once by a data-only submit, so the timed frames of earlier modules are read
+	// before these start; each submit carries a pull of pullSource, the pending data a submit needs
+
+	U32 pullSourcePulled = 0;
 
 	for(U32 i = 0; i < device->framesInFlight; ++i)
-		if(!Test_assert(t, "drainSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
+		if (
+			!Test_assert(t, "drainPull", pullSource.pullRegion(0, 0, countFramePull, &pullSourcePulled, e_rr)) ||
+			!Test_assert(t, "drainSubmit", dev.submit({}, {}, 0, 0, e_rr))
+		)
 			return;
 
 	//1, the oldest id there is, is taken: that frame is done and its wait succeeds
@@ -598,7 +606,10 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	for(U32 i = 0; i < device->framesInFlight; ++i) {
 
-		if(!Test_assert(t, "recycleSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)))
+		if (
+			!Test_assert(t, "recyclePull", pullSource.pullRegion(0, 0, countFramePull, &pullSourcePulled, e_rr)) ||
+			!Test_assert(t, "recycleSubmit", dev.submit({}, {}, 0, 0, e_rr))
+		)
 			return;
 
 		readOnce &= !hasTiming(dev, 60, e_rr);
@@ -661,16 +672,24 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	for(U32 i = 0; i < device->framesInFlight; ++i) {
 
 		const Bool stall = !i, newest = i + 1 == device->framesInFlight;
-		gfx::CommandList *list = stall ? &recycleStall : newest ? &lists[1] : &emptyList;
+		gfx::CommandList *list = stall ? &recycleStall : newest ? &lists[1] : nullptr;
+		Bool pullOk = true;
 
 		if(stall)
 			stallStart = Time_now();
 
-		if (
-			(stall && !Test_assert(t, "stallPull", outputs[0].pullRegion(0, 0, countFramePull, &stallPulled, e_rr))) ||
-			(newest && !Test_assert(t, "newestPull", outputs[1].pullRegion(0, 0, countFramePull, &newestPulled, e_rr))) ||
-			!Test_assert(t, "boundaryNextSubmit", dev.submit({ list }, {}, 0, 0, e_rr))
-		)
+		if(stall)
+			pullOk = Test_assert(t, "stallPull", outputs[0].pullRegion(0, 0, countFramePull, &stallPulled, e_rr));
+
+		else if(newest)
+			pullOk = Test_assert(t, "newestPull", outputs[1].pullRegion(0, 0, countFramePull, &newestPulled, e_rr));
+
+		else
+			pullOk = Test_assert(t, "middlePull", pullSource.pullRegion(0, 0, countFramePull, &pullSourcePulled, e_rr));
+
+		if(!Test_assert(t, "boundaryNextSubmit", pullOk && (
+			list ? dev.submit({ list }, {}, 0, 0, e_rr) : dev.submit({}, {}, 0, 0, e_rr)
+		)))
 			return;
 	}
 
