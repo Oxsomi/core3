@@ -43,30 +43,32 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
+using namespace oxc::c;
+
 //A failing allocator for the allocation-failure rows: every allocation through it fails with Out of memory.
 //Static C linkage: the C list code calls it, and the bundles link every suite into one library.
 
 typedef struct ExtFailAllocator {
-	const oxc::c::Allocator *alloc;
+	const Allocator *alloc;
 } ExtFailAllocator;
 
 extern "C" {
 
-	static oxc::c::Bool ExtFail_alloc(void *allocator, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
+	static Bool ExtFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
 		(void) allocator;
 		(void) length;
 		(void) output;
 
 		if(e_rr)
-			*e_rr = oxc::c::Error_outOfMemory(0, "ExtFail_alloc() injected allocation failure");
+			*e_rr = Error_outOfMemory(0, "ExtFail_alloc() injected allocation failure");
 
 		return false;
 	}
 
-	static void ExtFail_free(void *allocator, oxc::c::Buffer buffer) {
+	static void ExtFail_free(void *allocator, Buffer buffer) {
 
-		const oxc::c::Allocator *base = ((const ExtFailAllocator *) allocator)->alloc;
+		const Allocator *base = ((const ExtFailAllocator *) allocator)->alloc;
 		base->free(base->ptr, buffer);
 	}
 }
@@ -78,10 +80,9 @@ extern "C" {
 	#include "extmod_platform.h"
 #endif
 
-extern "C" void Test_extension(oxc::c::Test *test) {
+extern "C" void Test_extension(Test *test) {
 
 	using namespace oxc;
-	using namespace oxc::c;
 
 	Test_setModule(test, "Extension");
 
