@@ -19,10 +19,12 @@
 */
 
 //graphics/test/interface/test_graphics_wait_frame_dx_stub.c
-
 //Stand-in for the d3d12 wait-frame helper where the D3D12 backend is not linked statically; those rows skip on false.
 
 #include "graphics/generic/device.h"
+
+//In C rather than C++: the test declares these symbols extern "C" and CMake swaps this stand-in for the real D3D12
+// helper by the stub's .c name; the real helper must be C (the D3D12 headers declare their COM interfaces for C)
 
 //The commit fence values: false, since this build cannot reach the D3D12 backend at all
 

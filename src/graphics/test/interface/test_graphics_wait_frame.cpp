@@ -33,13 +33,11 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The three D3D12 helpers below: CMake swaps in the real one (test/interface/d3d12/test_graphics_wait_frame_dx.c) only
-// where the test links the D3D12 backend statically, and the stub (test_graphics_wait_frame_dx_stub.c) everywhere
-// else; neither file branches on the API itself
+//The three D3D12 helpers below: the backend's commit fence values and a held graphics queue; they return false
+// where the D3D12 backend is out of reach and those rows skip
 
-//The commit fence values (the last one handed out, the one the frame in this slot signals, the one the most recent mid
-// submit flush signalled, the one the device completed), where the helper reaches the backend and the device runs on
-// it; false elsewhere
+//TestGraphics_dxFences reads the commit fence values: the last one handed out, the frame's, the most recent mid
+// submit flush's and the one the device completed; false where the backend is out of reach
 
 extern "C" Bool TestGraphics_dxFences(
 	GraphicsDeviceRef *deviceRef, U8 slot, U64 *fenceId, U64 *frameFence,
@@ -172,9 +170,8 @@ namespace {
 		return ok && Test_assert(t, "end", list.end(e_rr));
 	}
 
-	//A long frame: scopes over a big buffer, a write after write barrier each, sized to the device: tens of milliseconds
-	// on a GPU, and on a CPU device (lavapipe) fewer threads, which still take that long. The list is new, so its scopes
-	// are untimed.
+	//A long frame to wait behind: scopes over a big buffer, a write after write barrier each. The list is new, so its
+	// scopes are untimed.
 
 	Bool recordStall(
 		Test *t, gfx::Device &dev, gfx::Pipeline &pipeline, gfx::DeviceBuffer &big, gfx::CommandList &list,
@@ -548,9 +545,8 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 		(!timestamps || timedSubmitOf(dev, e_rr) == frames[1])
 	);
 
-	//GraphicsDeviceRef_setWaitSpin: a wait that polls the fence first (for a time far above the frame's, then for next to
-	// none, which falls back to the blocking wait at once) returns with the frame's pull landed and its data there.
-	//The frames are untimed, so the timings stay those of frame 1.
+	//GraphicsDeviceRef_setWaitSpin: a long spin and a near zero one (which falls back to the blocking wait at once) both
+	// return with the frame's pull landed; the frames are untimed, so the timings stay frame 1's
 
 	for(U32 spinCase = 0; spinCase < 2; ++spinCase) {
 
@@ -582,9 +578,8 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 			);
 	}
 
-	//Frame 2 is never waited for until framesInFlight later submits recycled its slot, which completed its pull and read
-	// its timestamps; waitFrame of it then returns at once with both there.
-	//The recycles of the other slots read nothing, so the timings stay frame 1's until the recycle of frame 2's slot.
+	//Frame 2's slot is only recycled by later submits: the recycle completes its pull and timestamps, so its waitFrame
+	// returns at once; the other slots' recycles read nothing, so the timings stay frame 1's
 
 	if(!recordWrite(t, lists[2], pipelineWrite, outputs[2], bases[2], 62, 1, true, e_rr))
 		return;
@@ -791,9 +786,8 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	device->stagingReadbackPeakKiB = peakBefore > peakAfterWait ? peakBefore : peakAfterWait;
 
-	//A frame queued behind a long one (recordStall): right after its submit frameDone is false, waitFrame returns only
-	// once the frame finished (its pull holds what it wrote, a wait that did not wait would find the poison), and
-	// frameDone is true after.
+	//A frame queued behind a long one (recordStall): frameDone is false right after its submit, waitFrame returns only
+	// once it finished (a wait that did not wait would find the poison in its pull), frameDone true after
 
 	{
 		gfx::DeviceBuffer stallBig;
@@ -837,9 +831,8 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "behindWait", dev.waitFrame(dev.submitId(), e_rr)) &&
 			Test_assert(t, "frameDoneAfterBehind", GraphicsDeviceRef_frameDone(deviceRef, dev.submitId(), &done, e_rr));
 
-		//The behind frame was asked first, the long frame after it. On a CPU adapter that finished the long frame by then
-		// the behind frame may be done too, so the row runs only while the long frame was still running (a frame
-		// submitted after it cannot be done earlier). A GPU adapter keeps it strict.
+		//The behind frame was asked first; on a CPU adapter the long frame may already be done by then, so the busy row runs
+		// only while it was still running (a frame submitted after it cannot be done earlier)
 
 		const Bool behindSkipped = dev.info().type == EGraphicsDeviceType_CPU && waited && stallDone;
 

@@ -19,16 +19,17 @@
 */
 
 //graphics/test/interface/d3d12/test_graphics_wait_frame_dx.c
-
-//What GraphicsDevice/waitFrame reads of the D3D12 backend; in C, as the D3D12 headers declare their COM interfaces for C.
+//What GraphicsDevice/waitFrame reads of the D3D12 backend.
 
 #include "graphics/generic/device.h"
 #include "graphics/generic/instance.h"
 #include "graphics/d3d12/dx_device.h"
 
-//The commit fence values: the last one handed out, the one the frame in this slot signals, the one the most recent mid
-// submit flush signalled and the one the device completed, where the device runs on the statically linked D3D12
-// backend; false elsewhere
+//In C rather than C++: the D3D12 headers declare their COM interfaces for C, and this file calls them through the
+// vtables (lpVtbl) as the library's own D3D12 backend does; there are no C++ wrappers for those COM types
+
+//The commit fence values: the last one handed out, the frame's, the most recent mid submit flush's and the one the
+// device completed; false where the device does not run on the statically linked D3D12 backend
 
 Bool TestGraphics_dxFences(
 	GraphicsDeviceRef *deviceRef, U8 slot, U64 *fenceId, U64 *frameFence, U64 *flushFence, U64 *completed
@@ -58,9 +59,8 @@ Bool TestGraphics_dxFences(
 	return true;
 }
 
-//Holds the graphics queue: a queue side Wait on a fence of the test's own, so that nothing submitted after it runs until
-// TestGraphics_dxReleaseQueue signals the fence. A frame submitted in between is deterministically busy, whatever the GPU
-// is able to do in the time the host takes to record it. False where the test cannot reach the backend.
+//Holds the graphics queue behind a queue side Wait on a fence of the test's own, so a frame submitted in between is
+// deterministically busy until TestGraphics_dxReleaseQueue signals it; false where the backend is out of reach
 
 Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
 
