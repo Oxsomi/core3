@@ -33,7 +33,7 @@
 //Whether the device's PCI config space reads vendor 0xFFFF (EGraphicsDeviceIgnored_Unreachable): the platform part
 // reads it where it can (unix/ugraphics_pci.c), a stub false elsewhere.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc);
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot);
 
 #ifdef __cplusplus
 	}

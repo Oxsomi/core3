@@ -313,7 +313,7 @@
 				Log_debugLnx("Graphics device matching ranges [%"PRIu64", %"PRIu64">", entry, entry + count);
 
 				for(U64 i = entry; i < infos.length && i < entry + count; ++i) {
-					GraphicsDeviceInfo_print(GraphicsInstanceRef_ptr(instanceRef)->api, &infos.ptr[i], true, alloc);
+					GraphicsDeviceInfo_print(GraphicsInstanceRef_ptr(instanceRef)->api, &infos.ptr[i], true);
 					CLI_printMemoryBudget(instanceRef, &infos.ptr[i], alloc);
 				}
 			}
@@ -327,7 +327,7 @@
 				const Bool verbose = args->flags & EOperationFlags_Verbose;
 
 				for(U64 i = 0; i < infos.length; ++i) {
-					GraphicsDeviceInfo_print(GraphicsInstanceRef_ptr(instanceRef)->api, &infos.ptr[i], verbose, alloc);
+					GraphicsDeviceInfo_print(GraphicsInstanceRef_ptr(instanceRef)->api, &infos.ptr[i], verbose);
 					if(verbose)
 						CLI_printMemoryBudget(instanceRef, &infos.ptr[i], alloc);
 				}

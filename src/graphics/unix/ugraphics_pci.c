@@ -33,35 +33,37 @@
 // the bus answers every config read with all ones, so its vendor reads 0xFFFF. Only ever read, and false wherever the
 // file can't be: no sysfs, or a device the kernel already removed.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
+
+	static const C8 prefix[] = "/sys/bus/pci/devices/", suffix[] = "/config";
+	C8 path[sizeof(prefix) + GRAPHICS_PCI_SLOT_CHARS + sizeof(suffix)];
 
 	if(pciSlot == U64_MAX)
 		return false;
 
-	CharString address = CharString_createNull(), path = CharString_createNull();
-	Bool offBus = false;
+	U64 len = 0;
 
-	if (
-		GraphicsDeviceInfo_formatPciSlot(pciSlot, alloc, &address, NULL)
-		&& CharString_format(alloc, &path, NULL, "/sys/bus/pci/devices/%s/config", address.ptr)
-	) {
+	for(U64 i = 0; prefix[i]; ++i)
+		path[len++] = prefix[i];
 
-		const int fd = open(path.ptr, O_RDONLY | O_CLOEXEC);
+	GraphicsDeviceInfo_formatPciSlot(pciSlot, path + len);
 
-		if(fd >= 0) {
+	while(path[len])
+		++len;
 
-			U8 vendor[2] = { 0 };
-			const ssize_t read = pread(fd, vendor, sizeof(vendor), 0);
-			close(fd);
+	for(U64 i = 0; i < sizeof(suffix); ++i)        //Its null terminator too
+		path[len++] = suffix[i];
 
-			offBus = read == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
-		}
-	}
+	const int fd = open(path, O_RDONLY | O_CLOEXEC);
 
-	CharString_free(&address, alloc);
-	CharString_free(&path, alloc);
+	if(fd < 0)
+		return false;
 
-	return offBus;
+	U8 vendor[2] = { 0 };
+	const ssize_t read = pread(fd, vendor, sizeof(vendor), 0);
+	close(fd);
+
+	return read == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
 }
 
 #else
@@ -69,10 +71,9 @@ Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
 //The half for every other UNIX (android, osx, ios, web): none of them has the Linux sysfs config read to make, so no
 // adapter here ever reads as off the bus.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot, const Allocator *alloc) {
+Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
 
 	(void) pciSlot;
-	(void) alloc;
 
 	return false;
 }

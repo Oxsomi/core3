@@ -206,18 +206,13 @@ Bool GraphicsDeviceInfo_disableCapability(GraphicsDeviceInfo *deviceInfo, EGraph
 	return false;
 }
 
-void GraphicsDeviceInfo_print(
-	EGraphicsApi api,
-	const GraphicsDeviceInfo *deviceInfo,
-	Bool printCapabilities,
-	const Allocator *alloc
-) {
+void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Bool printCapabilities) {
 
 	if(!deviceInfo || !deviceInfo->name[0])
 		return;
 
-	CharString pci = CharString_createNull();
-	GraphicsDeviceInfo_formatPciSlot(deviceInfo->pciSlot, alloc, &pci, NULL);
+	C8 pci[GRAPHICS_PCI_SLOT_CHARS];
+	GraphicsDeviceInfo_formatPciSlot(deviceInfo->pciSlot, pci);
 
 	Log_debugLnx(
 		"%s: %s (%s): %"PRIu64" bytes shared memory, %"PRIu64" bytes %s memory\n\t"
@@ -242,13 +237,11 @@ void GraphicsDeviceInfo_print(
 		U64_swapEndianness(deviceInfo->uuid[0]),
 		U64_swapEndianness(deviceInfo->uuid[1]),
 		ESHVendor_names[deviceInfo->vendor],
-		pci.ptr ? pci.ptr : "unknown",
+		pci,
 		deviceInfo->ignored ? " (ignored: " : "",
 		deviceInfo->ignored ? EGraphicsDeviceIgnored_reason(deviceInfo->ignored) : "",
 		deviceInfo->ignored ? ")" : ""
 	);
-
-	CharString_free(&pci, alloc);
 
 	if (printCapabilities) {
 
@@ -891,17 +884,20 @@ Bool GraphicsDeviceInfo_parsePciSlot(CharString str, U64 *pciSlot) {
 	return true;
 }
 
-Bool GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, const Allocator *alloc, CharString *result, Error *e_rr) {
+void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_CHARS]) {
+
+	if(!result)
+		return;
 
 	if(pciSlot == U64_MAX) {
 
-		*result = CharString_createRefCStrConst("unknown");
-		return true;
+		CharString_formatFixed(result, GRAPHICS_PCI_SLOT_CHARS, NULL, "unknown");
+		return;
 	}
 
 	//A domain is at most 32 bits (VK_EXT_pci_bus_info's), %04x prints it in full and widens past 4 digits when needed
 
-	return CharString_format(alloc, result, e_rr, "%04x:%02x:%02x.%x",
+	CharString_formatFixed(result, GRAPHICS_PCI_SLOT_CHARS, NULL, "%04x:%02x:%02x.%x",
 		(unsigned int) (pciSlot >> 16), (unsigned int) ((pciSlot >> 8) & 0xFF),
 		(unsigned int) ((pciSlot >> 3) & 0x1F), (unsigned int) (pciSlot & 7)
 	);
@@ -939,7 +935,7 @@ Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot, CharString
 	return found;
 }
 
-EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot, const Allocator *alloc) {
+EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot) {
 
 	EGraphicsDeviceIgnored ignored = EGraphicsDeviceIgnored_None;
 
@@ -949,7 +945,7 @@ EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64
 	if(GraphicsDeviceInfo_pciListContains(ignoreList, pciSlot, NULL))
 		ignored |= EGraphicsDeviceIgnored_Env;
 
-	if(GraphicsDeviceInfo_isOffBus(pciSlot, alloc))
+	if(GraphicsDeviceInfo_isOffBus(pciSlot))
 		ignored |= EGraphicsDeviceIgnored_Unreachable;
 
 	return ignored;
@@ -970,7 +966,7 @@ const C8 *EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored ignored) {
 Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
-	CharString ignoreList = CharString_createNull(), pci = CharString_createNull();
+	CharString ignoreList = CharString_createNull();
 
 	if(!info)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceInfo_checkUsable()::info is required"));
@@ -980,14 +976,15 @@ Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Alloca
 
 	gotoIfError3(clean, Platform_getEnv(CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &ignoreList, e_rr));
 
-	const EGraphicsDeviceIgnored ignored = info->ignored | GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot, alloc);
+	const EGraphicsDeviceIgnored ignored = info->ignored | GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot);
 
 	if(ignored) {
 
-		gotoIfError3(clean, GraphicsDeviceInfo_formatPciSlot(info->pciSlot, alloc, &pci, e_rr));
+		C8 pci[GRAPHICS_PCI_SLOT_CHARS];
+		GraphicsDeviceInfo_formatPciSlot(info->pciSlot, pci);
 
 		Log_errorLnx(
-			"Graphics adapter %s (PCI %s) is refused: %s", info->name, pci.ptr, EGraphicsDeviceIgnored_reason(ignored)
+			"Graphics adapter %s (PCI %s) is refused: %s", info->name, pci, EGraphicsDeviceIgnored_reason(ignored)
 		);
 
 		if(ignored & EGraphicsDeviceIgnored_Unreachable) {
@@ -1013,7 +1010,6 @@ Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Alloca
 	}
 
 clean:
-	CharString_free(&pci, alloc);
 	CharString_free(&ignoreList, alloc);
 	return s_uccess;
 }

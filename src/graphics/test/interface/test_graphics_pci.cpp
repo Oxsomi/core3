@@ -56,13 +56,13 @@ static Bool TestPci_refused(const C8 *str) {
 	return !GraphicsDeviceInfo_parsePciSlot(CharString_createRefCStrConst(str), &slot) && slot == 0x1234;
 }
 
-static Bool TestPci_formats(U64 slot, const C8 *expected, const Allocator *alloc) {
+static Bool TestPci_formats(U64 slot, const C8 *expected) {
 
-	CharString text = CharString_createNull();
-	const Bool formatted = GraphicsDeviceInfo_formatPciSlot(slot, alloc, &text, NULL);
-	const Bool equal = formatted && CharString_equalsCStringSensitive(&text, expected);
-	CharString_free(&text, alloc);
-	return equal;
+	C8 text[GRAPHICS_PCI_SLOT_CHARS];
+	GraphicsDeviceInfo_formatPciSlot(slot, text);
+
+	const CharString str = CharString_createRefCStrConst(text);
+	return CharString_equalsCStringSensitive(&str, expected);
 }
 
 static Bool TestPci_listed(const C8 *list, U64 slot, CharString *invalid) {
@@ -125,10 +125,10 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 
 	//Lower case with a domain of at least 4 digits, as sysfs names the device, and every form back to the same slot
 
-	Test_assert(t, "formatFull", TestPci_formats(c6, "0000:c6:00.0", t->alloc));
-	Test_assert(t, "formatFields", TestPci_formats(fields, "0001:03:1f.7", t->alloc));
-	Test_assert(t, "formatWideDomain", TestPci_formats(wide, "10000:e1:00.0", t->alloc));
-	Test_assert(t, "formatUnknown", TestPci_formats(U64_MAX, "unknown", t->alloc));
+	Test_assert(t, "formatFull", TestPci_formats(c6, "0000:c6:00.0"));
+	Test_assert(t, "formatFields", TestPci_formats(fields, "0001:03:1f.7"));
+	Test_assert(t, "formatWideDomain", TestPci_formats(wide, "10000:e1:00.0"));
+	Test_assert(t, "formatUnknown", TestPci_formats(U64_MAX, "unknown"));
 
 	//The list: commas, spaces around an entry and empty entries, any form per entry
 
@@ -163,9 +163,9 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 	const U64 absent = ((U64) 0xFFFF << 16) | (0xFF << 8) | (0x1F << 3) | 7;
 	const CharString absentList = CharString_createRefCStrConst("ffff:ff:1f.7");
 
-	Test_assert(t, "ignoredByList", GraphicsDeviceInfo_findIgnored(absentList, absent, t->alloc) == EGraphicsDeviceIgnored_Env);
-	Test_assert(t, "ignoredNotListed", !GraphicsDeviceInfo_findIgnored(absentList, absent - 1, t->alloc));
-	Test_assert(t, "ignoredNeverUnknown", !GraphicsDeviceInfo_findIgnored(absentList, U64_MAX, t->alloc));
+	Test_assert(t, "ignoredByList", GraphicsDeviceInfo_findIgnored(absentList, absent) == EGraphicsDeviceIgnored_Env);
+	Test_assert(t, "ignoredNotListed", !GraphicsDeviceInfo_findIgnored(absentList, absent - 1));
+	Test_assert(t, "ignoredNeverUnknown", !GraphicsDeviceInfo_findIgnored(absentList, U64_MAX));
 
 	const CharString envReason = CharString_createRefCStrConst(
 		EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored_Env)
