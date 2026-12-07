@@ -21,7 +21,7 @@
 //graphics/test/interface/unix/test_graphics_interface_env_unix.cpp
 
 //The POSIX half of Test_graphicsSetEnv (declared extern "C" in test_graphics_interface.cpp): setenv/unsetenv
-//write the environ block Platform_getEnv reads, and a NULL value removes the variable.
+// write the environ block Platform_getEnv reads, and a NULL value removes the variable.
 
 #include <stdlib.h>
 

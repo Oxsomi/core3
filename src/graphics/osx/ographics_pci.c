@@ -23,9 +23,9 @@
 #include "graphics/generic/device_info_internal.h"
 
 //OS X's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): OS X has no equivalent of
-//the Linux sysfs config read, so no adapter here ever reads as off the bus; the real reading is
-//linux/lgraphics_pci.c. CMake picks this file up through the platform folder glob, so the generic code carries
-//no platform #if.
+// the Linux sysfs config read, so no adapter here ever reads as off the bus; the real reading is
+// linux/lgraphics_pci.c. CMake picks this file up through the platform folder glob, so the generic code carries
+// no platform #if.
 
 Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
 	(void) pciSlot;

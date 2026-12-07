@@ -37,7 +37,7 @@ namespace oxc { namespace c {
 } }
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
-//test_graphics_shared.h and the macros in those headers still expand to names that resolve.
+// test_graphics_shared.h and the macros in those headers still expand to names that resolve.
 
 using namespace oxc;
 using namespace oxc::c;

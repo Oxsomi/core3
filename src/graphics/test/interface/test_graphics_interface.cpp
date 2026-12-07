@@ -173,7 +173,7 @@ static void Test_skipIgnored(c::Test *t, const c::GraphicsDeviceInfo *info) {
 }
 
 //Test_graphicsSetEnv writes OXC3_GPU_IGNORE in the OS environment block Platform_getEnv reads; a NULL value
-//removes it. Named apart from the platform suite's Test_setEnv: the android bundle links every suite together.
+// removes it. Named apart from the platform suite's Test_setEnv: the android bundle links every suite together.
 
 extern "C" c::Bool Test_graphicsSetEnv(const c::Test *t, const c::C8 *name, const c::C8 *value);
 

@@ -511,7 +511,7 @@ typedef struct GraphicsDeviceCapabilities {
 typedef enum EGraphicsDeviceIgnored {
 	EGraphicsDeviceIgnored_None         = 0,
 	EGraphicsDeviceIgnored_Env          = 1 << 0,        //OXC3_GPU_IGNORE lists its PCI address
-	EGraphicsDeviceIgnored_Unreachable  = 1 << 1         //Linux: its PCI config space reads vendor 0xFFFF (off the bus)
+	EGraphicsDeviceIgnored_Unreachable  = 1 << 1         //off the bus: the platform finds its PCI config space reading all ones
 } EGraphicsDeviceIgnored;
 
 //The device info struct represents a physical device.
@@ -621,8 +621,8 @@ void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_C
 Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot, CharString *invalid);
 
 //The EGraphicsDeviceIgnored bits of the adapter at pciSlot: Env when ignoreList (OXC3_GPU_IGNORE's value, read as
-// GraphicsDeviceInfo_pciListContains reads it) names it, Unreachable when (Linux only) the first two bytes of
-// /sys/bus/pci/devices/<address>/config read 0xFFFF.
+// GraphicsDeviceInfo_pciListContains reads it) names it, Unreachable when the platform finds the card off
+// the bus (its PCI config space reads all ones; a platform that can't check never sets it).
 //Best effort and read only: a config space that can't be read counts as reachable. None for an unknown slot (U64_MAX).
 //GraphicsInstance_getDeviceInfos fills GraphicsDeviceInfo::ignored with this.
 
