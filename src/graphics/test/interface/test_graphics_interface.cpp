@@ -524,6 +524,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
 	c::Test_graphicsCommandRecording(t, deviceRef);
 	c::Test_graphicsCommandValidation(t, deviceRef);
+	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
@@ -629,10 +630,23 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsHostMemory(t, deviceRef);
 	c::Test_graphicsHostPlacement(t, deviceRef);
 
+	//Video memory the OS may demote first: a block of its own at a low priority, and the refusals
+
+	c::Test_graphicsDemoteFirst(t, deviceRef);
+
 	//Forbidding the allocator to go past the OS budget, and the opt in leg that really fills the budget
 
 	c::Test_graphicsOverBudget(t, deviceRef);
 	c::Test_graphicsOverBudgetReal(t, deviceRef);
+	c::Test_graphicsResidency(t, deviceRef);
+	c::Test_graphicsResidencyPlatform(t, deviceRef);
+
+	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
+	c::Test_graphicsStagingCap(t, deviceRef);
+	c::Test_graphicsStagingShrink(t, deviceRef);
+
+	//Submits with empty lists: refused when nothing is pending, accepted while pending data or a pull moves it
+	c::Test_graphicsSubmitEmpty(t, deviceRef);
 
 	//39. Config variants run after this adapter's device is gone so the extra devices don't share its
 	// memory, so the handles are released here rather than left to the end of the scope.

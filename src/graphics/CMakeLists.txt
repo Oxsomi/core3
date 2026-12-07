@@ -44,9 +44,17 @@ endif()
 file(GLOB_RECURSE graphicsHeaders CONFIGURE_DEPENDS "../../include/graphics/generic/*.h")
 file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
-# What the generic layer needs of the platform itself, where it has a folder here (linux: a PCI device's sysfs files)
+# The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
+# the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
+# ${platform}/ also has GraphicsDeviceInfo_isOffBus (generic/device_info_internal.h; linux reads the PCI device's sysfs files).
 
-file(GLOB graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
+file(GLOB_RECURSE graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
+file(GLOB_RECURSE graphicsPlatformHeaders CONFIGURE_DEPENDS "../../include/graphics/${platform}/*.h")
+
+if(UNIX)
+	file(GLOB_RECURSE graphicsUnixSources CONFIGURE_DEPENDS "unix/*.c")
+	list(APPEND graphicsPlatformSources ${graphicsUnixSources})
+endif()
 
 add_library(
 	OxC3_graphics
@@ -54,6 +62,7 @@ add_library(
 	${graphicsHeaders}
 	${graphicsSources}
 	${graphicsPlatformSources}
+	${graphicsPlatformHeaders}
 	${shaders}
 	CMakeLists.txt
 )
@@ -77,6 +86,8 @@ add_virtual_files(
 	FORCE_PACKAGER
 )
 
+source_group("Source Files (${platform})" FILES ${graphicsPlatformSources})
+source_group("Header Files (${platform})" FILES ${graphicsPlatformHeaders})
 source_group("Shaders" FILES ${shaders})
 
 add_library(
@@ -123,21 +134,20 @@ if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
-	# The env writer of the OXC3_GPU_IGNORE rows (Test_graphicsSetEnv) is platform code, so it lives in the platform
-	# folder's TU rather than behind a #if in the shared test file: windows.h's SetEnvironmentVariableW or
-	# POSIX's setenv/unsetenv. Same shape as the library's own ${platform}/*.c glob above.
+	# Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the
+	# unix-like platforms), picked here the same way the library picks its platform part.
 
-	if(WIN32)
-		file(GLOB testsInterfacePlatform CONFIGURE_DEPENDS "test/interface/windows/*.cpp")
-	elseif(UNIX)
-		file(GLOB testsInterfacePlatform CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
+	file(GLOB_RECURSE testsInterfacePlatformSources CONFIGURE_DEPENDS "test/interface/${platform}/*.c" "test/interface/${platform}/*.cpp")
+
+	if(UNIX)
+		file(GLOB_RECURSE testsInterfaceUnixSources CONFIGURE_DEPENDS "test/interface/unix/*.c" "test/interface/unix/*.cpp")
+		list(APPEND testsInterfacePlatformSources ${testsInterfaceUnixSources})
 	endif()
-
-	list(APPEND testsInterface ${testsInterfacePlatform})
 
 	add_executable(
 		OxC3_graphics_interface_test
 		${testsInterface}
+		${testsInterfacePlatformSources}
 		CMakeLists.txt
 	)
 

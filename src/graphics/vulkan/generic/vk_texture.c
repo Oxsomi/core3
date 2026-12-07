@@ -185,7 +185,8 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 			.flags =
 				(dedicatedReq.requiresDedicatedAllocation ? EVkBlockFlags_RequiresDedicated : EVkBlockFlags_None) |
 				(dedicatedReq.prefersDedicatedAllocation ? EVkBlockFlags_PrefersDedicated : EVkBlockFlags_None) |
-				(texture->resource.type != EResourceType_DeviceTexture ? EVkBlockFlags_HighPriority : EVkBlockFlags_None)
+				(texture->resource.type != EResourceType_DeviceTexture ? EVkBlockFlags_HighPriority : EVkBlockFlags_None) |
+				(texture->resource.flags & EGraphicsResourceFlag_DemoteFirst ? EVkBlockFlags_DemoteFirst : EVkBlockFlags_None)
 		};
 
 		DeviceMemoryBlock block;
