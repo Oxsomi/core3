@@ -34,9 +34,9 @@
 //offset is the byte position in the stream's data space that out must start at; the callback may be
 // asked for any offset (a consumer seek restarts production there), so it must be able to start cold.
 //out has room for at most out.length bytes; *written is the number of bytes produced, 1..out.length
-//normally. *written below out.length is fine mid-stream (production just runs smaller); 0 below
-//out.length ends the data early, and reads needing bytes past the produced end fail. A *written
-//above out.length is refused: the ring stores an invalid-state error and stops production.
+// normally. *written below out.length is fine mid-stream (production just runs smaller); 0 below
+// out.length ends the data early, and reads needing bytes past the produced end fail. A *written
+// above out.length is refused: the ring stores an invalid-state error and stops production.
 //Returning false stops production with that error: every read that needs bytes past the produced
 // end fails with it, until a consumer seek retries.
 //The callback must return: consumer reads wait for production and have no timeout.
@@ -62,7 +62,7 @@ typedef Bool (*AudioRingStreamDecode)(
 //dataLength is the total decoded size; the stream's size is dataLength and reads beyond it fail.
 //chunkBytes bounds one decode call (0 = 64 KiB); ringBytes is the ring capacity (0 = 4 chunks).
 //ringBytes must be at least 2 * chunkBytes. A read may ask for more than the ring holds: it is
-//served in ring-sized pieces as production advances.
+// served in ring-sized pieces as production advances.
 //On success the worker thread is running; it is joined by the stream's release, which is also the
 // only way it ends. The caller keeps owning context; it must outlive the stream.
 Bool AudioRingStream_create(

@@ -31,9 +31,8 @@
 #include "types/container/ref_ptr.h"
 #include "types/container/stream.h"
 
-//Both waits are outside the lock, so the interval only bounds detection latency, and one chunk of
-// audio lasts hundreds of milliseconds: a millisecond is far below what anyone can notice and far
-// above what would make either side hot.
+//The interval of the two polls: the worker sleeps it when there is no chunk to decode, and a read
+// sleeps it between re-checks while it waits for production; both sleeps happen outside the lock.
 #define RingStream_pollNs MS
 
 typedef struct AudioRingStream {
@@ -182,7 +181,7 @@ static Bool _ringRead(
 	locked = true;
 
 	//Only a read that takes bytes can move the window: a zero-length read takes no bytes, so it
-	//leaves the window, the generation, and any stored error alone.
+	// leaves the window, the generation, and any stored error alone.
 
 	if(length && (offset < ring->readEnd || offset > ring->haveEnd)) {
 
@@ -193,8 +192,8 @@ static Bool _ringRead(
 	}
 
 	//A read longer than the ring is served in ring-sized pieces: the producer never runs more than
-	//a ring ahead of readEnd, and every piece copied out advances readEnd to free the space behind
-	//it, so the window slides under the read until it completes.
+	// a ring ahead of readEnd, and every piece copied out advances readEnd to free the space behind
+	// it, so the window slides under the read until it completes.
 
 	for(U64 done = 0; done < length; ) {
 
@@ -212,7 +211,7 @@ static Bool _ringRead(
 		}
 
 		//Bytes inside the window are served first: the stored error, or the end of production,
-		//is reported only to a read that needs bytes production never produced.
+		// is reported only to a read that needs bytes production never produced.
 
 		const U64 avail = U64_min(length - done, ring->haveEnd - (offset + done));
 
