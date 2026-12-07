@@ -49,6 +49,7 @@ void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
@@ -116,8 +117,12 @@ void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 
 //A buffer whose upload source is a stream rather than a host buffer.
