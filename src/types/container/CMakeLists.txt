@@ -53,7 +53,6 @@ if("${simd}" STREQUAL "sse")
 			PROPERTIES
 				COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512bw;-mvaes;-mvpclmulqdq;-mavx512vl"
 		)
-		set_source_files_properties(simd/sse/buffer_sha512_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2")
 	endif()
 endif()
 

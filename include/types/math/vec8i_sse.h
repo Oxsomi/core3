@@ -22,25 +22,16 @@
 
 #pragma once
 #include "types/math/vec4.h"
+#include "types/base/mathi.h"
 #include <immintrin.h>
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
-//Even though there's no real fallback for this with either NEON or NONE, they're still abstracted just in case.
+//The x64 I32x8 is one AVX2 register (AVX2 is the x64 baseline); vec8i_fallback.h has the same ops on two I32x4.
 
 typedef __m256i I32x8;
-
-//Marks a wrapper that needs AVX2: a source built for it inlines the wrapper, a baseline source can still call it after
-// checking ECPUFeatures_Vec8i.
-//MSVC takes the intrinsics anywhere and forces the inline instead.
-
-#if _COMPILER == COMPILER_MSVC
-	#define I32X8_AVX2 __forceinline
-#else
-	#define I32X8_AVX2 __attribute__((target("avx2"))) inline
-#endif
 
 static inline I32x8 I32x8_zero() { return _mm256_setzero_si256(); }
 static inline I32x8 I32x8_load(const void *addr) { return _mm256_loadu_si256((const I32x8*)addr); }
@@ -48,16 +39,16 @@ static inline void I32x8_store(void *addr, I32x8 v) { _mm256_storeu_si256((I32x8
 static inline I32x8 I32x8_create4_4(I32x4 a, I32x4 b) { return _mm256_inserti128_si256(_mm256_castsi128_si256(a), b, 1); }
 static inline I32x8 I32x8_xx4(I32x4 a) { return I32x8_create4_4(a, a); }
 
-I32X8_AVX2 static I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
-I32X8_AVX2 static I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
+__forceinline__ static I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
+__forceinline__ static I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
 
 //U64 lanes. A shift count of 64 or more gives zero, as the instruction does; a constant count folds to the immediate.
 
-I32X8_AVX2 static I32x8 I32x8_addI64x4(I32x8 a, I32x8 b) { return _mm256_add_epi64(a, b); }
-I32X8_AVX2 static I32x8 I32x8_lsh64(I32x8 a, U8 bits) { return _mm256_slli_epi64(a, bits); }
-I32X8_AVX2 static I32x8 I32x8_rsh64(I32x8 a, U8 bits) { return _mm256_srli_epi64(a, bits); }
+__forceinline__ static I32x8 I32x8_addI64x4(I32x8 a, I32x8 b) { return _mm256_add_epi64(a, b); }
+__forceinline__ static I32x8 I32x8_lsh64(I32x8 a, U8 bits) { return _mm256_slli_epi64(a, bits); }
+__forceinline__ static I32x8 I32x8_rsh64(I32x8 a, U8 bits) { return _mm256_srli_epi64(a, bits); }
 
-I32X8_AVX2 static I32x8 I32x8_swapEndianness64x4(I32x8 v) {
+__forceinline__ static I32x8 I32x8_swapEndianness64x4(I32x8 v) {
 	return _mm256_shuffle_epi8(v, _mm256_set_epi8(
 		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7,
 		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
@@ -67,7 +58,7 @@ I32X8_AVX2 static I32x8 I32x8_swapEndianness64x4(I32x8 v) {
 //The eight elements of b followed by the eight of a, shifted down by v elements (I32x4_combineRightShift on all 256
 // bits); v over 7 gives zero. Elements cross the 128-bit halves through one permute.
 
-I32X8_AVX2 static I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
+__forceinline__ static I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
 
 	const I32x8 mid = _mm256_permute2x128_si256(b, a, 0x21);
 
@@ -82,6 +73,20 @@ I32X8_AVX2 static I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
 		case 7:        return _mm256_alignr_epi8(a, mid, 12);
 		default:       return _mm256_setzero_si256();
 	}
+}
+
+//Rotate each U64 lane right (>>>); a whole number of bytes is one byte shuffle.
+
+__forceinline__ static I32x8 I32x8_ror64(I32x8 a, U8 bits) {
+
+	bits &= 63;
+
+	if (!(bits & 7)) {
+		const U64 lo = U64_ror(0x0706050403020100, bits), hi = lo + 0x0808080808080808;
+		return _mm256_shuffle_epi8(a, _mm256_set_epi64x((I64) hi, (I64) lo, (I64) hi, (I64) lo));
+	}
+
+	return I32x8_or(I32x8_rsh64(a, bits), I32x8_lsh64(a, 64 - bits));
 }
 
 static inline I32x8 I32x8_lshElements(I32x8 a, U8 elementCount) {
@@ -111,6 +116,8 @@ static inline I32x4 I32x8_getI32x4(I32x8 v, U8 i) {
 	}
 }
 
+//VAES and VPCLMULQDQ instructions, beyond AVX2: only a source built for them calls these.
+
 static inline I32x8 I32x8_aesEnc(I32x8 a, I32x8 b) { return _mm256_aesenc_epi128(a, b); }
 static inline I32x8 I32x8_aesEncLast(I32x8 a, I32x8 b) { return _mm256_aesenclast_epi128(a, b); }
 
@@ -132,7 +139,7 @@ static inline I32x8 I32x8_swapEndianness(I32x8 v) {
 	));
 }
 
-//Swap endianness only in the I32x4[2]
+//The same as I32x8_swapEndianness: the byte shuffle stays within each I32x4.
 static inline I32x8 I32x8_swapEndiannessI32x4(I32x8 v) {
 	return _mm256_shuffle_epi8(v, _mm256_set_epi8(
 		16, 17, 18, 19, 20, 21, 22, 23,
@@ -144,7 +151,7 @@ static inline I32x8 I32x8_swapEndiannessI32x4(I32x8 v) {
 
 //Swaps I32x4[2] into yx order, useful for hash loads.
 static inline I32x8 I32x8_yxI32x4(I32x8 v) {
-	return _mm256_shuffle_i32x4(v, v, _MM_SHUFFLE2(0, 1));
+	return _mm256_permute2x128_si256(v, v, 0x01);
 }
 
 static inline I32x8 I32x8_lsh32(I32x8 a, U8 bits) {

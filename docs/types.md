@@ -81,9 +81,9 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
 - **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, run by the
   fastest implementation this CPU and build support (`EHashImpl`, fastest first): `HW`, the Armv8.2 SHA-512
-  instructions where the CPU has them; `SWFastest`, scalar rounds with the message schedule in `I32x8` (AVX2 CPUs);
-  `SWFast`, the same with `I32x4` (SSE, NEON, wasm); `SWSlow`, portable scalar code. `Buffer_sha512Supported` lists
-  them as `EHashImplFlags`, `Buffer_sha512Impl` / `Buffer_sha384Impl` take such bits to limit the choice, and
+  instructions where the CPU has them; `SWSimd`, scalar rounds with the message schedule four words at a time in
+  `I32x8` (every SIMD build); `SWFallback`, portable scalar code. `Buffer_sha512Supported` lists them as
+  `EHashImplFlags`, `Buffer_sha512Impl` / `Buffer_sha384Impl` take such bits to limit the choice, and
   `profile sha512` times each one.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,
   bit depth and block compression of a texel, packed into one enum with a compact id beside it, which is what
@@ -91,7 +91,7 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 
 ## types/math
 
-Vectors (`F32x2`, `F32x4`, `I32x2`, `I32x4`, and wider integer ones on SSE) with one implementation per SIMD target
+Vectors (`F32x2`, `F32x4`, `I32x2`, `I32x4`, `I32x8`, and `I32x16` on SSE) with one implementation per SIMD target
 and a scalar one for targets without; matrices and quaternions; conversions between float formats
 (`flp.h`), including the cast only ones above; checked and unchecked integer casts; a small non cryptographic PRNG;
 and `pack.h`, the CPU twins of the packing functions shaders use (RGB9E5, RGB10A2, oct normals, F21 triples), kept
@@ -104,9 +104,11 @@ so its rounding follows `(x + y) + (z + w)`. Integer vector modulo follows the d
 exact multiples produce zero, including `I32_MIN` modulo -1. A zero divisor is undefined.
 `I32x4` also works on two U64 lanes: `I32x4_addI64x2`, `I32x4_lsh64` / `I32x4_rsh64`, `I32x4_rol64` / `I32x4_ror64` and
 `I32x4_swapEndianness64x2` (bytes reversed within each lane), which the SHA-512 schedule uses on every SIMD target.
-`I32x8` (`vec8i.h`) has the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`, `I32x8_swapEndianness64x4`,
-`I32x8_combineRightShift`, ...): the AVX2 register on SSE, callable after an `ECPUFeatures_Vec8i` check, and two
-`I32x4` halves on every other target.
+`I32x8` (`vec8i.h`) is one AVX2 register on x64, where AVX2 is the baseline (`vec8i_sse.h`), and two `I32x4` halves on
+every other target (`vec8i_fallback.h`), with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
+`I32x8_swapEndianness64x4`, `I32x8_combineRightShift`, ...), and element shifts, 32 bit shifts and byte swaps that stay
+within each `I32x4` half, as AVX2's do. `I32x8_aesEnc`, `I32x8_aesEncLast` and `I32x8_clmul64` are the VAES and
+VPCLMULQDQ instructions, x64 only, for a source built for them.
 
 The CPU `F32x4x4_inverse` uses F64 intermediates and reports failure for singular matrices or unrepresentable results.
 HLSL `inverseSlow` uses unchecked F32 cofactor arithmetic; its inputs, intermediate values, and inverse must be representable.

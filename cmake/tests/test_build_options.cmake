@@ -69,7 +69,10 @@ endif()
 
 if(TEST_CASE STREQUAL "x64")
 
-	if(NOT "-mavx" IN_LIST OXC3_SIMD_FLAGS OR NOT OXC3_BUILD_COMPILE_OPTIONS MATCHES "mprefer-vector-width=128")
+	if (
+		NOT "-mavx" IN_LIST OXC3_SIMD_FLAGS OR NOT "-mavx2" IN_LIST OXC3_SIMD_FLAGS OR
+		NOT OXC3_BUILD_COMPILE_OPTIONS MATCHES "mprefer-vector-width=128"
+	)
 		message(FATAL_ERROR "x64 SIMD or GCC workaround missing")
 	endif()
 

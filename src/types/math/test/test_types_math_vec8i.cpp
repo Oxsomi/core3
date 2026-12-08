@@ -19,7 +19,7 @@
 */
 
 //types/math/test/test_types_math_vec8i.cpp
-//I32x8 on U64 lanes: the AVX2 register on SSE (runs where the CPU has AVX2), two I32x4 halves elsewhere.
+//I32x8 on every target: the AVX2 register on x64, two I32x4 halves elsewhere, with the same results.
 
 #include "types/math/vec4i.hpp"
 
@@ -31,7 +31,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-static Bool Test_vec8iEquals(I32x8 v, const U64 expected[4]) {
+static Bool Test_vec8iEquals(I32x8 v, const void *expected) {
 	U64 got[4];
 	I32x8_store(got, v);
 	return Buffer_eq(Buffer_createRefConst(got, sizeof(got)), Buffer_createRefConst(expected, sizeof(got)));
@@ -41,20 +41,15 @@ extern "C" void Test_vec8i(Test *t) {
 
 	Test_setModule(t, "I32x8");
 
-	const Bool native = _SIMD != SIMD_SSE || (Platform_detectCPUFeatures() & ECPUFeatures_Vec8i);
-
-	if(!native) {
-		Test_print(t, "Skipped: this CPU has no AVX2");
-		return;
-	}
-
 	//The lanes cross the I32 halves on purpose: a lane bit set at 0 and 63, a pattern, all ones, the low half only
 
 	static const U64 lanes[4] = { 0x8000000000000001, 0x0123456789ABCDEF, 0xFFFFFFFFFFFFFFFF, 0x00000000FFFFFFFF };
 	static const U64 ones[4] = { 1, 1, 1, 1 };
+	static const U64 zeros[4] = { 0, 0, 0, 0 };
 	const I32x8 v = I32x8_load(lanes);
 
 	Test_assert(t, "I32x8_load and I32x8_store", Test_vec8iEquals(v, lanes));
+	Test_assert(t, "I32x8_zero", Test_vec8iEquals(I32x8_zero(), zeros));
 
 	//Adds carry from the low I32 into the high one and wrap at 2^64
 
@@ -63,7 +58,6 @@ extern "C" void Test_vec8i(Test *t) {
 
 	static const U64 lsh63[4] = { 0x8000000000000000, 0x8000000000000000, 0x8000000000000000, 0x8000000000000000 };
 	static const U64 rsh63[4] = { 1, 0, 1, 0 };
-	static const U64 zeros[4] = { 0, 0, 0, 0 };
 
 	Test_assert(t, "I32x8_lsh64 by 63", Test_vec8iEquals(I32x8_lsh64(v, 63), lsh63));
 	Test_assert(t, "I32x8_lsh64 by 64", Test_vec8iEquals(I32x8_lsh64(v, 64), zeros));
@@ -115,4 +109,77 @@ extern "C" void Test_vec8i(Test *t) {
 	}
 
 	Test_assert(t, "I32x8_combineRightShift", shifts);
+
+	//Bitwise ops on every element
+
+	U32 xored[8], ored[8];
+	I32x8_store(xored, I32x8_xor(a, b));
+	I32x8_store(ored, I32x8_or(a, b));
+	Bool bitwise = true;
+
+	for (U8 i = 0; i < 8; ++i)
+		bitwise &= xored[i] == (highI32[i] ^ lowI32[i]) && ored[i] == (highI32[i] | lowI32[i]);
+
+	Test_assert(t, "I32x8_xor and I32x8_or", bitwise);
+
+	//Halves: read one at a time, put together again, the low one twice, and swapped
+
+	static const U32 lowTwice[8] = { 1, 2, 3, 4, 1, 2, 3, 4 };
+	static const U32 swappedHalves[8] = { 5, 6, 7, 8, 1, 2, 3, 4 };
+
+	const I32x4 low = I32x8_getI32x4(b, 0), high = I32x8_getI32x4(b, 1);
+
+	Test_assert(
+		t, "I32x8_getI32x4", oxc::I32x4(low) == oxc::I32x4(1, 2, 3, 4) && oxc::I32x4(high) == oxc::I32x4(5, 6, 7, 8)
+	);
+
+	Test_assert(t, "I32x8_create4_4", Test_vec8iEquals(I32x8_create4_4(low, high), lowI32));
+	Test_assert(t, "I32x8_xx4", Test_vec8iEquals(I32x8_xx4(low), lowTwice));
+	Test_assert(t, "I32x8_yxI32x4", Test_vec8iEquals(I32x8_yxI32x4(b), swappedHalves));
+
+	//Element shifts by 0 to 4 stay within each half, as the AVX2 instructions do: past the half gives zero
+
+	Bool elementShifts = true;
+
+	for (U8 count = 0; count <= 4; ++count) {
+
+		U32 left[8], right[8];
+		I32x8_store(left, I32x8_lshElements(b, count));
+		I32x8_store(right, I32x8_rshElements(b, count));
+
+		for (U8 i = 0; i < 8; ++i) {
+			elementShifts &= left[i] == ((i & 3) >= count ? lowI32[i - count] : 0);
+			elementShifts &= right[i] == ((i & 3) + count < 4 ? lowI32[i + count] : 0);
+		}
+	}
+
+	Test_assert(t, "I32x8_lshElements and I32x8_rshElements", elementShifts);
+
+	//Every 32 bit shift from 0 to 32 against the scalar shifts, per element; 32 gives zero
+
+	U32 words[8];
+	I32x8_store(words, v);
+	Bool bitShifts = true;
+
+	for (U8 bits = 0; bits <= 32; ++bits) {
+
+		U32 left[8], right[8];
+		I32x8_store(left, I32x8_lsh32(v, bits));
+		I32x8_store(right, I32x8_rsh32(v, bits));
+
+		for (U8 i = 0; i < 8; ++i)
+			bitShifts &=
+				left[i] == (bits < 32 ? words[i] << bits : 0) && right[i] == (bits < 32 ? words[i] >> bits : 0);
+	}
+
+	Test_assert(t, "I32x8_lsh32 and I32x8_rsh32", bitShifts);
+
+	//Both byte swaps reverse the 16 bytes of each half
+
+	static const U32 halvesReversed[8] = {
+		0x04000000, 0x03000000, 0x02000000, 0x01000000, 0x08000000, 0x07000000, 0x06000000, 0x05000000
+	};
+
+	Test_assert(t, "I32x8_swapEndianness", Test_vec8iEquals(I32x8_swapEndianness(b), halvesReversed));
+	Test_assert(t, "I32x8_swapEndiannessI32x4", Test_vec8iEquals(I32x8_swapEndiannessI32x4(b), halvesReversed));
 }

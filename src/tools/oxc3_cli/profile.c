@@ -433,7 +433,7 @@ Bool CLI_profileSHA256(const ParsedArgs *args) {
 
 static Bool CLI_profileSHA512Impls(Buffer buf, Bool sha384, Error *e_rr) {
 
-	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWFastest", "SWFast", "SWSlow" };
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
 
 	Bool s_uccess = true;
 	const EHashImplFlags supported = Buffer_sha512Supported();
@@ -469,7 +469,6 @@ clean:
 
 Bool CLI_profileSHA512Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	(void) args;
-
 	return CLI_profileSHA512Impls(buf, false, e_rr);
 }
 
@@ -480,7 +479,6 @@ Bool CLI_profileSHA512(const ParsedArgs *args) {
 
 Bool CLI_profileSHA384Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	(void) args;
-
 	return CLI_profileSHA512Impls(buf, true, e_rr);
 }
 

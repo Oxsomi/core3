@@ -246,32 +246,30 @@ extern "C" void Test_sha512(Test *t) {
 
 	Test_assert(t, "SHA512: Digest byte order", byteOrder);
 
-	//Every implementation this CPU and build support digests the golden rows and every length up to 300 like the
-	// portable one; one assert per implementation, so a broken one fails its own row.
+	//Which implementations exist: SWFallback everywhere, SWSimd on every SIMD build (AVX2 is the x64 baseline), HW
+	// only on NEON builds whose CPU has the SHA-512 instructions.
 
 	const EHashImplFlags supported = Buffer_sha512Supported();
 
-	Test_assert(t, "SHA512: SWSlow is always supported", !!(supported & EHashImplFlags_SWSlow));
+	Test_assert(t, "SHA512: SWFallback is always supported", !!(supported & EHashImplFlags_SWFallback));
 	Test_assert(t, "SHA512: Supported reports known bits only", !(supported & ~EHashImplFlags_All));
-	Test_assert(t, "SHA512: SWFast on SIMD builds", !!(supported & EHashImplFlags_SWFast) == (_SIMD != SIMD_NONE));
-
-	const Bool hasVec8i = !!(Platform_detectCPUFeatures() & ECPUFeatures_Vec8i);
-	const Bool hasFastest = !!(supported & EHashImplFlags_SWFastest);
-	Test_assert(t, "SHA512: SWFastest on SSE builds with AVX2", hasFastest == (_SIMD == SIMD_SSE && hasVec8i));
+	Test_assert(t, "SHA512: SWSimd on SIMD builds", !!(supported & EHashImplFlags_SWSimd) == (_SIMD != SIMD_NONE));
 
 	const Bool hasSHA512 = !!(Platform_detectCPUFeatures() & ECPUFeatures_HwSHA512);
 	const Bool hasHW = !!(supported & EHashImplFlags_HW);
 	Test_assert(t, "SHA512: HW on NEON builds with SHA-512", hasHW == (_SIMD == SIMD_NEON && hasSHA512));
 
+	//Every implementation this CPU and build support digests the golden rows and every length up to 300 like
+	// SWFallback; one assert per implementation, so a broken one fails its own row.
+
 	static const C8 *const implRows[EHashImpl_Count] = {
-		"SHA512: HW matches", "SHA512: SWFastest matches", "SHA512: SWFast matches", "SHA512: SWSlow matches"
+		"SHA512: HW matches", "SHA512: SWSimd matches", "SHA512: SWFallback matches"
 	};
 
 	static const C8 *const implSkipped[EHashImpl_Count] = {
 		"HW: skipped, this CPU or build has none",
-		"SWFastest: skipped, this CPU or build has none",
-		"SWFast: skipped, this build has none",
-		"SWSlow: skipped"
+		"SWSimd: skipped, this build has none",
+		"SWFallback: skipped"
 	};
 
 	for(U8 i = 0; i < EHashImpl_Count; ++i) {
@@ -300,7 +298,7 @@ extern "C" void Test_sha512(Test *t) {
 
 			U64 got[8], want[8];
 			match &= Buffer_sha512Impl(Buffer_createRefConst(bigPattern, len), only, got, NULL);
-			match &= Buffer_sha512Impl(Buffer_createRefConst(bigPattern, len), EHashImplFlags_SWSlow, want, NULL);
+			match &= Buffer_sha512Impl(Buffer_createRefConst(bigPattern, len), EHashImplFlags_SWFallback, want, NULL);
 
 			match &= Buffer_eq(
 				Buffer_createRefConst(got, 64),
@@ -316,8 +314,8 @@ extern "C" void Test_sha512(Test *t) {
 	const c::Buffer abc = CharString_bufferConst(inputs[1]);
 	U64 mixed[8];
 
-	const EHashImplFlags hwOrSlow = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWSlow);
-	const Bool mixedRuns = Buffer_sha512Impl(abc, hwOrSlow, mixed, NULL);
+	const EHashImplFlags hwOrFallback = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFallback);
+	const Bool mixedRuns = Buffer_sha512Impl(abc, hwOrFallback, mixed, NULL);
 	Test_assert(t, "SHA512: Mixed allowed set runs", mixedRuns && Buffer_eq(
 		Buffer_createRefConst(mixed, 64),
 		Buffer_createRefConst(resultHashes[1], 64)

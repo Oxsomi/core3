@@ -85,12 +85,6 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	Buffer_sha256Simd(buf, output);
 }
 
-static I8 sha512CPUImpls = -1;        //Cached after first use, as hasSHA256 above
-
 EHashImplFlags Buffer_sha512CPUImpls() {
-
-	if(sha512CPUImpls < 0)
-		sha512CPUImpls = (I8) ((Platform_detectCPUFeatures() & ECPUFeatures_Vec8i) ? EHashImplFlags_SWFastest : 0);
-
-	return (EHashImplFlags) sha512CPUImpls;
+	return EHashImplFlags_None;
 }

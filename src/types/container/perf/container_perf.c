@@ -416,7 +416,7 @@ static const U64 sha512Sizes[] = { 64, 1024, 65536, 16777216 };
 
 Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
 
-	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWFastest", "SWFast", "SWSlow" };
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
 
 	Bool s_uccess = true;
 

@@ -30,10 +30,10 @@ Bool Platform_checkCPUSupport() {
 	if(!*(const U8*) &v)        //Little endian only
 		return false;
 
-	//This has to cover everything X64_SIMD_FLAGS in CMakeLists.txt compiles for, because the compiler emits those
-	// instructions anywhere it likes and a missing one faults at an arbitrary point in an arbitrary file.
+	//This has to cover everything X64_SIMD_FLAGS in cmake/build_options.cmake compiles for, because the compiler emits
+	// those instructions anywhere it likes and a missing one faults at an arbitrary point in an arbitrary file.
 	//Leaf 1 EDX gives SSE and SSE2, leaf 1 ECX the rest of the SSE family plus AES, PCLMULQDQ, FMA, AVX and F16C,
-	// and leaf 7 EBX the BMI pair.
+	// and leaf 7 EBX AVX2 and the BMI pair.
 	//-msha is deliberately absent: its only use is runtime gated in sse_buffer_hash.c, so requiring SHA-NI here
 	// would reject every pre-Ice-Lake desktop for a path they never take.
 	//https://gist.github.com/hi2p-perim/7855506
@@ -56,7 +56,7 @@ Bool Platform_checkCPUSupport() {
 	U32 cpuInfo1[4] = { 0 };
 	Platform_getCPUId(7, cpuInfo1);
 
-	U32 mask1_1 = (1 << 3) | (1 << 8);                //BMI1, BMI2
+	U32 mask1_1 = (1 << 3) | (1 << 5) | (1 << 8);        //BMI1, AVX2, BMI2
 
 	Bool ok = (cpuInfo[3] & mask3) == mask3 && (cpuInfo[2] & mask2) == mask2 && (cpuInfo1[1] & mask1_1) == mask1_1;
 

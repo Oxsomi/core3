@@ -183,24 +183,23 @@ MD5Hash Buffer_md5(const Buffer buf);
 void Buffer_sha256(const Buffer buf, U32 output[8]);
 void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
 
-//Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWSlow always) and runs the
-// fastest of them, unless the caller limits the choice with these bits.
+//Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWFallback always) and runs
+// the fastest of them, unless the caller limits the choice with these bits.
+//SIMD builds have SWSimd and SWFallback, arm64 also HW where the CPU has the instructions; others only SWFallback.
 
 typedef enum EHashImpl {
 	EHashImpl_HW,                  //The CPU's hash instructions
-	EHashImpl_SWFastest,           //Wide vector (I32x8) code around scalar rounds
-	EHashImpl_SWFast,              //Vector (I32x4) code around scalar rounds
-	EHashImpl_SWSlow,              //Portable scalar code
+	EHashImpl_SWSimd,              //Vector code (I32x8) beside the scalar rounds
+	EHashImpl_SWFallback,          //Portable scalar code
 	EHashImpl_Count
 } EHashImpl;
 
 typedef enum EHashImplFlags {
-	EHashImplFlags_None      = 0,
-	EHashImplFlags_HW        = 1 << EHashImpl_HW,
-	EHashImplFlags_SWFastest = 1 << EHashImpl_SWFastest,
-	EHashImplFlags_SWFast    = 1 << EHashImpl_SWFast,
-	EHashImplFlags_SWSlow    = 1 << EHashImpl_SWSlow,
-	EHashImplFlags_All       = (1 << EHashImpl_Count) - 1
+	EHashImplFlags_None       = 0,
+	EHashImplFlags_HW         = 1 << EHashImpl_HW,
+	EHashImplFlags_SWSimd     = 1 << EHashImpl_SWSimd,
+	EHashImplFlags_SWFallback = 1 << EHashImpl_SWFallback,
+	EHashImplFlags_All        = (1 << EHashImpl_Count) - 1
 } EHashImplFlags;
 
 //SHA512/SHA384 (FIPS 180-4) as big endian words: output[0] is H0; a caller that wants bytes stores them big endian
