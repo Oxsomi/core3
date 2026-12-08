@@ -46,6 +46,12 @@ Bool Inflate_inflate(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writte
 // the trailer is rejected, junk after the trailer is tolerated as unused data, matching zlib.
 Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, Error *e_rr);
 
+//Same as Inflate_zlib, but on success also reports through *consumedOut how many source bytes the
+// zlib stream actually used: the 2-byte header, the DEFLATE stream rounded up to a byte boundary and
+// the 4-byte trailer. consumedOut may be NULL. A caller that carries the stream inside a larger
+// buffer (a PNG IDAT chunk, say) compares this against the buffer length to spot unconsumed bytes.
+Bool Inflate_zlibConsumed(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, U64 *consumedOut, Error *e_rr);
+
 #ifdef __cplusplus
 	}
 #endif

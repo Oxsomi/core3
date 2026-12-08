@@ -39,6 +39,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | OBJ | ✅ | ✅ | – | The flat mesh form (`types/mesh`) both ways. See the note below on what it carries |
 | PLY | ✅ | ✅ | – | ASCII and binary, little and big endian, read and written. Same flat mesh form as OBJ. `Ply_readParallel` splits a fixed stride binary body across a `JobQueue`; ~4x on Lucy (28M triangles) on a 24 thread desktop, bytes identical to `Ply_read` |
 | Inflate | ✅ | – | – | DEFLATE/zlib (RFC 1951/1950) read: stored, fixed and dynamic blocks, table-driven Huffman, whole-copy bound checks; Adler-32 trailer via `Buffer_adler32`. See [formats.md](docs/formats.md) |
+| PNG | ✅ | – | – | RFC 2083 / ISO/IEC 15948 read: depths 1/2/4/8/16, gray/truecolor/indexed/gray-alpha/rgba, all five filters, Adam7, tRNS; gAMA/pHYs parsed into `PngInfo`. See [formats.md](docs/formats.md) |
 
 **Known issue, both mesh readers:** a read fills one fixed flat form, which carries a position, one packed
 normal, one uv pair and the indices. Every other per-vertex property a file declares is parsed, so the widths

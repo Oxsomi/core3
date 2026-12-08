@@ -29,6 +29,7 @@
 // allows it. The checksum is Buffer_adler32, which picks its own SIMD shape.
 
 #include "inflate_internal.h"
+#include "formats/inflate/inflate.h"
 #include "types/base/error.h"
 
 //Bit 15 of a primary entry marks "not a short code": the slot then holds a second-level
@@ -698,6 +699,11 @@ Bool Inflate_inflate(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writte
 
 Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, Error *e_rr) {
 
+	return Inflate_zlibConsumed(src, srcLen, dst, dstCap, writtenOut, NULL, e_rr);
+}
+
+Bool Inflate_zlibConsumed(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, U64 *consumedOut, Error *e_rr) {
+
 	Bool s_uccess = true;
 
 	//Declared before the first retError: every retError jumps to `clean`, which reads it.
@@ -713,6 +719,9 @@ Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOu
 		retError(clean, Error_nullPointer(4, "Inflate_zlib()::writtenOut is required"));
 
 	*writtenOut = 0;
+
+	if(consumedOut)
+		*consumedOut = 0;
 
 	if(srcLen < 6)
 		retError(clean, Error_invalidParameter(0, 1, "Inflate_zlib()::stream shorter than header plus checksum"));
@@ -757,6 +766,11 @@ Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOu
 		retError(clean, Error_invalidParameter(0, 6, "Inflate_zlib()::Adler-32 mismatch"));
 
 	*writtenOut = written;
+
+	//The stream ends at trailerPos + 4; anything after that in src is unused data. A caller that
+	// carried the stream in a larger buffer compares this against its length to spot the leftovers.
+	if(consumedOut)
+		*consumedOut = trailerPos + 4;
 
 	return true;
 
