@@ -39,8 +39,10 @@ using namespace oxc::c;
 //--- Row sizes and expected counts ------
 
 enum { kThreadPushers = 4 };                        //enum, not const: it sizes the threads[] arrays
+#if OXC3_TEST_JOBQUEUE_THREADS > 1
 static const U64 kPushesPerThread = 25;             //Each pusher pushes 25 jobs: 4 x 25 = 100
 static const U64 kThreadedTotal = 100;
+#endif
 static const U8 kMixedDestructorOrder[] = { 0, 2 }; //The destructor ids of the mixed row, in push order
 
 //--- Destructor payloads & callbacks ------------------------------------------
@@ -242,7 +244,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 	{
 		JobQueue q = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[8];
 
@@ -266,7 +268,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 	{
 		JobQueue q = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[8];
 
@@ -285,7 +287,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 	{
 		JobQueue q = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[4];
 
@@ -329,7 +331,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 	{
 		JobQueue q = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData job = { .tally = &tally, .ran = &ran };
 		Error err = Error_none();
@@ -431,7 +433,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 	{
 		JobQueue q = { };
 		JobGroup group = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData job = { .tally = &tally, .ran = &ran };
 
@@ -533,7 +535,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 	{
 		JobQueue q = { };
-		DestructorTally tally = { 0 };
+		DestructorTally tally{};
 		AtomicI64 ran = { 0 };
 		DestructorJobData job = { .tally = &tally, .ran = &ran };
 		const Allocator failAlloc = { .alloc = jobFailAlloc, .free = jobNoFree };
