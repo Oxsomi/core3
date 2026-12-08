@@ -70,8 +70,8 @@ caller sizes and owns the output buffer.
   10..15-bit codes; one table build per dynamic block, the fixed tables once per stream. Matches at
   distance >= 8 copy eight bytes at a time, the whole copy bound-checked once.
 - **Checksums**: Adler-32 is verified against the trailer; the check covers the whole output,
-  matching zlib's own behaviour. It runs through `Buffer_adler32` (SSE2/SSSE3 on x64, NEON on
-  arm64, the scalar `Buffer_adler32Fallback` elsewhere).
+  matching zlib's own behaviour. It runs through `Buffer_adler32`, on `I32x4` on SIMD builds and
+  portable scalar code elsewhere.
 
 ## PNG
 
@@ -91,8 +91,8 @@ the caller.
   fields, the legal depth/color-type combinations of the spec, exact tRNS lengths (2 bytes for gray,
   6 for truecolor) with a second tRNS refused, PLTE no longer than 2^bitDepth entries, the inflate
   output size against the expected filtered size, and the zlib stream must use every IDAT byte
-  (`Inflate_zlibConsumed`), so data after it is refused. At decode time a palette index at or past the PLTE entry count is
-  refused. Unknown critical chunks are an error; unknown ancillary chunks are skipped.
+  (`Inflate_zlibConsumed`), so data after it is refused. At decode time a palette index at or past
+  the PLTE entry count is refused. Unknown critical chunks are an error; unknown ancillary chunks are skipped.
 - **Limits**: the filtered image may never exceed 1032 times the total IDAT bytes, since DEFLATE
   expands at most about 1032:1; a tiny hostile file cannot make the decoder request gigabytes of
   pixel and intermediate buffers up front. Larger declarations are refused before any large

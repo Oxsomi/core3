@@ -95,6 +95,27 @@ void Test_vec4i(Test *test) {
 	Test_assert(test, "I32x4_sign",  !I32x4_neq4(I32x4_sign(I32x4_create4(-3, 4, 0, 1)),  I32x4_create4(-1, 1, 0, 1)));
 	Test_assert(test, "I32x4_pow2",  I32x4_eq4(I32x4_pow2(I32x4_create4(2, -3, 4, -5)),  I32x4_create4(4, 9, 16, 25)));
 
+	//Unsigned byte sums and dots: distinct bytes check which lane each byte lands in; all 0xFF bytes give the largest
+	// results, past a byte for the sums and past an I16 for the dots (by weights of 64).
+
+	const I32x4 bytes = I32x4_create4(0x03020100, 0x07060504, 0x0B0A0908, 0x0F0E0D0C);
+	const I32x4 ffs = I32x4_xxxx4(-1);
+
+	Test_assert(test, "I32x4_sumU8x8AsU64x2", I32x4_eq4(I32x4_sumU8x8AsU64x2(bytes), I32x4_createFromU64x2(28, 92)));
+
+	Test_assert(test, "I32x4_sumU8x8AsU64x2 0xFF", I32x4_eq4(
+		I32x4_sumU8x8AsU64x2(ffs), I32x4_createFromU64x2(2040, 2040)
+	));
+
+	Test_assert(test, "I32x4_dotU8x4AsU32x4", I32x4_eq4(
+		I32x4_dotU8x4AsU32x4(bytes, I32x4_create4(0x0D0E0F10, 0x090A0B0C, 0x05060708, 0x01020304)),
+		I32x4_create4(82, 226, 242, 130)
+	));
+
+	Test_assert(test, "I32x4_dotU8x4AsU32x4 0xFF by 64", I32x4_eq4(
+		I32x4_dotU8x4AsU32x4(ffs, I32x4_xxxx4(0x40404040)), I32x4_xxxx4(65280)
+	));
+
 	//min/max/clamp
 
 	a = I32x4_create4(-2, 5, 2, 10);
