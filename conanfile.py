@@ -516,7 +516,7 @@ class oxc3(ConanFile):
 
 		self.cpp_info.libs += [
 			"OxC3_formats_oiSP", "OxC3_formats_oiSH", "OxC3_formats_oiSB", "OxC3_formats_oiPL", "OxC3_formats_oiSR",
-			"OxC3_formats_decode", "OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds",
+			"OxC3_formats_tags", "OxC3_formats_decode", "OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds",
 			"OxC3_formats_oiCA", "OxC3_formats_oiDL",
 			"OxC3_formats_oiXX", "OxC3_formats_json", "OxC3_types_container", "OxC3_types_math", "OxC3_types_base"
 		]

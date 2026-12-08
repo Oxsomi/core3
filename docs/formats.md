@@ -57,6 +57,43 @@ those parse one format both ways, this one chooses between implementations of ma
 WAV is the only backend so far. MP3, FLAC, PNG, JPEG, MP4 and Matroska are only probed today: the probe already
 recognizes them, but opening a recognized format without a backend fails with a clear error.
 
+## Tags
+
+`formats/tags` reads the metadata tags of the media formats: the common text fields, track and disc numbers,
+and embedded cover art. It reads only; writing tags is a rewrite in place rather than a parse and is not covered.
+
+- **Entry points** (`formats/tags/tags.h`): `Tags_read` reads the tags of a stream region, probing the format
+  when it is not known; `Tags_readMp3` and `Tags_readFlac` skip the probe. A region with no tag at all is a
+  success with an empty `Tags`, so "untagged" is not an error callers have to handle. Fields the format cannot
+  carry stay NULL or 0, and the ID3v1 genre table is exposed for pickers (`Tags_id3v1Genre`).
+- **MP3**: an ID3v2.3 or ID3v2.4 tag at the start, then ID3v1 at the region end filling only the fields ID3v2
+  left unset. ID3v2.2 is refused rather than guessed at. A tag that is present but corrupt (version, sizes past
+  the region, truncation) fails, while a single malformed frame is skipped so the rest of the tag survives. A
+  v2.4 frame whose synchsafe size has the top bit set ends the frame walk there, keeping the fields read so far.
+  The four ID3 text encodings (Latin-1, UTF-16 with either BOM, UTF-16BE, UTF-8) all decode to UTF-8; a
+  multi-valued v2.4 field yields its first value. When the 128 ID3v1 trailer bytes overlap an ID3v2 tag, the
+  trailer is skipped as corrupt: the ID3v2 result stands alone.
+- **FLAC**: the metadata blocks after the `fLaC` magic. `VORBIS_COMMENT` fields map onto the same fields (keys
+  case-insensitive, the first entry for a key wins), `PICTURE` blocks fill the picture array, and
+  `FlacStreamInfo` optionally reports what `STREAMINFO` says. Other blocks are skipped. A leading ID3v2 tag is
+  skipped and the FLAC stream after it is read; its ID3 frames are not merged into the result. `FlacStreamInfo`
+  is written only on success: a failed read zeroes it.
+- **Text rule**: one rule for all four ID3 encodings and for every text frame, comment and APIC description: the
+  same characters are kept whatever the encoding byte says. Kept: printable ASCII plus tab, LF and CR; 0x80-0xFF
+  as the Latin-1 code points they name; and every valid Unicode code point above that. Refused, and the frame
+  skipped while the read continues: a control character in text, an unpaired surrogate, an odd length in UTF-16,
+  invalid UTF-8, and an unknown encoding byte (4 and above). A NUL ends an ID3 text field structurally; a NUL
+  inside a Vorbis comment value or FLAC picture description is invalid and refuses that comment or picture. Only
+  an allocation failure fails the read.
+- **Caps**: 16 MiB per ID3v2 frame or FLAC block, 32 MiB per ID3v2 tag, and `TAGS_MAX_PICTURES` (64) pictures
+  per tag. Past a cap: a frame over 16 MiB inside a walkable tag is skipped like a refused frame; a tag over
+  32 MiB fails the read; a tag carrying more pictures than the cap keeps the first 64 and the walk goes on.
+  A FLAC block length is 24 bits wide, so it cannot pass the block cap.
+- **Lifetime**: every string and picture the reader returns was allocated with the caller's allocator and is
+  tracked inside the `Tags` struct; `Tags_clear` releases all of it, and a `Tags` that was read may only be
+  passed to `Tags_clear`. An absent field is NULL; an absent description inside a present picture is `""`,
+  which is static.
+
 ## OxC3's own formats
 
 All of them are [oiXX](file/oiXX.md) formats and share its header conventions: a magic number, a version, sized
