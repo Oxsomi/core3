@@ -26,6 +26,11 @@
 
 #include <stdalign.h>
 
+//C99 'restrict' is not a keyword in C++; map it to __restrict so this header parses as C++.
+#if defined(__cplusplus)
+#define restrict __restrict
+#endif
+
 #ifdef __cplusplus
 	extern "C" {
 #endif
@@ -104,6 +109,13 @@ typedef enum EBufferEncryptionFlags {
 
 } EBufferEncryptionFlags;
 
+//At file scope; gnu++ rejects a named struct nested in the anonymous union below.
+struct NonConstEncrypt {
+	U32 *restrict key;                 //& GenerateKey: Secret key; used to en/decrypt (AES256: U32[8], AES128: U32[4]).
+	I32x4 *restrict tag;               //Tag is always generated if encryption type supports it (non zero).
+	I32x4 *restrict iv;                //!(& StopCreateIv): Iv should be random 12 bytes. Generated unless flag is set.
+};
+
 typedef struct BufferEncrypt {
 
 	//"Plaintext"/"Cyphertext" aka data to encrypt/decrypt (does so in place).
@@ -131,11 +143,7 @@ typedef struct BufferEncrypt {
 
 		//For Buffer_encryptAdvanced can be accessed only if the Generate flag is true.
 		//Tag is always generated.
-		struct NonConstEncrypt {
-			U32 *restrict key;                 //& GenerateKey: Secret key; used to en/decrypt (AES256: U32[8], AES128: U32[4]).
-			I32x4 *restrict tag;               //Tag is always generated if encryption type supports it (non zero).
-			I32x4 *restrict iv;                //!(& StopCreateIv): Iv should be random 12 bytes. Generated unless flag is set.
-		} nonConstEncrypt;
+		struct NonConstEncrypt nonConstEncrypt;
 	};
 
 } BufferEncrypt;
@@ -254,3 +262,5 @@ Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U6
 #ifdef __cplusplus
 	}
 #endif
+
+#undef restrict
