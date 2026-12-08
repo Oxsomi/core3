@@ -372,35 +372,3 @@ U64 Buffer_fnv1a64(const Buffer buf, U64 hash) {
 
 	return hash;
 }
-
-//Adler-32 (the zlib RFC 1950 trailer checksum); the software path the SIMD backends are checked against
-
-U32 Buffer_adler32Fallback(const Buffer buf) {
-
-	const U8 *data = buf.ptr;
-	U64 len = Buffer_length(buf);
-
-	//NMAX: the largest count that keeps the U32 accumulators a0 and a1 below an overflow (zlib's 5552).
-	const U64 NMAX = 5552;
-
-	U32 a0 = 1, a1 = 0;
-
-	while(len > 0) {
-
-		U64 chunk = len < NMAX ? len : NMAX;
-
-		len -= chunk;
-
-		for(U64 i = 0; i < chunk; ++i) {
-			a0 += data[i];
-			a1 += a0;
-		}
-
-		data += chunk;
-
-		a0 %= 65521;
-		a1 %= 65521;
-	}
-
-	return (a1 << 16) | a0;
-}

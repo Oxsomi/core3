@@ -77,6 +77,9 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
+- **Adler-32** (`Buffer_adler32`): the zlib checksum, run by the fastest implementation this build supports
+  (`EHashImpl`): `SWFast` on `I32x4` (SSE, NEON, wasm) and the portable `SWSlow`. `Buffer_adler32Supported` lists them
+  as `EHashImplFlags`, and `Buffer_adler32Impl` takes such bits to limit the choice.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,
@@ -91,6 +94,9 @@ and a scalar one for targets without; matrices and quaternions; conversions betw
 and `pack.h`, the CPU twins of the packing functions shaders use (RGB9E5, RGB10A2, oct normals, F21 triples), kept
 bit identical to `@pack.hlsli` so data packed on either side reads back the same on the other. `tonemap.h` holds the
 display transforms (Reinhard, ACES, AgX, PBR Neutral) and the sRGB transfer function, with twins in `@tonemap.hlsli`.
+
+`I32x4_sumU8x8AsU64x2` sums the eight unsigned bytes of each U64 lane. `I32x4_dotU8x4AsU32x4` multiplies the four
+unsigned bytes of each U32 lane by those of a second vector, whose bytes are at most 64, and sums the products.
 
 `F32x4_saturate` clamps lanes to [0, 1], mapping NaN and negative zero to positive zero.
 The RGB8 and sRGB8 packers use it before conversion. `F32x4_dot4` sums adjacent pairs on every backend,

@@ -70,5 +70,5 @@ caller sizes and owns the output buffer.
   10..15-bit codes; one table build per dynamic block, the fixed tables once per stream. Matches at
   distance >= 8 copy eight bytes at a time, the whole copy bound-checked once.
 - **Checksums**: Adler-32 is verified against the trailer; the check covers the whole output,
-  matching zlib's own behaviour. It runs through `Buffer_adler32` (SSE2/SSSE3 on x64, NEON on
-  arm64, the scalar `Buffer_adler32Fallback` elsewhere).
+  matching zlib's own behaviour. It runs through `Buffer_adler32`, on `I32x4` on SIMD builds and
+  portable scalar code elsewhere.
