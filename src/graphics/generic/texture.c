@@ -401,7 +401,7 @@ U32 TextureRef_getCurrWriteHandle(TextureRef *tex, U32 subResource) {
 	return TextureRef_getCurrImage(tex, subResource).writeHandle;
 }
 
-Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device; }
+Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device != NULL; }
 Bool TextureRef_isDepthStencil(TextureRef *tex) {
 	return tex && tex->refPtrType->typeId == (TypeId) EGraphicsTypeId_DepthStencil;
 }
