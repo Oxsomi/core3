@@ -202,11 +202,14 @@ static void Buffer_sha512BlocksSWSlow(U64 state[8], const U8 *blocks, U64 blockC
 
 	//The rounds stay scalar (each needs the one before); the schedule runs in I32x4 beside them. Clearing W + K at
 	// the end also passes its address out, which keeps the ring in memory where the rounds read it with their add.
+	//The state is copied word by word: MSVC keeps an array passed to Buffer_memcpy in memory, storing it every round.
 
 	static void Buffer_sha512BlocksSWFast(U64 state[8], const U8 *blocks, U64 blockCount) {
 
 		U64 s[8], wk[16];
-		Buffer_memcpy(Buffer_createRef(s, sizeof(s)), Buffer_createRefConst(state, sizeof(s)));
+
+		for(U8 j = 0; j < 8; ++j)
+			s[j] = state[j];
 
 		U64 ab[2] = { 0, s[1] ^ s[2] };
 

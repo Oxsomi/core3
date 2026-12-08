@@ -35,15 +35,14 @@ extern const U64 SHA512_K[80];
 
 typedef void (*Buffer_sha512BlockFn)(U64 state[8], const U8 *blocks, U64 blockCount);
 
-//Implementations that need a CPU check: the I32x8 schedule (AVX2, simd/sse) and the Arm SHA-512 instructions, which build
-// where the compiler takes the kernel's per-file target (container CMakeLists).
+//Implementations that need a CPU check: the I32x8 schedule (AVX2) and the Arm SHA-512 instructions.
 
 #if _SIMD == SIMD_SSE
 	#define HAS_SHA512_SWFASTEST
 	void Buffer_sha512BlocksSWFastest(U64 state[8], const U8 *blocks, U64 blockCount);
 #endif
 
-#if _SIMD == SIMD_NEON && _COMPILER != COMPILER_MSVC
+#if _SIMD == SIMD_NEON
 	#define HAS_SHA512_HW
 	void Buffer_sha512BlocksHW(U64 state[8], const U8 *blocks, U64 blockCount);
 #endif

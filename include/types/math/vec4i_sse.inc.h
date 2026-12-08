@@ -135,8 +135,8 @@ I32x4 I32x4_rsh32(I32x4 a, U8 bits);
 
 //A count of 64 or more gives zero, as the instruction does; a constant count folds to the immediate form.
 
-static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return _mm_sll_epi64(a, _mm_cvtsi32_si128(bits)); }
-static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return _mm_srl_epi64(a, _mm_cvtsi32_si128(bits)); }
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return _mm_slli_epi64(a, bits); }
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return _mm_srli_epi64(a, bits); }
 
 //SHA256 helper functions
 

@@ -64,7 +64,9 @@ __forceinline__ static void I32x8_sha512Rounds4(U64 s[8], U64 ab[2], U8 r, U64 w
 void Buffer_sha512BlocksSWFastest(U64 state[8], const U8 *blocks, U64 blockCount) {
 
 	U64 s[8], wk[16];
-	Buffer_memcpy(Buffer_createRef(s, sizeof(s)), Buffer_createRefConst(state, sizeof(s)));
+
+	for(U8 j = 0; j < 8; ++j)
+		s[j] = state[j];
 
 	U64 ab[2] = { 0, s[1] ^ s[2] };
 

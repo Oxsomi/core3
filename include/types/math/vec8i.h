@@ -33,7 +33,7 @@
 		extern "C" {
 	#endif
 
-	#define I32X8_AVX2
+	#define I32X8_AVX2 inline
 
 	typedef struct I32x8 {
 		I32x4 v[2];
@@ -122,7 +122,7 @@
 
 //Rotate each U64 lane right (>>>) or left (<<<); a whole number of bytes is one byte shuffle where the target has one.
 
-I32X8_AVX2 static inline I32x8 I32x8_ror64(I32x8 a, U8 bits) {
+I32X8_AVX2 static I32x8 I32x8_ror64(I32x8 a, U8 bits) {
 
 	bits &= 63;
 
@@ -138,7 +138,7 @@ I32X8_AVX2 static inline I32x8 I32x8_ror64(I32x8 a, U8 bits) {
 	return I32x8_or(I32x8_rsh64(a, bits), I32x8_lsh64(a, 64 - bits));
 }
 
-I32X8_AVX2 static inline I32x8 I32x8_rol64(I32x8 a, U8 bits) { return I32x8_ror64(a, (64 - (bits & 63)) & 63); }
+I32X8_AVX2 static I32x8 I32x8_rol64(I32x8 a, U8 bits) { return I32x8_ror64(a, (64 - (bits & 63)) & 63); }
 
 #ifdef __cplusplus
 	}

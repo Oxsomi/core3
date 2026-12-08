@@ -183,7 +183,7 @@ static inline I32x4 I32x4_rshElements(I32x4 a, U8 elements) {
 static inline I32x4 I32x4_lsh32(I32x4 a, U8 bits) { NONE_OP4I((I32) (bits >= 32 ? 0 : (U32) a.v[i] << bits)); }
 static inline I32x4 I32x4_rsh32(I32x4 a, U8 bits) { NONE_OP4I((I32) (bits >= 32 ? 0 : (U32) a.v[i] >> bits)); }
 
-static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 
 	if (!bits)
 		return a;
@@ -199,7 +199,7 @@ static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 	return res.v;
 }
 
-static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
 
 	if (!bits)
 		return a;

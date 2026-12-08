@@ -25,7 +25,7 @@
 
 #ifdef HAS_SHA512_HW
 
-	#ifndef __ARM_FEATURE_SHA512
+	#if !defined(__ARM_FEATURE_SHA512) && _COMPILER != COMPILER_MSVC
 		#error The container CMakeLists builds this file with the SHA-512 instructions (-march=armv8.2-a+sha3)
 	#endif
 

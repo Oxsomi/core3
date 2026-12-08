@@ -58,6 +58,7 @@ if("${simd}" STREQUAL "sse")
 endif()
 
 # The SHA-512 instructions are optional on arm64; only their kernel is built for them (buffer_sha512_internal.h).
+# MSVC needs no option for them.
 
 if("${simd}" STREQUAL "neon" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 	if(isClangCl)

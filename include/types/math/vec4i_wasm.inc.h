@@ -142,8 +142,8 @@ static inline I32x4 I32x4_rshElements(I32x4 a, U8 elementCount) {
 
 static inline I32x4 I32x4_lsh32(I32x4 a, U8 bits) { return bits >= 32 ? I32x4_zero() : wasm_i32x4_shl(a, bits); }
 static inline I32x4 I32x4_rsh32(I32x4 a, U8 bits) { return bits >= 32 ? I32x4_zero() : wasm_u32x4_shr(a, bits); }
-static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_i64x2_shl(a, bits); }
-static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_u64x2_shr(a, bits); }
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_i64x2_shl(a, bits); }
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_u64x2_shr(a, bits); }
 
 //SHA256 helper functions
 

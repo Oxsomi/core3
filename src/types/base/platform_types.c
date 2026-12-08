@@ -144,6 +144,9 @@
 		#define WIN32_LEAN_AND_MEAN
 		#define NOMINMAX
 		#include <Windows.h>
+		#ifndef PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE        //SDKs before 10.0.26100; older Windows answers false
+			#define PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE 65
+		#endif
 	#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 		#include <sys/sysctl.h>
 	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
@@ -167,11 +170,7 @@
 			hasCrypto = !!IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE);
 			hasSHA    = hasCrypto;
 			hasCRC    = !!IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
-			#ifdef PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE
-				hasSHA512 = !!IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE);
-			#else
-				hasSHA512 = false;
-			#endif
+			hasSHA512 = !!IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE);
 		#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 			hasCrypto = true;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
 			hasSHA    = true;

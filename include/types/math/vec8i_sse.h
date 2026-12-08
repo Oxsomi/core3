@@ -33,12 +33,13 @@
 typedef __m256i I32x8;
 
 //Marks a wrapper that needs AVX2: a source built for it inlines the wrapper, a baseline source can still call it after
-// checking ECPUFeatures_Vec8i. MSVC takes the intrinsics without it.
+// checking ECPUFeatures_Vec8i.
+//MSVC takes the intrinsics anywhere and forces the inline instead.
 
 #if _COMPILER == COMPILER_MSVC
-	#define I32X8_AVX2
+	#define I32X8_AVX2 __forceinline
 #else
-	#define I32X8_AVX2 __attribute__((target("avx2")))
+	#define I32X8_AVX2 __attribute__((target("avx2"))) inline
 #endif
 
 static inline I32x8 I32x8_zero() { return _mm256_setzero_si256(); }
@@ -47,16 +48,16 @@ static inline void I32x8_store(void *addr, I32x8 v) { _mm256_storeu_si256((I32x8
 static inline I32x8 I32x8_create4_4(I32x4 a, I32x4 b) { return _mm256_inserti128_si256(_mm256_castsi128_si256(a), b, 1); }
 static inline I32x8 I32x8_xx4(I32x4 a) { return I32x8_create4_4(a, a); }
 
-I32X8_AVX2 static inline I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
-I32X8_AVX2 static inline I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
+I32X8_AVX2 static I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
+I32X8_AVX2 static I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
 
 //U64 lanes. A shift count of 64 or more gives zero, as the instruction does; a constant count folds to the immediate.
 
-I32X8_AVX2 static inline I32x8 I32x8_addI64x4(I32x8 a, I32x8 b) { return _mm256_add_epi64(a, b); }
-I32X8_AVX2 static inline I32x8 I32x8_lsh64(I32x8 a, U8 bits) { return _mm256_sll_epi64(a, _mm_cvtsi32_si128(bits)); }
-I32X8_AVX2 static inline I32x8 I32x8_rsh64(I32x8 a, U8 bits) { return _mm256_srl_epi64(a, _mm_cvtsi32_si128(bits)); }
+I32X8_AVX2 static I32x8 I32x8_addI64x4(I32x8 a, I32x8 b) { return _mm256_add_epi64(a, b); }
+I32X8_AVX2 static I32x8 I32x8_lsh64(I32x8 a, U8 bits) { return _mm256_slli_epi64(a, bits); }
+I32X8_AVX2 static I32x8 I32x8_rsh64(I32x8 a, U8 bits) { return _mm256_srli_epi64(a, bits); }
 
-I32X8_AVX2 static inline I32x8 I32x8_swapEndianness64x4(I32x8 v) {
+I32X8_AVX2 static I32x8 I32x8_swapEndianness64x4(I32x8 v) {
 	return _mm256_shuffle_epi8(v, _mm256_set_epi8(
 		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7,
 		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
@@ -66,7 +67,7 @@ I32X8_AVX2 static inline I32x8 I32x8_swapEndianness64x4(I32x8 v) {
 //The eight elements of b followed by the eight of a, shifted down by v elements (I32x4_combineRightShift on all 256
 // bits); v over 7 gives zero. Elements cross the 128-bit halves through one permute.
 
-I32X8_AVX2 static inline I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
+I32X8_AVX2 static I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
 
 	const I32x8 mid = _mm256_permute2x128_si256(b, a, 0x21);
 

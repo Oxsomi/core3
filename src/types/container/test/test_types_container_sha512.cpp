@@ -259,6 +259,10 @@ extern "C" void Test_sha512(Test *t) {
 	const Bool hasFastest = !!(supported & EHashImplFlags_SWFastest);
 	Test_assert(t, "SHA512: SWFastest on SSE builds with AVX2", hasFastest == (_SIMD == SIMD_SSE && hasVec8i));
 
+	const Bool hasSHA512 = !!(Platform_detectCPUFeatures() & ECPUFeatures_HwSHA512);
+	const Bool hasHW = !!(supported & EHashImplFlags_HW);
+	Test_assert(t, "SHA512: HW on NEON builds with SHA-512", hasHW == (_SIMD == SIMD_NEON && hasSHA512));
+
 	static const C8 *const implRows[EHashImpl_Count] = {
 		"SHA512: HW matches", "SHA512: SWFastest matches", "SHA512: SWFast matches", "SHA512: SWSlow matches"
 	};
