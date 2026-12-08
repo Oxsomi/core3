@@ -123,6 +123,18 @@ static inline I32x4 I32x4_ror(I32x4 a, U8 bits) {
 	return I32x4_or(I32x4_rsh32(a, bits), I32x4_lsh32(a, 32 - bits));
 }
 
+//Rotate each U64 lane left (<<<) or right (>>>)
+
+static inline I32x4 I32x4_rol64(I32x4 a, U8 bits) {
+	bits &= 63;
+	return I32x4_or(I32x4_lsh64(a, bits), I32x4_rsh64(a, 64 - bits));
+}
+
+static inline I32x4 I32x4_ror64(I32x4 a, U8 bits) {
+	bits &= 63;
+	return I32x4_or(I32x4_rsh64(a, bits), I32x4_lsh64(a, 64 - bits));
+}
+
 static inline I32x4 I32x4_pow2(I32x4 a) { return I32x4_mul(a, a); }
 
 //Floor modulo has the divisor's sign; a zero divisor is undefined.

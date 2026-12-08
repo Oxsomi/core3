@@ -19,18 +19,15 @@
 */
 
 //types/container/buffer_sha_common.h
-//
-//Ch and Maj for SHA-256; the SHA-512/384 kernels spell theirs inside the round macro
-// (sha512_round_internal.h), and sigma and Sigma are not shared either way (the rotate amounts differ per
-// FIPS 180-4). Internal, so it lives beside its users rather than in include/.
 
 #pragma once
 #include "types/base/types.h"
 
-static inline U32 U32_shaCh(U32 x, U32 y, U32 z) {
-	return (x & y) ^ (~x & z);
-}
+//Ch and Maj of SHA-256 (U32) and SHA-512 (U64), FIPS 180-4 4.1.2 and 4.1.3, in forms with three operations and no
+// NOT. Maj's y ^ z is the round before's x ^ y, which the compiler reuses.
 
-static inline U32 U32_shaMaj(U32 x, U32 y, U32 z) {
-	return (x & y) ^ (x & z) ^ (y & z);
-}
+static inline U32 U32_shaCh(U32 x, U32 y, U32 z) { return ((y ^ z) & x) ^ z; }
+static inline U32 U32_shaMaj(U32 x, U32 y, U32 z) { return ((x ^ y) & (y ^ z)) ^ y; }
+
+static inline U64 U64_shaCh(U64 x, U64 y, U64 z) { return ((y ^ z) & x) ^ z; }
+static inline U64 U64_shaMaj(U64 x, U64 y, U64 z) { return ((x ^ y) & (y ^ z)) ^ y; }

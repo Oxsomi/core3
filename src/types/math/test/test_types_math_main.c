@@ -39,6 +39,7 @@ OXC3_TEST_MAIN(types_math) {
 	Test_vec2f(&t);
 	Test_vec2i(&t);
 	Test_vec4i(&t);
+	Test_vec8i(&t);
 	Test_vec4f(&t);
 	Test_hppVec(&t);
 	Test_mat(&t);

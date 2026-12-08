@@ -45,29 +45,3 @@ I32x4 I32x4_rsh32(I32x4 a, U8 bits) {
 		default:    return I32x4_zero();
 	}
 }
-
-I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
-	switch (bits) {
-		case 0:     return a;
-		FUNC_EXPAND32(1, _mm_slli_epi64, a);
-		FUNC_EXPAND16(33, _mm_slli_epi64, a);
-		FUNC_EXPAND8(49, _mm_slli_epi64, a);
-		FUNC_EXPAND4(57, _mm_slli_epi64, a);
-		FUNC_EXPAND2(61, _mm_slli_epi64, a);
-		case 63:    return _mm_slli_epi64(a, 63);
-		default:    return I32x4_zero();
-	}
-}
-
-I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
-	switch (bits) {
-		case 0:     return a;
-		FUNC_EXPAND32(1, _mm_srli_epi64, a);
-		FUNC_EXPAND16(33, _mm_srli_epi64, a);
-		FUNC_EXPAND8(49, _mm_srli_epi64, a);
-		FUNC_EXPAND4(57, _mm_srli_epi64, a);
-		FUNC_EXPAND2(61, _mm_srli_epi64, a);
-		case 63:    return _mm_srli_epi64(a, 63);
-		default:    return I32x4_zero();
-	}
-}

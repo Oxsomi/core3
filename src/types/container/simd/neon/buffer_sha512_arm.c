@@ -21,70 +21,89 @@
 //types/container/simd/neon/buffer_sha512_arm.c
 
 #include "../../buffer_sha512_internal.h"
-#include "../../sha512_round_internal.h"
-#include <arm_neon.h>
+#include "types/math/vec4i.h"
 
-//SHA-512 with Arm FEAT_SHA512. The state lives in four vectors AB, CD, EF and GH; one SHA512H plus SHA512H2 pair
-// does two rounds and the schedule needs one SHA512SU0 and one SHA512SU1 per two words.
-//Built with -march=armv8.2-a+sha3 (simd/neon in the container CMakeLists).
+#ifdef HAS_SHA512_HW
 
-void Buffer_sha512BlocksHwArm(U64 state[8], const U8 *blocks, U64 blockCount) {
+	#ifndef __ARM_FEATURE_SHA512
+		#error The container CMakeLists builds this file with the SHA-512 instructions (-march=armv8.2-a+sha3)
+	#endif
 
-	uint64x2_t ab = vld1q_u64(state);
-	uint64x2_t cd = vld1q_u64(state + 2);
-	uint64x2_t ef = vld1q_u64(state + 4);
-	uint64x2_t gh = vld1q_u64(state + 6);
+	//SHA-512 with the Arm SHA-512 instructions: the state is AB, CD, EF and GH, two words per I32x4; SHA512H and
+	// SHA512H2 do two rounds, SHA512SU0 and SHA512SU1 two schedule words.
 
-	for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
+	//Rounds 2t and 2t + 1. From t = 8 on, w[t & 7] first becomes W[2t], W[2t + 1] (it held the pair eight before).
+	//The instructions take W + K with its two words swapped and the state realigned as FG and DE.
 
-		const uint64x2_t oldAb = ab;
-		const uint64x2_t oldCd = cd;
-		const uint64x2_t oldEf = ef;
-		const uint64x2_t oldGh = gh;
+	__forceinline__ static void I32x4_sha512Rounds2(
+		I32x4 *ab, I32x4 *cd, I32x4 *ef, I32x4 *gh, I32x4 w[8], U8 t, const U64 *k, Bool schedule
+	) {
 
-		uint64x2_t w[40];
+		if(schedule)
+			w[t & 7] = I32x4_sha512su1(
+				I32x4_sha512su0(w[t & 7], w[(t + 1) & 7]),
+				w[(t + 7) & 7],
+				I32x4_combineRightShift(w[(t + 5) & 7], w[(t + 4) & 7], 2)
+			);
 
-		//SHA words are big endian: reverse the bytes of every qword
+		I32x4 wk = I32x4_addI64x2(w[t & 7], I32x4_load4(k + t * 2));
+		wk = I32x4_combineRightShift(wk, wk, 2);
 
-		for(U64 j = 0; j < 8; ++j)
-			w[j] = vreinterpretq_u64_u8(vrev64q_u8(vld1q_u8(blocks + (j << 4))));
+		I32x4 sum = I32x4_addI64x2(*gh, wk);
+		sum = I32x4_sha512h(sum, I32x4_combineRightShift(*gh, *ef, 2), I32x4_combineRightShift(*ef, *cd, 2));
 
-		//Two words per vector: SU0 adds sigma0 of the next word, SU1 adds sigma1 and the word seven back
+		const I32x4 nextEf = I32x4_addI64x2(*cd, sum);
+		const I32x4 nextAb = I32x4_sha512h2(sum, *cd, *ab);
 
-		for(U64 j = 8; j < 40; ++j) {
-			uint64x2_t su0 = vsha512su0q_u64(w[j - 8], w[j - 7]);
-			w[j] = vsha512su1q_u64(su0, w[j - 1], vextq_u64(w[j - 4], w[j - 3], 1));
-		}
-
-		//Two rounds per step. The instructions want the round constant plus word pair swapped,
-		// and the state vectors realigned as FG and DE.
-
-		for(U64 j = 0; j < 40; ++j) {
-
-			uint64x2_t wk = vaddq_u64(w[j], vld1q_u64(SHA512_K + (j << 1)));
-			wk = vextq_u64(wk, wk, 1);
-
-			uint64x2_t sum = vaddq_u64(gh, wk);
-			sum = vsha512hq_u64(sum, vextq_u64(ef, gh, 1), vextq_u64(cd, ef, 1));
-
-			uint64x2_t newEf = vaddq_u64(cd, sum);
-
-			uint64x2_t newAb = vsha512h2q_u64(sum, cd, ab);
-
-			gh = ef;
-			cd = ab;
-			ab = newAb;
-			ef = newEf;
-		}
-
-		ab = vaddq_u64(ab, oldAb);
-		cd = vaddq_u64(cd, oldCd);
-		ef = vaddq_u64(ef, oldEf);
-		gh = vaddq_u64(gh, oldGh);
+		*gh = *ef;
+		*ef = nextEf;
+		*cd = *ab;
+		*ab = nextAb;
 	}
 
-	vst1q_u64(state, ab);
-	vst1q_u64(state + 2, cd);
-	vst1q_u64(state + 4, ef);
-	vst1q_u64(state + 6, gh);
-}
+	//Sixteen rounds, written out so the schedule ring stays in registers (constant indices).
+
+	__forceinline__ static void I32x4_sha512Rounds16(
+		I32x4 *ab, I32x4 *cd, I32x4 *ef, I32x4 *gh, I32x4 w[8], const U64 *k, Bool schedule
+	) {
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 0, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 1, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 2, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 3, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 4, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 5, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 6, k, schedule);
+		I32x4_sha512Rounds2(ab, cd, ef, gh, w, 7, k, schedule);
+	}
+
+	void Buffer_sha512BlocksHW(U64 state[8], const U8 *blocks, U64 blockCount) {
+
+		I32x4 ab = I32x4_load4(state), cd = I32x4_load4(state + 2), ef = I32x4_load4(state + 4), gh = I32x4_load4(state + 6);
+
+		for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
+
+			const I32x4 ab0 = ab, cd0 = cd, ef0 = ef, gh0 = gh;
+
+			I32x4 w[8];
+
+			for(U8 j = 0; j < 8; ++j)
+				w[j] = I32x4_swapEndianness64x2(I32x4_load4(blocks + j * 16));
+
+			I32x4_sha512Rounds16(&ab, &cd, &ef, &gh, w, SHA512_K, false);
+
+			for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16)
+				I32x4_sha512Rounds16(&ab, &cd, &ef, &gh, w, k, true);
+
+			ab = I32x4_addI64x2(ab, ab0);
+			cd = I32x4_addI64x2(cd, cd0);
+			ef = I32x4_addI64x2(ef, ef0);
+			gh = I32x4_addI64x2(gh, gh0);
+		}
+
+		I32x4_store4(state, ab);
+		I32x4_store4(state + 2, cd);
+		I32x4_store4(state + 4, ef);
+		I32x4_store4(state + 6, gh);
+	}
+
+#endif

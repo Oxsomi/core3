@@ -183,15 +183,37 @@ MD5Hash Buffer_md5(const Buffer buf);
 void Buffer_sha256(const Buffer buf, U32 output[8]);
 void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
 
-//SHA512/SHA384 (FIPS 180-4): the fastest kernel the CPU and the build have is selected at runtime
+//Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWSlow always) and runs the
+// fastest of them, unless the caller limits the choice with these bits.
 
-//Big endian words as in the spec: output[0] is H0; a caller that wants bytes stores them big endian
+typedef enum EHashImpl {
+	EHashImpl_HW,                  //The CPU's hash instructions
+	EHashImpl_SWFastest,           //Wide vector (I32x8) code around scalar rounds
+	EHashImpl_SWFast,              //Vector (I32x4) code around scalar rounds
+	EHashImpl_SWSlow,              //Portable scalar code
+	EHashImpl_Count
+} EHashImpl;
+
+typedef enum EHashImplFlags {
+	EHashImplFlags_None      = 0,
+	EHashImplFlags_HW        = 1 << EHashImpl_HW,
+	EHashImplFlags_SWFastest = 1 << EHashImpl_SWFastest,
+	EHashImplFlags_SWFast    = 1 << EHashImpl_SWFast,
+	EHashImplFlags_SWSlow    = 1 << EHashImpl_SWSlow,
+	EHashImplFlags_All       = (1 << EHashImpl_Count) - 1
+} EHashImplFlags;
+
+//SHA512/SHA384 (FIPS 180-4) as big endian words: output[0] is H0; a caller that wants bytes stores them big endian
+
 void Buffer_sha512(const Buffer buf, U64 output[8]);
 void Buffer_sha384(const Buffer buf, U64 output[6]);
 
-//Which block function the SHA-512 front end picked for this CPU and this build; the profile command prints it
+EHashImplFlags Buffer_sha512Supported();
 
-const C8 *Buffer_sha512KernelName();
+//The fastest implementation in allowed & Buffer_sha512Supported(); refused when that set is empty
+
+Bool Buffer_sha512Impl(const Buffer buf, EHashImplFlags allowed, U64 output[8], Error *e_rr);
+Bool Buffer_sha384Impl(const Buffer buf, EHashImplFlags allowed, U64 output[6], Error *e_rr);
 
 //Cryptographically secure random on a sized buffer
 

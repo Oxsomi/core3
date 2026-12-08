@@ -32,14 +32,56 @@
 
 typedef __m256i I32x8;
 
+//Marks a wrapper that needs AVX2: a source built for it inlines the wrapper, a baseline source can still call it after
+// checking ECPUFeatures_Vec8i. MSVC takes the intrinsics without it.
+
+#if _COMPILER == COMPILER_MSVC
+	#define I32X8_AVX2
+#else
+	#define I32X8_AVX2 __attribute__((target("avx2")))
+#endif
+
 static inline I32x8 I32x8_zero() { return _mm256_setzero_si256(); }
 static inline I32x8 I32x8_load(const void *addr) { return _mm256_loadu_si256((const I32x8*)addr); }
 static inline void I32x8_store(void *addr, I32x8 v) { _mm256_storeu_si256((I32x8*)addr, v); }
 static inline I32x8 I32x8_create4_4(I32x4 a, I32x4 b) { return _mm256_inserti128_si256(_mm256_castsi128_si256(a), b, 1); }
 static inline I32x8 I32x8_xx4(I32x4 a) { return I32x8_create4_4(a, a); }
 
-static inline I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
-static inline I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
+I32X8_AVX2 static inline I32x8 I32x8_xor(I32x8 a, I32x8 b) { return _mm256_xor_si256(a, b); }
+I32X8_AVX2 static inline I32x8 I32x8_or(I32x8 a, I32x8 b) { return _mm256_or_si256(a, b); }
+
+//U64 lanes. A shift count of 64 or more gives zero, as the instruction does; a constant count folds to the immediate.
+
+I32X8_AVX2 static inline I32x8 I32x8_addI64x4(I32x8 a, I32x8 b) { return _mm256_add_epi64(a, b); }
+I32X8_AVX2 static inline I32x8 I32x8_lsh64(I32x8 a, U8 bits) { return _mm256_sll_epi64(a, _mm_cvtsi32_si128(bits)); }
+I32X8_AVX2 static inline I32x8 I32x8_rsh64(I32x8 a, U8 bits) { return _mm256_srl_epi64(a, _mm_cvtsi32_si128(bits)); }
+
+I32X8_AVX2 static inline I32x8 I32x8_swapEndianness64x4(I32x8 v) {
+	return _mm256_shuffle_epi8(v, _mm256_set_epi8(
+		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7,
+		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
+	));
+}
+
+//The eight elements of b followed by the eight of a, shifted down by v elements (I32x4_combineRightShift on all 256
+// bits); v over 7 gives zero. Elements cross the 128-bit halves through one permute.
+
+I32X8_AVX2 static inline I32x8 I32x8_combineRightShift(I32x8 a, I32x8 b, U8 v) {
+
+	const I32x8 mid = _mm256_permute2x128_si256(b, a, 0x21);
+
+	switch (v) {
+		case 0:        return b;
+		case 1:        return _mm256_alignr_epi8(mid, b, 4);
+		case 2:        return _mm256_alignr_epi8(mid, b, 8);
+		case 3:        return _mm256_alignr_epi8(mid, b, 12);
+		case 4:        return mid;
+		case 5:        return _mm256_alignr_epi8(a, mid, 4);
+		case 6:        return _mm256_alignr_epi8(a, mid, 8);
+		case 7:        return _mm256_alignr_epi8(a, mid, 12);
+		default:       return _mm256_setzero_si256();
+	}
+}
 
 static inline I32x8 I32x8_lshElements(I32x8 a, U8 elementCount) {
 	switch (elementCount) {

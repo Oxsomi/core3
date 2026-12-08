@@ -21,109 +21,73 @@
 //types/container/simd/sse/buffer_sha512_avx2.c
 
 #include "../../buffer_sha512_internal.h"
-#include "../../sha512_round_internal.h"
-#include <immintrin.h>
-#include <stdalign.h>
+#include "types/math/vec8i.h"
 
-//SHA-512 for x64 without the SHA512 extension (AVX2 + BMI2), after Intel's "Fast SHA-512 Implementations on Intel
-// Architecture Processors" (2012): the rounds stay scalar, the message schedule makes four words per step in a ymm and its
-// instructions sit between the four rounds that use W + K of sixteen words earlier, so they fill the ports the round
-// chain leaves free. x0..x3 hold the sixteen word window, oldest first; W + K goes through a 16 word stack ring.
-//Built with -mavx2 -mbmi -mbmi2 (ANDN and RORX) from simd/sse in the container CMakeLists.
+//The I32x8 (AVX2) SHA-512 block function: the scalar rounds of buffer_sha512_internal.h, with four schedule words per
+// step. Built with -mavx2 (container CMakeLists); runs only where Buffer_sha512CPUImpls reports SWFastest.
 
-//ror 1 ^ ror 8 ^ shr 7; ror 8 is a byte rotate.
+//Small sigma (FIPS 180-4 4.1.3) on four schedule words at once.
 
-static __forceinline__ __m256i sha512_sigma0x4(__m256i x, __m256i ror8) {
-	__m256i t = _mm256_xor_si256(_mm256_srli_epi64(x, 1), _mm256_slli_epi64(x, 63));
-	t = _mm256_xor_si256(t, _mm256_srli_epi64(x, 7));
-	return _mm256_xor_si256(t, _mm256_shuffle_epi8(x, ror8));
+__forceinline__ static I32x8 I32x8_sha512Ssig0(I32x8 x) {
+	return I32x8_xor(I32x8_xor(I32x8_ror64(x, 1), I32x8_ror64(x, 8)), I32x8_rsh64(x, 7));
 }
 
-//ror 19 ^ ror 61 ^ shr 6
-
-static __forceinline__ __m256i sha512_sigma1x4(__m256i x) {
-	__m256i t = _mm256_xor_si256(_mm256_srli_epi64(x, 19), _mm256_slli_epi64(x, 45));
-	__m256i u = _mm256_xor_si256(_mm256_srli_epi64(x, 61), _mm256_slli_epi64(x, 3));
-	return _mm256_xor_si256(_mm256_xor_si256(t, u), _mm256_srli_epi64(x, 6));
+__forceinline__ static I32x8 I32x8_sha512Ssig1(I32x8 x) {
+	return I32x8_xor(I32x8_xor(I32x8_ror64(x, 19), I32x8_ror64(x, 61)), I32x8_rsh64(x, 6));
 }
 
-//Four rounds and the next four words: W[t..t+3] = W[t-16..] + sigma0(W[t-15..]) + W[t-7..] + sigma1(W[t-2..]).
-//W[t-15..] and W[t-7..] straddle two vectors: vperm2i128 brings the next lane in, vpalignr shifts by one word.
-//sigma1 of W[t-2], W[t-1] gives the low two words, sigma1 of those the high two; vperm2i128 moves the pair down or up and
-// zeroes the other half (sigma1(0) = 0, so the add leaves that half alone). The new W + K overwrites the ring slots the
-// four rounds just read.
+//Rounds r..r + 3 from wk with, between them, the schedule step that makes x[i] (W[t - 16..t - 13] before) into
+// W[t..t + 3] and their W + K into the same four wk slots. W[t + 2] and W[t + 3] need sigma1 of W[t] and W[t + 1],
+// so sigma1 runs twice, on one half of the vector each time (the other half is zero).
 
-#define SHA512_AVX2_STEP(x0, x1, x2, x3, a, b, c, d, e, f, g, h, wk, k) {                               \
-	__m256i w15 = _mm256_permute2x128_si256(x0, x1, 0x21);                                              \
-	__m256i w7 = _mm256_permute2x128_si256(x2, x3, 0x21);                                               \
-	SHA512_ROUND(a, b, c, d, e, f, g, h, ab, bc, (wk)[0]);                                              \
-	w15 = _mm256_alignr_epi8(w15, x0, 8);                                                               \
-	w7 = _mm256_alignr_epi8(w7, x2, 8);                                                                 \
-	x0 = _mm256_add_epi64(x0, w7);                                                                      \
-	x0 = _mm256_add_epi64(x0, sha512_sigma0x4(w15, ror8));                                              \
-	SHA512_ROUND(h, a, b, c, d, e, f, g, bc, ab, (wk)[1]);                                              \
-	x0 = _mm256_add_epi64(x0, sha512_sigma1x4(_mm256_permute2x128_si256(x3, x3, 0x81)));                    \
-	SHA512_ROUND(g, h, a, b, c, d, e, f, ab, bc, (wk)[2]);                                              \
-	x0 = _mm256_add_epi64(x0, sha512_sigma1x4(_mm256_permute2x128_si256(x0, x0, 0x08)));                    \
-	SHA512_ROUND(f, g, h, a, b, c, d, e, bc, ab, (wk)[3]);                                              \
-	_mm256_store_si256((__m256i*) (wk), _mm256_add_epi64(x0, _mm256_loadu_si256((const __m256i*) (k))));        \
+__forceinline__ static void I32x8_sha512Rounds4(U64 s[8], U64 ab[2], U8 r, U64 wk[4], I32x8 x[4], U8 i, const U64 k[4]) {
+
+	const I32x8 w15 = I32x8_combineRightShift(x[(i + 1) & 3], x[i & 3], 2);
+	const I32x8 w7 = I32x8_combineRightShift(x[(i + 3) & 3], x[(i + 2) & 3], 2);
+
+	U64_sha512Round(s, ab, r, wk[0]);
+	I32x8 next = I32x8_addI64x4(I32x8_addI64x4(x[i & 3], w7), I32x8_sha512Ssig0(w15));
+
+	U64_sha512Round(s, ab, r + 1, wk[1]);
+	next = I32x8_addI64x4(next, I32x8_sha512Ssig1(I32x8_combineRightShift(I32x8_zero(), x[(i + 3) & 3], 4)));
+
+	U64_sha512Round(s, ab, r + 2, wk[2]);
+	next = I32x8_addI64x4(next, I32x8_sha512Ssig1(I32x8_combineRightShift(next, I32x8_zero(), 4)));
+
+	U64_sha512Round(s, ab, r + 3, wk[3]);
+	x[i & 3] = next;
+	I32x8_store(wk, I32x8_addI64x4(next, I32x8_load(k)));
 }
 
-void Buffer_sha512BlocksAvx2(U64 state[8], const U8 *blocks, U64 blockCount) {
+//As Buffer_sha512BlocksSWFast; W + K is cleared at the end, which also keeps the ring in memory.
 
-	//SHA words are big endian: reverse the bytes of every qword
+void Buffer_sha512BlocksSWFastest(U64 state[8], const U8 *blocks, U64 blockCount) {
 
-	const __m256i bswap64 = _mm256_setr_epi8(
-		7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8,
-		7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8
-	);
+	U64 s[8], wk[16];
+	Buffer_memcpy(Buffer_createRef(s, sizeof(s)), Buffer_createRefConst(state, sizeof(s)));
 
-	const __m256i ror8 = _mm256_setr_epi8(
-		1, 2, 3, 4, 5, 6, 7, 0, 9, 10, 11, 12, 13, 14, 15, 8,
-		1, 2, 3, 4, 5, 6, 7, 0, 9, 10, 11, 12, 13, 14, 15, 8
-	);
-
-	alignas(32) U64 wk[16];
-
-	U64 a = state[0], b = state[1], c = state[2], d = state[3];
-	U64 e = state[4], f = state[5], g = state[6], h = state[7];
+	U64 ab[2] = { 0, s[1] ^ s[2] };
 
 	for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
 
-		__m256i x0 = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*) blocks), bswap64);
-		__m256i x1 = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*) (blocks + 32)), bswap64);
-		__m256i x2 = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*) (blocks + 64)), bswap64);
-		__m256i x3 = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*) (blocks + 96)), bswap64);
+		I32x8 x[4];
 
-		_mm256_store_si256((__m256i*) wk, _mm256_add_epi64(x0, _mm256_loadu_si256((const __m256i*) SHA512_K)));
-		_mm256_store_si256((__m256i*) (wk + 4), _mm256_add_epi64(x1, _mm256_loadu_si256((const __m256i*) (SHA512_K + 4))));
-		_mm256_store_si256((__m256i*) (wk + 8), _mm256_add_epi64(x2, _mm256_loadu_si256((const __m256i*) (SHA512_K + 8))));
-		_mm256_store_si256((__m256i*) (wk + 12), _mm256_add_epi64(x3, _mm256_loadu_si256((const __m256i*) (SHA512_K + 12))));
-
-		U64 bc = b ^ c, ab;
-
-		//Rounds 0..63 make W[16..79]; rounds 64..79 only read the ring
-
-		for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
-			SHA512_AVX2_STEP(x0, x1, x2, x3, a, b, c, d, e, f, g, h, wk, k);
-			SHA512_AVX2_STEP(x1, x2, x3, x0, e, f, g, h, a, b, c, d, wk + 4, k + 4);
-			SHA512_AVX2_STEP(x2, x3, x0, x1, a, b, c, d, e, f, g, h, wk + 8, k + 8);
-			SHA512_AVX2_STEP(x3, x0, x1, x2, e, f, g, h, a, b, c, d, wk + 12, k + 12);
+		for(U8 j = 0; j < 4; ++j) {
+			x[j] = I32x8_swapEndianness64x4(I32x8_load(blocks + j * 32));
+			I32x8_store(wk + j * 4, I32x8_addI64x4(x[j], I32x8_load(SHA512_K + j * 4)));
 		}
 
-		SHA512_RING_BARRIER(wk);
-		SHA512_ROUNDS4(a, b, c, d, e, f, g, h, ab, bc, wk);
-		SHA512_ROUNDS4(e, f, g, h, a, b, c, d, ab, bc, wk + 4);
-		SHA512_ROUNDS4(a, b, c, d, e, f, g, h, ab, bc, wk + 8);
-		SHA512_ROUNDS4(e, f, g, h, a, b, c, d, ab, bc, wk + 12);
+		for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
+			I32x8_sha512Rounds4(s, ab, 0, wk, x, 0, k);
+			I32x8_sha512Rounds4(s, ab, 4, wk + 4, x, 1, k + 4);
+			I32x8_sha512Rounds4(s, ab, 0, wk + 8, x, 2, k + 8);
+			I32x8_sha512Rounds4(s, ab, 4, wk + 12, x, 3, k + 12);
+		}
 
-		a = state[0] += a;
-		b = state[1] += b;
-		c = state[2] += c;
-		d = state[3] += d;
-		e = state[4] += e;
-		f = state[5] += f;
-		g = state[6] += g;
-		h = state[7] += h;
+		U64_sha512Rounds8(s, ab, wk);
+		U64_sha512Rounds8(s, ab, wk + 8);
+		U64_sha512FeedForward(state, s, ab);
 	}
+
+	Buffer_clearAllSecure(Buffer_createRef(wk, sizeof(wk)));
 }

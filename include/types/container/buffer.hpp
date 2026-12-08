@@ -208,6 +208,18 @@ namespace oxc {
 			c::Buffer_sha384(self, output);
 		}
 
+		[[nodiscard]] static c::EHashImplFlags sha512Supported() noexcept {
+			return c::Buffer_sha512Supported();
+		}
+
+		[[nodiscard]] c::Bool sha512Impl(c::EHashImplFlags allowed, c::U64 output[8], c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_sha512Impl(self, allowed, output, e_rr);
+		}
+
+		[[nodiscard]] c::Bool sha384Impl(c::EHashImplFlags allowed, c::U64 output[6], c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_sha384Impl(self, allowed, output, e_rr);
+		}
+
 		[[nodiscard]] c::Bool csprng() const noexcept {
 			return c::Buffer_csprng(self);
 		}

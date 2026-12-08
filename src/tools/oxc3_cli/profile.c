@@ -429,31 +429,48 @@ Bool CLI_profileSHA256(const ParsedArgs *args) {
 	return CLI_profileData(args, CLI_profileSHA256Impl);
 }
 
+//Times every SHA-512 or SHA-384 implementation this CPU and build support (EHashImpl order) on the same data.
+
+static Bool CLI_profileSHA512Impls(Buffer buf, Bool sha384, Error *e_rr) {
+
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWFastest", "SWFast", "SWSlow" };
+
+	Bool s_uccess = true;
+	const EHashImplFlags supported = Buffer_sha512Supported();
+
+	for(U8 i = 0; i < EHashImpl_Count; ++i) {
+
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
+
+		if(!(supported & only))
+			continue;
+
+		U64 hash[8] = { 0 };
+		const Ns then = Time_now();
+
+		gotoIfError3(clean, sha384 ? Buffer_sha384Impl(buf, only, hash, e_rr) : Buffer_sha512Impl(buf, only, hash, e_rr));
+
+		const Ns now = Time_now();
+
+		Log_debugLnx(
+			"Profile %s (%s): %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash starts %016"PRIx64".",
+			sha384 ? "SHA384" : "SHA512", implNames[i],
+			Buffer_length(buf),
+			(F64) (now - then) / SECOND,
+			(F64) (now - then) / Buffer_length(buf),
+			(F64) Buffer_length(buf) / (now - then) * SECOND,
+			hash[0]
+		);
+	}
+
+clean:
+	return s_uccess;
+}
+
 Bool CLI_profileSHA512Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
-
 	(void) args;
-	(void) e_rr;
 
-	const Ns then = Time_now();
-
-	U64 hash[8];
-	Buffer_sha512(buf, hash);
-
-	const Ns now = Time_now();
-
-	Log_debugLnx(
-		"Profile SHA512: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
-		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64". Kernel: %s.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5], hash[6], hash[7],
-		Buffer_sha512KernelName()
-	);
-
-	return true;
+	return CLI_profileSHA512Impls(buf, false, e_rr);
 }
 
 Bool CLI_profileSHA512(const ParsedArgs *args) {
@@ -462,30 +479,9 @@ Bool CLI_profileSHA512(const ParsedArgs *args) {
 }
 
 Bool CLI_profileSHA384Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
-
 	(void) args;
-	(void) e_rr;
 
-	const Ns then = Time_now();
-
-	U64 hash[6];
-	Buffer_sha384(buf, hash);
-
-	const Ns now = Time_now();
-
-	Log_debugLnx(
-		"Profile SHA384: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash "
-		"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64"%016"PRIx64". Kernel: %s.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5],
-		Buffer_sha512KernelName()
-	);
-
-	return true;
+	return CLI_profileSHA512Impls(buf, true, e_rr);
 }
 
 Bool CLI_profileSHA384(const ParsedArgs *args) {

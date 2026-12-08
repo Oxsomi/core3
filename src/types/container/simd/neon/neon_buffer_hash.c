@@ -146,51 +146,16 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	Buffer_sha256Simd(buf, output);
 }
 
-static Buffer_sha512BlockFn sha512BlocksFn;
-static const C8 *sha512KernelName;
+static I8 sha512CPUImpls = -1;        //Cached after first use, as hasSHA256 above
 
-//Picks the kernel once: hardware SHA-512 if this build has it and the CPU runs it, else the fallback.
-//The name is stored before the function pointer, which is the "already picked" check.
+EHashImplFlags Buffer_sha512CPUImpls() {
 
-static void Buffer_sha512Pick(void) {
-
-	if(sha512BlocksFn)
-		return;
-
-	Buffer_sha512BlockFn fn = Buffer_sha512BlocksFallback;
-	const C8 *name = "fallback";
-
-	#if defined(_OXC3_SHA512_HW)
-		if((Platform_detectCPUFeatures() & ECPUFeatures_HwSHA512) == ECPUFeatures_HwSHA512) {
-			fn = Buffer_sha512BlocksHwArm;
-			name = "hw-arm";
-		}
+	#ifdef HAS_SHA512_HW
+		if(sha512CPUImpls < 0)
+			sha512CPUImpls = (I8) ((Platform_detectCPUFeatures() & ECPUFeatures_HwSHA512) ? EHashImplFlags_HW : 0);
+	#else
+		sha512CPUImpls = 0;
 	#endif
 
-	sha512KernelName = name;
-	sha512BlocksFn = fn;
-}
-
-void Buffer_sha512(const Buffer buf, U64 output[8]) {
-
-	if(!output)
-		return;
-
-	Buffer_sha512Pick();
-	Buffer_sha512Run(buf, sha512BlocksFn, output);
-}
-
-void Buffer_sha384(const Buffer buf, U64 output[6]) {
-
-	if(!output)
-		return;
-
-	Buffer_sha512Pick();
-	Buffer_sha384Run(buf, sha512BlocksFn, output);
-}
-
-const C8 *Buffer_sha512KernelName() {
-
-	Buffer_sha512Pick();
-	return sha512KernelName;
+	return (EHashImplFlags) sha512CPUImpls;
 }

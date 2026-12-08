@@ -24,6 +24,7 @@
 #include "types/math/vec4i.h"
 #include "types/math/u128_base.h"
 #include "types/math/type_cast.h"
+#include "types/base/mathi.h"
 
 void Test_vec4i(Test *test) {
 
@@ -143,6 +144,49 @@ void Test_vec4i(Test *test) {
 	l   = I32x4_lsh64(one, 1);
 	Test_assert(test, "I32x4_lsh64",       I32x4_x(l) == 2 && I32x4_z(l) == 2);
 	Test_assert(test, "I32x4_rsh64",       I32x4_eq4(I32x4_rsh64(l, 1), one));
+
+	//U64 lanes: shifts at the lane edge, rotates that cross the I32 halves, bytes swapped within each lane
+
+	const I32x4 lanes = I32x4_createFromU64x2(0x8000000000000001, 0x0123456789ABCDEF);
+	const I32x4 top = I32x4_createFromU64x2(0x8000000000000000, 0x8000000000000000);
+
+	Test_assert(test, "I32x4_lsh64 by 63", I32x4_eq4(I32x4_lsh64(lanes, 63), top));
+	Test_assert(test, "I32x4_lsh64 by 64", I32x4_eq4(I32x4_lsh64(lanes, 64), I32x4_zero()));
+	Test_assert(test, "I32x4_rsh64 by 63", I32x4_eq4(I32x4_rsh64(lanes, 63), I32x4_createFromU64x2(1, 0)));
+	Test_assert(test, "I32x4_rsh64 by 64", I32x4_eq4(I32x4_rsh64(lanes, 64), I32x4_zero()));
+
+	Test_assert(test, "I32x4_ror64 by 1", I32x4_eq4(
+		I32x4_ror64(lanes, 1), I32x4_createFromU64x2(0xC000000000000000, 0x8091A2B3C4D5E6F7)
+	));
+
+	Test_assert(test, "I32x4_ror64 by 32", I32x4_eq4(
+		I32x4_ror64(lanes, 32), I32x4_createFromU64x2(0x0000000180000000, 0x89ABCDEF01234567)
+	));
+
+	Test_assert(test, "I32x4_rol64 by 8", I32x4_eq4(
+		I32x4_rol64(lanes, 8), I32x4_createFromU64x2(0x0000000000000180, 0x23456789ABCDEF01)
+	));
+
+	Test_assert(test, "I32x4_swapEndianness64x2", I32x4_eq4(
+		I32x4_swapEndianness64x2(I32x4_createFromU64x2(0x0123456789ABCDEF, 0x1122334455667788)),
+		I32x4_createFromU64x2(0xEFCDAB8967452301, 0x8877665544332211)
+	));
+
+	//Every rotate amount from 0 to 64 against the scalar U64 rotates, per lane
+
+	Bool rotates = true;
+
+	for (U8 bits = 0; bits <= 64; ++bits) {
+
+		U64 right[2], left[2];
+		I32x4_store4(right, I32x4_ror64(lanes, bits));
+		I32x4_store4(left, I32x4_rol64(lanes, bits));
+
+		rotates &= right[0] == U64_ror(0x8000000000000001, bits) && right[1] == U64_ror(0x0123456789ABCDEF, bits);
+		rotates &= left[0] == U64_rol(0x8000000000000001, bits) && left[1] == U64_rol(0x0123456789ABCDEF, bits);
+	}
+
+	Test_assert(test, "I32x4_ror64 and I32x4_rol64 match U64_ror and U64_rol", rotates);
 
 	//reduce, trunc
 

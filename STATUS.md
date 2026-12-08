@@ -15,7 +15,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | Arbitrary float format casts (F16/BF16/TF19/…) | ✅ | Round-to-nearest-even, gradual underflow and single-rounding narrowing conversions |
 | Checked numeric casts | ✅ | |
 | TList / GenericList / strings / Unicode | ✅ | |
-| SHA256 / CRC32C / MD5 / CSPRNG / SHA384/512 (software) | ✅ | Hardware SHA on supporting CPUs |
+| SHA256 / SHA384/512 / CRC32C / MD5 / CSPRNG | ✅ | Hardware SHA on supporting CPUs |
 | AES256/128-GCM | 🟡 | HW paths: AES-NI, VAES/AVX2, AVX512, ARM AESE. **No software fallback**, CPUs without crypto extensions (some budget ARMv8.0) are unsupported |
 | BigInt / U128 | ✅ | |
 | AllocationBuffer (GPU suballocator) | ✅ | Non-linear alignment supported |

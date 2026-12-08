@@ -27,8 +27,7 @@
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/endianness.h"
-	#include "../buffer_sha512_internal.h"
-	#include "types/base/platform_types.h"  //ECPUFeatures + Platform_detectCPUFeatures: the dispatch's own CPU check
+	#include "types/base/platform_types.h"
 
 	//Fills dst[0..len) with pattern(i) = (i * 7 + 3) mod 256, the byte pattern the boundary
 	// length rows and the 1 MiB input are built from.
@@ -247,148 +246,119 @@ extern "C" void Test_sha512(Test *t) {
 
 	Test_assert(t, "SHA512: Digest byte order", byteOrder);
 
-	//The dispatch digests like the fallback for every length up to 300; one assert after the loop.
+	//Every implementation this CPU and build support digests the golden rows and every length up to 300 like the
+	// portable one; one assert per implementation, so a broken one fails its own row.
 
-	Bool agree = true;
+	const EHashImplFlags supported = Buffer_sha512Supported();
 
-	for(U64 len = 0; len <= 300; ++len) {
+	Test_assert(t, "SHA512: SWSlow is always supported", !!(supported & EHashImplFlags_SWSlow));
+	Test_assert(t, "SHA512: Supported reports known bits only", !(supported & ~EHashImplFlags_All));
+	Test_assert(t, "SHA512: SWFast on SIMD builds", !!(supported & EHashImplFlags_SWFast) == (_SIMD != SIMD_NONE));
 
-		U64 hw512[8], fb512[8];
-		U64 hw384[6], fb384[6];
+	const Bool hasVec8i = !!(Platform_detectCPUFeatures() & ECPUFeatures_Vec8i);
+	const Bool hasFastest = !!(supported & EHashImplFlags_SWFastest);
+	Test_assert(t, "SHA512: SWFastest on SSE builds with AVX2", hasFastest == (_SIMD == SIMD_SSE && hasVec8i));
 
-		Buffer_sha512(Buffer_createRefConst(bigPattern, len), hw512);
-		Buffer_sha512Fallback(Buffer_createRefConst(bigPattern, len), fb512);
-		Buffer_sha384(Buffer_createRefConst(bigPattern, len), hw384);
-		Buffer_sha384Fallback(Buffer_createRefConst(bigPattern, len), fb384);
+	static const C8 *const implRows[EHashImpl_Count] = {
+		"SHA512: HW matches", "SHA512: SWFastest matches", "SHA512: SWFast matches", "SHA512: SWSlow matches"
+	};
 
-		agree &= Buffer_eq(
-			Buffer_createRefConst(hw512, 64),
-			Buffer_createRefConst(fb512, 64)
-		);
+	static const C8 *const implSkipped[EHashImpl_Count] = {
+		"HW: skipped, this CPU or build has none",
+		"SWFastest: skipped, this CPU or build has none",
+		"SWFast: skipped, this build has none",
+		"SWSlow: skipped"
+	};
 
-		agree &= Buffer_eq(
-			Buffer_createRefConst(hw384, 48),
-			Buffer_createRefConst(fb384, 48)
-		);
-	}
+	for(U8 i = 0; i < EHashImpl_Count; ++i) {
 
-	Test_assert(t, "SHA512: Hardware and fallback agree", agree);
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
 
-	//Kernel rows: every kernel this build compiled and this CPU can run must digest exactly like the
-	// fallback, SHA-512 and SHA-384 both; the dispatch's own ECPUFeatures checks pick which run.
-
-	static const U64 kernelLengths[] = { 0, 1, 111, 112, 127, 128, 129, 239, 240, 256, 1000 };
-
-	//The buffers every kernel runs over: the boundary lengths over the varied-byte pattern (so a schedule
-	// mutant cannot hide behind repeated words), then the million 'a' row, the golden table's big input.
-
-	c::Buffer kernelBufs[sizeof(kernelLengths) / sizeof(kernelLengths[0]) + 1];
-
-	for(U64 l = 0; l < sizeof(kernelLengths) / sizeof(kernelLengths[0]); ++l)
-		kernelBufs[l] = Buffer_createRefConst(bigPattern, kernelLengths[l]);
-
-	kernelBufs[sizeof(kernelLengths) / sizeof(kernelLengths[0])] = CharString_bufferConst(inputs[13]);
-
-	//One kernel over every buffer above against the fallback's digest; one bool back, so each kernel
-	// gets one Test_assert and a mutant fails its own row instead of a lumped one.
-
-	const auto kernelMatchesFallback = [&](Buffer_sha512BlockFn blockFn) {
+		if(!(supported & only)) {
+			Test_print(t, implSkipped[i]);
+			continue;
+		}
 
 		Bool match = true;
 
-		for(U64 l = 0; l < sizeof(kernelBufs) / sizeof(kernelBufs[0]); ++l) {
+		for(U64 j = 0; j < validCount; ++j) {
 
-			U64 got512[8], want512[8];
-			U64 got384[6], want384[6];
+			U64 got[8];
+			match &= Buffer_sha512Impl(CharString_bufferConst(inputs[j]), only, got, NULL);
 
-			Buffer_sha512Run(kernelBufs[l], blockFn, got512);
-			Buffer_sha512Fallback(kernelBufs[l], want512);
-			Buffer_sha384Run(kernelBufs[l], blockFn, got384);
-			Buffer_sha384Fallback(kernelBufs[l], want384);
-
-			match &= Buffer_eq(Buffer_createRefConst(got512, 64), Buffer_createRefConst(want512, 64));
-			match &= Buffer_eq(Buffer_createRefConst(got384, 48), Buffer_createRefConst(want384, 48));
+			match &= Buffer_eq(
+				Buffer_createRefConst(got, 64),
+				Buffer_createRefConst(resultHashes[j], 64)
+			);
 		}
 
-		return match;
-	};
+		for(U64 len = 0; len <= 300; ++len) {
 
-	//The dispatch's own CPU check, fresh; Platform_detectCPUFeatures is what sse_buffer_hash.c calls.
+			U64 got[8], want[8];
+			match &= Buffer_sha512Impl(Buffer_createRefConst(bigPattern, len), only, got, NULL);
+			match &= Buffer_sha512Impl(Buffer_createRefConst(bigPattern, len), EHashImplFlags_SWSlow, want, NULL);
 
-	#if defined(_OXC3_SHA512_HW) || defined(_OXC3_SHA512_AVX512) || defined(_OXC3_SHA512_AVX2)
-		const ECPUFeatures features = Platform_detectCPUFeatures();
-	#endif
-
-	//Portable C: always compiled, always runs.
-
-	Test_assert(t, "SHA512: Kernel fallback matches", kernelMatchesFallback(Buffer_sha512BlocksFallback));
-	Test_print(t, "kernel fallback: ran.");
-
-	#if defined(_OXC3_SHA512_HW)
-		#if _ARCH == ARCH_ARM64
-			//Arm FEAT_SHA512: the neon dispatch takes it when ECPUFeatures_HwSHA512 is set.
-
-			if((features & ECPUFeatures_HwSHA512) == ECPUFeatures_HwSHA512) {
-				Test_assert(t, "SHA512: Kernel hw-arm matches", kernelMatchesFallback(Buffer_sha512BlocksHwArm));
-				Test_print(t, "kernel hw-arm: ran.");
-			} else {
-				Test_print(t, "kernel hw-arm: skipped, this CPU has no SHA-512 extension.");
-			}
-		#else
-			//Intel SHA512 extension: the sse dispatch takes it when ECPUFeatures_HwSHA512 is set.
-
-			if((features & ECPUFeatures_HwSHA512) == ECPUFeatures_HwSHA512) {
-				Test_assert(t, "SHA512: Kernel hw-x64 matches", kernelMatchesFallback(Buffer_sha512BlocksHwX64));
-				Test_print(t, "kernel hw-x64: ran.");
-			} else {
-				Test_print(t, "kernel hw-x64: skipped, this CPU has no SHA-512 extension.");
-			}
-		#endif
-	#endif
-
-	#if defined(_OXC3_SHA512_AVX512)
-		//AVX-512 F + VL and BMI1/2: the sse dispatch takes it when Vec16i and BMI are set.
-
-		if((features & (ECPUFeatures_Vec16i | ECPUFeatures_BMI)) == (ECPUFeatures_Vec16i | ECPUFeatures_BMI)) {
-			Test_assert(t, "SHA512: Kernel avx512 matches", kernelMatchesFallback(Buffer_sha512BlocksAvx512));
-			Test_print(t, "kernel avx512: ran.");
-		} else {
-			Test_print(t, "kernel avx512: skipped, this CPU has no AVX-512 or BMI.");
+			match &= Buffer_eq(
+				Buffer_createRefConst(got, 64),
+				Buffer_createRefConst(want, 64)
+			);
 		}
-	#endif
 
-	#if defined(_OXC3_SHA512_AVX2)
-		//AVX2 and BMI1/2: the sse dispatch takes it when Vec8i and BMI are set.
+		Test_assert(t, implRows[i], match);
+	}
 
-		if((features & (ECPUFeatures_Vec8i | ECPUFeatures_BMI)) == (ECPUFeatures_Vec8i | ECPUFeatures_BMI)) {
-			Test_assert(t, "SHA512: Kernel avx2 matches", kernelMatchesFallback(Buffer_sha512BlocksAvx2));
-			Test_print(t, "kernel avx2: ran.");
-		} else {
-			Test_print(t, "kernel avx2: skipped, this CPU has no AVX2 or BMI.");
-		}
-	#endif
+	//A mixed set runs the fastest supported member, so unsupported bits beside a supported one are no refusal.
 
-	//The dispatch picked the best kernel this build compiled and this CPU runs (hardware, AVX-512, AVX2, fallback).
+	const c::Buffer abc = CharString_bufferConst(inputs[1]);
+	U64 mixed[8];
 
-	const C8 *expectedKernel = "fallback";
+	const EHashImplFlags hwOrSlow = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWSlow);
+	const Bool mixedRuns = Buffer_sha512Impl(abc, hwOrSlow, mixed, NULL);
+	Test_assert(t, "SHA512: Mixed allowed set runs", mixedRuns && Buffer_eq(
+		Buffer_createRefConst(mixed, 64),
+		Buffer_createRefConst(resultHashes[1], 64)
+	));
 
-	#if defined(_OXC3_SHA512_AVX2)
-		if((features & (ECPUFeatures_Vec8i | ECPUFeatures_BMI)) == (ECPUFeatures_Vec8i | ECPUFeatures_BMI))
-			expectedKernel = "avx2";
-	#endif
+	//Refusals leave the output untouched: an empty set, only unsupported bits, an unknown bit, a null output.
 
-	#if defined(_OXC3_SHA512_AVX512)
-		if((features & (ECPUFeatures_Vec16i | ECPUFeatures_BMI)) == (ECPUFeatures_Vec16i | ECPUFeatures_BMI))
-			expectedKernel = "avx512";
-	#endif
+	U64 untouched[8] = { 0 };
+	const U64 zeros[8] = { 0 };
+	Error err = Error_none();
 
-	#if defined(_OXC3_SHA512_HW)
-		if((features & ECPUFeatures_HwSHA512) == ECPUFeatures_HwSHA512)
-			expectedKernel = _ARCH == ARCH_ARM64 ? "hw-arm" : "hw-x64";
-	#endif
+	Bool refused = !Buffer_sha512Impl(abc, EHashImplFlags_None, untouched, &err);
+	refused &= err.genericError == EGenericError_UnsupportedOperation;
+	Test_assert(t, "SHA512: Empty allowed set is refused", refused && Buffer_eq(
+		Buffer_createRefConst(untouched, 64),
+		Buffer_createRefConst(zeros, 64)
+	));
 
-	const CharString pickedKernel = CharString_createRefCStrConst(Buffer_sha512KernelName());
-	Test_assert(t, "SHA512: Dispatch picks the best kernel", CharString_equalsCStringSensitive(&pickedKernel, expectedKernel));
+	const EHashImplFlags missing = (EHashImplFlags) (EHashImplFlags_All & ~supported);
+
+	if(missing) {
+
+		err = Error_none();
+		refused = !Buffer_sha512Impl(abc, missing, untouched, &err);
+		refused &= err.genericError == EGenericError_UnsupportedOperation;
+
+		Test_assert(t, "SHA512: Unsupported allowed set is refused", refused && Buffer_eq(
+			Buffer_createRefConst(untouched, 64),
+			Buffer_createRefConst(zeros, 64)
+		));
+	}
+
+	err = Error_none();
+	refused = !Buffer_sha512Impl(abc, (EHashImplFlags) (1 << EHashImpl_Count), untouched, &err);
+	refused &= err.genericError == EGenericError_InvalidEnum && err.paramId == 1;
+	Test_assert(t, "SHA512: Unknown allowed bit is refused", refused && Buffer_eq(
+		Buffer_createRefConst(untouched, 64),
+		Buffer_createRefConst(zeros, 64)
+	));
+
+	err = Error_none();
+	refused = !Buffer_sha512Impl(abc, EHashImplFlags_All, NULL, &err);
+	Test_assert(
+		t, "SHA512: Null output is refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 2
+	);
 
 	Test_assert(t, "SHA512: Alloc success", allocSuccess);
 
@@ -484,6 +454,31 @@ extern "C" void Test_sha384(Test *t) {
 	);
 
 	Test_assert(t, "SHA384: Digest byte order", byteOrder);
+
+	//Every implementation this CPU and build support digests the golden rows; SHA-384 shares the block functions.
+
+	const EHashImplFlags supported = Buffer_sha512Supported();
+	Bool match = true;
+
+	for(U8 i = 0; i < EHashImpl_Count; ++i)
+		for(U64 j = 0; j < validCount && (supported & (1 << i)); ++j) {
+
+			U64 got[6];
+			match &= Buffer_sha384Impl(CharString_bufferConst(inputs[j]), (EHashImplFlags) (1 << i), got, NULL);
+
+			match &= Buffer_eq(
+				Buffer_createRefConst(got, 48),
+				Buffer_createRefConst(resultHashes[j], 48)
+			);
+		}
+
+	Test_assert(t, "SHA384: Every supported implementation matches", match);
+
+	Error err = Error_none();
+	const Bool refused = !Buffer_sha384Impl(CharString_bufferConst(inputs[1]), EHashImplFlags_All, NULL, &err);
+	Test_assert(
+		t, "SHA384: Null output is refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 2
+	);
 
 	Test_assert(t, "SHA384: Alloc success", allocSuccess);
 

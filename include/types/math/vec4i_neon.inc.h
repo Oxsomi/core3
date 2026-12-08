@@ -188,3 +188,34 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	v = vrev64q_s32(vreinterpretq_s32_u8(vrev32q_u8(vreinterpretq_u8_s32(v))));
 	return vextq_s32(v, v, 2);
 }
+
+static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) { return vreinterpretq_s32_u8(vrev64q_u8(vreinterpretq_u8_s32(v))); }
+
+//SHA-512 instructions (FEAT_SHA512) on two U64 lanes; only a source built for them has them (e.g. +sha3).
+//sha512h and sha512h2 do two rounds, sha512su0 and sha512su1 two schedule words, as the Arm instructions do.
+
+#ifdef __ARM_FEATURE_SHA512
+
+	static inline I32x4 I32x4_sha512h(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512hq_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha512h2(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512h2q_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha512su0(I32x4 a, I32x4 b) {
+		return vreinterpretq_s32_u64(vsha512su0q_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
+	}
+
+	static inline I32x4 I32x4_sha512su1(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512su1q_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+#endif

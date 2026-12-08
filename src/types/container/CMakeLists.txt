@@ -28,87 +28,6 @@ if(UNIX)
 	file(GLOB_RECURSE typesContainerUnixSources CONFIGURE_DEPENDS "platforms/unix/*.c")
 endif()
 
-# SHA-512 block kernels (simd/sse and simd/neon): each builds only when the compiler takes its instruction set flag
-# (check_c_compiler_flag); a kernel whose flag is missing is dropped from the sources and its _OXC3_SHA512_* macro
-# stays undefined, so the dispatch falls through to the next kernel. The macros are PUBLIC so the container tests
-# guard their per-kernel rows with the same conditions the dispatch uses. MSVC cl.exe takes the AVX2 and AVX-512
-# intrinsics without a flag, but its immintrin may lack the SHA-512 intrinsics, so the x64 hardware kernel is
-# GNU|Clang only and _OXC3_SHA512_HW stays undefined there.
-
-set(sha512HwKernel "")
-set(sha512HwOptions "")
-set(sha512Avx2Kernel "")
-set(sha512Avx2Options "")
-set(sha512Avx512Kernel "")
-set(sha512Avx512Options "")
-
-if("${simd}" STREQUAL "sse")
-	set(sha512HwKernel simd/sse/buffer_sha512_x64.c)
-	set(sha512HwOptions "-mavx2;-msha512")
-	set(sha512HwProbe "-msha512")
-	set(sha512Avx2Kernel simd/sse/buffer_sha512_avx2.c)
-	set(sha512Avx2Options "-mavx2;-mbmi;-mbmi2")
-	set(sha512Avx2Probe "-mavx2")
-	set(sha512Avx512Kernel simd/sse/buffer_sha512_avx512.c)
-	set(sha512Avx512Options "-mavx512f;-mavx512vl;-mbmi;-mbmi2")
-	set(sha512Avx512Probe "-mavx512f")
-# The Arm kernel uses AArch64 intrinsics (vsha512*); ARM is only set for 64-bit Arm targets
-elseif("${simd}" STREQUAL "neon" AND ARM)
-	set(sha512HwKernel simd/neon/buffer_sha512_arm.c)
-	if(isClangCl)
-		set(sha512HwOptions "/clang:-march=armv8.2-a+sha3")
-	else()
-		set(sha512HwOptions "-march=armv8.2-a+sha3")
-	endif()
-	set(sha512HwProbe "${sha512HwOptions}")
-endif()
-
-set(sha512HwSupported OFF)
-
-if(sha512HwKernel AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-	include(CheckCCompilerFlag)
-	check_c_compiler_flag("${sha512HwProbe}" OXC3_COMPILER_HAS_SHA512_FLAG)
-	set(sha512HwSupported ${OXC3_COMPILER_HAS_SHA512_FLAG})
-endif()
-
-if(NOT sha512HwSupported AND sha512HwKernel)
-	list(REMOVE_ITEM typesContainerSIMDSources "${CMAKE_CURRENT_SOURCE_DIR}/${sha512HwKernel}")
-endif()
-
-# The AVX2 and AVX-512 kernels: the same probe on GNU|Clang (clang-cl takes the bare -m flags), no flag at all on
-# MSVC cl.exe. A kernel that stays unsupported is dropped and its macro stays undefined.
-
-set(sha512Avx2Supported OFF)
-set(sha512Avx512Supported OFF)
-
-if(sha512Avx2Kernel)
-	if(MSVC AND NOT isClangCl)
-		set(sha512Avx2Supported ON)
-	elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-		include(CheckCCompilerFlag)
-		check_c_compiler_flag("${sha512Avx2Probe}" OXC3_COMPILER_HAS_SHA512_AVX2_FLAG)
-		set(sha512Avx2Supported ${OXC3_COMPILER_HAS_SHA512_AVX2_FLAG})
-	endif()
-endif()
-
-if(sha512Avx512Kernel)
-	if(MSVC AND NOT isClangCl)
-		set(sha512Avx512Supported ON)
-	elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-		include(CheckCCompilerFlag)
-		check_c_compiler_flag("${sha512Avx512Probe}" OXC3_COMPILER_HAS_SHA512_AVX512_FLAG)
-		set(sha512Avx512Supported ${OXC3_COMPILER_HAS_SHA512_AVX512_FLAG})
-	endif()
-endif()
-
-if(NOT sha512Avx2Supported AND sha512Avx2Kernel)
-	list(REMOVE_ITEM typesContainerSIMDSources "${CMAKE_CURRENT_SOURCE_DIR}/${sha512Avx2Kernel}")
-endif()
-
-if(NOT sha512Avx512Supported AND sha512Avx512Kernel)
-	list(REMOVE_ITEM typesContainerSIMDSources "${CMAKE_CURRENT_SOURCE_DIR}/${sha512Avx512Kernel}")
-endif()
-
 add_library(
 	OxC3_types_container
 	STATIC
@@ -134,26 +53,18 @@ if("${simd}" STREQUAL "sse")
 			PROPERTIES
 				COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512bw;-mvaes;-mvpclmulqdq;-mavx512vl"
 		)
+		set_source_files_properties(simd/sse/buffer_sha512_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2")
 	endif()
 endif()
 
-if(sha512HwSupported)
-	set_source_files_properties(${sha512HwKernel} PROPERTIES COMPILE_OPTIONS "${sha512HwOptions}")
-	target_compile_definitions(OxC3_types_container PUBLIC _OXC3_SHA512_HW=1)
-endif()
+# The SHA-512 instructions are optional on arm64; only their kernel is built for them (buffer_sha512_internal.h).
 
-if(sha512Avx2Supported)
-	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-		set_source_files_properties(${sha512Avx2Kernel} PROPERTIES COMPILE_OPTIONS "${sha512Avx2Options}")
+if("${simd}" STREQUAL "neon" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+	if(isClangCl)
+		set_source_files_properties(simd/neon/buffer_sha512_arm.c PROPERTIES COMPILE_OPTIONS "/clang:-march=armv8.2-a+sha3")
+	else()
+		set_source_files_properties(simd/neon/buffer_sha512_arm.c PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+sha3")
 	endif()
-	target_compile_definitions(OxC3_types_container PUBLIC _OXC3_SHA512_AVX2=1)
-endif()
-
-if(sha512Avx512Supported)
-	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-		set_source_files_properties(${sha512Avx512Kernel} PROPERTIES COMPILE_OPTIONS "${sha512Avx512Options}")
-	endif()
-	target_compile_definitions(OxC3_types_container PUBLIC _OXC3_SHA512_AVX512=1)
 endif()
 
 source_group("Source Files (${platform})" FILES ${typesContainerPlatformSources})

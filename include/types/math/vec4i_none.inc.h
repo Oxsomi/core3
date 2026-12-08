@@ -26,6 +26,7 @@
 #endif
 
 #include "types/base/mathi.h"
+#include "types/base/endianness.h"
 
 //Loads
 
@@ -273,5 +274,13 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	return I32x4_or(
 		I32x4_lsh32(I32x4_and(v, m), 8),
 		I32x4_and(I32x4_rsh32(v, 8), m)
+	);
+}
+
+//Each U64 lane is its two I32 halves swapped, each half byte swapped.
+
+static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) {
+	return I32x4_create4(
+		I32_swapEndianness(v.v[1]), I32_swapEndianness(v.v[0]), I32_swapEndianness(v.v[3]), I32_swapEndianness(v.v[2])
 	);
 }

@@ -48,22 +48,6 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	Buffer_sha256Fallback(buf, output);
 }
 
-void Buffer_sha512(const Buffer buf, U64 output[8]) {
-
-	if(!output)
-		return;
-
-	Buffer_sha512Fallback(buf, output);
-}
-
-void Buffer_sha384(const Buffer buf, U64 output[6]) {
-
-	if(!output)
-		return;
-
-	Buffer_sha384Fallback(buf, output);
-}
-
-const C8 *Buffer_sha512KernelName() {
-	return "fallback";
+EHashImplFlags Buffer_sha512CPUImpls() {
+	return EHashImplFlags_None;
 }

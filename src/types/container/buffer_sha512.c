@@ -21,21 +21,17 @@
 //types/container/buffer_sha512.c
 
 #include "types/container/buffer.h"
-#include "buffer_sha512_internal.h"
-#include "sha512_round_internal.h"
+#include "types/base/error.h"
 #include "types/base/mathi.h"
 #include "types/base/endianness.h"
+#include "types/math/vec4i.h"
+#include "buffer_sha512_internal.h"
+#include "buffer_sha_common.h"
 
-//SHA-512 and SHA-384 (FIPS 180-4), one shot over a Buffer, the same shape as the SHA256 API.
-//This file holds the portable block function (the kernel every other one has to match), the round
-// constants and the two seeds, the padding (Buffer_sha512Generic, which takes the block function as
-// a parameter) and the drivers the dispatch in simd/ calls with the kernel it picked. Hardware paths
-// are selected at runtime when present: x86 has no SHA-512 extension outside very recent parts and
-// ARMv8.2 SHA512 is optional.
-//The test suite checks the digests against python hashlib, which covers K and H.
+//SHA-512 and SHA-384 (FIPS 180-4) over a Buffer: the constants, the software block functions, the padding and the
+// choice between the implementations. The test suite checks the digests against python hashlib.
 
-//The 80 round constants are the fractional parts of the cube roots of the first 80 primes; this is
-// the one copy sha512_round_internal.h declares for every kernel.
+//Round constants: the first 64 bits of the fractional parts of the cube roots of the first 80 primes.
 
 const U64 SHA512_K[80] = {
 	0x428A2F98D728AE22, 0x7137449123EF65CD,
@@ -80,119 +76,218 @@ const U64 SHA512_K[80] = {
 	0x5FCB6FAB3AD6FAEC, 0x6C44198C4A475817
 };
 
-//SHA-512 seeds with the fractional parts of the square roots of the first 8 primes.
+//SHA-512 seeds: the fractional parts of the square roots of the first 8 primes.
 
 static const U64 SHA512_H[8] = {
 	0x6A09E667F3BCC908, 0xBB67AE8584CAA73B, 0x3C6EF372FE94F82B, 0xA54FF53A5F1D36F1,
 	0x510E527FADE682D1, 0x9B05688C2B3E6C1F, 0x1F83D9ABFB41BD6B, 0x5BE0CD19137E2179
 };
 
-//SHA-384 seeds with the fractional parts of the square roots of the 9th through 16th primes.
+//SHA-384 seeds: the fractional parts of the square roots of the 9th through 16th primes.
 
 static const U64 SHA384_H[8] = {
 	0xCBBB9D5DC1059ED8, 0x629A292A367CD507, 0x9159015A3070DD17, 0x152FECD8F70E5939,
 	0x67332667FFC00B31, 0x8EB44A8768581511, 0xDB0C2E0D64F98FA7, 0x47B5481DBEFA4FA4
 };
 
-static __forceinline__ U64 sha512_sigma0(U64 x) {
-	return U64_ror(x, 1) ^ U64_ror(x, 8) ^ (x >> 7);
+//Small sigma of the schedule (FIPS 180-4 4.1.3).
+
+__forceinline__ static U64 U64_sha512Ssig0(U64 x) { return U64_ror(x, 1) ^ U64_ror(x, 8) ^ (x >> 7); }
+__forceinline__ static U64 U64_sha512Ssig1(U64 x) { return U64_ror(x, 19) ^ U64_ror(x, 61) ^ (x >> 6); }
+
+//The scalar schedule: W[t] replaces W[t - 16] in slot i of the 16 word ring, its W + K goes to wk.
+
+__forceinline__ static void U64_sha512Schedule1(U64 w[16], U8 i, U64 *wk, const U64 *k) {
+	w[i] += U64_sha512Ssig0(w[(i + 1) & 15]) + w[(i + 9) & 15] + U64_sha512Ssig1(w[(i + 14) & 15]);
+	*wk = w[i] + *k;
 }
 
-static __forceinline__ U64 sha512_sigma1(U64 x) {
-	return U64_ror(x, 19) ^ U64_ror(x, 61) ^ (x >> 6);
+//Eight rounds from wk, each followed by the schedule step that refills the slot it read for the round 16 later.
+//Written out: a loop over r is not unrolled at -O2, which would keep s in memory.
+
+__forceinline__ static void U64_sha512Rounds8Schedule(U64 s[8], U64 ab[2], U64 wk[8], U64 w[16], U8 i, const U64 *k) {
+	U64_sha512Round(s, ab, 0, wk[0]);
+	U64_sha512Schedule1(w, i, wk, k);
+	U64_sha512Round(s, ab, 1, wk[1]);
+	U64_sha512Schedule1(w, i + 1, wk + 1, k + 1);
+	U64_sha512Round(s, ab, 2, wk[2]);
+	U64_sha512Schedule1(w, i + 2, wk + 2, k + 2);
+	U64_sha512Round(s, ab, 3, wk[3]);
+	U64_sha512Schedule1(w, i + 3, wk + 3, k + 3);
+	U64_sha512Round(s, ab, 4, wk[4]);
+	U64_sha512Schedule1(w, i + 4, wk + 4, k + 4);
+	U64_sha512Round(s, ab, 5, wk[5]);
+	U64_sha512Schedule1(w, i + 5, wk + 5, k + 5);
+	U64_sha512Round(s, ab, 6, wk[6]);
+	U64_sha512Schedule1(w, i + 6, wk + 6, k + 6);
+	U64_sha512Round(s, ab, 7, wk[7]);
+	U64_sha512Schedule1(w, i + 7, wk + 7, k + 7);
 }
 
-//W[t] for t >= 16 replaces W[t - 16] in the ring; t & 15 is the slot, so the four other words sit
-// at fixed offsets.
+//Portable scalar code: W and W + K in 16 word rings, cleared after the last block.
 
-#define SHA512_SCHED(w, i)                                                                          \
-	w[i] += sha512_sigma0(w[((i) + 1) & 15]) + w[((i) + 9) & 15] + sha512_sigma1(w[((i) + 14) & 15])
+static void Buffer_sha512BlocksSWSlow(U64 state[8], const U8 *blocks, U64 blockCount) {
 
-#define SHA512_SCHED_ROUND(a, b, c, d, e, f, g, h, ab, bc, w, i, k) {                                   \
-	SHA512_SCHED(w, i);                                                                             \
-	SHA512_ROUND(a, b, c, d, e, f, g, h, ab, bc, w[i] + (k)[i]);                                        \
-}
+	U64 s[8], w[16], wk[16];
+	Buffer_memcpy(Buffer_createRef(s, sizeof(s)), Buffer_createRefConst(state, sizeof(s)));
 
-#define SHA512_ROUND16(a, b, c, d, e, f, g, h, ab, bc, w, k, round)                                     \
-	round(a, b, c, d, e, f, g, h, ab, bc, w, 0, k);                                                     \
-	round(h, a, b, c, d, e, f, g, bc, ab, w, 1, k);                                                     \
-	round(g, h, a, b, c, d, e, f, ab, bc, w, 2, k);                                                     \
-	round(f, g, h, a, b, c, d, e, bc, ab, w, 3, k);                                                     \
-	round(e, f, g, h, a, b, c, d, ab, bc, w, 4, k);                                                     \
-	round(d, e, f, g, h, a, b, c, bc, ab, w, 5, k);                                                     \
-	round(c, d, e, f, g, h, a, b, ab, bc, w, 6, k);                                                     \
-	round(b, c, d, e, f, g, h, a, bc, ab, w, 7, k);                                                     \
-	round(a, b, c, d, e, f, g, h, ab, bc, w, 8, k);                                                     \
-	round(h, a, b, c, d, e, f, g, bc, ab, w, 9, k);                                                     \
-	round(g, h, a, b, c, d, e, f, ab, bc, w, 10, k);                                                    \
-	round(f, g, h, a, b, c, d, e, bc, ab, w, 11, k);                                                    \
-	round(e, f, g, h, a, b, c, d, ab, bc, w, 12, k);                                                    \
-	round(d, e, f, g, h, a, b, c, bc, ab, w, 13, k);                                                    \
-	round(c, d, e, f, g, h, a, b, ab, bc, w, 14, k);                                                    \
-	round(b, c, d, e, f, g, h, a, bc, ab, w, 15, k)
-
-#define SHA512_PLAIN_ROUND(a, b, c, d, e, f, g, h, ab, bc, w, i, k)                                     \
-	SHA512_ROUND(a, b, c, d, e, f, g, h, ab, bc, w[i] + (k)[i])
-
-//The portable SHA-512 block function (FIPS 180-4). The schedule keeps a 16 word ring and makes W[t]
-// inside round t - 16's group of sixteen, so the rounds read W from a few cache lines and the
-// schedule fills the ALUs between the round chains. SHA words are big endian per the spec and core3
-// is little endian only, so a word is loaded with a Buffer_memcpy and then byte swapped.
-
-void Buffer_sha512BlocksFallback(U64 state[8], const U8 *blocks, U64 blockCount) {
-
-	U64 a = state[0], b = state[1], c = state[2], d = state[3];
-	U64 e = state[4], f = state[5], g = state[6], h = state[7];
+	U64 ab[2] = { 0, s[1] ^ s[2] };
 
 	for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
 
-		U64 w[16];
 		Buffer_memcpy(Buffer_createRef(w, sizeof(w)), Buffer_createRefConst(blocks, sizeof(w)));
 
-		for(U64 j = 0; j < 16; ++j)
+		for(U8 j = 0; j < 16; ++j) {
 			w[j] = U64_swapEndianness(w[j]);
-
-		U64 bc = b ^ c, ab;
-
-		SHA512_ROUND16(a, b, c, d, e, f, g, h, ab, bc, w, SHA512_K, SHA512_PLAIN_ROUND);
-
-		for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
-			SHA512_ROUND16(a, b, c, d, e, f, g, h, ab, bc, w, k, SHA512_SCHED_ROUND);
+			wk[j] = w[j] + SHA512_K[j];
 		}
 
-		a = state[0] += a;
-		b = state[1] += b;
-		c = state[2] += c;
-		d = state[3] += d;
-		e = state[4] += e;
-		f = state[5] += f;
-		g = state[6] += g;
-		h = state[7] += h;
+		for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
+			U64_sha512Rounds8Schedule(s, ab, wk, w, 0, k);
+			U64_sha512Rounds8Schedule(s, ab, wk + 8, w, 8, k + 8);
+		}
+
+		U64_sha512Rounds8(s, ab, wk);
+		U64_sha512Rounds8(s, ab, wk + 8);
+		U64_sha512FeedForward(state, s, ab);
 	}
+
+	Buffer_clearAllSecure(Buffer_createRef(w, sizeof(w)));
+	Buffer_clearAllSecure(Buffer_createRef(wk, sizeof(wk)));
 }
 
-//The full blocks stream straight from the Buffer, only the padded tail is built on the stack.
-//The tail is the remainder, 0x80, zeros and the 128 bit big endian bit length; when the remainder
-// leaves no room for the length, the padding runs over a zero block of its own.
+#if _SIMD != SIMD_NONE
+
+	//Small sigma on two schedule words at once.
+
+	__forceinline__ static I32x4 I32x4_sha512Ssig0(I32x4 x) {
+		return I32x4_xor(I32x4_xor(I32x4_ror64(x, 1), I32x4_ror64(x, 8)), I32x4_rsh64(x, 7));
+	}
+
+	__forceinline__ static I32x4 I32x4_sha512Ssig1(I32x4 x) {
+		return I32x4_xor(I32x4_xor(I32x4_ror64(x, 19), I32x4_ror64(x, 61)), I32x4_rsh64(x, 6));
+	}
+
+	//Two schedule words at once: w[i] holds W[t - 16], W[t - 15] and becomes W[t], W[t + 1]; their W + K go to wk.
+
+	__forceinline__ static void I32x4_sha512Schedule2(I32x4 w[8], U8 i, U64 wk[2], const U64 k[2]) {
+
+		const I32x4 w15 = I32x4_combineRightShift(w[(i + 1) & 7], w[i & 7], 2);
+		const I32x4 w7 = I32x4_combineRightShift(w[(i + 5) & 7], w[(i + 4) & 7], 2);
+
+		I32x4 next = I32x4_addI64x2(w[i & 7], w7);
+		next = I32x4_addI64x2(next, I32x4_sha512Ssig0(w15));
+		next = I32x4_addI64x2(next, I32x4_sha512Ssig1(w[(i + 7) & 7]));
+
+		w[i & 7] = next;
+		I32x4_store4(wk, I32x4_addI64x2(next, I32x4_load4(k)));
+	}
+
+	//As U64_sha512Rounds8Schedule, with a vector schedule step after each pair of rounds.
+
+	__forceinline__ static void I32x4_sha512Rounds8Schedule(U64 s[8], U64 ab[2], U64 wk[8], I32x4 w[8], U8 i, const U64 *k) {
+		U64_sha512Round(s, ab, 0, wk[0]);
+		U64_sha512Round(s, ab, 1, wk[1]);
+		I32x4_sha512Schedule2(w, i, wk, k);
+		U64_sha512Round(s, ab, 2, wk[2]);
+		U64_sha512Round(s, ab, 3, wk[3]);
+		I32x4_sha512Schedule2(w, i + 1, wk + 2, k + 2);
+		U64_sha512Round(s, ab, 4, wk[4]);
+		U64_sha512Round(s, ab, 5, wk[5]);
+		I32x4_sha512Schedule2(w, i + 2, wk + 4, k + 4);
+		U64_sha512Round(s, ab, 6, wk[6]);
+		U64_sha512Round(s, ab, 7, wk[7]);
+		I32x4_sha512Schedule2(w, i + 3, wk + 6, k + 6);
+	}
+
+	//The rounds stay scalar (each needs the one before); the schedule runs in I32x4 beside them. Clearing W + K at
+	// the end also passes its address out, which keeps the ring in memory where the rounds read it with their add.
+
+	static void Buffer_sha512BlocksSWFast(U64 state[8], const U8 *blocks, U64 blockCount) {
+
+		U64 s[8], wk[16];
+		Buffer_memcpy(Buffer_createRef(s, sizeof(s)), Buffer_createRefConst(state, sizeof(s)));
+
+		U64 ab[2] = { 0, s[1] ^ s[2] };
+
+		for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
+
+			I32x4 w[8];
+
+			for(U8 j = 0; j < 8; ++j) {
+				w[j] = I32x4_swapEndianness64x2(I32x4_load4(blocks + j * 16));
+				I32x4_store4(wk + j * 2, I32x4_addI64x2(w[j], I32x4_load4(SHA512_K + j * 2)));
+			}
+
+			for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
+				I32x4_sha512Rounds8Schedule(s, ab, wk, w, 0, k);
+				I32x4_sha512Rounds8Schedule(s, ab, wk + 8, w, 4, k + 8);
+			}
+
+			U64_sha512Rounds8(s, ab, wk);
+			U64_sha512Rounds8(s, ab, wk + 8);
+			U64_sha512FeedForward(state, s, ab);
+		}
+
+		Buffer_clearAllSecure(Buffer_createRef(wk, sizeof(wk)));
+	}
+
+#endif
+
+//Indexed by EHashImpl; NULL where this build has no such implementation.
+
+static const Buffer_sha512BlockFn Buffer_sha512BlockFns[EHashImpl_Count] = {
+
+	#ifdef HAS_SHA512_HW
+		Buffer_sha512BlocksHW,
+	#else
+		NULL,
+	#endif
+
+	#ifdef HAS_SHA512_SWFASTEST
+		Buffer_sha512BlocksSWFastest,
+	#else
+		NULL,
+	#endif
+
+	#if _SIMD != SIMD_NONE
+		Buffer_sha512BlocksSWFast,
+	#else
+		NULL,
+	#endif
+
+	Buffer_sha512BlocksSWSlow
+};
+
+EHashImplFlags Buffer_sha512Supported() {
+
+	EHashImplFlags supported = Buffer_sha512CPUImpls() | EHashImplFlags_SWFast | EHashImplFlags_SWSlow;
+
+	for(U8 i = 0; i < EHashImpl_Count; ++i)
+		if(!Buffer_sha512BlockFns[i])
+			supported &= ~(1 << i);
+
+	return supported;
+}
+
+//Hashes the full blocks straight from the Buffer, then builds the padded tail on the stack: the remainder, 0x80,
+// zeros and the 128 bit big endian bit length, over a second block when the remainder leaves no room for it.
 
 static void Buffer_sha512Generic(const Buffer buf, const U64 init[8], Buffer_sha512BlockFn blockFn, U64 state[8]) {
 
-	for(U64 i = 0; i < 8; ++i)
-		state[i] = init[i];
+	Buffer_memcpy(Buffer_createRef(state, sizeof(U64) * 8), Buffer_createRefConst(init, sizeof(U64) * 8));
 
-	U64 bufLen = Buffer_length(buf);
-	U64 fullBlocks = bufLen >> 7;
+	const U64 bufLen = Buffer_length(buf);
+	const U64 fullBlocks = bufLen >> 7;
+	const U64 tailLen = bufLen & 127;
 
-	blockFn(state, buf.ptr, fullBlocks);
+	if(fullBlocks)
+		blockFn(state, buf.ptr, fullBlocks);
 
 	U8 tail[128];
-	U64 tailLen = bufLen & 127;
 
 	if(tailLen)
-		Buffer_memcpy(
-			Buffer_createRef(tail, 128),
-			Buffer_createRefConst(buf.ptr + (fullBlocks << 7), tailLen)
-		);
+		Buffer_memcpy(Buffer_createRef(tail, 128), Buffer_createRefConst(buf.ptr + (fullBlocks << 7), tailLen));
 
 	tail[tailLen] = (U8) 0x80;
 	Buffer_unsetAllBits(Buffer_createRef(tail + tailLen + 1, 127 - tailLen), NULL);
@@ -202,55 +297,68 @@ static void Buffer_sha512Generic(const Buffer buf, const U64 init[8], Buffer_sha
 		Buffer_unsetAllBits(Buffer_createRef(tail, 128), NULL);
 	}
 
-	//A Buffer carries at most 48 bits of length, so the bit length fits one word and the high
-	// half of the 128 bit field stays zero.
+	//A Buffer holds at most 48 bits of length, so the high word of the bit length stays zero.
 
-	U64 bitLen = bufLen << 3;
-	U64 be = U64_swapEndianness(bitLen);
-
-	Buffer_memcpy(
-		Buffer_createRef(tail + 120, sizeof(be)),
-		Buffer_createRefConst(&be, sizeof(be))
-	);
+	const U64 bitLen = U64_swapEndianness(bufLen << 3);
+	Buffer_memcpy(Buffer_createRef(tail + 120, sizeof(bitLen)), Buffer_createRefConst(&bitLen, sizeof(bitLen)));
 
 	blockFn(state, tail, 1);
-
 	Buffer_clearAllSecure(Buffer_createRef(tail, sizeof(tail)));
 }
 
-//The full hash (padding and final block(s) included) with a chosen block function: the drivers the
-// dispatch in simd/ calls, and the Buffer_sha512Fallback / Buffer_sha384Fallback entries delegate to.
+//The fastest implementation in allowed that this CPU and build support; EHashImpl_Count if there is none.
 
-void Buffer_sha512Run(const Buffer buf, Buffer_sha512BlockFn blockFn, U64 output[8]) {
+static EHashImpl Buffer_sha512Pick(EHashImplFlags allowed) {
+	const U8 lowest = U64_bitScanReverse(allowed & Buffer_sha512Supported());
+	return lowest == U8_MAX ? EHashImpl_Count : (EHashImpl) lowest;
+}
 
-	if(!output)
-		return;
+//Validates the call, then hashes into the first words of output with the fastest implementation allowed.
 
+static Bool Buffer_sha512Run(
+	const Buffer buf, EHashImplFlags allowed, const U64 init[8], U64 *output, U8 words, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	EHashImpl chosen = EHashImpl_Count;
 	U64 state[8];
 
-	Buffer_sha512Generic(buf, SHA512_H, blockFn, state);
-
-	for(U64 i = 0; i < 8; ++i)
-		output[i] = state[i];
-}
-
-void Buffer_sha384Run(const Buffer buf, Buffer_sha512BlockFn blockFn, U64 output[6]) {
-
 	if(!output)
-		return;
+		retError(clean, Error_nullPointer(2, "Buffer_sha512Impl()::output is required"));
 
-	U64 state[8];
+	if(allowed & ~EHashImplFlags_All)
+		retError(clean, Error_invalidEnum(
+			1, (U64) allowed, (U64) EHashImplFlags_All, "Buffer_sha512Impl()::allowed only takes EHashImplFlags bits"
+		));
 
-	Buffer_sha512Generic(buf, SHA384_H, blockFn, state);
+	chosen = Buffer_sha512Pick(allowed);
 
-	for(U64 i = 0; i < 6; ++i)
-		output[i] = state[i];
+	if(chosen == EHashImpl_Count)
+		retError(clean, Error_unsupportedOperation(
+			0, "Buffer_sha512Impl()::allowed needs a bit that Buffer_sha512Supported() reports"
+		));
+
+	Buffer_sha512Generic(buf, init, Buffer_sha512BlockFns[chosen], state);
+	Buffer_memcpy(Buffer_createRef(output, sizeof(U64) * words), Buffer_createRefConst(state, sizeof(U64) * words));
+
+clean:
+	return s_uccess;
 }
 
-void Buffer_sha512Fallback(const Buffer buf, U64 output[8]) {
-	Buffer_sha512Run(buf, Buffer_sha512BlocksFallback, output);
+Bool Buffer_sha512Impl(const Buffer buf, EHashImplFlags allowed, U64 output[8], Error *e_rr) {
+	return Buffer_sha512Run(buf, allowed, SHA512_H, output, 8, e_rr);
 }
 
-void Buffer_sha384Fallback(const Buffer buf, U64 output[6]) {
-	Buffer_sha384Run(buf, Buffer_sha512BlocksFallback, output);
+//SHA-384 is SHA-512 with other seeds, cut to six words.
+
+Bool Buffer_sha384Impl(const Buffer buf, EHashImplFlags allowed, U64 output[6], Error *e_rr) {
+	return Buffer_sha512Run(buf, allowed, SHA384_H, output, 6, e_rr);
+}
+
+void Buffer_sha512(const Buffer buf, U64 output[8]) {
+	Buffer_sha512Impl(buf, EHashImplFlags_All, output, NULL);
+}
+
+void Buffer_sha384(const Buffer buf, U64 output[6]) {
+	Buffer_sha384Impl(buf, EHashImplFlags_All, output, NULL);
 }
