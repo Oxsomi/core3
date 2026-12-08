@@ -79,6 +79,18 @@ typedef enum EGraphicsResourceFlag {
 
 	EGraphicsResourceFlag_HostMemoryReadBit         = 1 << 10,
 
+	//Video memory the OS may move to host memory before the device's other video memory when the adapter runs short (a
+	// cache whose contents also live elsewhere): the resource gets memory of its own, sized to it, at a low residency
+	// priority (D3D12 D3D12_RESIDENCY_PRIORITY_LOW on its committed resource; Vulkan priority 0.25 on its own allocation
+	// where VK_EXT_memory_priority is enabled, a hint the driver may ignore).
+	//The OS demotes a process's memory in its residency priority order, so the order between the resources is what decides
+	// which of them is read over the bus while another process holds part of the adapter.
+	//A DeviceBuffer or an app-created texture (DeviceTexture, RenderTexture, DepthStencil) in video memory: it refuses
+	// CPUAllocatedBit and CPUReadBit (so HostMemory too). Swapchain images are not app-allocated and refuse it; a demoted
+	// render target or depth stencil drops to Low, below the High a dedicated one that is not demoted gets.
+
+	EGraphicsResourceFlag_DemoteFirst               = 1 << 11,
+
 	EGraphicsResourceFlag_CPUAllocated              = EGraphicsResourceFlag_CPUBacked | EGraphicsResourceFlag_CPUAllocatedBit,
 
 	EGraphicsResourceFlag_HostMemory                =
