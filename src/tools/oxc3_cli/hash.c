@@ -79,9 +79,11 @@ Bool CLI_hash(CharString str, Bool isFile, EFormat format, Error *e_rr) {
 
 		case EFormat_ADLER32: {
 			const U32 output = Buffer_adler32(buf);
+
 			const CharStringCreateNumber number = (CharStringCreateNumber) {
 				.v = output, .leadingZeros = 8, .allocator = alloc, .result = &tmp
 			};
+
 			gotoIfError3(clean, CharString_createHex(&number, e_rr));
 			gotoIfError3(clean, CharString_popFrontCount(&tmp, 2, e_rr));
 			break;
