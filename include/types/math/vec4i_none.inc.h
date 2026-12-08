@@ -106,14 +106,18 @@ static inline I32x4 I32x4_mul(I32x4 a, I32x4 b) { NONE_OP4I((I32) ((I64) a.v[i] 
 //64-bit add but stored in 32-bit int
 //64-bit mul but fetched as 32-bit int
 
+//The U64 lanes are read and written through the I32x4_U64x2 union: an I64 or U64 pointer into an I32x4 breaks
+// strict aliasing, and gcc -O3 then drops the add. U64 wraps where an I64 add would overflow.
+
 static inline I32x4 I32x4_addI64x2(I32x4 a, I32x4 b) {
 
-	I32x4 res = a;
+	I32x4_U64x2 x, y;
+	x.v = a;
+	y.v = b;
 
-	for (U64 i = 0; i < 2; ++i)
-		((I64 *) &res)[i] += ((const I64*) &b)[i];
-
-	return res;
+	x.v2[0] += y.v2[0];
+	x.v2[1] += y.v2[1];
+	return x.v;
 }
 
 static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
@@ -187,12 +191,12 @@ static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 	if (bits >= 64)
 		return I32x4_zero();
 
-	I32x4 res = a;
+	I32x4_U64x2 res;
+	res.v = a;
 
-	for (U64 i = 0; i < 2; ++i)
-		((U64 *) &res)[i] <<= bits;
-
-	return res;
+	res.v2[0] <<= bits;
+	res.v2[1] <<= bits;
+	return res.v;
 }
 
 static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
@@ -203,12 +207,12 @@ static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
 	if (bits >= 64)
 		return I32x4_zero();
 
-	I32x4 res = a;
+	I32x4_U64x2 res;
+	res.v = a;
 
-	for (U64 i = 0; i < 2; ++i)
-		((U64 *) &res)[i] >>= bits;
-
-	return res;
+	res.v2[0] >>= bits;
+	res.v2[1] >>= bits;
+	return res.v;
 }
 
 //SHA256 helper functions

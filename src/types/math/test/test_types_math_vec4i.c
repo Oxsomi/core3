@@ -167,6 +167,13 @@ void Test_vec4i(Test *test) {
 		I32x4_rol64(lanes, 8), I32x4_createFromU64x2(0x0000000000000180, 0x23456789ABCDEF01)
 	));
 
+	//U64 lanes add with a carry from the low I32 into the high one, and wrap at 2^63 and 2^64
+
+	Test_assert(test, "I32x4_addI64x2", I32x4_eq4(
+		I32x4_addI64x2(I32x4_createFromU64x2(0x7FFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF), I32x4_createFromU64x2(1, 1)),
+		I32x4_createFromU64x2(0x8000000000000000, 0)
+	));
+
 	Test_assert(test, "I32x4_swapEndianness64x2", I32x4_eq4(
 		I32x4_swapEndianness64x2(I32x4_createFromU64x2(0x0123456789ABCDEF, 0x1122334455667788)),
 		I32x4_createFromU64x2(0xEFCDAB8967452301, 0x8877665544332211)

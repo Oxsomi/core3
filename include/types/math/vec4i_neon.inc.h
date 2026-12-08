@@ -70,10 +70,10 @@ static inline I32x4 I32x4_add(I32x4 a, I32x4 b) { return vaddq_s32(a, b); }
 static inline I32x4 I32x4_sub(I32x4 a, I32x4 b) { return vsubq_s32(a, b); }
 static inline I32x4 I32x4_mul(I32x4 a, I32x4 b) { return vmulq_s32(a, b); }
 
+//Unsigned lanes: the add wraps, where a signed vector add that overflows is undefined to gcc.
+
 static inline I32x4 I32x4_addI64x2(I32x4 a, I32x4 b) {
-	int64x2_t a64 = vreinterpretq_s64_s32(a);
-	int64x2_t b64 = vreinterpretq_s64_s32(b);
-	return vreinterpretq_s32_s64(vaddq_s64(a64, b64));
+	return vreinterpretq_s32_u64(vaddq_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
 }
 
 static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
