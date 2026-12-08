@@ -120,9 +120,9 @@ void Time_format(Ns time, TimeFormat timeString, Bool isLocalTime) {
 	Bool success = false;
 
 	if(isLocalTime)
-		success = localtime_r(&inSecs, &t) != NULL;
+		success = !!localtime_r(&inSecs, &t);
 
-	else success = gmtime_r(&inSecs, &t) != NULL;
+	else success = !!gmtime_r(&inSecs, &t);
 
 	Buffer_memcpy(
 		Buffer_createRef(timeString, SHORTSTRING_LEN),
@@ -262,9 +262,9 @@ Bool Time_getDate(Ns timestamp, Date *date, Bool isLocalTime) {
 	Bool success = false;
 
 	if(isLocalTime)
-		success = localtime_r(&inSecs, &t) != NULL;
+		success = !!localtime_r(&inSecs, &t);
 
-	else success = gmtime_r(&inSecs, &t) != NULL;
+	else success = !!gmtime_r(&inSecs, &t);
 
 	if(!success)
 		return false;
