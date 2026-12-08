@@ -103,6 +103,17 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 		DxDeviceBuffer *stagingResourceExt = DeviceBuffer_ext(stagingResource, Dx);
 		U8 *location = stagingResource->resource.mappedMemoryExt;
 
+		//The frame takes the staging buffer's reference before its first transition, so a failure below
+		// can not free it while the submit reset still lists it: the reset runs when the next submit closes,
+		// long before this frame completes. A failed add keeps the local reference and clean frees it.
+
+		if(GraphicsDevice_isInFlight(device, tempStagingResource))
+			RefPtr_dec(&tempStagingResource);
+
+		else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
+
+		tempStagingResource = NULL;
+
 		//Copy into our buffer
 
 		allocRange = 0;
@@ -165,6 +176,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			allocRange += (len + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
 
 			gotoIfError3(clean, DxDeviceBuffer_transition(
+				&deviceExt->trackedResources,
 				stagingResourceExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -179,6 +191,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			};
 
 			gotoIfError3(clean, DxUnifiedTexture_transition(
+				&deviceExt->trackedResources,
 				textureExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -243,14 +256,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			);
 		}
 
-		//When staging resource is committed to current in flight then we can relinquish ownership.
-
-		if(GraphicsDevice_isInFlight(device, tempStagingResource))
-			RefPtr_dec(&tempStagingResource);
-
-		else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
-
-		tempStagingResource = NULL;
+		//The staging buffer went in flight before its first transition, so there is nothing to relinquish here.
 	}
 
 	//Use staging buffer
@@ -368,6 +374,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			if(!GraphicsDevice_isInFlight(device, device->staging)) {
 
 				gotoIfError3(clean, DxDeviceBuffer_transition(                        //Ensure resource is transitioned
+					&deviceExt->trackedResources,
 					stagingExt,
 					D3D12_BARRIER_SYNC_COPY,
 					D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -386,6 +393,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			};
 
 			gotoIfError3(clean, DxUnifiedTexture_transition(
+				&deviceExt->trackedResources,
 				textureExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -502,6 +510,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	D3D12_BARRIER_GROUP imgDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_TEXTURE };
 
 	gotoIfError3(clean, DxDeviceBuffer_transition(
+		&deviceExt->trackedResources,
 		stagingExt, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST,
 		&deviceExt->bufferTransitions, &bufDep, alloc, e_rr
 	));
@@ -531,6 +540,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	};
 
 	gotoIfError3(clean, DxUnifiedTexture_transition(
+		&deviceExt->trackedResources,
 		textureExt,
 		D3D12_BARRIER_SYNC_COPY,
 		D3D12_BARRIER_ACCESS_COPY_SOURCE,

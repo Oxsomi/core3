@@ -35,6 +35,7 @@
 #include "types/base/constants.h"
 
 Bool DxDeviceBuffer_transition(
+	ListDxTrackedResource *trackedResources,
 	DxDeviceBuffer *buffer,
 	D3D12_BARRIER_SYNC sync,
 	D3D12_BARRIER_ACCESS access,
@@ -50,13 +51,9 @@ Bool DxDeviceBuffer_transition(
 	//direct3d12.has the concept of UAVBarriers, which always need to be inserted in-between two compute calls.
 	//Otherwise, it's not synchronized correctly.
 
-	//A copy source isn't skipped either: a buffer's access doesn't outlive its submit on every heap (an upload heap's
-	// buffer is promoted implicitly by a copy that finds no barrier of its own submit), and the debug layer then refuses
-	// the next barrier on it in that submit.
-
 	if (
 		buffer->lastSync == sync && buffer->lastAccess == access &&
-		!(access & (D3D12BarrierAccess_Write | D3D12_BARRIER_ACCESS_COPY_SOURCE))
+		!(access & D3D12BarrierAccess_Write)
 	)
 		return s_uccess;
 
@@ -72,6 +69,13 @@ Bool DxDeviceBuffer_transition(
 		.pResource = buffer->buffer,
 		.Size = UINT64_MAX            //Sized barrier not allowed
 	};
+
+	//Track the resource before mutating it: the submit reset can then return it to NONE. A failed tracked push
+	// leaves the state untouched and unlisted; a failed barrier push after the tracked one leaves a listed
+	// resource whose reset is a no-op, and neither path records a barrier for untracked state.
+
+	if (bufferBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
+		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource *)buffer, alloc, e_rr));
 
 	gotoIfError3(clean, ListD3D12_BUFFER_BARRIER_pushBack(bufferBarriers, bufferBarrier, alloc, e_rr));
 
@@ -562,6 +566,17 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 			ID3D12ManualWriteTrackingResource *tracking =
 				(ID3D12ManualWriteTrackingResource*) stagingResource->resource.debugExt;
 
+			//The frame takes the staging buffer's reference before its first transition, so a failure below
+			// can not free it while the submit reset still lists it: the reset runs when the next submit closes,
+			// long before this frame completes. A failed add keeps the local reference and clean frees it.
+
+			if(GraphicsDevice_isInFlight(device, tempStagingResource))
+				RefPtr_dec(&tempStagingResource);
+
+			else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
+
+			tempStagingResource = NULL;
+
 			//Copy into our buffer
 
 			allocRange = 0;
@@ -581,6 +596,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				}
 
 				gotoIfError3(clean, DxDeviceBuffer_transition(
+					&deviceExt->trackedResources,
 					stagingResourceExt,
 					D3D12_BARRIER_SYNC_COPY,
 					D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -589,6 +605,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				));
 
 				gotoIfError3(clean, DxDeviceBuffer_transition(
+					&deviceExt->trackedResources,
 					bufferExt,
 					D3D12_BARRIER_SYNC_COPY,
 					D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -613,14 +630,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				allocRange += len;
 			}
 
-			//When staging resource is committed to current in flight then we can relinquish ownership.
-
-			if(GraphicsDevice_isInFlight(device, tempStagingResource))
-				RefPtr_dec(&tempStagingResource);
-
-			else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
-
-			tempStagingResource = NULL;
+			//The staging buffer went in flight before its first transition, so there is nothing to relinquish here.
 		}
 
 		//Use staging buffer
@@ -703,6 +713,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				}
 
 				gotoIfError3(clean, DxDeviceBuffer_transition(
+					&deviceExt->trackedResources,
 					bufferExt,
 					D3D12_BARRIER_SYNC_COPY,
 					D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -713,6 +724,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				if(!GraphicsDevice_isInFlight(device, device->staging)) {
 
 					gotoIfError3(clean, DxDeviceBuffer_transition(                        //Ensure resource is transitioned
+						&deviceExt->trackedResources,
 						stagingExt,
 						D3D12_BARRIER_SYNC_COPY,
 						D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -785,11 +797,13 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_pull)(
 	D3D12_BARRIER_GROUP dep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
 	gotoIfError3(clean, DxDeviceBuffer_transition(
+		&deviceExt->trackedResources,
 		bufferExt, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE,
 		&deviceExt->bufferTransitions, &dep, alloc, e_rr
 	));
 
 	gotoIfError3(clean, DxDeviceBuffer_transition(
+		&deviceExt->trackedResources,
 		stagingExt, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST,
 		&deviceExt->bufferTransitions, &dep, alloc, e_rr
 	));

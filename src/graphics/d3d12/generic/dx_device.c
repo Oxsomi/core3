@@ -530,6 +530,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 
 	gotoIfError3(clean, ListD3D12_BUFFER_BARRIER_reserve(&deviceExt->bufferTransitions, 17, alloc, e_rr));
 	gotoIfError3(clean, ListD3D12_TEXTURE_BARRIER_reserve(&deviceExt->imageTransitions, 16, alloc, e_rr));
+	gotoIfError3(clean, ListDxTrackedResource_reserve(&deviceExt->trackedResources, 33, alloc, e_rr));
 
 	//Create command signatures for ExecuteIndirect
 
@@ -792,6 +793,7 @@ void DX_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 
 	ListD3D12_BUFFER_BARRIER_free(&deviceExt->bufferTransitions, alloc);
 	ListD3D12_TEXTURE_BARRIER_free(&deviceExt->imageTransitions, alloc);
+	ListDxTrackedResource_free(&deviceExt->trackedResources, alloc);
 }
 
 //Executing commands
@@ -1232,6 +1234,19 @@ clean:
 	return s_uccess;
 }
 
+//The submit reset returns every listed resource to its post-scope state and empties the list. A failed submit
+// resets too, before anything is released: a resource freed in between would make the next reset write freed memory.
+
+static void DxGraphicsDevice_resetTracking(DxGraphicsDevice *deviceExt) {
+
+	for(U64 i = 0; i < deviceExt->trackedResources.length; ++i) {
+		DxTrackedResource *tracked = deviceExt->trackedResources.ptr[i];
+		tracked->lastSync = D3D12_BARRIER_SYNC_NONE;
+		tracked->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
+	}
+	ListDxTrackedResource_clear(&deviceExt->trackedResources, NULL);
+}
+
 Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -1513,6 +1528,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			DxDeviceBuffer *uboExt = DeviceBuffer_ext(frameData, Dx);
 
 			gotoIfError3(clean, DxDeviceBuffer_transition(
+				&deviceExt->trackedResources,
 				uboExt,
 				D3D12_BARRIER_SYNC_VERTEX_SHADING,
 				D3D12_BARRIER_ACCESS_CONSTANT_BUFFER,
@@ -1588,6 +1604,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				};
 
 				gotoIfError3(clean, DxUnifiedTexture_transition(
+					&deviceExt->trackedResources,
 					imageExt,
 					D3D12_BARRIER_SYNC_RENDER_TARGET,
 					D3D12_BARRIER_ACCESS_COMMON,
@@ -1610,6 +1627,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//End buffer
 
 		gotoIfError3(clean, dxCheck(commandBuffer->lpVtbl->Close(commandBuffer), e_rr));
+
+		//A listed resource can not be freed while it is on the list; the reset runs right after Close on the recording thread.
+
+		DxGraphicsDevice_resetTracking(deviceExt);
 		recordingAllocator = NULL;
 	}
 
@@ -1617,7 +1638,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	//TODO: Multiple queues
 	//A frame of only swapchains records nothing, and a NULL entry is not a list ExecuteCommandLists accepts.
 	//The back buffer needs no transition then either: every frame that records hands its back buffer back in PRESENT,
-	// which is also the layout a new one starts in.
+	// and a new one is still UNDEFINED until its first use.
 
 	if(commandBuffer)
 		queue.queue->lpVtbl->ExecuteCommandLists(queue.queue, 1, (ID3D12CommandList**) &commandBuffer);
@@ -1665,8 +1686,13 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 clean:
 
-	if(!s_uccess)
+	//A failed submit leaves its list behind too: reset it here, before anything below is released, since a
+	// resource freed in between would make the next submit's reset write freed memory.
+
+	if(!s_uccess) {
+		DxGraphicsDevice_resetTracking(deviceExt);
 		DxGraphicsDevice_logDebugMessages(deviceExt, GraphicsInstanceRef_ptr(device->instance), alloc);
+	}
 
 	//A list that failed during recording or Close is in an error state that Reset can't recover, so keeping it
 	// would poison every later submit that cycles back to this allocator with closed command list errors.
@@ -1732,17 +1758,23 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 
 	Bool s_uccess = true;
 
+	//Declared before the first goto, so clean always reads initialized values.
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
 	if(commandBuffer->inRender)
 		retError(clean, Error_invalidState(
 			0, "DxGraphicsDevice_flush() can't flush while in render, because it can't efficiently be split up"
 		));
 
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
-	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
-
 	//End current command list
 
 	gotoIfError3(clean, dxCheck(commandBuffer->buffer->lpVtbl->Close(commandBuffer->buffer), e_rr));
+
+	//A listed resource can not be freed while it is on the list; the reset runs right after Close on the recording thread.
+
+	DxGraphicsDevice_resetTracking(deviceExt);
 
 	//Submit only the copy command list.
 	//Its fence value is not the slot's: the submit being split signals its own once it executes.
@@ -1782,5 +1814,12 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	commandBuffer->lastRootSig[0] = commandBuffer->lastRootSig[1] = NULL;
 
 clean:
+
+	//A failed flush leaves its list behind too: reset it before returning, since a resource freed in between
+	// would make the next submit's reset write freed memory.
+
+	if(!s_uccess)
+		DxGraphicsDevice_resetTracking(deviceExt);
+
 	return s_uccess;
 }

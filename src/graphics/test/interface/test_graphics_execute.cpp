@@ -59,6 +59,7 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -1109,6 +1110,176 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 32), c::Buffer_createRefConst(words, 32))
 				);
 			}
+		}
+	}
+
+	//A copy source texture across submits: one submit copies from it, the next copies from it again.
+	//The second copy must find the texture in the state its own submit expects, and the copied bytes must arrive.
+
+	{
+		U32 texels[64];
+
+		for(U32 i = 0; i < 64; ++i)
+			texels[i] = 0xD0000000u | i;
+
+		c::Buffer texRef = Buffer_createRefConst(texels, sizeof(texels));
+
+		gfx::DeviceTexture src, dst;
+		gfx::CommandList first, second, pullList;
+
+		Test_assert(t, "copyTextureAcrossSrc", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"Copy across src", &texRef, src, nullptr, e_rr
+		));
+
+		U8 dstData[8 * 8 * 4] = { 0 };
+		c::Buffer dstRef = Buffer_createRefConst(dstData, sizeof(dstData));
+
+		Test_assert(t, "copyTextureAcrossDst", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"Copy across dst", &dstRef, dst, nullptr, e_rr
+		));
+
+		if (
+			src && dst &&
+			Test_assert(t, "copyTextureAcrossList", dev.createCommandList(4 * KIBI, 16, 16, first, true, e_rr)) &&
+			Test_assert(t, "copyTextureAcrossList", dev.createCommandList(4 * KIBI, 16, 16, second, true, e_rr)) &&
+			Test_assert(t, "copyTextureAcrossList", dev.createCommandList(KIBI, 16, 8, pullList, true, e_rr))
+		) {
+
+			Test_assert(t, "copyTextureAcrossRecord", first.begin(true, e_rr));
+			{
+				gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
+				Test_assert(t, "copyTextureAcrossFirst", scope.copyImage(src.handle(), dst.handle(), { 0 }, e_rr));
+			}
+			Test_assert(t, "copyTextureAcrossEnd", first.end(e_rr));
+			Test_assert(t, "copyTextureAcrossSubmit", dev.submit({ &first }, {}, 0, 0, e_rr));
+			Test_assert(t, "copyTextureAcrossWait", dev.wait(e_rr));
+
+			Test_assert(t, "copyTextureAcrossRecord", second.begin(true, e_rr));
+			{
+				gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
+				Test_assert(t, "copyTextureAcrossSecond", scope.copyImage(src.handle(), dst.handle(), { 0 }, e_rr));
+			}
+			Test_assert(t, "copyTextureAcrossEnd", second.end(e_rr));
+			Test_assert(t, "copyTextureAcrossSubmit", dev.submit({ &second }, {}, 0, 0, e_rr));
+			Test_assert(t, "copyTextureAcrossWait", dev.wait(e_rr));
+
+			Test_assert(t, "copyTextureAcrossPullBegin", pullList.begin(true, e_rr));
+			Test_assert(t, "copyTextureAcrossPullEnd", pullList.end(e_rr));
+
+			DeviceTexture *dstPtr = dst.data();
+
+			for(U64 i = 0; i < Buffer_length(dstPtr->cpuData); ++i)
+				dstPtr->cpuData.ptrNonConst[i] = 0xCC;
+
+			U32 pulled = 0;
+			Test_assert(t, "copyTextureAcrossPull", dst.pullRegion(0, 0, 0, 0, 0, 0, Test_pullCallback, &pulled, e_rr));
+			Test_assert(t, "copyTextureAcrossPullSubmit", dev.submit({ &pullList }, {}, 0, 0, e_rr));
+			Test_assert(t, "copyTextureAcrossPullWait", dev.wait(e_rr));
+			Test_assert(t, "copyTextureAcrossPulled", pulled == 1);
+
+			Bool matches = Buffer_length(dstPtr->cpuData) == sizeof(texels);
+
+			for(U32 i = 0; i < 64 && matches; ++i)
+				matches &= ((const U32*) dstPtr->cpuData.ptr)[i] == texels[i];
+
+			Test_assert(t, "copyTextureAcrossBytes", matches);
+		}
+	}
+
+	//A GPU-written source across submits: submit 1 writes mid, submit 2 copies mid into dst, submit 3 pulls both back.
+
+	{
+		U32 texels[64];
+
+		for(U32 i = 0; i < 64; ++i)
+			texels[i] = 0xE0000000u | i;
+
+		c::Buffer texRef = Buffer_createRefConst(texels, sizeof(texels));
+		U8 zeroData[8 * 8 * 4] = { 0 };
+		c::Buffer zeroRef = Buffer_createRefConst(zeroData, sizeof(zeroData));
+
+		gfx::DeviceTexture src, mid, dst;
+		gfx::CommandList first, second, pullList;
+
+		Test_assert(t, "gpuWrittenSrc", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written src", &texRef, src, nullptr, e_rr
+		));
+
+		Test_assert(t, "gpuWrittenMid", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written mid", &zeroRef, mid, nullptr, e_rr
+		));
+
+		Test_assert(t, "gpuWrittenDst", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written dst", &zeroRef, dst, nullptr, e_rr
+		));
+
+		if (
+			src && mid && dst &&
+			Test_assert(t, "gpuWrittenList", dev.createCommandList(4 * KIBI, 16, 16, first, true, e_rr)) &&
+			Test_assert(t, "gpuWrittenList", dev.createCommandList(4 * KIBI, 16, 16, second, true, e_rr)) &&
+			Test_assert(t, "gpuWrittenList", dev.createCommandList(KIBI, 16, 8, pullList, true, e_rr))
+		) {
+
+			//Submit 1: the GPU writes mid from src.
+
+			Test_assert(t, "gpuWrittenRecord", first.begin(true, e_rr));
+			{
+				gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
+				Test_assert(t, "gpuWrittenFirst", scope.copyImage(src.handle(), mid.handle(), { 0 }, e_rr));
+			}
+			Test_assert(t, "gpuWrittenEnd", first.end(e_rr));
+			Test_assert(t, "gpuWrittenSubmit", dev.submit({ &first }, {}, 0, 0, e_rr));
+			Test_assert(t, "gpuWrittenWait", dev.wait(e_rr));
+
+			//Poison dst's cpuData before submit 2, so a pull that never lands leaves the poison visible.
+
+			DeviceTexture *dstPtr = dst.data();
+
+			for(U64 i = 0; i < Buffer_length(dstPtr->cpuData); ++i)
+				dstPtr->cpuData.ptrNonConst[i] = 0xCC;
+
+			//Submit 2: dst is written from mid; mid's first barrier of this submit must not discard it.
+
+			Test_assert(t, "gpuWrittenRecord", second.begin(true, e_rr));
+			{
+				gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
+				Test_assert(t, "gpuWrittenSecond", scope.copyImage(mid.handle(), dst.handle(), { 0 }, e_rr));
+			}
+			Test_assert(t, "gpuWrittenEnd", second.end(e_rr));
+			Test_assert(t, "gpuWrittenSubmit", dev.submit({ &second }, {}, 0, 0, e_rr));
+			Test_assert(t, "gpuWrittenWait", dev.wait(e_rr));
+
+			//Submit 3: pull both back; the pull's own first barriers must not discard either texture.
+
+			Test_assert(t, "gpuWrittenPullBegin", pullList.begin(true, e_rr));
+			Test_assert(t, "gpuWrittenPullEnd", pullList.end(e_rr));
+
+			U32 pulledDst = 0, pulledMid = 0;
+
+			Test_assert(t, "gpuWrittenPull", dst.pullRegion(0, 0, 0, 0, 0, 0, Test_pullCallback, &pulledDst, e_rr));
+			Test_assert(t, "gpuWrittenPull", mid.pullRegion(0, 0, 0, 0, 0, 0, Test_pullCallback, &pulledMid, e_rr));
+			Test_assert(t, "gpuWrittenPullSubmit", dev.submit({ &pullList }, {}, 0, 0, e_rr));
+			Test_assert(t, "gpuWrittenPullWait", dev.wait(e_rr));
+			Test_assert(t, "gpuWrittenPulled", pulledDst == 1 && pulledMid == 1);
+
+			DeviceTexture *midPtr = mid.data();
+
+			Bool matches =
+				Buffer_length(dstPtr->cpuData) == sizeof(texels) &&
+				Buffer_length(midPtr->cpuData) == sizeof(texels);
+
+			for(U32 i = 0; i < 64 && matches; ++i)
+				matches &= ((const U32*) dstPtr->cpuData.ptr)[i] == texels[i];
+
+			for(U32 i = 0; i < 64 && matches; ++i)
+				matches &= ((const U32*) midPtr->cpuData.ptr)[i] == texels[i];
+
+			Test_assert(t, "gpuWrittenBytes", matches);
 		}
 	}
 

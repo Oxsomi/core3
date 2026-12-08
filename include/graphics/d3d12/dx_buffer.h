@@ -21,6 +21,7 @@
 //graphics/d3d12/dx_buffer.h
 
 #pragma once
+#include <stddef.h>
 #include "graphics/d3d12/direct3d12.h"
 
 #ifdef __cplusplus
@@ -33,7 +34,20 @@ typedef struct DxDeviceBuffer {
 	D3D12_BARRIER_ACCESS lastAccess;
 } DxDeviceBuffer;
 
+//The (DxTrackedResource *) casts need the resource pointer and the two tracking fields at equal offsets in all three.
+
+static_assert(
+	offsetof(DxTrackedResource, resource) == offsetof(DxDeviceBuffer, buffer) &&
+	offsetof(DxTrackedResource, resource) == offsetof(DxUnifiedTexture, image) &&
+	offsetof(DxTrackedResource, lastSync) == offsetof(DxDeviceBuffer, lastSync) &&
+	offsetof(DxTrackedResource, lastSync) == offsetof(DxUnifiedTexture, lastSync) &&
+	offsetof(DxTrackedResource, lastAccess) == offsetof(DxDeviceBuffer, lastAccess) &&
+	offsetof(DxTrackedResource, lastAccess) == offsetof(DxUnifiedTexture, lastAccess),
+	"the tracked-resource cast needs the resource pointer and the tracking fields at equal offsets"
+);
+
 Bool DxDeviceBuffer_transition(
+	ListDxTrackedResource *trackedResources,
 	DxDeviceBuffer *buffer,
 	D3D12_BARRIER_SYNC sync,
 	D3D12_BARRIER_ACCESS access,

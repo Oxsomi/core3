@@ -186,9 +186,17 @@ typedef struct DeviceData DeviceData;
 static const U32 raytracingShaderIdSize = 32;
 static const U32 raytracingShaderAlignment = 64;
 
+//The tracking prefix DxDeviceBuffer and DxUnifiedTexture share at identical offsets, so one device list can reset both.
+typedef struct DxTrackedResource {
+	ID3D12Resource *resource;
+	D3D12_BARRIER_SYNC lastSync;
+	D3D12_BARRIER_ACCESS lastAccess;
+} DxTrackedResource;
+
 TList(D3D12_TEXTURE_BARRIER);
 TList(D3D12_BUFFER_BARRIER);
 TList(ID3D12PipelineState);
+TListNamed(DxTrackedResource*, ListDxTrackedResource);
 
 Bool dxCheck(HRESULT result, Error *e_rr);
 
@@ -227,6 +235,7 @@ Bool DxGraphicsDevice_makeResident(GraphicsDevice *device, ID3D12Pageable *objec
 //Transitions entire resource rather than sub-resources
 
 Bool DxUnifiedTexture_transition(
+	ListDxTrackedResource *trackedResources,
 	DxUnifiedTexture *image,
 	D3D12_BARRIER_SYNC sync,
 	D3D12_BARRIER_ACCESS access,
