@@ -420,13 +420,14 @@ void Test_inflateRejects(Test *t) {
 		Test_assert(t, "dynamic_skewed_code", ok);
 	}
 
-	//Null arguments: neither entry point may touch memory it cannot report through, and each
-	// refusal must carry the null-pointer error code, the offending parameter and a message.
+	//Null arguments: each entry point refuses with the null-pointer error and the offending parameter.
 	{
+
 		static const C8 *names[6] = {
 			"inflate_null_src", "inflate_null_dst", "inflate_null_written",
 			"zlib_null_src", "zlib_null_dst", "zlib_null_written"
 		};
+
 		static const U32 params[6] = { 0, 2, 4, 0, 2, 4 };
 
 		U8 scratch[16] = {0};

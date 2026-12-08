@@ -32,9 +32,10 @@
 #include "formats/inflate/inflate.h"
 #include "types/base/error.h"
 
-//Bit 15 of a primary entry marks "not a short code": the slot then holds a second-level
-// subtable pointer (width << 10 | offset) or, when the width field is zero, nothing at all
-// (unused slot or subtable gap), which the decode refuses.
+//Slot layouts. Primary, short code: symbol | (len << INFLATE_FAST_BITS), len 1..9, bit 15 clear.
+// Primary, long code: 0x8000 | (width << 10) | offset, width 1..6 index bits into second[].
+// second[]: symbol | (extra << 9), extra = len - 9. 0x8000 alone (width 0) is an unused slot or
+// gap, which the decode refuses.
 #define INFLATE_LONG_MARKER 0x8000
 
 //The fixed tables of RFC 1951 3.2.7: length codes 257..285 get a base length and extra bits,
@@ -42,14 +43,18 @@
 static const U16 s_lenBase[29] = {
 	3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
 };
+
 static const U8 s_lenExtra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+
 static const U16 s_distBase[30] = {
 	1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193,
 	12289, 16385, 24577,
 };
+
 static const U8 s_distExtra[30] = {
 	0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
 };
+
 static const U8 s_clOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
 
 //Reverses the low sixteen bits of x (x below 2^16), so a canonical MSB-first code can become
