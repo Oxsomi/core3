@@ -25,6 +25,17 @@
 #include "types/math/u128_base.h"
 #include "types/math/type_cast.h"
 
+//The selector of I32x4_clmul64Const is a constant, so the switch spells out each one.
+
+static I32x4 Test_clmul64(I32x4 a, I32x4 b, U8 imm) {
+	switch (imm) {
+		case 0x00:     return I32x4_clmul64Const(a, b, 0x00);
+		case 0x01:     return I32x4_clmul64Const(a, b, 0x01);
+		case 0x10:     return I32x4_clmul64Const(a, b, 0x10);
+		default:       return I32x4_clmul64Const(a, b, 0x11);
+	}
+}
+
 void Test_vec4i(Test *test) {
 
 	Test_setModule(test, "I32x4");
@@ -67,6 +78,97 @@ void Test_vec4i(Test *test) {
 	Test_assert(test, "I32x4_leq",   I32x4_eq4(I32x4_leq(a, b), I32x4_create4(1, 1, 0, 1)));
 	Test_assert(test, "I32x4_all",   I32x4_all(I32x4_create4(1, -2, 3, 4)));
 	Test_assert(test, "I32x4_any",   !I32x4_any(I32x4_zero()));
+
+	//Unsigned compares read 0x80000000 and above as larger than 0x7FFFFFFF, which the signed ones do not
+
+	const I32x4 ua = I32x4_create4(0x7FFFFFFF, 0, 5, (I32) 0xFFFFFFFE);
+	const I32x4 ub = I32x4_create4((I32) 0x80000000u, (I32) 0xFFFFFFFF, 5, (I32) 0xFFFFFFFF);
+	Test_assert(test, "I32x4_ltUnsigned",  I32x4_eq4(I32x4_ltUnsigned(ua, ub),  I32x4_create4(1, 1, 0, 1)));
+	Test_assert(test, "I32x4_gtUnsigned",  I32x4_eq4(I32x4_gtUnsigned(ua, ub),  I32x4_zero()));
+	Test_assert(test, "I32x4_leqUnsigned", I32x4_eq4(I32x4_leqUnsigned(ua, ub), I32x4_create4(1, 1, 1, 1)));
+	Test_assert(test, "I32x4_geqUnsigned", I32x4_eq4(I32x4_geqUnsigned(ua, ub), I32x4_create4(0, 0, 1, 0)));
+
+	Test_assert(test, "I32x4_gtUnsigned swapped",  I32x4_eq4(I32x4_gtUnsigned(ub, ua),  I32x4_create4(1, 1, 0, 1)));
+	Test_assert(test, "I32x4_geqUnsigned swapped", I32x4_eq4(I32x4_geqUnsigned(ub, ua), I32x4_create4(1, 1, 1, 1)));
+	Test_assert(test, "I32x4_ltUnsigned swapped",  I32x4_eq4(I32x4_ltUnsigned(ub, ua),  I32x4_zero()));
+	Test_assert(test, "I32x4_leqUnsigned swapped", I32x4_eq4(I32x4_leqUnsigned(ub, ua), I32x4_create4(0, 0, 1, 0)));
+
+	const I32 on = -1;
+	const I32x4 sa = I32x4_create4(I32_MIN, -1, 5, I32_MAX);
+	const I32x4 sb = I32x4_create4(I32_MAX, 0, 5, I32_MIN);
+
+	Test_assert(test, "I32x4_eqMask",  I32x4_eq4(I32x4_eqMask(sa, sb),  I32x4_create4(0, 0, on, 0)));
+	Test_assert(test, "I32x4_neqMask", I32x4_eq4(I32x4_neqMask(sa, sb), I32x4_create4(on, on, 0, on)));
+	Test_assert(test, "I32x4_ltMask",  I32x4_eq4(I32x4_ltMask(sa, sb),  I32x4_create4(on, on, 0, 0)));
+	Test_assert(test, "I32x4_gtMask",  I32x4_eq4(I32x4_gtMask(sa, sb),  I32x4_create4(0, 0, 0, on)));
+	Test_assert(test, "I32x4_leqMask", I32x4_eq4(I32x4_leqMask(sa, sb), I32x4_create4(on, on, on, 0)));
+	Test_assert(test, "I32x4_geqMask", I32x4_eq4(I32x4_geqMask(sa, sb), I32x4_create4(0, 0, on, on)));
+
+	Test_assert(test, "I32x4_ltMask swapped",  I32x4_eq4(I32x4_ltMask(sb, sa),  I32x4_create4(0, 0, 0, on)));
+	Test_assert(test, "I32x4_gtMask swapped",  I32x4_eq4(I32x4_gtMask(sb, sa),  I32x4_create4(on, on, 0, 0)));
+	Test_assert(test, "I32x4_leqMask swapped", I32x4_eq4(I32x4_leqMask(sb, sa), I32x4_create4(0, 0, on, on)));
+	Test_assert(test, "I32x4_geqMask swapped", I32x4_eq4(I32x4_geqMask(sb, sa), I32x4_create4(on, on, on, 0)));
+
+	Test_assert(test, "I32x4_ltUnsignedMask",  I32x4_eq4(I32x4_ltUnsignedMask(ua, ub),  I32x4_create4(on, on, 0, on)));
+	Test_assert(test, "I32x4_gtUnsignedMask",  I32x4_eq4(I32x4_gtUnsignedMask(ua, ub),  I32x4_zero()));
+	Test_assert(test, "I32x4_leqUnsignedMask", I32x4_eq4(I32x4_leqUnsignedMask(ua, ub), I32x4_xxxx4(on)));
+	Test_assert(test, "I32x4_geqUnsignedMask", I32x4_eq4(I32x4_geqUnsignedMask(ua, ub), I32x4_create4(0, 0, on, 0)));
+
+	Test_assert(test, "I32x4_ltUnsignedMask swapped",  I32x4_eq4(I32x4_ltUnsignedMask(ub, ua),  I32x4_zero()));
+	Test_assert(test, "I32x4_gtUnsignedMask swapped", I32x4_eq4(I32x4_gtUnsignedMask(ub, ua), I32x4_create4(on, on, 0, on)));
+	Test_assert(test, "I32x4_leqUnsignedMask swapped", I32x4_eq4(I32x4_leqUnsignedMask(ub, ua), I32x4_create4(0, 0, on, 0)));
+	Test_assert(test, "I32x4_geqUnsignedMask swapped", I32x4_eq4(I32x4_geqUnsignedMask(ub, ua), I32x4_xxxx4(on)));
+
+	Test_assert(test, "I32x4_ltMask is signed", I32x4_eq4(I32x4_ltMask(ua, ub), I32x4_create4(0, 0, 0, on)));
+
+	typedef I32x4 (*I32x4Compare)(I32x4, I32x4);
+
+	const I32x4Compare plain[] = {
+		I32x4_eq, I32x4_neq, I32x4_lt, I32x4_gt, I32x4_leq, I32x4_geq,
+		I32x4_ltUnsigned, I32x4_gtUnsigned, I32x4_leqUnsigned, I32x4_geqUnsigned
+	};
+
+	const I32x4Compare masks[] = {
+		I32x4_eqMask, I32x4_neqMask, I32x4_ltMask, I32x4_gtMask, I32x4_leqMask, I32x4_geqMask,
+		I32x4_ltUnsignedMask, I32x4_gtUnsignedMask, I32x4_leqUnsignedMask, I32x4_geqUnsignedMask
+	};
+
+	const I32x4 pairs[] = { sa, sb, ua, ub, sb, sa, ub, ua };
+
+	for (U32 i = 0; i < sizeof(plain) / sizeof(plain[0]); ++i)
+		for (U32 j = 0; j < sizeof(pairs) / sizeof(pairs[0]); j += 2)
+			Test_assert(test, "I32x4 compares are masks negated", I32x4_eq4(
+				plain[i](pairs[j], pairs[j + 1]), I32x4_negate(masks[i](pairs[j], pairs[j + 1]))
+			));
+
+	Test_assert(test, "I32x4_selectMask", I32x4_eq4(
+		I32x4_selectMask(I32x4_create4(on, 0, on, 0), I32x4_create4(1, 2, 3, 4), I32x4_create4(5, 6, 7, 8)),
+		I32x4_create4(1, 6, 3, 8)
+	));
+
+	Test_assert(test, "I32x4_selectMask by a compare", I32x4_eq4(
+		I32x4_selectMask(I32x4_geqMask(sa, sb), I32x4_create4(1, 2, 3, 4), I32x4_create4(5, 6, 7, 8)),
+		I32x4_create4(5, 6, 3, 4)
+	));
+
+	Test_assert(test, "I32x4_selectMask keeps lanes whole", I32x4_eq4(
+		I32x4_selectMask(
+			I32x4_create4(0, on, 0, on), I32x4_create4(I32_MIN, I32_MAX, -1, 0), I32x4_create4(-2, 0, I32_MIN, I32_MAX)
+		),
+		I32x4_create4(-2, I32_MAX, I32_MIN, 0)
+	));
+
+	//Unsigned conversion accepts the lanes from 2^31 up that the signed conversion refuses
+
+	Test_assert(test, "I32x4_fromF32x4Unsigned", I32x4_eq4(
+		I32x4_fromF32x4Unsigned(F32x4_create4(0, 1.9f, 2147483648.0f, 4294967040.0f)),
+		I32x4_create4(0, 1, I32_MIN, (I32) 0xFFFFFF00u)
+	));
+
+	Test_assert(test, "I32x4_fromF32x4Unsigned boundaries", I32x4_eq4(
+		I32x4_fromF32x4Unsigned(F32x4_create4(2147483520.0f, 3000000000.0f, 0.99999994f, -0.5f)),
+		I32x4_create4(0x7FFFFF80, (I32) 3000000000u, 0, 0)
+	));
 
 	//Arithmetic
 
@@ -131,8 +233,19 @@ void Test_vec4i(Test *test) {
 	I32x4 ror = I32x4_ror(I32x4_create4(0x00000003, 0, 0, 0), 1);
 	Test_assert(test, "I32x4_ror",   I32x4_x(ror) == (I32) 0x80000001);
 
-	Test_assert(test, "I32x4_lshElements", I32x4_eq4(I32x4_lshElements(v4, 1), I32x4_create4(0, 1, 2, 4)));
-	Test_assert(test, "I32x4_rshElements", I32x4_eq4(I32x4_rshElements(v4, 1), I32x4_create4(2, 4, 8, 0)));
+	Test_assert(test, "I32x4_lshElementsConst 1", I32x4_eq4(I32x4_lshElementsConst(v4, 1), I32x4_create4(0, 1, 2, 4)));
+	Test_assert(test, "I32x4_lshElementsConst 2", I32x4_eq4(I32x4_lshElementsConst(v4, 2), I32x4_create4(0, 0, 1, 2)));
+	Test_assert(test, "I32x4_lshElementsConst 3", I32x4_eq4(I32x4_lshElementsConst(v4, 3), I32x4_create4(0, 0, 0, 1)));
+	Test_assert(test, "I32x4_rshElementsConst 1", I32x4_eq4(I32x4_rshElementsConst(v4, 1), I32x4_create4(2, 4, 8, 0)));
+	Test_assert(test, "I32x4_rshElementsConst 2", I32x4_eq4(I32x4_rshElementsConst(v4, 2), I32x4_create4(4, 8, 0, 0)));
+	Test_assert(test, "I32x4_rshElementsConst 3", I32x4_eq4(I32x4_rshElementsConst(v4, 3), I32x4_create4(8, 0, 0, 0)));
+
+	const I32x4 bits = I32x4_create4((I32) 0x80000001, 0x7FFFFFFF, 0x12345678, (I32) 0xFEDCBA98);
+
+	Test_assert(test, "I32x4_lsh32Const 1", I32x4_eq4(I32x4_lsh32Const(bits, 1), I32x4_lsh32(bits, 1)));
+	Test_assert(test, "I32x4_lsh32Const 31", I32x4_eq4(I32x4_lsh32Const(bits, 31), I32x4_lsh32(bits, 31)));
+	Test_assert(test, "I32x4_rsh32Const 1", I32x4_eq4(I32x4_rsh32Const(bits, 1), I32x4_rsh32(bits, 1)));
+	Test_assert(test, "I32x4_rsh32Const 31", I32x4_eq4(I32x4_rsh32Const(bits, 31), I32x4_rsh32(bits, 31)));
 
 	I32x4 one = I32x4_create4(0x00000001, 0, 0, 0);
 	I32x4 l   = I32x4_lsh128(one, 32);
@@ -183,6 +296,10 @@ void Test_vec4i(Test *test) {
 	I32x4 endianResult = I32x4_create4(0xDDCCBBAA, 0x44332211, 0xDDCCBBAA, 0x44332211);
 	Test_assert(test, "I32x4_swapEndianness", !I32x4_neq4(endian, endianResult));
 
+	I32x4 endian32 = I32x4_swapEndianness32(I32x4_create4(0x01020304, 0x05060708, 0x8090A0B0, 0xC0D0E0F0));
+	I32x4 endian32Result = I32x4_create4(0x04030201, 0x08070605, 0xB0A09080, 0xF0E0D0C0);
+	Test_assert(test, "I32x4_swapEndianness32", I32x4_eq4(endian32, endian32Result));
+
 	//clmul64
 
 	const I32x4 clmulA[] = {
@@ -224,7 +341,7 @@ void Test_vec4i(Test *test) {
 	};
 
 	for (U32 i = 0; i < sizeof(clmulA) / sizeof(clmulA[0]); ++i)
-		Test_assert(test, "I32x4_clmul64", I32x4_eq4(I32x4_clmul64(clmulA[i], clmulB[i], clmulImm[i]), clmulExpect[i]));
+		Test_assert(test, "I32x4_clmul64Const", I32x4_eq4(Test_clmul64(clmulA[i], clmulB[i], clmulImm[i]), clmulExpect[i]));
 
 	Test_assert(test, "modulo follows divisor sign", I32x4_eq4(
 		I32x4_mod(I32x4_create4(13, -13, 13, -13), I32x4_create4(5, 5, -5, -5)), I32x4_create4(3, 2, -2, -3)
@@ -241,4 +358,8 @@ void Test_vec4i(Test *test) {
 		I32x4_create4(15, 0, 77, 0)
 	));
 
+	Test_assert(test, "select takes a where cond is nonzero", I32x4_eq4(
+		I32x4_select(I32x4_create4(0, 1, -1, I32_MIN), I32x4_create4(1, 2, 3, 4), I32x4_create4(5, 6, 7, 8)),
+		I32x4_create4(5, 2, 3, 4)
+	));
 }

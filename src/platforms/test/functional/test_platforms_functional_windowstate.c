@@ -104,7 +104,6 @@ static Bool Pattern_waitForDraw(volatile Bool *drawn, Ns timeout) {
 //Present and make sure onDraw ran for it (falls back to calling onDraw directly
 // on virtual windows, which have no paint loop to drive it).
 static void presentAndDraw(Test *t, Window *w, PatternState *ps, void (*onDraw)(Window*)) {
-
 	if (w->type == EWindowType_Physical) {
 		ps->drawn = false;          //reset BEFORE the trigger
 		invalidateForRepaint(w);    //WM_PAINT will onDraw + auto-present

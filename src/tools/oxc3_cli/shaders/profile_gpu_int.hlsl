@@ -20,13 +20,15 @@
 
 //tools/oxc3_cli/shaders/profile_gpu_int.hlsl
 //
-//The kernels of `OxC3 profile gpu_int`, one template instance per operation and type.
+//The kernels of `OxC3 profile gpu_int`, a row per type and operation.
 //Wrapping integer math is associative, so chains stepping by a loop invariant operand as the FMA kernels do would fold:
 // four adds of x are one add of 4x.
 //So each chain takes the next one as its second operand, a ring the compiler can't shorten in which seven of a round's
 // eight operations still don't wait on each other.
 
 #include "profile_gpu_common.hlsli"
+
+//The OP uniform, mirrored by PROFILE_GPU_INT_*.
 
 #define PROFILE_INT_ADD 0
 #define PROFILE_INT_MUL 1
@@ -40,34 +42,24 @@ U32 profileIntOperand(U32x2 v, U32 type) {
 	return v.x;
 }
 
-#ifdef __OXC_EXT_I64
+U64 profileIntOperand(U32x2 v, U64 type) {
+	return ((U64) v.y << 32) | v.x;
+}
 
-	U64 profileIntOperand(U32x2 v, U64 type) {
-		return ((U64) v.y << 32) | v.x;
-	}
+U16x2 profileIntOperand(U32x2 v, U16x2 type) {
+	return (U16x2) v;
+}
 
-#endif
+template<typename T>
+T profileIntStep(U32 op, T x, T next, T add, T shift, T mask) {
 
-#ifdef __OXC_EXT_16BITTYPES
-
-	U16x2 profileIntOperand(U32x2 v, U16x2 type) {
-		return (U16x2) v;
-	}
-
-#endif
-
-//One step of a chain, with the next chain's value as its second operand.
-
-template<typename T, U32 Op>
-T profileIntStep(T x, T next, T add, T shift, T mask) {
-
-	if(Op == PROFILE_INT_ADD)
+	if(op == PROFILE_INT_ADD)
 		return x + next;
 
-	if(Op == PROFILE_INT_MUL)
+	if(op == PROFILE_INT_MUL)
 		return x * next;
 
-	if(Op == PROFILE_INT_MAD)
+	if(op == PROFILE_INT_MAD)
 		return mad(x, next, add);
 
 	return (x ^ (next << shift)) & mask;
@@ -75,11 +67,10 @@ T profileIntStep(T x, T next, T add, T shift, T mask) {
 
 //The chains start odd and a multiply add adds an even value, so a product never collapses to zero.
 //The shift stays below 8, inside every type's width.
-//The sum is stored only when it's zero in every lane, at most about once in 2^32 runs, so memory stays out of the timing
-// yet the compiler can't drop the arithmetic.
+//The sum is stored only when it's zero in every lane, so the compiler can't drop the arithmetic.
 
-template<typename T, U32 Op>
-void profileInt(U32 i) {
+template<typename T>
+void profileInt(U32 i, U32 op) {
 
 	const U32 seed = _push.seed;
 	const T zero = (T) 0;
@@ -103,7 +94,7 @@ void profileInt(U32 i) {
 
 			[unroll]
 			for(U32 k = 0; k < PROFILE_CHAINS; ++k)
-				a[k] = profileIntStep<T, Op>(a[k], a[(k + 1) % PROFILE_CHAINS], add, shift, mask);
+				a[k] = profileIntStep<T>(op, a[k], a[(k + 1) % PROFILE_CHAINS], add, shift, mask);
 		}
 	}
 
@@ -117,104 +108,32 @@ void profileInt(U32 i) {
 		profileOutput.Store<T>(0, sum);
 }
 
-//32 bit
-
+[[oxc::extension("16BitTypes", "I64")]]
+[[oxc::uniforms(U32 TYPE = 0, U32 OP = 0)]]
+[[oxc::uniforms(U32 TYPE = 0, U32 OP = 1)]]
+[[oxc::uniforms(U32 TYPE = 0, U32 OP = 2)]]
+[[oxc::uniforms(U32 TYPE = 0, U32 OP = 3)]]
+[[oxc::uniforms(U32 TYPE = 3, U32 OP = 0)]]
+[[oxc::uniforms(U32 TYPE = 3, U32 OP = 1)]]
+[[oxc::uniforms(U32 TYPE = 3, U32 OP = 2)]]
+[[oxc::uniforms(U32 TYPE = 3, U32 OP = 3)]]
+[[oxc::uniforms(U32 TYPE = 1, U32 OP = 0)]]
+[[oxc::uniforms(U32 TYPE = 1, U32 OP = 1)]]
+[[oxc::uniforms(U32 TYPE = 1, U32 OP = 2)]]
+[[oxc::uniforms(U32 TYPE = 1, U32 OP = 3)]]
 [shader("compute")]
 [numthreads(256, 1, 1)]
-void intAddU32(U32 i : SV_DispatchThreadID) {
-	profileInt<U32, PROFILE_INT_ADD>(i);
-}
+void integer(U32 i : SV_DispatchThreadID) {
 
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMulU32(U32 i : SV_DispatchThreadID) {
-	profileInt<U32, PROFILE_INT_MUL>(i);
-}
+	#ifdef $$TYPE
 
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMadU32(U32 i : SV_DispatchThreadID) {
-	profileInt<U32, PROFILE_INT_MAD>(i);
-}
+		if($$TYPE == PROFILE_TYPE_I64)
+			profileInt<U64>(i, $$OP);
 
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intBitsU32(U32 i : SV_DispatchThreadID) {
-	profileInt<U32, PROFILE_INT_BITS>(i);
-}
+		else if($$TYPE == PROFILE_TYPE_16)
+			profileInt<U16x2>(i, $$OP);
 
-//64 bit
+		else profileInt<U32>(i, $$OP);
 
-[[oxc::extension("I64")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intAddU64(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_I64
-		profileInt<U64, PROFILE_INT_ADD>(i);
-	#endif
-}
-
-[[oxc::extension("I64")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMulU64(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_I64
-		profileInt<U64, PROFILE_INT_MUL>(i);
-	#endif
-}
-
-[[oxc::extension("I64")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMadU64(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_I64
-		profileInt<U64, PROFILE_INT_MAD>(i);
-	#endif
-}
-
-[[oxc::extension("I64")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intBitsU64(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_I64
-		profileInt<U64, PROFILE_INT_BITS>(i);
-	#endif
-}
-
-//Packed 16 bit, two lanes per operation
-
-[[oxc::extension("16BitTypes")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intAddU16(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_16BITTYPES
-		profileInt<U16x2, PROFILE_INT_ADD>(i);
-	#endif
-}
-
-[[oxc::extension("16BitTypes")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMulU16(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_16BITTYPES
-		profileInt<U16x2, PROFILE_INT_MUL>(i);
-	#endif
-}
-
-[[oxc::extension("16BitTypes")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intMadU16(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_16BITTYPES
-		profileInt<U16x2, PROFILE_INT_MAD>(i);
-	#endif
-}
-
-[[oxc::extension("16BitTypes")]]
-[shader("compute")]
-[numthreads(256, 1, 1)]
-void intBitsU16(U32 i : SV_DispatchThreadID) {
-	#ifdef __OXC_EXT_16BITTYPES
-		profileInt<U16x2, PROFILE_INT_BITS>(i);
 	#endif
 }

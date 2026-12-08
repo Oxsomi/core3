@@ -29,14 +29,16 @@
 // and the next intrin.h user there (the UCRT's wchar.h inlines wmemchr with them) fails to compile.
 //<vcruntime_string.h> is the same under MSVC, for buffer_base.h's copies: string.h includes it, and would then declare
 // no memcpy at global scope. Every header here that pre-includes <stdint.h> pre-includes it too.
+//<stdlib.h> is the same for endianness.h's byte swaps under MSVC: <cwchar> then finds no wide conversions.
 
-#include <atomic>
 #include <stdalign.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #ifdef _MSC_VER
+	#include <intrin0.h>
+	#include <stdlib.h>
 	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see above
 #endif
 
@@ -147,10 +149,6 @@ namespace oxc {
 	class Lock {
 		c::SpinLock spinLock;
 	public:
-
-		//Value initialized rather than { 0 }: off Windows AtomicI64 carries a std::atomic and is not an
-		// aggregate, so there is no int to convert from.
-		//{} zeroes it on both, since C++20 gives std::atomic a value initializing default constructor.
 
 		Lock(): spinLock{} {}
 		~Lock() = default;        //Avoid acquiring a lock past their lifetime.

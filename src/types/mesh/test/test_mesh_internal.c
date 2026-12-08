@@ -27,6 +27,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/mathf.h"
+#include "types/math/vec4f.h"
 
 //A readable stream over the caller's bytes, which is the shape a file read hands a reader.
 //The type is REFERENCED by every stream made from it, so it is the caller's to hold for as long as the
@@ -321,4 +322,20 @@ clean:
 	MeshSink_free(&sink);
 	RefPtr_dec((RefPtr**) &stream);
 	Buffer_free(&out, t->alloc);
+}
+
+//Edges within 2^-22 radians of parallel make a degenerate face with a zero normal, and a sliver just wider keeps its own.
+//The edges are exact, so this holds whether or not the compiler fuses the cross; a repeated edge of inexact products
+// is zero either way, read twice so the compiler can't share the products a fused cross keeps apart.
+
+void Test_meshFaceNormal(Test *t) {
+
+	Test_setModule(t, "mesh/face normal");
+
+	volatile F32 x = 0.6f, y = 0.3f, z = 0.7f;
+	const F32x4 e = F32x4_create3(1, 0, 0), repeated = F32x4_create3(x, y, z), again = F32x4_create3(x, y, z);
+
+	Test_assert(t, "within the bound is degenerate", F32x4_sqLen3(Mesh_faceNormal(e, F32x4_create3(1, 0x1p-23f, 0))) == 0);
+	Test_assert(t, "past the bound keeps its normal", F32x4_z(Mesh_faceNormal(e, F32x4_create3(1, 0x1p-21f, 0))) == 0x1p-21f);
+	Test_assert(t, "a repeated edge is degenerate", F32x4_sqLen3(Mesh_faceNormal(repeated, again)) == 0);
 }

@@ -241,15 +241,12 @@ void Test_SHFileReadExtension2Count(Test *t) {
 			MemoryStream_createFromBuffer(&region, EMemoryStreamFlags_None, &msType, &in, &err) &&
 			SHFile_read((StreamRef*) in, &readOff, false, t->alloc, &rt, &err);
 
-		const CharString why = CharString_createRefCStrConst(err.errorStr ? err.errorStr : "");
-		const CharString name = CharString_createRefCStrConst("extension2Count");
-
 		if(!i)
 			Test_assert(t, "read as written", read);
 
 		else Test_assert(
 			t, i == 1 ? "zero rejected" : "past 32 rejected",
-			!read && CharString_containsStringSensitive(&why, &name, 0, CharString_length(why))
+			!read && err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 1
 		);
 
 		RefPtr_dec(&in);
@@ -478,15 +475,13 @@ void Test_SHFileRoundTripMultipleBinaries(Test *t) {
 		Test_assert(t, "addEntry", SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err));
 	}
 
-	Test_assert(t, "round-trip",    roundTrip(&sh, t->alloc, &msType, &rt, &t->err));
-	Test_assert(t, "3 binaries rt", rt.binaries.length == 3);
-	Test_assert(t, "3 entries rt",  rt.entries.length  == 3);
+	Test_assert(t, "round-trip", roundTrip(&sh, t->alloc, &msType, &rt, &t->err));
 
-	if (rt.binaries.length == 3)
+	if(Test_assert(t, "3 binaries rt", rt.binaries.length == 3))
 		for(U64 i = 0; i < 3; ++i)
 			Test_assert(t, "Binary contents", SHBinaryInfo_equalsExact(&rt.binaries.ptr[i], &copyBin[i]));
 
-	if (rt.entries.length == 3)
+	if(Test_assert(t, "3 entries rt", rt.entries.length == 3))
 		for(U64 i = 0; i < 3; ++i)
 			Test_assert(t, "Entry contents", SHEntry_equals(&rt.entries.ptr[i], &copy[i]));
 

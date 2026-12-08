@@ -144,25 +144,10 @@ static inline I32x4 I32x4_andnot(I32x4 a, I32x4 b) { return vandq_s32(vmvnq_s32(
 static inline I32x4 I32x4_xor(I32x4 a, I32x4 b) { return veorq_s32(a, b); }
 static inline I32x4 I32x4_not(I32x4 a) { return veorq_s32(a, I32x4_xxxx4(-1)); }
 
-static inline I32x4 I32x4_lshElements(I32x4 a, U8 elements) {
-	switch (elements) {
-		case 0:        return a;
-		case 1:        return vextq_s32(I32x4_zero(), a, 3);
-		case 2:        return vextq_s32(I32x4_zero(), a, 2);
-		case 3:        return vextq_s32(I32x4_zero(), a, 1);
-		default:       return I32x4_zero();
-	}
-}
-
-static inline I32x4 I32x4_rshElements(I32x4 a, U8 elements) {
-	switch (elements) {
-		case 0:        return a;
-		case 1:        return vextq_s32(a, I32x4_zero(), 1);
-		case 2:        return vextq_s32(a, I32x4_zero(), 2);
-		case 3:        return vextq_s32(a, I32x4_zero(), 3);
-		default:       return I32x4_zero();
-	}
-}
+#define I32x4_lshElementsConst(a, n) vextq_s32(I32x4_zero(), (a), 4 - (n))
+#define I32x4_rshElementsConst(a, n) vextq_s32((a), I32x4_zero(), (n))
+#define I32x4_lsh32Const(a, n) vreinterpretq_s32_u32(vshlq_n_u32(vreinterpretq_u32_s32(a), (n)))
+#define I32x4_rsh32Const(a, n) vreinterpretq_s32_u32(vshrq_n_u32(vreinterpretq_u32_s32(a), (n)))
 
 static inline I32x4 I32x4_lsh32(I32x4 a, U8 bits) {
 	if (!bits) return a;
@@ -224,3 +209,5 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	v = vrev64q_s32(vreinterpretq_s32_u8(vrev32q_u8(vreinterpretq_u8_s32(v))));
 	return vextq_s32(v, v, 2);
 }
+
+static inline I32x4 I32x4_swapEndianness32(I32x4 v) { return vreinterpretq_s32_u8(vrev32q_u8(vreinterpretq_u8_s32(v))); }

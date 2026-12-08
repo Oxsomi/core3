@@ -47,6 +47,7 @@
 namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 	#include "platforms/platform.h"
+	#include "graphics/vulkan/vk_internal.h"
 }}
 
 namespace {
@@ -140,6 +141,9 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 	supported.capabilities.waveSizeMin = 16;
 	supported.capabilities.waveSizeMax = 64;
 	supported.capabilities.waveSizeDefault = 32;
+	supported.capabilities.nativeGroupThreads = 1024;
+	supported.capabilities.nativeGroupSharedBytes = 32768;
+	supported.capabilities.bufferViewAlignment = 64;
 	supported.capabilities.dedicatedMemory = 1024;
 	supported.capabilities.maxBufferSize = 512;
 
@@ -178,6 +182,8 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		{ "RaySoftware", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_RaySoftware } },
 		{ "Timestamps", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_Timestamps } },
 		{ "IntegerDot4x8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_IntegerDot4x8 } },
+		{ "ShaderClockSubgroup", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_ShaderClockSubgroup } },
+		{ "ShaderClockDevice", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_ShaderClockDevice } },
 		{ "I64", c::EGraphicsApi_Direct3D12, {
 			.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64 | c::EGraphicsDataTypes_AtomicI64)
 		} },
@@ -211,6 +217,14 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 			),
 			.featuresExt =
 				c::EVkGraphicsFeatures_Spirv1_4 | c::EVkGraphicsFeatures_Spirv1_5 | c::EVkGraphicsFeatures_Spirv1_6
+		} },
+		{ "Spirv1_5", c::EGraphicsApi_Vulkan, {
+			.features = (c::EGraphicsFeatures) (
+				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
+				c::EGraphicsFeatures_CoopVecTraining
+			),
+			.features2 = c::EGraphicsFeatures2_DescriptorHeap,
+			.featuresExt = c::EVkGraphicsFeatures_Spirv1_5 | c::EVkGraphicsFeatures_Spirv1_6
 		} },
 		{ "Spirv1_6", c::EGraphicsApi_Vulkan, {
 			.features = (c::EGraphicsFeatures) (
@@ -275,7 +289,12 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		Test_assert(t, "experimentalFeatureSubset", info.capabilities.experimentalFeatures == flags.features);
 		Test_assert(t, "experimentalFeature2Subset", info.capabilities.experimentalFeatures2 == flags.features2);
 		Test_assert(t, "disabledKeepsLimits",
-			info.capabilities.dedicatedMemory == 1024 && info.capabilities.maxBufferSize == 512
+			info.capabilities.dedicatedMemory == 1024 && info.capabilities.maxBufferSize == 512 &&
+			info.capabilities.bufferViewAlignment == 64
+		);
+
+		Test_assert(t, "disabledKeepsInformational",
+			info.capabilities.nativeGroupThreads == 1024 && info.capabilities.nativeGroupSharedBytes == 32768
 		);
 
 		Test_assert(t, "disabledTimestampPeriod", info.capabilities.timestampPeriod ==
@@ -352,6 +371,54 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		!(info.capabilities.flags.features & c::EGraphicsFeatures_RaytracingFeats) &&
 		!(info.capabilities.flags.features2 & c::EGraphicsFeatures2_RaytracingFeats)
 	);
+
+	//The Vulkan versions behind the SPIR-V bits, which a device only shows for the one version it runs at.
+
+	c::Test_setModule(t, "GraphicsDeviceInfo/vulkanVersions");
+
+	//The instance asks for the highest version both the loader and OxC3 know, from 1.1 up to 1.3.
+
+	const struct { c::U32 major, minor, requested; } loaders[] = {
+		{ 1, 0, 1 }, { 1, 1, 1 }, { 1, 2, 2 }, { 1, 3, 3 }, { 1, 4, 3 }, { 2, 0, 3 }
+	};
+
+	for(const auto &test : loaders)
+		Test_assert(t, "requestMinor", c::VkGraphicsInstance_requestMinor(test.major, test.minor) == test.requested);
+
+	const struct { c::U32 major, minor, instanceMinor, run; } devices[] = {
+		{ 1, 1, 3, 1 }, { 1, 2, 3, 2 }, { 1, 3, 3, 3 }, { 1, 4, 3, 3 }, { 2, 0, 3, 3 }, { 1, 3, 1, 1 }, { 1, 3, 2, 2 }
+	};
+
+	for(const auto &test : devices)
+		Test_assert(t, "runMinor", c::VkGraphicsDevice_runMinor(test.major, test.minor, test.instanceMinor) == test.run);
+
+	//The version it runs at gives the SPIR-V it takes, and below 1.2 SPIR-V 1.4 needs both extensions
+
+	const c::U32 spirv14 = c::EVkGraphicsFeatures_Spirv1_4;
+	const c::U32 spirv15 = spirv14 | c::EVkGraphicsFeatures_Spirv1_5;
+	const c::U32 spirv16 = spirv15 | c::EVkGraphicsFeatures_Spirv1_6;
+
+	const struct { c::U32 runMinor; c::Bool hasExtensions; c::U32 versions; } spirv[] = {
+		{ 1, false, 0 }, { 1, true, spirv14 }, { 2, false, spirv15 }, { 2, true, spirv15 }, { 3, false, spirv16 }
+	};
+
+	for(const auto &test : spirv)
+		Test_assert(t, "spirvVersions",
+			c::VkGraphicsDevice_spirvVersions(test.runMinor, test.hasExtensions) == test.versions
+		);
+
+	//The two extensions are enabled exactly where SPIR-V 1.4 needs them: below 1.2 with the bit set.
+	//From 1.2 they are core, so a caller clearing a higher version bit can't make the device request them.
+
+	const struct { c::U32 runMinor, featuresExt; c::Bool enables; } extensions[] = {
+		{ 1, spirv14, true }, { 1, 0, false }, { 2, spirv15, false }, { 2, spirv14, false }, { 3, spirv14, false },
+		{ 3, spirv16, false }
+	};
+
+	for(const auto &test : extensions)
+		Test_assert(t, "enablesSpirv14Extensions",
+			c::VkGraphicsDevice_enablesSpirv14Extensions(test.runMinor, test.featuresExt) == test.enables
+		);
 }
 
 extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
@@ -399,6 +466,10 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	if(f2 & c::EGraphicsFeatures2_RayReorderActual)
 		Test_assert(t, "reorderActualImpliesReorder", (f & c::EGraphicsFeatures_RayReorder) != 0);
 
+	//SER is never experimental, since the only test that executes it skips an experimental claim.
+
+	Test_assert(t, "reorderNotExperimental", !(caps.experimentalFeatures & c::EGraphicsFeatures_RayReorder));
+
 	//Same shape for opacity micromaps, except this one is derived rather than reported, so the check also
 	//covers the derivation running on a device that never claimed the base feature.
 
@@ -420,10 +491,9 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	Test_assert(t, "hasBlockCompression", (d & (c::EGraphicsDataTypes_ASTC | c::EGraphicsDataTypes_BCn)) != 0);
 
-	//Shader models are cumulative, so each bit has to imply the one below it.
-	//The D3D12 probe used to satisfy this vacuously by reporting every model the RUNTIME knew.
-	//Now that it reads the device's real ceiling, the chain is what catches a probe regressing to that.
-	//featuresExt means something else on Vulkan, so only the D3D12 backend is held to it.
+	//featuresExt is api dependent, so each backend is held to its own version chain: shader models on D3D12, SPIR-V
+	// versions on Vulkan.
+	//Versions are cumulative, so each bit has to imply the one below it.
 	//Which api built this device is only reachable through the device's own instance field, which the wrapper
 	// does not expose, and both Ref_ptr helpers are macros naming their result type unqualified, so this pair
 	// stays on the C API with the two types pulled into scope for the expansion.
@@ -448,9 +518,18 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 		if(fx & c::EDxGraphicsFeatures_SM6_7)
 			Test_assert(t, "sm67ImpliesSm66", (fx & c::EDxGraphicsFeatures_SM6_6) != 0);
+
+		Test_assert(t, "dxNativeGroupThreads", caps.nativeGroupThreads == 1024);
+		Test_assert(t, "dxNativeGroupShared", caps.nativeGroupSharedBytes == 32 * c::KIBI);
+		Test_assert(t, "dxBufferViewAlignment", caps.bufferViewAlignment == 16);
+
+		//Feature level 11_0, the lowest OxC3 accepts, mandates filtering both families.
+
+		Test_assert(t, "dxLinearFilter16Norm", (d & c::EGraphicsDataTypes_LinearFilter16Norm) != 0);
+		Test_assert(t, "dxLinearFilter32f", (d & c::EGraphicsDataTypes_LinearFilter32f) != 0);
 	}
 
-	//SPIR-V versions are cumulative the same way, and the features compiled to them need them.
+	//Vulkan: the SPIR-V version chain, and the version each feature is compiled to.
 
 	else {
 
@@ -473,6 +552,51 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 			(f2 & c::EGraphicsFeatures2_DescriptorHeap)
 		)
 			Test_assert(t, "coopAndHeapNeedSpirv16", (fx & c::EVkGraphicsFeatures_Spirv1_6) != 0);
+
+		//Device creation reads the run version from what enumeration stored under the info's uuid, not its id, so a uuid the
+		// instance never enumerated is refused.
+
+		c::GraphicsDeviceInfo reindexed = dev.info();
+		reindexed.id = c::U64_MAX;
+
+		c::GraphicsDeviceRef *created = nullptr;
+
+		Test_assert(t, "vkReindexedCreates", c::GraphicsDeviceRef_create(
+			device->instance, &reindexed, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, nullptr, nullptr,
+			&created, e_rr
+		));
+
+		if(created)
+			c::RefPtr_dec(&created);
+
+		c::GraphicsDeviceInfo unenumerated = dev.info();
+		unenumerated.uuid[0] = ~unenumerated.uuid[0];
+
+		c::GraphicsDeviceRef *refused = nullptr;
+
+		Test_assert(t, "vkUnenumeratedRefused", !c::GraphicsDeviceRef_create(
+			device->instance, &unenumerated, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default, nullptr, nullptr,
+			&refused, nullptr
+		));
+
+		Test_assert(t, "vkUnenumeratedNoDevice", !refused);
+
+		if(refused)
+			c::RefPtr_dec(&refused);
+
+		//Device selection holds the native group limits to OxC3's 512 threads and 16 KiB.
+
+		Test_assert(t, "vkNativeGroupThreads", caps.nativeGroupThreads >= 512);
+		Test_assert(t, "vkNativeGroupShared", caps.nativeGroupSharedBytes >= 16 * c::KIBI);
+
+		//Vulkan caps minStorageBufferOffsetAlignment at 256, and raw views never go below a word
+
+		const c::U32 viewAlignment = caps.bufferViewAlignment;
+
+		Test_assert(
+			t, "vkBufferViewAlignment",
+			viewAlignment >= 4 && viewAlignment <= 256 && !(viewAlignment & (viewAlignment - 1))
+		);
 	}
 
 	//Cooperative FP8 and training are refinements of the cooperative types, not standalone features.

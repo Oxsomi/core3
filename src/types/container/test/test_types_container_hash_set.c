@@ -23,6 +23,7 @@
 //Covers THashSet over a whole entry key, a key inside a struct and a key behind a callback: get or add, find,
 // small mode, eraseSwap handing the entry back, clear, geometric reserve, an allocator that fails and a flood.
 //The hand written infos cover the general form; the Key and KeyField macros cover the generated one.
+//HashSetVoid, the type erased base every set forwards to, is driven directly too.
 
 #include "test_types_container_shared.h"
 #include "test_types_container_flood.h"
@@ -190,6 +191,49 @@ static Bool HashSetTest_wordConsistent(const HashSetWord *set) {
 			return false;
 
 	return true;
+}
+
+//The type erased base over KeyedEntry, read the way the generated forwarders hand it over.
+
+static Bool HashSetTest_voidConsistent(const HashSetVoid *set) {
+
+	if(set->index.count != set->list.length)
+		return false;
+
+	const KeyedEntry *entries = (const KeyedEntry*) set->list.ptr;
+
+	for (U64 i = 0; i < set->list.length; ++i)
+		if(HashSetVoid_find(set, &HashSetTest_entryInfo, &entries[i].id) != i)
+			return false;
+
+	return true;
+}
+
+//Forwards to the test allocator until its budget of allocations is spent, then refuses.
+
+typedef struct HashSetTest_Budget {
+	const Allocator *inner;
+	U64 remaining;
+} HashSetTest_Budget;
+
+static Bool HashSetTest_budgetAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	HashSetTest_Budget *budget = (HashSetTest_Budget*) allocator;
+
+	if(!budget->remaining)
+		retError(clean, Error_outOfMemory(0, "HashSetTest_budgetAlloc() budget is spent"));
+
+	--budget->remaining;
+	gotoIfError3(clean, budget->inner->alloc(budget->inner->ptr, length, output, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+static void HashSetTest_budgetFree(void *allocator, Buffer buf) {
+	const HashSetTest_Budget *budget = (const HashSetTest_Budget*) allocator;
+	budget->inner->free(budget->inner->ptr, buf);
 }
 
 static U64 HashSetTest_wordKey(U64 i) {
@@ -1015,5 +1059,238 @@ void Test_hashSet(Test *t) {
 		Test_assert(t, "Key set is consistent after the swap", HashSetTest_wordConsistent(&set));
 
 		HashSetWord_free(&set, alloc);
+	}
+
+	//========================= the type erased base =========================
+
+	//Growth: small mode up to the limit of 4, then 64 slots until the load passes 3/4 at 49 entries, 128 until 97,
+	// with every key findable after every insert and every entry keeping its bytes and its place.
+
+	{
+		HashSetVoid set = (HashSetVoid) { 0 };
+		const U64 stride = sizeof(KeyedEntry);
+		Bool ok = true, consistent = true, thresholds = true, sameBytes = true;
+
+		for (U32 i = 0; i < 200; ++i) {
+
+			const KeyedEntry entry = HashSetTest_entry(i, i * 3);
+			U64 existing = 0;
+
+			ok &= HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, &existing, alloc, e_rr);
+			ok &= existing == U64_MAX;
+			consistent &= HashSetTest_voidConsistent(&set);
+
+			const U64 length = set.list.length, slots = set.index.slots.length;
+
+			if(length == 4)
+				thresholds &= HashIndex_isSmall(set.index);
+
+			else if(length == 5 || length == 48)
+				thresholds &= slots == 64;
+
+			else if(length == 49 || length == 96)
+				thresholds &= slots == 128;
+
+			else if(length == 97)
+				thresholds &= slots == 256;
+		}
+
+		const KeyedEntry *entries = (const KeyedEntry*) set.list.ptr;
+
+		for(U32 i = 0; i < set.list.length; ++i)
+			sameBytes &= HashSetTest_sameEntry(entries[i], HashSetTest_entry(i, i * 3));
+
+		Test_assert(t, "200 inserts through the base", ok && set.list.length == 200 && set.index.count == 200);
+		Test_assert(t, "the base grows the index at each load threshold", thresholds);
+		Test_assert(t, "every key stays findable across each rehash", consistent);
+		Test_assert(t, "the base keeps every entry's bytes in insertion order", sameBytes);
+
+		HashSetVoid_free(&set, stride, alloc);
+
+		Test_assert(t, "the base frees both halves", (
+			!set.list.ptr && !set.list.length && !set.index.slots.ptr && !set.index.count
+		));
+	}
+
+	//Erase by swap in scattered order: the last entry moves into the hole and every remaining key stays findable.
+
+	{
+		HashSetVoid set = (HashSetVoid) { 0 };
+		const U64 stride = sizeof(KeyedEntry);
+		Bool ok = HashSetVoid_reserve(&set, stride, &HashSetTest_entryInfo, 100, alloc, e_rr);
+
+		for (U32 i = 0; i < 100; ++i) {
+			const KeyedEntry entry = HashSetTest_entry(i, i);
+			ok &= HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, NULL, alloc, e_rr);
+		}
+
+		Test_assert(t, "setup: 100 entries in the base", ok && set.list.length == 100 && !HashIndex_isSmall(set.index));
+
+		Bool handedBack = true, moved = true, gone = true, consistent = true;
+		U64 step = 0;
+
+		while (set.list.length) {
+
+			const KeyedEntry *entries = (const KeyedEntry*) set.list.ptr;
+			const U64 i = (step++ * 37) % set.list.length;
+			const KeyedEntry target = entries[i], last = entries[set.list.length - 1];
+			KeyedEntry erased = (KeyedEntry) { 0 };
+
+			ok &= HashSetVoid_eraseSwap(&set, stride, &HashSetTest_entryInfo, i, &erased, e_rr);
+
+			handedBack &= HashSetTest_sameEntry(erased, target);
+			moved &= i == set.list.length || HashSetTest_sameEntry(((const KeyedEntry*) set.list.ptr)[i], last);
+			gone &= HashSetVoid_find(&set, &HashSetTest_entryInfo, &target.id) == U64_MAX;
+			consistent &= HashSetTest_voidConsistent(&set);
+		}
+
+		Test_assert(t, "100 erases through the base", ok && !set.list.length && !set.index.count);
+		Test_assert(t, "each erase hands back the entry it removed", handedBack);
+		Test_assert(t, "each erase moves the last entry into the hole", moved);
+		Test_assert(t, "an erased key is gone", gone);
+		Test_assert(t, "every remaining key stays findable after each swap", consistent);
+
+		HashSetVoid_free(&set, stride, alloc);
+	}
+
+	//A failure leaves the base as it was. The set is reserved for exactly 48 entries, so the list is full and the index
+	// sits at its load threshold. A budget of one allocation lets the index grow and then refuses the list.
+
+	{
+		const Allocator failing = (Allocator) { 0 };
+		HashSetVoid set = (HashSetVoid) { 0 };
+		const U64 stride = sizeof(KeyedEntry);
+		Bool ok = HashSetVoid_reserve(&set, stride, &HashSetTest_entryInfo, 48, alloc, e_rr);
+
+		for (U32 i = 0; i < 48; ++i) {
+			const KeyedEntry entry = HashSetTest_entry(i, i);
+			ok &= HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, NULL, alloc, e_rr);
+		}
+
+		const void *ptr = set.list.ptr;
+		const HashSlot *slots = set.index.slots.ptr;
+		const U64 listCapacity = set.list.capacityAndRefInfo;
+		const KeyedEntry entry = HashSetTest_entry(48, 48);
+		U64 existing = 0;
+
+		Test_assert(t, "setup: a full list beside an index at its threshold", (
+			ok && set.list.length == 48 && listCapacity == 48 && set.index.slots.length == 64
+		));
+
+		Test_assert(t, "the base refuses a reserve with a failing allocator", (
+			!HashSetVoid_reserve(&set, stride, &HashSetTest_entryInfo, 5000, &failing, NULL)
+		));
+
+		Test_assert(t, "the base refuses an insert with a failing allocator", (
+			!HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, &existing, &failing, NULL) &&
+			existing == U64_MAX
+		));
+
+		Test_assert(t, "and both failures left every part of the base as it was", (
+			set.list.ptr == ptr &&
+			set.list.length == 48 &&
+			set.list.capacityAndRefInfo == listCapacity &&
+			set.index.slots.ptr == slots &&
+			set.index.slots.length == 64 &&
+			HashSetVoid_find(&set, &HashSetTest_entryInfo, &entry.id) == U64_MAX &&
+			HashSetTest_voidConsistent(&set)
+		));
+
+		HashSetTest_Budget budget = (HashSetTest_Budget) { .inner = alloc, .remaining = 1 };
+
+		const Allocator oneMore = (Allocator) {
+			.ptr = &budget, .alloc = HashSetTest_budgetAlloc, .free = HashSetTest_budgetFree
+		};
+
+		Test_assert(t, "the base reports the list refusing after the index grew in a reserve", (
+			!HashSetVoid_reserve(&set, stride, &HashSetTest_entryInfo, 49, &oneMore, NULL) &&
+			!budget.remaining &&
+			set.index.slots.length == 128
+		));
+
+		Test_assert(t, "and the list and every key are as they were", (
+			set.list.ptr == ptr &&
+			set.list.length == 48 &&
+			set.list.capacityAndRefInfo == listCapacity &&
+			HashSetTest_voidConsistent(&set)
+		));
+
+		//The reserve left the index room for a 49th entry, so the insert starts from the same full set again.
+
+		HashSetVoid_free(&set, stride, alloc);
+		ok = HashSetVoid_reserve(&set, stride, &HashSetTest_entryInfo, 48, alloc, e_rr);
+
+		for (U32 i = 0; i < 48; ++i) {
+			const KeyedEntry kept = HashSetTest_entry(i, i);
+			ok &= HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &kept, NULL, alloc, e_rr);
+		}
+
+		ptr = set.list.ptr;
+		budget.remaining = 1;
+		existing = 0;
+
+		Test_assert(t, "setup: the same full set again", ok && set.list.length == 48 && set.index.slots.length == 64);
+
+		Test_assert(t, "the base reports the list refusing after the index grew in an insert", (
+			!HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, &existing, &oneMore, NULL) &&
+			existing == U64_MAX &&
+			!budget.remaining &&
+			set.index.slots.length == 128
+		));
+
+		Test_assert(t, "and the index did not take the key the list refused", (
+			set.index.count == 48 &&
+			set.list.length == 48 &&
+			set.list.ptr == ptr &&
+			HashSetVoid_find(&set, &HashSetTest_entryInfo, &entry.id) == U64_MAX &&
+			HashSetTest_voidConsistent(&set)
+		));
+
+		Test_assert(t, "the base takes the insert once the allocator works", (
+			HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, &existing, alloc, e_rr) &&
+			existing == U64_MAX &&
+			HashSetVoid_find(&set, &HashSetTest_entryInfo, &entry.id) == 48 &&
+			HashSetTest_voidConsistent(&set)
+		));
+
+		HashSetVoid_free(&set, stride, alloc);
+	}
+
+	//An info without getKey reads keys at its own stride, so the base refuses any other and changes nothing.
+
+	{
+		HashSetVoid set = (HashSetVoid) { 0 };
+		const U64 stride = sizeof(KeyedEntry);
+		const KeyedEntry entry = HashSetTest_entry(1, 1), other = HashSetTest_entry(2, 2);
+		KeyedEntry erased = HashSetTest_entry(7, 7);
+		U64 existing = 0;
+
+		const Bool ok = HashSetVoid_insert(&set, stride, &HashSetTest_entryInfo, &entry, NULL, alloc, e_rr);
+		const U64 capacity = set.list.capacityAndRefInfo;
+
+		Test_assert(t, "setup: one entry in the base", ok && set.list.length == 1);
+
+		Test_assert(t, "a stride the info does not read keys at is refused", (
+			!HashSetVoid_reserve(&set, stride / 2, &HashSetTest_entryInfo, 64, alloc, NULL) &&
+			!HashSetVoid_insert(&set, stride / 2, &HashSetTest_entryInfo, &other, &existing, alloc, NULL) &&
+			!HashSetVoid_eraseSwap(&set, stride / 2, &HashSetTest_entryInfo, 0, &erased, NULL)
+		));
+
+		Test_assert(t, "and so is a missing info", (
+			!HashSetVoid_reserve(&set, stride, NULL, 64, alloc, NULL) &&
+			!HashSetVoid_insert(&set, stride, NULL, &other, &existing, alloc, NULL) &&
+			!HashSetVoid_eraseSwap(&set, stride, NULL, 0, &erased, NULL)
+		));
+
+		Test_assert(t, "and neither changed the base", (
+			set.list.length == 1 &&
+			set.list.capacityAndRefInfo == capacity &&
+			HashIndex_isSmall(set.index) &&
+			existing == U64_MAX &&
+			HashSetTest_sameEntry(erased, HashSetTest_entry(7, 7)) &&
+			HashSetTest_voidConsistent(&set)
+		));
+
+		HashSetVoid_free(&set, stride, alloc);
 	}
 }

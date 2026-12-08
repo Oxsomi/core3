@@ -29,10 +29,12 @@
 
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <stdio.h>
 #include <sys/mman.h>
+#include <sys/utsname.h>
 #include <string.h>
 
 #if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
@@ -343,6 +345,31 @@ U64 Platform_getAvailableCommit() {
 		return s_uccess;
 	}
 
+	//One field of a power supply under sysfs, such as its "type" or "online", or false where it isn't there
+
+	static Bool Platform_readPowerField(const C8 *supply, const C8 *field, C8 *text, U64 cap) {
+
+		static const C8 prefix[] = "/sys/class/power_supply/";
+
+		C8 path[512];
+		U64 n = 0;
+
+		for(U64 i = 0; prefix[i] && n + 1 < sizeof(path); ++i)
+			path[n++] = prefix[i];
+
+		for(U64 i = 0; supply[i] && n + 1 < sizeof(path); ++i)
+			path[n++] = supply[i];
+
+		if(n + 1 < sizeof(path))
+			path[n++] = '/';
+
+		for(U64 i = 0; field[i] && n + 1 < sizeof(path); ++i)
+			path[n++] = field[i];
+
+		path[n] = 0;
+		return Platform_readSysfs(path, text, cap);
+	}
+
 #elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 
 	static U32 Platform_sysctlU32(const C8 *name) {
@@ -383,6 +410,67 @@ U64 Platform_getAvailableCommit() {
 	}
 
 #endif
+
+PlatformPowerState Platform_getPowerState() {
+
+	PlatformPowerState state = { 0 };
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+
+		DIR *supplies = opendir("/sys/class/power_supply");
+
+		if(!supplies)
+			return state;
+
+		Bool mains = false, battery = false;
+		const struct dirent *entry;
+
+		while((entry = readdir(supplies))) {
+
+			C8 type[32] = "", online[8] = "";
+
+			if(!Platform_readPowerField(entry->d_name, "type", type, sizeof(type)))
+				continue;
+
+			//A mouse or controller lists its battery too, scoped to its device rather than the system
+
+			if (!strncmp(type, "Battery", 7)) {
+				C8 scope[16] = "";
+				Platform_readPowerField(entry->d_name, "scope", scope, sizeof(scope));
+				battery = battery || strncmp(scope, "Device", 6);
+			}
+
+			else if(!strncmp(type, "Mains", 5) || !strncmp(type, "USB", 3)) {
+
+				if(Platform_readPowerField(entry->d_name, "online", online, sizeof(online)) && online[0] == '1')
+					mains = true;
+			}
+		}
+
+		closedir(supplies);
+
+		if (battery) {
+			state.source = EPowerSource_Battery;
+		}
+
+		if (mains) {
+			state.source = EPowerSource_AC;
+		}
+
+	#endif
+
+	return state;
+}
+
+Bool Platform_getOSVersion(const Allocator *alloc, CharString *text, Error *e_rr) {
+
+	struct utsname name;
+
+	if(uname(&name))
+		return true;
+
+	return CharString_appendFormat(alloc, text, e_rr, "%s %s %s", name.sysname, name.release, name.machine);
+}
 
 Bool Platform_detectCPUInfo(PlatformCPUInfo *out, const Allocator *alloc, Error *e_rr) {
 

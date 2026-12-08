@@ -72,6 +72,8 @@ __forceinline__ static I32x16 AESEncryptionContext_ghashReduceClMul4(I32x16 clmu
 	return I32x16_swapEndianness(tmp0);
 }
 
+//N is 4, 8 or 16, as the accumulators hold four quads.
+
 void AESEncryptionContext_ghashN4(I32x4 *restrict a, const I32x4 *restrict H, U8 N, I32x4 *restrict clmuls) {
 
 	I32x16 clmul00_16[4];
@@ -109,12 +111,6 @@ void AESEncryptionContext_ghashN4(I32x4 *restrict a, const I32x4 *restrict H, U8
 			clmulFused_16[left] = I32x16_xor(clmulFused_16[left], clmulFused_16[left | 1]);
 		}
 
-		//The reduction stops here: the accumulators are I32x16[4] (and the loop above already indexes them with i < N4),
-		// so N4 <= 4 is a precondition.
-		//Callers hold to it, AESEncryptionContext_updateTagN passes at most N = 16 blocks and N4 = N >> 2.
-		//A further `if (N4 > 8)` step used to sit below with a literal [8] index in it.
-		//It was unreachable and clang rejects it outright under -Warray-bounds.
-
 		if (N4 > 2)
 			for (U32 i = 0; i < (U32) (N4 >> 2); ++i) {
 				U32 left = i << 2;
@@ -128,9 +124,9 @@ void AESEncryptionContext_ghashN4(I32x4 *restrict a, const I32x4 *restrict H, U8
 	I32x8 clmulFused = I32x8_xor(I32x16_getI32x8(clmulFused_16[0], 0), I32x16_getI32x8(clmulFused_16[0], 1));
 	I32x8 clmul11_8 = I32x8_xor(I32x16_getI32x8(clmul11_16[0], 0), I32x16_getI32x8(clmul11_16[0], 1));
 
-	clmuls[0] = I32x4_xor(I32x8_getI32x4(clmul00_8, 0), I32x8_getI32x4(clmul00_8, 1));
-	clmuls[1] = I32x4_xor(I32x8_getI32x4(clmulFused, 0), I32x8_getI32x4(clmulFused, 1));
-	clmuls[2] = I32x4_xor(I32x8_getI32x4(clmul11_8, 0), I32x8_getI32x4(clmul11_8, 1));
+	clmuls[0] = I32x4_xor(I32x8_lo(clmul00_8), I32x8_hi(clmul00_8));
+	clmuls[1] = I32x4_xor(I32x8_lo(clmulFused), I32x8_hi(clmulFused));
+	clmuls[2] = I32x4_xor(I32x8_lo(clmul11_8), I32x8_hi(clmul11_8));
 }
 
 void AESEncryptionContext_ghashTable4(I32x4 *restrict H, I32x4 H2, I32x4 H3, I32x4 H4) {
@@ -417,17 +413,17 @@ __forceinline__ static I32x16x4AndTag AESEncryptionContext_blockHashAndGhash16(
 		I32x8 clmul01_8 = I32x8_xor(I32x16_getI32x8(clmul01_0, 0), I32x16_getI32x8(clmul01_0, 1));
 		clmul11_0 = I32x16_xor(clmul11_0, clmul11_1);
 		clmul11_2 = I32x16_xor(clmul11_2, clmul11_3);
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01_8, 0), I32x8_getI32x4(clmul01_8, 1));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01_8), I32x8_hi(clmul01_8));
 
-		I32x4 tmp1 = I32x4_lshElements(clmul01, 2);
+		I32x4 tmp1 = I32x4_lshElementsConst(clmul01, 2);
 		a0 = I32x16_aesEnc(a0, k12);
 		a1 = I32x16_aesEnc(a1, k12);
 
 		I32x8 clmul00_8 = I32x8_xor(I32x16_getI32x8(clmul00_0, 0), I32x16_getI32x8(clmul00_0, 1));
 
 		clmul11_0 = I32x16_xor(clmul11_0, clmul11_2);
-		I32x4 tmp3 = I32x4_rshElements(clmul01, 2);
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00_8, 0), I32x8_getI32x4(clmul00_8, 1));
+		I32x4 tmp3 = I32x4_rshElementsConst(clmul01, 2);
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00_8), I32x8_hi(clmul00_8));
 		I32x4 t0 = I32x4_xor(clmul00, tmp1);
 		a2 = I32x16_aesEnc(a2, k12);
 		a3 = I32x16_aesEnc(a3, k12);
@@ -436,29 +432,29 @@ __forceinline__ static I32x16x4AndTag AESEncryptionContext_blockHashAndGhash16(
 
 		I32x16 k13 = I32x16_xxxx4(k[13]);
 
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11_8, 0), I32x8_getI32x4(clmul11_8, 1));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11_8), I32x8_hi(clmul11_8));
 		I32x4 t1 = I32x4_xor(clmul11, tmp3);
-		I32x4 tmp0 = I32x4_lsh32(t0, 1);
-		I32x4 tmp4 = I32x4_rsh32(t0, 31);
-		I32x4 tmp2 = I32x4_lsh32(t1, 1);
+		I32x4 tmp0 = I32x4_lsh32Const(t0, 1);
+		I32x4 tmp4 = I32x4_rsh32Const(t0, 31);
+		I32x4 tmp2 = I32x4_lsh32Const(t1, 1);
 		a0 = I32x16_aesEnc(a0, k13);
 		a1 = I32x16_aesEnc(a1, k13);
 
 		I32x16 k14 = I32x16_xxxx4(k[14]);
 
-		I32x4 tmp6 = I32x4_rsh32(t1, 31);
-		I32x4 tmp7 = I32x4_rshElements(tmp4, 3);
-		tmp6 = I32x4_lshElements(tmp6, 1);
-		I32x4 tmp5 = I32x4_lshElements(tmp4, 1);
+		I32x4 tmp6 = I32x4_rsh32Const(t1, 31);
+		I32x4 tmp7 = I32x4_rshElementsConst(tmp4, 3);
+		tmp6 = I32x4_lshElementsConst(tmp6, 1);
+		I32x4 tmp5 = I32x4_lshElementsConst(tmp4, 1);
 		a2 = I32x16_aesEnc(a2, k13);
 		a3 = I32x16_aesEnc(a3, k13);
 
 		tmp0 = I32x4_or(tmp0, tmp5);
 		tmp2 = I32x4_or(tmp2, tmp6);
-		tmp5 = I32x4_lsh32(tmp0, 31);
-		tmp6 = I32x4_lsh32(tmp0, 30);
+		tmp5 = I32x4_lsh32Const(tmp0, 31);
+		tmp6 = I32x4_lsh32Const(tmp0, 30);
 		tmp4 = I32x4_or(tmp2, tmp7);
-		tmp7 = I32x4_lsh32(tmp0, 25);
+		tmp7 = I32x4_lsh32Const(tmp0, 25);
 
 		a0 = I32x16_aesEncLast(a0, k14);
 		a1 = I32x16_aesEncLast(a1, k14);
@@ -469,13 +465,13 @@ __forceinline__ static I32x16x4AndTag AESEncryptionContext_blockHashAndGhash16(
 		a2 = I32x16_aesEncLast(a2, k14);
 		a3 = I32x16_aesEncLast(a3, k14);
 
-		tmp6 = I32x4_lshElements(tmp5, 3);
-		tmp3 = I32x4_rshElements(tmp5, 1);
+		tmp6 = I32x4_lshElementsConst(tmp5, 3);
+		tmp3 = I32x4_rshElementsConst(tmp5, 1);
 		tmp5 = I32x4_xor(tmp0, tmp6);
 
-		tmp0 = I32x4_rsh32(tmp5, 1);
-		tmp1 = I32x4_rsh32(tmp5, 2);
-		tmp2 = I32x4_rsh32(tmp5, 7);
+		tmp0 = I32x4_rsh32Const(tmp5, 1);
+		tmp1 = I32x4_rsh32Const(tmp5, 2);
+		tmp2 = I32x4_rsh32Const(tmp5, 7);
 
 		tmp0 = I32x4_xor(tmp0, tmp5);        //0 ^ 5
 		tmp1 = I32x4_xor(tmp1, tmp2);        //1 ^ 2
@@ -508,9 +504,9 @@ __forceinline__ static I32x16x4AndTag AESEncryptionContext_blockHashAndGhash16(
 		I32x8 clmul00_8 = I32x8_xor(I32x16_getI32x8(clmul00_0, 0), I32x16_getI32x8(clmul00_0, 1));
 		I32x8 clmul11_8 = I32x8_xor(I32x16_getI32x8(clmul11_0, 0), I32x16_getI32x8(clmul11_0, 1));
 
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01_8, 0), I32x8_getI32x4(clmul01_8, 1));
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00_8, 0), I32x8_getI32x4(clmul00_8, 1));
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11_8, 0), I32x8_getI32x4(clmul11_8, 1));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01_8), I32x8_hi(clmul01_8));
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00_8), I32x8_hi(clmul00_8));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11_8), I32x8_hi(clmul11_8));
 		
 		b = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
 	}
@@ -524,8 +520,8 @@ void AESEncryptionContext_blocks16(
 	I32x4 *restrict *restrict next,
 	I32x4 *restrict end,
 	I32x4 iv,
-	I32x4 *restrict H,
-	I32x4 *restrict k,
+	const I32x4 *restrict H,
+	const I32x4 *restrict k,
 	I32x4 *restrict tagPtr,
 	const Bool isEncrypt,
 	const EBufferEncryptionType encryptionType
@@ -738,9 +734,9 @@ void AESEncryptionContext_blocks16(
 		I32x8 clmul00_8 = I32x8_xor(I32x16_getI32x8(clmul00a, 0), I32x16_getI32x8(clmul00a, 1));
 		I32x8 clmul01_8 = I32x8_xor(I32x16_getI32x8(clmul01a, 0), I32x16_getI32x8(clmul01a, 1));
 
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11_8, 0), I32x8_getI32x4(clmul11_8, 1));
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00_8, 0), I32x8_getI32x4(clmul00_8, 1));
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01_8, 0), I32x8_getI32x4(clmul01_8, 1));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11_8), I32x8_hi(clmul11_8));
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00_8), I32x8_hi(clmul00_8));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01_8), I32x8_hi(clmul01_8));
 
 		*tagPtr = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
 	}

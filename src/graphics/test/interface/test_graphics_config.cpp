@@ -462,6 +462,11 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_graphicsBindfulPushDescriptors(t, noBindlessRef);
 			Test_graphicsBindfulReservedSpace(t, noBindlessRef);
 
+			//Their shaders bind registers too, so without bindless they run rather than skip
+
+			Test_graphicsCapabilityExecution(t, noBindlessRef);
+			Test_graphicsShaderClock(t, noBindlessRef);
+
 			//The descriptor modules self-branch on hasBindless, so this is their only bindless-off execution
 
 			Test_graphicsDescriptorTable(t, noBindlessRef);

@@ -68,7 +68,8 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		const c::SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
 
 		Test_assert(t, "declaresIntegerDot",
-			bin.identifier.extensions2 == c::ESHExtension2_IntegerDot4x8 && !bin.dormantExtensions2
+			bin.identifier.extensions2 == c::ESHExtension2_IntegerDot4x8 &&
+			!(bin.dormantExtensions2 & c::ESHExtension2_IntegerDot4x8)
 		);
 	}
 
@@ -91,10 +92,7 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			refused &= !c::GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &bin, &file.entries.ptr[0], nullptr);
 			refusedAlone &= !c::GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &alone, &file.entries.ptr[0], &refusal);
 
-			const c::CharString why = c::CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
-			const c::CharString missing = c::CharString_createRefCStrConst("features2");
-
-			refusedAlone &= c::CharString_containsStringSensitive(&why, &missing, 0, c::CharString_length(why));
+			refusedAlone &= refusal.genericError == c::EGenericError_InvalidState && refusal.errorSubId == 1;
 		}
 
 		Test_assert(t, "refusedWithoutFeature", refused);
@@ -123,16 +121,10 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
 	const c::Transition transition = { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
@@ -152,7 +144,7 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 			c::Bool match = true;

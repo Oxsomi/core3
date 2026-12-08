@@ -20,8 +20,7 @@
 
 //tools/oxc3_cli/profile_gpu_int.c
 //
-//The integer and atomic profiles of `OxC3 profile gpu_*`, run by the kernel harness in profile_gpu.c over
-// shaders/profile_gpu_int.hlsl and shaders/profile_gpu_atomics.hlsl.
+//The integer and atomic profiles of `OxC3 profile gpu_*`, run by the kernel harness over the int and atomics kernels.
 //gpu_int reports operations per second, gpu_atomics additions per second per thread that contributes a value.
 //Each kernel is compared to the first of its table: the 32 bit add or the contended global atomic, which any device runs.
 
@@ -31,36 +30,45 @@
 
 #include "types/base/constants.h"
 
-//An integer kernel does PROFILE_CHAINS (8) operations per round and PROFILE_ROUNDS (4) rounds per loop step, as
-// shaders/profile_gpu_common.hlsli defines them, with two lanes each for packed 16 bit.
-//A multiply add counts as two operations and the bit operations as three, an and, an xor and a shift, whatever
-// instructions a GPU runs them as.
+//The OP uniform of the int kernel, mirroring PROFILE_INT_* there.
+
+#define PROFILE_GPU_INT_ADD "0"
+#define PROFILE_GPU_INT_MUL "1"
+#define PROFILE_GPU_INT_MAD "2"
+#define PROFILE_GPU_INT_BITS "3"
+
+//An integer kernel is a TYPE and OP row of the integer entry.
+//A loop step is PROFILE_CHAINS (8) times PROFILE_ROUNDS (4) operations, with two lanes each for packed 16 bit.
+//A multiply add counts as two operations and the bit operations as three.
 
 Bool CLI_profileGpuInt(const ParsedArgs *args) {
 
-	const C8 *file = "profile_gpu_int.oiSH";
+	const C8 *file = "profile_gpu_int.oiSH", *entry = "integer";
 	const U32 most = PROFILE_GPU_MAX_ITERATIONS;
 	const EProfileGpuKernelFlags none = EProfileGpuKernelFlags_None;
 
+	const C8 *u32 = PROFILE_GPU_TYPE_32, *u64 = PROFILE_GPU_TYPE_I64, *u16 = PROFILE_GPU_TYPE_16;
+	const C8 *add = PROFILE_GPU_INT_ADD, *mul = PROFILE_GPU_INT_MUL, *mad = PROFILE_GPU_INT_MAD;
+	const C8 *bits = PROFILE_GPU_INT_BITS;
+
 	const ProfileGpuKernel kernels[] = {
-		{ file, "intAddU32", "U32 add", 8 * 4, most, none },
-		{ file, "intMulU32", "U32 multiply", 8 * 4, most, none },
-		{ file, "intMadU32", "U32 multiply add (2 ops)", 8 * 4 * 2, most, none },
-		{ file, "intBitsU32", "U32 and, xor, shift (3 ops)", 8 * 4 * 3, most, none },
+		{ file, entry, "U32 add", 8 * 4, most, none, { "TYPE", u32, "OP", add } },
+		{ file, entry, "U32 multiply", 8 * 4, most, none, { "TYPE", u32, "OP", mul } },
+		{ file, entry, "U32 multiply add (2 ops)", 8 * 4 * 2, most, none, { "TYPE", u32, "OP", mad } },
+		{ file, entry, "U32 and, xor, shift (3 ops)", 8 * 4 * 3, most, none, { "TYPE", u32, "OP", bits } },
 
-		{ file, "intAddU64", "U64 add", 8 * 4, most, none },
-		{ file, "intMulU64", "U64 multiply", 8 * 4, most, none },
-		{ file, "intMadU64", "U64 multiply add (2 ops)", 8 * 4 * 2, most, none },
-		{ file, "intBitsU64", "U64 and, xor, shift (3 ops)", 8 * 4 * 3, most, none },
+		{ file, entry, "U64 add", 8 * 4, most, none, { "TYPE", u64, "OP", add } },
+		{ file, entry, "U64 multiply", 8 * 4, most, none, { "TYPE", u64, "OP", mul } },
+		{ file, entry, "U64 multiply add (2 ops)", 8 * 4 * 2, most, none, { "TYPE", u64, "OP", mad } },
+		{ file, entry, "U64 and, xor, shift (3 ops)", 8 * 4 * 3, most, none, { "TYPE", u64, "OP", bits } },
 
-		{ file, "intAddU16", "U16 add (packed x2)", 8 * 4 * 2, most, none },
-		{ file, "intMulU16", "U16 multiply (packed x2)", 8 * 4 * 2, most, none },
-		{ file, "intMadU16", "U16 multiply add (packed x2, 2 ops)", 8 * 4 * 2 * 2, most, none },
-		{ file, "intBitsU16", "U16 and, xor, shift (packed x2, 3 ops)", 8 * 4 * 2 * 3, most, none }
+		{ file, entry, "U16 add (packed x2)", 8 * 4 * 2, most, none, { "TYPE", u16, "OP", add } },
+		{ file, entry, "U16 multiply (packed x2)", 8 * 4 * 2, most, none, { "TYPE", u16, "OP", mul } },
+		{ file, entry, "U16 multiply add (packed x2, 2 ops)", 8 * 4 * 2 * 2, most, none, { "TYPE", u16, "OP", mad } },
+		{ file, entry, "U16 and, xor, shift (packed x2, 3 ops)", 8 * 4 * 2 * 3, most, none, { "TYPE", u16, "OP", bits } }
 	};
 
-	//Every bit of the seed is set, so the bit operations' mask keeps every bit; the kernels only need it to be unknown
-	// when they compile.
+	//The seed has every bit set so the bit operations' mask keeps every bit, while staying unknown to the compiler.
 
 	const ProfileGpuKernels profile = (ProfileGpuKernels) {
 		.kernels = kernels, .unit = "OPS", .seed = U32_MAX, .count = ProfileGpu_count(kernels)
@@ -69,36 +77,146 @@ Bool CLI_profileGpuInt(const ParsedArgs *args) {
 	return ProfileGpu_runKernels(args, &profile);
 }
 
-//Values per thread and loop step: PROFILE_ROUNDS (4) for the atomics and the wave then group sums, one per chain for
-// the wave sums, PROFILE_CHAINS (8), and one for the sums that reach the work buffer, whose group waits for its whole
-// total every step.
+//The LEVEL and SPREAD uniforms of the atomics kernel, mirroring PROFILE_SUM_* there.
+//LEVEL is what sums the values before the atomics and SPREAD gives every participant an address of its own.
+
+#define PROFILE_GPU_SUM_THREAD "0"
+#define PROFILE_GPU_SUM_WAVE "1"
+#define PROFILE_GPU_SUM_WAVE_GROUP "2"
+#define PROFILE_GPU_SUM_WAVE_TREE "3"
+
+typedef enum EProfileGpuAtomics {
+	EProfileGpuAtomics_Global,
+	EProfileGpuAtomics_GlobalSpread,
+	EProfileGpuAtomics_Group,
+	EProfileGpuAtomics_GroupSpread,
+	EProfileGpuAtomics_Wave,
+	EProfileGpuAtomics_WaveGroup,
+	EProfileGpuAtomics_WaveGroupSpread,
+	EProfileGpuAtomics_WaveGroupGlobal,
+	EProfileGpuAtomics_WaveGroupGlobalSpread,
+	EProfileGpuAtomics_WaveTreeGlobal,
+	EProfileGpuAtomics_WaveTreeGlobalSpread,
+	EProfileGpuAtomics_Count
+} EProfileGpuAtomics;
+
+//The sum of the values every thread contributes, as the atomics kernels make them.
+//U32 sums wrap the same in any order, so only the wave chain depends on the wave size, past its first step.
+
+static Bool CLI_profileGpuAtomicsCheck(U8 kernel, U32 threads, U32 *steps, U32 *expected) {
+
+	*steps = kernel == EProfileGpuAtomics_Wave ? 1 : 3;
+	*expected = 0;
+
+	for(U32 i = 0; i < threads; ++i)
+		for(U32 j = 0; j < *steps; ++j)
+			switch (kernel) {
+
+				case EProfileGpuAtomics_Wave:
+
+					for(U32 k = 0; k < 8; ++k)
+						*expected += (i + k) ^ i;
+
+					break;
+
+				case EProfileGpuAtomics_WaveGroup:
+				case EProfileGpuAtomics_WaveGroupSpread:
+
+					for(U32 r = 0; r < 4; ++r)
+						*expected += i ^ (j * 4 + r);
+
+					break;
+
+				case EProfileGpuAtomics_WaveGroupGlobal:
+				case EProfileGpuAtomics_WaveGroupGlobalSpread:
+				case EProfileGpuAtomics_WaveTreeGlobal:
+				case EProfileGpuAtomics_WaveTreeGlobalSpread:
+					*expected += i ^ j;
+					break;
+
+				case EProfileGpuAtomics_Global:
+				case EProfileGpuAtomics_GlobalSpread:
+				case EProfileGpuAtomics_Group:
+				case EProfileGpuAtomics_GroupSpread:
+
+					for(U32 r = 0; r < 4; ++r)
+						*expected += i + r;
+
+					break;
+			}
+
+	return true;
+}
+
+//The count per row is the values a thread contributes per loop step.
+//Every kernel writes the work buffer, as its check run adds what it summed there.
 
 Bool CLI_profileGpuAtomics(const ParsedArgs *args) {
 
 	const C8 *file = "profile_gpu_atomics.oiSH";
 	const U32 most = PROFILE_GPU_MAX_ITERATIONS;
-	const EProfileGpuKernelFlags none = EProfileGpuKernelFlags_None, writes = EProfileGpuKernelFlags_WriteBuffer;
+	const EProfileGpuKernelFlags writes = EProfileGpuKernelFlags_WriteBuffer;
 
-	const ProfileGpuKernel kernels[] = {
-		{ file, "sumGlobal", "global, contended", 4, most, writes },
-		{ file, "sumGlobalSpread", "global, uncontended", 4, most, writes },
-		{ file, "sumGroup", "group, contended", 4, most, none },
-		{ file, "sumGroupSpread", "group, uncontended", 4, most, none },
-		{ file, "sumWave", "wave", 8, most, none },
-		{ file, "sumWaveGroup", "wave then group, contended", 4, most, none },
-		{ file, "sumWaveGroupSpread", "wave then group, uncontended", 4, most, none },
-		{ file, "sumWaveGroupGlobal", "wave then group then global, contended", 1, most, writes },
-		{ file, "sumWaveGroupGlobalSpread", "wave then group then global, uncontended", 1, most, writes }
+	const C8 *global = "sumGlobal", *group = "sumGroup", *thread = PROFILE_GPU_SUM_THREAD, *wave = PROFILE_GPU_SUM_WAVE;
+	const C8 *waveGroup = PROFILE_GPU_SUM_WAVE_GROUP, *waveTree = PROFILE_GPU_SUM_WAVE_TREE;
+	const C8 *contended = "0", *spread = "1";
+
+	const ProfileGpuKernel kernels[EProfileGpuAtomics_Count] = {
+
+		[EProfileGpuAtomics_Global] = {
+			file, global, "global, contended", 4, most, writes, { "LEVEL", thread, "SPREAD", contended }
+		},
+
+		[EProfileGpuAtomics_GlobalSpread] = {
+			file, global, "global, uncontended", 4, most, writes, { "LEVEL", thread, "SPREAD", spread }
+		},
+
+		[EProfileGpuAtomics_Group] = {
+			file, group, "group, contended", 4, most, writes, { "LEVEL", thread, "SPREAD", contended }
+		},
+
+		[EProfileGpuAtomics_GroupSpread] = {
+			file, group, "group, uncontended", 4, most, writes, { "LEVEL", thread, "SPREAD", spread }
+		},
+
+		[EProfileGpuAtomics_Wave] = { file, group, "wave", 8, most, writes, { "LEVEL", wave, "SPREAD", contended } },
+
+		[EProfileGpuAtomics_WaveGroup] = {
+			file, group, "wave then group, contended", 4, most, writes, { "LEVEL", waveGroup, "SPREAD", contended }
+		},
+
+		[EProfileGpuAtomics_WaveGroupSpread] = {
+			file, group, "wave then group, uncontended", 4, most, writes, { "LEVEL", waveGroup, "SPREAD", spread }
+		},
+
+		[EProfileGpuAtomics_WaveGroupGlobal] = {
+			file, global, "wave then group then global, contended", 1, most, writes,
+			{ "LEVEL", waveGroup, "SPREAD", contended }
+		},
+
+		[EProfileGpuAtomics_WaveGroupGlobalSpread] = {
+			file, global, "wave then group then global, uncontended", 1, most, writes,
+			{ "LEVEL", waveGroup, "SPREAD", spread }
+		},
+
+		[EProfileGpuAtomics_WaveTreeGlobal] = {
+			file, global, "wave tree then global, contended", 1, most, writes, { "LEVEL", waveTree, "SPREAD", contended }
+		},
+
+		[EProfileGpuAtomics_WaveTreeGlobalSpread] = {
+			file, global, "wave tree then global, uncontended", 1, most, writes, { "LEVEL", waveTree, "SPREAD", spread }
+		}
 	};
 
 	//A seed of 0 is the contended kernels' address mask, which sends every participant to the first word.
-	//The work buffer gives each thread of the largest dispatch (PROFILE_GPU_GROUPS groups) a 128 byte line of its own.
+	//Each thread of the largest dispatch gets a 128 byte line of the work buffer.
 
 	const ProfileGpuKernels profile = (ProfileGpuKernels) {
 		.kernels = kernels,
 		.unit = "additions/s",
 		.bufferBytes = (U64) PROFILE_GPU_GROUPS * PROFILE_GPU_GROUP_THREADS * 128,
 		.seed = 0,
+		.check = CLI_profileGpuAtomicsCheck,
 		.count = ProfileGpu_count(kernels)
 	};
 

@@ -67,6 +67,41 @@ clean:
 	return s_uccess;
 }
 
+//A perf record compares this text with the one it keeps, so rewording it makes every record before it incomparable
+
+Bool CLI_powerTextFor(const Allocator *alloc, const PlatformPowerState *state, CharString *text, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	static const C8 *sources[] = { "unknown", "battery", "ac" };
+	static const C8 *schemes[] = { "", "best power efficiency", "balanced", "best performance" };
+
+	gotoIfError3(clean, CharString_appendFormat(alloc, text, e_rr, "%s", sources[state->source]));
+
+	if(state->scheme == EPowerScheme_Other)
+		gotoIfError3(clean, CharString_appendFormat(
+			alloc, text, e_rr,
+			", power mode %08"PRIx32"-%04"PRIx16"-%04"PRIx16"-%02"PRIx8"%02"PRIx8"-"
+			"%02"PRIx8"%02"PRIx8"%02"PRIx8"%02"PRIx8"%02"PRIx8"%02"PRIx8,
+			state->schemeData1, state->schemeData2, state->schemeData3,
+			state->schemeData4[0], state->schemeData4[1], state->schemeData4[2], state->schemeData4[3],
+			state->schemeData4[4], state->schemeData4[5], state->schemeData4[6], state->schemeData4[7]
+		));
+	else if(state->scheme != EPowerScheme_None)
+		gotoIfError3(clean, CharString_appendFormat(alloc, text, e_rr, ", %s", schemes[state->scheme]));
+
+	if(state->saver)
+		gotoIfError3(clean, CharString_appendFormat(alloc, text, e_rr, ", energy saver"));
+
+clean:
+	return s_uccess;
+}
+
+Bool CLI_powerText(const Allocator *alloc, CharString *text, Error *e_rr) {
+	const PlatformPowerState state = Platform_getPowerState();
+	return CLI_powerTextFor(alloc, &state, text, e_rr);
+}
+
 Bool CLI_cpuDevices(const ParsedArgs *args) {
 
 	if(!args)
@@ -128,6 +163,17 @@ Bool CLI_cpuDevices(const ParsedArgs *args) {
 	if(avail)
 		Log_debugLnx("\tMemory available: %"PRIu64" MiB", avail / (1024 * 1024));
 
+	CharString power = CharString_createNull();
+	Error err = Error_none();
+	Bool s_uccess = CLI_powerText(Platform_instance->alloc, &power, &err);
+
+	if(s_uccess)
+		Log_debugLnx("\tPower: %.*s", (int) CharString_length(power), power.ptr);
+
+	else Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+
+	CharString_free(&power, Platform_instance->alloc);
+
 	Log_debugLnx("\tCapabilities (full-speed hardware paths):");
 
 	static const struct { ECPUFeatures bit; const C8 *name; } caps[] = {
@@ -148,13 +194,11 @@ Bool CLI_cpuDevices(const ParsedArgs *args) {
 	for(U64 i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i)
 		Log_debugLnx("\t\t%-40s %s", caps[i].name, (f & caps[i].bit) ? "yes" : "no");
 
-	return true;
+	return s_uccess;
 }
 
 //One-shot diagnostic dump: CPU + graphics devices + audio devices.
 //Handy for "please run OxC3 devices all and paste the output" support requests.
-//The GPUs are listed as `OxC3 devices gpu` lists them, every GPU once across the graphics APIs.
-//CLI_devicesGpu is a no-op stub when graphics is compiled out, so no #ifdef here.
 
 Bool CLI_infoAll(const ParsedArgs *args) {
 

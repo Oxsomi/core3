@@ -180,7 +180,7 @@ extern "C" void Test_graphicsBindfulDraw(oxc::c::Test *t, oxc::c::GraphicsDevice
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer color;
 	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//The table holds no reference of its own, so its descriptor goes back before the buffer it names does.
 
@@ -253,12 +253,6 @@ extern "C" void Test_graphicsBindfulDraw(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -293,7 +287,7 @@ extern "C" void Test_graphicsBindfulDraw(oxc::c::Test *t, oxc::c::GraphicsDevice
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 }
 
 // -- 51. Bindful indirect dispatch: CPU written and GPU written arguments --------
@@ -333,7 +327,7 @@ extern "C" void Test_graphicsBindfulIndirect(oxc::c::Test *t, oxc::c::GraphicsDe
 	gfx::PipelineLayout pipelineLayoutWrite, pipelineLayoutArgs;
 	gfx::Pipeline pipelineWrite, pipelineArgs;
 	gfx::DeviceBuffer outputCpu, outputGpu, cpuArgs, gpuArgs;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &tableCpu, &tableGpu, &tableArgs } };
 
@@ -450,12 +444,6 @@ extern "C" void Test_graphicsBindfulIndirect(oxc::c::Test *t, oxc::c::GraphicsDe
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	//The indirect buffer itself needs no transition; only a buffer a shader writes does
 
 	const c::Transition outputCpuWrite = {
@@ -511,8 +499,8 @@ extern "C" void Test_graphicsBindfulIndirect(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	if (gfxtest::submitAndWait(t, dev, commandList)) {
 
-		c::Bool okCpu = gfxtest::pullBuffer(t, dev, emptyList, outputCpu);
-		c::Bool okGpu = gfxtest::pullBuffer(t, dev, emptyList, outputGpu);
+		c::Bool okCpu = gfxtest::pullBuffer(t, dev, outputCpu);
+		c::Bool okGpu = gfxtest::pullBuffer(t, dev, outputGpu);
 
 		if (okCpu && okGpu) {
 
@@ -595,12 +583,12 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 	gfx::PipelineLayout pipelineLayout;
 	gfx::RenderTexture target, mrtTarget;
-	gfx::DepthStencil depth, msaaDepth, resolvedDepth;
+	gfx::DepthStencil depth, msaaDepth, resolvedDepth[2];
 	gfx::RenderTexture msaaDepthColor;
 	gfx::Pipeline msaaDepthPipeline;
 	gfx::DeviceBuffer vertexBuffer, indexBuffer, drawArgs;
 	gfx::Pipeline flatPipeline, depthPipeline, vertexPipeline, mrtPipeline;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//A custom pipeline layout that declares nothing: the work ops accept it without a heap or a table,
 	// which is what makes every draw below independent of the binding model
@@ -629,12 +617,6 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 	if(!Test_assert(t, "listCreate", dev.createCommandList(8 * c::KIBI, 128, 32, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	//A plain fullscreen triangle first, so the later cases have a known good baseline to differ from
 
 	Test_assert(t, "beginFlat", commandList.begin(true, e_rr));
@@ -647,7 +629,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			Test_assert(t, "drawFlat", pass.render.drawUnindexed(3, 1, e_rr));
 
 			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+				(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -667,7 +649,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 				c::TestShaderPixels pixels {};
 
-				if (gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)) {
+				if (gfxtest::pullPixels(t, dev, target.handle(), pixels)) {
 
 					c::U32 matching = 0;
 
@@ -675,6 +657,41 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 						matching += pixels.pixels[i] == ((i & 7) < 4 ? 0xFF3366FFu : 0u);
 
 					Test_assert(t, "scissorPixels", matching == 64);
+				}
+			}
+		}
+	}
+
+	//Scissor at an offset whose x and y differ, so a backend that takes an edge from the wrong axis clips the wrong rows.
+
+	Test_assert(t, "beginScissorOffset", commandList.begin(true, e_rr));
+
+	{
+		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
+
+		if (pass) {
+
+			Test_assert(t, "scissorOffset", pass.render.setScissor(
+				c::I32x2_create2(2, 4), c::I32x2_create2(4, 2), e_rr
+			));
+
+			Test_assert(t, "drawScissorOffset", pass.render.drawUnindexed(3, 1, e_rr));
+
+			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+
+				c::TestShaderPixels pixels {};
+
+				if (gfxtest::pullPixels(t, dev, target.handle(), pixels)) {
+
+					c::U32 matching = 0;
+
+					for (c::U64 i = 0; i < 64; ++i) {
+						const c::U64 x = i & 7, y = i >> 3;
+						const c::Bool inside = x >= 2 && x < 6 && y >= 4 && y < 6;
+						matching += pixels.pixels[i] == (inside ? 0xFF3366FFu : 0u);
+					}
+
+					Test_assert(t, "scissorOffsetPixels", matching == 64);
 				}
 			}
 		}
@@ -719,11 +736,11 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
 
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF00FF00u);
+			(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF00FF00u);
 
 			c::TestShaderPixels depthPixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, depth.handle(), depthPixels)) {
+			if (gfxtest::pullPixels(t, dev, depth.handle(), depthPixels)) {
 
 				c::U32 matching = 0;
 
@@ -743,6 +760,90 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			}
 		}
 	}
+
+	//Depth only passes, the shadow map shape: a pipeline with no pixel stage drawn into a depth target with no color
+	// attachment.
+	//The wrapper always hands startRenderExt a list, so the NULL colors the C API also accepts are passed directly.
+	//The test only pipeline has to leave the clear as it was: writing depth is a separate switch from testing it.
+
+	c::PipelineGraphicsInfo depthOnlyInfo {};
+	depthOnlyInfo.depthStencil = { .flags = c::EDepthStencilFlags_DepthWrite, .depthCompare = c::ECompareOp_Gt };
+	depthOnlyInfo.depthFormatExt = c::EDepthStencilFormat_D32;
+
+	c::PipelineGraphicsInfo depthTestOnlyInfo = depthOnlyInfo;
+	depthTestOnlyInfo.depthStencil.flags = c::EDepthStencilFlags_DepthTest;
+
+	gfx::Pipeline depthOnlyPipeline, depthTestOnlyPipeline;
+
+	auto depthOnlyPass = [&](
+		const c::C8 *name, const gfx::Pipeline &pipeline, c::Bool nullColors, c::F32 clearDepth, c::F32 expected
+	) {
+
+		Test_assert(t, "beginDepthOnly", commandList.begin(true, e_rr));
+
+		const c::DepthStencilAttachmentInfo depthAttach = {
+			.image = depth.handle(),
+			.depthLoad = c::ELoadAttachmentType_Clear,
+			.clearDepth = clearDepth
+		};
+
+		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scopeDepthOnly", (c::Bool) scope);
+
+		gfx::CommandRender render = !nullColors ?
+			scope.render(c::I32x2_zero, c::I32x2_create2(8, 8), {}, &depthAttach, e_rr) :
+			gfx::CommandRender(c::CommandListRef_startRenderExt(
+				commandList.handle(), c::I32x2_zero, c::I32x2_create2(8, 8), nullptr, &depthAttach, e_rr
+			) ? commandList.handle() : nullptr);
+
+		Test_assert(t, "renderStartDepthOnly", (c::Bool) render);
+		Test_assert(t, "viewportScissorDepthOnly", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+		Test_assert(t, "bindDepthOnly", render.setGraphicsPipeline(pipeline, e_rr));
+		Test_assert(t, "drawDepthOnly", render.drawUnindexed(9, 1, e_rr));
+
+		if(!TestBindful_closeDraw(t, scope, render, commandList) || !gfxtest::submitAndWait(t, dev, commandList))
+			return;
+
+		c::TestShaderPixels depthPixels {};
+
+		if(!gfxtest::pullPixels(t, dev, depth.handle(), depthPixels))
+			return;
+
+		c::U32 matching = 0;
+
+		for (c::U64 i = 0; i < 64; ++i) {
+
+			c::F32 depthValue = 0;
+			c::Buffer_memcpy(
+				c::Buffer_createRef(&depthValue, sizeof(depthValue)),
+				c::Buffer_createRefConst(&depthPixels.pixels[i], sizeof(c::U32))
+			);
+
+			const c::F32 delta = depthValue - expected;
+			matching += delta > -1e-6f && delta < 1e-6f;
+		}
+
+		Test_assert(t, name, matching == 64);
+	};
+
+	if (
+		depth &&
+		Test_assert(t, "depthOnlyPipelineCreate", dev.createGraphicsPipeline(
+			depthOnlyInfo, files, 7, { { "main", 2 } }, "Depth only pipeline", depthOnlyPipeline, {}, &pipelineLayout, e_rr
+		))
+	) {
+		depthOnlyPass("depthOnlyEmptyColors", depthOnlyPipeline, false, 0, 0.7f);
+		depthOnlyPass("depthOnlyNullColors", depthOnlyPipeline, true, 0, 0.7f);
+	}
+
+	if (
+		depth &&
+		Test_assert(t, "depthTestOnlyPipelineCreate", dev.createGraphicsPipeline(
+			depthTestOnlyInfo, files, 7, { { "main", 2 } }, "Depth test only pipeline", depthTestOnlyPipeline,
+			{}, &pipelineLayout, e_rr
+		))
+	)
+		depthOnlyPass("depthTestOnlyKeepsClear", depthTestOnlyPipeline, false, 0.25f, 0.25f);
 
 	//Indexed and instanced draw through real buffers: instance 0 covers the left half, instance 1 the right,
 	// so full coverage proves the index buffer, the vertex fetch and both instances all worked.
@@ -823,7 +924,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			Test_assert(t, "drawIndexed", pass.render.drawIndexed(6, 2, e_rr));
 
 			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+				(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -848,7 +949,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			Test_assert(t, "drawIndirect", pass.render.drawIndirect(drawArgs, 0, 1, false, e_rr));
 
 			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+				(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -889,8 +990,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
 
 		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
-			(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.handle(), 0xFF00CC00u);
+			(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
+			(void) gfxtest::checkPixels(t, dev, mrtTarget.handle(), 0xFF00CC00u);
 		}
 	}
 
@@ -946,23 +1047,18 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "drawMsaa", render.drawUnindexed(3, 1, e_rr));
 
 		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+			(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 	}
 
-	//A multisampled DEPTH attachment resolving into a single sample one, which nothing exercised before and
-	// which turned out to be broken on both backends: Vulkan wanted a color attachment scope for the resolve
-	// even on depth, and D3D12 was handing ResolveSubresource a DSV format it refuses outright.
+	//A multisampled DEPTH attachment resolving into a single sample one.
 	//
-	//The geometry covers only PART of the pixels it touches (mainPartial's diagonal), which is what makes the
-	// resolve MODE observable: a fullscreen triangle leaves every sample of a pixel holding the same depth, so
-	// min, max and average all agree and a backend that ignores the mode passes for the wrong reason. That is
-	// exactly what hid D3D12 calling ResolveSubresource, which has no mode parameter and always averages.
+	//The geometry covers only PART of the pixels it touches, so min and max disagree on split pixels; a fullscreen
+	// triangle would let a backend that ignores the resolve mode pass.
 	//
-	//The same scene is resolved three times, once per mode, and the assertions are about how the three
-	// RELATE rather than about which pixels the rasterizer decided to split: a pixel is fully covered
-	// (0.7 everywhere), fully uncovered (the 0 clear) or split, and only a split one can make min and max
-	// disagree. Position agnostic on purpose, since sample locations and the NDC y direction are not ours
-	// to pin down here.
+	//Min and Max each resolve into a target of their own and the assertions are about how the two relate, not about
+	// which pixels the rasterizer split, since sample locations and the NDC y direction are not pinned down here.
+	//A third pass resolves Max into the target the Min pass used: a resolve target follows the mode of the pass
+	// resolving into it, not the mode it was first resolved with.
 
 	const c::Bool canResolveDepth = (dev.info().capabilities.flags.dataTypes & c::EGraphicsDataTypes_MSAA2x) != 0;
 
@@ -976,10 +1072,11 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			c::EMSAASamples_x2Ext, e_rr
 		));
 
-		madeDepthResolve &= Test_assert(t, "resolvedDepthCreate", dev.createDepthStencil(
-			8, 8, c::EDepthStencilFormat_D32, true, "Fixed function resolved depth", resolvedDepth,
-			c::EMSAASamples_Off, e_rr
-		));
+		for(c::U64 r = 0; r < 2; ++r)
+			madeDepthResolve &= Test_assert(t, "resolvedDepthCreate", dev.createDepthStencil(
+				8, 8, c::EDepthStencilFormat_D32, true, "Fixed function resolved depth", resolvedDepth[r],
+				c::EMSAASamples_Off, e_rr
+			));
 
 		madeDepthResolve &= Test_assert(t, "msaaDepthColorCreate", dev.createRenderTexture(
 			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Fixed function MSAA depth color",
@@ -998,16 +1095,22 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 			t, dev, files, 7, 6, 3, "main", "main", msaaDepthInfo, pipelineLayout, msaaDepthPipeline
 		);
 
-		//Min and Max only. Average is what startRenderExt now refuses for a depth plane, since it is the zero
-		// value of the enum and so the one a caller lands on by forgetting the field, and averaging depth is
-		// not something an implementation has to support.
+		//Min and Max only: startRenderExt refuses Average for a depth plane.
+		//The last pass reuses the Min pass' target and clears to reuseClear, so what it leaves behind differs.
 
-		const c::EMSAAResolveMode resolveModes[2] = { c::EMSAAResolveMode_Min, c::EMSAAResolveMode_Max };
+		//The third pass is Max again, on the target the Min pass left, so it checks the reuse against both modes.
 
-		c::F32 resolved[2][64] = {};
+		const c::EMSAAResolveMode passModes[3] = {
+			c::EMSAAResolveMode_Min, c::EMSAAResolveMode_Max, c::EMSAAResolveMode_Max
+		};
+
+		const c::U8 passTargets[3] = { 0, 1, 0 };
+		const c::F32 reuseClear = 0.25f;
+
+		c::F32 resolved[3][64] = {};
 		c::Bool pulledAll = madeDepthResolve;
 
-		for (c::U64 m = 0; m < 2 && pulledAll; ++m) {
+		for (c::U64 m = 0; m < 3 && pulledAll; ++m) {
 
 			Test_assert(t, "beginDepthResolve", commandList.begin(true, e_rr));
 
@@ -1020,12 +1123,12 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 			const c::DepthStencilAttachmentInfo depthResolveAttach = {
 				.image = msaaDepth.handle(),
-				.resolveImage = resolvedDepth.handle(),
+				.resolveImage = resolvedDepth[passTargets[m]].handle(),
 				.depthLoad = c::ELoadAttachmentType_Clear,
 				//U8 in the C struct, which documents the enum it carries (see PipelineGraphicsInfo::msaa)
 
-				.depthStencilResolve = (c::U8) resolveModes[m],
-				.clearDepth = 0
+				.depthStencilResolve = (c::U8) passModes[m],
+				.clearDepth = m == 2 ? reuseClear : 0
 			};
 
 			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
@@ -1052,7 +1155,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 				break;
 
 			c::TestShaderPixels depthPixels {};
-			pulledAll = gfxtest::pullPixels(t, dev, emptyList, resolvedDepth.handle(), depthPixels);
+			pulledAll = gfxtest::pullPixels(t, dev, resolvedDepth[passTargets[m]].handle(), depthPixels);
 
 			if (!pulledAll)
 				break;
@@ -1119,6 +1222,42 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 			Test_assert(t, "depthResolveCovered", covered > 0);
 			Test_assert(t, "depthResolveUncovered", uncovered > 0);
+
+			//The reused target has to hold the Max of the reuse pass: the drawn depth where the fresh Max target
+			// has it, and that pass' clear everywhere else.
+
+			c::U32 reusedAsMax = 0, reusedAsMin = 0;
+
+			for (c::U64 i = 0; i < 64; ++i) {
+
+				const c::F32 wantMax = resolved[1][i] > drawn - eps ? drawn : reuseClear;
+				const c::F32 wantMin = resolved[0][i] > drawn - eps ? drawn : reuseClear;
+
+				reusedAsMax += resolved[2][i] > wantMax - eps && resolved[2][i] < wantMax + eps;
+				reusedAsMin += resolved[2][i] > wantMin - eps && resolved[2][i] < wantMin + eps;
+			}
+
+			//One Vulkan driver binds a depth resolve target to the first of Min and Max it is resolved with, while
+			// advertising both in supportedDepthResolveModes.
+			//Only that signature, the reused target holding the Min of the reuse pass while the fresh targets
+			// disagree, is reported rather than failed.
+
+			const c::Bool staleResolveMode =
+				dev.api() == c::EGraphicsApi_Vulkan &&
+				dev.info().vendor == c::EGraphicsVendorId_QCOM &&
+				split > 0 && reusedAsMin == 64;
+
+			if (staleResolveMode) {
+
+				c::Test_print(
+					t, "Known driver defect: a depth resolve target keeps the first of Min and Max it was resolved with, "
+					"so the reused target check is reported instead of asserted"
+				);
+
+				Log::debugLn(*dev.alloc(), "-- depthResolveReusedTarget excused on driver: %s", dev.info().driverInfo);
+			}
+
+			else Test_assert(t, "depthResolveReusedTarget", reusedAsMax == 64);
 		}
 	}
 }

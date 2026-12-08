@@ -22,8 +22,8 @@
 // 64 bit count as low then high U32.
 //SPIR-V is an inline OpReadClockKHR. DXIL holds the AMD and the NVIDIA path, and OxC3 links each vendor as the uniform
 // $$_oxcVendor (an ESHVendor), which folds the other vendor's intrinsics away. Without it only the reflection pass runs.
-//Only the difference of two reads of one scope means anything. A read may be moved to its first use: bracket timed code
-// with a memory barrier on each side.
+//Only the difference of two reads of one scope means anything, and only modulo 2^32: a device may carry only the low
+// 32 bits. A read may be moved to its first use: bracket timed code with a memory barrier on each side.
 //AMD intrinsics adapted from https://github.com/GPUOpen-LibrariesAndSDKs/AGS_SDK, MIT, Copyright (c) 2025 Advanced Micro
 // Devices, Inc. NVIDIA special registers adapted from https://github.com/NVIDIA/nvapi, MIT, Copyright (c) 2019 - 2024
 // NVIDIA CORPORATION & AFFILIATES. Both under the MIT permission notice of those repositories.

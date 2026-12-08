@@ -35,6 +35,7 @@
 #include "graphics/graphics.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/platform_types.h"
 	#include "test_graphics_shared.h"
 }}
 
@@ -58,6 +59,29 @@ namespace {
 			return CommandList();
 
 		return commandList;
+	}
+
+	//A list that still carries state from an earlier failure hides the scope at endScope and reports success.
+
+	oxc::c::Bool recordsAndCloses(oxc::c::Test *t, oxc::gfx::CommandList &list, oxc::gfx::RenderTexture &target) {
+
+		using namespace oxc;
+		using namespace oxc::gfx;
+
+		const c::ImageRange all{ c::U32_MAX, c::U32_MAX };
+
+		{
+			CommandScope scope = list.scope({}, 1, {}, &t->err);
+
+			if(!scope || !scope.clearImagef(c::F32x4_zero(), all, target.handle(), &t->err) || !scope.end(&t->err))
+				return false;
+		}
+
+		return list.data()->activeScopes.list.length == 1 && list.end(&t->err);
+	}
+
+	oxc::c::Bool isOpenRegionRefusal(const oxc::c::Error &err) {
+		return err.genericError == oxc::c::EGenericError_InvalidOperation && err.errorSubId == 0;
 	}
 }
 
@@ -726,4 +750,255 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//render.end() already gave the pass back, so a second end has to be the raw command.
 
 	Test_assert(t, "endRenderTwice", !c::CommandListRef_endRenderExt(scope.raw(), nullptr));
+}
+
+// -- 21b. Reuse after a failed scope ---------------------------------------------
+
+//A scope that fails or is abandoned leaves state on the list, which clear and begin have to drop.
+//A destructor can't return the failure of its endScope, so the list carries the reason to the next call that refuses it.
+
+extern "C" void Test_graphicsCommandRecovery(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+
+	c::Error *e_rr = &t->err;
+
+	Test_setModule(t, "CommandList/recovery");
+
+	Device dev = Device::share(deviceRef);
+
+	const c::ImageRange all{ c::U32_MAX, c::U32_MAX };
+	const c::CommandScopeDependency missing{ c::ECommandScopeDependencyType_Conditional, 99 };
+
+	RenderTexture target;
+
+	if(!Test_assert(t, "createTarget", dev.createRenderTexture(
+		16, 16, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Recovery target", target, c::EMSAASamples_Off,
+		nullptr, e_rr
+	)))
+		return;
+
+	//Nothing else can drop a failed scope's state on a list that never closes.
+
+	if(CommandList commandList = beginList(t, dev, "createClear")) {
+		CommandScope refused = commandList.scope({}, 1, { missing });
+		Test_assert(t, "refused", !refused);
+		Test_assert(t, "clearOpen", commandList.clear(e_rr));
+		Test_assert(t, "flagsAfterClear", !commandList.data()->tempStateFlags);
+		Test_assert(t, "scopeAfterClear", recordsAndCloses(t, commandList, target));
+	}
+
+	if(CommandList commandList = beginList(t, dev, "createBegin")) {
+		CommandScope refused = commandList.scope({}, 1, { missing });
+		Test_assert(t, "refusedBegin", !refused);
+		Test_assert(t, "endRefusedList", !commandList.end());
+		Test_assert(t, "invalidAfterRefused", commandList.data()->state == c::ECommandListState_Invalid);
+		Test_assert(t, "beginClears", commandList.begin(true, e_rr));
+		Test_assert(t, "flagsAfterBegin", !commandList.data()->tempStateFlags);
+		Test_assert(t, "scopeAfterBegin", recordsAndCloses(t, commandList, target));
+	}
+
+	//Continuing an invalidated recording is refused: its half recorded scope would reach submit.
+
+	if(CommandList commandList = beginList(t, dev, "createContinue")) {
+		CommandScope refused = commandList.scope({}, 1, { missing });
+		Test_assert(t, "refusedContinue", !refused);
+		Test_assert(t, "endRefusedContinue", !commandList.end());
+		Test_assert(t, "continueInvalid", !commandList.begin(false, nullptr));
+		Test_assert(t, "beginAfterContinue", commandList.begin(true, e_rr));
+		Test_assert(t, "scopeAfterContinue", recordsAndCloses(t, commandList, target));
+	}
+
+	//Raw commands, since the wrapper's scope would close itself.
+
+	if(CommandList commandList = beginList(t, dev, "createAbandoned")) {
+
+		c::CommandListRef *l = commandList.handle();
+		const c::CharString regionName = name("Region");
+
+		Test_assert(t, "startAbandoned", c::CommandListRef_startScope(
+			l, nullptr, 1, nullptr, c::ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr
+		));
+
+		Test_assert(t, "clearAbandoned", c::CommandListRef_clearImagef(l, c::F32x4_zero(), all, target.handle(), e_rr));
+		Test_assert(t, "regionAbandoned", c::CommandListRef_startRegionDebugExt(l, c::F32x4_zero(), &regionName, e_rr));
+		Test_assert(t, "endAbandoned", !commandList.end());
+		Test_assert(t, "beginAbandoned", commandList.begin(true, e_rr));
+		Test_assert(t, "regionDropped", !commandList.data()->debugRegionStack);
+		Test_assert(t, "scopeAfterAbandoned", recordsAndCloses(t, commandList, target));
+	}
+
+	if(CommandList commandList = beginList(t, dev, "createDestructor")) {
+
+		{
+			CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "startDestructor", (c::Bool) scope);
+			Test_assert(t, "clearDestructor", scope.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
+			Test_assert(t, "regionDestructor", scope.startRegionDebug(c::F32x4_zero(), "Region", e_rr));
+		}
+
+		Test_assert(t, "invalidAfterDestructor", commandList.data()->state == c::ECommandListState_Invalid);
+
+		c::Error err{};
+		Test_assert(t, "endAfterDestructor", !commandList.end(&err));
+		Test_assert(t, "endNamesOpenRegion", isOpenRegionRefusal(err));
+
+		c::Error kept{};
+		kept.stackTrace[0] = &kept;
+
+		Test_assert(t, "failureKept", c::CommandList_failure(commandList.data(), &kept) && isOpenRegionRefusal(kept));
+		Test_assert(t, "failureKeepsKind", kept.genericError == err.genericError && kept.errorSubId == err.errorSubId);
+		Test_assert(t, "failureHasNoTrace", !kept.stackTrace[0]);
+		Test_assert(t, "failureWithoutError", c::CommandList_failure(commandList.data(), nullptr));
+
+		Test_assert(t, "beginAfterDestructor", commandList.begin(true, e_rr));
+		Test_assert(t, "failureDropped", !c::CommandList_failure(commandList.data(), &kept));
+		Test_assert(t, "scopeAfterDestructor", recordsAndCloses(t, commandList, target));
+	}
+
+	if(CommandList commandList = beginList(t, dev, "createSubmit")) {
+
+		{
+			CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "startSubmit", (c::Bool) scope);
+			Test_assert(t, "clearSubmit", scope.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
+			Test_assert(t, "regionSubmit", scope.startRegionDebug(c::F32x4_zero(), "Region", e_rr));
+		}
+
+		c::Error err{};
+		Test_assert(t, "submitRefused", !dev.submit({ &commandList }, {}, 0, 0, &err));
+		Test_assert(t, "submitNamesOpenRegion", isOpenRegionRefusal(err));
+	}
+}
+
+// -- 21c. A recording handed to another thread -----------------------------------
+
+namespace {
+
+	//What the thread a recording is handed to found, asserted on the test thread once it joined.
+	//The receiver publishes threadId and records only after the test thread set handed, which it always does before joining.
+	//So the receiver waits for it however long that takes: one that gave up could be handed the list after it is gone.
+
+	struct HandOffReceiver {
+		oxc::gfx::CommandList *list;
+		oxc::c::AtomicI64 threadId, handed;
+		oxc::c::Bool adopted, untouched, scoped, ended;
+	};
+
+	void receiveRecording(void *ptr) {
+
+		using namespace oxc;
+
+		HandOffReceiver *receiver = (HandOffReceiver*) ptr;
+		c::AtomicI64_store(&receiver->threadId, (c::I64) c::Thread_getId());
+
+		while(!c::AtomicI64_load(&receiver->handed))
+			c::Thread_sleep(c::MS);
+
+		gfx::CommandRecording recording = receiver->list->adoptRecording();
+		receiver->adopted = (c::Bool) recording;
+		receiver->untouched = receiver->adopted && !receiver->list->data()->tempStateFlags;
+
+		{
+			gfx::CommandScope scope = receiver->list->scope({}, 3, {}, nullptr);
+			receiver->scoped = (c::Bool) scope;
+		}
+
+		receiver->ended = receiver->adopted && recording.end(nullptr);
+	}
+}
+
+//A recording ends with the object holding it, and moves to another thread only between scopes.
+//The thread that handed it on is refused on the list from then on, and its refused calls leave the recording alone.
+//The open scope refusal runs with the receiver already waiting, so one that regressed into a handoff gives the list to a
+// thread that ends it.
+
+extern "C" void Test_graphicsCommandHandOff(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+
+	c::Error *e_rr = &t->err;
+
+	Test_setModule(t, "CommandList/handOff");
+
+	Device dev = Device::share(deviceRef);
+	CommandList list;
+
+	if(!Test_assert(t, "create", dev.createCommandList(4 * c::KIBI, 64, 16, list, true, e_rr)))
+		return;
+
+	{
+		CommandRecording recording = list.record(true, e_rr);
+		CommandRecording second = list.record(true, nullptr);
+
+		Test_assert(t, "record", (c::Bool) recording);
+		Test_assert(t, "recordTwiceRefused", !second);
+		Test_assert(t, "heldWhileRecording", c::CommandListRef_isRecordingForThread(list.handle()));
+	}
+
+	Test_assert(t, "endedOutOfScope", list.data()->state == c::ECommandListState_Closed);
+	Test_assert(t, "releasedOutOfScope", !c::CommandListRef_isRecordingForThread(list.handle()));
+	Test_assert(t, "adoptNothing", !list.adoptRecording());
+
+	CommandRecording recording = list.record(true, e_rr);
+	c::Error refusal = c::Error_none();
+
+	Test_assert(t, "handOffNoThread", !recording.handOff(0, &refusal));
+	Test_assert(t, "handOffNoThreadRefused", refusal.genericError == c::EGenericError_InvalidParameter && refusal.paramId == 1);
+
+	refusal = c::Error_none();
+
+	Test_assert(t, "handOffSelf", !recording.handOff(c::Thread_getId(), &refusal));
+	Test_assert(t, "handOffSelfRefused", refusal.genericError == c::EGenericError_InvalidParameter && refusal.errorSubId == 1);
+	Test_assert(t, "keptAfterSelf", recording && c::CommandListRef_isRecordingForThread(list.handle()));
+
+	//The rest hands the recording to a second thread
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads can't spawn threads, skipping the handoff to another thread");
+		return;
+	#endif
+
+	HandOffReceiver receiver = { &list };
+	c::Thread *thread = nullptr;
+
+	if(!Test_assert(t, "receiverStart", c::Thread_create(dev.alloc(), receiveRecording, &receiver, &thread, e_rr)))
+		return;
+
+	for(c::U32 i = 0; i < 10000 && !c::AtomicI64_load(&receiver.threadId); ++i)
+		c::Thread_sleep(c::MS);
+
+	const c::U64 receiverId = (c::U64) c::AtomicI64_load(&receiver.threadId);
+
+	Test_assert(t, "receiverRunning", receiverId != 0);
+
+	{
+		CommandScope scope = list.scope({}, 1, {}, e_rr);
+		refusal = c::Error_none();
+
+		Test_assert(t, "handOffScopeOpen", !recording.handOff(receiverId, &refusal));
+		Test_assert(t, "handOffScopeOpenRefused", refusal.genericError == c::EGenericError_InvalidState && !refusal.errorSubId);
+		Test_assert(t, "keptAfterRefusal", recording && c::CommandListRef_isRecordingForThread(list.handle()));
+	}
+
+	Test_assert(t, "handOff", receiverId && recording.handOff(receiverId, e_rr));
+	Test_assert(t, "emptiedByHandOff", !recording);
+	Test_assert(t, "releasedByHandOff", !c::CommandListRef_isRecordingForThread(list.handle()));
+
+	refusal = c::Error_none();
+
+	Test_assert(t, "strayScopeRefused", !list.scope({}, 2, {}, &refusal));
+	Test_assert(t, "strayScopeNotHeld", refusal.genericError == c::EGenericError_InvalidOperation && !refusal.errorSubId);
+	Test_assert(t, "handOffAgainRefused", !c::CommandListRef_handOff(list.handle(), receiverId, nullptr));
+
+	c::AtomicI64_store(&receiver.handed, 1);
+	Test_assert(t, "receiverJoin", c::Thread_waitAndCleanup(dev.alloc(), &thread, e_rr));
+
+	Test_assert(t, "receiverAdopted", receiver.adopted);
+	Test_assert(t, "receiverUntouched", receiver.untouched);
+	Test_assert(t, "receiverScoped", receiver.scoped);
+	Test_assert(t, "receiverEnded", receiver.ended);
+	Test_assert(t, "closedByReceiver", list.data()->state == c::ECommandListState_Closed);
 }

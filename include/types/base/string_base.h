@@ -172,6 +172,30 @@ static inline Bool CharString_nextToken(const CharString s, U64 *pos, CharString
 	return true;
 }
 
+//The next line at or after *pos, as a ref into s without its ending ("\n" or "\r\n"), with *pos left just past that ending.
+//A last line without an ending is still a line; false means no line is left, so a text ending in an ending has none after it.
+
+static inline Bool CharString_nextLine(const CharString s, U64 *pos, CharString *line) {
+
+	if(!pos || !line)
+		return false;
+
+	const U64 len = CharString_length(s);
+
+	if(*pos >= len)
+		return false;
+
+	U64 end = *pos;
+
+	while(end < len && s.ptr[end] != '\n')
+		++end;
+
+	const U64 lineEnd = end > *pos && s.ptr[end - 1] == '\r' ? end - 1 : end;
+	*line = CharString_createRefSizedConst(s.ptr + *pos, lineEnd - *pos, false);
+	*pos = end + 1;
+	return true;
+}
+
 static inline Bool CharString_setAt(const CharString str, U64 i, C8 c) {
 
 	if (i >= CharString_length(str) || CharString_isConstRef(str) || !c)

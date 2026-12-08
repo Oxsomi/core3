@@ -461,18 +461,18 @@ void Test_SHFileReadRefusesBadBlobs(Test *t) {
 
 		Test_assert(t, "index past the table", !readWithEdit(t, data, size, first - 4, 2, &error));
 
-		CharString message = CharString_createRefCStrConst(error.errorStr);
+		//Index 2 of the two SPIR-V payloads
 
 		Test_assert(
 			t, "index error",
-			CharString_equalsCStringSensitive(&message, "SHFile_read() binary payload index out of bounds")
+			error.genericError == EGenericError_OutOfBounds && error.paramId == 1 &&
+			error.paramValue0 == 2 && error.paramValue1 == 2
 		);
 
 		error = Error_none();
 		Test_assert(t, "empty payload", !readWithEdit(t, data, size, first - 2, 0, &error));
 
-		message = CharString_createRefCStrConst(error.errorStr);
-		Test_assert(t, "empty error", CharString_equalsCStringSensitive(&message, "SHFile_read() payload was empty"));
+		Test_assert(t, "empty error", error.genericError == EGenericError_InvalidState && error.errorSubId == 2);
 	}
 
 	RefPtr_dec(&ms);

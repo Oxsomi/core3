@@ -500,6 +500,8 @@ Bool GraphicsDeviceRef_create(
 // it indexes with would resolve to the wrong arrays; the mismatch is logged with the register and what the layout has
 // instead.
 //An entry's [WaveSize] has to name a size the device runs (GraphicsDeviceCapabilities_pickWaveSize).
+//A missing features2 is InvalidState subId 1; a missing unsafe experiment flag, unsafe extension flag or experiment tier
+// is UnsupportedOperation subId 1, 2 or 3.
 
 Bool GraphicsDeviceRef_checkShaderFeatures(
 	GraphicsDeviceRef *device, const SHBinaryInfo *info, const SHEntry *entry, Error *e_rr

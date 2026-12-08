@@ -147,16 +147,10 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
 	if(!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	if(!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::Transition transition = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
@@ -208,7 +202,7 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 	c::Test_assert(t, "end", commandList.end(e_rr));
 
 	if (submitAndWait(t, dev, commandList))
-		if (pullBuffer(t, dev, emptyList, output)) {
+		if (pullBuffer(t, dev, output)) {
 
 			//Each dispatch wrote its own half, so BOTH sets have to be visible: that is what proves the
 			// second write reached the GPU instead of the first one being reused. Sharing one range instead
@@ -708,7 +702,6 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	// opposite, so dst(x, y) has to be src(7 - x, 7 - y).
 
 	DeviceTexture pattern;
-	CommandList emptyList;
 
 	c::U32 texels[64];
 
@@ -718,17 +711,11 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 
 	c::Buffer texelRef = c::Buffer_createRefConst(texels, sizeof(texels));
 
-	if (
-		!c::Test_assert(t, "patternCreate", dev.createTexture(
-			c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
-			"Push class pattern", &texelRef, pattern, nullptr, e_rr
-		)) ||
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!c::Test_assert(t, "patternCreate", dev.createTexture(
+		c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
+		"Push class pattern", &texelRef, pattern, nullptr, e_rr
+	)))
 		return;
-
-	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmptyList", emptyList.end(e_rr));
 
 	c::Test_assert(t, "beginRotate", commandList.begin(true, e_rr));
 
@@ -756,7 +743,7 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 
 		c::TestShaderPixels pixels{};
 
-		if (gfxtest::pullPixels(t, dev, emptyList, dst.handle(), pixels)) {
+		if (gfxtest::pullPixels(t, dev, dst.handle(), pixels)) {
 
 			c::U32 matching = 0;
 

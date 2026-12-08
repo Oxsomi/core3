@@ -18,49 +18,48 @@
 *  This is called dual licensing.
 */
 
-//types/container/simd/sse/buffer_encrypt_avx256.c
+//types/container/simd/buffer_encrypt_x8.c
+
+//The 8 block AES-GCM kernel, in I32x8: four AVX2 registers of two blocks with VAES on x64, eight NEON registers on ARM.
 
 #include "types/container/buffer_encrypt.h"
-#include "types/container/simd/sse/sse_buffer_encrypt.inc.h"
 #include "types/container/simd/aes_encryption_helpers.h"
-#include "types/math/vec8i_sse.h"
-#include "types/base/endianness.h"
-#include <immintrin.h>
+#include "types/math/vec8i.h"
 
 __forceinline__ static I32x8 AESEncryptionContext_ghashReduceClMul2(I32x8 clmul00, I32x8 clmulFused, I32x8 clmul11) {
 
-	I32x8 tmp1 = I32x8_lshElements(clmulFused, 2);
-	I32x8 tmp3 = I32x8_rshElements(clmulFused, 2);
+	I32x8 tmp1 = I32x8_lshElementsConst(clmulFused, 2);
+	I32x8 tmp3 = I32x8_rshElementsConst(clmulFused, 2);
 
 	I32x8 t0 = I32x8_xor(clmul00, tmp1);
 	I32x8 t1 = I32x8_xor(clmul11, tmp3);
 
-	I32x8 tmp0 = I32x8_lsh32(t0, 1);
-	I32x8 tmp4 = I32x8_rsh32(t0, 31);
-	I32x8 tmp2 = I32x8_lsh32(t1, 1);
-	I32x8 tmp6 = I32x8_rsh32(t1, 31);
+	I32x8 tmp0 = I32x8_lsh32Const(t0, 1);
+	I32x8 tmp4 = I32x8_rsh32Const(t0, 31);
+	I32x8 tmp2 = I32x8_lsh32Const(t1, 1);
+	I32x8 tmp6 = I32x8_rsh32Const(t1, 31);
 
-	I32x8 tmp7 = I32x8_rshElements(tmp4, 3);
-	tmp6 = I32x8_lshElements(tmp6, 1);
-	I32x8 tmp5 = I32x8_lshElements(tmp4, 1);
+	I32x8 tmp7 = I32x8_rshElementsConst(tmp4, 3);
+	tmp6 = I32x8_lshElementsConst(tmp6, 1);
+	I32x8 tmp5 = I32x8_lshElementsConst(tmp4, 1);
 
 	tmp0 = I32x8_or(tmp0, tmp5);
 	tmp2 = I32x8_or(tmp2, tmp6);
-	tmp5 = I32x8_lsh32(tmp0, 31);
-	tmp6 = I32x8_lsh32(tmp0, 30);
+	tmp5 = I32x8_lsh32Const(tmp0, 31);
+	tmp6 = I32x8_lsh32Const(tmp0, 30);
 	tmp4 = I32x8_or(tmp2, tmp7);
-	tmp7 = I32x8_lsh32(tmp0, 25);
+	tmp7 = I32x8_lsh32Const(tmp0, 25);
 
 	tmp5 = I32x8_xor(tmp5, tmp6);
 	tmp5 = I32x8_xor(tmp5, tmp7);
 
-	tmp6 = I32x8_lshElements(tmp5, 3);
-	tmp3 = I32x8_rshElements(tmp5, 1);
+	tmp6 = I32x8_lshElementsConst(tmp5, 3);
+	tmp3 = I32x8_rshElementsConst(tmp5, 1);
 	tmp5 = I32x8_xor(tmp0, tmp6);
 
-	tmp0 = I32x8_rsh32(tmp5, 1);
-	tmp1 = I32x8_rsh32(tmp5, 2);
-	tmp2 = I32x8_rsh32(tmp5, 7);
+	tmp0 = I32x8_rsh32Const(tmp5, 1);
+	tmp1 = I32x8_rsh32Const(tmp5, 2);
+	tmp2 = I32x8_rsh32Const(tmp5, 7);
 
 	tmp0 = I32x8_xor(tmp0, tmp5);        //0 ^ 5
 	tmp1 = I32x8_xor(tmp1, tmp2);        //1 ^ 2
@@ -70,6 +69,8 @@ __forceinline__ static I32x8 AESEncryptionContext_ghashReduceClMul2(I32x8 clmul0
 
 	return I32x8_swapEndianness(tmp0);
 }
+
+//N is 2, 4 or 8, as the accumulators hold four pairs.
 
 void AESEncryptionContext_ghashN2(I32x4 *restrict a, const I32x4 *restrict H, U8 N, I32x4 *restrict clmuls) {
 
@@ -90,10 +91,10 @@ void AESEncryptionContext_ghashN2(I32x4 *restrict a, const I32x4 *restrict H, U8
 
 	for (U32 i = 0; i < N2; ++i) {
 		I32x8 Hi = I32x8_create4_4(H[N - 1 - (i << 1)], H[N - 2 - (i << 1)]);
-		I32x8 clmul01 = I32x8_clmul64(a8[i], Hi, 0x01);
-		I32x8 clmul10 = I32x8_clmul64(a8[i], Hi, 0x10);
-		clmul00_8[i] = I32x8_clmul64(a8[i], Hi, 0x00);
-		clmul11_8[i] = I32x8_clmul64(a8[i], Hi, 0x11);
+		I32x8 clmul01 = I32x8_clmul64Const(a8[i], Hi, 0x01);
+		I32x8 clmul10 = I32x8_clmul64Const(a8[i], Hi, 0x10);
+		clmul00_8[i] = I32x8_clmul64Const(a8[i], Hi, 0x00);
+		clmul11_8[i] = I32x8_clmul64Const(a8[i], Hi, 0x11);
 		clmulFused_8[i] = I32x8_xor(clmul01, clmul10);
 	}
 
@@ -114,27 +115,22 @@ void AESEncryptionContext_ghashN2(I32x4 *restrict a, const I32x4 *restrict H, U8
 				clmul11_8[left] = I32x8_xor(clmul11_8[left], clmul11_8[left | 2]);
 				clmulFused_8[left] = I32x8_xor(clmulFused_8[left], clmulFused_8[left | 2]);
 			}
-
-			//ghashN2 only ever handles up to 8 blocks (N2 <= 4, bounded by the [4] accumulator arrays),
-			// so the tree reduction stops at stride 2.
-			//Deeper strides would index [4]/[8]/[16] out of bounds (ghashN4 covers the 16-block case).
-			//Keeping that dead code trips gcc's -Warray-bounds under fat LTO.
 		}
 	}
 
-	clmuls[0] = I32x4_xor(I32x8_getI32x4(clmul00_8[0], 0), I32x8_getI32x4(clmul00_8[0], 1));
-	clmuls[1] = I32x4_xor(I32x8_getI32x4(clmulFused_8[0], 0), I32x8_getI32x4(clmulFused_8[0], 1));
-	clmuls[2] = I32x4_xor(I32x8_getI32x4(clmul11_8[0], 0), I32x8_getI32x4(clmul11_8[0], 1));
+	clmuls[0] = I32x4_xor(I32x8_lo(clmul00_8[0]), I32x8_hi(clmul00_8[0]));
+	clmuls[1] = I32x4_xor(I32x8_lo(clmulFused_8[0]), I32x8_hi(clmulFused_8[0]));
+	clmuls[2] = I32x4_xor(I32x8_lo(clmul11_8[0]), I32x8_hi(clmul11_8[0]));
 }
 
 void AESEncryptionContext_ghashTable2(I32x4 *restrict H) {
 
 	I32x8 a = I32x8_load(H);
 	I32x8 b = I32x8_xx4(H[1]);
-	I32x8 clmul01 = I32x8_clmul64(a, b, 0x01);
-	I32x8 clmul10 = I32x8_clmul64(a, b, 0x10);
-	I32x8 clmul00 = I32x8_clmul64(a, b, 0x00);
-	I32x8 clmul11 = I32x8_clmul64(a, b, 0x11);
+	I32x8 clmul01 = I32x8_clmul64Const(a, b, 0x01);
+	I32x8 clmul10 = I32x8_clmul64Const(a, b, 0x10);
+	I32x8 clmul00 = I32x8_clmul64Const(a, b, 0x00);
+	I32x8 clmul11 = I32x8_clmul64Const(a, b, 0x11);
 
 	I32x8 clmulFused = I32x8_xor(clmul01, clmul10);
 
@@ -150,15 +146,15 @@ void AESEncryptionContext_ghashTable2_4(I32x4 *restrict H, I32x4 H2, I32x4 H3, I
 	I32x8 b0 = I32x8_xx4(H3);
 	I32x8 b1 = I32x8_xx4(H4);
 
-	I32x8 clmul01_0 = I32x8_clmul64(a0, b0, 0x01);
-	I32x8 clmul10_0 = I32x8_clmul64(a0, b0, 0x10);
-	I32x8 clmul00_0 = I32x8_clmul64(a0, b0, 0x00);
-	I32x8 clmul11_0 = I32x8_clmul64(a0, b0, 0x11);
+	I32x8 clmul01_0 = I32x8_clmul64Const(a0, b0, 0x01);
+	I32x8 clmul10_0 = I32x8_clmul64Const(a0, b0, 0x10);
+	I32x8 clmul00_0 = I32x8_clmul64Const(a0, b0, 0x00);
+	I32x8 clmul11_0 = I32x8_clmul64Const(a0, b0, 0x11);
 
-	I32x8 clmul01_1 = I32x8_clmul64(a1, b1, 0x01);
-	I32x8 clmul10_1 = I32x8_clmul64(a1, b1, 0x10);
-	I32x8 clmul00_1 = I32x8_clmul64(a1, b1, 0x00);
-	I32x8 clmul11_1 = I32x8_clmul64(a1, b1, 0x11);
+	I32x8 clmul01_1 = I32x8_clmul64Const(a1, b1, 0x01);
+	I32x8 clmul10_1 = I32x8_clmul64Const(a1, b1, 0x10);
+	I32x8 clmul00_1 = I32x8_clmul64Const(a1, b1, 0x00);
+	I32x8 clmul11_1 = I32x8_clmul64Const(a1, b1, 0x11);
 
 	I32x8 clmulFused0 = I32x8_xor(clmul01_0, clmul10_0);
 	I32x8 clmulFused1 = I32x8_xor(clmul01_1, clmul10_1);
@@ -181,104 +177,104 @@ __forceinline__ static I32x8x4 AESEncryptionContext_blockHash8(
 ) {
 
 	I32x8 k0 = I32x8_xx4(k[0]);
-	a = I32x8_xor(a, k0);
-	b = I32x8_xor(b, k0);
-	c = I32x8_xor(c, k0);
-	d = I32x8_xor(d, k0);
+	a = I32x8_aesWhiten(a, k0);
+	b = I32x8_aesWhiten(b, k0);
+	c = I32x8_aesWhiten(c, k0);
+	d = I32x8_aesWhiten(d, k0);
 
 	I32x8 k1 = I32x8_xx4(k[1]);
-	a = I32x8_aesEnc(a, k1);
-	b = I32x8_aesEnc(b, k1);
-	c = I32x8_aesEnc(c, k1);
-	d = I32x8_aesEnc(d, k1);
+	a = I32x8_aesRound(a, k0, k1);
+	b = I32x8_aesRound(b, k0, k1);
+	c = I32x8_aesRound(c, k0, k1);
+	d = I32x8_aesRound(d, k0, k1);
 
 	I32x8 k2 = I32x8_xx4(k[2]);
-	a = I32x8_aesEnc(a, k2);
-	b = I32x8_aesEnc(b, k2);
-	c = I32x8_aesEnc(c, k2);
-	d = I32x8_aesEnc(d, k2);
+	a = I32x8_aesRound(a, k1, k2);
+	b = I32x8_aesRound(b, k1, k2);
+	c = I32x8_aesRound(c, k1, k2);
+	d = I32x8_aesRound(d, k1, k2);
 
 	I32x8 k3 = I32x8_xx4(k[3]);
-	a = I32x8_aesEnc(a, k3);
-	b = I32x8_aesEnc(b, k3);
-	c = I32x8_aesEnc(c, k3);
-	d = I32x8_aesEnc(d, k3);
+	a = I32x8_aesRound(a, k2, k3);
+	b = I32x8_aesRound(b, k2, k3);
+	c = I32x8_aesRound(c, k2, k3);
+	d = I32x8_aesRound(d, k2, k3);
 
 	I32x8 k4 = I32x8_xx4(k[4]);
-	a = I32x8_aesEnc(a, k4);
-	b = I32x8_aesEnc(b, k4);
-	c = I32x8_aesEnc(c, k4);
-	d = I32x8_aesEnc(d, k4);
+	a = I32x8_aesRound(a, k3, k4);
+	b = I32x8_aesRound(b, k3, k4);
+	c = I32x8_aesRound(c, k3, k4);
+	d = I32x8_aesRound(d, k3, k4);
 
 	I32x8 k5 = I32x8_xx4(k[5]);
-	a = I32x8_aesEnc(a, k5);
-	b = I32x8_aesEnc(b, k5);
-	c = I32x8_aesEnc(c, k5);
-	d = I32x8_aesEnc(d, k5);
+	a = I32x8_aesRound(a, k4, k5);
+	b = I32x8_aesRound(b, k4, k5);
+	c = I32x8_aesRound(c, k4, k5);
+	d = I32x8_aesRound(d, k4, k5);
 
 	I32x8 k6 = I32x8_xx4(k[6]);
-	a = I32x8_aesEnc(a, k6);
-	b = I32x8_aesEnc(b, k6);
-	c = I32x8_aesEnc(c, k6);
-	d = I32x8_aesEnc(d, k6);
+	a = I32x8_aesRound(a, k5, k6);
+	b = I32x8_aesRound(b, k5, k6);
+	c = I32x8_aesRound(c, k5, k6);
+	d = I32x8_aesRound(d, k5, k6);
 
 	I32x8 k7 = I32x8_xx4(k[7]);
-	a = I32x8_aesEnc(a, k7);
-	b = I32x8_aesEnc(b, k7);
-	c = I32x8_aesEnc(c, k7);
-	d = I32x8_aesEnc(d, k7);
+	a = I32x8_aesRound(a, k6, k7);
+	b = I32x8_aesRound(b, k6, k7);
+	c = I32x8_aesRound(c, k6, k7);
+	d = I32x8_aesRound(d, k6, k7);
 
 	I32x8 k8 = I32x8_xx4(k[8]);
-	a = I32x8_aesEnc(a, k8);
-	b = I32x8_aesEnc(b, k8);
-	c = I32x8_aesEnc(c, k8);
-	d = I32x8_aesEnc(d, k8);
+	a = I32x8_aesRound(a, k7, k8);
+	b = I32x8_aesRound(b, k7, k8);
+	c = I32x8_aesRound(c, k7, k8);
+	d = I32x8_aesRound(d, k7, k8);
 
 	I32x8 k9 = I32x8_xx4(k[9]);
-	a = I32x8_aesEnc(a, k9);
-	b = I32x8_aesEnc(b, k9);
-	c = I32x8_aesEnc(c, k9);
-	d = I32x8_aesEnc(d, k9);
+	a = I32x8_aesRound(a, k8, k9);
+	b = I32x8_aesRound(b, k8, k9);
+	c = I32x8_aesRound(c, k8, k9);
+	d = I32x8_aesRound(d, k8, k9);
 
 	I32x8 k10 = I32x8_xx4(k[10]);
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a = I32x8_aesEnc(a, k10);
-		b = I32x8_aesEnc(b, k10);
-		c = I32x8_aesEnc(c, k10);
-		d = I32x8_aesEnc(d, k10);
+		a = I32x8_aesRound(a, k9, k10);
+		b = I32x8_aesRound(b, k9, k10);
+		c = I32x8_aesRound(c, k9, k10);
+		d = I32x8_aesRound(d, k9, k10);
 
 		I32x8 k11 = I32x8_xx4(k[11]);
-		a = I32x8_aesEnc(a, k11);
-		b = I32x8_aesEnc(b, k11);
-		c = I32x8_aesEnc(c, k11);
-		d = I32x8_aesEnc(d, k11);
+		a = I32x8_aesRound(a, k10, k11);
+		b = I32x8_aesRound(b, k10, k11);
+		c = I32x8_aesRound(c, k10, k11);
+		d = I32x8_aesRound(d, k10, k11);
 
 		I32x8 k12 = I32x8_xx4(k[12]);
-		a = I32x8_aesEnc(a, k12);
-		b = I32x8_aesEnc(b, k12);
-		c = I32x8_aesEnc(c, k12);
-		d = I32x8_aesEnc(d, k12);
+		a = I32x8_aesRound(a, k11, k12);
+		b = I32x8_aesRound(b, k11, k12);
+		c = I32x8_aesRound(c, k11, k12);
+		d = I32x8_aesRound(d, k11, k12);
 
 		I32x8 k13 = I32x8_xx4(k[13]);
-		a = I32x8_aesEnc(a, k13);
-		b = I32x8_aesEnc(b, k13);
-		c = I32x8_aesEnc(c, k13);
-		d = I32x8_aesEnc(d, k13);
+		a = I32x8_aesRound(a, k12, k13);
+		b = I32x8_aesRound(b, k12, k13);
+		c = I32x8_aesRound(c, k12, k13);
+		d = I32x8_aesRound(d, k12, k13);
 
 		I32x8 k14 = I32x8_xx4(k[14]);
 		I32x8x4 res = {
-			I32x8_aesEncLast(a, k14), I32x8_aesEncLast(b, k14),
-			I32x8_aesEncLast(c, k14), I32x8_aesEncLast(d, k14)
+			I32x8_aesRoundLast(a, k13, k14), I32x8_aesRoundLast(b, k13, k14),
+			I32x8_aesRoundLast(c, k13, k14), I32x8_aesRoundLast(d, k13, k14)
 		};
 
 		return res;
 	}
 
 	I32x8x4 res = {
-		I32x8_aesEncLast(a, k10), I32x8_aesEncLast(b, k10),
-		I32x8_aesEncLast(c, k10), I32x8_aesEncLast(d, k10)
+		I32x8_aesRoundLast(a, k9, k10), I32x8_aesRoundLast(b, k9, k10),
+		I32x8_aesRoundLast(c, k9, k10), I32x8_aesRoundLast(d, k9, k10)
 	};
 
 	return res;
@@ -312,10 +308,10 @@ __forceinline__ static I32x8x4AndTag AESEncryptionContext_blockHashAndGhash8(
 
 	I32x8 k0 = I32x8_xx4(k[0]);
 
-	a0 = I32x8_xor(a0, k0);
-	a1 = I32x8_xor(a1, k0);
-	a2 = I32x8_xor(a2, k0);
-	a3 = I32x8_xor(a3, k0);
+	a0 = I32x8_aesWhiten(a0, k0);
+	a1 = I32x8_aesWhiten(a1, k0);
+	a2 = I32x8_aesWhiten(a2, k0);
+	a3 = I32x8_aesWhiten(a3, k0);
 
 	I32x8 k1 = I32x8_xx4(k[1]);
 
@@ -324,178 +320,178 @@ __forceinline__ static I32x8x4AndTag AESEncryptionContext_blockHashAndGhash8(
 	b2 = I32x8_swapEndianness(b2);
 	b3 = I32x8_swapEndianness(b3);
 
-	a0 = I32x8_aesEnc(a0, k1);
-	a1 = I32x8_aesEnc(a1, k1);
+	a0 = I32x8_aesRound(a0, k0, k1);
+	a1 = I32x8_aesRound(a1, k0, k1);
 
 	I32x8 k2 = I32x8_xx4(k[2]);
 
-	I32x8 clmul01_0 = I32x8_clmul64(b0, H4, 0x01);
-	I32x8 clmul10_0 = I32x8_clmul64(b0, H4, 0x10);
+	I32x8 clmul01_0 = I32x8_clmul64Const(b0, H4, 0x01);
+	I32x8 clmul10_0 = I32x8_clmul64Const(b0, H4, 0x10);
 	clmul01_0 = I32x8_xor(clmul01_0, clmul10_0);
 
-	a2 = I32x8_aesEnc(a2, k1);
-	a3 = I32x8_aesEnc(a3, k1);
+	a2 = I32x8_aesRound(a2, k0, k1);
+	a3 = I32x8_aesRound(a3, k0, k1);
 
-	I32x8 clmul01_1 = I32x8_clmul64(b1, H3, 0x01);
-	I32x8 clmul10_1 = I32x8_clmul64(b1, H3, 0x10);
+	I32x8 clmul01_1 = I32x8_clmul64Const(b1, H3, 0x01);
+	I32x8 clmul10_1 = I32x8_clmul64Const(b1, H3, 0x10);
 	clmul01_1 = I32x8_xor(clmul01_1, clmul10_1);
 
-	a0 = I32x8_aesEnc(a0, k2);
-	a1 = I32x8_aesEnc(a1, k2);
+	a0 = I32x8_aesRound(a0, k1, k2);
+	a1 = I32x8_aesRound(a1, k1, k2);
 
 	I32x8 k3 = I32x8_xx4(k[3]);
 
-	I32x8 clmul01_2 = I32x8_clmul64(b2, H2, 0x01);
-	I32x8 clmul10_2 = I32x8_clmul64(b2, H2, 0x10);
+	I32x8 clmul01_2 = I32x8_clmul64Const(b2, H2, 0x01);
+	I32x8 clmul10_2 = I32x8_clmul64Const(b2, H2, 0x10);
 	clmul01_2 = I32x8_xor(clmul01_2, clmul10_2);
 
-	a2 = I32x8_aesEnc(a2, k2);
-	a3 = I32x8_aesEnc(a3, k2);
+	a2 = I32x8_aesRound(a2, k1, k2);
+	a3 = I32x8_aesRound(a3, k1, k2);
 
-	I32x8 clmul01_3 = I32x8_clmul64(b3, H, 0x01);
-	I32x8 clmul10_3 = I32x8_clmul64(b3, H, 0x10);
+	I32x8 clmul01_3 = I32x8_clmul64Const(b3, H, 0x01);
+	I32x8 clmul10_3 = I32x8_clmul64Const(b3, H, 0x10);
 	clmul01_3 = I32x8_xor(clmul01_3, clmul10_3);
 
-	a0 = I32x8_aesEnc(a0, k3);
-	a1 = I32x8_aesEnc(a1, k3);
+	a0 = I32x8_aesRound(a0, k2, k3);
+	a1 = I32x8_aesRound(a1, k2, k3);
 
 	I32x8 k4 = I32x8_xx4(k[4]);
 
-	I32x8 clmul00_0 = I32x8_clmul64(b0, H4, 0x00);
-	I32x8 clmul00_1 = I32x8_clmul64(b1, H3, 0x00);
+	I32x8 clmul00_0 = I32x8_clmul64Const(b0, H4, 0x00);
+	I32x8 clmul00_1 = I32x8_clmul64Const(b1, H3, 0x00);
 
-	a2 = I32x8_aesEnc(a2, k3);
-	a3 = I32x8_aesEnc(a3, k3);
+	a2 = I32x8_aesRound(a2, k2, k3);
+	a3 = I32x8_aesRound(a3, k2, k3);
 
-	I32x8 clmul00_2 = I32x8_clmul64(b2, H2, 0x00);
-	I32x8 clmul00_3 = I32x8_clmul64(b3, H, 0x00);
+	I32x8 clmul00_2 = I32x8_clmul64Const(b2, H2, 0x00);
+	I32x8 clmul00_3 = I32x8_clmul64Const(b3, H, 0x00);
 
-	a0 = I32x8_aesEnc(a0, k4);
-	a1 = I32x8_aesEnc(a1, k4);
+	a0 = I32x8_aesRound(a0, k3, k4);
+	a1 = I32x8_aesRound(a1, k3, k4);
 
 	I32x8 k5 = I32x8_xx4(k[5]);
 
-	I32x8 clmul11_0 = I32x8_clmul64(b0, H4, 0x11);
-	I32x8 clmul11_1 = I32x8_clmul64(b1, H3, 0x11);
+	I32x8 clmul11_0 = I32x8_clmul64Const(b0, H4, 0x11);
+	I32x8 clmul11_1 = I32x8_clmul64Const(b1, H3, 0x11);
 
-	a2 = I32x8_aesEnc(a2, k4);
-	a3 = I32x8_aesEnc(a3, k4);
+	a2 = I32x8_aesRound(a2, k3, k4);
+	a3 = I32x8_aesRound(a3, k3, k4);
 
-	I32x8 clmul11_2 = I32x8_clmul64(b2, H2, 0x11);
-	I32x8 clmul11_3 = I32x8_clmul64(b3, H, 0x11);
+	I32x8 clmul11_2 = I32x8_clmul64Const(b2, H2, 0x11);
+	I32x8 clmul11_3 = I32x8_clmul64Const(b3, H, 0x11);
 
-	a0 = I32x8_aesEnc(a0, k5);
-	a1 = I32x8_aesEnc(a1, k5);
+	a0 = I32x8_aesRound(a0, k4, k5);
+	a1 = I32x8_aesRound(a1, k4, k5);
 	I32x8 k6 = I32x8_xx4(k[6]);
-	a2 = I32x8_aesEnc(a2, k5);
-	a3 = I32x8_aesEnc(a3, k5);
+	a2 = I32x8_aesRound(a2, k4, k5);
+	a3 = I32x8_aesRound(a3, k4, k5);
 
-	a0 = I32x8_aesEnc(a0, k6);
-	a1 = I32x8_aesEnc(a1, k6);
+	a0 = I32x8_aesRound(a0, k5, k6);
+	a1 = I32x8_aesRound(a1, k5, k6);
 	I32x8 k7 = I32x8_xx4(k[7]);
-	a2 = I32x8_aesEnc(a2, k6);
-	a3 = I32x8_aesEnc(a3, k6);
+	a2 = I32x8_aesRound(a2, k5, k6);
+	a3 = I32x8_aesRound(a3, k5, k6);
 
-	a0 = I32x8_aesEnc(a0, k7);
-	a1 = I32x8_aesEnc(a1, k7);
+	a0 = I32x8_aesRound(a0, k6, k7);
+	a1 = I32x8_aesRound(a1, k6, k7);
 	I32x8 k8 = I32x8_xx4(k[8]);
-	a2 = I32x8_aesEnc(a2, k7);
-	a3 = I32x8_aesEnc(a3, k7);
+	a2 = I32x8_aesRound(a2, k6, k7);
+	a3 = I32x8_aesRound(a3, k6, k7);
 
-	a0 = I32x8_aesEnc(a0, k8);
-	a1 = I32x8_aesEnc(a1, k8);
+	a0 = I32x8_aesRound(a0, k7, k8);
+	a1 = I32x8_aesRound(a1, k7, k8);
 	I32x8 k9 = I32x8_xx4(k[9]);
-	a2 = I32x8_aesEnc(a2, k8);
-	a3 = I32x8_aesEnc(a3, k8);
+	a2 = I32x8_aesRound(a2, k7, k8);
+	a3 = I32x8_aesRound(a3, k7, k8);
 
-	a0 = I32x8_aesEnc(a0, k9);
-	a1 = I32x8_aesEnc(a1, k9);
+	a0 = I32x8_aesRound(a0, k8, k9);
+	a1 = I32x8_aesRound(a1, k8, k9);
 	I32x8 k10 = I32x8_xx4(k[10]);
-	a2 = I32x8_aesEnc(a2, k9);
-	a3 = I32x8_aesEnc(a3, k9);
+	a2 = I32x8_aesRound(a2, k8, k9);
+	a3 = I32x8_aesRound(a3, k8, k9);
 
 	I32x4 b;
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a0 = I32x8_aesEnc(a0, k10);
-		a1 = I32x8_aesEnc(a1, k10);
+		a0 = I32x8_aesRound(a0, k9, k10);
+		a1 = I32x8_aesRound(a1, k9, k10);
 		I32x8 k11 = I32x8_xx4(k[11]);
-		a2 = I32x8_aesEnc(a2, k10);
-		a3 = I32x8_aesEnc(a3, k10);
+		a2 = I32x8_aesRound(a2, k9, k10);
+		a3 = I32x8_aesRound(a3, k9, k10);
 
 		clmul01_0 = I32x8_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x8_xor(clmul00_0, clmul00_1);
 		clmul01_2 = I32x8_xor(clmul01_2, clmul01_3);
 		clmul00_2 = I32x8_xor(clmul00_2, clmul00_3);
 
-		a0 = I32x8_aesEnc(a0, k11);
-		a1 = I32x8_aesEnc(a1, k11);
+		a0 = I32x8_aesRound(a0, k10, k11);
+		a1 = I32x8_aesRound(a1, k10, k11);
 		I32x8 k12 = I32x8_xx4(k[12]);
-		a2 = I32x8_aesEnc(a2, k11);
-		a3 = I32x8_aesEnc(a3, k11);
+		a2 = I32x8_aesRound(a2, k10, k11);
+		a3 = I32x8_aesRound(a3, k10, k11);
 
 		clmul01_0 = I32x8_xor(clmul01_0, clmul01_2);
 		clmul00_0 = I32x8_xor(clmul00_0, clmul00_2);
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01_0, 0), I32x8_getI32x4(clmul01_0, 1));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01_0), I32x8_hi(clmul01_0));
 		clmul11_0 = I32x8_xor(clmul11_0, clmul11_1);
 		clmul11_2 = I32x8_xor(clmul11_2, clmul11_3);
 
-		I32x4 tmp1 = I32x4_lshElements(clmul01, 2);
-		a0 = I32x8_aesEnc(a0, k12);
-		a1 = I32x8_aesEnc(a1, k12);
+		I32x4 tmp1 = I32x4_lshElementsConst(clmul01, 2);
+		a0 = I32x8_aesRound(a0, k11, k12);
+		a1 = I32x8_aesRound(a1, k11, k12);
 
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00_0, 0), I32x8_getI32x4(clmul00_0, 1));
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00_0), I32x8_hi(clmul00_0));
 
 		clmul11_0 = I32x8_xor(clmul11_0, clmul11_2);
-		I32x4 tmp3 = I32x4_rshElements(clmul01, 2);
+		I32x4 tmp3 = I32x4_rshElementsConst(clmul01, 2);
 		I32x4 t0 = I32x4_xor(clmul00, tmp1);
-		a2 = I32x8_aesEnc(a2, k12);
-		a3 = I32x8_aesEnc(a3, k12);
+		a2 = I32x8_aesRound(a2, k11, k12);
+		a3 = I32x8_aesRound(a3, k11, k12);
 
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11_0, 0), I32x8_getI32x4(clmul11_0, 1));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11_0), I32x8_hi(clmul11_0));
 
 		I32x8 k13 = I32x8_xx4(k[13]);
 
 		I32x4 t1 = I32x4_xor(clmul11, tmp3);
-		I32x4 tmp0 = I32x4_lsh32(t0, 1);
-		I32x4 tmp4 = I32x4_rsh32(t0, 31);
-		I32x4 tmp2 = I32x4_lsh32(t1, 1);
-		a0 = I32x8_aesEnc(a0, k13);
-		a1 = I32x8_aesEnc(a1, k13);
+		I32x4 tmp0 = I32x4_lsh32Const(t0, 1);
+		I32x4 tmp4 = I32x4_rsh32Const(t0, 31);
+		I32x4 tmp2 = I32x4_lsh32Const(t1, 1);
+		a0 = I32x8_aesRound(a0, k12, k13);
+		a1 = I32x8_aesRound(a1, k12, k13);
 
 		I32x8 k14 = I32x8_xx4(k[14]);
 
-		I32x4 tmp6 = I32x4_rsh32(t1, 31);
-		I32x4 tmp7 = I32x4_rshElements(tmp4, 3);
-		tmp6 = I32x4_lshElements(tmp6, 1);
-		I32x4 tmp5 = I32x4_lshElements(tmp4, 1);
-		a2 = I32x8_aesEnc(a2, k13);
-		a3 = I32x8_aesEnc(a3, k13);
+		I32x4 tmp6 = I32x4_rsh32Const(t1, 31);
+		I32x4 tmp7 = I32x4_rshElementsConst(tmp4, 3);
+		tmp6 = I32x4_lshElementsConst(tmp6, 1);
+		I32x4 tmp5 = I32x4_lshElementsConst(tmp4, 1);
+		a2 = I32x8_aesRound(a2, k12, k13);
+		a3 = I32x8_aesRound(a3, k12, k13);
 
 		tmp0 = I32x4_or(tmp0, tmp5);
 		tmp2 = I32x4_or(tmp2, tmp6);
-		tmp5 = I32x4_lsh32(tmp0, 31);
-		tmp6 = I32x4_lsh32(tmp0, 30);
+		tmp5 = I32x4_lsh32Const(tmp0, 31);
+		tmp6 = I32x4_lsh32Const(tmp0, 30);
 		tmp4 = I32x4_or(tmp2, tmp7);
-		tmp7 = I32x4_lsh32(tmp0, 25);
+		tmp7 = I32x4_lsh32Const(tmp0, 25);
 
-		a0 = I32x8_aesEncLast(a0, k14);
-		a1 = I32x8_aesEncLast(a1, k14);
+		a0 = I32x8_aesRoundLast(a0, k13, k14);
+		a1 = I32x8_aesRoundLast(a1, k13, k14);
 
 		tmp5 = I32x4_xor(tmp5, tmp6);
 		tmp5 = I32x4_xor(tmp5, tmp7);
 
-		a2 = I32x8_aesEncLast(a2, k14);
-		a3 = I32x8_aesEncLast(a3, k14);
+		a2 = I32x8_aesRoundLast(a2, k13, k14);
+		a3 = I32x8_aesRoundLast(a3, k13, k14);
 
-		tmp6 = I32x4_lshElements(tmp5, 3);
-		tmp3 = I32x4_rshElements(tmp5, 1);
+		tmp6 = I32x4_lshElementsConst(tmp5, 3);
+		tmp3 = I32x4_rshElementsConst(tmp5, 1);
 		tmp5 = I32x4_xor(tmp0, tmp6);
 
-		tmp0 = I32x4_rsh32(tmp5, 1);
-		tmp1 = I32x4_rsh32(tmp5, 2);
-		tmp2 = I32x4_rsh32(tmp5, 7);
+		tmp0 = I32x4_rsh32Const(tmp5, 1);
+		tmp1 = I32x4_rsh32Const(tmp5, 2);
+		tmp2 = I32x4_rsh32Const(tmp5, 7);
 
 		tmp0 = I32x4_xor(tmp0, tmp5);        //0 ^ 5
 		tmp1 = I32x4_xor(tmp1, tmp2);        //1 ^ 2
@@ -507,10 +503,10 @@ __forceinline__ static I32x8x4AndTag AESEncryptionContext_blockHashAndGhash8(
 
 	} else {
 
-		a0 = I32x8_aesEncLast(a0, k10);
-		a1 = I32x8_aesEncLast(a1, k10);
-		a2 = I32x8_aesEncLast(a2, k10);
-		a3 = I32x8_aesEncLast(a3, k10);
+		a0 = I32x8_aesRoundLast(a0, k9, k10);
+		a1 = I32x8_aesRoundLast(a1, k9, k10);
+		a2 = I32x8_aesRoundLast(a2, k9, k10);
+		a3 = I32x8_aesRoundLast(a3, k9, k10);
 
 		clmul01_0 = I32x8_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x8_xor(clmul00_0, clmul00_1);
@@ -524,9 +520,9 @@ __forceinline__ static I32x8x4AndTag AESEncryptionContext_blockHashAndGhash8(
 		clmul00_0 = I32x8_xor(clmul00_0, clmul00_2);
 		clmul11_0 = I32x8_xor(clmul11_0, clmul11_2);
 
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01_0, 0), I32x8_getI32x4(clmul01_0, 1));
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00_0, 0), I32x8_getI32x4(clmul00_0, 1));
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11_0, 0), I32x8_getI32x4(clmul11_0, 1));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01_0), I32x8_hi(clmul01_0));
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00_0), I32x8_hi(clmul00_0));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11_0), I32x8_hi(clmul11_0));
 		
 		b = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
 	}
@@ -540,8 +536,8 @@ void AESEncryptionContext_blocks8(
 	I32x4 *restrict *restrict next,
 	I32x4 *restrict end,
 	I32x4 iv,
-	I32x4 *restrict H,
-	I32x4 *restrict k,
+	const I32x4 *restrict H,
+	const I32x4 *restrict k,
 	I32x4 *restrict tagPtr,
 	const Bool isEncrypt,
 	const EBufferEncryptionType encryptionType
@@ -556,29 +552,28 @@ void AESEncryptionContext_blocks8(
 	I32x8 H56 = I32x8_yxI32x4(I32x8_load(H + 4));
 	I32x8 H78 = I32x8_yxI32x4(I32x8_load(H + 6));
 
+	//The counter pair is handleBlocks' counter for blocks n and n + 1, so every step adds two.
+
+	const I32x4 *start = *next;
+	const I32x8 two = I32x8_xx4(I32x4_create4(0, 0, 0, 2));
+
+	I32x8 counter = I32x8_add(
+		I32x8_xx4(I32x4_setWCopy(I32x4_swapEndianness32(iv), (I32) *counterForIv)),
+		I32x8_create4_4(I32x4_zero(), I32x4_create4(0, 0, 0, 1))
+	);
+
 	//Don't waste time on a ghash that's not gonna be used
 	//I manually unrolled this and optimized the instruction order, because MSVC really can't compile well at alll.
 
 	{
-		U32 counter = *counterForIv;
-
-		I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter));
-		I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 1));
-		I32x8 ivi01 = I32x8_create4_4(ivi0, ivi1);
-
-		I32x4 ivi2 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 2));
-		I32x4 ivi3 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 3));
-		I32x8 ivi23 = I32x8_create4_4(ivi2, ivi3);
-
-		I32x4 ivi4 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 4));
-		I32x4 ivi5 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 5));
-		I32x8 ivi45 = I32x8_create4_4(ivi4, ivi5);
-
-		I32x4 ivi6 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 6));
-		I32x4 ivi7 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 7));
-		I32x8 ivi67 = I32x8_create4_4(ivi6, ivi7);
-
-		*counterForIv += 8;
+		I32x8 ivi01 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi23 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi45 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi67 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
 
 		I32x8x4 ab = AESEncryptionContext_blockHash8(ivi01, ivi23, ivi45, ivi67, k, encryptionType);
 
@@ -620,25 +615,14 @@ void AESEncryptionContext_blocks8(
 
 	while (*next + 8 <= end) {
 
-		U32 counter = *counterForIv;
-
-		I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter));
-		I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 1));
-		I32x8 ivi01 = I32x8_create4_4(ivi0, ivi1);
-
-		I32x4 ivi2 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 2));
-		I32x4 ivi3 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 3));
-		I32x8 ivi23 = I32x8_create4_4(ivi2, ivi3);
-
-		I32x4 ivi4 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 4));
-		I32x4 ivi5 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 5));
-		I32x8 ivi45 = I32x8_create4_4(ivi4, ivi5);
-
-		I32x4 ivi6 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 6));
-		I32x4 ivi7 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counter + 7));
-		I32x8 ivi67 = I32x8_create4_4(ivi6, ivi7);
-
-		*counterForIv += 8;
+		I32x8 ivi01 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi23 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi45 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
+		I32x8 ivi67 = I32x8_swapEndianness32(counter);
+		counter = I32x8_add(counter, two);
 
 		I32x8x4AndTag ab = AESEncryptionContext_blockHashAndGhash8(
 			ivi01, ivi23, ivi45, ivi67,
@@ -696,31 +680,31 @@ void AESEncryptionContext_blocks8(
 		c = I32x8_swapEndianness(c);
 		d = I32x8_swapEndianness(d);
 
-		I32x8 clmul01a = I32x8_clmul64(a, H78, 0x01);
-		I32x8 clmul10a = I32x8_clmul64(a, H78, 0x10);
+		I32x8 clmul01a = I32x8_clmul64Const(a, H78, 0x01);
+		I32x8 clmul10a = I32x8_clmul64Const(a, H78, 0x10);
 		clmul01a = I32x8_xor(clmul01a, clmul10a);
 
-		I32x8 clmul01b = I32x8_clmul64(b, H56, 0x01);
-		I32x8 clmul10b = I32x8_clmul64(b, H56, 0x10);
+		I32x8 clmul01b = I32x8_clmul64Const(b, H56, 0x01);
+		I32x8 clmul10b = I32x8_clmul64Const(b, H56, 0x10);
 		clmul01b = I32x8_xor(clmul01b, clmul10b);
 
-		I32x8 clmul01c = I32x8_clmul64(c, H34, 0x01);
-		I32x8 clmul10c = I32x8_clmul64(c, H34, 0x10);
+		I32x8 clmul01c = I32x8_clmul64Const(c, H34, 0x01);
+		I32x8 clmul10c = I32x8_clmul64Const(c, H34, 0x10);
 		clmul01c = I32x8_xor(clmul01c, clmul10c);
 
-		I32x8 clmul01d = I32x8_clmul64(d, H12, 0x01);
-		I32x8 clmul10d = I32x8_clmul64(d, H12, 0x10);
+		I32x8 clmul01d = I32x8_clmul64Const(d, H12, 0x01);
+		I32x8 clmul10d = I32x8_clmul64Const(d, H12, 0x10);
 		clmul01d = I32x8_xor(clmul01d, clmul10d);
 
-		I32x8 clmul00a = I32x8_clmul64(a, H78, 0x00);
-		I32x8 clmul00b = I32x8_clmul64(b, H56, 0x00);
-		I32x8 clmul00c = I32x8_clmul64(c, H34, 0x00);
-		I32x8 clmul00d = I32x8_clmul64(d, H12, 0x00);
+		I32x8 clmul00a = I32x8_clmul64Const(a, H78, 0x00);
+		I32x8 clmul00b = I32x8_clmul64Const(b, H56, 0x00);
+		I32x8 clmul00c = I32x8_clmul64Const(c, H34, 0x00);
+		I32x8 clmul00d = I32x8_clmul64Const(d, H12, 0x00);
 
-		I32x8 clmul11a = I32x8_clmul64(a, H78, 0x11);
-		I32x8 clmul11b = I32x8_clmul64(b, H56, 0x11);
-		I32x8 clmul11c = I32x8_clmul64(c, H34, 0x11);
-		I32x8 clmul11d = I32x8_clmul64(d, H12, 0x11);
+		I32x8 clmul11a = I32x8_clmul64Const(a, H78, 0x11);
+		I32x8 clmul11b = I32x8_clmul64Const(b, H56, 0x11);
+		I32x8 clmul11c = I32x8_clmul64Const(c, H34, 0x11);
+		I32x8 clmul11d = I32x8_clmul64Const(d, H12, 0x11);
 
 		clmul11a = I32x8_xor(clmul11a, clmul11b);
 		clmul00a = I32x8_xor(clmul00a, clmul00b);
@@ -734,10 +718,12 @@ void AESEncryptionContext_blocks8(
 		clmul00a = I32x8_xor(clmul00a, clmul00c);
 		clmul01a = I32x8_xor(clmul01a, clmul01c);
 
-		I32x4 clmul11 = I32x4_xor(I32x8_getI32x4(clmul11a, 0), I32x8_getI32x4(clmul11a, 1));
-		I32x4 clmul00 = I32x4_xor(I32x8_getI32x4(clmul00a, 0), I32x8_getI32x4(clmul00a, 1));
-		I32x4 clmul01 = I32x4_xor(I32x8_getI32x4(clmul01a, 0), I32x8_getI32x4(clmul01a, 1));
+		I32x4 clmul11 = I32x4_xor(I32x8_lo(clmul11a), I32x8_hi(clmul11a));
+		I32x4 clmul00 = I32x4_xor(I32x8_lo(clmul00a), I32x8_hi(clmul00a));
+		I32x4 clmul01 = I32x4_xor(I32x8_lo(clmul01a), I32x8_hi(clmul01a));
 
 		*tagPtr = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
 	}
+
+	*counterForIv += (U32) (*next - start);
 }

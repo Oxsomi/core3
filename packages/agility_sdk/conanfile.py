@@ -44,8 +44,8 @@ class agility_sdk(ConanFile):
 		download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2", "d3d12_stable.zip")
 		unzip(self, "d3d12_stable.zip", "agility_stable")
 
-	#Find a LICENSE.txt case-insensitively under `folder` and stage it into the package as `dstName`.
-	#nuget packages vary in casing and copy()'s fnmatch is case-sensitive on Linux, so a plain copy can miss it.
+	# Find a LICENSE.txt case-insensitively under `folder` and stage it into the package as `dstName`.
+	# nuget packages vary in casing and copy()'s fnmatch is case-sensitive on Linux, so a plain copy can miss it.
 
 	def _stage_license(self, folder, dstName):
 

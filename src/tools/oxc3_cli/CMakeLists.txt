@@ -58,6 +58,9 @@ endif()
 
 target_include_directories(OxC3CLI PUBLIC include/tools/oxc3_cli)
 
+# The configuration and compiler `OxC3 info version` reports
+target_compile_definitions(OxC3CLI PRIVATE "OXC3_CLI_BUILD=\"$<CONFIG>, ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\"")
+
 # OxC3 executable, for easily executing OxC3CLI commands
 
 file(GLOB sources CONFIGURE_DEPENDS "executable/*.c")
@@ -81,8 +84,7 @@ if(CLIGraphics)
 	add_virtual_dependencies(TARGET OxC3 DEPENDENCIES OxC3_graphics)
 endif()
 
-# The kernels `OxC3 profile gpu_*` times, compiled by the packager for every backend.
-# Only with the shader compiler, which the packager needs to compile them and the profiles are gated on.
+# The kernels `OxC3 profile gpu_*` times; the packager needs the shader compiler to compile them.
 
 if(CLIGraphics AND EnableShaderCompiler)
 	add_virtual_files(
@@ -134,6 +136,22 @@ if(EnableTests AND OxC3TestExecutables)
 
 	oxc3_add_test(
 		NAME     OxC3_cli_operations_test
+		FOLDER   Oxsomi/test/tools
+		LIBS     OxC3_types_container_test_util OxC3CLI
+		INCLUDES "../../../include"
+	)
+
+	oxc3_add_test(
+		NAME     OxC3_profile_record_test
+		DIR      test/profile_record
+		FOLDER   Oxsomi/test/tools
+		LIBS     OxC3_types_container_test_util OxC3CLI
+		INCLUDES "../../../include"
+	)
+
+	oxc3_add_test(
+		NAME     OxC3_profile_openssl_test
+		DIR      test/profile_openssl
 		FOLDER   Oxsomi/test/tools
 		LIBS     OxC3_types_container_test_util OxC3CLI
 		INCLUDES "../../../include"

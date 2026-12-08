@@ -96,7 +96,7 @@ static inline F32 F32_sinCosRoundInternal(F32 t) { return (t + 12582912.f) - 125
 
 static inline void F32_sinCosInternal(F32 x, F32 *s, F32 *c) {
 
-	const F32 k = F32_sinCosRoundInternal(F32_mulPrecise(x, F32_SINCOS_TWO_OVER_PI));
+	const F32 k = F32_sinCosRoundInternal(x * F32_SINCOS_TWO_OVER_PI);
 	F32 r = F32_fmaInternal(k, F32_SINCOS_NEG_HALF_PI_1, x);
 	r = F32_fmaInternal(k, F32_SINCOS_NEG_HALF_PI_2, r);
 	r = F32_fmaInternal(k, F32_SINCOS_NEG_HALF_PI_3, r);

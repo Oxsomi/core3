@@ -45,142 +45,141 @@
 
 #ifdef CLI_SHADER_COMPILER
 
-//Incremental compilation.
-//
-//A shader only has to be recompiled when something it was built FROM changed.
-//An oiSH already records almost all of that itself: sourceHash is the CRC32C of the source, and every include it
-// pulled in is listed with its own CRC32C (with '\r' stripped first, so a CRLF flip doesn't read as a change).
-//
-//Two things it does NOT record, which is what the stamp next to the package carries:
-//
-// 1. The settings the compile ran under.
-//    Include dirs matter beyond their contents, since a different search path can resolve a DIFFERENT file
-//    at the same relative include.
-// 2. The toolchain itself, meaning DXC's code generation and OxC3's own preprocessing and reflection.
-//    Nothing an input records can express either of those.
-//
-//The @ headers (types.hlsli, resources.hlsli, the extension headers) are NOT part of this.
-//They are embedded into the shader compiler rather than read from disk, but the compiler enumerates them, so
-// Packager_cacheIsClean compares the recorded CRC against the header the compiler carries right now.
-//That is exact rather than a proxy, and per shader.
-//Editing one still relinks the compiler in a normal build, so the stamp below invalidates everything before
-// this check ever runs.
-//What it buys is a cache that stays honest when the stamp cannot see the difference, such as one carried
-// over from another tree.
-//
-//What is left is measured from the size and timestamp of the shader compiler module rather than its
-// contents, which reach 187MB in Debug while a rebuild always moves both.
-//The version is folded in on top.
-//It is bumped by hand per release, so it cannot see a local edit, but it does separate two trees whose
-// stamps happen to agree.
-//
-//The cache is the previous package, which already holds every compiled oiSH, so a run overwrites at most the package
-// and its stamp, however many shaders it recompiled.
-//It used to be a folder with a copy and a sidecar per shader, and a moved toolchain rewrote all of those in place:
-// about a hundred files in a fraction of a second, which Malwarebytes' anti-ransomware module kills a process for.
+	//Incremental compilation.
+	//
+	//A shader only has to be recompiled when something it was built FROM changed.
+	//An oiSH already records almost all of that itself: sourceHash is the CRC32C of the source, and every include it
+	// pulled in is listed with its own CRC32C (with '\r' stripped first, so a CRLF flip doesn't read as a change).
+	//
+	//Two things it does NOT record, which is what the stamp next to the package carries:
+	//
+	// 1. The settings the compile ran under.
+	//    Include dirs matter beyond their contents, since a different search path can resolve a DIFFERENT file
+	//    at the same relative include.
+	// 2. The toolchain itself, meaning DXC's code generation and OxC3's own preprocessing and reflection.
+	//    Nothing an input records can express either of those.
+	//
+	//The @ headers (the types, the resources and the extension headers) are NOT part of this.
+	//They are embedded into the shader compiler rather than read from disk, but the compiler enumerates them, so
+	// Packager_cacheIsClean compares the recorded CRC against the header the compiler carries right now.
+	//That is exact rather than a proxy, and per shader.
+	//Editing one still relinks the compiler in a normal build, so the stamp below invalidates everything before
+	// this check ever runs.
+	//What it buys is a cache that stays honest when the stamp cannot see the difference, such as one carried
+	// over from another tree.
+	//
+	//What is left is measured from the size and timestamp of the shader compiler module rather than its
+	// contents, which reach 187MB in Debug while a rebuild always moves both.
+	//The version is folded in on top.
+	//It is bumped by hand per release, so it cannot see a local edit, but it does separate two trees whose
+	// stamps happen to agree.
+	//
+	//The cache is the previous package, which already holds every compiled oiSH, so a run overwrites at most the package
+	// and its stamp, however many shaders it recompiled.
 
-typedef struct ToolchainHashRecursion {
-	U32 hash;
-	U64 count;
-} ToolchainHashRecursion;
+	typedef struct ToolchainHashRecursion {
+		U32 hash;
+		U64 count;
+	} ToolchainHashRecursion;
 
-static Bool Packager_hashBinary(const FileInfo *file, void *recursionGeneric, const Allocator *alloc, Error *e_rr) {
+	static Bool Packager_hashBinary(const FileInfo *file, void *recursionGeneric, const Allocator *alloc, Error *e_rr) {
 
-	(void) alloc;
-	(void) e_rr;
+		(void) alloc;
+		(void) e_rr;
 
-	Bool s_uccess = true;
-	ToolchainHashRecursion *recursion = (ToolchainHashRecursion*) recursionGeneric;
+		Bool s_uccess = true;
+		ToolchainHashRecursion *recursion = (ToolchainHashRecursion*) recursionGeneric;
 
-	if(file->type != EFileType_File)
-		goto clean;
+		if(file->type != EFileType_File)
+			goto clean;
 
-	//ONLY the module carrying the shader compiler, which is DXC too since that is statically linked in.
-	//Deliberately NOT every OxC3 binary.
-	//A graphics or audio test relinking says nothing about shader output, and hashing all of them meant any
-	// relink anywhere invalidated every shader.
-	//Debug symbols are excluded for the same reason.
-	//A .pdb is rewritten constantly and changes nothing about what a shader compiles to.
+		//ONLY the module carrying the shader compiler, which is DXC too since that is statically linked in.
+		//Deliberately NOT every OxC3 binary.
+		//A graphics or audio test relinking says nothing about shader output, and hashing all of them meant any
+		// relink anywhere invalidated every shader.
+		//Debug symbols are excluded for the same reason.
+		//A .pdb is rewritten constantly and changes nothing about what a shader compiles to.
 
-	CharString name = CharString_createNull();
+		CharString name = CharString_createNull();
 
-	if(!CharString_cutBeforeLastSensitive(&file->path, '/', &name))
-		name = file->path;
+		if(!CharString_cutBeforeLastSensitive(&file->path, '/', &name))
+			name = file->path;
 
-	//Reduced to the module name before matching, so this is an EXACT comparison rather than a prefix one.
-	//A prefix also matched OxC3_shader_compiler_test and OxC3_package_simple, which made an unrelated test
-	// relinking invalidate every cached shader.
-	//The lib prefix comes off too, or the hash would find nothing at all on Linux and macOS and quietly
-	// disable the cache there.
+		//Reduced to the module name before matching, so this is an EXACT comparison rather than a prefix one.
+		//A prefix also matched OxC3_shader_compiler_test and OxC3_package_simple, which made an unrelated test
+		// relinking invalidate every cached shader.
+		//The lib prefix comes off too, or the hash would find nothing at all on Linux and macOS and quietly
+		// disable the cache there.
 
-	CharString stem = CharString_createNull();
+		CharString stem = CharString_createNull();
 
-	if(!CharString_cutAfterLastSensitive(&name, '.', &stem))
-		stem = name;
+		if(!CharString_cutAfterLastSensitive(&name, '.', &stem))
+			stem = name;
 
-	const CharString libPrefix = CharString_createRefCStrConst("lib");
+		const CharString libPrefix = CharString_createRefCStrConst("lib");
 
-	if(CharString_startsWithStringSensitive(&stem, &libPrefix, 0))
-		stem = CharString_createRefSizedConst(stem.ptr + 3, CharString_length(stem) - 3, false);
+		if(CharString_startsWithStringSensitive(&stem, &libPrefix, 0))
+			stem = CharString_createRefSizedConst(stem.ptr + 3, CharString_length(stem) - 3, false);
 
-	const CharString pdb = CharString_createRefCStrConst(".pdb");
+		const CharString pdb = CharString_createRefCStrConst(".pdb");
 
-	if(CharString_endsWithStringInsensitive(&name, &pdb, 0))
-		goto clean;
+		if(CharString_endsWithStringInsensitive(&name, &pdb, 0))
+			goto clean;
 
-	//The packager counts only when the compiler is linked INTO it; with a shader compiler module that module is
-	//the authority and the packager's own relinks are noise.
+		//The packager counts only when the compiler is linked INTO it; with a shader compiler module that module is
+		//the authority and the packager's own relinks are noise.
 
-	#ifdef SHADER_COMPILER_DYNAMIC
-		const CharString toolchain = CharString_createRefCStrConst("OxC3_shader_compiler");
-	#else
-		const CharString toolchain = CharString_createRefCStrConst("OxC3_package");
-	#endif
+		#ifdef SHADER_COMPILER_DYNAMIC
+			const CharString toolchain = CharString_createRefCStrConst("OxC3_shader_compiler");
+		#else
+			const CharString toolchain = CharString_createRefCStrConst("OxC3_package");
+		#endif
 
-	if(!CharString_equalsStringInsensitive(&stem, &toolchain))
-		goto clean;
+		if(!CharString_equalsStringInsensitive(&stem, &toolchain))
+			goto clean;
 
-	//Size and timestamp rather than contents: a rebuild moves both, and hashing the binaries themselves
-	//would read hundreds of megabytes on every package.
+		//Size and timestamp rather than contents: a rebuild moves both, and hashing the binaries themselves
+		//would read hundreds of megabytes on every package.
 
-	const U64 stamp[2] = { file->fileSize, (U64) file->timestamp };
+		const U64 stamp[2] = { file->fileSize, (U64) file->timestamp };
 
-	recursion->hash = Buffer_crc32cChained(Buffer_createRefConst(stamp, sizeof(stamp)), recursion->hash);
-	recursion->hash = Buffer_crc32cChained(CharString_bufferConst(name), recursion->hash);
-	++recursion->count;
+		recursion->hash = Buffer_crc32cChained(Buffer_createRefConst(stamp, sizeof(stamp)), recursion->hash);
+		recursion->hash = Buffer_crc32cChained(CharString_bufferConst(name), recursion->hash);
+		++recursion->count;
 
-clean:
-	return s_uccess;
-}
+	clean:
+		return s_uccess;
+	}
 
-//Hashes to 0 with a count of 0 when the directory can't be walked, which the caller treats as "always dirty"
-//rather than as a cache hit, since a toolchain it couldn't measure is one it can't vouch for.
+	//Hashes to 0 with a count of 0 when the directory can't be walked, which the caller treats as "always dirty"
+	//rather than as a cache hit, since a toolchain it couldn't measure is one it can't vouch for.
 
-static Bool Packager_toolchainHash(U32 *result, const Allocator *alloc, Error *e_rr) {
+	static Bool Packager_toolchainHash(U32 *result, const Allocator *alloc, Error *e_rr) {
 
-	Bool s_uccess = true;
-	//Seeded with the OxC3 version, so a release whose shader output changed for a reason the binary stamp
-	// below cannot see still invalidates.
+		Bool s_uccess = true;
 
-	const U32 version = OXC3_VERSION;
+		//Seeded with the OxC3 version, so a release whose shader output changed for a reason the binary stamp
+		// below cannot see still invalidates.
 
-	ToolchainHashRecursion recursion = (ToolchainHashRecursion) {
-		.hash = Buffer_crc32c(Buffer_createRefConst(&version, sizeof(version)))
-	};
+		const U32 version = OXC3_VERSION;
 
-	CharString appDir = Platform_instance->appDirectory;
+		ToolchainHashRecursion recursion = (ToolchainHashRecursion) {
+			.hash = Buffer_crc32c(Buffer_createRefConst(&version, sizeof(version)))
+		};
 
-	gotoIfError3(clean, File_foreach(&appDir, false, Packager_hashBinary, &recursion, false, alloc, e_rr));
+		CharString appDir = Platform_instance->appDirectory;
 
-	*result = recursion.count ? recursion.hash : 0;
+		gotoIfError3(clean, File_foreach(&appDir, false, Packager_hashBinary, &recursion, false, alloc, e_rr));
 
-clean:
+		*result = recursion.count ? recursion.hash : 0;
 
-	if(!s_uccess)
-		*result = 0;
+	clean:
 
-	return s_uccess;
-}
+		if(!s_uccess)
+			*result = 0;
+
+		return s_uccess;
+	}
 
 #endif
 
@@ -189,327 +188,326 @@ clean:
 
 #ifdef CLI_SHADER_COMPILER
 
-//Everything a compile's OUTPUT depends on that the oiSH does not record itself.
-//The oiSH carries its own sourceHash and the CRC32C of every include, so those answer "did the inputs change".
-//The settings do not live in it: a different include dir can resolve a DIFFERENT file at the same relative path, and
-// the compile flags change what comes out of identical inputs.
+	//Everything a compile's OUTPUT depends on that the oiSH does not record itself.
+	//The oiSH carries its own sourceHash and the CRC32C of every include, so those answer "did the inputs change".
+	//The settings do not live in it: a different include dir can resolve a DIFFERENT file at the same relative path, and
+	// the compile flags change what comes out of identical inputs.
 
-static U32 Packager_settingsHash(const PackageSettings *settings, U32 toolchain) {
+	static U32 Packager_settingsHash(const PackageSettings *settings, U32 toolchain) {
 
-	const U32 flags =
-		(settings->isDebug            ? 1u << 0 : 0) |
-		(settings->extraWarnings      ? 1u << 1 : 0) |
-		(settings->ignoreEmptyFiles   ? 1u << 2 : 0) |
-		(settings->merge              ? 1u << 3 : 0) |
-		(settings->multipleModes      ? 1u << 4 : 0) |
-		(settings->keepShaderSource   ? 1u << 5 : 0);
+		const U32 flags =
+			(settings->isDebug            ? 1u << 0 : 0) |
+			(settings->extraWarnings      ? 1u << 1 : 0) |
+			(settings->ignoreEmptyFiles   ? 1u << 2 : 0) |
+			(settings->merge              ? 1u << 3 : 0) |
+			(settings->multipleModes      ? 1u << 4 : 0) |
+			(settings->keepShaderSource   ? 1u << 5 : 0);
 
-	const U32 words[3] = { toolchain, flags, settings->compileMode };
+		const U32 words[3] = { toolchain, flags, settings->compileMode };
 
-	U32 hash = Buffer_crc32c(Buffer_createRefConst(words, sizeof(words)));
+		U32 hash = Buffer_crc32c(Buffer_createRefConst(words, sizeof(words)));
 
-	if(CharString_length(settings->includeDir))
-		hash = Buffer_crc32cChained(CharString_bufferConst(settings->includeDir), hash);
+		if(CharString_length(settings->includeDir))
+			hash = Buffer_crc32cChained(CharString_bufferConst(settings->includeDir), hash);
 
-	return hash;
-}
+		return hash;
+	}
 
-//The stamp next to a package: what built it, and the CRC32C of the package as it was written.
-//That last one is what ties the two files together, so a package this stamp was not written for (the run died between
-// the two writes, or something else replaced it) is a miss rather than binaries from another toolchain.
+	//The stamp next to a package: what built it, and the CRC32C of the package as it was written.
+	//The package CRC ties the two files together: a package this stamp was not written for is a miss.
 
-typedef struct PackagerStamp {
-	U32 toolchain, settings, package;
-} PackagerStamp;
+	typedef struct PackagerStamp {
+		U32 toolchain, settings, package;
+	} PackagerStamp;
 
-//Plain text so it can be read when something goes wrong.
-//Only the numbers are load bearing; the rest is there to make a stale stamp explicable rather than mysterious.
+	//Plain text so it can be read when something goes wrong.
+	//Only the numbers are load bearing; the rest is there to make a stale stamp explicable rather than mysterious.
 
-static Bool Packager_writeStamp(
-	const CharString *path,
-	PackagerStamp stamp,
-	const CharString *includeDir,
-	const Allocator *alloc,
-	Error *e_rr
-) {
+	static Bool Packager_writeStamp(
+		const CharString *path,
+		PackagerStamp stamp,
+		const CharString *includeDir,
+		const Allocator *alloc,
+		Error *e_rr
+	) {
 
-	Bool s_uccess = true;
-	CharString text = CharString_createNull();
-	Buffer buf = Buffer_createNull();
+		Bool s_uccess = true;
+		CharString text = CharString_createNull();
+		Buffer buf = Buffer_createNull();
 
-	gotoIfError3(clean, CharString_format(
-		alloc, &text, e_rr,
-		"oxc3-shader-cache 2\ntoolchain %08X\nsettings %08X\npackage %08X\nincludeDir %.*s\n",
-		stamp.toolchain, stamp.settings, stamp.package,
-		(int) CharString_length(*includeDir), includeDir->ptr ? includeDir->ptr : ""
-	));
+		gotoIfError3(clean, CharString_format(
+			alloc, &text, e_rr,
+			"oxc3-shader-cache 2\ntoolchain %08X\nsettings %08X\npackage %08X\nincludeDir %.*s\n",
+			stamp.toolchain, stamp.settings, stamp.package,
+			(int) CharString_length(*includeDir), includeDir->ptr ? includeDir->ptr : ""
+		));
 
-	buf = CharString_bufferConst(text);
-	gotoIfError3(clean, File_write(&buf, path, 0, 0, 100 * MS, true, NULL, e_rr));
+		buf = CharString_bufferConst(text);
+		gotoIfError3(clean, File_write(&buf, path, 0, 0, 100 * MS, true, NULL, e_rr));
 
-clean:
-	CharString_free(&text, alloc);
-	return s_uccess;
-}
+	clean:
+		CharString_free(&text, alloc);
+		return s_uccess;
+	}
 
-static Bool Packager_readStampField(const CharString *text, const C8 *field, U32 *value) {
+	static Bool Packager_readStampField(const CharString *text, const C8 *field, U32 *value) {
 
-	const CharString name = CharString_createRefCStrConst(field);
-	const U64 at = CharString_findFirstStringSensitive(text, &name, 0, 0);
+		const CharString name = CharString_createRefCStrConst(field);
+		const U64 at = CharString_findFirstStringSensitive(text, &name, 0, 0);
 
-	//Written as exactly 8 hex digits, so the field is fixed width once located.
+		//Written as exactly 8 hex digits, so the field is fixed width once located.
 
-	if(at == U64_MAX || at + CharString_length(name) + 8 > CharString_length(*text))
-		return false;
+		if(at == U64_MAX || at + CharString_length(name) + 8 > CharString_length(*text))
+			return false;
 
-	U64 parsed = 0;
+		U64 parsed = 0;
 
-	if(!CharString_parseHex(CharString_createRefSizedConst(text->ptr + at + CharString_length(name), 8, false), &parsed))
-		return false;
+		if(!CharString_parseHex(CharString_createRefSizedConst(text->ptr + at + CharString_length(name), 8, false), &parsed))
+			return false;
 
-	*value = (U32) parsed;
-	return true;
-}
+		*value = (U32) parsed;
+		return true;
+	}
 
-//A stamp that is missing, truncated or from another version is simply "not a hit"; it is never an error, since the
-// answer is always "compile it".
+	//A stamp that is missing, truncated or from another version is simply "not a hit"; it is never an error, since the
+	// answer is always "compile it".
 
-static Bool Packager_readStamp(const CharString *path, PackagerStamp *stamp, const Allocator *alloc) {
+	static Bool Packager_readStamp(const CharString *path, PackagerStamp *stamp, const Allocator *alloc) {
 
-	Buffer data = Buffer_createNull();
+		Buffer data = Buffer_createNull();
 
-	if(!File_hasFile(path, alloc))        //A miss is normal; opening a missing file RETRIES
-		return false;
+		if(!File_hasFile(path, alloc))        //A miss is normal; opening a missing file RETRIES
+			return false;
 
-	if(!File_read(path, 100 * MS, 0, 0, NULL, &data, NULL))
-		return false;
+		if(!File_read(path, 100 * MS, 0, 0, NULL, &data, NULL))
+			return false;
 
-	const CharString text = CharString_createRefSizedConst((const C8*) data.ptr, Buffer_length(data), false);
-
-	const Bool ok =
-		Packager_readStampField(&text, "toolchain ", &stamp->toolchain) &&
-		Packager_readStampField(&text, "settings ", &stamp->settings) &&
-		Packager_readStampField(&text, "package ", &stamp->package);
-
-	Buffer_free(&data, alloc);
-	return ok;
-}
-
-//Opens the previous package as the cache, if it is the one the stamp was written for.
-//previous and stream have to outlive cache, which can read its entries through them.
-
-static Bool Packager_loadCache(
-	const PackageSettings *settings,
-	U32 packageHash,
-	const Allocator *alloc,
-	Buffer *previous,
-	MemoryStreamRef **stream,
-	CAFile *cache
-) {
-
-	if (
-		!File_hasFile(&settings->output, alloc) ||
-		!File_read(&settings->output, 100 * MS, 0, 0, NULL, previous, NULL) ||
-		Buffer_crc32c(*previous) != packageHash
-	)
-		return false;
-
-	if(!MemoryStream_createFromBufferRegion(
-		Buffer_createRefFromBuffer(*previous, true), 0, Buffer_length(*previous), EMemoryStreamFlags_None,
-		&Platform_instance->types.memoryStream, stream, NULL
-	) || !*stream)
-		return false;
-
-	return CAFile_read(
-		(StreamRef*) *stream, &Platform_instance->types.encryptionStream, 0,
-		settings->encryptionKey ? *settings->encryptionKey : NULL,
-		alloc, cache, NULL
-	);
-}
-
-//A copy of what the previous package holds at an output path, which an archive keeps either loaded or in a stream.
-
-static Bool Packager_readCached(const CAFile *cache, const CharString *output, const Allocator *alloc, Buffer *result) {
-
-	const CAHandle handle = CAFile_resolveFile(cache, *output);
-
-	if(handle == CAHandle_Invalid)
-		return false;
-
-	U64 streamOff = U64_MAX;
-	StreamRef *streamRef = CAFile_getDataStream(cache, handle, &streamOff);
-
-	if(streamRef && streamOff != U64_MAX) {
-
-		OxStream *stream = RefPtr_data(streamRef, OxStream);
-		const U64 size = CAFile_fileSize(cache, handle);
+		const CharString text = CharString_createRefSizedConst((const C8*) data.ptr, Buffer_length(data), false);
 
 		const Bool ok =
-			Buffer_createUninitializedBytes(size, alloc, result, NULL) &&
-			stream->read(stream, streamOff, size, *result, alloc, NULL);
+			Packager_readStampField(&text, "toolchain ", &stamp->toolchain) &&
+			Packager_readStampField(&text, "settings ", &stamp->settings) &&
+			Packager_readStampField(&text, "package ", &stamp->package);
 
-		RefPtr_dec(&streamRef);
-
-		if(!ok)
-			Buffer_free(result, alloc);
-
+		Buffer_free(&data, alloc);
 		return ok;
 	}
 
-	RefPtr_dec(&streamRef);
+	//Opens the previous package as the cache, if it is the one the stamp was written for.
+	//previous and stream have to outlive cache, which can read its entries through them.
 
-	Bool isValid = false;
-	const Buffer loaded = CAFile_getDataConst(cache, handle, &isValid);
+	static Bool Packager_loadCache(
+		const PackageSettings *settings,
+		U32 packageHash,
+		const Allocator *alloc,
+		Buffer *previous,
+		MemoryStreamRef **stream,
+		CAFile *cache
+	) {
 
-	return isValid && Buffer_createCopy(loaded, alloc, result, NULL);
-}
+		if (
+			!File_hasFile(&settings->output, alloc) ||
+			!File_read(&settings->output, 100 * MS, 0, 0, NULL, previous, NULL) ||
+			Buffer_crc32c(*previous) != packageHash
+		)
+			return false;
 
-//Is what the previous package holds for this output still valid for this source?
-//The oiSH answers for its own inputs: sourceHash against the source we just read, and every include's
-//CRC32C against the file on disk. '\r' is stripped for includes because that is how the compiler hashed
-//them, so a CRLF checkout does not read as a change.
-//Includes starting with '@' are the headers embedded INTO the compiler, which no file on disk backs; the
-//toolchain hash is what covers those.
+		if(!MemoryStream_createFromBufferRegion(
+			Buffer_createRefFromBuffer(*previous, true), 0, Buffer_length(*previous), EMemoryStreamFlags_None,
+			&Platform_instance->types.memoryStream, stream, NULL
+		) || !*stream)
+			return false;
 
-static Bool Packager_cacheIsClean(
-	const CAFile *cache,
-	const CharString *output,
-	const CharString *sourcePath,
-	const CharString *sourceText,
-	Buffer *cached,
-	const Allocator *alloc
-) {
+		return CAFile_read(
+			(StreamRef*) *stream, &Platform_instance->types.encryptionStream, 0,
+			settings->encryptionKey ? *settings->encryptionKey : NULL,
+			alloc, cache, NULL
+		);
+	}
 
-	Bool clean = false;
-	Buffer data = Buffer_createNull();
-	MemoryStreamRef *stream = NULL;
-	SHFile shFile = (SHFile) { 0 };
-	CharString resolved = CharString_createNull();
-	CharString includeData = CharString_createNull();
-	Buffer includeBuf = Buffer_createNull();
+	//A copy of what the previous package holds at an output path, which an archive keeps either loaded or in a stream.
 
-	if(!Packager_readCached(cache, output, alloc, &data))
-		return false;
+	static Bool Packager_readCached(const CAFile *cache, const CharString *output, const Allocator *alloc, Buffer *result) {
 
-	U64 streamOffset = 0;
+		const CAHandle handle = CAFile_resolveFile(cache, *output);
 
-	if(!MemoryStream_createFromBufferRegion(
-		Buffer_createRefFromBuffer(data, true), 0, Buffer_length(data), EMemoryStreamFlags_None,
-		&Platform_instance->types.memoryStream, &stream, NULL
-	) || !stream)
-		goto clean;
+		if(handle == CAHandle_Invalid)
+			return false;
 
-	if(!SHFile_read((StreamRef*) stream, &streamOffset, false, alloc, &shFile, NULL))
-		goto clean;
+		U64 streamOff = U64_MAX;
+		StreamRef *streamRef = CAFile_getDataStream(cache, handle, &streamOff);
 
-	if(shFile.sourceHash != Buffer_crc32c(CharString_bufferConst(*sourceText)))
-		goto clean;
+		if(streamRef && streamOff != U64_MAX) {
 
-	//Each include is stored relative to the source's own directory, so it resolves against that.
+			OxStream *stream = RefPtr_data(streamRef, OxStream);
+			const U64 size = CAFile_fileSize(cache, handle);
 
-	CharString sourceDir = CharString_createNull();
+			const Bool ok =
+				Buffer_createUninitializedBytes(size, alloc, result, NULL) &&
+				stream->read(stream, streamOff, size, *result, alloc, NULL);
 
-	if(!CharString_cutAfterLastSensitive(sourcePath, '/', &sourceDir))
-		goto clean;
+			RefPtr_dec(&streamRef);
 
-	clean = true;
+			if(!ok)
+				Buffer_free(result, alloc);
 
-	for (U64 i = 0; i < shFile.includes.length && clean; ++i) {
+			return ok;
+		}
 
-		const SHInclude inc = shFile.includes.ptr[i];
+		RefPtr_dec(&streamRef);
 
-		//Embedded in the compiler rather than read from disk, so there is no file to compare against.
-		//The compiler exposes them by name, which makes this exact instead of a proxy.
-		//Per include rather than through the toolchain hash, so editing one header only recompiles the
-		// shaders that actually include it.
+		Bool isValid = false;
+		const Buffer loaded = CAFile_getDataConst(cache, handle, &isValid);
 
-		if (CharString_startsWithSensitive(inc.relativePath, '@', 0)) {
+		return isValid && Buffer_createCopy(loaded, alloc, result, NULL);
+	}
 
-			const CompilerBuiltInInclude *builtIn = Compiler_findBuiltInInclude(inc.relativePath);
+	//Is what the previous package holds for this output still valid for this source?
+	//The oiSH answers for its own inputs: sourceHash against the source we just read, and every include's
+	//CRC32C against the file on disk. '\r' is stripped for includes because that is how the compiler hashed
+	//them, so a CRLF checkout does not read as a change.
+	//Includes starting with '@' are the headers embedded INTO the compiler, which no file on disk backs; the
+	//toolchain hash is what covers those.
 
-			if(!builtIn) {
-				clean = false;                                              //Header the compiler no longer has
+	static Bool Packager_cacheIsClean(
+		const CAFile *cache,
+		const CharString *output,
+		const CharString *sourcePath,
+		const CharString *sourceText,
+		Buffer *cached,
+		const Allocator *alloc
+	) {
+
+		Bool clean = false;
+		Buffer data = Buffer_createNull();
+		MemoryStreamRef *stream = NULL;
+		SHFile shFile = (SHFile) { 0 };
+		CharString resolved = CharString_createNull();
+		CharString includeData = CharString_createNull();
+		Buffer includeBuf = Buffer_createNull();
+
+		if(!Packager_readCached(cache, output, alloc, &data))
+			return false;
+
+		U64 streamOffset = 0;
+
+		if(!MemoryStream_createFromBufferRegion(
+			Buffer_createRefFromBuffer(data, true), 0, Buffer_length(data), EMemoryStreamFlags_None,
+			&Platform_instance->types.memoryStream, &stream, NULL
+		) || !stream)
+			goto clean;
+
+		if(!SHFile_read((StreamRef*) stream, &streamOffset, false, alloc, &shFile, NULL))
+			goto clean;
+
+		if(shFile.sourceHash != Buffer_crc32c(CharString_bufferConst(*sourceText)))
+			goto clean;
+
+		//Each include is stored relative to the source's own directory, so it resolves against that.
+
+		CharString sourceDir = CharString_createNull();
+
+		if(!CharString_cutAfterLastSensitive(sourcePath, '/', &sourceDir))
+			goto clean;
+
+		clean = true;
+
+		for (U64 i = 0; i < shFile.includes.length && clean; ++i) {
+
+			const SHInclude inc = shFile.includes.ptr[i];
+
+			//Embedded in the compiler rather than read from disk, so there is no file to compare against.
+			//The compiler exposes them by name, which makes this exact instead of a proxy.
+			//Per include rather than through the toolchain hash, so editing one header only recompiles the
+			// shaders that actually include it.
+
+			if (CharString_startsWithSensitive(inc.relativePath, '@', 0)) {
+
+				const CompilerBuiltInInclude *builtIn = Compiler_findBuiltInInclude(inc.relativePath);
+
+				if(!builtIn) {
+					clean = false;                                              //Header the compiler no longer has
+					break;
+				}
+
+				CharString_free(&includeData, alloc);
+
+				if(!CharString_createCopy(
+					CharString_createRefCStrConst(builtIn->source), alloc, &includeData, NULL
+				)) {
+					clean = false;
+					break;
+				}
+
+				//Recorded with the \r characters stripped, so the comparison strips them too.
+				//See IncludeHandler::LoadSource.
+
+				CharString_eraseAllSensitive(&includeData, '\r', 0, 0);
+
+				if(Buffer_crc32c(CharString_bufferConst(includeData)) != inc.crc32c)
+					clean = false;
+
+				continue;
+			}
+
+			CharString_free(&resolved, alloc);
+
+			if (
+				!CharString_createCopy(sourceDir, alloc, &resolved, NULL) ||
+				!CharString_append(&resolved, '/', alloc, NULL) ||
+				!CharString_appendString(&resolved, &inc.relativePath, alloc, NULL)
+			) {
+				clean = false;
+				break;
+			}
+
+			Buffer_free(&includeBuf, alloc);
+
+			if (
+				!File_hasFile(&resolved, alloc) ||
+				!File_read(&resolved, 100 * MS, 0, 0, NULL, &includeBuf, NULL)
+			) {
+				clean = false;                                                  //Include vanished or moved
 				break;
 			}
 
 			CharString_free(&includeData, alloc);
 
 			if(!CharString_createCopy(
-				CharString_createRefCStrConst(builtIn->source), alloc, &includeData, NULL
+				CharString_createRefSizedConst((const C8*) includeBuf.ptr, Buffer_length(includeBuf), false),
+				alloc, &includeData, NULL
 			)) {
 				clean = false;
 				break;
 			}
 
-			//Recorded with the \r characters stripped, so the comparison strips them too.
-			//See IncludeHandler::LoadSource in compiler.cpp.
-
 			CharString_eraseAllSensitive(&includeData, '\r', 0, 0);
 
 			if(Buffer_crc32c(CharString_bufferConst(includeData)) != inc.crc32c)
 				clean = false;
-
-			continue;
 		}
 
-		CharString_free(&resolved, alloc);
+		//OWNERSHIP moves to the caller, it is not a ref: a ref would leave this allocation owned by nobody, and
+		//the list it lands in frees refs as a no-op, so every cache hit leaked the whole cached oiSH.
 
-		if (
-			!CharString_createCopy(sourceDir, alloc, &resolved, NULL) ||
-			!CharString_append(&resolved, '/', alloc, NULL) ||
-			!CharString_appendString(&resolved, &inc.relativePath, alloc, NULL)
-		) {
-			clean = false;
-			break;
+		if (clean) {
+			*cached = data;
+			data = Buffer_createNull();
 		}
+
+	clean:
 
 		Buffer_free(&includeBuf, alloc);
-
-		if (
-			!File_hasFile(&resolved, alloc) ||
-			!File_read(&resolved, 100 * MS, 0, 0, NULL, &includeBuf, NULL)
-		) {
-			clean = false;                                                  //Include vanished or moved
-			break;
-		}
-
 		CharString_free(&includeData, alloc);
+		CharString_free(&resolved, alloc);
+		SHFile_free(&shFile, alloc);
+		RefPtr_dec(&stream);
 
-		if(!CharString_createCopy(
-			CharString_createRefSizedConst((const C8*) includeBuf.ptr, Buffer_length(includeBuf), false),
-			alloc, &includeData, NULL
-		)) {
-			clean = false;
-			break;
-		}
+		if(!clean)
+			Buffer_free(&data, alloc);
 
-		CharString_eraseAllSensitive(&includeData, '\r', 0, 0);
-
-		if(Buffer_crc32c(CharString_bufferConst(includeData)) != inc.crc32c)
-			clean = false;
+		return clean;
 	}
-
-	//OWNERSHIP moves to the caller, it is not a ref: a ref would leave this allocation owned by nobody, and
-	//the list it lands in frees refs as a no-op, so every cache hit leaked the whole cached oiSH.
-
-	if (clean) {
-		*cached = data;
-		data = Buffer_createNull();
-	}
-
-clean:
-
-	Buffer_free(&includeBuf, alloc);
-	CharString_free(&includeData, alloc);
-	CharString_free(&resolved, alloc);
-	SHFile_free(&shFile, alloc);
-	RefPtr_dec(&stream);
-
-	if(!clean)
-		Buffer_free(&data, alloc);
-
-	return clean;
-}
 
 #endif
 

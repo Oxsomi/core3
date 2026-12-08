@@ -28,13 +28,14 @@
 //Pre-include system headers used by the C headers below at global scope;
 //they must not be pulled in for the first time inside a namespace (see lock.hpp for <intrin0.h>).
 
-#include <atomic>
 #include <stdalign.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #ifdef _MSC_VER
+	#include <intrin0.h>
+	#include <stdlib.h>
 	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
 #endif
 
@@ -139,7 +140,6 @@ namespace oxc {
 		void release() noexcept {
 
 			//JobQueue_free (C side) resets the struct to zero.
-			//No C++ assignment here, since the struct contains std::atomic when compiled as C++.
 
 			if(initialized)
 				c::JobQueue_free(&queue);
@@ -152,7 +152,6 @@ namespace oxc {
 		JobQueue() noexcept : initialized(false), pad{} {
 
 			//Zero state expected by JobQueue_create.
-			//Byte-wise (not C++ assignment) since the struct contains std::atomic members when compiled as C++.
 
 			(void) c::Buffer_unsetAllBits(c::Buffer_createRef(&queue, sizeof(queue)), nullptr);
 			(void) pad;        //Padding only; silences clang's -Wunused-private-field

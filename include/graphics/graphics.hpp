@@ -41,6 +41,8 @@
 //                                         //endScope runs on destruction
 //
 //   CommandRender nests inside a scope the same way for startRenderExt/endRenderExt.
+//   CommandRecording does the same for begin/end (CommandList::record), and moves a recording to another thread with
+//   handOff, which CommandList::adoptRecording takes up there.
 // - Fallible calls follow the house idiom: [[nodiscard]] c::Bool + trailing c::Error *e_rr =
 //   nullptr, except where an optional parameter was added later, which trails e_rr so existing
 //   calls keep compiling. RAII destructors can't return an end*() error. CommandScope's lands on the list, where
@@ -53,7 +55,7 @@
 #pragma once
 
 //Existing wrappers first:
-// they pull their C headers into oxc::c with the right pre-include discipline (ref_ptr -> error/allocator/<atomic>,
+// they pull their C headers into oxc::c with the right pre-include discipline (ref_ptr -> error/allocator/<intrin0.h>,
 // string -> buffer/CharString, vec4f -> SIMD intrinsics at global scope,
 // texture_format -> the ETextureFormat enums that device_info.h forward-declares with `typedef enum X X;`,
 // which is ill-formed C++ unless already defined).
@@ -1289,6 +1291,47 @@ namespace oxc {
 			[[nodiscard]] c::CommandListRef *raw() const noexcept { return list; }
 		};
 
+		//An open recording that ends when it goes out of scope, made by CommandList::record and adoptRecording.
+		//A null list means begin was refused, or that the calling thread doesn't hold the recording it was to adopt.
+		//The destructor swallows end's error, so call end(e_rr) when it matters.
+
+		class CommandRecording {
+
+			c::CommandListRef *list;
+
+		public:
+
+			explicit CommandRecording(c::CommandListRef *l) noexcept : list(l) {}
+
+			~CommandRecording() noexcept { (void) end(); }
+
+			CommandRecording(const CommandRecording&) = delete;
+			CommandRecording &operator=(const CommandRecording&) = delete;
+			CommandRecording(CommandRecording &&other) noexcept : list(other.list) { other.list = nullptr; }
+			CommandRecording &operator=(CommandRecording&&) = delete;
+
+			[[nodiscard]] explicit operator bool() const noexcept { return list; }
+
+			c::Bool end(c::Error *e_rr = nullptr) noexcept {
+				if(!list) return true;
+				c::CommandListRef *l = list;
+				list = nullptr;
+				return c::CommandListRef_end(l, e_rr);
+			}
+
+			//Gives the recording to the thread threadId, which takes it with CommandList::adoptRecording, and empties this.
+			//Refused while a scope is open, which keeps it here.
+
+			[[nodiscard]] c::Bool handOff(c::U64 threadId, c::Error *e_rr = nullptr) noexcept {
+
+				if(!c::CommandListRef_handOff(list, threadId, e_rr))
+					return false;
+
+				list = nullptr;
+				return true;
+			}
+		};
+
 		class CommandList : public Handle<c::CommandList> {
 		public:
 			using Handle::Handle;
@@ -1299,6 +1342,18 @@ namespace oxc {
 
 			[[nodiscard]] c::Bool end(c::Error *e_rr = nullptr) noexcept {
 				return c::CommandListRef_end(handle(), e_rr);
+			}
+
+			//begin, with the end the returned recording does when it goes out of scope; it is null when begin was refused
+
+			[[nodiscard]] CommandRecording record(BoolArg doClear = true, c::Error *e_rr = nullptr) noexcept {
+				return CommandRecording(begin(doClear, e_rr) ? handle() : nullptr);
+			}
+
+			//The recording another thread handed to this one, null when the calling thread doesn't hold it
+
+			[[nodiscard]] CommandRecording adoptRecording() noexcept {
+				return CommandRecording(c::CommandListRef_isRecordingForThread(handle()) ? handle() : nullptr);
 			}
 
 			//A refused scope invalidates the recording, see CommandScope for what that costs. e_rr carries the reason;

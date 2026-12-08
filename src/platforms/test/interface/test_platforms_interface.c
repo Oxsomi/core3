@@ -56,6 +56,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/thread.h"
+#include "types/base/guard_alloc.h"
 #include "types/base/time.h"
 #include "types/container/string_unicode.h"
 #include "types/container/list_basic_types.h"
@@ -195,20 +196,24 @@ static void Test_platformsKeyboard(Test *t) {
 	//Simulate a press cycle: markUpdate -> setCurrentState(true) -> markUpdate -> setCurrentState(false)
 	InputDevice_markUpdate(&kb);
 	Test_assert(t, "setPress",     InputDevice_setCurrentState(&kb, hA, true));
+
 	//After setting current but before next markUpdate the state should be Pressed
 	//(prev=0/Up, curr=1) -> EInputState_Pressed
 	Test_assert(t, "statePressed", InputDevice_isPressed(&kb, hA));
 
 	InputDevice_markUpdate(&kb);
+
 	//prev=1, curr=1 -> Down
 	Test_assert(t, "stateDown",    InputDevice_isDown(&kb, hA));
 
 	InputDevice_markUpdate(&kb);
 	Test_assert(t, "setRelease",   InputDevice_setCurrentState(&kb, hA, false));
+
 	//prev=1, curr=0 -> Released
 	Test_assert(t, "stateReleased", InputDevice_isReleased(&kb, hA));
 
 	InputDevice_markUpdate(&kb);
+
 	//prev=0, curr=0 -> Up
 	Test_assert(t, "stateUp",      InputDevice_isUp(&kb, hA));
 
@@ -255,6 +260,7 @@ static void Test_platformsMouse(Test *t) {
 	Test_assert(t, "getAxis", InputDevice_getCurrentAxis(&ms, hRX) == 0.75f);
 
 	InputDevice_markUpdate(&ms);
+
 	//After markUpdate, previous = 0.75, current still 0.75 (not reset because resetOnInputLoss depends on axis)
 	Test_assert(t, "prevAxis", InputDevice_getPreviousAxis(&ms, hRX) == 0.75f);
 
@@ -432,6 +438,7 @@ static void Test_platformsFilePhysical(Test *t) {
 	//queryFileObjectCount
 	U64 count = 0;
 	Test_assert(t, "queryCount", File_queryFileObjectCountAll(&dir, true, &count, t->alloc, &t->err));
+
 	// After operations: dir contains subdir (folder), file2 inside subdir, and renamedFile -> at least 3
 	Test_assert(t, "countAtLeast3", count >= 3);
 
@@ -667,9 +674,7 @@ static void Test_fileLongPath(Test *t) {
  
 		//Verify total path length is actually > 260 to confirm we're testing
 		// the long-path code path on Windows
-		#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-			Test_assert(t, "pathExceeds MAX_PATH", CharString_length(deepDir) > 260);
-		#endif
+		Test_assert(t, "pathExceeds MAX_PATH", CharString_length(deepDir) > 260);
  
 		//Create, write, and read a file at the bottom of the deep tree
 		gotoIfError3(clean, CharString_createCopy(deepDir, t->alloc, &deepFile, NULL));
@@ -974,10 +979,9 @@ static void Test_fileRetryPause(Test *t) {
 		Test_assert(t, "retryOpenPauses", elapsed >= 500 * MS && elapsed < 30 * SECOND);
 	}
 
-	//Removing a file that is held open (Windows refuses to delete it), which a helper releases after 100 ms; elsewhere the
-	// file goes at once, so that leg has nothing to retry
+	//Removing a file that is held open, which a helper releases after 100 ms. Windows refuses to delete it until then, so
+	// the remove retries there; elsewhere the file goes at once.
 
-	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 	{
 		FileHandleRef *held = NULL;
 
@@ -988,10 +992,14 @@ static void Test_fileRetryPause(Test *t) {
 			const Ns elapsed = Test_fileRetryRun(t, &helper, true, &fhType, &removed);
 
 			Test_assert(t, "retryRemoveDone", removed);
-			Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < 30 * SECOND);
+
+			#if _PLATFORM_TYPE == PLATFORM_WINDOWS
+				Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < 30 * SECOND);
+			#else
+				Test_assert(t, "removeHeldAtOnce", elapsed < 500 * MS);
+			#endif
 		}
 	}
-	#endif
 
 	File_remove(&dir, 50 * MS, t->alloc, NULL);
 }
@@ -1114,6 +1122,7 @@ static void Test_platformsFileVirtual(Test *t) {
 	//Virtual reads use File_read which dispatches to File_readVirtual internally
 	Test_assert(t, "readHello", File_read(&helloPath, 50 * MS, 0, 0, &fhType, &readBuf, &err));
 	Test_assert(t, "readNonEmpty", Buffer_length(readBuf) > 0);
+
 	//Content must contain "Hello"
 	CharString content = CharString_createRefSizedConst((const C8*) readBuf.ptr, Buffer_length(readBuf), false);
 
@@ -1800,6 +1809,66 @@ static void Test_platformMemory(Test *t) {
 	#endif
 }
 
+//The OS version is one line, as the perf records keep it, and starts with the system's name
+
+static void Test_platformOSVersion(Test *t) {
+
+	Test_setModule(t, "Platform/OSVersion");
+
+	CharString text = CharString_createNull();
+	const Bool ok = Platform_getOSVersion(t->alloc, &text, &t->err);
+	Bool oneLine = true;
+
+	for(U64 i = 0; i < CharString_length(text); ++i)
+		oneLine = oneLine && text.ptr[i] != '\n' && text.ptr[i] != '\r';
+
+	Test_assert(t, "read", ok && CharString_length(text));
+	Test_assert(t, "oneLine", oneLine);
+
+	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
+		Test_assert(t, "windows", CharString_startsWithCStringSensitive(&text, "Windows", 0));
+	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+		Test_assert(t, "linux", CharString_startsWithCStringSensitive(&text, "Linux ", 0));
+	#endif
+
+	CharString_free(&text, t->alloc);
+}
+
+//What Platform_create protects, nothing writes afterwards: a write faults with the guard allocator, a read doesn't.
+
+static void Test_platformProtect(Test *t) {
+
+	Test_setModule(t, "Platform/Protect");
+
+	const Bool guarded = GuardAlloc_enabled();
+	Platform *platform = Platform_instance;
+
+	const CharString *dirs[2] = { &platform->workDirectory, &platform->appDirectory };
+
+	for(U8 i = 0; i < 2; ++i) {
+		Test_assert(t, "directoryNotEmpty", CharString_length(*dirs[i]) > 0);
+		Test_assert(t, "directoryReads", !Test_readFaults(dirs[i]->ptr));
+		Test_assert(t, "directoryWrite", Test_writeFaults(dirs[i]->ptrNonConst) == guarded);
+	}
+
+	Test_assert(t, "defaultDirReads", !Test_readFaults(platform->defaultDir.ptr));
+
+	const CharString second = CharString_createRefCStrConst("second");
+
+	Test_assert(t, "argsKept", platform->args.length == 2 && CharString_equalsStringSensitive(&platform->args.ptr[1], &second));
+
+	Test_assert(t, "argsReads", !Test_readFaults(platform->args.ptr));
+	Test_assert(t, "argsWrite", Test_writeFaults(platform->args.ptrNonConst) == guarded);
+
+	const ListU32 cpus[2] = { platform->cpuInfo.performance.cpus, platform->cpuInfo.efficiency.cpus };
+
+	for(U8 i = 0; i < 2; ++i)
+		if(cpus[i].length) {
+			Test_assert(t, "cpusRead", !Test_readFaults(cpus[i].ptr));
+			Test_assert(t, "cpusWrite", Test_writeFaults(cpus[i].ptrNonConst) == guarded);
+		}
+}
+
 static void Test_allocatorAlignment(Test *t) {
 
 	Test_setModule(t, "Platform/Allocator");
@@ -1907,8 +1976,6 @@ static void Test_deferInterrupts(Test *t) {
 
 //AES-GCM's known answer test runs at Platform_create with PrepareAES, and otherwise at the first AES use.
 //The entry point creates the platform both ways and passes the state each left.
-//Every CPU the suite runs on is one OxC3 supports, so the test has to pass there.
-//A kernel or an emulator that breaks a vector fails the first assertion rather than encrypting wrongly in a later test.
 
 static void Test_platformAesSelfTest(Test *t, EBufferAesState atPreparedCreate, EBufferAesState atCreate) {
 
@@ -1917,18 +1984,19 @@ static void Test_platformAesSelfTest(Test *t, EBufferAesState atPreparedCreate, 
 	Test_assert(t, "passed at a prepared create", atPreparedCreate == EBufferAesState_Passed);
 	Test_assert(t, "untested after a plain create", atCreate == EBufferAesState_Untested);
 
-	//Buffer_aesExpertCreate as the first use, so the test reaches it through an entry point's own check
+	//Buffer_aesExpertCreateKey as the first use, so the test reaches it through an entry point's own check
 
 	Buffer_aesResetState();
 
-	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
+	AESKeyContext keyCtx = (AESKeyContext) { 0 };
 	U8 blockSizeMax = 0, use256Or512 = 0;
 
-	Test_assert(t, "first use succeeds", Buffer_aesExpertCreate(
-		I32x4_zero(), EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
-		&blockSizeMax, &use256Or512, &ctx, &t->err
+	Test_assert(t, "first use succeeds", Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
+		&blockSizeMax, &use256Or512, &keyCtx, &t->err
 	));
 
+	Buffer_aesExpertFreeKey(&keyCtx);
 	Test_assert(t, "passed at first use", Buffer_aesState() == EBufferAesState_Passed);
 
 	//The override replaces an untested state instead of the test running
@@ -1963,8 +2031,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Error err = Error_none();
 
-	//Created with PrepareAES and then without, for Test_platformAesSelfTest to see when each ran the known answer test.
-	//Untested before each, since another suite in this process may have used AES already.
+	//Created with PrepareAES and then without, from an untested state each since another suite may have used AES.
 
 	Buffer_aesResetState();
 
@@ -1980,7 +2047,11 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Platform_cleanup();
 	Buffer_aesResetState();
 
-	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &err)) {
+	//Arguments of its own, since the harness may pass none and Test_platformProtect needs a list to look at
+
+	static const C8 *protectArgv[] = { "platforms_interface", "first", "second" };
+
+	if (!Platform_create(3, protectArgv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &err)) {
 		Test_printPlatformCreateFail(&err);
 		Platform_return(1);
 	}
@@ -2019,6 +2090,8 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_resolution(&t);
 	Test_windowNullguards(&t);
 	Test_platformMemory(&t);
+	Test_platformOSVersion(&t);
+	Test_platformProtect(&t);
 	Test_allocatorAlignment(&t);
 	Test_allocatorTracking(&t);
 	Test_platformEnv(&t);

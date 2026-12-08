@@ -23,12 +23,13 @@
 #pragma once
 #include "types/mesh/test/mesh_test.h"
 
-//What mesh owns and no reader does: the window a file is pulled through, the sink records leave by, and the
-// quantization that runs after the bounds are complete.
+//What mesh owns and no reader does: the window a file is pulled through, the sink records leave by, the
+// quantization that runs after the bounds are complete, and the face normal both readers and derivation take.
 
 void Test_meshSourceWindow(Test *t);
 void Test_meshSink(Test *t);
 void Test_meshPositions(Test *t);
+void Test_meshFaceNormal(Test *t);
 
 //The attribute codec: one round trip per primitive at every width, since that is what it is written over.
 

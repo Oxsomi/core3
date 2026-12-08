@@ -39,6 +39,7 @@
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
 	#include "types/container/list_basic_types.h"
+	#include "types/math/mat.h"
 	#include "types/test/test.h"
 	#include "formats/oiSH/sh_file.h"
 	#include "formats/oiSH/sh_registers.h"
@@ -104,7 +105,7 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	gfx::DeviceTexture texture;
 	gfx::Sampler sampler;
 	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -192,12 +193,6 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -220,7 +215,7 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -235,9 +230,8 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 
 // -- 47. Bindful constant buffer: the CBV descriptor path, executed --------------
 
-//The only executor of the constant buffer descriptor write (D3D12's CreateConstantBufferView call site is
-// dead code without it). The buffer is exactly 256 bytes with EDeviceBufferUsage_Uniform, since a CBV's
-// length must be 256-byte aligned and equal the size reflection reported.
+//The shader declares 16 bytes and the buffer is 256, since a CBV's range is 256 byte aligned and only has to cover the
+// size reflection reported.
 
 extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
@@ -264,7 +258,7 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer consts, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -280,7 +274,7 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 		return;
 
 	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1,
-		.maxConstantBuffers = 1, .maxDescriptorTables = 1
+		.maxConstantBuffers = 2, .maxDescriptorTables = 2
 	};
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful CBV heap", heap, e_rr)))
@@ -315,6 +309,33 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "setConsts", table.setByName("consts", constsDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
+	//A range smaller than the declared constant buffer size is refused
+
+	{
+		c::DescriptorBinding big{};
+		big.registerType = c::EGfxRegisterType_ConstantBuffer;
+		big.count = 1;
+		big.visibility = 1 << c::EGfxPipelineStage_Compute;
+		big.constantBufferSize = 272;
+
+		const c::CharString bigName = c::CharString_createRefCStrConst("big");
+
+		c::DescriptorLayoutInfo bigInfo{};
+		(void) c::ListDescriptorBinding_createRefConst(&big, 1, &bigInfo.bindings, nullptr);
+		(void) c::ListCharString_createRefConst(&bigName, 1, &bigInfo.bindingNames, nullptr);
+
+		gfx::DescriptorLayout bigLayout;
+		gfx::DescriptorTable bigTable;
+
+		if (
+			Test_assert(t, "bigLayoutCreate", dev.createDescriptorLayout(bigInfo, "Bindful CBV big layout", bigLayout, e_rr)) &&
+			Test_assert(t, "bigTableCreate", heap.createTable(
+				bigLayout, "Bindful CBV big table", bigTable, c::EDescriptorTableFlags_None, e_rr
+			))
+		)
+			Test_assert(t, "rangeSmallerThanDeclared", !bigTable.setByName("big", constsDesc, 0, false, nullptr));
+	}
+
 	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
@@ -329,12 +350,6 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
-
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -358,7 +373,7 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -401,7 +416,7 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -453,12 +468,6 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	//No initializing clear on purpose: the first use is the UAV write, which relies on the backend flagging
@@ -485,7 +494,7 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 
 		c::TestShaderPixels pixels {};
 
-		if (gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)) {
+		if (gfxtest::pullPixels(t, dev, target.handle(), pixels)) {
 
 			c::Bool allMatch = true;
 
@@ -528,7 +537,7 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer inputs[4], output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -601,12 +610,6 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transitions[5] = {
 		{ .resource = inputs[0].handle(), .stage = c::EPipelineStage_Compute },
 		{ .resource = inputs[1].handle(), .stage = c::EPipelineStage_Compute },
@@ -630,7 +633,7 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -673,7 +676,7 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer src, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -739,12 +742,6 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -767,7 +764,7 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -820,9 +817,30 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer shared;
 	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
+
+	//Detecting from the pixel entry alone gives the pixel stage only, even though the vertex entry comes first.
+
+	Test_assert(t, "pixelNotFirstEntry", (c::U16) pixelId != 0);
+
+	{
+		gfxtest::OwnedLayoutInfo pixelOnly(dev.alloc());
+
+		if (Test_assert(t, "detectPixelOnly", dev.detectLayoutFromEntries(
+			file.list, &pixelId, 1, pixelOnly.list, c::EDescriptorLayoutFlags_None,
+			(c::EDetectDescriptorLayoutFlags) 0, e_rr
+		))) {
+
+			c::Bool pixelOnlyVisibility = pixelOnly.list.bindings.length != 0;
+
+			for(c::U64 i = 0; i < pixelOnly.list.bindings.length; ++i)
+				pixelOnlyVisibility &= pixelOnly.list.bindings.ptr[i].visibility == 1u << c::EGfxPipelineStage_Pixel;
+
+			Test_assert(t, "pixelOnlyVisibility", pixelOnlyVisibility);
+		}
+	}
 
 	//Detecting from both entries at once is what unions the visibility of the register they share
 
@@ -914,12 +932,6 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -952,7 +964,7 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 }
 
 // -- 57. Comparison sampler against a depth texture -----------------------------
@@ -998,7 +1010,7 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	gfx::RenderTexture colorTarget;
 	gfx::Sampler sampler;
 	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1082,12 +1094,6 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	//A render pass that draws nothing, purely so the depth clear fills the buffer with a known value
@@ -1135,7 +1141,7 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -1186,7 +1192,7 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer input, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1269,12 +1275,6 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -1297,7 +1297,7 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const TestBindfulElem *values = (const TestBindfulElem*) output.data()->cpuData.ptr;
 
@@ -1312,6 +1312,206 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 
 			Test_assert(t, "structuredResults", allMatch);
 		}
+}
+
+// -- 58b. A C matrix through each way a shader reads memory --------------------
+
+//The shader compiler is row major everywhere, so a F32x4x4 copied as is into any of them is the same matrix in HLSL.
+//Each is applied as mul(v, M) and has to equal F32x4x4_transformPoint exactly: the matrix is neither symmetric nor
+// orthogonal, so a transposed one lands on other values.
+//The structured buffer holds the transposed matrix in element 0, so a wrong stride or element index shows too.
+
+typedef struct TestMatUploadElement {
+	c::F32 tag[4];
+	c::F32x4x4 transform;
+} TestMatUploadElement;
+
+//256 bytes, since a constant buffer's descriptor range is a multiple of that
+
+typedef struct TestMatUploadConstants {
+	c::F32x4x4 transform;
+	c::F32x4 probe;
+	c::U8 padding[256 - sizeof(c::F32x4x4) - sizeof(c::F32x4)];
+} TestMatUploadConstants;
+
+extern "C" void Test_graphicsBindfulMatUpload(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	c::Test_setModule(t, "Bindful/matUpload");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+	c::Error *e_rr = &t->err;
+
+	gfxtest::OwnedSHFile file(dev.alloc());
+
+	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mat_upload.oiSH", file.list)) {
+		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping matrix upload tests");
+		return;
+	}
+
+	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+
+	if(entryId == c::U32_MAX)
+		return;
+
+	gfx::DescriptorHeap heap;
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorTable table;
+	gfx::PipelineLayout pipelineLayout;
+	gfx::Pipeline pipeline;
+	gfx::DeviceBuffer constants, structured, raw, output;
+	gfx::CommandList commandList;
+
+	gfxtest::TableGuard tableGuard{ { &table } };
+
+	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+
+	if(!Test_assert(t, "detectLayout", dev.detectLayout(
+		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
+		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Matrix upload layout", layout, e_rr)))
+		return;
+
+	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 3, .maxConstantBuffers = 1, .maxDescriptorTables = 1 };
+
+	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Matrix upload heap", heap, e_rr)))
+		return;
+
+	if(!Test_assert(t, "tableCreate", heap.createTable(
+		layout, "Matrix upload table", table, c::EDescriptorTableFlags_None, e_rr
+	)))
+		return;
+
+	c::F32x4x4 m = c::F32x4x4_zero();
+	c::F32x4x4_setRow(&m, 0, c::F32x4_create4(1, 2, 3, 0.5f));
+	c::F32x4x4_setRow(&m, 1, c::F32x4_create4(-4, 5, 0.25f, 6));
+	c::F32x4x4_setRow(&m, 2, c::F32x4_create4(7, -8, 9, 1.5f));
+	c::F32x4x4_setRow(&m, 3, c::F32x4_create4(10, 11, -12, 2));
+
+	const c::F32x4 probe = c::F32x4_create4(1, -2, 3, 1);
+
+	TestMatUploadConstants constantsData = { .transform = m, .probe = probe, .padding = {} };
+
+	TestMatUploadElement elements[2] = {};
+	elements[0].transform = c::F32x4x4_transpose(m);
+	elements[1].transform = m;
+
+	c::Buffer constantsRef = c::Buffer_createRefConst(&constantsData, sizeof(constantsData));
+	c::Buffer structuredRef = c::Buffer_createRefConst(elements, sizeof(elements));
+	c::Buffer rawRef = c::Buffer_createRefConst(&m, sizeof(m));
+
+	if (
+		!Test_assert(t, "constantsCreate", dev.createBufferData(
+			c::EDeviceBufferUsage_Uniform, c::EGraphicsResourceFlag_None,
+			"Matrix upload constants", &constantsRef, constants, nullptr, e_rr
+		)) ||
+		!Test_assert(t, "structuredCreate", dev.createBufferData(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+			"Matrix upload structured", &structuredRef, structured, nullptr, e_rr
+		)) ||
+		!Test_assert(t, "rawCreate", dev.createBufferData(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+			"Matrix upload raw", &rawRef, raw, nullptr, e_rr
+		)) ||
+		!Test_assert(t, "outputCreate", dev.createBuffer(
+			c::EDeviceBufferUsage_None,
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
+			"Matrix upload output", 3 * 16, output, nullptr, e_rr
+		))
+	)
+		return;
+
+	Test_assert(t, "setConstants", table.setByName(
+		"matUploadConstants", c::Descriptor_buffer(constants.handle(), 0, 0, NULL, 0), 0, false, e_rr
+	));
+
+	Test_assert(t, "setStructured", table.setByName(
+		"matUploadStructured", c::Descriptor_buffer(structured.handle(), 0, 0, NULL, 0), 0, false, e_rr
+	));
+
+	Test_assert(t, "setRaw", table.setByName(
+		"matUploadRaw", c::Descriptor_buffer(raw.handle(), 0, 0, NULL, 0), 0, false, e_rr
+	));
+
+	Test_assert(t, "setOutput", table.setByName(
+		"matUploadOutput", c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0), 0, false, e_rr
+	));
+
+	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+
+	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
+		pipelineLayoutInfo, "Matrix upload pipeline layout", pipelineLayout, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
+		file.list, "main", "Matrix upload pipeline", pipeline, {}, &pipelineLayout, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+		return;
+
+	Test_assert(t, "begin", commandList.begin(true, e_rr));
+
+	{
+		gfx::CommandScope scope = commandList.scope(
+			{
+				{ .resource = constants.handle(), .stage = c::EPipelineStage_Compute },
+				{ .resource = structured.handle(), .stage = c::EPipelineStage_Compute },
+				{ .resource = raw.handle(), .stage = c::EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+			},
+			1, {}, e_rr
+		);
+
+		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
+		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "dispatch", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "scopeEnd", scope.end(e_rr));
+	}
+
+	Test_assert(t, "end", commandList.end(e_rr));
+
+	if(!gfxtest::submitAndWait(t, dev, commandList) || !gfxtest::pullBuffer(t, dev, output))
+		return;
+
+	c::F32 expected[4];
+	c::F32x4_store4(expected, c::F32x4x4_transformPoint(m, probe));
+
+	c::F32 transposed[4];
+	c::F32x4_store4(transposed, c::F32x4x4_transformPoint(c::F32x4x4_transpose(m), probe));
+
+	c::Bool distinct = false;
+
+	for(c::U32 i = 0; i < 4; ++i)
+		distinct |= expected[i] != transposed[i];
+
+	Test_assert(t, "matUploadDistinguishesTranspose", distinct);
+
+	const c::F32 *got = (const c::F32*) output.data()->cpuData.ptr;
+	const char *const names[3] = { "matUploadCbuffer", "matUploadStructured", "matUploadByteAddress" };
+
+	for (c::U32 i = 0; i < 3; ++i) {
+
+		const c::Bool equal =
+			got[i * 4] == expected[0] && got[i * 4 + 1] == expected[1] &&
+			got[i * 4 + 2] == expected[2] && got[i * 4 + 3] == expected[3];
+
+		if(!equal)
+			Log::debugLn(
+				*dev.alloc(), "-- matUpload %s: expected %g %g %g %g, got %g %g %g %g",
+				names[i],
+				(double) expected[0], (double) expected[1], (double) expected[2], (double) expected[3],
+				(double) got[i * 4], (double) got[i * 4 + 1], (double) got[i * 4 + 2], (double) got[i * 4 + 3]
+			);
+
+		Test_assert(t, names[i], equal);
+	}
 }
 
 // -- 59. Append buffer with a counter resource ----------------------------------
@@ -1348,7 +1548,7 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer appended, counter;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1417,12 +1617,6 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -1445,7 +1639,7 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, counter)) {
+		if (gfxtest::pullBuffer(t, dev, counter)) {
 
 			//One in every four threads appended, so the counter is exactly a quarter of the 64 threads
 
@@ -1492,7 +1686,7 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1549,12 +1743,6 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
@@ -1573,7 +1761,7 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			//64 threads each add one, and a lost update lands short: the sum is exact at either width
 
@@ -1643,7 +1831,7 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	gfx::DeviceTexture texture;
 	gfx::Sampler sampler;
 	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1846,14 +2034,8 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -1877,7 +2059,7 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 

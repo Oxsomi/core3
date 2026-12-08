@@ -26,6 +26,8 @@
 void Test_string(Test *test);
 void Test_stringOps(Test *test);   //CharString beyond number conversion
 void Test_containerBuffer(Test *test);
+void Test_bufferProtect(Test *test);
+void Test_refPtr(Test *test);       //RefPtr_dec with a type the free releases
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative
 void Test_list(Test *test);
 void Test_hashIndex(Test *test);

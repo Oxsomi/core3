@@ -150,6 +150,9 @@ Preprocessor blocks indent what they hold: every line inside an `#if`, `#ifdef` 
 `#else` or `#elif` and including the directives nested in it, is deeper than the block's directive. A guard without
 `#else` or `#elif` that runs to the end of the file leaves the file flush, since it is the file's own condition.
 
+A label sits one indent left of the code it labels, so a `clean:` inside a preprocessor block can sit at the block's
+directive.
+
 Using tabs instead of space; spaces are only for formatting if the alignment is slighly off (a few characters). Line width is 4 by default, but could be configured manually.
 
 Using LF instead of CRLF.
@@ -277,9 +280,20 @@ preprocessor directives, including continued macros, and leave ambiguous syntax 
 groups or add padding inside braces. The accepted and rejected examples in `src/tools/test_check_style.py` run with the
 style build target and as `OxC3_style_test` in CTest.
 
+Python files (`*.py`) get two rules of their own. A comment takes a space after its `#`, except the shebang and an empty
+`#` (rule 31). In a body of four or more statements, a block, a comment paragraph and a statement after a block have a blank
+line above them (rule 32), and a body of three or fewer statements stays compact. `check_style.py --fix-python` makes both
+changes in place and changes nothing else.
+
 A Markdown code block tagged `c`, `h`, `c++`, `cpp`, `hpp`, `hlsl` or `hlsli` is held to the rules of that language, less
 the ones that need a whole file (the license, the path comment, `#pragma once`, includes, banned symbols and the file's
 ending). `check_style.py --fix-indentation` rewrites the indentation of those blocks as it does in sources.
+
+Outside the default run, `check_style.py --include-order` holds the includes before a file's first code to an order: local
+first, then highest layer first by the module graph the headers' own includes make, then by path, with the system includes
+after all of them in C and before all of them in C++. Blocks a blank line parts stay whole, nothing moves across a comment
+or preprocessor line, a trailing comment pins an include and a namespace block keeps its order. `--fix-include-order`
+rewrites the files into that order.
 
 ## Defines & Macros
 

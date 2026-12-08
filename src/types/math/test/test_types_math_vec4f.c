@@ -158,6 +158,7 @@ void Test_vec4f(Test *test) {
 	Test_assert(test, "F32x4_min",        !F32x4_neqExact4(F32x4_min(a, F32x4_zero()),  F32x4_create4(-2, 0, 0, 0)));
 	Test_assert(test, "F32x4_max",        !F32x4_neqExact4(F32x4_max(a, F32x4_one()),   F32x4_create4(1, 1, 2, 10)));
 	Test_assert(test, "F32x4_saturate",   !F32x4_neqExact4(F32x4_saturate(a),            F32x4_create4(0, 0.5f, 1, 1)));
+
 	//ZERO has no sign, which is what the scalar says, and the pair below is what keeps the two agreeing.
 
 	Test_assert(test, "F32x4_sign",       !F32x4_neqExact4(F32x4_sign(F32x4_create4(-3, 4, 0, 1)), F32x4_create4(-1, 1, 0, 1)));
@@ -183,6 +184,12 @@ void Test_vec4f(Test *test) {
 	Test_assert(test, "F32x4_floor",      !F32x4_neqExact4(F32x4_floor(v4), F32x4_create4(1, -2, 2, -3)));
 	Test_assert(test, "F32x4_ceil",       !F32x4_neqExact4(F32x4_ceil(v4),  F32x4_create4(2, -1, 3, -2)));
 	Test_assert(test, "F32x4_round",      !F32x4_neqExact4(F32x4_round(v4), F32x4_create4(1, -2, 2, -2)));
+
+	const F32x4 roundedZeros = F32x4_round(F32x4_create4(-0.4f, -0.5f, 0.4f, -0.f));
+	Test_assert(test, "F32x4_round keeps the sign of a zero",
+		U32_fromF32Bits(F32x4_x(roundedZeros)) == 0x80000000 && U32_fromF32Bits(F32x4_y(roundedZeros)) == 0x80000000 &&
+		U32_fromF32Bits(F32x4_z(roundedZeros)) == 0 && U32_fromF32Bits(F32x4_w(roundedZeros)) == 0x80000000
+	);
 
 	//exp/log
 
@@ -305,10 +312,37 @@ void Test_vec4f(Test *test) {
 	Test_assert(test, "min selects second on unordered", F32x4_x(F32x4_min(F32x4_xxxx4(quietNaN), F32x4_one())) == 1);
 	Test_assert(test, "max selects second on unordered", F32_isNaN(F32x4_x(F32x4_max(F32x4_one(), F32x4_xxxx4(quietNaN)))));
 
+	const F32x4 clampedSpecial = F32x4_clamp(
+		F32x4_create4(quietNaN, -inf, inf, -0.f), F32x4_create4(-2, -1, -1, 0), F32x4_one()
+	);
+
+	Test_assert(test, "clamp takes a NaN lane to the lower bound", F32x4_eqExact4(clampedSpecial, F32x4_create4(-2, -1, 1, 0)));
+	Test_assert(test, "clamp canonicalizes zero", U32_fromF32Bits(F32x4_w(clampedSpecial)) == 0);
+
 	const F32 fused = F32x4_x(F32x4_fma(
 		F32x4_xxxx4(1.00000011920928955078125f), F32x4_xxxx4(0.99999988079071044921875f), F32x4_xxxx4(-1)
 	));
 
 	Test_assert(test, "fma rounds once", fused == -1.42108547152020037174224853515625e-14f);
 
+	//The value rounds once to nearest even: 2^31 + 128 and 2^24 + 1 are ties that go down, 2^31 + 385 goes up.
+
+	const F32x4 unsignedLanes = F32x4_fromI32x4Unsigned(
+		I32x4_create4(-1, (I32) 0x80000080u, 0x01000001, (I32) 0x80000181u)
+	);
+
+	Test_assert(test, "unsigned conversion rounds to even", I32x4_eq4(
+		I32x4_bitsF32x4(unsignedLanes), I32x4_create4(0x4F800000, 0x4F000000, 0x4B800000, 0x4F000002)
+	));
+
+	U32 lcg = 1;
+	Bool unsignedMatches = true;
+
+	for(U32 i = 0; i < 4096; ++i) {
+		lcg = lcg * 1664525 + 1013904223;
+		const F32 converted = F32x4_x(F32x4_fromI32x4Unsigned(I32x4_xxxx4((I32) lcg)));
+		unsignedMatches &= U32_fromF32Bits(converted) == U32_fromF32Bits((F32) lcg);
+	}
+
+	Test_assert(test, "unsigned conversion matches the scalar one", unsignedMatches);
 }

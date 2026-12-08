@@ -135,8 +135,10 @@ class openal_soft(ConanFile):
 			# Copy per-config subdirs; only the config we built will be populated
 			for config in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
 				src = os.path.join(self.build_folder, config)
+
 				if not os.path.isdir(src):
 					continue
+
 				copy(self, "*.lib", src, lib_dst)
 				copy(self, "*.pdb", src, lib_dst)
 				copy(self, "*.exp", src, lib_dst)

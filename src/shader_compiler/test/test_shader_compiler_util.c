@@ -32,6 +32,12 @@
 #include "types/container/ref_ptr.h"
 #include "types/container/log.h"
 #include "types/base/time.h"
+#include "types/base/string_read_helper.h"
+
+const FeatureBackend backends[2] = {
+	{ EGfxBinaryType_SPIRV, "spirv" },
+	{ EGfxBinaryType_DXIL,  "dxil"  }
+};
 
 Bool compileInlineShaders(
 	const Allocator *alloc,
@@ -275,4 +281,93 @@ Bool spirvVersionsFit(const Allocator *alloc, const SHFile *file, const C8 *labe
 	}
 
 	return fits;
+}
+
+//Whether the entry point named entry carries an OpExecutionModeId of mode in SPIRV disassembly.
+//The disassembly names entries by id (OpEntryPoint GLCompute %1 "mainTrace"), so the id is read from that line first.
+
+Bool Test_spirvEntryHasMode(const CharString *disasm, const C8 *entry, const C8 *mode, const Allocator *alloc) {
+
+	CharString quoted = CharString_createNull(), needle = CharString_createNull();
+	Bool found = false;
+
+	if (!CharString_format(alloc, &quoted, NULL, "\"%s\"", entry))
+		goto clean;
+
+	const U64 at = CharString_findFirstStringSensitive(disasm, &quoted, 0, 0);
+
+	if (at == U64_MAX)
+		goto clean;
+
+	const U64 lineEnd = CharString_findLastSensitive(disasm, '\n', 0, at);
+	const U64 lineStart = lineEnd == U64_MAX ? 0 : lineEnd + 1;
+	const U64 id = CharString_findFirstSensitive(disasm, '%', lineStart, at - lineStart);
+
+	if (id == U64_MAX)
+		goto clean;
+
+	const U64 idEnd = CharString_findFirstSensitive(disasm, ' ', id, at - id);
+
+	if (idEnd == U64_MAX)
+		goto clean;
+
+	if (!CharString_format(
+		alloc, &needle, NULL, "OpExecutionModeId %.*s %s", (int) (idEnd - id), disasm->ptr + id, mode
+	))
+		goto clean;
+
+	found = CharString_containsStringSensitive(disasm, &needle, 0, 0);
+
+clean:
+	CharString_free(&quoted, alloc);
+	CharString_free(&needle, alloc);
+	return found;
+}
+
+//Whether disasm holds number between prefix and suffix, and, with an empty suffix, no digit after it, so 7 doesn't
+//match 70000.
+
+Bool Test_disasmHasNumber(
+	const CharString *disasm, const C8 *prefix, I64 number, const C8 *suffix, const Allocator *alloc
+) {
+
+	CharString needle = CharString_createNull();
+	Bool found = false;
+
+	if (!CharString_format(alloc, &needle, NULL, "%s%" PRIi64 "%s", prefix, number, suffix))
+		return false;
+
+	for (U64 at = 0; !found; ++at) {
+
+		at = CharString_findFirstStringSensitive(disasm, &needle, at, 0);
+
+		if (at == U64_MAX)
+			break;
+
+		const U64 end = at + CharString_length(needle);
+		found = *suffix || end >= CharString_length(*disasm) || !C8_isDec(disasm->ptr[end]);
+	}
+
+	CharString_free(&needle, alloc);
+	return found;
+}
+
+//Whether disasm holds token with neither a digit nor a decimal point after it, so 1.5 doesn't match 1.55.
+
+Bool Test_disasmHasToken(const CharString *disasm, const C8 *token) {
+
+	const CharString needle = CharString_createRefCStrConst(token);
+
+	for (U64 at = 0; ; ++at) {
+
+		at = CharString_findFirstStringSensitive(disasm, &needle, at, 0);
+
+		if (at == U64_MAX)
+			return false;
+
+		const U64 end = at + CharString_length(needle);
+
+		if (end >= CharString_length(*disasm) || (!C8_isDec(disasm->ptr[end]) && disasm->ptr[end] != '.'))
+			return true;
+	}
 }

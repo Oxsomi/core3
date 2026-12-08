@@ -146,25 +146,10 @@ static inline I32x4 I32x4_andnot(I32x4 a, I32x4 b) { return _mm_andnot_si128(a, 
 static inline I32x4 I32x4_xor(I32x4 a, I32x4 b) { return _mm_xor_si128(a, b); }
 static inline I32x4 I32x4_not(I32x4 a) { return _mm_xor_si128(a, I32x4_xxxx4((I32) U32_MAX)); }
 	
-static inline I32x4 I32x4_lshElements(I32x4 a, U8 elementCount) {
-	switch (elementCount) {
-		case 0:        return a;
-		case 1:        return _mm_slli_si128(a,  4);
-		case 2:        return _mm_slli_si128(a,  8);
-		case 3:        return _mm_slli_si128(a, 12);
-		default:       return I32x4_zero();
-	}
-}
-
-static inline I32x4 I32x4_rshElements(I32x4 a, U8 elementCount) {
-	switch (elementCount) {
-		case 0:        return a;
-		case 1:        return _mm_srli_si128(a,  4);
-		case 2:        return _mm_srli_si128(a,  8);
-		case 3:        return _mm_srli_si128(a, 12);
-		default:       return I32x4_zero();
-	}
-}
+#define I32x4_lshElementsConst(a, n) _mm_slli_si128((a), (n) * 4)
+#define I32x4_rshElementsConst(a, n) _mm_srli_si128((a), (n) * 4)
+#define I32x4_lsh32Const(a, n) _mm_slli_epi32((a), (n))
+#define I32x4_rsh32Const(a, n) _mm_srli_epi32((a), (n))
 
 I32x4 I32x4_lsh32(I32x4 a, U8 bits);
 I32x4 I32x4_rsh32(I32x4 a, U8 bits);
@@ -218,5 +203,14 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 		4, 5, 6, 7,
 		8, 9, 10, 11,
 		12, 13, 14, 15
+	));
+}
+
+static inline I32x4 I32x4_swapEndianness32(I32x4 v) {
+	return _mm_shuffle_epi8(v, _mm_set_epi8(
+		12, 13, 14, 15,
+		8, 9, 10, 11,
+		4, 5, 6, 7,
+		0, 1, 2, 3
 	));
 }

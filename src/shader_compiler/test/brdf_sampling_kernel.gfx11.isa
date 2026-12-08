@@ -1,0 +1,257 @@
+; gfx1100  SGPRs 26  VGPRs 39  code 1608 B  instrs 255  scratch 0  lds 0
+_amdgpu_cs_main:
+	s_getpc_b64 s[2:3]                                         // 000000000000
+	s_mov_b32 s0, s1                                           // 000000000004
+	s_mov_b32 s1, s3                                           // 000000000008
+	s_mov_b32 s2, 0xbe800000                                   // 00000000000C
+	s_clause 0x1                                               // 000000000014
+	s_load_b256 s[12:19], s[0:1], 0x0                          // 000000000018
+	s_load_b256 s[4:11], s[0:1], 0x20                          // 000000000020
+	s_waitcnt lgkmcnt(0)                                       // 000000000028
+	s_clause 0x2                                               // 00000000002C
+	s_buffer_load_b64 s[0:1], s[16:19], 0x10                   // 000000000030
+	s_buffer_load_b32 s3, s[16:19], 0x18                       // 000000000038
+	s_buffer_load_b128 s[20:23], s[16:19], 0x0                 // 000000000040
+	s_waitcnt lgkmcnt(0)                                       // 000000000048
+	v_cmp_lt_f32_e64 s16, s22, 0                               // 00000000004C
+	v_rndne_f32_e32 v9, s20                                    // 000000000054
+	v_mul_f32_e64 v17, s20, s20                                // 000000000058
+	v_add_f32_e64 v3, s21, -1.0                                // 000000000060
+	v_add_f32_e64 v4, s21, 1.0                                 // 000000000068
+	v_cndmask_b32_e64 v2, 1.0, -1.0, s16                       // 000000000070
+	s_xor_b32 s16, s21, 0x80000000                             // 000000000078
+	v_mul_f32_e64 v18, s21, s21                                // 000000000080
+	v_mul_f32_e64 v22, s22, s22                                // 000000000088
+	v_mul_f32_e64 v23, s23, s23                                // 000000000090
+	v_add_f32_e64 v12, s22, -1.0                               // 000000000098
+	v_add_f32_e64 v14, s23, -1.0                               // 0000000000A0
+	v_add_f32_e64 v24, s22, 1.0                                // 0000000000A8
+	v_add_f32_e64 v25, s23, 1.0                                // 0000000000B0
+	v_dual_mov_b32 v10, s16 :: v_dual_sub_f32 v9, s20, v9      // 0000000000B8
+	v_dual_mov_b32 v16, 0xc0490fdb :: v_dual_add_f32 v29, s22, v2// 0000000000C0
+	v_add_f32_e64 v11, s20, -1.0                               // 0000000000CC
+	v_add_f32_e64 v15, s20, 1.0                                // 0000000000D4
+	v_fma_f32 v26, v3, v4, v17                                 // 0000000000DC
+	v_rcp_f32_e32 v27, v18                                     // 0000000000E4
+	v_fma_f32 v3, v3, v4, v18                                  // 0000000000E8
+	v_fma_f32 v4, v12, v24, v22                                // 0000000000F0
+	v_fma_f32 v12, v14, v25, v23                               // 0000000000F8
+	v_med3_f32 v25, v9, s2, 0x3e800000 mul:2                   // 000000000100
+	v_sub_f32_e64 v32, 0x3e800000, |v9|                        // 00000000010C
+	v_fmamk_f32 v0, s21, 0x40c90fdb, v16                       // 000000000118
+	v_rcp_f32_e32 v13, s21                                     // 000000000120
+	v_fma_f32 v11, v11, v15, v17                               // 000000000124
+	v_rcp_f32_e32 v15, v22                                     // 00000000012C
+	v_rcp_f32_e32 v24, v23                                     // 000000000130
+	v_dual_sub_f32 v25, v25, v9 :: v_dual_mul_f32 v34, v32, v32// 000000000134
+	v_dual_mul_f32 v9, v26, v27 :: v_dual_mul_f32 v28, 0.15915494, v0// 00000000013C
+	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)// 000000000144
+	v_dual_mul_f32 v27, v3, v27 :: v_dual_mul_f32 v26, v25, v25// 000000000148
+	v_mul_f32_e32 v3, 0x421e2596, v34                          // 000000000150
+	v_sqrt_f32_e32 v20, s20                                    // 000000000158
+	v_rcp_f32_e32 v14, v17                                     // 00000000015C
+	v_rcp_f32_e32 v29, v29                                     // 000000000160
+	v_sub_f32_e32 v33, 0x80000000, v13                         // 000000000164
+	v_cos_f32_e32 v31, v28                                     // 00000000016C
+	v_dual_mul_f32 v35, v4, v15 :: v_dual_mul_f32 v4, 0x421e2596, v26// 000000000170
+	v_mul_f32_e32 v24, v12, v24                                // 00000000017C
+	v_dual_max_f32 v36, 0, v9 :: v_dual_add_f32 v9, 0xc299197d, v3// 000000000180
+	v_sin_f32_e32 v28, v28                                     // 00000000018C
+	s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(TRANS32_DEP_2)// 000000000190
+	v_add_f32_e32 v4, 0xc299197d, v4                           // 000000000194
+	v_mul_f32_e64 v8, s21, s20                                 // 00000000019C
+	v_dual_mul_f32 v30, v2, v17 :: v_dual_mul_f32 v11, v11, v14// 0000000001A4
+	v_dual_mul_f32 v9, v34, v9 :: v_dual_mul_f32 v14, v31, v20 // 0000000001AC
+	s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)// 0000000001B4
+	v_dual_sub_f32 v3, 0x80000000, v29 :: v_dual_mul_f32 v4, v26, v4// 0000000001B8
+	v_mul_f32_e64 v8, v8, -v29                                 // 0000000001C4
+	s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(TRANS32_DEP_1)// 0000000001CC
+	v_add_f32_e32 v37, 0x42a333b6, v9                          // 0000000001D0
+	v_dual_mul_f32 v15, v28, v20 :: v_dual_max_f32 v28, 0, v11 // 0000000001D8
+	v_sqrt_f32_e32 v12, v36                                    // 0000000001E0
+	v_fma_f32 v11, v30, v3, 1.0                                // 0000000001E4
+	s_delay_alu instid0(VALU_DEP_3)                            // 0000000001EC
+	v_dual_add_f32 v30, 0x42a333b6, v4 :: v_dual_mul_f32 v37, v34, v37// 0000000001F0
+	v_sub_f32_e64 v5, 1.0, s20                                 // 0000000001FC
+	v_sin_f32_e32 v6, s20                                      // 000000000204
+	v_cos_f32_e32 v7, s20                                      // 000000000208
+	v_max_f32_e64 v19, 0x1e3ce508, s20                         // 00000000020C
+	v_fma_f32 v9, v3, v18, v2                                  // 000000000218
+	v_dual_mul_f32 v4, v8, v2 :: v_dual_add_f32 v37, 0xc2255dda, v37// 000000000220
+	v_sqrt_f32_e32 v0, v5                                      // 00000000022C
+	v_mul_f32_e64 v5, v2, -s20                                 // 000000000230
+	v_add_f32_e64 v21, s20, s20                                // 000000000238
+	v_cmp_lt_f32_e32 vcc_lo, 0, v36                            // 000000000240
+	v_fma_f32 v38, s21, v19, v12                               // 000000000244
+	s_clause 0x1                                               // 00000000024C
+	buffer_store_b128 v[8:11], off, s[12:15], 0 offset:32      // 000000000250
+	buffer_store_b128 v[4:7], off, s[12:15], 0 offset:48       // 000000000258
+	v_fma_f32 v8, s20, v13, -v12                               // 000000000260
+	v_mul_f32_e32 v7, v34, v37                                 // 000000000268
+	v_fma_f32 v5, s21, v12, v19                                // 00000000026C
+	v_rcp_f32_e32 v6, v38                                      // 000000000274
+	v_fma_f32 v9, v19, s21, -v12                               // 000000000278
+	v_cndmask_b32_e32 v8, v21, v8, vcc_lo                      // 000000000280
+	v_dual_cndmask_b32 v36, -1.0, v33 :: v_dual_add_f32 v7, 0x40c90fda, v7// 000000000284
+	v_mul_f32_e32 v30, v26, v30                                // 000000000290
+	v_rcp_f32_e32 v5, v5                                       // 000000000294
+	v_fma_f32 v10, -v12, s21, v19                              // 000000000298
+	v_max_f32_e32 v11, 0, v24                                  // 0000000002A0
+	s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(TRANS32_DEP_2)// 0000000002A4
+	v_dual_mul_f32 v7, v32, v7 :: v_dual_add_f32 v4, 0xc2255dda, v30// 0000000002A8
+	v_dual_mul_f32 v6, v9, v6 :: v_dual_add_f32 v9, v8, v36    // 0000000002B4
+	v_mul_f32_e64 v1, 0x3ea2f983, s20                          // 0000000002BC
+	s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_4)// 0000000002C8
+	v_cmp_nge_f32_e32 vcc_lo, -1.0, v7                         // 0000000002CC
+	v_mul_f32_e32 v4, v26, v4                                  // 0000000002D0
+	s_delay_alu instid0(TRANS32_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_3)// 0000000002D4
+	v_mul_f32_e32 v5, v10, v5                                  // 0000000002D8
+	v_mul_f32_e32 v6, v6, v6                                   // 0000000002DC
+	v_rcp_f32_e32 v10, s20                                     // 0000000002E0
+	v_dual_cndmask_b32 v8, -1.0, v7 :: v_dual_mul_f32 v7, s0, v9// 0000000002E4
+	v_add_f32_e32 v4, 0x40c90fda, v4                           // 0000000002EC
+	v_fma_f32 v13, v5, v5, v6 div:2                            // 0000000002F4
+	v_sqrt_f32_e32 v6, v11                                     // 0000000002FC
+	v_cmp_lt_f32_e64 s0, 0, v28                                // 000000000300
+	v_add_f32_e64 v26, s23, s23                                // 000000000308
+	v_mul_f32_e32 v4, v25, v4                                  // 000000000310
+	v_add_f32_e64 v25, s22, s22                                // 000000000314
+	s_delay_alu instid0(TRANS32_DEP_2) | instid1(VALU_DEP_4)   // 00000000031C
+	v_cndmask_b32_e64 v10, 1.0, v10, s0                        // 000000000320
+	s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_3) | instid1(VALU_DEP_3)// 000000000328
+	v_cmp_nge_f32_e32 vcc_lo, -1.0, v4                         // 00000000032C
+	v_cndmask_b32_e32 v4, -1.0, v4, vcc_lo                     // 000000000330
+	v_cmp_nle_f32_e32 vcc_lo, 1.0, v8                          // 000000000334
+	v_cndmask_b32_e32 v5, 1.0, v8, vcc_lo                      // 000000000338
+	v_cmp_nle_f32_e32 vcc_lo, 1.0, v4                          // 00000000033C
+	v_cndmask_b32_e32 v4, 1.0, v4, vcc_lo                      // 000000000340
+	s_clause 0x2                                               // 000000000344
+	buffer_store_b128 v[12:15], off, s[12:15], 0               // 000000000348
+	buffer_store_b128 v[0:3], off, s[12:15], 0 offset:16       // 000000000350
+	buffer_store_b64 v[4:5], off, s[12:15], 0 offset:64        // 000000000358
+	v_sqrt_f32_e32 v3, v28                                     // 000000000360
+	v_max_f32_e32 v1, 0, v35                                   // 000000000364
+	v_cmp_lt_f32_e32 vcc_lo, 0, v11                            // 000000000368
+	v_rcp_f32_e32 v12, s22                                     // 00000000036C
+	v_rcp_f32_e32 v13, s23                                     // 000000000370
+	v_add_f32_e64 v15, s21, s21                                // 000000000374
+	v_sqrt_f32_e32 v5, v1                                      // 00000000037C
+	v_cmp_lt_f32_e64 s2, 0, v1                                 // 000000000380
+	v_sub_f32_e32 v24, 1.0, v6                                 // 000000000388
+	v_dual_mul_f32 v8, s1, v9 :: v_dual_sub_f32 v11, 1.0, v3   // 00000000038C
+	v_mul_f32_e32 v9, s3, v9                                   // 000000000394
+	v_mul_f32_e64 v2, v2, -v22                                 // 000000000398
+	s_delay_alu instid0(TRANS32_DEP_3) | instskip(NEXT) | instid1(TRANS32_DEP_2)// 0000000003A0
+	v_cndmask_b32_e64 v1, 1.0, v12, s2                         // 0000000003A4
+	v_cndmask_b32_e32 v13, 1.0, v13, vcc_lo                    // 0000000003AC
+	v_cndmask_b32_e64 v11, v21, v11, s0                        // 0000000003B0
+	v_cmp_lt_f32_e64 s0, s20, 0                                // 0000000003B8
+	s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)// 0000000003C0
+	v_sub_f32_e32 v10, v11, v10                                // 0000000003C4
+	v_sub_f32_e32 v14, 1.0, v5                                 // 0000000003C8
+	v_cndmask_b32_e64 v14, v25, v14, s2                        // 0000000003CC
+	v_max_f32_e32 v0, 0, v27                                   // 0000000003D4
+	v_fma_f32 v27, v19, s20, -v3                               // 0000000003D8
+	s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)// 0000000003E0
+	v_sub_f32_e32 v1, v14, v1                                  // 0000000003E4
+	v_sqrt_f32_e32 v4, v0                                      // 0000000003E8
+	v_cmp_lt_f32_e64 s1, 0, v0                                 // 0000000003EC
+	s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)// 0000000003F4
+	v_cndmask_b32_e64 v0, -1.0, v33, s1                        // 0000000003F8
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 000000000400
+	v_sub_f32_e32 v12, 1.0, v4                                 // 000000000404
+	v_cndmask_b32_e64 v12, v15, v12, s1                        // 000000000408
+	v_cndmask_b32_e32 v15, v26, v24, vcc_lo                    // 000000000410
+	buffer_store_b96 v[7:9], off, s[8:11], 0                   // 000000000414
+	v_max_f32_e64 v9, 0x1e3ce508, s22                          // 00000000041C
+	buffer_store_b128 v[3:6], off, s[4:7], 0 offset:16         // 000000000428
+	v_dual_add_f32 v0, v0, v12 :: v_dual_sub_f32 v11, v15, v13 // 000000000430
+	v_fma_f32 v15, s20, v3, v19                                // 000000000438
+	v_fma_f32 v12, -v3, s20, v19                               // 000000000440
+	v_fma_f32 v14, -v5, s22, v9                                // 000000000448
+	v_fma_f32 v25, s22, v5, v9                                 // 000000000450
+	v_fma_f32 v30, v9, s22, -v5                                // 000000000458
+	v_rcp_f32_e32 v15, v15                                     // 000000000460
+	v_fmac_f32_e32 v5, s22, v9                                 // 000000000464
+	v_dual_mul_f32 v9, s22, v1 :: v_dual_mul_f32 v8, s21, v0   // 000000000468
+	v_max_f32_e64 v0, 0x1e3ce508, s21                          // 000000000470
+	v_fmac_f32_e32 v3, s20, v19                                // 00000000047C
+	v_mul_f32_e32 v7, s20, v10                                 // 000000000480
+	v_max_f32_e64 v10, 0x1e3ce508, s23                         // 000000000484
+	v_rcp_f32_e32 v5, v5                                       // 000000000490
+	v_fma_f32 v21, s21, v4, v0                                 // 000000000494
+	v_fma_f32 v13, -v4, s21, v0                                // 00000000049C
+	v_fma_f32 v28, v0, s21, -v4                                // 0000000004A4
+	v_fmac_f32_e32 v4, s21, v0                                 // 0000000004AC
+	v_rcp_f32_e32 v0, v3                                       // 0000000004B0
+	v_rcp_f32_e32 v21, v21                                     // 0000000004B4
+	v_rcp_f32_e32 v3, v25                                      // 0000000004B8
+	v_fma_f32 v24, -v6, s23, v10                               // 0000000004BC
+	v_fma_f32 v26, s23, v6, v10                                // 0000000004C4
+	v_fma_f32 v19, v10, s23, -v6                               // 0000000004CC
+	v_fmac_f32_e32 v6, s23, v10                                // 0000000004D4
+	v_mul_f32_e32 v10, s23, v11                                // 0000000004D8
+	v_mul_f32_e32 v11, v12, v15                                // 0000000004DC
+	v_rcp_f32_e32 v1, v26                                      // 0000000004E0
+	v_mul_f32_e32 v0, v27, v0                                  // 0000000004E4
+	s_delay_alu instid0(TRANS32_DEP_2)                         // 0000000004E8
+	v_dual_mul_f32 v12, v13, v21 :: v_dual_mul_f32 v13, v14, v3// 0000000004EC
+	v_rcp_f32_e32 v4, v4                                       // 0000000004F4
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 0000000004F8
+	v_mul_f32_e32 v1, v24, v1                                  // 0000000004FC
+	v_mul_f32_e32 v3, v28, v4                                  // 000000000500
+	v_rcp_f32_e32 v6, v6                                       // 000000000504
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 000000000508
+	v_dual_mul_f32 v4, v30, v5 :: v_dual_mul_f32 v5, v19, v6   // 00000000050C
+	v_mul_f32_e32 v0, v0, v0                                   // 000000000514
+	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)// 000000000518
+	v_dual_mul_f32 v6, v3, v3 :: v_dual_mul_f32 v15, v5, v5    // 00000000051C
+	v_fma_f32 v3, v11, v11, v0 div:2                           // 000000000524
+	v_fmamk_f32 v11, s22, 0x40c90fdb, v16                      // 00000000052C
+	s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_4)// 000000000534
+	v_dual_mul_f32 v11, 0.15915494, v11 :: v_dual_mul_f32 v14, v4, v4// 000000000538
+	v_fma_f32 v4, v12, v12, v6 div:2                           // 000000000540
+	v_fma_f32 v6, v1, v1, v15 div:2                            // 000000000548
+	v_cndmask_b32_e64 v15, 1.0, -1.0, s0                       // 000000000550
+	v_cmp_lt_f32_e64 s0, s21, 0                                // 000000000558
+	v_cos_f32_e32 v21, v11                                     // 000000000560
+	v_fmamk_f32 v0, s20, 0x40c90fdb, v16                       // 000000000564
+	v_fmac_f32_e64 v16, 0x40c90fdb, s23                        // 00000000056C
+	v_sqrt_f32_e32 v1, s21                                     // 000000000578
+	v_add_f32_e32 v24, s20, v15                                // 00000000057C
+	v_mul_f32_e64 v15, v15, -v17                               // 000000000580
+	s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)// 000000000588
+	v_dual_mul_f32 v17, v2, v29 :: v_dual_mul_f32 v12, 0.15915494, v16// 00000000058C
+	v_cndmask_b32_e64 v16, 1.0, -1.0, s0                       // 000000000594
+	v_cmp_lt_f32_e64 s0, s23, 0                                // 00000000059C
+	v_cos_f32_e32 v26, v12                                     // 0000000005A4
+	s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)// 0000000005A8
+	v_add_f32_e32 v25, s21, v16                                // 0000000005AC
+	v_cndmask_b32_e64 v19, 1.0, -1.0, s0                       // 0000000005B0
+	s_delay_alu instid0(TRANS32_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)// 0000000005B8
+	v_mul_f32_e32 v12, v31, v1                                 // 0000000005BC
+	v_mul_f32_e64 v16, v16, -v18                               // 0000000005C0
+	v_add_f32_e32 v27, s23, v19                                // 0000000005C8
+	v_fma_f32 v5, v13, v13, v14 div:2                          // 0000000005CC
+	v_sqrt_f32_e32 v13, s22                                    // 0000000005D4
+	v_sqrt_f32_e32 v14, s23                                    // 0000000005D8
+	v_mul_f32_e64 v18, v19, -v23                               // 0000000005DC
+	v_rcp_f32_e32 v1, v27                                      // 0000000005E4
+	s_delay_alu instid0(TRANS32_DEP_3)                         // 0000000005E8
+	v_dual_mul_f32 v13, v21, v13 :: v_dual_mul_f32 v0, 0.15915494, v0// 0000000005EC
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 0000000005F4
+	v_mul_f32_e32 v18, v18, v1                                 // 0000000005F8
+	v_cos_f32_e32 v0, v0                                       // 0000000005FC
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 000000000600
+	v_mul_f32_e32 v11, v0, v20                                 // 000000000604
+	v_rcp_f32_e32 v0, v24                                      // 000000000608
+	v_rcp_f32_e32 v20, v25                                     // 00000000060C
+	s_waitcnt_depctr depctr_va_vdst(0)                         // 000000000610
+	v_dual_mul_f32 v14, v26, v14 :: v_dual_mul_f32 v15, v15, v0// 000000000614
+	v_mul_f32_e32 v16, v16, v20                                // 00000000061C
+	s_clause 0x3                                               // 000000000620
+	buffer_store_b128 v[7:10], off, s[4:7], 0                  // 000000000624
+	buffer_store_b128 v[3:6], off, s[4:7], 0 offset:32         // 00000000062C
+	buffer_store_b128 v[11:14], off, s[4:7], 0 offset:48       // 000000000634
+	buffer_store_b128 v[15:18], off, s[4:7], 0 offset:64       // 00000000063C
+	s_endpgm                                                   // 000000000644

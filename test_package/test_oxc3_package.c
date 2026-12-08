@@ -92,23 +92,26 @@ static_assert(_OXC3_ERROR_STACKTRACE == OXC3_TEST_ERROR_FRAMES, "Consumer Error 
 
 #endif
 
-//With all four 1 + 2^-12, c * d rounds off 2^-24, which a contracted a * b - c * d keeps.
-// Each volatile read is its own value, so nothing folds.
+//This consumer forces contraction on, which the package has to leave as it is: where the build can fuse, as the math tests'
+// F32 contraction check explains, a * b - c * d with all four 1 + 2^-12 keeps the 2^-24 that c * d rounds off.
 
-static Bool Consumer_unfused() {
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA) || defined(_M_ARM64) || (_COMPILER == COMPILER_MSVC && defined(__AVX2__))
+	#if defined(__OPTIMIZE__) || (_COMPILER == COMPILER_MSVC && !defined(_DEBUG))
+		#define CONSUMER_CONTRACTS
+	#endif
+#endif
 
-	volatile F32 opaque = 1 + 1.f / 4096;
-	const F32 a = opaque, b = opaque, c = opaque, d = opaque;
+static Bool Consumer_keepsContraction() {
 
-	const F32 expression = a * b - c * d;
+	Bool fused = true;
 
-	const F32 ab = a * b;
-	const F32 cd = c * d;
-	const F32 statements = ab - cd;
+	#ifdef CONSUMER_CONTRACTS
+		volatile F32 opaque = 1 + 1.f / 4096;
+		const F32 a = opaque, b = opaque, c = opaque, d = opaque;
+		fused = a * b - c * d != 0;
+	#endif
 
-	const F32x4 lanes = F32x4_sub(F32x4_mul(F32x4_xxxx4(a), F32x4_xxxx4(b)), F32x4_mul(F32x4_xxxx4(c), F32x4_xxxx4(d)));
-
-	return expression == 0 && statements == 0 && !F32x4_any(lanes);
+	return fused;
 }
 
 static Bool Consumer_check(const Allocator *alloc, Error *e_rr) {
@@ -132,8 +135,8 @@ static Bool Consumer_check(const Allocator *alloc, Error *e_rr) {
 	if(!F32x4_eqApprox4(F32x4x4_transformPoint(inverse, F32x4_create3(2, 4, 8)), F32x4_one()))
 		retError(clean, Error_invalidState(2, "Consumer_check()::matrix ABI differs"));
 
-	if(!Consumer_unfused())
-		retError(clean, Error_invalidState(6, "Consumer_check()::the consumer's flags contract a * b - c * d"));
+	if(!Consumer_keepsContraction())
+		retError(clean, Error_invalidState(6, "Consumer_check()::the package undoes the consumer's contraction"));
 
 	//Creating the interface checks the OpenAL dependency without opening or playing to an audio device.
 	gotoIfError3(clean, AudioInterface_create(&audio, alloc, &audioType, e_rr));

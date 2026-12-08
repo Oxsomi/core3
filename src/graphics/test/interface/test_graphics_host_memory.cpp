@@ -69,31 +69,12 @@ namespace {
 		return (c::U32) (i * 2654435761u) ^ seed;
 	}
 
-	//The text of the error holds needle
-
-	c::Bool hostErrorHas(const c::Error &err, const c::C8 *needle) noexcept {
-
-		if(!err.errorStr)
-			return false;
-
-		for (c::U64 i = 0; err.errorStr[i]; ++i) {
-
-			c::U64 j = 0;
-
-			while(needle[j] && err.errorStr[i + j] == needle[j])
-				++j;
-
-			if(!needle[j])
-				return true;
-		}
-
-		return false;
-	}
-
-	//A buffer with these flags and usage and its data is refused, naming HostMemoryBit
+	//A buffer with these flags and usage and its data is refused as InvalidState with that errorSubId, by default 4,
+	// the HostMemoryBit rule
 
 	void hostRefused(
-		c::Test *t, gfx::Device &dev, const c::C8 *name, c::EDeviceBufferUsage usage, c::EGraphicsResourceFlag flags
+		c::Test *t, gfx::Device &dev, const c::C8 *name, c::EDeviceBufferUsage usage, c::EGraphicsResourceFlag flags,
+		c::U32 subId = 4
 	) {
 
 		static const c::U32 words[64] = {};
@@ -102,7 +83,7 @@ namespace {
 		c::Error err = c::Error_none();
 		const c::Bool created = dev.createBufferData(usage, flags, name, &data, refused, nullptr, &err);
 
-		c::Test_assert(t, name, !created && hostErrorHas(err, "HostMemoryBit"));
+		c::Test_assert(t, name, !created && err.genericError == c::EGenericError_InvalidState && err.errorSubId == subId);
 	}
 
 	//A HostMemory buffer of bytes filled with the pattern of seed, its data moved in
@@ -203,11 +184,11 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_HostMemoryBit | shaderRead)
 	);
 
-	//The CPU read bit alone names HostMemoryBit as what it needs
+	//The CPU read bit alone is refused by a rule of its own, since what it needs is HostMemoryBit
 
 	hostRefused(
 		t, dev, "hostReadBitAlone", c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_HostMemoryReadBit | shaderRead)
+		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_HostMemoryReadBit | shaderRead), 5
 	);
 
 	hostRefused(
@@ -242,7 +223,7 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		c::Error err = c::Error_none();
 		const c::Bool created =
 			dev.createBuffer(c::EDeviceBufferUsage_None, host, "hostNoData", hostSmallBytes, noData, nullptr, &err);
-		c::Test_assert(t, "hostNoData", !created && hostErrorHas(err, "createBufferData"));
+		c::Test_assert(t, "hostNoData", !created && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 2);
 	}
 
 	{
@@ -257,7 +238,10 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			4, 4, 1, "hostTexture", &texelRef, texture, nullptr, &err
 		);
 
-		c::Test_assert(t, "hostTexture", !created && hostErrorHas(err, "HostMemoryBit"));
+		c::Test_assert(
+			t, "hostTexture",
+			!created && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 1
+		);
 	}
 
 	//A stream source is filled in at the first upload and then released, so keepSource, which would hold it for later
@@ -284,7 +268,11 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					c::EDeviceBufferUsage_None, kind, "hostKeepSource", source, hostSmallBytes, kept, true, nullptr, &err
 				);
 
-				c::Test_assert(t, "hostKeepSourceRefused", !created && hostErrorHas(err, "keepSource"));
+				c::Test_assert(
+					t, "hostKeepSourceRefused",
+					!created && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 7
+				);
+
 				c::Test_assert(t, "hostKeepSourceNoReference", c::AtomicI64_load(&source->refCount) == sourceRefs);
 			}
 
@@ -318,14 +306,9 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	if(!gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
-	if (
-		!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) ||
-		!c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr)) ||
-		!c::Test_assert(t, "endEmpty", emptyList.end(e_rr))
-	)
+	if(!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
 	//Both buffers, and what the process uses of either memory before and after the large one landed
@@ -369,7 +352,7 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			t, dev, hostReadBytes, hostReadSeed, "hostReadable", readable, c::EGraphicsResourceFlag_HostMemoryRead
 		) ||
 		!hostCreate(t, dev, hostLargeBytes, hostLargeSeed, "hostLarge", large) ||
-		!gfxtest::submitAndWait(t, dev, emptyList)
+		!gfxtest::submitTransfers(t, dev)
 	)
 		return;
 
@@ -535,7 +518,7 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	for (c::U32 i = 0; i < windowCount; ++i) {
 
-		if(!gfxtest::pullBuffer(t, dev, emptyList, outputs[i]))
+		if(!gfxtest::pullBuffer(t, dev, outputs[i]))
 			return;
 
 		const c::U32 *words = (const c::U32*) outputs[i].data()->cpuData.ptr;

@@ -64,6 +64,7 @@ def _is_call(index, tokens, pairs, parents, memo):
     # Definitions and declarations share call-like parentheses. In particular,
     # never infer a call just from the capitalization or spelling of its name.
     closing = pairs[index]
+
     if closing + 1 < len(tokens) and tokens[closing + 1].text in {'{', 'const', 'noexcept', '->'}:
         return False
 
@@ -108,11 +109,15 @@ def _condition_wraps_call(opening, closing, tokens, pairs, parents, calls):
 
     for index in range(opening + 1, closing):
         token = tokens[index]
+
         if token.line != first_line:
             break
+
         if token.text != '(' or not _is_call(index, tokens, pairs, parents, calls):
             continue
+
         end = pairs[index]
+
         if end < closing and tokens[end].line > first_line and all(
             tokens[tail].text == ')' or tokens[tail].line == tokens[end].line
             for tail in range(end + 1, closing)
@@ -159,6 +164,7 @@ def check_layout(text, tokens):
             continue
 
         first, last = tokens[opening], tokens[closing]
+
         if first.line == last.line:
             continue
 
@@ -214,14 +220,19 @@ def check_layout(text, tokens):
         # parenthesized subexpression has its own continuation indentation.
         for index in range(opening + 1, closing):
             token = tokens[index]
+
             if token.line <= first.line or token.line >= last.line:
                 continue
+
             if line_first[token.line] != index or parents.get(index) != opening:
                 continue
+
             if token.text in {')', ']', '}'}:
                 continue
+
             if not condition and index != opening + 1 and tokens[index - 1].text != ',':
                 continue
+
             if indents[token.line] != indent + 4:
                 part = 'operands' if condition else 'arguments'
                 add(token.line, rule, f"{label} {part} must be indented one level deeper than the opening line")

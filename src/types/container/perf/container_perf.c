@@ -37,11 +37,18 @@ static const U32 sizes[] = { 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 
 static const U8  cryptoState[] = { 0, 1, 3 };   // Test non 256-bit, 512-bit, etc.
 static const I64 blockSizeHints[] = { -1, -2, -4, -8, -16, 0 };
 
+//Streaming times only the data, Instant every message under its own key, Reuse every message under one key context.
+
+static const C8 *modes[] = { "Streaming", "Instant", "Reuse" };
+
 Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
 
 	Bool s_uccess = true;
 
 	const AESEncryptionKey key = { 0 };
+
+	AESKeyContext keyCtx = { 0 };
+	AESEncryptionContext ctx = { 0 };
 
 	Buffer     full   = Buffer_createNull();
 	CharString csv    = CharString_createNull();
@@ -56,17 +63,16 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 		"Type", "Crypto state", "Batch size", "Total size", "Count", "Seconds", "GiB/s"
 	));
 
-	for (U64 m = 0; m < 2; ++m)
+	for (U64 m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m)
 		for (U64 l = 0; l < sizeof(cryptoState) / sizeof(cryptoState[0]); ++l) {
 
-			AESEncryptionContext ctx = { 0 };
 			U8 blockSizeMax = 0, use256Or512 = 0;
 
 			//Probe support for cpu support
-			gotoIfError3(clean, Buffer_aesExpertCreate(
-				I32x4_zero(), EBufferEncryptionType_AES256GCM,
+			gotoIfError3(clean, Buffer_aesExpertCreateKey(
+				EBufferEncryptionType_AES256GCM,
 				key, -16, 0, cryptoState[l],
-				&blockSizeMax, &use256Or512, &ctx, e_rr
+				&blockSizeMax, &use256Or512, &keyCtx, e_rr
 			));
 
 			if (use256Or512 != cryptoState[l])   //Unsupported on this hardware
@@ -86,10 +92,10 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 					if (!blockSizeHint)
 						blockSizeHint = (I64) siz;
 
-					gotoIfError3(clean, Buffer_aesExpertCreate(
-						I32x4_zero(), EBufferEncryptionType_AES256GCM,
+					gotoIfError3(clean, Buffer_aesExpertCreateKey(
+						EBufferEncryptionType_AES256GCM,
 						key, blockSizeHint, 0, cryptoState[l],
-						&blockSizeMax, &use256Or512, &ctx, e_rr
+						&blockSizeMax, &use256Or512, &keyCtx, e_rr
 					));
 
 					if (blockSizeHints[k] && blockSizeMax < (U8) (U8) -blockSizeHints[k])
@@ -101,11 +107,14 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 							"Starting profile for AES256GCM blockSize = %"PRIu64" (crypto: %"PRIx8", %s)",
 							(U64) -blockSizeHints[k],
 							cryptoState[l],
-							m ? "Instant encrypt" : "Streaming"
+							modes[m]
 						);
 
 						printedHeader = true;
 					}
+
+					if (!m)
+						Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
 					U64 count = 0;
 					Ns  curr  = Time_now();
@@ -114,12 +123,15 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 
 						for (U64 j = 0; j < 256; ++j) {
 
-							if (m)
-								gotoIfError3(clean, Buffer_aesExpertCreate(
-									I32x4_zero(), EBufferEncryptionType_AES256GCM,
+							if (m == 1)
+								gotoIfError3(clean, Buffer_aesExpertCreateKey(
+									EBufferEncryptionType_AES256GCM,
 									key, blockSizeHint, siz, cryptoState[l],
-									&blockSizeMax, &use256Or512, &ctx, e_rr
+									&blockSizeMax, &use256Or512, &keyCtx, e_rr
 								));
+
+							if (m)
+								Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
 							Buffer dat = Buffer_createRef(
 								full.ptrNonConst + ((count + j) % elems) * siz, siz
@@ -129,6 +141,9 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 
 							if (m)
 								Buffer_aesExpertFinalize(&ctx, 0, siz, I32x4_zero());
+
+							if (m == 1)
+								Buffer_aesExpertFreeKey(&keyCtx);
 						}
 
 						count += 256;
@@ -156,7 +171,7 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 							alloc, &tmpStr, e_rr,
 							"%s%s,%"PRIx8",%"PRIu8",%"PRIu64",%"PRIu64",%f,%f\n",
 							csv.ptr ? csv.ptr : "",
-							!m ? "Streaming" : "Instant",
+							modes[m],
 							cryptoState[l],
 							blockSizeMax,
 							siz, count,
@@ -184,6 +199,7 @@ Bool Perf_aesThroughput(const Allocator *alloc, const CharString *outputCsv, Boo
 	}
 
 clean:
+	Buffer_aesExpertFreeKey(&keyCtx);
 	CharString_free(&csv,    alloc);
 	CharString_free(&tmpStr, alloc);
 	Buffer_free(&full, alloc);

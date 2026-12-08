@@ -96,6 +96,15 @@ void Test_vec2f(Test *test) {
 	Test_assert(test, "F32x2_sign",       !F32x2_neq2(F32x2_sign(F32x2_create2(-3, 4)),         F32x2_create2(-1, 1)));
 	Test_assert(test, "F32x2_abs",        !F32x2_neq2(F32x2_abs(F32x2_create2(-3, 4)),          F32x2_create2(3, 4)));
 
+	const F32 quietNan = F32_fromU32Bits(0x7FC00000);
+	Test_assert(test, "F32x2_clamp takes a NaN lane to the lower bound", !F32x2_neq2(
+		F32x2_clamp(F32x2_create2(quietNan, 5), F32x2_negate(F32x2_one), F32x2_one), F32x2_create2(-1, 1)
+	));
+
+	Test_assert(test, "F32x2_saturate takes a NaN lane to 0",
+		!F32x2_neq2(F32x2_saturate(F32x2_create2(quietNan, 2)), F32x2_create2(0, 1))
+	);
+
 	//negate, pow2, reflect
 
 	v2 = F32x2_create2(-3.5f, 4.5f);

@@ -167,7 +167,7 @@ static inline I32x4 I32x4_andnot(I32x4 a, I32x4 b) { NONE_OP4I((~a.v[i]) & b.v[i
 static inline I32x4 I32x4_xor(I32x4 a, I32x4 b) { NONE_OP4I(a.v[i] ^ b.v[i]); }
 static inline I32x4 I32x4_not(I32x4 a) { NONE_OP4I(~a.v[i]); }
 	
-static inline I32x4 I32x4_lshElements(I32x4 a, U8 elements) {
+static inline I32x4 I32x4_lshElementsConst(I32x4 a, U8 elements) {
 
 	if (!elements)
 		return a;
@@ -183,7 +183,7 @@ static inline I32x4 I32x4_lshElements(I32x4 a, U8 elements) {
 	return result;
 }
 
-static inline I32x4 I32x4_rshElements(I32x4 a, U8 elements) {
+static inline I32x4 I32x4_rshElementsConst(I32x4 a, U8 elements) {
 
 	if (!elements)
 		return a;
@@ -201,6 +201,9 @@ static inline I32x4 I32x4_rshElements(I32x4 a, U8 elements) {
 
 static inline I32x4 I32x4_lsh32(I32x4 a, U8 bits) { NONE_OP4I((I32) (bits >= 32 ? 0 : (U32) a.v[i] << bits)); }
 static inline I32x4 I32x4_rsh32(I32x4 a, U8 bits) { NONE_OP4I((I32) (bits >= 32 ? 0 : (U32) a.v[i] >> bits)); }
+
+#define I32x4_lsh32Const(a, n) I32x4_lsh32((a), (n))
+#define I32x4_rsh32Const(a, n) I32x4_rsh32((a), (n))
 
 static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 
@@ -281,20 +284,12 @@ static inline I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
 	}
 }
 
-static inline I32x4 I32x4_swapEndianness(I32x4 v) {
-
-	I32 v0 = v.v[0];        //Basically wzyx, but don't need to include it.
-	I32 v1 = v.v[1];
-	v.v[0] = v.v[3];
-	v.v[1] = v.v[2];
-	v.v[2] = v1;
-	v.v[3] = v0;
-
+static inline I32x4 I32x4_swapEndianness32(I32x4 v) {
 	v = I32x4_or(I32x4_lsh32(v, 16), I32x4_rsh32(v, 16));
-
 	const I32x4 m = I32x4_xxxx4(0x00FF00FF);
-	return I32x4_or(
-		I32x4_lsh32(I32x4_and(v, m), 8),
-		I32x4_and(I32x4_rsh32(v, 8), m)
-	);
+	return I32x4_or(I32x4_lsh32(I32x4_and(v, m), 8), I32x4_and(I32x4_rsh32(v, 8), m));
+}
+
+static inline I32x4 I32x4_swapEndianness(I32x4 v) {
+	return I32x4_swapEndianness32(I32x4_create4(v.v[3], v.v[2], v.v[1], v.v[0]));
 }

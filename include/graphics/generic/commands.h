@@ -33,6 +33,14 @@ Bool CommandListRef_clear(CommandListRef *commandList, Error *e_rr);
 Bool CommandListRef_begin(CommandListRef *commandList, Bool doClear, U64 lockTimeout, Error *e_rr);
 Bool CommandListRef_end(CommandListRef *commandList, Error *e_rr);
 
+//Hands the recording the calling thread holds to the thread threadId, which records into it and ends it from then on.
+//Only between scopes. The receiver learns of it through its own synchronization, such as being started or signalled
+// after it, and then sees everything recorded before it.
+Bool CommandListRef_handOff(CommandListRef *commandList, U64 threadId, Error *e_rr);
+
+//Whether the calling thread holds the recording of commandList, from a begin or a handoff to it until end
+Bool CommandListRef_isRecordingForThread(CommandListRef *commandList);
+
 Bool CommandListRef_setViewport(CommandListRef *commandList, I32x2 offset, I32x2 size, Error *e_rr);
 Bool CommandListRef_setScissor(CommandListRef *commandList, I32x2 offset, I32x2 size, Error *e_rr);
 Bool CommandListRef_setViewportAndScissor(CommandListRef *commandList, I32x2 offset, I32x2 size, Error *e_rr);

@@ -955,28 +955,94 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
-	//Vulkan runs a SPIR-V binary only at a version the device takes, as D3D12 does with the shader model, so the same
-	// binary has to be refused once it claims a version past the device's highest.
+	//Vulkan runs a SPIR-V binary only at a version the device takes, and a version oiSH doesn't know is refused everywhere.
 
 	using c::GraphicsDevice;
 	using c::GraphicsInstance;
 
 	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const GraphicsInstance *instance = GraphicsInstanceRef_ptr(device->instance);
 
-	if (GraphicsInstanceRef_ptr(device->instance)->api == c::EGraphicsApi_Vulkan) {
-
-		const c::U32 fx = dev.info().capabilities.flags.featuresExt;
+	if (instance->api == c::EGraphicsApi_Vulkan) {
 
 		//OISH_SPIRV_VERSION casts to an unqualified U8, which isn't in scope here
 		const auto spirv1 = [](c::U8 minor) { return (c::U8) (0x10 | minor); };
 
-		c::SHBinaryInfo newer = *binary;
-		newer.spirvVersion =
-			fx & c::EVkGraphicsFeatures_Spirv1_6 ? spirv1(7) :
-			fx & c::EVkGraphicsFeatures_Spirv1_5 ? spirv1(6) :
-			fx & c::EVkGraphicsFeatures_Spirv1_4 ? spirv1(5) : spirv1(4);
+		c::SHBinaryInfo versioned = *binary;
 
-		Test_assert(t, "checkFeaturesSpirvTooNew", !dev.checkShaderFeatures(newer, *entry, nullptr));
+		versioned.spirvVersion = spirv1(7);
+		Test_assert(t, "checkFeaturesSpirvAboveRange", !dev.checkShaderFeatures(versioned, *entry, nullptr));
+
+		versioned.spirvVersion = 0x09;
+		Test_assert(t, "checkFeaturesSpirvBelowRange", !dev.checkShaderFeatures(versioned, *entry, nullptr));
+
+		//The same device created without its highest version refuses it and still takes the one below, so the refusal is the
+		// version's.
+
+		const c::U32 fx = dev.info().capabilities.flags.featuresExt;
+
+		c::U8 highest = 3;
+		if (fx & c::EVkGraphicsFeatures_Spirv1_6) {
+			highest = 6;
+		} else if (fx & c::EVkGraphicsFeatures_Spirv1_5) {
+			highest = 5;
+		} else if (fx & c::EVkGraphicsFeatures_Spirv1_4) {
+			highest = 4;
+		}
+
+		if (highest == 3) {
+			versioned.spirvVersion = spirv1(4);
+			Test_assert(t, "checkFeaturesSpirvNotAccepted", !dev.checkShaderFeatures(versioned, *entry, nullptr));
+		}
+
+		else {
+
+			versioned.spirvVersion = spirv1(highest);
+			Test_assert(t, "checkFeaturesSpirvHighest", dev.checkShaderFeatures(versioned, *entry, e_rr));
+
+			const c::GraphicsDeviceCapFlags withoutHighest = {
+				.featuresExt = (c::U32) (
+					highest == 6 ? c::EVkGraphicsFeatures_Spirv1_6 :
+					highest == 5 ? c::EVkGraphicsFeatures_Spirv1_5 : c::EVkGraphicsFeatures_Spirv1_4
+				)
+			};
+
+			c::ListGraphicsDeviceInfo infos{};
+			c::GraphicsDeviceInfo reducedInfo{};
+			c::Bool found = false;
+
+			if (c::GraphicsInstance_getDeviceInfos(instance, &infos, &withoutHighest, e_rr)) {
+
+				for(c::U64 i = 0; i < infos.length && !found; ++i)
+					if(infos.ptr[i].id == dev.info().id) {
+						reducedInfo = infos.ptr[i];
+						found = true;
+					}
+
+				c::ListGraphicsDeviceInfo_free(&infos, instance->alloc);
+			}
+
+			//A debug device only exists on a debug instance
+
+			const c::EGraphicsDeviceFlags flags =
+				(instance->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
+				c::EGraphicsDeviceFlags_None;
+
+			c::GraphicsDeviceRef *reducedRef = nullptr;
+
+			if (Test_assert(t, "spirvReducedCreate", found && c::GraphicsDeviceRef_create(
+				device->instance, &reducedInfo, flags, c::EGraphicsBufferingMode_Default, nullptr, nullptr, &reducedRef, e_rr
+			))) {
+
+				Device reduced = Device::share(reducedRef);
+				c::RefPtr_dec(&reducedRef);
+
+				Test_assert(t, "checkFeaturesSpirvNotAccepted", !reduced.checkShaderFeatures(versioned, *entry, nullptr));
+
+				versioned.spirvVersion = spirv1((c::U8) (highest - 1));
+				Test_assert(t, "checkFeaturesSpirvBelowAccepted", reduced.checkShaderFeatures(versioned, *entry, e_rr));
+			}
+		}
 	}
 
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.

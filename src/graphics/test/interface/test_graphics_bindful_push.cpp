@@ -101,7 +101,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	)))
 		return;
 
-	//A CBV's length has to be 256-byte aligned and match what reflection reported, exactly like module 47.
+	//A CBV's range has to be 256 byte aligned and cover what reflection reported.
 
 	c::U32 firstData[64] = { 0 };
 	firstData[0] = 3; firstData[1] = 7; firstData[2] = 0; firstData[3] = 0;
@@ -150,20 +150,21 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 	const c::Descriptor firstDesc = c::Descriptor_buffer(first.handle(), 0, 0, nullptr, 0);
 	const c::Descriptor secondDesc = c::Descriptor_buffer(second.handle(), 0, 0, nullptr, 0);
+
+	//A pushed view starts where a table's may: the constant buffer at a multiple of 256, the output at a multiple of the
+	// device's bufferViewAlignment
+
+	const c::U32 viewAlignment = dev.info().capabilities.bufferViewAlignment;
+	const c::Descriptor firstMisaligned = c::Descriptor_buffer(first.handle(), 128, 0, nullptr, 0);
+	const c::Descriptor outputMisaligned = c::Descriptor_buffer(output.handle(), viewAlignment / 2, 0, nullptr, 0);
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -182,6 +183,27 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "dispatchWithoutDescriptors", !scope.dispatch1D(1, nullptr));
 		Test_assert(t, "setPartial", scope.setPushDescriptors({ firstDesc }, e_rr));
 		Test_assert(t, "dispatchWrongCount", !scope.dispatch1D(1, nullptr));
+
+		c::Error refused = c::Error_none();
+
+		Test_assert(t, "setMisalignedConstants", scope.setPushDescriptors({ firstMisaligned, outputDesc }, e_rr));
+
+		Test_assert(
+			t, "dispatchMisalignedConstants",
+			!scope.dispatch1D(1, &refused) &&
+			refused.genericError == c::EGenericError_InvalidParameter && refused.paramId == 3
+		);
+
+		refused = c::Error_none();
+
+		Test_assert(t, "setMisalignedOutput", scope.setPushDescriptors({ firstDesc, outputMisaligned }, e_rr));
+
+		Test_assert(
+			t, "dispatchMisalignedOutput",
+			!scope.dispatch1D(1, &refused) &&
+			refused.genericError == c::EGenericError_InvalidParameter && refused.paramId == 3
+		);
+
 		Test_assert(t, "scopeNegEnd", scope.end(e_rr));
 	}
 
@@ -202,7 +224,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (TestShaders_submitAndWait(t, deviceRef, commandList.handle()))
-		if (TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle())) {
+		if (TestShaders_pullBuffer(t, deviceRef, output.handle())) {
 
 			//Disjoint halves, so BOTH pushes have to have landed rather than only the last one.
 
@@ -306,19 +328,12 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(64 * c::KIBI, 256, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(64 * c::KIBI, 256, 16, commandList, true, e_rr)))
 		return;
 
-	if (
-		!Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr)) ||
-		!Test_assert(t, "endEmpty", emptyList.end(e_rr)) ||
-		!Test_assert(t, "begin", commandList.begin(true, e_rr))
-	)
+	if(!Test_assert(t, "begin", commandList.begin(true, e_rr)))
 		return;
 
 	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
@@ -353,7 +368,7 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 		if(!Test_assert(t, "submitRollover", dev.submit({ &commandList }, {}, -1, 0, e_rr)))
 			return;
 
-	if(!Test_assert(t, "wait", dev.wait(e_rr)) || !TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle()))
+	if(!Test_assert(t, "wait", dev.wait(e_rr)) || !TestShaders_pullBuffer(t, deviceRef, output.handle()))
 		return;
 
 	const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
@@ -459,13 +474,10 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 	DescriptorHeap pushHeap;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
 	//The texture push takes its shader visible slot from the push ring of the heap the CALLER bound; the
@@ -476,9 +488,6 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 
 	if(!Test_assert(t, "pushHeapCreate", dev.createDescriptorHeap(pushHeapInfo, "Texture push heap", pushHeap, e_rr)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::Descriptor inputDesc = c::Descriptor_texture(pattern.handle(), 0, 1, 0, 0, 0, 0);
 	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
@@ -513,7 +522,7 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (TestShaders_submitAndWait(t, deviceRef, commandList.handle()))
-		if (TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle())) {
+		if (TestShaders_pullBuffer(t, deviceRef, output.handle())) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 

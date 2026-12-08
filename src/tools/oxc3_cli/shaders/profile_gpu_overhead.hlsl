@@ -34,8 +34,7 @@ struct OverheadPush {
 
 PUSH_CONSTANT OverheadPush _push;
 
-//A push descriptor, so the dispatch runs without bindless.
-//Its register auto assigns: an explicit one moves DXC's implicit $Globals buffer, so reflection can't pair the backends.
+//No explicit register: one moves DXC's implicit $Globals buffer, so reflection can't pair the backends.
 
 RWByteAddressBuffer overheadOutput;
 

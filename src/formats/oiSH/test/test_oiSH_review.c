@@ -129,12 +129,12 @@ void Test_SHFileCombineSemanticsSingleSided(Test *t) {
 	Test_assert(t, "b entry", SHFile_addEntrypoint(&b, &eb, t->alloc, &t->err));
 
 	Test_assert(t, "combine", SHFile_combine(&a, &b, t->alloc, &out, &t->err));
-	Test_assert(t, "2 entries", out.entries.length == 2);
 
-	if (
+	const Bool oneEach =
 		out.entries.length == 2 && out.entries.ptr[0].semanticNames.length == 1 &&
-		out.entries.ptr[1].semanticNames.length == 1
-	) {
+		out.entries.ptr[1].semanticNames.length == 1;
+
+	if(Test_assert(t, "2 entries with a semantic each", oneEach)) {
 
 		const CharString outA = out.entries.ptr[0].semanticNames.ptr[0], outB = out.entries.ptr[1].semanticNames.ptr[0];
 
@@ -424,11 +424,9 @@ static void checkStringTableRead(Test *t, StreamRef *stream, U64 start, const SH
 
 	if (!fullyLoaded) {
 
-		const CharString message = CharString_createRefCStrConst(error.errorStr);
-
 		Test_assert(
 			t, "reader reports the string table limit", error.genericError == EGenericError_InvalidParameter &&
-			CharString_equalsCStringSensitive(&message, "SHFile_read()::strings exceed oiDL automatic loading limits")
+			error.paramId == 0 && error.errorSubId == 3
 		);
 
 		Test_assert(t, "reader does not return a partial file", !readBack.binaries.ptr && !readBack.entries.ptr);
@@ -544,11 +542,9 @@ static void checkStringTableLimits(Test *t, U32 valueCount, U64 valueLength, Boo
 
 	if (!fullyLoaded) {
 
-		const CharString message = CharString_createRefCStrConst(writeError.errorStr);
-
 		Test_assert(
 			t, "writer reports the string table limit", writeError.genericError == EGenericError_InvalidParameter &&
-			CharString_equalsCStringSensitive(&message, "SHFile_write()::strings exceed oiDL automatic loading limits")
+			writeError.paramId == 2 && writeError.errorSubId == 1
 		);
 
 		Test_assert(t, "rejected write leaves offset unchanged", writeOffset == 16);
@@ -1075,16 +1071,15 @@ static void Test_SHFileArrayTableReuse(Test *t) {
 		Test_assert(t, "read", SHFile_read(stream, &readOff, false, t->alloc, &readBack, &t->err));
 	}
 
-	if(Test_assert(t, "two binaries", readBack.binaries.length == 2))
+	if(Test_assert(t, "two binaries", readBack.binaries.length == 2 && sh.binaries.length == 2))
 		for(U64 i = 0; i < 2; ++i) {
 
 			const ListSHRegisterRuntime registers = readBack.binaries.ptr[i].registers;
+			const ListSHRegisterRuntime written = sh.binaries.ptr[i].registers;
 
-			if(Test_assert(t, "all registers", registers.length == 129))
+			if(Test_assert(t, "all registers", registers.length == 129 && written.length == 129))
 				for(U64 j = 0; j < 129; ++j)
-					Test_assert(t, "array contents preserved", ListU32_eq(
-						registers.ptr[j].arrays, sh.binaries.ptr[i].registers.ptr[j].arrays
-					));
+					Test_assert(t, "array contents preserved", ListU32_eq(registers.ptr[j].arrays, written.ptr[j].arrays));
 		}
 
 	SHFile_free(&sh, t->alloc);

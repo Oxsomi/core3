@@ -59,15 +59,6 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 	gfx::Device dev = gfx::Device::share(deviceRef);
 	c::Error *e_rr = &t->err;
 
-	gfx::CommandList emptyList;
-
-	if (
-		!c::Test_assert(t, "dirtyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) ||
-		!c::Test_assert(t, "dirtyListBegin", emptyList.begin(true, e_rr)) ||
-		!c::Test_assert(t, "dirtyListEnd", emptyList.end(e_rr))
-	)
-		return;
-
 	//---- The buffer
 
 	{
@@ -83,7 +74,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		//The first upload: 200 zero bytes
 
 		if(
-			!c::Test_assert(t, "dirtyBufferUpload", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) ||
+			!c::Test_assert(t, "dirtyBufferUpload", dev.submit({}, {}, 0, 0, e_rr)) ||
 			!c::Test_assert(t, "dirtyBufferUploadWait", dev.wait(e_rr))
 		)
 			return;
@@ -103,7 +94,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		const c::Bool marked =
 			c::Test_assert(t, "dirtyMarkFirst", buffer.markDirty(10, 20, e_rr)) &&
 			c::Test_assert(t, "dirtyMarkSecond", buffer.markDirty(100, 20, e_rr)) &&
-			c::Test_assert(t, "dirtyBufferSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) &&
+			c::Test_assert(t, "dirtyBufferSubmit", dev.submit({}, {}, 0, 0, e_rr)) &&
 			c::Test_assert(t, "dirtyBufferWait", dev.wait(e_rr));
 
 		for(c::U32 j = 0; j < 200; ++j)
@@ -112,7 +103,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		const c::Bool back =
 			marked &&
 			c::Test_assert(t, "dirtyBufferPull", buffer.pullRegion(0, 0, countDirtyPull, &pulled, e_rr)) &&
-			c::Test_assert(t, "dirtyBufferPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) &&
+			c::Test_assert(t, "dirtyBufferPullSubmit", dev.submit({}, {}, 0, 0, e_rr)) &&
 			c::Test_assert(t, "dirtyBufferPullWait", dev.wait(e_rr));
 
 		c::Bool equal = back && pulled == 1;
@@ -153,7 +144,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 			return;
 
 		if(
-			!c::Test_assert(t, "dirtyTextureUpload", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) ||
+			!c::Test_assert(t, "dirtyTextureUpload", dev.submit({}, {}, 0, 0, e_rr)) ||
 			!c::Test_assert(t, "dirtyTextureUploadWait", dev.wait(e_rr))
 		)
 			return;
@@ -167,7 +158,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		const c::Bool marked =
 			c::Test_assert(t, "dirtyTexMarkFirst", texture.markDirty(0, 0, 0, 1, 1, 1, e_rr)) &&
 			c::Test_assert(t, "dirtyTexMarkSecond", texture.markDirty(3, 3, 0, 1, 1, 1, e_rr)) &&
-			c::Test_assert(t, "dirtyTexSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) &&
+			c::Test_assert(t, "dirtyTexSubmit", dev.submit({}, {}, 0, 0, e_rr)) &&
 			c::Test_assert(t, "dirtyTexWait", dev.wait(e_rr));
 
 		for(c::U32 j = 0; j < 16; ++j)
@@ -176,7 +167,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		const c::Bool back =
 			marked &&
 			c::Test_assert(t, "dirtyTexPull", texture.pullRegion(0, 0, 0, 4, 4, 1, countDirtyPull, &pulled, e_rr)) &&
-			c::Test_assert(t, "dirtyTexPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr)) &&
+			c::Test_assert(t, "dirtyTexPullSubmit", dev.submit({}, {}, 0, 0, e_rr)) &&
 			c::Test_assert(t, "dirtyTexPullWait", dev.wait(e_rr));
 
 		c::Bool equal = back && pulled == 1;

@@ -182,7 +182,7 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 	gfx::Tlas tlas;
 	gfx::Pipeline pipeline, raygenPipeline;
 	gfx::PipelineLayout pipelineLayout, raygenLayout;
-	gfx::CommandList commandList, buildList, emptyList, raygenList;
+	gfx::CommandList commandList, buildList, raygenList;
 
 	const c::F32 triangle[12] = {
 		0, 0, 0, 1,
@@ -366,9 +366,6 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "ommRqEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-		Test_assert(t, "ommRqEmptyBegin", emptyList.begin(true, e_rr)) &&
-		Test_assert(t, "ommRqEmptyEnd", emptyList.end(e_rr)) &&
 		Test_assert(t, "ommRqBuildList", dev.createCommandList(16 * c::KIBI, 128, 64, buildList, true, e_rr)) &&
 		Test_assert(t, "ommRqBuildBegin", buildList.begin(true, e_rr))
 	))
@@ -441,7 +438,7 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 		!(
 		Test_assert(t, "ommRqEnd", commandList.end(e_rr)) &&
 		gfxtest::submitAndWait(t, dev, commandList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, output)
+		gfxtest::pullBuffer(t, dev, output)
 	))
 		return;
 
@@ -495,7 +492,7 @@ extern "C" void Test_graphicsOmmRayQuery(oxc::c::Test *t, oxc::c::GraphicsDevice
 		!(
 		Test_assert(t, "ommRqRaygenEnd", raygenList.end(e_rr)) &&
 		gfxtest::submitAndWait(t, dev, raygenList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, raygenOutput)
+		gfxtest::pullBuffer(t, dev, raygenOutput)
 	))
 		return;
 

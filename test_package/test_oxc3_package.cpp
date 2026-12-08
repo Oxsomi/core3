@@ -27,18 +27,26 @@
 static_assert(_ENABLE_SIMD == OXC3_TEST_SIMD, "Consumer SIMD ABI differs from the installed library");
 static_assert(_OXC3_ERROR_STACKTRACE == OXC3_TEST_ERROR_FRAMES, "Consumer Error ABI differs from the installed library");
 
-//With all four 1 + 2^-12, c * d rounds off 2^-24, which a contracted a * b - c * d keeps.
-// Each volatile read is its own value, so nothing folds.
+//This consumer forces contraction on, which the package has to leave as it is: where the build can fuse, as the math tests'
+// F32 contraction check explains, a * b - c * d with all four 1 + 2^-12 keeps the 2^-24 that c * d rounds off.
 
-static bool consumerUnfused() {
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA) || defined(_M_ARM64) || (_COMPILER == COMPILER_MSVC && defined(__AVX2__))
+	#if defined(__OPTIMIZE__) || (_COMPILER == COMPILER_MSVC && !defined(_DEBUG))
+		#define CONSUMER_CONTRACTS
+	#endif
+#endif
 
-	volatile float opaque = 1 + 1.f / 4096;
-	const float a = opaque, b = opaque, c = opaque, d = opaque;
+static bool consumerKeepsContraction() {
 
-	const float expression = a * b - c * d;
-	const oxc::F32x4 lanes = oxc::F32x4(a) * oxc::F32x4(b) - oxc::F32x4(c) * oxc::F32x4(d);
+	bool fused = true;
 
-	return expression == 0 && !lanes.any();
+	#ifdef CONSUMER_CONTRACTS
+		volatile float opaque = 1 + 1.f / 4096;
+		const float a = opaque, b = opaque, c = opaque, d = opaque;
+		fused = a * b - c * d != 0;
+	#endif
+
+	return fused;
 }
 
 int main() {
@@ -55,7 +63,7 @@ int main() {
 	if(reversed.x() != 4 || reversed.y() != 3 || reversed.z() != 2 || reversed.w() != 1)
 		return 2;
 
-	if(!consumerUnfused())
+	if(!consumerKeepsContraction())
 		return 4;
 
 	const oxc::StringView name("OxC3 installed consumer");

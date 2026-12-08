@@ -24,6 +24,12 @@ file(GLOB typesContainerSources CONFIGURE_DEPENDS "*.c")
 file(GLOB_RECURSE typesContainerPlatformSources CONFIGURE_DEPENDS "platforms/${platform}/*.c")
 file(GLOB_RECURSE typesContainerSIMDSources CONFIGURE_DEPENDS "simd/${simd}/*.c")
 
+# The 8 block AES-GCM kernel is written in I32x8, which x64 runs on AVX2 registers and ARM on pairs of NEON registers.
+
+if("${simd}" STREQUAL "sse" OR "${simd}" STREQUAL "neon")
+	list(APPEND typesContainerSIMDSources "${CMAKE_CURRENT_SOURCE_DIR}/simd/buffer_encrypt_x8.c")
+endif()
+
 # The hash and crypto sources, the texture codec and the SIMD backend are objects of their own that stay optimized in Debug.
 # Their vector wrappers are static inline and only collapse once inlined, which /Od never does, so they run orders of magnitude
 # slower there. The rest of the library keeps /Od and its runtime checks.
@@ -63,7 +69,7 @@ set_target_properties(OxC3_types_container_optimized PROPERTIES FOLDER Oxsomi/ty
 if("${simd}" STREQUAL "sse")
 	if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 		set_source_files_properties(
-			simd/sse/buffer_encrypt_avx256.c
+			simd/buffer_encrypt_x8.c
 			PROPERTIES
 				COMPILE_OPTIONS "-maes;-mpclmul;-mavx2;-mvaes;-mvpclmulqdq;-mavx512vl"
 		)

@@ -364,16 +364,10 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 	if(!gfxtest::computePipelinePush(t, dev, writeFile.list, bindlessPipeline, bindlessLayout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::Transition transitions[4] = {
 		{ .resource = src.handle(),         .stage = c::EPipelineStage_Compute },
@@ -422,9 +416,9 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 
 	if (gfxtest::submitAndWait(t, dev, commandList)) {
 
-		c::Bool okA = gfxtest::pullBuffer(t, dev, emptyList, dstA);
-		c::Bool okOut = gfxtest::pullBuffer(t, dev, emptyList, bindlessOut);
-		c::Bool okB = gfxtest::pullBuffer(t, dev, emptyList, dstB);
+		c::Bool okA = gfxtest::pullBuffer(t, dev, dstA);
+		c::Bool okOut = gfxtest::pullBuffer(t, dev, bindlessOut);
+		c::Bool okB = gfxtest::pullBuffer(t, dev, dstB);
 
 		if (okA && okOut && okB) {
 
@@ -542,16 +536,10 @@ extern "C" void Test_graphicsBindlessEverywhere(oxc::c::Test *t, oxc::c::Graphic
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
-
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::Transition transition = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
@@ -572,7 +560,7 @@ extern "C" void Test_graphicsBindlessEverywhere(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -668,16 +656,10 @@ extern "C" void Test_graphicsFrameGlobals(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
-
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::Transition transition = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
@@ -705,7 +687,7 @@ extern "C" void Test_graphicsFrameGlobals(oxc::c::Test *t, oxc::c::GraphicsDevic
 	c::Bool readFirst = false;
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -739,7 +721,7 @@ extern "C" void Test_graphicsFrameGlobals(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// makes this a test of the live per frame block rather than of one constant
 
 	if (readFirst && gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -832,16 +814,10 @@ extern "C" void Test_graphicsBindlessSampler(oxc::c::Test *t, oxc::c::GraphicsDe
 	if(!gfxtest::computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::U32 pushData[4] = { pattern.readHandle(), samplerId, output.writeHandle(), 0 };
 
@@ -865,7 +841,7 @@ extern "C" void Test_graphicsBindlessSampler(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -936,16 +912,10 @@ extern "C" void Test_graphicsStaticSamplerDevice(oxc::c::Test *t, oxc::c::Graphi
 	if(!gfxtest::computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
-	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-	)
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	const c::U32 pushData[4] = { pattern.readHandle(), output.writeHandle(), 0, 0 };
 
@@ -968,7 +938,7 @@ extern "C" void Test_graphicsStaticSamplerDevice(oxc::c::Test *t, oxc::c::Graphi
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 

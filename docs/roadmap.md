@@ -383,13 +383,14 @@ Roughly ordered by how often the gap bites.
   lane) and x64 VNNI. `ECPUFeatures_Int8Dot` names them and ARM detects DotProd, but nothing uses it. For
   the snorm8 and I8 delta forms in [proposals/lane_kernels.md](proposals/lane_kernels.md) (compressed triangle
   blocks, octahedral normals) and quantized data generally.
-- **SHA-256 optimization pass.** AES-GCM is already tuned (`buffer_encrypt_avx256.c`, `buffer_encrypt_avx512.c`) and
-  SHA-256 is not: on an ARM64 laptop CPU in Release it hashes about 400 MB/s, where AES-256-GCM runs at 4.5 GB/s
-  (`OxC3 profile sha256`). Both SIMD paths share `buffer_simd_sha.inc.h`, ported from x86 SHA-NI code that keeps the
-  state as ABEF / CDGH, so `neon_buffer_hash.c` rebuilds ARM's ABCD / EFGH from it and splits it back around every
-  four rounds, on the dependency chain the rounds already serialize on. ARM wants its own round loop in its native
-  layout. On x64 the SHA-NI path is in its native layout and needs measuring on real hardware, and CPUs without SHA-NI
-  take the scalar fallback, where a vector message schedule would help.
+- **SHA-256 optimization pass.** AES-GCM is already tuned (`buffer_encrypt_x8.c`, `buffer_encrypt_avx512.c`) and
+  SHA-256 is not: on an ARM64 laptop CPU in Release it hashes about 400 MB/s, where AES-256-GCM runs at 5.2 GB/s
+  (`OxC3 profile sha256`, gcc). An MSVC build hashes about 170 MB/s, under half that: check whether whole program
+  optimization leaves helpers as calls in the round loop. Both SIMD paths share `buffer_simd_sha.inc.h`, ported from
+  x86 SHA-NI code that keeps the state as ABEF / CDGH, so `neon_buffer_hash.c` rebuilds ARM's ABCD / EFGH from it and
+  splits it back around every four rounds, on the dependency chain the rounds already serialize on. ARM wants its own
+  round loop in its native layout. On x64 the SHA-NI path is in its native layout and needs measuring on real hardware,
+  and CPUs without SHA-NI take the scalar fallback, where a vector message schedule would help.
 
 ### Tracked upstream, not yet local (Oxsomi/core3)
 
@@ -574,7 +575,7 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   (KhronosGroup/SPIRV-Tools#6792). Older pins emitted the same SPIR-V; their validator just didn't check it.
   Upstream tracks it as microsoft/DirectXShaderCompiler#8740, with the codegen rewrite in the open #8517 series.
   Until that lands, DescriptorHeap is in ESHExtension_NoSpirvCompile. Re-enabling it means removing it there and
-  restoring the SPIR-V cases of the descriptor heap block in test_shader_compiler_features.c (in git history). One
+  restoring the SPIR-V cases of the descriptor heap block in test_shader_compiler_features_bindless.c (in git history). One
   of them is that an unused heap stays active on SPIR-V, because heap mode declares the capability regardless.
 - **amdgpu-dis is redundant: amdllpc disassembles itself.** `--filetype=asm --show-encoding` emits the ISA as
   text with per instruction encodings, from which the addresses and code size are derivable, so the ELF plus

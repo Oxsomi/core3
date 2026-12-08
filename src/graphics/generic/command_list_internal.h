@@ -34,6 +34,9 @@ typedef struct Pipeline Pipeline;
 typedef RefPtr TextureRef;
 typedef RefPtr RTASRef;
 
+//commandList is set only for a list the calling thread holds, so the failure path of a refused call leaves another
+// thread's recording alone.
+
 #define CommandListRef_validate(v)                                                                              \
 																												\
 	CommandList *commandList = NULL;                                                                            \
@@ -41,10 +44,10 @@ typedef RefPtr RTASRef;
 	if(!(v) || (v)->refPtrType->typeId != (TypeId)EGraphicsTypeId_CommandList)                                  \
 		retError(clean, Error_nullPointer(0, "CommandListRef_validate() cmdlist is invalid"));                  \
 																												\
-	commandList = CommandListRef_ptr(v);                                                                        \
-																												\
-	if(!SpinLock_isLockedForThread(&commandList->lock))                                                         \
+	if(!SpinLock_isLockedForThread(&CommandListRef_ptr(v)->lock))                                               \
 		retError(clean, Error_invalidOperation(0, "CommandListRef_validate() cmdlist isn't locked"));           \
+																												\
+	commandList = CommandListRef_ptr(v);                                                                        \
 																												\
 	if(commandList->state != ECommandListState_Open) {                                                          \
 																												\

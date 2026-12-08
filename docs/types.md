@@ -120,6 +120,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
+  A key's expanded schedule and hash powers can be made once as a key context (`Buffer_aesExpertCreateKey`), which any
+  number of messages on any number of threads then share, through the expert functions or the Advanced ones.
   The first AES use runs an AES-128 and AES-256 GCM known answer test through every kernel width and batch size the
   CPU runs, forged tags included, and disables AES when it fails (`Buffer_aesEnabled` reports it, and the refused
   call's error says why), so a kernel or an emulator computing the wrong result refuses to start an encryption or

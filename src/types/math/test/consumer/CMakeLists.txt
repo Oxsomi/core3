@@ -29,11 +29,22 @@ set_target_properties(types_consumer_cpp types_consumer_cpp_headers PROPERTIES
 	CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
 )
 
+# This consumer forces contraction on, which nothing the library publishes may undo.
+
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+	set(consumerContraction /fp:contract)
+elseif(MSVC)
+	set(consumerContraction "/clang:-ffp-contract=fast")
+else()
+	set(consumerContraction -ffp-contract=fast)
+endif()
+
 foreach(target types_consumer types_consumer_cpp types_consumer_cpp_headers)
 	target_compile_definitions(${target} PRIVATE
 		OXC3_EXPECTED_SIMD=${OXC3_EXPECTED_SIMD}
 		OXC3_EXPECTED_ERROR_FRAMES=${OXC3_EXPECTED_ERROR_FRAMES}
 	)
+	target_compile_options(${target} PRIVATE ${consumerContraction})
 	target_link_libraries(${target} PRIVATE OxC3::OxC3_types_math)
 endforeach()
 

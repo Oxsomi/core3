@@ -141,28 +141,62 @@ namespace oxc { namespace gfxtest {
 
 	//As above, but the shader reads push constants, so it gets a layout that declares them and hands it
 	//back: the layout has to outlive the pipeline, so the caller holds it.
+	//A variant picks the binary of a file whose entry has several, such as its uniform rows.
 
 	[[nodiscard]] c::Bool computePipelinePush(
-		c::Test *t, gfx::Device &dev, const c::SHFile &file, gfx::Pipeline &pipeline, gfx::PipelineLayout &layout
+		c::Test *t, gfx::Device &dev, const c::SHFile &file, gfx::Pipeline &pipeline, gfx::PipelineLayout &layout,
+		const gfx::ShaderVariant *variant = nullptr
 	) noexcept;
+
+	//A compute pipeline over one descriptor table laid out from the entry's registers, beside the push constants it
+	//declares, so a shader that names its buffers as registers runs on devices without bindless too.
+	//Declare the buffers the table names before it: its guard has to unset their descriptors first.
+
+	struct BindfulCompute {
+
+		gfx::DescriptorLayout layout;
+		gfx::DescriptorHeap heap;
+		gfx::DescriptorTable table;
+		gfx::PipelineLayout pipelineLayout;
+		gfx::Pipeline pipeline;
+		TableGuard guard{ { &table } };
+
+		BindfulCompute() = default;
+		BindfulCompute(const BindfulCompute&) = delete;
+		BindfulCompute &operator=(const BindfulCompute&) = delete;
+	};
+
+	//"main", or the binary a variant picks as for computePipelinePush.
+
+	[[nodiscard]] c::Bool bindfulCompute(
+		c::Test *t, gfx::Device &dev, const c::SHFile &file, BindfulCompute &compute,
+		const gfx::ShaderVariant *variant = nullptr
+	) noexcept;
+
+	[[nodiscard]] c::Bool bindfulBuffer(
+		c::Test *t, BindfulCompute &compute, const c::C8 *name, const gfx::DeviceBuffer &buffer
+	) noexcept;
+
+	[[nodiscard]] c::Bool bindfulTlas(c::Test *t, BindfulCompute &compute, const c::C8 *name, const gfx::Tlas &tlas) noexcept;
+
+	[[nodiscard]] c::Bool bindBindful(c::Test *t, gfx::CommandScope &scope, const BindfulCompute &compute) noexcept;
 
 	[[nodiscard]] c::Bool submitAndWait(c::Test *t, gfx::Device &dev, const gfx::CommandList &commandList) noexcept;
 
-	[[nodiscard]] c::Bool pullBuffer(
-		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, const gfx::DeviceBuffer &buffer
-	) noexcept;
+	//Submits and waits for only the pending uploads and pulls, which need no command list
+
+	[[nodiscard]] c::Bool submitTransfers(c::Test *t, gfx::Device &dev) noexcept;
+
+	[[nodiscard]] c::Bool pullBuffer(c::Test *t, gfx::Device &dev, const gfx::DeviceBuffer &buffer) noexcept;
 
 	//Any of the three texture kinds; they are one type to the C API, so the handle crosses as the plain
 	//RefPtr* that CommandScope::copyImage takes too.
 
-	[[nodiscard]] c::Bool pullPixels(
-		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, c::RefPtr *target,
-		c::TestShaderPixels &pixels
-	) noexcept;
+	[[nodiscard]] c::Bool pullPixels(c::Test *t, gfx::Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels) noexcept;
 
-	[[nodiscard]] c::Bool checkPixels(
-		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, c::RefPtr *target, c::U32 expected
-	) noexcept;
+	//Passes when all 64 pixels of the 8x8 target equal the expected packed RGBA8 value
+
+	[[nodiscard]] c::Bool checkPixels(c::Test *t, gfx::Device &dev, c::RefPtr *target, c::U32 expected) noexcept;
 
 	//D3D12's GPU based validation instruments raytracing libs into invalid bytecode, so a module that
 	//executes raytracing pipelines trades the suite's device for a dedicated one with only GPU based

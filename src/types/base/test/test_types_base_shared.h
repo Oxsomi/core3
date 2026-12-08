@@ -33,6 +33,7 @@ void Test_stringFormat(Test *test);
 void Test_stringMut(Test *test);
 void Test_stringRead(Test *test);
 void Test_stringToken(Test *test);
+void Test_stringLine(Test *test);
 void Test_buffer(Test *test);
 void Test_unicode(Test *test);
 void Test_error(Test *test);

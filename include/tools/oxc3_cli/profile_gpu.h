@@ -41,9 +41,10 @@
 
 //A kernel whose smallest dispatch already takes several times the target, as ray queries do on a CPU device, is timed once.
 //PROFILE_GPU_MAX_ITERATIONS only guards against a runaway calibration; the target decides how long a run is.
+//PROFILE_GPU_WARM_UP_NS is how long a device is kept busy before the first thing timed on it.
 
 #define PROFILE_GPU_TARGET_NS (20 * MS)
-#define PROFILE_GPU_WARM_UP_NS (250 * MS)
+#define PROFILE_GPU_WARM_UP_NS (1000 * MS)
 #define PROFILE_GPU_RUNS 5
 #define PROFILE_GPU_GROUPS 2048
 #define PROFILE_GPU_PROBE_GROUPS 64
@@ -186,6 +187,11 @@ const C8 *ProfileGpu_skipReason(const ParsedArgs *args);
 //An oiSH the build compiled from shaders/, as //OxC3/gpu_profile/<file>.
 Bool ProfileGpu_loadShader(const C8 *file, SHFile *shFile, Error *e_rr);
 
+//Whether the file has a binary of the entry with exactly these uniforms ([name, value][], NULL for none).
+//GraphicsDeviceRef_getFirstShaderEntry can't tell a missing binary from one the device can't run, and only the first is
+// an error.
+Bool ProfileGpu_holdsBinary(const SHFile *file, const CharString *entry, const ListCharString *uniforms);
+
 //An oiSH held in memory, such as one a runtime compile produced.
 Bool ProfileGpu_readShader(Buffer data, SHFile *shFile, Error *e_rr);
 
@@ -260,8 +266,17 @@ Bool ProfileGpu_calibrate(
 	Error *e_rr
 );
 
-//Prints "\t<label>: <rate> <SI prefix><unit> (<ms> ms)" for ops done in ns, and how the rate compares to the first one
-// reported against the same baseline. A zeroed baseline starts a new comparison.
+//Picks a count from least (at least 1) to most that takes about PROFILE_GPU_TARGET_NS, for work that grows with one
+// count, such as a draw's instances. measure times `runs` runs of count and returns the fastest.
+//Each probe sets the count to what it says fits, until one took at least half the target, as a probe's fixed cost makes
+// every fit fall short.
+
+typedef Bool (*ProfileGpuCountFunc)(U32 count, U32 runs, void *user, U64 *bestNs, Error *e_rr);
+
+Bool ProfileGpu_fitCount(U32 least, U32 most, ProfileGpuCountFunc measure, void *user, U32 *count, Error *e_rr);
+
+//Profile_report, then how the rate compares to the first one reported against the same baseline.
+//A zeroed baseline starts a new comparison.
 
 typedef struct ProfileGpuBaseline {
 	const C8 *label;
@@ -270,8 +285,7 @@ typedef struct ProfileGpuBaseline {
 
 void ProfileGpu_report(ProfileGpuBaseline *baseline, const C8 *label, F64 ops, U64 ns, const C8 *unit);
 
-//Prints "\t<label>: <time> each, <rate> <SI prefix><unit> (<ms> ms)" for count operations done in ns, for a cost that
-// is a time per operation rather than a throughput, and compares the rate as ProfileGpu_report does.
+//Profile_reportEach, for a cost that is a time per operation rather than a throughput, compared as ProfileGpu_report does.
 
 void ProfileGpu_reportEach(ProfileGpuBaseline *baseline, const C8 *label, F64 count, U64 ns, const C8 *unit);
 

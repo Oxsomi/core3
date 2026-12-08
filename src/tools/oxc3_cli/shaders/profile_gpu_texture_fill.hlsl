@@ -32,8 +32,6 @@ struct FillPush {
 
 PUSH_CONSTANT FillPush _push;
 
-//A triangle covering the target from the vertex id alone; every instance is another layer over it.
-
 [shader("vertex")]
 F32x4 fillVertex(U32 id : SV_VertexID) : SV_POSITION {
 	return F32x4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 0, 1);

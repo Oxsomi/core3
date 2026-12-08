@@ -46,7 +46,11 @@ namespace oxc { namespace c {
 	#include "formats/oiSH/sh_registers.h"
 	#include "platforms/file.h"
 	#include "platforms/logx.h"
+	#include "graphics/generic/descriptor_heap.h"
+	#include "graphics/generic/descriptor_layout.h"
+	#include "graphics/generic/descriptor_table.h"
 	#include "graphics/generic/device_info.h"
+	#include "graphics/generic/pipeline_layout.h"
 	#include "graphics/generic/texture.h"
 }}
 
@@ -170,10 +174,14 @@ namespace oxc { namespace gfxtest {
 	//The layout has to outlive the pipeline, so it is handed back rather than released here.
 
 	c::Bool computePipelinePush(
-		c::Test *t, Device &dev, const c::SHFile &file, Pipeline &pipeline, PipelineLayout &layout
+		c::Test *t, Device &dev, const c::SHFile &file, Pipeline &pipeline, PipelineLayout &layout,
+		const ShaderVariant *variant
 	) noexcept {
 
-		const c::U32 id = entry(t, dev, file, "main");
+		const c::U32 id = variant ? dev.resolveEntry(file, "main", *variant) : entry(t, dev, file, "main");
+
+		if(variant)
+			c::Test_assert(t, "entryFound", id != c::U32_MAX);
 
 		if(id == c::U32_MAX)
 			return false;
@@ -182,14 +190,103 @@ namespace oxc { namespace gfxtest {
 			return false;
 
 		return c::Test_assert(t, "createComputePipeline", dev.createComputePipeline(
-			file, "main", "Shader test compute pipeline", pipeline, {}, &layout, &t->err
+			file, "main", "Shader test compute pipeline", pipeline, variant ? *variant : ShaderVariant{}, &layout, &t->err
 		));
 	}
 
-	c::Bool submitAndWait(c::Test *t, Device &dev, const CommandList &commandList) noexcept {
+	//The shaders this serves bind buffers and acceleration structures, which is all the heap counts.
 
+	c::Bool bindfulCompute(
+		c::Test *t, Device &dev, const c::SHFile &file, BindfulCompute &compute, const ShaderVariant *variant
+	) noexcept {
+
+		c::Error *e_rr = &t->err;
+		const c::U32 id = variant ? dev.resolveEntry(file, "main", *variant) : entry(t, dev, file, "main");
+
+		if(variant)
+			c::Test_assert(t, "entryFound", id != c::U32_MAX);
+
+		if(id == c::U32_MAX)
+			return false;
+
+		OwnedLayoutInfo layoutInfo(dev.alloc());
+		c::DescriptorBinding pushConstants{};
+
+		if(!c::Test_assert(t, "detectBindfulLayout", dev.detectLayout(
+			file, id, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
+			c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+		)))
+			return false;
+
+		c::DescriptorHeapInfo heapInfo{};
+		heapInfo.maxDescriptorTables = 1;
+
+		for(c::U64 i = 0; i < layoutInfo.list.bindings.length; ++i) {
+
+			const c::DescriptorBinding binding = layoutInfo.list.bindings.ptr[i];
+			const c::U32 count = binding.count ? binding.count : 1;
+
+			if((binding.registerType & c::EGfxRegisterType_TypeMask) == c::EGfxRegisterType_AccelerationStructure)
+				heapInfo.maxAccelerationStructures = (c::U16) (heapInfo.maxAccelerationStructures + count);
+
+			else heapInfo.maxBuffersRW += count;
+		}
+
+		if (
+			!c::Test_assert(t, "createBindfulLayout", dev.createDescriptorLayout(
+				layoutInfo.list, "Bindful compute layout", compute.layout, e_rr
+			)) ||
+			!c::Test_assert(t, "createBindfulHeap", dev.createDescriptorHeap(
+				heapInfo, "Bindful compute heap", compute.heap, e_rr
+			)) ||
+			!c::Test_assert(t, "createBindfulTable", compute.heap.createTable(
+				compute.layout, "Bindful compute table", compute.table, c::EDescriptorTableFlags_None, e_rr
+			))
+		)
+			return false;
+
+		c::PipelineLayoutInfo pipelineLayoutInfo{};
+		pipelineLayoutInfo.bindings = compute.layout.handle();
+		pipelineLayoutInfo.pushConstants = pushConstants;
+
+		return
+			c::Test_assert(t, "createBindfulPipelineLayout", dev.createPipelineLayout(
+				pipelineLayoutInfo, "Bindful compute pipeline layout", compute.pipelineLayout, e_rr
+			)) &&
+			c::Test_assert(t, "createComputePipeline", dev.createComputePipeline(
+				file, "main", "Bindful compute pipeline", compute.pipeline, variant ? *variant : ShaderVariant{},
+				&compute.pipelineLayout, e_rr
+			));
+	}
+
+	c::Bool bindfulBuffer(c::Test *t, BindfulCompute &compute, const c::C8 *name, const DeviceBuffer &buffer) noexcept {
+		const c::Descriptor desc = c::Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
+		return c::Test_assert(t, "setBindfulBuffer", compute.table.setByName(name, desc, 0, false, &t->err));
+	}
+
+	c::Bool bindfulTlas(c::Test *t, BindfulCompute &compute, const c::C8 *name, const Tlas &tlas) noexcept {
+		const c::Descriptor desc = c::Descriptor_tlas(tlas.handle());
+		return c::Test_assert(t, "setBindfulTlas", compute.table.setByName(name, desc, 0, false, &t->err));
+	}
+
+	c::Bool bindBindful(c::Test *t, CommandScope &scope, const BindfulCompute &compute) noexcept {
+
+		c::Error *e_rr = &t->err;
+
+		return
+			c::Test_assert(t, "bindBindfulHeap", scope.bindDescriptorHeap(compute.heap, e_rr)) &&
+			c::Test_assert(t, "bindBindfulTable", scope.bindDescriptorTable(compute.table, e_rr)) &&
+			c::Test_assert(t, "bindBindfulPipeline", scope.setComputePipeline(compute.pipeline, e_rr));
+	}
+
+	c::Bool submitAndWait(c::Test *t, Device &dev, const CommandList &commandList) noexcept {
 		const c::Bool ok = c::Test_assert(t, "submit", dev.submit({ &commandList }, {}, 0, 0, &t->err));
 		return c::Test_assert(t, "wait", dev.wait(&t->err)) && ok;
+	}
+
+	c::Bool submitTransfers(c::Test *t, Device &dev) noexcept {
+		const c::Bool ok = c::Test_assert(t, "submitTransfers", dev.submit({}, {}, 0, 0, &t->err));
+		return c::Test_assert(t, "waitTransfers", dev.wait(&t->err)) && ok;
 	}
 
 	namespace {
@@ -218,7 +315,7 @@ namespace oxc { namespace gfxtest {
 
 	//Scribbling the CPU copy first makes sure only a real GPU to CPU pull can produce the expected values.
 
-	c::Bool pullBuffer(c::Test *t, Device &dev, const CommandList &emptyList, const DeviceBuffer &buffer) noexcept {
+	c::Bool pullBuffer(c::Test *t, Device &dev, const DeviceBuffer &buffer) noexcept {
 
 		c::DeviceBuffer *bufferPtr = buffer.data();
 
@@ -231,30 +328,26 @@ namespace oxc { namespace gfxtest {
 			(c::DeviceBufferRef*) buffer.handle(), 0, 0, countPull, &pulled, &t->err
 		));
 
-		ok &= submitAndWait(t, dev, emptyList);
+		ok &= submitTransfers(t, dev);
 		return c::Test_assert(t, "bufferPullCompleted", pulled == 1) && ok;
 	}
 
-	c::Bool pullPixels(
-		c::Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, c::TestShaderPixels &pixels
-	) noexcept {
+	c::Bool pullPixels(c::Test *t, Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels) noexcept {
 
 		c::Bool ok = c::Test_assert(t, "queuePixelPull", c::TextureRef_pullRegion(
 			target, 0, 0, 0, 0, 0, 0, 0, pixelPull, &pixels, &t->err
 		));
 
-		ok &= submitAndWait(t, dev, emptyList);
+		ok &= submitTransfers(t, dev);
 		ok &= c::Test_assert(t, "pixelPullCompleted", pixels.count == 1);
 		return c::Test_assert(t, "pixelPullLen", pixels.len == 64 * 4) && ok;
 	}
 
-	c::Bool checkPixels(
-		c::Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, c::U32 expected
-	) noexcept {
+	c::Bool checkPixels(c::Test *t, Device &dev, c::RefPtr *target, c::U32 expected) noexcept {
 
 		c::TestShaderPixels pixels{};
 
-		if(!pullPixels(t, dev, emptyList, target, pixels))
+		if(!pullPixels(t, dev, target, pixels))
 			return false;
 
 		c::U32 matching = 0;
@@ -386,35 +479,12 @@ namespace oxc { namespace c {
 		return gfxtest::submitAndWait(t, dev, list);
 	}
 
-	Bool TestShaders_pullBuffer(
-		Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, DeviceBufferRef *buffer
-	) {
+	Bool TestShaders_pullBuffer(Test *t, GraphicsDeviceRef *deviceRef, DeviceBufferRef *buffer) {
 
 		gfx::Device dev = gfx::Device::share(deviceRef);
-		gfx::CommandList list{ ::oxc::RefPtr<CommandList>::share(emptyList) };
 		gfx::DeviceBuffer buf{ ::oxc::RefPtr<DeviceBuffer>::share(buffer) };
 
-		return gfxtest::pullBuffer(t, dev, list, buf);
-	}
-
-	Bool TestShaders_pullPixels(
-		Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, RefPtr *target, TestShaderPixels *pixels
-	) {
-
-		gfx::Device dev = gfx::Device::share(deviceRef);
-		gfx::CommandList list{ ::oxc::RefPtr<CommandList>::share(emptyList) };
-
-		return gfxtest::pullPixels(t, dev, list, target, *pixels);
-	}
-
-	Bool TestShaders_checkPixels(
-		Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, RefPtr *target, U32 expected
-	) {
-
-		gfx::Device dev = gfx::Device::share(deviceRef);
-		gfx::CommandList list{ ::oxc::RefPtr<CommandList>::share(emptyList) };
-
-		return gfxtest::checkPixels(t, dev, list, target, expected);
+		return gfxtest::pullBuffer(t, dev, buf);
 	}
 
 	//Instance and device creation is what this is about, so it stays on the C API: there is nothing for the

@@ -22,8 +22,8 @@
 
 #include "test_types_math_shared.h"
 #include "types/math/mat.h"
-
-#include <string.h>
+#include "types/math/quat.h"
+#include "types/math/rand.h"
 
 //The transpose has three separate implementations (SSE shuffles, NEON trn/combine, scalar),
 // so it gets checked against an explicitly written out expectation rather than only against its own inverse.
@@ -35,6 +35,55 @@ static F32x4x4 Test_matCounting() {
 	m.v[2] = F32x4_create4( 9, 10, 11, 12);
 	m.v[3] = F32x4_create4(13, 14, 15, 16);
 	return m;
+}
+
+//Index of the n-th column, counted from 0, whose bit is clear in picked (one bit per column)
+static U8 Test_nthFree(U32 picked, U8 n) {
+	for(U8 c = 0; c < 4; ++c) {
+		if(picked & ((U32) 1 << c))
+			continue;
+		if(!n)
+			return c;
+		--n;
+	}
+	return 0;
+}
+
+//The Leibniz sum in double precision, with the sum of the terms' magnitudes as its error scale.
+
+static void Test_matLeibniz(F32x4x4 m, F64 *det, F64 *magnitude) {
+	*det = *magnitude = 0;
+
+	//Each row takes a column no row above took: 4, then 3, then 2 choices; the last row gets the one left
+	for(U8 a = 0; a < 4; ++a) {
+		const U8 p0 = Test_nthFree(0, a);
+		const U32 used0 = (U32) 1 << p0;
+
+		for(U8 b = 0; b < 3; ++b) {
+			const U8 p1 = Test_nthFree(used0, b);
+			const U32 used1 = used0 | ((U32) 1 << p1);
+
+			for(U8 c = 0; c < 2; ++c) {
+
+				const U8 p2 = Test_nthFree(used1, c);
+				const U8 p3 = Test_nthFree(used1 | ((U32) 1 << p2), 0);
+				const U8 p[4] = { p0, p1, p2, p3 };
+				U8 inversions = 0;
+
+				for(U8 i = 0; i < 4; ++i)
+					for(U8 j = i + 1; j < 4; ++j)
+						if(p[i] > p[j])
+							++inversions;
+
+				const F64 term =
+					(F64) F32x4x4_get(m, 0, p0) * (F64) F32x4x4_get(m, 1, p1) *
+					(F64) F32x4x4_get(m, 2, p2) * (F64) F32x4x4_get(m, 3, p3);
+
+				*det += (inversions & 1) ? -term : term;
+				*magnitude += F64_abs(term);
+			}
+		}
+	}
 }
 
 void Test_mat(Test *test) {
@@ -203,6 +252,18 @@ void Test_mat(Test *test) {
 		Test_assert(test, "mat rotate inverse == transpose", F32x4x4_eqApproxAdv(
 			rotInv, F32x4x4_transpose(rot), 1e-3f, 1e-4f
 		));
+
+		//Euler order: X is applied first, then Y, then Z
+		Test_assert(test, "mat rotate applies X first", F32x4_eqApproxAdv4(
+			F32x4x4_transformDirection(rot, F32x4_create4(1, 2, 3, 0)), F32x4_create4(0.44443f, 3.13097f, 1.99988f, 0),
+			1e-4f, 1e-5f
+		));
+
+		//X is unmoved by the first turn and Y then sends it to -Z; the other order would send it to +Y
+		Test_assert(test, "mat rotate quarter turns on X then Y", F32x4_eqApproxAdv4(
+			F32x4x4_transformDirection(F32x4x4_rotate(F32x4_create4(quarter, quarter, 0, 0)), F32x4_create4(1, 0, 0, 0)),
+			F32x4_create4(0, 0, -1, 0), 1e-4f, 1e-5f
+		));
 	}
 
 	//========================= determinant =========================
@@ -228,6 +289,52 @@ void Test_mat(Test *test) {
 		Test_assert(test, "mat determinant of transpose", F32_abs(
 			F32x4x4_determinant(F32x4x4_transpose(counting)) - F32x4x4_determinant(counting)
 		) < 1e-3f);
+
+		//Dense matrices against the Leibniz sum, within a few roundings of the sum of the terms' magnitudes.
+		//A row swap across the two row pairs negates, and equal rows land within that same rounding of 0.
+		U32 state = 12345;
+		U8 wrong = 0, wrongSwap = 0, wrongEqual = 0;
+
+		for(U8 i = 0; i < 64; ++i) {
+
+			F32x4x4 m = F32x4x4_zero();
+
+			for(U8 r = 0; r < 4; ++r)
+				m.v[r] = Random_nextSignedF32x4(&state);
+
+			F64 ref = 0, magnitude = 0;
+			Test_matLeibniz(m, &ref, &magnitude);
+
+			const F64 tolerance = 1e-5 * magnitude;
+			const F64 diff = (F64) F32x4x4_determinant(m) - ref;
+
+			if(F64_abs(diff) > tolerance)
+				++wrong;
+
+			F32x4x4 swapped = m;
+			swapped.v[1] = m.v[2];
+			swapped.v[2] = m.v[1];
+
+			const F64 sum = (F64) F32x4x4_determinant(swapped) + (F64) F32x4x4_determinant(m);
+
+			if(F64_abs(sum) > 2 * tolerance)
+				++wrongSwap;
+
+			F32x4x4 equal = m;
+			equal.v[3] = m.v[0];
+
+			F64 equalRef = 0, equalMagnitude = 0;
+			Test_matLeibniz(equal, &equalRef, &equalMagnitude);
+
+			const F64 residue = (F64) F32x4x4_determinant(equal);
+
+			if(F64_abs(residue) > 1e-5 * equalMagnitude)
+				++wrongEqual;
+		}
+
+		Test_assert(test, "mat determinant of dense matrices matches the Leibniz sum", wrong == 0);
+		Test_assert(test, "mat determinant negates for rows swapped across the pairs", wrongSwap == 0);
+		Test_assert(test, "mat determinant of equal rows is within rounding of 0", wrongEqual == 0);
 	}
 
 	//========================= inverse =========================
@@ -285,150 +392,10 @@ void Test_mat(Test *test) {
 		Test_assert(test, "mat inverse overflow preserves result", F32x4x4_eq(inv, id));
 	}
 
-	//========================= projections =========================
-
-	//Left handed, reverse Z: near lands on depth 1, far on 0.
-	//What matters is where the near and far planes land after the divide.
+	//========================= transformSRT =========================
 
 	{
-		const F32 nearPlane = 0.1f, farPlane = 100;
-		const F32x4x4 proj = F32x4x4_perspective(F32_PI / 2, 16.f / 9, nearPlane, farPlane);
-
-		const F32x4 atNear = F32x4x4_transformPoint(proj, F32x4_create4(0, 0, nearPlane, 1));
-		const F32x4 atFar = F32x4x4_transformPoint(proj, F32x4_create4(0, 0, farPlane, 1));
-
-		Test_assert(test, "mat perspective near maps to 1", F32_abs(
-			F32x4_z(atNear) / F32x4_w(atNear) - 1
-		) < 1e-4f);
-
-		Test_assert(test, "mat perspective far maps to 0", F32_abs(
-			F32x4_z(atFar) / F32x4_w(atFar)
-		) < 1e-4f);
-
-		//w carries view space z, which is what makes the perspective divide work
-		Test_assert(test, "mat perspective w is view z", F32_abs(F32x4_w(atFar) - farPlane) < 1e-3f);
-
-		//An aspect > 1 must squash x relative to y
-		Test_assert(test, "mat perspective applies aspect", F32x4x4_get(proj, 0, 0) < F32x4x4_get(proj, 1, 1));
-
-		const F32x4x4 infinite = F32x4x4_perspective(F32_PI / 2, 1, nearPlane, F32_fromU32Bits(0x7F800000));
-		const F32x4 infiniteNear = F32x4x4_transformPoint(infinite, F32x4_create4(0, 0, nearPlane, 1));
-		const F32x4 distant = F32x4x4_transformPoint(infinite, F32x4_create4(0, 0, 1e10f, 1));
-
-		Test_assert(
-			test, "mat infinite perspective near maps to one",
-			F32_abs(F32x4_z(infiniteNear) / F32x4_w(infiniteNear) - 1) < 1e-5f
-		);
-
-		Test_assert(
-			test, "mat infinite perspective distant depth",
-			F32_abs(F32x4_z(distant) / F32x4_w(distant) - nearPlane / 1e10f) < 1e-15f
-		);
-	}
-
-	{
-		const F32x4x4 ortho = F32x4x4_ortho(-2, 2, -1, 1, 0, 10);
-
-		Test_assert(test, "mat ortho near maps to 1", F32_abs(
-			F32x4_z(F32x4x4_transformPoint(ortho, F32x4_create4(0, 0, 0, 1))) - 1
-		) < 1e-5f);
-
-		Test_assert(test, "mat ortho far maps to 0", F32_abs(
-			F32x4_z(F32x4x4_transformPoint(ortho, F32x4_create4(0, 0, 10, 1)))
-		) < 1e-5f);
-
-		Test_assert(test, "mat ortho right maps to 1", F32_abs(
-			F32x4_x(F32x4x4_transformPoint(ortho, F32x4_create4(2, 0, 0, 1))) - 1
-		) < 1e-5f);
-
-		Test_assert(test, "mat ortho top maps to 1", F32_abs(
-			F32x4_y(F32x4x4_transformPoint(ortho, F32x4_create4(0, 1, 0, 1))) - 1
-		) < 1e-5f);
-
-		//w stays 1, i.e. no perspective divide
-		Test_assert(test, "mat ortho keeps w", F32x4_w(
-			F32x4x4_transformPoint(ortho, F32x4_create4(1, 1, 5, 1))
-		) == 1);
-
-		Test_assert(test, "mat orthoSize matches centered ortho", F32x4x4_eqApprox(
-			F32x4x4_orthoSize(4, 2, 0, 10), ortho
-		));
-	}
-
-	//========================= lookAt =========================
-
-	{
-		const F32x4 eye = F32x4_create4(0, 0, -5, 1);
-		const F32x4 center = F32x4_create4(0, 0, 0, 1);
-		const F32x4 up = F32x4_create4(0, 1, 0, 0);
-
-		const F32x4x4 view = F32x4x4_lookAt(eye, center, up);
-
-		//The camera sits at the origin of view space
-		Test_assert(test, "mat lookAt puts eye at origin", F32x4_eqApproxAdv4(
-			F32x4_trunc3(F32x4x4_transformPoint(view, eye)), F32x4_zero(), 1e-3f, 1e-4f
-		));
-
-		//And looks down +Z (left handed)
-		const F32x4 target = F32x4x4_transformPoint(view, center);
-		Test_assert(test, "mat lookAt looks down +Z", F32x4_z(target) > 0);
-		Test_assert(test, "mat lookAt target is centered", (
-			F32_abs(F32x4_x(target)) < 1e-3f && F32_abs(F32x4_y(target)) < 1e-3f
-		));
-
-		//A view matrix is rigid, so it preserves distances
-		const F32x4 a = F32x4_create4(1, 2, 3, 1), b = F32x4_create4(-4, 0, 2, 1);
-		const F32 before = F32x4_len3(F32x4_sub(a, b));
-		const F32 after = F32x4_len3(F32x4_sub(
-			F32x4x4_transformPoint(view, a), F32x4x4_transformPoint(view, b)
-		));
-
-		Test_assert(test, "mat lookAt preserves distance", F32_abs(before - after) < 1e-3f);
-
-		//lookDir with the same direction has to agree with lookAt
-		Test_assert(test, "mat lookDir agrees with lookAt", F32x4x4_eqApproxAdv(
-			F32x4x4_lookDir(eye, F32x4_sub(center, eye), up), view, 1e-4f, 1e-5f
-		));
-
-		const F32x4 directions[] = { F32x4_create3(0, 1, 0), F32x4_create3(0, -1, 0), F32x4_create3(1, 2, 3) };
-
-		for(U8 i = 0; i < sizeof(directions) / sizeof(directions[0]); ++i) {
-
-			const F32x4 direction = directions[i];
-			const F32x4x4 parallel = F32x4x4_lookDir(eye, direction, direction);
-			const F32x4 local = F32x4x4_transformDirection(parallel, direction);
-
-			Test_assert(
-				test, "mat parallel up preserves forward", F32_abs(F32x4_x(local)) < 1e-5f &&
-				F32_abs(F32x4_y(local)) < 1e-5f && F32_abs(F32x4_z(local) - F32x4_len3(direction)) < 1e-5f
-			);
-
-			Test_assert(
-				test, "mat parallel up preserves lengths",
-				F32_abs(
-					F32x4_len3(F32x4x4_transformDirection(parallel, F32x4_create3(1, 2, 3))) -
-					F32x4_len3(F32x4_create3(1, 2, 3))
-				) < 1e-5f
-			);
-		}
-
-		Test_assert(test, "mat zero direction and up use the default basis", F32x4x4_eqApprox(
-			F32x4x4_lookDir(F32x4_zero(), F32x4_zero(), F32x4_zero()), id
-		));
-	}
-
-	//========================= view / transformSRT =========================
-
-	{
-		//A view matrix must undo the transform that placed the camera
-		const F32x4 pos = F32x4_create4(3, -2, 7, 1);
 		const F32x4 euler = F32x4_create4(0.2f, 0.4f, 0.6f, 0);
-
-		const F32x4x4 view = F32x4x4_view(pos, euler);
-
-		Test_assert(test, "mat view puts camera at origin", F32x4_eqApproxAdv4(
-			F32x4_trunc3(F32x4x4_transformPoint(view, pos)), F32x4_zero(), 1e-3f, 1e-4f
-		));
 
 		//SRT: scale is applied before the translation, so the translation isn't scaled
 		const F32x4x4 srt = F32x4x4_transformSRT(
@@ -437,6 +404,21 @@ void Test_mat(Test *test) {
 
 		Test_assert(test, "mat SRT scales then translates", F32x4_eqApprox4(
 			F32x4x4_transformPoint(srt, F32x4_create4(1, 0, 0, 1)), F32x4_create4(12, 0, 0, 1)
+		));
+
+		const F32x4 scale = F32x4_create4(2, 3, 4, 1);
+		const F32x4 translate = F32x4_create4(5, 6, 7, 1);
+
+		const F32x4x4 srtRotated = F32x4x4_transformSRT(scale, euler, translate);
+
+		Test_assert(test, "mat SRT is scale, rotate, translate", F32x4x4_eqApproxAdv(
+			srtRotated,
+			F32x4x4_mul(F32x4x4_scale(scale), F32x4x4_mul(F32x4x4_rotate(euler), F32x4x4_translate(translate))),
+			1e-4f, 1e-5f
+		));
+
+		Test_assert(test, "mat SRT puts the origin at the translation", F32x4_eqApproxAdv4(
+			F32x4x4_transformPoint(srtRotated, F32x4_create4(0, 0, 0, 1)), translate, 1e-4f, 1e-5f
 		));
 	}
 
@@ -459,23 +441,14 @@ void Test_mat(Test *test) {
 		));
 	}
 
-	//========================= format =========================
-
+	//The quaternion's Euler order is the matrix's, with the opposite angle sense
 	{
-		C8 buf[256];
-		const U64 n = F32x4x4_format(id, buf, sizeof(buf));
+		const F32x4 degrees = F32x4_create4(20, 40, 60, 0);
+		const F32x4 radians = F32x4_mul(degrees, F32x4_xxxx4(F32_DEG_TO_RAD));
 
-		Test_assert(test, "mat format writes something", n > 0 && n < sizeof(buf));
-		Test_assert(test, "mat format is null terminated", buf[n] == '\0');
-		Test_assert(test, "mat format has 4 lines", (
-			buf[n - 1] == '\n' &&
-			(U64) (strchr(buf, '\n') - buf) < n
+		Test_assert(test, "mat rotateQuat of the quaternion Euler matches rotate of the opposite angles", F32x4x4_eqApproxAdv(
+			F32x4x4_rotateQuat(QuatF32_fromEuler(degrees)), F32x4x4_rotate(F32x4_negate(radians)), 1e-3f, 1e-4f
 		));
-
-		//Too small a buffer must report failure rather than write a partial matrix
-		C8 tiny[8];
-		Test_assert(test, "mat format rejects a small buffer", !F32x4x4_format(id, tiny, sizeof(tiny)));
-		Test_assert(test, "mat format handles null", !F32x4x4_format(id, NULL, 16));
 	}
 
 	const F32 scales[] = { 1e-30f, 1e-15f, 1e15f, 1e30f };
@@ -491,14 +464,4 @@ void Test_mat(Test *test) {
 				F32x4x4_eqApproxAdv(F32x4x4_mul(scaled, inverse), id, 1e-4f, 1e-5f)
 			);
 	}
-
-	const F32x4x4 parallel = F32x4x4_lookDir(F32x4_zero(), F32x4_create3(0, 1, 0), F32x4_create3(0, 1, 0));
-
-	Test_assert(test, "parallel camera up has a finite basis", F32_isValid(F32x4x4_determinant(parallel)));
-
-	const F32x4x4 infinite = F32x4x4_perspective(F32_PI / 2, 1, 0.1f, F32_fromU32Bits(0x7F800000));
-	const F32x4 clip = F32x4x4_transformPoint(infinite, F32x4_create3(0, 0, 0.1f));
-
-	Test_assert(test, "infinite far plane has finite near depth", F32_abs(F32x4_z(clip) / F32x4_w(clip) - 1) < 1e-5f);
-
 }

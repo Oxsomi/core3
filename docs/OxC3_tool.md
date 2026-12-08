@@ -496,9 +496,9 @@ Generates an encrypted oiCA file (`encr`) or restores the original (`decr`). Wor
 
 The `devices` category reports this machine's hardware (distinct from the `graphics` category, which enumerates graphics APIs and adapters):
 
-- `OxC3 devices cpu`: Shows this machine's CPU: logical cores, physical memory and hardware capability flags. On a
-  hybrid CPU also its performance and efficiency cores, and on Windows, Linux and Android the CPUs each class's job
-  queue workers are placed on.
+- `OxC3 devices cpu`: Shows this machine's CPU: logical cores, physical memory, how it is powered and hardware capability
+  flags. On a hybrid CPU also its performance and efficiency cores, and on Windows, Linux and Android the CPUs each class's
+  job queue workers are placed on. `Power` is battery or AC, and on Windows the power mode and whether energy saver is on.
 - `OxC3 devices gpu`: Shows every GPU once, however many graphics APIs expose it. A value the APIs report alike is shown once,
   and one that differs or that only one API reports is marked `[Vulkan]` or `[D3D12]`. `APIs` lists the GPU's device index
   under each API, which is what `-entry` takes in `graphics devices` and the `profile gpu_` operations.
@@ -532,6 +532,12 @@ Time conversion (epoch nanoseconds <-> ISO 8601):
 
 Profiles the speed of important operations that might be happening a lot or operations that might take long.
 
+Each result is a row, `<label>: <rate> (<ms> ms)`, or `<label>: <time> each, <rate> (<ms> ms)` where what one operation costs
+is the point. Rates use decimal prefixes (1 GB/s is 10^9 bytes a second) and sizes in labels binary ones (MiB, KiB). A line
+that starts with two tabs is a detail rather than a result: the ratio of a GPU row to the row it names, as in `2.101x F32`,
+or the sink a CPU profile prints after its rows so the compiler can't drop the work it times. `cpu_all` and `gpu_all` print
+`Profile <name>` before each profile, and a `gpu_` profile prints the device before its rows.
+
 - `OxC3 profile cast`: profiles how long casts take between F64, F32, F16 and a smaller or bigger float type. This doesn't include any additional floating point formats (only half, float and double). It does tests with normal numbers, denormalized numbers, NaNs and Infs.
 - `OxC3 profile rng`: profiles how expensive Buffer_CSPRNG is (cryptographically secure random).
 - `OxC3 profile crc32c`: profiles how much time a Buffer CRC32C is.
@@ -541,9 +547,11 @@ Profiles the speed of important operations that might be happening a lot or oper
 - `OxC3 profile aes256/aes128`: how fast AES encryption is. AES256 should be preferred though for legacy reasons the other might be used (It's about the same speed). The encryption mode is always GCM.
 - `OxC3 profile memcpy`: Profiles memory copy bandwidth (Buffer_memcpy).
 - `OxC3 profile memset`: Profiles memory clear bandwidth (Buffer_unsetAllBits).
-- `OxC3 profile vec`: Profiles 128-bit float SIMD throughput (vec4f add / mul / fma).
+- `OxC3 profile vec`: 128 bit vector throughput in operations a second: vec4f arithmetic, dot products, min and max, both
+  rsqrt forms, lane extracts and transposes, a 4x4 matrix product, vec4i adds and byte swaps, and an fma streamed over the
+  whole buffer.
 - `OxC3 profile atomics`: the `AtomicI64` operations of `types/base/atomic.h` (`load`, `store` (an exchange), `add`, `or`,
-  `and`, `xor` and `cmpStore`) in millions of operations a second over 1, 2, 4, and so on up to `-threads` threads (default
+  `and`, `xor` and `cmpStore`) in operations a second, a row for each at 1, 2, 4, and so on up to `-threads` threads (default
   every hardware thread), `-length` operations per thread (default 1048576). `contended` has every thread on one counter,
   `uncontended` one counter per thread on a cache line of its own. The atomics are the ones the build compiled. Run it on an
   idle machine.
@@ -553,14 +561,13 @@ measured through each. `-graphics-api vulkan` or `-graphics-api d3d12` keeps one
 that index under each API, as `OxC3 devices gpu` lists them; an index no device has is an error. They need a build with
 graphics and the shader compiler.
 
-Every number is an estimate from a few short timed runs, so it varies a little between invocations. A rate is followed by how
-long its run took, and the ratio under it compares it to the line it names, as in `2.101x F32`. Rates use decimal prefixes
-(1 GB/s is 10^9 bytes a second) and sizes in labels binary ones (MiB, KiB). Lines are timed with GPU timestamps, except
-gpu_pipeline, gpu_rtpipeline and lines marked `wall clock` or `(CPU)`, which are timed on the CPU's clock and so include the
-CPU's work and the wait for the GPU. `unsupported on this device` means the device lacks something the line needs, named in
-parentheses where the profile knows it, and `failed` is an error, printed after it, which makes the profile exit with a failure
-once every device has run. On a CPU device such as WARP the numbers
-show how fast it emulates a GPU, so its memory and cache lines say little about memory or caches.
+Every number is an estimate from a few short timed runs, so it varies a little between invocations. Lines are timed with
+GPU timestamps, except the compile, pipeline and dispatch lines of gpu_pipeline and gpu_rtpipeline, and lines marked
+`wall clock` or `(CPU)`, which are timed on the CPU's clock and so include the CPU's work and the wait for the GPU.
+`unsupported on this device` means the device lacks something the line needs, named in parentheses where the profile
+knows it, and `failed` is an error, printed after it, which makes the profile exit with a failure once every device has run.
+On a CPU device such as WARP the numbers show how fast it emulates a GPU, so its memory and cache lines say little about
+memory or caches.
 
 - `OxC3 profile gpu_f64vf32`: F64 against F32 math throughput in FLOPS, counting two per fused multiply add as GPU vendors do.
 - `OxC3 profile gpu_f32vf16`: F32 against F16 math throughput in FLOPS, where a pair of packed halves counts as two. On D3D12,
@@ -580,9 +587,9 @@ show how fast it emulates a GPU, so its memory and cache lines say little about 
 - `OxC3 profile gpu_raytri`: ray triangle intersection tests per second, computed in a shader without ray tracing hardware.
 - `OxC3 profile gpu_rayquery`: hardware ray queries against about 33 million triangles (one 32768 triangle mesh, instanced):
   the mesh's acceleration structure size, the BLAS and TLAS build times, then rays per second.
-- `OxC3 profile gpu_texture`: texels sampled per second from a texture that fits in cache, in RGBA8, RGBA16f and RGBA32f
-  with point and bilinear filtering (one texel per sample, as vendors count), then pixels written per second to an RGBA8
-  render target, plain and alpha blended.
+- `OxC3 profile gpu_texture`: texels sampled per second from a small 256 x 256 texture, in RGBA8, RGBA16f and RGBA32f
+  with point and bilinear filtering (one texel per sample, as vendors count) and as gathers of the red channel (four texels
+  per gather), then pixels written per second to an RGBA8 render target, plain and alpha blended.
 - `OxC3 profile gpu_bandwidth`: device memory read, write and copy speed in B/s on a buffer beyond the caches, counting every
   byte read and written, then reads of 64 MiB, 4 MiB and 256 KiB, where a rise in rate shows a cache holding the working set.
 - `OxC3 profile gpu_cache`: the latency of one dependent load in ns as the working set grows from 4 KiB to 128 MiB, or
@@ -597,7 +604,10 @@ show how fast it emulates a GPU, so its memory and cache lines say little about 
   memory, so the rows measure the copies rather than a bus.
 - `OxC3 profile gpu_pipeline`: the median and range in milliseconds, over several compute shaders no cache can help with, of
   compiling one with OxC3's shader compiler, creating its pipeline (mostly the driver's compile) and running it twice. A
-  first dispatch clearly slower than the second is compile work the driver left until first use.
+  first dispatch clearly slower than the second is compile work the driver left until first use. Then the lighting pass of
+  that pipeline over a 1024 x 1024 screen with uniform inputs, timed with GPU timestamps: its time per pass in ns and its
+  throughput in megapixels per second (MP/s), each the median and range over several batches of about 20 ms of passes. The
+  passes of a batch are not ordered between themselves, so a GPU that overlaps them shows less time per pass.
 - `OxC3 profile gpu_rtpipeline`: the same for a ray tracing pipeline and its shader binding table, without the dispatches,
   so compile work a driver leaves until first use isn't counted.
 - `OxC3 profile gpu_overhead`: what an empty dispatch, a dispatch waiting on the one before and a draw without area cost
@@ -607,11 +617,39 @@ show how fast it emulates a GPU, so its memory and cache lines say little about 
 - `OxC3 profile gpu_raster`: a depth only shadow map pass of 1, 8, 128 and 8192 pixel triangles covering the same pixels,
   in triangles and depth samples per second; the 1 pixel rate is the primitive rate, the 8192 pixel depth rate the depth
   fill rate.
-- `OxC3 profile cpu_all`: runs every CPU profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec, atomics). It needs no GPU.
+- `OxC3 profile cpu_all`: runs every CPU profile in sequence (cast, rng, hashes, aes, memcpy, memset, vec, atomics) and prints which one runs before each. It needs no GPU.
 - `OxC3 profile gpu_all`: runs every `gpu_` profile above in sequence, in the order listed, with the `-entry` and `-graphics-api` it is given, and prints which one runs before each. A profile that prints `failed` on any device doesn't stop the rest; the run ends by naming the failed ones. It can take long, so narrow it with `-entry`.
 - `OxC3 profile all`: runs `cpu_all` and then `gpu_all`, each as its own section, with the arguments each accepts: `-threads` and `-length` for the CPU part, `-entry` and `-graphics-api` for the GPU part. A build without graphics or a machine without a device skips the GPU part and says why, which isn't a failure; a GPU profile that fails is.
 
-Every profile operation except the `gpu_` ones accepts `-threads` (thread count) and `-length` (work size per run; for `atomics` operations per thread, and `-threads` is its largest thread count).
+Every profile operation except the `gpu_` ones accepts `-threads` (thread count) and `-length` (work size per run; for `atomics` operations per thread, and `-threads` is its largest thread count). With more than one thread, each thread prints its own rows, then an `Aggregate over N threads` line with the bytes the threads moved together over the wall clock. That line is the number for how the machine sustains a load of all its cores; a thread's own rate is what one core does while the others are busy.
+
+- `OxC3 profile openssl`: runs `sha256`, `md5`, `aes256` and `aes128` as above, then `openssl speed` for the same algorithms at a 16 KiB block, so one report shows whether a machine gets realistic numbers. With `-threads N`, OpenSSL runs N copies of `openssl speed` at once and its rates are summed, the same way OxC3's threads are. OpenSSL is found on the PATH; without it the OpenSSL part is skipped, which isn't a failure. Its rates are at 16 KiB blocks, and OxC3's are over the whole `-length`, so the two measure slightly different things.
+
+### Records
+
+`OxC3 profile record` keeps one record of `OxC3 profile all` per machine in `perf/records`, named after its OS family, its
+CPU and the GPUs that aren't software, so the git log of a record is that machine's history. Run it from the root of the
+checkout: the records are there, and git there names the commit.
+
+```bat
+OxC3 profile record
+OxC3 profile check
+```
+
+`record` runs `profile all` five times (`-runs`) with its defaults, printing what it prints, takes each row's median and
+writes the record: the OxC3 version and build, the commit (marked dirty when the tree has changes outside `perf/records`,
+`unknown` without git), the OS, the CPU (`unknown CPU` where the platform can't name it, as on ARM Linux), each GPU with its
+driver, the power state as `devices cpu` shows it, the runs and a note (`-note`) on why rows moved, for a change that
+slows one on purpose. It first lists how the runs compare with the record it replaces, and marks a row whose runs differ by
+more than the tolerance with how far apart they were. A record is only committed when its result is worth keeping.
+`-records` takes another folder of records.
+
+`check` fails at once when this machine has no record, and otherwise runs the profile the same way and compares it with the
+record. When the build, OS, CPU, GPU drivers and power state
+are the record's, a row that is missing or more than 5% worse (`-tolerance 0.05`) fails the check, since the same machine in
+the same state should give the same numbers; a row the record marks is held to its marked spread instead, where that is more.
+When any of them changed it only lists the rows that moved: a new driver or OS can be slower without OxC3 being at fault, and
+whether that is worth chasing is the reviewer's call.
 
 ## Helper functions
 
@@ -620,10 +658,13 @@ The following helper functions provide more information about the tool and comma
 ```bat
 OxC3 info license
 OxC3 info about
+OxC3 info version
 OxC3 help
 OxC3 help categories
 OxC3 help operations -input category
 OxC3 help operation -input category:operation
 OxC3 help format -input category:operation:format
 ```
+
+`info version` prints one line: the version, then the configuration, compiler, architecture and SIMD path of the build, such as `OxC3 3.2.108 (Release, MSVC 19.43.34810.0, arm64, NEON)`.
 

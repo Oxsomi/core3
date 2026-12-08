@@ -120,7 +120,7 @@ if(EnableTests AND OxC3TestExecutables)
 	target_include_directories(OxC3_graphics_interface_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	set_target_properties(OxC3_graphics_interface_test PROPERTIES FOLDER Oxsomi/test/graphics)
 
-	# The CPU twins held to the GPU's bits build with contraction forced on, as the math test does.
+	# The CPU side of the GPU pairs builds with contraction forced on, so their tolerances are checked against fused results.
 	set_source_files_properties(test/interface/test_graphics_caps_exec.cpp PROPERTIES COMPILE_OPTIONS "${OXC3_CONTRACT_FLAGS}")
 
 	add_virtual_dependencies(TARGET OxC3_graphics_interface_test DEPENDENCIES OxC3_graphics OxC3_gtest)

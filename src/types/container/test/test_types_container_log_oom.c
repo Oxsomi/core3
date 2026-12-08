@@ -81,6 +81,18 @@ static void LogFail_free(void *allocator, Buffer buffer) {
 		}
 }
 
+//Both a plain line and one through the reserved pool, without color so the capture is exact
+
+static void logUnderOom(void *ctx) {
+
+	const Allocator *oom = (const Allocator*) ctx;
+	const ELogOptions plain = ELogOptions_NoColor | ELogOptions_NewLine;
+	const CharString msg = CharString_createRefCStrConst("Log OOM: line");
+
+	Log_log(oom, ELogLevel_Debug, plain, &msg);
+	Log_logFormat(oom, ELogLevel_Debug, plain, "Log OOM: format %d", 5);
+}
+
 void Test_logOOM(Test *t) {
 
 	Test_setModule(t, "Log OOM fallback (reserved memory)");
@@ -97,6 +109,20 @@ void Test_logOOM(Test *t) {
 
 	Log_debug(&oom, ELogOptions_NewLine, "Log OOM fallback: second message via the reserved pool");
 	Test_assert(t, "second log survives OOM", true);
+
+	//A failing allocator doesn't cost the line: Log_log needs none, and the format path falls back to the reserved pool
+
+	C8 out[64];
+	U64 length = 0;
+
+	if(Test_captureStdout(logUnderOom, (void*) &oom, out, sizeof(out), &length)) {
+
+		const CharString expected = CharString_createRefCStrConst("Log OOM: line\nLog OOM: format 5\n");
+
+		const Buffer written = Buffer_createRefConst(out, length);
+
+		Test_assert(t, "OOM lines are written", Buffer_eq(written, CharString_bufferConst(expected)));
+	}
 
 	//Error_print also prints the stack trace from the pool when the real allocator is failing
 

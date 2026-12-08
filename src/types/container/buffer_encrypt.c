@@ -39,8 +39,8 @@
 
 //-1: Uninitialized
 //0: No support (No fallback yet though)
-//1: Support for AES-NI (or AESE with NEON)
-//2: Support for AES-NI, VAES, AVX2, VPCLMUL, AVX512VL, AVX512BM
+//1: Support for AES-NI
+//2: Support for AES-NI, VAES, AVX2, VPCLMUL, AVX512VL, AVX512BM, or NEON, whose 8 block kernel runs on register pairs
 //3: Support for AES-NI, VAES, AVX2, VPCLMUL, AVX512VL, AVX512BM, AVX512F, AVX512DQ
 static I8 cryptoState = -1;
 
@@ -100,6 +100,8 @@ static I8 cryptoState = -1;
 
 		cryptoState = 2;                    //256-bit VAES path
 	}
+#elif _SIMD == SIMD_NEON
+	void SIMD_createCryptoState() { cryptoState = 2; }        //A NEON build requires the crypto extension
 #else
 	void SIMD_createCryptoState() { }        //TODO: Use this for presence of crypto in the first place
 #endif
@@ -195,8 +197,14 @@ MIGHT_BE_UNUSED static inline U32 AES_subWord(U32 w) {
 		((U32) AES_sbox((U8) (w >> 24)) << 24);
 }
 
+//The AES steps take the round keys on both sides of them, since ARM's AESE XORs the one before SubBytes and x86's AESENC
+// the one after MixColumns. A kernel runs AES_whiten(s, k[0]), AES_round(s, k[i - 1], k[i]) for each round and
+// AES_roundLast(s, k[n - 1], k[n]), and each backend XORs every key once.
+
 #if _SIMD == SIMD_NEON
 	#include "types/container/simd/neon/neon_buffer_encrypt.inc.h"
+	#define HAS_AESx2
+	#define HAS_CLMUL64x2
 #elif _SIMD == SIMD_SSE
 	#include "types/container/simd/sse/sse_buffer_encrypt.inc.h"
 	#define HAS_AESx2
@@ -216,7 +224,7 @@ static inline I32x4 AESEncryptionContext_expandKeyN(I32x4 im1, const I32x4 im2) 
 	I32x4 im4 = im1;
 
 	for(U8 i = 0; i < 3; ++i) {
-		im4 = I32x4_lshElements(im4, 1);
+		im4 = I32x4_lshElementsConst(im4, 1);
 		im1 = I32x4_xor(im1, im4);
 	}
 
@@ -274,26 +282,26 @@ __forceinline__ static I32x4 AESEncryptionContext_blockHash(
 	const EBufferEncryptionType type
 ) {
 
-	a = I32x4_xor(a, k[0]);
-	a = AES_encodeBlock(a, k[1]);
-	a = AES_encodeBlock(a, k[2]);
-	a = AES_encodeBlock(a, k[3]);
-	a = AES_encodeBlock(a, k[4]);
-	a = AES_encodeBlock(a, k[5]);
-	a = AES_encodeBlock(a, k[6]);
-	a = AES_encodeBlock(a, k[7]);
-	a = AES_encodeBlock(a, k[8]);
-	a = AES_encodeBlock(a, k[9]);
+	a = AES_whiten(a, k[0]);
+	a = AES_round(a, k[0], k[1]);
+	a = AES_round(a, k[1], k[2]);
+	a = AES_round(a, k[2], k[3]);
+	a = AES_round(a, k[3], k[4]);
+	a = AES_round(a, k[4], k[5]);
+	a = AES_round(a, k[5], k[6]);
+	a = AES_round(a, k[6], k[7]);
+	a = AES_round(a, k[7], k[8]);
+	a = AES_round(a, k[8], k[9]);
 
 	if (type == EBufferEncryptionType_AES256GCM) {
-		a = AES_encodeBlock(a, k[10]);
-		a = AES_encodeBlock(a, k[11]);
-		a = AES_encodeBlock(a, k[12]);
-		a = AES_encodeBlock(a, k[13]);
-		return AES_encodeBlockLast(a, k[14]);
+		a = AES_round(a, k[9], k[10]);
+		a = AES_round(a, k[10], k[11]);
+		a = AES_round(a, k[11], k[12]);
+		a = AES_round(a, k[12], k[13]);
+		return AES_roundLast(a, k[13], k[14]);
 	}
 
-	return AES_encodeBlockLast(a, k[10]);
+	return AES_roundLast(a, k[9], k[10]);
 }
 
 typedef struct I32x4x2 {
@@ -316,55 +324,55 @@ __forceinline__ static I32x4x2 AESEncryptionContext_blockHash2(
 	I32x4 a, I32x4 b, const I32x4 *restrict k/*[15]*/, const EBufferEncryptionType type
 ) {
 
-	a = I32x4_xor(a, k[0]);
-	b = I32x4_xor(b, k[0]);
+	a = AES_whiten(a, k[0]);
+	b = AES_whiten(b, k[0]);
 
-	a = AES_encodeBlock(a, k[1]);
-	b = AES_encodeBlock(b, k[1]);
+	a = AES_round(a, k[0], k[1]);
+	b = AES_round(b, k[0], k[1]);
 
-	a = AES_encodeBlock(a, k[2]);
-	b = AES_encodeBlock(b, k[2]);
+	a = AES_round(a, k[1], k[2]);
+	b = AES_round(b, k[1], k[2]);
 
-	a = AES_encodeBlock(a, k[3]);
-	b = AES_encodeBlock(b, k[3]);
+	a = AES_round(a, k[2], k[3]);
+	b = AES_round(b, k[2], k[3]);
 
-	a = AES_encodeBlock(a, k[4]);
-	b = AES_encodeBlock(b, k[4]);
+	a = AES_round(a, k[3], k[4]);
+	b = AES_round(b, k[3], k[4]);
 
-	a = AES_encodeBlock(a, k[5]);
-	b = AES_encodeBlock(b, k[5]);
+	a = AES_round(a, k[4], k[5]);
+	b = AES_round(b, k[4], k[5]);
 
-	a = AES_encodeBlock(a, k[6]);
-	b = AES_encodeBlock(b, k[6]);
+	a = AES_round(a, k[5], k[6]);
+	b = AES_round(b, k[5], k[6]);
 
-	a = AES_encodeBlock(a, k[7]);
-	b = AES_encodeBlock(b, k[7]);
+	a = AES_round(a, k[6], k[7]);
+	b = AES_round(b, k[6], k[7]);
 
-	a = AES_encodeBlock(a, k[8]);
-	b = AES_encodeBlock(b, k[8]);
+	a = AES_round(a, k[7], k[8]);
+	b = AES_round(b, k[7], k[8]);
 
-	a = AES_encodeBlock(a, k[9]);
-	b = AES_encodeBlock(b, k[9]);
+	a = AES_round(a, k[8], k[9]);
+	b = AES_round(b, k[8], k[9]);
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a = AES_encodeBlock(a, k[10]);
-		b = AES_encodeBlock(b, k[10]);
+		a = AES_round(a, k[9], k[10]);
+		b = AES_round(b, k[9], k[10]);
 
-		a = AES_encodeBlock(a, k[11]);
-		b = AES_encodeBlock(b, k[11]);
+		a = AES_round(a, k[10], k[11]);
+		b = AES_round(b, k[10], k[11]);
 
-		a = AES_encodeBlock(a, k[12]);
-		b = AES_encodeBlock(b, k[12]);
+		a = AES_round(a, k[11], k[12]);
+		b = AES_round(b, k[11], k[12]);
 
-		a = AES_encodeBlock(a, k[13]);
-		b = AES_encodeBlock(b, k[13]);
+		a = AES_round(a, k[12], k[13]);
+		b = AES_round(b, k[12], k[13]);
 
-		I32x4x2 res = { AES_encodeBlockLast(a, k[14]), AES_encodeBlockLast(b, k[14]) };
+		I32x4x2 res = { AES_roundLast(a, k[13], k[14]), AES_roundLast(b, k[13], k[14]) };
 		return res;
 	}
 
-	I32x4x2 res = { AES_encodeBlockLast(a, k[10]), AES_encodeBlockLast(b, k[10]) };
+	I32x4x2 res = { AES_roundLast(a, k[9], k[10]), AES_roundLast(b, k[9], k[10]) };
 	return res;
 }
 
@@ -372,93 +380,93 @@ __forceinline__ static I32x4x4 AESEncryptionContext_blockHash4(
 	I32x4 a, I32x4 b, I32x4 c, I32x4 d, const I32x4 *restrict k/*[15]*/, const EBufferEncryptionType type
 ) {
 
-	a = I32x4_xor(a, k[0]);
-	b = I32x4_xor(b, k[0]);
-	c = I32x4_xor(c, k[0]);
-	d = I32x4_xor(d, k[0]);
+	a = AES_whiten(a, k[0]);
+	b = AES_whiten(b, k[0]);
+	c = AES_whiten(c, k[0]);
+	d = AES_whiten(d, k[0]);
 
-	a = AES_encodeBlock(a, k[1]);
-	b = AES_encodeBlock(b, k[1]);
-	c = AES_encodeBlock(c, k[1]);
-	d = AES_encodeBlock(d, k[1]);
+	a = AES_round(a, k[0], k[1]);
+	b = AES_round(b, k[0], k[1]);
+	c = AES_round(c, k[0], k[1]);
+	d = AES_round(d, k[0], k[1]);
 
-	a = AES_encodeBlock(a, k[2]);
-	b = AES_encodeBlock(b, k[2]);
-	c = AES_encodeBlock(c, k[2]);
-	d = AES_encodeBlock(d, k[2]);
+	a = AES_round(a, k[1], k[2]);
+	b = AES_round(b, k[1], k[2]);
+	c = AES_round(c, k[1], k[2]);
+	d = AES_round(d, k[1], k[2]);
 
-	a = AES_encodeBlock(a, k[3]);
-	b = AES_encodeBlock(b, k[3]);
-	c = AES_encodeBlock(c, k[3]);
-	d = AES_encodeBlock(d, k[3]);
+	a = AES_round(a, k[2], k[3]);
+	b = AES_round(b, k[2], k[3]);
+	c = AES_round(c, k[2], k[3]);
+	d = AES_round(d, k[2], k[3]);
 
-	a = AES_encodeBlock(a, k[4]);
-	b = AES_encodeBlock(b, k[4]);
-	c = AES_encodeBlock(c, k[4]);
-	d = AES_encodeBlock(d, k[4]);
+	a = AES_round(a, k[3], k[4]);
+	b = AES_round(b, k[3], k[4]);
+	c = AES_round(c, k[3], k[4]);
+	d = AES_round(d, k[3], k[4]);
 
-	a = AES_encodeBlock(a, k[5]);
-	b = AES_encodeBlock(b, k[5]);
-	c = AES_encodeBlock(c, k[5]);
-	d = AES_encodeBlock(d, k[5]);
+	a = AES_round(a, k[4], k[5]);
+	b = AES_round(b, k[4], k[5]);
+	c = AES_round(c, k[4], k[5]);
+	d = AES_round(d, k[4], k[5]);
 
-	a = AES_encodeBlock(a, k[6]);
-	b = AES_encodeBlock(b, k[6]);
-	c = AES_encodeBlock(c, k[6]);
-	d = AES_encodeBlock(d, k[6]);
+	a = AES_round(a, k[5], k[6]);
+	b = AES_round(b, k[5], k[6]);
+	c = AES_round(c, k[5], k[6]);
+	d = AES_round(d, k[5], k[6]);
 
-	a = AES_encodeBlock(a, k[7]);
-	b = AES_encodeBlock(b, k[7]);
-	c = AES_encodeBlock(c, k[7]);
-	d = AES_encodeBlock(d, k[7]);
+	a = AES_round(a, k[6], k[7]);
+	b = AES_round(b, k[6], k[7]);
+	c = AES_round(c, k[6], k[7]);
+	d = AES_round(d, k[6], k[7]);
 
-	a = AES_encodeBlock(a, k[8]);
-	b = AES_encodeBlock(b, k[8]);
-	c = AES_encodeBlock(c, k[8]);
-	d = AES_encodeBlock(d, k[8]);
+	a = AES_round(a, k[7], k[8]);
+	b = AES_round(b, k[7], k[8]);
+	c = AES_round(c, k[7], k[8]);
+	d = AES_round(d, k[7], k[8]);
 
-	a = AES_encodeBlock(a, k[9]);
-	b = AES_encodeBlock(b, k[9]);
-	c = AES_encodeBlock(c, k[9]);
-	d = AES_encodeBlock(d, k[9]);
+	a = AES_round(a, k[8], k[9]);
+	b = AES_round(b, k[8], k[9]);
+	c = AES_round(c, k[8], k[9]);
+	d = AES_round(d, k[8], k[9]);
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a = AES_encodeBlock(a, k[10]);
-		b = AES_encodeBlock(b, k[10]);
-		c = AES_encodeBlock(c, k[10]);
-		d = AES_encodeBlock(d, k[10]);
+		a = AES_round(a, k[9], k[10]);
+		b = AES_round(b, k[9], k[10]);
+		c = AES_round(c, k[9], k[10]);
+		d = AES_round(d, k[9], k[10]);
 
-		a = AES_encodeBlock(a, k[11]);
-		b = AES_encodeBlock(b, k[11]);
-		c = AES_encodeBlock(c, k[11]);
-		d = AES_encodeBlock(d, k[11]);
+		a = AES_round(a, k[10], k[11]);
+		b = AES_round(b, k[10], k[11]);
+		c = AES_round(c, k[10], k[11]);
+		d = AES_round(d, k[10], k[11]);
 
-		a = AES_encodeBlock(a, k[12]);
-		b = AES_encodeBlock(b, k[12]);
-		c = AES_encodeBlock(c, k[12]);
-		d = AES_encodeBlock(d, k[12]);
+		a = AES_round(a, k[11], k[12]);
+		b = AES_round(b, k[11], k[12]);
+		c = AES_round(c, k[11], k[12]);
+		d = AES_round(d, k[11], k[12]);
 
-		a = AES_encodeBlock(a, k[13]);
-		b = AES_encodeBlock(b, k[13]);
-		c = AES_encodeBlock(c, k[13]);
-		d = AES_encodeBlock(d, k[13]);
+		a = AES_round(a, k[12], k[13]);
+		b = AES_round(b, k[12], k[13]);
+		c = AES_round(c, k[12], k[13]);
+		d = AES_round(d, k[12], k[13]);
 
 		I32x4x4 res = {
-			AES_encodeBlockLast(a, k[14]),
-			AES_encodeBlockLast(b, k[14]),
-			AES_encodeBlockLast(c, k[14]),
-			AES_encodeBlockLast(d, k[14])
+			AES_roundLast(a, k[13], k[14]),
+			AES_roundLast(b, k[13], k[14]),
+			AES_roundLast(c, k[13], k[14]),
+			AES_roundLast(d, k[13], k[14])
 		};
 
 		return res;
 	}
 
 	I32x4x4 res = {
-		AES_encodeBlockLast(a, k[10]),
-		AES_encodeBlockLast(b, k[10]),
-		AES_encodeBlockLast(c, k[10]),
-		AES_encodeBlockLast(d, k[10])
+		AES_roundLast(a, k[9], k[10]),
+		AES_roundLast(b, k[9], k[10]),
+		AES_roundLast(c, k[9], k[10]),
+		AES_roundLast(d, k[9], k[10])
 	};
 
 	return res;
@@ -475,65 +483,65 @@ __forceinline__ static I32x4x2 AESEncryptionContext_blockHashAndGhash(
 	//Manual interleaving because you can't trust MSVC to generate proper code unfortunately.
 
 	b = I32x4_xor(b, tag);
-	a = I32x4_xor(a, k[0]);
+	a = AES_whiten(a, k[0]);
 
 	b = I32x4_swapEndianness(b);
-	a = AES_encodeBlock(a, k[1]);
-	a = AES_encodeBlock(a, k[2]);
-	I32x4 clmul01 = I32x4_clmul64(b, H, 0x01);
-	a = AES_encodeBlock(a, k[3]);
-	a = AES_encodeBlock(a, k[4]);
-	I32x4 clmul10 = I32x4_clmul64(b, H, 0x10);
-	a = AES_encodeBlock(a, k[5]);
-	a = AES_encodeBlock(a, k[6]);
-	I32x4 clmul00 = I32x4_clmul64(b, H, 0x00);
-	a = AES_encodeBlock(a, k[7]);
-	a = AES_encodeBlock(a, k[8]);
-	I32x4 clmul11 = I32x4_clmul64(b, H, 0x11);
-	a = AES_encodeBlock(a, k[9]);
+	a = AES_round(a, k[0], k[1]);
+	a = AES_round(a, k[1], k[2]);
+	I32x4 clmul01 = I32x4_clmul64Const(b, H, 0x01);
+	a = AES_round(a, k[2], k[3]);
+	a = AES_round(a, k[3], k[4]);
+	I32x4 clmul10 = I32x4_clmul64Const(b, H, 0x10);
+	a = AES_round(a, k[4], k[5]);
+	a = AES_round(a, k[5], k[6]);
+	I32x4 clmul00 = I32x4_clmul64Const(b, H, 0x00);
+	a = AES_round(a, k[6], k[7]);
+	a = AES_round(a, k[7], k[8]);
+	I32x4 clmul11 = I32x4_clmul64Const(b, H, 0x11);
+	a = AES_round(a, k[8], k[9]);
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a = AES_encodeBlock(a, k[10]);
+		a = AES_round(a, k[9], k[10]);
 
 		clmul01 = I32x4_xor(clmul01, clmul10);
-		a = AES_encodeBlock(a, k[11]);
+		a = AES_round(a, k[10], k[11]);
 
-		I32x4 tmp1 = I32x4_lshElements(clmul01, 2);
-		I32x4 tmp3 = I32x4_rshElements(clmul01, 2);
-		a = AES_encodeBlock(a, k[12]);
+		I32x4 tmp1 = I32x4_lshElementsConst(clmul01, 2);
+		I32x4 tmp3 = I32x4_rshElementsConst(clmul01, 2);
+		a = AES_round(a, k[11], k[12]);
 
 		I32x4 t0 = I32x4_xor(clmul00, tmp1);
 		I32x4 t1 = I32x4_xor(clmul11, tmp3);
-		a = AES_encodeBlock(a, k[13]);
+		a = AES_round(a, k[12], k[13]);
 
-		I32x4 tmp0 = I32x4_lsh32(t0, 1);
-		I32x4 tmp4 = I32x4_rsh32(t0, 31);
-		I32x4 tmp2 = I32x4_lsh32(t1, 1);
-		I32x4 tmp6 = I32x4_rsh32(t1, 31);
-		a = AES_encodeBlockLast(a, k[14]);
+		I32x4 tmp0 = I32x4_lsh32Const(t0, 1);
+		I32x4 tmp4 = I32x4_rsh32Const(t0, 31);
+		I32x4 tmp2 = I32x4_lsh32Const(t1, 1);
+		I32x4 tmp6 = I32x4_rsh32Const(t1, 31);
+		a = AES_roundLast(a, k[13], k[14]);
 
-		I32x4 tmp7 = I32x4_rshElements(tmp4, 3);
-		tmp6 = I32x4_lshElements(tmp6, 1);
-		I32x4 tmp5 = I32x4_lshElements(tmp4, 1);
+		I32x4 tmp7 = I32x4_rshElementsConst(tmp4, 3);
+		tmp6 = I32x4_lshElementsConst(tmp6, 1);
+		I32x4 tmp5 = I32x4_lshElementsConst(tmp4, 1);
 
 		tmp0 = I32x4_or(tmp0, tmp5);
 		tmp2 = I32x4_or(tmp2, tmp6);
-		tmp5 = I32x4_lsh32(tmp0, 31);
-		tmp6 = I32x4_lsh32(tmp0, 30);
+		tmp5 = I32x4_lsh32Const(tmp0, 31);
+		tmp6 = I32x4_lsh32Const(tmp0, 30);
 		tmp4 = I32x4_or(tmp2, tmp7);
-		tmp7 = I32x4_lsh32(tmp0, 25);
+		tmp7 = I32x4_lsh32Const(tmp0, 25);
 
 		tmp5 = I32x4_xor(tmp5, tmp6);
 		tmp5 = I32x4_xor(tmp5, tmp7);
 
-		tmp6 = I32x4_lshElements(tmp5, 3);
-		tmp3 = I32x4_rshElements(tmp5, 1);
+		tmp6 = I32x4_lshElementsConst(tmp5, 3);
+		tmp3 = I32x4_rshElementsConst(tmp5, 1);
 		tmp5 = I32x4_xor(tmp0, tmp6);
 
-		tmp0 = I32x4_rsh32(tmp5, 1);
-		tmp1 = I32x4_rsh32(tmp5, 2);
-		tmp2 = I32x4_rsh32(tmp5, 7);
+		tmp0 = I32x4_rsh32Const(tmp5, 1);
+		tmp1 = I32x4_rsh32Const(tmp5, 2);
+		tmp2 = I32x4_rsh32Const(tmp5, 7);
 
 		tmp0 = I32x4_xor(tmp0, tmp5);        //0 ^ 5
 		tmp1 = I32x4_xor(tmp1, tmp2);        //1 ^ 2
@@ -544,7 +552,7 @@ __forceinline__ static I32x4x2 AESEncryptionContext_blockHashAndGhash(
 		b = I32x4_swapEndianness(tmp0);
 
 	} else {
-		a = AES_encodeBlockLast(a, k[10]);
+		a = AES_roundLast(a, k[9], k[10]);
 
 		clmul01 = I32x4_xor(clmul01, clmul10);
 		b = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
@@ -569,103 +577,103 @@ __forceinline__ static I32x4x3 AESEncryptionContext_blockHashAndGhash2(
 
 	b0 = I32x4_xor(b0, tag);
 
-	a0 = I32x4_xor(a0, k[0]);
-	a1 = I32x4_xor(a1, k[0]);
+	a0 = AES_whiten(a0, k[0]);
+	a1 = AES_whiten(a1, k[0]);
 
 	b0 = I32x4_swapEndianness(b0);
 	b1 = I32x4_swapEndianness(b1);
 
-	a0 = AES_encodeBlock(a0, k[1]);
-	a1 = AES_encodeBlock(a1, k[1]);
+	a0 = AES_round(a0, k[0], k[1]);
+	a1 = AES_round(a1, k[0], k[1]);
 
-	I32x4 clmul01_0 = I32x4_clmul64(b0, H2, 0x01);
-	I32x4 clmul10_0 = I32x4_clmul64(b0, H2, 0x10);
+	I32x4 clmul01_0 = I32x4_clmul64Const(b0, H2, 0x01);
+	I32x4 clmul10_0 = I32x4_clmul64Const(b0, H2, 0x10);
 	clmul01_0 = I32x4_xor(clmul01_0, clmul10_0);
 
-	a0 = AES_encodeBlock(a0, k[2]);
-	a1 = AES_encodeBlock(a1, k[2]);
+	a0 = AES_round(a0, k[1], k[2]);
+	a1 = AES_round(a1, k[1], k[2]);
 
-	I32x4 clmul01_1 = I32x4_clmul64(b1, H, 0x01);
-	I32x4 clmul10_1 = I32x4_clmul64(b1, H, 0x10);
+	I32x4 clmul01_1 = I32x4_clmul64Const(b1, H, 0x01);
+	I32x4 clmul10_1 = I32x4_clmul64Const(b1, H, 0x10);
 	clmul01_1 = I32x4_xor(clmul01_1, clmul10_1);
 
-	a0 = AES_encodeBlock(a0, k[3]);
-	a1 = AES_encodeBlock(a1, k[3]);
+	a0 = AES_round(a0, k[2], k[3]);
+	a1 = AES_round(a1, k[2], k[3]);
 
-	I32x4 clmul00_0 = I32x4_clmul64(b0, H2, 0x00);
-	I32x4 clmul00_1 = I32x4_clmul64(b1, H, 0x00);
+	I32x4 clmul00_0 = I32x4_clmul64Const(b0, H2, 0x00);
+	I32x4 clmul00_1 = I32x4_clmul64Const(b1, H, 0x00);
 
-	a0 = AES_encodeBlock(a0, k[4]);
-	a1 = AES_encodeBlock(a1, k[4]);
+	a0 = AES_round(a0, k[3], k[4]);
+	a1 = AES_round(a1, k[3], k[4]);
 
-	I32x4 clmul11_0 = I32x4_clmul64(b0, H2, 0x11);
-	I32x4 clmul11_1 = I32x4_clmul64(b1, H, 0x11);
+	I32x4 clmul11_0 = I32x4_clmul64Const(b0, H2, 0x11);
+	I32x4 clmul11_1 = I32x4_clmul64Const(b1, H, 0x11);
 
-	a0 = AES_encodeBlock(a0, k[5]);
-	a1 = AES_encodeBlock(a1, k[5]);
-	a0 = AES_encodeBlock(a0, k[6]);
-	a1 = AES_encodeBlock(a1, k[6]);
+	a0 = AES_round(a0, k[4], k[5]);
+	a1 = AES_round(a1, k[4], k[5]);
+	a0 = AES_round(a0, k[5], k[6]);
+	a1 = AES_round(a1, k[5], k[6]);
 
-	a0 = AES_encodeBlock(a0, k[7]);
-	a1 = AES_encodeBlock(a1, k[7]);
-	a0 = AES_encodeBlock(a0, k[8]);
-	a1 = AES_encodeBlock(a1, k[8]);
+	a0 = AES_round(a0, k[6], k[7]);
+	a1 = AES_round(a1, k[6], k[7]);
+	a0 = AES_round(a0, k[7], k[8]);
+	a1 = AES_round(a1, k[7], k[8]);
 
-	a0 = AES_encodeBlock(a0, k[9]);
-	a1 = AES_encodeBlock(a1, k[9]);
+	a0 = AES_round(a0, k[8], k[9]);
+	a1 = AES_round(a1, k[8], k[9]);
 
 	I32x4 b;
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a0 = AES_encodeBlock(a0, k[10]);
-		a1 = AES_encodeBlock(a1, k[10]);
+		a0 = AES_round(a0, k[9], k[10]);
+		a1 = AES_round(a1, k[9], k[10]);
 
 		clmul01_0 = I32x4_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x4_xor(clmul00_0, clmul00_1);
 
-		a0 = AES_encodeBlock(a0, k[11]);
-		a1 = AES_encodeBlock(a1, k[11]);
+		a0 = AES_round(a0, k[10], k[11]);
+		a1 = AES_round(a1, k[10], k[11]);
 
 		clmul11_0 = I32x4_xor(clmul11_0, clmul11_1);
-		I32x4 tmp1 = I32x4_lshElements(clmul01_0, 2);
-		a0 = AES_encodeBlock(a0, k[12]);
-		a1 = AES_encodeBlock(a1, k[12]);
+		I32x4 tmp1 = I32x4_lshElementsConst(clmul01_0, 2);
+		a0 = AES_round(a0, k[11], k[12]);
+		a1 = AES_round(a1, k[11], k[12]);
 
-		I32x4 tmp3 = I32x4_rshElements(clmul01_0, 2);
+		I32x4 tmp3 = I32x4_rshElementsConst(clmul01_0, 2);
 		I32x4 t0 = I32x4_xor(clmul00_0, tmp1);
-		a0 = AES_encodeBlock(a0, k[13]);
-		a1 = AES_encodeBlock(a1, k[13]);
+		a0 = AES_round(a0, k[12], k[13]);
+		a1 = AES_round(a1, k[12], k[13]);
 
 		I32x4 t1 = I32x4_xor(clmul11_0, tmp3);
-		I32x4 tmp0 = I32x4_lsh32(t0, 1);
-		I32x4 tmp4 = I32x4_rsh32(t0, 31);
-		I32x4 tmp2 = I32x4_lsh32(t1, 1);
-		a0 = AES_encodeBlockLast(a0, k[14]);
-		a1 = AES_encodeBlockLast(a1, k[14]);
+		I32x4 tmp0 = I32x4_lsh32Const(t0, 1);
+		I32x4 tmp4 = I32x4_rsh32Const(t0, 31);
+		I32x4 tmp2 = I32x4_lsh32Const(t1, 1);
+		a0 = AES_roundLast(a0, k[13], k[14]);
+		a1 = AES_roundLast(a1, k[13], k[14]);
 
-		I32x4 tmp6 = I32x4_rsh32(t1, 31);
-		I32x4 tmp7 = I32x4_rshElements(tmp4, 3);
-		tmp6 = I32x4_lshElements(tmp6, 1);
-		I32x4 tmp5 = I32x4_lshElements(tmp4, 1);
+		I32x4 tmp6 = I32x4_rsh32Const(t1, 31);
+		I32x4 tmp7 = I32x4_rshElementsConst(tmp4, 3);
+		tmp6 = I32x4_lshElementsConst(tmp6, 1);
+		I32x4 tmp5 = I32x4_lshElementsConst(tmp4, 1);
 
 		tmp0 = I32x4_or(tmp0, tmp5);
 		tmp2 = I32x4_or(tmp2, tmp6);
-		tmp5 = I32x4_lsh32(tmp0, 31);
-		tmp6 = I32x4_lsh32(tmp0, 30);
+		tmp5 = I32x4_lsh32Const(tmp0, 31);
+		tmp6 = I32x4_lsh32Const(tmp0, 30);
 		tmp4 = I32x4_or(tmp2, tmp7);
-		tmp7 = I32x4_lsh32(tmp0, 25);
+		tmp7 = I32x4_lsh32Const(tmp0, 25);
 
 		tmp5 = I32x4_xor(tmp5, tmp6);
 		tmp5 = I32x4_xor(tmp5, tmp7);
 
-		tmp6 = I32x4_lshElements(tmp5, 3);
-		tmp3 = I32x4_rshElements(tmp5, 1);
+		tmp6 = I32x4_lshElementsConst(tmp5, 3);
+		tmp3 = I32x4_rshElementsConst(tmp5, 1);
 		tmp5 = I32x4_xor(tmp0, tmp6);
 
-		tmp0 = I32x4_rsh32(tmp5, 1);
-		tmp1 = I32x4_rsh32(tmp5, 2);
-		tmp2 = I32x4_rsh32(tmp5, 7);
+		tmp0 = I32x4_rsh32Const(tmp5, 1);
+		tmp1 = I32x4_rsh32Const(tmp5, 2);
+		tmp2 = I32x4_rsh32Const(tmp5, 7);
 
 		tmp0 = I32x4_xor(tmp0, tmp5);        //0 ^ 5
 		tmp1 = I32x4_xor(tmp1, tmp2);        //1 ^ 2
@@ -677,8 +685,8 @@ __forceinline__ static I32x4x3 AESEncryptionContext_blockHashAndGhash2(
 
 	} else {
 
-		a0 = AES_encodeBlockLast(a0, k[10]);
-		a1 = AES_encodeBlockLast(a1, k[10]);
+		a0 = AES_roundLast(a0, k[9], k[10]);
+		a1 = AES_roundLast(a1, k[9], k[10]);
 
 		clmul01_0 = I32x4_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x4_xor(clmul00_0, clmul00_1);
@@ -712,164 +720,164 @@ __forceinline__ static I32x4x5 AESEncryptionContext_blockHashAndGhash4(
 
 	b0 = I32x4_xor(b0, tag);
 
-	a0 = I32x4_xor(a0, k[0]);
-	a1 = I32x4_xor(a1, k[0]);
-	a2 = I32x4_xor(a2, k[0]);
-	a3 = I32x4_xor(a3, k[0]);
+	a0 = AES_whiten(a0, k[0]);
+	a1 = AES_whiten(a1, k[0]);
+	a2 = AES_whiten(a2, k[0]);
+	a3 = AES_whiten(a3, k[0]);
 
 	b0 = I32x4_swapEndianness(b0);
 	b1 = I32x4_swapEndianness(b1);
 	b2 = I32x4_swapEndianness(b2);
 	b3 = I32x4_swapEndianness(b3);
 
-	a0 = AES_encodeBlock(a0, k[1]);
-	a1 = AES_encodeBlock(a1, k[1]);
+	a0 = AES_round(a0, k[0], k[1]);
+	a1 = AES_round(a1, k[0], k[1]);
 
-	I32x4 clmul01_0 = I32x4_clmul64(b0, H4, 0x01);
-	I32x4 clmul10_0 = I32x4_clmul64(b0, H4, 0x10);
+	I32x4 clmul01_0 = I32x4_clmul64Const(b0, H4, 0x01);
+	I32x4 clmul10_0 = I32x4_clmul64Const(b0, H4, 0x10);
 	clmul01_0 = I32x4_xor(clmul01_0, clmul10_0);
 
-	a2 = AES_encodeBlock(a2, k[1]);
-	a3 = AES_encodeBlock(a3, k[1]);
+	a2 = AES_round(a2, k[0], k[1]);
+	a3 = AES_round(a3, k[0], k[1]);
 
-	I32x4 clmul01_1 = I32x4_clmul64(b1, H3, 0x01);
-	I32x4 clmul10_1 = I32x4_clmul64(b1, H3, 0x10);
+	I32x4 clmul01_1 = I32x4_clmul64Const(b1, H3, 0x01);
+	I32x4 clmul10_1 = I32x4_clmul64Const(b1, H3, 0x10);
 	clmul01_1 = I32x4_xor(clmul01_1, clmul10_1);
 
-	a0 = AES_encodeBlock(a0, k[2]);
-	a1 = AES_encodeBlock(a1, k[2]);
+	a0 = AES_round(a0, k[1], k[2]);
+	a1 = AES_round(a1, k[1], k[2]);
 
-	I32x4 clmul01_2 = I32x4_clmul64(b2, H2, 0x01);
-	I32x4 clmul10_2 = I32x4_clmul64(b2, H2, 0x10);
+	I32x4 clmul01_2 = I32x4_clmul64Const(b2, H2, 0x01);
+	I32x4 clmul10_2 = I32x4_clmul64Const(b2, H2, 0x10);
 	clmul01_2 = I32x4_xor(clmul01_2, clmul10_2);
 
-	a2 = AES_encodeBlock(a2, k[2]);
-	a3 = AES_encodeBlock(a3, k[2]);
+	a2 = AES_round(a2, k[1], k[2]);
+	a3 = AES_round(a3, k[1], k[2]);
 
-	I32x4 clmul01_3 = I32x4_clmul64(b3, H, 0x01);
-	I32x4 clmul10_3 = I32x4_clmul64(b3, H, 0x10);
+	I32x4 clmul01_3 = I32x4_clmul64Const(b3, H, 0x01);
+	I32x4 clmul10_3 = I32x4_clmul64Const(b3, H, 0x10);
 	clmul01_3 = I32x4_xor(clmul01_3, clmul10_3);
 
-	a0 = AES_encodeBlock(a0, k[3]);
-	a1 = AES_encodeBlock(a1, k[3]);
+	a0 = AES_round(a0, k[2], k[3]);
+	a1 = AES_round(a1, k[2], k[3]);
 
-	I32x4 clmul00_0 = I32x4_clmul64(b0, H4, 0x00);
-	I32x4 clmul00_1 = I32x4_clmul64(b1, H3, 0x00);
+	I32x4 clmul00_0 = I32x4_clmul64Const(b0, H4, 0x00);
+	I32x4 clmul00_1 = I32x4_clmul64Const(b1, H3, 0x00);
 
-	a2 = AES_encodeBlock(a2, k[3]);
-	a3 = AES_encodeBlock(a3, k[3]);
+	a2 = AES_round(a2, k[2], k[3]);
+	a3 = AES_round(a3, k[2], k[3]);
 
-	I32x4 clmul00_2 = I32x4_clmul64(b2, H2, 0x00);
-	I32x4 clmul00_3 = I32x4_clmul64(b3, H, 0x00);
+	I32x4 clmul00_2 = I32x4_clmul64Const(b2, H2, 0x00);
+	I32x4 clmul00_3 = I32x4_clmul64Const(b3, H, 0x00);
 
-	a0 = AES_encodeBlock(a0, k[4]);
-	a1 = AES_encodeBlock(a1, k[4]);
+	a0 = AES_round(a0, k[3], k[4]);
+	a1 = AES_round(a1, k[3], k[4]);
 
-	I32x4 clmul11_0 = I32x4_clmul64(b0, H4, 0x11);
-	I32x4 clmul11_1 = I32x4_clmul64(b1, H3, 0x11);
+	I32x4 clmul11_0 = I32x4_clmul64Const(b0, H4, 0x11);
+	I32x4 clmul11_1 = I32x4_clmul64Const(b1, H3, 0x11);
 
-	a2 = AES_encodeBlock(a2, k[4]);
-	a3 = AES_encodeBlock(a3, k[4]);
+	a2 = AES_round(a2, k[3], k[4]);
+	a3 = AES_round(a3, k[3], k[4]);
 
-	I32x4 clmul11_2 = I32x4_clmul64(b2, H2, 0x11);
-	I32x4 clmul11_3 = I32x4_clmul64(b3, H, 0x11);
+	I32x4 clmul11_2 = I32x4_clmul64Const(b2, H2, 0x11);
+	I32x4 clmul11_3 = I32x4_clmul64Const(b3, H, 0x11);
 
-	a0 = AES_encodeBlock(a0, k[5]);
-	a1 = AES_encodeBlock(a1, k[5]);
-	a2 = AES_encodeBlock(a2, k[5]);
-	a3 = AES_encodeBlock(a3, k[5]);
+	a0 = AES_round(a0, k[4], k[5]);
+	a1 = AES_round(a1, k[4], k[5]);
+	a2 = AES_round(a2, k[4], k[5]);
+	a3 = AES_round(a3, k[4], k[5]);
 
-	a0 = AES_encodeBlock(a0, k[6]);
-	a1 = AES_encodeBlock(a1, k[6]);
-	a2 = AES_encodeBlock(a2, k[6]);
-	a3 = AES_encodeBlock(a3, k[6]);
+	a0 = AES_round(a0, k[5], k[6]);
+	a1 = AES_round(a1, k[5], k[6]);
+	a2 = AES_round(a2, k[5], k[6]);
+	a3 = AES_round(a3, k[5], k[6]);
 
-	a0 = AES_encodeBlock(a0, k[7]);
-	a1 = AES_encodeBlock(a1, k[7]);
-	a2 = AES_encodeBlock(a2, k[7]);
-	a3 = AES_encodeBlock(a3, k[7]);
+	a0 = AES_round(a0, k[6], k[7]);
+	a1 = AES_round(a1, k[6], k[7]);
+	a2 = AES_round(a2, k[6], k[7]);
+	a3 = AES_round(a3, k[6], k[7]);
 
-	a0 = AES_encodeBlock(a0, k[8]);
-	a1 = AES_encodeBlock(a1, k[8]);
-	a2 = AES_encodeBlock(a2, k[8]);
-	a3 = AES_encodeBlock(a3, k[8]);
+	a0 = AES_round(a0, k[7], k[8]);
+	a1 = AES_round(a1, k[7], k[8]);
+	a2 = AES_round(a2, k[7], k[8]);
+	a3 = AES_round(a3, k[7], k[8]);
 
-	a0 = AES_encodeBlock(a0, k[9]);
-	a1 = AES_encodeBlock(a1, k[9]);
-	a2 = AES_encodeBlock(a2, k[9]);
-	a3 = AES_encodeBlock(a3, k[9]);
+	a0 = AES_round(a0, k[8], k[9]);
+	a1 = AES_round(a1, k[8], k[9]);
+	a2 = AES_round(a2, k[8], k[9]);
+	a3 = AES_round(a3, k[8], k[9]);
 
 	I32x4 b;
 
 	if (type == EBufferEncryptionType_AES256GCM) {
 
-		a0 = AES_encodeBlock(a0, k[10]);
-		a1 = AES_encodeBlock(a1, k[10]);
-		a2 = AES_encodeBlock(a2, k[10]);
-		a3 = AES_encodeBlock(a3, k[10]);
+		a0 = AES_round(a0, k[9], k[10]);
+		a1 = AES_round(a1, k[9], k[10]);
+		a2 = AES_round(a2, k[9], k[10]);
+		a3 = AES_round(a3, k[9], k[10]);
 
 		clmul01_0 = I32x4_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x4_xor(clmul00_0, clmul00_1);
 		clmul01_2 = I32x4_xor(clmul01_2, clmul01_3);
 		clmul00_2 = I32x4_xor(clmul00_2, clmul00_3);
 
-		a0 = AES_encodeBlock(a0, k[11]);
-		a1 = AES_encodeBlock(a1, k[11]);
-		a2 = AES_encodeBlock(a2, k[11]);
-		a3 = AES_encodeBlock(a3, k[11]);
+		a0 = AES_round(a0, k[10], k[11]);
+		a1 = AES_round(a1, k[10], k[11]);
+		a2 = AES_round(a2, k[10], k[11]);
+		a3 = AES_round(a3, k[10], k[11]);
 
 		clmul01_0 = I32x4_xor(clmul01_0, clmul01_2);
 		clmul00_0 = I32x4_xor(clmul00_0, clmul00_2);
 		clmul11_0 = I32x4_xor(clmul11_0, clmul11_1);
 		clmul11_2 = I32x4_xor(clmul11_2, clmul11_3);
 
-		I32x4 tmp1 = I32x4_lshElements(clmul01_0, 2);
-		a0 = AES_encodeBlock(a0, k[12]);
-		a1 = AES_encodeBlock(a1, k[12]);
+		I32x4 tmp1 = I32x4_lshElementsConst(clmul01_0, 2);
+		a0 = AES_round(a0, k[11], k[12]);
+		a1 = AES_round(a1, k[11], k[12]);
 
 		clmul11_0 = I32x4_xor(clmul11_0, clmul11_2);
-		I32x4 tmp3 = I32x4_rshElements(clmul01_0, 2);
+		I32x4 tmp3 = I32x4_rshElementsConst(clmul01_0, 2);
 		I32x4 t0 = I32x4_xor(clmul00_0, tmp1);
-		a2 = AES_encodeBlock(a2, k[12]);
-		a3 = AES_encodeBlock(a3, k[12]);
+		a2 = AES_round(a2, k[11], k[12]);
+		a3 = AES_round(a3, k[11], k[12]);
 
 		I32x4 t1 = I32x4_xor(clmul11_0, tmp3);
-		I32x4 tmp0 = I32x4_lsh32(t0, 1);
-		I32x4 tmp4 = I32x4_rsh32(t0, 31);
-		I32x4 tmp2 = I32x4_lsh32(t1, 1);
-		a0 = AES_encodeBlock(a0, k[13]);
-		a1 = AES_encodeBlock(a1, k[13]);
+		I32x4 tmp0 = I32x4_lsh32Const(t0, 1);
+		I32x4 tmp4 = I32x4_rsh32Const(t0, 31);
+		I32x4 tmp2 = I32x4_lsh32Const(t1, 1);
+		a0 = AES_round(a0, k[12], k[13]);
+		a1 = AES_round(a1, k[12], k[13]);
 
-		I32x4 tmp6 = I32x4_rsh32(t1, 31);
-		I32x4 tmp7 = I32x4_rshElements(tmp4, 3);
-		tmp6 = I32x4_lshElements(tmp6, 1);
-		I32x4 tmp5 = I32x4_lshElements(tmp4, 1);
-		a2 = AES_encodeBlock(a2, k[13]);
-		a3 = AES_encodeBlock(a3, k[13]);
+		I32x4 tmp6 = I32x4_rsh32Const(t1, 31);
+		I32x4 tmp7 = I32x4_rshElementsConst(tmp4, 3);
+		tmp6 = I32x4_lshElementsConst(tmp6, 1);
+		I32x4 tmp5 = I32x4_lshElementsConst(tmp4, 1);
+		a2 = AES_round(a2, k[12], k[13]);
+		a3 = AES_round(a3, k[12], k[13]);
 
 		tmp0 = I32x4_or(tmp0, tmp5);
 		tmp2 = I32x4_or(tmp2, tmp6);
-		tmp5 = I32x4_lsh32(tmp0, 31);
-		tmp6 = I32x4_lsh32(tmp0, 30);
+		tmp5 = I32x4_lsh32Const(tmp0, 31);
+		tmp6 = I32x4_lsh32Const(tmp0, 30);
 		tmp4 = I32x4_or(tmp2, tmp7);
-		tmp7 = I32x4_lsh32(tmp0, 25);
+		tmp7 = I32x4_lsh32Const(tmp0, 25);
 
-		a0 = AES_encodeBlockLast(a0, k[14]);
-		a1 = AES_encodeBlockLast(a1, k[14]);
+		a0 = AES_roundLast(a0, k[13], k[14]);
+		a1 = AES_roundLast(a1, k[13], k[14]);
 
 		tmp5 = I32x4_xor(tmp5, tmp6);
 		tmp5 = I32x4_xor(tmp5, tmp7);
 
-		a2 = AES_encodeBlockLast(a2, k[14]);
-		a3 = AES_encodeBlockLast(a3, k[14]);
+		a2 = AES_roundLast(a2, k[13], k[14]);
+		a3 = AES_roundLast(a3, k[13], k[14]);
 
-		tmp6 = I32x4_lshElements(tmp5, 3);
-		tmp3 = I32x4_rshElements(tmp5, 1);
+		tmp6 = I32x4_lshElementsConst(tmp5, 3);
+		tmp3 = I32x4_rshElementsConst(tmp5, 1);
 		tmp5 = I32x4_xor(tmp0, tmp6);
 
-		tmp0 = I32x4_rsh32(tmp5, 1);
-		tmp1 = I32x4_rsh32(tmp5, 2);
-		tmp2 = I32x4_rsh32(tmp5, 7);
+		tmp0 = I32x4_rsh32Const(tmp5, 1);
+		tmp1 = I32x4_rsh32Const(tmp5, 2);
+		tmp2 = I32x4_rsh32Const(tmp5, 7);
 
 		tmp0 = I32x4_xor(tmp0, tmp5);        //0 ^ 5
 		tmp1 = I32x4_xor(tmp1, tmp2);        //1 ^ 2
@@ -881,10 +889,10 @@ __forceinline__ static I32x4x5 AESEncryptionContext_blockHashAndGhash4(
 
 	} else {
 
-		a0 = AES_encodeBlockLast(a0, k[10]);
-		a1 = AES_encodeBlockLast(a1, k[10]);
-		a2 = AES_encodeBlockLast(a2, k[10]);
-		a3 = AES_encodeBlockLast(a3, k[10]);
+		a0 = AES_roundLast(a0, k[9], k[10]);
+		a1 = AES_roundLast(a1, k[9], k[10]);
+		a2 = AES_roundLast(a2, k[9], k[10]);
+		a3 = AES_roundLast(a3, k[9], k[10]);
 
 		clmul01_0 = I32x4_xor(clmul01_0, clmul01_1);
 		clmul00_0 = I32x4_xor(clmul00_0, clmul00_1);
@@ -912,8 +920,8 @@ __forceinline__ static I32x4x5 AESEncryptionContext_blockHashAndGhash4(
 		I32x4 *restrict *restrict next,
 		I32x4 *restrict end,
 		I32x4 iv,
-		I32x4 *restrict H,
-		I32x4 *restrict k,
+		const I32x4 *restrict H,
+		const I32x4 *restrict k,
 		I32x4 *restrict tag,
 		const Bool isEncrypt,
 		const EBufferEncryptionType encryptionType
@@ -930,8 +938,8 @@ __forceinline__ static I32x4x5 AESEncryptionContext_blockHashAndGhash4(
 		I32x4 *restrict *restrict next,
 		I32x4 *restrict end,
 		I32x4 iv,
-		I32x4 *restrict H,
-		I32x4 *restrict k,
+		const I32x4 *restrict H,
+		const I32x4 *restrict k,
 		I32x4 *restrict tag,
 		const Bool isEncrypt,
 		const EBufferEncryptionType encryptionType
@@ -955,8 +963,9 @@ static inline I32x4 AESEncryptionContext_ghashN(I32x4 *restrict a, const I32x4 *
 
 	#ifdef HAS_CLMUL64x2
 	
-		//cryptoState >= 2: has AVX2, AVX512VL, VAES, VPCLMULQDQ
-		if(cryptoState >= 2 && N >= 2 && (use256Or512 & 1))
+		//cryptoState >= 2: I32x8 is there (VAES and VPCLMULQDQ on x64, register pairs on ARM)
+		//ghashN2 holds 8 blocks, so 16 without the 16 block kernel hash below, still as one batch on 128 bit multiplies.
+		if(cryptoState >= 2 && N >= 2 && N <= 8 && (use256Or512 & 1))
 			AESEncryptionContext_ghashN2(a, H, N, clmuls);
 
 		else
@@ -981,10 +990,10 @@ static inline I32x4 AESEncryptionContext_ghashN(I32x4 *restrict a, const I32x4 *
 
 		for (U32 i = 0; i < N; ++i) {
 			I32x4 Hi = H[N - 1 - i];
-			clmul00[i] = I32x4_clmul64(a[i], Hi, 0x00);
-			clmul01[i] = I32x4_clmul64(a[i], Hi, 0x01);
-			clmul10[i] = I32x4_clmul64(a[i], Hi, 0x10);
-			clmul11[i] = I32x4_clmul64(a[i], Hi, 0x11);
+			clmul00[i] = I32x4_clmul64Const(a[i], Hi, 0x00);
+			clmul01[i] = I32x4_clmul64Const(a[i], Hi, 0x01);
+			clmul10[i] = I32x4_clmul64Const(a[i], Hi, 0x10);
+			clmul11[i] = I32x4_clmul64Const(a[i], Hi, 0x11);
 		}
 
 		if (N > 1) {
@@ -1046,7 +1055,7 @@ static inline void AESEncryptionContext_updateTagN(
 	for (U8 i = 1; i < N; ++i)
 		v[i] = CTi[i];
 
-	ctx->tag = AESEncryptionContext_ghashN(v, ctx->H, N, use256Or512);
+	ctx->tag = AESEncryptionContext_ghashN(v, ctx->keyCtx->H, N, use256Or512);
 }
 
 //Safe fetch a block (even if <16 bytes are left)
@@ -1059,7 +1068,7 @@ static inline I32x4 AESEncryptionContext_fetchBlockTail(const void *restrict dat
 static inline void AESEncryptionContext_updateTagTail(AESEncryptionContext *restrict ctx, I32x4 CTi, const U8 leftOver) {
 	Buffer_unsetAllBits(Buffer_createRef(((U8*) &CTi + leftOver), 16 - leftOver), NULL);
 	CTi = I32x4_xor(CTi, ctx->tag);
-	ctx->tag = AESEncryptionContext_ghashN(&CTi, ctx->H, 1, 0);
+	ctx->tag = AESEncryptionContext_ghashN(&CTi, ctx->keyCtx->H, 1, 0);
 }
 
 //Hash in the additional data
@@ -1076,7 +1085,7 @@ void Buffer_aesExpertUpdateAADFast(AESEncryptionContext *restrict ctx, Buffer ad
 	U64 next = 0;
 	const I32x4 *restrict ptr = (const I32x4* restrict)additionalData.ptr;
 
-	//TODO: Re-enable this block size only for AAD (Need to update the size in ctx->H and AESEncryptionContext_updateTagN)
+	//TODO: Re-enable this block size only for AAD (Need to update the size in keyCtx->H and AESEncryptionContext_updateTagN)
 	//        Would also need to update the switch case that points to Buffer_aesExpertExpandHash,
 	//        AESEncryptionContext_ghashN2 and AESEncryptionContext_ghashN4
 	//This giant block size actually helps because we have no other work to schedule unlike a real AES+GHASH pipeline.
@@ -1178,18 +1187,30 @@ typedef enum EAESContextState {
 	EAESContextState_Data        = 1 << 0,        //Data was added, so AAD is no longer accepted
 	EAESContextState_PartialData = 1 << 1,        //Data ended on a partial block, so no more data is accepted
 	EAESContextState_PartialAAD  = 1 << 2,        //AAD ended on a partial block, so no more AAD is accepted
-	EAESContextState_Refused     = 1 << 3         //An update was refused, so the context can't produce a valid tag
+	EAESContextState_Refused     = 1 << 3         //An update was refused or Finalize ran, so nothing more is accepted
 } EAESContextState;
+
+//A wiped key context's batch size is zero, which no created one has.
+
+static inline Bool AESEncryptionContext_hasKey(const AESEncryptionContext *restrict ctx) {
+	return ctx->keyCtx && ctx->keyCtx->blockSizeMax;
+}
 
 //The public updates check what the fast paths take on trust, which would otherwise silently break GCM: aligned input,
 // AAD before data, a partial block only as the last of each, and a counter that can't wrap into the one that masks the
-// tag (offsetInBlocks + blocks <= 2^32 - 2). A refusal poisons the context for every later call and its Finalize.
+// tag (offsetInBlocks + blocks <= 2^32 - 2). A refusal poisons the message for every later call and its Finalize.
 
 static Bool AESEncryptionContext_accept(
 	AESEncryptionContext *restrict ctx, Buffer input, U32 offsetInBlocks, Bool isData
 ) {
 
-	if (!ctx || (ctx->state & EAESContextState_Refused))
+	if (!ctx)
+		return false;
+
+	if (!AESEncryptionContext_hasKey(ctx))
+		ctx->state |= EAESContextState_Refused;
+
+	if (ctx->state & EAESContextState_Refused)
 		return false;
 
 	const U64 len = Buffer_length(input);
@@ -1212,10 +1233,10 @@ static Bool AESEncryptionContext_accept(
 	return accept;
 }
 
-//The batch size and path never exceed what create expanded H for.
+//The batch size and path never exceed what the key's creation expanded H for.
 
 static U8 AESEncryptionContext_blockSize(const AESEncryptionContext *restrict ctx, U8 blockSizeMax) {
-	return blockSizeMax < ctx->blockSizeMax ? blockSizeMax : ctx->blockSizeMax;
+	return blockSizeMax < ctx->keyCtx->blockSizeMax ? blockSizeMax : ctx->keyCtx->blockSizeMax;
 }
 
 Bool Buffer_aesExpertUpdateAAD(AESEncryptionContext *restrict ctx, Buffer data, U8 blockSizeMax, U8 use256Or512) {
@@ -1224,21 +1245,21 @@ Bool Buffer_aesExpertUpdateAAD(AESEncryptionContext *restrict ctx, Buffer data, 
 		return false;
 
 	Buffer_aesExpertUpdateAADFast(
-		ctx, data, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->use256Or512
+		ctx, data, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->keyCtx->use256Or512
 	);
 
 	return true;
 }
 
-static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx, U8 blockSizeMax, U8 use256Or512) {
+static inline void Buffer_aesExpertExpandHash(AESKeyContext *restrict keyCtx, U8 blockSizeMax, U8 use256Or512) {
 
 	(void) use256Or512;
 
 	//Compute H^2
 
-	I32x4 H = I32x4_swapEndianness(ctx->H[0]);
-	ctx->H[1] = AESEncryptionContext_ghashN(&H, ctx->H, 1, 0);
-	ctx->H[1] = I32x4_swapEndianness(ctx->H[1]);
+	I32x4 H = I32x4_swapEndianness(keyCtx->H[0]);
+	keyCtx->H[1] = AESEncryptionContext_ghashN(&H, keyCtx->H, 1, 0);
+	keyCtx->H[1] = I32x4_swapEndianness(keyCtx->H[1]);
 
 	if (blockSizeMax == 2)
 		return;
@@ -1249,7 +1270,7 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 	
 	#ifdef HAS_CLMUL64x2
 		if (cryptoState >= 2 && use256Or512)
-			AESEncryptionContext_ghashTable2(ctx->H);
+			AESEncryptionContext_ghashTable2(keyCtx->H);
 		else
 	#endif
 
@@ -1259,24 +1280,24 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 		I32x4 clmul10[2];
 		I32x4 clmul11[2];
 
-		I32x4 H1 = ctx->H[0];
-		I32x4 H2 = ctx->H[1];
+		I32x4 H1 = keyCtx->H[0];
+		I32x4 H2 = keyCtx->H[1];
 
-		clmul01[0] = I32x4_clmul64(H1, H2, 0x01);
-		clmul01[1] = I32x4_clmul64(H2, H2, 0x01);
-		clmul10[0] = I32x4_clmul64(H1, H2, 0x10);
-		clmul10[1] = I32x4_clmul64(H2, H2, 0x10);
+		clmul01[0] = I32x4_clmul64Const(H1, H2, 0x01);
+		clmul01[1] = I32x4_clmul64Const(H2, H2, 0x01);
+		clmul10[0] = I32x4_clmul64Const(H1, H2, 0x10);
+		clmul10[1] = I32x4_clmul64Const(H2, H2, 0x10);
 
-		clmul00[0] = I32x4_clmul64(H1, H2, 0x00);
-		clmul00[1] = I32x4_clmul64(H2, H2, 0x00);
-		clmul11[0] = I32x4_clmul64(H1, H2, 0x11);
-		clmul11[1] = I32x4_clmul64(H2, H2, 0x11);
+		clmul00[0] = I32x4_clmul64Const(H1, H2, 0x00);
+		clmul00[1] = I32x4_clmul64Const(H2, H2, 0x00);
+		clmul11[0] = I32x4_clmul64Const(H1, H2, 0x11);
+		clmul11[1] = I32x4_clmul64Const(H2, H2, 0x11);
 
 		clmul01[0] = I32x4_xor(clmul01[0], clmul10[0]);
 		clmul01[1] = I32x4_xor(clmul01[1], clmul10[1]);
 
-		ctx->H[2] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[0], clmul01[0], clmul11[0]));
-		ctx->H[3] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[1], clmul01[1], clmul11[1]));
+		keyCtx->H[2] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[0], clmul01[0], clmul11[0]));
+		keyCtx->H[3] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[1], clmul01[1], clmul11[1]));
 	}
 				
 	if (blockSizeMax == 4)
@@ -1290,24 +1311,24 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 
 	for (U8 i = 4, j = 1; i < blockSizeMax; i += 4, j += 2) {
 
-		I32x4 H2 = ctx->H[j + 0];        //[1] = H2, [3] = H4, [5] = H6
-		I32x4 H3 = ctx->H[j + 1];        //[2] = H3, [4] = H5, [6] = H7
-		I32x4 H4 = ctx->H[j + 2];        //[3] = H4, [5] = H6, [7] = H8
+		I32x4 H2 = keyCtx->H[j + 0];        //[1] = H2, [3] = H4, [5] = H6
+		I32x4 H3 = keyCtx->H[j + 1];        //[2] = H3, [4] = H5, [6] = H7
+		I32x4 H4 = keyCtx->H[j + 2];        //[3] = H4, [5] = H6, [7] = H8
 
-		//This is one of the only ones that needs rshElements/lshElements which needs AVX512BW
+		//This is one of the only ones that needs the 512 bit element shifts, which need AVX512BW
 		//TODO: This seems to currently underperform the 256-bit version.
 
 		#if defined(HAS_CLMUL64x4) && false
 			if (cryptoState >= 3 && (use256Or512 & 2))
-				AESEncryptionContext_ghashTable4(&ctx->H[i], H2, H3, H4);
+				AESEncryptionContext_ghashTable4(&keyCtx->H[i], H2, H3, H4);
 			else
 		#endif
 
-		//Two 256-bit clmuls
-		
+		//Two I32x8 clmuls
+
 		#ifdef HAS_CLMUL64x2
 			if (cryptoState >= 2 && use256Or512)
-				AESEncryptionContext_ghashTable2_4(&ctx->H[i], H2, H3, H4);
+				AESEncryptionContext_ghashTable2_4(&keyCtx->H[i], H2, H3, H4);
 			else
 		#endif
 
@@ -1319,33 +1340,33 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 			I32x4 clmul10[4];
 			I32x4 clmul11[4];
 
-			clmul01[0] = I32x4_clmul64(H2, H3, 0x01);
-			clmul10[0] = I32x4_clmul64(H2, H3, 0x10);
-			clmul01[1] = I32x4_clmul64(H3, H3, 0x01);
-			clmul10[1] = I32x4_clmul64(H3, H3, 0x10);
-			clmul01[2] = I32x4_clmul64(H3, H4, 0x01);
-			clmul10[2] = I32x4_clmul64(H3, H4, 0x10);
-			clmul01[3] = I32x4_clmul64(H4, H4, 0x01);
-			clmul10[3] = I32x4_clmul64(H4, H4, 0x10);
+			clmul01[0] = I32x4_clmul64Const(H2, H3, 0x01);
+			clmul10[0] = I32x4_clmul64Const(H2, H3, 0x10);
+			clmul01[1] = I32x4_clmul64Const(H3, H3, 0x01);
+			clmul10[1] = I32x4_clmul64Const(H3, H3, 0x10);
+			clmul01[2] = I32x4_clmul64Const(H3, H4, 0x01);
+			clmul10[2] = I32x4_clmul64Const(H3, H4, 0x10);
+			clmul01[3] = I32x4_clmul64Const(H4, H4, 0x01);
+			clmul10[3] = I32x4_clmul64Const(H4, H4, 0x10);
 
-			clmul00[0] = I32x4_clmul64(H2, H3, 0x00);
-			clmul11[0] = I32x4_clmul64(H2, H3, 0x11);
-			clmul00[1] = I32x4_clmul64(H3, H3, 0x00);
-			clmul11[1] = I32x4_clmul64(H3, H3, 0x11);
-			clmul00[2] = I32x4_clmul64(H3, H4, 0x00);
-			clmul11[2] = I32x4_clmul64(H3, H4, 0x11);
-			clmul00[3] = I32x4_clmul64(H4, H4, 0x00);
-			clmul11[3] = I32x4_clmul64(H4, H4, 0x11);
+			clmul00[0] = I32x4_clmul64Const(H2, H3, 0x00);
+			clmul11[0] = I32x4_clmul64Const(H2, H3, 0x11);
+			clmul00[1] = I32x4_clmul64Const(H3, H3, 0x00);
+			clmul11[1] = I32x4_clmul64Const(H3, H3, 0x11);
+			clmul00[2] = I32x4_clmul64Const(H3, H4, 0x00);
+			clmul11[2] = I32x4_clmul64Const(H3, H4, 0x11);
+			clmul00[3] = I32x4_clmul64Const(H4, H4, 0x00);
+			clmul11[3] = I32x4_clmul64Const(H4, H4, 0x11);
 
 			clmul01[0] = I32x4_xor(clmul01[0], clmul10[0]);
 			clmul01[1] = I32x4_xor(clmul01[1], clmul10[1]);
 			clmul01[2] = I32x4_xor(clmul01[2], clmul10[2]);
 			clmul01[3] = I32x4_xor(clmul01[3], clmul10[3]);
 
-			ctx->H[i + 0] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[0], clmul01[0], clmul11[0]));
-			ctx->H[i + 1] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[1], clmul01[1], clmul11[1]));
-			ctx->H[i + 2] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[2], clmul01[2], clmul11[2]));
-			ctx->H[i + 3] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[3], clmul01[3], clmul11[3]));
+			keyCtx->H[i + 0] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[0], clmul01[0], clmul11[0]));
+			keyCtx->H[i + 1] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[1], clmul01[1], clmul11[1]));
+			keyCtx->H[i + 2] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[2], clmul01[2], clmul11[2]));
+			keyCtx->H[i + 3] = I32x4_swapEndianness(AESEncryptionContext_ghashReduceClMul(clmul00[3], clmul01[3], clmul11[3]));
 		}
 	}
 }
@@ -1384,10 +1405,9 @@ void Buffer_aesResetState() {
 	AtomicI64_store(&Buffer_aesStateValue, EBufferAesState_Untested);
 }
 
-//Buffer_aesExpertCreate without the enabled check, which the known answer test can't pass since it runs inside it.
+//Buffer_aesExpertCreateKey without the enabled check, which the known answer test can't pass since it runs inside it.
 
-static Bool Buffer_aesExpertCreateInternal(
-	I32x4 iv,
+static Bool Buffer_aesExpertCreateKeyInternal(
 	EBufferEncryptionType type,
 	AESEncryptionKey key,
 	I64 streamSizeHint,
@@ -1395,7 +1415,7 @@ static Bool Buffer_aesExpertCreateInternal(
 	U8 use256Or512Override,
 	U8 *restrict blockSizeMax,
 	U8 *restrict use256Or512,
-	AESEncryptionContext *restrict ctx,
+	AESKeyContext *restrict keyCtx,
 	Error *restrict e_rr
 ) {
 
@@ -1405,19 +1425,24 @@ static Bool Buffer_aesExpertCreateInternal(
 
 	SIMD_createCryptoState();
 
+	if (!keyCtx)
+		retError(clean, Error_nullPointer(7, "Buffer_aesExpertCreateKey()::keyCtx is required"));
+
 	if ((U64) type >= EBufferEncryptionType_Count)
 		retError(clean, Error_invalidEnum(
-			1, (U64) type, EBufferEncryptionType_Count, "Buffer_aesExpertCreate()::type is out of bounds"
+			0, (U64) type, EBufferEncryptionType_Count, "Buffer_aesExpertCreateKey()::type is out of bounds"
 		));
 
-	//Here we detect what block size we should use and if 256-bit or 512-bit should be used if available.
+	//Here we detect what block size we should use, and whether the 8 or 16 block kernel should be used if available.
 
 	U8 blockSize = 16;
 	Bool detect = false;
 
 	U8 use256Or512Real = use256Or512Override;
 
-	#if _SIMD != SIMD_SSE
+	#if _SIMD == SIMD_NEON
+		use256Or512Real &= 1;
+	#elif _SIMD != SIMD_SSE
 		use256Or512Real = 0;
 	#endif
 
@@ -1436,8 +1461,8 @@ static Bool Buffer_aesExpertCreateInternal(
 
 			if(streamSizeHint < 0)
 				retError(clean, Error_invalidEnum(
-					1, (U64) -streamSizeHint, 16,
-					"Buffer_aesExpertCreate()::blockSizeHint must be -16, -8, -4, -2, -1 or a positive number"
+					2, (U64) -streamSizeHint, 16,
+					"Buffer_aesExpertCreateKey()::streamSizeHint must be -16, -8, -4, -2, -1 or a positive number"
 				));
 
 			//We'll try to find the optimal size, this is mostly just the largest batch size available
@@ -1470,11 +1495,11 @@ static Bool Buffer_aesExpertCreateInternal(
 
 	if (detect && streamSizeHint >= 0 && oneTimeHint) {
 
-		if (oneTimeHint <= 128)        //Frequency penality for using 256-bit or 512-bit vectors
+		if (oneTimeHint <= 128)        //Too small for the 8 and 16 block kernels, whose wide vectors also cost x64 clock
 			use256Or512Real = 0;
 
 		//Here are the optimal sizes:
-		//NEO: 2, 2, 2, 2, 4...
+		//NEO: 2, 2, 2, 2, 4, 8...
 		//
 		//SSE: 1, 1, 2, 2, 4...
 		//256: 1, 1, 2, 2, 4, 8...
@@ -1498,44 +1523,32 @@ static Bool Buffer_aesExpertCreateInternal(
 	if (use256Or512) *use256Or512 = use256Or512Real;
 	if (blockSizeMax) *blockSizeMax = blockSize;
 
-	ctx->blockSizeMax = blockSize;
-	ctx->use256Or512 = use256Or512Real;
-	ctx->state = 0;
+	keyCtx->encryptionType = type;
+	keyCtx->blockSizeMax = blockSize;
+	keyCtx->use256Or512 = use256Or512Real;
 
 	//Get key that's gonna be used for aes blocks
 
-	ctx->encryptionType = type;
-	AESEncryptionContext_expandKey(key.u32x8, ctx->key, ctx->encryptionType);
+	AESEncryptionContext_expandKey(key.u32x8, keyCtx->key, type);
 
 	//Prepare ghash
 
-	ctx->H[0] = AESEncryptionContext_blockHash(I32x4_zero(), ctx->key, ctx->encryptionType);
-	ctx->H[0] = I32x4_swapEndianness(ctx->H[0]);
+	keyCtx->H[0] = AESEncryptionContext_blockHash(I32x4_zero(), keyCtx->key, type);
+	keyCtx->H[0] = I32x4_swapEndianness(keyCtx->H[0]);
 
 	switch (blockSize) {
-		case 2:        Buffer_aesExpertExpandHash(ctx,  2, use256Or512Real);    break;
-		case 4:        Buffer_aesExpertExpandHash(ctx,  4, use256Or512Real);    break;
-		case 8:        Buffer_aesExpertExpandHash(ctx,  8, use256Or512Real);    break;
-		case 16:       Buffer_aesExpertExpandHash(ctx, 16, use256Or512Real);    break;
+		case 2:        Buffer_aesExpertExpandHash(keyCtx,  2, use256Or512Real);    break;
+		case 4:        Buffer_aesExpertExpandHash(keyCtx,  4, use256Or512Real);    break;
+		case 8:        Buffer_aesExpertExpandHash(keyCtx,  8, use256Or512Real);    break;
+		case 16:       Buffer_aesExpertExpandHash(keyCtx, 16, use256Or512Real);    break;
 	}
-
-	//Compute final tag xor
-
-	I32x4 Y0 = iv;
-	ctx->iv = Y0;
-
-	I32x4_setWRef(&Y0, I32_swapEndianness(1));
-
-	ctx->EKY0 = AESEncryptionContext_blockHash(Y0, ctx->key, ctx->encryptionType);
-	ctx->tag = I32x4_zero();
 
 clean:
 	Buffer_clearAllSecure(Buffer_createRef(&key, sizeof(key)));        //The caller's key arrives as a copy on our stack
 	return s_uccess;
 }
 
-Bool Buffer_aesExpertCreate(
-	I32x4 iv,
+Bool Buffer_aesExpertCreateKey(
 	EBufferEncryptionType type,
 	AESEncryptionKey key,
 	I64 streamSizeHint,
@@ -1543,7 +1556,7 @@ Bool Buffer_aesExpertCreate(
 	U8 use256Or512Override,
 	U8 *restrict blockSizeMax,
 	U8 *restrict use256Or512,
-	AESEncryptionContext *restrict ctx,
+	AESKeyContext *restrict keyCtx,
 	Error *restrict e_rr
 ) {
 
@@ -1551,23 +1564,98 @@ Bool Buffer_aesExpertCreate(
 
 	if(!Buffer_aesEnabled())
 		retError(clean, Error_unsupportedOperation(
-			0, "Buffer_aesExpertCreate() AES is disabled, its known answer test failed"
+			0, "Buffer_aesExpertCreateKey() AES is disabled, its known answer test failed"
 		));
 
-	gotoIfError3(clean, Buffer_aesExpertCreateInternal(
-		iv, type, key, streamSizeHint, oneTimeHint, use256Or512Override, blockSizeMax, use256Or512, ctx, e_rr
+	gotoIfError3(clean, Buffer_aesExpertCreateKeyInternal(
+		type, key, streamSizeHint, oneTimeHint, use256Or512Override, blockSizeMax, use256Or512, keyCtx, e_rr
 	));
 
 clean:
 	Buffer_clearAllSecure(Buffer_createRef(&key, sizeof(key)));        //The caller's key arrives as a copy on our stack
+
+	if (!s_uccess)
+		Buffer_aesExpertFreeKey(keyCtx);
+
 	return s_uccess;
 }
 
+void Buffer_aesExpertFreeKey(AESKeyContext *keyCtx) {
+	if (keyCtx)
+		Buffer_clearAllSecure(Buffer_createRef(keyCtx, sizeof(*keyCtx)));
+}
+
+//Leaves no iv, tag or tag mask behind for a buffer overflow to reach later, and closes the message.
+//Its key context may serve other messages, so only Buffer_aesExpertFreeKey wipes that.
+
+static inline void AESEncryptionContext_clear(AESEncryptionContext *restrict ctx) {
+	Buffer_clearAllSecure(Buffer_createRef(&ctx->iv, sizeof(ctx->iv)));
+	Buffer_clearAllSecure(Buffer_createRef(&ctx->tag, sizeof(ctx->tag)));
+	Buffer_clearAllSecure(Buffer_createRef(&ctx->EKY0, sizeof(ctx->EKY0)));
+	ctx->state = EAESContextState_Refused;
+}
+
+Bool Buffer_aesExpertBegin(const AESKeyContext *restrict keyCtx, I32x4 iv, AESEncryptionContext *restrict ctx) {
+
+	if (!ctx)
+		return false;
+
+	ctx->keyCtx = keyCtx;
+	ctx->iv = iv;
+	ctx->tag = I32x4_zero();
+	ctx->state = 0;
+
+	if (!AESEncryptionContext_hasKey(ctx)) {
+		AESEncryptionContext_clear(ctx);
+		return false;
+	}
+
+	//The tag is masked by counter 1, since the data's counters start at 2
+
+	const I32x4 Y0 = I32x4_setWCopy(iv, I32_swapEndianness(1));
+	ctx->EKY0 = AESEncryptionContext_blockHash(Y0, keyCtx->key, keyCtx->encryptionType);
+	return true;
+}
+
+//Checked before anything is generated or handed to the host: key, iv and tag are required, unless a key context replaces
+// the key. Then there's no key to give or generate, and the key context has to be a live one of the type.
+
+static Bool AESEncryptionContext_checkKey(const BufferEncrypt *restrict encrypt, Error *restrict e_rr) {
+
+	Bool s_uccess = true;
+	const AESKeyContext *keyCtx = encrypt->keyCtx;
+
+	if (keyCtx && encrypt->constDecrypt.key)
+		retError(clean, Error_invalidParameter(
+			7, 0, "AESEncryptionContext_checkKey()::keyCtx replaces key, which has to be NULL"
+		));
+
+	if (keyCtx && (encrypt->flags & EBufferEncryptionFlags_GenerateKey))
+		retError(clean, Error_invalidParameter(
+			7, 1, "AESEncryptionContext_checkKey()::keyCtx leaves no key to generate"
+		));
+
+	if (keyCtx && (keyCtx->encryptionType != encrypt->type || !keyCtx->blockSizeMax))
+		retError(clean, Error_invalidParameter(
+			7, 2, "AESEncryptionContext_checkKey()::keyCtx has to be a live key context of type"
+		));
+
+	if ((!keyCtx && !encrypt->constDecrypt.key) || !encrypt->constDecrypt.iv || !encrypt->constDecrypt.tag)
+		retError(clean, Error_nullPointer(
+			!keyCtx && !encrypt->constDecrypt.key ? 4 : (!encrypt->constDecrypt.iv ? 5 : 6),
+			"AESEncryptionContext_checkKey()::encrypt->key (or keyCtx), iv and tag are required"
+		));
+
+clean:
+	return s_uccess;
+}
+
+//Begins the message on encrypt's key context, or on localKey made from its key, and hashes the additional data.
+
 static inline Bool AESEncryptionContext_create(
 	const BufferEncrypt *restrict encrypt,
+	AESKeyContext *restrict localKey,
 	AESEncryptionContext *restrict ctx,
-	U8 *restrict blockSize,
-	U8 *restrict use256Or512,
 	Error *restrict e_rr
 ) {
 
@@ -1575,12 +1663,6 @@ static inline Bool AESEncryptionContext_create(
 
 	if (encrypt->target && Buffer_isConstRef(*encrypt->target))
 		retError(clean, Error_constData(0, 0, "AESEncryptionContext_create()::decrypt->target needs to be writable"));
-
-	if (!encrypt->constDecrypt.key || !encrypt->constDecrypt.iv || !encrypt->constDecrypt.tag)
-		retError(clean, Error_nullPointer(
-			!encrypt->constDecrypt.key ? 4 : (!encrypt->constDecrypt.iv ? 5 : 6),
-			"AESEncryptionContext_create()::encrypt->key, iv and tag are required"
-		));
 
 	if(encrypt->additionalData && Buffer_length(*encrypt->additionalData) >= (U64_MAX >> 3))
 		retError(clean, Error_unsupportedOperation(
@@ -1613,18 +1695,6 @@ static inline Bool AESEncryptionContext_create(
 		));
 
 	AESEncryptionKey key;
-
-	if (encrypt->type == EBufferEncryptionType_AES256GCM)
-		Buffer_memcpy(
-			Buffer_createRef(&key, sizeof(key)),
-			Buffer_createRefConst(encrypt->constDecrypt.key, sizeof(key))
-		);
-
-	else Buffer_memcpy(
-		Buffer_createRef(&key, sizeof(I32x4)),
-		Buffer_createRefConst(encrypt->constDecrypt.key, sizeof(I32x4))
-	);
-
 	U64 blockHint = targetLen + (encrypt->additionalData ? Buffer_length(*encrypt->additionalData) : 0);
 
 	if(blockHint >> 63)
@@ -1632,25 +1702,40 @@ static inline Bool AESEncryptionContext_create(
 			0, "AESEncryptionContext_create()::target + additional data is limited to 63-bit"
 		));
 
-	gotoIfError3(clean, Buffer_aesExpertCreateInternal(
-		*encrypt->constDecrypt.iv,
-		encrypt->type,
-		key,
-		0, blockHint,
-		U8_MAX,
-		blockSize,
-		use256Or512,
-		ctx,
-		e_rr
-	));
+	const AESKeyContext *keyCtx = encrypt->keyCtx;
+
+	if (!keyCtx) {
+
+		if (encrypt->type == EBufferEncryptionType_AES256GCM)
+			Buffer_memcpy(
+				Buffer_createRef(&key, sizeof(key)),
+				Buffer_createRefConst(encrypt->constDecrypt.key, sizeof(key))
+			);
+
+		else Buffer_memcpy(
+			Buffer_createRef(&key, sizeof(I32x4)),
+			Buffer_createRefConst(encrypt->constDecrypt.key, sizeof(I32x4))
+		);
+
+		gotoIfError3(clean, Buffer_aesExpertCreateKeyInternal(
+			encrypt->type, key, 0, blockHint, U8_MAX, NULL, NULL, localKey, e_rr
+		));
+
+		keyCtx = localKey;
+	}
+
+	if (!Buffer_aesExpertBegin(keyCtx, *encrypt->constDecrypt.iv, ctx))
+		retError(clean, Error_invalidState(0, "AESEncryptionContext_create() couldn't begin the message"));
+
+	const U8 use256Or512 = keyCtx->use256Or512;
 
 	if (encrypt->additionalData)
-		switch (*blockSize) {
-			case 1:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   1, *use256Or512);    break;
-			case 2:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   2, *use256Or512);    break;
-			case 4:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   4, *use256Or512);    break;
-			case 8:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   8, *use256Or512);    break;
-			case 16:       Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,  16, *use256Or512);    break;
+		switch (keyCtx->blockSizeMax) {
+			case 1:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   1, use256Or512);    break;
+			case 2:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   2, use256Or512);    break;
+			case 4:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   4, use256Or512);    break;
+			case 8:        Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,   8, use256Or512);    break;
+			case 16:       Buffer_aesExpertUpdateAADFast(ctx, *encrypt->additionalData,  16, use256Or512);    break;
 		}
 
 clean:
@@ -1663,22 +1748,11 @@ typedef union AESEncryptionContextLengths {
 	U64 arr[2];
 } AESEncryptionContextLengths;
 
-//This ensures no expanded key, iv or anything else is leaked on the stack,
-// which might be possible to obtain after execution through for example a buffer overflow.
-static inline void AESEncryptionContext_clear(AESEncryptionContext *restrict ctx) {
-	Buffer_clearAllSecure(Buffer_createRef(ctx->key, sizeof(ctx->key)));
-	Buffer_clearAllSecure(Buffer_createRef(ctx->H, sizeof(ctx->H)));
-	Buffer_clearAllSecure(Buffer_createRef(&ctx->iv, sizeof(ctx->iv)));
-	Buffer_clearAllSecure(Buffer_createRef(&ctx->tag, sizeof(ctx->tag)));
-	Buffer_clearAllSecure(Buffer_createRef(&ctx->EKY0, sizeof(ctx->EKY0)));
-	ctx->encryptionType = 0;        //Not important enough to securely clear.
-}
-
 Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U64 dataLen, I32x4 expectTag) {
 
-	//A refused update means the input wasn't GCM, so there's no tag to give: a zero one verifies nothing
+	//A refused update, an earlier Finalize or a freed key context leaves no tag to give: a zero one verifies nothing
 
-	if (ctx->state & EAESContextState_Refused) {
+	if ((ctx->state & EAESContextState_Refused) || !AESEncryptionContext_hasKey(ctx)) {
 		AESEncryptionContext_clear(ctx);
 		return false;
 	}
@@ -1691,7 +1765,7 @@ Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U6
 	lengths.arr[1] = U64_swapEndianness(dataLen << 3);
 
 	I32x4 tag = I32x4_xor(ctx->tag, lengths.vec);
-	ctx->tag = AESEncryptionContext_ghashN(&tag, ctx->H, 1, 0);
+	ctx->tag = AESEncryptionContext_ghashN(&tag, ctx->keyCtx->H, 1, 0);
 
 	//Finish up by adding the iv into the key (this already has blockId 1 in it)
 
@@ -1719,6 +1793,8 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 	if (!targetLen)
 		return;
 
+	const AESKeyContext *restrict keyCtx = ctx->keyCtx;
+
 	I32x4 *restrict next = (I32x4 *restrict)targetPtr;
 	I32x4 *restrict end = (I32x4 *restrict)(targetPtr + targetLen);        //Can be misaligned
 
@@ -1731,7 +1807,7 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 	#if defined(HAS_CLMUL64x4) && defined(HAS_AESx4)
 		if (blockSizeMax > 8 && (use256Or512 & 2) && next + 16 <= end)
 			AESEncryptionContext_blocks16(
-				&counterForIv, &next, end, iv, ctx->H, ctx->key, &ctx->tag, isEncrypt, ctx->encryptionType
+				&counterForIv, &next, end, iv, keyCtx->H, keyCtx->key, &ctx->tag, isEncrypt, keyCtx->encryptionType
 			);
 	#endif
 
@@ -1743,36 +1819,44 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 	#if defined(HAS_CLMUL64x2) && defined(HAS_AESx2)
 		if (blockSizeMax > 4 && (use256Or512 & 1) && next + 8 <= end)
 			AESEncryptionContext_blocks8(
-				&counterForIv, &next, end, iv, ctx->H, ctx->key, &ctx->tag, isEncrypt, ctx->encryptionType
+				&counterForIv, &next, end, iv, keyCtx->H, keyCtx->key, &ctx->tag, isEncrypt, keyCtx->encryptionType
 			);
 	#endif
 
 	if (next >= end)
 		return;
 	
+	//The counter holds the counter block with each lane byte swapped, so its count in w is native: a lane add steps it, and
+	// swapping back gives the block.
+
+	const I32x4 one = I32x4_create4(0, 0, 0, 1);
+	const I32x4 two = I32x4_create4(0, 0, 0, 2);
+	I32x4 counter = I32x4_setWCopy(I32x4_swapEndianness32(iv), (I32) counterForIv);
+
 	//Batch 4
-	
+
 	if(blockSizeMax > 2 && next + 4 <= end) {
 
 		//Prologue
 
 		I32x4 prevState[4];
-		I32x4 H = ctx->H[0];
-		I32x4 H2 = ctx->H[1];
-		I32x4 H3 = ctx->H[2];
-		I32x4 H4 = ctx->H[3];
+		I32x4 H = keyCtx->H[0];
+		I32x4 H2 = keyCtx->H[1];
+		I32x4 H3 = keyCtx->H[2];
+		I32x4 H4 = keyCtx->H[3];
 
 		//Don't waste time on a ghash that's not gonna be used
 		//I manually unrolled this and optimized the instruction order, because MSVC really can't compile well at alll.
 
 		{
-			I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv));
-			I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 1));
-			I32x4 ivi2 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 2));
-			I32x4 ivi3 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 3));
-			counterForIv += 4;
+			I32x4 ivi0 = I32x4_swapEndianness32(counter);
+			I32x4 ivi1 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
+			I32x4 ivi2 = I32x4_swapEndianness32(counter);
+			I32x4 ivi3 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
 
-			I32x4x4 ab = AESEncryptionContext_blockHash4(ivi0, ivi1, ivi2, ivi3, ctx->key, ctx->encryptionType);
+			I32x4x4 ab = AESEncryptionContext_blockHash4(ivi0, ivi1, ivi2, ivi3, keyCtx->key, keyCtx->encryptionType);
 
 			I32x4 a = I32x4_xor(ab.a, next[0]);
 			I32x4 b = I32x4_xor(ab.b, next[1]);
@@ -1804,19 +1888,20 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 		while (next + 4 <= end) {
 
-			I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv));
-			I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 1));
-			I32x4 ivi2 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 2));
-			I32x4 ivi3 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 3));
-			counterForIv += 4;
+			I32x4 ivi0 = I32x4_swapEndianness32(counter);
+			I32x4 ivi1 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
+			I32x4 ivi2 = I32x4_swapEndianness32(counter);
+			I32x4 ivi3 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
 
 			I32x4x5 ab = AESEncryptionContext_blockHashAndGhash4(
 				ivi0, ivi1, ivi2, ivi3,
 				H, H2, H3, H4,
 				prevState[0], prevState[1], prevState[2], prevState[3],
 				ctx->tag,
-				ctx->key,
-				ctx->encryptionType
+				keyCtx->key,
+				keyCtx->encryptionType
 			);
 
 			ctx->tag = ab.e;
@@ -1860,31 +1945,31 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 			c = I32x4_swapEndianness(c);
 			d = I32x4_swapEndianness(d);
 
-			I32x4 clmul01a = I32x4_clmul64(a, H4, 0x01);
-			I32x4 clmul10a = I32x4_clmul64(a, H4, 0x10);
+			I32x4 clmul01a = I32x4_clmul64Const(a, H4, 0x01);
+			I32x4 clmul10a = I32x4_clmul64Const(a, H4, 0x10);
 			clmul01a = I32x4_xor(clmul01a, clmul10a);
 
-			I32x4 clmul01b = I32x4_clmul64(b, H3, 0x01);
-			I32x4 clmul10b = I32x4_clmul64(b, H3, 0x10);
+			I32x4 clmul01b = I32x4_clmul64Const(b, H3, 0x01);
+			I32x4 clmul10b = I32x4_clmul64Const(b, H3, 0x10);
 			clmul01b = I32x4_xor(clmul01b, clmul10b);
 
-			I32x4 clmul01c = I32x4_clmul64(c, H2, 0x01);
-			I32x4 clmul10c = I32x4_clmul64(c, H2, 0x10);
+			I32x4 clmul01c = I32x4_clmul64Const(c, H2, 0x01);
+			I32x4 clmul10c = I32x4_clmul64Const(c, H2, 0x10);
 			clmul01c = I32x4_xor(clmul01c, clmul10c);
 
-			I32x4 clmul01d = I32x4_clmul64(d, H, 0x01);
-			I32x4 clmul10d = I32x4_clmul64(d, H, 0x10);
+			I32x4 clmul01d = I32x4_clmul64Const(d, H, 0x01);
+			I32x4 clmul10d = I32x4_clmul64Const(d, H, 0x10);
 			clmul01d = I32x4_xor(clmul01d, clmul10d);
 
-			I32x4 clmul00a = I32x4_clmul64(a, H4, 0x00);
-			I32x4 clmul00b = I32x4_clmul64(b, H3, 0x00);
-			I32x4 clmul00c = I32x4_clmul64(c, H2, 0x00);
-			I32x4 clmul00d = I32x4_clmul64(d, H, 0x00);
+			I32x4 clmul00a = I32x4_clmul64Const(a, H4, 0x00);
+			I32x4 clmul00b = I32x4_clmul64Const(b, H3, 0x00);
+			I32x4 clmul00c = I32x4_clmul64Const(c, H2, 0x00);
+			I32x4 clmul00d = I32x4_clmul64Const(d, H, 0x00);
 
-			I32x4 clmul11a = I32x4_clmul64(a, H4, 0x11);
-			I32x4 clmul11b = I32x4_clmul64(b, H3, 0x11);
-			I32x4 clmul11c = I32x4_clmul64(c, H2, 0x11);
-			I32x4 clmul11d = I32x4_clmul64(d, H, 0x11);
+			I32x4 clmul11a = I32x4_clmul64Const(a, H4, 0x11);
+			I32x4 clmul11b = I32x4_clmul64Const(b, H3, 0x11);
+			I32x4 clmul11c = I32x4_clmul64Const(c, H2, 0x11);
+			I32x4 clmul11d = I32x4_clmul64Const(d, H, 0x11);
 
 			clmul11a = I32x4_xor(clmul11a, clmul11b);
 			clmul00a = I32x4_xor(clmul00a, clmul00b);
@@ -1912,19 +1997,19 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 		//Prologue
 
 		I32x4 prevState[2];
-		I32x4 H = ctx->H[0];
-		I32x4 H2 = ctx->H[1];
+		I32x4 H = keyCtx->H[0];
+		I32x4 H2 = keyCtx->H[1];
 
 		//Don't waste time on a ghash that's not gonna be used
 		//I manually unrolled this and optimized the instruction order, because MSVC really can't compile well at alll.
 
 		{
 
-			I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv));
-			I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 1));
-			counterForIv += 2;
+			I32x4 ivi0 = I32x4_swapEndianness32(counter);
+			I32x4 ivi1 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
 
-			I32x4x2 ab = AESEncryptionContext_blockHash2(ivi0, ivi1, ctx->key, ctx->encryptionType);
+			I32x4x2 ab = AESEncryptionContext_blockHash2(ivi0, ivi1, keyCtx->key, keyCtx->encryptionType);
 
 			I32x4 a = I32x4_xor(ab.a, next[0]);
 			I32x4 b = I32x4_xor(ab.b, next[1]);
@@ -1948,17 +2033,17 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 		while (next + 2 <= end) {
 
-			I32x4 ivi0 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv));
-			I32x4 ivi1 = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv + 1));
-			counterForIv += 2;
+			I32x4 ivi0 = I32x4_swapEndianness32(counter);
+			I32x4 ivi1 = I32x4_swapEndianness32(I32x4_add(counter, one));
+			counter = I32x4_add(counter, two);
 
 			I32x4x3 ab = AESEncryptionContext_blockHashAndGhash2(
 				ivi0, ivi1,
 				H, H2,
 				prevState[0], prevState[1],
 				ctx->tag,
-				ctx->key,
-				ctx->encryptionType
+				keyCtx->key,
+				keyCtx->encryptionType
 			);
 
 			ctx->tag = ab.c;
@@ -1990,18 +2075,18 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 			a = I32x4_swapEndianness(a);
 			b = I32x4_swapEndianness(b);
 
-			I32x4 clmul01a = I32x4_clmul64(a, H2, 0x01);
-			I32x4 clmul10a = I32x4_clmul64(a, H2, 0x10);
+			I32x4 clmul01a = I32x4_clmul64Const(a, H2, 0x01);
+			I32x4 clmul10a = I32x4_clmul64Const(a, H2, 0x10);
 			clmul01a = I32x4_xor(clmul01a, clmul10a);
 
-			I32x4 clmul01b = I32x4_clmul64(b, H, 0x01);
-			I32x4 clmul10b = I32x4_clmul64(b, H, 0x10);
+			I32x4 clmul01b = I32x4_clmul64Const(b, H, 0x01);
+			I32x4 clmul10b = I32x4_clmul64Const(b, H, 0x10);
 			clmul01b = I32x4_xor(clmul01b, clmul10b);
 
-			I32x4 clmul00b = I32x4_clmul64(b, H, 0x00);
-			I32x4 clmul00a = I32x4_clmul64(a, H2, 0x00);
-			I32x4 clmul11b = I32x4_clmul64(b, H, 0x11);
-			I32x4 clmul11a = I32x4_clmul64(a, H2, 0x11);
+			I32x4 clmul00b = I32x4_clmul64Const(b, H, 0x00);
+			I32x4 clmul00a = I32x4_clmul64Const(a, H2, 0x00);
+			I32x4 clmul11b = I32x4_clmul64Const(b, H, 0x11);
+			I32x4 clmul11a = I32x4_clmul64Const(a, H2, 0x11);
 
 			clmul11a = I32x4_xor(clmul11a, clmul11b);
 			clmul00a = I32x4_xor(clmul00a, clmul00b);
@@ -2016,7 +2101,7 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 	//Batch 1
 
-	I32x4 H = ctx->H[0];
+	I32x4 H = keyCtx->H[0];
 	I32x4 prevState = I32x4_zero();
 	U8 prevBlock = 0;
 
@@ -2027,8 +2112,9 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 		//Prologue
 
-		I32x4 ivi = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv++));
-		I32x4 a = AESEncryptionContext_blockHash(ivi, ctx->key, ctx->encryptionType);
+		I32x4 ivi = I32x4_swapEndianness32(counter);
+		counter = I32x4_add(counter, one);
+		I32x4 a = AESEncryptionContext_blockHash(ivi, keyCtx->key, keyCtx->encryptionType);
 		a = I32x4_xor(a, next[0]);
 
 		if (!isEncrypt)                //Decryption, we use the input (ciphertext)
@@ -2044,8 +2130,12 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 		while (next + 1 <= end) {
 
-			ivi = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv++));
-			I32x4x2 ab = AESEncryptionContext_blockHashAndGhash(ivi, H, prevState, ctx->tag, ctx->key, ctx->encryptionType);
+			ivi = I32x4_swapEndianness32(counter);
+			counter = I32x4_add(counter, one);
+
+			I32x4x2 ab = AESEncryptionContext_blockHashAndGhash(
+				ivi, H, prevState, ctx->tag, keyCtx->key, keyCtx->encryptionType
+			);
 
 			ctx->tag = ab.b;
 
@@ -2075,8 +2165,11 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 		
 		if (prevBlock) {
 
-			I32x4 ivi = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv++));
-			I32x4x2 ab = AESEncryptionContext_blockHashAndGhash(ivi, H, prevState, ctx->tag, ctx->key, ctx->encryptionType);
+			I32x4 ivi = I32x4_swapEndianness32(counter);
+
+			I32x4x2 ab = AESEncryptionContext_blockHashAndGhash(
+				ivi, H, prevState, ctx->tag, keyCtx->key, keyCtx->encryptionType
+			);
 
 			ctx->tag = ab.b;
 			a = ab.a;
@@ -2088,8 +2181,8 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 
 		} else {
 
-			I32x4 ivi = I32x4_setWCopy(iv, (I32) U32_swapEndianness(counterForIv++));
-			a = AESEncryptionContext_blockHash(ivi, ctx->key, ctx->encryptionType);
+			I32x4 ivi = I32x4_swapEndianness32(counter);
+			a = AESEncryptionContext_blockHash(ivi, keyCtx->key, keyCtx->encryptionType);
 
 			Buffer_memcpy(Buffer_createRef(&v, leftOver), Buffer_createRefConst(next, leftOver));
 			a = I32x4_xor(a, v);
@@ -2109,10 +2202,10 @@ __forceinline__ static void AESEncryptionContext_handleBlocks(
 	if (prevBlock) {
 		I32x4 b = I32x4_xor(prevState, ctx->tag);
 		b = I32x4_swapEndianness(b);
-		I32x4 clmul01 = I32x4_clmul64(b, H, 0x01);
-		I32x4 clmul10 = I32x4_clmul64(b, H, 0x10);
-		I32x4 clmul00 = I32x4_clmul64(b, H, 0x00);
-		I32x4 clmul11 = I32x4_clmul64(b, H, 0x11);
+		I32x4 clmul01 = I32x4_clmul64Const(b, H, 0x01);
+		I32x4 clmul10 = I32x4_clmul64Const(b, H, 0x10);
+		I32x4 clmul00 = I32x4_clmul64Const(b, H, 0x00);
+		I32x4 clmul11 = I32x4_clmul64Const(b, H, 0x11);
 		clmul01 = I32x4_xor(clmul01, clmul10);
 		ctx->tag = AESEncryptionContext_ghashReduceClMul(clmul00, clmul01, clmul11);
 	}
@@ -2154,7 +2247,7 @@ Bool Buffer_aesExpertEncUpdate(
 		return false;
 
 	Buffer_aesExpertEncUpdateFast(
-		ctx, data, offsetInBlocks, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->use256Or512
+		ctx, data, offsetInBlocks, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->keyCtx->use256Or512
 	);
 
 	return true;
@@ -2168,7 +2261,7 @@ Bool Buffer_aesExpertDecUpdate(
 		return false;
 
 	Buffer_aesExpertDecUpdateFast(
-		ctx, data, offsetInBlocks, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->use256Or512
+		ctx, data, offsetInBlocks, AESEncryptionContext_blockSize(ctx, blockSizeMax), use256Or512 & ctx->keyCtx->use256Or512
 	);
 
 	return true;
@@ -2177,6 +2270,9 @@ Bool Buffer_aesExpertDecUpdate(
 static inline Bool AESEncryptionContext_encrypt(const BufferEncrypt *restrict encrypt, Error *restrict e_rr) {
 
 	Bool s_uccess = true;
+	AESKeyContext localKey;
+
+	gotoIfError3(clean, AESEncryptionContext_checkKey(encrypt, e_rr));
 
 	//Generate iv & context
 
@@ -2199,10 +2295,11 @@ static inline Bool AESEncryptionContext_encrypt(const BufferEncrypt *restrict en
 	//Key and IV are generated above by OxC3 either way; only the GCM itself is handed off.
 	//A false return means the host couldn't service it (no bridge, too big, subtle refused),
 	// so the software path below runs unchanged.
+	//The host takes raw keys only, so a key context stays on the software path.
 	//See types/container/host_crypto.h.
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB && defined(_OXC3_HOST_CRYPTO)
-		if(HostCrypto_aesGcm(encrypt, true))
+		if(!encrypt->keyCtx && HostCrypto_aesGcm(encrypt, true))
 			goto clean;
 	#endif
 
@@ -2210,9 +2307,9 @@ static inline Bool AESEncryptionContext_encrypt(const BufferEncrypt *restrict en
 		Buffer_prefetch(*encrypt->target);
 
 	AESEncryptionContext ctx;
-	U8 blockSizeMax;
-	U8 use256Or512;
-	gotoIfError3(clean, AESEncryptionContext_create(encrypt, &ctx, &blockSizeMax, &use256Or512, e_rr));
+	gotoIfError3(clean, AESEncryptionContext_create(encrypt, &localKey, &ctx, e_rr));
+
+	const U8 blockSizeMax = ctx.keyCtx->blockSizeMax, use256Or512 = ctx.keyCtx->use256Or512;
 
 	if(encrypt->target)
 		switch (blockSizeMax) {
@@ -2239,6 +2336,9 @@ clean:
 		Buffer_clearAllSecure(Buffer_createRef(
 			encrypt->nonConstEncrypt.key, encrypt->type == EBufferEncryptionType_AES128GCM ? 16 : 32
 		));
+
+	if (!encrypt->keyCtx)
+		Buffer_aesExpertFreeKey(&localKey);
 
 	return s_uccess;
 }
@@ -2319,6 +2419,9 @@ clean:
 static inline Bool AESEncryptionContext_decrypt(const BufferEncrypt *restrict decrypt, Error *restrict e_rr) {
 
 	Bool s_uccess = true;
+	AESKeyContext localKey;
+
+	gotoIfError3(clean, AESEncryptionContext_checkKey(decrypt, e_rr));
 
 	//Create context
 
@@ -2327,17 +2430,17 @@ static inline Bool AESEncryptionContext_decrypt(const BufferEncrypt *restrict de
 	// so authentication failures stay authentication failures.
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB && defined(_OXC3_HOST_CRYPTO)
-		if(HostCrypto_aesGcm(decrypt, false))
+		if(!decrypt->keyCtx && HostCrypto_aesGcm(decrypt, false))
 			goto clean;
 	#endif
 
 	if (decrypt->target)
 		Buffer_prefetch(*decrypt->target);
 
-	U8 blockSizeMax;
 	AESEncryptionContext ctx;
-	U8 use256Or512;
-	gotoIfError3(clean, AESEncryptionContext_create(decrypt, &ctx, &blockSizeMax, &use256Or512, e_rr));
+	gotoIfError3(clean, AESEncryptionContext_create(decrypt, &localKey, &ctx, e_rr));
+
+	const U8 blockSizeMax = ctx.keyCtx->blockSizeMax, use256Or512 = ctx.keyCtx->use256Or512;
 
 	if(decrypt->target)
 		switch (blockSizeMax) {
@@ -2368,6 +2471,9 @@ static inline Bool AESEncryptionContext_decrypt(const BufferEncrypt *restrict de
 	Buffer_clearAllSecure(Buffer_createRef(&ctx.tag, sizeof(ctx.tag)));
 
 clean:
+	if (!decrypt->keyCtx)
+		Buffer_aesExpertFreeKey(&localKey);
+
 	return s_uccess;
 }
 
@@ -2506,22 +2612,27 @@ static Bool Buffer_aesSelfTestRun(
 	const U64 aadLen = Buffer_length(aad), dataLen = Buffer_length(data);
 	Buffer_memcpy(data, plain);
 
+	AESKeyContext keyCtx = (AESKeyContext) { 0 };
 	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
 	U8 blockSizeMax = 0, use256Or512 = 0;
+	Bool passed = false;
 
-	if(!Buffer_aesExpertCreateInternal(
-		iv, type, key, blockSizeHint, 0, width, &blockSizeMax, &use256Or512, &ctx, NULL
+	if(!Buffer_aesExpertCreateKeyInternal(
+		type, key, blockSizeHint, 0, width, &blockSizeMax, &use256Or512, &keyCtx, NULL
 	))
-		return false;
+		goto clean;
 
-	if(use256Or512 != width)
-		return true;
+	if(use256Or512 != width) {
+		passed = true;
+		goto clean;
+	}
 
 	if (
+		!Buffer_aesExpertBegin(&keyCtx, iv, &ctx) ||
 		!Buffer_aesExpertUpdateAAD(&ctx, aad, blockSizeMax, use256Or512) ||
 		!Buffer_aesExpertEncUpdate(&ctx, data, 0, blockSizeMax, use256Or512)
 	)
-		return false;
+		goto clean;
 
 	Buffer_aesExpertFinalize(&ctx, aadLen, dataLen, I32x4_zero());
 
@@ -2529,24 +2640,22 @@ static Bool Buffer_aesSelfTestRun(
 		!Buffer_eq(Buffer_createRefConst(&ctx.tag, sizeof(ctx.tag)), Buffer_createRefConst(expectTag, 16)) ||
 		(expectCipher && !Buffer_eq(data, Buffer_createRefConst(expectCipher, dataLen)))
 	)
-		return false;
+		goto clean;
 
 	if(recordCipher)
 		Buffer_memcpy(Buffer_createRef(recordCipher, dataLen), data);
 
-	//Each forgery finalizes a copy of the context, so a compare that only looks at part of the tag fails here.
+	//Each forgery finalizes a copy of the message, so a compare that only looks at part of the tag fails here.
 
 	I32x4 tag = I32x4_zero();
 	Buffer_memcpy(Buffer_createRef(&tag, sizeof(tag)), Buffer_createRefConst(expectTag, 16));
 
 	if (
-		!Buffer_aesExpertCreateInternal(
-			iv, type, key, blockSizeHint, 0, width, &blockSizeMax, &use256Or512, &ctx, NULL
-		) ||
+		!Buffer_aesExpertBegin(&keyCtx, iv, &ctx) ||
 		!Buffer_aesExpertUpdateAAD(&ctx, aad, blockSizeMax, use256Or512) ||
 		!Buffer_aesExpertDecUpdate(&ctx, data, 0, blockSizeMax, use256Or512)
 	)
-		return false;
+		goto clean;
 
 	for (U8 i = 0; i < 4; ++i) {
 
@@ -2554,13 +2663,15 @@ static Bool Buffer_aesSelfTestRun(
 		const I32x4 flip = I32x4_create4(i == 0, i == 1, i == 2, i == 3);
 
 		if(Buffer_aesExpertFinalize(&forged, aadLen, dataLen, I32x4_xor(tag, flip)))
-			return false;
+			goto clean;
 	}
 
-	if(!Buffer_aesExpertFinalize(&ctx, aadLen, dataLen, tag))
-		return false;
+	if(Buffer_aesExpertFinalize(&ctx, aadLen, dataLen, tag))
+		passed = Buffer_eq(data, plain);
 
-	return Buffer_eq(data, plain);
+clean:
+	Buffer_aesExpertFreeKey(&keyCtx);
+	return passed;
 }
 
 Bool Buffer_aesSelfTest() {

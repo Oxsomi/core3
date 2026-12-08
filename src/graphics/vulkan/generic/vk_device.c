@@ -2534,7 +2534,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	VkCommandQueue queue = deviceExt->queues[EVkCommandQueue_Graphics];
 	U32 graphicsQueueId = queue.queueId;
 
-	if (commandLists && commandLists->length) {
+	if ((commandLists && commandLists->length) || GraphicsDevice_hasPendingTransfers(device)) {
 
 		U32 threadId = 0;
 

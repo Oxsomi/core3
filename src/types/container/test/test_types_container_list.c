@@ -89,6 +89,10 @@ static void CountingAllocator_free(void *allocator, Buffer buf) {
 	counting->inner->free(counting->inner->ptr, buf);
 }
 
+static Bool refusedNull(const Error *err, U32 paramId) {
+	return err->genericError == EGenericError_NullPointer && err->paramId == paramId;
+}
+
 void Test_list(Test *t) {
 
 	const Allocator *alloc = t->alloc;
@@ -574,6 +578,66 @@ void Test_list(Test *t) {
 		ListListU32_freeUnderlying(&lists, &countingAlloc);
 		Test_assert(t, "freeUnderlying empties", !lists.length && !lists.ptr);
 		Test_assert(t, "freeUnderlying frees every element", counting.live == 0);
+	}
+
+	//Each element type's copy and each macro generated function refuses a NULL list as a null pointer of that parameter
+
+	Test_setModule(t, "List/NullRefusals");
+
+	{
+		Error err = Error_none();
+		const ListU32 noElements = (ListU32) { 0 };
+		const ListListU8 noLists = (ListListU8) { 0 };
+		U32 refusedOutput = 0;
+
+		Test_assert(
+			t, "ListListU8 copy refuses a NULL src",
+			!ListListU8_createCopyUnderlying(NULL, alloc, NULL, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "ListListU8 copy refuses a NULL dst",
+			!ListListU8_createCopyUnderlying(&noLists, alloc, NULL, &err) && refusedNull(&err, 2)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "ListListU16 copy refuses a NULL src",
+			!ListListU16_createCopyUnderlying(NULL, alloc, NULL, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "ListListU32 copy refuses a NULL src",
+			!ListListU32_createCopyUnderlying(NULL, alloc, NULL, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "ListListU64 copy refuses a NULL src",
+			!ListListU64_createCopyUnderlying(NULL, alloc, NULL, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "generated pushBack refuses a NULL list", !ListU32_pushBack(NULL, 1, alloc, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "generated popLocation refuses a NULL list",
+			!ListU32_popLocation(NULL, 0, &refusedOutput, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "generated insertAll refuses a NULL list",
+			!ListU32_insertAll(NULL, noElements, 0, alloc, &err) && refusedNull(&err, 0)
+		);
+
+		err = Error_none();
+		Test_assert(t, "generated clear refuses a NULL list", !ListU32_clear(NULL, &err) && refusedNull(&err, 0));
 	}
 
 	Test_setModule(t, NULL);

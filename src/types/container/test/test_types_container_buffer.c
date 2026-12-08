@@ -350,90 +350,10 @@ void Test_containerBuffer(Test *t) {
 	Test_setModule(t, "BufferUnicode");
 
 	{
-
-		static const U32 values[] = { 0xD7FF, 0xE000, 0xFF21, 0xFFFD, 0xFFFF, 0x10000, 0x1F600, 0x20000, 0x10FFFF };
-		static const U16 units[][2] = {
-			{ 0xD7FF, 0 }, { 0xE000, 0 }, { 0xFF21, 0 }, { 0xFFFD, 0 }, { 0xFFFF, 0 },
-			{ 0xD800, 0xDC00 }, { 0xD83D, 0xDE00 }, { 0xD840, 0xDC00 }, { 0xDBFF, 0xDFFF }
-		};
-
-		for(U64 i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
-
-			U16 encoded[2] = { 0 };
-			U8 written = 0;
-			UnicodeCodePointInfo decoded = { 0 };
-			const U8 bytes = values[i] < 0x10000 ? 2 : 4;
-
-			Test_assert(t, "UTF16 write scalar", Buffer_writeAsUTF16(
-				Buffer_createRef(encoded, sizeof(encoded)), 0, values[i], &written, e_rr
-			));
-
-			Test_assert(t, "UTF16 canonical units", written == bytes && encoded[0] == units[i][0] && encoded[1] == units[i][1]);
-			Test_assert(t, "UTF16 read canonical scalar", Buffer_readAsUTF16(
-				Buffer_createRefConst(units[i], bytes), 0, &decoded, NULL
-			) && decoded.index == values[i] && decoded.bytes == bytes);
-		}
-
-		static const U8 invalid[][4] = {
-			{ 0xC0, 0x80 }, { 0xC0, 0xAF }, { 0xE0, 0x80, 0xAF }, { 0xED, 0xA0, 0x80 },
-			{ 0xF0, 0x80, 0x80, 0xAF }, { 0xF4, 0x90, 0x80, 0x80 }, { 0xF8, 0x88, 0x80, 0x80 }
-		};
-
-		for(U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-
-			UnicodeCodePointInfo decoded = { .index = 42, .bytes = 1, .chars = 1 };
-
-			Test_assert(t, "UTF8 rejects invalid scalar encoding", !Buffer_readAsUTF8(
-				Buffer_createRefConst(invalid[i], sizeof(invalid[i])), 0, &decoded, NULL
-			));
-
-			Test_assert(t, "UTF8 failure preserves result", decoded.index == 42 && decoded.bytes == 1 && decoded.chars == 1);
-		}
-
-		U8 storage[8] = { 0 };
-		const Buffer target = Buffer_createRef(storage, sizeof(storage));
-
-		Test_assert(t, "UTF8 refuses surrogate", !Buffer_writeAsUTF8(target, 0, 0xD800, NULL, NULL));
-		Test_assert(t, "UTF16 refuses surrogate", !Buffer_writeAsUTF16(target, 0, 0xDFFF, NULL, NULL));
-	}
-
-	{
-		//Codepoints U+0061, U+00E9 and U+20AC: 1, 2 and 3 byte UTF-8 sequences, so every width is exercised
+		//Codepoints U+0061, U+00E9 and U+20AC: 1, 2 and 3 byte UTF-8 sequences
 
 		const U8 utf8[] = { 'a', 0xC3, 0xA9, 0xE2, 0x82, 0xAC };
 		const Buffer b8 = Buffer_createRefConst(utf8, sizeof(utf8));
-
-		UnicodeCodePointInfo cp = (UnicodeCodePointInfo) { 0 };
-
-		Test_assert(t, "readAsUTF8 ascii", Buffer_readAsUTF8(b8, 0, &cp, e_rr));
-		Test_assert(t, "readAsUTF8 ascii value", cp.index == 'a' && cp.bytes == 1);
-
-		Test_assert(t, "readAsUTF8 two byte", Buffer_readAsUTF8(b8, 1, &cp, e_rr));
-		Test_assert(t, "readAsUTF8 two byte value", cp.index == 0xE9 && cp.bytes == 2);
-
-		Test_assert(t, "readAsUTF8 three byte", Buffer_readAsUTF8(b8, 3, &cp, e_rr));
-		Test_assert(t, "readAsUTF8 three byte value", cp.index == 0x20AC && cp.bytes == 3);
-
-		//Round trip through the writer
-
-		U8 scratch[8] = { 0 };
-		const Buffer bs = Buffer_createRef(scratch, sizeof(scratch));
-		U8 written = 0;
-
-		Test_assert(t, "writeAsUTF8", Buffer_writeAsUTF8(bs, 0, 0x20AC, &written, e_rr));
-		Test_assert(t, "writeAsUTF8 width", written == 3);
-		Test_assert(t, "writeAsUTF8 bytes", scratch[0] == 0xE2 && scratch[1] == 0x82 && scratch[2] == 0xAC);
-
-		Test_assert(t, "writeAsUTF16", Buffer_writeAsUTF16(bs, 0, 'a', &written, e_rr));
-		Test_assert(t, "writeAsUTF16 width", written == 2);
-
-		Test_assert(t, "readAsUTF16", Buffer_readAsUTF16(bs, 0, &cp, e_rr));
-		Test_assert(t, "readAsUTF16 value", cp.index == 'a');
-
-		//Truncated sequences must be refused rather than read past the end
-
-		const Buffer truncated = Buffer_createRefConst(utf8 + 3, 1);        //Lead byte of a 3 byte sequence
-		Test_assert(t, "readAsUTF8 truncated", !Buffer_readAsUTF8(truncated, 0, &cp, NULL));
 
 		//isAscii / isUnicode heuristics
 

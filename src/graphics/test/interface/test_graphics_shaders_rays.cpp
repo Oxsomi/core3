@@ -109,7 +109,6 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	const c::SHFile &file,
 	const gfx::DeviceBuffer &positions,
 	const gfx::DeviceBuffer &output,
-	const gfx::CommandList &emptyList,
 	c::ETextureFormatId ommIndexFormat
 ) {
 
@@ -282,7 +281,7 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	Test_assert(t, "ommEndOpaque", opaqueList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, opaqueList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -325,7 +324,7 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	Test_assert(t, "ommEndTransparent", transparentList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, transparentList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -351,7 +350,6 @@ static void TestShaders_ommMicromapArrayWithFormat(
 	const c::SHFile &file,
 	const gfx::DeviceBuffer &positions,
 	const gfx::DeviceBuffer &output,
-	const gfx::CommandList &emptyList,
 	c::ETextureFormatId ommIndexFormat
 ) {
 
@@ -560,7 +558,7 @@ static void TestShaders_ommMicromapArrayWithFormat(
 		Test_assert(t, "ommArrayEnd", lists[k].end(e_rr));
 
 		traced &= gfxtest::submitAndWait(t, dev, lists[k]);
-		traced = traced && gfxtest::pullBuffer(t, dev, emptyList, output);
+		traced = traced && gfxtest::pullBuffer(t, dev, output);
 
 		if (traced) {
 
@@ -597,7 +595,7 @@ static void TestShaders_ommMicromapArrayWithFormat(
 		Test_assert(t, "ommArrayNoDoubleCull", !missMiss);
 
 		//The likely emulated hint fires once per device rather than per BLAS: five linked micromaps, one
-		// bit. Non NV vendors (WARP included) claim RayMicromapOpacityActual, so the bit only appears
+		// bit. Devices without the OMM carve out (WARP included) claim RayMicromapOpacityActual, so the bit only appears
 		// where that is unset.
 
 		Test_assert(
@@ -616,8 +614,7 @@ static void TestShaders_omm(
 	gfx::Device &dev,
 	const c::SHFile &file,
 	const gfx::DeviceBuffer &positions,
-	const gfx::DeviceBuffer &output,
-	const gfx::CommandList &emptyList
+	const gfx::DeviceBuffer &output
 ) {
 
 	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
@@ -651,12 +648,12 @@ static void TestShaders_omm(
 
 	for (c::U8 i = 0; i < 3; ++i) {
 		c::Test_print(t, specialIndexNames[i]);
-		TestShaders_ommSpecialIndexWithFormat(t, dev, file, positions, output, emptyList, formats[i]);
+		TestShaders_ommSpecialIndexWithFormat(t, dev, file, positions, output, formats[i]);
 	}
 
 	for (c::U8 i = 0; i < 3; ++i) {
 		c::Test_print(t, micromapArrayNames[i]);
-		TestShaders_ommMicromapArrayWithFormat(t, dev, file, positions, output, emptyList, formats[i]);
+		TestShaders_ommMicromapArrayWithFormat(t, dev, file, positions, output, formats[i]);
 	}
 }
 
@@ -708,7 +705,7 @@ static void TestShaders_raysWithFile(
 	gfx::Blas blas;
 	gfx::Tlas tlas;
 	gfx::Pipeline pipeline;
-	gfx::CommandList commandList, emptyList, refitList, blasRefitList;
+	gfx::CommandList commandList, refitList, blasRefitList;
 
 	const c::F32 triangle[12] = {
 		0, 0, 0, 1,
@@ -784,12 +781,6 @@ static void TestShaders_raysWithFile(
 	if(!Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmptyList", emptyList.end(e_rr));
-
 	//Build the scene and trace in one submit, split into scopes for the same dependency reason as the AS module
 
 	raysPushData[0] = output.writeHandle();
@@ -830,7 +821,7 @@ static void TestShaders_raysWithFile(
 	if(!gfxtest::submitAndWait(t, dev, commandList))
 		return;
 
-	if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (gfxtest::pullBuffer(t, dev, output)) {
 
 		const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -885,7 +876,7 @@ static void TestShaders_raysWithFile(
 			Test_assert(t, "endRefit", refitList.end(e_rr));
 
 			if (gfxtest::submitAndWait(t, dev, refitList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+				if (gfxtest::pullBuffer(t, dev, output)) {
 
 					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 					Test_assert(t, "rayResultsRefit", !values[0] && !values[1] && !values[2] && !values[3]);
@@ -922,7 +913,7 @@ static void TestShaders_raysWithFile(
 				Test_assert(t, "endRefitBack", refitList.end(e_rr));
 
 				if (gfxtest::submitAndWait(t, dev, refitList))
-					if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+					if (gfxtest::pullBuffer(t, dev, output)) {
 
 						const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -937,7 +928,7 @@ static void TestShaders_raysWithFile(
 		//Opacity micromaps run here rather than at the end, because the BLAS refit below rewrites the position
 		// buffer these BLASes are built over and would leave them tracing a triangle that moved away.
 
-		TestShaders_omm(t, dev, file.list, positions, output, emptyList);
+		TestShaders_omm(t, dev, file.list, positions, output);
 
 		//The same idea one level down, so the BLAS update path gets the same treatment.
 		//Here the triangle itself moves rather than the instance, by rewriting the position buffer the BLAS
@@ -994,7 +985,7 @@ static void TestShaders_raysWithFile(
 			Test_assert(t, "endBlasRefit", blasRefitList.end(e_rr));
 
 			if (gfxtest::submitAndWait(t, dev, blasRefitList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+				if (gfxtest::pullBuffer(t, dev, output)) {
 
 					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 					Test_assert(t, "rayResultsBlasRefit", !values[0] && !values[1] && !values[2] && !values[3]);
@@ -1015,8 +1006,7 @@ extern "C" void Test_graphicsShaderRays(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	// so what is checked is that the split path lands on exactly the same payloads as the plain TraceRay above.
 	//Running with the reorder hint in place is also the only "doesn't break" coverage RayReorderActual can
 	// get: a device that claims to actually reorder still has to produce identical results.
-	//An experimental claim is skipped: on Vulkan the NV device extension can't accept the EXT SPIR-V the
-	// shader stack emits, and on D3D12 the SM6.9 the shaders need is preview only.
+	//An experimental claim is skipped, as everywhere in this suite; GraphicsDevice/capabilities asserts SER has none.
 
 	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
 

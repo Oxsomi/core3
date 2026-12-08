@@ -27,6 +27,8 @@
 
 #include "types/math/vec_cvt.hpp"
 #include "types/math/mat.hpp"
+#include "types/math/camera.hpp"
+#include "types/math/frustum.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -164,7 +166,48 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 		Test_assert(t, "I32x4: any", I32x4(0, 0, 1, 0).any() && !I32x4::zero().any());
 		Test_assert(t, "I32x4: all", I32x4::one().all() && !I32x4(1, 1, 0, 1).all());
 
+		{
+			const I32x4 lo(0x7FFFFFFF, 0, 5, -2), hi(-2147483647 - 1, -1, 5, -1);
+			Test_assert(t, "I32x4: ltUnsigned", lo.ltUnsigned(hi) == I32x4(1, 1, 0, 1));
+			Test_assert(t, "I32x4: gtUnsigned", lo.gtUnsigned(hi) == I32x4::zero() && hi.gtUnsigned(lo) == I32x4(1, 1, 0, 1));
+			Test_assert(t, "I32x4: leqUnsigned", lo.leqUnsigned(hi) == I32x4::one() && hi.leqUnsigned(lo) == I32x4(0, 0, 1, 0));
+			Test_assert(t, "I32x4: geqUnsigned", lo.geqUnsigned(hi) == I32x4(0, 0, 1, 0) && hi.geqUnsigned(lo) == I32x4::one());
+		}
+
+		{
+			const I32x4 lo(-2147483647 - 1, -1, 5, 2147483647), hi(2147483647, 0, 5, -2147483647 - 1);
+			const I32x4 on = I32x4(-1);
+
+			Test_assert(t, "I32x4: eqMask", lo.eqMask(hi) == I32x4(0, 0, -1, 0));
+			Test_assert(t, "I32x4: neqMask", lo.neqMask(hi) == I32x4(-1, -1, 0, -1));
+			Test_assert(t, "I32x4: ltMask", lo.ltMask(hi) == I32x4(-1, -1, 0, 0) && hi.ltMask(lo) == I32x4(0, 0, 0, -1));
+			Test_assert(t, "I32x4: gtMask", lo.gtMask(hi) == I32x4(0, 0, 0, -1) && hi.gtMask(lo) == I32x4(-1, -1, 0, 0));
+			Test_assert(t, "I32x4: leqMask", lo.leqMask(hi) == I32x4(-1, -1, -1, 0) && hi.leqMask(lo) == I32x4(0, 0, -1, -1));
+			Test_assert(t, "I32x4: geqMask", lo.geqMask(hi) == I32x4(0, 0, -1, -1) && hi.geqMask(lo) == I32x4(-1, -1, -1, 0));
+
+			Test_assert(t, "I32x4: ltUnsignedMask", lo.ltUnsignedMask(hi) == I32x4(0, 0, 0, -1));
+			Test_assert(t, "I32x4: gtUnsignedMask", lo.gtUnsignedMask(hi) == I32x4(-1, -1, 0, 0));
+			Test_assert(t, "I32x4: leqUnsignedMask", lo.leqUnsignedMask(hi) == I32x4(0, 0, -1, -1));
+			Test_assert(t, "I32x4: geqUnsignedMask", lo.geqUnsignedMask(hi) == I32x4(-1, -1, -1, 0));
+
+			const I32x4 blended = I32x4(-1, 0, -1, 0).selectMask(I32x4(1, 2, 3, 4), I32x4(5, 6, 7, 8));
+			Test_assert(t, "I32x4: selectMask", blended == I32x4(1, 6, 3, 8));
+
+			const I32x4 blendedByCompare = lo.geqMask(hi).selectMask(on, I32x4::zero());
+			Test_assert(t, "I32x4: selectMask by a compare", blendedByCompare == I32x4(0, 0, -1, -1));
+		}
+
 		Test_assert(t, "I32x4: toF32x4 converts", toF32x4(I32x4(1, 2, 3, 4)) == F32x4(1, 2, 3, 4));
+
+		Test_assert(
+			t, "I32x4: toF32x4Unsigned reads lanes unsigned",
+			toF32x4Unsigned(I32x4(-1, 1, 0, -2147483647 - 1)) == F32x4(4294967296.f, 1, 0, 2147483648.f)
+		);
+
+		Test_assert(
+			t, "I32x4: toI32x4Unsigned truncates lanes below 2^32",
+			toI32x4Unsigned(F32x4(1.9f, 4294967040.f, 2147483648.f, 0)) == I32x4(1, -256, -2147483647 - 1, 0)
+		);
 	}
 
 	//========================= oxc::F32x4x4 =========================
@@ -237,17 +280,32 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 			F32x4(1, 0, 0, 0)
 		).eqApprox(F32x4(0, 1, 0, 0), 1e-4f, 1e-5f));
 
-		Test_assert(t, "F32x4x4: lookAt puts eye at origin", F32x4x4::lookAt(
+		Test_assert(t, "camera: lookAt puts eye at origin", camera::lookAt(
 			F32x4(0, 0, -5, 1), F32x4(0, 0, 0, 1), F32x4(0, 1, 0, 0)
 		).transformPoint(F32x4(0, 0, -5, 1)).trunc3().eqApprox(F32x4::zero(), 1e-3f, 1e-4f));
 
 		//Reverse Z: the near plane lands on depth 1 after the perspective divide
 
-		const F32x4 atNear = F32x4x4::perspective(c::F32_PI / 2, 1, 0.1f, 100).transformPoint(F32x4(0, 0, 0.1f, 1));
-		Test_assert(t, "F32x4x4: perspective near maps to 1", c::F32_abs(atNear.z() / atNear.w() - 1) < 1e-4f);
+		const F32x4 atNear = camera::perspective(c::F32_PI / 2, 1, 0.1f, 100).transformPoint(F32x4(0, 0, 0.1f, 1));
+		Test_assert(t, "camera: perspective near maps to 1", c::F32_abs(atNear.z() / atNear.w() - 1) < 1e-4f);
 
-		Test_assert(t, "F32x4x4: orthoSize matches ortho", F32x4x4::orthoSize(4, 2, 0, 10).eqApprox(
-			F32x4x4::ortho(-2, 2, -1, 1, 0, 10)
+		const F32x4x4 proj = camera::perspective(c::F32_PI / 2, 1, 0.1f, 100);
+		const F32x4 projected = camera::jitter(proj, 0.25f, 0) * F32x4(0, 0, 10, 1);
+		const FrustumF32 frustum(proj);
+
+		Test_assert(t, "camera: jitter moves the image", c::F32_abs(projected.x() / projected.w() - 0.25f) < 1e-5f);
+
+		Test_assert(t, "camera: jitterPixels", camera::jitterPixels(proj, 1, 0, 4, 4).eqApprox(camera::jitter(proj, 0.5f, 0)));
+		Test_assert(t, "FrustumF32: plane near", frustum.plane(4).eqApprox(F32x4(0, 0, 1, -0.1f), 1e-5f, 1e-5f));
+
+		//At 90 degrees the view is 20 wide at z = 10, so a box at x = 20 is wholly past the right plane
+		Test_assert(t, "FrustumF32: intersectAABB inside", frustum.intersectAABB(F32x4(-1, -1, 9, 1), F32x4(1, 1, 11, 1)));
+		Test_assert(t, "FrustumF32: intersectAABB outside", !frustum.intersectAABB(F32x4(20, -1, 9, 1), F32x4(22, 1, 11, 1)));
+		Test_assert(t, "FrustumF32: intersectSphere inside", frustum.intersectSphere(F32x4(0, 0, 10, 1)));
+		Test_assert(t, "FrustumF32: intersectSphere outside", !frustum.intersectSphere(F32x4(50, 0, 10, 1)));
+
+		Test_assert(t, "camera: orthoSize matches ortho", camera::orthoSize(4, 2, 0, 10).eqApprox(
+			camera::ortho(-2, 2, -1, 1, 0, 10)
 		));
 
 		Test_assert(t, "F32x4x4: eqApprox tolerates error", tr.eqApprox(tr * F32x4x4::scale(
@@ -258,15 +316,6 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 		Test_assert(t, "F32x4x4: row constructor", F32x4x4(
 			F32x4(1, 0, 0, 0), F32x4(0, 1, 0, 0), F32x4(0, 0, 1, 0), F32x4(0, 0, 0, 1)
 		) == id);
-
-		{
-			c::C8 buf[256];
-			const c::U64 n = tr.format(buf, sizeof(buf));
-			Test_assert(t, "F32x4x4: format", n > 0 && buf[n] == '\0');
-
-			c::C8 tiny[8];
-			Test_assert(t, "F32x4x4: format rejects small buffer", !tr.format(tiny, sizeof(tiny)));
-		}
 
 		//The wrapper has to be nothing but the C matrix
 		F32x4x4 v = id;

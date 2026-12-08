@@ -23,13 +23,9 @@
 //What the `OxC3 profile gpu_*` kernels share: the push constants, the output buffer and the FMA chains.
 //The harness binds registers by name: profileOutput (u0) here, and profileRead (t1), profileWork (u2) and
 // profileScene (t3) in the files that use them.
-//Their indices differ across t and u, since those share one SPIR-V binding namespace per space.
 //A kernel run per type, operation or size is one entry with a uniform row per variant, which ProfileGpuKernel::uniforms
 // picks; OxC3 requires every entry of a file to declare the same uniforms.
-//An entry's extension line declares what any of its rows needs, and a row's binary keeps active only the extensions its
-// code uses, so a row runs on a device without the others.
-//A file whose entries share one extension line compiles once; one compiled under several keeps code that needs an
-// extension behind its define.
+//A file whose entries are compiled under several extension lines keeps code that needs an extension behind its define.
 
 #pragma once
 
@@ -38,9 +34,9 @@
 //Mirrored by ProfileGpuPush.
 
 struct ProfilePush {
-	U32 iterations;      //Loop steps per thread, picked by the calibration
-	U32 threads;         //Threads in the dispatch
-	U32 run;             //The run of a measurement, 0 being the untimed one before the timed runs
+	U32 iterations;
+	U32 threads;
+	U32 run;             //0 is the untimed run before the timed ones
 	F32 mul;
 	F32 add;
 	U32 bufferMask;      //The work buffer's length in U32x4 minus one; the length is a power of two
@@ -63,14 +59,13 @@ RWByteAddressBuffer profileOutput : register(u0, space0);        //64 bytes, for
 #define PROFILE_TYPE_I64 3
 
 //The FMA chains in any precision; T can be a vector, as F16x2 runs two halves per instruction like GPUs do.
-//PROFILE_CHAINS independent chains hide an FMA's latency on every vendor, and PROFILE_ROUNDS rounds per loop step make
-// the loop counter cost nothing next to them.
+//PROFILE_CHAINS independent chains hide an FMA's latency, and PROFILE_ROUNDS rounds per loop step make the loop counter
+// cost nothing next to them.
 //The chains start spread apart so the compiler can't merge them; base has to fit T, so a caller scales the thread index
 // before narrowing it.
 //mul and add come from the push constants, so nothing folds, and 0.5 * x + 0.5 converges to 1, so no chain overflows
 // or goes denormal.
-//The caller stores the sum only when it equals a value the chains can't produce, so memory stays out of the timing yet
-// the compiler can't drop the arithmetic.
+//The caller stores the sum only when no chain can produce it, so the compiler can't drop the arithmetic.
 //k goes through F32 because DXC's SPIR-V backend widens an integer to 64 bits before converting it to a double.
 
 template<typename T>
@@ -103,8 +98,8 @@ T profileFma(T base, T spread, T mul, T add) {
 	return sum;
 }
 
-//The fixed point kernels' camera sits a few hundred km out and steps a few cm per loop step, crossing 32 bits every run.
-//Both are constants xored with the seed (0), so the compiler can't fold them.
+//The fixed point kernels' camera crosses 32 bits every run; both it and its step are xored with the seed (0), so the
+// compiler can't fold them.
 
 U32x4 profileCamera() {
 	return U32x4(0x9C400000u, 0x12345678u, 0x0BADF00Du, 0x00100001u) ^ _push.seed;

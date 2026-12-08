@@ -209,16 +209,10 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
 	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmptyList", emptyList.end(e_rr));
 
 	const c::Transition outputWrite = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
@@ -272,7 +266,7 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!submitAndWait(t, dev, commandList))
 		return;
 
-	if(gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if(gfxtest::pullBuffer(t, dev, output)) {
 
 		const c::U32 *v = (const c::U32*) output.data()->cpuData.ptr;
 

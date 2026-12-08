@@ -58,10 +58,21 @@ if(EnableSIMD)
 	endif()
 endif()
 
+# OxC3 passes no contraction flag, so compilers fuse multiply adds in its code and in its consumers' as they do by default.
+# The tests that hold twins to their stated tolerances force contraction on, the most a consumer can ask for.
+
+set(OXC3_CONTRACT_FLAGS -ffp-contract=fast)
+
+if(isClangCl)
+	set(OXC3_CONTRACT_FLAGS "/clang:-ffp-contract=fast")
+elseif(MSVC)
+	set(OXC3_CONTRACT_FLAGS /fp:contract)
+endif()
+
 if(MSVC)
 
 	# /wd4201: anonymous structs/unions are standard C11 but a C++ extension, and OxC3 uses them throughout.
-	set(BUILD_FLAGS "/MP" "/GR" "/D_CRT_SECURE_NO_WARNINGS" "/Gy" "/W4" "/WX" "/wd4201" "/fp:strict")
+	set(BUILD_FLAGS "/MP" "/GR" "/D_CRT_SECURE_NO_WARNINGS" "/Gy" "/W4" "/WX" "/wd4201")
 
 	list(APPEND BUILD_FLAGS ${OXC3_SIMD_FLAGS})
 
@@ -110,11 +121,10 @@ if(MSVC)
 			list(APPEND requiredSanitizerLibs "clang_rt.ubsan_standalone-${sanitizerArch}.lib")
 		endif()
 
-		# CMake drives lld-link directly, so the /defaultlib directives clang-cl embeds for the sanitizer runtimes never reach it.
-		# Point it at the runtime directory of the clang version that compiles: an LLVM can keep an older version's
-		# directory beside the current one after an update, so it is picked by version rather than by what sorts first.
-		# A target's runtimes ship with the LLVM built for that architecture: VS's ARM64 LLVM compiles for x64 but has no
-		# x86_64 runtime, which sits in its x64 LLVM. So VS's other LLVMs are searched after the compiler's own.
+		# CMake drives lld-link directly, so the sanitizer runtimes' /defaultlib directives never reach it; point it at them.
+		# The directory is picked by the compiling clang's version, since an LLVM can keep older versions beside it.
+		# A target's runtimes ship with the LLVM built for that architecture (VS's ARM64 LLVM has no x86_64 runtime),
+		# so VS's other LLVMs are searched after the compiler's own.
 
 		if(EnableASAN OR EnableUBSAN)
 
@@ -191,10 +201,30 @@ if(MSVC)
 
 	list(APPEND OXC3_BUILD_COMPILE_OPTIONS ${BUILD_FLAGS})
 
+	# /Od /Ob0 are a target option rather than part of CMAKE_<LANG>_FLAGS_DEBUG, so a target from oxc3_optimize_debug_target
+	# doesn't carry them next to /O2 /Ob2 (D9025). The runtime checks are MSVC_RUNTIME_CHECKS (CMP0184); /RTC1 cached in
+	# an older build folder's Debug flags can't be dropped per target (D8016 with /O2), so the flags lose it too.
+
+	foreach(language C CXX)
+		string(REGEX REPLACE "/(Od|Ob0|RTC[1csu])( |$)" "" CMAKE_${language}_FLAGS_DEBUG "${CMAKE_${language}_FLAGS_DEBUG}")
+		string(STRIP "${CMAKE_${language}_FLAGS_DEBUG}" CMAKE_${language}_FLAGS_DEBUG)
+	endforeach()
+
+	set(optimizesDebug "$<BOOL:$<TARGET_PROPERTY:OXC3_OPTIMIZE_DEBUG>>")
+	set(unoptimizedDebug "$<AND:$<CONFIG:Debug>,$<NOT:${optimizesDebug}>,$<COMPILE_LANGUAGE:C,CXX>>")
+	list(APPEND OXC3_BUILD_COMPILE_OPTIONS "$<${unoptimizedDebug}:/Od>" "$<${unoptimizedDebug}:/Ob0>")
+
 	# MSVC's legacy preprocessor mis-expands nested __VA_ARGS__ in vec4f_swizzle.h's generators. C17 mode implies the conformant one,
 	# but C++ (the oxc:: wrappers) doesn't. gcc/clang are conformant; clang-cl gets this from -fno-ms-compatibility.
 	if(NOT isClangCl)
 		list(APPEND OXC3_BUILD_COMPILE_OPTIONS "$<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>")
+	endif()
+
+	# C4062 (enumerator missing from a switch without a default) errors like -Wswitch.
+	# clang-cl drops /we4062 unread and has -Wswitch.
+
+	if(NOT isClangCl)
+		list(APPEND OXC3_BUILD_COMPILE_OPTIONS "/we4062")
 	endif()
 
 	# Whole-program optimization (/GL, /LTCG), Release only since /LTCG makes the link the bottleneck. lib.exe needs /LTCG told
@@ -268,6 +298,13 @@ else()
 	if(useLTO)
 		list(APPEND OXC3_BUILD_COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
 		list(APPEND OXC3_BUILD_LINK_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
+	endif()
+
+	# gcc's LTO checks that a declaration is one type in every unit, C and C++ alike, and one that isn't may be
+	# misoptimized. The check runs at the link, which -Werror doesn't reach, so the link is told separately.
+
+	if(useLTO AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+		list(APPEND OXC3_BUILD_LINK_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-Werror=lto-type-mismatch>")
 	endif()
 
 	# `{ 0 }` is the idiomatic zero-initializer, but -Wextra flags it when the C headers compile as C++ (oxc::c) where `{}` isn't valid C.
@@ -405,4 +442,31 @@ function(oxc3_apply_build_options directory)
 	foreach(subdirectory IN LISTS subdirectories)
 		oxc3_apply_build_options("${subdirectory}")
 	endforeach()
+endfunction()
+
+# Makes one target optimized in Debug, keeping every other Debug setting. MSVC refuses /O2 with /RTC1 (D8016), so the target
+# drops its runtime checks and takes /O2 /Ob2 in place of /Od /Ob0. Elsewhere -O2 follows the Debug flags and the last -O wins.
+# Debug info goes into the objects (/Z7), since a compile PDB would stay behind in this target's directory.
+# /ZI can't be optimized.
+
+function(oxc3_optimize_debug_target target)
+
+	set_property(TARGET ${target} PROPERTY OXC3_OPTIMIZE_DEBUG ON)
+
+	if(MSVC)
+		set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_CHECKS "")
+		target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:/O2;/Ob2>")
+	else()
+		target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:-O2>")
+	endif()
+
+	# The other configs keep the format a target gets without this call: the variable, else the compiler's default.
+
+	if(DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+		set(otherDebugFormat "${CMAKE_MSVC_DEBUG_INFORMATION_FORMAT}")
+	else()
+		set(otherDebugFormat "${CMAKE_MSVC_DEBUG_INFORMATION_FORMAT_DEFAULT}")
+	endif()
+
+	set_property(TARGET ${target} PROPERTY MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<CONFIG:Debug>,Embedded,${otherDebugFormat}>")
 endfunction()

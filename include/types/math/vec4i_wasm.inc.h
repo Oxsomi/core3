@@ -129,30 +129,28 @@ static inline I32x4 I32x4_andnot(I32x4 a, I32x4 b) { return wasm_v128_and(wasm_v
 static inline I32x4 I32x4_xor(I32x4 a, I32x4 b) { return wasm_v128_xor(a, b); }
 static inline I32x4 I32x4_not(I32x4 a) { return wasm_v128_not(a); }
 
-//Byte-wise element shifts. wasm_i8x16_shuffle indexes 0-15 into a and 16-31 into b, so shifting in zeros
-// means selecting lanes out of a zero vector rather than a dedicated slli_si128.
+//Byte-wise element shifts. wasm_i8x16_shuffle indexes 0-15 into its first vector and 16-31 into its second, so shifting
+// in zeros selects bytes of a zero vector.
 
-static inline I32x4 I32x4_lshElements(I32x4 a, U8 elementCount) {
-	const I32x4 z = I32x4_zero();
-	switch (elementCount) {
-		case 0:     return a;
-		case 1:     return wasm_i8x16_shuffle(z, a, 0, 1, 2, 3, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27);
-		case 2:     return wasm_i8x16_shuffle(z, a, 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23);
-		case 3:     return wasm_i8x16_shuffle(z, a, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19);
-		default:    return z;
-	}
-}
+#define I32X4_LSH_BYTE(i, n) ((i) < 4 * (n) ? (i) : 16 + (i) - 4 * (n))
 
-static inline I32x4 I32x4_rshElements(I32x4 a, U8 elementCount) {
-	const I32x4 z = I32x4_zero();
-	switch (elementCount) {
-		case 0:     return a;
-		case 1:     return wasm_i8x16_shuffle(a, z, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19);
-		case 2:     return wasm_i8x16_shuffle(a, z, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23);
-		case 3:     return wasm_i8x16_shuffle(a, z, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27);
-		default:    return z;
-	}
-}
+#define I32x4_lshElementsConst(a, n) wasm_i8x16_shuffle(                                                   \
+	I32x4_zero(), (a),                                                                                     \
+	I32X4_LSH_BYTE(0, n), I32X4_LSH_BYTE(1, n), I32X4_LSH_BYTE(2, n), I32X4_LSH_BYTE(3, n),                \
+	I32X4_LSH_BYTE(4, n), I32X4_LSH_BYTE(5, n), I32X4_LSH_BYTE(6, n), I32X4_LSH_BYTE(7, n),                \
+	I32X4_LSH_BYTE(8, n), I32X4_LSH_BYTE(9, n), I32X4_LSH_BYTE(10, n), I32X4_LSH_BYTE(11, n),              \
+	I32X4_LSH_BYTE(12, n), I32X4_LSH_BYTE(13, n), I32X4_LSH_BYTE(14, n), I32X4_LSH_BYTE(15, n)             \
+)
+
+#define I32x4_rshElementsConst(a, n) wasm_i8x16_shuffle(                                                   \
+	(a), I32x4_zero(),                                                                                     \
+	4 * (n), 1 + 4 * (n), 2 + 4 * (n), 3 + 4 * (n), 4 + 4 * (n), 5 + 4 * (n), 6 + 4 * (n), 7 + 4 * (n),   \
+	8 + 4 * (n), 9 + 4 * (n), 10 + 4 * (n), 11 + 4 * (n), 12 + 4 * (n), 13 + 4 * (n), 14 + 4 * (n),       \
+	15 + 4 * (n)                                                                                           \
+)
+
+#define I32x4_lsh32Const(a, n) wasm_i32x4_shl((a), (n))
+#define I32x4_rsh32Const(a, n) wasm_u32x4_shr((a), (n))
 
 //Defined inline rather than out of line as the SSE backend does: SIMD128's shifts take a runtime count,
 // so there is no need for the switch over every immediate that sse_vec.c has to spell out.
@@ -202,4 +200,8 @@ static inline I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
 
 static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	return wasm_i8x16_shuffle(v, v, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+}
+
+static inline I32x4 I32x4_swapEndianness32(I32x4 v) {
+	return wasm_i8x16_shuffle(v, v, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
 }

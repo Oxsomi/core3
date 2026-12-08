@@ -93,7 +93,7 @@ typedef struct PlatformCPUInfo {
 	U64 l2CacheBytes;                   //Per physical core / per cluster L2 cache
 	U64 l3CacheBytes;                   //Total shared L3 cache
 
-	C8 brand[48];                       //CPU brand string (null-terminated; empty if unknown)
+	C8 brand[64];                       //CPU brand string (null-terminated; empty if unknown)
 
 } PlatformCPUInfo;
 
@@ -130,7 +130,9 @@ typedef struct Platform {
 	U64 size1;
 
 	PlatformTypes types;                //What a file call given a NULL type uses
-	U8 pad2[40];
+
+	//Backend state the public fields don't show. Each platform defines its struct in its own source and checks it fits here.
+	alignas(8) U8 ext[40];
 
 	SpinLock virtualSectionsLock;
 
@@ -178,6 +180,39 @@ impl U64 Platform_getAvailableRAM();    //Currently free/available physical memo
 //0 where there is no such limit or it is unknown, as on the unix platforms.
 
 impl U64 Platform_getAvailableCommit();
+
+//How the OS says the machine is powered. Unknown where it says nothing, as on the web and on macOS.
+typedef enum EPowerSource {
+	EPowerSource_Unknown,
+	EPowerSource_Battery,
+	EPowerSource_AC
+} EPowerSource;
+
+//Windows' power schemes that its power options name. EPowerScheme_Other is any other scheme, identified by the GUID
+//fields of the state; EPowerScheme_None is for a platform with no schemes.
+typedef enum EPowerScheme {
+	EPowerScheme_None,
+	EPowerScheme_BestPowerEfficiency,
+	EPowerScheme_Balanced,
+	EPowerScheme_BestPerformance,
+	EPowerScheme_Other
+} EPowerScheme;
+
+typedef struct PlatformPowerState {
+	EPowerSource source;
+	EPowerScheme scheme;
+	Bool saver;                 //Energy saver is on, Windows only
+	U32 schemeData1;            //The GUID of an EPowerScheme_Other scheme, laid out as its GUID struct
+	U16 schemeData2, schemeData3;
+	U8 schemeData4[8];
+} PlatformPowerState;
+
+impl PlatformPowerState Platform_getPowerState();
+
+//Appends the OS and its version, starting with the system's name: "Windows <major>.<minor>.<build>.<update revision>" on
+// Windows, uname's system, release and machine elsewhere. Windows gives its name alone where it can't read its version, and
+// appends nothing elsewhere when the OS doesn't say.
+impl Bool Platform_getOSVersion(const Allocator *alloc, CharString *text, Error *e_rr);
 
 impl Bool Platform_detectCPUInfo(PlatformCPUInfo *out, const Allocator *alloc, Error *e_rr);   //Called once at Platform_create
 

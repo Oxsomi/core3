@@ -205,7 +205,8 @@ static inline U128 U128_clamp(U128 a, U128 mi, U128 ma) { return U128_max(U128_m
 //U128 U128_mod(U128 a, U128 b);
 //U128 U128_mul(U128 a, U128 b);
 
-//clmul64 and clmul64Fallback need imm to be a compile time constant, else it's UB.
+//The portable carry-less multiply, imm selecting the halves as for I32x4_clmul64Const below.
+
 static inline I32x4 I32x4_clmul64Fallback(I32x4 avec, I32x4 bvec, U8 imm) {
 
 	U128 a = U128_createI32x4(avec);
@@ -232,52 +233,34 @@ static inline I32x4 I32x4_clmul64Fallback(I32x4 avec, I32x4 bvec, U8 imm) {
 //Vector math is vectorised on wasm, crypto primitives are not; see SIMD_WASM in
 // types/base/platform_types.h.
 
+//I32x4_clmul64Const multiplies a 64 bit half of a by one of b carry-less, as PCLMULQDQ: bit 0 of imm takes a's high half and
+// bit 4 b's. imm is a constant, 0x00, 0x01, 0x10 or 0x11, which the SIMD backends pass to the instruction.
+
 #if _SIMD == SIMD_NONE || _SIMD == SIMD_WASM
-	static inline I32x4 I32x4_clmul64(I32x4 avec, I32x4 bvec, U8 imm) {
-		return I32x4_clmul64Fallback(avec, bvec, imm);
-	}
+	#define I32x4_clmul64Const(a, b, imm) I32x4_clmul64Fallback((a), (b), (imm))
 #elif _SIMD == SIMD_NEON
-	static inline I32x4 I32x4_clmul64(I32x4 a, I32x4 b, U8 imm) {
 
-		uint64x2_t va = vreinterpretq_u64_s32(a);
-		uint64x2_t vb = vreinterpretq_u64_s32(b);
+	//MSVC's vmull_p64 takes the 64 bit vectors (__n64) themselves, ACLE's (GCC, Clang) their lanes as poly64_t.
 
-		uint64x1_t halfa, halfb;
-		switch (imm) {
-			case 0x00:     halfa = vget_low_u64(va);  halfb = vget_low_u64(vb);  break;
-			case 0x10:     halfa = vget_low_u64(va);  halfb = vget_high_u64(vb); break;
-			case 0x01:     halfa = vget_high_u64(va); halfb = vget_low_u64(vb);  break;
-			default:       halfa = vget_high_u64(va); halfb = vget_high_u64(vb); break;
-		}
-
+	static __forceinline__ I32x4 I32x4_clmul64Halves(uint64x1_t a, uint64x1_t b) {
 		#if _COMPILER == COMPILER_MSVC
-
-			//MSVC's vmull_p64 (neon_pmull_64) takes the 64-bit NEON vector operands (__n64) directly, not the ACLE
-			//scalar poly64_t; uint64x1_t is __n64 on MSVC so the selected halves pass through unchanged (hardware PMULL).
-
-			return vreinterpretq_s32_p128(vmull_p64(halfa, halfb));
-
+			return vreinterpretq_s32_p128(vmull_p64(a, b));
 		#else
-
-			//GCC/Clang follow ACLE: vmull_p64 takes scalar poly64_t operands, so extract the selected lane.
-
-			const poly64_t pa = vget_lane_p64(vreinterpret_p64_u64(halfa), 0);
-			const poly64_t pb = vget_lane_p64(vreinterpret_p64_u64(halfb), 0);
-			return vreinterpretq_s32_p128(vmull_p64(pa, pb));
-
+			return vreinterpretq_s32_p128(vmull_p64(
+				vget_lane_p64(vreinterpret_p64_u64(a), 0), vget_lane_p64(vreinterpret_p64_u64(b), 0)
+			));
 		#endif
 	}
+
+	#define I32x4_clmul64Half(v, high) \
+		((high) ? vget_high_u64(vreinterpretq_u64_s32(v)) : vget_low_u64(vreinterpretq_u64_s32(v)))
+
+	#define I32x4_clmul64Const(a, b, imm) \
+		I32x4_clmul64Halves(I32x4_clmul64Half(a, (imm) & 0x01), I32x4_clmul64Half(b, (imm) & 0x10))
+
 #else
 	#include <wmmintrin.h>
-	
-	static inline I32x4 I32x4_clmul64(I32x4 a, I32x4 b, U8 imm) {
-		switch(imm) {
-			case 0x00:    return _mm_clmulepi64_si128(a, b, 0x00);
-			case 0x01:    return _mm_clmulepi64_si128(a, b, 0x01);
-			case 0x10:    return _mm_clmulepi64_si128(a, b, 0x10);
-			default:      return _mm_clmulepi64_si128(a, b, 0x11);
-		}
-	}
+	#define I32x4_clmul64Const(a, b, imm) _mm_clmulepi64_si128((a), (b), (imm))
 #endif
 
 #ifdef __cplusplus

@@ -136,15 +136,19 @@ static inline I32x4 AES_mixColumns(I32x4 vvv) {
 	return res;
 }
 
-static inline I32x4 AES_encodeBlock(I32x4 a, I32x4 b) {
-	I32x4 t = AES_shiftRows(a);
+static inline I32x4 AES_whiten(I32x4 state, I32x4 k0) { return I32x4_xor(state, k0); }
+
+static inline I32x4 AES_round(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	(void) kBefore;
+	I32x4 t = AES_shiftRows(state);
 	t = AES_subBytes(t);
 	t = AES_mixColumns(t);
-	return I32x4_xor(t, b);
+	return I32x4_xor(t, kAfter);
 }
 
-static inline I32x4 AES_encodeBlockLast(I32x4 a, I32x4 b) {
-	I32x4 t = AES_shiftRows(a);
+static inline I32x4 AES_roundLast(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	(void) kBefore;
+	I32x4 t = AES_shiftRows(state);
 	t = AES_subBytes(t);
-	return I32x4_xor(t, b);
+	return I32x4_xor(t, kAfter);
 }

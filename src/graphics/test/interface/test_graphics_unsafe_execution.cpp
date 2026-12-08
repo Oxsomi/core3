@@ -35,15 +35,16 @@ namespace oxc { namespace c {
 namespace {
 
 	//Each gated binary against the device: run where the device has the flag the binary needs and claims the tier it
-	// declares, and otherwise refused by the name of what is missing (the flag first) and never a first fit
+	// declares, and otherwise refused for what is missing (the flag first) and never a first fit
 
 	struct UnsafeCase {
-		const oxc::c::C8 *path, *flagName, *module;
+		const oxc::c::C8 *path, *module;
 		oxc::c::EGraphicsDeviceFlags flag;    //The device flag the binary needs, or none
 		oxc::c::EGraphicsFeatures2 tier;      //The experiment tier it declares, or none
 		oxc::c::U32 scale;                    //The shader writes id * scale + 1
 		oxc::c::Bool spirvOnly;
-		oxc::c::U8 padding[3];
+		oxc::c::U8 flagSubId;                 //The UnsupportedOperation subId refusing a device without the flag
+		oxc::c::U8 padding[2];
 	};
 
 	void Test_graphicsUnsafeCase(oxc::c::Test *t, oxc::gfx::Device &dev, const UnsafeCase &unsafe) {
@@ -79,7 +80,7 @@ namespace {
 
 		if (!allowed) {
 
-			const c::CharString flagName = c::CharString_createRefCStrConst(hasFlag ? "ExperimentTier" : unsafe.flagName);
+			const c::U8 refusedSubId = hasFlag ? 3 : unsafe.flagSubId;        //With the flag, the missing tier refuses it
 			c::Bool refused = true, refusedDormant = true;
 
 			for(c::U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
@@ -91,11 +92,8 @@ namespace {
 					dev.handle(), &bin, &file.entries.ptr[0], &refusal
 				);
 
-				const c::CharString why = c::CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
-
-				refused &= binRefused && c::CharString_containsStringSensitive(
-					&why, &flagName, 0, c::CharString_length(why)
-				);
+				refused &= binRefused && refusal.genericError == c::EGenericError_UnsupportedOperation &&
+					refusal.errorSubId == refusedSubId;
 
 				//The markers are declarations, so marking them dormant doesn't get a binary past them.
 
@@ -108,7 +106,7 @@ namespace {
 				);
 			}
 
-			Test_assert(t, "refusedByName", refused);
+			Test_assert(t, "refusedForWhatIsMissing", refused);
 			Test_assert(t, "refusedWhenDormant", refusedDormant);
 			Test_assert(t, "noFirstFit", dev.getFirstShaderEntry(file, "main") == c::U32_MAX);
 			return;
@@ -134,16 +132,10 @@ namespace {
 		if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
 			return;
 
-		CommandList commandList, emptyList;
+		CommandList commandList;
 
-		if (
-			!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-			!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
-		)
+		if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 			return;
-
-		Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-		Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 		const c::U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
 		const c::Transition transition = { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
@@ -163,7 +155,7 @@ namespace {
 		Test_assert(t, "end", commandList.end(e_rr));
 
 		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+			if (gfxtest::pullBuffer(t, dev, output)) {
 
 				const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 				c::Bool match = true;
@@ -195,24 +187,24 @@ extern "C" void Test_graphicsUnsafeExecution(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	const UnsafeCase cases[] = {
 		{
-			"//OxC3_gtest/test_shaders/test_unsafe_experiment.oiSH", "AllowUnsafeExperimentExecution",
+			"//OxC3_gtest/test_shaders/test_unsafe_experiment.oiSH",
 			experiments ? "GraphicsDevice/unsafeExperimentAllowed" : "GraphicsDevice/unsafeExperiment",
-			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_None, 3, true, {}
+			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_None, 3, true, 1, {}
 		},
 		{
-			"//OxC3_gtest/test_shaders/test_unsafe_extension.oiSH", "AllowUnsafeExtensionExecution",
+			"//OxC3_gtest/test_shaders/test_unsafe_extension.oiSH",
 			extensions ? "GraphicsDevice/unsafeExtensionAllowed" : "GraphicsDevice/unsafeExtension",
-			c::EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, c::EGraphicsFeatures2_None, 5, false, {}
+			c::EGraphicsDeviceFlags_AllowUnsafeExtensionExecution, c::EGraphicsFeatures2_None, 5, false, 2, {}
 		},
 		{
-			"//OxC3_gtest/test_shaders/test_experiment_tier.oiSH", "",
+			"//OxC3_gtest/test_shaders/test_experiment_tier.oiSH",
 			tier1 ? "GraphicsDevice/experimentTierClaimed" : "GraphicsDevice/experimentTier",
-			c::EGraphicsDeviceFlags_None, c::EGraphicsFeatures2_ExperimentTier1, 7, false, {}
+			c::EGraphicsDeviceFlags_None, c::EGraphicsFeatures2_ExperimentTier1, 7, false, 0, {}
 		},
 		{
-			"//OxC3_gtest/test_shaders/test_unsafe_experiment_tier.oiSH", "AllowUnsafeExperimentExecution",
+			"//OxC3_gtest/test_shaders/test_unsafe_experiment_tier.oiSH",
 			experiments && tier1 ? "GraphicsDevice/unsafeExperimentTierAllowed" : "GraphicsDevice/unsafeExperimentTier",
-			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_ExperimentTier1, 11, true, {}
+			c::EGraphicsDeviceFlags_AllowUnsafeExperimentExecution, c::EGraphicsFeatures2_ExperimentTier1, 11, true, 1, {}
 		}
 	};
 

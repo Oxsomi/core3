@@ -234,17 +234,10 @@ static void TestGraphics_countPull(void *resource, void *context) {
 	++*(U32*) context;
 }
 
-//Submits one recorded empty list, which is what moves the queued uploads and pulls, and waits for it
+//Submits the queued uploads and pulls, which need no command list, and waits for them
 
-static Bool TestGraphics_submitEmpty(GraphicsDeviceRef *deviceRef, CommandListRef *list, Error *e_rr) {
-
-	CommandListRef *lists[1] = { list };
-	ListCommandListRef refs = (ListCommandListRef) { 0 };
-
-	return
-		ListCommandListRef_createRefConst(lists, 1, &refs, e_rr) &&
-		GraphicsDeviceRef_submitCommands(deviceRef, &refs, NULL, -1, 0, e_rr) &&
-		GraphicsDeviceRef_wait(deviceRef, e_rr);
+static Bool TestGraphics_submitTransfers(GraphicsDeviceRef *deviceRef, Error *e_rr) {
+	return GraphicsDeviceRef_submitCommands(deviceRef, NULL, NULL, -1, 0, e_rr) && GraphicsDeviceRef_wait(deviceRef, e_rr);
 }
 
 //A readback that needs more than a third of the largest buffer is refused by the submit that records it, with an out of
@@ -263,7 +256,6 @@ static void TestGraphics_refusedReadback(Test *t, GraphicsDeviceRef *deviceRef) 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	device->info.capabilities.maxBufferSize = 48 * MIBI;        //Thirds of 16 MiB, so a pull over 16 MiB is refused
 
-	CommandListRef *list = NULL;
 	DeviceBufferRef *small = NULL;
 	DeviceBufferRef *large = NULL;
 	U32 pulled = 0;
@@ -271,30 +263,27 @@ static void TestGraphics_refusedReadback(Test *t, GraphicsDeviceRef *deviceRef) 
 	const EGraphicsResourceFlag flags = EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked;
 
 	if (
-		!Test_assert(t, "readbackList", GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, true, &list, &err)) ||
-		!Test_assert(t, "readbackListBegin", CommandListRef_begin(list, true, U64_MAX, &err)) ||
-		!Test_assert(t, "readbackListEnd", CommandListRef_end(list, &err)) ||
 		!Test_assert(t, "readbackSmall", GraphicsDeviceRef_createBuffer(
 			deviceRef, EDeviceBufferUsage_None, flags, NULL, &name, 4096, &small, &err
 		)) ||
 		!Test_assert(t, "readbackLarge", GraphicsDeviceRef_createBuffer(
 			deviceRef, EDeviceBufferUsage_None, flags, NULL, &name, 20 * MIBI, &large, &err
 		)) ||
-		!Test_assert(t, "readbackUpload", TestGraphics_submitEmpty(deviceRef, list, &err))
+		!Test_assert(t, "readbackUpload", TestGraphics_submitTransfers(deviceRef, &err))
 	)
 		goto clean;
 
 	//The first pull creates the readback staging buffer at the size it needs, which is far below the large pull
 
 	Test_assert(t, "readbackSmallPull", DeviceBufferRef_pullRegion(small, 0, 0, TestGraphics_countPull, &pulled, &err));
-	Test_assert(t, "readbackSmallSubmit", TestGraphics_submitEmpty(deviceRef, list, &err));
+	Test_assert(t, "readbackSmallSubmit", TestGraphics_submitTransfers(deviceRef, &err));
 	Test_assert(t, "readbackSmallPulled", pulled == 1);
 
 	err = Error_none();
 
 	Test_assert(t, "readbackLargePull", DeviceBufferRef_pullRegion(large, 0, 0, TestGraphics_countPull, &pulled, &err));
 
-	const Bool refused = !TestGraphics_submitEmpty(deviceRef, list, &err);
+	const Bool refused = !TestGraphics_submitTransfers(deviceRef, &err);
 
 	Test_assert(t, "readbackRefused", refused);
 	Test_assert(t, "readbackOutOfBounds", err.genericError == EGenericError_OutOfBounds);
@@ -305,7 +294,7 @@ static void TestGraphics_refusedReadback(Test *t, GraphicsDeviceRef *deviceRef) 
 	//Nothing of the refused pull stays queued, so the next one is read back as usual
 
 	Test_assert(t, "readbackAfterPull", DeviceBufferRef_pullRegion(small, 0, 0, TestGraphics_countPull, &pulled, &err));
-	Test_assert(t, "readbackAfterSubmit", TestGraphics_submitEmpty(deviceRef, list, &err));
+	Test_assert(t, "readbackAfterSubmit", TestGraphics_submitTransfers(deviceRef, &err));
 	Test_assert(t, "readbackAfterPulled", pulled == 2);
 
 clean:
@@ -313,7 +302,6 @@ clean:
 	GraphicsDeviceRef_wait(deviceRef, NULL);
 	RefPtr_dec(&large);
 	RefPtr_dec(&small);
-	RefPtr_dec(&list);
 }
 
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {

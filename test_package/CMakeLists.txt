@@ -29,8 +29,19 @@ endif()
 # The public C APIs can pull in OpenAL and the optional static shader compiler, which are implemented in C++.
 set_target_properties(oxc3_c PROPERTIES LINKER_LANGUAGE CXX)
 
+# This consumer forces contraction on, which nothing the package publishes may undo.
+
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+	set(consumerContraction /fp:contract)
+elseif(MSVC)
+	set(consumerContraction "/clang:-ffp-contract=fast")
+else()
+	set(consumerContraction -ffp-contract=fast)
+endif()
+
 foreach(target oxc3_c oxc3_cpp)
 
+	target_compile_options(${target} PRIVATE ${consumerContraction})
 	target_link_libraries(${target} PRIVATE oxc3::oxc3)
 	target_compile_definitions(${target} PRIVATE
 		OXC3_TEST_SIMD=${OXC3_TEST_SIMD}

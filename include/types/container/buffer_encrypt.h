@@ -104,6 +104,8 @@ typedef enum EBufferEncryptionFlags {
 
 } EBufferEncryptionFlags;
 
+typedef struct AESKeyContext AESKeyContext;
+
 typedef struct BufferEncrypt {
 
 	//"Plaintext"/"Cyphertext" aka data to encrypt/decrypt (does so in place).
@@ -137,6 +139,10 @@ typedef struct BufferEncrypt {
 			I32x4 *restrict iv;                //!(& StopCreateIv): Iv should be random 12 bytes. Generated unless flag is set.
 		} nonConstEncrypt;
 	};
+
+	//A key context from Buffer_aesExpertCreateKey for this type, in place of the key, which then has to be NULL and can't be
+	// generated. It saves expanding the key for every message. NULL uses the key.
+	const AESKeyContext *restrict keyCtx;
 
 } BufferEncrypt;
 
@@ -173,8 +179,8 @@ typedef enum EBufferAesState {
 //The first call runs Buffer_aesSelfTest and keeps its result, at the first AES use or at Platform_create with
 // EPlatformCreateFlags_PrepareAES.
 //The state is per module, so a DLL linking its own types library tests on its own first use.
-//Off, no new context can be made: Buffer_aesExpertCreate and the Auto and Advanced functions refuse with an unsupported
-// operation error. A context created while it was on keeps working.
+//Off, Buffer_aesExpertCreateKey and the Auto and Advanced functions refuse with an unsupported operation error.
+//A key context created while it was on keeps working in the expert functions.
 Bool Buffer_aesEnabled();
 
 //For tests only: sets the result without running Buffer_aesSelfTest.
@@ -186,33 +192,11 @@ EBufferAesState Buffer_aesState();
 void Buffer_aesResetState();
 
 //Expert AES functions; these are way more sensitive than the Auto and Advanced functions.
-//They assume that:
-//- You adhere to the basic rules of AES
-//- You init, update and finalize a context before using the result (correctly)
-//The context of important AES variables.
-//And encrypting/decrypting blocks and verifying tags.
-//The updates refuse what would silently break GCM (see Buffer_aesExpertEncUpdate); a refusal poisons the context, so its
+//A key context holds what one key needs, and a message context is one message under it: Buffer_aesExpertBegin, the
+// updates, then Buffer_aesExpertFinalize. Only Buffer_aesExpertFreeKey writes a key context after its creation, so any
+// number of messages on any number of threads can share one, but it has to outlive them: a message only points to it.
+//The updates refuse what would silently break GCM (see Buffer_aesExpertEncUpdate); a refusal poisons the message, so its
 // Finalize fails and leaves a zero tag. Everything else, such as IV uniqueness and key use, is up to the caller.
-typedef struct AESEncryptionContext {
-
-	I32x4 key[15];
-	I32x4 tag;
-
-	I32x4 H[16];
-
-	I32x4 EKY0;
-
-	I32x4 iv;
-
-	EBufferEncryptionType encryptionType;
-
-	U8 blockSizeMax;        //What Buffer_aesExpertCreate chose: H is expanded this far, so updates are clamped to it
-	U8 use256Or512;
-	U8 state;               //What the updates have seen so far, and whether one was refused
-	U8 padding0;
-	U32 padding1[2];
-
-} AESEncryptionContext;
 
 typedef union AESEncryptionKey {
 	I32x4 aes256[2];
@@ -220,13 +204,26 @@ typedef union AESEncryptionKey {
 	U32 u32x8[8];
 } AESEncryptionKey;
 
+typedef struct AESKeyContext {
+
+	I32x4 key[15];
+	I32x4 H[16];
+
+	EBufferEncryptionType encryptionType;
+
+	U8 blockSizeMax;        //What Buffer_aesExpertCreateKey chose: H is expanded this far, so updates are clamped to it
+	U8 use256Or512;
+	U8 padding0[2];
+	U32 padding1[2];
+
+} AESKeyContext;
+
 //Be careful about the following:
 //- Don't use the key too often (suggested <2^16 times)
-//- Don't discard iv or key if any of them are generated
-//- Don't discard tag or cut off too many bytes
-Bool Buffer_aesExpertCreate(
+//- Don't discard the key if it was generated
+//A failure leaves keyCtx freed, so no message begins on it.
+Bool Buffer_aesExpertCreateKey(
 
-	I32x4 iv,
 	EBufferEncryptionType type,
 	AESEncryptionKey key,
 
@@ -235,30 +232,51 @@ Bool Buffer_aesExpertCreate(
 	// <0 is hardcoding block size (e.g. -1, -2, -4, -8, -16)
 	I64 streamSizeHint,
 
-	//If the decrypt is a one time, define this to non zero.
+	//If the key serves only one message, define this to its size.
 	//This will try to take into account the time the create takes as well (but requires streamSizeHint of >=0)
 	// while streamSizeHint assumes the create overhead is nothing since a lot of data will be streamed.
 	U64 oneTimeHint,
 
-	U8 use256Or512Override,            //Put to 0xFF to detect
+	//Bit 0 allows the 8 block kernel (VAES on x64, register pairs on ARM), bit 1 the 16 block one (AVX-512), 0xFF all of them
+	U8 use256Or512Override,
 	U8 *restrict blockSizeMax,         //Outputs block size if requested
 	U8 *restrict use256Or512,
 
-	AESEncryptionContext *restrict ctx,
+	AESKeyContext *restrict keyCtx,
 	Error *restrict e_rr
 );
 
+//Wipes the key context, after which the messages on it are refused.
+void Buffer_aesExpertFreeKey(AESKeyContext *keyCtx);
+
+typedef struct AESEncryptionContext {
+
+	I32x4 tag;
+	I32x4 EKY0;
+	I32x4 iv;
+
+	const AESKeyContext *keyCtx;
+
+	U8 state;               //What the updates have seen so far, and whether the message still accepts any
+	U8 padding0[7];
+
+} AESEncryptionContext;
+
+//Starts a message under keyCtx, at the cost of one AES block. Don't reuse an iv under one key, or discard a generated one.
+//False, and the message is poisoned, when keyCtx is NULL or holds no key: freed, or left by a failed create.
+Bool Buffer_aesExpertBegin(const AESKeyContext *restrict keyCtx, I32x4 iv, AESEncryptionContext *restrict ctx);
+
 //Buffer's addr must be 16-byte aligned
 //There's a (theoretical) limit of U64_MAX / 8 bytes for all combined data.
-//blockSizeMax and use256Or512: what Buffer_aesExpertCreate output; larger values are clamped to them.
-//Refused (false, and the context is poisoned) when misaligned, after any data, or after AAD that ended on a partial block:
+//blockSizeMax and use256Or512: what Buffer_aesExpertCreateKey output; larger values are clamped to them.
+//Refused (false, and the message is poisoned) when misaligned, after any data, or after AAD that ended on a partial block:
 // all AAD comes first, and only its last update may be a partial block.
 Bool Buffer_aesExpertUpdateAAD(AESEncryptionContext *restrict ctx, Buffer data, U8 blockSizeMax, U8 use256Or512);
 
 //Buffer's addr must be 16-byte aligned
 //There's a 64GiB data limit that should be respected (needs key reroll)
-//blockSizeMax and use256Or512: what Buffer_aesExpertCreate output; larger values are clamped to them.
-//Refused (false, and the context is poisoned) when misaligned, after data that ended on a partial block (only the last
+//blockSizeMax and use256Or512: what Buffer_aesExpertCreateKey output; larger values are clamped to them.
+//Refused (false, and the message is poisoned) when misaligned, after data that ended on a partial block (only the last
 // update may be one), or when offsetInBlocks plus the data's blocks pass the 2^32 - 2 blocks GCM allows: the counter
 // would wrap into the one that masks the tag.
 Bool Buffer_aesExpertEncUpdate(
@@ -273,8 +291,9 @@ Bool Buffer_aesExpertDecUpdate(
 //Don't use the data if the function returns false!
 //Clear or remove the generated data if encryption failed, or risk exposing sensitive data.
 //expectTag is the tag you expect.
-//It's OK to ignore the result for encryption, since there's no valid tag yet: a context an update refused finalizes to a
+//It's OK to ignore the result for encryption, since there's no valid tag yet: a message an update refused finalizes to a
 // zero tag, which nothing verifies.
+//Wipes the message, which accepts nothing afterwards, but not its key context.
 Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U64 dataLen, I32x4 expectTag);
 
 #ifdef __cplusplus

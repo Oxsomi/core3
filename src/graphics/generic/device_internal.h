@@ -185,6 +185,10 @@ Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *comma
 
 //Records the queued pullRegion reads into the command buffer; called by backends after the frame's commands.
 Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *commandBuffer, Error *e_rr);
+
+//Whether uploads or pullRegion reads wait for the next submit, which records them even without command lists.
+//The caller holds the device lock.
+Bool GraphicsDevice_hasPendingTransfers(const GraphicsDevice *device);
 Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 newSize, Error *e_rr);
 
 //The size a staging buffer of prevSize bytes grows to for an upload or readback of needed bytes: twice prevSize plus

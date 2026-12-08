@@ -32,6 +32,7 @@
 #include "types/base/string_mut_helper.h"
 #include "types/container/string.h"
 #include "types/container/string_helper.h"
+#include "types/container/string_unicode.h"
 #include "types/container/list_impl.h"
 
 //Shorthand: a const ref to a literal, which is what most of these compare against
@@ -208,6 +209,34 @@ static void Test_stringMutate(Test *t) {
 	Test_assert(t, "clear", CharString_clear(&s) && CharString_isEmpty(s));
 	Test_assert(t, "clear kept capacity", CharString_capacity(s) > 0);
 	CharString_free(&s, t->alloc);
+}
+
+//========================= format =========================
+
+static void Test_stringFormat(Test *t) {
+
+	Test_setModule(t, "CharString format");
+
+	CharString s = CharString_createNull();
+
+	Test_assert(t, "output", CharString_format(t->alloc, &s, &t->err, "%d-%s/%03u", 12, "x", 7u) && Test_strEq(s, "12-x/007"));
+	Test_assert(t, "owned", !CharString_isRef(s) && CharString_isNullTerminated(s) && !s.ptr[CharString_length(s)]);
+	Test_assert(t, "result has to be empty", !CharString_format(t->alloc, &s, NULL, "%d", 1) && Test_strEq(s, "12-x/007"));
+	CharString_free(&s, t->alloc);
+
+	//Longer than any stack buffer a caller might format into
+	const int width = 3000;
+	Test_assert(t, "long", CharString_format(t->alloc, &s, &t->err, "%0*d", width, 5));
+	Test_assert(t, "long length", CharString_length(s) == (U64) width && s.ptr[0] == '0' && s.ptr[width - 1] == '5');
+	Test_assert(t, "long null terminated", CharString_isNullTerminated(s) && !s.ptr[width]);
+	CharString_free(&s, t->alloc);
+
+	Test_assert(t, "UTF-8", CharString_format(t->alloc, &s, &t->err, "%s", "\xE2\x82\xAC") && CharString_length(s) == 3);
+	CharString_free(&s, t->alloc);
+
+	Test_assert(t, "empty result is null", CharString_format(t->alloc, &s, &t->err, "%s", "") && !s.ptr);
+	Test_assert(t, "result required", !CharString_format(t->alloc, NULL, NULL, "%d", 1));
+	Test_assert(t, "format required", !CharString_format(t->alloc, &s, NULL, NULL) && !s.ptr);
 }
 
 //========================= appendFormat =========================
@@ -601,9 +630,48 @@ static void Test_stringValidate(Test *t) {
 	Test_assert(t, "unicodeCodepoints ascii", CharString_unicodeCodepoints(S("abc")) == 3);
 }
 
+//========================= UTF16 =========================
+
+static void Test_stringUTF16(Test *t) {
+
+	Test_setModule(t, "CharString UTF16");
+
+	//Code points of every UTF8 width, the last a surrogate pair
+	static const U16 mixed[] = { 'a', 0x00E9, 0x20AC, 0xD83D, 0xDE00, 0 };
+	static const U8 mixedUtf8[] = { 'a', 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80 };
+	const Buffer expected = Buffer_createRefConst(mixedUtf8, sizeof(mixedUtf8));
+
+	CharString s = CharString_createNull();
+
+	Test_assert(t, "createFromUTF16 to the terminator", CharString_createFromUTF16(mixed, U64_MAX, t->alloc, &s, &t->err));
+	Test_assert(t, "createFromUTF16 bytes", Buffer_eq(CharString_bufferConst(s), expected) && CharString_isNullTerminated(s));
+	Test_assert(t, "createFromUTF16 terminated", s.ptr[CharString_length(s)] == 0);
+	CharString_free(&s, t->alloc);
+
+	Test_assert(t, "createFromUTF16 limit", CharString_createFromUTF16(mixed, 3, t->alloc, &s, &t->err));
+	Test_assert(t, "createFromUTF16 limit bytes", CharString_length(s) == 6 && (U8) s.ptr[5] == 0xAC && !s.ptr[6]);
+	CharString_free(&s, t->alloc);
+
+	Test_assert(t, "createFromUTF16 limit past the terminator", CharString_createFromUTF16(mixed, 100, t->alloc, &s, &t->err));
+	Test_assert(t, "createFromUTF16 limit past the terminator bytes", Buffer_eq(CharString_bufferConst(s), expected));
+	CharString_free(&s, t->alloc);
+
+	Test_assert(t, "createFromUTF16 empty", CharString_createFromUTF16(&mixed[5], U64_MAX, t->alloc, &s, &t->err));
+	Test_assert(t, "createFromUTF16 empty length", !CharString_length(s) && !s.ptr[0]);
+	CharString_free(&s, t->alloc);
+
+	//An unpaired surrogate fails and leaves nothing to free
+	static const U16 unpaired[] = { 'a', 0xD800, 'b', 0 };
+
+	Test_assert(t, "createFromUTF16 unpaired surrogate", !CharString_createFromUTF16(unpaired, U64_MAX, t->alloc, &s, NULL));
+	Test_assert(t, "createFromUTF16 unpaired surrogate frees", !s.ptr && !CharString_length(s));
+	Test_assert(t, "createFromUTF16 requires the string", !CharString_createFromUTF16(NULL, U64_MAX, t->alloc, &s, NULL));
+}
+
 void Test_stringOps(Test *t) {
 	Test_stringRefs(t);
 	Test_stringMutate(t);
+	Test_stringFormat(t);
 	Test_stringAppendFormat(t);
 	Test_stringReplace(t);
 	Test_stringSearch(t);
@@ -612,4 +680,5 @@ void Test_stringOps(Test *t) {
 	Test_stringSplit(t);
 	Test_stringList(t);
 	Test_stringValidate(t);
+	Test_stringUTF16(t);
 }

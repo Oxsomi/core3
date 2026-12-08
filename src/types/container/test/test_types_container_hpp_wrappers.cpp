@@ -42,6 +42,7 @@
 // which already pulled its C-header deps into oxc::c).
 //See test_types_container_hpp.cpp for why.
 namespace oxc { namespace c {
+	#include "types/base/guard_alloc.h"
 	#include "types/test/test.h"
 }}
 
@@ -166,6 +167,10 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 		target.adopt(adopted);
 		Test_assert(t, "String: adopt owns", target == StringView("adopted") && !adopted.ptr);
+
+		target.protectDbg(c::EGuardAccess_Read);
+		Test_assert(t, "String: protect reads", !c::Test_readFaults(target.handle().ptr));
+		Test_assert(t, "String: protect write", c::Test_writeFaults(target.handle().ptrNonConst) == c::GuardAlloc_enabled());
 	}
 
 	//========================= oxc::SmallString =========================
@@ -193,6 +198,30 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 		s.clear();
 		Test_assert(t, "SmallString: clear", s.empty() && s == StringView(""));
+
+		//UTF16 fills the buffer in place, and a pair that doesn't fit is cut whole
+		const c::U16 wide[] = { 'a', 0x20AC, 0xD83D, 0xDE00, 0 };
+		const c::U16 unpaired[] = { 'a', 0xD83D, 'b', 0 };
+
+		Test_assert(
+			t, "SmallString: assignUTF16", s.assignUTF16(wide) && s.length() == 8 && s[0] == 'a' && (c::U8) s[1] == 0xE2
+		);
+
+		Test_assert(t, "SmallString: assignUTF16 limit", s.assignUTF16(wide, 1) && s == StringView("a"));
+		Test_assert(t, "SmallString: assignUTF16 unpaired surrogate", !s.assignUTF16(unpaired) && s == StringView("a"));
+		Test_assert(t, "SmallString: assignUTF16 requires the string", !s.assignUTF16(nullptr) && s.empty());
+
+		SmallStringN<5> tiny;
+		Test_assert(t, "SmallString: assignUTF16 cuts at a code point", tiny.assignUTF16(wide) && tiny.length() == 4);
+
+		//Format fills the buffer in place, and what doesn't fit is cut at a code point
+		Test_assert(t, "SmallString: format", s.format(nullptr, "%d-%s", 12, "x") && s == StringView("12-x"));
+		Test_assert(
+			t, "SmallString: format cuts at a code point",
+			tiny.format(nullptr, "ab%s", "\xE2\x82\xAC") && tiny == StringView("ab")
+		);
+
+		Test_assert(t, "SmallString: format requires the format", !s.format(nullptr, nullptr) && s.empty());
 
 		//The buffer is layout compatible with the C ShortString
 		LongString l;
@@ -286,6 +315,13 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 		c::Buffer raw = b.steal();
 		Test_assert(t, "Buffer: steal empties wrapper", !c::Buffer_length(b.handle()));
 		c::Buffer_free(&raw, &alloc);
+
+		//A read never faults and a write only does when the guard allocator is on
+
+		Test_assert(t, "Buffer: protect create", b.createUninitializedBytes(32, e_rr));
+		b.protectDbg(c::EGuardAccess_Read);
+		Test_assert(t, "Buffer: protect reads", !c::Test_readFaults(b.handle().ptr));
+		Test_assert(t, "Buffer: protect write", c::Test_writeFaults(b.handle().ptrNonConst) == c::GuardAlloc_enabled());
 	}
 
 	//========================= generated namespaces =========================

@@ -47,6 +47,9 @@ ALL_MODES = [ "Release", "Debug", "RelWithDebInfo", "MinSizeRel" ]
 # dirs_exist_ok (the apk step) is what actually needs 3.8
 MIN_PYTHON = (3, 8)
 
+# Matches the cmake_minimum_required of the top level project.
+MIN_CMAKE = (4, 0)
+
 # The host OxC3_package tool is always built optimized; nothing about the target changes it, and a cross
 # build's *build* context has to be pinned to this same mode or conan computes a different package id for
 # it and rebuilds instead of reusing what we exported.
@@ -153,17 +156,33 @@ def ensurePythonVersion():
 
 	sys.exit(1)
 
+def ensureCMakeVersion():
+	"""Refuse a CMake older than CMakeLists.txt needs, before conan spends its time on dependencies."""
+
+	wanted = ".".join(str(v) for v in MIN_CMAKE)
+	exe    = shutil.which("cmake")
+	output = subprocess.run([ exe, "--version" ], capture_output=True, text=True).stdout if exe else ""
+	found  = re.search(r"cmake version (\d+)\.(\d+)", output)
+
+	if found and (int(found.group(1)), int(found.group(2))) >= MIN_CMAKE:
+		return
+
+	print(f"-- CMake {wanted}+ required, found {found.group(0) if found else 'none'} ({exe})", file=sys.stderr)
+	sys.exit(1)
+
 def ensureCorrectEnvironment(script):
-	"""On SteamOS, re-exec `script` inside the steamrt4-sdk distrobox, escaping the flatpak sandbox
-	first if VSCode itself is sandboxed. No-op on Windows / macOS / plain Linux."""
+	"""Refuses a Python or CMake older than the tree needs, then on SteamOS re-execs `script` inside the steamrt4-sdk
+	distrobox, escaping the flatpak sandbox first if VSCode itself is sandboxed."""
 
 	ensurePythonVersion()
 
 	if "--already-escaped" in sys.argv:
 		sys.argv.remove("--already-escaped")
+		ensureCMakeVersion()
 		return
 
 	if platform.system() != "Linux" or not isSteamOS():
+		ensureCMakeVersion()
 		return
 
 	script    = os.path.abspath(script)
@@ -202,9 +221,8 @@ def hostArch():
 	sys.exit(1)
 
 # The architecture the build produces, which is the machine's own unless setTargetArch picked another.
-# Both conan contexts use it, so this is an emulated host rather than a cross build: every tool the build compiles
-# for itself (DXC's tablegen, the packaging tool) and every test suite runs as the target architecture.
-# That only works where the machine runs those binaries, which is why setTargetArch refuses everything else.
+# Both conan contexts use it: the tools the build compiles for itself and the tests run as the target architecture,
+# so setTargetArch refuses machines that can't run those binaries.
 
 TARGET_ARCHS = { "x64": "x86_64", "aarch64": "armv8" }
 
@@ -219,7 +237,7 @@ def setTargetArch(arch):
 		print(f"-- Error: unknown -arch {arch}; expected one of {', '.join(TARGET_ARCHS)}", file=sys.stderr)
 		sys.exit(1)
 
-	# Windows on arm64 runs x64 binaries under emulation; nothing else this builds on runs a foreign architecture.
+	# Only Windows on arm64 runs a foreign architecture (x64, emulated).
 
 	if not (hostSystem() == "Windows" and hostArch()[0] == "aarch64" and arch == "x64"):
 		print(
@@ -276,19 +294,22 @@ PROFILE_COMPILER_EXE = {
 
 def clangSanitizerRuntimeExists(arch, asan, ubsan):
 	"""Whether the clang-cl this build would use, or another LLVM in the same Visual Studio, ships the Windows
-	sanitizer runtimes for `arch` (x64 or aarch64).
-
-	The build picks the exact directory by compiler version (packages/sanitizers, cmake/build_options.cmake); this only
-	lets build.py refuse a target no toolchain here can link before it spends an hour on a sanitized DXC. Visual
-	Studio's ARM64 LLVM, for one, carries no sanitizer runtime at all.
+	sanitizer runtimes for `arch`. Lets build.py refuse a target no toolchain here can link before a sanitized DXC build.
 	"""
 
 	rtArch = "aarch64" if arch == "aarch64" else "x86_64"
-	libs = ([ f"clang_rt.asan_dynamic-{rtArch}.lib" ] if asan else []) + ([ f"clang_rt.ubsan_standalone-{rtArch}.lib" ] if ubsan else [])
+	libs = []
+
+	if asan:
+		libs.append(f"clang_rt.asan_dynamic-{rtArch}.lib")
+
+	if ubsan:
+		libs.append(f"clang_rt.ubsan_standalone-{rtArch}.lib")
+
 	exe = resolveCompilerExe("clang-cl")
 
 	if not exe:
-		return True                     #Nothing to look in; the compiler checks report a missing clang-cl themselves
+		return True                     # Nothing to look in; the compiler checks report a missing clang-cl themselves
 
 	roots = [ os.path.dirname(os.path.dirname(exe)) ]
 	llvm = os.path.dirname(roots[0])
@@ -705,13 +726,53 @@ def hostToolOptionArgs():
 # Dependency building (hash cached, so unchanged recipes don't get re-created every run)
 # ---------------------------------------------------------------------------------------------------
 
-# Recipes shared through python_requires rather than living in the package folder itself.
-# They have to be part of every dependent's hash, otherwise editing the shared logic leaves the cache thinking
-# nothing changed and the packages that consume it are never rebuilt.
+# Recipes shared through python_requires, as (folder, the name consumers give it, the options under which it changes
+# their build). A shared recipe is in a dependency's hash only when that recipe names it and one of those options is on,
+# so an edit to it doesn't recreate dependencies whose binaries it doesn't affect.
 
-SHARED_RECIPES = ( "packages/sanitizers", )
+SHARED_RECIPES = (
+	( "packages/sanitizers", "oxc3_sanitizers", ( "enableASAN", "enableUBSAN" ) ),
+)
 
-def hashPackage(packagePath, profilePath, mode):
+def recipePythonRequires(packagePath):
+	"""The names of the python_requires the recipe in `packagePath` loads, without their versions."""
+
+	recipe = os.path.join(packagePath, "conanfile.py")
+
+	if not os.path.isfile(recipe):
+		return []
+
+	with open(recipe, encoding="utf-8") as f:
+		tree = ast.parse(f.read())
+
+	for node in [ n for c in tree.body if isinstance(c, ast.ClassDef) for n in c.body ]:
+		if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "python_requires" for t in node.targets):
+			value = ast.literal_eval(node.value)
+			return [ ref.split("/")[0] for ref in ([ value ] if isinstance(value, str) else value) ]
+
+	return []
+
+def sharedRecipesFor(packagePath, options):
+	"""The SHARED_RECIPES folders a build of `packagePath` with the conan arguments `options` depends on."""
+
+	loaded = recipePythonRequires(packagePath)
+	folders = []
+
+	for shared, name, enabling in SHARED_RECIPES:
+
+		# An option counts as on in any scope it is given in (enableASAN, dxc/*:enableASAN, &:enableASAN).
+
+		enabled = any(re.search(rf"-o\s+\"?(?:[^\s\"=]*:)?{option}=True(?![\w])", options) for option in enabling)
+
+		if name in loaded and enabled:
+			folders.append(shared if os.path.isabs(shared) else os.path.join(ROOT, shared))
+
+	return folders
+
+def hashPackage(packagePath, profilePath, mode, options=""):
+	"""What conanCreateIfChanged keys a dependency's build on: the mode, the profile, the package's own folder and the
+	shared recipes it depends on given the conan arguments `options` (see SHARED_RECIPES).
+	"""
 
 	h = hashlib.sha256()
 	h.update(mode.encode())
@@ -720,20 +781,13 @@ def hashPackage(packagePath, profilePath, mode):
 		with open(profilePath, "rb") as f:
 			h.update(f.read())
 
-	folders = [ packagePath ]
+	for folder in [ packagePath ] + sharedRecipesFor(packagePath, options):
+		for root, dirs, files in os.walk(folder):
 
-	for shared in SHARED_RECIPES:
+			# Python writes __pycache__ beside any recipe that gets imported from the tree, which conan never exports.
 
-		resolved = shared if os.path.isabs(shared) else os.path.join(ROOT, shared)
+			dirs[:] = sorted(d for d in dirs if d != "__pycache__")
 
-		# A package is only rehashed for a shared recipe it doesn't already contain, so hashing
-		# packages/sanitizers itself doesn't fold it in twice.
-
-		if os.path.isdir(resolved) and os.path.normpath(resolved) != os.path.normpath(packagePath):
-			folders.append(resolved)
-
-	for folder in folders:
-		for root, _, files in os.walk(folder):
 			for fname in sorted(files):
 				fpath = os.path.join(root, fname)
 				h.update(fpath.encode())
@@ -757,7 +811,7 @@ def exportSharedRecipes():
 	if _sharedRecipesExported:
 		return
 
-	for shared in SHARED_RECIPES:
+	for shared, _, _ in SHARED_RECIPES:
 
 		resolved = shared if os.path.isabs(shared) else os.path.join(ROOT, shared)
 
@@ -827,15 +881,14 @@ def conanCreateIfChanged(packagePath, profile, mode, profileArgs, cache, key=Non
 	`force` builds even on a hash hit, for a caller that found the binary itself gone from the conan cache.
 	"""
 
-	# The profile and options are part of the identity: one recipe built for two architectures or compilers, or
-	# with and without a sanitizer, is several binaries. Keyed on less, each build overwrites the other's entry and
-	# alternating between them recreates every dependency each time.
+	# The profile and options are part of the identity: architectures, compilers and sanitizers are different binaries.
+	# Keyed on less, alternating between builds overwrites each other's entry and recreates every dependency.
 
 	profileName = os.path.basename(profile)
 	key         = f"{key or packagePath}::{profileName}::{mode}{('::' + options) if options else ''}"
 	resolved    = packagePath if os.path.isabs(packagePath) else os.path.join(ROOT, packagePath)
 	profilePath = profile if os.path.isabs(profile) else os.path.join(ROOT, profile)
-	currentHash = hashPackage(resolved, profilePath, mode)
+	currentHash = hashPackage(resolved, profilePath, mode, options)
 
 	if not force and cache.get(key) == currentHash:
 		print(f"-- Skipping {packagePath} ({mode}), unchanged")
@@ -943,8 +996,8 @@ def buildHostDependencies(modes, cache, debugShaderCompiler=False, compiler=None
 
 	system = hostSystem()
 
-	# dxc, spirv_reflect and openal_soft share their sanitizer wiring through a python_requires, which has to
-	# be in the cache before any of them is created.
+	# dxc and spirv_reflect share their sanitizer wiring through a python_requires, which has to be in the cache
+	# before either of them is created.
 
 	exportSharedRecipes()
 
@@ -1039,6 +1092,7 @@ def buildHostDependencies(modes, cache, debugShaderCompiler=False, compiler=None
 		for package in SHADER_COMPILER_DEPS:
 			depOptions = (sanitizerOptions + dxcTablegenConf) if package == "packages/dxc" else sanitizerOptions
 			conanCreateIfChanged(package, shaderProfile, shaderMode, shaderArgs, cache, options=depOptions.strip())
+
 		conanCreateIfChanged("packages/openal_soft",        profile, mode, profileArgs, cache, options=sanitizerOptions)
 
 		if system == "Linux":
@@ -1086,10 +1140,9 @@ def buildHostToolPackage(mode=HOST_TOOL_MODE, forceDeps=False, compiler=None):
 	# ~29 MB DLL it never built, and that nothing loads.
 	# Clear it first so what gets exported is a function of the options rather than of whatever was built here last.
 
-	# Matches the suffix CMakeLists puts on the output directory for a non default toolchain; without it
-	# this would clean the default compiler's bin/ and leave the real stale DLL in place.
+	# Matches the CMake build's output directory name (arm64, not aarch64, plus a non default toolchain's suffix).
 
-	archName = targetArch()[0]
+	archName = "arm64" if targetArch()[0] == "aarch64" else "x64"
 
 	if (compiler or defaultCompiler()) != defaultCompiler():
 		archName += f"_{compiler}"

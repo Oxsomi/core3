@@ -58,9 +58,7 @@ target_link_libraries(OxC3_types_math PUBLIC OxC3_types_base)
 
 target_compile_definitions(OxC3_types_math PUBLIC -D_ENABLE_SIMD=${SIMD} -D_FORCE_FLOAT_FALLBACK=${_FORCE_FLOAT_FALLBACK})
 
-# Public inline functions need the library's instructions, vector ABI and rounding, and private options don't propagate.
-
-target_compile_options(OxC3_types_math INTERFACE "$<$<COMPILE_LANGUAGE:C,CXX>:${OXC3_FP_FLAGS}>")
+# Public inline functions need the library's instructions and vector ABI, and private options don't propagate.
 
 if(OXC3_SIMD_FLAGS)
 	target_compile_options(OxC3_types_math INTERFACE "$<$<COMPILE_LANGUAGE:C,CXX>:${OXC3_SIMD_FLAGS}>")
@@ -80,6 +78,8 @@ if(EnableTests AND OxC3TestExecutables)
 		FOLDER   Oxsomi/test/types
 		LIBS     OxC3_types_math OxC3_types_test
 	)
+
+	target_compile_options(OxC3_types_math_test PRIVATE "$<$<COMPILE_LANGUAGE:C,CXX>:${OXC3_CONTRACT_FLAGS}>")
 
 	if(NOT CMAKE_CROSSCOMPILING)
 

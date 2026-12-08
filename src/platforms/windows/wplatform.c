@@ -106,6 +106,106 @@ U64 Platform_getAvailableCommit() {
 	return GlobalMemoryStatusEx(&status) ? status.ullAvailPageFile : 0;
 }
 
+typedef DWORD (WINAPI *PowerGetEffectiveOverlaySchemeFunc)(GUID *scheme);
+
+//The platform's ext bytes: loaded by Platform_initExt, freed by Platform_cleanupExt.
+
+typedef struct WindowsPlatformExt {
+	HMODULE powrprof;
+	PowerGetEffectiveOverlaySchemeFunc getOverlayScheme;
+} WindowsPlatformExt;
+
+static_assert(sizeof(WindowsPlatformExt) <= sizeof(((Platform*) 0)->ext), "WindowsPlatformExt must fit Platform::ext");
+
+static WindowsPlatformExt *Platform_ext() {
+	return (WindowsPlatformExt*) Platform_instance->ext;
+}
+
+PlatformPowerState Platform_getPowerState() {
+
+	PlatformPowerState state = { 0 };
+	SYSTEM_POWER_STATUS status = { 0 };
+
+	if(!GetSystemPowerStatus(&status))
+		return state;
+
+	if (status.ACLineStatus == 0) {
+		state.source = EPowerSource_Battery;
+	}
+
+	if (status.ACLineStatus == 1) {
+		state.source = EPowerSource_AC;
+	}
+
+	state.saver = status.SystemStatusFlag != 0;
+
+	GUID scheme = { 0 };
+	WindowsPlatformExt *ext = Platform_ext();
+
+	if(!ext->getOverlayScheme || ext->getOverlayScheme(&scheme) != ERROR_SUCCESS)
+		return state;
+
+	state.scheme = EPowerScheme_Other;
+	state.schemeData1 = scheme.Data1;
+	state.schemeData2 = scheme.Data2;
+	state.schemeData3 = scheme.Data3;
+
+	for(U64 i = 0; i < 8; ++i)
+		state.schemeData4[i] = scheme.Data4[i];
+
+	//The GUIDs Windows gives the schemes its power options name
+
+	static const struct {
+		EPowerScheme scheme;
+		U32 data1;
+		U16 data2, data3;
+		U8 data4[8];
+	} known[] = {
+		{ EPowerScheme_BestPowerEfficiency, 0x961cc777, 0x2547, 0x4f9d, { 0x81, 0x74, 0x7d, 0x86, 0x18, 0x1b, 0x8a, 0x7a } },
+		{ EPowerScheme_Balanced,            0x00000000, 0x0000, 0x0000, { 0, 0, 0, 0, 0, 0, 0, 0 } },
+		{ EPowerScheme_BestPerformance,     0xded574b5, 0x45a0, 0x4f42, { 0x87, 0x37, 0x46, 0x34, 0x5c, 0x09, 0xc2, 0x38 } }
+	};
+
+	for(U64 i = 0; i < sizeof(known) / sizeof(known[0]); ++i) {
+
+		Bool same = known[i].data1 == scheme.Data1 && known[i].data2 == scheme.Data2 && known[i].data3 == scheme.Data3;
+
+		for(U64 b = 0; b < 8; ++b)
+			same = same && known[i].data4[b] == scheme.Data4[b];
+
+		if(same)
+			state.scheme = known[i].scheme;
+	}
+
+	return state;
+}
+
+static Bool Platform_versionValue(const C8 *name, DWORD type, void *value, DWORD size) {
+	const C8 *key = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+	return RegGetValueA(HKEY_LOCAL_MACHINE, key, name, type, NULL, value, &size) == ERROR_SUCCESS;
+}
+
+//The registry holds the version a manifest can't change, and the update revision Windows Update raises within a build.
+//A registry that can't be read, as in a locked down sandbox, leaves the system's name alone, which names the record.
+
+Bool Platform_getOSVersion(const Allocator *alloc, CharString *text, Error *e_rr) {
+
+	DWORD major = 0, minor = 0, revision = 0;
+	C8 build[32] = { 0 };
+
+	if (
+		!Platform_versionValue("CurrentMajorVersionNumber", RRF_RT_REG_DWORD, &major, sizeof(major)) ||
+		!Platform_versionValue("CurrentMinorVersionNumber", RRF_RT_REG_DWORD, &minor, sizeof(minor)) ||
+		!Platform_versionValue("CurrentBuildNumber", RRF_RT_REG_SZ, build, sizeof(build)) ||
+		!Platform_versionValue("UBR", RRF_RT_REG_DWORD, &revision, sizeof(revision))
+	)
+		return CharString_appendFormat(alloc, text, e_rr, "Windows");
+
+	return CharString_appendFormat(
+		alloc, text, e_rr, "Windows %"PRIu32".%"PRIu32".%s.%"PRIu32, (U32) major, (U32) minor, build, (U32) revision
+	);
+}
+
 //The wide call reads the process block itself, which SetEnvironmentVariableW writes; the CRT's getenv reads
 // its own ANSI copy, where anything outside the active code page is already lost.
 //Sizing and reading are two calls, so a variable that grew in between is simply sized again.
@@ -263,7 +363,11 @@ Bool Platform_detectCPUInfo(PlatformCPUInfo *out, const Allocator *alloc, Error 
 		) == ERROR_SUCCESS) {
 
 			DWORD size = (DWORD) sizeof(out->brand);
-			RegQueryValueExA(key, "ProcessorNameString", NULL, NULL, (LPBYTE) out->brand, &size);
+
+			//A name that doesn't fit leaves brand undefined, so it reads as unknown instead
+			if(RegQueryValueExA(key, "ProcessorNameString", NULL, NULL, (LPBYTE) out->brand, &size) != ERROR_SUCCESS)
+				out->brand[0] = 0;
+
 			out->brand[sizeof(out->brand) - 1] = 0;
 
 			C8 vendorId[64] = { 0 };
@@ -371,7 +475,15 @@ void Platform_free(void *allocator, void *ptr, U64 length) {
 	else free(ptr);
 }
 
-void Platform_cleanupExt() { }
+void Platform_cleanupExt() {
+
+	WindowsPlatformExt *ext = Platform_ext();
+
+	if(ext->powrprof)
+		FreeLibrary(ext->powrprof);
+
+	*ext = (WindowsPlatformExt) { 0 };
+}
 
 typedef struct EnumerateFiles {
 	ListVirtualSection *sections;
@@ -491,6 +603,16 @@ Bool Platform_initExt(Error *e_rr) {
 		if(files.b)
 			retError(clean, Error_invalidState(1, "Platform_initExt() EnumResourceNames failed"));
 	}
+
+	//Optional: a machine without it just has no power mode
+
+	WindowsPlatformExt *ext = Platform_ext();
+	ext->powrprof = LoadLibraryExW(L"powrprof.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+	if(ext->powrprof)
+		ext->getOverlayScheme = (PowerGetEffectiveOverlaySchemeFunc) (void*) GetProcAddress(
+			ext->powrprof, "PowerGetEffectiveOverlayScheme"
+		);
 
 clean:
 	return s_uccess;

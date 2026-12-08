@@ -22,6 +22,7 @@
 
 #include "tools/oxc3_cli/cli.h"
 #include "tools/oxc3_cli/profile_gpu.h"
+#include "tools/oxc3_cli/profile_record.h"
 #include "types/container/buffer.h"
 #include "types/container/buffer_encrypt.h"
 #include "types/container/string.h"
@@ -38,9 +39,60 @@
 #include "platforms/logx.h"
 #include "types/base/constants.h"
 
+static const C8 *const Profile_prefixes[] = { "", "K", "M", "G", "T", "P" };
+static const C8 *const Profile_times[] = { "ns", "us", "ms", "s" };
+
+static F64 Profile_scale(F64 value, U8 steps, U8 *step) {
+
+	*step = 0;
+
+	while(value >= 1000 && *step + 1 < steps) {
+		value /= 1000;
+		++*step;
+	}
+
+	return value;
+}
+
+void Profile_heading(const C8 *name) {
+	Log_debugLnx("Profile %s", name);
+	ProfileRecord_profile(name);
+}
+
+F64 Profile_report(const C8 *label, F64 ops, U64 ns, const C8 *unit) {
+
+	const F64 perSecond = ops / ((F64) ns * 1e-9);
+
+	U8 prefix = 0;
+	const F64 rate = Profile_scale(perSecond, (U8) (sizeof(Profile_prefixes) / sizeof(Profile_prefixes[0])), &prefix);
+
+	Log_debugLnx("\t%s: %.3f %s%s (%.3f ms)", label, rate, Profile_prefixes[prefix], unit, (F64) ns * 1e-6);
+	ProfileRecord_row(CharString_createRefCStrConst(label), perSecond, unit, true);
+	return perSecond;
+}
+
+//A record keeps the time each, which is what the row leads with
+
+F64 Profile_reportEach(const C8 *label, F64 count, U64 ns, const C8 *unit) {
+
+	const F64 perSecond = count / ((F64) ns * 1e-9);
+
+	U8 prefix = 0, time = 0;
+	const F64 rate = Profile_scale(perSecond, (U8) (sizeof(Profile_prefixes) / sizeof(Profile_prefixes[0])), &prefix);
+	const F64 each = Profile_scale((F64) ns / count, (U8) (sizeof(Profile_times) / sizeof(Profile_times[0])), &time);
+
+	Log_debugLnx(
+		"\t%s: %.3f %s each, %.3f %s%s (%.3f ms)",
+		label, each, Profile_times[time], rate, Profile_prefixes[prefix], unit, (F64) ns * 1e-6
+	);
+
+	ProfileRecord_row(CharString_createRefCStrConst(label), (F64) ns / count, "ns", false);
+	return perSecond;
+}
+
 typedef Bool (*ProfileOperation)(const ParsedArgs*, Buffer, Error*);
 
-//Multi-threaded harness: each thread runs the op over its own slice, we time the whole thing and report aggregate.
+//Multi-threaded harness: each thread runs the op over its own slice and prints its own rows.
 
 typedef struct ProfileThreadArg {
 	const ParsedArgs *args;
@@ -72,9 +124,8 @@ Bool CLI_profileDataThreaded(const ParsedArgs *args, ProfileOperation op, Buffer
 
 	Log_debugLnx("Running on %"PRIu64" threads, %"PRIu64" bytes each:", threads, sliceSize);
 
-	const Ns then = Time_now();
-
 	U64 spawned = 0;
+	const Ns then = Time_now();
 
 	for(U64 i = 0; i < threads; ++i) {
 
@@ -86,14 +137,18 @@ Bool CLI_profileDataThreaded(const ParsedArgs *args, ProfileOperation op, Buffer
 
 		ths[i] = NULL;
 
-		if(!Thread_create(alloc, CLI_profileThreadCb, &targs[i], &ths[i], e_rr))
+		if(!Thread_create(alloc, CLI_profileThreadCb, &targs[i], &ths[i], e_rr)) {
+			s_uccess = false;        //Thread_create filled e_rr; the threads already running are still joined
 			break;
+		}
 
 		++spawned;
 	}
 
 	for(U64 i = 0; i < spawned; ++i)
 		Thread_waitAndCleanup(alloc, &ths[i], NULL);
+
+	//What the threads did together over the wall clock, which is what the machine sustains under this load
 
 	const Ns now = Time_now();
 	const U64 total = sliceSize * spawned;
@@ -103,10 +158,56 @@ Bool CLI_profileDataThreaded(const ParsedArgs *args, ProfileOperation op, Buffer
 		spawned, total, (F64) (now - then) / SECOND, (F64) total / (now - then) * SECOND
 	);
 
+	for(U64 i = 0; s_uccess && i < spawned; ++i)
+		if(targs[i].err.genericError) {
+			if(e_rr) *e_rr = targs[i].err;
+			s_uccess = false;
+		}
+
 clean:
 	Buffer_free(&targsBuf, alloc);
 	Buffer_free(&thsBuf, alloc);
 	return s_uccess;
+}
+
+//A numeric argument: defaultValue when it wasn't given, otherwise its value, which must be a number. 0 is kept as 0 for the
+// caller to decide what it means.
+
+Bool CLI_parseU64Arg(const ParsedArgs *args, EOperationHasParameter shift, U64 defaultValue, U64 *value, Error *e_rr) {
+
+	Bool s_uccess = true;
+	CharString arg = CharString_createNull();
+
+	*value = defaultValue;
+
+	if(!((args->parameters >> shift) & 1))
+		goto clean;
+
+	gotoIfError3(clean, ParsedArgs_getArg(args, shift, &arg, e_rr));
+
+	if(!CharString_parseU64(arg, value)) {
+		Log_errorLnx("%s must be a number", EOperationHasParameter_names[shift]);
+		retError(clean, Error_invalidState(0, "CLI_parseU64Arg() an argument that should be a number isn't"));
+	}
+
+clean:
+	return s_uccess;
+}
+
+//-threads: 1 when it wasn't given (single threaded), 0 is every hardware thread
+
+Bool CLI_parseThreadCount(const ParsedArgs *args, U64 *threads, Error *e_rr) {
+
+	if(!CLI_parseU64Arg(args, EOperationHasParameter_ThreadCountShift, 1, threads, e_rr))
+		return false;
+
+	if(!*threads)
+		*threads = Platform_getThreads();
+
+	if(!*threads)
+		*threads = 1;
+
+	return true;
 }
 
 Bool CLI_profileData(const ParsedArgs *args, ProfileOperation op) {
@@ -122,35 +223,15 @@ Bool CLI_profileData(const ParsedArgs *args, ProfileOperation op) {
 	// instead of allocating and processing a full gigabyte.
 
 	U64 bufferSize = GIBI;
+	gotoIfError3(clean, CLI_parseU64Arg(args, EOperationHasParameter_LengthShift, GIBI, &bufferSize, e_rr));
 
-	if(args->parameters & EOperationHasParameter_Length) {
-
-		CharString l = CharString_createNull();
-		gotoIfError3(clean, ParsedArgs_getArg(args, EOperationHasParameter_LengthShift, &l, e_rr));
-
-		if(!CharString_parseU64(l, &bufferSize) || !bufferSize)
-			retError(clean, Error_invalidState(0, "CLI_profileData() -length must be a non-zero byte count"));
-	}
+	if(!bufferSize)
+		retError(clean, Error_invalidState(0, "CLI_profileData() -length must be a non-zero byte count"));
 
 	//Parse -threads (default 1 = single threaded; 0 = all hardware threads)
 
 	U64 threads = 1;
-
-	if(args->parameters & EOperationHasParameter_ThreadCount) {
-
-		CharString t = CharString_createNull();
-		gotoIfError3(clean, ParsedArgs_getArg(args, EOperationHasParameter_ThreadCountShift, &t, e_rr));
-
-		if(!CharString_parseU64(t, &threads))
-			retError(clean, Error_invalidState(0, "CLI_profileData() -threads must be a number (0 = all hardware threads)"));
-
-		if(!threads)
-			threads = Platform_getThreads();
-
-		if(!threads)
-			threads = 1;
-	}
-
+	gotoIfError3(clean, CLI_parseThreadCount(args, &threads, e_rr));
 	gotoIfError3(clean, Buffer_createUninitializedBytes(bufferSize, Platform_instance->alloc, &dat, e_rr));
 
 	if(!Buffer_csprng(dat))
@@ -270,6 +351,7 @@ Bool _CLI_profileCast(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	const U64 itCount = sizeof(iterationNames) / sizeof(iterationNames[0]);
 	const U64 floatTypes = sizeof(floatTypeNames) / sizeof(floatTypeNames[0]);
 
+	U64 sink = 0;
 	const Ns thenOuter = Time_now();
 
 	for(U64 l = 0; l < itCount; ++l) {
@@ -281,33 +363,29 @@ Bool _CLI_profileCast(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 					continue;
 
 				const Ns then = Time_now();
-				U64 temp = 0;
 
 				for (U64 i = 0; i < number; ++i)
-					temp += _CLI_profileCastStep(l, k, j, buf.ptr, i);
+					sink += _CLI_profileCastStep(l, k, j, buf.ptr, i);
 
 				const Ns now = Time_now();
 
-				Log_debugLnx(
-					"%s: %"PRIu64"x %s -> %s within %fs (%fns/op). (Operation hash: %"PRIu64")",
-					iterationNames[l], number,
-					floatTypeNames[k], floatTypeNames[j],
-					(F64) (now - then) / SECOND,
-					(F64) (now - then) / number,
-					temp
-				);
+				C8 label[64];
+				gotoIfError3(clean, CharString_formatFixed(
+					Buffer_createRef(label, sizeof(label)), NULL, NULL, e_rr,
+					"%s -> %s, %s", floatTypeNames[k], floatTypeNames[j], iterationNames[l]
+				));
+
+				Profile_reportEach(label, (F64) number, now - then, "casts/s");
 			}
 	}
 
 	const Ns nowOuter = Time_now();
-	const U64 totalIt = itCount * floatTypes * (floatTypes - 1) * number;
 
-	Log_debugLnx(
-		"Performed %"PRIu64" casts within %fs. Avg time per cast %fns.",
-		totalIt,
-		(F64) (nowOuter - thenOuter) / SECOND,
-		(F64) (nowOuter - thenOuter) / totalIt
+	Profile_reportEach(
+		"all casts", (F64) (itCount * floatTypes * (floatTypes - 1) * number), nowOuter - thenOuter, "casts/s"
 	);
+
+	Log_debugLnx("\t\tsink %"PRIu64, sink);
 
 clean:
 	return s_uccess;
@@ -332,14 +410,7 @@ Bool CLI_profileRNGImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	const Ns now = Time_now();
 
-	Log_debugLnx(
-		"Profile RNG: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec).",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND
-	);
-
+	Profile_report("csprng", (F64) Buffer_length(buf), now - then, "B/s");
 	return true;
 }
 
@@ -357,15 +428,8 @@ Bool CLI_profileCRC32CImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	const U32 hash = Buffer_crc32c(buf);
 	const Ns now = Time_now();
 
-	Log_debugLnx(
-		"Profile CRC32C: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash %u.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash
-	);
-
+	Profile_report("crc32c", (F64) Buffer_length(buf), now - then, "B/s");
+	Log_debugLnx("\t\tsink %08"PRIX32, hash);
 	return true;
 }
 
@@ -380,18 +444,11 @@ Bool CLI_profileFNV1A64Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	(void) e_rr;
 
 	const Ns then = Time_now();
-	const U32 hash = Buffer_crc32c(buf);
+	const U64 hash = Buffer_fnv1a64(buf, Buffer_fnv1a64Offset);
 	const Ns now = Time_now();
 
-	Log_debugLnx(
-		"Profile FNV1a64: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash %u.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash
-	);
-
+	Profile_report("fnv1a64", (F64) Buffer_length(buf), now - then, "B/s");
+	Log_debugLnx("\t\tsink %016"PRIX64, hash);
 	return true;
 }
 
@@ -412,14 +469,11 @@ Bool CLI_profileSHA256Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	const Ns now = Time_now();
 
+	Profile_report("sha256", (F64) Buffer_length(buf), now - then, "B/s");
+
 	Log_debugLnx(
-		"Profile SHA256: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash %08x%08x%08x%08x%08x%08x%08x%08x.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5], hash[6], hash[7]
+		"\t\tsink %08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32,
+		hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], hash[6], hash[7]
 	);
 
 	return true;
@@ -436,19 +490,11 @@ Bool CLI_profileMD5Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	(void) e_rr;
 
 	const Ns then = Time_now();
-	MD5Hash md5 = Buffer_md5(buf);
+	const MD5Hash md5 = Buffer_md5(buf);
 	const Ns now = Time_now();
 
-	Log_debugLnx(
-		"Profile MD5: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). "
-		"Random hash %04"PRIX32"%04"PRIX32"%04"PRIX32"%04"PRIX32".",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		md5.v[0], md5.v[1], md5.v[2], md5.v[3]
-	);
-
+	Profile_report("md5", (F64) Buffer_length(buf), now - then, "B/s");
+	Log_debugLnx("\t\tsink %08"PRIX32"%08"PRIX32"%08"PRIX32"%08"PRIX32, md5.v[0], md5.v[1], md5.v[2], md5.v[3]);
 	return true;
 }
 
@@ -462,18 +508,23 @@ Bool CLI_profileEncryptionImpl(const ParsedArgs *args, Buffer buf, EBufferEncryp
 	(void) args;
 
 	Bool s_uccess = true;
-	Ns then = Time_now();
 
 	U32 key[8];
-	I32x4 iv, tag;
+	I32x4 iv = I32x4_zero(), tag;
+
+	//Drawn before the timer, so it times the encryption alone
+
+	if(!Buffer_csprng(Buffer_createRef(key, sizeof(key))) || !Buffer_csprng(Buffer_createRef(&iv, 12)))
+		retError(clean, Error_invalidState(0, "CLI_profileEncryptionImpl() couldn't generate the key and iv"));
 
 	const Buffer additionalData = Buffer_createNull();
+	Ns then = Time_now();
 
 	if(!Buffer_encryptAdvanced(&(BufferEncrypt) {
 		.target = &buf,
 		.additionalData = &additionalData,
 		.type = encryptionType,
-		.flags = EBufferEncryptionFlags_GenerateKey,
+		.flags = EBufferEncryptionFlags_StopCreateIv,
 		.nonConstEncrypt = { .key = key, .tag = &tag, .iv = &iv }
 	}, e_rr)) {
 		s_uccess = false;
@@ -482,15 +533,10 @@ Bool CLI_profileEncryptionImpl(const ParsedArgs *args, Buffer buf, EBufferEncryp
 
 	Ns now = Time_now();
 
-	Log_debugLnx(
-		"Encrypt AES GCM: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec).",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND
-	);
+	const Bool aes128 = encryptionType == EBufferEncryptionType_AES128GCM;
+	Profile_report(aes128 ? "aes128 encrypt" : "aes256 encrypt", (F64) Buffer_length(buf), now - then, "B/s");
 
-	then = now;
+	then = Time_now();
 
 	if(!Buffer_decryptAdvanced(&(BufferEncrypt) {
 		.target = &buf,
@@ -503,14 +549,7 @@ Bool CLI_profileEncryptionImpl(const ParsedArgs *args, Buffer buf, EBufferEncryp
 	}
 
 	now = Time_now();
-
-	Log_debugLnx(
-		"Decrypt AES GCM: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec).",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND
-	);
+	Profile_report(aes128 ? "aes128 decrypt" : "aes256 decrypt", (F64) Buffer_length(buf), now - then, "B/s");
 
 clean:
 	return s_uccess;
@@ -524,8 +563,7 @@ Bool CLI_profileAES128Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	return CLI_profileEncryptionImpl(args, buf, EBufferEncryptionType_AES128GCM, e_rr);
 }
 
-//The first AES use runs the known answer test, so it is done here, before any timer starts.
-//Disabled AES is reported by the encryption itself.
+//The first AES use runs the known answer test, so it runs before any timer starts.
 
 Bool CLI_profileAES256(const ParsedArgs *args) {
 	if(!args) return false;
@@ -557,18 +595,10 @@ Bool CLI_profileMemcpyImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		Buffer_memcpy(dst, buf);
 
 	const Ns now = Time_now();
-	const U64 total = Buffer_length(buf) * iters;
+	Profile_report("memcpy", (F64) (Buffer_length(buf) * iters), now - then, "B/s");
 
 	//Consume a byte of the copy so the compiler can't elide the memcpys under LTO/-O2.
-	const U8 sink = dst.ptr[Buffer_length(dst) - 1];
-
-	Log_debugLnx(
-		"Profile memcpy: %"PRIu64" bytes (%"PRIu64" x %"PRIu64") in %fs (%f GB/s). (sink 0x%02x)",
-		total, iters, Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) total / (F64) (now - then),
-		sink
-	);
+	Log_debugLnx("\t\tsink %02"PRIX8, dst.ptr[Buffer_length(dst) - 1]);
 
 clean:
 	Buffer_free(&dst, Platform_instance->alloc);
@@ -592,19 +622,10 @@ Bool CLI_profileMemsetImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		Buffer_unsetAllBits(buf, NULL);
 
 	const Ns now = Time_now();
-	const U64 total = Buffer_length(buf) * iters;
+	Profile_report("memset", (F64) (Buffer_length(buf) * iters), now - then, "B/s");
 
 	//Consume a byte so the compiler can't elide the memsets.
-	const U8 sink = buf.ptr[Buffer_length(buf) - 1];
-
-	Log_debugLnx(
-		"Profile memset: %"PRIu64" bytes (%"PRIu64" x %"PRIu64") in %fs (%f GB/s). (sink 0x%02x)",
-		total, iters, Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) total / (F64) (now - then),
-		sink
-	);
-
+	Log_debugLnx("\t\tsink %02"PRIX8, buf.ptr[Buffer_length(buf) - 1]);
 	return true;
 }
 
@@ -664,36 +685,31 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	const U64 mask = PROFILE_VEC_WINDOW - 1;
 
+	F64 sink = 0;
 	F32x4 acc = F32x4_zero();
 	Ns then = Time_now();
 
 	for(U64 i = 0; i < iters; ++i)
 		acc = F32x4_add(acc, win[i & mask]);
 	Ns now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f add: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) F32x4_x(acc)
-	);
+	Profile_report("vec4f add", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(acc);
 
 	acc = F32x4_xxxx4(1);
 	then = Time_now();
 	for(U64 i = 0; i < iters; ++i)
 		acc = F32x4_mul(acc, win[i & mask]);
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f mul: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) F32x4_x(acc)
-	);
+	Profile_report("vec4f mul", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(acc);
 
 	acc = F32x4_zero();
 	then = Time_now();
 	for(U64 i = 0; i < iters; ++i)
 		acc = F32x4_fma(win[i & mask], win[(i + 1) & mask], acc);
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f fma: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) F32x4_x(acc)
-	);
+	Profile_report("vec4f fma", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(acc);
 
 	F32x4 a0 = F32x4_zero(), a1 = F32x4_zero(), a2 = F32x4_zero(), a3 = F32x4_zero();
 	then = Time_now();
@@ -705,11 +721,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		a3 = F32x4_fma(w, win[(i + 4) & mask], a3);
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f fma x4 (independent): %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then),
-		(F64) F32x4_x(F32x4_add(F32x4_add(a0, a1), F32x4_add(a2, a3)))
-	);
+	Profile_report("vec4f fma x4 (independent)", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(F32x4_add(F32x4_add(a0, a1), F32x4_add(a2, a3)));
 
 	//dot4 is multiply then horizontal reduce. SSE has dpps for it, wasm SIMD128 has neither a dot product
 	// nor a horizontal add and reduces through two shuffles instead, so this is a known weak spot.
@@ -719,10 +732,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	for(U64 i = 0; i < iters; ++i)
 		dAcc += F32x4_dot4(win[i & mask], win[(i + 1) & mask]);
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f dot4: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) dAcc
-	);
+	Profile_report("vec4f dot4", (F64) iters, now - then, "ops/s");
+	sink += dAcc;
 
 	//min and max are where wasm SIMD128 pays for its semantics: f32x4.min/max propagate NaN as IEEE
 	// requires, while SSE minps/maxps just pick an operand, so the wasm forms cost extra instructions.
@@ -734,11 +745,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		mxAcc = F32x4_max(mxAcc, win[(i + 1) & mask]);
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f min/max: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then),
-		(F64) (F32x4_x(mnAcc) + F32x4_x(mxAcc))
-	);
+	Profile_report("vec4f min/max", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(mnAcc) + F32x4_x(mxAcc);
 
 	//rsqrt, BOTH forms, because the difference is the whole reason the fast one has a name. F32x4_rsqrt is a
 	// square root and a divide on every backend, so it is correctly rounded and the same everywhere;
@@ -750,20 +758,16 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	for(U64 i = 0; i < iters; ++i)
 		rAcc = F32x4_add(rAcc, F32x4_rsqrt(win[i & mask]));
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f rsqrt: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) F32x4_x(rAcc)
-	);
+	Profile_report("vec4f rsqrt", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(rAcc);
 
 	F32x4 rfAcc = F32x4_zero();
 	then = Time_now();
 	for(U64 i = 0; i < iters; ++i)
 		rfAcc = F32x4_add(rfAcc, F32x4_rsqrtFast(win[i & mask]));
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f rsqrtFast: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), (F64) F32x4_x(rfAcc)
-	);
+	Profile_report("vec4f rsqrtFast", (F64) iters, now - then, "ops/s");
+	sink += F32x4_x(rfAcc);
 
 	//Lane extract is SIMD hostile by construction: scalar reads a float, the vector backends need an
 	// extract_lane. It's included because OxC3 does this all over the place, not because it can win.
@@ -785,11 +789,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		xAcc += F32x4_x(xVec);
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f lane extract: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		extractIters, (F64) (now - then) / SECOND, (F64) extractIters / (F64) (now - then),
-		(F64) (xAcc + F32x4_reduce(xVec))
-	);
+	Profile_report("vec4f lane extract", (F64) extractIters, now - then, "ops/s");
+	sink += xAcc + F32x4_reduce(xVec);
 
 	//Transpose is an involution, so transposing in place in a loop folds to nothing; feeding the window
 	// back in each iteration keeps it live. Scalar has an unfair advantage here because a compile time
@@ -817,11 +818,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		t3 = F32x4_add(t3, m[3]);
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f transpose4: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		transposeIters, (F64) (now - then) / SECOND, (F64) transposeIters / (F64) (now - then),
-		(F64) F32x4_reduce(F32x4_add(F32x4_add(t0, t1), F32x4_add(t2, t3)))
-	);
+	Profile_report("vec4f transpose4", (F64) transposeIters, now - then, "ops/s");
+	sink += F32x4_reduce(F32x4_add(F32x4_add(t0, t1), F32x4_add(t2, t3)));
 
 	//A 4x4 matrix product is the composite case: 16 multiplies, 12 adds and 16 broadcasts per op, which
 	// is what shipped transform code actually looks like rather than a single instruction in a loop.
@@ -845,11 +843,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		mSink = F32x4x4_add(mSink, F32x4x4_mul(ma, mb));
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile mat4 mul: %"PRIu64" ops in %fs (%f Gop/s). (sink %f)",
-		matIters, (F64) (now - then) / SECOND, (F64) matIters / (F64) (now - then),
-		(F64) F32x4_reduce(F32x4_add(F32x4_add(mSink.v[0], mSink.v[1]), F32x4_add(mSink.v[2], mSink.v[3])))
-	);
+	Profile_report("mat4 mul", (F64) matIters, now - then, "ops/s");
+	sink += F32x4_reduce(F32x4_add(F32x4_add(mSink.v[0], mSink.v[1]), F32x4_add(mSink.v[2], mSink.v[3])));
 
 	//Integer lanes go through a different execution unit than float. Accumulating a loop invariant
 	// integer has a closed form the optimiser will solve outright (float doesn't, because it isn't
@@ -865,11 +860,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 		i3 = I32x4_add(i3, iwin[(i + 3) & mask]);
 	}
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4i add x4 (independent): %"PRIu64" ops in %fs (%f Gop/s). (sink %i)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then),
-		I32x4_x(I32x4_add(I32x4_add(i0, i1), I32x4_add(i2, i3)))
-	);
+	Profile_report("vec4i add x4 (independent)", (F64) iters, now - then, "ops/s");
+	sink += I32x4_x(I32x4_add(I32x4_add(i0, i1), I32x4_add(i2, i3)));
 
 	//Pure shuffle, no arithmetic: one i8x16.shuffle on wasm against four byte swaps scalar. Swapping the
 	// same value twice is the identity, so this reads a fresh operand each iteration for the same reason
@@ -880,10 +872,8 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	for(U64 i = 0; i < iters; ++i)
 		sAcc = I32x4_add(sAcc, I32x4_swapEndianness(iwin[i & mask]));
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4i swapEndianness: %"PRIu64" ops in %fs (%f Gop/s). (sink %i)",
-		iters, (F64) (now - then) / SECOND, (F64) iters / (F64) (now - then), I32x4_x(sAcc)
-	);
+	Profile_report("vec4i swapEndianness", (F64) iters, now - then, "ops/s");
+	sink += I32x4_x(sAcc);
 
 	//The realistic one: stream the whole buffer through a transform instead of spinning on an L1 window.
 	//Shipped vector code is usually memory bound, so this says whether width still pays once loads and
@@ -894,11 +884,10 @@ Bool CLI_profileVecImpl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 	for(U64 i = 0; i < vecCount; ++i)
 		win[i] = F32x4_fma(win[i], v, v);
 	now = Time_now();
-	Log_debugLnx(
-		"Profile vec4f streaming fma: %"PRIu64" ops in %fs (%f Gop/s, %f GiB/s). (sink %f)",
-		vecCount, (F64) (now - then) / SECOND, (F64) vecCount / (F64) (now - then),
-		(F64) (vecCount * sizeof(F32x4)) / (F64) (now - then) * SECOND / GIBI, (F64) F32x4_x(win[0])
-	);
+	Profile_report("vec4f streaming fma", (F64) vecCount, now - then, "ops/s");
+	sink += F32x4_x(win[0]);
+
+	Log_debugLnx("\t\tsink %f", sink);
 
 clean:
 	return s_uccess;
@@ -913,21 +902,26 @@ Bool CLI_profileCpuAll(const ParsedArgs *args) {
 
 	if(!args) return false;
 
-	const OperationFunc all[] = {
-		CLI_profileCast, CLI_profileRNG, CLI_profileCRC32C, CLI_profileFNV1A64, CLI_profileSHA256, CLI_profileMD5,
-		CLI_profileAES256, CLI_profileAES128, CLI_profileMemcpy, CLI_profileMemset, CLI_profileVec, CLI_profileAtomics
+	static const EOperation all[] = {
+		EOperation_ProfileCast, EOperation_ProfileRNG, EOperation_ProfileCRC32C, EOperation_ProfileFNV1A64,
+		EOperation_ProfileSHA256, EOperation_ProfileMD5, EOperation_ProfileAES256, EOperation_ProfileAES128,
+		EOperation_ProfileMemcpy, EOperation_ProfileMemset, EOperation_ProfileVec, EOperation_ProfileAtomics
 	};
 
 	Bool s_uccess = true;
 
-	for(U64 i = 0; i < sizeof(all) / sizeof(all[0]); ++i)
-		if(!all[i](args))            //Keep going so one failure doesn't hide the other results
+	for(U64 i = 0; i < sizeof(all) / sizeof(all[0]); ++i) {
+
+		const Operation *op = &Operation_values[all[i]];
+		Profile_heading(op->name);
+
+		if(!op->func(args))            //Keep going so one failure doesn't hide the other results
 			s_uccess = false;
+	}
 
 	return s_uccess;
 }
 
-//The CPU profiles, then the GPU ones as their own sections.
 //A build or machine without a graphics device skips the GPU part, which isn't a failure; a GPU profile failing is.
 
 Bool CLI_profileAll(const ParsedArgs *args) {
@@ -941,10 +935,10 @@ Bool CLI_profileAll(const ParsedArgs *args) {
 
 	#endif
 
-	Log_debugLnx("Profile cpu_all");
+	Profile_heading("cpu_all");
 	Bool s_uccess = CLI_profileCpuAll(args);
 
-	Log_debugLnx("Profile gpu_all");
+	Profile_heading("gpu_all");
 
 	#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
 

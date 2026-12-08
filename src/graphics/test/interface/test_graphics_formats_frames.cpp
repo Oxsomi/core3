@@ -107,7 +107,6 @@ namespace {
 	c::Bool roundTripFormat(
 		c::Test *t,
 		gfx::Device &dev,
-		const gfx::CommandList &emptyList,
 		c::ETextureFormatId formatId,
 		c::U16 w,
 		c::U16 h,
@@ -155,7 +154,7 @@ namespace {
 		//The upload is issued by the same submit that services the pull, so one round trip is enough.
 
 		if(ok)
-			ok = c::Test_assert(t, "submit", dev.submit({ &emptyList }, {}, 0, 0, &t->err));
+			ok = c::Test_assert(t, "submit", dev.submit({}, {}, 0, 0, &t->err));
 
 		if(ok)
 			ok = c::Test_assert(t, "wait", dev.wait(&t->err));
@@ -186,12 +185,7 @@ namespace {
 		return matched;
 	}
 
-	//submitCommands refuses a submit that carries neither a command list nor a swapchain, so an empty list
-	//is what lets these round trips ride a real frame. The uploads and pulls themselves are queued on the
-	//device, not recorded into this list.
-	//
-	//The C form asserted that a ListCommandListRef could be built from it as well; Device::submit builds
-	//that list itself, so there is nothing left here for that assert to have checked.
+	//A submit with no transfer pending needs a command list or a swapchain, so frames with nothing else ride an empty list
 
 	c::Bool makeEmptyList(c::Test *t, gfx::Device &dev, gfx::CommandList &emptyList) {
 		return
@@ -210,11 +204,6 @@ extern "C" void Test_graphicsFormatRoundTrip(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	Device dev = Device::share(deviceRef);
 
-	CommandList emptyList;
-
-	if(!makeEmptyList(t, dev, emptyList))
-		return;
-
 	//A multiple of 4 in both axes so every block compressed format covers whole blocks.
 
 	const c::U16 w = 8, h = 8;
@@ -223,7 +212,7 @@ extern "C" void Test_graphicsFormatRoundTrip(oxc::c::Test *t, oxc::c::GraphicsDe
 	c::U32 roundTripped = 0;
 
 	for (c::U64 i = 0; i < formatCount; ++i)
-		if(roundTripFormat(t, dev, emptyList, testRoundTripFormats[i], w, h, i))
+		if(roundTripFormat(t, dev, testRoundTripFormats[i], w, h, i))
 			++roundTripped;
 
 	//Every format in the table is required, so anything less than all of them is a failure rather than a skip.
@@ -254,9 +243,7 @@ extern "C" void Test_graphicsFormatRoundTrip(oxc::c::Test *t, oxc::c::GraphicsDe
 			continue;
 		}
 
-		if(c::Test_assert(t, "optionalFormat", roundTripFormat(
-			t, dev, emptyList, opt.formatId, w, h, formatCount + i
-		)))
+		if(c::Test_assert(t, "optionalFormat", roundTripFormat(t, dev, opt.formatId, w, h, formatCount + i)))
 			++optionalRun;
 	}
 
@@ -411,7 +398,7 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	c::Test_assert(t, "framesInFlightSane", fif >= 2 && fif <= MAX_FRAMES_IN_FLIGHT);
 
-	//As in formatRoundTrip: a submit needs to carry something, so every frame below rides this empty list.
+	//The cycling and quiet frames below have nothing pending, so they ride this empty list.
 
 	CommandList emptyList;
 
@@ -471,7 +458,7 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 		ok = c::Test_assert(t, "ringPull", tex.pullRegion(0, 0, 0, 0, 0, 0, pullCompleted, &pulled, &t->err));
 
 		if(ok)
-			ok = c::Test_assert(t, "ringSubmit", dev.submit({ &emptyList }, {}, 0, 0, &t->err));
+			ok = c::Test_assert(t, "ringSubmit", dev.submit({}, {}, 0, 0, &t->err));
 
 		if(ok)
 			ok = c::Test_assert(t, "ringWait", dev.wait(&t->err));
@@ -534,7 +521,7 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	c::Bool ok =
 		c::Test_assert(t, "bigPull", large.pullRegion(0, bigLen, pullCompleted, &pulled, &t->err)) &&
-		c::Test_assert(t, "bigSubmit", dev.submit({ &emptyList }, {}, 0, 0, &t->err)) &&
+		c::Test_assert(t, "bigSubmit", dev.submit({}, {}, 0, 0, &t->err)) &&
 		c::Test_assert(t, "bigWait", dev.wait(&t->err));
 
 	const c::U64 grown = ok ? c::bufferOf(device->stagingReadback)->resource.size / 3 : 0;
@@ -557,7 +544,7 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 	ok = ok &&
 		c::Test_assert(t, "hostCleared", c::Buffer_setAllToU8(c::Buffer_createRef((void*) cpu.ptr, 4 * c::KIBI), 0, &t->err)) &&
 		c::Test_assert(t, "smallPull", large.pullRegion(0, 4 * c::KIBI, pullCompleted, &pulled, &t->err)) &&
-		c::Test_assert(t, "smallSubmit", dev.submit({ &emptyList }, {}, 0, 0, &t->err)) &&
+		c::Test_assert(t, "smallSubmit", dev.submit({}, {}, 0, 0, &t->err)) &&
 		c::Test_assert(t, "smallWait", dev.wait(&t->err));
 
 	c::Bool same = ok && pulled == 1;

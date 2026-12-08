@@ -40,11 +40,18 @@ OXC3_TEST_MAIN(types_math) {
 	Test_vec2i(&t);
 	Test_vec4i(&t);
 	Test_vec4f(&t);
+	Test_sincos(&t);
 	Test_hppVec(&t);
 	Test_mat(&t);
+	Test_camera(&t);
+	Test_frustum(&t);
 
 	Test_pack(&t);
+	Test_packLanes(&t);
 	Test_intersect(&t);
+	Test_brdf(&t);
+	Test_brdfLanes(&t);
+	Test_brdfHpp(&t);
 	Test_rand(&t);
 
 	Test_typeCast(&t);

@@ -63,6 +63,11 @@ typedef struct MeshSource {
 
 Bool Mesh_appendF32(ListF32 *list, const F32 *src, U8 n, const Allocator *alloc, Error *e_rr);
 
+//Twice the area of the triangle with edges e1 and e2, in the direction it faces, or zero for a degenerate one.
+//Edges within 2^-22 radians of parallel, a sliver of about 4 million to 1, are degenerate: a fused multiply add leaves a
+// rounding residue where their cross would be zero.
+F32x4 Mesh_faceNormal(F32x4 e1, F32x4 e2);
+
 //A normal that is the zero vector packs as +z rather than as itself, which has no octahedral encoding.
 
 U32 Mesh_packNormal(const F32 *n);

@@ -71,6 +71,11 @@ typedef enum EOperationHasParameter {
 	EOperationHasParameter_TonemapShift,             //-tonemap: the display transform file convert maps HDR to 8 bit with
 	EOperationHasParameter_ExposureShift,            //-exposure: stops of exposure file convert applies before it
 
+	EOperationHasParameter_RunsShift,                //-runs: the runs profile record takes each row's median over
+	EOperationHasParameter_ToleranceShift,           //-tolerance: how much worse profile check lets a row get
+	EOperationHasParameter_NoteShift,                //-note: why the rows of profile record moved
+	EOperationHasParameter_RecordsShift,             //-records: the folder the profile records are in
+
 	EOperationHasParameter_CountEnum,                //How many enums there are
 
 	EOperationHasParameter_Start                     = EOperationHasParameter_FileFormatShift
@@ -122,6 +127,11 @@ static const U64 EOperationHasParameter_PipelineSet       = (U64) 1 << EOperatio
 static const U64 EOperationHasParameter_PipelineInput     = (U64) 1 << EOperationHasParameter_PipelineInputShift;
 static const U64 EOperationHasParameter_Tonemap           = (U64) 1 << EOperationHasParameter_TonemapShift;
 static const U64 EOperationHasParameter_Exposure          = (U64) 1 << EOperationHasParameter_ExposureShift;
+
+static const U64 EOperationHasParameter_Runs              = (U64) 1 << EOperationHasParameter_RunsShift;
+static const U64 EOperationHasParameter_Tolerance         = (U64) 1 << EOperationHasParameter_ToleranceShift;
+static const U64 EOperationHasParameter_Note              = (U64) 1 << EOperationHasParameter_NoteShift;
+static const U64 EOperationHasParameter_Records           = (U64) 1 << EOperationHasParameter_RecordsShift;
 
 //The two parameter key sources (-aes / -aes-file); --aes-stdin is a flag (EOperationFlags_AESStdin), so a
 // "any key source present" test must also check that flag separately.
@@ -287,6 +297,7 @@ typedef enum EOperation {
 
 	EOperation_InfoLicense,
 	EOperation_InfoAbout,
+	EOperation_InfoVersion,
 
 	EOperation_DevicesCPU,
 	EOperation_DevicesGPU,
@@ -323,6 +334,9 @@ typedef enum EOperation {
 	EOperation_ProfileGpuRaster,
 	EOperation_ProfileGpuAll,
 	EOperation_ProfileAll,
+	EOperation_ProfileRecord,
+	EOperation_ProfileCheck,
+	EOperation_ProfileOpenSSL,
 
 	EOperation_FloatConvert,
 	EOperation_FloatDissect,

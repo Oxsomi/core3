@@ -26,6 +26,7 @@
 typedef struct Buffer Buffer;
 typedef struct ListBuffer ListBuffer;
 typedef struct SHFile SHFile;
+typedef struct CharString CharString;
 
 //Each test module is one Test_* function invoked from test_shader_compiler_main.c.
 //They compile HLSL through the real DXC/SPIRV pipeline, so they require a live Platform_instance.
@@ -37,6 +38,13 @@ void Test_shaderCompilerBuiltInIncludes(Test *t); //The enumerable @-prefixed bu
 void Test_shaderCompilerSpirvVersion(Test *t);    //The SPIR-V version a shader is compiled, optimized and linked at
 void Test_shaderCompilerAnnotations(Test *t);     //oxc:: extensions / model / vendor / defines / uniforms / stages / binary
 void Test_shaderCompilerFeatures(Test *t);        //Shaders *using* extension features -> compiled + reflected
+//The feature sections below are called by Test_shaderCompilerFeatures rather than by the main file.
+void Test_shaderCompilerFeaturesInteger(Test *t);   //Packed integer dot product: its dormancy and its refusal
+void Test_shaderCompilerFeaturesClock(Test *t);     //ShaderClock: SPIR-V declarations and the vendor split of its DXIL
+void Test_shaderCompilerFeaturesVendor(Test *t);    //Vendor macros and vendor UAVs
+void Test_shaderCompilerFeaturesRefused(Test *t);   //Capabilities and experiments refused without their markers
+void Test_shaderCompilerFeaturesBindless(Test *t);  //Descriptor heap and keep-registers reflection
+void Test_shaderCompilerFeaturesUniforms(Test *t);  //Uniform rows and values, disassembly, micromap and WaveSize
 void Test_shaderCompilerStages(Test *t);          //One shader per pipeline stage -> reflected stage matches
 void Test_shaderCompilerReflection(Test *t);      //Resource registers reflect with correct type/write/array/stride
 void Test_shaderCompilerDriver(Test *t);          //compiler_helper compile driver: threads / modes / errors / round-trip
@@ -105,3 +113,21 @@ Bool oiSHRoundtrips(const Allocator *alloc, Buffer produced, Error *e_rr);
 //Whether every SPIR-V binary in file records at least the SPIR-V version its features and stage need.
 //label names the shader in the error it logs for a binary that doesn't.
 Bool spirvVersionsFit(const Allocator *alloc, const SHFile *file, const C8 *label);
+
+//A binary type a feature test compiles to, with the name its labels print.
+typedef struct FeatureBackend {
+	U8 mode;                //EGfxBinaryType
+	const C8 *name;
+} FeatureBackend;
+
+//The SPIR-V and DXIL backends each feature test compiles on.
+extern const FeatureBackend backends[2];
+
+//Whether the SPIR-V disassembly gives the entry point the OpExecutionModeId mode.
+Bool Test_spirvEntryHasMode(const CharString *disasm, const C8 *entry, const C8 *mode, const Allocator *alloc);
+
+//Whether disasm holds number between prefix and suffix, with no digit after it when suffix is empty.
+Bool Test_disasmHasNumber(const CharString *disasm, const C8 *prefix, I64 number, const C8 *suffix, const Allocator *alloc);
+
+//Whether disasm holds token with no digit or decimal point after it.
+Bool Test_disasmHasToken(const CharString *disasm, const C8 *token);

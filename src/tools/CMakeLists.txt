@@ -32,7 +32,8 @@ add_custom_target(check_style ALL
 set_target_properties(check_style PROPERTIES FOLDER Oxsomi/tools)
 
 # The lane kernels' C and HLSL forms are committed, so a build without Python still has them.
-# A build with it makes them again when a lane source or the generator changes, before anything that includes them compiles.
+# A build with it makes them again when a lane source, a constant it names or the generator changes, before anything that
+# includes them compiles.
 # The generator writes only an output that changed, so a current checkout is never written to.
 
 if(Python3_Interpreter_FOUND)
@@ -79,6 +80,11 @@ if(EnableTests AND Python3_Interpreter_FOUND)
 	add_test(
 		NAME OxC3_lane_gen_test
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_lane_gen.py"
+	)
+
+	add_test(
+		NAME OxC3_build_common_test
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_build_common.py"
 	)
 endif()
 

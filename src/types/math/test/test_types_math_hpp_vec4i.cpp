@@ -102,6 +102,18 @@ extern "C" void Test_hppVec4iTypeCheck(const void *raw, oxc::c::I32x4 *sink) {
 	const bool compared = (acc == xyzw) || (acc != xyzw) || acc.all() || acc.any();
 	acc.set(0, (c::I32) compared);
 
+	acc = acc.eqMask(xyzw);
+	acc = acc.neqMask(xyzw);
+	acc = acc.ltMask(xyzw);
+	acc = acc.gtMask(xyzw);
+	acc = acc.leqMask(xyzw);
+	acc = acc.geqMask(xyzw);
+	acc = acc.ltUnsignedMask(xyzw);
+	acc = acc.gtUnsignedMask(xyzw);
+	acc = acc.leqUnsignedMask(xyzw);
+	acc = acc.geqUnsignedMask(xyzw);
+	acc = acc.selectMask(xyzw, defaulted);
+
 	//Interop: the const handle() feeds the mutable one, which names both overloads.
 
 	acc.handle() = xyzw.handle();

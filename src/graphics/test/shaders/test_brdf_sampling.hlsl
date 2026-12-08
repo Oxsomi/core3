@@ -20,8 +20,7 @@
 
 //graphics/test/shaders/test_brdf_sampling.hlsl
 //
-//The dielectric Fresnel, refraction, cosine hemisphere sampling and basis terms against their CPU twins; PRECISE picks
-// the Precise forms.
+//The dielectric Fresnel, refraction, cosine hemisphere sampling and basis terms against their CPU twins.
 
 #include "@types.hlsli"
 #include "@brdf.hlsli"
@@ -36,10 +35,6 @@ struct BrdfSamplingPush {
 
 PUSH_CONSTANT BrdfSamplingPush _push;
 
-//A define rather than a uniform: a uniform's dead branch is still in the source and can change how the other row compiles.
-
-[[oxc::defines("PRECISE" = "0")]]
-[[oxc::defines("PRECISE" = "1")]]
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(U32 i : SV_DispatchThreadID) {
@@ -56,37 +51,16 @@ void main(U32 i : SV_DispatchThreadID) {
 	const F32 cosI = boundary.x, eta = boundary.y, u1 = boundary.z, u2 = boundary.w;
 	const U32 result = i * 5 * 16;
 
-	#if $PRECISE
+	const F32x3 sample = brdfCosineHemisphere(u1, u2);
+	const F32x3x3 frame = brdfBasis(n);
 
-		const F32x3 sample = brdfCosineHemispherePrecise(u1, u2);
-		const F32x3x3 frame = brdfBasisPrecise(n);
+	output.Store<U32x4>(result, asuint(F32x4(brdfRefractCosine(cosI, eta), brdfFresnelDielectric(cosI, eta), sample.xy)));
 
-		output.Store<U32x4>(result, asuint(F32x4(
-			brdfRefractCosinePrecise(cosI, eta), brdfFresnelDielectricPrecise(cosI, eta), sample.xy
-		)));
+	output.Store<U32x4>(result + 16, asuint(F32x4(
+		sample.z, brdfCosineHemispherePdf(cosI), brdfBasisSign(n.z), brdfBasisA(n.z)
+	)));
 
-		output.Store<U32x4>(result + 16, asuint(F32x4(
-			sample.z, brdfCosineHemispherePdfPrecise(cosI), brdfBasisSignPrecise(n.z), brdfBasisAPrecise(n.z)
-		)));
-
-		output.Store<U32x4>(result + 32, asuint(F32x4(frame[1], frame[0].x)));
-		output.Store<U32x4>(result + 48, asuint(F32x4(frame[0].yz, lane_sinTurn(u2 - 0.5), lane_cosTurn(u2 - 0.5))));
-		output.Store<U32x4>(result + 64, asuint(F32x4(brdfRefractPrecise(wi, n, cosI, eta), 0)));
-
-	#else
-
-		const F32x3 sample = brdfCosineHemisphere(u1, u2);
-		const F32x3x3 frame = brdfBasis(n);
-
-		output.Store<U32x4>(result, asuint(F32x4(brdfRefractCosine(cosI, eta), brdfFresnelDielectric(cosI, eta), sample.xy)));
-
-		output.Store<U32x4>(result + 16, asuint(F32x4(
-			sample.z, brdfCosineHemispherePdf(cosI), brdfBasisSign(n.z), brdfBasisA(n.z)
-		)));
-
-		output.Store<U32x4>(result + 32, asuint(F32x4(frame[1], frame[0].x)));
-		output.Store<U32x4>(result + 48, asuint(F32x4(frame[0].yz, laneFast_sinTurn(u2 - 0.5), laneFast_cosTurn(u2 - 0.5))));
-		output.Store<U32x4>(result + 64, asuint(F32x4(brdfRefract(wi, n, cosI, eta), 0)));
-
-	#endif
+	output.Store<U32x4>(result + 32, asuint(F32x4(frame[1], frame[0].x)));
+	output.Store<U32x4>(result + 48, asuint(F32x4(frame[0].yz, laneFast_sinTurn(u2 - 0.5), laneFast_cosTurn(u2 - 0.5))));
+	output.Store<U32x4>(result + 64, asuint(F32x4(brdfRefract(wi, n, cosI, eta), 0)));
 }

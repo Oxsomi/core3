@@ -25,6 +25,28 @@
 
 static_assert(_ENABLE_SIMD == OXC3_EXPECTED_SIMD, "Consumer SIMD ABI differs from the library");
 
+//This consumer forces contraction on, which the library has to leave as it is: where the build can fuse, as the math tests'
+// F32 contraction check explains, a * b - c * d with all four 1 + 2^-12 keeps the 2^-24 that c * d rounds off.
+
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA) || defined(_M_ARM64) || (_COMPILER == COMPILER_MSVC && defined(__AVX2__))
+	#if defined(__OPTIMIZE__) || (_COMPILER == COMPILER_MSVC && !defined(_DEBUG))
+		#define CONSUMER_CONTRACTS
+	#endif
+#endif
+
+static bool consumerKeepsContraction() {
+
+	bool fused = true;
+
+	#ifdef CONSUMER_CONTRACTS
+		volatile float opaque = 1 + 1.f / 4096;
+		const float a = opaque, b = opaque, c = opaque, d = opaque;
+		fused = a * b - c * d != 0;
+	#endif
+
+	return fused;
+}
+
 int main() {
 
 	oxc::Lock lock;
@@ -36,5 +58,8 @@ int main() {
 	const oxc::F32x4 vector(1, 2, 3, 4);
 	const oxc::F32x4 reversed(oxc::c::F32x4_wzyx(vector.handle()));
 
-	return reversed.x() == 4 && reversed.y() == 3 && reversed.z() == 2 && reversed.w() == 1 ? 0 : 2;
+	if(reversed.x() != 4 || reversed.y() != 3 || reversed.z() != 2 || reversed.w() != 1)
+		return 2;
+
+	return consumerKeepsContraction() ? 0 : 3;
 }

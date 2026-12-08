@@ -143,7 +143,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 	for (U64 i = 0; i < strings.entryStrings.length; ++i)
 		if (!DLFile_isFullyLoaded(&strings, i))
-			retError(clean, Error_invalidParameter(0, 1, "SHFile_read()::strings exceed oiDL automatic loading limits"));
+			retError(clean, Error_invalidParameter(0, 3, "SHFile_read()::strings exceed oiDL automatic loading limits"));
 
 	*offset = (*offset + 15) & ~15;
 
@@ -279,7 +279,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			));
 
 			if (!blobSizes[blobBase[i] + k])
-				retError(clean, Error_invalidState(1, "SHFile_read() payload was empty"));
+				retError(clean, Error_invalidState(2, "SHFile_read() payload was empty"));
 		}
 
 	//The declared sizes come from the file, so the stream has to hold all of them before anything is allocated.

@@ -43,9 +43,8 @@ void rayQuery(U32 i : SV_DispatchThreadID) {
 		[loop]
 		for(U32 j = 0; j < _push.iterations; ++j) {
 
-			//R2 low discrepancy steps (the plastic number's inverse powers), so neighbouring rays land far apart.
-			//The steps are 0.32 fixed point, whose wrap is the exact fraction at any index.
-			//A float product loses fraction bits as the index grows and sends most rays to a few origins.
+			//R2 low discrepancy steps, so neighbouring rays land far apart.
+			//They are 0.32 fixed point, since a float product loses fraction bits as the index grows.
 
 			const U32 n = i * _push.iterations + j;
 			const F32x2 p = F32x2(U32x2(n * 0xC13FA9A9u, n * 0x91E10DA5u) >> 8) * (4096.f / 16777216.f);

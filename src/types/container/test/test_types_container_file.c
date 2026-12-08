@@ -194,23 +194,13 @@ void Test_filePaths(Test *t) {
 
 	Test_resolveFails(t, "\\\\server\\share", "UNC path");
 
-	//Platform specific spellings
+	//Drive letters and rooted paths outside the base, refused on every platform
 
-	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-
-		Test_resolveFails(t, "C:folder",    "drive-relative path");
-		Test_resolveFails(t, "/absolute",   "unix absolute on windows");
-		Test_resolveFails(t, "D:/other",    "absolute outside base");
-		Test_resolveFails(t, "C:/other",    "same drive outside base");
-		Test_resolveFails(t, "0:/folder",   "non-alpha drive");
-
-	#else
-
-		Test_resolveFails(t, "C:/folder",   "windows path on unix");
-		Test_resolveFails(t, "C:folder",    "drive-relative on unix");
-		Test_resolveFails(t, "/outside",    "absolute outside base");
-
-	#endif
+	Test_resolveFails(t, "C:folder",    "drive-relative path");
+	Test_resolveFails(t, "/outside",    "rooted outside base");
+	Test_resolveFails(t, "D:/other",    "other drive");
+	Test_resolveFails(t, "C:/other",    "drive path outside base");
+	Test_resolveFails(t, "0:/folder",   "non-alpha drive");
 
 	//A resolved path longer than MAX_OXC_PATH can't be stack allocated by callers, so it's refused
 

@@ -154,9 +154,47 @@ static void Test_meshDeriveWords(Test *t) {
 	Test_assert(t, "material past the word refused", !MeshFlat_computeWords(&flat, MeshTriangle_maxMaterials, &err));
 }
 
+//A repeated corner where the edge's products round, so its cross with itself is zero only where the compiler doesn't fuse
+// them: the triangle is still degenerate and gets the +z word.
+
+static void Test_meshDeriveDegenerate(Test *t) {
+
+	Test_setModule(t, "mesh/derive degenerate");
+
+	DeriveMesh m;
+	MeshFlat flat;
+
+	DeriveMesh_create(&m);
+
+	const F32 positions[DERIVE_VERTICES * 3] = { 0.1f, 0.2f, 0.3f,   0.7f, 0.45f, 0.9f,   0.3f, 1.1f, 0.2f,   0, 1, 0 };
+	const U32 indices[DERIVE_TRIANGLES * 3] = { 0, 1, 2,   0, 1, 1 };
+
+	for(U8 i = 0; i < DERIVE_VERTICES * 3; ++i)
+		m.positions[i] = positions[i];
+
+	for(U8 i = 0; i < DERIVE_TRIANGLES * 3; ++i)
+		m.indices[i] = indices[i];
+
+	m.info.aabbMin = F32x4_create3(0, 0.2f, 0);
+	m.info.aabbMax = F32x4_create3(0.7f, 1.1f, 0.9f);
+
+	if(!Test_assert(t, "flat", DeriveMesh_flat(t, &m, &flat)))
+		return;
+
+	if(!Test_assert(t, "computeWords", MeshFlat_computeWords(&flat, 0, &t->err)))
+		return;
+
+	const F32x4 area = F32x4_unpackOct18(MeshTriangle_oct18(m.words[0]));
+	const F32x4 repeated = F32x4_unpackOct18(MeshTriangle_oct18(m.words[1]));
+
+	Test_assert(t, "a triangle with area packs its own normal", !Test_nearNormal(area, 0, 0, 1));
+	Test_assert(t, "a repeated corner packs +z", Test_nearNormal(repeated, 0, 0, 1));
+}
+
 void Test_meshDerive(Test *t) {
 	Test_meshDeriveNormals(t);
 	Test_meshDeriveWords(t);
+	Test_meshDeriveDegenerate(t);
 
 	DeriveMesh m;
 	MeshFlat flat;

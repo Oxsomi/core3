@@ -98,8 +98,6 @@ class FetchRetries(unittest.TestCase):
 		result, calls, sleeps = run([httpError(503), httpError(503), httpError(503)])
 		self.assertEqual((result, calls, len(sleeps)), (503, 3, 2))
 
-# The Agility SDK recipe pins one package twice, once per release line, beside a package pinned once.
-
 AGILITY_RECIPE = """
 download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.65535.20-preview", "warp.zip")
 download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.722.0-preview", "d3d12.zip")

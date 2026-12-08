@@ -456,7 +456,7 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 	}
 
 	if (!DLFile_canReadFullyLoaded(&strings))
-		retError(clean, Error_invalidParameter(2, 0, "SHFile_write()::strings exceed oiDL automatic loading limits"));
+		retError(clean, Error_invalidParameter(2, 1, "SHFile_write()::strings exceed oiDL automatic loading limits"));
 
 	//We reserve once into a single memory stream to save allocations.
 	//We can't fully solve allocations, since DLFile needs to reference the exact size of each DLFile.

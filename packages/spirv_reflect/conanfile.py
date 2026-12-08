@@ -71,6 +71,7 @@ class spirv_reflect(ConanFile):
 		# (x86_64 happens to tolerate the non-PIC relocations, arm64 does not). OxC3 sets the same flag on its
 		# own targets; the dependency has to opt in separately because it is built as its own CMake project.
 		tc.variables["CMAKE_POSITION_INDEPENDENT_CODE"] = True
+
 		for flag in self._sanitizerLinkFlags():
 			tc.extra_exelinkflags.append(flag)
 			tc.extra_sharedlinkflags.append(flag)

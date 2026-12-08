@@ -25,6 +25,7 @@
 #include "types/container/log.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/atomic.h"
 	#include "types/base/string_base.h"
 	#include "types/container/list_basic_types.h"
 	#include "types/test/test.h"
@@ -111,7 +112,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	gfx::Tlas tlas;
 	gfx::Pipeline pipeline;
 	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList commandList, buildList, emptyList;
+	gfx::CommandList commandList, buildList;
 
 	c::Buffer triData = c::Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
@@ -162,6 +163,55 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 		}
 	}
 
+	//The driver's sizes are checked against the device's buffer limits before anything is allocated, by the size query
+	// and the create alike.
+
+	{
+		c::GraphicsDevice *device = c::deviceOf(dev.handle());
+		const c::U64 maxBufferSize = device->info.capabilities.maxBufferSize;
+		const c::I64 refs = c::AtomicI64_load(&dev.handle()->refCount);
+
+		c::U64 asSize = 0, scratchSize = 0;
+
+		if (Test_assert(t, "sizeLimitQuery", dev.getBlasSizes(blasInfo, asSize, scratchSize, e_rr))) {
+
+			c::U64 refusedAs = 0, refusedScratch = 0;
+			c::Error refused = c::Error_none();
+			gfx::Blas refusedBlas;
+
+			device->info.capabilities.maxBufferSize = asSize - 1;
+
+			Test_assert(
+				t, "sizeLimitQueryRefused",
+				!dev.getBlasSizes(blasInfo, refusedAs, refusedScratch, &refused) &&
+				refused.genericError == c::EGenericError_OutOfBounds && refused.paramId == 1
+			);
+
+			refused = c::Error_none();
+
+			Test_assert(
+				t, "sizeLimitCreateRefused",
+				!dev.createBlas(blasInfo, "Over size limit BLAS", refusedBlas, &refused) && !refusedBlas &&
+				refused.genericError == c::EGenericError_OutOfBounds && refused.paramId == 1
+			);
+
+			//A driver may report the scratch smaller than the structure, so it is checked on its own.
+
+			refused = c::Error_none();
+			device->info.capabilities.maxBufferSize = asSize;
+
+			Test_assert(
+				t, "sizeLimitScratchRefused",
+				!c::RTAS_checkBuildSizes(dev.handle(), asSize, asSize + 1, &refused) &&
+				refused.genericError == c::EGenericError_OutOfBounds && refused.paramId == 2
+			);
+
+			device->info.capabilities.maxBufferSize = maxBufferSize;
+		}
+
+		Test_assert(t, "sizeLimitNothingKept", c::AtomicI64_load(&dev.handle()->refCount) == refs);
+	}
+
 	//The BLAS_MAX_PRIMITIVES limit counts the whole BLAS, not a geometry: two geometries sharing one index range
 	// of half the limit, rounded up, sum to one past it and are refused before anything is allocated. The indices
 	// are never read, since nothing past validation runs.
@@ -195,8 +245,8 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 				!dev.createBlas(
 					c::BLASCreateInfo_geometries(c::ERTASBuildFlags_DefaultBLAS, overLimitList),
 					"Over limit BLAS", overLimitBlas, &refused
-				) && refused.errorStr &&
-				StringView(refused.errorStr) == "GraphicsDeviceRef_createBLAS() is limited to 16Mi - 1 triangles"
+				) && refused.genericError == c::EGenericError_OutOfBounds && refused.paramId == 1 &&
+				refused.paramValue0 == half * 2 && refused.paramValue1 == BLAS_MAX_PRIMITIVES
 			);
 		}
 	}
@@ -218,6 +268,28 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
+	//A TLAS goes through the same check.
+
+	{
+		c::GraphicsDevice *device = c::deviceOf(dev.handle());
+		const c::U64 maxBufferSize = device->info.capabilities.maxBufferSize;
+		const c::DeviceBuffer *tlasBuffer = c::bufferOf(tlas.data()->base.asBuffer);
+
+		gfx::Tlas refusedTlas;
+		c::Error refused = c::Error_none();
+
+		device->info.capabilities.maxBufferSize = tlasBuffer->resource.size - 1;
+
+		Test_assert(
+			t, "tlasSizeLimitRefused",
+			!dev.createTlas(
+				c::ERTASBuildFlags_DefaultTLAS, &instance, 1, "Over size limit TLAS", refusedTlas, false, &refused
+			) && !refusedTlas && refused.genericError == c::EGenericError_OutOfBounds && refused.paramId == 1
+		);
+
+		device->info.capabilities.maxBufferSize = maxBufferSize;
+	}
+
 	//ShaderWriteBindless rather than ShaderWrite: the shader indexes the buffer through its bindless write
 	// handle, and only the bindless flag allocates one.
 
@@ -237,12 +309,6 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	if (
 		!(
-		Test_assert(t, "geometryEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-
-		//The readback submits this one, so it has to be a CLOSED list rather than only an allocated one
-
-		Test_assert(t, "geometryEmptyBegin", emptyList.begin(true, e_rr)) &&
-		Test_assert(t, "geometryEmptyEnd", emptyList.end(e_rr)) &&
 		Test_assert(t, "geometryBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
 		Test_assert(t, "geometryBuildBegin", buildList.begin(true, e_rr))
 	))
@@ -307,7 +373,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 		!(
 		Test_assert(t, "geometryEnd", commandList.end(e_rr)) &&
 		gfxtest::submitAndWait(t, dev, commandList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, output)
+		gfxtest::pullBuffer(t, dev, output)
 	))
 		return;
 
@@ -350,8 +416,7 @@ namespace {
 	//One dispatch of the multi geometry shader into its own output, submitted and read back.
 
 	c::Bool traceGeometries(
-		c::Test *t, gfx::Device &dev, const gfx::Pipeline &pipeline, const gfx::CommandList &emptyList,
-		const gfx::Tlas &tlas, const gfx::DeviceBuffer &output
+		c::Test *t, gfx::Device &dev, const gfx::Pipeline &pipeline, const gfx::Tlas &tlas, const gfx::DeviceBuffer &output
 	) noexcept {
 
 		c::Error *e_rr = &t->err;
@@ -384,7 +449,7 @@ namespace {
 		return
 			Test_assert(t, "scratchTraceEnd", commandList.end(e_rr)) &&
 			gfxtest::submitAndWait(t, dev, commandList) &&
-			gfxtest::pullBuffer(t, dev, emptyList, output);
+			gfxtest::pullBuffer(t, dev, output);
 	}
 
 	void checkGeometries(c::Test *t, gfx::Device &dev, const gfx::DeviceBuffer &output, const c::U32 expected[8]) {
@@ -444,7 +509,7 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	gfx::Tlas tlasForward, tlasReversed;
 	gfx::Pipeline pipeline;
 	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList buildList, refitList, emptyList;
+	gfx::CommandList buildList, refitList;
 
 	c::Buffer triData = c::Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
@@ -515,9 +580,8 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 		Test_assert(
 			t, "scratchWrongUsage",
 			!dev.createBlas(forwardInfo, positions, "Wrong usage scratch BLAS", refused, &refusedError) &&
-			refusedError.errorStr &&
-			StringView(refusedError.errorStr) ==
-				"GraphicsDeviceRef_createBLAS()::scratchBuffer needs EDeviceBufferUsage_ScratchExt"
+			refusedError.genericError == c::EGenericError_InvalidParameter &&
+			refusedError.paramId == 1 && refusedError.errorSubId == 1
 		);
 
 		refusedError = c::Error_none();
@@ -574,9 +638,6 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "scratchEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-		Test_assert(t, "scratchEmptyBegin", emptyList.begin(true, e_rr)) &&
-		Test_assert(t, "scratchEmptyEnd", emptyList.end(e_rr)) &&
 		Test_assert(t, "scratchBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
 		Test_assert(t, "scratchBuildBegin", buildList.begin(true, e_rr))
 	))
@@ -672,9 +733,9 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 		2, 0xFFFFFFFFu, 0, 0xFFFFFFFFu
 	};
 
-	if (traceGeometries(t, dev, pipeline, emptyList, tlasForward, outputForward))
+	if (traceGeometries(t, dev, pipeline, tlasForward, outputForward))
 		checkGeometries(t, dev, outputForward, expectedForward);
 
-	if (traceGeometries(t, dev, pipeline, emptyList, tlasReversed, outputReversed))
+	if (traceGeometries(t, dev, pipeline, tlasReversed, outputReversed))
 		checkGeometries(t, dev, outputReversed, expectedReversed);
 }

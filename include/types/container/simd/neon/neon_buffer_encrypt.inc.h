@@ -23,9 +23,7 @@
 #include "types/container/buffer_encrypt.h"
 #include "types/math/vec4i_swizzle.h"
 
-//Neon aes is a bit special.
-//It first does the xor before doing the shiftRows/subBytes.
-//This produces a different result, so we pass 0 as the key and do the xor afterwards.
+//AESE XORs its key before SubBytes and ShiftRows, so a zero key leaves just those two, as the key schedule's SubWord needs.
 static inline uint8x16_t AES_block(I32x4 state) {
 	return vaeseq_u8(vreinterpretq_u8_s32(state), vdupq_n_u8(0));
 }
@@ -85,13 +83,19 @@ static inline I32x4 AES_keyGenAssist(I32x4 a, U8 i) {
 	}
 }
 
-static inline I32x4 AES_encodeBlock(I32x4 state, I32x4 rk) {
-	uint8x16_t block = AES_block(state);
-	block = vaesmcq_u8(block);        //mixColumns
-	return I32x4_xor(vreinterpretq_s32_u8(block), rk);
+//The rounds are forced inline: whole program optimization otherwise leaves a call per round, and every live block is
+// spilled around it.
+
+static __forceinline__ I32x4 AES_whiten(I32x4 state, I32x4 k0) {
+	(void) k0;
+	return state;
 }
 
-static inline I32x4 AES_encodeBlockLast(I32x4 state, I32x4 rk) {
-	uint8x16_t block = AES_block(state);
-	return I32x4_xor(vreinterpretq_s32_u8(block), rk);
+static __forceinline__ I32x4 AES_round(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	(void) kAfter;
+	return vreinterpretq_s32_u8(vaesmcq_u8(vaeseq_u8(vreinterpretq_u8_s32(state), vreinterpretq_u8_s32(kBefore))));
+}
+
+static __forceinline__ I32x4 AES_roundLast(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	return I32x4_xor(vreinterpretq_s32_u8(vaeseq_u8(vreinterpretq_u8_s32(state), vreinterpretq_u8_s32(kBefore))), kAfter);
 }

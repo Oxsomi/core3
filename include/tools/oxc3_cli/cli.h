@@ -21,6 +21,7 @@
 //tools/oxc3_cli/cli.h
 
 #pragma once
+#include "platforms/platform.h"
 #include "tools/oxc3_cli/operations.h"
 #include "formats/oiCA/ca_file.h"
 
@@ -139,6 +140,24 @@ Bool CLI_profileGpuAll(const ParsedArgs *args);        //Runs every gpu_ profile
 
 Bool CLI_profileCpuAll(const ParsedArgs *args);        //Runs every CPU profile in sequence
 Bool CLI_profileAll(const ParsedArgs *args);           //Runs cpu_all, then gpu_all where the build and machine have a device
+Bool CLI_profileRecord(const ParsedArgs *args);        //Writes the median of several profile all runs as this machine's record
+Bool CLI_profileCheck(const ParsedArgs *args);         //Fails when profile all is worse than this machine's record
+Bool CLI_profileOpenSSL(const ParsedArgs *args);       //The hashes and AES-GCM profiles beside openssl speed's numbers for them
+
+//A profile prints each result as a row, "\t<label>: <rate> <SI prefix><unit> (<ms> ms)" for ops done in ns, and returns
+// the rate per second. The Each form leads with the time an operation takes: "\t<label>: <time> each, <rate> ...".
+//Anything else a profile prints under its rows, such as its sink, starts with two tabs.
+//While profile record runs they also hand the row to the record; a row a profile prints itself goes through ProfileRecord_row.
+
+void Profile_heading(const C8 *name);                  //"Profile <name>", printed before a profile's rows
+F64 Profile_report(const C8 *label, F64 ops, U64 ns, const C8 *unit);
+F64 Profile_reportEach(const C8 *label, F64 count, U64 ns, const C8 *unit);
+
+//A numeric argument: defaultValue when it wasn't given. A given one must be a number; 0 is kept for the caller to read.
+Bool CLI_parseU64Arg(const ParsedArgs *args, EOperationHasParameter shift, U64 defaultValue, U64 *value, Error *e_rr);
+
+//-threads: 1 when it wasn't given, and 0 is every hardware thread.
+Bool CLI_parseThreadCount(const ParsedArgs *args, U64 *threads, Error *e_rr);
 
 Bool CLI_floatConvert(const ParsedArgs *args);       //Convert a value to a float format (or --fixed)
 Bool CLI_floatDissect(const ParsedArgs *args);       //Show sign/exponent/mantissa of a float value
@@ -179,6 +198,21 @@ Bool CLI_fileGmac(const ParsedArgs *args);           //AES-GMAC (AAD-only authen
 
 Bool CLI_cpuDevices(const ParsedArgs *args);
 Bool CLI_devicesGpu(const ParsedArgs *args);       //Every GPU once across graphics APIs (needs graphics)
+
+//Visits every GPU devices gpu lists by default with the texts it prints for it: its name line and the driver ("unknown"
+// when none is reported). software is true when every API reports it as a CPU. Without graphics or a device it visits none.
+typedef Bool (*DevicesGpuCallback)(CharString name, CharString driver, Bool software, void *user, Error *e_rr);
+Bool CLI_devicesGpuEach(DevicesGpuCallback callback, void *user, Error *e_rr);
+
+//Appends how the machine is powered, as devices cpu prints it after "Power: ": ac, battery or unknown, then the power mode
+// and energy saver where the OS reports them
+Bool CLI_powerText(const Allocator *alloc, CharString *text, Error *e_rr);
+
+//Appends the power text of a state, which CLI_powerText reads from the platform
+Bool CLI_powerTextFor(const Allocator *alloc, const PlatformPowerState *state, CharString *text, Error *e_rr);
+
+//Appends the build as info version prints it in parentheses: the configuration and compiler, the architecture and SIMD
+Bool CLI_buildText(const Allocator *alloc, CharString *text, Error *e_rr);
 Bool CLI_infoAll(const ParsedArgs *args);        //CPU + graphics + audio in one dump (support diagnostics)
 
 U64 CLI_parseGraphicsAPIs(const ParsedArgs *args);        //U64_MAX indicates invalid, U32_MAX means all, otherwise bitmask

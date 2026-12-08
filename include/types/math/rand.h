@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/types.h"
+#include "types/math/vec4f.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -54,6 +55,28 @@ static inline F32 Random_nextFloat(U32 *seed) {
 
 	*seed = (1664525 * *seed + 1013904223);
 	return (F32) (*seed >> 8) / (F32) (0x01000000);
+}
+
+//Generate 'random' value [-1, 1>, from the same bits as Random_nextFloat, which the mapping keeps exact in an F32
+
+static inline F32 Random_nextSignedFloat(U32 *seed) {
+	return Random_nextFloat(seed) * 2 - 1;
+}
+
+//Four 'random' values [0, 1>, one per lane, drawn in lane order from the stream of Random_nextFloat
+
+static inline F32x4 Random_nextF32x4(U32 *seed) {
+	const F32 x = Random_nextFloat(seed), y = Random_nextFloat(seed);
+	const F32 z = Random_nextFloat(seed), w = Random_nextFloat(seed);
+	return F32x4_create4(x, y, z, w);
+}
+
+//Four 'random' values [-1, 1>, one per lane, drawn in lane order from the stream of Random_nextSignedFloat
+
+static inline F32x4 Random_nextSignedF32x4(U32 *seed) {
+	const F32 x = Random_nextSignedFloat(seed), y = Random_nextSignedFloat(seed);
+	const F32 z = Random_nextSignedFloat(seed), w = Random_nextSignedFloat(seed);
+	return F32x4_create4(x, y, z, w);
 }
 
 //Generate 'random' value [0, max>; from the high bits, since an LCG's low bits repeat quickly

@@ -106,7 +106,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 	gfx::DeviceBuffer positions, output;
 	gfx::Blas blas;
 	gfx::Tlas tlas;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//The table holds no reference of its own, so its descriptors go back before the resources they name do.
 
@@ -218,12 +218,6 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition traceTransitions[2] = {
 		{ .resource = output.handle(), .stage = c::EPipelineStage_RaygenExt, .isWrite = true },
 		{ .resource = tlas.handle(), .stage = c::EPipelineStage_RaygenExt }
@@ -272,8 +266,8 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 		Test_assert(
 			t, "traceOverLimit",
-			!scope.dispatch1DRays(0, overLimitRays, &overLimit) && overLimit.errorStr &&
-			StringView(overLimit.errorStr) == "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"
+			!scope.dispatch1DRays(0, overLimitRays, &overLimit) && overLimit.genericError == c::EGenericError_OutOfBounds &&
+			overLimit.paramId == 1 && overLimit.paramValue0 == overLimitRays && overLimit.paramValue1 == 64 * c::MIBI
 		);
 
 		c::Error dropped = c::Error_none();
@@ -283,7 +277,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -336,7 +330,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 			Test_assert(t, "endIndirect", commandList.end(e_rr));
 
 			if(gfxtest::submitAndWait(t, dev, commandList))
-				if(gfxtest::pullBuffer(t, dev, emptyList, indirectOutput)) {
+				if(gfxtest::pullBuffer(t, dev, indirectOutput)) {
 					const c::U32 *v = (const c::U32*) indirectOutput.data()->cpuData.ptr;
 					Test_assert(t, "indirectRayResults", v[0] == 1 && v[1] == 1 && !v[2] && !v[3]);
 				}
@@ -385,7 +379,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 		Test_assert(t, "endRefit", commandList.end(e_rr));
 
 		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+			if (gfxtest::pullBuffer(t, dev, output)) {
 
 				const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -419,7 +413,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 			Test_assert(t, "endRefitBack", commandList.end(e_rr));
 
 			if (gfxtest::submitAndWait(t, dev, commandList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+				if (gfxtest::pullBuffer(t, dev, output)) {
 
 					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -467,7 +461,7 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 			Test_assert(t, "endBlasRefit", commandList.end(e_rr));
 
 			if (gfxtest::submitAndWait(t, dev, commandList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+				if (gfxtest::pullBuffer(t, dev, output)) {
 
 					const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -494,7 +488,6 @@ static void TestBindful_ommWithFormat(
 	gfx::DescriptorTable &table,
 	const gfx::PipelineLayout &pipelineLayout,
 	const gfx::DeviceBuffer &output,
-	const gfx::CommandList &emptyList,
 	c::ETextureFormatId ommIndexFormat
 ) {
 
@@ -657,7 +650,7 @@ static void TestBindful_ommWithFormat(
 		Test_assert(t, "ommEnd", commandList.end(e_rr));
 
 		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+			if (gfxtest::pullBuffer(t, dev, output)) {
 
 				const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -713,7 +706,6 @@ extern "C" void Test_graphicsBindfulOmm(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	gfx::DescriptorTable table;
 	gfx::PipelineLayout pipelineLayout;
 	gfx::DeviceBuffer positions, output;
-	gfx::CommandList emptyList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -781,21 +773,13 @@ extern "C" void Test_graphicsBindfulOmm(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	//Every index width is legal wherever micromaps are, and the narrow ones are where the special index packing
 	// truncates
 
 	const c::ETextureFormatId formats[3] = { c::ETextureFormatId_R8u, c::ETextureFormatId_R16u, c::ETextureFormatId_R32u };
 
 	for (c::U8 i = 0; i < 3; ++i)
-		TestBindful_ommWithFormat(
-			t, dev, file.list, positions, heap, table, pipelineLayout, output, emptyList, formats[i]
-		);
+		TestBindful_ommWithFormat(t, dev, file.list, positions, heap, table, pipelineLayout, output, formats[i]);
 }
 
 // -- 61. Inline raytracing from a graphics stage --------------------------------
@@ -852,7 +836,7 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(oxc::c::Test *t, oxc::c::Gr
 	gfx::Blas blas;
 	gfx::Tlas tlas;
 	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -951,12 +935,6 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(oxc::c::Test *t, oxc::c::Gr
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	//The TLAS is declared at the PIXEL stage, which is the whole point of the module: that is what puts a
 	// graphics sync scope on an acceleration structure barrier
 
@@ -1004,5 +982,5 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(oxc::c::Test *t, oxc::c::Gr
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		(void) gfxtest::checkPixels(t, dev, target.handle(), 0xFF3366FFu);
 }

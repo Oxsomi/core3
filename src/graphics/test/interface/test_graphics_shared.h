@@ -42,6 +42,8 @@ void Test_bindlessDescriptorPacking(Test *t);
 void Test_descriptorPacking(Test *t);
 void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
+void Test_tlasTransform(Test *t);
+void Test_deviceMemoryBlockSize(Test *t);
 
 //Modules that need a live device, called from the device test loop once per adapter.
 //They own everything they create, so they can run in any order.
@@ -49,6 +51,8 @@ void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsCommandRecovery(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsCommandHandOff(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
@@ -59,6 +63,7 @@ void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsUnsafeExecution(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsExperimentTiers(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsShaderClock(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef);
@@ -80,6 +85,7 @@ void Test_graphicsBindfulHeapRecycle(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulPushDescriptorBoundary(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulSamplerCmp(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulStructured(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsBindfulMatUpload(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulAppendCounter(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulOmm(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef *deviceRef);
@@ -100,6 +106,8 @@ void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsResourceRegistry(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsResourceRegistrySet(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDeviceLoss(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDeviceLossSimulated(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPipelineLayout(Test *t, GraphicsDeviceRef *deviceRef);
@@ -108,6 +116,8 @@ void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitBudget(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitBudgetBlas(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
@@ -173,7 +183,7 @@ Bool TestShaders_computePipelinePush(
 );
 
 Bool TestShaders_submitAndWait(Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *commandList);
-Bool TestShaders_pullBuffer(Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, DeviceBufferRef *buffer);
+Bool TestShaders_pullBuffer(Test *t, GraphicsDeviceRef *deviceRef, DeviceBufferRef *buffer);
 
 //D3D12's GPU based validation instruments raytracing libs into invalid bytecode, so modules that execute
 //raytracing pipelines trade the suite's device for a dedicated one with only GPU based validation off.
@@ -198,16 +208,6 @@ typedef struct TestShaderPixels {
 	U64 len;
 	U32 pixels[64];
 } TestShaderPixels;
-
-Bool TestShaders_pullPixels(
-	Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, RefPtr *target, TestShaderPixels *pixels
-);
-
-//Pulls the 8x8 render target back and passes when all 64 pixels equal the expected packed RGBA8 value
-
-Bool TestShaders_checkPixels(
-	Test *t, GraphicsDeviceRef *deviceRef, CommandListRef *emptyList, RefPtr *target, U32 expected
-);
 
 void Test_graphicsCapabilityExecution(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef);

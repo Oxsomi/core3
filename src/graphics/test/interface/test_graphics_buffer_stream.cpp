@@ -62,8 +62,7 @@ typedef struct TestStreamElem {
 //table cost more to create than any leg costs to run, and rebuilding them per leg would only re-test the
 // create path.
 //
-//commandList binds the stream backed input to the output and dispatches; emptyList records nothing, for a
-// submit whose only job is to carry a flush.
+//commandList binds the stream backed input to the output and dispatches.
 
 typedef struct StreamFixture {
 	gfx::Device &dev;
@@ -72,7 +71,6 @@ typedef struct StreamFixture {
 	gfx::Pipeline &pipeline;
 	gfx::DeviceBuffer &output;
 	gfx::CommandList &commandList;
-	gfx::CommandList &emptyList;
 	const c::RefPtrType &streamType;
 } StreamFixture;
 
@@ -134,7 +132,7 @@ static void Test_streamedTail(
 
 	Test_assert(t, "bigEnd", bigList.end(e_rr));
 
-	if(!gfxtest::submitAndWait(t, fx.dev, bigList) || !gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output))
+	if(!gfxtest::submitAndWait(t, fx.dev, bigList) || !gfxtest::pullBuffer(t, fx.dev, fx.output))
 		return;
 
 	const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
@@ -180,7 +178,7 @@ static void Test_streamRefusals(c::Test *t, gfx::Device &dev, c::StreamRef *sour
 static void Test_streamUpload(c::Test *t, const StreamFixture &fx) {
 
 	if (gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+		if (gfxtest::pullBuffer(t, fx.dev, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -221,7 +219,7 @@ static void Test_streamPartialUpdate(
 		return;
 
 	if (gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+		if (gfxtest::pullBuffer(t, fx.dev, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -308,7 +306,7 @@ static void Test_streamMapped(c::Test *t, const StreamFixture &fx, c::U64 elemsS
 	Test_assert(t, "mappedEnd", mappedList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, fx.dev, mappedList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+		if (gfxtest::pullBuffer(t, fx.dev, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -484,7 +482,7 @@ static void Test_streamOddLength(c::Test *t, const StreamFixture &fx, c::U64 ele
 
 				if(Test_assert(t, "setOddInput", fx.table.setByName("input", oddDesc, 0, true, e_rr)))
 					if(gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-						if(gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+						if(gfxtest::pullBuffer(t, fx.dev, fx.output)) {
 
 							const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -533,7 +531,7 @@ static void Test_streamSourceReleased(c::Test *t, const StreamFixture &fx, const
 
 				Test_assert(t, "heldBeforeUpload", oneShot.data()->cpuStream != nullptr);
 
-				if(Test_assert(t, "oneShotSubmit", gfxtest::submitAndWait(t, fx.dev, fx.emptyList))) {
+				if(Test_assert(t, "oneShotSubmit", gfxtest::submitTransfers(t, fx.dev))) {
 
 					Test_assert(t, "droppedAfterUpload", !oneShot.data()->cpuStream);
 
@@ -643,9 +641,9 @@ static void Test_streamPullRegion(
 			sink.handle(), 0, elemsSize, (c::StreamRef*) dst, 0, Test_streamPullDone, &res, e_rr
 		));
 
-		//The copy is recorded after the next submit's lists and completes once that frame finished
+		//The copy is recorded by the next submit and completes once that frame finished
 
-		Test_assert(t, "pullSubmit", gfxtest::submitAndWait(t, fx.dev, fx.emptyList));
+		Test_assert(t, "pullSubmit", gfxtest::submitTransfers(t, fx.dev));
 		Test_assert(t, "pullFiredOnce", res.fired == 1);
 		Test_assert(t, "pullLanded", res.ok);
 
@@ -753,7 +751,7 @@ static void Test_streamFanOutPolicy(c::Test *t, const StreamFixture &fx) {
 			//it would do. A queue is gone again by the time the submit returns, on every path, since one left
 			// behind would be read by a later flush after the lender had freed it.
 
-			Test_assert(t, "lendSucceeds", fx.dev.submitJob({ &fx.emptyList }, {}, &queue, 0, 0, e_rr));
+			Test_assert(t, "lendSucceeds", fx.dev.submitJob({}, {}, &queue, 0, 0, e_rr));
 			Test_assert(t, "lendClearedAfterSubmit", !devPtr->uploadJobQueue);
 
 			//That submit put these buffers IN FLIGHT, so the device holds them for frames yet to come. Their
@@ -817,7 +815,7 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer input, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
@@ -874,13 +872,9 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 		!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 			file.list, "main", "Stream pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) ||
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr))
 	)
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -902,7 +896,7 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	}
 
 	Test_assert(t, "end", commandList.end(e_rr));
-	const StreamFixture fx = { dev, heap, table, pipeline, output, commandList, emptyList, streamType };
+	const StreamFixture fx = { dev, heap, table, pipeline, output, commandList, streamType };
 
 	Test_streamUpload(t, fx);
 	Test_streamPartialUpdate(t, fx, input, elems, sizeof(elems));

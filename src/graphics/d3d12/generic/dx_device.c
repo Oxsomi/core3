@@ -1370,7 +1370,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	DxCommandBuffer *commandBuffer = NULL;
 
-	if (commandLists && commandLists->length) {
+	if ((commandLists && commandLists->length) || GraphicsDevice_hasPendingTransfers(device)) {
 
 		U32 threadId = 0;
 
@@ -1579,7 +1579,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		U64 totalOps = 0;
 
-		for (U64 i = 0; i < commandLists->length; ++i)
+		for (U64 i = 0; i < (commandLists ? commandLists->length : 0); ++i)
 			totalOps += CommandListRef_ptr(commandLists->ptr[i])->commandOps.length;
 
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
@@ -1691,8 +1691,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	//Submit queue
 	//TODO: Multiple queues
-	//A frame of only swapchains records nothing, and a NULL entry is not a list ExecuteCommandLists accepts.
-	//The back buffer needs no transition then either: every frame that records hands its back buffer back in PRESENT,
+	//A frame without lists or pending transfers records nothing, and a NULL entry is not a list ExecuteCommandLists accepts.
+	//Such a frame transitions no back buffer either: every frame that records hands its back buffer back in PRESENT,
 	// which is also the layout a new one starts in.
 
 	if(commandBuffer)

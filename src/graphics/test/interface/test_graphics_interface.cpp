@@ -22,53 +22,8 @@
 
 //Graphics interface (non-functional) unit tests.
 //
-//What is covered (headless-safe, always runs):
-//  1. GraphicsInterface - create, api support query, EGraphicsApi_resolve
-//  2. Instance type     - GraphicsInstance_makeType invariants
-//  3. Instance          - create / free, double-dec safety, parameter validation
-//  4. Object type table - RefPtrType invariants for all child object kinds
-//  5. Texture formats   - format helper sanity (types/device_info)
-//  6. Bindless packing  - BindlessDescriptor pack3/unpack3 and handle accessors (pure, no device needed)
-// 15. Null device       - every resource creator rejects a NULL device instead of faulting on it
-// 18. Descriptor pack   - buffer region + counter offset bit packing, texture/tlas/sampler union
-// 19. TextureRange      - extent helpers
-// 24. Default layout    - the bindless layout OxC3 shaders compile against (DXIL chain law, SPIRV sets, rt gating)
-//
-//What is covered when an adapter is present (skipped with a message otherwise;
-//CI Linux may provide lavapipe, but a GPU is never guaranteed):
-//  7. Device enumeration - getDeviceInfos / getPreferredDevice (+ validation)
-//  8. Device             - create / wait / free
-//  9. DeviceBuffer       - create, CPU-backed create, markDirty validation
-// 10. Swapchain          - rejects a NULL window; a virtual one presents to memory (own module)
-// 11. DescriptorLayout   - explicit binding set, layout/table invariants, parameter validation
-// 12. Bindless           - allocate / free / reuse a descriptor in the device's default table
-// 13. DeviceBuffer       - ExposeBindlessRead/Write only take a descriptor when asked
-// 16. Submit             - begin/end state machine, empty frame submit (the only path that binds descriptors)
-// 25. Sampler/data       - sampler field validation, createBufferData move/copy split, texture markDirty
-// 26. PipelineLayout     - push constant limits, push descriptor flag routing
-// 27. Shader reflection  - oiSH entry lookup, layout detection, checkShaderFeatures, compute pipeline creation
-// 28. Device memory      - budget queries, staging buffer resize, handleNextFrame lock contract
-// 29. GPU execution      - clear + cross scope copy + upload actually replayed on the device, twice
-// 30. Acceleration structures - BLAS/TLAS creation, instance plumbing, real builds via submit (rt devices only)
-// 31. Compute execution  - dispatch + CPU/GPU written indirect dispatch, results read back and compared
-// 32. Draw execution     - triangle, scissor, blend, indexed/instanced, depth, indirect and MSAA resolve draws
-// 33. Ray trace execution - a raytracing pipeline traces hit and miss rays against a real TLAS
-//
-//This file only keeps the interface/instance/device orchestration (1-4, 7-10, 15) and the entry point;
-// the modules live in their own files so each area has room to grow:
-//  test_graphics_format.c       - 5, 6, 17, 18, 19, 24 (pure, headless)
-//  test_graphics_command_list.c - 14, 20, 21, 22 (recording, validation, render passes)
-//  test_graphics_descriptors.c  - 11, 12, 13
-//  test_graphics_resources.c    - 23, 25, 26, 27
-//  test_graphics_execute.c      - 16, 28, 29, 30 (submission, readback, acceleration structures)
-//  test_graphics_shaders_*.cpp  - 31, 32, 33 (shader execution against the //OxC3_gtest test shaders; the
-//                                 serialize module creates a named entrypoint pair, round trips an oiSP and
-//                                 instantiates a derived one against the driver's own introspection)
-//  test_graphics_formats_frames.c - 34, 35, 36 (per format round trips, shape gates, frame ring)
-//  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
-//  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
-//
-//Numbering follows the order the modules were added, not the order they run in.
+//This file holds the interface, instance and device setup tests and the entry point; each module file's own header says
+//what it covers.
 //
 //Run in CI, no display, no human interaction required.
 
@@ -88,6 +43,7 @@
 
 namespace oxc { namespace c {
 	#include "types/base/error.h"
+	#include "types/base/guard_alloc.h"
 	#include "types/base/string_base.h"
 	#include "types/container/texture_format.h"
 	#include "types/test/test.h"
@@ -248,27 +204,27 @@ static void Test_graphicsInstance(c::Test *t) {
 	//Instance creation legitimately fails on machines without a compatible driver/ICD;
 	// that's not a test failure, the device tests are simply skipped (like the adapter check below).
 
-	if (!c::GraphicsInstance_create(
-		&appInfo, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, &type, &instRef, &t->err
-	)) {
+	gfx::Instance instance;
+
+	if (!gfx::Instance::create(appInfo, c::EGraphicsApi_Count, c::EGraphicsInstanceFlags_None, alloc, instance, &t->err)) {
 		c::Test_print(t, "No compatible graphics driver, skipping instance tests");
 		t->err = c::Error_none();
 		return;
 	}
 
-	c::GraphicsInstance *inst = c::instanceOf(instRef);
+	c::GraphicsInstance *inst = c::instanceOf(instance.handle());
 
 	Test_assert(t, "instNotNull", inst != NULL);
 	Test_assert(t, "apiResolved", inst && inst->api == c::EGraphicsApi_resolve(c::EGraphicsApi_Count));
 	Test_assert(t, "allocStored", inst && inst->alloc == alloc);
-	Test_assert(t, "refTypeId", instRef->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsInstance);
+	Test_assert(t, "refTypeId", instance.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsInstance);
 
 	//Object type table invariants: correct typeIds, length can hold the base struct, same alloc, free func set.
 	//These types live in the instance so they're guaranteed to outlive the objects created with them.
 
 	if (inst) {
 
-		const c::GraphicsObjectTypes *types = &inst->types;
+		const c::GraphicsObjectTypes *types = inst->types;
 
 		Test_checkObjectType(
 			t, "device", &types->device, (c::TypeId)c::EGraphicsTypeId_GraphicsDevice, sizeof(c::GraphicsDevice), alloc
@@ -347,6 +303,11 @@ static void Test_graphicsInstance(c::Test *t) {
 			t, "commandList", &types->commandList,
 			(c::TypeId)c::EGraphicsTypeId_CommandList, sizeof(c::CommandList), alloc
 		);
+
+		//Only the guard allocator makes a write to the finished table fault, without it the write has to land.
+
+		Test_assert(t, "typesRead", !c::Test_readFaults(types));
+		Test_assert(t, "typesWrite", c::Test_writeFaults((void*) types) == c::GuardAlloc_enabled());
 	}
 
 	//Opacity micromap special indices are pure value math, so they are checked here rather than on a device.
@@ -391,13 +352,13 @@ static void Test_graphicsInstance(c::Test *t) {
 
 	Test_assert(t, "ommIndexWidthMatters", !c::EOMMIndex_isSpecial(0xFFFF, c::ETextureFormatId_R32u));
 
-	//Free through the generic ref counter; double-dec must be safe (pointer is NULLed)
+	//Releasing empties the wrapper, so releasing it again is safe
 
-	c::RefPtr_dec(&instRef);
-	Test_assert(t, "freeNulled", instRef == NULL);
+	instance.release();
+	Test_assert(t, "freeNulled", !instance.valid());
 
-	c::RefPtr_dec(&instRef);
-	Test_assert(t, "doubleDecSafe", instRef == NULL);
+	instance.release();
+	Test_assert(t, "doubleDecSafe", !instance.valid());
 }
 
 // -- 7-10. Device, DeviceBuffer and Swapchain ------------------------------------
@@ -445,7 +406,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	Test_assert(t, "deviceTypeId", deviceRef->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_GraphicsDevice);
 	Test_assert(t, "deviceAlloc", dev.alloc() == alloc);
-	Test_assert(t, "deviceTypes", c::GraphicsDeviceRef_getTypes(deviceRef) == &inst->types);
+	Test_assert(t, "deviceTypes", c::GraphicsDeviceRef_getTypes(deviceRef) == inst->types);
 	Test_assert(t, "deviceWait", dev.wait(e_rr));
 
 	//9. DeviceBuffer
@@ -498,16 +459,22 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
 	c::Test_graphicsCommandRecording(t, deviceRef);
 	c::Test_graphicsCommandValidation(t, deviceRef);
+	c::Test_graphicsCommandRecovery(t, deviceRef);
+	c::Test_graphicsCommandHandOff(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
 	c::Test_graphicsResourceRegistrySet(t, deviceRef);
+	c::Test_graphicsDeviceLoss(t, deviceRef);
+	c::Test_graphicsDeviceLossSimulated(t, deviceRef);
 	c::Test_graphicsSamplerAndData(t, deviceRef);
 	c::Test_graphicsPipelineLayout(t, deviceRef);
 	c::Test_graphicsShaderReflection(t, deviceRef);
 	c::Test_graphicsSubmit(t, deviceRef);
 	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
 	c::Test_graphicsSubmitFlush(t, deviceRef);
+	c::Test_graphicsSubmitBudget(t, deviceRef);
+	c::Test_graphicsSubmitBudgetBlas(t, deviceRef);
 	c::Test_graphicsSubmitFailure(t, deviceRef);
 
 	//40. Runs after submit because half of it needs a resource the device is still holding.
@@ -533,6 +500,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulPushDescriptorBoundary(t, deviceRef);
 	c::Test_graphicsBindfulSamplerCmp(t, deviceRef);
 	c::Test_graphicsBindfulStructured(t, deviceRef);
+	c::Test_graphicsBindfulMatUpload(t, deviceRef);
 	c::Test_graphicsBindfulAppendCounter(t, deviceRef);
 	c::Test_graphicsBindlessInterleave(t, deviceRef);
 	c::Test_graphicsBindlessEverywhere(t, deviceRef);
@@ -593,6 +561,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	//The packed 4 x 8 bit integer dot product, on a device that claims it and refused on one that doesn't
 
 	c::Test_graphicsIntegerDot(t, deviceRef);
+
+	//Only SPIR-V has a shader clock
+
+	c::Test_graphicsShaderClock(t, deviceRef);
 
 	c::Test_graphicsDeviceMemory(t, deviceRef);
 	c::Test_graphicsDirtyRanges(t, deviceRef);
@@ -765,6 +737,160 @@ static void Test_graphicsDisabledQueries(
 	c::ListGraphicsDeviceInfo_free(&derivedMasked, t->alloc);
 }
 
+//The buffer is released last: its free drops the device and with it the instance's last reference, which frees the
+// object type table that the release still has to finish with.
+
+static void Test_graphicsReleaseOrder(c::Test *t, c::EGraphicsApi api, c::EGraphicsInstanceFlags instanceFlags) {
+
+	c::Test_setModule(t, "GraphicsInstance/releaseOrder");
+
+	const c::Allocator *alloc = c::Platform_instance->alloc;
+
+	c::GraphicsApplicationInfo appInfo = {
+		.name = c::CharString_createRefCStrConst("OxC3 release order test"),
+		.version = 1
+	};
+
+	gfx::Instance instance;
+	gfx::Device device;
+	gfx::DeviceBuffer buffer;
+	c::ListGraphicsDeviceInfo infos {};
+
+	if(!Test_assert(t, "instance", gfx::Instance::create(appInfo, api, instanceFlags, alloc, instance, &t->err)))
+		return;
+
+	const c::GraphicsInstance *inst = c::instanceOf(instance.handle());
+
+	if(!Test_assert(t, "infos", c::GraphicsInstance_getDeviceInfos(inst, &infos, NULL, &t->err)))
+		goto clean;
+
+	for(c::U64 i = 0; i < infos.length; ++i) {
+
+		if(!Test_wantsAdapter(&infos.ptr[i], t->alloc))
+			continue;
+
+		const c::EGraphicsDeviceFlags deviceFlags =
+			(inst->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
+			c::EGraphicsDeviceFlags_None;
+
+		Test_assert(t, "device", gfx::Device::create(
+			instance, infos.ptr[i], deviceFlags, device, c::EGraphicsBufferingMode_Default, nullptr, nullptr, &t->err
+		));
+
+		break;
+	}
+
+	if(device) {
+
+		Test_assert(t, "buffer", device.createBuffer(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "Release order buffer", 256, buffer,
+			nullptr, &t->err
+		));
+
+		const c::GraphicsObjectTypes *types = c::GraphicsDeviceRef_getTypes((c::GraphicsDeviceRef*) device.handle());
+
+		instance.release();
+
+		Test_assert(
+			t, "typesAfterInstance",
+			!c::Test_readFaults(types) && types->buffer.typeId == (c::TypeId) c::EGraphicsTypeId_DeviceBuffer
+		);
+
+		device.release();
+		buffer.release();
+	}
+
+clean:
+
+	c::ListGraphicsDeviceInfo_free(&infos, alloc);
+}
+
+//A bindless descriptor still set when a debug device shuts down counts as one validation warning on the instance.
+//It runs on an instance of its own so the suite's count stays clean.
+
+static void Test_graphicsLeakedDescriptor(c::Test *t, c::EGraphicsApi api, c::EGraphicsInstanceFlags instanceFlags) {
+
+	c::Test_setModule(t, "GraphicsInstance/leakedDescriptor");
+
+	const c::Allocator *alloc = c::Platform_instance->alloc;
+
+	c::GraphicsApplicationInfo appInfo = {
+		.name = c::CharString_createRefCStrConst("OxC3 leaked descriptor test"),
+		.version = 1
+	};
+
+	gfx::Instance instance;
+	c::ListGraphicsDeviceInfo infos {};
+
+	if(!Test_assert(t, "instance", gfx::Instance::create(appInfo, api, instanceFlags, alloc, instance, &t->err)))
+		return;
+
+	c::GraphicsInstance *inst = c::instanceOf(instance.handle());
+
+	if(!Test_assert(t, "infos", c::GraphicsInstance_getDeviceInfos(inst, &infos, NULL, &t->err)))
+		goto clean;
+
+	for(c::U64 i = 0; i < infos.length; ++i) {
+
+		if(!Test_wantsAdapter(&infos.ptr[i], t->alloc))
+			continue;
+
+		for(c::U32 leak = 0; leak < 2; ++leak) {
+
+			gfx::Device dev;
+			gfx::DeviceBuffer buffer;
+			c::BindlessDescriptor handle = c::BindlessDescriptor_None;
+
+			if(!Test_assert(t, "device", gfx::Device::create(
+				instance, infos.ptr[i], c::EGraphicsDeviceFlags_None, dev, c::EGraphicsBufferingMode_Default,
+				nullptr, nullptr, &t->err
+			)))
+				goto clean;
+
+			c::GraphicsDeviceRef *deviceRef = dev.handle();
+			const c::GraphicsDevice *device = c::deviceOf(deviceRef);
+
+			if (!(device->flags & c::EGraphicsDeviceFlags_IsDebug) || !device->defaultDescriptorTable) {
+				c::Test_print(t, "Device is not debug or has no bindless table, skipping leaked descriptor test");
+				goto clean;
+			}
+
+			//ShaderRead without ExposeBindlessRead, so the buffer takes no descriptor of its own
+
+			Test_assert(t, "buffer", dev.createBuffer(
+				c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "Leaked descriptor buffer", 256, buffer,
+				nullptr, &t->err
+			));
+
+			const c::Descriptor desc = c::Descriptor_buffer(buffer.handle(), 0, 0, NULL, 0);
+
+			Test_assert(t, "allocate", c::GraphicsDeviceRef_allocateDescriptorBindless(
+				deviceRef, NULL, c::EGfxRegisterType_ByteAddressBuffer, 0, false, &desc, &handle, &t->err
+			));
+
+			if(!leak)
+				Test_assert(t, "free", c::GraphicsDeviceRef_freeDescriptorBindless(deviceRef, NULL, handle, &t->err));
+
+			buffer.release();
+
+			const c::U64 before = c::GraphicsInstance_getValidationWarnings(inst);
+
+			dev.release();
+
+			Test_assert(
+				t, leak ? "leakedCounts" : "freedCountsNothing",
+				c::GraphicsInstance_getValidationWarnings(inst) == before + leak
+			);
+		}
+
+		break;
+	}
+
+clean:
+
+	c::ListGraphicsDeviceInfo_free(&infos, alloc);
+}
+
 static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adapterReport *report) {
 
 	c::Test_setModule(t, "GraphicsDevice");
@@ -777,8 +903,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		.version = 1
 	};
 
-	c::RefPtrType type = c::GraphicsInstance_makeType(api, alloc);
-	c::GraphicsInstanceRef *instRef = NULL;
+	gfx::Instance instance;
 	c::ListGraphicsDeviceInfo infos {};
 
 	//OPT IN, through OXC3_TEST_VALIDATION=1. The debug layers cost a lot of run time, so they are not what a
@@ -791,14 +916,14 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		? (c::EGraphicsInstanceFlags) (c::EGraphicsInstanceFlags_IsDebug | c::EGraphicsInstanceFlags_DisableGPUBV)
 		: c::EGraphicsInstanceFlags_None;
 
-	if (!c::GraphicsInstance_create(&appInfo, api, instanceFlags, alloc, &type, &instRef, &t->err)) {
+	if (!gfx::Instance::create(appInfo, api, instanceFlags, alloc, instance, &t->err)) {
 		c::Test_print(t, "No compatible graphics driver, skipping device tests");
 		Test_noteAdapter(report, alloc, c::EGraphicsApi_name[api], "(instance)", "no compatible graphics driver");
 		t->err = c::Error_none();
 		return;
 	}
 
-	c::GraphicsInstance *inst = c::instanceOf(instRef);
+	c::GraphicsInstance *inst = c::instanceOf(instance.handle());
 
 	//getDeviceInfos validation
 
@@ -896,8 +1021,11 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		//A device that matches but fails to create is already a failed deviceCreate assert, so it counts as tested.
 
 		++report->tested;
-		Test_graphicsDeviceSingle(t, instRef, &infos.ptr[i]);
+		Test_graphicsDeviceSingle(t, instance.handle(), &infos.ptr[i]);
 	}
+
+	Test_graphicsReleaseOrder(t, api, instanceFlags);
+	Test_graphicsLeakedDescriptor(t, api, instanceFlags);
 
 clean:
 
@@ -909,8 +1037,6 @@ clean:
 	c::Test_setModule(t, "GraphicsDevice/validation");
 	Test_assert(t, "validationErrors", !c::GraphicsInstance_getValidationErrors(inst));
 	Test_assert(t, "validationWarnings", !c::GraphicsInstance_getValidationWarnings(inst));
-
-	c::RefPtr_dec(&instRef);
 }
 
 //Run the full device test suite for every graphics api the build actually supports, so under dynamic
@@ -1029,7 +1155,7 @@ OXC3_TEST_ENTRY(graphics_interface) {
 
 	Error err = Error_none();
 
-	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, &err)) {
+	if (!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, EPlatformCreateFlags_UseWorkingDir, &err)) {
 		Test_printPlatformCreateFail(&err);
 		Platform_return(1);
 	}
@@ -1046,6 +1172,8 @@ OXC3_TEST_ENTRY(graphics_interface) {
 	Test_descriptorPacking(&t);
 	Test_textureRange(&t);
 	Test_graphicsDefaultBindlessLayout(&t);
+	Test_tlasTransform(&t);
+	Test_deviceMemoryBlockSize(&t);
 	Test_graphicsNullDevice(&t);
 	Test_graphicsCapabilityDisable(&t);
 	Test_graphicsDevice(&t);

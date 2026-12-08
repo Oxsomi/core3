@@ -101,7 +101,7 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer buffer;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//The table holds no reference of its own, so its descriptor goes back before the buffer it names does.
 
@@ -160,12 +160,6 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transition = {
 		.resource = buffer.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
 	};
@@ -218,7 +212,7 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, buffer)) {
+		if (gfxtest::pullBuffer(t, dev, buffer)) {
 
 			const c::U32 *values = (const c::U32*) buffer.data()->cpuData.ptr;
 
@@ -262,7 +256,7 @@ extern "C" void Test_graphicsBindfulAdvanced(oxc::c::Test *t, oxc::c::GraphicsDe
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer src, dstA, dstB;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//Only the two real tables ever hold descriptors; the twin and the foreign one exist to be refused.
 
@@ -381,12 +375,6 @@ extern "C" void Test_graphicsBindfulAdvanced(oxc::c::Test *t, oxc::c::GraphicsDe
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transitions[3] = {
 		{ .resource = src.handle(),  .stage = c::EPipelineStage_Compute },
 		{ .resource = dstA.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true },
@@ -431,8 +419,8 @@ extern "C" void Test_graphicsBindfulAdvanced(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	if (gfxtest::submitAndWait(t, dev, commandList)) {
 
-		c::Bool okA = gfxtest::pullBuffer(t, dev, emptyList, dstA);
-		c::Bool okB = gfxtest::pullBuffer(t, dev, emptyList, dstB);
+		c::Bool okA = gfxtest::pullBuffer(t, dev, dstA);
+		c::Bool okB = gfxtest::pullBuffer(t, dev, dstB);
 
 		if (okA && okB) {
 
@@ -485,7 +473,7 @@ extern "C" void Test_graphicsBindfulLayoutSwitch(oxc::c::Test *t, oxc::c::Graphi
 	gfx::PipelineLayout pipelineLayoutW, pipelineLayoutC;
 	gfx::Pipeline pipelineW, pipelineC;
 	gfx::DeviceBuffer bufW, src, bufC;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &tableW, &tableC } };
 
@@ -591,12 +579,6 @@ extern "C" void Test_graphicsBindfulLayoutSwitch(oxc::c::Test *t, oxc::c::Graphi
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transitions[3] = {
 		{ .resource = bufW.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true },
 		{ .resource = src.handle(),  .stage = c::EPipelineStage_Compute },
@@ -625,8 +607,8 @@ extern "C" void Test_graphicsBindfulLayoutSwitch(oxc::c::Test *t, oxc::c::Graphi
 
 	if (gfxtest::submitAndWait(t, dev, commandList)) {
 
-		c::Bool okW = gfxtest::pullBuffer(t, dev, emptyList, bufW);
-		c::Bool okC = gfxtest::pullBuffer(t, dev, emptyList, bufC);
+		c::Bool okW = gfxtest::pullBuffer(t, dev, bufW);
+		c::Bool okC = gfxtest::pullBuffer(t, dev, bufC);
 
 		if (okW && okC) {
 
@@ -677,7 +659,7 @@ extern "C" void Test_graphicsBindfulTableUpdate(oxc::c::Test *t, oxc::c::Graphic
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer srcA, srcB, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -756,12 +738,6 @@ extern "C" void Test_graphicsBindfulTableUpdate(oxc::c::Test *t, oxc::c::Graphic
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	//Both sources are declared up front: transitions are recorded against concrete resources, and the second
 	// submit replays the same list after the table points at the other one
 
@@ -789,7 +765,7 @@ extern "C" void Test_graphicsBindfulTableUpdate(oxc::c::Test *t, oxc::c::Graphic
 	// descriptor update below legal
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -806,7 +782,7 @@ extern "C" void Test_graphicsBindfulTableUpdate(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "updateSrc", table.setByName("input", srcBDesc, 0, true, e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -852,7 +828,7 @@ extern "C" void Test_graphicsBindfulHeapRecycle(oxc::c::Test *t, oxc::c::Graphic
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &tableRecycled } };
 
@@ -885,9 +861,6 @@ extern "C" void Test_graphicsBindfulHeapRecycle(oxc::c::Test *t, oxc::c::Graphic
 	));
 
 	Test_assert(t, "tableOverBudgetNull", !tableOverBudget);
-
-	//Freeing a table that never held a descriptor keeps the debug build's leaked descriptor warning quiet,
-	// which would otherwise fire for slots still set at free time
 
 	tableFirst.release();
 
@@ -924,12 +897,6 @@ extern "C" void Test_graphicsBindfulHeapRecycle(oxc::c::Test *t, oxc::c::Graphic
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transition = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
 	};
@@ -949,7 +916,7 @@ extern "C" void Test_graphicsBindfulHeapRecycle(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 
@@ -1014,7 +981,7 @@ extern "C" void Test_graphicsBindfulPushDescriptorBoundary(oxc::c::Test *t, oxc:
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceBuffer input, output;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	//The table holds no reference of its own, so its descriptor goes back before the buffer it names does.
 
@@ -1100,12 +1067,6 @@ extern "C" void Test_graphicsBindfulPushDescriptorBoundary(oxc::c::Test *t, oxc:
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
 	const c::Transition transitions[2] = {
 		{ .resource = input.handle(), .stage = c::EPipelineStage_Compute },
 		{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
@@ -1149,7 +1110,7 @@ extern "C" void Test_graphicsBindfulPushDescriptorBoundary(oxc::c::Test *t, oxc:
 	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (gfxtest::pullBuffer(t, dev, output)) {
 
 			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
 

@@ -367,7 +367,6 @@ clean:
 static U64 failedReadCalls;
 
 static Bool Test_failedCacheRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr) {
-
 	(void) stream; (void) offset; (void) length; (void) alloc; (void) e_rr;
 	++failedReadCalls;
 	Buffer_unsetAllBits(buf, NULL);

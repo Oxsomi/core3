@@ -39,6 +39,9 @@ BUFFER_OP_IMPL(I32x4)
 //I32x4_selectMask(mask, a, b) takes a where the mask is all ones and b where it is zero, and needs every lane to be one of
 // the two, since a backend may blend by the top bit of each byte only.
 //I32x4_fromF32x4Unsigned truncates a lane in (-1, 2^32) toward zero to its U32 bits; any other lane is unspecified.
+//The Const shifts take n as a constant, 1 to 3 lanes for I32x4_lshElementsConst and I32x4_rshElementsConst and 1 to 31 bits
+// for I32x4_lsh32Const and I32x4_rsh32Const, as the SIMD backends spell them as the instruction's immediate form.
+//I32x4_swapEndianness reverses all 16 bytes, I32x4_swapEndianness32 the 4 of each lane.
 
 #if _SIMD == SIMD_SSE
 	#define VEC4I_SSE_GUARD
@@ -173,7 +176,7 @@ static inline I32x4 I32x4_select(I32x4 cond, I32x4 a, I32x4 b) {
 static inline I32x4 I32x4_lsh128(I32x4 a, U8 bits) {
 
 	const I32x4 b = a;
-	a = I32x4_lshElements(a, 2);
+	a = I32x4_lshElementsConst(a, 2);
 
 	if (bits >= 64)
 		return I32x4_lsh64(a, bits - 64);
@@ -185,7 +188,7 @@ static inline I32x4 I32x4_lsh128(I32x4 a, U8 bits) {
 static inline I32x4 I32x4_rsh128(I32x4 a, U8 bits) {
 
 	const I32x4 b = a;
-	a = I32x4_rshElements(a, 2);
+	a = I32x4_rshElementsConst(a, 2);
 
 	if (bits >= 64)
 		return I32x4_rsh64(a, bits - 64);

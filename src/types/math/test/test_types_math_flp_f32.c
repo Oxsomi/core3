@@ -24,6 +24,15 @@
 #include "types/math/flp.h"
 #include "types/math/type_cast.h"
 
+//Where a plain multiply and add can fuse: the target has a fused multiply add, MSVC's from /arch:AVX2, and the build
+// optimizes as a Release build does, since gcc fuses only from -O2 and MSVC not at /Od.
+
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA) || defined(_M_ARM64) || (_COMPILER == COMPILER_MSVC && defined(__AVX2__))
+	#if defined(__OPTIMIZE__) || (_COMPILER == COMPILER_MSVC && !defined(_DEBUG))
+		#define TEST_FLP_CONTRACTS
+	#endif
+#endif
+
 void Test_flpF32(Test *test) {
 
 	Test_setModule(test, "F32_castF64");
@@ -62,4 +71,15 @@ void Test_flpF32(Test *test) {
 			Test_assert(test, "F32_castF64", got == expected);
 		}
 	}
+
+	//This target forces contraction on, so the math tests hold their tolerances against fused results: a fused
+	// a * b - c * d with all four 1 + 2^-12 keeps the 2^-24 that c * d rounds off.
+	//The volatile read keeps the constants from folding.
+
+	#ifdef TEST_FLP_CONTRACTS
+		Test_setModule(test, "F32 contraction");
+		volatile F32 opaque = 1 + 1.f / 4096;
+		const F32 a = opaque, b = opaque, c = opaque, d = opaque;
+		Test_assert(test, "contraction is forced on", a * b - c * d != 0);
+	#endif
 }

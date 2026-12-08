@@ -334,7 +334,7 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		c::Buffer data = c::Buffer_createNull();
 		gfx::RenderTexture target;
-		gfx::CommandList commandList, emptyList;
+		gfx::CommandList commandList;
 		gfx::Pipeline pipeline;
 		gfx::PipelineLayout layout;
 		gfxtest::OwnedSHFile file(dev.alloc());
@@ -383,9 +383,6 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		if (
 			created && shader && gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout) &&
 			c::Test_assert(t, "forbiddenList", dev.createCommandList(4 * c::KIBI, 32, 8, commandList, true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyBegin", emptyList.begin(true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyEnd", emptyList.end(e_rr)) &&
 			c::Test_assert(t, "forbiddenBegin", commandList.begin(true, e_rr))
 		) {
 
@@ -419,7 +416,7 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			if(c::Test_assert(t, "forbiddenEnd", commandList.end(e_rr)) && gfxtest::submitAndWait(t, dev, commandList))
 				for(Source &source : sources) {
 
-					if(!gfxtest::pullBuffer(t, dev, emptyList, source.output))
+					if(!gfxtest::pullBuffer(t, dev, source.output))
 						break;
 
 					const c::U64 offset = source.bytes / 4 * 4 - window;

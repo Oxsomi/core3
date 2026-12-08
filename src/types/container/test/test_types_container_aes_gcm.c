@@ -25,6 +25,8 @@
 #include "types/math/vec4i.h"
 #include "types/container/buffer_encrypt.h"
 #include "types/container/string.h"
+#include "types/base/platform_types.h"
+#include "types/base/thread.h"
 
 //Shared loop used for both AES256 and AES128 test vectors.
 //Each test vector is: encrypt -> verify ciphertext + tag -> decrypt -> verify plaintext.
@@ -257,14 +259,13 @@ static const U32 validationData[][4] = {
 	{ 0x50D2E9C7, 0xD4328699, 0x42623544, 0x8D0504EF }, { 0x8E3CAF4C, 0x48F2B9BE, 0xD70372D6, 0xEE7E438A }
 };
 
-static Bool aesCreateCtx(
+static Bool aesCreateKey(
 	Test *t, const C8 *label,
 	I64 blockSizeHint, U8 cryptoSt,
-	AESEncryptionKey key, AESEncryptionContext *ctx,
+	AESEncryptionKey key, AESKeyContext *keyCtx,
 	U8 *blockSizeMax, U8 *use256Or512
 ) {
-	if (!Buffer_aesExpertCreate(
-		I32x4_zero(),
+	if (!Buffer_aesExpertCreateKey(
 		EBufferEncryptionType_AES256GCM,
 		key,
 		blockSizeHint,
@@ -272,7 +273,7 @@ static Bool aesCreateCtx(
 		cryptoSt,
 		blockSizeMax,
 		use256Or512,
-		ctx,
+		keyCtx,
 		&t->err
 	)) {
 		Test_assert(t, label, false);
@@ -299,11 +300,12 @@ void Test_aesValidation(Test *t) {
 
 	for (U64 l = 0; l < sizeof(cryptoState) / sizeof(cryptoState[0]); ++l) {
 
+		AESKeyContext keyCtx = { 0 };
 		AESEncryptionContext ctx = { 0 };
 		U8 blockSizeMax = 0, use256Or512 = 0;
 
-		//Check whether this variant is supported
-		if (!aesCreateCtx(t, "aesCreateCtx test", -16, cryptoState[l], key, &ctx, &blockSizeMax, &use256Or512))
+		//Check whether this variant is supported; its key context then serves every message below
+		if (!aesCreateKey(t, "aesCreateKey test", -16, cryptoState[l], key, &keyCtx, &blockSizeMax, &use256Or512))
 			continue;
 
 		if (use256Or512 != cryptoState[l])   //Hardware doesn't support this
@@ -317,10 +319,8 @@ void Test_aesValidation(Test *t) {
 
 			//Encrypt
 
-			if (!aesCreateCtx(t, "Enc aesCreateCtx", -16, cryptoState[l], key, &ctx, &blockSizeMax, &use256Or512))
-				continue;
-
 			Buffer_unsetAllBits(unit, &t->err);
+			Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 			Buffer_aesExpertEncUpdate(&ctx, unit, 0, blockSizeMax, use256Or512);
 			Buffer_aesExpertFinalize(&ctx, 0, siz, I32x4_zero());
 
@@ -335,17 +335,13 @@ void Test_aesValidation(Test *t) {
 
 			//Check AAD
 
-			if (!aesCreateCtx(t, "AAD create", -16, cryptoState[l], key, &ctx, &blockSizeMax, &use256Or512))
-				continue;
-
+			Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 			Buffer_aesExpertUpdateAAD(&ctx, unit, blockSizeMax, use256Or512);
 			Test_assert(t, "AAD GMAC", Buffer_aesExpertFinalize(&ctx, 0, siz, tagExpect));
 
 			//Decrypt
 
-			if (!aesCreateCtx(t, "Dec create", -16, cryptoState[l], key, &ctx, &blockSizeMax, &use256Or512))
-				continue;
-
+			Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 			Buffer_aesExpertDecUpdate(&ctx, unit, 0, blockSizeMax, use256Or512);
 			Test_assert(t, "Dec GMAC", Buffer_aesExpertFinalize(&ctx, 0, siz, tagExpect));
 
@@ -397,15 +393,17 @@ static void Test_aesBatchTails(Test *t) {
 		const Buffer workPart = Buffer_createRef(work.ptrNonConst, len);
 		const Buffer canaryPart = Buffer_createRef(work.ptrNonConst + len, canary);
 
+		AESKeyContext keyCtx = { 0 };
 		AESEncryptionContext ctx = { 0 };
 		U8 blockSizeMax = 0, use256Or512 = 0;
 
 		//Reference: one block at a time on the 128-bit path
 
-		if (!aesCreateCtx(t, "reference create", -1, 0, key, &ctx, &blockSizeMax, &use256Or512))
+		if (!aesCreateKey(t, "reference create", -1, 0, key, &keyCtx, &blockSizeMax, &use256Or512))
 			continue;
 
 		Buffer_memcpy(expectedPart, plainPart);
+		Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 		Buffer_aesExpertEncUpdate(&ctx, expectedPart, 0, blockSizeMax, use256Or512);
 		Buffer_aesExpertFinalize(&ctx, 0, len, I32x4_zero());
 
@@ -414,7 +412,7 @@ static void Test_aesBatchTails(Test *t) {
 		for (U64 s = 0; s < sizeof(cryptoState) / sizeof(cryptoState[0]); ++s)
 			for (U64 b = 0; b < sizeof(batches) / sizeof(batches[0]); ++b) {
 
-				if (!aesCreateCtx(t, "batch create", batches[b], cryptoState[s], key, &ctx, &blockSizeMax, &use256Or512))
+				if (!aesCreateKey(t, "batch create", batches[b], cryptoState[s], key, &keyCtx, &blockSizeMax, &use256Or512))
 					continue;
 
 				if (use256Or512 != cryptoState[s])        //Hardware doesn't support this path
@@ -423,6 +421,7 @@ static void Test_aesBatchTails(Test *t) {
 				Buffer_memcpy(workPart, plainPart);
 				Buffer_unsetAllBits(canaryPart, NULL);
 
+				Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 				Buffer_aesExpertEncUpdate(&ctx, workPart, 0, blockSizeMax, use256Or512);
 				Buffer_aesExpertFinalize(&ctx, 0, len, I32x4_zero());
 
@@ -430,9 +429,7 @@ static void Test_aesBatchTails(Test *t) {
 				Test_assert(t, "batch tag matches one block", !I32x4_neq4(ctx.tag, expectedTag));
 				Test_assert(t, "encrypt leaves the bytes after the data", Buffer_isZero(canaryPart));
 
-				if (!aesCreateCtx(t, "batch decrypt", batches[b], cryptoState[s], key, &ctx, &blockSizeMax, &use256Or512))
-					continue;
-
+				Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 				Buffer_aesExpertDecUpdate(&ctx, workPart, 0, blockSizeMax, use256Or512);
 
 				Test_assert(t, "batch decrypt verifies", Buffer_aesExpertFinalize(&ctx, 0, len, expectedTag));
@@ -447,9 +444,9 @@ clean:
 	Buffer_free(&plain, t->alloc);
 }
 
-//The expert updates refuse what isn't GCM, after which the context only finalizes to a zero tag: more data after a
-// partial block, AAD after data, misaligned input and a counter that would wrap. Batch arguments beyond what create chose
-// are clamped to it instead.
+//The expert updates refuse what isn't GCM, after which the message only finalizes to a zero tag: more data after a
+// partial block, AAD after data, misaligned input and a counter that would wrap. Batch arguments beyond what the key's
+// creation chose are clamped to it instead.
 
 static Bool aesExpertPoisoned(Test *t, const C8 *label, AESEncryptionContext *ctx, U64 aadLen, U64 dataLen) {
 	const Bool finalized = Buffer_aesExpertFinalize(ctx, aadLen, dataLen, I32x4_zero());
@@ -470,111 +467,605 @@ static void Test_aesExpertMisuse(Test *t) {
 	for (U8 i = 0; i < sizeof(data); ++i)
 		data[i] = (U8) (i * 7 + 1);
 
+	AESKeyContext keyCtx = { 0 };
 	AESEncryptionContext ctx = { 0 };
 	U8 blockSizeMax = 0, use256Or512 = 0;
 
+	if (!aesCreateKey(t, "create", 0, U8_MAX, key, &keyCtx, &blockSizeMax, &use256Or512))
+		return;
+
 	//More data after a partial block
 
-	if (aesCreateCtx(t, "partial create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-		Test_assert(t, "partial block accepted", Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data, 20), 0, blockSizeMax, use256Or512
-		));
+	Test_assert(t, "partial block accepted", Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data, 20), 0, blockSizeMax, use256Or512
+	));
 
-		Test_assert(t, "data after a partial block refused", !Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data + 32, 32), 2, blockSizeMax, use256Or512
-		));
+	Test_assert(t, "data after a partial block refused", !Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data + 32, 32), 2, blockSizeMax, use256Or512
+	));
 
-		aesExpertPoisoned(t, "partial: finalize fails with a zero tag", &ctx, 0, 52);
-	}
+	aesExpertPoisoned(t, "partial: finalize fails with a zero tag", &ctx, 0, 52);
 
 	//AAD after data, and AAD after a partial AAD block
 
-	if (aesCreateCtx(t, "aad create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-		Test_assert(t, "aad accepted", Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(data, 32), blockSizeMax, use256Or512));
-		Test_assert(t, "data accepted", Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data + 32, 32), 0, blockSizeMax, use256Or512
-		));
+	Test_assert(t, "aad accepted", Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(data, 32), blockSizeMax, use256Or512));
+	Test_assert(t, "data accepted", Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data + 32, 32), 0, blockSizeMax, use256Or512
+	));
 
-		Test_assert(t, "aad after data refused", !Buffer_aesExpertUpdateAAD(
-			&ctx, Buffer_createRef(data + 64, 16), blockSizeMax, use256Or512
-		));
+	Test_assert(t, "aad after data refused", !Buffer_aesExpertUpdateAAD(
+		&ctx, Buffer_createRef(data + 64, 16), blockSizeMax, use256Or512
+	));
 
-		aesExpertPoisoned(t, "aad: finalize fails with a zero tag", &ctx, 48, 32);
-	}
+	aesExpertPoisoned(t, "aad: finalize fails with a zero tag", &ctx, 48, 32);
 
-	if (aesCreateCtx(t, "partial aad create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-		Test_assert(t, "partial aad accepted", Buffer_aesExpertUpdateAAD(
-			&ctx, Buffer_createRef(data, 20), blockSizeMax, use256Or512
-		));
+	Test_assert(t, "partial aad accepted", Buffer_aesExpertUpdateAAD(
+		&ctx, Buffer_createRef(data, 20), blockSizeMax, use256Or512
+	));
 
-		Test_assert(t, "aad after a partial aad block refused", !Buffer_aesExpertUpdateAAD(
-			&ctx, Buffer_createRef(data + 32, 16), blockSizeMax, use256Or512
-		));
+	Test_assert(t, "aad after a partial aad block refused", !Buffer_aesExpertUpdateAAD(
+		&ctx, Buffer_createRef(data + 32, 16), blockSizeMax, use256Or512
+	));
 
-		aesExpertPoisoned(t, "partial aad: finalize fails with a zero tag", &ctx, 36, 0);
-	}
+	aesExpertPoisoned(t, "partial aad: finalize fails with a zero tag", &ctx, 36, 0);
 
 	//Misaligned input
 
-	if (aesCreateCtx(t, "misaligned create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-		Test_assert(t, "misaligned data refused", !Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data + 1, 32), 0, blockSizeMax, use256Or512
-		));
+	Test_assert(t, "misaligned data refused", !Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data + 1, 32), 0, blockSizeMax, use256Or512
+	));
 
-		aesExpertPoisoned(t, "misaligned: finalize fails with a zero tag", &ctx, 0, 32);
-	}
+	aesExpertPoisoned(t, "misaligned: finalize fails with a zero tag", &ctx, 0, 32);
 
 	//The counter: 2^32 - 2 blocks is the limit, one more would wrap into the counter that masks the tag
 
-	if (aesCreateCtx(t, "counter limit create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512))
-		Test_assert(t, "last two blocks accepted", Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data, 32), U32_MAX - 3, blockSizeMax, use256Or512
-		));
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-	if (aesCreateCtx(t, "counter wrap create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+	Test_assert(t, "last two blocks accepted", Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data, 32), U32_MAX - 3, blockSizeMax, use256Or512
+	));
 
-		Test_assert(t, "a block past the limit refused", !Buffer_aesExpertEncUpdate(
-			&ctx, Buffer_createRef(data, 32), U32_MAX - 2, blockSizeMax, use256Or512
-		));
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-		aesExpertPoisoned(t, "counter: finalize fails with a zero tag", &ctx, 0, 32);
-	}
+	Test_assert(t, "a block past the limit refused", !Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(data, 32), U32_MAX - 2, blockSizeMax, use256Or512
+	));
 
-	//Batch arguments beyond create's choice are clamped: the one block context gives the one block result
+	aesExpertPoisoned(t, "counter: finalize fails with a zero tag", &ctx, 0, 32);
+
+	//Batch arguments beyond the key's choice are clamped: a one block key context gives the one block result
 
 	alignas(16) U8 reference[96], clamped[96];
 	Buffer_memcpy(Buffer_createRef(reference, sizeof(reference)), Buffer_createRefConst(data, sizeof(data)));
 	Buffer_memcpy(Buffer_createRef(clamped, sizeof(clamped)), Buffer_createRefConst(data, sizeof(data)));
 
-	if (aesCreateCtx(t, "reference create", -1, 0, key, &ctx, &blockSizeMax, &use256Or512)) {
+	if (aesCreateKey(t, "one block create", -1, 0, key, &keyCtx, &blockSizeMax, &use256Or512)) {
 
+		Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 		Buffer_aesExpertEncUpdate(&ctx, Buffer_createRef(reference, sizeof(reference)), 0, blockSizeMax, use256Or512);
 		Buffer_aesExpertFinalize(&ctx, 0, sizeof(reference), I32x4_zero());
 		const I32x4 referenceTag = ctx.tag;
 
-		if (aesCreateCtx(t, "clamped create", -1, 0, key, &ctx, &blockSizeMax, &use256Or512)) {
+		Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
-			Test_assert(t, "oversized batch accepted", Buffer_aesExpertEncUpdate(
-				&ctx, Buffer_createRef(clamped, sizeof(clamped)), 0, 16, 3
-			));
+		Test_assert(t, "oversized batch accepted", Buffer_aesExpertEncUpdate(
+			&ctx, Buffer_createRef(clamped, sizeof(clamped)), 0, 16, 3
+		));
 
-			Buffer_aesExpertFinalize(&ctx, 0, sizeof(clamped), I32x4_zero());
+		Buffer_aesExpertFinalize(&ctx, 0, sizeof(clamped), I32x4_zero());
 
-			Test_assert(t, "clamped to create's batch", !I32x4_neq4(ctx.tag, referenceTag) && Buffer_eq(
-				Buffer_createRefConst(clamped, sizeof(clamped)), Buffer_createRefConst(reference, sizeof(reference))
-			));
-		}
+		Test_assert(t, "clamped to the key's batch", I32x4_eq4(ctx.tag, referenceTag) && Buffer_eq(
+			Buffer_createRefConst(clamped, sizeof(clamped)), Buffer_createRefConst(reference, sizeof(reference))
+		));
 	}
 }
 
-//The known answer test Platform_create runs,
-// and what disabling AES does to creating a context and to the Auto functions.
-//Each refusal is one that only that entry point's own check can give.
-//The decrypt has a genuine tag and IV, so it would succeed past the check, and the encrypt would draw an IV.
+//On a key context batching as many blocks as the CPU can, an AAD update may allow fewer kernels than the key, and every
+// choice gives the same tag. The AAD's length runs every batch size and ends on a partial block.
+
+static void Test_aesNarrowedAAD(Test *t) {
+
+	Test_setModule(t, "aes256gcm narrowed AAD kernels");
+
+	AESEncryptionKey key = { 0 };
+
+	for (U8 i = 0; i < 8; ++i)
+		key.u32x8[i] = 0x2468ACE1u * (i + 5);
+
+	alignas(16) U8 aad[512 + 128 + 64 + 32 + 16 + 5];
+
+	for (U32 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 29 + 3);
+
+	AESKeyContext keyCtx = { 0 };
+	AESEncryptionContext ctx = { 0 };
+	U8 blockSizeMax = 0, use256Or512 = 0;
+	I32x4 tags[4];
+
+	if (!aesCreateKey(t, "create", -16, U8_MAX, key, &keyCtx, &blockSizeMax, &use256Or512))
+		return;
+
+	for (U8 kernels = 0; kernels < 4; ++kernels) {
+
+		Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
+
+		Test_assert(t, "aad accepted", Buffer_aesExpertUpdateAAD(
+			&ctx, Buffer_createRef(aad, sizeof(aad)), blockSizeMax, kernels
+		));
+
+		Buffer_aesExpertFinalize(&ctx, sizeof(aad), 0, I32x4_zero());
+		tags[kernels] = ctx.tag;
+	}
+
+	for (U8 kernels = 1; kernels < 4; ++kernels)
+		Test_assert(t, "every kernel choice hashes the same", I32x4_eq4(tags[kernels], tags[0]));
+}
+
+//One key context serves any number of messages, interleaved ones too, and each gives what a key context of its own
+// gives, while nothing writes the shared one. A finalized message refuses more, as does one whose key context was freed.
+
+static void Test_aesKeyReuse(Test *t) {
+
+	Test_setModule(t, "aes256gcm key context reuse");
+
+	AESEncryptionKey key = { 0 };
+
+	for (U8 i = 0; i < 8; ++i)
+		key.u32x8[i] = 0x13579BDFu * (i + 7);
+
+	//What follows the two blocks each first update takes: 16 blocks and part of one, 4 whole blocks, part of one
+
+	static const U32 lengths[3] = { 301, 96, 37 };
+
+	alignas(16) U8 aad[21];
+	alignas(16) U8 plain[3][304], expected[3][304], shared[3][304];
+
+	for (U32 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 11 + 9);
+
+	for (U32 m = 0; m < 3; ++m)
+		for (U32 i = 0; i < sizeof(plain[m]); ++i)
+			plain[m][i] = (U8) (i * 17 + m * 5 + 1);
+
+	const Buffer aadBuf = Buffer_createRef(aad, sizeof(aad));
+	I32x4 ivs[3], expectedTags[3];
+
+	AESKeyContext keyCtx = { 0 };
+	AESEncryptionContext msgs[3];
+	U8 blockSizeMax = 0, use256Or512 = 0;
+
+	//Each message under a key context of its own
+
+	for (U8 m = 0; m < 3; ++m) {
+
+		ivs[m] = I32x4_create4(0x1000 + m, 0x2000, 0x3000 * (m + 1), 0);
+		Buffer_memcpy(Buffer_createRef(expected[m], lengths[m]), Buffer_createRefConst(plain[m], lengths[m]));
+
+		if (!aesCreateKey(t, "own key create", -16, U8_MAX, key, &keyCtx, &blockSizeMax, &use256Or512))
+			return;
+
+		Buffer_aesExpertBegin(&keyCtx, ivs[m], &msgs[m]);
+		Buffer_aesExpertUpdateAAD(&msgs[m], aadBuf, blockSizeMax, use256Or512);
+		Buffer_aesExpertEncUpdate(&msgs[m], Buffer_createRef(expected[m], lengths[m]), 0, blockSizeMax, use256Or512);
+		Buffer_aesExpertFinalize(&msgs[m], sizeof(aad), lengths[m], I32x4_zero());
+
+		expectedTags[m] = msgs[m].tag;
+		Test_assert(t, "own key gives a tag", I32x4_any(expectedTags[m]));
+	}
+
+	//All three under one key context, interleaved: each one's AAD, then each one's first two blocks, then the rest
+
+	if (!aesCreateKey(t, "shared key create", -16, U8_MAX, key, &keyCtx, &blockSizeMax, &use256Or512))
+		return;
+
+	alignas(16) U8 snapshot[sizeof(AESKeyContext)];
+	Buffer_memcpy(Buffer_createRef(snapshot, sizeof(snapshot)), Buffer_createRefConst(&keyCtx, sizeof(keyCtx)));
+
+	for (U8 m = 0; m < 3; ++m) {
+		Buffer_memcpy(Buffer_createRef(shared[m], lengths[m]), Buffer_createRefConst(plain[m], lengths[m]));
+		Buffer_aesExpertBegin(&keyCtx, ivs[m], &msgs[m]);
+		Test_assert(t, "shared aad", Buffer_aesExpertUpdateAAD(&msgs[m], aadBuf, blockSizeMax, use256Or512));
+	}
+
+	for (U8 m = 0; m < 3; ++m)
+		Test_assert(t, "shared first blocks", Buffer_aesExpertEncUpdate(
+			&msgs[m], Buffer_createRef(shared[m], 32), 0, blockSizeMax, use256Or512
+		));
+
+	for (U8 m = 0; m < 3; ++m)
+		Test_assert(t, "shared rest", Buffer_aesExpertEncUpdate(
+			&msgs[m], Buffer_createRef(shared[m] + 32, lengths[m] - 32), 2, blockSizeMax, use256Or512
+		));
+
+	for (U8 m = 0; m < 3; ++m) {
+
+		Buffer_aesExpertFinalize(&msgs[m], sizeof(aad), lengths[m], I32x4_zero());
+
+		Test_assert(t, "shared tag matches its own key's", I32x4_eq4(msgs[m].tag, expectedTags[m]));
+		Test_assert(t, "shared ciphertext matches its own key's", Buffer_eq(
+			Buffer_createRefConst(shared[m], lengths[m]), Buffer_createRefConst(expected[m], lengths[m])
+		));
+	}
+
+	for (U8 m = 0; m < 3; ++m) {
+
+		Buffer_aesExpertBegin(&keyCtx, ivs[m], &msgs[m]);
+		Buffer_aesExpertUpdateAAD(&msgs[m], aadBuf, blockSizeMax, use256Or512);
+		Buffer_aesExpertDecUpdate(&msgs[m], Buffer_createRef(shared[m], lengths[m]), 0, blockSizeMax, use256Or512);
+
+		Test_assert(t, "shared decrypt verifies", Buffer_aesExpertFinalize(
+			&msgs[m], sizeof(aad), lengths[m], expectedTags[m]
+		));
+
+		Test_assert(t, "shared decrypt restores", Buffer_eq(
+			Buffer_createRefConst(shared[m], lengths[m]), Buffer_createRefConst(plain[m], lengths[m])
+		));
+	}
+
+	Test_assert(t, "messages leave the key context as it was", Buffer_eq(
+		Buffer_createRefConst(&keyCtx, sizeof(keyCtx)), Buffer_createRefConst(snapshot, sizeof(snapshot))
+	));
+
+	//A finalized message accepts nothing more; this one's data ended on a block, so only its Finalize can refuse more
+
+	Test_assert(t, "update after finalize refused", !Buffer_aesExpertEncUpdate(
+		&msgs[1], Buffer_createRef(shared[1], 16), 6, blockSizeMax, use256Or512
+	));
+
+	aesExpertPoisoned(t, "finalize after finalize fails with a zero tag", &msgs[1], 0, 16);
+
+	//Nor does a message whose key context was freed, and none begins on it
+
+	Buffer_aesExpertBegin(&keyCtx, ivs[1], &msgs[1]);
+	Buffer_aesExpertFreeKey(&keyCtx);
+
+	Test_assert(t, "update after free refused", !Buffer_aesExpertEncUpdate(
+		&msgs[1], Buffer_createRef(shared[1], 16), 0, blockSizeMax, use256Or512
+	));
+
+	aesExpertPoisoned(t, "freed: finalize fails with a zero tag", &msgs[1], 0, 16);
+
+	Test_assert(t, "begin on a freed key context refused", !Buffer_aesExpertBegin(&keyCtx, ivs[2], &msgs[2]));
+	aesExpertPoisoned(t, "freed begin: finalize fails with a zero tag", &msgs[2], 0, 0);
+
+	Test_assert(t, "begin without a key context refused", !Buffer_aesExpertBegin(NULL, ivs[2], &msgs[2]));
+	aesExpertPoisoned(t, "no key context: finalize fails with a zero tag", &msgs[2], 0, 0);
+}
+
+//What creating a key context and beginning a message refuse: a missing key context or message, a type or batch hint out of
+// range, and a message never begun. A failed create leaves the key context freed, so nothing begins on it.
+
+static void Test_aesKeyRefusals(Test *t) {
+
+	Test_setModule(t, "aes256gcm key context refusals");
+
+	alignas(16) U8 data[16] = { 0 };
+	AESKeyContext keyCtx = { 0 };
+	AESEncryptionContext msg = { 0 };
+	Error err = Error_none();
+
+	Test_assert(t, "update on a message never begun refused", !Buffer_aesExpertEncUpdate(
+		&msg, Buffer_createRef(data, sizeof(data)), 0, 16, U8_MAX
+	));
+
+	aesExpertPoisoned(t, "never begun: finalize fails with a zero tag", &msg, 0, sizeof(data));
+
+	Test_assert(t, "no key context refused", !Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX, NULL, NULL, NULL, &err
+	));
+
+	Test_assert(t, "no key context: null pointer", err.genericError == EGenericError_NullPointer && err.paramId == 7);
+
+	if (!aesCreateKey(t, "create", 0, U8_MAX, (AESEncryptionKey) { 0 }, &keyCtx, NULL, NULL))
+		return;
+
+	Test_assert(t, "begin without a message refused", !Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), NULL));
+
+	err = Error_none();
+
+	Test_assert(t, "type out of range refused", !Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_Count, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX, NULL, NULL, &keyCtx, &err
+	));
+
+	Test_assert(t, "type out of range: invalid enum", err.genericError == EGenericError_InvalidEnum && !err.paramId);
+	Test_assert(t, "a failed create leaves the key context freed", !Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &msg));
+
+	err = Error_none();
+
+	Test_assert(t, "batch hint out of range refused", !Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, -3, 0, U8_MAX, NULL, NULL, &keyCtx, &err
+	));
+
+	Test_assert(t, "batch hint out of range: invalid enum", err.genericError == EGenericError_InvalidEnum && err.paramId == 2);
+}
+
+static Bool aesKeyCtxRefused(Test *t, const C8 *label, const Error *err, U32 subId) {
+	return Test_assert(
+		t, label, err->genericError == EGenericError_InvalidParameter && err->paramId == 7 && err->errorSubId == subId
+	);
+}
+
+//The Advanced functions take a key context of either type in place of the key, and give what the key gives. One that
+// comes with a key or GenerateKey, is of another type or was freed is refused, as is one without an iv or tag, and each
+// before an iv is drawn.
+
+static void Test_aesAdvancedKeyContext(Test *t) {
+
+	Test_setModule(t, "aes advanced key context");
+
+	AESEncryptionKey key = { 0 };
+
+	for (U8 i = 0; i < 8; ++i)
+		key.u32x8[i] = 0x2B7E1516u * (i + 1);
+
+	alignas(16) U8 aad[19], plain[150], viaKey[150], viaCtx[150];
+
+	for (U32 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 3 + 1);
+
+	for (U32 i = 0; i < sizeof(plain); ++i)
+		plain[i] = (U8) (i * 23 + 7);
+
+	Buffer aadBuf = Buffer_createRef(aad, sizeof(aad));
+	Buffer keyTarget = Buffer_createRef(viaKey, sizeof(viaKey)), ctxTarget = Buffer_createRef(viaCtx, sizeof(viaCtx));
+	I32x4 iv = I32x4_create4(0x0BADF00D, 0x12345678, 0x0C0FFEE0, 0), keyTag = I32x4_zero(), ctxTag = I32x4_zero();
+
+	AESKeyContext keyCtx = { 0 };
+
+	BufferEncrypt withKey = (BufferEncrypt) {
+		.target = &keyTarget,
+		.additionalData = &aadBuf,
+		.flags = EBufferEncryptionFlags_StopCreateIv,
+		.nonConstEncrypt = { .key = key.u32x8, .tag = &keyTag, .iv = &iv }
+	};
+
+	BufferEncrypt withCtx = (BufferEncrypt) {
+		.target = &ctxTarget,
+		.additionalData = &aadBuf,
+		.flags = EBufferEncryptionFlags_StopCreateIv,
+		.nonConstEncrypt = { .tag = &ctxTag, .iv = &iv },
+		.keyCtx = &keyCtx
+	};
+
+	//Decrypting takes no flags at all
+	BufferEncrypt decryptCtx = withCtx;
+	decryptCtx.flags = EBufferEncryptionFlags_None;
+
+	for (U8 type = 0; type < EBufferEncryptionType_Count; ++type) {
+
+		Buffer_memcpy(keyTarget, Buffer_createRefConst(plain, sizeof(plain)));
+		Buffer_memcpy(ctxTarget, Buffer_createRefConst(plain, sizeof(plain)));
+
+		if (!Test_assert(t, "create", Buffer_aesExpertCreateKey(
+			(EBufferEncryptionType) type, key, 0, 0, U8_MAX, NULL, NULL, &keyCtx, &t->err
+		)))
+			return;
+
+		withKey.type = withCtx.type = decryptCtx.type = (EBufferEncryptionType) type;
+
+		Test_assert(t, "encrypt with the key", Buffer_encryptAdvanced(&withKey, &t->err));
+		Test_assert(t, "encrypt with the key context", Buffer_encryptAdvanced(&withCtx, &t->err));
+		Test_assert(t, "the key context gives the key's tag", I32x4_eq4(ctxTag, keyTag) && I32x4_any(keyTag));
+		Test_assert(t, "the key context gives the key's ciphertext", Buffer_eq(ctxTarget, keyTarget));
+
+		Test_assert(t, "decrypt with the key context", Buffer_decryptAdvanced(&decryptCtx, &t->err));
+		Test_assert(t, "decrypt restores", Buffer_eq(ctxTarget, Buffer_createRefConst(plain, sizeof(plain))));
+	}
+
+	//The refusals, on an AES256 key context; flags of None would draw an iv into drawn
+
+	if (!aesCreateKey(t, "create", 0, U8_MAX, key, &keyCtx, NULL, NULL))
+		return;
+
+	withCtx.type = decryptCtx.type = EBufferEncryptionType_AES256GCM;
+
+	I32x4 drawn = I32x4_zero();
+	BufferEncrypt refused = withCtx;
+	Error err = Error_none();
+
+	refused.nonConstEncrypt.iv = &drawn;
+	refused.nonConstEncrypt.key = key.u32x8;
+
+	Test_assert(t, "key context with a key refused", !Buffer_encryptAdvanced(&refused, &err));
+	aesKeyCtxRefused(t, "with a key: refused as the key context", &err, 0);
+
+	err = Error_none();
+	refused.nonConstEncrypt.key = NULL;
+	refused.flags = EBufferEncryptionFlags_GenerateKey;
+
+	Test_assert(t, "key context with GenerateKey refused", !Buffer_encryptAdvanced(&refused, &err));
+	aesKeyCtxRefused(t, "with GenerateKey: refused as the key context", &err, 1);
+
+	err = Error_none();
+	refused.flags = EBufferEncryptionFlags_None;
+	refused.type = EBufferEncryptionType_AES128GCM;
+
+	Test_assert(t, "key context of another type refused", !Buffer_encryptAdvanced(&refused, &err));
+	aesKeyCtxRefused(t, "another type: refused as the key context", &err, 2);
+
+	err = Error_none();
+	refused.type = EBufferEncryptionType_AES256GCM;
+	refused.nonConstEncrypt.iv = NULL;
+
+	Test_assert(t, "key context without an iv refused", !Buffer_encryptAdvanced(&refused, &err));
+	Test_assert(t, "without an iv: null pointer", err.genericError == EGenericError_NullPointer && err.paramId == 5);
+
+	err = Error_none();
+	refused.nonConstEncrypt.iv = &drawn;
+	refused.nonConstEncrypt.tag = NULL;
+
+	Test_assert(t, "key context without a tag refused", !Buffer_encryptAdvanced(&refused, &err));
+	Test_assert(t, "without a tag: null pointer", err.genericError == EGenericError_NullPointer && err.paramId == 6);
+
+	err = Error_none();
+	refused.nonConstEncrypt.tag = &ctxTag;
+	Buffer_aesExpertFreeKey(&keyCtx);
+
+	Test_assert(t, "freed key context refused", !Buffer_encryptAdvanced(&refused, &err));
+	aesKeyCtxRefused(t, "freed: refused as the key context", &err, 2);
+	Test_assert(t, "no refusal drew an iv", !I32x4_any(drawn));
+
+	err = Error_none();
+
+	Test_assert(t, "decrypt on a freed key context refused", !Buffer_decryptAdvanced(&decryptCtx, &err));
+	aesKeyCtxRefused(t, "freed decrypt: refused as the key context", &err, 2);
+	Test_assert(t, "refused decrypt leaves the data", Buffer_eq(ctxTarget, Buffer_createRefConst(plain, sizeof(plain))));
+}
+
+//A key context is only read once it is made, so messages on any number of threads can share one.
+//Every thread runs the same message under it over and over, which must give the ciphertext and tag the key gives alone and
+// decrypt back to the message, while all of them work at once.
+
+//Where threads can't spawn (web without pthreads) each job runs on the calling thread, which still checks every message
+
+#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+	#define AES_SHARED_INLINE
+	#define AES_SHARED_ROUNDS  1000
+	#define AES_SHARED_THREADS 2
+#else
+	#define AES_SHARED_ROUNDS  10000
+	#define AES_SHARED_THREADS 16
+#endif
+
+#define AES_SHARED_PLAIN   150
+#define AES_SHARED_AAD     19
+
+typedef struct AesSharedJob {
+	const AESKeyContext *keyCtx;
+	EBufferEncryptionType type;
+	const U8 *plain, *cipher, *aad;
+	const I32x4 *iv, *tag;
+	Bool ok;
+	Error err;
+} AesSharedJob;
+
+static void aesSharedThread(void *ptr) {
+
+	AesSharedJob *job = (AesSharedJob*) ptr;
+
+	alignas(16) U8 data[AES_SHARED_PLAIN];
+	I32x4 iv = *job->iv, tag = I32x4_zero();
+
+	Buffer target = Buffer_createRef(data, sizeof(data));
+	Buffer aad = Buffer_createRefConst(job->aad, AES_SHARED_AAD);
+
+	BufferEncrypt encrypt = (BufferEncrypt) {
+		.target = &target,
+		.additionalData = &aad,
+		.flags = EBufferEncryptionFlags_StopCreateIv,
+		.type = job->type,
+		.nonConstEncrypt = { .tag = &tag, .iv = &iv },
+		.keyCtx = job->keyCtx
+	};
+
+	BufferEncrypt decrypt = encrypt;
+	decrypt.flags = EBufferEncryptionFlags_None;
+
+	job->ok = true;
+
+	for (U32 round = 0; round < AES_SHARED_ROUNDS && job->ok; ++round) {
+
+		Buffer_memcpy(target, Buffer_createRefConst(job->plain, AES_SHARED_PLAIN));
+		iv = *job->iv;
+
+		job->ok =
+			Buffer_encryptAdvanced(&encrypt, &job->err) &&
+			Buffer_eq(target, Buffer_createRefConst(job->cipher, AES_SHARED_PLAIN)) && I32x4_eq4(tag, *job->tag) &&
+			Buffer_decryptAdvanced(&decrypt, &job->err) &&
+			Buffer_eq(target, Buffer_createRefConst(job->plain, AES_SHARED_PLAIN));
+	}
+}
+
+static void Test_aesSharedKeyContextThreads(Test *t) {
+
+	Test_setModule(t, "aes shared key context threads");
+
+	AESEncryptionKey key = { 0 };
+
+	for (U8 i = 0; i < 8; ++i)
+		key.u32x8[i] = 0x2B7E1516u * (i + 1);
+
+	alignas(16) U8 aad[AES_SHARED_AAD], plain[AES_SHARED_PLAIN], cipher[AES_SHARED_PLAIN];
+
+	for (U32 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 3 + 1);
+
+	for (U32 i = 0; i < sizeof(plain); ++i)
+		plain[i] = (U8) (i * 23 + 7);
+
+	//More threads than most machines have cores, so they preempt each other mid message
+
+	const U64 count = AES_SHARED_THREADS;
+
+	AesSharedJob jobs[AES_SHARED_THREADS];
+	Thread *threads[AES_SHARED_THREADS] = { 0 };
+
+	for (U8 type = 0; type < EBufferEncryptionType_Count; ++type) {
+
+		AESKeyContext keyCtx = { 0 };
+		I32x4 iv = I32x4_create4(0x0BADF00D, 0x12345678, 0x0C0FFEE0, 0), tag = I32x4_zero();
+		Buffer target = Buffer_createRef(cipher, sizeof(cipher)), aadBuf = Buffer_createRef(aad, sizeof(aad));
+
+		Buffer_memcpy(target, Buffer_createRefConst(plain, sizeof(plain)));
+
+		BufferEncrypt withKey = (BufferEncrypt) {
+			.target = &target,
+			.additionalData = &aadBuf,
+			.flags = EBufferEncryptionFlags_StopCreateIv,
+			.type = (EBufferEncryptionType) type,
+			.nonConstEncrypt = { .key = key.u32x8, .tag = &tag, .iv = &iv }
+		};
+
+		if (
+			!Test_assert(t, "encrypt with the key", Buffer_encryptAdvanced(&withKey, &t->err)) ||
+			!Test_assert(t, "create", Buffer_aesExpertCreateKey(
+				(EBufferEncryptionType) type, key, 0, 0, U8_MAX, NULL, NULL, &keyCtx, &t->err
+			))
+		)
+			return;
+
+		U64 started = 0;
+
+		for (; started < count; ++started) {
+
+			jobs[started] = (AesSharedJob) {
+				.keyCtx = &keyCtx, .type = (EBufferEncryptionType) type, .plain = plain, .cipher = cipher, .aad = aad,
+				.iv = &iv, .tag = &tag
+			};
+
+			#ifdef AES_SHARED_INLINE
+				aesSharedThread(&jobs[started]);
+			#else
+				if(!Thread_create(t->alloc, aesSharedThread, &jobs[started], &threads[started], &t->err))
+					break;
+			#endif
+		}
+
+		Test_assert(t, "every thread starts", started == count);
+
+		for (U64 i = 0; i < started; ++i) {
+			#ifndef AES_SHARED_INLINE
+				Thread_waitAndCleanup(t->alloc, &threads[i], NULL);
+			#endif
+
+			Test_assert(t, "a thread gets the key's message under the shared key context", jobs[i].ok);
+		}
+
+		Buffer_aesExpertFreeKey(&keyCtx);
+	}
+}
+
+//The known answer test Buffer_aesEnabled runs, and what disabling AES does to making a key context, to one made before and
+// to the Auto functions.
+//Each refusal is one that only that entry point's own check can give: the decrypt has a genuine tag and IV.
 
 static void Test_aesSelfTestGate(Test *t) {
 
@@ -587,12 +1078,14 @@ static void Test_aesSelfTestGate(Test *t) {
 
 	alignas(16) U8 data[32] = { 0 };
 	alignas(16) U8 sealed[32] = { 0 };
+	alignas(16) U8 again[32] = { 0 };
 	static const U8 zero[32] = { 0 };
 
 	U32 key[8] = { 0 };
 	I32x4 tag = I32x4_zero(), iv = I32x4_zero();
 	Buffer target = Buffer_createRef(data, sizeof(data));
 
+	AESKeyContext keyCtx = (AESKeyContext) { 0 };
 	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
 	U8 blockSizeMax = 0, use256Or512 = 0;
 	Error err = Error_none();
@@ -600,11 +1093,31 @@ static void Test_aesSelfTestGate(Test *t) {
 	Test_assert(t, "encrypt while enabled", Buffer_encryptAuto(&target, NULL, false, key, &tag, &iv, &t->err));
 	Buffer_memcpy(Buffer_createRef(sealed, sizeof(sealed)), target);
 
+	Test_assert(t, "key context while enabled", Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
+		&blockSizeMax, &use256Or512, &keyCtx, &t->err
+	));
+
 	Buffer_aesSetEnabled(false);
 
 	Test_assert(t, "decrypt refused", !Buffer_decryptAuto(&target, NULL, key, tag, iv, &err));
 	Test_assert(t, "decrypt refused as unsupported", err.genericError == EGenericError_UnsupportedOperation);
 	Test_assert(t, "decrypt left the ciphertext", Buffer_eq(target, Buffer_createRefConst(sealed, sizeof(sealed))));
+
+	//The state is checked where a key context is made, so one made before still encrypts
+
+	Buffer_aesExpertBegin(&keyCtx, iv, &ctx);
+
+	Test_assert(t, "earlier key context updates", Buffer_aesExpertEncUpdate(
+		&ctx, Buffer_createRef(again, sizeof(again)), 0, blockSizeMax, use256Or512
+	));
+
+	Buffer_aesExpertFinalize(&ctx, 0, sizeof(again), I32x4_zero());
+	Buffer_aesExpertFreeKey(&keyCtx);
+
+	Test_assert(t, "earlier key context gives the same message", I32x4_eq4(ctx.tag, tag) && Buffer_eq(
+		Buffer_createRefConst(again, sizeof(again)), Buffer_createRefConst(sealed, sizeof(sealed))
+	));
 
 	Buffer_unsetAllBits(target, NULL);
 	tag = I32x4_zero();
@@ -618,14 +1131,14 @@ static void Test_aesSelfTestGate(Test *t) {
 
 	err = Error_none();
 
-	Test_assert(t, "expert refused", !Buffer_aesExpertCreate(
-		iv, EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
-		&blockSizeMax, &use256Or512, &ctx, &err
+	Test_assert(t, "expert refused", !Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, (AESEncryptionKey) { 0 }, 0, 0, U8_MAX,
+		&blockSizeMax, &use256Or512, &keyCtx, &err
 	));
 
 	Test_assert(t, "expert refused as unsupported", err.genericError == EGenericError_UnsupportedOperation);
 
-	//The test measures the kernels whatever the flag says, so a later Platform_create can enable AES again
+	//The test measures the kernels whatever the state says, since Buffer_aesEnabled runs it to decide the state
 
 	Test_assert(t, "known answer test passes while disabled", Buffer_aesSelfTest());
 	Test_assert(t, "known answer test leaves the flag", !Buffer_aesEnabled());
@@ -928,6 +1441,11 @@ void Test_aes256gcm(Test *t) {
 	Test_aesValidation(t);
 	Test_aesBatchTails(t);
 	Test_aesExpertMisuse(t);
+	Test_aesNarrowedAAD(t);
+	Test_aesKeyReuse(t);
+	Test_aesKeyRefusals(t);
+	Test_aesAdvancedKeyContext(t);
+	Test_aesSharedKeyContextThreads(t);
 	Test_aesSelfTestGate(t);
 }
 

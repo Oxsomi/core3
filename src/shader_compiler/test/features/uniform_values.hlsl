@@ -20,7 +20,7 @@
 
 //Uniforms of every scalar width and sign, at values one byte or sixteen bits can't hold, each stored back as a word: the
 //specialized binary has to hold every value as a constant, on SPIR-V with and without 16 bit types and on DXIL.
-//Driven by test_shader_compiler_features.c.
+//Driven by the uniform feature tests.
 
 RWByteAddressBuffer o : register(u0);
 

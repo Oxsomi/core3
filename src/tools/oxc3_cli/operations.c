@@ -24,11 +24,33 @@
 #include "types/base/error.h"
 #include "types/container/buffer.h"
 #include "types/container/string.h"
+#include "platforms/platform.h"
 #include "platforms/logx.h"
+
+Bool CLI_buildText(const Allocator *alloc, CharString *text, Error *e_rr) {
+	static const C8 *archs[] = { "none", "x86_64", "arm64", "wasm64" };
+	static const C8 *simds[] = { "scalar", "SSE", "NEON", "wasm SIMD" };
+	return CharString_appendFormat(alloc, text, e_rr, "%s, %s, %s", OXC3_CLI_BUILD, archs[_ARCH], simds[_SIMD]);
+}
 
 Bool CLI_info(const ParsedArgs *args) {
 
 	if(!args) return false;
+
+	if(args->operation == EOperation_InfoVersion) {
+
+		CharString build = CharString_createNull();
+		const Bool built = CLI_buildText(Platform_instance->alloc, &build, NULL);
+
+		if(built)
+			Log_debugLnx(
+				"OxC3 %"PRIu32".%"PRIu32".%"PRIu32" (%.*s)",
+				(U32) OXC3_MAJOR, (U32) OXC3_MINOR, (U32) OXC3_PATCH, (int) CharString_length(build), build.ptr
+			);
+
+		CharString_free(&build, Platform_instance->alloc);
+		return built;
+	}
 
 	Log_debugLnx(
 
@@ -90,7 +112,11 @@ const C8 *EOperationHasParameter_names[] = {
 	"-pso-set",
 	"-pso-input",
 	"-tonemap",
-	"-exposure"
+	"-exposure",
+	"-runs",
+	"-tolerance",
+	"-note",
+	"-records"
 };
 
 static_assert(
@@ -127,7 +153,11 @@ const C8 *EOperationHasParameter_descriptions[] = {
 	),
 	"Replay a stored oiSP (from -pso-output) over the derived pipeline, so a run can be repeated or edited.",
 	"Display transform from HDR to 8 bit: none, reinhard, aces, agx or neutral (the default, PBR Neutral).",
-	"Exposure in stops before the display transform (e.g. -1.5); automatic when absent, mid grey at the log average."
+	"Exposure in stops before the display transform (e.g. -1.5); automatic when absent, mid grey at the log average.",
+	"The runs of profile all each row's median is taken over (5).",
+	"How much worse a row may get than the record, as a fraction (0.05).",
+	"Why rows moved, kept in the record, for a change that slows one on purpose.",
+	"The folder of the records (perf/records)."
 };
 
 static_assert(
@@ -944,12 +974,24 @@ void Operations_init() {
 		.isFormatLess = true
 	};
 
+	Operation_values[EOperation_InfoVersion] = (Operation) {
+
+		.category = EOperationCategory_Info,
+
+		.name = "version",
+		.desc = "Shows the version and the build it came from: configuration, compiler, architecture and SIMD path.",
+
+		.func = &CLI_info,
+
+		.isFormatLess = true
+	};
+
 	Operation_values[EOperation_DevicesCPU] = (Operation) {
 
 		.category = EOperationCategory_Devices,
 
 		.name = "cpu",
-		.desc = "Shows this machine's CPU: logical cores, physical memory and hardware capability flags.",
+		.desc = "Shows this machine's CPU: logical cores, physical memory, how it is powered and hardware capability flags.",
 
 		.func = &CLI_cpuDevices,
 
@@ -1144,7 +1186,7 @@ void Operations_init() {
 		.isFormatLess = true
 	};
 
-	//GPU throughput: the kernels are compiled for whichever API runs them, so these need the shader compiler too
+	//The kernels are compiled for whichever API runs them, so these need the shader compiler too
 
 	#if defined(CLI_GRAPHICS) && defined(CLI_SHADER_COMPILER)
 
@@ -1309,7 +1351,7 @@ void Operations_init() {
 			.category = EOperationCategory_Profile,
 
 			.name = "gpu_pipeline",
-			.desc = "Profiles compiling a compute shader and creating its pipeline, unique every time so no cache helps.",
+			.desc = "Profiles compiling a compute shader, creating its pipeline and its lighting pass, unique every time.",
 
 			.func = &CLI_profileGpuPipeline,
 
@@ -1400,6 +1442,48 @@ void Operations_init() {
 			.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
 		#endif
 
+		.isFormatLess = true
+	};
+
+	Operation_values[EOperation_ProfileRecord] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "record",
+		.desc = "Runs all several times and writes each row's median as this machine's record, listing what moved.",
+
+		.func = &CLI_profileRecord,
+
+		.optionalParameters =
+			EOperationHasParameter_Runs | EOperationHasParameter_Tolerance | EOperationHasParameter_Note |
+			EOperationHasParameter_Records,
+
+		.isFormatLess = true
+	};
+
+	Operation_values[EOperation_ProfileOpenSSL] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "openssl",
+		.desc = "Runs the hashes and AES-GCM profiles, then openssl speed for the same algorithms, with the same -threads.",
+
+		.func = &CLI_profileOpenSSL,
+
+		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		.isFormatLess = true
+	};
+
+	Operation_values[EOperation_ProfileCheck] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "check",
+		.desc = "Runs all like record does and fails when a row is worse than this machine's record allows.",
+
+		.func = &CLI_profileCheck,
+
+		.optionalParameters = EOperationHasParameter_Runs | EOperationHasParameter_Tolerance | EOperationHasParameter_Records,
 		.isFormatLess = true
 	};
 

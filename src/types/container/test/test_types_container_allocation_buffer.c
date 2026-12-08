@@ -926,7 +926,6 @@ static void Test_allocationBufferFuzzMixedSeed(Test *t, U32 seed, U64 granularit
 }
 
 void Test_allocationBufferFuzzMixed(Test *t) {
-
 	for (U32 i = 0; i < 4; ++i) {
 		Test_allocationBufferFuzzMixedSeed(t, Random_seed(i, 0), 65536);
 		Test_allocationBufferFuzzMixedSeed(t, Random_seed(i, 1), 0);

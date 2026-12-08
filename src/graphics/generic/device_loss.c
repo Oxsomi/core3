@@ -824,8 +824,9 @@ void GraphicsDevice_startBreadcrumbs(GraphicsDevice *device) {
 
 	Bool entered = false;
 
-	for(U64 i = 0; i < scopes.length && !entered && !failed; ++i)
-		entered = slots[i] == 1;
+	if(!failed)
+		for(U64 i = 0; i < scopes.length && !entered; ++i)
+			entered = slots[i] == 1;
 
 	if(entered && !device->breadcrumbUnfinishedScopes.length) {
 

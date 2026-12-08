@@ -33,6 +33,8 @@
 #include "graphics/graphics.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/guard_alloc.h"
+	#include "graphics/generic/device_internal.h"
 	#include "test_graphics_shared.h"
 }}
 
@@ -44,7 +46,6 @@ namespace {
 	oxc::c::DescriptorBinding Test_makeBinding(
 		oxc::c::EGfxRegisterType registerType, oxc::c::U32 count, oxc::c::U32 space, oxc::c::U32 binding
 	) noexcept {
-
 		oxc::c::DescriptorBinding out{};
 		out.registerType = registerType;
 		out.count = count;
@@ -255,6 +256,22 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		Test_assert(t, "noBindlessMap", !layoutPtr->bindingToBindlessType.length);
 	}
 
+	//Only the guard allocator makes a write to the finished layout fault, without it the write has to land.
+
+	{
+		const c::Bool guarded = c::GuardAlloc_enabled();
+
+		Test_assert(t, "layoutBindingsRead", !c::Test_readFaults(layoutPtr->info.bindings.ptr));
+		Test_assert(t, "layoutBindingsWrite", c::Test_writeFaults(layoutPtr->info.bindings.ptrNonConst) == guarded);
+
+		if (hasBindless) {
+			Test_assert(t, "bindlessTypeRead", !c::Test_readFaults(layoutPtr->bindlessTypeToBinding.ptr));
+			Test_assert(t, "bindlessTypeWrite", c::Test_writeFaults(layoutPtr->bindlessTypeToBinding.ptrNonConst) == guarded);
+			Test_assert(t, "bindlessMapRead", !c::Test_readFaults(layoutPtr->bindingToBindlessType.ptr));
+			Test_assert(t, "bindlessMapWrite", c::Test_writeFaults(layoutPtr->bindingToBindlessType.ptrNonConst) == guarded);
+		}
+	}
+
 	//Table create + validation.
 
 	Test_setModule(t, "DescriptorTable");
@@ -366,6 +383,59 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "unsetAllocByName", table.unsetByName("testBuffers", arrayId, 1, e_rr));
 	Test_assert(t, "allocByNameNonArray", !table.allocByName("testBuffer", arrayId, desc));
 	Test_assert(t, "allocByNameMissing", !table.allocByName("notARegister", arrayId, desc));
+
+	//bufferViewAlignment is at most 256, so this buffer holds a view at any device's alignment.
+
+	{
+		const c::U32 alignment = dev.info().capabilities.bufferViewAlignment;
+
+		DeviceBuffer viewBuffer;
+		c::Error refused = c::Error_none();
+
+		if (Test_assert(t, "viewBufferCreate", dev.createBuffer(
+			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "Test descriptor view buffer", 512, viewBuffer,
+			nullptr, e_rr
+		))) {
+
+			const c::Descriptor misaligned = c::Descriptor_buffer(viewBuffer.handle(), alignment / 2, 0, nullptr, 0);
+			const c::Descriptor aligned = c::Descriptor_buffer(viewBuffer.handle(), alignment, 0, nullptr, 0);
+
+			Test_assert(
+				t, "viewMisalignedRefused",
+				!table.set(2, 0, misaligned, false, &refused) &&
+				refused.genericError == c::EGenericError_InvalidParameter && refused.paramId == 3
+			);
+
+			Test_assert(t, "viewAligned", table.set(2, 0, aligned, false, e_rr));
+			Test_assert(t, "viewAlignedUnset", table.unset(2, 0, 1, e_rr));
+		}
+
+		//A power of two alignment is never a multiple of 12, so a structured view needs its stride checked as well.
+
+		refused = c::Error_none();
+
+		Test_assert(t, "startStructured", c::Descriptor_validateBufferStart(
+			dev.handle(), c::EGfxRegisterType_StructuredBuffer, 12, 12 * alignment, e_rr
+		));
+
+		Test_assert(
+			t, "startStructuredStride",
+			!c::Descriptor_validateBufferStart(dev.handle(), c::EGfxRegisterType_StructuredBuffer, 12, alignment, &refused) &&
+			refused.genericError == c::EGenericError_InvalidParameter && refused.paramId == 3
+		);
+
+		refused = c::Error_none();
+
+		Test_assert(
+			t, "startConstantBuffer",
+			!c::Descriptor_validateBufferStart(dev.handle(), c::EGfxRegisterType_ConstantBuffer, 0, 128, &refused) &&
+			refused.genericError == c::EGenericError_InvalidParameter && refused.paramId == 3
+		);
+
+		Test_assert(t, "startConstantBufferAligned", c::Descriptor_validateBufferStart(
+			dev.handle(), c::EGfxRegisterType_ConstantBuffer, 0, 256, e_rr
+		));
+	}
 
 	if (hasBindless) {
 

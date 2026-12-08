@@ -22,6 +22,7 @@
 
 #include "test_types_math_shared.h"
 #include "types/math/quat.h"
+#include "types/math/rand.h"
 
 void Test_quatBasic(Test *test) {
 
@@ -35,10 +36,51 @@ void Test_quatBasic(Test *test) {
 	Test_assert(test, "QuatF32_w", QuatF32_w(q) == 4);
 	Test_assert(test, "QuatF32_neq", !QuatF32_neq(q, QuatF32_create(1, 2, 3, 4)));
 
+	Bool getMatches = true;
+
+	for(U8 i = 0; i < 4; ++i)
+		if(QuatF32_get(q, i) != (F32) (i + 1))
+			getMatches = false;
+
+	Test_assert(test, "QuatF32_get", getMatches);
+
+	QuatF32 setX = QuatF32_identity(), setY = setX, setZ = setX, setW = setX, setLane = setX;
+
+	QuatF32_setX(&setX, 5);
+	QuatF32_setY(&setY, 5);
+	QuatF32_setZ(&setZ, 5);
+	QuatF32_setW(&setW, 5);
+	QuatF32_set(&setLane, 2, 5);
+
+	Test_assert(test, "QuatF32_setX", F32x4_eqExact4(setX, QuatF32_create(5, 0, 0, 1)));
+	Test_assert(test, "QuatF32_setY", F32x4_eqExact4(setY, QuatF32_create(0, 5, 0, 1)));
+	Test_assert(test, "QuatF32_setZ", F32x4_eqExact4(setZ, QuatF32_create(0, 0, 5, 1)));
+	Test_assert(test, "QuatF32_setW", F32x4_eqExact4(setW, QuatF32_create(0, 0, 0, 5)));
+	Test_assert(test, "QuatF32_set", F32x4_eqExact4(setLane, QuatF32_create(0, 0, 5, 1)));
+
+	Test_assert(test, "QuatF32_conj", F32x4_eqExact4(QuatF32_conj(q), QuatF32_create(-1, -2, -3, 4)));
+
+	//lerp is component-wise and does not keep the length; slerp does.
+
+	Test_assert(test, "QuatF32_lerp", F32x4_eqExact4(
+		QuatF32_lerp(QuatF32_identity(), QuatF32_create(2, 4, 6, 1), 0.25f), QuatF32_create(0.5f, 1, 1.5f, 1)
+	));
+
 	const F32 invLen = 1 / F32_sqrt(F32_pow2(1) + F32_pow2(2) + F32_pow2(3) + F32_pow2(4));
 	const QuatF32 norm = QuatF32_create(1 * invLen, 2 * invLen, 3 * invLen, 4 * invLen);
 
 	Test_assert(test, "QuatF32_normalize", !QuatF32_neq(QuatF32_normalize(q), norm));
+
+	//A drift of 1e-3 per lane separates the loose quaternion tolerance of eq from the vector default of eqPrecise.
+
+	const QuatF32 drifted = F32x4_add(norm, F32x4_xxxx4(1e-3f));
+
+	Test_assert(test, "QuatF32_eq tolerates drift", QuatF32_eq(norm, drifted));
+	Test_assert(test, "QuatF32_eq rejects another rotation", !QuatF32_eq(norm, QuatF32_identity()));
+	Test_assert(test, "QuatF32_eqPrecise rejects drift", !QuatF32_eqPrecise(norm, drifted));
+	Test_assert(test, "QuatF32_eqPrecise accepts equal", QuatF32_eqPrecise(norm, norm));
+	Test_assert(test, "QuatF32_neqPrecise reports drift", QuatF32_neqPrecise(norm, drifted));
+	Test_assert(test, "QuatF32_neqPrecise accepts equal", !QuatF32_neqPrecise(norm, norm));
 
 	//The inverse holds for ANY quaternion, so q times its inverse is the identity whatever the length.
 	//A quaternion of length 2 is what separates that from the conjugate, which only agrees on a unit one.
@@ -185,6 +227,27 @@ void Test_quatFromEuler(Test *test) {
 		Test_assert(test, "QuatF32_fromEuler",
 			!QuatF32_neq(QuatF32_fromEuler(eulerAngles[i]), expected[i])
 		);
+
+	//Half of a multiple of 180 degrees is a whole number of quarter turns, so one component is exactly +-1
+
+	Bool exact = true;
+
+	for (I32 x = -3; x <= 3; ++x)
+		for (I32 y = -3; y <= 3; ++y)
+			for (I32 z = -3; z <= 3; ++z) {
+
+				const QuatF32 q = QuatF32_fromEuler(F32x4_create3((F32) x * 180, (F32) y * 180, (F32) z * 180));
+				U8 units = 0, zeros = 0;
+
+				for (U8 i = 0; i < 4; ++i) {
+					units += F32_abs(F32x4_get(q, i)) == 1;
+					zeros += F32x4_get(q, i) == 0;
+				}
+
+				exact &= units == 1 && zeros == 3;
+			}
+
+	Test_assert(test, "multiples of 180 degrees are exact", exact);
 }
 
 void Test_quatToEuler(Test *test) {
@@ -303,6 +366,55 @@ void Test_quatApplyToNormal(Test *test) {
 		Test_assert(test, "QuatF32_applyToNormal",
 			!F32x4_neqApprox4(QuatF32_applyToNormal(rots[i], normals[i]), expected[i])
 		);
+
+	//Against p + 2w(p x v) + 2((p x v) x v) in double precision, for unit and non unit q; the w of p passes through.
+	{
+		U32 state = 12345;
+		U8 wrong = 0, wrongW = 0, wrongIndependent = 0;
+
+		for(U8 i = 0; i < 64; ++i) {
+
+			F32 r[8];
+
+			for(U8 j = 0; j < 8; ++j) {
+				r[j] = Random_nextSignedFloat(&state);
+			}
+
+			const QuatF32 q = i & 1 ? QuatF32_normalize(F32x4_load4(r)) : F32x4_mul(F32x4_load4(r), F32x4_xxxx4(1.5f));
+			const F32x4 p = F32x4_create4(r[4], r[5], r[6], 7);
+
+			const F64 px = r[4], py = r[5], pz = r[6];
+			const F64 vx = F32x4_x(q), vy = F32x4_y(q), vz = F32x4_z(q), w = F32x4_w(q);
+
+			const F64 cx = py * vz - pz * vy, cy = pz * vx - px * vz, cz = px * vy - py * vx;
+			const F64 ref[3] = {
+				px + 2 * w * cx + 2 * (cy * vz - cz * vy),
+				py + 2 * w * cy + 2 * (cz * vx - cx * vz),
+				pz + 2 * w * cz + 2 * (cx * vy - cy * vx)
+			};
+
+			const F32x4 got = QuatF32_applyToNormal(q, p);
+			const F32x4 gotW0 = QuatF32_applyToNormal(q, F32x4_setWCopy(p, 0));
+
+			for(U8 j = 0; j < 3; ++j) {
+
+				const F64 diff = (F64) F32x4_get(got, j) - ref[j];
+
+				if((diff < 0 ? -diff : diff) > 1e-5 * (1 + (ref[j] < 0 ? -ref[j] : ref[j])))
+					++wrong;
+
+				if(F32x4_get(got, j) != F32x4_get(gotW0, j))
+					++wrongIndependent;
+			}
+
+			if(F32x4_w(got) != 7 || F32x4_w(gotW0) != 0)
+				++wrongW;
+		}
+
+		Test_assert(test, "QuatF32_applyToNormal matches the double precision expansion", wrong == 0);
+		Test_assert(test, "QuatF32_applyToNormal keeps the w of p", wrongW == 0);
+		Test_assert(test, "QuatF32_applyToNormal xyz do not depend on the w of p", wrongIndependent == 0);
+	}
 }
 
 void Test_quatSlerp(Test *test) {
@@ -348,6 +460,26 @@ void Test_quatSlerp(Test *test) {
 
 		Test_assert(test, "SLERP preserves angular speed", F32x4_eqApproxAdv4(actual, expected, 1e-5f, 1e-5f));
 	}
+
+	//q and -q are the same rotation, so slerp has to take the shorter arc whichever sign b comes in with.
+
+	const F32x4 zAxis = F32x4_create3(0, 0, 1);
+	const QuatF32 turned = QuatF32_angleAxis(zAxis, 1);
+
+	Test_assert(test, "QuatF32_slerp takes the shorter arc", F32x4_eqApproxAdv4(
+		QuatF32_slerp(QuatF32_identity(), F32x4_negate(turned), 0.3f), QuatF32_angleAxis(zAxis, 0.3f), 1e-5f, 1e-5f
+	));
+
+	//Rotations this close take the normalized lerp instead of dividing by a vanishing sine, and still land on the arc.
+
+	Test_assert(test, "QuatF32_slerp of close rotations", F32x4_eqApproxAdv4(
+		QuatF32_slerp(QuatF32_angleAxis(zAxis, 0.01f), QuatF32_angleAxis(zAxis, 0.03f), 0.5f),
+		QuatF32_angleAxis(zAxis, 0.02f), 2e-6f, 1e-7f
+	));
+
+	Test_assert(test, "QuatF32_slerp of equal rotations", F32x4_eqExact4(
+		QuatF32_slerp(QuatF32_create(0, 0, 0, 2), QuatF32_create(0, 0, 0, 2), 0.7f), QuatF32_identity()
+	));
 }
 
 void Test_quatTargetDirection(Test *test) {
@@ -407,6 +539,12 @@ void Test_quatTargetDirection(Test *test) {
 			QuatF32_forward(rotation), vertical, 1e-5f, 1e-5f
 		));
 	}
+
+	const F32x4 origin = F32x4_create3(1, 2, 3);
+
+	Test_assert(test, "QuatF32_targetDirection without a direction", F32x4_eqExact4(
+		QuatF32_targetDirection(origin, origin, F32x4_create3(0, 1, 0)), QuatF32_identity()
+	));
 }
 
 static void Test_quatOrientation(Test *test) {

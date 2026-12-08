@@ -48,6 +48,7 @@
 //Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
 // and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
 namespace oxc { namespace c {
+	#include "types/base/guard_alloc.h"
 	#include "types/test/test.h"
 }}
 
@@ -175,6 +176,24 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: operator==", rep == rep2);
 		rep2[0] = 8;
 		Test_assert(t, "List: operator!=", rep != rep2);
+	}
+
+	//Protect: a read never faults, and a write only does when the guard allocator is on
+
+	{
+		const c::Bool guarded = c::GuardAlloc_enabled();
+
+		List<c::ListU32> list(alloc);
+		Test_assert(t, "List: protect create", list.createRepeated(8, 5, e_rr));
+
+		list.protectDbg(c::EGuardAccess_Read);
+		Test_assert(t, "List: protect reads", !c::Test_readFaults(list.handle().ptr));
+		Test_assert(t, "List: protect write", c::Test_writeFaults(list.handle().ptrNonConst) == guarded);
+
+		list.protectDbg(c::EGuardAccess_ReadWrite);
+		Test_assert(t, "List: protect writable again", !c::Test_writeFaults(list.handle().ptrNonConst));
+
+		list.protectDbg(c::EGuardAccess_Read);        //The free that follows needs nothing undone
 	}
 
 	//========================= oxc::JobQueue =========================

@@ -433,6 +433,15 @@ clean:
 	return s_uccess;
 }
 
+//2^-44 is 2^-22 squared, about five times what the fused cross of parallel edges leaves,
+// 3 * 2^-48 of their squared lengths.
+//It scales before it multiplies, so it overflows no sooner than the normal's own length does.
+
+F32x4 Mesh_faceNormal(F32x4 e1, F32x4 e2) {
+	const F32x4 n = F32x4_cross3(e1, e2);
+	return F32x4_sqLen3(n) > 0x1p-44f * F32x4_sqLen3(e1) * F32x4_sqLen3(e2) ? n : F32x4_zero();
+}
+
 //---------------------------------------------------------------- Positions
 
 void MeshPositions_create(EMeshFlags flags, MeshSink *sink, MeshPositions *positions) {
@@ -593,9 +602,7 @@ Bool MeshTriangles_emit(
 		// of a triangle contributes as little as it deserves to.
 
 		const F32x4 a = F32x4_load3(p0);
-		const F32x4 e1 = F32x4_sub(F32x4_load3(p1), a);
-		const F32x4 e2 = F32x4_sub(F32x4_load3(p2), a);
-		const F32x4 n = F32x4_cross3(e1, e2);
+		const F32x4 n = Mesh_faceNormal(F32x4_sub(F32x4_load3(p1), a), F32x4_sub(F32x4_load3(p2), a));
 		const F32 len2 = F32x4_sqLen3(n);
 
 		if(MeshSink_active(t->words)) {

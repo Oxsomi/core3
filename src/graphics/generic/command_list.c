@@ -249,9 +249,7 @@ Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 
 clean:
 
-	//Validate fails when this thread doesn't hold the list, and unlocking then would release someone else's lock.
-
-	if(commandList && SpinLock_isLockedForThread(&commandList->lock)) {
+	if (commandList) {
 
 		if(!s_uccess)
 			commandList->state = ECommandListState_Invalid;
@@ -260,6 +258,48 @@ clean:
 	}
 
 	return s_uccess;
+}
+
+Bool CommandListRef_handOff(CommandListRef *commandListRef, U64 threadId, Error *e_rr) {
+
+	Bool s_uccess = true;
+	CommandList *commandList = NULL;
+	const I64 self = (I64) Thread_getId();
+
+	if(!commandListRef || commandListRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_CommandList)
+		retError(clean, Error_nullPointer(0, "CommandListRef_handOff()::commandList is required"));
+
+	if(!threadId)
+		retError(clean, Error_invalidParameter(1, 0, "CommandListRef_handOff()::threadId is required"));
+
+	//To itself the handoff would change nothing, while a C++ recording that made it would let go of the list
+
+	if((I64) threadId == self)
+		retError(clean, Error_invalidParameter(1, 1, "CommandListRef_handOff()::threadId is the calling thread"));
+
+	commandList = CommandListRef_ptr(commandListRef);
+
+	if(!SpinLock_isLockedForThread(&commandList->lock))
+		retError(clean, Error_invalidOperation(0, "CommandListRef_handOff() the calling thread doesn't hold commandList"));
+
+	//A scope's state ends with the thread that opened it, as its C++ object would on that thread
+
+	if(commandList->tempStateFlags & ECommandStateFlags_HasScope)
+		retError(clean, Error_invalidState(0, "CommandListRef_handOff() can't hand off with a scope open"));
+
+	//Only the holder changes a held lock, so the exchange can't fail; it is a full barrier, so a receiver that finds its
+	// id here also finds the recording as it was left
+
+	AtomicI64_cmpStore(&commandList->lock.lockedThreadId, self, (I64) threadId);
+
+clean:
+	return s_uccess;
+}
+
+Bool CommandListRef_isRecordingForThread(CommandListRef *commandListRef) {
+	return
+		commandListRef && commandListRef->refPtrType->typeId == (TypeId) EGraphicsTypeId_CommandList &&
+		SpinLock_isLockedForThread(&CommandListRef_ptr(commandListRef)->lock);
 }
 
 Bool CommandListRef_imageRangeConflicts(RefPtr *image1, ImageRange range1, RefPtr *image2, ImageRange range2) {
@@ -1088,9 +1128,9 @@ clean:
 	if (commandList) {
 
 		//Recorded before the reset, which can overwrite the error.
-		//Only for a list this thread holds, and only the first reason, since later failures stem from it.
+		//Only the first reason, since later failures stem from it.
 
-		if(!s_uccess && e_rr && !commandList->failure.genericError && SpinLock_isLockedForThread(&commandList->lock))
+		if(!s_uccess && e_rr && !commandList->failure.genericError)
 			ErrorSmall_fromError(e_rr, &commandList->failure);
 
 		CommandList_resetScopeState(commandList, e_rr);

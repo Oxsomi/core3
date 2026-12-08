@@ -43,5 +43,14 @@ static inline I32x4 AES_keyGenAssist(I32x4 a, U8 i) {
 	}
 }
 
-static inline I32x4 AES_encodeBlock(I32x4 a, I32x4 b) { return _mm_aesenc_si128(a, b); }
-static inline I32x4 AES_encodeBlockLast(I32x4 a, I32x4 b) { return _mm_aesenclast_si128(a, b); }
+static __forceinline__ I32x4 AES_whiten(I32x4 state, I32x4 k0) { return I32x4_xor(state, k0); }
+
+static __forceinline__ I32x4 AES_round(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	(void) kBefore;
+	return _mm_aesenc_si128(state, kAfter);
+}
+
+static __forceinline__ I32x4 AES_roundLast(I32x4 state, I32x4 kBefore, I32x4 kAfter) {
+	(void) kBefore;
+	return _mm_aesenclast_si128(state, kAfter);
+}

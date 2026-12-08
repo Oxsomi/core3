@@ -62,7 +62,7 @@ typedef struct CommandList {
 	Bool allowResize;
 	ECommandListState state;
 
-	SpinLock lock;                                     //Begin locks this, end unlocks this.
+	SpinLock lock;                                     //Held by the recording thread, from begin or a handoff until end.
 
 	U64 next;
 

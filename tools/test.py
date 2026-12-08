@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import platform
 import subprocess
@@ -42,6 +43,7 @@ F32_ONE_HALF = "0x3fc00000"                                                     
 HEADLESS_GPU = "headless / no driver"                                              # the CLI's marker for a graphics build running without a driver/ICD
 NO_GPU       = (HEADLESS_GPU, "no graphics devices to show", "No graphics devices found")  # what devices gpu prints with no GPU to list
 AES_KEY      = "CD00324F4CBAAE3467924E0578012F155A8F573AA066652DDDB8C2E1F76AF7FE"
+LOG_COLOR    = re.compile(r"\x1b\[[0-9;]*m")                                       # the colors a POSIX log writes into a pipe too
 
 passed = 0
 known_issues = 0
@@ -53,33 +55,40 @@ def oxc3(bindir: str) -> str:
 	return os.path.join(bindir, "OxC3" + (".exe" if platform.system() == "Windows" else ""))
 
 
-def call(exe, args, stdin=None):
-	r = subprocess.run([exe] + args, capture_output=True, text=True, input=stdin)
-	return r.returncode, (r.stdout or "") + (r.stderr or "")
+def call(exe, args, stdin=None, env=None):
+	"""env: variables set on top of this process's environment for the one command. The output comes without LOG_COLOR,
+	so a check anchored at the start of a line reads the same on every platform."""
+	full_env = dict(os.environ, **env) if env else None
+	r = subprocess.run([exe] + args, capture_output=True, text=True, input=stdin, env=full_env)
+	return r.returncode, LOG_COLOR.sub("", (r.stdout or "") + (r.stderr or ""))
 
 
 def gmac_tag(exe, args, stdin=None):
 	"""Run 'file gmac ...' and return the hex tag (the token after 'Tag:'), or None if none was printed."""
 	_, out = call(exe, args, stdin=stdin)
+
 	for line in out.splitlines():
 		if "Tag:" in line:
 			return line.split("Tag:", 1)[1].strip()
+
 	return None
 
 
-def run(exe, args, contains=None, want_fail=False, xfail=None):
-	"""Run 'exe args'; assert the exit code (want_fail flips it) and that every 'contains' substring is present.
+def run(exe, args, contains=None, want_fail=False, xfail=None, absent=None, env=None):
+	"""Run 'exe args'; assert the exit code (want_fail flips it), every 'contains' substring present and no 'absent' one.
 
 	xfail: a reason string marks the command as KNOWN-broken. It never fails the suite; it reports XFAIL when it
-	(still) fails and XPASS when it unexpectedly succeeds (a nudge to promote it back to a hard assertion)."""
+	(still) fails and XPASS when it unexpectedly succeeds (a nudge to promote it back to a hard assertion).
+	env: extra environment variables for the command, named in its label."""
 	global passed, known_issues
-	code, out = call(exe, args)
+	code, out = call(exe, args, env=env)
 
 	ok = (code != 0) if want_fail else (code == 0)
 	missing = [c for c in (contains or []) if c not in out] if ok else []
-	ok = ok and not missing
+	present = [c for c in (absent or []) if c in out] if ok else []
+	ok = ok and not missing and not present
 
-	label = "OxC3 " + " ".join(args)
+	label = "".join(f"{k}={v} " for k, v in (env or {}).items()) + "OxC3 " + " ".join(args)
 
 	if xfail is not None:
 		known_issues += 1
@@ -93,10 +102,247 @@ def run(exe, args, contains=None, want_fail=False, xfail=None):
 	else:
 		failures.append(label)
 		print(f"  FAIL  {label}")
-		print(f"        exit={code} (want_fail={want_fail})" + (f", missing {missing}" if missing else ""))
+		print(
+			f"        exit={code} (want_fail={want_fail})" + (f", missing {missing}" if missing else "") +
+			(f", unexpected {present}" if present else "")
+		)
+
 		for line in out.splitlines()[:12]:
 			print(f"        | {line}")
+
 	return out
+
+
+# Per device, under a heading "<api> <index>: <name>", a kernel profile prints "\t<label>: " and a rate, an unsupported or a
+# failed line. The label regexes name every line it must print, a regex listed twice matching two lines.
+# The other profiles are checked by the units of their timed lines.
+GPU_UNSUPPORTED = "unsupported on this device"
+GPU_BW_READ = r"read, \d+ [MK]iB"
+GPU_PROFILES = {
+	"gpu_f64vf32": (["F32", "F64"], ["FLOPS"]),
+	"gpu_f32vf16": (["F32", re.escape("F16 (packed x2)")], ["FLOPS"]),
+	"gpu_int": ([re.escape(f"{t} {op}") for t in ("U32", "U64") for op in (
+		"add", "multiply", "multiply add (2 ops)", "and, xor, shift (3 ops)"
+	)] + [re.escape(f"U16 {op}") for op in (
+		"add (packed x2)", "multiply (packed x2)", "multiply add (packed x2, 2 ops)", "and, xor, shift (packed x2, 3 ops)"
+	)], ["OPS"]),
+	"gpu_atomics": ([re.escape(f"{way}, {how}") for way in (
+		"global", "group", "wave then group", "wave then group then global", "wave tree then global"
+	) for how in ("contended", "uncontended")] + ["wave"], ["additions/s"]),
+	"gpu_fixedpoint": ([re.escape(x) for x in ("F64 (doubles)", "I64 (U64x3)", "packed (U32x4)")], ["conversions/s"]),
+	"gpu_raytri": ([re.escape("Moller-Trumbore (software)")], ["tests/s"]),
+	"gpu_rayquery": (["closest hit ray query"], ["rays/s"]),
+	"gpu_texture": ([re.escape(f"{f} {row}") for f in ("RGBA8", "RGBA16f", "RGBA32f") for row in (
+		"point", "bilinear", "gather"
+	)] + [re.escape("RGBA8 fill"), re.escape("RGBA8 fill, alpha blended")], ["texels/s", "pixels/s"]),
+	"gpu_bandwidth": ([GPU_BW_READ] * 4 + [
+		r"write, \d+ [MK]iB", r"copy, \d+ [MK]iB into \d+ [MK]iB \(read \+ write\)"
+	] + [re.escape(f"read, {size}") for size in ("64 MiB", "4 MiB", "256 KiB")], ["B/s"]),
+	"gpu_cache": (None, ["Cache levels (where latency steps up):"]),
+	"gpu_sharedmem": ([f"{rw}, stride {n}" for rw in ("read", "write") for n in (1, 2, 4, 8)], ["B/s"]),
+	"gpu_transfer": (None, ["B/s", "transfers/s"]),
+	"gpu_pipeline": (None, ["ms median", "first dispatch:", "lighting pass:", "lighting throughput:"]),
+	"gpu_rtpipeline": (None, ["ms median"]),
+	"gpu_overhead": (None, ["dispatches/s", "submits/s"]),
+	"gpu_raster": (None, ["triangles/s", "samples/s"])
+}
+
+
+# A CPU profile prints "\t<label>: " and a rate in its unit for every label, cpu_all each profile under "Profile <name>".
+# Atomics lists the rows every thread count sweep has.
+CPU_CASTS = [f"{a} -> {b}, {case}" for case in ("Non denormalized", "(Un)Signed zero", "NaN", "Inf", "DeN")
+	for a in ("F64", "F32", "F16") for b in ("F64", "F32", "F16") if a != b]
+CPU_VEC = [f"vec4f {op}" for op in (
+	"add", "mul", "fma", "fma x4 (independent)", "dot4", "min/max", "rsqrt", "rsqrtFast", "lane extract", "transpose4"
+)] + ["mat4 mul", "vec4i add x4 (independent)", "vec4i swapEndianness", "vec4f streaming fma"]
+CPU_ATOMICS = ("load", "store", "add", "or", "and", "xor", "cmpStore")
+CPU_PROFILES = {
+	"cast": (CPU_CASTS + ["all casts"], "casts/s"),
+	"rng": (["csprng"], "B/s"),
+	**{name: ([name], "B/s") for name in ("crc32c", "fnv1a64", "sha256", "md5")},
+	**{name: ([f"{name} encrypt", f"{name} decrypt"], "B/s") for name in ("aes256", "aes128")},
+	**{name: ([name], "B/s") for name in ("memcpy", "memset")},
+	"vec": (CPU_VEC, "ops/s"),
+	"atomics": ([f"{op}, {how}, 1 thread" for how in ("contended", "uncontended") for op in CPU_ATOMICS], "ops/s")
+}
+
+
+def cpu_problems(out, labels, unit):
+	"""The labels a CPU profile's output has no row for, as "lacks <label>"."""
+	rate = r"[\d.]+ [KMGTP]?" + re.escape(unit)
+	return [f"lacks {label!r}" for label in labels if not re.search(
+		r"^\t" + re.escape(label) + r": (?:[\d.]+ [num]?s each, )?" + rate + r" \([\d.]+ ms\)$", out, re.M
+	)]
+
+
+def cpu_all_problems(out):
+	"""profile cpu_all: every CPU profile runs once in order and passes the checks it has alone."""
+	parts = re.split(r"^Profile (\w+)\s*$", out, flags=re.M)
+	names = parts[1::2]
+	problems = [] if names == list(CPU_PROFILES) else [f"ran {names}, want {list(CPU_PROFILES)}"]
+
+	for name, text in zip(names, parts[2::2]):
+		problems += [f"{name} {p}" for p in cpu_problems(text, *CPU_PROFILES.get(name, ([], "")))]
+
+	return problems
+
+
+def cpu_check(exe, args, labels, unit):
+	code, out = call(exe, args)
+	problems = (["prints 'failed'"] if "failed" in out else []) + cpu_problems(out, labels, unit)
+	check(code == 0 and not problems, "OxC3 " + " ".join(args) + "".join(f"  ({p})" for p in problems))
+
+
+def gpu_problems(out, labels, units):
+	"""The problems of a gpu_ run's output (a "failed", a section missing a line) and whether anything was timed."""
+	problems = [f"prints {bad!r}" for bad in ("failed", "couldn't create") if bad in out]
+	sections = []
+
+	for line in out.splitlines():
+		if re.match(r"(Vulkan|D3D12) \d+: ", line):
+			sections.append((line, []))
+		elif sections:
+			sections[-1][1].append(line)
+
+	if not sections:
+		problems.append("no device heading")
+
+	timed = False
+
+	for heading, lines in sections:
+		if any(line.strip().startswith(GPU_UNSUPPORTED) for line in lines):
+			continue
+		if labels is None:
+			lacks = any(GPU_UNSUPPORTED in line for line in lines)
+			missing = [] if lacks else [u for u in units if not any(u in line for line in lines)]
+			timed = timed or any(u in line for u in units for line in lines)
+		else:
+			missing = []
+			for label in dict.fromkeys(labels):
+				found = [line for line in lines if re.match(r"\t" + label + ": ", line)]
+				ok = [line for line in found if GPU_UNSUPPORTED in line or any(u in line for u in units)]
+
+				if len(ok) < labels.count(label):
+					missing.append(label)
+
+				timed = timed or any(GPU_UNSUPPORTED not in line for line in ok)
+		if missing:
+			problems.append(f"{heading} lacks {missing}")
+
+	return problems, timed
+
+
+def gpu_report(exe, args, env, code, out, problems, timed):
+	"""FAIL on any problem or an exit code other than 0, PASS when something was timed, SKIP when nothing could be."""
+	global passed, skipped
+	label = "".join(f"{k}={v} " for k, v in (env or {}).items()) + "OxC3 " + " ".join(args)
+
+	if code != 0:
+		problems.insert(0, f"exit={code}")
+
+	if problems:
+		failures.append(label)
+		print(f"  FAIL  {label}")
+		print(f"        {'; '.join(problems)}")
+
+		for line in out.splitlines()[:16]:
+			print(f"        | {line}")
+	elif timed:
+		passed += 1
+		print(f"  PASS  {label}")
+	else:
+		skipped += 1
+		print(f"  SKIP  {label}  (no device ran it)")
+
+
+def unsupported_problems(out, unsupported):
+	"""The unsupported lines of a run, and a problem when there are more than the run it is compared with had."""
+	count = out.count(GPU_UNSUPPORTED)
+
+	if unsupported is None or count <= unsupported:
+		return count, []
+
+	return count, [f"{count} unsupported lines with Bindless off, {unsupported} without"]
+
+
+def gpu_check(exe, args, labels, units, env=None, unsupported=None):
+	"""A gpu_ profile run. Returns its unsupported lines, which a run with fewer capabilities must not add to."""
+	code, out = call(exe, args, env=env)
+	problems, timed = gpu_problems(out, labels, units)
+	count, more = unsupported_problems(out, unsupported)
+	gpu_report(exe, args, env, code, out, problems + more, timed)
+	return count
+
+
+def gpu_all_problems(out):
+	"""profile gpu_all: every gpu_ profile runs once in order and passes the checks it has alone."""
+	parts = re.split(r"^Profile (gpu_\w+)\s*$", out, flags=re.M)
+	names = parts[1::2]
+	problems = [] if names == list(GPU_PROFILES) else [f"ran {names}, want {list(GPU_PROFILES)}"]
+	timed = False
+
+	for name, text in zip(names, parts[2::2]):
+		found, was_timed = gpu_problems(text, *GPU_PROFILES.get(name, (None, [])))
+		problems += [f"{name}: {p}" for p in found]
+		timed = timed or was_timed
+
+	return problems, timed
+
+
+def gpu_all_check(exe, args):
+	code, out = call(exe, args)
+	problems, timed = gpu_all_problems(out)
+	gpu_report(exe, args, None, code, out, problems, timed)
+
+
+def all_check(exe, args):
+	"""profile all: a "Profile cpu_all" section, then a "Profile gpu_all" one that passes the gpu_all checks."""
+	code, out = call(exe, args)
+	sections = re.split(r"^Profile gpu_all\s*$", out, maxsplit=1, flags=re.M)
+
+	if len(sections) != 2:
+		return gpu_report(exe, args, None, code, out, ["no Profile gpu_all section"], False)
+
+	cpu = re.match(r"Profile cpu_all\s*$", sections[0], flags=re.M)
+	problems = [f"cpu_all: {p}" for p in cpu_all_problems(sections[0][cpu.end():])] if cpu else ["no cpu_all section"]
+	found, timed = gpu_all_problems(sections[1])
+	gpu_report(exe, args, None, code, out, problems + found, timed)
+
+
+def all_skipped(exe, length):
+	"""profile all without graphics or a device: the CPU part runs and the GPU part is skipped, with its reason."""
+	args = ["profile", "all", "-length", length]
+	code, out = call(exe, args)
+	sections = re.split(r"^Profile gpu_all\s*$", out, maxsplit=1, flags=re.M)
+	cpu = re.match(r"Profile cpu_all\s*$", sections[0], flags=re.M)
+	problems = cpu_all_problems(sections[0][cpu.end():]) if cpu else ["no cpu_all section"]
+
+	if len(sections) != 2 or "Skipped: " not in sections[1]:
+		problems.append("no skipped gpu_all section")
+
+	check(code == 0 and not problems, "OxC3 " + " ".join(args) + "".join(f"  ({p})" for p in problems))
+
+
+def measure_check(exe, env=None, unsupported=None):
+	"""devices gpu --measure: every row holds a rate or says the device can't run it. Returns its unsupported lines."""
+	args = ["devices", "gpu", "--measure"]
+	code, out = call(exe, args, env=env)
+	rows = {
+		"F32 FMA:": ("FLOPS",), "F16 FMA (packed x2):": ("FLOPS",), "F64 FMA:": ("FLOPS",), "Read bandwidth:": ("B/s",),
+		"Cache sizes (where latency steps up):": ("then DRAM", "no step up to")
+	}
+	problems = ["prints 'failed'"] if "failed" in out else []
+	measured = []
+
+	for row, units in rows.items():
+		lines = [line for line in out.splitlines() if line.strip().startswith(row)]
+		measured += lines
+		if not lines or any(GPU_UNSUPPORTED not in line and not any(u in line for u in units) for line in lines):
+			problems.append(f"{row} without {' or '.join(units)}")
+
+	count, more = unsupported_problems(out, unsupported)
+	gpu_report(exe, args, env, code, out, problems + more, any(GPU_UNSUPPORTED not in line for line in measured))
+	return count
 
 
 def check(cond, label):
@@ -136,12 +382,14 @@ def section(name: str):
 def available(exe, category, needle) -> bool:
 	"""True if 'category' lists a subcommand containing needle (i.e. the feature is compiled in)."""
 	_, out = call(exe, [category])
+
 	# An unknown/unavailable category falls back to the top-level "All categories:" help,
 	# whose text happens to contain other categories' names (e.g. "devices").
 	# Treat that fallback as not-available so e.g. graphics (whose DLLs may fail to load on a headless CI) is skipped
 	# rather than false-matched.
 	if "All categories" in out:
 		return False
+
 	return needle in out
 
 
@@ -165,7 +413,9 @@ def main():
 	try:
 		# ---- machine (log the CPU/RAM so CI runs record what hardware they ran on) -----------------
 		section("machine")
-		print(run(exe, ["devices", "cpu"], contains=["CPU:", "Cores"]))
+		cpu = run(exe, ["devices", "cpu"], contains=["CPU:", "Cores"])
+		print(cpu)
+		check(re.search(r"^\tPower: (ac|battery|unknown)(,|$)", cpu, re.MULTILINE), "OxC3 devices cpu power source")
 
 		# ---- basics + rand ------------------------------------------------------------------------
 		section("basics + rand")
@@ -251,8 +501,10 @@ def main():
 
 		# a raw 32-byte binary key file decodes to the same key as its hex form
 		keyraw = p("key.raw")
+
 		with open(keyraw, "wb") as f:
 			f.write(bytes(range(32)))                                  # 00 01 .. 1f
+
 		t_raw   = gmac_tag(exe, ["file", "gmac", "-input", hello, "-aes-file", keyraw])
 		t_rawhx = gmac_tag(exe, ["file", "gmac", "-input", hello, "-aes", bytes(range(32)).hex()])
 		check(t_raw is not None and t_raw == t_rawhx, "raw 32-byte key file matches its hex form")
@@ -369,17 +621,24 @@ def main():
 		run(exe, ["time", "convert", "-input", "1785086967239392800"], contains=["ns", "->"])
 		run(exe, ["info", "license"], contains=["Oxsomi"])
 		run(exe, ["info", "about"], contains=["OxC3"])
-		run(exe, ["devices", "cpu"], contains=["CPU:", "Cores"])
-		# devices gpu names the APIs of every GPU it lists. Without one (headless CI, a build without graphics, a
-		# machine without a GPU) it says so and still succeeds, so the GPU expectations only apply when it lists one.
-		# --measure times every GPU, which needs the shader compiler as well; without it the listing still succeeds.
+		_, version = call(exe, ["info", "version"])
+		check(re.fullmatch(r"OxC3 \d+\.\d+\.\d+ \(\w+, .+, \w+, .+\)\s*", version), "OxC3 info version")
+		run(exe, ["devices", "cpu"], contains=["CPU:", "Cores", "(FP16)"])
+
+		# Without a GPU, devices gpu says so and still succeeds, so the GPU expectations only apply when it lists one.
+		# --measure also needs the shader compiler.
 		_, gpu_list = call(exe, ["devices", "gpu"])
 		gpu_expect = [] if any(m in gpu_list for m in NO_GPU) else ["APIs:"]
 		run(exe, ["devices", "gpu"], contains=gpu_expect)
 		run(exe, ["devices", "gpu", "--verbose"], contains=gpu_expect + (["Max buffer size:"] if gpu_expect else []))
 		measures = gpu_expect and available(exe, "profile", "gpu_fixedpoint")
-		run(exe, ["devices", "gpu", "--measure"], contains=["F32 FMA:", "Read bandwidth:"] if measures else gpu_expect)
-		# devices all dumps the CPU, the GPUs as devices gpu --verbose lists them, and audio.
+		measured = None
+
+		if measures:
+			measured = measure_check(exe)
+		else:
+			run(exe, ["devices", "gpu", "--measure"], contains=gpu_expect)
+
 		run(exe, ["devices", "all"], contains=["CPU:"] + gpu_expect)
 
 		# ---- help (categories, operations-in-category, one operation, one format) -----------------
@@ -392,17 +651,31 @@ def main():
 		# ---- profile (every op, with -length so it runs on a small buffer instead of the default 1 GiB) --
 		section("profile")
 		SMALL = "1048576"   # 1 MiB: fast, but still a real benchmark
-		profs = [
-			("cast", "casts"), ("rng", "Profile RNG"), ("crc32c", "Profile CRC32C"), ("fnv1a64", "Profile FNV1a64"),
-			("sha256", "Profile SHA256"), ("md5", "Profile MD5"), ("aes256", "AES GCM"), ("aes128", "AES GCM"),
-			("memcpy", "Profile memcpy"), ("memset", "Profile memset"), ("vec", "Profile vec4f"),
-		]
-		for name, kw in profs:
-			run(exe, ["profile", name, "-length", SMALL], contains=[kw])
-		run(exe, ["profile", "all", "-length", SMALL], contains=["Profile ", "casts", "AES GCM"])   # aggregates all
+
+		for name, (labels, unit) in CPU_PROFILES.items():
+			if name != "atomics":
+				cpu_check(exe, ["profile", name, "-length", SMALL], labels, unit)
+
+		code, out = call(exe, ["profile", "cpu_all", "-length", SMALL])
+		problems = cpu_all_problems(out)
+		check(code == 0 and not problems, f"OxC3 profile cpu_all -length {SMALL}" + "".join(f"  ({p})" for p in problems))
+
+		# A thread's op that fails fails the profile: four 128 byte slices are too small for cast
+		run(exe, ["profile", "cast", "-length", "512", "-threads", "4"], want_fail=True)
+
+		# atomics takes -length as operations per thread and -threads as its largest thread count
+		cpu_check(exe, ["profile", "atomics", "-length", "65536", "-threads", "2"], CPU_PROFILES["atomics"][0] + [
+			f"{op}, {how}, 2 threads" for how in ("contended", "uncontended") for op in CPU_ATOMICS
+		], "ops/s")
+		run(exe, ["profile", "atomics", "-length", "0"], want_fail=True, contains=["-length must be a non-zero"])
+
+		# Both look for this machine's record and read their arguments before a run, so neither profiles anything here
+		run(exe, ["profile", "check", "-records", p("records")], want_fail=True, contains=["No record for this machine"])
+		run(exe, ["profile", "record", "-runs", "0"], want_fail=True, contains=["-runs must be 1 to 1000"])
 
 		# ---- compile shaders (probed) -------------------------------------------------------------
 		section("compile shaders")
+
 		if available(exe, "compile", "shaders"):
 			shader = p("t.hlsl")
 			write(shader,
@@ -415,24 +688,29 @@ def main():
 
 		# ---- shader category (probed) -------------------------------------------------------------
 		section("shader")
+
 		if available(exe, "shader", "compile"):
 			sh = p("s.hlsl")
 			write(sh, "[shader(\"compute\")]\n[numthreads(1,1,1)]\nvoid main() {}\n")
+
 			# compile (format detected from .hlsl); the compiler emits one oiSH per binary type
 			run(exe, ["shader", "compile", "-input", sh, "-output", p("s.oiSH")], contains=["success"])
 			soiSH = p("s.oiSH.spv.oiSH")
 			run(exe, ["shader", "entrypoints", "-input", soiSH], contains=["entrypoint", "main"])
 			run(exe, ["shader", "feature_set", "-input", soiSH], contains=["shader model", "SPIR-V version 1.3"])
 			run(exe, ["shader", "includes", "-input", soiSH], contains=["include"])
+
 			# reflect: strips binaries -> reflection-only oiSH (round-trips back through entrypoints)
 			run(exe, ["shader", "reflect", "-input", sh, "-output", p("sr.oiSH")], contains=["reflection-only"])
 			run(exe, ["shader", "entrypoints", "-input", p("sr.oiSH.spv.oiSH")], contains=["main"])
+
 			# disassemble + assemble round-trip on a standalone .spv extracted from the oiSH
 			spv = p("s.spv")
 			run(exe, ["file", "data", "-input", soiSH, "--bin", "-compile-output", "spv", "-entry", "0", "-output", spv])
 			run(exe, ["shader", "disassemble", "-input", spv, "-output", p("s.spv.txt")])
 			run(exe, ["shader", "assemble", "-input", p("s.spv.txt"), "-output", p("s2.spv")], contains=["Assembled"])
 			run(exe, ["shader", "disassemble", "-input", p("s2.spv")], contains=["SPIR-V"])
+
 			# same round-trip for DXIL (extracted from the dxil oiSH); assemble goes through DXC's IDxcAssembler
 			doiSH = p("s.oiSH.dxil.oiSH")
 			dxil = p("s.dxil")
@@ -445,49 +723,66 @@ def main():
 
 		# ---- graphics (probed) --------------------------------------------------------------------
 		section("graphics")
+
 		if available(exe, "graphics", "devices"):
 			# The listing also succeeds on a machine whose compiled-in graphics stack has no driver/ICD behind
 			# it (headless CI); it prints the headless marker per API then and names no device, which is a skip.
 			_, gpu_out = call(exe, ["graphics", "devices"])
+
 			if HEADLESS_GPU in gpu_out and "device" not in gpu_out:
 				skip("graphics devices", "no driver (headless CI)")
 			else:
 				run(exe, ["graphics", "devices"], contains=["device"])
+
 			# create passes on a real GPU (creates + destroys each device) and on headless CI (no interface/driver ->
 			# nothing to create, still success); a genuine device-create failure on a machine that HAS a GPU still fails.
 			run(exe, ["graphics", "create"])
 
-			# The GPU profiles need the shader compiler as well, and a device to time. Device 0 alone keeps them short;
-			# headless they report there is nothing to profile, which is a skip rather than a pass.
-			gpu_profs = [
-				("gpu_f32vf16", "FLOPS"),
-				("gpu_f64vf32", "FLOPS"),
-				("gpu_fixedpoint", "conversions/s"),
-				("gpu_raytri", "tests/s"),
-				("gpu_rayquery", "rays/s"),
-				("gpu_overhead", "dispatches/s"),
-				("gpu_int", "OPS"),
-				("gpu_atomics", "additions/s"),
-				("gpu_texture", "texels/s"),
-				("gpu_bandwidth", "B/s"),
-				("gpu_sharedmem", "B/s"),
-				("gpu_transfer", "B/s"),
-				("gpu_pipeline", "ms median"),
-				("gpu_rtpipeline", "ray tracing pipeline"),
-				("gpu_raster", "samples/s")
-			]
+			# The GPU profiles need the shader compiler and a device, else they skip. Device 0 keeps them short.
+			# Every profile runs again without bindless and must give the same lines and no more unsupported ones.
 			if not available(exe, "profile", "gpu_fixedpoint"):
 				skip("profile gpu_*", "needs graphics and the shader compiler")
+				all_skipped(exe, SMALL)
 			elif HEADLESS_GPU in gpu_out and "device" not in gpu_out:
 				skip("profile gpu_*", "no driver (headless CI)")
+				all_skipped(exe, SMALL)
 			else:
-				for name, unit in gpu_profs:
-					run(exe, ["profile", name, "-entry", "0"], contains=[unit])
+				no_bindless = {"OXC3_DISABLE_CAPABILITIES": "Bindless"}
+				baseline = {}
+
+				for env in (None, no_bindless):
+					for name, (labels, units) in GPU_PROFILES.items():
+						count = gpu_check(
+							exe, ["profile", name, "-entry", "0"], labels, units, env=env, unsupported=baseline.get(name)
+						)
+						if env is None:
+							baseline[name] = count
+
+				gpu_all_check(exe, ["profile", "gpu_all", "-entry", "0"])
+				all_check(exe, ["profile", "all", "-length", SMALL, "-entry", "0", "-graphics-api", "native"])
+				measure_check(exe, env=no_bindless, unsupported=measured)
+
+				# A device index no API has and an API name that isn't one are errors, not an empty run.
+				run(exe, ["profile", "gpu_raytri", "-entry", "999"], want_fail=True, contains=["-entry names a device"])
+				run(
+					exe, ["profile", "gpu_all", "-entry", "999"],
+					want_fail=True, contains=["-entry names a device", "profiles failed"]
+				)
+				run(
+					exe, ["profile", "gpu_raytri", "-graphics-api", "none"],
+					want_fail=True, contains=["CLI_parseGraphicsAPIs()"]
+				)
+				run(
+					exe, ["profile", "all", "-graphics-api", "none"],
+					want_fail=True, contains=["CLI_parseGraphicsAPIs()"], absent=["Profile cpu_all"]
+				)
 		else:
 			skip("graphics", "graphics not in this build")
+			all_skipped(exe, SMALL)
 
 		# ---- audio (probed) -----------------------------------------------------------------------
 		section("audio")
+
 		if available(exe, "audio", "devices"):
 			# The count, which a machine with no audio device prints as well; the device lines depend on the machine.
 			run(exe, ["audio", "devices"], contains=["Audio devices:"])
@@ -508,6 +803,7 @@ def main():
 		header = struct.pack("<2sIHHI", b"BM", 54 + len(bgra), 0, 0, 54)
 		info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, len(bgra), 0, 0, 0, 0)
 		bmp = p("image.bmp")
+
 		with open(bmp, "wb") as f:
 			f.write(header + info + bgra)
 
@@ -570,10 +866,13 @@ def main():
 
 		# An EXPOSURE header means the samples are already exposed, so they're shown as stored rather than metered.
 		exposedHdr = p("image_exposed.hdr")
+
 		with open(hdr1, "rb") as f:
 			raw = f.read()
+
 		with open(exposedHdr, "wb") as f:
 			f.write(raw.replace(b"FORMAT=32-bit_rle_rgbe\n", b"FORMAT=32-bit_rle_rgbe\nEXPOSURE=4\n", 1))
+
 		run(exe, ["file", "convert", "-input", exposedHdr, "-output", p("image_exposed.bmp")], contains=["from the file"])
 
 		run(exe, ["file", "convert", "-input", hdr, "-output", p("image_bad.bmp"), "-tonemap", "filmic"], want_fail=True)
@@ -582,6 +881,7 @@ def main():
 		# ---- virtual "//" files (probed) ----------------------------------------------------------
 		section("virtual files")
 		vcode, vout = call(exe, ["file", "tree", "-input", "//OxC3_graphics"])
+
 		if vcode == 0 and "oiSH" in vout:
 			run(exe, ["file", "tree", "-input", "//OxC3_graphics"], contains=["image_copy.oiSH"])
 			run(exe, ["file", "tree", "-input", "//"], contains=["oxc3_graphics"])
@@ -604,6 +904,7 @@ def main():
 
 	# ---- summary ----------------------------------------------------------------------------------
 	print(f"\n== summary ==\n  {passed} passed, {len(failures)} failed, {known_issues} known-issue(s), {skipped} skipped")
+
 	if failures:
 		for f in failures:
 			print(f"  FAILED: {f}")

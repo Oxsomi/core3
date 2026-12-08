@@ -28,7 +28,7 @@
 //Mirrored by ProfileGpuOverheadDrawPush.
 
 struct OverheadDrawPush {
-	F32 scale;         //0, which puts every corner of the triangle on the same point
+	F32 scale;         //0
 	U32x3 padding;
 };
 

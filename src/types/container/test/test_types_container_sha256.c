@@ -54,6 +54,12 @@ void Test_sha256(Test *t) {
 		{ 0x541B3E9D, 0xAA09B20B, 0xF85FA273, 0xE5CBD3E8, 0x0185AA4E, 0xC298E765, 0xDB87742B, 0x70138A53 },
 		{ 0xC2E68682, 0x3489CED2, 0x017F6059, 0xB8B23931, 0x8B6364F6, 0xDCD835D0, 0xA519105A, 0x1EADD6E4 },
 		{ 0xF4D62DDE, 0xC0F3DD90, 0xEA1380FA, 0x16A5FF8D, 0xC4C54B21, 0x740650F2, 0x4AFC4120, 0x903552B0 },
+		{ 0xF616B0D5, 0x4E78571A, 0x9611F343, 0xC9F8E022, 0xE859E920, 0x381AB0E4, 0xD3DA01E1, 0x93A7BD7E },
+		{ 0x6EDD9F6F, 0x9CC92CDE, 0xD36E6C4A, 0x580933F9, 0xC9F1B905, 0x62B46903, 0xB806F219, 0x02A1A54F },
+		{ 0x15DAE597, 0x9058BFBF, 0x4F916602, 0x9B6E340E, 0xA3CA374F, 0xEF578A11, 0xDC9E6E92, 0x3860D7AE },
+		{ 0x2C80619D, 0x7E7C5825, 0x7293CDA3, 0xA878C13E, 0x5856F4E0, 0x6F6F9060, 0x1276F7B9, 0x179C9E07 },
+		{ 0x4C42AE94, 0x384DA693, 0x626926C6, 0x6CB46603, 0x3FB073D3, 0x23804D6A, 0x5CC62DD8, 0x384DC42F },
+		{ 0x879F2967, 0x53B3AF68, 0x72B0A4F7, 0xEF33097A, 0x365B96ED, 0x21BD8FA7, 0x95CF94E5, 0xF6CA0612 },
 		{ 0xD29751F2, 0x649B32FF, 0x572B5E0A, 0x9F541EA6, 0x60A50F94, 0xFF0BEEDF, 0xB0B692B9, 0x24CC8025 },
 		{ 0x15A1868C, 0x12CC5395, 0x1E182344, 0x277447CD, 0x0979536B, 0xADCC512A, 0xD24C67E9, 0xB2D4F3DD },
 		{ 0x461C19A9, 0x3BD4344F, 0x9215F5EC, 0x64357090, 0x342BC66B, 0x15A14831, 0x7D276E31, 0xCBC20B53 },
@@ -97,6 +103,36 @@ void Test_sha256(Test *t) {
 		{ { 0 }, 0, 0 },
 		{ { 0 }, 0, 0 },
 		{ { 0 }, 0, 0 },
+		{ { 0 }, 0, 0 },
+		{ { 0 }, 0, 0 },
+		{ { 0 }, 0, 0 },
+		{ { 0 }, 0, 0 },
+
+		//The two messages of a collision for SHA256 cut to 38 of its 64 steps (https://eprint.iacr.org/2026/2913),
+		// which full SHA256 tells apart. Two whole blocks each, so the padding is a block of its own.
+
+		CharString_createRefSizedConst(
+			"\x33\xEE\x28\xAC\x5F\x8E\xF9\x94\xC7\x87\x77\x7C\x07\x9D\x17\xE1"
+			"\x11\x98\xD1\xBE\xB5\x27\xC8\x55\x4B\xFE\xFF\x01\x4A\xB5\x31\x95"
+			"\x1C\xF3\x1B\xD2\xBB\xFC\x63\x7E\x12\x2D\xA4\xF9\x48\xE6\xE4\x47"
+			"\xD5\xA6\xB8\xB6\xEA\x9E\x7A\xF5\xAA\xC1\xAE\xAB\xEE\xAC\xEB\x0D"
+			"\xBD\x07\x66\x8B\x83\x3F\xE8\x8E\x68\x9F\xFE\x8D\xA5\x22\x59\xDA"
+			"\x14\xB9\x85\x5E\xEE\x51\x38\xBA\x88\x35\x5F\x48\x06\xD5\xCF\x5D"
+			"\x16\x1C\x50\x01\x4C\x6B\x7D\x7E\x0E\x7E\xB8\x88\x74\x75\x59\xFC"
+			"\x99\x0A\x7A\xF6\x9D\xD8\xE5\x9F\x57\xD7\xF6\xA3\xC0\xFB\xD0\x3B",
+			128, true
+		),
+		CharString_createRefSizedConst(
+			"\x33\xEE\x28\xAC\x5F\x8E\xF9\x94\xC7\x87\x77\x7C\x07\x9D\x17\xE1"
+			"\x11\x98\xD1\xBE\xB5\x27\xC8\x55\x4B\xFE\xFF\x01\x4A\xB5\x31\x95"
+			"\x1C\xF3\x1B\xD2\xBB\xFC\x63\x7E\x12\x2D\xA4\xF9\x48\xE6\xE4\x47"
+			"\xD5\xA6\xB8\xB6\xEA\x9E\x7A\xF5\xAA\xC1\xAE\xAB\xEE\xAC\xEB\x0D"
+			"\xBD\x07\x66\x8B\x83\x3F\xE8\x8E\x68\x9F\xFE\x8D\xA5\x22\x59\xDA"
+			"\x14\xB9\x85\x5E\xEE\x51\x38\xBA\x88\x35\x5F\x48\x38\xB3\xD1\x9D"
+			"\x16\x1C\x4F\xFD\x4C\x6B\x7D\x7E\x0E\x81\x38\x88\x74\x75\x59\xFC"
+			"\x99\x0A\x7A\xF6\x9D\xD8\xE5\x9F\x57\xD7\xF6\xA3\xC0\xFB\xD0\x3F",
+			128, true
+		),
 		#ifdef EXTRA_CHECKS
 			{ { 0 }, 0, 0 },
 			{ { 0 }, 0, 0 },
@@ -113,37 +149,44 @@ void Test_sha256(Test *t) {
 	inputs[17] = CharString_createRefSizedConst((const C8*) data8, 1000, false);
 	inputs[18] = CharString_createRefSizedConst((const C8*) data9, 1005, false);
 
+	//Tails after a full block: 119 bytes fit their padding, 120 and 127 need a block for it, 129 is one past two blocks
+
+	inputs[19] = CharString_createRefSizedConst((const C8*) data7, 119,  true);
+	inputs[20] = CharString_createRefSizedConst((const C8*) data7, 120,  true);
+	inputs[21] = CharString_createRefSizedConst((const C8*) data7, 127,  true);
+	inputs[22] = CharString_createRefSizedConst((const C8*) data7, 129,  true);
+
 	//If any of these fail to allocate, it won't matter, because our test will fail anyways.
 	//We don't want this to fail others, but we'll still Test_assert on allocation success
 
 	Bool allocSuccess = CharString_create('a', MEGA, t->alloc, &inputs[2], NULL);
 
 	#ifdef EXTRA_CHECKS
-		allocSuccess &= CharString_create('\x5A', 536870912,  t->alloc, &inputs[20], NULL);
-		allocSuccess &= CharString_create('\0',   1090519040, t->alloc, &inputs[21], NULL);
-		allocSuccess &= CharString_create('\x42', 1610612798, t->alloc, &inputs[22], NULL);
-		inputs[19] = CharString_createRefSizedConst(inputs[21].ptr, 1000000, true);
+		allocSuccess &= CharString_create('\x5A', 536870912,  t->alloc, &inputs[26], NULL);
+		allocSuccess &= CharString_create('\0',   1090519040, t->alloc, &inputs[27], NULL);
+		allocSuccess &= CharString_create('\x42', 1610612798, t->alloc, &inputs[28], NULL);
+		inputs[25] = CharString_createRefSizedConst(inputs[27].ptr, 1000000, true);
 	#endif
 
 	//Validate
 
 	#ifndef EXTRA_CHECKS
-		U64 validCount = 19;
+		U64 validCount = 25;
 	#else
 		U64 validCount = sizeof(inputs) / sizeof(inputs[0]);
 	#endif
 
 	for (U64 i = 0; i < validCount; ++i) {
 
-		U32 result[8];
+		//The fallback as well, which Buffer_sha256 only takes where the CPU has no SHA256 instructions
+
+		U32 result[8], fallback[8];
 		Buffer_sha256(CharString_bufferConst(inputs[i]), result);
+		Buffer_sha256Fallback(CharString_bufferConst(inputs[i]), fallback);
 
-		const Bool match = Buffer_eq(
-			Buffer_createRefConst(result,          32),
-			Buffer_createRefConst(resultHashes[i], 32)
-		);
-
-		Test_assert(t, "SHA256", match);
+		const Buffer expected = Buffer_createRefConst(resultHashes[i], 32);
+		Test_assert(t, "SHA256", Buffer_eq(Buffer_createRefConst(result, 32), expected));
+		Test_assert(t, "SHA256 fallback", Buffer_eq(Buffer_createRefConst(fallback, 32), expected));
 	}
 
 	Test_assert(t, "SHA256: Alloc success", allocSuccess);

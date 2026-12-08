@@ -103,8 +103,8 @@ static F32x4 MeshFlat_position(const MeshFlat *mesh, U32 vertex) {
 	return position;
 }
 
-//Twice the area of the triangle, in the direction it faces. Unnormalized on purpose: its length is exactly the
-//weight a smooth normal wants, so a sliver contributes as little as it deserves to.
+//Unnormalized on purpose: its length is exactly the weight a smooth normal wants, so a sliver contributes as little as it
+// deserves to.
 
 static F32x4 MeshFlat_faceNormal(const MeshFlat *mesh, U64 triangle, U32 *corners) {
 
@@ -115,7 +115,7 @@ static F32x4 MeshFlat_faceNormal(const MeshFlat *mesh, U64 triangle, U32 *corner
 		p[c] = MeshFlat_position(mesh, corners[c]);
 	}
 
-	return F32x4_cross3(F32x4_sub(p[1], p[0]), F32x4_sub(p[2], p[0]));
+	return Mesh_faceNormal(F32x4_sub(p[1], p[0]), F32x4_sub(p[2], p[0]));
 }
 
 //---------------------------------------------------------------- Description
@@ -224,7 +224,7 @@ Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error
 
 	gotoIfError3(clean, ListF32_resize(&sums, (U64) mesh->vertexCount * 3, alloc, e_rr));
 
-	//A degenerate triangle has no direction to contribute and its cross is the zero vector, so it is skipped
+	//A degenerate triangle has no direction to contribute and its face normal is the zero vector, so it is skipped
 	// rather than summed: adding zero is the same answer, and skipping keeps a mesh of them from deciding a
 	// vertex is unreachable when it is not.
 

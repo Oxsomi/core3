@@ -20,7 +20,7 @@
 
 //graphics/test/shaders/test_brdf.hlsl
 //
-//Every BRDF term against its CPU twin; PRECISE picks the Precise forms.
+//Every BRDF term against its CPU twin.
 
 #include "@types.hlsli"
 #include "@brdf.hlsli"
@@ -36,10 +36,6 @@ struct BrdfPush {
 
 PUSH_CONSTANT BrdfPush _push;
 
-//A define rather than a uniform: a uniform's dead branch is still in the source and can change how the other row compiles.
-
-[[oxc::defines("PRECISE" = "0")]]
-[[oxc::defines("PRECISE" = "1")]]
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(U32 i : SV_DispatchThreadID) {
@@ -57,37 +53,13 @@ void main(U32 i : SV_DispatchThreadID) {
 
 	const U32 result = i * 4 * 16;
 
-	#if $PRECISE
+	const F32 alpha = brdfAlpha(surface.x, BRDF_MIN_ROUGHNESS);
+	const F32 d = brdfDistanceGgx(surface.y, alpha);
+	const F32 v = brdfVisibilitySmithGgx(surface.z, surface.w, alpha);
+	const F32 falloff = brdfLightFalloff(light.y, light.z);
 
-		const F32 alpha = brdfAlphaPrecise(surface.x, BRDF_MIN_ROUGHNESS);
-		const F32 d = brdfDistanceGgxPrecise(surface.y, alpha);
-		const F32 v = brdfVisibilitySmithGgxPrecise(surface.z, surface.w, alpha);
-		const F32 falloff = brdfLightFalloffPrecise(light.y, light.z);
-
-		output.Store<U32x4>(result, asuint(F32x4(alpha, d, v, falloff)));
-
-		output.Store<U32x4>(
-			result + 16, asuint(F32x4(brdfFresnelSchlickPrecise(f0, light.x), brdfSchlickWeightPrecise(light.x)))
-		);
-
-		output.Store<U32x4>(result + 32, asuint(F32x4(brdfFresnelSchlickF90Precise(f0, f90, light.x), 0)));
-		output.Store<U32x4>(result + 48, asuint(F32x4(brdfLambertPrecise(albedo), luminance(albedo))));
-
-	#else
-
-		const F32 alpha = brdfAlpha(surface.x, BRDF_MIN_ROUGHNESS);
-		const F32 d = brdfDistanceGgx(surface.y, alpha);
-		const F32 v = brdfVisibilitySmithGgx(surface.z, surface.w, alpha);
-		const F32 falloff = brdfLightFalloff(light.y, light.z);
-
-		output.Store<U32x4>(result, asuint(F32x4(alpha, d, v, falloff)));
-
-		output.Store<U32x4>(
-			result + 16, asuint(F32x4(brdfFresnelSchlick(f0, light.x), brdfSchlickWeight(light.x)))
-		);
-
-		output.Store<U32x4>(result + 32, asuint(F32x4(brdfFresnelSchlickF90(f0, f90, light.x), 0)));
-		output.Store<U32x4>(result + 48, asuint(F32x4(brdfLambert(albedo), luminance(albedo))));
-
-	#endif
+	output.Store<U32x4>(result, asuint(F32x4(alpha, d, v, falloff)));
+	output.Store<U32x4>(result + 16, asuint(F32x4(brdfFresnelSchlick(f0, light.x), brdfSchlickWeight(light.x))));
+	output.Store<U32x4>(result + 32, asuint(F32x4(brdfFresnelSchlickF90(f0, f90, light.x), 0)));
+	output.Store<U32x4>(result + 48, asuint(F32x4(brdfLambert(albedo), luminance(albedo))));
 }

@@ -810,9 +810,37 @@ void Test_stringRead(Test *test) {
 
 //The tokenizer: whitespace of any kind separates, a run of it is one separator, and nothing comes back empty.
 
-static Bool Test_tokenIs(CharString token, const C8 *expected) {
-	const CharString ref = CharString_createRefCStrConst(expected);
-	return CharString_equalsStringSensitive(&token, &ref);
+//The line reader: each line without its ending, "\r\n" as well as "\n", a last line without one, and nothing after the
+//ending of the last line, not even an empty line.
+
+void Test_stringLine(Test *test) {
+
+	Test_setModule(test, "String line");
+
+	const CharString text = CharString_createRefCStrConst("first\r\nsecond\n\nlast");
+	U64 pos = 0;
+	CharString line = CharString_createNull();
+
+	Test_assert(test, "first", CharString_nextLine(text, &pos, &line) && CharString_equalsCStringSensitive(&line, "first"));
+	Test_assert(test, "second", CharString_nextLine(text, &pos, &line) && CharString_equalsCStringSensitive(&line, "second"));
+	Test_assert(test, "empty", CharString_nextLine(text, &pos, &line) && CharString_equalsCStringSensitive(&line, ""));
+	Test_assert(test, "last", CharString_nextLine(text, &pos, &line) && CharString_equalsCStringSensitive(&line, "last"));
+	Test_assert(test, "exhausted", !CharString_nextLine(text, &pos, &line));
+
+	//A text that ends in an ending has no line after it, and an empty one has none at all
+
+	pos = 0;
+	const CharString ended = CharString_createRefCStrConst("only\n");
+	Test_assert(test, "endedOne", CharString_nextLine(ended, &pos, &line) && CharString_equalsCStringSensitive(&line, "only"));
+	Test_assert(test, "endedNone", !CharString_nextLine(ended, &pos, &line));
+
+	pos = 0;
+	Test_assert(test, "empty", !CharString_nextLine(CharString_createNull(), &pos, &line));
+
+	//Missing outputs are refused rather than dereferenced
+
+	Test_assert(test, "nullPos", !CharString_nextLine(text, NULL, &line));
+	Test_assert(test, "nullLine", !CharString_nextLine(text, &pos, NULL));
 }
 
 void Test_stringToken(Test *test) {
@@ -823,9 +851,9 @@ void Test_stringToken(Test *test) {
 	U64 pos = 0;
 	CharString token = CharString_createNull();
 
-	Test_assert(test, "first", CharString_nextToken(line, &pos, &token) && Test_tokenIs(token, "v"));
-	Test_assert(test, "second", CharString_nextToken(line, &pos, &token) && Test_tokenIs(token, "1.5"));
-	Test_assert(test, "third", CharString_nextToken(line, &pos, &token) && Test_tokenIs(token, "-2"));
+	Test_assert(test, "first", CharString_nextToken(line, &pos, &token) && CharString_equalsCStringSensitive(&token, "v"));
+	Test_assert(test, "second", CharString_nextToken(line, &pos, &token) && CharString_equalsCStringSensitive(&token, "1.5"));
+	Test_assert(test, "third", CharString_nextToken(line, &pos, &token) && CharString_equalsCStringSensitive(&token, "-2"));
 	Test_assert(test, "exhausted", !CharString_nextToken(line, &pos, &token));
 
 	//A line that is only whitespace has no token at all, and neither has an empty one

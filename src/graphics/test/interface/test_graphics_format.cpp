@@ -25,11 +25,11 @@
 
 //This module owns no handles, so it needs nothing OUT of graphics.hpp; what it needs is the pre-include
 //discipline that header performs, which every other converted module gets for free by including it.
-//The C headers below reach the standard library twice over: sh_registers.h ends up at the SSE intrinsics
-//and so at <stdlib.h>, and platform.h reaches atomic.h and so at <atomic>. Pulled in from inside oxc::c
-//those declare their contents in oxc::c::std and then fail to resolve every ::std:: they refer to, which on
-//libc++ is a wall of errors and on the Microsoft STL happens to be survivable. Including graphics.hpp first
-//puts all of them at global scope, so the copies inside the block hit their include guards and do nothing.
+//The C headers below reach the standard library: sh_registers.h ends up at the SSE intrinsics and so at
+//<stdlib.h>. Pulled in from inside oxc::c that declares its contents in oxc::c::std and then fails to resolve
+//every ::std:: it refers to, which on libc++ is a wall of errors and on the Microsoft STL happens to be
+//survivable. Including graphics.hpp first puts it at global scope, so the copy inside the block hits its
+//include guard and does nothing.
 
 #include "graphics/graphics.hpp"
 
@@ -451,4 +451,78 @@ extern "C" void Test_graphicsDefaultBindlessLayout(oxc::c::Test *t) {
 
 		c::DescriptorLayoutInfo_free(&result, alloc);
 	}
+}
+
+// -- TLAS transform (pure, no device) -------------------------------------------
+
+//TLASTransform is a column vector 3x4 and F32x4x4 a row vector 4x4, so the translation can land on the wrong side.
+//Whole numbers keep every product and sum exact.
+
+static oxc::c::Bool Test_sameTransform(const oxc::c::TLASTransform a, const oxc::c::TLASTransform b) {
+	using namespace oxc;
+	return c::Buffer_eq(
+		c::Buffer_createRefConst(a, sizeof(c::TLASTransform)), c::Buffer_createRefConst(b, sizeof(c::TLASTransform))
+	);
+}
+
+extern "C" void Test_tlasTransform(oxc::c::Test *t) {
+
+	using namespace oxc;
+
+	c::Test_setModule(t, "TLAS/transform");
+
+	const c::TLASTransform tlas = { { 2, 3, 5, 7 }, { 11, 13, 17, 19 }, { 23, 29, 31, 37 } };
+	const c::F32x4x4 m = c::TLASTransform_toF32x4x4(tlas);
+
+	Test_assert(t, "translation",
+		c::F32x4x4_get(m, 3, 0) == 7 && c::F32x4x4_get(m, 3, 1) == 19 && c::F32x4x4_get(m, 3, 2) == 37
+	);
+
+	Test_assert(t, "impliedRow",
+		c::F32x4x4_get(m, 0, 3) == 0 && c::F32x4x4_get(m, 1, 3) == 0 && c::F32x4x4_get(m, 2, 3) == 0 &&
+		c::F32x4x4_get(m, 3, 3) == 1
+	);
+
+	const c::F32x4 p = c::F32x4_create3(1, 2, 3);
+	const c::F32x4 pt = c::F32x4x4_transformPoint(m, p);
+	const c::F32x4 dir = c::F32x4x4_transformDirection(m, p);
+
+	c::Bool point = true;
+	c::Bool direction = true;
+
+	for(c::U8 i = 0; i < 3; ++i) {
+
+		const c::F32 sum = tlas[i][0] * 1 + tlas[i][1] * 2 + tlas[i][2] * 3;
+
+		point &= c::F32x4_get(pt, i) == sum + tlas[i][3];
+		direction &= c::F32x4_get(dir, i) == sum;
+	}
+
+	Test_assert(t, "transformPoint", point && c::F32x4_get(pt, 3) == 1);
+	Test_assert(t, "transformDirection", direction && c::F32x4_get(dir, 3) == 0);
+
+	c::TLASTransform back {};
+	c::F32x4x4_toTLASTransform(m, back);
+	Test_assert(t, "roundTripTlas", Test_sameTransform(back, tlas));
+
+	const c::F32x4x4 srt = c::F32x4x4_transformSRT(
+		c::F32x4_create4(2, 3, 4, 1), c::F32x4_create3(0.25f, 0.5f, 0.75f), c::F32x4_create3(5, 6, 7)
+	);
+
+	c::TLASTransform fromSrt {};
+	c::F32x4x4_toTLASTransform(srt, fromSrt);
+	Test_assert(t, "roundTripMatrix", c::F32x4x4_eq(c::TLASTransform_toF32x4x4(fromSrt), srt));
+
+	//A matrix that is not affine comes back affine
+
+	c::F32x4x4 projective = srt;
+	c::F32x4x4_setColumn(&projective, 3, c::F32x4_create4(1, 2, 3, 4));
+
+	c::TLASTransform dropped {};
+	c::F32x4x4_toTLASTransform(projective, dropped);
+	Test_assert(t, "droppedColumn", c::F32x4x4_eq(c::TLASTransform_toF32x4x4(dropped), srt));
+
+	gfx::Tlas::transformFromMatrix(F32x4x4(srt), back);
+	Test_assert(t, "wrapperToTlas", Test_sameTransform(back, fromSrt));
+	Test_assert(t, "wrapperToMatrix", c::F32x4x4_eq(gfx::Tlas::matrixFromTransform(tlas).handle(), m));
 }

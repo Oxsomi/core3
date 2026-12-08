@@ -247,7 +247,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs;
 	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
 	gfx::Pipeline dualPipeline, vertexPipeline, depthPipeline, msaaPipeline, argsPipeline;
-	gfx::CommandList commandList, emptyList;
+	gfx::CommandList commandList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
 		8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
@@ -267,12 +267,6 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	if(!Test_assert(t, "createList", dev.createCommandList(8 * c::KIBI, 128, 32, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmptyList", emptyList.end(e_rr));
-
 	//Fullscreen triangle: every pixel has to hold the pushed color exactly
 
 	Test_assert(t, "beginFlat", commandList.begin(true, e_rr));
@@ -284,7 +278,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		Test_assert(t, "draw", pass.render.drawUnindexed(3, 1, &t->err));
 
 		if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+			(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFF3366FFu);
 	}
 
 	//Scissor: the draw only lands on the left half, the right half keeps the clear
@@ -303,7 +297,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			c::TestShaderPixels pixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+			if (gfxtest::pullPixels(t, dev, target.textureRef(), pixels)) {
 
 				c::U32 matching = 0;
 
@@ -340,7 +334,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "drawBlend", pass.render.drawUnindexed(3, 2, &t->err));
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0x6600CC66u);
+				(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0x6600CC66u);
 		}
 	}
 
@@ -370,7 +364,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 					c::TestShaderPixels pixels {};
 
-					if (gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+					if (gfxtest::pullPixels(t, dev, target.textureRef(), pixels)) {
 
 						c::U32 drawn = 0;
 
@@ -431,8 +425,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				};
 
 				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
-					(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFF3366FFu);
+					(void) gfxtest::checkPixels(t, dev, mrtTarget.textureRef(), 0xFF00CC00u);
 				}
 			}
 		}
@@ -486,7 +480,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					//R is the low byte of the pulled U32, matching every other expectation in this module.
 
 					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-						(void) gfxtest::checkPixels(t, dev, emptyList, logicTarget.textureRef(), 0xF06622FFu);
+						(void) gfxtest::checkPixels(t, dev, logicTarget.textureRef(), 0xF06622FFu);
 				}
 			}
 		}
@@ -531,7 +525,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				Test_assert(t, "drawDual", pass.render.drawUnindexed(3, 1, &t->err));
 
 				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0x66666666u);
+					(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0x66666666u);
 			}
 		}
 	}
@@ -580,7 +574,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "drawIndexed", pass.render.drawIndexed(6, 2, &t->err));
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
+				(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFFCC00CCu);
 		}
 	}
 
@@ -636,11 +630,11 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			//The middle triangle's green and its 0.7 depth, straight from the shader with no viewport
 			// remap in between; a small tolerance stays anyway for the wider GPU test rig
 
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FF00u);
+			(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFF00FF00u);
 
 			c::TestShaderPixels depthPixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, depth.textureRef(), depthPixels)) {
+			if (gfxtest::pullPixels(t, dev, depth.textureRef(), depthPixels)) {
 
 				c::U32 matching = 0;
 
@@ -681,7 +675,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "drawIndirect", pass.render.drawIndirect(cpuArgs, 0, 1, false, &t->err));
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FFFFu);
+				(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFF00FFFFu);
 		}
 	}
 
@@ -723,7 +717,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "drawGpuIndirect", pass.render.drawIndirect(gpuArgs, 0, 1, false, &t->err));
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFFF3333u);
+				(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFFFF3333u);
 		}
 	}
 
@@ -792,7 +786,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			};
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF33FF66u);
+				(void) gfxtest::checkPixels(t, dev, target.textureRef(), 0xFF33FF66u);
 				++msaaRun;
 			}
 		}

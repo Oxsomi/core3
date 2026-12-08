@@ -643,35 +643,35 @@ void Test_jobQueueLanes(Test *t) {
 	//The preprocessor decides, since a condition on the macro is constant and MSVC's /W4 refuses that (C4127).
 
 	#if JOBQUEUE_TEST_THREADS > 2
-	{
+		{
 
-		JobQueue q = (JobQueue) { 0 };
-		AtomicI64 violations = (AtomicI64) { 0 };
+			JobQueue q = (JobQueue) { 0 };
+			AtomicI64 violations = (AtomicI64) { 0 };
 
-		const JobQueueInfo info = (JobQueueInfo) {
-			.threadCount = JOBQUEUE_TEST_THREADS, .reservedWorkers = 1, .efficiencyWorkers = 1
-		};
+			const JobQueueInfo info = (JobQueueInfo) {
+				.threadCount = JOBQUEUE_TEST_THREADS, .reservedWorkers = 1, .efficiencyWorkers = 1
+			};
 
-		const LanePayload background = (LanePayload) { .violations = &violations, .forbiddenThread = 1 };
-		const LanePayload critical = (LanePayload) {
-			.violations = &violations, .forbiddenThread = JOBQUEUE_TEST_THREADS - 1
-		};
+			const LanePayload background = (LanePayload) { .violations = &violations, .forbiddenThread = 1 };
+			const LanePayload critical = (LanePayload) {
+				.violations = &violations, .forbiddenThread = JOBQUEUE_TEST_THREADS - 1
+			};
 
-		if (Test_assert(t, "create classed", JobQueue_createInfo(&info, alloc, &q, e_rr))) {
+			if (Test_assert(t, "create classed", JobQueue_createInfo(&info, alloc, &q, e_rr))) {
 
-			Bool ok = true;
+				Bool ok = true;
 
-			for (U64 i = 0; i < 500; ++i) {
-				ok &= JobQueue_pushLane(&q, EJobLane_Background, jobLaneCheck, (void*) &background, NULL, NULL, e_rr);
-				ok &= JobQueue_pushLane(&q, EJobLane_Critical, jobLaneCheck, (void*) &critical, NULL, NULL, e_rr);
+				for (U64 i = 0; i < 500; ++i) {
+					ok &= JobQueue_pushLane(&q, EJobLane_Background, jobLaneCheck, (void*) &background, NULL, NULL, e_rr);
+					ok &= JobQueue_pushLane(&q, EJobLane_Critical, jobLaneCheck, (void*) &critical, NULL, NULL, e_rr);
+				}
+
+				Test_assert(t, "pushed classed jobs", ok);
+				Test_assert(t, "wait classed", JobQueue_wait(&q, e_rr));
+				Test_assert(t, "no lane ran where it may not", AtomicI64_load(&violations) == 0);
 			}
 
-			Test_assert(t, "pushed classed jobs", ok);
-			Test_assert(t, "wait classed", JobQueue_wait(&q, e_rr));
-			Test_assert(t, "no lane ran where it may not", AtomicI64_load(&violations) == 0);
+			JobQueue_free(&q);
 		}
-
-		JobQueue_free(&q);
-	}
 	#endif
 }

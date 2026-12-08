@@ -25,6 +25,8 @@
 #include "types/math/type_cast.h"
 #include "types/base/mathf.h"
 #include "types/base/constants.h"
+#include "types/math/pack.h"
+#include "types/math/rand.h"
 
 void Test_textureFormat(Test *t) {
 
@@ -348,6 +350,75 @@ static void Test_textureCodecComponents(Test *t) {
 	Test_assert(t, "decode past the format is zero", back[2] == 0 && back[3] == 0);
 }
 
+//The OctUnorm16 packers against the codec an R16G16_UNORM target is read and written with.
+//Every Oct32 field is built as a direction whose axis is exactly that field over 32767, so the codec has to give the word back,
+// and decoding every word has to match the Oct32 unpack bit for bit.
+
+static void Test_textureCodecOctUnorm16(Test *t) {
+
+	Test_setModule(t, "texture/codec octUnorm16");
+
+	U64 encodeMismatches = 0, decodeMismatches = 0, farMismatches = 0;
+
+	for(I32 k = -32767; k <= 32767; ++k)
+		for(U8 variant = 0; variant < 3; ++variant) {
+
+			const F32 a = (F32) k, b = (F32) (32767 - (k < 0 ? -k : k));
+			const F32x4 n =
+				variant == 0 ? F32x4_create3(a, b, 0) : (variant == 1 ? F32x4_create3(b, a, 0) : F32x4_create3(a, b, -0.f));
+
+			const F32x4 uv = F32x4_packOctUnorm16(n);
+			F32 axes[4];
+			U16 texel[2] = { 0, 0 };
+
+			F32x4_store4(axes, uv);
+			ETextureFormatId_encode((U8*) texel, ETextureFormatId_RG16, axes, 2);
+
+			const U32 word = U32_packOct32(n);
+			encodeMismatches += (U32) texel[0] != (word & 0xFFFF) || (U32) texel[1] != (word >> 16);
+		}
+
+	Test_assert(t, "every Oct32 field encodes to its field", !encodeMismatches);
+
+	//Random directions land within one field of Oct32's, which differs only where the map's F32 rounding crosses a boundary
+
+	U32 seed = Random_seed(16, 1616);
+
+	for(U32 i = 0; i < 65536; ++i) {
+
+		const F32x4 n = F32x4_create3(
+			Random_nextFloat(&seed) * 2 - 1, Random_nextFloat(&seed) * 2 - 1, Random_nextFloat(&seed) * 2 - 1
+		);
+
+		F32 axes[4];
+		U16 texel[2] = { 0, 0 };
+
+		F32x4_store4(axes, F32x4_packOctUnorm16(n));
+		ETextureFormatId_encode((U8*) texel, ETextureFormatId_RG16, axes, 2);
+
+		const U32 word = U32_packOct32(n);
+		const I32 dx = (I32) texel[0] - (I32) (word & 0xFFFF), dy = (I32) texel[1] - (I32) (word >> 16);
+
+		farMismatches += dx < -1 || dx > 1 || dy < -1 || dy > 1;
+	}
+
+	Test_assert(t, "random directions encode within one field of Oct32", !farMismatches);
+
+	for(U32 i = 0; i < 65536; ++i) {
+
+		const U32 word = i | (((i * 40503u) & 0xFFFF) << 16);
+		const U16 texel[2] = { (U16) (word & 0xFFFF), (U16) (word >> 16) };
+
+		F32 axes[4] = { 0, 0, 0, 0 };
+		ETextureFormatId_decode((const U8*) texel, ETextureFormatId_RG16, axes, 2);
+
+		const F32x4 viaCodec = F32x4_unpackOctUnorm16(F32x4_load4(axes));
+		decodeMismatches += !I32x4_eq4(I32x4_bitsF32x4(viaCodec), I32x4_bitsF32x4(F32x4_unpackOct32(word)));
+	}
+
+	Test_assert(t, "every word decodes like Oct32", !decodeMismatches);
+}
+
 //The texel codec: one round trip per primitive at every width, since that is what it is written over.
 
 void Test_textureCodec(Test *t) {
@@ -355,6 +426,7 @@ void Test_textureCodec(Test *t) {
 	Test_textureCodecNormalized(t);
 	Test_textureCodecRange(t);
 	Test_textureCodecComponents(t);
+	Test_textureCodecOctUnorm16(t);
 
 	const F32 rgba[] = { 1, 0.5f, 0.25f, 1 };
 	const ETextureFormatId formats[] = { ETextureFormatId_BGRA8, ETextureFormatId_BGR10A2, ETextureFormatId_RGB9E5 };

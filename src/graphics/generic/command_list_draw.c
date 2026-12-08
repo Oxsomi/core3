@@ -823,7 +823,7 @@ Bool CommandListRef_dispatchRaysExt(CommandListRef *commandListRef, DispatchRays
 	//The minimum every supported device guarantees, not the device's own limit (docs/graphics_spec.md).
 
 	if(total > 64 * MIBI)
-		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"));
+		retError(clean, Error_outOfBounds(1, total, 64 * MIBI, "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"));
 
 	if(!total)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() can't be executed with 0 count"));

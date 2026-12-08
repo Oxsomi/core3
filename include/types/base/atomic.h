@@ -24,58 +24,20 @@
 #include "types/base/constants.h"
 #include "types/base/platform_types.h"
 
-#if _PLATFORM_TYPE != PLATFORM_WINDOWS
-	#ifndef __cplusplus
-		#include <stdatomic.h>
-	#else
-		#include <atomic>
-		#define _Atomic(X) std::atomic<X>
-	#endif
-#else
+#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 	#include <intrin0.h>        //The _Interlocked* and barrier subset of intrin.h, without its SIMD headers
-	#define _Atomic(T) T
 #endif
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
+//A plain I64 in C and C++ alike, so a struct holding one is the same type in both: a C _Atomic beside a C++ std::atomic
+// is two types for one object, which LTO reports and may misoptimize. Only the functions below touch it.
+
 typedef struct AtomicI64 {
-
-	volatile _Atomic(I64) atomic;        //Don't manually touch
-
-	//std::atomic deletes its copy constructor, which makes every struct holding a SpinLock non copyable in
-	// C++ and every TList over one fail to compile, since ListT_at returns T by value.
-	//Windows never had this: there _Atomic(T) is plain T, so the whole C++ layer was written against a
-	// copyable AtomicI64 and only the other platforms disagreed.
-	//Copying an atomic is not atomic with respect to anything else, but neither was it on Windows, and the
-	// lists doing it are moving storage around rather than synchronising through it.
-
-	#if defined(__cplusplus) && _PLATFORM_TYPE != PLATFORM_WINDOWS
-
-		AtomicI64() = default;
-
-		//Declaring the two above costs the struct its aggregate status, and with it `= { 0 }`, which is how
-		// a lock at file scope is written everywhere in the codebase and still works in C and on Windows.
-		//Taking the value back restores that spelling rather than making every such site platform specific.
-
-		AtomicI64(I64 value) : atomic(value) {}
-
-		AtomicI64(const AtomicI64 &other) { atomic.store(other.atomic.load()); }
-
-		AtomicI64 &operator=(const AtomicI64 &other) {
-
-			if(this != &other)
-				atomic.store(other.atomic.load());
-
-			return *this;
-		}
-
-	#endif
-
+	volatile I64 atomic;
 } AtomicI64;
-
-#undef Atomic
 
 //Bitwise
 
@@ -163,38 +125,35 @@ impl static inline I64 AtomicI64_dec(AtomicI64 *ptr);
 
 #else
 
+	//The __atomic builtins gcc and clang have in C and C++ alike, sequentially consistent except for the load.
+
 	static inline I64 AtomicI64_and(AtomicI64 *ptr, I64 value) {
-		return atomic_fetch_and(&ptr->atomic, value);
+		return __atomic_fetch_and(&ptr->atomic, value, __ATOMIC_SEQ_CST);
 	}
 
 	static inline I64 AtomicI64_xor(AtomicI64 *ptr, I64 value) {
-		return atomic_fetch_xor(&ptr->atomic, value);
+		return __atomic_fetch_xor(&ptr->atomic, value, __ATOMIC_SEQ_CST);
 	}
 
 	static inline I64 AtomicI64_or(AtomicI64 *ptr, I64 value) {
-		return atomic_fetch_or(&ptr->atomic, value);
+		return __atomic_fetch_or(&ptr->atomic, value, __ATOMIC_SEQ_CST);
 	}
 
 	static inline I64 AtomicI64_load(AtomicI64 *ptr) {
 		//Cheap acquire load instead of a locked read-modify-write.
-		#ifdef __cplusplus
-			//memory_order_acquire lives in namespace std in C++ (no ADL for a bare enumerator).
-			return atomic_load_explicit(&ptr->atomic, std::memory_order_acquire);
-		#else
-			return atomic_load_explicit(&ptr->atomic, memory_order_acquire);
-		#endif
+		return __atomic_load_n(&ptr->atomic, __ATOMIC_ACQUIRE);
 	}
 
 	static inline I64 AtomicI64_add(AtomicI64 *ptr, I64 value) {
-		return atomic_fetch_add(&ptr->atomic, value);
+		return __atomic_fetch_add(&ptr->atomic, value, __ATOMIC_SEQ_CST);
 	}
 
 	static inline I64 AtomicI64_store(AtomicI64 *ptr, I64 value) {
-		return atomic_exchange(&ptr->atomic, value);
+		return __atomic_exchange_n(&ptr->atomic, value, __ATOMIC_SEQ_CST);
 	}
 
 	static inline I64 AtomicI64_cmpStore(AtomicI64 *ptr, I64 compare, I64 value) {
-		atomic_compare_exchange_strong(&ptr->atomic, &compare, value);
+		__atomic_compare_exchange_n(&ptr->atomic, &compare, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 		return compare;
 	}
 

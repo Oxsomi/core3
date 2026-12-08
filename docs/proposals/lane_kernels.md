@@ -31,10 +31,10 @@ secondary and optional (phase 7).
 ## 1. Mechanism: generated lane kernels
 
 Each kernel is written once in a lane source (`.lane.hlsli`): HLSL cut down to kernels over `T`, a float lane, and `V`, a
-color or direction, with operators, locals and a return. `src/tools/lane_gen.py` makes a C form per width and the two HLSL
-forms of it, every operation a call of that form's own function in the order the source writes it, so every form rounds
-alike. The forms are committed next to their source; the build makes them again when a source changes, and
-`check_style.py` refuses one that is not what the generator makes of it.
+color or direction, with operators, locals and a return. `src/tools/lane_gen.py` makes a C form per width and an HLSL
+form of it, every operation a call of that form's own function in the order the source writes it. The forms are
+committed next to their source; the build makes them again when a source changes, and `check_style.py` refuses one that
+is not what the generator makes of it.
 
 ```c
 //types/math/intersect_watertight.h
@@ -47,9 +47,8 @@ static inline M32x8 F32x8_intersectWatertight(
 //types/math/intersect_watertight.lane.hlsli (excerpt)
 T u = cx * by - cy * bx;
 
-//What it becomes at width 8, and in the precise HLSL form
+//What it becomes at width 8
 const F32x8 u = F32x8_sub(F32x8_mul(cx, by), F32x8_mul(cy, bx));
-const T u = lane_sub(lane_mul(cx, by), lane_mul(cy, bx));
 ```
 
 - C and C++ call the same functions (through `extern "C"`), and a debugger and a compile error both point at a real
@@ -69,24 +68,22 @@ becomes a call, since C has no operators on vectors and HLSL no overloads of the
 |---|---|---|---|
 | `T` | `F32` | `F32x4` | `T` |
 | `V` (color or direction) | `F32x4` rgba or xyz | `F32x4` one channel | `V` |
-| A kernel `x` on `T`, and on `V` | `F32_x`, `F32x4_x` | `F32x4_x`, `F32x4_xLanes` | `x` or `xPrecise` |
-| `+ - * /`, a leading `-` (negate), `<` (lt; `>` is lt with its operands swapped), pow2, max, min, sqrt, select, sinTurn, cosTurn | `F32x1_op` | `F32x4_op` | `laneFast_op` or `lane_op` |
+| A kernel `x` on `T`, and on `V` | `F32_x`, `F32x4_x` | `F32x4_x`, `F32x4_xLanes` | `x` |
+| `+ - * /`, a leading `-` (negate), `<` (lt; `>` is lt with its operands swapped), pow2, max, min, sqrt, select, sinTurn, cosTurn | `F32x1_op` | `F32x4_op` | `laneFast_op` |
 | The same on `V` | `F32x4_op` | `F32x4_op` | as on `T` |
 | A constant, as `T` | `(F32) c` | `F32x4_xxxx4(c)` | `(T) c` |
 | A math constant, `INV_PI` | `(F32) F32_INV_PI` | `F32x4_xxxx4(F32_INV_PI)` | `(T) F32_INV_PI` |
 | `V(t)` | `F32x4_xxxx4(t)` | `t` | `(V) t` |
-| `v * t` | `F32x4_mul(v, F32x4_xxxx4(t))` | `F32x4_mul(v, t)` | `laneFast_scale(v, t)` or `lane_scale(v, t)` |
+| `v * t` | `F32x4_mul(v, F32x4_xxxx4(t))` | `F32x4_mul(v, t)` | `laneFast_scale(v, t)` |
 
 - `F32x1` is `F32` with its own add, sub, mul, div, negate, pow2, max, min, sqrt, lt, select, sinTurn and cosTurn in
   `types/math/lane.h`; the `F32x4` sinTurn and cosTurn are those of `types/math/vec4f.h`. `lt` gives 1 or 0 and
   `select` takes its first operand as not 0, as the `F32x4` compares and select do; the masks come with `M32x1` and P0.
   sinTurn and cosTurn are sin and cos of 2 pi t for any t: t less its nearest integer, then an odd polynomial of add,
-  multiply, min and max, so every side can evaluate it identically; the hot HLSL family uses the GPU's sin and cos instead.
-- HLSL has two forms of a kernel. The hot family (`laneFast_*`, plain operators, which the GPU may fuse) is what shaders
-  ship. The precise family (`lane_*`, each operation a `precise` local) is the twin, in which no two operations fuse. Both
-  are templates in `@lane.hlsli`.
-- The precise family is a build time guarantee, since no GPU run can tell a dropped `precise`: `check_style.py` rejects a
-  `lane_*` without one, and the pinned `brdf_kernel` and `brdf_sampling_kernel` goldens hold the compiled operations.
+  multiply, min and max, which every side has; the HLSL form uses the GPU's sin and cos instead.
+- HLSL has one form of a kernel: plain operators (`laneFast_*`, templates in `@lane.hlsli`), which the GPU may fuse as
+  the CPU may, so the two agree to the tolerances the source's header states. A kernel whose result must not depend on
+  fusing, such as the watertight edges, keeps those products apart itself (section 5).
 
 Rejected:
 
@@ -268,10 +265,11 @@ translation units of phase 4, since the baseline builds with `-mavx -mfma` but n
   `xorBits` and `broadcast`. Exact tie mode (section 2) also needs `productError`, `a * b` minus its rounded value:
   an FMA where the backend guarantees one, the bit mask split elsewhere (WASM, the scalar fallback without FMA,
   HLSL).
-- **The existing `vec8i_sse.h` and `vec16i_sse.h` grow into full types.** They hold `I32x8` (`__m256i`) and `I32x16`
-  (`__m512i`), which the AVX GHASH paths in `buffer_encrypt_avx256.c` and `buffer_encrypt_avx512.c` use. They gain the
-  float lanes and masks beside the integer ones. The AES only operations (`aesEnc`, `clmul64`, the element shifts) stay
-  SSE family only.
+- **The existing `vec8i.h` (`vec8i_sse.h` and `vec8i_neon.h`) and `vec16i_sse.h` grow into full types.** `I32x8` is
+  `__m256i` or a pair of NEON registers and `I32x16` is `__m512i`, which the GHASH paths of the 8 block kernel
+  `buffer_encrypt_x8.c` and of `buffer_encrypt_avx512.c` use. They gain the float lanes and masks beside the integer
+  ones. The AES only operations (the rounds, `clmul64Const`, the element shifts) stay with the integer types: x64 and ARM
+  for `I32x8`, SSE family only for `I32x16`.
 - **`F32x8` / `M32x8`**: `__m256` on x64. These are AVX1 float operations, and gcc and clang already build with
   `-mavx -mfma` (`cmake/build_options.cmake`).
 - **`F32x16` / `M32x16`**: `__m512` / `__mmask16`, only in translation units where `__AVX512F__` is defined, the way
@@ -298,8 +296,8 @@ translation units of phase 4, since the baseline builds with `-mavx -mfma` but n
   lanes have their mask compares already, `I32x4_ltMask` through `I32x4_geqUnsignedMask` and `I32x4_selectMask`, as `I32x4`
   masks, since an all ones lane is a valid I32 that the fixed point code uses in arithmetic. The `pack.h` packers shift a
   lane left by multiplying it with a power of two, and extract a field by masking it in place and scaling its exact float
-  by a power of two. Still to come: the x8 set, U8 widen and narrow, and an inline shift by an immediate on SSE, where
-  `I32x4_lsh32` / `rsh32` are calls into `sse_vec.c`.
+  by a power of two. The shift by an immediate is `I32x4_lsh32Const` / `I32x4_rsh32Const`, inline on every backend.
+  Still to come: the x8 set and U8 widen and narrow.
 - **A round to even lane op**: `F32x4_round` on every backend (roundps, vrndnq and nearest, `F32_round` on the scalar
   fallback), stated in `vec4f.h` and tested equal to `I32_packRoundEven` in `test_types_math_pack_lanes.c`.
 - **Lane memory helpers**: a 3 x W deinterleave load from AoS `F32[3]` streams, a 4 x W transpose for RGBA rows
@@ -437,14 +435,13 @@ built ahead of this proposal's phases, and `pipelineShade` in the `gpu_pipeline`
 GPU workload and the CPU pair are the same code. For the pair to agree, the twin uses no `rsqrt` and no `pow(x, 5)`
 (three multiplies instead). The minimum roughness and the falloff's window clamp with `max`, whose NaN result `F32_max`
 and D3D12 share (a NaN is a caller error). The two sides are made from one source, `types/math/brdf.lane.hlsli`, so they take
-the same operations in the same order, and `brdf.hpp` forwards to the C terms. The HLSL terms, plain and `Precise`, agree
-to the tolerances `brdf.h` states: a GPU only promises a few ulp for divisions and roots, and the CPU may fuse what the
-`Precise` terms keep apart. The terms take alpha rather than alpha squared: D is
-(alpha / base)^2 / pi with base = (1 - noh) (1 + noh) + (noh alpha)^2, which avoids the cancellation of
-noh^2 (alpha^2 - 1) + 1 near noh = 1 and keeps the peak within F16's range.
+the same operations in the same order, and `brdf.hpp` forwards to the C terms. The HLSL terms agree to the tolerances
+`brdf.h` states: a GPU only promises a few ulp for divisions and roots, and either side may fuse a multiply and an add.
+The terms take alpha rather than alpha squared: D is (alpha / base)^2 / pi with base = (1 - noh) (1 + noh) +
+(noh alpha)^2, which avoids the cancellation of noh^2 (alpha^2 - 1) + 1 near noh = 1 and keeps the peak within F16's range.
 
 The terms are `types/math/brdf.lane.hlsli`, the source of section 1, whose C forms for F32 (one sample) and F32x4 (four samples
-in SoA form) `brdf.h` includes, and whose HLSL forms, hot and precise, `@brdf.hlsli` does:
+in SoA form) `brdf.h` includes, and whose HLSL form `@brdf.hlsli` does:
 - **Boundary and sampling**: `brdfFresnelDielectric(cosI, eta)` is the exact unpolarized reflectance of a dielectric
   boundary, the s and p amplitudes squared and averaged, with eta the index of the side the light enters over that of the
   side it leaves, exactly 1 for total internal reflection and for cosI of 0. `brdfRefractCosine` is Snell's cosine, 0
@@ -459,7 +456,7 @@ in SoA form) `brdf.h` includes, and whose HLSL forms, hot and precise, `@brdf.hl
 - **Names**: a lane term is named after its lane type, `F32x4_brdfDistanceGgx(noh, alpha)`. A color term takes one channel
   per call, `F32x4_brdfFresnelSchlickLanes`, since the F32 color terms already hold the `F32x4_brdf` names, on an rgba
   color.
-- **Forms**: each operation is a call of the form's own function (`F32x1_add`, `F32x4_add`, `laneFast_add`, `lane_add`).
+- **Forms**: each operation is a call of the form's own function (`F32x1_add`, `F32x4_add`, `laneFast_add`).
   A lane type with add, sub, mul, div, negate, sqrt, max, min, pow2, lt, select, sinTurn, cosTurn and a broadcast is one
   more form in `lane_gen.py` and a block of prototypes: F32x8 and F32x16 once P1 provides them, the F16 lanes of section
   3 once they have the operations. HLSL needs no wider lane, since a thread is a lane.
@@ -467,10 +464,9 @@ in SoA form) `brdf.h` includes, and whose HLSL forms, hot and precise, `@brdf.hl
   `F32_max` does and differs from it only between two zeros of opposite sign, which a square follows in every term.
 - **Checks**: every lane of every term against the F32 term, to `brdf.h`'s lane tolerance over the scalar test's grid, on
   the native backend (`test_types_math_brdf_lanes.c`); the forwarders' argument order and overload choice (`brdfHpp`); the
-  GPU against the scalar terms, plain and `Precise` alike within `brdf.h`'s tolerance (`brdfAgrees`); the other widths
-  when they exist. The boundary, sampling and basis terms have the same checks (`test_brdf_sampling.hlsl`), with the
-  polynomial sinTurn and cosTurn within 4 ulps in the precise family and the GPU's own sin and cos held to 2^-16 in the
-  hot one.
+  GPU against the scalar terms within `brdf.h`'s tolerance (`brdfAgrees`); the other widths when they exist. The
+  boundary, sampling and basis terms have the same checks (`test_brdf_sampling.hlsl`), with the GPU's own sin and cos
+  held to 2^-16.
 
 Still to come:
 - **Inputs**: NdotL, NdotV, NdotH, VdotH and alpha lanes, plus F0 and albedo, from a batch.
@@ -554,10 +550,11 @@ Each phase ships its code, tests and docs together.
 
 ## 9. Open decisions
 
-1. **HLSL twin**: **decided**, built for the BRDF. A lane source has HLSL forms at width 1, each operation a one line
-   helper, plain for the hot family and `precise` for the twin, so the twin agrees by construction. The precise family
-   has no fast flag in its DXIL and every operation `NoContraction` in its SPIR-V. Arithmetic the lane language can't
-   express is mirrored by hand, statement for statement, tied together by the GPU test.
+1. **HLSL twin**: **decided**, built for the BRDF. A lane source has one HLSL form at width 1, each operation a one line
+   helper over plain operators, agreeing with the C forms to the tolerances its header states. A precise form, in which
+   no two operations fuse, was dropped: the CPU may fuse too, so it agreed no closer, except through its polynomial
+   sinTurn and cosTurn, which `lane_sinTurn` and `lane_cosTurn` keep. Arithmetic the lane language can't express is
+   mirrored by hand, statement for statement, tied together by the GPU test.
 2. **Contraction**: **decided**, no flag on OxC3 or its consumers, since turning contraction off slows every app that
    links OxC3, most on mobile, where FMA is baseline. How the kernels keep their edge products unfused is decided with
    a measurement when they are built, and the kernel header refuses `__FAST_MATH__`.

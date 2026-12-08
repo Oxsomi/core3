@@ -66,15 +66,20 @@ def spacing_tokens(text: str) -> list[Token]:
 
     def literal_end(begin: int):
         raw = _RAW.match(text, begin)
+
         if raw:
             ending = ')' + raw.group(1) + '"'
             close = text.find(ending, raw.end())
             return len(text) if close < 0 else close + len(ending)
+
         quote = _QUOTE.match(text, begin)
+
         if not quote:
             return None
+
         delimiter = text[quote.end() - 1]
         end = quote.end()
+
         while end < len(text):
             if text[end] == '\\':
                 end += 2
@@ -82,6 +87,7 @@ def spacing_tokens(text: str) -> list[Token]:
                 return end + 1
             else:
                 end += 1
+
         return len(text)
 
     def directive_end(begin: int) -> int:
@@ -113,25 +119,33 @@ def spacing_tokens(text: str) -> list[Token]:
         if text[at].isspace():
             at += 1
             continue
+
         if text.startswith('//', at):
             at = logical_line_end(at)
             continue
+
         if text.startswith('/*', at):
             end = text.find('*/', at + 2)
             at = len(text) if end < 0 else end + 2
             continue
+
         line_start = starts[bisect.bisect_right(starts, at) - 1]
+
         if text[at] == '#' and last_code_end <= line_start:
             end = directive_end(at)
             append(end, 'barrier')
             at = end
             continue
+
         end = literal_end(at)
+
         if end is not None:
             append(end, 'literal')
             at = end
             continue
+
         match = _IDENTIFIER.match(text, at)
+
         if match:
             append(match.end(), 'identifier')
         else:
@@ -141,7 +155,9 @@ def spacing_tokens(text: str) -> list[Token]:
             else:
                 match = _PUNCT.match(text, at)
                 append(match.end(), 'punct')
+
         at = match.end()
+
     return tokens
 
 
@@ -149,6 +165,7 @@ def _pairs(tokens: list[Token]) -> dict[int, int]:
     stack = []
     pairs = {}
     opening = {')': '(', ']': '[', '}': '{'}
+
     for i, token in enumerate(tokens):
         if token.kind == 'barrier':
             stack.clear()
@@ -158,9 +175,11 @@ def _pairs(tokens: list[Token]) -> dict[int, int]:
             if not stack or tokens[stack[-1]].text != opening[token.text]:
                 stack.clear()
                 continue
+
             start = stack.pop()
             pairs[start] = i
             pairs[i] = start
+
     return pairs
 
 
@@ -168,41 +187,55 @@ def cast_spacing_tokens(tokens: list[Token]) -> list[Token]:
     """Return cast closers directly touching their operands, for known scalar types only."""
     result = []
     pairs = _pairs(tokens)
+
     for i, token in enumerate(tokens[:-1]):
         if token.text != ')' or i not in pairs:
             continue
+
         start = pairs[i]
         inside = [t.text for t in tokens[start + 1:i]]
+
         if not inside or not any(t in _TYPES for t in inside):
             continue
+
         if any(t not in _TYPES | _QUALIFIERS | {'*'} for t in inside):
             continue
+
         if start:
             previous = tokens[start - 1]
             if previous.text in _TYPE_OPERATORS:
                 continue
             if previous.kind == 'identifier' and previous.text not in {'return', 'co_return', 'case', 'throw'}:
                 continue
+
         operand = tokens[i + 1]
+
         if (
             operand.kind not in {'identifier', 'number', 'literal'} and
             operand.text not in {'(', '*', '&', '+', '-', '!', '~', '{'}
         ):
             continue
+
         if operand.start == token.end:
             result.append(token)
+
     return result
 
 
 def _declaration(tokens: list[Token]) -> bool:
     """Recognize a simple named declaration; ambiguous declarators are left alone."""
+
     if not tokens:
         return False
+
     i = 0
+
     while i < len(tokens) and tokens[i].text in _DECL_QUALIFIERS:
         i += 1
+
     if i == len(tokens):
         return False
+
     if tokens[i].text in {'struct', 'union', 'enum'}:
         i += 1
         if i == len(tokens) or tokens[i].kind != 'identifier':
@@ -215,34 +248,44 @@ def _declaration(tokens: list[Token]) -> bool:
         i += 1
     else:
         return False
+
     while i < len(tokens) and tokens[i].text in _QUALIFIERS | {'*', '&'}:
         i += 1
+
     if i == len(tokens) or tokens[i].kind != 'identifier':
         return False
+
     i += 1
     return i < len(tokens) and tokens[i].text in {';', '=', ',', '[', '{'}
 
 
 def _one_line_loop(tokens: list[Token], pairs: dict[int, int], i: int) -> bool:
     """A for or while whose header and single unbraced statement share one line."""
+
     if tokens[i].text not in {'for', 'while'} or i + 1 >= len(tokens) or tokens[i + 1].text != '(' or (i + 1) not in pairs:
         return False
+
     j = pairs[i + 1] + 1
+
     while j < len(tokens) and tokens[j].text != ';':
         if tokens[j].text == '{' or tokens[j].kind == 'barrier':
             return False
         j = pairs[j] + 1 if tokens[j].text in {'(', '['} and j in pairs else j + 1
+
     return j < len(tokens) and tokens[j].line == tokens[i].line
 
 
 def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
     result = []
     pairs = _pairs(tokens)
+
     for i, token in enumerate(tokens):
         if token.text not in {'if', 'for', 'while'} or not i or tokens[i - 1].text != ';':
             continue
+
         end = i - 1
         start = end - 1
+
         while start >= 0:
             current = tokens[start]
             if current.kind == 'barrier' or current.text in {';', '{', '}'}:
@@ -254,20 +297,28 @@ def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
                 start = pairs[start] - 1
             else:
                 start -= 1
+
         start += 1
         declaration = tokens[start:i]
+
         if not _declaration(declaration) or declaration[0].column != token.column:
             continue
+
         gap = text[tokens[end].end:token.start]
+
         if re.search(r'\n[\t \r]*\n|//|/\*', gap):
             continue
+
         # Statements sharing a line and for-header components are not declaration groups.
         if tokens[end].line >= token.line:
             continue
+
         # A compact loop is a short body step, not a check on the declarations.
         if _one_line_loop(tokens, pairs, i):
             continue
+
         result.append(token)
+
     return result
 
 

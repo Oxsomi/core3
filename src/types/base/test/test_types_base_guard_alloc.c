@@ -495,14 +495,14 @@
 		//The freed address stays out of reach while later frees come in, and is not handed out again meanwhile
 
 		U8 *first = (U8*) GuardAlloc_alloc(32);
-		Test_assert(test, "alloc first", first != NULL);
 
-		if(first) {
+		if(Test_assert(test, "alloc first", first != NULL)) {
 
 			GuardAlloc_free(first, 32);
 			Bool reused = false;
+			U8 allocated = 0;
 
-			for(U8 i = 0; i < 100; ++i) {
+			for(; allocated < 100; ++allocated) {
 
 				U8 *other = (U8*) GuardAlloc_alloc(32);
 
@@ -513,6 +513,7 @@
 				GuardAlloc_free(other, 32);
 			}
 
+			Test_assert(test, "allocs after the free", allocated == 100);
 			Test_assert(test, "freed address not reused", !reused);
 			Test_assert(test, "freed block still faults", Test_readFaults(first));
 		}

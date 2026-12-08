@@ -49,8 +49,7 @@ static const TestWaveSizeEntry testWaveSizeEntries[] = {
 //Runs one entry and returns the lane counts its waves ran at, ORed, or 0 where it couldn't run.
 
 static oxc::c::U32 Test_runWaveSize(
-	oxc::c::Test *t, oxc::gfx::Device &dev, const oxc::gfx::CommandList &emptyList, const oxc::c::SHFile &file,
-	const oxc::c::C8 *entry
+	oxc::c::Test *t, oxc::gfx::Device &dev, const oxc::c::SHFile &file, const oxc::c::C8 *entry
 ) {
 
 	using namespace oxc;
@@ -105,7 +104,7 @@ static oxc::c::U32 Test_runWaveSize(
 		!(
 		c::Test_assert(t, "waveSizeEnd", commandList.end(e_rr)) &&
 		submitAndWait(t, dev, commandList) &&
-		pullBuffer(t, dev, emptyList, output) &&
+		pullBuffer(t, dev, output) &&
 		c::Test_assert(t, "waveSizeReadback", c::Buffer_length(output.data()->cpuData) >= 4)
 	))
 		return 0;
@@ -118,8 +117,6 @@ extern "C" void Test_graphicsWaveSize(oxc::c::Test *t, oxc::c::GraphicsDeviceRef
 	using namespace oxc;
 	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
-
-	c::Error *e_rr = &t->err;
 
 	c::Test_setModule(t, "GraphicsDevice/waveSize");
 
@@ -143,16 +140,6 @@ extern "C" void Test_graphicsWaveSize(oxc::c::Test *t, oxc::c::GraphicsDeviceRef
 		!(caps.waveSizeMin & (caps.waveSizeMin - 1)) && !(caps.waveSizeMax & (caps.waveSizeMax - 1));
 
 	if(!c::Test_assert(t, "waveSizeRange", rangeValid))
-		return;
-
-	CommandList emptyList;
-
-	if (
-		!(
-		c::Test_assert(t, "waveSizeEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-		c::Test_assert(t, "waveSizeEmptyBegin", emptyList.begin(true, e_rr)) &&
-		c::Test_assert(t, "waveSizeEmptyEnd", emptyList.end(e_rr))
-	))
 		return;
 
 	const c::Bool isD3D12 = dev.api() == c::EGraphicsApi_Direct3D12;
@@ -199,7 +186,7 @@ extern "C" void Test_graphicsWaveSize(oxc::c::Test *t, oxc::c::GraphicsDeviceRef
 		if(!c::Test_assert(t, "waveSizeFound", entryId != c::U32_MAX))
 			continue;
 
-		const c::U32 lanes = Test_runWaveSize(t, dev, emptyList, file.list, test->entry);
+		const c::U32 lanes = Test_runWaveSize(t, dev, file.list, test->entry);
 
 		//A required size is exact. A ranged one is the preferred size where the device runs it, on Vulkan, which
 		// picks it; D3D12's driver picks, so there the waves only have to share one size from the range.

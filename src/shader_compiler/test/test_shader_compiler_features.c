@@ -353,6 +353,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 	//The packed integer dot product, ESHExtension2's third, which every binary carries in the second mask alone.
 	//Used, it is active on both backends; declared and unused, it is dormant on SPIR-V, whose capabilities reflect it,
 	// and active on DXIL, whose dot4add sets no requires flag.
+	//A SPIR-V binary's dormant mask holds every extension it reflects and doesn't use, declared or not, so only the bit
+	// under test is judged.
 
 	static const struct { const C8 *file; Bool used; } integerDots[] = {
 		{ "features/integer_dot.hlsl",        true },
@@ -375,7 +377,8 @@ void Test_shaderCompilerFeatures(Test *t) {
 				read && shFile.binaries.length == 1 &&
 				!shFile.binaries.ptr[0].identifier.extensions &&
 				shFile.binaries.ptr[0].identifier.extensions2 == ESHExtension2_IntegerDot4x8 &&
-				shFile.binaries.ptr[0].dormantExtensions2 == (dormant ? ESHExtension2_IntegerDot4x8 : ESHExtension2_None) &&
+				(shFile.binaries.ptr[0].dormantExtensions2 & ESHExtension2_IntegerDot4x8) ==
+					(dormant ? ESHExtension2_IntegerDot4x8 : ESHExtension2_None) &&
 				oiSHRoundtrips(alloc, out.ptr[0], &err);
 
 			if (!carried)
@@ -411,8 +414,15 @@ void Test_shaderCompilerFeatures(Test *t) {
 		if (!ok)
 			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
 
-		Test_assert(t, "integer_dot_unused.hlsl combined is active", ok && !combined.binaries.ptr[0].dormantExtensions2);
-		Test_assert(t, "integer_dot_unused.hlsl split spirv is active", ok && !half.binaries.ptr[0].dormantExtensions2);
+		Test_assert(
+			t, "integer_dot_unused.hlsl combined is active",
+			ok && !(combined.binaries.ptr[0].dormantExtensions2 & ESHExtension2_IntegerDot4x8)
+		);
+
+		Test_assert(
+			t, "integer_dot_unused.hlsl split spirv is active",
+			ok && !(half.binaries.ptr[0].dormantExtensions2 & ESHExtension2_IntegerDot4x8)
+		);
 
 		SHFile_free(&half, alloc);
 		SHFile_free(&combined, alloc);
@@ -533,6 +543,313 @@ void Test_shaderCompilerFeatures(Test *t) {
 		);
 
 		Test_assert(t, "integer dot without its extension is refused (spirv)", !bare);
+		ListBuffer_freeUnderlying(&out, alloc);
+	}
+
+	//The annotated twin compiles, so the refusal is the missing declaration's.
+	//The twins include the ShaderClock header and call its raw op: the oxc::ReadClock helpers exist only
+	// where a scope is declared, and the bare twin must fail on the capability, not on a missing helper.
+
+	{
+		static const struct {
+			const C8 *file, *name;
+			const C8 *declaration, *call;
+		} spirvOnly[] = {
+			{
+				"features/shader_clock.hlsl", "ShaderClockSubgroup\", \"ShaderClockDevice",
+				"#include \"@extension.ShaderClock.hlsli\"\n",
+				"oxc::ReadClockKHR(oxc::MemoryScope_Subgroup).x"
+			}
+		};
+
+		for (U64 i = 0; i < sizeof(spirvOnly) / sizeof(spirvOnly[0]); ++i) {
+
+			ListBuffer out = (ListBuffer) { 0 };
+			CharString label = CharString_createNull(), note = CharString_createNull(), src = CharString_createNull();
+
+			//Compiles and round trips
+
+			const Bool compiled = compileFileShader(alloc, spirvOnly[i].file, EGfxBinaryType_SPIRV, true, false, &out, &err);
+			const Bool carried = compiled && out.length == 1 && oiSHRoundtrips(alloc, out.ptr[0], &err);
+
+			if (!carried)
+				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+			if (!CharString_format(alloc, &label, &err, "%s round trips (spirv)", spirvOnly[i].file))
+				label = CharString_createRefCStrConst(spirvOnly[i].file);
+
+			Test_assert(t, label.ptr, carried);
+
+			CharString_free(&label, alloc);
+			ListBuffer_freeUnderlying(&out, alloc);
+			err = Error_none();
+
+			//Used inline with and without the declaration
+
+			const Bool noted = CharString_format(alloc, &note, &err, "[[oxc::extension(\"%s\")]]\n", spirvOnly[i].name);
+
+			const C8 *shell =
+				"RWStructuredBuffer<uint> buf;\n%s%s[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n"
+				"[numthreads(64, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = %s;\n}\n";
+
+			Bool declared = false, bare = false;
+
+			for (U8 withNote = 0; withNote < 2; ++withNote) {
+
+				const Bool formatted = noted && CharString_format(
+					alloc, &src, &err, shell, spirvOnly[i].declaration, withNote ? note.ptr : "", spirvOnly[i].call
+				);
+
+				const Bool worked =
+					formatted && compileInlineShaders(
+						alloc, (const C8 *const*) &src.ptr, 1, EGfxBinaryType_SPIRV, 1, "inline", false, &out, &err
+					);
+
+				if (withNote)
+					declared = worked;
+
+				else bare = worked;
+
+				CharString_free(&src, alloc);
+				ListBuffer_freeUnderlying(&out, alloc);
+				err = Error_none();
+			}
+
+			if (!CharString_format(alloc, &label, &err, "%s used with its extension compiles (spirv)", spirvOnly[i].file))
+				label = CharString_createRefCStrConst(spirvOnly[i].file);
+
+			Test_assert(t, label.ptr, declared);
+			CharString_free(&label, alloc);
+
+			if (!CharString_format(alloc, &label, &err, "%s used without its extension is refused (spirv)", spirvOnly[i].file))
+				label = CharString_createRefCStrConst(spirvOnly[i].file);
+
+			Test_assert(t, label.ptr, !bare);
+
+			CharString_free(&label, alloc);
+			CharString_free(&note, alloc);
+			err = Error_none();
+		}
+	}
+
+	//A binary restricted to some vendors sees __OXC_VENDOR_<X> for exactly those, and a binary for any vendor sees none.
+	//The shaders refuse to compile on the wrong macros, so a compile that succeeds is the check; the last one demands a
+	// macro of a binary for any vendor, which has to be refused.
+
+	{
+		static const C8 *vendorShaders[4] = {
+
+			"#ifndef __OXC_PREPROCESS\n"
+			"\t#if !defined(__OXC_VENDOR_NV) || defined(__OXC_VENDOR_AMD) || defined(__OXC_VENDOR_QCOM)\n"
+			"\t\t#error expected exactly NV\n\t#endif\n#endif\n"
+			"RWStructuredBuffer<uint> buf;\n[[oxc::vendor(\"NV\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = id.x;\n}\n",
+
+			"#ifndef __OXC_PREPROCESS\n"
+			"\t#if !defined(__OXC_VENDOR_NV) || !defined(__OXC_VENDOR_AMD) || defined(__OXC_VENDOR_QCOM)\n"
+			"\t\t#error expected exactly NV and AMD\n\t#endif\n#endif\n"
+			"RWStructuredBuffer<uint> buf;\n[[oxc::vendor(\"NV\", \"AMD\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = id.x;\n}\n",
+
+			"#ifndef __OXC_PREPROCESS\n"
+			"\t#if defined(__OXC_VENDOR_NV) || defined(__OXC_VENDOR_AMD) || defined(__OXC_VENDOR_QCOM)\n"
+			"\t\t#error expected no vendor macro\n\t#endif\n#endif\n"
+			"RWStructuredBuffer<uint> buf;\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = id.x;\n}\n",
+
+			"#ifndef __OXC_PREPROCESS\n"
+			"\t#ifndef __OXC_VENDOR_NV\n\t\t#error a binary for any vendor has no vendor macro\n\t#endif\n#endif\n"
+			"RWStructuredBuffer<uint> buf;\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = id.x;\n}\n"
+		};
+
+		static const C8 *names[4] = {
+			"restricted to NV sees only NV", "restricted to NV and AMD sees both", "any vendor sees no macro",
+			"any vendor lacks NV (refused)"
+		};
+
+		for (U8 type = 0; type < EGfxBinaryType_Count; ++type)
+			for (U64 i = 0; i < 4; ++i) {
+
+				ListBuffer out = (ListBuffer) { 0 };
+				Error vendorErr = Error_none();
+
+				const Bool compiled = compileInlineShaders(
+					alloc, &vendorShaders[i], 1, type, 1, "vendor_macro", false, &out, &vendorErr
+				);
+
+				CharString label = CharString_createNull();
+
+				if (!CharString_format(alloc, &label, &err, "%s (%s)", names[i], EGfxBinaryType_names[type]))
+					label = CharString_createRefCStrConst(names[i]);
+
+				Test_assert(t, label.ptr, i == 3 ? !compiled : compiled);
+
+				CharString_free(&label, alloc);
+				ListBuffer_freeUnderlying(&out, alloc);
+			}
+	}
+
+	//The vendor of a vendor DXIL extension (ShaderClock) is linked as a uniform, which has to fold the other vendor's
+	// intrinsics away: a binary still using another vendor's intrinsic UAV is refused.
+	//The twin reaches the AMD UAV under the vendor uniform only, so every binary keeps what its own vendor reads.
+
+	{
+		static const C8 *uavShaders[2] = {
+
+			"RWStructuredBuffer<uint> buf;\n"
+			"#include \"@extension.ShaderClock.hlsli\"\n"
+			"[[oxc::extension(\"ShaderClockDevice\")]]\n[[oxc::model(\"6.5\")]]\n"
+			"[shader(\"compute\")]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n"
+			"\tuint r;\n\tAmdExtD3DShaderIntrinsicsUAV.InterlockedCompareExchange(0, 0, 0, r);\n\tbuf[id.x] = r;\n}\n",
+
+			"RWStructuredBuffer<uint> buf;\n"
+			"#include \"@extension.ShaderClock.hlsli\"\n"
+			"[[oxc::extension(\"ShaderClockDevice\")]]\n[[oxc::model(\"6.5\")]]\n"
+			"[shader(\"compute\")]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n"
+			"\tuint r = 0;\n"
+			"#ifdef $$_oxcVendor\n\tif($$_oxcVendor == 1)\n"
+			"\t\tAmdExtD3DShaderIntrinsicsUAV.InterlockedCompareExchange(0, 0, 0, r);\n#endif\n"
+			"\tbuf[id.x] = r;\n}\n"
+		};
+
+		for (U64 i = 0; i < 2; ++i) {
+
+			ListBuffer out = (ListBuffer) { 0 };
+			Error uavErr = Error_none();
+
+			const Bool compiled = compileInlineShaders(
+				alloc, &uavShaders[i], 1, EGfxBinaryType_DXIL, 1, "vendor_uav", false, &out, &uavErr
+			);
+
+			Test_assert(
+				t, i ? "vendor binaries keep their own UAV only (dxil)" : "binary with another vendor's UAV is refused (dxil)",
+				i ? compiled : !compiled
+			);
+
+			ListBuffer_freeUnderlying(&out, alloc);
+		}
+	}
+
+	//An entry with a vendor DXIL extension (ShaderClock) gets SPIR-V for any vendor and DXIL per vendor with a path.
+	//The device scope has AMD and NVIDIA, the subgroup scope AMD alone.
+	//Each binary carries its own extension bits.
+
+	{
+		static const struct {
+			const C8 *file;
+			ESHExtension2 ext;
+			U8 hasNv;
+		} clockFiles[2] = {
+			{ "features/shader_clock_device.hlsl", ESHExtension2_ShaderClockDevice, 1 },
+			{
+				"features/shader_clock.hlsl",
+				(ESHExtension2)(ESHExtension2_ShaderClockSubgroup | ESHExtension2_ShaderClockDevice), 0
+			}
+		};
+
+		const U16 allVendors = ESHVendor_allMask(ESHVendor_Count);
+
+		for (U64 i = 0; i < 2; ++i) {
+
+			ListBuffer spv = (ListBuffer) { 0 }, dxil = (ListBuffer) { 0 };
+			SHFile spvFile = (SHFile) { 0 }, dxilFile = (SHFile) { 0 }, combined = (SHFile) { 0 };
+			Error clockErr = Error_none();
+
+			Bool ok =
+				compileFileShader(alloc, clockFiles[i].file, EGfxBinaryType_SPIRV, false, false, &spv, &clockErr) &&
+				compileFileShader(alloc, clockFiles[i].file, EGfxBinaryType_DXIL, false, false, &dxil, &clockErr) &&
+				spv.length == 1 && dxil.length == 1 &&
+				readOiSH(alloc, spv.ptr[0], &spvFile, &clockErr) && readOiSH(alloc, dxil.ptr[0], &dxilFile, &clockErr) &&
+				SHFile_combine(&spvFile, &dxilFile, alloc, &combined, &clockErr);
+
+			U8 spirvs = 0, amds = 0, nvs = 0, others = 0;
+
+			if (ok)
+				for (U64 j = 0; j < combined.binaries.length; ++j) {
+
+					const SHBinaryInfo *bin = &combined.binaries.ptr[j];
+					const Bool hasSpirv = Buffer_length(bin->binaries[EGfxBinaryType_SPIRV]) != 0;
+					const Bool hasDxil = Buffer_length(bin->binaries[EGfxBinaryType_DXIL]) != 0;
+
+					if (bin->identifier.extensions2 != clockFiles[i].ext)
+						++others;
+
+					else if (hasSpirv && !hasDxil && bin->vendorMask == allVendors)
+						++spirvs;
+
+					else if (hasDxil && !hasSpirv && bin->vendorMask == (1 << ESHVendor_AMD))
+						++amds;
+
+					else if (hasDxil && !hasSpirv && bin->vendorMask == (1 << ESHVendor_NV))
+						++nvs;
+
+					else ++others;
+				}
+
+			ok = ok && spirvs == 1 && amds == 1 && nvs == clockFiles[i].hasNv && !others &&
+				combined.entries.length == 1 && combined.entries.ptr[0].binaryIds.length == 2U + clockFiles[i].hasNv;
+
+			if (!ok)
+				Error_print(alloc, &clockErr, ELogLevel_Debug, ELogOptions_Default);
+
+			Test_assert(
+				t, clockFiles[i].hasNv ? "ShaderClockDevice: SPIR-V, AMD, NV DXIL" : "ShaderClock both: SPIR-V, AMD DXIL",
+				ok
+			);
+
+			SHFile_free(&combined, alloc);
+			SHFile_free(&spvFile, alloc);
+			SHFile_free(&dxilFile, alloc);
+			ListBuffer_freeUnderlying(&spv, alloc);
+			ListBuffer_freeUnderlying(&dxil, alloc);
+		}
+	}
+
+	//GroupNonUniformClustered, GroupNonUniformShuffleRelative and GroupNonUniformRotateKHR have no oiSH extension: a shader
+	// whose SPIR-V declares one is refused for the capability, whatever extension the shader declares.
+	//The twin without the capability compiles, so the refusal is the capability's.
+
+	{
+		static const C8 *clustered[2] = {
+
+			"RWStructuredBuffer<uint> buf;\n"
+			"[[vk::ext_capability(67)]]\n[[vk::ext_instruction(349)]]\n"
+			"uint op(uint scope, [[vk::ext_literal]] uint groupOperation, uint value, uint clusterSize);\n"
+			"[[oxc::extension(\"ShaderClockDevice\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = op(3, 3, buf[id.x], 4);\n}\n",
+
+			"RWStructuredBuffer<uint> buf;\n"
+			"[[oxc::extension(\"ShaderClockDevice\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(64, 1, 1)]\n"
+			"void main(uint3 id : SV_DispatchThreadID) {\n\tbuf[id.x] = buf[id.x] + 1;\n}\n"
+		};
+
+		ListBuffer out = (ListBuffer) { 0 };
+		Error plainErr = Error_none();
+
+		const Bool plain = compileInlineShaders(
+			alloc, &clustered[1], 1, EGfxBinaryType_SPIRV, 1, "clustered_plain", false, &out, &plainErr
+		);
+
+		Test_assert(t, "the clustered refusal's twin without the capability compiles (spirv)", plain);
+		ListBuffer_freeUnderlying(&out, alloc);
+		out = (ListBuffer) { 0 };
+
+		Error refusal = Error_none();
+
+		const Bool refused = !compileInlineShaders(
+			alloc, &clustered[0], 1, EGfxBinaryType_SPIRV, 1, "clustered_refused", false, &out, &refusal
+		);
+
+		Test_assert(t, "a shader using the clustered subgroup capability is refused (spirv)", refused);
 		ListBuffer_freeUnderlying(&out, alloc);
 	}
 

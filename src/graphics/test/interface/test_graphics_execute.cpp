@@ -49,6 +49,7 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device.h"
 	#include "graphics/generic/device_buffer.h"
 	#include "graphics/generic/device_info.h"
+	#include "graphics/generic/device_internal.h"
 	#include "graphics/generic/device_texture.h"
 	#include "graphics/generic/graphics_types.h"
 	#include "graphics/generic/instance.h"
@@ -63,13 +64,17 @@ using namespace oxc;
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
 
+//Counts the completed pulls of a buffer or device texture in the U32 context points to
+
+static void Test_pullCallback(void *resource, void *context) {
+	(void) resource;
+	++*(c::U32*)context;
+}
+
 // -- 16. Submit ------------------------------------------------------------------
 
-//Submit is the only path that reaches GraphicsDevice_rebindDescriptors, which binds the descriptor tables and the
-// globals constant buffer for the frame.
-//On Vulkan without VK_KHR_push_descriptor that's also the path that allocates and binds the emulated per frame set,
-// so nothing else in the suite exercises it.
-//An empty but closed command list is enough, since the descriptors are bound before any recorded command is replayed.
+//The submit state machine: a list opens and closes once, and a closed list is submitted, twice so a second frame in flight
+// is used. A submit without lists carries only the pending uploads and pulls.
 
 extern "C" void Test_graphicsSubmit(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
@@ -89,19 +94,51 @@ extern "C" void Test_graphicsSubmit(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *
 	Test_assert(t, "end", commandList.end(e_rr));
 	Test_assert(t, "stateClosed", commandList.data()->state == c::ECommandListState_Closed);
 
-	//Nothing to submit at all is the one combination that has to be refused.
-	//A null device is not something a handle can hold, so that one stays on the C entry point.
+	//A null device is not something a handle can hold, so that one stays on the C entry point
 
-	Test_assert(t, "submitNothing", !dev.submit({}, {}, 0, 0, nullptr));
 	Test_assert(t, "submitNullDevice", !c::GraphicsDeviceRef_submitCommands(NULL, NULL, NULL, 0, 0, NULL));
-
-	//Submitted twice so a second frame in flight is used, which is what picks a different emulated set.
-	//The C form asserted that a ListCommandListRef could be built from the list as well; Device::submit
-	//builds that list itself, so there is nothing left for that assert to have checked.
 
 	Test_assert(t, "submit", dev.submit({ &commandList }, {}, 0, 0, e_rr));
 	Test_assert(t, "submitAgain", dev.submit({ &commandList }, {}, 0, 0, e_rr));
 	Test_assert(t, "wait", dev.wait(e_rr));
+
+	//Without lists or swapchains a submit carries the pending uploads and pulls, and with none of those it is refused.
+	//The submits above took whatever was pending.
+
+	c::Error refusal = c::Error_none();
+
+	Test_assert(t, "submitNothing", !dev.submit({}, {}, 0, 0, &refusal));
+	Test_assert(t, "submitNothingRefused", refusal.genericError == c::EGenericError_InvalidOperation);
+
+	//A buffer created with data is an upload and a pullRegion a download, each enough for a submit of its own.
+	//cpuData is scribbled over before the pull, so only the bytes the upload put on the device can restore it.
+
+	c::U8 bytes[32];
+
+	for(c::U8 i = 0; i < 32; ++i)
+		bytes[i] = i;
+
+	c::Buffer bytesRef = c::Buffer_createRefConst(bytes, sizeof(bytes));
+	gfx::DeviceBuffer transfer;
+
+	if(!Test_assert(t, "createTransfer", dev.createBufferData(
+		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_CPUBacked, "Submit transfer buffer", &bytesRef, transfer,
+		nullptr, e_rr
+	)))
+		return;
+
+	Test_assert(t, "submitUploadOnly", dev.submit({}, {}, 0, 0, e_rr));
+
+	for(c::U8 i = 0; i < 32; ++i)
+		transfer.data()->cpuData.ptrNonConst[i] = 0xCC;
+
+	c::U32 pulled = 0;
+
+	Test_assert(t, "pullTransfer", transfer.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr));
+	Test_assert(t, "submitPullOnly", dev.submit({}, {}, 0, 0, e_rr));
+	Test_assert(t, "waitPull", dev.wait(e_rr));
+	Test_assert(t, "pulledBack", pulled == 1 && c::Buffer_eq(transfer.data()->cpuData, bytesRef));
+	Test_assert(t, "submitNothingLeft", !dev.submit({}, {}, 0, 0, nullptr));
 }
 
 // -- 28. Memory budget, staging buffer and frame upkeep --------------------------
@@ -276,14 +313,8 @@ extern "C" void Test_graphicsDeviceMemory(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 // -- 29. GPU execution -----------------------------------------------------------
 
-//Everything before this only ever submitted empty command lists, so the backend replay of clears, copies, scope
-// barriers and the initial data upload had never actually run on a device.
+//Replays clears, copies, scope barriers and initial data uploads through the backend on a device.
 //pullRegion carries the results back, so the values the GPU wrote are asserted rather than just survived.
-
-static void Test_pullCallback(void *resource, void *context) {
-	(void) resource;
-	++*(c::U32*)context;
-}
 
 //Render target pulls hand over an owned buffer; the callback inspects it without taking ownership
 
@@ -320,7 +351,6 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	gfx::RenderTexture target;
 	gfx::DeviceTexture texture;
 	gfx::CommandList commandList;
-	gfx::CommandList emptyList;
 
 	const c::ImageRange all = { .levelId = c::U32_MAX, .layerId = c::U32_MAX };
 
@@ -511,352 +541,345 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "patternSurvivedRoundTrip", matches);
 		}
 
-		//An op-less list, so upload and readback rounds don't replay the clear and copy above
+		//A partial upload followed by a partial pull, so the region row math is proven in both directions
 
-		if (
-			Test_assert(t, "createEmptyList", dev.createCommandList(4 * c::KIBI, 64, 16, emptyList, true, e_rr)) &&
-			Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) &&
-			Test_assert(t, "endEmptyList", emptyList.end(e_rr))
-		) {
+		c::DeviceTexture *texPtr2 = texture.data();
+		c::U32 pulledRegion = 0;
 
-			//A partial upload followed by a partial pull, so the region row math is proven in both directions
+		for(c::U64 j = 0; j < 2; ++j)
+			for(c::U64 i = 0; i < 2; ++i)
+				((c::U32*)texPtr2->cpuData.ptrNonConst)[(1 + j) * 4 + (1 + i)] = 0xAABBCCDDu;
 
-			c::DeviceTexture *texPtr2 = texture.data();
-			c::U32 pulledRegion = 0;
+		Test_assert(t, "regionMarkDirty", texture.markDirty(1, 1, 0, 2, 2, 1, e_rr));
 
-			for(c::U64 j = 0; j < 2; ++j)
-				for(c::U64 i = 0; i < 2; ++i)
-					((c::U32*)texPtr2->cpuData.ptrNonConst)[(1 + j) * 4 + (1 + i)] = 0xAABBCCDDu;
+		Test_assert(t, "regionUploadSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-			Test_assert(t, "regionMarkDirty", texture.markDirty(1, 1, 0, 2, 2, 1, e_rr));
+		Test_assert(t, "regionUploadWait", dev.wait(e_rr));
 
-			Test_assert(t, "regionUploadSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
+		for(c::U64 i = 0; i < 16; ++i)
+			((c::U32*)texPtr2->cpuData.ptrNonConst)[i] = 0x5C5C5C5Cu;
 
-			Test_assert(t, "regionUploadWait", dev.wait(e_rr));
+		Test_assert(t, "regionPull", texture.pullRegion(
+			1, 1, 0, 2, 2, 1, Test_pullCallback, &pulledRegion, e_rr
+		));
 
-			for(c::U64 i = 0; i < 16; ++i)
-				((c::U32*)texPtr2->cpuData.ptrNonConst)[i] = 0x5C5C5C5Cu;
+		Test_assert(t, "regionPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-			Test_assert(t, "regionPull", texture.pullRegion(
-				1, 1, 0, 2, 2, 1, Test_pullCallback, &pulledRegion, e_rr
+		Test_assert(t, "regionPullWait", dev.wait(e_rr));
+		Test_assert(t, "regionPullCompleted", pulledRegion == 1);
+
+		//The pulled region came back from the GPU while everything around it kept the scribble
+
+		c::Bool regionOk = true;
+
+		for(c::U64 j = 0; j < 4; ++j)
+			for(c::U64 i = 0; i < 4; ++i) {
+
+				const c::U32 got = ((const c::U32*)texPtr2->cpuData.ptr)[j * 4 + i];
+				const c::Bool inRegion = i >= 1 && i < 3 && j >= 1 && j < 3;
+
+				regionOk &= got == (inRegion ? 0xAABBCCDDu : 0x5C5C5C5Cu);
+			}
+
+		Test_assert(t, "regionRoundTrip", regionOk);
+
+		//Compressed formats go through the same math in block rows, proven end to end with BC7
+
+		if (dev.info().capabilities.flags.dataTypes & c::EGraphicsDataTypes_BCn) {
+
+			gfx::DeviceTexture bcTex;
+
+			c::Buffer bcData = c::Buffer_createNull();
+			Test_assert(t, "bcData", c::Buffer_createEmptyBytes(64, alloc, &bcData, &t->err));
+
+			for(c::U8 i = 0; i < 64; ++i)
+				bcData.ptrNonConst[i] = (c::U8)(i * 3);
+
+			Test_assert(t, "bcCreate", dev.createTexture(
+				c::ETextureType_2D, c::ETextureFormatId_BC7, c::EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+				"Execute BC7 texture", &bcData, bcTex, nullptr, e_rr
 			));
 
-			Test_assert(t, "regionPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
+			c::Buffer_free(&bcData, alloc);
 
-			Test_assert(t, "regionPullWait", dev.wait(e_rr));
-			Test_assert(t, "regionPullCompleted", pulledRegion == 1);
+			if (bcTex) {
 
-			//The pulled region came back from the GPU while everything around it kept the scribble
+				c::U32 pulledBc = 0;
+				c::DeviceTexture *bcPtr = bcTex.data();
 
-			c::Bool regionOk = true;
+				Test_assert(t, "bcUploadSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-			for(c::U64 j = 0; j < 4; ++j)
-				for(c::U64 i = 0; i < 4; ++i) {
-
-					const c::U32 got = ((const c::U32*)texPtr2->cpuData.ptr)[j * 4 + i];
-					const c::Bool inRegion = i >= 1 && i < 3 && j >= 1 && j < 3;
-
-					regionOk &= got == (inRegion ? 0xAABBCCDDu : 0x5C5C5C5Cu);
-				}
-
-			Test_assert(t, "regionRoundTrip", regionOk);
-
-			//Compressed formats go through the same math in block rows, proven end to end with BC7
-
-			if (dev.info().capabilities.flags.dataTypes & c::EGraphicsDataTypes_BCn) {
-
-				gfx::DeviceTexture bcTex;
-
-				c::Buffer bcData = c::Buffer_createNull();
-				Test_assert(t, "bcData", c::Buffer_createEmptyBytes(64, alloc, &bcData, &t->err));
+				Test_assert(t, "bcUploadWait", dev.wait(e_rr));
 
 				for(c::U8 i = 0; i < 64; ++i)
-					bcData.ptrNonConst[i] = (c::U8)(i * 3);
+					bcPtr->cpuData.ptrNonConst[i] = 0xEE;
 
-				Test_assert(t, "bcCreate", dev.createTexture(
-					c::ETextureType_2D, c::ETextureFormatId_BC7, c::EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
-					"Execute BC7 texture", &bcData, bcTex, nullptr, e_rr
+				Test_assert(t, "bcPull", bcTex.pullRegion(
+					0, 0, 0, 0, 0, 0, Test_pullCallback, &pulledBc, e_rr
 				));
 
-				c::Buffer_free(&bcData, alloc);
+				Test_assert(t, "bcPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-				if (bcTex) {
+				Test_assert(t, "bcPullWait", dev.wait(e_rr));
+				Test_assert(t, "bcPullCompleted", pulledBc == 1);
 
-					c::U32 pulledBc = 0;
-					c::DeviceTexture *bcPtr = bcTex.data();
+				c::Bool bcMatches = true;
 
-					Test_assert(t, "bcUploadSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
+				for(c::U8 i = 0; i < 64; ++i)
+					bcMatches &= bcPtr->cpuData.ptr[i] == (c::U8)(i * 3);
 
-					Test_assert(t, "bcUploadWait", dev.wait(e_rr));
+				Test_assert(t, "bcRoundTrip", bcMatches);
 
-					for(c::U8 i = 0; i < 64; ++i)
-						bcPtr->cpuData.ptrNonConst[i] = 0xEE;
+				//One block from the middle of the block grid; an 8x8 BC7 is 2x2 blocks of 16 bytes
 
-					Test_assert(t, "bcPull", bcTex.pullRegion(
-						0, 0, 0, 0, 0, 0, Test_pullCallback, &pulledBc, e_rr
-					));
+				for(c::U8 i = 0; i < 64; ++i)
+					bcPtr->cpuData.ptrNonConst[i] = 0xEE;
 
-					Test_assert(t, "bcPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "bcPullWait", dev.wait(e_rr));
-					Test_assert(t, "bcPullCompleted", pulledBc == 1);
-
-					c::Bool bcMatches = true;
-
-					for(c::U8 i = 0; i < 64; ++i)
-						bcMatches &= bcPtr->cpuData.ptr[i] == (c::U8)(i * 3);
-
-					Test_assert(t, "bcRoundTrip", bcMatches);
-
-					//One block from the middle of the block grid; an 8x8 BC7 is 2x2 blocks of 16 bytes
-
-					for(c::U8 i = 0; i < 64; ++i)
-						bcPtr->cpuData.ptrNonConst[i] = 0xEE;
-
-					Test_assert(t, "bcPullBlock", bcTex.pullRegion(
-						4, 4, 0, 4, 4, 1, Test_pullCallback, &pulledBc, e_rr
-					));
-
-					Test_assert(t, "bcPullBlockSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "bcPullBlockWait", dev.wait(e_rr));
-
-					c::Bool bcBlock = true;
-
-					for(c::U8 i = 0; i < 64; ++i)
-						bcBlock &= bcPtr->cpuData.ptr[i] == (i >= 48 ? (c::U8)(i * 3) : 0xEE);
-
-					Test_assert(t, "bcBlockRegion", bcBlock);
-				}
-			}
-
-			else c::Test_print(t, "Device lacks BCn, skipping compressed readback tests");
-
-			//Render targets have no cpuData; their pulls hand the region to the callback as an owned buffer.
-			//The target still holds the clear color from the replay above, which is what proves the transport.
-
-			TestTexturePull targetPull = { .expected = 0xFF0000FFu };
-
-			Test_assert(t, "targetPull", target.pullRegion(
-				0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, e_rr
-			));
-
-			Test_assert(t, "targetPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-			Test_assert(t, "targetPullWait", dev.wait(e_rr));
-
-			Test_assert(t, "targetPullCompleted", targetPull.count == 1);
-			Test_assert(t, "targetPullLen", targetPull.len == 4 * 4 * 4);
-			Test_assert(t, "targetPullRed", targetPull.matching == 16);
-
-			//Depth has to be initialized before its first read (D3D12 demands a clear, discard or copy first),
-			// so a draw less render pass clears it; that same pass also regression tests that a clear load
-			// alone keeps its scope alive instead of being rewound as an empty scope
-
-			gfx::DepthStencil depth;
-
-			Test_assert(t, "depthCreate", dev.createDepthStencil(
-				4, 4, c::EDepthStencilFormat_D32, false, "Execute depth", depth, c::EMSAASamples_Off, e_rr
-			));
-
-			if (depth && (dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-
-				gfx::CommandList depthList;
-
-				if (Test_assert(t, "depthListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, depthList, true, e_rr
-				))) {
-
-					Test_assert(t, "depthListBegin", depthList.begin(true, e_rr));
-
-					const c::DepthStencilAttachmentInfo depthAttach = {
-						.image = depth.handle(),
-						.depthLoad = c::ELoadAttachmentType_Clear,
-						.clearDepth = 0.5f
-					};
-
-					{
-						gfx::CommandScope depthScope = depthList.scope({}, 1, {}, e_rr);
-						Test_assert(t, "depthScope", (c::Bool) depthScope);
-
-						{
-							gfx::CommandRender depthRender = depthScope.render(
-								c::I32x2_zero, c::I32x2_create2(4, 4),
-								{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } },
-								&depthAttach, e_rr
-							);
-
-							Test_assert(t, "depthRenderStart", (c::Bool) depthRender);
-							Test_assert(t, "depthRenderEnd", depthRender.end(e_rr));
-						}
-
-						Test_assert(t, "depthScopeEnd", depthScope.end(e_rr));
-					}
-
-					//The clear only scope must survive endScope, or the clear silently never runs
-
-					Test_assert(t, "depthScopeKept", depthList.data()->activeScopes.list.length == 1);
-
-					Test_assert(t, "depthListEnd", depthList.end(e_rr));
-
-					Test_assert(t, "depthClearSubmit", dev.submit({ &depthList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "depthClearWait", dev.wait(e_rr));
-
-					//A 0.5f clear reads back as its exact bit pattern in every D32 texel
-
-					TestTexturePull depthPull = { .expected = 0x3F000000u };
-
-					Test_assert(t, "depthPull", depth.pullRegion(
-						0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &depthPull, e_rr
-					));
-
-					Test_assert(t, "depthPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "depthPullWait", dev.wait(e_rr));
-
-					Test_assert(t, "depthPullCompleted", depthPull.count == 1);
-					Test_assert(t, "depthPullLen", depthPull.len == 4 * 4 * 4);
-					Test_assert(t, "depthPullHalf", depthPull.matching == 16);
-				}
-			}
-
-			else c::Test_print(t, "Device lacks direct rendering (or depth), skipping depth pull test");
-
-			//The stencil variant of the same clear + pull: a stencil bearing format pulls its STENCIL plane at
-			// one byte per texel, so a 0xAB clear reads back as 16 bytes of 0xAB, which the U32 comparison sees as
-			// four words of 0xABABABAB.
-			//D32S8 rather than D24S8, since D3D12 suppresses D24S8 on some hardware by design.
-			//Skipped rather than failed when absent, since neither combined format is required of an adapter.
-
-			if (c::GraphicsDeviceInfo_supportsDepthStencilFormat(
-				&dev.info(), c::EDepthStencilFormat_D32S8X24Ext
-			) && (dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-
-				gfx::DepthStencil stencilTex;
-				gfx::CommandList stencilList;
-
-				Test_assert(t, "stencilCreate", dev.createDepthStencil(
-					4, 4, c::EDepthStencilFormat_D32S8X24Ext, false, "Execute stencil", stencilTex,
-					c::EMSAASamples_Off, e_rr
+				Test_assert(t, "bcPullBlock", bcTex.pullRegion(
+					4, 4, 0, 4, 4, 1, Test_pullCallback, &pulledBc, e_rr
 				));
 
-				if (stencilTex && Test_assert(t, "stencilListCreate", dev.createCommandList(
-					4 * c::KIBI, 64, 16, stencilList, true, e_rr
-				))) {
+				Test_assert(t, "bcPullBlockSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-					Test_assert(t, "stencilListBegin", stencilList.begin(true, e_rr));
+				Test_assert(t, "bcPullBlockWait", dev.wait(e_rr));
 
-					//Both planes are cleared, since leaving depth to a load would read uninitialized memory on the
-					// APIs that demand a clear, discard or copy before the first use.
+				c::Bool bcBlock = true;
 
-					const c::DepthStencilAttachmentInfo stencilAttach = {
-						.image = stencilTex.handle(),
-						.depthLoad = c::ELoadAttachmentType_Clear,
-						.stencilLoad = c::ELoadAttachmentType_Clear,
-						.clearDepth = 1,
-						.clearStencil = 0xAB
-					};
+				for(c::U8 i = 0; i < 64; ++i)
+					bcBlock &= bcPtr->cpuData.ptr[i] == (i >= 48 ? (c::U8)(i * 3) : 0xEE);
 
-					{
-						gfx::CommandScope stencilScope = stencilList.scope({}, 1, {}, e_rr);
-						Test_assert(t, "stencilScope", (c::Bool) stencilScope);
-
-						{
-							gfx::CommandRender stencilRender = stencilScope.render(
-								c::I32x2_zero, c::I32x2_create2(4, 4),
-								{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } },
-								&stencilAttach, e_rr
-							);
-
-							Test_assert(t, "stencilRenderStart", (c::Bool) stencilRender);
-							Test_assert(t, "stencilRenderEnd", stencilRender.end(e_rr));
-						}
-
-						Test_assert(t, "stencilScopeEnd", stencilScope.end(e_rr));
-					}
-
-					Test_assert(t, "stencilListEnd", stencilList.end(e_rr));
-
-					Test_assert(t, "stencilClearSubmit", dev.submit({ &stencilList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "stencilClearWait", dev.wait(e_rr));
-
-					TestTexturePull stencilPull = { .expected = 0xABABABABu };
-
-					Test_assert(t, "stencilPull", stencilTex.pullRegion(
-						0, 0, 0, 0, 0, 0, 1, Test_texturePullCallback, &stencilPull, e_rr
-					));
-
-					Test_assert(t, "stencilPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "stencilPullWait", dev.wait(e_rr));
-
-					Test_assert(t, "stencilPullCompleted", stencilPull.count == 1);
-					Test_assert(t, "stencilPullLen", stencilPull.len == 4 * 4);
-					Test_assert(t, "stencilPullValue", stencilPull.matching == 4);
-
-					//The DEPTH plane of the same combined texture: the 1.0f clear reads back as its exact bit
-					// pattern, proving both planes of one format are separately reachable.
-
-					TestTexturePull depthPlanePull = { .expected = 0x3F800000u };
-
-					Test_assert(t, "stencilDepthPull", stencilTex.pullRegion(
-						0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &depthPlanePull, e_rr
-					));
-
-					Test_assert(t, "stencilDepthPullSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
-
-					Test_assert(t, "stencilDepthPullWait", dev.wait(e_rr));
-
-					Test_assert(t, "stencilDepthPullCompleted", depthPlanePull.count == 1);
-					Test_assert(t, "stencilDepthPullLen", depthPlanePull.len == 4 * 4 * 4);
-					Test_assert(t, "stencilDepthPullValue", depthPlanePull.matching == 16);
-				}
+				Test_assert(t, "bcBlockRegion", bcBlock);
 			}
+		}
 
-			else c::Test_print(t, "Device lacks D32S8 (or direct rendering), skipping stencil pull test");
+		else c::Test_print(t, "Device lacks BCn, skipping compressed readback tests");
 
-			//The refusals: wrong type, missing callback and MSAA (which also can't be copied, only resolved).
-			//The first two stay on the C entry point: a DeviceTexture arriving at TextureRef_pullRegion and a
-			// plane 1 pull of a color target are exactly what the handle layer routes away from, so neither is
-			// something a handle can express.
+		//Render targets have no cpuData; their pulls hand the region to the callback as an owned buffer.
+		//The target still holds the clear color from the replay above, which is what proves the transport.
 
-			Test_assert(t, "pullDeviceTexRefused", !c::TextureRef_pullRegion(
-				texture.handle(), 0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, NULL
-			));
+		TestTexturePull targetPull = { .expected = 0xFF0000FFu };
 
-			//A plane the format doesn't have is refused rather than silently pulled as plane 0: plane 1 only
-			// exists on combined depth stencil formats, so a color target rejects it.
+		Test_assert(t, "targetPull", target.pullRegion(
+			0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, e_rr
+		));
 
-			Test_assert(t, "pullBadPlaneRefused", !c::TextureRef_pullRegion(
-				target.handle(), 0, 0, 0, 0, 0, 0, 1, Test_texturePullCallback, &targetPull, NULL
-			));
+		Test_assert(t, "targetPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
 
-			Test_assert(t, "pullNoCallbackRefused", !target.pullRegion(0, 0, 0, 0, 0, 0, nullptr, nullptr, nullptr));
+		Test_assert(t, "targetPullWait", dev.wait(e_rr));
 
-			gfx::RenderTexture msaaTarget;
+		Test_assert(t, "targetPullCompleted", targetPull.count == 1);
+		Test_assert(t, "targetPullLen", targetPull.len == 4 * 4 * 4);
+		Test_assert(t, "targetPullRed", targetPull.matching == 16);
 
-			Test_assert(t, "msaaCreate", dev.createRenderTexture(
-				4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Execute MSAA target", msaaTarget,
-				c::EMSAASamples_x4, nullptr, e_rr
-			));
+		//Depth has to be initialized before its first read (D3D12 demands a clear, discard or copy first),
+		// so a draw less render pass clears it; that same pass also regression tests that a clear load
+		// alone keeps its scope alive instead of being rewound as an empty scope
 
-			if (msaaTarget) {
+		gfx::DepthStencil depth;
 
-				Test_assert(t, "pullMsaaRefused", !msaaTarget.pullRegion(
-					0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, nullptr
-				));
+		Test_assert(t, "depthCreate", dev.createDepthStencil(
+			4, 4, c::EDepthStencilFormat_D32, false, "Execute depth", depth, c::EMSAASamples_Off, e_rr
+		));
 
-				//Copying MSAA is refused at record time now; the failed command invalidates the recording,
-				// which is why end isn't asserted and the list isn't reused afterwards.
-				//The scope closes on its way out of the block, which the C form left to the list teardown; an
-				// endScope after an invalidated recording rewinds it and reports success either way.
+		if (depth && (dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
 
-				Test_assert(t, "msaaCopyBegin", emptyList.begin(true, e_rr));
+			gfx::CommandList depthList;
+
+			if (Test_assert(t, "depthListCreate", dev.createCommandList(
+				4 * c::KIBI, 64, 16, depthList, true, e_rr
+			))) {
+
+				Test_assert(t, "depthListBegin", depthList.begin(true, e_rr));
+
+				const c::DepthStencilAttachmentInfo depthAttach = {
+					.image = depth.handle(),
+					.depthLoad = c::ELoadAttachmentType_Clear,
+					.clearDepth = 0.5f
+				};
 
 				{
-					gfx::CommandScope msaaScope = emptyList.scope({}, 1, {}, e_rr);
+					gfx::CommandScope depthScope = depthList.scope({}, 1, {}, e_rr);
+					Test_assert(t, "depthScope", (c::Bool) depthScope);
+
+					{
+						gfx::CommandRender depthRender = depthScope.render(
+							c::I32x2_zero, c::I32x2_create2(4, 4),
+							{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } },
+							&depthAttach, e_rr
+						);
+
+						Test_assert(t, "depthRenderStart", (c::Bool) depthRender);
+						Test_assert(t, "depthRenderEnd", depthRender.end(e_rr));
+					}
+
+					Test_assert(t, "depthScopeEnd", depthScope.end(e_rr));
+				}
+
+				//The clear only scope must survive endScope, or the clear silently never runs
+
+				Test_assert(t, "depthScopeKept", depthList.data()->activeScopes.list.length == 1);
+
+				Test_assert(t, "depthListEnd", depthList.end(e_rr));
+
+				Test_assert(t, "depthClearSubmit", dev.submit({ &depthList }, {}, 0, 0, e_rr));
+
+				Test_assert(t, "depthClearWait", dev.wait(e_rr));
+
+				//A 0.5f clear reads back as its exact bit pattern in every D32 texel
+
+				TestTexturePull depthPull = { .expected = 0x3F000000u };
+
+				Test_assert(t, "depthPull", depth.pullRegion(
+					0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &depthPull, e_rr
+				));
+
+				Test_assert(t, "depthPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
+
+				Test_assert(t, "depthPullWait", dev.wait(e_rr));
+
+				Test_assert(t, "depthPullCompleted", depthPull.count == 1);
+				Test_assert(t, "depthPullLen", depthPull.len == 4 * 4 * 4);
+				Test_assert(t, "depthPullHalf", depthPull.matching == 16);
+			}
+		}
+
+		else c::Test_print(t, "Device lacks direct rendering (or depth), skipping depth pull test");
+
+		//The stencil variant of the same clear + pull: a stencil bearing format pulls its STENCIL plane at
+		// one byte per texel, so a 0xAB clear reads back as 16 bytes of 0xAB, which the U32 comparison sees as
+		// four words of 0xABABABAB.
+		//D32S8 rather than D24S8, since D3D12 suppresses D24S8 on some hardware by design.
+		//Skipped rather than failed when absent, since neither combined format is required of an adapter.
+
+		if (c::GraphicsDeviceInfo_supportsDepthStencilFormat(
+			&dev.info(), c::EDepthStencilFormat_D32S8X24Ext
+		) && (dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
+
+			gfx::DepthStencil stencilTex;
+			gfx::CommandList stencilList;
+
+			Test_assert(t, "stencilCreate", dev.createDepthStencil(
+				4, 4, c::EDepthStencilFormat_D32S8X24Ext, false, "Execute stencil", stencilTex,
+				c::EMSAASamples_Off, e_rr
+			));
+
+			if (stencilTex && Test_assert(t, "stencilListCreate", dev.createCommandList(
+				4 * c::KIBI, 64, 16, stencilList, true, e_rr
+			))) {
+
+				Test_assert(t, "stencilListBegin", stencilList.begin(true, e_rr));
+
+				//Both planes are cleared, since leaving depth to a load would read uninitialized memory on the
+				// APIs that demand a clear, discard or copy before the first use.
+
+				const c::DepthStencilAttachmentInfo stencilAttach = {
+					.image = stencilTex.handle(),
+					.depthLoad = c::ELoadAttachmentType_Clear,
+					.stencilLoad = c::ELoadAttachmentType_Clear,
+					.clearDepth = 1,
+					.clearStencil = 0xAB
+				};
+
+				{
+					gfx::CommandScope stencilScope = stencilList.scope({}, 1, {}, e_rr);
+					Test_assert(t, "stencilScope", (c::Bool) stencilScope);
+
+					{
+						gfx::CommandRender stencilRender = stencilScope.render(
+							c::I32x2_zero, c::I32x2_create2(4, 4),
+							{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } },
+							&stencilAttach, e_rr
+						);
+
+						Test_assert(t, "stencilRenderStart", (c::Bool) stencilRender);
+						Test_assert(t, "stencilRenderEnd", stencilRender.end(e_rr));
+					}
+
+					Test_assert(t, "stencilScopeEnd", stencilScope.end(e_rr));
+				}
+
+				Test_assert(t, "stencilListEnd", stencilList.end(e_rr));
+
+				Test_assert(t, "stencilClearSubmit", dev.submit({ &stencilList }, {}, 0, 0, e_rr));
+
+				Test_assert(t, "stencilClearWait", dev.wait(e_rr));
+
+				TestTexturePull stencilPull = { .expected = 0xABABABABu };
+
+				Test_assert(t, "stencilPull", stencilTex.pullRegion(
+					0, 0, 0, 0, 0, 0, 1, Test_texturePullCallback, &stencilPull, e_rr
+				));
+
+				Test_assert(t, "stencilPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
+
+				Test_assert(t, "stencilPullWait", dev.wait(e_rr));
+
+				Test_assert(t, "stencilPullCompleted", stencilPull.count == 1);
+				Test_assert(t, "stencilPullLen", stencilPull.len == 4 * 4);
+				Test_assert(t, "stencilPullValue", stencilPull.matching == 4);
+
+				//The DEPTH plane of the same combined texture: the 1.0f clear reads back as its exact bit
+				// pattern, proving both planes of one format are separately reachable.
+
+				TestTexturePull depthPlanePull = { .expected = 0x3F800000u };
+
+				Test_assert(t, "stencilDepthPull", stencilTex.pullRegion(
+					0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &depthPlanePull, e_rr
+				));
+
+				Test_assert(t, "stencilDepthPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
+
+				Test_assert(t, "stencilDepthPullWait", dev.wait(e_rr));
+
+				Test_assert(t, "stencilDepthPullCompleted", depthPlanePull.count == 1);
+				Test_assert(t, "stencilDepthPullLen", depthPlanePull.len == 4 * 4 * 4);
+				Test_assert(t, "stencilDepthPullValue", depthPlanePull.matching == 16);
+			}
+		}
+
+		else c::Test_print(t, "Device lacks D32S8 (or direct rendering), skipping stencil pull test");
+
+		//The refusals: wrong type, missing callback and MSAA (which also can't be copied, only resolved).
+		//The first two stay on the C entry point: a DeviceTexture arriving at TextureRef_pullRegion and a
+		// plane 1 pull of a color target are exactly what the handle layer routes away from, so neither is
+		// something a handle can express.
+
+		Test_assert(t, "pullDeviceTexRefused", !c::TextureRef_pullRegion(
+			texture.handle(), 0, 0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, NULL
+		));
+
+		//A plane the format doesn't have is refused rather than silently pulled as plane 0: plane 1 only
+		// exists on combined depth stencil formats, so a color target rejects it.
+
+		Test_assert(t, "pullBadPlaneRefused", !c::TextureRef_pullRegion(
+			target.handle(), 0, 0, 0, 0, 0, 0, 1, Test_texturePullCallback, &targetPull, NULL
+		));
+
+		Test_assert(t, "pullNoCallbackRefused", !target.pullRegion(0, 0, 0, 0, 0, 0, nullptr, nullptr, nullptr));
+
+		gfx::RenderTexture msaaTarget;
+
+		Test_assert(t, "msaaCreate", dev.createRenderTexture(
+			4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Execute MSAA target", msaaTarget,
+			c::EMSAASamples_x4, nullptr, e_rr
+		));
+
+		if (msaaTarget) {
+
+			Test_assert(t, "pullMsaaRefused", !msaaTarget.pullRegion(
+				0, 0, 0, 0, 0, 0, Test_texturePullCallback, &targetPull, nullptr
+			));
+
+			//Copying MSAA is refused at record time, which drops the scope holding it when the scope closes
+
+			gfx::CommandList msaaList;
+
+			if (Test_assert(t, "msaaCopyList", dev.createCommandList(4 * c::KIBI, 16, 16, msaaList, true, e_rr))) {
+
+				Test_assert(t, "msaaCopyBegin", msaaList.begin(true, e_rr));
+
+				{
+					gfx::CommandScope msaaScope = msaaList.scope({}, 1, {}, e_rr);
 					Test_assert(t, "msaaCopyScope", (c::Bool) msaaScope);
 
 					Test_assert(t, "copyMsaaRefused", !msaaScope.copyImage(
@@ -864,7 +887,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					));
 				}
 
-				(void) emptyList.end(nullptr);
+				Test_assert(t, "msaaCopyEnd", msaaList.end(e_rr));
 			}
 		}
 	}
@@ -986,17 +1009,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			c::U32 pulled = 0;
 			Test_assert(t, "copyBufferPull", copyDst.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr));
-
-			gfx::CommandList pullList;
-
-			const c::Bool pullListMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
-
-			if (Test_assert(t, "copyBufferPullList", pullListMade)) {
-				Test_assert(t, "copyBufferPullBegin", pullList.begin(true, e_rr));
-				Test_assert(t, "copyBufferPullEnd", pullList.end(e_rr));
-				Test_assert(t, "copyBufferPullSubmit", dev.submit({ &pullList }, {}, 0, 0, e_rr));
-			}
-
+			Test_assert(t, "copyBufferPullSubmit", dev.submit({}, {}, 0, 0, e_rr));
 			Test_assert(t, "copyBufferPullWait", dev.wait(e_rr));
 			Test_assert(t, "copyBufferPulled", pulled == 1);
 
@@ -1040,7 +1053,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		c::Buffer zerosRef = c::Buffer_createRefConst(zeros, sizeof(zeros));
 
 		gfx::DeviceBuffer src, dstA, dstB;
-		gfx::CommandList first, second, pullList;
+		gfx::CommandList first, second;
 
 		Test_assert(t, "copyBufferAcrossSrc", dev.createBufferData(
 			c::EDeviceBufferUsage_None,
@@ -1059,8 +1072,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		if (
 			src && dstA && dstB &&
 			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, first, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, second, true, e_rr)) &&
-			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(c::KIBI, 16, 8, pullList, true, e_rr))
+			Test_assert(t, "copyBufferAcrossList", dev.createCommandList(4 * c::KIBI, 16, 16, second, true, e_rr))
 		) {
 
 			Test_assert(t, "copyBufferAcrossRecord", first.begin(true, e_rr));
@@ -1095,10 +1107,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "copyBufferAcrossSubmit", dev.submit({ &second }, {}, 0, 0, e_rr));
 			Test_assert(t, "copyBufferAcrossWait", dev.wait(e_rr));
 
-			Test_assert(t, "copyBufferAcrossPullBegin", pullList.begin(true, e_rr));
-			Test_assert(t, "copyBufferAcrossPullEnd", pullList.end(e_rr));
-
-			if(gfxtest::pullBuffer(t, dev, pullList, dstB)) {
+			if(gfxtest::pullBuffer(t, dev, dstB)) {
 
 				const c::U32 *pulled = (const c::U32*) dstB.data()->cpuData.ptr;
 
@@ -1124,16 +1133,11 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			"Execute RGB9E5", &texRef, shared, nullptr, e_rr
 		));
 
-		gfx::CommandList pullList;
-		const c::Bool listMade = dev.createCommandList(4 * c::KIBI, 16, 16, pullList, true, e_rr);
-
-		if (shared && Test_assert(t, "rgb9e5List", listMade)) {
+		if (shared) {
 
 			c::DeviceTexture *texPtr = shared.data();
 
-			Test_assert(t, "rgb9e5Begin", pullList.begin(true, e_rr));
-			Test_assert(t, "rgb9e5End", pullList.end(e_rr));
-			Test_assert(t, "rgb9e5Upload", dev.submit({ &pullList }, {}, 0, 0, e_rr));
+			Test_assert(t, "rgb9e5Upload", dev.submit({}, {}, 0, 0, e_rr));
 			Test_assert(t, "rgb9e5UploadWait", dev.wait(e_rr));
 
 			for(c::U64 i = 0; i < c::Buffer_length(texPtr->cpuData); ++i)
@@ -1141,7 +1145,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			c::U32 pulled = 0;
 			Test_assert(t, "rgb9e5Pull", shared.pullRegion(0, 0, 0, 0, 0, 0, Test_pullCallback, &pulled, e_rr));
-			Test_assert(t, "rgb9e5PullSubmit", dev.submit({ &pullList }, {}, 0, 0, e_rr));
+			Test_assert(t, "rgb9e5PullSubmit", dev.submit({}, {}, 0, 0, e_rr));
 			Test_assert(t, "rgb9e5PullWait", dev.wait(e_rr));
 			Test_assert(t, "rgb9e5Pulled", pulled == 1);
 

@@ -1,0 +1,410 @@
+version: 3.2.108
+build: Release, MSVC 19.43.34810.0, arm64, NEON
+commit: 6870bff4928bd1875ecf384b43c2e25dff2ff702 (dirty)
+os: Windows 10.0.26300.9974
+cpu: Snapdragon(R) X Plus - X1P42100 - Qualcomm(R) Oryon(TM) CPU
+gpu: Microsoft Basic Render Driver, driver 20.0
+gpu: Qualcomm(R) Adreno(TM) X1-45 GPU, driver 178.0
+power: ac, best performance
+runs: 5
+note:
+
+Profile cast
+	F64 -> F32, Non denormalized: 2.663 ns (runs differ by 22.6%)
+	F64 -> F16, Non denormalized: 12.648 ns (runs differ by 31.6%)
+	F32 -> F64, Non denormalized: 2.118 ns (runs differ by 26.0%)
+	F32 -> F16, Non denormalized: 2.403 ns (runs differ by 18.4%)
+	F16 -> F64, Non denormalized: 3.277 ns (runs differ by 19.3%)
+	F16 -> F32, Non denormalized: 3.278 ns (runs differ by 19.8%)
+	F64 -> F32, (Un)Signed zero: 2.449 ns (runs differ by 95.1%)
+	F64 -> F16, (Un)Signed zero: 9.814 ns (runs differ by 34.8%)
+	F32 -> F64, (Un)Signed zero: 1.771 ns (runs differ by 26.0%)
+	F32 -> F16, (Un)Signed zero: 2.079 ns (runs differ by 5.3%)
+	F16 -> F64, (Un)Signed zero: 2.646 ns (runs differ by 5.3%)
+	F16 -> F32, (Un)Signed zero: 2.674 ns
+	F64 -> F32, NaN: 2.364 ns (runs differ by 5.6%)
+	F64 -> F16, NaN: 7.760 ns (runs differ by 5.2%)
+	F32 -> F64, NaN: 1.775 ns (runs differ by 5.5%)
+	F32 -> F16, NaN: 2.068 ns
+	F16 -> F64, NaN: 2.670 ns
+	F16 -> F32, NaN: 2.665 ns (runs differ by 5.5%)
+	F64 -> F32, Inf: 2.652 ns (runs differ by 5.3%)
+	F64 -> F16, Inf: 4.751 ns (runs differ by 5.3%)
+	F32 -> F64, Inf: 2.061 ns (runs differ by 5.6%)
+	F32 -> F16, Inf: 2.359 ns (runs differ by 5.3%)
+	F16 -> F64, Inf: 2.959 ns
+	F16 -> F32, Inf: 2.938 ns
+	F64 -> F32, DeN: 2.070 ns
+	F64 -> F16, DeN: 8.731 ns (runs differ by 9.0%)
+	F32 -> F64, DeN: 1.482 ns (runs differ by 170.9%)
+	F32 -> F16, DeN: 1.780 ns
+	F16 -> F64, DeN: 2.358 ns
+	F16 -> F32, DeN: 2.352 ns (runs differ by 5.6%)
+	all casts: 3.535 ns (runs differ by 13.9%)
+Profile rng
+	csprng: 6.588 GB/s (runs differ by 25.2%)
+Profile crc32c
+	crc32c: 8.936 GB/s (runs differ by 19.1%)
+Profile fnv1a64
+	fnv1a64: 1.281 GB/s
+Profile sha256
+	sha256: 188.666 MB/s
+Profile md5
+	md5: 255.807 MB/s
+Profile aes256
+	aes256 encrypt: 5.436 GB/s
+	aes256 decrypt: 5.515 GB/s (runs differ by 7.9%)
+Profile aes128
+	aes128 encrypt: 6.278 GB/s (runs differ by 15.9%)
+	aes128 decrypt: 6.390 GB/s (runs differ by 11.5%)
+Profile memcpy
+	memcpy: 19.648 GB/s (runs differ by 14.3%)
+Profile memset
+	memset: 45.126 GB/s
+Profile vec
+	vec4f add: 1.132 Gops/s
+	vec4f mul: 850.478 Mops/s
+	vec4f fma: 849.771 Mops/s
+	vec4f fma x4 (independent): 3.404 Gops/s
+	vec4f dot4: 1.122 Gops/s
+	vec4f min/max: 1.700 Gops/s
+	vec4f rsqrt: 1.121 Gops/s
+	vec4f rsqrtFast: 1.125 Gops/s
+	vec4f lane extract: 1.114 Gops/s
+	vec4f transpose4: 733.796 Mops/s
+	mat4 mul: 63.355 Mops/s
+	vec4i add x4 (independent): 4.633 Gops/s
+	vec4i swapEndianness: 1.698 Gops/s
+	vec4f streaming fma: 2.274 Gops/s (runs differ by 38.9%)
+Profile atomics
+	load, contended, 1 thread: 529.103 Mops/s
+	load, contended, 2 threads: 1.043 Gops/s
+	load, contended, 4 threads: 2.063 Gops/s
+	load, contended, 8 threads: 4.066 Gops/s (runs differ by 10.2%)
+	store, contended, 1 thread: 119.212 Mops/s
+	store, contended, 2 threads: 39.807 Mops/s (runs differ by 12.4%)
+	store, contended, 4 threads: 30.540 Mops/s (runs differ by 49.7%)
+	store, contended, 8 threads: 18.257 Mops/s
+	add, contended, 1 thread: 119.031 Mops/s
+	add, contended, 2 threads: 38.262 Mops/s (runs differ by 41.4%)
+	add, contended, 4 threads: 29.350 Mops/s (runs differ by 24.5%)
+	add, contended, 8 threads: 18.329 Mops/s
+	or, contended, 1 thread: 119.484 Mops/s
+	or, contended, 2 threads: 40.262 Mops/s (runs differ by 33.0%)
+	or, contended, 4 threads: 30.743 Mops/s (runs differ by 52.6%)
+	or, contended, 8 threads: 18.071 Mops/s (runs differ by 12.0%)
+	and, contended, 1 thread: 119.300 Mops/s
+	and, contended, 2 threads: 37.952 Mops/s (runs differ by 30.2%)
+	and, contended, 4 threads: 30.196 Mops/s (runs differ by 42.2%)
+	and, contended, 8 threads: 18.218 Mops/s (runs differ by 8.3%)
+	xor, contended, 1 thread: 119.774 Mops/s
+	xor, contended, 2 threads: 40.498 Mops/s (runs differ by 34.8%)
+	xor, contended, 4 threads: 30.745 Mops/s (runs differ by 30.5%)
+	xor, contended, 8 threads: 18.070 Mops/s (runs differ by 12.6%)
+	cmpStore, contended, 1 thread: 119.090 Mops/s
+	cmpStore, contended, 2 threads: 36.862 Mops/s (runs differ by 34.5%)
+	cmpStore, contended, 4 threads: 22.942 Mops/s (runs differ by 12.9%)
+	cmpStore, contended, 8 threads: 11.809 Mops/s (runs differ by 13.2%)
+	load, uncontended, 1 thread: 528.729 Mops/s
+	load, uncontended, 2 threads: 1.049 Gops/s
+	load, uncontended, 4 threads: 2.047 Gops/s
+	load, uncontended, 8 threads: 3.946 Gops/s (runs differ by 16.4%)
+	store, uncontended, 1 thread: 119.568 Mops/s
+	store, uncontended, 2 threads: 237.656 Mops/s
+	store, uncontended, 4 threads: 473.852 Mops/s
+	store, uncontended, 8 threads: 936.166 Mops/s (runs differ by 12.5%)
+	add, uncontended, 1 thread: 119.437 Mops/s
+	add, uncontended, 2 threads: 238.191 Mops/s
+	add, uncontended, 4 threads: 470.351 Mops/s
+	add, uncontended, 8 threads: 930.950 Mops/s (runs differ by 19.0%)
+	or, uncontended, 1 thread: 119.685 Mops/s
+	or, uncontended, 2 threads: 238.622 Mops/s
+	or, uncontended, 4 threads: 473.515 Mops/s
+	or, uncontended, 8 threads: 923.063 Mops/s
+	and, uncontended, 1 thread: 119.714 Mops/s
+	and, uncontended, 2 threads: 238.445 Mops/s
+	and, uncontended, 4 threads: 473.724 Mops/s
+	and, uncontended, 8 threads: 931.322 Mops/s (runs differ by 8.3%)
+	xor, uncontended, 1 thread: 119.386 Mops/s
+	xor, uncontended, 2 threads: 238.283 Mops/s
+	xor, uncontended, 4 threads: 473.895 Mops/s
+	xor, uncontended, 8 threads: 929.424 Mops/s (runs differ by 32.2%)
+	cmpStore, uncontended, 1 thread: 118.975 Mops/s
+	cmpStore, uncontended, 2 threads: 237.511 Mops/s
+	cmpStore, uncontended, 4 threads: 473.799 Mops/s
+	cmpStore, uncontended, 8 threads: 922.342 Mops/s
+Profile gpu_f64vf32
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	F32: 1.292 TFLOPS
+D3D12 1: Microsoft Basic Render Driver
+	F32: 161.022 GFLOPS
+	F64: 37.731 GFLOPS
+Profile gpu_f32vf16
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	F32: 1.292 TFLOPS
+	F16 (packed x2): 543.399 GFLOPS
+D3D12 1: Microsoft Basic Render Driver
+	F32: 160.903 GFLOPS
+	F16 (packed x2): 78.212 GFLOPS
+Profile gpu_int
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	U32 add: 930.174 GOPS
+	U32 multiply: 282.390 GOPS
+	U32 multiply add (2 ops): 423.848 GOPS
+	U32 and, xor, shift (3 ops): 847.850 GOPS
+	U64 add: 280.145 GOPS
+	U64 multiply: 55.853 GOPS
+	U64 multiply add (2 ops): 95.694 GOPS
+	U64 and, xor, shift (3 ops): 281.873 GOPS
+	U16 add (packed x2): 1.635 TOPS
+	U16 multiply (packed x2): 847.472 GOPS
+	U16 multiply add (packed x2, 2 ops): 1.692 TOPS
+	U16 and, xor, shift (packed x2, 3 ops): 1.270 TOPS
+D3D12 1: Microsoft Basic Render Driver
+	U32 add: 96.365 GOPS
+	U32 multiply: 86.080 GOPS
+	U32 multiply add (2 ops): 130.323 GOPS
+	U32 and, xor, shift (3 ops): 169.042 GOPS
+	U64 add: 53.826 GOPS
+	U64 multiply: 18.765 GOPS
+	U64 multiply add (2 ops): 36.817 GOPS
+	U64 and, xor, shift (3 ops): 103.554 GOPS
+	U16 add (packed x2): 43.410 GOPS
+	U16 multiply (packed x2): 83.714 GOPS
+	U16 multiply add (packed x2, 2 ops): 135.607 GOPS
+	U16 and, xor, shift (packed x2, 3 ops): 55.153 GOPS
+Profile gpu_atomics
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	global, contended: 368.989 Madditions/s
+	global, uncontended: 2.842 Gadditions/s
+	group, contended: 6.597 Gadditions/s
+	group, uncontended: 3.778 Gadditions/s
+	wave: 7.800 Gadditions/s
+	wave then group, contended: 8.331 Gadditions/s
+	wave then group, uncontended: 8.372 Gadditions/s
+	wave then group then global, contended: 8.199 Gadditions/s
+	wave then group then global, uncontended: 6.561 Gadditions/s
+	wave tree then global, contended: 3.882 Gadditions/s
+	wave tree then global, uncontended: 3.882 Gadditions/s
+D3D12 1: Microsoft Basic Render Driver
+	global, contended: 14.434 Madditions/s
+	global, uncontended: 19.714 Madditions/s (runs differ by 22.2%)
+	group, contended: 794.096 Madditions/s
+	group, uncontended: 795.159 Madditions/s
+	wave: 22.575 Gadditions/s
+	wave then group, contended: 3.140 Gadditions/s
+	wave then group, uncontended: 3.148 Gadditions/s
+	wave then group then global, contended: 838.303 Madditions/s
+	wave then group then global, uncontended: 856.851 Madditions/s
+	wave tree then global, contended: 640.789 Madditions/s
+	wave tree then global, uncontended: 652.395 Madditions/s
+Profile gpu_fixedpoint
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	I64 (U64x3): 11.730 Gconversions/s
+	packed (U32x4): 11.248 Gconversions/s
+D3D12 1: Microsoft Basic Render Driver
+	F64 (doubles): 722.639 Mconversions/s
+	I64 (U64x3): 1.340 Gconversions/s
+	packed (U32x4): 1.548 Gconversions/s
+Profile gpu_raytri
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	Moller-Trumbore (software): 14.515 Gtests/s
+D3D12 1: Microsoft Basic Render Driver
+	Moller-Trumbore (software): 2.352 Gtests/s
+Profile gpu_rayquery
+D3D12 1: Microsoft Basic Render Driver
+	BLAS build: 7.565 ms (runs differ by 5.1%)
+	TLAS build: 380.000 us (runs differ by 11.8%)
+	closest hit ray query: 19.414 Krays/s
+Profile gpu_texture
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	RGBA8 point: 52.335 Gtexels/s
+	RGBA8 bilinear: 52.331 Gtexels/s
+	RGBA8 gather: 210.460 Gtexels/s
+	RGBA16f point: 51.455 Gtexels/s
+	RGBA16f bilinear: 49.834 Gtexels/s
+	RGBA16f gather: 208.709 Gtexels/s
+	RGBA32f point: 22.652 Gtexels/s
+	RGBA32f bilinear: 3.331 Gtexels/s
+	RGBA32f gather: 43.364 Gtexels/s
+	RGBA8 fill: 26.484 Gpixels/s
+	RGBA8 fill, alpha blended: 26.484 Gpixels/s
+D3D12 1: Microsoft Basic Render Driver
+	RGBA8 point: 25.180 Mtexels/s
+	RGBA8 bilinear: 20.401 Mtexels/s
+	RGBA8 gather: 83.665 Mtexels/s (runs differ by 5.6%)
+	RGBA16f point: 24.634 Mtexels/s (runs differ by 5.5%)
+	RGBA16f bilinear: 20.592 Mtexels/s
+	RGBA16f gather: 88.151 Mtexels/s (runs differ by 7.2%)
+	RGBA32f point: 25.663 Mtexels/s (runs differ by 5.3%)
+	RGBA32f bilinear: 21.952 Mtexels/s (runs differ by 5.6%)
+	RGBA32f gather: 97.718 Mtexels/s
+	RGBA8 fill: 3.423 Gpixels/s
+	RGBA8 fill, alpha blended: 2.657 Gpixels/s
+Profile gpu_bandwidth
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	read, 128 MiB: 67.528 GB/s
+	write, 128 MiB: 68.087 GB/s
+	copy, 64 MiB into 64 MiB (read + write): 82.718 GB/s
+	read, 64 MiB: 67.496 GB/s
+	read, 4 MiB: 75.110 GB/s (runs differ by 8.0%)
+	read, 256 KiB: 212.077 GB/s
+D3D12 1: Microsoft Basic Render Driver
+	read, 128 MiB: 410.317 MB/s (runs differ by 9.3%)
+	write, 128 MiB: 525.974 MB/s (runs differ by 10.1%)
+	copy, 64 MiB into 64 MiB (read + write): 483.456 MB/s (runs differ by 11.1%)
+	read, 64 MiB: 410.924 MB/s (runs differ by 9.9%)
+	read, 4 MiB: 431.282 MB/s
+	read, 256 KiB: 430.648 MB/s (runs differ by 14.4%)
+Profile gpu_cache
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	4 KiB: 84.100 ns
+	6 KiB: 84.100 ns
+	8 KiB: 84.100 ns
+	12 KiB: 84.100 ns
+	16 KiB: 84.100 ns
+	24 KiB: 84.100 ns
+	32 KiB: 84.100 ns
+	48 KiB: 84.100 ns
+	64 KiB: 84.100 ns
+	96 KiB: 84.100 ns
+	128 KiB: 84.100 ns
+	192 KiB: 84.100 ns
+	256 KiB: 84.100 ns
+	384 KiB: 142.200 ns (runs differ by 8.5%)
+	512 KiB: 160.400 ns
+	768 KiB: 188.200 ns
+	1 MiB: 187.000 ns
+	1.5 MiB: 187.500 ns
+	2 MiB: 188.600 ns
+	3 MiB: 196.700 ns (runs differ by 10.3%)
+	4 MiB: 204.100 ns (runs differ by 13.6%)
+	6 MiB: 213.900 ns (runs differ by 14.6%)
+	8 MiB: 218.100 ns (runs differ by 30.9%)
+	12 MiB: 249.500 ns (runs differ by 36.2%)
+	16 MiB: 250.100 ns (runs differ by 34.0%)
+	24 MiB: 257.300 ns (runs differ by 28.7%)
+	32 MiB: 262.700 ns (runs differ by 29.3%)
+	48 MiB: 267.300 ns
+	64 MiB: 268.800 ns
+	96 MiB: 271.000 ns
+	128 MiB: 274.100 ns
+D3D12 1: Microsoft Basic Render Driver
+	4 KiB: 42.800 ns (runs differ by 5.4%)
+	6 KiB: 43.100 ns
+	8 KiB: 42.800 ns (runs differ by 5.8%)
+	12 KiB: 42.900 ns
+	16 KiB: 42.800 ns
+	24 KiB: 43.000 ns (runs differ by 5.6%)
+	32 KiB: 42.900 ns
+	48 KiB: 42.800 ns
+	64 KiB: 42.900 ns
+	96 KiB: 43.300 ns
+	128 KiB: 44.400 ns (runs differ by 6.1%)
+	192 KiB: 44.100 ns
+	256 KiB: 44.200 ns (runs differ by 5.2%)
+	384 KiB: 44.300 ns (runs differ by 6.1%)
+	512 KiB: 44.400 ns (runs differ by 5.4%)
+	768 KiB: 44.900 ns (runs differ by 5.8%)
+	1 MiB: 45.200 ns (runs differ by 5.5%)
+	1.5 MiB: 45.600 ns (runs differ by 6.1%)
+	2 MiB: 47.400 ns (runs differ by 6.1%)
+	3 MiB: 48.000 ns
+	4 MiB: 48.100 ns
+	6 MiB: 50.400 ns (runs differ by 12.7%)
+	8 MiB: 56.000 ns (runs differ by 16.6%)
+	12 MiB: 77.200 ns (runs differ by 7.6%)
+	16 MiB: 96.200 ns (runs differ by 17.7%)
+	24 MiB: 116.300 ns (runs differ by 10.7%)
+	32 MiB: 131.400 ns
+	48 MiB: 136.100 ns (runs differ by 5.8%)
+	64 MiB: 138.400 ns
+	96 MiB: 138.400 ns
+	128 MiB: 139.600 ns
+Profile gpu_sharedmem
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	read, stride 1: 138.697 GB/s
+	read, stride 2: 137.790 GB/s
+	read, stride 4: 99.454 GB/s
+	read, stride 8: 51.863 GB/s
+	write, stride 1: 139.220 GB/s
+	write, stride 2: 137.609 GB/s
+	write, stride 4: 100.098 GB/s
+	write, stride 8: 52.222 GB/s
+D3D12 1: Microsoft Basic Render Driver
+	read, stride 1: 23.159 GB/s
+	read, stride 2: 23.155 GB/s
+	read, stride 4: 23.140 GB/s
+	read, stride 8: 23.114 GB/s
+	write, stride 1: 42.916 GB/s
+	write, stride 2: 42.729 GB/s
+	write, stride 4: 42.863 GB/s
+	write, stride 8: 42.834 GB/s
+Profile gpu_transfer
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	upload 256 MiB to an idle buffer, written in place (wall clock): 28.268 GB/s
+	upload 256 MiB to a buffer in flight, through staging, 4 MiB per submit (wall clock): 17.330 GB/s
+	upload 256 MiB into CPU cached host memory (CPU copy, wall clock): 27.346 GB/s (runs differ by 5.5%)
+	upload 4 KiB to an idle buffer, written in place (wall clock): 6.900 us (runs differ by 23.2%)
+	copy 256 MiB within device memory (GPU timestamps): 35.557 GB/s
+	copy 256 MiB from host memory into device memory (GPU timestamps): 35.666 GB/s
+	copy 4 KiB within device memory (GPU timestamps): 466.102 ns
+	read back 256 MiB (wall clock): 15.455 GB/s
+	read back 4 KiB (wall clock): 81.400 us (runs differ by 111.5%)
+D3D12 1: Microsoft Basic Render Driver
+	upload 256 MiB to an idle buffer, written in place (wall clock): 28.002 GB/s
+	upload 256 MiB to a buffer in flight, through staging, 4 MiB per submit (wall clock): 1.744 GB/s
+	upload 256 MiB into CPU cached host memory (CPU copy, wall clock): 27.387 GB/s
+	upload 4 KiB to an idle buffer, written in place (wall clock): 45.500 us (runs differ by 34.5%)
+	copy 256 MiB within device memory (GPU timestamps): 1.844 GB/s
+	copy 256 MiB from host memory into device memory (GPU timestamps): 1.849 GB/s
+	copy 4 KiB within device memory (GPU timestamps): 3.157 us (runs differ by 9.3%)
+	read back 256 MiB (wall clock): 1.735 GB/s
+	read back 4 KiB (wall clock): 52.300 us (runs differ by 36.1%)
+Profile gpu_pipeline
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	compile to DXIL: 62.225 ms
+	compute pipeline: 26.034 ms (runs differ by 5.0%)
+	first dispatch: 541.000 us (runs differ by 17.0%)
+	second dispatch: 160.000 us (runs differ by 48.8%)
+D3D12 1: Microsoft Basic Render Driver
+	compile to DXIL: 61.795 ms
+	compute pipeline: 602.000 us (runs differ by 5.8%)
+	first dispatch: 6.557 ms
+	second dispatch: 153.000 us (runs differ by 22.2%)
+Profile gpu_rtpipeline
+D3D12 1: Microsoft Basic Render Driver
+	compile to DXIL: 41.660 ms
+	ray tracing pipeline: 13.661 ms
+Profile gpu_overhead
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	empty dispatch: 443.681 ns (runs differ by 44.7%)
+	dependent dispatch: 1.200 us (runs differ by 44.8%)
+	empty draw: 331.065 ns
+	submit and wait (CPU): 5.165 us
+	record and submit (CPU): 5.195 us
+D3D12 1: Microsoft Basic Render Driver
+	empty dispatch: 912.994 ns (runs differ by 30.9%)
+	dependent dispatch: 2.282 us (runs differ by 21.6%)
+	empty draw: 2.250 us
+	submit and wait (CPU): 42.929 us
+	record and submit (CPU): 22.856 us
+Profile gpu_raster
+D3D12 0: Qualcomm(R) Adreno(TM) X1-45 GPU
+	1 px triangles: 983.577 Mtriangles/s
+	depth of 1 px triangles: 983.577 Msamples/s
+	8 px triangles: 758.539 Mtriangles/s
+	depth of 8 px triangles: 6.068 Gsamples/s
+	128 px triangles: 136.795 Mtriangles/s (runs differ by 7.1%)
+	depth of 128 px triangles: 17.510 Gsamples/s (runs differ by 7.1%)
+	8192 px triangles: 2.705 Mtriangles/s (runs differ by 6.8%)
+	depth of 8192 px triangles: 22.161 Gsamples/s (runs differ by 6.9%)
+D3D12 1: Microsoft Basic Render Driver
+	1 px triangles: 18.147 Mtriangles/s
+	depth of 1 px triangles: 18.147 Msamples/s
+	8 px triangles: 21.358 Mtriangles/s
+	depth of 8 px triangles: 170.867 Msamples/s
+	128 px triangles: 16.301 Mtriangles/s
+	depth of 128 px triangles: 2.087 Gsamples/s
+	8192 px triangles: 1.126 Mtriangles/s
+	depth of 8192 px triangles: 9.226 Gsamples/s

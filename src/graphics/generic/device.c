@@ -1670,7 +1670,7 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 
 	if(isUnsafe && !(device->flags & EGraphicsDeviceFlags_AllowUnsafeExperimentExecution))
 		retError(clean, Error_unsupportedOperation(
-			0,
+			1,
 			"GraphicsDeviceRef_checkShaderFeatures() binary is an unsafe experiment (UnsafeExperimentExecution), which "
 			"only a device created with EGraphicsDeviceFlags_AllowUnsafeExperimentExecution takes"
 		));
@@ -1683,7 +1683,7 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 		!(device->flags & EGraphicsDeviceFlags_AllowUnsafeExtensionExecution)
 	)
 		retError(clean, Error_unsupportedOperation(
-			0,
+			2,
 			"GraphicsDeviceRef_checkShaderFeatures() binary uses extensions OxC3 doesn't recognize "
 			"(UnsafeExtensionExecution), which only a device created with "
 			"EGraphicsDeviceFlags_AllowUnsafeExtensionExecution takes"
@@ -1699,7 +1699,7 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 
 	if((device->info.capabilities.flags.features2 & tiers) != tiers)
 		retError(clean, Error_unsupportedOperation(
-			0,
+			3,
 			"GraphicsDeviceRef_checkShaderFeatures() binary declares an experiment tier (ExperimentTier1 or "
 			"ExperimentTier2) that the device's driver doesn't claim"
 		));
@@ -1708,7 +1708,7 @@ Bool GraphicsDeviceRef_checkShaderFeatures(
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() one of the features is missing"));
 
 	if(!isUnsafe && (device->info.capabilities.flags.features2 & features2) != features2)
-		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() one of the features2 is missing"));
+		retError(clean, Error_invalidState(1, "GraphicsDeviceRef_checkShaderFeatures() one of the features2 is missing"));
 
 	if(!isUnsafe && (device->info.capabilities.flags.dataTypes & dataTypes) != dataTypes)
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_checkShaderFeatures() one of the dataTypes is missing"));
@@ -2555,6 +2555,10 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 	AllocationBuffer_freeAll(&device->stagingReadbackAllocations[fifId]);
 }
 
+Bool GraphicsDevice_hasPendingTransfers(const GraphicsDevice *device) {
+	return device->pendingResources.length || device->pendingPulls.length;
+}
+
 //Records the queued pulls into the command buffer, after the frame's own commands so they see its results.
 //Called by the backends at the end of GraphicsDevice_submitCommands.
 
@@ -2755,11 +2759,6 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_submitCommands()::deviceRef is required"));
 
-	if((!swapchains || !swapchains->length) && (!commandLists || !commandLists->length))
-		retError(clean, Error_invalidOperation(
-			0, "GraphicsDeviceRef_submitCommands()::swapchains or commandLists is required"
-		));
-
 	if(swapchains && swapchains->length > sizeof(((CBufferData*)NULL)->swapchains) / 8)
 		retError(clean, Error_invalidParameter(
 			2, 1, "GraphicsDeviceRef_submitCommands()::swapchains.length is limited to 16"
@@ -2783,6 +2782,17 @@ Bool GraphicsDeviceRef_submitCommands(
 		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
 
 	lockPtr = NULL;
+
+	//Without lists or swapchains a submit carries only the pending uploads and pulls.
+	//They are queued under the device lock, so they are checked after taking it.
+
+	if (
+		(!swapchains || !swapchains->length) && (!commandLists || !commandLists->length) &&
+		!GraphicsDevice_hasPendingTransfers(device)
+	)
+		retError(clean, Error_invalidOperation(
+			0, "GraphicsDeviceRef_submitCommands() needs commandLists, swapchains or a pending upload or download"
+		));
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
 	//that TLAS. Letting it through would trace against a structure released when the frame completes, which

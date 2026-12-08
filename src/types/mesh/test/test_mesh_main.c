@@ -32,6 +32,7 @@ OXC3_TEST_MAIN(types_mesh) {
 	Test_meshSourceWindow(&t);
 	Test_meshSink(&t);
 	Test_meshPositions(&t);
+	Test_meshFaceNormal(&t);
 	Test_meshAttribute(&t);
 	Test_meshDerive(&t);
 

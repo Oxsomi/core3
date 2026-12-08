@@ -1471,6 +1471,8 @@ Bool CLI_fileGmac(const ParsedArgs *args) {
 	StreamRef *stream = NULL;
 	StreamCursor cur = (StreamCursor) { 0 };
 	FileInfo info = (FileInfo) { 0 };
+	AESEncryptionKey aesKey = (AESEncryptionKey) { 0 };
+	AESKeyContext keyCtx = (AESKeyContext) { 0 };
 	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
 	U32 keyV[8] = { 0 };
 	Bool hasKey = false;
@@ -1489,20 +1491,20 @@ Bool CLI_fileGmac(const ParsedArgs *args) {
 	gotoIfError3(clean, File_getInfo(&input, &info, alloc, e_rr));
 	const U64 size = info.fileSize;
 
-	AESEncryptionKey aesKey = (AESEncryptionKey) { 0 };
-
 	for(U8 i = 0; i < 8; ++i)
 		aesKey.u32x8[i] = keyV[i];
 
 	U8 blockSizeMax = 0, use256Or512 = 0;
 
-	gotoIfError3(clean, Buffer_aesExpertCreate(
-		I32x4_zero(), EBufferEncryptionType_AES256GCM, aesKey,
+	gotoIfError3(clean, Buffer_aesExpertCreateKey(
+		EBufferEncryptionType_AES256GCM, aesKey,
 		0,          //streamSizeHint: prefer large streams
 		0,          //oneTimeHint
 		0xFF,       //use256Or512Override: auto-detect what the hardware supports
-		&blockSizeMax, &use256Or512, &ctx, e_rr
+		&blockSizeMax, &use256Or512, &keyCtx, e_rr
 	));
+
+	Buffer_aesExpertBegin(&keyCtx, I32x4_zero(), &ctx);
 
 	//Every AAD chunk except the last must be a whole multiple of the GHASH block size; round the chunk down to it.
 
@@ -1541,6 +1543,8 @@ clean:
 		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
 	Buffer_clearAllSecure(Buffer_createRef(keyV, sizeof(keyV)));
+	Buffer_clearAllSecure(Buffer_createRef(&aesKey, sizeof(aesKey)));
+	Buffer_aesExpertFreeKey(&keyCtx);
 	StreamCursor_close(&cur, alloc);
 	RefPtr_dec(&stream);
 	Buffer_free(&buf, alloc);

@@ -40,16 +40,17 @@
 #include <type_traits>
 #include <limits>
 
-//Pre-include system headers used by the C headers below at global scope; see file.hpp for why <atomic> is here
-// and lock.hpp for <intrin0.h>.
+//Pre-include system headers used by the C headers below at global scope;
+//they must not be pulled in for the first time inside a namespace (see lock.hpp for <intrin0.h>).
 
-#include <atomic>
 #include <stdalign.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #ifdef _MSC_VER
+	#include <intrin0.h>
+	#include <stdlib.h>
 	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
 #endif
 

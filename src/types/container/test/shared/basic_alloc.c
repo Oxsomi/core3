@@ -25,6 +25,7 @@
 #include "types/base/buffer_base.h"
 #include "types/base/atomic.h"
 #include "types/base/allocator.h"
+#include "types/base/guard_alloc.h"
 
 #include <stdlib.h>
 
@@ -52,7 +53,7 @@ Bool ourAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 	if (!output)
 		retError(clean, Error_nullPointer(2, "ourAlloc()::output is required"));
 
-	void *ptr = OXC3_RAW_ALLOC(length);
+	void *ptr = GuardAlloc_enabled() ? GuardAlloc_alloc(length) : OXC3_RAW_ALLOC(length);
 
 	if (!ptr)
 		retError(clean, Error_outOfMemory(0, "ourAlloc() malloc failed"));
@@ -67,15 +68,25 @@ clean:
 
 void ourFree(void *allocator, Buffer buf) {
 	(void) allocator;
-	free((void*) buf.ptrNonConst);
+
+	if(GuardAlloc_enabled())
+		GuardAlloc_free((void*) buf.ptrNonConst, Buffer_length(buf));
+
+	else free((void*) buf.ptrNonConst);
+
 	AtomicI64_dec(&allocCounter);
 	AtomicI64_sub(&allocBytes, (I64) Buffer_length(buf));
+}
+
+static Bool ourProtect(void *allocator, Buffer buf, EGuardAccess access) {
+	return GuardAlloc_enabled() && GuardAlloc_protect(allocator, buf, access);
 }
 
 Allocator BasicAllocator_instance = {
 	.alloc = ourAlloc,
 	.free = ourFree,
-	.ptr = NULL
+	.ptr = NULL,
+	.protect = ourProtect
 };
 
 void BasicAllocator_checkLeakedMem(Test *t) {

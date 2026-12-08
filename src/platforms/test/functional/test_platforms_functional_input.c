@@ -33,6 +33,7 @@
 #include "platforms/keyboard.h"
 #include "platforms/mouse.h"
 #include "platforms/platform.h"
+#include "types/base/string_base.h"
 #include "types/base/string_read_helper.h"
 #include "types/base/thread.h"
 #include "types/test/test.h"
@@ -43,7 +44,6 @@
 	#include <Windows.h>
 #elif _PLATFORM_TYPE == PLATFORM_LINUX
 	#include <stdlib.h>
-	#include <stdio.h>
 	#include "platforms/linux/lwindow_structs.h"
 	Bool hasXdotool();
 
@@ -954,7 +954,9 @@ static void Test_mouseDraw(Test *t) {
 			for (I32 dx = 0; dx <= 80; dx += 4) {
 
 				C8 cmd[256];
-				snprintf(cmd, sizeof(cmd),
+
+				(void) CharString_formatFixed(
+					Buffer_createRef(cmd, sizeof(cmd)), NULL, NULL, NULL,
 					"WIN=$(xdotool search --name 'F18:') && "
 					"xdotool mousemove --window $WIN %d 128", 128 + dx
 				);

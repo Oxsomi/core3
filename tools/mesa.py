@@ -181,6 +181,7 @@ def build(ref, repo, extraOptions):
 		json.dump({ "repo": repo, "ref": ref, "tag": tag, "commit": commit, "options": options }, f, indent=1)
 
 	print(f"-- Mesa {ref} ({commit[:12]}) in {prefix}")
+
 	for icd in icdFiles(ref, repo):
 		print(f"   {os.path.basename(icd)}")
 
@@ -193,8 +194,10 @@ def main():
 		p = sub.add_parser(name)
 		p.add_argument("ref", help="an upstream version (26.2.3) or any tag, branch or commit of -repo")
 		p.add_argument("-repo", default=DEFAULT_REPO, help="the repository, for a fork")
+
 		if name == "build":
 			p.add_argument("-D", dest="options", action="append", default=[], help="an extra meson option, key=value")
+
 		if name == "run":
 			p.add_argument("cmd", nargs=argparse.REMAINDER, help="-- then the command to run")
 

@@ -23,7 +23,6 @@
 //The BRDF terms as templates over the float type, so F16 (16BitTypes) shades with the same code given
 // BRDF_MIN_ROUGHNESS_F16; the CPU twin states the rules and tolerances.
 //A color term takes the color type and the float type: brdfFresnelSchlick(F32x3, F32), or (F32x4, F32x4) for four lanes.
-//The terms take plain operators, which the GPU may fuse.
 
 #pragma once
 #include "@types.hlsli"

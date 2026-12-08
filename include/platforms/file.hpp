@@ -39,19 +39,16 @@
 #include "types/base/bool_arg.hpp"
 
 //Pre-include system headers used by the C headers below at global scope;
-//they must not be pulled in for the first time inside a namespace.
-//platform.h reaches lock.h and so atomic.h, which includes <atomic> on every non-Windows target, and a
-//<atomic> first seen inside oxc::c declares operator new in a namespace, which is ill-formed.
-//It happens to work today only because something else includes it at global scope first, which is an
-//include order this header should not depend on (lock.hpp documents the same discipline).
+//they must not be pulled in for the first time inside a namespace (see lock.hpp for <intrin0.h>).
 
-#include <atomic>
 #include <stdalign.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #ifdef _MSC_VER
+	#include <intrin0.h>
+	#include <stdlib.h>
 	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
 #endif
 

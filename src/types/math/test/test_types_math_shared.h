@@ -29,7 +29,11 @@ void Test_flpF64(Test *test);
 void Test_flpRoundTrip(Test *test);
 void Test_floatType(Test *test);
 void Test_pack(Test *test);
+void Test_packLanes(Test *test);
 void Test_intersect(Test *test);
+void Test_brdf(Test *test);
+void Test_brdfLanes(Test *test);
+void Test_brdfHpp(Test *test);      //Defined in a C++ TU, as it tests the C++ forwarders
 void Test_rand(Test *test);
 void Test_quat(Test *test);
 void Test_typeCast(Test *test);
@@ -38,5 +42,8 @@ void Test_vec4i(Test *test);
 void Test_vec4f(Test *test);
 void Test_hppVec(Test *test);       //Defined in the C++ TU test_types_math_hpp.cpp
 void Test_mat(Test *test);
+void Test_camera(Test *test);
+void Test_frustum(Test *test);
 void Test_vec2i(Test *test);
 void Test_vec2f(Test *test);
+void Test_sincos(Test *test);

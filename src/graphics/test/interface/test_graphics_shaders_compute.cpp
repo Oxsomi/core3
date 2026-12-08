@@ -85,19 +85,10 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 	if(!computePipelinePush(t, dev, writeFile.list, pipelineWrite, writeLayout))
 		return;
 
-	CommandList commandList, emptyList;
+	CommandList commandList;
 
 	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
 		return;
-
-	//An empty list completes pulls without re-running work, since replaying a dispatch would write the
-	// output buffer a second time
-
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmptyList", emptyList.end(e_rr));
 
 	const c::Transition outputWrite = {
 		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
@@ -128,7 +119,7 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 	if(!submitAndWait(t, dev, commandList))
 		return;
 
-	if (pullBuffer(t, dev, emptyList, output)) {
+	if (pullBuffer(t, dev, output)) {
 
 		c::U32 matching = 0;
 
@@ -167,7 +158,7 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 		c::Test_assert(t, "endIndirect", commandList.end(e_rr));
 
-		if(submitAndWait(t, dev, commandList) && pullBuffer(t, dev, emptyList, output)) {
+		if(submitAndWait(t, dev, commandList) && pullBuffer(t, dev, output)) {
 
 			c::U32 matching = 0;
 
@@ -222,7 +213,7 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 		c::Test_assert(t, "endGpu", commandList.end(e_rr));
 
-		if(submitAndWait(t, dev, commandList) && pullBuffer(t, dev, emptyList, output)) {
+		if(submitAndWait(t, dev, commandList) && pullBuffer(t, dev, output)) {
 
 			c::U32 matching = 0;
 
