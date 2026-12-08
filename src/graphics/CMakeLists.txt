@@ -44,11 +44,24 @@ endif()
 file(GLOB_RECURSE graphicsHeaders CONFIGURE_DEPENDS "../../include/graphics/generic/*.h")
 file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
+# The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
+# the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
+
+file(GLOB_RECURSE graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
+file(GLOB_RECURSE graphicsPlatformHeaders CONFIGURE_DEPENDS "../../include/graphics/${platform}/*.h")
+
+if(UNIX)
+	file(GLOB_RECURSE graphicsUnixSources CONFIGURE_DEPENDS "unix/*.c")
+	list(APPEND graphicsPlatformSources ${graphicsUnixSources})
+endif()
+
 add_library(
 	OxC3_graphics
 	STATIC
 	${graphicsHeaders}
 	${graphicsSources}
+	${graphicsPlatformSources}
+	${graphicsPlatformHeaders}
 	${shaders}
 	CMakeLists.txt
 )
@@ -72,6 +85,8 @@ add_virtual_files(
 	FORCE_PACKAGER
 )
 
+source_group("Source Files (${platform})" FILES ${graphicsPlatformSources})
+source_group("Header Files (${platform})" FILES ${graphicsPlatformHeaders})
 source_group("Shaders" FILES ${shaders})
 
 add_library(
@@ -119,18 +134,29 @@ if(EnableTests AND OxC3TestExecutables)
 	file(GLOB testsInterface CONFIGURE_DEPENDS "test/interface/*.c" "test/interface/*.cpp")
 
 	# The wait frame D3D12 helper is picked here the way the library picks its backend: the real file in
-	#  test/interface/d3d12/ only where the D3D12 backend is linked statically into this test, the stub
-	#  (test_graphics_wait_frame_dx_stub.c, directly under test/interface/ so the android bundle's glob takes it)
-	#  everywhere else (a dynamically linked build and a Vulkan only build). Neither file branches on the API.
+	# test/interface/d3d12/ only where the D3D12 backend is linked statically into this test, the stub
+	# (test_graphics_wait_frame_dx_stub.c, directly under test/interface/ so the android bundle's glob takes it)
+	# everywhere else (a dynamically linked build and a Vulkan only build). Neither file branches on the API.
 
 	if(graphicsAllowD3D12 AND NOT DynamicLinkingGraphics)
 		list(FILTER testsInterface EXCLUDE REGEX "/test_graphics_wait_frame_dx_stub\\.c$")
 		list(APPEND testsInterface "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/d3d12/test_graphics_wait_frame_dx.c")
 	endif()
 
+	# Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the
+	# unix-like platforms), picked here the same way the library picks its platform part.
+
+	file(GLOB_RECURSE testsInterfacePlatformSources CONFIGURE_DEPENDS "test/interface/${platform}/*.c" "test/interface/${platform}/*.cpp")
+
+	if(UNIX)
+		file(GLOB_RECURSE testsInterfaceUnixSources CONFIGURE_DEPENDS "test/interface/unix/*.c" "test/interface/unix/*.cpp")
+		list(APPEND testsInterfacePlatformSources ${testsInterfaceUnixSources})
+	endif()
+
 	add_executable(
 		OxC3_graphics_interface_test
 		${testsInterface}
+		${testsInterfacePlatformSources}
 		CMakeLists.txt
 	)
 

@@ -46,9 +46,13 @@ file(GLOB_RECURSE androidExtraSources CONFIGURE_DEPENDS
 )
 
 # GLOB_RECURSE walks into graphics/test/interface/d3d12/, where the wait frame's real D3D12 helper lives. The
-#  android bundle takes the stub (test_graphics_wait_frame_dx_stub.c, directly under interface/) and never that
-#  helper: the two define the same TestGraphics_dx* symbols, and the D3D12 backend is Windows only anyway.
+# android bundle takes the stub (test_graphics_wait_frame_dx_stub.c, directly under interface/) and never that
+# helper: the two define the same TestGraphics_dx* symbols, and the D3D12 backend is Windows only anyway.
 list(FILTER androidExtraSources EXCLUDE REGEX "/graphics/test/interface/d3d12/")
+
+# The GLOB_RECURSE above also descends into the platform folders of the graphics interface test, which hold rows for
+# one platform each: android is UNIX, so it keeps unix/ and drops windows/, which needs Windows.h.
+list(FILTER androidExtraSources EXCLUDE REGEX "/graphics/test/interface/windows/")
 
 set(androidExtraLibs OxC3_graphics)
 

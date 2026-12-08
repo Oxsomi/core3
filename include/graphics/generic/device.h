@@ -412,7 +412,8 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[56];
+	U64 platform[4];                        //The platform part of the device, set up with the device; see device_internal.h
+	U8 padding[24];
 
 } GraphicsDevice;
 
@@ -527,6 +528,35 @@ U64 GraphicsDeviceRef_getMemoryBudget(GraphicsDeviceRef *deviceRef, Bool isDevic
 //isDeviceLocal is as for getMemoryBudget, and an iGPU/CPU returns 0 for device local.
 //It returns U64_MAX on error (e.g. nullptr) and where the api reports no budget.
 U64 GraphicsDeviceRef_getMemoryLimit(GraphicsDeviceRef *deviceRef, Bool isDeviceLocal);
+
+//Where the OS keeps the process's video memory on the device's adapter (all of the process's devices on it together).
+//The memory in use (GraphicsDeviceRef_getMemoryBudget) still counts what the OS moved to host memory to make room for
+// other processes, and the device then reads that over the bus; demoted is that part, in bytes, and demotedByClass splits
+// it by residency priority class (minimum, low, normal, high, maximum).
+//budget and usage are the OS's figures for the same video memory, as GraphicsDeviceRef_getMemoryLimit and _getMemoryBudget.
+
+typedef enum EGraphicsResidencyClass {
+	EGraphicsResidencyClass_Minimum,
+	EGraphicsResidencyClass_Low,
+	EGraphicsResidencyClass_Normal,
+	EGraphicsResidencyClass_High,
+	EGraphicsResidencyClass_Maximum,
+	EGraphicsResidencyClass_Count
+} EGraphicsResidencyClass;
+
+typedef struct GraphicsDeviceResidency {
+	U64 budget, usage, demoted;
+	U64 demotedByClass[EGraphicsResidencyClass_Count];
+} GraphicsDeviceResidency;
+
+//False with a zeroed result where the platform doesn't report it (the docs name the platforms that do), and only for
+// an adapter with a LUID (EGraphicsFeatures_LUID). A dedicated adapter's video memory only: on an integrated one
+// nothing can be demoted.
+//A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
+// false return after the null result check.
+//Thread safe: the platform's query entry is looked up once when the device is created, so a call resolves nothing,
+// and result is only written by the calling thread.
+Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result);
 
 //Turns the allocator's over budget fallbacks off for allocations made after the call (GraphicsDeviceRef_getMemoryLimit).
 //Forbids are counted per device: forbid true takes one and false gives one back; none is taken by default.
