@@ -123,6 +123,10 @@ jobs:
     runs-on: ${{ inputs.runner }}
     container: ${{ inputs.container }}
 
+    # A hung job held its runner (one of the few macOS slots) for GitHub's 6 hour default. A cold run takes 25-35
+    # minutes before its three build and test passes, so the limit stays well above that; android also boots an emulator.
+    timeout-minutes: ${{ inputs.os == 'android' && 150 || 90 }}
+
     # github.workflow resolves to the caller's name inside a reusable workflow, which the webhook step at the
     # bottom already relies on, so this one block gives each of the 30 configurations its own group.
     # Without it a superseded push leaves 30 jobs running to completion, each writing a cache entry, which is
