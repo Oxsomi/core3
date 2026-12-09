@@ -38,6 +38,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | WAV | ✅ | ✅ | – | |
 | OBJ | ✅ | ✅ | – | The flat mesh form (`types/mesh`) both ways. See the note below on what it carries |
 | PLY | ✅ | ✅ | – | ASCII and binary, little and big endian, read and written. Same flat mesh form as OBJ. `Ply_readParallel` splits a fixed stride binary body across a `JobQueue`; ~4x on Lucy (28M triangles) on a 24 thread desktop, bytes identical to `Ply_read` |
+| Text index | ✅ | – | – | In-memory inverted index with positions over U64-keyed documents: token, phrase (consecutive-position) and prefix search, Unicode case-folded. 100k docs x 41 tokens: 104 MiB, 2.2 s build, 0.4 us rare / 46 us common token queries (Release). `docs/file/text_index.md` |
 
 **Known issue, both mesh readers:** a read fills one fixed flat form, which carries a position, one packed
 normal, one uv pair and the indices. Every other per-vertex property a file declares is parsed, so the widths
