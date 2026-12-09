@@ -168,10 +168,8 @@ static const FlpConvertRow flpConvertEdgeRows[] = {
 static void Test_flpConvertRunRows(Test *test, const FlpConvertRow *rows, const U64 count) {
 
 	for(U64 i = 0; i < count; i++) {
-
 		const FlpConvertRow *row = &rows[i];
 		const U64 got = EFloatType_convert(row->srcType, row->srcBits, row->dstType);
-
 		Test_assert(test, row->name, got == row->dstBits);
 	}
 }

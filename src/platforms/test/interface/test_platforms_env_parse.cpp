@@ -83,10 +83,8 @@ void Test_platformEnvParseBool(Test *test) {
 	};
 
 	for(U64 i = 0; i < sizeof(s_bool) / sizeof(s_bool[0]); ++i) {
-
 		Bool result = !s_bool[i].value;
 		const CharString value = CharString_createRefCStrConst(s_bool[i].text);
-
 		Test_assert(test, s_bool[i].text, Platform_parseEnvBool(value, &result) && result == s_bool[i].value);
 	}
 
@@ -97,7 +95,6 @@ void Test_platformEnvParseBool(Test *test) {
 		//Bool has one bit, so both sentinel directions are tried: untouched must hold either way.
 
 		for(U64 pass = 0; pass < 2; ++pass) {
-
 			Bool result = (Bool) pass;
 			Test_assert(test, s_boolReject[i], !Platform_parseEnvBool(value, &result) && result == (Bool) pass);
 		}
@@ -162,18 +159,14 @@ void Test_platformEnvParseU64(Test *test) {
 	};
 
 	for(U64 i = 0; i < sizeof(s_u64) / sizeof(s_u64[0]); ++i) {
-
 		U64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_u64[i].text);
-
 		Test_assert(test, s_u64[i].text, Platform_parseEnvU64(value, &result) && result == s_u64[i].value);
 	}
 
 	for(U64 i = 0; i < sizeof(s_u64Reject) / sizeof(s_u64Reject[0]); ++i) {
-
 		U64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_u64Reject[i]);
-
 		Test_assert(test, s_u64Reject[i], !Platform_parseEnvU64(value, &result) && result == sentinel);
 	}
 
@@ -223,18 +216,14 @@ void Test_platformEnvParseI64(Test *test) {
 	};
 
 	for(U64 i = 0; i < sizeof(s_i64) / sizeof(s_i64[0]); ++i) {
-
 		I64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_i64[i].text);
-
 		Test_assert(test, s_i64[i].text, Platform_parseEnvI64(value, &result) && result == s_i64[i].value);
 	}
 
 	for(U64 i = 0; i < sizeof(s_i64Reject) / sizeof(s_i64Reject[0]); ++i) {
-
 		I64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_i64Reject[i]);
-
 		Test_assert(test, s_i64Reject[i], !Platform_parseEnvI64(value, &result) && result == sentinel);
 	}
 
@@ -295,18 +284,14 @@ void Test_platformEnvParseF64(Test *test) {
 	};
 
 	for(U64 i = 0; i < sizeof(s_f64) / sizeof(s_f64[0]); ++i) {
-
 		F64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_f64[i].text);
-
 		Test_assert(test, s_f64[i].text, Platform_parseEnvF64(value, &result) && result == s_f64[i].value);
 	}
 
 	for(U64 i = 0; i < sizeof(s_f64Reject) / sizeof(s_f64Reject[0]); ++i) {
-
 		F64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_f64Reject[i]);
-
 		Test_assert(test, s_f64Reject[i], !Platform_parseEnvF64(value, &result) && result == sentinel);
 	}
 

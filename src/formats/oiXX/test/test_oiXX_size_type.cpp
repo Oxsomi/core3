@@ -105,7 +105,6 @@ clean:
 }
 
 static void oixxFailFree(void *allocator, Buffer buf) {
-
 	(void) allocator;
 	(void) buf;
 }
