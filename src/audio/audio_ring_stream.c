@@ -105,7 +105,6 @@ static void _ringWorker(void *objectHandle) {
 		SpinLock_unlock(&ring->lock);
 
 		if(!work) {
-
 			Thread_sleep(RingStream_pollNs);
 			continue;
 		}
@@ -133,19 +132,16 @@ static void _ringWorker(void *objectHandle) {
 		if(gen == ring->gen) {
 
 			if(!ok) {
-
 				ring->error = local;
 				ring->done = true;
 			}
 			else if(written > slotLen) {
-
 				ring->error = Error_invalidState(0, "AudioRingStream worker::the decoder wrote more than out.length bytes");
 				ring->done = true;
 			}
 			else if(written)
 				ring->haveEnd += written;
 			else {
-
 				ring->error = Error_invalidState(0, "AudioRingStream worker::the decoder produced 0 bytes before the end");
 				ring->done = true;
 			}
@@ -218,7 +214,6 @@ static Bool _ringRead(
 		if(!avail) {
 
 			if(ring->error.genericError != EGenericError_None) {
-
 				if(e_rr)
 					*e_rr = ring->error;
 			}
@@ -262,7 +257,6 @@ static void _ringClose(OxStream *parent, const Allocator *alloc) {
 	if(ring->thread) {
 
 		if(SpinLock_lock(&ring->lock, U64_MAX) >= ELockAcquire_Success) {
-
 			ring->stop = true;
 			SpinLock_unlock(&ring->lock);
 		}

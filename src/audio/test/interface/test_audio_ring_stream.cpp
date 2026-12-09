@@ -87,10 +87,8 @@ static Bool _decodeSource(
 		AtomicI64_store(&src->reached, 1);
 
 		for(U64 spin = 0; spin < RingTest_gateSpins; ++spin) {
-
 			if(AtomicI64_load(&src->release))
 				break;
-
 			Thread_sleep(RingTest_gatePollNs);
 		}
 
@@ -103,10 +101,8 @@ static Bool _decodeSource(
 	const I64 failFrom = AtomicI64_load(&src->failFrom);
 
 	if(failFrom != (I64) U64_MAX && offset >= (U64) failFrom) {
-
 		if(e_rr)
 			*e_rr = Error_unsupportedOperation(0, "RingTestSrc::injected decode failure");
-
 		return false;
 	}
 
@@ -145,10 +141,8 @@ static void _checkPattern(Test *t, const char *name, oxc::Buffer &pattern, U64 o
 static Bool _waitFlag(AtomicI64 *flag, I64 value) {
 
 	for(U64 spin = 0; spin < RingTest_waitSpins; ++spin) {
-
 		if(AtomicI64_load(flag) == value)
 			return true;
-
 		Thread_sleep(RingTest_gatePollNs);
 	}
 
@@ -494,7 +488,6 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		Bool filled = false;
 
 		for(U64 spin = 0; spin < RingTest_waitSpins && !filled; ++spin) {
-
 			filled = AtomicI64_load(&fsrc.calls) == 3;
 			Thread_sleep(RingTest_gatePollNs);
 		}
@@ -537,7 +530,6 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		Bool filled = false;
 
 		for(U64 spin = 0; spin < RingTest_waitSpins && !filled; ++spin) {
-
 			filled = AtomicI64_load(&zsrc.calls) == 4;
 			Thread_sleep(RingTest_gatePollNs);
 		}
