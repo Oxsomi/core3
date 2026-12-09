@@ -498,6 +498,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
 	c::Test_graphicsCommandRecording(t, deviceRef);
 	c::Test_graphicsCommandValidation(t, deviceRef);
+	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
@@ -615,6 +616,8 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	c::Test_graphicsOverBudget(t, deviceRef);
 	c::Test_graphicsOverBudgetReal(t, deviceRef);
+	c::Test_graphicsResidency(t, deviceRef);
+	c::Test_graphicsResidencyPlatform(t, deviceRef);
 
 	//The upload staging buffer's size rule and the on demand shrink that ends a load's staging
 	c::Test_graphicsStagingCap(t, deviceRef);

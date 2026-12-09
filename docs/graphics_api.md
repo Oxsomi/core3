@@ -146,6 +146,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 `GraphicsDeviceCapabilities.flags` is a `GraphicsDeviceCapFlags` containing `features`, `features2`, `dataTypes` and `featuresExt`. Limits, memory sizes and experimental subsets remain directly in `GraphicsDeviceCapabilities`.
 
 - flags.features: DirectRendering, VariableRateShading, MultiDrawIndirectCount, MeshShader, GeometryShader, SubgroupArithmetic, SubgroupShuffle, Multiview, Raytracing, RayPipeline, RayQuery, RayMicromapOpacity, RayReorder, RayTriPosition, RayValidation, LUID, Wireframe, LogicOp, DualSrcBlend, Barycentrics, SwapchainCompute, ComputeDeriv, MeshTaskTexDeriv, WriteMSTexture, Bindless, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, SubgroupQuad.
+  - MeshShader, MeshTaskTexDeriv and VariableRateShading are capability bits only: they can read true while no runtime path uses them. Mesh and task stages compile and reflect and the Vulkan extension is enabled, but neither backend has a dispatchMesh, and VRS is exposed but no test exercises it.
 
 - experimentalFeatures and experimentalFeatures2: the subsets of `flags.features` and `flags.features2` that are experimental/preview on this device+build (not final; may change or be removed across SDK/driver updates). On D3D12 the SM6.10-gated cooperative features land here (enabled best-effort via the preview Agility SDK + D3D12ExperimentalShaderModels + Developer Mode); on Vulkan they're real extensions so these stay empty. Check them if you want to opt into preview features knowingly.
   - RayValidation: extra raytracing validation for NV cards; requires envar NV_ALLOW_RAYTRACING_VALIDATION=1 and reboot.
@@ -291,7 +292,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
 ### Functions
 
 - ```c
-  Bool submitCommands(
+  Bool GraphicsDeviceRef_submitCommands(
+  	GraphicsDeviceRef *deviceRef,
   	const ListCommandListRef *commandLists,
   	const ListSwapchainRef *swapchains,
   	F32 deltaTime,		//< 0 = auto calculate time and deltaTime
@@ -307,7 +309,7 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   - Runtime data is accessible from a CBuffer to all shaders and can be used for simple data such as resource handles. This buffer has a limit of 368 bytes.
 
 - ```c
-  Bool wait(Error *e_rr);
+  Bool GraphicsDeviceRef_wait(GraphicsDeviceRef *deviceRef, Error *e_rr);
   ```
 
   - Waits for all currently queued commands on the device.
@@ -319,11 +321,12 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   - One time runtime hints: returns true exactly once per device per message (an atomic test and set on GraphicsDevice::runtimeMessages), so the caller logs on true and stays silent forever after, preventing a per call hint from spamming. Current messages: OmmLikelyEmulated (a BLAS links a real opacity micromap on a device without RayMicromapOpacityActual, where the free special indices usually serve better), SubmitFlushed (a submit was split mid recording because pending copies or AS builds crossed flushThreshold, adding a GPU sync point), RootSignature13Dwords (a pipeline layout exceeds the 13 root signature DWORDs D3D12 drivers keep in fast memory), TooManyMemoryBlocks (a dedicated allocation fell back to shared because the device already holds >= 2000 blocks), PullStreamFailed (a pull's destination stream refused its bytes) and OverBudget (a memory block went past the OS budget: shrunk, placed in host memory, or allocated over it).
 
 - ```c
-  Bool createSwapchain(
+  Bool GraphicsDeviceRef_createSwapchain(
+  	GraphicsDeviceRef *device,
   	SwapchainInfo info,
   	Bool allowComputeExt,
   	DescriptorTableRef *bindlessDescriptorTable,	//NULL = device's default bindless table
-  	SwapchainRef **swapchain,
+  	SwapchainRef **ref,
   	Error *e_rr
   );
   ```
@@ -335,7 +338,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
     Only the acquire and the present differ, and only inside the backend: the next image is the next one in the ring, no semaphore is waited on, nothing is transitioned to a present layout, and a frame whose swapchains are all virtual presents nothing and signals nothing. Both backends implement it. Vulkan binds the N images at stride offsets into one allocation; D3D12 makes them N `CreatePlacedResource2` at the same offsets, which is what placed resources are for, and skips the committed-resource path a large render target would otherwise take since a committed resource owns its whole heap and can only ever back one image.
 
 - ```c
-  Bool createCommandList(
+  Bool GraphicsDeviceRef_createCommandList(
+  	GraphicsDeviceRef *device,
   	U64 commandListLen,
   	U64 estimatedCommandCount,
   	U64 estimatedResources,
@@ -346,7 +350,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createPipelineCompute(
+  Bool GraphicsDeviceRef_createPipelineCompute(
+  	GraphicsDeviceRef *deviceRef,
   	const SHFile *shaderBinary,
   	const CharString *name,			//Temporary name for debugging
   	U32 entryId,					//Identifier from getFirstShaderEntry
@@ -359,7 +364,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createPipelineGraphics(
+  Bool GraphicsDeviceRef_createPipelineGraphics(
+  	GraphicsDeviceRef *deviceRef,
   	const ListSHFile *shaderBinary,
   	ListPipelineStage *stages,		//Will be moved
   	const PipelineGraphicsInfo *info,
@@ -372,7 +378,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```C
-  Bool createBuffer(
+  Bool GraphicsDeviceRef_createBuffer(
+  	GraphicsDeviceRef *dev,
   	EDeviceBufferUsage usage,
   	EGraphicsResourceFlag resourceFlags,
   	DescriptorTableRef *bindlessDescriptorTable,	//NULL = device's default bindless table
@@ -384,7 +391,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-    Bool createBufferData(
+    Bool GraphicsDeviceRef_createBufferData(
+    	GraphicsDeviceRef *dev,
     	EDeviceBufferUsage usage,
     	EGraphicsResourceFlag resourceFlags,
     	DescriptorTableRef *bindlessDescriptorTable,	//NULL = device's default bindless table
@@ -396,7 +404,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
     ```
 
 - ```c
-  Bool createSampler(
+  Bool GraphicsDeviceRef_createSampler(
+  	GraphicsDeviceRef *dev,
   	SamplerInfo info,
   	Bool disallowBindlessDescriptor,				//Won't allocate into a bindless table
   	DescriptorTableRef *bindlessDescriptorTable,	//NULL = device's default bindless table
@@ -407,7 +416,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createRenderTexture(
+  Bool GraphicsDeviceRef_createRenderTexture(
+  	GraphicsDeviceRef *deviceRef,
   	ETextureType type,
   	U16 width,
   	U16 height,
@@ -423,7 +433,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createDepthStencil(
+  Bool GraphicsDeviceRef_createDepthStencil(
+  	GraphicsDeviceRef *deviceRef,
   	U16 width,
   	U16 height,
   	EDepthStencilFormat format,
@@ -491,7 +502,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   	ListBLASGeometry geometries
   );
 
-  Bool createBLASExt(
+  Bool GraphicsDeviceRef_createBLASExt(
+  	GraphicsDeviceRef *dev,
   	const BLASCreateInfo *info,
   	const CharString *name,
   	BLASRef **blas,
@@ -533,7 +545,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   yourself after compacting anything it holds.
 
 - ```c
-  Bool createBLASProceduralExt(
+  Bool GraphicsDeviceRef_createBLASProceduralExt(
+  	GraphicsDeviceRef *dev,
   	ERTASBuildFlags buildFlags,
   	EBLASGeometryFlag geometryFlags,
   	U32 aabbStride,						//Alignment: 8
@@ -546,7 +559,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createTLASExt(
+  Bool GraphicsDeviceRef_createTLASExt(
+  	GraphicsDeviceRef *dev,
   	ERTASBuildFlags buildFlags,
   	const ListTLASInstance *instances,
   	Bool disallowBindlessDescriptor,				//Won't allocate into a bindless table
@@ -563,7 +577,8 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
   ```
 
 - ```c
-  Bool createTLASDeviceExt(
+  Bool GraphicsDeviceRef_createTLASDeviceExt(
+  	GraphicsDeviceRef *dev,
   	ERTASBuildFlags buildFlags,
   	const DeviceData *instancesDevice,	//Instances on the GPU, should be sized correctly
   	Bool disallowBindlessDescriptor,				//Won't allocate into a bindless table
@@ -576,6 +591,7 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
 
 - `U64 GraphicsDeviceRef_getMemoryBudget(dev, Bool isDeviceLocal)` returns the bytes in use. On a dGPU isDeviceLocal is VRAM and !isDeviceLocal the shared memory; an iGPU/CPU device reports 0 for device local. Returns U64_MAX on error (e.g. NULL) instead of Bool + e_rr.
 - `U64 GraphicsDeviceRef_getMemoryLimit(dev, Bool isDeviceLocal)` returns the OS budget in bytes, the memory the process may use and getMemoryBudget's usage counts against: of video memory with isDeviceLocal, of shared memory without, and 0 for device local on an iGPU/CPU device. Returns U64_MAX on error (e.g. NULL) and where the api reports no budget. D3D12: `DXGI_QUERY_VIDEO_MEMORY_INFO::Budget`; Vulkan: the heap's budget from VK_EXT_memory_budget, else the DXGI adapter's on Windows. The budget changes with what other processes use.
+- `Bool GraphicsDeviceRef_getResidency(dev, GraphicsDeviceResidency *result)` reports where the OS keeps the process's video memory on the device's adapter: `budget` and `usage` are the OS's figures (as getMemoryLimit and getMemoryBudget), `demoted` the bytes it moved to host memory to make room for other processes, which the device then reads over the bus, and `demotedByClass` splits `demoted` by residency priority class (`EGraphicsResidencyClass`: minimum, low, normal, high, maximum), so the classes add up to `demoted`. Only Windows reports it, through the kernel's per process statistics (`D3DKMTQueryStatistics`), and only for a dedicated adapter with a LUID (`EGraphicsFeatures_LUID`) with D3D12 or Vulkan; everywhere else, and when the query is unavailable, it returns false with a zeroed result and no error. A null `result` returns false. It is a snapshot: other processes move the numbers. The query entry is looked up once when the device is created and held in the device's platform part (`src/graphics/windows/` on Windows, the `src/graphics/unix/` stub on the unix-like platforms), so the call resolves nothing and is thread safe; on false `result` is zeroed.
 - `Bool GraphicsDeviceRef_forbidOverBudgetFallback(dev, Bool forbid, Error *e_rr)` turns the allocator's over budget fallbacks off for later allocations, counted per device (true takes one, false gives one back; none by default). Vulkan: no host memory fallback for device local blocks. D3D12: new heaps and dedicated resources are created not resident and made resident with `DENY_OVERBUDGET`, so one past the budget fails with `Error_outOfMemory` instead of evicting. Memory already allocated is not protected. A non device: `Error_nullPointer`. `budgetOverride` is for tests.
 - `GraphicsDeviceRef_getMemoryStats(dev, alloc, &json, e_rr)` writes the allocator's state as JSON for finding where memory goes. The top level object has `usage` (`deviceLocal` and `shared` from getMemoryBudget, `blocks` and `used` bytes over the active blocks, `resources` for the bytes attributed to resources, and `outsideBlocks` for descriptor heaps and pipelines, which the allocator doesn't hold), `summary` (an array of `category`, `count` and `bytes`, descriptor heaps and pipelines included; `pipeline` is code size the driver reported (a D3D12 PSO's cached blob, which some drivers keep to a small fixed size rather than the code, or what a Vulkan pipeline added to its pipeline cache) and `pipelineEstimate` is the IR size (DXIL or SPIR-V) where the driver doesn't say: a D3D12 ray tracing state object always, since D3D12 has no way to get its compiled form, and a Vulkan pipeline whose driver keeps nothing in a pipeline cache), `blocks` (per active block: `id`, `size`, `used`, `allocations`, `freeRanges` as a count, `largestFree`, `dedicated`, `typeExt`, `allocationTypeExt`) and `resources` (per registered buffer and texture: `name`, `category`, `bytes`, `size`, `block` (-1 if not in a block) and `offset`). `json` has to be empty; the caller frees it.
 - `GraphicsDeviceRef_getPipelineCache(dev, alloc, &data, e_rr)` returns what the device compiled so far as one blob ([oiPC](file/oiPC.md); the caller frees it), and `GraphicsDeviceRef_setPipelineCache(dev, data, e_rr)` merges such a blob back in, best before creating pipelines. OxC3 never touches a file for it: the application decides where the blob lives, one per API and device, since a blob from another API, device or driver version is ignored. Each pipeline is keyed by a hash of its shaders, fixed function state and layout. On Vulkan every new pipeline is built into a pipeline cache of its own first, which is how its code size becomes known, then merged into the device's; one the device's cache already holds is built from it. On D3D12 PSOs are stored in an `ID3D12PipelineLibrary` under their key and loaded from it when it has them; the library can't merge, so a blob set after PSOs were built is ignored. A ray tracing state object can't be cached by an application on D3D12 at all.
@@ -690,7 +706,8 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
 gotoIfError3(clean, CommandListRef_begin(commandList, true /* clear previous */, U64_MAX /* long timeout */, e_rr));
 
 gotoIfError3(clean, CommandListRef_startScope(
-    commandList, (ListTransition) { 0 }, 0, (ListCommandScopeDependency) { 0 }, e_rr
+    commandList, NULL /* transitions */, 0 /* id */, NULL /* dependencies */, ECommandScopeFlags_None,
+    NULL /* name */, NULL /* predicate */, 0 /* predicateOffset */, e_rr
 ));
 gotoIfError3(clean, CommandListRef_clearImagef(
     commandList, F32x4_create4(1, 0, 0, 1), (ImageRange){ 0 }, swapchain, e_rr
@@ -758,9 +775,13 @@ A graphics resource consists of the following:
 - device: the owning graphics device.
 - size: CPU visible buffer size.
 - blockOffset/blockId/allocated: API dependent allocation information used to track the allocation.
-- flags: ShaderRead, ShaderWrite, InternalWeakDeviceRef, CPUBacked, CPUAllocated(Bit), CPUReadBit, HostMemory(Bit), HostMemoryRead(Bit), DemoteFirst.
+- flags: ShaderRead, ShaderWrite, ExposeBindlessRead, ExposeBindlessWrite, ExposeBindless, InternalWeakDeviceRef, CPUBacked, CPUAllocated(Bit), CPUReadBit, HostMemory(Bit), HostMemoryRead(Bit), DemoteFirst.
   - ShaderRead: Whether the resource has a valid resource handle and can be accessed on the GPU through the descriptors. MSAA resources are incompatible with this flag, because there's no Texture2DMS[], it needs to be resolved before reading/writing the resource.
   - ShaderWrite: ^ but for write access. DepthStencil and MSAA disallows this always.
+  - ExposeBindlessRead: Expose the resource's descriptor(s) to the bindless DescriptorTable for read access.
+  - ExposeBindlessWrite: ^ but for read/write access (an RW descriptor).
+  - ExposeBindless: Both of the above (ExposeBindlessRead | ExposeBindlessWrite).
+  - Composite flag values: ShaderRWBindful (ShaderRead | ShaderWrite), ShaderReadBindless (ShaderRead | ExposeBindlessRead), ShaderWriteBindless (ShaderWrite | ExposeBindlessWrite) and ShaderRWBindless (all four) are combinations of the flags above.
   - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up.
   - CPUReadBit: Internal only; places the allocation in CPU readable memory (D3D12 readback heap) for the pullRegion staging buffer. It doesn't compose with user resources: readback heap buffers are limited to copy destination use, mappedMemoryExt isn't meant for direct access and nothing would report when the GPU's writes became visible. Use pullRegion, which handles all of that.
   - DemoteFirst: video memory the OS may move to host memory before the device's other video memory when the adapter runs short, for a cache whose contents also live elsewhere. A DeviceBuffer or an app-created texture (DeviceTexture, RenderTexture, DepthStencil) gets memory of its own, sized to it, at a low residency priority (D3D12 `D3D12_RESIDENCY_PRIORITY_LOW`; Vulkan priority 0.25 where `VK_EXT_memory_priority` is enabled), and its block records `EDeviceMemoryPriority_Low`; a demoted render target or depth stencil drops to that Low, below the High a dedicated one that is not demoted gets. It is a hint the OS and driver may ignore. CPUAllocatedBit (so HostMemory too) and CPUReadBit are refused, and so are swapchain images, which are not app-allocated; it composes with CPUBacked and the shader flags.
@@ -904,7 +925,7 @@ The present mode is how the device handles it when an image is already being pre
 - FifoRelaxed: If the vsync interval is missed, it will try to skip frame(s) to catch up. Other than that it will behave similar to Fifo (it tries to keep up with the refresh rate of the screen). Unsupported on D3D12.
 - Immediate: Render over the current image anyways, this is ideal if you want the best low latency available but will introduce tearing. A good application might be shooting games or other games that require the lowest latency. This is the default on D3D12.
 
-By default the swapchain will use triple buffering to ensure best performance. Even mobile benefits from this, so it was decided not to expose this setting to simplify the backend.
+The number of frames in flight is `bufferingMode` (`EGraphicsBufferingMode`), passed when the device is created (`GraphicsDeviceRef_create`). `EGraphicsBufferingMode_Default` and `EGraphicsBufferingMode_Default2` both use the device preferred setting (2 on Android, 3 elsewhere); `EGraphicsBufferingMode_Double` (2 frames in flight, less latency and less memory usage) and `EGraphicsBufferingMode_Triple` (3 frames in flight, more latency but more performant) select it explicitly.
 
 ### Properties
 
@@ -936,14 +957,16 @@ By default the swapchain will use triple buffering to ensure best performance. E
 
 A sampler is a standalone object that will be used to describe how a texture is sampled. These are not combined samplers because it is possible that one texture is used as two different usages (e.g. one for anisotropy and one for linear) and logically it doesn't make sense that it's linked to the texture rather than a standalone object. This object is given space in the bindless descriptor arrays just like shader visible buffers, depth stencils, render textures, swapchains and depth stencils.
 
-Once on the GPU, the sampler resource index can be passed to the GPU and the sampler array can be accessed. Then this sampler can be used to sample any resource that's required.
+Once on the GPU, the sampler resource index can be passed to the GPU. Reaching it through the bindless sampler array is opt in, though: `_samplers[]` only exists if the device was created with `EGraphicsDeviceFlags_EnableDynamicSamplers` (see "Dynamic samplers are opt in"). A singular sampler is a plain binding and does not need the sampler array; it can then be used to sample any resource that's required.
 
 ```c
 SamplerInfo nearestSampler = (SamplerInfo) { .filter = ESamplerFilterMode_Nearest };
 gotoIfError3(clean, GraphicsDeviceRef_createSampler(
-    device, nearestSampler, false /* disallowBindlessDescriptor */, NULL, samplerName, &nearest, e_rr
+    device, nearestSampler, false /* disallowBindlessDescriptor */, NULL, &samplerName, &nearest, e_rr
 ));
 ```
+
+`SamplerInfo` is a typedef of `PLSamplerInfo`, and both come from the oiPL format header; the `ESamplerFilterMode_*` filter values used above (e.g. `ESamplerFilterMode_Nearest`) are defined there too, in `include/formats/oiPL/pl_file.h`.
 
 If the sampler is used on the GPU, it should be passed as a transition; stage is unused so can be safely ignored. The most important part here is that the transition keeps the Sampler alive while the command list is in flight. The graphics implementation is also allowed to manage eviction behind the scenes if it is determined that the resource has not been in flight for too long and it might be hogging space.
 
@@ -975,6 +998,8 @@ If the sampler is used on the GPU, it should be passed as a transition; stage is
 A DeviceTexture is a texture that can be sent from the CPU to the device. It's essentially a UnifiedTexture that is allowed to be uploaded / downloaded from the device.
 
 ```c
+const CharString name = CharString_createRefCStrConst("Test image");
+
 gotoIfError3(clean, GraphicsDeviceRef_createTexture(
     twm->device,
     ETextureType_2D,
@@ -982,7 +1007,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createTexture(
     EGraphicsResourceFlag_ShaderRead,
 	128, 128, 1,
     NULL,						//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test image"),
+    &name,
     &imageData,					//Is able to move the Buffer if it's not a ref
     &twm->deviceTextureRef,
     e_rr
@@ -1016,12 +1041,14 @@ The depth stencil is quite straight forward; it has up to 3 stencil enabled form
 **Reverse Z:** the viewport is a plain 0..1 depth range on every backend; stored depth equals the NDC z the shader outputs. Reverse Z is therefore an application convention: fold the flip into the projection matrix (swap near/far, or z' = w - z in clip space), so nearer geometry stores the *higher* depth value, clear the "far" depth to 0 and test with ECompareOp_Gt (or Geq). Doing the flip in the projection (before the perspective divide) is also what preserves the reverse Z precision benefit, and it is applied exactly once regardless of which stage (vertex, domain or geometry) feeds the rasterizer. Inverted viewport ranges (minDepth > maxDepth) are deliberately not used: they're legal in Vulkan but violate the D3D functional spec (WARP collapses them to a constant 0).
 
 ```c
+const CharString name = CharString_createRefCStrConst("Test depth stencil");
+
 gotoIfError3(clean, GraphicsDeviceRef_createDepthStencil(
     twm->device,
     width, height, EDepthStencilFormat_D16, false /* allow shader access */,
     EMSAASamples_Off,
     NULL,							//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test depth stencil"),
+    &name,
     &tw->depthStencil,
     e_rr
 ));
@@ -1048,6 +1075,8 @@ Some formats are optional such as RGB32f, RGB32i and RGB32u. These have to be qu
 A RenderTexture itself can currently only be 2D, but will be possible to be 3D or a TextureCube in the future. Currently no mip levels are supported and 2DArray and TextureCubeArray won't be supported (since array of textures should be sufficient).
 
 ```c
+const CharString name = CharString_createRefCStrConst("Virtual window backbuffer");
+
 gotoIfError3(clean, GraphicsDeviceRef_createRenderTexture(
 	twm->device,
 	ETextureType_2D, 				//2D is only supported currently
@@ -1056,7 +1085,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createRenderTexture(
     EGraphicsResourceFlag_ShaderRWBindful, //Allow both shader writes and reads
     EMSAASamples_Off,				//No MSAA
     NULL,							//bindlessDescriptorTable; NULL = device's default bindless table
-	CharString_createRefCStrConst("Virtual window backbuffer"),
+	&name,
 	&tw->swapchain,
 	e_rr
 ));
@@ -1152,7 +1181,8 @@ A pipeline is a combination of the states and shader binaries that are required 
 - stages: `ListPipelineStage` the binaries that are used for the shader.
   - stageType: which stage the binary is for. This is not necessarily unique, but should be unique for graphics shaders and compute. For raytracing shaders there can be multiple for the same stage.
   - Non raytracing shaders (compute / graphics):
-    - binary: the format as explained in "Shader binary types" that is required by the current graphics API.
+    - binaryId: the offset in the SHFile that holds this shader; it contains both the binary id and the entry id.
+    - shFileId: the id of the SHFile that holds the shader.
   - Raytracing shaders:
     - binaryId: the binary index in the binaries passed to createPipelineRaytracingExt (local id, not global: so if two identical pipelines are compiled at the same time, the binaryId should be the same in both). binaryId may be U32_MAX to indicate a NULL shader (but only for miss shaders). This could be useful for shadow shaders for example (they might not need a miss shader).
     - Accessible after construction for miss, callable and raygen shaders:
@@ -1161,7 +1191,7 @@ A pipeline is a combination of the states and shader binaries that are required 
 - extraInfo: a pointer to behind the API dependent pipeline extension struct that allows extra info that's only applicable to a certain pipeline type.
   - For compute: this is NULL.
   - For graphics: this is PipelineGraphicsInfo.
-  - For raytracing: this is PipelineRaytracingInfoExt.
+  - For raytracing: this is PipelineRaytracingInfo.
 
 ### Used functions and obtained
 
@@ -1239,12 +1269,11 @@ The graphics pipeline has the following properties:
   - Defaults to TriangleList if not specified.
   - TriangleList, TriangleStrip, LineList, LineStrip, PointList, TriangleListAdj, TriangleStripAdj, LineListAdj, LineStripAdj.
 - patchControlPoints: Defines the number of tessellation points (max 32).
-- stageCount: how many shader stages are available.
 - Using DirectRendering:
   - If DirectRendering is enabled, a simpler way of creating can be used to aid porting and simplify development for desktop.
   - attachmentCountExt: how many render targets should be used.
   - attachmentFormatsExt[i < attachmentCountExt]: the ETextureFormatId of the format. Needs to match the render target's exactly (BGRA8 doesn't match an RGBA8 pipeline!).
-  - depthFormatExt: depth format of the depth buffer: None, D16, D32, D32S8Ext, D24S8Ext, S8Ext.
+  - depthFormatExt: the EDepthStencilFormat depth format of the depth buffer: None, D16, D32, D24S8Ext, D32S8X24Ext, S8X24Ext.
 - **TODO**: Not using DirectRendering:
   - If DirectRendering is not supported or the developer doesn't want to use it; a unified mobile + desktop architecture can be used. However; generally desktop techniques don't lend themselves well for mobile techniques and vice versa. So it's still recommended to implement two separate rendering backends on mobile.
   - **TODO**: renderPass:
@@ -1252,27 +1281,21 @@ The graphics pipeline has the following properties:
 
 #### PipelineStages
 
-A pipeline stage is simply a Buffer and an EPipelineStage. The Buffer is in the format declared in "Shader binary types" and EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, HullExt or DomainExt. GeometryExt is enabled by the GeometryShader feature.
+A pipeline stage is a `PipelineStage` struct: `stageType` is the `EPipelineStage`, `binaryId` is the offset in the SHFile that holds the shader (it contains both the binary id and the entry id) and `shFileId` is the id of the SHFile. EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, Hull or Domain; GeometryExt is enabled by the GeometryShader feature. `localShaderId` and `groupId` are only filled in at runtime, for raytracing pipelines.
 
 ### PipelineRaytracingInfo
 
 The pipeline raytracing info struct contains two types of members; post init and pre init members. Pre init has to be provided before it can be constructed and post init is the data that represents the fully initialized pipeline.
 
-- Post construction (available after createRaytracingPipelinesExt):
-  - binaries: List of all the binaries that are used by the pipeline (stages can point to the same binaries, to reduce compilation time).
+- Post construction (available after createPipelineRaytracingExt):
   - groups: List of all of the hit groups and the stages they point to.
-  - entrypoints: What entrypoint in the binary represents the stage at index i.
   - shaderBindingTable: Implementation dependent shader binding table. As long as it aligns with the groupId specified in the PipelineRaytracingInfo->PipelineStages section in this document.
-  - sbtOffset: Offset into the SBT (shader binding table). This is if multiple raytracing pipelines are initialized together, because only a single SBT is created per createRaytracingPipelinesExt. sbtOffset will also keep alignment in mind.
   - raygenCount, missCount, callableCount: Count per stage, useful to know what ids are valid miss/raygen or callable shaders.
-- Pre construction (supply before createRaytracingPipelinesExt):
+- Pre construction (supply before createPipelineRaytracingExt):
   - flags:
     - SkipTriangles/SkipAABBs: Triangle or AABB primitives are skipped for this raytracing pipeline.
     - NoNull(AnyHit/ClosestHit/Miss/Intersection): (One of) These shaders aren't allowed to be null for both validation and linking reasons.
-  - maxPayloadSize: 4-byte aligned payload size (>0 and <=32). This must be the max of all payload sizes used in the raytracing pipeline.
-  - maxAttributeSize: 4-byte aligned attribute size for intersection shaders (>=8 and <=32). Must be the max of all intersection attribute sizes. If intersection shaders aren't used, this should be 8.
   - maxRecursionDepth: 1 or 2. 1 indicates having no further traces in the hit/miss shader while 2 indicates having only 1 nested trace in hit/miss shader. For deeper recursions, use a for loop to handle each bounce manually.
-  - stageCount/binaryCount/groupCount: How many stages from the 'stages'/'binaries'/'groups' array belong to this pipeline stage. Post init this will be equal to pipeline->stages.length, binaries.length and groups.length respectively.
 
 #### PipelineStages
 
@@ -1308,7 +1331,7 @@ U32 entryId = GraphicsDeviceRef_getFirstShaderEntry(
 );
 
 gotoIfError3(clean, GraphicsDeviceRef_createPipelineCompute(
-	device, &tempShader, &name, entryId, EPipelineFlags_None, NULL, &computeShaders, e_rr
+	device, &tempShader, &name, entryId, &entrypoint, EPipelineFlags_None, NULL, &computeShaders, e_rr
 ));
 
 SHFile_free(&tempShader, alloc);
@@ -1338,13 +1361,12 @@ gotoIfError3(clean, ListPipelineStage_createRefConst(stage, sizeof(stage) / size
 
 //Define all pipelines.
 //These pipelines require the graphics feature DirectRendering and will error otherwise!
-//Otherwise .attachmentCountExt, .attachmentFormatsExt and/or .depthStencilFormat
+//Otherwise .attachmentCountExt, .attachmentFormatsExt and/or .depthFormatExt
 //  need to be replaced with .renderPass = renderPass and/or .subPass = subPassId.
 
 PipelineGraphicsInfo info = (PipelineGraphicsInfo) {
-	.stageCount = 2,
 	.attachmentCountExt = 1,
-	.attachmentFormatsExt = { ETextureFormat_BGRA8 }
+	.attachmentFormatsExt = { ETextureFormatId_BGRA8 }
 };
 
 //Create pipelines
@@ -1432,19 +1454,19 @@ In OxC3 graphics, either the application or the OxC3 baker (or the OxC3 compiler
 - Direct3D12: DXIL (binary).
 - Vulkan: SPIR-V (binary).
   - HLSL Entrypoint needs to be remapped to main, except for raytracing shaders.
-- Metal: MSL (UTF8 text).
-- WebGPU: WGSL (UTF8 text).
+- Metal: MSL (UTF8 text). Design only: the Metal backend is enum-reserved and MSL output is blocked on SPIRV-Cross integration (see STATUS.md).
+- WebGPU: WGSL (UTF8 text). Design only (see STATUS.md).
 
 With the following limitations:
 
-- The resources require bindless to function, so shaders should use this as well. When using resources, resources.hlsl has to be included (the compiler automatically includes it). This file can be found in inc/shader_compiler/shaders.
-  - types.hlsl also defines all HLSL types as OxC3 types, to ensure it could be cross compiled to GLSL in the future (since GLSL has some features that HLSL might not support). Using these predefined types are fully optional if HLSL is the final target (Vulkan + D3D12), though it is recommended to use them to avoid getting stuck to one shading language.
+- The resources are exposed through the bindless descriptor table by default, so shaders should use this as well. If a device doesn't support bindless then there is no default descriptor table or pipeline layout and every pipeline has to supply its own layout (see the Graphics device section). When using resources, resources.hlsli has to be included (the compiler automatically includes it). This file can be found in include/shader_compiler/shaders.
+  - types.hlsli also defines all HLSL types as OxC3 types, to ensure it could be cross compiled to GLSL in the future (since GLSL has some features that HLSL might not support). Using these predefined types are fully optional if HLSL is the final target (Vulkan + D3D12), though it is recommended to use them to avoid getting stuck to one shading language.
 
-The OxC3 baker will (if used) convert HLSL to SPIR-V, DXIL, MSL or WGSL depending on which API is currently used. It can provide this as a pre-baked binary too (.oiSH Oxsomi SHader). The pre-baked binary contains all 4 formats to ensure it can be loaded on any platform. But the baker will only include the one relevant to the current API to prevent bloating.
+The OxC3 baker will (if used) convert HLSL to SPIR-V, DXIL, MSL or WGSL depending on which API is currently used. It can provide this as a pre-baked binary too (.oiSH Oxsomi SHader). The pre-baked binary contains all 4 formats to ensure it can be loaded on any platform (MSL and WGSL are design only per STATUS.md; the implemented formats today are SPIR-V and DXIL). But the baker will only include the one relevant to the current API to prevent bloating.
 
 When using the baker, the binaries can simply be loaded using the oiCS helper functions and passed to the pipeline creation, as they will only contain one binary.
 
-**TODO: The baker currently doesn't include this functionality just yet. Currently, compile.bat and compile_debug.bat are used to compile shaders. **
+**TODO: The baker currently doesn't include this functionality just yet. Currently, the `OxC3 shader compile -input <src> -output <file.oiSH>` command compiles shaders (see docs/OxC3_tool.md). **
 
 ## DeviceBuffer
 
@@ -1474,14 +1496,16 @@ gotoIfError3(clean, GraphicsDeviceRef_createBufferData(
   - Vertex (use as vertex buffer).
   - Index (use as index buffer).
   - Indirect (use for indirect draw calls).
+  - Uniform (use as a UBO/constant buffer).
+  - Predicate (use as a scope predicate; U64 per read).
   - Raytracing related:
     - ScratchExt (used internally for scratch buffers for raytracing).
     - ASExt (used internally for creation of acceleration structures).
-    - ReadASExt (If the acceleration structure needs to be able to read the vertex/index buffer).
+    - ASReadExt (If the acceleration structure needs to be able to read the vertex/index buffer).
     - SBTExt (used internally for shader binding table creation).
 - isPending(FullCopy): Information about if any data is pending for the next submit and if the entire resource is pending.
 - isFirstFrame: If the resource was already uploaded before.
-- length: Length of the buffer. This is exactly what was asked for: it is the length of the upload and of every region taken from the resource. The BACKEND allocation is padded up to a multiple of 4 and a ByteAddressBuffer view that reaches the end of the resource is rounded up to match, because a raw view is word addressed (a D3D12 raw view takes its first element and its count in 4 byte units) and a resource whose length stops inside a word would otherwise end in bytes no shader could read.
+- length: Length of the buffer, never 0: creation refuses a 0 byte buffer with an invalid parameter error, since no backend can create a resource of that size. This is exactly what was asked for: it is the length of the upload and of every region taken from the resource. The BACKEND allocation is padded up to a multiple of 4 and a ByteAddressBuffer view that reaches the end of the resource is rounded up to match, because a raw view is word addressed (a D3D12 raw view takes its first element and its count in 4 byte units) and a resource whose length stops inside a word would otherwise end in bytes no shader could read.
 - cpuData: If CPUBacked stores the CPU copy for the resource or temporary data for the next submit to copy CPU data to the real resource.
 - cpuStream: The upload source when it isn't cpuData; see createBufferStream below. NULL leaves cpuData as the source.
 - keepStream: If the stream survives the upload that consumed it. Off (the default), it is dropped the same way cpuData is.
@@ -1645,12 +1669,14 @@ F32 aabbBuffer[] = {
 };
 
 Buffer aabbData = Buffer_createRefConst(aabbBuffer, sizeof(aabbBuffer));
-name = CharString_createRefCStrConst("AABB buffer");
+const CharString name = CharString_createRefCStrConst("AABB buffer");
 gotoIfError3(clean, GraphicsDeviceRef_createBufferData(
 	twm->device,
     EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, NULL,
-    name, &aabbData, &twm->aabbs, e_rr
+    &name, &aabbData, &twm->aabbs, e_rr
 ));
+
+const CharString blasName = CharString_createRefCStrConst("Test BLAS AABB");
 
 gotoIfError3(clean, GraphicsDeviceRef_createBLASProceduralExt(
 	twm->device,
@@ -1659,7 +1685,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createBLASProceduralExt(
 	sizeof(F32) * 3 * 2,
 	0,
 	(DeviceData) { .buffer = twm->aabbs },
-	CharString_createRefCStrConst("Test BLAS AABB"),
+	&blasName,
 	&twm->blasAABB,
 	e_rr
 ));
@@ -1738,14 +1764,15 @@ gotoIfError3(clean, ListTLASInstance_createRefConst(
     instances, sizeof(instances) / sizeof(instances[0]), &instanceList, e_rr
 ));
 
+const CharString name = CharString_createRefCStrConst("Test TLAS");
+
 gotoIfError3(clean, GraphicsDeviceRef_createTLASExt(
     twm->device,
     ERTASBuildFlags_DefaultTLAS,
-    NULL,
-    instanceList,
+    &instanceList,
     false,				//disallowBindlessDescriptor
     NULL,				//bindlessDescriptorTable; NULL = device's default bindless table
-    CharString_createRefCStrConst("Test TLAS"),
+    &name,
     &twm->tlas,
     e_rr
 ));
@@ -1816,7 +1843,8 @@ setViewport and setScissor are used to set viewport and scissor rects respective
 gotoIfError3(clean, CommandListRef_setViewportAndScissor(
 	commandList,
     I32x2_create2(0, 0),	//Offset
-    I32x2_create2(0, 0)		//Size
+    I32x2_create2(0, 0),		//Size
+    e_rr
 ));
 ```
 
@@ -2035,10 +2063,13 @@ dispatchIndirect transitions the input buffer to IndirectDraw. This means that t
 The commands addMarkerDebugExt, startRegionDebugExt and endRegionDebugExt provide debugging information to tools such as RenderDoc, NSight and Pix. They are recorded without a public `DebugMarkers` capability bit; backend emission depends on the available debugging support. A debug region or debug marker has a color and a name. A debug region is like a stack; you can only end the current region and push another region. Every region you start has to be ended in the same scope that is submitted.
 
 ```c
+CharString regionName = CharString_createRefCStrConst("Test");
+
 gotoIfError3(clean, CommandListRef_startRegionDebugExt(
     commandList, 							//See "Command list"
     F32x4_create4(1, 0, 0, 1), 				//Marker color
-    CharString_createRefCStrConst("Test")	//Marker name
+    &regionName,							//Marker name
+    e_rr
 ));
 
 //Insert operation that needs to be in the debug region
@@ -2065,10 +2096,13 @@ gotoIfError3(clean, CommandListRef_setScopeTimingExt(commandList, true, e_rr)); 
 
 //Or a manual region inside a scope:
 
+CharString timingName = CharString_createRefCStrConst("Shadows");
+
 gotoIfError3(clean, CommandListRef_startTimingRegionExt(
     commandList, 							//See "Command list"
     1, 										//id, a hot-path key
-    CharString_createRefCStrConst("Shadows")	//optional name
+    &timingName,							//optional name (NULL when unused)
+    e_rr
 ));
 
 //... work to time ...
@@ -2111,8 +2145,8 @@ gotoIfError3(clean, CommandListRef_startRenderExt(
     commandList, 							//See "Command list"
     I32x2_zero(), 							//No offset
     I32x2_zero(), 							//Use attachment's size
-    colors,
-    (DepthStencilAttachmentInfo) { 0 },		//No depth stencil attachment
+    &colors,
+    &(DepthStencilAttachmentInfo) { 0 },		//No depth stencil attachment
     e_rr
 ));
 
@@ -2270,7 +2304,7 @@ Ray dispatch whose width/height/depth come from a buffer the GPU wrote, so a ray
 
 #### Transitions
 
-Because the API requires bindless to function, it has certain limits. One of these limits/benefits is that a shader is now able to access all write buffers/textures and read buffers/textures. This would mean that everything is accessible by all shaders; making automatic transitions impossible. To fix this; the user will only have to manually do transitions for draw/dispatch(rays) calls. For other usages the current scope will handle the transition for you (though this disallows usages of the same subresource for different purposes in one scope). Here you specify the (sub)resource and in which shader stage it is first used and if it's a write (or if any subsequent shaders could write to it). Then the runtime will automatically transition only when it's needed.
+Because the default bindless layout lets every shader reach every resource, it has certain limits. One of these limits/benefits is that a shader can access all write buffers/textures and read buffers/textures. This would mean that everything is accessible by all shaders; making automatic transitions impossible. To fix this; the user will only have to manually do transitions for draw/dispatch(rays) calls. For other usages the current scope will handle the transition for you (though this disallows usages of the same subresource for different purposes in one scope). Here you specify the (sub)resource and in which shader stage it is first used and if it's a write (or if any subsequent shaders could write to it). Then the runtime will automatically transition only when it's needed.
 
 Even though Metal doesn't need transitions, they're still required to allow DirectX and Vulkan support. More importantly; transitions allow OxC3 to know which resources are required for the command list to be executed. It uses this to keep the resources alive until the command list was executed on the device.
 
@@ -2297,7 +2331,7 @@ Transition transitions[] = {
 ListTransition transitionArr = (ListTransition) { 0 };
 gotoIfError3(clean, ListTransition_createRefConst(transitions, 1, &transitionArr, e_rr));
 
-gotoIfError3(clean, CommandListRef_startScope(commandList, transitionArr, 0 /* id */, (ListCommandScopeDependency) { 0 } /* deps */, e_rr));
+gotoIfError3(clean, CommandListRef_startScope(commandList, &transitionArr, 0 /* id */, NULL /* dependencies */, ECommandScopeFlags_None, NULL /* name */, NULL /* predicate */, 0 /* predicateOffset */, e_rr));
 //TODO: Bind compute shader(s) and dispatch
 gotoIfError3(clean, CommandListRef_endScope(commandList, e_rr));
 ```
@@ -2312,7 +2346,7 @@ Unfortunately, validation is only possible in DirectX and Vulkan using their res
 
 #### Dependencies
 
-The final parameter of startScope is the dependencies; this is a ListCommandScopeDependency which references the scopes by id it has a dependency on. It contains the dependency type (unconditional, conditional) and a scope id of the dependency. A conditional dependency means that the dependency needs to be available, otherwise the scope is invalid and it should be an error to insert it if the dependency isn't available. An unconditional dependency is one where the execution will happen always even if the scope is not present; but it does mean that the scope needs to be executed before it. Consider the following:
+The dependencies parameter of startScope is a ListCommandScopeDependency which references the scopes by id it has a dependency on (it is the fourth of the nine parameters, after commandList, transitions and id; `Error *e_rr` is the final parameter). It contains the dependency type (unconditional, conditional) and a scope id of the dependency. A conditional dependency means that the dependency needs to be available, otherwise the scope is invalid and it should be an error to insert it if the dependency isn't available. An unconditional dependency declares "scope B after scope A" and callers read it as an execution and memory dependency, but nothing turns it into a barrier: the record-time scan skips Unconditional entries and the dependencies are not passed to the runtime, so the ordering is not enforced. Consider the following:
 
 ```
 startScope (0)					//Render visibility buffer

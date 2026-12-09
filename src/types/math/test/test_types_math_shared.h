@@ -34,8 +34,11 @@ void Test_quat(Test *test);
 void Test_typeCast(Test *test);
 void Test_mathU128(Test *test);
 void Test_vec4i(Test *test);
+void Test_vec8i(Test *test);        //Defined in the C++ TU test_types_math_vec8i.cpp
+void Test_vec8iAVX2(Test *test);    //x64: the same rows built for AVX2, test_types_math_vec8i_avx2.cpp
 void Test_vec4f(Test *test);
 void Test_hppVec(Test *test);       //Defined in the C++ TU test_types_math_hpp.cpp
+void Test_hppVec2(Test *test);      //Defined in the C++ TU test_types_math_hpp_vec2.cpp
 void Test_mat(Test *test);
 void Test_vec2i(Test *test);
 void Test_vec2f(Test *test);

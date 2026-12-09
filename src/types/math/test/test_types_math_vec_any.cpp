@@ -24,17 +24,14 @@
 
 #include "types/math/vec4f.hpp"
 #include "types/math/vec4i.hpp"
-
-//No C++ wrapper for these: included here so <stdalign.h> is first pulled in at global scope
-
-#include "types/math/vec2f.h"
-#include "types/math/vec2i.h"
+#include "types/math/vec2f.hpp"
+#include "types/math/vec2i.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-//The four-lane types go through their C++ wrappers.
+//Both widths go through their C++ wrappers.
 
 static void Test_vecAny4(oxc::c::Test *t) {
 
@@ -80,26 +77,26 @@ static void Test_vecAny4(oxc::c::Test *t) {
 	Test_assert(t, "I32x4 any: mixed signs", I32x4(1, -1, 0, 0).any());
 }
 
-//The two-lane types have no C++ wrapper, so they go through the C calls.
+//The two-lane types go through their C++ wrappers too.
 
 static void Test_vecAny2(oxc::c::Test *t) {
 
-	using namespace oxc::c;
+	using namespace oxc;
 
-	//F32x2_any: the same semantics over the scalar two-lane type.
+	//F32x2::any: the same semantics over the scalar two-lane type.
 
-	Test_assert(t, "F32x2_any: zero", !F32x2_any(F32x2_zero));
-	Test_assert(t, "F32x2_any: x lane", F32x2_any(F32x2_create2(1, 0)));
-	Test_assert(t, "F32x2_any: y lane", F32x2_any(F32x2_create2(0, 1)));
-	Test_assert(t, "F32x2_any: mixed signs", F32x2_any(F32x2_create2(1, -1)));
-	Test_assert(t, "F32x2_any: neg zero is zero", !F32x2_any(F32x2_create2(-0.0f, -0.0f)));
+	Test_assert(t, "F32x2 any: zero", !F32x2::zero().any());
+	Test_assert(t, "F32x2 any: x lane", F32x2(1, 0).any());
+	Test_assert(t, "F32x2 any: y lane", F32x2(0, 1).any());
+	Test_assert(t, "F32x2 any: mixed signs", F32x2(1, -1).any());
+	Test_assert(t, "F32x2 any: neg zero is zero", !F32x2(-0.0f, -0.0f).any());
 
-	//I32x2_any: the same over the scalar two-lane integer type.
+	//I32x2::any: the same over the scalar two-lane integer type.
 
-	Test_assert(t, "I32x2_any: zero", !I32x2_any(I32x2_zero));
-	Test_assert(t, "I32x2_any: x lane", I32x2_any(I32x2_create2(1, 0)));
-	Test_assert(t, "I32x2_any: y lane", I32x2_any(I32x2_create2(0, 1)));
-	Test_assert(t, "I32x2_any: mixed signs", I32x2_any(I32x2_create2(1, -1)));
+	Test_assert(t, "I32x2 any: zero", !I32x2::zero().any());
+	Test_assert(t, "I32x2 any: x lane", I32x2(1, 0).any());
+	Test_assert(t, "I32x2 any: y lane", I32x2(0, 1).any());
+	Test_assert(t, "I32x2 any: mixed signs", I32x2(1, -1).any());
 }
 
 extern "C" void Test_vecAny(oxc::c::Test *t) {
