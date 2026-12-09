@@ -159,24 +159,20 @@ static const C8 *UTF8_BOUNDARY_NAME[] = {
 //The fixed LCG stream the oracle walks: state = state * multiplier + increment (mod 2^64),
 // byte = the top byte of the new state. Deterministic inputs, no rand().
 static U8 lcgNextByte(U64 *state) {
-
 	*state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
 	return (U8) (*state >> 56);
 }
 
 //A 1-byte sequence is accepted iff its byte is in the valid set the oracle pins, UTF8_VALID_ASCII.
 static Bool utf8SeqValid1(U8 b) {
-
 	return ((UTF8_VALID_ASCII[b >> 6] >> (b & 63)) & 1) != 0;
 }
 
 //A 2-byte sequence is one 2-byte code point (lead C2..DF, continuation 80..BF) or two valid
 // ASCII bytes.
 static Bool utf8SeqValid2(U8 b0, U8 b1) {
-
 	if(b0 >= 0xC2 && b0 <= 0xDF && b1 >= 0x80 && b1 <= 0xBF)
 		return true;
-
 	return utf8SeqValid1(b0) && utf8SeqValid1(b1);
 }
 
@@ -212,7 +208,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (hardware != prevs[i] || fallback != prevs[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -258,7 +253,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 				if (crcChained != crcFull) {
 					if (mismatches == 0)
 						firstMismatch = i;
-
 					++mismatches;
 				}
 			}
@@ -281,7 +275,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 				if (crc != CRC_EXPECTED_5000[i]) {
 					if (mismatches == 0)
 						firstMismatch = i;
-
 					++mismatches;
 				}
 			}
@@ -338,7 +331,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 				if (crcChained != crcFull) {
 					if (mismatches == 0)
 						firstMismatch = i;
-
 					++mismatches;
 				}
 			}
@@ -381,7 +373,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (hardware != CRC_EXPECTED_RANDOM[i] || fallback != CRC_EXPECTED_RANDOM[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -417,7 +408,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (hardware != CRC_EXPECTED_EXTREME[i] || fallback != CRC_EXPECTED_EXTREME[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -453,7 +443,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (hardware != CRC_EXPECTED_UNALIGNED[off] || fallback != CRC_EXPECTED_UNALIGNED[off]) {
 				if (mismatches == 0)
 					firstMismatch = off;
-
 				++mismatches;
 			}
 		}
@@ -475,7 +464,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (hardware != CRC_EXPECTED_SHORT[i] || fallback != CRC_EXPECTED_SHORT[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -515,7 +503,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (crcChained != crcFull) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -551,7 +538,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (crc != CRC_EXPECTED_5000[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}
@@ -662,7 +648,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		for (U64 b = 0; b < 256; ++b) {
 			one[0] = (U8) b;
-
 			const Bool got = Buffer_isUTF8(Buffer_createRefConst(one, 1), 1.0f);
 			allOneByte = allOneByte && (got == utf8SeqValid1((U8) b));
 		}
@@ -672,7 +657,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			for (U64 b1 = 0; b1 < 256; ++b1) {
 				two[1] = (U8) b1;
-
 				const Bool got = Buffer_isUTF8(Buffer_createRefConst(two, 2), 1.0f);
 				allTwoByte = allTwoByte && (got == utf8SeqValid2((U8) b0, (U8) b1));
 			}
@@ -693,7 +677,6 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			if (Buffer_isUTF8(seq, 1.0f) != UTF8_BOUNDARY_WANT[i]) {
 				if (mismatches == 0)
 					firstMismatch = i;
-
 				++mismatches;
 			}
 		}

@@ -61,9 +61,7 @@ clean:
 }
 
 static void TrackedFailAllocator_free(void *allocator, Buffer buf) {
-
 	TrackedFailAllocator *state = (TrackedFailAllocator*) allocator;
-
 	--state->live;
 	state->inner->free(state->inner->ptr, buf);
 }

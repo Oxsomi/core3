@@ -54,14 +54,12 @@ typedef struct SortProbeState {
 //Descending order, the shape a caller reaches for when sortCustom is not enough on its own.
 static ECompareResult sortDescU32(const void *aRaw, const void *bRaw, void *context) {
 	(void) context;
-
 	const U32 a = *(const U32*) aRaw, b = *(const U32*) bRaw;
 	return a < b ? ECompareResult_Gt : (a > b ? ECompareResult_Lt : ECompareResult_Eq);
 }
 
 static ECompareResult sortDescU64(const void *aRaw, const void *bRaw, void *context) {
 	(void) context;
-
 	const U64 a = *(const U64*) aRaw, b = *(const U64*) bRaw;
 	return a < b ? ECompareResult_Gt : (a > b ? ECompareResult_Lt : ECompareResult_Eq);
 }
@@ -69,7 +67,6 @@ static ECompareResult sortDescU64(const void *aRaw, const void *bRaw, void *cont
 //Orders 24 byte records by their key field.
 static ECompareResult sortRec24Key(const void *aRaw, const void *bRaw, void *context) {
 	(void) context;
-
 	const U32 a = ((const SortRec24*) aRaw)->key, b = ((const SortRec24*) bRaw)->key;
 	return a < b ? ECompareResult_Lt : (a > b ? ECompareResult_Gt : ECompareResult_Eq);
 }
@@ -185,7 +182,6 @@ extern "C" void Test_genericListSortCustom(Test *t) {
 			for(U64 i = 0; i < 4; ++i) {
 				const Buffer got = Buffer_createRefConst(&recs[i], sizeof(SortRec24));
 				const Buffer want = Buffer_createRefConst(&recWant[i], sizeof(SortRec24));
-
 				same = same && Buffer_eq(got, want);
 			}
 

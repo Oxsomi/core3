@@ -37,14 +37,12 @@ using namespace oxc::c;
 //Reads length bytes from the stream directly at offset into buf, bypassing any cursor
 
 static Bool StreamCursorRC_readTo(Test *t, StreamRef *stream, U64 offset, U64 length, U8 *buf) {
-
 	return Stream_read(RefPtr_data(stream, OxStream), offset, length, Buffer_createRef(buf, length), t->alloc, &t->err);
 }
 
 //Reads length bytes through the cursor starting at srcOff into buf
 
 static Bool StreamCursorRC_cursorReadTo(Test *t, StreamCursor *cursor, U64 srcOff, U64 length, U8 *buf) {
-
 	return StreamCursor_read(cursor, Buffer_createRef(buf, length), srcOff, 0, length, false, t->alloc, &t->err);
 }
 
@@ -122,7 +120,6 @@ clean:
 }
 
 static void StreamCursorRC_refuseFree(void *allocator, Buffer buf) {
-
 	const Allocator *real = *(const Allocator **) allocator;
 
 	if (real && real->free)

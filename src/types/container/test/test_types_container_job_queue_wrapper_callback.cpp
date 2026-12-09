@@ -59,7 +59,6 @@ static Bool jobWrapperInvoke(void *data, U64 threadId) {
 //Counts a discarded wrapper job; the destructor receives the same data the invoke would.
 
 static void jobWrapperDestructor(void *data) {
-
 	WrapperPayload *payload = (WrapperPayload*) data;
 
 	if(payload->destroyed)

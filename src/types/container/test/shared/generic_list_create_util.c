@@ -42,9 +42,7 @@ Bool GenericListCreateCountingAllocator_alloc(void *allocator, U64 length, Buffe
 }
 
 void GenericListCreateCountingAllocator_free(void *allocator, Buffer buf) {
-
 	GenericListCreateCountingAllocator *counting = (GenericListCreateCountingAllocator*) allocator;
-
 	--counting->live;
 	counting->inner->free(counting->inner->ptr, buf);
 }

@@ -65,10 +65,8 @@ typedef struct DestructorJobData {
 } DestructorJobData;
 
 static Bool jobDestructorJobCallback(void *data, U64 threadId, JobQueue *queue) {
-
 	(void) threadId; (void) queue;
 	AtomicI64_inc(((DestructorJobData*) data)->ran);
-
 	return true;
 }
 
@@ -89,7 +87,6 @@ static void jobDestructorJobDestructor(void *data) {
 //Ignores its data entirely, for the NULL payload rows.
 
 static Bool jobIgnoreData(void *data, U64 threadId, JobQueue *queue) {
-
 	(void) data; (void) threadId; (void) queue;
 	return true;
 }
@@ -99,9 +96,7 @@ static Bool jobIgnoreData(void *data, U64 threadId, JobQueue *queue) {
 static AtomicI64 jobNullDataDestructorRuns;
 
 static void jobNullDataDestructor(void *data) {
-
 	(void) data;
-
 	AtomicI64_inc(&jobNullDataDestructorRuns);
 }
 //--- Group payloads & callbacks ------------------------------------------------
@@ -135,15 +130,12 @@ typedef struct ConcurrentJobData {
 } ConcurrentJobData;
 
 static Bool jobConcurrentCallback(void *data, U64 threadId, JobQueue *queue) {
-
 	(void) threadId; (void) queue;
 	AtomicI64_inc(((ConcurrentJobData*) data)->ran);
-
 	return true;
 }
 
 static void jobConcurrentDestructor(void *data) {
-
 	AtomicI64_inc(((ConcurrentJobData*) data)->destroyed);
 }
 
@@ -227,7 +219,6 @@ clean:
 }
 
 static void jobNoFree(void *ptr, Buffer buf) {
-
 	(void) ptr; (void) buf;
 }
 

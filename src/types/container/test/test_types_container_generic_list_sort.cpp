@@ -419,7 +419,6 @@ extern "C" void Test_genericListSort(Test *t) {
 		if(GenericList_createRefConst(refIn, 3, sizeof(U32), &list, e_rr)) {
 			const Bool sorted = GenericList_sortU32(list);
 			const U32 *v = (const U32*) list.ptr;
-
 			Test_assert(t, "GenericList_sortU32 const ref rejected", !sorted && v[0] == 3 && v[1] == 1 && v[2] == 2);
 		} else {
 			Test_assert(t, "GenericList_sortU32 const ref rejected create", false);

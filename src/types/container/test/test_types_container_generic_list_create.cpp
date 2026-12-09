@@ -65,10 +65,8 @@ clean:
 }
 
 static void genericListCreateFailingFree(void *allocator, Buffer buf) {
-
 	(void) allocator;
 	(void) buf;
-
 }
 
 extern "C" void Test_genericListCreate(Test *t) {
@@ -194,7 +192,6 @@ extern "C" void Test_genericListCreate(Test *t) {
 	}
 
 	{
-
 		err = Error_none();
 		Test_assert(t, "GenericList_create NULL result refused", !GenericList_create(4, 8, &countingAlloc, NULL, e_rr));
 		Test_assert(t, "GenericList_create NULL result error kind", err.genericError == EGenericError_NullPointer);
@@ -568,17 +565,13 @@ extern "C" void Test_genericListCreate(Test *t) {
 	}
 
 	{
-
 		GenericList empty = GenericList_createEmpty(4);
-
 		GenericList_free(&empty, &countingAlloc);
 		Test_assert(t, "GenericList_free of an empty list is a no-op", !empty.ptr && !empty.length && empty.stride == 4);
 	}
 
 	{
-
 		const I64 liveBeforeNullFree = counting.live;
-
 		GenericList_free(NULL, &countingAlloc);
 		Test_assert(t, "GenericList_free of NULL does nothing", counting.live == liveBeforeNullFree);
 	}

@@ -110,9 +110,7 @@ static const U32 zeroKey[8] = { 0 };
 //Fills a writable buffer with a deterministic pattern, so round trips can prove the ciphertext differs
 
 static void fillPattern(Buffer buf) {
-
 	U8 *const ptr = buf.ptrNonConst;
-
 	for (U64 i = 0; i < Buffer_length(buf); ++i)
 		ptr[i] = (U8) (i * 31 + 7);
 }
