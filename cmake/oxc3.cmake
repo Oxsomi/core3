@@ -205,7 +205,7 @@ function(oxc3_add_bundled_test)
 		OxC3_audio
 		OxC3_formats_bmp OxC3_formats_dds OxC3_formats_hdr OxC3_formats_json OxC3_types_mesh OxC3_formats_obj OxC3_formats_ply
 		OxC3_formats_oiBC OxC3_formats_oiCA OxC3_formats_oiDL OxC3_formats_oiSB
-		OxC3_formats_oiSH OxC3_formats_oiPL OxC3_formats_oiSP OxC3_formats_oiSR OxC3_formats_wav
+		OxC3_formats_oiSH OxC3_formats_oiPL OxC3_formats_oiSP OxC3_formats_oiSR OxC3_formats_wav OxC3_formats_inflate
 		OxC3_types_test
 
 		# A suite's shared helpers are globbed in with its sources, so these archives usually contribute

@@ -183,6 +183,35 @@ MD5Hash Buffer_md5(const Buffer buf);
 void Buffer_sha256(const Buffer buf, U32 output[8]);
 void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
 
+//Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWFallback always) and runs
+// the fastest of them, unless the caller limits the choice with these bits.
+//SIMD builds have SWSimd and SWFallback, arm64 also HW where the CPU has the instructions; others only SWFallback.
+
+typedef enum EHashImpl {
+	EHashImpl_HW,                  //The CPU's hash instructions
+	EHashImpl_SWSimd,              //Vector code (I32x8) beside the scalar rounds
+	EHashImpl_SWFallback,          //Portable scalar code
+	EHashImpl_Count
+} EHashImpl;
+
+typedef enum EHashImplFlags {
+	EHashImplFlags_None       = 0,
+	EHashImplFlags_HW         = 1 << EHashImpl_HW,
+	EHashImplFlags_SWSimd     = 1 << EHashImpl_SWSimd,
+	EHashImplFlags_SWFallback = 1 << EHashImpl_SWFallback,
+	EHashImplFlags_All        = (1 << EHashImpl_Count) - 1
+} EHashImplFlags;
+
+//Adler-32 (the zlib RFC 1950 trailer checksum; not cryptographic): SWSimd on SIMD builds, SWFallback everywhere
+
+U32 Buffer_adler32(const Buffer buf);
+
+EHashImplFlags Buffer_adler32Supported();
+
+//The fastest implementation in allowed & Buffer_adler32Supported(); refused when that set is empty
+
+Bool Buffer_adler32Impl(const Buffer buf, EHashImplFlags allowed, U32 *output, Error *e_rr);
+
 //Cryptographically secure random on a sized buffer
 
 Bool Buffer_csprng(const Buffer target);

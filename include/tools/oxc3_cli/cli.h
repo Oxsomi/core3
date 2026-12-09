@@ -111,6 +111,7 @@ Bool CLI_profileCRC32C(const ParsedArgs *args);
 Bool CLI_profileFNV1A64(const ParsedArgs *args);
 Bool CLI_profileSHA256(const ParsedArgs *args);
 Bool CLI_profileMD5(const ParsedArgs *args);
+Bool CLI_profileAdler32(const ParsedArgs *args);
 Bool CLI_profileAES256(const ParsedArgs *args);
 Bool CLI_profileAES128(const ParsedArgs *args);
 Bool CLI_profileMemcpy(const ParsedArgs *args);
