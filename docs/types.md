@@ -78,8 +78,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
 - **Adler-32** (`Buffer_adler32`): the zlib checksum, run by the fastest implementation this build supports
-  (`EHashImpl`): `SWFast` on `I32x4` (SSE, NEON, wasm) and the portable `SWSlow`. `Buffer_adler32Supported` lists them
-  as `EHashImplFlags`, and `Buffer_adler32Impl` takes such bits to limit the choice.
+  (`EHashImpl`): `SWSimd` on `I32x4` (SSE, NEON, wasm) and the portable `SWFallback`. `Buffer_adler32Supported`
+  lists them as `EHashImplFlags`, and `Buffer_adler32Impl` takes such bits to limit the choice.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,

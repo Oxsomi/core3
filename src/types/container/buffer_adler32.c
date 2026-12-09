@@ -32,7 +32,7 @@
 static const U32 ADLER32_MOD = 65521;
 static const U64 ADLER32_NMAX = 5552;
 
-static U32 Buffer_adler32SWSlow(const Buffer buf) {
+static U32 Buffer_adler32SWFallback(const Buffer buf) {
 
 	const U8 *data = buf.ptr;
 	U64 len = Buffer_length(buf);
@@ -70,7 +70,7 @@ static U32 Buffer_adler32SWSlow(const Buffer buf) {
 	// before, as every byte also counts 32 times for each step after its own. The lanes stay below 2^31 in a block of
 	// up to 5552 bytes and are added up once per block.
 
-	static U32 Buffer_adler32SWFast(const Buffer buf) {
+	static U32 Buffer_adler32SWSimd(const Buffer buf) {
 
 		const U8 *data = buf.ptr;
 		U64 len = Buffer_length(buf);
@@ -126,15 +126,14 @@ typedef U32 (*Buffer_adler32Fn)(const Buffer buf);
 static const Buffer_adler32Fn Buffer_adler32Fns[EHashImpl_Count] = {
 
 	NULL,
-	NULL,
 
 	#if _SIMD != SIMD_NONE
-		Buffer_adler32SWFast,
+		Buffer_adler32SWSimd,
 	#else
 		NULL,
 	#endif
 
-	Buffer_adler32SWSlow
+	Buffer_adler32SWFallback
 };
 
 EHashImplFlags Buffer_adler32Supported() {
