@@ -63,6 +63,7 @@ static inline Bool EDataType_isSigned(EDataType type) { return type & EDataType_
 // wherever an id is composed from variables, so every field is widened to U32 before it is shifted.
 //The composed bits are unchanged, so all ids keep their values.
 
+//Width and height are element counts from 1 to 4 and are stored as count minus one.
 #define makeTypeId(libId, typeId, width, height, dataTypeStride, dataType)                                                \
 	(                                                                                                                     \
 		((U32)(libId) << 19) | ((U32)(typeId) << 9) |                                                                     \
@@ -229,6 +230,8 @@ static const ETypeId ETypeId_arr[ETypeId_Max] = {
 
 typedef U8 TypeIdShort;
 
+//The id's index in ETypeId_arr. Zero does not identify char: the default arm gives 0 for object ids and
+// every type that is not bool, int, uint or float. U8_MAX means a float id with an 8-bit stride, which has no short form.
 TypeIdShort ETypeId_toShortId(TypeId id);
 
 #undef ETIDAsg
@@ -238,6 +241,7 @@ static inline EDataTypeStride ETypeId_getDataTypeStride(TypeId id) { return (EDa
 static inline Bool ETypeId_isObject(TypeId id) { return ETypeId_getDataType(id) == EDataType_Object; }
 
 //An element's bytes, from its width; the data type only says how its bits are read.
+//Object ids give 0 from the layout accessors.
 
 static inline U8 ETypeId_getDataTypeBytes(TypeId id) {
 
@@ -256,6 +260,8 @@ static inline U8 ETypeId_getElements(TypeId id) {
 	return ETypeId_isObject(id) ? 0 : ETypeId_getWidth(id) * ETypeId_getHeight(id);
 }
 
+//The whole type's size in bytes: element bytes times the element count.
+//Bool ids store one bit per element, so they give that bit count rounded up to whole bytes.
 static inline U64 ETypeId_getBytes(TypeId id) {
 
 	U64 siz = ETypeId_isObject(id) ? 0 : (U64) ETypeId_getDataTypeBytes(id) * ETypeId_getElements(id);
