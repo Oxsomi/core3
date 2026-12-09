@@ -65,7 +65,6 @@ extern "C" void Test_textHpp(Test *t) {
 	U32 advance = 0;
 
 	if(Test_assert(t, "advance", f.advance(1, &advance, NULL) && advance == 700)) {
-
 		I32 lsb = 0;
 		Test_assert(t, "lsb", f.leftSideBearing(1, &lsb, NULL) && lsb == 16);
 		Test_assert(t, "kerning", f.kerning(1, 2) == -50);
@@ -95,10 +94,8 @@ extern "C" void Test_textHpp(Test *t) {
 	c::Buffer cov = { { 0 } };
 
 	if(Test_assert(t, "covInit", Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL))) {
-
 		if(Test_assert(t, "render", oxc::text::render(path, 16, 16, cov.ptrNonConst, t->alloc, NULL)))
 			Test_assert(t, "inside", cov.ptrNonConst[(16 - 4) * 16 + 4] == 255);
-
 		Buffer_free(&cov, t->alloc);
 	}
 }

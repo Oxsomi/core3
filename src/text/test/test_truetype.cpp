@@ -198,7 +198,6 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 			const RasterSegment *seg = &path.segments.ptr[i];
 
 			if(seg->isQuad) {
-
 				++quads;
 				quadOk = seg->x0 == 0 && seg->y0 == 512 && seg->cx == 256 && seg->cy == 640 &&
 					seg->x1 == 512 && seg->y1 == 512;
@@ -296,9 +295,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		TrueType tt = {};
 
 		if(Test_assert(t, "f4GlyphArrayPastEndInit", TrueType_init(&tt, sfnt, NULL))) {
-
 			Test_assert(t, "f4GlyphArrayPastEnd", TrueType_glyphId(&tt, 'A') == 0);
-
 			TrueType_done(&tt);
 		}
 	}
@@ -329,9 +326,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		TrueType tt = {};
 
 		if(Test_assert(t, "f12NumGroupsPastEndInit", TrueType_init(&tt, sfnt, NULL))) {
-
 			Test_assert(t, "f12NumGroupsPastEnd", TrueType_glyphId(&tt, 0x10000) == 0);
-
 			TrueType_done(&tt);
 		}
 	}
@@ -427,9 +422,7 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		TrueType tt = {};
 
 		if(Test_assert(t, "kernNPairsPastTableInit", TrueType_init(&tt, sfnt, NULL))) {
-
 			Test_assert(t, "kernNPairsPastTable", TrueType_kerning(&tt, 1, 2) == 0);
-
 			TrueType_done(&tt);
 		}
 	}
@@ -510,7 +503,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	U64 fill = 14;
 
 	while(fill + 1 < sizeof(manyPoints)) {
-
 		manyPoints[fill] = 0x09;         //on-curve with repeat
 		manyPoints[fill + 1] = 250;        //251 flags per pair
 		fill += 2;
@@ -533,7 +525,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	RasterPath path = {};
 
 	if(Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-
 		Test_assert(t, "manyPointsRejected", !TrueType_outline(&tt, 2, &path, NULL));
 		RasterPath_done(&path, t->alloc);
 	}
@@ -575,7 +566,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 		return;
 
 	if(Test_assert(t, "pathInit2", RasterPath_init(&path, t->alloc, NULL))) {
-
 		Test_assert(t, "componentBudget", !TrueType_outline(&tt, 3, &path, NULL));
 		RasterPath_done(&path, t->alloc);
 	}
@@ -603,7 +593,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 		return;
 
 	if(Test_assert(t, "pathInit3", RasterPath_init(&path, t->alloc, NULL))) {
-
 		Test_assert(t, "pointAttachRefused", !TrueType_outline(&tt, 3, &path, NULL));
 		RasterPath_done(&path, t->alloc);
 	}
@@ -624,7 +613,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 		TrueType wtt = {};
 
 		if(Test_assert(t, "f12WrapInit", TrueType_init(&wtt, Buffer_createRef(wrap.bytes, wrap.length), NULL))) {
-
 			Test_assert(t, "f12WrapToNotdef", TrueType_glyphId(&wtt, 0x10000) == 0);
 			TrueType_done(&wtt);
 		}
@@ -644,7 +632,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 		TrueType wtt = {};
 
 		if(Test_assert(t, "f4WrapInit", TrueType_init(&wtt, Buffer_createRef(wrap.bytes, wrap.length), NULL))) {
-
 			Test_assert(t, "f4WrapToNotdef", TrueType_glyphId(&wtt, 'A') == 0);
 			TrueType_done(&wtt);
 		}
@@ -659,7 +646,6 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	TrueType ktt = {};
 
 	if(Test_assert(t, "initFmt1", TrueType_init(&ktt, Buffer_createRef(fmt1.bytes, fmt1.length), NULL))) {
-
 		Test_assert(t, "kernFormat1Skipped", TrueType_kerning(&ktt, 1, 2) == 0);
 		TrueType_done(&ktt);
 	}
@@ -700,7 +686,6 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 	RasterPath path = {};
 
 	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-
 		TrueType_done(&tt);
 		return;
 	}
@@ -843,13 +828,11 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	RasterPath path = {};
 
 	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-
 		TrueType_done(&tt);
 		return;
 	}
 
 	if(!Test_assert(t, "outline", TrueType_outline(&tt, 2, &path, NULL))) {
-
 		RasterPath_done(&path, t->alloc);
 		TrueType_done(&tt);
 		return;
@@ -864,7 +847,6 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	RasterPath scaled = {};
 
 	if(!Test_assert(t, "scaledInit", RasterPath_init(&scaled, t->alloc, NULL))) {
-
 		RasterPath_done(&path, t->alloc);
 		TrueType_done(&tt);
 		return;

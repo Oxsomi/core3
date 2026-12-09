@@ -55,7 +55,6 @@ typedef struct TrueTypeCursor {
 static U8 Tt_u8(TrueTypeCursor *c) {
 
 	if(c->remaining < 1) {
-
 		c->ok = false;
 		return 0;
 	}
@@ -70,7 +69,6 @@ static U8 Tt_u8(TrueTypeCursor *c) {
 static U16 Tt_u16(TrueTypeCursor *c) {
 
 	if(c->remaining < 2) {
-
 		c->ok = false;
 		return 0;
 	}
@@ -89,7 +87,6 @@ static I16 Tt_i16(TrueTypeCursor *c) {
 static U32 Tt_u32(TrueTypeCursor *c) {
 
 	if(c->remaining < 4) {
-
 		c->ok = false;
 		return 0;
 	}
@@ -313,7 +310,6 @@ clean:
 }
 
 void TrueType_done(TrueType *font) {
-
 	if(font)
 		*font = (TrueType) { 0 };
 }
@@ -322,7 +318,6 @@ void TrueType_done(TrueType *font) {
 // .notdef instead of wrapping into the glyph range.
 
 static U16 Tt_boundedGid(const TrueType *font, U32 gid) {
-
 	const U16 wrapped = (U16) gid;    //idDelta arithmetic wraps at 16 bit per the spec
 	return wrapped < (U32) font->numGlyphs ? wrapped : 0;
 }
@@ -382,7 +377,6 @@ static U16 Tt_glyphIdFormat4(const TrueType *font, U32 codepoint) {
 		startCodesAt + (U64) seg * 2 + 2 > total || deltasAt + (U64) seg * 2 + 2 > total ||
 		rangeOffsetsAt + (U64) seg * 2 + 2 > total
 	) {
-
 		return 0;
 	}
 
@@ -514,11 +508,8 @@ Bool TrueType_advance(const TrueType *font, U16 gid, U32 *advance, Error *e_rr) 
 	const U64 at = (U64) metric * 4;
 
 	if(at + 2 > font->hmtxLength) {
-
 		s_uccess = false;
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 3, "TrueType_advance()::hmtx entry out of bounds");
-
 		goto clean;
 	}
 
@@ -534,7 +525,6 @@ clean:
 static Bool Tt_glyphData(const TrueType *font, U16 gid, const U8 **data, U64 *length, Error *e_rr) {
 
 	if(gid >= font->numGlyphs) {
-
 		if(e_rr) *e_rr = Error_outOfBounds(1, gid, font->numGlyphs, "glyf::gid outside the font");
 		return false;
 	}
@@ -543,7 +533,6 @@ static Bool Tt_glyphData(const TrueType *font, U16 gid, const U8 **data, U64 *le
 	const U64 end = Tt_locaEntry(font, gid + 1);
 
 	if(start > end || end > font->glyfLength) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 4, "glyf::loca offsets outside the table");
 		return false;
 	}
@@ -576,11 +565,8 @@ Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_
 		: (U64) font->numHMetrics * 4 + (U64) (gid - font->numHMetrics) * 2;
 
 	if(at + (pair ? 4 : 2) > font->hmtxLength) {
-
 		s_uccess = false;
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 4, "TrueType_leftSideBearing()::hmtx entry out of bounds");
-
 		goto clean;
 	}
 
@@ -592,8 +578,15 @@ clean:
 	return s_uccess;
 }
 
-Bool TrueType_glyphBounds(const TrueType *font, U16 gid, I32 *xMin, I32 *yMin, I32 *xMax, I32 *yMax,
-	Error *e_rr) {
+Bool TrueType_glyphBounds(
+	const TrueType *font,
+	U16 gid,
+	I32 *xMin,
+	I32 *yMin,
+	I32 *xMax,
+	I32 *yMax,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -604,23 +597,18 @@ Bool TrueType_glyphBounds(const TrueType *font, U16 gid, I32 *xMin, I32 *yMin, I
 	U64 length = 0;
 
 	if(!Tt_glyphData(font, gid, &data, &length, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}
 
 	if(length == 0) {
-
 		*xMin = *yMin = *xMax = *yMax = 0;
 		goto clean;
 	}
 
 	if(length < 10) {
-
 		s_uccess = false;
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 5, "TrueType_glyphBounds()::glyph header truncated");
-
 		goto clean;
 	}
 
@@ -676,8 +664,14 @@ static void Tt_emitPoint(RasterPath *path, const TrueTypeTransform *t, I32 x, I3
 
 //Emits one contour of a simple glyph: on-curve points are corners, off-curve points are quadratic
 // control points, and two control points in a row get their implied on-curve midpoint.
-static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I32 *xs, const I32 *ys,
-	const U8 *flags, U32 count) {
+static void Tt_emitContour(
+	RasterPath *path,
+	const TrueTypeTransform *t,
+	const I32 *xs,
+	const I32 *ys,
+	const U8 *flags,
+	U32 count
+) {
 
 	if(count == 0)
 		return;
@@ -689,7 +683,6 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 
 	for(U32 i = 0; i < count; ++i)
 		if(flags[i] & 0x01) {
-
 			start = i;
 			break;
 		}
@@ -697,12 +690,10 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 	I32 curX = 0, curY = 0;
 
 	if(start < count) {
-
 		curX = xs[start];
 		curY = ys[start];
 	}
 	else {
-
 		curX = (xs[count - 1] + xs[0]) / 2;
 		curY = (ys[count - 1] + ys[0]) / 2;
 	}
@@ -750,7 +741,6 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 			ctrlY = ys[idx];
 		}
 		else {
-
 			ctrlX = xs[idx];
 			ctrlY = ys[idx];
 			haveCtrl = true;
@@ -770,8 +760,13 @@ static void Tt_emitContour(RasterPath *path, const TrueTypeTransform *t, const I
 	RasterPath_close(path);
 }
 
-static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const U8 *data, U64 length,
-	Error *e_rr) {
+static Bool Tt_outlineSimple(
+	RasterPath *path,
+	const TrueTypeTransform *t,
+	const U8 *data,
+	U64 length,
+	Error *e_rr
+) {
 
 	TrueTypeCursor c = { .ptr = data + 10, .remaining = length > 10 ? length - 10 : 0, .ok = true };
 
@@ -781,7 +776,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 		return true;    //Empty or composite handled elsewhere; empty is a valid answer
 
 	if((U32) numContours > TT_MAX_CONTOURS) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 6, "glyf::too many contours");
 		return false;
 	}
@@ -794,7 +788,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 		ends[i] = Tt_u16(&c);
 
 		if(!c.ok || ends[i] < lastEnd || ends[i] - lastEnd > TT_MAX_POINTS) {
-
 			if(e_rr) *e_rr = Error_invalidParameter(0, 7, "glyf::contour end codes not increasing");
 			return false;
 		}
@@ -803,7 +796,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 	}
 
 	if(lastEnd > TT_MAX_POINTS) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 7, "glyf::point count exceeds the limit");
 		return false;
 	}
@@ -825,7 +817,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 			repeat = 1 + Tt_u8(&c);
 
 		if(!c.ok || idx + repeat > numPoints) {
-
 			if(e_rr) *e_rr = Error_invalidParameter(0, 8, "glyf::flag repeat out of bounds");
 			return false;
 		}
@@ -835,7 +826,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 	}
 
 	if(!c.ok) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 9, "glyf::flags out of bounds");
 		return false;
 	}
@@ -851,7 +841,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 			const U8 delta = Tt_u8(&c);
 
 			if(!c.ok) {
-
 				if(e_rr) *e_rr = Error_invalidParameter(0, 10, "glyf::x byte out of bounds");
 				return false;
 			}
@@ -865,7 +854,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 			xs[i] = Tt_i16(&c);
 
 			if(!c.ok) {
-
 				if(e_rr) *e_rr = Error_invalidParameter(0, 11, "glyf::x word out of bounds");
 				return false;
 			}
@@ -881,7 +869,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 			const U8 delta = Tt_u8(&c);
 
 			if(!c.ok) {
-
 				if(e_rr) *e_rr = Error_invalidParameter(0, 12, "glyf::y byte out of bounds");
 				return false;
 			}
@@ -895,7 +882,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 			ys[i] = Tt_i16(&c);
 
 			if(!c.ok) {
-
 				if(e_rr) *e_rr = Error_invalidParameter(0, 13, "glyf::y word out of bounds");
 				return false;
 			}
@@ -906,7 +892,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 	// works on absolute coordinates.
 
 	for(U32 i = 1; i < numPoints; ++i) {
-
 		xs[i] += xs[i - 1];
 		ys[i] += ys[i - 1];
 	}
@@ -914,7 +899,6 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 	U32 contourStart = 0;
 
 	for(U32 i = 0; i < (U32) numContours; ++i) {
-
 		Tt_emitContour(path, t, xs, ys, &flagsArr[contourStart], ends[i] - contourStart + 1);
 		contourStart = ends[i] + 1;
 	}
@@ -925,11 +909,18 @@ static Bool Tt_outlineSimple(RasterPath *path, const TrueTypeTransform *t, const
 static Bool Tt_outlineGlyph(const TrueType *font, RasterPath *path, const TrueTypeTransform *t,
 	U16 gid, U32 depth, U64 *components, Error *e_rr);
 
-static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *parent, const TrueType *font,
-	const U8 *data, U64 length, U32 depth, U64 *components, Error *e_rr) {
+static Bool Tt_outlineComposite(
+	RasterPath *path,
+	const TrueTypeTransform *parent,
+	const TrueType *font,
+	const U8 *data,
+	U64 length,
+	U32 depth,
+	U64 *components,
+	Error *e_rr
+) {
 
 	if(depth >= TT_MAX_COMPOSITE_DEPTH) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 14, "glyf::composite recursion too deep");
 		return false;
 	}
@@ -944,7 +935,6 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 		// glyph listing hundreds of self/sibling references costs depth^N expansions.
 
 		if(*components >= TT_MAX_TOTAL_COMPONENTS) {
-
 			if(e_rr) *e_rr = Error_invalidParameter(0, 20, "glyf::too many components");
 			return false;
 		}
@@ -955,7 +945,6 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 		const U16 compGid = Tt_u16(&c);
 
 		if(!c.ok || compGid >= font->numGlyphs) {
-
 			if(e_rr) *e_rr = Error_invalidParameter(0, 15, "glyf::composite references a missing glyph");
 			return false;
 		}
@@ -970,7 +959,6 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 			dy = Tt_i16(&c);
 		}
 		else {
-
 			dx = (I8) Tt_u8(&c);
 			dy = (I8) Tt_u8(&c);
 		}
@@ -1009,7 +997,6 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 		}
 
 		if(!c.ok) {
-
 			if(e_rr) *e_rr = Error_invalidParameter(0, 16, "glyf::composite transform out of bounds");
 			return false;
 		}
@@ -1024,7 +1011,6 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 	}
 
 	if(!c.ok) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 17, "glyf::composite components out of bounds");
 		return false;
 	}
@@ -1032,8 +1018,15 @@ static Bool Tt_outlineComposite(RasterPath *path, const TrueTypeTransform *paren
 	return true;
 }
 
-static Bool Tt_outlineGlyph(const TrueType *font, RasterPath *path, const TrueTypeTransform *t,
-	U16 gid, U32 depth, U64 *components, Error *e_rr) {
+static Bool Tt_outlineGlyph(
+	const TrueType *font,
+	RasterPath *path,
+	const TrueTypeTransform *t,
+	U16 gid,
+	U32 depth,
+	U64 *components,
+	Error *e_rr
+) {
 
 	const U8 *data = NULL;
 	U64 length = 0;
@@ -1045,7 +1038,6 @@ static Bool Tt_outlineGlyph(const TrueType *font, RasterPath *path, const TrueTy
 		return true;    //Empty glyph
 
 	if(length < 12) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(0, 18, "glyf::glyph header truncated");
 		return false;
 	}
@@ -1075,10 +1067,8 @@ Bool TrueType_outline(const TrueType *font, U16 gid, RasterPath *path, Error *e_
 	Error err = Error_none();
 
 	if(!Tt_outlineGlyph(font, path, &tt_identity, gid, 0, &components, &err)) {
-
 		if(err.genericError == EGenericError_None)
 			err = Error_invalidParameter(0, 19, "TrueType_outline()::glyph decoding failed");
-
 		retError(clean, err);
 	}
 
@@ -1152,7 +1142,6 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 				else if(probeKey > key)
 					hi = mid;
 				else {
-
 					const I16 value = Tt_i16(&probe);
 					return probe.ok ? (I32) value : 0;
 				}

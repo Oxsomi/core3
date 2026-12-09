@@ -42,7 +42,6 @@ TListImpl(RasterSegment);
 Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 
 	if(!path) {
-
 		if(e_rr) *e_rr = Error_nullPointer(0, "RasterPath_init()::path is required");
 		return false;
 	}
@@ -89,7 +88,6 @@ void RasterPath_lineTo(RasterPath *path, I32 x, I32 y) {
 	Error err = Error_none();
 
 	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-
 		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 		path->failed = true;
 	}
@@ -110,7 +108,6 @@ void RasterPath_quadTo(RasterPath *path, I32 cx, I32 cy, I32 x, I32 y) {
 	Error err = Error_none();
 
 	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-
 		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 		path->failed = true;
 	}
@@ -148,8 +145,17 @@ static U32 Raster_conicSteps(I64 ax, I64 ay) {
 	return (U32) 1 << n;
 }
 
-Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRasterSegment *out,
-	const Allocator *alloc, Error *e_rr) {
+Bool Raster_flattenQuad(
+	I32 x0,
+	I32 y0,
+	I32 cx,
+	I32 cy,
+	I32 x1,
+	I32 y1,
+	ListRasterSegment *out,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	//P(t) = P0 + 2*B*t + A*t^2 with A = P0 + P2 - 2*P1 and B = P1 - P0. Stepping by h = 1/steps:
 	//P += Q; Q += R with R = 2*A*h^2 and Q0 = 2*B*h + A*h^2. Scaled by 2^32 so every step is exact
@@ -342,8 +348,14 @@ static void Raster_walkLine(RasterWorker *w, I32 x0, I32 y0, I32 x1, I32 y1) {
 	}
 }
 
-Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
-	const Allocator *alloc, Error *e_rr) {
+Bool Raster_render(
+	const RasterPath *path,
+	U32 width,
+	U32 height,
+	U8 *coverage,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 	Buffer cellsBuf = { { 0 } };
@@ -396,13 +408,11 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 		if(seg->isQuad) {
 
 			if(!Raster_flattenQuad(seg->x0, seg->y0, seg->cx, seg->cy, seg->x1, seg->y1, &flat, alloc, e_rr)) {
-
 				s_uccess = false;
 				goto clean;
 			}
 		}
 		else if(!ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr)) {
-
 			s_uccess = false;
 			goto clean;
 		}
@@ -411,7 +421,6 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 	const U64 cellsBits = (U64) height * ((U64) width + 2) * sizeof(RasterCells) * 8;
 
 	if(!Buffer_createZeroBits(cellsBits, alloc, &cellsBuf, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}

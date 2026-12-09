@@ -48,13 +48,11 @@ static void Tf_put32(TestFont *f, U32 v) {
 }
 
 static void Tf_putTag(TestFont *f, const C8 *tag) {
-
 	for(U32 i = 0; i < 4; ++i)
 		Tf_put8(f, (U8) tag[i]);
 }
 
 static void Tf_pad4(TestFont *f) {
-
 	while(f->length & 3)
 		Tf_put8(f, 0);
 }
@@ -71,7 +69,6 @@ static U32 Tf_headBody(TestFont *f, Bool longLoca) {
 	Tf_put16(f, TEST_FONT_UNITS_PER_EM);
 
 	for(U32 i = 0; i < 2; ++i) {
-
 		Tf_put32(f, 0);    //created high/low
 		Tf_put32(f, 0);    //modified high/low
 	}
@@ -113,10 +110,8 @@ static U32 Tf_hheaBody(TestFont *f) {
 }
 
 static U32 Tf_maxpBody(TestFont *f) {
-
 	Tf_put32(f, 0x00010000);
 	Tf_put16(f, TEST_FONT_NUM_GLYPHS);
-
 	return 6;
 }
 
@@ -260,12 +255,17 @@ static U32 Tf_kernBody(TestFont *f, U16 coverage) {
 }
 
 void TestFont_build(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool withKern) {
-
 	TestFont_buildEx(font, longLoca, cmapFormat12, withKern, NULL, 0xFFFF);
 }
 
-void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool withKern,
-	const TestFontGlyph *glyphOverrides, U16 kernCoverage) {
+void TestFont_buildEx(
+	TestFont *font,
+	Bool longLoca,
+	Bool cmapFormat12,
+	Bool withKern,
+	const TestFontGlyph *glyphOverrides,
+	U16 kernCoverage
+) {
 
 	*font = TestFont{};
 
@@ -301,7 +301,6 @@ void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool wit
 	U32 glyfSize = 0;
 
 	for(U32 i = 0; i < TEST_FONT_NUM_GLYPHS; ++i) {
-
 		glyphOffsets[i] = glyfSize;
 		glyfSize += glyphSizes[i];
 	}
@@ -327,7 +326,6 @@ void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool wit
 	U32 powerLog = 0;
 
 	while(power * 2 <= numTables) {
-
 		power *= 2;
 		++powerLog;
 	}
@@ -384,7 +382,6 @@ void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool wit
 		const U64 slotStart = font->length;
 
 		if(glyphOverrides && glyphOverrides[i].bytes) {
-
 			for(U32 b = 0; b < glyphOverrides[i].length; ++b)
 				Tf_put8(font, glyphOverrides[i].bytes[b]);
 		}
@@ -422,7 +419,6 @@ void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool wit
 	Tf_pad4(font);
 
 	if(withKern) {
-
 		Tf_kernBody(font, kernCoverage == 0xFFFF ? 0x0001 : kernCoverage);
 		Tf_pad4(font);
 	}
