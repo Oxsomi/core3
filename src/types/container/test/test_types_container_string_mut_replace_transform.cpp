@@ -57,9 +57,7 @@ clean:
 		}
 
 		static void TransformFail_free(void *allocator, Buffer buffer) {
-
 			TransformFailAllocator *state = (TransformFailAllocator*) allocator;
-
 			state->alloc->free(state->alloc->ptr, buffer);
 		}
 
