@@ -39,6 +39,7 @@ void Test_u128(Test *test);
 void Test_aes128gcm(Test *test);
 void Test_aes256gcm(Test *test);
 void Test_sha256(Test *test);
+void Test_sha256Impl(Test *test);   //Defined in the C++ TU test_types_container_sha256_impl.cpp
 void Test_sha512(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_sha384(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_crc32c(Test *test);

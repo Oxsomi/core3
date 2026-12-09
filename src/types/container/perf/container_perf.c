@@ -485,3 +485,77 @@ clean:
 	Buffer_free(&data, alloc);
 	return s_uccess;
 }
+
+//MB/s (10^6 bytes per second) of the SHA-256 native and fallback implementations, one message per call.
+
+static const U64 sha256Sizes[] = { 64, 1024, 65536, 16777216 };
+
+Bool Perf_sha256Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
+
+	static const C8 *const implNames[2] = { "Native", "Fallback" };
+
+	Bool s_uccess = true;
+
+	Buffer     data   = Buffer_createNull();
+	CharString csv    = CharString_createNull();
+	CharString tmpStr = CharString_createNull();
+
+	gotoIfError3(clean, Buffer_createUninitializedBytes(16 * MIBI, alloc, &data, e_rr));
+	Buffer_csprng(data);
+
+	gotoIfError3(clean, CharString_format(alloc, &csv, e_rr, "%s,%s,%s,%s\n", "Implementation", "Bytes", "Count", "MB/s"));
+
+	for (U8 i = 0; i < sizeof(implNames) / sizeof(implNames[0]); ++i) {
+
+		for (U64 j = 0; j < sizeof(sha256Sizes) / sizeof(sha256Sizes[0]); ++j) {
+
+			const Buffer message = Buffer_createRefConst(data.ptr, sha256Sizes[j]);
+			const Ns start = Time_now();
+
+			U64 count = 0;
+			U32 hash[8];
+
+			while (Time_elapsed(start) < (DNs) (SECOND / 2)) {
+
+				for (U64 k = 0; k < 16; ++k) {
+					if (i)
+						Buffer_sha256Fallback(message, hash);
+					else
+						Buffer_sha256(message, hash);
+				}
+
+				count += 16;
+			}
+
+			const F64 mbs = (F64) (count * sha256Sizes[j]) / ((F64) Time_elapsed(start) / SECOND) / 1e6;
+
+			if (logToConsole)
+				Log_debugLn(alloc, "SHA-256 %s on %"PRIu64" bytes: %f MB/s", implNames[i], sha256Sizes[j], mbs);
+
+			gotoIfError3(clean, CharString_format(
+				alloc, &tmpStr, e_rr, "%s%s,%"PRIu64",%"PRIu64",%f\n", csv.ptr, implNames[i], sha256Sizes[j], count, mbs
+			));
+
+			CharString_free(&csv, alloc);
+			csv    = tmpStr;
+			tmpStr = CharString_createNull();
+		}
+	}
+
+	if (outputCsv) {
+
+		FILE *f = fopen(outputCsv->ptr, "wb");
+
+		if (!f)
+			retError(clean, Error_invalidState(0, "Perf_sha256Throughput(): fopen failed"));
+
+		fwrite(csv.ptr, 1, CharString_length(csv), f);
+		fclose(f);
+	}
+
+clean:
+	CharString_free(&csv,    alloc);
+	CharString_free(&tmpStr, alloc);
+	Buffer_free(&data, alloc);
+	return s_uccess;
+}

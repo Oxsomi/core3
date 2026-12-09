@@ -80,45 +80,81 @@ U32 Buffer_crc32cChained(const Buffer buf, U32 prevCrc) {
 	return Buffer_crc32cSimd(buf, prevCrc);
 }
 
-static inline void I32x4_sha256rnds4(I32x4 msgOriginal, I32x4 round, I32x4 *state0, I32x4 *state1) {
+extern const U32 SHA256_K[64];
 
-	I32x4 msg = I32x4_add(msgOriginal, round);
+//ARMv8 SHA256 compression. The state stays in abcd/efgh form across every block of one call
+// (converted once on load and once on store); each vsha256h/vsha256h2 pair runs four rounds,
+// the message schedule rolls through four registers via vsha256su0/vsha256su1, and the
+// big endian message words are byte swapped on load. Same pipeline shape as the SHA-NI path.
 
-	I32x4 a = *state1;
-	I32x4 b = *state0;
+static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 blockCount) {
 
-	uint32x4_t abcd = vreinterpretq_u32_s32(I32x4_create2_2(I32x4_wz(b), I32x4_wz(a)));
-	uint32x4_t efgh = vreinterpretq_u32_s32(I32x4_create2_2(I32x4_yx(b), I32x4_yx(a)));
-	
-	uint32x4_t wk = vreinterpretq_u32_s32(msg);
-	
-	uint32x4_t abcdNew = vsha256hq_u32(abcd, efgh, wk);
-	uint32x4_t efghNew = vsha256h2q_u32(efgh, abcd, wk);
+	//Byte swap pattern for the big endian message words, one lane per message word
 
-	I32x4 abcdNewi = vreinterpretq_s32_u32(abcdNew);
-	I32x4 efghNewi = vreinterpretq_s32_u32(efghNew);
+	const I32x4 MASK = I32x4_createFromU64x2(0x0405060700010203, 0x0C0D0E0F08090A0B);
 
-	I32x4 resultB = I32x4_create2_2(I32x4_yx(efghNewi), I32x4_yx(abcdNewi));
-	I32x4 resultA = I32x4_create2_2(I32x4_wz(efghNewi), I32x4_wz(abcdNewi));
+	I32x4 abcd = I32x4_load4(state);
+	I32x4 efgh = I32x4_load4(state + 4);
 
-	*state0 = resultB;
-	*state1 = resultA;
+	for(U64 blk = 0; blk < blockCount; ++blk) {
+
+		const U8 *p = blocks + (blk << 6);
+
+		const I32x4 chainAbcd = abcd;
+		const I32x4 chainEfgh = efgh;
+
+		I32x4 m[4];
+
+		for(U64 i = 0; i < 4; ++i)
+			m[i] = I32x4_shuffleBytes(I32x4_load4(p + (i << 4)), MASK);
+
+		//Rounds 0..11 consume the raw words; the first three also seed the rolling schedule
+
+		for(U64 i = 0; i < 3; ++i) {
+
+			I32x4 wk = I32x4_add(m[i], I32x4_load4(SHA256_K + (i << 2)));
+			I32x4 abcdOld = abcd;
+
+			abcd = I32x4_sha256h(abcd, efgh, wk);
+			efgh = I32x4_sha256h2(efgh, abcdOld, wk);
+
+			if(i)
+				m[i - 1] = I32x4_sha256su0(m[i - 1], m[i]);
+		}
+
+		//Rounds 12..59: each iteration consumes four words and produces the next four
+
+		for(U64 i = 0; i < 12; ++i) {
+
+			I32x4 wk = I32x4_add(m[(i + 3) & 3], I32x4_load4(SHA256_K + ((i + 3) << 2)));
+			I32x4 abcdOld = abcd;
+
+			abcd = I32x4_sha256h(abcd, efgh, wk);
+			efgh = I32x4_sha256h2(efgh, abcdOld, wk);
+
+			m[i & 3] = I32x4_sha256su1(m[i & 3], m[(i + 2) & 3], m[(i + 3) & 3]);
+			m[(i + 2) & 3] = I32x4_sha256su0(m[(i + 2) & 3], m[(i + 3) & 3]);
+		}
+
+		//Rounds 60..63
+
+		I32x4 wk = I32x4_add(m[3], I32x4_load4(SHA256_K + 60));
+		I32x4 abcdOld = abcd;
+
+		abcd = I32x4_sha256h(abcd, efgh, wk);
+		efgh = I32x4_sha256h2(efgh, abcdOld, wk);
+
+		//FIPS 180-4 step 4: add the chaining value this block started from
+
+		abcd = I32x4_add(abcd, chainAbcd);
+		efgh = I32x4_add(efgh, chainEfgh);
+	}
+
+	I32x4_store4(state, abcd);
+	I32x4_store4(state + 4, efgh);
 }
 
-static inline I32x4 I32x4_msg1(I32x4 a, I32x4 b) {
-	return vreinterpretq_s32_u32(vsha256su0q_u32(vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b)));
-}
-
-static inline I32x4 I32x4_msg2(I32x4 a, I32x4 b, I32x4 c) {
-	(void) a;
-	return vreinterpretq_s32_u32(
-		vsha256su1q_u32(vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b), vreinterpretq_u32_s32(c))
-	);
-}
-
-#define SIMD_SHA256_RNDS4 I32x4_sha256rnds4
-#define SIMD_SHA256_MSG1 I32x4_msg1
-#define SIMD_SHA256_MSG2 I32x4_msg2
+#define SIMD_SHA256_COMPRESS Buffer_sha256CompressNeon
 #define SIMD_SHA256_SUFFIX(x) x##Simd
 #include "types/container/simd/buffer_simd_sha.inc.h"
 
