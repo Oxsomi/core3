@@ -177,6 +177,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
     - SubgroupSizeControl: VK_EXT_subgroup_size_control with compute among its stages, so a compute pipeline asks for the subgroup size its entry's `[WaveSize]` names and waveSizeMin to waveSizeMax is the device's whole range (see Wave size under Pipeline).
   - Direct3D12: ReBAR (for checking if quick access path to GPU is available), HardwareCopyQueue (If the copy queue makes sense to use), BatchedAsyncCommandList (batched async command list submission, SM6.10 / Agility 1.720+), CacheCoherentUMA (UMA that snoops CPU caches; upload heaps then use WRITE_BACK instead of WRITE_COMBINE), AllowTearing (DXGI tearing support, needed for the Immediate present mode).
 - maxBufferSize and maxAllocationSize: Device limit on how big a buffer or a single allocation may be.
+- maxBindlessBufferRange: Device limit on how big a bindless buffer may be, in bytes: its descriptor spans the whole buffer, so a bindless buffer bigger than this is refused at creation. Vulkan reports maxStorageBufferRange; D3D12 reports 512 MiB: a raw view names at most 2^27 32-bit elements. getPreferredDevice's requiredCapabilities requires this as a minimum, as it does maxBufferSize and maxAllocationSize.
 - waveSizeMin and waveSizeMax: the wave sizes, in lanes, a compute shader's `[WaveSize]` can name on this device: every power of two from one to the other. D3D12 reports WaveLaneCountMin and WaveLaneCountMax; Vulkan the subgroup size control range, or without SubgroupSizeControl its one subgroup size as both.
 - waveSizeDefault: Vulkan's native subgroup size, retained so disabling SubgroupSizeControl narrows the queried range correctly. Zero on APIs without a fixed native size. Disabling SubgroupOperations clears waveSizeMin and waveSizeMax.
 
@@ -1451,7 +1452,7 @@ When using the baker, the binaries can simply be loaded using the oiCS helper fu
 
 ### Summary
 
-A DeviceBuffer is a buffer partially or fully located on the device (such as a GPU). A device buffer defines the usage for various purposes such as; a vertex buffer, index buffer, indirect arguments buffer, shader read/write and if it is allocated on the CPU and accessible by the device or fully on the device (with potential access from the CPU). It also specifies if it should allocate a CPU copy to hold temporary data for future buffer updates.
+A DeviceBuffer is a buffer partially or fully located on the device (such as a GPU). A device buffer defines the usage for various purposes such as; a vertex buffer, index buffer, indirect arguments buffer, shader read/write and if it is allocated on the CPU and accessible by the device or fully on the device (with potential access from the CPU). It also specifies if it should allocate a CPU copy to hold temporary data for future buffer updates. A bindless buffer's descriptor spans the whole buffer, so one bigger than the device's maxBindlessBufferRange is refused at creation.
 
 ```c
 VertexPosBuffer vertexPos[] = {

@@ -1385,6 +1385,10 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(vendorId == EGraphicsVendorId_QCOM)
 			caps.maxAllocationSize = caps.maxBufferSize = 1 * GIBI;
 
+		//A raw view counts 32 bit elements and names at most 2^D3D12_REQ_BUFFER_RESOURCE_TEXEL_COUNT_2_TO_EXP of them.
+
+		caps.maxBindlessBufferRange = ((U64) 1 << D3D12_REQ_BUFFER_RESOURCE_TEXEL_COUNT_2_TO_EXP) * sizeof(U32);
+
 		//Fully converted type
 
 		gotoIfError3(clean, ListGraphicsDeviceInfo_resize(&tempInfos, tempInfos.length + 1, alloc, e_rr));

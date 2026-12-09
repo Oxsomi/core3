@@ -499,6 +499,7 @@ typedef struct GraphicsDeviceCapabilities {
 
 	U64 maxBufferSize;
 	U64 maxAllocationSize;
+	U64 maxBindlessBufferRange;     //Largest buffer size a bindless descriptor can span, in bytes
 
 } GraphicsDeviceCapabilities;
 

@@ -493,6 +493,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsDescriptorTable(t, deviceRef);
 	c::Test_graphicsBindlessDescriptor(t, deviceRef);
 	c::Test_graphicsBufferBindless(t, deviceRef);
+	c::Test_graphicsBindlessRange(t, deviceRef);
 	c::Test_graphicsCommandList(t, deviceRef);
 	c::Test_graphicsVirtualSwapchain(t, deviceRef);
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
