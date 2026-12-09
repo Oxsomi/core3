@@ -49,9 +49,7 @@ extern "C" void Test_fileFlushPlatformRows(oxc::c::Test *t) {
 		//A read-only path refuses the write open, so the by-path flush fails with the platform error
 		// instead of claiming a sync that cannot happen: its cached data cannot be synced from here.
 		if(Test_assert(t, "roSet", roSet)) {
-
 			err = Error_none();
-
 			Test_assert(t, "flushReadOnlyFileByPathRefused", !File_flush(&roPath, 50 * MS, t->alloc, &err));
 		}
 

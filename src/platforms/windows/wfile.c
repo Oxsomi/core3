@@ -492,9 +492,7 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
 
 	if(h == INVALID_HANDLE_VALUE) {
-
 		DWORD lastError = GetLastError();
-
 		retError(clean, Error_platformError(0, lastError, "File_flushPhysical() couldn't open for sync"));
 	}
 

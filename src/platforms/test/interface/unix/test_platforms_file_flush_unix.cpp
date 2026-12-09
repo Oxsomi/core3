@@ -31,8 +31,6 @@ namespace oxc { namespace c {
 }}
 
 extern "C" void Test_fileFlushPlatformRows(oxc::c::Test *t) {
-
 	using namespace oxc::c;
-
 	Test_print(t, "File/Flush: read-only-path assert is Windows-only (no write-open step on unix), skipped");
 }
