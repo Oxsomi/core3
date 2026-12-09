@@ -34,6 +34,8 @@ typedef struct Buffer Buffer;
 typedef struct Allocator Allocator;
 typedef struct StreamCursor StreamCursor;
 
+//Returns a borrowed const reference to a loaded entry; fails if the entry is a stream or the file holds the other type.
+//Passing NULL for the out parameter succeeds after validating the id; an allocated out parameter is refused.
 Bool DLFile_loadedStringAtConst(const DLFile *dlFile, U64 i, CharString *string, Error *e_rr);
 Bool DLFile_loadedBufferAtConst(const DLFile *dlFile, U64 i, Buffer *buffer, Error *e_rr);
 
@@ -51,6 +53,7 @@ Bool DLFile_loadStream(
 	Error *e_rr
 );
 
+//Searches [start, end) case sensitively and returns U64_MAX when the string isn't found.
 //Currently quite slow!
 U64 DLFile_findLoadedString(const DLFile *dlFile, U64 start, U64 end, const CharString *string);
 

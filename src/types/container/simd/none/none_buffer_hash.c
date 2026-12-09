@@ -23,6 +23,7 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/container/buffer.h"
+#include "../../buffer_sha512_internal.h"
 #include "types/container/host_crypto.h"
 #include "types/base/mathi.h"
 
@@ -45,4 +46,8 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	#endif
 
 	Buffer_sha256Fallback(buf, output);
+}
+
+EHashImplFlags Buffer_sha512CPUImpls() {
+	return EHashImplFlags_None;
 }
