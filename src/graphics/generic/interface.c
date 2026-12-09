@@ -483,6 +483,14 @@ const GraphicsObjectSizes *GraphicsDeviceRef_getObjectSizes(GraphicsDeviceRef *d
 		return WrapperFunction(deviceRef, deviceWait)(deviceRef, e_rr);
 	}
 
+	Bool GraphicsDeviceRef_waitFrameExt(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr) {
+		return WrapperFunction(deviceRef, deviceWaitFrame)(deviceRef, submitId, e_rr);
+	}
+
+	Bool GraphicsDeviceRef_frameDoneExt(GraphicsDeviceRef *deviceRef, U64 submitId) {
+		return WrapperFunction(deviceRef, deviceFrameDone)(deviceRef, submitId);
+	}
+
 	Bool GraphicsDeviceRef_reportLossExt(GraphicsDeviceRef *deviceRef) {
 		return WrapperFunction(deviceRef, deviceReportLoss)(deviceRef);
 	}

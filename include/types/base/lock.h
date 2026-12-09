@@ -53,6 +53,10 @@ typedef enum ELockAcquire {
 //Only Acquired transfers ownership and must be paired with unlock; AlreadyLocked leaves the outer owner responsible.
 ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime);
 
+//One wait step of a spin loop: a CPU pause hint while *spins is below the platform's short spin count (incrementing
+// it), a thread yield after that. Start *spins at 0 for each wait; NULL is a plain thread yield.
+void SpinLock_backoff(U8 *spins);
+
 static inline Bool SpinLock_unlock(SpinLock *l) {
 
 	if (l) {

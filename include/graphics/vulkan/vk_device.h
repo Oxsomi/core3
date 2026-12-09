@@ -141,9 +141,11 @@ typedef struct VkGraphicsDevice {
 	U8 commitFencePending;
 	U8 padding0[7];
 
-	//Timing (EGraphicsFeatures2_Timestamps): one query pool per frame in flight, host-read at the fence-gated
-	// recycle a frame later. timestampPeriod is nanoseconds per tick, timestampValidBits the meaningful low bits on
-	// the graphics queue, and timestampCursor the transient next slot while an op walk records.
+	//Timing (EGraphicsFeatures2_Timestamps): one query pool per frame in flight.
+	//A frame's are host-read once its fence signalled: by its GraphicsDeviceRef_waitFrame, or else when a submit
+	// recycles its slot.
+	//timestampPeriod is nanoseconds per tick, timestampValidBits the meaningful low bits on the graphics queue, and
+	// timestampCursor the transient next slot while an op walk records.
 
 	VkQueryPool timestampPool[MAX_FRAMES_IN_FLIGHT];
 

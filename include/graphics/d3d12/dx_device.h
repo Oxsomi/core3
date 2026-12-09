@@ -216,9 +216,10 @@ typedef struct DxGraphicsDevice {
 	U64 fenceId;
 	U64 slotFenceValue[MAX_FRAMES_IN_FLIGHT];
 
-	//Timing (EGraphicsFeatures2_Timestamps): one query heap and one readback buffer per frame in flight, read a
-	// frame later once its fence has signalled. timestampPeriod is nanoseconds per tick, timestampCursor the
-	// transient next slot while an op walk records.
+	//Timing (EGraphicsFeatures2_Timestamps): one query heap and one readback buffer per frame in flight.
+	//A frame's are read once its fence signalled: by its GraphicsDeviceRef_waitFrame, or else when a submit recycles its
+	// slot.
+	//timestampPeriod is nanoseconds per tick, timestampCursor the transient next slot while an op walk records.
 
 	ID3D12QueryHeap *timestampHeap[MAX_FRAMES_IN_FLIGHT];
 	DeviceBufferRef *timestampReadback[MAX_FRAMES_IN_FLIGHT];   //Readback DeviceBuffer the query results resolve into

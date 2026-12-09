@@ -51,6 +51,8 @@ formatting), endianness, integer and float math that does not need vectors, sort
 37.4 format for world scale coordinates), and type ids.
 
 Timed spin-lock waits use a monotonic clock, so wall-clock adjustments do not change their timeout.
+`SpinLock_backoff` is the shared wait step of a spin loop: a CPU pause hint while its counter is below the platform's
+short spin count, a thread yield past it; a null counter is a plain thread yield.
 `Time_format` and `Time_parseFormat` use a `Z` suffix for UTC and no suffix for local timestamps.
 Local parsing uses the system timezone and daylight saving rules; a repeated local time remains ambiguous.
 
