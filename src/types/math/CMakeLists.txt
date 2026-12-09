@@ -61,6 +61,16 @@ if(EnableTests AND OxC3TestExecutables)
 		LIBS     OxC3_types_math OxC3_types_test
 	)
 
+	# The I32x8 rows again on the AVX2 register, which is not part of the x64 baseline; the test main checks the CPU.
+
+	if("${simdMath}" STREQUAL "sse")
+		if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+			set_source_files_properties(test/test_types_math_vec8i_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
+		elseif(MSVC)
+			set_source_files_properties(test/test_types_math_vec8i_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+		endif()
+	endif()
+
 	if(NOT CMAKE_CROSSCOMPILING)
 
 		# Link settings support the producer's instrumented or LTO archives; header requirements come from the targets.

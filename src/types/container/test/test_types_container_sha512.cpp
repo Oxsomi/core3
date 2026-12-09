@@ -246,8 +246,8 @@ extern "C" void Test_sha512(Test *t) {
 
 	Test_assert(t, "SHA512: Digest byte order", byteOrder);
 
-	//Which implementations exist: SWFallback everywhere, SWSimd on every SIMD build (AVX2 is the x64 baseline), HW
-	// only on NEON builds whose CPU has the SHA-512 instructions.
+	//Which implementations exist: SWFallback everywhere, SWSimd on every SIMD build, HW only on NEON builds whose CPU
+	// has the SHA-512 instructions.
 
 	const EHashImplFlags supported = Buffer_sha512Supported();
 

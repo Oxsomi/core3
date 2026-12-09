@@ -24,7 +24,7 @@
 #include "types/base/error.h"
 #include "types/base/mathi.h"
 #include "types/base/endianness.h"
-#include "types/math/vec8i.h"
+#include "types/math/vec4i.h"
 #include "buffer_sha512_internal.h"
 #include "buffer_sha_common.h"
 
@@ -158,42 +158,51 @@ static void Buffer_sha512BlocksSWFallback(U64 state[8], const U8 *blocks, U64 bl
 
 #if _SIMD != SIMD_NONE
 
-	//Small sigma on four schedule words at once.
+	//Small sigma on two schedule words at once.
 
-	__forceinline__ static I32x8 I32x8_sha512Ssig0(I32x8 x) {
-		return I32x8_xor(I32x8_xor(I32x8_ror64(x, 1), I32x8_ror64(x, 8)), I32x8_rsh64(x, 7));
+	__forceinline__ static I32x4 I32x4_sha512Ssig0(I32x4 x) {
+		return I32x4_xor(I32x4_xor(I32x4_ror64(x, 1), I32x4_ror64(x, 8)), I32x4_rsh64(x, 7));
 	}
 
-	__forceinline__ static I32x8 I32x8_sha512Ssig1(I32x8 x) {
-		return I32x8_xor(I32x8_xor(I32x8_ror64(x, 19), I32x8_ror64(x, 61)), I32x8_rsh64(x, 6));
+	__forceinline__ static I32x4 I32x4_sha512Ssig1(I32x4 x) {
+		return I32x4_xor(I32x4_xor(I32x4_ror64(x, 19), I32x4_ror64(x, 61)), I32x4_rsh64(x, 6));
 	}
 
-	//Rounds r..r + 3 from wk with, between them, the schedule step that makes x[i] (W[t - 16..t - 13] before) into
-	// W[t..t + 3] and their W + K into the same four wk slots. W[t + 2] and W[t + 3] need sigma1 of W[t] and W[t + 1],
-	// so sigma1 runs twice, on one half of the vector each time (the other half is zero).
+	//Two schedule words at once: w[i] holds W[t - 16], W[t - 15] and becomes W[t], W[t + 1]; their W + K go to wk.
 
-	__forceinline__ static void I32x8_sha512Rounds4(
-		U64 s[8], U64 ab[2], U8 r, U64 wk[4], I32x8 x[4], U8 i, const U64 k[4]
+	__forceinline__ static void I32x4_sha512Schedule2(I32x4 w[8], U8 i, U64 wk[2], const U64 k[2]) {
+
+		const I32x4 w15 = I32x4_combineRightShift(w[(i + 1) & 7], w[i & 7], 2);
+		const I32x4 w7 = I32x4_combineRightShift(w[(i + 5) & 7], w[(i + 4) & 7], 2);
+
+		I32x4 next = I32x4_addI64x2(w[i & 7], w7);
+		next = I32x4_addI64x2(next, I32x4_sha512Ssig0(w15));
+		next = I32x4_addI64x2(next, I32x4_sha512Ssig1(w[(i + 7) & 7]));
+
+		w[i & 7] = next;
+		I32x4_store4(wk, I32x4_addI64x2(next, I32x4_load4(k)));
+	}
+
+	//As U64_sha512Rounds8Schedule, with a vector schedule step after each pair of rounds.
+
+	__forceinline__ static void I32x4_sha512Rounds8Schedule(
+		U64 s[8], U64 ab[2], U64 wk[8], I32x4 w[8], U8 i, const U64 *k
 	) {
-
-		const I32x8 w15 = I32x8_combineRightShift(x[(i + 1) & 3], x[i & 3], 2);
-		const I32x8 w7 = I32x8_combineRightShift(x[(i + 3) & 3], x[(i + 2) & 3], 2);
-
-		U64_sha512Round(s, ab, r, wk[0]);
-		I32x8 next = I32x8_addI64x4(I32x8_addI64x4(x[i & 3], w7), I32x8_sha512Ssig0(w15));
-
-		U64_sha512Round(s, ab, r + 1, wk[1]);
-		next = I32x8_addI64x4(next, I32x8_sha512Ssig1(I32x8_combineRightShift(I32x8_zero(), x[(i + 3) & 3], 4)));
-
-		U64_sha512Round(s, ab, r + 2, wk[2]);
-		next = I32x8_addI64x4(next, I32x8_sha512Ssig1(I32x8_combineRightShift(next, I32x8_zero(), 4)));
-
-		U64_sha512Round(s, ab, r + 3, wk[3]);
-		x[i & 3] = next;
-		I32x8_store(wk, I32x8_addI64x4(next, I32x8_load(k)));
+		U64_sha512Round(s, ab, 0, wk[0]);
+		U64_sha512Round(s, ab, 1, wk[1]);
+		I32x4_sha512Schedule2(w, i, wk, k);
+		U64_sha512Round(s, ab, 2, wk[2]);
+		U64_sha512Round(s, ab, 3, wk[3]);
+		I32x4_sha512Schedule2(w, i + 1, wk + 2, k + 2);
+		U64_sha512Round(s, ab, 4, wk[4]);
+		U64_sha512Round(s, ab, 5, wk[5]);
+		I32x4_sha512Schedule2(w, i + 2, wk + 4, k + 4);
+		U64_sha512Round(s, ab, 6, wk[6]);
+		U64_sha512Round(s, ab, 7, wk[7]);
+		I32x4_sha512Schedule2(w, i + 3, wk + 6, k + 6);
 	}
 
-	//The rounds stay scalar (each needs the one before); the schedule runs four words per step in I32x8 beside them.
+	//The rounds stay scalar (each needs the one before); the schedule runs two words per step in I32x4 beside them.
 	//The state is copied word by word, as MSVC keeps an array passed to Buffer_memcpy in memory; clearing W + K at the
 	// end passes its address out, which keeps the ring in memory where the rounds read it with their add.
 
@@ -208,18 +217,16 @@ static void Buffer_sha512BlocksSWFallback(U64 state[8], const U8 *blocks, U64 bl
 
 		for(U64 i = 0; i < blockCount; ++i, blocks += 128) {
 
-			I32x8 x[4];
+			I32x4 w[8];
 
-			for(U8 j = 0; j < 4; ++j) {
-				x[j] = I32x8_swapEndianness64x4(I32x8_load(blocks + j * 32));
-				I32x8_store(wk + j * 4, I32x8_addI64x4(x[j], I32x8_load(SHA512_K + j * 4)));
+			for(U8 j = 0; j < 8; ++j) {
+				w[j] = I32x4_swapEndianness64x2(I32x4_load4(blocks + j * 16));
+				I32x4_store4(wk + j * 2, I32x4_addI64x2(w[j], I32x4_load4(SHA512_K + j * 2)));
 			}
 
 			for(const U64 *k = SHA512_K + 16; k != SHA512_K + 80; k += 16) {
-				I32x8_sha512Rounds4(s, ab, 0, wk, x, 0, k);
-				I32x8_sha512Rounds4(s, ab, 4, wk + 4, x, 1, k + 4);
-				I32x8_sha512Rounds4(s, ab, 0, wk + 8, x, 2, k + 8);
-				I32x8_sha512Rounds4(s, ab, 4, wk + 12, x, 3, k + 12);
+				I32x4_sha512Rounds8Schedule(s, ab, wk, w, 0, k);
+				I32x4_sha512Rounds8Schedule(s, ab, wk + 8, w, 4, k + 8);
 			}
 
 			U64_sha512Rounds8(s, ab, wk);
