@@ -67,7 +67,6 @@ extern "C" {
 	}
 
 	static void ExtFail_free(void *allocator, Buffer buffer) {
-
 		const Allocator *base = ((const ExtFailAllocator *) allocator)->alloc;
 		base->free(base->ptr, buffer);
 	}

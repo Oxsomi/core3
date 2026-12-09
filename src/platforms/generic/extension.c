@@ -33,7 +33,6 @@ Bool ExtensionRegistry_create(ExtensionRegistry *reg, const Allocator *alloc, Er
 	if(!reg || !alloc) {
 		if(e_rr)
 			*e_rr = Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_create()::reg and alloc are required");
-
 		return false;
 	}
 
@@ -64,7 +63,6 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 	if(!reg || !info) {
 		if(e_rr)
 			*e_rr = Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_add()::reg and info are required");
-
 		return false;
 	}
 
@@ -80,42 +78,36 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 	if(info->reserved[0] || info->reserved[1]) {
 		if(e_rr)
 			*e_rr = Error_invalidState(0, "ExtensionRegistry_add()::reserved must be NULL");
-
 		return false;
 	}
 
 	if(!info->table || !info->tableSize) {
 		if(e_rr)
 			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::table and tableSize are required");
-
 		return false;
 	}
 
 	if(CharString_isEmpty(info->name)) {
 		if(e_rr)
 			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::name is required");
-
 		return false;
 	}
 
 	if(CharString_isEmpty(info->kind)) {
 		if(e_rr)
 			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::kind is required");
-
 		return false;
 	}
 
 	if((info->capabilities == NULL) != (info->capabilityCount == 0)) {
 		if(e_rr)
 			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::capabilities and capabilityCount disagree");
-
 		return false;
 	}
 
 	if(ExtensionRegistry_findName(reg, info->name)) {
 		if(e_rr)
 			*e_rr = Error_invalidState(0, "ExtensionRegistry_add()::an extension with this name is already registered");
-
 		return false;
 	}
 
@@ -131,7 +123,6 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 //The host table handed to every module entry. A module's only route to core3 is this table:
 //linking or host-export assumptions break where a DLL cannot bind to the loading executable.
 static CharString _hostRefCString(const C8 *str) {
-
 	return CharString_createRefCStrConst(str);
 }
 
@@ -199,7 +190,6 @@ Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppD
 	if(!reg) {
 		if(e_rr)
 			*e_rr = Error_nullPointer(0, "ExtensionRegistry_load()::reg is required");
-
 		return false;
 	}
 
@@ -218,7 +208,6 @@ Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 m
 	if(!reg) {
 		if(e_rr)
 			*e_rr = Error_nullPointer(0, "ExtensionRegistry_loadSystem()::reg is required");
-
 		return false;
 	}
 
@@ -233,15 +222,12 @@ Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 m
 #endif
 
 U32 ExtensionRegistry_count(const ExtensionRegistry *reg) {
-
 	return reg ? (U32) reg->entries.length : 0;
 }
 
 const ExtensionInfo *ExtensionRegistry_get(const ExtensionRegistry *reg, U32 index) {
-
 	if(!reg || index >= reg->entries.length)
 		return NULL;
-
 	return ListExtensionEntry_ptrConst(reg->entries, index)->info;
 }
 
