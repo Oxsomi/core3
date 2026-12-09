@@ -102,10 +102,8 @@ static inline ColorYcbcrToRgb Color_ycbcrToRgbTransform(EColorMatrix matrix, ECo
 //Encoded Y'Cb'Cr' in, encoded R'G'B' out, both [0, 1] with the range still in them. Alpha passes through.
 
 static inline F32x4 F32x4_ycbcrToRgb(F32x4 v, EColorMatrix matrix, EColorRange range) {
-
 	ColorYcbcrToRgb t = Color_ycbcrToRgbTransform(matrix, range);
 	const F32x4 rgb = F32x4_add(F32x4_mul3x3(v, t.column), t.offset);
-
 	return F32x4_setWCopy(rgb, F32x4_w(v));
 }
 
@@ -141,10 +139,8 @@ static inline ColorRgbToYcbcr Color_rgbToYcbcrTransform(EColorMatrix matrix, ECo
 //The other direction, for building test frames and for anything that encodes. Alpha passes through.
 
 static inline F32x4 F32x4_rgbToYcbcr(F32x4 v, EColorMatrix matrix, EColorRange range) {
-
 	ColorRgbToYcbcr t = Color_rgbToYcbcrTransform(matrix, range);
 	const F32x4 ycbcr = F32x4_add(F32x4_mul3x3(v, t.column), t.offset);
-
 	return F32x4_setWCopy(ycbcr, F32x4_w(v));
 }
 

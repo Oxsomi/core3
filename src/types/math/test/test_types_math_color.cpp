@@ -76,7 +76,6 @@ static void testColorWeights(Test *t) {
 	Bool whiteY = true;
 
 	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
-
 		const F32x4 ycbcr = F32x4_rgbToYcbcr(F32x4_create4(1, 1, 1, 1), (EColorMatrix) m, EColorRange_Full);
 		whiteY &= F32_abs(F32x4_x(ycbcr) - 1.0f) < 1e-6f;
 	}
