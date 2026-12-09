@@ -60,3 +60,10 @@ void Test_HDRFloatRoundTripStable(Test *t);
 void Test_HDRExposureLocale(Test *t);
 void Test_HDRWriteFailedWrites(Test *t);
 void Test_HDRReadUnalignedOutput(Test *t);
+
+//Defined in the C++ TU test_hdr_read_header.cpp
+void Test_HDRReadHeaderValid(Test *t);
+void Test_HDRReadHeaderExposure(Test *t);
+void Test_HDRReadHeaderRefused(Test *t);
+void Test_HDRReadHeaderNullArguments(Test *t);
+void Test_HDRReadHeaderFailedAlloc(Test *t);

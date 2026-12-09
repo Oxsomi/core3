@@ -172,6 +172,18 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddEntryRejectsOtherEntrypointsBinary(&t);
 	Test_SHFileReadBadBinaryIdFreesEntry(&t);
 	Test_SHFileReadDefineValueBound(&t);
+	Test_SHRegister_arrayCount(&t);
+	Test_SHRegister_isPresentIn(&t);
+	Test_SHRegisterRuntime_equals(&t);
+	Test_SHRegisterRuntime_hash(&t);
+	Test_SHRegisterRuntime_createCopy(&t);
+	Test_SHRegisterRuntime_free(&t);
+	Test_EGfxTexturePrimitive_fromTextureFormat(&t);
+
+	Test_SHEntryIsValidWaveSize(&t);
+	Test_ESHExtensionMinShaderModel(&t);
+	Test_SHValueStringifyHLSL(&t);
+	Test_SHExtensionSetLogNames(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

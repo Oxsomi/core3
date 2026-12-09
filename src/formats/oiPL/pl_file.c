@@ -279,24 +279,24 @@ Bool PLSamplerInfo_validate(const PLSamplerInfo *s, Error *e_rr) {
 		s->addressU >= ESamplerAddressMode_Count || s->addressV >= ESamplerAddressMode_Count ||
 		s->addressW >= ESamplerAddressMode_Count
 	)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() address mode is unknown"));
+		retError(clean, Error_invalidState(1, "PLSamplerInfo_validate() address mode is unknown"));
 
 	if(s->padding)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() padding has to be zero"));
+		retError(clean, Error_invalidState(2, "PLSamplerInfo_validate() padding has to be zero"));
 
 	if(s->aniso > 16)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() aniso has to be 0-16"));
+		retError(clean, Error_invalidState(3, "PLSamplerInfo_validate() aniso has to be 0-16"));
 
 	if(s->borderColor >= ESamplerBorderColor_Count)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() border color is unknown"));
+		retError(clean, Error_invalidState(4, "PLSamplerInfo_validate() border color is unknown"));
 
 	if(s->comparisonFunction >= ECompareOp_Count)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() compare op is unknown"));
+		retError(clean, Error_invalidState(5, "PLSamplerInfo_validate() compare op is unknown"));
 
 	//Read as a raw byte, since a Bool that never held 0 or 1 is already the trap this refuses
 
 	if(((const U8*) s)[offsetof(PLSamplerInfo, enableComparison)] > 1)
-		retError(clean, Error_invalidState(0, "PLSamplerInfo_validate() enableComparison has to be 0 or 1"));
+		retError(clean, Error_invalidState(6, "PLSamplerInfo_validate() enableComparison has to be 0 or 1"));
 
 clean:
 	return s_uccess;
