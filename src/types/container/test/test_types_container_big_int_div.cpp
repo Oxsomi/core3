@@ -301,12 +301,10 @@ static void Test_bigIntDivProperty(Test *t) {
 		if (BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err)) {
 
 			if (!BigInt_lt(rBig, bBig)) {
-
 				++failRemainder;
 				Test_bigIntDivLogFail(t, &loggedFail, i, "remainder not below divisor");
 			}
 		} else {
-
 			++failDivMod;
 			Test_bigIntDivLogFail(t, &loggedFail, i, "divMod failed");
 			continue;
@@ -332,7 +330,6 @@ static void Test_bigIntDivProperty(Test *t) {
 		const Bool modOk = BigInt_mod(&modBig, bBig, t->alloc, &t->err);
 
 		if (!divOk || !modOk || BigInt_neq(divBig, aBig) || BigInt_neq(modBig, rBig)) {
-
 			++failWrappers;
 			Test_bigIntDivLogFail(t, &loggedFail, i, "div or mod wrapper disagrees");
 		}

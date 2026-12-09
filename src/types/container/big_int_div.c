@@ -31,7 +31,6 @@
 static Bool bigIntIsZero(BigInt b) {
 
 	for(U64 i = 0; i < b.length; ++i) {
-
 		if(b.data[i])
 			return false;
 	}
@@ -68,9 +67,7 @@ static void bigIntDivModShort(BigInt a, const U32 d, BigInt remOut) {
 	}
 
 	if(remOut.length) {
-
 		remOut.dataNonConst[0] = remainder;
-
 		for(U64 i = 1; i < remOut.length; ++i)
 			remOut.dataNonConst[i] = 0;
 	}
@@ -195,7 +192,6 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 			U64 carryAdd = 0;
 
 			for(U64 t = 0; t < m; ++t) {
-
 				const U64 sum = (U64) work[j + t] + divisorOut[t] + carryAdd;
 				work[j + t] = (U32) sum;
 				carryAdd = sum >> 32;
@@ -212,10 +208,8 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 	const U32 carryMask = shift ? ((U32) 1 << shift) - 1 : 0;
 
 	for(U64 j = 0; j < m; ++j) {
-
 		const U32 digit = work[j];
 		const U32 nextLow = j + 1 < m ? work[j + 1] & carryMask : 0;
-
 		work[j] = shift ? (digit >> shift) | (nextLow << (32 - shift)) : digit;
 	}
 
@@ -225,10 +219,8 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 	if(remOut.length) {
 
 		for(U64 i = 0; i < remWords; ++i) {
-
 			const U32 lo = work[2 * i];
 			const U32 hi = 2 * i + 1 < m ? work[2 * i + 1] : 0;
-
 			remOut.dataNonConst[i] = ((U64) hi << 32) | lo;
 		}
 
@@ -289,7 +281,6 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 		--topB;
 
 	if(topB == 1 && b.data[0] < ((U64) 1 << 32)) {
-
 		bigIntDivModShort(*a, (U32) b.data[0], rem ? *rem : remDummy);
 		goto clean;
 	}
@@ -305,7 +296,6 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 		//Copy a into rem before zeroing a; rem holds at least b.length words and a's
 		// significant words all fit below topB, so the value survives the copy.
 		if(rem) {
-
 			for(U64 i = 0; i < rem->length; ++i)
 				rem->dataNonConst[i] = i < a->length ? a->data[i] : 0;
 		}
