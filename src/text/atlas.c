@@ -35,17 +35,21 @@ THashSetImplKeyField(GlyphAtlasEntry, U64, key);
 // means every rect coordinate fits a U16 with room for the padding.
 static const U32 Atlas_maxPageSize = 16384;
 
-Bool GlyphAtlas_init(GlyphAtlas *atlas, U32 pageSize, U32 padding, U32 maxPages,
-	const Allocator *alloc, Error *e_rr) {
+Bool GlyphAtlas_init(
+	GlyphAtlas *atlas,
+	U32 pageSize,
+	U32 padding,
+	U32 maxPages,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	if(!atlas || !alloc) {
-
 		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_init()::atlas and alloc are required");
 		return false;
 	}
 
 	if(pageSize == 0 || pageSize > Atlas_maxPageSize || maxPages == 0 || maxPages > 0xFFFF) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_init()::page size or page count out of range");
 		return false;
 	}
@@ -76,13 +80,11 @@ void GlyphAtlas_done(GlyphAtlas *atlas) {
 Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect *rect, Error *e_rr) {
 
 	if(!atlas || !pageIndex || !rect) {
-
 		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_alloc()::atlas, pageIndex and rect are required");
 		return false;
 	}
 
 	if(w == 0 || h == 0) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_alloc()::slot size must be positive");
 		return false;
 	}
@@ -91,7 +93,6 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 	const U64 slotH = (U64) h + atlas->padding;
 
 	if(slotW > atlas->pageSize || slotH > atlas->pageSize) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_alloc()::slot larger than a page");
 		return false;
 	}
@@ -111,7 +112,6 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 			continue;
 
 		if(newShelf) {
-
 			page->shelfY += page->shelfHeight;
 			page->shelfX = 0;
 			page->shelfHeight = 0;
@@ -132,7 +132,6 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 	}
 
 	if(atlas->pages.length >= atlas->maxPages) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(2, 0, "GlyphAtlas_alloc()::atlas is full");
 		return false;
 	}
@@ -148,7 +147,6 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 	page.height = atlas->pageSize;
 
 	if(!ListGlyphAtlasPage_pushBack(&atlas->pages, page, atlas->alloc, e_rr)) {
-
 		Buffer_free(&page.pixels, atlas->alloc);
 		return false;
 	}
@@ -158,17 +156,23 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 	return GlyphAtlas_alloc(atlas, w, h, pageIndex, rect, e_rr);
 }
 
-Bool GlyphAtlas_write(GlyphAtlas *atlas, U32 pageIndex, const AtlasRect *rect, const U8 *src,
-	U32 srcW, U32 srcH, U32 srcPitch, Error *e_rr) {
+Bool GlyphAtlas_write(
+	GlyphAtlas *atlas,
+	U32 pageIndex,
+	const AtlasRect *rect,
+	const U8 *src,
+	U32 srcW,
+	U32 srcH,
+	U32 srcPitch,
+	Error *e_rr
+) {
 
 	if(!atlas || !rect || !src) {
-
 		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_write()::atlas, rect and src are required");
 		return false;
 	}
 
 	if(pageIndex >= atlas->pages.length) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_write()::pageIndex out of range");
 		return false;
 	}
@@ -179,13 +183,11 @@ Bool GlyphAtlas_write(GlyphAtlas *atlas, U32 pageIndex, const AtlasRect *rect, c
 		rect->x > page->width || page->width - rect->x < rect->w ||
 		rect->y > page->height || page->height - rect->y < rect->h
 	) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(2, 0, "GlyphAtlas_write()::rect outside the page");
 		return false;
 	}
 
 	if(srcPitch < srcW) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(3, 0, "GlyphAtlas_write()::srcPitch smaller than srcW");
 		return false;
 	}
@@ -226,13 +228,11 @@ Bool GlyphAtlas_find(const GlyphAtlas *atlas, U64 key, GlyphAtlasEntry *out) {
 Bool GlyphAtlas_put(GlyphAtlas *atlas, U64 key, U32 pageIndex, const AtlasRect *rect, Error *e_rr) {
 
 	if(!atlas || !rect) {
-
 		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_put()::atlas and rect are required");
 		return false;
 	}
 
 	if(pageIndex > 0xFFFF) {
-
 		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_put()::pageIndex out of range");
 		return false;
 	}

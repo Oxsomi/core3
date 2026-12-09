@@ -61,7 +61,6 @@ namespace oxc {
 			Font &operator=(Font &&other) noexcept {
 
 				if(this != &other) {
-
 					c::TrueType_done(&_f);
 					_f = other._f;
 					other._f = {};
@@ -74,9 +73,7 @@ namespace oxc {
 			// alive while this Font is used.
 
 			[[nodiscard]] c::Bool init(c::Buffer sfnt, c::Error *e_rr) noexcept {
-
 				c::TrueType_done(&_f);
-
 				return c::TrueType_init(&_f, sfnt, e_rr);
 			}
 

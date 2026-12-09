@@ -605,7 +605,6 @@ clean:
 }
 
 static void AtlasFailingAlloc_free(void *allocator, Buffer buf) {
-
 	const AtlasFailingAlloc *failing = (const AtlasFailingAlloc*) allocator;
 	failing->inner->free(failing->inner->ptr, buf);
 }

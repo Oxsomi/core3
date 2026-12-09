@@ -143,9 +143,7 @@ extern "C" void Test_rasterTriangleSum(Test *t) {
 	U64 nonZero = 0;
 
 	for(U64 i = 0; i < 8; ++i) {
-
 		sum += cov.ptrNonConst[i];
-
 		if(cov.ptrNonConst[i])
 			++nonZero;
 	}
@@ -191,7 +189,6 @@ extern "C" void Test_rasterHole(Test *t) {
 
 	for(U32 row = 0; row < 4; ++row)
 		for(U32 x = 0; x < 4; ++x) {
-
 			const Bool inHole = x >= 1 && x < 3 && row >= 1 && row < 3;
 
 			if(cov.ptrNonConst[(U64) row * 4 + x] != (inHole ? 0 : 255))
@@ -270,10 +267,8 @@ extern "C" void Test_rasterQuadFlatten(Test *t) {
 		Bool same = again.length == segs.length;
 
 		for(U64 i = 0; i < segs.length && same; ++i) {
-
 			const RasterSegment *a = &again.ptr[i];
 			const RasterSegment *b = &segs.ptr[i];
-
 			same = a->x0 == b->x0 && a->y0 == b->y0 && a->x1 == b->x1 && a->y1 == b->y1;
 		}
 
@@ -325,7 +320,6 @@ extern "C" void Test_rasterBounds(Test *t) {
 	RasterPath path = {};
 
 	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-
 		Buffer_free(&cov, t->alloc);
 		return;
 	}
@@ -442,7 +436,6 @@ extern "C" void Test_rasterGolden(Test *t) {
 	Raster_testRender(t, &path, 24, 24, &cov);
 
 	if(!cov.ptrNonConst) {
-
 		RasterPath_done(&path, t->alloc);
 		return;
 	}

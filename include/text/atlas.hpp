@@ -62,7 +62,6 @@ namespace oxc {
 			Atlas &operator=(Atlas &&other) noexcept {
 
 				if(this != &other) {
-
 					c::GlyphAtlas_done(&_a);
 					_a = other._a;
 					other._a = {};
@@ -77,9 +76,7 @@ namespace oxc {
 			[[nodiscard]] c::Bool init(c::U32 pageSize, c::U32 padding, c::U32 maxPages,
 				const c::Allocator *alloc, c::Error *e_rr
 			) noexcept {
-
 				c::GlyphAtlas_done(&_a);
-
 				return c::GlyphAtlas_init(&_a, pageSize, padding, maxPages, alloc, e_rr);
 			}
 
