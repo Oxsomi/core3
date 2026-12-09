@@ -27,26 +27,21 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/string_read_helper.h"
 
-	static Ns timeCalendarDate(const U16 year, const U8 month, const U8 day, const U8 hour, const U8 minute, const U8 second,
-		const U32 ns) {
-
+	static Ns timeCalendarDate(
+		const U16 year,
+		const U8 month,
+		const U8 day,
+		const U8 hour,
+		const U8 minute,
+		const U8 second,
+		const U32 ns
+	) {
 		const Date date = { ns, year, month, day, hour, minute, second, 0 };
-
 		return Time::date(&date, false);
 	}
 
 	static Bool timeCalendarDateEq(const Date *a, const Date *b) {
-
-		Bool same = a->ns == b->ns;
-
-		same &= a->year == b->year;
-		same &= a->month == b->month;
-		same &= a->day == b->day;
-		same &= a->hour == b->hour;
-		same &= a->minute == b->minute;
-		same &= a->second == b->second;
-
-		return same;
+		return Buffer_eq(Buffer_createRefConst(a, sizeof(*a)), Buffer_createRefConst(b, sizeof(*b)));
 	}
 
 	static Bool timeCalendarFormatEq(const Ns time, const C8 *expected) {
@@ -60,16 +55,12 @@ namespace oxc { namespace c {
 	}
 
 	static Bool timeCalendarParseEq(const C8 *text, const Ns expected) {
-
 		Ns parsed = 0;
-
 		return Time::parseFormat(&parsed, (C8 *) text, false) && parsed == expected;
 	}
 
 	static Bool timeCalendarParseRefused(const C8 *text) {
-
 		Ns parsed = 12345;
-
 		return !Time::parseFormat(&parsed, (C8 *) text, false) && parsed == 12345;
 	}
 }}
@@ -124,7 +115,6 @@ extern "C" void Test_timeCalendar(oxc::c::Test *t) {
 	Bool monthEndsRefused = true;
 
 	for(U8 month = 1; month <= 12; ++month) {
-
 		monthEndsValid &= timeCalendarDate(2024, month, lastDays[month - 1], 12, 0, 0, 0) != U64_MAX;
 		monthEndsRefused &= timeCalendarDate(2024, month, lastDays[month - 1] + 1, 12, 0, 0, 0) == U64_MAX;
 	}
@@ -170,9 +160,7 @@ extern "C" void Test_timeCalendar(oxc::c::Test *t) {
 	Bool tableOk = true;
 
 	for(U64 i = 0; i < sizeof(table) / sizeof(table[0]); ++i) {
-
 		const Ns ts = Time::date(&table[i], false);
-
 		tableOk &= ts == tableNs[i];
 		tableOk &= Time::getDate(ts, &back, false) && timeCalendarDateEq(&back, &table[i]);
 	}
