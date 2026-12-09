@@ -41,7 +41,7 @@ static Bool adler32Is(const Buffer buf, EHashImplFlags only, U32 want) {
 
 static Bool adler32Agrees(const Buffer buf, EHashImplFlags only) {
 	U32 want = 0;
-	return Buffer_adler32Impl(buf, EHashImplFlags_SWSlow, &want, NULL) && adler32Is(buf, only, want);
+	return Buffer_adler32Impl(buf, EHashImplFlags_SWFallback, &want, NULL) && adler32Is(buf, only, want);
 }
 
 void Test_inflateAdler32(Test *t) {
@@ -98,20 +98,21 @@ void Test_inflateAdler32(Test *t) {
 	for(U64 i = 0; i < bigLen + 16; ++i)
 		big.ptrNonConst[i] = (U8) Random_nextInt(&seed, 256);
 
-	//SWSlow everywhere and SWFast on SIMD builds; Adler-32 has no hash instruction or I32x8 implementation.
+	//SWFallback everywhere and SWSimd on SIMD builds; Adler-32 has no hash instruction.
 
 	const EHashImplFlags supported = Buffer_adler32Supported();
-	const Bool hasFast = !!(supported & EHashImplFlags_SWFast);
+	const Bool hasSimd = !!(supported & EHashImplFlags_SWSimd);
 
-	Test_assert(t, "adler32 supports SWSlow", !!(supported & EHashImplFlags_SWSlow));
-	Test_assert(t, "adler32 supports SWFast on SIMD builds", hasFast == (_SIMD != SIMD_NONE));
-	Test_assert(t, "adler32 supports nothing else", !(supported & ~(EHashImplFlags_SWFast | EHashImplFlags_SWSlow)));
+	Test_assert(t, "adler32 supports SWFallback", !!(supported & EHashImplFlags_SWFallback));
+	Test_assert(t, "adler32 supports SWSimd on SIMD builds", hasSimd == (_SIMD != SIMD_NONE));
+	const EHashImplFlags known = (EHashImplFlags) (EHashImplFlags_SWSimd | EHashImplFlags_SWFallback);
+	Test_assert(t, "adler32 supports nothing else", !(supported & ~known));
 
-	//One assert per implementation: the pinned values, then SWSlow's hash from every start 0 to 15 at every length up
-	// to 300 and around the 5552 byte blocks, over the pattern, the 0xFF run and the random bytes.
+	//One assert per implementation: the pinned values, then SWFallback's hash from every start 0 to 15 at every length
+	// up to 300 and around the 5552 byte blocks, over the pattern, the 0xFF run and the random bytes.
 
 	static const C8 *const implRows[EHashImpl_Count] = {
-		"adler32 HW matches", "adler32 SWFastest matches", "adler32 SWFast matches", "adler32 SWSlow matches"
+		"adler32 HW matches", "adler32 SWSimd matches", "adler32 SWFallback matches"
 	};
 
 	static const U64 bounds[4] = { 5551, 5552, 5553, 2 * 5552 + 1 };
@@ -157,10 +158,10 @@ void Test_inflateAdler32(Test *t) {
 	// an unknown bit, a null output.
 
 	const Buffer abc = pinned[1];
-	const EHashImplFlags hwOrSlow = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWSlow);
-	const EHashImplFlags missing = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFastest);
+	const EHashImplFlags hwOrFallback = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFallback);
+	const EHashImplFlags missing = EHashImplFlags_HW;
 
-	Test_assert(t, "adler32 mixed allowed set runs", adler32Is(abc, hwOrSlow, 0x024D0127));
+	Test_assert(t, "adler32 mixed allowed set runs", adler32Is(abc, hwOrFallback, 0x024D0127));
 
 	U32 untouched = 0xA5A5A5A5;
 	Error err = Error_none();

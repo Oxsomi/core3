@@ -377,7 +377,6 @@ Bool CLI_profileAdler32Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	(void) args;
 	(void) e_rr;
-
 	const Ns then = Time_now();
 	const U32 hash = Buffer_adler32(buf);
 	const Ns now = Time_now();
