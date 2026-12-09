@@ -31,7 +31,6 @@
 // or overflows, so shift as unsigned (defined wrap-around) and cast back. The bit pattern, and so
 // the bit-exactness against the reference, is unchanged on two's-complement targets.
 static inline I32 jpeg_lshift(I32 x, U32 n) {
-
 	return (I32) ((U32) x << n);
 }
 
@@ -40,17 +39,14 @@ static inline I32 jpeg_lshift(I32 x, U32 n) {
 // arithmetic. Dequantized products themselves (|coef| <= 32767 times quant <= 255) cannot overflow
 // and stay plain multiplications.
 static inline I32 jpeg_imul(I32 a, I32 b) {
-
 	return (I32) ((U32) a * (U32) b);
 }
 
 static inline I32 jpeg_iadd(I32 a, I32 b) {
-
 	return (I32) ((U32) a + (U32) b);
 }
 
 static inline I32 jpeg_isub(I32 a, I32 b) {
-
 	return (I32) ((U32) a - (U32) b);
 }
 
@@ -58,7 +54,6 @@ static inline I32 jpeg_isub(I32 a, I32 b) {
 // negative value is implementation defined in C, but arithmetic (sign-extending) shift is what
 // every target we build for does, and the reference relies on it the same way.
 static inline I32 jpeg_descale(I32 x, U32 n) {
-
 	return jpeg_iadd(x, 1 << (n - 1)) >> n;
 }
 
@@ -385,9 +380,7 @@ void Jpeg_idct2x2(const JpegBlock block, const U8 *quant, U8 *out, U32 outStride
 }
 
 void Jpeg_idct1x1(const JpegBlock block, const U8 *quant, U8 *out) {
-
 	//The whole block collapses to its average: one eighth of the dequantized DC.
 	const I32 dcval = jpeg_descale((I32) block[0] * quant[0], 3);
-
 	*out = jpeg_rangeLimit(dcval);
 }

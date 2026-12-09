@@ -45,7 +45,6 @@ static void jpeg_bitsFill(JpegBits *bits) {
 	while(bits->bitcount <= 40 && !bits->marker && !bits->truncated) {
 
 		if(bits->pos >= bits->end) {
-
 			bits->truncated = true;
 			break;
 		}
@@ -53,14 +52,12 @@ static void jpeg_bitsFill(JpegBits *bits) {
 		U8 x = bits->data[bits->pos++];
 
 		if(x != 0xFF) {
-
 			bits->bitbuf = bits->bitbuf << 8 | x;
 			bits->bitcount += 8;
 			continue;
 		}
 
 		if(bits->pos >= bits->end) {
-
 			bits->truncated = true;
 			break;
 		}
@@ -68,7 +65,6 @@ static void jpeg_bitsFill(JpegBits *bits) {
 		const U8 next = bits->data[bits->pos++];
 
 		if(next == 0x00) {
-
 			bits->bitbuf = bits->bitbuf << 8 | 0xFF;
 			bits->bitcount += 8;
 			continue;
@@ -81,15 +77,12 @@ static void jpeg_bitsFill(JpegBits *bits) {
 Bool Jpeg_getBits(JpegBits *bits, U32 n, I32 *valueOut) {
 
 	if(!n) {
-
 		*valueOut = 0;
 		return true;
 	}
 
 	while(bits->bitcount < n) {
-
 		jpeg_bitsFill(bits);
-
 		if((bits->marker || bits->truncated) && bits->bitcount < n)
 			return false;
 	}
@@ -167,9 +160,13 @@ static inline I32 jpeg_extend(I32 v, U32 s) {
 	return v;
 }
 
-Bool Jpeg_decodeBlock(JpegBits *bits, const JpegHuff *dcTable, const JpegHuff *acTable,
-	JpegBlock block, I32 *pred)
-{
+Bool Jpeg_decodeBlock(
+	JpegBits *bits,
+	const JpegHuff *dcTable,
+	const JpegHuff *acTable,
+	JpegBlock block,
+	I32 *pred
+) {
 
 	for(U32 i = 0; i < 64; ++i)
 		block[i] = 0;
@@ -202,10 +199,8 @@ Bool Jpeg_decodeBlock(JpegBits *bits, const JpegHuff *dcTable, const JpegHuff *a
 		const U32 run = sym >> 4, size = sym & 15;
 
 		if(!size) {
-
 			if(run < 15)
 				break;    //EOB: the rest of the block stays zero
-
 			k += 16;    //ZRL: sixteen zeros
 		}
 		else {
@@ -231,7 +226,6 @@ Bool Jpeg_decodeBlock(JpegBits *bits, const JpegHuff *dcTable, const JpegHuff *a
 static Bool jpeg_nextMarkerByte(JpegBits *bits, U8 *markerOut) {
 
 	if(bits->marker) {
-
 		*markerOut = bits->marker;
 		bits->marker = 0;
 		return true;
@@ -276,7 +270,6 @@ Bool Jpeg_expectEoi(JpegBits *bits) {
 	//Encoders emit a trailing RSTn when the last restart group is full; it is not scan data and
 	// libjpeg skips it, so we do too.
 	while(marker >= JPEG_M_RST0 && marker <= JPEG_M_RST7) {
-
 		if(!jpeg_nextMarkerByte(bits, &marker))
 			return false;
 	}

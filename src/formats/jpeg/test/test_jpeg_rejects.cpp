@@ -280,7 +280,6 @@ static const U8 rj_hugeDims[] = {
 static Bool rj_nameIs(const C8 *a, const C8 *b) {
 
 	while(*a && *b) {
-
 		if(*a++ != *b++)
 			return false;
 	}
@@ -556,10 +555,8 @@ static U8 rj_bufRstOutOfOrder[sizeof(hb_gray_rst)];
 
 //Copy rj_validGray into dst and change one byte of it.
 static void rj_patch(U8 *dst, U64 offset, U8 value) {
-
 	for(U64 i = 0; i < sizeof(rj_validGray); ++i)
 		dst[i] = rj_validGray[i];
-
 	dst[offset] = value;
 }
 
@@ -585,7 +582,6 @@ clean:
 }
 
 static void rj_failFreeFn(void *self, Buffer buf) {
-
 	const rj_FailAlloc *failing = (const rj_FailAlloc*) self;
 	failing->inner->free(failing->inner->ptr, buf);
 }
@@ -614,7 +610,6 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 	for(U64 i = 0; i + 1 < sizeof(hb_gray_rst) && !rstFound; ++i) {
 
 		if(rj_bufRstOutOfOrder[i] == 0xFF && rj_bufRstOutOfOrder[i + 1] == 0xD0) {
-
 			rj_bufRstOutOfOrder[i + 1] = 0xD1;
 			rstFound = true;
 		}
@@ -709,7 +704,6 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 		Test_assert(t, "valid base decodes", ok);
 
 		if(ok) {
-
 			Test_assert(t, "valid base size", Buffer_length(pixels) == 1);
 			Test_assert(t, "valid base value", pixels.ptr[0] == 128);
 			t->alloc->free(t->alloc->ptr, pixels);
@@ -728,7 +722,6 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 		Test_assert(t, "pool worst decodes", ok);
 
 		if(ok) {
-
 			Test_assert(t, "pool worst size", Buffer_length(pixels) == 1);
 			Test_assert(t, "pool worst value", pixels.ptr[0] == 128);
 			t->alloc->free(t->alloc->ptr, pixels);
@@ -874,7 +867,6 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 //Deterministic mutation fuzz over the scan data of the valid fixtures: single random byte XORs.
 //Decode may succeed or fail; what must never happen is a crash or a leak.
 static U64 fuzz_nextState(U64 *state) {
-
 	*state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
 	return *state >> 33;
 }
@@ -887,7 +879,6 @@ static U64 fuzz_scanStart(const U8 *data, U64 length) {
 	while(pos + 4 <= length) {
 
 		if(data[pos] != 0xFF) {
-
 			++pos;
 			continue;
 		}
@@ -898,7 +889,6 @@ static U64 fuzz_scanStart(const U8 *data, U64 length) {
 			return pos + 4 + ((U64) data[pos + 2] << 8 | data[pos + 3]);
 
 		if(marker == 0xD9 || marker == 0x00 || marker == 0xFF || (marker >= 0xD0 && marker <= 0xD7)) {
-
 			++pos;
 			continue;
 		}

@@ -79,10 +79,8 @@ extern "C" void Test_JpegHandBuilt(oxc::c::Test *t) {
 		const Bool ok = Jpeg_decode(fx->data, fx->length, &alloc, 1, &info, &pixels, &e_rr);
 
 		if(!Test_assert(t, "decode", ok)) {
-
 			if(pixels.ptr)
 				alloc.free(alloc.ptr, pixels);
-
 			continue;
 		}
 
@@ -102,7 +100,6 @@ extern "C" void Test_JpegHandBuilt(oxc::c::Test *t) {
 			for(U64 i = 0; i < fx->expectLength && same; ++i) {
 
 				if(a[i] != b[i]) {
-
 					Log_debugLn(t->alloc, "%s: diff at byte %u: own %u, expected %u", fx->name, (U32) i, a[i], b[i]);
 					same = false;
 				}
@@ -129,10 +126,8 @@ extern "C" void Test_JpegHandBuilt(oxc::c::Test *t) {
 			);
 
 			if(!Test_assert(t, "scale decode", ok)) {
-
 				if(pixels.ptr)
 					alloc.free(alloc.ptr, pixels);
-
 				continue;
 			}
 

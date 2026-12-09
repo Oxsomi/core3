@@ -39,13 +39,11 @@ const U8 jpeg_zigzag[64] = {
 };
 
 static U16 jpeg_be16(const U8 *d) {
-
 	return (U16) ((U16) d[0] << 8 | d[1]);
 }
 
 //Dots per inch to pixels per metre, rounded (the JFIF spec's own conversion).
 static I32 jpeg_dpiToPerM(U16 dpi) {
-
 	return (I32) ((U64) dpi * 10000u + 1270u) / 2540u;
 }
 
@@ -59,12 +57,10 @@ static void jpeg_parseApp0(const U8 *body, U64 len, JpegFrame *frame) {
 	const U16 xd = jpeg_be16(body + 10), yd = jpeg_be16(body + 12);
 
 	if(units == 1) {
-
 		frame->xPixPerM = jpeg_dpiToPerM(xd);
 		frame->yPixPerM = jpeg_dpiToPerM(yd);
 	}
 	else if(units == 2) {
-
 		frame->xPixPerM = (I32) xd * 100;
 		frame->yPixPerM = (I32) yd * 100;
 	}
@@ -180,7 +176,6 @@ static Bool jpeg_parseDht(const U8 *body, U64 len, JpegFrame *frame) {
 			const U32 extra = l - JPEG_FAST_BITS;
 
 			for(U32 i = 0; i < h->bits[l]; ++i) {
-
 				const U32 prefix = (h->mincode[l] + i) >> extra;
 
 				if(extra > prefixExtra[prefix])
@@ -279,7 +274,6 @@ static Bool jpeg_parseSof(const U8 *body, U64 len, JpegFrame *frame, Error *e_rr
 		//T.81 B.2.2.1: component ids are unique within a frame; a duplicate would make the scan
 		// lookup ambiguous.
 		for(U8 p = 0; p < c; ++p) {
-
 			if(frame->comps[p].id == frame->comps[c].id)
 				retError(clean, Error_invalidParameter(0, 9, "jpeg_parseSof()::duplicate component id"));
 		}
@@ -288,7 +282,6 @@ static Bool jpeg_parseSof(const U8 *body, U64 len, JpegFrame *frame, Error *e_rr
 			!frame->comps[c].hSamp || frame->comps[c].hSamp > 4 ||
 			!frame->comps[c].vSamp || frame->comps[c].vSamp > 4
 		) {
-
 			retError(clean, Error_invalidParameter(0, 6, "jpeg_parseSof()::sampling factor out of range"));
 		}
 
@@ -319,7 +312,6 @@ static Bool jpeg_parseSos(const U8 *body, U64 len, JpegFrame *frame, Error *e_rr
 		U8 found = JPEG_MAX_COMPONENTS;
 
 		for(U8 c = 0; c < frame->componentCount; ++c) {
-
 			if(frame->comps[c].id == body[1 + 2 * i])
 				found = c;
 		}
@@ -330,7 +322,6 @@ static Bool jpeg_parseSos(const U8 *body, U64 len, JpegFrame *frame, Error *e_rr
 		//A scan names every frame component exactly once; a repeat would leave the skipped
 		// component's sample uninitialised in the pixel loop.
 		for(U8 p = 0; p < i; ++p) {
-
 			if(frame->scanMap[p] == found)
 				retError(clean, Error_invalidParameter(0, 5, "jpeg_parseSos()::scan repeats a component"));
 		}
@@ -354,9 +345,14 @@ clean:
 
 //Walk the marker stream. infoOnly stops after the frame header; the full walk also collects the
 // tables, validates the scan header and reports where the entropy-coded segment starts.
-static Bool jpeg_walk(const U8 *data, U64 length, JpegFrame *frame, Bool infoOnly, U64 *scanStartOut,
-	Error *e_rr)
-{
+static Bool jpeg_walk(
+	const U8 *data,
+	U64 length,
+	JpegFrame *frame,
+	Bool infoOnly,
+	U64 *scanStartOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -369,7 +365,6 @@ static Bool jpeg_walk(const U8 *data, U64 length, JpegFrame *frame, Bool infoOnl
 	while(pos + 1 < length) {
 
 		if(data[pos] != 0xFF) {
-
 			//Fill bytes between markers are 0xFF; anything else is stream corruption.
 			retError(clean, Error_invalidParameter(0, 2, "jpeg_walk()::marker expected"));
 		}
@@ -390,7 +385,6 @@ static Bool jpeg_walk(const U8 *data, U64 length, JpegFrame *frame, Bool infoOnl
 			marker == 0x01 || (marker >= 0xC5 && marker <= 0xC9) || (marker >= 0xCA && marker <= 0xCF) ||
 			(marker >= 0xD1 && marker <= 0xD7) || marker == 0x00
 		) {
-
 			continue;
 		}
 
@@ -409,13 +403,11 @@ static Bool jpeg_walk(const U8 *data, U64 length, JpegFrame *frame, Bool infoOnl
 			jpeg_parseApp0(body, bodyLen, frame);
 
 		else if(marker == JPEG_M_DQT) {
-
 			if(!jpeg_parseDqt(body, bodyLen, frame))
 				retError(clean, Error_invalidParameter(0, 5, "jpeg_walk()::malformed DQT"));
 		}
 
 		else if(marker == JPEG_M_DHT) {
-
 			if(!jpeg_parseDht(body, bodyLen, frame))
 				retError(clean, Error_invalidParameter(0, 6, "jpeg_walk()::malformed DHT"));
 		}
@@ -432,14 +424,11 @@ static Bool jpeg_walk(const U8 *data, U64 length, JpegFrame *frame, Bool infoOnl
 				goto clean;
 		}
 		else if(marker == JPEG_M_SOF1 || marker == JPEG_M_SOF2 || marker == JPEG_M_SOF3) {
-
 			retError(clean, Error_invalidParameter(0, 8, "jpeg_walk()::progressive and extended streams are not supported"));
 		}
 		else if(marker == JPEG_M_DRI) {
-
 			if(bodyLen < 2)
 				retError(clean, Error_invalidParameter(0, 9, "jpeg_walk()::malformed DRI"));
-
 			frame->restartInterval = jpeg_be16(body);
 		}
 		else if(marker == JPEG_M_SOS) {
@@ -566,9 +555,15 @@ static void jpeg_idctSized(const JpegBlock block, const U8 *quant, U8 *dst, U32 
 		Jpeg_idct1x1(block, quant, dst);
 }
 
-Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, JpegInfo *infoOut,
-	Buffer *pixelsOut, Error *e_rr)
-{
+Bool Jpeg_decode(
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	U32 scale,
+	JpegInfo *infoOut,
+	Buffer *pixelsOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 	Buffer pixels = Buffer_createNull();
@@ -625,7 +620,6 @@ Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, 
 			(maxH * dctMin) % (frame.comps[c].hSamp * s * 2) == 0 &&
 			(maxV * dctMin) % (frame.comps[c].vSamp * s * 2) == 0
 		) {
-
 			s *= 2;
 		}
 
@@ -653,7 +647,6 @@ Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, 
 	U64 blocksPerMcu = 0;
 
 	for(U8 i = 0; i < frame.componentCount; ++i) {
-
 		const JpegComponent *comp = &frame.comps[frame.scanMap[i]];
 		blocksPerMcu += (U64) comp->hSamp * comp->vSamp;
 	}
@@ -662,7 +655,6 @@ Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, 
 		retError(clean, Error_invalidState(1, "Jpeg_decode()::MCU count exceeds the entropy data"));
 
 	if(!alloc->alloc(alloc->ptr, outW * outH * bpp, &pixels, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}
@@ -744,7 +736,6 @@ Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, 
 		const U32 cols = (U32) (mcuX0 >= outW ? 0 : (outW - mcuX0 < mcuW ? outW - mcuX0 : mcuW));
 
 		for(U32 y = 0; y < rows; ++y) {
-
 			U8 *row = pixels.ptrNonConst + (mcuY0 + y) * outW * bpp + mcuX0 * bpp;
 			writeRow(sample[0], sample[1], sample[2], &up, y, row, cols);
 		}
