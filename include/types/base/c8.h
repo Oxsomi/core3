@@ -24,7 +24,8 @@
 #include "types/base/constants.h"
 #include <limits.h>
 
-//Transforming a string to a U16, U32 or U64
+//Transforming a string to a U16, U32 or U64.
+//The first argument ends up as the low byte of the result.
 
 #define C8x2(x, y) ((((U16)y) << 8) | x)
 #define C8x4(x, y, z, w) ((((U32)C8x2(z, w)) << 16) | C8x2(x, y))
@@ -108,6 +109,7 @@ static inline Bool C8_isSymbol(C8 c) {
 
 static inline Bool C8_isValidAscii(C8 c) { return (c >= 0x20 && c < 0x7F) || c == '\t' || c == '\n' || c == '\r'; }
 
+//Bytes from 0x80 up pass through so UTF-8 stays valid; ASCII must be printable and outside <>:"|?*/\\.
 static inline Bool C8_isValidFileName(C8 c) {
 
 	#if CHAR_MIN < 0
@@ -124,10 +126,12 @@ static inline Bool C8_isValidFileName(C8 c) {
 		c != '?' && c != '*' && c != '/' && c != '\\';
 }
 
+//Each gives U8_MAX for a byte outside its base's digits.
 static inline U8 C8_bin(C8 c) { return c == '0' ? 0 : (c == '1' ? 1 : U8_MAX); }
 static inline U8 C8_oct(C8 c) { return C8_isOct(c) ? c - '0' : U8_MAX; }
 static inline U8 C8_dec(C8 c) { return C8_isDec(c) ? c - '0' : U8_MAX; }
 
+//Gives U8_MAX for a byte outside 0-9, A-F and a-f.
 static inline U8 C8_hex(C8 c) {
 
 	if (C8_isDec(c))
@@ -142,6 +146,7 @@ static inline U8 C8_hex(C8 c) {
 	return U8_MAX;
 }
 
+//Gives U8_MAX for a byte outside 0-9, A-Z, a-z, _ and $.
 static inline U8 C8_nyto(C8 c) {
 
 	if (C8_isDec(c))
@@ -159,6 +164,7 @@ static inline U8 C8_nyto(C8 c) {
 	return c == '$' ? 63 : U8_MAX;
 }
 
+//Each create below gives C8_MAX for a value outside its base's range.
 static inline C8 C8_createBin(U8 v) { return (v == 0 ? '0' : (v == 1 ? '1' : C8_MAX)); }
 static inline C8 C8_createOct(U8 v) { return v < 8 ? '0' + v : C8_MAX; }
 static inline C8 C8_createDec(U8 v) { return v < 10 ? '0' + v : C8_MAX; }

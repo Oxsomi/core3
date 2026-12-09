@@ -21,7 +21,7 @@
 //graphics/test/interface/test_graphics_refused_buffer.c
 //
 //GraphicsDevice/refusedBuffer: a buffer create that fails gives back everything it took.
-//A buffer the device refuses (bigger than its largest buffer) must not keep the device alive.
+//A buffer the device refuses (bigger than its largest buffer, or 0 bytes) must not keep the device alive.
 //The second half fails one allocation at a time inside the create, which reaches the failures an argument check cannot:
 // the device has to be released again after each, whichever allocation was the one that failed,
 // and the memory block that was set aside for the buffer or the render texture has to be given back.
@@ -383,6 +383,21 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "refusedSize", !created && !buffer);
 			err = Error_none();
 		}
+
+		//0 bytes: no backend can create a resource of that size
+
+		DeviceBufferRef *zero = NULL;
+
+		const Bool zeroCreated = GraphicsDeviceRef_createBuffer(
+			deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, NULL, &name, 0, &zero, &err
+		);
+
+		Test_assert(
+			t, "refusedZero",
+			!zeroCreated && !zero && err.genericError == EGenericError_InvalidParameter && err.paramId == 5 && !err.errorSubId
+		);
+
+		err = Error_none();
 
 		Test_assert(t, "refusedReference", AtomicI64_load(&deviceRef->refCount) == before);
 	}
