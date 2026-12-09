@@ -25,6 +25,7 @@
 
 namespace oxc { namespace c {
 	#include "graphics/generic/instance.h"
+	#include "graphics/generic/interface.h"
 	#include "types/container/buffer.h"
 }}
 
@@ -375,58 +376,83 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 				*alloc, "-- internalPipelines: the blob has %" PRIu32 " sizes, the fresh device %" PRIu64, sizeCount, ownSizes
 			);
 
-			if(sizeCount > ownSizes) {
-				c::Test_assert(t, "setOwnCache", c::GraphicsDeviceRef_setPipelineCache(ownDeviceRef, blob, e_rr));
-				c::Test_assert(t, "ownCacheTaken", own->pipelineSizes.length / 2 >= sizeCount);
-			}
+			//The sizes are only taken with driver data this device accepts, and a driver may refuse the first device's
+			// data on a second one (the Android emulator does): then nothing below has anything to check
 
-			//A key neither the blob nor the device holds, looked for since a key is a hash and can be any 64 bit value
+			const c::U64 driverAt = 24 + (c::U64) sizeCount * 2 * sizeof(c::U64);
+			c::Bool takesDriverData = false;
 
-			const c::U64 *pairs = (const c::U64*) (blob.ptr + 24);
-			c::U64 key = c::U64_MAX;
+			c::Test_assert(t, "probeDriverData", (
+				c::Buffer_length(blob) == driverAt + driverBytes &&
+				c::GraphicsDevice_loadPipelineCacheExt(
+					own, c::Buffer_createRefConst(blob.ptr + driverAt, driverBytes), &takesDriverData, e_rr
+				)
+			));
 
-			while (
-				TestPipelineCache_find(pairs, sizeCount, key) ||
-				TestPipelineCache_find(own->pipelineSizes.ptr, own->pipelineSizes.length / 2, key)
-			)
-				--key;
+			if(!takesDriverData)
+				c::Test_print(t, "The driver refuses the first device's pipeline cache on a second device here, skipping");
 
-			const c::U64 pair[2] = { key, 4096 };
-			const c::U64 head = 24 + sizeCount * sizeof(pair);
+			else {
 
-			//The blob with that pair after its own: the size count plus one, the pairs, the new pair, then the driver's bytes
-
-			if (
-				c::Test_assert(t, "blobLength", c::Buffer_length(blob) == head + driverBytes) &&
-				c::Test_assert(t, "syntheticBlob", c::Buffer_createUninitializedBytes(
-					head + sizeof(pair) + driverBytes, alloc, &synthetic, e_rr
-				))
-			) {
-
-				c::U8 *out = synthetic.ptrNonConst;
-				const c::Buffer driverData = c::Buffer_createRefConst(blob.ptr + head, driverBytes);
-
-				c::Buffer_memcpy(c::Buffer_createRef(out, head), c::Buffer_createRefConst(blob.ptr, head));
-				c::Buffer_memcpy(c::Buffer_createRef(out + head, sizeof(pair)), c::Buffer_createRefConst(pair, sizeof(pair)));
-				c::Buffer_memcpy(c::Buffer_createRef(out + head + sizeof(pair), driverBytes), driverData);
-				*(c::U32*) (out + 8) = sizeCount + 1;
-
-				c::Test_assert(t, "setSyntheticCache", c::GraphicsDeviceRef_setPipelineCache(ownDeviceRef, synthetic, e_rr));
-
-				const c::U64 *recorded = own->pipelineSizes.ptr;
-				const c::U64 recordedCount = own->pipelineSizes.length / 2;
-				const c::U64 *taken = TestPipelineCache_find(recorded, recordedCount, key);
-
-				c::Test_assert(t, "syntheticTaken", taken && taken[1] == pair[1]);
-
-				c::Bool everyPair = true;
-
-				for(c::U64 i = 0; i < sizeCount; ++i) {
-					taken = TestPipelineCache_find(recorded, recordedCount, pairs[i * 2]);
-					everyPair &= taken && taken[1] == pairs[i * 2 + 1];
+				if(sizeCount > ownSizes) {
+					c::Test_assert(t, "setOwnCache", c::GraphicsDeviceRef_setPipelineCache(ownDeviceRef, blob, e_rr));
+					c::Test_assert(t, "ownCacheTaken", own->pipelineSizes.length / 2 >= sizeCount);
 				}
 
-				c::Test_assert(t, "blobPairsTaken", everyPair);
+				//A key neither the blob nor the device holds, looked for since a key is a hash and can be any 64 bit value
+
+				const c::U64 *pairs = (const c::U64*) (blob.ptr + 24);
+				c::U64 key = c::U64_MAX;
+
+				while (
+					TestPipelineCache_find(pairs, sizeCount, key) ||
+					TestPipelineCache_find(own->pipelineSizes.ptr, own->pipelineSizes.length / 2, key)
+				)
+					--key;
+
+				const c::U64 pair[2] = { key, 4096 };
+				const c::U64 head = 24 + sizeCount * sizeof(pair);
+
+				//The blob with that pair after its own: the size count plus one, the pairs, the new pair, then the
+				// driver's bytes
+
+				if (
+					c::Test_assert(t, "blobLength", c::Buffer_length(blob) == head + driverBytes) &&
+					c::Test_assert(t, "syntheticBlob", c::Buffer_createUninitializedBytes(
+						head + sizeof(pair) + driverBytes, alloc, &synthetic, e_rr
+					))
+				) {
+
+					c::U8 *out = synthetic.ptrNonConst;
+					const c::Buffer driverData = c::Buffer_createRefConst(blob.ptr + head, driverBytes);
+
+					c::Buffer_memcpy(c::Buffer_createRef(out, head), c::Buffer_createRefConst(blob.ptr, head));
+					c::Buffer_memcpy(
+						c::Buffer_createRef(out + head, sizeof(pair)), c::Buffer_createRefConst(pair, sizeof(pair))
+					);
+
+					c::Buffer_memcpy(c::Buffer_createRef(out + head + sizeof(pair), driverBytes), driverData);
+					*(c::U32*) (out + 8) = sizeCount + 1;
+
+					c::Test_assert(
+						t, "setSyntheticCache", c::GraphicsDeviceRef_setPipelineCache(ownDeviceRef, synthetic, e_rr)
+					);
+
+					const c::U64 *recorded = own->pipelineSizes.ptr;
+					const c::U64 recordedCount = own->pipelineSizes.length / 2;
+					const c::U64 *taken = TestPipelineCache_find(recorded, recordedCount, key);
+
+					c::Test_assert(t, "syntheticTaken", taken && taken[1] == pair[1]);
+
+					c::Bool everyPair = true;
+
+					for(c::U64 i = 0; i < sizeCount; ++i) {
+						taken = TestPipelineCache_find(recorded, recordedCount, pairs[i * 2]);
+						everyPair &= taken && taken[1] == pairs[i * 2 + 1];
+					}
+
+					c::Test_assert(t, "blobPairsTaken", everyPair);
+				}
 			}
 		}
 	}
