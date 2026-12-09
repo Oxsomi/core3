@@ -19,12 +19,13 @@
 */
 
 //types/math/vec8i.h
-//I32x8 on every target: the AVX2 register on x64 (vec8i_sse.h), two I32x4 halves elsewhere (vec8i_fallback.h).
+//I32x8 on every target: one AVX2 register in a source built for AVX2 (vec8i_sse.h), two I32x4 halves everywhere else
+// (vec8i_fallback.h), x64 without AVX2 included.
 
 #pragma once
 #include "types/math/vec4i.h"
 
-#if _SIMD == SIMD_SSE
+#if _SIMD == SIMD_SSE && defined(__AVX2__)
 	#include "types/math/vec8i_sse.h"
 #else
 	#include "types/math/vec8i_fallback.h"

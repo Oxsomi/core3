@@ -28,13 +28,14 @@ if((EnableASAN OR EnableUBSAN) AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
 	)
 endif()
 
-# Instruction sets the x64 SIMD paths assume (F16C for flp.c, FMA for vec4f_sse.inc.h, AVX2 for vec8i_sse.h).
+# Instruction sets the x64 SIMD paths assume (F16C for flp.c, FMA for vec4f_sse.inc.h). AVX2 is not one of them: only
+# a source built for it with its own flags (container CMakeLists) uses it, behind a CPU check.
 # clang and gcc gate each intrinsic behind a -m flag, so only spellings every driver accepts belong here:
 # clang-cl treats -mfpmath=sse and -msse4 as unknown arguments, which /WX makes fatal.
 
 set(X64_SIMD_FLAGS
 	-msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2
-	-mrdrnd -msha -maes -mpclmul -mbmi2 -mf16c -mavx -mavx2 -mfma
+	-mrdrnd -msha -maes -mpclmul -mbmi2 -mf16c -mavx -mfma
 )
 
 # Shared by the inline vector functions and the producer build; the math target publishes it to consumers.
@@ -52,7 +53,7 @@ if(EnableSIMD)
 			set(OXC3_SIMD_FLAGS -march=armv8-a+simd+crypto+crc)
 		endif()
 	elseif(MSVC AND NOT isClangCl)
-		set(OXC3_SIMD_FLAGS /arch:AVX2)
+		set(OXC3_SIMD_FLAGS /arch:AVX)
 	else()
 		set(OXC3_SIMD_FLAGS ${X64_SIMD_FLAGS})
 	endif()

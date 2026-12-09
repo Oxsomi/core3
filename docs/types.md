@@ -81,8 +81,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
 - **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, run by the
   fastest implementation this CPU and build support (`EHashImpl`, fastest first): `HW`, the Armv8.2 SHA-512
-  instructions where the CPU has them; `SWSimd`, scalar rounds with the message schedule four words at a time in
-  `I32x8` (every SIMD build); `SWFallback`, portable scalar code. `Buffer_sha512Supported` lists them as
+  instructions where the CPU has them; `SWSimd`, scalar rounds with the message schedule two words at a time in
+  `I32x4` (every SIMD build); `SWFallback`, portable scalar code. `Buffer_sha512Supported` lists them as
   `EHashImplFlags`, `Buffer_sha512Impl` / `Buffer_sha384Impl` take such bits to limit the choice, and
   `profile sha512` times each one.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,
@@ -104,8 +104,9 @@ so its rounding follows `(x + y) + (z + w)`. Integer vector modulo follows the d
 exact multiples produce zero, including `I32_MIN` modulo -1. A zero divisor is undefined.
 `I32x4` also works on two U64 lanes: `I32x4_addI64x2`, `I32x4_lsh64` / `I32x4_rsh64`, `I32x4_rol64` / `I32x4_ror64` and
 `I32x4_swapEndianness64x2` (bytes reversed within each lane), which the SHA-512 schedule uses on every SIMD target.
-`I32x8` (`vec8i.h`) is one AVX2 register on x64, where AVX2 is the baseline (`vec8i_sse.h`), and two `I32x4` halves on
-every other target (`vec8i_fallback.h`), with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
+`I32x8` (`vec8i.h`) is one AVX2 register in a source built for AVX2 (`vec8i_sse.h`), which only runs after an
+`ECPUFeatures_Vec8i` check since AVX2 is not part of the x64 baseline, and two `I32x4` halves everywhere else
+(`vec8i_fallback.h`), with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
 `I32x8_swapEndianness64x4`, `I32x8_combineRightShift`, ...), and element shifts, 32 bit shifts and byte swaps that stay
 within each `I32x4` half, as AVX2's do. `I32x8_aesEnc`, `I32x8_aesEncLast` and `I32x8_clmul64` are the VAES and
 VPCLMULQDQ instructions, x64 only, for a source built for them.

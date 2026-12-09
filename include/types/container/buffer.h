@@ -189,7 +189,7 @@ void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of n
 
 typedef enum EHashImpl {
 	EHashImpl_HW,                  //The CPU's hash instructions
-	EHashImpl_SWSimd,              //Vector code (I32x8) beside the scalar rounds
+	EHashImpl_SWSimd,              //Vector code (I32x4) beside the scalar rounds
 	EHashImpl_SWFallback,          //Portable scalar code
 	EHashImpl_Count
 } EHashImpl;

@@ -29,7 +29,8 @@
 	extern "C" {
 #endif
 
-//The x64 I32x8 is one AVX2 register (AVX2 is the x64 baseline); vec8i_fallback.h has the same ops on two I32x4.
+//One AVX2 register: vec8i.h picks this in a source built for AVX2, which runs behind an ECPUFeatures_Vec8i check;
+// vec8i_fallback.h has the same ops on two I32x4.
 
 typedef __m256i I32x8;
 

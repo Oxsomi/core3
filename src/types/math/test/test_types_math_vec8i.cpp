@@ -19,7 +19,12 @@
 */
 
 //types/math/test/test_types_math_vec8i.cpp
-//I32x8 on every target: the AVX2 register on x64, two I32x4 halves elsewhere, with the same results.
+//I32x8 on every target with the same results: two I32x4 halves here, the AVX2 register in test_types_math_vec8i_avx2.cpp.
+
+#ifndef TEST_VEC8I_FUNCTION
+	#define TEST_VEC8I_FUNCTION Test_vec8i
+	#define TEST_VEC8I_MODULE "I32x8"
+#endif
 
 #include "types/math/vec4i.hpp"
 
@@ -37,9 +42,9 @@ static Bool Test_vec8iEquals(I32x8 v, const void *expected) {
 	return Buffer_eq(Buffer_createRefConst(got, sizeof(got)), Buffer_createRefConst(expected, sizeof(got)));
 }
 
-extern "C" void Test_vec8i(Test *t) {
+extern "C" void TEST_VEC8I_FUNCTION(Test *t) {
 
-	Test_setModule(t, "I32x8");
+	Test_setModule(t, TEST_VEC8I_MODULE);
 
 	//The lanes cross the I32 halves on purpose: a lane bit set at 0 and 63, a pattern, all ones, the low half only
 
