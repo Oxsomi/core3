@@ -115,7 +115,6 @@ void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef);
-void Test_graphicsZeroBuffer(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef);
