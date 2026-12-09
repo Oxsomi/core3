@@ -23,7 +23,7 @@ A hash can be calculated as following:
 
 `OxC3 hash file -format SHA256 -input myDialog.txt`
 
-Where the format can either be `CRC32C`, `MD5`, `FNV1A64` or `SHA256`.
+Where the format can either be `CRC32C`, `MD5`, `FNV1A64`, `SHA256`, `SHA512` or `SHA384`.
 
 A hash from a string can be calculated like so:
 
@@ -402,6 +402,8 @@ Profiles the speed of important operations that might be happening a lot or oper
 - `OxC3 profile md5`: profiles how much time a Buffer MD5 is.
 - `OxC3 profile fnv1a64`: profiles how much time a Buffer FNV1A64 is.
 - `OxC3 profile sha256`: profiles how fast a Buffer SHA256 is.
+- `OxC3 profile sha512`: profiles how fast a Buffer SHA512 is.
+- `OxC3 profile sha384`: profiles how fast a Buffer SHA384 is.
 - `OxC3 profile aes256/aes128`: how fast AES encryption is. AES256 should be preferred though for legacy reasons the other might be used (It's about the same speed). The encryption mode is always GCM.
 - `OxC3 profile memcpy`: Profiles memory copy bandwidth (Buffer_memcpy).
 - `OxC3 profile memset`: Profiles memory clear bandwidth (Buffer_unsetAllBits).

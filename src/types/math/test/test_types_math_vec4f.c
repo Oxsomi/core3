@@ -23,6 +23,9 @@
 #include "test_types_math_shared.h"
 #include "types/math/vec4f_swizzle.h"
 #include "types/math/u128_base.h"
+#include <stdalign.h>
+
+static_assert(sizeof(F32x4) == 16 && alignof(F32x4) == 16, "F32x4 layout");
 
 void Test_vec4f(Test *test) {
 

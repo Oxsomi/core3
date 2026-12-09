@@ -216,13 +216,21 @@ clean:
 	return s_uccess;
 }
 
-void DxGraphicsDevice_setResidencyPriority(DxGraphicsDevice *deviceExt, ID3D12Pageable *object, Bool cpuSide, Bool high) {
+EDeviceMemoryPriority DxGraphicsDevice_priorityOf(Bool cpuSide, Bool high) {
+	return cpuSide ? EDeviceMemoryPriority_Low : (high ? EDeviceMemoryPriority_High : EDeviceMemoryPriority_Normal);
+}
 
-	if(!cpuSide && !high)        //NORMAL is what every object starts at
+void DxGraphicsDevice_setResidencyPriority(
+	DxGraphicsDevice *deviceExt, ID3D12Pageable *object, EDeviceMemoryPriority priority
+) {
+
+	if(priority == EDeviceMemoryPriority_Normal)        //NORMAL is what every object starts at
 		return;
 
-	D3D12_RESIDENCY_PRIORITY priority = cpuSide ? D3D12_RESIDENCY_PRIORITY_LOW : D3D12_RESIDENCY_PRIORITY_HIGH;
-	(void) deviceExt->device->lpVtbl->SetResidencyPriority(deviceExt->device, 1, &object, &priority);        //A hint
+	D3D12_RESIDENCY_PRIORITY value =
+		priority == EDeviceMemoryPriority_Low ? D3D12_RESIDENCY_PRIORITY_LOW : D3D12_RESIDENCY_PRIORITY_HIGH;
+
+	(void) deviceExt->device->lpVtbl->SetResidencyPriority(deviceExt->device, 1, &object, &value);        //A hint
 }
 
 Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
@@ -434,19 +442,21 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 	//A shared heap holds whatever lands in it, so it is only lowered where staging can't share it with device data:
 	// readback heaps, and upload heaps on a dedicated GPU without ReBAR (elsewhere both are forced CPU side).
 
-	if(isDedicated)
-		DxGraphicsDevice_setResidencyPriority(
-			deviceExt, (ID3D12Pageable*) heap, requestedCpu || readback,
-			asHeap || resourceType == EResourceType_RenderTargetOrDepthStencil
+	const EDeviceMemoryPriority priority = isDedicated ?
+		DxGraphicsDevice_priorityOf(
+			requestedCpu || readback, asHeap || resourceType == EResourceType_RenderTargetOrDepthStencil
+		) :
+		DxGraphicsDevice_priorityOf(
+			readback || (requestedCpu && device->info.type == EGraphicsDeviceType_Dedicated && !hasReBAR), false
 		);
 
-	else if(readback || (requestedCpu && device->info.type == EGraphicsDeviceType_Dedicated && !hasReBAR))
-		DxGraphicsDevice_setResidencyPriority(deviceExt, (ID3D12Pageable*) heap, true, false);
+	DxGraphicsDevice_setResidencyPriority(deviceExt, (ID3D12Pageable*) heap, priority);
 
 	//Initialize block
 
 	block = (DeviceMemoryBlock) {
 		.isActive = true,
+		.priority = (U8) priority,
 		.typeExt = (U32) heapAlignment | isRenderTarget,           //The heap's own alignment (64 KiB or 4 MiB), render targets
 		//Don't share GPU mem and CPU mem or heap sharing if no support
 		.allocationTypeExt = (!cpuSided) | (heapType << 1),

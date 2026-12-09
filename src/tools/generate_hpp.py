@@ -73,7 +73,7 @@ decide, and none of them are visible to the classifier:
   * BigInt creates through BigIntCreate, the config-struct idiom - the same trap AllocationBuffer fell
     into, and the reason it isn't in the spec despite 32 clean declarations.
   * F32x2/I32x2 would generate methods without operators, which is the opposite of what vec4f.hpp does
-    for their 4-wide siblings. Generating them would make the math layer inconsistent, not larger.
+    for their 4-wide siblings; the 2-wide wrappers are hand-written in vec2f.hpp / vec2i.hpp instead.
 
 So the short spec is a judgement about which types are *worth* generating, not a capability limit.
 Growing it means picking off leaf types by hand and checking the output, which is what was done for

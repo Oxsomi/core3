@@ -40,6 +40,8 @@ void Test_bigIntDec(Test *test);
 void Test_aes128gcm(Test *test);
 void Test_aes256gcm(Test *test);
 void Test_sha256(Test *test);
+void Test_sha512(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
+void Test_sha384(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_crc32c(Test *test);
 void Test_md5(Test *test);
 void Test_memoryStream(Test *test);
