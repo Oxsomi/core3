@@ -96,6 +96,8 @@ static inline Buffer Buffer_createNull() {
 	return buf;
 }
 
+//The Buffer takes ownership of ptr: Buffer_free releases it.
+//The creators below give a null Buffer for a null ptr, a zero length or a length over 48 bits.
 static inline Buffer Buffer_createManagedPtr(void *ptr, U64 length) {
 
 	if (length >> 48 || !ptr || !length)
@@ -195,6 +197,7 @@ static inline Bool Buffer_memmove(const Buffer dst, const Buffer src) {       //
 	return true;
 }
 
+//Fails for a null or const-ref buffer.
 static inline Bool Buffer_setAllToU8(const Buffer buf, U8 b8, Error *e_rr) {
 
 	if(!buf.ptr || Buffer_isConstRef(buf)) {
@@ -215,6 +218,7 @@ static inline Bool Buffer_setAllToU8(const Buffer buf, U8 b8, Error *e_rr) {
 	return true;
 }
 
+//Does nothing for a null or const-ref buffer.
 void Buffer_clearAllSecure(Buffer buf);                            //Clear all without allowing optimization (sensitive data)
 
 static inline Bool Buffer_setAllBits(const Buffer dst, Error *e_rr) {
@@ -231,6 +235,7 @@ static inline Bool Buffer_setAllBitsTo(const Buffer buf, Bool isOn, Error *e_rr)
 
 //Bit manipulation
 
+//The bit offset is into the buffer, least significant bit first within each byte.
 Bool Buffer_getBit(const Buffer buf, U64 offset, Bool *output, Error *e_rr);
 Bool Buffer_setBit(Buffer buf, U64 offset, Error *e_rr);
 Bool Buffer_resetBit(Buffer buf, U64 offset, Error *e_rr);
@@ -239,7 +244,10 @@ static inline Bool Buffer_setBitTo(const Buffer buf, U64 offset, Bool value, Err
 	return !value ? Buffer_resetBit(buf, offset, e_rr) : Buffer_setBit(buf, offset, e_rr);
 }
 
+//Only the shorter of the two lengths is touched.
 Bool Buffer_bitwiseOr(const Buffer dst, Buffer src, Error *e_rr);
+
+//Bits past src's end are cleared when dst is longer.
 Bool Buffer_bitwiseAnd(const Buffer dst, const Buffer src, Error *e_rr);
 Bool Buffer_bitwiseXor(const Buffer dst, const Buffer src, Error *e_rr);
 Bool Buffer_bitwiseNot(const Buffer dst, Error *e_rr);
@@ -249,6 +257,7 @@ Bool Buffer_unsetBitRange(const Buffer dst, U64 dstOff, U64 bits, Error *e_rr);
 
 //Comparison
 
+//Two null buffers compare equal; a shorter buffer is less and equal lengths compare byte for byte.
 ECompareResult Buffer_cmp(const Buffer buf0, const Buffer buf1);
 static inline Bool Buffer_eq(const Buffer buf0, const Buffer buf1) { return Buffer_cmp(buf0, buf1) == ECompareResult_Eq; }
 static inline Bool Buffer_neq(const Buffer buf0, const Buffer buf1) { return !Buffer_eq(buf0, buf1); }
@@ -275,6 +284,8 @@ static inline Buffer Buffer_createRefFromBuffer(const Buffer buf, Bool isConst) 
 	return copy;
 }
 
+//Buffer_offset, Buffer_appendBuffer, Buffer_append and Buffer_consume treat a ref Buffer as a cursor and fail on an owned
+// buffer, past the window's end, and append on a const buffer. A zero length succeeds for offset and consume, fails for append.
 Bool Buffer_offset(Buffer *buf, U64 length, Error *e_rr);
 Bool Buffer_appendBuffer(Buffer *buf, const Buffer append, Error *e_rr);
 
@@ -284,6 +295,8 @@ static inline Bool Buffer_append(Buffer *buf, const void *v, U64 length, Error *
 
 Bool Buffer_consume(Buffer *buf, void *v, U64 length, Error *e_rr);
 
+//The Buffer_read functions return the value at byte offset off and leave buf alone, giving 0 with *success false on failure.
+//The Buffer_write functions write v there, fail on a const buffer or when the value doesn't fit, and use raw host-endian bytes.
 #define BUFFER_OP_IMPL(T)                                                                   \
 																							\
 static inline Bool Buffer_append##T(Buffer *buf, T v, Error *e_rr) {                        \
@@ -324,6 +337,7 @@ BUFFER_OP_IMPL(I8);
 BUFFER_OP_IMPL(F64);
 BUFFER_OP_IMPL(F32);
 
+//An empty buffer gives false; otherwise every byte must be valid ASCII.
 static inline Bool Buffer_isAscii(const Buffer buf) {
 
 	for (U64 i = 0; i < Buffer_length(buf); ++i)
@@ -349,6 +363,8 @@ typedef struct BitRef {
 	U8 off, isConst, padding[6];
 } BitRef;
 
+//The bit offset is within the byte at ptr.
+//A null ptr makes get give false; isConst additionally blocks set and reset, which also no-op on a null ptr.
 static inline Bool BitRef_get(const BitRef b) { return b.ptr && (*b.ptr >> b.off) & 1; }
 static inline void BitRef_set(const BitRef b) { if (b.ptr && !b.isConst) *b.ptr |= 1 << b.off; }
 static inline void BitRef_reset(const BitRef b) { if (b.ptr && !b.isConst) *b.ptr &= ~(1 << b.off); }
