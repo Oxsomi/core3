@@ -25,6 +25,9 @@
 #include "types/math/u128_base.h"
 #include "types/math/type_cast.h"
 #include "types/base/mathi.h"
+#include <stdalign.h>
+
+static_assert(sizeof(I32x4) == 16 && alignof(I32x4) == 16, "I32x4 layout");
 
 void Test_vec4i(Test *test) {
 

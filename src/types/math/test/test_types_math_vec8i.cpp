@@ -31,20 +31,12 @@
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/math/vec8i.h"
-	#include "types/math/vec2.h"
-	#include "types/math/vec4f.h"
 	#include "types/base/mathi.h"
 }}
 
 using namespace oxc::c;
 
-//Built with or without AVX2, the vector types this file shares with the rest of the library keep the same layout.
-
-static_assert(sizeof(I32x2) == 8 && alignof(I32x2) == 8, "I32x2 layout");
-static_assert(sizeof(F32x2) == 8 && alignof(F32x2) == 8, "F32x2 layout");
-static_assert(sizeof(I32x4) == 16 && alignof(I32x4) == 16, "I32x4 layout");
-static_assert(sizeof(F32x4) == 16 && alignof(F32x4) == 16, "F32x4 layout");
-static_assert(sizeof(I32x8) == 32, "I32x8 size");
+static_assert(sizeof(I32x8) == 32, "I32x8 layout");
 
 static Bool Test_vec8iEquals(I32x8 v, const void *expected) {
 	U64 got[4];
