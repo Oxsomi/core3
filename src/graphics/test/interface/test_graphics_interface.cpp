@@ -595,6 +595,13 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	c::Test_graphicsIntegerDot(t, deviceRef);
 
+	//The cooperative matrix shapes beyond the F16 accumulator, on a device that reports them and refused on one without CoopMat
+
+	c::Test_graphicsCoopMat(t, deviceRef);
+	c::Test_graphicsCoopMatI8(t, deviceRef);
+	c::Test_graphicsCoopMatM8(t, deviceRef);
+	c::Test_graphicsCoopMatI8M8(t, deviceRef);
+
 	c::Test_graphicsDeviceMemory(t, deviceRef);
 	c::Test_graphicsDirtyRanges(t, deviceRef);
 	c::Test_graphicsRefusedBuffer(t, deviceRef);

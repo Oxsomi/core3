@@ -736,6 +736,14 @@ Bool VK_WRAP_FUNC(GraphicsInstance_create)(
 	getVkFunction(clean, vkGetPhysicalDeviceFormatProperties, instanceExt->getPhysicalDeviceFormatProperties);
 	getVkFunction(clean, vkGetPhysicalDeviceFeatures2KHR, instanceExt->getPhysicalDeviceFeatures2);
 	getVkFunction(clean, vkGetPhysicalDeviceProperties2KHR, instanceExt->getPhysicalDeviceProperties2);
+
+	//A physical device query of a device extension (VK_KHR_cooperative_matrix), which the loader hands out only where
+	// some device offers it: NULL leaves the cooperative matrix shape bits unset on every device
+
+	*(void**) &instanceExt->getPhysicalDeviceCooperativeMatrixProperties = (void*) instanceExt->getInstanceProcAddr(
+		instanceExt->instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"
+	);
+
 	getVkFunction(clean, vkGetPhysicalDeviceMemoryProperties, instanceExt->getPhysicalDeviceMemoryProperties);
 	getVkFunction(clean, vkGetPhysicalDeviceQueueFamilyProperties, instanceExt->getPhysicalDeviceQueueFamilyProperties);
 
@@ -897,10 +905,50 @@ const C8 *optExtensionsName[] = {
 
 	"VK_EXT_subgroup_size_control",
 
-	"VK_KHR_shader_integer_dot_product"
+	"VK_KHR_shader_integer_dot_product",
+
+	"VK_KHR_vulkan_memory_model"
 };
 
 U64 optExtensionsNameCount = sizeof(optExtensionsName) / sizeof(optExtensionsName[0]);
+
+//The cooperative matrix capability a shape from vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR says the device runs,
+// at subgroup scope only.
+//F16 A and B with an F32 accumulator and result: 16 x 16 x 16 (CoopMatF32Acc) and 8 x 16 x 16 (CoopMatF32AccM8).
+//Signed 8 bit A and B with a signed 32 bit accumulator and result, which isn't allowed to saturate: 16 x 16 x 32
+// (CoopMatI8) and 8 x 16 x 32 (CoopMatI8M8), only where the device has shaderInt8.
+
+static EGraphicsFeatures2 VkGraphicsInstance_coopMatShapeFeatures(const VkCooperativeMatrixPropertiesKHR *shape, Bool hasInt8) {
+
+	if(shape->scope != VK_SCOPE_SUBGROUP_KHR || shape->NSize != 16)
+		return EGraphicsFeatures2_None;
+
+	if (
+		shape->KSize == 16 &&
+		shape->AType == VK_COMPONENT_TYPE_FLOAT16_KHR && shape->BType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
+		shape->CType == VK_COMPONENT_TYPE_FLOAT32_KHR && shape->ResultType == VK_COMPONENT_TYPE_FLOAT32_KHR
+	) {
+		if(shape->MSize == 16)
+			return EGraphicsFeatures2_CoopMatF32Acc;
+
+		if(shape->MSize == 8)
+			return EGraphicsFeatures2_CoopMatF32AccM8;
+	}
+
+	if (
+		hasInt8 && shape->KSize == 32 && !shape->saturatingAccumulation &&
+		shape->AType == VK_COMPONENT_TYPE_SINT8_KHR && shape->BType == VK_COMPONENT_TYPE_SINT8_KHR &&
+		shape->CType == VK_COMPONENT_TYPE_SINT32_KHR && shape->ResultType == VK_COMPONENT_TYPE_SINT32_KHR
+	) {
+		if(shape->MSize == 16)
+			return EGraphicsFeatures2_CoopMatI8;
+
+		if(shape->MSize == 8)
+			return EGraphicsFeatures2_CoopMatI8M8;
+	}
+
+	return EGraphicsFeatures2_None;
+}
 
 #define getDeviceProperties(Condition, StructName, Name, StructType)            \
 	StructName Name = (StructName) { .sType = StructType };                     \
@@ -1441,6 +1489,13 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			VkPhysicalDeviceCooperativeMatrixFeaturesKHR,
 			coopMatrixFeat,
 			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR
+		);
+
+		getDeviceFeatures(
+			optExtensions[EOptExtensions_VulkanMemoryModel],
+			VkPhysicalDeviceVulkanMemoryModelFeatures,
+			memoryModelFeat,
+			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES
 		);
 
 		getDeviceFeatures(
@@ -2047,8 +2102,73 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(coopVectorFeat.cooperativeVectorTraining)
 			capabilities.flags.features |= EGraphicsFeatures_CoopVecTraining;
 
-		if(coopMatrixFeat.cooperativeMatrix)
+		//A cooperative matrix pipeline also needs the Vulkan memory model the ops declare, with its Device scope (once
+		// the model is on, the Device scope barriers of every other shader need vulkanMemoryModelDeviceScope), and the
+		// full subgroups flag (VK_EXT_subgroup_size_control's computeFullSubgroups).
+		//vk_device.c enables them for CoopMat; without either the device reports no CoopMat, and says which it lacks.
+
+		const Bool memoryModel = memoryModelFeat.vulkanMemoryModel && memoryModelFeat.vulkanMemoryModelDeviceScope;
+		const Bool fullSubgroups = optExtensions[EOptExtensions_SubgroupSizeControl] && subgroupSizeFeat.computeFullSubgroups;
+
+		const C8 *coopMatMissing =
+			!memoryModel ? "VK_KHR_vulkan_memory_model (vulkanMemoryModel and vulkanMemoryModelDeviceScope)" :
+			!fullSubgroups ? "VK_EXT_subgroup_size_control (computeFullSubgroups)" : NULL;
+
+		if(coopMatrixFeat.cooperativeMatrix && coopMatMissing)
+			Log_debugLnx(
+				"Vulkan: Device %"PRIu32" offers cooperative matrices without %s, so CoopMat is off", i, coopMatMissing
+			);
+
+		if(coopMatrixFeat.cooperativeMatrix && !coopMatMissing)
 			capabilities.flags.features |= EGraphicsFeatures_CoopMat;
+
+		//VK_KHR_cooperative_matrix leaves every shape optional, so the shapes of EGraphicsFeatures2_CoopMatF32Acc,
+		// CoopMatI8, CoopMatF32AccM8 and CoopMatI8M8 are read off the list the device reports.
+		//The int8 shapes also need shaderInt8 for their component type.
+
+		if (
+			(capabilities.flags.features & EGraphicsFeatures_CoopMat) &&
+			instanceExt->getPhysicalDeviceCooperativeMatrixProperties
+		) {
+
+			VkCooperativeMatrixPropertiesKHR coopMatProps[64];
+			U32 coopMatCount = (U32) (sizeof(coopMatProps) / sizeof(coopMatProps[0]));
+
+			for(U32 k = 0; k < coopMatCount; ++k)
+				coopMatProps[k] = (VkCooperativeMatrixPropertiesKHR) {
+					.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR
+				};
+
+			const VkResult coopMatResult = instanceExt->getPhysicalDeviceCooperativeMatrixProperties(
+				dev, &coopMatCount, coopMatProps
+			);
+
+			//VK_INCOMPLETE means the device lists more shapes than the array holds; the ones read are kept
+
+			if(coopMatResult == VK_INCOMPLETE)
+				Log_debugLnx(
+					"Vulkan: Device %"PRIu32" lists more cooperative matrix shapes than %"PRIu32", the rest are ignored",
+					i, coopMatCount
+				);
+
+			else if(coopMatResult != VK_SUCCESS)
+				coopMatCount = 0;
+
+			for(U32 k = 0; k < coopMatCount; ++k) {
+
+				const VkCooperativeMatrixPropertiesKHR *shape = &coopMatProps[k];
+
+				if(inst->flags & EGraphicsInstanceFlags_IsVerbose)
+					Log_debugLnx(
+						"\tCooperative matrix shape %"PRIu32" x %"PRIu32" x %"PRIu32": A %"PRIu32", B %"PRIu32", C %"PRIu32
+						", result %"PRIu32", scope %"PRIu32", saturating %"PRIu32,
+						shape->MSize, shape->NSize, shape->KSize, (U32) shape->AType, (U32) shape->BType,
+						(U32) shape->CType, (U32) shape->ResultType, (U32) shape->scope, (U32) shape->saturatingAccumulation
+					);
+
+				capabilities.flags.features2 |= VkGraphicsInstance_coopMatShapeFeatures(shape, (Bool) !!float16.shaderInt8);
+			}
+		}
 
 		if(shaderFloat8Feat.shaderFloat8)
 			capabilities.flags.features |= EGraphicsFeatures_CoopFP8;
@@ -2213,6 +2333,9 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		if(float16.shaderFloat16)
 			capabilities.flags.dataTypes |= EGraphicsDataTypes_F16;
+
+		if(float16.shaderInt8)
+			capabilities.flags.dataTypes |= EGraphicsDataTypes_I8;
 
 		if(features.shaderInt64)
 			capabilities.flags.dataTypes |= EGraphicsDataTypes_I64;
