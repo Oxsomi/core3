@@ -57,7 +57,10 @@ void Test_sha256(Test *t) {
 		{ 0xD29751F2, 0x649B32FF, 0x572B5E0A, 0x9F541EA6, 0x60A50F94, 0xFF0BEEDF, 0xB0B692B9, 0x24CC8025 },
 		{ 0x15A1868C, 0x12CC5395, 0x1E182344, 0x277447CD, 0x0979536B, 0xADCC512A, 0xD24C67E9, 0xB2D4F3DD },
 		{ 0x461C19A9, 0x3BD4344F, 0x9215F5EC, 0x64357090, 0x342BC66B, 0x15A14831, 0x7D276E31, 0xCBC20B53 },
-		{ 0xC23CE8A7, 0x895F4B21, 0xEC0DAF37, 0x920AC0A2, 0x62A22004, 0x5A03EB2D, 0xFED48EF9, 0xB05AABEA }
+		{ 0xC23CE8A7, 0x895F4B21, 0xEC0DAF37, 0x920AC0A2, 0x62A22004, 0x5A03EB2D, 0xFED48EF9, 0xB05AABEA },
+		{ //128 zero bytes, the two-block Fallback input
+			0x38723A2E, 0x5E8A17AA, 0x7950DC00, 0x8209944E, 0x898F69A7, 0xBD10A23C, 0x839D341E, 0x935FD5CA
+		}
 	};
 
 	U8 data7[1001];
@@ -145,6 +148,32 @@ void Test_sha256(Test *t) {
 
 		Test_assert(t, "SHA256", match);
 	}
+
+	//The scalar rounds run through the Fallback on every host, SHA-NI included.
+	//These rows check the empty input, "abc" and two full zero blocks.
+
+	U32 result[8];
+
+	Buffer_sha256Fallback(CharString_bufferConst(inputs[0]), result);
+
+	Test_assert(t, "SHA256: Fallback empty", Buffer_eq(
+		Buffer_createRefConst(result, 32),
+		Buffer_createRefConst(resultHashes[0], 32)
+	));
+
+	Buffer_sha256Fallback(CharString_bufferConst(inputs[1]), result);
+
+	Test_assert(t, "SHA256: Fallback abc", Buffer_eq(
+		Buffer_createRefConst(result, 32),
+		Buffer_createRefConst(resultHashes[1], 32)
+	));
+
+	Buffer_sha256Fallback(Buffer_createRefConst(data7, 128), result);
+
+	Test_assert(t, "SHA256: Fallback two blocks", Buffer_eq(
+		Buffer_createRefConst(result, 32),
+		Buffer_createRefConst(resultHashes[23], 32)
+	));
 
 	Test_assert(t, "SHA256: Alloc success", allocSuccess);
 
