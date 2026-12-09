@@ -86,6 +86,9 @@ typedef struct DescriptorHeap {
 
 	AtomicI64 descriptorTableCount;
 
+	//Internal: descriptors reserved by live tables, per type
+	AtomicI64 reservedByTables[8];
+
 } DescriptorHeap;
 
 static_assert(sizeof(DescriptorHeap) % 64 == 0, "DescriptorHeap must be a 64 byte multiple, its backend ext follows it");

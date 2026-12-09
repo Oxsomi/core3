@@ -1097,6 +1097,13 @@ A DescriptorHeap is the description of many resources are available max during t
   - maxBuffersRW
   - maxConstantBuffers
 - descriptorTableCount: how many descriptor tables have been created through it, useful for tracking and to enforce the limit in info.maxDescriptorTables.
+- reservedByTables: internal, one counter per descriptor type holding what the heap's live tables have reserved; see Per-type descriptor accounting below.
+
+### Per-type descriptor accounting
+
+Every heap keeps a counter per descriptor type for how many descriptors its live tables have reserved. Creating a DescriptorTable adds the counts its layout asks for one type at a time, and if a type would go past the heap's capacity for that type the create takes back every count it had already added, the failing type included, and is refused with an Error naming the type, the count asked for and the count still free. A refused request holds its added counts until it takes them back, so a create racing it can be refused although it would fit a moment later. Freeing the table hands the counts back, so the counters always match the tables that are live. A combined image sampler counts against both its texture pool and the combined sampler pool: D3D12 places it in the SRV heap and Vulkan in the combined pool, so counting both keeps one layout fitting the same heap on both APIs.
+
+The counts are accumulated in 64 bits, so a layout that asks for more than a 32-bit count of one type is refused rather than wrapping. The refusal happens in generic code, before any backend object is made, so a type-mismatched reservedDescriptors refuses the same way on both APIs: D3D12's flat CBV/SRV/UAV heap and Vulkan's per-type pool sit behind the same check and the refusal does not depend on the backend.
 
 ### Used functions and obtained
 

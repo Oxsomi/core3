@@ -53,6 +53,7 @@ void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *deviceRef);
@@ -226,6 +227,11 @@ void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef);
 //adapter rather than a device the suite already created.
 
 void Test_graphicsConfigVariants(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
+
+//The reserved-descriptor rows build their own devices from the adapter, so this one takes the instance and
+// the adapter rather than a device the suite already created, exactly like the config variants above.
+
+void Test_graphicsDescriptorAccountingBindless(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
 
 //An upload source that refuses every read and counts them (test_graphics_refusing_stream.c)
 

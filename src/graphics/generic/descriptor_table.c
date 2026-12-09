@@ -25,6 +25,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/descriptor_table.h"
 #include "graphics/generic/descriptor_heap.h"
+#include "graphics/generic/descriptor_heap_internal.h"
 #include "graphics/generic/descriptor_layout.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/texture.h"
@@ -143,8 +144,20 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	//Destroy
 
-	if(table->acquiredAtomic)
+	if(table->acquiredAtomic) {
+
 		AtomicI64_dec(&parentPtr->descriptorTableCount);
+
+		//Give back what createDescriptorTable reserved; the same layout mapping recomputes the counts, so
+		// the two sides always agree.
+
+		U64 counts[EDescriptorAccount_Count];
+		GraphicsDescriptorHeap_accountLayout(info, counts);
+
+		for (U64 i = 0; i < EDescriptorAccount_Count; ++i)
+			if(counts[i])
+				AtomicI64_add(&parentPtr->reservedByTables[i], -(I64) counts[i]);
+	}
 
 	DescriptorTable_freeExt(table, alloc);
 
@@ -237,6 +250,102 @@ Bool DescriptorHeapRef_createDescriptorTable(
 			0, parentPtr->info.maxDescriptorTables, parentPtr->info.maxDescriptorTables,
 			"DescriptorHeapRef_createDescriptorTable() descriptor heap is out of descriptor table slots"
 		));
+	}
+
+	//Per type capacity: the layout counts into the same buckets the heap info is sized by, against what the
+	// heap's live tables already hold. Each type is added before it is checked, so two tables racing on one
+	// heap cannot both pass a check that read the same used count; the first type that does not fit takes
+	// back every type already added, this one included, before the refusal. The refusal happens here, in
+	// generic code, before any backend object exists; the backends keep their own bounds checks as a backstop.
+	// A refused request holds its added counts until it takes them back, so a create racing it can be
+	// refused although it would fit a moment later.
+
+	U64 counts[EDescriptorAccount_Count];
+	U64 capacity[EDescriptorAccount_Count];
+	U64 addedMask = 0;   //The types this create has added so far, for the take-back below
+
+	GraphicsDescriptorHeap_accountLayout(&layoutPtr->info, counts);
+	GraphicsDescriptorHeap_accountCapacity(&parentPtr->info, capacity);
+
+	for (U64 i = 0; i < EDescriptorAccount_Count; ++i) {
+
+		if(!counts[i])
+			continue;
+
+		const U64 old = (U64) AtomicI64_add(&parentPtr->reservedByTables[i], (I64) counts[i]);
+
+		addedMask |= (U64) 1 << i;
+
+		if(old + counts[i] > capacity[i]) {
+
+			//This type does not fit: take back every type already added, this one included, so the heap
+			// is left exactly as the failed create found it.
+
+			for (U64 j = 0; j < EDescriptorAccount_Count; ++j)
+				if(addedMask & ((U64) 1 << j))
+					AtomicI64_add(&parentPtr->reservedByTables[j], -(I64) counts[j]);
+
+			const U64 remaining = capacity[i] > old ? capacity[i] - old : 0;
+
+			const C8 *msg;
+
+			switch ((EDescriptorAccountType) i) {
+
+				case EDescriptorAccount_Textures:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more textures"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_TexturesRW:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more writable textures"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_BuffersRW:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more buffers"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_ConstantBuffers:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more constant buffers"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_Samplers:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more samplers"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_AccelerationStructures:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more acceleration structures"
+						" than the descriptor heap holds";
+					break;
+
+				case EDescriptorAccount_InputAttachments:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more input attachments"
+						" than the descriptor heap holds";
+					break;
+
+				default:
+					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more combined image samplers"
+						" than the descriptor heap holds";
+					break;
+			}
+
+			AtomicI64_dec(&parentPtr->descriptorTableCount);
+
+			//paramId 1 is the layout parameter, which carries the counts; the type that did not fit goes in
+			// errorSubId, paramValue0 the requested count and paramValue1 the capacity still free for it.
+
+			if(e_rr) {
+				*e_rr = Error_outOfBounds(1, counts[i], remaining, msg);
+				e_rr->errorSubId = (U32) i;
+			}
+
+			s_uccess = false;
+
+			goto clean;
+		}
 	}
 
 	table->acquiredAtomic = true;
