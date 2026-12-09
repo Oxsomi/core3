@@ -599,6 +599,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsDirtyRanges(t, deviceRef);
 	c::Test_graphicsRefusedBuffer(t, deviceRef);
 
+	//A 0 byte buffer is refused before the backend, in every usage and flag family
+
+	c::Test_graphicsZeroBuffer(t, deviceRef);
+
 	//Host memory buffers: read by the device over the bus, by the CPU too for HostMemoryRead, and where each one lives
 
 	c::Test_graphicsHostMemory(t, deviceRef);
