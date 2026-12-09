@@ -23,12 +23,24 @@
 
 #include "types/math/vec4i.hpp"        //For _SIMD; it puts the C headers in oxc::c, where the rows expect them
 
-#if _SIMD == SIMD_SSE
+#ifdef OXC3_TEST_VEC8I_AVX2
 
 	#define TEST_VEC8I_FUNCTION Test_vec8iAVX2
 	#define TEST_VEC8I_MODULE "I32x8 (AVX2)"
 	#include "test_types_math_vec8i.cpp"
 
 	static_assert(sizeof(I32x8) == 32 && alignof(I32x8) == 32, "This file has to be built for AVX2");
+
+#elif _SIMD == SIMD_SSE        //Android's x64 test app builds this file again without its AVX2 flag
+
+	namespace oxc { namespace c {
+		#include "types/test/test.h"
+	}}
+
+	using namespace oxc::c;
+
+	extern "C" void Test_vec8iAVX2(Test *t) {
+		Test_print(t, "I32x8 (AVX2): skipped, this test app builds the rows without AVX2");
+	}
 
 #endif

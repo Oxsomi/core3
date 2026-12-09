@@ -62,13 +62,18 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	# The I32x8 rows again on the AVX2 register, which is not part of the x64 baseline; the test main checks the CPU.
+	# The define tells the file it got the flag: Android's x64 test app compiles it again without either.
 
 	if("${simdMath}" STREQUAL "sse")
 		if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-			set_source_files_properties(test/test_types_math_vec8i_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
+			set(vec8iAVX2Flag "-mavx2")
 		elseif(MSVC)
-			set_source_files_properties(test/test_types_math_vec8i_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+			set(vec8iAVX2Flag "/arch:AVX2")
 		endif()
+		set_source_files_properties(
+			test/test_types_math_vec8i_avx2.cpp
+			PROPERTIES COMPILE_OPTIONS "${vec8iAVX2Flag}" COMPILE_DEFINITIONS OXC3_TEST_VEC8I_AVX2
+		)
 	endif()
 
 	if(NOT CMAKE_CROSSCOMPILING)
