@@ -388,9 +388,11 @@ typedef struct GraphicsDevice {
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
 	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame)
+	// frames that has been (GraphicsDeviceRef_handleNextFrame), and the largest region GraphicsDeviceRef_shrinkStagingBuffer
+	// settled on, below which no shrink goes (0 until the application asks for one)
 
 	U32 stagingPeakKiB, stagingQuietFrames;
+	U64 stagingFloor;
 
 	//The readback buffer shrinks the same way once pulls stay small, never below the most reserveReadback asked for a
 	// frame
@@ -406,7 +408,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[40];
+	U64 platform[4];                        //The platform part of the device, set up with the device; see device_internal.h
 
 } GraphicsDevice;
 
@@ -522,6 +524,35 @@ U64 GraphicsDeviceRef_getMemoryBudget(GraphicsDeviceRef *deviceRef, Bool isDevic
 //It returns U64_MAX on error (e.g. nullptr) and where the api reports no budget.
 U64 GraphicsDeviceRef_getMemoryLimit(GraphicsDeviceRef *deviceRef, Bool isDeviceLocal);
 
+//Where the OS keeps the process's video memory on the device's adapter (all of the process's devices on it together).
+//The memory in use (GraphicsDeviceRef_getMemoryBudget) still counts what the OS moved to host memory to make room for
+// other processes, and the device then reads that over the bus; demoted is that part, in bytes, and demotedByClass splits
+// it by residency priority class (minimum, low, normal, high, maximum).
+//budget and usage are the OS's figures for the same video memory, as GraphicsDeviceRef_getMemoryLimit and _getMemoryBudget.
+
+typedef enum EGraphicsResidencyClass {
+	EGraphicsResidencyClass_Minimum,
+	EGraphicsResidencyClass_Low,
+	EGraphicsResidencyClass_Normal,
+	EGraphicsResidencyClass_High,
+	EGraphicsResidencyClass_Maximum,
+	EGraphicsResidencyClass_Count
+} EGraphicsResidencyClass;
+
+typedef struct GraphicsDeviceResidency {
+	U64 budget, usage, demoted;
+	U64 demotedByClass[EGraphicsResidencyClass_Count];
+} GraphicsDeviceResidency;
+
+//False with a zeroed result where the platform doesn't report it (the docs name the platforms that do), and only for
+// an adapter with a LUID (EGraphicsFeatures_LUID). A dedicated adapter's video memory only: on an integrated one
+// nothing can be demoted.
+//A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
+// false return after the null result check.
+//Thread safe: the platform's query entry is looked up once when the device is created, so a call resolves nothing,
+// and result is only written by the calling thread.
+Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result);
+
 //Turns the allocator's over budget fallbacks off for allocations made after the call (GraphicsDeviceRef_getMemoryLimit).
 //Forbids are counted per device: forbid true takes one and false gives one back; none is taken by default.
 //Vulkan: a device local block past the budget stays in video memory instead of moving to host memory.
@@ -570,6 +601,9 @@ Bool GraphicsDeviceRef_submitCommandsJob(
 	JobQueue *uploadQueue,
 	Error *e_rr
 );
+
+//Both lists may be empty when a buffer or texture has pending CPU data or a pull is pending; that submit only moves
+//the data. An empty submit with nothing pending is refused.
 
 Bool GraphicsDeviceRef_submitCommands(
 
@@ -661,6 +695,15 @@ U64 GraphicsDevice_logThrottled(GraphicsDevice *device, EGraphicsDeviceMessage m
 //Zero reserves the minimum. The buffers grow for bigger pulls and shrink back once pulls stay small, but never below
 // the most reserved for a frame; underestimating just re-grows at the next pull.
 Bool GraphicsDeviceRef_reserveReadback(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
+
+//Shrink the upload staging buffer now instead of after 64 quiet frames, for an application that knows when its big
+// uploads (a load) are over. sizePerFrame is the most the application expects a frame to upload from now on (0 when it
+// doesn't know): the buffer shrinks now to three regions of 4 MiB doubled until each holds twice that (or the largest
+// size an earlier call asked for), and that size becomes the floor the automatic shrink after the quiet frames keeps
+// from then on. A buffer already that small is left as it is; a larger upload later still grows it. The old buffer is
+// released once no frame in flight uses it. Call it outside of a submit, from the thread that submits. A failed call
+// leaves the floor and the frame counters untouched.
+Bool GraphicsDeviceRef_shrinkStagingBuffer(GraphicsDeviceRef *deviceRef, U64 sizePerFrame, Error *e_rr);
 
 //Private
 
