@@ -156,6 +156,7 @@ namespace {
 				heapInfo.maxInputAttachments = 2;
 				heapInfo.maxTextures = 2;    //Filler: a heap with nothing in its srv/cbv/uav total is refused
 				binding = makeAccountBinding(EGfxRegisterType_SubpassInput, 3, 0, 0);
+				binding.visibility = 1 << EGfxPipelineStage_Pixel;    //Input attachments are pixel-stage only
 				break;
 
 			default:
