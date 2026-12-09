@@ -121,6 +121,30 @@ static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
 	);
 }
 
+//Byte i is bits (i % 4) * 8 of lane i / 4, the order the bytes have in memory.
+
+static inline I32x4 I32x4_sumU8x8AsU64x2(I32x4 a) {
+
+	U64 sums[2] = { 0, 0 };
+
+	for (U8 i = 0; i < 16; ++i)
+		sums[i >> 3] += ((U32) a.v[i >> 2] >> ((i & 3) << 3)) & 0xFF;
+
+	return I32x4_createFromU64x2(sums[0], sums[1]);
+}
+
+static inline I32x4 I32x4_dotU8x4AsU32x4(I32x4 a, I32x4 b) {
+
+	U32 dots[4] = { 0, 0, 0, 0 };
+
+	for (U8 i = 0; i < 16; ++i) {
+		const U8 shift = (U8) ((i & 3) << 3);
+		dots[i >> 2] += (((U32) a.v[i >> 2] >> shift) & 0xFF) * (((U32) b.v[i >> 2] >> shift) & 0xFF);
+	}
+
+	return I32x4_create4((I32) dots[0], (I32) dots[1], (I32) dots[2], (I32) dots[3]);
+}
+
 //Clamps
 
 static inline I32x4 I32x4_min(I32x4 a, I32x4 b) { NONE_OP4I((I32) I64_min(a.v[i], b.v[i])); }

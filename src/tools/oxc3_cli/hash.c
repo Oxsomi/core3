@@ -77,6 +77,18 @@ Bool CLI_hash(CharString str, Bool isFile, EFormat format, Error *e_rr) {
 			break;
 		}
 
+		case EFormat_ADLER32: {
+			const U32 output = Buffer_adler32(buf);
+
+			const CharStringCreateNumber number = (CharStringCreateNumber) {
+				.v = output, .leadingZeros = 8, .allocator = alloc, .result = &tmp
+			};
+
+			gotoIfError3(clean, CharString_createHex(&number, e_rr));
+			gotoIfError3(clean, CharString_popFrontCount(&tmp, 2, e_rr));
+			break;
+		}
+
 		case EFormat_FNV1A64: {
 			const U64 output = Buffer_fnv1a64(buf, Buffer_fnv1a64Offset);
 			const CharStringCreateNumber number = (CharStringCreateNumber) {

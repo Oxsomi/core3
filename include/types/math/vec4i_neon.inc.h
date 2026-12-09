@@ -84,6 +84,20 @@ static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
 	return vreinterpretq_s32_u64(result);
 }
 
+static inline I32x4 I32x4_sumU8x8AsU64x2(I32x4 a) {
+	return vreinterpretq_s32_u64(vpaddlq_u32(vpaddlq_u16(vpaddlq_u8(vreinterpretq_u8_s32(a)))));
+}
+
+//The U16 products widen to U32 before the neighbouring pairs are added, so any b is exact here.
+
+static inline I32x4 I32x4_dotU8x4AsU32x4(I32x4 a, I32x4 b) {
+
+	const uint8x16_t x = vreinterpretq_u8_s32(a), y = vreinterpretq_u8_s32(b);
+	const uint32x4_t lo = vpaddlq_u16(vmull_u8(vget_low_u8(x), vget_low_u8(y)));
+	const uint32x4_t hi = vpaddlq_u16(vmull_u8(vget_high_u8(x), vget_high_u8(y)));
+	return vreinterpretq_s32_u32(vpaddq_u32(lo, hi));
+}
+
 //Clamps
 
 static inline I32x4 I32x4_min(I32x4 a, I32x4 b) { return vminq_s32(a, b); }
