@@ -176,6 +176,11 @@ function(oxc3_add_bundled_test)
 
 	list(FILTER bundledSources EXCLUDE REGEX "/types/math/test/consumer/")
 
+	# platforms/test/interface/<platform>/ holds the rows for one platform each, picked by the module's own CMakeLists.
+	# A bundle compiles every interface suite on every bundling platform, so it keeps the unix folder (android and web
+	#  are unix-like) and never the Windows one, which needs Windows.h.
+	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
+
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
 	if(T_SHARED)
