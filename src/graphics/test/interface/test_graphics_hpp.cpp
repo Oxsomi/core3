@@ -176,4 +176,25 @@ extern "C" void Test_graphicsHppTypeCheck(GraphicsDeviceRef *deviceRef, const SH
 		(void) scope.setPushDescriptors({ descriptor, descriptor }, e_rr);
 		(void) scope.dispatch1D(1, e_rr);
 	}
+
+	//The submit counters straight off the device, and the backing buffer sizes of the two structures.
+	//The U64 locals pin the return types; the body never runs, so no device is needed.
+
+	{
+		using namespace oxc::c;
+
+		const U64 submitId = dev.submitId();
+		const U64 completedSubmitId = dev.completedSubmitId();
+
+		Blas blas;
+		Tlas tlas;
+
+		const U64 blasSize = blas.bufferSize();
+		const U64 tlasSize = tlas.bufferSize();
+
+		(void) submitId;
+		(void) completedSubmitId;
+		(void) blasSize;
+		(void) tlasSize;
+	}
 }

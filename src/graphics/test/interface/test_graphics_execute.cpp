@@ -1373,6 +1373,7 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 		return;
 
 	Test_assert(t, "tlasTypeId", tlas.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_TLASExt);
+	Test_assert(t, "tlasBufferSize", tlas.bufferSize() > 0);
 
 	//Refit validation, which now lives on the setter rather than on create: a refit updates the TLAS that is
 	// already there, so there is no second object to reject.

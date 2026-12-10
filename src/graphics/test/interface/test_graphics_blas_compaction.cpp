@@ -167,8 +167,7 @@ namespace {
 	}
 
 	[[nodiscard]] U64 asSize(const Blas &blas) noexcept {
-		const BLAS *dat = blas.data();
-		return dat && dat->base.asBuffer ? bufferOf(dat->base.asBuffer)->resource.size : 0;
+		return blas.bufferSize();
 	}
 }
 

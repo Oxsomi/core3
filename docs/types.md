@@ -106,7 +106,7 @@ exact multiples produce zero, including `I32_MIN` modulo -1. A zero divisor is u
 `I32x4_swapEndianness64x2` (bytes reversed within each lane), which the SHA-512 schedule uses on every SIMD target.
 `I32x8` (`vec8i.h`) is one AVX2 register in a source built for AVX2 (`vec8i_sse.h`), which only runs after an
 `ECPUFeatures_Vec8i` check, and two `I32x4` halves everywhere else
-(`vec8i_fallback.h`), with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
+(`vec8i_fallback.h`), 32 byte aligned in both, with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
 `I32x8_swapEndianness64x4`, `I32x8_combineRightShift`, ...), and element shifts, 32 bit shifts and byte swaps that stay
 within each `I32x4` half, as AVX2's do. `I32x8_aesEnc`, `I32x8_aesEncLast` and `I32x8_clmul64` are the VAES and
 VPCLMULQDQ instructions, x64 only, for a source built for them.
