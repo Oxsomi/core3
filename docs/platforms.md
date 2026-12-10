@@ -91,6 +91,30 @@ Polling a device's state can miss a press shorter than a frame; the events do no
 Loading a library and spawning a child process exist only where the platform allows them: `SUPPORTS_DYNAMIC_LINKING`
 and `SUPPORTS_PROCESS` say whether they do. Sandboxed targets (web, mobile) have neither.
 
+## Extension registry
+
+`platforms/extension.h` turns loaded libraries into one registry of named, versioned tables of function pointers.
+An extension is data across the boundary: one `ExtensionInfo` (name, kind, version, capabilities, and an opaque
+table the registry never reads through) plus the single entry symbol `OxcExtension_entry`. A module links nothing
+and calls no core3 function directly: a shared library cannot bind to the symbols of the executable that loads
+it, so everything core3 offers arrives through the `ExtensionHost` table the registry hands to the entry call.
+Tables compiled into the binary register with `ExtensionRegistry_add`; a library goes in through
+`ExtensionRegistry_load` (or `loadSystem` for an apk's search path), which calls the entry symbol and refuses
+the module before it registers
+when the entry is missing, the `structSize` layout guard does not match, or the `interfaceVersion` is outside the
+range the loader states. A refusal carries the found version and the limit in the error so a log says which was
+which. Loaded libraries stay open until the registry frees, and everything a module handed out dangles with them.
+`ExtensionRegistry_find` answers by kind and capability, `findName` by name.
+
+`ExtensionRegistry_load` resolves its path through `File_resolve`: with `isAppDir` against the app folder, without
+it against the working directory; a relative path lands inside that folder and an absolute one must be inside it,
+since `File_resolve` refuses to leave the folder it was given. `ExtensionRegistry_loadSystem` takes a bare library
+name, path separators refused, and hands it to the OS loader's whole search path: `LD_LIBRARY_PATH` and the system
+directories on linux, and LoadLibraryA's search order, the app's DLL directories and the system directories before
+`PATH`, on windows. Any writable folder on those paths, or the working directory, can therefore supply a library.
+Loading a library runs the native code it carries, so load modules only from places you trust and only when you
+trust them.
+
 ## Extended functions
 
 A function whose name ends in `x` (`Log_debugx`, `Log_errorx`) is the extended form of one that takes an allocator:
