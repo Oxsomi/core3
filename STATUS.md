@@ -62,6 +62,13 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | SIMD | ✅ SSE | ✅ SSE | ✅ SSE/NEON | ✅ NEON | 🟡 SIMD_WASM for vector math, crypto scalar |
 | Hardware crypto | ✅ AES-NI/SHA | ✅ AES-NI/SHA | ✅ | ✅ | 🟡 routed to host, needs a Worker + COOP/COEP |
 
+## Text
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| TrueType parser (sfnt, cmap 4/12, hmtx, glyf, kern 0) | 🟡 | `cmap` formats 4 and 12; simple and composite glyf glyphs (point-attachment refused); kern format 0 horizontal pairs. CFF flavored fonts are refused, not parsed. See [text.md](docs/text.md) |
+| Rasterizer (quadratic, exact coverage) | ✅ | 16.16 fixed point, integer conic DDA to 1/64 px, non-zero winding, bit-identical across platforms; no hinting |
+
 ## Graphics
 
 | Feature | Vulkan | D3D12 | Notes |
