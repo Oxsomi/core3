@@ -189,6 +189,34 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "layoutRejectedNothing", !badLayout && !rejected);
 
+	//A SubpassInput visible to any stage but the pixel stage is refused; only Vulkan has SubpassInput to accept it
+
+	{
+		using namespace oxc::c;
+		using oxc::gfx::DescriptorLayout;
+
+		DescriptorBinding subpass = Test_makeBinding(EGfxRegisterType_SubpassInput, 1, 0, 0);
+		subpass.visibility = 1 << EGfxPipelineStage_Compute;
+
+		DescriptorLayoutInfo subpassInfo{};
+		Test_assert(t, "subpassRef", ListDescriptorBinding_createRefConst(&subpass, 1, &subpassInfo.bindings, e_rr));
+
+		DescriptorLayout subpassRefused, subpassAccepted;
+		Error subpassErr = Error_none();
+
+		Test_assert(t, "subpassComputeRefused",
+			!dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassRefused, &subpassErr) &&
+			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && !subpassErr.errorSubId
+		);
+
+		subpass.visibility = 1 << EGfxPipelineStage_Pixel;
+
+		if(dev.api() == EGraphicsApi_Vulkan)
+			Test_assert(t, "subpassPixelAccepted",
+				dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassAccepted, e_rr)
+			);
+	}
+
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
 
 	DescriptorHeapInfo heapInfo{};
