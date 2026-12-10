@@ -279,10 +279,8 @@ extern "C" void Test_graphicsResourceRegistrySet(Test *t, GraphicsDeviceRef *dev
 	Bool allFound = true;
 
 	for(U32 i = 0; i < count; ++i) {
-
 		const WeakRefPtr *key = buffers[i].handle();
 		const U64 index = HashSetLiveResource_find(&device->liveResources, &key);
-
 		allFound &= index != U64_MAX && device->liveResources.list.ptr[index].resource == key;
 	}
 

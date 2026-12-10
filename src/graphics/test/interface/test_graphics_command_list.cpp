@@ -213,7 +213,6 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 	//There is no CommandScope to end, which is exactly what's under test, so endScope goes in raw.
 
 	if(gfx::CommandList commandList = beginList(t, dev, "createUnmatched")) {
-
 		Test_assert(t, "endScopeWithoutScope", !CommandListRef_endScope(commandList.handle(), nullptr));
 		Test_assert(t, "invalidAfterUnmatched", commandList.data()->state == ECommandListState_Invalid);
 	}

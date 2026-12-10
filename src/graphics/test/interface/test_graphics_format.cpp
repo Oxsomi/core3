@@ -48,6 +48,7 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
+using namespace oxc;
 using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
@@ -56,8 +57,6 @@ using namespace oxc::c;
 // -- 5. Texture format helpers --------------------------------------------------
 
 extern "C" void Test_graphicsFormats(Test *t) {
-
-	using namespace oxc;
 
 	Test_setModule(t, "TextureFormat");
 
@@ -137,8 +136,6 @@ extern "C" void Test_graphicsFormats(Test *t) {
 
 extern "C" void Test_bindlessDescriptorPacking(Test *t) {
 
-	using namespace oxc;
-
 	Test_setModule(t, "BindlessDescriptor/pack");
 
 	//A handle is a 4 bit bindless type (0 is reserved) followed by a 17 bit array index, so 21 bits in total.
@@ -190,8 +187,6 @@ extern "C" void Test_bindlessDescriptorPacking(Test *t) {
 // would pass even if the high half were dropped.
 
 extern "C" void Test_descriptorPacking(Test *t) {
-
-	using namespace oxc;
 
 	Test_setModule(t, "Descriptor/pack");
 
@@ -248,8 +243,6 @@ extern "C" void Test_descriptorPacking(Test *t) {
 
 extern "C" void Test_textureRange(Test *t) {
 
-	using namespace oxc;
-
 	Test_setModule(t, "TextureRange");
 
 	const TextureRange r = { .startRange = { 1, 2, 3 }, .endRange = { 11, 22, 33 }, .levelId = 4 };
@@ -275,8 +268,6 @@ extern "C" void Test_textureRange(Test *t) {
 // the exact numbers without this test needing the private count enums.
 
 extern "C" void Test_graphicsDefaultBindlessLayout(Test *t) {
-
-	using namespace oxc;
 
 	Test_setModule(t, "GraphicsDevice/defaultLayout");
 

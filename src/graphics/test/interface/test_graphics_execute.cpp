@@ -554,10 +554,8 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			for(U64 j = 0; j < 4; ++j)
 				for(U64 i = 0; i < 4; ++i) {
-
 					const U32 got = ((const U32*) texPtr2->cpuData.ptr)[j * 4 + i];
 					const Bool inRegion = i >= 1 && i < 3 && j >= 1 && j < 3;
-
 					regionOk &= got == (inRegion ? 0xAABBCCDDu : 0x5C5C5C5Cu);
 				}
 

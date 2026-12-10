@@ -102,9 +102,7 @@ namespace oxc { namespace gfxtest {
 	//Every test shader file holds a single stage; only the raytracing file carries more than one named entry
 
 	U32 entry(Test *t, Device &dev, const SHFile &file, const C8 *name) noexcept {
-
 		const U32 id = dev.getFirstShaderEntry(file, name);
-
 		Test_assert(t, "entryFound", id != U32_MAX);
 		return id;
 	}
@@ -189,7 +187,6 @@ namespace oxc { namespace gfxtest {
 	}
 
 	Bool submitAndWait(Test *t, Device &dev, const CommandList &commandList) noexcept {
-
 		const Bool ok = Test_assert(t, "submit", dev.submit({ &commandList }, {}, 0, 0, &t->err));
 		return Test_assert(t, "wait", dev.wait(&t->err)) && ok;
 	}

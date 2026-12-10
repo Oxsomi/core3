@@ -184,7 +184,6 @@ extern "C" void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef) 
 		Bool equal = back && pulled == 1;
 
 		for(U32 j = 0; back && j < 16; ++j) {
-
 			const U32 expected = j == 0 ? 0xAABBCCDDu : (j == 15 ? 0x11223344u : 0);
 			equal &= ((const U32*) texture.data()->cpuData.ptr)[j] == expected;
 		}
