@@ -303,6 +303,12 @@ Bool DLFile_read(
 
 	else {
 		streamOff = (streamOff + 15) & ~15;
+
+		if (streamOff > stream->size)
+			retError(clean, Error_outOfBounds(
+				0, streamOff, stream->size, "DLFile_read() doesn't contain enough data"
+			));
+
 		fileStart = streamOff;
 		dataStream = file;
 		RefPtr_inc(dataStream);
