@@ -46,8 +46,6 @@ file(GLOB_RECURSE graphicsSources CONFIGURE_DEPENDS "generic/*.c")
 
 # The platform part of the device (GraphicsDevice_initPlatform and friends, declared in generic/device_internal.h):
 # the real version in ${platform}/, a stub in unix/ for the unix-like platforms, picked like src/platforms picks its folders.
-# GraphicsDeviceInfo_isOffBus (generic/device_info_internal.h) is in windows/ and in unix/ (the Linux sysfs read, "not known"
-# on the other unix-like platforms).
 
 file(GLOB_RECURSE graphicsPlatformSources CONFIGURE_DEPENDS "${platform}/*.c")
 file(GLOB_RECURSE graphicsPlatformHeaders CONFIGURE_DEPENDS "../../include/graphics/${platform}/*.h")

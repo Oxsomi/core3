@@ -25,34 +25,23 @@
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX
 
-#include <fcntl.h>
-#include <unistd.h>
+	#include <fcntl.h>
+	#include <unistd.h>
 
-//Linux's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): the vendor id the device's config
-// space starts with, through /sys/bus/pci/devices/<address>/config, which any user may read. A card that dropped off
-// the bus answers every config read with all ones, so its vendor reads 0xFFFF. Only ever read, and false wherever the
-// file can't be: no sysfs, or a device the kernel already removed.
+//Reads the vendor id from sysfs config space; a card that dropped off the bus reads 0xFFFF (false if unreadable).
 
 Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
-
-	static const C8 prefix[] = "/sys/bus/pci/devices/", suffix[] = "/config";
-	C8 path[sizeof(prefix) + GRAPHICS_PCI_SLOT_CHARS + sizeof(suffix)];
 
 	if(pciSlot == U64_MAX)
 		return false;
 
-	U64 len = 0;
+	C8 slot[GRAPHICS_PCI_SLOT_CHARS];
+	GraphicsDeviceInfo_formatPciSlot(pciSlot, slot);
 
-	for(U64 i = 0; prefix[i]; ++i)
-		path[len++] = prefix[i];
+	C8 path[sizeof("/sys/bus/pci/devices/") + GRAPHICS_PCI_SLOT_CHARS + sizeof("/config")];
 
-	GraphicsDeviceInfo_formatPciSlot(pciSlot, path + len);
-
-	while(path[len])
-		++len;
-
-	for(U64 i = 0; i < sizeof(suffix); ++i)        //Its null terminator too
-		path[len++] = suffix[i];
+	if(!CharString_formatFixed(path, sizeof(path), NULL, "/sys/bus/pci/devices/%s/config", slot))
+		return false;
 
 	const int fd = open(path, O_RDONLY | O_CLOEXEC);
 
@@ -60,21 +49,18 @@ Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
 		return false;
 
 	U8 vendor[2] = { 0 };
-	const ssize_t read = pread(fd, vendor, sizeof(vendor), 0);
+	const ssize_t got = pread(fd, vendor, sizeof(vendor), 0);
 	close(fd);
 
-	return read == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
+	return got == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
 }
 
 #else
 
-//The half for every other UNIX (android, osx, ios, web): none of them has the Linux sysfs config read to make, so no
-// adapter here ever reads as off the bus.
+//Every other UNIX has no sysfs config read, so no adapter reads as off the bus.
 
 Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
-
 	(void) pciSlot;
-
 	return false;
 }
 

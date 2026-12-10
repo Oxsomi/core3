@@ -29,8 +29,6 @@
 using namespace oxc::c;
 
 extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value) {
-
 	(void) t;
-
 	return value ? !setenv(name, value, 1) : !unsetenv(name);
 }

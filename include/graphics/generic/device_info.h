@@ -503,10 +503,7 @@ typedef struct GraphicsDeviceCapabilities {
 
 } GraphicsDeviceCapabilities;
 
-//Why OxC3 refuses an adapter (GraphicsDeviceInfo::ignored).
-//An ignored adapter keeps its place in GraphicsInstance_getDeviceInfos, so an index names the same adapter whether or not
-// anything is ignored. GraphicsInstance_getPreferredDevice skips it and GraphicsDeviceRef_create refuses it before the api
-// is asked for anything (GraphicsDeviceInfo_checkUsable).
+//Why OxC3 refuses an adapter (GraphicsDeviceInfo::ignored); see docs/graphics_api.md.
 
 typedef enum EGraphicsDeviceIgnored {
 	EGraphicsDeviceIgnored_None         = 0,
@@ -616,10 +613,9 @@ void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_C
 
 //Whether list names pciSlot: PCI addresses in any form of GraphicsDeviceInfo_parsePciSlot, separated by commas, each one
 // trimmed of whitespace, empty entries skipped. An unknown slot (U64_MAX) is never named.
-//An entry that isn't an address names nothing; the first such is handed back in *invalid (optional, a ref into list, null
-// when every entry parses).
+//An entry that isn't an address names nothing.
 
-Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot, CharString *invalid);
+Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot);
 
 //The EGraphicsDeviceIgnored bits of the adapter at pciSlot: Env when ignoreList (OXC3_GPU_IGNORE's value, read as
 // GraphicsDeviceInfo_pciListContains reads it) names it, Unreachable when the platform finds the card off
@@ -635,9 +631,8 @@ const C8 *EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored ignored);
 
 //The check GraphicsDeviceRef_create starts with, for a caller that wants to refuse an adapter before it loads anything.
 //It fails with Unsupported when info->ignored is set or a fresh GraphicsDeviceInfo_findIgnored over OXC3_GPU_IGNORE finds a
-// reason, so a card that dropped off the bus after the enumeration is refused too. An error line in the log names the
-// adapter, its PCI address and the reason; the error carries the slot in paramValue0 and the reasons in paramValue1.
-//alloc is what the environment is read with.
+// reason, so a card that dropped off the bus after the enumeration is refused too. errorSubId is 1 for an adapter off
+// the bus, 0 for one the list names.
 
 Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Allocator *alloc, Error *e_rr);
 

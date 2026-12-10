@@ -572,7 +572,7 @@ static U64 DxGraphicsInstance_pciSlotFromLuid(LUID adapterLuid) {
 
 	NTSTATUS status = D3DKMTOpenAdapterFromLuid(&openAdapter);
 
-	if(status)
+	if(status < 0)
 		return U64_MAX;
 
 	D3DKMT_ADAPTERADDRESS address;
@@ -590,7 +590,7 @@ static U64 DxGraphicsInstance_pciSlotFromLuid(LUID adapterLuid) {
 	closeAdapter.hAdapter = openAdapter.hAdapter;
 	(void) D3DKMTCloseAdapter(&closeAdapter);
 
-	if(status)
+	if(status < 0)
 		return U64_MAX;
 
 	return ((U64) address.BusNumber << 8) | ((U64) address.DeviceNumber << 3) | (U64) address.FunctionNumber;
@@ -1436,7 +1436,7 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.capabilities = caps,
 			.luid = luid,
 			.uuid = { luid, 0 },
-			.pciSlot = pciSlot        //From the kernel's adapter info, U64_MAX when the query fails
+			.pciSlot = pciSlot
 		};
 
 		gotoIfError3(clean, CharString_createFromUTF16(desc.Description, 128, alloc, &tmp, e_rr));

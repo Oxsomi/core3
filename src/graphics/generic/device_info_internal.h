@@ -27,13 +27,19 @@
 	extern "C" {
 #endif
 
-//Internal declarations shared between the generic device_info.c and the platform folders' graphics_pci.c files;
-//not part of the public API.
+//Internal: shared by device_info.c, instance.c and the platforms' graphics_pci.c files.
 
-//Whether the device's PCI config space reads vendor 0xFFFF (EGraphicsDeviceIgnored_Unreachable): the platform part
-// reads it where it can (unix/ugraphics_pci.c), a stub false elsewhere.
+//The environment variable listing PCI addresses to ignore
+
+#define OXC3_GPU_IGNORE_ENV "OXC3_GPU_IGNORE"
+
+//Whether the PCI config space reads vendor 0xFFFF (EGraphicsDeviceIgnored_Unreachable); false where it can't be read.
 
 Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot);
+
+//Whether list holds an entry that isn't a PCI address; the first such is a ref into list, in *invalid (optional).
+
+Bool GraphicsDeviceInfo_pciListFirstInvalid(CharString list, CharString *invalid);
 
 #ifdef __cplusplus
 	}

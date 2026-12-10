@@ -1023,9 +1023,6 @@ Bool GraphicsDeviceRef_create(
 
 	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 
-	//An ignored adapter is refused before anything is allocated or the api is asked for anything: a card that hangs or
-	// dropped off the bus fails on first use at best, and can flood the IOMMU once its mappings are torn down
-
 	gotoIfError3(clean, GraphicsDeviceInfo_checkUsable(info, instance->alloc, e_rr));
 
 	//Create RefPtr

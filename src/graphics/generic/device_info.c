@@ -32,7 +32,6 @@
 #include "types/base/endianness.h"
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
-#include "types/base/platform_types.h"
 #include "types/base/string_mut.h"
 #include "platforms/platform.h"
 
@@ -218,7 +217,7 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		"%s: %s (%s): %"PRIu64" bytes shared memory, %"PRIu64" bytes %s memory\n\t"
 		"Max buffer size: %"PRIu64" bytes, max allocation size: %"PRIu64" bytes\n\t"
 		"%s %"PRIu64"\n\tLUID %016"PRIx64"\n\tUUID %016"PRIx64"%016"PRIx64"\n\t"
-		"Vendor: %s\n\tPCI: %s%s%s%s",
+		"Vendor: %s\n\tPCI: %s",
 		api == EGraphicsApi_Direct3D12 ? "D3D12" : (api == EGraphicsApi_Vulkan ? "Vulkan" : "Unknown"),
 		deviceInfo->name,
 		deviceInfo->driverInfo,
@@ -237,11 +236,11 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		U64_swapEndianness(deviceInfo->uuid[0]),
 		U64_swapEndianness(deviceInfo->uuid[1]),
 		ESHVendor_names[deviceInfo->vendor],
-		pci,
-		deviceInfo->ignored ? " (ignored: " : "",
-		deviceInfo->ignored ? EGraphicsDeviceIgnored_reason(deviceInfo->ignored) : "",
-		deviceInfo->ignored ? ")" : ""
+		pci
 	);
+
+	if(deviceInfo->ignored)
+		Log_debugLnx("\tIgnored: %s", EGraphicsDeviceIgnored_reason(deviceInfo->ignored));
 
 	if (printCapabilities) {
 
@@ -843,10 +842,8 @@ Bool GraphicsDeviceInfo_parsePciSlot(CharString str, U64 *pciSlot) {
 		digits[count] = i - start;
 
 		if(i < len) {
-
 			if(count == 3)
 				return false;
-
 			separators[count] = str.ptr[i];
 		}
 
@@ -890,7 +887,6 @@ void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_C
 		return;
 
 	if(pciSlot == U64_MAX) {
-
 		CharString_formatFixed(result, GRAPHICS_PCI_SLOT_CHARS, NULL, "unknown");
 		return;
 	}
@@ -903,36 +899,39 @@ void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_C
 	);
 }
 
-Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot, CharString *invalid) {
+Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot) {
 
-	if(invalid)
-		*invalid = CharString_createNull();
+	if(pciSlot == U64_MAX)
+		return false;
 
-	Bool found = false;
+	CharString part = CharString_createNull();
+	U64 pos = 0, slot = U64_MAX;
+
+	while(CharString_nextSplit(list, ',', &pos, &part))
+		if(GraphicsDeviceInfo_parsePciSlot(CharString_trim(part), &slot) && slot == pciSlot)
+			return true;
+
+	return false;
+}
+
+Bool GraphicsDeviceInfo_pciListFirstInvalid(CharString list, CharString *invalid) {
+
 	CharString part = CharString_createNull();
 	U64 pos = 0;
 
 	while(CharString_nextSplit(list, ',', &pos, &part)) {
 
 		const CharString entry = CharString_trim(part);
-
-		if(!CharString_length(entry))
-			continue;
-
 		U64 slot = U64_MAX;
 
-		if(!GraphicsDeviceInfo_parsePciSlot(entry, &slot)) {
-
-			if(invalid && !invalid->ptr)
+		if(CharString_length(entry) && !GraphicsDeviceInfo_parsePciSlot(entry, &slot)) {
+			if(invalid)
 				*invalid = entry;
-
-			continue;
+			return true;
 		}
-
-		found |= pciSlot != U64_MAX && slot == pciSlot;
 	}
 
-	return found;
+	return false;
 }
 
 EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot) {
@@ -942,7 +941,7 @@ EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64
 	if(pciSlot == U64_MAX)
 		return ignored;
 
-	if(GraphicsDeviceInfo_pciListContains(ignoreList, pciSlot, NULL))
+	if(GraphicsDeviceInfo_pciListContains(ignoreList, pciSlot))
 		ignored |= EGraphicsDeviceIgnored_Env;
 
 	if(GraphicsDeviceInfo_isOffBus(pciSlot))
@@ -957,10 +956,10 @@ const C8 *EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored ignored) {
 
 	if(ignored & EGraphicsDeviceIgnored_Unreachable)
 		return env ?
-			"OXC3_GPU_IGNORE lists it, and its PCI config space reads vendor 0xFFFF (the card is off the bus)" :
+			OXC3_GPU_IGNORE_ENV " lists it, and its PCI config space reads vendor 0xFFFF (the card is off the bus)" :
 			"its PCI config space reads vendor 0xFFFF (the card is off the bus)";
 
-	return env ? "OXC3_GPU_IGNORE lists it" : "not ignored";
+	return env ? OXC3_GPU_IGNORE_ENV " lists it" : "not ignored";
 }
 
 Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Allocator *alloc, Error *e_rr) {
@@ -974,40 +973,19 @@ Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Alloca
 	//The reasons the enumeration found, and a fresh look: a card can drop off the bus after its info was handed out,
 	// and an info built by the caller never had its reasons filled in
 
-	gotoIfError3(clean, Platform_getEnv(CharString_createRefCStrConst("OXC3_GPU_IGNORE"), alloc, &ignoreList, e_rr));
+	gotoIfError3(clean, Platform_getEnv(CharString_createRefCStrConst(OXC3_GPU_IGNORE_ENV), alloc, &ignoreList, e_rr));
 
 	const EGraphicsDeviceIgnored ignored = info->ignored | GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot);
 
-	if(ignored) {
+	if(ignored & EGraphicsDeviceIgnored_Unreachable)
+		retError(clean, Error_unsupportedOperation(
+			1, "GraphicsDeviceInfo_checkUsable()::info is an adapter off the bus (its PCI config space reads 0xFFFF)"
+		));
 
-		C8 pci[GRAPHICS_PCI_SLOT_CHARS];
-		GraphicsDeviceInfo_formatPciSlot(info->pciSlot, pci);
-
-		Log_errorLnx(
-			"Graphics adapter %s (PCI %s) is refused: %s", info->name, pci, EGraphicsDeviceIgnored_reason(ignored)
-		);
-
-		if(ignored & EGraphicsDeviceIgnored_Unreachable) {
-
-			Error err = Error_unsupportedOperation(
-				1, "GraphicsDeviceInfo_checkUsable()::info is an adapter off the bus (its PCI config space reads 0xFFFF)"
-			);
-
-			err.paramValue0 = info->pciSlot;
-			err.paramValue1 = ignored;
-			retError(clean, err);
-
-		} else {
-
-			Error err = Error_unsupportedOperation(
-				0, "GraphicsDeviceInfo_checkUsable()::info is an adapter OXC3_GPU_IGNORE lists"
-			);
-
-			err.paramValue0 = info->pciSlot;
-			err.paramValue1 = ignored;
-			retError(clean, err);
-		}
-	}
+	if(ignored)
+		retError(clean, Error_unsupportedOperation(
+			0, "GraphicsDeviceInfo_checkUsable()::info is an adapter " OXC3_GPU_IGNORE_ENV " lists"
+		));
 
 clean:
 	CharString_free(&ignoreList, alloc);

@@ -44,6 +44,9 @@ void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
 
+//Sets an environment variable (NULL value removes it); per platform in unix/ and windows/
+Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value);
+
 //Modules that need a live device, called from the device test loop once per adapter.
 //They own everything they create, so they can run in any order.
 

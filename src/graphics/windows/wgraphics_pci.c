@@ -22,12 +22,9 @@
 
 #include "graphics/generic/device_info_internal.h"
 
-//Windows's half of EGraphicsDeviceIgnored_Unreachable (GraphicsDeviceInfo_findIgnored): Windows has no
-// config-space read to make, so no adapter here ever reads as off the bus.
+//Windows does not read the config space, so no adapter reads as off the bus.
 
 Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
-
 	(void) pciSlot;
-
 	return false;
 }

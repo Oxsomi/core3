@@ -25,6 +25,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/device_info_internal.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/device_texture.h"
 #include "graphics/generic/render_texture.h"
@@ -130,7 +131,7 @@ clean:
 //The only way device infos are allowed to leave this file, so nothing can hand out an adapter whose derived
 // bits were never filled in and a search sees the same capabilities a created device will report.
 //The same holds for the reasons an adapter is ignored: they are marked here rather than the adapter being left out, so
-// every index names the adapter it names without OXC3_GPU_IGNORE.
+// an index names the same adapter whether or not any adapter is ignored.
 
 static Bool GraphicsInstance_getDeviceInfosDerived(
 	const GraphicsInstance *inst,
@@ -146,15 +147,15 @@ static Bool GraphicsInstance_getDeviceInfosDerived(
 	gotoIfError3(clean, GraphicsInstance_getDeviceInfosExt(inst, infos, e_rr));
 	queried = true;
 
-	gotoIfError3(clean, Platform_getEnv(CharString_createRefCStrConst("OXC3_GPU_IGNORE"), inst->alloc, &ignoreList, e_rr));
+	gotoIfError3(clean, Platform_getEnv(
+		CharString_createRefCStrConst(OXC3_GPU_IGNORE_ENV), inst->alloc, &ignoreList, e_rr
+	));
 
 	//A list entry that isn't a PCI address ignores nothing, which is said once per enumeration
 
-	GraphicsDeviceInfo_pciListContains(ignoreList, U64_MAX, &invalid);
-
-	if(invalid.ptr)
+	if(GraphicsDeviceInfo_pciListFirstInvalid(ignoreList, &invalid))
 		Log_warnLnx(
-			"OXC3_GPU_IGNORE holds \"%.*s\", which isn't a PCI address (0000:c6:00.0, c6:00.0 or 0000_c6_00_0), "
+			OXC3_GPU_IGNORE_ENV " holds \"%.*s\", which isn't a PCI address (0000:c6:00.0, c6:00.0 or 0000_c6_00_0), "
 			"so it ignores nothing",
 			(int) CharString_length(invalid), invalid.ptr
 		);
@@ -184,7 +185,7 @@ clean:
 	if(!s_uccess && queried)
 		ListGraphicsDeviceInfo_free(infos, inst->alloc);
 
-	CharString_free(&ignoreList, inst ? inst->alloc : NULL);
+	CharString_free(&ignoreList, inst->alloc);
 	return s_uccess;
 }
 
@@ -239,8 +240,6 @@ Bool GraphicsInstance_getPreferredDevice(
 	for (U64 i = 0; i < tmp.length; ++i) {
 
 		const GraphicsDeviceInfo info = tmp.ptr[i];
-
-		//An ignored adapter is never the preferred one (GraphicsDeviceRef_create would refuse it)
 
 		if(info.ignored)
 			continue;

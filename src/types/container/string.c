@@ -822,10 +822,8 @@ Bool CharString_formatFixedVariadic(C8 *out, U64 capacity, Error *e_rr, const C8
 	const U64 need = (U64) len + 1;
 
 	if(need > capacity) {
-
 		if(capacity)
 			out[0] = 0;
-
 		retError(clean, Error_outOfBounds(1, need, capacity, "CharString_formatFixedVariadic()::capacity too small"));
 	}
 

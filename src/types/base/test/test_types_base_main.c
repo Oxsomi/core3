@@ -45,7 +45,6 @@ OXC3_TEST_MAIN(types_base) {
 	Test_baseString(&t);
 	Test_stringMut(&t);
 	Test_stringRead(&t);
-	Test_stringSplit(&t);
 	Test_stringToken(&t);
 	Test_unicode(&t);
 

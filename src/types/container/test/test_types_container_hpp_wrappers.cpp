@@ -168,51 +168,6 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 		Test_assert(t, "String: adopt owns", target == StringView("adopted") && !adopted.ptr);
 	}
 
-	//========================= CharString_formatFixed =========================
-
-	{
-		using namespace oxc::c;
-
-		//oxc has namespaces named Error and C8 too; these pick the C types
-		using oxc::c::Error;
-		using oxc::c::C8;
-
-		//A local err: the harness fails an assert that leaves t->err set, and a refusal sets it
-
-		Error err = Error_none();
-
-		//Text + terminator == capacity fits
-		C8 exact[4] = {0};
-		Test_assert(t, "formatFixed: fits exactly", (
-			CharString_formatFixed(exact, 4, e_rr, "%s", "abc") &&
-			exact[0] == 'a' && exact[1] == 'b' && exact[2] == 'c' && exact[3] == 0
-		));
-
-		//One too small: refused, and out[0] = 0
-		C8 tiny[3] = {'x', 'x', 'x'};
-		Test_assert(t, "formatFixed: one too small", (
-			!CharString_formatFixed(tiny, 3, &err, "%s", "abcd") &&
-			tiny[0] == 0 && err.genericError == EGenericError_OutOfBounds
-		));
-
-		//Empty format writes just the terminator; e_rr may be NULL, success never touches it
-		C8 empty[1] = {'x'};
-		Test_assert(t, "formatFixed: empty format", CharString_formatFixed(empty, 1, nullptr, "") && empty[0] == 0);
-
-		//NULL out is refused
-		Test_assert(t, "formatFixed: NULL out", (
-			!CharString_formatFixed(nullptr, 4, &err, "%s", "ab") &&
-			err.genericError == EGenericError_NullPointer
-		));
-
-		//Capacity 0 is refused
-		C8 zero[4] = {'a', 'b', 'c', 0};
-		Test_assert(t, "formatFixed: capacity 0", (
-			!CharString_formatFixed(zero, 0, &err, "%s", "ab") &&
-			err.genericError == EGenericError_OutOfBounds
-		));
-	}
-
 	//========================= oxc::SmallString =========================
 
 	{

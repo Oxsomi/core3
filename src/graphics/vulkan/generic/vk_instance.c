@@ -1123,8 +1123,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		Bool reqExtensions[sizeof(reqExtensionsName) / sizeof(reqExtensionsName[0])] = { 0 };
 		Bool optExtensions[sizeof(optExtensionsName) / sizeof(optExtensionsName[0])] = { 0 };
 
-		//VK_EXT_pci_bus_info is only queried, never enabled, so it isn't one of the optional extensions: a property struct
-		// of an extension the physical device lists can be read without enabling it, and the address is all it gives
+		//VK_EXT_pci_bus_info is only queried, never enabled
 
 		const CharString pciBusInfoName = CharString_createRefCStrConst(VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
 		Bool hasPciBusInfo = false;
