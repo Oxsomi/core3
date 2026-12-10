@@ -50,9 +50,9 @@ namespace oxc { namespace c {
 	#include "graphics/generic/texture.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
@@ -84,7 +84,7 @@ namespace {
 
 		(void) resource;
 
-		const c::Buffer *data = (const c::Buffer*) dataPtr;
+		const Buffer *data = (const Buffer*) dataPtr;
 		PullResult *result = (PullResult*) context;
 		++result->count;
 
@@ -105,8 +105,6 @@ namespace {
 }
 
 extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
 
@@ -140,7 +138,7 @@ extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *device
 	{
 		Window *window = RefPtr_data(windowRef, Window);
 
-		gfx::Swapchain swapchain;
+		oxc::gfx::Swapchain swapchain;
 
 		//The call a windowed app already makes; a virtual window simply has no native handle to acquire from.
 
@@ -165,7 +163,7 @@ extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "swapchainRGBA8", tex.textureFormatId == ETextureFormatId_RGBA8);
 
-		gfx::CommandList commandList;
+		oxc::gfx::CommandList commandList;
 
 		if(Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr))) {
 
@@ -174,7 +172,7 @@ extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *device
 			Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 				Test_assert(t, "scope", (Bool) scope);
 
 				Test_assert(t, "clear", scope.clearImagef(
@@ -264,7 +262,7 @@ extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *device
 
 				//Freed while streamType, which it points at, is still on this stack
 
-				RefPtr_dec((c::RefPtr**) &sink);
+				RefPtr_dec((RefPtr**) &sink);
 			}
 		}
 
@@ -293,8 +291,6 @@ clean:
 // anyway.
 
 extern "C" void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
 
@@ -341,7 +337,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *devic
 	{
 		Window *window = RefPtr_data(windowRef, Window);
 
-		gfx::Swapchain swapchain;
+		oxc::gfx::Swapchain swapchain;
 
 		if(!Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
 			goto clean;
@@ -354,7 +350,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *devic
 
 			Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & EGraphicsResourceFlag_InternalOwnsImages));
 
-			gfx::CommandList commandList;
+			oxc::gfx::CommandList commandList;
 
 			if(Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr))) {
 
@@ -363,7 +359,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *devic
 				Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 				{
-					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 					Test_assert(t, "scope", (Bool) scope);
 
 					Test_assert(t, "clear", scope.clearImagef(

@@ -27,7 +27,7 @@
 //discipline that header performs, which every other converted module gets for free by including it.
 //The C headers below reach the standard library twice over: sh_registers.h ends up at the SSE intrinsics
 //and so at <stdlib.h>, and platform.h reaches atomic.h and so at <atomic>. Pulled in from inside oxc::c
-//those declare their contents in oxc::c::std and then fail to resolve every ::std:: they refer to, which on
+//those declare their contents in a std inside oxc::c and then fail to resolve every ::std:: they refer to, which on
 //libc++ is a wall of errors and on the Microsoft STL happens to be survivable. Including graphics.hpp first
 //puts all of them at global scope, so the copies inside the block hit their include guards and do nothing.
 
@@ -48,7 +48,6 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in

@@ -50,9 +50,9 @@ namespace oxc { namespace c {
 	#include "graphics/generic/render_texture.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
@@ -65,7 +65,7 @@ namespace {
 
 	//The block of a buffer sits in video memory (bit 0 of its allocationTypeExt, on both backends)
 
-	Bool overBudgetLocal(Device &dev, const gfx::DeviceBuffer &buffer) {
+	Bool overBudgetLocal(Device &dev, const oxc::gfx::DeviceBuffer &buffer) {
 		const DeviceMemoryBlock &block = deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
 		return block.allocationTypeExt & 1;
 	}
@@ -76,7 +76,7 @@ namespace {
 
 	//A buffer that needs a block of its own, or false with the error
 
-	Bool overBudgetCreate(Device &dev, const C8 *name, gfx::DeviceBuffer &out, Error *err) {
+	Bool overBudgetCreate(Device &dev, const C8 *name, oxc::gfx::DeviceBuffer &out, Error *err) {
 		return dev.createBuffer(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, name,
 			overBudgetBytes(deviceOf(dev.handle())), out, nullptr, err
@@ -158,7 +158,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 	//Control: the real budget takes the buffer, in video memory where there is some
 
 	{
-		gfx::DeviceBuffer control;
+		oxc::gfx::DeviceBuffer control;
 		Error err = Error_none();
 
 		if(Test_assert(t, "controlCreate", overBudgetCreate(dev, "overBudgetControl", control, &err)) && dedicated)
@@ -172,7 +172,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 		//Allowed (the default): Vulkan falls back to host memory, D3D12 goes past the budget as it always did
 
 		{
-			gfx::DeviceBuffer allowed;
+			oxc::gfx::DeviceBuffer allowed;
 			Error err = Error_none();
 
 			if(Test_assert(t, "allowedCreate", overBudgetCreate(dev, "overBudgetAllowed", allowed, &err)) && dedicated)
@@ -195,7 +195,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 				overBudgetForbid(t, dev, false);
 			}
 
-			gfx::DeviceBuffer buffer;
+			oxc::gfx::DeviceBuffer buffer;
 			Error err = Error_none();
 			const Bool created = overBudgetCreate(dev, "overBudgetForbidden", buffer, &err);
 
@@ -210,8 +210,8 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 
 				if(dedicated) {
 
-					gfx::RenderTexture target;
-					gfx::DepthStencil depth;
+					oxc::gfx::RenderTexture target;
+					oxc::gfx::DepthStencil depth;
 					Error targetErr = Error_none();
 					Error depthErr = Error_none();
 
@@ -249,7 +249,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 		overBudgetForbid(t, dev, true);
 
 		{
-			gfx::DeviceBuffer buffer;
+			oxc::gfx::DeviceBuffer buffer;
 			Error err = Error_none();
 			const Bool created = overBudgetCreate(dev, "overBudgetExtra", buffer, &err);
 
@@ -263,7 +263,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 		overBudgetForbid(t, dev, false);
 
 		{
-			gfx::DeviceBuffer buffer;
+			oxc::gfx::DeviceBuffer buffer;
 			Error err = Error_none();
 
 			if(Test_assert(t, "givenBackCreate", overBudgetCreate(dev, "overBudgetGivenBack", buffer, &err)) && dedicated)
@@ -277,7 +277,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 		overBudgetForbid(t, dev, true);
 
 		{
-			gfx::DeviceBuffer buffer;
+			oxc::gfx::DeviceBuffer buffer;
 			Error err = Error_none();
 			Test_assert(t, "afterRefusalCreate", overBudgetCreate(dev, "overBudgetAfter", buffer, &err));
 		}
@@ -302,7 +302,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 			const C8 *readName;
 			EGraphicsResourceFlag flags;
 			U64 bytes;
-			gfx::DeviceBuffer buffer, output;
+			oxc::gfx::DeviceBuffer buffer, output;
 		};
 
 		//Without a bindless table the buffers are bindful, so they are still made under the forbid but not read back
@@ -334,16 +334,16 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		constexpr U64 window = (U64) 16 << 10;
 
-		c::Buffer data = Buffer_createNull();
-		gfx::RenderTexture target;
-		gfx::CommandList commandList, emptyList;
-		gfx::Pipeline pipeline;
-		gfx::PipelineLayout layout;
-		gfxtest::OwnedSHFile file(dev.alloc());
+		Buffer data = Buffer_createNull();
+		oxc::gfx::RenderTexture target;
+		oxc::gfx::CommandList commandList, emptyList;
+		oxc::gfx::Pipeline pipeline;
+		oxc::gfx::PipelineLayout layout;
+		OwnedSHFile file(dev.alloc());
 		Error *e_rr = &t->err;
 		Bool created = true;
 
-		const Bool shader = bindless && gfxtest::loadFile(
+		const Bool shader = bindless && loadFile(
 			t, "//OxC3_gtest/test_shaders/test_read_bindless.oiSH", file.list
 		);
 
@@ -361,7 +361,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			for(Source &source : sources) {
 
-				c::Buffer ref = Buffer_createRefConst(data.ptr, source.bytes);
+				Buffer ref = Buffer_createRefConst(data.ptr, source.bytes);
 
 				created &= Test_assert(t, "forbiddenCreate", dev.createBufferData(
 					EDeviceBufferUsage_None, source.flags, "overBudget source", &ref, source.buffer, nullptr, e_rr
@@ -383,7 +383,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 		));
 
 		if (
-			created && shader && gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout) &&
+			created && shader && computePipelinePush(t, dev, file.list, pipeline, layout) &&
 			Test_assert(t, "forbiddenList", dev.createCommandList(4 * KIBI, 32, 8, commandList, true, e_rr)) &&
 			Test_assert(t, "forbiddenEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) &&
 			Test_assert(t, "forbiddenEmptyBegin", emptyList.begin(true, e_rr)) &&
@@ -401,7 +401,7 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 					sources[i].buffer.readHandle(), sources[i].output.writeHandle(), (U32) offset, 0
 				};
 
-				gfx::CommandScope scope = commandList.scope(
+				oxc::gfx::CommandScope scope = commandList.scope(
 					{
 						Transition{ .resource = sources[i].buffer.handle(), .stage = EPipelineStage_Compute },
 						Transition{
@@ -418,10 +418,10 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 				Test_assert(t, "forbiddenScopeEnd", scope.end(e_rr));
 			}
 
-			if(Test_assert(t, "forbiddenEnd", commandList.end(e_rr)) && gfxtest::submitAndWait(t, dev, commandList))
+			if(Test_assert(t, "forbiddenEnd", commandList.end(e_rr)) && submitAndWait(t, dev, commandList))
 				for(Source &source : sources) {
 
-					if(!gfxtest::pullBuffer(t, dev, emptyList, source.output))
+					if(!pullBuffer(t, dev, emptyList, source.output))
 						break;
 
 					const U64 offset = source.bytes / 4 * 4 - window;
@@ -440,12 +440,12 @@ extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 	// resident with the next value of the device's residency fence, and each create returns once that value is reached
 
 	{
-		gfx::DeviceBuffer row[8];
+		oxc::gfx::DeviceBuffer row[8];
 
 		const EGraphicsResourceFlag rowFlags =
 			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_HostMemoryRead);
 
-		for(gfx::DeviceBuffer &buffer : row)
+		for(oxc::gfx::DeviceBuffer &buffer : row)
 			Test_assert(t, "forbiddenInARow", dev.createBuffer(
 				EDeviceBufferUsage_None, rowFlags, "overBudget row", 64 * KIBI, buffer, nullptr, &t->err
 			));
@@ -488,7 +488,7 @@ extern "C" void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRe
 	const U64 chunk = (U64) 256 << 20;
 	const U64 maxChunks = limit / chunk + 4;
 
-	gfx::DeviceBuffer chunks[96];
+	oxc::gfx::DeviceBuffer chunks[96];
 	U64 count = 0;
 	Bool refused = false;
 

@@ -47,8 +47,6 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_texture.h"
 }}
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
 
 //34. Per format upload -> readback round trip.
@@ -108,8 +106,8 @@ namespace {
 
 	Bool roundTripFormat(
 		Test *t,
-		Device &dev,
-		const gfx::CommandList &emptyList,
+		oxc::gfx::Device &dev,
+		const oxc::gfx::CommandList &emptyList,
 		ETextureFormatId formatId,
 		U16 w,
 		U16 h,
@@ -118,13 +116,13 @@ namespace {
 
 		const Allocator *alloc = dev.alloc();
 
-		const c::ETextureFormat format = ETextureFormatId_unpack[formatId];
+		const ETextureFormat format = ETextureFormatId_unpack[formatId];
 		const U64 texSize = ETextureFormat_getSize(format, w, h, 1);
 
 		//createTexture demands the initial data be exactly the format's size for these dimensions, so this
 		//doubles as a check that getSize agrees with what the resource layer expects.
 
-		c::Buffer src = Buffer_createNull();
+		Buffer src = Buffer_createNull();
 
 		if(!Test_assert(t, "srcAlloc", Buffer_createUninitializedBytes(texSize, alloc, &src, &t->err)))
 			return false;
@@ -132,10 +130,10 @@ namespace {
 		for(U64 j = 0; j < texSize; ++j)
 			src.ptrNonConst[j] = (U8) ((j * 7 + seed * 31 + 1) & 0xFF);
 
-		c::Buffer upload = Buffer_createNull();
+		Buffer upload = Buffer_createNull();
 		Bool ok = Test_assert(t, "uploadCopy", Buffer_createCopy(src, alloc, &upload, &t->err));
 
-		gfx::DeviceTexture texture;
+		oxc::gfx::DeviceTexture texture;
 
 		if(ok)
 			ok = Test_assert(t, "create", dev.createTexture(
@@ -171,7 +169,7 @@ namespace {
 			//The readback lands in the texture's own cpuData.
 			//Compare it byte for byte against what went up.
 
-			const c::DeviceTexture *texPtr = texture.data();
+			const DeviceTexture *texPtr = texture.data();
 
 			const Bool sameLen = Buffer_length(texPtr->cpuData) == texSize;
 			Test_assert(t, "pullLength", sameLen);
@@ -195,7 +193,7 @@ namespace {
 	//The C form asserted that a ListCommandListRef could be built from it as well; Device::submit builds
 	//that list itself, so there is nothing left here for that assert to have checked.
 
-	Bool makeEmptyList(Test *t, Device &dev, gfx::CommandList &emptyList) {
+	Bool makeEmptyList(Test *t, oxc::gfx::Device &dev, oxc::gfx::CommandList &emptyList) {
 		return
 			Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, emptyList, true, &t->err)) &&
 			Test_assert(t, "beginList", emptyList.begin(true, &t->err)) &&
@@ -207,9 +205,9 @@ extern "C" void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_setModule(t, "GraphicsDevice/formatRoundTrip");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
-	gfx::CommandList emptyList;
+	oxc::gfx::CommandList emptyList;
 
 	if(!makeEmptyList(t, dev, emptyList))
 		return;
@@ -229,7 +227,7 @@ extern "C" void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "roundTrippedAll", roundTripped == formatCount);
 
-	Log::debugLn(
+	oxc::Log::debugLn(
 		*dev.alloc(), "-- formatRoundTrip: %" PRIu32 " / %" PRIu64 " formats round tripped",
 		roundTripped, formatCount
 	);
@@ -259,7 +257,7 @@ extern "C" void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceR
 			++optionalRun;
 	}
 
-	Log::debugLn(
+	oxc::Log::debugLn(
 		*dev.alloc(),
 		"-- formatRoundTrip: %" PRIu32 " optional formats round tripped, %" PRIu32 " not claimed by this adapter",
 		optionalRun, optionalSkipped
@@ -275,24 +273,24 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 
 	Test_setModule(t, "GraphicsDevice/textureShapes");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	const Allocator *alloc = dev.alloc();
 
 	//Helper shaped inline rather than as a function: each case wants a different size of initial data, and
 	//createTexture insists the data length matches the format size exactly before it reaches the shape gates.
 
 	const ETextureFormatId formatId = ETextureFormatId_RGBA8;
-	const c::ETextureFormat format = ETextureFormatId_unpack[formatId];
+	const ETextureFormat format = ETextureFormatId_unpack[formatId];
 
 	//3D is refused outright today, even though the descriptor layer already understands Texture3D views.
 
 	{
 		const U64 size = ETextureFormat_getSize(format, 4, 4, 4);
-		c::Buffer dat = Buffer_createNull();
+		Buffer dat = Buffer_createNull();
 
 		if (Test_assert(t, "alloc3D", Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
-			gfx::DeviceTexture tex;
+			oxc::gfx::DeviceTexture tex;
 
 			Test_assert(t, "refuse3D", !dev.createTexture(
 				ETextureType_3D, formatId, EGraphicsResourceFlag_CPUBacked,
@@ -308,11 +306,11 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 
 	{
 		const U64 size = ETextureFormat_getSize(format, 4, 4, 1);
-		c::Buffer dat = Buffer_createNull();
+		Buffer dat = Buffer_createNull();
 
 		if (Test_assert(t, "allocCube", Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
-			gfx::DeviceTexture tex;
+			oxc::gfx::DeviceTexture tex;
 
 			Test_assert(t, "refuseCube", !dev.createTexture(
 				ETextureType_Cube, formatId, EGraphicsResourceFlag_CPUBacked,
@@ -329,11 +327,11 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 
 	{
 		const U64 size = ETextureFormat_getSize(format, 4, 4, 2);
-		c::Buffer dat = Buffer_createNull();
+		Buffer dat = Buffer_createNull();
 
 		if (Test_assert(t, "allocArray", Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
-			gfx::DeviceTexture tex;
+			oxc::gfx::DeviceTexture tex;
 
 			Test_assert(t, "refuse2DArray", !dev.createTexture(
 				ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
@@ -349,8 +347,8 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 	//thinks of a 2D texture as having no depth.
 
 	{
-		gfx::DeviceTexture tex;
-		c::Buffer empty = Buffer_createNull();
+		oxc::gfx::DeviceTexture tex;
+		Buffer empty = Buffer_createNull();
 
 		Test_assert(t, "refuseZeroLength", !dev.createTexture(
 			ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
@@ -369,8 +367,8 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 	//It uses no initial data, so the size check can't be what rejects it; the extent gate is.
 
 	{
-		gfx::DeviceTexture tex;
-		c::Buffer empty = Buffer_createNull();
+		oxc::gfx::DeviceTexture tex;
+		Buffer empty = Buffer_createNull();
 
 		Test_assert(t, "refuseTooWide", !dev.createTexture(
 			ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
@@ -390,7 +388,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 	Test_setModule(t, "GraphicsDevice/framesInFlight");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	const Allocator *alloc = dev.alloc();
 
 	//submitId, fifId and pendingPulls are the frame ring's own bookkeeping, which is exactly what this
@@ -406,7 +404,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 	//As in formatRoundTrip: a submit needs to carry something, so every frame below rides this empty list.
 
-	gfx::CommandList emptyList;
+	oxc::gfx::CommandList emptyList;
 
 	if(!makeEmptyList(t, dev, emptyList))
 		return;
@@ -439,7 +437,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 		const U32 pattern = 0xA5000000u | i;
 
-		c::Buffer dat = Buffer_createNull();
+		Buffer dat = Buffer_createNull();
 
 		if(!Test_assert(t, "ringAlloc", Buffer_createUninitializedBytes(4 * 4 * 4, alloc, &dat, &t->err)))
 			break;
@@ -447,7 +445,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 		for(U64 j = 0; j < 4 * 4; ++j)
 			((U32*) dat.ptrNonConst)[j] = pattern;
 
-		gfx::DeviceTexture tex;
+		oxc::gfx::DeviceTexture tex;
 
 		Bool ok = Test_assert(t, "ringCreate", dev.createTexture(
 			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
@@ -474,7 +472,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 		if (ok && pulled == 1) {
 
-			const c::DeviceTexture *texPtr = tex.data();
+			const DeviceTexture *texPtr = tex.data();
 
 			if (
 				Buffer_length(texPtr->cpuData) >= sizeof(U32) &&
@@ -505,7 +503,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 	Test_assert(t, "reserveFloor", dev.reserveReadback(floor, &t->err));
 
-	c::Buffer big = Buffer_createNull();
+	Buffer big = Buffer_createNull();
 
 	if(!Test_assert(t, "bigAlloc", Buffer_createUninitializedBytes(bigLen, alloc, &big, &t->err)))
 		return;
@@ -513,7 +511,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 	for(U64 j = 0; j < bigLen / sizeof(U32); ++j)
 		((U32*) big.ptrNonConst)[j] = (U32) j * 2654435761u;
 
-	gfx::DeviceBuffer large;
+	oxc::gfx::DeviceBuffer large;
 
 	if(!Test_assert(t, "bigCreate", dev.createBufferData(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Readback shrink buffer", &big, large,
@@ -544,7 +542,7 @@ extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRe
 
 	//A pull after the swap still lands: cleared on the host first, so only the GPU's copy can bring the data back.
 
-	const c::Buffer cpu = large.data()->cpuData;
+	const Buffer cpu = large.data()->cpuData;
 	pulled = 0;
 
 	ok = ok &&

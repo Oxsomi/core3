@@ -102,9 +102,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -144,7 +143,7 @@ typedef struct TestCapabilityShader {
 
 	//The defines and uniforms the binary is found by, where its file has more than one; such an entry needs no device
 	//bit, its extension lines falling back by themselves.
-	const ShaderVariant *variant;
+	const oxc::gfx::ShaderVariant *variant;
 
 } TestCapabilityShader;
 
@@ -155,7 +154,7 @@ typedef struct TestCapabilityShader {
 //Uniform values at run time (test_uniform_values.hlsl): each row's binary is found by its values spelled otherwise than
 //its annotation writes them, so the lookup has to compare values rather than text.
 
-static const ShaderVariant testUniformRowA = {
+static const oxc::gfx::ShaderVariant testUniformRowA = {
 	ESHExtension_None, ESHExtension_None, {},
 	{
 		"big", "+300", "neg", "-70000", "f", "0.1234567890", "s16", "-2", "s8", "-1",
@@ -163,7 +162,7 @@ static const ShaderVariant testUniformRowA = {
 	}
 };
 
-static const ShaderVariant testUniformRowB = {
+static const oxc::gfx::ShaderVariant testUniformRowB = {
 	ESHExtension_None, ESHExtension_None, {},
 	{
 		"big", "4000000000", "neg", "+70000", "f", "-2.50", "s16", "32767", "s8", "-128",
@@ -345,12 +344,12 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 
 static void Test_buildCapabilityTlas(
 	Test *t,
-	Device &dev,
+	oxc::gfx::Device &dev,
 	Bool forceNoDataAccess,        //Deliberately unflagged BLAS, for the negative RayTriPosition guard test
-	gfx::DeviceBuffer &positions,
-	gfx::DeviceBuffer &indices,
-	Blas &blas,
-	Tlas &tlas
+	oxc::gfx::DeviceBuffer &positions,
+	oxc::gfx::DeviceBuffer &indices,
+	oxc::gfx::Blas &blas,
+	oxc::gfx::Tlas &tlas
 ) {
 
 	Error *e_rr = &t->err;
@@ -368,8 +367,8 @@ static void Test_buildCapabilityTlas(
 
 	const U16 triangleIndices[6] = { 0, 1, 2, 3, 4, 5 };
 
-	c::Buffer vertexData = Buffer_createRefConst(vertices, sizeof(vertices));
-	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	Buffer vertexData = Buffer_createRefConst(vertices, sizeof(vertices));
+	Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if(!Test_assert(t, "capPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -450,7 +449,7 @@ static void Test_buildCapabilityTlas(
 	//Each build gets its own scope, and the TLAS scope is numbered after the BLAS one, because the TLAS reads
 	// what the BLAS build produced and the backend derives that dependency from the scope ids.
 
-	gfx::CommandList buildList;
+	oxc::gfx::CommandList buildList;
 
 	if (
 		!(
@@ -462,14 +461,14 @@ static void Test_buildCapabilityTlas(
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "capAsBlasScope", (Bool) scope);
 		Test_assert(t, "capAsBlas", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "capAsBlasScopeEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "capAsTlasScope", (Bool) scope);
 		Test_assert(t, "capAsTlas", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "capAsTlasScopeEnd", scope.end(e_rr));
@@ -478,7 +477,7 @@ static void Test_buildCapabilityTlas(
 	if (
 		!(
 		Test_assert(t, "capAsEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList) &&
+		submitAndWait(t, dev, buildList) &&
 		Test_assert(t, "capTlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None)
 	))
 		tlas.release();
@@ -486,10 +485,10 @@ static void Test_buildCapabilityTlas(
 
 static Bool Test_runCapabilityShader(
 	Test *t,
-	Device &dev,
-	const gfx::CommandList &emptyList,
+	oxc::gfx::Device &dev,
+	const oxc::gfx::CommandList &emptyList,
 	const TestCapabilityShader *cap,
-	const Tlas &tlas,
+	const oxc::gfx::Tlas &tlas,
 	Bool *ranOut
 ) {
 
@@ -520,7 +519,7 @@ static Bool Test_runCapabilityShader(
 	// real capability query is wired, at which point this line stops matching and the entry runs.
 
 	if (caps.experimentalFeatures & cap->feature) {
-		Log::debugLn(
+		oxc::Log::debugLn(
 			*dev.alloc(), "-- capabilityExec: %s claimed but experimental on this backend, skipped", cap->name
 		);
 
@@ -537,16 +536,16 @@ static Bool Test_runCapabilityShader(
 	if(cap->spirvOnly && !isSpirvDevice)
 		return true;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if(!gfxtest::loadFile(t, cap->path, file.list))
+	if(!loadFile(t, cap->path, file.list))
 		return true;
 
 	Bool ok = true;
-	gfx::DeviceBuffer output;
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList commandList;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::CommandList commandList;
 
 	//The entrypoint is only present when compiled with the extension, so this doubles as the check that the
 	// shader really was built for the capability rather than silently falling back.
@@ -570,7 +569,7 @@ static Bool Test_runCapabilityShader(
 		// an entrypoint restricted with [[oxc::binary]] only exists for the backend it named,
 		// and the device consuming the other one has nothing to run.
 
-		Log::debugLn(
+		oxc::Log::debugLn(
 			*dev.alloc(), "-- capabilityExec: %s claimed but no entrypoint for this backend, skipped", cap->name
 		);
 
@@ -590,10 +589,10 @@ static Bool Test_runCapabilityShader(
 
 	if(ok) {
 
-		ok = ok && gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout);
+		ok = ok && pushConstantLayout(t, dev, file.list, entryId, pipelineLayout);
 
 		ok = ok && Test_assert(t, "capPipeline", dev.createComputePipeline(
-			file.list, "main", "Capability pipeline", pipeline, cap->variant ? *cap->variant : ShaderVariant{},
+			file.list, "main", "Capability pipeline", pipeline, cap->variant ? *cap->variant : oxc::gfx::ShaderVariant{},
 			&pipelineLayout, e_rr
 		));
 	}
@@ -628,7 +627,7 @@ static Bool Test_runCapabilityShader(
 
 		if (ok) {
 
-			gfx::CommandScope scope =
+			oxc::gfx::CommandScope scope =
 				cap->needsTlas ?
 				commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr) :
 				commandList.scope({ outputWrite }, 1, {}, e_rr);
@@ -644,13 +643,13 @@ static Bool Test_runCapabilityShader(
 
 	if (ok) {
 
-		ok &= gfxtest::submitAndWait(t, dev, commandList);
-		ok &= gfxtest::pullBuffer(t, dev, emptyList, output);
+		ok &= submitAndWait(t, dev, commandList);
+		ok &= pullBuffer(t, dev, emptyList, output);
 	}
 
 	if (ok) {
 
-		const c::DeviceBuffer *outputPtr = output.data();
+		const DeviceBuffer *outputPtr = output.data();
 
 		for (U8 w = 0; w < cap->expectedCount; ++w) {
 
@@ -669,7 +668,7 @@ static Bool Test_runCapabilityShader(
 			ok &= Test_assert(t, "capResult", got == word.value);
 
 			if(got != word.value)
-				Log::debugLn(
+				oxc::Log::debugLn(
 					*dev.alloc(),
 					"-- capabilityExec: %s at +%" PRIu32 " expected 0x%08X, got 0x%08X",
 					cap->name, word.offset, word.value, got
@@ -688,7 +687,7 @@ static Bool Test_runCapabilityShader(
 //The positive side needs no extra test, since the rayTriPosition entry above dispatches through the same
 // check against the properly flagged TLAS.
 
-static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
+static void Test_capabilityRayTriPositionGuard(Test *t, oxc::gfx::Device &dev) {
 
 	Error *e_rr = &t->err;
 	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
@@ -701,9 +700,9 @@ static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
 	if((caps.flags.features & needed) != needed || (caps.experimentalFeatures & EGraphicsFeatures_RayTriPosition))
 		return;
 
-	gfx::DeviceBuffer positions, indices, output;
-	Blas blas;
-	Tlas tlas;
+	oxc::gfx::DeviceBuffer positions, indices, output;
+	oxc::gfx::Blas blas;
+	oxc::gfx::Tlas tlas;
 
 	Test_buildCapabilityTlas(t, dev, true, positions, indices, blas, tlas);
 
@@ -715,9 +714,9 @@ static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
 	Test_assert(t, "rtpGuardKnown", TLAS_hasFlag(tlas.data(), ETLASFlag_BlasDataAccessKnown));
 	Test_assert(t, "rtpGuardAllOff", !TLAS_hasFlag(tlas.data(), ETLASFlag_BlasDataAccessAll));
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if(!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_caps_raytriposition.oiSH", file.list))
+	if(!loadFile(t, "//OxC3_gtest/test_shaders/test_caps_raytriposition.oiSH", file.list))
 		return;
 
 	const U32 entryId = dev.getFirstShaderEntry(
@@ -730,13 +729,13 @@ static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
 	//The shader reads its output handle from a push constant, and a range the layout doesn't declare is
 	//rejected at pipeline creation, so the layout is detected here like everywhere else.
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
-	if(!gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout))
+	if(!pushConstantLayout(t, dev, file.list, entryId, pipelineLayout))
 		return;
 
-	gfx::Pipeline pipeline;
-	gfx::CommandList commandList;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::CommandList commandList;
 
 	if(!(
 		Test_assert(t, "rtpGuardPipeline", dev.createComputePipeline(
@@ -757,7 +756,7 @@ static void Test_capabilityRayTriPositionGuard(Test *t, Device &dev) {
 		{ .resource = tlas.handle(),   .stage = EPipelineStage_Compute }
 	};
 
-	gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
+	oxc::gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
 
 	if (
 		!(
@@ -779,8 +778,8 @@ extern "C" void Test_graphicsCapabilityExecution(Test *t, GraphicsDeviceRef *dev
 
 	Test_setModule(t, "GraphicsDevice/capabilityExec");
 
-	Device dev = Device::share(deviceRef);
-	gfx::CommandList emptyList;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	oxc::gfx::CommandList emptyList;
 
 	//Every entry writes its output through a bindless handle, and a binary that declares Bindless is not selectable
 	// on a device without the runtime's table, so such a device has nothing to execute here.
@@ -803,9 +802,9 @@ extern "C" void Test_graphicsCapabilityExecution(Test *t, GraphicsDeviceRef *dev
 	//It only exists where the device claims RayQuery.
 	//Entries that need it are skipped otherwise.
 
-	gfx::DeviceBuffer positions, indices;
-	Blas blas;
-	Tlas tlas;
+	oxc::gfx::DeviceBuffer positions, indices;
+	oxc::gfx::Blas blas;
+	oxc::gfx::Tlas tlas;
 
 	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayQuery)
 		Test_buildCapabilityTlas(t, dev, false, positions, indices, blas, tlas);
@@ -834,7 +833,7 @@ extern "C" void Test_graphicsCapabilityExecution(Test *t, GraphicsDeviceRef *dev
 
 	//Says which capabilities were actually executed, so a green run isn't read as "all of them".
 
-	Log::debugLn(
+	oxc::Log::debugLn(
 		*dev.alloc(),
 		"-- capabilityExec: %" PRIu32 " capabilities executed and verified, %" PRIu32 " not run",
 		verified, skipped

@@ -23,6 +23,8 @@
 #include "types/base/lock.hpp"
 #include "types/math/vec4f.hpp"
 
+using namespace oxc::c;
+
 static_assert(_ENABLE_SIMD == OXC3_EXPECTED_SIMD, "Consumer SIMD ABI differs from the library");
 
 int main() {
@@ -34,7 +36,7 @@ int main() {
 		return 1;
 
 	const oxc::F32x4 vector(1, 2, 3, 4);
-	const oxc::F32x4 reversed(oxc::c::F32x4_wzyx(vector.handle()));
+	const oxc::F32x4 reversed(F32x4_wzyx(vector.handle()));
 
 	return reversed.x() == 4 && reversed.y() == 3 && reversed.z() == 2 && reversed.w() == 1 ? 0 : 2;
 }

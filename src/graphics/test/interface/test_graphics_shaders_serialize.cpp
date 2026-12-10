@@ -49,9 +49,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //The two files every test here loads, by slot in one shared file list.
 
@@ -89,7 +88,7 @@ struct NamedFiles {
 		Bool loadedAll = true;
 
 		for(U64 i = 0; i < 2; ++i)
-			loadedAll &= gfxtest::loadFile(t, namedShaderPaths[i], files[i]);
+			loadedAll &= loadFile(t, namedShaderPaths[i], files[i]);
 
 		if(!loadedAll)
 			return false;
@@ -102,7 +101,7 @@ struct NamedFiles {
 
 //An SPFile, a name list and an executable list are plain C structs with no handle of their own, so each
 //gets the same guard the files have.
-//Local rather than gfx::OwnedList: that takes its free through an OwnedListFree<T> specialization, and
+//Local rather than oxc::gfx::OwnedList: that takes its free through an OwnedListFree<T> specialization, and
 //teaching graphics.hpp about three types just for a test isn't worth the coupling.
 
 struct OwnedSPFile {
@@ -151,14 +150,11 @@ struct OwnedExecutables {
 //graphics factory resolves its own entries by name and has no form that accepts them.
 
 static Bool TestShaders_namedPipeline(
-	Test *t, Device &dev, const NamedFiles &named, const PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
+	Test *t, oxc::gfx::Device &dev, const NamedFiles &named, const PipelineGraphicsInfo *info, oxc::gfx::Pipeline &pipeline
 ) {
 
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::RefPtr;
-
-	const U32 vertexId = gfxtest::entry(t, dev, named.files[0], "mainVS");
-	const U32 pixelId = gfxtest::entry(t, dev, named.files[1], "mainPS");
+	const U32 vertexId = entry(t, dev, named.files[0], "mainVS");
+	const U32 pixelId = entry(t, dev, named.files[1], "mainPS");
 
 	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return false;
@@ -180,14 +176,14 @@ static Bool TestShaders_namedPipeline(
 	)))
 		return false;
 
-	pipeline = gfx::Pipeline(RefPtr<c::Pipeline>::share(raw));
+	pipeline = oxc::gfx::Pipeline(oxc::RefPtr<Pipeline>::share(raw));
 	RefPtr_dec(&raw);
 	return true;
 }
 
 //Whether this device can build the pipelines here at all; the reason is printed so a skip reads as one.
 
-static Bool TestShaders_canCreateGraphics(Test *t, Device &dev) {
+static Bool TestShaders_canCreateGraphics(Test *t, oxc::gfx::Device &dev) {
 
 	if (!dev.hasBindlessTable()) {
 		Test_print(t, "Device has no bindless descriptor table, skipping graphics pipeline creation tests");
@@ -210,7 +206,7 @@ extern "C" void Test_graphicsShaderNamedEntry(Test *t, GraphicsDeviceRef *device
 
 	Test_setModule(t, "Shaders/namedEntry");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!TestShaders_canCreateGraphics(t, dev))
 		return;
@@ -227,7 +223,7 @@ extern "C" void Test_graphicsShaderNamedEntry(Test *t, GraphicsDeviceRef *device
 		.attachmentCountExt = 1
 	};
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
 }
 
@@ -239,7 +235,7 @@ extern "C" void Test_graphicsShaderPipelineSerialize(Test *t, GraphicsDeviceRef 
 
 	Test_setModule(t, "Shaders/pipeline serialize (oiSP)");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!TestShaders_canCreateGraphics(t, dev))
 		return;
@@ -269,7 +265,7 @@ extern "C" void Test_graphicsShaderPipelineSerialize(Test *t, GraphicsDeviceRef 
 		.attachmentCountExt = 1
 	};
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!TestShaders_namedPipeline(t, dev, named, &info, pipeline))
 		return;
@@ -349,12 +345,9 @@ extern "C" void Test_graphicsShaderPipelineSerialize(Test *t, GraphicsDeviceRef 
 
 extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::RefPtr;
-
 	Test_setModule(t, "Shaders/live ISA");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//The derived layout is completed from the device's own bindless set and globals, which a device without
 	//bindless has neither of.
@@ -367,14 +360,14 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	const Allocator *alloc = dev.alloc();
 	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", shader.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping live ISA test");
 		return;
 	}
 
-	const U32 entryId = gfxtest::entry(t, dev, shader.list, "main");
+	const U32 entryId = entry(t, dev, shader.list, "main");
 
 	if(entryId == U32_MAX)
 		return;
@@ -422,14 +415,14 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	)))
 		return;
 
-	gfx::PipelineLayout layout(RefPtr<c::PipelineLayout>::adopt(layoutRaw));
+	oxc::gfx::PipelineLayout layout(oxc::RefPtr<PipelineLayout>::adopt(layoutRaw));
 
 	if(!Test_assert(t, "layoutDescribed", layout.valid()))
 		return;
 
 	//What derivation left out has to be back, or the shader's own registers have no layout at all.
 
-	const c::PipelineLayout *layoutPtr = layout.data();
+	const PipelineLayout *layoutPtr = layout.data();
 
 	Test_assert(t, "layoutKeepsBindless", PipelineLayout_usesRuntimeBindless(layoutPtr));
 	Test_assert(t, "layoutKeepsGlobals", PipelineLayout_hasRuntimeGlobals(layoutPtr));
@@ -448,7 +441,7 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	)))
 		return;
 
-	gfx::Pipeline pipeline(RefPtr<c::Pipeline>::adopt(pipelineRaw));
+	oxc::gfx::Pipeline pipeline(oxc::RefPtr<Pipeline>::adopt(pipelineRaw));
 
 	if (!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_PipelineExecutableInfo)) {
 		Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");

@@ -52,13 +52,12 @@ namespace oxc { namespace c {
 	#include "graphics/generic/texture.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
 
-	Bool makeEmptyList(Test *t, Device &dev, gfx::CommandList &emptyList) {
+	Bool makeEmptyList(Test *t, Device &dev, oxc::gfx::CommandList &emptyList) {
 		return
 			Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, emptyList, true, &t->err)) &&
 			Test_assert(t, "beginList", emptyList.begin(true, &t->err)) &&
@@ -87,7 +86,7 @@ namespace {
 
 		(void) resource;
 
-		const c::Buffer *data = (const c::Buffer*) dataPtr;
+		const Buffer *data = (const Buffer*) dataPtr;
 		PixelPull *result = (PixelPull*) context;
 		++result->count;
 
@@ -132,7 +131,7 @@ namespace {
 		while(!AtomicI64_load(&w->done)) {
 
 			if(Time_now() - start > w->limit) {
-				Log::errorLn(*w->alloc, "%s didn't finish within its time limit, the device is likely wedged", w->what);
+				oxc::Log::errorLn(*w->alloc, "%s didn't finish within its time limit, the device is likely wedged", w->what);
 				_Exit(1);
 			}
 
@@ -175,7 +174,7 @@ extern "C" void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *dev
 		goto clean;
 
 	{
-		gfx::Swapchain swapchain;
+		oxc::gfx::Swapchain swapchain;
 
 		if(!Test_assert(t, "createSwapchain", dev.createSwapchain(
 			RefPtr_data(windowRef, Window), false, swapchain, {}, e_rr
@@ -201,7 +200,7 @@ extern "C" void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *dev
 
 		//And a frame that does record still lands afterwards, read back against what it wrote.
 
-		gfx::CommandList commandList;
+		oxc::gfx::CommandList commandList;
 
 		if(Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr))) {
 
@@ -210,7 +209,7 @@ extern "C" void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *dev
 			Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 				Test_assert(t, "scope", (Bool) scope);
 				Test_assert(t, "clear", scope.clearImagef(F32x4_create4(0, 1, 0, 1), all, swapchain.handle(), e_rr));
 				Test_assert(t, "scopeEnd", scope.end(e_rr));
@@ -259,7 +258,7 @@ extern "C" void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef) 
 	GraphicsDevice *device = deviceOf(dev.handle());
 	const Allocator *alloc = dev.alloc();
 
-	gfx::CommandList emptyList;
+	oxc::gfx::CommandList emptyList;
 
 	if(!makeEmptyList(t, dev, emptyList) || !Test_assert(t, "idle", dev.wait(&t->err)))
 		return;
@@ -279,13 +278,13 @@ extern "C" void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef) 
 	constexpr U32 count = 8;
 	constexpr U16 side = 64;
 
-	gfx::DeviceTexture textures[count];
+	oxc::gfx::DeviceTexture textures[count];
 	U32 pulled[count] = {};
 	Bool made = true;
 
 	for (U32 i = 0; made && i < count; ++i) {
 
-		c::Buffer dat = Buffer_createNull();
+		Buffer dat = Buffer_createNull();
 
 		made = Test_assert(t, "texelAlloc", Buffer_createUninitializedBytes(
 			(U64) side * side * 4, alloc, &dat, &t->err
@@ -354,7 +353,7 @@ extern "C" void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	for (U32 i = 0; i < count; ++i) {
 
-		const c::Buffer data = textures[i].data()->cpuData;
+		const Buffer data = textures[i].data()->cpuData;
 
 		if(pulled[i] != 1 || Buffer_length(data) < (U64) side * side * 4)
 			continue;
@@ -384,7 +383,7 @@ extern "C" void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef
 	const Allocator *alloc = dev.alloc();
 	const U8 fif = dev.framesInFlight();
 
-	gfx::CommandList emptyList;
+	oxc::gfx::CommandList emptyList;
 
 	if(!makeEmptyList(t, dev, emptyList))
 		return;
@@ -407,7 +406,7 @@ extern "C" void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef
 	Watchdog watchdog = { {}, 120 * SECOND, alloc, "GraphicsDevice/submitFailure" };
 
 	{
-		gfx::DeviceBuffer buffer;
+		oxc::gfx::DeviceBuffer buffer;
 
 		if (
 			!Test_assert(t, "sourceStream", MemoryStream_createFromBufferRegion(
@@ -503,6 +502,6 @@ clean:
 
 	//Freed while streamType, which they point at, is still on this stack
 
-	RefPtr_dec((c::RefPtr**) &sink);
-	RefPtr_dec((c::RefPtr**) &stream);
+	RefPtr_dec((RefPtr**) &sink);
+	RefPtr_dec((RefPtr**) &stream);
 }

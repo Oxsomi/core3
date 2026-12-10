@@ -34,6 +34,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 extern "C" void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef) {
 
@@ -51,7 +52,7 @@ extern "C" void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef) {
 	if(dev.api() == EGraphicsApi_Direct3D12)
 		Test_assert(t, "claimedOnD3D12", supported);
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
 	if (!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_integer_dot.oiSH", &shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
@@ -122,7 +123,7 @@ extern "C" void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef) {
 	gfx::Pipeline pipeline;
 	gfx::PipelineLayout layout;
 
-	if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
+	if(!computePipelinePush(t, dev, file, pipeline, layout))
 		return;
 
 	gfx::CommandList commandList, emptyList;
@@ -153,8 +154,8 @@ extern "C" void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 			Bool match = true;

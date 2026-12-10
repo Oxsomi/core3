@@ -73,7 +73,7 @@ namespace oxc { namespace gfxtest {
 		if(!File_hasFile(&path, alloc))
 			return false;
 
-		c::Buffer data = Buffer_createNull();
+		::Buffer data = Buffer_createNull();
 		MemoryStreamRef *stream = nullptr;
 		Bool loaded = false;
 
@@ -102,7 +102,9 @@ namespace oxc { namespace gfxtest {
 	//Every test shader file holds a single stage; only the raytracing file carries more than one named entry
 
 	U32 entry(Test *t, Device &dev, const SHFile &file, const C8 *name) noexcept {
+
 		const U32 id = dev.getFirstShaderEntry(file, name);
+
 		Test_assert(t, "entryFound", id != U32_MAX);
 		return id;
 	}
@@ -187,6 +189,7 @@ namespace oxc { namespace gfxtest {
 	}
 
 	Bool submitAndWait(Test *t, Device &dev, const CommandList &commandList) noexcept {
+
 		const Bool ok = Test_assert(t, "submit", dev.submit({ &commandList }, {}, 0, 0, &t->err));
 		return Test_assert(t, "wait", dev.wait(&t->err)) && ok;
 	}
@@ -204,7 +207,7 @@ namespace oxc { namespace gfxtest {
 
 			(void) resource;
 
-			const c::Buffer *data = (const c::Buffer*) dataPtr;
+			const ::Buffer *data = (const ::Buffer*) dataPtr;
 			TestShaderPixels *result = (TestShaderPixels*) context;
 
 			++result->count;
@@ -219,7 +222,7 @@ namespace oxc { namespace gfxtest {
 
 	Bool pullBuffer(Test *t, Device &dev, const CommandList &emptyList, const DeviceBuffer &buffer) noexcept {
 
-		c::DeviceBuffer *bufferPtr = buffer.data();
+		::DeviceBuffer *bufferPtr = buffer.data();
 
 		for(U64 i = 0; i < Buffer_length(bufferPtr->cpuData); ++i)
 			bufferPtr->cpuData.ptrNonConst[i] = 0xCC;
@@ -235,7 +238,7 @@ namespace oxc { namespace gfxtest {
 	}
 
 	Bool pullPixels(
-		Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, TestShaderPixels &pixels
+		Test *t, Device &dev, const CommandList &emptyList, ::RefPtr *target, TestShaderPixels &pixels
 	) noexcept {
 
 		Bool ok = Test_assert(t, "queuePixelPull", TextureRef_pullRegion(
@@ -248,7 +251,7 @@ namespace oxc { namespace gfxtest {
 	}
 
 	Bool checkPixels(
-		Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, U32 expected
+		Test *t, Device &dev, const CommandList &emptyList, ::RefPtr *target, U32 expected
 	) noexcept {
 
 		TestShaderPixels pixels{};

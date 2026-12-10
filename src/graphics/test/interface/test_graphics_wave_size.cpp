@@ -37,6 +37,7 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 typedef struct TestWaveSizeEntry {
 	const C8 *path;
@@ -56,8 +57,6 @@ static U32 Test_runWaveSize(
 	Test *t, Device &dev, const gfx::CommandList &emptyList, const SHFile &file,
 	const C8 *entry
 ) {
-
-	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
 
@@ -116,8 +115,6 @@ static U32 Test_runWaveSize(
 }
 
 extern "C" void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
 

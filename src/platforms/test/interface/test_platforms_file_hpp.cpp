@@ -38,10 +38,6 @@ extern "C" void Test_fileHandleHpp(Test *t) {
 
 	using namespace oxc;
 
-	//The wrappers share their names with the C types; these pick the wrapper
-	using oxc::Buffer;
-	using oxc::FileHandle;
-
 	Test_setModule(t, "File/HandleHpp");
 
 	const Allocator &alloc = *t->alloc;
@@ -52,12 +48,12 @@ extern "C" void Test_fileHandleHpp(Test *t) {
 	const StringView loc("platform_test_hpp_read.bin");
 
 	file::Types types(&alloc);
-	Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc);
-	FileHandle handle;
+	oxc::Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc);
+	oxc::FileHandle handle;
 
 	Test_assert(t, "write", file::write(Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
 
-	if(Test_assert(t, "open", FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
+	if(Test_assert(t, "open", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
 
 		Test_assert(t, "readWhole", handle.read(whole, 0, 0, e_rr) && Buffer_eq(
 			whole.handle(), Buffer_createRefConst(payload, length)

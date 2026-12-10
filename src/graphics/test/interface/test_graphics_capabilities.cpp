@@ -49,8 +49,6 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -58,7 +56,7 @@ namespace {
 	//graphics.hpp already has the guard this was: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
+	using OwnedLayoutInfo = oxc::gfx::OwnedList<DescriptorLayoutInfo>;
 
 	//Names are only for the coverage log, so a run says which bits this adapter actually exercised rather than
 	// leaving "it passed" ambiguous between "tested" and "skipped".
@@ -311,7 +309,7 @@ extern "C" void Test_graphicsCapabilityDisable(Test *t) {
 		&info, EGraphicsApi_Vulkan, CharString_createNull()
 	));
 
-	Test_assert(t, "cppDisableCapability", disableCapability(info, EGraphicsApi_Vulkan, "Bindless"));
+	Test_assert(t, "cppDisableCapability", oxc::gfx::disableCapability(info, EGraphicsApi_Vulkan, "Bindless"));
 	Test_assert(t, "cppDisabledCapabilityFlags",
 		!(info.capabilities.flags.features & EGraphicsFeatures_Bindless) &&
 		!(info.capabilities.flags.features2 & EGraphicsFeatures2_DescriptorHeap)
@@ -336,9 +334,6 @@ extern "C" void Test_graphicsCapabilityDisable(Test *t) {
 
 extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::RefPtr;
-
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -346,7 +341,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
@@ -405,11 +400,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 	//Now that it reads the device's real ceiling, the chain is what catches a probe regressing to that.
 	//featuresExt means something else on Vulkan, so only the D3D12 backend is held to it.
 	//Which api built this device is only reachable through the device's own instance field, which the wrapper
-	// does not expose, and both Ref_ptr helpers are macros naming their result type unqualified, so this pair
-	// stays on the C API with the two types pulled into scope for the expansion.
-
-	using c::GraphicsDevice;
-	using c::GraphicsInstance;
+	// does not expose, so this stays on the C API.
 
 	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 
@@ -489,7 +480,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 
 		Test_assert(t, "msaa2xMatchesCapability", created2x == has2x);
 
-		gfx::RenderTexture owned2x(RefPtr<c::RenderTexture>::adopt(rt));
+		oxc::gfx::RenderTexture owned2x(oxc::RefPtr<RenderTexture>::adopt(rt));
 		rt = nullptr;
 
 		const Bool has8x = (d & EGraphicsDataTypes_MSAA8x) != 0;
@@ -501,13 +492,13 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 
 		Test_assert(t, "msaa8xMatchesCapability", created8x == has8x);
 
-		gfx::RenderTexture owned8x(RefPtr<c::RenderTexture>::adopt(rt));
+		oxc::gfx::RenderTexture owned8x(oxc::RefPtr<RenderTexture>::adopt(rt));
 	}
 
 	//MSAA off is not a capability, it is the baseline, so it must always work.
 
 	{
-		gfx::RenderTexture rt;
+		oxc::gfx::RenderTexture rt;
 
 		Test_assert(t, "msaaOffAlwaysWorks", dev.createRenderTexture(
 			4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Capability probe", rt, EMSAASamples_Off,
@@ -523,7 +514,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 		//Declared so the layout unwinds before the info it was built from, matching the old teardown order.
 
 		OwnedLayoutInfo info(alloc);
-		gfx::DescriptorLayout layout;
+		oxc::gfx::DescriptorLayout layout;
 
 		info.list.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
 
@@ -554,7 +545,7 @@ extern "C" void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef)
 	//The format string also needs spaces around the PRI macros, which C++11 would otherwise read as
 	// user-defined literal suffixes on the string before them.
 
-	Log::debugLn(
+	oxc::Log::debugLn(
 		*alloc,
 		"-- capabilities: %" PRIu32 "/%" PRIu64 " features, %" PRIu32 "/%" PRIu64 " data types, features2 0x%" PRIx32,
 		featureCount, (U64) (sizeof(testFeatureBits) / sizeof(testFeatureBits[0])),

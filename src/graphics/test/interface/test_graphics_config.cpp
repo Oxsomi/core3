@@ -50,6 +50,7 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
@@ -224,7 +225,7 @@ extern "C" void Test_graphicsConfigVariants(
 		const CharString samplerNameRepeat = CharString_createRefCStrConst("_staticSamplerRepeat");
 
 		{
-			gfxtest::OwnedLayoutInfo refLayout(alloc);
+			OwnedLayoutInfo refLayout(alloc);
 			gfx::Sampler baseSampler;
 
 			if (
@@ -266,7 +267,7 @@ extern "C" void Test_graphicsConfigVariants(
 			}
 		}
 
-		gfxtest::OwnedLayoutInfo staticLayout(alloc);
+		OwnedLayoutInfo staticLayout(alloc);
 		U32 staticId = 0, staticIdRepeat = 0;
 
 		if (
@@ -343,7 +344,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 			//A tiny bindful layout: one texture and one rw buffer, exactly what the reserve holds
 
-			//Plain aggregate init: a compound literal ((c::T) { ... }) is C, which MSVC refuses in C++
+			//Plain aggregate init: a compound literal ((T) { ... }) is C, which MSVC refuses in C++
 
 			DescriptorBinding bindings[2] = {
 				{
@@ -361,7 +362,7 @@ extern "C" void Test_graphicsConfigVariants(
 			};
 
 			ListDescriptorBinding bindingsRef = {};
-			gfxtest::OwnedLayoutInfo layoutInfo(reserved.alloc());
+			OwnedLayoutInfo layoutInfo(reserved.alloc());
 
 			if (
 				Test_assert(t, "configReserveBindingsRef", ListDescriptorBinding_createRefConst(
@@ -374,7 +375,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 				gfx::DescriptorLayout layout;
 				gfx::DescriptorTable table;
-				gfxtest::TableGuard tableGuard{ { &table } };
+				TableGuard tableGuard{ { &table } };
 
 				Test_assert(t, "configReserveLayout", reserved.createDescriptorLayout(
 					layoutInfo.list, "Reserve layout", layout, &t->err
@@ -542,10 +543,7 @@ extern "C" void Test_graphicsConfigVariants(
 		const U8 expected[] = { 2, 3, 0 };
 		const C8 *names[] = { "configDouble", "configTriple", "configDefault" };
 
-		//framesInFlight is a raw device field the wrapper does not expose, and GraphicsDeviceRef_ptr is a macro
-		// naming its result type unqualified, so the read stays on the C side with that type pulled into scope.
-
-		using c::GraphicsDevice;
+		//framesInFlight is a raw device field the wrapper does not expose, so the read stays on the C API.
 
 		for (U64 i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
 

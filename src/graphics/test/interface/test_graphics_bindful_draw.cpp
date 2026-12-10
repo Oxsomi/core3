@@ -63,9 +63,9 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -83,12 +83,12 @@ static Bool TestBindful_graphicsPipeline(
 	const C8 *vertexEntry,
 	const C8 *pixelEntry,
 	const PipelineGraphicsInfo &info,
-	const gfx::PipelineLayout &layout,
-	gfx::Pipeline &pipeline
+	const oxc::gfx::PipelineLayout &layout,
+	oxc::gfx::Pipeline &pipeline
 ) {
 
-	const U32 vertexId = gfxtest::entry(t, dev, files[vertexFile], vertexEntry);
-	const U32 pixelId = gfxtest::entry(t, dev, files[pixelFile], pixelEntry);
+	const U32 vertexId = entry(t, dev, files[vertexFile], vertexEntry);
+	const U32 pixelId = entry(t, dev, files[pixelFile], pixelEntry);
 
 	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return false;
@@ -101,13 +101,13 @@ static Bool TestBindful_graphicsPipeline(
 
 //Opens a scope, starts a cleared render into the 8x8 target and binds the pipeline with full viewport and scissor
 
-static gfxtest::DrawPass TestBindful_openDraw(
-	Test *t, gfx::CommandList &commandList, U32 scopeId, c::RefPtr *target, const gfx::Pipeline &pipeline
+static DrawPass TestBindful_openDraw(
+	Test *t, oxc::gfx::CommandList &commandList, U32 scopeId, RefPtr *target, const oxc::gfx::Pipeline &pipeline
 ) {
 
 	Error *e_rr = &t->err;
 
-	gfx::CommandScope scope = commandList.scope({}, scopeId, {}, e_rr);
+	oxc::gfx::CommandScope scope = commandList.scope({}, scopeId, {}, e_rr);
 	Bool ok = Test_assert(t, "scope", (Bool) scope);
 
 	const AttachmentInfo color = { .image = target, .load = ELoadAttachmentType_Clear };
@@ -119,8 +119,8 @@ static gfxtest::DrawPass TestBindful_openDraw(
 
 	const Bool bound = Test_assert(t, "bindPipeline", render.setGraphicsPipeline(pipeline, e_rr));
 
-	return gfxtest::DrawPass{
-		static_cast<gfx::CommandScope&&>(scope), static_cast<CommandRender&&>(render), bound && ok
+	return DrawPass{
+		static_cast<oxc::gfx::CommandScope&&>(scope), static_cast<CommandRender&&>(render), bound && ok
 	};
 }
 
@@ -128,14 +128,14 @@ static gfxtest::DrawPass TestBindful_openDraw(
 //the scope and the render themselves and still close them the same way.
 
 static Bool TestBindful_closeDraw(
-	Test *t, gfx::CommandScope &scope, CommandRender &render, gfx::CommandList &commandList
+	Test *t, oxc::gfx::CommandScope &scope, CommandRender &render, oxc::gfx::CommandList &commandList
 ) {
 	Bool ok = Test_assert(t, "renderEnd", render.end(&t->err));
 	ok &= Test_assert(t, "scopeEnd", scope.end(&t->err));
 	return Test_assert(t, "end", commandList.end(&t->err)) && ok;
 }
 
-static Bool TestBindful_closeDraw(Test *t, gfxtest::DrawPass &pass, gfx::CommandList &commandList) {
+static Bool TestBindful_closeDraw(Test *t, DrawPass &pass, oxc::gfx::CommandList &commandList) {
 	return TestBindful_closeDraw(t, pass.scope, pass.render, commandList);
 }
 
@@ -157,11 +157,11 @@ extern "C" void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 	}
 
-	gfxtest::OwnedSHFile vertexFile(dev.alloc()), pixelFile(dev.alloc());
+	OwnedSHFile vertexFile(dev.alloc()), pixelFile(dev.alloc());
 
 	if (
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", vertexFile.list) ||
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_ps.oiSH", pixelFile.list)
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", vertexFile.list) ||
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_ps.oiSH", pixelFile.list)
 	) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful draw tests");
 		return;
@@ -169,30 +169,30 @@ extern "C" void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	const SHFile files[2] = { vertexFile.list, pixelFile.list };
 
-	const U32 vertexId = gfxtest::entry(t, dev, files[0], "main");
-	const U32 pixelId = gfxtest::entry(t, dev, files[1], "main");
+	const U32 vertexId = entry(t, dev, files[0], "main");
+	const U32 pixelId = entry(t, dev, files[1], "main");
 
 	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer color;
-	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer color;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	//The table holds no reference of its own, so its descriptor goes back before the buffer it names does.
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	//Only the pixel shader owns a register, but the layout comes from both stages on principle
 
 	const U32 entryIds[1] = { pixelId };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
 		files[1], entryIds, 1, layoutInfo.list, EDescriptorLayoutFlags_None,
@@ -216,7 +216,7 @@ extern "C" void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 	//The color the pixel shader reads; exact in 8 bit UNORM so the byte compare can't flake
 
 	const F32 colorData[4] = { 1, 102.f / 255, 51.f / 255, 1 };
-	c::Buffer colorRef = Buffer_createRefConst(colorData, sizeof(colorData));
+	Buffer colorRef = Buffer_createRefConst(colorData, sizeof(colorData));
 
 	if(!Test_assert(t, "colorCreate", dev.createBufferData(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
@@ -264,7 +264,7 @@ extern "C" void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{ { .resource = color.handle(), .stage = EPipelineStage_Pixel } }, 1, {}, e_rr
 		);
 
@@ -294,8 +294,8 @@ extern "C" void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+	if (submitAndWait(t, dev, commandList))
+		(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 }
 
 // -- 51. Bindful indirect dispatch: CPU written and GPU written arguments --------
@@ -313,33 +313,33 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 	Device dev = Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile writeFile(dev.alloc()), argsFile(dev.alloc());
+	OwnedSHFile writeFile(dev.alloc()), argsFile(dev.alloc());
 
 	if (
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", writeFile.list) ||
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write_args.oiSH", argsFile.list)
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", writeFile.list) ||
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write_args.oiSH", argsFile.list)
 	) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful indirect tests");
 		return;
 	}
 
-	const U32 writeId = gfxtest::entry(t, dev, writeFile.list, "main");
-	const U32 argsId = gfxtest::entry(t, dev, argsFile.list, "main");
+	const U32 writeId = entry(t, dev, writeFile.list, "main");
+	const U32 argsId = entry(t, dev, argsFile.list, "main");
 
 	if(writeId == U32_MAX || argsId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layoutWrite, layoutArgs;
-	gfx::DescriptorTable tableCpu, tableGpu, tableArgs;
-	gfx::PipelineLayout pipelineLayoutWrite, pipelineLayoutArgs;
-	gfx::Pipeline pipelineWrite, pipelineArgs;
-	gfx::DeviceBuffer outputCpu, outputGpu, cpuArgs, gpuArgs;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layoutWrite, layoutArgs;
+	oxc::gfx::DescriptorTable tableCpu, tableGpu, tableArgs;
+	oxc::gfx::PipelineLayout pipelineLayoutWrite, pipelineLayoutArgs;
+	oxc::gfx::Pipeline pipelineWrite, pipelineArgs;
+	oxc::gfx::DeviceBuffer outputCpu, outputGpu, cpuArgs, gpuArgs;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &tableCpu, &tableGpu, &tableArgs } };
+	TableGuard tableGuard{ { &tableCpu, &tableGpu, &tableArgs } };
 
-	gfxtest::OwnedLayoutInfo layoutWriteInfo(dev.alloc()), layoutArgsInfo(dev.alloc());
+	OwnedLayoutInfo layoutWriteInfo(dev.alloc()), layoutArgsInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayoutWrite", dev.detectLayout(
 		writeFile.list, writeId, layoutWriteInfo.list, nullptr, nullptr, {}, nullptr,
@@ -403,7 +403,7 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 	//The dispatch arguments sit at byte 16, so the read also proves offset addressing into the buffer
 
 	const U32 cpuArgsData[8] = { 0, 0, 0, 0, 1, 1, 1, 0 };
-	c::Buffer cpuArgsRef = Buffer_createRefConst(cpuArgsData, sizeof(cpuArgsData));
+	Buffer cpuArgsRef = Buffer_createRefConst(cpuArgsData, sizeof(cpuArgsData));
 
 	if(!Test_assert(t, "cpuArgsCreate", dev.createBufferData(
 		EDeviceBufferUsage_Indirect, EGraphicsResourceFlag_None,
@@ -477,7 +477,7 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputCpuWrite }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputCpuWrite }, 1, {}, e_rr);
 		Test_assert(t, "scopeCpu", (Bool) scope);
 		Test_assert(t, "bindHeapCpu", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTableCpu", scope.bindDescriptorTable(tableCpu, e_rr));
@@ -490,7 +490,7 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 	// travel through the CPU
 
 	{
-		gfx::CommandScope scope = commandList.scope({ argsWrite }, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ argsWrite }, 2, {}, e_rr);
 		Test_assert(t, "scopeArgs", (Bool) scope);
 		Test_assert(t, "bindHeapArgs", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTableArgs", scope.bindDescriptorTable(tableArgs, e_rr));
@@ -500,7 +500,7 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputGpuWrite }, 3, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputGpuWrite }, 3, {}, e_rr);
 		Test_assert(t, "scopeGpu", (Bool) scope);
 		Test_assert(t, "bindHeapGpu", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTableGpu", scope.bindDescriptorTable(tableGpu, e_rr));
@@ -511,10 +511,10 @@ extern "C" void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList)) {
+	if (submitAndWait(t, dev, commandList)) {
 
-		Bool okCpu = gfxtest::pullBuffer(t, dev, emptyList, outputCpu);
-		Bool okGpu = gfxtest::pullBuffer(t, dev, emptyList, outputGpu);
+		Bool okCpu = pullBuffer(t, dev, emptyList, outputCpu);
+		Bool okGpu = pullBuffer(t, dev, emptyList, outputGpu);
 
 		if (okCpu && okGpu) {
 
@@ -588,21 +588,21 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 	Bool loadedAll = true;
 
 	for(U64 i = 0; i < 7; ++i)
-		loadedAll &= gfxtest::loadFile(t, shaderPaths[i], files[i]);
+		loadedAll &= loadFile(t, shaderPaths[i], files[i]);
 
 	if (!loadedAll) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping fixed function draw tests");
 		return;
 	}
 
-	gfx::PipelineLayout pipelineLayout;
-	gfx::RenderTexture target, mrtTarget;
-	gfx::DepthStencil depth, msaaDepth, resolvedDepth;
-	gfx::RenderTexture msaaDepthColor;
-	gfx::Pipeline msaaDepthPipeline;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, drawArgs;
-	gfx::Pipeline flatPipeline, depthPipeline, vertexPipeline, mrtPipeline;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::RenderTexture target, mrtTarget;
+	oxc::gfx::DepthStencil depth, msaaDepth, resolvedDepth;
+	oxc::gfx::RenderTexture msaaDepthColor;
+	oxc::gfx::Pipeline msaaDepthPipeline;
+	oxc::gfx::DeviceBuffer vertexBuffer, indexBuffer, drawArgs;
+	oxc::gfx::Pipeline flatPipeline, depthPipeline, vertexPipeline, mrtPipeline;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	//A custom pipeline layout that declares nothing: the work ops accept it without a heap or a table,
 	// which is what makes every draw below independent of the binding model
@@ -642,14 +642,14 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 	Test_assert(t, "beginFlat", commandList.begin(true, e_rr));
 
 	{
-		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
+		DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
 
 		if (pass) {
 
 			Test_assert(t, "drawFlat", pass.render.drawUnindexed(3, 1, e_rr));
 
-			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+			if(TestBindful_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -658,18 +658,18 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 	Test_assert(t, "beginScissor", commandList.begin(true, e_rr));
 
 	{
-		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
+		DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
 
 		if (pass) {
 
 			Test_assert(t, "scissorHalf", pass.render.setScissor(I32x2_zero, I32x2_create2(4, 8), e_rr));
 			Test_assert(t, "drawScissor", pass.render.drawUnindexed(3, 1, e_rr));
 
-			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+			if(TestBindful_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
 
 				TestShaderPixels pixels {};
 
-				if (gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)) {
+				if (pullPixels(t, dev, emptyList, target.handle(), pixels)) {
 
 					U32 matching = 0;
 
@@ -706,7 +706,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 			.clearDepth = 0
 		};
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeDepth", (Bool) scope);
 
 		CommandRender render = scope.render(
@@ -719,13 +719,13 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 		Test_assert(t, "bindDepth", render.setGraphicsPipeline(depthPipeline, e_rr));
 		Test_assert(t, "drawDepth", render.drawUnindexed(9, 1, e_rr));
 
-		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+		if(TestBindful_closeDraw(t, scope, render, commandList) && submitAndWait(t, dev, commandList)) {
 
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF00FF00u);
+			(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF00FF00u);
 
 			TestShaderPixels depthPixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, depth.handle(), depthPixels)) {
+			if (pullPixels(t, dev, emptyList, depth.handle(), depthPixels)) {
 
 				U32 matching = 0;
 
@@ -754,7 +754,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 	const F32 quad[12] = { 0, 0, 0, 0, -1, -1, 1, -1, -1, 1, 1, 1 };
 	const U16 quadIndices[8] = { 0, 0, 0, 1, 2, 2, 1, 3 };
 
-	c::Buffer dataRef = Buffer_createRefConst(quad, sizeof(quad));
+	Buffer dataRef = Buffer_createRefConst(quad, sizeof(quad));
 
 	Test_assert(t, "vertexBufferCreate", dev.createBufferData(
 		EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
@@ -781,7 +781,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 		auto refused = [&](const C8 *name, U64 indexOffset, U64 emptySlotOffset) {
 
-			gfx::CommandList list;
+			oxc::gfx::CommandList list;
 
 			if(!Test_assert(t, "refusedListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)))
 				return;
@@ -789,7 +789,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 			Test_assert(t, "refusedBegin", list.begin(true, e_rr));
 
 			{
-				gfxtest::DrawPass pass = TestBindful_openDraw(t, list, 1, target.handle(), vertexPipeline);
+				DrawPass pass = TestBindful_openDraw(t, list, 1, target.handle(), vertexPipeline);
 
 				SetPrimitiveBuffersCmd primitives {};
 				primitives.vertexBuffers[0] = vertexBuffer.handle();
@@ -810,7 +810,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "beginVertex", commandList.begin(true, e_rr));
 
-		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), vertexPipeline);
+		DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), vertexPipeline);
 
 		if (pass) {
 
@@ -824,8 +824,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 			Test_assert(t, "setPrimitiveBuffers", pass.render.setPrimitiveBuffers(primitives, e_rr));
 			Test_assert(t, "drawIndexed", pass.render.drawIndexed(6, 2, e_rr));
 
-			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+			if(TestBindful_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -843,14 +843,14 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "beginIndirect", commandList.begin(true, e_rr));
 
-		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
+		DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), flatPipeline);
 
 		if (pass) {
 
 			Test_assert(t, "drawIndirect", pass.render.drawIndirect(drawArgs, 0, 1, false, e_rr));
 
-			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+			if(TestBindful_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 		}
 	}
 
@@ -873,7 +873,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeMrt", (Bool) scope);
 
 		CommandRender render = scope.render(
@@ -890,9 +890,9 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 		Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
 		Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
 
-		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
-			(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.handle(), 0xFF00CC00u);
+		if(TestBindful_closeDraw(t, scope, render, commandList) && submitAndWait(t, dev, commandList)) {
+			(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+			(void) checkPixels(t, dev, emptyList, mrtTarget.handle(), 0xFF00CC00u);
 		}
 	}
 
@@ -911,8 +911,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 		//Declared per iteration, so each count gets its own target and pipeline and the previous pair is
 		//released on the way out rather than by hand.
 
-		gfx::RenderTexture msaaTarget;
-		gfx::Pipeline msaaPipeline;
+		oxc::gfx::RenderTexture msaaTarget;
+		oxc::gfx::Pipeline msaaPipeline;
 
 		if(!Test_assert(t, "msaaTargetCreate", dev.createRenderTexture(
 			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Fixed function MSAA target",
@@ -928,7 +928,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "beginMsaa", commandList.begin(true, e_rr));
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeMsaa", (Bool) scope);
 
 		const AttachmentInfo msaaColor = {
@@ -947,8 +947,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 		Test_assert(t, "bindMsaa", render.setGraphicsPipeline(msaaPipeline, e_rr));
 		Test_assert(t, "drawMsaa", render.drawUnindexed(3, 1, e_rr));
 
-		if(TestBindful_closeDraw(t, scope, render, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		if(TestBindful_closeDraw(t, scope, render, commandList) && submitAndWait(t, dev, commandList))
+			(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 	}
 
 	//A multisampled DEPTH attachment resolving into a single sample one, which nothing exercised before and
@@ -1030,7 +1030,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 				.clearDepth = 0
 			};
 
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scopeDepthResolve", (Bool) scope);
 
 			CommandRender render = scope.render(
@@ -1048,13 +1048,13 @@ extern "C" void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *device
 
 			pulledAll =
 				TestBindful_closeDraw(t, scope, render, commandList) &&
-				gfxtest::submitAndWait(t, dev, commandList);
+				submitAndWait(t, dev, commandList);
 
 			if (!pulledAll)
 				break;
 
 			TestShaderPixels depthPixels {};
-			pulledAll = gfxtest::pullPixels(t, dev, emptyList, resolvedDepth.handle(), depthPixels);
+			pulledAll = pullPixels(t, dev, emptyList, resolvedDepth.handle(), depthPixels);
 
 			if (!pulledAll)
 				break;

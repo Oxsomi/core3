@@ -97,11 +97,6 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 
 	using namespace oxc;
 
-	//The wrappers share their names with the C types; these pick the wrapper
-	using oxc::Buffer;
-	using oxc::FileHandle;
-	using oxc::FileStream;
-
 	Error *e_rr = nullptr;
 
 	//---------------------------------------------------------------- platforms/file.hpp
@@ -112,7 +107,7 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 	const file::Types types(alloc);
 	const StringView loc(path);
 
-	Buffer data(*alloc);
+	oxc::Buffer data(*alloc);
 
 	//Virtual sections, existence and metadata.
 
@@ -123,7 +118,7 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 	FileInfo info{};
 	(void) file::getInfo(loc, info, alloc, e_rr);
 
-	//Whole file IO, including both write overloads (owning Buffer and borrowed c::Buffer).
+	//Whole file IO, including both write overloads (owning Buffer and borrowed C Buffer).
 
 	(void) file::read(loc, types, data, 0, 0, U64_MAX, e_rr);
 	(void) file::write(data, loc, types, 0, 0, U64_MAX, true, e_rr);
@@ -148,8 +143,8 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 
 	//Handles: the factory, both IO directions and every accessor.
 
-	FileHandle handle;
-	(void) FileHandle::open(loc, types, handle, EFileOpenType_ReadWrite, true, e_rr, U64_MAX);
+	oxc::FileHandle handle;
+	(void) oxc::FileHandle::open(loc, types, handle, EFileOpenType_ReadWrite, true, e_rr, U64_MAX);
 	(void) handle.read(data, 0, 0, e_rr);
 	(void) handle.write(data.handle(), 0, 0, e_rr);
 	(void) handle.valid();
@@ -159,9 +154,9 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 
 	//Streams: the two factories, the second of which takes the handle over, and every accessor.
 
-	FileStream stream;
-	(void) FileStream::open(loc, types, stream, EFileOpenType_Read, false, e_rr, U64_MAX);
-	(void) FileStream::adopt(handle, types, stream, e_rr);
+	oxc::FileStream stream;
+	(void) oxc::FileStream::open(loc, types, stream, EFileOpenType_Read, false, e_rr, U64_MAX);
+	(void) oxc::FileStream::adopt(handle, types, stream, e_rr);
 	(void) stream.valid();
 	(void) (bool) stream;
 	(void) stream.handle();

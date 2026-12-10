@@ -51,7 +51,7 @@ extern "C" void Test_plyHppTypeCheck() {
 			plyTypeCheckBytes(), plyTypeCheckTypes(), plyTypeCheckOutput(), plyTypeCheckInfo(),
 			plyTypeCheckAlloc()
 		)) == sizeof(Bool),
-		"ply::read into sinks must stay callable on its defaults alone and must return c::Bool"
+		"ply::read into sinks must stay callable on its defaults alone and must return Bool"
 	);
 
 	static_assert(
@@ -59,6 +59,6 @@ extern "C" void Test_plyHppTypeCheck() {
 			plyTypeCheckBytes(), plyTypeCheckTypes(), plyTypeCheckBuffer(), plyTypeCheckBuffer(),
 			nullptr, &plyTypeCheckBuffer(), plyTypeCheckInfo(), plyTypeCheckAlloc()
 		)) == sizeof(Bool),
-		"ply::read into Buffers must stay callable with the optional sinks either way and must return c::Bool"
+		"ply::read into Buffers must stay callable with the optional sinks either way and must return Bool"
 	);
 }

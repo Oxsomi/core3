@@ -32,7 +32,6 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
 
@@ -44,7 +43,7 @@ namespace {
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedSHFile = OwnedList<c::SHFile>;
+	using OwnedSHFile = OwnedList<SHFile>;
 	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
 }
 
@@ -95,7 +94,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 	if(!Test_assert(t, "detectedPushDescriptors", pushInfo.list.bindings.length == 2))
 		return;
 
-	gfx::DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Push descriptor layout", pushLayout, e_rr
@@ -110,10 +109,10 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 	U32 secondData[64] = { 0 };
 	secondData[0] = 5; secondData[1] = 1; secondData[2] = 0xFFu; secondData[3] = 64;
 
-	c::Buffer firstRef = Buffer_createRefConst(firstData, sizeof(firstData));
-	c::Buffer secondRef = Buffer_createRefConst(secondData, sizeof(secondData));
+	Buffer firstRef = Buffer_createRefConst(firstData, sizeof(firstData));
+	Buffer secondRef = Buffer_createRefConst(secondData, sizeof(secondData));
 
-	gfx::DeviceBuffer first, second, output;
+	oxc::gfx::DeviceBuffer first, second, output;
 
 	if(!Test_assert(t, "firstCreate", dev.createBufferData(
 		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push descriptor params A", &firstRef, first, nullptr,
@@ -137,21 +136,21 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push descriptor pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Push descriptor pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -177,7 +176,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 	// work op hides the whole scope).
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeNeg", (Bool) scope);
 		Test_assert(t, "bindPipelineNeg", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "dispatchWithoutDescriptors", !scope.dispatch1D(1, nullptr));
@@ -190,7 +189,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 	// lands if the backend re-emits at the work op.
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "setFirst", scope.setPushDescriptors({ firstDesc, outputDesc }, e_rr));
@@ -252,7 +251,7 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 	)))
 		return;
 
-	gfx::DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Push rollover descriptor layout", pushLayout, e_rr
@@ -261,14 +260,14 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 
 	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push rollover pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Push rollover pipeline", pipeline, {}, &pipelineLayout, e_rr
@@ -288,8 +287,8 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 		params[i][3] = i * 64;
 	}
 
-	c::Buffer paramRef = Buffer_createRefConst(params, sizeof(params));
-	gfx::DeviceBuffer constants, output;
+	Buffer paramRef = Buffer_createRefConst(params, sizeof(params));
+	oxc::gfx::DeviceBuffer constants, output;
 
 	if(!Test_assert(t, "constantsCreate", dev.createBufferData(
 		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None,
@@ -304,7 +303,7 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if (
 		!Test_assert(t, "listCreate", dev.createCommandList(64 * KIBI, 256, 16, commandList, true, e_rr)) ||
@@ -322,7 +321,7 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 
 		if (
 			!Test_assert(t, "scope", (Bool) scope) ||
@@ -403,7 +402,7 @@ extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *devi
 	if(!Test_assert(t, "detectedPushDescriptors", pushInfo.list.bindings.length == 2))
 		return;
 
-	gfx::DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Texture push layout", pushLayout, e_rr
@@ -419,10 +418,10 @@ extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *devi
 		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;
 
-	c::Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
-	gfx::DeviceTexture pattern;
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "patternCreate", dev.createTexture(
 		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
@@ -440,22 +439,22 @@ extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *devi
 	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Texture push pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Texture push pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
-	gfx::DescriptorHeap pushHeap;
+	oxc::gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap pushHeap;
 
 	if (
 		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
@@ -488,7 +487,7 @@ extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *devi
 		// chose; its own scope because a refused work op hides the whole scope.
 
 		{
-			gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scopeNeg", (Bool) neg);
 			Test_assert(t, "bindPipelineNeg", neg.setComputePipeline(pipeline, e_rr));
 			Test_assert(t, "setPushNeg", neg.setPushDescriptors({ inputDesc, outputDesc }, e_rr));
@@ -496,7 +495,7 @@ extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *devi
 			Test_assert(t, "scopeNegEnd", neg.end(e_rr));
 		}
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPushHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));

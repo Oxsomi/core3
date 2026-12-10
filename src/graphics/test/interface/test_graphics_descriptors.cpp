@@ -36,8 +36,6 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -63,7 +61,7 @@ namespace {
 
 	U64 Test_fillDescriptorBinding(
 		Test *t,
-		gfx::DescriptorTable &table,
+		oxc::gfx::DescriptorTable &table,
 		const Descriptor &desc,
 		Bool maintainRef,
 		U64 count
@@ -103,23 +101,25 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	const Bool hasBindless = (dev.info().capabilities.flags.features & EGraphicsFeatures_Bindless) != 0;
 
 	//Declared in the order the destructors have to unwind in reverse.
 	//The table reads the layout while it's being freed but never took a ref on it, so it has to go first.
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::DeviceBuffer buffer;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::DeviceBuffer buffer;
 
 	//Two arrays and one single descriptor, all byte address buffers so no texture format rules come into play.
 	//SPIRV wants unique binding ids within a set and DXIL wants non overlapping ranges per register type;
 	// t0-t3, u4-u7 and t8 satisfies both, so the test doesn't have to know which api it's running on.
 
-	CharString bindingNames[3] = { name("testBuffers"), name("testRWBuffers"), name("testBuffer") };
+	CharString bindingNames[3] = {
+		oxc::gfx::name("testBuffers"), oxc::gfx::name("testRWBuffers"), oxc::gfx::name("testBuffer")
+	};
 
 	DescriptorBinding bindings[3] = {
 		Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 4, 0, 0),
@@ -127,7 +127,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 		Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 0, 8)
 	};
 
-	const CharString layoutName = name("Test descriptor layout");
+	const CharString layoutName = oxc::gfx::name("Test descriptor layout");
 
 	//Parameter validation.
 	//Every info here refs stack memory, so a rejected create has nothing to leak.
@@ -169,7 +169,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "pushRef", ListDescriptorBinding_createRefConst(&pushConstant, 1, &pushInfo.bindings, e_rr));
 
-	gfx::DescriptorLayout rejected;
+	oxc::gfx::DescriptorLayout rejected;
 
 	Test_assert(t, "layoutSizelessCBuffer", !dev.createDescriptorLayout(cbufferInfo, "Test descriptor layout", rejected));
 	Test_assert(t, "layoutPushConstants", !dev.createDescriptorLayout(pushInfo, "Test descriptor layout", rejected));
@@ -191,31 +191,26 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	//A SubpassInput visible to any stage but the pixel stage is refused; only Vulkan has SubpassInput to accept it
 
-	{
-		using namespace oxc::c;
-		using oxc::gfx::DescriptorLayout;
+	DescriptorBinding subpass = Test_makeBinding(EGfxRegisterType_SubpassInput, 1, 0, 0);
+	subpass.visibility = 1 << EGfxPipelineStage_Compute;
 
-		DescriptorBinding subpass = Test_makeBinding(EGfxRegisterType_SubpassInput, 1, 0, 0);
-		subpass.visibility = 1 << EGfxPipelineStage_Compute;
+	DescriptorLayoutInfo subpassInfo{};
+	Test_assert(t, "subpassRef", ListDescriptorBinding_createRefConst(&subpass, 1, &subpassInfo.bindings, e_rr));
 
-		DescriptorLayoutInfo subpassInfo{};
-		Test_assert(t, "subpassRef", ListDescriptorBinding_createRefConst(&subpass, 1, &subpassInfo.bindings, e_rr));
+	oxc::gfx::DescriptorLayout subpassRefused, subpassAccepted;
+	Error subpassErr = Error_none();
 
-		DescriptorLayout subpassRefused, subpassAccepted;
-		Error subpassErr = Error_none();
+	Test_assert(t, "subpassComputeRefused",
+		!dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassRefused, &subpassErr) &&
+		subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && !subpassErr.errorSubId
+	);
 
-		Test_assert(t, "subpassComputeRefused",
-			!dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassRefused, &subpassErr) &&
-			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && !subpassErr.errorSubId
+	subpass.visibility = 1 << EGfxPipelineStage_Pixel;
+
+	if(dev.api() == EGraphicsApi_Vulkan)
+		Test_assert(t, "subpassPixelAccepted",
+			dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassAccepted, e_rr)
 		);
-
-		subpass.visibility = 1 << EGfxPipelineStage_Pixel;
-
-		if(dev.api() == EGraphicsApi_Vulkan)
-			Test_assert(t, "subpassPixelAccepted",
-				dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassAccepted, e_rr)
-			);
-	}
 
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
 
@@ -227,7 +222,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 	DescriptorHeapInfo emptyHeapInfo{};
 	emptyHeapInfo.maxDescriptorTables = 1;
 
-	const CharString heapName = name("Test descriptor heap");
+	const CharString heapName = oxc::gfx::name("Test descriptor heap");
 	DescriptorHeapRef *badHeap = nullptr;
 
 	Test_assert(
@@ -251,7 +246,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 	Test_assert(t, "layoutTypeId", layout.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorLayout);
 	Test_assert(t, "layoutInfoMoved", !info.bindings.ptr && !info.bindingNames.ptr);
 
-	const c::DescriptorLayout *layoutPtr = layout.data();
+	const DescriptorLayout *layoutPtr = layout.data();
 
 	Test_assert(t, "layoutDevice", layoutPtr->device == deviceRef);
 	Test_assert(t, "layoutBindingCount", layoutPtr->info.bindings.length == 3);
@@ -288,7 +283,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_setModule(t, "DescriptorTable");
 
-	const CharString tableName = name("Test descriptor table");
+	const CharString tableName = oxc::gfx::name("Test descriptor table");
 	DescriptorTableRef *badTable = nullptr;
 
 	Test_assert(t, "tableNullParent", !DescriptorHeapRef_createDescriptorTable(
@@ -306,7 +301,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "tableTypeId", table.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorTable);
 
-	const c::DescriptorTable *tablePtr = table.data();
+	const DescriptorTable *tablePtr = table.data();
 
 	Test_assert(t, "tableParent", tablePtr->parent == heap.handle());
 	Test_assert(t, "tableLayout", tablePtr->layout == layout.handle());
@@ -315,7 +310,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 
 	//The heap was created with room for a single table, which is what maxDescriptorTables means.
 
-	gfx::DescriptorTable secondTable;
+	oxc::gfx::DescriptorTable secondTable;
 
 	Test_assert(t, "tableOutOfSlots", !heap.createTable(layout, "Test descriptor table", secondTable));
 	Test_assert(t, "tableRejectedNothing", !badTable && !secondTable);
@@ -430,7 +425,7 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 		//Resources can be routed into a table of the caller's own, which is what every creator's trailing
 		// bindlessTable parameter is for; leaving it null routes into the device's own table instead.
 
-		gfx::DeviceBuffer routed;
+		oxc::gfx::DeviceBuffer routed;
 
 		Test_assert(t, "routedCreate", dev.createBuffer(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless, "Test routed buffer", 256,
@@ -465,17 +460,17 @@ extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceR
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//Declared in the order the destructors have to unwind in reverse, the buffer before the table that keeps a
 	// reference to it.
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::DeviceBuffer buffer;
-	gfx::RenderTexture target;
-	gfx::CommandList commandList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::DeviceBuffer buffer;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList commandList;
 
 	//One array of 8, small enough to fill exhaustively and big enough that the bitset behind it spans more than
 	// the handful of slots the rest of the suite ever touches.
@@ -483,7 +478,7 @@ extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceR
 
 	const U64 count = 8;
 
-	CharString bindingName = name("allocBuffers");
+	CharString bindingName = oxc::gfx::name("allocBuffers");
 	DescriptorBinding binding = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 8, 0, 0);
 
 	DescriptorLayoutInfo info{};
@@ -511,7 +506,7 @@ extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceR
 	)))
 		return;
 
-	const c::DescriptorTable *tablePtr = table.data();
+	const DescriptorTable *tablePtr = table.data();
 	const Descriptor desc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
 
 	//Nothing in flight first: the allocator on its own, with no owner of the buffer other than this function.
@@ -574,7 +569,7 @@ extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceR
 
 	if (recorded) {
 
-		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 
 		recorded =
 			Test_assert(t, "inFlightScope", (Bool) scope) &&

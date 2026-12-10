@@ -51,7 +51,7 @@ extern "C" void Test_objHppTypeCheck() {
 			objTypeCheckBytes(), objTypeCheckTypes(), objTypeCheckOutput(), objTypeCheckInfo(),
 			objTypeCheckAlloc()
 		)) == sizeof(Bool),
-		"obj::read into sinks must stay callable on its defaults alone and must return c::Bool"
+		"obj::read into sinks must stay callable on its defaults alone and must return Bool"
 	);
 
 	static_assert(
@@ -60,6 +60,6 @@ extern "C" void Test_objHppTypeCheck() {
 			&objTypeCheckBuffer(), nullptr, objTypeCheckInfo(), objTypeCheckAlloc(),
 			EMeshFlags_ComputeNormals, objTypeCheckError()
 		)) == sizeof(Bool),
-		"obj::read into Buffers must stay callable with every argument spelled out and must return c::Bool"
+		"obj::read into Buffers must stay callable with every argument spelled out and must return Bool"
 	);
 }

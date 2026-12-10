@@ -42,7 +42,6 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
 
@@ -61,7 +60,7 @@ extern "C" void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef) 
 	Device dev = Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	gfx::CommandList emptyList;
+	oxc::gfx::CommandList emptyList;
 
 	if (
 		!Test_assert(t, "dirtyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) ||
@@ -73,7 +72,7 @@ extern "C" void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef) 
 	//---- The buffer
 
 	{
-		gfx::DeviceBuffer buffer;
+		oxc::gfx::DeviceBuffer buffer;
 
 		if(!Test_assert(t, "dirtyBuffer", dev.createBuffer(
 			EDeviceBufferUsage_None,
@@ -138,8 +137,8 @@ extern "C" void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef) 
 	//---- The texture: 4 x 4 pixels, two marks of one pixel each in opposite corners
 
 	{
-		gfx::DeviceTexture texture;
-		c::Buffer texData = Buffer_createNull();
+		oxc::gfx::DeviceTexture texture;
+		Buffer texData = Buffer_createNull();
 
 		if(!Test_assert(t, "dirtyTexData", Buffer_createEmptyBytes(4 * 4 * 4, dev.alloc(), &texData, e_rr)))
 			return;
@@ -184,6 +183,7 @@ extern "C" void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef) 
 		Bool equal = back && pulled == 1;
 
 		for(U32 j = 0; back && j < 16; ++j) {
+
 			const U32 expected = j == 0 ? 0xAABBCCDDu : (j == 15 ? 0x11223344u : 0);
 			equal &= ((const U32*) texture.data()->cpuData.ptr)[j] == expected;
 		}

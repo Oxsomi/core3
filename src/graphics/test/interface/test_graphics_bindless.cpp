@@ -51,9 +51,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -64,7 +63,7 @@ extern "C" void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *devi
 
 	Test_setModule(t, "BindlessDescriptor");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if (!dev.hasBindlessTable()) {
@@ -72,7 +71,7 @@ extern "C" void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *devi
 		return;
 	}
 
-	gfx::DeviceBuffer buffer;
+	oxc::gfx::DeviceBuffer buffer;
 
 	//ShaderRead without ExposeBindlessRead, so the buffer takes no descriptor of its own and this test owns the one
 	// it allocates below.
@@ -146,10 +145,10 @@ extern "C" void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRe
 
 	Test_setModule(t, "DeviceBuffer/bindless");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	gfx::DeviceBuffer plain, readOnly, readWrite, rejected;
+	oxc::gfx::DeviceBuffer plain, readOnly, readWrite, rejected;
 
 	//Without either Expose flag there's no descriptor and no table ref, whatever the device supports.
 
@@ -160,7 +159,7 @@ extern "C" void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRe
 
 	if (plain) {
 
-		const c::DeviceBuffer *plainPtr = plain.data();
+		const DeviceBuffer *plainPtr = plain.data();
 
 		Test_assert(t, "plainNoReadHandle", plainPtr->readHandle == BindlessDescriptor_None);
 		Test_assert(t, "plainNoWriteHandle", plainPtr->writeHandle == BindlessDescriptor_None);
@@ -190,7 +189,7 @@ extern "C" void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRe
 
 	if (readOnly) {
 
-		const c::DeviceBuffer *readPtr = readOnly.data();
+		const DeviceBuffer *readPtr = readOnly.data();
 
 		Test_assert(t, "readHandle", readPtr->readHandle != BindlessDescriptor_None);
 		Test_assert(t, "readNoWriteHandle", readPtr->writeHandle == BindlessDescriptor_None);
@@ -207,7 +206,7 @@ extern "C" void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRe
 
 	if (readWrite) {
 
-		const c::DeviceBuffer *rwPtr = readWrite.data();
+		const DeviceBuffer *rwPtr = readWrite.data();
 
 		Test_assert(t, "rwReadHandle", rwPtr->readHandle != BindlessDescriptor_None);
 		Test_assert(t, "rwWriteHandle", rwPtr->writeHandle != BindlessDescriptor_None);
@@ -217,7 +216,7 @@ extern "C" void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRe
 
 	//A table without a flag that says the resource may be exposed is a contradiction.
 
-	const gfx::DescriptorTable defaultTable = dev.defaultTable();
+	const oxc::gfx::DescriptorTable defaultTable = dev.defaultTable();
 
 	Test_assert(t, "tableWithoutExposeFlag", !dev.createBuffer(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_None,
@@ -239,7 +238,7 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 
 	Test_setModule(t, "Bindless/interleave");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if (!dev.hasBindlessTable()) {
@@ -247,22 +246,22 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 		return;
 	}
 
-	gfxtest::OwnedSHFile copyFile(dev.alloc()), writeFile(dev.alloc());
+	OwnedSHFile copyFile(dev.alloc()), writeFile(dev.alloc());
 
 	if (
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_copy.oiSH", copyFile.list) ||
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", writeFile.list)
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_copy.oiSH", copyFile.list) ||
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", writeFile.list)
 	) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful interleave tests");
 		return;
 	}
 
-	const U32 entryId = gfxtest::entry(t, dev, copyFile.list, "main");
+	const U32 entryId = entry(t, dev, copyFile.list, "main");
 
 	if(entryId == U32_MAX)
 		return;
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		copyFile.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
@@ -270,7 +269,7 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 	)))
 		return;
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Bindful interleave layout", layout, e_rr
@@ -281,12 +280,12 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 	heapInfo.maxBuffersRW = 4;
 	heapInfo.maxDescriptorTables = 2;
 
-	gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful interleave heap", heap, e_rr)))
 		return;
 
-	gfx::DescriptorTable tableA, tableB;
+	oxc::gfx::DescriptorTable tableA, tableB;
 
 	if(!Test_assert(t, "tableACreate", heap.createTable(
 		layout, "Bindful interleave table A", tableA, (EDescriptorTableFlags) 0, e_rr
@@ -303,9 +302,9 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 	for(U32 i = 0; i < 64; ++i)
 		srcData[i] = i;
 
-	c::Buffer srcRef = Buffer_createRefConst(srcData, sizeof(srcData));
+	Buffer srcRef = Buffer_createRefConst(srcData, sizeof(srcData));
 
-	gfx::DeviceBuffer src, dstA, dstB, bindlessOut;
+	oxc::gfx::DeviceBuffer src, dstA, dstB, bindlessOut;
 
 	if(!Test_assert(t, "srcCreate", dev.createBufferData(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
@@ -335,7 +334,7 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 
 	//Neither table holds a reference of its own, so their descriptors go back before the buffers do.
 
-	gfxtest::TableGuard tableGuard{ { &tableA, &tableB } };
+	TableGuard tableGuard{ { &tableA, &tableB } };
 
 	const Descriptor srcDesc = Descriptor_buffer(src.handle(), 0, 0, NULL, 0);
 	const Descriptor dstADesc = Descriptor_buffer(dstA.handle(), 0, 0, NULL, 0);
@@ -349,24 +348,24 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
 
-	gfx::PipelineLayout pipelineLayout, bindlessLayout;
+	oxc::gfx::PipelineLayout pipelineLayout, bindlessLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful interleave pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline bindfulPipeline, bindlessPipeline;
+	oxc::gfx::Pipeline bindfulPipeline, bindlessPipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		copyFile.list, "main", "Bindful interleave pipeline", bindfulPipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	if(!gfxtest::computePipelinePush(t, dev, writeFile.list, bindlessPipeline, bindlessLayout))
+	if(!computePipelinePush(t, dev, writeFile.list, bindlessPipeline, bindlessLayout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -398,7 +397,7 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{ transitions[0], transitions[1], transitions[2], transitions[3] }, 1, {}, e_rr
 		);
 
@@ -422,11 +421,11 @@ extern "C" void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *devi
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList)) {
+	if (submitAndWait(t, dev, commandList)) {
 
-		Bool okA = gfxtest::pullBuffer(t, dev, emptyList, dstA);
-		Bool okOut = gfxtest::pullBuffer(t, dev, emptyList, bindlessOut);
-		Bool okB = gfxtest::pullBuffer(t, dev, emptyList, dstB);
+		Bool okA = pullBuffer(t, dev, emptyList, dstA);
+		Bool okOut = pullBuffer(t, dev, emptyList, bindlessOut);
+		Bool okB = pullBuffer(t, dev, emptyList, dstB);
 
 		if (okA && okOut && okB) {
 
@@ -456,7 +455,7 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 
 	Test_setModule(t, "Bindless/everywhere");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_Bindless)) {
@@ -464,21 +463,21 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindless everywhere tests");
 		return;
 	}
 
-	const U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
 	if(entryId == U32_MAX)
 		return;
 
 	//The flag rides on the layout, so detection is asked for it rather than the layout being hand built
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
@@ -486,7 +485,7 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 	)))
 		return;
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Bindless everywhere layout", layout, e_rr
@@ -498,19 +497,19 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 	heapInfo.maxBuffersRW = 1;
 	heapInfo.maxDescriptorTables = 1;
 
-	gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindless everywhere heap", heap, e_rr)))
 		return;
 
-	gfx::DescriptorTable table;
+	oxc::gfx::DescriptorTable table;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
 		layout, "Bindless everywhere table", table, (EDescriptorTableFlags) 0, e_rr
 	)))
 		return;
 
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -521,7 +520,7 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 
 	//The table holds no reference of its own, so the descriptor goes back before the buffer does.
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
@@ -530,21 +529,21 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindless everywhere pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		file.list, "main", "Bindless everywhere pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
@@ -562,7 +561,7 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
@@ -573,8 +572,8 @@ extern "C" void Test_graphicsBindlessEverywhere(Test *t, GraphicsDeviceRef *devi
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -599,7 +598,7 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Test_setModule(t, "Bindless/frameGlobals");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if (!dev.hasBindlessTable()) {
@@ -607,14 +606,14 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping frame globals tests");
 		return;
 	}
 
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -623,7 +622,7 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	)))
 		return;
 
-	const U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
 	if(entryId == U32_MAX)
 		return;
@@ -631,7 +630,7 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	//On DXIL a push constant reflects as the implicit $Globals cbuffer, so it can't be found by name; Assume
 	// is unambiguous here because detect skips the reserved space, where the globals block lives.
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 	DescriptorBinding pushConstants{};
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
@@ -656,21 +655,21 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	pipelineLayoutInfo.pushDescriptors = dev.defaultCBufferLayout();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Frame globals pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		file.list, "main", "Frame globals pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
@@ -692,7 +691,7 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "setPushConstants", scope.setPushConstants(pushData, e_rr));
@@ -706,8 +705,8 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	F32 firstTime = 0;
 	Bool readFirst = false;
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -740,8 +739,8 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 	//A second submit of the same list: the frame id advances and time cannot go backwards, which is what
 	// makes this a test of the live per frame block rather than of one constant
 
-	if (readFirst && gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (readFirst && submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -768,14 +767,14 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_setModule(t, "Bindless/sampler");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_Bindless)) {
 		Test_print(t, "Bindless unsupported on this device, skipping bindless sampler tests");
 		return;
 	}
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
 	if (!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindless_sampler.oiSH", &shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindless sampler tests");
@@ -790,11 +789,11 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;
 
-	c::Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
-	gfx::DeviceTexture pattern;
-	gfx::DeviceBuffer output;
-	gfx::Sampler samp;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::Sampler samp;
 
 	if(!Test_assert(t, "patternCreate", dev.createTexture(
 		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderReadBindless, 8, 8, 1,
@@ -825,13 +824,13 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "samplerHasBindlessSlot", samplerId != U32_MAX);
 
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout bindlessLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout bindlessLayout;
 
-	if(!gfxtest::computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
+	if(!computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if (
 		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
@@ -852,7 +851,7 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
 
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -863,8 +862,8 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -891,9 +890,9 @@ extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *dev
 
 	Test_setModule(t, "Bindless/staticSamplerDevice");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
 	if (!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_static_sampler.oiSH", &shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping static sampler device tests");
@@ -908,10 +907,10 @@ extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *dev
 		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;
 
-	c::Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
-	gfx::DeviceTexture pattern;
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "patternCreate", dev.createTexture(
 		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderReadBindless, 8, 8, 1,
@@ -926,13 +925,13 @@ extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *dev
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout bindlessLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout bindlessLayout;
 
-	if(!gfxtest::computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
+	if(!computePipelinePush(t, dev, shader.list, pipeline, bindlessLayout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if (
 		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
@@ -953,7 +952,7 @@ extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *dev
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
@@ -963,8 +962,8 @@ extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *dev
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 

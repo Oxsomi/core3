@@ -73,7 +73,7 @@ extern "C" void Test_bmpHppTypeCheck() {
 		sizeof(bmp::write(
 			"out.bmp", bmpTypeCheckPixels(), 64, 64, bmpTypeCheckTypes(), bmpTypeCheckAlloc()
 		)) == sizeof(Bool),
-		"bmp::write must stay callable on its defaults alone and must return c::Bool"
+		"bmp::write must stay callable on its defaults alone and must return Bool"
 	);
 
 	//And the long form, every argument spelled out.
@@ -83,6 +83,6 @@ extern "C" void Test_bmpHppTypeCheck() {
 			"out.bmp", bmpTypeCheckPixels(), 64, 64, bmpTypeCheckTypes(), bmpTypeCheckAlloc(),
 			true, true, bmpTypeCheckError()
 		)) == sizeof(Bool),
-		"bmp::write must stay callable with every argument spelled out and must return c::Bool"
+		"bmp::write must stay callable with every argument spelled out and must return Bool"
 	);
 }

@@ -41,9 +41,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 66. Several geometries in one BLAS, told apart by GeometryIndex() -----
 
@@ -82,7 +81,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Test_setModule(t, "BLAS/geometries");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	//Inline raytracing rather than a ray pipeline, since the index is readable through RayQuery and a device
@@ -96,26 +95,26 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 	//Rebinds dev on the backend that needs a private device for GPU based validation. Every handle below is
 	// declared after it so all of them are released before its teardown runs.
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	gfx::DeviceBuffer positions, output;
-	Blas blas;
-	Tlas tlas;
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList commandList, buildList, emptyList;
+	oxc::gfx::DeviceBuffer positions, output;
+	oxc::gfx::Blas blas;
+	oxc::gfx::Tlas tlas;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::CommandList commandList, buildList, emptyList;
 
-	c::Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
+	Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
 	if (!Test_assert(t, "geometryPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -157,7 +156,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 
 		if (Test_assert(t, "blasSizes", dev.getBlasSizes(blasInfo, asSize, scratchSize, e_rr))) {
 
-			const c::DeviceBuffer *asBuffer = bufferOf(blas.data()->base.asBuffer);
+			const DeviceBuffer *asBuffer = bufferOf(blas.data()->base.asBuffer);
 
 			Test_assert(t, "blasSizesNonZero", asSize && scratchSize);
 			Test_assert(t, "blasSizesMatch", asBuffer && asBuffer->resource.size == asSize);
@@ -171,7 +170,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 	{
 		const U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
 
-		gfx::DeviceBuffer indices;
+		oxc::gfx::DeviceBuffer indices;
 
 		if (Test_assert(t, "limitIndices", dev.createBuffer(
 			EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -187,7 +186,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 				);
 
 			ListBLASGeometry overLimitList = {};
-			Blas overLimitBlas;
+			oxc::gfx::Blas overLimitBlas;
 			Error refused = Error_none();
 
 			Test_assert(t, "limitList", ListBLASGeometry_createRefConst(overLimit, 2, &overLimitList, e_rr));
@@ -198,7 +197,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 					BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, overLimitList),
 					"Over limit BLAS", overLimitBlas, &refused
 				) && refused.errorStr &&
-				StringView(refused.errorStr) == "GraphicsDeviceRef_createBLAS() is limited to 16Mi - 1 triangles"
+				oxc::StringView(refused.errorStr) == "GraphicsDeviceRef_createBLAS() is limited to 16Mi - 1 triangles"
 			);
 		}
 	}
@@ -251,14 +250,14 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 		return;
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "geometryBlasScope", (Bool) scope);
 		Test_assert(t, "geometryBlasBuild", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "geometryBlasScopeEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "geometryTlasScope", (Bool) scope);
 		Test_assert(t, "geometryTlasBuild", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "geometryTlasScopeEnd", scope.end(e_rr));
@@ -270,13 +269,13 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 	if (
 		!(
 		Test_assert(t, "geometryBuildEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList) &&
+		submitAndWait(t, dev, buildList) &&
 		Test_assert(t, "geometryTlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None)
 	))
 		return;
 
 	if (!(
-		gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
+		pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
 		Test_assert(t, "geometryPipeline", dev.createComputePipeline(
 			file.list, "main", "Multi geometry pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
@@ -297,7 +296,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 	const U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
 		Test_assert(t, "geometryTraceScope", (Bool) scope);
 		Test_assert(t, "geometryBind", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "geometryPush", scope.setPushConstants(pushData, e_rr));
@@ -308,8 +307,8 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 	if (
 		!(
 		Test_assert(t, "geometryEnd", commandList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, commandList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, output)
+		submitAndWait(t, dev, commandList) &&
+		pullBuffer(t, dev, emptyList, output)
 	))
 		return;
 
@@ -322,7 +321,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 		0, 0xFFFFFFFFu, 2, 0xFFFFFFFFu
 	};
 
-	const c::DeviceBuffer *outputPtr = output.data();
+	const DeviceBuffer *outputPtr = output.data();
 
 	if (!Test_assert(t, "geometryReadback", Buffer_length(outputPtr->cpuData) >= sizeof(expected)))
 		return;
@@ -334,7 +333,7 @@ extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef)
 		Test_assert(t, "geometryIndex", got == expected[i]);
 
 		if(got != expected[i])
-			Log::debugLn(
+			oxc::Log::debugLn(
 				*dev.alloc(), "-- blasGeometry: ray %" PRIu32 " expected 0x%08X, got 0x%08X", i, expected[i], got
 			);
 	}
@@ -352,12 +351,12 @@ namespace {
 	//One dispatch of the multi geometry shader into its own output, submitted and read back.
 
 	Bool traceGeometries(
-		Test *t, Device &dev, const gfx::Pipeline &pipeline, const gfx::CommandList &emptyList,
-		const Tlas &tlas, const gfx::DeviceBuffer &output
+		Test *t, oxc::gfx::Device &dev, const oxc::gfx::Pipeline &pipeline, const oxc::gfx::CommandList &emptyList,
+		const oxc::gfx::Tlas &tlas, const oxc::gfx::DeviceBuffer &output
 	) noexcept {
 
 		Error *e_rr = &t->err;
-		gfx::CommandList commandList;
+		oxc::gfx::CommandList commandList;
 
 		if (
 			!(
@@ -375,7 +374,7 @@ namespace {
 		const U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
 
 		{
-			gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
 			Test_assert(t, "scratchTraceScope", (Bool) scope);
 			Test_assert(t, "scratchBind", scope.setComputePipeline(pipeline, e_rr));
 			Test_assert(t, "scratchPush", scope.setPushConstants(pushData, e_rr));
@@ -385,13 +384,13 @@ namespace {
 
 		return
 			Test_assert(t, "scratchTraceEnd", commandList.end(e_rr)) &&
-			gfxtest::submitAndWait(t, dev, commandList) &&
-			gfxtest::pullBuffer(t, dev, emptyList, output);
+			submitAndWait(t, dev, commandList) &&
+			pullBuffer(t, dev, emptyList, output);
 	}
 
-	void checkGeometries(Test *t, Device &dev, const gfx::DeviceBuffer &output, const U32 expected[8]) {
+	void checkGeometries(Test *t, oxc::gfx::Device &dev, const oxc::gfx::DeviceBuffer &output, const U32 expected[8]) {
 
-		const c::DeviceBuffer *outputPtr = output.data();
+		const DeviceBuffer *outputPtr = output.data();
 
 		if (!Test_assert(t, "scratchReadback", Buffer_length(outputPtr->cpuData) >= 8 * sizeof(U32)))
 			return;
@@ -403,7 +402,7 @@ namespace {
 			Test_assert(t, "scratchGeometryIndex", got == expected[i]);
 
 			if(got != expected[i])
-				Log::debugLn(
+				oxc::Log::debugLn(
 					*dev.alloc(), "-- blasScratch: ray %" PRIu32 " expected 0x%08X, got 0x%08X", i, expected[i], got
 				);
 		}
@@ -414,7 +413,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "BLAS/scratch");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_RayQuery)) {
@@ -422,14 +421,14 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 	}
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
@@ -441,14 +440,14 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 	}
 
-	gfx::DeviceBuffer positions, scratch, tooSmall, outputForward, outputReversed;
-	Blas forward, reversed, refused;
-	Tlas tlasForward, tlasReversed;
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList buildList, refitList, emptyList;
+	oxc::gfx::DeviceBuffer positions, scratch, tooSmall, outputForward, outputReversed;
+	oxc::gfx::Blas forward, reversed, refused;
+	oxc::gfx::Tlas tlasForward, tlasReversed;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::CommandList buildList, refitList, emptyList;
 
-	c::Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
+	Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
 	if (!Test_assert(t, "scratchPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -518,7 +517,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 			t, "scratchWrongUsage",
 			!dev.createBlas(forwardInfo, positions, "Wrong usage scratch BLAS", refused, &refusedError) &&
 			refusedError.errorStr &&
-			StringView(refusedError.errorStr) ==
+			oxc::StringView(refusedError.errorStr) ==
 				"GraphicsDeviceRef_createBLAS()::scratchBuffer needs EDeviceBufferUsage_ScratchExt"
 		);
 
@@ -585,7 +584,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scratchBlasScope", (Bool) scope);
 		Test_assert(t, "scratchBuildForward", scope.updateBlas(forward, e_rr));
 		Test_assert(t, "scratchBuildReversed", scope.updateBlas(reversed, e_rr));
@@ -593,7 +592,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "scratchTlasScope", (Bool) scope);
 		Test_assert(t, "scratchBuildTlasForward", scope.updateTlas(tlasForward, e_rr));
 		Test_assert(t, "scratchBuildTlasReversed", scope.updateTlas(tlasReversed, e_rr));
@@ -603,7 +602,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 	if (
 		!(
 		Test_assert(t, "scratchBuildEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList)
+		submitAndWait(t, dev, buildList)
 	))
 		return;
 
@@ -626,7 +625,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 
 	{
-		gfx::CommandScope scope = refitList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = refitList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scratchRefitScope", (Bool) scope);
 		Test_assert(t, "scratchRefit", scope.updateBlas(reversed, e_rr));
 		Test_assert(t, "scratchRefitScopeEnd", scope.end(e_rr));
@@ -635,7 +634,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 	if (
 		!(
 		Test_assert(t, "scratchRefitEnd", refitList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, refitList) &&
+		submitAndWait(t, dev, refitList) &&
 		Test_assert(
 			t, "scratchTlasHandles",
 			tlasForward.bindlessHandle() != BindlessDescriptor_None &&
@@ -654,7 +653,7 @@ extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) 
 		Test_assert(t, "scratchOutputReversed", dev.createBuffer(
 			EDeviceBufferUsage_None, outputFlags, "Reversed output", 32, outputReversed, nullptr, e_rr
 		)) &&
-		gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
+		pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
 		Test_assert(t, "scratchPipeline", dev.createComputePipeline(
 			file.list, "main", "Shared scratch pipeline", pipeline, {}, &pipelineLayout, e_rr
 		))

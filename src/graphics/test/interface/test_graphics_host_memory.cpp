@@ -51,9 +51,9 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_texture.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
@@ -99,8 +99,8 @@ namespace {
 	) {
 
 		static const U32 words[64] = {};
-		c::Buffer data = Buffer_createRefConst(words, sizeof(words));
-		gfx::DeviceBuffer refused;
+		Buffer data = Buffer_createRefConst(words, sizeof(words));
+		oxc::gfx::DeviceBuffer refused;
 		Error err = Error_none();
 		const Bool created = dev.createBufferData(usage, flags, name, &data, refused, nullptr, &err);
 
@@ -110,11 +110,11 @@ namespace {
 	//A HostMemory buffer of bytes filled with the pattern of seed, its data moved in
 
 	Bool hostCreate(
-		Test *t, Device &dev, U64 bytes, U32 seed, const C8 *name, gfx::DeviceBuffer &out,
+		Test *t, Device &dev, U64 bytes, U32 seed, const C8 *name, oxc::gfx::DeviceBuffer &out,
 		EGraphicsResourceFlag memory = EGraphicsResourceFlag_HostMemory
 	) {
 
-		c::Buffer data = Buffer_createNull();
+		Buffer data = Buffer_createNull();
 
 		if(!Test_assert(t, "hostData", Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
 			return false;
@@ -146,7 +146,7 @@ namespace {
 		Test *t, Device &dev, U64 bytes, U32 seed, const RefPtrType *type, StreamRef *&stream
 	) {
 
-		c::Buffer data = Buffer_createNull();
+		Buffer data = Buffer_createNull();
 
 		if(!Test_assert(t, "hostStreamData", Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, &t->err)))
 			return false;
@@ -170,14 +170,14 @@ namespace {
 	//A 64 KiB window of a buffer the read shader copies out, and the seed of the buffer's pattern
 
 	struct HostWindow {
-		const gfx::DeviceBuffer *buffer;
+		const oxc::gfx::DeviceBuffer *buffer;
 		U32 seed;
 		U64 offset;
 	};
 
 	//The block a buffer's memory lives in
 
-	const DeviceMemoryBlock &hostBlock(Device &dev, const gfx::DeviceBuffer &buffer) {
+	const DeviceMemoryBlock &hostBlock(Device &dev, const oxc::gfx::DeviceBuffer &buffer) {
 		return deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
 	}
 }
@@ -240,7 +240,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 	//Without its data nothing could fill it
 
 	{
-		gfx::DeviceBuffer noData;
+		oxc::gfx::DeviceBuffer noData;
 		Error err = Error_none();
 		const Bool created =
 			dev.createBuffer(EDeviceBufferUsage_None, host, "hostNoData", hostSmallBytes, noData, nullptr, &err);
@@ -249,8 +249,8 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	{
 		U32 texels[16] = {};
-		c::Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
-		gfx::DeviceTexture texture;
+		Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
+		oxc::gfx::DeviceTexture texture;
 		Error err = Error_none();
 
 		const Bool created = dev.createTexture(
@@ -278,7 +278,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			for(const EGraphicsResourceFlag kind : kinds) {
 
-				gfx::DeviceBuffer kept;
+				oxc::gfx::DeviceBuffer kept;
 				Error err = Error_none();
 				const I64 sourceRefs = AtomicI64_load(&source->refCount);
 
@@ -290,7 +290,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 				Test_assert(t, "hostKeepSourceNoReference", AtomicI64_load(&source->refCount) == sourceRefs);
 			}
 
-			RefPtr_dec((c::RefPtr**) &source);
+			RefPtr_dec((RefPtr**) &source);
 		}
 	}
 
@@ -307,20 +307,20 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_read_bindless.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_read_bindless.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping the host memory reads");
 		return;
 	}
 
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout layout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout layout;
 
-	if(!gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout))
+	if(!computePipelinePush(t, dev, file.list, pipeline, layout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if (
 		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
@@ -335,7 +335,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 	const Bool dedicated = dev.info().type == EGraphicsDeviceType_Dedicated;
 	const U64 localBefore = dev.getMemoryBudget(true), sharedBefore = dev.getMemoryBudget(false);
 
-	gfx::DeviceBuffer small, large, readable, streamed, streamedRead;
+	oxc::gfx::DeviceBuffer small, large, readable, streamed, streamedRead;
 
 	//Two buffers filled from a stream, the way a model's weights come from a file: the stream is read into the host
 	// memory at the upload and released, so each holds no source after it
@@ -356,10 +356,10 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 		));
 
 		if(plain)
-			RefPtr_dec((c::RefPtr**) &plain);
+			RefPtr_dec((RefPtr**) &plain);
 
 		if(cached)
-			RefPtr_dec((c::RefPtr**) &cached);
+			RefPtr_dec((RefPtr**) &cached);
 
 		if(!madeBuffers)
 			return;
@@ -371,7 +371,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 			t, dev, hostReadBytes, hostReadSeed, "hostReadable", readable, EGraphicsResourceFlag_HostMemoryRead
 		) ||
 		!hostCreate(t, dev, hostLargeBytes, hostLargeSeed, "hostLarge", large) ||
-		!gfxtest::submitAndWait(t, dev, emptyList)
+		!submitAndWait(t, dev, emptyList)
 	)
 		return;
 
@@ -379,7 +379,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 	// back and a shader reads them (below); a plain HostMemory buffer is still refused without data and has no
 	// writable view
 
-	gfx::DeviceBuffer written;
+	oxc::gfx::DeviceBuffer written;
 
 	if(!Test_assert(t, "hostWrittenCreate", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -424,7 +424,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 	{
 		Test_assert(t, "hostWrittenNoCopy", !written.data()->cpuData.ptr);
 
-		gfx::DeviceBuffer refused;
+		oxc::gfx::DeviceBuffer refused;
 
 		Test_assert(t, "hostPlainWithoutDataRefused", !dev.createBuffer(
 			EDeviceBufferUsage_None,
@@ -500,7 +500,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	const U32 windowCount = cachedRead ? 9 : 8;
 
-	gfx::DeviceBuffer outputs[9];
+	oxc::gfx::DeviceBuffer outputs[9];
 
 	for(U32 i = 0; i < windowCount; ++i)
 		if(!Test_assert(t, "hostOutput", dev.createBuffer(
@@ -517,7 +517,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		const U32 push[4] = { windows[i].buffer->readHandle(), outputs[i].writeHandle(), (U32) windows[i].offset, 0 };
 
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
 				Transition{ .resource = windows[i].buffer->handle(), .stage = EPipelineStage_Compute },
 				Transition{ .resource = outputs[i].handle(), .stage = EPipelineStage_Compute, .isWrite = true }
@@ -532,12 +532,12 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 		Test_assert(t, "scopeEnd", scope.end(e_rr));
 	}
 
-	if(!Test_assert(t, "end", commandList.end(e_rr)) || !gfxtest::submitAndWait(t, dev, commandList))
+	if(!Test_assert(t, "end", commandList.end(e_rr)) || !submitAndWait(t, dev, commandList))
 		return;
 
 	for (U32 i = 0; i < windowCount; ++i) {
 
-		if(!gfxtest::pullBuffer(t, dev, emptyList, outputs[i]))
+		if(!pullBuffer(t, dev, emptyList, outputs[i]))
 			return;
 
 		const U32 *words = (const U32*) outputs[i].data()->cpuData.ptr;
@@ -575,7 +575,7 @@ extern "C" void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef
 
 	for(U32 i = 0; i < 3; ++i) {
 
-		gfx::DeviceBuffer read, plain;
+		oxc::gfx::DeviceBuffer read, plain;
 
 		if (
 			!hostCreate(t, dev, sizes[i], 1, "hostPlacementRead", read, EGraphicsResourceFlag_HostMemoryRead) ||

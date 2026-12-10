@@ -58,9 +58,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -77,10 +76,10 @@ extern "C" void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/submit");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	gfx::CommandList commandList;
+	oxc::gfx::CommandList commandList;
 
 	if(!Test_assert(t, "create", dev.createCommandList(2 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -115,7 +114,7 @@ extern "C" void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Test_setModule(t, "GraphicsDevice/memory");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//The staging buffer, pendingResources, the lock and resourcesInFlight are the device's own frame
 	//bookkeeping, which is what this module is about and is not something the handle layer exposes.
@@ -162,7 +161,7 @@ extern "C" void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef)
 		else Test_assert(t, "limitLocalShared", !localLimit);
 	}
 
-	else Log::debugLn(
+	else oxc::Log::debugLn(
 		*dev.alloc(), "-- GraphicsDevice/memory: Device can't report memory budget, skipping budget checks"
 	);
 
@@ -232,7 +231,7 @@ extern "C" void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef)
 		const U64 blockSize = device->blockSizeCpu > device->blockSizeGpu ? device->blockSizeCpu : device->blockSizeGpu;
 		const U64 largeSize = blockSize / 2 + 64 * KIBI;
 
-		gfx::DeviceBuffer large;
+		oxc::gfx::DeviceBuffer large;
 
 		if (Test_assert(t, "largeCreate", dev.createBuffer(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Large buffer", largeSize, large, nullptr, &t->err
@@ -299,7 +298,7 @@ static void Test_texturePullCallback(void *resource, void *dataPtr, void *contex
 
 	(void) resource;
 
-	const c::Buffer *data = (const c::Buffer*) dataPtr;
+	const Buffer *data = (const Buffer*) dataPtr;
 	TestTexturePull *result = (TestTexturePull*) context;
 
 	++result->count;
@@ -314,15 +313,15 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/execute");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	const Allocator *alloc = Platform_instance->alloc;
 
-	gfx::RenderTexture target;
-	gfx::DeviceTexture texture;
-	gfx::CommandList commandList;
-	gfx::CommandList emptyList;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::DeviceTexture texture;
+	oxc::gfx::CommandList commandList;
+	oxc::gfx::CommandList emptyList;
 
 	const ImageRange all = { .levelId = U32_MAX, .layerId = U32_MAX };
 
@@ -334,7 +333,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	//With initial data, so the first submit also runs the staging upload for real
 
-	c::Buffer texData = Buffer_createNull();
+	Buffer texData = Buffer_createNull();
 	Test_assert(t, "texData", Buffer_createEmptyBytes(4 * 4 * 4, alloc, &texData, &t->err));
 
 	Test_assert(t, "createTexture", dev.createTexture(
@@ -346,14 +345,14 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	//A CPU backed buffer with a known pattern, so the pull below can prove the bytes made a real GPU round trip
 
-	gfx::DeviceBuffer pattern;
+	oxc::gfx::DeviceBuffer pattern;
 
 	U8 patternData[32];
 
 	for(U8 i = 0; i < 32; ++i)
 		patternData[i] = i;
 
-	c::Buffer patternRef = Buffer_createRefConst(patternData, sizeof(patternData));
+	Buffer patternRef = Buffer_createRefConst(patternData, sizeof(patternData));
 
 	Test_assert(t, "createPattern", dev.createBufferData(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked,
@@ -367,7 +366,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 		//Clear in one scope, copy in the next, so the cross scope barrier is replayed too
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "clearScope", (Bool) scope);
 
 			Test_assert(t, "clear", scope.clearImagef(
@@ -378,7 +377,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 			Test_assert(t, "copyScope", (Bool) scope);
 
 			Test_assert(t, "copy", scope.copyImage(target.handle(), texture.handle(), { 0 }, e_rr));
@@ -450,7 +449,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		if (pattern) {
 
-			c::DeviceBuffer *patternPtr = pattern.data();
+			DeviceBuffer *patternPtr = pattern.data();
 
 			for(U8 i = 0; i < 32; ++i)
 				patternPtr->cpuData.ptrNonConst[i] = 0xCC;
@@ -494,7 +493,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		//RGBA8 red is FF 00 00 FF in memory, 0xFF0000FF read as little endian
 
-		const c::DeviceTexture *texPtr = texture.data();
+		const DeviceTexture *texPtr = texture.data();
 		Bool allRed = Buffer_length(texPtr->cpuData) == 4 * 4 * 4;
 
 		for(U64 i = 0; i < 16 && allRed; ++i)
@@ -504,7 +503,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		if (pattern) {
 
-			const c::DeviceBuffer *patternPtr = pattern.data();
+			const DeviceBuffer *patternPtr = pattern.data();
 			Bool matches = true;
 
 			for(U8 i = 0; i < 32; ++i)
@@ -523,7 +522,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			//A partial upload followed by a partial pull, so the region row math is proven in both directions
 
-			c::DeviceTexture *texPtr2 = texture.data();
+			DeviceTexture *texPtr2 = texture.data();
 			U32 pulledRegion = 0;
 
 			for(U64 j = 0; j < 2; ++j)
@@ -554,8 +553,10 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			for(U64 j = 0; j < 4; ++j)
 				for(U64 i = 0; i < 4; ++i) {
+
 					const U32 got = ((const U32*) texPtr2->cpuData.ptr)[j * 4 + i];
 					const Bool inRegion = i >= 1 && i < 3 && j >= 1 && j < 3;
+
 					regionOk &= got == (inRegion ? 0xAABBCCDDu : 0x5C5C5C5Cu);
 				}
 
@@ -565,9 +566,9 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			if (dev.info().capabilities.flags.dataTypes & EGraphicsDataTypes_BCn) {
 
-				gfx::DeviceTexture bcTex;
+				oxc::gfx::DeviceTexture bcTex;
 
-				c::Buffer bcData = Buffer_createNull();
+				Buffer bcData = Buffer_createNull();
 				Test_assert(t, "bcData", Buffer_createEmptyBytes(64, alloc, &bcData, &t->err));
 
 				for(U8 i = 0; i < 64; ++i)
@@ -583,7 +584,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 				if (bcTex) {
 
 					U32 pulledBc = 0;
-					c::DeviceTexture *bcPtr = bcTex.data();
+					DeviceTexture *bcPtr = bcTex.data();
 
 					Test_assert(t, "bcUploadSubmit", dev.submit({ &emptyList }, {}, 0, 0, e_rr));
 
@@ -653,7 +654,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			// so a draw less render pass clears it; that same pass also regression tests that a clear load
 			// alone keeps its scope alive instead of being rewound as an empty scope
 
-			gfx::DepthStencil depth;
+			oxc::gfx::DepthStencil depth;
 
 			Test_assert(t, "depthCreate", dev.createDepthStencil(
 				4, 4, EDepthStencilFormat_D32, false, "Execute depth", depth, EMSAASamples_Off, e_rr
@@ -661,7 +662,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			if (depth && (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
 
-				gfx::CommandList depthList;
+				oxc::gfx::CommandList depthList;
 
 				if (Test_assert(t, "depthListCreate", dev.createCommandList(
 					4 * KIBI, 64, 16, depthList, true, e_rr
@@ -676,11 +677,11 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 					};
 
 					{
-						gfx::CommandScope depthScope = depthList.scope({}, 1, {}, e_rr);
+						oxc::gfx::CommandScope depthScope = depthList.scope({}, 1, {}, e_rr);
 						Test_assert(t, "depthScope", (Bool) depthScope);
 
 						{
-							CommandRender depthRender = depthScope.render(
+							oxc::gfx::CommandRender depthRender = depthScope.render(
 								I32x2_zero, I32x2_create2(4, 4),
 								{ { .image = target.handle(), .load = ELoadAttachmentType_Clear } },
 								&depthAttach, e_rr
@@ -733,8 +734,8 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 				&dev.info(), EDepthStencilFormat_D32S8X24Ext
 			) && (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
 
-				gfx::DepthStencil stencilTex;
-				gfx::CommandList stencilList;
+				oxc::gfx::DepthStencil stencilTex;
+				oxc::gfx::CommandList stencilList;
 
 				Test_assert(t, "stencilCreate", dev.createDepthStencil(
 					4, 4, EDepthStencilFormat_D32S8X24Ext, false, "Execute stencil", stencilTex,
@@ -759,11 +760,11 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 					};
 
 					{
-						gfx::CommandScope stencilScope = stencilList.scope({}, 1, {}, e_rr);
+						oxc::gfx::CommandScope stencilScope = stencilList.scope({}, 1, {}, e_rr);
 						Test_assert(t, "stencilScope", (Bool) stencilScope);
 
 						{
-							CommandRender stencilRender = stencilScope.render(
+							oxc::gfx::CommandRender stencilRender = stencilScope.render(
 								I32x2_zero, I32x2_create2(4, 4),
 								{ { .image = target.handle(), .load = ELoadAttachmentType_Clear } },
 								&stencilAttach, e_rr
@@ -835,7 +836,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			Test_assert(t, "pullNoCallbackRefused", !target.pullRegion(0, 0, 0, 0, 0, 0, nullptr, nullptr, nullptr));
 
-			gfx::RenderTexture msaaTarget;
+			oxc::gfx::RenderTexture msaaTarget;
 
 			Test_assert(t, "msaaCreate", dev.createRenderTexture(
 				4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Execute MSAA target", msaaTarget,
@@ -856,7 +857,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 				Test_assert(t, "msaaCopyBegin", emptyList.begin(true, e_rr));
 
 				{
-					gfx::CommandScope msaaScope = emptyList.scope({}, 1, {}, e_rr);
+					oxc::gfx::CommandScope msaaScope = emptyList.scope({}, 1, {}, e_rr);
 					Test_assert(t, "msaaCopyScope", (Bool) msaaScope);
 
 					Test_assert(t, "copyMsaaRefused", !msaaScope.copyImage(
@@ -878,11 +879,11 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 		for(U32 i = 0; i < 16; ++i)
 			srcData[i] = 0xA0000000u | i;
 
-		c::Buffer srcRef = Buffer_createRefConst(srcData, sizeof(srcData));
-		c::Buffer dstRef = Buffer_createRefConst(dstZero, sizeof(dstZero));
+		Buffer srcRef = Buffer_createRefConst(srcData, sizeof(srcData));
+		Buffer dstRef = Buffer_createRefConst(dstZero, sizeof(dstZero));
 
-		gfx::DeviceBuffer copySrc, copyDst, copyOther;
-		gfx::CommandList copyList;
+		oxc::gfx::DeviceBuffer copySrc, copyDst, copyOther;
+		oxc::gfx::CommandList copyList;
 
 		Test_assert(t, "copyBufferSrc", dev.createBufferData(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Copy src", &srcRef, copySrc, nullptr, e_rr
@@ -905,7 +906,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			// refusal gets a command list of its own. Outside a scope is refused before anything else is checked.
 
 			{
-				gfx::CommandList noScope;
+				oxc::gfx::CommandList noScope;
 
 				const Bool listMade = dev.createCommandList(4 * KIBI, 16, 16, noScope, true, e_rr);
 
@@ -933,7 +934,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			for (const auto &r : refused) {
 
-				gfx::CommandList refusedList;
+				oxc::gfx::CommandList refusedList;
 
 				const Bool listMade = dev.createCommandList(4 * KIBI, 16, 16, refusedList, true, e_rr);
 
@@ -943,9 +944,9 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 				Test_assert(t, "copyBufferRefusedBegin", refusedList.begin(true, e_rr));
 
 				{
-					gfx::CommandScope scope = refusedList.scope({}, 1, {}, e_rr);
+					oxc::gfx::CommandScope scope = refusedList.scope({}, 1, {}, e_rr);
 
-					const gfx::DeviceBuffer &dst = r.same ? copySrc : copyDst;
+					const oxc::gfx::DeviceBuffer &dst = r.same ? copySrc : copyDst;
 
 					Test_assert(t, r.name, r.n == 1 ?
 						!scope.copyBuffer(copySrc, dst, r.a, nullptr) :
@@ -961,7 +962,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "copyBufferRecord", copyList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = copyList.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = copyList.scope({}, 1, {}, e_rr);
 				Test_assert(t, "copyBufferScope", (Bool) scope);
 
 				Test_assert(t, "copyBufferRegions", scope.copyBufferRegions(
@@ -970,7 +971,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			}
 
 			{
-				gfx::CommandScope scope = copyList.scope({}, 2, {}, e_rr);
+				oxc::gfx::CommandScope scope = copyList.scope({}, 2, {}, e_rr);
 				Test_assert(t, "copyBufferScope2", (Bool) scope);
 				Test_assert(t, "copyBufferChain", scope.copyBuffer(copyDst, copyOther, { 16, 0, 16 }, e_rr));
 			}
@@ -979,7 +980,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "copyBufferSubmit", dev.submit({ &copyList }, {}, 0, 0, e_rr));
 			Test_assert(t, "copyBufferWait", dev.wait(e_rr));
 
-			c::DeviceBuffer *dstPtr = copyDst.data();
+			DeviceBuffer *dstPtr = copyDst.data();
 
 			for(U64 i = 0; i < sizeof(dstZero); ++i)
 				dstPtr->cpuData.ptrNonConst[i] = 0xCC;
@@ -987,7 +988,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			U32 pulled = 0;
 			Test_assert(t, "copyBufferPull", copyDst.pullRegion(0, 0, Test_pullCallback, &pulled, e_rr));
 
-			gfx::CommandList pullList;
+			oxc::gfx::CommandList pullList;
 
 			const Bool pullListMade = dev.createCommandList(4 * KIBI, 16, 16, pullList, true, e_rr);
 
@@ -1038,11 +1039,11 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			words[i] = 0xB0000000u | i;
 
 		const U32 zeros[16] = {};
-		c::Buffer wordsRef = Buffer_createRefConst(words, sizeof(words));
-		c::Buffer zerosRef = Buffer_createRefConst(zeros, sizeof(zeros));
+		Buffer wordsRef = Buffer_createRefConst(words, sizeof(words));
+		Buffer zerosRef = Buffer_createRefConst(zeros, sizeof(zeros));
 
-		gfx::DeviceBuffer src, dstA, dstB;
-		gfx::CommandList first, second, pullList;
+		oxc::gfx::DeviceBuffer src, dstA, dstB;
+		oxc::gfx::CommandList first, second, pullList;
 
 		Test_assert(t, "copyBufferAcrossSrc", dev.createBufferData(
 			EDeviceBufferUsage_None,
@@ -1068,7 +1069,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "copyBufferAcrossRecord", first.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
 				Test_assert(t, "copyBufferAcrossFirst", scope.copyBuffer(src, dstA, { 0, 0, 16 }, e_rr));
 			}
 
@@ -1083,12 +1084,12 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "copyBufferAcrossRecord", second.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
 				Test_assert(t, "copyBufferAcrossSecond", scope.copyBuffer(src, dstA, { 16, 16, 16 }, e_rr));
 			}
 
 			{
-				gfx::CommandScope scope = second.scope({ srcRead }, 2, {}, e_rr);
+				oxc::gfx::CommandScope scope = second.scope({ srcRead }, 2, {}, e_rr);
 				Test_assert(t, "copyBufferAcrossRead", (Bool) scope);
 				Test_assert(t, "copyBufferAcrossKeep", scope.copyBuffer(dstA, dstB, { 0, 0, 32 }, e_rr));
 			}
@@ -1100,7 +1101,7 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(t, "copyBufferAcrossPullBegin", pullList.begin(true, e_rr));
 			Test_assert(t, "copyBufferAcrossPullEnd", pullList.end(e_rr));
 
-			if(gfxtest::pullBuffer(t, dev, pullList, dstB)) {
+			if(pullBuffer(t, dev, pullList, dstB)) {
 
 				const U32 *pulled = (const U32*) dstB.data()->cpuData.ptr;
 
@@ -1117,21 +1118,21 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	{
 		const U32 texels[4] = { 0x00000000u, 0x8401FF00u, 0xF8000001u, 0x47D3A2B1u };
-		c::Buffer texRef = Buffer_createRefConst(texels, sizeof(texels));
+		Buffer texRef = Buffer_createRefConst(texels, sizeof(texels));
 
-		gfx::DeviceTexture shared;
+		oxc::gfx::DeviceTexture shared;
 
 		Test_assert(t, "rgb9e5Create", dev.createTexture(
 			ETextureType_2D, ETextureFormatId_RGB9E5, EGraphicsResourceFlag_CPUBacked, 2, 2, 1,
 			"Execute RGB9E5", &texRef, shared, nullptr, e_rr
 		));
 
-		gfx::CommandList pullList;
+		oxc::gfx::CommandList pullList;
 		const Bool listMade = dev.createCommandList(4 * KIBI, 16, 16, pullList, true, e_rr);
 
 		if (shared && Test_assert(t, "rgb9e5List", listMade)) {
 
-			c::DeviceTexture *texPtr = shared.data();
+			DeviceTexture *texPtr = shared.data();
 
 			Test_assert(t, "rgb9e5Begin", pullList.begin(true, e_rr));
 			Test_assert(t, "rgb9e5End", pullList.end(e_rr));
@@ -1167,7 +1168,7 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 
 	Test_setModule(t, "Raytracing/AS");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
@@ -1175,12 +1176,12 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 		return;
 	}
 
-	gfx::DeviceBuffer positions;
-	gfx::DeviceBuffer plain;
-	Blas blas;
-	Blas badBlas;
-	Tlas tlas;
-	gfx::CommandList commandList;
+	oxc::gfx::DeviceBuffer positions;
+	oxc::gfx::DeviceBuffer plain;
+	oxc::gfx::Blas blas;
+	oxc::gfx::Blas badBlas;
+	oxc::gfx::Tlas tlas;
+	oxc::gfx::CommandList commandList;
 
 	//One triangle in RGBA32f, which every raytracing device accepts
 
@@ -1190,7 +1191,7 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+	Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	if(!Test_assert(t, "createPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, "AS positions", &triData, positions,
@@ -1278,7 +1279,7 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 	// proves nothing there.
 
 	{
-		gfx::OpacityMicromap badOmm;
+		oxc::gfx::OpacityMicromap badOmm;
 
 		const OpacityMicromapUsage usage = {
 			.count = 1, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
@@ -1390,7 +1391,7 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 
 		//One that does allow updates, so the rest of the rules have something valid to run against.
 
-		Tlas updatable;
+		oxc::gfx::Tlas updatable;
 
 		if (Test_assert(t, "createTlasUpdatable", dev.createTlas(
 			(ERTASBuildFlags) (ERTASBuildFlags_DefaultTLAS | ERTASBuildFlags_AllowUpdate),
@@ -1428,14 +1429,14 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 		// the split also expresses the real dependency between the two builds.
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scope", (Bool) scope);
 			Test_assert(t, "updateBlas", scope.updateBlas(blas, e_rr));
 			Test_assert(t, "endScope", scope.end(e_rr));
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 			Test_assert(t, "scopeTlas", (Bool) scope);
 			Test_assert(t, "updateTlas", scope.updateTlas(tlas, e_rr));
 			Test_assert(t, "endScopeTlas", scope.end(e_rr));

@@ -119,10 +119,8 @@ namespace oxc { namespace c {
 } }
 
 //One file scope using rather than one per function: this module has a dozen static helpers besides
-//its entry points, and they all reach c:: the same way.
+//its entry points, and they all reach the C names the same way.
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
 
 //Whether this run asks the API to validate itself, off unless OXC3_TEST_VALIDATION says otherwise.
@@ -277,77 +275,77 @@ static void Test_graphicsInstance(Test *t) {
 		);
 
 		Test_checkObjectType(
-			t, "buffer", &types->buffer, (TypeId)EGraphicsTypeId_DeviceBuffer, sizeof(c::DeviceBuffer), alloc
+			t, "buffer", &types->buffer, (TypeId)EGraphicsTypeId_DeviceBuffer, sizeof(DeviceBuffer), alloc
 		);
 
 		Test_checkObjectType(
 			t, "deviceTexture", &types->deviceTexture,
-			(TypeId)EGraphicsTypeId_DeviceTexture, sizeof(c::DeviceTexture), alloc
+			(TypeId)EGraphicsTypeId_DeviceTexture, sizeof(DeviceTexture), alloc
 		);
 
 		Test_checkObjectType(
 			t, "renderTexture", &types->renderTexture,
-			(TypeId)EGraphicsTypeId_RenderTexture, sizeof(c::RenderTexture), alloc
+			(TypeId)EGraphicsTypeId_RenderTexture, sizeof(RenderTexture), alloc
 		);
 
 		Test_checkObjectType(
 			t, "depthStencil", &types->depthStencil,
-			(TypeId)EGraphicsTypeId_DepthStencil, sizeof(c::DepthStencil), alloc
+			(TypeId)EGraphicsTypeId_DepthStencil, sizeof(DepthStencil), alloc
 		);
 
 		Test_checkObjectType(
-			t, "swapchain", &types->swapchain, (TypeId)EGraphicsTypeId_Swapchain, sizeof(c::Swapchain), alloc
+			t, "swapchain", &types->swapchain, (TypeId)EGraphicsTypeId_Swapchain, sizeof(Swapchain), alloc
 		);
 
 		//The pipeline kinds share a typeId but each length has to fit its own info block (Pipeline_infoOffset),
 		// which is exactly the invariant whose violation used to overrun the heap on graphics pipeline creation
 
 		Test_checkObjectType(
-			t, "pipelineCompute", &types->pipelineCompute, (TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline), alloc
+			t, "pipelineCompute", &types->pipelineCompute, (TypeId)EGraphicsTypeId_Pipeline, sizeof(Pipeline), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineGraphics", &types->pipelineGraphics,
-			(TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(PipelineGraphicsInfo), alloc
+			(TypeId)EGraphicsTypeId_Pipeline, sizeof(Pipeline) + sizeof(PipelineGraphicsInfo), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineRaytracing", &types->pipelineRaytracing,
-			(TypeId)EGraphicsTypeId_Pipeline, sizeof(c::Pipeline) + sizeof(PipelineRaytracingInfo), alloc
+			(TypeId)EGraphicsTypeId_Pipeline, sizeof(Pipeline) + sizeof(PipelineRaytracingInfo), alloc
 		);
 
-		Test_checkObjectType(t, "sampler", &types->sampler, (TypeId)EGraphicsTypeId_Sampler, sizeof(c::Sampler), alloc);
+		Test_checkObjectType(t, "sampler", &types->sampler, (TypeId)EGraphicsTypeId_Sampler, sizeof(Sampler), alloc);
 		Test_checkObjectType(t, "blas", &types->blas, (TypeId)EGraphicsTypeId_BLASExt, sizeof(BLAS), alloc);
 		Test_checkObjectType(t, "tlas", &types->tlas, (TypeId)EGraphicsTypeId_TLASExt, sizeof(TLAS), alloc);
 
 		Test_checkObjectType(
 			t, "opacityMicromap", &types->opacityMicromap,
-			(TypeId)EGraphicsTypeId_OpacityMicromapExt, sizeof(c::OpacityMicromap), alloc
+			(TypeId)EGraphicsTypeId_OpacityMicromapExt, sizeof(OpacityMicromap), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorLayout", &types->descriptorLayout,
-			(TypeId)EGraphicsTypeId_DescriptorLayout, sizeof(c::DescriptorLayout), alloc
+			(TypeId)EGraphicsTypeId_DescriptorLayout, sizeof(DescriptorLayout), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorTable", &types->descriptorTable,
-			(TypeId)EGraphicsTypeId_DescriptorTable, sizeof(c::DescriptorTable), alloc
+			(TypeId)EGraphicsTypeId_DescriptorTable, sizeof(DescriptorTable), alloc
 		);
 
 		Test_checkObjectType(
 			t, "descriptorHeap", &types->descriptorHeap,
-			(TypeId)EGraphicsTypeId_DescriptorHeap, sizeof(c::DescriptorHeap), alloc
+			(TypeId)EGraphicsTypeId_DescriptorHeap, sizeof(DescriptorHeap), alloc
 		);
 
 		Test_checkObjectType(
 			t, "pipelineLayout", &types->pipelineLayout,
-			(TypeId)EGraphicsTypeId_PipelineLayout, sizeof(c::PipelineLayout), alloc
+			(TypeId)EGraphicsTypeId_PipelineLayout, sizeof(PipelineLayout), alloc
 		);
 
 		Test_checkObjectType(
 			t, "commandList", &types->commandList,
-			(TypeId)EGraphicsTypeId_CommandList, sizeof(c::CommandList), alloc
+			(TypeId)EGraphicsTypeId_CommandList, sizeof(CommandList), alloc
 		);
 	}
 
@@ -414,7 +412,7 @@ static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, con
 	const Allocator *alloc = inst->alloc;
 	Error *e_rr = &t->err;
 
-	Log::debugLn(*alloc, "-- GraphicsDevice: testing %s", info->name);
+	oxc::Log::debugLn(*alloc, "-- GraphicsDevice: testing %s", info->name);
 
 	//8. Device create / wait
 
@@ -440,7 +438,7 @@ static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, con
 	)))
 		return;
 
-	Device dev = Device::share(created);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(created);
 	RefPtr_dec(&created);
 
 	GraphicsDeviceRef *deviceRef = (GraphicsDeviceRef*) dev.handle();
@@ -452,7 +450,7 @@ static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, con
 
 	//9. DeviceBuffer
 
-	gfx::DeviceBuffer buffer, cpuBuffer;
+	oxc::gfx::DeviceBuffer buffer, cpuBuffer;
 
 	Test_assert(t, "bufferCreate", dev.createBuffer(
 		EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
@@ -485,7 +483,7 @@ static void Test_graphicsDeviceSingle(Test *t, GraphicsInstanceRef *instRef, con
 	//A VIRTUAL one is accepted and covered by its own module, since a swapchain over it owns its images and presents
 	// to memory.
 
-	gfx::Swapchain swapchain;
+	oxc::gfx::Swapchain swapchain;
 
 	Test_assert(t, "swapchainNullWindow", !dev.createSwapchain(nullptr, false, swapchain, {}, nullptr));
 
@@ -966,7 +964,7 @@ static void Test_graphicsDevice(Test *t) {
 
 		Test_setModule(t, "GraphicsDevice/filter");
 
-		Log::errorLn(
+		oxc::Log::errorLn(
 			*t->alloc, "OXC3_TEST_GPU=\"%.*s\" matched no adapter that could be tested. Adapters seen:\n%s",
 			(int) CharString_length(filter), filter.ptr, CharString_length(report.text) ? report.text.ptr : "\tnone\n"
 		);
@@ -999,7 +997,7 @@ static void Test_graphicsNullDevice(Test *t) {
 	SwapchainRef *swapchain = NULL;
 	CommandListRef *commandList = NULL;
 
-	c::Buffer empty = Buffer_createNull();
+	Buffer empty = Buffer_createNull();
 
 	Test_assert(t, "buffer", !GraphicsDeviceRef_createBuffer(
 		NULL, EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, NULL, &name, 256, &buffer, NULL
@@ -1037,8 +1035,6 @@ static void Test_graphicsNullDevice(Test *t) {
 // -- entry point ---------------------------------------------------------------
 
 //Outside the namespace: this expands to the platform's entry point, and main has to be ::main.
-
-using namespace oxc;
 
 OXC3_TEST_ENTRY(graphics_interface) {
 

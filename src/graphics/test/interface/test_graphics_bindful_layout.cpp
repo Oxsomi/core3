@@ -33,9 +33,9 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 63. Push constants ---------------------------------------------------------
 
@@ -52,8 +52,6 @@ namespace {
 }
 
 extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
 
@@ -91,7 +89,7 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 
 	Test_assert(t, "pushConstantSize", pushConstants.constantBufferSize == sizeof(TestBindfulPushData));
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Push constant layout", layout, e_rr
@@ -102,19 +100,19 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 	heapInfo.maxBuffersRW = 1;
 	heapInfo.maxDescriptorTables = 1;
 
-	gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Push constant heap", heap, e_rr)))
 		return;
 
-	gfx::DescriptorTable table;
+	oxc::gfx::DescriptorTable table;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
 		layout, "Push constant table", table, (EDescriptorTableFlags) 0, e_rr
 	)))
 		return;
 
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -125,7 +123,7 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 
 	//The table holds no reference of its own, so the descriptor goes back before the buffer does.
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
@@ -135,21 +133,21 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 	pipelineLayoutInfo.bindings = layout.handle();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push constant pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		file.list, "main", "Push constant pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -172,7 +170,7 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 	// work op hides the whole scope.
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 		Test_assert(t, "scopeNeg", (Bool) scope);
 		Test_assert(t, "bindHeapNeg", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTableNeg", scope.bindDescriptorTable(table, e_rr));
@@ -195,7 +193,7 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 	const TestBindfulPushData second = { .scale = 5, .bias = 1, .xorMask = 0xFFu, .offset = 64 };
 
 	{
-		gfx::CommandScope scope = commandList.scope({ transition }, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 2, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
@@ -257,7 +255,7 @@ extern "C" void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *de
 	ListDescriptorBinding_createRefConst(&reserved, 1, &info.bindings, nullptr);
 	ListCharString_createRefConst(&reservedName, 1, &info.bindingNames, nullptr);
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	Test_assert(t, "reservedSpaceRefused", !dev.createDescriptorLayout(
 		info, "Reserved space layout", layout, nullptr
@@ -313,7 +311,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	ListDescriptorBinding_createRefConst(&push, 1, &sampInfo.bindings, nullptr);
 	ListCharString_createRefConst(&pushName, 1, &sampInfo.bindingNames, nullptr);
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	Test_assert(t, "samplerPushRefused", !dev.createDescriptorLayout(sampInfo, "Push class layout", layout, nullptr));
 	Test_assert(t, "samplerPushNoLayout", !layout.valid());
@@ -323,7 +321,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	// push descriptor set it sits in would mean something on Vulkan and nothing on D3D12; the regular layout is
 	// the only place a sampler belongs.
 
-	gfx::Sampler immutableSampler;
+	oxc::gfx::Sampler immutableSampler;
 
 	const SamplerInfo immutableInfo = { .filter = ESamplerFilterMode_Nearest };
 
@@ -331,7 +329,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		immutableInfo, "Push class sampler", immutableSampler, nullptr, true, &t->err
 	))) {
 
-		gfxtest::OwnedLayoutInfo bakedInfo(dev.alloc());
+		OwnedLayoutInfo bakedInfo(dev.alloc());
 		bakedInfo.list.flags = EDescriptorLayoutFlags_HasPushDescriptors;
 
 		U32 immutableId = 0;
@@ -372,7 +370,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		.borderColor = ESamplerBorderColor_ReservedOpaqueWhiteInt
 	};
 
-	gfx::Sampler borderSampler;
+	oxc::gfx::Sampler borderSampler;
 
 	Test_assert(t, "reservedBorderRefused", !dev.createSampler(
 		borderInfo, "Int border sampler", borderSampler, nullptr, true, nullptr
@@ -383,7 +381,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	//A layout baking one by value is refused too, since the layout is what creates that sampler.
 
 	{
-		gfxtest::OwnedLayoutInfo intValueInfo(dev.alloc());
+		OwnedLayoutInfo intValueInfo(dev.alloc());
 		U32 intValueId = 0;
 
 		if (Test_assert(t, "reservedBorderAddStatic", DescriptorLayoutInfo_addStaticSampler(
@@ -417,7 +415,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	if (borderSampler.valid()) {
 
 		{
-			gfxtest::OwnedLayoutInfo mixedInfo(dev.alloc());
+			OwnedLayoutInfo mixedInfo(dev.alloc());
 			U32 mixedId = 0;
 
 			if (Test_assert(t, "mixAddValue", DescriptorLayoutInfo_addStaticSampler(
@@ -429,7 +427,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		}
 
 		{
-			gfxtest::OwnedLayoutInfo mixedInfo(dev.alloc());
+			OwnedLayoutInfo mixedInfo(dev.alloc());
 			U32 mixedId = 0;
 
 			if (Test_assert(t, "mixAddRef", DescriptorLayoutInfo_addImmutableSampler(
@@ -448,7 +446,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	if (borderSampler.valid()) {
 
 		{
-			gfxtest::OwnedLayoutInfo valueInfo(dev.alloc());
+			OwnedLayoutInfo valueInfo(dev.alloc());
 			U32 valueId = 0;
 
 			if (Test_assert(t, "formAddValue", DescriptorLayoutInfo_addStaticSampler(
@@ -471,7 +469,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		// one it was given and the next call would then be asserting against an empty one.
 
 		{
-			gfxtest::OwnedLayoutInfo zeroInfo(dev.alloc());
+			OwnedLayoutInfo zeroInfo(dev.alloc());
 			U32 zeroId = 0;
 
 			if (Test_assert(t, "formAddZero", DescriptorLayoutInfo_addStaticSampler(
@@ -491,7 +489,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		}
 
 		{
-			gfxtest::OwnedLayoutInfo refInfo(dev.alloc());
+			OwnedLayoutInfo refInfo(dev.alloc());
 			U32 refId = 0;
 
 			if (Test_assert(t, "formAddRef", DescriptorLayoutInfo_addImmutableSampler(
@@ -552,7 +550,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindings, nullptr);
 	ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindingNames, nullptr);
 
-	gfx::DescriptorLayout capLayout;
+	oxc::gfx::DescriptorLayout capLayout;
 
 	Test_assert(t, "pushCapAccepted", dev.createDescriptorLayout(capInfo, "Push class layout", capLayout, &t->err));
 
@@ -561,7 +559,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindings, nullptr);
 	ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindingNames, nullptr);
 
-	gfx::DescriptorLayout overLayout;
+	oxc::gfx::DescriptorLayout overLayout;
 
 	Test_assert(t, "pushOverCapRefused", !dev.createDescriptorLayout(
 		overInfo, "Push class layout", overLayout, nullptr
@@ -585,7 +583,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	ListDescriptorBinding_createRefConst(&pushArray, 1, &arrayInfo.bindings, nullptr);
 	ListCharString_createRefConst(&pushName, 1, &arrayInfo.bindingNames, nullptr);
 
-	gfx::DescriptorLayout arrayLayout;
+	oxc::gfx::DescriptorLayout arrayLayout;
 
 	Test_assert(t, "pushArrayRefused", !dev.createDescriptorLayout(
 		arrayInfo, "Push class layout", arrayLayout, nullptr
@@ -603,9 +601,9 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 
 	//A rotation is out of range rather than merely unsupported past 3
 
-	gfx::CommandList commandList;
-	gfx::RenderTexture src, dst, readWrite;
-	gfx::DescriptorHeap pushHeap;
+	oxc::gfx::CommandList commandList;
+	oxc::gfx::RenderTexture src, dst, readWrite;
+	oxc::gfx::DescriptorHeap pushHeap;
 	Error *e_rr = &t->err;
 
 	if (
@@ -638,7 +636,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 
 		//Out of range and merely unimplemented are different refusals, and both have to be refusals: a
@@ -684,7 +682,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		// in ONE state, so src being a copy destination here and a copy source there is the transition
 		// conflict the recorder refuses.
 
-		gfx::CommandScope unrotated = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope unrotated = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "unrotatedScope", (Bool) unrotated);
 
 		Test_assert(t, "copyUnrotatedNoShaderFlags", unrotated.copyImage(
@@ -703,8 +701,8 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 	//180 degrees is the case needing no reasoning about which axis swapped: every texel lands diagonally
 	// opposite, so dst(x, y) has to be src(7 - x, 7 - y).
 
-	gfx::DeviceTexture pattern;
-	gfx::CommandList emptyList;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::CommandList emptyList;
 
 	U32 texels[64];
 
@@ -712,7 +710,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;        //R = x, G = y, so a flip shows up per axis
 
-	c::Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
 	if (
 		!Test_assert(t, "patternCreate", dev.createTexture(
@@ -734,7 +732,7 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 		//It picks shader read/write rather than transfer ones precisely
 		// because a rotation is replayed as a dispatch.
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "rotateScope", (Bool) scope);
 
 		Test_assert(t, "rotateBindHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
@@ -748,11 +746,11 @@ extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *device
 
 	Test_assert(t, "endRotate", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList)) {
+	if (submitAndWait(t, dev, commandList)) {
 
 		TestShaderPixels pixels{};
 
-		if (gfxtest::pullPixels(t, dev, emptyList, dst.handle(), pixels)) {
+		if (pullPixels(t, dev, emptyList, dst.handle(), pixels)) {
 
 			U32 matching = 0;
 

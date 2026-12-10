@@ -36,25 +36,20 @@ using namespace oxc::c;
 
 extern "C" void Test_hppVec4iTypeCheck(const void *raw, I32x4 *sink) {
 
-	using namespace oxc;
-
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::I32x4;
-
 	//Every constructor, including the implicit one from the C I32x4 that the class wraps.
 	//The two argument form leans on the z and w defaults.
 
-	const I32x4 defaulted;
-	const I32x4 fromC(*sink);
-	const I32x4 broadcast(7);
-	const I32x4 xyzw(1, 2, 3, 4);
-	const I32x4 xyOnly(1, 2);
+	const oxc::I32x4 defaulted;
+	const oxc::I32x4 fromC(*sink);
+	const oxc::I32x4 broadcast(7);
+	const oxc::I32x4 xyzw(1, 2, 3, 4);
+	const oxc::I32x4 xyOnly(1, 2);
 
 	//Statics.
 
-	I32x4 acc = I32x4::zero();
-	acc = I32x4::one();
-	acc = I32x4::load(raw);
+	oxc::I32x4 acc = oxc::I32x4::zero();
+	acc = oxc::I32x4::one();
+	acc = oxc::I32x4::load(raw);
 
 	//Compound assignment.
 	//This is also what keeps every constructed value above read rather than merely set.
@@ -95,7 +90,7 @@ extern "C" void Test_hppVec4iTypeCheck(const void *raw, I32x4 *sink) {
 	acc = acc.sign();
 	acc = acc.min(xyzw);
 	acc = acc.max(xyzw);
-	acc = acc.clamp(I32x4::zero(), I32x4::one());
+	acc = acc.clamp(oxc::I32x4::zero(), oxc::I32x4::one());
 	acc = acc.trunc2();
 	acc = acc.trunc3();
 	acc = acc.xxxx();

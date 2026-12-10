@@ -35,9 +35,7 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_internal.h"
 }}
 
-using namespace oxc;
 using namespace oxc::c;
-using namespace oxc::gfx;
 
 namespace {
 
@@ -71,22 +69,19 @@ extern "C" void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef) {
 
 extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::RefPtr;
-
 	Test_setModule(t, "GraphicsDevice/stagingShrink");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 	const Allocator *deviceAlloc = dev.alloc();
 
-	c::Buffer data = Buffer_createNull();
+	Buffer data = Buffer_createNull();
 	ListCommandListRef lists{};
 	const ListSwapchainRef swapchains{};
 
-	RefPtr<c::DeviceBuffer> oldRef;
-	gfx::DeviceBuffer buffer, after;
-	gfx::CommandList list;
+	oxc::RefPtr<DeviceBuffer> oldRef;
+	oxc::gfx::DeviceBuffer buffer, after;
+	oxc::gfx::CommandList list;
 	CommandListRef *listRaw = nullptr;
 
 	//The floor and the wait are the test's, not the next test's, and a frame left in flight must be done before the
@@ -94,9 +89,9 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	struct ShrinkCleanup {
 		GraphicsDevice *device;
-		Device *dev;
+		oxc::gfx::Device *dev;
 		const Allocator *alloc;
-		c::Buffer *data;
+		Buffer *data;
 		~ShrinkCleanup() {
 			device->stagingFloor = 0;
 			(void) dev->wait(nullptr);
@@ -142,7 +137,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
 		return;
 
-	oldRef = RefPtr<c::DeviceBuffer>::share(device->staging);
+	oldRef = oxc::RefPtr<DeviceBuffer>::share(device->staging);
 
 	//Hold a frame in flight over the old buffer, the way a submit does: reserve a slot, add the buffer to the
 	//frame's set, and take the frame's reference, under the device lock
@@ -277,7 +272,7 @@ extern "C" void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/submitEmpty");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 
 	//Nothing pending: the empty lists are refused, InvalidOperation, and the submit id does not move
@@ -297,7 +292,7 @@ extern "C" void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	//A pending upload: the same empty lists are accepted and move the data to the device
 
-	gfx::DeviceBuffer buffer;
+	oxc::gfx::DeviceBuffer buffer;
 	const EGraphicsResourceFlag flags =
 		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked);
 

@@ -33,6 +33,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 31. Compute execution -------------------------------------------------------
 
@@ -42,10 +43,7 @@ using namespace oxc::c;
 
 extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
 	using namespace oxc::gfx;
-	using namespace oxc::gfxtest;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "Shaders/compute");
@@ -72,7 +70,7 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 
 	//128 slots, so the GPU written two group dispatch at the end has room for both groups
 
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "createOutput", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -81,13 +79,13 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 	)))
 		return;
 
-	gfx::Pipeline pipelineWrite;
-	gfx::PipelineLayout writeLayout;
+	oxc::gfx::Pipeline pipelineWrite;
+	oxc::gfx::PipelineLayout writeLayout;
 
 	if(!computePipelinePush(t, dev, writeFile.list, pipelineWrite, writeLayout))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -117,7 +115,7 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputWrite }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputWrite }, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipelineWrite, e_rr));
 		Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
@@ -143,9 +141,9 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 	//Indirect dispatch from CPU written arguments; the nonzero offset checks aligned addressing into the buffer
 
 	const U32 cpuArgsData[8] = { 0, 0, 0, 0, 1, 1, 1, 0 };
-	c::Buffer cpuArgsRef = Buffer_createRefConst(cpuArgsData, sizeof(cpuArgsData));
+	Buffer cpuArgsRef = Buffer_createRefConst(cpuArgsData, sizeof(cpuArgsData));
 
-	gfx::DeviceBuffer cpuArgs;
+	oxc::gfx::DeviceBuffer cpuArgs;
 
 	Test_assert(t, "createCpuArgs", dev.createBufferData(
 		EDeviceBufferUsage_Indirect, EGraphicsResourceFlag_None,
@@ -159,7 +157,7 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 		Test_assert(t, "beginIndirect", commandList.begin(true, e_rr));
 
 		{
-			gfx::CommandScope scope = commandList.scope({ outputWrite }, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({ outputWrite }, 1, {}, e_rr);
 			Test_assert(t, "scopeIndirect", (Bool) scope);
 			Test_assert(t, "bindIndirect", scope.setComputePipeline(pipelineWrite, e_rr));
 			Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
@@ -183,15 +181,15 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 	//Indirect dispatch from GPU written arguments: one dispatch writes { 2, 1, 1 }, the next consumes it,
 	// so 128 threads have to land and the argument buffer is proven writable and consumable in one submit
 
-	gfx::DeviceBuffer gpuArgs;
+	oxc::gfx::DeviceBuffer gpuArgs;
 
 	Test_assert(t, "createGpuArgs", dev.createBuffer(
 		EDeviceBufferUsage_Indirect, EGraphicsResourceFlag_ShaderWriteBindless,
 		"Shader compute GPU args", 32, gpuArgs, nullptr, e_rr
 	));
 
-	gfx::Pipeline pipelineArgs;
-	gfx::PipelineLayout argsLayout;
+	oxc::gfx::Pipeline pipelineArgs;
+	oxc::gfx::PipelineLayout argsLayout;
 
 	if (gpuArgs && computePipelinePush(t, dev, argsFile.list, pipelineArgs, argsLayout)) {
 
@@ -205,7 +203,7 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 		Test_assert(t, "beginGpu", commandList.begin(true, e_rr));
 
 		{
-			gfx::CommandScope scope = commandList.scope({ argsWrite }, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({ argsWrite }, 1, {}, e_rr);
 			Test_assert(t, "scopeArgs", (Bool) scope);
 			Test_assert(t, "bindArgs", scope.setComputePipeline(pipelineArgs, e_rr));
 			Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
@@ -214,7 +212,7 @@ extern "C" void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scope({ outputWrite }, 2, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({ outputWrite }, 2, {}, e_rr);
 			Test_assert(t, "scopeGpu", (Bool) scope);
 			Test_assert(t, "bindGpu", scope.setComputePipeline(pipelineWrite, e_rr));
 			Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));

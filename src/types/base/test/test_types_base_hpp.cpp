@@ -47,24 +47,22 @@ using namespace oxc::c;
 
 namespace {
 
-	using oxc::BoolArg;
-
 	enum class EBoolArgTest { A };
 
-	static_assert(std::is_convertible_v<bool, BoolArg> && std::is_convertible_v<const bool&, BoolArg>);
-	static_assert(std::is_convertible_v<Bool, BoolArg> && std::is_convertible_v<BoolArg, bool>);
+	static_assert(std::is_convertible_v<bool, oxc::BoolArg> && std::is_convertible_v<const bool&, oxc::BoolArg>);
+	static_assert(std::is_convertible_v<Bool, oxc::BoolArg> && std::is_convertible_v<oxc::BoolArg, bool>);
 
-	static_assert(!std::is_constructible_v<BoolArg, Error*>);
-	static_assert(!std::is_constructible_v<BoolArg, const Error*>);
-	static_assert(!std::is_constructible_v<BoolArg, void*>);
-	static_assert(!std::is_constructible_v<BoolArg, const char*>);
-	static_assert(!std::is_constructible_v<BoolArg, std::nullptr_t>);
-	static_assert(!std::is_constructible_v<BoolArg, int>);
-	static_assert(!std::is_constructible_v<BoolArg, U64>);
-	static_assert(!std::is_constructible_v<BoolArg, float>);
-	static_assert(!std::is_constructible_v<BoolArg, EBoolArgTest>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, Error*>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, const Error*>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, void*>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, const char*>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, std::nullptr_t>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, int>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, U64>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, float>);
+	static_assert(!std::is_constructible_v<oxc::BoolArg, EBoolArgTest>);
 
-	static_assert(BoolArg(true) && !BoolArg(false));
+	static_assert(oxc::BoolArg(true) && !oxc::BoolArg(false));
 }
 
 //Never invoked. See the file comment: this is a compile time check, not a test module.
@@ -78,9 +76,6 @@ extern "C" void Test_typesBaseHppTypeCheck(
 ) {
 
 	using namespace oxc;
-
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::Thread;
 
 	//========================= oxc::Lock and oxc::AcquiredLock =========================
 
@@ -109,21 +104,21 @@ extern "C" void Test_typesBaseHppTypeCheck(
 
 	//init replaces whatever the target held, so the same object can be handed a second thread later.
 
-	Thread thread;
-	(void) Thread::init(thread, alloc, callback, obj, e_rr);
+	oxc::Thread thread;
+	(void) oxc::Thread::init(thread, alloc, callback, obj, e_rr);
 	(void) thread.join(e_rr);
 	(void) thread.join();
 
 	//Move only as well, since the destructor of the source would otherwise wait on a thread it no longer owns.
 
-	Thread movedThread(std::move(thread));
+	oxc::Thread movedThread(std::move(thread));
 	(void) movedThread.join();
 
-	Thread target;
+	oxc::Thread target;
 	target = std::move(movedThread);
 
 	//Both statics work without an instance; sleep and getId are plain wrappers over the C entrypoints.
 
-	(void) Thread::getId();
-	(void) Thread::sleep(MS);
+	(void) oxc::Thread::getId();
+	(void) oxc::Thread::sleep(MS);
 }

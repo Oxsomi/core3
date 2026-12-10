@@ -46,7 +46,7 @@
 //The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
 // which already pulled its C-header deps into oxc::c).
 //Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
-// and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
+// and share the same C Allocator / Error types, so t->alloc is already a C Allocator* (no cast, no shim).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -57,7 +57,7 @@ using namespace oxc::c;
 OXC_BIND_LIST(ListU32)
 
 //Descending comparator for sortCustom, defined in C in test_types_container_list.c rather than here.
-//A definition in this TU would return oxc::c::ECompareResult, since the C headers are included inside that
+//A definition in this TU would return the C ECompareResult, since the C headers are included inside that
 // namespace above, and the C sort that calls it expects the plain C enum.
 //The two are the same type to the linker but not to -fsanitize=function, which reads that as a call through
 // an incorrect function type; declaring it here and defining it in C keeps both sides honest.
@@ -80,9 +80,6 @@ struct alignas(256) AlignedJob {
 extern "C" void Test_hpp(Test *t) {
 
 	using namespace oxc;
-
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::JobQueue;
 
 	const Allocator &alloc = *t->alloc;
 	Error *e_rr = &t->err;
@@ -191,7 +188,7 @@ extern "C" void Test_hpp(Test *t) {
 	//Multi threaded: N C++ callables each increment a shared atomic exactly once.
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 		Test_assert(t, "JobQueue: threadCount", queue.threadCount() == JOBQUEUE_TEST_THREADS);
 
@@ -211,7 +208,7 @@ extern "C" void Test_hpp(Test *t) {
 
 	{
 
-		JobQueue queue;
+		oxc::JobQueue queue;
 
 		Test_assert(t, "JobQueue: init for callable storage", queue.init(1, alloc));
 
@@ -233,7 +230,7 @@ extern "C" void Test_hpp(Test *t) {
 	}
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for failure", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
 		AtomicI64 ran{};
@@ -254,7 +251,7 @@ extern "C" void Test_hpp(Test *t) {
 	//Fan-out: a callable pushes more callables; wait must drain the whole tree.
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for fan-out", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
 		AtomicI64 counter{};
@@ -275,7 +272,7 @@ extern "C" void Test_hpp(Test *t) {
 	//(the suite's leak detector is the real check).
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for discard", queue.init(1, alloc));
 		for (int i = 0; i < 20; ++i)
 			(void) queue.push([](U64) { return true; });

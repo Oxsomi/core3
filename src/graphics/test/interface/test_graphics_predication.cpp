@@ -34,6 +34,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 	struct TestPredicationPushData {
@@ -45,10 +46,7 @@ namespace {
 
 extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
 	using namespace oxc::gfx;
-	using namespace oxc::gfxtest;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "GraphicsDevice/predication");
@@ -61,9 +59,9 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	if(!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Predication)) {
 
 		const U64 zero = 0;
-		c::Buffer zeroData = Buffer_createRefConst(&zero, sizeof(zero));
+		Buffer zeroData = Buffer_createRefConst(&zero, sizeof(zero));
 
-		gfx::DeviceBuffer refused;
+		oxc::gfx::DeviceBuffer refused;
 
 		Test_assert(t, "predicateUsageRefused", !dev.createBufferData(
 			EDeviceBufferUsage_Predicate, EGraphicsResourceFlag_None,
@@ -78,9 +76,9 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	// U64s, since D3D12 evaluates all 64 bits where Vulkan reads the low word.
 
 	const U64 values[2] = { 0, 1 };
-	c::Buffer valueData = Buffer_createRefConst(values, sizeof(values));
+	Buffer valueData = Buffer_createRefConst(values, sizeof(values));
 
-	gfx::DeviceBuffer predicate;
+	oxc::gfx::DeviceBuffer predicate;
 
 	if(!Test_assert(t, "createPredicate", dev.createBufferData(
 		EDeviceBufferUsage_Predicate, EGraphicsResourceFlag_None,
@@ -92,7 +90,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	// predicated one, on a list that is never submitted. The refusal hides the scope rather than
 	// poisoning the list, so the list still ends cleanly and the offender never reaches activeScopes.
 
-	gfx::RenderTexture clearTarget;
+	oxc::gfx::RenderTexture clearTarget;
 
 	if(!Test_assert(t, "createClearTarget", dev.createRenderTexture(
 		32, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Refusal clear target", clearTarget,
@@ -100,7 +98,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	)))
 		return;
 
-	gfx::CommandList negList;
+	oxc::gfx::CommandList negList;
 
 	if(!Test_assert(t, "createNegList", dev.createCommandList(KIBI, 16, 8, negList, true, e_rr)))
 		return;
@@ -110,14 +108,14 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	Test_assert(t, "negBegin", negList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = negList.scope({}, 60, {}, e_rr);
+		oxc::gfx::CommandScope scope = negList.scope({}, 60, {}, e_rr);
 		Test_assert(t, "plainScope", (Bool) scope);
 		Test_assert(t, "plainClearAllowed", scope.clearImagef(F32x4_zero(), all, clearTarget.handle(), e_rr));
 		Test_assert(t, "plainEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = negList.scope(
+		oxc::gfx::CommandScope scope = negList.scope(
 			{ .id = 61, .name = "Refused clear", .predicate = &predicate, .predicateOffset = 8 }, e_rr
 		);
 
@@ -135,12 +133,12 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 	}
 
-	const U32 entryId = gfxtest::entry(t, dev, writeFile.list, "main");
+	const U32 entryId = entry(t, dev, writeFile.list, "main");
 
 	if(entryId == U32_MAX)
 		return;
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 	DescriptorBinding pushConstants{};
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
@@ -149,7 +147,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	)))
 		return;
 
-	gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Predication layout", layout, e_rr
@@ -160,19 +158,19 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	heapInfo.maxBuffersRW = 1;
 	heapInfo.maxDescriptorTables = 1;
 
-	gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Predication heap", heap, e_rr)))
 		return;
 
-	gfx::DescriptorTable table;
+	oxc::gfx::DescriptorTable table;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
 		layout, "Predication table", table, (EDescriptorTableFlags) 0, e_rr
 	)))
 		return;
 
-	gfx::DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "createOutput", dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -184,7 +182,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	//The table holds no reference of its own, so the descriptor goes back before the buffer does.
 
 	struct TableGuard {
-		gfx::DescriptorTable &table;
+		oxc::gfx::DescriptorTable &table;
 		~TableGuard() { (void) table.unset(0, 0, 1, nullptr); }
 	} tableGuard{ table };
 
@@ -197,21 +195,21 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	pipelineLayoutInfo.bindings = layout.handle();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	gfx::PipelineLayout writeLayout;
+	oxc::gfx::PipelineLayout writeLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Predication pipeline layout", writeLayout, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipelineWrite;
+	oxc::gfx::Pipeline pipelineWrite;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		writeFile.list, "main", "Predication pipeline", pipelineWrite, {}, &writeLayout, e_rr
 	)))
 		return;
 
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
@@ -237,7 +235,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	// pattern the assertion checks, so a backend that silently never predicates cannot pass.
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{ .transitions = { outputWrite }, .id = 50, .name = "Ran", .predicate = &predicate, .predicateOffset = 8 },
 			e_rr
 		);
@@ -252,7 +250,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
 				.transitions = { outputWrite }, .deps = { { ECommandScopeDependencyType_Unconditional, 50 } },
 				.id = 51, .name = "Skipped", .predicate = &predicate
@@ -274,7 +272,7 @@ extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) 
 	if(!submitAndWait(t, dev, commandList))
 		return;
 
-	if(gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if(pullBuffer(t, dev, emptyList, output)) {
 
 		const U32 *v = (const U32*) output.data()->cpuData.ptr;
 

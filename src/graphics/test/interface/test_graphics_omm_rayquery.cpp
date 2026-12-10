@@ -42,9 +42,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 68. Opacity micromaps through an inline ray query ------------------------
 
@@ -79,7 +78,7 @@ namespace {
 
 	//Four results per instance as test_omm_rayquery.hlsl writes them, checked the same way for every variant
 
-	void checkOmmProbes(Test *t, Device &dev, const U32 *values, const C8 *variant) {
+	void checkOmmProbes(Test *t, oxc::gfx::Device &dev, const U32 *values, const C8 *variant) {
 
 		for (U32 f = 0; f < OMM_FORMATS; ++f) {
 
@@ -126,7 +125,7 @@ namespace {
 				continue;
 
 			for (U32 p = 0; p < OMM_PROBES; ++p)
-				Log::debugLn(
+				oxc::Log::debugLn(
 					*dev.alloc(),
 					"-- ommRayQuery %s %s probe %" PRIu32 ": %" PRIu32 " %" PRIu32 " %" PRIu32 " %" PRIu32,
 					variant, OMM_FORMAT_NAMES[f], p, probe[p * 4], probe[p * 4 + 1], probe[p * 4 + 2], probe[p * 4 + 3]
@@ -139,7 +138,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "BLAS/ommRayQuery");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
@@ -165,26 +164,26 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	//Rebinds dev on the backend that needs a private device for GPU based validation. Every handle below is
 	// declared after it so all of them are released before its teardown runs.
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_omm_rayquery.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_omm_rayquery.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping OMM ray query tests");
 		return;
 	}
 
-	gfx::DeviceBuffer positions, indices, inputBits, entries, output, raygenOutput;
-	gfx::OpacityMicromap micromap;
-	gfx::DeviceBuffer ommIndex[OMM_INSTANCES];
-	Blas blas[OMM_INSTANCES];
-	Tlas tlas;
-	gfx::Pipeline pipeline, raygenPipeline;
-	gfx::PipelineLayout pipelineLayout, raygenLayout;
-	gfx::CommandList commandList, buildList, emptyList, raygenList;
+	oxc::gfx::DeviceBuffer positions, indices, inputBits, entries, output, raygenOutput;
+	oxc::gfx::OpacityMicromap micromap;
+	oxc::gfx::DeviceBuffer ommIndex[OMM_INSTANCES];
+	oxc::gfx::Blas blas[OMM_INSTANCES];
+	oxc::gfx::Tlas tlas;
+	oxc::gfx::Pipeline pipeline, raygenPipeline;
+	oxc::gfx::PipelineLayout pipelineLayout, raygenLayout;
+	oxc::gfx::CommandList commandList, buildList, emptyList, raygenList;
 
 	const F32 triangle[12] = {
 		0, 0, 0, 1,
@@ -192,12 +191,12 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+	Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	//An OMM index is per triangle, which is why the geometry is indexed
 
 	const U16 triangleIndices[3] = { 0, 1, 2 };
-	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if (
 		!(
@@ -221,7 +220,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	for(U8 k = 0; k < 4; ++k)
 		opacityBits[k * 4] = 0xF & ~(1 << k);
 
-	c::Buffer bitsData = Buffer_createRefConst(opacityBits, sizeof(opacityBits));
+	Buffer bitsData = Buffer_createRefConst(opacityBits, sizeof(opacityBits));
 
 	OpacityMicromapEntry entryData[OMM_ENTRIES];
 
@@ -232,7 +231,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 			.format = EOpacityMicromapFormat_Opacity2State
 		};
 
-	c::Buffer entryRef = Buffer_createRefConst(entryData, sizeof(entryData));
+	Buffer entryRef = Buffer_createRefConst(entryData, sizeof(entryData));
 
 	if (
 		!(
@@ -286,7 +285,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 				p == 1 ? EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, format) :
 				p - 2;
 
-			c::Buffer valueData = Buffer_createRefConst(&value, stride);
+			Buffer valueData = Buffer_createRefConst(&value, stride);
 
 			if (!Test_assert(t, "ommRqIndexBuffer", dev.createBufferData(
 				EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -379,14 +378,14 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	//The micromap has to be built before any BLAS that links it, and every BLAS before the TLAS over them
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "ommRqOmmScope", (Bool) scope);
 		Test_assert(t, "ommRqOmmBuild", scope.updateOmm(micromap, e_rr));
 		Test_assert(t, "ommRqOmmScopeEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "ommRqBlasScope", (Bool) scope);
 
 		for (U32 n = 0; n < OMM_INSTANCES; ++n)
@@ -396,7 +395,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 3, {}, e_rr);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 3, {}, e_rr);
 		Test_assert(t, "ommRqTlasScope", (Bool) scope);
 		Test_assert(t, "ommRqTlasBuild", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "ommRqTlasScopeEnd", scope.end(e_rr));
@@ -407,13 +406,13 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	if (
 		!(
 		Test_assert(t, "ommRqBuildEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList) &&
+		submitAndWait(t, dev, buildList) &&
 		Test_assert(t, "ommRqTlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None)
 	))
 		return;
 
 	if (!(
-		gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
+		pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
 		Test_assert(t, "ommRqPipeline", dev.createComputePipeline(
 			file.list, "main", "OMM ray query pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
@@ -431,7 +430,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	const U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), OMM_INSTANCES, 0 };
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
 		Test_assert(t, "ommRqTraceScope", (Bool) scope);
 		Test_assert(t, "ommRqBind", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "ommRqPush", scope.setPushConstants(pushData, e_rr));
@@ -442,12 +441,12 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	if (
 		!(
 		Test_assert(t, "ommRqEnd", commandList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, commandList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, output)
+		submitAndWait(t, dev, commandList) &&
+		pullBuffer(t, dev, emptyList, output)
 	))
 		return;
 
-	const c::DeviceBuffer *outputPtr = output.data();
+	const DeviceBuffer *outputPtr = output.data();
 
 	if (!Test_assert(
 		t, "ommRqReadback", Buffer_length(outputPtr->cpuData) >= OMM_INSTANCES * 4 * sizeof(U32)
@@ -467,7 +466,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
 			"OMM ray query raygen output", OMM_INSTANCES * 4 * sizeof(U32), raygenOutput, nullptr, e_rr
 		)) &&
-		gfxtest::pushConstantLayout(t, dev, file.list, raygenId, raygenLayout) &&
+		pushConstantLayout(t, dev, file.list, raygenId, raygenLayout) &&
 		Test_assert(t, "ommRqRaygenPipeline", dev.createRaytracingPipeline(
 			file.list, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "OMM ray query raygen pipeline",
 			raygenPipeline, {}, 1, EPipelineRaytracingFlags_Default, &raygenLayout, e_rr
@@ -485,7 +484,7 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	const U32 raygenPush[4] = { raygenOutput.writeHandle(), tlas.bindlessHandle(), OMM_INSTANCES, 0 };
 
 	{
-		gfx::CommandScope scope = raygenList.scopeSpan(raygenTransitions, 2, 1, nullptr, 0, e_rr);
+		oxc::gfx::CommandScope scope = raygenList.scopeSpan(raygenTransitions, 2, 1, nullptr, 0, e_rr);
 		Test_assert(t, "ommRqRaygenScope", (Bool) scope);
 		Test_assert(t, "ommRqRaygenBind", scope.setRaytracingPipeline(raygenPipeline, e_rr));
 		Test_assert(t, "ommRqRaygenPush", scope.setPushConstants(raygenPush, e_rr));
@@ -496,12 +495,12 @@ extern "C" void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef) 
 	if (
 		!(
 		Test_assert(t, "ommRqRaygenEnd", raygenList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, raygenList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, raygenOutput)
+		submitAndWait(t, dev, raygenList) &&
+		pullBuffer(t, dev, emptyList, raygenOutput)
 	))
 		return;
 
-	const c::DeviceBuffer *raygenPtr = raygenOutput.data();
+	const DeviceBuffer *raygenPtr = raygenOutput.data();
 
 	if (!Test_assert(
 		t, "ommRqRaygenReadback", Buffer_length(raygenPtr->cpuData) >= OMM_INSTANCES * 4 * sizeof(U32)

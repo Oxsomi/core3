@@ -52,9 +52,8 @@ namespace oxc { namespace c {
 	#include "types/container/job_queue.h"
 }}
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 typedef struct TestStreamElem {
 	U32 a, b, c, d;
@@ -68,13 +67,13 @@ typedef struct TestStreamElem {
 // submit whose only job is to carry a flush.
 
 typedef struct StreamFixture {
-	Device &dev;
-	gfx::DescriptorHeap &heap;
-	gfx::DescriptorTable &table;
-	gfx::Pipeline &pipeline;
-	gfx::DeviceBuffer &output;
-	gfx::CommandList &commandList;
-	gfx::CommandList &emptyList;
+	oxc::gfx::Device &dev;
+	oxc::gfx::DescriptorHeap &heap;
+	oxc::gfx::DescriptorTable &table;
+	oxc::gfx::Pipeline &pipeline;
+	oxc::gfx::DeviceBuffer &output;
+	oxc::gfx::CommandList &commandList;
+	oxc::gfx::CommandList &emptyList;
 	const RefPtrType &streamType;
 } StreamFixture;
 
@@ -96,7 +95,7 @@ static void Test_streamedTail(
 	const U64 count = bigLen / sizeof(TestStreamElem);
 	const U64 tailAt = bigLen - 64 * sizeof(TestStreamElem);
 
-	gfx::DeviceBuffer bigBuf;
+	oxc::gfx::DeviceBuffer bigBuf;
 
 	if(!Test_assert(t, name, fx.dev.createBufferStream(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
@@ -113,7 +112,7 @@ static void Test_streamedTail(
 	if(!Test_assert(t, "setBigInput", fx.table.setByName("input", tailDesc, 0, true, e_rr)))
 		return;
 
-	gfx::CommandList bigList;
+	oxc::gfx::CommandList bigList;
 
 	if(!Test_assert(t, "bigList", fx.dev.createCommandList(2 * KIBI, 32, 16, bigList, true, e_rr)))
 		return;
@@ -121,7 +120,7 @@ static void Test_streamedTail(
 	Test_assert(t, "bigBegin", bigList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = bigList.scope({
+		oxc::gfx::CommandScope scope = bigList.scope({
 			{ .resource = bigBuf.handle(), .stage = EPipelineStage_Compute },
 			{ .resource = fx.output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 		}, 1, {}, e_rr);
@@ -136,7 +135,7 @@ static void Test_streamedTail(
 
 	Test_assert(t, "bigEnd", bigList.end(e_rr));
 
-	if(!gfxtest::submitAndWait(t, fx.dev, bigList) || !gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output))
+	if(!submitAndWait(t, fx.dev, bigList) || !pullBuffer(t, fx.dev, fx.emptyList, fx.output))
 		return;
 
 	const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
@@ -153,12 +152,12 @@ static void Test_streamedTail(
 }
 
 //A stream source the flag cannot honor, refused at create rather than accepted and quietly ignored.
-static void Test_streamRefusals(Test *t, Device &dev, StreamRef *source, U64 elemsSize) {
+static void Test_streamRefusals(Test *t, oxc::gfx::Device &dev, StreamRef *source, U64 elemsSize) {
 
 	//Refusals first, because both of them are the reason the flag exists rather than being a silent fallback.
 
 	{
-		gfx::DeviceBuffer refused;
+		oxc::gfx::DeviceBuffer refused;
 
 		Test_assert(t, "cpuBackedRefused", !dev.createBufferStream(
 			EDeviceBufferUsage_None,
@@ -181,8 +180,8 @@ static void Test_streamRefusals(Test *t, Device &dev, StreamRef *source, U64 ele
 //The whole point: the bytes reach the GPU and come back transformed.
 static void Test_streamUpload(Test *t, const StreamFixture &fx) {
 
-	if (gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+	if (submitAndWait(t, fx.dev, fx.commandList))
+		if (pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -204,7 +203,7 @@ static void Test_streamUpload(Test *t, const StreamFixture &fx) {
 
 //Only the marked range is refreshed, out of a source that was rewritten in place.
 static void Test_streamPartialUpdate(
-	Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, TestStreamElem *elems, U64 elemsSize
+	Test *t, const StreamFixture &fx, oxc::gfx::DeviceBuffer &input, TestStreamElem *elems, U64 elemsSize
 ) {
 
 	Error *e_rr = &t->err;
@@ -222,8 +221,8 @@ static void Test_streamPartialUpdate(
 	)))
 		return;
 
-	if (gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+	if (submitAndWait(t, fx.dev, fx.commandList))
+		if (pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -249,7 +248,7 @@ static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 	//memory that stays mapped, so the caller writes into it directly and markDirty only has to record the range
 	// for an incoherent fx.heap's flush. A copy would be the bytes onto themselves.
 
-	gfx::DeviceBuffer mapped;
+	oxc::gfx::DeviceBuffer mapped;
 
 	if(!Test_assert(t, "mappedCreate", fx.dev.createBuffer(
 		EDeviceBufferUsage_None,
@@ -258,7 +257,7 @@ static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 	)))
 		return;
 
-	c::DeviceBuffer *mappedPtr = mapped.data();
+	DeviceBuffer *mappedPtr = mapped.data();
 
 	if(!mappedPtr->resource.mappedMemoryExt) {
 		Test_print(t, "Device gave no mapped pointer for a host visible buffer, skipping the mapped leg");
@@ -283,7 +282,7 @@ static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 
 	Test_assert(t, "setMappedInput", fx.table.setByName("input", mappedDesc, 0, true, e_rr));
 
-	gfx::CommandList mappedList;
+	oxc::gfx::CommandList mappedList;
 
 	if(!Test_assert(t, "mappedListCreate", fx.dev.createCommandList(2 * KIBI, 32, 16, mappedList, true, e_rr)))
 		return;
@@ -291,7 +290,7 @@ static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 	Test_assert(t, "mappedBegin", mappedList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = mappedList.scope(
+		oxc::gfx::CommandScope scope = mappedList.scope(
 			{
 				{ .resource = mapped.handle(), .stage = EPipelineStage_Compute },
 				{ .resource = fx.output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
@@ -309,8 +308,8 @@ static void Test_streamMapped(Test *t, const StreamFixture &fx, U64 elemsSize) {
 
 	Test_assert(t, "mappedEnd", mappedList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, fx.dev, mappedList))
-		if (gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+	if (submitAndWait(t, fx.dev, mappedList))
+		if (pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
 
 			const TestStreamElem *values = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -340,13 +339,13 @@ static void Test_streamDedicatedStaging(Test *t, const StreamFixture &fx) {
 	{
 		GraphicsDeviceRef *dr = fx.dev.handle();
 		GraphicsDevice *dp = RefPtr_data(dr, GraphicsDevice);
-		const U64 threshold = RefPtr_data(dp->staging, c::DeviceBuffer)->resource.size / 4;
+		const U64 threshold = RefPtr_data(dp->staging, DeviceBuffer)->resource.size / 4;
 		const U64 bigLen = (threshold * 2 + sizeof(TestStreamElem) - 1) /
 			sizeof(TestStreamElem) * sizeof(TestStreamElem);
 
 		const U64 count = bigLen / sizeof(TestStreamElem);
 
-		c::Buffer backing = Buffer_createNull();
+		Buffer backing = Buffer_createNull();
 
 		if(Test_assert(t, "bigBacking", Buffer_createEmptyBytes(bigLen, fx.dev.alloc(), &backing, e_rr))) {
 
@@ -364,7 +363,7 @@ static void Test_streamDedicatedStaging(Test *t, const StreamFixture &fx) {
 
 				Test_streamedTail(t, fx, (StreamRef*) bigStream, bigLen, "Big stream", "bigTailUploaded");
 
-				RefPtr_dec((c::RefPtr**) &bigStream);
+				RefPtr_dec((RefPtr**) &bigStream);
 			}
 
 			const RefPtrType fileHandleType = FileHandle_makeType(fx.dev.alloc());
@@ -399,7 +398,7 @@ static void Test_streamDedicatedStaging(Test *t, const StreamFixture &fx) {
 
 					Test_streamedTail(t, fx, fileStream, bigLen, "Big file stream", "bigFileTailUploaded");
 
-					RefPtr_dec((c::RefPtr**) &fileStream);
+					RefPtr_dec((RefPtr**) &fileStream);
 				}
 
 				//A WRITABLE handle over the same file declares nothing: its size moves under a reader, and
@@ -416,7 +415,7 @@ static void Test_streamDedicatedStaging(Test *t, const StreamFixture &fx) {
 						RefPtr_data(rw, OxStream)->streamType & EStreamType_ConcurrentRead
 					));
 
-					RefPtr_dec((c::RefPtr**) &rw);
+					RefPtr_dec((RefPtr**) &rw);
 				}
 
 				File_remove(&bigPath, 1 * SECOND, fx.dev.alloc(), NULL);
@@ -458,7 +457,7 @@ static void Test_streamOddLength(Test *t, const StreamFixture &fx, U64 elemsSize
 			hasBindless ? EGraphicsResourceFlag_ShaderReadBindless : EGraphicsResourceFlag_ShaderRead;
 
 		MemoryStreamRef *oddStream = nullptr;
-		gfx::DeviceBuffer oddBuf;
+		oxc::gfx::DeviceBuffer oddBuf;
 
 		if(Test_assert(t, "oddStream", MemoryStream_createFromBufferRegion(
 			Buffer_createRefConst(oddSrc, oddLen), 0, oddLen,
@@ -485,8 +484,8 @@ static void Test_streamOddLength(Test *t, const StreamFixture &fx, U64 elemsSize
 				// the fx.table is still holding its descriptor.
 
 				if(Test_assert(t, "setOddInput", fx.table.setByName("input", oddDesc, 0, true, e_rr)))
-					if(gfxtest::submitAndWait(t, fx.dev, fx.commandList))
-						if(gfxtest::pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
+					if(submitAndWait(t, fx.dev, fx.commandList))
+						if(pullBuffer(t, fx.dev, fx.emptyList, fx.output)) {
 
 							const TestStreamElem *v = (const TestStreamElem*) fx.output.data()->cpuData.ptr;
 
@@ -503,7 +502,7 @@ static void Test_streamOddLength(Test *t, const StreamFixture &fx, U64 elemsSize
 						}
 			}
 
-			RefPtr_dec((c::RefPtr**) &oddStream);
+			RefPtr_dec((RefPtr**) &oddStream);
 		}
 	}
 
@@ -519,7 +518,7 @@ static void Test_streamSourceReleased(Test *t, const StreamFixture &fx, const Te
 
 	{
 		MemoryStreamRef *once = nullptr;
-		gfx::DeviceBuffer oneShot;
+		oxc::gfx::DeviceBuffer oneShot;
 
 		if(Test_assert(t, "oneShotStream", MemoryStream_createFromBufferRegion(
 			Buffer_createRefConst(elems, elemsSize), 0, elemsSize,
@@ -535,7 +534,7 @@ static void Test_streamSourceReleased(Test *t, const StreamFixture &fx, const Te
 
 				Test_assert(t, "heldBeforeUpload", oneShot.data()->cpuStream != nullptr);
 
-				if(Test_assert(t, "oneShotSubmit", gfxtest::submitAndWait(t, fx.dev, fx.emptyList))) {
+				if(Test_assert(t, "oneShotSubmit", submitAndWait(t, fx.dev, fx.emptyList))) {
 
 					Test_assert(t, "droppedAfterUpload", !oneShot.data()->cpuStream);
 
@@ -550,7 +549,7 @@ static void Test_streamSourceReleased(Test *t, const StreamFixture &fx, const Te
 				}
 			}
 
-			RefPtr_dec((c::RefPtr**) &once);
+			RefPtr_dec((RefPtr**) &once);
 		}
 	}
 }
@@ -571,12 +570,12 @@ static void Test_streamPullDone(void *resource, Bool ok, void *context) {
 //copy the size of the resource is the reason the entry point exists.
 
 static void Test_streamPullRegion(
-	Test *t, const StreamFixture &fx, gfx::DeviceBuffer &input, const TestStreamElem *elems, U64 elemsSize
+	Test *t, const StreamFixture &fx, oxc::gfx::DeviceBuffer &input, const TestStreamElem *elems, U64 elemsSize
 ) {
 
 	Error *e_rr = &t->err;
 
-	gfx::DeviceBuffer sink;
+	oxc::gfx::DeviceBuffer sink;
 
 	if(!Test_assert(t, "sinkCreate", fx.dev.createBuffer(
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite,
@@ -604,7 +603,7 @@ static void Test_streamPullRegion(
 	if(!Test_assert(t, "setSinkOutput", fx.table.setByName("output", sinkDesc, 0, true, e_rr)))
 		return;
 
-	gfx::CommandList list;
+	oxc::gfx::CommandList list;
 
 	if(!Test_assert(t, "sinkListCreate", fx.dev.createCommandList(2 * KIBI, 32, 16, list, true, e_rr)))
 		return;
@@ -612,7 +611,7 @@ static void Test_streamPullRegion(
 	Test_assert(t, "sinkBegin", list.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = list.scope(
+		oxc::gfx::CommandScope scope = list.scope(
 			{
 				{ .resource = input.handle(), .stage = EPipelineStage_Compute },
 				{ .resource = sink.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
@@ -630,7 +629,7 @@ static void Test_streamPullRegion(
 
 	Test_assert(t, "sinkEnd", list.end(e_rr));
 
-	if(!Test_assert(t, "sinkSubmit", gfxtest::submitAndWait(t, fx.dev, list)))
+	if(!Test_assert(t, "sinkSubmit", submitAndWait(t, fx.dev, list)))
 		return;
 
 	MemoryStreamRef *dst = nullptr;
@@ -647,7 +646,7 @@ static void Test_streamPullRegion(
 
 		//The copy is recorded after the next submit's lists and completes once that frame finished
 
-		Test_assert(t, "pullSubmit", gfxtest::submitAndWait(t, fx.dev, fx.emptyList));
+		Test_assert(t, "pullSubmit", submitAndWait(t, fx.dev, fx.emptyList));
 		Test_assert(t, "pullFiredOnce", res.fired == 1);
 		Test_assert(t, "pullLanded", res.ok);
 
@@ -668,7 +667,7 @@ static void Test_streamPullRegion(
 			Test_assert(t, "pullStreamContents", allMatch);
 		}
 
-		RefPtr_dec((c::RefPtr**) &dst);
+		RefPtr_dec((RefPtr**) &dst);
 	}
 
 	//The submits put the sink in flight, so it is handed back before this frame's stack goes
@@ -714,7 +713,7 @@ static void Test_streamFanOutPolicy(Test *t, const StreamFixture &fx) {
 		Test_assert(t, "declaresConcurrent", !!(sharedStr->streamType & EStreamType_ConcurrentRead));
 		Test_assert(t, "resizableDeclaresNothing", !(resizableStr->streamType & EStreamType_ConcurrentRead));
 
-		gfx::DeviceBuffer sharedBuf, resizableBuf;
+		oxc::gfx::DeviceBuffer sharedBuf, resizableBuf;
 
 		Bool madeBuffers =
 			Test_assert(t, "sharedBuffer", fx.dev.createBufferStream(
@@ -768,10 +767,10 @@ static void Test_streamFanOutPolicy(Test *t, const StreamFixture &fx) {
 	}
 
 	if(shared)
-		RefPtr_dec((c::RefPtr**) &shared);
+		RefPtr_dec((RefPtr**) &shared);
 
 	if(resizable)
-		RefPtr_dec((c::RefPtr**) &resizable);
+		RefPtr_dec((RefPtr**) &resizable);
 
 	JobQueue_free(&queue);
 }
@@ -780,7 +779,7 @@ extern "C" void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Test_setModule(t, "GraphicsDevice/bufferStream");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	TestStreamElem elems[64];
@@ -798,31 +797,31 @@ extern "C" void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef)
 		return;
 
 	Test_streamRefusals(t, dev, (StreamRef*) source, sizeof(elems));
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping the executed leg");
-		RefPtr_dec((c::RefPtr**) &source);
+		RefPtr_dec((RefPtr**) &source);
 		return;
 	}
 
-	const U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
 	if(entryId == U32_MAX) {
-		RefPtr_dec((c::RefPtr**) &source);
+		RefPtr_dec((RefPtr**) &source);
 		return;
 	}
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer input, output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer input, output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	TableGuard tableGuard{ { &table } };
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	Bool ready =
 		Test_assert(t, "detectLayout", dev.detectLayout(
@@ -853,13 +852,13 @@ extern "C" void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef)
 		));
 
 	if(!ready) {
-		RefPtr_dec((c::RefPtr**) &source);
+		RefPtr_dec((RefPtr**) &source);
 		return;
 	}
 
 	//The buffer holds its own reference now, so the caller's handle going away must not take the source with it.
 
-	RefPtr_dec((c::RefPtr**) &source);
+	RefPtr_dec((RefPtr**) &source);
 
 	const Descriptor inputDesc = Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
 	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
@@ -887,7 +886,7 @@ extern "C" void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef)
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
 				{ .resource = input.handle(), .stage = EPipelineStage_Compute },
 				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }

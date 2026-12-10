@@ -35,6 +35,7 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
@@ -66,7 +67,7 @@ namespace {
 			return;
 		}
 
-		gfxtest::OwnedSHFile shader(alloc);
+		OwnedSHFile shader(alloc);
 
 		if (!TestShaders_loadFile(t, unsafe.path, &shader.list)) {
 			Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
@@ -132,7 +133,7 @@ namespace {
 		gfx::Pipeline pipeline;
 		gfx::PipelineLayout layout;
 
-		if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
+		if(!computePipelinePush(t, dev, file, pipeline, layout))
 			return;
 
 		gfx::CommandList commandList, emptyList;
@@ -163,8 +164,8 @@ namespace {
 
 		Test_assert(t, "end", commandList.end(e_rr));
 
-		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (submitAndWait(t, dev, commandList))
+			if (pullBuffer(t, dev, emptyList, output)) {
 
 				const U32 *values = (const U32*) output.data()->cpuData.ptr;
 				Bool match = true;

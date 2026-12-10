@@ -29,9 +29,9 @@ namespace oxc { namespace c {
 	#include "types/container/buffer.h"
 }}
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- Pipeline cache --------------------------------------------------------------
 
@@ -65,7 +65,7 @@ namespace {
 		const PipelineCounters before = PipelineCounters::of(device);
 
 		{
-			gfx::Pipeline first, second;
+			oxc::gfx::Pipeline first, second;
 
 			if(!Test_assert(t, "firstCreate", create(first)))
 				return;
@@ -101,11 +101,11 @@ namespace {
 
 	bool TestPipelineCache_layout(
 		Test *t, Device &dev, const SHFile &file, const U32 *entries, U64 entryCount,
-		gfx::DescriptorLayout &layout, gfx::PipelineLayout &pipelineLayout
+		oxc::gfx::DescriptorLayout &layout, oxc::gfx::PipelineLayout &pipelineLayout
 	) {
 
 		Error *e_rr = &t->err;
-		gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+		OwnedLayoutInfo layoutInfo(dev.alloc());
 
 		if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
 			file, entries, entryCount, layoutInfo.list, EDescriptorLayoutFlags_None,
@@ -191,8 +191,6 @@ namespace {
 
 extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc::gfxtest;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "PipelineCache");
@@ -221,8 +219,8 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 
 		OwnedLayoutInfo layoutInfo(dev.alloc());
 		DescriptorBinding pushConstants{};
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		oxc::gfx::DescriptorLayout layout;
+		oxc::gfx::PipelineLayout pipelineLayout;
 
 		const bool ready =
 			entryId != U32_MAX &&
@@ -241,7 +239,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 		if(ready && Test_assert(t, "computePipelineLayoutCreate", dev.createPipelineLayout(
 			pipelineLayoutInfo, "Pipeline cache compute pipeline layout", pipelineLayout, e_rr
 		)))
-			TestPipelineCache_twice(t, device, "PipelineCache/compute", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/compute", [&](oxc::gfx::Pipeline &result) {
 				return dev.createComputePipeline(
 					computeFile.list, "main", "Pipeline cache compute", result, {}, &pipelineLayout, e_rr
 				);
@@ -258,8 +256,8 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 		const SHFile files[2] = { vertexFile.list, pixelFile.list };
 		const U32 pixelId = entry(t, dev, files[1], "main");
 
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		oxc::gfx::DescriptorLayout layout;
+		oxc::gfx::PipelineLayout pipelineLayout;
 
 		const PipelineGraphicsInfo info = {
 			.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
@@ -267,7 +265,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 		};
 
 		if(pixelId != U32_MAX && TestPipelineCache_layout(t, dev, files[1], &pixelId, 1, layout, pipelineLayout))
-			TestPipelineCache_twice(t, device, "PipelineCache/graphics", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/graphics", [&](oxc::gfx::Pipeline &result) {
 				return dev.createGraphicsPipeline(
 					info, files, 2, { { "main", 0 }, { "main", 1 } }, "Pipeline cache graphics", result,
 					{}, &pipelineLayout, e_rr
@@ -299,14 +297,14 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 			entry(t, dev, raysFile.list, "mainClosestHit")
 		};
 
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		oxc::gfx::DescriptorLayout layout;
+		oxc::gfx::PipelineLayout pipelineLayout;
 
 		if (
 			entryIds[0] != U32_MAX && entryIds[1] != U32_MAX && entryIds[2] != U32_MAX &&
 			TestPipelineCache_layout(t, dev, raysFile.list, entryIds, 3, layout, pipelineLayout)
 		)
-			TestPipelineCache_twice(t, device, "PipelineCache/raytracing", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/raytracing", [&](oxc::gfx::Pipeline &result) {
 				return dev.createRaytracingPipeline(
 					raysFile.list, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "Pipeline cache rays", result,
 					{}, 1, EPipelineRaytracingFlags_Default, &pipelineLayout, e_rr
@@ -318,7 +316,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 
 	Test_setModule(t, "PipelineCache/blob");
 
-	c::Buffer blob = Buffer_createNull();
+	Buffer blob = Buffer_createNull();
 
 	if(Test_assert(t, "getCache", GraphicsDeviceRef_getPipelineCache(deviceRef, alloc, &blob, e_rr))) {
 
@@ -353,7 +351,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 	RefPtrType ownType{};
 	GraphicsInstanceRef *ownInstance = nullptr;
 	GraphicsDeviceRef *ownDeviceRef = nullptr;
-	c::Buffer synthetic = Buffer_createNull();
+	Buffer synthetic = Buffer_createNull();
 
 	if(Test_assert(t, "getCacheForOwn", GraphicsDeviceRef_getPipelineCache(deviceRef, alloc, &blob, e_rr))) {
 
@@ -370,7 +368,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 			GraphicsDevice *own = RefPtr_data(ownDeviceRef, GraphicsDevice);
 			const U64 ownSizes = own->pipelineSizes.length / 2;
 
-			Log::debugLn(
+			oxc::Log::debugLn(
 				*alloc, "-- internalPipelines: the blob has %" PRIu32 " sizes, the fresh device %" PRIu64, sizeCount, ownSizes
 			);
 
@@ -422,7 +420,7 @@ extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef
 				) {
 
 					U8 *out = synthetic.ptrNonConst;
-					const c::Buffer driverData = Buffer_createRefConst(blob.ptr + head, driverBytes);
+					const Buffer driverData = Buffer_createRefConst(blob.ptr + head, driverBytes);
 
 					Buffer_memcpy(Buffer_createRef(out, head), Buffer_createRefConst(blob.ptr, head));
 					Buffer_memcpy(

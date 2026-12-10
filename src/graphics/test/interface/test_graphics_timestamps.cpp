@@ -32,6 +32,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 32. GPU timestamps ----------------------------------------------------------
 
@@ -39,8 +40,6 @@ extern "C" void Test_graphicsTimestamps(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
-	using namespace oxc::gfxtest;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "GraphicsDevice/timestamps");

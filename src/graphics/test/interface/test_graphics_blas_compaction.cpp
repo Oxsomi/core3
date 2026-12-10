@@ -42,9 +42,9 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 65. BLAS compaction: every way of getting it wrong is made loud -------
 
@@ -102,7 +102,7 @@ namespace {
 	//two, which is exactly the state the timing refusal is about.
 
 	[[nodiscard]] Bool recordBuild(
-		Test *t, Device &dev, gfx::CommandList &list, Blas &blas, const C8 *name
+		Test *t, Device &dev, oxc::gfx::CommandList &list, Blas &blas, const C8 *name
 	) noexcept {
 
 		if (!Test_assert(t, name, dev.createCommandList(KIBI, 32, 32, list, true, &t->err)))
@@ -112,7 +112,7 @@ namespace {
 			return false;
 
 		{
-			gfx::CommandScope scope = list.scope({}, 0, {}, &t->err);
+			oxc::gfx::CommandScope scope = list.scope({}, 0, {}, &t->err);
 
 			if (!Test_assert(t, name, (Bool) scope))
 				return false;
@@ -131,7 +131,7 @@ namespace {
 		Test *t, Device &dev, Blas &blas, const C8 *name
 	) noexcept {
 
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		if (
 			!Test_assert(t, name, dev.createCommandList(KIBI, 32, 32, list, true, &t->err)) ||
@@ -140,7 +140,7 @@ namespace {
 			return false;
 
 		{
-			gfx::CommandScope scope = list.scope({}, 0, {}, &t->err);
+			oxc::gfx::CommandScope scope = list.scope({}, 0, {}, &t->err);
 
 			if (
 				!Test_assert(t, name, (Bool) scope) ||
@@ -149,7 +149,7 @@ namespace {
 				return false;
 		}
 
-		return Test_assert(t, name, list.end(&t->err)) && gfxtest::submitAndWait(t, dev, list);
+		return Test_assert(t, name, list.end(&t->err)) && submitAndWait(t, dev, list);
 	}
 
 	//Only ATTEMPTS the record, on a list of its own because a rejected record invalidates the recording it
@@ -157,12 +157,12 @@ namespace {
 
 	[[nodiscard]] Bool tryRecordCompact(Device &dev, Blas &blas) noexcept {
 
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		if (!dev.createCommandList(KIBI, 32, 32, list, true, nullptr) || !list.begin(true, nullptr))
 			return false;
 
-		gfx::CommandScope scope = list.scope({}, 0, {}, nullptr);
+		oxc::gfx::CommandScope scope = list.scope({}, 0, {}, nullptr);
 		return scope && scope.compactBlas(blas, nullptr);
 	}
 
@@ -188,14 +188,14 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 	//Rebinds dev on the backend that needs a private device for GPU based validation. Every handle below is
 	// declared after it so all of them are released before its teardown runs.
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
 	const Allocator *alloc = dev.alloc();
 
-	OwnedList<c::Buffer> soup(alloc);
+	OwnedList<Buffer> soup(alloc);
 
 	if (!Test_assert(t, "allocSoup", Buffer_createUninitializedBytes(
 		(U64) VERTEX_COUNT * 4 * sizeof(F32), alloc, &soup.list, e_rr
@@ -204,7 +204,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	fillSoup((F32*) soup.list.ptrNonConst, TRIANGLE_COUNT);
 
-	gfx::DeviceBuffer positions;
+	oxc::gfx::DeviceBuffer positions;
 
 	if (!Test_assert(t, "createPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -223,12 +223,12 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	{
 		Blas blas;
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		if (
 			Test_assert(t, "createBlas", dev.createBlas(compactable, "Compaction BLAS", blas, e_rr)) &&
 			recordBuild(t, dev, list, blas, "recordBuild") &&
-			gfxtest::submitAndWait(t, dev, list)
+			submitAndWait(t, dev, list)
 		) {
 
 			const U64 before = asSize(blas);
@@ -284,21 +284,21 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 				ERTASBuildFlags_DefaultTLAS, &instance, 1, "Compaction TLAS", tlas, true, e_rr
 			))) {
 
-				gfx::CommandList tlasList;
+				oxc::gfx::CommandList tlasList;
 
 				if (
 					Test_assert(t, "createTlasList", dev.createCommandList(KIBI, 32, 32, tlasList, true, e_rr)) &&
 					Test_assert(t, "beginTlasList", tlasList.begin(true, e_rr))
 				) {
 					{
-						gfx::CommandScope scope = tlasList.scope({}, 0, {}, e_rr);
+						oxc::gfx::CommandScope scope = tlasList.scope({}, 0, {}, e_rr);
 
 						if (Test_assert(t, "scopeTlas", (Bool) scope))
 							Test_assert(t, "updateTlas", scope.updateTlas(tlas, e_rr));
 					}
 
 					if (Test_assert(t, "endTlasList", tlasList.end(e_rr)))
-						Test_assert(t, "buildTlasOnCompacted", gfxtest::submitAndWait(t, dev, tlasList));
+						Test_assert(t, "buildTlasOnCompacted", submitAndWait(t, dev, tlasList));
 				}
 			}
 		}
@@ -312,12 +312,12 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	{
 		Blas blas;
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		if (
 			Test_assert(t, "createBlasPublish", dev.createBlas(compactable, "Publish BLAS", blas, e_rr)) &&
 			recordBuild(t, dev, list, blas, "recordBuildPublish") &&
-			gfxtest::submitAndWait(t, dev, list)
+			submitAndWait(t, dev, list)
 		) {
 
 			const TLASInstance instance = {
@@ -335,7 +335,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			// re-resolve (its flush early outs forever), which is why compactBLASExt refuses that shape
 			// outright rather than stranding it.
 
-			gfx::CommandList adoptList;
+			oxc::gfx::CommandList adoptList;
 
 			if (
 				Test_assert(t, "createTlasBeforeCompact", dev.createTlas(
@@ -350,7 +350,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 				Test_assert(t, "createAdoptList", dev.createCommandList(KIBI, 32, 32, adoptList, true, e_rr)) &&
 				Test_assert(t, "beginAdoptList", adoptList.begin(true, e_rr)) &&
 				Test_assert(t, "endAdoptList", adoptList.end(e_rr)) &&
-				gfxtest::submitAndWait(t, dev, adoptList)
+				submitAndWait(t, dev, adoptList)
 			) {
 
 				//Compaction stays legal once a TLAS has adopted the structure: the TLAS re-resolves rather
@@ -383,7 +383,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 						// is the expected result.
 
 						{
-							gfx::CommandList idle;
+							oxc::gfx::CommandList idle;
 
 							if (
 								Test_assert(t, "createIdleList", dev.createCommandList(KIBI, 32, 32, idle, true, e_rr)) &&
@@ -399,7 +399,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 						// compaction and still satisfy the gate.
 
 						{
-							gfx::CommandList discarded;
+							oxc::gfx::CommandList discarded;
 
 							if (
 								Test_assert(t, "createDiscarded", dev.createCommandList(
@@ -408,7 +408,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 								Test_assert(t, "beginDiscarded", discarded.begin(true, e_rr))
 							) {
 								{
-									gfx::CommandScope scope = discarded.scope({}, 0, {}, e_rr);
+									oxc::gfx::CommandScope scope = discarded.scope({}, 0, {}, e_rr);
 
 									if (Test_assert(t, "scopeDiscarded", (Bool) scope))
 										Test_assert(t, "updateTlasDiscarded", scope.updateTlas(tlas, e_rr));
@@ -420,7 +420,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 							//Recorded, never submitted: the TLAS is still owed an update, so an unrelated submit
 							// is still refused.
 
-							gfx::CommandList unrelated;
+							oxc::gfx::CommandList unrelated;
 
 							if (
 								Test_assert(t, "createUnrelated", dev.createCommandList(
@@ -434,13 +434,13 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 							//And submitting the list that DOES update it is accepted, then clears the mark.
 
 							if (discarded.valid())
-								Test_assert(t, "submitOfUpdatingListAccepted", gfxtest::submitAndWait(t, dev, discarded));
+								Test_assert(t, "submitOfUpdatingListAccepted", submitAndWait(t, dev, discarded));
 						}
 
 						//And the rebuild both clears that and re-points the TLAS at the structure compaction moved,
 						// so submitting works again.
 
-						gfx::CommandList rebuild;
+						oxc::gfx::CommandList rebuild;
 
 						if (
 							Test_assert(t, "createRebuildList", dev.createCommandList(
@@ -449,14 +449,14 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 							Test_assert(t, "beginRebuild", rebuild.begin(true, e_rr))
 						) {
 							{
-								gfx::CommandScope scope = rebuild.scope({}, 0, {}, e_rr);
+								oxc::gfx::CommandScope scope = rebuild.scope({}, 0, {}, e_rr);
 
 								if (Test_assert(t, "scopeRebuild", (Bool) scope))
 									Test_assert(t, "updateTlasAfterCompact", scope.updateTlas(tlas, e_rr));
 							}
 
 							if (Test_assert(t, "endRebuild", rebuild.end(e_rr)))
-								Test_assert(t, "rebuildTlasOnCompacted", gfxtest::submitAndWait(t, dev, rebuild));
+								Test_assert(t, "rebuildTlasOnCompacted", submitAndWait(t, dev, rebuild));
 						}
 					}
 				}
@@ -471,7 +471,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	{
 		Blas blas;
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		if (
 			Test_assert(t, "createBlasTiming", dev.createBlas(compactable, "Timing BLAS", blas, e_rr)) &&
@@ -501,7 +501,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	{
 		Blas blas;
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		const BLASGeometry plainGeometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positions.region());
 
@@ -510,7 +510,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 		if (
 			Test_assert(t, "createBlasPlain", dev.createBlas(plain, "Plain BLAS", blas, e_rr)) &&
 			recordBuild(t, dev, list, blas, "recordBuildPlain") &&
-			gfxtest::submitAndWait(t, dev, list)
+			submitAndWait(t, dev, list)
 		) {
 			Test_assert(t, "noopWithoutAllowCompaction", compactAndRun(t, dev, blas, "noopPlain"));
 			Test_assert(t, "noopLeftItUncompacted", !blas.data()->base.isCompacted);
@@ -526,7 +526,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 	{
 		Blas blasA, blasB;
 		Tlas tlasA, tlasB;
-		gfx::CommandList listA, listB;
+		oxc::gfx::CommandList listA, listB;
 
 		const auto instanceOf = [](Blas &b) {
 			return TLASInstance {
@@ -543,15 +543,15 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			Test_assert(t, "createBlasA", dev.createBlas(compactable, "Disjoint A", blasA, e_rr)) &&
 			Test_assert(t, "createBlasB", dev.createBlas(compactable, "Disjoint B", blasB, e_rr)) &&
 			recordBuild(t, dev, listA, blasA, "recordBuildA") &&
-			gfxtest::submitAndWait(t, dev, listA) &&
+			submitAndWait(t, dev, listA) &&
 			recordBuild(t, dev, listB, blasB, "recordBuildB") &&
-			gfxtest::submitAndWait(t, dev, listB)
+			submitAndWait(t, dev, listB)
 		) {
 
 			const TLASInstance instA = instanceOf(blasA);
 			const TLASInstance instB = instanceOf(blasB);
 
-			gfx::CommandList adoptList;
+			oxc::gfx::CommandList adoptList;
 			U64 beforeB = 0;
 
 			if (
@@ -569,7 +569,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 				Test_assert(t, "createAdoptListB", dev.createCommandList(KIBI, 32, 32, adoptList, true, e_rr)) &&
 				Test_assert(t, "beginAdoptListB", adoptList.begin(true, e_rr)) &&
 				Test_assert(t, "endAdoptListB", adoptList.end(e_rr)) &&
-				gfxtest::submitAndWait(t, dev, adoptList) &&
+				submitAndWait(t, dev, adoptList) &&
 				((beforeB = asSize(blasB)), compactAndRun(t, dev, blasB, "compactB"))
 			) {
 
@@ -588,21 +588,21 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 				//And the TLAS that was not marked does not need rebuilding to keep submitting.
 
-				gfx::CommandList rebuildB;
+				oxc::gfx::CommandList rebuildB;
 
 				if (
 					Test_assert(t, "createRebuildB", dev.createCommandList(KIBI, 32, 32, rebuildB, true, e_rr)) &&
 					Test_assert(t, "beginRebuildB", rebuildB.begin(true, e_rr))
 				) {
 					{
-						gfx::CommandScope scope = rebuildB.scope({}, 0, {}, e_rr);
+						oxc::gfx::CommandScope scope = rebuildB.scope({}, 0, {}, e_rr);
 
 						if (Test_assert(t, "scopeRebuildB", (Bool) scope))
 							Test_assert(t, "updateTlasB", scope.updateTlas(tlasB, e_rr));
 					}
 
 					if (Test_assert(t, "endRebuildB", rebuildB.end(e_rr)))
-						Test_assert(t, "submitAfterRebuildB", gfxtest::submitAndWait(t, dev, rebuildB));
+						Test_assert(t, "submitAfterRebuildB", submitAndWait(t, dev, rebuildB));
 				}
 			}
 		}
@@ -616,7 +616,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 	{
 		Blas blases[CHUNK_CROSSING_COUNT];
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		//One triangle each: this case is about slot bookkeeping, not about geometry.
 
@@ -626,8 +626,8 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			0, 1, 0, 1
 		};
 
-		c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
-		gfx::DeviceBuffer tri;
+		Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+		oxc::gfx::DeviceBuffer tri;
 
 		Bool ok = Test_assert(t, "createTriPositions", dev.createBufferData(
 			EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -645,7 +645,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 		if (ok) {
 
-			gfx::CommandScope scope = list.scope({}, 0, {}, e_rr);
+			oxc::gfx::CommandScope scope = list.scope({}, 0, {}, e_rr);
 
 			ok = Test_assert(t, "scopeChunk", (Bool) scope);
 
@@ -657,12 +657,12 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			Test_assert(t, "buildAllChunkBlases", ok);
 		}
 
-		if (ok && Test_assert(t, "endChunkList", list.end(e_rr)) && gfxtest::submitAndWait(t, dev, list)) {
+		if (ok && Test_assert(t, "endChunkList", list.end(e_rr)) && submitAndWait(t, dev, list)) {
 
 			//Every compaction records into ONE list and runs in ONE submit, which is the whole point of the
 			// copy being a recorded op: no part of this stalls the device.
 
-			gfx::CommandList compactList;
+			oxc::gfx::CommandList compactList;
 
 			Bool recorded =
 				Test_assert(t, "createCompactList", dev.createCommandList(MIBI, 1024, 1024, compactList, true, e_rr)) &&
@@ -670,7 +670,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 			if (recorded) {
 
-				gfx::CommandScope scope = compactList.scope({}, 0, {}, e_rr);
+				oxc::gfx::CommandScope scope = compactList.scope({}, 0, {}, e_rr);
 
 				recorded = Test_assert(t, "scopeCompact", (Bool) scope);
 
@@ -682,7 +682,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 			if (
 				recorded && Test_assert(t, "endCompactList", compactList.end(e_rr)) &&
-				gfxtest::submitAndWait(t, dev, compactList)
+				submitAndWait(t, dev, compactList)
 			) {
 
 				//The flag, not a count of successful calls: a compaction that silently did nothing would
@@ -709,7 +709,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 		constexpr U32 SPLIT_COUNT = 3;
 
 		Blas blases[SPLIT_COUNT];
-		gfx::CommandList list;
+		oxc::gfx::CommandList list;
 
 		GraphicsDevice *device = deviceOf(dev.handle());
 
@@ -724,7 +724,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 		if (ok) {
 
-			gfx::CommandScope scope = list.scope({}, 0, {}, e_rr);
+			oxc::gfx::CommandScope scope = list.scope({}, 0, {}, e_rr);
 
 			ok = Test_assert(t, "scopeSplit", (Bool) scope);
 
@@ -744,7 +744,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			const U64 threshold = device->flushThresholdPrimitives;
 			device->flushThresholdPrimitives = 1;
 
-			ok = gfxtest::submitAndWait(t, dev, list);
+			ok = submitAndWait(t, dev, list);
 
 			device->flushThresholdPrimitives = threshold;
 
@@ -762,7 +762,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 			for (U32 i = 0; i < SPLIT_COUNT; ++i)
 				before[i] = asSize(blases[i]);
 
-			gfx::CommandList compactList;
+			oxc::gfx::CommandList compactList;
 
 			Bool recorded =
 				Test_assert(t, "createSplitCompact", dev.createCommandList(KIBI, 32, 32, compactList, true, e_rr)) &&
@@ -770,7 +770,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 			if (recorded) {
 
-				gfx::CommandScope scope = compactList.scope({}, 0, {}, e_rr);
+				oxc::gfx::CommandScope scope = compactList.scope({}, 0, {}, e_rr);
 
 				recorded = Test_assert(t, "scopeSplitCompact", (Bool) scope);
 
@@ -780,7 +780,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 
 			if (
 				recorded && Test_assert(t, "endSplitCompact", compactList.end(e_rr)) &&
-				gfxtest::submitAndWait(t, dev, compactList)
+				submitAndWait(t, dev, compactList)
 			) {
 
 				for (U32 i = 0; i < SPLIT_COUNT; ++i) {
@@ -801,7 +801,7 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 					};
 
 				Tlas tlas;
-				gfx::CommandList tlasList;
+				oxc::gfx::CommandList tlasList;
 
 				if (
 					Test_assert(t, "createSplitTlas", dev.createTlas(
@@ -811,14 +811,14 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 					Test_assert(t, "beginSplitTlasList", tlasList.begin(true, e_rr))
 				) {
 					{
-						gfx::CommandScope scope = tlasList.scope({}, 0, {}, e_rr);
+						oxc::gfx::CommandScope scope = tlasList.scope({}, 0, {}, e_rr);
 
 						if (Test_assert(t, "scopeSplitTlas", (Bool) scope))
 							Test_assert(t, "updateSplitTlas", scope.updateTlas(tlas, e_rr));
 					}
 
 					if (Test_assert(t, "endSplitTlasList", tlasList.end(e_rr)))
-						Test_assert(t, "buildSplitTlas", gfxtest::submitAndWait(t, dev, tlasList));
+						Test_assert(t, "buildSplitTlas", submitAndWait(t, dev, tlasList));
 				}
 			}
 		}

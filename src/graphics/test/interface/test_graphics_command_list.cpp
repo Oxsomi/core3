@@ -38,8 +38,6 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
-using namespace oxc;
-using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -48,15 +46,15 @@ namespace {
 	//every negative case below gets a list of its own instead of sharing one.
 	//An empty CommandList comes back when either step failed, which the caller tests to skip that case.
 
-	gfx::CommandList beginList(Test *t, Device &dev, const C8 *label) {
+	oxc::gfx::CommandList beginList(Test *t, oxc::gfx::Device &dev, const C8 *label) {
 
-		gfx::CommandList commandList;
+		oxc::gfx::CommandList commandList;
 
 		if(!Test_assert(t, label, dev.createCommandList(4 * KIBI, 64, 16, commandList, true, &t->err)))
-			return gfx::CommandList();
+			return oxc::gfx::CommandList();
 
 		if(!Test_assert(t, label, commandList.begin(true, &t->err)))
-			return gfx::CommandList();
+			return oxc::gfx::CommandList();
 
 		return commandList;
 	}
@@ -74,7 +72,7 @@ extern "C" void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//A null device and a null out parameter have no wrapper spelling, which is the point: they are what the C
 	// factory has to refuse before it allocates anything.
@@ -91,14 +89,14 @@ extern "C" void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_assert(t, "rejectedNothing", !raw);
 
-	gfx::CommandList commandList;
+	oxc::gfx::CommandList commandList;
 
 	if(!Test_assert(t, "create", dev.createCommandList(2 * KIBI, 128, 64, commandList, true, e_rr)))
 		return;
 
 	Test_assert(t, "typeId", commandList.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_CommandList);
 
-	const c::CommandList *listPtr = commandList.data();
+	const CommandList *listPtr = commandList.data();
 
 	Test_assert(t, "device", listPtr->device == deviceRef);
 	Test_assert(t, "size", Buffer_length(listPtr->data) == 2 * KIBI);
@@ -127,13 +125,13 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 	Test_setModule(t, "CommandList/record");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	const ImageRange all{ U32_MAX, U32_MAX };
 
 	//Device::createRenderTexture pins the shape the C call spelled out: 2D, depth 1 rather than 0, no MSAA.
 
-	gfx::RenderTexture target;
+	oxc::gfx::RenderTexture target;
 
 	if(!Test_assert(t, "createTarget", dev.createRenderTexture(
 		16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Scope test target", target, EMSAASamples_Off,
@@ -143,11 +141,11 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 	//Nothing may be recorded before begin, since the list isn't locked by this thread yet
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createUnopened")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createUnopened")) {
 
 		(void) commandList.end();        //Closed again, so the recording calls below have no lock
 
-		gfx::CommandScope scope = commandList.scope({}, 0);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 0);
 		Test_assert(t, "scopeBeforeBegin", !scope);
 
 		//Recording only exists on CommandScope, and there is no scope here, so the clear goes at the list raw.
@@ -160,17 +158,17 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 	//An empty scope modifies nothing so it's rewound, a scope that clears an image is committed under its id,
 	// and end() collects everything the recording touched so the list keeps it alive
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createHappy")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createHappy")) {
 
-		const c::CommandList *ptr = commandList.data();
+		const CommandList *ptr = commandList.data();
 
-		gfx::CommandScope empty = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope empty = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "startEmpty", (Bool) empty);
 		Test_assert(t, "endEmpty", empty.end(e_rr));
 		Test_assert(t, "emptyHidden", !ptr->activeScopes.list.length);
 		Test_assert(t, "emptyRewound", !ptr->commandOps.length);
 
-		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "startClear", (Bool) scope);
 		Test_assert(t, "clear", scope.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 
@@ -202,7 +200,7 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 	//A command outside a scope has nothing to be ordered against
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createOutside")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createOutside")) {
 
 		Test_assert(t, "clearOutsideScope",
 			!CommandListRef_clearImagef(commandList.handle(), F32x4_zero(), all, target.handle(), nullptr)
@@ -212,7 +210,7 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 	//Closing a scope that was never opened invalidates the list rather than being ignored.
 	//There is no CommandScope to end, which is exactly what's under test, so endScope goes in raw.
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createUnmatched")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createUnmatched")) {
 		Test_assert(t, "endScopeWithoutScope", !CommandListRef_endScope(commandList.handle(), nullptr));
 		Test_assert(t, "invalidAfterUnmatched", commandList.data()->state == ECommandListState_Invalid);
 	}
@@ -221,12 +219,12 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 	//outer stays open, like the C module which dropped the list with the scope open; the only difference is the
 	// one endScope ~CommandScope runs afterwards, which the invalidated recording rewinds after the last assert.
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createNested")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createNested")) {
 
-		gfx::CommandScope outer = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope outer = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "startOuter", (Bool) outer);
 
-		gfx::CommandScope nested = commandList.scope({}, 2);
+		oxc::gfx::CommandScope nested = commandList.scope({}, 2);
 		Test_assert(t, "nestedScope", !nested);
 
 		Test_assert(t, "invalidAfterNested", commandList.data()->tempStateFlags == ECommandStateFlags_InvalidState);
@@ -236,14 +234,14 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 	//An id may only be used once, and reuse has to be caught while recording rather than at submit
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createDuplicate")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createDuplicate")) {
 
-		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "startFirst", (Bool) scope);
 		Test_assert(t, "clearFirst", scope.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endFirst", scope.end(e_rr));
 
-		gfx::CommandScope duplicate = commandList.scope({}, 2);
+		oxc::gfx::CommandScope duplicate = commandList.scope({}, 2);
 		Test_assert(t, "duplicateId", !duplicate);
 
 		//A refused scope leaves nothing behind in either half.
@@ -256,9 +254,9 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 	//Dependencies are resolved against the scopes that survived, which is what makes a hidden one interesting
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createDeps")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createDeps")) {
 
-		const c::CommandList *ptr = commandList.data();
+		const CommandList *ptr = commandList.data();
 
 		const CommandScopeDependency onLive{ ECommandScopeDependencyType_Conditional, 10 };
 		const CommandScopeDependency onHidden{ ECommandScopeDependencyType_Conditional, 11 };
@@ -266,26 +264,26 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 		//10 survives because it clears, 11 is dropped because it does nothing
 
-		gfx::CommandScope live = commandList.scope({}, 10, {}, e_rr);
+		oxc::gfx::CommandScope live = commandList.scope({}, 10, {}, e_rr);
 		Test_assert(t, "startLive", (Bool) live);
 		Test_assert(t, "clearLive", live.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endLive", live.end(e_rr));
 
-		gfx::CommandScope dropped = commandList.scope({}, 11, {}, e_rr);
+		oxc::gfx::CommandScope dropped = commandList.scope({}, 11, {}, e_rr);
 		Test_assert(t, "startDropped", (Bool) dropped);
 		Test_assert(t, "endDropped", dropped.end(e_rr));
 		Test_assert(t, "onlyLiveKept", ptr->activeScopes.list.length == 1);
 
 		//Unconditional is a hint, so a dropped scope is simply nothing to wait on
 
-		gfx::CommandScope loose = commandList.scope({}, 12, { onHiddenLoose }, e_rr);
+		oxc::gfx::CommandScope loose = commandList.scope({}, 12, { onHiddenLoose }, e_rr);
 		Test_assert(t, "dependsLoose", (Bool) loose);
 		Test_assert(t, "clearLoose", loose.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endLoose", loose.end(e_rr));
 
 		//Conditional is a promise about ordering, so a scope that survived is a valid thing to depend on
 
-		gfx::CommandScope dep = commandList.scope({}, 13, { onLive }, e_rr);
+		oxc::gfx::CommandScope dep = commandList.scope({}, 13, { onLive }, e_rr);
 		Test_assert(t, "dependsLive", (Bool) dep);
 		Test_assert(t, "clearDep", dep.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endDep", dep.end(e_rr));
@@ -293,7 +291,7 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 		//...and one that got dropped is not, since there's nothing left to order against
 
-		gfx::CommandScope broken = commandList.scope({}, 14, { onHidden });
+		oxc::gfx::CommandScope broken = commandList.scope({}, 14, { onHidden });
 		Test_assert(t, "dependsDropped", !broken);
 		Test_assert(t, "invalidAfterDep", ptr->tempStateFlags == ECommandStateFlags_InvalidState);
 	}
@@ -308,19 +306,16 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	//The wrapper shares its name with the C type; this picks the wrapper
-	using oxc::RefPtr;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "CommandList/commands");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	const ImageRange all{ U32_MAX, U32_MAX };
 
-	gfx::RenderTexture target;
-	gfx::DeviceBuffer buffer;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::DeviceBuffer buffer;
 
 	if(!Test_assert(t, "createTarget", dev.createRenderTexture(
 		16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Validation target", target, EMSAASamples_Off,
@@ -335,14 +330,14 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 	//Anything that draws or sets viewport state needs a render pass, and dispatch needs a bound pipeline.
 	//None of those can be satisfied here, so this is the shape of the refusal that matters.
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createNoRender")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createNoRender")) {
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 
-		Test_assert(t, "viewportNeedsRender", !scope.setViewport(xy(0, 0), xy(8, 8)));
-		Test_assert(t, "scissorNeedsRender", !scope.setScissor(xy(0, 0), xy(8, 8)));
-		Test_assert(t, "viewportAndScissorNeedsRender", !scope.setViewportAndScissor(xy(0, 0), xy(8, 8)));
+		Test_assert(t, "viewportNeedsRender", !scope.setViewport(oxc::gfx::xy(0, 0), oxc::gfx::xy(8, 8)));
+		Test_assert(t, "scissorNeedsRender", !scope.setScissor(oxc::gfx::xy(0, 0), oxc::gfx::xy(8, 8)));
+		Test_assert(t, "viewportAndScissorNeedsRender", !scope.setViewportAndScissor(oxc::gfx::xy(0, 0), oxc::gfx::xy(8, 8)));
 
 		//Draws live on CommandRender, so a draw without a render pass can only be spelled raw; that type split
 		// is the wrapper's compile time version of this very refusal.
@@ -369,12 +364,12 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 
 	//Clear rejects an empty batch, a resource that isn't a texture at all, and a range past what exists
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createClear")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createClear")) {
 
 		const ImageRange badLevel{ 1, U32_MAX };
 		const ImageRange badLayer{ U32_MAX, 1 };
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope2", (Bool) scope);
 		Test_assert(t, "clearEmptyBatch", !scope.clearImages({}));
 		Test_assert(t, "clearNullImage", !scope.clearImagef(F32x4_zero(), all, nullptr));
@@ -390,11 +385,11 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 	//Debug regions nest and have to be balanced within the scope that opened them.
 	//The explicit start/end pair rather than regionDebug(), since the depth between them is the assertion.
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createDebug")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createDebug")) {
 
-		const c::CommandList *ptr = commandList.data();
+		const CommandList *ptr = commandList.data();
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope3", (Bool) scope);
 		Test_assert(t, "endRegionWithoutStart", !scope.endRegionDebug());
 
@@ -421,9 +416,9 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 	//A scope that modifies something and leaves a region open can't close, since the region would outlive it.
 	//Without the clear the scope would be hidden before the region is ever checked, so the modify op is load bearing.
 
-	if(gfx::CommandList commandList = beginList(t, dev, "createUnbalanced")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "createUnbalanced")) {
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope4", (Bool) scope);
 		Test_assert(t, "clear4", scope.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "openRegion", scope.startRegionDebug(F32x4_zero(), "Region", e_rr));
@@ -440,12 +435,12 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 		deviceRef, 64, 8, 4, false, &raw, e_rr
 	))) {
 
-		gfx::CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };
-		const c::CommandList *ptr = commandList.data();
+		oxc::gfx::CommandList commandList{ oxc::RefPtr<CommandList>::adopt(raw) };
+		const CommandList *ptr = commandList.data();
 
 		Test_assert(t, "beginFixed", commandList.begin(true, e_rr));
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope5", (Bool) scope);
 
 		Bool filled = true;
@@ -463,12 +458,12 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 		deviceRef, 64, 8, 4, true, &raw, e_rr
 	))) {
 
-		gfx::CommandList commandList{ RefPtr<c::CommandList>::adopt(raw) };
-		const c::CommandList *ptr = commandList.data();
+		oxc::gfx::CommandList commandList{ oxc::RefPtr<CommandList>::adopt(raw) };
+		const CommandList *ptr = commandList.data();
 
 		Test_assert(t, "beginResizable", commandList.begin(true, e_rr));
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope6", (Bool) scope);
 
 		Bool grew = true;
@@ -483,9 +478,9 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 
 	//Copies are validated against what the images are, not just that they're images
 
-	gfx::RenderTexture target2, fmtOther;
-	gfx::DepthStencil depth;
-	gfx::DeviceBuffer indirect;
+	oxc::gfx::RenderTexture target2, fmtOther;
+	oxc::gfx::DepthStencil depth;
+	oxc::gfx::DeviceBuffer indirect;
 
 	Test_assert(t, "createTarget2", dev.createRenderTexture(
 		16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Validation copy target", target2,
@@ -507,7 +502,7 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 	));
 
 	if(target2.valid() && fmtOther.valid() && depth.valid())
-		if(gfx::CommandList commandList = beginList(t, dev, "createCopy")) {
+		if(oxc::gfx::CommandList commandList = beginList(t, dev, "createCopy")) {
 
 			const CopyImageRegion whole{};
 			CopyImageRegion badLevel{};
@@ -515,7 +510,7 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 
 			//Negatives share a scope, since a failing command invalidates the scope but never the list
 
-			gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scopeCopy", (Bool) neg);
 
 			Test_assert(t, "copyNoRegions", !neg.copyImageRegions(target.handle(), target2.handle(), {}));
@@ -531,7 +526,7 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 
 			//A valid copy is a modify op, so its scope is the one that commits
 
-			gfx::CommandScope pos = commandList.scope({}, 2, {}, e_rr);
+			oxc::gfx::CommandScope pos = commandList.scope({}, 2, {}, e_rr);
 			Test_assert(t, "scopeCopyPos", (Bool) pos);
 			Test_assert(t, "copyValid", pos.copyImage(target.handle(), target2.handle(), whole, e_rr));
 			Test_assert(t, "endScopeCopyPos", pos.end(e_rr));
@@ -543,9 +538,9 @@ extern "C" void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *devic
 	//drawIndirect lives on CommandRender, so reaching it without a render pass means the raw command.
 
 	if(indirect.valid())
-		if(gfx::CommandList commandList = beginList(t, dev, "createIndirectList")) {
+		if(oxc::gfx::CommandList commandList = beginList(t, dev, "createIndirectList")) {
 
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scopeIndirect", (Bool) scope);
 
 			CommandListRef *l = scope.raw();
@@ -572,15 +567,15 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "CommandList/render");
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
 		Test_print(t, "Device lacks direct rendering, skipping render pass tests");
 		return;
 	}
 
-	gfx::RenderTexture target, smaller;
-	gfx::DepthStencil depth;
+	oxc::gfx::RenderTexture target, smaller;
+	oxc::gfx::DepthStencil depth;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
 		16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Render pass target", target, EMSAASamples_Off,
@@ -601,14 +596,14 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 	if(!target.valid() || !smaller.valid() || !depth.valid())
 		return;
 
-	gfx::CommandList commandList = beginList(t, dev, "createRender");
+	oxc::gfx::CommandList commandList = beginList(t, dev, "createRender");
 
 	if(!commandList)
 		return;
 
-	const c::CommandList *ptr = commandList.data();
+	const CommandList *ptr = commandList.data();
 
-	const I32x2 zero = xy(0, 0);
+	const I32x2 zero = oxc::gfx::xy(0, 0);
 
 	AttachmentInfo color{};
 	color.image = target.handle();
@@ -619,7 +614,7 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 		//A refused render pass hands back a falsy CommandRender whose destructor has nothing to end, so each of
 		// these fits in one expression.
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope", (Bool) scope);
 
 		Test_assert(t, "renderNeedsTargets", !scope.render(zero, zero, {}));
@@ -662,12 +657,12 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		//An offset outside the first attachment leaves no area to render into
 
-		Test_assert(t, "renderRejectsOffsetOutside", !scope.render(xy(16, 16), zero, { color }));
+		Test_assert(t, "renderRejectsOffsetOutside", !scope.render(oxc::gfx::xy(16, 16), zero, { color }));
 
 		//None of that opened a render pass, so the state that depends on one is still refused.
 		//No CommandRender was ever handed out here, so the unmatched end is the raw command.
 
-		Test_assert(t, "noRenderAfterFailures", sameXy(ptr->currentSize, zero));
+		Test_assert(t, "noRenderAfterFailures", oxc::gfx::sameXy(ptr->currentSize, zero));
 		Test_assert(t, "endRenderWithoutStart", !CommandListRef_endRenderExt(scope.raw(), nullptr));
 
 		Test_assert(t, "endScopeNegatives", scope.end(e_rr));
@@ -675,20 +670,20 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	//A valid render pass sets the area, which is what lifts the gate on viewport, scissor and draws
 
-	gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+	oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 	Test_assert(t, "scope2", (Bool) scope);
 
-	CommandRender render = scope.render(zero, zero, { color }, nullptr, e_rr);
+	oxc::gfx::CommandRender render = scope.render(zero, zero, { color }, nullptr, e_rr);
 	Test_assert(t, "startRender", (Bool) render);
-	Test_assert(t, "renderAreaFromTarget", sameXy(ptr->currentSize, xy(16, 16)));
+	Test_assert(t, "renderAreaFromTarget", oxc::gfx::sameXy(ptr->currentSize, oxc::gfx::xy(16, 16)));
 
 	//Zero size means the whole remaining area rather than an empty one.
 	//setViewport and setScissor sit on CommandScope rather than CommandRender (the C API takes them in any
 	// scope), so they record through the still open scope while the pass is running.
 
 	Test_assert(t, "viewportFull", scope.setViewport(zero, zero, e_rr));
-	Test_assert(t, "scissorPartial", scope.setScissor(zero, xy(8, 8), e_rr));
-	Test_assert(t, "viewportAndScissor", scope.setViewportAndScissor(xy(2, 2), xy(4, 4), e_rr));
+	Test_assert(t, "scissorPartial", scope.setScissor(zero, oxc::gfx::xy(8, 8), e_rr));
+	Test_assert(t, "viewportAndScissor", scope.setViewportAndScissor(oxc::gfx::xy(2, 2), oxc::gfx::xy(4, 4), e_rr));
 
 	Test_assert(t, "viewportFlagsSet",
 		(ptr->tempStateFlags & (ECommandStateFlags_AnyViewport | ECommandStateFlags_AnyScissor)) ==
@@ -697,7 +692,7 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	//An offset at or past the render area has nothing left to cover
 
-	Test_assert(t, "viewportOffsetOutside", !scope.setViewport(xy(16, 16), xy(1, 1)));
+	Test_assert(t, "viewportOffsetOutside", !scope.setViewport(oxc::gfx::xy(16, 16), oxc::gfx::xy(1, 1)));
 
 	//A draw still needs a pipeline even once the render pass and viewport state are in place
 
@@ -706,13 +701,13 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 	//Ending the pass takes the area away again, and with it the state that depended on it
 
 	Test_assert(t, "endRender", render.end(e_rr));
-	Test_assert(t, "renderAreaCleared", sameXy(ptr->currentSize, zero));
+	Test_assert(t, "renderAreaCleared", oxc::gfx::sameXy(ptr->currentSize, zero));
 
 	Test_assert(t, "viewportFlagsCleared",
 		!(ptr->tempStateFlags & (ECommandStateFlags_AnyViewport | ECommandStateFlags_AnyScissor))
 	);
 
-	Test_assert(t, "viewportAfterEndRender", !scope.setViewport(zero, xy(8, 8)));
+	Test_assert(t, "viewportAfterEndRender", !scope.setViewport(zero, oxc::gfx::xy(8, 8)));
 
 	//render.end() already gave the pass back, so a second end has to be the raw command.
 
@@ -732,11 +727,11 @@ extern "C" void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *devi
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	const U64 resourceCount = 4096, repeatCount = 256;
 
-	gfx::DeviceBuffer buffers[4096];
+	oxc::gfx::DeviceBuffer buffers[4096];
 
 	Bool allCreated = true;
 
@@ -750,9 +745,9 @@ extern "C" void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *devi
 		return;
 
 	U32 copySrcData[32] = {}, copyDstData[32] = {};
-	c::Buffer copySrcRef = Buffer_createRefConst(copySrcData, sizeof(copySrcData));
-	c::Buffer copyDstRef = Buffer_createRefConst(copyDstData, sizeof(copyDstData));
-	gfx::DeviceBuffer copySrc, copyDst;
+	Buffer copySrcRef = Buffer_createRefConst(copySrcData, sizeof(copySrcData));
+	Buffer copyDstRef = Buffer_createRefConst(copyDstData, sizeof(copyDstData));
+	oxc::gfx::DeviceBuffer copySrc, copyDst;
 
 	Bool copyCreated = true;
 	copyCreated &= (Bool) dev.createBufferData(
@@ -778,26 +773,26 @@ extern "C" void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *devi
 
 	const I64 baseRefs = AtomicI64_load(&buffers[0].handle()->refCount);
 
-	if(gfx::CommandList commandList = beginList(t, dev, "resourceSetList")) {
+	if(oxc::gfx::CommandList commandList = beginList(t, dev, "resourceSetList")) {
 
-		gfx::CommandScope scopeA = commandList.scopeSpan(transA, resourceCount, 1, nullptr, 0, e_rr);
+		oxc::gfx::CommandScope scopeA = commandList.scopeSpan(transA, resourceCount, 1, nullptr, 0, e_rr);
 		Test_assert(t, "startScopeA", (Bool) scopeA);
 		Test_assert(t, "copyA", scopeA.copyBuffer(copySrc, copyDst, region, e_rr));
 		Test_assert(t, "endScopeA", scopeA.end(e_rr));
 
-		gfx::CommandScope scopeB = commandList.scopeSpan(transB, repeatCount, 2, nullptr, 0, e_rr);
+		oxc::gfx::CommandScope scopeB = commandList.scopeSpan(transB, repeatCount, 2, nullptr, 0, e_rr);
 		Test_assert(t, "startScopeB", (Bool) scopeB);
 		Test_assert(t, "copyB", scopeB.copyBuffer(copySrc, copyDst, region, e_rr));
 		Test_assert(t, "endScopeB", scopeB.end(e_rr));
 
 		Test_assert(t, "end", commandList.end(e_rr));
 
-		const c::CommandList *ptr = commandList.data();
+		const CommandList *ptr = commandList.data();
 
 		U64 foundCount = 0;
 
 		for(U64 i = 0; i < resourceCount; ++i) {
-			c::RefPtr *res = buffers[i].handle();
+			RefPtr *res = buffers[i].handle();
 			foundCount += (HashSetRefPtr_find(&ptr->resources, &res) != U64_MAX) ? 1 : 0;
 		}
 

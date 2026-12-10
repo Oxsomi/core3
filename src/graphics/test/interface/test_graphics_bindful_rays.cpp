@@ -63,9 +63,9 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -88,31 +88,31 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rays.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rays.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful ray trace tests");
 		return;
 	}
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if(!dedicated)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer positions, output;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer positions, output;
 	Blas blas;
 	Tlas tlas;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	//The table holds no reference of its own, so its descriptors go back before the resources they name do.
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	//The same one triangle scene the bindless rays module uses
 
@@ -122,7 +122,7 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+	Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	//CPUBacked because the BLAS refit at the end rewrites these positions in place and marks them dirty
 
@@ -155,9 +155,9 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 	)))
 		return;
 
-	const U32 raygenId = gfxtest::entry(t, dev, file.list, "mainRaygen");
-	const U32 missId = gfxtest::entry(t, dev, file.list, "mainMiss");
-	const U32 hitId = gfxtest::entry(t, dev, file.list, "mainClosestHit");
+	const U32 raygenId = entry(t, dev, file.list, "mainRaygen");
+	const U32 missId = entry(t, dev, file.list, "mainMiss");
+	const U32 hitId = entry(t, dev, file.list, "mainClosestHit");
 
 	if(raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
@@ -166,7 +166,7 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	const U32 entryIds[3] = { raygenId, missId, hitId };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
 		file.list, entryIds, 3, layoutInfo.list, EDescriptorLayoutFlags_None,
@@ -234,21 +234,21 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeBlas", (Bool) scope);
 		Test_assert(t, "updateBlas", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "scopeBlasEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "scopeTlas", (Bool) scope);
 		Test_assert(t, "updateTlas", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "scopeTlasEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
 		Test_assert(t, "scopeTrace", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
@@ -261,7 +261,7 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 	//In a scope of its own: a refused command invalidates its scope, which is then dropped whole, trace included.
 
 	{
-		gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 4, nullptr, 0, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 4, nullptr, 0, e_rr);
 		Test_assert(t, "scopeOverLimit", (Bool) scope);
 		Test_assert(t, "bindHeapOverLimit", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTableOverLimit", scope.bindDescriptorTable(table, e_rr));
@@ -275,7 +275,7 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 		Test_assert(
 			t, "traceOverLimit",
 			!scope.dispatch1DRays(0, overLimitRays, &overLimit) && overLimit.errorStr &&
-			StringView(overLimit.errorStr) == "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"
+			oxc::StringView(overLimit.errorStr) == "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"
 		);
 
 		Error dropped = Error_none();
@@ -284,8 +284,8 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -298,9 +298,9 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	{
 		const U32 dims[3] = { 4, 1, 1 };
-		c::Buffer dimsData = Buffer_createRefConst(dims, sizeof(dims));
+		Buffer dimsData = Buffer_createRefConst(dims, sizeof(dims));
 
-		gfx::DeviceBuffer indirectDims, indirectOutput;
+		oxc::gfx::DeviceBuffer indirectDims, indirectOutput;
 
 		const Bool indirectReady =
 			Test_assert(t, "indirectDimsCreate", dev.createBufferData(
@@ -326,7 +326,7 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 			Test_assert(t, "beginIndirect", commandList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = commandList.scopeSpan(indirectTransitions, 2, 4, nullptr, 0, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scopeSpan(indirectTransitions, 2, 4, nullptr, 0, e_rr);
 				Test_assert(t, "scopeIndirect", (Bool) scope);
 				Test_assert(t, "bindHeapIndirect", scope.bindDescriptorHeap(heap, e_rr));
 				Test_assert(t, "bindTableIndirect", scope.bindDescriptorTable(table, e_rr));
@@ -337,8 +337,8 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 			Test_assert(t, "endIndirect", commandList.end(e_rr));
 
-			if(gfxtest::submitAndWait(t, dev, commandList))
-				if(gfxtest::pullBuffer(t, dev, emptyList, indirectOutput)) {
+			if(submitAndWait(t, dev, commandList))
+				if(pullBuffer(t, dev, emptyList, indirectOutput)) {
 					const U32 *v = (const U32*) indirectOutput.data()->cpuData.ptr;
 					Test_assert(t, "indirectRayResults", v[0] == 1 && v[1] == 1 && !v[2] && !v[3]);
 				}
@@ -368,14 +368,14 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 		Test_assert(t, "beginRefit", commandList.begin(true, e_rr));
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "scopeRefit", (Bool) scope);
 			Test_assert(t, "updateTlasRefit", scope.updateTlas(tlas, e_rr));
 			Test_assert(t, "scopeRefitEnd", scope.end(e_rr));
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 2, nullptr, 0, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 2, nullptr, 0, e_rr);
 			Test_assert(t, "scopeTraceRefit", (Bool) scope);
 			Test_assert(t, "bindHeapRefit", scope.bindDescriptorHeap(heap, e_rr));
 			Test_assert(t, "bindTableRefit", scope.bindDescriptorTable(table, e_rr));
@@ -386,8 +386,8 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 		Test_assert(t, "endRefit", commandList.end(e_rr));
 
-		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (submitAndWait(t, dev, commandList))
+			if (pullBuffer(t, dev, emptyList, output)) {
 
 				const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -402,14 +402,14 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 			Test_assert(t, "beginRefitBack", commandList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 				Test_assert(t, "scopeRefitBack", (Bool) scope);
 				Test_assert(t, "updateTlasRefitBack", scope.updateTlas(tlas, e_rr));
 				Test_assert(t, "scopeRefitBackEnd", scope.end(e_rr));
 			}
 
 			{
-				gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 2, nullptr, 0, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 2, nullptr, 0, e_rr);
 				Test_assert(t, "scopeTraceBack", (Bool) scope);
 				Test_assert(t, "bindHeapBack", scope.bindDescriptorHeap(heap, e_rr));
 				Test_assert(t, "bindTableBack", scope.bindDescriptorTable(table, e_rr));
@@ -420,8 +420,8 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 			Test_assert(t, "endRefitBack", commandList.end(e_rr));
 
-			if (gfxtest::submitAndWait(t, dev, commandList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+			if (submitAndWait(t, dev, commandList))
+				if (pullBuffer(t, dev, emptyList, output)) {
 
 					const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -443,21 +443,21 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 			Test_assert(t, "beginBlasRefit", commandList.begin(true, e_rr));
 
 			{
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 				Test_assert(t, "scopeBlasRefit", (Bool) scope);
 				Test_assert(t, "updateBlasRefit", scope.updateBlas(blas, e_rr));
 				Test_assert(t, "scopeBlasRefitEnd", scope.end(e_rr));
 			}
 
 			{
-				gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 				Test_assert(t, "scopeTlasAfterBlas", (Bool) scope);
 				Test_assert(t, "updateTlasAfterBlas", scope.updateTlas(tlas, e_rr));
 				Test_assert(t, "scopeTlasAfterBlasEnd", scope.end(e_rr));
 			}
 
 			{
-				gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
+				oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
 				Test_assert(t, "scopeTraceBlasRefit", (Bool) scope);
 				Test_assert(t, "bindHeapBlasRefit", scope.bindDescriptorHeap(heap, e_rr));
 				Test_assert(t, "bindTableBlasRefit", scope.bindDescriptorTable(table, e_rr));
@@ -468,8 +468,8 @@ extern "C" void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef) 
 
 			Test_assert(t, "endBlasRefit", commandList.end(e_rr));
 
-			if (gfxtest::submitAndWait(t, dev, commandList))
-				if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+			if (submitAndWait(t, dev, commandList))
+				if (pullBuffer(t, dev, emptyList, output)) {
 
 					const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -491,25 +491,25 @@ static void TestBindful_ommWithFormat(
 	Test *t,
 	Device &dev,
 	const SHFile &file,
-	const gfx::DeviceBuffer &positions,
-	const gfx::DescriptorHeap &heap,
-	gfx::DescriptorTable &table,
-	const gfx::PipelineLayout &pipelineLayout,
-	const gfx::DeviceBuffer &output,
-	const gfx::CommandList &emptyList,
+	const oxc::gfx::DeviceBuffer &positions,
+	const oxc::gfx::DescriptorHeap &heap,
+	oxc::gfx::DescriptorTable &table,
+	const oxc::gfx::PipelineLayout &pipelineLayout,
+	const oxc::gfx::DeviceBuffer &output,
+	const oxc::gfx::CommandList &emptyList,
 	ETextureFormatId ommIndexFormat
 ) {
 
 	Error *e_rr = &t->err;
 
-	gfx::DeviceBuffer indices, ommOpaque, ommTransparent;
+	oxc::gfx::DeviceBuffer indices, ommOpaque, ommTransparent;
 	Blas blasOpaque, blasTransparent;
 	Tlas tlasOpaque, tlasTransparent;
-	gfx::Pipeline pipeline;
-	gfx::CommandList commandList;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::CommandList commandList;
 
 	const U16 triangleIndices[3] = { 0, 1, 2 };
-	c::Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
+	Buffer indexData = Buffer_createRefConst(triangleIndices, sizeof(triangleIndices));
 
 	if(!Test_assert(t, "ommCreateIndices", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -525,8 +525,8 @@ static void TestBindful_ommWithFormat(
 	const U32 opaqueIndex = EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyOpaque, ommIndexFormat);
 	const U32 transparentIndex = EOMMSpecialIndex_pack(EOMMSpecialIndex_FullyTransparent, ommIndexFormat);
 
-	c::Buffer opaqueData = Buffer_createRefConst(&opaqueIndex, ommStride);
-	c::Buffer transparentData = Buffer_createRefConst(&transparentIndex, ommStride);
+	Buffer opaqueData = Buffer_createRefConst(&opaqueIndex, ommStride);
+	Buffer transparentData = Buffer_createRefConst(&transparentIndex, ommStride);
 
 	if(!Test_assert(t, "ommCreateOpaque", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -595,9 +595,9 @@ static void TestBindful_ommWithFormat(
 	)))
 		return;
 
-	const U32 raygenId = gfxtest::entry(t, dev, file, "mainRaygen");
-	const U32 missId = gfxtest::entry(t, dev, file, "mainMiss");
-	const U32 hitId = gfxtest::entry(t, dev, file, "mainClosestHit");
+	const U32 raygenId = entry(t, dev, file, "mainRaygen");
+	const U32 missId = entry(t, dev, file, "mainMiss");
+	const U32 hitId = entry(t, dev, file, "mainClosestHit");
 
 	if(raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
@@ -633,21 +633,21 @@ static void TestBindful_ommWithFormat(
 		Test_assert(t, "ommBegin", commandList.begin(true, e_rr));
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 			Test_assert(t, "ommScopeBlas", (Bool) scope);
 			Test_assert(t, "ommUpdateBlas", scope.updateBlas(pass ? blasTransparent : blasOpaque, e_rr));
 			Test_assert(t, "ommScopeBlasEnd", scope.end(e_rr));
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 			Test_assert(t, "ommScopeTlas", (Bool) scope);
 			Test_assert(t, "ommUpdateTlas", scope.updateTlas(tlas, e_rr));
 			Test_assert(t, "ommScopeTlasEnd", scope.end(e_rr));
 		}
 
 		{
-			gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scopeSpan(traceTransitions, 2, 3, nullptr, 0, e_rr);
 			Test_assert(t, "ommScopeTrace", (Bool) scope);
 			Test_assert(t, "ommBindHeap", scope.bindDescriptorHeap(heap, e_rr));
 			Test_assert(t, "ommBindTable", scope.bindDescriptorTable(table, e_rr));
@@ -658,8 +658,8 @@ static void TestBindful_ommWithFormat(
 
 		Test_assert(t, "ommEnd", commandList.end(e_rr));
 
-		if (gfxtest::submitAndWait(t, dev, commandList))
-			if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+		if (submitAndWait(t, dev, commandList))
+			if (pullBuffer(t, dev, emptyList, output)) {
 
 				const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
@@ -698,26 +698,26 @@ extern "C" void Test_graphicsBindfulOmm(Test *t, GraphicsDeviceRef *deviceRef) {
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rays.oiSH", file.list)) {
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rays.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful micromap tests");
 		return;
 	}
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if(!dedicated)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::DeviceBuffer positions, output;
-	gfx::CommandList emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::DeviceBuffer positions, output;
+	oxc::gfx::CommandList emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	const F32 triangle[12] = {
 		0, 0, 0, 1,
@@ -725,7 +725,7 @@ extern "C" void Test_graphicsBindfulOmm(Test *t, GraphicsDeviceRef *deviceRef) {
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+	Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	if(!Test_assert(t, "createPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -733,16 +733,16 @@ extern "C" void Test_graphicsBindfulOmm(Test *t, GraphicsDeviceRef *deviceRef) {
 	)))
 		return;
 
-	const U32 raygenId = gfxtest::entry(t, dev, file.list, "mainRaygen");
-	const U32 missId = gfxtest::entry(t, dev, file.list, "mainMiss");
-	const U32 hitId = gfxtest::entry(t, dev, file.list, "mainClosestHit");
+	const U32 raygenId = entry(t, dev, file.list, "mainRaygen");
+	const U32 missId = entry(t, dev, file.list, "mainMiss");
+	const U32 hitId = entry(t, dev, file.list, "mainClosestHit");
 
 	if(raygenId == U32_MAX || missId == U32_MAX || hitId == U32_MAX)
 		return;
 
 	const U32 entryIds[3] = { raygenId, missId, hitId };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
 		file.list, entryIds, 3, layoutInfo.list, EDescriptorLayoutFlags_None,
@@ -825,11 +825,11 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 		return;
 	}
 
-	gfxtest::OwnedSHFile vertexFile(dev.alloc()), pixelFile(dev.alloc());
+	OwnedSHFile vertexFile(dev.alloc()), pixelFile(dev.alloc());
 
 	if (
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", vertexFile.list) ||
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rayquery_ps.oiSH", pixelFile.list)
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", vertexFile.list) ||
+		!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rayquery_ps.oiSH", pixelFile.list)
 	) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping graphics ray query tests");
 		return;
@@ -837,26 +837,26 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 
 	const SHFile files[2] = { vertexFile.list, pixelFile.list };
 
-	const U32 vertexId = gfxtest::entry(t, dev, files[0], "main");
-	const U32 pixelId = gfxtest::entry(t, dev, files[1], "main");
+	const U32 vertexId = entry(t, dev, files[0], "main");
+	const U32 pixelId = entry(t, dev, files[1], "main");
 
 	if(vertexId == U32_MAX || pixelId == U32_MAX) {
 		Test_print(t, "No ray query entrypoint for this backend, skipping graphics ray query tests");
 		return;
 	}
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer positions;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer positions;
 	Blas blas;
 	Tlas tlas;
-	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	//The same one triangle scene the other raytracing modules use
 
@@ -866,7 +866,7 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 		0, 1, 0, 1
 	};
 
-	c::Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
+	Buffer triData = Buffer_createRefConst(triangle, sizeof(triangle));
 
 	if(!Test_assert(t, "createPositions", dev.createBufferData(
 		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
@@ -899,7 +899,7 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 
 	const U32 entryIds[1] = { pixelId };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
 		files[1], entryIds, 1, layoutInfo.list, EDescriptorLayoutFlags_None,
@@ -965,21 +965,21 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scopeBlas", (Bool) scope);
 		Test_assert(t, "updateBlas", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "scopeBlasEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
 		Test_assert(t, "scopeTlas", (Bool) scope);
 		Test_assert(t, "updateTlas", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "scopeTlasEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{ { .resource = tlas.handle(), .stage = EPipelineStage_Pixel } }, 3, {}, e_rr
 		);
 
@@ -1005,6 +1005,6 @@ extern "C" void Test_graphicsBindfulRayQueryGraphics(Test *t, GraphicsDeviceRef 
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+	if (submitAndWait(t, dev, commandList))
+		(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 }
