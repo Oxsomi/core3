@@ -38,6 +38,10 @@ import shutil
 # Known-answer values (stable substrings of the CLI output).
 SHA256_HELLO = "64EC88CA00B268E5BA1A35678A1B5316D212F4F366B2477232534A8AECA37F3C"  # SHA256("Hello world")
 CRC32C_HELLO = "72B51F78"                                                          # CRC32C("Hello world")
+SHA512_HELLO = ("B7F783BAED8297F0DB917462184FF4F08E69C2D5E5F79A942600F9725F58CE1F"
+	"29C18139BF80B06C0FFF2BDD34738452ECF40C488C22A7E3D80CDF6F9C1C0D47")             # SHA512("Hello world")
+SHA384_HELLO = ("9203B0C4439FD1E6AE5878866337B7C532ACD6D9260150C8"
+	"0318E8AB8C27CE330189F8DF94FB890DF1D298FF360627E1")                              # SHA384("Hello world")
 F32_ONE_HALF = "0x3fc00000"                                                        # IEEE-754 of 1.5
 HEADLESS_GPU = "headless / no driver"                                              # the CLI's marker for a graphics build running without a driver/ICD
 AES_KEY      = "CD00324F4CBAAE3467924E0578012F155A8F573AA066652DDDB8C2E1F76AF7FE"
@@ -178,6 +182,8 @@ def main():
 		section("hash")
 		run(exe, ["hash", "string", "-format", "SHA256", "-input", "Hello world"], contains=[SHA256_HELLO])
 		run(exe, ["hash", "string", "-format", "CRC32C", "-input", "Hello world"], contains=[CRC32C_HELLO])
+		run(exe, ["hash", "string", "-format", "SHA512", "-input", "Hello world"], contains=["0x" + SHA512_HELLO + ":"])
+		run(exe, ["hash", "string", "-format", "SHA384", "-input", "Hello world"], contains=["0x" + SHA384_HELLO + ":"])
 		run(exe, ["hash", "string", "-format", "MD5", "-input", "Hello world"], contains=["Hash:"])
 		hello = p("hello.txt")
 		write(hello, "Hello world")

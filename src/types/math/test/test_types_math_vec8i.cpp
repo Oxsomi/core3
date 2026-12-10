@@ -36,7 +36,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-static_assert(sizeof(I32x8) == 32, "I32x8 layout");
+static_assert(sizeof(I32x8) == 32 && alignof(I32x8) == 32, "I32x8 layout");
 
 static Bool Test_vec8iEquals(I32x8 v, const void *expected) {
 	U64 got[4];

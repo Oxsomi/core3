@@ -70,8 +70,8 @@ software driver here, so it is built but never run under a sanitizer.
 
 - **OxC3_types**, the foundation, split in three:
   - *base*: fixed-width types, `Error` + stacktraces, `Allocator` interface, `Buffer` views with const/ref safety, `CharString` basics, atomics, `SpinLock`, `Thread`, `Time` (ISO-8601, cycle counters), fixed point, endianness, `ETypeId` reflection ids. Allocation-free.
-  - *math*: SIMD vectors (`F32x4`, `I32x4`, `F32x2`, `I32x2`) with SSE/NEON/scalar backends, quaternions, arbitrary IEEE-754 float format casts (F16/BF16/TF19/PXR24/FP24/…), checked numeric casts, bit packing, PRNG helpers.
-  - *container*: `TList(T)` typed lists over one `GenericList` core, owning strings + full UTF-8/16/32 interop, `Archive`, `BigInt`/`U128`, `AllocationBuffer` (GPU-style suballocator), `RefPtr`, streams, `JobQueue`, `Log`, `Buffer` hashing (SHA256, CRC32C, MD5), AES256/128-GCM encryption (AES-NI/VAES/AVX512 and ARM crypto paths) and CSPRNG.
+  - *math*: SIMD vectors (`F32x4`, `I32x4`, `I32x8`, `F32x2`, `I32x2`) with SSE/NEON/scalar backends, quaternions, arbitrary IEEE-754 float format casts (F16/BF16/TF19/PXR24/FP24/…), checked numeric casts, bit packing, PRNG helpers.
+  - *container*: `TList(T)` typed lists over one `GenericList` core, owning strings + full UTF-8/16/32 interop, `Archive`, `BigInt`/`U128`, `AllocationBuffer` (GPU-style suballocator), `RefPtr`, streams, `JobQueue`, `Log`, `Buffer` hashing (SHA256, SHA512, SHA384, CRC32C, MD5), AES256/128-GCM encryption (AES-NI/VAES/AVX512 and ARM crypto paths) and CSPRNG.
   - Docs: [docs/types.md](docs/types.md).
 - **OxC3_formats_***, file format read/write, all input-validated:
   - Standard: BMP (BGRA8), DDS (modern DXGI subset), WAV.
