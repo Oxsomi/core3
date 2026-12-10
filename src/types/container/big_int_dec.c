@@ -27,15 +27,14 @@
 #include "types/base/c8.h"
 #include "types/base/constants.h"
 
-//Divides the limbs in place by a divisor between 1 and U32_MAX and returns the remainder.
-//The 32 bit halves keep every intermediate inside a U64, the same path BigInt_createFromDec
-// takes to multiply by 10; no 128 bit native type is needed anywhere.
+//Divides the limbs in place by a divisor up to U32_MAX and returns the remainder.
+//The 32 bit halves keep every intermediate inside a U64, no 128 bit type needed.
 static U64 BigInt_decDivide(U64 *limbs, U64 len, U64 divisor) {
 
 	U64 rem = 0;
 	U64 i = len;
 
-	while (i != 0) {
+	while(i != 0) {
 		--i;
 
 		const U64 hi = limbs[i] >> 32;
@@ -67,19 +66,17 @@ static Bool BigInt_decAny(const U64 *limbs, U64 len) {
 }
 
 //Writes the decimal digits of b into stringify->result in groups of nine, least significant group first.
-//The buffer holds the digit bound of BigInt_bitCount rounded up to full groups. leadingZeros true pads the
-// output to the digit bound itself, the decimal width of the storage, false trims it back to the digits.
+//leadingZeros pads the output to the digit bound of the storage width, false trims it back to the digits.
 Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	Bool s_uccess = true;
 	Bool allocated = false;
-	U64 limbs[0xFF] = { 0 };
+	U64 limbs[0xFF];                       //Every limb below b.length is written before it is read
 
-	if (!stringify || !stringify->result)
+	if(!stringify || !stringify->result)
 		retError(clean, Error_nullPointer(0, "BigInt_dec()::stringify and result are required"));
 
-	//0.30103 sits above log10 of 2, so floor(bits * 0.30103) + 1 never runs below the digit count
-	// of any value that fits the storage bits, and the zero value still needs its single digit
+	//Upper bound of the digit count for the storage bits (log10(2) rounded up), +1 covers the zero value.
 	const U64 digits = ((U64) BigInt_bitCount(b) * 30103) / 100000 + 1;
 	const U64 len = ((digits + 8) / 9) * 9;
 
@@ -88,11 +85,11 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	C8 *resultPtr = stringify->result->ptrNonConst;
 
+	//CharString_resize only fills the grown tail, so pad the whole buffer before overwriting the digits.
 	for(U64 j = 0; j < len; ++j)
 		resultPtr[j] = '0';
 
-	for(U64 j = 0; j < b.length; ++j)
-		limbs[j] = b.data[j];
+	Buffer_memcpy(Buffer_createRef(limbs, b.length * sizeof(U64)), Buffer_createRefConst(b.data, b.length * sizeof(U64)));
 
 	U64 pos = len;
 	U64 topGroup = 0;
@@ -106,17 +103,16 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 			resultPtr[--pos] = (C8) ('0' + (group % 10));
 			group /= 10;
 		}
-	} while (BigInt_decAny(limbs, b.length));
+	} while(BigInt_decAny(limbs, b.length));
 
 	U64 topDigits = 1;
 
 	for(U64 d = topGroup / 10; d != 0; d /= 10)
 		++topDigits;
 
-	if (stringify->leadingZeros)
+	if(stringify->leadingZeros)
 		gotoIfError3(clean, CharString_eraseAtCount(stringify->result, 0, len - digits, e_rr));
-	else
-		gotoIfError3(clean, CharString_eraseAtCount(stringify->result, 0, pos + 9 - topDigits, e_rr));
+	else gotoIfError3(clean, CharString_eraseAtCount(stringify->result, 0, pos + 9 - topDigits, e_rr));
 
 clean:
 	if(!s_uccess && allocated)

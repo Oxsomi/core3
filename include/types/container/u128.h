@@ -126,11 +126,16 @@ static inline Bool U128_base2(const BigIntStringify *stringify, EIntEncoding enc
 	return BigInt_base2(stringify, encoding, b, e_rr);
 }
 
+//Ref-wraps the two limbs at a as a BigInt for the decimal stringify below.
+static inline Bool U128_asBigInt(const U128 *a, BigInt *b, Error *e_rr) {
+	return BigInt_createRefConst((const U64*) a, 2, b, e_rr);
+}
+
 static inline Bool U128_dec(const BigIntStringify *stringify, U128 a, Error *e_rr) {
 
 	BigInt b = { 0 };
 
-	if (!BigInt_createRefConst((const U64*) &a, 2, &b, e_rr))
+	if(!U128_asBigInt(&a, &b, e_rr))
 		return false;
 
 	return BigInt_dec(stringify, b, e_rr);
