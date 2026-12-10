@@ -681,6 +681,67 @@ firing.
 - Through GraphicsDeviceRef_create; see overview.
 - `GraphicsDeviceRef_getMemoryBudget` reports the memory in use and `GraphicsDeviceRef_getMemoryLimit` the budget it counts against; `GraphicsDeviceRef_forbidOverBudgetFallback` turns the allocator's over budget fallbacks off (see "Functions").
 
+### Thread safety
+
+The table lists the locks each entry point takes itself and what that means for other threads; unbounded means the spin runs with no timeout.
+
+| Entry point or family | Lock taken | Safe from other threads |
+| --- | --- | --- |
+| `GraphicsDeviceRef_submitCommands` | `device->lock`, then each `commandList->lock`, `swapchain->lock` and the pending resources' `buffer->lock` / `texture->lock`, all unbounded | One submit at a time; every lock it takes is pushed onto `currentLocks` and released at the end of the submit |
+| `GraphicsDeviceRef_submitCommandsJob` | Same as `GraphicsDeviceRef_submitCommands`, after setting the upload queue | Same as above |
+| `GraphicsDeviceRef_wait` | `device->lock`, unbounded, held across the fence waits | Safe from other threads |
+| `GraphicsDeviceRef_waitFlush` | `device->lock`, unbounded, held across the fence waits; a submit calling it already holds it | Backend only, on the submitting thread, during a flush |
+| `GraphicsDeviceRef_handleNextFrame` | None; the caller must already hold `device->lock`, checked with `SpinLock_isLockedForThread` | Backend only, during a submit |
+| `GraphicsDeviceRef_isLost` | None; reads an atomic | Safe from any thread |
+| `GraphicsDeviceRef_getSubmitId`, `GraphicsDeviceRef_getCompletedSubmitId` | `device->lock`, unbounded, reentrant per thread | Safe from other threads |
+| `GraphicsDeviceRef_getMemoryBudget`, `GraphicsDeviceRef_getMemoryLimit`, `GraphicsDeviceRef_getResidency` | None | Safe from any thread |
+| `GraphicsDeviceRef_getTimings` | None | Not synchronized: call it from the submitting thread, not during a submit |
+| `GraphicsDeviceRef_checkShaderFeatures`, `GraphicsDeviceRef_selectShaderTarget`, `GraphicsDeviceRef_listShaderTargets` | None | Safe from any thread |
+| `GraphicsDeviceRef_getMemoryStats` | `allocator->lock`, released, then `device->lock`; never both at once | Safe from any thread |
+| `GraphicsDeviceRef_removePending`, `GraphicsDeviceRef_reserveReadback` | `device->lock`, unbounded | Safe from other threads |
+| `GraphicsDeviceRef_shrinkStagingBuffer` | `device->lock`, unbounded, held across the staging resize it calls | Call it outside of a submit, from the thread that submits |
+| `GraphicsDeviceRef_resizeStagingBuffer` | None of its own; the replacement buffer's create takes `allocator->lock` for the memory and `device->lock` for the registry, the allocator lock nested under `device->lock` when a submit holds it | The backends call it during a flush with `device->lock` held; the replacement is built completely before the live one is touched |
+| `GraphicsDeviceRef_flushPendingPulls` | None of its own; the backends call it during a submit, with `device->lock` held | Called by the submitting thread only |
+| `GraphicsDeviceRef_getPipelineCache`, `GraphicsDeviceRef_setPipelineCache` | `device->lock`, unbounded | Safe from other threads |
+| `GraphicsDeviceRef_findResourceByAddress`, `GraphicsDeviceRef_reportLoss`, `GraphicsDevice_describeResource`, `GraphicsDevice_describeNearest` | `device->lock`, unbounded | Safe from other threads |
+| `DeviceBufferRef_markDirty` | `buffer->lock`, then `device->lock` when the buffer is not pending yet, both unbounded | Safe from other threads; waits for a running submit |
+| `DeviceTextureRef_markDirty` | `texture->lock`, then `device->lock` when the texture is not pending yet, both unbounded | Safe from other threads; waits for a running submit |
+| `DeviceBufferRef_pullRegion`, `DeviceBufferRef_pullRegionStream`, `DeviceTextureRef_pullRegion`, `DeviceTextureRef_pullRegionStream` | `device->lock`, unbounded | Safe from other threads |
+| `TextureRef_pullRegion`, `TextureRef_pullRegionStream` (render textures, depth stencils) | `device->lock`, unbounded | Safe from other threads |
+| `DeviceBuffer_free`, `DeviceTexture_free` (last reference) | The resource's own lock, then `device->lock` through `GraphicsDevice_unregisterResource`, then `allocator->lock` through `DeviceMemoryAllocator_freeAllocation` | Do not call while another thread submits |
+| `CommandListRef_begin` | `commandList->lock` with the caller's timeout; begin without clear takes each `swapchain->lock` under the list lock, unbounded | Only the thread that acquired the list lock may record into the list |
+| `CommandListRef` recording calls | None of their own; `CommandListRef_validate` requires the calling thread to hold `commandList->lock` and the list to be open | Only from the thread that opened the list |
+| `CommandListRef_end` | Releases `commandList->lock` if this thread holds it | Only from the thread that opened the list |
+| `CommandListRef_compactBLASExt` | `device->lock` under `commandList->lock`, unbounded, on the recording thread | Only from the thread that opened the list |
+| `CommandList_free` | `commandList->lock`, unbounded | After every reference is gone |
+| `SwapchainRef_resize` | `swapchain->lock`, then `device->lock` for the in flight check; when the swapchain is in flight `GraphicsDeviceRef_wait` takes `device->lock` again under `swapchain->lock` and holds it across the fence waits, and the backend `GraphicsDeviceRef_createSwapchainExt` and `UnifiedTexture_createExt` calls also run under `swapchain->lock` | Do not call while another thread submits |
+| `Swapchain_free` | `swapchain->lock`, then `device->lock` through the registry unregister | After every reference is gone |
+| `DescriptorTableRef_setDescriptor(s)`, `DescriptorTableRef_setDescriptors(ByName)`, `DescriptorTableRef_unsetDescriptors(ByName)` | `binding->lock`, one second timeout | Safe from other threads; fails with a timed out error rather than spinning forever |
+| `DescriptorTableRef_allocDescriptor(ByName)`, `DescriptorTableRef_allocDescriptorBindless`, `GraphicsDeviceRef_allocateDescriptorBindless` | `binding->lock`, one second timeout | Safe from other threads; fails with an invalid state error when the lock times out |
+| `GraphicsDeviceRef_freeDescriptorBindless` | None of its own; `DescriptorTableRef_unsetDescriptors` takes `binding->lock`, one second timeout | Safe from other threads |
+| Descriptor table reference counting, `DescriptorTable_addRef` / `DescriptorTable_loseRef` | `table->lock`, one second timeout | Safe from other threads; `DescriptorTable_free` takes only the D3D12 heap's range lock, one second timeout |
+| `DescriptorHeapRef_createDescriptorTable` | None in the generic code; D3D12 takes the heap's range lock, one second timeout | Safe from other threads |
+| `GraphicsDeviceRef_createBuffer(Data, Stream, Ext)`, `GraphicsDeviceRef_createTexture`, `GraphicsDeviceRef_createRenderTexture`, `GraphicsDeviceRef_createDepthStencil`, `GraphicsDeviceRef_createSwapchain` | `device->lock` to register the resource, unbounded; buffers and textures first take `allocator->lock` for their memory, one after the other | Safe from other threads |
+| `GraphicsDeviceRef_createBLASExt`, `GraphicsDeviceRef_createBLASProceduralExt` | None on the BLAS itself; each buffer it creates (the structure's, and the scratch one when the caller gave none) takes `allocator->lock` for the memory, then `device->lock` for the registry registration, one after the other, unbounded | Safe from other threads |
+| `GraphicsDeviceRef_createTLASExt`, `GraphicsDeviceRef_createTLASDeviceExt` | `device->lock` to register the TLAS, unbounded; when it has instances, the instance buffer's create takes `allocator->lock` for the memory and `device->lock` for the registry registration, one after the other, unbounded | Safe from other threads |
+| `TLASRef_setInstancesExt` | `tlas->base.lock`, unbounded | Safe from other threads |
+| `GraphicsDeviceRef_markTlasesStaleForBLAS` | `device->lock`, unbounded, reentrant per thread | Safe from other threads |
+| `GraphicsDeviceRef_prepareCompactBLAS` | `blas->base.lock`, unbounded | Safe from other threads |
+| `BLAS_free`, `TLAS_free` | Their own lock; `TLAS_free` takes `device->lock` for the registry first and releases it before its own lock | After every reference is gone |
+| `RTAS_getBufferSize` | `device->lock`, unbounded, reentrant per thread | Safe from other threads |
+| `OpacityMicromap_free` | `micromap->base.lock`, unbounded | After every reference is gone |
+
+Lock order as the code takes it:
+
+- a submit: `device->lock`, then each `commandList->lock`, `swapchain->lock` and pending resource lock
+- `swapchain->lock`, then `device->lock`: a resize whose swapchain is in flight waits through `GraphicsDeviceRef_wait`, so the device lock is held across the fence waits under the swapchain lock
+- a resource lock, then `device->lock`: `DeviceBufferRef_markDirty`, `DeviceTextureRef_markDirty` (only for a resource that is not pending) and the free paths
+- `device->lock`, then `allocator->lock`: the buffer creates of a staging resize or a BLAS build reached from a submit
+- `binding->lock`, then `table->lock`: `DescriptorTableRef_setDescriptors` references each resource it writes
+- a resource lock, then `allocator->lock`: `DeviceMemoryAllocator_freeAllocation` on the free paths
+
+A submit takes `device->lock` before the swapchain and pending resource locks, the second and third lines the other way round. markDirty never meets a submit (a resource the submit locks is pending, and markDirty takes `device->lock` only for one that is not), but `SwapchainRef_resize` on a swapchain that another thread is submitting, or freeing the last reference to a pending resource while another thread submits, hangs: both spins are unbounded.
+
 ## Command list
 
 ### Summary
