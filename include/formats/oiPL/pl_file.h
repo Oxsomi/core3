@@ -177,8 +177,14 @@ typedef struct PLFile {
 
 TList(PLFile);
 
+//The out PLFile has to be empty (no bindings and no names yet), and a failure leaves it empty.
+//flags takes only EPLSettingsFlags_HideMagicNumber, which is only valid for a subfile; every other bit is refused.
 Bool PLFile_create(EPLSettingsFlags flags, const Allocator *alloc, PLFile *plFile, Error *e_rr);
+
+//Frees the pools and lists and zeroes the struct, so it can be created into again; NULL is fine.
 void PLFile_free(PLFile *plFile, const Allocator *alloc);
+
+//Frees every file and then the list itself; a NULL list is left alone.
 void ListPLFile_freeUnderlying(ListPLFile *files, const Allocator *alloc);
 
 //Add a string to the pool (deduplicated, copied), returning its id.
@@ -215,12 +221,21 @@ Bool PLFile_validateStructure(const PLFile *plFile, Error *e_rr);
 
 Bool PLSamplerInfo_validate(const PLSamplerInfo *s, Error *e_rr);
 
+//Recomputes the hash from the bindings, samplers, push constant and names; call it after any change.
+//An oiSP that embeds the layout folds this hash into its own.
 Bool PLFile_finalize(PLFile *plFile, const Allocator *alloc, Error *e_rr);
 
 //Serialization. A NULL stream accumulates the size into *offset without writing, so a parent format can
 // reserve before it commits.
 
+//*offset advances past the written file on success only and needs no alignment.
+//HideMagicNumber in the file's flags omits the magic number.
 Bool PLFile_write(const PLFile *plFile, const Allocator *alloc, StreamRef *streamRef, U64 *offset, Error *e_rr);
+
+//The out PLFile has to be empty and is left untouched on failure.
+//*offset advances as data is consumed, also on failure.
+//isSubFile expects no magic number and marks the file HideMagicNumber. Trailing data is left alone.
+//The caller owns the file and frees it with PLFile_free.
 Bool PLFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Allocator *alloc, PLFile *plFile, Error *e_rr);
 
 typedef enum EPLVersion {
