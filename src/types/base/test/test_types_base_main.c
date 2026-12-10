@@ -39,12 +39,17 @@ OXC3_TEST_MAIN(types_base) {
 	Test_mathd(&t);
 
 	Test_buffer(&t);
+	Test_bufferBaseAppend(&t);
 	Test_lockHpp(&t);
 	Test_thread(&t);
 
 	Test_baseString(&t);
 	Test_stringMut(&t);
+	Test_stringMutErase(&t);
 	Test_stringRead(&t);
+	Test_stringReadFind(&t);
+	Test_stringReadCountCut(&t);
+	Test_stringReadCompareEquals(&t);
 	Test_stringToken(&t);
 	Test_unicode(&t);
 
