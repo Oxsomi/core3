@@ -56,6 +56,7 @@ OXC3_TEST_MAIN(formats_ply) {
 	Test_plyParallelBelowThreshold(&t);
 	Test_plyParallelFaceBeforeVertex(&t);
 	Test_plyParallelTruncated(&t);
+	Test_plyMutation(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
