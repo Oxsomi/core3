@@ -193,6 +193,36 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 
 static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) { return vreinterpretq_s32_u8(vrev64q_u8(vreinterpretq_u8_s32(v))); }
 
+//SHA-256 instructions (FEAT_SHA256) on four U32 lanes; they exist only where the hardware has them.
+//GCC and Clang have them only in a source built for them (e.g. +crypto); MSVC has them in every source.
+//sha256h and sha256h2 do two rounds, sha256su0 and sha256su1 two schedule words, as the Arm instructions do.
+
+#if defined(__ARM_FEATURE_SHA2) || _COMPILER == COMPILER_MSVC
+
+	static inline I32x4 I32x4_sha256h(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u32(vsha256hq_u32(
+			vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b), vreinterpretq_u32_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha256h2(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u32(vsha256h2q_u32(
+			vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b), vreinterpretq_u32_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha256su0(I32x4 a, I32x4 b) {
+		return vreinterpretq_s32_u32(vsha256su0q_u32(vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b)));
+	}
+
+	static inline I32x4 I32x4_sha256su1(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u32(vsha256su1q_u32(
+			vreinterpretq_u32_s32(a), vreinterpretq_u32_s32(b), vreinterpretq_u32_s32(c)
+		));
+	}
+
+#endif
+
 //SHA-512 instructions (FEAT_SHA512) on two U64 lanes.
 //GCC and Clang have them only in a source built for them (e.g. +sha3); MSVC has them in every source.
 //sha512h and sha512h2 do two rounds, sha512su0 and sha512su1 two schedule words, as the Arm instructions do.

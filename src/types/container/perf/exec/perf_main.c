@@ -87,8 +87,10 @@ int main() {
 
 	const CharString outputCsv = CharString_createRefCStrConst("test.csv");
 	const CharString hashCsv = CharString_createRefCStrConst("hash_index.csv");
+	const CharString sha256Csv = CharString_createRefCStrConst("sha256.csv");
 	const CharString sha512Csv = CharString_createRefCStrConst("sha512.csv");
 
+	gotoIfError3(clean, Perf_sha256Throughput(&alloc, &sha256Csv, true, &err));
 	gotoIfError3(clean, Perf_sha512Throughput(&alloc, &sha512Csv, true, &err));
 	gotoIfError3(clean, Perf_hashIndex(&alloc, &hashCsv, true, &err));
 	gotoIfError3(clean, Perf_aesThroughput(&alloc, &outputCsv, true, &err));

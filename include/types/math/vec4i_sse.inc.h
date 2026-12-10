@@ -194,3 +194,39 @@ static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) {
 		0, 1, 2, 3, 4, 5, 6, 7
 	));
 }
+
+//SHA-256 instructions (SHA-NI) on four U32 lanes; they exist only where the hardware has them.
+//gcc and clang take them from the builtins, which need -msha; MSVC declares them in immintrin.h.
+//sha256rnds2 does two rounds, sha256msg1 and sha256msg2 the message schedule steps, as the Intel instructions do.
+
+#if defined(__SHA__) || _COMPILER == COMPILER_MSVC
+
+	#if _COMPILER == COMPILER_MSVC
+		#include <immintrin.h>
+	#endif
+
+	static inline I32x4 I32x4_sha256rnds2(I32x4 a, I32x4 b, I32x4 msg) {
+		#if _COMPILER == COMPILER_MSVC
+			return _mm_sha256rnds2_epu32(a, b, msg);
+		#else
+			return (__m128i) __builtin_ia32_sha256rnds2((__v4si)a, (__v4si)b, (__v4si)msg);
+		#endif
+	}
+
+	static inline I32x4 I32x4_sha256msg1(I32x4 a, I32x4 b) {
+		#if _COMPILER == COMPILER_MSVC
+			return _mm_sha256msg1_epu32(a, b);
+		#else
+			return (__m128i) __builtin_ia32_sha256msg1((__v4si)a, (__v4si)b);
+		#endif
+	}
+
+	static inline I32x4 I32x4_sha256msg2(I32x4 a, I32x4 b) {
+		#if _COMPILER == COMPILER_MSVC
+			return _mm_sha256msg2_epu32(a, b);
+		#else
+			return (__m128i) __builtin_ia32_sha256msg2((__v4si)a, (__v4si)b);
+		#endif
+	}
+
+#endif
