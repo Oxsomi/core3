@@ -185,7 +185,7 @@ clean:
 	if(!s_uccess && queried)
 		ListGraphicsDeviceInfo_free(infos, inst->alloc);
 
-	CharString_free(&ignoreList, inst->alloc);
+	CharString_free(&ignoreList, inst ? inst->alloc : NULL);
 	return s_uccess;
 }
 
