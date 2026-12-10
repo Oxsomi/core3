@@ -542,6 +542,34 @@ Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error
 
 Bool MeshFlat_computeWords(const MeshFlat *mesh, U32 material, Error *e_rr);
 
+//What MeshFlat_compareDerived reports: where a derived result differs from what the mesh derives itself.
+//Counts are over the whole mesh; a first index is meaningful only when its count is nonzero.
+
+typedef struct MeshDeriveDiff {
+
+	U64 normalMismatches;          //Vertices whose normal differs by more than maxAngleRadians
+	U64 wordMismatches;            //Triangles whose word differs in material or normal
+	U32 firstNormalVertex;         //The first mismatching vertex, or 0 when none mismatched
+	U32 firstWordTriangle;         //The first mismatching triangle, or 0 when none mismatched
+	F32 worstNormalAngle;          //Largest vertex normal angle found, in radians
+	F32 worstWordAngle;            //Largest triangle word normal angle found, in radians
+	U32 materialMismatches;        //Of the word mismatches, those whose material field differs
+	U32 skippedDegenerate;         //Vertices no face with area touched, which have no defined normal
+
+} MeshDeriveDiff;
+
+//CHECK a mesh against derived results the caller already holds: each vertex normal and each triangle word
+// against what MeshFlat_computeNormals and MeshFlat_computeWords derive from this mesh, the angles in radians
+// against maxAngleRadians and the material exactly. The mesh's own buffers are never written; the passes run
+// over copies. Vertices no face with area touched are skipped and counted; buffers shorter than the mesh's
+// counts are refused with an invalid parameter naming the stream.
+//A zero-length or non-finite normal counts as pi, so a maxAngleRadians of pi or more accepts it.
+
+Bool MeshFlat_compareDerived(
+	const MeshFlat *mesh, Buffer otherAttributes, Buffer otherWords, U32 material, F32 maxAngleRadians,
+	MeshDeriveDiff *diff, const Allocator *alloc, Error *e_rr
+);
+
 #ifdef __cplusplus
 	}
 #endif

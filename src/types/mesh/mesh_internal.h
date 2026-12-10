@@ -237,3 +237,7 @@ void MeshAttributes_create(EMeshFlags flags, MeshSink *sink, MeshAttributes *att
 Bool MeshAttributes_push(MeshAttributes *a, const F32 *normal, const F32 *uv, const Allocator *alloc, Error *e_rr);
 Bool MeshAttributes_finish(MeshAttributes *a, const MeshTriangles *t, U32 vertexCount, Error *e_rr);
 void MeshAttributes_free(MeshAttributes *a, const Allocator *alloc);
+
+//A triangle's geometric normal and corner indices, shared by the derive passes and mesh_compare.c.
+
+F32x4 MeshFlat_faceNormal(const MeshFlat *mesh, U64 triangle, U32 *corners);
