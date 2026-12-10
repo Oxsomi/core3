@@ -1147,6 +1147,7 @@ On Vulkan a binding's register space **is** its descriptor set index: SPIR-V ref
   - If bindless is enabled only on arrays or on everything in the DescriptorLayout. Enabling bindless means that the descriptors themselves might not be valid and are dynamically changed. Doing this only on an array is recommended, since an array is generally the thing that contains bindless resources. Only enable bindless if it makes sense (e.g. raytracing, complicated render pipelines) to ensure full combability and performance on all target devices. 
   - If it's owned by a graphics device or not, useful for internal use only.
 - bindings: a list of descriptor bindings that specifies the count, register type, id, visibility and space of a specific resource binding. The definition of this depends on the API; in Vulkan there are other binding types than DirectX12, so the implementation will try to merge ranges together if possible. As such, try to put UAVs, SRVs and CBVs closely together and a similar recommendation for Vulkan register types (images, textures, subpass inputs, ssbo, ubo, RTAS). The implementation can determine it can't merge a range if for example visibility mismatches (Vulkan) or the two have mismatching bindless flags.
+  - A SubpassInput binding can only be visible to the pixel stage.
 
 ### Reserved register space
 
@@ -1505,7 +1506,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createBufferData(
     - SBTExt (used internally for shader binding table creation).
 - isPending(FullCopy): Information about if any data is pending for the next submit and if the entire resource is pending.
 - isFirstFrame: If the resource was already uploaded before.
-- length: Length of the buffer. This is exactly what was asked for: it is the length of the upload and of every region taken from the resource. The BACKEND allocation is padded up to a multiple of 4 and a ByteAddressBuffer view that reaches the end of the resource is rounded up to match, because a raw view is word addressed (a D3D12 raw view takes its first element and its count in 4 byte units) and a resource whose length stops inside a word would otherwise end in bytes no shader could read.
+- length: Length of the buffer, never 0: creation refuses a 0 byte buffer with an invalid parameter error, since no backend can create a resource of that size. This is exactly what was asked for: it is the length of the upload and of every region taken from the resource. The BACKEND allocation is padded up to a multiple of 4 and a ByteAddressBuffer view that reaches the end of the resource is rounded up to match, because a raw view is word addressed (a D3D12 raw view takes its first element and its count in 4 byte units) and a resource whose length stops inside a word would otherwise end in bytes no shader could read.
 - cpuData: If CPUBacked stores the CPU copy for the resource or temporary data for the next submit to copy CPU data to the real resource.
 - cpuStream: The upload source when it isn't cpuData; see createBufferStream below. NULL leaves cpuData as the source.
 - keepStream: If the stream survives the upload that consumed it. Off (the default), it is dropped the same way cpuData is.
