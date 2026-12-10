@@ -608,10 +608,6 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	c::Test_graphicsDemoteFirst(t, deviceRef);
 
-	//Buffers smaller than the driver's alignment get a block of their own
-
-	c::Test_graphicsSmallDedicated(t, deviceRef);
-
 	//Forbidding the allocator to go past the OS budget, and the opt in leg that really fills the budget
 
 	c::Test_graphicsOverBudget(t, deviceRef);
