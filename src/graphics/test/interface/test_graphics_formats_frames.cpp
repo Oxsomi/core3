@@ -47,6 +47,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_texture.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 //34. Per format upload -> readback round trip.
@@ -57,9 +59,6 @@ using namespace oxc::c;
 //So the callback just counts, and the comparison happens after the wait.
 
 namespace {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	void pullCompleted(void *resource, void *context) {
 		(void) resource;
@@ -206,9 +205,6 @@ namespace {
 
 extern "C" void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Test_setModule(t, "GraphicsDevice/formatRoundTrip");
 
 	Device dev = Device::share(deviceRef);
@@ -276,9 +272,6 @@ extern "C" void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceR
 //When one is lifted the matching assert here fails and points at what to update.
 
 extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsDevice/textureShapes");
 
@@ -394,9 +387,6 @@ extern "C" void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef
 //reused rather than touched once.
 
 extern "C" void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsDevice/framesInFlight");
 

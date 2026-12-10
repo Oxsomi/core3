@@ -32,6 +32,8 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 //SHFile is a plain C struct with no wrapper, so it gets a local guard rather than a manual free on
@@ -42,8 +44,8 @@ namespace {
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedSHFile = oxc::gfx::OwnedList<SHFile>;
-	using OwnedLayoutInfo = oxc::gfx::OwnedList<DescriptorLayoutInfo>;
+	using OwnedSHFile = OwnedList<c::SHFile>;
+	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
 }
 
 //Root descriptors rather than table entries: both resources ride in the command stream, so this module
@@ -53,9 +55,6 @@ namespace {
 //re-emit at the work op rather than once at the write.
 
 extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
@@ -228,9 +227,6 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 
 extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Test_setModule(t, "Bindful/pushRollover");
 
 	Error *e_rr = &t->err;
@@ -373,9 +369,6 @@ extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *dev
 // image descriptor; the buffer beside it stays a root descriptor on both, so one dispatch covers both forms.
 
 extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;

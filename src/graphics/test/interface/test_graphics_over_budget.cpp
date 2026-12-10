@@ -544,7 +544,7 @@ namespace {
 	}
 }
 
-extern "C" void Test_graphicsResidency(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResidency(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/residency");
 

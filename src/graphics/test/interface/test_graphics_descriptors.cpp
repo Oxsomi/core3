@@ -36,6 +36,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -61,7 +63,7 @@ namespace {
 
 	U64 Test_fillDescriptorBinding(
 		Test *t,
-		oxc::gfx::DescriptorTable &table,
+		gfx::DescriptorTable &table,
 		const Descriptor &desc,
 		Bool maintainRef,
 		U64 count
@@ -94,9 +96,6 @@ namespace {
 // hands us exercises one of the two paths.
 
 extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 
@@ -431,9 +430,6 @@ extern "C" void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceR
 // the table owns a reference through and whose buffer is in flight in a submitted command list.
 
 extern "C" void Test_graphicsDescriptorAlloc(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 

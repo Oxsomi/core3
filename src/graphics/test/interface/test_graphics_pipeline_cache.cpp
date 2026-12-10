@@ -29,6 +29,8 @@ namespace oxc { namespace c {
 	#include "types/container/buffer.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 // -- Pipeline cache --------------------------------------------------------------
@@ -40,9 +42,6 @@ using namespace oxc::c;
 //The device's pipeline cache round trips through get and set, and a blob that isn't one is ignored rather than refused.
 
 namespace {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	struct PipelineCounters {
 
@@ -148,8 +147,6 @@ namespace {
 		GraphicsInstanceRef **instanceRef, GraphicsDeviceRef **deviceRef
 	) {
 
-		using namespace oxc;
-
 		const Allocator *alloc = Platform_instance->alloc;
 		const GraphicsInstance *suiteInstance = RefPtr_data(suite->instance, GraphicsInstance);
 
@@ -194,8 +191,6 @@ namespace {
 
 extern "C" void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;

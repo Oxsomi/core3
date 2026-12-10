@@ -80,7 +80,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	GraphicsDevice *device = deviceOf(deviceRef);
 	const Allocator *deviceAlloc = dev.alloc();
 
-	oxc::c::Buffer data = Buffer_createNull();
+	c::Buffer data = Buffer_createNull();
 	ListCommandListRef lists{};
 	const ListSwapchainRef swapchains{};
 
@@ -96,7 +96,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 		GraphicsDevice *device;
 		Device *dev;
 		const Allocator *alloc;
-		oxc::c::Buffer *data;
+		c::Buffer *data;
 		~ShrinkCleanup() {
 			device->stagingFloor = 0;
 			(void) dev->wait(nullptr);

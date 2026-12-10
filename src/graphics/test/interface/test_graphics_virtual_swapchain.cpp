@@ -50,6 +50,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/texture.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -82,7 +84,7 @@ namespace {
 
 		(void) resource;
 
-		const Buffer *data = (const Buffer*) dataPtr;
+		const c::Buffer *data = (const c::Buffer*) dataPtr;
 		PullResult *result = (PullResult*) context;
 		++result->count;
 
@@ -104,8 +106,6 @@ namespace {
 
 extern "C" void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
@@ -294,8 +294,6 @@ clean:
 
 extern "C" void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;

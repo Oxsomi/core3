@@ -35,6 +35,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 //A Bool directly before e_rr has to refuse the Error* that lands in it when the Bool is left out.
@@ -43,9 +45,6 @@ using namespace oxc::c;
 //A requires expression only turns an ill-formed call into false inside a template, hence the parameter.
 
 namespace {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	template<typename T>
 	constexpr bool TABLE_SET = requires(gfx::DescriptorTable t, const Descriptor &d, T v) { t.set(0, 0, d, v); };
@@ -80,9 +79,6 @@ namespace {
 //Never invoked. See the file comment: this is a compile time check, not a test module.
 
 extern "C" void Test_graphicsHppTypeCheck(GraphicsDeviceRef *deviceRef, const SHFile *shFile) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = nullptr;
 

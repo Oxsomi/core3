@@ -763,9 +763,6 @@ extern "C" void Test_graphicsFrameGlobals(Test *t, GraphicsDeviceRef *deviceRef)
 
 extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -888,9 +885,6 @@ extern "C" void Test_graphicsBindlessSampler(Test *t, GraphicsDeviceRef *deviceR
 //Run by the config module on a device it creates for the purpose.
 
 extern "C" void Test_graphicsStaticSamplerDevice(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;

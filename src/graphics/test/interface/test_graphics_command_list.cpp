@@ -725,7 +725,7 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 //Checks that end() dedupes the resource set: every transition resource is tracked exactly once
 // and holds exactly one reference, repeated resources included.
 
-extern "C" void Test_graphicsCommandResourceSet(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Error *e_rr = &t->err;
 

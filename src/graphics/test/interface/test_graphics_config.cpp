@@ -47,6 +47,8 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
@@ -60,7 +62,7 @@ namespace {
 	//The reference the C factory hands back is then folded into the wrapper, which owns it from there on, so
 	// every caller below still gets RAII teardown.
 
-	oxc::gfx::Device Test_createConfigDevice(
+	Device Test_createConfigDevice(
 		Test *t,
 		GraphicsInstanceRef *instRef,
 		const GraphicsDeviceInfo *info,
@@ -70,9 +72,6 @@ namespace {
 		GraphicsDeviceCapFlags disabledCaps = {},
 		const DescriptorHeapInfo *reserve = nullptr
 	) noexcept {
-
-		using namespace oxc;
-		using namespace oxc::gfx;
 
 		GraphicsDeviceRef *deviceRef = nullptr;
 		GraphicsDeviceInfo selected = *info;
@@ -112,9 +111,6 @@ namespace {
 extern "C" void Test_graphicsConfigVariants(
 	Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info
 ) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	const Allocator *alloc = Platform_instance->alloc;
 

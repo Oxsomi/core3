@@ -40,6 +40,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_internal.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 //SHFile and DescriptorLayoutInfo are plain C structs with no wrapper, so they get a local guard rather than a
@@ -50,8 +52,8 @@ namespace {
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedSHFile = oxc::gfx::OwnedList<SHFile>;
-	using OwnedLayoutInfo = oxc::gfx::OwnedList<DescriptorLayoutInfo>;
+	using OwnedSHFile = OwnedList<c::SHFile>;
+	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
 
 	//The registry's index counts exactly what its list holds, and finds every entry on its own slot.
 
@@ -78,9 +80,6 @@ namespace {
 //A Vulkan buffer only has a device address with buffer device address, so without one the address checks skip.
 
 extern "C" void Test_graphicsResourceRegistry(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 
@@ -247,9 +246,6 @@ extern "C" void Test_graphicsResourceRegistry(Test *t, GraphicsDeviceRef *device
 
 extern "C" void Test_graphicsResourceRegistrySet(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "Resource registry set");
@@ -374,9 +370,6 @@ extern "C" void Test_graphicsResourceRegistrySet(Test *t, GraphicsDeviceRef *dev
 // depth attachment apart from a color one, so getting either wrong silently misroutes a resource.
 
 extern "C" void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 
@@ -506,9 +499,6 @@ extern "C" void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef) {
 //None of these had any coverage, and the move/copy split is exactly the kind of contract that breaks silently.
 
 extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	//The wrappers share their names with the C types; these pick the wrapper
 	using oxc::RefPtr;
@@ -646,9 +636,6 @@ extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRe
 
 extern "C" void Test_graphicsPipelineLayout(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Error *e_rr = &t->err;
 
 	Test_setModule(t, "PipelineLayout");
@@ -784,9 +771,6 @@ extern "C" void Test_graphicsPipelineLayout(Test *t, GraphicsDeviceRef *deviceRe
 // with the failure cases the internal path never hits.
 
 extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	//The wrappers share their names with the C types; these pick the wrapper
 	using oxc::Buffer;

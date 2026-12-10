@@ -33,6 +33,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 // -- 63. Push constants ---------------------------------------------------------
@@ -51,8 +53,6 @@ namespace {
 
 extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
 	Error *e_rr = &t->err;
@@ -238,9 +238,6 @@ extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *de
 
 extern "C" void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
 	Test_setModule(t, "Bindful/reservedSpace");
 
 	Device dev = Device::share(deviceRef);
@@ -290,9 +287,6 @@ extern "C" void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *de
 //would always refuse, or ask for something both backends quietly ignored.
 
 extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Test_setModule(t, "Bindful/pushClass");
 

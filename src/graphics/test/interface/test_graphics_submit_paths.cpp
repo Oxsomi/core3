@@ -52,12 +52,11 @@ namespace oxc { namespace c {
 	#include "graphics/generic/texture.h"
 }}
 
+using namespace oxc;
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 namespace {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Bool makeEmptyList(Test *t, Device &dev, gfx::CommandList &emptyList) {
 		return
@@ -147,9 +146,6 @@ namespace {
 //Over a VIRTUAL window, so it runs headless; what it covers is the execute, which is the same for both kinds.
 
 extern "C" void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Error *e_rr = &t->err;
 
@@ -256,9 +252,6 @@ clean:
 // is what a submit signalling a fence value its split already completed does.
 
 extern "C" void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsDevice/submitFlush");
 
@@ -384,9 +377,6 @@ extern "C" void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef) 
 // after the failure reuse every slot, and a device wait ends it.
 
 extern "C" void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsDevice/submitFailure");
 
