@@ -383,7 +383,7 @@ The `devices` category reports this machine's hardware (distinct from the `graph
 Float format conversion and inspection:
 
 - `OxC3 float convert -input <value>`: Convert a decimal value to a float format (`-type F8/F16/F32/F64/BF16/TF19/PXR24/FP24`) or, with `--fixed`, emit a fixed-point value instead of a float format.
-- `OxC3 float dissect -input <value>`: Show sign/exponent/mantissa/class of a value (decimal or 0x bits) in a float format (`-type`).
+- `OxC3 float dissect -input <value>`: Show sign/exponent/mantissa/class of a value (decimal or 0x bits) in a float format (`-type`). A 0x bit pattern wider than `-type` is refused.
 
 ## Time
 

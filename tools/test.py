@@ -370,6 +370,8 @@ def main():
 		section("float / time / info / devices")
 		run(exe, ["float", "convert", "-input", "1.5"], contains=[F32_ONE_HALF])
 		run(exe, ["float", "dissect", "-input", "1.5"], contains=[F32_ONE_HALF, "Normal"])
+		run(exe, ["float", "dissect", "-input", "0x1FC00", "-type", "TF19"], contains=["Normal"])
+		run(exe, ["float", "dissect", "-input", "0x80000", "-type", "TF19"], want_fail=True)        # bit 19: wider than TF19
 		run(exe, ["time", "now"], contains=["Unix epoch"])
 		run(exe, ["time", "convert", "-input", "1785086967239392800"], contains=["ns", "->"])
 		run(exe, ["info", "license"], contains=["Oxsomi"])
