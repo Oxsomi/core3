@@ -431,6 +431,12 @@ const Allocator *GraphicsDeviceRef_getAlloc(GraphicsDeviceRef *device);
 const GraphicsObjectTypes *GraphicsDevice_getTypes(const GraphicsDevice *device);
 const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device);
 
+//The submit counters, read under the device lock: a submit moves submitId and a wait moves
+// completedSubmitId, both under that same lock.
+
+U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef);
+U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef);
+
 //Fills info with the layout OxC3 uses by default, so a caller can start from it rather than from nothing.
 //The bindings own no memory the caller has to free beyond what DescriptorLayoutInfo_free releases.
 //isSpirv selects the SPIRV spaces and bindings (Vulkan) instead of the DXIL ones (D3D12),

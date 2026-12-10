@@ -26,8 +26,8 @@
 //  GraphicsDevice/submitFlush         - uploads crossing flushThreshold, which splits the submit mid recording
 //  GraphicsDevice/submitFailure       - a frame whose recording fails, and the frames in flight after it
 //
-//The flush and failure modules reach into the device's own bookkeeping (flushThreshold, completedSubmitId, the
-//throttled log counters), which the C++ layer deliberately does not expose; those go through the C struct.
+//The flush and failure modules reach into the device's own bookkeeping (flushThreshold, the throttled log counters),
+// which the C++ layer deliberately does not expose; those go through the C struct.
 
 #include <stdlib.h>
 
@@ -273,9 +273,9 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!c::Test_assert(t, "submitBefore", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 		return;
 
-	const c::U64 submitBefore = device->submitId;
+	const c::U64 submitBefore = dev.submitId();
 
-	c::Test_assert(t, "beforeNotComplete", device->completedSubmitId < submitBefore);
+	c::Test_assert(t, "beforeNotComplete", dev.completedSubmitId() < submitBefore);
 
 	//Eight 16 KiB textures against a 40 KiB threshold: a split after every third, so the last two upload after the
 	// second split, in the part of the submit that executes last.
@@ -340,8 +340,8 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 		c::AtomicI64_load(&device->logFolded[slot]) != foldedBefore || c::AtomicI64_load(&device->logLast[slot]) != lastBefore
 	);
 
-	c::Test_assert(t, "splitCompletedBefore", device->completedSubmitId == submitBefore);
-	c::Test_assert(t, "splitNotSelf", device->submitId == submitBefore + 1);
+	c::Test_assert(t, "splitCompletedBefore", dev.completedSubmitId() == submitBefore);
+	c::Test_assert(t, "splitNotSelf", dev.submitId() == submitBefore + 1);
 
 	//The pulls land at the wait below and overwrite cpuData, so clearing the host copy now makes the comparison
 	// one against what the device holds rather than against the source the upload was read from.
@@ -352,7 +352,7 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!c::Test_assert(t, "waitSplit", dev.wait(&t->err)))
 		return;
 
-	c::Test_assert(t, "waitCompletesAll", device->completedSubmitId == device->submitId);
+	c::Test_assert(t, "waitCompletesAll", dev.completedSubmitId() == dev.submitId());
 
 	c::U32 intact = 0;
 
