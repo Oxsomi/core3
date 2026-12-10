@@ -144,11 +144,17 @@
 		#define WIN32_LEAN_AND_MEAN
 		#define NOMINMAX
 		#include <Windows.h>
+		#ifndef PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE        //SDKs before 10.0.26100; older Windows answers false
+			#define PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE 65
+		#endif
 	#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 		#include <sys/sysctl.h>
 	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 		#include <asm/hwcap.h>
 		#include <sys/auxv.h>
+		#ifndef HWCAP_SHA512        //Older kernel/NDK headers lack the ARMv8.2 SHA-512 hwcap
+			#define HWCAP_SHA512 (1 << 21)
+		#endif
 	#endif
 
 	void Platform_getCPUId(int leaf, U32 result[4]) { (void) leaf; (void) result; }
@@ -158,23 +164,28 @@
 		//NEON baseline (ARMv8-A): FMLA (FMA) and FP16<->FP32 conversion (FCVT) are always present.
 		ECPUFeatures f = ECPUFeatures_FMA | ECPUFeatures_F16C;
 
-		Bool hasCrypto = false, hasCRC = false, hasSHA = false;
+		Bool hasCrypto = false, hasCRC = false, hasSHA = false, hasSHA512 = false;
 
 		#if _PLATFORM_TYPE == PLATFORM_WINDOWS
 			hasCrypto = !!IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE);
 			hasSHA    = hasCrypto;
 			hasCRC    = !!IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
+			hasSHA512 = !!IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE);
 		#elif _PLATFORM_TYPE == PLATFORM_IOS || _PLATFORM_TYPE == PLATFORM_OSX
 			hasCrypto = true;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
 			hasSHA    = true;
 			int v = 0; size_t siz = sizeof(v);
 			sysctlbyname("hw.optional.armv8_crc32", &v, &siz, NULL, 0);
 			hasCRC = v != 0;
+			int vSha512 = 0; size_t sizSha512 = sizeof(vSha512);
+			sysctlbyname("hw.optional.armv8_2_sha512", &vSha512, &sizSha512, NULL, 0);
+			hasSHA512 = vSha512 != 0;
 		#elif defined(HWCAP_AES)
 			const unsigned long hwcap = getauxval(AT_HWCAP);
 			hasCrypto = (hwcap & HWCAP_AES)   != 0;
 			hasSHA    = (hwcap & HWCAP_SHA2)  != 0;
 			hasCRC    = (hwcap & HWCAP_CRC32) != 0;
+			hasSHA512 = (hwcap & HWCAP_SHA512) != 0;
 		#endif
 
 		if (hasCRC)
@@ -186,6 +197,9 @@
 
 		if (hasSHA)
 			f |= ECPUFeatures_HwSHA256;
+
+		if (hasSHA512)
+			f |= ECPUFeatures_HwSHA512;
 
 		//int8 dot-product (ARMv8.4 DotProd).
 		//Windows-on-ARM has no dedicated PF_ flag, so it's best-effort there.

@@ -83,6 +83,7 @@ static inline U64  CharString_length(const CharString str) { return CharString_b
 //Returns 0 if ref
 static inline U64  CharString_capacity(const CharString str) { return CharString_isRef(str) ? 0 : str.capacityAndRefInfo; }
 
+//A const ref gives a null Buffer, the Const variant below works for it.
 static inline Buffer CharString_buffer(const CharString str) {
 	return CharString_isConstRef(str) ? Buffer_createNull() : Buffer_createRef(str.ptrNonConst, CharString_bytes(str));
 }
@@ -91,6 +92,7 @@ static inline Buffer CharString_bufferConst(const CharString str) {
 	return Buffer_createRefConst(str.ptr, CharString_bytes(str));
 }
 
+//These span the capacity instead of the used length and give a null Buffer for any ref.
 static inline Buffer CharString_allocatedBuffer(const CharString str) {
 	return CharString_isRef(str) ? Buffer_createNull() : Buffer_createRef(str.ptrNonConst, CharString_capacity(str));
 }
@@ -101,6 +103,8 @@ static inline Buffer CharString_allocatedBufferConst(const CharString str) {
 
 //Iteration
 
+//The non-const begin and end give NULL for a const ref or a null string.
+//The Const ones never refuse a const ref and give NULL only for a null string.
 static inline C8 *CharString_begin(const CharString str) { return CharString_isConstRef(str) ? NULL : str.ptrNonConst; }
 static inline const C8 *CharString_beginConst(const CharString str) { return str.ptr; }
 
@@ -110,6 +114,7 @@ static inline C8 *CharString_end(const CharString str) {
 
 static inline const C8 *CharString_endConst(const CharString str) { return str.ptr + CharString_length(str); }
 
+//Gives NULL past the end; the non-const form also gives NULL for a const ref.
 static inline C8 *CharString_charAt(const CharString str, U64 off) {
 	return CharString_isConstRef(str) || off >= CharString_length(str) ? NULL : str.ptrNonConst + off;
 }
@@ -138,6 +143,7 @@ static inline U64 CharString_calcStrLen(const C8 *ptr, U64 maxSize) {
 	return i;
 }
 
+//Gives C8_MAX when i is past the end.
 static inline C8 CharString_getAt(const CharString str, U64 i) {
 	return i < CharString_length(str) ? str.ptr[i] : C8_MAX;
 }
@@ -170,6 +176,7 @@ static inline Bool CharString_nextToken(const CharString s, U64 *pos, CharString
 	return true;
 }
 
+//Returns false past the end, for a const ref, or when c is 0.
 static inline Bool CharString_setAt(const CharString str, U64 i, C8 c) {
 
 	if (i >= CharString_length(str) || CharString_isConstRef(str) || !c)

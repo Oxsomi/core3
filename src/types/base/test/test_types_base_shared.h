@@ -24,6 +24,7 @@
 #include "types/test/test.h"
 
 void Test_time(Test *test);
+void Test_timeCalendar(Test *test); //Defined in the C++ TU test_types_base_time_calendar.cpp
 void Test_typeId(Test *test);
 void Test_endianness(Test *test);
 void Test_fixedPoint(Test *test);

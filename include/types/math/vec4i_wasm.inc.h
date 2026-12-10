@@ -142,8 +142,8 @@ static inline I32x4 I32x4_rshElements(I32x4 a, U8 elementCount) {
 
 static inline I32x4 I32x4_lsh32(I32x4 a, U8 bits) { return bits >= 32 ? I32x4_zero() : wasm_i32x4_shl(a, bits); }
 static inline I32x4 I32x4_rsh32(I32x4 a, U8 bits) { return bits >= 32 ? I32x4_zero() : wasm_u32x4_shr(a, bits); }
-static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_i64x2_shl(a, bits); }
-static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_u64x2_shr(a, bits); }
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_i64x2_shl(a, bits); }
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return bits >= 64 ? I32x4_zero() : wasm_u64x2_shr(a, bits); }
 
 //SHA256 helper functions
 
@@ -180,4 +180,8 @@ static inline I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
 
 static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	return wasm_i8x16_shuffle(v, v, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+}
+
+static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) {
+	return wasm_i8x16_shuffle(v, v, 7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8);
 }
