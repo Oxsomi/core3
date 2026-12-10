@@ -803,6 +803,55 @@ clean:
 	return s_uccess;
 }
 
+Bool CharString_formatFixedVariadic(C8 *out, U64 capacity, Error *e_rr, const C8 *format, va_list args) {
+
+	Bool s_uccess = true;
+
+	if(!out || !format)
+		retError(clean, Error_nullPointer(!out ? 0 : 3, "CharString_formatFixedVariadic()::out and format are required"));
+
+	va_list arg2;
+	va_copy(arg2, args);
+
+	const int len = calcFormatLen(format, arg2);
+	va_end(arg2);
+
+	if(len < 0)
+		retError(clean, Error_stderr(0, "CharString_formatFixedVariadic() len can't be <0"));
+
+	const U64 need = (U64) len + 1;
+
+	if(need > capacity) {
+		if(capacity)
+			out[0] = 0;
+		retError(clean, Error_outOfBounds(1, need, capacity, "CharString_formatFixedVariadic()::capacity too small"));
+	}
+
+	if(vsnprintf(out, need, format, args) < 0)
+		retError(clean, Error_stderr(0, "CharString_formatFixedVariadic() vsnprintf failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool CharString_formatFixed(C8 *out, U64 capacity, Error *e_rr, const C8 *format, ...) {
+
+	Bool s_uccess = true;
+
+	if(!out || !format)
+		retError(clean, Error_nullPointer(!out ? 0 : 3, "CharString_formatFixed()::out and format are required"));
+
+	va_list arg1;
+	va_start(arg1, format);
+	const Bool formatted = CharString_formatFixedVariadic(out, capacity, e_rr, format, arg1);
+	va_end(arg1);
+
+	gotoIfError3(clean, formatted);
+
+clean:
+	return s_uccess;
+}
+
 Bool CharString_formatDecimal(F64 v, U8 precision, C8 out[CharString_decimalLen]) {
 
 	if(!out || !precision || precision > 17)

@@ -92,7 +92,7 @@ Once this instance is acquired, it can be used to query devices and to detect wh
   );
   ```
 
-  - Select the physical device that has all specified extensions and is a supported vendor and/or device type.
+  - Select the physical device that has all specified extensions and is a supported vendor and/or device type. An ignored adapter (see `ignored` under "Graphics device info") is never selected.
   - Applies the same disabledCaps and environment exclusions as getDeviceInfos before checking requiredCapabilities. A required capability that is also disabled cannot match.
 
 - ```c
@@ -139,6 +139,11 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 - luid; ID to identify this device primarily on Windows devices. This would allow sharing a resource between other APIs for interop (not supported yet). This is optional to support; check capabilities.flags.features & LUID.
 - uuid; unique id to identify the device. In APIs that don't support this natively, the other identifier (luid) will be used here instead. For example Direct3D12 would use the luid here and clear the other U64.
 - ext; extended physical device representation for the current API. Can be NULL if LUID is used to share this.
+- pciSlot; the adapter's PCI address as `domain << 16 | bus << 8 | device << 3 | function`, or U64_MAX where it can't be had: a Vulkan driver without VK_EXT_pci_bus_info such as lavapipe (the extension is only queried, never enabled), or a D3D12 adapter whose kernel query for it fails. `GraphicsDeviceInfo_parsePciSlot` reads it from text (`0000:c6:00.0`, `c6:00.0`, or either with underscores: `0000_c6_00_0`) and `GraphicsDeviceInfo_formatPciSlot` writes it the way sysfs names the device (`unknown` for U64_MAX).
+- ignored; why OxC3 refuses the adapter (`EGraphicsDeviceIgnored` bits, None for an adapter it can use). An ignored adapter keeps its place in `getDeviceInfos`, so an index names the same adapter either way; `getPreferredDevice` skips it.
+  - `Env`: the environment variable `OXC3_GPU_IGNORE` lists its PCI address (any of the forms above, separated by commas). An entry that isn't an address is warned about once per enumeration and ignores nothing.
+  - `Unreachable` (Linux only, best effort): the first two bytes of `/sys/bus/pci/devices/<address>/config` read 0xFFFF, as a card that dropped off the bus answers.
+  - `GraphicsDeviceRef_create` refuses an ignored adapter before it allocates anything, and checks again, so a card that went away after the enumeration is refused too. `GraphicsDeviceInfo_checkUsable` is that check (Unsupported; errorSubId 1 off the bus, 0 listed), so a caller can run it before loading anything.
 - capabilities; what data types, features and api dependent features are enabled. See capabilities section. This also includes dedicated and shared memory.
 
 #### Capabilities

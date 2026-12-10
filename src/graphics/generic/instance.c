@@ -25,6 +25,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/device_info_internal.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/device_texture.h"
 #include "graphics/generic/render_texture.h"
@@ -129,6 +130,8 @@ clean:
 
 //The only way device infos are allowed to leave this file, so nothing can hand out an adapter whose derived
 // bits were never filled in and a search sees the same capabilities a created device will report.
+//The same holds for the reasons an adapter is ignored: they are marked here rather than the adapter being left out, so
+// an index names the same adapter whether or not any adapter is ignored.
 
 static Bool GraphicsInstance_getDeviceInfosDerived(
 	const GraphicsInstance *inst,
@@ -139,9 +142,23 @@ static Bool GraphicsInstance_getDeviceInfosDerived(
 
 	Bool s_uccess = true;
 	Bool queried = false;
+	CharString ignoreList = CharString_createNull(), invalid = CharString_createNull();
 
 	gotoIfError3(clean, GraphicsInstance_getDeviceInfosExt(inst, infos, e_rr));
 	queried = true;
+
+	gotoIfError3(clean, Platform_getEnv(
+		CharString_createRefCStrConst(OXC3_GPU_IGNORE_ENV), inst->alloc, &ignoreList, e_rr
+	));
+
+	//A list entry that isn't a PCI address ignores nothing, which is said once per enumeration
+
+	if(GraphicsDeviceInfo_pciListFirstInvalid(ignoreList, &invalid))
+		Log_warnLnx(
+			OXC3_GPU_IGNORE_ENV " holds \"%.*s\", which isn't a PCI address (0000:c6:00.0, c6:00.0 or 0000_c6_00_0), "
+			"so it ignores nothing",
+			(int) CharString_length(invalid), invalid.ptr
+		);
 
 	//Derive from hardware reports before masking so explicitly disabled derived bits stay disabled.
 
@@ -160,12 +177,15 @@ static Bool GraphicsInstance_getDeviceInfosDerived(
 
 		gotoIfError3(clean, GraphicsDevice_disableCapabilitiesFromEnv(info, inst->api, inst->alloc, e_rr));
 		GraphicsDeviceInfo_fixCapabilities(info, inst->api);
+
+		info->ignored = GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot);
 	}
 
 clean:
 	if(!s_uccess && queried)
 		ListGraphicsDeviceInfo_free(infos, inst->alloc);
 
+	CharString_free(&ignoreList, inst->alloc);
 	return s_uccess;
 }
 
@@ -220,6 +240,9 @@ Bool GraphicsInstance_getPreferredDevice(
 	for (U64 i = 0; i < tmp.length; ++i) {
 
 		const GraphicsDeviceInfo info = tmp.ptr[i];
+
+		if(info.ignored)
+			continue;
 
 		//Check if vendor and device type are supported
 

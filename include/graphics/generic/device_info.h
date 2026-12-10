@@ -22,6 +22,7 @@
 
 #pragma once
 #include "graphics/generic/graphics_types.h"
+#include "types/container/string.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -502,6 +503,14 @@ typedef struct GraphicsDeviceCapabilities {
 
 } GraphicsDeviceCapabilities;
 
+//Why OxC3 refuses an adapter (GraphicsDeviceInfo::ignored); see docs/graphics_api.md.
+
+typedef enum EGraphicsDeviceIgnored {
+	EGraphicsDeviceIgnored_None         = 0,
+	EGraphicsDeviceIgnored_Env          = 1 << 0,        //OXC3_GPU_IGNORE lists its PCI address
+	EGraphicsDeviceIgnored_Unreachable  = 1 << 1         //off the bus: the platform finds its PCI config space reading all ones
+} EGraphicsDeviceIgnored;
+
 //The device info struct represents a physical device.
 
 typedef struct GraphicsDeviceInfo {
@@ -521,6 +530,15 @@ typedef struct GraphicsDeviceInfo {
 	U64 uuid[2];                    //If UUIDs aren't supported, uuid[0] will be luid and uuid[1] will be 0
 
 	void *ext;
+
+	//PCI address: domain << 16 | bus << 8 | device << 3 | function, U64_MAX where the address can't be had: a Vulkan
+	// driver without VK_EXT_pci_bus_info such as lavapipe, or a D3D12 adapter whose kernel query fails. Every backend
+	// sets it, as 0 is a real address.
+
+	U64 pciSlot;
+
+	EGraphicsDeviceIgnored ignored;        //Why OxC3 refuses the adapter, None for an adapter it can use
+	U32 padding;
 
 } GraphicsDeviceInfo;
 
@@ -576,6 +594,47 @@ Bool GraphicsDeviceInfo_supportsFormatVertexAttribute(ETextureFormat format);
 Bool GraphicsDeviceInfo_supportsFormatLinearFilter(const GraphicsDeviceInfo *deviceInfo, ETextureFormat format);
 
 Bool GraphicsDeviceInfo_supportsDepthStencilFormat(const GraphicsDeviceInfo *deviceInfo, EDepthStencilFormat format);
+
+//PCI addresses (GraphicsDeviceInfo::pciSlot) as text, and the adapters OxC3 ignores.
+
+#define GRAPHICS_PCI_SLOT_CHARS 17        //What GraphicsDeviceInfo_formatPciSlot writes at most, its null terminator included
+
+//One PCI address: domain:bus:device.function as lspci -D and sysfs write it (0000:c6:00.0), bus:device.function with
+// domain 0 (c6:00.0), or either with an underscore for every separator (0000_c6_00_0, which a file name can hold).
+//The domain has 4 to 8 hex digits, the bus and the device 2 (a device below 0x20) and the function 1 (0 to 7), in either
+// case. Anything else is refused, spaces around the address included: false, with *pciSlot left as it was.
+
+Bool GraphicsDeviceInfo_parsePciSlot(CharString str, U64 *pciSlot);
+
+//pciSlot as domain:bus:device.function in lower case with a domain of at least 4 digits, the way sysfs names the device
+// (0000:c6:00.0), or "unknown" for U64_MAX.
+
+void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_CHARS]);
+
+//Whether list names pciSlot: PCI addresses in any form of GraphicsDeviceInfo_parsePciSlot, separated by commas, each one
+// trimmed of whitespace, empty entries skipped. An unknown slot (U64_MAX) is never named.
+//An entry that isn't an address names nothing.
+
+Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot);
+
+//The EGraphicsDeviceIgnored bits of the adapter at pciSlot: Env when ignoreList (OXC3_GPU_IGNORE's value, read as
+// GraphicsDeviceInfo_pciListContains reads it) names it, Unreachable when the platform finds the card off
+// the bus (its PCI config space reads all ones; a platform that can't check never sets it).
+//Best effort and read only: a config space that can't be read counts as reachable. None for an unknown slot (U64_MAX).
+//GraphicsInstance_getDeviceInfos fills GraphicsDeviceInfo::ignored with this.
+
+EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot);
+
+//What the reasons say in a log line or a skip message ("OXC3_GPU_IGNORE lists it", ...); never NULL.
+
+const C8 *EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored ignored);
+
+//The check GraphicsDeviceRef_create starts with, for a caller that wants to refuse an adapter before it loads anything.
+//It fails with Unsupported when info->ignored is set or a fresh GraphicsDeviceInfo_findIgnored over OXC3_GPU_IGNORE finds a
+// reason, so a card that dropped off the bus after the enumeration is refused too. errorSubId is 1 for an adapter off
+// the bus, 0 for one the list names.
+
+Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Allocator *alloc, Error *e_rr);
 
 #ifdef __cplusplus
 	}

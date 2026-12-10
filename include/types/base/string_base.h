@@ -176,6 +176,29 @@ static inline Bool CharString_nextToken(const CharString s, U64 *pos, CharString
 	return true;
 }
 
+//The next part of s split on c, as a ref into s, with *pos left just past the separator.
+//Empty parts come back too ("a,,b" gives a, "", b); false means *pos is past the end.
+
+static inline Bool CharString_nextSplit(const CharString s, C8 c, U64 *pos, CharString *part) {
+
+	if(!pos || !part)
+		return false;
+
+	const U64 len = CharString_length(s);
+
+	if(*pos > len)
+		return false;
+
+	U64 i = *pos;
+
+	while(i < len && s.ptr[i] != c)
+		++i;
+
+	*part = CharString_createRefSizedConst(s.ptr + *pos, i - *pos, false);
+	*pos = i < len ? i + 1 : len + 1;
+	return true;
+}
+
 //Returns false past the end, for a const ref, or when c is 0.
 static inline Bool CharString_setAt(const CharString str, U64 i, C8 c) {
 
