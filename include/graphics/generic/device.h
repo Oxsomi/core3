@@ -314,7 +314,7 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 descriptorHeapBytes, pipelineBytes;
 
-	SpinLock lock;                                          //Locks and their order: docs/graphics_api.md "Thread safety"
+	SpinLock lock;                                          //Lock for submission and marking resources dirty
 
 	DeviceMemoryAllocator allocator;
 
