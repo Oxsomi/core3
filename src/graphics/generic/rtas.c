@@ -21,6 +21,7 @@
 //graphics/generic/rtas.c
 
 #include "graphics/generic/acceleration_structure.h"
+#include "graphics/generic/device.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/graphics_types.h"
 #include "types/container/ref_ptr.h"
@@ -56,4 +57,25 @@ Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+//Read under the device lock, which a compaction holds when it swaps asBuffer.
+
+U64 RTAS_getBufferSize(RTAS *rtas) {
+
+	if(!rtas || !rtas->device)
+		return 0;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(rtas->device);
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		return 0;
+
+	const U64 size = rtas->asBuffer ? DeviceBufferRef_ptr(rtas->asBuffer)->resource.size : 0;
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return size;
 }

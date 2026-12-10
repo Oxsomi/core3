@@ -66,6 +66,12 @@ static Bool CLI_parseFloatInput(const CharString *in, EFloatType type, U64 *bits
 
 		if(!CharString_parseHex(*in, &raw))
 			return false;
+
+		const U64 width = EFloatType_exponentBits(type) + EFloatType_mantissaBits(type) + EFloatType_hasSign(type);
+
+		if(width < 64 && raw >> width)                                  //Bits set above the width of `type`
+			return false;
+
 		*bitsOut = raw;
 		return true;
 	}
@@ -169,7 +175,7 @@ Bool CLI_floatDissect(const ParsedArgs *args) {
 
 	U64 bits = 0;
 	if(!CLI_parseFloatInput(&input, type, &bits)) {
-		Log_errorLnx("float dissect -input must be a decimal value or a 0x... bit pattern.");
+		Log_errorLnx("float dissect -input must be a decimal value or a 0x... bit pattern that fits -type.");
 		return false;
 	}
 

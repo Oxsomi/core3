@@ -20,6 +20,7 @@
 
 //types/container/buffer_hash.c
 
+#include "buffer_sha_common.h"
 #include "types/container/buffer.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/math/type_cast.h"
@@ -47,14 +48,6 @@ static inline U32 Sigma0(U32 x) {
 
 static inline U32 Sigma1(U32 x) {
 	return U32_ror(x, 6) ^ U32_ror(x, 11) ^ U32_ror(x, 25);
-}
-
-static inline U32 Ch(U32 x, U32 y, U32 z) {
-	return (x & y) ^ (~x & z);
-}
-
-static inline U32 Maj(U32 x, U32 y, U32 z) {
-	return (x & y) ^ (x & z) ^ (y & z);
 }
 
 //TODO: Replace with U32x4_add if available
@@ -115,8 +108,8 @@ static inline I32x4 I32x4_sha256rnds2(I32x4 a, I32x4 b, I32x4 k) {
 
 		U32 Wki = (U32) I32x4_get(k, i);
 
-		U32 T = Ch(E, F, G) + Sigma1(E) + Wki + H;
-		U32 A1 = T + Maj(A, B, C) + Sigma0(A);
+		U32 T = U32_shaCh(E, F, G) + Sigma1(E) + Wki + H;
+		U32 A1 = T + U32_shaMaj(A, B, C) + Sigma0(A);
 		U32 E1 = T + D;
 
 		U32 H1 = G;
@@ -329,7 +322,7 @@ MD5Hash Buffer_md5(const Buffer buf) {
 
 	if (off >= 56) {
 		MD5State_update(&state, Buffer_createRefConst(tmp, 64));
-		Buffer_unsetAllBits(Buffer_createRefConst(tmp, 64), NULL);
+		Buffer_unsetAllBits(Buffer_createRef(tmp, 64), NULL);
 	}
 
 	*(U64*) (tmp + 56) = bufLen << 3;

@@ -28,6 +28,7 @@ OXC3_TEST_MAIN(types_base) {
 	Test t = (Test) { 0 };
 
 	Test_time(&t);
+	Test_timeCalendar(&t);
 	Test_typeId(&t);
 	Test_endianness(&t);
 
