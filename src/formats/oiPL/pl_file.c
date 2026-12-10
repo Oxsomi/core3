@@ -237,6 +237,13 @@ Bool PLDescriptorBinding_validate(
 			0, "PLDescriptorBinding_validate() the register class can't carry the write flag"
 		));
 
+	//Input attachments are only read by the pixel stage
+
+	if(classType == EGfxRegisterType_SubpassInput && (b->visibility & ~(U32) (1u << EGfxPipelineStage_Pixel)))
+		retError(clean, Error_invalidState(
+			0, "PLDescriptorBinding_validate() a SubpassInput can only be visible to the pixel stage"
+		));
+
 	if (
 		(classType == EGfxRegisterType_ConstantBuffer || classType == EGfxRegisterType_PushConstants) &&
 		(!b->strideOrLength || b->strideOrLength > 64 * KIBI)

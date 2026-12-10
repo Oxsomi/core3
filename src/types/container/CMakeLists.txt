@@ -56,6 +56,17 @@ if("${simd}" STREQUAL "sse")
 	endif()
 endif()
 
+# The SHA-512 instructions are optional on arm64; only their kernel is built for them (buffer_sha512_internal.h).
+# MSVC needs no option for them.
+
+if("${simd}" STREQUAL "neon" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+	if(isClangCl)
+		set_source_files_properties(simd/neon/buffer_sha512_arm.c PROPERTIES COMPILE_OPTIONS "/clang:-march=armv8.2-a+sha3")
+	else()
+		set_source_files_properties(simd/neon/buffer_sha512_arm.c PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+sha3")
+	endif()
+endif()
+
 source_group("Source Files (${platform})" FILES ${typesContainerPlatformSources})
 source_group("Source Files (simd: ${simd})" FILES ${typesContainerSIMDSources})
 source_group("Source Files (unix)" FILES ${typesContainerUnixSources})
