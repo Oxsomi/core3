@@ -80,5 +80,18 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
+	//Durability through the wrapper: write via the handle, sync the handle, sync the path.
+	if(Test_assert(t, "openWrite", FileHandle::open(loc, types, handle, c::EFileOpenType_ReadWrite, true,
+		e_rr
+	))) {
+
+		Test_assert(t, "writeHandle", handle.write(c::Buffer_createRefConst(payload, length), 0, 0, e_rr));
+		Test_assert(t, "flushHandle", handle.flush(e_rr));
+		Test_assert(t, "flushHandleTwice", handle.flush(e_rr));
+		handle.release();
+	}
+
+	Test_assert(t, "flushPath", file::flush(loc, &alloc, e_rr));
+
 	Test_assert(t, "remove", file::remove(loc, &alloc, e_rr));
 }

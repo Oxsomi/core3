@@ -169,6 +169,9 @@ impl Bool FileHandle_readPhysical(FileHandle *handle, U64 offset, U64 length, Bu
 
 impl void FileHandle_closePhysical(const void *handle, const Allocator *alloc);
 
+impl Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr);
+impl Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr);
+
 //Generic implementations (can call both virtual/physical and handle all resolve logic)
 
 Bool File_getInfo(const CharString *loc, FileInfo *info, const Allocator *alloc, Error *e_rr) {
@@ -531,6 +534,34 @@ clean:
 	return s_uccess;
 }
 
+Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	CharString resolved = CharString_createNull();
+	FileInfo info = (FileInfo) { 0 };
+
+	//No retry loop: a sync failure is a storage or permission fact, not contention.
+	(void) maxTimeout;
+
+	Bool isVirtual = false;
+
+	if(!loc || !CharString_isValidFilePath(*loc))
+		retError(clean, Error_invalidParameter(0, 0, "File_flush()::loc must be a valid file path"));
+
+	if(File_isVirtual(*loc))
+		retError(clean, Error_invalidOperation(0, "File_flush() is not permitted on virtual files, only physical"));
+
+	gotoIfError3(clean, File_resolve(loc, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &resolved, e_rr));
+	gotoIfError3(clean, File_getInfoPhysical(&resolved, &info, alloc, e_rr));
+
+	s_uccess = File_flushPhysical(&resolved, info.type == EFileType_Folder, alloc, e_rr);
+
+clean:
+	FileInfo_free(&info, alloc);
+	CharString_free(&resolved, alloc);
+	return s_uccess;
+}
+
 void FileHandle_close(void *handleGeneric, const Allocator *alloc) {
 
 	FileHandle *handle = (FileHandle*) handleGeneric;
@@ -682,6 +713,27 @@ Bool FileHandleRef_read(const FileHandleRef *handleRef, U64 off, U64 len, Buffer
 
 	if(size)
 		gotoIfError3(clean, FileHandle_readPhysical(handle, off, size, output, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+Bool FileHandleRef_flush(FileHandleRef *handleRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!handleRef)
+		retError(clean, Error_nullPointer(0, "FileHandleRef_flush()::handle is required"));
+
+	if(!handleRef->refPtrType || handleRef->refPtrType->typeId != (TypeId) EPlatformsTypeId_FileHandle)
+		retError(clean, Error_invalidOperation(0, "FileHandleRef_flush()::handle is an invalid type"));
+
+	FileHandle *handle = RefPtr_data(handleRef, FileHandle);
+
+	if(!handle->ext)
+		retError(clean, Error_invalidOperation(0, "FileHandleRef_flush()::handle is not open"));
+
+	gotoIfError3(clean, FileHandle_flushPhysical(handle, e_rr));
 
 clean:
 	return s_uccess;
