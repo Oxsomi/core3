@@ -246,6 +246,25 @@ typedef RefPtr FileStreamRef;
 
 RefPtrType FileStream_makeType(const Allocator *alloc);
 
+//Identity of the open regular file, independent of later replacements of its path.
+//Times are in nanoseconds since the Unix epoch. A filesystem determines their effective resolution.
+//strongChange is true only on a filesystem that tracks changes finely on the open object; when it
+// is false the changed time may stay 0.
+
+typedef struct FileIdentity {
+	U64 bytes, device, file;
+	Ns modified, changed;
+	Bool strongChange;        //A recognized filesystem with fine-grained change tracking on the open object
+} FileIdentity;
+
+//Returns false and leaves *identity untouched, writing the reason to *e_rr when it is not NULL:
+//NullPointer for a NULL stream or identity, InvalidParameter for a stream that is not a file
+// stream, InvalidOperation when the stream has no open file, and the platform's own error when the
+// platform cannot report the identity (a file that is not a regular file, or a failing query). The
+// call is a read-only query, safe to run concurrently with reads of the same stream; the values
+// describe the moment of the call, not any later change to the file.
+Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity, Error *e_rr);
+
 Bool File_openStream(
 	const CharString *loc,
 	Ns timeout,

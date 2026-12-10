@@ -31,6 +31,11 @@
 #include "types/base/mathi.h"
 
 #include <sys/stat.h>
+#if defined(__APPLE__)
+	#include <sys/mount.h>
+#elif defined(__linux__)
+	#include <sys/vfs.h>
+#endif
 #include <dirent.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -361,6 +366,65 @@ Bool File_openPhysical(
 		.fileSizeType = FileHandle_makeFileSizeType(fileSize, EFileOpenType_create(isRead, isWrite))
 	};
  
+clean:
+	return s_uccess;
+}
+
+Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	struct stat info;
+
+	if(fstat((int) (intptr_t) handle->ext, &info))
+		retError(clean, Error_stderr(0, "FileHandle_identityPhysical() fstat failed"));
+
+	if(!S_ISREG(info.st_mode))
+		retError(clean, Error_invalidOperation(0, "FileHandle_identityPhysical()::handle is not a regular file"));
+
+	if(!info.st_ino)
+		retError(clean, Error_stderr(1, "FileHandle_identityPhysical() file number is 0"));
+
+	identity->bytes = (U64) info.st_size;
+	identity->device = (U64) info.st_dev;
+	identity->file = (U64) info.st_ino;
+	identity->strongChange = false;
+
+	//Unknown, network and FAT volumes require a content check. The ext family shares
+	// a magic number; a zero fractional ctime is inconclusive on its older inode formats.
+	#if defined(__APPLE__)
+		struct statfs volume;
+
+		if(!fstatfs((int) (intptr_t) handle->ext, &volume)) {
+			const CharString fs = CharString_createRefCStrConst(volume.f_fstypename);
+			const CharString apfs = CharString_createRefCStrConst("apfs");
+			identity->strongChange = CharString_equalsStringSensitive(&fs, &apfs);
+		}
+	#elif defined(__linux__)
+		struct statfs volume;
+
+		if(!fstatfs((int) (intptr_t) handle->ext, &volume))
+			switch((U32) volume.f_type) {
+				case 0xEF53u:
+					identity->strongChange = info.st_ctim.tv_nsec != 0;
+					break;
+				case 0x58465342u:       //XFS
+				case 0x9123683Eu:       //Btrfs
+				case 0x01021994u:       //tmpfs
+					identity->strongChange = true;
+					break;
+				default: break;
+			}
+	#endif
+
+	#if defined(__APPLE__)
+		identity->modified = Ns_fromTimespec(info.st_mtimespec);
+		identity->changed = Ns_fromTimespec(info.st_ctimespec);
+	#else
+		identity->modified = Ns_fromTimespec(info.st_mtim);
+		identity->changed = Ns_fromTimespec(info.st_ctim);
+	#endif
+
 clean:
 	return s_uccess;
 }

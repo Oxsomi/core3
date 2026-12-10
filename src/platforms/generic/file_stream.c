@@ -74,6 +74,39 @@ static void FileStream_close(OxStream *stream, const Allocator *alloc) {
 	RefPtr_dec(&((FileStream*)stream)->handle);
 }
 
+impl Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity, Error *e_rr);
+
+Bool FileStream_identity(const StreamRef *stream, FileIdentity *identity, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!stream)
+		retError(clean, Error_nullPointer(0, "FileStream_identity()::stream is required"));
+
+	if(!identity)
+		retError(clean, Error_nullPointer(1, "FileStream_identity()::identity is required"));
+
+	const OxStream *s = RefPtr_data(stream, OxStream);
+
+	if(s->close != FileStream_close)
+		retError(clean, Error_invalidParameter(0, 0, "FileStream_identity()::stream must be a file stream"));
+
+	const FileHandle *handle = RefPtr_data(RefPtr_data(stream, FileStream)->handle, FileHandle);
+
+	//A handle that was never assigned, or one that is not open (ext NULL), refuses too: an unguarded
+	// delegate would fstat(0) on Unix and report whatever stdin is (the generic layer reads ext NULL as "not open",
+	// the same way FileHandleRef_write and FileHandleRef_read do)
+
+	if(!handle || !handle->ext)
+		retError(clean, Error_invalidOperation(0, "FileStream_identity()::stream has no open file"));
+
+	if(!FileHandle_identityPhysical(handle, identity, e_rr))
+		s_uccess = false;
+
+clean:
+	return s_uccess;
+}
+
 RefPtrType FileStream_makeType(const Allocator *alloc) {
 	return Stream_inheritType(alloc, sizeof(FileStream) - sizeof(OxStream));
 }

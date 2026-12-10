@@ -121,6 +121,15 @@ if(EnableTests AND OxC3TestExecutables)
 		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
 	endif()
 
+	# Platform-dependent test rows: CMake picks the folder the way the library sources above do.
+	# The bundles glob test/interface recursively and never compile a Windows TU there (cmake/oxc3.cmake filters it).
+	# The unix folder compiles on every UNIX platform.
+	if(WIN32)
+		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/windows/*.cpp")
+	elseif(UNIX)
+		file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
+	endif()
+
 	add_executable(
 		OxC3_plinttst
 		${testsInterfaceC}
