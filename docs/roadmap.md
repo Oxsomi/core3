@@ -327,9 +327,9 @@ Roughly ordered by how often the gap bites.
 ### Locking, threads and robustness
 
 - **One device wide SpinLock** guards submit, wait (fence waits included), create/free, markDirty and the registry.
-  About 70 acquires spin with U64_MAX and no timeout. The lock order (command list, swapchain, pending resources
-  under the device lock; markDirty takes buffer then device) is undocumented: document it and consider a blocking
-  lock for long holds.
+  The lock order is documented in [graphics_api.md](graphics_api.md) "Thread safety". The device, swapchain and
+  resource locks spin with U64_MAX and no timeout, so a lock-order inversion hangs instead of failing. Consider a
+  blocking lock for long holds.
 - **Submit orchestration is duplicated per backend** (~400 lines each in dx_device.c / vk_device.c, and
   getCommandAllocator diverges). Proposal: [proposals/submit_skeleton.md](proposals/submit_skeleton.md).
 - **An idle JobQueue polls.** A worker with nothing to run sleeps `JobQueue_idleSleep` (100 us) and looks again, and
@@ -394,7 +394,6 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   Ext/Impl pairs; the graphics.hpp wrapper; registering the interface test.
 - **Memory model:** blocks and the 2000 block limit; dedicated vs shared; staging; mappedMemoryExt; the memory
   budget API; the freed resource ring.
-- **Thread safety:** a table of which calls are thread safe (to be written, from the locking item above).
 
 ## Debugging lore (expensive lessons, do not relearn)
 

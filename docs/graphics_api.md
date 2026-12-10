@@ -681,6 +681,21 @@ firing.
 - Through GraphicsDeviceRef_create; see overview.
 - `GraphicsDeviceRef_getMemoryBudget` reports the memory in use and `GraphicsDeviceRef_getMemoryLimit` the budget it counts against; `GraphicsDeviceRef_forbidOverBudgetFallback` turns the allocator's over budget fallbacks off (see "Functions").
 
+### Thread safety
+
+Every graphics lock is a SpinLock. The device, swapchain, buffer and texture locks spin without a timeout; `CommandListRef_begin` waits as long as the caller's timeout allows, and a descriptor binding or table lock gives up after one second and the call fails.
+
+Lock order as the code takes it:
+
+- a submit: `device->lock`, then each `commandList->lock`, `swapchain->lock` and pending resource lock
+- `swapchain->lock`, then `device->lock`: a resize whose swapchain is in flight waits through `GraphicsDeviceRef_wait`, so the device lock is held across the fence waits under the swapchain lock
+- a resource lock, then `device->lock`: `DeviceBufferRef_markDirty`, `DeviceTextureRef_markDirty` (only for a resource that is not pending) and the free paths
+- `device->lock`, then `allocator->lock`: a submit that creates a buffer
+- `binding->lock`, then `table->lock`: descriptor table calls that add or remove a reference
+- a resource lock, then `allocator->lock`: freeing a resource's memory
+
+A submit takes `device->lock` before the swapchain and pending resource locks, the second and third lines the other way round. markDirty never meets a submit (a resource the submit locks is pending, and markDirty takes `device->lock` only for one that is not), but `SwapchainRef_resize` on a swapchain that another thread is submitting, or freeing the last reference to a pending resource while another thread submits, hangs: both spins are unbounded.
+
 ## Command list
 
 ### Summary
