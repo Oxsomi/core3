@@ -389,7 +389,7 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		inVideoMemory ? allocator->device->info.capabilities.dedicatedMemory :
 		allocator->device->info.capabilities.sharedMemory;
 
-	//A shared block is halved while it would go past the OS budget, down to what the request needs
+	//A shared block is halved while it would go past the OS budget, down to what the request needs and the heap alignment
 
 	const Bool known = usedMem != U64_MAX && budget != U64_MAX;
 
@@ -484,9 +484,11 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		if (!allocator->blocks.ptr[i].isActive)
 			break;
 
+	//A dedicated block holds one allocation at offset 0: no alignment inside; a shared block keeps the driver's alignment
+
 	AllocationBufferAllocate allocation = (AllocationBufferAllocate) {
 		.allocationBuffer = &block.allocations,
-		.alignment = req.alignment,
+		.alignment = isDedicated ? 1 : req.alignment,
 		.isNonLinearResource = false,
 		.alloc = alloc
 	};

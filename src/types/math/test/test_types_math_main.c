@@ -47,8 +47,7 @@ OXC3_TEST_MAIN(types_math) {
 		if(Platform_detectCPUFeatures() & ECPUFeatures_Vec8i)
 			Test_vec8iAVX2(&t);
 
-		else
-			Test_print(&t, "I32x8 (AVX2): skipped, this CPU has no AVX2");
+		else Test_print(&t, "I32x8 (AVX2): skipped, this CPU has no AVX2");
 
 	#endif
 

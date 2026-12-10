@@ -130,12 +130,16 @@ static inline U64 DLFile_entrySize(const DLFile *file, U64 i) {
 //Returns false for a null/unallocated file and true for an initialized empty file.
 Bool DLFile_canReadFullyLoaded(const DLFile *file);
 
+//The cache size in bytes; 0 leaves the file without a cache and dlFile has to be unallocated on entry.
 Bool DLFile_create(const DLSettings *settings, U64 cacheSize, const Allocator *alloc, DLFile *dlFile, Error *e_rr);
+
 //Frees the entries and cache the file owns (what DLFile_addEntry took over, or a read loaded), not refs to the caller's memory.
 //An encrypted file's entries are decrypted plaintext, so these are wiped before they go back to the allocator,
 // along with the key.
 void DLFile_free(DLFile *dlFile, const Allocator *alloc);
 
+//Deep copy of the owned entries and the cache; refs outside the cache and stream entries are shared.
+//The copy has to be unallocated and a null dlFile yields an empty copy.
 Bool DLFile_createCopy(const DLFile *dlFile, const Allocator *alloc, DLFile *copy, Error *e_rr);
 Bool DLFile_reserve(DLFile *dlFile, U64 reserve, const Allocator *alloc, Error *e_rr);
 
