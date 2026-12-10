@@ -64,7 +64,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -75,57 +76,57 @@ using namespace oxc;
 // resource one), which no other test exercises; on Vulkan it proves sampler descriptors in a plain set.
 //An 8x8 nearest sampled texture at texel centers has to reproduce its texels exactly.
 
-extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulSampler(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/sampler");
+	Test_setModule(t, "Bindful/sampler");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	const c::Allocator *alloc = dev.alloc();
+	const Allocator *alloc = dev.alloc();
 
-	gfxtest::OwnedSHFile file(alloc);
+	OwnedSHFile file(alloc);
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful sampler tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful sampler tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceTexture texture;
-	gfx::Sampler sampler;
-	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceTexture texture;
+	oxc::gfx::Sampler sampler;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(alloc);
+	OwnedLayoutInfo layoutInfo(alloc);
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful sampler layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful sampler heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Bindful sampler table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Bindful sampler table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
@@ -133,29 +134,29 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	//createTexture takes ownership of the data, so the guard only has anything to free on the paths that
 	//never get that far.
 
-	gfx::OwnedList<c::Buffer> texData(alloc);
+	oxc::gfx::OwnedList<Buffer> texData(alloc);
 
-	if(!Test_assert(t, "texAlloc", c::Buffer_createUninitializedBytes(8 * 8 * 4, alloc, &texData.list, e_rr)))
+	if(!Test_assert(t, "texAlloc", Buffer_createUninitializedBytes(8 * 8 * 4, alloc, &texData.list, e_rr)))
 		return;
 
-	for(c::U64 i = 0; i < 64; ++i) {
-		texData.list.ptrNonConst[i * 4] = (c::U8)(i * 3);
+	for(U64 i = 0; i < 64; ++i) {
+		texData.list.ptrNonConst[i * 4] = (U8) (i * 3);
 		texData.list.ptrNonConst[i * 4 + 1] = 0;
 		texData.list.ptrNonConst[i * 4 + 2] = 0;
 		texData.list.ptrNonConst[i * 4 + 3] = 0xFF;
 	}
 
 	if(!Test_assert(t, "textureCreate", dev.createTexture(
-		c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
+		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
 		"Bindful sampler texture", &texData.list, texture, nullptr, e_rr
 	)))
 		return;
 
 	//createTexture took ownership of the data; clearing the guard's buffer keeps it from freeing it twice
 
-	texData.list = c::Buffer_createNull();
+	texData.list = Buffer_createNull();
 
-	const c::SamplerInfo samplerInfo = { .filter = c::ESamplerFilterMode_Nearest };
+	const SamplerInfo samplerInfo = { .filter = ESamplerFilterMode_Nearest };
 
 	if(!Test_assert(t, "samplerCreate", dev.createSampler(
 		samplerInfo, "Bindful sampler sampler", sampler, nullptr, true, e_rr
@@ -163,21 +164,21 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Bindful sampler output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Bindful sampler output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor texDesc = c::Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
-	const c::Descriptor sampDesc = c::Descriptor_sampler(sampler.handle());
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor texDesc = Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
+	const Descriptor sampDesc = Descriptor_sampler(sampler.handle());
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setTex", table.setByName("tex", texDesc, 0, false, e_rr));
 	Test_assert(t, "setSamp", table.setByName("samp", sampDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful sampler pipeline layout", pipelineLayout, e_rr
@@ -189,10 +190,10 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -201,15 +202,15 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = texture.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = texture.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -219,14 +220,14 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i] == i * 3;
 
 			Test_assert(t, "bindfulSampleResults", allMatch);
@@ -239,47 +240,47 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 // dead code without it). The buffer is exactly 256 bytes with EDeviceBufferUsage_Uniform, since a CBV's
 // length must be 256-byte aligned and equal the size reflection reported.
 
-extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulCbuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/cbuffer");
+	Test_setModule(t, "Bindful/cbuffer");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_cbuffer.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful CBV tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_cbuffer.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful CBV tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer consts, output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer consts, output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful CBV layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1,
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1,
 		.maxConstantBuffers = 1, .maxDescriptorTables = 1
 	};
 
@@ -287,35 +288,35 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Bindful CBV table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Bindful CBV table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	//scaleBias.x = 3, scaleBias.y = 7: the shader writes i * 3 + 7, same values module 41 proves
 
-	c::U32 constsData[64] = { 3, 7, 0, 0 };
-	c::Buffer constsRef = c::Buffer_createRefConst(constsData, sizeof(constsData));
+	U32 constsData[64] = { 3, 7, 0, 0 };
+	Buffer constsRef = Buffer_createRefConst(constsData, sizeof(constsData));
 
 	if(!Test_assert(t, "constsCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_Uniform, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None,
 		"Bindful CBV constants", &constsRef, consts, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Bindful CBV output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Bindful CBV output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor constsDesc = c::Descriptor_buffer(consts.handle(), 0, 0, NULL, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor constsDesc = Descriptor_buffer(consts.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setConsts", table.setByName("consts", constsDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful CBV pipeline layout", pipelineLayout, e_rr
@@ -327,10 +328,10 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -339,15 +340,15 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = consts.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = consts.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -357,14 +358,14 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i] == i * 3 + 7;
 
 			Test_assert(t, "cbufferResults", allMatch);
@@ -376,40 +377,40 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 //The only executor of a UAV texture in a table. The target is a RenderTexture because DeviceTexture
 // creation refuses ShaderWrite; k / 255 stores are exact in 8 bit UNORM, so the pull byte compares.
 
-extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulRwTexture(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/rwTexture");
+	Test_setModule(t, "Bindful/rwTexture");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rwtex.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful RW texture tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_rwtex.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful RW texture tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
@@ -418,27 +419,27 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxTexturesRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxTexturesRW = 1, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful RW texture heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Bindful RW texture table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Bindful RW texture table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "targetCreate", dev.createRenderTexture(
-		8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderWrite, "Bindful RW texture target",
-		target, c::EMSAASamples_Off, nullptr, e_rr
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderWrite, "Bindful RW texture target",
+		target, EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor targetDesc = c::Descriptor_texture(target.handle(), 0, 0, 0, 0, 0, 0);
+	const Descriptor targetDesc = Descriptor_texture(target.handle(), 0, 0, 0, 0, 0, 0);
 
 	Test_assert(t, "setTarget", table.setByName("outTex", targetDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful RW texture pipeline layout", pipelineLayout, e_rr
@@ -450,10 +451,10 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -465,11 +466,11 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	// the first transition as a discard (D3D12's NOT_ZEROED rule wants a discard, clear or copy first)
 
 	{
-		gfx::CommandScope scope = commandList.scope(
-			{ { .resource = target.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true } }, 1, {}, e_rr
+		oxc::gfx::CommandScope scope = commandList.scope(
+			{ { .resource = target.handle(), .stage = EPipelineStage_Compute, .isWrite = true } }, 1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -479,17 +480,17 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList)) {
+	if (submitAndWait(t, dev, commandList)) {
 
 		//Each pixel holds R = i * 3, A = 255, so the packed value is 0xFF000000 | (i * 3)
 
-		c::TestShaderPixels pixels {};
+		TestShaderPixels pixels {};
 
-		if (gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)) {
+		if (pullPixels(t, dev, emptyList, target.handle(), pixels)) {
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= pixels.pixels[i] == (0xFF000000u | (i * 3));
 
 			Test_assert(t, "rwTextureResults", allMatch);
@@ -503,90 +504,90 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 // contributes a distinguishable term. Non bindless sets have no partially-bound semantics, so every element
 // the shader statically reads is populated before submit.
 
-extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulArray(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/array");
+	Test_setModule(t, "Bindful/array");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_array.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful array tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_array.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful array tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer inputs[4], output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer inputs[4], output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful array layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 5, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 5, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful array heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Bindful array table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Bindful array table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	//Element j holds i + j * 1000 at slot i, so the sum 4i + 6000 breaks if any slot is misaddressed
 
-	for(c::U32 j = 0; j < 4; ++j) {
+	for(U32 j = 0; j < 4; ++j) {
 
-		c::U32 data[64];
+		U32 data[64];
 
-		for(c::U32 i = 0; i < 64; ++i)
+		for(U32 i = 0; i < 64; ++i)
 			data[i] = i + j * 1000;
 
-		c::Buffer dataRef = c::Buffer_createRefConst(data, sizeof(data));
+		Buffer dataRef = Buffer_createRefConst(data, sizeof(data));
 
 		if(!Test_assert(t, "inputCreate", dev.createBufferData(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 			"Bindful array input", &dataRef, inputs[j], nullptr, e_rr
 		)))
 			return;
 
-		const c::Descriptor desc = c::Descriptor_buffer(inputs[j].handle(), 0, 0, NULL, 0);
+		const Descriptor desc = Descriptor_buffer(inputs[j].handle(), 0, 0, NULL, 0);
 
 		Test_assert(t, "setInput", table.setByName("inputs", desc, j, false, e_rr));
 	}
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Bindful array output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Bindful array output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful array pipeline layout", pipelineLayout, e_rr
@@ -598,28 +599,28 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::Transition transitions[5] = {
-		{ .resource = inputs[0].handle(), .stage = c::EPipelineStage_Compute },
-		{ .resource = inputs[1].handle(), .stage = c::EPipelineStage_Compute },
-		{ .resource = inputs[2].handle(), .stage = c::EPipelineStage_Compute },
-		{ .resource = inputs[3].handle(), .stage = c::EPipelineStage_Compute },
-		{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+	const Transition transitions[5] = {
+		{ .resource = inputs[0].handle(), .stage = EPipelineStage_Compute },
+		{ .resource = inputs[1].handle(), .stage = EPipelineStage_Compute },
+		{ .resource = inputs[2].handle(), .stage = EPipelineStage_Compute },
+		{ .resource = inputs[3].handle(), .stage = EPipelineStage_Compute },
+		{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 	};
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scopeSpan(transitions, 5, 1, nullptr, 0, e_rr);
-		Test_assert(t, "scope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scopeSpan(transitions, 5, 1, nullptr, 0, e_rr);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -629,14 +630,14 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i] == i * 4 + 6000;
 
 			Test_assert(t, "arrayResults", allMatch);
@@ -648,83 +649,83 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 //space1 maps to a second descriptor set on Vulkan and a distinct RegisterSpace range on D3D12; no other
 // layout in the suite leaves space0. The copy result proves both spaces really reached the shader.
 
-extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulSpaces(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/spaces");
+	Test_setModule(t, "Bindful/spaces");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_spaces.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful spaces tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_spaces.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful spaces tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer src, output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer src, output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful spaces layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful spaces heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Bindful spaces table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Bindful spaces table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
-	c::U32 srcData[64];
+	U32 srcData[64];
 
-	for(c::U32 i = 0; i < 64; ++i)
+	for(U32 i = 0; i < 64; ++i)
 		srcData[i] = i;
 
-	c::Buffer srcRef = c::Buffer_createRefConst(srcData, sizeof(srcData));
+	Buffer srcRef = Buffer_createRefConst(srcData, sizeof(srcData));
 
 	if(!Test_assert(t, "srcCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 		"Bindful spaces src", &srcRef, src, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Bindful spaces output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Bindful spaces output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor srcDesc = c::Descriptor_buffer(src.handle(), 0, 0, NULL, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor srcDesc = Descriptor_buffer(src.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setSrc", table.setByName("input", srcDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Bindful spaces pipeline layout", pipelineLayout, e_rr
@@ -736,10 +737,10 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -748,15 +749,15 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = src.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = src.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -766,14 +767,14 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i] == i * 5 + 3;
 
 			Test_assert(t, "spacesResults", allMatch);
@@ -788,65 +789,65 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 //The vertex stage scales the triangle by a value it reads, so a register that never became visible there
 // collapses the triangle and no pixel survives to be compared.
 
-extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulSharedRegister(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/sharedRegister");
+	Test_setModule(t, "Bindful/sharedRegister");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-		c::Test_print(t, "Device lacks direct rendering, skipping shared register tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+		Test_print(t, "Device lacks direct rendering, skipping shared register tests");
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_shared_reg.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping shared register tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_shared_reg.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping shared register tests");
 		return;
 	}
 
-	const c::U32 vertexId = gfxtest::entry(t, dev, file.list, "mainVertex");
-	const c::U32 pixelId = gfxtest::entry(t, dev, file.list, "mainPixel");
+	const U32 vertexId = entry(t, dev, file.list, "mainVertex");
+	const U32 pixelId = entry(t, dev, file.list, "mainPixel");
 
-	if(vertexId == c::U32_MAX || pixelId == c::U32_MAX)
+	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer shared;
-	gfx::RenderTexture target;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer shared;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	//Detecting from both entries at once is what unions the visibility of the register they share
 
-	const c::U32 entryIds[2] = { vertexId, pixelId };
+	const U32 entryIds[2] = { vertexId, pixelId };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayoutFromEntries(
-		file.list, entryIds, 2, layoutInfo.list, c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags) 0, e_rr
+		file.list, entryIds, 2, layoutInfo.list, EDescriptorLayoutFlags_None,
+		(EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	//The union is the point, so it is asserted rather than assumed from the pixels alone
 
-	c::Bool sharedVisibility = false;
+	Bool sharedVisibility = false;
 
-	for(c::U64 i = 0; i < layoutInfo.list.bindings.length; ++i) {
+	for(U64 i = 0; i < layoutInfo.list.bindings.length; ++i) {
 
-		const c::U32 visibility = layoutInfo.list.bindings.ptr[i].visibility;
+		const U32 visibility = layoutInfo.list.bindings.ptr[i].visibility;
 
 		if (
-			(visibility & (1 << c::EGfxPipelineStage_Vertex)) &&
-			(visibility & (1 << c::EGfxPipelineStage_Pixel))
+			(visibility & (1 << EGfxPipelineStage_Vertex)) &&
+			(visibility & (1 << EGfxPipelineStage_Pixel))
 		)
 			sharedVisibility = true;
 	}
@@ -856,52 +857,52 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Shared register layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Shared register heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Shared register table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Shared register table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	//Slot 0 is the vertex stage's scale (1), bytes 16.. are the color the pixel stage returns
 
-	const c::F32 color[4] = { 1, 102.f / 255, 51.f / 255, 1 };
-	c::U32 sharedData[8] = { 1, 0, 0, 0 };
-	c::Buffer_memcpy(
-		c::Buffer_createRef(&sharedData[4], sizeof(c::F32) * 4),
-		c::Buffer_createRefConst(color, sizeof(color))
+	const F32 color[4] = { 1, 102.f / 255, 51.f / 255, 1 };
+	U32 sharedData[8] = { 1, 0, 0, 0 };
+	Buffer_memcpy(
+		Buffer_createRef(&sharedData[4], sizeof(F32) * 4),
+		Buffer_createRefConst(color, sizeof(color))
 	);
 
-	c::Buffer sharedRef = c::Buffer_createRefConst(sharedData, sizeof(sharedData));
+	Buffer sharedRef = Buffer_createRefConst(sharedData, sizeof(sharedData));
 
 	if(!Test_assert(t, "sharedCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 		"Shared register buffer", &sharedRef, shared, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor sharedDesc = c::Descriptor_buffer(shared.handle(), 0, 0, NULL, 0);
+	const Descriptor sharedDesc = Descriptor_buffer(shared.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setShared", table.setByName("sharedParams", sharedDesc, 0, false, e_rr));
 
 	if(!Test_assert(t, "targetCreate", dev.createRenderTexture(
-		8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Shared register target", target,
-		c::EMSAASamples_Off, nullptr, e_rr
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Shared register target", target,
+		EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Shared register pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	const c::PipelineGraphicsInfo pipelineInfo = {
-		.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
+	const PipelineGraphicsInfo pipelineInfo = {
+		.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
 		.attachmentCountExt = 1
 	};
 
@@ -911,10 +912,10 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -925,22 +926,22 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	{
 		//The vertex stage reads it too, so the transition names the earliest stage that touches it
 
-		gfx::CommandScope scope = commandList.scope(
-			{ { .resource = shared.handle(), .stage = c::EPipelineStage_Vertex } }, 1, {}, e_rr
+		oxc::gfx::CommandScope scope = commandList.scope(
+			{ { .resource = shared.handle(), .stage = EPipelineStage_Vertex } }, 1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 
 		{
-			gfx::CommandRender render = scope.render(
-				c::I32x2_zero, c::I32x2_create2(8, 8),
-				{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } }, nullptr, e_rr
+			oxc::gfx::CommandRender render = scope.render(
+				I32x2_zero, I32x2_create2(8, 8),
+				{ { .image = target.handle(), .load = ELoadAttachmentType_Clear } }, nullptr, e_rr
 			);
 
-			Test_assert(t, "renderStart", (c::Bool) render);
-			Test_assert(t, "viewportScissor", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+			Test_assert(t, "renderStart", (Bool) render);
+			Test_assert(t, "viewportScissor", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
 			Test_assert(t, "bindPipeline", render.setGraphicsPipeline(pipeline, e_rr));
 			Test_assert(t, "draw", render.drawUnindexed(3, 1, e_rr));
 			Test_assert(t, "renderEnd", render.end(e_rr));
@@ -951,8 +952,8 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+	if (submitAndWait(t, dev, commandList))
+		(void) checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
 }
 
 // -- 57. Comparison sampler against a depth texture -----------------------------
@@ -965,48 +966,48 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 // compares its own reference against it: with a Less comparison the answer flips at exactly half the
 // threads, which no filtering or precision detail can move.
 
-extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulSamplerCmp(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/samplerCmp");
+	Test_setModule(t, "Bindful/samplerCmp");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-		c::Test_print(t, "Device lacks direct rendering, skipping comparison sampler tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+		Test_print(t, "Device lacks direct rendering, skipping comparison sampler tests");
 		return;
 	}
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler_cmp.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping comparison sampler tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler_cmp.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping comparison sampler tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DepthStencil depth;
-	gfx::RenderTexture colorTarget;
-	gfx::Sampler sampler;
-	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DepthStencil depth;
+	oxc::gfx::RenderTexture colorTarget;
+	oxc::gfx::Sampler sampler;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
@@ -1015,35 +1016,35 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Comparison sampler heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Comparison sampler table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Comparison sampler table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	//allowShaderRead is what makes the depth buffer bindable as a texture at all
 
 	if(!Test_assert(t, "depthCreate", dev.createDepthStencil(
-		8, 8, c::EDepthStencilFormat_D32, true, "Comparison sampler depth", depth, c::EMSAASamples_Off, e_rr
+		8, 8, EDepthStencilFormat_D32, true, "Comparison sampler depth", depth, EMSAASamples_Off, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "colorCreate", dev.createRenderTexture(
-		8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Comparison sampler color", colorTarget,
-		c::EMSAASamples_Off, nullptr, e_rr
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Comparison sampler color", colorTarget,
+		EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
 	//Comparison samplers are a distinct descriptor: enableComparison is what the table's write checks the
 	// register type against
 
-	const c::SamplerInfo samplerInfo = {
-		.filter = c::ESamplerFilterMode_Nearest,
-		.comparisonFunction = c::ECompareOp_Lt
+	const SamplerInfo samplerInfo = {
+		.filter = ESamplerFilterMode_Nearest,
+		.comparisonFunction = ECompareOp_Lt
 	,
 		.enableComparison = true};
 
@@ -1053,21 +1054,21 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Comparison sampler output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Comparison sampler output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor depthDesc = c::Descriptor_texture(depth.handle(), 0, 0, 0, 0, 0, 0);
-	const c::Descriptor samplerDesc = c::Descriptor_sampler(sampler.handle());
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor depthDesc = Descriptor_texture(depth.handle(), 0, 0, 0, 0, 0, 0);
+	const Descriptor samplerDesc = Descriptor_sampler(sampler.handle());
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setDepth", table.setByName("depthTex", depthDesc, 0, false, e_rr));
 	Test_assert(t, "setSampler", table.setByName("cmpSamp", samplerDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Comparison sampler pipeline layout", pipelineLayout, e_rr
@@ -1079,10 +1080,10 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1093,22 +1094,22 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	//A render pass that draws nothing, purely so the depth clear fills the buffer with a known value
 
 	{
-		const c::DepthStencilAttachmentInfo depthAttach = {
+		const DepthStencilAttachmentInfo depthAttach = {
 			.image = depth.handle(),
-			.depthLoad = c::ELoadAttachmentType_Clear,
+			.depthLoad = ELoadAttachmentType_Clear,
 			.clearDepth = 0.5f
 		};
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scopeClear", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scopeClear", (Bool) scope);
 
 		{
-			gfx::CommandRender render = scope.render(
-				c::I32x2_zero, c::I32x2_create2(8, 8),
-				{ { .image = colorTarget.handle(), .load = c::ELoadAttachmentType_Clear } }, &depthAttach, e_rr
+			oxc::gfx::CommandRender render = scope.render(
+				I32x2_zero, I32x2_create2(8, 8),
+				{ { .image = colorTarget.handle(), .load = ELoadAttachmentType_Clear } }, &depthAttach, e_rr
 			);
 
-			Test_assert(t, "renderStart", (c::Bool) render);
+			Test_assert(t, "renderStart", (Bool) render);
 			Test_assert(t, "renderEnd", render.end(e_rr));
 		}
 
@@ -1116,15 +1117,15 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	}
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = depth.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = depth.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			2, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -1134,16 +1135,16 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
 			//reference i / 64 against a depth of 0.5 with a Less comparison: the first 32 threads pass
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &= values[i] == (i < 32 ? 1u : 0u);
 
 			Test_assert(t, "comparisonResults", allMatch);
@@ -1158,52 +1159,52 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 // got wrong shows up as a specific field landing on a neighbour's value.
 
 typedef struct TestBindfulElem {
-	c::U32 a, b, c, d;
+	U32 a, b, c, d;
 } TestBindfulElem;
 
-extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulStructured(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/structured");
+	Test_setModule(t, "Bindful/structured");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping structured buffer tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping structured buffer tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer input, output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer input, output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	//The stride is what makes this a structured buffer rather than a byte address one, so it is asserted
 	// rather than assumed from the results
 
-	c::Bool strideMatches = false;
+	Bool strideMatches = false;
 
-	for(c::U64 i = 0; i < layoutInfo.list.bindings.length; ++i)
+	for(U64 i = 0; i < layoutInfo.list.bindings.length; ++i)
 		if(layoutInfo.list.bindings.ptr[i].structedBufferStride == sizeof(TestBindfulElem))
 			strideMatches = true;
 
@@ -1212,49 +1213,49 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Structured layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Structured heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Structured table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Structured table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	TestBindfulElem elems[64];
 
-	for(c::U32 i = 0; i < 64; ++i)
+	for(U32 i = 0; i < 64; ++i)
 		elems[i] = { .a = i, .b = i * 7, .c = i * 3, .d = i * 11 };
 
-	c::Buffer inputRef = c::Buffer_createRefConst(elems, sizeof(elems));
+	Buffer inputRef = Buffer_createRefConst(elems, sizeof(elems));
 
 	if(!Test_assert(t, "inputCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead,
 		"Structured input", &inputRef, input, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
 		"Structured output", sizeof(elems), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor inputDesc = c::Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor inputDesc = Descriptor_buffer(input.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setInput", table.setByName("input", inputDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
 	//A range that isn't a whole number of elements has to be refused, which is the stride rule itself
 
-	const c::Descriptor misalignedDesc = c::Descriptor_buffer(input.handle(), 0, sizeof(elems) - 4, NULL, 0);
+	const Descriptor misalignedDesc = Descriptor_buffer(input.handle(), 0, sizeof(elems) - 4, NULL, 0);
 
 	Test_assert(t, "misalignedRangeRefused", !table.setByName("input", misalignedDesc, 0, true, nullptr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Structured pipeline layout", pipelineLayout, e_rr
@@ -1266,10 +1267,10 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1278,15 +1279,15 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = input.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = input.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -1296,14 +1297,14 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			const TestBindfulElem *values = (const TestBindfulElem*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				allMatch &=
 					values[i].a == i * 2 &&
 					values[i].b == i * 7 + 100 &&
@@ -1321,72 +1322,72 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 // outright today, so this executes the append on D3D12 and pins that documented refusal on Vulkan, which
 // keeps the boundary visible rather than leaving the backend difference implicit.
 
-extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulAppendCounter(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/appendCounter");
+	Test_setModule(t, "Bindful/appendCounter");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	const c::Bool isVulkan = dev.api() == c::EGraphicsApi_Vulkan;
+	const Bool isVulkan = dev.api() == EGraphicsApi_Vulkan;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_append.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping append counter tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_append.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping append counter tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer appended, counter;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer appended, counter;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Append counter layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Append counter heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Append counter table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Append counter table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
-	const c::EGraphicsResourceFlag writeBacked =
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked);
+	const EGraphicsResourceFlag writeBacked =
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked);
 
 	if(!Test_assert(t, "appendedCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None, writeBacked, "Append counter data", 64 * sizeof(c::U32), appended, nullptr, e_rr
+		EDeviceBufferUsage_None, writeBacked, "Append counter data", 64 * sizeof(U32), appended, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "counterCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None, writeBacked, "Append counter counter", 4, counter, nullptr, e_rr
+		EDeviceBufferUsage_None, writeBacked, "Append counter counter", 4, counter, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor appendDesc = c::Descriptor_buffer(appended.handle(), 0, 0, counter.handle(), 0);
+	const Descriptor appendDesc = Descriptor_buffer(appended.handle(), 0, 0, counter.handle(), 0);
 
 	if (isVulkan) {
 
@@ -1395,14 +1396,14 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 
 		Test_assert(t, "counterRefusedOnVulkan", !table.setByName("appended", appendDesc, 0, false, nullptr));
 
-		c::Test_print(t, "Vulkan has no append/consume counter support yet, refusal pinned instead of executing");
+		Test_print(t, "Vulkan has no append/consume counter support yet, refusal pinned instead of executing");
 		return;
 	}
 
 	if(!Test_assert(t, "setAppended", table.setByName("appended", appendDesc, 0, false, e_rr)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Append counter pipeline layout", pipelineLayout, e_rr
@@ -1414,10 +1415,10 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1426,15 +1427,15 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = appended.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true },
-				{ .resource = counter.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = appended.handle(), .stage = EPipelineStage_Compute, .isWrite = true },
+				{ .resource = counter.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -1444,12 +1445,12 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, counter)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, counter)) {
 
 			//One in every four threads appended, so the counter is exactly a quarter of the 64 threads
 
-			const c::U32 counterValue = *(const c::U32*) counter.data()->cpuData.ptr;
+			const U32 counterValue = *(const U32*) counter.data()->cpuData.ptr;
 
 			Test_assert(t, "counterValue", counterValue == 16);
 		}
@@ -1463,78 +1464,78 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 //The extension has no DXIL intrinsic (ESHExtension_NoDxilCompile), so only a SPIRV backend has an
 // entrypoint to run; the module skips wherever that binary doesn't exist rather than failing.
 
-static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bool isDouble) {
+static void TestBindful_atomicFloatWithWidth(Test *t, oxc::gfx::Device &dev, Bool isDouble) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	const c::C8 *path =
+	const C8 *path =
 		isDouble ?
 		"//OxC3_gtest/test_shaders/test_bindful_atomic_f64.oiSH" :
 		"//OxC3_gtest/test_shaders/test_bindful_atomic_f32.oiSH";
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, path, file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping float atomic tests");
+	if (!loadFile(t, path, file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping float atomic tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if (entryId == c::U32_MAX) {
-		c::Test_print(t, "Float atomics have no DXIL intrinsic, so this backend has no entrypoint to run");
+	if (entryId == U32_MAX) {
+		Test_print(t, "Float atomics have no DXIL intrinsic, so this backend has no entrypoint to run");
 		return;
 	}
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
+	OwnedLayoutInfo layoutInfo(dev.alloc());
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Float atomic layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Float atomic heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Float atomic table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Float atomic table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
 	//The buffer starts zeroed, so the accumulated total is exactly the thread count
 
-	c::F64 initial[64] = { 0 };
-	const c::U64 elemSize = isDouble ? sizeof(c::F64) : sizeof(c::F32);
-	c::Buffer initialRef = c::Buffer_createRefConst(initial, elemSize * 64);
+	F64 initial[64] = { 0 };
+	const U64 elemSize = isDouble ? sizeof(F64) : sizeof(F32);
+	Buffer initialRef = Buffer_createRefConst(initial, elemSize * 64);
 
 	if(!Test_assert(t, "outputCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
 		"Float atomic output", &initialRef, output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setOutput", table.setByName("buf", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Float atomic pipeline layout", pipelineLayout, e_rr
@@ -1546,10 +1547,10 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1558,11 +1559,11 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
-			{ { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true } }, 1, {}, e_rr
+		oxc::gfx::CommandScope scope = commandList.scope(
+			{ { .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true } }, 1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -1572,13 +1573,13 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
 			//64 threads each add one, and a lost update lands short: the sum is exact at either width
 
 			const void *ptr = output.data()->cpuData.ptr;
-			const c::F64 total = isDouble ? *(const c::F64*) ptr : (c::F64) *(const c::F32*) ptr;
+			const F64 total = isDouble ? *(const F64*) ptr : (F64) *(const F32*) ptr;
 
 			Test_assert(t, "atomicFloatTotal", total == 64.0);
 		}
@@ -1587,23 +1588,23 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 //AtomicF32 and AtomicF64 are separate device capabilities and separate SPIRV capabilities, so each is run
 //only where it is claimed; neither has a DXIL intrinsic, so a DXIL backend simply has no entrypoint.
 
-extern "C" void Test_graphicsBindfulAtomicFloat(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulAtomicFloat(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/atomicFloat");
+	Test_setModule(t, "Bindful/atomicFloat");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
-	const c::GraphicsDeviceCapabilities caps = dev.info().capabilities;
+	const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
-	if(caps.flags.dataTypes & c::EGraphicsDataTypes_AtomicF32)
+	if(caps.flags.dataTypes & EGraphicsDataTypes_AtomicF32)
 		TestBindful_atomicFloatWithWidth(t, dev, false);
 
-	else c::Test_print(t, "Device lacks 32 bit float atomics, skipping that width");
+	else Test_print(t, "Device lacks 32 bit float atomics, skipping that width");
 
-	if(caps.flags.dataTypes & c::EGraphicsDataTypes_AtomicF64)
+	if(caps.flags.dataTypes & EGraphicsDataTypes_AtomicF64)
 		TestBindful_atomicFloatWithWidth(t, dev, true);
 
-	else c::Test_print(t, "Device lacks 64 bit float atomics, skipping that width");
+	else Test_print(t, "Device lacks 64 bit float atomics, skipping that width");
 }
 
 //The same shader as Bindful/sampler, but its sampler is IMMUTABLE.
@@ -1612,56 +1613,54 @@ extern "C" void Test_graphicsBindfulAtomicFloat(oxc::c::Test *t, oxc::c::Graphic
 // set layout as pImmutableSamplers.
 //Nothing writes it into the table, so a correct result is only possible if the layout carried it.
 
-static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef, oxc::c::Bool byValue) {
+static void Test_bindfulStaticSamplerImpl(Test *t, GraphicsDeviceRef *deviceRef, Bool byValue) {
 
-	using namespace oxc;
+	Test_setModule(t, byValue ? "Bindful/staticSamplerByValue" : "Bindful/staticSampler");
 
-	c::Test_setModule(t, byValue ? "Bindful/staticSamplerByValue" : "Bindful/staticSampler");
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	const Allocator *alloc = dev.alloc();
 
-	const c::Allocator *alloc = dev.alloc();
+	OwnedSHFile file(alloc);
 
-	gfxtest::OwnedSHFile file(alloc);
-
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping static sampler tests");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_sampler.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping static sampler tests");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::Pipeline pipeline;
-	gfx::DeviceTexture texture;
-	gfx::Sampler sampler;
-	gfx::DeviceBuffer output;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::DeviceTexture texture;
+	oxc::gfx::Sampler sampler;
+	oxc::gfx::DeviceBuffer output;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	//Created before the layout, because the layout is what bakes it.
 	//Bindless is disallowed on purpose: a baked sampler needs no bindless slot.
 
-	const c::SamplerInfo samplerInfo = { .filter = c::ESamplerFilterMode_Nearest };
+	const SamplerInfo samplerInfo = { .filter = ESamplerFilterMode_Nearest };
 
 	if(!byValue && !Test_assert(t, "samplerCreate", dev.createSampler(
 		samplerInfo, "Static sampler", sampler, nullptr, true, e_rr
 	)))
 		return;
 
-	gfxtest::OwnedLayoutInfo layoutInfo(alloc);
+	OwnedLayoutInfo layoutInfo(alloc);
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, nullptr, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
@@ -1670,22 +1669,22 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	if (byValue) {
 
-		gfxtest::OwnedLayoutInfo flagInfo(alloc);
+		OwnedLayoutInfo flagInfo(alloc);
 
 		Test_assert(t, "detectInternalFlagRefused", !dev.detectLayout(
 			file.list, entryId, flagInfo.list, nullptr, nullptr, {}, nullptr,
-			c::EDescriptorLayoutFlags_InternalStaticSamplers, (c::EDetectDescriptorLayoutFlags) 0, nullptr
+			EDescriptorLayoutFlags_InternalStaticSamplers, (EDetectDescriptorLayoutFlags) 0, nullptr
 		));
 
-		gfxtest::OwnedLayoutInfo reuseInfo(alloc);
-		c::U32 reuseId = 0;
+		OwnedLayoutInfo reuseInfo(alloc);
+		U32 reuseId = 0;
 
-		if (Test_assert(t, "detectReuseAdd", c::DescriptorLayoutInfo_addStaticSampler(
+		if (Test_assert(t, "detectReuseAdd", DescriptorLayoutInfo_addStaticSampler(
 			&reuseInfo.list, samplerInfo, &reuseId, alloc, e_rr
 		)))
 			Test_assert(t, "detectSamplersRefused", !dev.detectLayout(
 				file.list, entryId, reuseInfo.list, nullptr, nullptr, {}, nullptr,
-				c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, nullptr
+				EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, nullptr
 			));
 	}
 
@@ -1694,21 +1693,21 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//By value the layout creates the sampler itself, which is the form a layout that exists before any sampler
 	// does has to use; the id then carries the static bit until the layout resolves it.
 
-	c::U32 immutableId = 0;
+	U32 immutableId = 0;
 
 	if(byValue) {
 
-		if(!Test_assert(t, "addStaticSampler", c::DescriptorLayoutInfo_addStaticSampler(
+		if(!Test_assert(t, "addStaticSampler", DescriptorLayoutInfo_addStaticSampler(
 			&layoutInfo.list, samplerInfo, &immutableId, alloc, e_rr
 		)))
 			return;
 
-		Test_assert(t, "staticIdIsOneBasedAndMarked", immutableId == (c::DescriptorLayoutInfo_staticSamplerBit | 1));
+		Test_assert(t, "staticIdIsOneBasedAndMarked", immutableId == (DescriptorLayoutInfo_staticSamplerBit | 1));
 	}
 
 	else {
 
-		if(!Test_assert(t, "addImmutableSampler", c::DescriptorLayoutInfo_addImmutableSampler(
+		if(!Test_assert(t, "addImmutableSampler", DescriptorLayoutInfo_addImmutableSampler(
 			&layoutInfo.list, sampler.handle(), &immutableId, alloc, e_rr
 		)))
 			return;
@@ -1718,13 +1717,13 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	//Reflection named the registers, so the sampler is found by the name the shader gave it.
 
-	c::Bool marked = false;
+	Bool marked = false;
 
-	for (c::U64 i = 0; i < layoutInfo.list.bindingNames.length; ++i) {
+	for (U64 i = 0; i < layoutInfo.list.bindingNames.length; ++i) {
 
-		const c::CharString wanted = c::CharString_createRefCStrConst("samp");
+		const CharString wanted = CharString_createRefCStrConst("samp");
 
-		if(!c::CharString_equalsStringSensitive(&layoutInfo.list.bindingNames.ptr[i], &wanted))
+		if(!CharString_equalsStringSensitive(&layoutInfo.list.bindingNames.ptr[i], &wanted))
 			continue;
 
 		layoutInfo.list.bindings.ptrNonConst[i].immutableSamplerId = immutableId;
@@ -1740,17 +1739,17 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	if (byValue) {
 
-		const c::DescriptorLayoutInfo &created = RefPtr_data(layout.handle(), c::DescriptorLayout)->info;
+		const DescriptorLayoutInfo &created = RefPtr_data(layout.handle(), DescriptorLayout)->info;
 
 		Test_assert(t, "staticSamplerBecameRef",
 			created.immutableSamplers.length == 1 &&
-			!(created.flags & c::EDescriptorLayoutFlags_InternalStaticSamplers)
+			!(created.flags & EDescriptorLayoutFlags_InternalStaticSamplers)
 		);
 
-		c::Bool resolved = false;
+		Bool resolved = false;
 
-		for (c::U64 i = 0; i < created.bindings.length; ++i)
-			resolved |= c::DescriptorBinding_immutableSamplerId(created.bindings.ptr[i]) == 1;
+		for (U64 i = 0; i < created.bindings.length; ++i)
+			resolved |= DescriptorBinding_immutableSamplerId(created.bindings.ptr[i]) == 1;
 
 		Test_assert(t, "staticIdResolvedToRef", resolved);
 	}
@@ -1761,45 +1760,45 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	//Room for a second table, which holds the texture first and lets it go (below)
 
-	c::DescriptorHeapInfo heapInfo = { .maxSamplers = 2, .maxTextures = 2, .maxBuffersRW = 2, .maxDescriptorTables = 2 };
+	DescriptorHeapInfo heapInfo = { .maxSamplers = 2, .maxTextures = 2, .maxBuffersRW = 2, .maxDescriptorTables = 2 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Static sampler heap", heap, e_rr)))
 		return;
 
 	if(!Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Static sampler table", table, c::EDescriptorTableFlags_None, e_rr
+		layout, "Static sampler table", table, EDescriptorTableFlags_None, e_rr
 	)))
 		return;
 
-	gfx::OwnedList<c::Buffer> texData(alloc);
+	oxc::gfx::OwnedList<Buffer> texData(alloc);
 
-	if(!Test_assert(t, "texAlloc", c::Buffer_createUninitializedBytes(8 * 8 * 4, alloc, &texData.list, e_rr)))
+	if(!Test_assert(t, "texAlloc", Buffer_createUninitializedBytes(8 * 8 * 4, alloc, &texData.list, e_rr)))
 		return;
 
-	for(c::U64 i = 0; i < 64; ++i) {
-		texData.list.ptrNonConst[i * 4] = (c::U8)(i * 3);
+	for(U64 i = 0; i < 64; ++i) {
+		texData.list.ptrNonConst[i * 4] = (U8) (i * 3);
 		texData.list.ptrNonConst[i * 4 + 1] = 0;
 		texData.list.ptrNonConst[i * 4 + 2] = 0;
 		texData.list.ptrNonConst[i * 4 + 3] = 0xFF;
 	}
 
 	if(!Test_assert(t, "textureCreate", dev.createTexture(
-		c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
+		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
 		"Static sampler texture", &texData.list, texture, nullptr, e_rr
 	)))
 		return;
 
-	texData.list = c::Buffer_createNull();
+	texData.list = Buffer_createNull();
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Static sampler output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Static sampler output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	const c::Descriptor texDesc = c::Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+	const Descriptor texDesc = Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
 
 	//"samp" is deliberately NOT set: if the baked sampler did not reach the shader, the sample below reads
 	// through a descriptor nothing ever wrote.
@@ -1807,13 +1806,13 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// leaves such a binding out of its descriptor ranges, which would send the write to the table's FIRST
 	// sampler instead of nowhere.
 
-	gfx::Sampler straySampler;
+	oxc::gfx::Sampler straySampler;
 
 	if (Test_assert(t, "straySamplerCreate", dev.createSampler(
 		samplerInfo, "Stray sampler", straySampler, nullptr, true, e_rr
 	))) {
 
-		const c::Descriptor strayDesc = c::Descriptor_sampler(straySampler.handle());
+		const Descriptor strayDesc = Descriptor_sampler(straySampler.handle());
 
 		Test_assert(t, "bakedSamplerSetRefused", !table.setByName("samp", strayDesc, 0, false, nullptr));
 		Test_assert(t, "bakedSamplerUnsetRefused", !table.unsetByName("samp", 0, 1, nullptr));
@@ -1823,10 +1822,10 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// asking for the same range was handed that released slot's null view.
 
 	{
-		gfx::DescriptorTable scratch;
+		oxc::gfx::DescriptorTable scratch;
 
 		if (Test_assert(t, "scratchTableCreate", heap.createTable(
-			layout, "Static sampler scratch table", scratch, c::EDescriptorTableFlags_None, e_rr
+			layout, "Static sampler scratch table", scratch, EDescriptorTableFlags_None, e_rr
 		)))
 			Test_assert(t, "scratchSetTex", scratch.setByName("tex", texDesc, 0, false, e_rr));
 	}
@@ -1834,7 +1833,7 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	Test_assert(t, "setTex", table.setByName("tex", texDesc, 0, false, e_rr));
 	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
+	PipelineLayoutInfo pipelineLayoutInfo = { .bindings = layout.handle() };
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Static sampler pipeline layout", pipelineLayout, e_rr
@@ -1847,8 +1846,8 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 		return;
 
 	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
@@ -1858,15 +1857,15 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		gfx::CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				{ .resource = texture.handle(), .stage = c::EPipelineStage_Compute },
-				{ .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+				{ .resource = texture.handle(), .stage = EPipelineStage_Compute },
+				{ .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
 			},
 			1, {}, e_rr
 		);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
@@ -1876,26 +1875,26 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool match = true;
+			Bool match = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
-				match &= values[i] == (c::U32)(i * 3);
+			for(U32 i = 0; i < 64; ++i)
+				match &= values[i] == (U32) (i * 3);
 
 			Test_assert(t, "staticSamplerResults", match);
 		}
 }
 
-extern "C" void Test_graphicsBindfulStaticSampler(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulStaticSampler(Test *t, GraphicsDeviceRef *deviceRef) {
 	Test_bindfulStaticSamplerImpl(t, deviceRef, false);
 }
 
 //The same test with the sampler given BY VALUE: the layout creates it, and the result has to match all the same.
 
-extern "C" void Test_graphicsBindfulStaticSamplerByValue(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulStaticSamplerByValue(Test *t, GraphicsDeviceRef *deviceRef) {
 	Test_bindfulStaticSamplerImpl(t, deviceRef, true);
 }

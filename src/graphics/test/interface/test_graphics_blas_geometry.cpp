@@ -41,7 +41,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 // -- 66. Several geometries in one BLAS, told apart by GeometryIndex() -----
 
@@ -57,7 +58,7 @@ namespace {
 	//Three triangles, one per geometry, spread along x so a ray can only reach one of them.
 	//Geometry g covers x in [g * 2, g * 2 + 1], which is what the shader aims at.
 
-	const c::F32 GEOMETRY_TRIANGLES[36] = {
+	const F32 GEOMETRY_TRIANGLES[36] = {
 
 		0, 0, 0, 1,
 		1, 0, 0, 1,
@@ -72,77 +73,77 @@ namespace {
 		4, 1, 0, 1
 	};
 
-	constexpr c::U32 GEOMETRY_COUNT = 3;
-	constexpr c::U64 GEOMETRY_BYTES = 3 * 4 * sizeof(c::F32);        //Three vertices of RGBA32f
+	constexpr U32 GEOMETRY_COUNT = 3;
+	constexpr U64 GEOMETRY_BYTES = 3 * 4 * sizeof(F32);        //Three vertices of RGBA32f
 }
 
-extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "BLAS/geometries");
+	Test_setModule(t, "BLAS/geometries");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
 	//Inline raytracing rather than a ray pipeline, since the index is readable through RayQuery and a device
 	// may have one without the other.
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_RayQuery)) {
-		c::Test_print(t, "Device lacks ray queries, skipping multi geometry BLAS tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_RayQuery)) {
+		Test_print(t, "Device lacks ray queries, skipping multi geometry BLAS tests");
 		return;
 	}
 
 	//Rebinds dev on the backend that needs a private device for GPU based validation. Every handle below is
 	// declared after it so all of them are released before its teardown runs.
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	gfx::DeviceBuffer positions, output;
-	gfx::Blas blas;
-	gfx::Tlas tlas;
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList commandList, buildList, emptyList;
+	oxc::gfx::DeviceBuffer positions, output;
+	oxc::gfx::Blas blas;
+	oxc::gfx::Tlas tlas;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::CommandList commandList, buildList, emptyList;
 
-	c::Buffer triData = c::Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
+	Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
 	if (!Test_assert(t, "geometryPositions", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"Multi geometry positions", &triData, positions, nullptr, e_rr
 	)))
 		return;
 
 	//Every geometry is a RANGE of the one buffer, in the order a shader reads back as GeometryIndex().
 
-	c::BLASGeometry geometries[GEOMETRY_COUNT];
+	BLASGeometry geometries[GEOMETRY_COUNT];
 
-	for (c::U32 i = 0; i < GEOMETRY_COUNT; ++i)
-		geometries[i] = c::BLASGeometry_unindexed(
-			c::ETextureFormatId_RGBA32f, 0, 16, positions.region(i * GEOMETRY_BYTES, GEOMETRY_BYTES)
+	for (U32 i = 0; i < GEOMETRY_COUNT; ++i)
+		geometries[i] = BLASGeometry_unindexed(
+			ETextureFormatId_RGBA32f, 0, 16, positions.region(i * GEOMETRY_BYTES, GEOMETRY_BYTES)
 		);
 
 	//Only the middle one is opaque, which is what the second half of the dispatch culls. The flag is per
 	// geometry on both APIs, so a BLAS that still carried one set for all of them fails this.
 
-	geometries[1].flags = c::EBLASGeometryFlag_DisableAnyHit;
+	geometries[1].flags = EBLASGeometryFlag_DisableAnyHit;
 
-	c::ListBLASGeometry geometryList = {};
+	ListBLASGeometry geometryList = {};
 
-	if (!Test_assert(t, "geometryList", c::ListBLASGeometry_createRefConst(
+	if (!Test_assert(t, "geometryList", ListBLASGeometry_createRefConst(
 		geometries, GEOMETRY_COUNT, &geometryList, e_rr
 	)))
 		return;
 
-	const c::BLASCreateInfo blasInfo = c::BLASCreateInfo_geometries(c::ERTASBuildFlags_DefaultBLAS, geometryList
+	const BLASCreateInfo blasInfo = BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, geometryList
 	);
 
 	if (!Test_assert(t, "geometryBlas", dev.createBlas(blasInfo, "Multi geometry BLAS", blas, e_rr)))
@@ -151,11 +152,11 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//The size query reports what the create above allocated, without allocating anything itself.
 
 	{
-		c::U64 asSize = 0, scratchSize = 0;
+		U64 asSize = 0, scratchSize = 0;
 
 		if (Test_assert(t, "blasSizes", dev.getBlasSizes(blasInfo, asSize, scratchSize, e_rr))) {
 
-			const c::DeviceBuffer *asBuffer = c::bufferOf(blas.data()->base.asBuffer);
+			const DeviceBuffer *asBuffer = bufferOf(blas.data()->base.asBuffer);
 
 			Test_assert(t, "blasSizesNonZero", asSize && scratchSize);
 			Test_assert(t, "blasSizesMatch", asBuffer && asBuffer->resource.size == asSize);
@@ -167,45 +168,45 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// are never read, since nothing past validation runs.
 
 	{
-		const c::U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
+		const U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
 
-		gfx::DeviceBuffer indices;
+		oxc::gfx::DeviceBuffer indices;
 
 		if (Test_assert(t, "limitIndices", dev.createBuffer(
-			c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
-			"BLAS limit indices", half * 3 * sizeof(c::U16), indices, nullptr, e_rr
+			EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
+			"BLAS limit indices", half * 3 * sizeof(U16), indices, nullptr, e_rr
 		))) {
 
-			c::BLASGeometry overLimit[2];
+			BLASGeometry overLimit[2];
 
-			for (c::U32 i = 0; i < 2; ++i)
-				overLimit[i] = c::BLASGeometry_indexed(
-					c::ETextureFormatId_RGBA32f, 0, 16, positions.region(0, GEOMETRY_BYTES),
-					c::ETextureFormatId_R16u, indices.region(0, half * 3 * sizeof(c::U16))
+			for (U32 i = 0; i < 2; ++i)
+				overLimit[i] = BLASGeometry_indexed(
+					ETextureFormatId_RGBA32f, 0, 16, positions.region(0, GEOMETRY_BYTES),
+					ETextureFormatId_R16u, indices.region(0, half * 3 * sizeof(U16))
 				);
 
-			c::ListBLASGeometry overLimitList = {};
-			gfx::Blas overLimitBlas;
-			c::Error refused = c::Error_none();
+			ListBLASGeometry overLimitList = {};
+			oxc::gfx::Blas overLimitBlas;
+			Error refused = Error_none();
 
-			Test_assert(t, "limitList", c::ListBLASGeometry_createRefConst(overLimit, 2, &overLimitList, e_rr));
+			Test_assert(t, "limitList", ListBLASGeometry_createRefConst(overLimit, 2, &overLimitList, e_rr));
 
 			Test_assert(
 				t, "limitRefused",
 				!dev.createBlas(
-					c::BLASCreateInfo_geometries(c::ERTASBuildFlags_DefaultBLAS, overLimitList),
+					BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, overLimitList),
 					"Over limit BLAS", overLimitBlas, &refused
 				) && refused.errorStr &&
-				StringView(refused.errorStr) == "GraphicsDeviceRef_createBLAS() is limited to 16Mi - 1 triangles"
+				oxc::StringView(refused.errorStr) == "GraphicsDeviceRef_createBLAS() is limited to 16Mi - 1 triangles"
 			);
 		}
 	}
 
-	const c::TLASInstance instance = {
+	const TLASInstance instance = {
 		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 		.data = {
 			.instanceId24_mask8 = 0xFFu << 24,
-			.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_DisableCulling << 24,
+			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_DisableCulling << 24,
 			.blasCpu = blas.handle()
 		}
 	};
@@ -214,7 +215,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// tlasExtUniform, which is the bindless handle, not through a descriptor table.
 
 	if (!Test_assert(t, "geometryTlas", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, &instance, 1, "Multi geometry TLAS", tlas, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, &instance, 1, "Multi geometry TLAS", tlas, false, e_rr
 	)))
 		return;
 
@@ -222,42 +223,42 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// handle, and only the bindless flag allocates one.
 
 	if (!Test_assert(t, "geometryOutput", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
 		"Multi geometry output", 32, output, nullptr, e_rr
 	)))
 		return;
 
-	const c::U32 entryId = dev.getFirstShaderEntry(file.list, "main", c::ESHExtension_None, c::ESHExtension_RayQuery);
+	const U32 entryId = dev.getFirstShaderEntry(file.list, "main", ESHExtension_None, ESHExtension_RayQuery);
 
-	if (entryId == c::U32_MAX) {
-		c::Test_print(t, "No ray query entrypoint for this backend, skipping multi geometry BLAS tests");
+	if (entryId == U32_MAX) {
+		Test_print(t, "No ray query entrypoint for this backend, skipping multi geometry BLAS tests");
 		return;
 	}
 
 	if (
 		!(
-		Test_assert(t, "geometryEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		Test_assert(t, "geometryEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) &&
 
 		//The readback submits this one, so it has to be a CLOSED list rather than only an allocated one
 
 		Test_assert(t, "geometryEmptyBegin", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "geometryEmptyEnd", emptyList.end(e_rr)) &&
-		Test_assert(t, "geometryBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "geometryBuildList", dev.createCommandList(4 * KIBI, 64, 16, buildList, true, e_rr)) &&
 		Test_assert(t, "geometryBuildBegin", buildList.begin(true, e_rr))
 	))
 		return;
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "geometryBlasScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "geometryBlasScope", (Bool) scope);
 		Test_assert(t, "geometryBlasBuild", scope.updateBlas(blas, e_rr));
 		Test_assert(t, "geometryBlasScopeEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "geometryTlasScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		Test_assert(t, "geometryTlasScope", (Bool) scope);
 		Test_assert(t, "geometryTlasBuild", scope.updateTlas(tlas, e_rr));
 		Test_assert(t, "geometryTlasScopeEnd", scope.end(e_rr));
 	}
@@ -268,17 +269,17 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	if (
 		!(
 		Test_assert(t, "geometryBuildEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList) &&
-		Test_assert(t, "geometryTlasHandle", tlas.bindlessHandle() != c::BindlessDescriptor_None)
+		submitAndWait(t, dev, buildList) &&
+		Test_assert(t, "geometryTlasHandle", tlas.bindlessHandle() != BindlessDescriptor_None)
 	))
 		return;
 
 	if (!(
-		gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
+		pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
 		Test_assert(t, "geometryPipeline", dev.createComputePipeline(
 			file.list, "main", "Multi geometry pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
-		Test_assert(t, "geometryTraceList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		Test_assert(t, "geometryTraceList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) &&
 		Test_assert(t, "geometryBegin", commandList.begin(true, e_rr))
 	))
 		return;
@@ -286,17 +287,17 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//The dispatch writes the output and reads the structure, and the scope has to say so or the backend has
 	// no barrier to put either into the state the trace needs.
 
-	const c::Transition outputWrite = {
-		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+	const Transition outputWrite = {
+		.resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 	};
 
-	const c::Transition tlasRead = { .resource = tlas.handle(), .stage = c::EPipelineStage_Compute };
+	const Transition tlasRead = { .resource = tlas.handle(), .stage = EPipelineStage_Compute };
 
-	const c::U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
+	const U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
 
 	{
-		gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
-		Test_assert(t, "geometryTraceScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
+		Test_assert(t, "geometryTraceScope", (Bool) scope);
 		Test_assert(t, "geometryBind", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "geometryPush", scope.setPushConstants(pushData, e_rr));
 		Test_assert(t, "geometryDispatch", scope.dispatch1D(1, e_rr));
@@ -306,8 +307,8 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	if (
 		!(
 		Test_assert(t, "geometryEnd", commandList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, commandList) &&
-		gfxtest::pullBuffer(t, dev, emptyList, output)
+		submitAndWait(t, dev, commandList) &&
+		pullBuffer(t, dev, emptyList, output)
 	))
 		return;
 
@@ -315,24 +316,24 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 	// one reports nothing at all.
 	//Rays 4..7 repeat them culling opaque geometry, so only the middle one drops out.
 
-	const c::U32 expected[8] = {
+	const U32 expected[8] = {
 		0, 1, 2, 0xFFFFFFFFu,
 		0, 0xFFFFFFFFu, 2, 0xFFFFFFFFu
 	};
 
-	const c::DeviceBuffer *outputPtr = output.data();
+	const DeviceBuffer *outputPtr = output.data();
 
-	if (!Test_assert(t, "geometryReadback", c::Buffer_length(outputPtr->cpuData) >= sizeof(expected)))
+	if (!Test_assert(t, "geometryReadback", Buffer_length(outputPtr->cpuData) >= sizeof(expected)))
 		return;
 
-	for (c::U32 i = 0; i < 8; ++i) {
+	for (U32 i = 0; i < 8; ++i) {
 
-		const c::U32 got = *(const c::U32*)(outputPtr->cpuData.ptr + i * 4);
+		const U32 got = *(const U32*) (outputPtr->cpuData.ptr + i * 4);
 
 		Test_assert(t, "geometryIndex", got == expected[i]);
 
 		if(got != expected[i])
-			Log::debugLn(
+			oxc::Log::debugLn(
 				*dev.alloc(), "-- blasGeometry: ray %" PRIu32 " expected 0x%08X, got 0x%08X", i, expected[i], got
 			);
 	}
@@ -349,32 +350,32 @@ namespace {
 
 	//One dispatch of the multi geometry shader into its own output, submitted and read back.
 
-	c::Bool traceGeometries(
-		c::Test *t, gfx::Device &dev, const gfx::Pipeline &pipeline, const gfx::CommandList &emptyList,
-		const gfx::Tlas &tlas, const gfx::DeviceBuffer &output
+	Bool traceGeometries(
+		Test *t, oxc::gfx::Device &dev, const oxc::gfx::Pipeline &pipeline, const oxc::gfx::CommandList &emptyList,
+		const oxc::gfx::Tlas &tlas, const oxc::gfx::DeviceBuffer &output
 	) noexcept {
 
-		c::Error *e_rr = &t->err;
-		gfx::CommandList commandList;
+		Error *e_rr = &t->err;
+		oxc::gfx::CommandList commandList;
 
 		if (
 			!(
-			Test_assert(t, "scratchTraceList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+			Test_assert(t, "scratchTraceList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) &&
 			Test_assert(t, "scratchTraceBegin", commandList.begin(true, e_rr))
 		))
 			return false;
 
-		const c::Transition outputWrite = {
-			.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+		const Transition outputWrite = {
+			.resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 		};
 
-		const c::Transition tlasRead = { .resource = tlas.handle(), .stage = c::EPipelineStage_Compute };
+		const Transition tlasRead = { .resource = tlas.handle(), .stage = EPipelineStage_Compute };
 
-		const c::U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
+		const U32 pushData[4] = { output.writeHandle(), tlas.bindlessHandle(), 0, 0 };
 
 		{
-			gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
-			Test_assert(t, "scratchTraceScope", (c::Bool) scope);
+			oxc::gfx::CommandScope scope = commandList.scope({ outputWrite, tlasRead }, 1, {}, e_rr);
+			Test_assert(t, "scratchTraceScope", (Bool) scope);
 			Test_assert(t, "scratchBind", scope.setComputePipeline(pipeline, e_rr));
 			Test_assert(t, "scratchPush", scope.setPushConstants(pushData, e_rr));
 			Test_assert(t, "scratchDispatch", scope.dispatch1D(1, e_rr));
@@ -383,114 +384,114 @@ namespace {
 
 		return
 			Test_assert(t, "scratchTraceEnd", commandList.end(e_rr)) &&
-			gfxtest::submitAndWait(t, dev, commandList) &&
-			gfxtest::pullBuffer(t, dev, emptyList, output);
+			submitAndWait(t, dev, commandList) &&
+			pullBuffer(t, dev, emptyList, output);
 	}
 
-	void checkGeometries(c::Test *t, gfx::Device &dev, const gfx::DeviceBuffer &output, const c::U32 expected[8]) {
+	void checkGeometries(Test *t, oxc::gfx::Device &dev, const oxc::gfx::DeviceBuffer &output, const U32 expected[8]) {
 
-		const c::DeviceBuffer *outputPtr = output.data();
+		const DeviceBuffer *outputPtr = output.data();
 
-		if (!Test_assert(t, "scratchReadback", c::Buffer_length(outputPtr->cpuData) >= 8 * sizeof(c::U32)))
+		if (!Test_assert(t, "scratchReadback", Buffer_length(outputPtr->cpuData) >= 8 * sizeof(U32)))
 			return;
 
-		for (c::U32 i = 0; i < 8; ++i) {
+		for (U32 i = 0; i < 8; ++i) {
 
-			const c::U32 got = *(const c::U32*)(outputPtr->cpuData.ptr + i * 4);
+			const U32 got = *(const U32*) (outputPtr->cpuData.ptr + i * 4);
 
 			Test_assert(t, "scratchGeometryIndex", got == expected[i]);
 
 			if(got != expected[i])
-				Log::debugLn(
+				oxc::Log::debugLn(
 					*dev.alloc(), "-- blasScratch: ray %" PRIu32 " expected 0x%08X, got 0x%08X", i, expected[i], got
 				);
 		}
 	}
 }
 
-extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "BLAS/scratch");
+	Test_setModule(t, "BLAS/scratch");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_RayQuery)) {
-		c::Test_print(t, "Device lacks ray queries, skipping shared scratch BLAS tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_RayQuery)) {
+		Test_print(t, "Device lacks ray queries, skipping shared scratch BLAS tests");
 		return;
 	}
 
-	gfxtest::RtDedicatedDevice dedicated(t, dev);
+	RtDedicatedDevice dedicated(t, dev);
 
 	if (!dedicated)
 		return;
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_blas_geometry.oiSH", file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	const c::U32 entryId = dev.getFirstShaderEntry(file.list, "main", c::ESHExtension_None, c::ESHExtension_RayQuery);
+	const U32 entryId = dev.getFirstShaderEntry(file.list, "main", ESHExtension_None, ESHExtension_RayQuery);
 
-	if (entryId == c::U32_MAX) {
-		c::Test_print(t, "No ray query entrypoint for this backend, skipping shared scratch BLAS tests");
+	if (entryId == U32_MAX) {
+		Test_print(t, "No ray query entrypoint for this backend, skipping shared scratch BLAS tests");
 		return;
 	}
 
-	gfx::DeviceBuffer positions, scratch, tooSmall, outputForward, outputReversed;
-	gfx::Blas forward, reversed, refused;
-	gfx::Tlas tlasForward, tlasReversed;
-	gfx::Pipeline pipeline;
-	gfx::PipelineLayout pipelineLayout;
-	gfx::CommandList buildList, refitList, emptyList;
+	oxc::gfx::DeviceBuffer positions, scratch, tooSmall, outputForward, outputReversed;
+	oxc::gfx::Blas forward, reversed, refused;
+	oxc::gfx::Tlas tlasForward, tlasReversed;
+	oxc::gfx::Pipeline pipeline;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::CommandList buildList, refitList, emptyList;
 
-	c::Buffer triData = c::Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
+	Buffer triData = Buffer_createRefConst(GEOMETRY_TRIANGLES, sizeof(GEOMETRY_TRIANGLES));
 
 	if (!Test_assert(t, "scratchPositions", dev.createBufferData(
-		c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
 		"Shared scratch positions", &triData, positions, nullptr, e_rr
 	)))
 		return;
 
 	//The middle triangle is opaque in both, so it stays the one culled by the second half of the dispatch.
 
-	c::BLASGeometry forwardGeometries[GEOMETRY_COUNT], reversedGeometries[GEOMETRY_COUNT];
+	BLASGeometry forwardGeometries[GEOMETRY_COUNT], reversedGeometries[GEOMETRY_COUNT];
 
-	for (c::U32 i = 0; i < GEOMETRY_COUNT; ++i) {
+	for (U32 i = 0; i < GEOMETRY_COUNT; ++i) {
 
-		forwardGeometries[i] = c::BLASGeometry_unindexed(
-			c::ETextureFormatId_RGBA32f, 0, 16, positions.region(i * GEOMETRY_BYTES, GEOMETRY_BYTES)
+		forwardGeometries[i] = BLASGeometry_unindexed(
+			ETextureFormatId_RGBA32f, 0, 16, positions.region(i * GEOMETRY_BYTES, GEOMETRY_BYTES)
 		);
 
 		reversedGeometries[GEOMETRY_COUNT - 1 - i] = forwardGeometries[i];
 	}
 
-	forwardGeometries[1].flags = reversedGeometries[1].flags = c::EBLASGeometryFlag_DisableAnyHit;
+	forwardGeometries[1].flags = reversedGeometries[1].flags = EBLASGeometryFlag_DisableAnyHit;
 
-	c::ListBLASGeometry forwardList = {}, reversedList = {};
+	ListBLASGeometry forwardList = {}, reversedList = {};
 
 	if (
 		!(
-		Test_assert(t, "scratchForwardList", c::ListBLASGeometry_createRefConst(
+		Test_assert(t, "scratchForwardList", ListBLASGeometry_createRefConst(
 			forwardGeometries, GEOMETRY_COUNT, &forwardList, e_rr
 		)) &&
-		Test_assert(t, "scratchReversedList", c::ListBLASGeometry_createRefConst(
+		Test_assert(t, "scratchReversedList", ListBLASGeometry_createRefConst(
 			reversedGeometries, GEOMETRY_COUNT, &reversedList, e_rr
 		))
 	))
 		return;
 
-	const c::BLASCreateInfo forwardInfo = c::BLASCreateInfo_geometries(c::ERTASBuildFlags_DefaultBLAS, forwardList);
+	const BLASCreateInfo forwardInfo = BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, forwardList);
 
-	const c::BLASCreateInfo reversedInfo = c::BLASCreateInfo_geometries(
-		(c::ERTASBuildFlags) (c::ERTASBuildFlags_FastTrace | c::ERTASBuildFlags_AllowUpdate), reversedList
+	const BLASCreateInfo reversedInfo = BLASCreateInfo_geometries(
+		(ERTASBuildFlags) (ERTASBuildFlags_FastTrace | ERTASBuildFlags_AllowUpdate), reversedList
 	);
 
 	//Sized like a caller would: the larger of what either build asks for
 
-	c::U64 asSize = 0, forwardScratch = 0, reversedScratch = 0;
+	U64 asSize = 0, forwardScratch = 0, reversedScratch = 0;
 
 	if (
 		!(
@@ -499,10 +500,10 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	))
 		return;
 
-	const c::U64 scratchSize = c::U64_max(forwardScratch, reversedScratch);
+	const U64 scratchSize = U64_max(forwardScratch, reversedScratch);
 
 	if (!Test_assert(t, "scratchCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_ScratchExt, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_ScratchExt, EGraphicsResourceFlag_None,
 		"Shared BLAS scratch", scratchSize, scratch, nullptr, e_rr
 	)))
 		return;
@@ -510,27 +511,27 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	//Refused at create: a buffer that isn't scratch, and a scratch buffer smaller than the build needs.
 
 	{
-		c::Error refusedError = c::Error_none();
+		Error refusedError = Error_none();
 
 		Test_assert(
 			t, "scratchWrongUsage",
 			!dev.createBlas(forwardInfo, positions, "Wrong usage scratch BLAS", refused, &refusedError) &&
 			refusedError.errorStr &&
-			StringView(refusedError.errorStr) ==
+			oxc::StringView(refusedError.errorStr) ==
 				"GraphicsDeviceRef_createBLAS()::scratchBuffer needs EDeviceBufferUsage_ScratchExt"
 		);
 
-		refusedError = c::Error_none();
+		refusedError = Error_none();
 
 		Test_assert(t, "scratchTooSmallCreate", dev.createBuffer(
-			c::EDeviceBufferUsage_ScratchExt, c::EGraphicsResourceFlag_None,
+			EDeviceBufferUsage_ScratchExt, EGraphicsResourceFlag_None,
 			"Too small BLAS scratch", forwardScratch - 1, tooSmall, nullptr, e_rr
 		));
 
 		Test_assert(
 			t, "scratchTooSmall",
 			!dev.createBlas(forwardInfo, tooSmall, "Too small scratch BLAS", refused, &refusedError) &&
-			refusedError.genericError == c::EGenericError_OutOfBounds
+			refusedError.genericError == EGenericError_OutOfBounds
 		);
 
 		tooSmall.release();
@@ -551,48 +552,48 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 		reversed.data()->base.tempScratchBuffer == scratch.handle()
 	);
 
-	c::TLASInstance instance = {
+	TLASInstance instance = {
 		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
 		.data = {
 			.instanceId24_mask8 = 0xFFu << 24,
-			.sbtOffset24_flags8 = (c::U32) c::ETLASInstanceFlag_DisableCulling << 24,
+			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_DisableCulling << 24,
 			.blasCpu = forward.handle()
 		}
 	};
 
 	if (!Test_assert(t, "scratchTlasForward", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, &instance, 1, "Forward TLAS", tlasForward, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, &instance, 1, "Forward TLAS", tlasForward, false, e_rr
 	)))
 		return;
 
 	instance.data.blasCpu = reversed.handle();
 
 	if (!Test_assert(t, "scratchTlasReversed", dev.createTlas(
-		c::ERTASBuildFlags_DefaultTLAS, &instance, 1, "Reversed TLAS", tlasReversed, false, e_rr
+		ERTASBuildFlags_DefaultTLAS, &instance, 1, "Reversed TLAS", tlasReversed, false, e_rr
 	)))
 		return;
 
 	if (
 		!(
-		Test_assert(t, "scratchEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		Test_assert(t, "scratchEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) &&
 		Test_assert(t, "scratchEmptyBegin", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "scratchEmptyEnd", emptyList.end(e_rr)) &&
-		Test_assert(t, "scratchBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "scratchBuildList", dev.createCommandList(4 * KIBI, 64, 16, buildList, true, e_rr)) &&
 		Test_assert(t, "scratchBuildBegin", buildList.begin(true, e_rr))
 	))
 		return;
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scratchBlasScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scratchBlasScope", (Bool) scope);
 		Test_assert(t, "scratchBuildForward", scope.updateBlas(forward, e_rr));
 		Test_assert(t, "scratchBuildReversed", scope.updateBlas(reversed, e_rr));
 		Test_assert(t, "scratchBlasScopeEnd", scope.end(e_rr));
 	}
 
 	{
-		gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "scratchTlasScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = buildList.scope({}, 2, {}, e_rr);
+		Test_assert(t, "scratchTlasScope", (Bool) scope);
 		Test_assert(t, "scratchBuildTlasForward", scope.updateTlas(tlasForward, e_rr));
 		Test_assert(t, "scratchBuildTlasReversed", scope.updateTlas(tlasReversed, e_rr));
 		Test_assert(t, "scratchTlasScopeEnd", scope.end(e_rr));
@@ -601,7 +602,7 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if (
 		!(
 		Test_assert(t, "scratchBuildEnd", buildList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, buildList)
+		submitAndWait(t, dev, buildList)
 	))
 		return;
 
@@ -618,14 +619,14 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "scratchRefitList", dev.createCommandList(4 * c::KIBI, 64, 16, refitList, true, e_rr)) &&
+		Test_assert(t, "scratchRefitList", dev.createCommandList(4 * KIBI, 64, 16, refitList, true, e_rr)) &&
 		Test_assert(t, "scratchRefitBegin", refitList.begin(true, e_rr))
 	))
 		return;
 
 	{
-		gfx::CommandScope scope = refitList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scratchRefitScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = refitList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scratchRefitScope", (Bool) scope);
 		Test_assert(t, "scratchRefit", scope.updateBlas(reversed, e_rr));
 		Test_assert(t, "scratchRefitScopeEnd", scope.end(e_rr));
 	}
@@ -633,26 +634,26 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if (
 		!(
 		Test_assert(t, "scratchRefitEnd", refitList.end(e_rr)) &&
-		gfxtest::submitAndWait(t, dev, refitList) &&
+		submitAndWait(t, dev, refitList) &&
 		Test_assert(
 			t, "scratchTlasHandles",
-			tlasForward.bindlessHandle() != c::BindlessDescriptor_None &&
-			tlasReversed.bindlessHandle() != c::BindlessDescriptor_None
+			tlasForward.bindlessHandle() != BindlessDescriptor_None &&
+			tlasReversed.bindlessHandle() != BindlessDescriptor_None
 		)
 	))
 		return;
 
-	const c::EGraphicsResourceFlag outputFlags =
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked);
+	const EGraphicsResourceFlag outputFlags =
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked);
 
 	if (!(
 		Test_assert(t, "scratchOutputForward", dev.createBuffer(
-			c::EDeviceBufferUsage_None, outputFlags, "Forward output", 32, outputForward, nullptr, e_rr
+			EDeviceBufferUsage_None, outputFlags, "Forward output", 32, outputForward, nullptr, e_rr
 		)) &&
 		Test_assert(t, "scratchOutputReversed", dev.createBuffer(
-			c::EDeviceBufferUsage_None, outputFlags, "Reversed output", 32, outputReversed, nullptr, e_rr
+			EDeviceBufferUsage_None, outputFlags, "Reversed output", 32, outputReversed, nullptr, e_rr
 		)) &&
-		gfxtest::pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
+		pushConstantLayout(t, dev, file.list, entryId, pipelineLayout) &&
 		Test_assert(t, "scratchPipeline", dev.createComputePipeline(
 			file.list, "main", "Shared scratch pipeline", pipeline, {}, &pipelineLayout, e_rr
 		))
@@ -662,12 +663,12 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	//Rays 0..3 report the geometry each one lands in, rays 4..7 the same with the opaque middle one culled.
 	//The reversed structure numbers its geometries from the other end.
 
-	const c::U32 expectedForward[8] = {
+	const U32 expectedForward[8] = {
 		0, 1, 2, 0xFFFFFFFFu,
 		0, 0xFFFFFFFFu, 2, 0xFFFFFFFFu
 	};
 
-	const c::U32 expectedReversed[8] = {
+	const U32 expectedReversed[8] = {
 		2, 1, 0, 0xFFFFFFFFu,
 		2, 0xFFFFFFFFu, 0, 0xFFFFFFFFu
 	};

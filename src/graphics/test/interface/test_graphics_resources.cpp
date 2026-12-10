@@ -40,6 +40,8 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_internal.h"
 }}
 
+using namespace oxc::c;
+
 //SHFile and DescriptorLayoutInfo are plain C structs with no wrapper, so they get a local guard rather than a
 //manual free on every exit path.
 
@@ -48,20 +50,20 @@ namespace {
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedSHFile = oxc::gfx::OwnedList<oxc::c::SHFile>;
-	using OwnedLayoutInfo = oxc::gfx::OwnedList<oxc::c::DescriptorLayoutInfo>;
+	using OwnedSHFile = oxc::gfx::OwnedList<SHFile>;
+	using OwnedLayoutInfo = oxc::gfx::OwnedList<DescriptorLayoutInfo>;
 
 	//The registry's index counts exactly what its list holds, and finds every entry on its own slot.
 
-	oxc::c::Bool registryAgrees(const oxc::c::GraphicsDevice *device) {
+	Bool registryAgrees(const GraphicsDevice *device) {
 
-		const oxc::c::HashSetLiveResource &live = device->liveResources;
+		const HashSetLiveResource &live = device->liveResources;
 
 		if(live.index.count != live.list.length)
 			return false;
 
-		for(oxc::c::U64 i = 0; i < live.list.length; ++i)
-			if(oxc::c::HashSetLiveResource_find(&live, &live.list.ptr[i].resource) != i)
+		for(U64 i = 0; i < live.list.length; ++i)
+			if(HashSetLiveResource_find(&live, &live.list.ptr[i].resource) != i)
 				return false;
 
 		return true;
@@ -75,59 +77,56 @@ namespace {
 // as freed, since a fault in its old memory is what the registry is for.
 //A Vulkan buffer only has a device address with buffer device address, so without one the address checks skip.
 
-extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResourceRegistry(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "Resource registry");
 
-	Device dev = Device::share(deviceRef);
-	DeviceBuffer a, b;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	oxc::gfx::DeviceBuffer a, b;
 
 	Test_assert(t, "createA", dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRWBindful, "Registry A", 4096, a, nullptr, e_rr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRWBindful, "Registry A", 4096, a, nullptr, e_rr
 	));
 
 	Test_assert(t, "createB", dev.createBuffer(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRWBindful, "Registry B", 4096, b, nullptr, e_rr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRWBindful, "Registry B", 4096, b, nullptr, e_rr
 	));
 
 	if(!a || !b)
 		return;
 
-	const c::U64 addressA = a.data()->resource.deviceAddress;
-	const c::U64 addressB = b.data()->resource.deviceAddress;
+	const U64 addressA = a.data()->resource.deviceAddress;
+	const U64 addressB = b.data()->resource.deviceAddress;
 
-	const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(deviceRef);
-	c::CharString str = c::CharString_createNull();
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	CharString str = CharString_createNull();
 
 	//The address checks need both addresses; the stats and breadcrumbs below run either way
 
-	const c::Bool hasAddresses = addressA && addressB;
+	const Bool hasAddresses = addressA && addressB;
 
 	if(!hasAddresses)
-		c::Test_print(t, "Resource registry: no device addresses, the address lookups are skipped");
+		Test_print(t, "Resource registry: no device addresses, the address lookups are skipped");
 
 	//Non owning: compared only against a and b, which this test keeps alive.
 
-	c::WeakRefPtr *found = nullptr;
-	c::U64 offset = 0;
+	WeakRefPtr *found = nullptr;
+	U64 offset = 0;
 
 	if (hasAddresses) {
 
-		Test_assert(t, "findA", c::GraphicsDeviceRef_findResourceByAddress(deviceRef, addressA + 64, &found, &offset));
+		Test_assert(t, "findA", GraphicsDeviceRef_findResourceByAddress(deviceRef, addressA + 64, &found, &offset));
 		Test_assert(t, "findAIsA", found == a.handle() && offset == 64);
 
-		Test_assert(t, "findB", c::GraphicsDeviceRef_findResourceByAddress(deviceRef, addressB + 4095, &found, &offset));
+		Test_assert(t, "findB", GraphicsDeviceRef_findResourceByAddress(deviceRef, addressB + 4095, &found, &offset));
 		Test_assert(t, "findBIsB", found == b.handle() && offset == 4095);
 
 		//The byte past A's end is not A, whatever else may live there.
 
 		found = nullptr;
-		c::GraphicsDeviceRef_findResourceByAddress(deviceRef, addressA + 4096, &found, &offset);
+		GraphicsDeviceRef_findResourceByAddress(deviceRef, addressA + 4096, &found, &offset);
 		Test_assert(t, "pastAIsNotA", found != a.handle());
 	}
 
@@ -138,67 +137,67 @@ extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsD
 	if (hasAddresses) {
 
 		found = nullptr;
-		c::GraphicsDeviceRef_findResourceByAddress(deviceRef, addressB + 16, &found, &offset);
+		GraphicsDeviceRef_findResourceByAddress(deviceRef, addressB + 16, &found, &offset);
 		Test_assert(t, "freedNotLive", found == nullptr || found == a.handle());
 
-		Test_assert(t, "freedDescribed", c::GraphicsDevice_describeResource(
-			RefPtr_data(deviceRef, c::GraphicsDevice), addressB + 16, 0, &str, alloc, e_rr
+		Test_assert(t, "freedDescribed", GraphicsDevice_describeResource(
+			RefPtr_data(deviceRef, GraphicsDevice), addressB + 16, 0, &str, alloc, e_rr
 		));
 
-		const c::CharString expectFreed = c::CharString_createRefCStrConst("freed");
-		const c::CharString expectName = c::CharString_createRefCStrConst("Registry B");
+		const CharString expectFreed = CharString_createRefCStrConst("freed");
+		const CharString expectName = CharString_createRefCStrConst("Registry B");
 
 		Test_assert(t, "freedNamed",
-			c::CharString_containsStringSensitive(&str, &expectFreed, 0, c::CharString_length(str)) &&
-			c::CharString_containsStringSensitive(&str, &expectName, 0, c::CharString_length(str))
+			CharString_containsStringSensitive(&str, &expectFreed, 0, CharString_length(str)) &&
+			CharString_containsStringSensitive(&str, &expectName, 0, CharString_length(str))
 		);
 
-		c::CharString_free(&str, alloc);
+		CharString_free(&str, alloc);
 	}
 
 	//Memory stats name the live buffer, and not the freed one
 
-	Test_assert(t, "memoryStats", c::GraphicsDeviceRef_getMemoryStats(deviceRef, alloc, &str, e_rr));
+	Test_assert(t, "memoryStats", GraphicsDeviceRef_getMemoryStats(deviceRef, alloc, &str, e_rr));
 
-	const c::CharString expectLive = c::CharString_createRefCStrConst("\"Registry A\"");
-	const c::CharString expectGone = c::CharString_createRefCStrConst("\"Registry B\"");
+	const CharString expectLive = CharString_createRefCStrConst("\"Registry A\"");
+	const CharString expectGone = CharString_createRefCStrConst("\"Registry B\"");
 
 	Test_assert(t, "memoryStatsNamed",
-		c::CharString_containsStringSensitive(&str, &expectLive, 0, c::CharString_length(str)) &&
-		!c::CharString_containsStringSensitive(&str, &expectGone, 0, c::CharString_length(str))
+		CharString_containsStringSensitive(&str, &expectLive, 0, CharString_length(str)) &&
+		!CharString_containsStringSensitive(&str, &expectGone, 0, CharString_length(str))
 	);
 
-	c::CharString_free(&str, alloc);
+	CharString_free(&str, alloc);
 
 	//Breadcrumbs, where the device has them (a debug device does): each scope of a submit is recorded under its id,
 	// and once the submit completed its slot reads 2, ended. A lost device would leave the scope it was in at 1.
 
-	c::GraphicsDevice *device = RefPtr_data(deviceRef, c::GraphicsDevice);
+	GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
 
 	if(!device->breadcrumbs) {
-		c::Test_print(t, "Resource registry: no breadcrumbs on this device, their checks are skipped");
+		Test_print(t, "Resource registry: no breadcrumbs on this device, their checks are skipped");
 		return;
 	}
 
-	const c::ImageRange all{ c::U32_MAX, c::U32_MAX };
-	RenderTexture target;
-	CommandList list;
+	const ImageRange all{ U32_MAX, U32_MAX };
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::CommandList list;
 
 	if(!Test_assert(t, "breadcrumbTarget", dev.createRenderTexture(
-		16, 16, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Breadcrumb target", target,
-		c::EMSAASamples_Off, nullptr, e_rr
+		16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Breadcrumb target", target,
+		EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
-	if(!Test_assert(t, "breadcrumbList", dev.createCommandList(4 * c::KIBI, 16, 8, list, true, e_rr)))
+	if(!Test_assert(t, "breadcrumbList", dev.createCommandList(4 * KIBI, 16, 8, list, true, e_rr)))
 		return;
 
 	Test_assert(t, "breadcrumbBegin", list.begin(true, e_rr));
 
-	for(c::U32 id = 71; id <= 72; ++id) {
-		CommandScope scope = list.scope({}, id, {}, e_rr);
-		Test_assert(t, "breadcrumbScope", (c::Bool) scope);
-		Test_assert(t, "breadcrumbClear", scope.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
+	for(U32 id = 71; id <= 72; ++id) {
+		oxc::gfx::CommandScope scope = list.scope({}, id, {}, e_rr);
+		Test_assert(t, "breadcrumbScope", (Bool) scope);
+		Test_assert(t, "breadcrumbClear", scope.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "breadcrumbScopeEnd", scope.end(e_rr));
 	}
 
@@ -213,13 +212,13 @@ extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsD
 	//The frame this submit used holds 71 and 72 next to each other, between the uploads (first) and the readbacks
 	// (last) every submit records. Every slot of it, those two included, has to read ended.
 
-	c::Bool recorded = false, ended = true;
+	Bool recorded = false, ended = true;
 
-	for(c::U32 f = 0; f < device->framesInFlight && !recorded; ++f) {
+	for(U32 f = 0; f < device->framesInFlight && !recorded; ++f) {
 
-		const c::ListU32 scopes = device->breadcrumbScopes[f];
+		const ListU32 scopes = device->breadcrumbScopes[f];
 
-		for(c::U64 j = 0; j + 1 < scopes.length && !recorded; ++j)
+		for(U64 j = 0; j + 1 < scopes.length && !recorded; ++j)
 			recorded = scopes.ptr[j] == 71 && scopes.ptr[j + 1] == 72;
 
 		if(!recorded)
@@ -228,8 +227,8 @@ extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsD
 		recorded =
 			scopes.ptr[0] == GRAPHICS_BREADCRUMB_UPLOADS && scopes.ptr[scopes.length - 1] == GRAPHICS_BREADCRUMB_READBACKS;
 
-		for(c::U64 j = 0; j < scopes.length; ++j)
-			ended &= device->breadcrumbs[(c::U64) f * GRAPHICS_BREADCRUMBS + j] == 2;
+		for(U64 j = 0; j < scopes.length; ++j)
+			ended &= device->breadcrumbs[(U64) f * GRAPHICS_BREADCRUMBS + j] == 2;
 	}
 
 	Test_assert(t, "breadcrumbScopesRecorded", recorded);
@@ -243,34 +242,31 @@ extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsD
 // freed resource is no longer found, and the freed ring names the last one freed.
 //A resource registers once, so registering a live one again is refused and leaves the registry as it was.
 
-extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResourceRegistrySet(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "Resource registry set");
 
-	Device dev = Device::share(deviceRef);
-	c::GraphicsDevice *device = RefPtr_data(deviceRef, c::GraphicsDevice);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
 
-	static const c::U32 count = 64;
+	static const U32 count = 64;
 
-	DeviceBuffer buffers[count];
+	oxc::gfx::DeviceBuffer buffers[count];
 	char name[] = "Registry set 00";
 
-	const c::U64 baseline = device->liveResources.list.length;
+	const U64 baseline = device->liveResources.list.length;
 
 	Test_assert(t, "agreesBefore", registryAgrees(device));
 
-	for(c::U32 i = 0; i < count; ++i) {
+	for(U32 i = 0; i < count; ++i) {
 
 		name[13] = (char) ('0' + i / 10);
 		name[14] = (char) ('0' + i % 10);
 
 		if(!Test_assert(t, "createBuffer", dev.createBuffer(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRWBindful, name, 256, buffers[i], nullptr, e_rr
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRWBindful, name, 256, buffers[i], nullptr, e_rr
 		)))
 			return;
 	}
@@ -278,23 +274,23 @@ extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::Graphi
 	Test_assert(t, "registeredAll", device->liveResources.list.length == baseline + count);
 	Test_assert(t, "agreesAfterGrowth", registryAgrees(device));
 
-	c::Bool allFound = true;
+	Bool allFound = true;
 
-	for(c::U32 i = 0; i < count; ++i) {
+	for(U32 i = 0; i < count; ++i) {
 
-		const c::WeakRefPtr *key = buffers[i].handle();
-		const c::U64 index = c::HashSetLiveResource_find(&device->liveResources, &key);
+		const WeakRefPtr *key = buffers[i].handle();
+		const U64 index = HashSetLiveResource_find(&device->liveResources, &key);
 
-		allFound &= index != c::U64_MAX && device->liveResources.list.ptr[index].resource == key;
+		allFound &= index != U64_MAX && device->liveResources.list.ptr[index].resource == key;
 	}
 
 	Test_assert(t, "allFound", allFound);
 
 	//Registering a live resource again changes nothing, and the name the refused entry carried is freed.
 
-	const c::CharString duplicate = c::CharString_createRefCStrConst("Registry duplicate");
+	const CharString duplicate = CharString_createRefCStrConst("Registry duplicate");
 
-	Test_assert(t, "doubleRegisterRefused", !c::GraphicsDevice_registerResource(
+	Test_assert(t, "doubleRegisterRefused", !GraphicsDevice_registerResource(
 		device, buffers[0].handle(), 0, &duplicate, nullptr
 	));
 
@@ -304,10 +300,10 @@ extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::Graphi
 
 	//Every third first, then the rest from the back
 
-	const c::WeakRefPtr *freedKeys[count];
-	c::U32 lastFreed = 0;
+	const WeakRefPtr *freedKeys[count];
+	U32 lastFreed = 0;
 
-	for(c::U32 i = 0; i < count; i += 3) {
+	for(U32 i = 0; i < count; i += 3) {
 		freedKeys[i] = buffers[i].handle();
 		buffers[i].release();
 		lastFreed = i;
@@ -315,9 +311,9 @@ extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::Graphi
 
 	Test_assert(t, "agreesAfterThirds", registryAgrees(device));
 
-	for(c::U32 i = count; i > 0; --i) {
+	for(U32 i = count; i > 0; --i) {
 
-		const c::U32 j = i - 1;
+		const U32 j = i - 1;
 
 		if(!(j % 3))
 			continue;
@@ -330,39 +326,39 @@ extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::Graphi
 	Test_assert(t, "emptied", device->liveResources.list.length == baseline);
 	Test_assert(t, "agreesAfterAll", registryAgrees(device));
 
-	c::Bool noneFound = true;
+	Bool noneFound = true;
 
-	for(c::U32 i = 0; i < count; ++i)
-		noneFound &= c::HashSetLiveResource_find(&device->liveResources, &freedKeys[i]) == c::U64_MAX;
+	for(U32 i = 0; i < count; ++i)
+		noneFound &= HashSetLiveResource_find(&device->liveResources, &freedKeys[i]) == U64_MAX;
 
 	Test_assert(t, "noneFound", noneFound);
 
 	//The ring holds the newest 32 frees, so the last one is named by its newest slot, and a lookup by its API object
 	// reports it as freed.
 
-	const c::FreedResource freed =
+	const FreedResource freed =
 		device->freedResources[(device->freedResourceNext + GRAPHICS_FREED_RESOURCES - 1) % GRAPHICS_FREED_RESOURCES];
 
 	name[13] = (char) ('0' + lastFreed / 10);
 	name[14] = (char) ('0' + lastFreed % 10);
 
 	Test_assert(t, "ringNamesLastFreed", (
-		freed.freedAt && freed.type == c::EResourceType_DeviceBuffer && c::CharString_equalsCStringSensitive(&freed.name, name)
+		freed.freedAt && freed.type == EResourceType_DeviceBuffer && CharString_equalsCStringSensitive(&freed.name, name)
 	));
 
-	const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(deviceRef);
-	c::CharString str = c::CharString_createNull();
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	CharString str = CharString_createNull();
 
-	Test_assert(t, "ringDescribed", c::GraphicsDevice_describeResource(device, 0, freed.apiObject, &str, alloc, e_rr));
+	Test_assert(t, "ringDescribed", GraphicsDevice_describeResource(device, 0, freed.apiObject, &str, alloc, e_rr));
 
-	const c::CharString expectFreed = c::CharString_createRefCStrConst("freed");
+	const CharString expectFreed = CharString_createRefCStrConst("freed");
 
 	Test_assert(t, "ringDescribedAsFreed", (
-		c::CharString_containsStringSensitive(&str, &expectFreed, 0, c::CharString_length(str)) &&
-		c::CharString_containsStringSensitive(&str, &freed.name, 0, c::CharString_length(str))
+		CharString_containsStringSensitive(&str, &expectFreed, 0, CharString_length(str)) &&
+		CharString_containsStringSensitive(&str, &freed.name, 0, CharString_length(str))
 	));
 
-	c::CharString_free(&str, alloc);
+	CharString_free(&str, alloc);
 }
 
 // -- 23. TextureRef predicates and accessors -------------------------------------
@@ -371,37 +367,34 @@ extern "C" void Test_graphicsResourceRegistrySet(oxc::c::Test *t, oxc::c::Graphi
 //isRenderTargetWritable is what clearImages and the color attachments check, and isDepthStencil is what tells a
 // depth attachment apart from a color one, so getting either wrong silently misroutes a resource.
 
-extern "C" void Test_graphicsTextureRef(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "TextureRef");
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//Declared so the destructors unwind in the order the old clean block released them: buffer, then the depth
 	//stencil, then the render texture.
 
-	RenderTexture renderTexture;
-	DepthStencil depthStencil;
-	DeviceBuffer buffer;
+	oxc::gfx::RenderTexture renderTexture;
+	oxc::gfx::DepthStencil depthStencil;
+	oxc::gfx::DeviceBuffer buffer;
 
 	Test_assert(t, "createRenderTexture", dev.createRenderTexture(
-		32, 16, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Predicate render texture", renderTexture,
-		c::EMSAASamples_Off, nullptr, e_rr
+		32, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Predicate render texture", renderTexture,
+		EMSAASamples_Off, nullptr, e_rr
 	));
 
 	Test_assert(t, "createDepthStencil", dev.createDepthStencil(
-		32, 16, c::EDepthStencilFormat_D32, false, "Predicate depth stencil", depthStencil, c::EMSAASamples_Off, e_rr
+		32, 16, EDepthStencilFormat_D32, false, "Predicate depth stencil", depthStencil, EMSAASamples_Off, e_rr
 	));
 
 	Test_assert(t, "createBuffer", dev.createBuffer(
-		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, "Predicate buffer", 256, buffer, nullptr, e_rr
+		EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "Predicate buffer", 256, buffer, nullptr, e_rr
 	));
 
 	if(!renderTexture || !depthStencil || !buffer)
@@ -414,48 +407,48 @@ extern "C" void Test_graphicsTextureRef(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	Test_assert(t, "renderIsTexture", renderTexture.isTexture());
 	Test_assert(t, "depthIsTexture", depthStencil.isTexture());
-	Test_assert(t, "bufferIsNotTexture", !c::TextureRef_isTexture(buffer.handle()));
-	Test_assert(t, "nullIsNotTexture", !c::TextureRef_isTexture(nullptr));
+	Test_assert(t, "bufferIsNotTexture", !TextureRef_isTexture(buffer.handle()));
+	Test_assert(t, "nullIsNotTexture", !TextureRef_isTexture(nullptr));
 
 	//Depth is decided by the object kind, not by the format it happens to carry
 
 	Test_assert(t, "depthIsDepthStencil", depthStencil.isDepthStencil());
 	Test_assert(t, "renderIsNotDepthStencil", !renderTexture.isDepthStencil());
-	Test_assert(t, "bufferIsNotDepthStencil", !c::TextureRef_isDepthStencil(buffer.handle()));
-	Test_assert(t, "nullIsNotDepthStencil", !c::TextureRef_isDepthStencil(nullptr));
+	Test_assert(t, "bufferIsNotDepthStencil", !TextureRef_isDepthStencil(buffer.handle()));
+	Test_assert(t, "nullIsNotDepthStencil", !TextureRef_isDepthStencil(nullptr));
 
 	//Only render textures and swapchains can be written as a render target, so a depth stencil is excluded here
 	// even though it is a perfectly valid attachment
 
 	Test_assert(t, "renderIsWritable", renderTexture.isRenderTargetWritable());
 	Test_assert(t, "depthIsNotWritable", !depthStencil.isRenderTargetWritable());
-	Test_assert(t, "bufferIsNotWritable", !c::TextureRef_isRenderTargetWritable(buffer.handle()));
-	Test_assert(t, "nullIsNotWritable", !c::TextureRef_isRenderTargetWritable(nullptr));
+	Test_assert(t, "bufferIsNotWritable", !TextureRef_isRenderTargetWritable(buffer.handle()));
+	Test_assert(t, "nullIsNotWritable", !TextureRef_isRenderTargetWritable(nullptr));
 
 	//The unified texture is what every command reads dimensions and ownership from
 
-	const c::UnifiedTexture render = renderTexture.unifiedTexture();
-	const c::UnifiedTexture depth = depthStencil.unifiedTexture();
+	const UnifiedTexture render = renderTexture.unifiedTexture();
+	const UnifiedTexture depth = depthStencil.unifiedTexture();
 
 	Test_assert(t, "renderSize", render.width == 32 && render.height == 16);
 	Test_assert(t, "renderDevice", render.resource.device == deviceRef);
-	Test_assert(t, "renderFormat", render.textureFormatId == (c::U8) c::ETextureFormatId_RGBA8 && !render.depthFormat);
+	Test_assert(t, "renderFormat", render.textureFormatId == (U8) ETextureFormatId_RGBA8 && !render.depthFormat);
 
 	Test_assert(t, "depthSize", depth.width == 32 && depth.height == 16);
-	Test_assert(t, "depthFormat", depth.depthFormat == (c::U8) c::EDepthStencilFormat_D32);
+	Test_assert(t, "depthFormat", depth.depthFormat == (U8) EDepthStencilFormat_D32);
 
 	//A resource that isn't a texture resolves to nothing rather than being reinterpreted as one
 
-	const c::UnifiedTexture fromBuffer = c::TextureRef_getUnifiedTexture(buffer.handle(), nullptr);
-	const c::UnifiedTexture fromNull = c::TextureRef_getUnifiedTexture(nullptr, nullptr);
+	const UnifiedTexture fromBuffer = TextureRef_getUnifiedTexture(buffer.handle(), nullptr);
+	const UnifiedTexture fromNull = TextureRef_getUnifiedTexture(nullptr, nullptr);
 
 	Test_assert(t, "bufferHasNoTexture", !fromBuffer.resource.device && !fromBuffer.width);
 	Test_assert(t, "nullHasNoTexture", !fromNull.resource.device && !fromNull.width);
 
 	//Handles come from the per image bindless allocation, and nothing here was exposed
 
-	Test_assert(t, "noReadHandle", renderTexture.readHandle(0, 0) == c::BindlessDescriptor_None);
-	Test_assert(t, "noWriteHandle", renderTexture.writeHandle(0, 0) == c::BindlessDescriptor_None);
+	Test_assert(t, "noReadHandle", renderTexture.readHandle(0, 0) == BindlessDescriptor_None);
+	Test_assert(t, "noWriteHandle", renderTexture.writeHandle(0, 0) == BindlessDescriptor_None);
 
 	Test_assert(t, "currMatchesImage0",
 		renderTexture.currReadHandle(0) == renderTexture.readHandle(0, 0)
@@ -463,33 +456,33 @@ extern "C" void Test_graphicsTextureRef(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	//An out of range image, an unsupported subresource and a NULL ref all answer as nothing
 
-	Test_assert(t, "handleImageOOB", renderTexture.readHandle(0, 5) == c::BindlessDescriptor_None);
-	Test_assert(t, "handleSubResource", renderTexture.readHandle(1, 0) == c::BindlessDescriptor_None);
-	Test_assert(t, "handleNull", c::TextureRef_getReadHandle(nullptr, 0, 0) == c::BindlessDescriptor_None);
+	Test_assert(t, "handleImageOOB", renderTexture.readHandle(0, 5) == BindlessDescriptor_None);
+	Test_assert(t, "handleSubResource", renderTexture.readHandle(1, 0) == BindlessDescriptor_None);
+	Test_assert(t, "handleNull", TextureRef_getReadHandle(nullptr, 0, 0) == BindlessDescriptor_None);
 
-	const c::UnifiedTextureImage oob = c::TextureRef_getImage(renderTexture.handle(), 0, 5);
+	const UnifiedTextureImage oob = TextureRef_getImage(renderTexture.handle(), 0, 5);
 	Test_assert(t, "imageOOBZero", !oob.readHandle && !oob.writeHandle);
 
 	//An exposed render target gets real, distinct handles that resolve in the default table
 
-	if (dev.info().capabilities.flags.features & c::EGraphicsFeatures_Bindless) {
+	if (dev.info().capabilities.flags.features & EGraphicsFeatures_Bindless) {
 
-		RenderTexture exposed;
+		oxc::gfx::RenderTexture exposed;
 
 		if(Test_assert(t, "createExposed", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRWBindless,
-			"Predicate exposed target", exposed, c::EMSAASamples_Off, nullptr, e_rr
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRWBindless,
+			"Predicate exposed target", exposed, EMSAASamples_Off, nullptr, e_rr
 		))) {
 
-			const c::BindlessDescriptor read = exposed.readHandle(0, 0);
-			const c::BindlessDescriptor write = exposed.writeHandle(0, 0);
+			const BindlessDescriptor read = exposed.readHandle(0, 0);
+			const BindlessDescriptor write = exposed.writeHandle(0, 0);
 
 			Test_assert(t, "exposedRead",
-				read != c::BindlessDescriptor_None && c::BindlessDescriptor_isValid(deviceRef, nullptr, read)
+				read != BindlessDescriptor_None && BindlessDescriptor_isValid(deviceRef, nullptr, read)
 			);
 
 			Test_assert(t, "exposedWrite",
-				write != c::BindlessDescriptor_None && c::BindlessDescriptor_isValid(deviceRef, nullptr, write)
+				write != BindlessDescriptor_None && BindlessDescriptor_isValid(deviceRef, nullptr, write)
 			);
 
 			Test_assert(t, "exposedDistinct", read != write);
@@ -503,71 +496,68 @@ extern "C" void Test_graphicsTextureRef(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 // on ownership, and a CPU backed texture is what markDirty is for.
 //None of these had any coverage, and the move/copy split is exactly the kind of contract that breaks silently.
 
-extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "Sampler");
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//Declared so the destructors unwind in the order the old clean block released them: texture, the copied
 	//buffer, the moved buffer, then the sampler.
 
-	Sampler sampler;
-	DeviceBuffer moved;
-	DeviceBuffer reffed;
-	DeviceTexture texture;
+	oxc::gfx::Sampler sampler;
+	oxc::gfx::DeviceBuffer moved;
+	oxc::gfx::DeviceBuffer reffed;
+	oxc::gfx::DeviceTexture texture;
 
-	const c::CharString samplerName = name("Test sampler");
+	const CharString samplerName = oxc::gfx::name("Test sampler");
 
-	const c::SamplerInfo valid = c::SamplerInfo{};
-	c::SamplerInfo bad;
+	const SamplerInfo valid = SamplerInfo{};
+	SamplerInfo bad;
 
 	//Sampler creation stays on the C entry point: Device::createSampler pins disallowBindlessDescriptor to
 	// false, and the whole point of this block is the path that allocates no bindless descriptor at all.
 	//The raw result is adopted into the wrapper right after, so teardown is still automatic.
 	//A null device has no wrapper spelling either way.
 
-	c::SamplerRef *rawSampler = nullptr;
+	SamplerRef *rawSampler = nullptr;
 
-	Test_assert(t, "nullDevice", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "nullDevice", !GraphicsDeviceRef_createSampler(
 		nullptr, valid, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
 	bad = valid;
 	bad.filter = 0xFF;
-	Test_assert(t, "badFilter", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "badFilter", !GraphicsDeviceRef_createSampler(
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
 	bad = valid;
 	bad.addressU = 0xFF;
-	Test_assert(t, "badAddress", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "badAddress", !GraphicsDeviceRef_createSampler(
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
 	bad = valid;
 	bad.aniso = 17;
-	Test_assert(t, "badAniso", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "badAniso", !GraphicsDeviceRef_createSampler(
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
 	bad = valid;
 	bad.borderColor = 0xFF;
-	Test_assert(t, "badBorder", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "badBorder", !GraphicsDeviceRef_createSampler(
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
 	bad = valid;
 	bad.comparisonFunction = 0xFF;
-	Test_assert(t, "badCompare", !c::GraphicsDeviceRef_createSampler(
+	Test_assert(t, "badCompare", !GraphicsDeviceRef_createSampler(
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
@@ -575,11 +565,11 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	//disallowBindlessDescriptor keeps this identical on devices with and without bindless
 
-	if(Test_assert(t, "create", c::GraphicsDeviceRef_createSampler(
+	if(Test_assert(t, "create", GraphicsDeviceRef_createSampler(
 		deviceRef, valid, true, nullptr, &samplerName, &rawSampler, e_rr
 	))) {
 
-		sampler = Sampler(RefPtr<c::Sampler>::adopt(rawSampler));
+		sampler = oxc::gfx::Sampler(oxc::RefPtr<Sampler>::adopt(rawSampler));
 
 		Test_assert(t, "device", sampler.data()->device == deviceRef);
 		Test_assert(t, "noBindless", !sampler.data()->bindlessDescriptorTable);
@@ -593,39 +583,39 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	Test_setModule(t, "DeviceBuffer/data");
 
-	Buffer owned(*alloc);
+	oxc::Buffer owned(*alloc);
 	Test_assert(t, "ownedAlloc", owned.createEmptyBytes(64, e_rr));
 
 	if(Test_assert(t, "createMoved", dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Test moved buffer", &owned.handle(), moved, nullptr, e_rr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Test moved buffer", &owned.handle(), moved, nullptr, e_rr
 	))) {
 		Test_assert(t, "ownedMoved", !owned.handle().ptr);
 		Test_assert(t, "movedSize", moved.data()->resource.size == 64);
 	}
 
-	c::U8 stack[32] = { 1, 2, 3, 4 };
-	c::Buffer dataRef = c::Buffer_createRefConst(stack, sizeof(stack));
+	U8 stack[32] = { 1, 2, 3, 4 };
+	Buffer dataRef = Buffer_createRefConst(stack, sizeof(stack));
 
 	if(Test_assert(t, "createRef", dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Test copied buffer", &dataRef, reffed, nullptr, e_rr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Test copied buffer", &dataRef, reffed, nullptr, e_rr
 	))) {
 		Test_assert(t, "refIntact", dataRef.ptr == stack);
 		Test_assert(t, "refSize", reffed.data()->resource.size == 32);
 	}
 
 	Test_assert(t, "nullData", !dev.createBufferData(
-		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Test copied buffer", nullptr, moved, nullptr, nullptr
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Test copied buffer", nullptr, moved, nullptr, nullptr
 	));
 
 	//A CPU backed texture keeps its data around, which is what markDirty re-uploads from
 
 	Test_setModule(t, "DeviceTexture");
 
-	Buffer texData(*alloc);
+	oxc::Buffer texData(*alloc);
 	Test_assert(t, "texAlloc", texData.createEmptyBytes(4 * 4 * 4, e_rr));
 
 	if(Test_assert(t, "texCreate", dev.createTexture(
-		c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_CPUBacked,
+		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
 		4, 4, 1, "Test texture", &texData.handle(), texture, nullptr, e_rr
 	))) {
 		Test_assert(t, "texMarkDirty", texture.markDirty(0, 0, 0, 2, 2, 1, e_rr));
@@ -638,46 +628,43 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 //Push constants have hard limits (4-128 bytes, multiple of 4, at least one stage) and the two descriptor layout
 // slots each demand the opposite push descriptor flag, so handing a layout to the wrong slot has to be refused.
 
-extern "C" void Test_graphicsPipelineLayout(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsPipelineLayout(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "PipelineLayout");
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//Declared so the destructors unwind in the order the old clean block released them: the plain layout, then
 	//the push descriptor one.
 	//The pipeline layout is released inline on every path that creates one, exactly as the C module did.
 
-	PipelineLayout layout;
-	DescriptorLayout pushDescLayout;
-	DescriptorLayout plainLayout;
+	oxc::gfx::PipelineLayout layout;
+	oxc::gfx::DescriptorLayout pushDescLayout;
+	oxc::gfx::DescriptorLayout plainLayout;
 
 	//PushConstants is the portable register type, since DXIL additionally accepts a constant buffer
 
-	c::PipelineLayoutInfo pc{};
-	pc.pushConstants.registerType = c::EGfxRegisterType_PushConstants;
+	PipelineLayoutInfo pc{};
+	pc.pushConstants.registerType = EGfxRegisterType_PushConstants;
 	pc.pushConstants.count = 1;
 	pc.pushConstants.constantBufferSize = 16;
-	pc.pushConstants.visibility = c::U32_MAX;
+	pc.pushConstants.visibility = U32_MAX;
 
-	c::PipelineLayoutInfo bad;
+	PipelineLayoutInfo bad;
 
 	//A null device and a null info have no wrapper spelling by design, so these two stay on the C entry point;
 	// everything below that only has a bad info goes through the wrapper.
 
-	const c::CharString layoutName = name("Test pipeline layout");
-	c::PipelineLayoutRef *badLayout = nullptr;
+	const CharString layoutName = oxc::gfx::name("Test pipeline layout");
+	PipelineLayoutRef *badLayout = nullptr;
 
-	Test_assert(t, "nullDevice", !c::GraphicsDeviceRef_createPipelineLayout(nullptr, &pc, &layoutName, &badLayout, nullptr));
+	Test_assert(t, "nullDevice", !GraphicsDeviceRef_createPipelineLayout(nullptr, &pc, &layoutName, &badLayout, nullptr));
 	Test_assert(
-		t, "nullInfo", !c::GraphicsDeviceRef_createPipelineLayout(deviceRef, nullptr, &layoutName, &badLayout, nullptr)
+		t, "nullInfo", !GraphicsDeviceRef_createPipelineLayout(deviceRef, nullptr, &layoutName, &badLayout, nullptr)
 	);
 
 	bad = pc;
@@ -701,7 +688,7 @@ extern "C" void Test_graphicsPipelineLayout(oxc::c::Test *t, oxc::c::GraphicsDev
 	Test_assert(t, "pcTwoRanges", !dev.createPipelineLayout(bad, "Test pipeline layout", layout, nullptr));
 
 	bad = pc;
-	bad.pushConstants.registerType = c::EGfxRegisterType_Sampler;
+	bad.pushConstants.registerType = EGfxRegisterType_Sampler;
 	Test_assert(t, "pcWrongType", !dev.createPipelineLayout(bad, "Test pipeline layout", layout, nullptr));
 
 	Test_assert(t, "rejectedNothing", !badLayout && !layout);
@@ -712,35 +699,35 @@ extern "C" void Test_graphicsPipelineLayout(oxc::c::Test *t, oxc::c::GraphicsDev
 	//One push descriptor layout and one plain layout, so each can be offered to the slot meant for the other.
 	//Space 3 keeps the constant buffer clear of the default layouts on both apis.
 
-	c::DescriptorBinding cbv{};
-	cbv.registerType = c::EGfxRegisterType_ConstantBuffer;
+	DescriptorBinding cbv{};
+	cbv.registerType = EGfxRegisterType_ConstantBuffer;
 	cbv.count = 1;
 	cbv.binding.space = 3;
 	cbv.binding.binding = 0;
-	cbv.visibility = c::U32_MAX;
+	cbv.visibility = U32_MAX;
 	cbv.constantBufferSize = 64;
 
-	c::CharString cbvName = name("testPushCBuffer");
+	CharString cbvName = oxc::gfx::name("testPushCBuffer");
 
 	//Both infos only ref stack memory, so neither needs an owning guard and a refused create leaks nothing.
 
-	c::DescriptorLayoutInfo pushInfo{};
-	pushInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	(void) c::ListDescriptorBinding_createRefConst(&cbv, 1, &pushInfo.bindings, nullptr);
-	(void) c::ListCharString_createRefConst(&cbvName, 1, &pushInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo pushInfo{};
+	pushInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	(void) ListDescriptorBinding_createRefConst(&cbv, 1, &pushInfo.bindings, nullptr);
+	(void) ListCharString_createRefConst(&cbvName, 1, &pushInfo.bindingNames, nullptr);
 
-	c::DescriptorBinding bab{};
-	bab.registerType = c::EGfxRegisterType_ByteAddressBuffer;
+	DescriptorBinding bab{};
+	bab.registerType = EGfxRegisterType_ByteAddressBuffer;
 	bab.count = 1;
 	bab.binding.space = 0;
 	bab.binding.binding = 0;
-	bab.visibility = 1 << c::EGfxPipelineStage_Compute;
+	bab.visibility = 1 << EGfxPipelineStage_Compute;
 
-	c::CharString babName = name("testPlainBuffer");
+	CharString babName = oxc::gfx::name("testPlainBuffer");
 
-	c::DescriptorLayoutInfo plainInfo{};
-	(void) c::ListDescriptorBinding_createRefConst(&bab, 1, &plainInfo.bindings, nullptr);
-	(void) c::ListCharString_createRefConst(&babName, 1, &plainInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo plainInfo{};
+	(void) ListDescriptorBinding_createRefConst(&bab, 1, &plainInfo.bindings, nullptr);
+	(void) ListCharString_createRefConst(&babName, 1, &plainInfo.bindingNames, nullptr);
 
 	Test_assert(t, "pushDescLayout", dev.createDescriptorLayout(
 		pushInfo, "Test push descriptor layout", pushDescLayout, e_rr
@@ -750,17 +737,17 @@ extern "C" void Test_graphicsPipelineLayout(oxc::c::Test *t, oxc::c::GraphicsDev
 
 	if (pushDescLayout && plainLayout) {
 
-		bad = c::PipelineLayoutInfo{};
+		bad = PipelineLayoutInfo{};
 		bad.bindings = pushDescLayout.handle();
 		Test_assert(t, "pushAsBindings", !dev.createPipelineLayout(bad, "Test pipeline layout combos", layout, nullptr));
 
-		bad = c::PipelineLayoutInfo{};
+		bad = PipelineLayoutInfo{};
 		bad.pushDescriptors = plainLayout.handle();
 		Test_assert(t, "plainAsPushDesc", !dev.createPipelineLayout(bad, "Test pipeline layout combos", layout, nullptr));
 
 		Test_assert(t, "comboRejectedNothing", !layout);
 
-		c::PipelineLayoutInfo good{};
+		PipelineLayoutInfo good{};
 		good.pushDescriptors = pushDescLayout.handle();
 
 		if(Test_assert(t, "pushDescCreate", dev.createPipelineLayout(
@@ -777,124 +764,121 @@ extern "C" void Test_graphicsPipelineLayout(oxc::c::Test *t, oxc::c::GraphicsDev
 //This is the same route GraphicsDeviceRef_createPrebuiltShaders takes internally, but through the public api and
 // with the failure cases the internal path never hits.
 
-extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "ShaderReflection");
 
 	//The harness owns this ref, so it is borrowed rather than adopted.
 
-	Device dev = Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
-	const c::CharString path = name("//OxC3_graphics/shaders/image_copy.oiSH");
+	const CharString path = oxc::gfx::name("//OxC3_graphics/shaders/image_copy.oiSH");
 
 	//Both types are read through for the whole life of everything made from them, so they lead the block and
 	//outlive every handle below.
 
-	const c::RefPtrType fileHandleType = c::FileHandle_makeType(alloc);
-	const c::RefPtrType memStreamType = c::MemoryStream_makeType(alloc);
+	const RefPtrType fileHandleType = FileHandle_makeType(alloc);
+	const RefPtrType memStreamType = MemoryStream_makeType(alloc);
 
 	//Declared so the destructors unwind in the order the old clean block released them: pipeline, pipeline
 	//layout, bindings layout, push descriptor layout, the two detected infos, the oiSH, the stream, the bytes.
 
-	Buffer data(*alloc);
-	RefPtr<c::MemoryStream> stream;
+	oxc::Buffer data(*alloc);
+	oxc::RefPtr<MemoryStream> stream;
 	OwnedSHFile shader(alloc);
 	OwnedLayoutInfo info(alloc);
 	OwnedLayoutInfo pushDesc(alloc);
-	DescriptorLayout pushDescLayout;
-	DescriptorLayout bindingsLayout;
-	PipelineLayout pipelineLayout;
-	Pipeline pipeline;
+	oxc::gfx::DescriptorLayout pushDescLayout;
+	oxc::gfx::DescriptorLayout bindingsLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
+	oxc::gfx::Pipeline pipeline;
 
-	c::DescriptorBinding pushConst{};
+	DescriptorBinding pushConst{};
 
 	//The same guard the device tests use; a build without the shader compiler has nothing to reflect
 
-	if (!c::File_hasFile(&path, alloc)) {
+	if (!File_hasFile(&path, alloc)) {
 		Test_print(t, "Prebuilt shaders unavailable, skipping shader reflection tests");
 		return;
 	}
 
-	if(!Test_assert(t, "readFile", c::File_read(&path, c::U64_MAX, 0, 0, &fileHandleType, &data.handle(), e_rr)))
+	if(!Test_assert(t, "readFile", File_read(&path, U64_MAX, 0, 0, &fileHandleType, &data.handle(), e_rr)))
 		return;
 
-	c::U64 streamOffset = 0;
-	c::MemoryStreamRef *rawStream = nullptr;
+	U64 streamOffset = 0;
+	MemoryStreamRef *rawStream = nullptr;
 
-	Test_assert(t, "createStream", c::MemoryStream_createFromBufferRegion(
-		c::Buffer_createRefFromBuffer(data.handle(), true), 0, c::Buffer_length(data.handle()),
-		c::EMemoryStreamFlags_None, &memStreamType, &rawStream, e_rr
+	Test_assert(t, "createStream", MemoryStream_createFromBufferRegion(
+		Buffer_createRefFromBuffer(data.handle(), true), 0, Buffer_length(data.handle()),
+		EMemoryStreamFlags_None, &memStreamType, &rawStream, e_rr
 	));
 
-	stream = RefPtr<c::MemoryStream>::adopt(rawStream);
+	stream = oxc::RefPtr<MemoryStream>::adopt(rawStream);
 
 	//MemoryStreamRef and the StreamRef the oiSH reader consumes are both bare RefPtr typedefs, so the handle
 	// crosses without the C module's cast.
 
 	if (
 		!stream ||
-		!Test_assert(t, "readSHFile", c::SHFile_read(stream.handle(), &streamOffset, false, alloc, &shader.list, e_rr))
+		!Test_assert(t, "readSHFile", SHFile_read(stream.handle(), &streamOffset, false, alloc, &shader.list, e_rr))
 	)
 		return;
 
 	Test_assert(t, "hasEntries", shader.list.entries.length && shader.list.binaries.length);
-	Test_assert(t, "isComplete", c::SHFile_isComplete(&shader.list));
+	Test_assert(t, "isComplete", SHFile_isComplete(&shader.list));
 
 	//ROTATE is a uniform, so the two permutations are found by value and resolve to different binaries
 
-	const c::CharString entryName = name("mainSingle");
-	const c::CharString missingName = name("doesNotExist");
+	const CharString entryName = oxc::gfx::name("mainSingle");
+	const CharString missingName = oxc::gfx::name("doesNotExist");
 
-	c::CharString uniformsFalse[2] = { name("ROTATE"), name("false") };
-	c::CharString uniformsTrue[2] = { name("ROTATE"), name("true") };
+	CharString uniformsFalse[2] = { oxc::gfx::name("ROTATE"), oxc::gfx::name("false") };
+	CharString uniformsTrue[2] = { oxc::gfx::name("ROTATE"), oxc::gfx::name("true") };
 
 	//Every binary of this shader also carries a TEXEL define (it types the copy's two textures, see
 	// image_copy.hlsl), so a lookup that names no define matches nothing at all.
 
-	c::CharString definesUint[2] = { name("TEXEL"), name("U32x4") };
+	CharString definesUint[2] = { oxc::gfx::name("TEXEL"), oxc::gfx::name("U32x4") };
 
-	c::ListCharString listFalse{};
-	c::ListCharString listTrue{};
-	c::ListCharString listDefines{};
-	(void) c::ListCharString_createRefConst(uniformsFalse, 2, &listFalse, nullptr);
-	(void) c::ListCharString_createRefConst(uniformsTrue, 2, &listTrue, nullptr);
-	(void) c::ListCharString_createRefConst(definesUint, 2, &listDefines, nullptr);
+	ListCharString listFalse{};
+	ListCharString listTrue{};
+	ListCharString listDefines{};
+	(void) ListCharString_createRefConst(uniformsFalse, 2, &listFalse, nullptr);
+	(void) ListCharString_createRefConst(uniformsTrue, 2, &listTrue, nullptr);
+	(void) ListCharString_createRefConst(definesUint, 2, &listDefines, nullptr);
 
 	//Device::getFirstShaderEntry pins defines and uniforms to null, so it cannot select between two variants
 	// compiled from the same source, which is exactly what these four look up; they stay on the C entry point.
 
-	const c::U32 idFalse = c::GraphicsDeviceRef_getFirstShaderEntry(
-		deviceRef, &shader.list, &entryName, &listDefines, &listFalse, c::ESHExtension_None, c::ESHExtension_None
+	const U32 idFalse = GraphicsDeviceRef_getFirstShaderEntry(
+		deviceRef, &shader.list, &entryName, &listDefines, &listFalse, ESHExtension_None, ESHExtension_None
 	);
 
-	const c::U32 idTrue = c::GraphicsDeviceRef_getFirstShaderEntry(
-		deviceRef, &shader.list, &entryName, &listDefines, &listTrue, c::ESHExtension_None, c::ESHExtension_None
+	const U32 idTrue = GraphicsDeviceRef_getFirstShaderEntry(
+		deviceRef, &shader.list, &entryName, &listDefines, &listTrue, ESHExtension_None, ESHExtension_None
 	);
 
-	Test_assert(t, "entryFound", idFalse != c::U32_MAX);
-	Test_assert(t, "entryFoundTrue", idTrue != c::U32_MAX && idTrue != idFalse);
+	Test_assert(t, "entryFound", idFalse != U32_MAX);
+	Test_assert(t, "entryFoundTrue", idTrue != U32_MAX && idTrue != idFalse);
 
-	Test_assert(t, "entryMissing", c::GraphicsDeviceRef_getFirstShaderEntry(
-		deviceRef, &shader.list, &missingName, &listDefines, &listFalse, c::ESHExtension_None, c::ESHExtension_None
-	) == c::U32_MAX);
+	Test_assert(t, "entryMissing", GraphicsDeviceRef_getFirstShaderEntry(
+		deviceRef, &shader.list, &missingName, &listDefines, &listFalse, ESHExtension_None, ESHExtension_None
+	) == U32_MAX);
 
 	//The copy shader doesn't use ray query, so requiring it can't find anything
 
-	Test_assert(t, "entryWrongExtension", c::GraphicsDeviceRef_getFirstShaderEntry(
-		deviceRef, &shader.list, &entryName, nullptr, &listFalse, c::ESHExtension_None, c::ESHExtension_RayQuery
-	) == c::U32_MAX);
+	Test_assert(t, "entryWrongExtension", GraphicsDeviceRef_getFirstShaderEntry(
+		deviceRef, &shader.list, &entryName, nullptr, &listFalse, ESHExtension_None, ESHExtension_RayQuery
+	) == U32_MAX);
 
-	Test_assert(t, "entryNullDevice", c::GraphicsDeviceRef_getFirstShaderEntry(
-		nullptr, &shader.list, &entryName, nullptr, &listFalse, c::ESHExtension_None, c::ESHExtension_None
-	) == c::U32_MAX);
+	Test_assert(t, "entryNullDevice", GraphicsDeviceRef_getFirstShaderEntry(
+		nullptr, &shader.list, &entryName, nullptr, &listFalse, ESHExtension_None, ESHExtension_None
+	) == U32_MAX);
 
-	if(idFalse == c::U32_MAX)
+	if(idFalse == U32_MAX)
 		return;
 
 	//The copy shader is compiled with push constants and push descriptors, which is what detect has to find
@@ -902,11 +886,11 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	//Device::detectLayout pins the detect flags to none and gates each out parameter on a name list, so the
 	// Assume* pair below has no wrapper spelling and this call stays on the C entry point.
 
-	if(!Test_assert(t, "detectLayout", c::GraphicsDeviceRef_detectLayoutFromEntry(
+	if(!Test_assert(t, "detectLayout", GraphicsDeviceRef_detectLayoutFromEntry(
 		deviceRef, &shader.list, idFalse,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags)(
-			c::EDetectDescriptorLayoutFlags_AssumePushDescriptors | c::EDetectDescriptorLayoutFlags_AssumePushConstants
+		EDescriptorLayoutFlags_None,
+		(EDetectDescriptorLayoutFlags)(
+			EDetectDescriptorLayoutFlags_AssumePushDescriptors | EDetectDescriptorLayoutFlags_AssumePushConstants
 		),
 		nullptr, nullptr,
 		&pushConst, &info.list, &pushDesc.list, e_rr
@@ -924,7 +908,7 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 		);
 
 	Test_assert(t, "detectedPushDescriptors", pushDesc.list.bindings.length >= 1);
-	Test_assert(t, "detectedPushFlag", pushDesc.list.flags & c::EDescriptorLayoutFlags_HasPushDescriptors);
+	Test_assert(t, "detectedPushFlag", pushDesc.list.flags & EDescriptorLayoutFlags_HasPushDescriptors);
 
 	//The detected layouts have to round trip through real creation, since that's what they're for
 
@@ -938,7 +922,7 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	)))
 		return;
 
-	c::PipelineLayoutInfo pipelineInfo{};
+	PipelineLayoutInfo pipelineInfo{};
 	pipelineInfo.bindings = bindingsLayout.handle();
 	pipelineInfo.pushDescriptors = pushDescLayout.handle();
 	pipelineInfo.pushConstants = pushConst;
@@ -950,14 +934,14 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	//checkShaderFeatures is what refuses an oiSH the device can't run, so the one the device does run has to pass
 
-	const c::SHEntry *entry = &shader.list.entries.ptr[(c::U16) idFalse];
-	const c::SHBinaryInfo *binary = &shader.list.binaries.ptr[entry->binaryIds.ptr[idFalse >> 16]];
+	const SHEntry *entry = &shader.list.entries.ptr[(U16) idFalse];
+	const SHBinaryInfo *binary = &shader.list.binaries.ptr[entry->binaryIds.ptr[idFalse >> 16]];
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.
 
-	Test_assert(t, "checkFeaturesNullDevice", !c::GraphicsDeviceRef_checkShaderFeatures(nullptr, binary, entry, nullptr));
+	Test_assert(t, "checkFeaturesNullDevice", !GraphicsDeviceRef_checkShaderFeatures(nullptr, binary, entry, nullptr));
 
 	//An actual compute pipeline out of the public api, which nothing in the suite created before
 
@@ -965,23 +949,23 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	// so it can express neither the reflected id this module already resolved nor the entry name it belongs to;
 	// both calls stay on the C entry point and the result is adopted into the wrapper for teardown.
 
-	const c::CharString pipelineName = name("Reflected compute pipeline");
-	c::PipelineRef *rawPipeline = nullptr;
+	const CharString pipelineName = oxc::gfx::name("Reflected compute pipeline");
+	PipelineRef *rawPipeline = nullptr;
 
-	if(Test_assert(t, "createPipeline", c::GraphicsDeviceRef_createPipelineCompute(
-		deviceRef, &shader.list, &pipelineName, idFalse, &entryName, c::EPipelineFlags_None,
+	if(Test_assert(t, "createPipeline", GraphicsDeviceRef_createPipelineCompute(
+		deviceRef, &shader.list, &pipelineName, idFalse, &entryName, EPipelineFlags_None,
 		pipelineLayout.handle(), &rawPipeline, e_rr
 	))) {
-		pipeline = Pipeline(RefPtr<c::Pipeline>::adopt(rawPipeline));
-		Test_assert(t, "pipelineTypeId", pipeline.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_Pipeline);
+		pipeline = oxc::gfx::Pipeline(oxc::RefPtr<Pipeline>::adopt(rawPipeline));
+		Test_assert(t, "pipelineTypeId", pipeline.handle()->refPtrType->typeId == (TypeId) EGraphicsTypeId_Pipeline);
 	}
 
 	//An out of bounds entry id has to be refused rather than read
 
-	c::PipelineRef *badPipeline = nullptr;
+	PipelineRef *badPipeline = nullptr;
 
-	Test_assert(t, "createPipelineBadEntry", !c::GraphicsDeviceRef_createPipelineCompute(
-		deviceRef, &shader.list, &pipelineName, 0xFFFF, &entryName, c::EPipelineFlags_None,
+	Test_assert(t, "createPipelineBadEntry", !GraphicsDeviceRef_createPipelineCompute(
+		deviceRef, &shader.list, &pipelineName, 0xFFFF, &entryName, EPipelineFlags_None,
 		pipelineLayout.handle(), &badPipeline, nullptr
 	));
 

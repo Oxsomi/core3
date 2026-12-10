@@ -50,56 +50,58 @@ namespace oxc { namespace c {
 	#include "graphics/generic/render_texture.h"
 }}
 
-using namespace oxc;
+using namespace oxc::gfx;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 namespace {
 
 	//Half a block of the larger kind and no more, since a 256 MiB block's half is all a storage buffer can span on lavapipe
 	// and these buffers are read through a bindless handle
 
-	c::U64 overBudgetBytes(const c::GraphicsDevice *device) noexcept {
+	U64 overBudgetBytes(const GraphicsDevice *device) noexcept {
 		return (device->blockSizeGpu > device->blockSizeCpu ? device->blockSizeGpu : device->blockSizeCpu) / 2;
 	}
 
 	//The block of a buffer sits in video memory (bit 0 of its allocationTypeExt, on both backends)
 
-	c::Bool overBudgetLocal(gfx::Device &dev, const gfx::DeviceBuffer &buffer) {
-		const c::DeviceMemoryBlock &block = c::deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
+	Bool overBudgetLocal(Device &dev, const oxc::gfx::DeviceBuffer &buffer) {
+		const DeviceMemoryBlock &block = deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
 		return block.allocationTypeExt & 1;
 	}
 
-	c::I64 overBudgetHolds(gfx::Device &dev) {
-		return c::AtomicI64_load(&c::deviceOf(dev.handle())->noOverBudgetFallback);
+	I64 overBudgetHolds(Device &dev) {
+		return AtomicI64_load(&deviceOf(dev.handle())->noOverBudgetFallback);
 	}
 
 	//A buffer that needs a block of its own, or false with the error
 
-	c::Bool overBudgetCreate(gfx::Device &dev, const c::C8 *name, gfx::DeviceBuffer &out, c::Error *err) {
+	Bool overBudgetCreate(Device &dev, const C8 *name, oxc::gfx::DeviceBuffer &out, Error *err) {
 		return dev.createBuffer(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, name,
-			overBudgetBytes(c::deviceOf(dev.handle())), out, nullptr, err
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, name,
+			overBudgetBytes(deviceOf(dev.handle())), out, nullptr, err
 		);
 	}
 
 	//A take or a give back of the forbid, which a graphics device always accepts
 
-	void overBudgetForbid(c::Test *t, gfx::Device &dev, c::Bool forbid) {
-		c::Test_assert(t, "forbidAccepted", dev.forbidOverBudgetFallback(forbid, &t->err));
+	void overBudgetForbid(Test *t, Device &dev, Bool forbid) {
+		Test_assert(t, "forbidAccepted", dev.forbidOverBudgetFallback(forbid, &t->err));
 	}
 
-	c::U32 overBudgetWord(c::U64 i) noexcept {
-		return (c::U32) (i * 2654435761u) ^ 0x0B5E55EDu;
+	U32 overBudgetWord(U64 i) noexcept {
+		return (U32) (i * 2654435761u) ^ 0x0B5E55EDu;
 	}
 }
 
-extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/overBudget");
+	Test_setModule(t, "GraphicsDevice/overBudget");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::GraphicsDevice *device = c::deviceOf(deviceRef);
-	const c::EGraphicsApi api = dev.api();
-	const c::Bool dedicated = dev.info().type == c::EGraphicsDeviceType_Dedicated;
+	Device dev = Device::share(deviceRef);
+	GraphicsDevice *device = deviceOf(deviceRef);
+	const EGraphicsApi api = dev.api();
+	const Bool dedicated = dev.info().type == EGraphicsDeviceType_Dedicated;
 
 	//Counted: a second forbid survives one give back, the last give back allows the fallback again (the device is shared
 	// with whoever else, and a caller that goes away gives its forbid back), and a give back that was never taken does not
@@ -107,60 +109,60 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	//A null handle and one that is not a graphics device are refused with an error, and hold nothing
 
-	for(c::Bool forbid : { true, false }) {
+	for(Bool forbid : { true, false }) {
 
-		c::Error nullErr = c::Error_none();
-		c::Error typeErr = c::Error_none();
+		Error nullErr = Error_none();
+		Error typeErr = Error_none();
 
-		c::Test_assert(
+		Test_assert(
 			t, "forbidNullRefused",
-			!c::GraphicsDeviceRef_forbidOverBudgetFallback(nullptr, forbid, &nullErr) &&
-			nullErr.genericError == c::EGenericError_NullPointer
+			!GraphicsDeviceRef_forbidOverBudgetFallback(nullptr, forbid, &nullErr) &&
+			nullErr.genericError == EGenericError_NullPointer
 		);
 
-		c::Test_assert(
+		Test_assert(
 			t, "forbidWrongTypeRefused",
-			!c::GraphicsDeviceRef_forbidOverBudgetFallback((c::GraphicsDeviceRef*) device->instance, forbid, &typeErr) &&
-			typeErr.genericError == c::EGenericError_NullPointer
+			!GraphicsDeviceRef_forbidOverBudgetFallback((GraphicsDeviceRef*) device->instance, forbid, &typeErr) &&
+			typeErr.genericError == EGenericError_NullPointer
 		);
 	}
 
-	c::Test_assert(t, "holdsStart", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsStart", overBudgetHolds(dev) == 0);
 
 	overBudgetForbid(t, dev, true);
-	c::Test_assert(t, "holdsOne", overBudgetHolds(dev) == 1);
+	Test_assert(t, "holdsOne", overBudgetHolds(dev) == 1);
 
 	overBudgetForbid(t, dev, true);
-	c::Test_assert(t, "holdsTwo", overBudgetHolds(dev) == 2);
+	Test_assert(t, "holdsTwo", overBudgetHolds(dev) == 2);
 
 	overBudgetForbid(t, dev, false);
-	c::Test_assert(t, "holdsOneLeft", overBudgetHolds(dev) == 1);
+	Test_assert(t, "holdsOneLeft", overBudgetHolds(dev) == 1);
 
 	overBudgetForbid(t, dev, false);
-	c::Test_assert(t, "holdsNone", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsNone", overBudgetHolds(dev) == 0);
 
 	overBudgetForbid(t, dev, false);
-	c::Test_assert(t, "holdsNeverNegative", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsNeverNegative", overBudgetHolds(dev) == 0);
 
 	overBudgetForbid(t, dev, true);
-	c::Test_assert(t, "holdsAfterExtraGiveBack", overBudgetHolds(dev) == 1);
+	Test_assert(t, "holdsAfterExtraGiveBack", overBudgetHolds(dev) == 1);
 
 	overBudgetForbid(t, dev, false);
-	c::Test_assert(t, "holdsEnd", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsEnd", overBudgetHolds(dev) == 0);
 
 	//A forbid is a hold on the device, not on a resource: nothing was created above and nothing is owed
 
-	const c::Bool vulkanLocal = api == c::EGraphicsApi_Vulkan && dedicated;
-	const c::Bool direct3D = api == c::EGraphicsApi_Direct3D12;
+	const Bool vulkanLocal = api == EGraphicsApi_Vulkan && dedicated;
+	const Bool direct3D = api == EGraphicsApi_Direct3D12;
 
 	//Control: the real budget takes the buffer, in video memory where there is some
 
 	{
-		gfx::DeviceBuffer control;
-		c::Error err = c::Error_none();
+		oxc::gfx::DeviceBuffer control;
+		Error err = Error_none();
 
-		if(c::Test_assert(t, "controlCreate", overBudgetCreate(dev, "overBudgetControl", control, &err)) && dedicated)
-			c::Test_assert(t, "controlLocal", overBudgetLocal(dev, control));
+		if(Test_assert(t, "controlCreate", overBudgetCreate(dev, "overBudgetControl", control, &err)) && dedicated)
+			Test_assert(t, "controlLocal", overBudgetLocal(dev, control));
 	}
 
 	if(vulkanLocal || direct3D) {
@@ -170,21 +172,21 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		//Allowed (the default): Vulkan falls back to host memory, D3D12 goes past the budget as it always did
 
 		{
-			gfx::DeviceBuffer allowed;
-			c::Error err = c::Error_none();
+			oxc::gfx::DeviceBuffer allowed;
+			Error err = Error_none();
 
-			if(c::Test_assert(t, "allowedCreate", overBudgetCreate(dev, "overBudgetAllowed", allowed, &err)) && dedicated)
-				c::Test_assert(t, "allowedPlacement", overBudgetLocal(dev, allowed) == direct3D);
+			if(Test_assert(t, "allowedCreate", overBudgetCreate(dev, "overBudgetAllowed", allowed, &err)) && dedicated)
+				Test_assert(t, "allowedPlacement", overBudgetLocal(dev, allowed) == direct3D);
 		}
 
 		//Forbidden: Vulkan keeps it in video memory, D3D12 refuses it and is as it was
 
 		overBudgetForbid(t, dev, true);
 
-		const c::I64 refs = c::AtomicI64_load(&deviceRef->refCount);
-		const c::U64 blocks = device->allocator.blocks.length;
+		const I64 refs = AtomicI64_load(&deviceRef->refCount);
+		const U64 blocks = device->allocator.blocks.length;
 
-		for(c::U32 round = 0; round < 2; ++round) {
+		for(U32 round = 0; round < 2; ++round) {
 
 			//Round 0: one hold. Round 1: a second taken and one given back, so one is still held.
 
@@ -193,51 +195,51 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				overBudgetForbid(t, dev, false);
 			}
 
-			gfx::DeviceBuffer buffer;
-			c::Error err = c::Error_none();
-			const c::Bool created = overBudgetCreate(dev, "overBudgetForbidden", buffer, &err);
+			oxc::gfx::DeviceBuffer buffer;
+			Error err = Error_none();
+			const Bool created = overBudgetCreate(dev, "overBudgetForbidden", buffer, &err);
 
 			if(direct3D) {
 
-				c::Test_assert(t, "forbiddenRefused", !created && err.genericError == c::EGenericError_OutOfMemory);
-				c::Test_assert(t, "forbiddenReference", c::AtomicI64_load(&deviceRef->refCount) == refs);
-				c::Test_assert(t, "forbiddenBlocks", device->allocator.blocks.length == blocks);
+				Test_assert(t, "forbiddenRefused", !created && err.genericError == EGenericError_OutOfMemory);
+				Test_assert(t, "forbiddenReference", AtomicI64_load(&deviceRef->refCount) == refs);
+				Test_assert(t, "forbiddenBlocks", device->allocator.blocks.length == blocks);
 
 				//A render target and a depth stencil of 512 x 512 or more on a dedicated device are committed resources of
 				// their own (dx_texture.c), which are refused the same way before anything is set aside
 
 				if(dedicated) {
 
-					gfx::RenderTexture target;
-					gfx::DepthStencil depth;
-					c::Error targetErr = c::Error_none();
-					c::Error depthErr = c::Error_none();
+					oxc::gfx::RenderTexture target;
+					oxc::gfx::DepthStencil depth;
+					Error targetErr = Error_none();
+					Error depthErr = Error_none();
 
-					const c::Bool targetMade = dev.createRenderTexture(
-						1024, 1024, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "overBudgetTargetForbidden",
-						target, c::EMSAASamples_Off, nullptr, &targetErr
+					const Bool targetMade = dev.createRenderTexture(
+						1024, 1024, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "overBudgetTargetForbidden",
+						target, EMSAASamples_Off, nullptr, &targetErr
 					);
 
-					const c::Bool depthMade = dev.createDepthStencil(
-						1024, 1024, c::EDepthStencilFormat_D32, false, "overBudgetDepthForbidden", depth,
-						c::EMSAASamples_Off, &depthErr
+					const Bool depthMade = dev.createDepthStencil(
+						1024, 1024, EDepthStencilFormat_D32, false, "overBudgetDepthForbidden", depth,
+						EMSAASamples_Off, &depthErr
 					);
 
-					c::Test_assert(
-						t, "forbiddenTargetRefused", !targetMade && targetErr.genericError == c::EGenericError_OutOfMemory
+					Test_assert(
+						t, "forbiddenTargetRefused", !targetMade && targetErr.genericError == EGenericError_OutOfMemory
 					);
 
-					c::Test_assert(
-						t, "forbiddenDepthRefused", !depthMade && depthErr.genericError == c::EGenericError_OutOfMemory
+					Test_assert(
+						t, "forbiddenDepthRefused", !depthMade && depthErr.genericError == EGenericError_OutOfMemory
 					);
 
-					c::Test_assert(t, "forbiddenTextureReference", c::AtomicI64_load(&deviceRef->refCount) == refs);
-					c::Test_assert(t, "forbiddenTextureBlocks", device->allocator.blocks.length == blocks);
+					Test_assert(t, "forbiddenTextureReference", AtomicI64_load(&deviceRef->refCount) == refs);
+					Test_assert(t, "forbiddenTextureBlocks", device->allocator.blocks.length == blocks);
 				}
 			}
 
-			else if(c::Test_assert(t, "forbiddenCreate", created))
-				c::Test_assert(t, "forbiddenStaysLocal", overBudgetLocal(dev, buffer));
+			else if(Test_assert(t, "forbiddenCreate", created))
+				Test_assert(t, "forbiddenStaysLocal", overBudgetLocal(dev, buffer));
 		}
 
 		//Given back (a take after an extra give back included): the fallback is allowed again
@@ -247,25 +249,25 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		overBudgetForbid(t, dev, true);
 
 		{
-			gfx::DeviceBuffer buffer;
-			c::Error err = c::Error_none();
-			const c::Bool created = overBudgetCreate(dev, "overBudgetExtra", buffer, &err);
+			oxc::gfx::DeviceBuffer buffer;
+			Error err = Error_none();
+			const Bool created = overBudgetCreate(dev, "overBudgetExtra", buffer, &err);
 
 			if(direct3D)
-				c::Test_assert(t, "extraGiveBackRefused", !created && err.genericError == c::EGenericError_OutOfMemory);
+				Test_assert(t, "extraGiveBackRefused", !created && err.genericError == EGenericError_OutOfMemory);
 
-			else if(c::Test_assert(t, "extraGiveBackCreate", created))
-				c::Test_assert(t, "extraGiveBackLocal", overBudgetLocal(dev, buffer));
+			else if(Test_assert(t, "extraGiveBackCreate", created))
+				Test_assert(t, "extraGiveBackLocal", overBudgetLocal(dev, buffer));
 		}
 
 		overBudgetForbid(t, dev, false);
 
 		{
-			gfx::DeviceBuffer buffer;
-			c::Error err = c::Error_none();
+			oxc::gfx::DeviceBuffer buffer;
+			Error err = Error_none();
 
-			if(c::Test_assert(t, "givenBackCreate", overBudgetCreate(dev, "overBudgetGivenBack", buffer, &err)) && dedicated)
-				c::Test_assert(t, "givenBackPlacement", overBudgetLocal(dev, buffer) == direct3D);
+			if(Test_assert(t, "givenBackCreate", overBudgetCreate(dev, "overBudgetGivenBack", buffer, &err)) && dedicated)
+				Test_assert(t, "givenBackPlacement", overBudgetLocal(dev, buffer) == direct3D);
 		}
 
 		device->budgetOverride = 0;
@@ -275,17 +277,17 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		overBudgetForbid(t, dev, true);
 
 		{
-			gfx::DeviceBuffer buffer;
-			c::Error err = c::Error_none();
-			c::Test_assert(t, "afterRefusalCreate", overBudgetCreate(dev, "overBudgetAfter", buffer, &err));
+			oxc::gfx::DeviceBuffer buffer;
+			Error err = Error_none();
+			Test_assert(t, "afterRefusalCreate", overBudgetCreate(dev, "overBudgetAfter", buffer, &err));
 		}
 
 		overBudgetForbid(t, dev, false);
 	}
 
-	else c::Test_print(t, "Neither a dedicated Vulkan device nor D3D12: only the counting is checked");
+	else Test_print(t, "Neither a dedicated Vulkan device nor D3D12: only the counting is checked");
 
-	c::Test_assert(t, "holdsBalanced", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsBalanced", overBudgetHolds(dev) == 0);
 
 	//The real budget with the forbid on: the allocations that were refused above go through creation not resident and the
 	// residency request here, and what they made is usable. Three buffers are filled through createBufferData and read
@@ -297,29 +299,29 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	{
 		struct Source {
-			const c::C8 *readName;
-			c::EGraphicsResourceFlag flags;
-			c::U64 bytes;
-			gfx::DeviceBuffer buffer, output;
+			const C8 *readName;
+			EGraphicsResourceFlag flags;
+			U64 bytes;
+			oxc::gfx::DeviceBuffer buffer, output;
 		};
 
 		//Without a bindless table the buffers are bindful, so they are still made under the forbid but not read back
 
-		const c::Bool bindless = dev.hasBindlessTable();
+		const Bool bindless = dev.hasBindlessTable();
 
-		const c::EGraphicsResourceFlag shaderRead =
-			bindless ? c::EGraphicsResourceFlag_ShaderReadBindless : c::EGraphicsResourceFlag_ShaderRead;
+		const EGraphicsResourceFlag shaderRead =
+			bindless ? EGraphicsResourceFlag_ShaderReadBindless : EGraphicsResourceFlag_ShaderRead;
 
-		const c::EGraphicsResourceFlag shaderWrite =
-			bindless ? c::EGraphicsResourceFlag_ShaderWriteBindless : c::EGraphicsResourceFlag_ShaderWrite;
+		const EGraphicsResourceFlag shaderWrite =
+			bindless ? EGraphicsResourceFlag_ShaderWriteBindless : EGraphicsResourceFlag_ShaderWrite;
 
-		const c::U64 bytes = overBudgetBytes(device);
-		const c::U64 hostBytes = (c::U64) 4 << 20;
-		const c::EGraphicsResourceFlag cpuFlags =
-			(c::EGraphicsResourceFlag) (shaderRead | c::EGraphicsResourceFlag_CPUAllocatedBit);
+		const U64 bytes = overBudgetBytes(device);
+		const U64 hostBytes = (U64) 4 << 20;
+		const EGraphicsResourceFlag cpuFlags =
+			(EGraphicsResourceFlag) (shaderRead | EGraphicsResourceFlag_CPUAllocatedBit);
 
-		const c::EGraphicsResourceFlag hostFlags =
-			(c::EGraphicsResourceFlag) (shaderRead | c::EGraphicsResourceFlag_HostMemoryRead);
+		const EGraphicsResourceFlag hostFlags =
+			(EGraphicsResourceFlag) (shaderRead | EGraphicsResourceFlag_HostMemoryRead);
 
 		Source sources[3] = {
 			{ "forbiddenOwnRead", shaderRead, bytes, {}, {} },
@@ -327,109 +329,109 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			{ "forbiddenHostRead", hostFlags, hostBytes, {}, {} }
 		};
 
-		const c::EGraphicsResourceFlag outputFlags =
-			(c::EGraphicsResourceFlag) (shaderWrite | c::EGraphicsResourceFlag_CPUBacked);
+		const EGraphicsResourceFlag outputFlags =
+			(EGraphicsResourceFlag) (shaderWrite | EGraphicsResourceFlag_CPUBacked);
 
-		constexpr c::U64 window = (c::U64) 16 << 10;
+		constexpr U64 window = (U64) 16 << 10;
 
-		c::Buffer data = c::Buffer_createNull();
-		gfx::RenderTexture target;
-		gfx::CommandList commandList, emptyList;
-		gfx::Pipeline pipeline;
-		gfx::PipelineLayout layout;
-		gfxtest::OwnedSHFile file(dev.alloc());
-		c::Error *e_rr = &t->err;
-		c::Bool created = true;
+		Buffer data = Buffer_createNull();
+		oxc::gfx::RenderTexture target;
+		oxc::gfx::CommandList commandList, emptyList;
+		oxc::gfx::Pipeline pipeline;
+		oxc::gfx::PipelineLayout layout;
+		OwnedSHFile file(dev.alloc());
+		Error *e_rr = &t->err;
+		Bool created = true;
 
-		const c::Bool shader = bindless && gfxtest::loadFile(
+		const Bool shader = bindless && loadFile(
 			t, "//OxC3_gtest/test_shaders/test_read_bindless.oiSH", file.list
 		);
 
 		if(!bindless)
-			c::Test_print(t, "Device has no bindless descriptor table, skipping the reads of the forbidden buffers");
+			Test_print(t, "Device has no bindless descriptor table, skipping the reads of the forbidden buffers");
 
-		if(c::Test_assert(t, "forbiddenData", c::Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, e_rr))) {
+		if(Test_assert(t, "forbiddenData", Buffer_createUninitializedBytes(bytes, dev.alloc(), &data, e_rr))) {
 
-			c::U32 *words = (c::U32*) data.ptrNonConst;
+			U32 *words = (U32*) data.ptrNonConst;
 
-			for(c::U64 i = 0; i < bytes / 4; ++i)
+			for(U64 i = 0; i < bytes / 4; ++i)
 				words[i] = overBudgetWord(i);
 
 			//Referenced, so each create copies the bytes it is given
 
 			for(Source &source : sources) {
 
-				c::Buffer ref = c::Buffer_createRefConst(data.ptr, source.bytes);
+				Buffer ref = Buffer_createRefConst(data.ptr, source.bytes);
 
-				created &= c::Test_assert(t, "forbiddenCreate", dev.createBufferData(
-					c::EDeviceBufferUsage_None, source.flags, "overBudget source", &ref, source.buffer, nullptr, e_rr
+				created &= Test_assert(t, "forbiddenCreate", dev.createBufferData(
+					EDeviceBufferUsage_None, source.flags, "overBudget source", &ref, source.buffer, nullptr, e_rr
 				));
 
-				created &= c::Test_assert(t, "forbiddenOutput", dev.createBuffer(
-					c::EDeviceBufferUsage_None, outputFlags, "overBudget output", window, source.output, nullptr, e_rr
+				created &= Test_assert(t, "forbiddenOutput", dev.createBuffer(
+					EDeviceBufferUsage_None, outputFlags, "overBudget output", window, source.output, nullptr, e_rr
 				));
 			}
 
-			c::Buffer_free(&data, dev.alloc());
+			Buffer_free(&data, dev.alloc());
 		}
 
 		else created = false;
 
-		created &= c::Test_assert(t, "forbiddenTarget", dev.createRenderTexture(
-			1024, 1024, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "overBudget target", target,
-			c::EMSAASamples_Off, nullptr, e_rr
+		created &= Test_assert(t, "forbiddenTarget", dev.createRenderTexture(
+			1024, 1024, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "overBudget target", target,
+			EMSAASamples_Off, nullptr, e_rr
 		));
 
 		if (
-			created && shader && gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout) &&
-			c::Test_assert(t, "forbiddenList", dev.createCommandList(4 * c::KIBI, 32, 8, commandList, true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyBegin", emptyList.begin(true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyEnd", emptyList.end(e_rr)) &&
-			c::Test_assert(t, "forbiddenBegin", commandList.begin(true, e_rr))
+			created && shader && computePipelinePush(t, dev, file.list, pipeline, layout) &&
+			Test_assert(t, "forbiddenList", dev.createCommandList(4 * KIBI, 32, 8, commandList, true, e_rr)) &&
+			Test_assert(t, "forbiddenEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)) &&
+			Test_assert(t, "forbiddenEmptyBegin", emptyList.begin(true, e_rr)) &&
+			Test_assert(t, "forbiddenEmptyEnd", emptyList.end(e_rr)) &&
+			Test_assert(t, "forbiddenBegin", commandList.begin(true, e_rr))
 		) {
 
 			//The end of each buffer: the last words are where a heap that is not all resident would show first
 
-			for(c::U32 i = 0; i < 3; ++i) {
+			for(U32 i = 0; i < 3; ++i) {
 
-				const c::U64 offset = sources[i].bytes / 4 * 4 - window;
+				const U64 offset = sources[i].bytes / 4 * 4 - window;
 
-				const c::U32 push[4] = {
-					sources[i].buffer.readHandle(), sources[i].output.writeHandle(), (c::U32) offset, 0
+				const U32 push[4] = {
+					sources[i].buffer.readHandle(), sources[i].output.writeHandle(), (U32) offset, 0
 				};
 
-				gfx::CommandScope scope = commandList.scope(
+				oxc::gfx::CommandScope scope = commandList.scope(
 					{
-						c::Transition{ .resource = sources[i].buffer.handle(), .stage = c::EPipelineStage_Compute },
-						c::Transition{
-							.resource = sources[i].output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+						Transition{ .resource = sources[i].buffer.handle(), .stage = EPipelineStage_Compute },
+						Transition{
+							.resource = sources[i].output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 						}
 					},
 					i + 1, {}, e_rr
 				);
 
-				c::Test_assert(t, "forbiddenScope", (c::Bool) scope);
-				c::Test_assert(t, "forbiddenPipeline", scope.setComputePipeline(pipeline, e_rr));
-				c::Test_assert(t, "forbiddenPush", scope.setPushConstants(push, e_rr));
-				c::Test_assert(t, "forbiddenDispatch", scope.dispatch1D((c::U32) (window / 4 / 64), e_rr));
-				c::Test_assert(t, "forbiddenScopeEnd", scope.end(e_rr));
+				Test_assert(t, "forbiddenScope", (Bool) scope);
+				Test_assert(t, "forbiddenPipeline", scope.setComputePipeline(pipeline, e_rr));
+				Test_assert(t, "forbiddenPush", scope.setPushConstants(push, e_rr));
+				Test_assert(t, "forbiddenDispatch", scope.dispatch1D((U32) (window / 4 / 64), e_rr));
+				Test_assert(t, "forbiddenScopeEnd", scope.end(e_rr));
 			}
 
-			if(c::Test_assert(t, "forbiddenEnd", commandList.end(e_rr)) && gfxtest::submitAndWait(t, dev, commandList))
+			if(Test_assert(t, "forbiddenEnd", commandList.end(e_rr)) && submitAndWait(t, dev, commandList))
 				for(Source &source : sources) {
 
-					if(!gfxtest::pullBuffer(t, dev, emptyList, source.output))
+					if(!pullBuffer(t, dev, emptyList, source.output))
 						break;
 
-					const c::U64 offset = source.bytes / 4 * 4 - window;
-					const c::U32 *read = (const c::U32*) source.output.data()->cpuData.ptr;
-					c::Bool equal = true;
+					const U64 offset = source.bytes / 4 * 4 - window;
+					const U32 *read = (const U32*) source.output.data()->cpuData.ptr;
+					Bool equal = true;
 
-					for(c::U64 j = 0; j < window / 4; ++j)
+					for(U64 j = 0; j < window / 4; ++j)
 						equal &= read[j] == overBudgetWord(offset / 4 + j);
 
-					c::Test_assert(t, source.readName, equal);
+					Test_assert(t, source.readName, equal);
 				}
 		}
 	}
@@ -438,19 +440,19 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	// resident with the next value of the device's residency fence, and each create returns once that value is reached
 
 	{
-		gfx::DeviceBuffer row[8];
+		oxc::gfx::DeviceBuffer row[8];
 
-		const c::EGraphicsResourceFlag rowFlags =
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderRead | c::EGraphicsResourceFlag_HostMemoryRead);
+		const EGraphicsResourceFlag rowFlags =
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_HostMemoryRead);
 
-		for(gfx::DeviceBuffer &buffer : row)
-			c::Test_assert(t, "forbiddenInARow", dev.createBuffer(
-				c::EDeviceBufferUsage_None, rowFlags, "overBudget row", 64 * c::KIBI, buffer, nullptr, &t->err
+		for(oxc::gfx::DeviceBuffer &buffer : row)
+			Test_assert(t, "forbiddenInARow", dev.createBuffer(
+				EDeviceBufferUsage_None, rowFlags, "overBudget row", 64 * KIBI, buffer, nullptr, &t->err
 			));
 	}
 
 	overBudgetForbid(t, dev, false);
-	c::Test_assert(t, "holdsReleased", overBudgetHolds(dev) == 0);
+	Test_assert(t, "holdsReleased", overBudgetHolds(dev) == 0);
 }
 
 //The OS refuses an allocation past its budget: video memory is filled in chunks until one is refused, which has to be an
@@ -459,48 +461,48 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 //Only D3D12 refuses: Vulkan allocates past the budget when it is forbidden to fall back, which is what it is for.
 //Opt in, because a driver that does not refuse takes the whole budget and the OS pages other applications' memory out for it.
 
-extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/overBudgetReal");
+	Test_setModule(t, "GraphicsDevice/overBudgetReal");
 
-	c::Bool enabled = false;
-	c::Platform_getEnvBool(c::CharString_createRefCStrConst("OXC3_TEST_OVER_BUDGET"), t->alloc, &enabled, nullptr);
+	Bool enabled = false;
+	Platform_getEnvBool(CharString_createRefCStrConst("OXC3_TEST_OVER_BUDGET"), t->alloc, &enabled, nullptr);
 
 	if(!enabled) {
-		c::Test_print(t, "OXC3_TEST_OVER_BUDGET is unset, skipping the leg that fills the video memory budget");
+		Test_print(t, "OXC3_TEST_OVER_BUDGET is unset, skipping the leg that fills the video memory budget");
 		return;
 	}
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 
-	if(dev.api() != c::EGraphicsApi_Direct3D12 || dev.info().type != c::EGraphicsDeviceType_Dedicated) {
-		c::Test_print(t, "Only a dedicated D3D12 device refuses an allocation past the budget, skipping");
+	if(dev.api() != EGraphicsApi_Direct3D12 || dev.info().type != EGraphicsDeviceType_Dedicated) {
+		Test_print(t, "Only a dedicated D3D12 device refuses an allocation past the budget, skipping");
 		return;
 	}
 
-	const c::U64 limit = dev.getMemoryLimit(true);
+	const U64 limit = dev.getMemoryLimit(true);
 
-	if(!c::Test_assert(t, "limitKnown", limit && limit != c::U64_MAX))
+	if(!Test_assert(t, "limitKnown", limit && limit != U64_MAX))
 		return;
 
-	const c::U64 chunk = (c::U64) 256 << 20;
-	const c::U64 maxChunks = limit / chunk + 4;
+	const U64 chunk = (U64) 256 << 20;
+	const U64 maxChunks = limit / chunk + 4;
 
-	gfx::DeviceBuffer chunks[96];
-	c::U64 count = 0;
-	c::Bool refused = false;
+	oxc::gfx::DeviceBuffer chunks[96];
+	U64 count = 0;
+	Bool refused = false;
 
 	//The device's own check against the budget is out of the way (an unlimited budget), so the refusal comes from the OS
 
-	c::deviceOf(deviceRef)->budgetOverride = c::U64_MAX / 2;
+	deviceOf(deviceRef)->budgetOverride = U64_MAX / 2;
 	overBudgetForbid(t, dev, true);
 
 	for(; count < maxChunks && count < 96; ++count) {
 
-		c::Error err = c::Error_none();
+		Error err = Error_none();
 
 		if(dev.createBuffer(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead, "overBudget chunk", chunk, chunks[count],
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "overBudget chunk", chunk, chunks[count],
 			nullptr, &err
 		))
 			continue;
@@ -508,22 +510,22 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 		//Sub id 1 is DxGraphicsDevice_makeResident, where the OS refused; the device's own refusals (the budget it knows, the
 		// total memory) are sub id 0
 
-		c::Test_assert(t, "refusedOutOfMemory", err.genericError == c::EGenericError_OutOfMemory);
-		c::Test_assert(t, "refusedByTheOs", err.errorSubId == 1);
+		Test_assert(t, "refusedOutOfMemory", err.genericError == EGenericError_OutOfMemory);
+		Test_assert(t, "refusedByTheOs", err.errorSubId == 1);
 		refused = true;
 		break;
 	}
 
-	c::deviceOf(deviceRef)->budgetOverride = 0;
+	deviceOf(deviceRef)->budgetOverride = 0;
 
-	const c::U64 used = dev.getMemoryBudget(true);
-	const c::U64 limitAfter = dev.getMemoryLimit(true);
+	const U64 used = dev.getMemoryBudget(true);
+	const U64 limitAfter = dev.getMemoryLimit(true);
 
 	overBudgetForbid(t, dev, false);
 
-	c::Test_assert(t, "refusedBeforeTheEnd", refused);
-	c::Test_assert(t, "usageWithinBudget", used != c::U64_MAX && limitAfter != c::U64_MAX && used <= limitAfter);
-	c::Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
+	Test_assert(t, "refusedBeforeTheEnd", refused);
+	Test_assert(t, "usageWithinBudget", used != U64_MAX && limitAfter != U64_MAX && used <= limitAfter);
+	Test_print(t, "Filled the video memory budget with the allocations it took before one was refused");
 }
 
 //GraphicsDevice/residency: shared rows for GraphicsDeviceRef_getResidency: a null result is refused, and a null handle
@@ -531,40 +533,40 @@ extern "C" void Test_graphicsOverBudgetReal(oxc::c::Test *t, oxc::c::GraphicsDev
 
 namespace {
 
-	c::Bool residencyIsZero(const c::GraphicsDeviceResidency &r) noexcept {
+	Bool residencyIsZero(const GraphicsDeviceResidency &r) noexcept {
 
-		c::U64 classes = 0;
+		U64 classes = 0;
 
-		for(c::U32 i = 0; i < c::EGraphicsResidencyClass_Count; ++i)
+		for(U32 i = 0; i < EGraphicsResidencyClass_Count; ++i)
 			classes |= r.demotedByClass[i];
 
 		return !r.budget && !r.usage && !r.demoted && !classes;
 	}
 }
 
-extern "C" void Test_graphicsResidency(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsResidency(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "GraphicsDevice/residency");
+	Test_setModule(t, "GraphicsDevice/residency");
 
-	const c::GraphicsDevice *device = c::deviceOf(deviceRef);
+	const GraphicsDevice *device = deviceOf(deviceRef);
 
-	const c::GraphicsDeviceResidency sentinel = {
+	const GraphicsDeviceResidency sentinel = {
 		.budget = 1, .usage = 2, .demoted = 3, .demotedByClass = { 4, 5, 6, 7, 8 }
 	};
 
-	c::Test_assert(t, "residencyNullResult", !c::GraphicsDeviceRef_getResidency(deviceRef, nullptr));
+	Test_assert(t, "residencyNullResult", !GraphicsDeviceRef_getResidency(deviceRef, nullptr));
 
 	//A null handle and one that is not a graphics device report nothing and leave a zeroed result
 
-	c::GraphicsDeviceResidency nullOut = sentinel;
-	c::GraphicsDeviceResidency typeOut = sentinel;
+	GraphicsDeviceResidency nullOut = sentinel;
+	GraphicsDeviceResidency typeOut = sentinel;
 
-	c::Test_assert(t, "residencyNullDevice", !c::GraphicsDeviceRef_getResidency(nullptr, &nullOut));
-	c::Test_assert(t, "residencyNullDeviceZero", residencyIsZero(nullOut));
+	Test_assert(t, "residencyNullDevice", !GraphicsDeviceRef_getResidency(nullptr, &nullOut));
+	Test_assert(t, "residencyNullDeviceZero", residencyIsZero(nullOut));
 
-	c::Test_assert(
-		t, "residencyWrongType", !c::GraphicsDeviceRef_getResidency((c::GraphicsDeviceRef*) device->instance, &typeOut)
+	Test_assert(
+		t, "residencyWrongType", !GraphicsDeviceRef_getResidency((GraphicsDeviceRef*) device->instance, &typeOut)
 	);
 
-	c::Test_assert(t, "residencyWrongTypeZero", residencyIsZero(typeOut));
+	Test_assert(t, "residencyWrongTypeZero", residencyIsZero(typeOut));
 }

@@ -62,7 +62,8 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -78,64 +79,62 @@ using namespace oxc;
 //released before the module returns, or a static handle outlives the device and releases into one that is
 //already gone.
 
-static gfx::PipelineLayout drawPushLayout;
-static gfx::PipelineLayout argsPushLayout;
+static oxc::gfx::PipelineLayout drawPushLayout;
+static oxc::gfx::PipelineLayout argsPushLayout;
 
-//c::TestShaderPushData has exactly the layout the pixel shaders declare, so it is what gets pushed.
+//TestShaderPushData has exactly the layout the pixel shaders declare, so it is what gets pushed.
 //The bytes are captured at record time, so every assignment below precedes the recording that reads it.
 
-static c::TestShaderPushData drawPush = {};
+static TestShaderPushData drawPush = {};
 
 //The draw phases record into a scope that already has a cleared render pass open; that pair is
-//gfxtest::DrawPass, since a helper cannot hand back two objects that must outlive it any other way.
+//DrawPass, since a helper cannot hand back two objects that must outlive it any other way.
 
-using gfxtest::DrawPass;
-
-static c::Bool TestShaders_graphicsPipelineNamed(
-	c::Test *t, gfx::Device &dev, const c::ListSHFile *files, c::U16 vertexFile, c::U16 pixelFile,
-	const c::C8 *pixelEntry, const c::PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
+static Bool TestShaders_graphicsPipelineNamed(
+	Test *t, oxc::gfx::Device &dev, const ListSHFile *files, U16 vertexFile, U16 pixelFile,
+	const C8 *pixelEntry, const PipelineGraphicsInfo *info, oxc::gfx::Pipeline &pipeline
 ) {
 
-	const c::U32 vertexId = gfxtest::entry(t, dev, files->ptr[vertexFile], "main");
-	const c::U32 pixelId = gfxtest::entry(t, dev, files->ptr[pixelFile], pixelEntry);
+	const U32 vertexId = entry(t, dev, files->ptr[vertexFile], "main");
+	const U32 pixelId = entry(t, dev, files->ptr[pixelFile], pixelEntry);
 
-	if(vertexId == c::U32_MAX || pixelId == c::U32_MAX)
+	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return false;
 
 	//The pixel shaders read their color from a push constant, so the layout has to declare the push
 	//constants. Detected from the pixel entry, which is the stage that reads them.
 
-	if(!drawPushLayout.valid() && !gfxtest::pushConstantLayout(t, dev, files->ptr[pixelFile], pixelId, drawPushLayout))
+	if(!drawPushLayout.valid() && !pushConstantLayout(t, dev, files->ptr[pixelFile], pixelId, drawPushLayout))
 		return false;
 
 	//The stage list is built from ids this already resolved, so the C entry point is what takes it: the
 	//wrapper's graphics factory resolves its own entries by name and has no form that accepts them.
 
-	c::PipelineStage stages[2] = {
+	PipelineStage stages[2] = {
 		{ .binaryId = vertexId, .shFileId = vertexFile },
 		{ .binaryId = pixelId, .shFileId = pixelFile }
 	};
 
-	c::ListPipelineStage stageList {};
-	c::ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
+	ListPipelineStage stageList {};
+	ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
 
-	const c::CharString name = c::CharString_createRefCStrConst("Shader test graphics pipeline");
-	c::PipelineRef *raw = NULL;
+	const CharString name = CharString_createRefCStrConst("Shader test graphics pipeline");
+	PipelineRef *raw = NULL;
 
-	if(!Test_assert(t, "createGraphicsPipeline", c::GraphicsDeviceRef_createPipelineGraphics(
-		(c::GraphicsDeviceRef*) dev.handle(), files, &stageList, info, &name, c::EPipelineFlags_None,
-		(c::PipelineLayoutRef*) drawPushLayout.handle(), &raw, &t->err
+	if(!Test_assert(t, "createGraphicsPipeline", GraphicsDeviceRef_createPipelineGraphics(
+		(GraphicsDeviceRef*) dev.handle(), files, &stageList, info, &name, EPipelineFlags_None,
+		(PipelineLayoutRef*) drawPushLayout.handle(), &raw, &t->err
 	)))
 		return false;
 
-	pipeline = gfx::Pipeline(::oxc::RefPtr<c::Pipeline>::share(raw));
-	c::RefPtr_dec(&raw);
+	pipeline = oxc::gfx::Pipeline(oxc::RefPtr<Pipeline>::share(raw));
+	RefPtr_dec(&raw);
 	return true;
 }
 
-static c::Bool TestShaders_graphicsPipeline(
-	c::Test *t, gfx::Device &dev, const c::ListSHFile *files, c::U16 vertexFile, c::U16 pixelFile,
-	const c::PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
+static Bool TestShaders_graphicsPipeline(
+	Test *t, oxc::gfx::Device &dev, const ListSHFile *files, U16 vertexFile, U16 pixelFile,
+	const PipelineGraphicsInfo *info, oxc::gfx::Pipeline &pipeline
 ) {
 	return TestShaders_graphicsPipelineNamed(t, dev, files, vertexFile, pixelFile, "main", info, pipeline);
 }
@@ -144,29 +143,31 @@ static c::Bool TestShaders_graphicsPipeline(
 //The caller already began the command list, so a compute scope can precede the render scope when a phase needs one.
 
 static DrawPass TestShaders_openDraw(
-	c::Test *t, gfx::CommandList &commandList, c::U32 scopeId, c::RefPtr *target, const gfx::Pipeline &pipeline
+	Test *t, oxc::gfx::CommandList &commandList, U32 scopeId, RefPtr *target, const oxc::gfx::Pipeline &pipeline
 ) {
 
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	gfx::CommandScope scope = commandList.scope({}, scopeId, {}, e_rr);
-	c::Bool ok = Test_assert(t, "scope", (c::Bool) scope);
+	oxc::gfx::CommandScope scope = commandList.scope({}, scopeId, {}, e_rr);
+	Bool ok = Test_assert(t, "scope", (Bool) scope);
 
-	const c::AttachmentInfo color = { .image = target, .load = c::ELoadAttachmentType_Clear };
+	const AttachmentInfo color = { .image = target, .load = ELoadAttachmentType_Clear };
 
-	gfx::CommandRender render = scope.render(c::I32x2_zero, c::I32x2_create2(8, 8), { color }, NULL, e_rr);
+	oxc::gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, NULL, e_rr);
 
-	ok &= Test_assert(t, "renderStart", (c::Bool) render);
-	ok &= Test_assert(t, "viewportScissor", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+	ok &= Test_assert(t, "renderStart", (Bool) render);
+	ok &= Test_assert(t, "viewportScissor", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
 	ok &= Test_assert(t, "bindPipeline", render.setGraphicsPipeline(pipeline, e_rr));
 
-	const c::Bool pushed = Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
+	const Bool pushed = Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
 
-	return DrawPass{ static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), pushed && ok };
+	return DrawPass{
+		static_cast<oxc::gfx::CommandScope&&>(scope), static_cast<oxc::gfx::CommandRender&&>(render), pushed && ok
+	};
 }
 
-static c::Bool TestShaders_closeDraw(c::Test *t, DrawPass &pass, gfx::CommandList &commandList) {
-	c::Bool ok = Test_assert(t, "renderEnd", pass.render.end(&t->err));
+static Bool TestShaders_closeDraw(Test *t, DrawPass &pass, oxc::gfx::CommandList &commandList) {
+	Bool ok = Test_assert(t, "renderEnd", pass.render.end(&t->err));
 	ok &= Test_assert(t, "scopeEnd", pass.scope.end(&t->err));
 	return Test_assert(t, "end", commandList.end(&t->err)) && ok;
 }
@@ -179,28 +180,28 @@ static c::Bool TestShaders_closeDraw(c::Test *t, DrawPass &pass, gfx::CommandLis
 // through real vertex and index buffers, depth test accept and reject, indirect draws from CPU and GPU
 // written arguments and an MSAA 4x draw that resolves into the readback target.
 
-extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderDraw(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Shaders/draw");
+	Test_setModule(t, "Shaders/draw");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
 
 	if (!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping draw execution tests");
+		Test_print(t, "Device has no bindless descriptor table, skipping draw execution tests");
 		return;
 	}
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-		c::Test_print(t, "Device lacks direct rendering, skipping draw execution tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+		Test_print(t, "Device lacks direct rendering, skipping draw execution tests");
 		return;
 	}
 
-	const c::Allocator *alloc = dev.alloc();
+	const Allocator *alloc = dev.alloc();
 
 	//One shared file list all graphics pipelines pick their stages from by slot
 
-	static const c::C8 *drawShaderPaths[] = {
+	static const C8 *drawShaderPaths[] = {
 		"//OxC3_gtest/test_shaders/test_draw_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_draw_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_depth_vs.oiSH",
@@ -217,57 +218,57 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	struct OwnedFiles {
 
-		c::SHFile files[10] = {};
-		const c::Allocator *alloc;
+		SHFile files[10] = {};
+		const Allocator *alloc;
 
-		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
+		explicit OwnedFiles(const Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 10; ++i)
-				c::SHFile_free(&files[i], alloc);
+			for(U64 i = 0; i < 10; ++i)
+				SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
 
-	c::SHFile *files = owned.files;
-	c::Bool loadedAll = true;
+	SHFile *files = owned.files;
+	Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 10; ++i)
-		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
+	for(U64 i = 0; i < 10; ++i)
+		loadedAll &= loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping draw execution tests");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping draw execution tests");
 		return;
 	}
 
-	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 10, &fileList, NULL);
+	ListSHFile fileList {};
+	ListSHFile_createRefConst(files, 10, &fileList, NULL);
 
-	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
-	gfx::DepthStencil depth;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs;
-	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
-	gfx::Pipeline dualPipeline, vertexPipeline, depthPipeline, msaaPipeline, argsPipeline;
-	gfx::CommandList commandList, emptyList;
+	oxc::gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
+	oxc::gfx::DepthStencil depth;
+	oxc::gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs;
+	oxc::gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
+	oxc::gfx::Pipeline dualPipeline, vertexPipeline, depthPipeline, msaaPipeline, argsPipeline;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
-		8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-		"Shader draw target", target, c::EMSAASamples_Off, nullptr, e_rr
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+		"Shader draw target", target, EMSAASamples_Off, nullptr, e_rr
 	));
 
 	//Designators must appear in declaration order in C++, which is not the order these were written in.
 
-	const c::PipelineGraphicsInfo flatInfo = {
-		.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
+	const PipelineGraphicsInfo flatInfo = {
+		.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
 		.attachmentCountExt = 1
 	};
 
 	if(!target || !TestShaders_graphicsPipeline(t, dev, &fileList, 0, 1, &flatInfo, flatPipeline))
 		return;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(8 * c::KIBI, 128, 32, commandList, true, e_rr)))
+	if(!Test_assert(t, "createList", dev.createCommandList(8 * KIBI, 128, 32, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "createEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
@@ -277,14 +278,14 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	Test_assert(t, "beginFlat", commandList.begin(true, e_rr));
 
-	drawPush = c::TestShaderPushData { .color = { 1, 102.f / 255, 51.f / 255, 1 } };
+	drawPush = TestShaderPushData { .color = { 1, 102.f / 255, 51.f / 255, 1 } };
 
 	if (DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), flatPipeline)) {
 
 		Test_assert(t, "draw", pass.render.drawUnindexed(3, 1, &t->err));
 
-		if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+		if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+			(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
 	}
 
 	//Scissor: the draw only lands on the left half, the right half keeps the clear
@@ -295,19 +296,19 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	if (DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), flatPipeline)) {
 
-		Test_assert(t, "scissorHalf", pass.render.setScissor(c::I32x2_zero, c::I32x2_create2(4, 8), e_rr));
+		Test_assert(t, "scissorHalf", pass.render.setScissor(I32x2_zero, I32x2_create2(4, 8), e_rr));
 
 		Test_assert(t, "drawScissor", pass.render.drawUnindexed(3, 1, &t->err));
 
-		if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+		if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
 
-			c::TestShaderPixels pixels {};
+			TestShaderPixels pixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+			if (pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
 
-				c::U32 matching = 0;
+				U32 matching = 0;
 
-				for(c::U64 i = 0; i < 64; ++i)
+				for(U64 i = 0; i < 64; ++i)
 					matching += pixels.pixels[i] == ((i & 7) < 4 ? 0xFF00CC00u : 0u);
 
 				Test_assert(t, "scissorPixels", matching == 64);
@@ -317,15 +318,15 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	//Additive blend: two fullscreen instances of the same color have to sum to exactly twice the bytes
 
-	c::PipelineGraphicsInfo blendInfo = flatInfo;
+	PipelineGraphicsInfo blendInfo = flatInfo;
 	blendInfo.blendState = {
 		.enable = true,
 		.renderTargetMask = 1,
-		.writeMask = { c::EWriteMask_All },
+		.writeMask = { EWriteMask_All },
 		.attachments = { {
-			.srcBlend = c::EBlend_One, .dstBlend = c::EBlend_One,
-			.srcBlendAlpha = c::EBlend_One, .dstBlendAlpha = c::EBlend_One,
-			.blendOp = c::EBlendOp_Add, .blendOpAlpha = c::EBlendOp_Add
+			.srcBlend = EBlend_One, .dstBlend = EBlend_One,
+			.srcBlendAlpha = EBlend_One, .dstBlendAlpha = EBlend_One,
+			.blendOp = EBlendOp_Add, .blendOpAlpha = EBlendOp_Add
 		} }
 	};
 
@@ -339,8 +340,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			Test_assert(t, "drawBlend", pass.render.drawUnindexed(3, 2, &t->err));
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0x6600CC66u);
+			if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.textureRef(), 0x6600CC66u);
 		}
 	}
 
@@ -351,10 +352,10 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	// rasterizer's business and differs between implementations, but "some but not all" separates a wireframe
 	// that took effect from one that was silently ignored, which would fill all 64 exactly as the flat draw did.
 
-	if(dev.info().capabilities.flags.features & c::EGraphicsFeatures_Wireframe) {
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_Wireframe) {
 
-		c::PipelineGraphicsInfo wireInfo = flatInfo;
-		wireInfo.rasterizer.flags = (c::U16)(wireInfo.rasterizer.flags | c::ERasterizerFlags_IsWireframeExt);
+		PipelineGraphicsInfo wireInfo = flatInfo;
+		wireInfo.rasterizer.flags = (U16) (wireInfo.rasterizer.flags | ERasterizerFlags_IsWireframeExt);
 
 		if (TestShaders_graphicsPipeline(t, dev, &fileList, 0, 1, &wireInfo, wirePipeline)) {
 
@@ -366,15 +367,15 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				Test_assert(t, "drawWire", pass.render.drawUnindexed(3, 1, &t->err));
 
-				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+				if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
 
-					c::TestShaderPixels pixels {};
+					TestShaderPixels pixels {};
 
-					if (gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+					if (pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
 
-						c::U32 drawn = 0;
+						U32 drawn = 0;
 
-						for(c::U64 i = 0; i < 64; ++i)
+						for(U64 i = 0; i < 64; ++i)
 							drawn += pixels.pixels[i] == 0xFFFFFFFFu;
 
 						Test_assert(t, "wireDrewSomething", drawn > 0);
@@ -394,13 +395,13 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	{
 		if(Test_assert(t, "createMrtTarget", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-			"Shader draw MRT target 1", mrtTarget, c::EMSAASamples_Off, nullptr, e_rr
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+			"Shader draw MRT target 1", mrtTarget, EMSAASamples_Off, nullptr, e_rr
 		))) {
 
-			c::PipelineGraphicsInfo mrtInfo = flatInfo;
+			PipelineGraphicsInfo mrtInfo = flatInfo;
 			mrtInfo.attachmentCountExt = 2;
-			mrtInfo.attachmentFormatsExt[1] = c::ETextureFormatId_RGBA8;
+			mrtInfo.attachmentFormatsExt[1] = ETextureFormatId_RGBA8;
 
 			if (TestShaders_graphicsPipelineNamed(
 				t, dev, &fileList, 0, 6, "mainMrt", &mrtInfo, mrtPipeline
@@ -408,31 +409,31 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
 
-				const c::AttachmentInfo mrtColors[2] = {
-					{ .image = target.textureRef(),    .load = c::ELoadAttachmentType_Clear },
-					{ .image = mrtTarget.textureRef(), .load = c::ELoadAttachmentType_Clear }
+				const AttachmentInfo mrtColors[2] = {
+					{ .image = target.textureRef(),    .load = ELoadAttachmentType_Clear },
+					{ .image = mrtTarget.textureRef(), .load = ELoadAttachmentType_Clear }
 				};
 
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-				Test_assert(t, "scopeMrt", (c::Bool) scope);
+				oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopeMrt", (Bool) scope);
 
-				gfx::CommandRender render = scope.render(
-					c::I32x2_zero, c::I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
+				oxc::gfx::CommandRender render = scope.render(
+					I32x2_zero, I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
 				);
 
-				Test_assert(t, "renderStartMrt", (c::Bool) render);
-				Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+				Test_assert(t, "renderStartMrt", (Bool) render);
+				Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
 				Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
 				Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
 				Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
 
 				DrawPass pass{
-					static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+					static_cast<oxc::gfx::CommandScope&&>(scope), static_cast<oxc::gfx::CommandRender&&>(render), true
 				};
 
-				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
-					(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+				if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
+					(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+					(void) checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
 				}
 			}
 		}
@@ -448,24 +449,24 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//The gate is required: Vulkan reports logicOp false on most mobile GPUs and MoltenVK, and the pipeline
 	// create would fail there rather than skip.
 
-	if(!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_LogicOp))
-		c::Test_print(t, "Device doesn't support logicOp, skipping logic op test");
+	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_LogicOp))
+		Test_print(t, "Device doesn't support logicOp, skipping logic op test");
 
 	else {
 
 		if(Test_assert(t, "createLogicTarget", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8u, c::EGraphicsResourceFlag_None,
-			"Shader draw logic op target", logicTarget, c::EMSAASamples_Off, nullptr, e_rr
+			8, 8, ETextureFormatId_RGBA8u, EGraphicsResourceFlag_None,
+			"Shader draw logic op target", logicTarget, EMSAASamples_Off, nullptr, e_rr
 		))) {
 
-			c::PipelineGraphicsInfo logicInfo = {
+			PipelineGraphicsInfo logicInfo = {
 				.blendState = {
 					.enable = true,                       //Required: D3D12 drops LogicOpEnable otherwise
 					.renderTargetMask = 0,                //Required: a logic op excludes blending
-					.logicOpExt = c::ELogicOpExt_Xor,
-					.writeMask = { c::EWriteMask_All }
+					.logicOpExt = ELogicOpExt_Xor,
+					.writeMask = { EWriteMask_All }
 				},
-				.attachmentFormatsExt = { c::ETextureFormatId_RGBA8u },
+				.attachmentFormatsExt = { ETextureFormatId_RGBA8u },
 				.attachmentCountExt = 1
 			};
 
@@ -485,8 +486,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					//XOR of the two sources per channel: R 0xF0^0x0F, G 0x33^0x11, B 0x5A^0x3C, A 0xFF^0x0F.
 					//R is the low byte of the pulled U32, matching every other expectation in this module.
 
-					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-						(void) gfxtest::checkPixels(t, dev, emptyList, logicTarget.textureRef(), 0xF06622FFu);
+					if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+						(void) checkPixels(t, dev, emptyList, logicTarget.textureRef(), 0xF06622FFu);
 				}
 			}
 		}
@@ -500,17 +501,17 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//This is also the runtime proof of the dual source reflection path: both outputs sit at LOCATION 0 on
 	// SPIR-V, told apart by the Index decoration the DUAL_SRC macros apply.
 
-	if(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DualSrcBlend) {
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_DualSrcBlend) {
 
-		c::PipelineGraphicsInfo dualInfo = flatInfo;
+		PipelineGraphicsInfo dualInfo = flatInfo;
 		dualInfo.blendState = {
 			.enable = true,
 			.renderTargetMask = 1,
-			.writeMask = { c::EWriteMask_All },
+			.writeMask = { EWriteMask_All },
 			.attachments = { {
-				.srcBlend = c::EBlend_Src1ColorExt, .dstBlend = c::EBlend_Zero,
-				.srcBlendAlpha = c::EBlend_Src1AlphaExt, .dstBlendAlpha = c::EBlend_Zero,
-				.blendOp = c::EBlendOp_Add, .blendOpAlpha = c::EBlendOp_Add
+				.srcBlend = EBlend_Src1ColorExt, .dstBlend = EBlend_Zero,
+				.srcBlendAlpha = EBlend_Src1AlphaExt, .dstBlendAlpha = EBlend_Zero,
+				.blendOp = EBlendOp_Add, .blendOpAlpha = EBlendOp_Add
 			} }
 		};
 
@@ -530,8 +531,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				Test_assert(t, "drawDual", pass.render.drawUnindexed(3, 1, &t->err));
 
-				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0x66666666u);
+				if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+					(void) checkPixels(t, dev, emptyList, target.textureRef(), 0x66666666u);
 			}
 		}
 	}
@@ -541,24 +542,24 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//This is also the only path that replays setPrimitiveBuffers, which used to record 8 bytes of pointer
 	// instead of the command payload.
 
-	const c::F32 quad[8] = { -1, -1, 1, -1, -1, 1, 1, 1 };
-	const c::U16 quadIndices[6] = { 0, 1, 2, 2, 1, 3 };
+	const F32 quad[8] = { -1, -1, 1, -1, -1, 1, 1, 1 };
+	const U16 quadIndices[6] = { 0, 1, 2, 2, 1, 3 };
 
-	c::Buffer dataRef = c::Buffer_createRefConst(quad, sizeof(quad));
+	Buffer dataRef = Buffer_createRefConst(quad, sizeof(quad));
 	Test_assert(t, "createVertexBuffer", dev.createBufferData(
-		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
 		"Shader draw vertices", &dataRef, vertexBuffer, nullptr, e_rr
 	));
 
-	dataRef = c::Buffer_createRefConst(quadIndices, sizeof(quadIndices));
+	dataRef = Buffer_createRefConst(quadIndices, sizeof(quadIndices));
 	Test_assert(t, "createIndexBuffer", dev.createBufferData(
-		c::EDeviceBufferUsage_Index, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Index, EGraphicsResourceFlag_None,
 		"Shader draw indices", &dataRef, indexBuffer, nullptr, e_rr
 	));
 
-	c::PipelineGraphicsInfo vertexInfo = flatInfo;
-	vertexInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(c::F32) * 2;
-	vertexInfo.vertexLayout.attributes[0] = { .format = c::ETextureFormatId_RG32f };
+	PipelineGraphicsInfo vertexInfo = flatInfo;
+	vertexInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+	vertexInfo.vertexLayout.attributes[0] = { .format = ETextureFormatId_RG32f };
 
 	if (
 		vertexBuffer && indexBuffer &&
@@ -571,7 +572,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), vertexPipeline)) {
 
-			c::SetPrimitiveBuffersCmd primitives {};
+			SetPrimitiveBuffersCmd primitives {};
 			primitives.vertexBuffers[0] = vertexBuffer.handle();
 			primitives.indexBuffer = indexBuffer.handle();
 			primitives.isIndex32Bit = false;
@@ -579,8 +580,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			Test_assert(t, "setPrimitiveBuffers", pass.render.setPrimitiveBuffers(primitives, e_rr));
 			Test_assert(t, "drawIndexed", pass.render.drawIndexed(6, 2, &t->err));
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
+			if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
 		}
 	}
 
@@ -588,16 +589,16 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	// rejected, so the survivor's color and its exact depth prove both accept and reject paths
 
 	Test_assert(t, "createDepth", dev.createDepthStencil(
-		8, 8, c::EDepthStencilFormat_D32, false, "Shader draw depth", depth, c::EMSAASamples_Off, e_rr
+		8, 8, EDepthStencilFormat_D32, false, "Shader draw depth", depth, EMSAASamples_Off, e_rr
 	));
 
 	//Reverse Z is an app convention (fold 1 - z into the projection); the viewport is a plain 0..1 range
 	// on every backend, so the test shader outputs reversed z directly: near stores the higher value,
 	// the far clear is 0 and the compare is Greater
 
-	c::PipelineGraphicsInfo depthInfo = flatInfo;
-	depthInfo.depthStencil = { .flags = c::EDepthStencilFlags_DepthWrite, .depthCompare = c::ECompareOp_Gt };
-	depthInfo.depthFormatExt = c::EDepthStencilFormat_D32;
+	PipelineGraphicsInfo depthInfo = flatInfo;
+	depthInfo.depthStencil = { .flags = EDepthStencilFlags_DepthWrite, .depthCompare = ECompareOp_Gt };
+	depthInfo.depthFormatExt = EDepthStencilFormat_D32;
 
 	if (
 		depth &&
@@ -606,53 +607,53 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		Test_assert(t, "beginDepth", commandList.begin(true, e_rr));
 
-		const c::AttachmentInfo color = { .image = target.textureRef(), .load = c::ELoadAttachmentType_Clear };
+		const AttachmentInfo color = { .image = target.textureRef(), .load = ELoadAttachmentType_Clear };
 
-		const c::DepthStencilAttachmentInfo depthAttach = {
+		const DepthStencilAttachmentInfo depthAttach = {
 			.image = depth.textureRef(),
-			.depthLoad = c::ELoadAttachmentType_Clear,
+			.depthLoad = ELoadAttachmentType_Clear,
 			.clearDepth = 0
 		};
 
-		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scopeDepth", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scopeDepth", (Bool) scope);
 
-		gfx::CommandRender render = scope.render(
-			c::I32x2_zero, c::I32x2_create2(8, 8), { color }, &depthAttach, e_rr
+		oxc::gfx::CommandRender render = scope.render(
+			I32x2_zero, I32x2_create2(8, 8), { color }, &depthAttach, e_rr
 		);
 
-		Test_assert(t, "renderStartDepth", (c::Bool) render);
-		Test_assert(t, "viewportScissorDepth", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+		Test_assert(t, "renderStartDepth", (Bool) render);
+		Test_assert(t, "viewportScissorDepth", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
 		Test_assert(t, "bindDepth", render.setGraphicsPipeline(depthPipeline, e_rr));
 		Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
 		Test_assert(t, "drawDepth", render.drawUnindexed(9, 1, e_rr));
 
 		DrawPass pass{
-			static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+			static_cast<oxc::gfx::CommandScope&&>(scope), static_cast<oxc::gfx::CommandRender&&>(render), true
 		};
 
-		if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+		if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
 
 			//The middle triangle's green and its 0.7 depth, straight from the shader with no viewport
 			// remap in between; a small tolerance stays anyway for the wider GPU test rig
 
-			(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FF00u);
+			(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FF00u);
 
-			c::TestShaderPixels depthPixels {};
+			TestShaderPixels depthPixels {};
 
-			if (gfxtest::pullPixels(t, dev, emptyList, depth.textureRef(), depthPixels)) {
+			if (pullPixels(t, dev, emptyList, depth.textureRef(), depthPixels)) {
 
-				c::U32 matching = 0;
+				U32 matching = 0;
 
-				for(c::U64 i = 0; i < 64; ++i) {
+				for(U64 i = 0; i < 64; ++i) {
 
-					c::F32 depthValue = 0;
-					c::Buffer_memcpy(
-						c::Buffer_createRef(&depthValue, sizeof(depthValue)),
-						c::Buffer_createRefConst(&depthPixels.pixels[i], sizeof(c::U32))
+					F32 depthValue = 0;
+					Buffer_memcpy(
+						Buffer_createRef(&depthValue, sizeof(depthValue)),
+						Buffer_createRefConst(&depthPixels.pixels[i], sizeof(U32))
 					);
 
-					const c::F32 delta = depthValue - 0.7f;
+					const F32 delta = depthValue - 0.7f;
 					matching += delta > -1e-6f && delta < 1e-6f;
 				}
 
@@ -663,10 +664,10 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	//Indirect draw from CPU written arguments
 
-	const c::U32 drawArgs[4] = { 3, 1, 0, 0 };
-	dataRef = c::Buffer_createRefConst(drawArgs, sizeof(drawArgs));
+	const U32 drawArgs[4] = { 3, 1, 0, 0 };
+	dataRef = Buffer_createRefConst(drawArgs, sizeof(drawArgs));
 	Test_assert(t, "createDrawArgs", dev.createBufferData(
-		c::EDeviceBufferUsage_Indirect, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Indirect, EGraphicsResourceFlag_None,
 		"Shader draw indirect args", &dataRef, cpuArgs, nullptr, e_rr
 	));
 
@@ -680,8 +681,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			Test_assert(t, "drawIndirect", pass.render.drawIndirect(cpuArgs, 0, 1, false, &t->err));
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FFFFu);
+			if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFF00FFFFu);
 		}
 	}
 
@@ -689,14 +690,14 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	// render scope consumes it in the same submit
 
 	Test_assert(t, "createGpuDrawArgs", dev.createBuffer(
-		c::EDeviceBufferUsage_Indirect, c::EGraphicsResourceFlag_ShaderWriteBindless,
+		EDeviceBufferUsage_Indirect, EGraphicsResourceFlag_ShaderWriteBindless,
 		"Shader draw GPU args", 32, gpuArgs, nullptr, e_rr
 	));
 
-	if (gpuArgs && gfxtest::computePipelinePush(t, dev, files[5], argsPipeline, argsPushLayout)) {
+	if (gpuArgs && computePipelinePush(t, dev, files[5], argsPipeline, argsPushLayout)) {
 
-		const c::Transition argsWrite = {
-			.resource = gpuArgs.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+		const Transition argsWrite = {
+			.resource = gpuArgs.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 		};
 
 		Test_assert(t, "beginGpuDraw", commandList.begin(true, e_rr));
@@ -704,11 +705,11 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		//test_write_args declares its own 16 byte block rather than the pixel one, so this pushes that shape
 		//instead of drawPush; the work op requires the written size to match what the layout declares.
 
-		const c::U32 argsPushData[4] = { 0, 0, gpuArgs.writeHandle(), 0 };
+		const U32 argsPushData[4] = { 0, 0, gpuArgs.writeHandle(), 0 };
 
 		{
-			gfx::CommandScope scope = commandList.scope({ argsWrite }, 1, {}, e_rr);
-			Test_assert(t, "scopeGpuArgs", (c::Bool) scope);
+			oxc::gfx::CommandScope scope = commandList.scope({ argsWrite }, 1, {}, e_rr);
+			Test_assert(t, "scopeGpuArgs", (Bool) scope);
 			Test_assert(t, "bindGpuArgs", scope.setComputePipeline(argsPipeline, e_rr));
 			Test_assert(t, "pushGpuArgs", scope.setPushConstants(argsPushData, e_rr));
 			Test_assert(t, "dispatchGpuArgs", scope.dispatch1D(1, e_rr));
@@ -722,8 +723,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			Test_assert(t, "drawGpuIndirect", pass.render.drawIndirect(gpuArgs, 0, 1, false, &t->err));
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFFF3333u);
+			if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList))
+				(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFFFF3333u);
 		}
 	}
 
@@ -734,18 +735,18 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//Target and pipeline are rebuilt per count, since both bake the sample count in.
 
 	static const struct {
-		c::EMSAASamples samples;
-		c::EGraphicsDataTypes dataType;            //0 when the count is required rather than optional
+		EMSAASamples samples;
+		EGraphicsDataTypes dataType;            //0 when the count is required rather than optional
 	} msaaCases[] = {
-		{ c::EMSAASamples_x2Ext, c::EGraphicsDataTypes_MSAA2x },
-		{ c::EMSAASamples_x4,    (c::EGraphicsDataTypes) 0    },
-		{ c::EMSAASamples_x8Ext, c::EGraphicsDataTypes_MSAA8x }
+		{ EMSAASamples_x2Ext, EGraphicsDataTypes_MSAA2x },
+		{ EMSAASamples_x4,    (EGraphicsDataTypes) 0    },
+		{ EMSAASamples_x8Ext, EGraphicsDataTypes_MSAA8x }
 	};
 
-	const c::EGraphicsDataTypes msaaTypes = dev.info().capabilities.flags.dataTypes;
-	c::U32 msaaRun = 0, msaaSkipped = 0;
+	const EGraphicsDataTypes msaaTypes = dev.info().capabilities.flags.dataTypes;
+	U32 msaaRun = 0, msaaSkipped = 0;
 
-	for (c::U64 m = 0; m < sizeof(msaaCases) / sizeof(msaaCases[0]); ++m) {
+	for (U64 m = 0; m < sizeof(msaaCases) / sizeof(msaaCases[0]); ++m) {
 
 		if (msaaCases[m].dataType && !(msaaTypes & msaaCases[m].dataType)) {
 			++msaaSkipped;
@@ -753,46 +754,46 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 
 		if(!Test_assert(t, "createMsaaTarget", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
 			"Shader draw MSAA target", msaaTarget, msaaCases[m].samples, nullptr, e_rr
 		)))
 			continue;
 
-		c::PipelineGraphicsInfo msaaInfo = flatInfo;
-		msaaInfo.msaa = (c::U8) msaaCases[m].samples;
+		PipelineGraphicsInfo msaaInfo = flatInfo;
+		msaaInfo.msaa = (U8) msaaCases[m].samples;
 
 		if (TestShaders_graphicsPipeline(t, dev, &fileList, 0, 1, &msaaInfo, msaaPipeline)) {
 
 			Test_assert(t, "beginMsaa", commandList.begin(true, e_rr));
 
-			const c::AttachmentInfo msaaColor = {
+			const AttachmentInfo msaaColor = {
 				.image = msaaTarget.textureRef(),
-				.load = c::ELoadAttachmentType_Clear,
-				.resolveMode = c::EMSAAResolveMode_Average,
+				.load = ELoadAttachmentType_Clear,
+				.resolveMode = EMSAAResolveMode_Average,
 				.resolveImage = target.textureRef()
 			};
 
 			drawPush.color[0] = 102.f / 255; drawPush.color[1] = 1; drawPush.color[2] = 51.f / 255; drawPush.color[3] = 1;
 
-			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-			Test_assert(t, "scopeMsaa", (c::Bool) scope);
+			oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "scopeMsaa", (Bool) scope);
 
-			gfx::CommandRender render = scope.render(
-				c::I32x2_zero, c::I32x2_create2(8, 8), { msaaColor }, NULL, e_rr
+			oxc::gfx::CommandRender render = scope.render(
+				I32x2_zero, I32x2_create2(8, 8), { msaaColor }, NULL, e_rr
 			);
 
-			Test_assert(t, "renderStartMsaa", (c::Bool) render);
-			Test_assert(t, "viewportScissorMsaa", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+			Test_assert(t, "renderStartMsaa", (Bool) render);
+			Test_assert(t, "viewportScissorMsaa", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
 			Test_assert(t, "bindMsaa", render.setGraphicsPipeline(msaaPipeline, e_rr));
 			Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
 			Test_assert(t, "drawMsaa", render.drawUnindexed(3, 1, e_rr));
 
 			DrawPass pass{
-				static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+				static_cast<oxc::gfx::CommandScope&&>(scope), static_cast<oxc::gfx::CommandRender&&>(render), true
 			};
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF33FF66u);
+			if(TestShaders_closeDraw(t, pass, commandList) && submitAndWait(t, dev, commandList)) {
+				(void) checkPixels(t, dev, emptyList, target.textureRef(), 0xFF33FF66u);
 				++msaaRun;
 			}
 		}
@@ -803,7 +804,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		msaaTarget.release();
 	}
 
-	Log::debugLn(
+	oxc::Log::debugLn(
 		*alloc,
 		"-- draw: %" PRIu32 " MSAA sample counts resolved, %" PRIu32 " not claimed by this adapter",
 		msaaRun, msaaSkipped

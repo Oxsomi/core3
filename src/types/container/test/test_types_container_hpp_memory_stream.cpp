@@ -32,9 +32,11 @@
 
 #include "types/container/memory_stream.hpp"
 
+using namespace oxc::c;
+
 //Never invoked. See the file comment: this is a compile time check, not a test module.
 
-extern "C" void Test_hppMemoryStreamTypeCheck(const oxc::c::Allocator *alloc, oxc::c::Error *e_rr) {
+extern "C" void Test_hppMemoryStreamTypeCheck(const Allocator *alloc, Error *e_rr) {
 
 	using namespace oxc;
 
@@ -45,18 +47,18 @@ extern "C" void Test_hppMemoryStreamTypeCheck(const oxc::c::Allocator *alloc, ox
 
 	//The bytes the stream borrows; it does not own them, so this must outlive every copy below.
 
-	Buffer bytes(*alloc);
+	oxc::Buffer bytes(*alloc);
 
 	//Default construction, then the factory in both its defaulted and its fully spelled out form.
 
-	MemoryStream stream;
-	(void) MemoryStream::fromBufferRegion(bytes, types, stream);
-	(void) MemoryStream::fromBufferRegion(bytes, types, stream, 16, 32, e_rr);
+	oxc::MemoryStream stream;
+	(void) oxc::MemoryStream::fromBufferRegion(bytes, types, stream);
+	(void) oxc::MemoryStream::fromBufferRegion(bytes, types, stream, 16, 32, e_rr);
 
 	//Copyable on purpose: a copy is one more reference, which is what the C refcount is for.
 
-	MemoryStream copy = stream;
-	MemoryStream assigned;
+	oxc::MemoryStream copy = stream;
+	oxc::MemoryStream assigned;
 	assigned = copy;
 
 	(void) stream.valid();
@@ -66,7 +68,7 @@ extern "C" void Test_hppMemoryStreamTypeCheck(const oxc::c::Allocator *alloc, ox
 	//MemoryStreamRef and StreamRef are the same bare RefPtr typedef,
 	// so one handle() serves every C stream consumer without a cast.
 
-	c::StreamRef *asStream = assigned.handle();
+	StreamRef *asStream = assigned.handle();
 	(void) asStream;
 
 	assigned.release();

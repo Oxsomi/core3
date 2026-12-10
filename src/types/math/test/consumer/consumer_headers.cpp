@@ -22,7 +22,9 @@
 
 #include "types/container/job_queue.hpp"
 
+using namespace oxc::c;
+
 //Compile the callable template without adding container library dependencies to the executable consumer.
-oxc::c::Bool enqueueConsumerJob(oxc::JobQueue &queue) {
-	return queue.push([](oxc::c::U64) { return true; });
+Bool enqueueConsumerJob(oxc::JobQueue &queue) {
+	return queue.push([](U64) { return true; });
 }

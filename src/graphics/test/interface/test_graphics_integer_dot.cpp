@@ -33,7 +33,10 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
-extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+using namespace oxc::c;
+using namespace oxc::gfxtest;
+
+extern "C" void Test_graphicsIntegerDot(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::gfx;
@@ -41,34 +44,34 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	Test_setModule(t, "GraphicsDevice/integerDot");
 
 	Device dev = Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
-	const c::Bool supported = !!(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_IntegerDot4x8);
+	const Bool supported = !!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_IntegerDot4x8);
 
-	if(dev.api() == c::EGraphicsApi_Direct3D12)
+	if(dev.api() == EGraphicsApi_Direct3D12)
 		Test_assert(t, "claimedOnD3D12", supported);
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
 	if (!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_integer_dot.oiSH", &shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	const c::SHFile &file = shader.list;
+	const SHFile &file = shader.list;
 
 	if(!Test_assert(t, "oneBinary", file.entries.length == 1 && file.entries.ptr[0].binaryIds.length >= 1))
 		return;
 
 	//Every binary declares the extension, in the second mask alone, and it is not dormant
 
-	for(c::U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
+	for(U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
 
-		const c::SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
+		const SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
 
 		Test_assert(t, "declaresIntegerDot",
-			bin.identifier.extensions2 == c::ESHExtension2_IntegerDot4x8 && !bin.dormantExtensions2
+			bin.identifier.extensions2 == ESHExtension2_IntegerDot4x8 && !bin.dormantExtensions2
 		);
 	}
 
@@ -78,28 +81,28 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	if (!supported) {
 
-		c::Bool refused = true, refusedAlone = true;
+		Bool refused = true, refusedAlone = true;
 
-		for(c::U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
+		for(U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
 
-			c::Error refusal = c::Error_none();
-			const c::SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
+			Error refusal = Error_none();
+			const SHBinaryInfo &bin = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
 
-			c::SHBinaryInfo alone = bin;
-			alone.identifier.extensions = c::ESHExtension_None;
+			SHBinaryInfo alone = bin;
+			alone.identifier.extensions = ESHExtension_None;
 
-			refused &= !c::GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &bin, &file.entries.ptr[0], nullptr);
-			refusedAlone &= !c::GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &alone, &file.entries.ptr[0], &refusal);
+			refused &= !GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &bin, &file.entries.ptr[0], nullptr);
+			refusedAlone &= !GraphicsDeviceRef_checkShaderFeatures(dev.handle(), &alone, &file.entries.ptr[0], &refusal);
 
-			const c::CharString why = c::CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
-			const c::CharString missing = c::CharString_createRefCStrConst("features2");
+			const CharString why = CharString_createRefCStrConst(refusal.errorStr ? refusal.errorStr : "");
+			const CharString missing = CharString_createRefCStrConst("features2");
 
-			refusedAlone &= c::CharString_containsStringSensitive(&why, &missing, 0, c::CharString_length(why));
+			refusedAlone &= CharString_containsStringSensitive(&why, &missing, 0, CharString_length(why));
 		}
 
 		Test_assert(t, "refusedWithoutFeature", refused);
 		Test_assert(t, "refusedForIntegerDot", refusedAlone);
-		Test_assert(t, "noFirstFit", dev.getFirstShaderEntry(file, "main") == c::U32_MAX);
+		Test_assert(t, "noFirstFit", dev.getFirstShaderEntry(file, "main") == U32_MAX);
 		return;
 	}
 
@@ -108,41 +111,41 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		return;
 	}
 
-	DeviceBuffer output;
+	gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag)(c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
-		"Integer dot output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+		"Integer dot output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	Pipeline pipeline;
-	PipelineLayout layout;
+	gfx::Pipeline pipeline;
+	gfx::PipelineLayout layout;
 
-	if(!gfxtest::computePipelinePush(t, dev, file, pipeline, layout))
+	if(!computePipelinePush(t, dev, file, pipeline, layout))
 		return;
 
-	CommandList commandList, emptyList;
+	gfx::CommandList commandList, emptyList;
 
 	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
-	const c::Transition transition = { .resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true };
+	const U32 pushData[4] = { output.writeHandle(), 0, 0, 0 };
+	const Transition transition = { .resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
 
-		Test_assert(t, "scope", (c::Bool) scope);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "push", scope.setPushConstants(pushData, e_rr));
 		Test_assert(t, "dispatch", scope.dispatch1D(1, e_rr));
@@ -151,23 +154,23 @@ extern "C" void Test_graphicsIntegerDot(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if (submitAndWait(t, dev, commandList))
+		if (pullBuffer(t, dev, emptyList, output)) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
-			c::Bool match = true;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
+			Bool match = true;
 
-			for(c::U32 i = 0; i < 64; ++i) {
+			for(U32 i = 0; i < 64; ++i) {
 
-				const c::U32 a = i * 0x9E3779B1u + 0x01234567u;
-				const c::U32 b = i * 0x85EBCA6Bu + 0x76543210u;
+				const U32 a = i * 0x9E3779B1u + 0x01234567u;
+				const U32 b = i * 0x85EBCA6Bu + 0x76543210u;
 
-				c::I32 sum = (c::I32) i;
+				I32 sum = (I32) i;
 
-				for(c::U32 lane = 0; lane < 4; ++lane)
-					sum += (c::I32) (c::I8) (a >> (lane * 8)) * (c::I32) (c::I8) (b >> (lane * 8));
+				for(U32 lane = 0; lane < 4; ++lane)
+					sum += (I32) (I8) (a >> (lane * 8)) * (I32) (I8) (b >> (lane * 8));
 
-				match &= values[i] == (c::U32) sum;
+				match &= values[i] == (U32) sum;
 			}
 
 			Test_assert(t, "results", match);

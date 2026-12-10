@@ -33,6 +33,10 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
+using namespace oxc::gfx;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
+
 // -- 63. Push constants ---------------------------------------------------------
 
 //Push constants are root constants rather than descriptors: the values ride in the command stream instead
@@ -43,32 +47,28 @@ namespace oxc { namespace c {
 namespace {
 
 	struct TestBindfulPushData {
-		oxc::c::U32 scale, bias, xorMask, offset;
+		U32 scale, bias, xorMask, offset;
 	};
 }
 
-extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-	using namespace oxc::gfxtest;
+	Error *e_rr = &t->err;
 
-	c::Error *e_rr = &t->err;
-
-	c::Test_setModule(t, "Bindful/pushConstants");
+	Test_setModule(t, "Bindful/pushConstants");
 
 	Device dev = Device::share(deviceRef);
 
 	OwnedSHFile file(dev.alloc());
 
 	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushconst.oiSH", file.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping push constant tests");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping push constant tests");
 		return;
 	}
 
-	const c::U32 entryId = entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
 	//Matched by shape rather than by name, which is what the engine's own copy shaders do: a global struct
@@ -76,93 +76,93 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 	//Vulkan reflects it as a real push constant register, so both backends land on the same binding here.
 
 	OwnedLayoutInfo layoutInfo(dev.alloc());
-	c::DescriptorBinding pushConstants{};
+	DescriptorBinding pushConstants{};
 
-	if(!c::Test_assert(t, "detectLayout", dev.detectLayout(
+	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		file.list, entryId, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+		EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
 	)))
 		return;
 
-	if (!c::Test_assert(t, "detectedPushConstants", pushConstants.count != 0))
+	if (!Test_assert(t, "detectedPushConstants", pushConstants.count != 0))
 		return;
 
-	c::Test_assert(t, "pushConstantSize", pushConstants.constantBufferSize == sizeof(TestBindfulPushData));
+	Test_assert(t, "pushConstantSize", pushConstants.constantBufferSize == sizeof(TestBindfulPushData));
 
-	DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
-	if(!c::Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
+	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Push constant layout", layout, e_rr
 	)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo{};
+	DescriptorHeapInfo heapInfo{};
 	heapInfo.maxBuffersRW = 1;
 	heapInfo.maxDescriptorTables = 1;
 
-	DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
-	if(!c::Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Push constant heap", heap, e_rr)))
+	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Push constant heap", heap, e_rr)))
 		return;
 
-	DescriptorTable table;
+	oxc::gfx::DescriptorTable table;
 
-	if(!c::Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Push constant table", table, (c::EDescriptorTableFlags) 0, e_rr
+	if(!Test_assert(t, "tableCreate", heap.createTable(
+		layout, "Push constant table", table, (EDescriptorTableFlags) 0, e_rr
 	)))
 		return;
 
-	DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
-	if(!c::Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Push constant output", 128 * sizeof(c::U32), output, nullptr, e_rr
+	if(!Test_assert(t, "outputCreate", dev.createBuffer(
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Push constant output", 128 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
 	//The table holds no reference of its own, so the descriptor goes back before the buffer does.
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
-	c::Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
+	Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr));
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
-	if(!c::Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
+	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push constant pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
-	if(!c::Test_assert(t, "pipelineCreate", dev.createComputePipeline(
+	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		file.list, "main", "Push constant pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
-	c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmpty", emptyList.end(e_rr));
+	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
+	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::Transition transition = {
-		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+	const Transition transition = {
+		.resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 	};
 
-	c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	//A dispatch without the constants written has to be refused: the range would hold whatever the last
 	// pipeline left in it, which is exactly the garbage read this validation exists to prevent.
@@ -170,18 +170,18 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 	// work op hides the whole scope.
 
 	{
-		CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
-		c::Test_assert(t, "scopeNeg", (c::Bool) scope);
-		c::Test_assert(t, "bindHeapNeg", scope.bindDescriptorHeap(heap, e_rr));
-		c::Test_assert(t, "bindTableNeg", scope.bindDescriptorTable(table, e_rr));
-		c::Test_assert(t, "bindPipelineNeg", scope.setComputePipeline(pipeline, e_rr));
-		c::Test_assert(t, "dispatchWithoutConstants", !scope.dispatch1D(1, nullptr));
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+		Test_assert(t, "scopeNeg", (Bool) scope);
+		Test_assert(t, "bindHeapNeg", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "bindTableNeg", scope.bindDescriptorTable(table, e_rr));
+		Test_assert(t, "bindPipelineNeg", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "dispatchWithoutConstants", !scope.dispatch1D(1, nullptr));
 
-		const c::U32 tooSmall = 4;
+		const U32 tooSmall = 4;
 
-		c::Test_assert(t, "setTooSmall", scope.setPushConstants(tooSmall, e_rr));
-		c::Test_assert(t, "dispatchWrongSize", !scope.dispatch1D(1, nullptr));
-		c::Test_assert(t, "scopeNegEnd", scope.end(e_rr));
+		Test_assert(t, "setTooSmall", scope.setPushConstants(tooSmall, e_rr));
+		Test_assert(t, "dispatchWrongSize", !scope.dispatch1D(1, nullptr));
+		Test_assert(t, "scopeNegEnd", scope.end(e_rr));
 	}
 
 	//Two dispatches, different constants, nothing rebound in between: the second set only lands if the
@@ -193,19 +193,19 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 	const TestBindfulPushData second = { .scale = 5, .bias = 1, .xorMask = 0xFFu, .offset = 64 };
 
 	{
-		CommandScope scope = commandList.scope({ transition }, 2, {}, e_rr);
-		c::Test_assert(t, "scope", (c::Bool) scope);
-		c::Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
-		c::Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
-		c::Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
-		c::Test_assert(t, "setFirst", scope.setPushConstants(first, e_rr));
-		c::Test_assert(t, "dispatchFirst", scope.dispatch1D(1, e_rr));
-		c::Test_assert(t, "setSecond", scope.setPushConstants(second, e_rr));
-		c::Test_assert(t, "dispatchSecond", scope.dispatch1D(1, e_rr));
-		c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+		oxc::gfx::CommandScope scope = commandList.scope({ transition }, 2, {}, e_rr);
+		Test_assert(t, "scope", (Bool) scope);
+		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
+		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "setFirst", scope.setPushConstants(first, e_rr));
+		Test_assert(t, "dispatchFirst", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "setSecond", scope.setPushConstants(second, e_rr));
+		Test_assert(t, "dispatchSecond", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "scopeEnd", scope.end(e_rr));
 	}
 
-	c::Test_assert(t, "end", commandList.end(e_rr));
+	Test_assert(t, "end", commandList.end(e_rr));
 
 	if (submitAndWait(t, dev, commandList))
 		if (pullBuffer(t, dev, emptyList, output)) {
@@ -214,16 +214,16 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 			// second write reached the GPU instead of the first one being reused. Sharing one range instead
 			// would just race the two dispatches, which says nothing about the push constants.
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool allMatch = true;
+			Bool allMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i) {
+			for(U32 i = 0; i < 64; ++i) {
 				allMatch &= values[i] == ((i * first.scale + first.bias) ^ first.xorMask);
 				allMatch &= values[i + 64] == ((i * second.scale + second.bias) ^ second.xorMask);
 			}
 
-			c::Test_assert(t, "pushConstantResults", allMatch);
+			Test_assert(t, "pushConstantResults", allMatch);
 		}
 }
 
@@ -234,50 +234,47 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 //It matters now that anyone can build a layout: the globals used to sit at b0 space0, which is the first
 // thing someone writing a constant buffer reaches for, and nothing would have told them they collided.
 
-extern "C" void Test_graphicsBindfulReservedSpace(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Test_setModule(t, "Bindful/reservedSpace");
+	Test_setModule(t, "Bindful/reservedSpace");
 
 	Device dev = Device::share(deviceRef);
 
 	//A layout that is legal in every respect except the space it asks for
 
-	c::DescriptorBinding reserved = {
-		.registerType = (c::EGfxRegisterType) (c::EGfxRegisterType_ByteAddressBuffer | c::EGfxRegisterType_IsWrite),
+	DescriptorBinding reserved = {
+		.registerType = (EGfxRegisterType) (EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite),
 		.count = 1,
 		.binding = { .space = OXC3_RESERVED_SPACE, .binding = 0 },
-		.visibility = c::U32_MAX
+		.visibility = U32_MAX
 	};
 
-	const c::CharString reservedName = c::CharString_createRefCStrConst("collides");
+	const CharString reservedName = CharString_createRefCStrConst("collides");
 
-	c::DescriptorLayoutInfo info{};
-	c::ListDescriptorBinding_createRefConst(&reserved, 1, &info.bindings, nullptr);
-	c::ListCharString_createRefConst(&reservedName, 1, &info.bindingNames, nullptr);
+	DescriptorLayoutInfo info{};
+	ListDescriptorBinding_createRefConst(&reserved, 1, &info.bindings, nullptr);
+	ListCharString_createRefConst(&reservedName, 1, &info.bindingNames, nullptr);
 
-	DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
-	c::Test_assert(t, "reservedSpaceRefused", !dev.createDescriptorLayout(
+	Test_assert(t, "reservedSpaceRefused", !dev.createDescriptorLayout(
 		info, "Reserved space layout", layout, nullptr
 	));
 
-	c::Test_assert(t, "reservedSpaceNoLayout", !layout.valid());
+	Test_assert(t, "reservedSpaceNoLayout", !layout.valid());
 
 	//The very same binding in another space is fine, which is what proves the space is the only objection.
 	//On Vulkan a space is a descriptor set index bounded by the device's maxBoundDescriptorSets, so "one
 	// space over" from 0xC3 would be refused there for a reason that has nothing to do with the reservation.
 	//Set 3 is the highest every device is required to be able to bind, so it proves the same thing there.
 
-	reserved.binding.space = dev.api() == c::EGraphicsApi_Vulkan ? 3 : OXC3_RESERVED_SPACE + 1;
+	reserved.binding.space = dev.api() == EGraphicsApi_Vulkan ? 3 : OXC3_RESERVED_SPACE + 1;
 
-	c::DescriptorLayoutInfo okInfo{};
-	c::ListDescriptorBinding_createRefConst(&reserved, 1, &okInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(&reservedName, 1, &okInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo okInfo{};
+	ListDescriptorBinding_createRefConst(&reserved, 1, &okInfo.bindings, nullptr);
+	ListCharString_createRefConst(&reservedName, 1, &okInfo.bindingNames, nullptr);
 
-	c::Test_assert(t, "neighbourSpaceAccepted", dev.createDescriptorLayout(
+	Test_assert(t, "neighbourSpaceAccepted", dev.createDescriptorLayout(
 		okInfo, "Reserved space layout", layout, &t->err
 	));
 }
@@ -287,12 +284,9 @@ extern "C" void Test_graphicsBindfulReservedSpace(oxc::c::Test *t, oxc::c::Graph
 //Two rules that were each enforced in only half the stack, so a caller could build something the recorder
 //would always refuse, or ask for something both backends quietly ignored.
 
-extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Test_setModule(t, "Bindful/pushClass");
+	Test_setModule(t, "Bindful/pushClass");
 
 	Device dev = Device::share(deviceRef);
 
@@ -303,63 +297,63 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	//Pinning both halves keeps that split honest, since it is easy to read as an oversight and "fix" by
 	// tightening the layout, which breaks device creation.
 
-	const c::CharString pushName = c::CharString_createRefCStrConst("pushed");
+	const CharString pushName = CharString_createRefCStrConst("pushed");
 
-	c::DescriptorBinding push = {
-		.registerType = c::EGfxRegisterType_Sampler,
+	DescriptorBinding push = {
+		.registerType = EGfxRegisterType_Sampler,
 		.count = 1,
 		.binding = { .space = 0, .binding = 0 },
-		.visibility = c::U32_MAX
+		.visibility = U32_MAX
 	};
 
-	c::DescriptorLayoutInfo sampInfo{};
-	sampInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(&push, 1, &sampInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(&pushName, 1, &sampInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo sampInfo{};
+	sampInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(&push, 1, &sampInfo.bindings, nullptr);
+	ListCharString_createRefConst(&pushName, 1, &sampInfo.bindingNames, nullptr);
 
-	DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
-	c::Test_assert(t, "samplerPushRefused", !dev.createDescriptorLayout(sampInfo, "Push class layout", layout, nullptr));
-	c::Test_assert(t, "samplerPushNoLayout", !layout.valid());
+	Test_assert(t, "samplerPushRefused", !dev.createDescriptorLayout(sampInfo, "Push class layout", layout, nullptr));
+	Test_assert(t, "samplerPushNoLayout", !layout.valid());
 
 	//A BAKED sampler is refused there too, which is the half a push descriptor layout used to accept.
 	//D3D12 emits every immutable sampler as a root signature static sampler whichever layout declared it, so the
 	// push descriptor set it sits in would mean something on Vulkan and nothing on D3D12; the regular layout is
 	// the only place a sampler belongs.
 
-	Sampler immutableSampler;
+	oxc::gfx::Sampler immutableSampler;
 
-	const c::SamplerInfo immutableInfo = { .filter = c::ESamplerFilterMode_Nearest };
+	const SamplerInfo immutableInfo = { .filter = ESamplerFilterMode_Nearest };
 
-	if (c::Test_assert(t, "pushClassSamplerCreate", dev.createSampler(
+	if (Test_assert(t, "pushClassSamplerCreate", dev.createSampler(
 		immutableInfo, "Push class sampler", immutableSampler, nullptr, true, &t->err
 	))) {
 
-		gfxtest::OwnedLayoutInfo bakedInfo(dev.alloc());
-		bakedInfo.list.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
+		OwnedLayoutInfo bakedInfo(dev.alloc());
+		bakedInfo.list.flags = EDescriptorLayoutFlags_HasPushDescriptors;
 
-		c::U32 immutableId = 0;
+		U32 immutableId = 0;
 
-		if (c::Test_assert(t, "pushClassAddImmutable", c::DescriptorLayoutInfo_addImmutableSampler(
+		if (Test_assert(t, "pushClassAddImmutable", DescriptorLayoutInfo_addImmutableSampler(
 			&bakedInfo.list, immutableSampler.handle(), &immutableId, dev.alloc(), &t->err
 		))) {
 
-			c::DescriptorBinding baked = push;
+			DescriptorBinding baked = push;
 			baked.immutableSamplerId = immutableId;
 
-			c::ListDescriptorBinding_createRefConst(&baked, 1, &bakedInfo.list.bindings, nullptr);
-			c::ListCharString_createRefConst(&pushName, 1, &bakedInfo.list.bindingNames, nullptr);
+			ListDescriptorBinding_createRefConst(&baked, 1, &bakedInfo.list.bindings, nullptr);
+			ListCharString_createRefConst(&pushName, 1, &bakedInfo.list.bindingNames, nullptr);
 
-			c::Test_assert(t, "immutableSamplerPushRefused", !dev.createDescriptorLayout(
+			Test_assert(t, "immutableSamplerPushRefused", !dev.createDescriptorLayout(
 				bakedInfo.list, "Push class layout", layout, nullptr
 			));
 
 			//The same baked sampler outside a push descriptor layout builds, which is what proves the push
 			// descriptor set is the only objection rather than the sampler or the baking.
 
-			bakedInfo.list.flags = c::EDescriptorLayoutFlags_None;
+			bakedInfo.list.flags = EDescriptorLayoutFlags_None;
 
-			c::Test_assert(t, "immutableSamplerRegularAccepted", dev.createDescriptorLayout(
+			Test_assert(t, "immutableSamplerRegularAccepted", dev.createDescriptorLayout(
 				bakedInfo.list, "Push class layout", layout, &t->err
 			));
 		}
@@ -368,39 +362,39 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	//The integer border colors are reserved: no sampler carries one, so neither backend has to describe a border
 	// the other spells differently.
 
-	c::SamplerInfo borderInfo = {
-		.filter = c::ESamplerFilterMode_Nearest,
-		.addressU = c::ESamplerAddressMode_ClampToBorder,
-		.addressV = c::ESamplerAddressMode_ClampToBorder,
-		.addressW = c::ESamplerAddressMode_ClampToBorder,
-		.borderColor = c::ESamplerBorderColor_ReservedOpaqueWhiteInt
+	SamplerInfo borderInfo = {
+		.filter = ESamplerFilterMode_Nearest,
+		.addressU = ESamplerAddressMode_ClampToBorder,
+		.addressV = ESamplerAddressMode_ClampToBorder,
+		.addressW = ESamplerAddressMode_ClampToBorder,
+		.borderColor = ESamplerBorderColor_ReservedOpaqueWhiteInt
 	};
 
-	Sampler borderSampler;
+	oxc::gfx::Sampler borderSampler;
 
-	c::Test_assert(t, "reservedBorderRefused", !dev.createSampler(
+	Test_assert(t, "reservedBorderRefused", !dev.createSampler(
 		borderInfo, "Int border sampler", borderSampler, nullptr, true, nullptr
 	));
 
-	c::Test_assert(t, "reservedBorderNoSampler", !borderSampler.valid());
+	Test_assert(t, "reservedBorderNoSampler", !borderSampler.valid());
 
 	//A layout baking one by value is refused too, since the layout is what creates that sampler.
 
 	{
-		gfxtest::OwnedLayoutInfo intValueInfo(dev.alloc());
-		c::U32 intValueId = 0;
+		OwnedLayoutInfo intValueInfo(dev.alloc());
+		U32 intValueId = 0;
 
-		if (c::Test_assert(t, "reservedBorderAddStatic", c::DescriptorLayoutInfo_addStaticSampler(
+		if (Test_assert(t, "reservedBorderAddStatic", DescriptorLayoutInfo_addStaticSampler(
 			&intValueInfo.list, borderInfo, &intValueId, dev.alloc(), &t->err
 		))) {
 
-			c::DescriptorBinding bakedInt = push;
+			DescriptorBinding bakedInt = push;
 			bakedInt.immutableSamplerId = intValueId;
 
-			c::ListDescriptorBinding_createRefConst(&bakedInt, 1, &intValueInfo.list.bindings, nullptr);
-			c::ListCharString_createRefConst(&pushName, 1, &intValueInfo.list.bindingNames, nullptr);
+			ListDescriptorBinding_createRefConst(&bakedInt, 1, &intValueInfo.list.bindings, nullptr);
+			ListCharString_createRefConst(&pushName, 1, &intValueInfo.list.bindingNames, nullptr);
 
-			c::Test_assert(t, "reservedBorderValueRefused", !dev.createDescriptorLayout(
+			Test_assert(t, "reservedBorderValueRefused", !dev.createDescriptorLayout(
 				intValueInfo.list, "Int border layout", layout, nullptr
 			));
 		}
@@ -409,9 +403,9 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	//The same sampler with the float border it stands in for builds, which is what proves the reserved value is
 	// the objection rather than a bordered sampler.
 
-	borderInfo.borderColor = c::ESamplerBorderColor_OpaqueWhiteFloat;
+	borderInfo.borderColor = ESamplerBorderColor_OpaqueWhiteFloat;
 
-	c::Test_assert(t, "floatBorderSamplerCreate", dev.createSampler(
+	Test_assert(t, "floatBorderSamplerCreate", dev.createSampler(
 		borderInfo, "Float border sampler", borderSampler, nullptr, true, &t->err
 	));
 
@@ -421,25 +415,25 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	if (borderSampler.valid()) {
 
 		{
-			gfxtest::OwnedLayoutInfo mixedInfo(dev.alloc());
-			c::U32 mixedId = 0;
+			OwnedLayoutInfo mixedInfo(dev.alloc());
+			U32 mixedId = 0;
 
-			if (c::Test_assert(t, "mixAddValue", c::DescriptorLayoutInfo_addStaticSampler(
+			if (Test_assert(t, "mixAddValue", DescriptorLayoutInfo_addStaticSampler(
 				&mixedInfo.list, borderInfo, &mixedId, dev.alloc(), &t->err
 			)))
-				c::Test_assert(t, "mixRefAfterValueRefused", !c::DescriptorLayoutInfo_addImmutableSampler(
+				Test_assert(t, "mixRefAfterValueRefused", !DescriptorLayoutInfo_addImmutableSampler(
 					&mixedInfo.list, borderSampler.handle(), &mixedId, dev.alloc(), nullptr
 				));
 		}
 
 		{
-			gfxtest::OwnedLayoutInfo mixedInfo(dev.alloc());
-			c::U32 mixedId = 0;
+			OwnedLayoutInfo mixedInfo(dev.alloc());
+			U32 mixedId = 0;
 
-			if (c::Test_assert(t, "mixAddRef", c::DescriptorLayoutInfo_addImmutableSampler(
+			if (Test_assert(t, "mixAddRef", DescriptorLayoutInfo_addImmutableSampler(
 				&mixedInfo.list, borderSampler.handle(), &mixedId, dev.alloc(), &t->err
 			)))
-				c::Test_assert(t, "mixValueAfterRefRefused", !c::DescriptorLayoutInfo_addStaticSampler(
+				Test_assert(t, "mixValueAfterRefRefused", !DescriptorLayoutInfo_addStaticSampler(
 					&mixedInfo.list, borderInfo, &mixedId, dev.alloc(), nullptr
 				));
 		}
@@ -452,20 +446,20 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	if (borderSampler.valid()) {
 
 		{
-			gfxtest::OwnedLayoutInfo valueInfo(dev.alloc());
-			c::U32 valueId = 0;
+			OwnedLayoutInfo valueInfo(dev.alloc());
+			U32 valueId = 0;
 
-			if (c::Test_assert(t, "formAddValue", c::DescriptorLayoutInfo_addStaticSampler(
+			if (Test_assert(t, "formAddValue", DescriptorLayoutInfo_addStaticSampler(
 				&valueInfo.list, borderInfo, &valueId, dev.alloc(), &t->err
 			))) {
 
-				c::DescriptorBinding bare = push;
-				bare.immutableSamplerId = valueId & ~c::DescriptorLayoutInfo_staticSamplerBit;
+				DescriptorBinding bare = push;
+				bare.immutableSamplerId = valueId & ~DescriptorLayoutInfo_staticSamplerBit;
 
-				c::ListDescriptorBinding_createRefConst(&bare, 1, &valueInfo.list.bindings, nullptr);
-				c::ListCharString_createRefConst(&pushName, 1, &valueInfo.list.bindingNames, nullptr);
+				ListDescriptorBinding_createRefConst(&bare, 1, &valueInfo.list.bindings, nullptr);
+				ListCharString_createRefConst(&pushName, 1, &valueInfo.list.bindingNames, nullptr);
 
-				c::Test_assert(t, "formBareIdOnValueRefused", !dev.createDescriptorLayout(
+				Test_assert(t, "formBareIdOnValueRefused", !dev.createDescriptorLayout(
 					valueInfo.list, "Form layout", layout, nullptr
 				));
 			}
@@ -475,40 +469,40 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		// one it was given and the next call would then be asserting against an empty one.
 
 		{
-			gfxtest::OwnedLayoutInfo zeroInfo(dev.alloc());
-			c::U32 zeroId = 0;
+			OwnedLayoutInfo zeroInfo(dev.alloc());
+			U32 zeroId = 0;
 
-			if (c::Test_assert(t, "formAddZero", c::DescriptorLayoutInfo_addStaticSampler(
+			if (Test_assert(t, "formAddZero", DescriptorLayoutInfo_addStaticSampler(
 				&zeroInfo.list, borderInfo, &zeroId, dev.alloc(), &t->err
 			))) {
 
-				c::DescriptorBinding zero = push;
-				zero.immutableSamplerId = c::DescriptorLayoutInfo_staticSamplerBit;
+				DescriptorBinding zero = push;
+				zero.immutableSamplerId = DescriptorLayoutInfo_staticSamplerBit;
 
-				c::ListDescriptorBinding_createRefConst(&zero, 1, &zeroInfo.list.bindings, nullptr);
-				c::ListCharString_createRefConst(&pushName, 1, &zeroInfo.list.bindingNames, nullptr);
+				ListDescriptorBinding_createRefConst(&zero, 1, &zeroInfo.list.bindings, nullptr);
+				ListCharString_createRefConst(&pushName, 1, &zeroInfo.list.bindingNames, nullptr);
 
-				c::Test_assert(t, "formZeroIndexRefused", !dev.createDescriptorLayout(
+				Test_assert(t, "formZeroIndexRefused", !dev.createDescriptorLayout(
 					zeroInfo.list, "Form layout", layout, nullptr
 				));
 			}
 		}
 
 		{
-			gfxtest::OwnedLayoutInfo refInfo(dev.alloc());
-			c::U32 refId = 0;
+			OwnedLayoutInfo refInfo(dev.alloc());
+			U32 refId = 0;
 
-			if (c::Test_assert(t, "formAddRef", c::DescriptorLayoutInfo_addImmutableSampler(
+			if (Test_assert(t, "formAddRef", DescriptorLayoutInfo_addImmutableSampler(
 				&refInfo.list, borderSampler.handle(), &refId, dev.alloc(), &t->err
 			))) {
 
-				c::DescriptorBinding marked = push;
-				marked.immutableSamplerId = refId | c::DescriptorLayoutInfo_staticSamplerBit;
+				DescriptorBinding marked = push;
+				marked.immutableSamplerId = refId | DescriptorLayoutInfo_staticSamplerBit;
 
-				c::ListDescriptorBinding_createRefConst(&marked, 1, &refInfo.list.bindings, nullptr);
-				c::ListCharString_createRefConst(&pushName, 1, &refInfo.list.bindingNames, nullptr);
+				ListDescriptorBinding_createRefConst(&marked, 1, &refInfo.list.bindings, nullptr);
+				ListCharString_createRefConst(&pushName, 1, &refInfo.list.bindingNames, nullptr);
 
-				c::Test_assert(t, "formStaticBitOnRefRefused", !dev.createDescriptorLayout(
+				Test_assert(t, "formStaticBitOnRefRefused", !dev.createDescriptorLayout(
 					refInfo.list, "Form layout", layout, nullptr
 				));
 			}
@@ -517,116 +511,116 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 
 	//A texture push builds, which is what the device's own copy layout depends on
 
-	push.registerType = c::EGfxRegisterType_Texture2D;
+	push.registerType = EGfxRegisterType_Texture2D;
 
-	c::DescriptorLayoutInfo texInfo{};
-	texInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(&push, 1, &texInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(&pushName, 1, &texInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo texInfo{};
+	texInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(&push, 1, &texInfo.bindings, nullptr);
+	ListCharString_createRefConst(&pushName, 1, &texInfo.bindingNames, nullptr);
 
-	c::Test_assert(t, "texturePushAccepted", dev.createDescriptorLayout(texInfo, "Push class layout", layout, &t->err));
+	Test_assert(t, "texturePushAccepted", dev.createDescriptorLayout(texInfo, "Push class layout", layout, &t->err));
 
 	//As does the buffer class the recorder can actually emit
 
-	push.registerType = (c::EGfxRegisterType) (c::EGfxRegisterType_ByteAddressBuffer | c::EGfxRegisterType_IsWrite);
+	push.registerType = (EGfxRegisterType) (EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite);
 
-	c::DescriptorLayoutInfo bufInfo{};
-	bufInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(&push, 1, &bufInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(&pushName, 1, &bufInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo bufInfo{};
+	bufInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(&push, 1, &bufInfo.bindings, nullptr);
+	ListCharString_createRefConst(&pushName, 1, &bufInfo.bindingNames, nullptr);
 
-	c::Test_assert(t, "bufferPushAccepted", dev.createDescriptorLayout(bufInfo, "Push class layout", layout, &t->err));
+	Test_assert(t, "bufferPushAccepted", dev.createDescriptorLayout(bufInfo, "Push class layout", layout, &t->err));
 
 	//A push binding is one descriptor, so a push layout is bounded by OXC3_MAX_PUSH_DESCRIPTORS bindings and an
 	// array binding is refused: the work op writes exactly one descriptor per binding and D3D12 has no root
 	// descriptor form for an array, so neither could ever be filled.
 	//Both rules are pinned from both sides, since a refusal is easy to read as too strict and lift.
 
-	c::DescriptorBinding many[OXC3_MAX_PUSH_DESCRIPTORS + 1];
-	c::CharString manyNames[OXC3_MAX_PUSH_DESCRIPTORS + 1];
+	DescriptorBinding many[OXC3_MAX_PUSH_DESCRIPTORS + 1];
+	CharString manyNames[OXC3_MAX_PUSH_DESCRIPTORS + 1];
 
-	for(c::U32 i = 0; i < OXC3_MAX_PUSH_DESCRIPTORS + 1; ++i) {
+	for(U32 i = 0; i < OXC3_MAX_PUSH_DESCRIPTORS + 1; ++i) {
 		many[i] = push;
 		many[i].binding.binding = i;
 		manyNames[i] = pushName;
 	}
 
-	c::DescriptorLayoutInfo capInfo{};
-	capInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo capInfo{};
+	capInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindings, nullptr);
+	ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS, &capInfo.bindingNames, nullptr);
 
-	DescriptorLayout capLayout;
+	oxc::gfx::DescriptorLayout capLayout;
 
-	c::Test_assert(t, "pushCapAccepted", dev.createDescriptorLayout(capInfo, "Push class layout", capLayout, &t->err));
+	Test_assert(t, "pushCapAccepted", dev.createDescriptorLayout(capInfo, "Push class layout", capLayout, &t->err));
 
-	c::DescriptorLayoutInfo overInfo{};
-	overInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo overInfo{};
+	overInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(many, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindings, nullptr);
+	ListCharString_createRefConst(manyNames, OXC3_MAX_PUSH_DESCRIPTORS + 1, &overInfo.bindingNames, nullptr);
 
-	DescriptorLayout overLayout;
+	oxc::gfx::DescriptorLayout overLayout;
 
-	c::Test_assert(t, "pushOverCapRefused", !dev.createDescriptorLayout(
+	Test_assert(t, "pushOverCapRefused", !dev.createDescriptorLayout(
 		overInfo, "Push class layout", overLayout, nullptr
 	));
 
-	c::Test_assert(t, "pushOverCapNoLayout", !overLayout.valid());
+	Test_assert(t, "pushOverCapNoLayout", !overLayout.valid());
 
 	//The same bindings outside a push descriptor layout build, so the count is the only objection
 
-	overInfo.flags = c::EDescriptorLayoutFlags_None;
+	overInfo.flags = EDescriptorLayoutFlags_None;
 
-	c::Test_assert(t, "overCapRegularAccepted", dev.createDescriptorLayout(
+	Test_assert(t, "overCapRegularAccepted", dev.createDescriptorLayout(
 		overInfo, "Push class layout", overLayout, &t->err
 	));
 
-	c::DescriptorBinding pushArray = push;
+	DescriptorBinding pushArray = push;
 	pushArray.count = 2;
 
-	c::DescriptorLayoutInfo arrayInfo{};
-	arrayInfo.flags = c::EDescriptorLayoutFlags_HasPushDescriptors;
-	c::ListDescriptorBinding_createRefConst(&pushArray, 1, &arrayInfo.bindings, nullptr);
-	c::ListCharString_createRefConst(&pushName, 1, &arrayInfo.bindingNames, nullptr);
+	DescriptorLayoutInfo arrayInfo{};
+	arrayInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+	ListDescriptorBinding_createRefConst(&pushArray, 1, &arrayInfo.bindings, nullptr);
+	ListCharString_createRefConst(&pushName, 1, &arrayInfo.bindingNames, nullptr);
 
-	DescriptorLayout arrayLayout;
+	oxc::gfx::DescriptorLayout arrayLayout;
 
-	c::Test_assert(t, "pushArrayRefused", !dev.createDescriptorLayout(
+	Test_assert(t, "pushArrayRefused", !dev.createDescriptorLayout(
 		arrayInfo, "Push class layout", arrayLayout, nullptr
 	));
 
-	c::Test_assert(t, "pushArrayNoLayout", !arrayLayout.valid());
+	Test_assert(t, "pushArrayNoLayout", !arrayLayout.valid());
 
 	//And the same array outside a push descriptor layout builds, so the push set is the only objection
 
-	arrayInfo.flags = c::EDescriptorLayoutFlags_None;
+	arrayInfo.flags = EDescriptorLayoutFlags_None;
 
-	c::Test_assert(t, "arrayRegularAccepted", dev.createDescriptorLayout(
+	Test_assert(t, "arrayRegularAccepted", dev.createDescriptorLayout(
 		arrayInfo, "Push class layout", arrayLayout, &t->err
 	));
 
 	//A rotation is out of range rather than merely unsupported past 3
 
-	CommandList commandList;
-	RenderTexture src, dst, readWrite;
-	DescriptorHeap pushHeap;
-	c::Error *e_rr = &t->err;
+	oxc::gfx::CommandList commandList;
+	oxc::gfx::RenderTexture src, dst, readWrite;
+	oxc::gfx::DescriptorHeap pushHeap;
+	Error *e_rr = &t->err;
 
 	if (
-		!c::Test_assert(t, "srcCreate", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, "Push class src", src,
-			c::EMSAASamples_Off, nullptr, e_rr
+		!Test_assert(t, "srcCreate", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, "Push class src", src,
+			EMSAASamples_Off, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "dstCreate", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderWrite, "Push class dst", dst,
-			c::EMSAASamples_Off, nullptr, e_rr
+		!Test_assert(t, "dstCreate", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderWrite, "Push class dst", dst,
+			EMSAASamples_Off, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "readWriteCreate", dev.createRenderTexture(
-			8, 8, c::ETextureFormatId_RGBA8,
-			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderRead | c::EGraphicsResourceFlag_ShaderWrite),
-			"Push class read write", readWrite, c::EMSAASamples_Off, nullptr, e_rr
+		!Test_assert(t, "readWriteCreate", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_ShaderWrite),
+			"Push class read write", readWrite, EMSAASamples_Off, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 32, 16, commandList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 32, 16, commandList, true, e_rr))
 	)
 		return;
 
@@ -634,31 +628,31 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	// nothing binds one behind the caller's back, since a hidden SetDescriptorHeaps is exactly the cost the
 	// explicit bind exists to keep visible.
 
-	c::DescriptorHeapInfo pushHeapInfo = { .maxDescriptorTables = 1, .maxPushDescriptors = 4 };
+	DescriptorHeapInfo pushHeapInfo = { .maxDescriptorTables = 1, .maxPushDescriptors = 4 };
 
-	if(!c::Test_assert(t, "pushHeapCreate", dev.createDescriptorHeap(pushHeapInfo, "Push class heap", pushHeap, e_rr)))
+	if(!Test_assert(t, "pushHeapCreate", dev.createDescriptorHeap(pushHeapInfo, "Push class heap", pushHeap, e_rr)))
 		return;
 
-	c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	{
-		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		c::Test_assert(t, "scope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scope", (Bool) scope);
 
 		//Out of range and merely unimplemented are different refusals, and both have to be refusals: a
 		// rotation that fell through would hand back a silently unrotated image.
 
-		c::Test_assert(t, "rotationOutOfRange", !scope.copyImage(
+		Test_assert(t, "rotationOutOfRange", !scope.copyImage(
 			src.handle(), dst.handle(), { .outputRotation = 4 }, nullptr
 		));
 
 		//A rotation with no heap bound yet is refused rather than binding one silently
 
-		c::Test_assert(t, "rotationNeedsHeap", !scope.copyImage(
+		Test_assert(t, "rotationNeedsHeap", !scope.copyImage(
 			src.handle(), dst.handle(), { .outputRotation = 2 }, nullptr
 		));
 
-		c::Test_assert(t, "bindPushHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
+		Test_assert(t, "bindPushHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
 
 		//A rotation reads src through a sampled descriptor and writes dst through a storage one, which a
 		// texture only has if it was created asking for it.
@@ -668,17 +662,17 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		//dst carries ShaderWrite alone and src ShaderRead alone, so each is exactly the wrong way round for
 		// one of the two checks.
 
-		c::Test_assert(t, "rotationSrcNeedsShaderRead", !scope.copyImage(
+		Test_assert(t, "rotationSrcNeedsShaderRead", !scope.copyImage(
 			dst.handle(), readWrite.handle(), { .outputRotation = 2 }, nullptr
 		));
 
-		c::Test_assert(t, "rotationDstNeedsShaderWrite", !scope.copyImage(
+		Test_assert(t, "rotationDstNeedsShaderWrite", !scope.copyImage(
 			readWrite.handle(), src.handle(), { .outputRotation = 2 }, nullptr
 		));
 
-		c::Test_assert(t, "copyUnrotated", scope.copyImage(src.handle(), dst.handle(), { 0 }, e_rr));
+		Test_assert(t, "copyUnrotated", scope.copyImage(src.handle(), dst.handle(), { 0 }, e_rr));
 
-		c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+		Test_assert(t, "scopeEnd", scope.end(e_rr));
 	}
 
 	{
@@ -688,17 +682,17 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		// in ONE state, so src being a copy destination here and a copy source there is the transition
 		// conflict the recorder refuses.
 
-		CommandScope unrotated = commandList.scope({}, 2, {}, e_rr);
-		c::Test_assert(t, "unrotatedScope", (c::Bool) unrotated);
+		oxc::gfx::CommandScope unrotated = commandList.scope({}, 2, {}, e_rr);
+		Test_assert(t, "unrotatedScope", (Bool) unrotated);
 
-		c::Test_assert(t, "copyUnrotatedNoShaderFlags", unrotated.copyImage(
+		Test_assert(t, "copyUnrotatedNoShaderFlags", unrotated.copyImage(
 			dst.handle(), src.handle(), { 0 }, e_rr
 		));
 
-		c::Test_assert(t, "unrotatedScopeEnd", unrotated.end(e_rr));
+		Test_assert(t, "unrotatedScopeEnd", unrotated.end(e_rr));
 	}
 
-	c::Test_assert(t, "end", commandList.end(e_rr));
+	Test_assert(t, "end", commandList.end(e_rr));
 
 	//And a rotation that actually runs.
 	//An image copy cannot express one on either API, so the recorder puts
@@ -707,30 +701,30 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	//180 degrees is the case needing no reasoning about which axis swapped: every texel lands diagonally
 	// opposite, so dst(x, y) has to be src(7 - x, 7 - y).
 
-	DeviceTexture pattern;
-	CommandList emptyList;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::CommandList emptyList;
 
-	c::U32 texels[64];
+	U32 texels[64];
 
-	for(c::U32 y = 0; y < 8; ++y)
-		for(c::U32 x = 0; x < 8; ++x)
+	for(U32 y = 0; y < 8; ++y)
+		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;        //R = x, G = y, so a flip shows up per axis
 
-	c::Buffer texelRef = c::Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
 	if (
-		!c::Test_assert(t, "patternCreate", dev.createTexture(
-			c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
+		!Test_assert(t, "patternCreate", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
 			"Push class pattern", &texelRef, pattern, nullptr, e_rr
 		)) ||
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
-	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmptyList", emptyList.end(e_rr));
+	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
+	Test_assert(t, "endEmptyList", emptyList.end(e_rr));
 
-	c::Test_assert(t, "beginRotate", commandList.begin(true, e_rr));
+	Test_assert(t, "beginRotate", commandList.begin(true, e_rr));
 
 	{
 		//No transitions declared here: copyImage records its own for both images, and naming them again is a
@@ -738,33 +732,33 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		//It picks shader read/write rather than transfer ones precisely
 		// because a rotation is replayed as a dispatch.
 
-		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		c::Test_assert(t, "rotateScope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "rotateScope", (Bool) scope);
 
-		c::Test_assert(t, "rotateBindHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
+		Test_assert(t, "rotateBindHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
 
-		c::Test_assert(t, "copyRotated180", scope.copyImage(
+		Test_assert(t, "copyRotated180", scope.copyImage(
 			pattern.handle(), dst.handle(), { .outputRotation = 2 }, e_rr
 		));
 
-		c::Test_assert(t, "rotateScopeEnd", scope.end(e_rr));
+		Test_assert(t, "rotateScopeEnd", scope.end(e_rr));
 	}
 
-	c::Test_assert(t, "endRotate", commandList.end(e_rr));
+	Test_assert(t, "endRotate", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList)) {
+	if (submitAndWait(t, dev, commandList)) {
 
-		c::TestShaderPixels pixels{};
+		TestShaderPixels pixels{};
 
-		if (gfxtest::pullPixels(t, dev, emptyList, dst.handle(), pixels)) {
+		if (pullPixels(t, dev, emptyList, dst.handle(), pixels)) {
 
-			c::U32 matching = 0;
+			U32 matching = 0;
 
-			for(c::U32 y = 0; y < 8; ++y)
-				for(c::U32 x = 0; x < 8; ++x)
+			for(U32 y = 0; y < 8; ++y)
+				for(U32 x = 0; x < 8; ++x)
 					matching += pixels.pixels[y * 8 + x] == texels[(7 - y) * 8 + (7 - x)];
 
-			c::Test_assert(t, "rotated180Pixels", matching == 64);
+			Test_assert(t, "rotated180Pixels", matching == 64);
 		}
 	}
 }

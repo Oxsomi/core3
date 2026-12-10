@@ -35,7 +35,6 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_internal.h"
 }}
 
-using namespace oxc;
 using namespace oxc::c;
 
 namespace {
@@ -72,17 +71,17 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	Test_setModule(t, "GraphicsDevice/stagingShrink");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 	const Allocator *deviceAlloc = dev.alloc();
 
-	oxc::c::Buffer data = Buffer_createNull();
+	Buffer data = Buffer_createNull();
 	ListCommandListRef lists{};
 	const ListSwapchainRef swapchains{};
 
 	oxc::RefPtr<DeviceBuffer> oldRef;
-	gfx::DeviceBuffer buffer, after;
-	gfx::CommandList list;
+	oxc::gfx::DeviceBuffer buffer, after;
+	oxc::gfx::CommandList list;
 	CommandListRef *listRaw = nullptr;
 
 	//The floor and the wait are the test's, not the next test's, and a frame left in flight must be done before the
@@ -90,9 +89,9 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	struct ShrinkCleanup {
 		GraphicsDevice *device;
-		gfx::Device *dev;
+		oxc::gfx::Device *dev;
 		const Allocator *alloc;
-		oxc::c::Buffer *data;
+		Buffer *data;
 		~ShrinkCleanup() {
 			device->stagingFloor = 0;
 			(void) dev->wait(nullptr);
@@ -273,7 +272,7 @@ extern "C" void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/submitEmpty");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	GraphicsDevice *device = deviceOf(deviceRef);
 
 	//Nothing pending: the empty lists are refused, InvalidOperation, and the submit id does not move
@@ -293,7 +292,7 @@ extern "C" void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	//A pending upload: the same empty lists are accepted and move the data to the device
 
-	gfx::DeviceBuffer buffer;
+	oxc::gfx::DeviceBuffer buffer;
 	const EGraphicsResourceFlag flags =
 		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked);
 

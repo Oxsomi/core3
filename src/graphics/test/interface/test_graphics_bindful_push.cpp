@@ -32,6 +32,9 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
+using namespace oxc::gfx;
+using namespace oxc::c;
+
 //SHFile is a plain C struct with no wrapper, so it gets a local guard rather than a manual free on
 //every exit path.
 
@@ -40,8 +43,8 @@ namespace {
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included.
 
-	using OwnedSHFile = oxc::gfx::OwnedList<oxc::c::SHFile>;
-	using OwnedLayoutInfo = oxc::gfx::OwnedList<oxc::c::DescriptorLayoutInfo>;
+	using OwnedSHFile = OwnedList<SHFile>;
+	using OwnedLayoutInfo = OwnedList<DescriptorLayoutInfo>;
 }
 
 //Root descriptors rather than table entries: both resources ride in the command stream, so this module
@@ -50,13 +53,10 @@ namespace {
 //Two dispatches against two different constant buffers with nothing rebound between them prove the backends
 //re-emit at the work op rather than once at the write.
 
-extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "Bindful/pushDescriptors");
 
@@ -71,9 +71,9 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 		return;
 	}
 
-	const c::U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
+	const U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
 	//Naming both registers is what splits them out of the ordinary bindings.
@@ -83,7 +83,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		shader.list, entryId, layoutInfo.list, nullptr, nullptr, { "params", "output" }, &pushInfo.list,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
@@ -94,7 +94,7 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	if(!Test_assert(t, "detectedPushDescriptors", pushInfo.list.bindings.length == 2))
 		return;
 
-	DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Push descriptor layout", pushLayout, e_rr
@@ -103,67 +103,67 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 
 	//A CBV's length has to be 256-byte aligned and match what reflection reported, exactly like module 47.
 
-	c::U32 firstData[64] = { 0 };
+	U32 firstData[64] = { 0 };
 	firstData[0] = 3; firstData[1] = 7; firstData[2] = 0; firstData[3] = 0;
 
-	c::U32 secondData[64] = { 0 };
+	U32 secondData[64] = { 0 };
 	secondData[0] = 5; secondData[1] = 1; secondData[2] = 0xFFu; secondData[3] = 64;
 
-	c::Buffer firstRef = c::Buffer_createRefConst(firstData, sizeof(firstData));
-	c::Buffer secondRef = c::Buffer_createRefConst(secondData, sizeof(secondData));
+	Buffer firstRef = Buffer_createRefConst(firstData, sizeof(firstData));
+	Buffer secondRef = Buffer_createRefConst(secondData, sizeof(secondData));
 
-	DeviceBuffer first, second, output;
+	oxc::gfx::DeviceBuffer first, second, output;
 
 	if(!Test_assert(t, "firstCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_Uniform, c::EGraphicsResourceFlag_None, "Push descriptor params A", &firstRef, first, nullptr,
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push descriptor params A", &firstRef, first, nullptr,
 		e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "secondCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_Uniform, c::EGraphicsResourceFlag_None, "Push descriptor params B", &secondRef, second, nullptr,
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push descriptor params B", &secondRef, second, nullptr,
 		e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag)(c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Push descriptor output", 128 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Push descriptor output", 128 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
 
-	PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push descriptor pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Push descriptor pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
-	const c::Descriptor firstDesc = c::Descriptor_buffer(first.handle(), 0, 0, nullptr, 0);
-	const c::Descriptor secondDesc = c::Descriptor_buffer(second.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
+	const Descriptor firstDesc = Descriptor_buffer(first.handle(), 0, 0, nullptr, 0);
+	const Descriptor secondDesc = Descriptor_buffer(second.handle(), 0, 0, nullptr, 0);
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -176,8 +176,8 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	// work op hides the whole scope).
 
 	{
-		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scopeNeg", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scopeNeg", (Bool) scope);
 		Test_assert(t, "bindPipelineNeg", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "dispatchWithoutDescriptors", !scope.dispatch1D(1, nullptr));
 		Test_assert(t, "setPartial", scope.setPushDescriptors({ firstDesc }, e_rr));
@@ -189,8 +189,8 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 	// lands if the backend re-emits at the work op.
 
 	{
-		CommandScope scope = commandList.scope({}, 2, {}, e_rr);
-		Test_assert(t, "scope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "setFirst", scope.setPushDescriptors({ firstDesc, outputDesc }, e_rr));
 		Test_assert(t, "dispatchFirst", scope.dispatch1D(1, e_rr));
@@ -206,11 +206,11 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 
 			//Disjoint halves, so BOTH pushes have to have landed rather than only the last one.
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool firstMatch = true, secondMatch = true;
+			Bool firstMatch = true, secondMatch = true;
 
-			for(c::U32 i = 0; i < 64; ++i) {
+			for(U32 i = 0; i < 64; ++i) {
 				firstMatch &= values[i] == ((i * firstData[0] + firstData[1]) ^ firstData[2]);
 				secondMatch &= values[i + 64] == ((i * secondData[0] + secondData[1]) ^ secondData[2]);
 			}
@@ -224,15 +224,12 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 // frame's pools. Each push writes a different range, so retaining only the latest descriptor values
 // cannot accidentally produce the expected output.
 
-extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc;
-	using namespace oxc::gfx;
+extern "C" void Test_graphicsBindfulPushRollover(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "Bindful/pushRollover");
 
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 	Device dev = Device::share(deviceRef);
 	OwnedSHFile shader(alloc);
 
@@ -241,36 +238,36 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 		return;
 	}
 
-	const c::U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
+	const U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
 	OwnedLayoutInfo layoutInfo(alloc), pushInfo(alloc);
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		shader.list, entryId, layoutInfo.list, nullptr, nullptr, { "params", "output" }, &pushInfo.list,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
-	DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Push rollover descriptor layout", pushLayout, e_rr
 	)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
-	PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Push rollover pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Push rollover pipeline", pipeline, {}, &pipelineLayout, e_rr
@@ -280,37 +277,37 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 	//Vulkan's emulation pool holds 64 sets. Each CBV is an aligned slice of the same buffer, and each
 	// dispatch reads different constants; sharing the resource cannot justify sharing its descriptor set.
 
-	constexpr c::U32 dispatchCount = 65;
-	c::U32 params[dispatchCount][64]{};
+	constexpr U32 dispatchCount = 65;
+	U32 params[dispatchCount][64]{};
 
-	for(c::U32 i = 0; i < dispatchCount; ++i) {
+	for(U32 i = 0; i < dispatchCount; ++i) {
 		params[i][0] = i + 1;
 		params[i][1] = i * 3 + 5;
 		params[i][2] = i ^ 0x55u;
 		params[i][3] = i * 64;
 	}
 
-	c::Buffer paramRef = c::Buffer_createRefConst(params, sizeof(params));
-	DeviceBuffer constants, output;
+	Buffer paramRef = Buffer_createRefConst(params, sizeof(params));
+	oxc::gfx::DeviceBuffer constants, output;
 
 	if(!Test_assert(t, "constantsCreate", dev.createBufferData(
-		c::EDeviceBufferUsage_Uniform, c::EGraphicsResourceFlag_None,
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None,
 		"Push rollover constants", &paramRef, constants, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag)(c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Push rollover output", dispatchCount * 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Push rollover output", dispatchCount * 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
 	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(64 * c::KIBI, 256, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(64 * KIBI, 256, 16, commandList, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
@@ -321,19 +318,19 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 	)
 		return;
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
 	{
-		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 
 		if (
-			!Test_assert(t, "scope", (c::Bool) scope) ||
+			!Test_assert(t, "scope", (Bool) scope) ||
 			!Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr))
 		)
 			return;
 
-		for(c::U32 i = 0; i < dispatchCount; ++i) {
-			const c::Descriptor paramDesc = c::Descriptor_buffer(constants.handle(), i * 256, (i + 1) * 256, nullptr, 0);
+		for(U32 i = 0; i < dispatchCount; ++i) {
+			const Descriptor paramDesc = Descriptor_buffer(constants.handle(), i * 256, (i + 1) * 256, nullptr, 0);
 
 			if(
 				!Test_assert(t, "setPush", scope.setPushDescriptors({ paramDesc, outputDesc }, e_rr)) ||
@@ -349,18 +346,18 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 	if(!Test_assert(t, "end", commandList.end(e_rr)))
 		return;
 
-	for(c::U32 frame = 0; frame < dev.framesInFlight() * 2u + 1; ++frame)
+	for(U32 frame = 0; frame < dev.framesInFlight() * 2u + 1; ++frame)
 		if(!Test_assert(t, "submitRollover", dev.submit({ &commandList }, {}, -1, 0, e_rr)))
 			return;
 
 	if(!Test_assert(t, "wait", dev.wait(e_rr)) || !TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle()))
 		return;
 
-	const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
-	c::Bool match = true;
+	const U32 *values = (const U32*) output.data()->cpuData.ptr;
+	Bool match = true;
 
-	for(c::U32 i = 0; i < dispatchCount; ++i)
-		for(c::U32 j = 0; j < 64; ++j)
+	for(U32 i = 0; i < dispatchCount; ++i)
+		for(U32 j = 0; j < 64; ++j)
 			match &= values[i * 64 + j] == ((j * params[i][0] + params[i][1]) ^ params[i][2]);
 
 	Test_assert(t, "pushRolloverResults", match);
@@ -370,13 +367,10 @@ extern "C" void Test_graphicsBindfulPushRollover(oxc::c::Test *t, oxc::c::Graphi
 //D3D12 gives it a single entry descriptor table filled from the bound heap's push ring and Vulkan pushes an
 // image descriptor; the buffer beside it stays a root descriptor on both, so one dispatch covers both forms.
 
-extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
-	using namespace oxc::gfx;
-
-	c::Error *e_rr = &t->err;
-	const c::Allocator *alloc = c::Platform_instance->alloc;
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
 	Test_setModule(t, "Bindful/pushTexture");
 
@@ -389,9 +383,9 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 		return;
 	}
 
-	const c::U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
+	const U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
 	OwnedLayoutInfo layoutInfo(alloc);
@@ -399,7 +393,7 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		shader.list, entryId, layoutInfo.list, nullptr, nullptr, { "_input", "output" }, &pushInfo.list,
-		c::EDescriptorLayoutFlags_None, (c::EDetectDescriptorLayoutFlags) 0, e_rr
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	)))
 		return;
 
@@ -408,7 +402,7 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	if(!Test_assert(t, "detectedPushDescriptors", pushInfo.list.bindings.length == 2))
 		return;
 
-	DescriptorLayout pushLayout;
+	oxc::gfx::DescriptorLayout pushLayout;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Texture push layout", pushLayout, e_rr
@@ -418,53 +412,53 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	//R = x and G = y, so a texel that came from the wrong place shows up as the wrong coordinate rather
 	// than merely as a mismatch.
 
-	c::U32 texels[64];
+	U32 texels[64];
 
-	for(c::U32 y = 0; y < 8; ++y)
-		for(c::U32 x = 0; x < 8; ++x)
+	for(U32 y = 0; y < 8; ++y)
+		for(U32 x = 0; x < 8; ++x)
 			texels[y * 8 + x] = 0xFF000000u | (y << 8) | x;
 
-	c::Buffer texelRef = c::Buffer_createRefConst(texels, sizeof(texels));
+	Buffer texelRef = Buffer_createRefConst(texels, sizeof(texels));
 
-	DeviceTexture pattern;
-	DeviceBuffer output;
+	oxc::gfx::DeviceTexture pattern;
+	oxc::gfx::DeviceBuffer output;
 
 	if(!Test_assert(t, "patternCreate", dev.createTexture(
-		c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
+		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 8, 8, 1,
 		"Texture push pattern", &texelRef, pattern, nullptr, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "outputCreate", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag)(c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Texture push output", 64 * sizeof(c::U32), output, nullptr, e_rr
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Texture push output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
 
-	PipelineLayout pipelineLayout;
+	oxc::gfx::PipelineLayout pipelineLayout;
 
 	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Texture push pipeline layout", pipelineLayout, e_rr
 	)))
 		return;
 
-	Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		shader.list, "main", "Texture push pipeline", pipeline, {}, &pipelineLayout, e_rr
 	)))
 		return;
 
-	CommandList commandList, emptyList;
-	DescriptorHeap pushHeap;
+	oxc::gfx::CommandList commandList, emptyList;
+	oxc::gfx::DescriptorHeap pushHeap;
 
 	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
@@ -472,7 +466,7 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	// layout is push only (no runtime bindless set), so nothing else would ever bind one, and a heap bound
 	// behind the caller's back would hide a SetDescriptorHeaps.
 
-	c::DescriptorHeapInfo pushHeapInfo = { .maxDescriptorTables = 1, .maxPushDescriptors = 4 };
+	DescriptorHeapInfo pushHeapInfo = { .maxDescriptorTables = 1, .maxPushDescriptors = 4 };
 
 	if(!Test_assert(t, "pushHeapCreate", dev.createDescriptorHeap(pushHeapInfo, "Texture push heap", pushHeap, e_rr)))
 		return;
@@ -480,8 +474,8 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::Descriptor inputDesc = c::Descriptor_texture(pattern.handle(), 0, 1, 0, 0, 0, 0);
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
+	const Descriptor inputDesc = Descriptor_texture(pattern.handle(), 0, 1, 0, 0, 0, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -493,16 +487,16 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 		// chose; its own scope because a refused work op hides the whole scope.
 
 		{
-			CommandScope neg = commandList.scope({}, 1, {}, e_rr);
-			Test_assert(t, "scopeNeg", (c::Bool) neg);
+			oxc::gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "scopeNeg", (Bool) neg);
 			Test_assert(t, "bindPipelineNeg", neg.setComputePipeline(pipeline, e_rr));
 			Test_assert(t, "setPushNeg", neg.setPushDescriptors({ inputDesc, outputDesc }, e_rr));
 			Test_assert(t, "dispatchNeedsHeap", !neg.dispatch2D(1, 1, nullptr));
 			Test_assert(t, "scopeNegEnd", neg.end(e_rr));
 		}
 
-		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		Test_assert(t, "scope", (c::Bool) scope);
+		oxc::gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+		Test_assert(t, "scope", (Bool) scope);
 		Test_assert(t, "bindPushHeap", scope.bindDescriptorHeap(pushHeap, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "setPush", scope.setPushDescriptors({ inputDesc, outputDesc }, e_rr));
@@ -515,11 +509,11 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 	if (TestShaders_submitAndWait(t, deviceRef, commandList.handle()))
 		if (TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle())) {
 
-			const c::U32 *values = (const c::U32*) output.data()->cpuData.ptr;
+			const U32 *values = (const U32*) output.data()->cpuData.ptr;
 
-			c::Bool match = true;
+			Bool match = true;
 
-			for(c::U32 i = 0; i < 64; ++i)
+			for(U32 i = 0; i < 64; ++i)
 				match &= values[i] == texels[i];
 
 			Test_assert(t, "pushTextureResults", match);

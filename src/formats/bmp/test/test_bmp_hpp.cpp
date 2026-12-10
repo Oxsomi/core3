@@ -47,15 +47,17 @@
 
 #include "formats/bmp.hpp"
 
+using namespace oxc::c;
+
 //NEVER defined, and they do not need to be.
 //An unevaluated operand does not odr-use what it names, so the linker is never asked for any of these,
 // which is the whole point:
 // a file::Types can only be built by the platforms layer this suite does not link.
 
-const oxc::c::Buffer &bmpTypeCheckPixels();
+const Buffer &bmpTypeCheckPixels();
 const oxc::file::Types &bmpTypeCheckTypes();
-const oxc::c::Allocator *bmpTypeCheckAlloc();
-oxc::c::Error *bmpTypeCheckError();
+const Allocator *bmpTypeCheckAlloc();
+Error *bmpTypeCheckError();
 
 //Never invoked.
 //See the file comment: this is a compile time check, not a test module.
@@ -70,8 +72,8 @@ extern "C" void Test_bmpHppTypeCheck() {
 	static_assert(
 		sizeof(bmp::write(
 			"out.bmp", bmpTypeCheckPixels(), 64, 64, bmpTypeCheckTypes(), bmpTypeCheckAlloc()
-		)) == sizeof(c::Bool),
-		"bmp::write must stay callable on its defaults alone and must return c::Bool"
+		)) == sizeof(Bool),
+		"bmp::write must stay callable on its defaults alone and must return Bool"
 	);
 
 	//And the long form, every argument spelled out.
@@ -80,7 +82,7 @@ extern "C" void Test_bmpHppTypeCheck() {
 		sizeof(bmp::write(
 			"out.bmp", bmpTypeCheckPixels(), 64, 64, bmpTypeCheckTypes(), bmpTypeCheckAlloc(),
 			true, true, bmpTypeCheckError()
-		)) == sizeof(c::Bool),
-		"bmp::write must stay callable with every argument spelled out and must return c::Bool"
+		)) == sizeof(Bool),
+		"bmp::write must stay callable with every argument spelled out and must return Bool"
 	);
 }

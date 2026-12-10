@@ -30,26 +30,26 @@
 
 #include "types/math/vec4i.hpp"
 
+using namespace oxc::c;
+
 //Never invoked. See the file comment: this is a compile time check, not a test module.
 
-extern "C" void Test_hppVec4iTypeCheck(const void *raw, oxc::c::I32x4 *sink) {
-
-	using namespace oxc;
+extern "C" void Test_hppVec4iTypeCheck(const void *raw, I32x4 *sink) {
 
 	//Every constructor, including the implicit one from the C I32x4 that the class wraps.
 	//The two argument form leans on the z and w defaults.
 
-	const I32x4 defaulted;
-	const I32x4 fromC(*sink);
-	const I32x4 broadcast(7);
-	const I32x4 xyzw(1, 2, 3, 4);
-	const I32x4 xyOnly(1, 2);
+	const oxc::I32x4 defaulted;
+	const oxc::I32x4 fromC(*sink);
+	const oxc::I32x4 broadcast(7);
+	const oxc::I32x4 xyzw(1, 2, 3, 4);
+	const oxc::I32x4 xyOnly(1, 2);
 
 	//Statics.
 
-	I32x4 acc = I32x4::zero();
-	acc = I32x4::one();
-	acc = I32x4::load(raw);
+	oxc::I32x4 acc = oxc::I32x4::zero();
+	acc = oxc::I32x4::one();
+	acc = oxc::I32x4::load(raw);
 
 	//Compound assignment.
 	//This is also what keeps every constructed value above read rather than merely set.
@@ -90,7 +90,7 @@ extern "C" void Test_hppVec4iTypeCheck(const void *raw, oxc::c::I32x4 *sink) {
 	acc = acc.sign();
 	acc = acc.min(xyzw);
 	acc = acc.max(xyzw);
-	acc = acc.clamp(I32x4::zero(), I32x4::one());
+	acc = acc.clamp(oxc::I32x4::zero(), oxc::I32x4::one());
 	acc = acc.trunc2();
 	acc = acc.trunc3();
 	acc = acc.xxxx();
@@ -100,7 +100,7 @@ extern "C" void Test_hppVec4iTypeCheck(const void *raw, oxc::c::I32x4 *sink) {
 	//The results are folded back in rather than dropped, so nothing here reads as unused.
 
 	const bool compared = (acc == xyzw) || (acc != xyzw) || acc.all() || acc.any();
-	acc.set(0, (c::I32) compared);
+	acc.set(0, (I32) compared);
 
 	//Interop: the const handle() feeds the mutable one, which names both overloads.
 

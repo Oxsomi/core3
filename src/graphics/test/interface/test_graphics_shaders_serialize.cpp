@@ -49,67 +49,68 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
+using namespace oxc::c;
+using namespace oxc::gfxtest;
 
 //The two files every test here loads, by slot in one shared file list.
 
-static const c::C8 *namedShaderPaths[2] = {
+static const C8 *namedShaderPaths[2] = {
 	"//OxC3_gtest/test_shaders/test_named_vs.oiSH",
 	"//OxC3_gtest/test_shaders/test_named_ps.oiSH"
 };
 
 //The name each oiSH is stored under, which is what a stored pipeline resolves its stages by.
 
-static const c::CharString namedShaderNames[2] = {
-	c::CharString_createRefCStrConst("test_named_vs.oiSH"), c::CharString_createRefCStrConst("test_named_ps.oiSH")
+static const CharString namedShaderNames[2] = {
+	CharString_createRefCStrConst("test_named_vs.oiSH"), CharString_createRefCStrConst("test_named_ps.oiSH")
 };
 
 //An SHFile has no handle of its own, so the pair gets one guard that frees on every exit path.
 
 struct NamedFiles {
 
-	c::SHFile files[2] = {};
-	c::ListSHFile list = {};
-	c::ListCharString names = {};
-	const c::Allocator *alloc;
+	SHFile files[2] = {};
+	ListSHFile list = {};
+	ListCharString names = {};
+	const Allocator *alloc;
 
-	explicit NamedFiles(const c::Allocator *a) : alloc(a) {}
+	explicit NamedFiles(const Allocator *a) : alloc(a) {}
 
 	~NamedFiles() {
-		for(c::U64 i = 0; i < 2; ++i)
-			c::SHFile_free(&files[i], alloc);
+		for(U64 i = 0; i < 2; ++i)
+			SHFile_free(&files[i], alloc);
 	}
 
 	//False means the build had no shader compiler, which every module treats as a skip.
 
-	[[nodiscard]] c::Bool load(c::Test *t) {
+	[[nodiscard]] Bool load(Test *t) {
 
-		c::Bool loadedAll = true;
+		Bool loadedAll = true;
 
-		for(c::U64 i = 0; i < 2; ++i)
-			loadedAll &= gfxtest::loadFile(t, namedShaderPaths[i], files[i]);
+		for(U64 i = 0; i < 2; ++i)
+			loadedAll &= loadFile(t, namedShaderPaths[i], files[i]);
 
 		if(!loadedAll)
 			return false;
 
-		c::ListSHFile_createRefConst(files, 2, &list, NULL);
-		c::ListCharString_createRefConst(namedShaderNames, 2, &names, NULL);
+		ListSHFile_createRefConst(files, 2, &list, NULL);
+		ListCharString_createRefConst(namedShaderNames, 2, &names, NULL);
 		return true;
 	}
 };
 
 //An SPFile, a name list and an executable list are plain C structs with no handle of their own, so each
 //gets the same guard the files have.
-//Local rather than gfx::OwnedList: that takes its free through an OwnedListFree<T> specialization, and
+//Local rather than oxc::gfx::OwnedList: that takes its free through an OwnedListFree<T> specialization, and
 //teaching graphics.hpp about three types just for a test isn't worth the coupling.
 
 struct OwnedSPFile {
 
-	c::SPFile list = {};
-	const c::Allocator *alloc;
+	SPFile list = {};
+	const Allocator *alloc;
 
-	explicit OwnedSPFile(const c::Allocator *a) : alloc(a) {}
-	~OwnedSPFile() { c::SPFile_free(&list, alloc); }
+	explicit OwnedSPFile(const Allocator *a) : alloc(a) {}
+	~OwnedSPFile() { SPFile_free(&list, alloc); }
 
 	OwnedSPFile(const OwnedSPFile&) = delete;
 	OwnedSPFile &operator=(const OwnedSPFile&) = delete;
@@ -117,14 +118,14 @@ struct OwnedSPFile {
 
 struct OwnedRuntimeNames {
 
-	c::ListCharString list = {};
-	const c::Allocator *alloc;
+	ListCharString list = {};
+	const Allocator *alloc;
 
-	explicit OwnedRuntimeNames(const c::Allocator *a) : alloc(a) {}
+	explicit OwnedRuntimeNames(const Allocator *a) : alloc(a) {}
 
 	//The names are refs into the device's own layouts, so only the list itself is owned here.
 
-	~OwnedRuntimeNames() { c::ListCharString_free(&list, alloc); }
+	~OwnedRuntimeNames() { ListCharString_free(&list, alloc); }
 
 	OwnedRuntimeNames(const OwnedRuntimeNames&) = delete;
 	OwnedRuntimeNames &operator=(const OwnedRuntimeNames&) = delete;
@@ -132,11 +133,11 @@ struct OwnedRuntimeNames {
 
 struct OwnedExecutables {
 
-	c::ListPipelineExecutable list = {};
-	const c::Allocator *alloc;
+	ListPipelineExecutable list = {};
+	const Allocator *alloc;
 
-	explicit OwnedExecutables(const c::Allocator *a) : alloc(a) {}
-	~OwnedExecutables() { c::ListPipelineExecutable_freeUnderlying(&list, alloc); }
+	explicit OwnedExecutables(const Allocator *a) : alloc(a) {}
+	~OwnedExecutables() { ListPipelineExecutable_freeUnderlying(&list, alloc); }
 
 	OwnedExecutables(const OwnedExecutables&) = delete;
 	OwnedExecutables &operator=(const OwnedExecutables&) = delete;
@@ -148,49 +149,49 @@ struct OwnedExecutables {
 //The stage list is built from ids this already resolved, so the C entry point is what takes it: the wrapper's
 //graphics factory resolves its own entries by name and has no form that accepts them.
 
-static c::Bool TestShaders_namedPipeline(
-	c::Test *t, gfx::Device &dev, const NamedFiles &named, const c::PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
+static Bool TestShaders_namedPipeline(
+	Test *t, oxc::gfx::Device &dev, const NamedFiles &named, const PipelineGraphicsInfo *info, oxc::gfx::Pipeline &pipeline
 ) {
 
-	const c::U32 vertexId = gfxtest::entry(t, dev, named.files[0], "mainVS");
-	const c::U32 pixelId = gfxtest::entry(t, dev, named.files[1], "mainPS");
+	const U32 vertexId = entry(t, dev, named.files[0], "mainVS");
+	const U32 pixelId = entry(t, dev, named.files[1], "mainPS");
 
-	if(vertexId == c::U32_MAX || pixelId == c::U32_MAX)
+	if(vertexId == U32_MAX || pixelId == U32_MAX)
 		return false;
 
-	c::PipelineStage stages[2] = {
+	PipelineStage stages[2] = {
 		{ .binaryId = vertexId, .shFileId = 0 },
 		{ .binaryId = pixelId, .shFileId = 1 }
 	};
 
-	c::ListPipelineStage stageList {};
-	c::ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
+	ListPipelineStage stageList {};
+	ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
 
-	const c::CharString name = c::CharString_createRefCStrConst("Named entrypoint graphics pipeline");
-	c::PipelineRef *raw = NULL;
+	const CharString name = CharString_createRefCStrConst("Named entrypoint graphics pipeline");
+	PipelineRef *raw = NULL;
 
-	if(!Test_assert(t, "createNamedEntryPipeline", c::GraphicsDeviceRef_createPipelineGraphics(
-		(c::GraphicsDeviceRef*) dev.handle(), &named.list, &stageList, info, &name, c::EPipelineFlags_None,
+	if(!Test_assert(t, "createNamedEntryPipeline", GraphicsDeviceRef_createPipelineGraphics(
+		(GraphicsDeviceRef*) dev.handle(), &named.list, &stageList, info, &name, EPipelineFlags_None,
 		NULL, &raw, &t->err
 	)))
 		return false;
 
-	pipeline = gfx::Pipeline(::oxc::RefPtr<c::Pipeline>::share(raw));
-	c::RefPtr_dec(&raw);
+	pipeline = oxc::gfx::Pipeline(oxc::RefPtr<Pipeline>::share(raw));
+	RefPtr_dec(&raw);
 	return true;
 }
 
 //Whether this device can build the pipelines here at all; the reason is printed so a skip reads as one.
 
-static c::Bool TestShaders_canCreateGraphics(c::Test *t, gfx::Device &dev) {
+static Bool TestShaders_canCreateGraphics(Test *t, oxc::gfx::Device &dev) {
 
 	if (!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping graphics pipeline creation tests");
+		Test_print(t, "Device has no bindless descriptor table, skipping graphics pipeline creation tests");
 		return false;
 	}
 
-	if (!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-		c::Test_print(t, "Device lacks direct rendering, skipping graphics pipeline creation tests");
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+		Test_print(t, "Device lacks direct rendering, skipping graphics pipeline creation tests");
 		return false;
 	}
 
@@ -201,11 +202,11 @@ static c::Bool TestShaders_canCreateGraphics(c::Test *t, gfx::Device &dev) {
 
 //Only creation is exercised, since that is exactly where a wrong entrypoint name is rejected by validation.
 
-extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderNamedEntry(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Shaders/namedEntry");
+	Test_setModule(t, "Shaders/namedEntry");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!TestShaders_canCreateGraphics(t, dev))
 		return;
@@ -213,16 +214,16 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 	NamedFiles named(dev.alloc());
 
 	if (!named.load(t)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping named entrypoint test");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping named entrypoint test");
 		return;
 	}
 
-	const c::PipelineGraphicsInfo info = {
-		.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
+	const PipelineGraphicsInfo info = {
+		.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
 		.attachmentCountExt = 1
 	};
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
 }
 
@@ -230,103 +231,103 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 
 //A live pipeline dumps to an oiSP that's exact, lowers back to the state it was created with, and rebuilds.
 
-extern "C" void Test_graphicsShaderPipelineSerialize(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderPipelineSerialize(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Shaders/pipeline serialize (oiSP)");
+	Test_setModule(t, "Shaders/pipeline serialize (oiSP)");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	if(!TestShaders_canCreateGraphics(t, dev))
 		return;
 
-	const c::Allocator *alloc = dev.alloc();
+	const Allocator *alloc = dev.alloc();
 	NamedFiles named(alloc);
 
 	if (!named.load(t)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping pipeline serialize tests");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping pipeline serialize tests");
 		return;
 	}
 
 	//State with enough non default values that a lossy round trip would show
 
-	c::PipelineGraphicsInfo info = {
-		.rasterizer = { .cullMode = c::ECullMode_None },
+	PipelineGraphicsInfo info = {
+		.rasterizer = { .cullMode = ECullMode_None },
 		.blendState = {
 			.enable = true, .renderTargetMask = 1,
-			.writeMask = { c::EWriteMask_All },
+			.writeMask = { EWriteMask_All },
 			.attachments = { {
-				.srcBlend = c::EBlend_One, .dstBlend = c::EBlend_One,
-				.srcBlendAlpha = c::EBlend_One, .dstBlendAlpha = c::EBlend_One,
-				.blendOp = c::EBlendOp_Add, .blendOpAlpha = c::EBlendOp_Add
+				.srcBlend = EBlend_One, .dstBlend = EBlend_One,
+				.srcBlendAlpha = EBlend_One, .dstBlendAlpha = EBlend_One,
+				.blendOp = EBlendOp_Add, .blendOpAlpha = EBlendOp_Add
 			} }
 		},
-		.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
+		.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
 		.attachmentCountExt = 1
 	};
 
-	gfx::Pipeline pipeline;
+	oxc::gfx::Pipeline pipeline;
 
 	if(!TestShaders_namedPipeline(t, dev, named, &info, pipeline))
 		return;
 
 	OwnedSPFile sp(alloc);
 
-	if(!Test_assert(t, "createSP", c::SPFile_create(c::ESPSettingsFlags_None, alloc, &sp.list, &t->err)))
+	if(!Test_assert(t, "createSP", SPFile_create(ESPSettingsFlags_None, alloc, &sp.list, &t->err)))
 		return;
 
-	c::U32 pipelineId = c::U32_MAX;
+	U32 pipelineId = U32_MAX;
 
-	if(!Test_assert(t, "dump", c::Pipeline_toSPFile(
-		(c::PipelineRef*) pipeline.handle(), &named.list, &named.names, c::CharString_createRefCStrConst("named"),
+	if(!Test_assert(t, "dump", Pipeline_toSPFile(
+		(PipelineRef*) pipeline.handle(), &named.list, &named.names, CharString_createRefCStrConst("named"),
 		alloc, &sp.list, &pipelineId, &t->err
 	)))
 		return;
 
 	//Dumped state is exact (nothing assumed) and keeps the one declared target rather than growing to eight
 
-	Test_assert(t, "dumpExact", c::SPFile_isExact(&sp.list, pipelineId));
+	Test_assert(t, "dumpExact", SPFile_isExact(&sp.list, pipelineId));
 
-	const c::SPGraphicsState *state = c::SPFile_graphicsState(&sp.list, pipelineId);
+	const SPGraphicsState *state = SPFile_graphicsState(&sp.list, pipelineId);
 
 	if (Test_assert(t, "dumpHasGraphicsState", state != NULL)) {
 		Test_assert(t, "dumpTargetCount", state->renderTargetCount == 1);
-		Test_assert(t, "dumpTargetFormat", state->renderTargetFormats[0] == (c::U8) c::ETextureFormatId_RGBA8);
-		Test_assert(t, "dumpBlend", state->blend.enable && state->blend.attachments[0].srcBlend == c::EBlend_One);
+		Test_assert(t, "dumpTargetFormat", state->renderTargetFormats[0] == (U8) ETextureFormatId_RGBA8);
+		Test_assert(t, "dumpBlend", state->blend.enable && state->blend.attachments[0].srcBlend == EBlend_One);
 	}
 
 	//Lowering gives back what the pipeline was created with
 
-	c::PipelineGraphicsInfo back = {};
+	PipelineGraphicsInfo back = {};
 
-	if (Test_assert(t, "lower", c::SPFile_toGraphicsInfo(&sp.list, pipelineId, &back, &t->err))) {
+	if (Test_assert(t, "lower", SPFile_toGraphicsInfo(&sp.list, pipelineId, &back, &t->err))) {
 
 		Test_assert(
 			t, "lowerTargets",
-			back.attachmentCountExt == 1 && back.attachmentFormatsExt[0] == c::ETextureFormatId_RGBA8
+			back.attachmentCountExt == 1 && back.attachmentFormatsExt[0] == ETextureFormatId_RGBA8
 		);
 
-		Test_assert(t, "lowerRasterizer", back.rasterizer.cullMode == c::ECullMode_None);
+		Test_assert(t, "lowerRasterizer", back.rasterizer.cullMode == ECullMode_None);
 		Test_assert(t, "lowerBlend", back.blendState.enable && back.blendState.renderTargetMask == 1);
 
 		Test_assert(
 			t, "lowerAttachment",
-			back.blendState.attachments[0].dstBlendAlpha == c::EBlend_One &&
-			back.blendState.attachments[0].blendOp == c::EBlendOp_Add
+			back.blendState.attachments[0].dstBlendAlpha == EBlend_One &&
+			back.blendState.attachments[0].blendOp == EBlendOp_Add
 		);
 
-		Test_assert(t, "lowerWriteMask", back.blendState.writeMask[0] == c::EWriteMask_All);
+		Test_assert(t, "lowerWriteMask", back.blendState.writeMask[0] == EWriteMask_All);
 	}
 
 	//And a stored pipeline rebuilds against the same oiSH files, resolved by name
 
-	c::PipelineRef *raw = NULL;
+	PipelineRef *raw = NULL;
 
-	if (Test_assert(t, "rebuild", c::GraphicsDeviceRef_createPipelineFromSPFile(
-		(c::GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, &named.list, &named.names, NULL, alloc, &raw,
+	if (Test_assert(t, "rebuild", GraphicsDeviceRef_createPipelineFromSPFile(
+		(GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, &named.list, &named.names, NULL, alloc, &raw,
 		&t->err
 	))) {
 		Test_assert(t, "rebuilt", raw != NULL);
-		c::RefPtr_dec(&raw);
+		RefPtr_dec(&raw);
 	}
 }
 
@@ -342,59 +343,59 @@ extern "C" void Test_graphicsShaderPipelineSerialize(oxc::c::Test *t, oxc::c::Gr
 //decision (AMD's own driver and the open source Mesa drivers do, the closed source ones vary), so the text
 //only has to BE text wherever one returned some, and the executables only have to arrive.
 
-extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Shaders/live ISA");
+	Test_setModule(t, "Shaders/live ISA");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 
 	//The derived layout is completed from the device's own bindless set and globals, which a device without
 	//bindless has neither of.
 
 	if (!dev.hasBindlessTable()) {
-		c::Test_print(t, "Device has no bindless descriptor table, skipping live ISA tests");
+		Test_print(t, "Device has no bindless descriptor table, skipping live ISA tests");
 		return;
 	}
 
-	const c::Allocator *alloc = dev.alloc();
-	c::Error *e_rr = &t->err;
+	const Allocator *alloc = dev.alloc();
+	Error *e_rr = &t->err;
 
-	gfxtest::OwnedSHFile shader(alloc);
+	OwnedSHFile shader(alloc);
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", shader.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping live ISA test");
+	if (!loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", shader.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping live ISA test");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, shader.list, "main");
+	const U32 entryId = entry(t, dev, shader.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(&shader.list, 1, &fileList, NULL);
+	ListSHFile fileList {};
+	ListSHFile_createRefConst(&shader.list, 1, &fileList, NULL);
 
 	OwnedSPFile sp(alloc);
 
-	if(!Test_assert(t, "createSP", c::SPFile_create(c::ESPSettingsFlags_None, alloc, &sp.list, e_rr)))
+	if(!Test_assert(t, "createSP", SPFile_create(ESPSettingsFlags_None, alloc, &sp.list, e_rr)))
 		return;
 
 	//Derived the way the CLI derives it: the low half of a resolved id is the entry, and the registers the
 	//device names are the runtime's own, so derivation must not describe them.
 
-	const c::SPStageRef stages[1] = { { .fileId = 0, .entryId = (c::U16) entryId } };
-	c::U32 pipelineId = c::U32_MAX;
+	const SPStageRef stages[1] = { { .fileId = 0, .entryId = (U16) entryId } };
+	U32 pipelineId = U32_MAX;
 
 	{
 		OwnedRuntimeNames runtimeNames(alloc);
 
-		if(!Test_assert(t, "runtimeRegisterNames", c::GraphicsDeviceRef_runtimeRegisterNames(
-			(c::GraphicsDeviceRef*) dev.handle(), &runtimeNames.list, alloc, e_rr
+		if(!Test_assert(t, "runtimeRegisterNames", GraphicsDeviceRef_runtimeRegisterNames(
+			(GraphicsDeviceRef*) dev.handle(), &runtimeNames.list, alloc, e_rr
 		)))
 			return;
 
-		if(!Test_assert(t, "derive", c::SPFile_derivePipeline(
-			&sp.list, &fileList, NULL, c::CharString_createNull(), stages, 1, &runtimeNames.list, alloc,
+		if(!Test_assert(t, "derive", SPFile_derivePipeline(
+			&sp.list, &fileList, NULL, CharString_createNull(), stages, 1, &runtimeNames.list, alloc,
 			&pipelineId, e_rr
 		)))
 			return;
@@ -402,70 +403,70 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 
 	//Compute carries no state beyond its shader, so nothing about this pipeline is assumed.
 
-	Test_assert(t, "deriveExact", c::SPFile_isExact(&sp.list, pipelineId));
+	Test_assert(t, "deriveExact", SPFile_isExact(&sp.list, pipelineId));
 
 	//A push constant is the caller's own register, so the file describes a layout and instantiating it has to
 	//hand one back rather than leave the pipeline on the device's default.
 
-	c::PipelineLayoutRef *layoutRaw = NULL;
+	PipelineLayoutRef *layoutRaw = NULL;
 
-	if(!Test_assert(t, "createLayout", c::SPFile_createPipelineLayout(
-		(c::GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, alloc, &layoutRaw, e_rr
+	if(!Test_assert(t, "createLayout", SPFile_createPipelineLayout(
+		(GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, alloc, &layoutRaw, e_rr
 	)))
 		return;
 
-	gfx::PipelineLayout layout(oxc::RefPtr<c::PipelineLayout>::adopt(layoutRaw));
+	oxc::gfx::PipelineLayout layout(oxc::RefPtr<PipelineLayout>::adopt(layoutRaw));
 
 	if(!Test_assert(t, "layoutDescribed", layout.valid()))
 		return;
 
 	//What derivation left out has to be back, or the shader's own registers have no layout at all.
 
-	const c::PipelineLayout *layoutPtr = layout.data();
+	const PipelineLayout *layoutPtr = layout.data();
 
-	Test_assert(t, "layoutKeepsBindless", c::PipelineLayout_usesRuntimeBindless(layoutPtr));
-	Test_assert(t, "layoutKeepsGlobals", c::PipelineLayout_hasRuntimeGlobals(layoutPtr));
+	Test_assert(t, "layoutKeepsBindless", PipelineLayout_usesRuntimeBindless(layoutPtr));
+	Test_assert(t, "layoutKeepsGlobals", PipelineLayout_hasRuntimeGlobals(layoutPtr));
 	Test_assert(t, "layoutPushConstant", layoutPtr->info.pushConstants.count == 1);
 	Test_assert(t, "layoutPushConstantSize", layoutPtr->info.pushConstants.constantBufferSize == 16);
 
 	//CaptureISA is what makes the driver keep the introspection below, and creating the pipeline at all is
 	//what a layout missing the runtime's descriptors fails.
 
-	const c::CharString name = c::CharString_createRefCStrConst("Live ISA pipeline");
-	c::PipelineRef *pipelineRaw = NULL;
+	const CharString name = CharString_createRefCStrConst("Live ISA pipeline");
+	PipelineRef *pipelineRaw = NULL;
 
-	if(!Test_assert(t, "createPipeline", c::GraphicsDeviceRef_createPipelineCompute(
-		(c::GraphicsDeviceRef*) dev.handle(), &shader.list, &name, entryId, NULL,
-		c::EPipelineFlags_CaptureISA, layout.handle(), &pipelineRaw, e_rr
+	if(!Test_assert(t, "createPipeline", GraphicsDeviceRef_createPipelineCompute(
+		(GraphicsDeviceRef*) dev.handle(), &shader.list, &name, entryId, NULL,
+		EPipelineFlags_CaptureISA, layout.handle(), &pipelineRaw, e_rr
 	)))
 		return;
 
-	gfx::Pipeline pipeline(oxc::RefPtr<c::Pipeline>::adopt(pipelineRaw));
+	oxc::gfx::Pipeline pipeline(oxc::RefPtr<Pipeline>::adopt(pipelineRaw));
 
-	if (!(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_PipelineExecutableInfo)) {
-		c::Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");
+	if (!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_PipelineExecutableInfo)) {
+		Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");
 		return;
 	}
 
 	OwnedExecutables execs(alloc);
 
-	if(!Test_assert(t, "getExecutables", c::GraphicsDeviceRef_getPipelineExecutables(
-		(c::PipelineRef*) pipeline.handle(), alloc, &execs.list, e_rr
+	if(!Test_assert(t, "getExecutables", GraphicsDeviceRef_getPipelineExecutables(
+		(PipelineRef*) pipeline.handle(), alloc, &execs.list, e_rr
 	)))
 		return;
 
 	if(!Test_assert(t, "executableCount", execs.list.length != 0))
 		return;
 
-	c::U64 withDisassembly = 0;
+	U64 withDisassembly = 0;
 
-	for (c::U64 i = 0; i < execs.list.length; ++i) {
+	for (U64 i = 0; i < execs.list.length; ++i) {
 
-		const c::PipelineExecutable exec = execs.list.ptr[i];
+		const PipelineExecutable exec = execs.list.ptr[i];
 
-		Test_assert(t, "executableNamed", c::CharString_length(exec.name) != 0);
+		Test_assert(t, "executableNamed", CharString_length(exec.name) != 0);
 
-		const c::U64 len = c::CharString_length(exec.disassembly);
+		const U64 len = CharString_length(exec.disassembly);
 
 		if(!len)
 			continue;
@@ -474,17 +475,17 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 
 		//Text, rather than whatever a wrong length or a released buffer leaves behind.
 
-		c::Bool printable = true;
+		Bool printable = true;
 
-		for (c::U64 j = 0; j < len; ++j) {
-			const c::C8 c = exec.disassembly.ptr[j];
+		for (U64 j = 0; j < len; ++j) {
+			const C8 c = exec.disassembly.ptr[j];
 			printable &= (c >= 0x20 && c < 0x7F) || c == '\t' || c == '\r' || c == '\n';
 		}
 
 		Test_assert(t, "disassemblyIsText", printable);
 	}
 
-	c::Test_print(
+	Test_print(
 		t,
 		withDisassembly ?
 		"Driver returned ISA text" : "Driver returned statistics only, no ISA text, which is driver dependent"
