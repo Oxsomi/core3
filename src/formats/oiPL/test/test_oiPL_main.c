@@ -343,6 +343,20 @@ static void Test_PLValidate(Test *t) {
 	flags.registerType |= 0x80000000;
 	Test_assert(t, "unknownBitsRefused", !PLDescriptorBinding_validate(&flags, U64_MAX, U64_MAX, false, NULL));
 
+	//A SubpassInput visible to any stage other than the pixel is refused
+
+	PLDescriptorBinding subpass = pl.bindings.ptr[1];
+	subpass.registerType = EGfxRegisterType_SubpassInput;
+	subpass.visibility = 1u << EGfxPipelineStage_Compute;
+
+	Error subpassErr = Error_none();
+	Test_assert(t, "subpassStageRefused", !PLDescriptorBinding_validate(&subpass, U64_MAX, U64_MAX, false, &subpassErr) &&
+		subpassErr.genericError == EGenericError_InvalidState && subpassErr.paramId == 0 && subpassErr.errorSubId == 0
+	);
+
+	subpass.visibility = 1u << EGfxPipelineStage_Pixel;
+	Test_assert(t, "subpassPixelAccepted", PLDescriptorBinding_validate(&subpass, U64_MAX, U64_MAX, false, NULL));
+
 	flags.registerType = EGfxRegisterType_StructuredBuffer | EGfxRegisterType_IsArray;
 	Test_assert(t, "textureFlagOnBufferRefused", !PLDescriptorBinding_validate(&flags, U64_MAX, U64_MAX, false, NULL));
 
