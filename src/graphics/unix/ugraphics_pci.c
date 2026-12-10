@@ -28,40 +28,40 @@
 	#include <fcntl.h>
 	#include <unistd.h>
 
-//Reads the vendor id from sysfs config space; a card that dropped off the bus reads 0xFFFF (false if unreadable).
+	//Reads the vendor id from sysfs config space; a card that dropped off the bus reads 0xFFFF (false if unreadable).
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
+	Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
 
-	if(pciSlot == U64_MAX)
-		return false;
+		if(pciSlot == U64_MAX)
+			return false;
 
-	C8 slot[GRAPHICS_PCI_SLOT_CHARS];
-	GraphicsDeviceInfo_formatPciSlot(pciSlot, slot);
+		C8 slot[GRAPHICS_PCI_SLOT_CHARS];
+		GraphicsDeviceInfo_formatPciSlot(pciSlot, slot);
 
-	C8 path[sizeof("/sys/bus/pci/devices/") + GRAPHICS_PCI_SLOT_CHARS + sizeof("/config")];
+		C8 path[sizeof("/sys/bus/pci/devices/") + GRAPHICS_PCI_SLOT_CHARS + sizeof("/config")];
 
-	if(!CharString_formatFixed(path, sizeof(path), NULL, "/sys/bus/pci/devices/%s/config", slot))
-		return false;
+		if(!CharString_formatFixed(path, sizeof(path), NULL, "/sys/bus/pci/devices/%s/config", slot))
+			return false;
 
-	const int fd = open(path, O_RDONLY | O_CLOEXEC);
+		const int fd = open(path, O_RDONLY | O_CLOEXEC);
 
-	if(fd < 0)
-		return false;
+		if(fd < 0)
+			return false;
 
-	U8 vendor[2] = { 0 };
-	const ssize_t got = pread(fd, vendor, sizeof(vendor), 0);
-	close(fd);
+		U8 vendor[2] = { 0 };
+		const ssize_t got = pread(fd, vendor, sizeof(vendor), 0);
+		close(fd);
 
-	return got == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
-}
+		return got == (ssize_t) sizeof(vendor) && vendor[0] == 0xFF && vendor[1] == 0xFF;
+	}
 
 #else
 
-//Every other UNIX has no sysfs config read, so no adapter reads as off the bus.
+	//Every other UNIX has no sysfs config read, so no adapter reads as off the bus.
 
-Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
-	(void) pciSlot;
-	return false;
-}
+	Bool GraphicsDeviceInfo_isOffBus(U64 pciSlot) {
+		(void) pciSlot;
+		return false;
+	}
 
 #endif
