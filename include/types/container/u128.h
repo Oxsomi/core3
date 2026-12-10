@@ -43,7 +43,7 @@ static inline U8 U128_bitScanReverse(U128 a) {
 static inline U128 U128_createFromBase2(CharString text, EIntEncoding type, Error *e_rr) {
 
 	U64 limbs[2] = { 0 };
-	BigInt asBigInt = { { 0 } };
+	BigInt asBigInt = { 0 };
 
 	if (!BigInt_createRef(limbs, 2, &asBigInt, e_rr))
 		return U128_zero();
@@ -75,7 +75,7 @@ static inline U128 U128_createFromNyto(CharString text, Error *e_rr) {
 static inline U128 U128_createFromDec(CharString text, const Allocator *alloc, Error *e_rr) {
 
 	U64 limbs[2] = { 0 };
-	BigInt asBigInt = { { 0 } };
+	BigInt asBigInt = { 0 };
 
 	if (!BigInt_createRef(limbs, 2, &asBigInt, e_rr))
 		return U128_zero();
@@ -118,7 +118,7 @@ static inline Bool U128_isBase2(U128 a) {
 
 static inline Bool U128_base2(const BigIntStringify *stringify, EIntEncoding encoding, U128 a, Error *e_rr) {
 
-	BigInt b = { { 0 } };
+	BigInt b = { 0 };
 
 	if (!BigInt_createRefConst((const U64*) &a, 2, &b, e_rr))
 		return false;
@@ -146,7 +146,7 @@ static inline Bool U128_nyto(const BigIntStringify *stringify, U128 a, Error *e_
 
 static inline Bool U128_toString(const BigIntStringify *stringify, EIntEncoding enc, U128 a, Error *e_rr) {
 
-	BigInt b = { { 0 } };
+	BigInt b = { 0 };
 
 	if (!BigInt_createRefConst((const U64*) &a, 2, &b, e_rr))
 		return false;
