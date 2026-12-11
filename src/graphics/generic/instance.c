@@ -250,7 +250,7 @@ Bool GraphicsInstance_getPreferredDevice(
 				info.capabilities.dedicatedMemory < requiredCapabilities->dedicatedMemory ||
 				info.capabilities.maxBufferSize < requiredCapabilities->maxBufferSize ||
 				info.capabilities.maxAllocationSize < requiredCapabilities->maxAllocationSize ||
-				info.capabilities.maxBindlessBufferRange < requiredCapabilities->maxBindlessBufferRange
+				info.capabilities.maxBufferDescriptorRange < requiredCapabilities->maxBufferDescriptorRange
 			)
 				continue;
 		}

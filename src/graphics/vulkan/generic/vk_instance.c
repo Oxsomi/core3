@@ -2612,10 +2612,8 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		capabilities.maxBufferSize = maxBufferSize.maxBufferSize ? maxBufferSize.maxBufferSize : 256 * MIBI;
 		capabilities.maxAllocationSize = memorySizeAndDescriptorSets.maxMemoryAllocationSize;
 
-		//maxStorageBufferRange is the most bytes a storage buffer descriptor's range may name, which is exactly
-		// what a bindless buffer's whole-buffer descriptor spans; OxC3 does not enable 64 bit indexing.
-
-		capabilities.maxBindlessBufferRange = limits.maxStorageBufferRange;
+		capabilities.maxBufferDescriptorRange = limits.maxStorageBufferRange;
+		capabilities.minBufferViewOffsetAlignment = limits.minStorageBufferOffsetAlignment;
 
 		//Fully converted type
 

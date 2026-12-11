@@ -115,7 +115,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_EXT_device_address_binding_report (.reportAddressBinding), when the instance has a debug utils messenger, as Vk extension AddressBindingReport.
   - VK_EXT_subgroup_size_control (.subgroupSizeControl, with compute in requiredSubgroupSizeStages) as Vk extension SubgroupSizeControl, and minSubgroupSize to maxSubgroupSize (held to 4 to 128) as waveSizeMin and waveSizeMax; without it both are subgroupSize.
 - sampleRateShading of true.
-- maxMemoryAllocationSize and maxBufferSize of a minimum of 256MiB (ideally should use <=128MiB).
+- maxMemoryAllocationSize and maxBufferSize of a minimum of 256MiB (ideally should use <=128MiB), and maxBufferDescriptorRange of a minimum of 128MiB.
 - SubgroupOperations extension: subgroupSize of 4 - 128. subgroup operations of basic, vote, ballot are required. Available only in compute by default. arithmetic and shuffle are optional.
 - shaderStorageImageReadWithoutFormat and shaderStorageImageWriteWithoutFormat turned on.
 - shaderSampledImageArrayDynamicIndexing, shaderStorageBufferArrayDynamicIndexing, shaderUniformBufferArrayDynamicIndexing, shaderStorageBufferArrayDynamicIndexing, descriptorIndexing turned on.
