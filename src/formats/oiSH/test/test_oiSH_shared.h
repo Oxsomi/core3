@@ -109,6 +109,7 @@ void Test_SHFileRegisterArray(Test *t);
 void Test_SHFileRegisterHashDedup(Test *t);
 void Test_SHFileRegisterSubpassInput(Test *t);
 void Test_SHFileRegisterStoredInBinary(Test *t);
+void Test_SHFileRegisterRefusalTable(Test *t);  //Defined in the C++ TU test_oiSH_registers.cpp
 
 void Test_SHFileCombineNullGuards(Test *t);
 void Test_SHFileCombineFlagsMismatch(Test *t);
