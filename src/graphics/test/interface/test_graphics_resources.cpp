@@ -955,6 +955,28 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
+	//An I8 binary is refused without EGraphicsDataTypes_I8
+
+	{
+		using namespace oxc::c;
+
+		SHBinaryInfo i8Binary = *binary;
+		i8Binary.identifier.extensions2 = (ESHExtension2) (i8Binary.identifier.extensions2 | ESHExtension2_I8);
+
+		GraphicsDevice *devicePtr = GraphicsDeviceRef_ptr(deviceRef);
+		const EGraphicsDataTypes savedTypes = devicePtr->info.capabilities.flags.dataTypes;
+		devicePtr->info.capabilities.flags.dataTypes = (EGraphicsDataTypes) (savedTypes & ~EGraphicsDataTypes_I8);
+
+		Error refusal = Error_none();
+		(void) dev.checkShaderFeatures(i8Binary, *entry, &refusal);
+
+		devicePtr->info.capabilities.flags.dataTypes = savedTypes;
+
+		Test_assert(t, "checkFeaturesI8RefusedKind", refusal.genericError == EGenericError_InvalidState &&
+			!refusal.paramId && !refusal.errorSubId
+		);
+	}
+
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.
 
 	Test_assert(t, "checkFeaturesNullDevice", !c::GraphicsDeviceRef_checkShaderFeatures(nullptr, binary, entry, nullptr));

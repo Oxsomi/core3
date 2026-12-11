@@ -179,12 +179,14 @@ typedef enum ESHExtension {
 
 //The extensions past ESHExtension, which is full: 1 << ESHExtension_Count has to stay an int.
 //SPIR-V reflection detects IntegerDot4x8, so it can be dormant there; DXIL reflection detects none of these.
+//I8 is declared only (neither reflection marks it dormant) and has no DXIL form.
 
 typedef enum ESHExtension2 {
 	ESHExtension2_None						= 0,
 	ESHExtension2_ExperimentTier1			= 1 << 0,		//An experiment tier the driver claims; OxC3 gives it no meaning
 	ESHExtension2_ExperimentTier2			= 1 << 1,		//(graphics_api.md, EGraphicsFeatures2_ExperimentTier1)
-	ESHExtension2_IntegerDot4x8				= 1 << 2		//Packed 4 x 8 bit integer dot products (dot4add_i8packed); needs EGraphicsFeatures2_IntegerDot4x8
+	ESHExtension2_IntegerDot4x8				= 1 << 2,		//Packed 4 x 8 bit integer dot products (dot4add_i8packed); needs EGraphicsFeatures2_IntegerDot4x8
+	ESHExtension2_I8						= 1 << 3		//8 bit integer types (the SPIR-V Int8 capability), SPIR-V only; needs EGraphicsDataTypes_I8
 } ESHExtension2;
 
 //Maps to EGraphicsVendorId
@@ -650,3 +652,5 @@ When combining DXIL and SPIRV binaries and/or switching binary type, there are a
 1.2(.8): No major bump, no oiSH files exist in the wild yet. A uniform's data is stored at its type's width, as `uniformData`'s size above always said: `ETypeId_getBytes` had taken an element's size from its data type instead of its stride, one byte for every unsigned type, two for every signed one and eight for every float. Not backwards compatible for files with uniforms: their data was laid out at those sizes, which the reader either refuses as out of bounds or reads at the wrong offsets, so they are recompiled. Files without uniforms are unchanged.
 
 1.2(.9): No major bump, no oiSH files exist in the wild yet. Added ESHExtension2_IntegerDot4x8, which SPIR-V reflection detects; `SHHeader::extension2Count` is 3 from now on. Backwards compatible: a file with a count of 2 reads with it dormant, and a reader that doesn't know it refuses a binary that declares it.
+
+1.2(.10): No major bump, no oiSH files exist in the wild yet. Added ESHExtension2_I8 (the SPIR-V Int8 capability, declared by annotation and mapped back from the capability); `SHHeader::extension2Count` is 4 from now on. Backwards compatible: it is in neither native set, so no older file has it dormant, and a reader that doesn't know it refuses a binary that declares it.
