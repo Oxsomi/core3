@@ -1163,6 +1163,7 @@ On Vulkan a binding's register space **is** its descriptor set index: SPIR-V ref
   - If bindless is enabled only on arrays or on everything in the DescriptorLayout. Enabling bindless means that the descriptors themselves might not be valid and are dynamically changed. Doing this only on an array is recommended, since an array is generally the thing that contains bindless resources. Only enable bindless if it makes sense (e.g. raytracing, complicated render pipelines) to ensure full combability and performance on all target devices. 
   - If it's owned by a graphics device or not, useful for internal use only.
 - bindings: a list of descriptor bindings that specifies the count, register type, id, visibility and space of a specific resource binding. The definition of this depends on the API; in Vulkan there are other binding types than DirectX12, so the implementation will try to merge ranges together if possible. As such, try to put UAVs, SRVs and CBVs closely together and a similar recommendation for Vulkan register types (images, textures, subpass inputs, ssbo, ubo, RTAS). The implementation can determine it can't merge a range if for example visibility mismatches (Vulkan) or the two have mismatching bindless flags.
+  - A SubpassInput binding can only be visible to the pixel stage.
 
 ### Reserved register space
 

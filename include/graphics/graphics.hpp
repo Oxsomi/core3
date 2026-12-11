@@ -680,7 +680,14 @@ namespace oxc {
 		};
 
 		class Pipeline : public Handle<c::Pipeline> { public: using Handle::Handle; };
-		class Blas : public Handle<c::BLAS> { public: using Handle::Handle; };
+
+		class Blas : public Handle<c::BLAS> {
+		public:
+			using Handle::Handle;
+
+			//The size in bytes of the backing buffer, or 0 while there is none (a size-query-only BLAS has none).
+			[[nodiscard]] c::U64 bufferSize() const noexcept { return c::RTAS_getBufferSize(&data()->base); }
+		};
 
 		class Tlas : public Handle<c::TLAS> {
 		public:
@@ -688,6 +695,9 @@ namespace oxc {
 
 			//The bindless handle shaders use to reach this TLAS (tlasExt(i) / tlasExtUniform(i)).
 			[[nodiscard]] c::U32 bindlessHandle() const noexcept { return data()->handle; }
+
+			//The size in bytes of the backing buffer; a created TLAS always has one.
+			[[nodiscard]] c::U64 bufferSize() const noexcept { return c::RTAS_getBufferSize(&data()->base); }
 
 			//Refit, not resize:
 			// the count MUST match what the TLAS was created with (see TLAS::asConstructionType),
@@ -1585,6 +1595,13 @@ namespace oxc {
 			//framesInFlight is how many submits can be outstanding, which is what sizes a per frame ring.
 
 			[[nodiscard]] c::U8 framesInFlight() const noexcept { return ref.data()->framesInFlight; }
+
+			//Submits accepted so far, and a lower bound of finished submits that only a wait moves.
+			[[nodiscard]] c::U64 submitId() const noexcept { return c::GraphicsDeviceRef_getSubmitId(handle()); }
+
+			[[nodiscard]] c::U64 completedSubmitId() const noexcept {
+				return c::GraphicsDeviceRef_getCompletedSubmitId(handle());
+			}
 
 			//The api is the instance's, not the device info's; the device holds a ref on the instance for its
 			// whole life, so reaching through it is safe.

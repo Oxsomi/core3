@@ -167,8 +167,7 @@ namespace {
 	}
 
 	[[nodiscard]] c::U64 asSize(const gfx::Blas &blas) noexcept {
-		const c::BLAS *dat = blas.data();
-		return dat && dat->base.asBuffer ? c::bufferOf(dat->base.asBuffer)->resource.size : 0;
+		return blas.bufferSize();
 	}
 }
 

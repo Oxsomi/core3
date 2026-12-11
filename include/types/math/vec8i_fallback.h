@@ -23,13 +23,16 @@
 
 #pragma once
 #include "types/math/vec4i.h"
+#include <stdalign.h>
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
+//32 byte aligned like the AVX2 register in vec8i_sse.h, so I32x8 has one layout in every translation unit.
+
 typedef struct I32x8 {
-	I32x4 v[2];
+	alignas(32) I32x4 v[2];
 } I32x8;
 
 //Every op is forced inline: a call would pass both halves through memory.
