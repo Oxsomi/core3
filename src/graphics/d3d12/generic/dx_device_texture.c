@@ -103,6 +103,13 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 		DxDeviceBuffer *stagingResourceExt = DeviceBuffer_ext(stagingResource, Dx);
 		U8 *location = stagingResource->resource.mappedMemoryExt;
 
+		if(GraphicsDevice_isInFlight(device, tempStagingResource))
+			RefPtr_dec(&tempStagingResource);
+
+		else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
+
+		tempStagingResource = NULL;
+
 		//Copy into our buffer
 
 		allocRange = 0;
@@ -165,6 +172,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			allocRange += (len + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
 
 			gotoIfError3(clean, DxDeviceBuffer_transition(
+				&deviceExt->trackedResources,
 				stagingResourceExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -179,6 +187,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			};
 
 			gotoIfError3(clean, DxUnifiedTexture_transition(
+				&deviceExt->trackedResources,
 				textureExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -242,15 +251,6 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 				texture->isPendingFullCopy ? NULL : &srcBox        //Unaligned textures have a GPUBV bug in SDK version 613
 			);
 		}
-
-		//When staging resource is committed to current in flight then we can relinquish ownership.
-
-		if(GraphicsDevice_isInFlight(device, tempStagingResource))
-			RefPtr_dec(&tempStagingResource);
-
-		else gotoIfError3(clean, GraphicsDevice_addInFlight(device, tempStagingResource, alloc, e_rr));
-
-		tempStagingResource = NULL;
 	}
 
 	//Use staging buffer
@@ -368,6 +368,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			if(!GraphicsDevice_isInFlight(device, device->staging)) {
 
 				gotoIfError3(clean, DxDeviceBuffer_transition(                        //Ensure resource is transitioned
+					&deviceExt->trackedResources,
 					stagingExt,
 					D3D12_BARRIER_SYNC_COPY,
 					D3D12_BARRIER_ACCESS_COPY_SOURCE,
@@ -386,6 +387,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			};
 
 			gotoIfError3(clean, DxUnifiedTexture_transition(
+				&deviceExt->trackedResources,
 				textureExt,
 				D3D12_BARRIER_SYNC_COPY,
 				D3D12_BARRIER_ACCESS_COPY_DEST,
@@ -502,6 +504,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	D3D12_BARRIER_GROUP imgDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_TEXTURE };
 
 	gotoIfError3(clean, DxDeviceBuffer_transition(
+		&deviceExt->trackedResources,
 		stagingExt, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST,
 		&deviceExt->bufferTransitions, &bufDep, alloc, e_rr
 	));
@@ -531,6 +534,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	};
 
 	gotoIfError3(clean, DxUnifiedTexture_transition(
+		&deviceExt->trackedResources,
 		textureExt,
 		D3D12_BARRIER_SYNC_COPY,
 		D3D12_BARRIER_ACCESS_COPY_SOURCE,

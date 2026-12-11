@@ -443,7 +443,10 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 
 		DxUnifiedTexture *managedImageExt = TextureRef_getImgExtT(textureRef, Dx, 0, i);
 
+		//Starts never initialized, so the first barrier discards.
+
 		managedImageExt->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
+		managedImageExt->lastLayout = D3D12_BARRIER_LAYOUT_UNDEFINED;
 
 		if((device->flags & EGraphicsDeviceFlags_IsDebug) && name && CharString_length(*name)) {
 			gotoIfError3(clean, CharString_toUTF16(*name, alloc, &temp16, e_rr));
@@ -493,6 +496,7 @@ clean:
 }
 
 Bool DxUnifiedTexture_transition(
+	ListDxTrackedResource *trackedResources,
 	DxUnifiedTexture *image,
 	D3D12_BARRIER_SYNC sync,
 	D3D12_BARRIER_ACCESS access,
@@ -506,11 +510,16 @@ Bool DxUnifiedTexture_transition(
 
 	Bool s_uccess = true;
 
+	const Bool neverInit = image->lastLayout == D3D12_BARRIER_LAYOUT_UNDEFINED;
+
 	//Avoid duplicate barriers except in one case:
 	//direct3d12 has the concept of UAVBarriers, which always need to be inserted in-between two compute calls.
 	//Otherwise, it's not synchronized correctly.
 
-	if(image->lastSync == sync && image->lastAccess == access && !(access & D3D12BarrierAccess_Write))
+	if (
+		image->lastSync == sync && image->lastAccess == access && layout == image->lastLayout &&
+		!(access & D3D12BarrierAccess_Write)
+	)
 		return s_uccess;
 
 	//Handle image barrier
@@ -526,23 +535,21 @@ Bool DxUnifiedTexture_transition(
 		.AccessBefore = image->lastSync == D3D12_BARRIER_SYNC_NONE ? D3D12_BARRIER_ACCESS_NO_ACCESS : image->lastAccess,
 		.AccessAfter = access,
 
-		//First use also discards through LAYOUT_UNDEFINED, since nothing was written yet and the validator
-		// refuses LAYOUT_COMMON as the before layout of a NO_ACCESS barrier.
-		//The DISCARD flag is what makes that count as the resource's initialization: NOT_ZEROED render
-		// target capable resources must see a discard, clear or copy first, and only a flagged barrier is
-		// the discard (an unflagged UNDEFINED transition leaves compression metadata uninitialized).
-
-		.LayoutBefore = image->lastSync == D3D12_BARRIER_SYNC_NONE ? D3D12_BARRIER_LAYOUT_UNDEFINED : image->lastLayout,
+		.LayoutBefore = image->lastLayout,
 		.LayoutAfter = layout,
 
 		.Flags =
-			image->lastSync == D3D12_BARRIER_SYNC_NONE ?
-			D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE,
+			neverInit ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE,
 
 		.pResource = image->image,
 
 		.Subresources = *range
 	};
+
+	//Listed before the state changes, so the submit reset can return it to NONE.
+
+	if(imageBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
+		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource*) image, alloc, e_rr));
 
 	gotoIfError3(clean, ListD3D12_TEXTURE_BARRIER_pushBack(imageBarriers, imageBarrier, alloc, e_rr));
 

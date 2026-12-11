@@ -207,6 +207,7 @@ typedef struct DxGraphicsDevice {
 
 	ListD3D12_BUFFER_BARRIER bufferTransitions;
 	ListD3D12_TEXTURE_BARRIER imageTransitions;
+	ListDxTrackedResource trackedResources;
 
 	//Values of commitSemaphore, one per execute, so a submit split by a flush takes several.
 	//fenceId is the last value queued to signal; it only advances once the queue accepted the Signal, so a wait on it

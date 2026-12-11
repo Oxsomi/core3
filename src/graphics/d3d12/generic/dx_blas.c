@@ -419,6 +419,7 @@ Bool DX_WRAP_FUNC(BLASRef_compact)(
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(DeviceBufferRef_ptr(blas->base.asBuffer), Dx),
 			D3D12_BARRIER_SYNC_COPY_RAYTRACING_ACCELERATION_STRUCTURE,
 			D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ,
@@ -426,6 +427,7 @@ Bool DX_WRAP_FUNC(BLASRef_compact)(
 		));
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(DeviceBufferRef_ptr(blas->base.pendingCompactBuffer), Dx),
 			D3D12_BARRIER_SYNC_COPY_RAYTRACING_ACCELERATION_STRUCTURE,
 			D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE,
@@ -510,6 +512,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(asBuffer, Dx),
 			D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE,
 			D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE |
@@ -518,6 +521,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		));
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(DeviceBufferRef_ptr(blas->base.tempScratchBuffer), Dx),
 			D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS,
 			&deviceExt->bufferTransitions, &dependency, alloc, e_rr
@@ -596,11 +600,13 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		// writes as a UAV, so it has to come back before the write and go again before the copy.
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			emitExt, D3D12_BARRIER_SYNC_EMIT_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO,
 			D3D12_BARRIER_ACCESS_UNORDERED_ACCESS, &deviceExt->bufferTransitions, &dependency, alloc, e_rr
 		));
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(asBuffer, Dx),
 			D3D12_BARRIER_SYNC_EMIT_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO,
 			D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ,
@@ -625,6 +631,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			emitExt, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE,
 			&deviceExt->bufferTransitions, &dependency, alloc, e_rr
 		));

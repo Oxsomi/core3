@@ -59,6 +59,7 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -306,6 +307,45 @@ static void Test_texturePullCallback(void *resource, void *dataPtr, void *contex
 
 	for(c::U64 i = 0; data && (i + 1) * 4 <= c::Buffer_length(*data); ++i)
 		result->matching += ((const c::U32*)data->ptr)[i] == result->expected;
+}
+
+//Records one image copy, submits it and waits.
+
+static void copyImageAndWait(
+	Test *t,
+	gfx::Device &dev,
+	gfx::DeviceTexture &from,
+	gfx::DeviceTexture &to,
+	const C8 *row
+) {
+	gfx::CommandList list;
+
+	Test_assert(t, row, dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err));
+	Test_assert(t, row, list.begin(true, &t->err));
+
+	{
+		gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
+		Test_assert(t, row, scope.copyImage(from.handle(), to.handle(), { 0 }, &t->err));
+	}
+
+	Test_assert(t, row, list.end(&t->err));
+	Test_assert(t, row, dev.submit({ &list }, {}, 0, 0, &t->err));
+	Test_assert(t, row, dev.wait(&t->err));
+}
+
+//Poisons the texture's cpuData, pulls it back and compares it with the expected texels.
+
+static void pullAndMatch(Test *t, gfx::Device &dev, gfx::DeviceTexture &tex, const U32 *texels, const C8 *row) {
+	DeviceTexture *ptr = tex.data();
+
+	for(U64 i = 0; i < Buffer_length(ptr->cpuData); ++i)
+		ptr->cpuData.ptrNonConst[i] = 0xCC;
+
+	U32 pulled = 0;
+	Test_assert(t, row, tex.pullRegion(0, 0, 0, 0, 0, 0, Test_pullCallback, &pulled, &t->err));
+	Test_assert(t, row, dev.submit({}, {}, 0, 0, &t->err));
+	Test_assert(t, row, dev.wait(&t->err));
+	Test_assert(t, row, pulled == 1 && Buffer_eq(ptr->cpuData, Buffer_createRefConst(texels, 64 * sizeof(U32))));
 }
 
 extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
@@ -1109,6 +1149,76 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 32), c::Buffer_createRefConst(words, 32))
 				);
 			}
+		}
+	}
+
+	//A copy source across submits: the second submit copies from it again.
+
+	{
+		U32 texels[64];
+
+		for(U32 i = 0; i < 64; ++i)
+			texels[i] = 0xD0000000u | i;
+
+		auto texRef = Buffer_createRefConst(texels, sizeof(texels));
+
+		U8 zeroData[8 * 8 * 4] = { 0 };
+		auto zeroRef = Buffer_createRefConst(zeroData, sizeof(zeroData));
+
+		gfx::DeviceTexture src, dst;
+
+		Test_assert(t, "copyAcrossSrc", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"Copy across src", &texRef, src, nullptr, e_rr
+		));
+
+		Test_assert(t, "copyAcrossDst", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"Copy across dst", &zeroRef, dst, nullptr, e_rr
+		));
+
+		if(src && dst) {
+			copyImageAndWait(t, dev, src, dst, "copyAcrossFirst");
+			copyImageAndWait(t, dev, src, dst, "copyAcrossSecond");
+			pullAndMatch(t, dev, dst, texels, "copyAcrossBytes");
+		}
+	}
+
+	//A GPU-written source across submits: submit 1 writes mid, submit 2 copies mid into dst, submit 3 pulls both back.
+
+	{
+		U32 texels[64];
+
+		for(U32 i = 0; i < 64; ++i)
+			texels[i] = 0xE0000000u | i;
+
+		auto texRef = Buffer_createRefConst(texels, sizeof(texels));
+
+		U8 zeroData[8 * 8 * 4] = { 0 };
+		auto zeroRef = Buffer_createRefConst(zeroData, sizeof(zeroData));
+
+		gfx::DeviceTexture src, mid, dst;
+
+		Test_assert(t, "gpuWrittenSrc", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written src", &texRef, src, nullptr, e_rr
+		));
+
+		Test_assert(t, "gpuWrittenMid", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written mid", &zeroRef, mid, nullptr, e_rr
+		));
+
+		Test_assert(t, "gpuWrittenDst", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 8, 8, 1,
+			"GPU written dst", &zeroRef, dst, nullptr, e_rr
+		));
+
+		if(src && mid && dst) {
+			copyImageAndWait(t, dev, src, mid, "gpuWrittenToMid");
+			copyImageAndWait(t, dev, mid, dst, "gpuWrittenToDst");
+			pullAndMatch(t, dev, dst, texels, "gpuWrittenDstBytes");
+			pullAndMatch(t, dev, mid, texels, "gpuWrittenMidBytes");
 		}
 	}
 
