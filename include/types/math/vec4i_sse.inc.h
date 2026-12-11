@@ -132,8 +132,11 @@ static inline I32x4 I32x4_rshElements(I32x4 a, U8 elementCount) {
 
 I32x4 I32x4_lsh32(I32x4 a, U8 bits);
 I32x4 I32x4_rsh32(I32x4 a, U8 bits);
-I32x4 I32x4_lsh64(I32x4 a, U8 bits);
-I32x4 I32x4_rsh64(I32x4 a, U8 bits);
+
+//A count of 64 or more gives zero, as the instruction does; a constant count folds to the immediate form.
+
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) { return _mm_slli_epi64(a, bits); }
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) { return _mm_srli_epi64(a, bits); }
 
 //SHA256 helper functions
 
@@ -182,5 +185,12 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 		4, 5, 6, 7,
 		8, 9, 10, 11,
 		12, 13, 14, 15
+	));
+}
+
+static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) {
+	return _mm_shuffle_epi8(v, _mm_set_epi8(
+		8, 9, 10, 11, 12, 13, 14, 15,
+		0, 1, 2, 3, 4, 5, 6, 7
 	));
 }

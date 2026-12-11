@@ -28,6 +28,8 @@
 	extern "C" {
 #endif
 
+//Resolves a direct child by name; SubObject tries the folder first, then the file.
+//Names compare case folded and an invalid parent returns CAHandle_Invalid.
 CAHandle CAFile_resolveSubFile(const CAFile *caFile, CAHandle parentDir, CharString fileName);
 CAHandle CAFile_resolveSubFolder(const CAFile *caFile, CAHandle parentDir, CharString fileName);
 
@@ -41,6 +43,7 @@ static inline CAHandle CAFile_resolveSubObject(const CAFile *caFile, CAHandle pa
 	return CAFile_resolveSubFile(caFile, parentDir, fileName);
 }
 
+//Resolves a full path from the root ('/' separated); any missing part returns CAHandle_Invalid.
 CAHandle CAFile_resolveFile(const CAFile *caFile, CharString fullFileName);
 CAHandle CAFile_resolveFolder(const CAFile *caFile, CharString fullFileName);
 
@@ -66,6 +69,7 @@ static inline Bool CAFile_hasSubObject(const CAFile *caFile, CAHandle parentDir,
 	return CAFile_resolveSubObject(caFile, parentDir, fileName) != CAHandle_Invalid;
 }
 
+//Ids are zero based within the folder; an out of range id returns CAHandle_Invalid.
 CAHandle CAFile_dirAt(const CAFile *caFile, CAHandle fileHandle, U64 id);
 CAHandle CAFile_fileAt(const CAFile *caFile, CAHandle fileHandle, U64 id);
 
@@ -87,8 +91,12 @@ CharString CAFile_getName(const CAFile *caFile, CAHandle handle);
 //Returns empty only if root.
 Bool CAFile_getFullName(const CAFile *caFile, CAHandle handle, const Allocator *alloc, CharString *result, Error *e_rr);
 
+//Fills info with the full path and the file or folder properties.
+//Requires info to be empty on entry; info->path is allocated for the caller to free and is freed on failure.
 Bool CAFile_getInfo(const CAFile *caFile, CAHandle handle, FileInfo *info, const Allocator *alloc, Error *e_rr);
 
+//Visits the direct children, folders before files, and descends into folders when recurse is set.
+//The callback stops the walk by returning false or setting an error; the FileInfo it receives is freed after the call.
 Bool CAFile_foreach(
 	const CAFile *caFile,
 	CAHandle fileHandle,
