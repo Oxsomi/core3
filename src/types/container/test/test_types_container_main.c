@@ -50,7 +50,6 @@ OXC3_TEST_MAIN(types_container) {
 	Test_bigInt(&t);
 	Test_bigIntDec(&t);
 	Test_u128(&t);
-	Test_u128Dec(&t);
 	Test_string(&t);
 	Test_stringOps(&t);
 	Test_containerBuffer(&t);

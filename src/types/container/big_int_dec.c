@@ -86,8 +86,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 	C8 *resultPtr = stringify->result->ptrNonConst;
 
 	//CharString_resize only fills the grown tail, so pad the whole buffer before overwriting the digits.
-	for(U64 j = 0; j < len; ++j)
-		resultPtr[j] = '0';
+	gotoIfError3(clean, Buffer_setAllToU8(CharString_buffer(*stringify->result), '0', e_rr));
 
 	Buffer_memcpy(Buffer_createRef(limbs, b.length * sizeof(U64)), Buffer_createRefConst(b.data, b.length * sizeof(U64)));
 
