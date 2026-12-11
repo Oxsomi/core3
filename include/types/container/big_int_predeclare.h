@@ -92,7 +92,7 @@ typedef struct BigIntStringify {
 
 Bool BigInt_base2(const BigIntStringify *stringify, EIntEncoding type, BigInt b, Error *e_rr);
 
-//Exists for the whole purpose of non base2 (like dec).
+//Exists for the whole purpose of non base2 (like dec)
 Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, BigInt b, Error *e_rr);
 
 //leadingZeros pads to the digit bound of the storage width.

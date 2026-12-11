@@ -71,7 +71,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	Bool s_uccess = true;
 	Bool allocated = false;
-	U64 limbs[0xFF];                       //Every limb below b.length is written before it is read
+	U64 limbs[0xFF];
 
 	if(!stringify || !stringify->result)
 		retError(clean, Error_nullPointer(0, "BigInt_dec()::stringify and result are required"));
