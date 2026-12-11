@@ -129,6 +129,38 @@ void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsReplay(Test *t, GraphicsDeviceRef *deviceRef);
+
+//Forwards to the platform allocator, except that while armed the Nth allocation of the arming thread fails.
+//Only that thread counts: the device's workers allocate on their own schedule.
+
+typedef struct FailingAllocator {
+
+	Allocator alloc;
+	const Allocator *inner;
+
+	U64 thread;
+	U64 failAt;        //1 based; 0 is disarmed
+	U64 count;
+	Bool hit;
+	U8 padding[7];
+
+} FailingAllocator;
+
+void FailingAllocator_arm(FailingAllocator *failing, U64 failAt);
+
+//A device on the same adapter as the suite's, whose instance allocates through failing (set up here; it and instanceType
+// have to outlive the instance), created with deviceFlags. It doesn't touch the suite's device.
+
+Bool TestGraphics_failingDevice(
+	Test *t,
+	GraphicsDeviceRef *suiteDevice,
+	FailingAllocator *failing,
+	RefPtrType *instanceType,
+	EGraphicsDeviceFlags deviceFlags,
+	GraphicsInstanceRef **instanceRef,
+	GraphicsDeviceRef **deviceRef
+);
 
 //A buffer whose upload source is a stream rather than a host buffer.
 

@@ -40,6 +40,7 @@
 #include "types/base/string_base.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
+#include "types/base/atomic.h"
 #include "graphics/generic/command_list_internal.h"
 
 TListImpl(CommandOpInfo);
@@ -166,6 +167,121 @@ clean:
 	return s_uccess;
 }
 
+//What keeps a backend from keeping this recording's translation (ECommandListFlags_Replayable), NULL when nothing does.
+//A kept translation is made once per frame in flight and swapchain image, against the state each resource is in at its
+// first use, so an op may only depend on the submit through those.
+//Ray tracing doesn't: structures build and compact at submit, the barrier of a structure depends on whether it was built
+// by then, and D3D12 writes indirect ray arguments into a buffer of the submit's own.
+//Push descriptors and a rotated image copy take descriptor slots out of pools the frame resets (Vulkan without
+// VK_KHR_push_descriptor, D3D12's transient ring).
+
+//A recording names a swapchain through any op (a render target, a clear, a copy, a transition), so its swapchains are
+// the ones among its resources; activeSwapchains only has the render targets.
+
+static Bool CommandList_isSwapchain(const RefPtr *resource) {
+	return resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_Swapchain;
+}
+
+static const C8 *CommandList_replayBlocker(const CommandList *commandList) {
+
+	U64 swapchains = 0;
+
+	for(U64 i = 0; i < commandList->resources.list.length; ++i)
+		swapchains += CommandList_isSwapchain(commandList->resources.list.ptr[i]);
+
+	if(swapchains > 8)
+		return "more than 8 swapchains";
+
+	const U8 *ptr = commandList->data.ptr;
+
+	for(U64 i = 0; i < commandList->commandOps.length; ++i) {
+
+		const CommandOpInfo info = commandList->commandOps.ptr[i];
+		const U8 *data = ptr;
+		ptr += info.opSize;
+
+		switch(info.op) {
+
+			case ECommandOp_DispatchRaysExt: return "DispatchRaysExt";
+			case ECommandOp_DispatchRaysIndirect: return "DispatchRaysIndirect";
+			case ECommandOp_SetRaytracingPipelineExt: return "SetRaytracingPipelineExt";
+			case ECommandOp_UpdateBLASExt: return "UpdateBLASExt";
+			case ECommandOp_CompactBLASExt: return "CompactBLASExt";
+			case ECommandOp_UpdateTLASExt: return "UpdateTLASExt";
+			case ECommandOp_UpdateOmmExt: return "UpdateOmmExt";
+			case ECommandOp_SetPushDescriptors: return "SetPushDescriptors";
+
+			case ECommandOp_CopyImage: {
+
+				const CopyImageCmd *copy = (const CopyImageCmd*) data;
+				const CopyImageRegion *regions = (const CopyImageRegion*) (data + sizeof(CopyImageCmd));
+
+				for(U32 j = 0; j < copy->regionCount; ++j)
+					if(regions[j].outputRotation)
+						return "CopyImage with a rotated region";
+
+				break;
+			}
+
+			default:
+				break;
+		}
+	}
+
+	for(U64 i = 0; i < commandList->transitions.length; ++i) {
+
+		const TypeId typeId = commandList->transitions.ptr[i].resource->refPtrType->typeId;
+
+		if (
+			typeId == (TypeId) EGraphicsTypeId_BLASExt || typeId == (TypeId) EGraphicsTypeId_TLASExt ||
+			typeId == (TypeId) EGraphicsTypeId_OpacityMicromapExt
+		)
+			return "an acceleration structure transition";
+	}
+
+	return NULL;
+}
+
+U64 CommandList_replayImageKey(const CommandList *commandList) {
+
+	U64 key = 0;
+	U8 shift = 0;
+
+	for(U64 i = 0; i < commandList->resources.list.length && shift < 64; ++i) {
+
+		RefPtr *resource = commandList->resources.list.ptr[i];
+
+		if(!CommandList_isSwapchain(resource))
+			continue;
+
+		key |= (U64) TextureRef_getUnifiedTextureFast(resource)->currentImageId << shift;
+		shift += 8;
+	}
+
+	return key;
+}
+
+U64 CommandList_replayStamp(const CommandList *commandList) {
+
+	//versionId and writeId only grow, and the newest write of any of the tables is the newest of them all, so a resize
+	// or a write always grows the stamp
+
+	U64 stamp = 0, newestWrite = 0;
+
+	for(U64 i = 0; i < commandList->resources.list.length; ++i) {
+
+		RefPtr *resource = commandList->resources.list.ptr[i];
+
+		if(CommandList_isSwapchain(resource))
+			stamp += SwapchainRef_ptr(resource)->versionId;
+
+		else if(resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DescriptorTable)
+			newestWrite = U64_max(newestWrite, DescriptorTableRef_ptr(resource)->writeId);
+	}
+
+	return stamp + newestWrite;
+}
+
 Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -195,6 +311,10 @@ Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 		gotoIfError3(clean, CommandList_trackResource(
 			commandList, commandList->transitions.ptrNonConst[i].resource, alloc, e_rr
 		));
+
+	commandList->recordId = (U64) AtomicI64_inc(&GraphicsDeviceRef_ptr(commandList->device)->replayRecordIds);
+	commandList->replayBlocker =
+		(commandList->flags & ECommandListFlags_Replayable) ? CommandList_replayBlocker(commandList) : NULL;
 
 	commandList->state = ECommandListState_Closed;
 
@@ -335,7 +455,7 @@ Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32
 
 	if(commandList->next + len > Buffer_length(commandList->data)) {
 
-		if(!commandList->allowResize)
+		if(!(commandList->flags & ECommandListFlags_AllowResize))
 			retError(clean, Error_outOfMemory(0, "CommandList_append() out of bounds"));
 
 		//Resize buffer to allow allocation
@@ -1090,7 +1210,7 @@ Bool GraphicsDeviceRef_createCommandList(
 	U64 commandListLen,
 	U64 estimatedCommandCount,
 	U64 estimatedResources,
-	Bool allowResize,
+	ECommandListFlags flags,
 	CommandListRef **commandListRef,
 	Error *e_rr
 ) {
@@ -1101,6 +1221,9 @@ Bool GraphicsDeviceRef_createCommandList(
 
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createCommandList()::deviceRef is required"));
+
+	if(flags & ~ECommandListFlags_All)
+		retError(clean, Error_invalidParameter(4, 0, "GraphicsDeviceRef_createCommandList()::flags has unknown bits"));
 
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
@@ -1118,7 +1241,7 @@ Bool GraphicsDeviceRef_createCommandList(
 
 	RefPtr_inc(deviceRef);
 	commandList->device = deviceRef;
-	commandList->allowResize = allowResize;
+	commandList->flags = flags;
 
 	goto success;
 

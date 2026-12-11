@@ -231,11 +231,13 @@ static void TestShaders_ommSpecialIndexWithFormat(
 	)))
 		return;
 
-	if(!Test_assert(t, "ommCreateOpaqueList", dev.createCommandList(2 * c::KIBI, 32, 16, opaqueList, true, e_rr)))
+	if(!Test_assert(t, "ommCreateOpaqueList", dev.createCommandList(
+		2 * c::KIBI, 32, 16, opaqueList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	if(!Test_assert(t, "ommCreateTransparentList", dev.createCommandList(
-		2 * c::KIBI, 32, 16, transparentList, true, e_rr
+		2 * c::KIBI, 32, 16, transparentList, c::ECommandListFlags_AllowResize, e_rr
 	)))
 		return;
 
@@ -509,7 +511,9 @@ static void TestShaders_ommMicromapArrayWithFormat(
 			c::ERTASBuildFlags_DefaultTLAS, &ommInstance, 1, "OMM array TLAS", tlas[k], false, e_rr
 		));
 
-		traced &= Test_assert(t, "ommArrayCreateList", dev.createCommandList(2 * c::KIBI, 32, 16, lists[k], true, e_rr));
+		traced &= Test_assert(t, "ommArrayCreateList", dev.createCommandList(
+			2 * c::KIBI, 32, 16, lists[k], c::ECommandListFlags_AllowResize, e_rr
+		));
 
 		if(!traced)
 			break;
@@ -781,10 +785,14 @@ static void TestShaders_raysWithFile(
 	)))
 		return;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "createEmptyList", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
@@ -855,7 +863,9 @@ static void TestShaders_raysWithFile(
 
 		c::Bool madeRefit = Test_assert(t, "setInstancesMoved", tlas.setInstances(&moved, 1, e_rr));
 
-		madeRefit &= Test_assert(t, "createRefitList", dev.createCommandList(c::KIBI, 16, 8, refitList, true, e_rr));
+		madeRefit &= Test_assert(t, "createRefitList", dev.createCommandList(
+			c::KIBI, 16, 8, refitList, c::ECommandListFlags_AllowResize, e_rr
+		));
 
 		if (madeRefit) {
 
@@ -945,7 +955,7 @@ static void TestShaders_raysWithFile(
 		// it points at, so a BLAS that changed leaves every TLAS over it stale.
 
 		c::Bool madeBlasRefit = Test_assert(t, "createBlasRefitList", dev.createCommandList(
-			2 * c::KIBI, 32, 16, blasRefitList, true, e_rr
+			2 * c::KIBI, 32, 16, blasRefitList, c::ECommandListFlags_AllowResize, e_rr
 		));
 
 		if (madeBlasRefit) {
