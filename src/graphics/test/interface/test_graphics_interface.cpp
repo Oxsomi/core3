@@ -577,7 +577,11 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsTextureShapes(t, deviceRef);
 	c::Test_graphicsFramesInFlight(t, deviceRef);
 
-	//37-38. The capability bits themselves: their invariants, and that gated APIs and shaders agree with them
+	//37. Video frames: two plane YUV draws, orientation, siting and colour
+
+	c::Test_graphicsVideoFrame(t, deviceRef);
+
+	//38-39. The capability bits themselves: their invariants, and that gated APIs and shaders agree with them
 
 	c::Test_graphicsCapabilities(t, deviceRef);
 	c::Test_graphicsCapabilityExecution(t, deviceRef);

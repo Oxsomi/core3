@@ -235,17 +235,33 @@ namespace oxc { namespace gfxtest {
 		return c::Test_assert(t, "bufferPullCompleted", pulled == 1) && ok;
 	}
 
-	c::Bool pullPixels(
-		c::Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, c::TestShaderPixels &pixels
+	static c::Bool pullPixelsShared(
+		c::Test *t, Device &dev, const CommandList *emptyList, c::RefPtr *target, c::TestShaderPixels &pixels
 	) noexcept {
 
 		c::Bool ok = c::Test_assert(t, "queuePixelPull", c::TextureRef_pullRegion(
 			target, 0, 0, 0, 0, 0, 0, 0, pixelPull, &pixels, &t->err
 		));
 
-		ok &= submitAndWait(t, dev, emptyList);
+		if(emptyList)
+			ok &= submitAndWait(t, dev, *emptyList);
+		else {
+			ok &= c::Test_assert(t, "submit", dev.submit({}, {}, 0, 0, &t->err));
+			ok &= c::Test_assert(t, "wait", dev.wait(&t->err));
+		}
+
 		ok &= c::Test_assert(t, "pixelPullCompleted", pixels.count == 1);
 		return c::Test_assert(t, "pixelPullLen", pixels.len == 64 * 4) && ok;
+	}
+
+	c::Bool pullPixels(
+		c::Test *t, Device &dev, const CommandList &emptyList, c::RefPtr *target, c::TestShaderPixels &pixels
+	) noexcept {
+		return pullPixelsShared(t, dev, &emptyList, target, pixels);
+	}
+
+	c::Bool pullPixels(c::Test *t, Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels) noexcept {
+		return pullPixelsShared(t, dev, nullptr, target, pixels);
 	}
 
 	c::Bool checkPixels(
