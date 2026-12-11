@@ -26,21 +26,6 @@
 #include "types/math/pack.h"
 #include "types/base/error.h"
 
-//A unit square in z = 0 as two triangles, which is the smallest mesh where a gathered corner can be WRONG and
-//still look plausible: the four vertices carry four different normals and four different uvs, so any corner a
-//builder picks out of order shows up as a mismatched word rather than as the same value twice.
-
-#define DERIVE_VERTICES 4
-#define DERIVE_TRIANGLES 2
-
-typedef struct DeriveMesh {
-	F32 positions[DERIVE_VERTICES * 3];
-	U32 indices[DERIVE_TRIANGLES * 3];
-	MeshAttribute attributes[DERIVE_VERTICES];
-	U32 words[DERIVE_TRIANGLES];
-	MeshInfo info;
-} DeriveMesh;
-
 static const F32 deriveNormals[DERIVE_VERTICES][3] = {
 	{ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { -1, 0, 0 }
 };
@@ -49,7 +34,7 @@ static const F32 deriveUvs[DERIVE_VERTICES][2] = {
 	{ 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 }
 };
 
-static void DeriveMesh_create(DeriveMesh *m) {
+void DeriveMesh_create(DeriveMesh *m) {
 
 	const F32 positions[DERIVE_VERTICES * 3] = { 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 };
 	const U32 indices[DERIVE_TRIANGLES * 3] = { 0, 1, 2,   0, 2, 3 };
@@ -82,7 +67,7 @@ static void DeriveMesh_create(DeriveMesh *m) {
 	};
 }
 
-static Bool DeriveMesh_flat(Test *t, DeriveMesh *m, MeshFlat *flat) {
+Bool DeriveMesh_flat(Test *t, DeriveMesh *m, MeshFlat *flat) {
 	return MeshFlat_fromInfo(
 		&m->info, EMeshFlags_None,
 		Buffer_createRef(m->positions, sizeof(m->positions)),
@@ -179,4 +164,5 @@ void Test_meshDerive(Test *t) {
 	flat.attributes = Buffer_createNull();
 
 	Test_assert(t, "normals reject missing attribute stream", !MeshFlat_computeNormals(&flat, t->alloc, NULL));
+	Test_meshDeriveCompare(t);
 }

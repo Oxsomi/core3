@@ -129,6 +129,8 @@ near half turns. Bits 60..61 identify the omitted component, bit 62 stores its s
 The flat mesh every mesh reader fills and every writer takes: positions, one packed normal and a uv per vertex, and
 a triangle list, plus the derived data a file leaves out (normals from the faces). A consumer building vertex
 buffers and an acceleration structure never needs to know which format the bytes came from.
+`MeshFlat_compareDerived` runs the derive passes over copies of the mesh's streams and reports where the results
+a caller holds differ, per vertex and per triangle.
 
 ## types/test
 

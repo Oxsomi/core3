@@ -221,14 +221,6 @@ Roughly ordered by how often the gap bites.
   - **The join is before the command lists go.** Fan out, wait, then submit. That is a sync point where one
     already exists, so it costs nothing structurally.
 
-- **The derived passes have no GPU twin in core3, by design, and no test proves the two agree.**
-  `MeshFlat_computeNormals` and `MeshFlat_computeWords` are the reference: a device
-  runs its own compute version of each, because a big mesh wants the parallel one and OxC3 gfx ships a shader
-  only when the shader implements an OxC3 command. What is missing is the bridge that makes the pair
-  trustworthy: a test fixture that takes a mesh, both results and reports where they differ, so an engine can
-  check its shader against this without writing the comparison itself. Without one, a caller can only compare
-  what the two passes RENDER to, which averages a per vertex disagreement away and is the weaker statement.
-
 - **`MeshFlat` is resident where three of its four streams do not need to be.** A reader's output is streams
   throughout, and then the derive layer takes `Buffer`s, so a caller that wants `computeNormals` or
   `computeWords` has to materialize the whole mesh. That is not inherent. Of the four, only POSITIONS are
