@@ -33,6 +33,7 @@
 #include "graphics/generic/swapchain.h"
 #include "graphics/generic/command_list.h"
 #include "graphics/generic/descriptor_heap.h"
+#include "graphics/generic/descriptor_heap_internal.h"
 #include "graphics/generic/descriptor_table.h"
 #include "graphics/generic/descriptor_layout.h"
 #include "graphics/generic/pipeline_layout.h"
@@ -705,54 +706,32 @@ static DescriptorHeapInfo GraphicsDevice_heapForLayout(const DescriptorLayoutInf
 
 	DescriptorHeapInfo heapInfo = (DescriptorHeapInfo) { .flags = flags, .maxDescriptorTables = 1 };
 
-	for (U64 i = 0; i < layout->bindings.length; ++i) {
+	//The counts come from the one layout to per type mapping the heap's table accounting uses, so a heap
+	// sized here and the tables created out of it agree on every type. Every field clamps rather than
+	// wraps; createDescriptorHeap still enforces the real limits.
 
-		const DescriptorBinding b = layout->bindings.ptr[i];
-		const EGfxRegisterType type = (EGfxRegisterType)(b.registerType & EGfxRegisterType_TypeMask);
-		const Bool isWrite = (b.registerType & EGfxRegisterType_IsWrite) != 0;
+	U64 counts[EDescriptorAccount_Count];
+	GraphicsDescriptorHeap_accountLayout(layout, counts);
 
-		switch (type) {
+	heapInfo.maxSamplers = (U16) U64_min(U16_MAX, (U64) heapInfo.maxSamplers + counts[EDescriptorAccount_Samplers]);
 
-			case EGfxRegisterType_Sampler:
-			case EGfxRegisterType_SamplerComparisonState:
-				heapInfo.maxSamplers = (U16) U64_min(U16_MAX, (U64) heapInfo.maxSamplers + b.count);
-				break;
+	heapInfo.maxAccelerationStructures =
+		(U16) U64_min(U16_MAX, (U64) heapInfo.maxAccelerationStructures + counts[EDescriptorAccount_AccelerationStructures]);
 
-			case EGfxRegisterType_AccelerationStructure:
-				heapInfo.maxAccelerationStructures =
-					(U16) U64_min(U16_MAX, (U64) heapInfo.maxAccelerationStructures + b.count);
-				break;
+	heapInfo.maxInputAttachments =
+		(U16) U64_min(U16_MAX, (U64) heapInfo.maxInputAttachments + counts[EDescriptorAccount_InputAttachments]);
 
-			case EGfxRegisterType_SubpassInput:
-				heapInfo.maxInputAttachments = (U16) U64_min(U16_MAX, (U64) heapInfo.maxInputAttachments + b.count);
-				break;
+	heapInfo.maxCombinedSamplers =
+		(U16) U64_min(U16_MAX, (U64) heapInfo.maxCombinedSamplers + counts[EDescriptorAccount_CombinedSamplers]);
 
-			case EGfxRegisterType_ConstantBuffer:
-				heapInfo.maxConstantBuffers += b.count;
-				break;
-
-			default:
-
-				if (type >= EGfxRegisterType_TextureStart && type <= EGfxRegisterType_TextureEnd) {
-
-					if (b.registerType & EGfxRegisterType_IsCombinedSampler)
-						heapInfo.maxCombinedSamplers =
-							(U16) U64_min(U16_MAX, (U64) heapInfo.maxCombinedSamplers + b.count);
-
-					if (isWrite)
-						heapInfo.maxTexturesRW += b.count;
-
-					else heapInfo.maxTextures += b.count;
-				}
-
-				//Every remaining buffer kind, readable or writable, comes out of the same pool
-
-				else if (type >= EGfxRegisterType_BufferStart && type < EGfxRegisterType_AccelerationStructure)
-					heapInfo.maxBuffersRW += b.count;
-
-				break;
-		}
-	}
+	heapInfo.maxConstantBuffers =
+		(U32) U64_min(U32_MAX, (U64) heapInfo.maxConstantBuffers + counts[EDescriptorAccount_ConstantBuffers]);
+	heapInfo.maxTextures =
+		(U32) U64_min(U32_MAX, (U64) heapInfo.maxTextures + counts[EDescriptorAccount_Textures]);
+	heapInfo.maxTexturesRW =
+		(U32) U64_min(U32_MAX, (U64) heapInfo.maxTexturesRW + counts[EDescriptorAccount_TexturesRW]);
+	heapInfo.maxBuffersRW =
+		(U32) U64_min(U32_MAX, (U64) heapInfo.maxBuffersRW + counts[EDescriptorAccount_BuffersRW]);
 
 	return heapInfo;
 }
@@ -1223,7 +1202,7 @@ Bool GraphicsDeviceRef_create(
 		//Extra capacity the caller asked for, so bindful tables can be created from this same heap and live
 		// beside the bindless set without a second heap and the heap switch a second heap costs.
 		//maxDescriptorTables adds too: the default table takes the one the heap starts with.
-		//The U16 sized fields clamp rather than wrap; createDescriptorHeap still enforces the real limits.
+		//Every field clamps rather than wraps; createDescriptorHeap still enforces the real limits.
 
 		if (reservedDescriptors) {
 
@@ -1243,12 +1222,29 @@ Bool GraphicsDeviceRef_create(
 				U16_MAX, (U64) heapInfo.maxCombinedSamplers + reservedDescriptors->maxCombinedSamplers
 			);
 
-			heapInfo.maxTextures += reservedDescriptors->maxTextures;
-			heapInfo.maxTexturesRW += reservedDescriptors->maxTexturesRW;
-			heapInfo.maxBuffersRW += reservedDescriptors->maxBuffersRW;
-			heapInfo.maxConstantBuffers += reservedDescriptors->maxConstantBuffers;
-			heapInfo.maxDescriptorTables += reservedDescriptors->maxDescriptorTables;
-			heapInfo.maxPushDescriptors += reservedDescriptors->maxPushDescriptors;
+			heapInfo.maxTextures = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxTextures + reservedDescriptors->maxTextures
+			);
+
+			heapInfo.maxTexturesRW = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxTexturesRW + reservedDescriptors->maxTexturesRW
+			);
+
+			heapInfo.maxBuffersRW = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxBuffersRW + reservedDescriptors->maxBuffersRW
+			);
+
+			heapInfo.maxConstantBuffers = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxConstantBuffers + reservedDescriptors->maxConstantBuffers
+			);
+
+			heapInfo.maxDescriptorTables = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxDescriptorTables + reservedDescriptors->maxDescriptorTables
+			);
+
+			heapInfo.maxPushDescriptors = (U32) U64_min(
+				U32_MAX, (U64) heapInfo.maxPushDescriptors + reservedDescriptors->maxPushDescriptors
+			);
 		}
 
 		name = CharString_createRefCStrConst("Default heap");

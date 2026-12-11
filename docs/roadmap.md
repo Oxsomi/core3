@@ -113,10 +113,6 @@ Roughly ordered by how often the gap bites.
   one region and dispatches already overlap (no barrier between them).
 - **Owned<T> generalization:** the OwnedList free-trait in graphics.hpp could move to the types layer for
   reuse; needs a decision on where a hand-written .hpp lives relative to generate_hpp.py ownership.
-- **Per-type descriptor accounting on table create:** Vulkan's pool enforces per descriptor type at
-  allocation while D3D12's CBV/SRV/UAV heap is flat, so a type-mismatched reservedDescriptors "works" on
-  D3D12 and fails on Vulkan at table create. Generic per-type tracking would make both refuse identically
-  at record time.
 - **Nothing reads the .mtl an obj names.** `Obj_read` numbers materials by first use of `usemtl` and puts
   the index in the triangle word, and that is the whole of it: `mtllib` is skipped and the names are dropped,
   so a consumer can tell the runs apart and cannot tell what any of them is. What a renderer would actually
