@@ -59,6 +59,8 @@ static const U64 U64_EXP10[] = {
 
 //Uint
 
+//Exp10 and exp2 give (T)-1 for an exponent out of range or a power that doesn't fit the type.
+//SafeDiv gives 0 instead of dividing by zero.
 #define XINT_OP(T, TUint, TLimit, TSigned)                                                              \
 ARIT_OP(T);                                                                                             \
 static inline T T##_exp10(T v) {                                                                        \

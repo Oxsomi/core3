@@ -29,6 +29,8 @@
 
 //Getters
 
+//Counts the files or folders directly inside a folder; recursive adds everything below it.
+//Returns 0 for a null file, an invalid handle or a file handle.
 U64 CAFile_fileCount(const CAFile *caFile, CAHandle fileHandle, Bool recursive);
 U64 CAFile_dirCount(const CAFile *caFile, CAHandle fileHandle, Bool recursive);
 
@@ -36,8 +38,11 @@ static inline U64 CAFile_fileObjectCount(const CAFile *caFile, CAHandle fileHand
 	return CAFile_fileCount(caFile, fileHandle, recursive) + CAFile_dirCount(caFile, fileHandle, recursive);
 }
 
+//Size in bytes, also for stream backed files; 0 for folders, invalid handles and out of bounds ids.
 U64 CAFile_fileSize(const CAFile *caFile, CAHandle fileHandle);
 U64 CAFile_fileParent(const CAFile *caFile, CAHandle fileHandle);
+
+//The file's timestamp in Ns since the Unix epoch; 0 for invalid handles.
 Ns CAFile_fileTime(const CAFile *caFile, CAHandle fileHandle);
 
 //Returns ref to existing data.
@@ -56,6 +61,8 @@ Bool CAFile_isLoaded(const CAFile *caFile, CAHandle fileHandle);            //Re
 
 //Setters
 
+//Sets the file's timestamp; stored with millisecond precision.
+//A time at or past 2^48 ms stores {0}; the parent index is zeroed too.
 Bool CAFile_setTime(CAFile *caFile, CAHandle fileHandle, Ns time, Error *e_rr);
 
 //Set data of a file, only valid if it's a file.

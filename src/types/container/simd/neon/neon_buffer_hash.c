@@ -24,6 +24,7 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/container/buffer.h"
+#include "../../buffer_sha512_internal.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/math/vec_cvt.h"
 #include "types/base/constants.h"
@@ -143,4 +144,18 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	#endif
 
 	Buffer_sha256Simd(buf, output);
+}
+
+static I8 sha512CPUImpls = -1;        //Cached after first use, as hasSHA256 above
+
+EHashImplFlags Buffer_sha512CPUImpls() {
+
+	#ifdef HAS_SHA512_HW
+		if(sha512CPUImpls < 0)
+			sha512CPUImpls = (I8) ((Platform_detectCPUFeatures() & ECPUFeatures_HwSHA512) ? EHashImplFlags_HW : 0);
+	#else
+		sha512CPUImpls = 0;
+	#endif
+
+	return (EHashImplFlags) sha512CPUImpls;
 }

@@ -611,6 +611,15 @@ jobs:
           New-Item -Path $k -Force | Out-Null
           Set-ItemProperty -Path $k -Name AllowDevelopmentWithoutDevLicense -Value 1 -Type DWord
 
+      # The macOS runners' virtual CoreAudio device sometimes stops consuming audio: a 0.45 s test clip then
+      # never finishes and the audio suite fails on its 5 s end waits. Measured on one runner, 3 of 15 suite
+      # runs failed on CoreAudio and 0 of 15 on OpenAL Soft's null backend, which mixes on its own clock.
+      # The suites test OxC3's streaming, not the OS mixer, so the macOS jobs use the null backend.
+
+      - name: Use OpenAL Soft's null backend (macOS)
+        if: runner.os == 'macOS'
+        run: echo "ALSOFT_DRIVERS=null" >> "$GITHUB_ENV"
+
       # -deploy exports the conan package and lays it out under prebuilt/<mode>, so what ends up published
       # is defined by conanfile.py's package() rather than by a second list of globs that can drift from it.
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD

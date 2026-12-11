@@ -557,7 +557,8 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 //Where the memory of a HostMemory and a HostMemoryRead buffer lives, from the block each one got.
 //Its allocationTypeExt tells video memory (bit 0, both backends) from shared memory, and on Vulkan the memory type's
 // host cached bit (bit 3).
-//Each one has a block of its own whatever its size, since shared blocks hold neither.
+//Each one has a block of its own whatever its size, since shared blocks hold neither; at 4 bytes (below the driver's
+// alignment, 64 on lavapipe) that block holds one allocation at offset 0, so it asks for no alignment.
 //A HostMemoryRead buffer on a dedicated adapter has its CPU view, which is what its CPU cached pages are for (D3D12: a
 // custom heap in L0 with WRITE_BACK pages; Vulkan: a host cached and coherent memory type), a plain one has none.
 
@@ -567,10 +568,10 @@ extern "C" void Test_graphicsHostPlacement(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
 
-	const c::U64 sizes[2] = { (c::U64) 64 << 10, hostReadBytes };
+	const c::U64 sizes[3] = { 4, (c::U64) 64 << 10, hostReadBytes };
 	const c::Bool dedicated = dev.info().type == c::EGraphicsDeviceType_Dedicated;
 
-	for(c::U32 i = 0; i < 2; ++i) {
+	for(c::U32 i = 0; i < 3; ++i) {
 
 		gfx::DeviceBuffer read, plain;
 
