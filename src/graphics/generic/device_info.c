@@ -209,6 +209,7 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 	Log_debugLnx(
 		"%s: %s (%s): %"PRIu64" bytes shared memory, %"PRIu64" bytes %s memory\n\t"
 		"Max buffer size: %"PRIu64" bytes, max allocation size: %"PRIu64" bytes\n\t"
+		"Max buffer descriptor range: %"PRIu64" bytes, offset alignment: %"PRIu64"\n\t"
 		"%s %"PRIu64"\n\tLUID %016"PRIx64"\n\tUUID %016"PRIx64"%016"PRIx64"\n\t"
 		"Vendor: %s",
 		api == EGraphicsApi_Direct3D12 ? "D3D12" : (api == EGraphicsApi_Vulkan ? "Vulkan" : "Unknown"),
@@ -219,6 +220,8 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		deviceInfo->type != EGraphicsDeviceType_Dedicated ? "total" : "dedicated",
 		deviceInfo->capabilities.maxBufferSize,
 		deviceInfo->capabilities.maxAllocationSize,
+		deviceInfo->capabilities.maxBufferDescriptorRange,
+		deviceInfo->capabilities.minBufferViewOffsetAlignment,
 		(deviceInfo->type == EGraphicsDeviceType_CPU ? "CPU" : (
 			deviceInfo->type == EGraphicsDeviceType_Dedicated ? "dGPU" : (
 				deviceInfo->type == EGraphicsDeviceType_Integrated ? "iGPU" : "Simulated GPU"

@@ -614,6 +614,17 @@ Bool GraphicsDeviceRef_createBufferIntern(
 		));
 	}
 
+	//A bindless buffer's descriptor spans the whole buffer
+
+	if (
+		(resourceFlags & EGraphicsResourceFlag_ExposeBindless) &&
+		len > device->info.capabilities.maxBufferDescriptorRange
+	)
+		retError(clean, Error_outOfBounds(
+			5, len, device->info.capabilities.maxBufferDescriptorRange,
+			"GraphicsDeviceRef_createBufferIntern()::len exceeds maxBufferDescriptorRange"
+		));
+
 	//The device is referenced only once every argument has been accepted.
 	//A refused buffer has no owner that releases the reference again.
 

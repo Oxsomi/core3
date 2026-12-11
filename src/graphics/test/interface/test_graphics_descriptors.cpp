@@ -395,6 +395,61 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "allocByNameNonArray", !table.allocByName("testBuffer", arrayId, desc));
 	Test_assert(t, "allocByNameMissing", !table.allocByName("notARegister", arrayId, desc));
 
+	//Buffer descriptor start and length against the device limits.
+
+	{
+		using namespace oxc::c;
+
+		const GraphicsDeviceCapabilities &caps = dev.info().capabilities;
+		const U64 limit = caps.maxBufferDescriptorRange;
+		const U64 alignment = caps.minBufferViewOffsetAlignment;
+		const U64 bigLen = limit + 256;
+
+		if(limit && bigLen <= caps.maxBufferSize && bigLen <= caps.maxAllocationSize && bigLen <= 512 * MIBI) {
+
+			DeviceBufferRef *bigBuffer = nullptr;
+			Error err = Error_none();
+			const CharString bigName = name("Test descriptor table big buffer");
+
+			if(!Test_assert(t, "bigBufferCreate", GraphicsDeviceRef_createBuffer(
+				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, NULL, &bigName, bigLen,
+				&bigBuffer, &err
+			)))
+				return;
+
+			const U64 start = limit / 2 / alignment * alignment;
+			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer, start, start + limit / 2, NULL, 0);
+			const Descriptor tooLong = Descriptor_buffer(bigBuffer, 0, limit + 4, NULL, 0);
+
+			Test_assert(t, "offsetDescriptorAccepted", DescriptorTableRef_setDescriptor(
+				table.handle(), 2, 0, false, &offsetDesc, &err
+			));
+
+			const Bool lengthRefused = !DescriptorTableRef_setDescriptor(table.handle(), 2, 0, false, &tooLong, &err);
+
+			Test_assert(
+				t, "lengthRefused", lengthRefused && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 3 && err.paramValue0 == limit + 4 && err.paramValue1 == limit
+			);
+
+			if(alignment > 4) {
+
+				const Descriptor misaligned = Descriptor_buffer(bigBuffer, alignment + 4, alignment + 4 + limit / 2, NULL, 0);
+				const Bool alignRefused = !DescriptorTableRef_setDescriptor(table.handle(), 2, 0, false, &misaligned, &err);
+
+				Test_assert(
+					t, "offsetAlignmentRefused", alignRefused && err.genericError == EGenericError_OutOfBounds &&
+					err.paramId == 3 && err.paramValue0 == alignment + 4 && err.paramValue1 == alignment
+				);
+			}
+
+			Test_assert(t, "unsetBigBuffer", table.unset(2, 0, 1, e_rr));
+			RefPtr_dec(&bigBuffer);
+		}
+
+		else Test_print(t, "Buffer descriptor range rows: the big buffer doesn't fit on this device, skipping");
+	}
+
 	if (hasBindless) {
 
 		//A bindless allocation finds the array whose register type matches, which is the first binding here.

@@ -1385,6 +1385,9 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(vendorId == EGraphicsVendorId_QCOM)
 			caps.maxAllocationSize = caps.maxBufferSize = 1 * GIBI;
 
+		caps.maxBufferDescriptorRange = caps.maxBufferSize;
+		caps.minBufferViewOffsetAlignment = 4;
+
 		//Fully converted type
 
 		gotoIfError3(clean, ListGraphicsDeviceInfo_resize(&tempInfos, tempInfos.length + 1, alloc, e_rr));

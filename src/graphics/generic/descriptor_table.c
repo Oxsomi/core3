@@ -758,6 +758,22 @@ Bool DescriptorTableRef_setDescriptors(
 						3, 0, "DescriptorTableRef_setDescriptors() buffer resource set at a non buffer register"
 					));
 
+				if (
+					type != EGfxRegisterType_ConstantBuffer &&
+					device->info.capabilities.minBufferViewOffsetAlignment &&
+					start % device->info.capabilities.minBufferViewOffsetAlignment
+				)
+					retError(clean, Error_outOfBounds(
+						3, start, device->info.capabilities.minBufferViewOffsetAlignment,
+						"DescriptorTableRef_setDescriptors()::buffer start is not a multiple of minBufferViewOffsetAlignment"
+					));
+
+				if(type != EGfxRegisterType_ConstantBuffer && descLen > device->info.capabilities.maxBufferDescriptorRange)
+					retError(clean, Error_outOfBounds(
+						3, descLen, device->info.capabilities.maxBufferDescriptorRange,
+						"DescriptorTableRef_setDescriptors()::buffer range exceeds maxBufferDescriptorRange"
+					));
+
 				if(type == EGfxRegisterType_ConstantBuffer) {
 
 					if(start & 255)
