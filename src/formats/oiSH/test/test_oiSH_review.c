@@ -417,11 +417,9 @@ static void checkStringTableRead(Test *t, StreamRef *stream, U64 start, const SH
 
 	if (!fullyLoaded) {
 
-		const CharString message = CharString_createRefCStrConst(error.errorStr);
-
 		Test_assert(
 			t, "reader reports the string table limit", error.genericError == EGenericError_InvalidParameter &&
-			CharString_equalsCStringSensitive(&message, "SHFile_read()::strings exceed oiDL automatic loading limits")
+			error.paramId == 0 && error.errorSubId == 8
 		);
 
 		Test_assert(t, "reader does not return a partial file", !readBack.binaries.ptr && !readBack.entries.ptr);

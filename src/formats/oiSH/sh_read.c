@@ -96,20 +96,20 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() header.version is invalid"));
 
 	if(!header.extensionCount || header.extensionCount > 32)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() header.extensionCount is invalid"));
+		retError(clean, Error_invalidParameter(0, 3, "SHFile_read() header.extensionCount is invalid"));
 
 	if(!header.extension2Count || header.extension2Count > 32)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() header.extension2Count is invalid"));
+		retError(clean, Error_invalidParameter(0, 4, "SHFile_read() header.extension2Count is invalid"));
 
 	//Capped at 16 because vendorMask is a U16.
 	//Rejecting zero also catches a file written before this field replaced the header's padding, which would
 	// otherwise read as "the writer knew no vendors" and widen every mask to everything.
 
 	if(!header.vendorCount || header.vendorCount > 16)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() header.vendorCount is invalid"));
+		retError(clean, Error_invalidParameter(0, 5, "SHFile_read() header.vendorCount is invalid"));
 
 	if (!header.stageCount)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() header.stageCount is invalid"));
+		retError(clean, Error_invalidParameter(0, 6, "SHFile_read() header.stageCount is invalid"));
 
 	*offset = (*offset + 15) & ~15;
 
@@ -132,13 +132,13 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		strings.settings.encryptionType ||
 		strings.settings.compressionType
 	)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() strings didn't match expectations"));
+		retError(clean, Error_invalidParameter(0, 7, "SHFile_read() strings didn't match expectations"));
 
 	//The string table must fit oiDL's automatic loading limits before its entries can be used below.
 
 	for (U64 i = 0; i < strings.entryStrings.length; ++i)
 		if (!DLFile_isFullyLoaded(&strings, i))
-			retError(clean, Error_invalidParameter(0, 1, "SHFile_read()::strings exceed oiDL automatic loading limits"));
+			retError(clean, Error_invalidParameter(0, 8, "SHFile_read()::strings exceed oiDL automatic loading limits"));
 
 	*offset = (*offset + 15) & ~15;
 
@@ -151,7 +151,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		shaderBuffers.settings.encryptionType ||
 		shaderBuffers.settings.compressionType
 	)
-		retError(clean, Error_invalidParameter(0, 1, "SHFile_read() shaderBuffers didn't match expectations"));
+		retError(clean, Error_invalidParameter(0, 9, "SHFile_read() shaderBuffers didn't match expectations"));
 
 	gotoIfError3(clean, ListSBFile_resize(&parsedShaderBuffers, shaderBuffers.entryStreams.length, alloc, e_rr));
 
@@ -590,14 +590,14 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	for (U64 i = 0; i < header.stageCount; ++i) {
 
 		if (fixedEntryInfo[i].pipelineStage >= EGfxPipelineStage_Count)
-			retError(clean, Error_invalidParameter(0, 0, "SHFile_read() stage[i].pipelineStage out of bounds"));
+			retError(clean, Error_invalidParameter(0, 10, "SHFile_read() stage[i].pipelineStage out of bounds"));
 
 		entry = (SHEntry) { .stage = fixedEntryInfo[i].pipelineStage };
 
 		U8 binaryCount = fixedEntryInfo[i].binaryCount;
 
 		if (!binaryCount)
-			retError(clean, Error_invalidParameter(0, 0, "SHFile_read() stage[i].binaryCount must be >0"));
+			retError(clean, Error_invalidParameter(0, 11, "SHFile_read() stage[i].binaryCount must be >0"));
 
 		CharString str = strings.entryStrings.ptr[entrypointNameStart + i];
 
@@ -621,7 +621,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 				if (inputs > 16 || outputs > 16)
 					retError(clean, Error_invalidParameter(
-						0, 0, "SHFile_read() stage[i].inputs or outputs out of bounds"
+						0, 12, "SHFile_read() stage[i].inputs or outputs out of bounds"
 					));
 
 				gotoIfError3(clean, StreamCursor_consume(&cursor, offset, entry.inputs, inputs, alloc, e_rr));
@@ -674,11 +674,11 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 				if (entry.waveSize && entry.stage != EGfxPipelineStage_Compute)
 					retError(clean, Error_invalidParameter(
-						0, 0, "SHFile_read() waveSize not supported by mesh or task shader"
+						0, 13, "SHFile_read() waveSize not supported by mesh or task shader"
 					));
 
 				if(!SHEntry_isValidWaveSize(entry.waveSize))
-					retError(clean, Error_invalidParameter(0, 0, "SHFile_read() entry.waveSize contained invalid data"));
+					retError(clean, Error_invalidParameter(0, 14, "SHFile_read() entry.waveSize contained invalid data"));
 
 				break;
 			}
@@ -713,7 +713,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			U16 entryId = fixedBinaryInfo[binaryId].entrypoint;
 
 			if (entryId != U16_MAX && entryId != i)
-				retError(clean, Error_invalidParameter(0, 0, "SHFile_read() stage[i].binaries[j] had mismatching entryId"));
+				retError(clean, Error_invalidParameter(0, 15, "SHFile_read() stage[i].binaries[j] had mismatching entryId"));
 		}
 
 		gotoIfError3(clean, SHFile_addEntrypoint(shFile, &entry, alloc, e_rr));
