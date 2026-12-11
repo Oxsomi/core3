@@ -164,6 +164,10 @@ namespace oxc { namespace gfxtest {
 		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, c::RefPtr *target, c::U32 expected
 	) noexcept;
 
+	[[nodiscard]] c::Bool pullPixels(
+		c::Test *t, gfx::Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels
+	) noexcept;
+
 	//D3D12's GPU based validation instruments raytracing libs into invalid bytecode, so a module that
 	//executes raytracing pipelines trades the suite's device for a dedicated one with only GPU based
 	//validation off. Scoped: the swap lasts as long as the object, and its end checks that instance's own

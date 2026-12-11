@@ -2162,6 +2162,12 @@ Every startRender needs to match an endRender. During the render it's not allowe
 
 A graphics pipeline for use with DirectRendering needs to set the attachment count (and format(s)) or the depth stencil format. One that doesn't use direct rendering can't be used.
 
+### Video frames
+
+A decoded video frame is two textures: an R8 luma plane at full size and an RG8 chroma plane at half width and half height. Both planes are sampled with the same normalized coordinate, and the pixel shader converts them to RGB with the color functions in `color.hlsli`. Chroma sampling is Nearest; for even frame sizes luma pixel (x, y) reads chroma texel (floor(x / 2), floor(y / 2)). Odd sizes still share the one normalized coordinate between the planes: on a 7-wide frame drawn to an 8 pixel wide target, render pixel x = 6 reads luma texel 5 with chroma texel 3.
+
+The first row of a decoded frame is its top line; the vertex shader maps y to uv with 1 - y.
+
 ### Bindful descriptors
 
 #### bindDescriptorHeap
