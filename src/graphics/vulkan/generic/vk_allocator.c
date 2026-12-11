@@ -311,7 +311,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 			goto clean;
 		}
 
-		//A shared block is halved while it would go past the budget, down to what the request needs
+		//A shared block is halved while it would go past the budget, down to what the request needs and its alignment
 
 		const U64 newBlockSize = cpuSided ? allocator->device->blockSizeCpu : allocator->device->blockSizeGpu;
 		memAlloc.allocationSize = isDedicated ? memReq.size :
@@ -326,7 +326,8 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 		while (
 			known && !isDedicated &&
-			usedMem + memAlloc.allocationSize > budget && (memAlloc.allocationSize >> 1) >= memReq.size
+			usedMem + memAlloc.allocationSize > budget && (memAlloc.allocationSize >> 1) >= memReq.size &&
+			(memAlloc.allocationSize >> 1) >= memReq.alignment
 		)
 			memAlloc.allocationSize >>= 1;
 
@@ -455,9 +456,11 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 		if (!allocator->blocks.ptr[i].isActive)
 			break;
 
+	//A dedicated block holds one allocation at offset 0: no alignment inside; a shared block keeps the driver's alignment
+
 	AllocationBufferAllocate allocation = (AllocationBufferAllocate) {
 		.allocationBuffer = &block.allocations,
-		.alignment = memReq.alignment,
+		.alignment = isDedicated ? 1 : memReq.alignment,
 		.isNonLinearResource = resourceType != EResourceType_DeviceBuffer,
 		.alloc = GraphicsDevice_getAlloc(allocator->device)
 	};
