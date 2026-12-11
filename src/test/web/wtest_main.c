@@ -52,6 +52,7 @@ WTEST_SUITE(formats_json);
 WTEST_SUITE(types_mesh);
 WTEST_SUITE(formats_obj);
 WTEST_SUITE(formats_ply);
+WTEST_SUITE(formats_store);
 WTEST_SUITE(formats_oiDL);
 WTEST_SUITE(formats_oiSB);
 WTEST_SUITE(formats_oiSH);
@@ -96,6 +97,7 @@ static const WTestSuite WTest_suites[] = {
 	{ "types_mesh",          OxC3_test_types_mesh,          EWTestDir_Default      },
 	{ "formats_obj",         OxC3_test_formats_obj,         EWTestDir_Default      },
 	{ "formats_ply",         OxC3_test_formats_ply,         EWTestDir_Default      },
+	{ "formats_store",       OxC3_test_formats_store,       EWTestDir_Default      },
 	{ "formats_oiDL",        OxC3_test_formats_oiDL,        EWTestDir_Default      },
 	{ "formats_oiSB",        OxC3_test_formats_oiSB,        EWTestDir_Default      },
 	{ "formats_oiSH",        OxC3_test_formats_oiSH,        EWTestDir_Default      },
