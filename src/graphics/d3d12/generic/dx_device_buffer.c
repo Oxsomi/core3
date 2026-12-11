@@ -70,12 +70,10 @@ Bool DxDeviceBuffer_transition(
 		.Size = UINT64_MAX            //Sized barrier not allowed
 	};
 
-	//Track the resource before mutating it: the submit reset can then return it to NONE. A failed tracked push
-	// leaves the state untouched and unlisted; a failed barrier push after the tracked one leaves a listed
-	// resource whose reset is a no-op, and neither path records a barrier for untracked state.
+	//Listed before the state changes, so the submit reset can return it to NONE.
 
-	if (bufferBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
-		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource *)buffer, alloc, e_rr));
+	if(bufferBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
+		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource*) buffer, alloc, e_rr));
 
 	gotoIfError3(clean, ListD3D12_BUFFER_BARRIER_pushBack(bufferBarriers, bufferBarrier, alloc, e_rr));
 
@@ -566,9 +564,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 			ID3D12ManualWriteTrackingResource *tracking =
 				(ID3D12ManualWriteTrackingResource*) stagingResource->resource.debugExt;
 
-			//The frame takes the staging buffer's reference before its first transition, so a failure below
-			// can not free it while the submit reset still lists it: the reset runs when the next submit closes,
-			// long before this frame completes. A failed add keeps the local reference and clean frees it.
+			//In flight before the first transition, so a failure can't free a listed buffer.
 
 			if(GraphicsDevice_isInFlight(device, tempStagingResource))
 				RefPtr_dec(&tempStagingResource);
@@ -629,8 +625,6 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 
 				allocRange += len;
 			}
-
-			//The staging buffer went in flight before its first transition, so there is nothing to relinquish here.
 		}
 
 		//Use staging buffer

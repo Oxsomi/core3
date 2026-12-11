@@ -21,6 +21,7 @@
 //graphics/d3d12/direct3d12.h
 
 #pragma once
+#include <stddef.h>
 #include "types/container/list.h"
 #include "types/container/string.h"
 #include "d3d12.h"
@@ -186,12 +187,19 @@ typedef struct DeviceData DeviceData;
 static const U32 raytracingShaderIdSize = 32;
 static const U32 raytracingShaderAlignment = 64;
 
-//The tracking prefix DxDeviceBuffer and DxUnifiedTexture share at identical offsets, so one device list can reset both.
+//Tracking prefix of DxDeviceBuffer and DxUnifiedTexture, so one list can reset both.
 typedef struct DxTrackedResource {
 	ID3D12Resource *resource;
 	D3D12_BARRIER_SYNC lastSync;
 	D3D12_BARRIER_ACCESS lastAccess;
 } DxTrackedResource;
+
+static_assert(
+	offsetof(DxTrackedResource, resource) == offsetof(DxUnifiedTexture, image) &&
+	offsetof(DxTrackedResource, lastSync) == offsetof(DxUnifiedTexture, lastSync) &&
+	offsetof(DxTrackedResource, lastAccess) == offsetof(DxUnifiedTexture, lastAccess),
+	"the tracked-resource cast needs the resource pointer and the tracking fields at equal offsets"
+);
 
 TList(D3D12_TEXTURE_BARRIER);
 TList(D3D12_BUFFER_BARRIER);

@@ -443,8 +443,7 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 
 		DxUnifiedTexture *managedImageExt = TextureRef_getImgExtT(textureRef, Dx, 0, i);
 
-		//A new texture starts never initialised: the zeroed layout would read as COMMON, so UNDEFINED is set
-		// explicitly and the first barrier ever discards. Swapchain images run this loop too, at create and re-create.
+		//Starts never initialized, so the first barrier discards.
 
 		managedImageExt->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
 		managedImageExt->lastLayout = D3D12_BARRIER_LAYOUT_UNDEFINED;
@@ -511,15 +510,11 @@ Bool DxUnifiedTexture_transition(
 
 	Bool s_uccess = true;
 
-	//"Never initialised" is its own state: a new texture starts at UNDEFINED and only that first barrier ever
-	// discards. A submit reset returns lastSync to NONE but never touches lastLayout, so contents survive it.
-
 	const Bool neverInit = image->lastLayout == D3D12_BARRIER_LAYOUT_UNDEFINED;
 
 	//Avoid duplicate barriers except in one case:
 	//direct3d12 has the concept of UAVBarriers, which always need to be inserted in-between two compute calls.
 	//Otherwise, it's not synchronized correctly.
-	//A duplicate is same sync, access AND layout: a barrier that changes the layout is not a duplicate.
 
 	if (
 		image->lastSync == sync && image->lastAccess == access && layout == image->lastLayout &&
@@ -540,14 +535,6 @@ Bool DxUnifiedTexture_transition(
 		.AccessBefore = image->lastSync == D3D12_BARRIER_SYNC_NONE ? D3D12_BARRIER_ACCESS_NO_ACCESS : image->lastAccess,
 		.AccessAfter = access,
 
-		//The layout before is always the last layout: layout is a property of the resource that outlives a
-		// submit, so a reset leaves it in place and the first barrier of a submit keeps the contents.
-		//Only the never initialised state discards, through UNDEFINED: the validator refuses LAYOUT_COMMON
-		// as the before layout of a NO_ACCESS barrier. The DISCARD flag is what makes that first use count as
-		// the resource's initialization: NOT_ZEROED render target capable resources must see a discard, clear
-		// or copy first, and only a flagged barrier is the discard (an unflagged UNDEFINED transition leaves
-		// compression metadata uninitialized).
-
 		.LayoutBefore = image->lastLayout,
 		.LayoutAfter = layout,
 
@@ -559,12 +546,10 @@ Bool DxUnifiedTexture_transition(
 		.Subresources = *range
 	};
 
-	//Track the resource before mutating it: the submit reset can then return it to NONE. A failed tracked push
-	// leaves the state untouched and unlisted; a failed barrier push after the tracked one leaves a listed
-	// resource whose reset is a no-op, and neither path records a barrier for untracked state.
+	//Listed before the state changes, so the submit reset can return it to NONE.
 
-	if (imageBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
-		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource *)image, alloc, e_rr));
+	if(imageBarrier.SyncBefore == D3D12_BARRIER_SYNC_NONE)
+		gotoIfError3(clean, ListDxTrackedResource_pushBack(trackedResources, (DxTrackedResource*) image, alloc, e_rr));
 
 	gotoIfError3(clean, ListD3D12_TEXTURE_BARRIER_pushBack(imageBarriers, imageBarrier, alloc, e_rr));
 

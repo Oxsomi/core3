@@ -112,7 +112,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	const Bool grown = acq >= ELockAcquire_Success &&
 		GraphicsDeviceRef_resizeStagingBuffer(deviceRef, 192 * MIBI, &t->err);
 
-	//The automatic shrink's quiet window starts here, so frames of earlier tests can't make it fire during the load
+	//Restart the automatic shrink's quiet window
 
 	if(grown) {
 		device->stagingQuietFrames = 0;
@@ -144,8 +144,6 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
 		return;
-
-	//The load left the grown buffer in place, so the shrink below has something to shrink
 
 	if(!Test_assert(t, "shrinkLoadKept", bufferOf(device->staging)->resource.size == 192 * MIBI))
 		return;

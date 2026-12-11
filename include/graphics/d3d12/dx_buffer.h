@@ -34,15 +34,10 @@ typedef struct DxDeviceBuffer {
 	D3D12_BARRIER_ACCESS lastAccess;
 } DxDeviceBuffer;
 
-//The (DxTrackedResource *) casts need the resource pointer and the two tracking fields at equal offsets in all three.
-
 static_assert(
 	offsetof(DxTrackedResource, resource) == offsetof(DxDeviceBuffer, buffer) &&
-	offsetof(DxTrackedResource, resource) == offsetof(DxUnifiedTexture, image) &&
 	offsetof(DxTrackedResource, lastSync) == offsetof(DxDeviceBuffer, lastSync) &&
-	offsetof(DxTrackedResource, lastSync) == offsetof(DxUnifiedTexture, lastSync) &&
-	offsetof(DxTrackedResource, lastAccess) == offsetof(DxDeviceBuffer, lastAccess) &&
-	offsetof(DxTrackedResource, lastAccess) == offsetof(DxUnifiedTexture, lastAccess),
+	offsetof(DxTrackedResource, lastAccess) == offsetof(DxDeviceBuffer, lastAccess),
 	"the tracked-resource cast needs the resource pointer and the tracking fields at equal offsets"
 );
 

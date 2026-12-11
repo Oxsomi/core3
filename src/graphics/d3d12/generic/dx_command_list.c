@@ -1895,7 +1895,6 @@ void DX_WRAP_FUNC(CommandList_process)(
 						//WriteBufferImmediate DEFAULT mode's completion is not clearly covered by SYNC_COPY, so widen the
 						// slot's next drain to SYNC_ALL by nudging its tracked sync; the ->INDIRECT_ARGUMENT transition below
 						// then emits SyncBefore = SYNC_ALL while keeping DxDeviceBuffer's state consistent.
-						//The Group A transition above already tracks the slot, so the submit reset returns the nudge to NONE.
 
 						argsBuf->lastSync = D3D12_BARRIER_SYNC_ALL;
 					}

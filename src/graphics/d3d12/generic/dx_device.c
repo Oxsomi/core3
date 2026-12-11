@@ -1234,8 +1234,7 @@ clean:
 	return s_uccess;
 }
 
-//The submit reset returns every listed resource to its post-scope state and empties the list. A failed submit
-// resets too, before anything is released: a resource freed in between would make the next reset write freed memory.
+//Returns every listed resource to NONE and empties the list
 
 static void DxGraphicsDevice_resetTracking(DxGraphicsDevice *deviceExt) {
 
@@ -1244,6 +1243,7 @@ static void DxGraphicsDevice_resetTracking(DxGraphicsDevice *deviceExt) {
 		tracked->lastSync = D3D12_BARRIER_SYNC_NONE;
 		tracked->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
 	}
+
 	ListDxTrackedResource_clear(&deviceExt->trackedResources, NULL);
 }
 
@@ -1628,8 +1628,6 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		gotoIfError3(clean, dxCheck(commandBuffer->lpVtbl->Close(commandBuffer), e_rr));
 
-		//A listed resource can not be freed while it is on the list; the reset runs right after Close on the recording thread.
-
 		DxGraphicsDevice_resetTracking(deviceExt);
 		recordingAllocator = NULL;
 	}
@@ -1685,9 +1683,6 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	signalled = true;
 
 clean:
-
-	//A failed submit leaves its list behind too: reset it here, before anything below is released, since a
-	// resource freed in between would make the next submit's reset write freed memory.
 
 	if(!s_uccess) {
 		DxGraphicsDevice_resetTracking(deviceExt);
@@ -1758,8 +1753,6 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 
 	Bool s_uccess = true;
 
-	//Declared before the first goto, so clean always reads initialized values.
-
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
 
@@ -1772,7 +1765,7 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 
 	gotoIfError3(clean, dxCheck(commandBuffer->buffer->lpVtbl->Close(commandBuffer->buffer), e_rr));
 
-	//A listed resource can not be freed while it is on the list; the reset runs right after Close on the recording thread.
+	//Reset what this submit tracked
 
 	DxGraphicsDevice_resetTracking(deviceExt);
 
@@ -1814,9 +1807,6 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	commandBuffer->lastRootSig[0] = commandBuffer->lastRootSig[1] = NULL;
 
 clean:
-
-	//A failed flush leaves its list behind too: reset it before returning, since a resource freed in between
-	// would make the next submit's reset write freed memory.
 
 	if(!s_uccess)
 		DxGraphicsDevice_resetTracking(deviceExt);

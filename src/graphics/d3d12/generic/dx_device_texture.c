@@ -103,10 +103,6 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 		DxDeviceBuffer *stagingResourceExt = DeviceBuffer_ext(stagingResource, Dx);
 		U8 *location = stagingResource->resource.mappedMemoryExt;
 
-		//The frame takes the staging buffer's reference before its first transition, so a failure below
-		// can not free it while the submit reset still lists it: the reset runs when the next submit closes,
-		// long before this frame completes. A failed add keeps the local reference and clean frees it.
-
 		if(GraphicsDevice_isInFlight(device, tempStagingResource))
 			RefPtr_dec(&tempStagingResource);
 
@@ -255,8 +251,6 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 				texture->isPendingFullCopy ? NULL : &srcBox        //Unaligned textures have a GPUBV bug in SDK version 613
 			);
 		}
-
-		//The staging buffer went in flight before its first transition, so there is nothing to relinquish here.
 	}
 
 	//Use staging buffer
