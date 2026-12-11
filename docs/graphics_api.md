@@ -743,11 +743,9 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
 ));
 ```
 
-- A kept translation is a primary command buffer on Vulkan and a direct command list on D3D12, one per frame in flight, per swapchain image the recording uses (the image every swapchain in it acquired for the submit) and per breadcrumb claim position (below).
-- It is translated once against fixed entry states: the state each resource (buffer or image) is in at its first use in the recording. At every submit the frame's command buffer before it ends with the transitions from the tracked states to those entry states; then the kept translation runs, and every resource it uses is tracked in the state of its last use. The frame goes on in the next command buffer, and all of them go into the submit's one `vkQueueSubmit` or `ExecuteCommandLists`, in order. So uploads before it, pulls after it and the lists around it see the same ordering as without the flag.
-- Only what the recording names reaches a kept translation. Values that change per submit have to reach the GPU through buffer contents, never through push constants, dispatch sizes or a different resource: those are frozen with the recording. Recording again, resizing a swapchain it uses or writing a descriptor table it binds retires its translations; so do 64 submits without it, which is what frees the translations of a list that was freed. A step that fails while a kept translation is made (printed, as without the flag) fails that submit instead of being left out of every later one.
-- With breadcrumbs, a kept translation has the slots of its scopes baked in, from the frame's claim position where it starts, so that position is part of what it is kept for (in a steady frame it is the same every submit). Running it again claims the same scopes in the same slots, so a device loss names them as without the flag. A frame that doesn't have a slot left for each of its scopes translates it as without the flag.
-- What can't be kept is translated every submit, as without the flag, with a performance warning at most once a second naming why (`CommandList::replayBlocker`, or no breadcrumb slots left): ray tracing ops and acceleration structure transitions, push descriptors, a rotated `CopyImage` and more than 8 swapchains in one recording.
+- A kept translation is submitted again by every later submit of the recording. The ordering around it is the one it had without the flag.
+- Only what the recording names reaches a kept translation: values that change per submit have to reach the GPU through buffer contents, never through push constants, dispatch sizes or a different resource, which are frozen with the recording.
+- What can't be kept is translated every submit, as without the flag, with a performance warning at most once a second naming why (`CommandList::replayBlocker`).
 - `GraphicsDevice::replayHits`, `replayMisses` and `replayUncacheable` count, per submitted replayable list, a kept translation run again, a recording translated into a new kept one, and one translated without being kept.
 
 ### Properties
@@ -755,7 +753,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createCommandList(
 - device; owning device.
 - state; if the command list has been opened before and if it's open or closed right now.
 - flags; ECommandListFlags, fixed at creation: AllowResize lets the command buffer grow when it runs out of memory (without it the command that doesn't fit is refused), Replayable lets the backend keep its translation (see "Replayable command lists").
-- recordId, replayBlocker; which recording the list holds (unique in the process) and, for a Replayable list, what keeps the backend from keeping its translation (NULL when nothing does).
+- recordId, replayBlocker; which recording the list holds (unique on its device) and, for a Replayable list, what keeps the backend from keeping its translation (NULL when nothing does).
 - resources; which resources are in use by the command list (a `HashSetRefPtr`).
 - data; The current recorded commands.
 - commandOps; The opcodes for which commands are recorded.

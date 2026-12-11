@@ -168,7 +168,7 @@ typedef struct DescriptorTable {
 	HashSetDescriptorTableResourceRef resources;     //All resources that are bound by the table
 	ListDescriptorTableBinding bindings;
 
-	//Stamped by every write (set or unset) from a process wide counter, so a newer write has a higher one: a kept
+	//Stamped by every write (set or unset) with the device's counter, so a newer write has a higher one: a kept
 	// translation of a command list that names the table is made again after it (CommandList_replayStamp).
 
 	U64 writeId;

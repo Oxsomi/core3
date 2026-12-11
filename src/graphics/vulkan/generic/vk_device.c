@@ -2266,8 +2266,8 @@ clean:
 	return s_uccess;
 }
 
-//Gives each resource the kept translation transitions the tracker state it found at the first use (saved), or keeps
-// the state the translation left it in as its exit and then does so.
+//Puts each resource's trackers back to the state the translation found at its first use; takeExits takes the current
+// state as its exit first.
 
 static void VkReplayStates_restore(ListVkReplayState states, Bool takeExits) {
 
@@ -3172,7 +3172,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//Kept translations of recordings that weren't submitted for a while are retired; a freed list's never come back
 
 		for(U64 i = deviceExt->replayKept.length; i > 0; --i)
-			if(device->submitId - deviceExt->replayKept.ptr[i - 1].lastSubmitId > VK_REPLAY_MAX_IDLE_SUBMITS)
+			if(device->submitId - deviceExt->replayKept.ptr[i - 1].lastSubmitId > GRAPHICS_REPLAY_MAX_IDLE_SUBMITS)
 				gotoIfError3(clean, VkGraphicsDevice_retireKept(deviceExt, i - 1, alloc, e_rr));
 
 		//Record commands
@@ -3607,6 +3607,12 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
 
+	//Uploads call this before the frame's first list; a BLAS update in a list can call it after a kept translation split the
+	// frame, and then the pending copies and builds stay in the frame's one submit.
+
+	if(deviceExt->submitBuffers.length)
+		return s_uccess;
+
 	const U64 splits = GraphicsDevice_logThrottled(
 		device, EGraphicsDeviceMessage_SubmitFlushed, 1 * SECOND
 	);
@@ -3617,14 +3623,6 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 			"threshold, which adds a GPU sync point; raise flushThreshold or batch smaller uploads "
 			"(%u since the last report)", (U32) splits
 		);
-
-	//It submits and resets the frame's current command buffer only, so it can't come after a kept translation split the
-	// frame (it only comes from the uploads, before the frame's first list)
-
-	if(deviceExt->submitBuffers.length)
-		retError(clean, Error_invalidState(
-			0, "VkGraphicsDevice_flush() can't flush a frame that kept translations already split"
-		));
 
 	//End current command list
 

@@ -360,6 +360,11 @@ typedef struct GraphicsDevice {
 
 	U64 replayHits, replayMisses, replayUncacheable;
 
+	//Numbers for CommandList::recordId and DescriptorTable::writeId, per device, so a newer recording or write of this
+	// device has a higher one than any older one; they are only compared within a device.
+
+	AtomicI64 replayRecordIds, tableWriteIds;
+
 	//Temporary for processing command list and to avoid allocations
 
 	ListSpinLockPtr currentLocks;
@@ -421,11 +426,15 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
 	U64 platform[4];                        //The platform part of the device, set up with the device; see device_internal.h
-	U8 padding[40];
+	U8 padding[24];
 
 } GraphicsDevice;
 
 static_assert(sizeof(GraphicsDevice) % 64 == 0, "GraphicsDevice must be a 64 byte multiple, its backend ext follows it");
+
+//How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
+
+#define GRAPHICS_REPLAY_MAX_IDLE_SUBMITS 64
 
 typedef RefPtr GraphicsDeviceRef;
 

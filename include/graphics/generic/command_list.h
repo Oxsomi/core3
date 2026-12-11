@@ -155,11 +155,8 @@ typedef struct CommandList {
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
 
-	//Replay (ECommandListFlags_Replayable), both set by every CommandListRef_end.
-	//recordId names the current recording, from a process wide counter, so a translation kept for an earlier recording,
-	// or for a freed list at the same address, never matches it.
-	//replayBlocker names what keeps a Replayable recording from being kept (an op or a resource kind), NULL when it can be
-	// kept and for a list without the flag.
+	//Both set by every CommandListRef_end: recordId names the recording (from the device's counter, so a freed list at
+	// the same address never matches), replayBlocker what keeps a Replayable recording from being kept (NULL if nothing).
 
 	U64 recordId;
 	const C8 *replayBlocker;

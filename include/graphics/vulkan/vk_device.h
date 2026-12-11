@@ -95,13 +95,9 @@ TList(VkCommandBuffer);
 
 typedef struct VkDeviceBuffer VkDeviceBuffer;
 
-//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a primary command buffer translated once for
-// one frame in flight, swapchain image key and breadcrumb claim position, and submitted again by every later submit of
-// the recording in that frame.
-//states holds each resource the recording transitions, with the state of its first use (entry), which the translation
-// starts from, and of its last (exit), which it leaves the resource in. A submit transitions every one of them to its
-// entry at the end of the command buffer before the kept one, and sets their trackers to the exits after it.
-//saved is only used while translating: the tracker the first use found, which it gets back once the translation is done.
+//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a primary command buffer translated once
+// for one frame in flight, swapchain image key and breadcrumb claim position, and submitted again by every later
+// submit of the recording in that frame.
 
 typedef struct VkReplayState {
 
@@ -109,6 +105,8 @@ typedef struct VkReplayState {
 		VkDeviceBuffer *buffer;
 		VkUnifiedTexture *image;
 	};
+
+	//The tracker states of this resource: entry (first use), exit (last use), saved (what the first use found)
 
 	VkPipelineStageFlagBits2 entryStage, exitStage, savedStage;
 	VkAccessFlagBits2 entryAccess, exitAccess, savedAccess;
@@ -171,10 +169,6 @@ typedef struct VkReplayTiming {
 } VkReplayTiming;
 
 TList(VkReplayTiming);
-
-//How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
-
-#define VK_REPLAY_MAX_IDLE_SUBMITS 64
 
 //The highest descriptor set index OxC3 will bind on Vulkan, and so the highest register space a layout may
 //name there: on SPIR-V a space IS a set index, and a pipeline layout has to describe EVERY index up to the

@@ -1336,8 +1336,8 @@ clean:
 	return s_uccess;
 }
 
-//Gives each resource the kept translation transitions the tracker state it found at the first use (saved), or keeps
-// the state the translation left it in as its exit and then does so.
+//Puts each resource's trackers back to the state the translation found at its first use; takeExits takes the current
+// state as its exit first.
 
 static void DxReplayStates_restore(ListDxReplayState states, Bool takeExits) {
 
@@ -2087,7 +2087,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//Kept translations of recordings that weren't submitted for a while are retired; a freed list's never come back
 
 		for(U64 i = deviceExt->replayKept.length; i > 0; --i)
-			if(device->submitId - deviceExt->replayKept.ptr[i - 1].lastSubmitId > DX_REPLAY_MAX_IDLE_SUBMITS)
+			if(device->submitId - deviceExt->replayKept.ptr[i - 1].lastSubmitId > GRAPHICS_REPLAY_MAX_IDLE_SUBMITS)
 				gotoIfError3(clean, DxGraphicsDevice_retireKept(deviceExt, i - 1, alloc, e_rr));
 
 		//Record commands
@@ -2333,10 +2333,21 @@ clean:
 
 Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *commandBuffer, Error *e_rr) {
 
+	Bool s_uccess = true;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
+	//Uploads call this before the frame's first list; a BLAS update in a list can call it after a kept translation split the
+	// frame, and then the pending copies and builds stay in the frame's one submit.
+
+	if(deviceExt->submitLists.length)
+		return s_uccess;
+
 	//The Vulkan twin hints the same way; see EGraphicsDeviceMessage_SubmitFlushed
 
 	const U64 splits = GraphicsDevice_logThrottled(
-		GraphicsDeviceRef_ptr(deviceRef), EGraphicsDeviceMessage_SubmitFlushed, 1 * SECOND
+		device, EGraphicsDeviceMessage_SubmitFlushed, 1 * SECOND
 	);
 
 	if(splits)
@@ -2346,22 +2357,9 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 			"(%u since the last report)", (U32) splits
 		);
 
-	Bool s_uccess = true;
-
 	if(commandBuffer->inRender)
 		retError(clean, Error_invalidState(
 			0, "DxGraphicsDevice_flush() can't flush while in render, because it can't efficiently be split up"
-		));
-
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
-	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
-
-	//It executes and resets the frame's current command list only, so it can't come after a kept translation split the
-	// frame (it only comes from the uploads, before the frame's first list)
-
-	if(deviceExt->submitLists.length)
-		retError(clean, Error_invalidState(
-			0, "DxGraphicsDevice_flush() can't flush a frame that kept translations already split"
 		));
 
 	//End current command list. Closed, it isn't the list a failed submit closes and drops (it may be in flight), until

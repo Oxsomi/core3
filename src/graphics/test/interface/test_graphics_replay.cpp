@@ -20,11 +20,8 @@
 
 //graphics/test/interface/test_graphics_replay.cpp
 
-//Replay/*: Replayable command lists (ECommandListFlags_Replayable). A kept translation runs again in every later submit
-// of its recording; each row checks the replay counters say it was translated once per frame in flight and replayed after.
-
-//Both C++ headers come BEFORE the block below: a standard header included after the C headers landed in oxc::c finds
-// its guard already tripped and leaves its symbols in that namespace.
+//Replay/*: Replayable command lists (ECommandListFlags_Replayable); a kept translation runs again in every later
+// submit of its recording.
 
 #include "test_graphics_shared.hpp"
 
@@ -38,6 +35,7 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 	#include "platforms/window_manager.h"
 	#include "platforms/window.h"
+	#include "graphics/generic/blas.h"
 	#include "graphics/generic/command_list.h"
 	#include "graphics/generic/commands.h"
 	#include "graphics/generic/device.h"
@@ -50,108 +48,23 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
 
-namespace {
+#include "test_graphics_replay_shared.hpp"
 
-	//The device the rows run on and the rounds a row runs: three per frame in flight
-
-	struct ReplayRig {
-
-		Test *t;
-		Device dev;
-		GraphicsDevice *device;
-
-		U32 framesInFlight, rounds;
-
-		[[nodiscard]] Error *err() const noexcept { return &t->err; }
-	};
-
-	//The counters a row reads around its rounds (GraphicsDevice::replayHits, replayMisses, replayUncacheable)
-
-	struct ReplayCounters {
-		U64 hits, misses, refused;
-
-		explicit ReplayCounters(const GraphicsDevice *device) noexcept :
-			hits(device->replayHits), misses(device->replayMisses), refused(device->replayUncacheable) {}
-
-		//Translated `misses` times and replayed every other time since, never refused
-
-		[[nodiscard]] Bool kept(const GraphicsDevice *device, U64 uses, U64 translated) const noexcept {
-			return
-				device->replayMisses - misses == translated && device->replayHits - hits == uses - translated &&
-				device->replayUncacheable == refused;
-		}
-	};
-
-	//An 8x8 RGBA8 pull: how often it came back and how many of its texels differ from the expected ones
-
-	struct ReplayPixels {
-		U32 count;
-		U32 pixels[64];
-	};
-
-	void replayPixelPull(void *resource, void *dataPtr, void *context) {
-
-		(void) resource;
-
-		const c::Buffer *data = (const c::Buffer*) dataPtr;
-		ReplayPixels *result = (ReplayPixels*) context;
-
-		++result->count;
-
-		for(U64 i = 0; i < 64 && data && (i + 1) * 4 <= Buffer_length(*data); ++i)
-			result->pixels[i] = ((const U32*) data->ptr)[i];
-	}
-
-	//A whole image pull of any size: how often it came back, its first texel and how many differ from it
-
-	struct ReplayImagePull {
-		U32 count, first, mismatches;
-	};
-
-	void replayImagePull(void *resource, void *dataPtr, void *context) {
-
-		(void) resource;
-
-		const c::Buffer *data = (const c::Buffer*) dataPtr;
-		ReplayImagePull *result = (ReplayImagePull*) context;
-		const U32 *texels = data ? (const U32*) data->ptr : nullptr;
-
-		++result->count;
-		result->first = texels ? texels[0] : 0;
-		result->mismatches = 0;
-
-		for(U64 i = 1; texels && (i + 1) * 4 <= Buffer_length(*data); ++i)
-			result->mismatches += texels[i] != texels[0];
-	}
-
-	void replayCountPull(void *resource, void *context) {
-		(void) resource;
-
-		++*(U32*) context;
-	}
-
-	//The clear color of round n, and how it reads back from RGBA8: every channel is a multiple of 1/255, so it is exact
-
-	oxc::c::F32x4 roundColor(U32 n) noexcept {
-		return oxc::F32x4((F32) (n * 17 % 256) / 255, 0x33 / 255.f, (F32) (255 - n * 17 % 256) / 255, 1).handle();
-	}
-
-	U32 roundTexel(U32 n) noexcept {
-		return (n * 17 % 256) | (0x33u << 8) | ((255 - n * 17 % 256) << 16) | (0xFFu << 24);
-	}
-}
+using namespace oxc::gfxtest;
 
 // -- Replay/copy: buffers -----------------------------------------------------------------------------------------------
 
-//input -> mid -> output in two scopes, the second reading what the first wrote; swapped moves the halves on the way,
-// which a translation of the earlier recording would not
+//input -> mid -> output in two scopes, the second reading what the first wrote; swapped moves the halves on the way
 
 static Bool Test_replayRecordChain(
-	gfx::CommandList &list, gfx::DeviceBuffer &input, gfx::DeviceBuffer &mid, gfx::DeviceBuffer &output, Bool swapped,
+	oxc::gfx::CommandList &list,
+	oxc::gfx::DeviceBuffer &input,
+	oxc::gfx::DeviceBuffer &mid,
+	oxc::gfx::DeviceBuffer &output,
+	Bool swapped,
 	Error *e_rr
 ) {
 
@@ -159,7 +72,7 @@ static Bool Test_replayRecordChain(
 	Bool ok = list.begin(true, e_rr);
 
 	{
-		gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
 
 		ok = ok && (
 			swapped ?
@@ -169,8 +82,26 @@ static Bool Test_replayRecordChain(
 	}
 
 	{
-		gfx::CommandScope scope = list.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = list.scope({}, 2, {}, e_rr);
 		ok = ok && scope.copyBuffer(mid, output, { 0, 0, len }, e_rr);
+	}
+
+	return list.end(e_rr) && ok;
+}
+
+static Bool recordCopy(
+	oxc::gfx::CommandList &list,
+	oxc::gfx::DeviceBuffer &src,
+	oxc::gfx::DeviceBuffer &dst,
+	U64 len,
+	Error *e_rr
+) {
+
+	Bool ok = list.begin(true, e_rr);
+
+	{
+		oxc::gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
+		ok = ok && scope.copyBuffer(src, dst, { 0, 0, len }, e_rr);
 	}
 
 	return list.end(e_rr) && ok;
@@ -185,13 +116,12 @@ static void Test_replayCopy(ReplayRig &rig) {
 	Test_setModule(t, "Replay/copy");
 
 	U32 zero[16] = {};
-	c::Buffer zeroRef = Buffer_createRefConst(zero, sizeof(zero));
+	Buffer zeroRef = Buffer_createRefConst(zero, sizeof(zero));
 	const EGraphicsResourceFlag cpu = EGraphicsResourceFlag_CPUBacked;
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 
-	gfx::DeviceBuffer input, staged, mid, output;
-	gfx::DeviceBuffer pullSource;
-	gfx::CommandList replay, writer;
+	oxc::gfx::DeviceBuffer input, staged, mid, output;
+	oxc::gfx::DeviceBuffer pullSource;
+	oxc::gfx::CommandList replay, writer;
 
 	if (
 		!Test_assert(t, "copyCreate",
@@ -201,7 +131,7 @@ static void Test_replayCopy(ReplayRig &rig) {
 				EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay mid", &zeroRef, mid, nullptr, e_rr
 			) &&
 			dev.createBufferData(EDeviceBufferUsage_None, cpu, "Replay output", &zeroRef, output, nullptr, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, replay, replayable, e_rr) &&
+			dev.createCommandList(4 * KIBI, 16, 16, replay, REPLAYABLE, e_rr) &&
 			dev.createCommandList(4 * KIBI, 16, 16, writer, ECommandListFlags_AllowResize, e_rr) &&
 			dev.createBuffer(
 				EDeviceBufferUsage_None, cpu, "Replay pull source", 16 * sizeof(U32), pullSource, nullptr, e_rr
@@ -210,32 +140,19 @@ static void Test_replayCopy(ReplayRig &rig) {
 	)
 		return;
 
-	//The list keeps the flags it was made with, and has no recording yet
+	//A plain list earlier in the same submit writes what the kept list reads
 
-	Test_assert(t, "flagsKept", replay.data()->flags == replayable && !replay.data()->recordId);
-
-	//The writer copies staged into input: a plain list earlier in the same submit writing what the kept one reads
-
-	Bool recorded = writer.begin(true, e_rr);
-
-	{
-		gfx::CommandScope scope = writer.scope({}, 1, {}, e_rr);
-		recorded = recorded && scope.copyBuffer(staged, input, { 0, 0, sizeof(zero) }, e_rr);
-	}
-
-	recorded = writer.end(e_rr) && recorded && Test_replayRecordChain(replay, input, mid, output, false, e_rr);
+	Bool recorded = recordCopy(writer, staged, input, sizeof(zero), e_rr) &&
+		Test_replayRecordChain(replay, input, mid, output, false, e_rr);
 
 	if(!Test_assert(t, "copyRecord", recorded))
 		return;
-
-	//One round: an upload of input (or of staged, which the writer copies into input) before the kept list and a pull of
-	// output after it, all in one submit; twice submits the kept list twice in it
 
 	U32 *outputWords = (U32*) output.data()->cpuData.ptrNonConst;
 
 	auto round = [&](U32 n, Bool viaWriter, Bool swapped, Bool twice) -> Bool {
 
-		gfx::DeviceBuffer &source = viaWriter ? staged : input;
+		oxc::gfx::DeviceBuffer &source = viaWriter ? staged : input;
 		U32 *sourceWords = (U32*) source.data()->cpuData.ptrNonConst;
 
 		for(U32 i = 0; i < 16; ++i) {
@@ -263,8 +180,7 @@ static void Test_replayCopy(ReplayRig &rig) {
 
 	const U32 rounds = rig.rounds, frames = rig.framesInFlight;
 
-	//Every round reads what that round's upload or writer put in, with one translation per frame in flight; with
-	// breadcrumbs the writer's scope moves where the kept list's claims start, which takes a translation of its own
+	//With breadcrumbs the writer's scope moves where the kept list's claims start, which takes a translation of its own
 
 	ReplayCounters before(rig.device);
 	Bool ok = true;
@@ -308,16 +224,14 @@ static void Test_replayCopy(ReplayRig &rig) {
 	Test_assert(t, "copyTwiceInOneSubmit", ok && before.kept(rig.device, 2 * rounds, frames));
 
 	//Freed while its submit may still run: the submit completes, and so do the submits that retire its translations
-	// (past the 64 a translation may go unused, VK_REPLAY_MAX_IDLE_SUBMITS and DX_REPLAY_MAX_IDLE_SUBMITS)
+	// (past GRAPHICS_REPLAY_MAX_IDLE_SUBMITS a translation may go unused)
 
 	ok = dev.submit({ &replay }, {}, 0, 0, e_rr);
 	replay.release();
 
-	//The pull queues pending data, so the data-only submit advances the frame with no command list
-
 	U32 advanced = 0;
 
-	for(U32 n = 0; n <= 64; ++n)
+	for(U32 n = 0; n <= GRAPHICS_REPLAY_MAX_IDLE_SUBMITS; ++n)
 		ok = ok && pullSource.pullRegion(0, 0, replayCountPull, &advanced, e_rr) &&
 			dev.submit({}, {}, 0, 0, e_rr);
 
@@ -326,8 +240,7 @@ static void Test_replayCopy(ReplayRig &rig) {
 
 // -- Replay/image: an image transition ----------------------------------------------------------------------------------
 
-//A plain list clears a, then the kept list copies a into b and b into d: b changes layout inside the kept translation,
-// so the next round's entry transition of b starts from that exit state; d is pulled after it.
+//A plain list clears a, then the kept list copies a into b and b into d; d is pulled after it
 
 static void Test_replayImage(ReplayRig &rig) {
 
@@ -337,10 +250,8 @@ static void Test_replayImage(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/image");
 
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
-
-	gfx::RenderTexture a, b, d;
-	gfx::CommandList clearList, copyList;
+	oxc::gfx::RenderTexture a, b, d;
+	oxc::gfx::CommandList clearList, copyList;
 
 	if (
 		!Test_assert(t, "imageCreate",
@@ -348,7 +259,7 @@ static void Test_replayImage(ReplayRig &rig) {
 			dev.createRenderTexture(8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Replay b", b) &&
 			dev.createRenderTexture(8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Replay d", d) &&
 			dev.createCommandList(4 * KIBI, 16, 16, clearList, ECommandListFlags_AllowResize, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, copyList, replayable, e_rr)
+			dev.createCommandList(4 * KIBI, 16, 16, copyList, REPLAYABLE, e_rr)
 		)
 	)
 		return;
@@ -356,12 +267,12 @@ static void Test_replayImage(ReplayRig &rig) {
 	Bool ok = copyList.begin(true, e_rr);
 
 	{
-		gfx::CommandScope scope = copyList.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = copyList.scope({}, 1, {}, e_rr);
 		ok = ok && scope.copyImage(a.handle(), b.handle(), {}, e_rr);
 	}
 
 	{
-		gfx::CommandScope scope = copyList.scope({}, 2, {}, e_rr);
+		oxc::gfx::CommandScope scope = copyList.scope({}, 2, {}, e_rr);
 		ok = ok && scope.copyImage(b.handle(), d.handle(), {}, e_rr);
 	}
 
@@ -375,7 +286,7 @@ static void Test_replayImage(ReplayRig &rig) {
 		ok = clearList.begin(true, e_rr);
 
 		{
-			gfx::CommandScope scope = clearList.scope({}, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = clearList.scope({}, 1, {}, e_rr);
 			ok = ok && scope.clearImagef(roundColor(n), {}, a.handle(), e_rr);
 		}
 
@@ -390,120 +301,12 @@ static void Test_replayImage(ReplayRig &rig) {
 			ok = ok && pixels.pixels[i] == roundTexel(n);
 	}
 
-	//d holds the round's clear every round, through one translation per frame in flight
-
 	Test_assert(t, "imageReplayed", ok && before.kept(rig.device, rig.rounds, rig.framesInFlight));
-}
-
-// -- Replay/draw: a render pass -----------------------------------------------------------------------------------------
-
-//A plain list clears the target to the round's color, then the kept list draws a constant color over its left half
-// (scissor) into the preserved target: the left half has the draw's color and the right half the round's clear.
-
-static void Test_replayDraw(ReplayRig &rig) {
-
-	Test *t = rig.t;
-	Error *e_rr = rig.err();
-	Device &dev = rig.dev;
-
-	Test_setModule(t, "Replay/draw");
-
-	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
-		Test_print(t, "The device lacks direct rendering, so the kept draw isn't checked");
-		return;
-	}
-
-	SHFile files[2] = {};
-
-	struct FileGuard {
-		SHFile (&files)[2];
-		const Allocator *alloc;
-		~FileGuard() { SHFile_free(&files[0], alloc); SHFile_free(&files[1], alloc); }
-	} fileGuard{ files, dev.alloc() };
-
-	if (
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", files[0]) ||
-		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_flat_ps.oiSH", files[1])
-	) {
-		Test_print(t, "Test shaders unavailable (built without shader compiler), so the kept draw isn't checked");
-		return;
-	}
-
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
-	const PipelineLayoutInfo layoutInfo{};
-	const PipelineGraphicsInfo flatInfo = { .attachmentFormatsExt = { ETextureFormatId_RGBA8 }, .attachmentCountExt = 1 };
-
-	gfx::PipelineLayout layout;
-	gfx::Pipeline flat;
-	gfx::RenderTexture target;
-	gfx::CommandList clearList, drawList;
-
-	if (
-		!Test_assert(t, "drawCreate",
-			dev.createPipelineLayout(layoutInfo, "Replay draw layout", layout, e_rr) &&
-			gfxtest::entry(t, dev, files[0], "main") != U32_MAX &&
-			gfxtest::entry(t, dev, files[1], "main") != U32_MAX &&
-			dev.createGraphicsPipeline(
-				flatInfo, files, 2, { { "main", 0 }, { "main", 1 } }, "Replay draw pipeline", flat, {}, &layout, e_rr
-			) &&
-			dev.createRenderTexture(8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Replay target", target) &&
-			dev.createCommandList(4 * KIBI, 16, 16, clearList, ECommandListFlags_AllowResize, e_rr) &&
-			dev.createCommandList(8 * KIBI, 64, 16, drawList, replayable, e_rr)
-		)
-	)
-		return;
-
-	Bool ok = drawList.begin(true, e_rr);
-
-	{
-		gfx::CommandScope scope = drawList.scope({}, 1, {}, e_rr);
-
-		const AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Preserve };
-		CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, nullptr, e_rr);
-
-		ok =
-			ok && (Bool) render &&
-			render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr) &&
-			render.setScissor(I32x2_zero, I32x2_create2(4, 8), e_rr) &&
-			render.setGraphicsPipeline(flat, e_rr) &&
-			render.drawUnindexed(3, 1, e_rr) &&
-			render.end(e_rr);
-	}
-
-	if(!Test_assert(t, "drawRecord", drawList.end(e_rr) && ok))
-		return;
-
-	ReplayCounters before(rig.device);
-
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
-
-		ok = clearList.begin(true, e_rr);
-
-		{
-			gfx::CommandScope scope = clearList.scope({}, 1, {}, e_rr);
-			ok = ok && scope.clearImagef(roundColor(n), {}, target.handle(), e_rr);
-		}
-
-		ReplayPixels pixels{};
-
-		ok =
-			clearList.end(e_rr) && ok &&
-			target.pullRegion(0, 0, 0, 0, 0, 0, replayPixelPull, &pixels, e_rr) &&
-			dev.submit({ &clearList, &drawList }, {}, 0, 0, e_rr) && dev.wait(e_rr) && pixels.count == 1;
-
-		for(U32 i = 0; i < 64; ++i)
-			ok = ok && pixels.pixels[i] == (i % 8 < 4 ? 0xFF3366FFu : roundTexel(n));
-	}
-
-	//Every round's draw lands on that round's clear, through one translation per frame in flight
-
-	Test_assert(t, "drawReplayed", ok && before.kept(rig.device, rig.rounds, rig.framesInFlight));
 }
 
 // -- Replay/timing: timed scopes ----------------------------------------------------------------------------------------
 
-//A plain list times scope 100 + n, then the kept list times scope 61, so a round's timings are known to be that frame's:
-// the kept translation writes its own query slots, and the frame's timestamp read takes them from there.
+//A plain list times scope 100 + n and the kept list times scope 61, so a round's timings are that frame's
 
 static void Test_replayTiming(ReplayRig &rig) {
 
@@ -518,19 +321,18 @@ static void Test_replayTiming(ReplayRig &rig) {
 		return;
 	}
 
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 	const U64 len = 16 * sizeof(U32);
 
-	gfx::DeviceBuffer source, target;
-	gfx::DeviceBuffer pullSource;
-	gfx::CommandList roundList, timed;
+	oxc::gfx::DeviceBuffer source, target;
+	oxc::gfx::DeviceBuffer pullSource;
+	oxc::gfx::CommandList roundList, timed;
 
 	if (
 		!Test_assert(t, "timingCreate",
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay timed source", len, source) &&
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay timed target", len, target) &&
 			dev.createCommandList(4 * KIBI, 16, 16, roundList, ECommandListFlags_AllowResize, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, timed, replayable, e_rr) &&
+			dev.createCommandList(4 * KIBI, 16, 16, timed, REPLAYABLE, e_rr) &&
 			dev.createBuffer(
 				EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Replay pull source",
 				16 * sizeof(U32), pullSource, nullptr, e_rr
@@ -542,7 +344,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 	Bool ok = timed.begin(true, e_rr) && timed.setScopeTiming(true, e_rr);
 
 	{
-		gfx::CommandScope scope = timed.scope({}, 61, {}, e_rr);
+		oxc::gfx::CommandScope scope = timed.scope({}, 61, {}, e_rr);
 		ok = ok && scope.copyBuffer(source, target, { 0, 0, len }, e_rr);
 	}
 
@@ -558,7 +360,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 		ok = roundList.begin(true, e_rr) && roundList.setScopeTiming(true, e_rr);
 
 		{
-			gfx::CommandScope scope = roundList.scope({}, 100 + n, {}, e_rr);
+			oxc::gfx::CommandScope scope = roundList.scope({}, 100 + n, {}, e_rr);
 			ok = ok && scope.copyBuffer(target, source, { 0, 0, len }, e_rr);
 		}
 
@@ -584,15 +386,12 @@ static void Test_replayTiming(ReplayRig &rig) {
 
 	ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
 
-	//Every round reports its own scope and the kept one (a span under a second, not an unwritten slot)
-
 	Test_assert(t, "timingReplayed", ok && before.kept(rig.device, rig.rounds, rig.framesInFlight));
 }
 
 // -- Replay/table: a descriptor table write -----------------------------------------------------------------------------
 
-//The kept list binds a heap and a table and copies; a write of the table changes the list's stamp and retires every
-// kept translation, which each frame in flight translates once more and replays after.
+//The kept list binds a heap and a table and copies; a table write retires every kept translation
 
 static void Test_replayTable(ReplayRig &rig) {
 
@@ -602,29 +401,28 @@ static void Test_replayTable(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/table");
 
-	gfxtest::OwnedSHFile file(dev.alloc());
+	OwnedSHFile file(dev.alloc());
 
-	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", file.list)) {
+	if(!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", file.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), so the table write isn't checked");
 		return;
 	}
 
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 	const EGraphicsResourceFlag shaderWrite = EGraphicsResourceFlag_ShaderWrite;
 	const DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
 	const U64 len = 16 * sizeof(U32);
-	const U32 entryId = gfxtest::entry(t, dev, file.list, "main");
+	const U32 entryId = entry(t, dev, file.list, "main");
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorTable table;
-	gfx::DeviceBuffer a, b;
-	gfx::CommandList bound;
+	OwnedLayoutInfo layoutInfo(dev.alloc());
+	oxc::gfx::DescriptorLayout layout;
+	oxc::gfx::DescriptorHeap heap;
+	oxc::gfx::DescriptorTable table;
+	oxc::gfx::DeviceBuffer a, b;
+	oxc::gfx::CommandList bound;
 
 	//The table holds no reference of its own, so its descriptor goes back before the buffers do
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	TableGuard tableGuard{ { &table } };
 
 	Bool ok =
 		Test_assert(t, "tableCreate",
@@ -639,12 +437,12 @@ static void Test_replayTable(ReplayRig &rig) {
 			dev.createBuffer(EDeviceBufferUsage_None, shaderWrite, "Replay table a", len, a, nullptr, e_rr) &&
 			dev.createBuffer(EDeviceBufferUsage_None, shaderWrite, "Replay table b", len, b, nullptr, e_rr) &&
 			table.setByName("output", Descriptor_buffer(a.handle(), 0, 0, nullptr, 0), 0, false, e_rr) &&
-			dev.createCommandList(4 * KIBI, 16, 16, bound, replayable, e_rr)
+			dev.createCommandList(4 * KIBI, 16, 16, bound, REPLAYABLE, e_rr)
 		) &&
 		bound.begin(true, e_rr);
 
 	{
-		gfx::CommandScope scope = bound.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = bound.scope({}, 1, {}, e_rr);
 		ok = ok && scope.bindDescriptorHeap(heap, e_rr) && scope.bindDescriptorTable(table, e_rr);
 		ok = ok && scope.copyBuffer(a, b, { 0, 0, len }, e_rr);
 	}
@@ -671,235 +469,12 @@ static void Test_replayTable(ReplayRig &rig) {
 
 	ok = ok && dev.wait(e_rr);
 
-	//Kept before the write; after it, translated once more per frame in flight and replayed again
-
 	Test_assert(t, "tableWriteRetires", kept && ok && written.kept(rig.device, rig.rounds, rig.framesInFlight));
-}
-
-// -- Replay/breadcrumbs: a kept list's scopes are claimed again ----------------------------------------------------------
-
-//With breadcrumbs a kept translation re-claims the same scope slots on every replay, and every slot reads ended; a
-// device without breadcrumbs skips it.
-
-static void Test_replayBreadcrumbs(ReplayRig &rig) {
-
-	Test *t = rig.t;
-	Error *e_rr = rig.err();
-	Device &dev = rig.dev;
-	GraphicsDevice *device = rig.device;
-
-	Test_setModule(t, "Replay/breadcrumbs");
-
-	if (!device->breadcrumbs) {
-		Test_print(t, "No breadcrumbs on this device, skipped");
-		return;
-	}
-
-	U32 zero[16] = {};
-	c::Buffer zeroRef = Buffer_createRefConst(zero, sizeof(zero));
-	const EGraphicsResourceFlag none = EGraphicsResourceFlag_None;
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
-
-	gfx::DeviceBuffer a, b;
-	gfx::CommandList plain, kept;
-
-	Bool ok =
-		dev.createBufferData(EDeviceBufferUsage_None, none, "Replay crumbs a", &zeroRef, a, nullptr, e_rr) &&
-		dev.createBufferData(EDeviceBufferUsage_None, none, "Replay crumbs b", &zeroRef, b, nullptr, e_rr) &&
-		dev.createCommandList(4 * KIBI, 16, 16, plain, ECommandListFlags_AllowResize, e_rr) &&
-		dev.createCommandList(4 * KIBI, 16, 16, kept, replayable, e_rr) &&
-		plain.begin(true, e_rr);
-
-	{
-		gfx::CommandScope scope = plain.scope({}, 70, {}, e_rr);
-		ok = ok && scope.copyBuffer(a, b, { 0, 0, sizeof(zero) }, e_rr);
-	}
-
-	ok = plain.end(e_rr) && ok && kept.begin(true, e_rr);
-
-	for (U32 id = 71; id <= 72; ++id) {
-		gfx::CommandScope scope = kept.scope({}, id, {}, e_rr);
-		ok = ok && scope.copyBuffer(id == 71 ? b : a, id == 71 ? a : b, { 0, 0, sizeof(zero) }, e_rr);
-	}
-
-	ok = kept.end(e_rr) && ok;
-
-	if(!Test_assert(t, "breadcrumbsRecord", ok))
-		return;
-
-	//The scopes each frame in flight claimed in its translated submit, which has 70, 71 and 72 in a row
-
-	U32 translated[MAX_FRAMES_IN_FLIGHT][16] = {};
-	U64 translatedLength[MAX_FRAMES_IN_FLIGHT] = {};
-	Bool same = true, ended = true;
-
-	ReplayCounters before(device);
-
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
-
-		ok = dev.submit({ &plain, &kept }, {}, 0, 0, e_rr) && dev.wait(e_rr);
-
-		const U32 f = device->fifId;
-		const ListU32 scopes = device->breadcrumbScopes[f];
-
-		for(U64 j = 0; j < scopes.length; ++j)
-			ended &= device->breadcrumbs[(U64) f * GRAPHICS_BREADCRUMBS + j] == 2;
-
-		if (!translatedLength[f]) {
-
-			Bool inRow = false;
-
-			for(U64 j = 0; j + 2 < scopes.length; ++j)
-				inRow |= scopes.ptr[j] == 70 && scopes.ptr[j + 1] == 71 && scopes.ptr[j + 2] == 72;
-
-			ok = ok && inRow && scopes.length <= 16;
-
-			for(U64 j = 0; j < scopes.length && ok; ++j)
-				translated[f][j] = scopes.ptr[j];
-
-			translatedLength[f] = ok ? scopes.length : 0;
-			continue;
-		}
-
-		same &= scopes.length == translatedLength[f];
-
-		for(U64 j = 0; j < scopes.length && same; ++j)
-			same &= scopes.ptr[j] == translated[f][j];
-	}
-
-	Test_assert(t, "breadcrumbsClaimedAgain",
-		ok && same && ended && before.kept(device, rig.rounds, rig.framesInFlight)
-	);
-}
-
-// -- Replay/swapchain: one translation per swapchain image ---------------------------------------------------------------
-
-//Two virtual swapchains, with extra submits moving one image or the frame in flight alone: a kept translation meets
-// other images and clears those instead. One translation per frame in flight and image pair.
-
-static void Test_replaySwapchain(ReplayRig &rig) {
-
-	Test *t = rig.t;
-	Error *e_rr = rig.err();
-	Device &dev = rig.dev;
-
-	Test_setModule(t, "Replay/swapchain");
-
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
-	const I32x2 size = EResolution_get(EResolution_SD);
-	const CharString title = CharString_createRefCStrConst("Replay swapchain test");
-
-	WindowManager manager = {};
-	WindowRef *windowRefs[2] = {};
-
-	if(!Test_assert(t, "swapchainManager", WindowManager_create({}, 0, &manager, e_rr)))
-		return;
-
-	Bool ok = true;
-
-	for(U32 i = 0; i < 2; ++i)
-		ok = ok && WindowManager_createWindow(
-			&manager, EWindowType_Virtual, I32x2_zero, size, size, I32x2_create2(4096, 4096),
-			EWindowHint_None, title, {}, EWindowFormat_AutoRGBA8, 0, &windowRefs[i], e_rr
-		);
-
-	{
-		gfx::Swapchain a, b;
-		gfx::DeviceBuffer pullSource;
-		gfx::CommandList clearList, keptList;
-
-		ok =
-			Test_assert(t, "swapchainCreate", ok &&
-				dev.createSwapchain(RefPtr_data(windowRefs[0], c::Window), false, a, {}, e_rr) &&
-				dev.createSwapchain(RefPtr_data(windowRefs[1], c::Window), false, b, {}, e_rr) &&
-				dev.createCommandList(4 * KIBI, 16, 16, clearList, ECommandListFlags_AllowResize, e_rr) &&
-				dev.createCommandList(4 * KIBI, 16, 16, keptList, replayable, e_rr) &&
-				dev.createBuffer(
-					EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Replay pull source",
-					16 * sizeof(U32), pullSource, nullptr, e_rr
-				)
-			) &&
-			keptList.begin(true, e_rr);
-
-		const oxc::c::F32x4 keptColors[2] = { oxc::F32x4(1, 0, 0, 1).handle(), oxc::F32x4(0, 0, 1, 1).handle() };
-		const U32 keptTexels[2] = { 0xFF0000FFu, 0xFFFF0000u };
-
-		{
-			gfx::CommandScope scope = keptList.scope({}, 1, {}, e_rr);
-			ok = ok && scope.clearImagef(keptColors[0], {}, a.handle(), e_rr);
-			ok = ok && scope.clearImagef(keptColors[1], {}, b.handle(), e_rr);
-		}
-
-		ok = keptList.end(e_rr) && ok;
-
-		//The frame in flight and both images each kept submit ran with; each distinct one takes a translation
-
-		U64 seen[64];
-		U64 seenCount = 0;
-		U32 advanced = 0;
-		ReplayCounters before(rig.device);
-
-		for (U32 n = 0; n < 3 * rig.rounds && ok; ++n) {
-
-			ok = clearList.begin(true, e_rr);
-
-			{
-				gfx::CommandScope scope = clearList.scope({}, 1, {}, e_rr);
-				ok = ok && scope.clearImagef(roundColor(n), {}, a.handle(), e_rr);
-				ok = ok && scope.clearImagef(roundColor(n), {}, b.handle(), e_rr);
-			}
-
-			ReplayImagePull pulls[2] = {};
-
-			ok =
-				clearList.end(e_rr) && ok &&
-				TextureRef_pullRegion(a.handle(), 0, 0, 0, 0, 0, 0, 0, replayImagePull, &pulls[0], e_rr) &&
-				TextureRef_pullRegion(b.handle(), 0, 0, 0, 0, 0, 0, 0, replayImagePull, &pulls[1], e_rr) &&
-				dev.submit({ &clearList, &keptList }, { &a, &b }, 0, 0, e_rr);
-
-			const U64 key =
-				rig.device->fifId |
-				(U64) TextureRef_getUnifiedTexture(a.handle(), nullptr).currentImageId << 8 |
-				(U64) TextureRef_getUnifiedTexture(b.handle(), nullptr).currentImageId << 16;
-
-			Bool known = false;
-
-			for(U64 i = 0; i < seenCount; ++i)
-				known |= seen[i] == key;
-
-			if(!known && seenCount < 64)
-				seen[seenCount++] = key;
-
-			ok = ok && (n % 2 || dev.submit({}, { &a }, 0, 0, e_rr));
-			ok = ok && (n % 3 || (
-				pullSource.pullRegion(0, 0, replayCountPull, &advanced, e_rr) && dev.submit({}, {}, 0, 0, e_rr)
-			));
-
-			ok = ok && dev.wait(e_rr);
-
-			for(U32 i = 0; i < 2; ++i)
-				ok = ok && pulls[i].count == 1 && !pulls[i].mismatches && pulls[i].first == keptTexels[i];
-		}
-
-		//Each image pair a frame in flight met took a translation of its own, more than one per frame in flight
-
-		ok = dev.wait(e_rr) && ok;
-
-		Test_assert(t, "swapchainReplayed",
-			ok && seenCount > rig.framesInFlight && before.kept(rig.device, 3 * rig.rounds, seenCount)
-		);
-	}
-
-	for(U32 i = 0; i < 2; ++i)
-		RefPtr_dec(&windowRefs[i]);
-
-	WindowManager_free(&manager);
 }
 
 // -- Replay/warning: a recording that can't be kept ---------------------------------------------------------------------
 
-//A recording with a push descriptor can't be kept: it is translated at every submit, counted, and reported by a
-// performance warning at most once a second.
+//A recording with a push descriptor can't be kept: it is translated at every submit and warned about, at most once a second
 
 static void Test_replayWarning(ReplayRig &rig) {
 
@@ -909,28 +484,24 @@ static void Test_replayWarning(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/warning");
 
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
-
-	gfx::DeviceBuffer buffer, target;
-	gfx::CommandList blocked;
+	oxc::gfx::DeviceBuffer buffer, target;
+	oxc::gfx::CommandList blocked;
 
 	Bool ok =
 		Test_assert(t, "warningCreate",
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay pushed", 64, buffer) &&
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay target", 64, target) &&
-			dev.createCommandList(4 * KIBI, 16, 16, blocked, replayable, e_rr)
+			dev.createCommandList(4 * KIBI, 16, 16, blocked, REPLAYABLE, e_rr)
 		) &&
 		blocked.begin(true, e_rr);
 
 	{
-		gfx::CommandScope scope = blocked.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandScope scope = blocked.scope({}, 1, {}, e_rr);
 		ok = ok && scope.setPushDescriptors({ Descriptor{ .resource = buffer.handle() } }, e_rr);
 		ok = ok && scope.copyBuffer(buffer, target, { 0, 0, 64 }, e_rr);
 	}
 
 	ok = blocked.end(e_rr) && ok;
-
-	//The recording names what keeps it from being kept
 
 	const C8 *blockerName = blocked.data()->replayBlocker;
 	const CharString blocker = CharString_createRefCStrConst(blockerName ? blockerName : "");
@@ -941,16 +512,12 @@ static void Test_replayWarning(ReplayRig &rig) {
 
 	//The slot GraphicsDevice_logThrottled files the warning under, cleared so the first refusal below reports
 
-	U8 slot = 0;
-
-	for(U64 bit = (U64) EGraphicsDeviceMessage_ReplayRefused; bit > 1; bit >>= 1)
-		++slot;
+	const U8 slot = U64_bitScan((U64) EGraphicsDeviceMessage_ReplayRefused);
 
 	AtomicI64_store(&rig.device->logLast[slot], 0);
 	AtomicI64_store(&rig.device->logFolded[slot], 0);
 
 	const U64 refused = rig.device->replayUncacheable;
-	const Ns start = Time_now();
 
 	//The first refusal reports (it claims the window), and is counted
 
@@ -959,62 +526,48 @@ static void Test_replayWarning(ReplayRig &rig) {
 
 	Test_assert(t, "warningReported", ok && reported && rig.device->replayUncacheable == refused + 1);
 
-	//The second, within the second, is counted and folded into the next report instead
+	//Open the window yourself so the second refusal certainly lands inside it: it is counted and folded into the
+	// next report instead
+
+	AtomicI64_store(&rig.device->logLast[slot], (I64) Time_now());
 
 	ok = ok && dev.submit({ &blocked }, {}, 0, 0, e_rr) && dev.wait(e_rr);
 
-	if(Time_now() - start < SECOND)
-		Test_assert(t, "warningRateLimited", ok &&
-			rig.device->replayUncacheable == refused + 2 &&
-			AtomicI64_load(&rig.device->logLast[slot]) == reported &&
-			AtomicI64_load(&rig.device->logFolded[slot]) == 1
-		);
-
-	else Test_print(t, "The two refusals were over a second apart, so the rate limit isn't checked");
+	Test_assert(t, "warningRateLimited", ok &&
+		rig.device->replayUncacheable == refused + 2 &&
+		AtomicI64_load(&rig.device->logFolded[slot]) == 1
+	);
 }
 
 // -- Replay/refused: an allocation that fails in a kept list's submit ---------------------------------------------------
 
-//A submit of a kept list that fails at one of its allocations leaves the buffers' state as it was, so the submits
-// after it still find usable state.
+//A submit that fails at one of its allocations leaves the buffers' state as it was
 
-static void Test_replayRefused(ReplayRig &rig, FailingAllocator *failing) {
+static void Test_replayRefused(ReplayRig &rig) {
 
 	Test *t = rig.t;
 	Error *e_rr = rig.err();
 	Device &dev = rig.dev;
+	FailingAllocator *failing = rig.failing;
 
 	Test_setModule(t, "Replay/refused");
 
-	const ECommandListFlags replayable = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 	const EGraphicsResourceFlag cpu = EGraphicsResourceFlag_CPUBacked;
 	const U64 len = 16 * sizeof(U32);
 
-	gfx::DeviceBuffer seed, source, target;
-	gfx::CommandList replay, writer, reader;
-
-	auto recordCopy = [&](gfx::CommandList &list, gfx::DeviceBuffer &src, gfx::DeviceBuffer &dst) -> Bool {
-
-		Bool ok = list.begin(true, e_rr);
-
-		{
-			gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
-			ok = ok && scope.copyBuffer(src, dst, { 0, 0, len }, e_rr);
-		}
-
-		return list.end(e_rr) && ok;
-	};
+	oxc::gfx::DeviceBuffer seed, source, target;
+	oxc::gfx::CommandList replay, writer, reader;
 
 	if (
 		!Test_assert(t, "refusedCreate",
 			dev.createBuffer(EDeviceBufferUsage_None, cpu, "Replay seed", len, seed) &&
 			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay source", len, source) &&
 			dev.createBuffer(EDeviceBufferUsage_None, cpu, "Replay target", len, target) &&
-			dev.createCommandList(KIBI, 16, 8, replay, replayable, e_rr) &&
+			dev.createCommandList(KIBI, 16, 8, replay, REPLAYABLE, e_rr) &&
 			dev.createCommandList(KIBI, 16, 8, writer, ECommandListFlags_AllowResize, e_rr) &&
 			dev.createCommandList(KIBI, 16, 8, reader, ECommandListFlags_AllowResize, e_rr) &&
-			recordCopy(writer, seed, source) &&
-			recordCopy(reader, source, target)
+			recordCopy(writer, seed, source, len, e_rr) &&
+			recordCopy(reader, source, target, len, e_rr)
 		)
 	)
 		return;
@@ -1031,7 +584,7 @@ static void Test_replayRefused(ReplayRig &rig, FailingAllocator *failing) {
 			seedWords[i] = (failAt << 8) | i;
 
 		kept =
-			recordCopy(replay, source, target) && seed.markDirty(0, 0, e_rr) &&
+			recordCopy(replay, source, target, len, e_rr) && seed.markDirty(0, 0, e_rr) &&
 			dev.submit({ &writer }, {}, 0, 0, e_rr);
 
 		const U64 misses = rig.device->replayMisses;
@@ -1062,57 +615,99 @@ static void Test_replayRefused(ReplayRig &rig, FailingAllocator *failing) {
 			kept = kept && targetWords[i] == ((failAt << 8) | i);
 	}
 
-	//Every refused submit left the source's state usable, and the sweep reached a submit that went through
-
 	Test_assert(t, "refusedLeavesState", kept && swept);
+}
+
+// -- Replay/blas: a BLAS update riding a split frame ---------------------------------------------------------------------
+
+//A kept list replays in the same submit as a BLAS update, so the update's threshold flush finds the frame already split
+
+static void Test_replayBlas(ReplayRig &rig) {
+
+	Test *t = rig.t;
+	Error *e_rr = rig.err();
+	Device &dev = rig.dev;
+
+	Test_setModule(t, "Replay/blas");
+
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
+		Test_print(t, "The device has no raytracing, so the BLAS update in a split frame isn't checked");
+		return;
+	}
+
+	//One triangle, and two buffers for the kept list to copy between
+
+	F32 verts[12] = { 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f };
+
+	Buffer positionsData = Buffer_createRef(verts, sizeof(verts));
+
+	oxc::gfx::DeviceBuffer positions, source, target;
+	Blas blas;
+	oxc::gfx::CommandList replay, updater;
+
+	if (
+		!Test_assert(t, "blasResources",
+			dev.createBufferData(EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
+				"Replay BLAS positions", &positionsData, positions, nullptr, e_rr
+			) &&
+			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay blas source", 64, source) &&
+			dev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Replay blas target", 64, target) &&
+			dev.createCommandList(KIBI, 16, 8, replay, REPLAYABLE, e_rr) &&
+			dev.createCommandList(KIBI, 16, 8, updater, ECommandListFlags_AllowResize, e_rr)
+		)
+	)
+		return;
+
+	const BLASGeometry geometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positions.region());
+	const BLASCreateInfo info = BLASCreateInfo_single(ERTASBuildFlags_None, &geometry);
+
+	Bool ok = Test_assert(t, "blasCreate", dev.createBlas(info, "Replay BLAS", blas, e_rr)) &&
+		recordCopy(replay, source, target, 64, e_rr);
+
+	if (ok) {
+
+		ok = updater.begin(true, e_rr);
+
+		{
+			oxc::gfx::CommandScope scope = updater.scope({}, 1, {}, e_rr);
+			ok = ok && scope.updateBlas(blas, e_rr);
+		}
+
+		ok = updater.end(e_rr) && ok;
+	}
+
+	if(!Test_assert(t, "blasRecorded", ok))
+		return;
+
+	//One translation per frame in flight, so the submit below replays the list, and its recording splits the frame
+
+	for(U32 n = 0; n < rig.framesInFlight && ok; ++n)
+		ok = dev.submit({ &replay }, {}, 0, 0, e_rr);
+
+	if(!Test_assert(t, "blasReplayReady", ok))
+		return;
+
+	const ReplayCounters before(rig.device);
+
+	const U64 threshold = rig.device->flushThresholdPrimitives;
+	rig.device->flushThresholdPrimitives = 1;
+
+	const Bool submitted = dev.submit({ &replay, &updater }, {}, 0, 0, e_rr);
+
+	rig.device->flushThresholdPrimitives = threshold;
+
+	Test_assert(t, "blasSubmitted", submitted && dev.wait(e_rr));
+	Test_assert(t, "blasBuilt", before.kept(rig.device, 1, 0) && blas.data()->base.isCompleted);
 }
 
 // -- Entry ---------------------------------------------------------------------------------------------------------------
 
-extern "C" void Test_graphicsReplay(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsReplay(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	Test_setModule(t, "Replay/device");
+	const ReplayRow rows[] = {
+		Test_replayCopy, Test_replayImage, Test_replayTiming, Test_replayTable, Test_replayWarning,
+		Test_replayRefused, Test_replayBlas, Test_replayDraw, Test_replaySwapchain, Test_replayBreadcrumbs
+	};
 
-	//The allocator and the instance's type outlive the instance, which outlives the device, which outlives the rig
-
-	FailingAllocator failing{};
-	RefPtrType instanceType{};
-	GraphicsInstanceRef *rawInstance = nullptr;
-	GraphicsDeviceRef *rawDevice = nullptr;
-
-	if(!TestGraphics_failingDevice(
-		t, deviceRef, &failing, &instanceType, EGraphicsDeviceFlags_Breadcrumbs, &rawInstance, &rawDevice
-	))
-		return;
-
-	oxc::RefPtr<GraphicsInstance> instance = oxc::RefPtr<GraphicsInstance>::adopt(rawInstance);
-	oxc::RefPtr<GraphicsDevice> device = oxc::RefPtr<GraphicsDevice>::adopt(rawDevice);
-
-	{
-		ReplayRig rig { t, Device::share(rawDevice), device.data(), device->framesInFlight, 0 };
-		rig.rounds = 3 * rig.framesInFlight;
-
-		GraphicsInstance *instancePtr = instance.data();
-		const U64 errorsBefore = GraphicsInstance_getValidationErrors(instancePtr);
-		const U64 warningsBefore = GraphicsInstance_getValidationWarnings(instancePtr);
-
-		Test_replayCopy(rig);
-		Test_replayImage(rig);
-		Test_replayDraw(rig);
-		Test_replayTiming(rig);
-		Test_replayTable(rig);
-		Test_replayBreadcrumbs(rig);
-		Test_replaySwapchain(rig);
-		Test_replayWarning(rig);
-		Test_replayRefused(rig, &failing);
-
-		//Only counts under OXC3_TEST_VALIDATION=1; this instance is not the one the suite checks at its end
-
-		Test_setModule(t, "Replay/validation");
-
-		Test_assert(t, "validationClean", rig.dev.wait(&t->err) &&
-			GraphicsInstance_getValidationErrors(instancePtr) == errorsBefore &&
-			GraphicsInstance_getValidationWarnings(instancePtr) == warningsBefore
-		);
-	}
+	replayDeviceRows(t, deviceRef, rows, sizeof(rows) / sizeof(rows[0]));
 }

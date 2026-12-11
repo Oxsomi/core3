@@ -167,10 +167,6 @@ clean:
 	return s_uccess;
 }
 
-//Recordings are numbered across every list of the process, see CommandList::recordId.
-
-static AtomicI64 CommandList_lastRecordId = { 0 };
-
 //What keeps a backend from keeping this recording's translation (ECommandListFlags_Replayable), NULL when nothing does.
 //A kept translation is made once per frame in flight and swapchain image, against the state each resource is in at its
 // first use, so an op may only depend on the submit through those.
@@ -246,8 +242,6 @@ static const C8 *CommandList_replayBlocker(const CommandList *commandList) {
 	return NULL;
 }
 
-UnifiedTexture *TextureRef_getUnifiedTextureIntern(TextureRef *tex, DeviceResourceVersion *version);
-
 U64 CommandList_replayImageKey(const CommandList *commandList) {
 
 	U64 key = 0;
@@ -260,7 +254,7 @@ U64 CommandList_replayImageKey(const CommandList *commandList) {
 		if(!CommandList_isSwapchain(resource))
 			continue;
 
-		key |= (U64) TextureRef_getUnifiedTextureIntern(resource, NULL)->currentImageId << shift;
+		key |= (U64) TextureRef_getUnifiedTextureFast(resource)->currentImageId << shift;
 		shift += 8;
 	}
 
@@ -318,9 +312,9 @@ Bool CommandListRef_end(CommandListRef *commandListRef, Error *e_rr) {
 			commandList, commandList->transitions.ptrNonConst[i].resource, alloc, e_rr
 		));
 
-	commandList->recordId = (U64) AtomicI64_inc(&CommandList_lastRecordId);
+	commandList->recordId = (U64) AtomicI64_inc(&GraphicsDeviceRef_ptr(commandList->device)->replayRecordIds);
 	commandList->replayBlocker =
-		commandList->flags & ECommandListFlags_Replayable ? CommandList_replayBlocker(commandList) : NULL;
+		(commandList->flags & ECommandListFlags_Replayable) ? CommandList_replayBlocker(commandList) : NULL;
 
 	commandList->state = ECommandListState_Closed;
 

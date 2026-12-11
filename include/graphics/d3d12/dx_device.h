@@ -88,13 +88,9 @@ TListNamed(DxCommandBuffer*, ListDxCommandBuffer);
 
 typedef struct DxDeviceBuffer DxDeviceBuffer;
 
-//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a direct command list with an allocator of its
-// own, translated once for one frame in flight, swapchain image key and breadcrumb claim position, and executed again by
-// every later submit of the recording in that frame, in the frame's one ExecuteCommandLists.
-//states holds each resource the recording transitions, with the state of its first use (entry), which the translation
-// starts from, and of its last (exit), which it leaves the resource in. A submit transitions every one of them to its
-// entry at the end of the command list before the kept one, and sets their trackers to the exits after it.
-//saved is only used while translating: the tracker the first use found, which it gets back once the translation is done.
+//A kept translation of a Replayable recording (GraphicsDevice_replayKeeps): a direct command list with an allocator of
+// its own, translated once for one frame in flight, swapchain image key and breadcrumb claim position, and executed
+// again by every later submit of the recording in that frame, in the frame's one ExecuteCommandLists.
 
 typedef struct DxReplayState {
 
@@ -102,6 +98,8 @@ typedef struct DxReplayState {
 		DxDeviceBuffer *buffer;
 		DxUnifiedTexture *image;
 	};
+
+	//The tracker states of this resource: entry (first use), exit (last use), saved (what the first use found)
 
 	D3D12_BARRIER_SYNC entrySync, exitSync, savedSync;
 	D3D12_BARRIER_ACCESS entryAccess, exitAccess, savedAccess;
@@ -167,10 +165,6 @@ typedef struct DxReplayTiming {
 } DxReplayTiming;
 
 TList(DxReplayTiming);
-
-//How many submits a kept translation may go unused before it is retired (a freed or re-recorded list's never is again)
-
-#define DX_REPLAY_MAX_IDLE_SUBMITS 64
 
 typedef struct DxDescriptorHeapSingle {
 
