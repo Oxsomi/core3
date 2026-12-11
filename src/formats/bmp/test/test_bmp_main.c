@@ -59,6 +59,7 @@ OXC3_TEST_MAIN(formats_bmp) {
 	Test_BMPWriteLimits(&t);
 	Test_BMPReadBitfields(&t);
 	Test_BMPReadExtendedHeaders(&t);
+	Test_BMPReadReasons(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
