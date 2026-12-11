@@ -52,3 +52,4 @@ void Test_BMPReadUnsupportedCompressionRLE4(Test *t);
 void Test_BMPWriteFailedWrites(Test *t);
 void Test_BMPWriteLimits(Test *t);
 void Test_BMPReadBitfields(Test *t);
+void Test_BMPReadReasons(Test *t);

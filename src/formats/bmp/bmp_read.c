@@ -62,10 +62,10 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 		bmp.info.xPixPerM < 0 ||
 		bmp.info.yPixPerM < 0
 	)
-		retError(clean, Error_invalidParameter(0, 0, "BMP_read()::stream didn't contain valid header"));
+		retError(clean, Error_invalidParameter(0, 1, "BMP_read()::stream didn't contain valid header"));
 
 	if(bmp.info.height == I32_MIN)
-		retError(clean, Error_invalidParameter(0, 0, "BMP_read()::stream had an invalid height value"));
+		retError(clean, Error_invalidParameter(0, 2, "BMP_read()::stream had an invalid height value"));
 
 	Bool isFlipped = bmp.info.height > 0;
 
@@ -74,7 +74,7 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 
 	if((bmp.info.bitCount != 32 && bmp.info.bitCount != 24) || (bmp.info.compression != 3 && bmp.info.compression))
 		retError(clean, Error_invalidParameter(
-			0, 0, "BMP_read()::stream contained unsupported format (only RGBA8/BGRA8 supported)"
+			0, 3, "BMP_read()::stream contained unsupported format (only RGBA8/BGRA8 supported)"
 		));
 
 	//BI_BITFIELDS stores the masks after the 40 byte info header, either externally or within a V4/V5 header.
@@ -87,7 +87,7 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 	if(bitfields) {
 
 		if(bmp.info.bitCount != 32)
-			retError(clean, Error_invalidParameter(0, 0, "BMP_read()::stream used BITFIELDS for something other than 32 bit"));
+			retError(clean, Error_invalidParameter(0, 4, "BMP_read()::stream used BITFIELDS for something other than 32 bit"));
 
 		U32 masks[3];
 
@@ -99,7 +99,7 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 		));
 
 		if(masks[0] != 0x00FF0000 || masks[1] != 0x0000FF00 || masks[2] != 0x000000FF)
-			retError(clean, Error_invalidParameter(0, 0, "BMP_read()::stream had channel masks that aren't BGRA8"));
+			retError(clean, Error_invalidParameter(0, 5, "BMP_read()::stream had channel masks that aren't BGRA8"));
 	}
 
 	U64 pixelStride = bmp.info.bitCount >> 3;
@@ -115,15 +115,15 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 		fileSize < requiredSize ||
 		bmp.header.reserved
 	)
-		retError(clean, Error_invalidParameter(0, 0, "BMP_read()::stream didn't contain valid header"));
+		retError(clean, Error_invalidParameter(0, 6, "BMP_read()::stream didn't contain valid header"));
 
 	if(bmp.info.compressedSize != expectedLength && bmp.info.compressedSize)
 		retError(clean, Error_invalidParameter(
-			0, 0, "BMP_read()::buf had unexpected 'compressedSize'"
+			0, 7, "BMP_read()::buf had unexpected 'compressedSize'"
 		));
 
 	if(*off > stream->size || fileSize > stream->size - *off)
-		retError(clean, Error_invalidParameter(0, 0, "BMP_read()::*off + fileSize out of bounds for stream"));
+		retError(clean, Error_invalidParameter(0, 8, "BMP_read()::*off + fileSize out of bounds for stream"));
 
 	info->isFlipped = isFlipped;
 	info->xPixPerM = bmp.info.xPixPerM;
