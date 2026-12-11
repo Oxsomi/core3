@@ -860,14 +860,14 @@ Bool CommandListRef_startScope(
 
 		CommandScopeDependency dep = deps->ptr[j];
 
-		if(dep.type == ECommandScopeDependencyType_Unconditional)        //Don't care
-			continue;
+		if(dep.type != ECommandScopeDependencyType_Conditional)
+			retError(clean, Error_invalidParameter(
+				3, 0, "CommandListRef_startScope()::deps[j].type has to be ECommandScopeDependencyType_Conditional"
+			));
 
 		if(HashSetCommandScope_find(&commandList->activeScopes, &dep.id) == U64_MAX)
 			retError(clean, Error_notFound(0, 0, "CommandListRef_startScope()::deps[j] not found"));
 	}
-
-	//TODO: Append deps to array so runtime can use it (U32 only)
 
 	commandList->lastCommandId = (U32) commandList->commandOps.length;
 	commandList->lastOffset = commandList->next;

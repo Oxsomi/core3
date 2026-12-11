@@ -2347,7 +2347,7 @@ Unfortunately, validation is only possible in DirectX and Vulkan using their res
 
 #### Dependencies
 
-The dependencies parameter of startScope is a ListCommandScopeDependency which references the scopes by id it has a dependency on (it is the fourth of the nine parameters, after commandList, transitions and id; `Error *e_rr` is the final parameter). It contains the dependency type (unconditional, conditional) and a scope id of the dependency. A conditional dependency means that the dependency needs to be available, otherwise the scope is invalid and it should be an error to insert it if the dependency isn't available. An unconditional dependency declares "scope B after scope A" and callers read it as an execution and memory dependency, but nothing turns it into a barrier: the record-time scan skips Unconditional entries and the dependencies are not passed to the runtime, so the ordering is not enforced. Consider the following:
+The dependencies parameter of startScope is a ListCommandScopeDependency which references the scopes by id it has a dependency on (it is the fourth of the nine parameters, after commandList, transitions and id; `Error *e_rr` is the final parameter). It contains the dependency type and a scope id of the dependency. A Conditional dependency names a scope that has to survive recording: startScope refuses the new scope when the id does not name a scope that survived, and a dependency type outside the enum is refused as an invalid parameter. The dependency is a record-time check, not a barrier: the barriers a scope waits on come from the scope's own transitions and from what its commands add. Consider the following:
 
 ```
 startScope (0)					//Render visibility buffer

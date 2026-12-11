@@ -252,7 +252,7 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 	{
 		CommandScope scope = commandList.scope(
 			{
-				.transitions = { outputWrite }, .deps = { { c::ECommandScopeDependencyType_Unconditional, 50 } },
+				.transitions = { outputWrite }, .deps = { { c::ECommandScopeDependencyType_Conditional, 50 } },
 				.id = 51, .name = "Skipped", .predicate = &predicate
 			},
 			e_rr

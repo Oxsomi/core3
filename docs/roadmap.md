@@ -57,11 +57,6 @@ Last full revision: 2026-09-02.
   design fix: each command registers what it reads and writes when recorded, so a backend never has to remember;
   reads the recorder cannot see per buffer (a TLAS build reads every BLAS its instances name, bindless access) get
   one explicit, documented rule (a global barrier) instead of being left out.
-- **Command scopes: a dependency must synchronize, or not exist.** `ECommandScopeDependencyType_Unconditional`
-  declares "scope B after scope A", and callers read it as an execution and memory dependency (a TLAS update
-  declared after a compaction copy is expected not to start before the copy lands). Nothing turns it into a barrier,
-  which is exactly the race behind the 2026-10 AMD Vulkan fault. Either a dependency emits the barrier between
-  the two scopes' accesses, or it is removed so it cannot promise what it does not do.
 - **-fvk-invert-y double flip (latent).** The compiler applies the y flip to vertex AND domain AND geometry
   AND lib compiles, so a VS->GS Vulkan pipeline flips twice. Only decidable at PSO create time (whichever
   stage feeds the rasterizer flips once). Latent until GS/tessellation content exists.
@@ -381,7 +376,7 @@ Roughly ordered by how often the gap bites.
 - **graphics_api.md drift and structure** (`docs/proposals/gfx_usability_review.md` §6): about 20 signature errors in examples (device create,
   startScope, TLAS, names by value, getFirstShaderEntry, startRenderExt, PipelineRaytracingInfo /
   PipelineGraphicsInfo / PipelineStage fields, flag names); stale claims (MSL/WGSL, compile.bat, include paths,
-  "resources require bindless", buffering, Unconditional dependencies, the sampler array); placeholder examples.
+  "resources require bindless", buffering, the sampler array); placeholder examples.
   Split into a C++-first user guide and a maintainer reference, and generate function listings from the headers.
   Missing topics: graphics.hpp, the HLSL side, scope rules and why reads and writes split, the readback
   lifecycle, a full frame loop, virtual windows, CMake/conan integration, a device lost guide.
