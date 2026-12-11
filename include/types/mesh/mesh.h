@@ -558,12 +558,9 @@ typedef struct MeshDeriveDiff {
 
 } MeshDeriveDiff;
 
-//CHECK a mesh against derived results the caller already holds: each vertex normal and each triangle word
-// against what MeshFlat_computeNormals and MeshFlat_computeWords derive from this mesh, the angles in radians
-// against maxAngleRadians and the material exactly. The mesh's own buffers are never written; the passes run
-// over copies. Vertices no face with area touched are skipped and counted; buffers shorter than the mesh's
-// counts are refused with an invalid parameter naming the stream.
-//A zero-length or non-finite normal counts as pi, so a maxAngleRadians of pi or more accepts it.
+//Compares the caller's vertex normals and triangle words with what MeshFlat_computeNormals and
+// MeshFlat_computeWords derive from this mesh: normals within maxAngleRadians, materials exactly. The mesh is not
+// written. A zero-length or non-finite normal counts as pi, so a maxAngleRadians of pi or more accepts it.
 
 Bool MeshFlat_compareDerived(
 	const MeshFlat *mesh, Buffer otherAttributes, Buffer otherWords, U32 material, F32 maxAngleRadians,
