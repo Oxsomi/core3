@@ -173,6 +173,8 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileReadBadBinaryIdFreesEntry(&t);
 	Test_SHFileReadDefineValueBound(&t);
 
+	Test_SHFileReadReasons(&t);
+
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
 }
