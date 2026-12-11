@@ -2102,9 +2102,8 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(coopVectorFeat.cooperativeVectorTraining)
 			capabilities.flags.features |= EGraphicsFeatures_CoopVecTraining;
 
-		//A cooperative matrix pipeline also needs the Vulkan memory model the ops declare, with its Device scope (once
-		// the model is on, the Device scope barriers of every other shader need vulkanMemoryModelDeviceScope), and the
-		// full subgroups flag (VK_EXT_subgroup_size_control's computeFullSubgroups).
+		//A cooperative matrix pipeline also needs the Vulkan memory model the ops declare, with its Device scope, and the full
+		// subgroups flag (VK_EXT_subgroup_size_control's computeFullSubgroups).
 		//vk_device.c enables them for CoopMat; without either the device reports no CoopMat, and says which it lacks.
 
 		const Bool memoryModel = memoryModelFeat.vulkanMemoryModel && memoryModelFeat.vulkanMemoryModelDeviceScope;

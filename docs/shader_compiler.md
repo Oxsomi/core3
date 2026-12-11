@@ -134,7 +134,8 @@ binary relies on:
   16 bit types, payload qualifiers or the SPIR-V extensions it may use.
 - *One backend only.* `ESHExtension_NoDxilCompile` holds the extensions that cannot compile to DXIL: AtomicF32 and
   AtomicF64, because DXIL has no float atomic intrinsic, UnsafeExperimentExecution, because there is no unvalidated
-  path into DXIL, and (as `ESHExtension2_NoDxilCompile`) I8, because DXIL has no 8 bit scalar type. `ESHExtension_NoSpirvCompile` holds the ones that cannot compile to SPIR-V: MeshTaskTexDeriv, PAQ and
+  path into DXIL, and (as `ESHExtension2_NoDxilCompile`) I8, because DXIL has no 8 bit scalar type.
+  `ESHExtension_NoSpirvCompile` holds the ones that cannot compile to SPIR-V: MeshTaskTexDeriv, PAQ and
   WriteMSTexture, because DXC's SPIR-V backend refuses them. A backend is only closed off where it has no path at all;
   an intrinsic DXC lowers to one backend can still reach the other as inline SPIR-V, so it stays on both.
 

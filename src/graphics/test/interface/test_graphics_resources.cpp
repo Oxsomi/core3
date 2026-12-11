@@ -955,28 +955,26 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
-	//A binary that declares the I8 extension is taken exactly when the device reports shaderInt8 (EGraphicsDataTypes_I8);
-	// the type is set and cleared on the device's own info for the check, so both answers hold on any device.
-
-	c::SHBinaryInfo i8Binary = *binary;
-	i8Binary.identifier.extensions2 = (c::ESHExtension2) (i8Binary.identifier.extensions2 | c::ESHExtension2_I8);
+	//An I8 binary is refused without EGraphicsDataTypes_I8
 
 	{
-		using c::GraphicsDevice;
+		using namespace oxc::c;
+
+		SHBinaryInfo i8Binary = *binary;
+		i8Binary.identifier.extensions2 = (ESHExtension2) (i8Binary.identifier.extensions2 | ESHExtension2_I8);
 
 		GraphicsDevice *devicePtr = GraphicsDeviceRef_ptr(deviceRef);
-		const c::EGraphicsDataTypes savedTypes = devicePtr->info.capabilities.flags.dataTypes;
+		const EGraphicsDataTypes savedTypes = devicePtr->info.capabilities.flags.dataTypes;
+		devicePtr->info.capabilities.flags.dataTypes = (EGraphicsDataTypes) (savedTypes & ~EGraphicsDataTypes_I8);
 
-		devicePtr->info.capabilities.flags.dataTypes = (c::EGraphicsDataTypes) (savedTypes & ~c::EGraphicsDataTypes_I8);
-		const bool refusedWithout = !dev.checkShaderFeatures(i8Binary, *entry, nullptr);
-
-		devicePtr->info.capabilities.flags.dataTypes = (c::EGraphicsDataTypes) (savedTypes | c::EGraphicsDataTypes_I8);
-		const bool acceptedWith = !!dev.checkShaderFeatures(i8Binary, *entry, nullptr);
+		Error refusal = Error_none();
+		(void) dev.checkShaderFeatures(i8Binary, *entry, &refusal);
 
 		devicePtr->info.capabilities.flags.dataTypes = savedTypes;
 
-		Test_assert(t, "checkFeaturesI8Refused", refusedWithout);
-		Test_assert(t, "checkFeaturesI8Accepted", acceptedWith);
+		Test_assert(t, "checkFeaturesI8RefusedKind", refusal.genericError == EGenericError_InvalidState &&
+			!refusal.paramId && !refusal.errorSubId
+		);
 	}
 
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.

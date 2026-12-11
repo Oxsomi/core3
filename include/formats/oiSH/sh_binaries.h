@@ -249,7 +249,7 @@ typedef enum ESHExtension2 {
 	//The device needs EGraphicsDataTypes_I8.
 	//DXIL has no 8 bit scalar type (its int8 data is packed in 32 bit words), so only a SPIR-V binary can carry it
 	// (ESHExtension2_NoDxilCompile).
-	//Annotation driven and outside both Native sets, so adding it changes no other binary's dormant mask.
+	//Annotation driven; in neither Native set, so a binary never has it dormant.
 
 	ESHExtension2_I8                         = 1 << 3,
 

@@ -125,6 +125,7 @@ namespace {
 extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 
 	using namespace oxc;
+	using namespace oxc::c;
 
 	c::Test_setModule(t, "GraphicsDeviceInfo/disableCapability");
 
@@ -179,20 +180,20 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 		{ "RaySoftware", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_RaySoftware } },
 		{ "Timestamps", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_Timestamps } },
 		{ "IntegerDot4x8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_IntegerDot4x8 } },
-		{ "CoopMat", c::EGraphicsApi_Vulkan, {
-			.features = c::EGraphicsFeatures_CoopMat,
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_CoopMatF32Acc | c::EGraphicsFeatures2_CoopMatI8 |
-				c::EGraphicsFeatures2_CoopMatF32AccM8 | c::EGraphicsFeatures2_CoopMatI8M8
+		{ "CoopMat", EGraphicsApi_Vulkan, {
+			.features = EGraphicsFeatures_CoopMat,
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatI8 |
+				EGraphicsFeatures2_CoopMatF32AccM8 | EGraphicsFeatures2_CoopMatI8M8
 			)
 		} },
-		{ "CoopMatF32Acc", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_CoopMatF32Acc } },
-		{ "CoopMatI8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_CoopMatI8 } },
-		{ "CoopMatF32AccM8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_CoopMatF32AccM8 } },
-		{ "CoopMatI8M8", c::EGraphicsApi_Vulkan, { .features2 = c::EGraphicsFeatures2_CoopMatI8M8 } },
-		{ "I8", c::EGraphicsApi_Vulkan, {
-			.features2 = (c::EGraphicsFeatures2) (c::EGraphicsFeatures2_CoopMatI8 | c::EGraphicsFeatures2_CoopMatI8M8),
-			.dataTypes = c::EGraphicsDataTypes_I8
+		{ "CoopMatF32Acc", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_CoopMatF32Acc } },
+		{ "CoopMatI8", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_CoopMatI8 } },
+		{ "CoopMatF32AccM8", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_CoopMatF32AccM8 } },
+		{ "CoopMatI8M8", EGraphicsApi_Vulkan, { .features2 = EGraphicsFeatures2_CoopMatI8M8 } },
+		{ "I8", EGraphicsApi_Vulkan, {
+			.features2 = (EGraphicsFeatures2) (EGraphicsFeatures2_CoopMatI8 | EGraphicsFeatures2_CoopMatI8M8),
+			.dataTypes = EGraphicsDataTypes_I8
 		} },
 		{ "I64", c::EGraphicsApi_Direct3D12, {
 			.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64 | c::EGraphicsDataTypes_AtomicI64)
@@ -223,10 +224,10 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
 				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
 			),
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_DescriptorHeap | c::EGraphicsFeatures2_RayReorderActual |
-				c::EGraphicsFeatures2_CoopMatF32Acc | c::EGraphicsFeatures2_CoopMatI8 |
-				c::EGraphicsFeatures2_CoopMatF32AccM8 | c::EGraphicsFeatures2_CoopMatI8M8
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_DescriptorHeap | EGraphicsFeatures2_RayReorderActual |
+				EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatI8 |
+				EGraphicsFeatures2_CoopMatF32AccM8 | EGraphicsFeatures2_CoopMatI8M8
 			),
 			.dataTypes = c::EGraphicsDataTypes_AtomicI64,
 			.featuresExt =
@@ -240,9 +241,9 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
 				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
 			),
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_RayReorderActual | c::EGraphicsFeatures2_CoopMatF32Acc | c::EGraphicsFeatures2_CoopMatI8 |
-				c::EGraphicsFeatures2_CoopMatF32AccM8 | c::EGraphicsFeatures2_CoopMatI8M8
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_RayReorderActual | EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatI8 |
+				EGraphicsFeatures2_CoopMatF32AccM8 | EGraphicsFeatures2_CoopMatI8M8
 			),
 			.featuresExt =
 				c::EDxGraphicsFeatures_SM6_7 | c::EDxGraphicsFeatures_SM6_8 | c::EDxGraphicsFeatures_SM6_9 |
@@ -253,9 +254,9 @@ extern "C" void Test_graphicsCapabilityDisable(oxc::c::Test *t) {
 				c::EGraphicsFeatures_CoopVec | c::EGraphicsFeatures_CoopMat | c::EGraphicsFeatures_CoopFP8 |
 				c::EGraphicsFeatures_CoopVecTraining | c::EGraphicsFeatures_RayTriPosition
 			),
-			.features2 = (c::EGraphicsFeatures2) (
-				c::EGraphicsFeatures2_CoopMatF32Acc | c::EGraphicsFeatures2_CoopMatI8 |
-				c::EGraphicsFeatures2_CoopMatF32AccM8 | c::EGraphicsFeatures2_CoopMatI8M8
+			.features2 = (EGraphicsFeatures2) (
+				EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatI8 |
+				EGraphicsFeatures2_CoopMatF32AccM8 | EGraphicsFeatures2_CoopMatI8M8
 			),
 			.featuresExt = c::EDxGraphicsFeatures_SM6_10
 		} },
@@ -411,20 +412,24 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//Every cooperative matrix shape refines CoopMat, so no shape bit stands without the feature.
 	//The int8 shapes also need the 8 bit integer type their component is.
 
-	const c::EGraphicsFeatures2 coopMatF32Shapes = (c::EGraphicsFeatures2)(
-		c::EGraphicsFeatures2_CoopMatF32Acc | c::EGraphicsFeatures2_CoopMatF32AccM8
-	);
+	{
+		using namespace oxc::c;
 
-	const c::EGraphicsFeatures2 coopMatI8Shapes = (c::EGraphicsFeatures2)(
-		c::EGraphicsFeatures2_CoopMatI8 | c::EGraphicsFeatures2_CoopMatI8M8
-	);
+		const EGraphicsFeatures2 coopMatF32Shapes = (EGraphicsFeatures2)(
+			EGraphicsFeatures2_CoopMatF32Acc | EGraphicsFeatures2_CoopMatF32AccM8
+		);
 
-	if(f2 & coopMatF32Shapes)
-		Test_assert(t, "coopMatF32ShapeImpliesCoopMat", (f & c::EGraphicsFeatures_CoopMat) != 0);
+		const EGraphicsFeatures2 coopMatI8Shapes = (EGraphicsFeatures2)(
+			EGraphicsFeatures2_CoopMatI8 | EGraphicsFeatures2_CoopMatI8M8
+		);
 
-	if(f2 & coopMatI8Shapes) {
-		Test_assert(t, "coopMatI8ShapeImpliesCoopMat", (f & c::EGraphicsFeatures_CoopMat) != 0);
-		Test_assert(t, "coopMatI8ShapeImpliesI8", (d & c::EGraphicsDataTypes_I8) != 0);
+		if(f2 & coopMatF32Shapes)
+			Test_assert(t, "coopMatF32ShapeImpliesCoopMat", (f & EGraphicsFeatures_CoopMat) != 0);
+
+		if(f2 & coopMatI8Shapes) {
+			Test_assert(t, "coopMatI8ShapeImpliesCoopMat", (f & EGraphicsFeatures_CoopMat) != 0);
+			Test_assert(t, "coopMatI8ShapeImpliesI8", (d & EGraphicsDataTypes_I8) != 0);
+		}
 	}
 
 	//The RT specific features2 bits are equally meaningless without raytracing itself.

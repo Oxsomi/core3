@@ -539,7 +539,6 @@ void Test_shaderCompilerFeatures(Test *t) {
 	//The same shaders without their markers: the validator refuses the NonSemantic result's use, and oiSH the
 	// extensions it doesn't recognize, which only UnsafeExperimentExecution and UnsafeExtensionExecution let through.
 	//coop_vec_undeclared.hlsl uses linear algebra without declaring CoopVec or CoopMat, which DXIL reports.
-//int8_undeclared.hlsl asks for the Int8 capability without declaring I8, and int8_declared.hlsl has no DXIL form.
 
 	static const struct { const C8 *file; U8 mode; const C8 *label; } refused[] = {
 		{ "features/unsafe_experiment_refused.hlsl", EGfxBinaryType_SPIRV, "unsafe_experiment_refused.hlsl (spirv)" },

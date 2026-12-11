@@ -391,7 +391,6 @@ typedef enum EGraphicsFeatures2 {
 	//Vulkan lists every shape a device runs (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and the bit says this
 	// one is among them, on a device that reports EGraphicsFeatures_CoopMat. D3D12 asks its wave matrix multiply query
 	// for an F32 accumulator, and marks the bit experimental with the rest of the SM6.10 cooperative features.
-	//The D3D12 query is compile checked only: no D3D12 device at hand reports the shape.
 	//A device with CoopMat and without this bit runs the F16 accumulator shape only.
 
 	EGraphicsFeatures2_CoopMatF32Acc            = 1 << 16,
@@ -401,7 +400,7 @@ typedef enum EGraphicsFeatures2 {
 	//Vulkan: the shape is in the list the device reports and the device has EGraphicsDataTypes_I8 (the component type),
 	// on top of what CoopMat needs.
 	//The integer sums are exact, so every device that runs the shape gives the same results.
-	//D3D12 reports no int8 cooperative matrix yet.
+	//D3D12 never sets it.
 
 	EGraphicsFeatures2_CoopMatI8                = 1 << 17,
 
