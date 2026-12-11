@@ -38,12 +38,11 @@ typedef enum EColorMatrix {
 
 typedef enum EColorRange {
 	EColorRange_Limited,         //studio swing: 16..235 luma, 16..240 chroma
-	EColorRange_Full,            //0..255, what a JPEG or a screen grab carries
+	EColorRange_Full,            //0..255
 	EColorRange_Count
 } EColorRange;
 
-//The luma weights of each matrix; green carries what is left. An unknown matrix answers as BT.709, which is
-// what an untagged modern stream is.
+//The luma weights of each matrix; an unknown matrix answers as BT.709
 
 static inline F32 Color_kr(EColorMatrix matrix) {
 	return matrix == EColorMatrix_BT601 ? 0.299f : 0.2126f;
@@ -53,43 +52,31 @@ static inline F32 Color_kb(EColorMatrix matrix) {
 	return matrix == EColorMatrix_BT601 ? 0.114f : 0.0722f;
 }
 
-//Where a range centers: both directions read these two, so the pedestal and the neutral chroma code cannot
-// drift apart between them.
-
 static inline F32 Color_lumaPedestal(EColorRange range) {
 	return range == EColorRange_Limited ? 16.0f / 255.0f : 0.0f;
 }
-
-//The neutral chroma code a codec writes in both ranges; the 0.5 shaders often subtract tints every grey.
 
 static inline F32 Color_neutralChroma() {
 	return 128.0f / 255.0f;
 }
 
-//Both directions publish their 3x3 and offset as a struct: rgb = mul3x3(ycbcr, column) + offset one way and
-// ycbcr = mul3x3(rgb, column) + offset the other. Columns, matching F32x4_mul3x3 and the way tonemap.h
-// publishes its matrices, so all four F32x4 can go to a shader as they are, and a per pixel caller picks the
-// transform once per frame instead of rebuilding it (the divisions and the range branch) on every pixel. The
-// F32x4_ functions below are the single value convenience form and rebuild the transform per call.
+//Both directions return their 3x3 columns and offset, so a caller can pick the transform once per frame.
 
-typedef struct ColorYcbcrToRgb {
+typedef struct ColorTransform {
 	F32x4 column[3];
 	F32x4 offset;
-} ColorYcbcrToRgb;
+} ColorTransform;
 
-static inline ColorYcbcrToRgb Color_ycbcrToRgbTransform(EColorMatrix matrix, EColorRange range) {
+static inline ColorTransform Color_ycbcrToRgbTransform(EColorMatrix matrix, EColorRange range) {
 
 	const F32 kr = Color_kr(matrix), kb = Color_kb(matrix), kg = 1.0f - kr - kb;
 	const Bool limited = range == EColorRange_Limited;
-
-	//The studio swing is the only difference between the two ranges: luma carries 219 codes and chroma 224 of
-	// the 255 a full range plane uses, so limited input expands by 255/219 and 255/224 once its pedestal is off
 
 	const F32 yScale = limited ? 255.0f / 219.0f : 1.0f;
 	const F32 cScale = limited ? 255.0f / 224.0f : 1.0f;
 	const F32 yPedestal = Color_lumaPedestal(range), cPedestal = Color_neutralChroma();
 
-	ColorYcbcrToRgb t;
+	ColorTransform t;
 
 	t.column[0] = F32x4_create3(yScale, yScale, yScale);
 	t.column[1] = F32x4_create3(0.0f, -2.0f * kb * (1.0f - kb) / kg * cScale, 2.0f * (1.0f - kb) * cScale);
@@ -102,20 +89,12 @@ static inline ColorYcbcrToRgb Color_ycbcrToRgbTransform(EColorMatrix matrix, ECo
 //Encoded Y'Cb'Cr' in, encoded R'G'B' out, both [0, 1] with the range still in them. Alpha passes through.
 
 static inline F32x4 F32x4_ycbcrToRgb(F32x4 v, EColorMatrix matrix, EColorRange range) {
-	ColorYcbcrToRgb t = Color_ycbcrToRgbTransform(matrix, range);
+	ColorTransform t = Color_ycbcrToRgbTransform(matrix, range);
 	const F32x4 rgb = F32x4_add(F32x4_mul3x3(v, t.column), t.offset);
 	return F32x4_setWCopy(rgb, F32x4_w(v));
 }
 
-//The other direction's struct, same shape as ColorYcbcrToRgb above, so a caller that encodes picks its
-// transform once per frame the same way.
-
-typedef struct ColorRgbToYcbcr {
-	F32x4 column[3];
-	F32x4 offset;
-} ColorRgbToYcbcr;
-
-static inline ColorRgbToYcbcr Color_rgbToYcbcrTransform(EColorMatrix matrix, EColorRange range) {
+static inline ColorTransform Color_rgbToYcbcrTransform(EColorMatrix matrix, EColorRange range) {
 
 	const F32 kr = Color_kr(matrix), kb = Color_kb(matrix), kg = 1.0f - kr - kb;
 	const Bool limited = range == EColorRange_Limited;
@@ -123,10 +102,7 @@ static inline ColorRgbToYcbcr Color_rgbToYcbcrTransform(EColorMatrix matrix, ECo
 	const F32 yScale = limited ? 219.0f / 255.0f : 1.0f;
 	const F32 cScale = limited ? 224.0f / 255.0f : 1.0f;
 
-	//Rows of the published matrix, kept as columns for F32x4_mul3x3: luma is the weights themselves, and each
-	// difference is how far a channel sits from luma over the room its primaries leave it
-
-	ColorRgbToYcbcr t;
+	ColorTransform t;
 
 	t.column[0] = F32x4_create3(kr * yScale, -kr * cScale / (2.0f * (1.0f - kb)), 0.5f * cScale);
 	t.column[1] = F32x4_create3(kg * yScale, -kg * cScale / (2.0f * (1.0f - kb)), -kg * cScale / (2.0f * (1.0f - kr)));
@@ -136,10 +112,10 @@ static inline ColorRgbToYcbcr Color_rgbToYcbcrTransform(EColorMatrix matrix, ECo
 	return t;
 }
 
-//The other direction, for building test frames and for anything that encodes. Alpha passes through.
+//The other direction, for encoding. Alpha passes through.
 
 static inline F32x4 F32x4_rgbToYcbcr(F32x4 v, EColorMatrix matrix, EColorRange range) {
-	ColorRgbToYcbcr t = Color_rgbToYcbcrTransform(matrix, range);
+	ColorTransform t = Color_rgbToYcbcrTransform(matrix, range);
 	const F32x4 ycbcr = F32x4_add(F32x4_mul3x3(v, t.column), t.offset);
 	return F32x4_setWCopy(ycbcr, F32x4_w(v));
 }

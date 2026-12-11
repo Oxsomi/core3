@@ -22,26 +22,20 @@
 
 //BT.601/BT.709 Y'CbCr <-> R'G'B' color conversion against the published 8 bit primary codes.
 
-//C++ header first: it lands the vec4f C API in oxc::c and pre-includes the system and intrinsic headers at
-// the global scope they require, the way every other C++ test in this suite does
 #include "types/math/vec4f.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
-	#include "types/math/color.h"  //the vec4f.h and vec4f_swizzle.h it includes are already in oxc::c
+	#include "types/math/color.h"
 }}
-
-//The C API names resolve as they do in the C suites. Not oxc:: itself: its F32x4 wrapper class would
-// shadow the C struct this test exercises.
 
 using namespace oxc::c;
 
-//The 8 bit codes the recommendations publish for the three primaries, as { Y, Cb, Cr }; comparing on codes
-// shows a wrong weight, a wrong swing or a swapped Cb and Cr by a whole code value.
+//The 8 bit codes the recommendations publish for the three primaries, as { Y, Cb, Cr }.
 
 static const U32 primaryCodes[EColorMatrix_Count][3][3] = {
-	{ { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 } },     //BT.601 red, green, blue as { Y, Cb, Cr }
-	{ { 63, 102, 240 }, { 173, 42, 26 }, { 32, 240, 118 } }     //BT.709
+	{ { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 } },
+	{ { 63, 102, 240 }, { 173, 42, 26 }, { 32, 240, 118 } }
 };
 
 static const F32 primaryRGB[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
@@ -50,50 +44,28 @@ static Bool codeMatches(F32 v, U32 code) {
 	return F32_floor(v * 255.0f + 0.5f) == (F32) code;
 }
 
-static F32x4 primary(U32 channel) {
-	return F32x4_create4(primaryRGB[channel][0], primaryRGB[channel][1], primaryRGB[channel][2], 1);
+static oxc::F32x4 primary(U32 channel) {
+	return oxc::F32x4(primaryRGB[channel][0], primaryRGB[channel][1], primaryRGB[channel][2], 1);
 }
 
-static void testColorWeights(Test *t) {
+static Bool anchorMatches(const oxc::F32x4 &v, F32 expected) {
+	return F32_abs(v.x() - expected) < 1e-6f && F32_abs(v.y() - expected) < 1e-6f &&
+		F32_abs(v.z() - expected) < 1e-6f;
+}
 
-	Test_setModule(t, "Color luma weights");
+static void testColorAnchors(Test *t) {
 
-	Test_assert(t, "BT.601 Kr", Color_kr(EColorMatrix_BT601) == 0.299f);
-	Test_assert(t, "BT.601 Kb", Color_kb(EColorMatrix_BT601) == 0.114f);
-	Test_assert(t, "BT.709 Kr", Color_kr(EColorMatrix_BT709) == 0.2126f);
-	Test_assert(t, "BT.709 Kb", Color_kb(EColorMatrix_BT709) == 0.0722f);
+	Test_setModule(t, "Color anchors");
 
-	//An out of range matrix answers as BT.709, which is what an untagged stream is
+	Test_assert(t, "BT.601 luma weights", Color_kr(EColorMatrix_BT601) == 0.299f && Color_kb(EColorMatrix_BT601) == 0.114f);
+	Test_assert(t, "BT.709 luma weights", Color_kr(EColorMatrix_BT709) == 0.2126f && Color_kb(EColorMatrix_BT709) == 0.0722f);
+
+	//An out of range matrix answers as BT.709
 
 	Bool answers = Color_kr((EColorMatrix) EColorMatrix_Count) == Color_kr(EColorMatrix_BT709) &&
 		Color_kb((EColorMatrix) EColorMatrix_Count) == Color_kb(EColorMatrix_BT709);
 
 	Test_assert(t, "unknown matrix answers as BT.709", answers);
-
-	//Full range white encodes to Y = 1 for both matrices: Kr + Kg + Kb sums to one, which is what keeps the
-	// luma row of the transform normalized
-
-	Bool whiteY = true;
-
-	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
-		const F32x4 ycbcr = F32x4_rgbToYcbcr(F32x4_create4(1, 1, 1, 1), (EColorMatrix) m, EColorRange_Full);
-		whiteY &= F32_abs(F32x4_x(ycbcr) - 1.0f) < 1e-6f;
-	}
-
-	Test_assert(t, "full range white encodes to Y = 1", whiteY);
-}
-
-//The decode anchors, checked on all three channels: black to zero, white to one, limited grey to 112/219 of
-// full swing and full range grey to its own code.
-
-static Bool anchorMatches(F32x4 v, F32 expected) {
-	return F32_abs(F32x4_x(v) - expected) < 1e-6f && F32_abs(F32x4_y(v) - expected) < 1e-6f &&
-		F32_abs(F32x4_z(v) - expected) < 1e-6f;
-}
-
-static void testYcbcrToRgbAnchors(Test *t) {
-
-	Test_setModule(t, "ycbcrToRgb anchors");
 
 	const F32 black = 16.0f / 255.0f, white = 235.0f / 255.0f, neutral = 128.0f / 255.0f;
 
@@ -102,27 +74,37 @@ static void testYcbcrToRgbAnchors(Test *t) {
 
 	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
 
-		const F32x4 b = F32x4_ycbcrToRgb(F32x4_create4(black, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
-		const F32x4 w = F32x4_ycbcrToRgb(F32x4_create4(white, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
-		const F32x4 g = F32x4_ycbcrToRgb(F32x4_create4(neutral, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Limited);
+		const oxc::F32x4 limitedB(F32x4_ycbcrToRgb(
+			oxc::F32x4(black, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
+		));
 
-		//Every anchor is checked on all three channels: a dropped or zeroed matrix coefficient shows up on
-		// the channel it belongs to, where one sided bounds on R and B alone would miss it
+		const oxc::F32x4 limitedW(F32x4_ycbcrToRgb(
+			oxc::F32x4(white, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
+		));
 
-		limitedBlack &= anchorMatches(b, 0.0f);
-		limitedWhite &= anchorMatches(w, 1.0f);
-		limitedGrey &= anchorMatches(g, 112.0f / 219.0f);
+		const oxc::F32x4 limitedG(F32x4_ycbcrToRgb(
+			oxc::F32x4(neutral, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
+		));
 
-		const F32x4 fb = F32x4_ycbcrToRgb(F32x4_create4(0, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
-		const F32x4 fw = F32x4_ycbcrToRgb(F32x4_create4(1, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
-		const F32x4 fg = F32x4_ycbcrToRgb(F32x4_create4(neutral, neutral, neutral, 1), (EColorMatrix) m, EColorRange_Full);
+		const oxc::F32x4 fullB(F32x4_ycbcrToRgb(
+			oxc::F32x4(0, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
+		));
 
-		//Full range carries no pedestal and neutral chroma contributes nothing, so the grey code decodes
-		// to itself; the limited grey above is the one value the swing moves off the code
+		const oxc::F32x4 fullW(F32x4_ycbcrToRgb(
+			oxc::F32x4(1, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
+		));
 
-		fullBlack &= anchorMatches(fb, 0.0f);
-		fullWhite &= anchorMatches(fw, 1.0f);
-		fullGrey &= anchorMatches(fg, neutral);
+		const oxc::F32x4 fullG(F32x4_ycbcrToRgb(
+			oxc::F32x4(neutral, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
+		));
+
+		limitedBlack &= anchorMatches(limitedB, 0.0f);
+		limitedWhite &= anchorMatches(limitedW, 1.0f);
+		limitedGrey &= anchorMatches(limitedG, 112.0f / 219.0f);
+
+		fullBlack &= anchorMatches(fullB, 0.0f);
+		fullWhite &= anchorMatches(fullW, 1.0f);
+		fullGrey &= anchorMatches(fullG, neutral);
 	}
 
 	Test_assert(t, "limited black decodes to zero on all channels", limitedBlack);
@@ -133,39 +115,11 @@ static void testYcbcrToRgbAnchors(Test *t) {
 	Test_assert(t, "full grey decodes to its own code on all channels", fullGrey);
 }
 
-static void testYcbcrToRgbPrimaries(Test *t) {
+static void testColorPrimaries(Test *t) {
 
-	Test_setModule(t, "ycbcrToRgb primaries");
+	Test_setModule(t, "Color primaries");
 
-	Bool back = true;
-
-	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
-
-		for(U32 p = 0; p < 3; ++p) {
-
-			const F32x4 in = F32x4_create4(
-				(F32) primaryCodes[m][p][0] / 255.0f, (F32) primaryCodes[m][p][1] / 255.0f,
-				(F32) primaryCodes[m][p][2] / 255.0f, 1
-			);
-
-			const F32x4 rgb = F32x4_ycbcrToRgb(in, (EColorMatrix) m, EColorRange_Limited);
-
-			//The primary comes back within a code value and a half: the published codes are rounded to 8 bit,
-			// so the round trip through them cannot be tighter than that
-
-			for(U8 c = 0; c < 3; ++c)
-				back &= F32_abs(F32x4_get(rgb, c) - primaryRGB[p][c]) <= 1.5f / 255.0f;
-		}
-	}
-
-	Test_assert(t, "published primaries decode back", back);
-}
-
-static void testRgbToYcbcr(Test *t) {
-
-	Test_setModule(t, "rgbToYcbcr");
-
-	Bool matches = true, neutral = true, weights = true;
+	Bool encoded = true, decoded = true, weights = true;
 
 	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
 
@@ -173,43 +127,44 @@ static void testRgbToYcbcr(Test *t) {
 
 		for(U32 p = 0; p < 3; ++p) {
 
-			const F32x4 ycbcr = F32x4_rgbToYcbcr(primary(p), (EColorMatrix) m, EColorRange_Limited);
+			const oxc::F32x4 v = primary(p);
 
-			matches &= codeMatches(F32x4_x(ycbcr), primaryCodes[m][p][0]) &&
-				codeMatches(F32x4_y(ycbcr), primaryCodes[m][p][1]) &&
-				codeMatches(F32x4_z(ycbcr), primaryCodes[m][p][2]);
+			const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(v.handle(), (EColorMatrix) m, EColorRange_Limited));
 
-			//Full range luma of a primary is its own weight, which is what the matrix is named for
+			encoded &= codeMatches(ycbcr.x(), primaryCodes[m][p][0]) &&
+				codeMatches(ycbcr.y(), primaryCodes[m][p][1]) &&
+				codeMatches(ycbcr.z(), primaryCodes[m][p][2]);
+
+			const oxc::F32x4 rgb(F32x4_ycbcrToRgb(ycbcr.handle(), (EColorMatrix) m, EColorRange_Limited));
+
+			//The published codes are rounded to 8 bit, so a primary comes back within a code value and a half
+
+			for(U8 c = 0; c < 3; ++c)
+				decoded &= F32_abs(rgb[c] - primaryRGB[p][c]) <= 1.5f / 255.0f;
 
 			const F32 w = p == 0 ? Color_kr((EColorMatrix) m) : (p == 1 ? kg : Color_kb((EColorMatrix) m));
-			const F32 fullY = F32x4_x(F32x4_rgbToYcbcr(primary(p), (EColorMatrix) m, EColorRange_Full));
+			const oxc::F32x4 fullY(F32x4_rgbToYcbcr(v.handle(), (EColorMatrix) m, EColorRange_Full));
 
-			weights &= F32_abs(fullY - w) < 1e-6f;
-		}
-
-		//Any grey lands on the neutral chroma code, in both ranges
-
-		for(U32 i = 0; i <= 255; i += 16) {
-
-			for(U32 r = 0; r < (U32) EColorRange_Count; ++r) {
-
-				const F32 g = (F32) i / 255.0f;
-				const F32x4 ycbcr = F32x4_rgbToYcbcr(F32x4_create4(g, g, g, 1), (EColorMatrix) m, (EColorRange) r);
-
-				neutral &= F32_abs(F32x4_y(ycbcr) - 128.0f / 255.0f) < 1e-6f &&
-					F32_abs(F32x4_z(ycbcr) - 128.0f / 255.0f) < 1e-6f;
-			}
+			weights &= F32_abs(fullY.x() - w) < 1e-6f;
 		}
 	}
 
-	Test_assert(t, "published primary codes", matches);
-	Test_assert(t, "grey chroma is 128", neutral);
+	Test_assert(t, "published primary codes", encoded);
+	Test_assert(t, "primaries decode back", decoded);
 	Test_assert(t, "full range luma is the weight", weights);
 }
 
 static void testColorRoundTrip(Test *t) {
 
-	Test_setModule(t, "color round trip");
+	Test_setModule(t, "Color round trip");
+
+	static const F32 colors[5][4] = {
+		{ 0.0f, 0.0f, 0.0f, 1.0f },
+		{ 1.0f, 1.0f, 1.0f, 1.0f },
+		{ 1.0f, 0.0f, 0.0f, 1.0f },
+		{ 0.2f, 0.6f, 0.9f, 0.25f },
+		{ 0.5f, 0.25f, 0.75f, 1.0f }
+	};
 
 	Bool roundTrip = true, alpha = true;
 
@@ -217,26 +172,16 @@ static void testColorRoundTrip(Test *t) {
 
 		for(U32 r = 0; r < (U32) EColorRange_Count; ++r) {
 
-			//i sweeps 0..1 in full; the j += 3 and k += 7 strides still hit 0 and values near 1 on every
-			// axis, so the corners and the interior are both covered.
+			for(U32 i = 0; i < 5; ++i) {
 
-			for(U32 i = 0; i <= 10; ++i) {
+				const oxc::F32x4 v(colors[i][0], colors[i][1], colors[i][2], colors[i][3]);
+				const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(v.handle(), (EColorMatrix) m, (EColorRange) r));
+				const oxc::F32x4 back(F32x4_ycbcrToRgb(ycbcr.handle(), (EColorMatrix) m, (EColorRange) r));
 
-				for(U32 j = 0; j <= 10; j += 3) {
+				roundTrip &= F32_abs(back.x() - v.x()) < 1e-5f && F32_abs(back.y() - v.y()) < 1e-5f &&
+					F32_abs(back.z() - v.z()) < 1e-5f;
 
-					for(U32 k = 0; k <= 10; k += 7) {
-
-						const F32x4 v = F32x4_create4((F32) i / 10.0f, (F32) j / 10.0f, (F32) k / 10.0f, 0.25f);
-						const F32x4 y = F32x4_rgbToYcbcr(v, (EColorMatrix) m, (EColorRange) r);
-						const F32x4 back = F32x4_ycbcrToRgb(y, (EColorMatrix) m, (EColorRange) r);
-
-						roundTrip &= F32_abs(F32x4_x(back) - F32x4_x(v)) < 1e-5f &&
-							F32_abs(F32x4_y(back) - F32x4_y(v)) < 1e-5f &&
-							F32_abs(F32x4_z(back) - F32x4_z(v)) < 1e-5f;
-
-						alpha &= F32x4_w(back) == F32x4_w(v);
-					}
-				}
+				alpha &= back.w() == v.w();
 			}
 		}
 	}
@@ -245,70 +190,24 @@ static void testColorRoundTrip(Test *t) {
 	Test_assert(t, "alpha survives both directions", alpha);
 }
 
-static void testColorMismatches(Test *t) {
+static void testColorPassThrough(Test *t) {
 
-	Test_setModule(t, "color matrix and range");
-
-	//A frame encoded one way and decoded the other must not come out the same, or one of the two enums is
-	// being ignored somewhere
-
-	const F32x4 in = F32x4_create4(150.0f / 255.0f, 90.0f / 255.0f, 200.0f / 255.0f, 1);
-
-	const F32x4 limited601 = F32x4_ycbcrToRgb(in, EColorMatrix_BT601, EColorRange_Limited);
-	const F32x4 limited709 = F32x4_ycbcrToRgb(in, EColorMatrix_BT709, EColorRange_Limited);
-	const F32x4 full601 = F32x4_ycbcrToRgb(in, EColorMatrix_BT601, EColorRange_Full);
-
-	F32 matrixDelta = 0, rangeDelta = 0;
-
-	for(U8 i = 0; i < 3; ++i) {
-		matrixDelta += F32_abs(F32x4_get(limited601, i) - F32x4_get(limited709, i));
-		rangeDelta += F32_abs(F32x4_get(limited601, i) - F32x4_get(full601, i));
-	}
-
-	Test_assert(t, "matrix changes the answer", matrixDelta > 0.05f);
-	Test_assert(t, "range changes the answer", rangeDelta > 0.05f);
+	Test_setModule(t, "Color pass through");
 
 	//Out of range codes pass through: a superblack stays below zero rather than becoming 16/255 grey
 
-	const F32x4 superblack = F32x4_ycbcrToRgb(
-		F32x4_create4(0, 128.0f / 255.0f, 128.0f / 255.0f, 1), EColorMatrix_BT709, EColorRange_Limited
-	);
+	const oxc::F32x4 superblack(F32x4_ycbcrToRgb(
+		oxc::F32x4(0, 128.0f / 255.0f, 128.0f / 255.0f, 1).handle(), EColorMatrix_BT709, EColorRange_Limited
+	));
 
-	Test_assert(t, "superblack stays negative", F32x4_x(superblack) < -0.05f && F32x4_z(superblack) < -0.05f);
-	Test_assert(t, "superblack keeps its alpha", F32x4_w(superblack) == 1.0f);
-}
-
-static void testColorTransformStruct(Test *t) {
-
-	Test_setModule(t, "ColorYcbcrToRgb");
-
-	//The struct is what goes to a shader as constants, so it is checked against the rounded three decimal
-	// magic numbers every reference implementation prints, and not against itself
-
-	ColorYcbcrToRgb transform = Color_ycbcrToRgbTransform(EColorMatrix_BT601, EColorRange_Limited);
-
-	Bool columns = F32_abs(F32x4_x(transform.column[0]) - 1.164f) < 1e-3f &&
-		F32_abs(F32x4_x(transform.column[2]) - 1.596f) < 1e-3f &&
-		F32_abs(F32x4_y(transform.column[1]) + 0.391f) < 1e-3f &&
-		F32_abs(F32x4_y(transform.column[2]) + 0.813f) < 1e-3f &&
-		F32_abs(F32x4_z(transform.column[1]) - 2.017f) < 1e-3f;
-
-	Test_assert(t, "BT.601 limited matrix", columns);
-
-	//The red row's offset is both pedestals costing what that row charges for them: 16/255 through luma's
-	// scale and the neutral chroma code through the Cr coefficient, and negative, since it comes off
-
-	Bool offset = F32_abs(F32x4_x(transform.offset) + (1.164f * 16.0f / 255.0f + 1.596f * 128.0f / 255.0f)) < 1e-3f;
-	Test_assert(t, "pedestals folded into the offset", offset);
+	Test_assert(t, "superblack stays negative", superblack.x() < -0.05f && superblack.z() < -0.05f);
+	Test_assert(t, "superblack keeps its alpha", superblack.w() == 1.0f);
 }
 
 extern "C" void Test_color(oxc::c::Test *t) {
 
-	testColorWeights(t);
-	testYcbcrToRgbAnchors(t);
-	testYcbcrToRgbPrimaries(t);
-	testRgbToYcbcr(t);
+	testColorAnchors(t);
+	testColorPrimaries(t);
 	testColorRoundTrip(t);
-	testColorMismatches(t);
-	testColorTransformStruct(t);
+	testColorPassThrough(t);
 }

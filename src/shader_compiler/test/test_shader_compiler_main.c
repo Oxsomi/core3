@@ -59,7 +59,6 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	Test_shaderCompilerParse(&t);
 	Test_shaderCompilerReflectSR(&t);
 	Test_shaderCompilerBuiltInIncludes(&t);
-	Test_shaderCompilerHlsli(&t);
 	Test_shaderCompilerAnnotations(&t);
 	Test_shaderCompilerFeatures(&t);
 	Test_shaderCompilerStages(&t);

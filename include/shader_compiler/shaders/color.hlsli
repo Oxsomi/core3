@@ -18,9 +18,7 @@
 *  This is called dual licensing.
 */
 
-//Y'Cb'Cr' <-> R'G'B' on encoded values, the pair of types/math/color.h. It documents the two matrices, the two
-// ranges, why chroma is centered on 128/255 and that out of range codes pass through unclamped; EColorMatrix
-// and EColorRange are the same enums and the weights are the same literals.
+//The HLSL twin of types/math/color.h: same enums and constants.
 
 #pragma once
 #include "@types.hlsli"
@@ -56,8 +54,6 @@ F32 colorNeutralChroma() {
 }
 
 //Encoded Y'Cb'Cr' to encoded R'G'B', [0, 1] both sides with the range still in them.
-//The studio swing expands luma by 255/219 and chroma by 255/224 once the pedestal is off; the other direction
-// shrinks by the reciprocals.
 
 F32x3 ycbcrToRgb(F32x3 v, EColorMatrix matrix, EColorRange range) {
 
