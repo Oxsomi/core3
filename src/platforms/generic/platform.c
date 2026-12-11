@@ -27,6 +27,7 @@
 #include "types/container/encryption_stream.h"
 #include "platforms/platform.h"
 #include "platforms/file.h"
+#include "file_internal.h"
 #include "platforms/logx.h"
 #include "formats/oiCA/ca_file.h"
 #include "types/base/allocator.h"
@@ -642,7 +643,8 @@ Bool Platform_create(int cmdArgc, const C8 *cmdArgs[], void *data, void *allocat
 			.memoryStream = MemoryStream_makeType(&Allocator_trackedAllocator),
 			.encryptionStream = EncryptionStream_makeType(&Allocator_trackedAllocator),
 			.fileHandle = FileHandle_makeType(&Allocator_trackedAllocator),
-			.fileStream = FileStream_makeType(&Allocator_trackedAllocator)
+			.fileStream = FileStream_makeType(&Allocator_trackedAllocator),
+			.fileVirtualStream = FileVirtualStream_makeType(&Allocator_trackedAllocator)
 		},
 		.hashSeed = hashSeed
 	};

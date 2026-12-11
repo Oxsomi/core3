@@ -23,6 +23,7 @@
 #include "platforms/file.h"
 #include "platforms/platform.h"
 #include "platforms/platforms_types.h"
+#include "file_internal.h"
 #include "formats/oiCA/ca_file.h"
 #include "formats/oiCA/ca_lookup.h"
 #include "formats/oiCA/ca_props.h"
@@ -928,6 +929,48 @@ clean:
 	return s_uccess;
 }
 
+Bool File_readVirtualRange(
+	const CAFile *caFile,
+	CAHandle handle,
+	U64 offset,
+	U64 length,
+	Buffer buf,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+	Bool s_uccess = true;
+	StreamRef *streamRef = NULL;
+
+	U64 streamOff = U64_MAX;
+	streamRef = CAFile_getDataStream(caFile, handle, &streamOff);
+
+	if(streamRef && streamOff != U64_MAX) {
+		OxStream *stream = RefPtr_data(streamRef, OxStream);
+		gotoIfError3(clean, stream->read(stream, streamOff + offset, length, buf, alloc, e_rr));
+	}
+
+	else {
+
+		if(!CAFile_isLoaded(caFile, handle))
+			retError(clean, Error_invalidOperation(3, "File_readVirtualRange() file data not loaded and not a stream"));
+
+		//Loaded data is copied out, the section could unload once the lock is released
+
+		Bool isValid = false;
+		const Buffer data = CAFile_getDataConst(caFile, handle, &isValid);
+
+		if(!isValid)
+			retError(clean, Error_invalidOperation(4, "File_readVirtualRange() CAFile_getDataConst returned invalid"));
+
+		if(length)
+			Buffer_memcpy(Buffer_createRef(buf.ptrNonConst, length), Buffer_createRefConst(data.ptr + offset, length));
+	}
+
+clean:
+	RefPtr_dec(&streamRef);
+	return s_uccess;
+}
+
 Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const Allocator *alloc, Error *e_rr) {
 
 	Buffer *output = (Buffer*) outputGeneric;
@@ -936,7 +979,6 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 
 	CharString subPath  = CharString_createNull();
 	const VirtualSection *section = NULL;
-	StreamRef *streamRef = NULL;
 
 	const ELockAcquire acq = SpinLock_lock(&Platform_instance->virtualSectionsLock, U64_MAX);
 
@@ -962,39 +1004,12 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 
 	//Check if data is a stream or fully loaded
 
-	U64 streamOff = U64_MAX;
-	streamRef = CAFile_getDataStream(caFile, handle, &streamOff);
+	const U64 fileSize = CAFile_fileSize(caFile, handle);
 
-	if(streamRef && streamOff != U64_MAX) {
-
-		U64 fileSize = CAFile_fileSize(caFile, handle);
-		gotoIfError3(clean, Buffer_createUninitializedBytes(fileSize, alloc, output, e_rr));
-
-		OxStream *stream = RefPtr_data(streamRef, OxStream);
-
-		gotoIfError3(clean, stream->read(stream, streamOff, fileSize, *output, alloc, e_rr));
-		RefPtr_dec(&streamRef);
-
-	} else {
-
-		if(!CAFile_isLoaded(caFile, handle))
-			retError(clean, Error_invalidOperation(3, "File_readVirtualInternal() file data not loaded and not a stream"));
-
-		//Data is fully loaded, copy the buffer so caller owns it safely
-		//(section could be unloaded in parallel after we release the lock)
-
-		Bool isValid = false;
-		Buffer tmp = CAFile_getDataConst(caFile, handle, &isValid);
-
-		if(!isValid)
-			retError(clean, Error_invalidOperation(4, "File_readVirtualInternal() CAFile_getDataConst returned invalid"));
-
-		gotoIfError3(clean, Buffer_createCopy(tmp, alloc, output, e_rr));
-	}
+	gotoIfError3(clean, Buffer_createUninitializedBytes(fileSize, alloc, output, e_rr));
+	gotoIfError3(clean, File_readVirtualRange(caFile, handle, 0, fileSize, *output, alloc, e_rr));
 
 clean:
-
-	RefPtr_dec(&streamRef);
 
 	if(acq == ELockAcquire_Acquired)
 		SpinLock_unlock(&Platform_instance->virtualSectionsLock);
@@ -1444,6 +1459,12 @@ clean:
 	return s_uccess;
 }
 
+//True when the section is the one loc names or sits below it, the match both unload passes use.
+static Bool File_unloadMatches(const CharString *loc, const CharString *isChild, const VirtualSection *section) {
+	return CharString_equalsStringInsensitive(loc, &section->path) ||
+		CharString_startsWithStringInsensitive(&section->path, isChild, 0);
+}
+
 Bool File_unloadVirtualInternal(void *userData, const CharString *loc, const Allocator *alloc, Error *e_rr) {
 
 	(void) userData;
@@ -1465,14 +1486,24 @@ Bool File_unloadVirtualInternal(void *userData, const CharString *loc, const All
 	if(acq < ELockAcquire_Success)
 		retError(clean, Error_invalidState(0, "File_unloadVirtualInternal() couldn't lock virtualSectionsLock"));
 
+	//Unloading frees the bytes open streams read, refuse while any matched section still has one open.
+
+	for(U64 i = 0; i < Platform_instance->virtualSections.length; ++i) {
+
+		const VirtualSection *section = Platform_instance->virtualSections.ptr + i;
+
+		if(!File_unloadMatches(loc, &isChild, section))
+			continue;
+
+		if(section->openStreams)
+			retError(clean, Error_invalidState(1, "File_unloadVirtualInternal() section has open streams, close them first"));
+	}
+
 	for (U64 i = 0; i < Platform_instance->virtualSections.length; ++i) {
 
 		VirtualSection *section = Platform_instance->virtualSections.ptrNonConst + i;
 
-		if (
-			!CharString_equalsStringInsensitive(loc, &section->path) &&
-			!CharString_startsWithStringInsensitive(&section->path, &isChild, 0)
-		)
+		if(!File_unloadMatches(loc, &isChild, section))
 			continue;
 
 		if(section->loadedAndId) {

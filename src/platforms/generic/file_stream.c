@@ -21,6 +21,7 @@
 //platforms/generic/file_stream.c
 
 #include "platforms/file.h"
+#include "file_internal.h"
 #include "platforms/platform.h"
 #include "types/base/buffer_base.h"
 #include "types/base/error.h"
@@ -90,6 +91,23 @@ Bool File_openStream(
 ) {
 	Bool s_uccess = true;
 	FileHandleRef *handle = NULL;
+
+	if(!loc)
+		retError(clean, Error_nullPointer(0, "File_openStream()::loc is required"));
+
+	//Virtual files are read only
+
+	if(File_isVirtual(*loc)) {
+
+		if(EFileOpenType_isWrite(type))
+			retError(clean, Error_invalidOperation(1, "File_openStream()::type can't write, virtual files are read only"));
+
+		if(create)
+			retError(clean, Error_invalidOperation(2, "File_openStream()::create is not supported on virtual files"));
+
+		gotoIfError3(clean, File_openStreamVirtual(loc, streamType, stream, Platform_instance->alloc, e_rr));
+		goto clean;
+	}
 
 	gotoIfError3(clean, File_open(loc, timeout, type, create, fileHandleType, &handle, e_rr));
 	gotoIfError3(clean, FileHandle_openStream(&handle, streamType, stream, e_rr));

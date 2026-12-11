@@ -45,6 +45,9 @@ There are two file systems behind one API:
   decrypts it into memory, and unloads it when it does not. Virtual files are read only. Libraries and sections
   let a large application load only what one part of it uses, and a library can depend on another's sections.
 
+`File_openStream` on a `//` path returns a read only, seekable stream over the entry. The section can't be
+unloaded while a stream is open.
+
 The library names `access`, `function` and `network` are reserved: for files the user picks outside the root, for
 file systems an application mounts itself, and for network paths.
 

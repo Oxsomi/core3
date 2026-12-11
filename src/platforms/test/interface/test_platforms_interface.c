@@ -2015,6 +2015,10 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+//Defined in the C++ TU test_platforms_virtual_stream.cpp.
+
+void Test_platformsVirtualStream(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2053,6 +2057,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_virtualEdgeCases(&t);
 	Test_virtualFoldedSection(&t);
 	Test_virtualPlatformOwned(&t);
+	Test_platformsVirtualStream(&t);
 
 	Test_dynamicLibrary(&t);
 
