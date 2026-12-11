@@ -133,7 +133,7 @@ if(EnableOxC3CLI)
 		CMakeLists.txt
 	)
 
-	target_link_libraries(OxC3_types_container_perf_lib PUBLIC OxC3_types_container)
+	target_link_libraries(OxC3_types_container_perf_lib PUBLIC OxC3_types_container OxC3_platforms)
 	set_target_properties(OxC3_types_container_perf_lib PROPERTIES FOLDER Oxsomi/perf)
 
 	file(GLOB testsExecC CONFIGURE_DEPENDS "perf/exec/*.c")

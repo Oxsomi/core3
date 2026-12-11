@@ -57,10 +57,7 @@ static inline I32x4 Buffer_sha256Msg2(I32x4 i0, I32x4 i2, I32x4 i3) {
 	return I32x4_sha256msg2(I32x4_add(i0, I32x4_combineRightShift(i3, i2, 1)), i3);
 }
 
-extern const U32 SHA256_K[64];
-
-//SHA-NI compression. The state stays in the ABEF/CDGH vector layout across every block of one
-// call, converted once on load and once on store; the round constants load straight from SHA256_K.
+//SHA-NI compression.
 
 static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 blockCount) {
 
@@ -70,8 +67,8 @@ static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 b
 
 	//Initialize state into the ABEF/CDGH layout
 
-	I32x4 tmp = I32x4_yxwz(I32x4_load4((const I32*) state));
-	I32x4 state1 = I32x4_wzyx(I32x4_load4((const I32*) state + 4));
+	I32x4 tmp = I32x4_yxwz(I32x4_load4(state));
+	I32x4 state1 = I32x4_wzyx(I32x4_load4(state + 4));
 	I32x4 state0 = I32x4_combineRightShift(tmp, state1, 2);
 	state1 = I32x4_blend(state1, tmp, 0b1100);
 
@@ -85,14 +82,12 @@ static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 b
 		I32x4 msgs[4];
 
 		for(U64 i = 0; i < 4; ++i)
-			msgs[i] = I32x4_shuffleBytes(I32x4_load4((const I32*) (void*) (p + (i << 4))), MASK);
+			msgs[i] = I32x4_shuffleBytes(I32x4_load4(p + (i << 4)), MASK);
 
 		//3 iterations: Rounds 0-11 (two different iterations; 0-3, 4-7, 8-11)
 
 		for(U64 i = 0; i < 3; ++i) {
-
 			Buffer_sha256Rnds4(msgs[i], I32x4_load4(SHA256_K + (i << 2)), &state0, &state1);
-
 			if(i)
 				msgs[i - 1] = I32x4_sha256msg1(msgs[i - 1], msgs[i]);
 		}
@@ -100,7 +95,6 @@ static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 b
 		//12 iterations; Rounds 12-59
 
 		for(U64 i = 0; i < 12; ++i) {
-
 			Buffer_sha256Rnds4(msgs[(i + 3) & 3], I32x4_load4(SHA256_K + ((i + 3) << 2)), &state0, &state1);
 			msgs[i & 3] = Buffer_sha256Msg2(msgs[i & 3], msgs[(i + 2) & 3], msgs[(i + 3) & 3]);
 			msgs[(i + 2) & 3] = I32x4_sha256msg1(msgs[(i + 2) & 3], msgs[(i + 3) & 3]);

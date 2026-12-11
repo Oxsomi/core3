@@ -80,12 +80,7 @@ U32 Buffer_crc32cChained(const Buffer buf, U32 prevCrc) {
 	return Buffer_crc32cSimd(buf, prevCrc);
 }
 
-extern const U32 SHA256_K[64];
-
-//ARMv8 SHA256 compression. The state stays in abcd/efgh form across every block of one call
-// (converted once on load and once on store); each vsha256h/vsha256h2 pair runs four rounds,
-// the message schedule rolls through four registers via vsha256su0/vsha256su1, and the
-// big endian message words are byte swapped on load. Same pipeline shape as the SHA-NI path.
+//ARMv8 SHA256 compression.
 
 static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 blockCount) {
 

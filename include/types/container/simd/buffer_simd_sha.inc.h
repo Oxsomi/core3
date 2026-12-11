@@ -24,6 +24,7 @@
 //Ported + cleaned up from https://github.com/noloader/SHA-Intrinsics/blob/master/sha256-x86.c
 
 #include "types/container/log.h"
+#include "types/base/endianness.h"
 
 //Padding and block iteration live here once; each architecture supplies the compression:
 // SIMD_SHA256_COMPRESS(state, blocks, blockCount) folds blockCount 64-byte blocks into the 8-word state in place.
@@ -40,14 +41,11 @@
 	#define SIMD_SHA256_LINKING static inline
 #endif
 
-extern const U32 SHA256_STATE[8];
-
 //Writes the 64-bit big endian message bit length at the end of a padding block
 
 SIMD_SHA256_LINKING void SIMD_SHA256_WriteBitLength(U8 *lenPtr, U64 messageBits) {
-
-	for(U8 k = 0; k < sizeof(U64); ++k)
-		lenPtr[k] = (U8) (messageBits >> ((sizeof(U64) - 1 - k) * 8));
+	const U64 swapped = U64_swapEndianness(messageBits);
+	Buffer_memcpy(Buffer_createRef(lenPtr, sizeof(U64)), Buffer_createRefConst(&swapped, sizeof(swapped)));
 }
 
 SIMD_SHA256_LINKING void SIMD_SHA256_SUFFIX(Buffer_sha256)(const Buffer buf, U32 *output)  {
@@ -79,7 +77,6 @@ SIMD_SHA256_LINKING void SIMD_SHA256_SUFFIX(Buffer_sha256)(const Buffer buf, U32
 	//A tail of 56 bytes or more leaves no room for the length, so a second block carries it
 
 	if(rem <= 55) {
-
 		Buffer_unsetAllBits(Buffer_createRef(p + rem + 1, 55 - rem), NULL);
 		SIMD_SHA256_WriteBitLength(p + 64 - sizeof(U64), len << 3);
 	}
@@ -97,10 +94,9 @@ SIMD_SHA256_LINKING void SIMD_SHA256_SUFFIX(Buffer_sha256)(const Buffer buf, U32
 
 	SIMD_SHA256_COMPRESS(state, block, blockCount);
 
-	//Store output: the state words, big endian numeric as before
+	//Store output
 
-	for(U8 i = 0; i < 8; ++i)
-		output[i] = state[i];
+	Buffer_memcpy(Buffer_createRef(output, sizeof(state)), Buffer_createRefConst(state, sizeof(state)));
 
 	Buffer_clearAllSecure(Buffer_createRef(block, sizeof(block)));
 }

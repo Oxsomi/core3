@@ -30,3 +30,8 @@ static inline U32 U32_shaCh(U32 x, U32 y, U32 z) { return ((y ^ z) & x) ^ z; }
 static inline U32 U32_shaMaj(U32 x, U32 y, U32 z) { return ((x ^ y) & (y ^ z)) ^ y; }
 
 static inline U64 U64_shaCh(U64 x, U64 y, U64 z) { return ((y ^ z) & x) ^ z; }
+
+//SHA256 initial state and the 64 round constants, defined once in buffer_hash.c and shared by every SHA256 path.
+
+extern const U32 SHA256_STATE[8];
+extern const U32 SHA256_K[64];

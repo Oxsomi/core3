@@ -20,6 +20,7 @@
 
 //types/container/perf/exec/perf_main.c
 
+#include "platforms/platform.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/atomic.h"
@@ -74,7 +75,7 @@ void ourFree(void *allocator, Buffer buf) {
 	AtomicI64_sub(&allocBytes, (I64) Buffer_length(buf));
 }
 
-int main() {
+Platform_defineEntrypoint() {
 
 	const Allocator alloc = (Allocator){
 		.alloc = ourAlloc,
@@ -82,8 +83,13 @@ int main() {
 		.ptr = NULL
 	};
 
-	Bool s_uccess = true;
 	Error err = Error_none();
+
+	//File_write (the throughput csv tail) needs the platform's fileHandle type, so the platform comes up first
+	if(!Platform_create(Platform_argc, Platform_argv, Platform_getData(), NULL, true, &err))
+		Platform_return(-2);        //Can't print without a platform
+
+	Bool s_uccess = true;
 
 	const CharString outputCsv = CharString_createRefCStrConst("test.csv");
 	const CharString hashCsv = CharString_createRefCStrConst("hash_index.csv");
@@ -100,5 +106,7 @@ clean:
 	if(!s_uccess)
 		Error_print(&alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	return !s_uccess;
+	Platform_cleanup();
+
+	Platform_return(!s_uccess);
 }

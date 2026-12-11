@@ -194,8 +194,6 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) { return vreinterpretq_s32_u8(vrev64q_u8(vreinterpretq_u8_s32(v))); }
 
 //SHA-256 instructions (FEAT_SHA256) on four U32 lanes; they exist only where the hardware has them.
-//GCC and Clang have them only in a source built for them (e.g. +crypto); MSVC has them in every source.
-//sha256h and sha256h2 do two rounds, sha256su0 and sha256su1 two schedule words, as the Arm instructions do.
 
 #if defined(__ARM_FEATURE_SHA2) || _COMPILER == COMPILER_MSVC
 

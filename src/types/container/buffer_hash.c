@@ -71,40 +71,51 @@ static inline U32 Sigma1(U32 x) {
 	return U32_ror(x, 6) ^ U32_ror(x, 11) ^ U32_ror(x, 25);
 }
 
-//Plain FIPS 180-4 compression: a local W[64] schedule and eight working variables
+//Plain FIPS 180-4 compression: a local w[64] schedule and eight working variables
 
 static inline void Buffer_sha256CompressFallback(U32 *state, const U8 *blocks, U64 blockCount) {
 
-	U32 W[64];
+	U32 w[64];
 
 	for(U64 blk = 0; blk < blockCount; ++blk) {
 
 		const U8 *p = blocks + (blk << 6);
 
 		for(U64 i = 0; i < 16; ++i) {
-
-			U32 w;
-			Buffer_memcpy(Buffer_createRef(&w, sizeof(w)), Buffer_createRefConst(p + (i << 2), sizeof(w)));
-			W[i] = U32_swapEndianness(w);
+			U32 word;
+			Buffer_memcpy(Buffer_createRef(&word, sizeof(word)), Buffer_createRefConst(p + (i << 2), sizeof(word)));
+			w[i] = U32_swapEndianness(word);
 		}
 
 		for(U64 i = 16; i < 64; ++i)
-			W[i] = sigma1(W[i - 2]) + W[i - 7] + sigma0(W[i - 15]) + W[i - 16];
+			w[i] = sigma1(w[i - 2]) + w[i - 7] + sigma0(w[i - 15]) + w[i - 16];
 
 		U32 a = state[0], b = state[1], c = state[2], d = state[3];
 		U32 e = state[4], f = state[5], g = state[6], h = state[7];
 
 		for(U64 i = 0; i < 64; ++i) {
 
-			U32 T1 = h + Sigma1(e) + U32_shaCh(e, f, g) + SHA256_K[i] + W[i];
-			U32 T2 = Sigma0(a) + U32_shaMaj(a, b, c);
+			const U32 t1 = h + Sigma1(e) + U32_shaCh(e, f, g) + SHA256_K[i] + w[i];
+			const U32 t2 = Sigma0(a) + U32_shaMaj(a, b, c);
 
-			h = g; g = f; f = e; e = d + T1;
-			d = c; c = b; b = a; a = T1 + T2;
+			h = g;
+			g = f;
+			f = e;
+			e = d + t1;
+			d = c;
+			c = b;
+			b = a;
+			a = t1 + t2;
 		}
 
-		state[0] += a; state[1] += b; state[2] += c; state[3] += d;
-		state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+		state[0] += a;
+		state[1] += b;
+		state[2] += c;
+		state[3] += d;
+		state[4] += e;
+		state[5] += f;
+		state[6] += g;
+		state[7] += h;
 	}
 }
 

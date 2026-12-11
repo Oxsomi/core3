@@ -30,6 +30,7 @@
 #include "types/container/string.h"
 #include "types/container/log.h"
 #include "types/math/rand.h"
+#include "platforms/file.h"
 
 #include <stdio.h>
 
@@ -410,13 +411,31 @@ clean:
 	return s_uccess;
 }
 
-//MB/s (10^6 bytes per second) of every SHA-512 implementation this CPU and build support, one message per call.
+//One hash implementation's hook for a single message: writes the digest state into hash, failure through e_rr.
 
-static const U64 sha512Sizes[] = { 64, 1024, 65536, 16777216 };
+typedef Bool (*PerfHashImplFn)(const Buffer message, const void *implData, U64 *hash, Error *e_rr);
 
-Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
+static Bool perfSha512One(const Buffer message, const void *implData, U64 *hash, Error *e_rr) {
+	return Buffer_sha512Impl(message, *(const EHashImplFlags *) implData, hash, e_rr);
+}
 
-	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
+static Bool perfSha256One(const Buffer message, const void *implData, U64 *hash, Error *e_rr) {
+	(void) e_rr; //The SHA256 implementations cannot fail; e_rr stays in the signature for the shared hook type.
+	if (*(const U8 *) implData)
+		Buffer_sha256Fallback(message, (U32 *) hash);
+	else Buffer_sha256(message, (U32 *) hash);
+
+	return true;
+}
+
+static const U64 perfHashSizes[] = { 64, 1024, 65536, 16777216 };
+
+//MB/s (10^6 bytes per second) of every implementation in impls, one message per call; writes the rows to outputCsv.
+
+static Bool perfHashThroughput(
+	const Allocator *alloc, const C8 *hashName, const C8 *const *implNames, const void *const *impls, U64 implCount,
+	PerfHashImplFn hashOne, const CharString *outputCsv, Bool logToConsole, Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -429,18 +448,11 @@ Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, 
 
 	gotoIfError3(clean, CharString_format(alloc, &csv, e_rr, "%s,%s,%s,%s\n", "Implementation", "Bytes", "Count", "MB/s"));
 
-	const EHashImplFlags supported = Buffer_sha512Supported();
+	for (U64 i = 0; i < implCount; ++i) {
 
-	for (U8 i = 0; i < EHashImpl_Count; ++i) {
+		for (U64 j = 0; j < sizeof(perfHashSizes) / sizeof(perfHashSizes[0]); ++j) {
 
-		const EHashImplFlags only = (EHashImplFlags) (1 << i);
-
-		if(!(supported & only))
-			continue;
-
-		for (U64 j = 0; j < sizeof(sha512Sizes) / sizeof(sha512Sizes[0]); ++j) {
-
-			const Buffer message = Buffer_createRefConst(data.ptr, sha512Sizes[j]);
+			const Buffer message = Buffer_createRefConst(data.ptr, perfHashSizes[j]);
 			const Ns start = Time_now();
 
 			U64 count = 0, hash[8];
@@ -448,18 +460,18 @@ Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, 
 			while (Time_elapsed(start) < (DNs) (SECOND / 2)) {
 
 				for (U64 k = 0; k < 16; ++k)
-					gotoIfError3(clean, Buffer_sha512Impl(message, only, hash, e_rr));
+					gotoIfError3(clean, hashOne(message, impls[i], hash, e_rr));
 
 				count += 16;
 			}
 
-			const F64 mbs = (F64) (count * sha512Sizes[j]) / ((F64) Time_elapsed(start) / SECOND) / 1e6;
+			const F64 mbs = (F64) (count * perfHashSizes[j]) / ((F64) Time_elapsed(start) / SECOND) / 1e6;
 
 			if (logToConsole)
-				Log_debugLn(alloc, "SHA-512 %s on %"PRIu64" bytes: %f MB/s", implNames[i], sha512Sizes[j], mbs);
+				Log_debugLn(alloc, "%s %s on %"PRIu64" bytes: %f MB/s", hashName, implNames[i], perfHashSizes[j], mbs);
 
 			gotoIfError3(clean, CharString_format(
-				alloc, &tmpStr, e_rr, "%s%s,%"PRIu64",%"PRIu64",%f\n", csv.ptr, implNames[i], sha512Sizes[j], count, mbs
+				alloc, &tmpStr, e_rr, "%s%s,%"PRIu64",%"PRIu64",%f\n", csv.ptr, implNames[i], perfHashSizes[j], count, mbs
 			));
 
 			CharString_free(&csv, alloc);
@@ -470,13 +482,9 @@ Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, 
 
 	if (outputCsv) {
 
-		FILE *f = fopen(outputCsv->ptr, "wb");
+		const Buffer out = Buffer_createRefConst(csv.ptr, CharString_length(csv));
 
-		if (!f)
-			retError(clean, Error_invalidState(0, "Perf_sha512Throughput(): fopen failed"));
-
-		fwrite(csv.ptr, 1, CharString_length(csv), f);
-		fclose(f);
+		gotoIfError3(clean, File_write(&out, outputCsv, 0, 0, SECOND, true, NULL, e_rr));
 	}
 
 clean:
@@ -486,76 +494,47 @@ clean:
 	return s_uccess;
 }
 
-//MB/s (10^6 bytes per second) of the SHA-256 native and fallback implementations, one message per call.
+//MB/s (10^6 bytes per second) of every SHA-512 implementation this CPU and build support, one message per call.
 
-static const U64 sha256Sizes[] = { 64, 1024, 65536, 16777216 };
+Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
+
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
+
+	const EHashImplFlags supported = Buffer_sha512Supported();
+
+	const C8 *names[EHashImpl_Count];
+	EHashImplFlags implFlags[EHashImpl_Count];
+	const void *implPtrs[EHashImpl_Count];
+
+	U64 implCount = 0;
+
+	for (U8 i = 0; i < EHashImpl_Count; ++i) {
+
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
+
+		if(!(supported & only))
+			continue;
+
+		names[implCount] = implNames[i];
+		implFlags[implCount] = only;
+		implPtrs[implCount] = &implFlags[implCount];
+		++implCount;
+	}
+
+	return perfHashThroughput(alloc, "SHA-512", names, implPtrs, implCount, perfSha512One, outputCsv, logToConsole, e_rr);
+}
+
+//MB/s (10^6 bytes per second) of the SHA-256 native and fallback implementations, one message per call.
 
 Bool Perf_sha256Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
 
-	static const C8 *const implNames[2] = { "Native", "Fallback" };
+	static const C8 *const implNames[2] = { "HW", "SWFallback" };
+	static const U8 implIds[2] = { 0, 1 };
 
-	Bool s_uccess = true;
+	const void *implPtrs[2];
 
-	Buffer     data   = Buffer_createNull();
-	CharString csv    = CharString_createNull();
-	CharString tmpStr = CharString_createNull();
+	for (U64 i = 0; i < 2; ++i)
+		implPtrs[i] = &implIds[i];
 
-	gotoIfError3(clean, Buffer_createUninitializedBytes(16 * MIBI, alloc, &data, e_rr));
-	Buffer_csprng(data);
-
-	gotoIfError3(clean, CharString_format(alloc, &csv, e_rr, "%s,%s,%s,%s\n", "Implementation", "Bytes", "Count", "MB/s"));
-
-	for (U8 i = 0; i < sizeof(implNames) / sizeof(implNames[0]); ++i) {
-
-		for (U64 j = 0; j < sizeof(sha256Sizes) / sizeof(sha256Sizes[0]); ++j) {
-
-			const Buffer message = Buffer_createRefConst(data.ptr, sha256Sizes[j]);
-			const Ns start = Time_now();
-
-			U64 count = 0;
-			U32 hash[8];
-
-			while (Time_elapsed(start) < (DNs) (SECOND / 2)) {
-
-				for (U64 k = 0; k < 16; ++k) {
-					if (i)
-						Buffer_sha256Fallback(message, hash);
-					else
-						Buffer_sha256(message, hash);
-				}
-
-				count += 16;
-			}
-
-			const F64 mbs = (F64) (count * sha256Sizes[j]) / ((F64) Time_elapsed(start) / SECOND) / 1e6;
-
-			if (logToConsole)
-				Log_debugLn(alloc, "SHA-256 %s on %"PRIu64" bytes: %f MB/s", implNames[i], sha256Sizes[j], mbs);
-
-			gotoIfError3(clean, CharString_format(
-				alloc, &tmpStr, e_rr, "%s%s,%"PRIu64",%"PRIu64",%f\n", csv.ptr, implNames[i], sha256Sizes[j], count, mbs
-			));
-
-			CharString_free(&csv, alloc);
-			csv    = tmpStr;
-			tmpStr = CharString_createNull();
-		}
-	}
-
-	if (outputCsv) {
-
-		FILE *f = fopen(outputCsv->ptr, "wb");
-
-		if (!f)
-			retError(clean, Error_invalidState(0, "Perf_sha256Throughput(): fopen failed"));
-
-		fwrite(csv.ptr, 1, CharString_length(csv), f);
-		fclose(f);
-	}
-
-clean:
-	CharString_free(&csv,    alloc);
-	CharString_free(&tmpStr, alloc);
-	Buffer_free(&data, alloc);
-	return s_uccess;
+	return perfHashThroughput(alloc, "SHA-256", implNames, implPtrs, 2, perfSha256One, outputCsv, logToConsole, e_rr);
 }
