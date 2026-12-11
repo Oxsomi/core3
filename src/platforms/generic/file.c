@@ -539,19 +539,18 @@ Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Er
 	Bool s_uccess = true;
 	CharString resolved = CharString_createNull();
 	FileInfo info = (FileInfo) { 0 };
+	Bool isVirtual = false;
 
 	//No retry loop: a sync failure is a storage or permission fact, not contention.
 	(void) maxTimeout;
-
-	Bool isVirtual = false;
-
 	if(!loc || !CharString_isValidFilePath(*loc))
 		retError(clean, Error_invalidParameter(0, 0, "File_flush()::loc must be a valid file path"));
 
-	if(File_isVirtual(*loc))
+	gotoIfError3(clean, File_resolve(loc, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &resolved, e_rr));
+
+	if(isVirtual)
 		retError(clean, Error_invalidOperation(0, "File_flush() is not permitted on virtual files, only physical"));
 
-	gotoIfError3(clean, File_resolve(loc, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &resolved, e_rr));
 	gotoIfError3(clean, File_getInfoPhysical(&resolved, &info, alloc, e_rr));
 
 	s_uccess = File_flushPhysical(&resolved, info.type == EFileType_Folder, alloc, e_rr);

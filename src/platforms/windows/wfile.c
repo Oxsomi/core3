@@ -455,13 +455,12 @@ Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
 	if(!handle || !handle->ext || handle->ext == INVALID_HANDLE_VALUE)
 		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
 
-	//Syncing needs write access: FlushFileBuffers fails with ERROR_ACCESS_DENIED on a handle
-	// opened without GENERIC_WRITE. Nothing was written through a read handle, so syncing it is
-	// a no-op that reports success, matching the Linux allowance for fsync on a read-only fd.
+	//Syncing needs write access; a read handle wrote nothing, so flushing it is a no-op that
+	// reports success.
 	if(!EFileHandle_isWrite(handle))
 		goto clean;
 
-	if(!FlushFileBuffers((HANDLE)handle->ext))
+	if(!FlushFileBuffers((HANDLE) handle->ext))
 		retError(clean, Error_platformError(0, GetLastError(), "FileHandle_flushPhysical() FlushFileBuffers failed"));
 
 clean:
@@ -471,12 +470,10 @@ clean:
 Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr) {
 
 	(void) alloc;
-
 	Bool s_uccess = true;
 
 	//Backup semantics is the way to open a folder to sync it; FlushFileBuffers then flushes the
-	// folder's own entries, the durability step after a create, delete or rename inside it.
-	//Closed in clean: every jump to clean after the open must still release the handle.
+	// folder's own entries, the durability step after changes inside it.
 	HANDLE h = INVALID_HANDLE_VALUE;
 	wchar_t buf[WIN_PATH_MAX];
 
@@ -485,16 +482,12 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 	DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 	DWORD flags = FILE_ATTRIBUTE_NORMAL | (isFolder ? FILE_FLAG_BACKUP_SEMANTICS : 0);
 
-	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing. A path the process
-	// cannot open for writing (a read-only file or an ACL) fails here: its cached data cannot be
-	// synced from this process. A handle opened without write access is different: it wrote
-	// nothing, so FileHandle_flushPhysical keeps its no-op success for it. Missing paths fail.
+	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing: a path this process
+	// cannot open for writing (read-only, ACL) fails here.
 	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
 
-	if(h == INVALID_HANDLE_VALUE) {
-		DWORD lastError = GetLastError();
-		retError(clean, Error_platformError(0, lastError, "File_flushPhysical() couldn't open for sync"));
-	}
+	if(h == INVALID_HANDLE_VALUE)
+		retError(clean, Error_platformError(0, GetLastError(), "File_flushPhysical() couldn't open for sync"));
 
 	if(!FlushFileBuffers(h))
 		retError(clean, Error_platformError(1, GetLastError(), "File_flushPhysical() FlushFileBuffers failed"));

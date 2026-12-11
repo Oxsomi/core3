@@ -19,14 +19,9 @@
 */
 
 //platforms/test/interface/test_platforms_file_hpp.cpp
-//
-//Runs platforms/file.hpp's FileHandle, where test_platforms_hpp.cpp only compiles it: a file written, then read back
-//whole, from an offset to its end and as a range inside it, with a read past the end refused.
+//Runs platforms/file.hpp: the FileHandle read rows and the flush rows.
 
 #include "platforms/file.hpp"
-
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which already
-// pulled its C header dependencies in there (test_types_container_hpp.cpp does the same).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -80,18 +75,44 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
-	//Durability through the wrapper: write via the handle, sync the handle, sync the path.
-	if(Test_assert(t, "openWrite", FileHandle::open(loc, types, handle, c::EFileOpenType_ReadWrite, true,
-		e_rr
-	))) {
+	//Durability: handle and path flushes, and their refusals.
+	{
+		using namespace oxc::c;
 
-		Test_assert(t, "writeHandle", handle.write(c::Buffer_createRefConst(payload, length), 0, 0, e_rr));
-		Test_assert(t, "flushHandle", handle.flush(e_rr));
-		Test_assert(t, "flushHandleTwice", handle.flush(e_rr));
-		handle.release();
+		CharString folder = CharString_createRefCStrConst("platform_test_hpp_flush_dir");
+		CharString virtualPath = CharString_createRefCStrConst("//OxC3_plinttst/testdata/hello.txt");
+		CharString missing = CharString_createRefCStrConst("platform_test_hpp_nofile.bin");
+		Error flushErr = Error_none();
+
+		Test_assert(t, "addFolder", File_add(&folder, EFileType_Folder, false, t->alloc, &t->err));
+
+		if(Test_assert(t, "openWrite", oxc::FileHandle::open(loc, types, handle, EFileOpenType_ReadWrite, true, e_rr))) {
+
+			Test_assert(t, "writeHandle", handle.write(Buffer_createRefConst(payload, length), 0, 0, e_rr));
+			Test_assert(t, "flushHandle", handle.flush(e_rr));
+			Test_assert(t, "flushHandleTwice", handle.flush(e_rr));
+			handle.release();
+		}
+
+		if(Test_assert(t, "openRead", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
+			Test_assert(t, "flushReadHandle", handle.flush(e_rr));
+			handle.release();
+		}
+
+		Test_assert(t, "flushFile", file::flush(loc, &alloc, e_rr));
+		Test_assert(t, "flushFolder", file::flush(folder, &alloc, e_rr));
+
+		Test_assert(t, "flushMissingRefused", !file::flush(missing, &alloc, &flushErr) &&
+			flushErr.genericError == EGenericError_NotFound
+		);
+
+		flushErr = Error_none();
+		Test_assert(t, "flushVirtualRefused", !file::flush(virtualPath, &alloc, &flushErr) &&
+			flushErr.genericError == EGenericError_InvalidOperation
+		);
+
+		File_remove(&folder, 1 * SECOND, t->alloc, nullptr);
 	}
-
-	Test_assert(t, "flushPath", file::flush(loc, &alloc, e_rr));
 
 	Test_assert(t, "remove", file::remove(loc, &alloc, e_rr));
 }
