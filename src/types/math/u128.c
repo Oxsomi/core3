@@ -217,7 +217,6 @@ Bool U128_divModFallback(U128 a, U128 b, U128 *quot, U128 *rem) {
 
 //The quotient of a by b, or zero when b == 0 (U128_divMod is the checked form).
 U128 U128_div(U128 a, U128 b) {
-
 	U128 q = U128_zero();
 	U128_divMod(a, b, &q, NULL);
 	return q;
@@ -225,7 +224,6 @@ U128 U128_div(U128 a, U128 b) {
 
 //The remainder of a by b, or zero when b == 0 (U128_divMod is the checked form).
 U128 U128_mod(U128 a, U128 b) {
-
 	U128 r = U128_zero();
 	U128_divMod(a, b, NULL, &r);
 	return r;
