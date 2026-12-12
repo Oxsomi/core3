@@ -113,9 +113,7 @@ extern "C" {
 	}
 
 	static void ConcatFail_free(void *allocator, Buffer buffer) {
-
 		ConcatFailAllocator *state = (ConcatFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}

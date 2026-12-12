@@ -65,9 +65,7 @@ extern "C" {
 	}
 
 	static void FormatFail_free(void *allocator, Buffer buffer) {
-
 		FormatFailAllocator *state = (FormatFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}
@@ -320,7 +318,6 @@ static void Test_formatAllocFailure(Test *t) {
 }
 
 extern "C" void Test_stringFormat(Test *t) {
-
 	Test_formatValues(t);
 	Test_formatRefusals(t);
 	Test_formatAllocFailure(t);

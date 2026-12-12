@@ -35,9 +35,7 @@ using namespace oxc::c;
 #define S(x) CharString_createRefCStrConst(x)
 
 static Bool Test_strEq(CharString a, const C8 *b) {
-
 	const CharString bs = S(b);
-
 	return CharString_equalsStringSensitive(&a, &bs);
 }
 
@@ -75,7 +73,8 @@ static void Test_splitTables(Test *t) {
 		{ "CharString_split Sensitive: all separators", ",,", ',', { "", "", "" }, 3, EStringCase_Sensitive },
 		{ "CharString_split Insensitive: X and x both match", "aXbxc", 'x', { "a", "b", "c" }, 3, EStringCase_Insensitive },
 		{ "CharString_split Insensitive: folded separator at start and end", "AXa", 'a',
-		{ "", "X", "" }, 3, EStringCase_Insensitive },
+			{ "", "X", "" }, 3, EStringCase_Insensitive
+		},
 	};
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
@@ -105,23 +104,31 @@ static void Test_splitStringTables(Test *t) {
 
 	static const SplitStringCase rows[] = {
 		{ "CharString_splitString Sensitive: overlap never repeats", "aaaa", "aa",
-		{ "", "", "" }, 3, EStringCase_Sensitive },
+			{ "", "", "" }, 3, EStringCase_Sensitive
+		},
 		{ "CharString_splitString Sensitive: separator longer than string", "ab", "abc",
-		{ "ab" }, 1, EStringCase_Sensitive },
+			{ "ab" }, 1, EStringCase_Sensitive
+		},
 		{ "CharString_splitString Sensitive: separator equals string", "abc", "abc", { "", "" }, 2, EStringCase_Sensitive },
 		{ "CharString_splitString Sensitive: empty string", "", "ab", { "" }, 1, EStringCase_Sensitive },
 		{ "CharString_splitString Sensitive: separator at start and end", ",a,", ",",
-		{ "", "a", "" }, 3, EStringCase_Sensitive },
+			{ "", "a", "" }, 3, EStringCase_Sensitive
+		},
 		{ "CharString_splitString Sensitive: separator with space", "a, b, c", ", ",
-		{ "a", "b", "c" }, 3, EStringCase_Sensitive },
+			{ "a", "b", "c" }, 3, EStringCase_Sensitive
+		},
 		{ "CharString_splitString Insensitive: X and x both match", "AXaXB", "x",
-		{ "A", "a", "B" }, 3, EStringCase_Insensitive },
+			{ "A", "a", "B" }, 3, EStringCase_Insensitive
+		},
 		{ "CharString_splitString Insensitive: unicode fold, multibyte separator", "x\xC3\x84y", "\xC3\xA4",
-		{ "x", "y" }, 2, EStringCase_Insensitive },
+			{ "x", "y" }, 2, EStringCase_Insensitive
+		},
 		{ "CharString_splitString InsensitiveAscii: ascii fold", "aKb", "k",
-		{ "a", "b" }, 2, EStringCase_InsensitiveAscii },
+			{ "a", "b" }, 2, EStringCase_InsensitiveAscii
+		},
 		{ "CharString_splitString InsensitiveAscii: no unicode fold, multibyte separator", "x\xC3\x84y", "\xC3\xA4",
-		{ "x\xC3\x84y" }, 1, EStringCase_InsensitiveAscii },
+			{ "x\xC3\x84y" }, 1, EStringCase_InsensitiveAscii
+		},
 	};
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
@@ -336,9 +343,7 @@ extern "C" {
 	}
 
 	static void SplitFail_free(void *allocator, Buffer buffer) {
-
 		SplitFailAllocator *state = (SplitFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}

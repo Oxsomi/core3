@@ -124,11 +124,11 @@ static const FindAllStringCase FIND_ALL_STRING_CASES[] = {
 
 static Bool Positions_eq(const ListU64 *l, const U64 *expected, U64 length) {
 
-	if (l->length != length)
+	if(l->length != length)
 		return false;
 
-	for (U64 i = 0; i < length; ++i)
-		if (l->ptr[i] != expected[i])
+	for(U64 i = 0; i < length; ++i)
+		if(l->ptr[i] != expected[i])
 			return false;
 
 	return true;
@@ -159,18 +159,14 @@ static void Test_findAllStringCase(Test *t, const FindAllStringCase *row) {
 }
 
 static void Test_findAllPositions(Test *t) {
-
 	Test_setModule(t, "CharString findAll positions");
-
-	for (U64 i = 0; i < sizeof(FIND_ALL_CASES) / sizeof(FIND_ALL_CASES[0]); ++i)
+	for(U64 i = 0; i < sizeof(FIND_ALL_CASES) / sizeof(FIND_ALL_CASES[0]); ++i)
 		Test_findAllCase(t, &FIND_ALL_CASES[i]);
 }
 
 static void Test_findAllStringPositions(Test *t) {
-
 	Test_setModule(t, "CharString findAllString positions");
-
-	for (U64 i = 0; i < sizeof(FIND_ALL_STRING_CASES) / sizeof(FIND_ALL_STRING_CASES[0]); ++i)
+	for(U64 i = 0; i < sizeof(FIND_ALL_STRING_CASES) / sizeof(FIND_ALL_STRING_CASES[0]); ++i)
 		Test_findAllStringCase(t, &FIND_ALL_STRING_CASES[i]);
 }
 
@@ -337,7 +333,7 @@ extern "C" {
 		Bool s_uccess = true;
 		FindAllFailAllocator *state = (FindAllFailAllocator*) allocator;
 
-		if (++state->calls == state->failCall)
+		if(++state->calls == state->failCall)
 			retError(clean, Error_outOfMemory(0, "FindAllFail_alloc() injected allocation failure"));
 
 		gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
@@ -348,9 +344,7 @@ extern "C" {
 	}
 
 	static void FindAllFail_free(void *allocator, Buffer buffer) {
-
 		FindAllFailAllocator *state = (FindAllFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}

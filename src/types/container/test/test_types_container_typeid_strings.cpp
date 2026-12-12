@@ -62,7 +62,7 @@ static void Test_typeIdCNames(Test *t) {
 	//The name literal doubles as the section string: a Failed line names the type, and the assert's source
 	// text says which of the two directions failed.
 
-	for (U64 i = 0; i < sizeof(typeIdNames) / sizeof(typeIdNames[0]); ++i) {
+	for(U64 i = 0; i < sizeof(typeIdNames) / sizeof(typeIdNames[0]); ++i) {
 
 		const TypeId id = typeIdNames[i].id;
 		const C8 *name = typeIdNames[i].name;
@@ -219,7 +219,7 @@ static void Test_typeIdParseInvalid(Test *t) {
 		"I8x2x0", "I8x2x1", "I8x2x5",         //Bad matrix height
 	};
 
-	for (U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+	for(U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 
 		//The input literal doubles as the section string, so a Failed line names the rejected input
 		Test_assert(t, invalid[i],
@@ -263,9 +263,7 @@ extern "C" {
 	}
 
 	static void TestTypeIdFail_free(void *allocator, Buffer buffer) {
-
 		TestTypeIdFailAllocator *state = (TestTypeIdFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}

@@ -56,12 +56,14 @@ static const ReplaceRow rows[] = {
 	{ "replaceString_first_absent", "abc", "z", "Q", true, false, EStringCase_Sensitive, 0, 0, "abc" },
 	//replaceString first match: the replacement is shorter, equal and longer than the needle
 	{ "replaceString_first_shorter", "hello world hello", "hello", "H", true, false,
-		EStringCase_Sensitive, 0, 0, "H world hello" },
+		EStringCase_Sensitive, 0, 0, "H world hello"
+	},
 	{ "replaceString_first_equal", "abc", "b", "X", true, false, EStringCase_Sensitive, 0, 0, "aXc" },
 	{ "replaceString_first_longer", "abc", "b", "XYZ", true, false, EStringCase_Sensitive, 0, 0, "aXYZc" },
 	//replaceString last match: the final occurrence is the one replaced
 	{ "replaceString_last_shorter", "hello world hello", "hello", "H", false, false,
-		EStringCase_Sensitive, 0, 0, "hello world H" },
+		EStringCase_Sensitive, 0, 0, "hello world H"
+	},
 	//replaceAllString: no match, then a same-size, a shrinking and a growing replacement over several matches
 	{ "replaceAll_absent", "abc", "z", "Q", false, true, EStringCase_Sensitive, 0, 0, "abc" },
 	{ "replaceAll_equal_multi", "aXbXc", "X", "Y", false, true, EStringCase_Sensitive, 0, 0, "aYbYc" },
@@ -71,15 +73,18 @@ static const ReplaceRow rows[] = {
 	{ "replaceAll_selfneed", "ab", "ab", "abab", false, true, EStringCase_Sensitive, 0, 0, "abab" },
 	//Case: Sensitive leaves case alone, InsensitiveAscii folds ASCII
 	{ "replaceAll_sensitive_case", "Hello hello HELLO", "hello", "X", false, true,
-		EStringCase_Sensitive, 0, 0, "Hello X HELLO" },
+		EStringCase_Sensitive, 0, 0, "Hello X HELLO"
+	},
 	{ "replaceAll_insensitive_ascii", "Hello hello HELLO", "hello", "X", false, true,
-		EStringCase_InsensitiveAscii, 0, 0, "X X X" },
+		EStringCase_InsensitiveAscii, 0, 0, "X X X"
+	},
 	//Window: only a match fully inside [off, off + len) is replaced
 	{ "replaceString_window_first", "aXbXcX", "X", "Y", true, false, EStringCase_Sensitive, 3, 3, "aXbYcX" },
 	{ "replaceAll_window_partial", "aXbXcX", "X", "Y", false, true, EStringCase_Sensitive, 2, 2, "aXbYcX" },
 	//Insensitive inside [1, 7): KELVIN@1 and k@4 are replaced, KELVIN@5 ends past the window's edge
 	{ "replaceAll_insensitive_window_off", "x" KELVIN "k" KELVIN, "k", "z", false, true,
-		EStringCase_Insensitive, 1, 6, "xzz" KELVIN },
+		EStringCase_Insensitive, 1, 6, "xzz" KELVIN
+	},
 };
 
 static void Test_replaceString_rows(Test *t) {
@@ -88,7 +93,7 @@ static void Test_replaceString_rows(Test *t) {
 
 	const U64 nRows = sizeof(rows) / sizeof(rows[0]);
 
-	for (U64 i = 0; i < nRows; ++i) {
+	for(U64 i = 0; i < nRows; ++i) {
 
 		const ReplaceRow *r = &rows[i];
 
@@ -99,7 +104,7 @@ static void Test_replaceString_rows(Test *t) {
 
 		const Bool ok = CharString_createCopy(CharString_createRefCStrConst(r->hay), t->alloc, &s, &t->err);
 
-		if (!ok) {
+		if(!ok) {
 			Test_assert(t, r->name, false);
 			continue;
 		}
@@ -108,10 +113,9 @@ static void Test_replaceString_rows(Test *t) {
 
 		Bool result;
 
-		if (r->isAll)
+		if(r->isAll)
 			result = CharString_replaceAllString(&replace, r->mode, &t->err);
-		else
-			result = CharString_replaceString(&replace, r->isFirst, r->mode, &t->err);
+		else result = CharString_replaceString(&replace, r->isFirst, r->mode, &t->err);
 
 		Test_assert(t, r->name, result && Test_strEq(s, r->expected) && CharString_isNullTerminated(s));
 
@@ -216,9 +220,7 @@ extern "C" {
 	}
 
 	static void StringFail_free(void *allocator, Buffer buffer) {
-
 		StringFailAllocator *state = (StringFailAllocator*) allocator;
-
 		state->alloc->free(state->alloc->ptr, buffer);
 		--state->live;
 	}
@@ -246,10 +248,9 @@ static void Test_replaceFail(
 
 	Bool result;
 
-	if (isAll)
+	if(isAll)
 		result = CharString_replaceAllString(&replace, mode, &t->err);
-	else
-		result = CharString_replaceString(&replace, isFirst, mode, &t->err);
+	else result = CharString_replaceString(&replace, isFirst, mode, &t->err);
 
 	const Bool oom = t->err.genericError == EGenericError_OutOfMemory;
 
