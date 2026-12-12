@@ -91,6 +91,7 @@ void Test_SBFileCombineHash(Test *t);
 void Test_SBFileCombineReadBack(Test *t);
 void Test_SBFileWriteFailures(Test *t);
 void Test_SBFileReadHugeCounts(Test *t);
+void Test_SBFileReadRefusals(Test *t);
 void Test_SBFileArraysKeptOnFailure(Test *t);
 void Test_SBFileFreeZeroes(Test *t);
 void Test_SBFileCreateRefusesFilled(Test *t);
