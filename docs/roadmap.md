@@ -357,9 +357,10 @@ Roughly ordered by how often the gap bites.
   the conanfile pins; the workflow comment says to bump both together, and that policy is what makes a
   specVersion gate for the newest pNext feature structs unnecessary (a layer can only warn "validation is
   undefined" for structs it predates when it is allowed to lag the headers).
-- **Hardware rig (planned):** 7 NVIDIA (one per generation, Maxwell through Blackwell), 3 AMD, 1 Intel Pro,
-  dual boot Linux/Windows. The all-adapter loop already runs every enumerated device, so the suite is
-  rig-ready; per-format and per-capability modules benefit most.
+- **Hardware rig:** three servers (NVIDIA Maxwell through Blackwell; AMD GCN4 through RDNA4; AMD Vega and Intel
+  Battlemage), running Linux and Windows as VMs with GPU passthrough, because driver branches split by GPU
+  generation. The all-adapter loop already runs every enumerated device, so the suite is rig-ready;
+  per-format and per-capability modules benefit most.
 - **Adding a test file needs a CMake reconfigure**: test/interface globs *.c(pp), so a new file without
   reconfiguring fails the link on missing symbols.
 
