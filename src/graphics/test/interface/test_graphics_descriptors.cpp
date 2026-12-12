@@ -205,7 +205,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		Test_assert(t, "subpassComputeRefused",
 			!dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassRefused, &subpassErr) &&
-			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && !subpassErr.errorSubId
+			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && subpassErr.errorSubId == 9
 		);
 
 		subpass.visibility = 1 << EGfxPipelineStage_Pixel;
