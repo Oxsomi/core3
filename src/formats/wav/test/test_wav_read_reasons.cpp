@@ -96,7 +96,8 @@ static const WavExtensible extensibleFile = {
 	},
 	.fmt = {
 		.section = { RIFFFmtHeader_magic,
-			(U32) (offsetof(WavExtensible, data) - offsetof(WavExtensible, fmt) - sizeof(RIFFSection)) },
+			(U32) (offsetof(WavExtensible, data) - offsetof(WavExtensible, fmt) - sizeof(RIFFSection))
+		},
 		.format = 0xFFFE, .channels = 2, .frequency = 48000, .bytesPerSecond = 192000,
 		.bytesPerBlock = 4, .stride = 16
 	},
@@ -179,44 +180,63 @@ extern "C" void Test_WAVReadReasons(Test *t) {
 
 	static const RefusalRow rows[] = {
 		{ "RIFX magic", EWavBase_Plain, { { offsetof(WavPlain, riff.section.magicNumber), 4, C8x4('R', 'I', 'F', 'X') } },
-			EGenericError_InvalidParameter, 0 },
+			EGenericError_InvalidParameter, 0
+		},
 		{ "WAVX file magic", EWavBase_Plain, { { offsetof(WavPlain, riff.magicNumberFile), 4, C8x4('W', 'A', 'V', 'X') } },
-			EGenericError_InvalidParameter, 1 },
+			EGenericError_InvalidParameter, 1
+		},
 		{ "second fmt chunk", EWavBase_Plain, { { offsetof(WavPlain, data.magicNumber), 4, RIFFFmtHeader_magic } },
-			EGenericError_InvalidParameter, 2 },
+			EGenericError_InvalidParameter, 2
+		},
 		{ "frequency zero", EWavBase_Plain, { { offsetof(WavPlain, fmt.frequency), 4, 0 } },
-			EGenericError_InvalidParameter, 3 },
+			EGenericError_InvalidParameter, 3
+		},
 		{ "second data chunk", EWavBase_Plain, { { offsetof(WavPlain, fmt.section.magicNumber), 4, RIFFDataHeader_magic } },
-			EGenericError_InvalidParameter, 6 },
+			EGenericError_InvalidParameter, 6
+		},
 		{ "no data chunk", EWavBase_Plain, { { offsetof(WavPlain, data.magicNumber), 4, RIFFListHeader_magic } },
-			EGenericError_InvalidParameter, 7 },
+			EGenericError_InvalidParameter, 7
+		},
 		{ "data length not a multiple", EWavBase_Plain, { { offsetof(WavPlain, data.size), 4, 7 } },
-			EGenericError_InvalidParameter, 8 },
+			EGenericError_InvalidParameter, 8
+		},
 		{ "fmt chunk too small", EWavBase_Plain, { { offsetof(WavPlain, fmt.section.size), 4, 15 } },
-			EGenericError_InvalidState, 0 },
+			EGenericError_InvalidState, 0
+		},
 		{ "channels zero", EWavBase_Plain, { { offsetof(WavPlain, fmt.channels), 2, 0 } },
-			EGenericError_InvalidState, 1 },
+			EGenericError_InvalidState, 1
+		},
 		{ "bytesPerSecond wrong", EWavBase_Plain, { { offsetof(WavPlain, fmt.bytesPerSecond), 4, 192001 } },
-			EGenericError_InvalidState, 2 },
+			EGenericError_InvalidState, 2
+		},
 		{ "bytesPerBlock wrong", EWavBase_Plain, { { offsetof(WavPlain, fmt.bytesPerSecond), 4, 48000 * 3 },
-			{ offsetof(WavPlain, fmt.bytesPerBlock), 2, 3 } }, EGenericError_InvalidState, 3 },
+			{ offsetof(WavPlain, fmt.bytesPerBlock), 2, 3 } }, EGenericError_InvalidState, 3
+		},
 		//33 >> 3 == 4, so only the bit count is wrong
 		{ "stride 33", EWavBase_Plain, { { offsetof(WavPlain, fmt.channels), 2, 1 },
-			{ offsetof(WavPlain, fmt.stride), 2, 33 } }, EGenericError_InvalidState, 4 },
+			{ offsetof(WavPlain, fmt.stride), 2, 33 } }, EGenericError_InvalidState, 4
+		},
 		{ "format not PCM or float", EWavBase_Plain, { { offsetof(WavPlain, fmt.format), 2, 2 } },
-			EGenericError_InvalidState, 8 },
+			EGenericError_InvalidState, 8
+		},
 		{ "float 16 bit", EWavBase_Plain, { { offsetof(WavPlain, fmt.format), 2, ERIFFAudioFormat_IEEE754 } },
-			EGenericError_InvalidState, 10 },
+			EGenericError_InvalidState, 10
+		},
 		{ "GUID suffix changed", EWavBase_Extensible, { { offsetof(WavExtensible, guidTail), 1, 1 } },
-			EGenericError_InvalidParameter, 4 },
+			EGenericError_InvalidParameter, 4
+		},
 		{ "extensible subformat 2", EWavBase_Extensible, { { offsetof(WavExtensible, ext.guid0), 4, 2 } },
-			EGenericError_InvalidParameter, 5 },
+			EGenericError_InvalidParameter, 5
+		},
 		{ "extensible too small", EWavBase_Extensible, { { offsetof(WavExtensible, fmt.section.size), 4, 39 } },
-			EGenericError_InvalidState, 5 },
+			EGenericError_InvalidState, 5
+		},
 		{ "cbSize not 22", EWavBase_Extensible, { { offsetof(WavExtensible, ext.cbSize), 2, 21 } },
-			EGenericError_InvalidState, 6 },
+			EGenericError_InvalidState, 6
+		},
 		{ "bitsPerSample zero", EWavBase_Extensible, { { offsetof(WavExtensible, ext.bitsPerSample), 2, 0 } },
-			EGenericError_InvalidState, 7 },
+			EGenericError_InvalidState, 7
+		},
 		{ "PCM 64 bit", EWavBase_Pcm64, { }, EGenericError_InvalidState, 9 }
 	};
 
