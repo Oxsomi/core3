@@ -29,6 +29,7 @@
 void Test_meshSourceWindow(Test *t);
 void Test_meshSink(Test *t);
 void Test_meshPositions(Test *t);
+void Test_meshReaderRefusals(Test *t);
 
 //The attribute codec: one round trip per primitive at every width, since that is what it is written over.
 

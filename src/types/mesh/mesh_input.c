@@ -68,10 +68,10 @@ Bool MeshInputReader_create(
 	Bool s_uccess = true;
 
 	if(!input || !info || !reader)
-		retError(clean, Error_nullPointer(0, "MeshInputReader_create()::input, info and reader are required"));
+		retError(untouched, Error_nullPointer(0, "MeshInputReader_create()::input, info and reader are required"));
 
 	if(info->indexCount % 3)
-		retError(clean, Error_invalidParameter(1, 0, "MeshInputReader_create()::info->indexCount must be a multiple of 3"));
+		retError(untouched, Error_invalidParameter(1, 0, "MeshInputReader_create()::info->indexCount must be a multiple of 3"));
 
 	*reader = (MeshInputReader) {
 
@@ -119,6 +119,9 @@ clean:
 	if(!s_uccess)
 		MeshInputReader_free(reader);
 
+	return s_uccess;
+
+untouched:
 	return s_uccess;
 }
 

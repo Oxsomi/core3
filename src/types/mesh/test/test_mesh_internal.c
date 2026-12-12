@@ -21,6 +21,7 @@
 //types/mesh/test/test_mesh_internal.c
 
 #include "test_mesh_shared.h"
+#include "../mesh_input.h"
 #include "../mesh_internal.h"
 #include "types/container/memory_stream.h"
 #include "types/container/ref_ptr.h"
@@ -321,4 +322,37 @@ clean:
 	MeshSink_free(&sink);
 	RefPtr_dec((RefPtr**) &stream);
 	Buffer_free(&out, t->alloc);
+}
+
+static void readerRefusal(Test *t, const MeshInfo *info, const C8 *row, EGenericError generic, U32 paramId, U32 subId) {
+
+	Buffer cache = Buffer_createNull();
+
+	if(!Buffer_createEmptyBytes(64, t->alloc, &cache, &t->err))
+		return;
+
+	MeshInput input = (MeshInput) { 0 };
+	MeshInputReader reader = (MeshInputReader) { 0 };
+	Error err = Error_none();
+
+	reader.positions.cacheData = cache;
+
+	Test_assert(t, row, !MeshInputReader_create(&input, info, EMeshFlags_None, t->alloc, &reader, &err) &&
+		err.genericError == generic && err.paramId == paramId && err.errorSubId == subId &&
+		reader.positions.cacheData.ptr == cache.ptr
+	);
+
+	Buffer_free(&cache, t->alloc);
+}
+
+void Test_meshReaderRefusals(Test *t) {
+
+	Test_setModule(t, "mesh/reader refusals");
+
+	MeshInfo info = (MeshInfo) { 0 };
+
+	readerRefusal(t, NULL, "null info leaves the reader", EGenericError_NullPointer, 0, 0);
+
+	info.indexCount = 4;
+	readerRefusal(t, &info, "index count 4 leaves the reader", EGenericError_InvalidParameter, 1, 0);
 }
