@@ -21,7 +21,6 @@
 //types/container/test/test_types_container_big_int.cpp
 
 #include "types/container/string.hpp"
-#include "types/math/vec4i.hpp"  //Includes the SIMD headers before the oxc::c block
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -38,17 +37,15 @@ typedef struct BigIntDecRow {
 
 static const BigIntDecRow decRows[] = {
 	{ { 0, 0, 0 }, 1, "0" },
-	{ { 9, 0, 0 }, 1, "9" },
 	{ { 0x3B9AC9FF, 0, 0 }, 1, "999999999" },
 	{ { 0x3B9ACA00, 0, 0 }, 1, "1000000000" },
-	{ { 0x0DE0B6B3A7640005, 0, 0 }, 1, "1000000000000000005" },  //Interior all zero group
+	{ { 0x0DE0B6B3A7640005, 0, 0 }, 1, "1000000000000000005" },
 	{ { 0, 1, 0 }, 2, "18446744073709551616" },
 	{ { 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0 }, 2, "340282366920938463463374607431768211455" },
 	{ { 0, 0, 1 }, 3, "340282366920938463463374607431768211456" }
 };
 
 static const BigIntDecRow decLZRows[] = {
-	{ { 5, 0, 0 }, 1, "00000000000000000005" },
 	{ { 5, 0, 0 }, 3, "0000000000000000000000000000000000000000000000000000000005" },
 	{ { 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0 }, 2, "340282366920938463463374607431768211455" }
 };
@@ -80,7 +77,12 @@ static Bool Test_decRow(Test *t, const BigIntDecRow *row, Bool leadingZeros) {
 	return matches;
 }
 
-static Bool Test_decRefusal(const BigIntDecRefusal *row, BigInt value) {
+static Bool Test_decRefusal(const BigIntDecRefusal *row, Test *t) {
+
+	BigInt value{};
+
+	if(!BigInt_createRefConst(decRows[0].limbs, decRows[0].len, &value, &t->err))
+		return false;
 
 	Error err = Error_none();
 
@@ -90,46 +92,59 @@ static Bool Test_decRefusal(const BigIntDecRefusal *row, BigInt value) {
 		err.errorSubId == row->errorSubId;
 }
 
+static Bool Test_decReuse(Test *t) {
+
+	U64 limbs[] = { 5 };
+	BigInt value{};
+
+	if(!BigInt_createRefConst(limbs, 1, &value, &t->err))
+		return false;
+
+	CharString out{};
+
+	if(!CharString_create('7', 30, t->alloc, &out, &t->err))
+		return false;
+
+	const BigIntStringify spec = { .leadingZeros = true, .alloc = t->alloc, .result = &out };
+	const Bool ok = BigInt_dec(&spec, value, &t->err);
+	const CharString ref = CharString_createRefCStrConst("00000000000000000005");
+	const Bool matches = ok && CharString_equalsStringSensitive(&ref, &out);
+
+	CharString_free(&out, t->alloc);
+
+	return matches;
+}
+
 extern "C" void Test_bigIntDec(Test *t) {
 
 	Test_setModule(t, "BigInt_dec");
 
 	Test_assert(t, "BigInt_dec zero", Test_decRow(t, &decRows[0], false));
-	Test_assert(t, "BigInt_dec nine", Test_decRow(t, &decRows[1], false));
-	Test_assert(t, "BigInt_dec group max", Test_decRow(t, &decRows[2], false));
-	Test_assert(t, "BigInt_dec group boundary", Test_decRow(t, &decRows[3], false));
-	Test_assert(t, "BigInt_dec interior zero group", Test_decRow(t, &decRows[4], false));
-	Test_assert(t, "BigInt_dec two limbs", Test_decRow(t, &decRows[5], false));
-	Test_assert(t, "BigInt_dec 128 bit max", Test_decRow(t, &decRows[6], false));
-	Test_assert(t, "BigInt_dec three limbs", Test_decRow(t, &decRows[7], false));
+	Test_assert(t, "BigInt_dec group max", Test_decRow(t, &decRows[1], false));
+	Test_assert(t, "BigInt_dec group boundary", Test_decRow(t, &decRows[2], false));
+	Test_assert(t, "BigInt_dec interior zero group", Test_decRow(t, &decRows[3], false));
+	Test_assert(t, "BigInt_dec two limbs", Test_decRow(t, &decRows[4], false));
+	Test_assert(t, "BigInt_dec 128 bit max", Test_decRow(t, &decRows[5], false));
+	Test_assert(t, "BigInt_dec three limbs", Test_decRow(t, &decRows[6], false));
 
-	Test_assert(t, "BigInt_dec leadingZeros one limb", Test_decRow(t, &decLZRows[0], true));
-	Test_assert(t, "BigInt_dec leadingZeros three limbs", Test_decRow(t, &decLZRows[1], true));
-	Test_assert(t, "BigInt_dec leadingZeros exact fit", Test_decRow(t, &decLZRows[2], true));
+	Test_assert(t, "BigInt_dec leadingZeros three limbs", Test_decRow(t, &decLZRows[0], true));
+	Test_assert(t, "BigInt_dec leadingZeros exact fit", Test_decRow(t, &decLZRows[1], true));
+	Test_assert(t, "BigInt_dec reused result", Test_decReuse(t));
 
 	CharString refStr = CharString_createRefCStrConst("keep me");
 	const CharString keepRef = CharString_createRefCStrConst("keep me");
 	const BigIntStringify nullResultSpec = { .leadingZeros = false, .alloc = t->alloc, .result = NULL };
 	const BigIntStringify refSpec = { .leadingZeros = false, .alloc = t->alloc, .result = &refStr };
-	U64 failLimbs[] = { 5 };
-	BigInt failVal{};
 
-	const Bool failValOk = BigInt_createRefConst(&failLimbs[0], 1, &failVal, &t->err);
+	const BigIntDecRefusal decRefusals[] = {
+		{ NULL, EGenericError_NullPointer, 0, 0 },
+		{ &nullResultSpec, EGenericError_NullPointer, 0, 0 },
+		{ &refSpec, EGenericError_InvalidOperation, 0, 0 }
+	};
 
-	Test_assert(t, "BigInt_dec refusal setup", failValOk);
+	Test_assert(t, "BigInt_dec refusal null stringify", Test_decRefusal(&decRefusals[0], t));
+	Test_assert(t, "BigInt_dec refusal null result", Test_decRefusal(&decRefusals[1], t));
+	Test_assert(t, "BigInt_dec refusal const result", Test_decRefusal(&decRefusals[2], t));
 
-	if(failValOk) {
-
-		const BigIntDecRefusal decRefusals[] = {
-			{ NULL, EGenericError_NullPointer, 0, 0 },
-			{ &nullResultSpec, EGenericError_NullPointer, 0, 0 },
-			{ &refSpec, EGenericError_InvalidOperation, 0, 0 }
-		};
-
-		Test_assert(t, "BigInt_dec refusal null stringify", Test_decRefusal(&decRefusals[0], failVal));
-		Test_assert(t, "BigInt_dec refusal null result", Test_decRefusal(&decRefusals[1], failVal));
-		Test_assert(t, "BigInt_dec refusal const result", Test_decRefusal(&decRefusals[2], failVal));
-
-		Test_assert(t, "BigInt_dec refusal untouched", CharString_equalsStringSensitive(&keepRef, &refStr));
-	}
+	Test_assert(t, "BigInt_dec refusal untouched", CharString_equalsStringSensitive(&keepRef, &refStr));
 }

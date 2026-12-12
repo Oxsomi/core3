@@ -24,11 +24,9 @@
 #include "types/base/error.h"
 #include "types/container/string.h"
 #include "types/base/string_mut.h"
-#include "types/base/c8.h"
 #include "types/base/constants.h"
 
 //Divides the limbs in place by a divisor up to U32_MAX and returns the remainder.
-//The 32 bit halves keep every intermediate inside a U64, no 128 bit type needed.
 static U64 BigInt_decDivide(U64 *limbs, U64 len, U64 divisor) {
 
 	U64 rem = 0;
@@ -55,18 +53,6 @@ static U64 BigInt_decDivide(U64 *limbs, U64 len, U64 divisor) {
 	return rem;
 }
 
-//True when any limb is nonzero.
-static Bool BigInt_decAny(const U64 *limbs, U64 len) {
-
-	for(U64 j = 0; j < len; ++j)
-		if(limbs[j])
-			return true;
-
-	return false;
-}
-
-//Writes the decimal digits of b into stringify->result in groups of nine, least significant group first.
-//leadingZeros pads the output to the digit bound of the storage width, false trims it back to the digits.
 Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -76,7 +62,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 	if(!stringify || !stringify->result)
 		retError(clean, Error_nullPointer(0, "BigInt_dec()::stringify and result are required"));
 
-	//Upper bound of the digit count for the storage bits (log10(2) rounded up), +1 covers the zero value.
+	//log10(2) rounded up, +1 for zero
 	const U64 digits = ((U64) BigInt_bitCount(b) * 30103) / 100000 + 1;
 	const U64 len = ((digits + 8) / 9) * 9;
 
@@ -85,7 +71,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 
 	C8 *resultPtr = stringify->result->ptrNonConst;
 
-	//CharString_resize only fills the grown tail, so pad the whole buffer before overwriting the digits.
+	//A reused result keeps its old characters
 	gotoIfError3(clean, Buffer_setAllToU8(CharString_buffer(*stringify->result), '0', e_rr));
 
 	Buffer_memcpy(Buffer_createRef(limbs, b.length * sizeof(U64)), Buffer_createRefConst(b.data, b.length * sizeof(U64)));
@@ -102,7 +88,7 @@ Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr) {
 			resultPtr[--pos] = (C8) ('0' + (group % 10));
 			group /= 10;
 		}
-	} while(BigInt_decAny(limbs, b.length));
+	} while(!Buffer_isZero(Buffer_createRefConst(limbs, b.length * sizeof(U64))));
 
 	U64 topDigits = 1;
 
