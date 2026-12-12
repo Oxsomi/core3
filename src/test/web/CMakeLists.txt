@@ -48,6 +48,12 @@ oxc3_add_bundled_test(
 	ENTRY   wtest_main.c
 	SOURCES ${webShaderTestSources}
 	LIBS    OxC3_shader_compiler
+	# Emscripten's sockets are WebSocket emulation: no loopback TCP/UDP under node, so the unix
+	#  network rows stay out and test/interface/web/ pins the network_stub.c contract instead.
+	# Only the network files are excluded, not the whole unix/ folder: other unix interface tests
+	#  (e.g. #212's test_platforms_file_flush_unix.cpp) carry no sockets and their shared suites the
+	#  web bundle links must still compile. The regex matches all three test_network_*.cpp files.
+	EXCLUDE "/platforms/test/interface/unix/test_network_"
 )
 
 apply_web_link_options(OxC3_wtest)
