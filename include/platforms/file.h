@@ -66,10 +66,8 @@ Bool File_rename(const CharString *loc, const CharString *newFileName, Ns maxTim
 Bool File_move(const CharString *loc, const CharString *directoryName, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 
 //Durability. When File_flush returns true, the file or folder at loc is on durable storage; a create or a
-// rename is durable only once its parent folder is flushed too. Syncing needs write access: a handle opened
-// without it has written nothing, so flushing it is a no-op that reports success. Flushes are safe to repeat;
-//virtual files are refused. maxTimeout is unused: a sync failure is not retried.
-
+// rename is durable only once its parent folder is flushed too. Flushes are safe to repeat; virtual files are
+// refused.
 Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 
 //Includes files only
@@ -197,6 +195,11 @@ Bool File_open(
 );
 
 Bool FileHandleRef_write(FileHandleRef *handle, U64 offset, U64 length, const Buffer *buf, Error *e_rr);
+
+//Everything written through this handle is on durable storage when this returns true. A handle opened
+// without write access has written nothing: flushing it is a no-op that reports success.
+Bool FileHandleRef_flush(FileHandleRef *handle, Error *e_rr);
+
 Bool File_write(
 	const Buffer *buf,
 	const CharString *loc,
@@ -209,11 +212,6 @@ Bool File_write(
 );
 
 Bool FileHandleRef_read(const FileHandleRef *handle, U64 off, U64 len, Buffer *output, Error *e_rr);
-
-//Everything written through this handle is on durable storage when this returns true. A handle opened
-// without write access has written nothing: flushing it is a no-op that reports success.
-
-Bool FileHandleRef_flush(FileHandleRef *handle, Error *e_rr);
 Bool File_read(
 	const CharString *loc,
 	Ns maxTimeout,

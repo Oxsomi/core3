@@ -455,11 +455,6 @@ Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
 	if(!handle || !handle->ext || handle->ext == INVALID_HANDLE_VALUE)
 		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
 
-	//Syncing needs write access; a read handle wrote nothing, so flushing it is a no-op that
-	// reports success.
-	if(!EFileHandle_isWrite(handle))
-		goto clean;
-
 	if(!FlushFileBuffers((HANDLE) handle->ext))
 		retError(clean, Error_platformError(0, GetLastError(), "FileHandle_flushPhysical() FlushFileBuffers failed"));
 
@@ -467,7 +462,7 @@ clean:
 	return s_uccess;
 }
 
-Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr) {
+Bool File_flushPhysical(const CharString *resolved, Ns maxTimeout, Bool isFolder, const Allocator *alloc, Error *e_rr) {
 
 	(void) alloc;
 	Bool s_uccess = true;
@@ -484,7 +479,10 @@ Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocat
 
 	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing: a path this process
 	// cannot open for writing (read-only, ACL) fails here.
-	h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL);
+	FILE_RETRY_LOOP(
+		maxTimeout,
+		(h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL)) == INVALID_HANDLE_VALUE
+	);
 
 	if(h == INVALID_HANDLE_VALUE)
 		retError(clean, Error_platformError(0, GetLastError(), "File_flushPhysical() couldn't open for sync"));

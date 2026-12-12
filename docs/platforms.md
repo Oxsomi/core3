@@ -57,7 +57,7 @@ Durability is explicit: writes reach the file, but the operating system decides 
 `FileHandleRef_flush` syncs everything written through an open handle, `File_flush` syncs a path, and a folder
 flush syncs the folder's own entries. A create or a rename is durable only once the parent folder is flushed too.
 Syncing needs write access: flushing a handle opened without it is a no-op that reports success; on Windows a
-path-specified flush fails while an open handle holds the file.
+path-specified flush fails while an open handle holds the file, or when the path is read-only.
 
 In CMake, a section is added with `add_virtual_files(TARGET t NAME section ROOT folder SELF dir)`, a dependency on
 another target's sections with `add_virtual_dependencies`, and both are applied by `apply_dependencies`.

@@ -170,7 +170,7 @@ impl Bool FileHandle_readPhysical(FileHandle *handle, U64 offset, U64 length, Bu
 impl void FileHandle_closePhysical(const void *handle, const Allocator *alloc);
 
 impl Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr);
-impl Bool File_flushPhysical(const CharString *resolved, Bool isFolder, const Allocator *alloc, Error *e_rr);
+impl Bool File_flushPhysical(const CharString *resolved, Ns maxTimeout, Bool isFolder, const Allocator *alloc, Error *e_rr);
 
 //Generic implementations (can call both virtual/physical and handle all resolve logic)
 
@@ -541,8 +541,6 @@ Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Er
 	FileInfo info = (FileInfo) { 0 };
 	Bool isVirtual = false;
 
-	//No retry loop: a sync failure is a storage or permission fact, not contention.
-	(void) maxTimeout;
 	if(!loc || !CharString_isValidFilePath(*loc))
 		retError(clean, Error_invalidParameter(0, 0, "File_flush()::loc must be a valid file path"));
 
@@ -553,7 +551,7 @@ Bool File_flush(const CharString *loc, Ns maxTimeout, const Allocator *alloc, Er
 
 	gotoIfError3(clean, File_getInfoPhysical(&resolved, &info, alloc, e_rr));
 
-	s_uccess = File_flushPhysical(&resolved, info.type == EFileType_Folder, alloc, e_rr);
+	s_uccess = File_flushPhysical(&resolved, maxTimeout, info.type == EFileType_Folder, alloc, e_rr);
 
 clean:
 	FileInfo_free(&info, alloc);
@@ -731,6 +729,9 @@ Bool FileHandleRef_flush(FileHandleRef *handleRef, Error *e_rr) {
 
 	if(!handle->ext)
 		retError(clean, Error_invalidOperation(0, "FileHandleRef_flush()::handle is not open"));
+
+	if(!EFileHandle_isWrite(handle))
+		goto clean;
 
 	gotoIfError3(clean, FileHandle_flushPhysical(handle, e_rr));
 
