@@ -326,6 +326,34 @@ clean:
 
 Bool WindowManager_freeNative(WindowManager *w);
 
+static void LWindowManager_loadShapeCursors(LWindowManager *manager) {
+
+	static const C8 *const cursorNames[ECursorShape_Count][3] = {
+		/*Default    */ {"default",     "left_ptr",           NULL},
+		/*Text       */ {"text",        "xterm",              "ibeam"},
+		/*Pointer    */ {"pointer",     "hand",               "hand2"},
+		/*Wait       */ {"progress",    "wait",               "watch"},
+		/*Crosshair  */ {"crosshair",   "cross",              "plus"},
+		/*Move       */ {"all-scroll",  "fleur",              "move"},
+		/*ResizeNS   */ {"ns-resize",   "top_side",           "n-resize"},
+		/*ResizeWE   */ {"ew-resize",   "left_side",          "w-resize"},
+		/*ResizeNWSE */ {"nwse-resize", "top_left_corner", "nw-resize"},
+		/*ResizeNESW */ {"nesw-resize", "top_right_corner",   "ne-resize"},
+		/*Forbidden  */ {"not-allowed", "no",                 "circle"},
+		/*Help       */ {"help",        "question_arrow",     NULL},
+		/*Hidden     */ {NULL,          NULL,                 NULL}};
+
+	for(U32 i = 0; i < ECursorShape_Count; ++i) {
+
+		if(manager->cursorTheme)
+			for(U32 n = 0; n < 3 && cursorNames[i][n] && !manager->shapeCursors[i]; ++n)
+				manager->shapeCursors[i] = wl_cursor_theme_get_cursor(manager->cursorTheme, cursorNames[i][n]);
+
+		if(!manager->shapeCursors[i] && i != ECursorShape_Default && i != ECursorShape_Hidden)
+			manager->shapeCursors[i] = manager->shapeCursors[ECursorShape_Default];
+	}
+}
+
 Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -395,45 +423,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	if(!manager->cursorTheme)
 		Log_warnLnx("WindowManager_createNative(): could not load cursor theme, cursors will be hidden");
 
-	//Pre-load the nine cursor shapes we need.
-	//Index mapping: 0=default, 1-8=resize edges matching XDG_TOPLEVEL_RESIZE_EDGE_*.
-	//XDG edge values: NONE=0, TOP=1, BOTTOM=2, LEFT=4, RIGHT=8,
-	//                 TOP_LEFT=5, TOP_RIGHT=9, BOTTOM_LEFT=6, BOTTOM_RIGHT=10
-	//We pack them by a small local index (see LWindow_edgeIndex).
-	static const C8 *cursorNames[9] = {
-		"left_ptr",         //0: default / interior
-		"n-resize",         //1: top
-		"s-resize",         //2: bottom
-		"w-resize",         //3: left
-		"e-resize",         //4: right
-		"nw-resize",        //5: top-left
-		"ne-resize",        //6: top-right
-		"sw-resize",        //7: bottom-left
-		"se-resize",        //8: bottom-right
-	};
-
-	if(manager->cursorTheme)
-		for(U32 i = 0; i < 9; ++i) {
-
-			manager->cursors[i] = wl_cursor_theme_get_cursor(
-				manager->cursorTheme, cursorNames[i]
-			);
-
-			if(!manager->cursors[i] && i > 0) {
-
-				static const C8 *legacyNames[9] = {
-					NULL,
-					"top_side",           "bottom_side",
-					"left_side",          "right_side",
-					"top_left_corner",    "top_right_corner",
-					"bottom_left_corner", "bottom_right_corner",
-				};
-
-				manager->cursors[i] = wl_cursor_theme_get_cursor(
-					manager->cursorTheme, legacyNames[i]
-				);
-			}
-		}
+	LWindowManager_loadShapeCursors(manager);
 
 	//Create the shared cursor surface.
 

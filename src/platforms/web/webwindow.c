@@ -61,6 +61,7 @@
 typedef struct WebWindow {
 	C8 selector[WEBWINDOW_SELECTOR_SIZE];
 	U32 canvasId;
+	ECursorShape cursorShape;
 } WebWindow;
 
 U32 Window_extSize = sizeof(WebWindow);
@@ -108,6 +109,11 @@ EM_JS(void, WebWindow_blit, (unsigned long long selector, unsigned long long rgb
 	const start = Number(rgba);
 	const pixels = new Uint8ClampedArray(HEAPU8.buffer, start, width * height * 4).slice();
 	ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
+});
+
+EM_JS(void, WebWindow_setCursor, (unsigned long long selector, unsigned long long css), {
+	const el = document.querySelector(UTF8ToString(Number(selector)));
+	el.style.cursor = UTF8ToString(Number(css));
 });
 
 //Writes the selector for a canvas id: id 0 is the bare default, every other id appends its digits.
@@ -333,6 +339,52 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 		I32x2_x(w->size),
 		I32x2_y(w->size)
 	);
+
+clean:
+	return s_uccess;
+}
+
+Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w)
+		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
+
+	if((U32) shape >= (U32) ECursorShape_Count)
+		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
+
+	if(w->type != EWindowType_Physical)
+		retError(clean, Error_unsupportedOperation(
+			0, "Window_setCursorShape() virtual windows have no pointer"
+		));
+
+	static const C8 *const cssCursors[ECursorShape_Count] = {
+		/*Default    */ "default",
+		/*Text       */ "text",
+		/*Pointer    */ "pointer",
+		/*Wait       */ "progress",
+		/*Crosshair  */ "crosshair",
+		/*Move       */ "move",
+		/*ResizeNS   */ "ns-resize",
+		/*ResizeWE   */ "ew-resize",
+		/*ResizeNWSE */ "nwse-resize",
+		/*ResizeNESW */ "nesw-resize",
+		/*Forbidden  */ "not-allowed",
+		/*Help       */ "help",
+		/*Hidden     */ "none"};
+
+	WebWindow *wwin = WindowExt(w, WebWindow);
+
+	if(wwin->cursorShape != shape) {
+
+		wwin->cursorShape = shape;
+
+		WebWindow_setCursor(
+			(unsigned long long) wwin->selector,
+			(unsigned long long) cssCursors[shape]
+		);
+	}
 
 clean:
 	return s_uccess;
