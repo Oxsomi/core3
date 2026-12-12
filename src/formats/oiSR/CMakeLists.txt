@@ -37,6 +37,14 @@ if(EnableTests AND OxC3TestExecutables)
 	file(GLOB testsCpp CONFIGURE_DEPENDS "test/*.cpp")
 	file(GLOB testsH CONFIGURE_DEPENDS "test/*.h")
 
+	# GCC 13's link time optimization on arm64 loses stores in this binary's C tests once a C++ file using the same
+	# structs joins the link (it passes with -fno-strict-aliasing, or with the C++ file outside LTO). Clang, MSVC and
+	# GCC on x64 are not affected.
+
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set_source_files_properties(${testsCpp} PROPERTIES COMPILE_OPTIONS -fno-lto)
+	endif()
+
 	add_executable(
 		OxC3_formats_oiSR_test
 		${testsC}
