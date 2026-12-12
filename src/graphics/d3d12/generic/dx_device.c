@@ -46,6 +46,7 @@
 #include "types/base/mathi.h"
 #include "types/base/mathf.h"
 #include "types/base/thread.h"
+#include "types/base/time.h"
 #include "types/base/constants.h"
 #include "types/container/string_unicode.h"
 
@@ -977,6 +978,75 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_wait)(GraphicsDeviceRef *deviceRef, Error *e
 	return DxGraphicsDevice_waitFence(deviceRef, deviceExt->fenceId, e_rr);
 }
 
+//Resolves the timestamps the frame in this slot recorded into device->timings once its fence proved it done, and
+// marks them read (timingSlots 0), so the frame's waitFrame and the submit that recycles its slot read them once.
+//D3D12 timestamps are full 64-bit; the frame's ResolveQueryData filled the readback with them.
+
+static void DxGraphicsDevice_readTimings(GraphicsDevice *device, U8 fifId, const Allocator *alloc) {
+
+	const DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
+	if(!(device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps) || !device->timingSlots[fifId])
+		return;
+
+	const U64 *ticks = (const U64*) DeviceBufferRef_ptr(deviceExt->timestampReadback[fifId])->resource.mappedMemoryExt;
+
+	GraphicsDevice_resolveTimings(device, fifId, ticks, device->timingSlots[fifId], deviceExt->timestampPeriod, alloc, NULL);
+	device->timingSlots[fifId] = 0;
+}
+
+//The fence value the frame's submit signalled; a frame whose slot was recycled never gets here (GraphicsDeviceRef_waitFrame)
+
+Bool DX_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64 submitId, Error *e_rr) {
+
+	Bool s_uccess = true;
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+	const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
+	const U64 fenceValue = deviceExt->slotFenceValue[fifId];
+
+	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait: polling spends the host's core
+	// instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here.
+	//A removed device reports U64_MAX, which ends the poll; the wait below tells it apart from a finished frame.
+
+	const Ns waitSpin = (Ns) AtomicI64_load(&device->waitSpin);
+
+	if(waitSpin && deviceExt->commitSemaphore) {
+
+		const Ns start = Time_now();
+		U8 spins = 0;
+
+		while (
+			deviceExt->commitSemaphore->lpVtbl->GetCompletedValue(deviceExt->commitSemaphore) < fenceValue &&
+			Time_now() - start < waitSpin
+		) {
+
+			SpinLock_backoff(&spins);
+		}
+	}
+
+	gotoIfError3(clean, DxGraphicsDevice_waitFence(deviceRef, fenceValue, e_rr));
+	DxGraphicsDevice_readTimings(device, fifId, GraphicsDeviceRef_getAlloc(deviceRef));
+
+clean:
+	return s_uccess;
+}
+
+//A removed device reports U64_MAX as the completed value, so it answers true and the caller's waitFrame reports it
+
+Bool DX_WRAP_FUNC(GraphicsDeviceRef_frameDone)(GraphicsDeviceRef *deviceRef, U64 submitId) {
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+	const U8 fifId = (U8) ((submitId - 1) % device->framesInFlight);
+
+	if(!deviceExt->commitSemaphore)
+		return true;
+
+	return deviceExt->commitSemaphore->lpVtbl->GetCompletedValue(deviceExt->commitSemaphore) >=
+		deviceExt->slotFenceValue[fifId];
+}
+
 //The slot's value is the one that submit signalled or, once a later submit reused the slot, that one's, which
 // completes after it; waiting on either covers the submit asked for.
 
@@ -1397,21 +1467,11 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, uploads, 2, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT);
 
-		//Resolve the previous frame at this slot before buildTimings overwrites its entries; the fence wait above
-		// proved it done, so the readback its ResolveQueryData filled is ready. D3D12 timestamps are full 64-bit.
+		//Resolve the previous frame at this slot before buildTimings overwrites its entries, unless its waitFrame read
+		// them already; the fence wait above proved it done, so the readback its ResolveQueryData filled is ready.
 
-		if (
-			(device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps) &&
-			device->submitId > device->framesInFlight && device->timingSlots[device->fifId]
-		) {
-			const U64 *ticks =
-				(const U64*) DeviceBufferRef_ptr(deviceExt->timestampReadback[device->fifId])->resource.mappedMemoryExt;
-
-			GraphicsDevice_resolveTimings(
-				device, device->fifId, ticks, device->timingSlots[device->fifId],
-				deviceExt->timestampPeriod, alloc, NULL
-			);
-		}
+		if(device->submitId > device->framesInFlight)
+			DxGraphicsDevice_readTimings(device, device->fifId, alloc);
 
 		device->timingSlots[device->fifId] = (device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps)
 			? GraphicsDevice_buildTimings(device, device->fifId, commandLists, alloc) : 0;
@@ -1554,7 +1614,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 2, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT);
 
-		//Copy this frame's timestamps out of the query heap into its readback buffer; the CPU reads them a frame on.
+		//Copy this frame's timestamps out of the query heap into its readback buffer.
+		//The CPU reads them once the frame's fence signalled: in its waitFrame, or when a submit recycles its slot.
 
 		if(device->timingSlots[device->fifId])
 			commandBuffer->lpVtbl->ResolveQueryData(

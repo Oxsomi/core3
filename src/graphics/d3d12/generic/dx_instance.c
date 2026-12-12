@@ -186,6 +186,8 @@ static_assert(sizeof(DxSwapchain) % 16 == 0, "DxSwapchain has to be a multiple o
 			.deviceInit = D3D12GraphicsDevice_init,
 			.deviceFinishInit = D3D12GraphicsDevice_finishInit,
 			.deviceWait = D3D12GraphicsDeviceRef_wait,
+			.deviceWaitFrame = D3D12GraphicsDeviceRef_waitFrame,
+			.deviceFrameDone = D3D12GraphicsDeviceRef_frameDone,
 			.deviceReportLoss = D3D12GraphicsDeviceRef_reportLoss,
 			.deviceFree = D3D12GraphicsDevice_free,
 			.deviceSubmitCommands = D3D12GraphicsDevice_submitCommands,

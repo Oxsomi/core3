@@ -98,6 +98,21 @@ static Ns SpinLock_monotonicTime(U64 frequency) {
 	#endif
 }
 
+void SpinLock_backoff(U8 *spins) {
+
+	if(!spins) {
+		THREAD_YIELD();
+		return;
+	}
+
+	if(*spins < SHORT_SPIN) {
+		++*spins;
+		CPU_PAUSE();
+	}
+
+	else THREAD_YIELD();
+}
+
 ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 	if(!l)
@@ -145,12 +160,7 @@ ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 		if(!AtomicI64_load(&l->lockedThreadId) && !AtomicI64_cmpStore(&l->lockedThreadId, 0, tid))
 			return ELockAcquire_Acquired;
 
-		if(spins < SHORT_SPIN) {
-			++spins;
-			CPU_PAUSE();
-		}
-
-		else THREAD_YIELD();
+		SpinLock_backoff(&spins);
 
 		if(bounded) {
 

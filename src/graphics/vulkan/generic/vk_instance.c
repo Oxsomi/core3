@@ -188,6 +188,8 @@ static_assert(sizeof(VkSwapchain) % 16 == 0, "VkSwapchain has to be a multiple o
 			.deviceInit = VkGraphicsDevice_init,
 			.deviceFinishInit = VkGraphicsDevice_finishInit,
 			.deviceWait = VkGraphicsDeviceRef_wait,
+			.deviceWaitFrame = VkGraphicsDeviceRef_waitFrame,
+			.deviceFrameDone = VkGraphicsDeviceRef_frameDone,
 			.deviceReportLoss = VkGraphicsDeviceRef_reportLoss,
 			.deviceFree = VkGraphicsDevice_free,
 			.deviceSubmitCommands = VkGraphicsDevice_submitCommands,
