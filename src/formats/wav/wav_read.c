@@ -64,7 +64,7 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 		retError(clean, Error_outOfBounds(1, (U64) header.section.size + 8, len, "WAV_read()::section out of bounds"));
 
 	if(header.magicNumberFile != RIFFWAVHeader_magic)
-		retError(clean, Error_invalidParameter(0, 0, "WAV_read() invalid wav file"));
+		retError(clean, Error_invalidParameter(0, 1, "WAV_read() invalid wav file"));
 
 	//Bytes after the RIFF chunk aren't part of the file
 
@@ -94,7 +94,7 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 			case RIFFFmtHeader_magic: {
 
 				if(hasFmt)
-					retError(clean, Error_invalidParameter(0, 0, "WAV_read() wav file has more than one fmt section"));
+					retError(clean, Error_invalidParameter(0, 2, "WAV_read() wav file has more than one fmt section"));
 
 				//The chunk can be bigger than the header (cbSize, extensible); the rest is skipped by the chunk size
 
@@ -105,28 +105,28 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 				gotoIfError3(clean, StreamCursor_read(&cursorRead, buf, off - sizeof(section), 0, 0, false, alloc, e_rr));
 
 				if(!result->fmt.frequency)
-					retError(clean, Error_invalidParameter(0, 0, "WAV_read() frequency must be positive"));
+					retError(clean, Error_invalidParameter(0, 3, "WAV_read() frequency must be positive"));
 
 				if(result->fmt.channels < 1 || result->fmt.channels > 2)
-					retError(clean, Error_invalidState(0, "WAV_read() channel count unsupported"));
+					retError(clean, Error_invalidState(1, "WAV_read() channel count unsupported"));
 				
 				if((U64) result->fmt.frequency * result->fmt.bytesPerBlock != result->fmt.bytesPerSecond)
-					retError(clean, Error_invalidState(0, "WAV_read() bytesPerSecond is invalid"));
+					retError(clean, Error_invalidState(2, "WAV_read() bytesPerSecond is invalid"));
 				
 				if(((U64) result->fmt.channels * result->fmt.stride) >> 3 != result->fmt.bytesPerBlock)
-					retError(clean, Error_invalidState(0, "WAV_read() bytesPerBlock is invalid"));
+					retError(clean, Error_invalidState(3, "WAV_read() bytesPerBlock is invalid"));
 
 				if (
 					result->fmt.stride != 8 && result->fmt.stride != 16 && result->fmt.stride != 24 &&        //Int
 					result->fmt.stride != 32 && result->fmt.stride != 64                                      //Float ext
 				)
-					retError(clean, Error_invalidState(0, "WAV_read() bit count unsupported"));
+					retError(clean, Error_invalidState(4, "WAV_read() bit count unsupported"));
 
 				if (result->fmt.format == 0xFFFE) {        //Extended
 					
 					//WAVEFORMATEX body (16) + cbSize and the 22 bytes it counts
 					if(section.size < sizeof(RIFFFmtHeader) - sizeof(RIFFSection) + 2 + 22)
-						retError(clean, Error_invalidState(0, "WAV_read() is of unexpected size"));
+						retError(clean, Error_invalidState(5, "WAV_read() is of unexpected size"));
 
 					RIFFFmtExtended ext;
 					buf = Buffer_createRef(&ext, sizeof(ext));
@@ -134,13 +134,13 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 					gotoIfError3(clean, StreamCursor_read(&cursorRead, buf, extOff, 0, 0, false, alloc, e_rr));
 
 					if (ext.cbSize != 22)
-						retError(clean, Error_invalidState(0, "WAV_read() ext is malformed"));
+						retError(clean, Error_invalidState(6, "WAV_read() ext is malformed"));
 
 					//The container (stride) decides how samples are read. Valid bits below the stride say the sample is
 					// MSB justified in it, which reads correctly as a full stride sample, so it is accepted as such.
 
 					if (ext.bitsPerSample == 0 || ext.bitsPerSample > result->fmt.stride)
-						retError(clean, Error_invalidState(0, "WAV_read() bitsPerSample must be in [1, stride]"));
+						retError(clean, Error_invalidState(7, "WAV_read() bitsPerSample must be in [1, stride]"));
 
 					static const U8 expectedGuidSuffix[12] = {
 						0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71
@@ -155,7 +155,7 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 					Buffer cmp = Buffer_createRefConst(expectedGuidSuffix, sizeof(expectedGuidSuffix));
 
 					if(Buffer_neq(buf, cmp))
-						retError(clean, Error_invalidParameter(0, 0, "WAV_read() unsupported GUID"));
+						retError(clean, Error_invalidParameter(0, 4, "WAV_read() unsupported GUID"));
 
 					switch (ext.guid0) {
 
@@ -169,22 +169,22 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 
 						default:
 							retError(clean, Error_invalidParameter(
-								0, 0, "WAV_read() unsupported WAVE_FORMAT_EXTENSIBLE subformat"
+								0, 5, "WAV_read() unsupported WAVE_FORMAT_EXTENSIBLE subformat"
 							));
 					}
 				}
 
 				if(result->fmt.format != ERIFFAudioFormat_PCM && result->fmt.format != ERIFFAudioFormat_IEEE754)
-					retError(clean, Error_invalidState(0, "WAV_read() format must be PCM or IEEE float"));
+					retError(clean, Error_invalidState(8, "WAV_read() format must be PCM or IEEE float"));
 
 				if(result->fmt.stride > 32 && result->fmt.format != ERIFFAudioFormat_IEEE754)
 					retError(clean, Error_invalidState(
-						0, "WAV_read() PCM format unsupported for 64 bit depth"
+						9, "WAV_read() PCM format unsupported for 64 bit depth"
 					));
 
 				if(result->fmt.stride <= 24 && result->fmt.format != ERIFFAudioFormat_PCM)
 					retError(clean, Error_invalidState(
-						0, "WAV_read() format unsupported for 8 or 16 bit depth"
+						10, "WAV_read() format unsupported for 8 or 16 bit depth"
 					));
 
 				hasFmt = true;
@@ -194,7 +194,7 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 			case RIFFDataHeader_magic:
 
 				if(hasData)
-					retError(clean, Error_invalidParameter(0, 0, "WAV_read() wav file has more than one data section"));
+					retError(clean, Error_invalidParameter(0, 6, "WAV_read() wav file has more than one data section"));
 
 				result->dataLength = section.size;
 				result->dataStart = off;
@@ -211,11 +211,11 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 	}
 
 	if(!hasData || !hasFmt)
-		retError(clean, Error_invalidParameter(0, 0, "WAV_read() wav file has no fmt or data section"));
+		retError(clean, Error_invalidParameter(0, 7, "WAV_read() wav file has no fmt or data section"));
 
 	if(result->dataLength % result->fmt.bytesPerBlock)
 		retError(clean, Error_invalidParameter(
-			0, 0, "WAV_read() dataLength didn't match bytes per block"
+			0, 8, "WAV_read() dataLength didn't match bytes per block"
 		));
 
 clean:
