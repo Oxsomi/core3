@@ -71,10 +71,10 @@ Bool SBFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	gotoIfError3(clean, StreamCursor_consume(&cursor, offset, &header, sizeof(header), alloc, e_rr));
 
 	if (header.version != ESBVersion_V1_2 || (header.flags & ESBFlag_Unsupported) || !header.vars || !header.bufferSize)
-		retError(clean, Error_invalidState(0, "SBFile_read()::file didn't have right version, flags or was empty"));
+		retError(clean, Error_invalidState(1, "SBFile_read()::file didn't have right version, flags or was empty"));
 
 	if(header.arrays > (U16) I16_MAX)
-		retError(clean, Error_invalidState(0, "SBFile_read()::header.arrays out of bounds"));
+		retError(clean, Error_invalidState(2, "SBFile_read()::header.arrays out of bounds"));
 
 	ESBSettingsFlags flags =
 		(isSubFile ? ESBSettingsFlags_HideMagicNumber : ESBSettingsFlags_None) |
@@ -141,7 +141,7 @@ Bool SBFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 
 	for(U64 i = 0; i < stringCount; ++i)
 		if(CharString_length(dlFile.entryStrings.ptr[i]) > 128 || !DLFile_isFullyLoaded(&dlFile, i))
-			retError(clean, Error_invalidParameter(0, 1, "SBFile_read() one of the strings exceeded limits"));
+			retError(clean, Error_invalidParameter(0, 2, "SBFile_read() one of the strings exceeded limits"));
 
 	//Copy struct data, validate and move string from dlFile
 
@@ -186,10 +186,10 @@ Bool SBFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			gotoIfError3(clean, ListU32_createRefConst(tmp, arrayCount, &listArray, e_rr));
 
 		if (vari.type && vari.structId != U16_MAX)
-			retError(clean, Error_invalidState(0, "SBFile_read()::file had a variable with both a type and a structId"));
+			retError(clean, Error_invalidState(3, "SBFile_read()::file had a variable with both a type and a structId"));
 
 		if(!vari.type && vari.structId == U16_MAX)
-			retError(clean, Error_invalidState(0, "SBFile_read()::file had a variable with neither a type and a structId"));
+			retError(clean, Error_invalidState(4, "SBFile_read()::file had a variable with neither a type and a structId"));
 
 		CharString *name = &dlFile.entryStrings.ptrNonConst[i + header.structs];
 
@@ -221,7 +221,7 @@ Bool SBFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	}
 
 	if (!isSubFile && *offset != stream->size)
-		retError(clean, Error_invalidState(0, "SBFile_read() file had unrecognized data at the end"));
+		retError(clean, Error_invalidState(5, "SBFile_read() file had unrecognized data at the end"));
 
 clean:
 
