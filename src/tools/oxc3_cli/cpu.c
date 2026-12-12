@@ -135,6 +135,7 @@ Bool CLI_cpuDevices(const ParsedArgs *args) {
 		{ ECPUFeatures_HwAES,     "AES128 (hardware)" },
 		{ ECPUFeatures_HwAES256,  "AES256 (full-speed, wide)" },
 		{ ECPUFeatures_HwSHA256,  "SHA-256 (hardware)" },
+		{ ECPUFeatures_HwSHA512,  "SHA-512 (hardware)" },
 		{ ECPUFeatures_F16C,      "F16 <-> F32 conversion" },
 		{ ECPUFeatures_Vec8i,     "256-bit integer SIMD (vec8i / AVX2)" },
 		{ ECPUFeatures_Vec16i,    "512-bit integer SIMD (vec16i / AVX512)" },

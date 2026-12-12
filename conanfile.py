@@ -431,7 +431,7 @@ class oxc3(ConanFile):
 			elif self.settings.arch == "x86_64":
 
 				if self.settings.compiler == "msvc":
-					simdFlags = [ "/d2archSSE42" ]
+					simdFlags = [ "/arch:AVX" ]
 
 				else:
 
