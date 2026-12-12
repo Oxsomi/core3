@@ -189,7 +189,7 @@ void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of n
 
 typedef enum EHashImpl {
 	EHashImpl_HW,                  //The CPU's hash instructions
-	EHashImpl_SWSimd,              //Vector code (I32x4) beside the scalar rounds
+	EHashImpl_SWSimd,              //Vector code (I32x4 or I32x8) beside the scalar code
 	EHashImpl_SWFallback,          //Portable scalar code
 	EHashImpl_Count
 } EHashImpl;
@@ -213,6 +213,16 @@ EHashImplFlags Buffer_sha512Supported();
 
 Bool Buffer_sha512Impl(const Buffer buf, EHashImplFlags allowed, U64 output[8], Error *e_rr);
 Bool Buffer_sha384Impl(const Buffer buf, EHashImplFlags allowed, U64 output[6], Error *e_rr);
+
+//Adler-32 (the zlib RFC 1950 trailer checksum; not cryptographic): SWSimd on SIMD builds, SWFallback everywhere
+
+U32 Buffer_adler32(const Buffer buf);
+
+EHashImplFlags Buffer_adler32Supported();
+
+//The fastest implementation in allowed & Buffer_adler32Supported(); refused when that set is empty
+
+Bool Buffer_adler32Impl(const Buffer buf, EHashImplFlags allowed, U32 *output, Error *e_rr);
 
 //Cryptographically secure random on a sized buffer
 
