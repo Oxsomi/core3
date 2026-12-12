@@ -21,6 +21,7 @@
 //types/math/test/test_types_math_main.c
 
 #include "types/test/test.h"
+#include "types/base/platform_types.h"
 #include "test_types_math_shared.h"
 
 OXC3_TEST_MAIN(types_math) {
@@ -39,6 +40,17 @@ OXC3_TEST_MAIN(types_math) {
 	Test_vec2f(&t);
 	Test_vec2i(&t);
 	Test_vec4i(&t);
+	Test_vec8i(&t);
+
+	#if _SIMD == SIMD_SSE        //Built for AVX2, so this TU (without it) checks the CPU first
+
+		if(Platform_detectCPUFeatures() & ECPUFeatures_Vec8i)
+			Test_vec8iAVX2(&t);
+
+		else Test_print(&t, "I32x8 (AVX2): skipped, this CPU has no AVX2");
+
+	#endif
+
 	Test_vec4f(&t);
 	Test_hppVec(&t);
 	Test_hppVec2(&t);

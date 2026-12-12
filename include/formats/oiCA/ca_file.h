@@ -111,6 +111,8 @@ typedef struct CAFile {
 
 TList(CAFile);
 
+//Creates an empty archive with the root folder; reservedFiles and reservedFolders are entry capacities, not limits.
+//Requires caFile to be unallocated on entry; it is freed and zeroed on failure.
 Bool CAFile_create(
 	const CASettings *settings,
 	U64 reservedFiles,
@@ -120,8 +122,11 @@ Bool CAFile_create(
 	Error *e_rr
 );
 
+//Deep copy of the owned entries and lists; refs to the caller's memory and stream entries are shared.
+//Result is zeroed first and freed again on failure; the version counter is not copied and starts at 0.
 Bool CAFile_createCopy(const CAFile *caFile, const Allocator *alloc, CAFile *result, Error *e_rr);
 
+//Frees everything the archive owns and wipes the encryption key; NULL is fine and the struct is zeroed.
 void CAFile_free(CAFile *caFile, const Allocator *alloc);
 
 //Advances startOffset only on success, including when result is NULL to calculate the required size.
@@ -134,6 +139,8 @@ Bool CAFile_write(
 	Error *e_rr
 );
 
+//The startOffset must be 16-byte aligned; encryptionKey is required for encrypted files and must be NULL for plain ones.
+//Requires caFile to be unallocated; it is freed on failure.
 Bool CAFile_read(
 	StreamRef *file,
 	const RefPtrType *encStreamType,

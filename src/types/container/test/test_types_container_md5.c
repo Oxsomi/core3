@@ -155,4 +155,22 @@ void Test_md5(Test *test) {
 		const I32x4 got = I32x4_create4((I32) gotH.v[0], (I32) gotH.v[1], (I32) gotH.v[2], (I32) gotH.v[3]);
 		Test_assert(test, "MD5 null bytes", I32x4_eq4(got, want));
 	}
+
+	//A length mod 64 of 56..63 pads into a second block, which has to start out zeroed
+
+	static const struct { U64 len; U64 hi; U64 lo; } aVecs[] = {
+		{ 55, 0xEF1772B6DFF9A122, 0x358552954AD0DF65 },
+		{ 56, 0x3B0C8AC703F828B0, 0x4C6C197006D17218 },
+		{ 63, 0xB06521F39153D618, 0x550606BE297466D5 }
+	};
+
+	U8 as[63];
+	Buffer_setAllToU8(Buffer_createRef(as, sizeof(as)), 'a', NULL);
+
+	for (U64 i = 0; i < sizeof(aVecs) / sizeof(aVecs[0]); ++i) {
+		const MD5Hash gotH = Buffer_md5(Buffer_createRefConst(as, aVecs[i].len));
+		const I32x4 want = I32x4_yxwz(I32x4_createFromU64x2(aVecs[i].hi, aVecs[i].lo));
+		const I32x4 got = I32x4_create4((I32) gotH.v[0], (I32) gotH.v[1], (I32) gotH.v[2], (I32) gotH.v[3]);
+		Test_assert(test, "MD5 padding", I32x4_eq4(got, want));
+	}
 }
