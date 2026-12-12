@@ -42,6 +42,9 @@
 // test_types_container_hpp.cpp does.
 
 namespace oxc { namespace c {
+	#include "types/base/error.h"
+	#include "types/base/thread.h"
+	#include "types/base/time.h"
 	#include "types/test/test.h"
 }}
 
@@ -348,4 +351,102 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+}
+
+typedef struct WaitThreadContext {
+	oxc::c::WindowManager *manager;
+	oxc::c::Bool succeeded;
+	oxc::c::Error error;
+} WaitThreadContext;
+
+typedef struct WakeThreadContext {
+	oxc::c::WindowManager *manager;
+} WakeThreadContext;
+
+extern "C" {
+
+	static void Test_waitWrongThread(void *ptr) {
+		WaitThreadContext *ctx = (WaitThreadContext*) ptr;
+		ctx->succeeded = oxc::c::WindowManager_waitEvents(ctx->manager, 0, &ctx->error);
+	}
+
+	static void Test_waitWakeupThread(void *ptr) {
+		WakeThreadContext *ctx = (WakeThreadContext*) ptr;
+		oxc::c::Thread_sleep(10 * oxc::c::MS);
+		(void) oxc::c::WindowManager_wakeup(ctx->manager);
+	}
+}
+
+extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	Test_setModule(t, "Window/WaitEvents");
+
+	Error err = Error_none();
+	Test_assert(t, "waitEventsNull", !WindowManager_waitEvents(NULL, SECOND, &err) && !WindowManager_wakeup(NULL));
+
+	WindowManager mgr = {};
+	WindowManagerCallbacks cbs = {};
+	const Bool mgrOk = WindowManager_create(cbs, 0, &mgr, &t->err);
+
+	WindowCallbacks wcbs = {};
+	const I32x2 size = EResolution_get(EResolution_SD);
+	WindowRef *wRef = NULL;
+	const Bool winOk = mgrOk && WindowManager_createWindow(
+		&mgr, EWindowType_Virtual, I32x2_zero, size, I32x2_zero, I32x2_zero,
+		EWindowHint_None, CharString_createRefCStrConst("WaitEvents"), wcbs,
+		EWindowFormat_AutoRGBA8, 0, &wRef, &t->err
+	);
+
+	Window *w = winOk ? RefPtr_data(wRef, Window) : NULL;
+
+	#if _PLATFORM_TYPE != PLATFORM_WEB
+		Ns start = Time_now();
+		Test_assert(t, "waitEventsZero", mgrOk && WindowManager_waitEvents(&mgr, 0, &t->err) && Time_now() - start < 100 * MS);
+
+		start = Time_now();
+		Test_assert(t, "waitEventsTimeout",
+			mgrOk && WindowManager_waitEvents(&mgr, 20 * MS, &t->err) && Time_now() - start >= 10 * MS
+		);
+
+		WaitThreadContext wrongThread;
+		wrongThread.manager = &mgr;
+		wrongThread.succeeded = true;
+		wrongThread.error = Error_none();
+
+		Thread *thread = NULL;
+		const Bool wrongCreated = mgrOk && Thread_create(t->alloc, Test_waitWrongThread, &wrongThread, &thread, &t->err);
+		const Bool wrongJoined = wrongCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
+		Test_assert(t, "waitEventsWrongThread", wrongJoined && !wrongThread.succeeded &&
+			wrongThread.error.genericError == EGenericError_InvalidOperation
+		);
+
+		const Ns wakeStart = Time_now();
+		Test_assert(t, "wakeupPending", mgrOk && WindowManager_wakeup(&mgr) &&
+			WindowManager_waitEvents(&mgr, U64_MAX, &t->err) && Time_now() - wakeStart < SECOND
+		);
+
+		WakeThreadContext wake;
+		wake.manager = &mgr;
+		thread = NULL;
+		const Bool wakeCreated = mgrOk && Thread_create(t->alloc, Test_waitWakeupThread, &wake, &thread, &t->err);
+		const Ns otherStart = Time_now();
+		const Bool woke = mgrOk && WindowManager_waitEvents(&mgr, U64_MAX, &t->err);
+		const Bool wakeJoined = wakeCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
+		Test_assert(t, "wakeupOtherThread", wakeJoined && woke && Time_now() - otherStart < 2 * SECOND);
+	#else
+		err = Error_none();
+		Test_assert(
+			t, "waitEventsWebRefuses",
+			mgrOk && !WindowManager_waitEvents(&mgr, 0, &err) && err.genericError == EGenericError_UnsupportedOperation
+		);
+	#endif
+
+	Test_assert(t, "requestRedraw", winOk && Window_requestRedraw(w) && !Window_requestRedraw(NULL));
+
+	if(winOk)
+		RefPtr_dec(&wRef);
+	if(mgrOk)
+		WindowManager_free(&mgr);
 }

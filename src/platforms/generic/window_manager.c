@@ -33,6 +33,7 @@
 #include "types/base/thread.h"
 #include "types/base/time.h"
 #include "types/base/constants.h"
+#include "window_manager_internal.h"
 
 TListNamedImpl(ListWindowPtr);
 
@@ -404,6 +405,8 @@ clean:
 
 impl void WindowManager_updateExt(WindowManager *manager);
 
+impl Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr);
+
 Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -498,6 +501,35 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 		manager->callbacks.onDraw(manager);
 
 	manager->lastUpdate = now;
+
+clean:
+	return s_uccess;
+}
+
+U64 WindowManager_waitMs(Ns timeout, Bool headless, U64 maxMs) {
+
+	if(timeout == U64_MAX)
+		return headless ? maxMs : U64_MAX;
+
+	U64 ms = timeout / MS;
+
+	if(timeout % MS)
+		++ms;
+
+	return ms > maxMs ? maxMs : ms;
+}
+
+Bool WindowManager_waitEvents(WindowManager *manager, Ns timeout, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!WindowManager_isAccessible(manager))
+		retError(clean, Error_invalidOperation(
+			0, "WindowManager_waitEvents() manager is NULL or inaccessible to current thread"
+		));
+
+	if(!WindowManager_waitExt(manager, timeout, e_rr))
+		s_uccess = false;
 
 clean:
 	return s_uccess;

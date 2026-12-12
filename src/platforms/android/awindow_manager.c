@@ -20,6 +20,12 @@
 
 //platforms/android/awindow_manager.c
 
+//bionic declares pipe2 only for _GNU_SOURCE; before any include, since the first one decides
+
+#ifndef _GNU_SOURCE
+	#define _GNU_SOURCE
+#endif
+
 #include "platforms/window_manager.h"
 #include "platforms/window.h"
 #include "platforms/platform.h"
@@ -28,10 +34,15 @@
 #include "types/container/buffer.h"
 #include "types/base/error.h"
 #include "types/base/thread.h"
+#include "types/base/time.h"
+#include "../generic/window_manager_internal.h"
 
 #include <android_native_app_glue.h>
 #include <android/configuration.h>
 #include <android/native_window.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
 
 void *Platform_getDataImpl(void *ptr) { (void) ptr; return (struct android_app*) Platform_instance->data; }
 
@@ -43,7 +54,20 @@ void *Platform_getDataImpl(void *ptr) { (void) ptr; return (struct android_app*)
 
 typedef struct AWindowManager {
 	struct android_app *app;
+	I32 wakeupPipe[2];    //read end registered on the looper, write end used by WindowManager_wakeup
 } AWindowManager;
+
+//Drains the wakeup pipe; returning 1 keeps the fd registration alive.
+static int AWindowManager_onWakeup(int fd, int events, void *data) {
+
+	(void) events; (void) data;
+
+	C8 buf[32];
+
+	while(read(fd, buf, sizeof(buf)) > 0);
+
+	return 1;
+}
 
 Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 
@@ -51,7 +75,26 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 
 	gotoIfError3(clean, Buffer_createEmptyBytes(sizeof(AWindowManager), Platform_instance->alloc, &w->platformData, e_rr));
 
-	((AWindowManager*) w->platformData.ptrNonConst)->app = (struct android_app*) Platform_instance->data;
+	AWindowManager *amanager = (AWindowManager*) w->platformData.ptrNonConst;
+	amanager->app = (struct android_app*) Platform_instance->data;
+	amanager->wakeupPipe[0] = amanager->wakeupPipe[1] = -1;
+
+	//Without the pipe WindowManager_wakeup does nothing, so an infinite wait only ends on an event.
+
+	if(pipe2(amanager->wakeupPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
+
+		if (
+			!(amanager->app && amanager->app->looper) ||
+			ALooper_addFd(
+				amanager->app->looper, amanager->wakeupPipe[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT,
+				AWindowManager_onWakeup, NULL
+			) < 0
+		) {
+			close(amanager->wakeupPipe[0]);
+			close(amanager->wakeupPipe[1]);
+			amanager->wakeupPipe[0] = amanager->wakeupPipe[1] = -1;
+		}
+	}
 
 	w->isSingleWindow = true;
 
@@ -60,7 +103,22 @@ clean:
 }
 
 Bool WindowManager_freeNative(WindowManager *w) {
-	(void) w;
+
+	AWindowManager *amanager = w ? (AWindowManager*) w->platformData.ptr : NULL;
+
+	if(amanager) {
+
+		//Remove the read fd from the looper before closing it.
+		if(amanager->wakeupPipe[0] >= 0 && amanager->app && amanager->app->looper)
+			ALooper_removeFd(amanager->app->looper, amanager->wakeupPipe[0]);
+
+		if(amanager->wakeupPipe[0] >= 0)
+			close(amanager->wakeupPipe[0]);
+
+		if(amanager->wakeupPipe[1] >= 0)
+			close(amanager->wakeupPipe[1]);
+	}
+
 	return true;
 }
 
@@ -188,4 +246,57 @@ repeat:
 		Thread_sleep(100 * MU);
 		goto repeat;
 	}
+}
+
+//Blocks until an ALooper event, the wakeup pipe or the timeout ends the wait; without a looper it sleeps at most 16 ms.
+
+Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	(void) manager;
+	struct android_app *app = (struct android_app*) Platform_instance->data;
+
+	if(!app || !app->looper) {
+		Thread_sleep(WindowManager_waitMs(timeout, true, 16) * MS);
+		return true;
+	}
+
+	const U64 waitMs = WindowManager_waitMs(timeout, false, I32_MAX - 1);
+
+	const I32 ms = waitMs == U64_MAX ? -1 : (I32) waitMs;
+
+	int events;
+	struct android_poll_source *source;
+
+	const I32 pollResult = ALooper_pollOnce(ms, NULL, &events, (void**) &source);
+
+	if(pollResult == ALOOPER_POLL_ERROR)
+		retError(clean, Error_platformError(0, 0, "WindowManager_waitExt() ALooper_pollOnce() failed"));
+
+	if(pollResult >= 0 && source)
+		source->process(app, source);
+
+clean:
+	return s_uccess;
+}
+
+//Thread-safe.
+
+Bool WindowManager_wakeup(WindowManager *manager) {
+
+	if(!manager)
+		return false;
+
+	const AWindowManager *amanager = (const AWindowManager*) manager->platformData.ptr;
+
+	if(!amanager || amanager->wakeupPipe[1] < 0)
+		return true;
+
+	const C8 one = 1;
+
+	if(write(amanager->wakeupPipe[1], &one, 1) != 1)
+		return errno == EAGAIN;    //Pipe full: already woken
+
+	return true;
 }

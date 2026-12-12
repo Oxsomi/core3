@@ -1316,6 +1316,11 @@ clean:
 	return s_uccess;
 }
 
+//Wakes the app thread's loop; reports success even without a pipe to signal.
+Bool Window_requestRedraw(Window *w) {
+	return w ? WindowManager_wakeup(w->owner) : false;
+}
+
 Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	Bool s_uccess = true;

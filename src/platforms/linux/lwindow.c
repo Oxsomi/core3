@@ -595,6 +595,11 @@ clean:
 	return s_uccess;
 }
 
+//Wakes the manager; the next step draws every window.
+Bool Window_requestRedraw(Window *w) {
+	return w ? WindowManager_wakeup(w->owner) : false;
+}
+
 static void LWindow_confirmExists(void *data, struct xdg_surface *surface, U32 serial) {
 	(void) data;
 	xdg_surface_ack_configure(surface, serial);
