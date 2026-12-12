@@ -61,10 +61,8 @@ static SPStageRef refOf(U16 fileId, U16 entryId) {
 //Store then expand, and check the result is byte for byte what the case expects.
 
 static Bool spStateRoundTrips(const SPGraphicsState *state, const SPGraphicsState *expected) {
-
 	const SPGraphicsStateStored stored = SPGraphicsState_store(*state);
 	const SPGraphicsState back = SPGraphicsStateStored_expand(stored);
-
 	return Buffer_eq(Buffer_createRefConst(&back, sizeof back), Buffer_createRefConst(expected, sizeof *expected));
 }
 
@@ -97,7 +95,7 @@ static Bool spBudgetAlloc(void *ctx, U64 length, Buffer *output, Error *e_rr) {
 
 	SPBudgetAlloc *budget = (SPBudgetAlloc*) ctx;
 
-	if (!budget->remaining) {
+	if(!budget->remaining) {
 		if (e_rr) *e_rr = Error_outOfMemory(0, "spBudgetAlloc() budget is spent");
 		return false;
 	}
@@ -233,9 +231,7 @@ extern "C" void Test_SPBlendStoresAttachment(Test *t) {
 		blend.renderTargetMask = masks[m];
 
 		for(U8 target = 0; target < 8; ++target) {
-
 			const Bool expected = ((masks[m] >> target) & 1) != 0;
-
 			Test_assert(t, "independent on, mask bit", SPBlendStateRuntime_storesAttachment(blend, target) == expected);
 		}
 	}
@@ -312,14 +308,12 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 	};
 
 	for(U8 i = 0; i < 8; ++i) {
-
 		maxState.renderTargetFormats[i] = 255;
 		maxState.blend.writeMask[i] = 255;
 		maxState.blend.attachments[i] = SPBlendAttachment{ 255, 254, 253, 252, 251, 250 };
 	}
 
 	for(U8 i = 0; i < 16; ++i) {
-
 		maxState.inputAssembler.vertexLayout.bufferStrides12_isInstance1[i] = 65535;
 		maxState.inputAssembler.vertexLayout.attributes[i] = SPVertexAttribute{ 2047, 15, 255 };
 	}
@@ -399,7 +393,6 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 	};
 
 	for(U8 i = 0; i < 16; ++i) {
-
 		mixed.inputAssembler.vertexLayout.bufferStrides12_isInstance1[i] = kMixedStrides[i];
 		mixed.inputAssembler.vertexLayout.attributes[i] =
 			SPVertexAttribute{ (U16) (i * 4), (U8) (i & 15), kMixedFormats[i] };

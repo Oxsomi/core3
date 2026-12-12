@@ -103,10 +103,10 @@ static CAAddState snapshotCAAdd(const CAFile *ca) {
 
 	U64 snapCount = ca->folders.length;
 
-	if (snapCount > kFolderSnapMax)
+	if(snapCount > kFolderSnapMax)
 		snapCount = kFolderSnapMax;
 
-	for (U64 i = 0; i < snapCount; ++i) {
+	for(U64 i = 0; i < snapCount; ++i) {
 
 		const CAFolderInfo *folder = &ca->folders.ptr[i];
 
@@ -117,6 +117,7 @@ static CAAddState snapshotCAAdd(const CAFile *ca) {
 			.fileCount  = folder->fileCount,
 			.fileOffset = folder->fileOffset
 		};
+
 		state.folderSnaps[i] = snap;
 	}
 
@@ -133,7 +134,7 @@ static Bool caAddStateSame(CAAddState a, CAAddState b) {
 	)
 		return false;
 
-	for (U64 i = 0; i < a.folderSnapCount; ++i) {
+	for(U64 i = 0; i < a.folderSnapCount; ++i) {
 
 		const CAFolderSnap *x = &a.folderSnaps[i];
 		const CAFolderSnap *y = &b.folderSnaps[i];
@@ -152,7 +153,7 @@ static CharString nameFromCStr(Test *t, const C8 *str) {
 
 	CharString s = CharString_createNull();
 
-	if (!CharString_createCopy(CharString_createRefCStrConst(str), t->alloc, &s, &t->err))
+	if(!CharString_createCopy(CharString_createRefCStrConst(str), t->alloc, &s, &t->err))
 		Test_assert(t, "CharString_createCopy nameFromCStr", false);
 
 	return s;
@@ -202,7 +203,7 @@ static Bool CAAddFailN_alloc(void *allocator, U64 length, Buffer *output, Error 
 
 	++state->calls;
 
-	if (state->calls == state->failAt)
+	if(state->calls == state->failAt)
 		retError(clean, Error_outOfMemory(0, "CAAddFailN_alloc() injected failure"));
 
 	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
@@ -212,9 +213,7 @@ clean:
 }
 
 static void CAAddFailN_free(void *allocator, Buffer buffer) {
-
 	CAAddFailNAllocator *state = (CAAddFailNAllocator*) allocator;
-
 	state->alloc->free(state->alloc->ptr, buffer);
 }
 
@@ -226,7 +225,7 @@ extern "C" void Test_CAFileParent(Test *t) {
 
 	CAFile ca = { };
 
-	if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+	if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 		Test_assert(t, "create ca for fileParent", false);
 		return;
 	}
@@ -270,7 +269,7 @@ extern "C" void Test_CAFileParent(Test *t) {
 	Error err = Error_none();
 	CAHandle moved = CAHandle_Invalid;
 
-	if (!CAFile_move(&ca, mainC, inc, t->alloc, &err)) {
+	if(!CAFile_move(&ca, mainC, inc, t->alloc, &err)) {
 		Test_assert(t, "move main to inc", false);
 		goto doneParent;
 	}
@@ -280,7 +279,7 @@ extern "C" void Test_CAFileParent(Test *t) {
 	Test_assert(t, "move to inc: resolved", moved != CAHandle_Invalid);
 	Test_assert(t, "fileParent: after move to inc", CAFile_fileParent(&ca, moved) == kParentMainMovedToInc);
 
-	if (!CAFile_move(&ca, moved, CAHandle_Root, t->alloc, &err)) {
+	if(!CAFile_move(&ca, moved, CAHandle_Root, t->alloc, &err)) {
 		Test_assert(t, "move main to root", false);
 		goto doneParent;
 	}
@@ -320,7 +319,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		CAFile ca = { };
 
 		{
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "create ca for null name", false);
 				goto doneNullName;
 			}
@@ -350,14 +349,14 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		CAFile ca = { };
 
 		{
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "create ca for add errors", false);
 				goto doneAddErrors;
 			}
 
 			C8 longName[98] = { };        //97 characters + NUL, one more than the 96 character limit
 
-			for (U64 i = 0; i < 97; ++i)
+			for(U64 i = 0; i < 97; ++i)
 				longName[i] = 'x';
 
 			//dotlessName is kip.txt where the i is U+0131 (UTF-8 C4 B1), which case folds to kip.txt
@@ -466,7 +465,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		CAFile ca = { };
 
 		{
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "create ca for path limit", false);
 				goto donePathLimit;
 			}
@@ -474,10 +473,10 @@ extern "C" void Test_CAAddErrors(Test *t) {
 			C8 name96[97] = { };        //96 characters + NUL, exactly the name limit
 			C8 name95[96] = { };        //95 characters + NUL, one less than the limit
 
-			for (U64 i = 0; i < 96; ++i)
+			for(U64 i = 0; i < 96; ++i)
 				name96[i] = 'a';
 
-			for (U64 i = 0; i < 95; ++i)
+			for(U64 i = 0; i < 95; ++i)
 				name95[i] = 'b';
 
 			CAHandle deep = addFolder(t, &ca, CAHandle_Root, name96, false);
@@ -501,7 +500,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		CAFile ca = { };
 
 		{
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "create ca for empty folder scene", false);
 				goto doneEmptyFolder;
 			}
@@ -534,11 +533,11 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		Bool fileLoopDone = false;
 		U64 fileLoopFailures = 0;
 
-		for (U64 failN = 1; failN <= 16 && !fileLoopDone; ++failN) {
+		for(U64 failN = 1; failN <= 16 && !fileLoopDone; ++failN) {
 
 			CAFile ca = { };
 
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "alloc loop: create ca", false);
 				break;
 			}
@@ -551,7 +550,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 
 			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s, 0, true, &alloc, &err);
 
-			if (h != CAHandle_Invalid) {
+			if(h != CAHandle_Invalid) {
 
 				CAHandle found = CAFile_resolve(&ca, CharString_createRefCStrConst("x.txt"));
 
@@ -593,11 +592,11 @@ extern "C" void Test_CAAddErrors(Test *t) {
 		Bool folderLoopDone = false;
 		U64 folderLoopFailures = 0;
 
-		for (U64 failN = 1; failN <= 16 && !folderLoopDone; ++failN) {
+		for(U64 failN = 1; failN <= 16 && !folderLoopDone; ++failN) {
 
 			CAFile ca = { };
 
-			if (!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
+			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
 				Test_assert(t, "alloc loop: create ca", false);
 				break;
 			}
@@ -610,7 +609,7 @@ extern "C" void Test_CAAddErrors(Test *t) {
 
 			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s, 0, false, &alloc, &err);
 
-			if (h != CAHandle_Invalid) {
+			if(h != CAHandle_Invalid) {
 
 				CAHandle found = CAFile_resolve(&ca, CharString_createRefCStrConst("xdir"));
 

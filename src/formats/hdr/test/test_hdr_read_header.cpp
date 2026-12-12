@@ -60,36 +60,45 @@ static const HDRHeaderCase hdrReadHeaderValidCases[] = {
 	//
 	{ .name = "radiance magic", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 45, .expectOk = true,
 		.flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1, .formatId = ETextureFormatId_RGBA32f,
-		.expectOff = 45 },
+		.expectOff = 45
+	},
 	{ .name = "rgbe magic", .bytes = "#?RGBE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 41, .expectOk = true,
 		.flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1, .formatId = ETextureFormatId_RGBA32f,
-		.expectOff = 41 },
+		.expectOff = 41
+	},
 	{ .name = "keep rgbe plane", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 45, .expectOk = true,
 		.flags = EHDRReadFlags_KeepRGBE, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
 		.formatId = ETextureFormatId_RGBA8u,
-		.expectOff = 45 },
+		.expectOff = 45
+	},
 	{ .name = "exact fit 65536", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 65536 +X 65536\n", .len = 53,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 65536, .h = 65536, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 53 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 53
+	},
 	{ .name = "one texel", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n", .len = 45, .expectOk = true,
 		.flags = EHDRReadFlags_None, .inputOff = 0, .w = 1, .h = 1, .exposure = 1, .formatId = ETextureFormatId_RGBA32f,
-		.expectOff = 45 },
+		.expectOff = 45
+	},
 	{ .name = "offset before pixels", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 3\n"
 		"\x80@ \x81\x80@ \x81\x80@ \x81\x80@ \x81\x80@ \x81\x80@ \x81", .len = 69, .expectOk = true,
 		.flags = EHDRReadFlags_None, .inputOff = 0, .w = 3, .h = 2, .exposure = 1, .formatId = ETextureFormatId_RGBA32f,
-		.expectOff = 45 },
+		.expectOff = 45
+	},
 	{ .name = "off as start offset", .bytes = "JUNKBYTES#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 54,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 9, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 54 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 54
+	},
 	{ .name = "line length 255",
 		.bytes = "#?RADIANCEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 290,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 290 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 290
+	},
 	{ .name = "crlf line ends", .bytes = "#?RADIANCE\r\nFORMAT=32-bit_rle_rgbe\r\n\r\n-Y 2 +X 3\r\n", .len = 49,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 3, .h = 2, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 49 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 49
+	},
 };
 
 static const HDRHeaderCase hdrReadHeaderExposureCases[] = {
@@ -98,25 +107,32 @@ static const HDRHeaderCase hdrReadHeaderExposureCases[] = {
 	//
 	{ .name = "exposure 2", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=2\n\n-Y 4 +X 4\n", .len = 56,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 2,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 56 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 56
+	},
 	{ .name = "exposure cumulative", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=2\nEXPOSURE=3\n\n-Y 4 +X 4\n",
 		.len = 67, .expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 6,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 67 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 67
+	},
 	{ .name = "exposure fraction", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=0.5\n\n-Y 4 +X 4\n", .len = 58,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 0.5,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 58 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 58
+	},
 	{ .name = "exposure zero ignored", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=0\n\n-Y 4 +X 4\n", .len = 56,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 56 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 56
+	},
 	{ .name = "exposure negative ignored", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=-1\n\n-Y 4 +X 4\n",
 		.len = 57, .expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 57 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 57
+	},
 	{ .name = "exposure garbage ignored", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=abc\n\n-Y 4 +X 4\n",
 		.len = 58, .expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 58 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 58
+	},
 	{ .name = "exposure empty ignored", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=\n\n-Y 4 +X 4\n", .len = 55,
 		.expectOk = true, .flags = EHDRReadFlags_None, .inputOff = 0, .w = 4, .h = 4, .exposure = 1,
-		.formatId = ETextureFormatId_RGBA32f, .expectOff = 55 },
+		.formatId = ETextureFormatId_RGBA32f, .expectOff = 55
+	},
 };
 
 static const HDRHeaderCase hdrReadHeaderRefusedCases[] = {
@@ -124,47 +140,66 @@ static const HDRHeaderCase hdrReadHeaderRefusedCases[] = {
 	//name, bytes, len, expected success, expected error kind
 	//
 	{ .name = "no magic", .bytes = "GARBAGE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 42, .expectOk = false,
-		.expectError = EGenericError_InvalidParameter },
+		.expectError = EGenericError_InvalidParameter
+	},
 	{ .name = "empty first line", .bytes = "\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 35, .expectOk = false,
-		.expectError = EGenericError_InvalidParameter },
+		.expectError = EGenericError_InvalidParameter
+	},
 	{ .name = "empty file", .bytes = "", .len = 0, .expectOk = false, .expectError = EGenericError_OutOfBounds },
 	{ .name = "no format", .bytes = "#?RADIANCE\n\n-Y 4 +X 4\n", .len = 22, .expectOk = false,
-		.expectError = EGenericError_InvalidParameter },
+		.expectError = EGenericError_InvalidParameter
+	},
 	{ .name = "format xyze", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 4 +X 4\n", .len = 45, .expectOk = false,
-		.expectError = EGenericError_UnsupportedOperation },
+		.expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "format truncated", .bytes = "#?RADIANCE\nFORMAT=\n\n-Y 4 +X 4\n", .len = 30, .expectOk = false,
-		.expectError = EGenericError_UnsupportedOperation },
+		.expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "no blank line", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n-Y 4 +X 4\n", .len = 44, .expectOk = false,
-		.expectError = EGenericError_OutOfBounds },
+		.expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "truncated after blank", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n", .len = 35, .expectOk = false,
-		.expectError = EGenericError_OutOfBounds },
+		.expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "no width", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4\n", .len = 40, .expectOk = false,
-		.expectError = EGenericError_UnsupportedOperation },
+		.expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "no height", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y\n", .len = 38, .expectOk = false,
-		.expectError = EGenericError_UnsupportedOperation },
+		.expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "empty resolution", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n\n", .len = 36, .expectOk = false,
-		.expectError = EGenericError_UnsupportedOperation },
+		.expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "zero height", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 0 +X 4\n", .len = 45, .expectOk = false,
-		.expectError = EGenericError_InvalidParameter },
+		.expectError = EGenericError_InvalidParameter
+	},
 	{ .name = "zero width", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 0\n", .len = 45, .expectOk = false,
-		.expectError = EGenericError_InvalidParameter },
+		.expectError = EGenericError_InvalidParameter
+	},
 	{ .name = "height over limit", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 65537 +X 4\n", .len = 49,
-		.expectOk = false, .expectError = EGenericError_OutOfBounds },
+		.expectOk = false, .expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "width over limit", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 65537\n", .len = 49,
-		.expectOk = false, .expectError = EGenericError_OutOfBounds },
+		.expectOk = false, .expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "height u64 max digits", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 18446744073709551615 +X 4\n",
-		.len = 64, .expectOk = false, .expectError = EGenericError_OutOfBounds },
+		.len = 64, .expectOk = false, .expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "header line too long",
 		.bytes = "#?RADIANCEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", .len = 291,
-		.expectOk = false, .expectError = EGenericError_OutOfBounds },
+		.expectOk = false, .expectError = EGenericError_OutOfBounds
+	},
 	{ .name = "orientation +y +x", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n+Y 3 +X 4\n", .len = 45,
-		.expectOk = false, .expectError = EGenericError_UnsupportedOperation },
+		.expectOk = false, .expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "orientation -y -x", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 3 -X 4\n", .len = 45,
-		.expectOk = false, .expectError = EGenericError_UnsupportedOperation },
+		.expectOk = false, .expectError = EGenericError_UnsupportedOperation
+	},
 	{ .name = "orientation +x +y", .bytes = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n+X 4 +Y 3\n", .len = 45,
-		.expectOk = false, .expectError = EGenericError_UnsupportedOperation },
+		.expectOk = false, .expectError = EGenericError_UnsupportedOperation
+	},
 };
 
 //A refusal has to leave *off and *info exactly as it found them, so every run starts from a
@@ -197,16 +232,14 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 	Error err = Error_none();
 	Bool setup = false;
 
-	if (c->len)
+	if(c->len)
 		setup = MemoryStream_createFromBufferRegion(
 			Buffer_createRefConst(c->bytes, c->len), 0, c->len, EMemoryStreamFlags_None,
 			&type, (MemoryStreamRef **) &src, &t->err
 		);
-	else
-		setup = MemoryStream_create(0, EMemoryStreamFlags_None, &type, &src, &t->err);
+	else setup = MemoryStream_create(0, EMemoryStreamFlags_None, &type, &src, &t->err);
 
-	if (!Test_assert(t, c->name, setup)) {
-
+	if(!Test_assert(t, c->name, setup)) {
 		RefPtr_dec(&src);
 		return;
 	}
@@ -215,7 +248,7 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 
 	Test_assert(t, c->name, ok == c->expectOk);
 
-	if (ok) {
+	if(ok) {
 
 		Test_assert(t, c->name, err.genericError == EGenericError_None);
 		Test_assert(t, c->name, info.w == c->w);
@@ -226,7 +259,6 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 	}
 
 	else {
-
 		Test_assert(t, c->name, err.genericError == c->expectError);
 		Test_assert(t, c->name, off == c->inputOff);
 		Test_assert(t, c->name, headerInfoUntouched(&info));
@@ -239,8 +271,7 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 
 	Test_assert(t, c->name, okNull == c->expectOk);
 
-	if (!okNull) {
-
+	if(!okNull) {
 		Test_assert(t, c->name, off == c->inputOff);
 		Test_assert(t, c->name, headerInfoUntouched(&info));
 	}
@@ -249,26 +280,20 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 }
 
 extern "C" void Test_HDRReadHeaderValid(Test *t) {
-
 	Test_setModule(t, "HDR_readHeader: headers from the Radiance spec");
-
-	for (U64 i = 0; i < sizeof(hdrReadHeaderValidCases) / sizeof(hdrReadHeaderValidCases[0]); ++i)
+	for(U64 i = 0; i < sizeof(hdrReadHeaderValidCases) / sizeof(hdrReadHeaderValidCases[0]); ++i)
 		runHeaderCase(t, &hdrReadHeaderValidCases[i]);
 }
 
 extern "C" void Test_HDRReadHeaderExposure(Test *t) {
-
 	Test_setModule(t, "HDR_readHeader: EXPOSURE lines multiply");
-
-	for (U64 i = 0; i < sizeof(hdrReadHeaderExposureCases) / sizeof(hdrReadHeaderExposureCases[0]); ++i)
+	for(U64 i = 0; i < sizeof(hdrReadHeaderExposureCases) / sizeof(hdrReadHeaderExposureCases[0]); ++i)
 		runHeaderCase(t, &hdrReadHeaderExposureCases[i]);
 }
 
 extern "C" void Test_HDRReadHeaderRefused(Test *t) {
-
 	Test_setModule(t, "HDR_readHeader: refusals carry the documented kind");
-
-	for (U64 i = 0; i < sizeof(hdrReadHeaderRefusedCases) / sizeof(hdrReadHeaderRefusedCases[0]); ++i)
+	for(U64 i = 0; i < sizeof(hdrReadHeaderRefusedCases) / sizeof(hdrReadHeaderRefusedCases[0]); ++i)
 		runHeaderCase(t, &hdrReadHeaderRefusedCases[i]);
 }
 
@@ -345,7 +370,6 @@ static Bool refusedAlloc(void *allocator, U64 length, Buffer *output, Error *e_r
 	(void) allocator;
 	(void) length;
 	(void) output;
-
 	retError(clean, Error_outOfMemory(0, "refusedAlloc() refuses every allocation"));
 
 clean:

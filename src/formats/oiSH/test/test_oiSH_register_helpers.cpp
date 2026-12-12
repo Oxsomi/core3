@@ -60,7 +60,6 @@ static Bool registerHelpersFailingAlloc(void *allocator, U64 length, Buffer *out
 	(void) allocator;
 	(void) length;
 	(void) output;
-
 	retError(clean, Error_outOfMemory(0, "registerHelpersFailingAlloc() simulates OOM"));
 
 clean:
@@ -99,7 +98,6 @@ static SBFile makeRegisterHelpersTimeSBFile(Test *t) {
 	SBFile sb = { };
 
 	if(!SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &sb, &t->err)) {
-
 		Test_assert(t, "makeRegisterHelpersTimeSBFile: create", false);
 		return SBFile{ };
 	}
@@ -107,7 +105,6 @@ static SBFile makeRegisterHelpersTimeSBFile(Test *t) {
 	CharString name = CharString_createRefCStrConst("time");
 
 	if(!SBFile_addVariableAsType(&sb, &name, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, &t->err)) {
-
 		Test_assert(t, "makeRegisterHelpersTimeSBFile: addVar", false);
 		SBFile_free(&sb, t->alloc);
 		return SBFile{ };
@@ -282,6 +279,7 @@ extern "C" void Test_SHRegisterRuntime_equals(Test *t) {
 		.primitive = EGfxTexturePrimitive_Float,
 		.formatId = ETextureFormatId_RGBA8
 	};
+
 	diffTexture.hash = base.hash;
 	Test_assert(t, "different texture format", !SHRegisterRuntime_equals(&base, &diffTexture));
 
@@ -428,6 +426,7 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	//Name length above U32_MAX is refused before the buffer is read.
 	//The exact fit (length == U32_MAX) is not constructible without a 4 GiB buffer, so it is not tested.
 	static C8 shortName[4] = { 'a', 'b', 'c', 0 };
+
 	CharString lyingName = {
 		.ptr = shortName,
 		.lenAndNullTerminated = (U64) U32_MAX + 1,

@@ -49,6 +49,7 @@ static const U8 kEntry0Bytes[4] = { 0x11, 0x22, 0x33, 0x44 };
 static const U8 kEntry1Bytes[4] = { 0xDE, 0xAD, 0xBE, 0xEF };
 static const U8 kEntry2Bytes[1] = { 0x01 };
 static const U8 kSrc10Bytes[10] = { 0xA5, 0xB6, 0xC7, 0xD8, 0xE9, 0xF0, 0x01, 0x23, 0x45, 0x67 };
+
 static const U8 kGapExpectedBytes[104] = {
 	0x11, 0x22, 0x33, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -58,6 +59,7 @@ static const U8 kGapExpectedBytes[104] = {
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0xDE, 0xAD, 0xBE, 0xEF
 };
+
 static const U8 kTruncTailBytes[4] = { 0x01, 0x23, 0x45, 0x67 };
 static const U8 kHelloBytes[11] = { 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x77, 0x6F, 0x72, 0x6C, 0x64 };
 
@@ -74,7 +76,6 @@ static Bool failingAlloc(void *allocator, U64 length, Buffer *output, Error *e_r
 	(void) allocator;
 	(void) length;
 	(void) output;
-
 	retError(clean, Error_outOfMemory(0, "failingAlloc() simulated OOM"));
 
 clean:
@@ -103,13 +104,13 @@ static Bool buildByteStream(
 
 	Buffer buf = Buffer_createNull();
 
-	if (!Buffer_createEmptyBytes(len, t->alloc, &buf, &err))
+	if(!Buffer_createEmptyBytes(len, t->alloc, &buf, &err))
 		return false;
 
-	if (len)
+	if(len)
 		Buffer_memcpy(buf, Buffer_createRefConst(bytes, len));
 
-	if (!MemoryStream_createFromBuffer(&buf, EMemoryStreamFlags_None, type, stream, &err)) {
+	if(!MemoryStream_createFromBuffer(&buf, EMemoryStreamFlags_None, type, stream, &err)) {
 		Buffer_free(&buf, t->alloc);
 		return false;
 	}
@@ -123,11 +124,10 @@ static Bool buildNullStreamList(Test *t, ListDLEntryStream *list, U64 count) {
 	Error err = Error_none();
 	*list = ListDLEntryStream{ };
 
-	for (U64 i = 0; i < count; ++i) {
-
+	for(U64 i = 0; i < count; ++i) {
 		DLEntryStream entry = { };
 
-		if (!ListDLEntryStream_pushBack(list, entry, t->alloc, &err))
+		if(!ListDLEntryStream_pushBack(list, entry, t->alloc, &err))
 			return false;
 	}
 
@@ -142,10 +142,10 @@ static Bool buildWriteCursor(Test *t, const RefPtrType *type, MemoryStreamRef **
 	*stream = NULL;
 	*cursor = StreamCursor{ };
 
-	if (!MemoryStream_create(0, EMemoryStreamFlags_WriteResize, type, stream, &err))
+	if(!MemoryStream_create(0, EMemoryStreamFlags_WriteResize, type, stream, &err))
 		return false;
 
-	if (!StreamCursor_create(*stream, 0, true, t->alloc, cursor, &err)) {
+	if(!StreamCursor_create(*stream, 0, true, t->alloc, cursor, &err)) {
 		RefPtr_dec(stream);
 		*stream = NULL;
 		return false;
@@ -164,10 +164,10 @@ static Bool readStreamBytes(Test *t, StreamRef *stream, U64 size, Buffer *output
 
 	*output = Buffer_createNull();
 
-	if (!StreamCursor_create(stream, 0, false, t->alloc, &rc, &err))
+	if(!StreamCursor_create(stream, 0, false, t->alloc, &rc, &err))
 		return false;
 
-	if (!Buffer_createUninitializedBytes(size, t->alloc, output, &err)) {
+	if(!Buffer_createUninitializedBytes(size, t->alloc, output, &err)) {
 		StreamCursor_close(&rc, t->alloc);
 		return false;
 	}
@@ -190,43 +190,43 @@ static Bool buildThreeEntryFile(Test *t, const RefPtrType *type, DLFile *f, Memo
 	*f = DLFile{ };
 	streams[0] = streams[1] = streams[2] = NULL;
 
-	if (!buildByteStream(t, kEntry0Bytes, 4, type, &streams[0]))
+	if(!buildByteStream(t, kEntry0Bytes, 4, type, &streams[0]))
 		goto fail;
 
-	if (!buildByteStream(t, kEntry1Bytes, 4, type, &streams[1]))
+	if(!buildByteStream(t, kEntry1Bytes, 4, type, &streams[1]))
 		goto fail;
 
-	if (!buildByteStream(t, kEntry2Bytes, 1, type, &streams[2]))
+	if(!buildByteStream(t, kEntry2Bytes, 1, type, &streams[2]))
 		goto fail;
 
 	entry.stream = streams[0];
 	entry.len = 4;
 
-	if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
+	if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
 		goto fail;
 
 	entry.stream = streams[1];
 
-	if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
+	if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
 		goto fail;
 
 	entry.stream = streams[2];
 	entry.len = 1;
 
-	if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
+	if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
 		goto fail;
 
 	//Fourth entry aliases entry 0, then shrink to three; a shrink never clears the dropped slots.
 	entry.stream = streams[0];
 	entry.len = 4;
 
-	if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
+	if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err))
 		goto fail;
 
-	if (!ListDLEntryStream_resize(&list, 3, t->alloc, &err))
+	if(!ListDLEntryStream_resize(&list, 3, t->alloc, &err))
 		goto fail;
 
-	if (!DLFile_createStreamList(&kSettingsData, &list, t->alloc, f, &err))
+	if(!DLFile_createStreamList(&kSettingsData, &list, t->alloc, f, &err))
 		goto fail;
 
 	return true;
@@ -252,10 +252,10 @@ static Bool loadStreamToBytes(Test *t, const DLFile *f, U64 i, Buffer *output) {
 
 	*output = Buffer_createNull();
 
-	if (!MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &ws, &err))
+	if(!MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &ws, &err))
 		return false;
 
-	if (!StreamCursor_create(ws, 0, true, t->alloc, &wc, &err)) {
+	if(!StreamCursor_create(ws, 0, true, t->alloc, &wc, &err)) {
 		RefPtr_dec(&ws);
 		return false;
 	}
@@ -264,7 +264,7 @@ static Bool loadStreamToBytes(Test *t, const DLFile *f, U64 i, Buffer *output) {
 
 	StreamCursor_close(&wc, t->alloc);
 
-	if (ok)
+	if(ok)
 		ok = readStreamBytes(t, ws, RefPtr_data(ws, MemoryStream)->parent.size, output);
 
 	RefPtr_dec(&ws);
@@ -280,7 +280,7 @@ void Test_DLCacheStreamInitCache(Test *t) {
 	{                                        //size 0 reserves the documented default of 1MiB
 		DLFile f = { };
 
-		if (!DLFile_initCache(&f, 0, t->alloc, &err)) {
+		if(!DLFile_initCache(&f, 0, t->alloc, &err)) {
 			Test_assert(t, "initCache(0) ok", false);
 			goto cleanDefault;
 		}
@@ -295,7 +295,7 @@ void Test_DLCacheStreamInitCache(Test *t) {
 	{                                        //a normal size allocates exactly that many bytes
 		DLFile f = { };
 
-		if (!DLFile_initCache(&f, 4096, t->alloc, &err)) {
+		if(!DLFile_initCache(&f, 4096, t->alloc, &err)) {
 			Test_assert(t, "initCache(4096) ok", false);
 			goto cleanExact;
 		}
@@ -309,7 +309,7 @@ void Test_DLCacheStreamInitCache(Test *t) {
 	{                                        //edge size 1
 		DLFile f = { };
 
-		if (!DLFile_initCache(&f, 1, t->alloc, &err)) {
+		if(!DLFile_initCache(&f, 1, t->alloc, &err)) {
 			Test_assert(t, "initCache(1) ok", false);
 			goto cleanOne;
 		}
@@ -336,7 +336,7 @@ void Test_DLCacheStreamInitCache(Test *t) {
 		DLFile f = { };
 		const U8 *firstCache = NULL;
 
-		if (!DLFile_initCache(&f, 64, t->alloc, &err)) {
+		if(!DLFile_initCache(&f, 64, t->alloc, &err)) {
 			Test_assert(t, "initCache(64) ok", false);
 			goto cleanTwice;
 		}
@@ -386,7 +386,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		MemoryStreamRef *ms = NULL;
 		DLEntryStream entry = { };
 
-		if (!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
+		if(!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
 			Test_assert(t, "build byte stream", false);
 			goto cleanOne;
 		}
@@ -394,13 +394,13 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		entry.stream = ms;
 		entry.len = 4;
 
-		if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
+		if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
 			Test_assert(t, "pushBack entry", false);
 			RefPtr_dec(&ms);
 			goto cleanOne;
 		}
 
-		if (!DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err)) {
+		if(!DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err)) {
 			Test_assert(t, "createStreamList ok", false);
 			RefPtr_dec(&ms);
 			goto cleanOne;
@@ -434,27 +434,27 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		Bool built = true;
 		Bool created = false;
 
-		for (U64 i = 0; i < 3 && built; ++i) {
+		for(U64 i = 0; i < 3 && built; ++i) {
 
 			built = buildByteStream(t, srcs[i], lens[i], &memType, &ms[i]);
 
-			if (built) {
+			if(built) {
 				entry.stream = ms[i];
 				entry.len = lens[i];
 				built = ListDLEntryStream_pushBack(&list, entry, t->alloc, &err);
 			}
 		}
 
-		if (built)
+		if(built)
 			created = DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err);
 
 		Test_assert(t, "createStreamList three ok", created);
 
-		if (created) {
+		if(created) {
 			Test_assert(t, "entry count 3", DLFile_entryCount(&f) == 3);
 			Test_assert(t, "input list cleared", list.ptr == NULL && list.length == 0);
 
-			for (U64 i = 0; i < 3; ++i) {
+			for(U64 i = 0; i < 3; ++i) {
 				Test_assert(t, "order preserved", f.entryStreams.ptr[i].stream == ms[i]);
 				Test_assert(t, "len preserved", f.entryStreams.ptr[i].len == lens[i]);
 			}
@@ -463,8 +463,8 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		//On success the file owns the three refs and DLFile_free decs them; on failure the list
 		// still holds them, so dec each before freeing the list.
 
-		if (!created)
-			for (U64 i = 0; i < 3; ++i)
+		if(!created)
+			for(U64 i = 0; i < 3; ++i)
 				RefPtr_dec(&ms[i]);
 
 		DLFile_free(&f, t->alloc);
@@ -475,12 +475,12 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		DLFile f = { };
 		ListDLEntryStream list = { };
 
-		if (!buildNullStreamList(t, &list, 1)) {
+		if(!buildNullStreamList(t, &list, 1)) {
 			Test_assert(t, "build null stream list", false);
 			goto cleanNull;
 		}
 
-		if (!DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err)) {
+		if(!DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err)) {
 			Test_assert(t, "createStreamList null stream ok", false);
 			goto cleanNull;
 		}
@@ -513,7 +513,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 	{                                        //a NULL dlFile fails NullPointer and leaves the list intact
 		ListDLEntryStream list = { };
 
-		if (!buildNullStreamList(t, &list, 1)) {
+		if(!buildNullStreamList(t, &list, 1)) {
 			Test_assert(t, "build null stream list", false);
 			goto cleanNullFile;
 		}
@@ -531,16 +531,18 @@ void Test_DLCacheStreamCreateList(Test *t) {
 	}
 
 	{                                        //an invalid dataType fails invalidParameter before the list is moved
+
 		const DLSettings bad = {
 			.compressionType = EXXCompressionType_None,
 			.encryptionType  = EXXEncryptionType_None,
 			.dataType        = EDLDataType_Count,
 			.flags           = EDLSettingsFlags_None
 		};
+
 		DLFile f = { };
 		ListDLEntryStream list = { };
 
-		if (!buildNullStreamList(t, &list, 1)) {
+		if(!buildNullStreamList(t, &list, 1)) {
 			Test_assert(t, "build null stream list", false);
 			goto cleanBadType;
 		}
@@ -563,7 +565,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		MemoryStreamRef *ms = NULL;
 		DLEntryStream entry = { };
 
-		if (!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
+		if(!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
 			Test_assert(t, "build byte stream", false);
 			goto cleanString;
 		}
@@ -571,13 +573,13 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		entry.stream = ms;
 		entry.len = 4;
 
-		if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
+		if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
 			Test_assert(t, "pushBack entry", false);
 			RefPtr_dec(&ms);
 			goto cleanString;
 		}
 
-		if (!DLFile_createStreamList(&kSettingsStr, &list, t->alloc, &f, &err)) {
+		if(!DLFile_createStreamList(&kSettingsStr, &list, t->alloc, &f, &err)) {
 			Test_assert(t, "createStreamList String ok", false);
 			RefPtr_dec(&ms);
 			goto cleanString;
@@ -602,7 +604,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		MemoryStreamRef *ms = NULL;
 		DLEntryStream entry = { };
 
-		if (!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
+		if(!buildByteStream(t, kEntry0Bytes, 4, &memType, &ms)) {
 			Test_assert(t, "build byte stream", false);
 			goto cleanOom;
 		}
@@ -610,7 +612,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		entry.stream = ms;
 		entry.len = 4;
 
-		if (!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
+		if(!ListDLEntryStream_pushBack(&list, entry, t->alloc, &err)) {
 			Test_assert(t, "pushBack entry", false);
 			goto cleanOom;
 		}
@@ -645,12 +647,12 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		MemoryStreamRef *ws = NULL;
 		StreamCursor wc = { };
 
-		if (!DLFile_create(&kSettingsData, 0, t->alloc, &f, &err)) {
+		if(!DLFile_create(&kSettingsData, 0, t->alloc, &f, &err)) {
 			Test_assert(t, "DLFile_create ok", false);
 			goto cleanNullParams;
 		}
 
-		if (!buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(!buildWriteCursor(t, &memType, &ws, &wc)) {
 			Test_assert(t, "build write cursor", false);
 			goto cleanNullParams;
 		}
@@ -684,12 +686,12 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		MemoryStreamRef *ws = NULL;
 		StreamCursor wc = { };
 
-		if (!buildThreeEntryFile(t, &memType, &f, streams)) {
+		if(!buildThreeEntryFile(t, &memType, &f, streams)) {
 			Test_assert(t, "build three entry file", false);
 			goto cleanOOB;
 		}
 
-		if (!buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(!buildWriteCursor(t, &memType, &ws, &wc)) {
 			Test_assert(t, "build write cursor", false);
 			goto cleanOOB;
 		}
@@ -726,7 +728,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		MemoryStreamRef *streams[3] = { NULL, NULL, NULL };
 		Buffer out = Buffer_createNull();
 
-		if (!buildThreeEntryFile(t, &memType, &f, streams)) {
+		if(!buildThreeEntryFile(t, &memType, &f, streams)) {
 			Test_assert(t, "build three entry file", false);
 			goto cleanBytes;
 		}
@@ -760,12 +762,12 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		StreamCursor wc = { };
 		Buffer out = Buffer_createNull();
 
-		if (!buildThreeEntryFile(t, &memType, &f, streams)) {
+		if(!buildThreeEntryFile(t, &memType, &f, streams)) {
 			Test_assert(t, "build three entry file", false);
 			goto cleanGap;
 		}
 
-		if (!buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(!buildWriteCursor(t, &memType, &ws, &wc)) {
 			Test_assert(t, "build write cursor", false);
 			goto cleanGap;
 		}
@@ -803,18 +805,18 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 
 		built = buildByteStream(t, kSrc10Bytes, 10, &memType, &ms);
 
-		if (built) {
+		if(built) {
 			entry.stream = ms;
 			entry.len = 10;
 			built = ListDLEntryStream_pushBack(&list, entry, t->alloc, &err);
 		}
 
-		if (built)
+		if(built)
 			created = DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err);
 
 		Test_assert(t, "createStreamList trunc setup ok", created);
 
-		if (created && buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(created && buildWriteCursor(t, &memType, &ws, &wc)) {
 
 			DLEntryStream *entry0 = ListDLEntryStream_ptr(f.entryStreams, 0);
 
@@ -859,7 +861,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 
 		Buffer_free(&out, t->alloc);
 
-		if (!created)
+		if(!created)
 			RefPtr_dec(&ms);
 
 		DLFile_free(&f, t->alloc);
@@ -878,18 +880,18 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 
 		built = buildByteStream(t, kEntry0Bytes, 4, &memType, &ms);
 
-		if (built) {
+		if(built) {
 			entry.stream = ms;
 			entry.len = 0;
 			built = ListDLEntryStream_pushBack(&list, entry, t->alloc, &err);
 		}
 
-		if (built)
+		if(built)
 			created = DLFile_createStreamList(&kSettingsData, &list, t->alloc, &f, &err);
 
 		Test_assert(t, "createStreamList zero length setup ok", created);
 
-		if (created && buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(created && buildWriteCursor(t, &memType, &ws, &wc)) {
 
 			Test_assert(t, "zero length entry loads",
 				DLFile_loadStream(&f, 0, Buffer_createNull(), &wc, 0, t->alloc, &err)
@@ -902,7 +904,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 			RefPtr_dec(&ws);
 		}
 
-		if (!created)
+		if(!created)
 			RefPtr_dec(&ms);
 
 		DLFile_free(&f, t->alloc);
@@ -917,13 +919,13 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		Buffer out = Buffer_createNull();
 		Bool created = false;
 
-		if (DLFile_create(&kSettingsData, 0, t->alloc, &f, &err))
+		if(DLFile_create(&kSettingsData, 0, t->alloc, &f, &err))
 			created = Buffer_createCopy(Buffer_createRefConst(kHelloBytes, 11), t->alloc, &buf, &err) &&
 				DLFile_addEntry(&f, &buf, t->alloc, &err);
 
 		Test_assert(t, "loaded entry setup ok", created);
 
-		if (created && buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(created && buildWriteCursor(t, &memType, &ws, &wc)) {
 
 			Test_assert(t, "loaded entry loads", DLFile_loadStream(&f, 0, Buffer_createNull(), &wc, 0, t->alloc, &err));
 
@@ -943,7 +945,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		//addEntry takes ownership of buf on success (it nulls the caller's Buffer), so only free
 		// it here if the entry was never added.
 
-		if (!created)
+		if(!created)
 			Buffer_free(&buf, t->alloc);
 
 		DLFile_free(&f, t->alloc);
@@ -953,7 +955,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		DLFile f = { };
 		MemoryStreamRef *streams[3] = { NULL, NULL, NULL };
 
-		if (!buildThreeEntryFile(t, &memType, &f, streams)) {
+		if(!buildThreeEntryFile(t, &memType, &f, streams)) {
 			Test_assert(t, "build three entry file", false);
 			goto cleanCache;
 		}
@@ -964,7 +966,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 			StreamCursor wc = { };
 			Buffer out = Buffer_createNull();
 
-			if (Buffer_createEmptyBytes(64 * KIBI, t->alloc, &cache, &err) && buildWriteCursor(t, &memType, &ws, &wc)) {
+			if(Buffer_createEmptyBytes(64 * KIBI, t->alloc, &cache, &err) && buildWriteCursor(t, &memType, &ws, &wc)) {
 
 				Test_assert(t, "64 KiB cache load ok", DLFile_loadStream(&f, 0, cache, &wc, 0, t->alloc, &err));
 
@@ -978,7 +980,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 
 			Buffer_free(&out, t->alloc);
 
-			if (ws)
+			if(ws)
 				RefPtr_dec(&ws);
 
 			//the caller owns the cache buffer, so free it here.
@@ -991,14 +993,12 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 			MemoryStreamRef *ws = NULL;
 			StreamCursor wc = { };
 
-			if (Buffer_createEmptyBytes(32 * KIBI, t->alloc, &cache, &err) && buildWriteCursor(t, &memType, &ws, &wc)) {
-
+			if(Buffer_createEmptyBytes(32 * KIBI, t->alloc, &cache, &err) && buildWriteCursor(t, &memType, &ws, &wc)) {
 				Test_assert(t, "32 KiB cache load ok", DLFile_loadStream(&f, 0, cache, &wc, 0, t->alloc, &err));
-
 				StreamCursor_close(&wc, t->alloc);
 			}
 
-			if (ws)
+			if(ws)
 				RefPtr_dec(&ws);
 
 			Buffer_free(&cache, t->alloc);
@@ -1022,7 +1022,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 				StreamCursor_close(&wc, t->alloc);
 			}
 
-			if (ws)
+			if(ws)
 				RefPtr_dec(&ws);
 
 			//createWithCache rejected the cache before stealing it, so it is still ours to free
@@ -1041,12 +1041,12 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		MemoryStreamRef *ws = NULL;
 		StreamCursor wc = { };
 
-		if (!buildThreeEntryFile(t, &memType, &f, streams)) {
+		if(!buildThreeEntryFile(t, &memType, &f, streams)) {
 			Test_assert(t, "build three entry file", false);
 			goto cleanOomLoad;
 		}
 
-		if (!buildWriteCursor(t, &memType, &ws, &wc)) {
+		if(!buildWriteCursor(t, &memType, &ws, &wc)) {
 			Test_assert(t, "build write cursor", false);
 			goto cleanOomLoad;
 		}
@@ -1066,7 +1066,6 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 }
 
 extern "C" void Test_DLCacheStream(Test *t) {
-
 	Test_DLCacheStreamInitCache(t);
 	Test_DLCacheStreamCreateList(t);
 	Test_DLCacheStreamLoadStream(t);

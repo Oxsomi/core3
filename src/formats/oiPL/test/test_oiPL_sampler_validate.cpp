@@ -220,7 +220,6 @@ static Bool pushPLFile(Test *t, ListPLFile *files, const C8 *name) {
 	U32 id = U32_MAX;
 
 	if(!PLFile_addString(&pl, &str, t->alloc, &id, &t->err)) {
-
 		PLFile_free(&pl, t->alloc);
 		return false;
 	}

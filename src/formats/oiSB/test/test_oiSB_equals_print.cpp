@@ -46,17 +46,16 @@ typedef struct SbLiveCount {
 //bufferSize is generous so the array always fits; equals only compares it across files that share it.
 static Bool sbBuildVar(Test *t, SBFile *sb, const C8 *name, ESBType type, const U32 *dims, U64 dimCount) {
 
-	if (!SBFile_create(ESBSettingsFlags_None, 512, t->alloc, sb, &t->err))
+	if(!SBFile_create(ESBSettingsFlags_None, 512, t->alloc, sb, &t->err))
 		return false;
 
 	CharString str = CharString_createRefCStrConst(name);
 	ListU32 arrays = {};
 	ListU32 *arraysPtr = NULL;
 
-	if (dims && dimCount > 0) {
-		if (!ListU32_createRefConst(dims, dimCount, &arrays, &t->err))
+	if(dims && dimCount > 0) {
+		if(!ListU32_createRefConst(dims, dimCount, &arrays, &t->err))
 			return false;
-
 		arraysPtr = &arrays;
 	}
 
@@ -219,14 +218,13 @@ static Bool sbCountAlloc(void *ctx, U64 length, Buffer *output, Error *e_rr) {
 
 	Bool ok = BasicAllocator_instance.alloc(BasicAllocator_instance.ptr, length, output, e_rr);
 
-	if (ok)
+	if(ok)
 		((SbLiveCount *) ctx)->live++;
 
 	return ok;
 }
 
 static void sbCountFree(void *ctx, Buffer buf) {
-
 	BasicAllocator_instance.free(BasicAllocator_instance.ptr, buf);
 	((SbLiveCount *) ctx)->live--;
 }
@@ -260,10 +258,10 @@ extern "C" void Test_ListSBFileFreeUnderlying(Test *t) {
 
 	Bool built = files.length == 3;
 
-	for (U64 i = 0; built && i < 3; ++i) {
+	for(U64 i = 0; built && i < 3; ++i) {
 		built = SBFile_create(ESBSettingsFlags_None, 16, &alloc, &files.ptrNonConst[i], &t->err);
 
-		if (built) {
+		if(built) {
 			CharString name = CharString_createRefCStrConst("v");
 			built = SBFile_addVariableAsType(
 				&files.ptrNonConst[i], &name, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, &alloc, &t->err

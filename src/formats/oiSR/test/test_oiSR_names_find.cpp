@@ -238,6 +238,7 @@ static SRNode srFindNode(ESRNodeType type, U32 nameId) {
 		.fwdBckDeclareNode = U32_MAX, .childCount = 0, .annotationStart = U32_MAX, .annotationCount = 0,
 		.type = (U8) type, .interpolation = ESRInterpolation_Undefined, .flags = ESRNodeFlag_None
 	};
+
 	return node;
 }
 
@@ -249,9 +250,11 @@ static Bool srBuildFindFile(Test *t, SRFile *sr) {
 		return false;
 
 	enum { srFindStrings = 10 };
+
 	static const C8 *stringRows[srFindStrings] = {
 		"MyNS", "Light", "pos", "main", "Shared", "Foo", "FooBar", "light", "Box", "Tail"
 	};
+
 	U32 ids[srFindStrings];
 
 	for(U32 i = 0; i < srFindStrings; ++i) {
@@ -318,7 +321,6 @@ extern "C" void Test_SRFileFindNodeByName(Test *t) {
 			Test_assert(t, "empty file creates", created);
 
 			if(created) {
-
 				found = SRFile_findNodeByName(&empty, CharString_createRefCStrConst("MyNS"), ESRNodeType_Namespace);
 				Test_assert(t, "0 nodes", found == U32_MAX);
 			}
