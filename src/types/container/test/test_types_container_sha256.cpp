@@ -77,11 +77,14 @@ extern "C" void Test_sha256Impl(Test *t) {
 
 	static const C8 *const nistRows[EHashImpl_Count][7] = {
 		{ "SHA256: HW empty", "SHA256: HW abc", "SHA256: HW 55 bytes", "SHA256: HW 56 bytes",
-			"SHA256: HW 63 bytes", "SHA256: HW 64 bytes", "SHA256: HW 65 bytes" },
+			"SHA256: HW 63 bytes", "SHA256: HW 64 bytes", "SHA256: HW 65 bytes"
+		},
 		{ "SHA256: SWSimd empty", "SHA256: SWSimd abc", "SHA256: SWSimd 55 bytes", "SHA256: SWSimd 56 bytes",
-			"SHA256: SWSimd 63 bytes", "SHA256: SWSimd 64 bytes", "SHA256: SWSimd 65 bytes" },
+			"SHA256: SWSimd 63 bytes", "SHA256: SWSimd 64 bytes", "SHA256: SWSimd 65 bytes"
+		},
 		{ "SHA256: SWFallback empty", "SHA256: SWFallback abc", "SHA256: SWFallback 55 bytes", "SHA256: SWFallback 56 bytes",
-			"SHA256: SWFallback 63 bytes", "SHA256: SWFallback 64 bytes", "SHA256: SWFallback 65 bytes" }
+			"SHA256: SWFallback 63 bytes", "SHA256: SWFallback 64 bytes", "SHA256: SWFallback 65 bytes"
+		}
 	};
 
 	static const U8 nist55[] = {
