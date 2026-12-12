@@ -45,6 +45,7 @@ static const U64 req_value[] = {
 	0ULL, 1ULL, 255ULL, 256ULL, 65535ULL, 65536ULL, 4294967295ULL, 4294967296ULL,
 	9223372036854775808ULL, 18446744073709551614ULL, 18446744073709551615ULL
 };
+
 static const EXXDataSizeType req_type[] = {
 	EXXDataSizeType_U8, EXXDataSizeType_U8, EXXDataSizeType_U8, EXXDataSizeType_U16, EXXDataSizeType_U16,
 	EXXDataSizeType_U32, EXXDataSizeType_U32, EXXDataSizeType_U64, EXXDataSizeType_U64, EXXDataSizeType_U64,
@@ -69,6 +70,7 @@ static const U8  le_bytes_8[][8] = {
 
 static const U8 (*const leBytes[4])[8] = { le_bytes_1, le_bytes_2, le_bytes_4, le_bytes_8 };
 static const U64 *const leValues[4] = { le_value_1, le_value_2, le_value_4, le_value_8 };
+
 static const U64 leRowCount[4] = {
 	sizeof(le_bytes_1) / sizeof(le_bytes_1[0]), sizeof(le_bytes_2) / sizeof(le_bytes_2[0]),
 	sizeof(le_bytes_4) / sizeof(le_bytes_4[0]), sizeof(le_bytes_8) / sizeof(le_bytes_8[0]),
@@ -97,7 +99,6 @@ static Bool oixxFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_
 	(void) allocator;
 	(void) length;
 	(void) output;
-
 	retError(clean, Error_outOfMemory(0, "oixxFailAlloc() simulated OOM"));
 
 clean:
@@ -516,9 +517,11 @@ static const GuardRow guardRows[] = {
 	{ "buffer consume null result", EGuardFn_BufferConsume, 2, EGuardRow_NullSecond, EGenericError_NullPointer, 2 },
 	{ "buffer consume invalid enum", EGuardFn_BufferConsume, 3, EGuardRow_InvalidEnum, EGenericError_None, 0 },
 	{ "buffer consume invalid enum null e_rr", EGuardFn_BufferConsume, 1, EGuardRow_InvalidEnumNull,
-		EGenericError_None, 0 },
+		EGenericError_None, 0
+	},
 	{ "buffer consume null e_rr success", EGuardFn_BufferConsume, 2, EGuardRow_NullErrSuccess,
-		EGenericError_None, 0 },
+		EGenericError_None, 0
+	},
 
 	//StreamCursor_consumeSizeType: NULL cursor, NULL it, NULL result, the invalid enum with and without an
 	// Error. The invalid enum row with a NULL Error asserts only the failure (the *result leaving is open).
@@ -526,18 +529,22 @@ static const GuardRow guardRows[] = {
 	{ "cursor consume null it", EGuardFn_CursorConsume, 3, EGuardRow_NullSecond, EGenericError_NullPointer, 1 },
 	{ "cursor consume null result", EGuardFn_CursorConsume, 1, EGuardRow_NullThird, EGenericError_NullPointer, 3 },
 	{ "cursor consume invalid enum", EGuardFn_CursorConsume, 0, EGuardRow_InvalidEnum,
-		EGenericError_InvalidEnum, 2 },
+		EGenericError_InvalidEnum, 2
+	},
 	{ "cursor consume invalid enum null e_rr", EGuardFn_CursorConsume, 3, EGuardRow_InvalidEnumNull,
-		EGenericError_None, 0 },
+		EGenericError_None, 0
+	},
 
 	//StreamCursor_appendSizeType: NULL cursor, NULL it, the invalid enum with and without an Error. The rows
 	// drive a writable stream, as the original rows did, so a refusal comes from the guard and not the stream.
 	{ "cursor append null cursor", EGuardFn_CursorAppend, 1, EGuardRow_NullFirst, EGenericError_NullPointer, 0 },
 	{ "cursor append null it", EGuardFn_CursorAppend, 2, EGuardRow_NullSecond, EGenericError_NullPointer, 1 },
 	{ "cursor append invalid enum", EGuardFn_CursorAppend, 3, EGuardRow_InvalidEnum,
-		EGenericError_InvalidEnum, 3 },
+		EGenericError_InvalidEnum, 3
+	},
 	{ "cursor append invalid enum null e_rr", EGuardFn_CursorAppend, 0, EGuardRow_InvalidEnumNull,
-		EGenericError_None, 0 },
+		EGenericError_None, 0
+	},
 };
 
 //Runs one guard row and returns whether it passed. The cursor rows need a live stream and cursor, which

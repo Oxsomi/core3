@@ -227,10 +227,9 @@ extern "C" void Test_flpConvert(oxc::c::Test *test) {
 		Bool matches;
 
 		if(EFloatType_isNaN(EFloatType_F16, f16))
-			matches = EFloatType_isNaN(EFloatType_F16, back)
-				&& EFloatType_sign(EFloatType_F16, f16) == EFloatType_sign(EFloatType_F16, back);
-		else
-			matches = back == f16;
+			matches = EFloatType_isNaN(EFloatType_F16, back) &&
+				EFloatType_sign(EFloatType_F16, f16) == EFloatType_sign(EFloatType_F16, back);
+		else matches = back == f16;
 
 		if(!matches) {
 			++roundTripMismatches;
