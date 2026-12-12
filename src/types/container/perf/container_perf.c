@@ -30,7 +30,6 @@
 #include "types/container/string.h"
 #include "types/container/log.h"
 #include "types/math/rand.h"
-#include "platforms/file.h"
 
 #include <stdio.h>
 
@@ -413,24 +412,26 @@ clean:
 
 //One hash implementation's hook for a single message: writes the digest state into hash, failure through e_rr.
 
-typedef Bool (*PerfHashImplFn)(const Buffer message, const void *implData, U64 *hash, Error *e_rr);
+typedef Bool (*PerfHashOneFn)(const Buffer message, EHashImplFlags only, void *hash, Error *e_rr);
 
-static Bool perfSha512One(const Buffer message, const void *implData, U64 *hash, Error *e_rr) {
-	return Buffer_sha512Impl(message, *(const EHashImplFlags *) implData, hash, e_rr);
+static Bool perfSha512One(const Buffer message, EHashImplFlags only, void *hash, Error *e_rr) {
+	return Buffer_sha512Impl(message, only, hash, e_rr);
 }
 
-static Bool perfSha256One(const Buffer message, const void *implData, U64 *hash, Error *e_rr) {
-	return Buffer_sha256Impl(message, *(const EHashImplFlags *) implData, (U32 *) hash, e_rr);
+static Bool perfSha256One(const Buffer message, EHashImplFlags only, void *hash, Error *e_rr) {
+	return Buffer_sha256Impl(message, only, hash, e_rr);
 }
 
 static const U64 perfHashSizes[] = { 64, 1024, 65536, 16777216 };
 
-//MB/s (10^6 bytes per second) of every implementation in impls, one message per call; writes the rows to outputCsv.
+//MB/s (10^6 bytes per second) of every implementation in the supported set, one message per call; writes outputCsv.
 
-static Bool perfHashThroughput(
-	const Allocator *alloc, const C8 *hashName, const C8 *const *implNames, const void *const *impls, U64 implCount,
-	PerfHashImplFn hashOne, const CharString *outputCsv, Bool logToConsole, Error *e_rr
+static Bool perfHashSupportedThroughput(
+	const Allocator *alloc, const C8 *hashName, EHashImplFlags supported, PerfHashOneFn hashOne,
+	const CharString *outputCsv, Bool logToConsole, Error *e_rr
 ) {
+
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
 
 	Bool s_uccess = true;
 
@@ -443,7 +444,12 @@ static Bool perfHashThroughput(
 
 	gotoIfError3(clean, CharString_format(alloc, &csv, e_rr, "%s,%s,%s,%s\n", "Implementation", "Bytes", "Count", "MB/s"));
 
-	for (U64 i = 0; i < implCount; ++i) {
+	for (U8 i = 0; i < EHashImpl_Count; ++i) {
+
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
+
+		if(!(supported & only))
+			continue;
 
 		for (U64 j = 0; j < sizeof(perfHashSizes) / sizeof(perfHashSizes[0]); ++j) {
 
@@ -455,7 +461,7 @@ static Bool perfHashThroughput(
 			while (Time_elapsed(start) < (DNs) (SECOND / 2)) {
 
 				for (U64 k = 0; k < 16; ++k)
-					gotoIfError3(clean, hashOne(message, impls[i], hash, e_rr));
+					gotoIfError3(clean, hashOne(message, only, hash, e_rr));
 
 				count += 16;
 			}
@@ -477,9 +483,13 @@ static Bool perfHashThroughput(
 
 	if (outputCsv) {
 
-		const Buffer out = Buffer_createRefConst(csv.ptr, CharString_length(csv));
+		FILE *f = fopen(outputCsv->ptr, "wb");
 
-		gotoIfError3(clean, File_write(&out, outputCsv, 0, 0, SECOND, true, NULL, e_rr));
+		if (!f)
+			retError(clean, Error_invalidState(0, "perfHashSupportedThroughput(): fopen failed"));
+
+		fwrite(csv.ptr, 1, CharString_length(csv), f);
+		fclose(f);
 	}
 
 clean:
@@ -492,59 +502,15 @@ clean:
 //MB/s (10^6 bytes per second) of every SHA-512 implementation this CPU and build support, one message per call.
 
 Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
-
-	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
-
-	const EHashImplFlags supported = Buffer_sha512Supported();
-
-	const C8 *names[EHashImpl_Count];
-	EHashImplFlags implFlags[EHashImpl_Count];
-	const void *implPtrs[EHashImpl_Count];
-
-	U64 implCount = 0;
-
-	for (U8 i = 0; i < EHashImpl_Count; ++i) {
-
-		const EHashImplFlags only = (EHashImplFlags) (1 << i);
-
-		if(!(supported & only))
-			continue;
-
-		names[implCount] = implNames[i];
-		implFlags[implCount] = only;
-		implPtrs[implCount] = &implFlags[implCount];
-		++implCount;
-	}
-
-	return perfHashThroughput(alloc, "SHA-512", names, implPtrs, implCount, perfSha512One, outputCsv, logToConsole, e_rr);
+	return perfHashSupportedThroughput(
+		alloc, "SHA-512", Buffer_sha512Supported(), perfSha512One, outputCsv, logToConsole, e_rr
+	);
 }
 
 //MB/s (10^6 bytes per second) of every SHA-256 implementation this CPU and build support, one message per call.
 
 Bool Perf_sha256Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
-
-	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
-
-	const EHashImplFlags supported = Buffer_sha256Supported();
-
-	const C8 *names[EHashImpl_Count];
-	EHashImplFlags implFlags[EHashImpl_Count];
-	const void *implPtrs[EHashImpl_Count];
-
-	U64 implCount = 0;
-
-	for (U8 i = 0; i < EHashImpl_Count; ++i) {
-
-		const EHashImplFlags only = (EHashImplFlags) (1 << i);
-
-		if(!(supported & only))
-			continue;
-
-		names[implCount] = implNames[i];
-		implFlags[implCount] = only;
-		implPtrs[implCount] = &implFlags[implCount];
-		++implCount;
-	}
-
-	return perfHashThroughput(alloc, "SHA-256", names, implPtrs, implCount, perfSha256One, outputCsv, logToConsole, e_rr);
+	return perfHashSupportedThroughput(
+		alloc, "SHA-256", Buffer_sha256Supported(), perfSha256One, outputCsv, logToConsole, e_rr
+	);
 }

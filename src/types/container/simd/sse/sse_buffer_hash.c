@@ -57,6 +57,7 @@ static inline I32x4 Buffer_sha256Msg2(I32x4 i0, I32x4 i2, I32x4 i3) {
 }
 
 //SHA-NI compression.
+//Ported + cleaned up from https://github.com/noloader/SHA-Intrinsics/blob/master/sha256-x86.c
 
 static inline void Buffer_sha256CompressHW(U32 *state, const U8 *blocks, U64 blockCount) {
 

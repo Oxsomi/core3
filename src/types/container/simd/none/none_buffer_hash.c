@@ -49,8 +49,6 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	Buffer_sha256Fallback(buf, output);
 }
 
-//Host crypto (web) is not a CPU implementation, so it is not reported here; Buffer_sha256() keeps that fast path.
-
 EHashImplFlags Buffer_sha256CPUImpls() {
 	return EHashImplFlags_None;
 }

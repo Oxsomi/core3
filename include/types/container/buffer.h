@@ -180,7 +180,8 @@ MD5Hash Buffer_md5(const Buffer buf);
 
 //Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWFallback always) and runs
 // the fastest of them, unless the caller limits the choice with these bits.
-//SIMD builds have SWSimd and SWFallback, arm64 also HW where the CPU has the instructions; others only SWFallback.
+//SHA-512 has HW (arm64 with the SHA-512 instructions), SWSimd (SIMD builds) and SWFallback; SHA-256 has HW
+// (x86 SHA-NI, Armv8 SHA-256 instructions) and SWFallback.
 
 typedef enum EHashImpl {
 	EHashImpl_HW,                  //The CPU's hash instructions

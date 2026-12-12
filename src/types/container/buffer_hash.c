@@ -136,7 +136,7 @@ static const Buffer_sha256Fn Buffer_sha256Fns[EHashImpl_Count] = {
 		NULL,
 	#endif
 
-	NULL,                       //SHA-256 has no SWSimd
+	NULL,
 
 	Buffer_sha256Fallback
 };

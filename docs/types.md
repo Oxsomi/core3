@@ -85,6 +85,11 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   `I32x4` (every SIMD build); `SWFallback`, portable scalar code. `Buffer_sha512Supported` lists them as
   `EHashImplFlags`, `Buffer_sha512Impl` / `Buffer_sha384Impl` take such bits to limit the choice, and
   `profile sha512` times each one.
+- **SHA-256** (`Buffer_sha256`): the one-shot FIPS 180-4 hash over a Buffer, run by the fastest implementation
+  this CPU and build support (`EHashImpl`, fastest first): `HW`, the x86 and Armv8 SHA-256 instructions where the
+  CPU has them; `SWFallback`, portable scalar code (SHA-256 has no `SWSimd`). `Buffer_sha256Supported` lists them
+  as `EHashImplFlags`, `Buffer_sha256Impl` takes such bits to limit the choice, and `profile sha256` times each one;
+  on web `Buffer_sha256` uses the host's crypto instead.
 - **Big integers** (`BigInt`, `U128`), **logging** with stack traces, and **texture formats**: the channel layout,
   bit depth and block compression of a texel, packed into one enum with a compact id beside it, which is what
   graphics, DDS and the shader compiler agree on.

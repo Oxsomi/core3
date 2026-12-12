@@ -21,9 +21,7 @@
 //types/container/simd/buffer_simd_sha.inc.h
 
 //SHA256
-//Ported + cleaned up from https://github.com/noloader/SHA-Intrinsics/blob/master/sha256-x86.c
 
-#include "types/container/log.h"
 #include "types/base/endianness.h"
 
 //Padding and block iteration live here once; each architecture supplies the compression:
@@ -34,7 +32,7 @@
 #endif
 
 #ifndef SIMD_SHA256_SUFFIX
-	#error Define SIMD_SHA256_SUFFIX for this architecture; e.g. #define SIMD_SHA256_SUFFIX(x) x##SSE
+	#error Define SIMD_SHA256_SUFFIX for this architecture; e.g. #define SIMD_SHA256_SUFFIX(x) x##HW
 #endif
 
 #ifndef SIMD_SHA256_LINKING

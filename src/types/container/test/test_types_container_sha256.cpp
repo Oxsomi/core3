@@ -30,16 +30,18 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
+static void sha256_fillPattern(U8 *dst, U64 len) {
+	for(U64 i = 0; i < len; ++i)
+		dst[i] = (U8) ((i * 7 + 3) % 256);
+}
+
 extern "C" void Test_sha256Impl(Test *t) {
 
 	Test_setModule(t, "SHA256Impl");
 
-	//One deterministic pattern feeds every row
-
 	U8 pattern[512];
 
-	for(U64 i = 0; i < sizeof(pattern); ++i)
-		pattern[i] = (U8) ((i * 7 + 3) % 256);
+	sha256_fillPattern(pattern, sizeof(pattern));
 
 	//Which implementations exist: SWFallback everywhere, HW where the CPU has the SHA-256 instructions, and no SWSimd.
 
@@ -55,19 +57,52 @@ extern "C" void Test_sha256Impl(Test *t) {
 
 	Test_assert(t, "SHA256: HW on SSE/NEON builds with SHA-256", hasHW == (hwBuild && hasSHA256));
 
-	//1 MiB through the test allocator; a failed create leaves the buffer null and the rows short-circuit around it
-
 	Buffer big = Buffer_createNull();
 	const Bool bigAllocOk = Buffer_createUninitializedBytes(MEGA, t->alloc, &big, NULL);
 
-	for(U64 i = 0; i < Buffer_length(big); ++i)
-		big.ptrNonConst[i] = (U8) ((i * 7 + 3) % 256);
+	sha256_fillPattern(big.ptrNonConst, Buffer_length(big));
 
-	//Every implementation this CPU and build support digests the same bytes as SWFallback; one assert per
-	// implementation, so a broken one fails its own row.
+	//The NIST messages (empty, abc, the 56-byte 448-bit message) and the padding boundaries at 55, 63, 64 and 65
+	// bytes: the inputs and digests of Test_sha256 in test_types_container_sha256.c.
 
-	static const C8 *const implRows[EHashImpl_Count] = {
-		"SHA256: HW matches SWFallback", "SHA256: SWSimd matches SWFallback", "SHA256: SWFallback matches itself"
+	static const U32 nistHashes[][8] = {
+		{ 0xE3B0C442, 0x98FC1C14, 0x9AFBF4C8, 0x996FB924, 0x27AE41E4, 0x649B934C, 0xA495991B, 0x7852B855 },
+		{ 0xBA7816BF, 0x8F01CFEA, 0x414140DE, 0x5DAE2223, 0xB00361A3, 0x96177A9C, 0xB410FF61, 0xF20015AD },
+		{ 0x038051E9, 0xC324393B, 0xD1CA1978, 0xDD0952C2, 0xAA3742CA, 0x4F1BD5CD, 0x4611CEA8, 0x3892D382 },
+		{ 0x248D6A61, 0xD20638B8, 0xE5C02693, 0x0C3E6039, 0xA33CE459, 0x64FF2167, 0xF6ECEDD4, 0x19DB06C1 },
+		{ 0x057EE79E, 0xCE0B9A84, 0x9552AB8D, 0x3C335FE9, 0xA5F1C46E, 0xF5F1D9B1, 0x90C29572, 0x8628299C },
+		{ 0xA8AE6E6E, 0xE929ABEA, 0x3AFCFC52, 0x58C8CCD6, 0xF85273E0, 0xD4626D26, 0xC7279F32, 0x50F77C8E },
+		{ 0x2A6AD82F, 0x3620D3EB, 0xE9D678C8, 0x12AE1231, 0x2699D673, 0x240D5BE8, 0xFAC0910A, 0x70000D93 }
+	};
+
+	static const C8 *const nistRows[EHashImpl_Count][7] = {
+		{ "SHA256: HW empty", "SHA256: HW abc", "SHA256: HW 55 bytes", "SHA256: HW 56 bytes",
+			"SHA256: HW 63 bytes", "SHA256: HW 64 bytes", "SHA256: HW 65 bytes" },
+		{ "SHA256: SWSimd empty", "SHA256: SWSimd abc", "SHA256: SWSimd 55 bytes", "SHA256: SWSimd 56 bytes",
+			"SHA256: SWSimd 63 bytes", "SHA256: SWSimd 64 bytes", "SHA256: SWSimd 65 bytes" },
+		{ "SHA256: SWFallback empty", "SHA256: SWFallback abc", "SHA256: SWFallback 55 bytes", "SHA256: SWFallback 56 bytes",
+			"SHA256: SWFallback 63 bytes", "SHA256: SWFallback 64 bytes", "SHA256: SWFallback 65 bytes" }
+	};
+
+	static const U8 nist55[] = {
+		0xDE, 0x18, 0x89, 0x41, 0xA3, 0x37, 0x5D, 0x3A, 0x8A, 0x06, 0x1E, 0x67, 0x57, 0x6E, 0x92, 0x6D,
+		0xC7, 0x1A, 0x7F, 0xA3, 0xF0, 0xCC, 0xEB, 0x97, 0x45, 0x2B, 0x4D, 0x32, 0x27, 0x96, 0x5F, 0x9E,
+		0xA8, 0xCC, 0x75, 0x07, 0x6D, 0x9F, 0xB9, 0xC5, 0x41, 0x7A, 0xA5, 0xCB, 0x30, 0xFC, 0x22, 0x19,
+		0x8B, 0x34, 0x98, 0x2D, 0xBB, 0x62, 0x9E
+	};
+
+	const Buffer nistInputs[] = {
+		Buffer_createRefConst("", 0),
+		Buffer_createRefConst("abc", 3),
+		Buffer_createRefConst(nist55, sizeof(nist55)),
+		Buffer_createRefConst("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 56),
+		Buffer_createRefConst("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde", 63),
+		Buffer_createRefConst("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 64),
+		Buffer_createRefConst("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0", 65)
+	};
+
+	static const C8 *const implRows[] = {
+		"SHA256: HW matches SWFallback", "SHA256: SWSimd matches SWFallback"
 	};
 
 	static const C8 *const implSkipped[EHashImpl_Count] = {
@@ -86,6 +121,21 @@ extern "C" void Test_sha256Impl(Test *t) {
 			Test_print(t, implSkipped[i]);
 			continue;
 		}
+
+		for(U64 j = 0; j < sizeof(nistInputs) / sizeof(nistInputs[0]); ++j) {
+
+			U32 got[8];
+
+			const Bool ok = Buffer_sha256Impl(nistInputs[j], only, got, NULL);
+
+			Test_assert(t, nistRows[i][j], ok && Buffer_eq(
+				Buffer_createRefConst(got, 32),
+				Buffer_createRefConst(nistHashes[j], 32)
+			));
+		}
+
+		if(i == EHashImpl_SWFallback)
+			continue;
 
 		Bool match = true;
 
@@ -114,9 +164,19 @@ extern "C" void Test_sha256Impl(Test *t) {
 
 	Buffer_free(&big, t->alloc);
 
+	const Buffer abc = Buffer_createRefConst("abc", 3);
+	const EHashImplFlags hwOrFallback = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFallback);
+	U32 mixed[8];
+
+	const Bool mixedRuns = Buffer_sha256Impl(abc, hwOrFallback, mixed, NULL);
+
+	Test_assert(t, "SHA256: Mixed allowed set runs", mixedRuns && Buffer_eq(
+		Buffer_createRefConst(mixed, 32),
+		Buffer_createRefConst(nistHashes[1], 32)
+	));
+
 	//Refusals leave the output untouched: an empty set, only unsupported bits, an unknown bit, a null output.
 
-	const Buffer abc = Buffer_createRefConst("abc", 3);
 	U32 untouched[8] = { 0 };
 	const U32 zeros[8] = { 0 };
 	Error err = Error_none();
