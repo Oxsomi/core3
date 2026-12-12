@@ -21,11 +21,13 @@
 //types/container/buffer_hash.c
 
 #include "buffer_sha_common.h"
+#include "buffer_sha256_internal.h"
 #include "types/container/buffer.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/math/type_cast.h"
 #include "types/base/endianness.h"
 #include "types/base/constants.h"
+#include "types/base/mathi.h"
 
 //SHA state
 
@@ -123,6 +125,65 @@ static inline void Buffer_sha256CompressFallback(U32 *state, const U8 *blocks, U
 #define SIMD_SHA256_COMPRESS Buffer_sha256CompressFallback
 #define SIMD_SHA256_SUFFIX(x) x##Fallback
 #include "types/container/simd/buffer_simd_sha.inc.h"
+
+//Indexed by EHashImpl; NULL where this build has no such implementation.
+
+static const Buffer_sha256Fn Buffer_sha256Fns[EHashImpl_Count] = {
+
+	#ifdef HAS_SHA256_HW
+		Buffer_sha256HW,
+	#else
+		NULL,
+	#endif
+
+	NULL,                       //SHA-256 has no SWSimd
+
+	Buffer_sha256Fallback
+};
+
+EHashImplFlags Buffer_sha256Supported() {
+
+	EHashImplFlags supported = Buffer_sha256CPUImpls() | EHashImplFlags_SWFallback;
+
+	for(U8 i = 0; i < EHashImpl_Count; ++i)
+		if(!Buffer_sha256Fns[i])
+			supported &= ~(1 << i);
+
+	return supported;
+}
+
+//The fastest implementation in allowed that this CPU and build support; EHashImpl_Count if there is none.
+
+static EHashImpl Buffer_sha256Pick(EHashImplFlags allowed) {
+	const U8 lowest = U64_bitScanReverse(allowed & Buffer_sha256Supported());
+	return lowest == U8_MAX ? EHashImpl_Count : (EHashImpl) lowest;
+}
+
+Bool Buffer_sha256Impl(const Buffer buf, EHashImplFlags allowed, U32 output[8], Error *e_rr) {
+
+	Bool s_uccess = true;
+	EHashImpl chosen = EHashImpl_Count;
+
+	if(!output)
+		retError(clean, Error_nullPointer(2, "Buffer_sha256Impl()::output is required"));
+
+	if(allowed & ~EHashImplFlags_All)
+		retError(clean, Error_invalidEnum(
+			1, (U64) allowed, (U64) EHashImplFlags_All, "Buffer_sha256Impl()::allowed only takes EHashImplFlags bits"
+		));
+
+	chosen = Buffer_sha256Pick(allowed);
+
+	if(chosen == EHashImpl_Count)
+		retError(clean, Error_unsupportedOperation(
+			0, "Buffer_sha256Impl()::allowed needs a bit that Buffer_sha256Supported() reports"
+		));
+
+	Buffer_sha256Fns[chosen](buf, output);
+
+clean:
+	return s_uccess;
+}
 
 //Fallback CRC32 implementation
 

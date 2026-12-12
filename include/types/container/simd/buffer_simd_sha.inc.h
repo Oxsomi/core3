@@ -30,7 +30,7 @@
 // SIMD_SHA256_COMPRESS(state, blocks, blockCount) folds blockCount 64-byte blocks into the 8-word state in place.
 
 #ifndef SIMD_SHA256_COMPRESS
-	#error Define SIMD_SHA256_COMPRESS for this architecture; e.g. #define SIMD_SHA256_COMPRESS(myCompress)
+	#error Define SIMD_SHA256_COMPRESS for this architecture; e.g. #define SIMD_SHA256_COMPRESS Buffer_sha256CompressHW
 #endif
 
 #ifndef SIMD_SHA256_SUFFIX
@@ -43,7 +43,7 @@
 
 //Writes the 64-bit big endian message bit length at the end of a padding block
 
-SIMD_SHA256_LINKING void SIMD_SHA256_WriteBitLength(U8 *lenPtr, U64 messageBits) {
+SIMD_SHA256_LINKING void SIMD_SHA256_SUFFIX(Buffer_sha256WriteBitLength)(U8 *lenPtr, U64 messageBits) {
 	const U64 swapped = U64_swapEndianness(messageBits);
 	Buffer_memcpy(Buffer_createRef(lenPtr, sizeof(U64)), Buffer_createRefConst(&swapped, sizeof(swapped)));
 }
@@ -65,31 +65,28 @@ SIMD_SHA256_LINKING void SIMD_SHA256_SUFFIX(Buffer_sha256)(const Buffer buf, U32
 	U8 block[128];
 
 	const U64 rem = len & 63;
-	U8 *p = block;
 
 	if(rem)
-		Buffer_memcpy(Buffer_createRef(p, rem), Buffer_createRefConst(buf.ptr + (fullBlocks << 6), rem));
+		Buffer_memcpy(Buffer_createRef(block, rem), Buffer_createRefConst(buf.ptr + (fullBlocks << 6), rem));
 
-	p[rem] = 0x80;
+	block[rem] = 0x80;
 
 	U64 blockCount = 1;
 
 	//A tail of 56 bytes or more leaves no room for the length, so a second block carries it
 
 	if(rem <= 55) {
-		Buffer_unsetAllBits(Buffer_createRef(p + rem + 1, 55 - rem), NULL);
-		SIMD_SHA256_WriteBitLength(p + 64 - sizeof(U64), len << 3);
+		Buffer_unsetAllBits(Buffer_createRef(block + rem + 1, 55 - rem), NULL);
+		SIMD_SHA256_SUFFIX(Buffer_sha256WriteBitLength)(block + 64 - sizeof(U64), len << 3);
 	}
 
 	else {
 
-		Buffer_unsetAllBits(Buffer_createRef(p + rem + 1, 63 - rem), NULL);
+		Buffer_unsetAllBits(Buffer_createRef(block + rem + 1, 63 - rem), NULL);
 		blockCount = 2;
 
-		U8 *q = p + 64;
-
-		Buffer_unsetAllBits(Buffer_createRef(q, 64 - sizeof(U64)), NULL);
-		SIMD_SHA256_WriteBitLength(q + 64 - sizeof(U64), len << 3);
+		Buffer_unsetAllBits(Buffer_createRef(block + 64, 64 - sizeof(U64)), NULL);
+		SIMD_SHA256_SUFFIX(Buffer_sha256WriteBitLength)(block + 128 - sizeof(U64), len << 3);
 	}
 
 	SIMD_SHA256_COMPRESS(state, block, blockCount);

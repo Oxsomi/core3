@@ -420,12 +420,7 @@ static Bool perfSha512One(const Buffer message, const void *implData, U64 *hash,
 }
 
 static Bool perfSha256One(const Buffer message, const void *implData, U64 *hash, Error *e_rr) {
-	(void) e_rr; //The SHA256 implementations cannot fail; e_rr stays in the signature for the shared hook type.
-	if (*(const U8 *) implData)
-		Buffer_sha256Fallback(message, (U32 *) hash);
-	else Buffer_sha256(message, (U32 *) hash);
-
-	return true;
+	return Buffer_sha256Impl(message, *(const EHashImplFlags *) implData, (U32 *) hash, e_rr);
 }
 
 static const U64 perfHashSizes[] = { 64, 1024, 65536, 16777216 };
@@ -524,17 +519,32 @@ Bool Perf_sha512Throughput(const Allocator *alloc, const CharString *outputCsv, 
 	return perfHashThroughput(alloc, "SHA-512", names, implPtrs, implCount, perfSha512One, outputCsv, logToConsole, e_rr);
 }
 
-//MB/s (10^6 bytes per second) of the SHA-256 native and fallback implementations, one message per call.
+//MB/s (10^6 bytes per second) of every SHA-256 implementation this CPU and build support, one message per call.
 
 Bool Perf_sha256Throughput(const Allocator *alloc, const CharString *outputCsv, Bool logToConsole, Error *e_rr) {
 
-	static const C8 *const implNames[2] = { "HW", "SWFallback" };
-	static const U8 implIds[2] = { 0, 1 };
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
 
-	const void *implPtrs[2];
+	const EHashImplFlags supported = Buffer_sha256Supported();
 
-	for (U64 i = 0; i < 2; ++i)
-		implPtrs[i] = &implIds[i];
+	const C8 *names[EHashImpl_Count];
+	EHashImplFlags implFlags[EHashImpl_Count];
+	const void *implPtrs[EHashImpl_Count];
 
-	return perfHashThroughput(alloc, "SHA-256", implNames, implPtrs, 2, perfSha256One, outputCsv, logToConsole, e_rr);
+	U64 implCount = 0;
+
+	for (U8 i = 0; i < EHashImpl_Count; ++i) {
+
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
+
+		if(!(supported & only))
+			continue;
+
+		names[implCount] = implNames[i];
+		implFlags[implCount] = only;
+		implPtrs[implCount] = &implFlags[implCount];
+		++implCount;
+	}
+
+	return perfHashThroughput(alloc, "SHA-256", names, implPtrs, implCount, perfSha256One, outputCsv, logToConsole, e_rr);
 }

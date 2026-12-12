@@ -25,6 +25,7 @@
 #include "types/base/error.h"
 #include "types/container/buffer.h"
 #include "../../buffer_sha512_internal.h"
+#include "../../buffer_sha256_internal.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/math/vec_cvt.h"
 #include "types/base/constants.h"
@@ -82,7 +83,7 @@ U32 Buffer_crc32cChained(const Buffer buf, U32 prevCrc) {
 
 //ARMv8 SHA256 compression.
 
-static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 blockCount) {
+static inline void Buffer_sha256CompressHW(U32 *state, const U8 *blocks, U64 blockCount) {
 
 	//Byte swap pattern for the big endian message words, one lane per message word
 
@@ -103,8 +104,6 @@ static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 b
 		for(U64 i = 0; i < 4; ++i)
 			m[i] = I32x4_shuffleBytes(I32x4_load4(p + (i << 4)), MASK);
 
-		//Rounds 0..11 consume the raw words; the first three also seed the rolling schedule
-
 		for(U64 i = 0; i < 3; ++i) {
 
 			I32x4 wk = I32x4_add(m[i], I32x4_load4(SHA256_K + (i << 2)));
@@ -116,8 +115,6 @@ static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 b
 			if(i)
 				m[i - 1] = I32x4_sha256su0(m[i - 1], m[i]);
 		}
-
-		//Rounds 12..59: each iteration consumes four words and produces the next four
 
 		for(U64 i = 0; i < 12; ++i) {
 
@@ -139,8 +136,6 @@ static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 b
 		abcd = I32x4_sha256h(abcd, efgh, wk);
 		efgh = I32x4_sha256h2(efgh, abcdOld, wk);
 
-		//FIPS 180-4 step 4: add the chaining value this block started from
-
 		abcd = I32x4_add(abcd, chainAbcd);
 		efgh = I32x4_add(efgh, chainEfgh);
 	}
@@ -149,8 +144,9 @@ static inline void Buffer_sha256CompressNeon(U32 *state, const U8 *blocks, U64 b
 	I32x4_store4(state + 4, efgh);
 }
 
-#define SIMD_SHA256_COMPRESS Buffer_sha256CompressNeon
-#define SIMD_SHA256_SUFFIX(x) x##Simd
+#define SIMD_SHA256_LINKING
+#define SIMD_SHA256_COMPRESS Buffer_sha256CompressHW
+#define SIMD_SHA256_SUFFIX(x) x##HW
 #include "types/container/simd/buffer_simd_sha.inc.h"
 
 #ifndef _CRYPTO_ALWAYS
@@ -174,7 +170,18 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 		}
 	#endif
 
-	Buffer_sha256Simd(buf, output);
+	Buffer_sha256HW(buf, output);
+}
+
+EHashImplFlags Buffer_sha256CPUImpls() {
+
+	#ifndef _CRYPTO_ALWAYS
+		if(hasSHA256 < 0)        //Same cache as Buffer_sha256() above
+			hasSHA256 = (I8) ((Platform_detectCPUFeatures() & ECPUFeatures_HwSHA256) ? EHashImplFlags_HW : 0);
+		return (EHashImplFlags) hasSHA256;
+	#else
+		return EHashImplFlags_HW;        //Apple ARM always ships the crypto extension (see _CRYPTO_ALWAYS)
+	#endif
 }
 
 static I8 sha512CPUImpls = -1;        //Cached after first use, as hasSHA256 above

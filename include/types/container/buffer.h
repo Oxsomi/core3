@@ -178,11 +178,6 @@ typedef struct MD5Hash { U32 v[4]; } MD5Hash;
 
 MD5Hash Buffer_md5(const Buffer buf);
 
-//SHA256
-
-void Buffer_sha256(const Buffer buf, U32 output[8]);
-void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
-
 //Hash implementations, fastest first. A hash reports the ones this CPU and build support (SWFallback always) and runs
 // the fastest of them, unless the caller limits the choice with these bits.
 //SIMD builds have SWSimd and SWFallback, arm64 also HW where the CPU has the instructions; others only SWFallback.
@@ -201,6 +196,17 @@ typedef enum EHashImplFlags {
 	EHashImplFlags_SWFallback = 1 << EHashImpl_SWFallback,
 	EHashImplFlags_All        = (1 << EHashImpl_Count) - 1
 } EHashImplFlags;
+
+//SHA256
+
+void Buffer_sha256(const Buffer buf, U32 output[8]);
+void Buffer_sha256Fallback(const Buffer buf, U32 *output);        //In case of no native SHA256, but don't manually call
+
+EHashImplFlags Buffer_sha256Supported();
+
+//The fastest implementation in allowed & Buffer_sha256Supported(); refused when that set is empty
+
+Bool Buffer_sha256Impl(const Buffer buf, EHashImplFlags allowed, U32 output[8], Error *e_rr);
 
 //SHA512/SHA384 (FIPS 180-4) as big endian words: output[0] is H0; a caller that wants bytes stores them big endian
 

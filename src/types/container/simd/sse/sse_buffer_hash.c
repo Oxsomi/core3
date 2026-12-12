@@ -25,6 +25,7 @@
 #include "types/base/error.h"
 #include "types/container/buffer.h"
 #include "../../buffer_sha512_internal.h"
+#include "../../buffer_sha256_internal.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/base/constants.h"
 
@@ -44,8 +45,6 @@ U32 Buffer_crc32cChained(const Buffer buf, U32 prevCrc) {
 	return Buffer_crc32cSimd(buf, prevCrc);
 }
 
-//The two helpers below compose the I32x4_sha256* wrappers into the SHA-NI round steps the loop needs.
-
 static inline void Buffer_sha256Rnds4(I32x4 msgOriginal, I32x4 round, I32x4 *state0, I32x4 *state1) {
 	I32x4 msg = I32x4_add(msgOriginal, round);
 	*state1 = I32x4_sha256rnds2(*state1, *state0, msg);
@@ -59,7 +58,7 @@ static inline I32x4 Buffer_sha256Msg2(I32x4 i0, I32x4 i2, I32x4 i3) {
 
 //SHA-NI compression.
 
-static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 blockCount) {
+static inline void Buffer_sha256CompressHW(U32 *state, const U8 *blocks, U64 blockCount) {
 
 	//Byte swap pattern for the big endian message words, one lane per message word
 
@@ -104,8 +103,6 @@ static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 b
 
 		Buffer_sha256Rnds4(msgs[3], I32x4_load4(SHA256_K + 60), &state0, &state1);
 
-		//FIPS 180-4 step 4: add the chaining value this block started from
-
 		state0 = I32x4_add(state0, chainState0);
 		state1 = I32x4_add(state1, chainState1);
 	}
@@ -121,8 +118,9 @@ static inline void Buffer_sha256CompressSimd(U32 *state, const U8 *blocks, U64 b
 	I32x4_store4(state + 4, state1);
 }
 
-#define SIMD_SHA256_COMPRESS Buffer_sha256CompressSimd
-#define SIMD_SHA256_SUFFIX(x) x##Simd
+#define SIMD_SHA256_LINKING
+#define SIMD_SHA256_COMPRESS Buffer_sha256CompressHW
+#define SIMD_SHA256_SUFFIX(x) x##HW
 #include "types/container/simd/buffer_simd_sha.inc.h"
 
 static I8 hasSHA256 = -1;
@@ -142,7 +140,13 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 		return;
 	}
 
-	Buffer_sha256Simd(buf, output);
+	Buffer_sha256HW(buf, output);
+}
+
+EHashImplFlags Buffer_sha256CPUImpls() {
+	if(hasSHA256 < 0)        //Same cache as Buffer_sha256() above
+		hasSHA256 = (Platform_detectCPUFeatures() & ECPUFeatures_HwSHA256) != 0;
+	return hasSHA256 ? EHashImplFlags_HW : EHashImplFlags_None;
 }
 
 EHashImplFlags Buffer_sha512CPUImpls() {
