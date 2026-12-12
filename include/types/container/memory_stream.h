@@ -59,7 +59,7 @@ Bool MemoryStream_create(
 
 //Create from an existing buffer. On success *buffer is nulled and the stream owns it: closing frees an
 // allocation and leaves a ref alone, so a ref stays the caller's view. On failure the buffer is untouched
-// and still the caller's. IsWritable on a const ref and IsResizable on any ref are constData. A stream
+// and still the caller's. IsWritable on a const ref and IsResizable on any ref are refused. A stream
 // that is not resizable also allows concurrent reads.
 Bool MemoryStream_createFromBuffer(
 	Buffer *buffer,
@@ -74,7 +74,6 @@ Bool MemoryStream_createFromBuffer(
 //length is optional, if 0 it's the remainder.
 //An owned buffer at offset 0 is taken over by the stream (the caller must not free it); at an offset past 0 an
 // owned buffer is refused.
-//A length past the end is outOfBounds(1); the offset errors are Buffer_offset's.
 Bool MemoryStream_createFromBufferRegion(
 	Buffer buffer,
 	U64 offset,
@@ -85,10 +84,9 @@ Bool MemoryStream_createFromBufferRegion(
 	Error *e_rr
 );
 
-//Move the logical stream bytes out, excluding spare capacity. output must be empty, else
-// invalidParameter(1, 0); a NULL output is nullPointer(1), a NULL stream nullPointer(0). An owned
-// result is freed with the stream's allocator; a ref stays the origin's. The caller's reference is
-// released, so it must be the only one.
+//Move the logical stream bytes out, excluding spare capacity; output must be empty. An owned result is freed
+// with the stream's allocator; a ref stays the origin's. The caller's reference is released, so it must be
+// the only one.
 Bool MemoryStream_move(MemoryStreamRef **stream, Buffer *output, Error *e_rr);
 
 #ifdef __cplusplus

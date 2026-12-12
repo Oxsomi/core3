@@ -56,15 +56,12 @@ typedef struct AllocationBufferCreate {
 	AllocationBuffer *allocationBuffer;
 } AllocationBufferCreate;
 
-//A NULL create, a NULL create->allocationBuffer or a size of 0 is nullPointer(0); a size of 2^48 or more
-// is invalidParameter(0, 0); an allocationBuffer that was already created (its block list is allocated)
-// is invalidOperation and left as it was.
+//An allocationBuffer that was already created (its block list is allocated) is refused and left as it was.
 //isVirtual allocates no memory: buffer.ptr stays NULL and the pointers handed out are offsets from NULL.
 Bool AllocationBuffer_create(const AllocationBufferCreate *create, Bool isVirtual, Error *e_rr);
 
 //The region is a view into origin: nothing is copied and nothing is owned, so AllocationBuffer_free on the
-// buffer leaves origin alone. A size of 0, a NULL create or a NULL create->allocationBuffer is nullPointer;
-// offset and length past the end of origin are Buffer_createSubset's.
+// buffer leaves origin alone.
 Bool AllocationBuffer_createRefFromRegion(const AllocationBufferCreate *create, const Buffer origin, U64 offset, Error *e_rr);
 
 //Frees the data buffer and every block with the allocator that created the buffer; a NULL allocationBuffer
@@ -88,14 +85,12 @@ typedef struct AllocationBufferAllocate {
 } AllocationBufferAllocate;
 
 //Alignment applies to the offset from the buffer start, not to the address; the first block starts at
-// offset 0. A size or alignment of 0 or a NULL argument is nullPointer; *result must be NULL, else
-// invalidParameter(4, 0). A block bigger than the buffer (below 2^48 on a real buffer) or no room left sets
-// *result to NULL (outOfBounds, outOfMemory); every other failure leaves it alone.
+// offset 0. *result must be NULL; a block bigger than the buffer or no room left sets it to NULL, every
+// other failure leaves it alone.
 Bool AllocationBuffer_allocateBlock(const AllocationBufferAllocate *allocate, U64 size, const U8 **result, Error *e_rr);
 
-//The buffer must not be virtual: a NULL buffer.ptr is a nullPointer. Data of length 0 fails like a size of 0
-// in allocateBlock. *result becomes NULL when the data does not fit or the buffer has no room; other
-// failures leave it as it was.
+//The buffer must not be virtual. *result becomes NULL when the data does not fit or the buffer has no room;
+// other failures leave it as it was.
 Bool AllocationBuffer_allocateAndFillBlock(
 	const AllocationBufferAllocate *allocate,
 	const Buffer data,
