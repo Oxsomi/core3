@@ -41,7 +41,7 @@ static SRNode srNode(ESRNodeType type, U32 nameId, U32 parent) {
 
 //Build a minimal valid 2-node no-symbol SRFile: Namespace(root, 1 child) > Struct.
 //One string "n".
-static Bool srBuildMinimal(Test *t, SRFile *sr) {
+Bool srBuildMinimal(Test *t, SRFile *sr) {
 
 	if(!SRFile_create(ESRSettingsFlags_None, ESRFeature_All, t->alloc, sr, &t->err))
 		return false;
