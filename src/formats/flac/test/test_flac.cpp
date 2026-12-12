@@ -314,7 +314,8 @@ extern "C" void Test_FlacFrameHeaderValid(Test *t) {
 		{ "uncommon 8-bit block header", fxHdrBs6, sizeof(fxHdrBs6), 256, 44100, 2, 16, false, 0, 7 },
 		{ "one-octet coded number", fxHdrNum7F, sizeof(fxHdrNum7F), 4096, 44100, 2, 16, false, 127, 6 },
 		{ "seven-octet number 2^36-1", fxHdrNum2Pow36Minus1, sizeof(fxHdrNum2Pow36Minus1), 4096, 44100, 2, 16, true,
-			68719476735ULL, 12 },
+			68719476735ULL, 12
+		},
 		{ "rate defer code", fxHdrRate0, sizeof(fxHdrRate0), 4096, 0, 2, 16, false, 0, 6 },
 		{ "rate 192k code", fxHdrRate192, sizeof(fxHdrRate192), 4096, 192000, 2, 16, false, 0, 6 },
 		{ "rate 96k code", fxHdrRate96, sizeof(fxHdrRate96), 4096, 96000, 2, 16, false, 0, 6 },
