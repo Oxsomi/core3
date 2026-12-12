@@ -92,7 +92,8 @@ namespace {
 		{ "erase absent char", "abc", NULL, 'z', 0, 0, EStringCase_Sensitive, true, false, "abc" },
 		{ "erase absent char last", "abc", NULL, 'z', 0, 0, EStringCase_Sensitive, false, false, "abc" },
 		{ "erase window hit", "Hello World Hello World", NULL, 'o', 12, 6,
-		EStringCase_Sensitive, true, true, "Hello World Hell World" },
+			EStringCase_Sensitive, true, true, "Hello World Hell World"
+		},
 		{ "erase window miss", "Hello World", NULL, 'z', 0, 5, EStringCase_Sensitive, true, false, "Hello World" },
 		{ "erase first insensitive", "aLbaLb", NULL, 'l', 0, 0, EStringCase_Insensitive, true, true, "abaLb" },
 		{ "erase single char string", "x", NULL, 'x', 0, 0, EStringCase_Sensitive, true, true, "" },
@@ -121,7 +122,8 @@ namespace {
 		{ "eraseString window", "xxabcabTAIL", "ab", 0, 2, 5, EStringCase_Sensitive, true, true, "xxcabTAIL" },
 		{ "eraseString insensitive kelvin", "a" KELVIN "b", "k", 0, 0, 0, EStringCase_Insensitive, true, true, "ab" },
 		{ "eraseString insensitiveAscii kelvin", "a" KELVIN "b", "k", 0, 0, 0,
-		EStringCase_InsensitiveAscii, true, false, "a" KELVIN "b" },
+			EStringCase_InsensitiveAscii, true, false, "a" KELVIN "b"
+		},
 		{ "eraseString insensitive folds ascii", "aKb", "k", 0, 0, 0, EStringCase_Insensitive, true, true, "ab" },
 		{ "eraseString exact end window", "abc", "b", 0, 1, 2, EStringCase_Sensitive, true, true, "ac" },
 	};
@@ -134,16 +136,18 @@ namespace {
 		{ "eraseAllString needle equals string", "abc", "abc", 0, 0, 0, EStringCase_Sensitive, false, true, "" },
 		{ "eraseAllString window", "xxabcabTAIL", "ab", 0, 2, 5, EStringCase_Sensitive, false, true, "xxcTAIL" },
 		{ "eraseAllString insensitive kelvin", "x" KELVIN "y" KELVIN "z", "k", 0, 0, 0,
-		EStringCase_Insensitive, false, true, "xyz" },
+			EStringCase_Insensitive, false, true, "xyz"
+		},
 		{ "eraseAllString insensitiveAscii twin", "a" KELVIN "K", "k", 0, 0, 0,
-		EStringCase_InsensitiveAscii, false, true, "a" KELVIN },
+			EStringCase_InsensitiveAscii, false, true, "a" KELVIN
+		},
 		{ "eraseAllString insensitive folds ascii", "aKaK", "k", 0, 0, 0, EStringCase_Insensitive, false, true, "aa" },
 		{ "eraseAllString exact end window", "abc", "b", 0, 1, 2, EStringCase_Sensitive, false, true, "ac" },
 	};
 
 	static void runEraseAtCountRows(Test *test) {
 
-		for (U64 r = 0; r < sizeof(eraseAtCountRows) / sizeof(eraseAtCountRows[0]); ++r) {
+		for(U64 r = 0; r < sizeof(eraseAtCountRows) / sizeof(eraseAtCountRows[0]); ++r) {
 
 			const EraseAtCountRow *row = &eraseAtCountRows[r];
 			LongString buf;
@@ -164,7 +168,7 @@ namespace {
 
 	static void runEraseCharRows(Test *test) {
 
-		for (U64 r = 0; r < sizeof(eraseCharRows) / sizeof(eraseCharRows[0]); ++r) {
+		for(U64 r = 0; r < sizeof(eraseCharRows) / sizeof(eraseCharRows[0]); ++r) {
 
 			const EraseRow *row = &eraseCharRows[r];
 			LongString buf;
@@ -186,7 +190,7 @@ namespace {
 
 	static void runEraseAllCharRows(Test *test) {
 
-		for (U64 r = 0; r < sizeof(eraseAllCharRows) / sizeof(eraseAllCharRows[0]); ++r) {
+		for(U64 r = 0; r < sizeof(eraseAllCharRows) / sizeof(eraseAllCharRows[0]); ++r) {
 
 			const EraseRow *row = &eraseAllCharRows[r];
 			LongString buf;
@@ -205,7 +209,7 @@ namespace {
 
 	static void runEraseStringRows(Test *test) {
 
-		for (U64 r = 0; r < sizeof(eraseStringRows) / sizeof(eraseStringRows[0]); ++r) {
+		for(U64 r = 0; r < sizeof(eraseStringRows) / sizeof(eraseStringRows[0]); ++r) {
 
 			const EraseRow *row = &eraseStringRows[r];
 			LongString buf;
@@ -228,7 +232,7 @@ namespace {
 
 	static void runEraseAllStringRows(Test *test) {
 
-		for (U64 r = 0; r < sizeof(eraseAllStringRows) / sizeof(eraseAllStringRows[0]); ++r) {
+		for(U64 r = 0; r < sizeof(eraseAllStringRows) / sizeof(eraseAllStringRows[0]); ++r) {
 
 			const EraseRow *row = &eraseAllStringRows[r];
 			LongString buf;

@@ -48,7 +48,6 @@ namespace oxc { namespace c {
 
 			(void) length;
 			(void) output;
-
 			++state->calls;
 			retError(clean, Error_outOfMemory(0, "TransformFail_alloc() injected an allocation failure"));
 
@@ -77,7 +76,7 @@ clean:
 
 		U8 buf[257];
 
-		for (U64 i = 0; i < 256; ++i)
+		for(U64 i = 0; i < 256; ++i)
 			buf[i] = (U8) i;
 		buf[256] = '\0';
 
@@ -91,7 +90,7 @@ clean:
 
 		Test_assert(t, "toLower over all bytes succeeds", CharString_toLower(&s, t->alloc, &t->err));
 
-		for (U64 i = 0; i < 256; ++i) {
+		for(U64 i = 0; i < 256; ++i) {
 			const U8 expected = (buf[i] >= 'A' && buf[i] <= 'Z') ? (U8) (buf[i] + 32) : buf[i];
 			lowerBad += ((U8) s.ptr[i] != expected);
 		}
@@ -104,7 +103,7 @@ clean:
 		Test_assert(t, "second all bytes copy from the untouched source", CharString_createCopy(source, t->alloc, &s, &t->err));
 		Test_assert(t, "toUpper over all bytes succeeds", CharString_toUpper(&s, t->alloc, &t->err));
 
-		for (U64 i = 0; i < 256; ++i) {
+		for(U64 i = 0; i < 256; ++i) {
 			const U8 expected = (buf[i] >= 'a' && buf[i] <= 'z') ? (U8) (buf[i] - 32) : buf[i];
 			upperBad += ((U8) s.ptr[i] != expected);
 		}
@@ -184,8 +183,8 @@ clean:
 		Test_assert(t, "toLower rebuild failure is reported", !CharString_toLower(&s, &alloc, &err));
 		Test_assert(t, "toLower rebuild failure reports OutOfMemory", err.genericError == EGenericError_OutOfMemory);
 		Test_assert(t, "the failing allocator was asked for memory", state.calls >= 1);
-		Test_assert(t, "the failed rebuild leaves the string untouched", CharString_length(s) == 2
-			&& (U8) s.ptr[0] == 0xC8 && (U8) s.ptr[1] == 0xBA
+		Test_assert(t, "the failed rebuild leaves the string untouched", CharString_length(s) == 2 &&
+			(U8) s.ptr[0] == 0xC8 && (U8) s.ptr[1] == 0xBA
 		);
 
 		CharString_free(&s, t->alloc);
@@ -231,7 +230,7 @@ clean:
 
 	static void runReplaceRows(Test *t, const ReplaceRow *rows, U64 count, Bool isAll) {
 
-		for (U64 r = 0; r < count; ++r) {
+		for(U64 r = 0; r < count; ++r) {
 
 			const ReplaceRow *row = &rows[r];
 			CharString s = CharString_createNull();
@@ -241,10 +240,9 @@ clean:
 
 			Bool ok;
 
-			if (isAll)
+			if(isAll)
 				ok = CharString_replaceAll(&replace, row->from, row->to);
-			else
-				ok = CharString_replace(&replace, row->from, row->to, row->isFirst);
+			else ok = CharString_replace(&replace, row->from, row->to, row->isFirst);
 
 			Test_assert(t, row->desc, ok == row->expectOk);
 			Test_assert(t, row->desc, CharString_equalsCStringSensitive(&s, row->expected));

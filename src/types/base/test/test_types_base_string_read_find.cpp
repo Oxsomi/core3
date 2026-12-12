@@ -103,7 +103,8 @@ namespace {
 		{ "abcdef", "def", 0, 7, EStringCase_Sensitive, U64_MAX, U64_MAX, "findString \"def\" 0,7 Sens" },
 		{ "abcdef", "f", 5, 1, EStringCase_Sensitive, 5, 5, "findString \"f\" 5,1 Sens" },
 		{ "abcdef", "def", U64_MAX, 0, EStringCase_Sensitive, U64_MAX, U64_MAX,
-			"findString \"def\" U64_MAX,0 Sens" },
+			"findString \"def\" U64_MAX,0 Sens"
+		},
 		{ "xAbCy", "abc", 0, 0, EStringCase_Insensitive, 1, 1, "findString \"abc\" 0,0 Ins" },
 		{ "xAbCy", "ABC", 0, 0, EStringCase_Insensitive, 1, 1, "findString \"ABC\" 0,0 Ins" },
 		{ "aaa", "AA", 0, 0, EStringCase_Insensitive, 0, 1, "findString \"AA\" 0,0 Ins" },
@@ -154,7 +155,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 
 	Test_setModule(test, "String read find");
 
-	for (U64 i = 0; i < sizeof(charFindRows) / sizeof(charFindRows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(charFindRows) / sizeof(charFindRows[0]); ++i) {
 
 		const CharFindRow *r = &charFindRows[i];
 		const CharString hay = CharString_createRefCStrConst(r->hay);
@@ -164,7 +165,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 		Test_assert(test, r->label, CharString_findLast(&sol, r->c) == r->last);
 	}
 
-	for (U64 i = 0; i < sizeof(stringFindRows) / sizeof(stringFindRows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(stringFindRows) / sizeof(stringFindRows[0]); ++i) {
 
 		const StringFindRow *r = &stringFindRows[i];
 		const CharString hay = CharString_createRefCStrConst(r->hay);
@@ -175,7 +176,7 @@ extern "C" void Test_stringReadFind(Test *test) {
 		Test_assert(test, r->label, CharString_findLastString(&sol, &needle) == r->last);
 	}
 
-	for (U64 i = 0; i < sizeof(unicodeFindRows) / sizeof(unicodeFindRows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(unicodeFindRows) / sizeof(unicodeFindRows[0]); ++i) {
 
 		const StringFindRow *r = &unicodeFindRows[i];
 		const CharString hay = CharString_createRefCStrConst(r->hay);

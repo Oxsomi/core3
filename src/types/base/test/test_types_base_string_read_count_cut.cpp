@@ -78,7 +78,8 @@ namespace {
 		{ "countAllString sensitive multi byte needle", "a.b.c.a.b", "a.b", EStringCase_Sensitive, 0, 2 },
 		{ "countAllString insensitiveAscii fold", "aAbBaA", "a", EStringCase_InsensitiveAscii, 0, 4 },
 		{ "countAllString insensitive non overlap", "\xE2\x84\xAA\xE2\x84\xAA\xE2\x84\xAA", "kk", EStringCase_Insensitive, 0,
-			1 },
+			1
+		},
 		{ "countAllString insensitive fold mixed", "\xE2\x84\xAAk", "kk", EStringCase_Insensitive, 0, 1 },
 		{ "countAllString insensitiveAscii kelvin no fold", "\xE2\x84\xAAk", "kk", EStringCase_InsensitiveAscii, 0, 0 },
 	};
@@ -110,9 +111,11 @@ namespace {
 		{ "cutBeforeString insensitive kelvin", "a\xE2\x84\xAA" "b", "K", true, true, EStringCase_Insensitive, true, "b" },
 		{ "cutAfterString insensitive kelvin", "a\xE2\x84\xAA" "b", "K", true, false, EStringCase_Insensitive, true, "a" },
 		{ "cutBeforeString insensAscii kelvin", "a\xE2\x84\xAA" "b", "K", true, true, EStringCase_InsensitiveAscii, false,
-			"" },
+			""
+		},
 		{ "cutAfterString insensAscii kelvin", "a\xE2\x84\xAA" "b", "K", true, false, EStringCase_InsensitiveAscii, false,
-			"" },
+			""
+		},
 	};
 
 	//A string over a stack buffer that the cut functions accept as owned; nothing frees it.
@@ -144,7 +147,7 @@ extern "C" void Test_stringReadCountCut(Test *test) {
 
 	//countAllString table rows
 
-	for (U64 i = 0; i < sizeof(countAllString_rows) / sizeof(countAllString_rows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(countAllString_rows) / sizeof(countAllString_rows[0]); ++i) {
 
 		const CountCutRow *row = &countAllString_rows[i];
 		const CharString hay = CharString_createRefCStrConst(row->hay);
@@ -156,7 +159,7 @@ extern "C" void Test_stringReadCountCut(Test *test) {
 
 	//countAll table rows
 
-	for (U64 i = 0; i < sizeof(countAll_rows) / sizeof(countAll_rows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(countAll_rows) / sizeof(countAll_rows[0]); ++i) {
 
 		const CountAllRow *row = &countAll_rows[i];
 		const CharString hay = CharString_createRefCStrConst(row->hay);
@@ -194,7 +197,7 @@ extern "C" void Test_stringReadCountCut(Test *test) {
 
 	//cutAfterString and cutBeforeString table rows
 
-	for (U64 i = 0; i < sizeof(cutString_rows) / sizeof(cutString_rows[0]); ++i) {
+	for(U64 i = 0; i < sizeof(cutString_rows) / sizeof(cutString_rows[0]); ++i) {
 
 		const CutRow *row = &cutString_rows[i];
 		const CharString hay = CharString_createRefCStrConst(row->hay);
@@ -205,17 +208,16 @@ extern "C" void Test_stringReadCountCut(Test *test) {
 
 		Bool ok;
 
-		if (row->cutBefore)
+		if(row->cutBefore)
 			ok = CharString_cutBeforeString(&cut, &needle, row->isFirst);
-		else
-			ok = CharString_cutAfterString(&cut, &needle, row->isFirst);
+		else ok = CharString_cutAfterString(&cut, &needle, row->isFirst);
 
 		Test_assert(test, row->name, ok == row->expectedOk);
 
-		if (row->expectedOk && !CharString_isEmpty(result)) {
+		if(row->expectedOk && !CharString_isEmpty(result)) {
 			const CharString expected = CharString_createRefCStrConst(row->expectedOut);
 			Test_assert(test, row->name, CharString_compareSensitive(&result, &expected) == ECompareResult_Eq);
-		} else if (row->expectedOk) {
+		} else if(row->expectedOk) {
 			Test_assert(test, row->name, row->expectedOut[0] == '\0');
 		} else {
 			Test_assert(test, row->name, CharString_compareSensitive(&result, &keep) == ECompareResult_Eq);
