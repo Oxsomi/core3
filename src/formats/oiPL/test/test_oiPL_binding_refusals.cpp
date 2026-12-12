@@ -34,7 +34,6 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 struct PLBindingRefusalRow {
-
 	const C8 *name;
 	void (*edit)(PLDescriptorBinding &b);
 	U64 nameCount;
@@ -73,44 +72,52 @@ extern "C" void Test_PLBindingRefusals(Test *t) {
 
 		{ "arrayFlagOnSampler",
 			[](PLDescriptorBinding &b) { b.registerType = EGfxRegisterType_Sampler | EGfxRegisterType_IsArray; },
-			U64_MAX, U64_MAX, 1 },
+			U64_MAX, U64_MAX, 1
+		},
 
 		{ "sourceUnknown",
 			[](PLDescriptorBinding &b) {
 				b.name24_source8 = PLDescriptorBinding_pack(PLDescriptorBinding_NAME_NONE, EPLSource_Count);
 			},
-			U64_MAX, U64_MAX, 2 },
+			U64_MAX, U64_MAX, 2
+		},
 
 		{ "paddingSet", [](PLDescriptorBinding &b) { b.padding = 1; }, U64_MAX, U64_MAX, 3 },
 
 		{ "nameOutOfBounds",
 			[](PLDescriptorBinding &b) { b.name24_source8 = PLDescriptorBinding_pack(5, EPLSource_Supplied); },
-			2, U64_MAX, 4 },
+			2, U64_MAX, 4
+		},
 
 		{ "halfPair",
 			[](PLDescriptorBinding &b) { b.bindings.arr[EGfxBinaryType_SPIRV].binding = U32_MAX; },
-			U64_MAX, U64_MAX, 5 },
+			U64_MAX, U64_MAX, 5
+		},
 
 		{ "noPairAtAll", [](PLDescriptorBinding &b) { b.bindings = GfxBindings_dummy(); }, U64_MAX, U64_MAX, 7 },
 
 		{ "cbSizeZero",
 			[](PLDescriptorBinding &b) { b.registerType = EGfxRegisterType_ConstantBuffer; },
-			U64_MAX, U64_MAX, 10 },
+			U64_MAX, U64_MAX, 10
+		},
 
 		{ "cbSizeAboveLimit",
 			[](PLDescriptorBinding &b) {
 				b.registerType = EGfxRegisterType_ConstantBuffer;
 				b.strideOrLength = (U32) (64 * KIBI + 1);
 			},
-			U64_MAX, U64_MAX, 10 },
+			U64_MAX, U64_MAX, 10
+		},
 
 		{ "structuredStrideZero",
 			[](PLDescriptorBinding &b) { b.registerType = EGfxRegisterType_StructuredBuffer; },
-			U64_MAX, U64_MAX, 11 },
+			U64_MAX, U64_MAX, 11
+		},
 
 		{ "samplerIdPastPool",
 			[](PLDescriptorBinding &b) { b.registerType = EGfxRegisterType_Sampler; b.samplerId = 3; },
-			U64_MAX, 2, 12 }
+			U64_MAX, 2, 12
+		}
 	};
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
