@@ -29,9 +29,13 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/time.h"
+#include "../generic/window_manager_internal.h"
 
 #include <stdlib.h>
 #include <poll.h>
+#include <unistd.h>
+#include <errno.h>
+#include <sys/eventfd.h>
 #include <wayland-cursor.h>
 
 void LWindowManager_isAlive(void *data, struct xdg_wm_base *base, U32 serial) {
@@ -347,6 +351,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	manager->display         = wl_display_connect(waylandDisplay);
 
 	manager->compositorId    = U32_MAX;
+	manager->wakeupFd        = -1;    //freeNative must not close fd 0
 
 	if(!manager->display)
 		retError(clean, Error_stderr(0, "WindowManager_createNative() couldn't connect to display"));
@@ -442,6 +447,13 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	if(!manager->cursorSurface)
 		Log_warnLnx("WindowManager_createNative(): could not create cursor surface");
 
+	//Creates the eventfd that WindowManager_wakeup writes to.
+
+	manager->wakeupFd = (I32) eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+
+	if(manager->wakeupFd < 0)
+		retError(clean, Error_stderr(0, "WindowManager_createNative() wakeup eventfd failed"));
+
 clean:
 
 	if(!s_uccess && alloc) {
@@ -458,6 +470,11 @@ Bool WindowManager_freeNative(WindowManager *w) {
 
 	if(!manager)
 		goto clean;
+
+	if(manager->wakeupFd >= 0) {
+		close(manager->wakeupFd);
+		manager->wakeupFd = -1;
+	}
 
 	if(manager->cursorSurface)
 		wl_surface_destroy(manager->cursorSurface);
@@ -496,6 +513,17 @@ clean:
 	return true;
 }
 
+//Drains the wakeup counter so a level-triggered eventfd does not keep the next poll returning at once.
+static void LWindowManager_drainWakeup(LWindowManager *lmanager) {
+
+	if(lmanager->wakeupFd < 0)
+		return;
+
+	U64 count;
+
+	while(read(lmanager->wakeupFd, &count, sizeof(count)) == (I32) sizeof(count));
+}
+
 //Pumps the compositor without waiting on it.
 //
 //wl_display_roundtrip, which this used to call, sends a sync request and BLOCKS until the compositor
@@ -507,6 +535,7 @@ clean:
 //and fails while this thread still has events queued, so the loop drains those first; the poll with a
 //zero timeout then asks whether anything is actually waiting, and only then is the socket read. Nothing
 //here waits on the compositor, and events that have arrived are still dispatched the same frame.
+//The wakeup fd is in the same poll set, so a wakeup from another thread is consumed here too.
 
 void WindowManager_updateExt(WindowManager *manager) {
 
@@ -522,12 +551,105 @@ void WindowManager_updateExt(WindowManager *manager) {
 
 	wl_display_flush(display);
 
-	struct pollfd pfd = (struct pollfd) { .fd = wl_display_get_fd(display), .events = POLLIN };
+	struct pollfd pfds[2] = {
+		(struct pollfd){ .fd = wl_display_get_fd(display), .events = POLLIN },
+		(struct pollfd){ .fd = lmanager->wakeupFd,         .events = POLLIN }
+	};
 
-	if(poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
+	if(poll(pfds, 2, 0) > 0 && (pfds[0].revents & POLLIN))
 		wl_display_read_events(display);
 
 	else wl_display_cancel_read(display);
 
+	LWindowManager_drainWakeup(lmanager);
+
 	wl_display_dispatch_pending(display);
+}
+
+//Blocks until the compositor or a wakeup ends the wait; a headless manager sleeps at most 16 ms.
+
+Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	LWindowManager *lmanager = (LWindowManager*)manager->platformData.ptr;
+
+	if(!lmanager) {
+		Thread_sleep(WindowManager_waitMs(timeout, true, 16) * MS);
+		return true;
+	}
+
+	struct wl_display *display = lmanager->display;
+
+	while(wl_display_prepare_read(display) != 0)
+		wl_display_dispatch_pending(display);
+
+	I32 displayEvents = POLLIN;
+
+	if(wl_display_flush(display) == -1) {
+
+		if(errno == EAGAIN)
+			displayEvents |= POLLOUT;    //Send buffer full: this poll also waits for writability
+
+		else if(errno != EPIPE) {        //EPIPE stays quiet: the compositor's error event still has to surface
+
+			wl_display_cancel_read(display);
+
+			retError(clean, Error_platformError(0, errno, "WindowManager_waitExt() wl_display_flush() failed"));
+		}
+	}
+
+	struct pollfd pfds[2] = {
+		(struct pollfd){ .fd = wl_display_get_fd(display), .events = displayEvents },
+		(struct pollfd){ .fd = lmanager->wakeupFd,         .events = POLLIN }
+	};
+
+	const U64 waitMs = WindowManager_waitMs(timeout, false, I32_MAX - 1);
+
+	const I32 pollResult = poll(pfds, 2, waitMs == U64_MAX ? -1 : (I32) waitMs);
+
+	if(pollResult < 0) {
+
+		wl_display_cancel_read(display);
+
+		if(errno == EINTR)
+			return true;    //An interrupt: the caller's next step sees Platform_interruptRequested
+
+		retError(clean, Error_platformError(0, errno, "WindowManager_waitExt() poll() failed"));
+	}
+
+	//Cancel the read claim only when read_events is not called at all.
+
+	if(pollResult > 0 && (pfds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
+		if(wl_display_read_events(display) < 0 && errno != EAGAIN && errno != EINTR)
+			retError(clean, Error_platformError(0, errno, "WindowManager_waitExt() wl_display_read_events() failed"));
+	}
+	else wl_display_cancel_read(display);
+
+	LWindowManager_drainWakeup(lmanager);
+
+	wl_display_dispatch_pending(display);
+
+clean:
+	return s_uccess;
+}
+
+//Thread-safe.
+
+Bool WindowManager_wakeup(WindowManager *manager) {
+
+	if(!manager)
+		return false;
+
+	LWindowManager *lmanager = (LWindowManager*)manager->platformData.ptr;
+
+	if(!lmanager || lmanager->wakeupFd < 0)
+		return true;
+
+	const U64 one = 1;
+
+	if(write(lmanager->wakeupFd, &one, sizeof(one)) != (I32) sizeof(one))
+		return errno == EAGAIN;    //Counter full: already woken
+
+	return true;
 }

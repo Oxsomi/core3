@@ -89,6 +89,17 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 
 Bool WindowManager_wait(WindowManager *manager, Error *e_rr);
 
+//Blocks until an event, a wakeup or the timeout, then dispatches what arrived, so callbacks may run here.
+// Manager thread only. 0 polls once and returns; U64_MAX waits for events only. Web returns an
+// unsupported-operation error; a platform without a blocking primitive (headless) returns after at most 16 ms.
+
+Bool WindowManager_waitEvents(WindowManager *manager, Ns timeout, Error *e_rr);
+
+//Wakes a thread blocked in WindowManager_waitEvents; a wakeup before the wait is not lost. Thread-safe;
+// must not race WindowManager_free, which closes the wakeup primitive.
+
+Bool WindowManager_wakeup(WindowManager *manager);
+
 impl Bool WindowManager_supportsFormat(const WindowManager *manager, EWindowFormat format);
 
 Bool WindowManager_createWindow(

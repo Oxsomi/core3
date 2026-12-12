@@ -903,6 +903,11 @@ clean:
 	return s_uccess;
 }
 
+//Not implemented on macOS yet.
+Bool Window_requestRedraw(Window *w) {
+	return w != NULL;
+}
+
 /*
 Error Window_presentPhysical(Window *w) {
 

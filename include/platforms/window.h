@@ -234,6 +234,11 @@ impl Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr);
 impl Bool Window_toggleFullScreen(Window *w, Error *e_rr);
 impl Bool Window_presentPhysical(Window *w, Error *e_rr);
 
+//Asks for a redraw of this window and wakes a loop sleeping in WindowManager_waitEvents so the
+// next step draws. Thread-safe: may be called from any thread.
+
+impl Bool Window_requestRedraw(Window *w);
+
 static inline void *Window_ext(Window *w) {
 	return w && w->type == EWindowType_Physical ? (void*) (w + 1) : NULL;
 }
