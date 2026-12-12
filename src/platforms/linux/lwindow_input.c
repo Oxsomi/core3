@@ -33,37 +33,35 @@
 #include <xkbcommon/xkbcommon.h>
 #include <wayland-cursor.h>
 
-static U32 LWindow_edgeIndex(U32 edge) {
+//Resize edges map onto the four resize shapes; an active edge takes priority
+static ECursorShape LWindow_edgeShape(U32 edge) {
 	switch(edge) {
-		case XDG_TOPLEVEL_RESIZE_EDGE_TOP:          return 1;
-		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM:       return 2;
-		case XDG_TOPLEVEL_RESIZE_EDGE_LEFT:         return 3;
-		case XDG_TOPLEVEL_RESIZE_EDGE_RIGHT:        return 4;
-		case XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT:     return 5;
-		case XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT:    return 6;
-		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT:  return 7;
-		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT: return 8;
-		default:                                    return 0;
+		case XDG_TOPLEVEL_RESIZE_EDGE_TOP:
+		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM:       return ECursorShape_ResizeNS;
+		case XDG_TOPLEVEL_RESIZE_EDGE_LEFT:
+		case XDG_TOPLEVEL_RESIZE_EDGE_RIGHT:        return ECursorShape_ResizeWE;
+		case XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT:
+		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT: return ECursorShape_ResizeNWSE;
+		case XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT:
+		case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT:  return ECursorShape_ResizeNESW;
+		default:                                    return ECursorShape_Default;
 	}
 }
 
-static void LWindow_updateCursor(Window *w, U32 resizeEdge) {
+static void LWindow_setPointerShape(Window *w, ECursorShape shape) {
 
 	LWindow *lwin = WindowExt(w, LWindow);
 	LWindowManager *manager = (LWindowManager*)w->owner->platformData.ptr;
 
-	if(!lwin->barPointer || !lwin->barSurface || !manager->cursorSurface)
+	if(!lwin->barPointer || !manager->cursorSurface)
 		return;
 
-	U32 idx = LWindow_edgeIndex(resizeEdge);
+	if(shape == ECursorShape_Hidden) {
+		wl_pointer_set_cursor(lwin->barPointer, lwin->lastPointerSerial, NULL, 0, 0);
+		return;
+	}
 
-	if (w->flags & (EWindowFlags_IsFullscreen | EWindowFlags_IsMaximized))
-		idx = 0;
-
-	struct wl_cursor *cursor = manager->cursors[idx];
-
-	if(!cursor)
-		cursor = manager->cursors[0];
+	struct wl_cursor *cursor = manager->shapeCursors[shape];
 
 	if(!cursor || !cursor->image_count)
 		return;
@@ -85,6 +83,18 @@ static void LWindow_updateCursor(Window *w, U32 resizeEdge) {
 	wl_surface_attach(manager->cursorSurface, buffer, 0, 0);
 	wl_surface_damage_buffer(manager->cursorSurface, 0, 0, I32_MAX, I32_MAX);
 	wl_surface_commit(manager->cursorSurface);
+}
+
+static void LWindow_updateCursor(Window *w, U32 resizeEdge) {
+
+	LWindow *lwin = WindowExt(w, LWindow);
+
+	ECursorShape shape = lwin->cursorShape;
+
+	if(resizeEdge && !(w->flags & (EWindowFlags_IsFullscreen | EWindowFlags_IsMaximized)))
+		shape = LWindow_edgeShape(resizeEdge);
+
+	LWindow_setPointerShape(w, shape);
 }
 
 static U32 LWindow_resizeEdge(const Window *w, I32 x, I32 y) {
@@ -111,6 +121,38 @@ static U32 LWindow_resizeEdge(const Window *w, I32 x, I32 y) {
 	return XDG_TOPLEVEL_RESIZE_EDGE_NONE;
 }
 
+Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w)
+		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
+
+	if((U32) shape >= (U32) ECursorShape_Count)
+		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
+
+	if(w->type != EWindowType_Physical)
+		retError(clean, Error_unsupportedOperation(
+			0, "Window_setCursorShape() virtual windows have no pointer"
+		));
+
+	LWindow *lwin = WindowExt(w, LWindow);
+
+	if(lwin->cursorShape != shape) {
+
+		lwin->cursorShape = shape;
+
+		if(lwin->pointerCurrentSurface == (struct wl_surface*)w->nativeHandle)
+			LWindow_updateCursor(w, LWindow_resizeEdge(w, lwin->contentPointerX, lwin->contentPointerY));
+
+		else if(lwin->pointerCurrentSurface && lwin->pointerCurrentSurface == lwin->barSurface)
+			LWindow_setPointerShape(w, ECursorShape_Default);
+	}
+
+clean:
+	return s_uccess;
+}
+
 static void LWindow_pointerEnterBar(
 	void *data, struct wl_pointer *ptr, U32 serial,
 	struct wl_surface *surface, wl_fixed_t sx, wl_fixed_t sy
@@ -128,7 +170,7 @@ static void LWindow_pointerEnterBar(
 		Bool wasInBar      = lwin->pointerInBar;
 		lwin->pointerInBar = true;
 		if(!wasInBar) LWindow_redrawBar(w);   //Entering bar: always redraw once
-		LWindow_updateCursor(w, XDG_TOPLEVEL_RESIZE_EDGE_NONE);
+		LWindow_setPointerShape(w, ECursorShape_Default);
 		return;
 	}
 
@@ -177,7 +219,7 @@ static void LWindow_pointerLeaveBar(
 
 	if(surface == (struct wl_surface*)w->nativeHandle) {
 
-		LWindow_updateCursor(w, XDG_TOPLEVEL_RESIZE_EDGE_NONE);
+		LWindow_setPointerShape(w, ECursorShape_Default);
 
 		//Pointer has left the surface; no further motion events are coming.
 		//Settle RX/RY back to zero, same reasoning as touch-up/cancel above

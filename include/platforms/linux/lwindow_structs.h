@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/types.h"
+#include "platforms/window.h"
 #include <wayland-client.h>
 #include <xdg_shell_client_protocol.h>
 #include <xdg_decoration_client_protocol.h>
@@ -71,7 +72,7 @@ typedef struct LWindowManager {
 	U32 xdgWmBaseId,     subcompositorId;
 
 	struct wl_cursor_theme *cursorTheme;
-	struct wl_cursor       *cursors[9];          //One per resize edge + default
+	struct wl_cursor       *shapeCursors[ECursorShape_Count];   //One per ECursorShape, NULL for Hidden
 	struct wl_surface      *cursorSurface;
 
 	//Input seat
@@ -145,6 +146,8 @@ typedef struct LWindow {
 	struct xkb_context      *xkbContext;
 	struct xkb_state        *xkbState;
  
+	ECursorShape cursorShape;
+
 	//Bar pointer (only non-NULL when barSurface is active)
 	struct wl_pointer       *barPointer;
 

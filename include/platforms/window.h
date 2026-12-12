@@ -75,6 +75,25 @@ typedef enum EWindowFlags {
 	EWindowFlags_IsMaximized             = 1 << 7
 } EWindowFlags;
 
+//Cursor shape the application wants for the pointer over a window
+typedef enum ECursorShape {
+	ECursorShape_Default,
+	ECursorShape_Text,
+	ECursorShape_Pointer,
+	ECursorShape_Wait,                 //Busy, pointer stays visible
+	ECursorShape_Crosshair,
+	ECursorShape_Move,
+	ECursorShape_ResizeNS,
+	ECursorShape_ResizeWE,
+	ECursorShape_ResizeNWSE,           //Diagonal resize, top left to bottom right
+	ECursorShape_ResizeNESW,           //Diagonal resize, top right to bottom left
+	ECursorShape_Forbidden,
+	ECursorShape_Help,
+	ECursorShape_Hidden,               //No pointer image over the window
+
+	ECursorShape_Count
+} ECursorShape;
+
 #define _RESOLUTION(w, h) (w << 16) | h
 
 //Commonly used resolutions
@@ -233,6 +252,9 @@ typedef struct Window {
 impl Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr);
 impl Bool Window_toggleFullScreen(Window *w, Error *e_rr);
 impl Bool Window_presentPhysical(Window *w, Error *e_rr);
+
+//Cursor shape for the pointer over this window; only from the manager's thread
+impl Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr);
 
 static inline void *Window_ext(Window *w) {
 	return w && w->type == EWindowType_Physical ? (void*) (w + 1) : NULL;

@@ -236,6 +236,7 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	(void) window.toggleFullScreen(e_rr);
 	(void) window.setTitle("type check", e_rr);
 	(void) window.terminate();
+	(void) window.setCursorShape(c::ECursorShape_Text, e_rr);
 	(void) window.data<c::U32>();
 
 	//Input decodes.
@@ -348,4 +349,27 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+
+	Test_setModule(t, "Window/CursorShapes");
+
+	c::Window w = {};
+	w.type = c::EWindowType_Virtual;
+
+	err = c::Error_none();
+	Test_assert(
+		t, "virtual window refused", !c::Window_setCursorShape(&w, c::ECursorShape_Text, &err) &&
+			err.genericError == c::EGenericError_UnsupportedOperation
+	);
+
+	err = c::Error_none();
+	Test_assert(
+		t, "shape count refused", !c::Window_setCursorShape(&w, c::ECursorShape_Count, &err) &&
+			err.genericError == c::EGenericError_InvalidEnum && err.paramId == 1
+	);
+
+	err = c::Error_none();
+	Test_assert(
+		t, "null window refused", !c::Window_setCursorShape(NULL, c::ECursorShape_Text, &err) &&
+			err.genericError == c::EGenericError_NullPointer
+	);
 }

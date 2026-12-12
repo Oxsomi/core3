@@ -44,7 +44,11 @@
 #include <Windows.h>
 #include <dwmapi.h>
 
-U32 Window_extSize = 0;
+typedef struct WWindow {
+	ECursorShape cursorShape;
+} WWindow;
+
+U32 Window_extSize = sizeof(WWindow);
 
 Bool WindowManager_updateMonitorsExt(ListMonitor *monitors, LPCRECT clip, Error *e_rr);
 
@@ -124,6 +128,33 @@ clean:
 		ReleaseDC(w->nativeHandle, screen);
 
 	return s_uccess;
+}
+
+static void WWindow_showCursor(Window *w) {
+
+	static const LPCWSTR cursorIds[ECursorShape_Count] = {
+		/*Default    */ IDC_ARROW,
+		/*Text       */ IDC_IBEAM,
+		/*Pointer    */ IDC_HAND,
+		/*Wait       */ IDC_APPSTARTING,
+		/*Crosshair  */ IDC_CROSS,
+		/*Move       */ IDC_SIZEALL,
+		/*ResizeNS   */ IDC_SIZENS,
+		/*ResizeWE   */ IDC_SIZEWE,
+		/*ResizeNWSE */ IDC_SIZENWSE,
+		/*ResizeNESW */ IDC_SIZENESW,
+		/*Forbidden  */ IDC_NO,
+		/*Help       */ IDC_HELP,
+		/*Hidden     */ NULL};
+
+	const WWindow *ww = WindowExt(w, WWindow);
+
+	if(ww->cursorShape == ECursorShape_Hidden) {
+		SetCursor(NULL);
+	} else {
+		HCURSOR cursor = LoadCursorW(NULL, cursorIds[ww->cursorShape]);
+		SetCursor(cursor);
+	}
 }
 
 LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -816,6 +847,17 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 			return 0;
 		}
 
+		//Cursor
+
+		case WM_SETCURSOR:
+
+			if(LOWORD(lParam) == HTCLIENT) {
+				WWindow_showCursor(w);
+				return TRUE;
+			}
+
+			break;
+
 		//Render
 
 		case WM_PAINT: {
@@ -948,6 +990,42 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 	}
 
 	return DefWindowProc(hwnd, message, wParam, lParam);
+}
+
+//The shape the application wants over this window; applied at once when the pointer is inside
+Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w)
+		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
+
+	if((U32) shape >= (U32) ECursorShape_Count)
+		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
+
+	if(w->type != EWindowType_Physical)
+		retError(clean, Error_unsupportedOperation(
+			0, "Window_setCursorShape() virtual windows have no pointer"
+		));
+
+	WWindow *ww = WindowExt(w, WWindow);
+
+	if(ww->cursorShape != shape) {
+
+		ww->cursorShape = shape;
+
+		POINT pt;
+
+		if(GetCursorPos(&pt) && WindowFromPoint(pt) == (HWND) w->nativeHandle) {
+			LRESULT hit = SendMessageW((HWND) w->nativeHandle, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y));
+
+			if(hit == HTCLIENT)
+				WWindow_showCursor(w);
+		}
+	}
+
+clean:
+	return s_uccess;
 }
 
 Bool WindowManager_supportsFormat(const WindowManager *manager, EWindowFormat format) {
