@@ -365,11 +365,9 @@ void TestFont_buildEx(
 	//loca.
 
 	for(U32 i = 0; i <= TEST_FONT_NUM_GLYPHS; ++i) {
-
 		if(longLoca)
 			Tf_put32(font, glyphOffsets[i]);
-		else
-			Tf_put16(font, (U16) (glyphOffsets[i] / 2));
+		else Tf_put16(font, (U16) (glyphOffsets[i] / 2));
 	}
 
 	Tf_pad4(font);
@@ -413,8 +411,7 @@ void TestFont_buildEx(
 
 	if(cmapFormat12)
 		Tf_cmapBody12(font);
-	else
-		Tf_cmapBody4(font);
+	else Tf_cmapBody4(font);
 
 	Tf_pad4(font);
 

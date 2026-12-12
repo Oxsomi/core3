@@ -580,12 +580,10 @@ extern "C" void Test_atlasNullguards(Test *t) {
 //Refusing the second call reaches the Buffer_free cleanup branch in GlyphAtlas_alloc, which a zeroed Allocator cannot.
 
 typedef struct AtlasFailingAlloc {
-
 	const Allocator *inner;
 	U64 failAt;
 	U64 count;
 	Bool hit;
-
 } AtlasFailingAlloc;
 
 static Bool AtlasFailingAlloc_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {

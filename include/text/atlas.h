@@ -45,13 +45,11 @@ typedef struct AtlasRect {
 } AtlasRect;
 
 typedef struct GlyphAtlasPage {
-
 	Buffer pixels;            //R8, width * height bytes, zeroed at creation
 	U32 width, height;
 	U32 shelfX;               //Left edge of the next free spot on the current shelf
 	U32 shelfY;               //Top edge of the current shelf
 	U32 shelfHeight;          //Tallest slot taken on the current shelf
-
 } GlyphAtlasPage;
 
 TList(GlyphAtlasPage);

@@ -867,8 +867,7 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 			RasterPath_quadTo(&scaled, (seg->cx << 10) + offX, (seg->cy << 10) + offY,
 				(seg->x1 << 10) + offX, (seg->y1 << 10) + offY
 			);
-		else
-			RasterPath_lineTo(&scaled, (seg->x1 << 10) + offX, (seg->y1 << 10) + offY);
+		else RasterPath_lineTo(&scaled, (seg->x1 << 10) + offX, (seg->y1 << 10) + offY);
 	}
 
 	RasterPath_close(&scaled);
