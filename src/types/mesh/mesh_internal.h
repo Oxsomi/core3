@@ -30,9 +30,14 @@
 #include "types/container/list_basic_types.h"
 #include "types/math/vec4.h"
 #include "types/base/string_base.h"
+#include "types/base/error.h"
 
 typedef struct Allocator Allocator;
-typedef struct Error Error;
+
+//---------------------------------------------------------------- Reading the flat form back
+
+U32 MeshFlat_index(const MeshFlat *mesh, U64 at);
+Bool MeshFlat_checkGeometry(const MeshFlat *mesh, Error *e_rr);
 
 //The window a reader pulls the file through. A dragon is a 30 MiB text file and its decoded form is a fraction
 // of that, so mapping the source whole would be the largest allocation of the read.
