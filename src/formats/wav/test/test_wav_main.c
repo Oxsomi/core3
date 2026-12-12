@@ -62,6 +62,7 @@ OXC3_TEST_MAIN(formats_wav) {
 	Test_WAVReadChunkBounds(&t);
 	Test_WAVReadFmtChunk(&t);
 	Test_WAVReadAdditionalChunksAndRates(&t);
+	Test_WAVReadReasons(&t);
 
 	//WAV_write failures and limits
 	Test_WAVWriteFailedWrites(&t);
