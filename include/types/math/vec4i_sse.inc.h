@@ -84,6 +84,15 @@ static inline I32x4 I32x4_mul(I32x4 a, I32x4 b) { return _mm_mullo_epi32(a, b); 
 static inline I32x4 I32x4_addI64x2(I32x4 a, I32x4 b) { return _mm_add_epi64(a, b); }
 static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) { return _mm_mul_epu32(a, b); }
 
+//Unsigned bytes: sumU8x8AsU64x2 adds the 8 of each U64 lane, dotU8x4AsU32x4 the 4 of each U32 lane times those of b.
+//b's bytes are at most 64: pmaddubsw adds two neighbouring products in a saturating I16.
+
+static inline I32x4 I32x4_sumU8x8AsU64x2(I32x4 a) { return _mm_sad_epu8(a, _mm_setzero_si128()); }
+
+static inline I32x4 I32x4_dotU8x4AsU32x4(I32x4 a, I32x4 b) {
+	return _mm_madd_epi16(_mm_maddubs_epi16(a, b), _mm_set1_epi16(1));
+}
+
 static inline I32x4 I32x4_negate(I32x4 a) { return I32x4_sub(I32x4_zero(), a); }
 
 //Clamps

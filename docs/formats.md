@@ -53,3 +53,59 @@ has to include another to name a value.
 
 Texture formats (the channel layout of a texture's texels) are types rather than a file format, see
 [types.md](types.md).
+
+## Inflate
+
+`formats/inflate` is the DEFLATE/zlib decompressor (RFC 1951 and 1950). It is allocation-free: the
+caller sizes and owns the output buffer.
+
+- **Entry points** (`formats/inflate/inflate.h`): `Inflate_inflate` takes a raw DEFLATE stream;
+  `Inflate_zlib` wraps it with the 2-byte zlib header (method, window, FCHECK, preset dictionary
+  refused) and the Adler-32 trailer check.
+- **Coverage**: stored, fixed-Huffman and dynamic-Huffman blocks, all code-length encodings (repeat
+  16/17/18), canonical table builds with the oversubscribed and incomplete-table rules of the spec
+  enforced; a truncated stream, a bad block type, a bad Huffman table or an output that would
+  overflow the caller's buffer is an error, not a partial success.
+- **Shape**: a 64-bit bit buffer feeds a 9-bit primary Huffman table, with a canonical walk for the
+  10..15-bit codes; one table build per dynamic block, the fixed tables once per stream. Matches at
+  distance >= 8 copy eight bytes at a time, the whole copy bound-checked once.
+- **Checksums**: Adler-32 is verified against the trailer; the check covers the whole output,
+  matching zlib's own behaviour. It runs through `Buffer_adler32`, on `I32x4` on SIMD builds and
+  portable scalar code elsewhere.
+
+## PNG
+
+`formats/png` is the PNG decoder (RFC 2083 / ISO/IEC 15948). It decodes to a row-packed pixel
+buffer in the `ETextureFormatId` the header names, allocated by the passed allocator and freed by
+the caller.
+
+- **Entry points** (`formats/png/png.h`): `Png_readInfo` returns dimensions, bit depth, color type,
+  interlace, gamma, pHYs and the texture format the decode will produce, from the signature and IHDR
+  alone (plus gAMA/pHYs when they precede the first IDAT); it does not decode pixels. `Png_decode`
+  returns the whole image in one buffer in that format (`ETextureFormat_R8/RG8/RGBA8` or the 16-bit
+  twins, indexed resolved through PLTE), and refuses a `pixelsOut` that already holds data: it must
+  be empty or null on entry.
+- **Validation**: signature, chunk CRCs, chunk ordering (IHDR first and once, PLTE before the first
+  IDAT and never for gray types, tRNS after PLTE for indexed and never for gray-alpha/RGBA, IDAT
+  chunks consecutive, IEND last with length 0 and nothing after it), length and value bounds on IHDR
+  fields, the legal depth/color-type combinations of the spec, exact tRNS lengths (2 bytes for gray,
+  6 for truecolor) with a second tRNS refused, PLTE no longer than 2^bitDepth entries, the inflate
+  output size against the expected filtered size, and the zlib stream must use every IDAT byte
+  (`Inflate_zlibConsumed`), so data after it is refused. At decode time a palette index at or past
+  the PLTE entry count is refused. Unknown critical chunks are an error; unknown ancillary chunks are skipped.
+- **Limits**: the filtered image may never exceed 1032 times the total IDAT bytes, since DEFLATE
+  expands at most about 1032:1; a tiny hostile file cannot make the decoder request gigabytes of
+  pixel and intermediate buffers up front. Larger declarations are refused before any large
+  allocation.
+- **Coverage**: color types 0/2/3/4/6 at bit depths 1/2/4/8/16, non-interlaced and Adam7 (the seven
+  passes are decoded and scattered per the spec's interlace pattern), all five filter types, tRNS
+  mapped into the output alpha (gray to R/RG, indexed resolved against the palette, raw-value compare
+  for sub-8-bit depths), 16-bit inputs kept 16-bit and sub-byte grays scaled up with the spec's
+  0->0 / max->255 replication.
+- **Bit-exactness**: 33 generated fixtures (a matrix over depth and color type, plus filter,
+  interlace, palette, tRNS, multi-IDAT and ancillary-chunk cases) are compared against the expected
+  bytes computed in the committed generator; 48 corrupt files must be refused and 4 header-only
+  fixtures pin `Png_readInfo`. A deterministic mutation fuzz pass (single-byte XORs with repaired
+  chunk CRCs, over both the compressed IDAT bytes and the filtered stream re-wrapped as stored
+  blocks) sends every fixture through the accept and reject paths; it is the tripwire for
+  memory-safety regressions under sanitizer builds.
