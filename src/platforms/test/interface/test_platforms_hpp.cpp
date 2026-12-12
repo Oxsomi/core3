@@ -405,10 +405,16 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 		Ns start = Time_now();
 		Test_assert(t, "waitEventsZero", mgrOk && WindowManager_waitEvents(&mgr, 0, &t->err) && Time_now() - start < 100 * MS);
 
-		start = Time_now();
-		Test_assert(t, "waitEventsTimeout",
-			mgrOk && WindowManager_waitEvents(&mgr, 20 * MS, &t->err) && Time_now() - start >= 10 * MS
-		);
+		//A wait ends early on an event, and a starting app still gets some (Android), so one of ten has to last
+
+		Bool slept = false;
+
+		for(U32 i = 0; i < 10 && mgrOk && !slept; ++i) {
+			start = Time_now();
+			slept = WindowManager_waitEvents(&mgr, 20 * MS, &t->err) && Time_now() - start >= 10 * MS;
+		}
+
+		Test_assert(t, "waitEventsTimeout", slept);
 
 		WaitThreadContext wrongThread;
 		wrongThread.manager = &mgr;
