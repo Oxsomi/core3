@@ -21,7 +21,8 @@
 //platforms/test/interface/test_platforms_file_hpp.cpp
 //
 //Runs platforms/file.hpp's FileHandle, where test_platforms_hpp.cpp only compiles it: a file written, then read back
-//whole, from an offset to its end and as a range inside it, with a read past the end refused.
+// whole, from an offset to its end and as a range inside it, with a read past the end refused, then adopted into
+// a FileStream that reads it back.
 
 #include "platforms/file.hpp"
 
@@ -44,10 +45,12 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 	const c::C8 payload[] = "0123456789abcdef";
 	const c::U64 length = sizeof(payload) - 1;
 	const StringView loc("platform_test_hpp_read.bin");
+	const StringView adoptLoc("platform_test_hpp_adopt.bin");
 
 	file::Types types(&alloc);
-	Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc);
-	FileHandle handle;
+	Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc), viaStream(alloc);
+	FileHandle handle, adoptHandle;
+	FileStream stream;
 
 	Test_assert(t, "write", file::write(c::Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
 
@@ -80,5 +83,26 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
+	Test_assert(t, "adoptWrite", file::write(c::Buffer_createRefConst(payload, length), adoptLoc, types, 0, 0, 0, true, e_rr));
+
+	if(Test_assert(t, "adoptOpen", FileHandle::open(adoptLoc, types, adoptHandle, c::EFileOpenType_Read, false, e_rr))) {
+
+		if(Test_assert(t, "adopt", FileStream::adopt(adoptHandle, types, stream, e_rr))) {
+
+			Test_assert(t, "adoptEmptiesHandle", !adoptHandle.valid());
+			Test_assert(t, "adoptRefCount", c::AtomicI64_load(&stream.data()->handle->refCount) == 1);
+
+			Test_assert(
+				t, "adoptRead",
+				viaStream.createUninitializedBytes(length, e_rr) &&
+				c::Stream_read(&stream.data()->parent, 0, length, viaStream.handle(), &alloc, e_rr) &&
+				c::Buffer_eq(viaStream.handle(), c::Buffer_createRefConst(payload, length))
+			);
+		}
+
+		stream.release();
+	}
+
+	Test_assert(t, "adoptRemove", file::remove(adoptLoc, &alloc, e_rr));
 	Test_assert(t, "remove", file::remove(loc, &alloc, e_rr));
 }

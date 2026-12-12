@@ -287,6 +287,7 @@ namespace oxc {
 		[[nodiscard]] c::RefPtr *handle() const noexcept { return ref.handle(); }
 		[[nodiscard]] c::FileHandle *data() const noexcept { return ref.data(); }
 		void release() noexcept { ref.release(); }
+		[[nodiscard]] c::RefPtr *steal() noexcept { return ref.steal(); }
 	};
 
 	//---------------------------------------------------------------- streams
@@ -331,12 +332,12 @@ namespace oxc {
 
 			result = FileStream();
 
-			c::FileHandleRef *h = handle.handle();
+			c::FileHandleRef *h = handle.steal();
 			c::StreamRef *raw = nullptr;
 
 			const c::Bool ok = c::FileHandle_openStream(&h, &types.fileStream, &raw, e_rr);
 
-			handle.release();
+			c::RefPtr_dec(&h);
 
 			if(!ok)
 				return false;
