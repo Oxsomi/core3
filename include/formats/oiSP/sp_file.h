@@ -157,6 +157,8 @@ typedef enum ESPField {
 //Stable path name of a field, e.g. "rtv.format", used by the report, a template and the sweep syntax.
 
 const C8 *ESPField_name(ESPField field);
+
+//Whether the field carries per-index values; an out of range field answers false.
 Bool ESPField_isIndexed(ESPField field);
 
 //How many indices an indexed field has (8 per render target, 16 per vertex buffer), 1 for a field without any.
@@ -168,7 +170,8 @@ U8 ESPField_indexCount(ESPField field);
 
 Bool ESPField_parsePath(CharString path, ESPField *field, U8 *index);
 
-//Why reflection can't prove a field, and which values are legal; both are static text keyed off the field.
+//Why reflection can't prove a field, and which values are legal; both are static text keyed off the field,
+// borrowed and never freed, and an out of range field gives the empty string.
 
 const C8 *ESPField_reason(ESPField field);
 const C8 *ESPField_domain(ESPField field);
@@ -294,6 +297,7 @@ typedef struct SPBlendStateStored {
 
 } SPBlendStateStored;
 
+//An out of range render target (8 or above) answers false.
 Bool SPBlendStateRuntime_storesAttachment(SPBlendStateRuntime blend, U8 renderTarget);
 U8 SPBlendStateRuntime_storedAttachmentCount(SPBlendStateRuntime blend);
 
@@ -418,8 +422,15 @@ typedef struct SPFile {
 
 TList(SPFile);
 
+//The out SPFile has to be empty (no pipelines and no names yet), and a failure leaves it empty.
+//CreateNoReserve skips the initial reserve and is consumed; HideMagicNumber is kept for the writer; every
+// other bit is refused.
 Bool SPFile_create(ESPSettingsFlags flags, const Allocator *alloc, SPFile *spFile, Error *e_rr);
+
+//Frees every list, the embedded layouts included, and zeroes the struct, so it can be created into again; NULL is fine.
 void SPFile_free(SPFile *spFile, const Allocator *alloc);
+
+//Frees every file and then the list itself; a NULL list is left alone.
 void ListSPFile_freeUnderlying(ListSPFile *files, const Allocator *alloc);
 
 //Add a string to the pool (deduplicated), returning its id.
@@ -460,6 +471,7 @@ Bool SPFile_derivePipeline(
 
 //The kind specific state of a pipeline, or NULL when it isn't that kind.
 //Compute has no extra state, so a NULL from both simply means a compute pipeline.
+//NULL also for a NULL file, an out of range pipeline id or a state index past the pool.
 
 const SPGraphicsState *SPFile_graphicsState(const SPFile *spFile, U32 pipelineId);
 const SPRaytracingState *SPFile_raytracingState(const SPFile *spFile, U32 pipelineId);
@@ -472,6 +484,7 @@ SPRaytracingState *SPFile_raytracingStateMut(SPFile *spFile, U32 pipelineId);
 Bool SPFile_supply(SPFile *spFile, U32 pipelineId, ESPField field, U8 index, U32 value, Error *e_rr);
 
 //A pipeline is exact only when nothing was assumed; anything else describes a state nobody chose.
+//An unknown pipeline counts 0 assumed, so isExact answers true for it.
 
 Bool SPFile_isExact(const SPFile *spFile, U32 pipelineId);
 U64 SPFile_assumedCount(const SPFile *spFile, U32 pipelineId);
@@ -499,6 +512,9 @@ Bool SPFile_print(
 
 Bool SPFile_finalize(SPFile *spFile, const Allocator *alloc, Error *e_rr);
 
+//A NULL stream only adds the size to *offset, without writing.
+//*offset advances past the written file on success only and has to be 16-byte aligned at entry.
+//HideMagicNumber in the file's flags omits the magic number.
 Bool SPFile_write(
 	const SPFile *spFile,
 	const Allocator *alloc,
@@ -507,6 +523,10 @@ Bool SPFile_write(
 	Error *e_rr
 );
 
+//The out SPFile has to be empty and is left untouched on failure.
+//*offset has to be 16-byte aligned at entry and advances as data is consumed, also on failure.
+//isSubFile expects no magic number and marks the file HideMagicNumber. Trailing data is left alone.
+//The caller owns the file and frees it with SPFile_free.
 Bool SPFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Allocator *alloc, SPFile *spFile, Error *e_rr);
 
 //File headers (file spec: docs/file/oiSP.md)

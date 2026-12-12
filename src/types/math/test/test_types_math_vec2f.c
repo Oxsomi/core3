@@ -23,6 +23,8 @@
 #include "test_types_math_shared.h"
 #include "types/math/vec2f.h"
 
+static_assert(sizeof(F32x2) == 8 && alignof(F32x2) == 8, "F32x2 layout");
+
 void Test_vec2f(Test *test) {
 
 	Test_setModule(test, "F32x2");
