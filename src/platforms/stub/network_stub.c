@@ -26,7 +26,6 @@
 #define NOT_IMPLEMENTED(fn) Error_unsupportedOperation(0, fn "() is not implemented on this platform yet")
 
 Bool Error_isWouldBlock(const Error *err) {
-
 	(void) err;
 	return false;
 }
@@ -69,7 +68,6 @@ clean:
 }
 
 void TcpListener_close(TcpListener *listener) {
-
 	if(listener)
 		listener->handle = 0;
 }
@@ -149,7 +147,6 @@ clean:
 }
 
 void TcpSocket_close(TcpSocket *socket) {
-
 	if(socket)
 		*socket = (TcpSocket) { .handle = 0 };
 }
@@ -209,7 +206,6 @@ clean:
 }
 
 void UdpSocket_close(UdpSocket *socket) {
-
 	if(socket)
 		socket->handle = 0;
 }
@@ -227,7 +223,6 @@ clean:
 }
 
 void SocketPoller_free(SocketPoller *poller) {
-
 	if(poller)
 		*poller = (SocketPoller) { .alloc = NULL };
 }

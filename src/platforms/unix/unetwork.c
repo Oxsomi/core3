@@ -98,6 +98,7 @@ static struct sockaddr *_toSockaddr(const IpAddress *address, struct sockaddr_st
 		*v6 = (struct sockaddr_in6) {
 			.sin6_family = AF_INET6, .sin6_port = htons(address->port), .sin6_scope_id = address->scopeId
 		};
+
 		for(U64 i = 0; i < 16; ++i)
 			v6->sin6_addr.s6_addr[i] = address->bytes[i];
 		*length = sizeof(struct sockaddr_in6);
@@ -127,11 +128,11 @@ static Bool _fromSockaddr(const struct sockaddr *sockaddr, socklen_t length, IpA
 		*address = (IpAddress) {
 			.family = EAddressFamily_IPv6, .port = ntohs(v6->sin6_port), .scopeId = v6->sin6_scope_id
 		};
+
 		for(U64 i = 0; i < 16; ++i)
 			address->bytes[i] = v6->sin6_addr.s6_addr[i];
 	}
-	else
-		retError(clean, Error_platformError(0, sockaddr->sa_family, "_fromSockaddr() unsupported family"));
+	else retError(clean, Error_platformError(0, sockaddr->sa_family, "_fromSockaddr() unsupported family"));
 
 	return true;
 
@@ -154,10 +155,8 @@ Bool Error_isWouldBlock(const Error *err) {
 static I64 _moveUpLowFd(I64 fd) {
 
 	if(fd >= 0 && fd <= 2) {
-
 		const I64 moved = dup((int) fd);
 		close((int) fd);
-
 		return moved;
 	}
 
@@ -343,9 +342,7 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 	int ready = 0;
 
 	for(U32 attempt = 0; attempt < 100; ++attempt) {
-
 		ready = poll(&probe, 1, 0);
-
 		if(ready >= 0 || errno != EINTR)
 			break;
 	}
@@ -459,7 +456,6 @@ static Bool _queryName(I64 fd, Bool local, IpAddress *address, Error *e_rr) {
 		: getpeername((int) fd, (struct sockaddr *) &storage, &length);
 
 	if(result < 0) {
-
 		const C8 *what = local ? "_queryName() getsockname failed" : "_queryName() getpeername failed";
 		retError(clean, Error_platformError(0, errno, what));
 	}
@@ -729,6 +725,7 @@ Bool SocketPoller_add(
 	poller->entries[poller->count] = (SocketPollEntry) {
 		.handle = handle, .requested = requested, .ready = 0, .userData = userData
 	};
+
 	*index = poller->count;
 	poller->count++;
 
@@ -843,7 +840,6 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 		if(waited >= (Ns) totalMillis * MS)
 			millis = 0;
 		else {
-
 			const Ns left = (Ns) totalMillis * MS - waited;
 			millis = (int) (left / MS + (left % MS != 0 ? 1 : 0));
 		}

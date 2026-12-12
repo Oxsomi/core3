@@ -105,7 +105,6 @@ static Bool _parseIPv4Text(CharString text, U8 bytes[4]) {
 		bytes[part] = (U8) value;
 
 		if(part < 3) {
-
 			if(end >= CharString_length(text))
 				return false;
 			partStart = end + 1;
@@ -193,7 +192,6 @@ static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 					return false;
 
 				if(part < 3) {
-
 					if(pos >= length)
 						return false;
 					pos += 1;
@@ -243,7 +241,6 @@ static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 			return false;
 
 		for(U32 g = 0; g < 8; ++g) {
-
 			bytes[g * 2] = (U8) (groups[g] >> 8);
 			bytes[g * 2 + 1] = (U8) groups[g];
 		}
@@ -260,15 +257,12 @@ static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 		return false;
 
 	for(U32 g = 0; g < before; ++g) {
-
 		bytes[g * 2] = (U8) (groups[g] >> 8);
 		bytes[g * 2 + 1] = (U8) groups[g];
 	}
 
 	for(U32 g = 0; g < after; ++g) {
-
 		const U32 slot = 8 - after + g;
-
 		bytes[slot * 2] = (U8) (groups[before + g] >> 8);
 		bytes[slot * 2 + 1] = (U8) groups[before + g];
 	}
@@ -309,7 +303,6 @@ Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
 	Bool bracketed = CharString_getAt(host, 0) == '[';
 
 	if(bracketed) {
-
 		if(CharString_getAt(host, CharString_length(host) - 1) != ']')
 			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() unterminated IPv6 bracket"));
 		host = CharString_createRefAutoConst(host.ptr + 1, CharString_length(host) - 2);
@@ -361,8 +354,7 @@ Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
 		for(U64 i = 0; i < 4; ++i)
 			parsed.bytes[i] = bytes[i];
 	}
-	else
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() not a numeric IPv4 or IPv6 address"));
+	else retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() not a numeric IPv4 or IPv6 address"));
 
 	*address = parsed;
 	return true;
@@ -388,7 +380,6 @@ static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Alloca
 		const Bool zero = g < 8 && bytes[g * 2] == 0 && bytes[g * 2 + 1] == 0;
 
 		if(zero) {
-
 			if(runStart < 0)
 				runStart = (I32) g;
 			continue;
@@ -399,7 +390,6 @@ static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Alloca
 			const U32 runLength = (U32) (g - runStart);
 
 			if(runLength >= 2 && runLength > bestLength) {
-
 				bestStart = runStart;
 				bestLength = runLength;
 			}

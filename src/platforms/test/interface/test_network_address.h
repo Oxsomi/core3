@@ -57,7 +57,6 @@ namespace oxc { namespace c {
 		(void) allocator;
 		(void) length;
 		(void) output;
-
 		if(e_rr)
 			*e_rr = c::Error_outOfMemory(0, "_failAlloc() simulated OOM");
 
@@ -65,7 +64,6 @@ namespace oxc { namespace c {
 	}
 
 	static void _failFree(void *allocator, c::Buffer buf) {
-
 		const c::Allocator *real = (const c::Allocator *) allocator;
 
 		if(real && buf.ptr)
@@ -133,7 +131,6 @@ namespace oxc { namespace c {
 		c::C8 host63[80];
 
 		for(c::U64 i = 0; i < 64; ++i) {
-
 			host64[i] = 'a';
 			if(i < 63)
 				host63[i] = 'a';

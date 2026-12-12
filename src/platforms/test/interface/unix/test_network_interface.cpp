@@ -266,7 +266,6 @@ extern "C" void Test_networkTcp(Test *t) {
 		v6Err.genericError == EGenericError_PlatformError &&
 		(v6Err.paramValue0 == (U64) EAFNOSUPPORT || v6Err.paramValue0 == (U64) EADDRNOTAVAIL)
 	) {
-
 		Test_print(t, "IPv6 unavailable (EAFNOSUPPORT/EADDRNOTAVAIL), skipping V6ONLY rows");
 	}
 	else {
@@ -525,7 +524,6 @@ extern "C" void Test_networkUdp(Test *t) {
 		v6Err.genericError == EGenericError_PlatformError &&
 		(v6Err.paramValue0 == (U64) EAFNOSUPPORT || v6Err.paramValue0 == (U64) EADDRNOTAVAIL)
 	) {
-
 		Test_print(t, "IPv6 loopback unavailable (EAFNOSUPPORT/EADDRNOTAVAIL), skipping IPv6 UDP rows");
 	}
 	else {
@@ -553,7 +551,6 @@ extern "C" void Test_networkUdp(Test *t) {
 		Bool v6PollOk = true;
 
 		for(I32 attempt = 0; attempt < 100 && !v6Read; ++attempt) {
-
 			v6PollOk &= SocketPoller_poll(&poller, SECOND, &v6Ready, &t->err);
 			if(v6Ready)
 				v6Read = true;
@@ -683,7 +680,6 @@ extern "C" void Test_networkPoller(Test *t) {
 	Bool probePollOk = true;
 
 	for(I32 attempt = 0; attempt < 100; ++attempt) {
-
 		probePollOk &= SocketPoller_poll(&poller, SECOND, &ready, &t->err);
 		if(ready)
 			break;
@@ -914,7 +910,6 @@ extern "C" void Test_networkPoller(Test *t) {
 		Bool rstServerPollOk = true;
 
 		for(I32 attempt = 0; attempt < 100 && !rstByteArrived; ++attempt) {
-
 			rstServerPollOk &= SocketPoller_poll(&rstPoller, SECOND, &rstServerReady, &t->err);
 			if(rstPoller.entries[rstServerIndex].ready & ESocketEvent_Read)
 				rstByteArrived = true;

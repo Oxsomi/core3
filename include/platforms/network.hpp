@@ -85,7 +85,6 @@ namespace oxc {
 			Listener &operator=(Listener &&other) noexcept {
 
 				if(this != &other) {
-
 					c::TcpListener_close(&_listener);
 					_listener = other._listener;
 					other._listener = {};
@@ -135,7 +134,6 @@ namespace oxc {
 			Tcp &operator=(Tcp &&other) noexcept {
 
 				if(this != &other) {
-
 					c::TcpSocket_close(&_socket);
 					_socket = other._socket;
 					other._socket = {};
@@ -190,7 +188,6 @@ namespace oxc {
 		//Listener::accept hands out an owning wrapper, so it needs the full Tcp definition.
 
 		inline c::Bool Listener::accept(Tcp *socket, c::Error *e_rr) noexcept {
-
 			socket->close();
 			return c::TcpListener_accept(&_listener, socket->raw(), e_rr);
 		}
@@ -214,7 +211,6 @@ namespace oxc {
 			Udp &operator=(Udp &&other) noexcept {
 
 				if(this != &other) {
-
 					c::UdpSocket_close(&_socket);
 					_socket = other._socket;
 					other._socket = {};
@@ -271,7 +267,6 @@ namespace oxc {
 			Poller &operator=(Poller &&other) noexcept {
 
 				if(this != &other) {
-
 					c::SocketPoller_free(&_poller);
 					_poller = other._poller;
 					other._poller = {};

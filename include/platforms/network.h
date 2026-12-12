@@ -46,16 +46,13 @@ typedef enum EAddressFamily {
 //For IPv4 only the first 4 bytes are used and scopeId stays 0.
 
 typedef struct IpAddress {
-
 	U8 bytes[16];
 	EAddressFamily family;
 	U16 port;
 	U32 scopeId;    //IPv6 zone index for link-local addresses, 0 for everything else
-
 } IpAddress;
 
 static inline IpAddress IpAddress_v4(U8 a, U8 b, U8 c, U8 d, U16 port) {
-
 	IpAddress address = { .bytes = { a, b, c, d }, .family = EAddressFamily_IPv4, .port = port };
 	return address;
 }
@@ -124,7 +121,7 @@ Bool TcpSocket_send(TcpSocket *socket, const Buffer *data, U64 *bytesSent, Error
 //Read into dst, which is passed by value: its length is the capacity and never changes, so a
 // retry after a WouldBlock error passes the same Buffer again. *receivedOut gets the byte count;
 //a zero count with *peerClosed set is the orderly close of the far end. A const or zero-capacity
-// dst is refused with invalidParameter before any syscall. On failure every output is untouched.
+// dst is refused before any syscall. On failure every output is untouched.
 
 Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *peerClosed, Error *e_rr);
 
