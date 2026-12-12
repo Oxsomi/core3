@@ -396,6 +396,9 @@ OXC3_TEST_MAIN(formats_oiSR) {
 	Test_SRFileSizeConsistency(&t);
 	Test_SRFileAddStringDedup(&t);
 
+	Test_ESRNameTables(&t);
+	Test_SRFileFindNodeByName(&t);
+
 	Test_SRReadHeaderTamper(&t);
 	Test_SRReadNodeFieldBounds(&t);
 	Test_SRReadSymbolAndAnnotationBounds(&t);

@@ -94,6 +94,9 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CASerializeMultipleFiles(&t);
 	Test_CASerializeStreamBacked(&t);
 
+	Test_CAFileParent(&t);
+	Test_CAAddErrors(&t);
+
 	BasicAllocator_checkLeakedMem(&t);
 
 	return Test_end(&t);

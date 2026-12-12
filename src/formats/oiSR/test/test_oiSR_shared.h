@@ -35,3 +35,7 @@ void Test_SRFileHashAndName(Test *t);               //hash determinism + content
 void Test_SRFileCreateAndWriteGuards(Test *t);      //create flag/feature/memleak guards, write/finalize symbol-parallel guards
 void Test_SRReadHugeCounts(Test *t);                //every header count too big for the stream, before anything is allocated
 void Test_SRWriteFailures(Test *t);                 //each failing write of the stream fails the writer
+//Defined in the C++ TU test_oiSR_names_find.cpp (extern "C").
+void Test_ESRNameTables(Test *t);                   //4 D3D/HLSL-mirror enums: row per value, distinct, "Invalid" fallback
+//Defined in the C++ TU test_oiSR_names_find.cpp (extern "C").
+void Test_SRFileFindNodeByName(Test *t);            //hit/absent/type filter/case/prefix/empty-null/anonymous/0-node/NULL-file
