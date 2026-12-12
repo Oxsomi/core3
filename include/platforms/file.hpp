@@ -322,9 +322,8 @@ namespace oxc {
 			return true;
 		}
 
-		//TAKES OVER the handle:
-		// it is released here whether or not the stream opens,
-		// so the caller's FileHandle is empty afterwards either way.
+		//TAKES OVER the handle: the caller's FileHandle is empty afterwards either way.
+		// On success the stream keeps its reference, on failure it is dropped here.
 
 		[[nodiscard]] static c::Bool adopt(
 			FileHandle &handle, const file::Types &types, FileStream &result, c::Error *e_rr = nullptr

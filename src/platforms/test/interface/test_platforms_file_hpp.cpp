@@ -36,6 +36,7 @@ namespace oxc { namespace c {
 extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 
 	using namespace oxc;
+	using namespace oxc::c;
 
 	Test_setModule(t, "File/HandleHpp");
 
@@ -45,16 +46,15 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 	const c::C8 payload[] = "0123456789abcdef";
 	const c::U64 length = sizeof(payload) - 1;
 	const StringView loc("platform_test_hpp_read.bin");
-	const StringView adoptLoc("platform_test_hpp_adopt.bin");
 
 	file::Types types(&alloc);
-	Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc), viaStream(alloc);
-	FileHandle handle, adoptHandle;
-	FileStream stream;
+	oxc::Buffer whole(alloc), tail(alloc), middle(alloc), past(alloc), viaStream(alloc);
+	oxc::FileHandle handle;
+	oxc::FileStream stream;
 
 	Test_assert(t, "write", file::write(c::Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
 
-	if(Test_assert(t, "open", FileHandle::open(loc, types, handle, c::EFileOpenType_Read, false, e_rr))) {
+	if(Test_assert(t, "open", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
 
 		Test_assert(t, "readWhole", handle.read(whole, 0, 0, e_rr) && c::Buffer_eq(
 			whole.handle(), c::Buffer_createRefConst(payload, length)
@@ -83,26 +83,23 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
-	Test_assert(t, "adoptWrite", file::write(c::Buffer_createRefConst(payload, length), adoptLoc, types, 0, 0, 0, true, e_rr));
+	if(Test_assert(t, "adoptOpen", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
 
-	if(Test_assert(t, "adoptOpen", FileHandle::open(adoptLoc, types, adoptHandle, c::EFileOpenType_Read, false, e_rr))) {
+		if(Test_assert(t, "adopt", oxc::FileStream::adopt(handle, types, stream, e_rr))) {
 
-		if(Test_assert(t, "adopt", FileStream::adopt(adoptHandle, types, stream, e_rr))) {
-
-			Test_assert(t, "adoptEmptiesHandle", !adoptHandle.valid());
-			Test_assert(t, "adoptRefCount", c::AtomicI64_load(&stream.data()->handle->refCount) == 1);
+			Test_assert(t, "adoptEmptiesHandle", !handle.valid());
+			Test_assert(t, "adoptRefCount", AtomicI64_load(&stream.data()->handle->refCount) == 1);
 
 			Test_assert(
 				t, "adoptRead",
 				viaStream.createUninitializedBytes(length, e_rr) &&
-				c::Stream_read(&stream.data()->parent, 0, length, viaStream.handle(), &alloc, e_rr) &&
-				c::Buffer_eq(viaStream.handle(), c::Buffer_createRefConst(payload, length))
+				Stream_read(&stream.data()->parent, 0, length, viaStream.handle(), &alloc, e_rr) &&
+				Buffer_eq(viaStream.handle(), Buffer_createRefConst(payload, length))
 			);
 		}
 
 		stream.release();
 	}
 
-	Test_assert(t, "adoptRemove", file::remove(adoptLoc, &alloc, e_rr));
 	Test_assert(t, "remove", file::remove(loc, &alloc, e_rr));
 }
