@@ -37,13 +37,11 @@ typedef struct Error Error;
 // buffer alive for as long as the font is used.
 
 typedef struct TrueType {
-
 	Buffer sfnt;
 	U32 hheaOffset, locaOffset, glyfOffset, hmtxOffset, cmapSubtable, kernOffset;
 	U32 glyfLength, locaLength, hmtxLength, kernLength;
 	U16 unitsPerEm, numGlyphs, numHMetrics;
 	Bool longLoca;
-
 } TrueType;
 
 //Parses and validates the sfnt directory and the required tables (head, hhea, maxp, loca, glyf,

@@ -364,8 +364,7 @@ static U16 Tt_glyphIdFormat4(const TrueType *font, U32 codepoint) {
 
 		if(Tt_u16(&probe) < (U16) codepoint)
 			lo = mid + 1;
-		else
-			hi = mid;
+		else hi = mid;
 	}
 
 	if(lo >= segCount)
@@ -457,8 +456,7 @@ static U16 Tt_glyphIdFormat12(const TrueType *font, U32 codepoint) {
 
 		if(start > codepoint)
 			hi = mid;
-		else
-			lo = mid + 1;
+		else lo = mid + 1;
 	}
 
 	if(lo == 0)
@@ -658,8 +656,7 @@ static void Tt_emitPoint(RasterPath *path, const TrueTypeTransform *t, I32 x, I3
 
 	if(first)
 		RasterPath_moveTo(path, px, py);
-	else
-		RasterPath_lineTo(path, px, py);
+	else RasterPath_lineTo(path, px, py);
 }
 
 //Emits one contour of a simple glyph: on-curve points are corners, off-curve points are quadratic
@@ -722,8 +719,7 @@ static void Tt_emitContour(
 
 				RasterPath_quadTo(path, tcx, tcy, tex, tey);
 			}
-			else
-				Tt_emitPoint(path, t, xs[idx], ys[idx], false);
+			else Tt_emitPoint(path, t, xs[idx], ys[idx], false);
 
 			haveCtrl = false;
 		}
