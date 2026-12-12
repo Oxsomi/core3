@@ -1021,9 +1021,12 @@ Bool GraphicsDeviceRef_create(
 			1, 0, "GraphicsDeviceRef_create()::*deviceRef wasn't NULL, probably indicates memleak"
 		));
 
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
+
+	gotoIfError3(clean, GraphicsDeviceInfo_checkUsable(info, instance->alloc, e_rr));
+
 	//Create RefPtr
 
-	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 	alloc = instance->alloc;
 
 	gotoIfError3(clean, RefPtr_create(&instance->types.device, deviceRef, e_rr));
