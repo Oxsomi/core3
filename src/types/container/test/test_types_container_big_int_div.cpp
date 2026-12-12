@@ -46,7 +46,6 @@ extern "C" Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, 
 	(void) allocator;
 	(void) length;
 	(void) output;
-
 	retError(clean, Error_outOfMemory(0, "bigIntDivFailAlloc() simulated OOM"));
 
 clean:
@@ -74,7 +73,7 @@ static void Test_bigIntDivGenBits(U64 *words, U64 count, U64 bits, U64 *state) {
 	U64 topBits = bits - 64 * (count - 1);
 	U64 mask = (topBits == 64) ? ~(U64) 0 : (((U64) 1 << topBits) - 1);
 
-	for (U64 i = 0; i < count; ++i) {
+	for(U64 i = 0; i < count; ++i) {
 		*state = Test_bigIntDivXs(*state);
 		words[i] = *state;
 	}
@@ -86,14 +85,14 @@ static void Test_bigIntDivGenBits(U64 *words, U64 count, U64 bits, U64 *state) {
 // loop itself holds no assert. The flag makes the log happen at most once per run.
 static void Test_bigIntDivLogFail(Test *t, Bool *logged, U64 index, const C8 *what) {
 
-	if (*logged)
+	if(*logged)
 		return;
 
 	*logged = true;
 
 	CharString msg = CharString_createNull();
 
-	if (CharString_format(
+	if(CharString_format(
 		t->alloc, &msg, NULL, "BigInt_divMod property pair %llu failed: %s", (unsigned long long) index, what
 	))
 		Test_print(t, msg.ptr);
@@ -107,14 +106,14 @@ static void Test_bigIntDivFixed(Test *t) {
 	U64 aBuf[8] = { 0 };
 	U64 remBuf[8] = { 0 };
 
-	for (U64 i = 0; i < bigIntDivCaseCount; ++i) {
+	for(U64 i = 0; i < bigIntDivCaseCount; ++i) {
 
 		const BigIntDivCase *row = &bigIntDivCases[i];
 		BigInt aBig = {}, bBig = {}, rBig = {}, qTableBig = {}, rTableBig = {};
 
 		//divMod writes the quotient into a in place, so a starts as a writable copy of the
 		// table dividend.
-		for (U64 w = 0; w < row->aWords; ++w)
+		for(U64 w = 0; w < row->aWords; ++w)
 			aBuf[w] = row->a[w];
 
 		if (
@@ -154,7 +153,7 @@ static void Test_bigIntDivProperty(Test *t) {
 	U64 failDivMod = 0, failRemainder = 0, failIdentity = 0, failWrappers = 0;
 	Bool loggedFail = false;
 
-	for (U64 i = 0; i < 300; ++i) {
+	for(U64 i = 0; i < 300; ++i) {
 
 		U64 bitsA, bitsB, aWords, bWords;
 		BigInt aBig = {}, bBig = {}, rBig = {};
@@ -169,7 +168,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		Test_bigIntDivGenBits(bBuf, bWords, bitsB, &state);
 		state = Test_bigIntDivXs(state);
 
-		if ((state & 3) == 0) {
+		if((state & 3) == 0) {
 
 			//Structured overwrite: b of 2..7 words with a forced top digit, Q of all ones
 			// words, and R at b - 1, b - 2 or a random value stepped under b.
@@ -184,7 +183,7 @@ static void Test_bigIntDivProperty(Test *t) {
 			topDigit = topDigits[state % 3];
 			state = Test_bigIntDivXs(state);
 
-			for (U64 w = 0; w < sBWords; ++w) {
+			for(U64 w = 0; w < sBWords; ++w) {
 				bBuf[w] = state;
 				state = Test_bigIntDivXs(state);
 			}
@@ -195,14 +194,14 @@ static void Test_bigIntDivProperty(Test *t) {
 			state = Test_bigIntDivXs(state);
 			sSel = state % 3;
 
-			for (U64 w = 0; w < sQWords; ++w)
+			for(U64 w = 0; w < sQWords; ++w)
 				qBuf[w] = 0xFFFFFFFF;
 
-			if (sSel == 2) {
+			if(sSel == 2) {
 
 				state = Test_bigIntDivXs(state);
 
-				for (U64 w = 0; w < sBWords; ++w) {
+				for(U64 w = 0; w < sBWords; ++w) {
 					rBuf[w] = state;
 					state = Test_bigIntDivXs(state);
 				}
@@ -213,16 +212,16 @@ static void Test_bigIntDivProperty(Test *t) {
 				// 2 * b, so one subtraction is enough. Equal means R is b and steps to 0.
 				atLeast = true;
 
-				for (U64 w = sBWords; w-- > 0;) {
-					if (rBuf[w] != bBuf[w]) {
+				for(U64 w = sBWords; w-- > 0;) {
+					if(rBuf[w] != bBuf[w]) {
 						atLeast = rBuf[w] > bBuf[w];
 						break;
 					}
 				}
 
-				if (atLeast) {
+				if(atLeast) {
 
-					for (U64 w = 0; w < sBWords; ++w) {
+					for(U64 w = 0; w < sBWords; ++w) {
 						const U64 lessTop = rBuf[w] < bBuf[w];
 						const U64 diff = rBuf[w] - bBuf[w] - borrow;
 						borrow = lessTop || (borrow && rBuf[w] == bBuf[w]);
@@ -236,14 +235,14 @@ static void Test_bigIntDivProperty(Test *t) {
 				const U64 sub = (sSel == 0) ? 1 : 2;
 				borrow = sub;
 
-				for (U64 w = 0; w < sBWords; ++w) {
+				for(U64 w = 0; w < sBWords; ++w) {
 					const U64 diff = bBuf[w] - borrow;
 					const U64 nextBorrow = (bBuf[w] < borrow) ? 1 : 0;
 					rBuf[w] = diff;
 					borrow = nextBorrow;
 
-					if (!borrow) {
-						for (U64 w2 = w + 1; w2 < sBWords; ++w2)
+					if(!borrow) {
+						for(U64 w2 = w + 1; w2 < sBWords; ++w2)
 							rBuf[w2] = bBuf[w2];
 						break;
 					}
@@ -252,10 +251,10 @@ static void Test_bigIntDivProperty(Test *t) {
 
 			//a = b * Q + R through the container ops; the words above b are zeroed first so
 			// the multiply never reads a stale word.
-			for (U64 w = sBWords; w < sBWords + sQWords; ++w)
+			for(U64 w = sBWords; w < sBWords + sQWords; ++w)
 				bQBuf[w] = 0;
 
-			for (U64 w = 0; w < sBWords; ++w)
+			for(U64 w = 0; w < sBWords; ++w)
 				bQBuf[w] = bBuf[w];
 
 			if (
@@ -267,12 +266,12 @@ static void Test_bigIntDivProperty(Test *t) {
 				return;
 			}
 
-			if (!BigInt_mul(&bQBig, sQBig, t->alloc, &t->err)) {
+			if(!BigInt_mul(&bQBig, sQBig, t->alloc, &t->err)) {
 				Test_assert(t, "BigInt_divMod property structured mul", false);
 				return;
 			}
 
-			if (!BigInt_add(&bQBig, sRBig)) {
+			if(!BigInt_add(&bQBig, sRBig)) {
 				Test_assert(t, "BigInt_divMod property structured add", false);
 				return;
 			}
@@ -280,11 +279,11 @@ static void Test_bigIntDivProperty(Test *t) {
 			aWords = bQBig.length;
 			bWords = sBWords;
 
-			for (U64 w = 0; w < aWords; ++w)
+			for(U64 w = 0; w < aWords; ++w)
 				aBuf[w] = bQBuf[w];
 		}
 
-		for (U64 w = 0; w < aWords; ++w)
+		for(U64 w = 0; w < aWords; ++w)
 			aOrigBuf[w] = aBuf[w];
 
 		if (
@@ -298,9 +297,9 @@ static void Test_bigIntDivProperty(Test *t) {
 
 		//divMod must succeed; the remainder and identity checks below need its results, so a
 		// failed pair is counted and skipped.
-		if (BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err)) {
+		if(BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err)) {
 
-			if (!BigInt_lt(rBig, bBig)) {
+			if(!BigInt_lt(rBig, bBig)) {
 				++failRemainder;
 				Test_bigIntDivLogFail(t, &loggedFail, i, "remainder not below divisor");
 			}
@@ -311,7 +310,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		}
 
 		//The wrappers must agree with divMod: reload the original dividend for each.
-		for (U64 w = 0; w < aWords; ++w) {
+		for(U64 w = 0; w < aWords; ++w) {
 			divBuf[w] = aOrigBuf[w];
 			modBuf[w] = aOrigBuf[w];
 		}
@@ -329,7 +328,7 @@ static void Test_bigIntDivProperty(Test *t) {
 		const Bool divOk = BigInt_div(&divBig, bBig, t->alloc, &t->err);
 		const Bool modOk = BigInt_mod(&modBig, bBig, t->alloc, &t->err);
 
-		if (!divOk || !modOk || BigInt_neq(divBig, aBig) || BigInt_neq(modBig, rBig)) {
+		if(!divOk || !modOk || BigInt_neq(divBig, aBig) || BigInt_neq(modBig, rBig)) {
 			++failWrappers;
 			Test_bigIntDivLogFail(t, &loggedFail, i, "div or mod wrapper disagrees");
 		}
@@ -374,12 +373,12 @@ static void Test_bigIntDivExtreme(Test *t) {
 	U64 remBuf[16] = { 0 };
 	BigInt aBig = {}, aOrigBig = {}, bBig = {}, rBig = {};
 
-	for (U64 w = 0; w < 255; ++w) {
+	for(U64 w = 0; w < 255; ++w) {
 		aBuf[w] = ~(U64) 0;
 		aOrigBuf[w] = ~(U64) 0;
 	}
 
-	for (U64 w = 0; w < 16; ++w)
+	for(U64 w = 0; w < 16; ++w)
 		bBuf[w] = ~(U64) 0;
 
 	if (
