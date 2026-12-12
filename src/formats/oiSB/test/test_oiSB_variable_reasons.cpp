@@ -42,51 +42,76 @@ typedef struct SBRefusalRow {
 
 //Each refusal site of SBFile_addVariableAsType and SBFile_addVariableAsStruct the other tests don't reach
 static const SBRefusalRow refusals[] = {
-	{ "asTypeOffsetNotSelfAligned", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		CharString name = CharString_createRefCStrConst("a");
-		return SBFile_addVariableAsType(sb, &name, 2, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, e);
-	}, EGenericError_InvalidParameter, 5, 1 },
-	{ "asTypeOffsetSpans", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		CharString name = CharString_createRefCStrConst("a");
-		return SBFile_addVariableAsType(sb, &name, 4, U16_MAX, ESBType_F32x4, ESBVarFlag_None, NULL, t->alloc, e);
-	}, EGenericError_InvalidParameter, 5, 2 },
-	{ "asStructFlagInvalid", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		CharString name = CharString_createRefCStrConst("a");
-		return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_Invalid, NULL, t->alloc, e);
-	}, EGenericError_InvalidParameter, 5, 3 },
-	{ "asStructNameTooLong", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		C8 longName[130];
+	{ "asTypeOffsetNotSelfAligned",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			CharString name = CharString_createRefCStrConst("a");
+			return SBFile_addVariableAsType(sb, &name, 2, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, e);
+		},
+		EGenericError_InvalidParameter, 5, 1
+	},
+	{ "asTypeOffsetSpans",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			CharString name = CharString_createRefCStrConst("a");
+			return SBFile_addVariableAsType(sb, &name, 4, U16_MAX, ESBType_F32x4, ESBVarFlag_None, NULL, t->alloc, e);
+		},
+		EGenericError_InvalidParameter, 5, 2
+	},
+	{ "asStructFlagInvalid",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			CharString name = CharString_createRefCStrConst("a");
+			return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_Invalid, NULL, t->alloc, e);
+		},
+		EGenericError_InvalidParameter, 5, 3
+	},
 
-		for(U32 i = 0; i < 129; ++i)
-			longName[i] = 'a';
+	{ "asStructNameTooLong",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			C8 longName[130];
 
-		longName[129] = '\0';
-		CharString name = CharString_createRefCStrConst(longName);
-		return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, e);
-	}, EGenericError_InvalidParameter, 1, 2 },
-	{ "asStructZeroDimension", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		U32 zeroDim[1] = { 0 };
-		ListU32 refArrays{};
+			for(U32 i = 0; i < 129; ++i)
+				longName[i] = 'a';
 
-		if(!ListU32_createRefConst(zeroDim, 1, &refArrays, &t->err))
-			return true;
+			longName[129] = '\0';
+			CharString name = CharString_createRefCStrConst(longName);
+			return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, e);
+		},
+		EGenericError_InvalidParameter, 1, 2
+	},
 
-		CharString name = CharString_createRefCStrConst("a");
-		return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, &refArrays, t->alloc, e);
-	}, EGenericError_InvalidParameter, 0, 1 },
-	{ "asStructEmptyArrays", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		ListU32 emptyArrays{};
-		CharString name = CharString_createRefCStrConst("a");
-		return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, &emptyArrays, t->alloc, e);
-	}, EGenericError_InvalidState, 0, 4 },
-	{ "asStructDuplicateName", [](Test *t, SBFile *sb, Error *e) -> Bool {
-		CharString name = CharString_createRefCStrConst("v");
+	{ "asStructZeroDimension",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			U32 zeroDim[1] = { 0 };
+			ListU32 refArrays{};
 
-		if(!SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, NULL))
-			return true;
+			if(!ListU32_createRefConst(zeroDim, 1, &refArrays, &t->err))
+				return true;
 
-		return SBFile_addVariableAsStruct(sb, &name, 32, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, e);
-	}, EGenericError_InvalidState, 0, 5 }
+			CharString name = CharString_createRefCStrConst("a");
+			return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, &refArrays, t->alloc, e);
+		},
+		EGenericError_InvalidParameter, 0, 1
+	},
+
+	{ "asStructEmptyArrays",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			ListU32 emptyArrays{};
+			CharString name = CharString_createRefCStrConst("a");
+			return SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, &emptyArrays, t->alloc, e);
+		},
+		EGenericError_InvalidState, 0, 4
+	},
+
+	{ "asStructDuplicateName",
+		[](Test *t, SBFile *sb, Error *e) -> Bool {
+			CharString name = CharString_createRefCStrConst("v");
+
+			if(!SBFile_addVariableAsStruct(sb, &name, 16, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, NULL))
+				return true;
+
+			return SBFile_addVariableAsStruct(sb, &name, 32, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, e);
+		},
+		EGenericError_InvalidState, 0, 5
+	}
 };
 
 extern "C" void Test_SBFileVariableReasons(Test *t) {
