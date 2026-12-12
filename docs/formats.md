@@ -30,6 +30,33 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 A mesh file may carry more per vertex properties than the flat form holds. Those are parsed past and dropped, so
 reading and writing a file back gives its geometry, not the file.
 
+## Decoding
+
+`formats/decode` picks the decoder for a media format rather than hard-coding one at the call site. It covers the
+formats whose samples the application plays (audio now, video later), and it is separate from the readers above:
+those parse one format both ways, this one chooses between implementations of many.
+
+- **Probing** (`formats/decode/decode_format.h`): `DecodeFormat_probe` identifies a format from its leading bytes
+  and `DecodeFormat_probeStream` reads what it needs from a `StreamRef`. It reads magics only, and an ID3v2 tag is
+  skipped so a tagged MP3 and a tagged FLAC get different answers. Identification is not validation: `EDecodeFormat_Unknown`
+  is a result, and a recognized format is still fully parsed when it opens.
+- **Preference order**: formats with decoders of our own (WAV, MP3, FLAC, PNG, JPEG) use our own code first on
+  every platform, so output and behaviour are the same everywhere, and the OS decoder is only a fallback. Formats
+  we do not own prefer the OS decoder first, then an extension. `DecodeFormat_backendOrder` spells the order out;
+  `DecodeAudio_findBackend` applies it.
+- **Audio** (`formats/decode/decode_audio.h`): `DecodeAudio_open` opens a stream (probing it when its format is
+  not known) with the backend the order picks, and reports sample rate, channels, duration and frame count.
+  Every backend produces interleaved F32 in [-1, 1], read forward with `DecodeAudio_readFrames` (0 frames is the
+  end), with `DecodeAudio_seekFrame` where the backend can seek. The WAV backend reads any PCM or float layout
+  `WAV_read` accepts and converts per sample with `WAVFile_cvt`. A decoder reports its channel count and does not
+  downmix; downmixing to what an audio device takes happens at the audio boundary.
+- **Backends** are small const C ABI tables (`DecodeAudioBackend`) with an interface version and a capability
+  query. The built-ins are a compile-time table; extension backends will join it through the core3 extension
+  registry.
+
+WAV is the only backend so far. MP3, FLAC, PNG, JPEG, MP4 and Matroska are only probed today: the probe already
+recognizes them, but opening a recognized format without a backend fails with a clear error.
+
 ## OxC3's own formats
 
 All of them are [oiXX](file/oiXX.md) formats and share its header conventions: a magic number, a version, sized

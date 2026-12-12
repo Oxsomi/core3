@@ -36,6 +36,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | DDS | 🟡 | 🟡 | – | Modern DXGI subset; no YUV/depth/legacy |
 | HDR | ✅ | ✅ | – | RGBE (Radiance); -Y +X orientation; RLE and flat |
 | WAV | ✅ | ✅ | – | |
+| Decode (layer) | ✅ | – | – | Format probe + per-format backend order; the WAV backend emits interleaved F32; MP3 and FLAC backends are separate steps. See [formats.md](docs/formats.md) |
 | OBJ | ✅ | ✅ | – | The flat mesh form (`types/mesh`) both ways. See the note below on what it carries |
 | PLY | ✅ | ✅ | – | ASCII and binary, little and big endian, read and written. Same flat mesh form as OBJ. `Ply_readParallel` splits a fixed stride binary body across a `JobQueue`; ~4x on Lucy (28M triangles) on a 24 thread desktop, bytes identical to `Ply_read` |
 
