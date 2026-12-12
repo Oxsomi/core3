@@ -53,6 +53,12 @@ everywhere, `FileHandle::open` and `FileStream::open` included, so a missing fil
 to wait out another process holding the file; `U64_MAX` retries a file that never appears forever. Between tries it
 sleeps a quarter of the timeout plus a nanosecond, at most a second (`File_retryPause`).
 
+Durability is explicit: writes reach the file, but the operating system decides when they reach the storage.
+`FileHandleRef_flush` syncs everything written through an open handle, `File_flush` syncs a path, and a folder
+flush syncs the folder's own entries. A create or a rename is durable only once the parent folder is flushed too.
+Syncing needs write access: flushing a handle opened without it is a no-op that reports success; on Windows a
+path-specified flush fails while an open handle holds the file, or when the path is read-only.
+
 In CMake, a section is added with `add_virtual_files(TARGET t NAME section ROOT folder SELF dir)`, a dependency on
 another target's sections with `add_virtual_dependencies`, and both are applied by `apply_dependencies`.
 Dependencies may not overlap: two dependencies that both include a third cannot be combined.

@@ -438,6 +438,68 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 		close(fd);
 }
 
+//Full sync (data and metadata) of fd: F_FULLFSYNC where the filesystem has it, fsync elsewhere.
+//A signal can interrupt either; retry until the failure is real.
+static int File_syncFull(int fd) {
+
+	int res;
+
+#ifdef F_FULLFSYNC
+	while((res = fcntl(fd, F_FULLFSYNC)) < 0 && errno == EINTR)
+		;
+
+	if(res >= 0 || (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY))
+		return res;
+#endif
+
+	while((res = fsync(fd)) < 0 && errno == EINTR)
+		;
+
+	return res;
+}
+
+Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!handle || (int) (intptr_t) handle->ext < 0)
+		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
+
+	int res = File_syncFull((int) (intptr_t) handle->ext);
+
+	if(res < 0)
+		retError(clean, Error_stderr(0, "FileHandle_flushPhysical() fsync failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool File_flushPhysical(const CharString *resolved, Ns maxTimeout, Bool isFolder, const Allocator *alloc, Error *e_rr) {
+
+	(void) alloc;
+	Bool s_uccess = true;
+
+	//A directory is synced by a full sync on a read-only fd of it: the durability step after a
+	// create, delete or rename inside it.
+	int fd = -1;
+
+	FILE_RETRY_LOOP(maxTimeout, (fd = open(resolved->ptr, O_RDONLY | O_CLOEXEC | (isFolder ? O_DIRECTORY : 0))) < 0);
+
+	if(fd < 0)
+		retError(clean, Error_stderr(0, "File_flushPhysical() couldn't open for sync"));
+
+	int res = File_syncFull(fd);
+
+	if(res < 0)
+		retError(clean, Error_stderr(1, "File_flushPhysical() fsync failed"));
+
+clean:
+	if(fd >= 0)
+		close(fd);
+
+	return s_uccess;
+}
+
 Bool File_foreachVirtual(
 	const CharString *loc,
 	FileCallback callback,

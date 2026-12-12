@@ -448,6 +448,55 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 	CloseHandle((HANDLE)ext);
 }
 
+Bool FileHandle_flushPhysical(FileHandle *handle, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!handle || !handle->ext || handle->ext == INVALID_HANDLE_VALUE)
+		retError(clean, Error_invalidOperation(0, "FileHandle_flushPhysical() handle is not open"));
+
+	if(!FlushFileBuffers((HANDLE) handle->ext))
+		retError(clean, Error_platformError(0, GetLastError(), "FileHandle_flushPhysical() FlushFileBuffers failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool File_flushPhysical(const CharString *resolved, Ns maxTimeout, Bool isFolder, const Allocator *alloc, Error *e_rr) {
+
+	(void) alloc;
+	Bool s_uccess = true;
+
+	//Backup semantics is the way to open a folder to sync it; FlushFileBuffers then flushes the
+	// folder's own entries, the durability step after changes inside it.
+	HANDLE h = INVALID_HANDLE_VALUE;
+	wchar_t buf[WIN_PATH_MAX];
+
+	gotoIfError3(clean, CharString_toLongPath(buf, resolved, e_rr));
+
+	DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+	DWORD flags = FILE_ATTRIBUTE_NORMAL | (isFolder ? FILE_FLAG_BACKUP_SEMANTICS : 0);
+
+	//FlushFileBuffers needs GENERIC_WRITE, so the sync opens for writing: a path this process
+	// cannot open for writing (read-only, ACL) fails here.
+	FILE_RETRY_LOOP(
+		maxTimeout,
+		(h = CreateFileW(buf, GENERIC_WRITE, share, NULL, OPEN_EXISTING, flags, NULL)) == INVALID_HANDLE_VALUE
+	);
+
+	if(h == INVALID_HANDLE_VALUE)
+		retError(clean, Error_platformError(0, GetLastError(), "File_flushPhysical() couldn't open for sync"));
+
+	if(!FlushFileBuffers(h))
+		retError(clean, Error_platformError(1, GetLastError(), "File_flushPhysical() FlushFileBuffers failed"));
+
+clean:
+	if(h != INVALID_HANDLE_VALUE)
+		CloseHandle(h);
+
+	return s_uccess;
+}
+
 Bool File_foreachVirtual(
 	const CharString *loc,
 	FileCallback callback,
