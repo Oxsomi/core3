@@ -373,8 +373,6 @@ Roughly ordered by how often the gap bites.
 - **Graphics tests missing:** VRS, dispatchMesh on either backend. Device loss and multi queue are
   only lightly covered. The MoltenVK pass rate has never been measured.
 - **Unit tests for the command recorder / validator** (API independent, so testable without a device).
-- **Integrity:** oiSH/oiSB use CRC32C (corruption, not tampering) and have no encryption. State the trust boundary:
-  a shader loaded from disk is unauthenticated unless it sits inside an encrypted oiCA.
 
 ## Documentation TODO
 
