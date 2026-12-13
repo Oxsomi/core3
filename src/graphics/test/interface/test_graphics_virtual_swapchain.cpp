@@ -35,6 +35,9 @@
 
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
+	#include "types/base/atomic.h"
+	#include "types/base/lock.h"
+	#include "types/base/thread.h"
 	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
 	#include "types/container/memory_stream.h"
@@ -97,6 +100,55 @@ namespace {
 
 		for(oxc::c::U64 i = 0; i * 4 + 4 <= result->length; ++i)
 			result->mismatches += texels[i] != texels[0];
+	}
+
+	//Resizes on its own thread, so the probe can see which lock it holds while it waits for the device lock.
+
+	namespace resizeProbe {
+
+		using namespace oxc::c;
+
+		struct ResizeWorker {
+			SwapchainRef *swapchain;
+			AtomicI64 finished;
+		};
+
+		void resizeOnThread(void *ptr) {
+			ResizeWorker *worker = (ResizeWorker*) ptr;
+			SwapchainRef_resize(worker->swapchain, NULL);
+			AtomicI64_store(&worker->finished, 1);
+		}
+
+		void Test_resizeLockOrder(
+			Test *t,
+			GraphicsDeviceRef *deviceRef,
+			SwapchainRef *swapchain,
+			const Allocator *alloc,
+			Error *e_rr
+		) {
+
+			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
+			SpinLock *swapchainLock = &RefPtr_data(swapchain, Swapchain)->lock;
+			ResizeWorker worker = { swapchain, {} };
+			Thread *thread = NULL;
+
+			if(Test_assert(t, "lockDevice",
+				SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired
+			)) {
+
+				if(Test_assert(t, "resizeThread", Thread_create(alloc, resizeOnThread, &worker, &thread, e_rr)))
+					Thread_sleep(100 * MS);
+
+				Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
+				SpinLock_unlock(&device->lock);
+			}
+
+			for(U64 i = 0; thread && !AtomicI64_load(&worker.finished) && i < 1000; ++i)
+				Thread_sleep(10 * MS);
+
+			if(Test_assert(t, "resizeFinishes", !thread || AtomicI64_load(&worker.finished)) && thread)
+				Thread_free(alloc, &thread);
+		}
 	}
 }
 
@@ -162,6 +214,11 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 		// order and can be compared to a clear byte for byte rather than against both orderings.
 
 		c::Test_assert(t, "swapchainRGBA8", tex.textureFormatId == c::ETextureFormatId_RGBA8);
+
+		//A submit takes the device lock before the swapchain's, so a resize waiting for the device lock holds no
+		// swapchain lock. The 100 ms probe can only miss the wrong order, never fail the right one.
+
+		resizeProbe::Test_resizeLockOrder(t, deviceRef, swapchain.handle(), dev.alloc(), e_rr);
 
 		CommandList commandList;
 

@@ -73,12 +73,20 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 			3, z + l, utex->length, "DeviceTextureRef_markDirty()::z+l out of bounds"
 		));
 
-	acq0 = SpinLock_lock(&texture->lock, U64_MAX);
-
-	if(acq0 < ELockAcquire_Success)
-		retError(clean, Error_invalidOperation(1, "DeviceTextureRef_markDirty() couldn't acquire texture lock"));
+	//The device lock before the texture's, as on every path that takes both: submit holds the device lock while it
+	// locks the resources pending upload, so the other way round here is an AB-BA against a submit on another thread.
 
 	device = GraphicsDeviceRef_ptr(utex->resource.device);
+
+	acq0 = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq0 < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "DeviceTextureRef_markDirty() couldn't lock device"));
+
+	acq1 = SpinLock_lock(&texture->lock, U64_MAX);
+
+	if(acq1 < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(1, "DeviceTextureRef_markDirty() couldn't acquire texture lock"));
 
 	if(texture->isPendingFullCopy)        //Already has a full pending change, so no need to check anything.
 		goto clean;
@@ -230,11 +238,6 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 	if(texture->isPending)
 		goto clean;
 
-	acq1 = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq1 < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "DeviceTextureRef_markDirty() couldn't lock device"));
-
 	//Pending only once the device holds it, as for DeviceBufferRef_markDirty
 
 	gotoIfError3(clean, ListWeakRefPtr_pushBack(&device->pendingResources, tex, alloc, e_rr));
@@ -243,10 +246,10 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 clean:
 
 	if(acq1 == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
+		SpinLock_unlock(&texture->lock);
 
 	if(acq0 == ELockAcquire_Acquired)
-		SpinLock_unlock(&texture->lock);
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }

@@ -35,13 +35,23 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	Bool s_uccess = true;
 
 	Swapchain *swapchain = NULL;
+	GraphicsDevice *device = NULL;
+	ELockAcquire acqDevice = ELockAcquire_Invalid;
 	ELockAcquire acqSwapchain = ELockAcquire_Invalid;
 
 	if(!swapchainRef || swapchainRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_Swapchain)
 		retError(clean, Error_nullPointer(0, "Swapchain_resize()::swapchain is required"));
 
 	swapchain = SwapchainRef_ptr(swapchainRef);
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+	device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+
+	//The device lock first, as a submit takes it before this swapchain's lock. Held until the swapchain lock goes;
+	// GraphicsDeviceRef_wait below passes through on it and unlocks only what it acquired.
+
+	acqDevice = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acqDevice < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
 
 	acqSwapchain = SpinLock_lock(&swapchain->lock, U64_MAX);
 
@@ -56,15 +66,7 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
 	// retires the swapchain handle, since the presentation engine can hold images past any fence.
 
-	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
-
 	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
-
-	if(acq == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
 
 	if (any)
 		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
@@ -136,6 +138,9 @@ clean:
 
 	if(acqSwapchain == ELockAcquire_Acquired)
 		SpinLock_unlock(&swapchain->lock);
+
+	if(acqDevice == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }
