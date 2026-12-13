@@ -52,13 +52,10 @@ void Test_setModule(Test *test, const C8 *moduleName);
 
 int Test_end(Test *test);
 
-//The exit code of a suite that cannot run on this machine, such as one that needs a device the machine lacks.
-//ctest reports it as skipped and never as a pass, since oxc3_add_test registers it as SKIP_RETURN_CODE.
-//The Android and web bundles count it as a failure.
-#define OXC3_TEST_SKIPPED 77
+//Exit code of a suite that can't run on this machine: ctest reports a skip, the Android and web bundles a failure.
+static const U32 OXC3_TEST_SKIPPED = 77;
 
-//Prints why the suite cannot run and returns OXC3_TEST_SKIPPED, for its entry to return.
-//A failed assert outranks the skip: the suite then ends as Test_end ends it.
+//Prints why the suite can't run and returns OXC3_TEST_SKIPPED; a failed assert outranks the skip.
 int Test_skip(Test *test, const C8 *reason);
 
 //Every suite is its own executable on desktop. Android has no exec, so the whole set runs as one .so inside an
