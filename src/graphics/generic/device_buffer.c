@@ -245,20 +245,23 @@ void DeviceBuffer_free(void *bufferGeneric, const Allocator *alloc) {
 
 	RefPtr *refPtr = (RefPtr*)((const U8*) buffer - sizeof(RefPtr));
 
-	SpinLock_lock(&buffer->lock, U64_MAX);
-
 	GraphicsDeviceRef *device = buffer->resource.device;
+
+	//Off the pending list and out of the registry before the buffer lock: a submit holds the device lock while it
+	// waits for each pending resource's lock.
+
+	if(device) {
+		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), refPtr);
+		GraphicsDeviceRef_removePending(device, refPtr);
+	}
+
+	SpinLock_lock(&buffer->lock, U64_MAX);
 
 	if(buffer->bindlessDescriptorTable) {
 		GraphicsDeviceRef_freeDescriptorBindless(device, buffer->bindlessDescriptorTable, buffer->readHandle, NULL);
 		GraphicsDeviceRef_freeDescriptorBindless(device, buffer->bindlessDescriptorTable, buffer->writeHandle, NULL);
 		RefPtr_dec(&buffer->bindlessDescriptorTable);
 	}
-
-	//Out of the registry before its API object goes, so a recycled handle is never named as this live buffer
-
-	if(device)
-		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), refPtr);
 
 	DeviceBuffer_freeExt(buffer);
 	GraphicsResource_free(&buffer->resource, refPtr);

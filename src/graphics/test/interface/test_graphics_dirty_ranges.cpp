@@ -29,9 +29,13 @@
 // the resource is submitted, poisoned and pulled back, and every byte is compared
 // (the marked ones with what was written, the rest with what the first upload left).
 
+#include "types/base/lock.hpp"
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/atomic.h"
+	#include "types/base/thread.h"
+	#include "types/base/time.h"
 	#include "types/container/buffer.h"
 	#include "types/test/test.h"
 	#include "graphics/generic/command_list.h"
@@ -43,8 +47,22 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::c;
 
 namespace {
+
+	//The buffer's last strong reference travels to this thread, so its free runs there.
+
+	struct PendingFree {
+		gfx::DeviceBuffer buffer;
+		AtomicI64 done;
+	};
+
+	void dropLastRef(void *ptr) {
+		PendingFree *f = (PendingFree*) ptr;
+		f->buffer.release();
+		AtomicI64_store(&f->done, 1);
+	}
 
 	void countDirtyPull(void *resource, void *context) {
 		(void) resource;
@@ -188,5 +206,49 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		}
 
 		c::Test_assert(t, "dirtyTextureFullRange", equal);
+	}
+
+	//---- A pending buffer whose last reference dies on another thread while this one holds the device lock
+
+	{
+		gfx::DeviceBuffer buffer;
+		GraphicsDevice *device = deviceOf(dev.handle());
+		Thread *worker = nullptr;
+		PendingFree pending;
+
+		if(!Test_assert(t, "pendingFreeBuffer", dev.createBuffer(
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+			"Pending free buffer", 256, buffer, nullptr, e_rr
+		) && buffer.markDirty(0, 64, e_rr)))
+			return;
+
+		DeviceBuffer *data = buffer.data();
+		pending.buffer = buffer;
+		buffer.release();
+
+		if(!Test_assert(t, "pendingFreeDeviceLock", SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired))
+			return;
+
+		const Bool started = Test_assert(
+			t, "pendingFreeWorker", Thread_create(dev.alloc(), dropLastRef, &pending, &worker, e_rr)
+		);
+
+		if(started) {
+			Thread_sleep(100 * MS);
+			Test_assert(t, "freeKeepsBufferUnlocked", !AtomicI64_load(&data->lock.lockedThreadId));
+		}
+
+		SpinLock_unlock(&device->lock);
+
+		if(!started)
+			return;
+
+		const Ns deadline = Time_now() + 10 * SECOND;
+
+		while(!AtomicI64_load(&pending.done) && Time_now() < deadline)
+			Thread_sleep(10 * MS);
+
+		Test_assert(t, "freeFinishes", AtomicI64_load(&pending.done) && Thread_waitAndCleanup(dev.alloc(), &worker, e_rr));
 	}
 }
