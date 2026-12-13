@@ -167,15 +167,19 @@ static void Test_formatAllocFailure(Test *t) {
 	err = Error_none();
 	const Bool fmtOk = CharString_format(&alloc, &failResult, &err, "%d", (int) 1);
 	Test_assertOomRefused(
-		t, "format first allocation", fmtOk, err, &state, 1,
-		!failResult.ptr && !CharString_length(failResult)
+		t, "format first allocation", fmtOk, err, &state, 1, !failResult.ptr && !CharString_length(failResult)
 	);
 
 	state.calls = 0;
 	err = Error_none();
 	const Bool appOk = CharString_appendFormat(&alloc, &failS, &err, "%0*d", (int) 400, (int) 9);
 	Test_assertOomRefused(
-		t, "append growth allocation", appOk, err, &state, 1,
+		t,
+		"append growth allocation",
+		appOk,
+		err,
+		&state,
+		1,
 		CharString_equalsCStringSensitive(&failS, "seed") && CharString_isNullTerminated(failS)
 	);
 

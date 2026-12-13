@@ -189,7 +189,12 @@ static void Test_concatFailingAlloc(Test *t) {
 
 	Bool ok = ListCharString_concat(&conc, ',', &err);
 	Test_assertOomRefused(
-		t, "concat fails when the result allocation fails", ok, err, &state, 1,
+		t,
+		"concat fails when the result allocation fails",
+		ok,
+		err,
+		&state,
+		1,
 		!result.ptr && !CharString_length(result)
 	);
 
@@ -200,7 +205,12 @@ static void Test_concatFailingAlloc(Test *t) {
 
 	ok = ListCharString_concatString(&conc, &between, &err);
 	Test_assertOomRefused(
-		t, "concatString fails when the result allocation fails", ok, err, &state, 1,
+		t,
+		"concatString fails when the result allocation fails",
+		ok,
+		err,
+		&state,
+		1,
 		!result.ptr && !CharString_length(result)
 	);
 
@@ -307,10 +317,15 @@ static void Test_moveFailingAlloc(Test *t) {
 
 	Bool ok = ListCharString_move(&src, &alloc, &dst, &err);
 	Test_assertOomRefused(
-		t, "move fails when the first allocation fails", ok, err, &state, 1,
+		t,
+		"move fails when the first allocation fails",
+		ok,
+		err,
+		&state,
+		1,
 		!dst.ptr && !dst.length && src.length == 2 &&
-		CharString_equalsCStringSensitive(&src.ptrNonConst[0], "alpha") &&
-		CharString_equalsCStringSensitive(&src.ptrNonConst[1], "beta")
+			CharString_equalsCStringSensitive(&src.ptrNonConst[0], "alpha") &&
+			CharString_equalsCStringSensitive(&src.ptrNonConst[1], "beta")
 	);
 
 	ListCharString_freeUnderlying(&src, t->alloc);

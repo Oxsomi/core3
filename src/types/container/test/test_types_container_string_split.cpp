@@ -133,11 +133,11 @@ static void Test_splitRefsCase(
 	const Bool pointers = parts.length == 2 && parts.ptr[0].ptr == source->ptr &&
 		parts.ptr[1].ptr == source->ptr + secondOff;
 
-	const Bool flags = isOwned ?
-		parts.length == 2 && CharString_isRef(parts.ptr[0]) && !CharString_isConstRef(parts.ptr[0]) &&
+	const Bool flags = pointers && (isOwned ?
+		CharString_isRef(parts.ptr[0]) && !CharString_isConstRef(parts.ptr[0]) &&
 			CharString_isRef(parts.ptr[1]) && !CharString_isConstRef(parts.ptr[1]) :
-		parts.length == 2 && CharString_isConstRef(parts.ptr[0]) && CharString_isConstRef(parts.ptr[1]) &&
-			!CharString_isNullTerminated(parts.ptr[0]) && CharString_isNullTerminated(parts.ptr[1]);
+		CharString_isConstRef(parts.ptr[0]) && CharString_isConstRef(parts.ptr[1]) &&
+			!CharString_isNullTerminated(parts.ptr[0]) && CharString_isNullTerminated(parts.ptr[1]));
 
 	Test_assert(t, name, ok && pointers && flags);
 
