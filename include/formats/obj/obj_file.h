@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/mesh/mesh.h"
+#include "types/container/string.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -39,7 +40,8 @@ typedef struct Error Error;
 //
 //Only the geometry is read. Groups, objects, smoothing groups and material assignments are skipped rather
 // than refused, since a mesh is still a mesh without them, and a reader that stopped at a usemtl it could
-// not resolve would refuse most files in the wild. Lines, points and continuation backslashes are skipped or
+// not resolve would refuse most files in the wild. Obj_readEx hands a caller the material names and the
+// mtllib names as lists; Obj_read skips both. Lines, points and continuation backslashes are skipped or
 // refused the same way.
 //
 //The input is pulled through a window rather than mapped whole, and vertices leave in chunks as faces first
@@ -57,6 +59,26 @@ Bool Obj_read(
 	EMeshFlags flags,
 	MeshInfo *info,
 	const MeshOutput *output,
+	const Allocator *alloc,
+	Error *e_rr
+);
+
+//Obj_readEx is Obj_read with two name lists a caller can ask for: the material names in first-use order,
+// which is the order the triangle word's material index counts in, and the mtllib file names in the order
+// the file gave them. Both lists append to what the caller hands in and stay untouched at NULL, and a read
+// that fails partway may leave either list holding what it gathered before the failure, which the caller
+// frees. A file with no usemtl leaves materialNames empty while materialCount is 1. An mtllib name refuses
+// when it climbs out of its directory with .., names another disk with an absolute path or a drive letter,
+// carries a control byte or runs past 4096 bytes.
+
+Bool Obj_readEx(
+	StreamRef *stream,
+	U64 *off,                     //Left after the last byte consumed
+	EMeshFlags flags,
+	MeshInfo *info,
+	const MeshOutput *output,
+	ListCharString *materialNames, //Appended to, or NULL to skip
+	ListCharString *mtllibNames,   //Appended to, or NULL to skip
 	const Allocator *alloc,
 	Error *e_rr
 );

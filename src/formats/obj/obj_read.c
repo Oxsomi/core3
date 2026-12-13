@@ -22,6 +22,7 @@
 
 #include "mesh_internal.h"
 #include "formats/obj/obj_file.h"
+#include "formats/obj/mtl_file.h"
 #include "types/container/list_impl.h"
 #include "types/container/hash_set_impl.h"
 #include "types/container/buffer.h"
@@ -82,8 +83,8 @@ static const HashIndexInfo ObjMaterialNames_indexInfo = {
 THashSetNamedImpl(ListCharString, ObjMaterialNames, &ObjMaterialNames_indexInfo);
 
 //The materials a file names, in order of first use, so usemtl can be mapped back to an index a triangle word
-// holds. The names themselves go nowhere: what a name means is the .mtl file's business and a consumer's, and this
-// reader has neither.
+// holds. Obj_readEx hands the names to a caller that asks for them; what a name means is the .mtl file's
+// business and the caller's, and this reader opens none.
 
 typedef struct ObjMaterials {
 	ObjMaterialNames names;       //Owned copies
@@ -250,12 +251,50 @@ static Bool Obj_keywordIs(CharString keyword, const C8 *literal) {
 	return CharString_equalsCStringSensitive(&keyword, literal);
 }
 
-Bool Obj_read(
+//An mtllib name that climbs out of its directory, names another disk or carries a control byte.
+
+static U32 Obj_mtllibNameIsRefused(const CharString name) {
+
+	const U64 len = CharString_length(name);
+
+	if(len > MTL_NAME_CAP)
+		return 8;
+
+	const C8 *p = name.ptr;
+
+	if(p[0] == '/' || p[0] == '\\')
+		return 9;
+
+	if(len > 1 && p[1] == ':' && C8_isAlpha(p[0]))
+		return 9;
+
+	for(U64 i = 0; i < len; ++i) {
+
+		const U8 c = (U8) p[i];
+
+		if(c < 0x20 || c == 0x7F)
+			return 12;
+
+		//Only a whole .. component climbs out; a name like a..b.mtl holds none.
+		if (
+			c == '.' && i + 1 < len && p[i + 1] == '.' &&
+			(i == 0 || p[i - 1] == '/' || p[i - 1] == '\\') &&
+			(i + 2 == len || p[i + 2] == '/' || p[i + 2] == '\\')
+		)
+			return 9;
+	}
+
+	return 0;
+}
+
+Bool Obj_readEx(
 	StreamRef *stream,
 	U64 *off,
 	EMeshFlags flags,
 	MeshInfo *info,
 	const MeshOutput *output,
+	ListCharString *materialNames,
+	ListCharString *mtllibNames,
 	const Allocator *alloc,
 	Error *e_rr
 ) {
@@ -434,7 +473,28 @@ Bool Obj_read(
 			}
 		}
 
-		//Everything else, groups, objects, smoothing, the material library, lines and points, is not geometry.
+		else if(mtllibNames && Obj_keywordIs(keyword, "mtllib")) {
+
+			CharString token;
+
+			while(CharString_nextToken(lineStr, &pos, &token)) {
+
+				const U32 refusal = Obj_mtllibNameIsRefused(token);
+
+				if(refusal)
+					retError(clean, Error_invalidParameter(0, refusal, "Obj_read() an mtllib name is refused"));
+
+				CharString copy = CharString_createNull();
+				gotoIfError3(clean, CharString_createCopy(token, alloc, &copy, e_rr));
+
+				if(!ListCharString_pushBack(mtllibNames, copy, alloc, e_rr)) {
+					CharString_free(&copy, alloc);
+					goto clean;
+				}
+			}
+		}
+
+		//Everything else, groups, objects, smoothing, lines and points, is not geometry.
 	}
 
 	gotoIfError3(clean, MeshPositions_finish(&positions, info, e_rr));
@@ -457,6 +517,20 @@ Bool Obj_read(
 	info->indexCount = triangles.count * 3;
 	info->materialCount = materials.names.list.length ? (U32) materials.names.list.length : 1;
 
+	if(materialNames) {
+
+		for(U64 i = 0; i < materials.names.list.length; ++i) {
+
+			CharString copy = CharString_createNull();
+			gotoIfError3(clean, CharString_createCopy(materials.names.list.ptr[i], alloc, &copy, e_rr));
+
+			if(!ListCharString_pushBack(materialNames, copy, alloc, e_rr)) {
+				CharString_free(&copy, alloc);
+				goto clean;
+			}
+		}
+	}
+
 	*off = MeshSource_offset(&src);
 
 clean:
@@ -478,4 +552,18 @@ clean:
 	Buffer_free(&lineBuf, alloc);
 
 	return s_uccess;
+}
+
+//Obj_read is Obj_readEx with neither name list asked for.
+
+Bool Obj_read(
+	StreamRef *stream,
+	U64 *off,
+	EMeshFlags flags,
+	MeshInfo *info,
+	const MeshOutput *output,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+	return Obj_readEx(stream, off, flags, info, output, NULL, NULL, alloc, e_rr);
 }

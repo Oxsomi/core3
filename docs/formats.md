@@ -30,6 +30,11 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 A mesh file may carry more per vertex properties than the flat form holds. Those are parsed past and dropped, so
 reading and writing a file back gives its geometry, not the file.
 
+An OBJ tags its triangles with a material and can name the library it lives in. `Obj_readEx` hands back the
+material names in triangle-word order and the `mtllib` names, refused when they escape the directory, are
+absolute or carry control bytes and never opened here. `Mtl_read` reads a `.mtl` into named records of scalar
+parameters and `map_*` texture reference names, and `Mtl_resolveIndices` maps an OBJ's names onto those records.
+
 ## OxC3's own formats
 
 All of them are [oiXX](file/oiXX.md) formats and share its header conventions: a magic number, a version, sized

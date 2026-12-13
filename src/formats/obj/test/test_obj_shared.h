@@ -46,3 +46,8 @@ void Test_objWriteQuantized(Test *t);
 void Test_objWriteGeometryOnly(Test *t);
 void Test_objWriteLocale(Test *t);
 void Test_objWriteNonFinite(Test *t);
+
+//The .mtl reader and the material name plumbing around it, defined in the C++ TU test_mtl_read.cpp.
+void Test_mtlRead(Test *t);
+void Test_mtlResolve(Test *t);
+void Test_objReadEx(Test *t);
