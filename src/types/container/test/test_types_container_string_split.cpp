@@ -116,26 +116,30 @@ static Bool Test_splitStringRun(const CharStringSplit *split, const CharString *
 }
 
 static void Test_splitRefsCase(
-	Test *t, const CharString *source, const CharString *sep, Test_splitRun run, U64 secondOff, Bool isOwned
+	Test *t,
+	const C8 *name,
+	const CharString *source,
+	const CharString *sep,
+	Test_splitRun run,
+	U64 secondOff,
+	Bool isOwned
 ) {
 
 	ListCharString parts = {};
 	const CharStringSplit split = { .s = source, .allocator = t->alloc, .result = &parts };
 
 	const Bool ok = run(&split, sep, EStringCase_Sensitive, &t->err);
-	Test_assert(t, "refs succeeds", ok);
-	Test_assert(t, "refs pointers", parts.length == 2 && parts.ptr[0].ptr == source->ptr &&
-		parts.ptr[1].ptr == source->ptr + secondOff
-	);
 
-	if(isOwned)
-		Test_assert(t, "refs pieces not const refs", parts.length == 2 && CharString_isRef(parts.ptr[0]) &&
-			!CharString_isConstRef(parts.ptr[0]) && CharString_isRef(parts.ptr[1]) && !CharString_isConstRef(parts.ptr[1])
-		);
-	else Test_assert(t, "refs piece flags", parts.length == 2 && CharString_isConstRef(parts.ptr[0]) &&
-		CharString_isConstRef(parts.ptr[1]) && !CharString_isNullTerminated(parts.ptr[0]) &&
-		CharString_isNullTerminated(parts.ptr[1])
-	);
+	const Bool pointers = parts.length == 2 && parts.ptr[0].ptr == source->ptr &&
+		parts.ptr[1].ptr == source->ptr + secondOff;
+
+	const Bool flags = isOwned ?
+		parts.length == 2 && CharString_isRef(parts.ptr[0]) && !CharString_isConstRef(parts.ptr[0]) &&
+			CharString_isRef(parts.ptr[1]) && !CharString_isConstRef(parts.ptr[1]) :
+		parts.length == 2 && CharString_isConstRef(parts.ptr[0]) && CharString_isConstRef(parts.ptr[1]) &&
+			!CharString_isNullTerminated(parts.ptr[0]) && CharString_isNullTerminated(parts.ptr[1]);
+
+	Test_assert(t, name, ok && pointers && flags);
 
 	ListCharString_free(&parts, t->alloc);
 }
@@ -149,7 +153,7 @@ static void Test_splitRefs(Test *t) {
 
 	{
 		const CharString s = CharString_createRefCStrConst("a,b");
-		Test_splitRefsCase(t, &s, &comma, Test_splitCharRun, 2, false);
+		Test_splitRefsCase(t, "split const", &s, &comma, Test_splitCharRun, 2, false);
 	}
 
 	{
@@ -158,13 +162,13 @@ static void Test_splitRefs(Test *t) {
 			CharString_createCopy(CharString_createRefCStrConst("x,y"), t->alloc, &copy, &t->err)
 		);
 
-		Test_splitRefsCase(t, &copy, &comma, Test_splitCharRun, 2, true);
+		Test_splitRefsCase(t, "split owned", &copy, &comma, Test_splitCharRun, 2, true);
 		CharString_free(&copy, t->alloc);
 	}
 
 	{
 		const CharString s = CharString_createRefCStrConst("a::b");
-		Test_splitRefsCase(t, &s, &colon, Test_splitStringRun, 3, false);
+		Test_splitRefsCase(t, "splitString const", &s, &colon, Test_splitStringRun, 3, false);
 	}
 
 	{
@@ -173,7 +177,7 @@ static void Test_splitRefs(Test *t) {
 			CharString_createCopy(CharString_createRefCStrConst("x::y"), t->alloc, &copy, &t->err)
 		);
 
-		Test_splitRefsCase(t, &copy, &colon, Test_splitStringRun, 3, true);
+		Test_splitRefsCase(t, "splitString owned", &copy, &colon, Test_splitStringRun, 3, true);
 		CharString_free(&copy, t->alloc);
 	}
 }

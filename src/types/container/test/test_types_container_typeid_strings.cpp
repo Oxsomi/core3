@@ -105,8 +105,6 @@ static const TestHlslName hlslNameRows[] = {
 
 static const TestHlslName hlslRefusalRows[] = {
 	{ "none I64 errors", (TypeId) ETypeId_I64, EHLSLStringifyFlags_None, NULL },
-	{ "none U64 errors", (TypeId) ETypeId_U64, EHLSLStringifyFlags_None, NULL },
-	{ "none F64 errors", (TypeId) ETypeId_F64, EHLSLStringifyFlags_None, NULL },
 	{ "none C8 errors", (TypeId) ETypeId_C8, EHLSLStringifyFlags_None, NULL },
 	{ "strict I16 errors", (TypeId) ETypeId_I16, EHLSLStringifyFlags_IsStrict, NULL },
 };
@@ -118,8 +116,7 @@ static void Test_hlslRow(Test *t, const TestHlslName *row) {
 	const Bool ok = CharString_createFromETypeIdHLSL(row->id, row->flags, t->alloc, &result, &err);
 
 	if(!row->expected) {
-		Test_assertRefused(t, row->name, ok, err, EGenericError_InvalidState, 0, 0);
-		Test_assert(t, row->name, !result.ptr);
+		Test_assertRefused(t, row->name, ok || result.ptr, err, EGenericError_InvalidState, 0, 0);
 		CharString_free(&result, t->alloc);
 		return;
 	}

@@ -92,48 +92,7 @@ static const FindAllCase findAllStringCases[] = {
 	},
 };
 
-static Bool Test_findAllSensitiveRun(const CharStringFind *find, C8 c, EStringCase, Error *err) {
-	return CharString_findAllSensitive(find, c, err);
-}
-
-static Bool Test_findAllInsensitiveAsciiRun(const CharStringFind *find, C8 c, EStringCase, Error *err) {
-	return CharString_findAllInsensitiveAscii(find, c, err);
-}
-
-static Bool Test_findAllStringSensitiveRun(const CharStringFind *find, const CharString *other, EStringCase, Error *err) {
-	return CharString_findAllStringSensitive(find, other, err);
-}
-
-static Bool Test_findAllStringInsensitiveRun(const CharStringFind *find, const CharString *other, EStringCase, Error *err) {
-	return CharString_findAllStringInsensitive(find, other, err);
-}
-
-static Bool Test_findAllStringInsensitiveAsciiRun(
-	const CharStringFind *find, const CharString *other, EStringCase, Error *err
-) {
-	return CharString_findAllStringInsensitiveAscii(find, other, err);
-}
-
-static const FindAllCase findAllWrapperCases[] = {
-	{ "wrapper findAllSensitive", "aKbk", NULL, 'k', EStringCase_Sensitive, 0, 0, { 3 }, 1, Test_findAllSensitiveRun, NULL },
-	{ "wrapper findAllInsensitiveAscii", "aKbk", NULL, 'k', EStringCase_InsensitiveAscii, 0, 0, { 1, 3 }, 2,
-		Test_findAllInsensitiveAsciiRun, NULL
-	},
-};
-
-static const FindAllCase findAllStringWrapperCases[] = {
-	{ "wrapper findAllStringSensitive", "Hello hello", "hello", 0, EStringCase_Sensitive, 0, 0, { 6 }, 1,
-		NULL, Test_findAllStringSensitiveRun
-	},
-	{ "wrapper findAllStringInsensitive", "Hello hello", "hello", 0, EStringCase_Insensitive, 0, 0, { 0, 6 }, 2,
-		NULL, Test_findAllStringInsensitiveRun
-	},
-	{ "wrapper findAllStringInsensitiveAscii", "Hello hello", "hello", 0, EStringCase_InsensitiveAscii, 0, 0, { 0, 6 }, 2,
-		NULL, Test_findAllStringInsensitiveAsciiRun
-	},
-};
-
-static Bool Positions_eq(const ListU64 *l, const U64 *expected, U64 length) {
+static Bool Test_findAllPositionsEq(const ListU64 *l, const U64 *expected, U64 length) {
 	return l->length == length &&
 		Buffer_eq(
 			Buffer_createRefConst(l->ptr, length * sizeof(U64)),
@@ -152,9 +111,10 @@ static void Test_findAllRow(Test *t, const FindAllCase *row) {
 
 	if(row->fn)
 		found = row->fn(&find, row->c, row->stringCase, &t->err);
+
 	else found = row->fnStr(&find, &other, row->stringCase, &t->err);
 
-	Test_assert(t, row->name, found && Positions_eq(&finds, row->expected, row->expectedLength));
+	Test_assert(t, row->name, found && Test_findAllPositionsEq(&finds, row->expected, row->expectedLength));
 	ListU64_free(&finds, t->alloc);
 }
 
@@ -169,10 +129,43 @@ static void Test_findAllPositions(Test *t) {
 
 static void Test_findAllWrappers(Test *t) {
 	Test_setModule(t, "CharString findAll wrappers");
-	for(U64 i = 0; i < sizeof(findAllWrapperCases) / sizeof(findAllWrapperCases[0]); ++i)
-		Test_findAllRow(t, &findAllWrapperCases[i]);
-	for(U64 i = 0; i < sizeof(findAllStringWrapperCases) / sizeof(findAllStringWrapperCases[0]); ++i)
-		Test_findAllRow(t, &findAllStringWrapperCases[i]);
+
+	const CharString s = CharString_createRefCStrConst("aKbk");
+	const CharString hello = CharString_createRefCStrConst("Hello hello");
+	const CharString needle = CharString_createRefCStrConst("hello");
+	ListU64 finds = {};
+	CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds };
+
+	Bool ok = CharString_findAllSensitive(&find, 'k', &t->err);
+	Test_assert(t, "wrapper findAllSensitive", ok && finds.length == 1 && finds.ptr[0] == 3);
+	ListU64_free(&finds, t->alloc);
+
+	ok = CharString_findAllInsensitiveAscii(&find, 'k', &t->err);
+	Test_assert(t, "wrapper findAllInsensitiveAscii",
+		ok && finds.length == 2 && finds.ptr[0] == 1 && finds.ptr[1] == 3
+	);
+
+	ListU64_free(&finds, t->alloc);
+
+	find.s = &hello;
+
+	ok = CharString_findAllStringSensitive(&find, &needle, &t->err);
+	Test_assert(t, "wrapper findAllStringSensitive", ok && finds.length == 1 && finds.ptr[0] == 6);
+	ListU64_free(&finds, t->alloc);
+
+	ok = CharString_findAllStringInsensitive(&find, &needle, &t->err);
+	Test_assert(t, "wrapper findAllStringInsensitive",
+		ok && finds.length == 2 && finds.ptr[0] == 0 && finds.ptr[1] == 6
+	);
+
+	ListU64_free(&finds, t->alloc);
+
+	ok = CharString_findAllStringInsensitiveAscii(&find, &needle, &t->err);
+	Test_assert(t, "wrapper findAllStringInsensitiveAscii",
+		ok && finds.length == 2 && finds.ptr[0] == 0 && finds.ptr[1] == 6
+	);
+
+	ListU64_free(&finds, t->alloc);
 }
 
 typedef Bool (*Test_findAllErrFn)(const CharStringFind *, C8, const CharString *, Error *);

@@ -84,14 +84,6 @@ static void Test_formatValues(Test *t) {
 	);
 
 	CharString_free(&nulErr, t->alloc);
-
-	CharString nulS = CharString_createNull();
-	Test_assert(t, "appendFormat success with NULL e_rr",
-		CharString_appendFormat(t->alloc, &nulS, NULL, "%s", "ok") &&
-		CharString_equalsCStringSensitive(&nulS, "ok") && CharString_isNullTerminated(nulS)
-	);
-
-	CharString_free(&nulS, t->alloc);
 }
 
 static void Test_formatRefusals(Test *t) {

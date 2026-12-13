@@ -69,7 +69,6 @@ static const ReplaceRow replaceRows[] = {
 static Bool Test_replaceRun(
 	const CharStringReplace2 *replace, Bool isFirst, Bool isAll, EStringCase mode, Error *err
 ) {
-
 	if(isAll)
 		return CharString_replaceAllString(replace, mode, err);
 
