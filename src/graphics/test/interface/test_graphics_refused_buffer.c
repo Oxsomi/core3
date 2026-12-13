@@ -146,7 +146,7 @@ static Bool TestGraphics_failingDevice(
 
 				created = Test_assert(t, "failingDevice", GraphicsDeviceRef_create(
 					*instanceRef, &infos.ptr[i], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-					NULL, NULL, deviceRef, &t->err
+					NULL, NULL, NULL, deviceRef, &t->err
 				));
 
 				break;

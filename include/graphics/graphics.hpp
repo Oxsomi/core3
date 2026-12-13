@@ -1671,6 +1671,8 @@ namespace oxc {
 			// NULL = OxC3's default bindless layout (see GraphicsDeviceRef_create's bindlessLayout);
 			// ignored without EGraphicsFeatures_Bindless.
 			//The device COPIES it, so the caller keeps ownership.
+			//pipelineCache: a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the
+			// device's own pipelines are built; NULL means no cache.
 			//The new params trail result so existing callers keep meaning the same thing.
 
 			//Requires the //OxC3_graphics virtual section to be linked into the binary,
@@ -1686,6 +1688,7 @@ namespace oxc {
 				c::EGraphicsBufferingMode bufferingMode = c::EGraphicsBufferingMode_Default,
 				const c::DescriptorLayoutInfo *bindlessLayout = nullptr,
 				const c::DescriptorHeapInfo *reservedDescriptors = nullptr,
+				const c::Buffer *pipelineCache = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
 
@@ -1693,7 +1696,8 @@ namespace oxc {
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
+					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
+					&raw, e_rr
 				))
 					return false;
 

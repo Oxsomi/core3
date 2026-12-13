@@ -995,6 +995,7 @@ Bool GraphicsDeviceRef_create(
 	EGraphicsBufferingMode bufferMode,
 	const DescriptorLayoutInfo *bindlessLayout,
 	const DescriptorHeapInfo *reservedDescriptors,
+	const Buffer *pipelineCache,
 	GraphicsDeviceRef **deviceRef,
 	Error *e_rr
 ) {
@@ -1350,6 +1351,11 @@ Bool GraphicsDeviceRef_create(
 	//Finish backend setup after the default layouts and per-frame buffers exist.
 
 	gotoIfError3(clean, GraphicsDevice_finishInitExt(*deviceRef, e_rr));
+
+	//The creation cache goes through the setter, before the internal pipelines are built, so they load from it.
+
+	if(pipelineCache && Buffer_length(*pipelineCache))
+		gotoIfError3(clean, GraphicsDeviceRef_setPipelineCache(*deviceRef, *pipelineCache, e_rr));
 
 	//Load prebuilt shaders
 
