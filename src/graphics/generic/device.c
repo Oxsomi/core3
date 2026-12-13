@@ -2873,8 +2873,18 @@ Bool GraphicsDeviceRef_submitCommands(
 				0, "GraphicsDeviceRef_submitCommands()::commandLists[i]'s device and the current device are different"
 			));
 
+		//A list lock another thread holds means that thread is recording the list, so the submit refuses
+		// it instead of waiting while holding device->lock.
+
 		lockPtr = &cmd->lock;
-		acq = SpinLock_lock(lockPtr, U64_MAX);
+		acq = SpinLock_lock(lockPtr, 0);
+
+		if(acq == ELockAcquire_TimedOut) {
+			lockPtr = NULL;
+			retError(clean, Error_invalidState(
+				3, "GraphicsDeviceRef_submitCommands()::commandLists[i] is being recorded on another thread"
+			));
+		}
 
 		if(acq < ELockAcquire_Success) {
 			lockPtr = NULL;

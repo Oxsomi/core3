@@ -139,6 +139,85 @@ namespace {
 	}
 }
 
+//A worker that holds a list open while the main thread submits it: begun once it holds the list, release ends its
+// wait, finished once the list is closed again.
+
+namespace recordingProbe {
+
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	struct RecordingWait {
+		AtomicI64 begun;
+		AtomicI64 release;
+		AtomicI64 finished;
+		oxc::gfx::CommandList *list;
+	};
+
+	void recordingWorker(void *ptr) {
+
+		RecordingWait *w = (RecordingWait*) ptr;
+		Error werr = Error_none();
+
+		if(!w->list->begin(true, &werr)) {
+			AtomicI64_store(&w->finished, 1);
+			return;
+		}
+
+		AtomicI64_store(&w->begun, 1);
+
+		const Ns start = Time_now();
+
+		while(!AtomicI64_load(&w->release) && Time_now() - start < 10 * SECOND)
+			Thread_sleep(MS);
+
+		(void) w->list->end(&werr);
+		AtomicI64_store(&w->finished, 1);
+	}
+
+	//A list another thread is still recording must be refused instead of waited on: the submit holds device->lock,
+	// and waiting for that list lock waits on the recording thread.
+
+	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc) {
+
+		oxc::gfx::CommandList list;
+		Thread *thread = nullptr;
+		RecordingWait recording = { {}, {}, {}, &list };
+
+		if(!Test_assert(t, "createRecordingList", dev.createCommandList(4 * KIBI, 4, 1, list, true, &t->err)))
+			return;
+
+		if(Test_assert(t, "recordingWorker", Thread_create(alloc, recordingWorker, &recording, &thread, &t->err))) {
+
+			const Ns start = Time_now();
+
+			while (
+				!AtomicI64_load(&recording.begun) && !AtomicI64_load(&recording.finished) &&
+				Time_now() - start < 10 * SECOND
+			)
+				Thread_sleep(MS);
+
+			Error refused = Error_none();
+			Test_assert(t, "submitRefusesRecordingList", !dev.submit({ &list }, {}, 0, 0, &refused));
+
+			Test_assert(
+				t, "submitRefusesRecordingListError",
+				refused.genericError == EGenericError_InvalidState && refused.errorSubId == 3
+			);
+
+			AtomicI64_store(&recording.release, 1);
+
+			const Ns joinStart = Time_now();
+
+			while(!AtomicI64_load(&recording.finished) && Time_now() - joinStart < 10 * SECOND)
+				Thread_sleep(MS);
+		}
+
+		if(thread)
+			Test_assert(t, "recordingWorkerJoin", Thread_waitAndCleanup(alloc, &thread, &t->err));
+	}
+}
+
 //A frame of only swapchains is accepted by GraphicsDeviceRef_submitCommands, so it has to work on every backend:
 // nothing is recorded, nothing executes, and the ring still advances.
 //Over a VIRTUAL window, so it runs headless; what it covers is the execute, which is the same for both kinds.
@@ -401,6 +480,8 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 	for(c::U32 i = 0; i < fif; ++i)
 		if(!c::Test_assert(t, "warmup", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 			return;
+
+	recordingProbe::Test_submitRefusesRecordingList(t, dev, alloc);
 
 	constexpr c::U32 elems = 64;
 	c::U32 source[elems];
