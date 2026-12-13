@@ -511,8 +511,6 @@ class oxc3(ConanFile):
 		if self.options.dynamicLinkingGraphics:
 			self.cpp_info.defines.append("GRAPHICS_API_DYNAMIC")
 
-		# The test libraries are for a consumer's own suites; a binary that calls none of them links none of their objects.
-
 		self.cpp_info.libs += [
 			"OxC3_formats_oiSP", "OxC3_formats_oiSH", "OxC3_formats_oiSB", "OxC3_formats_oiPL", "OxC3_formats_oiSR",
 			"OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds", "OxC3_formats_oiCA", "OxC3_formats_oiDL",

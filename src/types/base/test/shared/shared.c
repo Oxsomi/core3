@@ -101,7 +101,7 @@ int Test_skip(Test *test, const C8 *reason) {
 
 	printf("-- Skipped: %s\n", !reason ? "???" : reason);
 	fflush(stdout);
-	return OXC3_TEST_SKIPPED;
+	return (int) OXC3_TEST_SKIPPED;
 }
 
 Bool Test_assert2(Test *test, const C8 *section, Bool value, const C8 *file, U64 line, const C8 *source) {
