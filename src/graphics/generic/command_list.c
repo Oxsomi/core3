@@ -75,6 +75,34 @@ clean:
 	return s_uccess;
 }
 
+//The per scope bind state, validation cache and region counters; reset when a scope ends and with the rest of
+// the recording, so nothing of one recording leaks into the next.
+
+static void CommandList_resetScopeState(CommandList *commandList) {
+
+	for(U64 i = 0; i < EPipelineType_Count; ++i)
+		commandList->pipeline[i] = NULL;
+
+	commandList->boundDescriptorTable = NULL;
+	commandList->boundDescriptorHeap = NULL;
+	commandList->pushConstantSize = 0;
+	commandList->pushDescriptorCount = 0;
+
+	//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
+	// new one, so the cache doesn't outlive the scope that proved it.
+
+	commandList->validatedPipeline = NULL;
+	commandList->validatedTable = NULL;
+	commandList->validatedHeap = NULL;
+
+	ListTransitionInternal_clear(&commandList->pendingTransitions, NULL);
+
+	commandList->tempStateFlags = 0;
+	commandList->debugRegionStack = 0;
+	commandList->timingRegionStack = 0;
+	commandList->currentSize = I32x2_zero;
+}
+
 //Clear, append, begin and end
 
 Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
@@ -97,9 +125,10 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	// each frame counts only its own slots rather than accumulating across frames.
 
 	commandList->timingSlotCount = 0;
-	commandList->timingRegionStack = 0;
 
 	commandList->next = 0;
+
+	CommandList_resetScopeState(commandList);
 
 clean:
 	return s_uccess;
@@ -124,12 +153,22 @@ Bool CommandListRef_begin(CommandListRef *commandListRef, Bool doClear, U64 lock
 	if(commandList->state == ECommandListState_Open)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_begin() can only be called on non open cmdlist"));
 
+	//Without clear there is no rewind, and an open scope would keep recording into the previous recording's
+	// commands and region nesting.
+
+	if(!doClear && (commandList->tempStateFlags & ECommandStateFlags_HasScope))
+		retError(clean, Error_invalidState(
+			2, "CommandListRef_begin() can't be called without clear if a scope was left open"
+		));
+
 	commandList->state = ECommandListState_Open;
 
 	if(doClear)
 		gotoIfError3(clean, CommandListRef_clear(commandListRef, e_rr));
 
 	if (!doClear) {        //Reacquire swapchains to ensure versions are the same
+
+		CommandList_resetScopeState(commandList);
 
 		for (U64 i = 0; i < commandList->activeSwapchains.length; ++i ) {
 
@@ -1032,27 +1071,7 @@ clean:
 
 	if (commandList) {
 
-		for(U64 i = 0; i < EPipelineType_Count; ++i)
-			commandList->pipeline[i] = NULL;
-
-		commandList->boundDescriptorTable = NULL;
-		commandList->boundDescriptorHeap = NULL;
-		commandList->pushConstantSize = 0;
-		commandList->pushDescriptorCount = 0;
-
-		//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
-		// new one, so the cache doesn't outlive the scope that proved it.
-
-		commandList->validatedPipeline = NULL;
-		commandList->validatedTable = NULL;
-		commandList->validatedHeap = NULL;
-
-		ListTransitionInternal_clear(&commandList->pendingTransitions, e_rr);
-
-		commandList->tempStateFlags = 0;
-		commandList->debugRegionStack = 0;
-		commandList->timingRegionStack = 0;
-		commandList->currentSize = I32x2_zero;
+		CommandList_resetScopeState(commandList);
 
 		if(!s_uccess)
 			commandList->state = ECommandListState_Invalid;

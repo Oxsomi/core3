@@ -945,8 +945,8 @@ namespace oxc {
 			// the next scope inherits InvalidState|HasScope,
 			// so ITS endScope rewinds everything it recorded and still reports success (CommandListRef_endScope's hide
 			// branch), work vanishes with no error anywhere.
-			//There is also no recovery:
-			// begin() and clear() never touch tempStateFlags.
+			//Recovery is by clear() or begin(true), which reset all per scope state;
+			// begin(false) refuses a list whose scope was left open.
 
 			explicit CommandScope(c::CommandListRef *l) noexcept : list(l) {}
 			~CommandScope() noexcept { end(); }

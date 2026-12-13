@@ -751,7 +751,7 @@ For more info on commands check out the "Commands" section.
 - activeScopes; scopes that weren't collapsed (scope command id & scope id, what transitions it did and how many commands it contains & the length of the sub command buffer), keyed by scope id and never erased from while recording, so its order is the submit order.
 - pipeline; currently bound pipelines.
 - boundImages/boundImageCount/boundDepthFormat/boundSampleCount; currently bound images in the renderpass and/or render targets (DirectRendering). As well as the sample count that it was bound with.
-- tempStateFlags; AnyScissor, AnyViewport, HasModifyOp, HasScope, InvalidState. Used for validation and optimization.
+- tempStateFlags; AnyScissor, AnyViewport, HasModifyOp, HasScope, InvalidState. Used for validation and optimization. Reset by clear and begin, and when a scope ends.
 - debugRegionStack; used for validating debug regions.
 - lastCommandId, next, lastTransition; locations at the start of a scope for command id, buffer location and transition offset. Used for the next scope description.
 - lastScopeId, lastOffset; used for resetting to the end of last scope in case the current scope is invalidated.

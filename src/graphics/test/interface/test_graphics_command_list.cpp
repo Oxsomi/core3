@@ -61,6 +61,82 @@ namespace {
 	}
 }
 
+//After a refused or abandoned scope the next recording starts clean; begin(false) refuses a scope left open.
+namespace scopeReset {
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+	const ImageRange all{ U32_MAX, U32_MAX };
+	const oxc::F32x4 black{};
+	Bool startRaw(CommandListRef *raw, U32 id) {
+		return CommandListRef_startScope(
+			raw, nullptr, id, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, nullptr
+		);
+	}
+	void Test_recordingStartsClean(Test *t, Device &dev, const gfx::RenderTexture &target) {
+		if(gfx::CommandList list = beginList(t, dev, "createRefusedRecover")) {
+			if(gfx::CommandScope first = list.scope({}, 1, {}, nullptr))
+				(void) (first.clearImagef(black.handle(), all, target.handle(), nullptr) && first.end(nullptr));
+
+			(void) (!list.scope({}, 1) && !list.end(nullptr) && list.begin(true, nullptr));
+
+			gfx::CommandScope next = list.scope({}, 2, {}, nullptr);
+			Test_assert(t, "refusedScopeThenRecord", (
+				(Bool) next && next.clearImagef(black.handle(), all, target.handle(), nullptr) && next.end(nullptr) &&
+				list.data()->activeScopes.list.length == 1
+			));
+		}
+		if(gfx::CommandList list = beginList(t, dev, "createAbandoned")) {
+			const CharString regionName = name("openRegion");
+			const AttachmentInfo att = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+			ListAttachmentInfo colors;
+			(void) ListAttachmentInfo_createRefConst(&att, 1, &colors, nullptr);
+
+			//C calls: the wrappers end their scope, region and render on destruction, and this row leaves them open.
+			CommandListRef *raw = list.handle();
+			const Bool direct = (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering) != 0;
+			Test_assert(t, "abandonedRegionCounter", (
+				startRaw(raw, 1) &&
+				CommandListRef_startRegionDebugExt(raw, black.handle(), &regionName, nullptr) &&
+				(!direct || CommandListRef_startRenderExt(
+					raw, I32x2_zero, I32x2_create2(8, 8), &colors, nullptr, nullptr
+				)) &&
+				!list.end(nullptr) && list.begin(true, nullptr) &&
+				startRaw(raw, 2) &&
+				CommandListRef_clearImagef(raw, black.handle(), all, target.handle(), nullptr) &&
+				CommandListRef_endScope(raw, nullptr)
+			));
+
+			if(direct)
+				Test_assert(t, "abandonedRenderSize", (
+					startRaw(raw, 3) && !CommandListRef_setViewport(raw, I32x2_zero, I32x2_create2(8, 8), nullptr)
+				));
+
+			else Test_print(t, "Device lacks direct rendering, skipping abandonedRenderSize");
+		}
+		if(gfx::CommandList list = beginList(t, dev, "createOpenScopeNoClear")) {
+			Error err = Error_none();
+			gfx::CommandScope open = list.scope({}, 1, {}, nullptr);
+			(void) list.end(nullptr);
+			Test_assert(t, "beginNoClearOpenScope", (
+				!list.begin(false, &err) && err.genericError == EGenericError_InvalidState && err.errorSubId == 2
+			));
+		}
+		if(gfx::CommandList list = beginList(t, dev, "createClosedNoClear")) {
+			if(gfx::CommandScope first = list.scope({}, 1, {}, nullptr))
+				(void) (first.clearImagef(black.handle(), all, target.handle(), nullptr) && first.end(nullptr));
+
+			(void) (list.end(nullptr) && list.begin(false, nullptr));
+
+			gfx::CommandScope next = list.scope({}, 2, {}, nullptr);
+			Test_assert(t, "beginNoClearClosed", (
+				(Bool) next && next.clearImagef(black.handle(), all, target.handle(), nullptr) && next.end(nullptr) &&
+				list.data()->activeScopes.list.length == 2
+			));
+		}
+	}
+}
+
 // -- 14. CommandList -------------------------------------------------------------
 
 //Recording is what the functional tests cover; this is lifecycle and parameter validation only.
@@ -303,6 +379,8 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "dependsDropped", !broken);
 		Test_assert(t, "invalidAfterDep", ptr->tempStateFlags == c::ECommandStateFlags_InvalidState);
 	}
+
+	scopeReset::Test_recordingStartsClean(t, dev, target);
 }
 
 // -- 21. Command argument validation ---------------------------------------------
