@@ -35,6 +35,11 @@ if(EnableTests AND Python3_Interpreter_FOUND)
 		NAME OxC3_style_test
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_check_style.py"
 	)
+
+	add_test(
+		NAME OxC3_source_identity_test
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_source_identity.py"
+	)
 endif()
 
 add_custom_target(check_docs ALL

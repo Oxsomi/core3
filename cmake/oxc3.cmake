@@ -4,6 +4,21 @@ if(TARGET oxc3::oxc3)
 	target_compile_features(oxc3::oxc3 INTERFACE c_std_11 cxx_std_20)
 endif()
 
+# A package records its source commit in oxc3_source.json; an in-tree build has none and leaves these unset.
+
+set(oxc3SourceJson "${CMAKE_CURRENT_LIST_DIR}/../oxc3_source.json")
+
+if(EXISTS "${oxc3SourceJson}")
+
+	file(READ "${oxc3SourceJson}" oxc3SourceJsonText)
+
+	# A malformed document or a missing member is a fatal error, which is what a consumer must see.
+	string(JSON OXC3_SOURCE_COMMIT GET "${oxc3SourceJsonText}" commit)
+	string(JSON OXC3_SOURCE_DIRTY GET "${oxc3SourceJsonText}" dirty)
+	string(JSON OXC3_SOURCE_DIRTY_HASH GET "${oxc3SourceJsonText}" dirtyHash)
+
+endif()
+
 # Setting the icon of the app
 # Call this immediately before apply_dependencies with the executable
 

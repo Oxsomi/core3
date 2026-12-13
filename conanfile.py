@@ -1,10 +1,13 @@
 from conan import ConanFile
+from conan.errors import ConanException
 from conan.tools.build import cross_building
 from conan.tools.cmake import CMakeToolchain, CMake, cmake_layout, CMakeDeps
 from conan.tools.scm import Git
 from conan.tools.files import collect_libs, copy
 import os
 import shutil
+import subprocess
+import sys
 
 required_conan_version = ">=2.0"
 
@@ -391,6 +394,25 @@ class oxc3(ConanFile):
 		copy(self, "*.exp", input_lib_dir, lib_dst, excludes=testLibs)
 		copy(self, "*", input_bin_dir, bin_dst, excludes=testBinaries)
 		copy(self, "*", OxC3_package_dir, bin_dst + "/packages")
+
+		# The package states the source commit it was built from; a tree without git records unknown.
+
+		identity = subprocess.run(
+			[
+				sys.executable,
+				os.path.join(root, "src", "tools", "source_identity.py"),
+				root,
+				"--version",
+				self.version
+			],
+			capture_output = True
+		)
+
+		if identity.returncode != 0:
+			raise ConanException(identity.stderr.decode("utf-8", "replace").strip())
+
+		with open(os.path.join(self.package_folder, "oxc3_source.json"), "wb") as handle:
+			handle.write(identity.stdout)
 
 	def package_info(self):
 

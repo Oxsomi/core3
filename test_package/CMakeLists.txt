@@ -4,6 +4,28 @@ project(OxC3PackageConsumer LANGUAGES C CXX)
 find_package(oxc3 CONFIG REQUIRED)
 enable_testing()
 
+# The package records the source commit it was built from; a SHA-1 tree gives 40 hex,
+# a SHA-256 tree 64 hex, and a tree without git records unknown. CMake's regex matches no
+# interval expressions, so a hash is one of those lengths of hex characters.
+
+string(LENGTH "${OXC3_SOURCE_COMMIT}" oxc3CommitLength)
+if(NOT "${OXC3_SOURCE_COMMIT}" STREQUAL "unknown" AND NOT oxc3CommitLength EQUAL 40 AND NOT oxc3CommitLength EQUAL 64)
+	message(FATAL_ERROR "OXC3_SOURCE_COMMIT is not a commit hash or unknown: '${OXC3_SOURCE_COMMIT}'")
+endif()
+
+if(NOT "${OXC3_SOURCE_COMMIT}" STREQUAL "unknown" AND NOT "${OXC3_SOURCE_COMMIT}" MATCHES "^[0-9a-f]+$")
+	message(FATAL_ERROR "OXC3_SOURCE_COMMIT is not a commit hash or unknown: '${OXC3_SOURCE_COMMIT}'")
+endif()
+
+string(LENGTH "${OXC3_SOURCE_DIRTY_HASH}" oxc3DirtyHashLength)
+if(NOT oxc3DirtyHashLength EQUAL 0 AND NOT oxc3DirtyHashLength EQUAL 64)
+	message(FATAL_ERROR "OXC3_SOURCE_DIRTY_HASH is not empty or a sha256 hash: '${OXC3_SOURCE_DIRTY_HASH}'")
+endif()
+
+if(NOT oxc3DirtyHashLength EQUAL 0 AND NOT "${OXC3_SOURCE_DIRTY_HASH}" MATCHES "^[0-9a-f]+$")
+	message(FATAL_ERROR "OXC3_SOURCE_DIRTY_HASH is not empty or a sha256 hash: '${OXC3_SOURCE_DIRTY_HASH}'")
+endif()
+
 if(ANDROID)
 	# Android's platform entrypoint is an activity exported by a shared library.
 	add_library(oxc3_c SHARED test_oxc3_package.c)
