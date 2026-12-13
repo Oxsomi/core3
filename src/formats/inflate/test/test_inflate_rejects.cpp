@@ -32,8 +32,15 @@
 
 //One runtime reject row: decode a hand-built stream into an exactly-sized buffer with a guard
 // region behind it, and assert the exact subId plus an untouched guard.
-static void rejectRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen, Bool raw,
-	U64 cap, U32 wantSubId) {
+static void rejectRow(
+	Test *t,
+	const C8 *name,
+	const U8 *stream,
+	U64 streamLen,
+	Bool raw,
+	U64 cap,
+	U32 wantSubId
+) {
 
 	Buffer buf = Buffer_createNull();
 
@@ -52,10 +59,10 @@ static void rejectRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen, 
 		? Inflate_inflate(stream, streamLen, dst, cap, &written, &local)
 		: Inflate_zlib(stream, streamLen, dst, cap, &written, &local);
 
-	Bool good = !ok
-		&& local.genericError == EGenericError_InvalidParameter
-		&& local.errorSubId == wantSubId
-		&& written <= cap;
+	Bool good = !ok &&
+		local.genericError == EGenericError_InvalidParameter &&
+		local.errorSubId == wantSubId &&
+		written <= cap;
 
 	for(U64 k = cap; good && k < cap + 64; ++k)
 		good = dst[k] == 0xA5;
@@ -83,13 +90,11 @@ void Test_inflateRejects(Test *t) {
 	Buffer outBuf = Buffer_createNull();
 
 	if(!Test_assert(t, "alloc runtime buffers",
-		t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &streamBuf, &t->err)
-		&& t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &outBuf, &t->err)
+		t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &streamBuf, &t->err) &&
+		t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &outBuf, &t->err)
 	)) {
-
 		t->alloc->free(t->alloc->ptr, streamBuf);
 		t->alloc->free(t->alloc->ptr, outBuf);
-
 		return;
 	}
 
@@ -165,7 +170,6 @@ void Test_inflateRejects(Test *t) {
 	//Short zlib stream: four bytes cannot hold a header and a checksum.
 	{
 		static const U8 shortStream[4] = { 0x78, 0x9C, 0x00, 0x00 };
-
 		rejectRow(t, "short_zlib", shortStream, 4, false, 4096, 1);
 	}
 
@@ -187,8 +191,8 @@ void Test_inflateRejects(Test *t) {
 		U64 written = 0;
 		U8 *out = outBuf.ptrNonConst;
 
-		const Bool ok = Inflate_zlib(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL)
-			&& written == 1 && out[0] == 'A';
+		const Bool ok = Inflate_zlib(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
+			written == 1 && out[0] == 'A';
 
 		Test_assert(t, "zlib_trailer_ok", ok);
 	}
@@ -297,8 +301,8 @@ void Test_inflateRejects(Test *t) {
 		U64 written = 0;
 		U8 *out = outBuf.ptrNonConst;
 
-		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL)
-			&& written == 1 && out[0] == 'A';
+		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
+			written == 1 && out[0] == 'A';
 
 		Test_assert(t, "dynamic_lit_only", ok);
 	}
@@ -414,8 +418,8 @@ void Test_inflateRejects(Test *t) {
 		U64 written = 0;
 		U8 *out = outBuf.ptrNonConst;
 
-		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL)
-			&& written == 3 && out[0] == 13 && out[1] == 14 && out[2] == 5;
+		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
+			written == 3 && out[0] == 13 && out[1] == 14 && out[2] == 5;
 
 		Test_assert(t, "dynamic_skewed_code", ok);
 	}
@@ -447,9 +451,9 @@ void Test_inflateRejects(Test *t) {
 				? !Inflate_inflate(src, 16, dst, 16, writtenOut, &e)
 				: !Inflate_zlib(src, 16, dst, 16, writtenOut, &e);
 
-			const Bool good = ok
-				&& e.genericError == EGenericError_NullPointer
-				&& e.paramId == params[r];
+			const Bool good = ok &&
+				e.genericError == EGenericError_NullPointer &&
+				e.paramId == params[r];
 
 			Test_assert(t, names[r], good);
 		}
@@ -468,8 +472,8 @@ void Test_inflateRejects(Test *t) {
 		U64 written = 0;
 		U8 *out = outBuf.ptrNonConst;
 
-		const Bool okSuccess = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL)
-			&& written == 1 && out[0] == 'A';
+		const Bool okSuccess = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
+			written == 1 && out[0] == 'A';
 
 		const Bool okFailure = !Inflate_inflate(stream, w.len, out, 0, &written, NULL);
 

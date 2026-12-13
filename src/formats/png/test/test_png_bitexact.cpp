@@ -51,12 +51,12 @@ void Test_PngBitExact(Test *t) {
 		const U64 outLen = (U64) fx->width * fx->height * s_fmtBytes[fx->outFmt];
 
 		//One verdict per fixture: decode, reported fields and the exact pixel bytes.
-		const Bool fieldsOk = decoded
-			&& info.width == fx->width && info.height == fx->height
-			&& info.textureFormatId == (U8) s_fmtIds[fx->outFmt]
-			&& Buffer_length(pixels) == outLen
-			&& outLen == fx->expectLen
-			&& Buffer_eq(pixels, Buffer_createRefConst(fx->expect, outLen));
+		const Bool fieldsOk = decoded &&
+			info.width == fx->width && info.height == fx->height &&
+			info.textureFormatId == (U8) s_fmtIds[fx->outFmt] &&
+			Buffer_length(pixels) == outLen &&
+			outLen == fx->expectLen &&
+			Buffer_eq(pixels, Buffer_createRefConst(fx->expect, outLen));
 
 		if(!fieldsOk) {
 			Test_print(t, fx->name);
@@ -86,11 +86,11 @@ void Test_PngReadInfo(Test *t) {
 
 		const Bool readOk = Png_readInfo(fx->data, fx->dataLen, &info, &local);
 
-		const Bool fieldsOk = readOk
-			&& info.width == fx->width && info.height == fx->height
-			&& info.textureFormatId == (U8) s_fmtIds[fx->outFmt]
-			&& info.xPixPerM == fx->xPixPerM && info.yPixPerM == fx->yPixPerM
-			&& info.gamma >= fx->gamma - 0.001f && info.gamma <= fx->gamma + 0.001f;
+		const Bool fieldsOk = readOk &&
+			info.width == fx->width && info.height == fx->height &&
+			info.textureFormatId == (U8) s_fmtIds[fx->outFmt] &&
+			info.xPixPerM == fx->xPixPerM && info.yPixPerM == fx->yPixPerM &&
+			info.gamma >= fx->gamma - 0.001f && info.gamma <= fx->gamma + 0.001f;
 
 		Buffer pixels = Buffer_createNull();
 		const Bool decoded = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &local);
@@ -117,9 +117,9 @@ void Test_PngReadInfo(Test *t) {
 
 		const Bool readOk = Png_readInfo(fx->data, fx->dataLen, &info, &local);
 
-		const Bool fieldsOk = readOk
-			&& info.width == fx->width && info.height == fx->height
-			&& info.textureFormatId == (U8) s_fmtIds[fx->outFmt];
+		const Bool fieldsOk = readOk &&
+			info.width == fx->width && info.height == fx->height &&
+			info.textureFormatId == (U8) s_fmtIds[fx->outFmt];
 
 		if(!fieldsOk) {
 			Test_print(t, fx->name);

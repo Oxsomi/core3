@@ -105,10 +105,8 @@ Bool Png_unfilter(U8 *row, const U8 *prev, U64 rowLength, U32 bpp, U8 filter, Er
 		case 3: {    //Average
 
 			for(U64 i = 0; i < rowLength; ++i) {
-
 				const U32 left = i >= bpp ? row[i - bpp] : 0;
 				const U32 up = prev ? prev[i] : 0;
-
 				row[i] = (U8) (row[i] + ((left + up) >> 1));
 			}
 

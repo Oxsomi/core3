@@ -56,17 +56,21 @@ static U64 png_filteredSize(const PngParsed *p) {
 	U64 total = 0;
 
 	for(U32 i = 0; i < passCount; ++i) {
-
 		const U64 rowBytes = ((U64) passes[i].width * p->channels * p->bitDepth + 7) / 8;
-
 		total += (U64) passes[i].height * (rowBytes + 1);
 	}
 
 	return total;
 }
 
-Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *infoOut, Buffer *pixelsOut,
-	Error *e_rr) {
+Bool Png_decode(
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	PngInfo *infoOut,
+	Buffer *pixelsOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -114,7 +118,6 @@ Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *inf
 		retError(clean, Error_invalidParameter(0, 46, "Png_decode()::size beyond the addressable range"));
 
 	if(!alloc->alloc(alloc->ptr, (U64) p.idatTotal, &idatBuf, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}
@@ -122,7 +125,6 @@ Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *inf
 	gotoIfError3(clean, png_walk(data, length, &p, idatBuf.ptrNonConst, false, e_rr));
 
 	if(!alloc->alloc(alloc->ptr, filteredSize, &filteredBuf, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}
@@ -131,7 +133,6 @@ Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *inf
 	U64 consumed = 0;
 
 	if(!Inflate_zlibConsumed(idatBuf.ptr, p.idatTotal, filteredBuf.ptrNonConst, filteredSize, &inflated, &consumed, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}
@@ -145,7 +146,6 @@ Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *inf
 		retError(clean, Error_invalidParameter(0, 6, "Png_decode()::IDAT trailing data"));
 
 	if(!alloc->alloc(alloc->ptr, pixelTotal, &pixels, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}

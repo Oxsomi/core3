@@ -60,14 +60,12 @@ void InflateWriter_putBits(InflateWriter *w, U32 value, U32 count) {
 
 //Appends a Huffman code, most significant bit first (DEFLATE sends code bits in that order).
 void InflateWriter_putCode(InflateWriter *w, U32 code, U32 count) {
-
 	for(U32 i = count; i > 0; --i)
 		InflateWriter_putBits(w, (code >> (i - 1)) & 1, 1);
 }
 
 //Pads the current byte with zero bits so the next write starts on a byte boundary.
 void InflateWriter_align(InflateWriter *w) {
-
 	if(w->bitCount != 0)
 		InflateWriter_putBits(w, 0, 8 - w->bitCount);
 }
@@ -91,7 +89,6 @@ void InflateWriter_storedBlock(InflateWriter *w, Bool final, const U8 *data, U64
 
 //BFINAL and BTYPE 01; the caller follows with fixedLit/fixedDist symbols and fixedEnd.
 void InflateWriter_fixedBegin(InflateWriter *w, Bool final) {
-
 	InflateWriter_putBits(w, final ? 1 : 0, 1);
 	InflateWriter_putBits(w, 1, 2);
 }
@@ -106,21 +103,18 @@ void InflateWriter_fixedLit(InflateWriter *w, U32 lit) {
 		InflateWriter_putCode(w, 0x190 + lit - 144, 9);
 	else if(lit <= 279)
 		InflateWriter_putCode(w, lit - 256, 7);
-	else
-		InflateWriter_putCode(w, 0xC0 + lit - 280, 8);
+	else InflateWriter_putCode(w, 0xC0 + lit - 280, 8);
 }
 
 //One distance symbol: all 32 fixed distance codes are 5 bits wide and their value is the symbol
 // itself, followed by the code's extra bits least significant first.
 void InflateWriter_fixedDist(InflateWriter *w, U32 distSym, U32 extra, U32 extraBits) {
-
 	InflateWriter_putCode(w, distSym, 5);
 	InflateWriter_putBits(w, extra, extraBits);
 }
 
 //End-of-block plus alignment, closing a fixed block.
 void InflateWriter_fixedEnd(InflateWriter *w) {
-
 	InflateWriter_fixedLit(w, 256);
 	InflateWriter_align(w);
 }
@@ -169,13 +163,11 @@ void InflateWriter_dynamicBegin(InflateWriter *w, Bool final, U32 hlit, U32 hdis
 //One symbol of the block's code set: its canonical code, MSB-first. The caller follows with the
 // symbol's extra bits via putBits (least significant first, RFC 1951 3.2.5).
 void InflateWriter_dynamicSym(InflateWriter *w, const U8 *lengths, U32 count, U32 sym) {
-
 	InflateWriter_putCode(w, dw_canonicalCode(lengths, count, sym), lengths[sym]);
 }
 
 //One symbol of the code length alphabet (the run-length coded lens expansion): its canonical
 // code in clLens, MSB-first. Symbols 16..18 carry their repeat counts as extra bits afterwards.
 void InflateWriter_dynamicCl(InflateWriter *w, const U8 *clLens, U32 clSym) {
-
 	InflateWriter_putCode(w, dw_canonicalCode(clLens, 19, clSym), clLens[clSym]);
 }

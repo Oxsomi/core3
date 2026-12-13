@@ -50,7 +50,6 @@ typedef enum PngTestFmt {
 //One embedded PNG fixture (see gen_fixtures.py): the file bytes, the expected output format and
 // dimensions, and the exact pixel bytes computed independently in python.
 typedef struct PngFixture {
-
 	const C8 *name;
 	const U8 *data;
 	U64 dataLen;
@@ -58,7 +57,6 @@ typedef struct PngFixture {
 	U32 width, height;
 	const U8 *expect;
 	U64 expectLen;
-
 } PngFixture;
 
 extern const PngFixture pngFixtures[];
@@ -77,7 +75,6 @@ extern const U32 pngBadFixtureCount;
 //A file used only by Test_PngReadInfo: the dimensions/format it must report before IDAT, the
 // gAMA/pHYs values it carries, and whether a full decode is also expected to succeed.
 typedef struct PngInfoFixture {
-
 	const C8 *name;
 	const U8 *data;
 	U64 dataLen;
@@ -86,7 +83,6 @@ typedef struct PngInfoFixture {
 	F32 gamma;
 	I32 xPixPerM, yPixPerM;
 	Bool decodeOk;
-
 } PngInfoFixture;
 
 extern const PngInfoFixture pngInfoFixtures[];

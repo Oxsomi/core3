@@ -64,10 +64,8 @@ static const U32 png_crcTable[256] = {
 };
 
 static U32 png_crc(U32 crc, const U8 *data, U64 length) {
-
 	for(U64 i = 0; i < length; ++i)
 		crc = png_crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
-
 	return crc;
 }
 
@@ -199,8 +197,8 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 		else if(type == 0x504C5445u) {    //"PLTE"
 
 			//PLTE: before the first IDAT, at most once, and illegal for gray and gray-alpha.
-			const Bool plteOk = !sawIdat && !sawPlte && chunkLen >= 3 && chunkLen <= 768
-				&& chunkLen % 3 == 0 && p->colorType != 0 && p->colorType != 4;
+			const Bool plteOk = !sawIdat && !sawPlte && chunkLen >= 3 && chunkLen <= 768 &&
+				chunkLen % 3 == 0 && p->colorType != 0 && p->colorType != 4;
 
 			if(!plteOk)
 				retError(clean, Error_invalidParameter(
@@ -235,13 +233,10 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 			sawIdat = true;
 
 			if(copyBuf) {
-
 				Buffer_memcpy(Buffer_createRef(copyBuf + copyPos, chunkLen), Buffer_createRefConst(body, chunkLen));
-
 				copyPos += chunkLen;
 			}
-			else
-				p->idatTotal += chunkLen;
+			else p->idatTotal += chunkLen;
 		}
 		else if(type == 0x49454E44u) {    //"IEND"
 
@@ -305,7 +300,6 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 			}
 		}
 		else if(((type >> 24) & 0x20) == 0) {
-
 			//Unknown *critical* chunk (bit 5 of the first type character clear); the spec
 			// says an unhandled critical chunk is an error.
 			retError(clean, Error_invalidParameter(0, 37, "png_walk()::unknown critical chunk"));

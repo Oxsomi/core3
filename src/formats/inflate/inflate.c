@@ -113,9 +113,7 @@ static inline Bool ib_peek(InflateBit *bs, U64 n, U64 *out) {
 static inline Bool ib_consume(InflateBit *bs, U64 n) {
 
 	if(bs->bitPos < n) {
-
 		ib_refill(bs);
-
 		if(bs->bitPos < n)
 			return false;
 	}
@@ -129,7 +127,6 @@ static inline Bool ib_consume(InflateBit *bs, U64 n) {
 
 //Drops the bits left over to the next byte boundary; a stored block starts on one.
 static inline Bool ib_align(InflateBit *bs) {
-
 	return ib_consume(bs, (8 - (bs->bitRead & 7)) & 7);
 }
 
@@ -147,10 +144,8 @@ static inline void ib_seekToBit(InflateBit *bs, U64 absBit) {
 //Reads the next n bits (0..32) and consumes them; false when the stream ends first. n of 0
 // reads nothing and succeeds, which the zero-width extra-bit tables rely on.
 static inline Bool ib_read(InflateBit *bs, U64 n, U64 *out) {
-
 	if(!ib_peek(bs, n, out))
 		return false;
-
 	return ib_consume(bs, n);
 }
 
@@ -313,8 +308,7 @@ static void huff_buildFixed(InflateHuffman *lit, InflateHuffman *dist) {
 			litLens[i] = 9;
 		else if(i < 280)
 			litLens[i] = 7;
-		else
-			litLens[i] = 8;
+		else litLens[i] = 8;
 	}
 
 	for(U32 i = 0; i < 32; ++i)
@@ -517,7 +511,6 @@ Bool Inflate_inflateConsumed(
 					retError(clean, Error_invalidParameter(0, 11, "Inflate_inflate()::invalid code length symbol"));
 
 				if(sym < 16) {
-
 					lens[i++] = (U8) sym;
 				}
 				else if(sym == 16) {    //repeat the previous length 3..6 times
@@ -602,10 +595,8 @@ Bool Inflate_inflateConsumed(
 				retError(clean, Error_invalidParameter(0, 22, "Inflate_inflate()::invalid literal/length code"));
 
 			if(sym < 256) {
-
 				if(written >= dstCap)
 					retError(clean, Error_invalidParameter(0, 23, "Inflate_inflate()::output buffer too small"));
-
 				dst[written++] = (U8) sym;
 			}
 			else if(sym == 256)
@@ -698,12 +689,10 @@ clean:
 }
 
 Bool Inflate_inflate(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, Error *e_rr) {
-
 	return Inflate_inflateConsumed(src, srcLen, dst, dstCap, writtenOut, NULL, e_rr);
 }
 
 Bool Inflate_zlib(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, Error *e_rr) {
-
 	return Inflate_zlibConsumed(src, srcLen, dst, dstCap, writtenOut, NULL, e_rr);
 }
 
@@ -752,7 +741,6 @@ Bool Inflate_zlibConsumed(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *w
 	U64 consumedBits = 0;
 
 	if(!Inflate_inflateConsumed(src + 2, srcLen - 2 - 4, dst, dstCap, &written, &consumedBits, e_rr)) {
-
 		s_uccess = false;
 		goto clean;
 	}

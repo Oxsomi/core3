@@ -56,16 +56,13 @@ static const C8 *const s_subIdNames[] = {
 static const U32 s_subIdValues[] = { 3, 5, 30, 31, 34, 23, 44, 6, 6, 8 };
 
 static Bool pngTest_nameEquals(const C8 *a, const C8 *b) {
-
 	CharString ca = CharString_createRefCStrConst(a);
-
 	return CharString_equalsCStringSensitive(&ca, b);
 }
 
 static Bool pngTest_infoRejects(const C8 *name) {
 
 	for(U32 i = 0; i < sizeof(s_infoReject) / sizeof(s_infoReject[0]); ++i) {
-
 		if(pngTest_nameEquals(name, s_infoReject[i]))
 			return true;
 	}
@@ -76,7 +73,6 @@ static Bool pngTest_infoRejects(const C8 *name) {
 static U32 pngTest_expectedSubId(const C8 *name) {
 
 	for(U32 i = 0; i < sizeof(s_subIdNames) / sizeof(s_subIdNames[0]); ++i) {
-
 		if(pngTest_nameEquals(name, s_subIdNames[i]))
 			return s_subIdValues[i];
 	}
@@ -107,11 +103,10 @@ void Test_PngRejectsCorrupt(Test *t) {
 		const U32 wantSubId = pngTest_expectedSubId(fx->name);
 		const Bool subIdOk = wantSubId == 0 || local.errorSubId == wantSubId;
 
-		const Bool infoOk = !pngTest_infoRejects(fx->name)
-			|| !Png_readInfo(fx->data, fx->dataLen, &info, &local);
+		const Bool infoOk = !pngTest_infoRejects(fx->name) ||
+			!Png_readInfo(fx->data, fx->dataLen, &info, &local);
 
 		if(!rejected || !untouched || !subIdOk || !infoOk) {
-
 			Test_print(t, fx->name);
 			allOk = false;
 		}
@@ -140,7 +135,6 @@ void Test_PngRejectsNull(Test *t) {
 //Deterministic mutation fuzz over the valid fixtures: flips IDAT bytes (chunk CRC repaired) and rewraps
 // the decompressed filtered stream as stored DEFLATE blocks; a decode may succeed or fail, never crash.
 static U64 fuzz_nextState(U64 *state) {
-
 	*state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
 	return *state >> 33;
 }
@@ -150,9 +144,7 @@ static U32 fuzz_crc32(const U8 *d, U64 len) {
 	U32 crc = 0xFFFFFFFFu;
 
 	for(U64 i = 0; i < len; ++i) {
-
 		crc ^= d[i];
-
 		for(U32 k = 0; k < 8; ++k)
 			crc = (crc & 1u) ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
 	}
@@ -161,7 +153,6 @@ static U32 fuzz_crc32(const U8 *d, U64 len) {
 }
 
 static Bool fuzz_isIdat(const U8 *f, U64 off) {
-
 	return f[off + 4] == 'I' && f[off + 5] == 'D' && f[off + 6] == 'A' && f[off + 7] == 'T';
 }
 
@@ -180,7 +171,6 @@ static U32 fuzz_collectIdat(const U8 *f, U64 len, U64 *slots, U32 max) {
 			break;
 
 		if(fuzz_isIdat(f, off) && chunkLen > 0) {
-
 			slots[2 * count] = off + 8;
 			slots[2 * count + 1] = chunkLen;
 			++count;
@@ -293,7 +283,6 @@ void Test_PngMutationFuzz(Test *t) {
 		U64 rawLen = 0;
 
 		if(!t->alloc->alloc(t->alloc->ptr, idatTotal * 64 + 1024, &raw, NULL)) {
-
 			t->alloc->free(t->alloc->ptr, idat);
 			continue;
 		}
@@ -305,7 +294,6 @@ void Test_PngMutationFuzz(Test *t) {
 		t->alloc->free(t->alloc->ptr, idat);
 
 		if(!inflated || rawLen == 0) {
-
 			t->alloc->free(t->alloc->ptr, raw);
 			continue;
 		}
@@ -324,7 +312,6 @@ void Test_PngMutationFuzz(Test *t) {
 			Buffer filtered;
 
 			if(!t->alloc->alloc(t->alloc->ptr, rawLen, &filtered, NULL)) {
-
 				t->alloc->free(t->alloc->ptr, file);
 				continue;
 			}
@@ -399,7 +386,6 @@ void Test_PngMutationFuzz(Test *t) {
 				else {
 
 					if(dst + 12 + chunkLen > Buffer_length(file)) {
-
 						ok = false;
 						break;
 					}
@@ -415,7 +401,6 @@ void Test_PngMutationFuzz(Test *t) {
 			}
 
 			if(ok && inserted) {
-
 				fuzz_decodeAndFree(t, file.ptr, dst, &okCount);
 				++attempts;
 			}
@@ -429,8 +414,8 @@ void Test_PngMutationFuzz(Test *t) {
 
 	//Every attempt must have run to completion; the value of this pass is what the sanitizer
 	// builds refuse to see. Some decodes succeed (benign pixel mutations), most fail.
-	const Bool fuzzOk = attempts >= (U64) pngFixtureCount * perMode
-		&& okCount > 0 && okCount < attempts;
+	const Bool fuzzOk = attempts >= (U64) pngFixtureCount * perMode &&
+		okCount > 0 && okCount < attempts;
 
 	if(!fuzzOk) {
 

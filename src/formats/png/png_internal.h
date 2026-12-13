@@ -56,12 +56,10 @@ typedef struct PngParsed {
 
 //Everything a row converter needs beyond the row itself, built once per image by Png_pickRowConv.
 typedef struct PngRowCtx {
-
 	const U8 *plte;       //Palette triples (NULL for non-indexed images; zero past plteCount)
 	U8 alphaTab[256];     //Indexed alpha per palette entry: tRNS where present, else 255
 	U32 trnsVal[3];       //Gray/truecolor tRNS compare values, 0xFFFFFFFF when there is no tRNS
 	U32 plteCount;        //Palette entries; the converter refuses an index at or past this
-
 } PngRowCtx;
 
 //One unfiltered scanline into the output image: `row` holds passWidth pixels and pixel px lands at

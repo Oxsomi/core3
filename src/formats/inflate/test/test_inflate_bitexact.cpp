@@ -36,16 +36,13 @@
 static U32 s_lcgState = 12345;
 
 static U8 lcgByte() {
-
 	s_lcgState = s_lcgState * 1664525 + 1013904223;
-
 	return (U8) (s_lcgState >> 16);
 }
 
 static Bool bytesEqual(const U8 *a, const U8 *b, U64 n) {
 
 	for(U64 k = 0; k < n; ++k) {
-
 		if(a[k] != b[k])
 			return false;
 	}
@@ -55,10 +52,8 @@ static Bool bytesEqual(const U8 *a, const U8 *b, U64 n) {
 
 //Feeds a good fixture through the entry point its raw flag names.
 static Bool fxInflate(const InflateFixture *fx, U8 *out, U64 cap, U64 *written, Error *e_rr) {
-
 	if(fx->raw)
 		return Inflate_inflate(fx->stream, fx->streamLen, out, cap, written, e_rr);
-
 	return Inflate_zlib(fx->stream, fx->streamLen, out, cap, written, e_rr);
 }
 
@@ -71,7 +66,6 @@ static Bool expectMatches(const InflateFixture *fx, const U8 *out, U64 written) 
 	if(fx->expectKind == InflateExpect_Repeat) {
 
 		for(U64 k = 0; k < written; ++k) {
-
 			if(out[k] != fx->repeatByte)
 				return false;
 		}
@@ -120,14 +114,12 @@ void Test_inflateWriterRows(Test *t) {
 	Buffer patBuf = Buffer_createNull();
 
 	if(!Test_assert(t, "alloc buffers",
-		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &streamBuf, &t->err)
-		&& t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &outBuf, &t->err)
-		&& t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &patBuf, &t->err)
+		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &streamBuf, &t->err) &&
+		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &outBuf, &t->err) &&
+		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &patBuf, &t->err)
 	)) {
-
 		t->alloc->free(t->alloc->ptr, streamBuf);
 		t->alloc->free(t->alloc->ptr, outBuf);
-
 		return;
 	}
 
@@ -152,8 +144,8 @@ void Test_inflateWriterRows(Test *t) {
 
 		if(built)
 			Test_assert(t, "stored_roundtrip",
-				Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-				&& written == 1000 && bytesEqual(out, pattern, 1000)
+				Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+				written == 1000 && bytesEqual(out, pattern, 1000)
 			);
 	}
 
@@ -244,8 +236,8 @@ void Test_inflateWriterRows(Test *t) {
 		Bool ok = Test_assert(t, "dynamic_then_fixed build", !w.overflow);
 
 		if(ok) {
-			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-				&& written == 263;
+			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+				written == 263;
 
 			//'A', 'B' from the dynamic block, then "xyz"; the match replays it, so
 			// out[2 + k] == "xyz"[k % 3] over the remaining 261 bytes.
@@ -318,8 +310,8 @@ void Test_inflateWriterRows(Test *t) {
 		Bool ok = Test_assert(t, "fixed_dynamic_fixed build", !w.overflow);
 
 		if(ok) {
-			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-				&& written == 264;
+			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+				written == 264;
 
 			//'q' from the first fixed block, "AB" from the dynamic one, then "xyz";
 			//out[3 + k] == "xyz"[k % 3] over the remaining 261 bytes.
@@ -353,7 +345,6 @@ void Test_inflateWriterRows(Test *t) {
 
 		if(ok) {
 			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) && written == 261;
-
 			for(U64 i = 0; ok && i < 261; ++i)
 				ok = out[i] == "xyz"[i % 3];
 		}
@@ -400,8 +391,8 @@ void Test_inflateWriterRows(Test *t) {
 			Bool ok = Test_assert(t, "dist_chunks build", !w.overflow);
 
 			if(ok)
-				ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-					&& written == dist + length;
+				ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+					written == dist + length;
 
 			//The match replays the prefix: out[dist + k] == out[k], i.e. pattern[k mod dist].
 			for(U64 i = dist; ok && i < dist + length; ++i)
@@ -428,7 +419,6 @@ void Test_inflateWriterRows(Test *t) {
 
 		if(ok) {
 			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) && written == 259;
-
 			for(U64 i = 0; ok && i < 259; ++i)
 				ok = out[i] == 'A';
 		}
@@ -452,8 +442,8 @@ void Test_inflateWriterRows(Test *t) {
 		Bool ok = Test_assert(t, "dist32768 build", !w.overflow);
 
 		if(ok)
-			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-				&& written == 33026;
+			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+				written == 33026;
 
 		for(U64 i = 0; ok && i < 33026; ++i)
 			ok = out[i] == pattern[i % 32768];
@@ -473,9 +463,9 @@ void Test_inflateWriterRows(Test *t) {
 		Error local = {};
 
 		Test_assert(t, "empty_fixed",
-			!w.overflow
-			&& Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local)
-			&& written == 0
+			!w.overflow &&
+			Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
+			written == 0
 		);
 	}
 
@@ -486,8 +476,16 @@ void Test_inflateWriterRows(Test *t) {
 
 //One capacity row: decode into a cap-sized buffer with a guard region behind it; on failure the
 // error kind and subId are checked, the guard must stay untouched and written must equal wantWritten.
-static void capacityRow(Test *t, const C8 *name, const U8 *stream, U64 streamLen,
-	U64 cap, Bool wantOk, U32 wantSubId, U64 wantWritten) {
+static void capacityRow(
+	Test *t,
+	const C8 *name,
+	const U8 *stream,
+	U64 streamLen,
+	U64 cap,
+	Bool wantOk,
+	U32 wantSubId,
+	U64 wantWritten
+) {
 
 	Buffer buf = Buffer_createNull();
 
@@ -531,12 +529,10 @@ void Test_inflateCapacityEdges(Test *t) {
 	Buffer outBuf = Buffer_createNull();
 
 	if(!Test_assert(t, "alloc buffers",
-		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &streamBuf, &t->err)
-		&& t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &outBuf, &t->err)
+		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &streamBuf, &t->err) &&
+		t->alloc->alloc(t->alloc->ptr, INFLATE_TEST_CAP, &outBuf, &t->err)
 	)) {
-
 		t->alloc->free(t->alloc->ptr, streamBuf);
-
 		return;
 	}
 
@@ -586,9 +582,9 @@ void Test_inflateCapacityEdges(Test *t) {
 			fxMatch = &inflateFixtures[i];
 
 		if (
-			!fxLiteral && !inflateFixtures[i].raw
-			&& inflateFixtures[i].expectKind == InflateExpect_Bytes
-			&& inflateFixtures[i].expectLen >= 1000
+			!fxLiteral && !inflateFixtures[i].raw &&
+			inflateFixtures[i].expectKind == InflateExpect_Bytes &&
+			inflateFixtures[i].expectLen >= 1000
 		)
 			fxLiteral = &inflateFixtures[i];
 	}

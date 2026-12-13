@@ -39,14 +39,12 @@
 //The next stream bits LSB-first in a U64, refilled up to eight bytes at a time; bitRead counts the
 // consumed bits so stored blocks can re-align to a byte boundary.
 typedef struct InflateBit {
-
 	const U8 *src;
 	U64 srcLen;
 	U64 bytePos;        //Index of the first byte not yet loaded into buffer
 	U64 bitPos;         //Valid bits in buffer (0..64)
 	U64 bitRead;        //Bits consumed from the stream so far (alignment)
 	U64 buffer;         //The next bits, LSB-first (buffer bit 0 is the next stream bit)
-
 } InflateBit;
 
 //One Huffman code set: the code-length counts, the primary table and the subtable area for codes
