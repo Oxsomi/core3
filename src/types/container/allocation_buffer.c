@@ -178,8 +178,8 @@ Bool AllocationBuffer_allocateAndFillBlock(
 
 	if(!allocate || !allocate->allocationBuffer || !allocate->allocationBuffer->buffer.ptr || !result)
 		retError(clean, Error_nullPointer(
-			!allocate->allocationBuffer ? 0 : (!allocate->allocationBuffer->buffer.ptr ? 0 : 4),
-			"AllocationBuffer_allocateAndFillBlock()::allocate or allocate->allocationBuffer is NULL"
+			!result ? 2 : 0,
+			"AllocationBuffer_allocateAndFillBlock()::allocate, allocate->allocationBuffer, its buffer or result is NULL"
 		));
 	
 	gotoIfError3(clean, AllocationBuffer_allocateBlock(allocate, Buffer_length(data), &ptr, e_rr));
