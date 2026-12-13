@@ -25,81 +25,69 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/container/test/failing_allocator.h"
+	#include "types/container/test/refusal.h"
 	#include "types/container/string_helper.h"
 }}
 
 using namespace oxc::c;
 
-//UTF-8 is spelled out as bytes; U+212A Kelvin sign is 3 of them and folds to the 1 byte k.
 #define KELVIN "\xE2\x84\xAA"
-
-static Bool Test_strEq(CharString a, const C8 *b) {
-	const CharString bs = CharString_createRefCStrConst(b);
-	return CharString_equalsStringSensitive(&a, &bs);
-}
 
 typedef struct ReplaceRow {
 	const C8 *name;
 	const C8 *hay;
 	const C8 *needle;
 	const C8 *repl;
-	Bool isFirst;      //for replaceString; true = first, false = last
-	Bool isAll;        //true = replaceAllString, false = replaceString
-	EStringCase mode;  //Sensitive, InsensitiveAscii or Insensitive
-	U64 off;           //window start in bytes; 0 = from the start
-	U64 len;           //window length in bytes; 0 = to the end of the string
+	Bool isFirst;
+	Bool isAll;
+	EStringCase mode;
+	U64 off;
+	U64 len;
 	const C8 *expected;
+	U64 failAt;
 } ReplaceRow;
 
-static const ReplaceRow rows[] = {
-	//replaceString: no match leaves the haystack untouched
-	{ "replaceString_first_absent", "abc", "z", "Q", true, false, EStringCase_Sensitive, 0, 0, "abc" },
-	//replaceString first match: the replacement is shorter, equal and longer than the needle
-	{ "replaceString_first_shorter", "hello world hello", "hello", "H", true, false,
-		EStringCase_Sensitive, 0, 0, "H world hello"
-	},
-	{ "replaceString_first_equal", "abc", "b", "X", true, false, EStringCase_Sensitive, 0, 0, "aXc" },
-	{ "replaceString_first_longer", "abc", "b", "XYZ", true, false, EStringCase_Sensitive, 0, 0, "aXYZc" },
-	//replaceString last match: the final occurrence is the one replaced
-	{ "replaceString_last_shorter", "hello world hello", "hello", "H", false, false,
-		EStringCase_Sensitive, 0, 0, "hello world H"
-	},
-	//replaceAllString: no match, then a same-size, a shrinking and a growing replacement over several matches
-	{ "replaceAll_absent", "abc", "z", "Q", false, true, EStringCase_Sensitive, 0, 0, "abc" },
-	{ "replaceAll_equal_multi", "aXbXc", "X", "Y", false, true, EStringCase_Sensitive, 0, 0, "aYbYc" },
-	{ "replaceAll_multi_shrink", "aXXXbXXXc", "XXX", "X", false, true, EStringCase_Sensitive, 0, 0, "aXbXc" },
-	{ "replaceAll_multi_grow", "aXbXc", "X", "ZZ", false, true, EStringCase_Sensitive, 0, 0, "aZZbZZc" },
-	//A replacement that contains the needle is not re-scanned
-	{ "replaceAll_selfneed", "ab", "ab", "abab", false, true, EStringCase_Sensitive, 0, 0, "abab" },
-	//Case: Sensitive leaves case alone, InsensitiveAscii folds ASCII
-	{ "replaceAll_sensitive_case", "Hello hello HELLO", "hello", "X", false, true,
-		EStringCase_Sensitive, 0, 0, "Hello X HELLO"
-	},
-	{ "replaceAll_insensitive_ascii", "Hello hello HELLO", "hello", "X", false, true,
-		EStringCase_InsensitiveAscii, 0, 0, "X X X"
-	},
-	//Window: only a match fully inside [off, off + len) is replaced
-	{ "replaceString_window_first", "aXbXcX", "X", "Y", true, false, EStringCase_Sensitive, 3, 3, "aXbYcX" },
-	{ "replaceAll_window_partial", "aXbXcX", "X", "Y", false, true, EStringCase_Sensitive, 2, 2, "aXbYcX" },
-	//Insensitive inside [1, 7): KELVIN@1 and k@4 are replaced, KELVIN@5 ends past the window's edge
-	{ "replaceAll_insensitive_window_off", "x" KELVIN "k" KELVIN, "k", "z", false, true,
-		EStringCase_Insensitive, 1, 6, "xzz" KELVIN
-	},
+static const ReplaceRow replaceRows[] = {
+	{ "first absent", "abc", "z", "Q", true, false, EStringCase_Sensitive, 0, 0, "abc" },
+	{ "first shorter", "hello world hello", "hello", "H", true, false, EStringCase_Sensitive, 0, 0, "H world hello" },
+	{ "first equal", "abc", "b", "X", true, false, EStringCase_Sensitive, 0, 0, "aXc" },
+	{ "first longer", "abc", "b", "XYZ", true, false, EStringCase_Sensitive, 0, 0, "aXYZc" },
+	{ "last shorter", "hello world hello", "hello", "H", false, false, EStringCase_Sensitive, 0, 0, "hello world H" },
+	{ "all absent", "abc", "z", "Q", false, true, EStringCase_Sensitive, 0, 0, "abc" },
+	{ "all same size", "aXbXc", "X", "Y", false, true, EStringCase_Sensitive, 0, 0, "aYbYc" },
+	{ "all shrink", "aXXXbXXXc", "XXX", "X", false, true, EStringCase_Sensitive, 0, 0, "aXbXc" },
+	{ "all grow", "aXbXc", "X", "ZZ", false, true, EStringCase_Sensitive, 0, 0, "aZZbZZc" },
+	{ "replacement contains needle", "ab", "ab", "abab", false, true, EStringCase_Sensitive, 0, 0, "abab" },
+	{ "sensitive case", "Hello hello HELLO", "hello", "X", false, true, EStringCase_Sensitive, 0, 0, "Hello X HELLO" },
+	{ "insensitive ascii", "Hello hello HELLO", "hello", "X", false, true, EStringCase_InsensitiveAscii, 0, 0, "X X X" },
+	{ "window first", "aXbXcX", "X", "Y", true, false, EStringCase_Sensitive, 3, 3, "aXbYcX" },
+	{ "window partial", "aXbXcX", "X", "Y", false, true, EStringCase_Sensitive, 2, 2, "aXbYcX" },
+	{ "insensitive window", "x" KELVIN "k" KELVIN, "k", "z", false, true, EStringCase_Insensitive, 1, 6, "xzz" KELVIN },
 };
 
-static void Test_replaceString_rows(Test *t) {
+static Bool Test_replaceRun(
+	const CharStringReplace2 *replace, Bool isFirst, Bool isAll, EStringCase mode, Error *err
+) {
+
+	if(isAll)
+		return CharString_replaceAllString(replace, mode, err);
+
+	else return CharString_replaceString(replace, isFirst, mode, err);
+}
+
+static void Test_replaceStringRows(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString rows");
 
-	const U64 nRows = sizeof(rows) / sizeof(rows[0]);
+	const U64 nRows = sizeof(replaceRows) / sizeof(replaceRows[0]);
 
 	for(U64 i = 0; i < nRows; ++i) {
 
-		const ReplaceRow *r = &rows[i];
+		const ReplaceRow *r = &replaceRows[i];
 
 		CharString s = CharString_createNull();
 		const CharString needle = CharString_createRefCStrConst(r->needle);
-
 		const CharString repl = CharString_createRefCStrConst(r->repl);
 
 		const Bool ok = CharString_createCopy(CharString_createRefCStrConst(r->hay), t->alloc, &s, &t->err);
@@ -109,179 +97,114 @@ static void Test_replaceString_rows(Test *t) {
 			continue;
 		}
 
-		const CharStringReplace2 replace = { &s, &needle, &repl, t->alloc, r->off, r->len };
+		const CharStringReplace2 replace = {
+			.s = &s, .search = &needle, .replace = &repl, .allocator = t->alloc, .off = r->off, .len = r->len
+		};
 
-		Bool result;
+		const Bool result = Test_replaceRun(&replace, r->isFirst, r->isAll, r->mode, &t->err);
 
-		if(r->isAll)
-			result = CharString_replaceAllString(&replace, r->mode, &t->err);
-		else result = CharString_replaceString(&replace, r->isFirst, r->mode, &t->err);
-
-		Test_assert(t, r->name, result && Test_strEq(s, r->expected) && CharString_isNullTerminated(s));
+		Test_assert(t, r->name, result && CharString_equalsCStringSensitive(&s, r->expected) && CharString_isNullTerminated(s));
 
 		CharString_free(&s, t->alloc);
-
 	}
 }
 
-static void Test_replaceString_constRef(Test *t) {
+static void Test_replaceStringConstRef(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString const ref");
-
-	//A const ref destination must be refused with a ConstData error, for both functions. The error is captured
-	// and reset right after the call, since the framework counts an assert while an error is set as a failure.
 
 	const CharString needle = CharString_createRefCStrConst("world");
 	const CharString repl = CharString_createRefCStrConst("there");
 
 	CharString s = CharString_createRefCStrConst("hello world");
-	const CharStringReplace2 replace = { &s, &needle, &repl, t->alloc, 0, 0 };
 
-	const Bool refused = !CharString_replaceString(&replace, true, EStringCase_Sensitive, &t->err);
-	const Bool constData = t->err.genericError == EGenericError_ConstData;
+	const CharStringReplace2 replace = {
+		.s = &s, .search = &needle, .replace = &repl, .allocator = t->alloc, .off = 0, .len = 0
+	};
 
-	t->err = Error_none();
+	Error err = Error_none();
+	Bool ok = false;
 
-	Test_assert(t, "replaceString const ref rejected with ConstData", refused && constData);
-	Test_assert(t, "const ref unchanged", Test_strEq(s, "hello world"));
+	ok = CharString_replaceString(&replace, true, EStringCase_Sensitive, &err);
+	Test_assertRefused(t, "replaceString const ref", ok, err, EGenericError_ConstData, 0, 0);
+	Test_assert(t, "const ref unchanged", CharString_equalsCStringSensitive(&s, "hello world"));
 
-	const Bool refusedAll = !CharString_replaceAllString(&replace, EStringCase_Sensitive, &t->err);
-	const Bool constDataAll = t->err.genericError == EGenericError_ConstData;
+	err = Error_none();
+	ok = CharString_replaceAllString(&replace, EStringCase_Sensitive, &err);
+	Test_assertRefused(t, "replaceAllString const ref", ok, err, EGenericError_ConstData, 0, 0);
+	Test_assert(t, "const ref still unchanged", CharString_equalsCStringSensitive(&s, "hello world"));
 
-	t->err = Error_none();
-
-	Test_assert(t, "replaceAllString const ref rejected with ConstData", refusedAll && constDataAll);
-	Test_assert(t, "const ref still unchanged", Test_strEq(s, "hello world"));
-
-	//With e_rr NULL the call must still refuse, without dereferencing it
-	Test_assert(t, "replaceString const ref e_rr NULL",
-		!CharString_replaceString(&replace, true, EStringCase_Sensitive, NULL)
-	);
+	Test_assert(t, "replaceString const ref e_rr NULL", !CharString_replaceString(&replace, true, EStringCase_Sensitive, NULL));
 }
 
-//One NULL argument shape, for both functions: the call must be refused with a NullPointer error. The error is
-// captured and reset right after the call, since the framework counts an assert while an error is set as a failure.
-
-static void Test_replaceString_nullArgs(Test *t) {
+static void Test_replaceStringNullArgs(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString NULL arguments");
 
 	CharString s = CharString_createNull();
 
-	Test_assert(t, "haystack created",
-		CharString_createCopy(CharString_createRefCStrConst("aXbXc"), t->alloc, &s, &t->err)
-	);
+	Test_assert(t, "haystack created", CharString_createCopy(CharString_createRefCStrConst("aXbXc"), t->alloc, &s, &t->err));
 
 	const CharString repl = CharString_createRefCStrConst("Y");
-	const CharStringReplace2 nullSearch = { &s, NULL, &repl, t->alloc, 0, 0 };
 
-	const Bool refusedFirst = !CharString_replaceString(&nullSearch, true, EStringCase_Sensitive, &t->err);
-	const Bool nullPointerFirst = t->err.genericError == EGenericError_NullPointer;
+	const CharStringReplace2 nullSearch = {
+		.s = &s, .search = NULL, .replace = &repl, .allocator = t->alloc, .off = 0, .len = 0
+	};
 
-	t->err = Error_none();
+	Error err = Error_none();
+	Bool ok = false;
 
-	Test_assert(t, "replaceString NULL search refused with NullPointer", refusedFirst && nullPointerFirst);
-
-	const Bool refusedAll = !CharString_replaceAllString(&nullSearch, EStringCase_Sensitive, &t->err);
-	const Bool nullPointerAll = t->err.genericError == EGenericError_NullPointer;
-
-	t->err = Error_none();
-
-	Test_assert(t, "replaceAllString NULL search refused with NullPointer", refusedAll && nullPointerAll);
-
-	Test_assert(t, "haystack unchanged", Test_strEq(s, "aXbXc"));
+	ok = CharString_replaceString(&nullSearch, true, EStringCase_Sensitive, &err);
+	Test_assertRefused(t, "replaceString NULL search", ok, err, EGenericError_NullPointer, 0, 0);
+	err = Error_none();
+	ok = CharString_replaceAllString(&nullSearch, EStringCase_Sensitive, &err);
+	Test_assertRefused(t, "replaceAllString NULL search", ok, err, EGenericError_NullPointer, 0, 0);
+	Test_assert(t, "haystack unchanged", CharString_equalsCStringSensitive(&s, "aXbXc"));
 
 	CharString_free(&s, t->alloc);
 }
 
-//Same pattern as the failing allocator in test_types_container_string.c; each test file is its own translation
-// unit, so the static helper there cannot be linked from here
+static const ReplaceRow replaceFailRows[] = {
+	{ "grow replaceString fails", "ab", "b", "YY", true, false, EStringCase_Sensitive, 0, 0, NULL, 1 },
+	{ "grow replaceAllString fails", "ab", "b", "YY", false, true, EStringCase_Sensitive, 0, 0, NULL, 2 },
+	{ "rebuild fails", "a" KELVIN "bkc", "k", "--", false, true, EStringCase_Insensitive, 0, 0, NULL, 2 },
+};
 
-typedef struct StringFailAllocator {
-	const Allocator *alloc;
-	U64 failAt, calls, live;
-} StringFailAllocator;
-
-//C linkage: -fsanitize/function reads a C++ linkage function type as a call through an incorrect function type
-extern "C" {
-	static Bool StringFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-		Bool s_uccess = true;
-		StringFailAllocator *state = (StringFailAllocator*) allocator;
-
-		if(++state->calls == state->failAt)
-			retError(clean, Error_outOfMemory(0, "StringFail_alloc() injected allocation failure"));
-
-		gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
-		++state->live;
-
-	clean:
-		return s_uccess;
-	}
-
-	static void StringFail_free(void *allocator, Buffer buffer) {
-		StringFailAllocator *state = (StringFailAllocator*) allocator;
-		state->alloc->free(state->alloc->ptr, buffer);
-		--state->live;
-	}
-}
-
-//One failing-allocation row: the haystack is made through the normal allocator, then the replace call runs
-// through the failing one, which fails the allocation numbered failAt.
-static void Test_replaceFail(
-	Test *t, const C8 *name, const C8 *hay, const C8 *search, const C8 *repl,
-	Bool isFirst, Bool isAll, EStringCase mode, U64 failAt
-) {
-
-	StringFailAllocator state = { .alloc = t->alloc, .failAt = failAt };
-	const Allocator alloc = { .ptr = &state, .alloc = StringFail_alloc, .free = StringFail_free };
-
-	CharString s = CharString_createNull();
-
-	Test_assert(t, "fail-alloc haystack created",
-		CharString_createCopy(CharString_createRefCStrConst(hay), t->alloc, &s, &t->err)
-	);
-
-	const CharString searchS = CharString_createRefCStrConst(search);
-	const CharString replS = CharString_createRefCStrConst(repl);
-	const CharStringReplace2 replace = { &s, &searchS, &replS, &alloc, 0, 0 };
-
-	Bool result;
-
-	if(isAll)
-		result = CharString_replaceAllString(&replace, mode, &t->err);
-	else result = CharString_replaceString(&replace, isFirst, mode, &t->err);
-
-	const Bool oom = t->err.genericError == EGenericError_OutOfMemory;
-
-	t->err = Error_none();
-
-	Test_assert(t, name, !result && oom);
-	Test_assert(t, name, state.calls == failAt);
-	Test_assert(t, name, Test_strEq(s, hay));
-	Test_assert(t, name, !state.live);
-
-	CharString_free(&s, t->alloc);
-}
-
-static void Test_replaceString_failAlloc(Test *t) {
+static void Test_replaceStringFailAlloc(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString allocation failure");
 
-	//Growing replaceString: the grow resize is the first allocation, so it is the one that fails.
-	Test_replaceFail(t, "grow replaceString fails", "ab", "b", "YY", true, false, EStringCase_Sensitive, 1);
+	for(U64 i = 0; i < sizeof(replaceFailRows) / sizeof(replaceFailRows[0]); ++i) {
 
-	//Growing replaceAllString: the find list is allocation 1, the grow resize is allocation 2.
-	Test_replaceFail(t, "grow replaceAllString fails", "ab", "b", "YY", false, true, EStringCase_Sensitive, 2);
+		const ReplaceRow *r = &replaceFailRows[i];
 
-	//Rebuild path: the Insensitive fold makes the matches differ in length (U+212A is 3 bytes, k is 1), so the
-	// result is built anew; the find list is allocation 1 and the reserve of the rebuilt string is allocation 2.
-	Test_replaceFail(t, "rebuild fails", "a" KELVIN "bkc", "k", "--", false, true, EStringCase_Insensitive, 2);
+		FailingAllocator state;
+		const Allocator alloc = FailingAllocator_create(&state, t->alloc, r->failAt);
+
+		CharString s = CharString_createNull();
+		const Bool setup = CharString_createCopy(CharString_createRefCStrConst(r->hay), t->alloc, &s, &t->err);
+		const CharString searchS = CharString_createRefCStrConst(r->needle);
+		const CharString replS = CharString_createRefCStrConst(r->repl);
+
+		const CharStringReplace2 replace = {
+			.s = &s, .search = &searchS, .replace = &replS, .allocator = &alloc, .off = 0, .len = 0
+		};
+
+		Error err = Error_none();
+
+		const Bool result = Test_replaceRun(&replace, r->isFirst, r->isAll, r->mode, &err);
+		const Bool hayUntouched = setup && CharString_equalsCStringSensitive(&s, r->hay);
+
+		Test_assertOomRefused(t, r->name, result, err, &state, r->failAt, hayUntouched);
+
+		CharString_free(&s, t->alloc);
+	}
 }
 
 extern "C" void Test_stringReplaceString(Test *t) {
-	Test_replaceString_rows(t);
-	Test_replaceString_constRef(t);
-	Test_replaceString_nullArgs(t);
-	Test_replaceString_failAlloc(t);
+
+	Test_replaceStringRows(t);
+	Test_replaceStringConstRef(t);
+	Test_replaceStringNullArgs(t);
+	Test_replaceStringFailAlloc(t);
 }
