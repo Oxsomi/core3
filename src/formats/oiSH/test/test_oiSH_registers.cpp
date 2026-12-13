@@ -35,7 +35,6 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 struct SHRegisterRefusalRow {
-
 	const C8 *name;
 	SHRegister reg;
 	ListU32 *arrays;
@@ -113,7 +112,8 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 
 		{ "rwTexCombinedSampler",
 			shReg((U8) (EGfxRegisterType_Texture2D | EGfxRegisterType_IsWrite | EGfxRegisterType_IsCombinedSampler)),
-			NULL, NULL, EGenericError_InvalidParameter, 2, 1 },
+			NULL, NULL, EGenericError_InvalidParameter, 2, 1
+		},
 
 		{ "subpassArrays", shReg((U8) EGfxRegisterType_SubpassInput), &arrays, NULL, EGenericError_InvalidParameter, 2, 2 },
 
@@ -121,14 +121,17 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 
 		{ "bufferMask",
 			shReg((U8) (EGfxRegisterType_ConstantBuffer | EGfxRegisterType_IsArray)),
-			NULL, NULL, EGenericError_InvalidParameter, 2, 4 },
+			NULL, NULL, EGenericError_InvalidParameter, 2, 4
+		},
 
 		{ "samplerPadding", { .bindings = GfxBindings_dummy(), .registerType = (U8) EGfxRegisterType_Sampler,
-			.isUsedFlag = 0x1, .padding = 1 }, NULL, NULL, EGenericError_InvalidParameter, 2, 5 },
+			.isUsedFlag = 0x1, .padding = 1 }, NULL, NULL, EGenericError_InvalidParameter, 2, 5
+		},
 
 		{ "subpassArrayBit",
 			shReg((U8) (EGfxRegisterType_SubpassInput | EGfxRegisterType_IsArray)),
-			NULL, NULL, EGenericError_InvalidParameter, 2, 6 },
+			NULL, NULL, EGenericError_InvalidParameter, 2, 6
+		},
 
 		{ "samplerSbFile", shReg((U8) EGfxRegisterType_Sampler), NULL, &cbufSB, EGenericError_InvalidParameter, 2, 7 },
 
@@ -136,23 +139,28 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 
 		{ "readonlyFormatId", { .bindings = GfxBindings_dummy(), .registerType = (U8) EGfxRegisterType_Texture2D,
 			.isUsedFlag = 0x1, .texture = { .formatId = (U8) ETextureFormatId_R8 } },
-			NULL, NULL, EGenericError_InvalidParameter, 3, 5 },
+			NULL, NULL, EGenericError_InvalidParameter, 3, 5
+		},
 
 		{ "asWithSbFile", shReg((U8) EGfxRegisterType_AccelerationStructure),
-			NULL, &cbufSB, EGenericError_InvalidState, 0, 0 },
+			NULL, &cbufSB, EGenericError_InvalidState, 0, 0
+		},
 
 		{ "cbWithoutSbFile", shReg((U8) EGfxRegisterType_ConstantBuffer), NULL, NULL, EGenericError_InvalidState, 0, 1 },
 
 		{ "cbTightPackedSbFile", shReg((U8) EGfxRegisterType_ConstantBuffer),
-			NULL, &tightSB, EGenericError_InvalidState, 0, 2 },
+			NULL, &tightSB, EGenericError_InvalidState, 0, 2
+		},
 
 		{ "cbOver64KiBSbFile", shReg((U8) EGfxRegisterType_ConstantBuffer), NULL, &bigSB, EGenericError_InvalidState, 0, 3 },
 
 		{ "atomicWithoutWrite", shReg((U8) EGfxRegisterType_StructuredBufferAtomic),
-			NULL, &tightSB, EGenericError_InvalidState, 0, 4 },
+			NULL, &tightSB, EGenericError_InvalidState, 0, 4
+		},
 
 		{ "cbWithWriteFlag", shReg((U8) (EGfxRegisterType_ConstantBuffer | EGfxRegisterType_IsWrite)),
-			NULL, &cbufSB, EGenericError_InvalidState, 0, 5 },
+			NULL, &cbufSB, EGenericError_InvalidState, 0, 5
+		},
 
 		//addRWTexture refusals
 
@@ -160,13 +168,15 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 			.registerType = (U8) (EGfxRegisterType_Texture2D | EGfxRegisterType_IsWrite),
 			.isUsedFlag = 0x1, .texture = { .primitive = (U8) EGfxTexturePrimitive_Count,
 				.formatId = (U8) ETextureFormatId_BC4 } },
-			NULL, NULL, EGenericError_InvalidState, 0, 0 },
+			NULL, NULL, EGenericError_InvalidState, 0, 0
+		},
 
 		{ "rwTexTemplateMismatch", { .bindings = GfxBindings_dummy(),
 			.registerType = (U8) (EGfxRegisterType_Texture2D | EGfxRegisterType_IsWrite),
 			.isUsedFlag = 0x1, .texture = { .primitive = (U8) EGfxTexturePrimitive_Float,
 				.formatId = (U8) ETextureFormatId_R8 } },
-			NULL, NULL, EGenericError_InvalidState, 0, 2 },
+			NULL, NULL, EGenericError_InvalidState, 0, 2
+		},
 
 		//detectDuplicate refusals
 
@@ -179,7 +189,7 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 		{ "dupDxilSamp", shReg((U8) EGfxRegisterType_Sampler, dupDxilB), NULL, NULL, EGenericError_InvalidState, 0, 3 }
 	};
 
-	for (U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
+	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
 		assertRefusal(t, rows[i], &registers);
 
 	Test_assert(t, "only the preloaded sampler registered", registers.length == 1);
