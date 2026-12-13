@@ -78,7 +78,10 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
-  scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
+  scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA. Many
+  messages under one AES key share a keyed context: `Buffer_aesExpertCreate` expands the key once, then
+  `Buffer_aesExpertRestart` starts each message from it with its own iv, encrypting one block instead of redoing the
+  key schedule and the powers of H.
 - **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, run by the
   fastest implementation this CPU and build support (`EHashImpl`, fastest first): `HW`, the Armv8.2 SHA-512
   instructions where the CPU has them; `SWSimd`, scalar rounds with the message schedule two words at a time in
