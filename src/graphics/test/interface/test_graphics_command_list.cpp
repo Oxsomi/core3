@@ -89,14 +89,13 @@ namespace scopeReset {
 		if(gfx::CommandList list = beginList(t, dev, "createAbandoned")) {
 			const CharString regionName = name("openRegion");
 			const AttachmentInfo att = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
-			ListAttachmentInfo colors;
-			(void) ListAttachmentInfo_createRefConst(&att, 1, &colors, nullptr);
+			ListAttachmentInfo colors{};
 
 			//C calls: the wrappers end their scope, region and render on destruction, and this row leaves them open.
 			CommandListRef *raw = list.handle();
 			const Bool direct = (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering) != 0;
 			Test_assert(t, "abandonedRegionCounter", (
-				startRaw(raw, 1) &&
+				ListAttachmentInfo_createRefConst(&att, 1, &colors, nullptr) && startRaw(raw, 1) &&
 				CommandListRef_startRegionDebugExt(raw, black.handle(), &regionName, nullptr) &&
 				(!direct || CommandListRef_startRenderExt(
 					raw, I32x2_zero, I32x2_create2(8, 8), &colors, nullptr, nullptr
