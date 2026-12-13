@@ -287,12 +287,13 @@ class oxc3(ConanFile):
 
 		copy(self, "*.cmake", os.path.join(root, "cmake"), os.path.join(self.package_folder, "cmake"))
 
-		# The style checker ships in tools/style with its two imports so a project built on OxC3 can gate its folders.
+		# Keep the checker and its imports together for downstream projects.
 		style_src = os.path.join(root, "src", "tools")
 		style_dst = os.path.join(self.package_folder, "tools", "style")
 		copy(self, "check_style.py", style_src, style_dst)
 		copy(self, "style_layout.py", style_src, style_dst)
 		copy(self, "style_spacing.py", style_src, style_dst)
+		copy(self, "style_limits.py", style_src, style_dst)
 
 		inc_src = os.path.join(root, "include")
 		inc_dst = os.path.join(self.package_folder, "include")

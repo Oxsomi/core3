@@ -515,6 +515,88 @@ class SpacingTests(unittest.TestCase):
 
 
 
+class SourceLimitsTests(unittest.TestCase):
+
+    def check(self, source, **options):
+        return [(issue.rule, issue.line) for issue in check_style.source_issues(
+            options.pop("path", "src/app/main.cpp"), source, **options
+        )]
+
+    def test_limit_boundaries(self):
+        params = ", ".join("U32 p%d" % i for i in range(6))
+        for rule, limit, content in (
+            ("fileLines", 400, lambda n: "//line\n" * n),
+            ("headerLines", 200, lambda n: "//line\n" * n),
+            ("functionLines", 60, lambda n: "void run() {\n" + "\tstep();\n" * (n - 2) + "}\n"),
+            ("parameters", 6, lambda n: "Bool f(%s%s, Allocator alloc, Error *e_rr) {}" % (
+                params, ", U32 extra" if n > 6 else ""
+            )),
+            ("classMembers", 16, lambda n: "class T {\n" + "U32 field{};\n" * n + "};"),
+        ):
+            for count in (limit, limit + 1):
+                with self.subTest(rule=rule, count=count):
+                    limits = {rule: limit, "parametersIgnore": ["Allocator", "Error"]}
+                    path = "src/a.h" if rule == "headerLines" else "src/a.cpp"
+                    self.assertEqual(self.check(content(count), limits=limits, path=path),
+                                     [(rule, 1)] if count > limit else [])
+
+    def test_declaration_context(self):
+        limits = {"functionLines": 2, "classMembers": 2, "parameters": 1}
+        for source, expected in (
+            ("struct T { U32 a, b; void f() {} using Index = U32; };", []),
+            ("struct T { U32 a, b, c; };", [("classMembers", 1)]),
+            ("template<typename T> struct X { U32 a, b, c; };", [("classMembers", 1)]),
+            ("template<typename T> struct X { void f() {\n1;\n2;\n} };", [("functionLines", 1)]),
+            ("union U { U32 a; F32 b; U16 c; };", [("classMembers", 1)]),
+            ("template<typename T = int> void f() {\n1;\n2;\n}", [("functionLines", 1)]),
+            ("template<class T = Pair<int, int>> void f(T a, T b) {}", [("parameters", 1)]),
+            ("template<int N = (1 << 2)> struct X { U32 a, b; };", []),
+            ("class T {\nBool run() const noexcept {\nreturn true;\n}\n};", [("functionLines", 2)]),
+            ("struct X { Pair<int, int> p; U32 v; };", []),
+            ("void f(Pair<int, int> p) {}", []),
+            ("void f(U32 a, U32 b = make(Allocator())) {}", [("parameters", 1)]),
+            ("auto ambiguous = make() ? X{} : X{};", []),
+            ('extern "C" void f() {};', [("braceSemicolon", 1)]),
+            ("struct A { void run() {}; };", []),
+            ("extern int f(int a, int b) {}", [("parameters", 1)]),
+            ("void run(void (*callback)(int, int)) { auto f = [](int a, int b) {}; }", []),
+            ("void run() {\n\tauto f = []() { return 1; };\n}", [("functionLines", 1)]),
+            ("#define F(a,b) { a; b; }\n//void f() {\n", []),
+            ("struct X {}; auto f = []() {}; namespace N { void run() {}; }", [("braceSemicolon", 1)]),
+            ("namespace N { void run() { const char *s = \"};\"; } }", []),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.check(source, limits={**limits, "parametersIgnore": ["Allocator"]},
+                                            brace_semicolon=True), expected)
+        self.assertEqual(self.check("void run() {};"), [])
+
+    def test_layer_graph(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("app", "base", "gpu", "view"):
+                os.makedirs(os.path.join(root, "src", name))
+            path = os.path.join(root, "modules.txt")
+            with open(path, "w", encoding="ascii") as output:
+                output.write("app: view | types\nview: base | graphics\nbase: | types\ngpu: base | graphics\n")
+            layers = check_style.load_layers(path, root)
+            for name, allowed in (
+                ("app/a.h", True), ("view/v.h", True), ("base/b.h", True), ("types/t.h", True),
+                ("local.h", True), ("gpu/g.h", False), ("graphics/g.h", False), ("../gpu/g.h", False),
+                ("..\\gpu\\g.h", False), ("../base/b.h", True), ("./nested/local.h", True)
+            ):
+                with self.subTest(name=name):
+                    source = '/*\n#include "gpu/g.h"\n*/\n#include "%s"\n' % name
+                    self.assertEqual(self.check(source, layers=layers), [] if allowed else [("layers", 4)])
+            for row, error in (
+                ("app: absent |", "absent"), ("app: app |", "cycle"), ("app: |\napp: |", "duplicate"),
+                ("absent: |", "absent"), ("app: base", "expected")
+            ):
+                with self.subTest(row=row):
+                    with open(path, "w", encoding="ascii") as output:
+                        output.write(row)
+                    with self.assertRaisesRegex(ValueError, error):
+                        check_style.load_layers(path, root)
+
+
 class CmakeCommentSpaceTests(unittest.TestCase):
     """Accepted and rejected examples for the CMake comment-space check (rule 22)."""
 
@@ -640,6 +722,43 @@ class ProjectConfigTests(unittest.TestCase):
             if needle:
                 self.assertIn(needle, result[1])
             return report
+
+    def test_limit_options(self):
+        with tempfile.TemporaryDirectory() as root:
+            def run(config, layers="app: | types"):
+                self.write_tree(root, {"style.json": json.dumps(config), "modules.txt": layers})
+                return self.run_checker(root, "--config", "style.json", "--layers", "modules.txt",
+                                        "--report", "report.json")
+
+            path = "src/app/main.cpp"
+            header = "src/app/model.hpp"
+            self.write_tree(root, {
+                path: self.clean(path, self.ACME, '#include "gpu/gpu.hpp"\n\nvoid f(int a, int b) {\n};\n'),
+                header: self.clean(header, self.ACME, "#pragma once\n\nstruct X { int a, b; };\n"),
+                "acme_banner.txt": "\n".join(self.ACME)
+            })
+            for options, key in (
+                ({"limits": []}, "limits"), ({"limits": {"fileLines": True}}, "limits.fileLines"),
+                ({"limits": {"parameters": 0}}, "limits.parameters"), ({"limits": {"typo": 1}}, "limits.typo"),
+                ({"limits": {"parametersIgnore": "Error"}}, "limits.parametersIgnore"),
+                ({"braceSemicolon": 1}, "braceSemicolon")
+            ):
+                with self.subTest(key=key):
+                    code, output = run(options)
+                    self.assertEqual((code, key in output), (2, True))
+            self.assertEqual(run({}, "app: missing |")[0], 2)
+            limits = {"fileLines": 5, "headerLines": 5, "functionLines": 1, "parameters": 1, "classMembers": 1}
+            config = {"banner": {"file": "acme_banner.txt"}, "limits": limits, "braceSemicolon": True}
+            code, output = run(config)
+            self.assertEqual((code, "line 6: [layers]" in output), (1, True))
+            config["severity"] = {key: "report" for key in (*limits, "layers", "braceSemicolon")}
+            code, output = run(config)
+            self.assertEqual(code, 0, output)
+            with open(os.path.join(root, "report.json"), encoding="ascii") as report:
+                cpp_rules = ("fileLines", "layers", "functionLines", "parameters", "braceSemicolon")
+                expected = {key: {path: 1} for key in cpp_rules}
+                expected.update({key: {header: 1} for key in ("headerLines", "classMembers")})
+                self.assertEqual(json.load(report), expected)
 
     def test_default_output_unchanged(self):
         """Without --config the output is the default run: same header, same rules, same wording."""

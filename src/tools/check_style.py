@@ -8,7 +8,7 @@
 #   5.  No non-ASCII bytes (UTF-8 / extended characters disallowed)
 #   6.  File must end with exactly one newline (no missing, no extra blank lines)
 #   7.  No tab in non-indentation position (mid-line tab used for alignment)
-#   8.  No semicolon after closing brace of a function/class/struct/enum body
+#   8.  Optional braceSemicolon check for functions at file and namespace scope
 #   9.  #pragma once required in headers (not #ifndef guards)
 #   10. OxC3 license header required at top of every file
 #   10b.File-path comment required after license header (e.g. //types/container/generic/test.h)
@@ -96,7 +96,8 @@ import re
 import sys
 import argparse
 from collections import defaultdict
-from style_spacing import check_spacing
+from style_spacing import check_spacing, spacing_tokens
+from style_limits import load_layers, source_issues
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -362,13 +363,16 @@ _WIN_GUARD_RE     = re.compile(
 # Refused configs exit 2 with the key path or the banned row's name.
 # ---------------------------------------------------------------------------
 
-CONFIG_KEYS = ("extensions", "ignore", "banner", "pathComment", "banned", "bannedBuiltin", "severity")
+CONFIG_KEYS = (
+    "extensions", "ignore", "banner", "pathComment", "banned", "bannedBuiltin", "severity", "limits", "braceSemicolon"
+)
 
 # Every rule name severity accepts: the tags check_file and scan emit, plus the built-in banned row ids.
 SEVERITY_RULES = (
     "banner", "pathComment", "pragmaOnce", "windowsHeader", "posixHeader", "conflictMarker", "consecutiveBlank",
     "lineLength", "trailingWhitespace", "indentSpaces", "midLineTab", "absoluteInclude", "caseAlignment",
     "boolBeforeError", "blankAfterCloser", "spacing", "duplicateNames", "cmakeComment", "eofNewline", "nonAscii",
+    "layers", "fileLines", "headerLines", "functionLines", "parameters", "classMembers", "braceSemicolon",
 ) + tuple(rule["id"] for rule in BANNED_SYMBOLS)
 
 # The OxC3 defaults in the shape a project config is parsed into; banner lines are matched
@@ -497,6 +501,19 @@ def load_config(path: str, root: str) -> dict:
     _expect(banned_rows, list, "a list of row objects", "banned")
     for index, row in enumerate(banned_rows):
         config["banned"].append(_load_banned_row(row, index))
+
+    limits = raw.get("limits", {})
+    _expect(limits, dict, "an object", "limits")
+    keys = ("fileLines", "headerLines", "functionLines", "parameters", "parametersIgnore", "classMembers")
+    _check_keys(limits, keys, "limits.")
+    for key, value in limits.items():
+        if key == "parametersIgnore":
+            _string_list(value, "limits.parametersIgnore")
+        elif type(value) is not int or value < 1:
+            config_refuse(f"'limits.{key}' must be a positive integer")
+    config["limits"] = limits
+    config["braceSemicolon"] = raw.get("braceSemicolon", False)
+    _expect(config["braceSemicolon"], bool, "true or false", "braceSemicolon")
 
     severity = raw.get("severity", {})
     _expect(severity, dict, "an object of rule name to 'error' or 'report'", "severity")
@@ -668,7 +685,6 @@ def check_file_path_comment(lines: list[str], rel: str, banner_lines: list[str],
     return None
 
 
-_BARE_BRACE_SEMI    = re.compile(r'^\s*\}\s*;\s*$')
 _ABS_INCLUDE        = re.compile(r'^\s*#\s*include\s+"(/[^"]+)"')
 _TODO_RE            = re.compile(r'\b(TODO|FIXME|HACK|NOTE|XXX)\b', re.IGNORECASE)
 # Exactly 7 '<', '=' or '>' at the start of a line (Git conflict markers).
@@ -1107,9 +1123,15 @@ def check_file(
             if add("blankAfterCloser", msg):
                 return violations, todos
 
+    tokens = spacing_tokens(text) if c_struct else None
+    for issue in source_issues(rel, text, config.get("limits"), config.get("layers"),
+                               config.get("braceSemicolon"), tokens):
+        if add(issue.rule, f"  line {issue.line}: [{issue.rule}] {issue.message}"):
+            return violations, todos
+
     # Token-aware checks leave ambiguous syntax and macro bodies to manual review.
     if c_struct:
-        for issue in check_spacing(text):
+        for issue in check_spacing(text, tokens):
             if add("spacing", f"  line {issue.line}: [{issue.rule}] {issue.message}"):
                 return violations, todos
 
@@ -1472,10 +1494,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--config", metavar="FILE",
-        help=(
-            "JSON config from a project built on OxC3: extensions, ignore, banner, pathComment, "
-            "banned, bannedBuiltin, severity"
-        )
+        help="Project JSON with " + ", ".join(CONFIG_KEYS)
+    )
+    parser.add_argument(
+        "--layers", metavar="FILE", help="Module include rules, one 'module: dependencies | include roots' per line"
     )
     parser.add_argument(
         "--report", metavar="FILE",
@@ -1498,6 +1520,11 @@ def main() -> None:
 
     # Without --config the built-in OxC3 defaults apply and the output is exactly the default run.
     config = load_config(args.config, root) if args.config else dict(DEFAULT_CONFIG)
+    if args.layers:
+        try:
+            config["layers"] = load_layers(args.layers, root)
+        except (ValueError, OSError) as exc:
+            config_refuse(str(exc))
 
     print(f"Scanning {root}")
     print(f"  extensions     : {', '.join(sorted(config['extensions']))}")
