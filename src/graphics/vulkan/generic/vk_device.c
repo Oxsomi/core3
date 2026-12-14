@@ -2390,14 +2390,21 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		U32 currImg = 0;
 
-		const VkResult acquired = deviceExt->acquireNextImage(
-			deviceExt->device,
-			swapchainExt->swapchain,
-			1 * SECOND,
-			semaphore,
-			VK_NULL_HANDLE,
-			&currImg
-		);
+		VkResult acquired = VK_ERROR_OUT_OF_DATE_KHR;
+
+		//Tests only (GraphicsDevice::acquireOutOfDate): a real out of date acquires no image, so neither does this.
+
+		if(!device->acquireOutOfDate)
+			acquired = deviceExt->acquireNextImage(
+				deviceExt->device,
+				swapchainExt->swapchain,
+				1 * SECOND,
+				semaphore,
+				VK_NULL_HANDLE,
+				&currImg
+			);
+
+		device->acquireOutOfDate = false;
 
 		//Tested by name, since checkVkError passes every non-negative result: with no image acquired the semaphore
 		// is never signalled, and a submit waiting on it would never complete.
@@ -2406,6 +2413,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			retError(clean, Error_timedOut(
 				0, 1 * SECOND, "VkGraphicsDevice_submitCommands() no swapchain image became available"
 			));
+
+		//OUT_OF_DATE comes without an image: mark the window for a resize and fail the frame below, so no command list
+		// runs against the previous image, which the presentation engine still owns.
+
+		if(acquired == VK_ERROR_OUT_OF_DATE_KHR && swapchain->info.window)
+			swapchain->info.window->requireResize = true;
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
 
@@ -2799,9 +2812,16 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			.pResults = deviceExt->results.ptrNonConst
 		};
 
-		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->queuePresentKHR(queue.queue, &presentInfo), e_rr));
+		const VkResult presented = deviceExt->queuePresentKHR(queue.queue, &presentInfo);
+
+		//OUT_OF_DATE on the call leaves pResults undefined, so every swapchain in the frame is treated as out of date.
+
+		if(presented != VK_ERROR_OUT_OF_DATE_KHR)
+			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, presented, e_rr));
 
 		//The results follow the PUSHED order, so walking the caller's list needs the same skip to stay in step.
+		//OUT_OF_DATE skips this swapchain's presentation and resizes its window before the next frame,
+		// instead of failing the submit.
 
 		for(U64 i = 0, j = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
@@ -2811,18 +2831,15 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 				continue;
 
-			const VkResult res = deviceExt->results.ptr[j];
+			const VkResult res = presented == VK_ERROR_OUT_OF_DATE_KHR ? presented : deviceExt->results.ptr[j];
 			++j;
 
-			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
-
-			if(res == VK_SUBOPTIMAL_KHR) {
-
-				Window *window = swapchain->info.window;
-
-				if(window)
-					window->requireResize = true;
+			if(res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR) {
+				if(swapchain->info.window)
+					swapchain->info.window->requireResize = true;
 			}
+
+			else gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
 		}
 	}
 

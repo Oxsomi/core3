@@ -52,6 +52,22 @@ namespace oxc { namespace c {
 
 namespace {
 
+	//The physical leg's resize callback counts its calls.
+
+	namespace resizeProbe {
+
+		using namespace oxc::c;
+
+		I32 s_resizeCount = 0;
+
+		Bool countResize(Window *w, Error *e_rr) {
+			(void) w;
+			(void) e_rr;
+			++s_resizeCount;
+			return true;
+		}
+	}
+
 	//The pull hands over a tight row buffer of the whole image, so the check is every texel rather than a sample.
 
 	struct PullResult {
@@ -318,7 +334,10 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	if(!c::Test_assert(t, "createManager", c::WindowManager_create(managerCallbacks, 0, &manager, e_rr)))
 		return;
 
-	const c::WindowCallbacks windowCallbacks = {};
+	c::WindowCallbacks windowCallbacks = {};
+
+	windowCallbacks.onResize = resizeProbe::countResize;
+
 	const c::CharString title = c::CharString_createRefCStrConst("Physical swapchain test");
 
 	const c::I32x2 pos = c::I32x2_create2(0, 0);
@@ -382,6 +401,42 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 					c::Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
 
 				c::Test_assert(t, "wait", dev.wait(e_rr));
+
+				c::GraphicsDevice *device = c::deviceOf(dev.handle());
+
+				//Out of date at acquire drops the frame: the submit fails with invalid state, the window is marked
+				// for a resize the manager step fires as onResize, and the device stays usable.
+
+				if(c::instanceOf(device->instance)->api == c::EGraphicsApi_Vulkan) {
+
+					device->acquireOutOfDate = true;
+
+					c::Error outOfDateErr = c::Error_none();
+
+					c::Test_assert(t, "submitOutOfDate",
+						!dev.submit({ &commandList }, { &swapchain }, 0, 0, &outOfDateErr) &&
+						outOfDateErr.genericError == c::EGenericError_InvalidState && outOfDateErr.errorSubId == 4 &&
+						!dev.isLost()
+					);
+
+					//Unset in case the submit failed before the acquire consumed the flag.
+
+					device->acquireOutOfDate = false;
+
+					c::Test_assert(t, "outOfDateRequireResize", window->requireResize);
+
+					//The failed frame ends the way a normal one does: the next submit and wait go through.
+
+					c::Test_assert(t, "submitAfterOutOfDate", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+					c::Test_assert(t, "waitAfterOutOfDate", dev.wait(e_rr));
+
+					//And the next step consumes requireResize with the window's resize callback.
+
+					resizeProbe::s_resizeCount = 0;
+
+					c::Test_assert(t, "step", c::WindowManager_step(&manager, NULL, e_rr));
+					c::Test_assert(t, "stepConsumedRequireResize", resizeProbe::s_resizeCount >= 1 && !window->requireResize);
+				}
 			}
 		}
 

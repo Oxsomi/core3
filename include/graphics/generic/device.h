@@ -230,7 +230,8 @@ typedef struct GraphicsDevice {
 	U64 completedSubmitId;
 
 	EGraphicsDeviceFlags flags;
-	U16 pad0;
+	Bool acquireOutOfDate;                              //Tests only, set directly: next acquire reports out of date
+	U8 pad0;
 	U8 framesInFlight;
 	U8 fifId;                //(submitId - 1) % FRAMES_IN_FLIGHT
 
