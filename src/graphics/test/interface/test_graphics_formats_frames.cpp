@@ -615,8 +615,12 @@ namespace mipProbe {
 		const c::ETextureFormat format = ETextureFormatId_unpack[ETextureFormatId_RGBA8];
 		const U64 chainSize = Texture_mipChainDataSize(format, mipW, mipH, mipLevels);
 
-		if(!throughScope)
+		//Past the extent's own levels every level is 1x1: 36 more levels of 4 bytes each
+
+		if(!throughScope) {
 			Test_assert(t, "chainSize", chainSize == 256 + 64 + 16 + 4);
+			Test_assert(t, "chainSizePastLevels", Texture_mipChainDataSize(format, 8, 8, 40) == chainSize + 36 * 4);
+		}
 
 		c::Buffer dat = Buffer_createNull();
 
@@ -706,6 +710,15 @@ namespace mipProbe {
 		Test_assert(t, "refuseLevelsAboveMax", !dev.createTexture(
 			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
 			8, 8, 1, 5, "Mip refusal", &dat, tex, nullptr, &err
+		) && err.genericError == EGenericError_InvalidParameter && err.paramId == 8 && err.errorSubId == 1);
+
+		//Far past the 4 levels an 8x8 extent holds: still the level error, ahead of the data size check
+
+		err = Error_none();
+
+		Test_assert(t, "refuseLevelsFarAboveMax", !dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
+			8, 8, 1, 40, "Mip refusal", &dat, tex, nullptr, &err
 		) && err.genericError == EGenericError_InvalidParameter && err.paramId == 8 && err.errorSubId == 1);
 
 		Buffer_free(&dat, alloc);

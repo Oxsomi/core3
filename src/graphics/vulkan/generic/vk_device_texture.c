@@ -188,6 +188,8 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 					(U8) m
 				);
 
+				allocRange += Texture_mipDataSize(format, texture->base.width, texture->base.height, (U8) m);
+
 				continue;
 			}
 
@@ -399,6 +401,8 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 					format,
 					(U8) m
 				);
+
+				allocRange += Texture_mipDataSize(format, texture->base.width, texture->base.height, (U8) m);
 
 				continue;
 			}

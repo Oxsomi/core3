@@ -300,6 +300,14 @@ Bool GraphicsDeviceRef_createTexture(
 			2, 0, "GraphicsDeviceRef_createTexture()::flag ShaderWrite is disallowed on DeviceTexture"
 		));
 
+	//Checked before the data size below, so too many levels is reported as such; zero extents are left to the
+	// extent checks of UnifiedTexture_create
+
+	if(width && height && levels > Texture_maxMipLevels(width, height))
+		retError(clean, Error_invalidParameter(
+			8, 1, "GraphicsDeviceRef_createTexture()::levels exceeds the amount the extent can hold"
+		));
+
 	const ETextureFormat format = ETextureFormatId_unpack[formatId];
 	const U64 texSize = Texture_mipChainDataSize(format, width, height, levels);
 

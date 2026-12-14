@@ -71,6 +71,12 @@ typedef RefPtr TextureRef;                     //DeviceTexture, RenderTexture, D
 //Creation (the total size), upload, dirty tracking and readback all take their sizes and offsets from here.
 
 static inline U16 Texture_mipExtent(U16 extent, U8 level) {
+
+	//Every U16 extent is 1 from level 16 on; returning here also keeps the shift below the width of an int
+
+	if(level >= 16)
+		return 1;
+
 	const U16 shifted = extent >> level;
 	return shifted ? shifted : 1;
 }
