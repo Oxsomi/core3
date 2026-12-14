@@ -146,9 +146,14 @@ namespace ticketProbe {
 	using namespace oxc::gfx;
 
 	void check(Test *t, Device &dev) {
+		const U32 words[4] = { 1, 2, 3, 4 };
+		auto data = Buffer_createRefConst(words, sizeof(words));
+		gfx::DeviceBuffer upload;
 		const U64 ticket = dev.nextSubmitId();
 		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
-		Test_assert(t, "ticketIsSubmitId", dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
+		Test_assert(t, "ticketIsSubmitId", dev.createBufferData(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Ticket upload", &data, upload, nullptr, &t->err
+		) && dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
 		Error err = Error_none();
 		const U64 kept = dev.nextSubmitId();
 		gfx::CommandList unclosed;
@@ -464,10 +469,6 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 			str->read = read;
 		}
 
-		//The buffer whose upload was refused above is still dirty, so ticketProbe's first submit uploads it.
-
-		ticketProbe::check(t, dev);
-
 		//Where there are breadcrumbs, the failed frame is made to look as if a flush ran a begin whose end never
 		// executed: its first slot at 1. Reusing that slot must not keep it as the frame a later loss happened in.
 
@@ -522,6 +523,10 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::Test_assert(t, "retriedUploadIntact", match);
 			}
 		}
+
+		//After the breadcrumb rows: its submits move fifId, which they read as the failed frame's slot.
+
+		ticketProbe::check(t, dev);
 	}
 
 clean:
