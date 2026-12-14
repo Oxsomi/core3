@@ -52,6 +52,10 @@ oxc3_add_bundled_test(
 
 apply_web_link_options(OxC3_wtest)
 
+# The platform tests reach platforms/generic/*_internal.h through src/, as OxC3_plinttst does.
+
+target_include_directories(OxC3_wtest PRIVATE ${testRoot})
+
 # platforms_interface reads its large entry out of this section, as OxC3_plinttst does
 
 include(${testRoot}/platforms/test/large_test_data.cmake)
