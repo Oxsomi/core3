@@ -43,6 +43,7 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "platforms/generic/window_manager_internal.h"
 }}
 
 //File_foreach's callback type is declared inside extern "C",
@@ -61,7 +62,7 @@ extern "C" {
 }
 
 //Member function form of the window callbacks, handling every callback the wrapper knows.
-//That is what forces detail::Bind<T> to instantiate all nine thunks.
+//That is what forces detail::Bind<T> to instantiate all ten thunks.
 
 struct TypeCheckApp {
 
@@ -78,6 +79,7 @@ struct TypeCheckApp {
 	void onButton(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::Bool) {}
 	void onAxis(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::F32) {}
 	void onTypeChar(oxc::win::Window, oxc::c::CharString) {}
+	void onDropFiles(oxc::win::Window, oxc::c::ListCharString) {}
 };
 
 //An app that handles a single callback.
@@ -188,6 +190,7 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	callbacks.onButton = [](win::Window, c::InputDevice*, c::InputHandle, c::Bool) {};
 	callbacks.onAxis = [](win::Window, c::InputDevice*, c::InputHandle, c::F32) {};
 	callbacks.onTypeChar = [](win::Window, c::CharString) {};
+	callbacks.onDropFiles = [](win::Window, c::ListCharString) {};
 
 	const c::I32x2 size = c::I32x2_create2(1280, 720);
 
@@ -348,4 +351,72 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+}
+
+//The file-drop dispatch rows: the member form, the plain form, empty Callbacks and an unfinalized window.
+namespace {
+	oxc::c::U64 plainDrops = 0;
+}
+
+//The member-form app records what the drop callback receives; it must outlive the window.
+struct Test_platformsDropApp {
+
+	oxc::c::U64 calls;
+	oxc::c::U64 count;
+	oxc::c::Bool matches;
+
+	void onDropFiles(oxc::win::Window, oxc::c::ListCharString paths) {
+
+		++calls;
+		count = paths.length;
+		if(count == 1) {
+			const oxc::c::CharString path = paths.ptr[0];
+			matches = oxc::c::CharString_equalsCString(&path, "/dropped/one.txt", oxc::c::EStringCase_Sensitive) &&
+				path.ptr[oxc::c::CharString_length(path)] == 0;
+		}
+	}
+};
+
+extern "C" void Test_platformsDropHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	Test_setModule(t, "Window/dropFiles");
+
+	win::Manager manager;
+	Test_platformsDropApp app{};
+	win::Callbacks cb{};
+	cb.onDropFiles = [](win::Window, ListCharString) { ++plainDrops; };
+
+	const I32x2 size = EResolution_get(EResolution_SD);
+	Error err = Error_none();
+	Test_assert(t, "Manager::create", manager.create(&err));
+
+	Test_assert(t, "createWindow member", manager.createWindow(app, size, "DropMember", 0, &err, EWindowType_Virtual));
+	Test_assert(t, "createWindow plain", manager.createWindow(cb, size, "DropPlain", 0, &err, EWindowType_Virtual));
+	Test_assert(t, "empty window", manager.createWindow(win::Callbacks{}, size, "DropEmpty", 0, &err, EWindowType_Virtual));
+
+	const CharString one = CharString_createRefCStrConst("/dropped/one.txt");
+	ListCharString paths{};
+	Test_assert(t, "pushBack", ListCharString_pushBack(&paths, one, t->alloc, &t->err));
+
+	Window_dispatchDropFiles(manager.window(0).handle(), paths);
+	Test_assert(t, "the member callback fires once with count and path", app.calls == 1 && app.count == 1 && app.matches);
+
+	Window_dispatchDropFiles(manager.window(1).handle(), paths);
+	Test_assert(t, "the plain callback fires", plainDrops == 1);
+
+	const win::Window empty = manager.window(2);
+	Window_dispatchDropFiles(empty.handle(), paths);
+	Test_assert(t, "empty Callbacks is a no-op", empty && (empty.handle()->flags & EWindowFlags_IsFinalized));
+
+	win::Window member = manager.window(0);
+	member.handle()->flags = (EWindowFlags) (member.handle()->flags & ~EWindowFlags_IsFinalized);
+	Window_dispatchDropFiles(member.handle(), paths);
+	Test_assert(t, "an unfinalized window does not fire the callback", app.calls == 1);
+	member.handle()->flags = (EWindowFlags) (member.handle()->flags | EWindowFlags_IsFinalized);
+
+	ListCharString_freeUnderlying(&paths, t->alloc);
+	manager.release();
+	Test_setModule(t, NULL);
 }

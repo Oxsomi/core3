@@ -2014,6 +2014,11 @@ static void Test_deferInterrupts(Test *t) {
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
+void Test_platformsDropHpp(Test *t);
+
+//Defined in the C++ TU test_platforms_uri_list.cpp.
+
+void Test_platformsUriList(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2032,6 +2037,8 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
+	Test_platformsUriList(&t);
+	Test_platformsDropHpp(&t);
 
 	Test_platformsKeyboard(&t);
 	Test_platformsMouse(&t);
