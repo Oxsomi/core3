@@ -55,11 +55,13 @@ namespace {
 
 	struct PendingFree {
 		gfx::DeviceBuffer buffer;
+		AtomicI64 entered;
 		AtomicI64 done;
 	};
 
 	void dropLastRef(void *ptr) {
 		PendingFree *f = (PendingFree*) ptr;
+		AtomicI64_store(&f->entered, 1);
 		f->buffer.release();
 		AtomicI64_store(&f->done, 1);
 	}
@@ -214,7 +216,7 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		gfx::DeviceBuffer buffer;
 		GraphicsDevice *device = deviceOf(dev.handle());
 		Thread *worker = nullptr;
-		PendingFree pending;
+		PendingFree pending{};
 
 		if(!Test_assert(t, "pendingFreeBuffer", dev.createBuffer(
 			EDeviceBufferUsage_None,
@@ -235,8 +237,16 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		);
 
 		if(started) {
-			Thread_sleep(100 * MS);
-			Test_assert(t, "freeKeepsBufferUnlocked", !AtomicI64_load(&data->lock.lockedThreadId));
+			const Ns enteredDeadline = Time_now() + 10 * SECOND;
+
+			while(!AtomicI64_load(&pending.entered) && Time_now() < enteredDeadline)
+				Thread_sleep(10 * MS);
+
+			if(Test_assert(t, "freeWorkerEntered", AtomicI64_load(&pending.entered))) {
+				//The worker has started its release; give it time to block on the device lock before looking
+				Thread_sleep(100 * MS);
+				Test_assert(t, "freeKeepsBufferUnlocked", !AtomicI64_load(&data->lock.lockedThreadId));
+			}
 		}
 
 		SpinLock_unlock(&device->lock);
@@ -249,6 +259,9 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		while(!AtomicI64_load(&pending.done) && Time_now() < deadline)
 			Thread_sleep(10 * MS);
 
-		Test_assert(t, "freeFinishes", AtomicI64_load(&pending.done) && Thread_waitAndCleanup(dev.alloc(), &worker, e_rr));
+		const Bool finishedInTime = AtomicI64_load(&pending.done);
+		const Bool joined = Thread_waitAndCleanup(dev.alloc(), &worker, e_rr);
+
+		Test_assert(t, "freeFinishes", finishedInTime && joined);
 	}
 }
