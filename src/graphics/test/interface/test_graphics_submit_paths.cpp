@@ -157,8 +157,18 @@ namespace ticketProbe {
 		Error err = Error_none();
 		const U64 kept = dev.nextSubmitId();
 		gfx::CommandList unclosed;
-		Test_assert(t, "refusedSubmitKeepsTicket", dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &err) &&
-			!dev.submit({ &unclosed }, {}, 0, 0, &err) && dev.nextSubmitId() == kept
+
+		if(!Test_assert(t, "createCommandList", dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &err)))
+			return;
+
+		err = Error_none();
+
+		Test_assert(t, "refusedSubmitKeepsTicket", !dev.submit({ &unclosed }, {}, 0, 0, &err) &&
+			dev.nextSubmitId() == kept
+		);
+
+		Test_assert(t, "refusedErrorIsUnclosedList", err.genericError == EGenericError_InvalidParameter &&
+			err.paramId == 1 && err.errorSubId == 0
 		);
 	}
 }
