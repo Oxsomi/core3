@@ -28,8 +28,7 @@
 #endif
 
 //Block until the 32-bit word 'word' (which must live at a stable address) holds something other than 'expected',
-// or 'timeout' ran out. Spurious wakeups are allowed: callers re-read the value they care about and loop.
-//Returns true when the word changed, false on timeout or when the word never held 'expected'.
+// or 'timeout' ran out. Returns true when the word differs from 'expected' (at once if it already does), false on timeout.
 //bump atomically increments the word and is a full barrier, as is the start of waitWhileEquals: a caller that counts
 // its sleepers before waiting and reads that count after bumping can't miss one (job_queue.c does).
 //wakeOne wakes one waiter, wakeAll all of them; both are safe to call with no waiter.

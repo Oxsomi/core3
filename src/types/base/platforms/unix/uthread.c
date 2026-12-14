@@ -47,6 +47,7 @@
 #elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 	#include <pthread/qos.h>
 #elif defined(__EMSCRIPTEN_PTHREADS__)
+	#include <emscripten/emscripten.h>
 	#include <emscripten/threading.h>
 	#include <limits.h>
 #endif
@@ -241,21 +242,47 @@ void WaitAddress_bump(volatile U32 *word) {
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
+#if _PLATFORM_TYPE != PLATFORM_WEB
+
+	//'timeout' from now on 'clock', as the absolute deadline that futex and pthread_cond_timedwait take.
+
+	static struct timespec WaitAddress_deadline(clockid_t clock, Ns timeout) {
+
+		struct timespec deadline;
+		clock_gettime(clock, &deadline);
+
+		deadline.tv_sec += (time_t) (timeout / SECOND);
+		deadline.tv_nsec += (long) (timeout % SECOND);
+
+		if(deadline.tv_nsec >= (long) SECOND) {
+			deadline.tv_nsec -= (long) SECOND;
+			++deadline.tv_sec;
+		}
+
+		return deadline;
+	}
+
+#endif
+
 #if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 
 	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
 
 		__atomic_thread_fence(__ATOMIC_SEQ_CST);
 
-		if(__atomic_load_n(word, __ATOMIC_ACQUIRE) != expected)
-			return true;
+		//FUTEX_WAIT_BITSET sleeps until an absolute CLOCK_MONOTONIC deadline, so an early wake or EINTR waits for the rest.
 
-		//FUTEX_WAIT takes a RELATIVE timeout (man 2 futex); an absolute deadline would never expire.
+		const struct timespec deadline = WaitAddress_deadline(CLOCK_MONOTONIC, timeout);
 
-		struct timespec rel = { (time_t) (timeout / SECOND), (long) (timeout % SECOND) };
+		while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
 
-		//EAGAIN, EINTR and ETIMEDOUT all leave the caller to re-read the word below.
-		syscall(SYS_futex, word, FUTEX_WAIT | FUTEX_PRIVATE_FLAG, expected, &rel, NULL, 0);
+			const long res = syscall(
+				SYS_futex, word, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG, expected, &deadline, NULL, FUTEX_BITSET_MATCH_ANY
+			);
+
+			if(res && errno == ETIMEDOUT)
+				break;
+		}
 
 		return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
 	}
@@ -282,17 +309,7 @@ void WaitAddress_bump(volatile U32 *word) {
 		__atomic_thread_fence(__ATOMIC_SEQ_CST);
 		pthread_mutex_lock(&waitMutex);
 
-		struct timespec deadline;
-
-		clock_gettime(CLOCK_REALTIME, &deadline);
-
-		deadline.tv_sec += (time_t) (timeout / SECOND);
-		deadline.tv_nsec += (long) (timeout % SECOND);
-
-		if(deadline.tv_nsec >= (long) SECOND) {
-			deadline.tv_nsec -= (long) SECOND;
-			++deadline.tv_sec;
-		}
+		const struct timespec deadline = WaitAddress_deadline(CLOCK_REALTIME, timeout);
 
 		while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
 			if(pthread_cond_timedwait(&waitCond, &waitMutex, &deadline))
@@ -327,11 +344,19 @@ void WaitAddress_bump(volatile U32 *word) {
 
 			__atomic_thread_fence(__ATOMIC_SEQ_CST);
 
-			if(__atomic_load_n(word, __ATOMIC_ACQUIRE) != expected)
-				return true;
+			//Both emscripten_get_now (monotonic) and emscripten_futex_wait's timeout are in ms.
 
-			//emscripten_futex_wait takes the timeout as a double in milliseconds.
-			emscripten_futex_wait(word, expected, (double) timeout / (double) MS);
+			const double deadline = emscripten_get_now() + (double) timeout / (double) MS;
+
+			while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
+
+				const double left = deadline - emscripten_get_now();
+
+				if(left <= 0)
+					break;
+
+				emscripten_futex_wait(word, expected, left);
+			}
 
 			return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
 		}

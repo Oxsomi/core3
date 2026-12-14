@@ -453,7 +453,7 @@ class oxc3(ConanFile):
 			self.cpp_info.cxxflags.extend(simdFlags)
 
 		if self.settings.os == "Windows":
-			self.cpp_info.system_libs = [ "Bcrypt", "dxgi", "dwmapi", "dwrite", "Msimg32" ]
+			self.cpp_info.system_libs = [ "Bcrypt", "dxgi", "dwmapi", "dwrite", "Msimg32", "Synchronization" ]
 
 			if self.options.forceVulkan and not self.options.dynamicLinkingGraphics:
 				self.cpp_info.system_libs.append("dxguid")
