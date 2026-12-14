@@ -27,10 +27,19 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/time.h"
+	#include "types/base/wait_address.h"
 } }
 
 static void ThreadTest_callback(void *object) {
 	++*(oxc::c::U64*) object;
+}
+
+static void ThreadTest_wake_callback(void *object) {
+	using namespace oxc::c;
+	Thread_sleep(MS);
+	WaitAddress_bump((volatile U32*) object);
+	WaitAddress_wakeAll((volatile U32*) object);
 }
 
 extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *alloc, const oxc::c::U64 *live) {
@@ -68,4 +77,36 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 	}
 
 	Test_assert(test, "destructor waits and releases", completed == 2 && *live == 0);
+
+	{
+		c::U32 word = 7;
+
+		Test_assert(test, "wait returns at once when the word differs", c::WaitAddress_waitWhileEquals(&word, 8, 10 * c::MS));
+		c::Ns start = c::Time_now();
+		Test_assert(test, "wait times out without a bump and spent the timeout",
+			!c::WaitAddress_waitWhileEquals(&word, 7, 2 * c::MS) && c::Time_elapsed(start) >= (c::DNs) c::MS
+		);
+
+		c::WaitAddress_bump(&word);
+		Test_assert(test, "load after bump is old plus one", c::WaitAddress_load(&word) == 8);
+		word = c::U32_MAX;
+		c::WaitAddress_bump(&word);
+		Test_assert(test, "bump wraps at U32_MAX", word == 0);
+
+		Thread thread;
+
+		if(!Test_assert(test, "wake thread init", Thread::init(thread, alloc, ThreadTest_wake_callback, &word, &test->err)))
+			return;
+
+		start = c::Time_now();
+		const c::Bool woken = c::WaitAddress_waitWhileEquals(&word, 0, 100 * c::MS);
+		const c::DNs took = c::Time_elapsed(start);
+		Test_assert(test, "wake arrives well before the timeout", woken && took < (c::DNs) (50 * c::MS));
+		Test_assert(test, "wake thread joins", thread.join(&test->err));
+
+		word = 3;
+		c::WaitAddress_wakeOne(&word);
+		c::WaitAddress_wakeAll(&word);
+		Test_assert(test, "wakes with no waiter leave the word alone", word == 3);
+	}
 }

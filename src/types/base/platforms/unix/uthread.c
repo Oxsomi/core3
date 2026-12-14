@@ -27,6 +27,7 @@
 #endif
 
 #include "types/base/thread.h"
+#include "types/base/wait_address.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
@@ -41,8 +42,13 @@
 	#include <sched.h>
 	#include <sys/resource.h>
 	#include <sys/syscall.h>
+	#include <linux/futex.h>
+	#include <limits.h>
 #elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 	#include <pthread/qos.h>
+#elif defined(__EMSCRIPTEN_PTHREADS__)
+	#include <emscripten/threading.h>
+	#include <limits.h>
 #endif
 
 //Nothing to do for uthread, unlike wthread.
@@ -225,3 +231,128 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 clean:
 	return s_uccess;
 }
+
+U32 WaitAddress_load(volatile U32 *word) {
+	return __atomic_load_n(word, __ATOMIC_ACQUIRE);
+}
+
+void WaitAddress_bump(volatile U32 *word) {
+	__atomic_fetch_add(word, 1, __ATOMIC_SEQ_CST);
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
+#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+
+	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+		if(__atomic_load_n(word, __ATOMIC_ACQUIRE) != expected)
+			return true;
+
+		//FUTEX_WAIT takes a RELATIVE timeout (man 2 futex); an absolute deadline would never expire.
+
+		struct timespec rel = { (time_t) (timeout / SECOND), (long) (timeout % SECOND) };
+
+		//EAGAIN, EINTR and ETIMEDOUT all leave the caller to re-read the word below.
+		syscall(SYS_futex, word, FUTEX_WAIT | FUTEX_PRIVATE_FLAG, expected, &rel, NULL, 0);
+
+		return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
+	}
+
+	void WaitAddress_wakeOne(volatile U32 *word) {
+		syscall(SYS_futex, word, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1, NULL, NULL, 0);
+	}
+
+	void WaitAddress_wakeAll(volatile U32 *word) {
+		syscall(SYS_futex, word, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT_MAX, NULL, NULL, 0);
+	}
+
+#elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
+
+	//Apple keeps __ulock_wait undocumented, so the wait is a condition variable; the wake calls take the mutex
+	// so a waiter about to sleep can't miss the bump that already happened.
+	//The mutex and condvar stay process-wide: a wait primitive has no object to live in.
+
+	static pthread_mutex_t waitMutex = PTHREAD_MUTEX_INITIALIZER;
+	static pthread_cond_t waitCond = PTHREAD_COND_INITIALIZER;
+
+	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		pthread_mutex_lock(&waitMutex);
+
+		struct timespec deadline;
+
+		clock_gettime(CLOCK_REALTIME, &deadline);
+
+		deadline.tv_sec += (time_t) (timeout / SECOND);
+		deadline.tv_nsec += (long) (timeout % SECOND);
+
+		if(deadline.tv_nsec >= (long) SECOND) {
+			deadline.tv_nsec -= (long) SECOND;
+			++deadline.tv_sec;
+		}
+
+		while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
+			if(pthread_cond_timedwait(&waitCond, &waitMutex, &deadline))
+				break;
+		}
+
+		const Bool woken = __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
+
+		pthread_mutex_unlock(&waitMutex);
+		return woken;
+	}
+
+	void WaitAddress_wakeOne(volatile U32 *word) {
+		//waitCond is shared by every word, so a signal can wake a waiter of another word; broadcast instead.
+		WaitAddress_wakeAll(word);
+	}
+
+	void WaitAddress_wakeAll(volatile U32 *word) {
+		(void) word;
+		pthread_mutex_lock(&waitMutex);
+		pthread_cond_broadcast(&waitCond);
+		pthread_mutex_unlock(&waitMutex);
+	}
+
+#else
+
+	#if defined(__EMSCRIPTEN_PTHREADS__)
+
+		//The threaded web flavor blocks on emscripten's futexes, like Linux does.
+
+		Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+			if(__atomic_load_n(word, __ATOMIC_ACQUIRE) != expected)
+				return true;
+
+			//emscripten_futex_wait takes the timeout as a double in milliseconds.
+			emscripten_futex_wait(word, expected, (double) timeout / (double) MS);
+
+			return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
+		}
+
+		void WaitAddress_wakeOne(volatile U32 *word) { emscripten_futex_wake(word, 1); }
+
+		void WaitAddress_wakeAll(volatile U32 *word) { emscripten_futex_wake(word, INT_MAX); }
+
+	#else
+
+		//Web has no threads to wake; the wait never blocks and the wakes do nothing.
+
+		Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+			(void) timeout;
+			return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
+		}
+
+		void WaitAddress_wakeOne(volatile U32 *word) { (void) word; }
+
+		void WaitAddress_wakeAll(volatile U32 *word) { (void) word; }
+
+	#endif
+
+#endif

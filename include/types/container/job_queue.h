@@ -128,6 +128,8 @@ typedef struct JobQueue {
 	AtomicI64 shutdown;             //Set on free; workers exit once the queue is drained
 	AtomicI64 failedJobs;           //Number of jobs whose callback returned false
 	AtomicI64 nextThreadId;         //Used by workers to claim a stable threadId (1 .. threadCount - 1)
+	AtomicI64 waiters;              //Threads parked on wakeSeq; a signaller wakes only when it is non-zero
+	volatile U32 wakeSeq;           //Bumped on push, pending reaching 0, group completion and shutdown
 
 	const Allocator *alloc;         //Must outlive the queue (same contract as RefPtr etc.)
 

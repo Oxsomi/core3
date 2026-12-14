@@ -21,6 +21,7 @@
 //types/base/platforms/windows/wthread.c
 
 #include "types/base/thread.h"
+#include "types/base/wait_address.h"
 #include "types/base/error.h"
 #include "types/base/buffer_base.h"
 #include "types/base/mathi.h"
@@ -181,4 +182,39 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+//WaitOnAddress and WakeByAddress* are Windows 8 and up; Synchronization.lib is linked in CMakeLists.
+
+U32 WaitAddress_load(volatile U32 *word) {
+	return _InterlockedCompareExchange((volatile LONG*) word, 0, 0);
+}
+
+void WaitAddress_bump(volatile U32 *word) {
+	_InterlockedExchangeAdd((volatile LONG*) word, 1);
+}
+
+Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+	MemoryBarrier();
+
+	//Divide before clamping: the raw ns count overflows a DWORD past ~4.29 s, and WaitOnAddress rounds ms down.
+
+	U64 milliseconds = timeout / MS;
+
+	if(timeout > 0 && !milliseconds)
+		milliseconds = 1;      //A positive sub-ms timeout still waits one tick instead of returning at once.
+
+	const DWORD waitMs = (DWORD) U64_min(milliseconds, INFINITE - 1);
+	const BOOL changed = WaitOnAddress(word, &expected, sizeof(expected), waitMs);
+
+	return changed != FALSE || WaitAddress_load(word) != expected;
+}
+
+void WaitAddress_wakeOne(volatile U32 *word) {
+	WakeByAddressSingle((void*) word);      //Takes a plain pointer; the word is only volatile for our own reads
+}
+
+void WaitAddress_wakeAll(volatile U32 *word) {
+	WakeByAddressAll((void*) word);
 }

@@ -24,6 +24,7 @@
 //test_types_container_list.c and test_types_container_job_queue.c coverage), including
 //C++ callables with captures and the shutdown-discard path (which must free their storage).
 
+#include <algorithm>
 #include <memory>        //std::make_unique for a move-only callable
 
 #include "types/container/list.hpp"
@@ -43,12 +44,17 @@
 	#define JOBQUEUE_TEST_THREADS 4
 #endif
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	#include <time.h>      //The idle-CPU row reads CLOCK_PROCESS_CPUTIME_ID, which has no OxC3 API
+#endif
+
 //The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
 // which already pulled its C-header deps into oxc::c).
 //Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
 // and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/time.h"
 }}
 
 //Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
@@ -269,4 +275,70 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 			(void) queue.push([](c::U64) { return true; });
 	}
 	Test_assert(t, "JobQueue: discard path frees storage (see leak check)", true);
+
+	//An idle queue burns no CPU: its workers block on their word instead of polling.
+
+#if _PLATFORM_TYPE == PLATFORM_LINUX && JOBQUEUE_TEST_THREADS > 1
+	{
+		JobQueue queue;
+		Test_assert(t, "JobQueue: init for idle check", queue.init(JOBQUEUE_TEST_THREADS, alloc, e_rr));
+
+		c::Thread_sleep(50 * c::MS);     //Park the workers in their blocking wait
+
+		struct timespec cpu0, cpu1;
+		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu0);
+		c::Thread_sleep(200 * c::MS);
+		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu1);
+
+		const c::U64 cpuUs = (c::U64) ((cpu1.tv_sec - cpu0.tv_sec) * 1000000 + (cpu1.tv_nsec - cpu0.tv_nsec) / 1000);
+
+		Test_assert(t, "JobQueue: idle CPU under 20 ms", cpuUs < 20 * 1000);
+	}
+#endif
+
+	//A push wakes the one blocked worker: the median of 5 pushes starts the job under the 10 ms safety net.
+
+#if JOBQUEUE_TEST_THREADS > 1
+	{
+		JobQueue queue;
+		Test_assert(t, "JobQueue: init for wake", queue.init(2, alloc, e_rr));
+
+		c::AtomicI64 ran{};
+		const auto job = [&ran](c::U64) { c::AtomicI64_inc(&ran); return true; };
+
+		Test_assert(t, "JobQueue: warm-up push for wake", queue.push(job, e_rr));
+
+		const c::Ns warmupStart = c::Time_now();
+		c::U64 waitedUs = 0;
+		while(c::AtomicI64_load(&ran) == 0 && waitedUs < 50 * 1000) {
+			c::Thread_sleep(100 * c::MU);
+			waitedUs = (c::U64) c::Time_elapsed(warmupStart) / c::MU;
+		}
+
+		c::Bool ok = c::AtomicI64_load(&ran) == 1;
+		c::U64 latencies[5] = {};
+
+		for(c::U64 i = 0; i < 5 && ok; ++i) {
+			c::Thread_sleep(1 * c::MS);     //The worker re-parked after the last job, so its 10 ms net has ~9 ms left
+
+			const c::Ns start = c::Time_now();
+			ok = queue.push(job, e_rr);
+
+			waitedUs = 0;
+			while(c::AtomicI64_load(&ran) == (c::I64) (i + 1) && waitedUs < 50 * 1000) {
+				c::Thread_sleep(100 * c::MU);
+				waitedUs = (c::U64) c::Time_elapsed(start) / c::MU;
+			}
+
+			latencies[i] = waitedUs;
+			ok = ok && c::AtomicI64_load(&ran) == (c::I64) (i + 2);
+		}
+
+		std::sort(latencies, latencies + 5);
+		const c::U64 medianUs = latencies[2];
+
+		Test_assert(t, "JobQueue: every wake push ran its job", ok);
+		Test_assert(t, "JobQueue: push woke the worker, median of 5 under 5 ms", medianUs < 5 * 1000);
+	}
+#endif
 }
