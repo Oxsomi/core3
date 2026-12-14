@@ -2,6 +2,9 @@ name: gpu-smoke
 on: workflow_dispatch
 jobs:
   smoke:
-    runs-on: [self-hosted, linux, rdna4]
+    strategy:
+      matrix:
+        gpu: [polaris, rdna1, rdna3, rdna4]
+    runs-on: [self-hosted, linux, "${{ matrix.gpu }}"]
     steps:
       - run: vulkaninfo --summary
