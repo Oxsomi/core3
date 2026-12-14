@@ -150,7 +150,9 @@ static void runRoundTrip(Test *t, U64 size, const Buffer aad) {
 	Test_assert(t, "Round trip encrypt", Buffer_encryptAuto(&target, &aad, true, key, &tag, &iv, &err));
 	Test_assert(t, "Round trip length unchanged", Buffer_length(target) == size);
 
-	if (size)
+	//A 1 byte ciphertext matches its plaintext 1 time in 256 under a random key, from 8 bytes on that is 2^-64
+
+	if (size >= 8)
 		Test_assert(t, "Round trip ciphertext differs", Buffer_neq(target, pt));
 
 	Test_assert(t, "Round trip iv w lane zero", I32x4_w(iv) == 0);
