@@ -179,6 +179,66 @@ D3D12_CPU_DESCRIPTOR_HANDLE createTempDSV(
 
 void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, DxCommandBuffer *commandBuffer);
 
+static void DxCommandBufferState_bindRuntimeBindless(
+	DxCommandBufferState *temp,
+	GraphicsDevice *device,
+	U32 rootParamBindings,
+	Bool isCompute
+) {
+
+	DxCommandBuffer *buffer = temp->buffer;
+
+	DxDescriptorHeap *bindlessHeap =
+		DescriptorHeap_ext(DescriptorHeapRef_ptr(device->defaultDescriptorHeaps), Dx);
+
+	DxDescriptorTable *bindlessTable =
+		DescriptorTable_ext(DescriptorTableRef_ptr(device->defaultDescriptorTable), Dx);
+
+	//Sampler descriptors are not the same size as CBV/SRV/UAV ones on every adapter, so each offset
+	// scales by its own heap's increment.
+	//The root signature only declares a sampler table for a sampler binding that took real descriptors,
+	// which is what anySampler means; a baked sampler is in the signature itself and takes none, while
+	// still sizing a sampler heap. So the lists are keyed on the LAYOUT rather than on that heap, and
+	// carry exactly what exists: the sampler table at root param 0 when present (it is the first
+	// binding of the default layout), resources at the next.
+
+	ID3D12DescriptorHeap *heaps[2];
+	D3D12_GPU_DESCRIPTOR_HANDLE tables[2];
+	U32 tableCount = 0;
+
+	if (DescriptorLayoutRef_ptr(device->defaultDescLayout)->anySampler && bindlessHeap->samplerHeap.heap) {
+
+		heaps[tableCount] = bindlessHeap->samplerHeap.heap;
+
+		tables[tableCount++] = (D3D12_GPU_DESCRIPTOR_HANDLE) {
+			bindlessHeap->samplerHeap.gpuHandle.ptr +
+			bindlessTable->allocationLocations[1] * bindlessHeap->samplerHeap.gpuIncrement
+		};
+	}
+
+	heaps[tableCount] = bindlessHeap->resourcesHeap.heap;
+
+	tables[tableCount++] = (D3D12_GPU_DESCRIPTOR_HANDLE) {
+		bindlessHeap->resourcesHeap.gpuHandle.ptr +
+		bindlessTable->allocationLocations[0] * bindlessHeap->resourcesHeap.gpuIncrement
+	};
+
+	if(temp->lastBoundHeap != device->defaultDescriptorHeaps) {
+		buffer->lpVtbl->SetDescriptorHeaps(buffer, tableCount, heaps);
+		temp->lastBoundHeap = device->defaultDescriptorHeaps;
+	}
+
+	for(U32 i = 0; i < tableCount; ++i) {
+
+		const U32 rootParam = rootParamBindings + i;
+
+		if(isCompute)
+			buffer->lpVtbl->SetComputeRootDescriptorTable(buffer, rootParam, tables[i]);
+
+		else buffer->lpVtbl->SetGraphicsRootDescriptorTable(buffer, rootParam, tables[i]);
+	}
+}
+
 //Bindful: descriptors are emitted lazily at the work op, where the pipeline (and so the root
 // signature) is known; binds only set state.
 //A custom layout switches the root signature, which drops EVERY root argument, so the default layout state
@@ -238,58 +298,8 @@ static void DxCommandBufferState_bindDescriptors(
 		// bound against ITS root signature; the root params come from the same DescriptorLayout, so they sit
 		// at the same indices the default root signature puts them at.
 
-		if (PipelineLayout_usesRuntimeBindless(layout)) {
-
-			DxDescriptorHeap *bindlessHeap =
-				DescriptorHeap_ext(DescriptorHeapRef_ptr(device->defaultDescriptorHeaps), Dx);
-
-			DxDescriptorTable *bindlessTable =
-				DescriptorTable_ext(DescriptorTableRef_ptr(device->defaultDescriptorTable), Dx);
-
-			//Sampler descriptors are not the same size as CBV/SRV/UAV ones on every adapter, so each offset
-			// scales by its own heap's increment.
-			//The root signature only declares a sampler table for a sampler binding that took real descriptors,
-			// which is what anySampler means; a baked sampler is in the signature itself and takes none, while
-			// still sizing a sampler heap. So the lists are keyed on the LAYOUT rather than on that heap, and
-			// carry exactly what exists: the sampler table at root param 0 when present (it is the first
-			// binding of the default layout), resources at the next.
-
-			ID3D12DescriptorHeap *heaps[2];
-			D3D12_GPU_DESCRIPTOR_HANDLE tables[2];
-			U32 tableCount = 0;
-
-			if (DescriptorLayoutRef_ptr(device->defaultDescLayout)->anySampler && bindlessHeap->samplerHeap.heap) {
-
-				heaps[tableCount] = bindlessHeap->samplerHeap.heap;
-
-				tables[tableCount++] = (D3D12_GPU_DESCRIPTOR_HANDLE) {
-					bindlessHeap->samplerHeap.gpuHandle.ptr +
-					bindlessTable->allocationLocations[1] * bindlessHeap->samplerHeap.gpuIncrement
-				};
-			}
-
-			heaps[tableCount] = bindlessHeap->resourcesHeap.heap;
-
-			tables[tableCount++] = (D3D12_GPU_DESCRIPTOR_HANDLE) {
-				bindlessHeap->resourcesHeap.gpuHandle.ptr +
-				bindlessTable->allocationLocations[0] * bindlessHeap->resourcesHeap.gpuIncrement
-			};
-
-			if(temp->lastBoundHeap != device->defaultDescriptorHeaps) {
-				buffer->lpVtbl->SetDescriptorHeaps(buffer, tableCount, heaps);
-				temp->lastBoundHeap = device->defaultDescriptorHeaps;
-			}
-
-			for(U32 i = 0; i < tableCount; ++i) {
-
-				const U32 rootParam = layoutExt->rootParamBindings + i;
-
-				if(isCompute)
-					buffer->lpVtbl->SetComputeRootDescriptorTable(buffer, rootParam, tables[i]);
-
-				else buffer->lpVtbl->SetGraphicsRootDescriptorTable(buffer, rootParam, tables[i]);
-			}
-		}
+		if(PipelineLayout_usesRuntimeBindless(layout))
+			DxCommandBufferState_bindRuntimeBindless(temp, device, layoutExt->rootParamBindings, isCompute);
 
 		//A custom layout that declares OxC3's per frame globals gets them bound here, since the default
 		// layout's own bind never runs for it and the root signature switch just dropped every argument.
@@ -998,6 +1008,53 @@ void DX_WRAP_FUNC(CommandList_process)(
 				buffer->lpVtbl->CopyBufferRegion(
 					buffer, dstRes, regions[i].dstOffset, srcRes, regions[i].srcOffset, regions[i].length
 				);
+
+			break;
+		}
+
+		case ECommandOp_FillBuffer: {
+
+			const FillBufferCmd fillBuffer = *(const FillBufferCmd*) data;
+
+			DxPipelineLayout *fillLayoutExt = PipelineLayout_ext(PipelineLayoutRef_ptr(device->fillPipelineLayout), Dx);
+
+			buffer->lpVtbl->SetComputeRootSignature(buffer, fillLayoutExt->rootSig);
+
+			DxCommandBufferState_bindRuntimeBindless(temp, device, fillLayoutExt->rootParamBindings, true);
+
+			buffer->lpVtbl->SetPipelineState(buffer, Pipeline_ext(PipelineRef_ptr(device->fillShader), Dx)->pso);
+
+			//One thread per 32 bit word; the range is dispatched in chunks of whole groups because D3D12 caps
+			// a dispatch at 65535 groups per axis, each chunk naming its own first word.
+
+			const U32 writeHandle = DeviceBufferRef_ptr(fillBuffer.buffer)->writeHandle;
+			const U64 maxChunk = D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION * 64;        //numthreads(64, 1, 1)
+
+			U64 firstWord = fillBuffer.offset >> 2;
+			U64 words = fillBuffer.length >> 2;
+
+			while(words) {
+
+				const U32 chunk = words > maxChunk ? (U32) maxChunk : (U32) words;
+
+				const U32 cmd[4] = { writeHandle, (U32) firstWord, chunk, fillBuffer.value };
+
+				buffer->lpVtbl->SetComputeRoot32BitConstants(buffer, fillLayoutExt->rootParamPushConstants, 4, cmd, 0);
+				buffer->lpVtbl->Dispatch(buffer, (chunk + 63) / 64, 1, 1);
+
+				firstWord += chunk;
+				words -= chunk;
+			}
+
+			//The same reset as the rotated copy; the heap stayed the device's own, so lastBoundHeap is still accurate.
+
+			temp->pipeline = NULL;
+			temp->tempPipelines[EPipelineType_Compute] = NULL;
+			temp->lastRootSig[1] = NULL;                  //D3D12 numbers these [0] graphics, [1] compute
+			temp->lastBoundTable[1] = NULL;
+			temp->defaultDescriptorsBound = false;
+			temp->pushConstantsEmitted[1] = false;
+			temp->pushDescriptorsEmitted[1] = false;
 
 			break;
 		}
@@ -2127,6 +2184,13 @@ void DX_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  D3D12_BARRIER_SYNC_COPY;
 							access = D3D12_BARRIER_ACCESS_COPY_DEST;
 							layout = D3D12_BARRIER_LAYOUT_COMMON;
+							break;
+
+						//On D3D12 a fill is a compute dispatch writing through a UAV.
+
+						case ETransitionType_FillWrite:
+							pipelineStage = D3D12_BARRIER_SYNC_COMPUTE_SHADING;
+							access = D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 							break;
 
 						case ETransitionType_Indirect:

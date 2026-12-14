@@ -1968,7 +1968,7 @@ gotoIfError3(clean, CommandListRef_fillBuffer(
 ));
 ```
 
-The command transitions the whole of the buffer for a fill write (`ETransitionType_FillWrite`, all transfer stages, transfer write access), so the buffer cannot be used for anything else in that scope and filling the same buffer twice in one scope is refused as a write hazard. The fill runs on the GPU; `cpuData` is not updated, pull the region to read it back. Only the Vulkan backend implements the command; D3D12 does not.
+The command transitions the whole of the buffer for a fill write (`ETransitionType_FillWrite`), so the buffer cannot be used for anything else in that scope and filling the same buffer twice in one scope is refused as a write hazard. The fill runs on the GPU; `cpuData` is not updated, pull the region to read it back. Both backends implement the command: Vulkan replays it as vkCmdFillBuffer (all transfer stages, transfer write access), D3D12 dispatches a fill shader that writes through the buffer's bindless write handle (compute shading stage, unordered access).
 
 ### setComputePipeline/setGraphicsPipeline/setRaytracingPipeline
 

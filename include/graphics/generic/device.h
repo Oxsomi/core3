@@ -368,6 +368,12 @@ typedef struct GraphicsDevice {
 	DescriptorLayoutRef *copyDescLayout;
 	DescriptorLayoutRef *copyDescPushDesc;
 	PipelineLayoutRef *copyPipelineLayout;
+
+	//CommandListRef_fillBuffer on D3D12 (Vulkan uses vkCmdFillBuffer); NULL elsewhere.
+
+	PipelineRef *fillShader;
+	PipelineLayoutRef *fillPipelineLayout;
+
 	DescriptorLayoutRef *defaultDescLayout;
 	DescriptorLayoutRef *defaultCBufferLayout;
 	PipelineLayoutRef *defaultPipelineLayout;
