@@ -32,6 +32,7 @@
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
+#include "types/math/vec2i.hpp"
 
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
@@ -97,6 +98,25 @@ namespace {
 
 		for(oxc::c::U64 i = 0; i * 4 + 4 <= result->length; ++i)
 			result->mismatches += texels[i] != texels[0];
+	}
+}
+
+namespace stateProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	void check(Test *t, gfx::Swapchain &swapchain, Window *window) {
+		Error err = Error_none();
+		SwapchainState state = { .versionId = 7 };
+		Test_assert(t, "stateMatches", Window_resizeCPUBuffer(window, false, I32x2_create2(1024, 768), &err) &&
+			swapchain.resize(&err) && swapchain.state(state, &err) && state.versionId == 1 &&
+			state.format == swapchain.format() && oxc::I32x2(state.size) == oxc::I32x2(1024, 768)
+		);
+
+		Test_assert(t, "stateNullOut", !SwapchainRef_getState(swapchain.handle(), NULL, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && state.versionId == 1
+		);
 	}
 }
 
@@ -265,6 +285,8 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 				c::RefPtr_dec((c::RefPtr**) &sink);
 			}
 		}
+
+		stateProbe::check(t, swapchain, window);
 
 		//Before the window, since the swapchain holds a WEAK reference to it.
 

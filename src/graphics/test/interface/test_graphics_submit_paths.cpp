@@ -139,6 +139,25 @@ namespace {
 	}
 }
 
+namespace ticketProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	void check(Test *t, Device &dev) {
+		const U64 ticket = dev.nextSubmitId();
+		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
+		Test_assert(t, "ticketIsSubmitId", dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
+		Error err = Error_none();
+		const U64 kept = dev.nextSubmitId();
+		gfx::CommandList unclosed;
+		Test_assert(t, "refusedSubmitKeepsTicket", dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &err) &&
+			!dev.submit({ &unclosed }, {}, 0, 0, &err) && dev.nextSubmitId() == kept
+		);
+	}
+}
+
 //A frame of only swapchains is accepted by GraphicsDeviceRef_submitCommands, so it has to work on every backend:
 // nothing is recorded, nothing executes, and the ring still advances.
 //Over a VIRTUAL window, so it runs headless; what it covers is the execute, which is the same for both kinds.
@@ -444,6 +463,10 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 			str->read = read;
 		}
+
+		//The buffer whose upload was refused above is still dirty, so ticketProbe's first submit uploads it.
+
+		ticketProbe::check(t, dev);
 
 		//Where there are breadcrumbs, the failed frame is made to look as if a flush ran a begin whose end never
 		// executed: its first slot at 1. Reusing that slot must not keep it as the frame a later loss happened in.
