@@ -96,7 +96,7 @@ namespace {
 		return true;
 	}
 
-	//Recorded, submitted, cpuData scribbled over, then pulled through an empty list so only the fill can match
+	//Recorded, submitted, cpuData scribbled over, then pulled back so only the fill can match
 	template<typename F>
 	Bool fillRun(
 		Test *t, Device &dev, const C8 *name, U64 offset, U64 length, U32 value, F expected,
@@ -105,7 +105,7 @@ namespace {
 
 		auto srcRef = Buffer_createRefConst(pattern, sizeof(pattern));
 		gfx::DeviceBuffer buffer;
-		gfx::CommandList list, pullList;
+		gfx::CommandList list;
 		U32 pulled = 0;
 		auto ok = dev.createBufferData(EDeviceBufferUsage_None, fillFlags, "Fill buffer", &srcRef, buffer, nullptr, &t->err);
 
@@ -143,13 +143,7 @@ namespace {
 			ptr->cpuData.ptrNonConst[i] = 0xCC;
 
 		Test_assert(t, "fillPull", result.pullRegion(0, 0, pullCount, &pulled, &t->err));
-
-		if(!Test_assert(t, "fillPullList", dev.createCommandList(4 * KIBI, 16, 16, pullList, true, &t->err)))
-			return false;
-
-		Test_assert(t, "fillPullBegin", pullList.begin(true, &t->err));
-		Test_assert(t, "fillPullEnd", pullList.end(&t->err));
-		Test_assert(t, "fillPullSubmit", dev.submit({ &pullList }, {}, 0, 0, &t->err));
+		Test_assert(t, "fillPullSubmit", dev.submit({}, {}, 0, 0, &t->err));
 		Test_assert(t, "fillPullWait", dev.wait(&t->err));
 		Test_assert(t, "fillPulled", pulled == 1);
 
