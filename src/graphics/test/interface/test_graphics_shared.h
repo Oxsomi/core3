@@ -134,6 +134,10 @@ void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 
+//The generic fill command: the refusal table and the GPU round trips of CommandListRef_fillBuffer.
+
+void Test_graphicsFillBuffer(Test *t, GraphicsDeviceRef *deviceRef);
+
 //A buffer whose upload source is a stream rather than a host buffer.
 
 void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef);

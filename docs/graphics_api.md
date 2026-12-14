@@ -1953,6 +1953,23 @@ gotoIfError3(clean, CommandListRef_copyBuffer(
 
 src and dst must be different buffers of the command list's device: the command transitions the whole of src for a copy read and the whole of dst for a copy write, and a scope holds one transition per resource, so neither can be used for anything else in that scope (copy within one buffer by way of a second). Acceleration structure buffers are refused; they are compacted or rebuilt, not copied. Like every copy it is refused in a predicated scope.
 
+### fillBuffer
+
+Fills a byte range of a single DeviceBuffer with a 32 bit value. `offset` and `length` are multiples of 4, a `length` of 0 fills the rest of the buffer from `offset` (resolved at record time), and the range has to lie inside the buffer. The buffer has to be bindless writable (`ShaderWrite` and `ExposeBindlessWrite`); acceleration structure buffers and buffers of another device than the command list are refused. Like every command that touches a buffer it is refused in a predicated scope.
+
+```c
+gotoIfError3(clean, CommandListRef_fillBuffer(
+    commandList,
+    staging,                                        //dst
+    0,                                              //offset
+    0,                                              //length, 0 = the rest of the buffer
+    0x12345678,                                     //value
+    e_rr
+));
+```
+
+The command transitions the whole of the buffer for a fill write (`ETransitionType_FillWrite`, all transfer stages, transfer write access), so the buffer cannot be used for anything else in that scope and filling the same buffer twice in one scope is refused as a write hazard. The fill runs on the GPU; `cpuData` is not updated, pull the region to read it back. Only the Vulkan backend implements the command; D3D12 does not.
+
 ### setComputePipeline/setGraphicsPipeline/setRaytracingPipeline
 
 The set pipeline command does one of the following; bind a graphics pipeline, raytracing pipeline or a compute pipeline. These pipelines are the only bind points and they're maintained separately. So a bind pipeline of a graphics shader and one of a compute shader don't interfere. This is used before a draw, dispatch or dispatchRaysExt to ensure the shader is used.

@@ -1095,6 +1095,12 @@ namespace oxc {
 				return c::CommandListRef_copyBuffer(list, src.handle(), dst.handle(), region, e_rr);
 			}
 
+			[[nodiscard]] c::Bool fillBuffer(
+				const DeviceBuffer &buffer, c::U64 offset, c::U64 length, c::U32 value, c::Error *e_rr = nullptr
+			) noexcept {
+				return c::CommandListRef_fillBuffer(list, buffer.handle(), offset, length, value, e_rr);
+			}
+
 			[[nodiscard]] c::Bool copyBufferRegions(
 				const DeviceBuffer &src, const DeviceBuffer &dst, std::initializer_list<c::CopyBufferRegion> regions,
 				c::Error *e_rr = nullptr

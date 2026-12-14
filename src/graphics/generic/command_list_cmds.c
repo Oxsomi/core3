@@ -597,6 +597,104 @@ clean:
 	return s_uccess;
 }
 
+Bool CommandListRef_fillBuffer(
+	CommandListRef *commandListRef, DeviceBufferRef *bufferRef, U64 offset, U64 length, U32 value, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = commandListRef ? GraphicsDeviceRef_getAlloc(CommandListRef_ptr(commandListRef)->device) : NULL;
+
+	Buffer buf = Buffer_createNull();
+	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!bufferRef || bufferRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+		retError(clean, Error_invalidParameter(
+			1, 0, "CommandListRef_fillBuffer()::buffer should be a DeviceBuffer"
+		));
+
+	const DeviceBuffer *buffer = DeviceBufferRef_ptr(bufferRef);
+
+	if(buffer->resource.device != commandList->device)
+		retError(clean, Error_invalidParameter(
+			1, 1, "CommandListRef_fillBuffer()::buffer requires the same device as the CommandList"
+		));
+
+	if(buffer->usage & EDeviceBufferUsage_ASExt)
+		retError(clean, Error_invalidParameter(
+			1, 2, "CommandListRef_fillBuffer()::acceleration structure buffers can't be filled"
+		));
+
+	//The D3D12 fill writes the buffer through its bindless write handle, so the requirement is the same here; a
+	// Vulkan only relaxation would give one command list two meanings
+
+	if((buffer->resource.flags & EGraphicsResourceFlag_ShaderWriteBindless) != EGraphicsResourceFlag_ShaderWriteBindless)
+		retError(clean, Error_invalidParameter(
+			1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite and ExposeBindlessWrite to be filled"
+		));
+
+	if(offset & 3)
+		retError(clean, Error_invalidParameter(
+			2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"
+		));
+
+	if(length & 3)
+		retError(clean, Error_invalidParameter(
+			3, 3, "CommandListRef_fillBuffer()::length should be a multiple of 4"
+		));
+
+	const U64 size = buffer->resource.size;
+
+	if(offset > size)
+		retError(clean, Error_outOfBounds(
+			2, offset, size, "CommandListRef_fillBuffer()::offset is past the end of the buffer"
+		));
+
+	if(length > size - offset)
+		retError(clean, Error_outOfBounds(
+			3, length, size - offset, "CommandListRef_fillBuffer()::length exceeds the buffer"
+		));
+
+	if(!length) {
+
+		length = size - offset;
+
+		if(!length)
+			retError(clean, Error_invalidParameter(
+				3, 1, "CommandListRef_fillBuffer()::length 0 at the end of the buffer leaves nothing to fill"
+			));
+
+		if(length & 3)
+			retError(clean, Error_invalidParameter(
+				3, 2, "CommandListRef_fillBuffer()::the rest of the buffer is not a multiple of 4"
+			));
+	}
+
+	gotoIfError3(clean, CommandListRef_transitionBuffer(
+		commandList, bufferRef, (BufferRange) { 0 }, ETransitionType_FillWrite, EPipelineStage_Count, e_rr
+	));
+
+	gotoIfError3(clean, Buffer_createEmptyBytes(sizeof(FillBufferCmd), alloc, &buf, e_rr));
+
+	*(FillBufferCmd*)buf.ptr = (FillBufferCmd) {
+		.buffer = bufferRef,
+		.offset = offset,
+		.length = length,
+		.value = value
+	};
+
+	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
+
+	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
+
+clean:
+
+	if(!s_uccess && commandList)
+		commandList->tempStateFlags |= ECommandStateFlags_InvalidState;
+
+	Buffer_free(&buf, alloc);
+	return s_uccess;
+}
+
 Bool CommandListRef_clearImageu(
 	CommandListRef *commandListRef,
 	const U32 coloru[4],
