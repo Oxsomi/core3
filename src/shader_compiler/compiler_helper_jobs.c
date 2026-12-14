@@ -133,7 +133,7 @@ typedef struct CompilerFileCtx {
 
 	CompilerShaderFileJob *job;             //Back-ref for outputs (result/success) + shared read-only inputs
 
-	ListSHEntryRuntime runtimeEntries;      //Owned; shared read-only during fan-out
+	ListSHEntryRuntime runtimeEntries;      //Owned; whole-entry copies taken under file->lock: finalize fills reflected fields
 	ListU32 compileCombinations;            //Owned
 
 	SHFile shFile;                          //Shared; mutated by leaves under lock
@@ -257,10 +257,18 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 	//runtimeEntry is a private shallow copy (refs into file->runtimeEntries, alive for the whole file).
 	//The annotation branch below mutates it, which is why each leaf needs its own.
 
-	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[combo->runtimeEntryId];
 	LinkEntry linkEntry = combo->linkEntries.ptr[leaf->linkIndex];
 	Buffer uniformData = linkEntry.uniformData;
 	U16 currentCombinationId = linkEntry.combinationId;
+
+	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
+
+	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Compiler_compileLinkJob() couldn't lock runtime entries"));
+
+	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[combo->runtimeEntryId];
+
+	SpinLock_unlock(&file->lock);
 
 	//The combination index belongs to the entry being linked (Compiler_getLinkEntries computes it from that entry's
 	// own annotation lists), so it is that entry's lists that turn it back into an identifier.
@@ -511,7 +519,14 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 	CharString inputPath = job->allFiles.ptr[job->fileId];
 	CharString inputData = job->allShaderText.ptr[job->fileId];
 
+	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
+
+	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Compiler_compileCombinationJob() couldn't lock runtime entries"));
+
 	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[ctx->runtimeEntryId];
+
+	SpinLock_unlock(&file->lock);
 
 	//Compile and return error if failed
 
@@ -525,6 +540,7 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 		inputPath,
 		inputData,
 		&ctx->tempResult,
+		&runtimeEntry,
 		&file->runtimeEntries,
 		ctx->runtimeEntryId,
 		ctx->combinationId,

@@ -353,6 +353,7 @@ Bool Compiler_compileShaderSingle(
 	CharString inputPath,
 	CharString input,
 	CompileResult *dest,
+	const SHEntryRuntime *entry,
 	const ListSHEntryRuntime *runtimeEntries,
 	U16 runtimeEntryId,
 	U16 combinationId,
@@ -384,15 +385,13 @@ Bool Compiler_compileShaderSingle(
 	};
 
 	//First we need to go from text with includes and defines to easy to parse text
-	//Accessing SHEntryRuntime here without locking is safe, since we don't access these properties from asBinaryIdentifier
 
-	SHEntryRuntime entry = runtimeEntries->ptrNonConst[runtimeEntryId];
 	SHBinaryIdentifier binaryIdentifier = (SHBinaryIdentifier) { 0 };
-	gotoIfError3(clean, SHEntryRuntime_asBinaryIdentifier(&entry, combinationId, &binaryIdentifier, e_rr));
+	gotoIfError3(clean, SHEntryRuntime_asBinaryIdentifier(entry, combinationId, &binaryIdentifier, e_rr));
 
-	settings.isLib = entry.isShaderAnnotation;
-	settings.containsGfxOrComp = SHEntryRuntime_containsGfxOrComp(entry);
-	settings.isRt = SHEntryRuntime_isRt(entry);
+	settings.isLib = entry->isShaderAnnotation;
+	settings.containsGfxOrComp = SHEntryRuntime_containsGfxOrComp(*entry);
+	settings.isRt = SHEntryRuntime_isRt(*entry);
 
 	//A library compile holds every [shader()] entry of the file, so a mesh or task one among them needs the mesh
 	//extension allowed and its SPIR-V version, or DXC falls back to NV's.

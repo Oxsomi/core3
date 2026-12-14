@@ -130,9 +130,9 @@ Bool Compiler_getLinkEntries(
 				0, "Compiler_getLinkEntries() had an entrypoint that wasn't defined while parsing but is present in reflection"
 			));
 
-		SHEntryRuntime entry = runtimeEntryL.ptr[j];
+		const SHEntryRuntime *entry = &runtimeEntryL.ptr[j];      //Not a copy, see CompilerFileCtx
 
-		if(entry.entry.stage != entrypoint.stage)
+		if(entry->entry.stage != entrypoint.stage)
 			retError(clean, Error_invalidState(
 				0, "Compiler_getLinkEntries() had a reflection stage type that mismatched with what was parsed"
 			));
@@ -150,7 +150,7 @@ Bool Compiler_getLinkEntries(
 		//      (Doesn't apply to the compile-level skip in Compiler_compileShaderFile,
 		//      where the whole compile is skipped so the code is genuinely absent.)
 
-		if (!((SHEntryRuntime_getBinaryTypes(&entry) >> binaryType) & 1))
+		if(!((SHEntryRuntime_getBinaryTypes(entry) >> binaryType) & 1))
 			continue;
 
 		//Ensure we're actually present for what we're currently compiling and that we do really need linking (otherwise skip)
@@ -162,13 +162,13 @@ Bool Compiler_getLinkEntries(
 
 		//Check extensions
 
-		Bool containsExtension = !ident.extensions && !ident.extensions2 && !entry.extensions.length;
+		Bool containsExtension = !ident.extensions && !ident.extensions2 && !entry->extensions.length;
 		U16 extensionId = 0;
 
-		for(U64 k = 0; k < entry.extensions.length; ++k)
+		for(U64 k = 0; k < entry->extensions.length; ++k)
 			if (
-				entry.extensions.ptr[k].extensions == ident.extensions &&
-				entry.extensions.ptr[k].extensions2 == ident.extensions2
+				entry->extensions.ptr[k].extensions == ident.extensions &&
+				entry->extensions.ptr[k].extensions2 == ident.extensions2
 			) {
 				containsExtension = true;
 				extensionId = (U16) k;
@@ -191,12 +191,12 @@ Bool Compiler_getLinkEntries(
 		const U16 promoted = ESHExtension_minShaderModel(ident.extensions);
 
 		Bool containsShaderVersion =
-			!entry.shaderVersions.length && ident.shaderVersion == U16_max(OISH_SHADER_MODEL_MIN, promoted);
+			!entry->shaderVersions.length && ident.shaderVersion == U16_max(OISH_SHADER_MODEL_MIN, promoted);
 
 		U16 shaderVersion = 0;
 
-		for(U64 k = 0; k < entry.shaderVersions.length; ++k)
-			if (U16_max(entry.shaderVersions.ptr[k], promoted) == ident.shaderVersion) {
+		for(U64 k = 0; k < entry->shaderVersions.length; ++k)
+			if(U16_max(entry->shaderVersions.ptr[k], promoted) == ident.shaderVersion) {
 				containsShaderVersion = true;
 				shaderVersion = (U16) k;
 				break;
@@ -207,12 +207,12 @@ Bool Compiler_getLinkEntries(
 
 		//Check defines
 
-		Bool containsDefines = !ident.defines.length && !entry.definesPerCompilation.length;
+		Bool containsDefines = !ident.defines.length && !entry->definesPerCompilation.length;
 		U16 defineId = 0;
 
-		for (U64 k = 0, l = 0; k < entry.definesPerCompilation.length; ++k) {
+		for(U64 k = 0, l = 0; k < entry->definesPerCompilation.length; ++k) {
 
-			U64 m = entry.definesPerCompilation.ptr[k];
+			U64 m = entry->definesPerCompilation.ptr[k];
 
 			ListCharString tmp = (ListCharString) { 0 };
 
@@ -226,7 +226,7 @@ Bool Compiler_getLinkEntries(
 
 			if (m)
 				gotoIfError3(clean, ListCharString_createRefConst(
-					entry.defineNameValues.ptr + (l << 1), m << 1, &tmp, e_rr
+					entry->defineNameValues.ptr + (l << 1), m << 1, &tmp, e_rr
 				));
 
 			Bool eq = tmp.length == ident.defines.length;        //TODO: ListCharString_equalsUnderlying
@@ -252,10 +252,10 @@ Bool Compiler_getLinkEntries(
 
 		//Go through all uniforms defined by the runtime, since there may be multiple
 
-		U16 shaderVersions = (U16) U64_max(entry.shaderVersions.length, 1);
-		U16 extensions = (U16) U64_max(entry.extensions.length, 1);
-		U16 defines = (U16) U64_max(entry.definesPerCompilation.length, 1);
-		U64 uniformCombos = U64_safeDiv(entry.uniformData.length, entry.uniformStride);
+		U16 shaderVersions = (U16) U64_max(entry->shaderVersions.length, 1);
+		U16 extensions = (U16) U64_max(entry->extensions.length, 1);
+		U16 defines = (U16) U64_max(entry->definesPerCompilation.length, 1);
+		U64 uniformCombos = U64_safeDiv(entry->uniformData.length, entry->uniformStride);
 
 		for (U64 k = 0; k < U64_max(1, uniformCombos); ++k) {
 
@@ -267,10 +267,10 @@ Bool Compiler_getLinkEntries(
 			//So keep it null rather than computing NULL + 0.
 
 			const U8 *uniformPtr =
-				entry.uniformData.ptr ? entry.uniformData.ptr + entry.uniformStride * k : NULL;
+				entry->uniformData.ptr ? entry->uniformData.ptr + entry->uniformStride * k : NULL;
 
 			LinkEntry linkEntry = (LinkEntry) {
-				.uniformData = Buffer_createRefConst(uniformPtr, entry.uniformStride),
+				.uniformData = Buffer_createRefConst(uniformPtr, entry->uniformStride),
 				.combinationId = (U16) combinationId
 			};
 
