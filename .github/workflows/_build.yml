@@ -637,6 +637,39 @@ jobs:
         if: inputs.os != 'android' && inputs.os != 'web'
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }}
 
+      # Runs the compute_readback sample as a conan consumer against the exact Debug configuration built above.
+      # export-pkg because build.py exports only under -deploy (the release lanes), so the Debug package is not
+      # in the cache. Linux lavapipe lanes only: the sample is the first CI step needing a real Vulkan device.
+      - name: Sample compute_readback (Linux lavapipe)
+        if: inputs.vulkan_icd && runner.os == 'Linux' && !inputs.sanitizers
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Debug build tree is named after the conan arch (build.py: build/<mode>/<platform>/<arch>).
+          arch=
+          for candidate in x64 aarch64; do
+            if [ -d "build/Debug/linux/$candidate" ]; then arch=$candidate; fi
+          done
+          if [ -z "$arch" ]; then echo "no build/Debug/linux/x64 or aarch64 tree; did the Debug build run?" >&2; exit 1; fi
+          build_dir="build/Debug/linux/$arch"
+          profile="packages/conan/profiles/linux_gcc_$arch"
+          # build.py wrote the exact -o options the Debug build used; dxc and spirv_reflect stay Release even in Debug.
+          version=$(python3 -c "import build_common; print(build_common.recipeVersion())")
+          mapfile -t opts < "$build_dir/conan_sample_opts"
+          export_opts=()
+          for opt in "${opts[@]}"; do export_opts+=("-o" "$opt"); done
+          conan export-pkg . -of "$build_dir" --profile:host="$profile" --profile:build="$profile" \
+            -s build_type=Debug "${export_opts[@]}" \
+            -s "dxc/*:build_type=Release" -s "spirv_reflect/*:build_type=Release"
+          # The sample is the graph root here, so oxc3's options have to be named per package.
+          test_opts=()
+          for opt in "${opts[@]}"; do test_opts+=("-o" "oxc3/*:$opt"); done
+          conan test samples/compute_readback "oxc3/$version" \
+            --profile:host="$profile" --profile:build="$profile" \
+            -s build_type=Debug "${test_opts[@]}" \
+            -s "dxc/*:build_type=Release" -s "spirv_reflect/*:build_type=Release" \
+            --build=never
+
       # ── Backtraces ─────────────────────────────────────────────────────────
       # A segfault only reaches the log through the engine's own signal handler, which can't symbolize a frame
       # inside a driver (lavapipe's JIT on the arm64 runners printed one bare address and nothing else).

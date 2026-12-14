@@ -19,10 +19,22 @@
 
 import argparse
 import os
+import re
 import shutil
 import sys
 
 import build_common as common
+
+
+def writeSampleOpts(buildDir, options):
+	# The sample's conan consumer step needs the exact -o options the build used. Writing them here
+	# keeps the workflow from restating them, so a lane or option change can't make the two drift.
+	opts = re.findall(r"-o (\S+)", options)
+	os.makedirs(buildDir, exist_ok=True)
+	with open(os.path.join(buildDir, "conan_sample_opts"), "w", encoding="utf-8") as f:
+		for opt in opts:
+			f.write(opt + "\n")
+
 
 def main():
 
@@ -214,6 +226,8 @@ def main():
 		f"{common.shaderCompilerDepArgs(debugShaderCompiler)} "
 		f"{extra}"
 	)
+
+	writeSampleOpts(build_dir, options)
 
 	# conan install writes the toolchain and the dependency files without building OxC3; conan build does
 	# both. An IDE only needs the former to configure, and it builds the rest itself.

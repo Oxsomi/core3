@@ -295,9 +295,9 @@ Roughly ordered by how often the gap bites.
   skip-null option on `scope()`; and stop exposing `Handle::data()` publicly.
 - **Hot reload:** reload changed pipelines from a package in the background and swap them at a frame boundary,
   old ones freed through refcounting; pairs with the disk pipeline cache.
-- **Samples:** a `samples/` folder of small CI-built programs (clear, triangle, compute plus readback, BLAS/TLAS
-  plus dispatchRays, headless render to file, bindful plus static sampler), each with its own CMake and conan
-  integration, one per link mode at least; doc snippets pulled from them.
+- **Samples:** a `samples/` folder of small CI-built programs, each with its own CMake and conan integration, one
+  per link mode at least; doc snippets pulled from them. Compute plus readback is `samples/compute_readback`; still
+  to come: clear, triangle, BLAS/TLAS plus dispatchRays, headless render to file, bindful plus static sampler.
 
 ### Memory and resources
 
