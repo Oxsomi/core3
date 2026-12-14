@@ -110,12 +110,15 @@ namespace {
 
 		struct ResizeWorker {
 			SwapchainRef *swapchain;
+			AtomicI64 entered;
 			AtomicI64 finished;
+			Bool resized;
 		};
 
 		void resizeOnThread(void *ptr) {
 			ResizeWorker *worker = (ResizeWorker*) ptr;
-			SwapchainRef_resize(worker->swapchain, NULL);
+			AtomicI64_store(&worker->entered, 1);
+			worker->resized = SwapchainRef_resize(worker->swapchain, NULL);
 			AtomicI64_store(&worker->finished, 1);
 		}
 
@@ -129,25 +132,41 @@ namespace {
 
 			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
 			SpinLock *swapchainLock = &RefPtr_data(swapchain, Swapchain)->lock;
-			ResizeWorker worker = { swapchain, {} };
+			ResizeWorker worker = { swapchain, {}, {}, false };
 			Thread *thread = NULL;
 
 			if(Test_assert(t, "lockDevice",
 				SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired
 			)) {
 
-				if(Test_assert(t, "resizeThread", Thread_create(alloc, resizeOnThread, &worker, &thread, e_rr)))
-					Thread_sleep(100 * MS);
+				if(Test_assert(t, "resizeThread", Thread_create(alloc, resizeOnThread, &worker, &thread, e_rr))) {
 
-				Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
+					for(U64 i = 0; !AtomicI64_load(&worker.entered) && i < 1000; ++i)
+						Thread_sleep(10 * MS);
+
+					if(Test_assert(t, "resizeWorkerEntered", AtomicI64_load(&worker.entered))) {
+						//The worker is in its resize; give it time to block on the device lock before looking
+						Thread_sleep(100 * MS);
+						Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
+					}
+				}
+
 				SpinLock_unlock(&device->lock);
 			}
 
 			for(U64 i = 0; thread && !AtomicI64_load(&worker.finished) && i < 1000; ++i)
 				Thread_sleep(10 * MS);
 
-			if(Test_assert(t, "resizeFinishes", !thread || AtomicI64_load(&worker.finished)) && thread)
-				Thread_free(alloc, &thread);
+			const Bool started = thread != NULL;
+			const Bool finishedInTime = AtomicI64_load(&worker.finished);
+
+			//Joined before asserting: a worker left running would touch the swapchain after this stack is gone
+
+			if(thread)
+				Thread_waitAndCleanup(alloc, &thread, e_rr);
+
+			Test_assert(t, "resizeFinishes", !started || finishedInTime);
+			Test_assert(t, "resizeSucceeds", !started || worker.resized);
 		}
 	}
 }
@@ -216,7 +235,7 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 		c::Test_assert(t, "swapchainRGBA8", tex.textureFormatId == c::ETextureFormatId_RGBA8);
 
 		//A submit takes the device lock before the swapchain's, so a resize waiting for the device lock holds no
-		// swapchain lock. The 100 ms probe can only miss the wrong order, never fail the right one.
+		// swapchain lock.
 
 		resizeProbe::Test_resizeLockOrder(t, deviceRef, swapchain.handle(), dev.alloc(), e_rr);
 
