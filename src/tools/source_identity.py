@@ -54,7 +54,7 @@ def dirty_hash(root):
 	for path in untracked_files(root):
 		name = os.fsdecode(path)
 		digest.update(path + b"\0")
-		digest.update(git(root, ["hash-object", f"--path={name}", name]).strip())
+		digest.update(git(root, ["hash-object", f"--path={name}", "--", name]).strip())
 		digest.update(b"\n")
 
 	return digest.hexdigest()
@@ -66,7 +66,7 @@ def identity(root, version):
 		return {"schema": 1, "version": version, "commit": "unknown", "dirty": False, "dirtyHash": ""}
 
 	commit = git(root, ["rev-parse", "HEAD"]).decode("ascii").strip()
-	dirty = bool(git(root, ["status", "--porcelain"]))
+	dirty = bool(git(root, ["status", "--porcelain", "--untracked-files=all"]))
 
 	return {
 		"schema": 1,

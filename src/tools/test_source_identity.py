@@ -81,6 +81,20 @@ class SourceIdentityTests(unittest.TestCase):
 		write(repo, "u.txt", b"new\n")
 		self.assertNotEqual(self.hash(repo), expected)
 
+	def test_untracked_option_like_name(self):
+		repo = self.repo("option_name")
+		write(repo, "-asset", b"x\n")
+		expected = hashlib.sha256(git(repo, "diff", "HEAD", "--binary", "--full-index")).hexdigest()
+		self.assertNotEqual(self.hash(repo), expected)
+
+	def test_untracked_not_hidden_by_config(self):
+		repo = self.repo("hidden_untracked")
+		git(repo, "config", "status.showUntrackedFiles", "no")
+		write(repo, "u.txt", b"new\n")
+		record = source_identity.identity(repo, "1.0")
+		self.assertEqual(record["dirty"], True)
+		self.assertNotEqual(record["dirtyHash"], "")
+
 	def test_not_dirty(self):
 		repo, other = self.pair("ignored")
 		write(repo, ".git/info/exclude", b"ig.txt\n")
