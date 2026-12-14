@@ -1,0 +1,7 @@
+name: gpu-smoke
+on: workflow_dispatch
+jobs:
+  smoke:
+    runs-on: [self-hosted, linux, rdna4]
+    steps:
+      - run: vulkaninfo --summary
