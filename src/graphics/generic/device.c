@@ -2411,6 +2411,25 @@ static void GraphicsDevice_pullRowMeasures(
 		*yRowOff = range->startRange[1] / alignY;
 }
 
+//Staging byte length of a texture pull.
+//A whole level 0 region gets the multi level block of GraphicsDevice_pullLevelStagingOffset, else pitched.
+
+static U64 GraphicsDevice_pullStagingLen(RefPtr *resource, const TextureRange *range, U64 rows, U64 pitch) {
+
+	const UnifiedTexture utex = TextureRef_getUnifiedTexture(resource, NULL);
+	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
+
+	if(levels < 2)
+		return pitch * rows * TextureRange_length(*range);
+
+	const ETextureFormat format = ETextureFormatId_unpack[utex.textureFormatId];
+
+	U8 alignY = 1;
+	ETextureFormat_getAlignment(format, NULL, &alignY);
+
+	return GraphicsDevice_pullLevelStagingOffset(pitch, utex.height, alignY, levels);
+}
+
 //Completes the pulls recorded for this frame in flight by copying readback memory into cpuData and firing the
 // callbacks.
 //This never waits itself: both callers already hold proof the frame finished, handleNextFrame through the frame
@@ -2493,14 +2512,22 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 			const U16 z = range.startRange[2];
 
+			//A pull over the whole of level 0 covered the packed mip chain too (device_internal.h)
+
+			const UnifiedTexture utex = TextureRef_getUnifiedTexture(pull->resource, NULL);
+			const U8 levels = GraphicsDevice_pullLevelCount(&utex, &range);
+
 			//De-pitch the backend's row stride back into the tight full texture rows cpuData uses,
 			// at the region's offsets; all row measures are block rows for compressed formats
 
-			if (pull->stream) {
+			//Rows go to a stream, to cpuData or to an owned callback buffer. The stream cursor stays outside the
+			// branches because the levels after the first append right behind level 0.
 
-				OxStream *stream = RefPtr_data(pull->stream, OxStream);
-				Error err = Error_none();
-				U64 at = pull->streamOffset;
+			OxStream *stream = pull->stream ? RefPtr_data(pull->stream, OxStream) : NULL;
+			Error err = Error_none();
+			U64 at = pull->streamOffset;
+
+			if(stream) {
 
 				for(U64 k = 0; k < TextureRange_length(range) && ok; ++k)
 					for(U64 j = 0; j < rows && ok; ++j) {
@@ -2547,6 +2574,49 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 					pull->textureCallback(pull->resource, &pull->textureData, pull->context);
 
 				Buffer_free(&pull->textureData, GraphicsDevice_getAlloc(device));
+			}
+
+			//The levels after the first follow behind level 0, at their packed offsets in cpuData and as their
+			// own tight rows in a stream (layout in texture.h). A callback buffer only ever carries the region.
+
+			if(levels > 1 && (stream || ownsCpuData)) {
+
+				const ETextureFormat format = ETextureFormatId_unpack[utex.textureFormatId];
+
+				U8 alignY = 1;
+				ETextureFormat_getAlignment(format, NULL, &alignY);
+
+				for(U8 m = 1; m < levels; ++m) {
+
+					const U64 levelRow = ETextureFormat_getSize(format, Texture_mipExtent(utex.width, m), alignY, 1);
+					const U64 levelRows = ((U64) Texture_mipExtent(utex.height, m) + alignY - 1) / alignY;
+					const U64 levelSrc = GraphicsDevice_pullLevelStagingOffset(pull->rowPitch, utex.height, alignY, m);
+
+					if(stream) {
+
+						for(U64 j = 0; j < levelRows && ok; ++j) {
+
+							ok = stream->write(
+								stream, at, levelRow,
+								Buffer_createRefConst(src + levelSrc + pull->rowPitch * j, levelRow),
+								GraphicsDevice_getAlloc(device), &err
+							);
+
+							at += levelRow;
+						}
+					}
+
+					else {
+						U8 *dst = DeviceTextureRef_ptr(pull->resource)->cpuData.ptrNonConst +
+							Texture_mipDataOffset(format, utex.width, utex.height, m);
+
+						for(U64 j = 0; j < levelRows; ++j)
+							Buffer_memcpy(
+								Buffer_createRef(dst + levelRow * j, levelRow),
+								Buffer_createRefConst(src + levelSrc + pull->rowPitch * j, levelRow)
+							);
+					}
+				}
 			}
 		}
 
@@ -2614,7 +2684,7 @@ Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *com
 			GraphicsDevice_pullRowMeasures(pull->resource, &pull->range.texture, &rowBytes, &rows, NULL, NULL, NULL, NULL);
 
 			const U64 pitch = (rowBytes + 255) &~ 255;
-			len = pitch * rows * TextureRange_length(pull->range.texture);
+			len = GraphicsDevice_pullStagingLen(pull->resource, &pull->range.texture, rows, pitch);
 		}
 
 		needed += ((len + 511) &~ 511) + 512;
@@ -2643,7 +2713,7 @@ Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *com
 			GraphicsDevice_pullRowMeasures(pull.resource, &pull.range.texture, &rowBytes, &rows, NULL, NULL, NULL, NULL);
 
 			pitch = (rowBytes + 255) &~ 255;
-			len = pitch * rows * TextureRange_length(pull.range.texture);
+			len = GraphicsDevice_pullStagingLen(pull.resource, &pull.range.texture, rows, pitch);
 		}
 
 		const AllocationBufferAllocate allocation = (AllocationBufferAllocate) {

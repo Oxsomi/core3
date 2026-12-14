@@ -274,6 +274,7 @@ Bool GraphicsDeviceRef_createTexture(
 	U16 width,
 	U16 height,
 	U16 length,
+	U8 levels,
 	DescriptorTableRef *bindlessDescriptorTable,
 	const CharString *name,
 	Buffer *dat,
@@ -300,7 +301,7 @@ Bool GraphicsDeviceRef_createTexture(
 		));
 
 	const ETextureFormat format = ETextureFormatId_unpack[formatId];
-	const U64 texSize = ETextureFormat_getSize(format, width, height, length);
+	const U64 texSize = Texture_mipChainDataSize(format, width, height, levels);
 
 	if(!dat || Buffer_length(*dat) != texSize)
 		retError(clean, Error_nullPointer(
@@ -329,7 +330,7 @@ Bool GraphicsDeviceRef_createTexture(
 			.width = width,
 			.height = height,
 			.length = length,
-			.levels = 1,
+			.levels = levels,
 			.images = 1
 		},
 		.isFirstFrame = true

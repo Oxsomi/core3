@@ -22,6 +22,7 @@
 
 #pragma once
 #include "graphics/generic/device.h"
+#include "graphics/generic/texture.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -142,6 +143,44 @@ void GraphicsDevice_startBreadcrumbs(GraphicsDevice *device);
 // resources it holds in flight, except internal staging buffers nothing else references.
 
 Bool GraphicsDeviceRef_waitFlush(GraphicsDeviceRef *deviceRef, Error *e_rr);
+
+//The mip side of pulls, shared by the generic staging size, both backends' copies and the completion.
+//Sharing them keeps the three from drifting apart.
+
+//How many mip levels a pull covers.
+//A pull over the whole of level 0 of a mipped texture covers every level; a sub region stays level 0 only.
+
+static inline U8 GraphicsDevice_pullLevelCount(const UnifiedTexture *utex, const TextureRange *range) {
+
+	if(utex->levels < 2)
+		return 1;
+
+	if(range->startRange[0] || range->startRange[1] || range->startRange[2])
+		return 1;
+
+	if (
+		TextureRange_width(*range) != utex->width || TextureRange_height(*range) != utex->height ||
+		TextureRange_length(*range) != utex->length
+	)
+		return 1;
+
+	return utex->levels;
+}
+
+//Where a pulled level rides in the staging block, in order at the level 0 row pitch, 512 byte aligned blocks.
+//Passing the level count instead of a level gives the block's total size.
+
+static inline U64 GraphicsDevice_pullLevelStagingOffset(U64 rowPitch, U16 height, U8 alignY, U8 level) {
+
+	U64 offset = 0;
+
+	for(U8 l = 0; l < level; ++l) {
+		offset += rowPitch * (((U64) Texture_mipExtent(height, l) + alignY - 1) / alignY);
+		offset = (offset + 511) &~ 511;
+	}
+
+	return offset;
+}
 
 #ifdef __cplusplus
 	}

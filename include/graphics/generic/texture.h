@@ -23,6 +23,7 @@
 #pragma once
 #include "graphics/generic/resource.h"
 #include "graphics/generic/graphics_types.h"        //GraphicsObjectSize, for the layout helpers below
+#include "types/base/mathi.h"        //U64_bitScan, for the max level count
 
 #ifdef __cplusplus
 	extern "C" {
@@ -63,6 +64,43 @@ typedef struct UnifiedTexture {                //Base texture definition, should
 } UnifiedTexture;
 
 typedef RefPtr TextureRef;                     //DeviceTexture, RenderTexture, DepthStencil, Swapchain
+
+//CPU layout of a texture's data with mip levels.
+//Level 0 comes first and every level is packed right after the previous one, extents halving down to 1.
+//ETextureFormat_getSize rounds extents up to whole blocks, so a block format keeps whole blocks throughout.
+//Creation (the total size), upload, dirty tracking and readback all take their sizes and offsets from here.
+
+static inline U16 Texture_mipExtent(U16 extent, U8 level) {
+	const U16 shifted = extent >> level;
+	return shifted ? shifted : 1;
+}
+
+//Byte size of one mip level of a width*height texture
+static inline U64 Texture_mipDataSize(ETextureFormat format, U16 width, U16 height, U8 level) {
+	return ETextureFormat_getSize(format, Texture_mipExtent(width, level), Texture_mipExtent(height, level), 1);
+}
+
+//Byte offset of one mip level in the packed layout
+static inline U64 Texture_mipDataOffset(ETextureFormat format, U16 width, U16 height, U8 level) {
+
+	U64 offset = 0;
+
+	for(U8 i = 0; i < level; ++i)
+		offset += Texture_mipDataSize(format, width, height, i);
+
+	return offset;
+}
+
+//Total byte size of a packed mip chain
+static inline U64 Texture_mipChainDataSize(ETextureFormat format, U16 width, U16 height, U8 levels) {
+	return Texture_mipDataOffset(format, width, height, levels);
+}
+
+//Most mip levels an extent can hold: halving until it reaches 1, so floor(log2(max(w, h))) + 1.
+//Both extents are required nonzero before this is called (UnifiedTexture_create).
+static inline U8 Texture_maxMipLevels(U16 width, U16 height) {
+	return (U8) (U64_bitScan(width > height ? width : height) + 1);
+}
 
 //TODO: Ability to query allocation size (inc alignment)
 

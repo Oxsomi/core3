@@ -32,6 +32,131 @@
 #include "types/container/buffer.h"
 #include "types/base/string_base.h"
 
+//One mip level of a full upload. Its packed rows (layout in texture.h) are written to staging with the row pitch
+// D3D12 asks for, in a footprint starting at `resourceOffset`, and copied whole into that level of `image`.
+// `staging` is the staging resource and `stagingMemory` its mapped rows at that offset; the returned length is
+// the placement aligned block, what the next footprint advances by.
+
+static U64 DxDeviceTexture_copyMipLevel(
+	DxCommandBufferState *commandBuffer,
+	ID3D12Resource *staging,
+	U8 *stagingMemory,
+	U64 resourceOffset,
+	ID3D12Resource *image,
+	const DeviceTexture *texture,
+	ETextureFormat format,
+	DXGI_FORMAT dxFormat,
+	U8 alignX, U8 alignY,
+	U8 level
+) {
+
+	const U16 lw = Texture_mipExtent(texture->base.width, level);
+	const U16 lh = Texture_mipExtent(texture->base.height, level);
+
+	const U64 rowLenTight = ETextureFormat_getSize(format, lw, alignY, 1);
+	const U64 srcStart = Texture_mipDataOffset(format, texture->base.width, texture->base.height, level);
+
+	const U64 rowLen = (rowLenTight + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1);
+	const U64 h2 = ((U64) lh + alignY - 1) / alignY;
+
+	for(U64 j = 0; j < h2; ++j)
+		Buffer_memcpy(
+			Buffer_createRef(stagingMemory + rowLen * j, rowLen),
+			Buffer_createRefConst(texture->cpuData.ptr + srcStart + rowLenTight * j, rowLenTight)
+		);
+
+	const D3D12_TEXTURE_COPY_LOCATION dst = (D3D12_TEXTURE_COPY_LOCATION) {
+		.pResource = image,
+		.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+		.SubresourceIndex = level
+	};
+
+	const D3D12_TEXTURE_COPY_LOCATION src = (D3D12_TEXTURE_COPY_LOCATION) {
+		.pResource = staging,
+		.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+		.PlacedFootprint = (D3D12_PLACED_SUBRESOURCE_FOOTPRINT) {
+			.Offset = resourceOffset,
+			.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT) {
+				.Format = dxFormat,
+				.Width = (lw + alignX - 1) / alignX * alignX,
+				.Height = (lh + alignY - 1) / alignY * alignY,
+				.Depth = 1,
+				.RowPitch = (U32) rowLen
+			}
+		}
+	};
+
+	//The level is copied whole, so no box is needed
+
+	commandBuffer->buffer->lpVtbl->CopyTextureRegion(commandBuffer->buffer, &dst, 0, 0, 0, &src, NULL);
+
+	return (rowLen * h2 + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
+}
+
+//A full upload reads the staging buffer as a copy source and writes every mip of the texture as a copy
+// destination. That moves both once per upload, not once per level. `transitionStaging` is false when the
+// staging buffer is already in flight and so already in the copy source layout.
+
+static Bool DxDeviceTexture_uploadBarriers(
+	DxCommandBufferState *commandBuffer,
+	DxGraphicsDevice *deviceExt,
+	DxUnifiedTexture *textureExt,
+	DxDeviceBuffer *stagingExt,
+	Bool transitionStaging,
+	U8 levels,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+
+	D3D12_BARRIER_GROUP bufDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
+	D3D12_BARRIER_GROUP imgDep = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_TEXTURE };
+
+	if(transitionStaging)
+		gotoIfError3(clean, DxDeviceBuffer_transition(
+			stagingExt,
+			D3D12_BARRIER_SYNC_COPY,
+			D3D12_BARRIER_ACCESS_COPY_SOURCE,
+			&deviceExt->bufferTransitions,
+			&bufDep, alloc, e_rr
+		));
+
+	const D3D12_BARRIER_SUBRESOURCE_RANGE allLevels = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
+		.NumMipLevels = levels,
+		.NumArraySlices = 1,
+		.NumPlanes = 1
+	};
+
+	gotoIfError3(clean, DxUnifiedTexture_transition(
+		textureExt,
+		D3D12_BARRIER_SYNC_COPY,
+		D3D12_BARRIER_ACCESS_COPY_DEST,
+		D3D12_BARRIER_LAYOUT_COPY_DEST,
+		&allLevels,
+		&deviceExt->imageTransitions,
+		&imgDep, alloc, e_rr
+	));
+
+	if(bufDep.NumBarriers || imgDep.NumBarriers) {
+
+		D3D12_BARRIER_GROUP barriers[2];
+		barriers[0] = bufDep;
+		barriers[!!bufDep.NumBarriers] = imgDep;
+
+		commandBuffer->buffer->lpVtbl->Barrier(
+			commandBuffer->buffer,
+			!!bufDep.NumBarriers + !!imgDep.NumBarriers,
+			barriers
+		);
+	}
+
+clean:
+	ListD3D12_TEXTURE_BARRIER_clear(&deviceExt->imageTransitions, e_rr);
+	ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+	return s_uccess;
+}
+
 Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 	void *commandBufferExt,
 	GraphicsDeviceRef *deviceRef,
@@ -66,14 +191,32 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 	//Calculate allocation range.
 	//We need to align to the row pitch
 
-	for(U64 j = 0; j < texture->pendingChanges.length; ++j) {
+	//A full copy uploads one pitched placed footprint per mip level. Region entries stay level 0.
+	const U64 copyCount = texture->isPendingFullCopy ? texture->base.levels : texture->pendingChanges.length;
 
-		const TextureRange texturej = texture->pendingChanges.ptr[j].texture;
+	for(U64 j = 0; j < copyCount; ++j) {
 
-		U64 siz = ETextureFormat_getSize(format, TextureRange_width(texturej), alignmentY, 1);
+		U16 w, h, l;
+
+		if(texture->isPendingFullCopy) {
+			w = Texture_mipExtent(texture->base.width, (U8) j);
+			h = Texture_mipExtent(texture->base.height, (U8) j);
+			l = 1;
+		}
+
+		else {
+
+			const TextureRange texturej = texture->pendingChanges.ptr[j].texture;
+
+			w = TextureRange_width(texturej);
+			h = TextureRange_height(texturej);
+			l = TextureRange_length(texturej);
+		}
+
+		U64 siz = ETextureFormat_getSize(format, w, alignmentY, 1);
 		siz = (siz + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1);
 
-		siz *= (TextureRange_height(texturej) / alignmentY) * TextureRange_length(texturej);
+		siz *= ((U64) h + alignmentY - 1) / alignmentY * l;
 
 		//Every region begins at a placed footprint offset, which D3D12 requires to be 512 byte aligned
 
@@ -107,7 +250,34 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 
 		allocRange = 0;
 
-		for(U64 m = 0; m < texture->pendingChanges.length; ++m) {
+		//A full upload moves the staging buffer and every mip of the texture to the copy layouts once,
+		// before any level is staged and copied.
+
+		if(texture->isPendingFullCopy)
+			gotoIfError3(clean, DxDeviceTexture_uploadBarriers(
+				commandBuffer, deviceExt, textureExt, stagingResourceExt,
+				true, texture->base.levels, alloc, e_rr
+			));
+
+		for(U64 m = 0; m < copyCount; ++m) {
+
+			if(texture->isPendingFullCopy) {
+
+				allocRange += DxDeviceTexture_copyMipLevel(
+					commandBuffer,
+					stagingResourceExt->buffer,
+					location + allocRange,
+					allocRange,
+					textureExt->image,
+					texture,
+					format,
+					dxFormat,
+					alignmentX, alignmentY,
+					(U8) m
+				);
+
+				continue;
+			}
 
 			const TextureRange texturej = texture->pendingChanges.ptr[m].texture;
 
@@ -173,7 +343,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			));
 
 			D3D12_BARRIER_SUBRESOURCE_RANGE range2 = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
-				.NumMipLevels = 1,
+				.NumMipLevels = texture->base.levels,
 				.NumArraySlices = 1,
 				.NumPlanes = 1
 			};
@@ -312,7 +482,49 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 
 		allocRange = 0;
 
-		for(U64 m = 0; m < texture->pendingChanges.length; ++m) {
+		//A full upload moves the staging buffer and every mip of the texture to the copy layouts once,
+		// before any level is staged and copied.
+
+		if(texture->isPendingFullCopy) {
+
+			//An in flight staging buffer is already in the copy source layout and only joins in flight once.
+
+			Bool transitionStaging = true;
+
+			if(!GraphicsDevice_isInFlight(device, device->staging)) {
+				RefPtr_inc(device->staging);
+				gotoIfError3(clean, GraphicsDevice_addInFlight(device, device->staging, alloc, e_rr));
+			}
+
+			else transitionStaging = false;
+
+			gotoIfError3(clean, DxDeviceTexture_uploadBarriers(
+				commandBuffer, deviceExt, textureExt, stagingExt,
+				transitionStaging, texture->base.levels, alloc, e_rr
+			));
+		}
+
+		for(U64 m = 0; m < copyCount; ++m) {
+
+			if(texture->isPendingFullCopy) {
+
+				//The footprint is resource based, so the frame region's start in the staging resource is added
+
+				allocRange += DxDeviceTexture_copyMipLevel(
+					commandBuffer,
+					stagingExt->buffer,
+					location + allocRange,
+					allocRange + (U64) (location - (const U8*) staging->resource.mappedMemoryExt),
+					textureExt->image,
+					texture,
+					format,
+					dxFormat,
+					alignmentX, alignmentY,
+					(U8) m
+				);
+
+				continue;
+			}
 
 			const TextureRange texturej = texture->pendingChanges.ptr[m].texture;
 
@@ -380,7 +592,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 			}
 
 			D3D12_BARRIER_SUBRESOURCE_RANGE range2 = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
-				.NumMipLevels = 1,
+				.NumMipLevels = texture->base.levels,
 				.NumArraySlices = 1,
 				.NumPlanes = 1
 			};
@@ -524,8 +736,12 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	// pull copies plane 1, and a barrier naming only plane 0 would leave it in its old layout, which the
 	// runtime rejects at ExecuteCommandLists.
 
+	//A pull over the whole of level 0 covers the packed mip chain too (device_internal.h)
+
+	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
+
 	D3D12_BARRIER_SUBRESOURCE_RANGE subresourceRange = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
-		.NumMipLevels = 1,
+		.NumMipLevels = utex.levels,        //The tracker holds one layout per resource, so the whole texture moves
 		.NumArraySlices = 1,
 		.NumPlanes = isCombined ? 2 : 1
 	};
@@ -579,41 +795,53 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	const U16 h = TextureRange_height(*range);
 	const U16 l = TextureRange_length(*range);
 
-	const D3D12_TEXTURE_COPY_LOCATION src = (D3D12_TEXTURE_COPY_LOCATION) {
-		.pResource = textureExt->image,
-		.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-		.SubresourceIndex = pullPlane
-	};
+	//Subresource indexing puts plane 1 right after plane 0, and the mip levels of a slice run in order.
+	//A pulled level is therefore plane * the texture's level count + level, however many levels are pulled.
 
-	//The footprint dimensions have to stay block multiples for compressed formats, even at unaligned edges
+	for(U8 m = 0; m < levels; ++m) {
 
-	const D3D12_TEXTURE_COPY_LOCATION dst = (D3D12_TEXTURE_COPY_LOCATION) {
-		.pResource = stagingExt->buffer,
-		.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-		.PlacedFootprint = (D3D12_PLACED_SUBRESOURCE_FOOTPRINT) {
-			.Offset = stagingOffset,
-			.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT) {
-				.Format = dxFormat,
-				.Width = (w + alignX - 1) / alignX * alignX,
-				.Height = (h + alignY - 1) / alignY * alignY,
-				.Depth = l,
-				.RowPitch = (U32) *rowPitch
+		const U16 lw = Texture_mipExtent(w, m);
+		const U16 lh = Texture_mipExtent(h, m);
+		const U16 ll = Texture_mipExtent(l, m);
+
+		const D3D12_TEXTURE_COPY_LOCATION src = (D3D12_TEXTURE_COPY_LOCATION) {
+			.pResource = textureExt->image,
+			.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+			.SubresourceIndex = pullPlane * utex.levels + m
+		};
+
+		//The footprint dimensions have to stay block multiples for compressed formats, even at unaligned edges;
+		// every pulled level rides the level 0 pitch in its own 512 byte aligned block
+
+		const D3D12_TEXTURE_COPY_LOCATION dst = (D3D12_TEXTURE_COPY_LOCATION) {
+			.pResource = stagingExt->buffer,
+			.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+			.PlacedFootprint = (D3D12_PLACED_SUBRESOURCE_FOOTPRINT) {
+				.Offset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, utex.height, alignY, m),
+				.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT) {
+					.Format = dxFormat,
+					.Width = (lw + alignX - 1) / alignX * alignX,
+					.Height = (lh + alignY - 1) / alignY * alignY,
+					.Depth = ll,
+					.RowPitch = (U32) *rowPitch
+				}
 			}
-		}
-	};
+		};
 
-	//The box is in texture coordinates on the read side, since the source is the texture itself
+		//The box is in texture coordinates on the read side, since the source is the texture itself;
+		// levels above the first are always read whole, the range only ever selects within level 0
 
-	D3D12_BOX srcBox = (D3D12_BOX) {
-		.left   = x,
-		.top    = y,
-		.front  = z,
-		.right  = (U32) x + w,
-		.bottom = (U32) y + h,
-		.back   = (U32) z + l
-	};
+		D3D12_BOX srcBox = (D3D12_BOX) {
+			.left   = m ? 0 : x,
+			.top    = m ? 0 : y,
+			.front  = m ? 0 : z,
+			.right  = m ? lw : (U32) x + w,
+			.bottom = m ? lh : (U32) y + h,
+			.back   = m ? ll : (U32) z + l
+		};
 
-	commandBuffer->buffer->lpVtbl->CopyTextureRegion(commandBuffer->buffer, &dst, 0, 0, 0, &src, &srcBox);
+		commandBuffer->buffer->lpVtbl->CopyTextureRegion(commandBuffer->buffer, &dst, 0, 0, 0, &src, &srcBox);
+	}
 
 clean:
 	return s_uccess;

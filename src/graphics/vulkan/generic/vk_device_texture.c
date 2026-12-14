@@ -34,6 +34,40 @@
 #include "types/base/string_base.h"
 #include "types/base/constants.h"
 
+//One mip level of a full upload. Its packed block (layout in texture.h) rides staging as is, so the copy entry
+// reads it back with the tight default pitch. `resourceOffset` is where the mapped staging memory starts inside
+// the staging resource, 0 for a dedicated buffer.
+
+static void VkDeviceTexture_copyMipLevel(
+	VkBufferImageCopy *copy,
+	U8 *stagingMemory,
+	U64 resourceOffset,
+	const DeviceTexture *texture,
+	ETextureFormat format,
+	U8 level
+) {
+
+	const U64 offset = Texture_mipDataOffset(format, texture->base.width, texture->base.height, level);
+	const U64 size = Texture_mipDataSize(format, texture->base.width, texture->base.height, level);
+
+	Buffer_memcpy(
+		Buffer_createRef(stagingMemory + offset, size),
+		Buffer_createRefConst(texture->cpuData.ptr + offset, size)
+	);
+
+	*copy = (VkBufferImageCopy) {
+		.bufferOffset = offset + resourceOffset,
+		.imageSubresource = (VkImageSubresourceLayers) {
+			.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = level, .layerCount = 1
+		},
+		.imageExtent = (VkExtent3D) {
+			.width = Texture_mipExtent(texture->base.width, level),
+			.height = Texture_mipExtent(texture->base.height, level),
+			.depth = 1
+		}
+	};
+}
+
 Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 	void *commandBufferExt,
 	GraphicsDeviceRef *deviceRef,
@@ -82,11 +116,15 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 	else allocRange = texture->base.resource.size;
 
+	//A full copy carries the whole packed mip chain, one copy entry per level; region entries stay level 0
+
+	const U64 copyCount = texture->isPendingFullCopy ? texture->base.levels : texture->pendingChanges.length;
+
 	device->pendingBytes += allocRange;
 
 	gotoIfError3(clean, ListVkBufferImageCopy_resize(
 		&deviceExt->bufferImageCopyRanges,
-		texture->pendingChanges.length,
+		copyCount,
 		alloc,
 		e_rr
 	));
@@ -137,7 +175,21 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 		allocRange = 0;
 
-		for(U64 m = 0; m < texture->pendingChanges.length; ++m) {
+		for(U64 m = 0; m < copyCount; ++m) {
+
+			if(texture->isPendingFullCopy) {
+
+				VkDeviceTexture_copyMipLevel(
+					&deviceExt->bufferImageCopyRanges.ptrNonConst[m],
+					location,
+					0,
+					texture,
+					format,
+					(U8) m
+				);
+
+				continue;
+			}
 
 			const TextureRange texturej = texture->pendingChanges.ptr[m].texture;
 
@@ -219,9 +271,9 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 			&dependency, alloc, e_rr
 		));
 
-		VkImageSubresourceRange range2 = (VkImageSubresourceRange) {        //TODO: Add range
+		VkImageSubresourceRange range2 = (VkImageSubresourceRange) {
 			.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-			.levelCount = 1,
+			.levelCount = texture->base.levels,
 			.layerCount = 1
 		};
 
@@ -264,7 +316,7 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 		gotoIfError3(clean, ListVkBufferImageCopy_resize(
 			&deviceExt->bufferImageCopyRanges,
-			texture->pendingChanges.length,
+			copyCount,
 			alloc,
 			e_rr
 		));
@@ -335,7 +387,21 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 		allocRange = 0;
 
-		for(U64 m = 0; m < texture->pendingChanges.length; ++m) {
+		for(U64 m = 0; m < copyCount; ++m) {
+
+			if(texture->isPendingFullCopy) {
+
+				VkDeviceTexture_copyMipLevel(
+					&deviceExt->bufferImageCopyRanges.ptrNonConst[m],
+					location,
+					(U64) (location - (const U8*) staging->resource.mappedMemoryExt),
+					texture,
+					format,
+					(U8) m
+				);
+
+				continue;
+			}
 
 			const TextureRange texturej = texture->pendingChanges.ptr[m].texture;
 
@@ -424,9 +490,9 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 			gotoIfError3(clean, GraphicsDevice_addInFlight(device, device->staging, alloc, e_rr));        //Add to in flight
 		}
 
-		VkImageSubresourceRange range2 = (VkImageSubresourceRange) {        //TODO: Add range
+		VkImageSubresourceRange range2 = (VkImageSubresourceRange) {
 			.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-			.levelCount = 1,
+			.levelCount = texture->base.levels,
 			.layerCount = 1
 		};
 
@@ -525,9 +591,13 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_pull)(
 
 	VkDependencyInfo dependency = (VkDependencyInfo) { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
 
+	//A pull over the whole of level 0 covers the packed mip chain too (device_internal.h)
+
+	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
+
 	VkImageSubresourceRange subresourceRange = (VkImageSubresourceRange) {
 		.aspectMask = barrierAspect,
-		.levelCount = 1,
+		.levelCount = utex.levels,        //The tracker holds one layout per image, so the whole image moves
 		.layerCount = 1
 	};
 
@@ -575,26 +645,33 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_pull)(
 
 	const U64 pitchTexels = *rowPitch / blockSize * alignX;
 
-	const U16 h = TextureRange_height(*range);
-	const U32 imageHeight = (U32) (h + alignY - 1) / alignY * alignY;
+	//Every pulled level rides the level 0 pitch in its own 512 byte aligned block.
+	//The 16384 extent cap keeps the chain under 16 levels.
 
-	const VkBufferImageCopy copy = (VkBufferImageCopy) {
-		.bufferOffset = stagingOffset,
-		.bufferRowLength = (U32) pitchTexels,
-		.bufferImageHeight = imageHeight,
-		.imageSubresource = (VkImageSubresourceLayers) { .aspectMask = copyAspect, .layerCount = 1 },
-		.imageOffset = (VkOffset3D) { .x = range->startRange[0], .y = range->startRange[1], .z = range->startRange[2] },
-		.imageExtent = (VkExtent3D) {
-			TextureRange_width(*range), h, TextureRange_length(*range)
-		}
-	};
+	VkBufferImageCopy copies[16];
+
+	for(U8 l = 0; l < levels; ++l) {
+
+		const U16 lh = Texture_mipExtent(TextureRange_height(*range), l);
+
+		copies[l] = (VkBufferImageCopy) {
+			.bufferOffset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, utex.height, alignY, l),
+			.bufferRowLength = (U32) pitchTexels,
+			.bufferImageHeight = (U32) ((lh + alignY - 1) / alignY * alignY),
+			.imageSubresource = (VkImageSubresourceLayers) { .aspectMask = copyAspect, .mipLevel = l, .layerCount = 1 },
+			.imageOffset = (VkOffset3D) { .x = range->startRange[0], .y = range->startRange[1], .z = range->startRange[2] },
+			.imageExtent = (VkExtent3D) {
+				Texture_mipExtent(TextureRange_width(*range), l), lh, Texture_mipExtent(TextureRange_length(*range), l)
+			}
+		};
+	}
 
 	deviceExt->cmdCopyImageToBuffer(
 		commandBuffer->buffer,
 		textureExt->image,
 		textureExt->lastLayout,
 		stagingExt->buffer,
-		1, &copy
+		(U32) levels, copies
 	);
 
 clean:

@@ -151,6 +151,7 @@ void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsFormatRoundTrip(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsTextureShapes(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsFramesInFlight(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsMipLevels(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsCapabilities(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCapabilityDisable(Test *t);

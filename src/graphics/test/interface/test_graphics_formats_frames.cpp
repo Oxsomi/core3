@@ -23,12 +23,13 @@
 //Coverage group B: what a resource round trip and the frame ring do, rather than what a single shader computes.
 //
 //  34. GraphicsDevice/formatRoundTrip - upload known bytes per texture format, pull them back, compare
-//  35. GraphicsDevice/textureShapes   - the 3D / array / mip creation gates, asserted where they are today
+//  35. GraphicsDevice/textureShapes   - the 3D / array creation gates, asserted where they are today
 //  36. GraphicsDevice/framesInFlight  - cycling the frame ring harder than the other modules do
+//      GraphicsDevice/mipLevels      - the packed mip chain round trip, a scope, and what mips still refuse
 //
 //Group B originally also called for 3D and texture array round trips, which are not reachable.
-//UnifiedTexture_create refuses every type except 2D, refuses levels > 1, and refuses length > 1 for anything
-// that isn't 3D, see src/graphics/generic/texture.c.
+//UnifiedTexture_create refuses every type except 2D, and refuses length > 1 for anything that isn't 3D,
+// see src/graphics/generic/texture.c.
 //Module 35 pins those refusals instead.
 //So the day the resource layer grows 3D support the asserts flip and say so rather than silently passing.
 //
@@ -566,4 +567,154 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 		same = ((const c::U32*)cpu.ptr)[j] == (c::U32) j * 2654435761u;
 
 	c::Test_assert(t, "pullAfterShrink", same);
+}
+
+namespace mipProbe {
+
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	//8x8 RGBA8 chain, 4 levels. Every texel carries its level in the high byte, so a level that lands at the
+	// wrong offset shows up as a wrong byte there rather than somewhere else in the blob.
+
+	const U16 mipW = 8, mipH = 8;
+	const U8 mipLevels = 4;
+
+	void fillChain(c::Buffer *dat, c::ETextureFormat format, U32 tag) {
+
+		for(U8 level = 0; level < mipLevels; ++level)
+			for(U64 j = 0; j < Texture_mipDataSize(format, mipW, mipH, level) / sizeof(U32); ++j)
+				((U32*) (dat->ptrNonConst + Texture_mipDataOffset(format, mipW, mipH, level)))[j] =
+					tag | ((U32) level << 16) | (U32) j;
+	}
+
+	//Every level of the pulled cpuData has to sit where the chain put it.
+
+	void compareChain(Test *t, const C8 *label, c::Buffer cpu, const c::Buffer &dat, c::ETextureFormat format) {
+
+		for(U8 level = 0; level < mipLevels; ++level)
+			Test_assert(t, label, Buffer_eq(
+				Buffer_createRefConst(
+					cpu.ptr + Texture_mipDataOffset(format, mipW, mipH, level),
+					Texture_mipDataSize(format, mipW, mipH, level)
+				),
+				Buffer_createRefConst(
+					dat.ptr + Texture_mipDataOffset(format, mipW, mipH, level),
+					Texture_mipDataSize(format, mipW, mipH, level)
+				)
+			));
+	}
+
+	//The chain round trip, once straight after the upload and once with a scope's ShaderRead transition in between:
+	// the transition covers every level, so the whole-texture pull afterwards still reads the chain back.
+
+	void roundTrip(Test *t, GraphicsDeviceRef *deviceRef, Bool throughScope) {
+
+		Device dev = Device::share(deviceRef);
+		const Allocator *alloc = dev.alloc();
+		const c::ETextureFormat format = ETextureFormatId_unpack[ETextureFormatId_RGBA8];
+		const U64 chainSize = Texture_mipChainDataSize(format, mipW, mipH, mipLevels);
+
+		if(!throughScope)
+			Test_assert(t, "chainSize", chainSize == 256 + 64 + 16 + 4);
+
+		c::Buffer dat = Buffer_createNull();
+
+		if(!Test_assert(t, "chainAlloc", Buffer_createUninitializedBytes(chainSize, alloc, &dat, &t->err)))
+			return;
+
+		fillChain(&dat, format, throughScope ? 0xC0000000u : 0xB0000000u);
+
+		c::Buffer upload = Buffer_createNull();
+
+		if(!Test_assert(t, "uploadCopy", Buffer_createCopy(dat, alloc, &upload, &t->err))) {
+			Buffer_free(&dat, alloc);
+			return;
+		}
+
+		//A scope transition to a shader stage needs a shader readable resource
+		const c::EGraphicsResourceFlag flags = (c::EGraphicsResourceFlag) (
+			EGraphicsResourceFlag_CPUBacked | (throughScope ? EGraphicsResourceFlag_ShaderRead : 0)
+		);
+
+		gfx::DeviceTexture texture;
+
+		if(!Test_assert(t, "createMips", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, flags,
+			mipW, mipH, 1, mipLevels, "Mip round trip", &upload, texture, nullptr, &t->err
+		))) {
+			Buffer_free(&upload, alloc);
+			Buffer_free(&dat, alloc);
+			return;
+		}
+
+		Bool ok = true;
+
+		if(throughScope) {
+
+			gfx::CommandList list;
+
+			ok = Test_assert(t, "scopeList", dev.createCommandList(4 * c::KIBI, 64, 16, list, true, &t->err)) &&
+				Test_assert(t, "scopeBegin", list.begin(true, &t->err));
+
+			if(ok) {
+				const c::Transition read = { .resource = texture.handle(), .stage = EPipelineStage_Pixel };
+				gfx::CommandScope scope = list.scope({ read }, 1, {}, &t->err);
+				ok = Test_assert(t, "scopeOpen", (Bool) scope) && Test_assert(t, "scopeEnd", scope.end(&t->err));
+			}
+
+			ok = ok && Test_assert(t, "scopeListEnd", list.end(&t->err));
+			ok = ok && Test_assert(t, "scopeSubmit", dev.submit({ &list }, {}, 0, 0, &t->err));
+			ok = ok && Test_assert(t, "scopeWait", dev.wait(&t->err));
+		}
+
+		U32 pulled = 0;
+
+		//An all-zeroes pull is the whole-texture one and covers every level; a region stays level 0.
+
+		ok = ok && Test_assert(t, "pull", texture.pullRegion(0, 0, 0, 0, 0, 0, pullCompleted, &pulled, &t->err));
+		ok = ok && Test_assert(t, "pullSubmit", dev.submit({}, {}, 0, 0, &t->err));
+		ok = ok && Test_assert(t, "pullWait", dev.wait(&t->err));
+
+		if(ok) {
+			const c::Buffer cpu = texture.data()->cpuData;
+			Test_assert(t, "pullLength", pulled == 1 && Buffer_length(cpu) == chainSize);
+			compareChain(t, throughScope ? "mipLevelsAfterScope" : "levelMatches", cpu, dat, format);
+		}
+
+		Buffer_free(&dat, alloc);
+	}
+
+	//A level count past what the extent holds: 8x8 holds floor(log2(8)) + 1 = 4 levels
+
+	void refusals(Test *t, GraphicsDeviceRef *deviceRef) {
+
+		Device dev = Device::share(deviceRef);
+		const Allocator *alloc = dev.alloc();
+		const c::ETextureFormat format = ETextureFormatId_unpack[ETextureFormatId_RGBA8];
+
+		c::Buffer dat = Buffer_createNull();
+		c::Error err = Error_none();
+
+		if(!Test_assert(t, "refusalAlloc", Buffer_createEmptyBytes(
+			Texture_mipChainDataSize(format, 8, 8, 5), alloc, &dat, &t->err
+		)))
+			return;
+
+		gfx::DeviceTexture tex;
+
+		Test_assert(t, "refuseLevelsAboveMax", !dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
+			8, 8, 1, 5, "Mip refusal", &dat, tex, nullptr, &err
+		) && err.genericError == EGenericError_InvalidParameter && err.paramId == 8 && err.errorSubId == 1);
+
+		Buffer_free(&dat, alloc);
+	}
+}
+
+extern "C" void Test_graphicsMipLevels(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+	c::Test_setModule(t, "GraphicsDevice/mipLevels");
+	mipProbe::roundTrip(t, deviceRef, false);
+	mipProbe::roundTrip(t, deviceRef, true);
+	mipProbe::refusals(t, deviceRef);
 }
