@@ -123,7 +123,7 @@ on:
         type: string
         required: false
         default: ''
-      # A folder each host configuration hands its built tree off to, as a subfolder named after the configuration,
+      # A folder Debug and Release each hand their built tree off to, as a subfolder named after the configuration,
       # for jobs on other machines to run suites from without building (see _handoff_test.yml).
       handoff:
         type: string
@@ -667,9 +667,11 @@ jobs:
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD
       # fallback build below (which reuses the same output directory) cannot overwrite what gets uploaded.
 
-      # With handoff set, each configuration hands its tree off as soon as it is built, under the name its step gives
-      # it, and its own ctest pass runs afterwards. The SIMD fallback rebuilds into the tree Release just used, so
-      # Release's hand off can't wait until every configuration is built.
+      # With handoff set, Debug and Release each hand their tree off as soon as it is built, under the name their step
+      # gives it, and run their own ctest pass afterwards. The SIMD fallback rebuilds into the tree Release just used,
+      # so Release's hand off can't wait until every configuration is built.
+      # The SIMD fallback itself is not handed off: SIMD only changes code on the CPU, which its own ctest pass here
+      # covers, so its device suites on another machine would only repeat Release's.
 
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
@@ -681,7 +683,7 @@ jobs:
 
       - name: Build Release (SIMD fallback)
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release-simd-fallback"', inputs.handoff) || '' }}
+        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
       # A segfault only reaches the log through the engine's own signal handler, which can't symbolize a frame

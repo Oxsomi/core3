@@ -105,7 +105,7 @@ jobs:
             name="$(basename "$dir")"
             log="$RUNNER_TEMP/$name.log"
 
-            # Two configurations can share a tree (Release and its SIMD fallback do), so each starts from the
+            # Two configurations can share a tree (Release and its SIMD fallback would), so each starts from the
             # checkout alone rather than from what the one before it unpacked and wrote.
             git clean -ffdxq
 

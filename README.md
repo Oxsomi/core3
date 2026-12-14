@@ -69,7 +69,9 @@ software driver here, so it is built but never run under a sanitizer.
 Real GPUs come from `linux_gpu.yml`, on every push to main: it builds each configuration `linux.yml` builds,
 once and on a machine without a GPU, and runs the suites that need a device on Radeon cards (Polaris, RDNA 1,
 RDNA 3 and RDNA 4) under RADV with validation on, one job per card. The other suites give the same result on
-any device, so they run once in the build instead. Each card's job runs from the build's hand off rather than
+any device, so they run once in the build instead. The cards run Debug and Release; the SIMD fallback only
+changes code on the CPU, so it is tested in the build alone, and `linux.yml` runs its device suites on
+lavapipe. Each card's job runs from the build's hand off rather than
 building anything (`-ctest_stage run` and `-handoff` below), which keeps a card busy only while its suites run.
 
 ## Modules
