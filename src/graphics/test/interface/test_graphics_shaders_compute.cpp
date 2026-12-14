@@ -87,13 +87,17 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!c::Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	//An empty list completes pulls without re-running work, since replaying a dispatch would write the
 	// output buffer a second time
 
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));

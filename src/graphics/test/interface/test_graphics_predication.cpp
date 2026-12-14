@@ -100,7 +100,9 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	CommandList negList;
 
-	if(!c::Test_assert(t, "createNegList", dev.createCommandList(c::KIBI, 16, 8, negList, true, e_rr)))
+	if(!c::Test_assert(t, "createNegList", dev.createCommandList(
+		c::KIBI, 16, 8, negList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	const c::ImageRange all = {};
@@ -211,10 +213,14 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!c::Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));

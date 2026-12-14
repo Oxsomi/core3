@@ -122,7 +122,7 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "stagingShrinkBuffer",
 			&data, buffer, nullptr, &t->err
 		)) ||
-		!Test_assert(t, "shrinkList", dev.createCommandList(4 * KIBI, 4, 4, list, true, &t->err)) ||
+		!Test_assert(t, "shrinkList", dev.createCommandList(4 * KIBI, 4, 4, list, ECommandListFlags_AllowResize, &t->err)) ||
 		!Test_assert(t, "shrinkBegin", list.begin(true, &t->err)) ||
 		!Test_assert(t, "shrinkEnd", list.end(&t->err)) ||
 		!Test_assert(t, "shrinkLists", (listRaw = list.handle(),

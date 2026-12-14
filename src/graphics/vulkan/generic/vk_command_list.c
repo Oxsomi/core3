@@ -477,13 +477,27 @@ static VkPipelineStageFlags2 VkPipelineStage_fromMask(U32 stageMask, const Graph
 //Writes one timestamp to the frame's pool at the current cursor when timing is active, then advances the cursor.
 //The cursor advances even where the pool is absent so it stays in lockstep with GraphicsDevice_buildTimings, whose
 // slot assignment the resolve indexes by.
+//A kept translation (VkReplayKept) writes into its own pool instead, from its slot 0, since it runs again in frames
+// whose slot numbering before it differs.
 
-static void vkTimestampWrite(VkGraphicsDevice *deviceExt, U8 fifId, VkCommandBuffer buffer) {
+static void vkTimestampWrite(VkGraphicsDevice *deviceExt, VkCommandBufferState *temp, U8 fifId) {
+
+	if (temp->replayStates) {
+
+		if(temp->replayTimestamps && temp->replayCursor < temp->replayTimestampCount)
+			deviceExt->cmdWriteTimestamp(
+				temp->buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, temp->replayTimestamps, temp->replayCursor
+			);
+
+		++temp->replayCursor;
+		++deviceExt->timestampCursor;
+		return;
+	}
 
 	const VkQueryPool pool = deviceExt->timestampPool[fifId];
 
 	if(pool && deviceExt->timestampCursor < deviceExt->timestampCapacity[fifId])
-		deviceExt->cmdWriteTimestamp(buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, deviceExt->timestampCursor);
+		deviceExt->cmdWriteTimestamp(temp->buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, deviceExt->timestampCursor);
 
 	++deviceExt->timestampCursor;
 }
@@ -1637,7 +1651,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 			}
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_Timed))
-				vkTimestampWrite(deviceExt, device->fifId, buffer);
+				vkTimestampWrite(deviceExt, temp, device->fifId);
 
 			temp->breadcrumbSlot = GraphicsDevice_claimBreadcrumb(device, scope.scopeId);
 			VkGraphicsDevice_breadcrumb(
@@ -1892,35 +1906,52 @@ void VK_WRAP_FUNC(CommandList_process)(
 							range.aspectMask |= VK_IMAGE_ASPECT_DEPTH_BIT;
 					}
 
-					gotoIfError3(nextTransition, VkUnifiedTexture_transition(
+					//A kept translation starts from the state of each resource's first use, which the submit moves it to
 
-						imageExt,
-						pipelineStage,
-						access,
-						layout,
-						graphicsQueueId,
-						&range,
+					Bool taken = false;
 
-						&deviceExt->imageTransitions,
-						&dependency, alloc, e_rr
-					));
+					if(temp->replayStates)
+						gotoIfError3(nextTransition, VkCommandBufferState_takeReplayEntry(
+							temp, imageExt, true, pipelineStage, access, layout, &range, &taken, alloc, e_rr
+						));
+
+					if(!taken)
+						gotoIfError3(nextTransition, VkUnifiedTexture_transition(
+
+							imageExt,
+							pipelineStage,
+							access,
+							layout,
+							graphicsQueueId,
+							&range,
+
+							&deviceExt->imageTransitions,
+							&dependency, alloc, e_rr
+						));
 				}
 
 				else {
 
 					DeviceBuffer *devBuffer = DeviceBufferRef_ptr(transition.resource);
 					VkDeviceBuffer *bufferExt = DeviceBuffer_ext(devBuffer, Vk);
+					Bool taken = false;
 
-					gotoIfError3(nextTransition, VkDeviceBuffer_transition(
-						bufferExt,
-						pipelineStage,
-						access,
-						graphicsQueueId,
-						0,                        //TODO: range
-						devBuffer->resource.size,
-						&deviceExt->bufferTransitions,
-						&dependency, alloc, e_rr
-					));
+					if(temp->replayStates)
+						gotoIfError3(nextTransition, VkCommandBufferState_takeReplayEntry(
+							temp, bufferExt, false, pipelineStage, access, VK_IMAGE_LAYOUT_UNDEFINED, NULL, &taken, alloc, e_rr
+						));
+
+					if(!taken)
+						gotoIfError3(nextTransition, VkDeviceBuffer_transition(
+							bufferExt,
+							pipelineStage,
+							access,
+							graphicsQueueId,
+							0,                        //TODO: range
+							devBuffer->resource.size,
+							&deviceExt->bufferTransitions,
+							&dependency, alloc, e_rr
+						));
 				}
 
 			nextTransition:
@@ -1992,7 +2023,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 		case ECommandOp_StartTimingRegion:
 		case ECommandOp_EndTimingRegion:
 		case ECommandOp_InsertTiming:
-			vkTimestampWrite(deviceExt, device->fifId, buffer);
+			vkTimestampWrite(deviceExt, temp, device->fifId);
 			break;
 
 		//The end timestamp and end debug region of a scope; the barriers ran at StartScope.
@@ -2003,7 +2034,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 				deviceExt->cmdEndConditionalRendering(buffer);
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_Timed))
-				vkTimestampWrite(deviceExt, device->fifId, buffer);
+				vkTimestampWrite(deviceExt, temp, device->fifId);
 
 			if((temp->curScopeFlags & ECommandScopeInternalFlags_DebugRegion) && instanceExt->cmdDebugMarkerEnd)
 				instanceExt->cmdDebugMarkerEnd(buffer);
@@ -2021,4 +2052,9 @@ void VK_WRAP_FUNC(CommandList_process)(
 			Log_errorLnx("Unsupported command issued.");
 			break;
 	}
+
+	//A step that failed is printed and skipped, which a kept translation would repeat at every later submit
+
+	if(!s_uccess && temp->replayStates)
+		temp->replayFailed = true;
 }

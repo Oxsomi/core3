@@ -28,6 +28,7 @@
 //That half runs on a device of its own, whose instance allocates through FailingAllocator; the suite's device is untouched.
 //GraphicsDevice/refusedReadback runs on that device too: a readback over a third of the largest buffer is refused, and the
 // device reads back what is queued after it.
+//GraphicsDevice/refusedListFlags runs on the suite's device: a command list flag the device doesn't know is refused.
 
 #include "test_graphics_shared.h"
 #include "graphics/generic/instance.h"
@@ -40,22 +41,6 @@
 #include "types/base/thread.h"
 #include "types/base/constants.h"
 #include "platforms/platform.h"
-
-//Forwards to the platform allocator, except that while armed the Nth allocation of the arming thread fails.
-//Only that thread counts: the device's workers allocate on their own schedule.
-
-typedef struct FailingAllocator {
-
-	Allocator alloc;
-	const Allocator *inner;
-
-	U64 thread;
-	U64 failAt;        //1 based; 0 is disarmed
-	U64 count;
-	Bool hit;
-	U8 padding[7];
-
-} FailingAllocator;
 
 static Bool FailingAllocator_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
@@ -92,20 +77,19 @@ static void TestGraphics_blocks(GraphicsDeviceRef *deviceRef, U64 *length, U64 *
 		*active += !!device->allocator.blocks.ptr[i].isActive;
 }
 
-static void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
+void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
 	failing->thread = Thread_getId();
 	failing->failAt = failAt;
 	failing->count = 0;
 	failing->hit = false;
 }
 
-//A device on the same adapter as the suite's, whose instance allocates through failing
-
-static Bool TestGraphics_failingDevice(
+Bool TestGraphics_failingDevice(
 	Test *t,
 	GraphicsDeviceRef *suiteDevice,
 	FailingAllocator *failing,
 	RefPtrType *instanceType,
+	EGraphicsDeviceFlags deviceFlags,
 	GraphicsInstanceRef **instanceRef,
 	GraphicsDeviceRef **deviceRef
 ) {
@@ -145,7 +129,7 @@ static Bool TestGraphics_failingDevice(
 			)) {
 
 				created = Test_assert(t, "failingDevice", GraphicsDeviceRef_create(
-					*instanceRef, &infos.ptr[i], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+					*instanceRef, &infos.ptr[i], deviceFlags, EGraphicsBufferingMode_Default,
 					NULL, NULL, deviceRef, &t->err
 				));
 
@@ -271,7 +255,9 @@ static void TestGraphics_refusedReadback(Test *t, GraphicsDeviceRef *deviceRef) 
 	const EGraphicsResourceFlag flags = EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked;
 
 	if (
-		!Test_assert(t, "readbackList", GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, true, &list, &err)) ||
+		!Test_assert(t, "readbackList", GraphicsDeviceRef_createCommandList(
+			deviceRef, KIBI, 16, 8, ECommandListFlags_AllowResize, &list, &err
+		)) ||
 		!Test_assert(t, "readbackListBegin", CommandListRef_begin(list, true, U64_MAX, &err)) ||
 		!Test_assert(t, "readbackListEnd", CommandListRef_end(list, &err)) ||
 		!Test_assert(t, "readbackSmall", GraphicsDeviceRef_createBuffer(
@@ -316,7 +302,63 @@ clean:
 	RefPtr_dec(&list);
 }
 
+//GraphicsDevice/refusedListFlags: a command list keeps the ECommandListFlags it was created with, and an unknown flag is
+// refused before anything is created. In C, since a C++ enum can't hold a value outside its bits (UBSan would report it).
+
+static void TestGraphics_refusedListFlags(Test *t, GraphicsDeviceRef *deviceRef) {
+
+	Test_setModule(t, "GraphicsDevice/refusedListFlags");
+
+	Error err = Error_none();
+	const I64 before = AtomicI64_load(&deviceRef->refCount);
+
+	//Every known combination is kept as given, and nothing is recorded yet
+
+	Bool kept = true;
+
+	for (U32 flags = ECommandListFlags_None; flags <= ECommandListFlags_All; ++flags) {
+
+		CommandListRef *list = NULL;
+
+		kept &= GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, (ECommandListFlags) flags, &list, &err) &&
+			CommandListRef_ptr(list)->flags == (ECommandListFlags) flags && !CommandListRef_ptr(list)->recordId;
+
+		RefPtr_dec(&list);
+	}
+
+	Test_assert(t, "flagsKept", kept);
+
+	//A bit past the known ones is refused as parameter 4, alone or next to known ones, and nothing is handed out
+
+	const ECommandListFlags unknown[2] = {
+		(ECommandListFlags) (ECommandListFlags_All + 1),
+		(ECommandListFlags) (ECommandListFlags_All | (1 << 30))
+	};
+
+	Bool refused = true;
+
+	for (U64 i = 0; i < 2; ++i) {
+
+		CommandListRef *list = NULL;
+		err = Error_none();
+
+		refused &=
+			!GraphicsDeviceRef_createCommandList(deviceRef, KIBI, 16, 8, unknown[i], &list, &err) && !list &&
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 4;
+
+		RefPtr_dec(&list);
+	}
+
+	Test_assert(t, "flagsRefused", refused);
+
+	//Neither a kept nor a refused list keeps a reference to the device
+
+	Test_assert(t, "flagsReference", AtomicI64_load(&deviceRef->refCount) == before);
+}
+
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
+
+	TestGraphics_refusedListFlags(t, deviceRef);
 
 	Test_setModule(t, "GraphicsDevice/refusedBuffer");
 
@@ -367,7 +409,9 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 	GraphicsInstanceRef *instanceRef = NULL;
 	GraphicsDeviceRef *failingDevice = NULL;
 
-	if(!TestGraphics_failingDevice(t, deviceRef, &failing, &instanceType, &instanceRef, &failingDevice))
+	if(!TestGraphics_failingDevice(
+		t, deviceRef, &failing, &instanceType, EGraphicsDeviceFlags_None, &instanceRef, &failingDevice
+	))
 		return;
 
 	TestGraphics_sweepCreate(t, &failing, failingDevice, false);

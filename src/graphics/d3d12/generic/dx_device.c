@@ -142,6 +142,25 @@ void onDebugReport(
 
 TListImpl(DxCommandAllocator);
 TListNamedImpl(ListID3D12Fence);
+TListNamedImpl(ListDxCommandBuffer);
+TListImpl(DxReplayState);
+TListImpl(DxReplayKept);
+TListImpl(DxReplayRetired);
+TListImpl(DxReplayTiming);
+
+//What a kept translation holds (DxReplayKept, DxReplayRetired)
+
+static void DxReplayRetired_release(DxReplayRetired retired) {
+
+	if(retired.cmd)
+		retired.cmd->lpVtbl->Release(retired.cmd);
+
+	if(retired.allocator)
+		retired.allocator->lpVtbl->Release(retired.allocator);
+
+	if(retired.timestamps)
+		retired.timestamps->lpVtbl->Release(retired.timestamps);
+}
 
 Bool DxGraphicsDevice_createDescriptorHeapSingle(
 	DxGraphicsDevice *deviceExt,
@@ -738,8 +757,43 @@ void DX_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		if(deviceExt->pipelineLibrary)
 			deviceExt->pipelineLibrary->lpVtbl->Release(deviceExt->pipelineLibrary);
 
+		//The device is idle by now, so kept and retired translations alike can go, and the frames' extra command lists
+
+		for(U64 i = 0; i < deviceExt->replayKept.length; ++i) {
+
+			const DxReplayKept kept = deviceExt->replayKept.ptr[i];
+
+			DxReplayRetired_release((DxReplayRetired) {
+				.cmd = kept.cmd, .allocator = kept.allocator, .timestamps = kept.timestamps
+			});
+		}
+
+		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+
+			for(U64 j = 0; j < deviceExt->replayRetired[i].length; ++j)
+				DxReplayRetired_release(deviceExt->replayRetired[i].ptr[j]);
+
+			for(U64 j = 0; j < deviceExt->frameSegments[i].length; ++j)
+				if(deviceExt->frameSegments[i].ptr[j])
+					deviceExt->frameSegments[i].ptr[j]->lpVtbl->Release(deviceExt->frameSegments[i].ptr[j]);
+		}
+
 		deviceExt->device->lpVtbl->Release(deviceExt->device);
 	}
+
+	for(U64 i = 0; i < deviceExt->replayKept.length; ++i) {
+		ListDxReplayState_free(&deviceExt->replayKept.ptrNonConst[i].states, alloc);
+		ListU32_free(&deviceExt->replayKept.ptrNonConst[i].breadcrumbScopes, alloc);
+	}
+
+	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+		ListDxReplayRetired_free(&deviceExt->replayRetired[i], alloc);
+		ListDxCommandBuffer_free(&deviceExt->frameSegments[i], alloc);
+	}
+
+	ListDxReplayKept_free(&deviceExt->replayKept, alloc);
+	ListDxCommandBuffer_free(&deviceExt->submitLists, alloc);
+	ListDxReplayTiming_free(&deviceExt->replayTimings, alloc);
 
 	Buffer_free(&deviceExt->pipelineLibraryData, alloc);
 
@@ -1232,6 +1286,493 @@ clean:
 	return s_uccess;
 }
 
+//A reset or reopened command list holds no state, so everything bound is unknown: the next work op re-emits what it needs
+
+static void DxCommandBufferState_forgetBound(DxCommandBufferState *commandBuffer) {
+
+	commandBuffer->pipeline = NULL;
+	commandBuffer->boundScissor = (D3D12_RECT) { 0 };
+	commandBuffer->boundViewport = (D3D12_VIEWPORT) { 0 };
+	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
+	commandBuffer->boundPrimitiveTopology = U8_MAX;
+	commandBuffer->stencilRef = 0;
+	commandBuffer->blendConstants = F32x4_zero();
+
+	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
+	// lazy bind re-emits whatever was last bound (default or custom).
+
+	commandBuffer->defaultDescriptorsBound = false;
+	commandBuffer->lastBoundHeap = NULL;
+	commandBuffer->lastBoundTable[0] = commandBuffer->lastBoundTable[1] = NULL;
+	commandBuffer->lastRootSig[0] = commandBuffer->lastRootSig[1] = NULL;
+}
+
+//Replay (ECommandListFlags_Replayable), see DxReplayKept
+
+//Moves the kept translation to the retired list of its frame in flight, the only frame that ran it, which releases it once
+// that frame's fence came back
+
+static Bool DxGraphicsDevice_retireKept(DxGraphicsDevice *deviceExt, U64 i, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	DxReplayKept kept = deviceExt->replayKept.ptr[i];
+	ListDxReplayRetired *retired = &deviceExt->replayRetired[kept.fifId];
+
+	//Room first and the entry out of replayKept next, so the push can't fail and no list ever owns what the other does
+
+	gotoIfError3(clean, ListDxReplayRetired_reserve(retired, retired->length + 1, alloc, e_rr));
+	gotoIfError3(clean, ListDxReplayKept_erase(&deviceExt->replayKept, i, e_rr));
+
+	ListDxReplayState_free(&kept.states, alloc);
+	ListU32_free(&kept.breadcrumbScopes, alloc);
+
+	const DxReplayRetired entry = (DxReplayRetired) {
+		.cmd = kept.cmd, .allocator = kept.allocator, .timestamps = kept.timestamps
+	};
+
+	gotoIfError3(clean, ListDxReplayRetired_pushBack(retired, entry, alloc, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+//Puts each resource's trackers back to the state the translation found at its first use; takeExits takes the current
+// state as its exit first.
+
+static void DxReplayStates_restore(ListDxReplayState states, Bool takeExits) {
+
+	for (U64 i = 0; i < states.length; ++i) {
+
+		DxReplayState *state = &states.ptrNonConst[i];
+
+		if (state->isImage) {
+
+			if (takeExits) {
+				state->exitSync = state->image->lastSync;
+				state->exitAccess = state->image->lastAccess;
+				state->exitLayout = state->image->lastLayout;
+			}
+
+			state->image->lastSync = state->savedSync;
+			state->image->lastAccess = state->savedAccess;
+			state->image->lastLayout = state->savedLayout;
+			continue;
+		}
+
+		if (takeExits) {
+			state->exitSync = state->buffer->lastSync;
+			state->exitAccess = state->buffer->lastAccess;
+		}
+
+		state->buffer->lastSync = state->savedSync;
+		state->buffer->lastAccess = state->savedAccess;
+	}
+}
+
+Bool DxCommandBufferState_takeReplayEntry(
+	DxCommandBufferState *temp,
+	void *resource,
+	Bool isImage,
+	D3D12_BARRIER_SYNC sync,
+	D3D12_BARRIER_ACCESS access,
+	D3D12_BARRIER_LAYOUT layout,
+	const D3D12_BARRIER_SUBRESOURCE_RANGE *range,
+	Bool *taken,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	*taken = false;
+
+	for(U64 i = 0; i < temp->replayStates->length; ++i)
+		if(temp->replayStates->ptr[i].buffer == resource)        //Seen before: transitioned as usual
+			return s_uccess;
+
+	DxReplayState state = (DxReplayState) {
+		.entrySync = sync,
+		.entryAccess = access,
+		.entryLayout = layout,
+		.isImage = isImage
+	};
+
+	if (isImage) {
+		state.image = (DxUnifiedTexture*) resource;
+		state.savedSync = state.image->lastSync;
+		state.savedAccess = state.image->lastAccess;
+		state.savedLayout = state.image->lastLayout;
+		state.range = *range;
+	}
+
+	else {
+		state.buffer = (DxDeviceBuffer*) resource;
+		state.savedSync = state.buffer->lastSync;
+		state.savedAccess = state.buffer->lastAccess;
+	}
+
+	gotoIfError3(clean, ListDxReplayState_pushBack(temp->replayStates, state, alloc, e_rr));
+
+	//The translation goes on from the entry state, which the submit puts it in before it runs
+
+	if (isImage) {
+		state.image->lastSync = sync;
+		state.image->lastAccess = access;
+		state.image->lastLayout = layout;
+	}
+
+	else {
+		state.buffer->lastSync = sync;
+		state.buffer->lastAccess = access;
+	}
+
+	*taken = true;
+
+clean:
+	return s_uccess;
+}
+
+//Translates the recording into a new kept translation for this frame in flight and image key, as a direct command list
+// with an allocator of its own that starts from the entry states (DxCommandBufferState_takeReplayEntry). Nothing of it
+// runs here: every tracker gets its state back, and the submit moves them through entry and exit as at every replay.
+
+static Bool DxGraphicsDevice_translateKept(
+	GraphicsDeviceRef *deviceRef,
+	CommandList *commandList,
+	U64 imageKey,
+	U64 stamp,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
+	DxReplayKept kept = (DxReplayKept) {
+		.list = commandList,
+		.recordId = commandList->recordId,
+		.imageKey = imageKey,
+		.stamp = stamp,
+		.lastSubmitId = device->submitId,
+		.fifId = (U8) device->fifId,
+		.breadcrumbBase = (U32) device->breadcrumbScopes[device->fifId].length
+	};
+
+	//Its scopes claim the frame's breadcrumb slots from breadcrumbBase on, as a plain translation's do; those claims are
+	// what a replay claims again, and a failed translation takes them back
+
+	ListU32 *crumbs = &device->breadcrumbScopes[device->fifId];
+
+	//open: kept.cmd is recording, from its create to its Close; a failure closes it before the release
+	// (its allocator is never Reset, it goes with it)
+
+	Bool translating = false, installed = false, open = false;
+
+	gotoIfError3(clean, dxCheck(deviceExt->device->lpVtbl->CreateCommandAllocator(
+		deviceExt->device, D3D12_COMMAND_LIST_TYPE_DIRECT, &IID_ID3D12CommandAllocator, (void**) &kept.allocator
+	), e_rr));
+
+	gotoIfError3(clean, dxCheck(deviceExt->device->lpVtbl->CreateCommandList(
+		deviceExt->device,
+		0,
+		D3D12_COMMAND_LIST_TYPE_DIRECT,
+		kept.allocator,
+		NULL,
+		&IID_ID3D12GraphicsCommandList10,
+		(void**) &kept.cmd
+	), e_rr));
+
+	open = true;
+
+	//Query slots of its own for the list's timing points, numbered in the op order GraphicsDevice_buildTimings numbers
+	// the frame's in: its slot i is the frame's slot base + i, wherever the list lands in a frame.
+
+	if((device->info.capabilities.flags.features2 & EGraphicsFeatures2_Timestamps) && commandList->timingSlotCount) {
+
+		const D3D12_QUERY_HEAP_DESC heapDesc = (D3D12_QUERY_HEAP_DESC) {
+			.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP, .Count = commandList->timingSlotCount
+		};
+
+		gotoIfError3(clean, dxCheck(deviceExt->device->lpVtbl->CreateQueryHeap(
+			deviceExt->device, &heapDesc, &IID_ID3D12QueryHeap, (void**) &kept.timestamps
+		), e_rr));
+
+		kept.timestampCount = commandList->timingSlotCount;
+	}
+
+	DxCommandBufferState keptState = (DxCommandBufferState) {
+		.buffer = kept.cmd,
+		.replayStates = &kept.states,
+		.replayTimestamps = kept.timestamps,
+		.replayTimestampCount = kept.timestampCount,
+		.breadcrumbSlot = U32_MAX,
+		.boundPrimitiveTopology = U8_MAX
+	};
+
+	//Room for a slot per scope first (GraphicsDevice_replayKeeps checked they fit), so none of them goes without one
+
+	if(device->breadcrumbs)
+		gotoIfError3(clean, ListU32_reserve(crumbs, crumbs->length + commandList->activeScopes.list.length, alloc, e_rr));
+
+	translating = true;
+
+	const U8 *ptr = commandList->data.ptr;
+
+	for (U64 j = 0; j < commandList->commandOps.length; ++j) {
+		CommandOpInfo info = commandList->commandOps.ptr[j];
+		CommandList_processExt(commandList, deviceRef, info.op, ptr, &keptState);
+		ptr += info.opSize;
+	}
+
+	//A plain translation prints a failed step and skips it for this submit only; a kept one would skip it at every one
+
+	if(keptState.replayFailed)
+		retError(clean, Error_invalidState(
+			0, "DxGraphicsDevice_translateKept() a step of the recording failed (printed above), so it isn't kept"
+		));
+
+	if(crumbs->length > kept.breadcrumbBase)
+		gotoIfError3(clean, ListU32_createCopySubset(
+			*crumbs, kept.breadcrumbBase, crumbs->length - kept.breadcrumbBase, alloc, &kept.breadcrumbScopes, e_rr
+		));
+
+	gotoIfError3(clean, dxCheck(kept.cmd->lpVtbl->Close(kept.cmd), e_rr));
+	open = false;
+
+	DxReplayStates_restore(kept.states, true);
+	translating = false;
+
+	gotoIfError3(clean, ListDxReplayKept_pushBack(&deviceExt->replayKept, kept, alloc, e_rr));
+	installed = true;
+	++device->replayMisses;
+
+clean:
+
+	if(translating)
+		DxReplayStates_restore(kept.states, false);
+
+	if (!installed) {
+
+		if(open)
+			kept.cmd->lpVtbl->Close(kept.cmd);        //Best effort, a list that failed recording can't be used anyway
+
+		DxReplayRetired_release((DxReplayRetired) {
+			.cmd = kept.cmd, .allocator = kept.allocator, .timestamps = kept.timestamps
+		});
+
+		ListDxReplayState_free(&kept.states, alloc);
+		ListU32_free(&kept.breadcrumbScopes, alloc);
+
+		if(crumbs->length > kept.breadcrumbBase)        //Shrinking doesn't allocate
+			ListU32_resize(crumbs, kept.breadcrumbBase, alloc, NULL);
+	}
+
+	return s_uccess;
+}
+
+//Runs the kept translation of a Replayable recording (GraphicsDevice_replayKeeps) for this frame in flight, image key
+// and breadcrumb claim position, translating one first when there is none. The frame's current command list ends with
+// the transitions of the recording's resources to their entry states, the kept one follows it in the frame's
+// ExecuteCommandLists, and the frame goes on in the next command list on its allocator (frameSegments, segment counts
+// the ones this frame took), with nothing bound yet. state->recording follows the open list: NULL from the frame list's
+// Close until the next one opened.
+
+static Bool DxGraphicsDevice_replay(
+	GraphicsDeviceRef *deviceRef,
+	CommandList *commandList,
+	DxCommandAllocator *allocator,
+	DxCommandBufferState *state,
+	U32 *segment,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
+	const U64 imageKey = CommandList_replayImageKey(commandList);
+	const U64 stamp = CommandList_replayStamp(commandList);
+	const U32 timestampBase = deviceExt->timestampCursor;
+	ListU32 *crumbs = &device->breadcrumbScopes[device->fifId];
+
+	//A translation of an earlier recording of the list (or of a freed list at its address), or of an older stamp
+	// (a swapchain resized, a bound descriptor table written), never matches again
+
+	for(U64 i = deviceExt->replayKept.length; i > 0; --i) {
+
+		const DxReplayKept *kept = &deviceExt->replayKept.ptr[i - 1];
+
+		if(kept->list == commandList && (kept->recordId != commandList->recordId || kept->stamp != stamp))
+			gotoIfError3(clean, DxGraphicsDevice_retireKept(deviceExt, i - 1, alloc, e_rr));
+	}
+
+	//One per frame in flight, swapchain images and breadcrumb claim position (its slots are baked in; in a steady frame it
+	// is always the same); not one this submit runs already (the list twice in one submit)
+
+	U64 found = U64_MAX;
+
+	for(U64 i = 0; i < deviceExt->replayKept.length && found == U64_MAX; ++i) {
+
+		const DxReplayKept *kept = &deviceExt->replayKept.ptr[i];
+
+		if (
+			kept->list == commandList && kept->fifId == device->fifId && kept->imageKey == imageKey &&
+			kept->breadcrumbBase == crumbs->length && kept->lastSubmitId != device->submitId
+		)
+			found = i;
+	}
+
+	//A replay claims the slots its scopes were translated with, at the same position, so the frame's breadcrumbScopes name
+	// what the GPU writes there (a translation claims them as it goes)
+
+	if (found != U64_MAX) {
+
+		if(device->breadcrumbs)
+			gotoIfError3(clean, ListU32_pushAll(crumbs, deviceExt->replayKept.ptr[found].breadcrumbScopes, alloc, e_rr));
+
+		++device->replayHits;
+	}
+
+	else {
+		gotoIfError3(clean, DxGraphicsDevice_translateKept(deviceRef, commandList, imageKey, stamp, e_rr));
+		found = deviceExt->replayKept.length - 1;
+	}
+
+	DxReplayKept *kept = &deviceExt->replayKept.ptrNonConst[found];
+
+	//The transitions from the tracked states to the entry states: the same ones a fresh translation makes at each
+	// resource's first scope, moved in front of the scopes before it, which don't name it. Layouts and the barriers of
+	// a later command list in the same ExecuteCommandLists order it after the earlier ones, so nothing decays between.
+
+	//Room for one barrier per resource first, so no transition fails after an earlier one moved its tracker
+
+	gotoIfError3(clean, ListD3D12_TEXTURE_BARRIER_reserve(
+		&deviceExt->imageTransitions, deviceExt->imageTransitions.length + kept->states.length, alloc, e_rr
+	));
+
+	gotoIfError3(clean, ListD3D12_BUFFER_BARRIER_reserve(
+		&deviceExt->bufferTransitions, deviceExt->bufferTransitions.length + kept->states.length, alloc, e_rr
+	));
+
+	D3D12_BARRIER_GROUP dep[2] = {
+		(D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_TEXTURE },
+		(D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER }
+	};
+
+	for (U64 i = 0; i < kept->states.length; ++i) {
+
+		const DxReplayState *entry = &kept->states.ptr[i];
+
+		if(entry->isImage)
+			gotoIfError3(clean, DxUnifiedTexture_transition(
+				entry->image, entry->entrySync, entry->entryAccess, entry->entryLayout, &entry->range,
+				&deviceExt->imageTransitions, &dep[0], alloc, e_rr
+			));
+
+		else gotoIfError3(clean, DxDeviceBuffer_transition(
+			entry->buffer, entry->entrySync, entry->entryAccess, &deviceExt->bufferTransitions, &dep[1], alloc, e_rr
+		));
+	}
+
+	if(dep[0].NumBarriers || dep[1].NumBarriers)
+		state->buffer->lpVtbl->Barrier(
+			state->buffer,
+			(Bool) dep[0].NumBarriers + (Bool) dep[1].NumBarriers,
+			dep[0].NumBarriers ? &dep[0] : &dep[1]
+		);
+
+	ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+	ListD3D12_TEXTURE_BARRIER_clear(&deviceExt->imageTransitions, e_rr);
+
+	//What it takes is allocated first, so once the frame's command list closed nothing but the next list's Reset fails
+	// before the kept one and its exit states are in: the submit's command lists (these two and the frame's last one), its
+	// timing slots and a slot for the frame's next command list
+
+	gotoIfError3(clean, ListDxCommandBuffer_reserve(
+		&deviceExt->submitLists, deviceExt->submitLists.length + 3, alloc, e_rr
+	));
+
+	//Its timing points take the frame's slots GraphicsDevice_buildTimings gave the list; the end of the frame resolves
+	// them from its own heap
+
+	if(kept->timestamps && device->timingSlots[device->fifId]) {
+
+		const DxReplayTiming timing = (DxReplayTiming) {
+			.heap = kept->timestamps, .base = timestampBase, .count = kept->timestampCount
+		};
+
+		gotoIfError3(clean, ListDxReplayTiming_pushBack(&deviceExt->replayTimings, timing, alloc, e_rr));
+	}
+
+	deviceExt->timestampCursor = timestampBase + commandList->timingSlotCount;
+
+	ListDxCommandBuffer *segments = &deviceExt->frameSegments[device->fifId];
+
+	//The open list is the frame allocator's or the last segment, whose slot moves when segments grows
+
+	if (*segment == segments->length) {
+		gotoIfError3(clean, ListDxCommandBuffer_pushBack(segments, NULL, alloc, e_rr));
+		state->recording = *segment ? &segments->ptrNonConst[*segment - 1] : state->recording;
+	}
+
+	//The frame's command list ends here, and the kept one follows it
+
+	gotoIfError3(clean, dxCheck(state->buffer->lpVtbl->Close(state->buffer), e_rr));
+	state->recording = NULL;
+
+	gotoIfError3(clean, ListDxCommandBuffer_pushBack(&deviceExt->submitLists, state->buffer, alloc, e_rr));
+	gotoIfError3(clean, ListDxCommandBuffer_pushBack(&deviceExt->submitLists, kept->cmd, alloc, e_rr));
+
+	kept->lastSubmitId = device->submitId;
+
+	//It leaves every resource it transitions in the exit state
+
+	for (U64 i = 0; i < kept->states.length; ++i) {
+
+		const DxReplayState *exit = &kept->states.ptr[i];
+
+		if (exit->isImage) {
+			exit->image->lastSync = exit->exitSync;
+			exit->image->lastAccess = exit->exitAccess;
+			exit->image->lastLayout = exit->exitLayout;
+		}
+
+		else {
+			exit->buffer->lastSync = exit->exitSync;
+			exit->buffer->lastAccess = exit->exitAccess;
+		}
+	}
+
+	//The frame goes on in a command list on its own allocator, which records one list at a time; it is the open one once
+	// its Reset or create succeeded (a failed Reset leaves it closed, a failed create leaves no list)
+
+	DxCommandBuffer **next = &segments->ptrNonConst[*segment];
+	++*segment;
+
+	if(*next)
+		gotoIfError3(clean, dxCheck((*next)->lpVtbl->Reset(*next, allocator->pool, NULL), e_rr));
+
+	else gotoIfError3(clean, dxCheck(deviceExt->device->lpVtbl->CreateCommandList(
+		deviceExt->device,
+		0,
+		D3D12_COMMAND_LIST_TYPE_DIRECT,
+		allocator->pool,
+		NULL,
+		&IID_ID3D12GraphicsCommandList10,
+		(void**) next
+	), e_rr));
+
+	state->recording = next;
+	state->buffer = *next;
+	DxCommandBufferState_forgetBound(state);
+
+clean:
+	return s_uccess;
+}
+
 Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -1252,9 +1793,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	ListU16 temp16 = (ListU16) { 0 };
 
 	//Error path bookkeeping, declared before the first goto so clean always reads initialized values.
-	//recordingAllocator tracks which allocator owns a list that is mid recording, so a poisoned list can be dropped.
+	//state.recording is where the list that is open is kept (the frame allocator's, or one of frameSegments once a kept
+	// translation split the frame), so a failed submit can close and drop it.
 
-	DxCommandAllocator *recordingAllocator = NULL;
+	DxCommandBufferState state = (DxCommandBufferState) { .boundPrimitiveTopology = U8_MAX };
 	Bool signalled = false;
 
 	DxCommandQueue queue = deviceExt->queues[EDxCommandQueue_Graphics];
@@ -1264,6 +1806,17 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	//A removed device fails the wait rather than passing it.
 
 	gotoIfError3(clean, DxGraphicsDevice_waitFence(deviceRef, deviceExt->slotFenceValue[device->fifId], e_rr));
+
+	//Whatever this frame last ran is done now, so the kept translations retired from it can go
+
+	ListDxReplayRetired *retired = &deviceExt->replayRetired[device->fifId];
+
+	for(U64 i = 0; i < retired->length; ++i)
+		DxReplayRetired_release(retired->ptr[i]);
+
+	gotoIfError3(clean, ListDxReplayRetired_clear(retired, e_rr));
+	gotoIfError3(clean, ListDxCommandBuffer_clear(&deviceExt->submitLists, e_rr));
+	gotoIfError3(clean, ListDxReplayTiming_clear(&deviceExt->replayTimings, e_rr));
 
 	//Prepare per frame cbuffer
 
@@ -1354,6 +1907,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				(void**) &allocator->cmd
 			), e_rr));
 
+			state.recording = &allocator->cmd;        //A new list starts open
+
 			if(device->flags & EGraphicsDeviceFlags_IsDebug) {
 
 				gotoIfError3(clean, CharString_format(
@@ -1377,14 +1932,14 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		if(!isNew) {
 			gotoIfError3(clean, dxCheck(allocator->pool->lpVtbl->Reset(allocator->pool), e_rr));
 			gotoIfError3(clean, dxCheck(commandBuffer->lpVtbl->Reset(commandBuffer, allocator->pool, NULL), e_rr));
+			state.recording = &allocator->cmd;
 		}
 
-		recordingAllocator = allocator;
+		U32 segment = 0;
 
 		//Start copies
 
-		DxCommandBufferState state = (DxCommandBufferState) { .buffer = commandBuffer };
-		state.boundPrimitiveTopology = U8_MAX;
+		state.buffer = commandBuffer;
 
 		//The uploads handleNextFrame records get a breadcrumb of their own, as everything else outside a scope does
 
@@ -1529,6 +2084,12 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//Descriptors bind lazily at the first work op that needs them (bindful), so a purely bindful frame
 		// never pays for the default heap and root signature setup.
 
+		//Kept translations of recordings that weren't submitted for a while are retired; a freed list's never come back
+
+		for(U64 i = deviceExt->replayKept.length; i > 0; --i)
+			if(device->submitId - deviceExt->replayKept.ptr[i - 1].lastSubmitId > GRAPHICS_REPLAY_MAX_IDLE_SUBMITS)
+				gotoIfError3(clean, DxGraphicsDevice_retireKept(deviceExt, i - 1, alloc, e_rr));
+
 		//Record commands
 
 		for (U64 i = 0; i < (commandLists ? commandLists->length : 0); ++i) {
@@ -1536,6 +2097,17 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			state.scopeCounter = 0;
 			state.breadcrumbSlot = U32_MAX;
 			CommandList *commandList = CommandListRef_ptr(commandLists->ptr[i]);
+
+			//A Replayable recording runs its kept translation; one that can't be kept is translated as usual, with a
+			// performance warning naming why
+
+			if(GraphicsDevice_replayKeeps(device, commandList)) {
+
+				gotoIfError3(clean, DxGraphicsDevice_replay(deviceRef, commandList, allocator, &state, &segment, e_rr));
+
+				continue;
+			}
+
 			const U8 *ptr = commandList->data.ptr;
 
 			for (U64 j = 0; j < commandList->commandOps.length; ++j) {
@@ -1547,6 +2119,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//Readbacks are recorded after the frame's commands so they observe this frame's results
 
+		//The frame goes on in its last command list, which is the first one unless kept translations split the frame
+
+		commandBuffer = state.buffer;
+
 		const U32 readbacks = GraphicsDevice_claimBreadcrumb(device, GRAPHICS_BREADCRUMB_READBACKS);
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 1, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN);
 
@@ -1555,13 +2131,40 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 2, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT);
 
 		//Copy this frame's timestamps out of the query heap into its readback buffer; the CPU reads them a frame on.
+		//The slots of a kept translation the frame ran come from that translation's heap (replayTimings, in slot order),
+		// so the frame's own heap is only resolved in between: it never wrote those.
 
-		if(device->timingSlots[device->fifId])
-			commandBuffer->lpVtbl->ResolveQueryData(
-				commandBuffer, deviceExt->timestampHeap[device->fifId], D3D12_QUERY_TYPE_TIMESTAMP,
-				0, device->timingSlots[device->fifId],
-				DeviceBuffer_ext(DeviceBufferRef_ptr(deviceExt->timestampReadback[device->fifId]), Dx)->buffer, 0
-			);
+		if (device->timingSlots[device->fifId]) {
+
+			ID3D12Resource *readback =
+				DeviceBuffer_ext(DeviceBufferRef_ptr(deviceExt->timestampReadback[device->fifId]), Dx)->buffer;
+
+			const ListDxReplayTiming kept = deviceExt->replayTimings;
+			const U32 slots = device->timingSlots[device->fifId];
+
+			for (U64 k = 0, at = 0; k <= kept.length; ++k) {
+
+				const U32 end = k < kept.length ? kept.ptr[k].base : slots;
+
+				if(end > at)
+					commandBuffer->lpVtbl->ResolveQueryData(
+						commandBuffer, deviceExt->timestampHeap[device->fifId], D3D12_QUERY_TYPE_TIMESTAMP,
+						(U32) at, (U32) (end - at), readback, at * sizeof(U64)
+					);
+
+				if(k == kept.length || kept.ptr[k].base + kept.ptr[k].count > slots)        //Never, the slots count every list
+					continue;
+
+				const DxReplayTiming range = kept.ptr[k];
+
+				commandBuffer->lpVtbl->ResolveQueryData(
+					commandBuffer, range.heap, D3D12_QUERY_TYPE_TIMESTAMP,
+					0, range.count, readback, (U64) range.base * sizeof(U64)
+				);
+
+				at = range.base + range.count;
+			}
+		}
 
 		//Transition back swapchains to present
 
@@ -1610,7 +2213,14 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//End buffer
 
 		gotoIfError3(clean, dxCheck(commandBuffer->lpVtbl->Close(commandBuffer), e_rr));
-		recordingAllocator = NULL;
+		state.recording = NULL;
+
+		//A frame that kept translations split executes all its command lists in order
+
+		if(deviceExt->submitLists.length) {
+			gotoIfError3(clean, ListDxCommandBuffer_pushBack(&deviceExt->submitLists, commandBuffer, alloc, e_rr));
+			commandBuffer = NULL;
+		}
 	}
 
 	//Submit queue
@@ -1621,6 +2231,11 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	if(commandBuffer)
 		queue.queue->lpVtbl->ExecuteCommandLists(queue.queue, 1, (ID3D12CommandList**) &commandBuffer);
+
+	else if(deviceExt->submitLists.length)
+		queue.queue->lpVtbl->ExecuteCommandLists(
+			queue.queue, (U32) deviceExt->submitLists.length, (ID3D12CommandList**) deviceExt->submitLists.ptrNonConst
+		);
 
 	//Each swapchain remembers this submit, so a resize waits on the frame that used THAT swapchain instead of on
 	//everything submitted since. Stamped before the present, which can fail after the list already executed.
@@ -1670,11 +2285,12 @@ clean:
 
 	//A list that failed during recording or Close is in an error state that Reset can't recover, so keeping it
 	// would poison every later submit that cycles back to this allocator with closed command list errors.
+	//Every other list of the frame is closed already (frame lists before a kept translation, segments, flushed lists).
 
-	if(!s_uccess && recordingAllocator && recordingAllocator->cmd) {
-		recordingAllocator->cmd->lpVtbl->Close(recordingAllocator->cmd);        //Best effort, so the pool can Reset
-		recordingAllocator->cmd->lpVtbl->Release(recordingAllocator->cmd);
-		recordingAllocator->cmd = NULL;
+	if(!s_uccess && state.recording && *state.recording) {
+		(*state.recording)->lpVtbl->Close(*state.recording);        //Best effort, so the pool can Reset
+		(*state.recording)->lpVtbl->Release(*state.recording);
+		*state.recording = NULL;
 	}
 
 	//A failed frame still gives its slot a value, queued behind whatever it did execute, so the next submit at this
@@ -1717,10 +2333,21 @@ clean:
 
 Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *commandBuffer, Error *e_rr) {
 
+	Bool s_uccess = true;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+
+	//Uploads call this before the frame's first list; a BLAS update in a list can call it after a kept translation split the
+	// frame, and then the pending copies and builds stay in the frame's one submit.
+
+	if(deviceExt->submitLists.length)
+		return s_uccess;
+
 	//The Vulkan twin hints the same way; see EGraphicsDeviceMessage_SubmitFlushed
 
 	const U64 splits = GraphicsDevice_logThrottled(
-		GraphicsDeviceRef_ptr(deviceRef), EGraphicsDeviceMessage_SubmitFlushed, 1 * SECOND
+		device, EGraphicsDeviceMessage_SubmitFlushed, 1 * SECOND
 	);
 
 	if(splits)
@@ -1730,19 +2357,18 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 			"(%u since the last report)", (U32) splits
 		);
 
-	Bool s_uccess = true;
-
 	if(commandBuffer->inRender)
 		retError(clean, Error_invalidState(
 			0, "DxGraphicsDevice_flush() can't flush while in render, because it can't efficiently be split up"
 		));
 
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
-	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
+	//End current command list. Closed, it isn't the list a failed submit closes and drops (it may be in flight), until
+	// the Reset below opens it again
 
-	//End current command list
+	DxCommandBuffer **recording = commandBuffer->recording;
 
 	gotoIfError3(clean, dxCheck(commandBuffer->buffer->lpVtbl->Close(commandBuffer->buffer), e_rr));
+	commandBuffer->recording = NULL;
 
 	//Submit only the copy command list.
 	//Its fence value is not the slot's: the submit being split signals its own once it executes.
@@ -1764,22 +2390,8 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	);
 
 	gotoIfError3(clean, dxCheck(commandBuffer->buffer->lpVtbl->Reset(commandBuffer->buffer, allocator->pool, NULL), e_rr));
-
-	commandBuffer->pipeline = NULL;
-	commandBuffer->boundScissor = (D3D12_RECT) { 0 };
-	commandBuffer->boundViewport = (D3D12_VIEWPORT) { 0 };
-	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
-	commandBuffer->boundPrimitiveTopology = U8_MAX;
-	commandBuffer->stencilRef = 0;
-	commandBuffer->blendConstants = F32x4_zero();
-
-	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
-	// lazy bind re-emits whatever was last bound (default or custom).
-
-	commandBuffer->defaultDescriptorsBound = false;
-	commandBuffer->lastBoundHeap = NULL;
-	commandBuffer->lastBoundTable[0] = commandBuffer->lastBoundTable[1] = NULL;
-	commandBuffer->lastRootSig[0] = commandBuffer->lastRootSig[1] = NULL;
+	commandBuffer->recording = recording;
+	DxCommandBufferState_forgetBound(commandBuffer);
 
 clean:
 	return s_uccess;

@@ -58,7 +58,9 @@ namespace {
 
 	c::Bool makeEmptyList(c::Test *t, gfx::Device &dev, gfx::CommandList &emptyList) {
 		return
-			c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, emptyList, true, &t->err)) &&
+			c::Test_assert(t, "createList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, emptyList, c::ECommandListFlags_AllowResize, &t->err
+			)) &&
 			c::Test_assert(t, "beginList", emptyList.begin(true, &t->err)) &&
 			c::Test_assert(t, "endList", emptyList.end(&t->err));
 	}
@@ -204,7 +206,9 @@ extern "C" void Test_graphicsSubmitSwapchainOnly(oxc::c::Test *t, oxc::c::Graphi
 
 		CommandList commandList;
 
-		if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+		if(c::Test_assert(t, "createList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		))) {
 
 			const c::ImageRange all = {};
 

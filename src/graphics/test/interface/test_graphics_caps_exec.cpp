@@ -452,7 +452,9 @@ static void Test_buildCapabilityTlas(
 
 	if (
 		!(
-		Test_assert(t, "capAsList", dev.createCommandList(2 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "capAsList", dev.createCommandList(
+			2 * c::KIBI, 64, 16, buildList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "capAsBegin", buildList.begin(true, e_rr))
 	)) {
 		tlas.release();
@@ -598,7 +600,10 @@ static c::Bool Test_runCapabilityShader(
 
 	if (ok) {
 
-		ok &= Test_assert(t, "capList", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr));
+		ok &= Test_assert(t, "capList", dev.createCommandList(
+			2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		));
+
 		ok = ok && Test_assert(t, "capBegin", commandList.begin(true, e_rr));
 
 		//The dispatch has to sit in a scope that declares the write, or the backend has no barrier to insert
@@ -745,7 +750,9 @@ static void Test_capabilityRayTriPositionGuard(c::Test *t, gfx::Device &dev) {
 			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
 			"RTP guard output", 16, output, nullptr, e_rr
 		)) &&
-		Test_assert(t, "rtpGuardList", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		Test_assert(t, "rtpGuardList", dev.createCommandList(
+			2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "rtpGuardBegin", commandList.begin(true, e_rr))
 	))
 		return;
@@ -790,7 +797,9 @@ extern "C" void Test_graphicsCapabilityExecution(oxc::c::Test *t, oxc::c::Graphi
 
 	if (
 		!(
-		Test_assert(t, "createEmptyList", dev.createCommandList(2 * c::KIBI, 64, 16, emptyList, true, e_rr)) &&
+		Test_assert(t, "createEmptyList", dev.createCommandList(
+			2 * c::KIBI, 64, 16, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "endEmptyList", emptyList.end(e_rr))
 	))

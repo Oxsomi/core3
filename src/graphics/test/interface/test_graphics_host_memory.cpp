@@ -321,8 +321,12 @@ extern "C" void Test_graphicsHostMemory(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	gfx::CommandList commandList, emptyList;
 
 	if (
-		!c::Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) ||
-		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) ||
+		!c::Test_assert(t, "listCreate", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) ||
+		!c::Test_assert(t, "emptyListCreate", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) ||
 		!c::Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr)) ||
 		!c::Test_assert(t, "endEmpty", emptyList.end(e_rr))
 	)

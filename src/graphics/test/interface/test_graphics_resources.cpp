@@ -190,7 +190,9 @@ extern "C" void Test_graphicsResourceRegistry(oxc::c::Test *t, oxc::c::GraphicsD
 	)))
 		return;
 
-	if(!Test_assert(t, "breadcrumbList", dev.createCommandList(4 * c::KIBI, 16, 8, list, true, e_rr)))
+	if(!Test_assert(t, "breadcrumbList", dev.createCommandList(
+		4 * c::KIBI, 16, 8, list, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "breadcrumbBegin", list.begin(true, e_rr));

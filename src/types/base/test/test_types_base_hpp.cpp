@@ -39,6 +39,7 @@
 #include "types/base/lock.hpp"
 #include "types/base/thread.hpp"
 #include "types/base/bool_arg.hpp"
+#include "types/base/flag_enum.hpp"
 
 //BoolArg takes a bool and nothing else, so a misplaced pointer can't silently become a flag.
 //Checked here rather than at a call site because the point is that the bad call doesn't compile.
@@ -63,6 +64,30 @@ namespace {
 	static_assert(!std::is_constructible_v<BoolArg, EBoolArgTest>);
 
 	static_assert(BoolArg(true) && !BoolArg(false));
+
+	//OXC_FLAG_ENUM (types/base/flag_enum.hpp): each operator gives the enum back, so the result goes straight into a
+	// parameter of the enum's type; ~ keeps to the known bits, and the compound forms write the result back.
+
+	enum EFlagTest { EFlagTest_None = 0, EFlagTest_A = 1, EFlagTest_B = 2, EFlagTest_All = 3 };
+
+	OXC_FLAG_ENUM(EFlagTest, EFlagTest_All)
+
+	constexpr EFlagTest a = EFlagTest_A;
+	constexpr EFlagTest b = EFlagTest_B;
+
+	static_assert(std::is_same_v<decltype(a | b), EFlagTest>);
+	static_assert((a | b) == EFlagTest_All);
+	static_assert((EFlagTest_All & b) == b);
+	static_assert((EFlagTest_All ^ b) == a);
+	static_assert(~a == b && ~EFlagTest_All == EFlagTest_None);
+
+	static_assert([] {
+		EFlagTest f = EFlagTest_None;
+		f |= EFlagTest_All;
+		f &= ~b;
+		f ^= EFlagTest_All;
+		return f;
+	}() == b);
 }
 
 //Never invoked. See the file comment: this is a compile time check, not a test module.
