@@ -498,7 +498,7 @@ class oxc3(ConanFile):
 
 		self.cpp_info.libs += [
 			"OxC3_audio", "OxC3_formats_bmp", "OxC3_formats_oiBC", "OxC3_formats_hdr",
-			"OxC3_formats_obj", "OxC3_formats_ply", "OxC3_types_mesh"
+			"OxC3_formats_obj", "OxC3_formats_ply", "OxC3_formats_store", "OxC3_types_mesh"
 		]
 
 		# Headless: no graphics module on the web target (no WebGPU backend yet)
