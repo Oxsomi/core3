@@ -1,0 +1,74 @@
+name: Linux x64 Vulkan static (Radeon)
+
+# Only a push to main or a run started by hand. Both need write access to the repository, which is what keeps forks
+# and outside pull requests off the self-hosted machines these jobs run on.
+# Never add a trigger anyone else can cause (pull_request, pull_request_target, issue_comment, workflow_run).
+# Pull request coverage would first need a gate job on a GitHub hosted runner that passes only branches of this
+# repository by an allowed author.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+# Every job here can only read: a self-hosted machine holds the token for as long as the job runs.
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Builds each configuration once and runs the suites that need a GPU on real Radeon cards, with validation on.
+# The build runner has no GPU, so no card is held while anything compiles, and a card is only occupied while its
+# own suites run. A card lent elsewhere keeps its test job queued while the others carry on.
+
+jobs:
+
+  # The suites that need no device give the same result on every card, so they run once, here, and the GPU suites
+  # are handed off. Some of them could not run from a hand off anyway: the consumer suite compiles and the build
+  # options suite configures while they run, and the audio suites load OpenAL out of the Conan cache.
+
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      name: Linux x64 Vulkan static (Radeon), build
+      runner: '["self-hosted", "linux", "linux-build"]'
+      os: linux
+      self_hosted: true
+      # The image is ubuntu-latest's Ubuntu and gcc, and this builds what linux.yml builds with the same flags, so
+      # that job's cache already holds every package and dxc doesn't build from source here.
+      cache_runner: ubuntu-latest
+      build_flags: '-o cliGraphics=False'
+      ctest_flags: '-ctest_exclude_labels gpu'
+      graphics_validation: true
+      python_cmd: python3
+      # Per repository, since other repositories share the machine, and per run attempt, so a rerun neither reads
+      # nor overwrites what an earlier attempt wrote.
+      handoff: /ci/builds/${{ github.repository }}/${{ github.run_id }}-${{ github.run_attempt }}
+      hook_name: Linux-x64-gpu-build
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+
+  # OXC3_TEST_GPU makes a run that finds no RADV device fail instead of skipping: every RADV device name says RADV,
+  # and a card that went missing would otherwise leave the graphics suite skipped and the job green.
+
+  test:
+    needs: build
+    strategy:
+      # One card failing says nothing about the others.
+      fail-fast: false
+      matrix:
+        # Every card that has a test runner, by its runner label; the only list of them in this workflow.
+        gpu: [polaris, rdna1, rdna3, rdna4]
+    uses: ./.github/workflows/_handoff_test.yml
+    with:
+      name: Linux x64 Vulkan static (Radeon), ${{ matrix.gpu }}
+      runner: '["self-hosted", "linux", "${{ matrix.gpu }}"]'
+      handoff: ${{ needs.build.outputs.handoff }}
+      test_command: python3 build.py $HANDOFF_FLAGS -ctest_stage run -ctest_labels gpu -handoff "$HANDOFF_DIR"
+      test_env: |
+        OXC3_TEST_VALIDATION=1
+        OXC3_TEST_TRACE=1
+        OXC3_TEST_GPU=RADV
+      hook_name: Linux-x64-gpu-${{ matrix.gpu }}
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}

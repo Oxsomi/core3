@@ -139,6 +139,8 @@ The test framework every suite uses: modules, named asserts, a summary with coun
 as its own executable on desktop and inside the bundled test app on Android and the web.
 Every package carries the library, so a consumer writes its own suites against it through `oxc3_add_test`.
 A suite that cannot run on the machine returns `Test_skip`, which ctest reports as skipped rather than passed.
+A suite that needs a graphics device passes `GPU`, which labels it `gpu` in ctest, so a machine with a device can
+run just those (`ctest -L gpu`) and one without can leave them out (`ctest -LE gpu`).
 
 ## Nytodecimal
 

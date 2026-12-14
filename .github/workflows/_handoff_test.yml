@@ -1,0 +1,263 @@
+name: _handoff_test (reusable)
+
+# Runs suites from a build another job handed off (_build.yml's handoff input), on a runner that builds nothing.
+#
+# Made for a runner worth sparing: a self-hosted machine that owns one GPU, which other repositories' jobs share and
+# which can be lent elsewhere between jobs. So this holds it for the test run alone, and installs and downloads
+# nothing: what a suite needs comes from the checkout, the hand off or the runner's image.
+# Nothing in here knows a repository's suites or build script, so any repository can call it with its own.
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        type: string
+        required: true
+      # A runner name, or a JSON array of labels for a self-hosted machine picked by what it has.
+      runner:
+        type: string
+        required: true
+      # The folder the build handed off to, one subfolder per configuration (_build.yml's handoff output).
+      handoff:
+        type: string
+        required: true
+      # Run through bash from the root of the checkout, once per configuration.
+      # HANDOFF_DIR names that configuration's folder, and HANDOFF_FLAGS holds the build flags its manifest records,
+      # so the command can run that configuration's suites from it.
+      test_command:
+        type: string
+        required: true
+      # NAME=value lines for the environment of every run, such as switches the suites read.
+      test_env:
+        type: string
+        required: false
+        default: ''
+      # Reads the manifests, and comes from the runner's image like everything else.
+      python_cmd:
+        type: string
+        required: false
+        default: python3
+      hook_name:
+        type: string
+        required: true
+    secrets:
+      WEBHOOK_URL:
+        required: true
+
+jobs:
+  test:
+    name: ${{ inputs.name }}
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+
+    # The limit _build.yml gives a whole build and test job, which a run of the suites alone stays well inside.
+    # Time spent waiting for the runner, such as while its card is lent out, doesn't count against it.
+    timeout-minutes: 90
+
+    # Per caller and hook name, as in _build.yml: a superseded push cancels its own jobs and nobody else's.
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # Blank lines go, such as the one a YAML block leaves at its end.
+      - name: Set the suites' environment
+        if: inputs.test_env != ''
+        shell: bash
+        env:
+          TEST_ENV: ${{ inputs.test_env }}
+        run: printf '%s\n' "$TEST_ENV" | sed '/^[[:space:]]*$/d' >> "$GITHUB_ENV"
+
+      # Every configuration runs whatever happened to the ones before it, and the step fails at the end if any of
+      # them did, so one red configuration never hides another.
+      # Each gets a group of its own in the log, and a row in the job summary.
+      - name: Run the suites of each configuration
+        shell: bash
+        env:
+          HANDOFF_ROOT: ${{ inputs.handoff }}
+          TEST_COMMAND: ${{ inputs.test_command }}
+          PYTHON_CMD: ${{ inputs.python_cmd }}
+        run: |
+          set +e
+          shopt -s nullglob
+
+          configurations=( "$HANDOFF_ROOT"/*/ )
+
+          if [ ${#configurations[@]} -eq 0 ]; then
+            echo "::error title=No hand off::Nothing was handed off under $HANDOFF_ROOT"
+            exit 1
+          fi
+
+          {
+            echo "| Configuration | Result | ctest |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=""
+
+          for dir in "${configurations[@]}"; do
+
+            dir="${dir%/}"
+            name="$(basename "$dir")"
+            log="$RUNNER_TEMP/$name.log"
+
+            # Two configurations can share a tree (Release and its SIMD fallback do), so each starts from the
+            # checkout alone rather than from what the one before it unpacked and wrote.
+            git clean -ffdxq
+
+            # A manifest that can't be read leaves the flags empty, and the command then fails on a hand off it can't match.
+            flags="$("$PYTHON_CMD" -c 'import json, sys; print(json.load(open(sys.argv[1]))["flags"])' "$dir/handoff.json")"
+
+            echo "::group::$name"
+            HANDOFF_DIR="$dir" HANDOFF_FLAGS="$flags" bash -c "$TEST_COMMAND" 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            echo "::endgroup::"
+
+            # ctest's closing line, such as "100% tests passed, 0 tests failed out of 1".
+            counts="$(grep -E 'tests passed, [0-9]+ tests failed out of [0-9]+' "$log" | tail -n 1)"
+
+            if [ "$status" -eq 0 ]; then
+              echo "| $name | passed | $counts |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            failed="$failed $name"
+            echo "::error title=$name failed::exit $status${counts:+, $counts}"
+            echo "| $name | **failed** (exit $status) | $counts |" >> "$GITHUB_STEP_SUMMARY"
+
+            # Every test ctest recorded as failed reruns once under gdb, as _build.yml's backtrace step does,
+            # because the engine's own signal handler can't name a frame inside a driver.
+            # It happens here rather than after the loop, since the next configuration's clean takes this tree away.
+            if ! command -v gdb >/dev/null; then
+              echo "No gdb in this runner's image, so no backtraces for $name"
+              continue
+            fi
+
+            find . -name LastTestsFailed.log -print0 | while IFS= read -r -d '' failedLog; do
+              cut -d: -f2 "$failedLog" | while read -r test; do
+                exe="$(find . -type f -name "$test" -perm -u+x 2>/dev/null | head -n 1)"
+                [ -n "$exe" ] || continue
+                echo "::group::gdb backtrace: $name: $test"
+                (cd "$(dirname "$exe")" && timeout 1800 gdb -batch -ex run -ex "thread apply all bt 30" --args "./$test")
+                echo "::endgroup::"
+              done
+            done
+
+          done
+
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi
+
+  # The runner above may reach nothing but GitHub, so the notification goes out from one of GitHub's own instead,
+  # once the test job is done, and the test job itself never references the webhook.
+  # The step is _build.yml's, kept identical so a card reports like every other job: a step can't be shared between
+  # two reusable workflows, and a script in the repository would leave out a caller from another one.
+  # The status is the test job's rather than this one's.
+
+  notify:
+    needs: test
+    if: always() && needs.test.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Webhook Notification
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_STATUS: ${{ needs.test.result }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          HOOK_OS_NAME: ${{ inputs.hook_name }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          # Everything below is there to say WHICH build the status belongs to.
+          # Around 25 notifications land per push, and pushes often follow each other closely, so a status on
+          # its own doesn't identify what it was the status of.
+          # These are passed as env rather than interpolated into the script, since a ${{ }} inside run: is
+          # substituted as source text and anything quote-like in it would rewrite the script.
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          # Only push events carry a head_commit, so this is empty for a dispatched nightly and the subject is
+          # then simply left out.
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          ACTOR: ${{ github.actor }}
+          REPO_NAME: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          API_URL: ${{ github.api_url }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Post directly to the Discord webhook
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "WEBHOOK_URL not set; skipping Discord notification"
+            exit 0
+          fi
+
+          # A commit subject is arbitrary text and routinely holds quotes and backslashes, either of which
+          # would close the JSON string early and make Discord reject the payload as malformed.
+          # The backslash has to be escaped before the quote, or this would re-escape what it just added.
+          # Control characters cannot appear raw inside a JSON string at all, so they are dropped.
+          jsonEscape() {
+            printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '[:cntrl:]'
+          }
+
+          # Kept in a variable because a bare backtick would open a command substitution inside the
+          # double quoted strings below.
+          BT='`'
+
+          COLOR=$([ "$JOB_STATUS" = "success" ] && echo 3066993 || echo 15158332)
+          RUN_URL="$SERVER_URL/$REPO_NAME/actions/runs/$RUN_ID"
+          SHORT_SHA=$(printf '%s' "$COMMIT_SHA" | cut -c1-8)
+
+          # First line only and clipped: an embed field value caps out at 1024 characters and the commit
+          # bodies in this repo run well past that.
+          SUBJECT=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-140)
+
+          FIELDS="{\"name\":\"Commit\",\"value\":\"[${BT}${SHORT_SHA}${BT}]($SERVER_URL/$REPO_NAME/commit/$COMMIT_SHA)"
+
+          if [ -n "$SUBJECT" ]; then
+            FIELDS="$FIELDS $(jsonEscape "$SUBJECT")"
+          fi
+
+          FIELDS="$FIELDS\"}"
+          FIELDS="$FIELDS,{\"name\":\"Branch\",\"value\":\"${BT}$(jsonEscape "$REF_NAME")${BT}\",\"inline\":true}"
+          FIELDS="$FIELDS,{\"name\":\"Trigger\",\"value\":\"$(jsonEscape "$EVENT_NAME") by $(jsonEscape "$ACTOR")\",\"inline\":true}"
+
+          # No workflow here is pull_request triggered, so a PR number can only come from asking which pull
+          # requests contain this commit.
+          # Only the number is read, and with grep rather than jq. jq is on every runner image the matrix
+          # currently uses, so this is not about availability: a PR number is plain digits, which grep matches
+          # exactly, and that keeps the step free of a JSON parser it would otherwise only need for this.
+          # The PR title is deliberately left out for the same reason. Rendering it means un-escaping it back
+          # out of the JSON, which does need a real parser, and the linked number already says which PR it is.
+          # Best effort throughout: no token, no network or no matching PR each just leave the field off.
+          if [ -n "$GH_TOKEN" ]; then
+
+            PR_JSON=$(curl -fsS --max-time 10 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$API_URL/repos/$REPO_NAME/commits/$COMMIT_SHA/pulls" 2>/dev/null || true)
+
+            # The first "number" in the response is the pull request's own. A milestone carries one too, but
+            # it sits far later in the object, so first match wins is right rather than merely convenient.
+            PR_NUM=$(printf '%s' "$PR_JSON" \
+              | grep -o '"number"[[:space:]]*:[[:space:]]*[0-9]\+' \
+              | head -n 1 \
+              | grep -o '[0-9]\+$' || true)
+
+            if [ -n "$PR_NUM" ]; then
+              FIELDS="$FIELDS,{\"name\":\"Pull request\",\"value\":\"[#$PR_NUM]($SERVER_URL/$REPO_NAME/pull/$PR_NUM)\",\"inline\":true}"
+            fi
+          fi
+
+          # The title carries the run link, since an embed title only becomes clickable through its url and
+          # markdown does not render there.
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -H "Content-Type: application/json" \
+            -d "{\"embeds\":[{\"title\":\"$(jsonEscape "$WORKFLOW_NAME") ($(jsonEscape "$HOOK_OS_NAME"))\",\"url\":\"$RUN_URL\",\"description\":\"Status: ${JOB_STATUS}\",\"color\":${COLOR},\"fields\":[${FIELDS}],\"footer\":{\"text\":\"Run #${RUN_NUMBER} - attempt ${RUN_ATTEMPT}\"}}]}" \
+            "$WEBHOOK_URL"

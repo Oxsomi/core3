@@ -109,9 +109,41 @@ on:
         type: boolean
         required: false
         default: false
+      # A self-hosted runner, whose image already carries what the Linux install steps below add and which runs jobs
+      # without sudo, so those steps are skipped.
+      # It never saves the Conan cache either: only GitHub's own runners write it, so a self-hosted machine can never
+      # put anything into what the hosted jobs restore.
+      self_hosted:
+        type: boolean
+        required: false
+        default: false
+      # The runner whose Conan cache to restore when it isn't this job's own, for a self-hosted image that matches a
+      # hosted one (same OS, same compiler), so dxc comes out of that cache instead of being built from source.
+      cache_runner:
+        type: string
+        required: false
+        default: ''
+      # A folder each host configuration hands its built tree off to, as a subfolder named after the configuration,
+      # for jobs on other machines to run suites from without building (see _handoff_test.yml).
+      handoff:
+        type: string
+        required: false
+        default: ''
+      # build.py flags for the ctest pass of each host configuration, such as a label filter that leaves the suites
+      # a hand off carries elsewhere to the jobs that run them there.
+      ctest_flags:
+        type: string
+        required: false
+        default: ''
     secrets:
       WEBHOOK_URL:
         required: true
+    outputs:
+      # The folder this run's build handed off to, for the jobs that test from it.
+      # They take it from here rather than spelling it out again, because a rerun of only those jobs carries a
+      # newer run attempt while the build it tests is still the one this output came from.
+      handoff:
+        value: ${{ jobs.build.outputs.handoff }}
 
 # `inputs.os` selects what is built (android vs. a host build), `runner.os` selects the host toolchain to install.
 # They're independent, because android is cross compiled from all three hosts.
@@ -120,8 +152,14 @@ on:
 jobs:
   build:
     name: ${{ inputs.name }}
-    runs-on: ${{ inputs.runner }}
+
+    # A runner name, or a JSON array of labels for a self-hosted machine picked by what it has.
+
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
     container: ${{ inputs.container }}
+
+    outputs:
+      handoff: ${{ inputs.handoff }}
 
     # A hung job held its runner (one of the few macOS slots) for GitHub's 6 hour default. A cold run takes 25-35
     # minutes before its three build and test passes, so the limit stays well above that; android also boots an emulator.
@@ -129,11 +167,12 @@ jobs:
 
     # github.workflow resolves to the caller's name inside a reusable workflow, which the webhook step at the
     # bottom already relies on, so this one block gives each of the 30 configurations its own group.
+    # hook_name is in it too, for a caller with more than one job in it; each has a hook name of its own.
     # Without it a superseded push leaves 30 jobs running to completion, each writing a cache entry, which is
     # a large part of why the caches evict each other.
 
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
       cancel-in-progress: true
 
     # Only meaningful for a job that built with -asan/-ubsan, harmless (empty) everywhere else.
@@ -212,7 +251,7 @@ jobs:
       # command with exit 100 even though every index we need refreshed fine. One retry for real hiccups,
       # then the installs below are the actual gate and fail loudly if a package can't be resolved.
       - name: Install Conan (Linux)
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: |
           sudo apt-get update -y || (sleep 10 && sudo apt-get update -y) || true
           sudo apt-get install -y python3-pip
@@ -227,13 +266,13 @@ jobs:
       # wayland-protocols supplies the protocol xml that packages/xdg_shell and packages/xdg_decoration used to
       # download from freedesktop, which now answers CI with an Anubis challenge instead of the file.
       - name: Install Wayland deps
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: sudo apt-get install --no-install-recommends libwayland-dev libxkbcommon-dev wayland-protocols
 
       # The decimal comma tests (string, JSON, OBJ, PLY and HDR writers) need a locale whose decimal point isn't
       # '.', and the hosted image only generates C and en_US. Without one they run in the C locale and say so.
       - name: Generate a decimal comma locale
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: |
           sudo apt-get install --no-install-recommends -y locales
           sudo locale-gen de_DE.UTF-8
@@ -371,8 +410,11 @@ jobs:
       # Restore here, save after the prune step below: actions/cache saves only when the job succeeds, so a job that
       # fails every run (a toolchain break, a deterministic test failure) never saved and rebuilt from cold each time.
       # A cancelled run (a superseded push) does not save: its store may be half filled.
+      # cache_runner stands in for the runner in both keys, so a self-hosted job restores the hosted cache it names.
+      # A runner given as a list of labels needs one: a cache key can't hold the commas in it.
       - name: Restore Conan packages
         id: conan-cache
+        if: inputs.cache_runner != '' || !startsWith(inputs.runner, '[')
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2/p
@@ -381,8 +423,8 @@ jobs:
           # 16 groups (~11 GB) on edits that cannot alter a single dependency package id.
           # The profiles are in because they pin compiler versions: bumping one changes every package id, which
           # would otherwise hit an unchanged key, find nothing useful, rebuild, and never save.
-          key: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
-          restore-keys: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-
+          key: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
+          restore-keys: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-
 
       # emsdk pinned rather than 'latest': docs/bug_wasm64_o3_constfold.md records an LLVM wasm64 -O3
       # miscompile against a specific emsdk, and the workaround is validated per version, so a silent
@@ -625,17 +667,21 @@ jobs:
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD
       # fallback build below (which reuses the same output directory) cannot overwrite what gets uploaded.
 
+      # With handoff set, each configuration hands its tree off as soon as it is built, under the name its step gives
+      # it, and its own ctest pass runs afterwards. The SIMD fallback rebuilds into the tree Release just used, so
+      # Release's hand off can't wait until every configuration is built.
+
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
+        run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/debug"', inputs.handoff) || '' }}
 
       - name: Build Release
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
+        run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
 
       - name: Build Release (SIMD fallback)
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }}
+        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release-simd-fallback"', inputs.handoff) || '' }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
       # A segfault only reaches the log through the engine's own signal handler, which can't symbolize a frame
@@ -643,13 +689,14 @@ jobs:
       # On failure, every test ctest recorded as failed is rerun once under gdb, which names the frames in the
       # driver's own libraries as well. Diagnostic only: it runs after the job has already failed, from the
       # binary's own directory so it finds its packages, and it never changes the job's result.
+      # A gdb that is already there is used as is, which is the only way on a runner without sudo.
 
       - name: Backtrace failed tests (Linux)
         if: failure() && runner.os == 'Linux' && inputs.os != 'android' && inputs.os != 'web'
         continue-on-error: true
         shell: bash
         run: |
-          sudo apt-get install -y gdb >/dev/null || exit 0
+          command -v gdb >/dev/null || sudo apt-get install -y gdb >/dev/null || exit 0
           for failed in $(find build -name LastTestsFailed.log 2>/dev/null); do
             cut -d: -f2 "$failed" | while read -r test; do
               exe=$(find build -type f -name "$test" -perm -u+x 2>/dev/null | head -1)
@@ -714,8 +761,9 @@ jobs:
       # Saved from main only and restored everywhere: every branch saving its own copy of the same key filled the
       # repository's 10 GB cache with duplicates and evicted main's entries, so branches then started cold.
       # A branch whose dependencies differ from main's rebuilds them until main has them.
+      # Never from a self-hosted runner, see the self_hosted input.
       - name: Save Conan packages
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.conan-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.conan-cache.outputs.cache-hit != 'true' && !inputs.self_hosted }}
         uses: actions/cache/save@v4
         with:
           path: ~/.conan2/p
