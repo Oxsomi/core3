@@ -137,16 +137,23 @@ jobs:
       cancel-in-progress: true
 
     # Only meaningful for a job that built with -asan/-ubsan, harmless (empty) everywhere else.
-    # LeakSanitizer is off on purpose: the suites already assert their own allocation counts return to zero
-    # (the "NoLeaks" checks), while lavapipe, DXC and the ICD loader leak by design at exit and would paint
-    # every run red. abort_on_error/halt_on_error are what make a finding fail the step instead of scrolling by.
+    #
+    # Leak detection runs on the Linux legs only: they are the ones measured, and cmake/lsan_suppressions.txt
+    # covers what leaks there that isn't ours. macOS and Windows stay off, never measured, where the suites'
+    # own allocation counts (the "NoLeaks" checks) are what guard our allocator.
+    #
     # detect_odr_violation=0: OxC3 deliberately links its core static libs into both the executable and a
     # shared module (the shader compiler .so/.dylib, dynamic graphics), so a file-scope global like
     # SHA256_STATE exists once per module. Those copies are identical, but ASan's ODR checker sees two
     # registrations of the same symbol and aborts; the "violation" is an artifact of that linking, not a bug.
 
     env:
-      ASAN_OPTIONS: ${{ inputs.sanitizers && 'detect_leaks=0:abort_on_error=1:detect_odr_violation=0' || '' }}
+      ASAN_OPTIONS: ${{ inputs.sanitizers && format('detect_leaks={0}:abort_on_error=1:detect_odr_violation=0', inputs.os == 'linux' && '1' || '0') || '' }}
+
+      # The suppressions build.py gives the tools a build runs, for what this job runs outside the test harness.
+
+      LSAN_OPTIONS: ${{ inputs.sanitizers && inputs.os == 'linux' && format('suppressions={0}/cmake/lsan_suppressions.txt', github.workspace) || '' }}
+
       UBSAN_OPTIONS: ${{ inputs.sanitizers && 'print_stacktrace=1:halt_on_error=1' || '' }}
 
       # Spelled to a literal either way: an empty value is a switch nobody set, and the suite reads it as off.
