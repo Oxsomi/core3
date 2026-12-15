@@ -22,6 +22,7 @@
 //CharString_findAll and CharString_findAllString: hit positions, search windows, case folding and the error paths.
 
 #include "types/container/string.hpp"
+#include "types/container/list.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -31,6 +32,9 @@ namespace oxc { namespace c {
 	#include "types/container/list_basic_types.h"
 }}
 
+OXC_BIND_LIST(ListU64)
+
+using namespace oxc;
 using namespace oxc::c;
 
 #define KELVIN "\xE2\x84\xAA"
@@ -102,10 +106,13 @@ static Bool Test_findAllPositionsEq(const ListU64 *l, const U64 *expected, U64 l
 
 static void Test_findAllRow(Test *t, const FindAllCase *row) {
 
-	const CharString s = CharString_createRefCStrConst(row->str);
-	const CharString other = row->other ? CharString_createRefCStrConst(row->other) : CharString_createNull();
-	ListU64 finds = {};
-	const CharStringFind find = { .s = &s, .alloc = t->alloc, .off = row->off, .len = row->len, .result = &finds };
+	const CharString s = StringView(row->str).handle();
+	const CharString other = row->other ? StringView(row->other).handle() : CharString{};
+	List<ListU64> finds(*t->alloc);
+
+	const CharStringFind find = {
+		.s = &s, .alloc = t->alloc, .off = row->off, .len = row->len, .result = &finds.handle()
+	};
 
 	Bool found = false;
 
@@ -114,8 +121,7 @@ static void Test_findAllRow(Test *t, const FindAllCase *row) {
 
 	else found = row->fnStr(&find, &other, row->stringCase, &t->err);
 
-	Test_assert(t, row->name, found && Test_findAllPositionsEq(&finds, row->expected, row->expectedLength));
-	ListU64_free(&finds, t->alloc);
+	Test_assert(t, row->name, found && Test_findAllPositionsEq(&finds.handle(), row->expected, row->expectedLength));
 }
 
 static void Test_findAllPositions(Test *t) {
@@ -128,44 +134,35 @@ static void Test_findAllPositions(Test *t) {
 }
 
 static void Test_findAllWrappers(Test *t) {
+
 	Test_setModule(t, "CharString findAll wrappers");
 
-	const CharString s = CharString_createRefCStrConst("aKbk");
-	const CharString hello = CharString_createRefCStrConst("Hello hello");
-	const CharString needle = CharString_createRefCStrConst("hello");
-	ListU64 finds = {};
-	CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds };
+	struct FindWrapper {
+		const C8 *label;
+		decltype(&CharString_findAllSensitive) byChar;
+		decltype(&CharString_findAllStringSensitive) byString;
+		U64 expected[2];
+		U64 count;
+	};
 
-	Bool ok = CharString_findAllSensitive(&find, 'k', &t->err);
-	Test_assert(t, "wrapper findAllSensitive", ok && finds.length == 1 && finds.ptr[0] == 3);
-	ListU64_free(&finds, t->alloc);
+	const FindWrapper rows[] = {
+		{ "findAllSensitive", CharString_findAllSensitive, nullptr, { 3 }, 1 },
+		{ "findAllInsensitiveAscii", CharString_findAllInsensitiveAscii, nullptr, { 1, 3 }, 2 },
+		{ "findAllStringSensitive", nullptr, CharString_findAllStringSensitive, { 6 }, 1 },
+		{ "findAllStringInsensitive", nullptr, CharString_findAllStringInsensitive, { 0, 6 }, 2 },
+		{ "findAllStringInsensitiveAscii", nullptr, CharString_findAllStringInsensitiveAscii, { 0, 6 }, 2 }
+	};
 
-	ok = CharString_findAllInsensitiveAscii(&find, 'k', &t->err);
-	Test_assert(t, "wrapper findAllInsensitiveAscii",
-		ok && finds.length == 2 && finds.ptr[0] == 1 && finds.ptr[1] == 3
-	);
+	for(const auto &row : rows) {
 
-	ListU64_free(&finds, t->alloc);
+		const StringView s(row.byChar ? "aKbk" : "Hello hello"), needle("hello");
+		List<ListU64> results(*t->alloc);
+		const CharStringFind find = { .s = &s.handle(), .alloc = t->alloc, .result = &results.handle() };
 
-	find.s = &hello;
+		const Bool ok = row.byChar ? row.byChar(&find, 'k', &t->err) : row.byString(&find, &needle.handle(), &t->err);
 
-	ok = CharString_findAllStringSensitive(&find, &needle, &t->err);
-	Test_assert(t, "wrapper findAllStringSensitive", ok && finds.length == 1 && finds.ptr[0] == 6);
-	ListU64_free(&finds, t->alloc);
-
-	ok = CharString_findAllStringInsensitive(&find, &needle, &t->err);
-	Test_assert(t, "wrapper findAllStringInsensitive",
-		ok && finds.length == 2 && finds.ptr[0] == 0 && finds.ptr[1] == 6
-	);
-
-	ListU64_free(&finds, t->alloc);
-
-	ok = CharString_findAllStringInsensitiveAscii(&find, &needle, &t->err);
-	Test_assert(t, "wrapper findAllStringInsensitiveAscii",
-		ok && finds.length == 2 && finds.ptr[0] == 0 && finds.ptr[1] == 6
-	);
-
-	ListU64_free(&finds, t->alloc);
+		Test_assert(t, row.label, ok && Test_findAllPositionsEq(&results.handle(), row.expected, row.count));
+	}
 }
 
 typedef Bool (*Test_findAllErrFn)(const CharStringFind *, C8, const CharString *, Error *);
@@ -182,13 +179,13 @@ static void Test_findAllErrorsCommon(Test *t, const C8 *module, Test_findAllErrF
 
 	Test_setModule(t, module);
 
-	const CharString s = CharString_createRefCStrConst("Hello World Hello");
-	const CharString empty = CharString_createRefCStrConst("");
-	const CharString needle = CharString_createRefCStrConst("Hello");
-	ListU64 finds = {};
+	const CharString s = StringView("Hello World Hello").handle();
+	const CharString empty = StringView("").handle();
+	const CharString needle = StringView("Hello").handle();
+	List<ListU64> finds(*t->alloc);
 	Error error = Error_none();
 	Bool ok = false;
-	const CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds };
+	const CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds.handle() };
 
 	ok = run(NULL, 'l', &empty, &error);
 	Test_assertRefused(t, "null find", ok, error, EGenericError_NullPointer, 0, 0);
@@ -199,19 +196,21 @@ static void Test_findAllErrorsCommon(Test *t, const C8 *module, Test_findAllErrF
 	ok = run(&noResult, 'l', &empty, &error);
 	Test_assertRefused(t, "null result", ok, error, EGenericError_NullPointer, 0, 0);
 
-	Test_assert(t, "busy result setup", ListU64_pushBack(&finds, 7, t->alloc, &t->err));
+	if(!Test_assert(t, "busy result setup", finds.pushBack(7, &t->err)))
+		return;
+
 	error = Error_none();
 	ok = run(&find, 'l', &empty, &error);
 	Test_assertRefused(t, "busy result", ok, error, EGenericError_InvalidParameter, 6, 0);
-	Test_assert(t, "busy result untouched", finds.length == 1 && finds.ptr[0] == 7);
-	ListU64_free(&finds, t->alloc);
+	Test_assert(t, "busy result untouched", finds.size() == 1 && finds[0] == 7);
+	finds = List<ListU64>(*t->alloc);
 
-	const CharStringFind pastEnd = { .s = &s, .alloc = t->alloc, .off = 18, .len = 0, .result = &finds };
+	const CharStringFind pastEnd = { .s = &s, .alloc = t->alloc, .off = 18, .len = 0, .result = &finds.handle() };
 	error = Error_none();
 	ok = run(&pastEnd, 'l', &needle, &error);
 	Test_assertRefused(t, "off past end", ok, error, EGenericError_InvalidParameter, 4, 0);
 
-	const CharStringFind lenOneTooMany = { .s = &s, .alloc = t->alloc, .off = 2, .len = 16, .result = &finds };
+	const CharStringFind lenOneTooMany = { .s = &s, .alloc = t->alloc, .off = 2, .len = 16, .result = &finds.handle() };
 	error = Error_none();
 	ok = run(&lenOneTooMany, 'l', &needle, &error);
 	Test_assertRefused(t, "len limit plus one", ok, error, EGenericError_InvalidParameter, 4, 0);
@@ -225,10 +224,10 @@ static void Test_findAllStringErrors(Test *t) {
 
 	Test_findAllErrorsCommon(t, "CharString findAllString errors", Test_findAllErrString);
 
-	const CharString s = CharString_createRefCStrConst("Hello World Hello");
-	const CharString empty = CharString_createRefCStrConst("");
-	ListU64 finds = {};
-	const CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds };
+	const CharString s = StringView("Hello World Hello").handle();
+	const CharString empty = StringView("").handle();
+	List<ListU64> finds(*t->alloc);
+	const CharStringFind find = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = &finds.handle() };
 	Error error = Error_none();
 	Bool ok = false;
 
@@ -243,41 +242,41 @@ static void Test_findAllFailures(Test *t) {
 
 	Test_setModule(t, "CharString findAll allocation failure");
 
-	const CharString s = CharString_createRefCStrConst("Hello World Hello");
-	const CharString other = CharString_createRefCStrConst("Hello");
-	const CharString many = CharString_createRefCStrConst("llllllllllllllllllllllllllllllllllllllll");
-	const CharString pairs = CharString_createRefCStrConst(
+	const CharString s = StringView("Hello World Hello").handle();
+	const CharString other = StringView("Hello").handle();
+	const CharString many = StringView("llllllllllllllllllllllllllllllllllllllll").handle();
+	const CharString pairs = StringView(
 		"abababababababababababababababababababababababababababababababababababababababab"
-	);
+	).handle();
 
-	const CharString needle = CharString_createRefCStrConst("ab");
-	ListU64 finds = {};
+	const CharString needle = StringView("ab").handle();
 	FailingAllocator state;
 	const Allocator alloc = FailingAllocator_create(&state, t->alloc, 1);
+	List<ListU64> finds(alloc);
 	Error error = Error_none();
-	const CharStringFind find = { .s = &s, .alloc = &alloc, .off = 0, .len = 0, .result = &finds };
+	const CharStringFind find = { .s = &s, .alloc = &alloc, .off = 0, .len = 0, .result = &finds.handle() };
 
 	Bool ok = CharString_findAll(&find, 'l', EStringCase_Sensitive, &error);
-	Test_assertOomRefused(t, "findAll reserve fails", ok, error, &state, 1, finds.ptr == NULL && finds.length == 0);
+	Test_assertOomRefused(t, "findAll reserve fails", ok, error, &state, 1, !finds.handle().ptr && !finds.size());
 
 	state.calls = 0;
 	error = Error_none();
 	ok = CharString_findAllString(&find, &other, EStringCase_Sensitive, &error);
-	Test_assertOomRefused(t, "findAllString reserve fails", ok, error, &state, 1, finds.ptr == NULL && finds.length == 0);
+	Test_assertOomRefused(t, "findAllString reserve fails", ok, error, &state, 1, !finds.handle().ptr && !finds.size());
 
-	const CharStringFind manyFind = { .s = &many, .alloc = &alloc, .off = 0, .len = 0, .result = &finds };
+	const CharStringFind manyFind = { .s = &many, .alloc = &alloc, .off = 0, .len = 0, .result = &finds.handle() };
 	state.calls = 0;
 	state.failAt = 2;
 	error = Error_none();
 	ok = CharString_findAll(&manyFind, 'l', EStringCase_Sensitive, &error);
-	Test_assertOomRefused(t, "findAll growth fails", ok, error, &state, 2, finds.ptr == NULL && finds.length == 0);
+	Test_assertOomRefused(t, "findAll growth fails", ok, error, &state, 2, !finds.handle().ptr && !finds.size());
 
-	const CharStringFind pairsFind = { .s = &pairs, .alloc = &alloc, .off = 0, .len = 0, .result = &finds };
+	const CharStringFind pairsFind = { .s = &pairs, .alloc = &alloc, .off = 0, .len = 0, .result = &finds.handle() };
 	state.calls = 0;
 	state.failAt = 2;
 	error = Error_none();
 	ok = CharString_findAllString(&pairsFind, &needle, EStringCase_Sensitive, &error);
-	Test_assertOomRefused(t, "findAllString growth fails", ok, error, &state, 2, finds.ptr == NULL && finds.length == 0);
+	Test_assertOomRefused(t, "findAllString growth fails", ok, error, &state, 2, !finds.handle().ptr && !finds.size());
 }
 
 extern "C" void Test_stringFindAll(Test *t) {

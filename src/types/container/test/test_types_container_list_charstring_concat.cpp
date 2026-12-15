@@ -22,6 +22,7 @@
 //ListCharString_concat/concatString/combine/move: joined results, separators between items only, failure paths.
 
 #include "types/container/string.hpp"
+#include "types/container/list.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -29,14 +30,17 @@ namespace oxc { namespace c {
 	#include "types/container/test/refusal.h"
 }}
 
+OXC_BIND_LIST_UNDERLYING(ListCharString, ListCharString_freeUnderlying(&l, &a))
+
+using namespace oxc;
 using namespace oxc::c;
 
-enum { LIST_CONCAT_ITEMS_MAX = 8 };
+static constexpr U64 listConcatItemsMax = 8;
 
 typedef struct ListConcatCase {
 	const C8 *name;
 	U64 count;
-	const C8 *items[LIST_CONCAT_ITEMS_MAX];
+	const C8 *items[listConcatItemsMax];
 	const C8 *between;
 	const C8 *expected;
 } ListConcatCase;
@@ -67,17 +71,6 @@ static const ListConcatCase combineCases[] = {
 	{ "combine three items", 3, { "a", "b", "c" }, NULL, "abc" },
 };
 
-static Bool Test_concatBuildList(Test *t, const ListConcatCase *row, ListCharString *list) {
-
-	if(!ListCharString_create(row->count, t->alloc, list, &t->err))
-		return false;
-
-	for(U64 i = 0; i < row->count; ++i)
-		list->ptrNonConst[i] = CharString_createRefCStrConst(row->items[i]);
-
-	return true;
-}
-
 typedef Bool (*Test_concatFn)(Test *t, const ListConcatCase *row, const ListCharStringConcat *conc);
 
 static Bool Test_concatRun(Test *t, const ListConcatCase *row, const ListCharStringConcat *conc) {
@@ -85,7 +78,7 @@ static Bool Test_concatRun(Test *t, const ListConcatCase *row, const ListCharStr
 }
 
 static Bool Test_concatStringRun(Test *t, const ListConcatCase *row, const ListCharStringConcat *conc) {
-	const CharString between = row->between ? CharString_createRefCStrConst(row->between) : CharString_createNull();
+	const CharString between = row->between ? StringView(row->between).handle() : CharString_createNull();
 	return ListCharString_concatString(conc, row->between ? &between : NULL, &t->err);
 }
 
@@ -100,17 +93,21 @@ static void Test_concatRows(Test *t, const ListConcatCase *cases, U64 caseCount,
 	for(U64 ci = 0; ci < caseCount; ++ci) {
 
 		const ListConcatCase *row = &cases[ci];
-		ListCharString list = {};
-		CharString result = CharString_createNull();
-		const ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
-		const Bool ok = Test_concatBuildList(t, row, &list) && run(t, row, &conc);
+		List<ListCharString> list(*t->alloc);
+		String result(*t->alloc);
+		const ListCharStringConcat conc = { .arr = &list.handle(), .alloc = t->alloc, .result = &result.handle() };
 
-		Test_assert(t, row->name, ok && CharString_equalsCStringSensitive(&result, row->expected) &&
-			(!result.ptr || CharString_isNullTerminated(result))
+		if(!Test_assert(t, row->name, list.resize(row->count, &t->err)))
+			continue;
+
+		for(U64 i = 0; i < row->count; ++i)
+			list[i] = StringView(row->items[i]).handle();
+
+		const Bool ok = run(t, row, &conc);
+
+		Test_assert(t, row->name, ok && result == row->expected &&
+			(!result.data() || (result.view().nullTerminated() && result.data()[result.length()] == '\0'))
 		);
-
-		CharString_free(&result, t->alloc);
-		ListCharString_freeUnderlying(&list, t->alloc);
 	}
 }
 
@@ -128,15 +125,15 @@ static void Test_concatFamilyErrors(Test *t) {
 	ok = ListCharString_concatString(NULL, NULL, &err);
 	Test_assertRefused(t, "concatString NULL conc refused", ok, err, EGenericError_NullPointer, 0, 0);
 
-	ListCharString list = {};
-	CharString result = CharString_createNull();
+	List<ListCharString> list(*t->alloc);
+	String result(*t->alloc);
 
-	if(!ListCharString_create(1, t->alloc, &list, &t->err))
+	if(!Test_assert(t, "concat list", list.resize(1, &t->err)))
 		return;
 
-	list.ptrNonConst[0] = CharString_createRefCStrConst("alpha");
+	list[0] = StringView("alpha").handle();
 
-	const ListCharStringConcat noArr = { .arr = NULL, .alloc = t->alloc, .result = &result };
+	const ListCharStringConcat noArr = { .arr = NULL, .alloc = t->alloc, .result = &result.handle() };
 
 	err = Error_none();
 	ok = ListCharString_concat(&noArr, ',', &err);
@@ -146,26 +143,24 @@ static void Test_concatFamilyErrors(Test *t) {
 	ok = ListCharString_concatString(&noArr, NULL, &err);
 	Test_assertRefused(t, "concatString NULL arr refused", ok, err, EGenericError_NullPointer, 0, 0);
 
-	const ListCharStringConcat noAlloc = { .arr = &list, .alloc = NULL, .result = &result };
+	const ListCharStringConcat noAlloc = { .arr = &list.handle(), .alloc = NULL, .result = &result.handle() };
 
 	err = Error_none();
 	ok = ListCharString_concatString(&noAlloc, NULL, &err);
 	Test_assertRefused(t, "NULL alloc refused", ok, err, EGenericError_NullPointer, 2, 0);
 
-	result = CharString_createRefCStrConst("kept");
+	if(!Test_assert(t, "concat filled result", result.createCopy("kept", &t->err)))
+		return;
 
-	const ListCharStringConcat conc = { .arr = &list, .alloc = t->alloc, .result = &result };
+	const ListCharStringConcat conc = { .arr = &list.handle(), .alloc = t->alloc, .result = &result.handle() };
 
 	err = Error_none();
 	ok = ListCharString_concatString(&conc, NULL, &err);
 	Test_assertRefused(t, "nonempty result refused", ok, err, EGenericError_InvalidOperation, 0, 0);
-	Test_assert(t, "nonempty result untouched", CharString_equalsCStringSensitive(&result, "kept"));
+	Test_assert(t, "nonempty result untouched", result == "kept");
 
-	result = CharString_createNull();
+	result = String(*t->alloc);
 	Test_assert(t, "concat NULL Error accepted", ListCharString_concat(&conc, ',', NULL));
-	CharString_free(&result, t->alloc);
-
-	ListCharString_freeUnderlying(&list, t->alloc);
 }
 
 static void Test_concatFailingAlloc(Test *t) {
@@ -175,16 +170,16 @@ static void Test_concatFailingAlloc(Test *t) {
 	FailingAllocator state;
 	const Allocator alloc = FailingAllocator_create(&state, t->alloc, 1);
 
-	ListCharString list = {};
-	CharString result = CharString_createNull();
+	List<ListCharString> list(*t->alloc);
+	String result(alloc);
 
-	if(!ListCharString_create(2, t->alloc, &list, &t->err))
+	if(!Test_assert(t, "concat allocation test list", list.resize(2, &t->err)))
 		return;
 
-	list.ptrNonConst[0] = CharString_createRefCStrConst("alpha");
-	list.ptrNonConst[1] = CharString_createRefCStrConst("beta");
+	list[0] = StringView("alpha").handle();
+	list[1] = StringView("beta").handle();
 
-	const ListCharStringConcat conc = { .arr = &list, .alloc = &alloc, .result = &result };
+	const ListCharStringConcat conc = { .arr = &list.handle(), .alloc = &alloc, .result = &result.handle() };
 	Error err = Error_none();
 
 	Bool ok = ListCharString_concat(&conc, ',', &err);
@@ -195,13 +190,13 @@ static void Test_concatFailingAlloc(Test *t) {
 		err,
 		&state,
 		1,
-		!result.ptr && !CharString_length(result)
+		!result.data() && !result.length()
 	);
 
 	state.calls = 0;
 	err = Error_none();
 
-	const CharString between = CharString_createRefCStrConst("--");
+	const CharString between = StringView("--").handle();
 
 	ok = ListCharString_concatString(&conc, &between, &err);
 	Test_assertOomRefused(
@@ -211,50 +206,40 @@ static void Test_concatFailingAlloc(Test *t) {
 		err,
 		&state,
 		1,
-		!result.ptr && !CharString_length(result)
+		!result.data() && !result.length()
 	);
-
-	ListCharString_freeUnderlying(&list, t->alloc);
 }
 
 static void Test_moveRows(Test *t) {
 
 	Test_setModule(t, "ListCharString_move");
 
-	CharString ownedItem = CharString_createNull();
+	String ownedItem(*t->alloc);
 
-	if(!CharString_createCopy(CharString_createRefCStrConst("owned"), t->alloc, &ownedItem, &t->err))
+	if(!Test_assert(t, "move source", ownedItem.createCopy("owned", &t->err)))
 		return;
 
-	ListCharString src = {};
-	ListCharString dst = {};
+	List<ListCharString> src(*t->alloc);
+	List<ListCharString> dst(*t->alloc);
 
-	if(!ListCharString_create(2, t->alloc, &src, &t->err)) {
-		CharString_free(&ownedItem, t->alloc);
+	if(!Test_assert(t, "move source list", src.resize(2, &t->err)))
 		return;
-	}
 
-	src.ptrNonConst[0] = CharString_createRefCStrConst("ref");
-	src.ptrNonConst[1] = ownedItem;
+	src[0] = StringView("ref").handle();
+	const C8 *ownedPtr = ownedItem.data();
+	src[1] = ownedItem.steal();
 
-	const C8 *ownedPtr = ownedItem.ptr;
+	Bool ok = ListCharString_move(&src.handle(), t->alloc, &dst.handle(), &t->err);
 
-	Bool ok = ListCharString_move(&src, t->alloc, &dst, &t->err);
-
-	if(!Test_assert(t, "move succeeds with the expected items", ok && dst.length == 2 &&
-		CharString_equalsCStringSensitive(&dst.ptrNonConst[0], "ref") &&
-		CharString_equalsCStringSensitive(&dst.ptrNonConst[1], "owned")
-	)) {
-		ListCharString_freeUnderlying(&src, t->alloc);
-		ListCharString_freeUnderlying(&dst, t->alloc);
+	if(!Test_assert(t, "move succeeds with the expected items", ok && dst.size() == 2 &&
+		CharString_equalsCStringSensitive(&dst[0], "ref") &&
+		CharString_equalsCStringSensitive(&dst[1], "owned")
+	))
 		return;
-	}
 
-	Test_assert(t, "move copies the ref item into owned memory", !CharString_isRef(dst.ptrNonConst[0]));
-	Test_assert(t, "move moves the owned item pointer", dst.ptrNonConst[1].ptr == ownedPtr);
-	Test_assert(t, "move empties src", !src.ptr && !src.length);
-
-	ListCharString_freeUnderlying(&dst, t->alloc);
+	Test_assert(t, "move copies the ref item into owned memory", !CharString_isRef(dst[0]));
+	Test_assert(t, "move moves the owned item pointer", dst[1].ptr == ownedPtr);
+	Test_assert(t, "move empties src", !src.handle().ptr && !src.size());
 }
 
 static void Test_moveErrors(Test *t) {
@@ -263,63 +248,58 @@ static void Test_moveErrors(Test *t) {
 
 	Error err = Error_none();
 	Bool ok = false;
-	ListCharString dst = {};
+	List<ListCharString> dst(*t->alloc);
 
-	ok = ListCharString_move(NULL, t->alloc, &dst, &err);
+	ok = ListCharString_move(NULL, t->alloc, &dst.handle(), &err);
 	Test_assertRefused(t, "NULL src refused", ok, err, EGenericError_NullPointer, 0, 0);
 
-	Test_assert(t, "NULL src refused without Error", !ListCharString_move(NULL, t->alloc, &dst, NULL));
+	Test_assert(t, "NULL src refused without Error", !ListCharString_move(NULL, t->alloc, &dst.handle(), NULL));
 
-	ListCharString src = {};
+	List<ListCharString> src(*t->alloc);
 
-	if(!ListCharString_create(1, t->alloc, &src, &t->err))
+	if(!Test_assert(t, "move refusal list", src.resize(1, &t->err)))
 		return;
 
-	src.ptrNonConst[0] = CharString_createRefCStrConst("alpha");
+	src[0] = StringView("alpha").handle();
 
 	err = Error_none();
-	ok = ListCharString_move(&src, t->alloc, NULL, &err);
+	ok = ListCharString_move(&src.handle(), t->alloc, NULL, &err);
 	Test_assertRefused(t, "NULL dst refused", ok, err, EGenericError_NullPointer, 2, 0);
 
-	ListCharString filled = {};
+	List<ListCharString> filled(*t->alloc);
 
-	if(!ListCharString_create(1, t->alloc, &filled, &t->err)) {
-		ListCharString_freeUnderlying(&src, t->alloc);
+	if(!Test_assert(t, "move destination list", filled.resize(1, &t->err)))
 		return;
-	}
 
-	filled.ptrNonConst[0] = CharString_createRefCStrConst("kept");
+	filled[0] = StringView("kept").handle();
 
 	err = Error_none();
-	ok = ListCharString_move(&src, t->alloc, &filled, &err);
+	ok = ListCharString_move(&src.handle(), t->alloc, &filled.handle(), &err);
 	Test_assertRefused(t, "nonempty dst refused", ok, err, EGenericError_InvalidParameter, 2, 0);
 	Test_assert(t, "nonempty dst untouched",
-		filled.length == 1 && CharString_equalsCStringSensitive(&filled.ptrNonConst[0], "kept")
+		filled.size() == 1 && CharString_equalsCStringSensitive(&filled[0], "kept")
 	);
-
-	ListCharString_freeUnderlying(&src, t->alloc);
-	ListCharString_freeUnderlying(&filled, t->alloc);
 }
 
 static void Test_moveFailingAlloc(Test *t) {
 
 	Test_setModule(t, "ListCharString_move allocation failure");
 
-	ListCharString src = {};
+	List<ListCharString> src(*t->alloc);
 
-	if(!ListCharString_create(2, t->alloc, &src, &t->err))
+	if(!Test_assert(t, "move allocation test list", src.resize(2, &t->err)))
 		return;
 
-	src.ptrNonConst[0] = CharString_createRefCStrConst("alpha");
-	src.ptrNonConst[1] = CharString_createRefCStrConst("beta");
+	src[0] = StringView("alpha").handle();
+	src[1] = StringView("beta").handle();
 
 	FailingAllocator state;
 	const Allocator alloc = FailingAllocator_create(&state, t->alloc, 1);
 
-	ListCharString dst = {};
+	List<ListCharString> dst(alloc);
 	Error err = Error_none();
 
-	Bool ok = ListCharString_move(&src, &alloc, &dst, &err);
+	Bool ok = ListCharString_move(&src.handle(), &alloc, &dst.handle(), &err);
 	Test_assertOomRefused(
 		t,
 		"move fails when the first allocation fails",
@@ -327,12 +307,10 @@ static void Test_moveFailingAlloc(Test *t) {
 		err,
 		&state,
 		1,
-		!dst.ptr && !dst.length && src.length == 2 &&
-			CharString_equalsCStringSensitive(&src.ptrNonConst[0], "alpha") &&
-			CharString_equalsCStringSensitive(&src.ptrNonConst[1], "beta")
+		!dst.handle().ptr && !dst.size() && src.size() == 2 &&
+			CharString_equalsCStringSensitive(&src[0], "alpha") &&
+			CharString_equalsCStringSensitive(&src[1], "beta")
 	);
-
-	ListCharString_freeUnderlying(&src, t->alloc);
 }
 
 extern "C" void Test_listCharStringConcat(Test *t) {

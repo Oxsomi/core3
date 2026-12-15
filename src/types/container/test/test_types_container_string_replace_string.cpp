@@ -30,6 +30,7 @@ namespace oxc { namespace c {
 	#include "types/container/string_helper.h"
 }}
 
+using namespace oxc;
 using namespace oxc::c;
 
 #define KELVIN "\xE2\x84\xAA"
@@ -67,12 +68,15 @@ static const ReplaceRow replaceRows[] = {
 };
 
 static Bool Test_replaceRun(
-	const CharStringReplace2 *replace, Bool isFirst, Bool isAll, EStringCase mode, Error *err
+	const CharStringReplace2 *replace,
+	Bool isFirst,
+	Bool isAll,
+	EStringCase mode,
+	Error *err
 ) {
 	if(isAll)
 		return CharString_replaceAllString(replace, mode, err);
-
-	else return CharString_replaceString(replace, isFirst, mode, err);
+	return CharString_replaceString(replace, isFirst, mode, err);
 }
 
 static void Test_replaceStringRows(Test *t) {
@@ -85,26 +89,22 @@ static void Test_replaceStringRows(Test *t) {
 
 		const ReplaceRow *r = &replaceRows[i];
 
-		CharString s = CharString_createNull();
-		const CharString needle = CharString_createRefCStrConst(r->needle);
-		const CharString repl = CharString_createRefCStrConst(r->repl);
+		String s(*t->alloc);
+		const CharString needle = StringView(r->needle).handle();
+		const CharString repl = StringView(r->repl).handle();
 
-		const Bool ok = CharString_createCopy(CharString_createRefCStrConst(r->hay), t->alloc, &s, &t->err);
-
-		if(!ok) {
-			Test_assert(t, r->name, false);
+		if(!Test_assert(t, r->name, s.createCopy(r->hay, &t->err)))
 			continue;
-		}
 
 		const CharStringReplace2 replace = {
-			.s = &s, .search = &needle, .replace = &repl, .allocator = t->alloc, .off = r->off, .len = r->len
+			.s = &s.handle(), .search = &needle, .replace = &repl, .allocator = t->alloc, .off = r->off, .len = r->len
 		};
 
 		const Bool result = Test_replaceRun(&replace, r->isFirst, r->isAll, r->mode, &t->err);
 
-		Test_assert(t, r->name, result && CharString_equalsCStringSensitive(&s, r->expected) && CharString_isNullTerminated(s));
-
-		CharString_free(&s, t->alloc);
+		Test_assert(t, r->name, result && s == r->expected &&
+			s.data() && s.view().nullTerminated() && s.data()[s.length()] == '\0'
+		);
 	}
 }
 
@@ -112,10 +112,10 @@ static void Test_replaceStringConstRef(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString const ref");
 
-	const CharString needle = CharString_createRefCStrConst("world");
-	const CharString repl = CharString_createRefCStrConst("there");
+	const CharString needle = StringView("world").handle();
+	const CharString repl = StringView("there").handle();
 
-	CharString s = CharString_createRefCStrConst("hello world");
+	CharString s = StringView("hello world").handle();
 
 	const CharStringReplace2 replace = {
 		.s = &s, .search = &needle, .replace = &repl, .allocator = t->alloc, .off = 0, .len = 0
@@ -140,14 +140,15 @@ static void Test_replaceStringNullArgs(Test *t) {
 
 	Test_setModule(t, "CharString replaceString/replaceAllString NULL arguments");
 
-	CharString s = CharString_createNull();
+	String s(*t->alloc);
 
-	Test_assert(t, "haystack created", CharString_createCopy(CharString_createRefCStrConst("aXbXc"), t->alloc, &s, &t->err));
+	if(!Test_assert(t, "haystack created", s.createCopy("aXbXc", &t->err)))
+		return;
 
-	const CharString repl = CharString_createRefCStrConst("Y");
+	const CharString repl = StringView("Y").handle();
 
 	const CharStringReplace2 nullSearch = {
-		.s = &s, .search = NULL, .replace = &repl, .allocator = t->alloc, .off = 0, .len = 0
+		.s = &s.handle(), .search = NULL, .replace = &repl, .allocator = t->alloc, .off = 0, .len = 0
 	};
 
 	Error err = Error_none();
@@ -158,9 +159,7 @@ static void Test_replaceStringNullArgs(Test *t) {
 	err = Error_none();
 	ok = CharString_replaceAllString(&nullSearch, EStringCase_Sensitive, &err);
 	Test_assertRefused(t, "replaceAllString NULL search", ok, err, EGenericError_NullPointer, 0, 0);
-	Test_assert(t, "haystack unchanged", CharString_equalsCStringSensitive(&s, "aXbXc"));
-
-	CharString_free(&s, t->alloc);
+	Test_assert(t, "haystack unchanged", s == "aXbXc");
 }
 
 static const ReplaceRow replaceFailRows[] = {
@@ -180,23 +179,24 @@ static void Test_replaceStringFailAlloc(Test *t) {
 		FailingAllocator state;
 		const Allocator alloc = FailingAllocator_create(&state, t->alloc, r->failAt);
 
-		CharString s = CharString_createNull();
-		const Bool setup = CharString_createCopy(CharString_createRefCStrConst(r->hay), t->alloc, &s, &t->err);
-		const CharString searchS = CharString_createRefCStrConst(r->needle);
-		const CharString replS = CharString_createRefCStrConst(r->repl);
+		String s(*t->alloc);
+
+		if(!Test_assert(t, r->name, s.createCopy(r->hay, &t->err)))
+			continue;
+
+		const CharString searchS = StringView(r->needle).handle();
+		const CharString replS = StringView(r->repl).handle();
 
 		const CharStringReplace2 replace = {
-			.s = &s, .search = &searchS, .replace = &replS, .allocator = &alloc, .off = 0, .len = 0
+			.s = &s.handle(), .search = &searchS, .replace = &replS, .allocator = &alloc, .off = 0, .len = 0
 		};
 
 		Error err = Error_none();
 
 		const Bool result = Test_replaceRun(&replace, r->isFirst, r->isAll, r->mode, &err);
-		const Bool hayUntouched = setup && CharString_equalsCStringSensitive(&s, r->hay);
+		const Bool hayUntouched = s == r->hay && s.data() && s.data()[s.length()] == '\0';
 
 		Test_assertOomRefused(t, r->name, result, err, &state, r->failAt, hayUntouched);
-
-		CharString_free(&s, t->alloc);
 	}
 }
 

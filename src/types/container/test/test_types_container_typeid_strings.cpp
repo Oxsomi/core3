@@ -29,6 +29,7 @@ namespace oxc { namespace c {
 	#include "types/container/test/refusal.h"
 }}
 
+using namespace oxc;
 using namespace oxc::c;
 
 typedef struct TestTypeIdName {
@@ -55,18 +56,16 @@ static void Test_typeIdCNames(Test *t) {
 		const TypeId id = typeIdNames[i].id;
 		const C8 *name = typeIdNames[i].name;
 
-		CharString result = CharString_createNull();
-		const Bool named = CharString_createFromETypeId(id, t->alloc, &result, &t->err) &&
-			CharString_equalsCStringSensitive(&result, name);
-		CharString_free(&result, t->alloc);
+		String result(*t->alloc);
+		const Bool named = CharString_createFromETypeId(id, t->alloc, &result.handle(), &t->err) &&
+			result == name;
 
-		Test_assert(t, name, named && ETypeId_parse(CharString_createRefCStrConst(name)) == id);
+		Test_assert(t, name, named && ETypeId_parse(result.handle()) == id);
 	}
 
-	CharString nullResult = CharString_createNull();
-	const Bool nullErr = CharString_createFromETypeId((TypeId) ETypeId_F32, t->alloc, &nullResult, NULL) &&
-		CharString_equalsCStringSensitive(&nullResult, "F32");
-	CharString_free(&nullResult, t->alloc);
+	String nullResult(*t->alloc);
+	const Bool nullErr = CharString_createFromETypeId((TypeId) ETypeId_F32, t->alloc, &nullResult.handle(), NULL) &&
+		nullResult == "F32";
 	Test_assert(t, "createFromETypeId succeeds with NULL e_rr", nullErr);
 }
 
@@ -111,18 +110,16 @@ static const TestHlslName hlslRefusalRows[] = {
 
 static void Test_hlslRow(Test *t, const TestHlslName *row) {
 
-	CharString result = CharString_createNull();
+	String result(*t->alloc);
 	Error err = Error_none();
-	const Bool ok = CharString_createFromETypeIdHLSL(row->id, row->flags, t->alloc, &result, &err);
+	const Bool ok = CharString_createFromETypeIdHLSL(row->id, row->flags, t->alloc, &result.handle(), &err);
 
 	if(!row->expected) {
-		Test_assertRefused(t, row->name, ok || result.ptr, err, EGenericError_InvalidState, 0, 0);
-		CharString_free(&result, t->alloc);
+		Test_assertRefused(t, row->name, ok || result.data(), err, EGenericError_InvalidState, 0, 0);
 		return;
 	}
 
-	Test_assert(t, row->name, ok && CharString_equalsCStringSensitive(&result, row->expected));
-	CharString_free(&result, t->alloc);
+	Test_assert(t, row->name, ok && result == row->expected);
 }
 
 static void Test_typeIdHlslFlags(Test *t) {
@@ -152,12 +149,12 @@ static void Test_typeIdParseInvalid(Test *t) {
 
 	for(U64 i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 		const C8 *label = invalid[i][0] != '\0' ? invalid[i] : "empty name";
-		Test_assert(t, label, ETypeId_parse(CharString_createRefCStrConst(invalid[i])) == (TypeId) ETypeId_Undefined);
+		Test_assert(t, label, ETypeId_parse(StringView(invalid[i]).handle()) == (TypeId) ETypeId_Undefined);
 	}
 
 	static const C8 nulDigit[] = { 'I', '\0', '8', '\0' };
 	Test_assert(t, "NUL where a digit should be",
-		ETypeId_parse(CharString_createRefSizedConst(nulDigit, 3, true)) == (TypeId) ETypeId_Undefined
+		ETypeId_parse(StringView(nulDigit, 3, true).handle()) == (TypeId) ETypeId_Undefined
 	);
 }
 
@@ -167,19 +164,19 @@ static void Test_typeIdFailures(Test *t) {
 
 	FailingAllocator cState;
 	const Allocator cAlloc = FailingAllocator_create(&cState, t->alloc, 2);
-	CharString result = CharString_createNull();
+	String result(cAlloc);
 	Error err = Error_none();
 
-	Bool ok = CharString_createFromETypeId((TypeId) ETypeId_U32x2, &cAlloc, &result, &err);
-	Test_assertOomRefused(t, "C suffix allocation fails", ok, err, &cState, 2, !result.ptr && !CharString_length(result));
+	Bool ok = CharString_createFromETypeId((TypeId) ETypeId_U32x2, &cAlloc, &result.handle(), &err);
+	Test_assertOomRefused(t, "C suffix allocation fails", ok, err, &cState, 2, !result.data() && !result.length());
 
 	FailingAllocator hState;
 	const Allocator hAlloc = FailingAllocator_create(&hState, t->alloc, 1);
-	result = CharString_createNull();
+	String hResult(hAlloc);
 	err = Error_none();
 
-	ok = CharString_createFromETypeIdHLSL((TypeId) ETypeId_F32, EHLSLStringifyFlags_None, &hAlloc, &result, &err);
-	Test_assertOomRefused(t, "HLSL prefix allocation fails", ok, err, &hState, 1, !result.ptr && !CharString_length(result));
+	ok = CharString_createFromETypeIdHLSL((TypeId) ETypeId_F32, EHLSLStringifyFlags_None, &hAlloc, &hResult.handle(), &err);
+	Test_assertOomRefused(t, "HLSL prefix allocation fails", ok, err, &hState, 1, !hResult.data() && !hResult.length());
 }
 
 extern "C" void Test_typeIdStrings(Test *t) {

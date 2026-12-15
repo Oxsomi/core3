@@ -26,7 +26,13 @@
 
 //Refused call, one row per call: not ok, this genericError, paramId and errorSubId.
 static inline void Test_assertRefused(
-	Test *t, const C8 *name, Bool ok, Error err, EGenericError kind, U64 paramId, U64 subId
+	Test *t,
+	const C8 *name,
+	Bool ok,
+	Error err,
+	EGenericError kind,
+	U64 paramId,
+	U64 subId
 ) {
 	Test_assert(t, name, !ok && err.genericError == kind && err.paramId == paramId && err.errorSubId == subId);
 }
@@ -34,10 +40,16 @@ static inline void Test_assertRefused(
 //Failing-allocator refusal, one row per call: out of memory at the expected allocation count, resultOk (the
 // caller's check of the outputs) holds and nothing is left live.
 static inline void Test_assertOomRefused(
-	Test *t, const C8 *name, Bool ok, Error err, const FailingAllocator *state, U64 calls, Bool resultOk
+	Test *t,
+	const C8 *name,
+	Bool ok,
+	Error err,
+	const FailingAllocator *state,
+	U64 calls,
+	Bool resultOk
 ) {
 	Test_assert(
-		t, name, !ok && err.genericError == EGenericError_OutOfMemory && state->calls == calls &&
-		resultOk && !state->live
+		t, name, !ok && err.genericError == EGenericError_OutOfMemory && !err.paramId && !err.errorSubId &&
+		state->calls == calls && resultOk && !state->live
 	);
 }

@@ -29,10 +29,15 @@ namespace oxc { namespace c {
 	#include "types/container/test/refusal.h"
 }}
 
+using namespace oxc;
 using namespace oxc::c;
 
 static Bool Test_formatVariadicCall(
-	const Allocator *alloc, CharString *result, Error *e_rr, const C8 *format, ...
+	const Allocator *alloc,
+	CharString *result,
+	Error *e_rr,
+	const C8 *format,
+	...
 ) {
 
 	va_list args;
@@ -43,7 +48,11 @@ static Bool Test_formatVariadicCall(
 }
 
 static Bool Test_appendFormatVariadicCall(
-	const Allocator *alloc, CharString *s, Error *e_rr, const C8 *format, ...
+	const Allocator *alloc,
+	CharString *s,
+	Error *e_rr,
+	const C8 *format,
+	...
 ) {
 
 	va_list args;
@@ -57,134 +66,125 @@ static void Test_formatValues(Test *t) {
 
 	Test_setModule(t, "CharString format");
 
-	CharString result = CharString_createNull();
+	String embedded(*t->alloc), empty(*t->alloc), result(*t->alloc), noError(*t->alloc);
 
-	Test_assert(t, "format %c zero embeds a NUL",
-		CharString_format(t->alloc, &result, &t->err, "%c", '\0') && CharString_length(result) == 1 &&
-		result.ptr[0] == '\0' && CharString_isNullTerminated(result)
-	);
+	Test_assert(t, "format %c zero embeds a NUL", (
+		CharString_format(t->alloc, &embedded.handle(), &t->err, "%c", '\0') && embedded.length() == 1 &&
+		embedded.data() && !embedded[0] && embedded.view().nullTerminated() && !embedded[1]
+	));
 
-	CharString_free(&result, t->alloc);
+	Test_assert(t, "format empty result is null", (
+		CharString_format(t->alloc, &empty.handle(), &t->err, "%s", "") && !empty.data() && empty.empty()
+	));
 
-	Test_assert(t, "format empty result is null",
-		CharString_format(t->alloc, &result, &t->err, "%s", "") && !result.ptr && !CharString_length(result)
-	);
+	Test_assert(t, "formatVariadic direct call", (
+		Test_formatVariadicCall(t->alloc, &result.handle(), &t->err, "%d-%s", 12, "x") &&
+		result == "12-x" && result.view().nullTerminated() && !result[result.length()]
+	));
 
-	Test_assert(t, "formatVariadic direct call",
-		Test_formatVariadicCall(t->alloc, &result, &t->err, "%d-%s", (int) 12, "x") &&
-		CharString_equalsCStringSensitive(&result, "12-x") && CharString_isNullTerminated(result)
-	);
-
-	CharString_free(&result, t->alloc);
-
-	CharString nulErr = CharString_createNull();
-	Test_assert(t, "format success with NULL e_rr",
-		CharString_format(t->alloc, &nulErr, NULL, "%d", (int) 7) &&
-		CharString_equalsCStringSensitive(&nulErr, "7") && CharString_isNullTerminated(nulErr)
-	);
-
-	CharString_free(&nulErr, t->alloc);
+	Test_assert(t, "format success with NULL e_rr", (
+		CharString_format(t->alloc, &noError.handle(), nullptr, "%d", 7) &&
+		noError == "7" && noError.view().nullTerminated() && !noError[noError.length()]
+	));
 }
 
 static void Test_formatRefusals(Test *t) {
 
 	Test_setModule(t, "CharString format errors");
 
-	CharString result = CharString_createNull();
-	CharString s = CharString_createNull();
-	Error err = Error_none();
-	Bool ok = false;
+	struct FormatRow {
+		const C8 *label;
+		Bool append, variadic;
+	};
 
-	ok = CharString_format(t->alloc, NULL, &err, "%d", (int) 1);
-	Test_assertRefused(t, "format null result", ok, err, EGenericError_NullPointer, 1, 0);
-	err = Error_none();
-	ok = CharString_format(t->alloc, &result, &err, NULL);
-	Test_assertRefused(t, "format null format", ok, err, EGenericError_NullPointer, 2, 0);
+	const FormatRow rows[] = {
+		{ "format", false, false },
+		{ "formatVariadic", false, true },
+		{ "appendFormat", true, false },
+		{ "appendFormatVariadic", true, true }
+	};
 
-	Test_assert(t, "format seeds result", CharString_format(t->alloc, &result, &err, "x"));
-	err = Error_none();
-	ok = CharString_format(t->alloc, &result, &err, "%d", (int) 1);
-	Test_assertRefused(t, "format non empty result", ok, err, EGenericError_InvalidOperation, 0, 0);
-	Test_assert(t, "format non empty result keeps contents", CharString_equalsCStringSensitive(&result, "x"));
-	err = Error_none();
-	ok = Test_formatVariadicCall(t->alloc, &result, &err, "%d", (int) 1);
-	Test_assertRefused(t, "formatVariadic non empty result", ok, err, EGenericError_InvalidOperation, 0, 0);
-	CharString_free(&result, t->alloc);
-	Test_assert(t, "format null result without error", !CharString_format(t->alloc, NULL, NULL, "%d", (int) 1));
+	for(const auto &row : rows) {
 
-	err = Error_none();
-	ok = Test_formatVariadicCall(t->alloc, NULL, &err, "%d", (int) 1);
-	Test_assertRefused(t, "formatVariadic null result", ok, err, EGenericError_NullPointer, 1, 0);
-	err = Error_none();
-	ok = Test_formatVariadicCall(t->alloc, &result, &err, NULL);
-	Test_assertRefused(t, "formatVariadic null format", ok, err, EGenericError_NullPointer, 2, 0);
+		Test_setModule(t, row.label);
 
-	err = Error_none();
-	ok = CharString_appendFormat(t->alloc, NULL, &err, "%d", (int) 1);
-	Test_assertRefused(t, "appendFormat null s", ok, err, EGenericError_NullPointer, 1, 0);
-	err = Error_none();
-	ok = CharString_appendFormat(t->alloc, &s, &err, NULL);
-	Test_assertRefused(t, "appendFormat null format", ok, err, EGenericError_NullPointer, 3, 0);
+		auto call = [&](CharString *out, Error *err, const C8 *format) {
 
-	CharString ref = CharString_createRefCStrConst("ref");
-	err = Error_none();
-	ok = CharString_appendFormat(t->alloc, &ref, &err, "%d", (int) 1);
-	Test_assertRefused(t, "appendFormat ref", ok, err, EGenericError_InvalidParameter, 1, 0);
-	Test_assert(t, "appendFormat ref keeps contents", CharString_equalsCStringSensitive(&ref, "ref"));
+			if(row.append)
+				return row.variadic ?
+					Test_appendFormatVariadicCall(t->alloc, out, err, format, 1) :
+					CharString_appendFormat(t->alloc, out, err, format, 1);
 
-	//An empty const ref is accepted; a non-empty ref needs managed memory.
-	CharString emptyRef = CharString_createRefCStrConst("");
-	err = Error_none();
-	ok = CharString_appendFormat(t->alloc, &emptyRef, &err, "%d", (int) 5) &&
-		CharString_equalsCStringSensitive(&emptyRef, "5") && CharString_isNullTerminated(emptyRef);
-	Test_assert(t, "appendFormat empty const ref accepted", ok);
-	CharString_free(&emptyRef, t->alloc);
+			return row.variadic ?
+				Test_formatVariadicCall(t->alloc, out, err, format, 1) :
+				CharString_format(t->alloc, out, err, format, 1);
+		};
 
-	err = Error_none();
-	ok = Test_appendFormatVariadicCall(t->alloc, NULL, &err, "%d", (int) 1);
-	Test_assertRefused(t, "appendFormatVariadic null s", ok, err, EGenericError_NullPointer, 1, 0);
-	err = Error_none();
-	ok = Test_appendFormatVariadicCall(t->alloc, &s, &err, NULL);
-	Test_assertRefused(t, "appendFormatVariadic null format", ok, err, EGenericError_NullPointer, 3, 0);
-	err = Error_none();
-	ok = Test_appendFormatVariadicCall(t->alloc, &ref, &err, "%d", (int) 1);
-	Test_assertRefused(t, "appendFormatVariadic ref", ok, err, EGenericError_InvalidParameter, 1, 0);
+		String result(*t->alloc);
+		Error err = Error_none();
+		Bool ok = call(nullptr, &err, "%d");
+
+		Test_assertRefused(t, "null result", ok, err, EGenericError_NullPointer, 1, 0);
+
+		err = Error_none();
+		ok = call(&result.handle(), &err, nullptr);
+		Test_assertRefused(t, "null format", ok, err, EGenericError_NullPointer, row.append ? 3 : 2, 0);
+
+		CharString ref = StringView("ref").handle();
+
+		if(!row.append && !Test_assert(t, "format seed", result.createCopy("x", &t->err)))
+			continue;
+
+		err = Error_none();
+		ok = call(row.append ? &ref : &result.handle(), &err, "%d");
+
+		if(row.append) {
+			Test_assertRefused(t, "const ref", ok, err, EGenericError_InvalidParameter, 1, 0);
+			Test_assert(t, "ref unchanged", StringView(ref) == "ref");
+		}
+
+		else {
+			Test_assertRefused(t, "nonempty result", ok, err, EGenericError_InvalidOperation, 0, 0);
+			Test_assert(t, "result unchanged", result == "x");
+		}
+	}
+
+	Test_setModule(t, "CharString format boundaries");
+	Test_assert(t, "null result without error", !CharString_format(t->alloc, nullptr, nullptr, "%d", 1));
+
+	String output(*t->alloc);
+	output.handle() = StringView("").handle();
+
+	Test_assert(t, "append empty const ref", (
+		CharString_appendFormat(t->alloc, &output.handle(), &t->err, "%d", 5) &&
+		output == "5" && output.view().nullTerminated() && !output[output.length()]
+	));
 }
 
 static void Test_formatAllocFailure(Test *t) {
 
 	Test_setModule(t, "CharString format allocation failure");
 
-	Error err = Error_none();
-
 	FailingAllocator state;
 	const Allocator alloc = FailingAllocator_create(&state, t->alloc, 1);
-	CharString failResult = CharString_createNull();
-	CharString failS = CharString_createNull();
+	String result(alloc), seed(*t->alloc);
+	Error err = Error_none();
 
-	Test_assert(t, "append failure seeds string", CharString_appendFormat(t->alloc, &failS, &err, "%s", "seed"));
+	if(!Test_assert(t, "append failure seed", seed.createCopy("seed", &t->err)))
+		return;
 
-	err = Error_none();
-	const Bool fmtOk = CharString_format(&alloc, &failResult, &err, "%d", (int) 1);
-	Test_assertOomRefused(
-		t, "format first allocation", fmtOk, err, &state, 1, !failResult.ptr && !CharString_length(failResult)
-	);
+	const Bool fmtOk = CharString_format(&alloc, &result.handle(), &err, "%d", 1);
+	Test_assertOomRefused(t, "format first allocation", fmtOk, err, &state, 1, !result.data() && result.empty());
 
 	state.calls = 0;
 	err = Error_none();
-	const Bool appOk = CharString_appendFormat(&alloc, &failS, &err, "%0*d", (int) 400, (int) 9);
-	Test_assertOomRefused(
-		t,
-		"append growth allocation",
-		appOk,
-		err,
-		&state,
-		1,
-		CharString_equalsCStringSensitive(&failS, "seed") && CharString_isNullTerminated(failS)
-	);
 
-	CharString_free(&failS, t->alloc);
-	CharString_free(&failResult, t->alloc);
+	const Bool appOk = CharString_appendFormat(&alloc, &seed.handle(), &err, "%0*d", 400, 9);
+
+	Test_assertOomRefused(
+		t, "append growth allocation", appOk, err, &state, 1,
+		seed == "seed" && seed.view().nullTerminated() && !seed[seed.length()]
+	);
 }
 
 extern "C" void Test_stringFormat(Test *t) {
