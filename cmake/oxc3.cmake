@@ -8,6 +8,10 @@ endif()
 
 set(oxc3SourceJson "${CMAKE_CURRENT_LIST_DIR}/../oxc3_source.json")
 
+unset(OXC3_SOURCE_COMMIT)
+unset(OXC3_SOURCE_DIRTY)
+unset(OXC3_SOURCE_DIRTY_HASH)
+
 if(EXISTS "${oxc3SourceJson}")
 
 	file(READ "${oxc3SourceJson}" oxc3SourceJsonText)

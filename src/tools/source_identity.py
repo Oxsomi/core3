@@ -8,7 +8,7 @@
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	See the
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
@@ -46,7 +46,7 @@ def untracked_files(root):
 
 def dirty_hash(root):
 	# The bytes of the diff against HEAD, then for every untracked file
-	# its path, a NUL, the blob id of its content and a newline. Git hashes
+	# its path, a NUL, the content id or link target hash and a newline. Git hashes
 	# the file itself, with the repo's own filters and object format.
 	digest = hashlib.sha256()
 	digest.update(git(root, ["diff", "HEAD", "--binary", "--full-index", "--no-ext-diff", "--no-textconv"]))
@@ -54,7 +54,13 @@ def dirty_hash(root):
 	for path in untracked_files(root):
 		name = os.fsdecode(path)
 		digest.update(path + b"\0")
-		digest.update(git(root, ["hash-object", f"--path={name}", "--", name]).strip())
+		full_path = os.path.join(root, name)
+
+		if os.path.islink(full_path):
+			link = os.fsencode(os.readlink(full_path))
+			digest.update(b"link:" + hashlib.sha256(link).hexdigest().encode("ascii"))
+		else:
+			digest.update(git(root, ["hash-object", f"--path={name}", "--", name]).strip())
 		digest.update(b"\n")
 
 	return digest.hexdigest()

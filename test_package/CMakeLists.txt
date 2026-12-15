@@ -18,8 +18,12 @@ if(NOT "${OXC3_SOURCE_COMMIT}" STREQUAL "unknown" AND NOT "${OXC3_SOURCE_COMMIT}
 endif()
 
 string(LENGTH "${OXC3_SOURCE_DIRTY_HASH}" oxc3DirtyHashLength)
-if(NOT oxc3DirtyHashLength EQUAL 0 AND NOT oxc3DirtyHashLength EQUAL 64)
-	message(FATAL_ERROR "OXC3_SOURCE_DIRTY_HASH is not empty or a sha256 hash: '${OXC3_SOURCE_DIRTY_HASH}'")
+if(NOT DEFINED OXC3_SOURCE_DIRTY)
+	message(FATAL_ERROR "OXC3_SOURCE_DIRTY is missing")
+endif()
+
+if((OXC3_SOURCE_DIRTY AND NOT oxc3DirtyHashLength EQUAL 64) OR (NOT OXC3_SOURCE_DIRTY AND oxc3DirtyHashLength))
+	message(FATAL_ERROR "OXC3_SOURCE_DIRTY_HASH must be present exactly when the source is dirty")
 endif()
 
 if(NOT oxc3DirtyHashLength EQUAL 0 AND NOT "${OXC3_SOURCE_DIRTY_HASH}" MATCHES "^[0-9a-f]+$")

@@ -8,7 +8,7 @@
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	See the
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
@@ -67,7 +67,9 @@ class SourceIdentityTests(unittest.TestCase):
 		record = {"schema": 1, "version": "3.2.107", "commit": head, "dirty": False, "dirtyHash": ""}
 		self.assertEqual(source_identity.identity(repo, "3.2.107"), record)
 		record["commit"] = "unknown"
-		self.assertEqual(source_identity.identity(os.path.join(self.root, "none"), "3.2.107"), record)
+		plain = os.path.join(self.root, "none")
+		os.mkdir(plain)
+		self.assertEqual(source_identity.identity(plain, "3.2.107"), record)
 		self.assertRegex(source_identity.identity(self.repo("sha256", "sha256"), "1.0")["commit"], "^[0-9a-f]{64}$")
 		git(self.root, "init", "-q", "empty")
 		command = [sys.executable, source_identity.__file__, os.path.join(self.root, "empty"), "--version", "1.0"]
@@ -80,6 +82,20 @@ class SourceIdentityTests(unittest.TestCase):
 		self.assertEqual(self.hash(repo), expected)
 		write(repo, "u.txt", b"new\n")
 		self.assertNotEqual(self.hash(repo), expected)
+
+	def test_untracked_link(self):
+		repo = self.repo("link")
+		path = os.path.join(repo, "asset")
+
+		try:
+			os.symlink("missing", path)
+		except (OSError, NotImplementedError) as error:
+			self.skipTest(str(error))
+
+		first = self.hash(repo)
+		os.unlink(path)
+		os.symlink("different", path)
+		self.assertNotEqual(first, self.hash(repo))
 
 	def test_untracked_option_like_name(self):
 		repo = self.repo("option_name")
