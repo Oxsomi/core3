@@ -75,7 +75,10 @@ namespace {
 
 		const U32 entryId = device.getFirstShaderEntry(shFile.handle(), "main");
 
-		if(entryId == U32_MAX) return false;
+		if(entryId == U32_MAX) {
+			*e_rr = Error_notFound(0, 0, "compute_readback: shader entry main not found");
+			return false;
+		}
 
 		//The bindless write handle is a push constant, so the layout declares it on top of the device's defaults.
 		DescriptorBinding pushConstants{};
@@ -87,7 +90,10 @@ namespace {
 		))
 			return false;
 
-		if(!pushConstants.count) return false;
+		if(!pushConstants.count) {
+			*e_rr = Error_invalidState(0, "compute_readback: shader declares no push constants");
+			return false;
+		}
 
 		pushConstants.visibility = (U32) 1 << EGfxPipelineStage_Compute;
 
@@ -134,7 +140,7 @@ namespace {
 
 		for(U32 i = 0; i < wordCount; ++i)
 			if(values[i] != expectedWord(i)) {
-				Log::errorLn(*alloc, "compute_readback: bad word %u: got %u want %u", i, values[i], expectedWord(i));
+				*e_rr = Error_invalidState(1, "compute_readback: a read back word differs from the expected value");
 				return false;
 			}
 
