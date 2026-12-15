@@ -50,7 +50,7 @@ typedef struct InflateBit {
 } InflateBit;
 
 //One Huffman code set: the code-length counts, the primary table and the subtable area for codes
-// longer than INFLATE_FAST_BITS (slot layouts at INFLATE_LONG_MARKER in inflate.c).
+// longer than INFLATE_FAST_BITS (slot layouts at Inflate_longMarker in inflate.c).
 typedef struct InflateHuffman {
 	U16 counts[INFLATE_MAX_BITS + 1];   //counts[len] = number of codes of length len
 	U16 primary[1 << INFLATE_FAST_BITS];

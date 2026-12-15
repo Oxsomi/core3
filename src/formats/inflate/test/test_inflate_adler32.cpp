@@ -30,7 +30,7 @@
 #include "types/math/rand.h"
 
 //The longest length below (two blocks of 5552 bytes and one more) and 16 bytes of room for the misaligned starts.
-#define INFLATE_ADLER32_SCRATCH (2 * 5552 + 1 + 16)
+static const U64 adler32Scratch = 2 * 5552 + 1 + 16;
 
 static Bool adler32Is(const Buffer buf, EHashImplFlags only, U32 want) {
 	U32 hash = 0;
@@ -48,12 +48,12 @@ void Test_inflateAdler32(Test *t) {
 
 	//A distinct byte per index, so a dropped or transposed byte changes the hash; 0xFF bytes give the largest sums.
 
-	static U8 pattern[INFLATE_ADLER32_SCRATCH];
-	static U8 ffs[INFLATE_ADLER32_SCRATCH];
-	static U8 zeros[5552];        //Zero by construction
-	static U8 maxA0[11200];
+	U8 pattern[adler32Scratch];
+	U8 ffs[adler32Scratch];
+	U8 zeros[5552] = {};
+	U8 maxA0[11200];
 
-	for(U64 i = 0; i < INFLATE_ADLER32_SCRATCH; ++i) {
+	for(U64 i = 0; i < adler32Scratch; ++i) {
 		pattern[i] = (U8) (i * 31 + 7);
 		ffs[i] = 0xFF;
 	}
