@@ -133,7 +133,7 @@ typedef struct CompilerFileCtx {
 
 	CompilerShaderFileJob *job;             //Back-ref for outputs (result/success) + shared read-only inputs
 
-	ListSHEntryRuntime runtimeEntries;      //Owned; whole-entry copies taken under file->lock: finalize fills reflected fields
+	ListSHEntryRuntime runtimeEntries;      //Owned
 	ListU32 compileCombinations;            //Owned
 
 	SHFile shFile;                          //Shared; mutated by leaves under lock
@@ -144,9 +144,27 @@ typedef struct CompilerFileCtx {
 	EGfxBinaryType binaryType;
 	U8 padding[36];
 
-	SpinLock lock;                          //Guards shFile + binaryIndices + runtimeEntries (copies and reflection updates)
+	SpinLock lock;                          //Guards shFile, binaryIndices and reflected entry fields
 
 } CompilerFileCtx;
+
+//Copy the reflected fields under the same lock as their writers. The annotation lists stay immutable.
+static Bool Compiler_copyRuntimeEntry(CompilerFileCtx *file, U16 index, SHEntryRuntime *entry, Error *e_rr) {
+
+	Bool s_uccess = true;
+	const ELockAcquire acq = SpinLock_lock(&file->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidState(1, "Compiler_copyRuntimeEntry() could not lock the entry list"));
+
+	*entry = file->runtimeEntries.ptr[index];
+
+clean:
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&file->lock);
+
+	return s_uccess;
+}
 
 typedef struct CompilerComboCtx {
 
@@ -249,26 +267,17 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 
 	Error errTmp = Error_none(), *e_rr = &errTmp;
 	Bool s_uccess = true;
-	Bool locked = false;
+	ELockAcquire registration = ELockAcquire_Invalid;
 
 	CharString inputPath = job->allFiles.ptr[job->fileId];
 	CompileResult tempResult2 = (CompileResult) { 0 };
-
-	//runtimeEntry is a private shallow copy (refs into file->runtimeEntries, alive for the whole file).
-	//The annotation branch below mutates it, which is why each leaf needs its own.
 
 	LinkEntry linkEntry = combo->linkEntries.ptr[leaf->linkIndex];
 	Buffer uniformData = linkEntry.uniformData;
 	U16 currentCombinationId = linkEntry.combinationId;
 
-	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
-
-	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
-		retError(clean, Error_invalidState(1, "Compiler_compileLinkJob() couldn't lock runtime entries"));
-
-	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[combo->runtimeEntryId];
-
-	SpinLock_unlock(&file->lock);
+	SHEntryRuntime runtimeEntry;
+	gotoIfError3(clean, Compiler_copyRuntimeEntry(file, combo->runtimeEntryId, &runtimeEntry, e_rr));
 
 	//The combination index belongs to the entry being linked (Compiler_getLinkEntries computes it from that entry's
 	// own annotation lists), so it is that entry's lists that turn it back into an identifier.
@@ -414,10 +423,10 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 	//binaryId is derived from the current const SHFile *size,
 	// so the read + registerShaderBinary + binaryIndices push must be one atomic section.
 
-	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Compiler_compileLinkJob() couldn't lock SHFile"));
+	registration = SpinLock_lock(&file->lock, U64_MAX);
 
-	locked = true;
+	if(registration < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Compiler_compileLinkJob() couldn't lock SHFile"));
 
 	U16 binaryId = (U16) file->shFile.binaries.length;
 
@@ -443,12 +452,9 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 		));
 	}
 
-	SpinLock_unlock(&file->lock);
-	locked = false;
-
 clean:
 
-	if(locked)
+	if(registration == ELockAcquire_Acquired)
 		SpinLock_unlock(&file->lock);
 
 	if(!s_uccess) {
@@ -519,14 +525,8 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 	CharString inputPath = job->allFiles.ptr[job->fileId];
 	CharString inputData = job->allShaderText.ptr[job->fileId];
 
-	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
-
-	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
-		retError(clean, Error_invalidState(1, "Compiler_compileCombinationJob() couldn't lock runtime entries"));
-
-	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[ctx->runtimeEntryId];
-
-	SpinLock_unlock(&file->lock);
+	SHEntryRuntime runtimeEntry;
+	gotoIfError3(clean, Compiler_copyRuntimeEntry(file, ctx->runtimeEntryId, &runtimeEntry, e_rr));
 
 	//Compile and return error if failed
 

@@ -130,7 +130,7 @@ Bool Compiler_getLinkEntries(
 				0, "Compiler_getLinkEntries() had an entrypoint that wasn't defined while parsing but is present in reflection"
 			));
 
-		const SHEntryRuntime *entry = &runtimeEntryL.ptr[j];      //Not a copy, see CompilerFileCtx
+		const SHEntryRuntime *entry = &runtimeEntryL.ptr[j];
 
 		if(entry->entry.stage != entrypoint.stage)
 			retError(clean, Error_invalidState(
