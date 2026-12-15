@@ -503,35 +503,47 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 		//A pull of a frame whose recording failed after the pull was recorded reports failure, not the ring's bytes.
 
 		{
-			c::MemoryStreamRef *abandonSink = nullptr;
-			c::U32 landed = 0;
+			using namespace oxc::c;
 
-			if(c::Test_assert(t, "abandonSink", c::MemoryStream_create(
-				sizeof(source), c::EMemoryStreamFlags_IsWritable, &streamType, &abandonSink, &t->err
-			))) {
+			MemoryStreamRef *abandonSink = nullptr;
+			U32 *landed = nullptr;
 
-				c::Test_assert(t, "abandonPull", c::DeviceBufferRef_pullRegionStream(
-					buffer.handle(), 0, sizeof(source), (c::StreamRef*) abandonSink, 0, streamPulled, &landed, &t->err
-				));
+			auto queuePull = [&]() -> Bool {
+				if(!MemoryStream_create(
+					sizeof(source) + sizeof(U32), EMemoryStreamFlags_IsWritable, &streamType, &abandonSink, &t->err
+				))
+					return false;
+
+				//The stream keeps the callback counter alive even if the recovery wait fails.
+				auto *memory = RefPtr_data(abandonSink, c::MemoryStream);
+				landed = (U32*) (memory->data.ptrNonConst + sizeof(source));
+				*landed = 0;
+
+				return DeviceBufferRef_pullRegionStream(
+					buffer.handle(), 0, sizeof(source), (StreamRef*) abandonSink, 0, streamPulled, landed, &t->err
+				);
+			};
+
+			if(Test_assert(t, "abandonPull", queuePull())) {
 
 				device->failEndCommandBuffer = true;
 
-				c::Error abandoned = c::Error_none();
-				const c::Bool frameFails = !dev.submit({ &emptyList }, {}, 0, 0, &abandoned);
+				Error abandoned = Error_none();
+				const Bool frameFails = !dev.submit({ &emptyList }, {}, 0, 0, &abandoned);
 
 				device->failEndCommandBuffer = false;
 
-				c::Test_assert(t, "abandonedFrameFails",
-					frameFails && abandoned.genericError == c::EGenericError_OutOfMemory &&
+				Test_assert(t, "abandonedFrameFails",
+					frameFails && abandoned.genericError == EGenericError_OutOfMemory &&
 					!abandoned.paramId && !abandoned.errorSubId && !dev.isLost()
 				);
 
-				c::Test_assert(t, "abandonResubmit", dev.submit({ &emptyList }, {}, 0, 0, &t->err));
-				c::Test_assert(t, "abandonWait", dev.wait(&t->err));
-				c::Test_assert(t, "abandonedPullFails", landed == 0x100);
+				const Bool resubmitted = dev.submit({ &emptyList }, {}, 0, 0, &t->err);
+				const Bool waited = dev.wait(&t->err);
+				Test_assert(t, "abandonedPullFails", resubmitted && waited && *landed == 0x100);
 			}
 
-			c::RefPtr_dec((c::RefPtr**) &abandonSink);
+			RefPtr_dec((c::RefPtr**) &abandonSink);
 		}
 	}
 
