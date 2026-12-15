@@ -135,23 +135,17 @@ static void Test_meshDeriveCompareRefusal(Test *t, const DeriveCompareRefusal *r
 		row->mesh, row->attributes, row->words, row->material, row->maxAngle, row->diff, t->alloc, &err
 	);
 
-	Test_assert(t, row->name, refused);
-	Test_assert(t, "genericError", err.genericError == row->genericError);
-	Test_assert(t, "paramId", err.paramId == row->paramId);
-	Test_assert(t, "errorSubId", err.errorSubId == row->errorSubId);
+	const MeshDeriveDiff *d = row->diff;
+	const Bool kept = !d || (
+		d->normalMismatches == sentinel.normalMismatches && d->wordMismatches == sentinel.wordMismatches &&
+		d->firstNormalVertex == sentinel.firstNormalVertex && d->firstWordTriangle == sentinel.firstWordTriangle &&
+		d->worstNormalAngle == sentinel.worstNormalAngle && d->worstWordAngle == sentinel.worstWordAngle &&
+		d->materialMismatches == sentinel.materialMismatches && d->skippedDegenerate == sentinel.skippedDegenerate
+	);
 
-	if(row->diff) {
-
-		const MeshDeriveDiff *d = row->diff;
-
-		Test_assert(
-			t, "diff kept",
-			d->normalMismatches == sentinel.normalMismatches && d->wordMismatches == sentinel.wordMismatches &&
-			d->firstNormalVertex == sentinel.firstNormalVertex && d->firstWordTriangle == sentinel.firstWordTriangle &&
-			d->worstNormalAngle == sentinel.worstNormalAngle && d->worstWordAngle == sentinel.worstWordAngle &&
-			d->materialMismatches == sentinel.materialMismatches && d->skippedDegenerate == sentinel.skippedDegenerate
-		);
-	}
+	Test_assert(t, row->name, refused && kept && err.genericError == row->genericError &&
+		err.paramId == row->paramId && err.errorSubId == row->errorSubId
+	);
 }
 
 extern "C" void Test_meshDeriveCompare(Test *t) {
