@@ -194,18 +194,20 @@ void WaitAddress_bump(volatile U32 *word) {
 	_InterlockedExchangeAdd((volatile LONG*) word, 1);
 }
 
-//QueryPerformanceCounter in ns, the monotonic clock the wait measures its timeout on.
+//QueryPerformanceCounter in ns, the monotonic clock the wait measures its timeout on; false when the clock fails.
 
-static Ns WaitAddress_now() {
+static Bool WaitAddress_now(Ns *out) {
 
 	LARGE_INTEGER counter, frequency;
-	QueryPerformanceCounter(&counter);
-	QueryPerformanceFrequency(&frequency);
+
+	if(!QueryPerformanceCounter(&counter) || !QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0)
+		return false;
 
 	const U64 ticks = (U64) counter.QuadPart;
 	const U64 perSecond = (U64) frequency.QuadPart;
 
-	return ticks / perSecond * SECOND + ticks % perSecond * SECOND / perSecond;
+	*out = ticks / perSecond * SECOND + ticks % perSecond * SECOND / perSecond;
+	return true;
 }
 
 Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
@@ -215,11 +217,19 @@ Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
 	//A wait shorter than the system tick can return early and WaitOnAddress can wake with the word unchanged,
 	// so it waits again for what is left, rounded up to whole ms (a DWORD of ms, so ns would overflow past ~4.29 s).
 
-	const Ns start = WaitAddress_now();
+	Ns start;
+
+	if(!WaitAddress_now(&start))
+		return false;
 
 	while(WaitAddress_load(word) == expected) {
 
-		const Ns spent = WaitAddress_now() - start;
+		Ns now;
+
+		if(!WaitAddress_now(&now))
+			return false;
+
+		const Ns spent = now - start;
 
 		if(spent >= timeout)
 			break;

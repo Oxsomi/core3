@@ -244,12 +244,14 @@ void WaitAddress_bump(volatile U32 *word) {
 
 #if _PLATFORM_TYPE != PLATFORM_WEB
 
-	//'timeout' from now on 'clock', as the absolute deadline that futex and pthread_cond_timedwait take.
+	//'timeout' from now on 'clock', as the absolute monotonic deadline both unix waits measure against.
 
-	static struct timespec WaitAddress_deadline(clockid_t clock, Ns timeout) {
+	static Bool WaitAddress_deadline(clockid_t clock, Ns timeout, struct timespec *out) {
 
 		struct timespec deadline;
-		clock_gettime(clock, &deadline);
+
+		if(clock_gettime(clock, &deadline))
+			return false;
 
 		deadline.tv_sec += (time_t) (timeout / SECOND);
 		deadline.tv_nsec += (long) (timeout % SECOND);
@@ -259,7 +261,8 @@ void WaitAddress_bump(volatile U32 *word) {
 			++deadline.tv_sec;
 		}
 
-		return deadline;
+		*out = deadline;
+		return true;
 	}
 
 #endif
@@ -272,7 +275,10 @@ void WaitAddress_bump(volatile U32 *word) {
 
 		//FUTEX_WAIT_BITSET sleeps until an absolute CLOCK_MONOTONIC deadline, so an early wake or EINTR waits for the rest.
 
-		const struct timespec deadline = WaitAddress_deadline(CLOCK_MONOTONIC, timeout);
+		struct timespec deadline;
+
+		if(!WaitAddress_deadline(CLOCK_MONOTONIC, timeout, &deadline))
+			return false;
 
 		while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
 
@@ -280,8 +286,18 @@ void WaitAddress_bump(volatile U32 *word) {
 				SYS_futex, word, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG, expected, &deadline, NULL, FUTEX_BITSET_MATCH_ANY
 			);
 
-			if(res && errno == ETIMEDOUT)
+			if(!res)
+				continue;
+
+			const int error = errno;
+
+			//Only EINTR and EAGAIN are transient; ETIMEDOUT ends the wait, any other error refuses at once.
+
+			if(error == ETIMEDOUT)
 				break;
+
+			if(error != EINTR && error != EAGAIN)
+				return false;
 		}
 
 		return __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
@@ -307,16 +323,46 @@ void WaitAddress_bump(volatile U32 *word) {
 	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
 
 		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+		struct timespec deadline;
+
+		if(!WaitAddress_deadline(CLOCK_MONOTONIC, timeout, &deadline))
+			return false;
+
 		pthread_mutex_lock(&waitMutex);
 
-		const struct timespec deadline = WaitAddress_deadline(CLOCK_REALTIME, timeout);
+		Bool failed = false;
 
 		while(__atomic_load_n(word, __ATOMIC_ACQUIRE) == expected) {
-			if(pthread_cond_timedwait(&waitCond, &waitMutex, &deadline))
+
+			struct timespec now;
+
+			if(clock_gettime(CLOCK_MONOTONIC, &now)) {
+				failed = true;
 				break;
+			}
+
+			if(now.tv_sec >= deadline.tv_sec && (now.tv_sec > deadline.tv_sec || now.tv_nsec >= deadline.tv_nsec))
+				break;
+
+			//pthread_cond_timedwait_relative_np takes a duration, so the monotonic deadline becomes the time left.
+
+			struct timespec left = { deadline.tv_sec - now.tv_sec, deadline.tv_nsec - now.tv_nsec };
+
+			if(left.tv_nsec < 0) {
+				left.tv_nsec += (long) SECOND;
+				--left.tv_sec;
+			}
+
+			const int waitResult = pthread_cond_timedwait_relative_np(&waitCond, &waitMutex, &left);
+
+			if(waitResult && waitResult != ETIMEDOUT) {
+				failed = true;
+				break;
+			}
 		}
 
-		const Bool woken = __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
+		const Bool woken = !failed && __atomic_load_n(word, __ATOMIC_ACQUIRE) != expected;
 
 		pthread_mutex_unlock(&waitMutex);
 		return woken;

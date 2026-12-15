@@ -179,6 +179,9 @@ function(oxc3_add_bundled_test)
 	#  are unix-like) and never the Windows one, which needs Windows.h.
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
 
+	# types/container/test/<platform>/ holds the idle-CPU platform unit the same way; a bundle keeps the unix one.
+	list(FILTER bundledSources EXCLUDE REGEX "/types/container/test/windows/")
+
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
 	if(T_SHARED)

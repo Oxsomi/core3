@@ -44,10 +44,6 @@
 	#define JOBQUEUE_TEST_THREADS 4
 #endif
 
-#if _PLATFORM_TYPE == PLATFORM_LINUX
-	#include <time.h>      //The idle-CPU row reads CLOCK_PROCESS_CPUTIME_ID, which has no OxC3 API
-#endif
-
 //The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
 // which already pulled its C-header deps into oxc::c).
 //Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
@@ -80,6 +76,8 @@ struct alignas(256) AlignedJob {
 		return true;
 	}
 };
+
+extern "C" void Test_typesContainerIdleCpu(oxc::c::Test *t);
 
 extern "C" void Test_hpp(oxc::c::Test *t) {
 
@@ -276,25 +274,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 	}
 	Test_assert(t, "JobQueue: discard path frees storage (see leak check)", true);
 
-	//An idle queue burns no CPU: its workers block on their word instead of polling.
-
-#if _PLATFORM_TYPE == PLATFORM_LINUX && JOBQUEUE_TEST_THREADS > 1
-	{
-		JobQueue queue;
-		Test_assert(t, "JobQueue: init for idle check", queue.init(JOBQUEUE_TEST_THREADS, alloc, e_rr));
-
-		c::Thread_sleep(50 * c::MS);     //Park the workers in their blocking wait
-
-		struct timespec cpu0, cpu1;
-		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu0);
-		c::Thread_sleep(200 * c::MS);
-		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu1);
-
-		const c::U64 cpuUs = (c::U64) ((cpu1.tv_sec - cpu0.tv_sec) * 1000000 + (cpu1.tv_nsec - cpu0.tv_nsec) / 1000);
-
-		Test_assert(t, "JobQueue: idle CPU under 20 ms", cpuUs < 20 * 1000);
-	}
-#endif
+	Test_typesContainerIdleCpu(t);
 
 	//A push wakes the one blocked worker: the median of 5 pushes starts the job under the 10 ms safety net.
 
