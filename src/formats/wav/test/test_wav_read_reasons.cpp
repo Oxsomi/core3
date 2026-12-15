@@ -32,12 +32,6 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-typedef enum EWavBase {
-	EWavBase_Plain,
-	EWavBase_Extensible,
-	EWavBase_Pcm64
-} EWavBase;
-
 static_assert(sizeof(RIFFHeader) == 12 && sizeof(RIFFFmtHeader) == 24 && sizeof(RIFFFmtExtended) == 12, "no padding");
 
 typedef struct WavSamples {
@@ -61,25 +55,6 @@ typedef struct WavExtensible {
 } WavExtensible;
 
 static_assert(sizeof(WavSamples) == 8 && sizeof(WavPlain) == 52 && sizeof(WavExtensible) == 76, "layout sizes");
-
-typedef struct WavPatch {
-	U64 offset;
-	U64 size;
-	U64 value;
-} WavPatch;
-
-typedef struct WavBase {
-	const void *data;
-	U64 size;
-} WavBase;
-
-typedef struct RefusalRow {
-	const C8 *name;
-	EWavBase base;
-	WavPatch patches[2];
-	EGenericError generic;
-	U32 subId;
-} RefusalRow;
 
 static const WavPlain plainFile = {
 	.riff = {
@@ -114,139 +89,93 @@ static const WavExtensible extensibleFile = {
 	.bytes = plainFile.bytes
 };
 
-static const WavPlain pcm64File = {
-	.riff = plainFile.riff,
-	.fmt = {
-		.section = plainFile.fmt.section,
-		.format = ERIFFAudioFormat_PCM, .channels = 2, .frequency = 48000,
-		.bytesPerSecond = 768000, .bytesPerBlock = 16, .stride = 64
-	},
-	.data = plainFile.data
+template<class File>
+struct WavCase {
+	const C8 *name;
+	EGenericError generic;
+	U32 subId;
+	void (*change)(File &);
 };
 
-static const WavBase bases[] = {
-	{ &plainFile, sizeof(WavPlain) },
-	{ &extensibleFile, sizeof(WavExtensible) },
-	{ &pcm64File, sizeof(WavPlain) }
-};
-
-static void patchBytes(U8 *dst, U64 offset, U64 size, U64 value) {
-	if(!size)
-		return;
-	Buffer_memcpy(Buffer_createRef(dst + offset, size), Buffer_createRefConst(&value, size));
-}
-
-static Bool readPatched(
+template<class File, std::size_t N>
+static void checkCases(
 	Test *t,
-	const oxc::MemoryStreamType &types,
-	EWavBase base,
-	const WavPatch *patches,
-	U64 count,
-	Error *err
+	const C8 *name,
+	const File &original,
+	const WavCase<File> (&rows)[N]
 ) {
 
+	const oxc::MemoryStreamType types(t->alloc);
 	oxc::Buffer bytes(*t->alloc);
 	oxc::MemoryStream stream;
-	WAVFile wf{};
-	Bool read = bytes.createEmptyBytes(bases[base].size, err) &&
-		Buffer_memcpy(bytes.handle(), Buffer_createRefConst(bases[base].data, bases[base].size));
+	WAVFile valid{};
 
-	if(read) {
-		for(U64 i = 0; i < count; ++i)
-			patchBytes(bytes.handle().ptrNonConst, patches[i].offset, patches[i].size, patches[i].value);
+	if(!Test_assert(t, name,
+		bytes.createUninitializedBytes(sizeof(File), &t->err) &&
+		Buffer_memcpy(bytes.handle(), Buffer_createRefConst(&original, sizeof(File))) &&
+		oxc::MemoryStream::fromBufferRegion(bytes, types, stream, 0, 0, &t->err) &&
+		WAV_read(stream.handle(), 0, 0, t->alloc, &valid, &t->err)
+	))
+		return;
 
-		read = oxc::MemoryStream::fromBufferRegion(bytes, types, stream, 0, 0, err) &&
-			WAV_read(stream.handle(), 0, 0, t->alloc, &wf, err);
+	for(const auto &row : rows) {
+
+		File file = original;
+		row.change(file);
+
+		WAVFile result{};
+		Error err = Error_none();
+		const Bool copied = Buffer_memcpy(bytes.handle(), Buffer_createRefConst(&file, sizeof(File)));
+		const Bool read = copied && WAV_read(stream.handle(), 0, 0, t->alloc, &result, &err);
+
+		Test_assert(t, row.name, copied && !read && err.genericError == row.generic &&
+			!err.paramId && err.errorSubId == row.subId
+		);
 	}
-
-	return read;
-}
-
-static void assertReads(Test *t, const oxc::MemoryStreamType &types, EWavBase base, const C8 *name) {
-	Error err = Error_none();
-	Bool read = readPatched(t, types, base, nullptr, 0, &err);
-	Test_assert(t, name, read);
-}
-
-static void assertRefusal(Test *t, const oxc::MemoryStreamType &types, const RefusalRow *row) {
-
-	Error err = Error_none();
-	Bool read = readPatched(t, types, row->base, row->patches, sizeof(row->patches) / sizeof(row->patches[0]), &err);
-	Test_assert(
-		t, row->name, !read && err.genericError == row->generic && err.paramId == 0 && err.errorSubId == row->subId
-	);
 }
 
 extern "C" void Test_WAVReadReasons(Test *t) {
 
-	Test_setModule(t, "WAV read: refusal sub ids");
-	const oxc::MemoryStreamType types(t->alloc);
+	Test_setModule(t, "WAV read refusals");
 
-	assertReads(t, types, EWavBase_Plain, "plain base reads");
-	assertReads(t, types, EWavBase_Extensible, "extensible base reads");
-
-	static const RefusalRow rows[] = {
-		{ "RIFX magic", EWavBase_Plain, { { offsetof(WavPlain, riff.section.magicNumber), 4, C8x4('R', 'I', 'F', 'X') } },
-			EGenericError_InvalidParameter, 0
-		},
-		{ "WAVX file magic", EWavBase_Plain, { { offsetof(WavPlain, riff.magicNumberFile), 4, C8x4('W', 'A', 'V', 'X') } },
-			EGenericError_InvalidParameter, 1
-		},
-		{ "second fmt chunk", EWavBase_Plain, { { offsetof(WavPlain, data.magicNumber), 4, RIFFFmtHeader_magic } },
-			EGenericError_InvalidParameter, 2
-		},
-		{ "frequency zero", EWavBase_Plain, { { offsetof(WavPlain, fmt.frequency), 4, 0 } },
-			EGenericError_InvalidParameter, 3
-		},
-		{ "second data chunk", EWavBase_Plain, { { offsetof(WavPlain, fmt.section.magicNumber), 4, RIFFDataHeader_magic } },
-			EGenericError_InvalidParameter, 6
-		},
-		{ "no data chunk", EWavBase_Plain, { { offsetof(WavPlain, data.magicNumber), 4, RIFFListHeader_magic } },
-			EGenericError_InvalidParameter, 7
-		},
-		{ "data length not a multiple", EWavBase_Plain, { { offsetof(WavPlain, data.size), 4, 7 } },
-			EGenericError_InvalidParameter, 8
-		},
-		{ "fmt chunk too small", EWavBase_Plain, { { offsetof(WavPlain, fmt.section.size), 4, 15 } },
-			EGenericError_InvalidState, 0
-		},
-		{ "channels zero", EWavBase_Plain, { { offsetof(WavPlain, fmt.channels), 2, 0 } },
-			EGenericError_InvalidState, 1
-		},
-		{ "bytesPerSecond wrong", EWavBase_Plain, { { offsetof(WavPlain, fmt.bytesPerSecond), 4, 192001 } },
-			EGenericError_InvalidState, 2
-		},
-		{ "bytesPerBlock wrong", EWavBase_Plain, { { offsetof(WavPlain, fmt.bytesPerSecond), 4, 48000 * 3 },
-			{ offsetof(WavPlain, fmt.bytesPerBlock), 2, 3 } }, EGenericError_InvalidState, 3
-		},
-		//33 >> 3 == 4, so only the bit count is wrong
-		{ "stride 33", EWavBase_Plain, { { offsetof(WavPlain, fmt.channels), 2, 1 },
-			{ offsetof(WavPlain, fmt.stride), 2, 33 } }, EGenericError_InvalidState, 4
-		},
-		{ "format not PCM or float", EWavBase_Plain, { { offsetof(WavPlain, fmt.format), 2, 2 } },
-			EGenericError_InvalidState, 8
-		},
-		{ "float 16 bit", EWavBase_Plain, { { offsetof(WavPlain, fmt.format), 2, ERIFFAudioFormat_IEEE754 } },
-			EGenericError_InvalidState, 10
-		},
-		{ "GUID suffix changed", EWavBase_Extensible, { { offsetof(WavExtensible, guidTail), 1, 1 } },
-			EGenericError_InvalidParameter, 4
-		},
-		{ "extensible subformat 2", EWavBase_Extensible, { { offsetof(WavExtensible, ext.guid0), 4, 2 } },
-			EGenericError_InvalidParameter, 5
-		},
-		{ "extensible too small", EWavBase_Extensible, { { offsetof(WavExtensible, fmt.section.size), 4, 39 } },
-			EGenericError_InvalidState, 5
-		},
-		{ "cbSize not 22", EWavBase_Extensible, { { offsetof(WavExtensible, ext.cbSize), 2, 21 } },
-			EGenericError_InvalidState, 6
-		},
-		{ "bitsPerSample zero", EWavBase_Extensible, { { offsetof(WavExtensible, ext.bitsPerSample), 2, 0 } },
-			EGenericError_InvalidState, 7
-		},
-		{ "PCM 64 bit", EWavBase_Pcm64, { }, EGenericError_InvalidState, 9 }
+	static const WavCase<WavPlain> plain[] = {
+		{ "RIFF magic", EGenericError_InvalidParameter, 0, [](WavPlain &f) { f.riff.section.magicNumber = 0; } },
+		{ "WAVE magic", EGenericError_InvalidParameter, 1, [](WavPlain &f) { f.riff.magicNumberFile = 0; } },
+		{ "second fmt", EGenericError_InvalidParameter, 2, [](WavPlain &f) { f.data.magicNumber = RIFFFmtHeader_magic; } },
+		{ "frequency zero", EGenericError_InvalidParameter, 3, [](WavPlain &f) { f.fmt.frequency = 0; } },
+		{ "second data", EGenericError_InvalidParameter, 6, [](WavPlain &f) {
+			f.fmt.section.magicNumber = RIFFDataHeader_magic;
+		}},
+		{ "no data", EGenericError_InvalidParameter, 7, [](WavPlain &f) { f.data.magicNumber = RIFFListHeader_magic; } },
+		{ "partial block", EGenericError_InvalidParameter, 8, [](WavPlain &f) { f.data.size = 7; } },
+		{ "short fmt", EGenericError_InvalidState, 0, [](WavPlain &f) { f.fmt.section.size = 15; } },
+		{ "channels zero", EGenericError_InvalidState, 1, [](WavPlain &f) { f.fmt.channels = 0; } },
+		{ "byte rate", EGenericError_InvalidState, 2, [](WavPlain &f) { ++f.fmt.bytesPerSecond; } },
+		{ "block size", EGenericError_InvalidState, 3, [](WavPlain &f) {
+			f.fmt.bytesPerSecond = 48000 * 3;
+			f.fmt.bytesPerBlock = 3;
+		}},
+		{ "stride 33", EGenericError_InvalidState, 4, [](WavPlain &f) {
+			f.fmt.channels = 1;
+			f.fmt.stride = 33;
+		}},
+		{ "unsupported format", EGenericError_InvalidState, 8, [](WavPlain &f) { f.fmt.format = 2; } },
+		{ "PCM 64 bit", EGenericError_InvalidState, 9, [](WavPlain &f) {
+			f.fmt.bytesPerSecond = 768000;
+			f.fmt.bytesPerBlock = 16;
+			f.fmt.stride = 64;
+		}},
+		{ "float 16 bit", EGenericError_InvalidState, 10, [](WavPlain &f) { f.fmt.format = ERIFFAudioFormat_IEEE754; } }
 	};
 
-	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
-		assertRefusal(t, types, &rows[i]);
+	static const WavCase<WavExtensible> extended[] = {
+		{ "GUID suffix", EGenericError_InvalidParameter, 4, [](WavExtensible &f) { f.guidTail[0] = 1; } },
+		{ "subformat", EGenericError_InvalidParameter, 5, [](WavExtensible &f) { f.ext.guid0 = 2; } },
+		{ "short extensible", EGenericError_InvalidState, 5, [](WavExtensible &f) { f.fmt.section.size = 39; } },
+		{ "cbSize", EGenericError_InvalidState, 6, [](WavExtensible &f) { f.ext.cbSize = 21; } },
+		{ "valid bits", EGenericError_InvalidState, 7, [](WavExtensible &f) { f.ext.bitsPerSample = 0; } }
+	};
+
+	checkCases(t, "plain file", plainFile, plain);
+	checkCases(t, "extensible file", extensibleFile, extended);
 }

@@ -184,7 +184,7 @@ Bool WAV_read(StreamRef *streamRef, U64 off, U64 len, const Allocator *alloc, WA
 
 				if(result->fmt.stride <= 24 && result->fmt.format != ERIFFAudioFormat_PCM)
 					retError(clean, Error_invalidState(
-						10, "WAV_read() format unsupported for 8 or 16 bit depth"
+						10, "WAV_read() IEEE float requires 32 or 64 bit samples"
 					));
 
 				hasFmt = true;
