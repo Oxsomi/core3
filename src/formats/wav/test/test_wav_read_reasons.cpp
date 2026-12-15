@@ -40,11 +40,15 @@ typedef enum EWavBase {
 
 static_assert(sizeof(RIFFHeader) == 12 && sizeof(RIFFFmtHeader) == 24 && sizeof(RIFFFmtExtended) == 12, "no padding");
 
+typedef struct WavSamples {
+	U8 values[8];
+} WavSamples;
+
 typedef struct WavPlain {
 	RIFFHeader riff;
 	RIFFFmtHeader fmt;
 	RIFFDataHeader data;
-	U8 bytes[8];
+	WavSamples bytes;
 } WavPlain;
 
 typedef struct WavExtensible {
@@ -53,8 +57,10 @@ typedef struct WavExtensible {
 	RIFFFmtExtended ext;
 	U8 guidTail[12];
 	RIFFDataHeader data;
-	U8 bytes[8];
+	WavSamples bytes;
 } WavExtensible;
+
+static_assert(sizeof(WavSamples) == 8 && sizeof(WavPlain) == 52 && sizeof(WavExtensible) == 76, "layout sizes");
 
 typedef struct WavPatch {
 	U64 offset;
@@ -86,25 +92,26 @@ static const WavPlain plainFile = {
 		.bytesPerBlock = 4, .stride = 16
 	},
 	.data = { RIFFDataHeader_magic, 8 },
-	.bytes = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 }
+	.bytes = { { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 } }
 };
 
 static const WavExtensible extensibleFile = {
 	.riff = {
-		.section = { RIFFHeader_magic, (U32) (sizeof(WavExtensible) - sizeof(RIFFSection)) },
-		.magicNumberFile = RIFFWAVHeader_magic
+		.section = { plainFile.riff.section.magicNumber, (U32) (sizeof(WavExtensible) - sizeof(RIFFSection)) },
+		.magicNumberFile = plainFile.riff.magicNumberFile
 	},
 	.fmt = {
-		.section = { RIFFFmtHeader_magic,
+		.section = { plainFile.fmt.section.magicNumber,
 			(U32) (offsetof(WavExtensible, data) - offsetof(WavExtensible, fmt) - sizeof(RIFFSection))
 		},
-		.format = 0xFFFE, .channels = 2, .frequency = 48000, .bytesPerSecond = 192000,
-		.bytesPerBlock = 4, .stride = 16
+		.format = 0xFFFE, .channels = plainFile.fmt.channels, .frequency = plainFile.fmt.frequency,
+		.bytesPerSecond = plainFile.fmt.bytesPerSecond, .bytesPerBlock = plainFile.fmt.bytesPerBlock,
+		.stride = plainFile.fmt.stride
 	},
 	.ext = { .cbSize = 22, .bitsPerSample = 16, .guid0 = 1 },
 	.guidTail = { 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 },
-	.data = { RIFFDataHeader_magic, 8 },
-	.bytes = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 }
+	.data = plainFile.data,
+	.bytes = plainFile.bytes
 };
 
 static const WavPlain pcm64File = {
