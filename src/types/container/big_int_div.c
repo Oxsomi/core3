@@ -229,10 +229,26 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 	}
 }
 
+//True when the declared word ranges of x and y share a storage byte, high zero words
+// included; an empty range overlaps nothing.
+static Bool bigIntOverlap(BigInt x, BigInt y) {
+
+	const uintptr_t xStart = (uintptr_t) x.data;
+	const uintptr_t yStart = (uintptr_t) y.data;
+	const U64 xBytes = BigInt_byteCount(x);
+	const U64 yBytes = BigInt_byteCount(y);
+
+	if(!xBytes || !yBytes)
+		return false;
+
+	return xStart <= yStart ? yStart - xStart < xBytes : xStart - yStart < yBytes;
+}
+
 //Divides a by b in place and writes the remainder a % b into rem, which may be null.
-//a keeps its word count, so its bit count is kept. b must not be zero and a must not be
-// read only; rem must not be read only, may not share a's storage and must hold at least
-// b.length words. When a is smaller than b the quotient is zero and the remainder is a.
+//a keeps its word count, so its bit count is kept. b must not be zero, a must be writable
+// and the three may not share storage; rem must be writable, may be null and otherwise
+// holds at least b.length words. When a is smaller than b the quotient is zero and the
+// remainder is a.
 Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -250,9 +266,9 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 		retError(clean, Error_invalidParameter(2, 0, "BigInt_divMod()::b is zero"));
 
 	//The Knuth path copies a into the window and zeroes a before filling the divisor
-	// from b, so b sharing a's storage would leave a zeroed divisor and crash on a
-	// division by zero. This also covers BigInt_div and BigInt_mod, which reach here.
-	if(b.data == a->data)
+	// from b, so b overlapping a would leave a zeroed divisor and crash on a division
+	// by zero. This also covers BigInt_div and BigInt_mod, which reach here.
+	if(bigIntOverlap(b, *a))
 		retError(clean, Error_invalidParameter(2, 1, "BigInt_divMod()::b may not alias a"));
 
 	if(rem) {
@@ -260,10 +276,11 @@ Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Err
 		if(rem->isConst)
 			retError(clean, Error_constData(3, 0, "BigInt_divMod()::rem is read only"));
 
-		//Compares base pointers, so this refuses rem sharing a's storage; interior
-		// overlaps of a's buffer are not detected here.
-		if(rem->data == a->data)
+		if(bigIntOverlap(*rem, *a))
 			retError(clean, Error_invalidParameter(3, 0, "BigInt_divMod()::rem may not alias a"));
+
+		if(bigIntOverlap(*rem, b))
+			retError(clean, Error_invalidParameter(3, 2, "BigInt_divMod()::rem may not alias b"));
 
 		if(rem->length < b.length)
 			retError(clean, Error_outOfBounds(3, rem->length, b.length,

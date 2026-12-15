@@ -401,12 +401,73 @@ static void Test_bigIntDivExtreme(Test *t) {
 	Test_assert(t, "BigInt_divMod extreme identity", !BigInt_neq(aBig, aOrigBig));
 }
 
+//Refusal table rows: name, operation (0 divMod, 1 div, 2 mod), allocator, refused error triple
+// and a setup lambda that fills the case's buffers and points a, b and rem at them.
+struct BigIntDivRefusalCase {
+	BigInt a;
+	BigInt b;
+	BigInt rem;
+	U64 bufs[3][3];
+};
+
+struct BigIntDivRefusalRow {
+	const C8 *name;
+	Bool (*setup)(BigIntDivRefusalCase &c);
+	U8 op;
+	const Allocator *alloc;
+	EGenericError genericError;
+	U32 paramId;
+	U32 errorSubId;
+};
+
+//Runs one refusal row: setup builds the operands, the operation runs with a fresh error, and
+// the error triple, the false return and the untouched backing words are checked.
+static void Test_bigIntDivRefusal(Test *t, const BigIntDivRefusalRow &row) {
+
+	//Prefill the backing words so a is nonzero and above b and b is nonzero: the value checks
+	// must not fire on the structural rows, and the allocation rows must reach the allocator.
+	BigIntDivRefusalCase c{};
+	c.bufs[0][0] = 0x0123456789ABCDEF;
+	c.bufs[0][1] = 0xFEDCBA9876543210;
+	c.bufs[1][0] = 0xFEDCBA9876543210;
+	c.bufs[1][1] = 0x1234567890ABCDEF;
+	c.bufs[2][0] = 0xAAAAAAAAAAAAAAAA;
+	c.bufs[2][1] = 0x5555555555555555;
+
+	if(!row.setup(c)) {
+		Test_assert(t, row.name, false);
+		return;
+	}
+
+	const BigIntDivRefusalCase before = c;
+
+	Error err = Error_none();
+	Bool result;
+
+	if(row.op == 0)
+		result = BigInt_divMod(c.a.data ? &c.a : NULL, c.b, c.rem.data ? &c.rem : NULL, row.alloc, &err);
+	else if(row.op == 1)
+		result = BigInt_div(c.a.data ? &c.a : NULL, c.b, row.alloc, &err);
+	else result = BigInt_mod(c.a.data ? &c.a : NULL, c.b, row.alloc, &err);
+
+	Bool unchanged = true;
+
+	for(U64 i = 0; i < 3; ++i)
+		for(U64 w = 0; w < 3; ++w)
+			unchanged = unchanged && before.bufs[i][w] == c.bufs[i][w];
+
+	Test_assert(t, row.name, !result && err.genericError == row.genericError && err.paramId == row.paramId &&
+		err.errorSubId == row.errorSubId && unchanged
+	);
+}
+
 //Refusal rows: every check of BigInt_divMod, BigInt_div and BigInt_mod fires with the expected
-// error, leaves a and rem untouched, and each refusal also runs with e_rr = NULL.
+// error, leaves the backing words untouched, and each refusal also runs with e_rr = NULL.
 static void Test_bigIntDivErrors(Test *t) {
 
-	//a must stay above b on every refusal row below: the a < b early return legitimately
-	// writes the quotient zero and the remainder, which would clobber the untouched checks.
+	//a stays above b so the a < b early return cannot clobber the untouched checks; the failing
+	// allocator drives the allocation path, reporting out of memory before any arithmetic.
+	const Allocator failAlloc = { .ptr = NULL, .alloc = bigIntDivFailAlloc, .free = bigIntDivFailFree };
 	U64 aBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
 	U64 aCheckBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
 	U64 bBuf[2] = { 0x0FEDCBA9876543210, 0x1234567890ABCDEF };
@@ -414,12 +475,9 @@ static void Test_bigIntDivErrors(Test *t) {
 	U64 remBuf[2] = { 0xAAAAAAAAAAAAAAAA, 0x5555555555555555 };
 	U64 remCheckBuf[2] = { 0xAAAAAAAAAAAAAAAA, 0x5555555555555555 };
 	U64 smallRemBuf[1] = { 0x1111111111111111 };
-	U64 smallCheckBuf[1] = { 0x1111111111111111 };
 	BigInt aBig = {}, bBig = {}, zeroBBig = {}, rBig = {};
-	BigInt constABig = {}, constRBig = {}, aliasRBig = {}, smallRBig = {};
-	BigInt aliasBBig = {};
-	BigInt aExpectedBig = {}, rExpectedBig = {}, smallExpectedBig = {};
-	Error err = Error_none();
+	BigInt constABig = {}, constRBig = {}, aliasRBig = {}, smallRBig = {}, aliasBBig = {};
+	BigInt aExpectedBig = {}, rExpectedBig = {};
 
 	if (
 		!BigInt_createRef(aBuf, 2, &aBig, &t->err) ||
@@ -432,118 +490,108 @@ static void Test_bigIntDivErrors(Test *t) {
 		!BigInt_createRef(aBuf, 2, &aliasBBig, &t->err) ||
 		!BigInt_createRef(smallRemBuf, 1, &smallRBig, &t->err) ||
 		!BigInt_createRefConst(aCheckBuf, 2, &aExpectedBig, &t->err) ||
-		!BigInt_createRefConst(remCheckBuf, 2, &rExpectedBig, &t->err) ||
-		!BigInt_createRefConst(smallCheckBuf, 1, &smallExpectedBig, &t->err)
+		!BigInt_createRefConst(remCheckBuf, 2, &rExpectedBig, &t->err)
 	) {
 		Test_assert(t, "BigInt_divMod errors createRef", false);
 		return;
 	}
 
-	//A real zero divisor spanning two words is refused before anything is allocated, so it
-	// cannot leak: the zero check has to look at every word, and a zero word is padding.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod b zero fails", !BigInt_divMod(&aBig, zeroBBig, &rBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod b zero generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod b zero paramId", err.paramId == 2);
-	Test_assert(t, "BigInt_divMod b zero errorSubId", err.errorSubId == 0);
-	Test_assert(t, "BigInt_divMod b zero a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod b zero rem untouched", !BigInt_neq(rBig, rExpectedBig));
+	//The refusal table: one row per refused shape, each naming its own error triple; the rows
+	// share the case struct so every row refuses on its own geometry.
+	const BigIntDivRefusalRow rows[] = {
+		{ "null a", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_NullPointer, 1, 0
+		},
+		{ "const a", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRefConst(c.bufs[0], 2, &c.a, NULL) &&
+					BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_ConstData, 1, 0
+		},
 
-	//A null dividend is refused.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod null a fails", !BigInt_divMod(0, bBig, &rBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod null a generic", err.genericError == EGenericError_NullPointer);
-	Test_assert(t, "BigInt_divMod null a paramId", err.paramId == 1);
-	Test_assert(t, "BigInt_divMod null a errorSubId", err.errorSubId == 0);
-	Test_assert(t, "BigInt_divMod null a a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod null a rem untouched", !BigInt_neq(rBig, rExpectedBig));
+		{ "b zero", [](BigIntDivRefusalCase &c) {
+				c.bufs[1][0] = 0; c.bufs[1][1] = 0;
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) &&
+					BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 0
+		},
 
-	//A read only dividend is refused.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod const a fails", !BigInt_divMod(&constABig, bBig, &rBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod const a generic", err.genericError == EGenericError_ConstData);
-	Test_assert(t, "BigInt_divMod const a paramId", err.paramId == 1);
-	Test_assert(t, "BigInt_divMod const a errorSubId", err.errorSubId == 0);
-	Test_assert(t, "BigInt_divMod const a a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod const a rem untouched", !BigInt_neq(rBig, rExpectedBig));
+		{ "b zero mod", [](BigIntDivRefusalCase &c) {
+				c.bufs[1][0] = 0; c.bufs[1][1] = 0;
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL);
+			}, 2, t->alloc, EGenericError_InvalidParameter, 2, 2
+		},
+		{ "b alias a divMod", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 1
+		},
+		{ "b alias a div", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL);
+			}, 1, t->alloc, EGenericError_InvalidParameter, 2, 1
+		},
+		{ "b alias a mod", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL);
+			}, 2, t->alloc, EGenericError_InvalidParameter, 2, 1
+		},
+		{ "b inside a", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0] + 1, 1, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 1
+		},
+		{ "const rem", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRefConst(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_ConstData, 3, 0
+		},
+		{ "rem alias a", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[0], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
+		},
+		{ "rem equals b", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[1], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
+		},
+		{ "rem inside a at 1", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[0] + 1, 1, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
+		},
+		{ "rem inside b at 1", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[1] + 1, 1, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
+		},
+		{ "rem inside a reversed", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0] + 1, 1, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[0], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
+		},
+		{ "rem inside b reversed", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1] + 1, 1, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[1], 2, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
+		},
+		{ "rem too short", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[2], 1, &c.rem, NULL);
+			}, 0, t->alloc, EGenericError_OutOfBounds, 3, 0
+		},
+		{ "alloc fail divMod", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
+					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
+			}, 0, &failAlloc, EGenericError_OutOfMemory, 0, 0
+		},
+		{ "alloc fail mod", [](BigIntDivRefusalCase &c) {
+				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL);
+			}, 2, &failAlloc, EGenericError_OutOfMemory, 0, 0
+		}
+	};
 
-	//A read only remainder is refused.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod const rem fails", !BigInt_divMod(&aBig, bBig, &constRBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod const rem generic", err.genericError == EGenericError_ConstData);
-	Test_assert(t, "BigInt_divMod const rem paramId", err.paramId == 3);
-	Test_assert(t, "BigInt_divMod const rem errorSubId", err.errorSubId == 0);
-	Test_assert(t, "BigInt_divMod const rem a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod const rem rem untouched", !BigInt_neq(rBig, rExpectedBig));
-
-	//A remainder sharing the dividend's storage is refused.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod rem alias fails", !BigInt_divMod(&aBig, bBig, &aliasRBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod rem alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod rem alias paramId", err.paramId == 3);
-	Test_assert(t, "BigInt_divMod rem alias errorSubId", err.errorSubId == 0);
-	Test_assert(t, "BigInt_divMod rem alias a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod rem alias rem untouched", !BigInt_neq(rBig, rExpectedBig));
-
-	//A remainder too small for the divisor is refused. This is the limit + 1 row: rem holds
-	// b.length - 1 words, one short of the b.length the divisor needs.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod rem small fails", !BigInt_divMod(&aBig, bBig, &smallRBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod rem small generic", err.genericError == EGenericError_OutOfBounds);
-	Test_assert(t, "BigInt_divMod rem small paramId", err.paramId == 3);
-	Test_assert(t, "BigInt_divMod rem small errorSubId", err.errorSubId == 0);
-
-	Test_assert(t, "BigInt_divMod rem small a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod rem small rem untouched", !BigInt_neq(smallRBig, smallExpectedBig));
-
-	//The BigInt_mod wrapper refuses a zero divisor with its own error code.
-	err = Error_none();
-	Test_assert(t, "BigInt_mod b zero fails", !BigInt_mod(&aBig, zeroBBig, t->alloc, &err));
-	Test_assert(t, "BigInt_mod b zero generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_mod b zero paramId", err.paramId == 2);
-	Test_assert(t, "BigInt_mod b zero errorSubId", err.errorSubId == 2);
-	Test_assert(t, "BigInt_mod b zero a untouched", !BigInt_neq(aBig, aExpectedBig));
-
-	//A failing allocator drives the allocation path: the scratch buffers cannot be created, so the
-	// call reports out of memory before any arithmetic and a and rem stay untouched.
-	const Allocator failAlloc = { .ptr = NULL, .alloc = bigIntDivFailAlloc, .free = bigIntDivFailFree };
-
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod alloc fail", !BigInt_divMod(&aBig, bBig, &rBig, &failAlloc, &err));
-	Test_assert(t, "BigInt_divMod alloc fail generic", err.genericError == EGenericError_OutOfMemory);
-	Test_assert(t, "BigInt_divMod alloc fail a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod alloc fail rem untouched", !BigInt_neq(rBig, rExpectedBig));
-
-	//The BigInt_mod wrapper allocates its remainder buffer through the same allocator, so a failing
-	// allocator is refused there too, before any arithmetic, leaving a untouched.
-	err = Error_none();
-	Test_assert(t, "BigInt_mod alloc fail", !BigInt_mod(&aBig, bBig, &failAlloc, &err));
-	Test_assert(t, "BigInt_mod alloc fail generic", err.genericError == EGenericError_OutOfMemory);
-	Test_assert(t, "BigInt_mod alloc fail a untouched", !BigInt_neq(aBig, aExpectedBig));
-
-	//A divisor sharing the dividend's storage is refused before the Knuth path zeroes a, which
-	// would leave a zeroed divisor and crash on a division by zero. This also covers the wrappers.
-	err = Error_none();
-	Test_assert(t, "BigInt_divMod b alias fails", !BigInt_divMod(&aBig, aliasBBig, &rBig, t->alloc, &err));
-	Test_assert(t, "BigInt_divMod b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_divMod b alias paramId", err.paramId == 2);
-	Test_assert(t, "BigInt_divMod b alias errorSubId", err.errorSubId == 1);
-	Test_assert(t, "BigInt_divMod b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod b alias rem untouched", !BigInt_neq(rBig, rExpectedBig));
-
-	err = Error_none();
-	Test_assert(t, "BigInt_div b alias fails", !BigInt_div(&aBig, aliasBBig, t->alloc, &err));
-	Test_assert(t, "BigInt_div b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_div b alias paramId", err.paramId == 2);
-	Test_assert(t, "BigInt_div b alias errorSubId", err.errorSubId == 1);
-	Test_assert(t, "BigInt_div b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
-
-	err = Error_none();
-	Test_assert(t, "BigInt_mod b alias fails", !BigInt_mod(&aBig, aliasBBig, t->alloc, &err));
-	Test_assert(t, "BigInt_mod b alias generic", err.genericError == EGenericError_InvalidParameter);
-	Test_assert(t, "BigInt_mod b alias paramId", err.paramId == 2);
-	Test_assert(t, "BigInt_mod b alias errorSubId", err.errorSubId == 1);
-	Test_assert(t, "BigInt_mod b alias a untouched", !BigInt_neq(aBig, aExpectedBig));
+	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
+		Test_bigIntDivRefusal(t, rows[i]);
 
 	//Every refusal also runs with e_rr = NULL: the retError macro is NULL safe, so the call
 	// still reports failure through its return value and leaves the outputs untouched.
@@ -560,28 +608,24 @@ static void Test_bigIntDivErrors(Test *t) {
 	Test_assert(t, "BigInt_divMod e_rr null a untouched", !BigInt_neq(aBig, aExpectedBig));
 	Test_assert(t, "BigInt_divMod e_rr null rem untouched", !BigInt_neq(rBig, rExpectedBig));
 
-	//The remainder may share the divisor's storage, which is safe: 2^128 - 1 over 2^127 + 2^63 + 1
-	// gives quotient 1 and remainder 0x7FFFFFFFFFFFFFFF7FFFFFFFFFFFFFFE; this row runs last.
-	U64 rabABuf[2] = { 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF };
-	U64 rabBBuf[2] = { 0x8000000000000001, 0x8000000000000000 };
-	U64 rabQBuf[1] = { 1 };
-	U64 rabRExpectedBuf[2] = { 0x7FFFFFFFFFFFFFFE, 0x7FFFFFFFFFFFFFFF };
-	BigInt rabABig = {}, rabBBig = {}, rabRBig = {}, rabQBig = {}, rabRExpectedBig = {};
+	//Adjacent one-word views of a contiguous array do not overlap, so 17 over 3 succeeds with
+	// quotient 5, remainder 2 and an untouched divisor; the null error sink proves no write.
+	U64 adjBuf[3] = { 17, 3, 99 };
+	BigInt adjABig = {}, adjBBig = {}, adjRBig = {};
 
 	if (
-		!BigInt_createRef(rabABuf, 2, &rabABig, &t->err) ||
-		!BigInt_createRefConst(rabBBuf, 2, &rabBBig, &t->err) ||
-		!BigInt_createRef(rabBBuf, 2, &rabRBig, &t->err) ||
-		!BigInt_createRefConst(rabQBuf, 1, &rabQBig, &t->err) ||
-		!BigInt_createRefConst(rabRExpectedBuf, 2, &rabRExpectedBig, &t->err)
+		!BigInt_createRef(adjBuf, 1, &adjABig, &t->err) ||
+		!BigInt_createRef(adjBuf + 1, 1, &adjBBig, &t->err) ||
+		!BigInt_createRef(adjBuf + 2, 1, &adjRBig, &t->err)
 	) {
-		Test_assert(t, "BigInt_divMod rem alias b createRef", false);
+		Test_assert(t, "BigInt_divMod adjacent createRef", false);
 		return;
 	}
 
-	Test_assert(t, "BigInt_divMod rem alias b", BigInt_divMod(&rabABig, rabBBig, &rabRBig, t->alloc, &t->err));
-	Test_assert(t, "BigInt_divMod rem alias b remainder", !BigInt_neq(rabRBig, rabRExpectedBig));
-	Test_assert(t, "BigInt_divMod rem alias b a is quotient", !BigInt_neq(rabABig, rabQBig));
+	Test_assert(t, "BigInt_divMod adjacent views", BigInt_divMod(&adjABig, adjBBig, &adjRBig, t->alloc, NULL));
+	Test_assert(t, "BigInt_divMod adjacent quotient", adjBuf[0] == 5);
+	Test_assert(t, "BigInt_divMod adjacent divisor untouched", adjBuf[1] == 3);
+	Test_assert(t, "BigInt_divMod adjacent remainder", adjBuf[2] == 2);
 }
 
 //The BigInt_div and BigInt_mod wrappers over 2^128 - 1: dividing by three gives an all fives
