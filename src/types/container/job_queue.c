@@ -112,10 +112,8 @@ static Bool JobQueue_pop(JobQueue *queue, U64 threadId, Bool filtered, const Job
 	return popped;
 }
 
-//A sleeper counts itself in waiters before the futex compares wakeSeq, a signaller bumps wakeSeq before
-// it reads waiters; both are full barriers (wait_address.h), so either the signaller sees the sleeper and wakes
-// it, or the sleeper sees the new wakeSeq and returns at once. A push with nobody parked pays no wake syscall.
-
+//Register before checking the sequence, paired with the bump before checking the waiter count: either the signaller
+// sees the sleeper and wakes it, or the sleeper sees the new wakeSeq and returns at once.
 static void JobQueue_park(JobQueue *queue, U32 seen) {
 	AtomicI64_inc(&queue->waiters);
 	WaitAddress_waitWhileEquals(&queue->wakeSeq, seen, JobQueue_waitTimeout);
@@ -174,7 +172,8 @@ static void JobQueue_workerLoop(void *queuePtr) {
 
 	while(true) {
 
-		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);     //Read before the run below; a push in between can't be lost
+		//Read before the run below; a push in between can't be lost
+		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);
 
 		if(JobQueue_runOne(queue, threadId, false, NULL))
 			continue;
@@ -381,7 +380,7 @@ Bool JobQueue_wait(JobQueue *queue, Error *e_rr) {
 
 	while (AtomicI64_load(&queue->pending)) {
 
-		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);     //Read before the run below; a push in between can't be lost
+		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);
 
 		if(JobQueue_runOne(queue, 0, false, NULL))
 			continue;
@@ -494,6 +493,7 @@ Bool JobGroup_enter(JobGroup *group, U64 count, Error *e_rr) {
 		if(outstanding < 0) {
 
 			if(group->queue) {
+
 				const U32 wakeSeq = WaitAddress_load(&group->queue->wakeSeq);
 
 				if(AtomicI64_load(&group->outstanding) < 0)      //Re-read after wakeSeq, as in JobQueue_wait
@@ -546,7 +546,7 @@ Bool JobGroup_wait(JobGroup *group, Error *e_rr) {
 
 	while(AtomicI64_load(&group->outstanding)) {
 
-		const U32 wakeSeq = WaitAddress_load(&group->queue->wakeSeq);     //Read before the run below so no wake is missed
+		const U32 wakeSeq = WaitAddress_load(&group->queue->wakeSeq);
 
 		if(JobQueue_runOne(group->queue, 0, true, group))
 			continue;

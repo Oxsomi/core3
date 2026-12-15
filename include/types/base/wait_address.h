@@ -27,11 +27,10 @@
 	extern "C" {
 #endif
 
-//Block until the 32-bit word 'word' (which must live at a stable address) holds something other than 'expected',
-// or 'timeout' ran out. Returns true when the word differs from 'expected' (at once if it already does), false on timeout.
-//bump atomically increments the word and is a full barrier, as is the start of waitWhileEquals: a caller that counts
-// its sleepers before waiting and reads that count after bumping can't miss one (job_queue.c does).
-//wakeOne wakes one waiter, wakeAll all of them; both are safe to call with no waiter.
+//The aligned word must live at a stable address. waitWhileEquals blocks until the word holds something other than
+// expected or timeout ran out; it returns true when the word differs (at once if it already does), false on timeout.
+//Bump and the start of the wait are full barriers: a caller that counts its sleepers before waiting and reads that
+// count after bumping can't miss one. wakeOne wakes one waiter, wakeAll all of them; both are safe with no waiter.
 
 impl U32 WaitAddress_load(volatile U32 *word);
 impl void WaitAddress_bump(volatile U32 *word);

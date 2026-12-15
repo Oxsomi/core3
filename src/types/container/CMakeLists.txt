@@ -119,9 +119,6 @@ if(EnableTests)
 			LIBS     OxC3_types_container_test_util
 		)
 
-		# The idle-CPU row lives in a platform unit, and the glob above is shallow, so exactly one joins
-		# the suite here: the windows unit for WIN32, the unix unit on every other platform.
-
 		if(WIN32)
 			target_sources(OxC3_types_container_test PRIVATE test/windows/test_types_container_idle_windows.cpp)
 		else()

@@ -332,11 +332,6 @@ Roughly ordered by how often the gap bites.
   lock for long holds.
 - **Submit orchestration is duplicated per backend** (~400 lines each in dx_device.c / vk_device.c, and
   getCommandAllocator diverges). Proposal: [proposals/submit_skeleton.md](proposals/submit_skeleton.md).
-- **An idle JobQueue polls.** A worker with nothing to run sleeps `JobQueue_idleSleep` (100 us) and looks again, and
-  `JobQueue_wait` waits the same way, so a queue kept past its burst wakes every worker about ten thousand times a
-  second and a push waits up to 100 us for one to notice. Blocking needs a wait primitive the platform layer doesn't
-  have yet (a futex on Linux, `WaitOnAddress` on Windows, `__ulock_wait` or a condition variable on Apple): idle
-  workers wait on a counter `JobQueue_push` bumps and wakes, and the waiter on `pending` the same way.
 - **D3D12 / Vulkan surface loss:** `VK_ERROR_OUT_OF_DATE_KHR` and monitor reconnects have no recreate logic
   (vulkan.c ~71 maps it to Error_invalidState; GitHub #167). Vulkan flicker when dragging a window on Windows (#168).
   #171: wwindow_manager.c ~123 still sets CS_HREDRAW | CS_VREDRAW.

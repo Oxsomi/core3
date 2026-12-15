@@ -19,11 +19,10 @@
 */
 
 //types/container/test/unix/test_types_container_idle_unix.cpp
-//The idle-CPU row of the JobQueue suite: an idle queue must burn no CPU, which only the process CPU clock can show.
+//Measure process CPU time while all workers are idle.
 
 #include "types/container/job_queue.hpp"
-
-#include "types/base/platform_types.h"
+#include "types/base/thread.hpp"
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX
 	#include <time.h>
@@ -37,32 +36,29 @@ using namespace oxc::c;
 
 extern "C" void Test_typesContainerIdleCpu(Test *t) {
 
-	using namespace oxc;
-
 #if _PLATFORM_TYPE == PLATFORM_LINUX
-
-	//An idle queue burns no CPU: its workers block on their word instead of polling.
 
 	oxc::JobQueue queue;
 
 	if(!Test_assert(t, "JobQueue: init for idle check", queue.init(4, *t->alloc, &t->err)))
 		return;
 
-	Thread_sleep(50 * MS);     //Park the workers in their blocking wait
+	if(!Test_assert(t, "wait for workers", oxc::Thread::sleep(50 * MS)))
+		return;
 
 	struct timespec cpu0 = {};
 	struct timespec cpu1 = {};
 
 	const Bool clock0 = !clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu0);
-	Thread_sleep(200 * MS);
+	const Bool slept = oxc::Thread::sleep(200 * MS);
 	const Bool clock1 = !clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu1);
 	const I64 cpuUs = (I64) (cpu1.tv_sec - cpu0.tv_sec) * 1000000 + (cpu1.tv_nsec - cpu0.tv_nsec) / 1000;
 
-	Test_assert(t, "JobQueue: idle CPU under 20 ms", clock0 && clock1 && cpuUs < 20 * 1000);
+	Test_assert(t, "JobQueue: idle CPU under 20 ms", clock0 && slept && clock1 && cpuUs >= 0 && cpuUs < 20 * 1000);
 
 #else
 
-	(void) t;     //Only Linux has the process CPU clock this row reads
+	(void) t;
 
 #endif
 }

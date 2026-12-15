@@ -206,7 +206,7 @@ static Bool WaitAddress_now(Ns *out) {
 	const U64 ticks = (U64) counter.QuadPart;
 	const U64 perSecond = (U64) frequency.QuadPart;
 
-	*out = ticks / perSecond * SECOND + ticks % perSecond * SECOND / perSecond;
+	*out = ticks / perSecond * SECOND + (Ns) ((F64) (ticks % perSecond) * SECOND / perSecond);
 	return true;
 }
 
@@ -237,7 +237,11 @@ Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
 		const Ns left = timeout - spent;
 		const U64 milliseconds = left / MS + (left % MS ? 1 : 0);
 
-		WaitOnAddress(word, &expected, sizeof(expected), (DWORD) U64_min(milliseconds, INFINITE - 1));
+		if (
+			!WaitOnAddress(word, &expected, sizeof(expected), (DWORD) U64_min(milliseconds, INFINITE - 1)) &&
+			GetLastError() != ERROR_TIMEOUT
+		)
+			return false;
 	}
 
 	return WaitAddress_load(word) != expected;

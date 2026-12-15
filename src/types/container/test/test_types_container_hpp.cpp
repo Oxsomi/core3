@@ -19,24 +19,15 @@
 */
 
 //types/container/test/test_types_container_hpp.cpp
-//
-//Exercises the C++ RAII wrappers oxc::List and oxc::JobQueue (the C++ equivalents of the
-//test_types_container_list.c and test_types_container_job_queue.c coverage), including
-//C++ callables with captures and the shutdown-discard path (which must free their storage).
 
-#include <algorithm>
-#include <memory>        //std::make_unique for a move-only callable
-
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
+#include "types/base/time.hpp"
 #include "types/container/list.hpp"
 #include "types/container/job_queue.hpp"
 
-//web: threads can't spawn (no -pthread yet), and JobQueue's inline mode (threadCount 1) runs jobs on the waiting thread.
-//All ordering/fan-out/failure semantics still hold, so the suite runs with 1 context there instead of skipping.
-//The include is not optional: _PLATFORM_TYPE and PLATFORM_WEB come from platform_types.h,
-// and while both are undefined the preprocessor compares 0 == 0 and quietly picks 1 on EVERY platform,
-// which turns the whole multi threaded JobQueue suite into a single threaded one without failing anything.
-
-#include "types/base/platform_types.h"
+#include <algorithm>
+#include <memory>
 
 #if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
 	#define JOBQUEUE_TEST_THREADS 1
@@ -44,23 +35,14 @@
 	#define JOBQUEUE_TEST_THREADS 4
 #endif
 
-//The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
-// which already pulled its C-header deps into oxc::c).
-//Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
-// and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
-	#include "types/base/time.h"
+
+	extern "C" void Test_typesContainerIdleCpu(Test *t);
 }}
 
-//Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
 OXC_BIND_LIST(ListU32)
 
-//Descending comparator for sortCustom, defined in C in test_types_container_list.c rather than here.
-//A definition in this TU would return oxc::c::ECompareResult, since the C headers are included inside that
-// namespace above, and the C sort that calls it expects the plain C enum.
-//The two are the same type to the linker but not to -fsanitize=function, which reads that as a call through
-// an incorrect function type; declaring it here and defining it in C keeps both sides honest.
 extern "C" oxc::c::ECompareResult cmpU32Desc(const void *a, const void *b, void *context);
 
 struct alignas(256) AlignedJob {
@@ -76,8 +58,6 @@ struct alignas(256) AlignedJob {
 		return true;
 	}
 };
-
-extern "C" void Test_typesContainerIdleCpu(oxc::c::Test *t);
 
 extern "C" void Test_hpp(oxc::c::Test *t) {
 
@@ -274,51 +254,56 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 	}
 	Test_assert(t, "JobQueue: discard path frees storage (see leak check)", true);
 
+	//The idle and wake checks require a queue with workers.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads, skipping the idle and wake checks");
+		return;
+	#endif
+
 	Test_typesContainerIdleCpu(t);
 
-	//A push wakes the one blocked worker: the median of 5 pushes starts the job under the 10 ms safety net.
-
-#if JOBQUEUE_TEST_THREADS > 1
 	{
-		JobQueue queue;
-		Test_assert(t, "JobQueue: init for wake", queue.init(2, alloc, e_rr));
+		using namespace oxc::c;
 
-		c::AtomicI64 ran{};
-		const auto job = [&ran](c::U64) { c::AtomicI64_inc(&ran); return true; };
+		AtomicI64 ran{};
+		oxc::JobQueue queue;
 
-		Test_assert(t, "JobQueue: warm-up push for wake", queue.push(job, e_rr));
+		if(!Test_assert(t, "wake queue", queue.init(2, alloc, e_rr)))
+			return;
 
-		const c::Ns warmupStart = c::Time_now();
-		c::U64 waitedUs = 0;
-		while(c::AtomicI64_load(&ran) == 0 && waitedUs < 50 * 1000) {
-			c::Thread_sleep(100 * c::MU);
-			waitedUs = (c::U64) c::Time_elapsed(warmupStart) / c::MU;
-		}
+		const auto job = [&ran](U64) {
+			AtomicI64_inc(&ran);
+			return true;
+		};
 
-		c::Bool ok = c::AtomicI64_load(&ran) == 1;
-		c::U64 latencies[5] = {};
+		U64 latencies[5]{};
 
-		for(c::U64 i = 0; i < 5 && ok; ++i) {
-			c::Thread_sleep(1 * c::MS);     //The worker re-parked after the last job, so its 10 ms net has ~9 ms left
+		for(I64 i = 0; i < 5; ++i) {
 
-			const c::Ns start = c::Time_now();
-			ok = queue.push(job, e_rr);
+			const Ns ready = Time::now();
 
-			waitedUs = 0;
-			while(c::AtomicI64_load(&ran) == (c::I64) (i + 1) && waitedUs < 50 * 1000) {
-				c::Thread_sleep(100 * c::MU);
-				waitedUs = (c::U64) c::Time_elapsed(start) / c::MU;
-			}
+			while(!AtomicI64_load(&queue.handle()->waiters) && Time::elapsed(ready) < (DNs) SECOND)
+				(void) oxc::Thread::sleep(100 * MU);
 
-			latencies[i] = waitedUs;
-			ok = ok && c::AtomicI64_load(&ran) == (c::I64) (i + 2);
+			if(!Test_assert(t, "worker parked", AtomicI64_load(&queue.handle()->waiters) == 1))
+				return;
+
+			const Ns start = Time::now();
+
+			if(!Test_assert(t, "wake push", queue.push(job, e_rr)))
+				return;
+
+			while(AtomicI64_load(&ran) == i && Time::elapsed(start) < (DNs) SECOND)
+				(void) oxc::Thread::sleep(100 * MU);
+
+			latencies[i] = (U64) Time::elapsed(start);
+
+			if(!Test_assert(t, "worker ran pushed job", AtomicI64_load(&ran) == i + 1))
+				return;
 		}
 
 		std::sort(latencies, latencies + 5);
-		const c::U64 medianUs = latencies[2];
-
-		Test_assert(t, "JobQueue: every wake push ran its job", ok);
-		Test_assert(t, "JobQueue: push woke the worker, median of 5 under 5 ms", medianUs < 5 * 1000);
+		Test_assert(t, "median wake under 5 ms", latencies[2] < 5 * MS);
 	}
-#endif
 }

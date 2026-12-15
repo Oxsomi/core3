@@ -19,9 +19,15 @@
 */
 
 //types/container/test/windows/test_types_container_idle_windows.cpp
-//The idle-CPU entry of the JobQueue suite on Windows: no portable process CPU clock exists here, so the row does not run.
+//Measure process CPU time while all workers are idle.
 
-#include <assert.h>
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
+#include "types/container/job_queue.hpp"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -29,6 +35,32 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
+static Bool JobQueueTest_processTime(U64 *ticks) {
+
+	FILETIME created{}, exited{}, kernel{}, user{};
+
+	if(!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+		return false;
+
+	*ticks = (((U64) kernel.dwHighDateTime << 32) | kernel.dwLowDateTime) +
+		(((U64) user.dwHighDateTime << 32) | user.dwLowDateTime);
+
+	return true;
+}
+
 extern "C" void Test_typesContainerIdleCpu(Test *t) {
-	(void) t;     //No clock emulation: the idle-CPU row only runs where the process CPU clock exists
+
+	oxc::JobQueue queue;
+	U64 begin = 0, end = 0;
+
+	if(!Test_assert(t, "init for idle check", queue.init(4, *t->alloc, &t->err)))
+		return;
+
+	if(!Test_assert(t, "wait for workers", oxc::Thread::sleep(50 * MS)))
+		return;
+
+	Test_assert(t, "idle CPU under 20 ms",
+		JobQueueTest_processTime(&begin) && oxc::Thread::sleep(200 * MS) && JobQueueTest_processTime(&end) &&
+		end >= begin && end - begin < 20 * MS / 100
+	);
 }
