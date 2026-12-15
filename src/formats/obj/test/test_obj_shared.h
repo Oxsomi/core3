@@ -47,7 +47,16 @@ void Test_objWriteGeometryOnly(Test *t);
 void Test_objWriteLocale(Test *t);
 void Test_objWriteNonFinite(Test *t);
 
-//The .mtl reader and the material name plumbing around it, defined in the C++ TU test_mtl_read.cpp.
+typedef struct ObjFailAllocator {
+	const Allocator *alloc;
+	U64 calls;
+	U64 live;
+	U64 failAt;
+} ObjFailAllocator;
+
+Bool ObjFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
+void ObjFail_free(void *allocator, Buffer buffer);
+
 void Test_mtlRead(Test *t);
 void Test_mtlResolve(Test *t);
 void Test_objReadEx(Test *t);

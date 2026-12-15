@@ -234,7 +234,7 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 
 	MeshSource src = (MeshSource) { 0 };
 	Buffer lineBuf = Buffer_createNull();
-	U64 current = U64_MAX;         //Index into out of the material parameters apply to, or none yet
+	ListMaterial parsed = (ListMaterial) { 0 };
 
 	if(!stream || !off || !out)
 		retError(clean, Error_nullPointer(0, "Mtl_read()::stream, off and out are required"));
@@ -269,7 +269,7 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 
 		if(CharString_equalsCStringSensitive(&keyword, "newmtl")) {
 
-			if(out->length >= MTL_MATERIAL_CAP)
+			if(parsed.length >= MTL_MATERIAL_CAP)
 				retError(clean, Error_invalidParameter(0, 12, "Mtl_read() more materials than the cap allows"));
 
 			const CharString name = CharString_trim(CharString_createRefSizedConst(lineStr.ptr + pos, len - pos, false));
@@ -283,13 +283,12 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 			Material m = (Material) { 0 };
 			gotoIfError3(clean, CharString_createCopy(name, alloc, &m.name, e_rr));
 
-			if(!ListMaterial_pushBack(out, m, alloc, e_rr)) {
+			if(!ListMaterial_pushBack(&parsed, m, alloc, e_rr)) {
 				CharString_free(&m.name, alloc);
 				s_uccess = false;
 				goto clean;
 			}
 
-			current = out->length - 1;
 			continue;
 		}
 
@@ -297,14 +296,13 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 		const MtlKeyword *mk = fk ? NULL : Mtl_keywordRow(MAP_KEYWORDS, keyword);
 		const Bool isIllum = !fk && !mk && CharString_equalsCStringSensitive(&keyword, "illum");
 
-		//An unknown keyword is skipped, the way a file newer than this reader expects.
 		if(!fk && !mk && !isIllum)
 			continue;
 
-		if(current == U64_MAX)
+		if(!parsed.length)
 			retError(clean, Error_invalidParameter(0, 10, "Mtl_read() a parameter before any newmtl"));
 
-		Material *m = &out->ptrNonConst[current];
+		Material *m = &parsed.ptrNonConst[parsed.length - 1];
 
 		if(fk) {
 
@@ -353,9 +351,14 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 		}
 	}
 
+	ListMaterial_free(out, alloc);
+	*out = parsed;
 	*off = MeshSource_offset(&src);
 
 clean:
+
+	if(!s_uccess)
+		Mtl_free(&parsed, alloc);
 
 	Buffer_free(&lineBuf, alloc);
 	MeshSource_free(&src);
@@ -400,8 +403,10 @@ Bool Mtl_resolveIndices(
 	if(out->length)
 		retError(clean, Error_invalidOperation(0, "Mtl_resolveIndices()::out is not empty"));
 
-	//The last definition stands, so the lookup is built back to front: the first insert of a name is its last
-	// definition in the file, and any insert onto a name already in the lookup changes nothing.
+	if(materials->length > U32_MAX)
+		retError(clean, Error_overflow(0, materials->length, U32_MAX, "Mtl_resolveIndices() too many materials"));
+
+	//Insert backwards so the last definition wins.
 
 	for(U64 i = materials->length; i > 0; --i) {
 		const Material *m = &materials->ptr[i - 1];
@@ -409,13 +414,13 @@ Bool Mtl_resolveIndices(
 		gotoIfError3(clean, HashSetMtlName_insert(&lookup, entry, NULL, alloc, e_rr));
 	}
 
+	gotoIfError3(clean, ListU32_resizeUninitialized(out, names->length, alloc, e_rr));
+
 	for(U64 i = 0; i < names->length; ++i) {
 
 		const CharString name = names->ptr[i];
 		const U64 found = HashSetMtlName_find(&lookup, &name);
-		const U32 index = found == U64_MAX ? U32_MAX : lookup.list.ptr[found].index;
-
-		gotoIfError3(clean, ListU32_pushBack(out, index, alloc, e_rr));
+		out->ptrNonConst[i] = found == U64_MAX ? U32_MAX : lookup.list.ptr[found].index;
 	}
 
 clean:

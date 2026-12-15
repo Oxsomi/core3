@@ -76,10 +76,8 @@ typedef struct Material {
 
 TList(Material);
 
-//Reads a .mtl file into out, one Material per newmtl line in file order. out must start empty: the
-// materials append to it and Mtl_free releases them, strings and list alike. off is left after the last
-// byte consumed and moves only on success, the way every reader here does. A file that defines no
-// material reads as an empty list rather than an error; a parameter line before any newmtl is not.
+//Reads one Material per newmtl in file order. out must start empty. On failure out and off stay unchanged.
+//A parameter before the first newmtl is invalid. A file with no materials yields an empty list.
 
 Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *alloc, Error *e_rr);
 

@@ -32,7 +32,7 @@ namespace oxc { namespace c {
 	#include "formats/obj/obj_file.h"
 	#include "types/base/string_read_helper.h"
 	extern "C" {
-		#include "types/mesh/test/mesh_test.h"
+		#include "test_obj_shared.h"
 	}
 }}
 
@@ -41,18 +41,15 @@ OXC_BIND_LIST(ListU32)
 
 using namespace oxc::c;
 
-//Whether two runs of words hold the same values; the material rows compare what the reader stored with the
-// words the file states, so exact equality is what the rows ask for.
+static Bool materialMatches(const Material &m, const F32 (&expected)[12]) {
 
-static Bool wordsEq(const F32 *a, const F32 *b, U64 words) {
-	for(U64 i = 0; i < words; ++i)
-		if(a[i] != b[i])
-			return false;
-	return true;
+	const F32 actual[] = {
+		m.kd[0], m.kd[1], m.kd[2], m.ks[0], m.ks[1], m.ks[2],
+		m.ke[0], m.ke[1], m.ke[2], m.ns, m.ni, m.d
+	};
+
+	return Buffer_eq(Buffer_createRefConst(actual, sizeof(actual)), Buffer_createRefConst(expected, sizeof(expected)));
 }
-
-//The input bytes into a buffer the wrapper owns: the stream wraps a buffer it owns, so the bytes are
-// copied in rather than referenced.
 
 static const C8 cubeMtl[] =
 	"newmtl red\nKd 1 0.5 0.25\nKs 0.1 0.1 0.1\nKe 0 0 0\nKa 0.75 0 0\nNs 96.5\nNi 1.45\nd 0.5\nillum 2\n"
@@ -67,9 +64,6 @@ static const C8 cubeObj[] =
 	"# a cube, one material per face\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n"
 	"usemtl front\nf 5 6 7 8\nusemtl back\nf 1 4 3 2\nusemtl right\nf 2 3 7 6\n"
 	"usemtl left\nf 1 5 8 4\nusemtl top\nf 4 8 7 3\nusemtl bottom\nf 1 2 6 5\n";
-
-//One row per refusal: the bytes or the built input, the reader (false is the .mtl reader), and the error
-// fields to expect. An input of NULL is built from prefixTimes copies of prefix plus fillTimes copies of fill.
 
 struct RefusalRow {
 	const C8 *name;
@@ -128,11 +122,11 @@ static const MapRow mapRows[] = {
 	{ "newmtl a\nbump bump.png\n", "bump.png", &Material::bump },
 };
 
-//prefix*prefixTimes + fill*fillTimes + '\n' into buf, or false with a failure named and buf left empty.
-
 static Bool repeated(Test *t, const C8 *prefix, U64 prefixTimes, C8 fill, U64 fillTimes, oxc::Buffer *buf) {
 
-	const U64 prefixLen = oxc::StringView(prefix).length();
+	using namespace oxc;
+
+	const U64 prefixLen = StringView(prefix).length();
 	const U64 body = prefixLen * prefixTimes;
 
 	if(!Test_assert(t, "repeatedCreate", buf->createUninitializedBytes(body + fillTimes + 1, &t->err)))
@@ -147,12 +141,12 @@ static Bool repeated(Test *t, const C8 *prefix, U64 prefixTimes, C8 fill, U64 fi
 	return true;
 }
 
-//The bytes through the .mtl reader; false once a create failed, its name already on the failure.
-
 static Bool readMtlBuf(Test *t, const void *bytes, U64 len, const Allocator *readAlloc, ListMaterial *out) {
 
+	using namespace oxc;
+
 	oxc::Buffer input(*t->alloc);
-	oxc::MemoryStreamType types(t->alloc);
+	MemoryStreamType types(t->alloc);
 	oxc::MemoryStream stream;
 	U64 off = 0;
 
@@ -167,9 +161,6 @@ static Bool readMtlBuf(Test *t, const void *bytes, U64 len, const Allocator *rea
 
 	return Mtl_read((StreamRef*) stream.handle(), &off, out, readAlloc, &t->err) != 0;
 }
-
-//The bytes through Obj_readEx with its sinks moved into r; false once a create failed, its name already on
-// the failure. The sinks are moved out, so nothing is left for the caller to free.
 
 static Bool readObjExBuf(
 	Test *t,
@@ -246,73 +237,49 @@ static Bool readObjExBuf(
 	return Test_assert(t, "objTrianglesMove", MemoryStream_move(&moved, &r->triangles, &t->err));
 }
 
-//The failing allocator: refuses the failAt'th allocation and counts what ran before it; failAt 0 refuses nothing.
-
-typedef struct ObjFailAllocator {
-	const Allocator *alloc;
-	U64 calls;
-	U64 live;
-	U64 failAt;
-} ObjFailAllocator;
-
-static Bool ObjFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-	Bool s_uccess = true;
-	ObjFailAllocator *state = (ObjFailAllocator*) allocator;
-
-	if(++state->calls == state->failAt)
-		retError(clean, Error_outOfMemory(0, "ObjFail_alloc() injected allocation failure"));
-
-	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
-	++state->live;
-
-clean:
-	return s_uccess;
-}
-
-static void ObjFail_free(void *allocator, Buffer buffer) {
-	ObjFailAllocator *state = (ObjFailAllocator*) allocator;
-	state->alloc->free(state->alloc->ptr, buffer);
-	--state->live;
-}
-
-//One row of refusalRows through its reader, with the error the reader lifted before the frees ran.
-
 static void expectRefusal(Test *t, const RefusalRow *row) {
 
+	using namespace oxc;
+
 	oxc::Buffer built(*t->alloc);
-	const Bool hasBuilt = row->prefix != NULL && repeated(t, row->prefix, row->prefixTimes, row->fill, row->fillTimes, &built);
+	const Bool hasBuilt = row->prefix != NULL;
+
+	if(hasBuilt && !repeated(t, row->prefix, row->prefixTimes, row->fill, row->fillTimes, &built))
+		return;
+
 	const C8 *bytes = hasBuilt ? (const C8*) built.handle().ptr : row->input;
 	const U64 length = hasBuilt ? Buffer_length(built.handle())
-		: (row->input != NULL ? oxc::StringView(row->input).length() : 0);
+		: (row->input != NULL ? StringView(row->input).length() : 0);
 
 	ListMaterial materials = {};
 	MeshResult r = {};
-	oxc::List<ListCharString> mtllibs(*t->alloc);
+	List<ListCharString> mtllibs(*t->alloc);
+
+	t->err = Error_none();
 
 	const Bool ok = row->obj ? readObjExBuf(t, bytes, length, t->alloc, &r, NULL, &mtllibs.handle())
 		: readMtlBuf(t, bytes, length, t->alloc, &materials);
 
-	//The harness fails asserts while an error is pending, so lift the fields before the frees run.
 	const EGenericError errGeneric = t->err.genericError;
 	const U32 errParamId = t->err.paramId;
 	const U32 errSubId = t->err.errorSubId;
 
 	t->err = Error_none();
+	const Bool empty = !materials.length && !materials.ptr;
 	Mtl_free(&materials, t->alloc);
 	MeshResult_free(t, &r);
 
-	Test_assert(t, row->name, !ok && errGeneric == row->genericError &&
-		(errGeneric != EGenericError_InvalidParameter ||
-			(errParamId == row->paramId && errSubId == row->errorSubId))
+	Test_assert(t, row->name, !ok && empty && errGeneric == row->genericError &&
+		errParamId == row->paramId && errSubId == row->errorSubId
 	);
 }
 
-extern "C" void Test_mtlRead(oxc::c::Test *t) {
+extern "C" void Test_mtlRead(Test *t) {
+
+	using namespace oxc;
 
 	Test_setModule(t, "MTL/read");
 
-	//kd through d are the 12 words a file states; the reader stores what the file gave, word for word.
 	static const F32 redWords[12] = {1.0f, 0.5f, 0.25f, 0.1f, 0.1f, 0.1f, 0, 0, 0, 96.5f, 1.45f, 0.5f};
 	static const F32 blueWords[12] = {0, 0, 1, 1, 1, 1, 0, 0, 0, 32.0f, 1.0f, 1.0f};
 
@@ -321,15 +288,15 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 	if(Test_assert(t, "cubeRead", readMtlBuf(t, cubeMtl, sizeof(cubeMtl) - 1, t->alloc, &materials))) {
 
 		Test_assert(t, "red", materials.length == 2 &&
-			CharString_equalsCStringSensitive(&materials.ptr[0].name, "red") &&
-			wordsEq(redWords, materials.ptr[0].kd, 12) &&
+			StringView(materials.ptr[0].name) == "red" &&
+			materialMatches(materials.ptr[0], redWords) &&
 			materials.ptr[0].illum == 2 &&
-			CharString_equalsCStringSensitive(&materials.ptr[0].mapKd, "red_dirt.png")
+			StringView(materials.ptr[0].mapKd) == "red_dirt.png"
 		);
 
 		Test_assert(t, "blue", materials.length == 2 &&
-			CharString_equalsCStringSensitive(&materials.ptr[1].name, "blue") &&
-			wordsEq(blueWords, materials.ptr[1].kd, 12) &&
+			StringView(materials.ptr[1].name) == "blue" &&
+			materialMatches(materials.ptr[1], blueWords) &&
 			materials.ptr[1].illum == 1 && !materials.ptr[1].hasKe &&
 			materials.ptr[1].mapKd.ptr == NULL
 		);
@@ -337,22 +304,24 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 
 	Mtl_free(&materials, t->alloc);
 
-	//CRLF and no final newline read the same file LF does.
 	ListMaterial crlf = {};
 	ListMaterial lf = {};
 	const Bool crlfRead = readMtlBuf(t, crlfMtl, sizeof(crlfMtl) - 1, t->alloc, &crlf);
 	const Bool lfRead = readMtlBuf(t, lfMtl, sizeof(lfMtl) - 1, t->alloc, &lf);
 	Bool same = crlfRead && lfRead && crlf.length == lf.length && crlf.length == 2;
 	t->err = Error_none();
+
 	for(U64 i = 0; same && i < lf.length; ++i)
-		same = same && CharString_equalsStringSensitive(&crlf.ptr[i].name, &lf.ptr[i].name) &&
-			wordsEq(crlf.ptr[i].kd, lf.ptr[i].kd, 3);
+		same = same && StringView(crlf.ptr[i].name) == lf.ptr[i].name &&
+			Buffer_eq(
+				Buffer_createRefConst(crlf.ptr[i].kd, sizeof(crlf.ptr[i].kd)),
+				Buffer_createRefConst(lf.ptr[i].kd, sizeof(lf.ptr[i].kd))
+			);
 
 	Test_assert(t, "crlfSame", same);
 	Mtl_free(&crlf, t->alloc);
 	Mtl_free(&lf, t->alloc);
 
-	//A newmtl name is the rest of its line, spaces and all; a file with no newmtl is no materials.
 	static const C8 spacesMtl[] = "newmtl my material\n";
 	ListMaterial spaces = {};
 	ListMaterial empty = {};
@@ -360,7 +329,7 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 	const Bool emptyRead = readMtlBuf(t, "", 0, t->alloc, &empty);
 	t->err = Error_none();
 	Test_assert(t, "spacesName", spacesRead && spaces.length == 1 &&
-		CharString_equalsCStringSensitive(&spaces.ptr[0].name, "my material")
+		StringView(spaces.ptr[0].name) == "my material"
 	);
 
 	Test_assert(t, "emptyCount", emptyRead && empty.length == 0);
@@ -369,13 +338,13 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 
 	for(U64 i = 0; i < sizeof(mapRows) / sizeof(mapRows[0]); ++i) {
 
-		const oxc::StringView input(mapRows[i].input);
+		const StringView input(mapRows[i].input);
 		ListMaterial mapped = {};
 		const Bool ok = readMtlBuf(t, input.data(), input.length(), t->alloc, &mapped);
 
 		t->err = Error_none();
 		Test_assert(t, mapRows[i].path, ok && mapped.length == 1 &&
-			CharString_equalsCStringSensitive(&(mapped.ptr[0].*mapRows[i].field), mapRows[i].path)
+			StringView(mapped.ptr[0].*mapRows[i].field) == mapRows[i].path
 		);
 
 		Mtl_free(&mapped, t->alloc);
@@ -385,7 +354,6 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 		if(!refusalRows[i].obj)
 			expectRefusal(t, &refusalRows[i]);
 
-	//The newmtl push is the reader's fourth allocation: failing it fails the read instead of returning a short list.
 	static const C8 pushMtl[] = "newmtl a\n";
 	ObjFailAllocator state = { .alloc = t->alloc, .failAt = 4 };
 	const Allocator failAlloc = { .ptr = &state, .alloc = ObjFail_alloc, .free = ObjFail_free };
@@ -398,18 +366,19 @@ extern "C" void Test_mtlRead(oxc::c::Test *t) {
 		state.calls == 4 && state.live == 0 && pushed.length == 0
 	);
 
-	Mtl_free(&pushed, t->alloc);
+	Mtl_free(&pushed, &failAlloc);
 }
 
-extern "C" void Test_mtlResolve(oxc::c::Test *t) {
+extern "C" void Test_mtlResolve(Test *t) {
+
+	using namespace oxc;
 
 	Test_setModule(t, "MTL/resolve");
 
 	ListMaterial materials = {};
-	oxc::List<ListCharString> names(*t->alloc);
-	oxc::List<ListU32> indices(*t->alloc);
+	List<ListCharString> names(*t->alloc);
+	List<ListU32> indices(*t->alloc);
 
-	//A name defined twice resolves to its last definition; one the file never gave resolves to none.
 	if(Test_assert(t, "dupRead", readMtlBuf(t, dupMtl, sizeof(dupMtl) - 1, t->alloc, &materials))) {
 
 		static const C8 *const asked[3] = { "a", "missing", "b" };
@@ -418,7 +387,7 @@ extern "C" void Test_mtlResolve(oxc::c::Test *t) {
 		Bool pushed = true;
 
 		for(U64 i = 0; i < 3; ++i)
-			pushed = pushed && names.pushBack(CharString_createRefCStrConst(asked[i]), &t->err);
+			pushed = pushed && names.pushBack(StringView(asked[i]).handle(), &t->err);
 
 		if(Test_assert(t, "resolve", pushed && Mtl_resolveIndices(
 			&materials, &names.handle(), &indices.handle(), t->alloc, &t->err
@@ -431,15 +400,16 @@ extern "C" void Test_mtlResolve(oxc::c::Test *t) {
 	Mtl_free(&materials, t->alloc);
 }
 
-extern "C" void Test_objReadEx(oxc::c::Test *t) {
+extern "C" void Test_objReadEx(Test *t) {
+
+	using namespace oxc;
 
 	Test_setModule(t, "OBJ/readEx");
 
 	MeshResult r = {};
-	oxc::List<ListCharString> names(*t->alloc);
-	oxc::List<ListCharString> mtllibs(*t->alloc);
+	List<ListCharString> names(*t->alloc);
+	List<ListCharString> mtllibs(*t->alloc);
 
-	//The per-face cube: six names in first-use order, each triangle word carrying its own face's material.
 	if(Test_assert(t, "roundTrip", readObjExBuf(
 		t, cubeObj, sizeof(cubeObj) - 1, t->alloc, &r, &names.handle(), &mtllibs.handle()
 	))) {
@@ -449,7 +419,7 @@ extern "C" void Test_objReadEx(oxc::c::Test *t) {
 		Bool wordsOk = r.info.vertexCount == 8 && r.info.indexCount == 36 && r.info.materialCount == 6;
 
 		for(U64 i = 0; i < 6; ++i)
-			namesOk = namesOk && CharString_equalsCStringSensitive(&names.handle().ptr[i], order[i]);
+			namesOk = namesOk && StringView(names.handle().ptr[i]) == order[i];
 
 		for(U32 i = 0; i < 12; ++i)
 			wordsOk = wordsOk && MeshTriangle_material(MeshResult_word(&r, i)) == i / 2;
@@ -460,30 +430,29 @@ extern "C" void Test_objReadEx(oxc::c::Test *t) {
 
 	static const C8 mtllibObj[] = "mtllib cube.mtl extra.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 	MeshResult libs = {};
-	oxc::List<ListCharString> libNames(*t->alloc);
+	List<ListCharString> libNames(*t->alloc);
 
 	if(Test_assert(t, "mtllibRead", readObjExBuf(
 		t, mtllibObj, sizeof(mtllibObj) - 1, t->alloc, &libs, NULL, &libNames.handle()
 	)))
 		Test_assert(t, "mtllibNames", libNames.handle().length == 2 &&
-			CharString_equalsCStringSensitive(&libNames.handle().ptr[0], "cube.mtl") &&
-			CharString_equalsCStringSensitive(&libNames.handle().ptr[1], "extra.mtl")
+			StringView(libNames.handle().ptr[0]) == "cube.mtl" &&
+			StringView(libNames.handle().ptr[1]) == "extra.mtl"
 		);
 
 	static const C8 mtllibInnerDotObj[] = "mtllib a..b.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 	MeshResult mtllibInnerDot = {};
-	oxc::List<ListCharString> mtllibInnerDots(*t->alloc);
+	List<ListCharString> mtllibInnerDots(*t->alloc);
 
 	if(Test_assert(t, "mtllibInnerDotRead", readObjExBuf(
 		t, mtllibInnerDotObj, sizeof(mtllibInnerDotObj) - 1, t->alloc, &mtllibInnerDot, NULL, &mtllibInnerDots.handle()
 	)))
 		Test_assert(t, "mtllibInnerDotName", mtllibInnerDots.handle().length == 1 &&
-			CharString_equalsCStringSensitive(&mtllibInnerDots.handle().ptr[0], "a..b.mtl")
+			StringView(mtllibInnerDots.handle().ptr[0]) == "a..b.mtl"
 		);
 
 	MeshResult_free(t, &mtllibInnerDot);
 
-	//Obj_read skips mtllib, so a hostile name there reads fine.
 	static const C8 dotDotObj[] = "mtllib ../shared/x.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 	Error err = Error_none();
 	MeshResult plain = Test_meshRead(t, Obj_read, dotDotObj, sizeof(dotDotObj) - 1, EMeshFlags_None, false, true, &err);
@@ -495,11 +464,10 @@ extern "C" void Test_objReadEx(oxc::c::Test *t) {
 		if(refusalRows[i].obj)
 			expectRefusal(t, &refusalRows[i]);
 
-	//The mtllib push is Obj_readEx's seventh allocation: failing it fails the read instead of returning a short list.
 	static const C8 failMtllibObj[] = "mtllib a.mtl\n";
 	ObjFailAllocator mtllibFailState = { .alloc = t->alloc, .failAt = 7 };
 	const Allocator mtllibFailAlloc = { .ptr = &mtllibFailState, .alloc = ObjFail_alloc, .free = ObjFail_free };
-	oxc::List<ListCharString> failLibs(*t->alloc);
+	List<ListCharString> failLibs(*t->alloc);
 	MeshResult failResult = {};
 	const Bool mtllibPushOk = readObjExBuf(
 		t, failMtllibObj, sizeof(failMtllibObj) - 1, &mtllibFailAlloc, &failResult, NULL, &failLibs.handle()
@@ -512,11 +480,10 @@ extern "C" void Test_objReadEx(oxc::c::Test *t) {
 		mtllibFailState.calls == 7 && mtllibFailState.live == 0 && failLibs.handle().length == 0
 	);
 
-	//The materialNames push is the ninth allocation: failing it fails the read instead of returning a short list.
 	static const C8 failUsemtlObj[] = "usemtl a\n";
 	ObjFailAllocator nameFailState = { .alloc = t->alloc, .failAt = 9 };
 	const Allocator nameFailAlloc = { .ptr = &nameFailState, .alloc = ObjFail_alloc, .free = ObjFail_free };
-	oxc::List<ListCharString> failNames(*t->alloc);
+	List<ListCharString> failNames(*t->alloc);
 	MeshResult nameResult = {};
 	const Bool namePushOk = readObjExBuf(
 		t, failUsemtlObj, sizeof(failUsemtlObj) - 1, &nameFailAlloc, &nameResult, &failNames.handle(), NULL
