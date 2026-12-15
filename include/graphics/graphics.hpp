@@ -2300,7 +2300,8 @@ namespace oxc {
 			//Reflection-derived layout for one entrypoint.
 			//pushConstantName/pushDescriptorNames name the registers that are NOT ordinary bindings; the C
 			// side requires the matching out parameter to be null when its list is absent, which is enforced
-			// here by passing null through rather than by the caller remembering it.
+			// here by passing null through rather than by the caller remembering it. AssumePushDescriptors
+			// infers the push descriptor bindings from the shader, so that output is forwarded with no names.
 
 			[[nodiscard]] c::Bool detectLayout(
 				const c::SHFile &binary, c::U32 entrypoint,
@@ -2328,13 +2329,16 @@ namespace oxc {
 
 				const c::CharString pushName = pushConstantName ? name(pushConstantName) : c::CharString{};
 
+				const c::Bool forwardPushDescriptorInfo =
+					count || (detectFlags & c::EDetectDescriptorLayoutFlags_AssumePushDescriptors);
+
 				return c::GraphicsDeviceRef_detectLayoutFromEntry(
 					handle(), &binary, entrypoint, flags, detectFlags,
 					count ? &nameList : nullptr,
 					pushConstantName ? &pushName : nullptr,
 					pushConstantOut,
 					&info,
-					count ? pushDescriptorInfo : nullptr,
+					forwardPushDescriptorInfo ? pushDescriptorInfo : nullptr,
 					e_rr
 				);
 			}
