@@ -53,6 +53,39 @@ static Bool anchorMatches(const oxc::F32x4 &v, F32 expected) {
 		F32_abs(v.z() - expected) < 1e-6f;
 }
 
+static const F32 neutral = 128.0f / 255.0f;
+
+static const F32 black = 16.0f / 255.0f;
+
+static const F32 white = 235.0f / 255.0f;
+
+static Bool anchorAt(EColorMatrix m, F32 y, EColorRange range, F32 expected) {
+	return anchorMatches(F32x4_ycbcrToRgb(oxc::F32x4(y, neutral, neutral, 1).handle(), m, range), expected);
+}
+
+struct AnchorRow {
+	const C8 *name;
+	EColorMatrix m;
+	EColorRange range;
+	F32 y;
+	F32 expected;
+};
+
+static const AnchorRow anchorRows[] = {
+	{ "BT.601 limited black", EColorMatrix_BT601, EColorRange_Limited, black, 0.0f },
+	{ "BT.601 limited white", EColorMatrix_BT601, EColorRange_Limited, white, 1.0f },
+	{ "BT.601 limited grey", EColorMatrix_BT601, EColorRange_Limited, neutral, 112.0f / 219.0f },
+	{ "BT.601 full black", EColorMatrix_BT601, EColorRange_Full, 0.0f, 0.0f },
+	{ "BT.601 full white", EColorMatrix_BT601, EColorRange_Full, 1.0f, 1.0f },
+	{ "BT.601 full grey", EColorMatrix_BT601, EColorRange_Full, neutral, neutral },
+	{ "BT.709 limited black", EColorMatrix_BT709, EColorRange_Limited, black, 0.0f },
+	{ "BT.709 limited white", EColorMatrix_BT709, EColorRange_Limited, white, 1.0f },
+	{ "BT.709 limited grey", EColorMatrix_BT709, EColorRange_Limited, neutral, 112.0f / 219.0f },
+	{ "BT.709 full black", EColorMatrix_BT709, EColorRange_Full, 0.0f, 0.0f },
+	{ "BT.709 full white", EColorMatrix_BT709, EColorRange_Full, 1.0f, 1.0f },
+	{ "BT.709 full grey", EColorMatrix_BT709, EColorRange_Full, neutral, neutral }
+};
+
 static void testColorAnchors(Test *t) {
 
 	Test_setModule(t, "Color anchors");
@@ -67,91 +100,77 @@ static void testColorAnchors(Test *t) {
 
 	Test_assert(t, "unknown matrix answers as BT.709", answers);
 
-	const F32 black = 16.0f / 255.0f, white = 235.0f / 255.0f, neutral = 128.0f / 255.0f;
-
-	Bool limitedBlack = true, limitedWhite = true, limitedGrey = true;
-	Bool fullBlack = true, fullWhite = true, fullGrey = true;
-
-	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
-
-		const oxc::F32x4 limitedB(F32x4_ycbcrToRgb(
-			oxc::F32x4(black, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
-		));
-
-		const oxc::F32x4 limitedW(F32x4_ycbcrToRgb(
-			oxc::F32x4(white, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
-		));
-
-		const oxc::F32x4 limitedG(F32x4_ycbcrToRgb(
-			oxc::F32x4(neutral, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Limited
-		));
-
-		const oxc::F32x4 fullB(F32x4_ycbcrToRgb(
-			oxc::F32x4(0, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
-		));
-
-		const oxc::F32x4 fullW(F32x4_ycbcrToRgb(
-			oxc::F32x4(1, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
-		));
-
-		const oxc::F32x4 fullG(F32x4_ycbcrToRgb(
-			oxc::F32x4(neutral, neutral, neutral, 1).handle(), (EColorMatrix) m, EColorRange_Full
-		));
-
-		limitedBlack &= anchorMatches(limitedB, 0.0f);
-		limitedWhite &= anchorMatches(limitedW, 1.0f);
-		limitedGrey &= anchorMatches(limitedG, 112.0f / 219.0f);
-
-		fullBlack &= anchorMatches(fullB, 0.0f);
-		fullWhite &= anchorMatches(fullW, 1.0f);
-		fullGrey &= anchorMatches(fullG, neutral);
+	for(U32 i = 0; i < (U32) (sizeof(anchorRows) / sizeof(anchorRows[0])); ++i) {
+		const AnchorRow &row = anchorRows[i];
+		Test_assert(t, row.name, anchorAt(row.m, row.y, row.range, row.expected));
 	}
-
-	Test_assert(t, "limited black decodes to zero on all channels", limitedBlack);
-	Test_assert(t, "limited white decodes to one on all channels", limitedWhite);
-	Test_assert(t, "limited grey decodes to 112/219 on all channels", limitedGrey);
-	Test_assert(t, "full black decodes to zero on all channels", fullBlack);
-	Test_assert(t, "full white decodes to one on all channels", fullWhite);
-	Test_assert(t, "full grey decodes to its own code on all channels", fullGrey);
 }
+
+static Bool primaryCodeMatches(EColorMatrix m, U32 p) {
+	const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(primary(p).handle(), m, EColorRange_Limited));
+	return codeMatches(ycbcr.x(), primaryCodes[m][p][0]) &&
+		codeMatches(ycbcr.y(), primaryCodes[m][p][1]) &&
+		codeMatches(ycbcr.z(), primaryCodes[m][p][2]);
+}
+
+static Bool primaryDecodesBack(EColorMatrix m, U32 p) {
+
+	//The published codes are rounded to 8 bit, so a primary comes back within a code value and a half
+
+	const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(primary(p).handle(), m, EColorRange_Limited));
+	const oxc::F32x4 rgb(F32x4_ycbcrToRgb(ycbcr.handle(), m, EColorRange_Limited));
+
+	Bool matches = true;
+
+	for(U8 c = 0; c < 3; ++c)
+		matches &= F32_abs(rgb[c] - primaryRGB[p][c]) <= 1.5f / 255.0f;
+
+	return matches;
+}
+
+static Bool primaryLumaIsWeight(EColorMatrix m, U32 p) {
+	const F32 kg = 1.0f - Color_kr(m) - Color_kb(m);
+	const F32 w = p == 0 ? Color_kr(m) : (p == 1 ? kg : Color_kb(m));
+	const oxc::F32x4 fullY(F32x4_rgbToYcbcr(primary(p).handle(), m, EColorRange_Full));
+	return F32_abs(fullY.x() - w) < 1e-6f;
+}
+
+struct PrimaryRow {
+	const C8 *name;
+	EColorMatrix m;
+	U32 p;
+	Bool (*check)(EColorMatrix m, U32 p);
+};
+
+static const PrimaryRow primaryRows[] = {
+	{ "BT.601 red code", EColorMatrix_BT601, 0, primaryCodeMatches },
+	{ "BT.601 red decode", EColorMatrix_BT601, 0, primaryDecodesBack },
+	{ "BT.601 red luma", EColorMatrix_BT601, 0, primaryLumaIsWeight },
+	{ "BT.601 green code", EColorMatrix_BT601, 1, primaryCodeMatches },
+	{ "BT.601 green decode", EColorMatrix_BT601, 1, primaryDecodesBack },
+	{ "BT.601 green luma", EColorMatrix_BT601, 1, primaryLumaIsWeight },
+	{ "BT.601 blue code", EColorMatrix_BT601, 2, primaryCodeMatches },
+	{ "BT.601 blue decode", EColorMatrix_BT601, 2, primaryDecodesBack },
+	{ "BT.601 blue luma", EColorMatrix_BT601, 2, primaryLumaIsWeight },
+	{ "BT.709 red code", EColorMatrix_BT709, 0, primaryCodeMatches },
+	{ "BT.709 red decode", EColorMatrix_BT709, 0, primaryDecodesBack },
+	{ "BT.709 red luma", EColorMatrix_BT709, 0, primaryLumaIsWeight },
+	{ "BT.709 green code", EColorMatrix_BT709, 1, primaryCodeMatches },
+	{ "BT.709 green decode", EColorMatrix_BT709, 1, primaryDecodesBack },
+	{ "BT.709 green luma", EColorMatrix_BT709, 1, primaryLumaIsWeight },
+	{ "BT.709 blue code", EColorMatrix_BT709, 2, primaryCodeMatches },
+	{ "BT.709 blue decode", EColorMatrix_BT709, 2, primaryDecodesBack },
+	{ "BT.709 blue luma", EColorMatrix_BT709, 2, primaryLumaIsWeight }
+};
 
 static void testColorPrimaries(Test *t) {
 
 	Test_setModule(t, "Color primaries");
 
-	Bool encoded = true, decoded = true, weights = true;
-
-	for(U32 m = 0; m < (U32) EColorMatrix_Count; ++m) {
-
-		const F32 kg = 1.0f - Color_kr((EColorMatrix) m) - Color_kb((EColorMatrix) m);
-
-		for(U32 p = 0; p < 3; ++p) {
-
-			const oxc::F32x4 v = primary(p);
-
-			const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(v.handle(), (EColorMatrix) m, EColorRange_Limited));
-
-			encoded &= codeMatches(ycbcr.x(), primaryCodes[m][p][0]) &&
-				codeMatches(ycbcr.y(), primaryCodes[m][p][1]) &&
-				codeMatches(ycbcr.z(), primaryCodes[m][p][2]);
-
-			const oxc::F32x4 rgb(F32x4_ycbcrToRgb(ycbcr.handle(), (EColorMatrix) m, EColorRange_Limited));
-
-			//The published codes are rounded to 8 bit, so a primary comes back within a code value and a half
-
-			for(U8 c = 0; c < 3; ++c)
-				decoded &= F32_abs(rgb[c] - primaryRGB[p][c]) <= 1.5f / 255.0f;
-
-			const F32 w = p == 0 ? Color_kr((EColorMatrix) m) : (p == 1 ? kg : Color_kb((EColorMatrix) m));
-			const oxc::F32x4 fullY(F32x4_rgbToYcbcr(v.handle(), (EColorMatrix) m, EColorRange_Full));
-
-			weights &= F32_abs(fullY.x() - w) < 1e-6f;
-		}
+	for(U32 i = 0; i < (U32) (sizeof(primaryRows) / sizeof(primaryRows[0])); ++i) {
+		const PrimaryRow &row = primaryRows[i];
+		Test_assert(t, row.name, row.check(row.m, row.p));
 	}
-
-	Test_assert(t, "published primary codes", encoded);
-	Test_assert(t, "primaries decode back", decoded);
-	Test_assert(t, "full range luma is the weight", weights);
 }
 
 static void testColorRoundTrip(Test *t) {
