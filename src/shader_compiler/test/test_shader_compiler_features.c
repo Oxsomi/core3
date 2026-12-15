@@ -299,10 +299,6 @@ void Test_shaderCompilerFeatures(Test *t) {
 			err = Error_none();
 		}
 
-	#undef B_SPV
-	#undef B_DXIL
-	#undef B_BOTH
-
 	//An experiment tier, ESHExtension2's, on both backends: the line declaring it yields a binary carrying it in the
 	// second mask alone, the other line one without, and their code differs because only the first compile saw
 	// __OXC_EXT_EXPERIMENTTIER1.
@@ -352,29 +348,41 @@ void Test_shaderCompilerFeatures(Test *t) {
 	//The packed integer dot product, ESHExtension2's third, which every binary carries in the second mask alone.
 	//Used, it is active on both backends; declared and unused, it is dormant on SPIR-V, whose capabilities reflect it,
 	// and active on DXIL, whose dot4add sets no requires flag.
+	//I8 is SPIR-V only (DXIL has no 8 bit scalar type) and never dormant; its binary, like every SPIR-V one that
+	// does not use the packed dot product, reports that one dormant.
 
-	static const struct { const C8 *file; Bool used; } integerDots[] = {
-		{ "features/integer_dot.hlsl",        true },
-		{ "features/integer_dot_unused.hlsl", false }
+	static const struct {
+		const C8 *file;
+		ESHExtension2 ext;
+		U8 backends;
+		ESHExtension2 dormantSpirv;
+	} secondMaskCases[] = {
+		{ "features/integer_dot.hlsl",        ESHExtension2_IntegerDot4x8, B_BOTH, ESHExtension2_None },
+		{ "features/integer_dot_unused.hlsl", ESHExtension2_IntegerDot4x8, B_BOTH, ESHExtension2_IntegerDot4x8 },
+		{ "features/int8_declared.hlsl",      ESHExtension2_I8,            B_SPV,  ESHExtension2_IntegerDot4x8 }
 	};
 
-	for (U64 i = 0; i < sizeof(integerDots) / sizeof(integerDots[0]); ++i)
+	for (U64 i = 0; i < sizeof(secondMaskCases) / sizeof(secondMaskCases[0]); ++i)
 		for (U64 b = 0; b < sizeof(backends) / sizeof(backends[0]); ++b) {
+
+			if (!(secondMaskCases[i].backends & (1 << backends[b].mode)))
+				continue;
 
 			ListBuffer out = (ListBuffer) { 0 };
 			SHFile shFile = (SHFile) { 0 };
 			CharString label = CharString_createNull();
 
-			const C8 *file = integerDots[i].file;
+			const C8 *file = secondMaskCases[i].file;
 			const Bool compiled = compileFileShader(alloc, file, backends[b].mode, true, false, &out, &err);
 			const Bool read = compiled && out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
-			const Bool dormant = !integerDots[i].used && backends[b].mode == EGfxBinaryType_SPIRV;
+			const ESHExtension2 dormant =
+				backends[b].mode == EGfxBinaryType_SPIRV ? secondMaskCases[i].dormantSpirv : ESHExtension2_None;
 
 			const Bool carried =
 				read && shFile.binaries.length == 1 &&
 				!shFile.binaries.ptr[0].identifier.extensions &&
-				shFile.binaries.ptr[0].identifier.extensions2 == ESHExtension2_IntegerDot4x8 &&
-				shFile.binaries.ptr[0].dormantExtensions2 == (dormant ? ESHExtension2_IntegerDot4x8 : ESHExtension2_None) &&
+				shFile.binaries.ptr[0].identifier.extensions2 == secondMaskCases[i].ext &&
+				shFile.binaries.ptr[0].dormantExtensions2 == dormant &&
 				oiSHRoundtrips(alloc, out.ptr[0], &err);
 
 			if (!carried)
@@ -391,33 +399,9 @@ void Test_shaderCompilerFeatures(Test *t) {
 			err = Error_none();
 		}
 
-	//8 bit integer types, ESHExtension2's I8: SPIR-V only, carried in the second mask alone and, as it is in neither
-	// Native set, never dormant.
-
-	{
-		ListBuffer out = (ListBuffer) { 0 };
-		SHFile shFile = (SHFile) { 0 };
-
-		const Bool read =
-			compileFileShader(alloc, "features/int8_declared.hlsl", EGfxBinaryType_SPIRV, true, false, &out, &err) &&
-			out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
-
-		const Bool carried =
-			read && shFile.binaries.length == 1 &&
-			!shFile.binaries.ptr[0].identifier.extensions &&
-			shFile.binaries.ptr[0].identifier.extensions2 == ESHExtension2_I8 &&
-			!(shFile.binaries.ptr[0].dormantExtensions2 & ESHExtension2_I8) &&
-			oiSHRoundtrips(alloc, out.ptr[0], &err);
-
-		if (!carried)
-			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
-
-		Test_assert(t, "int8_declared.hlsl carries I8 (spirv)", carried);
-
-		SHFile_free(&shFile, alloc);
-		ListBuffer_freeUnderlying(&out, alloc);
-		err = Error_none();
-	}
+	#undef B_SPV
+	#undef B_DXIL
+	#undef B_BOTH
 
 	//Combined with its DXIL twin the unused one is active, as DXIL can't tell it is unused.
 	//The SPIR-V half split off again stays active: a split keeps what the combine found.
