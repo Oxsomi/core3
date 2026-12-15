@@ -20,7 +20,7 @@
 
 //formats/oiSH/test/test_oiSH_read_reasons.cpp
 
-//One table of SHFile_read refusals; each row asserts its errorSubId.
+//One table of SHFile read refusals; each row asserts its errorSubId.
 
 #include "formats/oiSH.hpp"
 #include "types/math/vec4i.hpp"
@@ -30,17 +30,15 @@ namespace oxc { namespace c {
 	#include "formats/oiDL/dl_file.h"
 	#include "formats/oiDL/dl_headers.h"
 	#include "formats/oiSH/sh_headers.h"
-	#include "types/container/buffer.h"
 	#include "types/container/list_basic_types.h"
-	#include "types/container/memory_stream.h"
 	#include "types/test/test.h"
 } }
 
 using namespace oxc::c;
 
-enum ESHReasonFixture { ESHReasonFixture_compute, ESHReasonFixture_mesh, ESHReasonFixture_twoEntries };
+enum ESHReasonFixture { ESHReasonFixture_compute, ESHReasonFixture_mesh, ESHReasonFixture_twoEntries, ESHReasonFixture_Count };
 
-enum ESHAnchor { ESHAnchor_file, ESHAnchor_entry, ESHAnchor_sbFlags, ESHAnchor_end };
+enum ESHAnchor { ESHAnchor_file, ESHAnchor_entry, ESHAnchor_sbFlags, ESHAnchor_end, ESHAnchor_Count };
 
 static const U64 kHeader = sizeof(U32);
 
@@ -51,13 +49,6 @@ struct SHFileReadReason {
 	I32 delta;
 	U8 value;
 	U32 errorSubId;
-};
-
-struct SHReadFixture {
-	const U8 *bytes;
-	U64 size;
-	U64 entryInfoOff;
-	U64 sbFlagsOff;
 };
 
 static const SHFileReadReason kSHFileReadReasons[] = {
@@ -78,139 +69,151 @@ static const SHFileReadReason kSHFileReadReasons[] = {
 	{ "binary of another entrypoint", ESHReasonFixture_twoEntries, ESHAnchor_end, -2, 0, 15 }
 };
 
-static SHBinaryInfo makeBinaryInfo(EGfxPipelineStage stage, const C8 *entrypoint) {
+//One written .sh file and the offsets the rows above patch.
+struct SHReadFixture {
+	const U8 *bytes;
+	U64 size;
+	U64 entryInfoOff;
+	U64 sbFlagsOff;
+};
 
-	static const U8 kDummySPIRV[4] = { 0x03, 0x02, 0x23, 0x07 };
+//Writes one tiny valid .sh file and records the offsets the rows above patch,
+// walking the same section order as SHFile_read: header, strings, shader buffers, binary infos, entry infos.
+static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHReadFixture *fx) {
 
-	SHBinaryInfo info{};
-	info.identifier.entrypoint = CharString_createRefCStrConst(entrypoint);
-	info.identifier.extensions = ESHExtension_None;
-	info.identifier.shaderVersion = OISH_SHADER_MODEL_MIN;
-	info.identifier.stageType = (U16) stage;
-	info.vendorMask = (U16) ((1u << ESHVendor_Count) - 1);
-	info.hasShaderAnnotation = false;
-	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV));
-	return info;
-}
-
-static SHEntry makeEntry(const C8 *name, EGfxPipelineStage stage, const U16 *binaryId, Test *t) {
-
-	SHEntry e{};
-	e.name = CharString_createRefCStrConst(name);
-	e.stage = (SHPipelineStage) stage;
-	e.groupX = stage == EGfxPipelineStage_Compute ? 17 : 1;
-	e.groupY = e.groupZ = 1;
-	ListU16_createRefConst(binaryId, 1, &e.binaryIds, &t->err);
-	return e;
-}
-
-static Bool buildFixture(Test *t, SHReadFixture *fx, ESHReasonFixture kind, MemoryStreamRef **ms, const RefPtrType *msType) {
-
-	SHFile sh{};
-	const EGfxPipelineStage stage = kind == ESHReasonFixture_mesh ? EGfxPipelineStage_MeshExt : EGfxPipelineStage_Compute;
+	static const U8 kSPIRV[4] = { 0x03, 0x02, 0x23, 0x07 };
+	const EGfxPipelineStage stage = kind == ESHReasonFixture_mesh ? EGfxPipelineStage_MeshExt :
+		EGfxPipelineStage_Compute;
 	const U64 count = kind == ESHReasonFixture_twoEntries ? 2 : 1;
 	const C8 *names[2] = { "cs0", "cs1" };
-	const U16 ids[2] = { 0, 1 };
-	Bool ok = SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, &sh, &t->err);
+	U16 ids[2] = { 0, 1 };
+
+	oxc::MemoryStreamType types(t->alloc);
+	oxc::SHFile sh(*t->alloc);
+	Bool ok = SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, &sh.handle(), &t->err);
 
 	for(U64 i = 0; ok && i < count; ++i) {
-		SHBinaryInfo bin = makeBinaryInfo(stage, names[i]);
-		SHEntry e = makeEntry(names[i], stage, &ids[i], t);
-		ok = SHFile_addBinary(&sh, &bin, t->alloc, &t->err) && SHFile_addEntrypoint(&sh, &e, t->alloc, &t->err);
+
+		SHBinaryInfo bin{};
+		bin.identifier.entrypoint = oxc::StringView(names[i]).handle();
+		bin.identifier.shaderVersion = OISH_SHADER_MODEL_MIN;
+		bin.identifier.stageType = (U16) stage;
+		bin.vendorMask = (U16) ((1u << ESHVendor_Count) - 1);
+		bin.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(kSPIRV, sizeof(kSPIRV));
+
+		SHEntry e{};
+		e.name = oxc::StringView(names[i]).handle();
+		e.stage = (SHPipelineStage) stage;
+		e.groupX = stage == EGfxPipelineStage_Compute ? 17 : 1;
+		e.groupY = 1;
+		e.groupZ = 1;
+
+		ok = ListU16_createRefConst(&ids[i], 1, &e.binaryIds, &t->err) &&
+			SHFile_addBinary(&sh.handle(), &bin, t->alloc, &t->err) &&
+			SHFile_addEntrypoint(&sh.handle(), &e, t->alloc, &t->err);
 	}
 
+	oxc::RefPtr<MemoryStream> stream;
 	U64 off = 0;
-	if(ok)
-		ok = MemoryStream_create(0, EMemoryStreamFlags_WriteResize, msType, ms, &t->err) &&
-			SHFile_write((StreamRef*) *ms, &off, &sh, t->alloc, &t->err);
 
 	if(ok) {
+
+		MemoryStreamRef *raw = NULL;
+		ok = MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &types.type, &raw, &t->err);
+		stream = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+		ok = ok &&
+			SHFile_write(stream.handle(), &off, &sh.handle(), t->alloc, &t->err) &&
+			file.createUninitializedBytes(off, &t->err) &&
+			Buffer_memcpy(file.handle(), Buffer_createRefConst(stream.data()->data.ptrNonConst, off));
+	}
+
+	if(ok) {
+
 		fx->size = off;
-		fx->bytes = RefPtr_data(*ms, MemoryStream)->data.ptrNonConst;
-		U64 sbOff = (sizeof(U32) + sizeof(SHHeader) + 15) & ~(U64) 15;
+		fx->bytes = file.handle().ptrNonConst;
+		const I32x4 iv = oxc::I32x4::zero().handle();
 		DLFile strings{};
-		oxc::I32x4 iv;
-		ok = DLFile_read((StreamRef*) *ms, &sbOff, NULL, iv.handle(), true, false, t->alloc, NULL, &strings, &t->err);
-		if(ok)
-			fx->sbFlagsOff = ((sbOff + 15) & ~(U64) 15) + offsetof(DLHeader, flags);
+		DLFile shaderBuffers{};
+		U64 at = (sizeof(U32) + sizeof(SHHeader) + 15) & ~(U64) 15;
+
+		ok = DLFile_read(stream.handle(), &at, NULL, iv, true, false, t->alloc, NULL, &strings, &t->err);
+
+		if(ok) {
+			at = (at + 15) & ~(U64) 15;
+			fx->sbFlagsOff = at + offsetof(DLHeader, flags);
+			ok = DLFile_read(stream.handle(), &at, NULL, iv, true, true, t->alloc, NULL, &shaderBuffers, &t->err);
+			if(ok)
+				fx->entryInfoOff = at + sh.handle().binaries.length * sizeof(BinaryInfoFixedSize);
+		}
+
 		DLFile_free(&strings, t->alloc);
+		DLFile_free(&shaderBuffers, t->alloc);
 	}
 
-	if(ok && kind == ESHReasonFixture_compute) {
-		BinaryInfoFixedSize expected{};
-		expected.shaderModel = (U8) (((OISH_SHADER_MODEL_MIN >> 4) & 0xF0) | (OISH_SHADER_MODEL_MIN & 0xF));
-		expected.entrypointType = (U8) EGfxPipelineStage_Compute;
-		expected.vendorMask = (U16) ((1u << ESHVendor_Count) - 1);
-		expected.binaryFlags = (U8) (1 << EGfxBinaryType_SPIRV);
-		EntryInfoFixedSize entry{};
-		entry.pipelineStage = (U8) EGfxPipelineStage_Compute;
-		entry.binaryCount = 1;
-		U8 pat[sizeof(BinaryInfoFixedSize) + sizeof(EntryInfoFixedSize)] {};
-		U64 found = 0;
-		Buffer_memcpy(Buffer_createRef(pat, sizeof(expected)), Buffer_createRefConst(&expected, sizeof(expected)));
-		Buffer_memcpy(Buffer_createRef(pat + sizeof(expected), sizeof(entry)), Buffer_createRefConst(&entry, sizeof(entry)));
-		for(U64 at = 0; at + sizeof(pat) <= fx->size; ++at)
-			if(Buffer_eq(Buffer_createRefConst(fx->bytes + at, sizeof(pat)), Buffer_createRefConst(pat, sizeof(pat)))) {
-				++found;
-				fx->entryInfoOff = at + sizeof(BinaryInfoFixedSize);
-			}
-		ok = Test_assert(t, "entry record found once", found == 1);
-	}
-
-	SHFile_free(&sh, t->alloc);
 	return ok;
 }
 
-static void checkReadReason(Test *t, const SHFileReadReason *row, const SHReadFixture *fx, const RefPtrType *msType) {
-	MemoryStreamRef *ms = NULL;
-	SHFile rt{};
-	Error err = Error_none();
-	Bool copied = MemoryStream_create(fx->size, EMemoryStreamFlags_WriteResize, msType, &ms, &t->err);
+//Copies the fixture, patches the row's one byte, reads it back and checks the refusal.
+static void checkReadReason(
+	Test *t,
+	const SHFileReadReason &row,
+	const SHReadFixture &fx,
+	const oxc::MemoryStreamType &types
+) {
 
-	if(copied) {
-		U8 *data = RefPtr_data(ms, MemoryStream)->data.ptrNonConst;
-		Buffer_memcpy(Buffer_createRef(data, fx->size), Buffer_createRefConst(fx->bytes, fx->size));
-		U64 base = row->anchor == ESHAnchor_entry ? fx->entryInfoOff
-			: row->anchor == ESHAnchor_sbFlags ? fx->sbFlagsOff
-			: row->anchor == ESHAnchor_end ? fx->size : 0;
-		data[base + row->delta] = row->value;
+	oxc::Buffer copy(*t->alloc);
+
+	if (
+		!copy.createUninitializedBytes(fx.size, &t->err) ||
+		!Buffer_memcpy(copy.handle(), Buffer_createRefConst(fx.bytes, fx.size))
+	) {
+		Test_assert(t, row.name, false);
+		return;
 	}
-	U64 readOff = 0;
-	Bool read = copied && SHFile_read((StreamRef*) ms, &readOff, false, t->alloc, &rt, &err);
-	Bool refused = !read && err.genericError == EGenericError_InvalidParameter && err.paramId == 0;
 
-	Test_assert(t, row->name, refused && err.errorSubId == row->errorSubId);
+	const U64 bases[ESHAnchor_Count] = { 0, fx.entryInfoOff, fx.sbFlagsOff, fx.size };
+	copy.handle().ptrNonConst[bases[row.anchor] + row.delta] = row.value;
 
-	RefPtr_dec(&ms);
-	SHFile_free(&rt, t->alloc);
+	oxc::MemoryStream stream;
+
+	if(!oxc::MemoryStream::fromBufferRegion(copy, types, stream)) {
+		Test_assert(t, row.name, false);
+		return;
+	}
+
+	Error err = Error_none();
+	U64 off = 0;
+	oxc::SHFile back(*t->alloc);
+	const Bool read = back.read(stream, &off, false, &err);
+	const Bool refused = !read && err.genericError == EGenericError_InvalidParameter && err.paramId == 0;
+
+	Test_assert(t, row.name, refused && err.errorSubId == row.errorSubId);
 }
 
 extern "C" void Test_SHFileReadReasons(Test *t) {
 
 	Test_setModule(t, "SHFile read: refusals each carry their own reason");
 
-	const RefPtrType msType = MemoryStream_makeType(t->alloc);
-	SHReadFixture fixtures[3]{};
-	MemoryStreamRef *streams[3] = { NULL, NULL, NULL };
+	const oxc::MemoryStreamType types(t->alloc);
+	oxc::Buffer files[ESHReasonFixture_Count] = { oxc::Buffer(*t->alloc), oxc::Buffer(*t->alloc), oxc::Buffer(*t->alloc) };
+	SHReadFixture fixtures[ESHReasonFixture_Count]{};
 
-	const Bool computeOk = buildFixture(t, &fixtures[0], ESHReasonFixture_compute, &streams[0], &msType);
-	const Bool meshOk = buildFixture(t, &fixtures[1], ESHReasonFixture_mesh, &streams[1], &msType);
-	const Bool twoOk = buildFixture(t, &fixtures[2], ESHReasonFixture_twoEntries, &streams[2], &msType);
+	if(!Test_assert(t, "fixtures build",
+		buildFixture(t, ESHReasonFixture_compute, files[0], &fixtures[0]) &&
+		buildFixture(t, ESHReasonFixture_mesh, files[1], &fixtures[1]) &&
+		buildFixture(t, ESHReasonFixture_twoEntries, files[2], &fixtures[2])
+	))
+		return;
 
-	Test_assert(t, "fixtures build", computeOk && meshOk && twoOk);
+	oxc::MemoryStream untouchedStream;
+	oxc::SHFile untouched(*t->alloc);
+	U64 off = 0;
 
-	if(computeOk && meshOk && twoOk) {
-		SHFile rt{};
-		Error err = Error_none();
-		U64 off = 0;
-		const Bool read = SHFile_read((StreamRef*) streams[0], &off, false, t->alloc, &rt, &err);
-		Test_assert(t, "untouched file reads", read && err.genericError == EGenericError_None);
-		SHFile_free(&rt, t->alloc);
+	Test_assert(t, "untouched file reads",
+		oxc::MemoryStream::fromBufferRegion(files[0], types, untouchedStream) && untouched.read(untouchedStream, &off)
+	);
 
-		for(U64 i = 0; i < sizeof(kSHFileReadReasons) / sizeof(kSHFileReadReasons[0]); ++i)
-			checkReadReason(t, &kSHFileReadReasons[i], &fixtures[kSHFileReadReasons[i].fixture], &msType);
-	}
-
-	for(U64 i = 0; i < 3; ++i)
-		RefPtr_dec(&streams[i]);
+	for(const SHFileReadReason &row : kSHFileReadReasons)
+		checkReadReason(t, row, fixtures[row.fixture], types);
 }
