@@ -241,13 +241,20 @@ Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTim
 		&filePath, maxTimeout, EFileOpenType_Write, true, NULL, NULL, &stream, e_rr
 	));
 
-	Buffer buf = Buffer_createRefFromBuffer(w->cpuVisibleBuffer, true);
-	U64 len = Buffer_length(buf);
+	//The CPU buffer holds 25% spare capacity (Window_resizeCPUBuffer); the DDS payload is the logical image
+	// only, so the stream gets a borrowed view of the image bytes, not of the storage behind them.
+	//Buffer_createSubset refuses a view over an undersized backing, so a short buffer still fails here.
+
+	const U64 linSiz = ETextureFormat_getSize((ETextureFormat) w->format, I32x2_x(w->size), I32x2_y(w->size), 1);
+
+	Buffer view = Buffer_createNull();
+	gotoIfError3(clean, Buffer_createSubset(w->cpuVisibleBuffer, 0, linSiz, true, &view, e_rr));
+
 	gotoIfError3(clean, MemoryStream_createFromBuffer(
-		&buf, EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &memStream, e_rr
+		&view, EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &memStream, e_rr
 	));
 
-	SubResourceData subResource = (SubResourceData) { .stream = memStream, .streamLen = len };
+	SubResourceData subResource = (SubResourceData) { .stream = memStream, .streamLen = linSiz };
 	ListSubResourceData resources = (ListSubResourceData) { 0 };
 	gotoIfError3(clean, ListSubResourceData_createRefConst(&subResource, 1, &resources, e_rr));
 
