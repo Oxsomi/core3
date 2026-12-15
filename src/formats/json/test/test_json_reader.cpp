@@ -22,8 +22,6 @@
 
 #include "types/container/string.hpp"
 
-//The C headers wrap their declarations in extern "C", so they are included inside oxc::c
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "formats/json/json_reader.h"
@@ -32,6 +30,7 @@ namespace oxc { namespace c {
 	#include "test_json_shared.hpp"
 }}
 
+using namespace oxc;
 using namespace oxc::c;
 
 static Bool drain(CharString text, const JsonReadOptions *options, Error *err) {
@@ -51,8 +50,6 @@ static Bool drain(CharString text, const JsonReadOptions *options, Error *err) {
 
 static void refusedRow(Test *t, const RefusalRow *row) {
 
-	using namespace oxc;
-
 	JsonReadOptions options = {};
 	Error err = Error_none();
 	refused(t, row->name, !drain(StringView(row->text).handle(), &options, &err), &err,
@@ -69,7 +66,7 @@ static void scratchRefusal(Test *t, const C8 *name, const C8 *text, U64 scratchL
 	options.scratch = scratch;
 	options.scratchLength = scratchLength;
 
-	JsonReader reader = JsonReader_create(CharString_createRefCStrConst(text), &options);
+	JsonReader reader = JsonReader_create(StringView(text).handle(), &options);
 	JsonToken token = {};
 	Error err = Error_none();
 	refusedBounds(t, name,
@@ -85,7 +82,7 @@ static Bool stringToken(const C8 *json, C8 *scratch, U64 scratchLength, Bool zer
 	options.scratchLength = scratchLength;
 	options.zeroBytes = zeroBytes;
 
-	JsonReader reader = JsonReader_create(CharString_createRefCStrConst(json), &options);
+	JsonReader reader = JsonReader_create(StringView(json).handle(), &options);
 	JsonToken token = {};
 	Error err = Error_none();
 
@@ -109,21 +106,18 @@ static Bool numberIsZero(CharString text, const JsonReadOptions *options) {
 		U64_fromF64Bits(token.number) == 0x0000000000000000;
 }
 
-static Bool nestedText(CharString *out, U64 levels, const C8 *tail, U64 closes, const Allocator *alloc, Error *e_rr) {
+static Bool nestedText(String &out, U64 levels, const C8 *tail, U64 closes, Error *e_rr) {
 
-	for(U64 level = 0; level < levels; ++level) {
-		if(!CharString_appendFormat(alloc, out, e_rr, level % 2 == 0 ? "{\"a\":" : "["))
+	for(U64 level = 0; level < levels; ++level)
+		if(!out.append(level % 2 == 0 ? "{\"a\":" : "[", e_rr))
 			return false;
-	}
 
-	if(!CharString_appendFormat(alloc, out, e_rr, "%s", tail))
+	if(!out.append(tail, e_rr))
 		return false;
 
-	for(U64 level = levels; level > levels - closes; ) {
-		--level;
-		if(!CharString_appendFormat(alloc, out, e_rr, "%c", (C8) (level % 2 == 0 ? '}' : ']')))
+	for(U64 level = levels; level > levels - closes; )
+		if(!out.append(--level % 2 == 0 ? '}' : ']', e_rr))
 			return false;
-	}
 
 	return true;
 }
@@ -131,7 +125,7 @@ static Bool nestedText(CharString *out, U64 levels, const C8 *tail, U64 closes, 
 static void numberCase(Test *t, const C8 *text, U64 bits, Bool isWhole, Bool isUnsigned, I64 whole, U64 u64) {
 
 	JsonReadOptions options = {};
-	JsonReader reader = JsonReader_create(CharString_createRefCStrConst(text), &options);
+	JsonReader reader = JsonReader_create(StringView(text).handle(), &options);
 
 	JsonToken token = {};
 	Error err = Error_none();
@@ -208,7 +202,7 @@ extern "C" void Test_jsonReader(Test *t) {
 		};
 
 		JsonReadOptions options = {};
-		JsonReader reader = JsonReader_create(CharString_createRefCStrConst("{\"a\":[ true ,false, null ] }"), &options);
+		JsonReader reader = JsonReader_create(StringView("{\"a\":[ true ,false, null ] }").handle(), &options);
 		Error err = Error_none();
 
 		for(U64 i = 0; i < sizeof(order) / sizeof(order[0]); ++i) {
@@ -217,7 +211,7 @@ extern "C" void Test_jsonReader(Test *t) {
 			Test_assert(t, order[i].name, JsonReader_next(&reader, &token, &err) && token.type == order[i].type &&
 				token.start == order[i].start && token.end == order[i].end &&
 				(order[i].type != EJsonTokenType_Bool || token.boolean == order[i].boolean) &&
-				(order[i].type != EJsonTokenType_Key || CharString_equalsCString(&token.text, "a", EStringCase_Sensitive))
+				(order[i].type != EJsonTokenType_Key || StringView(token.text) == "a")
 			);
 		}
 
@@ -233,17 +227,24 @@ extern "C" void Test_jsonReader(Test *t) {
 		CharString value = {};
 
 		Test_assert(t, "no escapes refs the text", stringToken("[\"abc\"]", NULL, 0, false, &value) &&
-			CharString_length(value) == 3 && CharString_equalsCString(&value, "abc", EStringCase_Sensitive)
+			CharString_length(value) == 3 && StringView(value) == "abc"
 		);
 
 		Test_assert(t, "escapes go to the scratch",
 			stringToken("[\"a\\nb\"]", scratch, sizeof(scratch), false, &value) &&
-			value.ptr == scratch && CharString_equalsCString(&value, "a\nb", EStringCase_Sensitive)
+			value.ptr == scratch && StringView(value) == "a\nb"
 		);
 
 		Test_assert(t, "a surrogate pair is four bytes",
 			stringToken("[\"\\uD83D\\uDE00\"]", scratch, sizeof(scratch), false, &value) &&
-			CharString_length(value) == 4 && CharString_equalsCString(&value, "\xF0\x9F\x98\x80", EStringCase_Sensitive)
+			CharString_length(value) == 4 && StringView(value) == "\xF0\x9F\x98\x80"
+		);
+
+		JsonReadOptions options{};
+		Error err = Error_none();
+		refused(t, "a length without scratch has no readable text",
+			stringToken("[\"abc\\n\"]", NULL, 0, false, &value) && !drain(value, &options, &err),
+			&err, EGenericError_InvalidParameter, 0, EJsonReadError_TextEnds, 0
 		);
 
 		Test_assert(t, "a raw 0x7F survives",
@@ -260,7 +261,7 @@ extern "C" void Test_jsonReader(Test *t) {
 	{
 		const U8 bomText[] = { 0xEF, 0xBB, 0xBF, '1', 0 };
 		JsonReadOptions options = {};
-		JsonReader reader = JsonReader_create(CharString_createRefSizedConst((const C8 *) bomText, 4, false), &options);
+		JsonReader reader = JsonReader_create(StringView((const C8*) bomText, 4).handle(), &options);
 
 		JsonToken token = {};
 		Error err = Error_none();
@@ -272,7 +273,7 @@ extern "C" void Test_jsonReader(Test *t) {
 	{
 		const U8 bomOnly[] = { 0xEF, 0xBB, 0xBF, 0 };
 		JsonReadOptions options = {};
-		JsonReader reader = JsonReader_create(CharString_createRefSizedConst((const C8 *) bomOnly, 3, false), &options);
+		JsonReader reader = JsonReader_create(StringView((const C8*) bomOnly, 3).handle(), &options);
 
 		JsonToken token = {};
 		Error err = Error_none();
@@ -282,21 +283,21 @@ extern "C" void Test_jsonReader(Test *t) {
 	}
 
 	{
-		const CharString text = CharString_createRefCStrConst("[1]");
+		const StringView text("[1]");
 		JsonReadOptions options = {};
 		JsonToken token = {};
 		Error err = Error_none();
 		refused(t, "NULL reader", !JsonReader_next(NULL, &token, &err), &err, EGenericError_NullPointer, 0, 0, 0);
 
 		err = Error_none();
-		JsonReader reader = JsonReader_create(text, NULL);
+		JsonReader reader = JsonReader_create(text.handle(), NULL);
 		refused(t, "NULL options", !JsonReader_next(&reader, &token, &err), &err, EGenericError_NullPointer, 0, 0, 0);
 
-		reader = JsonReader_create(text, &options);
+		reader = JsonReader_create(text.handle(), &options);
 		err = Error_none();
 		refused(t, "NULL token", !JsonReader_next(&reader, NULL, &err), &err, EGenericError_NullPointer, 1, 0, 0);
 
-		JsonReader poisoned = JsonReader_create(CharString_createRefCStrConst("\"x"), &options);
+		JsonReader poisoned = JsonReader_create(StringView("\"x").handle(), &options);
 		err = Error_none();
 		refused(t, "the string refuses", !JsonReader_next(&poisoned, &token, &err), &err,
 			EGenericError_InvalidParameter, 0, EJsonReadError_StringEnd, 2
@@ -322,63 +323,64 @@ extern "C" void Test_jsonReader(Test *t) {
 	numberCase(t, "-9223372036854775809", 0xC3E0000000000000, false, false, 0, 0);   //-2^63 - 1
 
 	{
-		CharString fit = CharString_createNull();
-		CharString tooLong = CharString_createNull();
+		String fit(*t->alloc);
+		String tooLong(*t->alloc);
 		JsonReadOptions options = {};
 		Error err = Error_none();
-		Test_assert(t, "the exact number bound built",
-			CharString_appendFormat(t->alloc, &fit, &err, "1.%0*u", (int) (JsonReader_numberBytes - 2), 0) &&
-			CharString_length(fit) == JsonReader_numberBytes &&
-			CharString_resize(&tooLong, JsonReader_numberBytes + 1, '9', t->alloc, &err)
-		);
 
-		Test_assert(t, "the exact fit reads", drain(fit, &options, &err));
+		if(!Test_assert(t, "the exact number bound built",
+			fit.format(&err, "1.%0*u", (int) (JsonReader_numberBytes - 2), 0) &&
+			fit.length() == JsonReader_numberBytes &&
+			tooLong.createRepeated('9', JsonReader_numberBytes + 1, &err)
+		))
+			return;
+
+		Test_assert(t, "the exact fit reads", drain(fit.handle(), &options, &err));
 
 		err = Error_none();
-		refused(t, "one character more is too long", !drain(tooLong, &options, &err), &err,
+		refused(t, "one character more is too long", !drain(tooLong.handle(), &options, &err), &err,
 			EGenericError_InvalidParameter, 0, EJsonReadError_NumberLength, 0
 		);
 
 		options.anyNumber = true;
-		Test_assert(t, "1e400 reads as 0", numberIsZero(CharString_createRefCStrConst("1e400"), &options));
-		Test_assert(t, "401 digits read as 0", numberIsZero(tooLong, &options));
-
-		CharString_free(&fit, t->alloc);
-		CharString_free(&tooLong, t->alloc);
+		Test_assert(t, "1e400 reads as 0", numberIsZero(StringView("1e400").handle(), &options));
+		Test_assert(t, "401 digits read as 0", numberIsZero(tooLong.handle(), &options));
 	}
 
 	//Nesting to the bound reads, one level past it is refused
 
 	{
-		CharString deep = CharString_createNull();
-		CharString tooDeep = CharString_createNull();
+		String deep(*t->alloc);
+		String tooDeep(*t->alloc);
 		JsonReadOptions options = {};
 		Error err = Error_none();
-		Test_assert(t, "64 levels built", nestedText(&deep, JsonReader_maxDepth, "", JsonReader_maxDepth, t->alloc, &err));
-		Test_assert(t, "64 alternating levels open and close again", drain(deep, &options, &err));
-		Test_assert(t, "one level more built", nestedText(&tooDeep, JsonReader_maxDepth, "{", 0, t->alloc, &err));
+
+		if(!Test_assert(t, "64 levels built", nestedText(deep, JsonReader_maxDepth, "", JsonReader_maxDepth, &err)))
+			return;
+
+		Test_assert(t, "64 alternating levels open and close again", drain(deep.handle(), &options, &err));
+
+		if(!Test_assert(t, "one level more built", nestedText(tooDeep, JsonReader_maxDepth, "{", 0, &err)))
+			return;
 
 		err = Error_none();
-		refusedBounds(t, "one level too deep", !drain(tooDeep, &options, &err), &err,
+		refusedBounds(t, "one level too deep", !drain(tooDeep.handle(), &options, &err), &err,
 			0, JsonReader_maxDepth + 1, JsonReader_maxDepth
 		);
-
-		CharString_free(&deep, t->alloc);
-		CharString_free(&tooDeep, t->alloc);
 	}
 
 	{
-		CharString commaText = CharString_createNull();
+		String commaText(*t->alloc);
 		JsonReadOptions options = {};
 		Error err = Error_none();
-		Test_assert(t, "the trailing comma text built", nestedText(&commaText, 40, "1,]", 0, t->alloc, &err));
+
+		if(!Test_assert(t, "the trailing comma text built", nestedText(commaText, 40, "1,]", 0, &err)))
+			return;
 
 		err = Error_none();
-		refused(t, "a closer after a trailing comma", !drain(commaText, &options, &err), &err,
-			EGenericError_InvalidParameter, 0, EJsonReadError_TrailingComma, CharString_length(commaText) - 1
+		refused(t, "a closer after a trailing comma", !drain(commaText.handle(), &options, &err), &err,
+			EGenericError_InvalidParameter, 0, EJsonReadError_TrailingComma, commaText.length() - 1
 		);
-
-		CharString_free(&commaText, t->alloc);
 	}
 
 	scratchRefusal(t, "putByte runs out", "[\"\\n\\n\"]", 1, 2);
@@ -395,30 +397,30 @@ extern "C" void Test_jsonReader(Test *t) {
 	}
 
 	{
-		const CharString text = CharString_createRefCStrConst("ab\r\ncd\tefg");
+		const StringView text("ab\r\ncd\tefg");
 		U64 line = 0;
 		U64 column = 0;
 
-		Test_assert(t, "crlf is one line ending", JsonReader_position(text, 4, &line, &column) && line == 2 && column == 1);
+		Test_assert(t, "crlf counts once", JsonReader_position(text.handle(), 4, &line, &column) && line == 2 && column == 1);
 		Test_assert(t, "a lone cr is a line ending",
-			JsonReader_position(CharString_createRefCStrConst("a\rb"), 2, &line, &column) && line == 2 && column == 1
+			JsonReader_position(StringView("a\rb").handle(), 2, &line, &column) && line == 2 && column == 1
 		);
 
 		Test_assert(t, "a cr at the stop offset",
-			JsonReader_position(CharString_createRefCStrConst("a\r\nb"), 2, &line, &column) && line == 2 && column == 1
+			JsonReader_position(StringView("a\r\nb").handle(), 2, &line, &column) && line == 2 && column == 1
 		);
 
-		Test_assert(t, "lfs alone count", JsonReader_position(CharString_createRefCStrConst("a\n\nb"), 3, &line, &column) &&
+		Test_assert(t, "lfs alone count", JsonReader_position(StringView("a\n\nb").handle(), 3, &line, &column) &&
 			line == 3 && column == 1
 		);
 
 		Test_assert(t, "the length is in range",
-			JsonReader_position(text, CharString_length(text), &line, &column) && line == 2 && column == 7
+			JsonReader_position(text.handle(), text.length(), &line, &column) && line == 2 && column == 7
 		);
 
-		Test_assert(t, "past the length refuses", !JsonReader_position(text, CharString_length(text) + 1, &line, &column));
-		Test_assert(t, "no bytes refuses", !JsonReader_position(CharString_createNull(), 0, &line, &column));
-		Test_assert(t, "NULL line refuses", !JsonReader_position(text, 0, NULL, &column));
-		Test_assert(t, "NULL column refuses", !JsonReader_position(text, 0, &line, NULL));
+		Test_assert(t, "past the length refuses", !JsonReader_position(text.handle(), text.length() + 1, &line, &column));
+		Test_assert(t, "no bytes refuses", !JsonReader_position(StringView().handle(), 0, &line, &column));
+		Test_assert(t, "NULL line refuses", !JsonReader_position(text.handle(), 0, NULL, &column));
+		Test_assert(t, "NULL column refuses", !JsonReader_position(text.handle(), 0, &line, NULL));
 	}
 }

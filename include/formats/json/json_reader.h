@@ -34,8 +34,7 @@
 enum { JsonReader_maxDepth = 64 };       //Nesting levels, the bound the writer uses
 static const U32 JsonReader_numberBytes = 400;   //A bound on the number text handed to the parse buffer; longer is refused
 
-//Every reader refusal, named in the error's errorSubId. The tree's own are EJsonTreeError in json_tree.h.
-//paramValue0 holds the byte offset the refusal stopped at
+//Syntax errors use errorSubId for the reason and paramValue0 for the byte offset.
 
 typedef enum EJsonReadError {
 	EJsonReadError_ValueStart,
@@ -72,7 +71,6 @@ typedef struct JsonReadOptions {
 //start and end are byte offsets in the text, the token's own bytes included
 
 typedef struct JsonToken {
-
 	U8 type;                        //EJsonTokenType
 	U8 padding[7];
 	U64 start;
@@ -86,7 +84,6 @@ typedef struct JsonToken {
 	F64 number;
 	Bool boolean;
 	U8 padding3[7];
-
 } JsonToken;
 
 //The token kinds JsonReader_next hands out
@@ -106,7 +103,6 @@ typedef enum EJsonTokenType {
 } EJsonTokenType;
 
 typedef struct JsonReader {
-
 	const C8 *text;
 	U64 length;
 	U64 at;
@@ -118,7 +114,6 @@ typedef struct JsonReader {
 	U8 padding[4];
 	U64 stackLow;                   //Two bits per open level below 32: an object, and no item yet
 	U64 stackHigh;                  //The same two bits for levels 32 through 63
-
 } JsonReader;
 
 //A reader over text with the caller's options, which must outlive it; a leading UTF-8 BOM (EF BB BF) is skipped

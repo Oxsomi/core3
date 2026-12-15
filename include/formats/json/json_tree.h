@@ -54,7 +54,6 @@ typedef enum EJsonType {
 // not NUL-terminated; whole and u64 hold a number's exact integer when isWhole
 
 typedef struct JsonValue {
-
 	U8 type;                           //EJsonType
 	Bool boolean;
 	Bool isWhole;
@@ -72,7 +71,6 @@ typedef struct JsonValue {
 	U32 start;
 	U32 end;
 	U32 keyStart;
-
 } JsonValue;
 
 TList(JsonValue);

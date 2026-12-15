@@ -703,7 +703,7 @@ clean:
 
 JsonReader JsonReader_create(CharString text, const JsonReadOptions *options) {
 
-	JsonReader r = { .text = text.ptr, .length = CharString_length(text), .options = options };
+	JsonReader r = { .text = text.ptr, .length = text.ptr ? CharString_length(text) : 0, .options = options };
 
 	if(r.length >= 3 && (U8) r.text[0] == 0xEF && (U8) r.text[1] == 0xBB && (U8) r.text[2] == 0xBF)
 		r.at = 3;

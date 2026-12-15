@@ -21,8 +21,7 @@
 //formats/json/test/test_json_tree.cpp
 
 #include "types/container/string.hpp"
-
-//The C headers wrap their declarations in extern "C", so they are included inside oxc::c
+#include "types/container/buffer.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -75,18 +74,28 @@ static Allocator trackedAllocator(TrackedAlloc *tracked, const Allocator *base, 
 	return alloc;
 }
 
-//An object with memberCount members named "0" .. memberCount - 1, each with value 0, closed unless the
-// caller appends members of its own
+static void refusedHex(
+	Test *t,
+	const C8 *name,
+	const JsonValue *value,
+	Buffer out,
+	U64 *length,
+	Error *err,
+	U32 subId,
+	U64 offset
+) {
+	*err = Error_none();
+	refused(t, name, !JsonDoc_hex(value, out, length, err), err, EGenericError_InvalidParameter, 0, subId, offset);
+}
 
-static Bool objectDoc(CharString *out, U64 memberCount, Bool close, const Allocator *alloc, Error *e_rr) {
+using namespace oxc;
 
-	using namespace oxc;
+static Bool objectDoc(String &out, U64 memberCount, Bool close, const Allocator *alloc, Error *e_rr) {
 
-	JsonWriter w = JsonWriter_create(out, false, alloc);
+	JsonWriter w = JsonWriter_create(&out.handle(), false, alloc);
 	Bool ok = JsonWriter_beginObject(&w, e_rr);
 
 	for(U64 i = 0; i < memberCount && ok; ++i) {
-
 		String key(*alloc);
 		ok = key.format(e_rr, "%llu", (unsigned long long) i) &&
 			JsonWriter_keyString(&w, key.handle(), e_rr) && JsonWriter_u64(&w, 0, e_rr);
@@ -95,60 +104,51 @@ static Bool objectDoc(CharString *out, U64 memberCount, Bool close, const Alloca
 	return ok && (!close || JsonWriter_endObject(&w, e_rr));
 }
 
-//The 18-member object with two duplicate pairs: objectDoc's 15 members, then a named twice and 9 named a
-// second time. The second a comes first in the text but sorts last, so the refusal names that byte, not the 9's.
+//The duplicate a precedes the duplicate 9 in source order but follows it in sorted order.
+static Bool duplicateObject(String &out, Bool escaped, U64 *duplicateAt, const Allocator *alloc, Error *e_rr) {
 
-static Bool duplicateObject(CharString *out, Bool escaped, U64 *duplicateAt, const Allocator *alloc, Error *e_rr) {
-	Bool ok = objectDoc(out, 15, false, alloc, e_rr) && CharString_appendFormat(alloc, out, e_rr, ",\"a\":0,");
-	*duplicateAt = CharString_length(*out);
-	return ok && CharString_appendFormat(alloc, out, e_rr, escaped ? "\"\\u0061\":0,\"9\":0}" : "\"a\":0,\"9\":0}");
+	if(!objectDoc(out, 15, false, alloc, e_rr) || !out.append(",\"a\":0,", e_rr))
+		return false;
+
+	*duplicateAt = out.length();
+	return out.append(escaped ? "\"\\u0061\":0,\"9\":0}" : "\"a\":0,\"9\":0}", e_rr);
 }
 
-//The tree refuses and leaves doc empty
-
-static void refusedDoc(Test *t, const C8 *name, CharString text, U32 subId, U64 offset) {
+static void refusedDoc(Test *t, const C8 *name, StringView text, U32 subId, U64 offset) {
 
 	JsonReadOptions options = {};
 	JsonDoc doc = {};
 	Error err = Error_none();
-	refused(t, name, !JsonDoc_read(text, &options, 64, t->alloc, &doc, &err) && doc.values.length == 0,
+	refused(t, name, !JsonDoc_read(text.handle(), &options, 64, t->alloc, &doc, &err) && doc.values.length == 0,
 		&err, EGenericError_InvalidParameter, 0, subId, offset
 	);
 }
 
-//A String value whose text is exactly this
-
 static Bool isText(const JsonValue *value, const C8 *text) {
 	return value != NULL && value->type == EJsonType_String &&
-		CharString_equalsCString(&value->string, text, EStringCase_Sensitive);
+		StringView(value->string) == text;
 }
 
-//Reads with the options this test does not care about, so a row's assert stays short
-
-static Bool readDoc(CharString text, U64 maxValues, const Allocator *alloc, JsonDoc *doc, Error *e_rr) {
+static Bool readDoc(StringView text, U64 maxValues, const Allocator *alloc, JsonDoc *doc, Error *e_rr) {
 	JsonReadOptions options = {};
-	return JsonDoc_read(text, &options, maxValues, alloc, doc, e_rr);
+	return JsonDoc_read(text.handle(), &options, maxValues, alloc, doc, e_rr);
 }
 
-//One argument row of JsonDoc_read: reads "[1]" with the arguments as given and checks the error they earn
-
-static void refusedArg(Test *t, const C8 *name, const JsonReadOptions *options, U64 maxValues, const Allocator *alloc,
-	JsonDoc *doc, EGenericError genericError, U32 paramId
+static void refusedArg(
+	Test *t,
+	const C8 *name,
+	const JsonReadOptions *options,
+	U64 maxValues,
+	const Allocator *alloc,
+	JsonDoc *doc,
+	EGenericError genericError,
+	U32 paramId
 ) {
 
 	Error err = Error_none();
-	refused(t, name, !JsonDoc_read(CharString_createRefCStrConst("[1]"), options, maxValues, alloc, doc, &err), &err,
+	refused(t, name, !JsonDoc_read(StringView("[1]").handle(), options, maxValues, alloc, doc, &err), &err,
 		genericError, paramId, 0, 0
 	);
-}
-
-//One refusal row of JsonDoc_hex: err is reset here, so the row below only names what it expects
-
-static void refusedHex(Test *t, const C8 *name, const JsonValue *value, Buffer out, U64 *length, Error *err,
-	U32 subId, U64 offset
-) {
-	*err = Error_none();
-	refused(t, name, !JsonDoc_hex(value, out, length, err), err, EGenericError_InvalidParameter, 0, subId, offset);
 }
 
 extern "C" void Test_jsonTree(Test *t) {
@@ -162,10 +162,13 @@ extern "C" void Test_jsonTree(Test *t) {
 		static const C8 walkText[] =
 			"{\"name\":\"hi\",\"age\":30,\"tags\":[\"a\",\"b\"],\"ok\":true,\"no\":false,\"gone\":null,"
 			"\"big\":18446744073709551615}";
-		CharString text = CharString_createRefCStrConst(walkText);
+		const StringView text(walkText);
 		JsonDoc doc = {};
 		Error err = Error_none();
-		Test_assert(t, "reads", readDoc(text, 16, t->alloc, &doc, &err));
+
+		if(!Test_assert(t, "reads", readDoc(text, 16, t->alloc, &doc, &err)))
+			return;
+
 		const JsonValue *root = JsonDoc_root(&doc);
 		const JsonValue *name = JsonDoc_member(&doc, root, "name");
 		const JsonValue *age = JsonDoc_member(&doc, root, "age");
@@ -176,7 +179,7 @@ extern "C" void Test_jsonTree(Test *t) {
 		const JsonValue *no = JsonDoc_member(&doc, root, "no");
 		const JsonValue *gone = JsonDoc_member(&doc, root, "gone");
 		const JsonValue *big = JsonDoc_member(&doc, root, "big");
-		const CharString raw = age != NULL ? JsonDoc_raw(text, age) : CharString_createNull();
+		const StringView raw(JsonDoc_raw(text.handle(), age));
 		Test_assert(t, "root object of seven", root != NULL && root->type == EJsonType_Object && root->count == 7);
 		Test_assert(t, "name text and key", isText(name, "hi") && name->hasKey);
 		Test_assert(t, "age whole", age != NULL && age->type == EJsonType_Number && age->isWhole && age->whole == 30);
@@ -188,17 +191,20 @@ extern "C" void Test_jsonTree(Test *t) {
 		Test_assert(t, "no missing member", JsonDoc_member(&doc, root, "missing") == NULL);
 		Test_assert(t, "big unsigned", big != NULL && big->isUnsigned && big->u64 == U64_MAX);
 		Test_assert(t, "a string is not NUL-terminated",
-			tag0 != NULL && CharString_length(tag0->string) == 1 && tag0->string.ptr[1] != 0
+			tag0 != NULL && CharString_length(tag0->string) == 1 && !CharString_isNullTerminated(tag0->string)
 		);
 
-		Test_assert(t, "raw text", CharString_equalsCString(&raw, "30", EStringCase_Sensitive));
+		Test_assert(t, "raw text", raw == "30");
 		Test_assert(t, "no first on a scalar", JsonDoc_first(&doc, name) == NULL);
 		Test_assert(t, "no member on an array", JsonDoc_member(&doc, tags, "a") == NULL);
-		Test_assert(t, "no raw outside", CharString_length(JsonDoc_raw(CharString_createRefCStrConst("x"), name)) == 0);
+		Test_assert(t, "no raw outside", StringView(JsonDoc_raw(StringView("x").handle(), name)).empty());
 		Test_assert(t, "no first without a doc", JsonDoc_first(NULL, root) == NULL);
 		Test_assert(t, "no next without a child", JsonDoc_next(&doc, NULL) == NULL);
 		Test_assert(t, "no member without a key", JsonDoc_member(&doc, root, NULL) == NULL);
-		Test_assert(t, "no raw without a value", CharString_length(JsonDoc_raw(text, NULL)) == 0);
+		Test_assert(t, "no raw without a value", StringView(JsonDoc_raw(text.handle(), NULL)).empty());
+		JsonDoc empty{};
+		Test_assert(t, "member outside the document", !JsonDoc_member(&empty, root, "name"));
+		Test_assert(t, "sibling outside the document", !JsonDoc_next(&empty, name));
 		JsonDoc_free(&doc, t->alloc);
 	}
 
@@ -212,23 +218,30 @@ extern "C" void Test_jsonTree(Test *t) {
 	};
 
 	for(U64 i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i)
-		refusedDoc(t, refusals[i].name, CharString_createRefCStrConst(refusals[i].text), refusals[i].subId, refusals[i].offset);
+		refusedDoc(t, refusals[i].name, refusals[i].text, refusals[i].subId, refusals[i].offset);
 
 	//Past the 16 members the tree compares linearly, so duplicates are caught by sorting the names once
 
 	{
-		CharString plain = CharString_createNull();
-		CharString escaped = CharString_createNull();
-		CharString distinct = CharString_createNull();
+		String plain(*t->alloc);
+		String escaped(*t->alloc);
+		String distinct(*t->alloc);
 		U64 plainAt = 0;
 		U64 escapedAt = 0;
 		TrackedAlloc tracked;
 		Allocator alloc = trackedAllocator(&tracked, &BasicAllocator_instance, U64_MAX);
 		JsonDoc doc = {};
 		Error err = Error_none();
-		Test_assert(t, "a plain duplicate built", duplicateObject(&plain, false, &plainAt, t->alloc, &err));
-		Test_assert(t, "an escaped duplicate built", duplicateObject(&escaped, true, &escapedAt, t->alloc, &err));
-		Test_assert(t, "18 distinct members built", objectDoc(&distinct, 18, true, t->alloc, &err));
+
+		if(!Test_assert(t, "a plain duplicate built", duplicateObject(plain, false, &plainAt, t->alloc, &err)))
+			return;
+
+		if(!Test_assert(t, "an escaped duplicate built", duplicateObject(escaped, true, &escapedAt, t->alloc, &err)))
+			return;
+
+		if(!Test_assert(t, "18 distinct members built", objectDoc(distinct, 18, true, t->alloc, &err)))
+			return;
+
 		refusedDoc(t, "the duplicate that comes first in the text", plain, EJsonTreeError_DuplicateKey, plainAt);
 
 		//The escaped second name is raw text: the writer escapes the backslash of a name away
@@ -236,30 +249,27 @@ extern "C" void Test_jsonTree(Test *t) {
 		readDoc(distinct, 32, &alloc, &doc, &err);
 		Test_assert(t, "the distinct object holds 18 members", JsonDoc_root(&doc) != NULL && JsonDoc_root(&doc)->count == 18);
 		JsonDoc_free(&doc, &alloc);
-		CharString_free(&plain, t->alloc);
-		CharString_free(&escaped, t->alloc);
-		CharString_free(&distinct, t->alloc);
 	}
 
 	{
-		CharString sixteen = CharString_createNull();
-		CharString seventeen = CharString_createNull();
+		String sixteen(*t->alloc);
+		String seventeen(*t->alloc);
 		Error err = Error_none();
-		Test_assert(t, "a 16th member named twice built", objectDoc(&sixteen, 15, false, t->alloc, &err) &&
-			CharString_appendFormat(t->alloc, &sixteen, &err, ",\"0\":0}")
-		);
 
-		Test_assert(t, "a 17th member named twice built", objectDoc(&seventeen, 16, false, t->alloc, &err) &&
-			CharString_appendFormat(t->alloc, &seventeen, &err, ",\"0\":0}")
-		);
+		if(!Test_assert(t, "a 16th member named twice built", objectDoc(sixteen, 15, false, t->alloc, &err) &&
+			sixteen.append(",\"0\":0}", &err)
+		))
+			return;
 
-		refusedDoc(t, "a duplicate on the 16th member", sixteen, EJsonTreeError_DuplicateKey, CharString_length(sixteen) - 6);
+		if(!Test_assert(t, "a 17th member named twice built", objectDoc(seventeen, 16, false, t->alloc, &err) &&
+			seventeen.append(",\"0\":0}", &err)
+		))
+			return;
+
+		refusedDoc(t, "a duplicate on the 16th member", sixteen, EJsonTreeError_DuplicateKey, sixteen.length() - 6);
 		refusedDoc(t, "a duplicate on the 17th member", seventeen, EJsonTreeError_DuplicateKey,
-			CharString_length(seventeen) - 6
+			seventeen.length() - 6
 		);
-
-		CharString_free(&sixteen, t->alloc);
-		CharString_free(&seventeen, t->alloc);
 	}
 
 	//The arguments are checked before anything is read, and an empty document has no root
@@ -267,15 +277,15 @@ extern "C" void Test_jsonTree(Test *t) {
 	{
 		JsonDoc doc = {};
 		JsonReadOptions options = {};
-		const CharString text = CharString_createRefCStrConst("[1]");
+		const StringView text("[1]");
 		Error err = Error_none();
 		Test_assert(t, "an empty doc has no root", JsonDoc_root(&doc) == NULL);
 		refusedArg(t, "NULL options", NULL, 8, t->alloc, &doc, EGenericError_NullPointer, 1);
 		refusedArg(t, "NULL alloc", &options, 8, NULL, &doc, EGenericError_NullPointer, 3);
 		refusedArg(t, "NULL doc", &options, 8, t->alloc, NULL, EGenericError_NullPointer, 4);
 		err = Error_none();
-		refusedBounds(t, "maxValues 0", !JsonDoc_read(text, &options, 0, t->alloc, &doc, &err), &err, 2, 1, 0);
-		Test_assert(t, "reads so a second read is not empty", JsonDoc_read(text, &options, 8, t->alloc, &doc, &err));
+		refusedBounds(t, "maxValues 0", !JsonDoc_read(text.handle(), &options, 0, t->alloc, &doc, &err), &err, 2, 1, 0);
+		Test_assert(t, "reads so a second read is not empty", JsonDoc_read(text.handle(), &options, 8, t->alloc, &doc, &err));
 		refusedArg(t, "a non-empty doc", &options, 8, t->alloc, &doc, EGenericError_InvalidOperation, 0);
 		JsonDoc_free(&doc, t->alloc);
 	}
@@ -283,9 +293,12 @@ extern "C" void Test_jsonTree(Test *t) {
 	//A thousand values is one allocation; past maxValues the count pass refuses before it allocates
 
 	{
-		CharString text = CharString_createNull();
+		String text(*t->alloc);
 		Error err = Error_none();
-		Test_assert(t, "999 members built", objectDoc(&text, 999, true, t->alloc, &err));
+
+		if(!Test_assert(t, "999 members built", objectDoc(text, 999, true, t->alloc, &err)))
+			return;
+
 		TrackedAlloc tracked;
 		Allocator alloc = trackedAllocator(&tracked, &BasicAllocator_instance, U64_MAX);
 		JsonDoc doc = {};
@@ -300,10 +313,9 @@ extern "C" void Test_jsonTree(Test *t) {
 		Test_assert(t, "the failed allocation leaves the doc empty", doc.values.length == 0);
 		alloc = trackedAllocator(&tracked, &BasicAllocator_instance, U64_MAX);
 		err = Error_none();
-		Bool over = !readDoc(CharString_createRefCStrConst("[1,2,3]"), 2, &alloc, &doc, &err);
+		Bool over = !readDoc("[1,2,3]", 2, &alloc, &doc, &err);
 		Test_assert(t, "past maxValues nothing is allocated", over && tracked.count == 0);
 		refusedBounds(t, "past maxValues the count is over the bound", over, &err, 2, 3, 2);
-		CharString_free(&text, t->alloc);
 	}
 
 	//JsonDoc_hex decodes a String value written as hex bytes; every refusal names its own reason
@@ -311,20 +323,29 @@ extern "C" void Test_jsonTree(Test *t) {
 	{
 		static const C8 hexText[] =
 			"{\"good\":\"48656c6c6f\",\"odd\":\"486\",\"bad\":\"4g\",\"num\":1,\"longer\":\"48656c6c6f21\"}";
-		CharString text = CharString_createRefCStrConst(hexText);
+		const StringView text(hexText);
 		JsonDoc doc = {};
 		Error err = Error_none();
-		Test_assert(t, "reads the hex doc", readDoc(text, 8, t->alloc, &doc, &err));
+
+		if(!Test_assert(t, "reads the hex doc", readDoc(text, 8, t->alloc, &doc, &err)))
+			return;
+
 		const JsonValue *root = JsonDoc_root(&doc);
 		const JsonValue *good = JsonDoc_member(&doc, root, "good");
 		const JsonValue *odd = JsonDoc_member(&doc, root, "odd");
 		const JsonValue *bad = JsonDoc_member(&doc, root, "bad");
 		const JsonValue *num = JsonDoc_member(&doc, root, "num");
 		const JsonValue *longer = JsonDoc_member(&doc, root, "longer");
-		const Buffer hello = Buffer_createRefConst("Hello", 5);
-		Buffer out = {};
+		const auto hello = Buffer_createRefConst("Hello", 5);
+		oxc::Buffer bytes(*t->alloc);
 		U64 length = 0;
-		Test_assert(t, "out made", Buffer_createEmptyBytes(5, t->alloc, &out, &err));
+
+		if(!Test_assert(t, "out made", bytes.createEmptyBytes(5, &err))) {
+			JsonDoc_free(&doc, t->alloc);
+			return;
+		}
+
+		auto out = bytes.handle();
 		Test_assert(t, "decodes", JsonDoc_hex(good, out, &length, &err) && length == 5 && Buffer_eq(out, hello));
 		Test_assert(t, "decodes with no length out", JsonDoc_hex(good, out, NULL, &err));
 		out.ptrNonConst[0] = 0xAA;
@@ -333,11 +354,11 @@ extern "C" void Test_jsonTree(Test *t) {
 		refusedHex(t, "an odd number of characters", odd, out, &length, &err, EJsonTreeError_HexOdd, odd ? odd->start : 0);
 		refusedHex(t, "a non-hex character", bad, out, &length, &err, EJsonTreeError_HexChar, bad ? bad->start : 0);
 		refusedHex(t, "a value that is no string", num, out, &length, &err, EJsonTreeError_NotAString, num ? num->start : 0);
+		err = Error_none();
 		refused(t, "a const out", !JsonDoc_hex(good, hello, &length, &err), &err, EGenericError_ConstData, 1, 0, 0);
 		err = Error_none();
 		refusedBounds(t, "out too small", !JsonDoc_hex(longer, out, &length, &err), &err, 1, 6, 5);
 		Test_assert(t, "a refusal writes nothing", out.ptr[0] == 0xAA);
-		Buffer_free(&out, t->alloc);
 		JsonDoc_free(&doc, t->alloc);
 	}
 
@@ -345,43 +366,47 @@ extern "C" void Test_jsonTree(Test *t) {
 	// scratch region only as large as the longest string the reader had to unescape, so the plain one has none
 
 	{
-		CharString plain = CharString_createNull();
-		CharString escaped = CharString_createNull();
+		String plain(*t->alloc);
+		String escaped(*t->alloc);
 		Error err = Error_none();
-		CharString_appendFormat(t->alloc, &plain, &err, "\"");
-		CharString_resize(&plain, 100001, 'a', t->alloc, &err);
-		CharString_appendFormat(t->alloc, &plain, &err, "\"");
-		CharString_appendFormat(t->alloc, &escaped, &err, "[\"\\u0000");
-		CharString_resize(&escaped, 4209, 'a', t->alloc, &err);
-		CharString_appendFormat(t->alloc, &escaped, &err, "\\n\"]");
+
+		if(!Test_assert(t, "plain input",
+			plain.append('"', &err) && plain.resize(100001, 'a', &err) && plain.append('"', &err)
+		))
+			return;
+
+		if(!Test_assert(t, "escaped input",
+			escaped.append("[\"\\u0000", &err) && escaped.resize(4209, 'a', &err) && escaped.append("\\n\"]", &err)
+		))
+			return;
+
 		JsonReadOptions options = { .zeroBytes = true };
 		TrackedAlloc tracked;
 		Allocator alloc = trackedAllocator(&tracked, &BasicAllocator_instance, U64_MAX);
 		JsonDoc doc = {};
-		Bool ok = JsonDoc_read(plain, &options, 4, &alloc, &doc, &err);
+		Bool ok = JsonDoc_read(plain.handle(), &options, 4, &alloc, &doc, &err);
 		const JsonValue *root = JsonDoc_root(&doc);
 		Test_assert(t, "100000 characters read in one allocation",
 			ok && root != NULL && root->type == EJsonType_String && tracked.count == 1
 		);
 
-		Test_assert(t, "the plain string is whole", root != NULL && CharString_length(root->string) == 100000);
+		Test_assert(t, "the plain string is whole", root != NULL && StringView(root->string).length() == 100000);
 		Test_assert(t, "no scratch for a string with no escapes", tracked.bytes == sizeof(JsonValue) + sizeof(U32) + 100002);
 		JsonDoc_free(&doc, &alloc);
 		alloc = trackedAllocator(&tracked, &BasicAllocator_instance, U64_MAX);
-		ok = JsonDoc_read(escaped, &options, 4, &alloc, &doc, &err);
+		ok = JsonDoc_read(escaped.handle(), &options, 4, &alloc, &doc, &err);
 		const JsonValue *str = JsonDoc_first(&doc, JsonDoc_root(&doc));
 		Test_assert(t, "the escaped string reads with the nul kept", ok && str != NULL && str->string.ptr[0] == 0);
-		Test_assert(t, "the escaped string length", str != NULL && CharString_length(str->string) == 4203);
+		Test_assert(t, "the escaped string length", str != NULL && StringView(str->string).length() == 4203);
 		Test_assert(t, "the escaped layout plus its scratch",
 			tracked.bytes == 2 * (sizeof(JsonValue) + sizeof(U32)) + 4203 + 4211
 		);
 
 		Test_assert(t, "the escaped bytes at the tail",
-			str != NULL && str->string.ptr[4201] == 'a' && str->string.ptr[4202] == '\n'
+			str != NULL && StringView(str->string).length() == 4203 && str->string.ptr[4201] == 'a' &&
+				str->string.ptr[4202] == '\n'
 		);
 
 		JsonDoc_free(&doc, &alloc);
-		CharString_free(&plain, t->alloc);
-		CharString_free(&escaped, t->alloc);
 	}
 }

@@ -25,6 +25,7 @@
 #include "types/base/c8.h"
 #include "types/base/constants.h"
 #include "types/base/string_read.h"
+#include "types/base/string_read_helper.h"
 #include "types/container/buffer.h"
 #include "types/container/list_impl.h"
 
@@ -407,15 +408,11 @@ const JsonValue *JsonDoc_root(const JsonDoc *doc) {
 }
 
 const JsonValue *JsonDoc_first(const JsonDoc *doc, const JsonValue *value) {
-	if(!doc || !value || value->first == U32_MAX)
-		return NULL;
-	return &doc->values.ptr[value->first];
+	return doc && value ? ListJsonValue_ptrConst(doc->values, value->first) : NULL;
 }
 
 const JsonValue *JsonDoc_next(const JsonDoc *doc, const JsonValue *child) {
-	if(!doc || !child || child->next == U32_MAX)
-		return NULL;
-	return &doc->values.ptr[child->next];
+	return doc && child ? ListJsonValue_ptrConst(doc->values, child->next) : NULL;
 }
 
 const JsonValue *JsonDoc_member(const JsonDoc *doc, const JsonValue *object, const C8 *key) {
@@ -423,17 +420,9 @@ const JsonValue *JsonDoc_member(const JsonDoc *doc, const JsonValue *object, con
 	if(!doc || !object || !key || object->type != EJsonType_Object)
 		return NULL;
 
-	U32 child = object->first;
-
-	while(child != U32_MAX) {
-
-		const JsonValue *cur = &doc->values.ptr[child];
-
-		if(CharString_equalsCString(&cur->key, key, EStringCase_Sensitive))
+	for(const JsonValue *cur = JsonDoc_first(doc, object); cur; cur = JsonDoc_next(doc, cur))
+		if(CharString_equalsCStringSensitive(&cur->key, key))
 			return cur;
-
-		child = cur->next;
-	}
 
 	return NULL;
 }
@@ -441,7 +430,7 @@ const JsonValue *JsonDoc_member(const JsonDoc *doc, const JsonValue *object, con
 //A ref into text, which must still be there
 
 CharString JsonDoc_raw(CharString text, const JsonValue *value) {
-	if(!value || !text.ptr || value->end > CharString_length(text))
+	if(!value || !text.ptr || value->start > value->end || value->end > CharString_length(text))
 		return CharString_createNull();
 	return CharString_createRefSizedConst(text.ptr + value->start, value->end - value->start, false);
 }

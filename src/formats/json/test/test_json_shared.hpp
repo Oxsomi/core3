@@ -19,7 +19,6 @@
 */
 
 //formats/json/test/test_json_shared.hpp
-//The refusal asserts the two C++ test files share; included inside namespace oxc { namespace c { after the C headers.
 
 #pragma once
 #include "types/test/test.h"
@@ -34,18 +33,21 @@ typedef struct RefusalRow {
 	U64 offset;
 } RefusalRow;
 
-//One assert naming the row: the refusal happened and the error is the whole one the row expects
-
-static void refused(Test *t, const C8 *name, Bool refused, const Error *err, EGenericError genericError,
-	U32 paramId, U32 subId, U64 value0
+static void refused(
+	Test *t,
+	const C8 *name,
+	Bool refused,
+	const Error *err,
+	EGenericError genericError,
+	U32 paramId,
+	U32 subId,
+	U64 value0
 ) {
 
 	Test_assert(t, name, refused && err->genericError == genericError && err->paramId == paramId &&
 		err->errorSubId == subId && err->paramValue0 == value0
 	);
 }
-
-//The same for the outOfBounds refusals, which also hand back what the value was compared to
 
 static void refusedBounds(Test *t, const C8 *name, Bool refused, const Error *err, U32 paramId, U64 value0, U64 value1) {
 
