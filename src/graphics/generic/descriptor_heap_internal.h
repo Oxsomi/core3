@@ -24,8 +24,8 @@
 #include "graphics/generic/descriptor_heap.h"
 #include "graphics/generic/descriptor_layout.h"
 
-//The per type buckets a descriptor table reserves out of; the public DescriptorHeap sizes its
-// reservedByTables counter array with EDescriptorAccount_Count and generic code indexes both by it.
+//The per type buckets a descriptor table reserves out of; DescriptorHeap sizes reservedByTables with
+// EDescriptorAccount_Count and generic code indexes both by it.
 typedef enum EDescriptorAccountType {
 	EDescriptorAccount_Textures,
 	EDescriptorAccount_TexturesRW,
@@ -39,7 +39,10 @@ typedef enum EDescriptorAccountType {
 } EDescriptorAccountType;
 
 //The public struct keeps the literal count, so this ties the two together at compile time
-static_assert(EDescriptorAccount_Count == 8, "DescriptorHeap.reservedByTables is sized for 8 account types");
+static_assert(
+	sizeof(((DescriptorHeap*) 0)->reservedByTables) == EDescriptorAccount_Count * sizeof(AtomicI64),
+	"DescriptorHeap needs one counter per descriptor account type"
+);
 
 #ifdef __cplusplus
 	extern "C" {

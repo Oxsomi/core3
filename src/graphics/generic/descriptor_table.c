@@ -144,6 +144,8 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	//Destroy
 
+	DescriptorTable_freeExt(table, alloc);
+
 	if(table->acquiredAtomic) {
 
 		AtomicI64_dec(&parentPtr->descriptorTableCount);
@@ -154,12 +156,10 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 		U64 counts[EDescriptorAccount_Count];
 		GraphicsDescriptorHeap_accountLayout(info, counts);
 
-		for (U64 i = 0; i < EDescriptorAccount_Count; ++i)
+		for(U64 i = 0; i < EDescriptorAccount_Count; ++i)
 			if(counts[i])
 				AtomicI64_add(&parentPtr->reservedByTables[i], -(I64) counts[i]);
 	}
-
-	DescriptorTable_freeExt(table, alloc);
 
 	for(U64 i = 0; i < table->bindings.length; ++i) {
 
@@ -184,6 +184,8 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 		RefPtr_dec(&table->resources.list.ptrNonConst[i].resource);
 
 	HashSetDescriptorTableResourceRef_free(&table->resources, alloc);
+
+	RefPtr_dec(&table->layout);
 
 	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef))
 		RefPtr_dec(&table->parent);
@@ -274,7 +276,9 @@ Bool DescriptorHeapRef_createDescriptorTable(
 		.flags = flags
 	};
 
-	if (AtomicI64_inc(&parentPtr->descriptorTableCount) > parentPtr->info.maxDescriptorTables) {
+	gotoIfError3(clean, RefPtr_inc(layout));
+
+	if(AtomicI64_inc(&parentPtr->descriptorTableCount) > parentPtr->info.maxDescriptorTables) {
 
 		AtomicI64_dec(&parentPtr->descriptorTableCount);
 
@@ -284,37 +288,27 @@ Bool DescriptorHeapRef_createDescriptorTable(
 		));
 	}
 
-	//Per type capacity: the layout counts into the same buckets the heap info is sized by, against what the
-	// heap's live tables already hold. Each type is added before it is checked, so two tables racing on one
-	// heap cannot both pass a check that read the same used count; the first type that does not fit takes
-	// back every type already added, this one included, before the refusal. The refusal happens here, in
-	// generic code, before any backend object exists; the backends keep their own bounds checks as a backstop.
-	// A refused request holds its added counts until it takes them back, so a create racing it can be
-	// refused although it would fit a moment later.
+	//Reserve before comparing so concurrent creates see each other's claims. A type that does not fit takes back
+	// every claim made so far. A refused create holds its claims until then, so a racing create can be refused
+	// although it would fit a moment later.
 
 	U64 counts[EDescriptorAccount_Count];
 	U64 capacity[EDescriptorAccount_Count];
-	U64 addedMask = 0;   //The types this create has added so far, for the take-back below
 
 	GraphicsDescriptorHeap_accountLayout(&layoutPtr->info, counts);
 	GraphicsDescriptorHeap_accountCapacity(&parentPtr->info, capacity);
 
-	for (U64 i = 0; i < EDescriptorAccount_Count; ++i) {
+	for(U64 i = 0; i < EDescriptorAccount_Count; ++i) {
 
 		if(!counts[i])
 			continue;
 
 		const U64 old = (U64) AtomicI64_add(&parentPtr->reservedByTables[i], (I64) counts[i]);
 
-		addedMask |= (U64) 1 << i;
-
 		if(old + counts[i] > capacity[i]) {
 
-			//This type does not fit: take back every type already added, this one included, so the heap
-			// is left exactly as the failed create found it.
-
-			for (U64 j = 0; j < EDescriptorAccount_Count; ++j)
-				if(addedMask & ((U64) 1 << j))
+			for(U64 j = 0; j <= i; ++j)
+				if(counts[j])
 					AtomicI64_add(&parentPtr->reservedByTables[j], -(I64) counts[j]);
 
 			const U64 remaining = capacity[i] > old ? capacity[i] - old : 0;

@@ -114,8 +114,15 @@ void VK_WRAP_FUNC(DescriptorTable_free)(DescriptorTable *table, const Allocator 
 	for(; count < 4 && tableExt->sets[count]; ++count)
 		;
 
-	if(count)
+	if(count) {
+
+		const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
+
 		deviceExt->freeDescriptorSets(deviceExt->device, heapExt->pool, count, tableExt->sets);
+
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&heapExt->lock);
+	}
 
 	for (U64 i = 0; i < tableExt->ranges.length; ++i) {
 
@@ -187,10 +194,15 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 			.pSetLayouts = layoutExt->layouts
 		};
 
-		gotoIfError3(clean, checkVkError(
-			deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets), e_rr
-		));
+		const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
+		const VkResult result = deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets);
+
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&heapExt->lock);
+
+		gotoIfError3(clean, checkVkError(result, e_rr));
 	}
+
 	gotoIfError3(clean, ListVkDescriptorTableRange_resize(&tableExt->ranges, layout->info.bindings.length, alloc, e_rr));
 
 	for (U64 i = 0; i < tableExt->ranges.length; ++i) {
@@ -250,7 +262,7 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 
 			U32 nextSetId = sets[i];
 
-			if (prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
+			if(prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
 				tableExt->offsets[tableExt->bindCommands] = nextSetId;
 				++tableExt->bindCommands;
 			}

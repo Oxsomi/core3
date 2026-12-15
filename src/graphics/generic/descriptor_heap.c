@@ -50,13 +50,13 @@ void GraphicsDescriptorHeap_accountLayout(const DescriptorLayoutInfo *layout, U6
 	for(U64 i = 0; i < EDescriptorAccount_Count; ++i)
 		counts[i] = 0;
 
-	for (U64 i = 0; i < layout->bindings.length; ++i) {
+	for(U64 i = 0; i < layout->bindings.length; ++i) {
 
 		const DescriptorBinding b = layout->bindings.ptr[i];
 		const EGfxRegisterType type = (EGfxRegisterType)(b.registerType & EGfxRegisterType_TypeMask);
 		const Bool isWrite = (b.registerType & EGfxRegisterType_IsWrite) != 0;
 
-		switch (type) {
+		switch(type) {
 
 			case EGfxRegisterType_Sampler:
 			case EGfxRegisterType_SamplerComparisonState:
@@ -77,12 +77,12 @@ void GraphicsDescriptorHeap_accountLayout(const DescriptorLayoutInfo *layout, U6
 
 			default:
 
-				if (type >= EGfxRegisterType_TextureStart && type <= EGfxRegisterType_TextureEnd) {
+				if(type >= EGfxRegisterType_TextureStart && type <= EGfxRegisterType_TextureEnd) {
 
-					if (b.registerType & EGfxRegisterType_IsCombinedSampler)
+					if(b.registerType & EGfxRegisterType_IsCombinedSampler)
 						counts[EDescriptorAccount_CombinedSamplers] += b.count;
 
-					if (isWrite)
+					if(isWrite)
 						counts[EDescriptorAccount_TexturesRW] += b.count;
 
 					else counts[EDescriptorAccount_Textures] += b.count;
@@ -90,7 +90,7 @@ void GraphicsDescriptorHeap_accountLayout(const DescriptorLayoutInfo *layout, U6
 
 				//Every remaining buffer kind, readable or writable, comes out of the same pool
 
-				else if (type >= EGfxRegisterType_BufferStart && type < EGfxRegisterType_AccelerationStructure)
+				else if(type >= EGfxRegisterType_BufferStart && type < EGfxRegisterType_AccelerationStructure)
 					counts[EDescriptorAccount_BuffersRW] += b.count;
 
 				break;

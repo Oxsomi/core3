@@ -228,9 +228,6 @@ void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsConfigVariants(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
 
-//The reserved-descriptor rows build their own devices from the adapter, so this one takes the instance and
-// the adapter rather than a device the suite already created, exactly like the config variants above.
-
 void Test_graphicsDescriptorAccountingBindless(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
 
 //An upload source that refuses every read and counts them (test_graphics_refusing_stream.c)
