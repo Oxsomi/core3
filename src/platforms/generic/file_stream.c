@@ -95,6 +95,11 @@ Bool File_openStream(
 	if(!loc)
 		retError(clean, Error_nullPointer(0, "File_openStream()::loc is required"));
 
+	if((U64) type > (U64) EFileOpenType_ReadWrite)
+		retError(clean, Error_invalidEnum(
+			2, (U64) type, (U64) EFileOpenType_ReadWrite, "File_openStream()::type must be Read, Write or ReadWrite"
+		));
+
 	//Virtual files are read only
 
 	if(File_isVirtual(*loc)) {

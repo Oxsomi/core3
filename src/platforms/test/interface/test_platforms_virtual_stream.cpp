@@ -106,7 +106,8 @@ extern "C" {
 		Buffer fileBuf = Buffer_createNull();
 		RefPtrType fhType = FileHandle_makeType(alloc);
 		const Bool opened = File_openStream(&info->path, 0, EFileOpenType_Read, false, NULL, NULL, &stream, NULL);
-		OxStream *data = opened ? RefPtr_data(stream, OxStream) : NULL;
+		oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
+		OxStream *data = opened ? owner.data() : NULL;
 
 		ctx->allEq = ctx->allEq && opened && Buffer_createEmptyBytes(data->size, alloc, &streamBuf, NULL) &&
 			Stream_read(data, 0, data->size, streamBuf, alloc, NULL) &&
@@ -115,7 +116,6 @@ extern "C" {
 
 		Buffer_free(&streamBuf, alloc);
 		Buffer_free(&fileBuf, alloc);
-		RefPtr_dec(&stream);
 		return true;
 	}
 }
@@ -136,11 +136,12 @@ static void Test_vsStreamHello(Test *t, const CharString &helloPath, const Buffe
 
 	StreamRef *stream = NULL;
 	const Bool opened = File_openStream(&helloPath, 0, EFileOpenType_Read, false, NULL, NULL, &stream, &t->err);
+	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
 
 	if(!Test_assert(t, "helloOpen", opened) || !stream)
 		return;
 
-	OxStream *data = RefPtr_data(stream, OxStream);
+	OxStream *data = owner.data();
 	const U64 len = Buffer_length(hello);
 	Test_assert(t, "helloSize", data->size == len);
 	Test_assert(t, "helloConcurrentRead", (data->streamType & EStreamType_ConcurrentRead) != 0);
@@ -159,19 +160,13 @@ static void Test_vsStreamHello(Test *t, const CharString &helloPath, const Buffe
 
 	for(U64 i = 0; i < sizeof(table) / sizeof(table[0]); ++i)
 		Test_vsReadRefusalRow(t, data, hello, table[i]);
-
-	RefPtr_dec(&stream);
 }
 
 static void Test_vsStreamConcurrent(Test *t, const CharString &helloPath, const Buffer &hello) {
 
-	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
-		Test_print(t, "Web without pthreads can't spawn threads, skipping the concurrent virtual stream readers");
-		return;
-	#endif
-
 	StreamRef *stream = NULL;
 	const Bool opened = File_openStream(&helloPath, 0, EFileOpenType_Read, false, NULL, NULL, &stream, &t->err);
+	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
 
 	if(!Test_assert(t, "concurrentOpen", opened) || !stream)
 		return;
@@ -179,12 +174,15 @@ static void Test_vsStreamConcurrent(Test *t, const CharString &helloPath, const 
 	C8 bytes[35];
 
 	VsConcurrentJob jobs[2] = {
-		{ RefPtr_data(stream, OxStream), hello.ptr, 0, Buffer_createRef(bytes, 17), false },
-		{ RefPtr_data(stream, OxStream), hello.ptr, 17, Buffer_createRef(bytes + 17, 18), false }
+		{ owner.data(), hello.ptr, 0, Buffer_createRef(bytes, 17), false },
+		{ owner.data(), hello.ptr, 17, Buffer_createRef(bytes + 17, 18), false }
 	};
 
 	JobQueue queue{};
-	const Bool created = Test_assert(t, "concurrentCreate", JobQueue_create(2, Platform_instance->alloc, &queue, &t->err));
+	const Bool created = Test_assert(t, "concurrentCreate", JobQueue_create(
+		Platform_getThreads() > 1 ? 2 : 1, Platform_instance->alloc, &queue, &t->err
+	));
+
 	const Bool pushed = created && JobQueue_push(&queue, Test_vsStreamConcurrentJob, &jobs[0], &t->err) &&
 		JobQueue_push(&queue, Test_vsStreamConcurrentJob, &jobs[1], &t->err);
 
@@ -194,8 +192,6 @@ static void Test_vsStreamConcurrent(Test *t, const CharString &helloPath, const 
 
 	if(created)
 		JobQueue_free(&queue);
-
-	RefPtr_dec(&stream);
 }
 
 static void Test_vsOpenRefusalRow(Test *t, const VsOpenRefusal &row) {
@@ -204,11 +200,10 @@ static void Test_vsOpenRefusalRow(Test *t, const VsOpenRefusal &row) {
 	StreamRef *stream = NULL;
 	StreamRef **output = row.nullOutput ? NULL : &stream;
 	const Bool refused = !File_openStream(row.loc, 0, row.type, row.create, NULL, NULL, output, &err);
+	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
 	Test_assert(t, row.name, refused && err.genericError == row.genericError &&
 		err.paramId == row.paramId && err.errorSubId == row.errorSubId
 	);
-
-	RefPtr_dec(&stream);
 }
 
 static void Test_vsOpenRefusals(Test *t, const CharString &helloPath) {
@@ -218,6 +213,7 @@ static void Test_vsOpenRefusals(Test *t, const CharString &helloPath) {
 	CharString sectionRoot = CharString_createRefCStrConst(vSection);
 
 	const VsOpenRefusal table[] = {
+		{ "unknownTypeRefused", &helloPath, (EFileOpenType) 3, false, false, EGenericError_InvalidEnum, 2, 0 },
 		{ "writeRefused",   &helloPath,   EFileOpenType_Write, false, false, EGenericError_InvalidOperation, 0, 1 },
 		{ "createRefused",  &helloPath,   EFileOpenType_Read,  true,  false, EGenericError_InvalidOperation, 0, 2 },
 		{ "nullOutRefused", &helloPath,   EFileOpenType_Read,  false, true,  EGenericError_NullPointer,      2, 0 },
@@ -257,13 +253,14 @@ static void Test_vsStreamLarge(Test *t) {
 		return;
 
 	const Bool opened = File_openStream(&largePath, 0, EFileOpenType_Read, false, NULL, NULL, &stream, &t->err);
+	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
 
 	if(!Test_assert(t, "largeOpen", opened) || !stream) {
 		File_unloadVirtual(&largeSec, alloc, NULL);
 		return;
 	}
 
-	OxStream *data = RefPtr_data(stream, OxStream);
+	OxStream *data = owner.data();
 	C8 midBytes[1000];
 	Buffer mid = Buffer_createRef(midBytes, sizeof(midBytes));
 	const U64 midOff = data->size / 3;
@@ -277,7 +274,7 @@ static void Test_vsStreamLarge(Test *t) {
 	);
 
 	Buffer_free(&fileBuf, alloc);
-	RefPtr_dec(&stream);
+	owner.release();
 	File_unloadVirtual(&largeSec, alloc, NULL);
 }
 
@@ -289,12 +286,14 @@ static void Test_vsStreamSectionAlive(Test *t, const CharString &helloPath, cons
 	if(!Test_assert(t, "aliveOpen", File_openStream(&helloPath, 0, EFileOpenType_Read, false, NULL, NULL, &stream, &t->err)))
 		return;
 
+	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
+
 	//An open stream keeps its section loaded, so the unload is refused until the stream closes
 	Error err = Error_none();
 	const Bool refused = !File_unloadVirtual(&secPath, alloc, &err);
 	Test_assert(t, "aliveUnloadRefused", refused && err.genericError == EGenericError_InvalidState && err.errorSubId == 1);
 
-	RefPtr_dec(&stream);
+	owner.release();
 	Test_assert(t, "aliveUnloadOk", File_unloadVirtual(&secPath, alloc, NULL));
 
 	const VsOpenRefusal goneRow = { "goneOpenRefused", &helloPath, EFileOpenType_Read, false, false,
