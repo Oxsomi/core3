@@ -110,8 +110,11 @@ static Bool CacheOrder_same(const void *actual, const void *expected, U64 size) 
 	return Buffer_eq(Buffer_createRefConst(actual, size), Buffer_createRefConst(expected, size));
 }
 
-static const MeshAttributeEntry CacheOrder_colorEntry = { .attribute = (U8) EMeshAttribute_Color, .encoding =
-	(U8) EMeshAttributeEncoding_Raw, .format = (U8) ETextureFormatId_R32f };
+static const MeshAttributeEntry CacheOrder_colorEntry = {
+	.attribute = (U8) EMeshAttribute_Color,
+	.encoding = (U8) EMeshAttributeEncoding_Raw,
+	.format = (U8) ETextureFormatId_R32f
+};
 
 static void CacheOrder_expectGridOrder(Test *t, U32 cacheSize, Bool words, const U32 *expect, const C8 *name) {
 
@@ -146,13 +149,30 @@ static void Test_cacheOrder_gridRows(Test *t) {
 		MeshFlat_optimizeVertexCache(&mesh, 16, t->alloc, &t->err) &&
 		MeshFlat_simulateCache(&mesh, 16, t->alloc, &after, &t->err);
 
-	Test_assert(t, "the shuffled grid stays under ACMR 0.75", ran && after < CacheOrder_gridAcmr);
+	if(!Test_assert(t, "grid cache passes", ran))
+		return;
+
+	using namespace oxc;
+	String result(*t->alloc);
+
+	if(result.format(&t->err, "Grid misses per triangle %.4f -> %.4f", (F64) before, (F64) after))
+		Test_print(t, result.data());
+
+	Test_assert(t, "cache order improves shuffled grid", before > CacheOrder_gridAcmr && after < CacheOrder_gridAcmr);
 
 	Buffer_memcpy(Buffer_createRef(ordered, sizeof(ordered)), Buffer_createRefConst(g.indices, sizeof(ordered)));
-	Bool keeps = ran;
+	Bool keeps = true;
+	Bool seen[CacheOrder_gridTriangles]{};
 
 	for(U64 slot = 0; slot < CacheOrder_gridTriangles && keeps; ++slot) {
 		const U32 from = MeshTriangle_oct18(((const U32 *) mesh.triangles.ptr)[slot]);
+
+		if(from >= CacheOrder_gridTriangles || seen[from]) {
+			keeps = false;
+			break;
+		}
+
+		seen[from] = true;
 
 		for(U8 c = 0; c < 3 && keeps; ++c)
 			keeps = keeps && CacheOrder_indexAt(&mesh, slot * 3 + c) == original[from * 3 + c];
@@ -160,10 +180,12 @@ static void Test_cacheOrder_gridRows(Test *t) {
 
 	Test_assert(t, "the shuffled grid keeps its triangles", keeps);
 
-	Bool fetch = ran && MeshFlat_optimizeVertexFetch(&mesh, t->alloc, &t->err);
+	Bool fetch = MeshFlat_optimizeVertexFetch(&mesh, t->alloc, &t->err);
 
-	for(U64 i = 0; i < CacheOrder_gridTriangles * 3 && fetch; ++i)
-		fetch = fetch && g.positions[CacheOrder_indexAt(&mesh, i) * 3] == (F32) ordered[i];
+	for(U64 i = 0; i < CacheOrder_gridTriangles * 3 && fetch; ++i) {
+		const U32 v = CacheOrder_indexAt(&mesh, i);
+		fetch = v < CacheOrder_gridVertices && g.positions[v * 3] == (F32) ordered[i];
+	}
 
 	Test_assert(t, "the shuffled grid still fetches the mesh it started from", fetch);
 
@@ -220,7 +242,7 @@ static void Test_cacheOrder_smallMeshes(Test *t) {
 	CacheOrder_flat(stripPositions, strip, NULL, 66, 64, &stripMesh);
 	CacheOrder_flat(fanPositions, fan, NULL, 7, 3, &fanMesh);
 
-	Test_assert(t, "an empty mesh takes the cache pass", MeshFlat_optimizeVertexCache(&empty, 16, t->alloc, &t->err));
+	Test_assert(t, "an empty mesh takes the cache pass", MeshFlat_optimizeVertexCache(&empty, 16, t->alloc, NULL));
 	Test_assert(t, "an empty mesh takes the fetch pass", MeshFlat_optimizeVertexFetch(&empty, t->alloc, &t->err));
 	Test_assert(t, "an empty mesh simulates zero", MeshFlat_simulateCache(&empty, 16, t->alloc, &acmr, &t->err) && acmr == 0);
 	Test_assert(t, "a strip of 64 triangles misses 66 of them at cache 3",
@@ -233,6 +255,36 @@ static void Test_cacheOrder_smallMeshes(Test *t) {
 
 	CacheOrder_expectTieOrder(t, false, "ties keep the earlier input triangle");
 	CacheOrder_expectTieOrder(t, true, "the cache pass moves narrow triangle records with their words");
+}
+
+static void Test_cacheOrder_fan(Test *t) {
+
+	static const U32 faces = 256;
+	CacheOrderGrid g{};
+	Bool seen[faces]{};
+	MeshFlat mesh{};
+
+	for(U32 i = 0; i < faces; ++i) {
+		g.indices[3 * i + 1] = i + 1;
+		g.indices[3 * i + 2] = i + 2;
+		g.words[i] = MeshTriangle_pack(i, 0);
+	}
+
+	CacheOrder_shuffle(&g, 0, faces, 20251212);
+	CacheOrder_flat(g.positions, g.indices, g.words, faces + 2, faces, &mesh);
+	Bool ok = MeshFlat_optimizeVertexCache(&mesh, 16, t->alloc, &t->err);
+
+	for(U32 slot = 0; slot < faces && ok; ++slot) {
+
+		const U32 i = MeshTriangle_oct18(g.words[slot]);
+		ok = i < faces && !seen[i] && !g.indices[3 * slot] &&
+			g.indices[3 * slot + 1] == i + 1 && g.indices[3 * slot + 2] == i + 2;
+
+		if(ok)
+			seen[i] = true;
+	}
+
+	Test_assert(t, "a shuffled fan retains each oriented face once", ok);
 }
 
 static void Test_cacheOrder_materialRunsStayRuns(Test *t) {
@@ -344,19 +396,21 @@ enum CacheOrderCut {
 	CacheOrder_cutPositionsConst = 256,
 	CacheOrder_cutTrianglesConst = 512,
 	CacheOrder_cutAttributesConst = 1024,
-	CacheOrder_cutBadLayout = 2048
+	CacheOrder_cutBadLayout = 2048,
+	CacheOrder_cutZeroStride = 4096,
+	CacheOrder_cutShortStride = 8192,
+	CacheOrder_cutBadFormat = 16384
 };
 
 typedef Bool (*CacheOrderPass)(const MeshFlat *mesh, U32 cacheSize, const Allocator *alloc, F32 *acmr, Error *e_rr);
 
-static const CacheOrderPass CacheOrder_cachePass = [](const MeshFlat *m, U32 c, const Allocator *a, F32 *, Error *e)
-	{ return MeshFlat_optimizeVertexCache(m, c, a, e); };
+static Bool CacheOrder_cachePass(const MeshFlat *m, U32 c, const Allocator *a, F32 *, Error *e) {
+	return MeshFlat_optimizeVertexCache(m, c, a, e);
+}
 
-static const CacheOrderPass CacheOrder_fetchPass = [](const MeshFlat *m, U32, const Allocator *a, F32 *, Error *e)
-	{ return MeshFlat_optimizeVertexFetch(m, a, e); };
-
-static const CacheOrderPass CacheOrder_simulatePass = [](const MeshFlat *m, U32 c, const Allocator *a, F32 *x,
-	Error *e) { return MeshFlat_simulateCache(m, c, a, x, e); };
+static Bool CacheOrder_fetchPass(const MeshFlat *m, U32, const Allocator *a, F32 *, Error *e) {
+	return MeshFlat_optimizeVertexFetch(m, a, e);
+}
 
 typedef struct CacheOrderRefusal {
 	const C8 *name;
@@ -364,9 +418,9 @@ typedef struct CacheOrderRefusal {
 	U32 cut;
 	EGenericError want;
 	U32 wantId;
-	U64 wantValue0;
-	U64 wantValue1;
 	U32 wantSub;
+	U64 wantValue0 = 0;
+	U64 wantValue1 = 0;
 } CacheOrderRefusal;
 
 static void CacheOrder_streams(CacheOrderStreams *s, MeshFlat *mesh) {
@@ -379,73 +433,149 @@ static void CacheOrder_expectRefusal(Test *t, const CacheOrderRefusal *row) {
 
 	CacheOrderStreams s = {{0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0}, {0, 1, 2, 3, 2, 0}, {0x100000, 0x200000}, {0, 1, 2, 3}};
 	MeshFlat mesh{};
-	F32 acmr = 0;
+	F32 acmr = -1;
 	Error err = Error_none();
 
 	CacheOrder_streams(&s, &mesh);
 
-	if(row->cut & CacheOrder_cutIndexHigh) s.indices[3] = 9;
-	if(row->cut & CacheOrder_cutPositionsShort) mesh.positions = Buffer_createRef(s.positions, 24);
-	if(row->cut & CacheOrder_cutAttributesShort) mesh.attributes = Buffer_createRef(s.attributes, 8);
-	if(row->cut & CacheOrder_cutWordsShort) mesh.triangles = Buffer_createRef(s.words, 4);
-	if(row->cut & CacheOrder_cutBadLayout) mesh.attributeLayout.entryCount = MeshAttributeLayout_maxEntries + 1;
-	if(row->cut & CacheOrder_cutIndicesConst) mesh.indices = Buffer_createRefConst(s.indices, sizeof(s.indices));
-	if(row->cut & CacheOrder_cutPositionsConst) mesh.positions = Buffer_createRefConst(s.positions, sizeof(s.positions));
-	if(row->cut & CacheOrder_cutTrianglesConst) mesh.triangles = Buffer_createRefConst(s.words, sizeof(s.words));
-	if(row->cut & CacheOrder_cutAttributesConst) mesh.attributes = Buffer_createRefConst(s.attributes, sizeof(s.attributes));
+	if(row->cut & CacheOrder_cutIndexHigh)
+		s.indices[3] = 9;
+	if(row->cut & CacheOrder_cutPositionsShort)
+		mesh.positions = Buffer_createRef(s.positions, 24);
+	if(row->cut & CacheOrder_cutAttributesShort)
+		mesh.attributes = Buffer_createRef(s.attributes, 8);
+	if(row->cut & CacheOrder_cutWordsShort)
+		mesh.triangles = Buffer_createRef(s.words, 4);
+	if(row->cut & CacheOrder_cutBadLayout)
+		mesh.attributeLayout.entryCount = MeshAttributeLayout_maxEntries + 1;
+	if(row->cut & CacheOrder_cutIndicesConst)
+		mesh.indices = Buffer_createRefConst(s.indices, sizeof(s.indices));
+	if(row->cut & CacheOrder_cutPositionsConst)
+		mesh.positions = Buffer_createRefConst(s.positions, sizeof(s.positions));
+	if(row->cut & CacheOrder_cutTrianglesConst)
+		mesh.triangles = Buffer_createRefConst(s.words, sizeof(s.words));
+	if(row->cut & CacheOrder_cutAttributesConst)
+		mesh.attributes = Buffer_createRefConst(s.attributes, sizeof(s.attributes));
+	if(row->cut & CacheOrder_cutZeroStride)
+		mesh.attributeLayout.stride = 0;
+	if(row->cut & CacheOrder_cutShortStride)
+		mesh.attributeLayout.stride = 3;
+	if(row->cut & CacheOrder_cutBadFormat)
+		mesh.attributeLayout.entries[0].format = U8_MAX;
+
 	const CacheOrderStreams before = s;
 
 	const Bool refused = !row->pass(row->cut & CacheOrder_cutNullMesh ? NULL : &mesh, 16,
 		row->cut & CacheOrder_cutNullAlloc ? NULL : t->alloc,
 		row->cut & CacheOrder_cutNullAcmr ? NULL : &acmr, &err
-	) && err.genericError == row->want && err.paramId == row->wantId && err.paramValue0 == row->wantValue0 &&
-		err.paramValue1 == row->wantValue1 && err.errorSubId == row->wantSub &&
+	) && err.genericError == row->want && err.paramId == row->wantId && err.errorSubId == row->wantSub &&
+		err.paramValue0 == row->wantValue0 && err.paramValue1 == row->wantValue1 && acmr == -1 &&
 		Buffer_eq(Buffer_createRefConst(&before, sizeof(before)), Buffer_createRefConst(&s, sizeof(s)));
 
 	Test_assert(t, row->name, refused);
 }
 
+static Bool CacheOrder_failAlloc(void *allocator, U64 length, Buffer *out, Error *e_rr) {
+
+	(void) allocator;
+	(void) length;
+	(void) out;
+	Bool s_uccess = true;
+	retError(clean, Error_outOfMemory(0, "CacheOrder_failAlloc() allocation refused"));
+
+clean:
+	return s_uccess;
+}
+
 static void Test_cacheOrder_refusals(Test *t) {
 
 	static const CacheOrderRefusal rows[] = {
-		{"null mesh refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0, 0},
-		{"null alloc refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 2, 0, 0, 0},
-		{"null mesh refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0, 0},
-		{"null alloc refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 1, 0, 0, 0},
-		{"null mesh refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0, 0},
-		{"null alloc refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 2, 0, 0, 0},
-		{"null ratio refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullAcmr,
-			EGenericError_NullPointer, 3, 0, 0, 0},
-		{"a high index refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutIndexHigh,
-			EGenericError_OutOfBounds, 0, 9, 4, 0},
-		{"short positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsShort,
-			EGenericError_OutOfBounds, 0, 48, 24, 0},
-		{"short attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesShort,
-			EGenericError_OutOfBounds, 0, 16, 8, 0},
-		{"short words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutWordsShort,
-			EGenericError_OutOfBounds, 0, 8, 4, 0},
-		{"an invalid attribute layout refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutBadLayout,
-			EGenericError_InvalidParameter, 0, 0, 0, 0},
-		{"const indices refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutIndicesConst,
-			EGenericError_ConstData, 0, 0, 0, 0},
-		{"const indices refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutIndicesConst,
-			EGenericError_ConstData, 0, 0, 0, 0},
-		{"const positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsConst,
-			EGenericError_ConstData, 0, 0, 0, 1},
-		{"const words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutTrianglesConst,
-			EGenericError_ConstData, 0, 0, 0, 2},
-		{"const attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesConst,
-			EGenericError_ConstData, 0, 0, 0, 3},
+		{ "null mesh refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullMesh,
+			EGenericError_NullPointer, 0, 0
+		},
+		{ "null alloc refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullAlloc,
+			EGenericError_NullPointer, 2, 0
+		},
+		{ "null mesh refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullMesh,
+			EGenericError_NullPointer, 0, 0
+		},
+		{ "null alloc refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullAlloc,
+			EGenericError_NullPointer, 1, 0
+		},
+		{ "null mesh refuses the simulation", MeshFlat_simulateCache, CacheOrder_cutNullMesh,
+			EGenericError_NullPointer, 0, 0
+		},
+		{ "null alloc refuses the simulation", MeshFlat_simulateCache, CacheOrder_cutNullAlloc,
+			EGenericError_NullPointer, 2, 0
+		},
+		{ "null ratio refuses the simulation", MeshFlat_simulateCache, CacheOrder_cutNullAcmr,
+			EGenericError_NullPointer, 3, 0
+		},
+		{ "a high index refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutIndexHigh,
+			EGenericError_OutOfBounds, 0, 0, 9, 4
+		},
+		{ "short positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsShort,
+			EGenericError_OutOfBounds, 0, 0, 48, 24
+		},
+		{ "short attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesShort,
+			EGenericError_OutOfBounds, 0, 0, 16, 8
+		},
+		{ "short words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutWordsShort,
+			EGenericError_OutOfBounds, 0, 0, 8, 4
+		},
+		{ "an invalid attribute layout refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutBadLayout,
+			EGenericError_InvalidParameter, 0, 0
+		},
+		{ "zero stride refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutZeroStride,
+			EGenericError_InvalidParameter, 0, 1
+		},
+		{ "an invalid format refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutBadFormat,
+			EGenericError_InvalidParameter, 0, 2
+		},
+		{ "short stride refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutShortStride,
+			EGenericError_InvalidParameter, 0, 3
+		},
+		{ "const indices refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutIndicesConst,
+			EGenericError_ConstData, 0, 0
+		},
+		{ "const indices refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutIndicesConst,
+			EGenericError_ConstData, 0, 0
+		},
+		{ "const positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsConst,
+			EGenericError_ConstData, 0, 1
+		},
+		{ "const words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutTrianglesConst,
+			EGenericError_ConstData, 0, 2
+		},
+		{ "const attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesConst,
+			EGenericError_ConstData, 0, 3
+		},
 	};
 
 	for(const CacheOrderRefusal &row : rows)
 		CacheOrder_expectRefusal(t, &row);
+
+	Allocator oom = *t->alloc;
+	oom.alloc = CacheOrder_failAlloc;
+	CacheOrderStreams streams{};
+	MeshFlat mesh{};
+	CacheOrder_streams(&streams, &mesh);
+	Error err = Error_none();
+	F32 ratio = -1;
+
+	Test_assert(t, "cache order allocation fails",
+		!MeshFlat_optimizeVertexCache(&mesh, 16, &oom, &err) && err.genericError == EGenericError_OutOfMemory
+	);
+
+	err = Error_none();
+	Test_assert(t, "vertex fetch allocation fails",
+		!MeshFlat_optimizeVertexFetch(&mesh, &oom, &err) && err.genericError == EGenericError_OutOfMemory
+	);
+
+	err = Error_none();
+	Test_assert(t, "simulation allocation leaves ratio unchanged",
+		!MeshFlat_simulateCache(&mesh, 16, &oom, &ratio, &err) && err.genericError == EGenericError_OutOfMemory && ratio == -1
+	);
 }
 
 extern "C" void Test_meshCacheOrder(Test *t) {
@@ -453,6 +583,7 @@ extern "C" void Test_meshCacheOrder(Test *t) {
 	Test_setModule(t, "mesh/cache order");
 	Test_cacheOrder_gridRows(t);
 	Test_cacheOrder_smallMeshes(t);
+	Test_cacheOrder_fan(t);
 	Test_cacheOrder_materialRunsStayRuns(t);
 	Test_cacheOrder_refusals(t);
 	Test_cacheOrder_fetchRenumbersByFirstUse(t);

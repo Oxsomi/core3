@@ -68,7 +68,6 @@ Bool MeshFlat_checkGeometry(const MeshFlat *mesh, Error *e_rr) {
 		retError(clean, Error_outOfBounds(0, indexBytes, Buffer_length(mesh->indices), "MeshFlat_checkGeometry()::indices"));
 
 	for(U64 i = 0; i < indexCount; ++i) {
-
 		const U32 index = MeshFlat_index(mesh, i);
 
 		if(index >= mesh->vertexCount)

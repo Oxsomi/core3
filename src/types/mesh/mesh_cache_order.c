@@ -28,6 +28,7 @@
 #include "types/base/error.h"
 
 static const U32 MeshCacheOrder_defaultCacheSize = 16;
+static const U32 MeshCacheOrder_candidateLimit = 16;
 
 static Bool MeshCacheOrder_checkTriangles(const MeshFlat *mesh, Error *e_rr) {
 
@@ -35,7 +36,7 @@ static Bool MeshCacheOrder_checkTriangles(const MeshFlat *mesh, Error *e_rr) {
 
 	const U64 triangleBytes = (U64) mesh->triangleCount * sizeof(U32);
 
-	if(Buffer_length(mesh->triangles) && Buffer_length(mesh->triangles) < triangleBytes)
+	if(Buffer_length(mesh->triangles) && (Buffer_length(mesh->triangles) < triangleBytes || !mesh->triangles.ptr))
 		retError(clean, Error_outOfBounds(
 			0, triangleBytes, Buffer_length(mesh->triangles), "MeshCacheOrder_checkTriangles()::triangles"
 		));
@@ -45,15 +46,7 @@ clean:
 }
 
 static U32 MeshCacheOrder_word(const MeshFlat *mesh, U64 at) {
-
-	U32 word = 0;
-
-	Buffer_memcpy(
-		Buffer_createRef(&word, sizeof(word)),
-		Buffer_createRefConst(mesh->triangles.ptr + at * sizeof(word), sizeof(word))
-	);
-
-	return word;
+	return Buffer_readU32(mesh->triangles, at * sizeof(U32), NULL, NULL);
 }
 
 //---------------------------------------------------------------- Cache order
@@ -115,18 +108,12 @@ static void MeshCacheOrder_promote(MeshCacheOrder *o, U32 v) {
 
 	const U32 pos = o->lruPos.ptr[v];
 
-	if(pos != U32_MAX) {
+	const U32 shift = pos == U32_MAX ? o->lruCount : pos;
 
-		for(U32 p = pos; p + 1 < o->lruCount; ++p) {
-			const U32 moved = o->lru.ptr[p + 1];
-			o->lru.ptrNonConst[p] = moved;
-			o->lruPos.ptrNonConst[moved] = p;
-		}
+	if(pos == U32_MAX)
+		++o->lruCount;
 
-		--o->lruCount;
-	}
-
-	for(U32 p = o->lruCount; p > 0; --p) {
+	for(U32 p = shift; p > 0; --p) {
 		const U32 moved = o->lru.ptr[p - 1];
 		o->lru.ptrNonConst[p] = moved;
 		o->lruPos.ptrNonConst[moved] = p;
@@ -134,9 +121,6 @@ static void MeshCacheOrder_promote(MeshCacheOrder *o, U32 v) {
 
 	o->lru.ptrNonConst[0] = v;
 	o->lruPos.ptrNonConst[v] = 0;
-
-	if(o->lruCount < o->lru.length)
-		++o->lruCount;
 }
 
 static Bool MeshCacheOrder_create(
@@ -197,13 +181,10 @@ static Bool MeshCacheOrder_create(
 
 clean:
 
-	if(!s_uccess)
-		MeshCacheOrder_free(o, alloc);
-
 	return s_uccess;
 }
 
-//The greedy walk over one run: the candidates are the unemitted triangles of the cached vertices.
+//Scan a bounded prefix per cached vertex. Advancing next visits each emitted corner only once.
 
 static void MeshCacheOrder_run(const MeshFlat *mesh, MeshCacheOrder *o, U64 runStart, U64 runEnd) {
 
@@ -217,8 +198,10 @@ static void MeshCacheOrder_run(const MeshFlat *mesh, MeshCacheOrder *o, U64 runS
 		for(U32 i = 0; i < o->lruCount; ++i) {
 
 			const U32 v = o->lru.ptr[i];
+			const U32 start = o->next.ptr[v];
+			const U32 end = o->listStart.ptr[v + 1];
 
-			for(U32 p = o->next.ptr[v]; p < o->listStart.ptr[v + 1]; ++p) {
+			for(U32 p = start; p < end && p - start < MeshCacheOrder_candidateLimit; ++p) {
 
 				const U32 t = o->triList.ptr[p];
 
@@ -289,12 +272,15 @@ static Bool MeshCacheOrder_scatter(
 	Buffer firstCopy = (Buffer) { 0 };
 	Buffer secondCopy = (Buffer) { 0 };
 
+	const U64 count = dest->length;
+	Buffer_setLength(&first, count * firstRecord);
+	if(Buffer_length(second))
+		Buffer_setLength(&second, count * secondRecord);
+
 	gotoIfError3(clean, Buffer_createCopy(first, alloc, &firstCopy, e_rr));
 
 	if(Buffer_length(second))
 		gotoIfError3(clean, Buffer_createCopy(second, alloc, &secondCopy, e_rr));
-
-	const U64 count = dest->length;
 
 	for(U64 i = 0; i < count; ++i)
 		Buffer_memcpy(
@@ -328,8 +314,6 @@ Bool MeshFlat_optimizeVertexCache(const MeshFlat *mesh, U32 cacheSize, const All
 	if(!alloc)
 		retError(clean, Error_nullPointer(2, "MeshFlat_optimizeVertexCache()::alloc is required"));
 
-	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
-
 	if((U64) mesh->triangleCount * 3 > U32_MAX)
 		retError(clean, Error_outOfBounds(
 			0, (U64) mesh->triangleCount * 3, U32_MAX, "MeshFlat_optimizeVertexCache()::triangleCount is too large"
@@ -339,6 +323,8 @@ Bool MeshFlat_optimizeVertexCache(const MeshFlat *mesh, U32 cacheSize, const All
 		retError(clean, Error_outOfBounds(
 			0, mesh->vertexCount, U32_MAX - 1, "MeshFlat_optimizeVertexCache()::vertexCount is too large"
 		));
+
+	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
 
 	gotoIfError3(clean, MeshCacheOrder_checkTriangles(mesh, e_rr));
 
@@ -372,6 +358,7 @@ Bool MeshFlat_optimizeVertexCache(const MeshFlat *mesh, U32 cacheSize, const All
 				++runEnd;
 			}
 		}
+
 		else runEnd = mesh->triangleCount;
 
 		MeshCacheOrder_run(mesh, &o, runStart, runEnd);
@@ -404,9 +391,33 @@ static Bool MeshCacheOrder_checkAttributes(const MeshFlat *mesh, Error *e_rr) {
 	if(mesh->attributeLayout.entryCount > MeshAttributeLayout_maxEntries)
 		retError(clean, Error_invalidParameter(0, 0, "MeshCacheOrder_checkAttributes()::attributeLayout is invalid"));
 
+	if(!Buffer_length(mesh->attributes))
+		goto clean;
+
+	if(!mesh->attributeLayout.stride || !mesh->attributeLayout.entryCount)
+		retError(clean, Error_invalidParameter(0, 1, "MeshCacheOrder_checkAttributes()::attributes need a layout"));
+
+	const MeshAttributeLayout *layout = &mesh->attributeLayout;
+
+	for(U8 i = 0; i < layout->entryCount; ++i) {
+
+		const MeshAttributeEntry *entry = layout->entries + i;
+
+		if (
+			entry->attribute >= EMeshAttribute_Count || entry->encoding >= EMeshAttributeEncoding_Count ||
+			!ETextureFormatId_canCodec((ETextureFormatId) entry->format)
+		)
+			retError(clean, Error_invalidParameter(0, 2, "MeshCacheOrder_checkAttributes()::entry is invalid"));
+
+		const U8 bytes = entry->encoding == EMeshAttributeEncoding_Oct ? 4 : ETextureFormatId_texelBytes(entry->format);
+
+		if(entry->offset > layout->stride || bytes > layout->stride - entry->offset)
+			retError(clean, Error_invalidParameter(0, 3, "MeshCacheOrder_checkAttributes()::entry exceeds stride"));
+	}
+
 	const U64 attributeBytes = (U64) mesh->vertexCount * mesh->attributeLayout.stride;
 
-	if(Buffer_length(mesh->attributes) && Buffer_length(mesh->attributes) < attributeBytes)
+	if(Buffer_length(mesh->attributes) < attributeBytes || !mesh->attributes.ptr)
 		retError(clean, Error_outOfBounds(
 			0, attributeBytes, Buffer_length(mesh->attributes), "MeshCacheOrder_checkAttributes()::attributes"
 		));
@@ -439,7 +450,7 @@ Bool MeshFlat_optimizeVertexFetch(const MeshFlat *mesh, const Allocator *alloc, 
 		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexFetch()::mesh indices are read only"));
 
 	const U64 attributeRecord = mesh->attributeLayout.stride;
-	const Bool hasAttributes = attributeRecord && Buffer_length(mesh->attributes);
+	const Bool hasAttributes = Buffer_length(mesh->attributes) != 0;
 
 	if(hasAttributes && Buffer_isConstRef(mesh->attributes))
 		retError(clean, Error_constData(0, 3, "MeshFlat_optimizeVertexFetch()::mesh attributes are read only"));
@@ -508,8 +519,6 @@ Bool MeshFlat_simulateCache(
 	if(!acmr)
 		retError(clean, Error_nullPointer(3, "MeshFlat_simulateCache()::acmr is required"));
 
-	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
-
 	if((U64) mesh->triangleCount * 3 > U32_MAX)
 		retError(clean, Error_outOfBounds(
 			0, (U64) mesh->triangleCount * 3, U32_MAX, "MeshFlat_simulateCache()::triangleCount is too large"
@@ -519,6 +528,8 @@ Bool MeshFlat_simulateCache(
 		retError(clean, Error_outOfBounds(
 			0, mesh->vertexCount, U32_MAX - 1, "MeshFlat_simulateCache()::vertexCount is too large"
 		));
+
+	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
 
 	if(mesh->triangleCount == 0) {
 		*acmr = 0;
