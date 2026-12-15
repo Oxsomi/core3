@@ -60,23 +60,7 @@ static U64 _dictPrefixStart(const TextIndex *index, const CharString *prefix) {
 
 	const U64 plen = CharString_bytes(*prefix);
 
-	U64 low = 0;
-	U64 high = index->dict.length;
-
-	while(low < high) {
-
-		const U64 mid = low + (high - low) / 2;
-		const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, mid);
-
-		const CharString tok = CharString_createRefSizedConst(index->tokenText.ptr + e->tokenOff, e->tokenLen, false);
-
-		const ECompareResult cmp = CharString_compareSensitive(&tok, prefix);
-
-		if(cmp == ECompareResult_Lt)
-			low = mid + 1;
-		else
-			high = mid;
-	}
+	const U64 low = _dictLowerBound(index, prefix);
 
 	if(low < index->dict.length) {
 

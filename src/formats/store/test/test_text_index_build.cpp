@@ -402,16 +402,23 @@ void Test_textIndexBuild(Test *t) {
 			);
 		}
 		{
-			const TextIndexTestFind finds[] = { TextIndex_findToken, TextIndex_findPhrase, TextIndex_findPrefix };
-			Bool allRefused = true;
+			const struct FindCase {
+				const C8 *name;
+				TextIndexTestFind find;
+			} rows[] = {
+				{ "Token null index and out", TextIndex_findToken },
+				{ "Phrase null index and out", TextIndex_findPhrase },
+				{ "Prefix null index and out", TextIndex_findPrefix }
+			};
 
-			for(const TextIndexTestFind find : finds) {
+			for(const FindCase &row : rows) {
+
 				Error err = Error_none();
-				allRefused = allRefused && !find(NULL, &q, NULL, &err) &&
-					err.genericError == EGenericError_NullPointer && err.paramId == 0;
-			}
 
-			Test_assert(t, "Find null index and out", allRefused);
+				Test_assert(t, row.name, !row.find(nullptr, &q, nullptr, &err) &&
+					err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+				);
+			}
 		}
 
 		Test_assert(t, "TokenCount null", TextIndex_tokenCount(NULL) == 0);

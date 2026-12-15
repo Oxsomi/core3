@@ -22,9 +22,6 @@
 
 #include <stdlib.h>
 
-//The test framework's extern "C" guard: every C header is included inside oxc::c, so the
-// declarations live with C linkage and share one oxc::c::Allocator / Error / Test with the index.
-
 namespace oxc { namespace c {
 	#include "types/base/allocator.h"
 	#include "types/base/error.h"
