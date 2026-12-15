@@ -198,45 +198,6 @@ static const U8 rj_missingHuff[] = {
 	0x5F, 0x00,
 	0xFF, 0xD9
 };
-//Scan data cut short: entropy ends mid-block with no EOI.
-static const U8 rj_truncated[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xC4, 0x00, 0x18, 0x10,
-	0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0x00, 0x03, 0xD2, 0xF0, 0xF3,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00
-};
-
-//No EOI after complete scan data.
-static const U8 rj_missingEoi[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xC4, 0x00, 0x18, 0x10,
-	0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0x00, 0x03, 0xD2, 0xF0, 0xF3,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x03
-};
-
 //Zero-dimension frame.
 static const U8 rj_zeroDims[] = {
 
@@ -254,38 +215,6 @@ static const U8 rj_zeroDims[] = {
 	0x5F, 0x00,
 	0xFF, 0xD9
 };
-
-//65535x65535 gray with a 1-byte scan: the declared MCU grid could never be coded in the bits the
-// scan holds, so the decode must refuse before allocating the 4 GB pixel buffer.
-static const U8 rj_hugeDims[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xC4, 0x00, 0x18, 0x10,
-	0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0x00, 0x03, 0xD2, 0xF0, 0xF3,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x03,
-	0xFF, 0xD9
-};
-
-static Bool rj_nameIs(const C8 *a, const C8 *b) {
-
-	while(*a && *b) {
-		if(*a++ != *b++)
-			return false;
-	}
-
-	return *a == *b;
-}
 
 //Over-subscribed DC table: five codes of length 2 need sum(bits[l] << (16 - l)) = 81920 > 2^16,
 // so the canonical assignment would overlap code ranges. The parse refuses the table instead.
@@ -534,25 +463,6 @@ static const U8 rj_poolWorst[] = {
 	0xFF, 0xD9
 };
 
-//Single-byte variants of rj_validGray: each changes one byte (SOI, DQT id, SOF marker, SOF length,
-// component count, sampling factors), so each violates exactly one rule.
-static U8 rj_bufBadSoi[sizeof(rj_validGray)];
-static U8 rj_bufDqtId4[sizeof(rj_validGray)];
-static U8 rj_bufSof1[sizeof(rj_validGray)];
-static U8 rj_bufSof3[sizeof(rj_validGray)];
-static U8 rj_bufTwoComps[sizeof(rj_validGray)];
-static U8 rj_bufSampling0[sizeof(rj_validGray)];
-static U8 rj_bufMarkerLen0[sizeof(rj_validGray)];
-
-//Two more single-byte variants: a DHT table id nibble of 4 and an SOS AC table selector of 4.
-//Both are out of range and must be refused rather than aliased onto table 0.
-static U8 rj_bufDhtIdNibble[sizeof(rj_validGray)];
-static U8 rj_bufSosAcNibble[sizeof(rj_validGray)];
-
-//The restart fixture with its first restart marker reordered: RST1 in place of RST0 breaks the
-// group cycle even though every byte is a plausible marker (T.81 B.2.4.2).
-static U8 rj_bufRstOutOfOrder[sizeof(hb_gray_rst)];
-
 //Copy rj_validGray into dst and change one byte of it.
 static void rj_patch(U8 *dst, U64 offset, U8 value) {
 	for(U64 i = 0; i < sizeof(rj_validGray); ++i)
@@ -592,25 +502,52 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 
 	Error e_rr = Error_none();
 
-	rj_patch(rj_bufBadSoi, 0, 0xFE);
-	rj_patch(rj_bufDqtId4, 6, 0x04);
-	rj_patch(rj_bufSof1, 72, 0xC1);
-	rj_patch(rj_bufSof3, 72, 0xC3);
-	rj_patch(rj_bufTwoComps, 80, 0x02);
-	rj_patch(rj_bufSampling0, 82, 0x00);
-	rj_patch(rj_bufMarkerLen0, 74, 0x00);
-	rj_patch(rj_bufDhtIdNibble, 88, 0x04);
-	rj_patch(rj_bufSosAcNibble, 151, 0x04);
+	//Single-byte variants derived from rj_validGray: each changes one byte (SOI, DQT id, SOF marker,
+	// SOF length, component count, sampling factors), so each violates exactly one rule.
+	U8 bufBadSoi[sizeof(rj_validGray)];
+	U8 bufDqtId4[sizeof(rj_validGray)];
+	U8 bufSof1[sizeof(rj_validGray)];
+	U8 bufSof3[sizeof(rj_validGray)];
+	U8 bufTwoComps[sizeof(rj_validGray)];
+	U8 bufSampling0[sizeof(rj_validGray)];
+	U8 bufMarkerLen0[sizeof(rj_validGray)];
+
+	//Two more single-byte variants: a DHT table id nibble of 4 and an SOS AC table selector of 4.
+	//Both are out of range and must be refused rather than aliased onto table 0.
+	U8 bufDhtIdNibble[sizeof(rj_validGray)];
+	U8 bufSosAcNibble[sizeof(rj_validGray)];
+
+	//The restart fixture with its first restart marker reordered: RST1 in place of RST0 breaks the
+	// group cycle even though every byte is a plausible marker (T.81 B.2.4.2).
+	U8 bufRstOutOfOrder[sizeof(hb_gray_rst)];
+
+	//65535x65535 gray with a 1-byte scan: the declared MCU grid could never be coded in the bits the
+	// scan holds, so the decode refuses before allocating the 4 GB pixel buffer.
+	U8 bufHugeDims[sizeof(rj_validGray)];
+
+	rj_patch(bufBadSoi, 0, 0xFE);
+	rj_patch(bufDqtId4, 6, 0x04);
+	rj_patch(bufSof1, 72, 0xC1);
+	rj_patch(bufSof3, 72, 0xC3);
+	rj_patch(bufTwoComps, 80, 0x02);
+	rj_patch(bufSampling0, 82, 0x00);
+	rj_patch(bufMarkerLen0, 74, 0x00);
+	rj_patch(bufDhtIdNibble, 88, 0x04);
+	rj_patch(bufSosAcNibble, 151, 0x04);
+	rj_patch(bufHugeDims, 76, 0xFF);
+	bufHugeDims[77] = 0xFF;
+	bufHugeDims[78] = 0xFF;
+	bufHugeDims[79] = 0xFF;
 
 	for(U64 i = 0; i < sizeof(hb_gray_rst); ++i)
-		rj_bufRstOutOfOrder[i] = hb_gray_rst[i];
+		bufRstOutOfOrder[i] = hb_gray_rst[i];
 
 	Bool rstFound = false;
 
 	for(U64 i = 0; i + 1 < sizeof(hb_gray_rst) && !rstFound; ++i) {
 
-		if(rj_bufRstOutOfOrder[i] == 0xFF && rj_bufRstOutOfOrder[i + 1] == 0xD0) {
-			rj_bufRstOutOfOrder[i + 1] = 0xD1;
+		if(bufRstOutOfOrder[i] == 0xFF && bufRstOutOfOrder[i + 1] == 0xD0) {
+			bufRstOutOfOrder[i + 1] = 0xD1;
 			rstFound = true;
 		}
 	}
@@ -619,37 +556,27 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 
 	struct RejectCase { const C8 *name; const U8 *data; U64 length; } cases[] = {
 
-		{ "badSoi", rj_bufBadSoi, sizeof(rj_bufBadSoi) },
+		{ "badSoi", bufBadSoi, sizeof(bufBadSoi) },
 		{ "progressive", rj_progressive, sizeof(rj_progressive) },
-		{ "sof1", rj_bufSof1, sizeof(rj_bufSof1) },
-		{ "sof3", rj_bufSof3, sizeof(rj_bufSof3) },
+		{ "sof1", bufSof1, sizeof(bufSof1) },
+		{ "sof3", bufSof3, sizeof(bufSof3) },
 		{ "dqt16", rj_dqt16, sizeof(rj_dqt16) },
-		{ "dqtId4", rj_bufDqtId4, sizeof(rj_bufDqtId4) },
+		{ "dqtId4", bufDqtId4, sizeof(bufDqtId4) },
 		{ "fourComps", rj_fourComps, sizeof(rj_fourComps) },
-		{ "twoComps", rj_bufTwoComps, sizeof(rj_bufTwoComps) },
+		{ "twoComps", bufTwoComps, sizeof(bufTwoComps) },
 		{ "precision12", rj_precision12, sizeof(rj_precision12) },
 		{ "sampling5", rj_sampling5, sizeof(rj_sampling5) },
-		{ "sampling0", rj_bufSampling0, sizeof(rj_bufSampling0) },
+		{ "sampling0", bufSampling0, sizeof(bufSampling0) },
 		{ "singleCompH2", rj_singleCompH2, sizeof(rj_singleCompH2) },
 		{ "dhtKraft", rj_dhtKraft, sizeof(rj_dhtKraft) },
 		{ "dhtTooMany", rj_dhtTooMany, sizeof(rj_dhtTooMany) },
 		{ "huffNoSymbol", rj_huffNoSymbol, sizeof(rj_huffNoSymbol) },
-		{ "missingQuant", rj_missingQuant, sizeof(rj_missingQuant) },
-		{ "missingHuff", rj_missingHuff, sizeof(rj_missingHuff) },
-		{ "truncated", rj_truncated, sizeof(rj_truncated) },
-		{ "missingEoi", rj_missingEoi, sizeof(rj_missingEoi) },
 		{ "zeroDims", rj_zeroDims, sizeof(rj_zeroDims) },
-		{ "hugeDims", rj_hugeDims, sizeof(rj_hugeDims) },
 		{ "runPast63", rj_runPast63, sizeof(rj_runPast63) },
-		{ "rstOutOfOrder", rj_bufRstOutOfOrder, sizeof(rj_bufRstOutOfOrder) },
-		{ "markerLen0", rj_bufMarkerLen0, sizeof(rj_bufMarkerLen0) },
-		{ "sofDupIds", rj_sofDupIds, sizeof(rj_sofDupIds) },
-		{ "sosRepeat", rj_sosRepeat, sizeof(rj_sosRepeat) },
+		{ "markerLen0", bufMarkerLen0, sizeof(bufMarkerLen0) },
 		{ "longCodeCut", rj_longCodeCut, sizeof(rj_longCodeCut) },
 		{ "shortCodeCut", rj_shortCodeCut, sizeof(rj_shortCodeCut) },
 		{ "gapRefusal", rj_gapRefusal, sizeof(rj_gapRefusal) },
-		{ "dhtIdNibble", rj_bufDhtIdNibble, sizeof(rj_bufDhtIdNibble) },
-		{ "sosAcNibble", rj_bufSosAcNibble, sizeof(rj_bufSosAcNibble) },
 	};
 
 	const U64 caseCount = sizeof(cases) / sizeof(cases[0]);
@@ -662,33 +589,57 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 
 		const Bool ok = Jpeg_decode(cases[c].data, cases[c].length, t->alloc, 1, &info, &pixels, &e_rr);
 
-		Test_assert(t, cases[c].name, !ok);
-		Test_assert(t, "no pixels on reject", pixels.ptr == nullptr);
+		Test_assert(t, cases[c].name, !ok && !pixels.ptr);
 
-		if(rj_nameIs(cases[c].name, "hugeDims"))
-			Test_assert(t, "hugeDims refused before allocation",
-				e_rr.genericError == EGenericError_InvalidState && e_rr.errorSubId == 1
-			);
+		if(pixels.ptr)
+			t->alloc->free(t->alloc->ptr, pixels);
+	}
 
-		if(rj_nameIs(cases[c].name, "sofDupIds"))
-			Test_assert(t, "sofDupIds refused at the frame header",
-				e_rr.genericError == EGenericError_InvalidParameter && e_rr.errorSubId == 9
-			);
+	//Every refusal names its error triple: generic kind, paramId and errorSubId, and leaves infoOut
+	// and pixels untouched.
+	struct RejectId {
+		const C8 *name;
+		const U8 *data;
+		U64 length;
+		EGenericError kind;
+		U32 paramId;
+		U32 subId;
+	} ids[] = {
 
-		if(rj_nameIs(cases[c].name, "sosRepeat"))
-			Test_assert(t, "sosRepeat refused at the scan header",
-				e_rr.genericError == EGenericError_InvalidParameter && e_rr.errorSubId == 5
-			);
+		{ "hugeDims", bufHugeDims, sizeof(bufHugeDims), EGenericError_InvalidState, 0, 1 },
+		{ "missingQuant", rj_missingQuant, sizeof(rj_missingQuant), EGenericError_InvalidState, 0, 2 },
+		{ "missingHuff", rj_missingHuff, sizeof(rj_missingHuff), EGenericError_InvalidState, 0, 3 },
+		{ "truncated", rj_longCodeCut, sizeof(rj_longCodeCut), EGenericError_InvalidState, 0, 4 },
+		{ "rstOutOfOrder", bufRstOutOfOrder, sizeof(bufRstOutOfOrder), EGenericError_InvalidState, 0, 5 },
+		{ "missingEoi", rj_validGray, sizeof(rj_validGray) - 2, EGenericError_InvalidState, 0, 6 },
+		{ "sofDupIds", rj_sofDupIds, sizeof(rj_sofDupIds), EGenericError_InvalidParameter, 0, 9 },
+		{ "sosRepeat", rj_sosRepeat, sizeof(rj_sosRepeat), EGenericError_InvalidParameter, 0, 5 },
+		{ "dhtIdNibble", bufDhtIdNibble, sizeof(bufDhtIdNibble), EGenericError_InvalidParameter, 0, 6 },
+		{ "sosAcNibble", bufSosAcNibble, sizeof(bufSosAcNibble), EGenericError_InvalidParameter, 0, 3 },
+	};
 
-		if(rj_nameIs(cases[c].name, "dhtIdNibble"))
-			Test_assert(t, "dhtIdNibble refused as malformed DHT",
-				e_rr.genericError == EGenericError_InvalidParameter && e_rr.errorSubId == 6
-			);
+	const U64 idCount = sizeof(ids) / sizeof(ids[0]);
 
-		if(rj_nameIs(cases[c].name, "sosAcNibble"))
-			Test_assert(t, "sosAcNibble refused at the scan header",
-				e_rr.genericError == EGenericError_InvalidParameter && e_rr.errorSubId == 3
-			);
+	for(U64 c = 0; c < idCount; ++c) {
+
+		JpegInfo info = { 7, 8, 3, 4, 5, 6, 9, 10, -1 };
+		const JpegInfo before = info;
+		Buffer pixels = Buffer_createNull();
+
+		e_rr = Error_none();
+
+		const Bool ok = Jpeg_decode(ids[c].data, ids[c].length, t->alloc, 1, &info, &pixels, &e_rr);
+
+		Test_assert(
+			t, ids[c].name,
+			!ok && e_rr.genericError == ids[c].kind && e_rr.paramId == ids[c].paramId &&
+			e_rr.errorSubId == ids[c].subId && !pixels.ptr &&
+			info.width == before.width && info.height == before.height &&
+			info.fullWidth == before.fullWidth && info.fullHeight == before.fullHeight &&
+			info.componentCount == before.componentCount && info.scale == before.scale &&
+			info.textureFormatId == before.textureFormatId && info.xPixPerM == before.xPixPerM &&
+			info.yPixPerM == before.yPixPerM
+		);
 
 		if(pixels.ptr)
 			t->alloc->free(t->alloc->ptr, pixels);
@@ -777,29 +728,6 @@ extern "C" void Test_JpegRejects(oxc::c::Test *t) {
 		);
 
 		Test_assert(t, "dirty output untouched", pixels.ptr == junk && Buffer_length(pixels) == 8);
-	}
-
-	//infoOut is only written on success: a rejected scan leaves every field untouched.
-	{
-		JpegInfo info = { 7, 8, 3, 4, 5, 6, 9, 10, -1 };
-		const JpegInfo before = info;
-		Buffer pixels = Buffer_createNull();
-
-		e_rr = Error_none();
-
-		Test_assert(t, "infoOut untouched on reject",
-			!Jpeg_decode(rj_missingEoi, sizeof(rj_missingEoi), t->alloc, 1, &info, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "infoOut fields untouched",
-			info.width == before.width && info.height == before.height
-			&& info.fullWidth == before.fullWidth && info.fullHeight == before.fullHeight
-			&& info.componentCount == before.componentCount && info.scale == before.scale
-			&& info.textureFormatId == before.textureFormatId && info.xPixPerM == before.xPixPerM
-			&& info.yPixPerM == before.yPixPerM
-		);
-
-		Test_assert(t, "infoOut reject no pixels", pixels.ptr == nullptr);
 	}
 
 	//Length edges: the walk guard rejects before it reads; inputs are never touched.

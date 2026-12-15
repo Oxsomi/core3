@@ -26,20 +26,19 @@
 
 //Baseline JPEG markers (T.81 Table B.1). Standalone markers carry no length; the rest open a
 // variable-length segment whose 2-byte length counts itself.
-#define JPEG_M_SOI   0xD8
-#define JPEG_M_EOI   0xD9
-#define JPEG_M_DQT   0xDB
-#define JPEG_M_SOF0  0xC0    //Baseline sequential, 8-bit
-#define JPEG_M_SOF1  0xC1    //Extended sequential (not supported)
-#define JPEG_M_SOF2  0xC2    //Progressive (separate step)
-#define JPEG_M_SOF3  0xC3    //Lossless (not supported)
-#define JPEG_M_DHT   0xC4
-#define JPEG_M_RST0  0xD0
-#define JPEG_M_RST7  0xD7
-#define JPEG_M_SOS   0xDA
-#define JPEG_M_DRI   0xDD
-#define JPEG_M_APP0  0xE0
-#define JPEG_M_COM   0xFE
+static const U8 JPEG_M_SOI  = 0xD8;
+static const U8 JPEG_M_EOI  = 0xD9;
+static const U8 JPEG_M_DQT  = 0xDB;
+static const U8 JPEG_M_SOF0 = 0xC0;    //Baseline sequential, 8-bit
+static const U8 JPEG_M_SOF1 = 0xC1;    //Extended sequential (not supported)
+static const U8 JPEG_M_SOF2 = 0xC2;    //Progressive (separate step)
+static const U8 JPEG_M_SOF3 = 0xC3;    //Lossless (not supported)
+static const U8 JPEG_M_DHT  = 0xC4;
+static const U8 JPEG_M_RST0 = 0xD0;
+static const U8 JPEG_M_RST7 = 0xD7;
+static const U8 JPEG_M_SOS  = 0xDA;
+static const U8 JPEG_M_DRI  = 0xDD;
+static const U8 JPEG_M_APP0 = 0xE0;
 
 #define JPEG_MAX_COMPONENTS  3
 #define JPEG_MAX_QUANT       4

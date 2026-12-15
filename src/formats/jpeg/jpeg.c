@@ -587,10 +587,10 @@ Bool Jpeg_decode(
 		const JpegComponent *comp = &frame.comps[frame.scanMap[i]];
 
 		if(!frame.quantSet[comp->quantSel])
-			retError(clean, Error_invalidState(0, "Jpeg_decode()::quantization table missing for a component"));
+			retError(clean, Error_invalidState(2, "Jpeg_decode()::quantization table missing for a component"));
 
 		if(!frame.huffSet[frame.scanDc[i]] || !frame.huffSet[4 + frame.scanAc[i]])
-			retError(clean, Error_invalidState(0, "Jpeg_decode()::huffman table missing for a component"));
+			retError(clean, Error_invalidState(3, "Jpeg_decode()::huffman table missing for a component"));
 	}
 
 	U32 maxH = 1, maxV = 1;
@@ -706,7 +706,7 @@ Bool Jpeg_decode(
 					);
 
 					if(!decodedBlock)
-						retError(clean, Error_invalidState(0, "Jpeg_decode()::corrupt or truncated entropy stream"));
+						retError(clean, Error_invalidState(4, "Jpeg_decode()::corrupt or truncated entropy stream"));
 
 					jpeg_idctSized(block, frame.quant[comp->quantSel], dst + (by * s) * compW[c] + bx * s,
 						compW[c], s
@@ -722,7 +722,7 @@ Bool Jpeg_decode(
 			if(!--restartLeft) {
 
 				if(!Jpeg_consumeRestart(&bits, rstGroup++))
-					retError(clean, Error_invalidState(0, "Jpeg_decode()::missing or bad restart marker"));
+					retError(clean, Error_invalidState(5, "Jpeg_decode()::missing or bad restart marker"));
 
 				for(U8 c = 0; c < frame.componentCount; ++c)
 					pred[c] = 0;
@@ -742,7 +742,7 @@ Bool Jpeg_decode(
 	}
 
 	if(!Jpeg_expectEoi(&bits))
-		retError(clean, Error_invalidState(0, "Jpeg_decode()::missing EOI after scan data"));
+		retError(clean, Error_invalidState(6, "Jpeg_decode()::missing EOI after scan data"));
 
 	*infoOut = info;
 	*pixelsOut = pixels;

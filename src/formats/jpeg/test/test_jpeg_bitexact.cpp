@@ -31,6 +31,8 @@ namespace oxc { namespace c {
 	#include "types/container/test/basic_alloc.h"
 }}
 
+#include "types/container/buffer.hpp"
+
 extern "C" void Test_JpegBitExact(oxc::c::Test *t) {
 
 	using namespace oxc;
@@ -66,20 +68,17 @@ extern "C" void Test_JpegBitExact(oxc::c::Test *t) {
 
 			const U32 scale = scales[s];
 
-			Buffer pixels = Buffer_createNull();
+			oxc::Buffer pixels(alloc);
 			JpegInfo ourInfo;
 			e_rr = Error_none();
 
-			const Bool ok = Jpeg_decode(fx->data, fx->length, &alloc, scale, &ourInfo, &pixels, &e_rr);
+			const Bool ok = Jpeg_decode(fx->data, fx->length, &alloc, scale, &ourInfo, &pixels.handle(), &e_rr);
 
 			if(!Test_assert(t, "decode", ok)) {
 
 				Log_debugLn(t->alloc, "%s scale %u: decode failed: generic %u subId %u param %u",
 					fx->name, scale, (U32) e_rr.genericError, e_rr.errorSubId, e_rr.paramId
 				);
-
-				if(pixels.ptr)
-					alloc.free(alloc.ptr, pixels);
 
 				continue;
 			}
@@ -91,17 +90,15 @@ extern "C" void Test_JpegBitExact(oxc::c::Test *t) {
 			//Row-packed output: one byte per sample for gray, four for YCbCr.
 			const U64 expLen = (U64) exp->width[s] * exp->height[s] * (fx->componentCount == 1 ? 1 : 4);
 
-			if(!Test_assert(t, "pixelLength", Buffer_length(pixels) == expLen))
+			if(!Test_assert(t, "pixelLength", Buffer_length(pixels.handle()) == expLen))
 				Log_debugLn(t->alloc, "%s scale %u: %u bytes, expected %u", fx->name, scale,
-					(U32) Buffer_length(pixels), (U32) expLen
+					(U32) Buffer_length(pixels.handle()), (U32) expLen
 				);
 
-			const U32 crc = Buffer_crc32c(pixels);
+			const U32 crc = Buffer_crc32c(pixels.handle());
 
 			if(!Test_assert(t, "bitExact", crc == exp->crc[s]))
 				Log_debugLn(t->alloc, "%s scale %u: crc %08X, expected %08X", fx->name, scale, crc, exp->crc[s]);
-
-			alloc.free(alloc.ptr, pixels);
 		}
 	}
 }
