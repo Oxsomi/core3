@@ -241,10 +241,14 @@ static void Test_moveRows(Test *t) {
 
 	Bool ok = ListCharString_move(&src, t->alloc, &dst, &t->err);
 
-	Test_assert(t, "move succeeds with the expected items", ok && dst.length == 2 &&
+	if(!Test_assert(t, "move succeeds with the expected items", ok && dst.length == 2 &&
 		CharString_equalsCStringSensitive(&dst.ptrNonConst[0], "ref") &&
 		CharString_equalsCStringSensitive(&dst.ptrNonConst[1], "owned")
-	);
+	)) {
+		ListCharString_freeUnderlying(&src, t->alloc);
+		ListCharString_freeUnderlying(&dst, t->alloc);
+		return;
+	}
 
 	Test_assert(t, "move copies the ref item into owned memory", !CharString_isRef(dst.ptrNonConst[0]));
 	Test_assert(t, "move moves the owned item pointer", dst.ptrNonConst[1].ptr == ownedPtr);
