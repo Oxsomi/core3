@@ -80,15 +80,16 @@ static Allocator trackedAllocator(TrackedAlloc *tracked, const Allocator *base, 
 
 static Bool objectDoc(CharString *out, U64 memberCount, Bool close, const Allocator *alloc, Error *e_rr) {
 
+	using namespace oxc;
+
 	JsonWriter w = JsonWriter_create(out, false, alloc);
 	Bool ok = JsonWriter_beginObject(&w, e_rr);
 
 	for(U64 i = 0; i < memberCount && ok; ++i) {
 
-		CharString key = CharString_createNull();
-		ok = CharString_appendFormat(alloc, &key, e_rr, "%llu", (unsigned long long) i) &&
-			JsonWriter_keyString(&w, key, e_rr) && JsonWriter_u64(&w, 0, e_rr);
-		CharString_free(&key, alloc);
+		String key(*alloc);
+		ok = key.format(e_rr, "%llu", (unsigned long long) i) &&
+			JsonWriter_keyString(&w, key.handle(), e_rr) && JsonWriter_u64(&w, 0, e_rr);
 	}
 
 	return ok && (!close || JsonWriter_endObject(&w, e_rr));
@@ -150,7 +151,7 @@ static void refusedHex(Test *t, const C8 *name, const JsonValue *value, Buffer o
 	refused(t, name, !JsonDoc_hex(value, out, length, err), err, EGenericError_InvalidParameter, 0, subId, offset);
 }
 
-extern "C" void Test_jsonTree(oxc::c::Test *t) {
+extern "C" void Test_jsonTree(Test *t) {
 
 	Test_setModule(t, "JsonTree");
 

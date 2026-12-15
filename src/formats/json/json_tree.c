@@ -203,7 +203,7 @@ static Bool JsonDoc_fill(
 	JsonValue *values = (JsonValue *) strings.ptrNonConst;
 	U32 *indices = (U32 *) (strings.ptrNonConst + valuesLength);
 
-	JsonDocFrame frames[JSON_READER_MAX_DEPTH];
+	JsonDocFrame frames[JsonReader_maxDepth];
 	U32 depth = 0;
 	U64 written = 0;
 	U64 copyAt = valuesLength + indicesLength + scratchLength;

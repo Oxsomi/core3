@@ -56,7 +56,7 @@ static const C8 *JsonReader_errorStrs[EJsonReadError_Count] = {
 	[EJsonReadError_Word] = "JsonReader_next()::a misspelled true, false or null",
 	[EJsonReadError_Number] = "JsonReader_next()::a number that breaks JSON's grammar",
 	[EJsonReadError_NumberRange] = "JsonReader_next()::a number an F64 cannot hold, without the anyNumber option",
-	[EJsonReadError_NumberLength] = "JsonReader_next()::a number longer than JSON_READER_NUMBER_BYTES bytes",
+	[EJsonReadError_NumberLength] = "JsonReader_next()::a number longer than JsonReader_numberBytes bytes",
 	[EJsonReadError_AfterValue] = "JsonReader_next()::something follows the text's one value",
 	[EJsonReadError_TextEnds] = "JsonReader_next()::the text ends where a value is due"
 };
@@ -91,10 +91,10 @@ static Bool JsonReader_push(JsonReader *r, Bool object, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	if(r->depth >= JSON_READER_MAX_DEPTH)
+	if(r->depth >= JsonReader_maxDepth)
 		retError(clean, Error_outOfBounds(
-			0, r->depth + 1, JSON_READER_MAX_DEPTH,
-			"JsonReader_next()::the text nests deeper than JSON_READER_MAX_DEPTH levels"
+			0, r->depth + 1, JsonReader_maxDepth,
+			"JsonReader_next()::the text nests deeper than JsonReader_maxDepth levels"
 		));
 
 	const U64 shift = JsonReader_stackShift(r->depth);
@@ -438,7 +438,7 @@ static Bool JsonReader_number(JsonReader *r, JsonToken *token, Error *e_rr) {
 		}
 	}
 
-	Bool tooLong = length > JSON_READER_NUMBER_BYTES;
+	Bool tooLong = length > JsonReader_numberBytes;
 	Bool noF64 = !tooLong && !CharString_parseDouble(text, &token->number);
 	Bool roundedToZero = false;
 
@@ -716,7 +716,8 @@ Bool JsonReader_position(CharString text, U64 offset, U64 *line, U64 *column) {
 	if(!text.ptr || !line || !column || offset > CharString_length(text))
 		return false;
 
-	U64 l = 1, c = 1;
+	U64 l = 1;
+	U64 c = 1;
 
 	for(U64 i = 0; i < offset; ++i) {
 

@@ -66,9 +66,11 @@ typedef struct JsonValue {
 	U64 u64;
 	CharString string;
 	CharString key;
-	U32 first, count;
+	U32 first;
+	U32 count;
 	U32 next;
-	U32 start, end;
+	U32 start;
+	U32 end;
 	U32 keyStart;
 
 } JsonValue;

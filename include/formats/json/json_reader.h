@@ -31,8 +31,8 @@
 //A pull reader over a CharString: JsonReader_create, then JsonReader_next hands out one JSON token at a
 // time, refusing anything RFC 8259 does not allow. It allocates nothing.
 
-#define JSON_READER_MAX_DEPTH 64       //Nesting levels, the bound the writer uses
-#define JSON_READER_NUMBER_BYTES 400   //A bound on the number text handed to the parse buffer; longer is refused
+enum { JsonReader_maxDepth = 64 };       //Nesting levels, the bound the writer uses
+static const U32 JsonReader_numberBytes = 400;   //A bound on the number text handed to the parse buffer; longer is refused
 
 //Every reader refusal, named in the error's errorSubId. The tree's own are EJsonTreeError in json_tree.h.
 //paramValue0 holds the byte offset the refusal stopped at
@@ -112,9 +112,9 @@ typedef struct JsonReader {
 	U64 at;
 	const JsonReadOptions *options;
 	U8 phase;                       //EJsonReaderPhase, kept in json_reader.c
-	U8 depth;                       //Open arrays and objects, at most JSON_READER_MAX_DEPTH
+	U8 depth;                       //Open arrays and objects, at most JsonReader_maxDepth
 	Bool done;                      //End has been handed out
-	Bool refused;                   //A refusal happened; every later call hands back Error_invalidState
+	Bool refused;                   //A refusal happened; every later JsonReader_next is refused
 	U8 padding[4];
 	U64 stackLow;                   //Two bits per open level below 32: an object, and no item yet
 	U64 stackHigh;                  //The same two bits for levels 32 through 63

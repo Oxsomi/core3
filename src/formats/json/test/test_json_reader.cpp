@@ -51,9 +51,11 @@ static Bool drain(CharString text, const JsonReadOptions *options, Error *err) {
 
 static void refusedRow(Test *t, const RefusalRow *row) {
 
+	using namespace oxc;
+
 	JsonReadOptions options = {};
 	Error err = Error_none();
-	refused(t, row->name, !drain(CharString_createRefCStrConst(row->text), &options, &err), &err,
+	refused(t, row->name, !drain(StringView(row->text).handle(), &options, &err), &err,
 		EGenericError_InvalidParameter, 0, row->subId, row->offset
 	);
 }
@@ -140,7 +142,7 @@ static void numberCase(Test *t, const C8 *text, U64 bits, Bool isWhole, Bool isU
 	);
 }
 
-extern "C" void Test_jsonReader(oxc::c::Test *t) {
+extern "C" void Test_jsonReader(Test *t) {
 
 	Test_setModule(t, "JsonReader");
 
@@ -325,9 +327,9 @@ extern "C" void Test_jsonReader(oxc::c::Test *t) {
 		JsonReadOptions options = {};
 		Error err = Error_none();
 		Test_assert(t, "the exact number bound built",
-			CharString_appendFormat(t->alloc, &fit, &err, "1.%0*u", JSON_READER_NUMBER_BYTES - 2, 0) &&
-			CharString_length(fit) == JSON_READER_NUMBER_BYTES &&
-			CharString_resize(&tooLong, JSON_READER_NUMBER_BYTES + 1, '9', t->alloc, &err)
+			CharString_appendFormat(t->alloc, &fit, &err, "1.%0*u", (int) (JsonReader_numberBytes - 2), 0) &&
+			CharString_length(fit) == JsonReader_numberBytes &&
+			CharString_resize(&tooLong, JsonReader_numberBytes + 1, '9', t->alloc, &err)
 		);
 
 		Test_assert(t, "the exact fit reads", drain(fit, &options, &err));
@@ -352,13 +354,13 @@ extern "C" void Test_jsonReader(oxc::c::Test *t) {
 		CharString tooDeep = CharString_createNull();
 		JsonReadOptions options = {};
 		Error err = Error_none();
-		Test_assert(t, "64 levels built", nestedText(&deep, JSON_READER_MAX_DEPTH, "", JSON_READER_MAX_DEPTH, t->alloc, &err));
+		Test_assert(t, "64 levels built", nestedText(&deep, JsonReader_maxDepth, "", JsonReader_maxDepth, t->alloc, &err));
 		Test_assert(t, "64 alternating levels open and close again", drain(deep, &options, &err));
-		Test_assert(t, "one level more built", nestedText(&tooDeep, JSON_READER_MAX_DEPTH, "{", 0, t->alloc, &err));
+		Test_assert(t, "one level more built", nestedText(&tooDeep, JsonReader_maxDepth, "{", 0, t->alloc, &err));
 
 		err = Error_none();
 		refusedBounds(t, "one level too deep", !drain(tooDeep, &options, &err), &err,
-			0, JSON_READER_MAX_DEPTH + 1, JSON_READER_MAX_DEPTH
+			0, JsonReader_maxDepth + 1, JsonReader_maxDepth
 		);
 
 		CharString_free(&deep, t->alloc);
