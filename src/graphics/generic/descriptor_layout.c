@@ -213,6 +213,11 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 		GraphicsInstanceRef_ptr(GraphicsDeviceRef_ptr(dev)->instance)->api == EGraphicsApi_Direct3D12 ?
 		EGfxBinaryType_DXIL : EGfxBinaryType_SPIRV;
 
+	//The push constant is one layout object for the whole detection call.
+	//The first promoted or native declaration seeds it and later compatible ones widen its visibility.
+
+	Bool pushConstantSet = false;
+
 	for (U64 i = 0; i < entrypoints->length; ++i) {
 
 		U32 epPacked = entrypoints->ptr[i];
@@ -338,7 +343,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			U32 visibility = 0;
 
 			if ((reg->reg.isUsedFlag >> binaryType) & 1)
-				visibility |= (U32) 1 << binary->entries.ptr[i].stage;
+				visibility |= (U32) 1 << entryInfo->stage;
 
 			//Unique register, create another
 
@@ -390,7 +395,33 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 							"which is illegal as push constants"
 						));
 
-					*pushConstantOut = binding;
+					if(!pushConstantOut)
+						retError(clean, Error_invalidParameter(
+							3, 0, "DescriptorLayoutInfo_detect() needs an output for the selected push constant"
+						));
+
+					if(!pushConstantSet) {
+						*pushConstantOut = binding;
+						pushConstantSet = true;
+					}
+
+					else if(binding.data != pushConstantOut->data)
+						retError(clean, Error_invalidParameter(
+							3, 0, "DescriptorLayoutInfo_detect() push constant sizes conflict across entries"
+						));
+
+					else if (
+						binaryType == EGfxBinaryType_DXIL && (
+							binding.binding.space != pushConstantOut->binding.space ||
+							binding.binding.binding != pushConstantOut->binding.binding
+						)
+					)
+						retError(clean, Error_invalidParameter(
+							3, 0, "DescriptorLayoutInfo_detect() push constant bindings conflict across entries"
+						));
+
+					else pushConstantOut->visibility |= binding.visibility;
+
 					hasPushConstants = true;
 					continue;
 				}
