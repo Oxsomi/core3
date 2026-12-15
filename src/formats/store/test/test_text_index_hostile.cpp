@@ -514,8 +514,7 @@ void Test_textIndexHostile(Test *t) {
 		TextIndex_free(&ref);
 	}
 
-	//A refused query keeps the caller's ids: four results outgrow the two ids, so the transfer allocates,
-	// and each allocation of the query is refused in turn.
+	//The last allocation of a four-hit query grows the destination from two ids.
 
 	{
 		const C8 *const texts[] = { "alpha one", "alpha two", "alpha three", "alpha four" };
@@ -524,40 +523,51 @@ void Test_textIndexHostile(Test *t) {
 		const Allocator failAlloc = { .ptr = &st, .alloc = Hostile_failAlloc, .free = Hostile_failFree };
 		TextIndex index = {};
 		ListU64 hits = {};
-		Bool allKept = true;
-		U64 refused = 0;
+		Bool ready = TextIndex_init(&index, &failAlloc, &t->err);
 		U64 id = 0;
-
-		TextIndex_init(&index, &failAlloc, NULL);
 
 		for(const C8 *text : texts) {
 			const CharString doc = CharString_createRefCStrConst(text);
-			TextIndex_add(&index, ++id, &doc, NULL);
+			ready = ready && TextIndex_add(&index, ++id, &doc, &t->err);
 		}
 
-		TextIndex_build(&index, NULL);
+		const U64 seedIds[] = { 5, 7 };
+		const U64 expected[] = { 1, 2, 3, 4 };
 
-		for(U64 n = 1; n <= 8; ++n) {
+		auto seed = [&]() -> Bool {
+			if(!ListU64_create(2, &failAlloc, &hits, &t->err))
+				return false;
 
-			ListU64_resize(&hits, 0, &alloc, NULL);
-			ListU64_pushBack(&hits, 5, &alloc, NULL);
-			ListU64_pushBack(&hits, 7, &alloc, NULL);
-			st.failAt = st.allocCount + n;
+			hits.ptrNonConst[0] = seedIds[0];
+			hits.ptrNonConst[1] = seedIds[1];
+			return GenericList_capacity(ListU64_toList(hits)) < 4;
+		};
 
-			const Bool ok = TextIndex_findToken(&index, &q, &hits, NULL);
+		ready = ready && TextIndex_build(&index, &t->err) && seed();
+		const U64 before = st.allocCount;
+		ready = ready && TextIndex_findToken(&index, &q, &hits, &t->err) && TextIndexTest_hitsAre(&hits, expected, 4);
+		const U64 allocations = st.allocCount - before;
+		ListU64_free(&hits, &failAlloc);
 
-			st.failAt = 0;
+		Bool kept = ready && allocations > 0;
 
-			if(!ok) {
-				++refused;
-				allKept = allKept && ListU64_toList(hits).length == 2 &&
-					*ListU64_ptrConst(hits, 0) == 5 && *ListU64_ptrConst(hits, 1) == 7;
+		for(U64 n = 1; kept && n <= allocations; ++n) {
+			if(!seed()) {
+				kept = false;
+				break;
 			}
+
+			st.failAt = st.allocCount + n;
+			Error err = Error_none();
+			kept = !TextIndex_findToken(&index, &q, &hits, &err) && st.allocCount == st.failAt &&
+				err.genericError == EGenericError_OutOfMemory && err.paramId == 0 && err.errorSubId == 0 &&
+				TextIndexTest_hitsAre(&hits, seedIds, 2);
+			st.failAt = 0;
+			ListU64_free(&hits, &failAlloc);
 		}
 
-		Test_assert(t, "Refused query keeps the old ids", allKept && refused > 0);
-
-		ListU64_free(&hits, &alloc);
+		ListU64_free(&hits, &failAlloc);
 		TextIndex_free(&index);
+		Test_assert(t, "Refused query keeps the old ids", kept && !st.liveCount);
 	}
 }
