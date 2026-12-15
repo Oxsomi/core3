@@ -358,7 +358,7 @@ Bool VK_WRAP_FUNC(DescriptorTable_setDescriptors)(
 
 				if(d.resource && !Descriptor_endBuffer(&d)) {
 					U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				if (d.resource)
@@ -441,7 +441,7 @@ Bool VK_WRAP_FUNC(DescriptorTable_setDescriptors)(
 
 				if(d.resource && !Descriptor_endBuffer(&d)) {
 					U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				if(d.buffer.counter)

@@ -31,6 +31,7 @@
 
 #include "test_graphics_shared.h"
 #include "graphics/generic/instance.h"
+#include "graphics/generic/device_buffer.h"
 #include "graphics/generic/commands.h"
 #include "graphics/generic/render_texture.h"
 #include "types/container/buffer.h"
@@ -359,9 +360,6 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		const U64 limit = device->info.capabilities.maxBufferDescriptorRange;
 
-		//The size refusal comes first, so only when the limit is below maxBufferSize
-		// and the row names a table, because a bindless create is refused for a missing one first
-
 		if(limit < device->info.capabilities.maxBufferSize && device->defaultDescriptorTable) {
 
 			DeviceBufferRef *bindlessOver = NULL;
@@ -374,7 +372,8 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 			Test_assert(
 				t, "refusedBindlessRange",
 				!bindlessOverCreated && !bindlessOver && err.genericError == EGenericError_OutOfBounds &&
-				err.paramId == 5 && !err.errorSubId && err.paramValue0 == limit + 1 && err.paramValue1 == limit
+				err.paramId == 5 && !err.errorSubId && err.paramValue0 == DeviceBuffer_allocSize(limit + 1) &&
+				err.paramValue1 == limit
 			);
 
 			err = Error_none();

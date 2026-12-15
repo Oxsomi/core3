@@ -310,7 +310,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 				if(!Descriptor_endBuffer(&d)) {
 					const U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				buffers[writeCount] = (VkDescriptorBufferInfo) {

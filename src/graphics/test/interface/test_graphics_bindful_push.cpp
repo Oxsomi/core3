@@ -185,6 +185,59 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "scopeNegEnd", scope.end(e_rr));
 	}
 
+	{
+		using namespace oxc::c;
+
+		const auto &caps = dev.info().capabilities;
+		const U64 alignment = caps.minBufferViewOffsetAlignment;
+		const U64 limit = caps.maxBufferDescriptorRange;
+
+		auto refuses = [&](const C8 *label, Descriptor view, U64 value, U64 bound) {
+
+			auto scope = commandList.scope({}, 3, {}, e_rr);
+			Error err = Error_none();
+
+			if(!Test_assert(t, label, (
+				scope && scope.setComputePipeline(pipeline, e_rr) &&
+				scope.setPushDescriptors({ firstDesc, view }, e_rr)
+			)))
+				return false;
+
+			const Bool dispatched = scope.dispatch1D(1, &err);
+
+			return Test_assert(t, label, (
+				!dispatched && err.paramId == 1 &&
+				(bound ? err.genericError == EGenericError_OutOfBounds && !err.errorSubId &&
+					err.paramValue0 == value && err.paramValue1 == bound :
+					err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1) &&
+				scope.end(e_rr)
+			)) != 0;
+		};
+
+		if(!refuses("pushEmpty", Descriptor_buffer(output.handle(), 4, 4, nullptr, 0), 0, 0))
+			return;
+
+		if(alignment > 4 && !refuses("pushOffset", Descriptor_buffer(output.handle(), 4, 0, nullptr, 0), 4, alignment))
+			return;
+
+		const U64 size = (limit &~ (U64) 3) + 4;
+
+		if(limit && size <= caps.maxBufferSize && size <= caps.maxAllocationSize && size <= 512 * MIBI) {
+
+			gfx::DeviceBuffer big;
+
+			if(!Test_assert(t, "pushLargeBuffer", dev.createBuffer(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite, "Push range", size, big, nullptr, e_rr
+			)))
+				return;
+
+			if(!refuses("pushRange", Descriptor_buffer(big.handle(), 0, 0, nullptr, 0), size, limit))
+				return;
+		}
+
+		else Test_print(t, "Skipping oversized push range on this device");
+	}
+
 	//Two dispatches, two different constant buffers, nothing rebound between them: the second set only
 	// lands if the backend re-emits at the work op.
 

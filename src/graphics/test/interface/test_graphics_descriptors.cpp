@@ -403,7 +403,8 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		const GraphicsDeviceCapabilities &caps = dev.info().capabilities;
 		const U64 limit = caps.maxBufferDescriptorRange;
 		const U64 alignment = caps.minBufferViewOffsetAlignment;
-		const U64 bigLen = limit + 256;
+		const U64 start = alignment > 4 ? alignment : 4;
+		const U64 bigLen = (limit &~ (U64) 3) + 2 * start;
 
 		if(limit && bigLen <= caps.maxBufferSize && bigLen <= caps.maxAllocationSize && bigLen <= 512 * MIBI) {
 
@@ -416,19 +417,17 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			)))
 				return;
 
-			const U64 start = limit / 2 / alignment * alignment;
-			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), start, start + limit / 2, NULL, 0);
-			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), 0, limit + 4, NULL, 0);
+			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), 2 * start, 0, NULL, 0);
+			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), start, 0, NULL, 0);
 
-			Test_assert(t, "offsetDescriptorAccepted", DescriptorTableRef_setDescriptor(
-				table.handle(), 2, 0, false, &offsetDesc, &err
-			));
+			Test_assert(t, "offsetDescriptorAccepted", table.set(2, 0, offsetDesc, false, &err));
+			err = Error_none();
 
-			const Bool lengthRefused = !DescriptorTableRef_setDescriptor(table.handle(), 2, 0, false, &tooLong, &err);
+			const Bool lengthRefused = !table.set(2, 0, tooLong, false, &err);
 
 			Test_assert(
 				t, "lengthRefused", lengthRefused && err.genericError == EGenericError_OutOfBounds &&
-				err.paramId == 3 && err.paramValue0 == limit + 4 && err.paramValue1 == limit
+				err.paramId == 3 && !err.errorSubId && err.paramValue0 == bigLen - start && err.paramValue1 == limit
 			);
 
 			if(alignment > 4) {
@@ -436,14 +435,14 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 				err = Error_none();
 
 				const Descriptor misaligned = Descriptor_buffer(
-					bigBuffer.handle(), alignment + 4, alignment + 4 + limit / 2, NULL, 0
+					bigBuffer.handle(), alignment + 4, alignment + 8, NULL, 0
 				);
 
-				const Bool alignRefused = !DescriptorTableRef_setDescriptor(table.handle(), 2, 0, false, &misaligned, &err);
+				const Bool alignRefused = !table.set(2, 0, misaligned, false, &err);
 
 				Test_assert(
 					t, "offsetAlignmentRefused", alignRefused && err.genericError == EGenericError_OutOfBounds &&
-					err.paramId == 3 && err.paramValue0 == alignment + 4 && err.paramValue1 == alignment
+					err.paramId == 3 && !err.errorSubId && err.paramValue0 == alignment + 4 && err.paramValue1 == alignment
 				);
 			}
 

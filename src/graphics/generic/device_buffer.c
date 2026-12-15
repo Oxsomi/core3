@@ -618,10 +618,10 @@ Bool GraphicsDeviceRef_createBufferIntern(
 
 	if (
 		(resourceFlags & EGraphicsResourceFlag_ExposeBindless) &&
-		len > device->info.capabilities.maxBufferDescriptorRange
+		DeviceBuffer_allocSize(len) > device->info.capabilities.maxBufferDescriptorRange
 	)
 		retError(clean, Error_outOfBounds(
-			5, len, device->info.capabilities.maxBufferDescriptorRange,
+			5, DeviceBuffer_allocSize(len), device->info.capabilities.maxBufferDescriptorRange,
 			"GraphicsDeviceRef_createBufferIntern()::len exceeds maxBufferDescriptorRange"
 		));
 
