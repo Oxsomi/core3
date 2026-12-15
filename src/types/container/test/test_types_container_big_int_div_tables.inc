@@ -24,6 +24,7 @@
 //   python3 -I -c "a = 2**96 + 13; b = 2**95 + 5; print(a // b, a % b)"
 
 typedef struct BigIntDivCase {
+	const C8 *name;
 	const U64 *a;
 	U64 aWords;
 	const U64 *b;
@@ -454,30 +455,28 @@ static const U64 bigIntDivCase52R[] = {
 };
 
 static const BigIntDivCase bigIntDivCases[] = {
-	{ bigIntDivCase00A, 1, bigIntDivCase00B, 1, bigIntDivCase00Q, 1, bigIntDivCase00R, 1 },
-	{ bigIntDivCase01A, 1, bigIntDivCase01B, 2, bigIntDivCase01Q, 1, bigIntDivCase01R, 2 },
-	{ bigIntDivCase03A, 1, bigIntDivCase03B, 1, bigIntDivCase03Q, 1, bigIntDivCase03R, 1 },
-	{ bigIntDivCase05A, 2, bigIntDivCase05B, 1, bigIntDivCase05Q, 2, bigIntDivCase05R, 1 },
-	{ bigIntDivCase06A, 3, bigIntDivCase06B, 2, bigIntDivCase06Q, 3, bigIntDivCase06R, 2 },
-	{ bigIntDivCase07A, 4, bigIntDivCase07B, 3, bigIntDivCase07Q, 4, bigIntDivCase07R, 3 },
-	{ bigIntDivCase08A, 6, bigIntDivCase08B, 4, bigIntDivCase08Q, 6, bigIntDivCase08R, 4 },
-	{ bigIntDivCase12A, 3, bigIntDivCase12B, 4, bigIntDivCase12Q, 3, bigIntDivCase12R, 4 },
-	{ bigIntDivCase14A, 2, bigIntDivCase14B, 2, bigIntDivCase14Q, 2, bigIntDivCase14R, 2 },
-	{ bigIntDivCase16A, 3, bigIntDivCase16B, 2, bigIntDivCase16Q, 3, bigIntDivCase16R, 2 },
-	{ bigIntDivCase38A, 1, bigIntDivCase38B, 1, bigIntDivCase38Q, 1, bigIntDivCase38R, 1 },
-	{ bigIntDivCase39A, 1, bigIntDivCase39B, 1, bigIntDivCase39Q, 1, bigIntDivCase39R, 1 },
-	{ bigIntDivCase40A, 1, bigIntDivCase40B, 1, bigIntDivCase40Q, 1, bigIntDivCase40R, 1 },
-	{ bigIntDivCase41A, 1, bigIntDivCase41B, 1, bigIntDivCase41Q, 1, bigIntDivCase41R, 1 },
-	{ bigIntDivCase42A, 2, bigIntDivCase42B, 2, bigIntDivCase42Q, 1, bigIntDivCase42R, 2 },
-	{ bigIntDivCase43A, 3, bigIntDivCase43B, 2, bigIntDivCase43Q, 1, bigIntDivCase43R, 2 },
-	{ bigIntDivCase44A, 5, bigIntDivCase44B, 4, bigIntDivCase44Q, 1, bigIntDivCase44R, 4 },
-	{ bigIntDivCase45A, 3, bigIntDivCase45B, 2, bigIntDivCase45Q, 1, bigIntDivCase45R, 2 },
-	{ bigIntDivCase46A, 5, bigIntDivCase46B, 3, bigIntDivCase46Q, 2, bigIntDivCase46R, 3 },
-	{ bigIntDivCase47A, 2, bigIntDivCase47B, 1, bigIntDivCase47Q, 1, bigIntDivCase47R, 1 },
-	{ bigIntDivCase48A, 4, bigIntDivCase48B, 1, bigIntDivCase48Q, 3, bigIntDivCase48R, 1 },
-	{ bigIntDivCase50A, 2, bigIntDivCase50B, 2, bigIntDivCase50Q, 2, bigIntDivCase50R, 2 },
-	{ bigIntDivCase51A, 3, bigIntDivCase51B, 2, bigIntDivCase51Q, 3, bigIntDivCase51R, 2 },
-	{ bigIntDivCase52A, 4, bigIntDivCase52B, 4, bigIntDivCase52Q, 4, bigIntDivCase52R, 4 },
+	{ "division 00", bigIntDivCase00A, 1, bigIntDivCase00B, 1, bigIntDivCase00Q, 1, bigIntDivCase00R, 1 },
+	{ "division 01", bigIntDivCase01A, 1, bigIntDivCase01B, 2, bigIntDivCase01Q, 1, bigIntDivCase01R, 2 },
+	{ "division 03", bigIntDivCase03A, 1, bigIntDivCase03B, 1, bigIntDivCase03Q, 1, bigIntDivCase03R, 1 },
+	{ "division 05", bigIntDivCase05A, 2, bigIntDivCase05B, 1, bigIntDivCase05Q, 2, bigIntDivCase05R, 1 },
+	{ "division 06", bigIntDivCase06A, 3, bigIntDivCase06B, 2, bigIntDivCase06Q, 3, bigIntDivCase06R, 2 },
+	{ "division 07", bigIntDivCase07A, 4, bigIntDivCase07B, 3, bigIntDivCase07Q, 4, bigIntDivCase07R, 3 },
+	{ "division 08", bigIntDivCase08A, 6, bigIntDivCase08B, 4, bigIntDivCase08Q, 6, bigIntDivCase08R, 4 },
+	{ "division 12", bigIntDivCase12A, 3, bigIntDivCase12B, 4, bigIntDivCase12Q, 3, bigIntDivCase12R, 4 },
+	{ "division 14", bigIntDivCase14A, 2, bigIntDivCase14B, 2, bigIntDivCase14Q, 2, bigIntDivCase14R, 2 },
+	{ "division 16", bigIntDivCase16A, 3, bigIntDivCase16B, 2, bigIntDivCase16Q, 3, bigIntDivCase16R, 2 },
+	{ "division 38", bigIntDivCase38A, 1, bigIntDivCase38B, 1, bigIntDivCase38Q, 1, bigIntDivCase38R, 1 },
+	{ "division 39", bigIntDivCase39A, 1, bigIntDivCase39B, 1, bigIntDivCase39Q, 1, bigIntDivCase39R, 1 },
+	{ "division 40", bigIntDivCase40A, 1, bigIntDivCase40B, 1, bigIntDivCase40Q, 1, bigIntDivCase40R, 1 },
+	{ "division 41", bigIntDivCase41A, 1, bigIntDivCase41B, 1, bigIntDivCase41Q, 1, bigIntDivCase41R, 1 },
+	{ "division 42", bigIntDivCase42A, 2, bigIntDivCase42B, 2, bigIntDivCase42Q, 1, bigIntDivCase42R, 2 },
+	{ "division 43", bigIntDivCase43A, 3, bigIntDivCase43B, 2, bigIntDivCase43Q, 1, bigIntDivCase43R, 2 },
+	{ "division 44", bigIntDivCase44A, 5, bigIntDivCase44B, 4, bigIntDivCase44Q, 1, bigIntDivCase44R, 4 },
+	{ "division 45", bigIntDivCase45A, 3, bigIntDivCase45B, 2, bigIntDivCase45Q, 1, bigIntDivCase45R, 2 },
+	{ "division 46", bigIntDivCase46A, 5, bigIntDivCase46B, 3, bigIntDivCase46Q, 2, bigIntDivCase46R, 3 },
+	{ "division 47", bigIntDivCase47A, 2, bigIntDivCase47B, 1, bigIntDivCase47Q, 1, bigIntDivCase47R, 1 },
+	{ "division 48", bigIntDivCase48A, 4, bigIntDivCase48B, 1, bigIntDivCase48Q, 3, bigIntDivCase48R, 1 },
+	{ "division 50", bigIntDivCase50A, 2, bigIntDivCase50B, 2, bigIntDivCase50Q, 2, bigIntDivCase50R, 2 },
+	{ "division 51", bigIntDivCase51A, 3, bigIntDivCase51B, 2, bigIntDivCase51Q, 3, bigIntDivCase51R, 2 },
+	{ "division 52", bigIntDivCase52A, 4, bigIntDivCase52B, 4, bigIntDivCase52Q, 4, bigIntDivCase52R, 4 },
 };
-
-#define bigIntDivCaseCount ((U64) (sizeof(bigIntDivCases) / sizeof(bigIntDivCases[0])))

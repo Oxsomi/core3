@@ -22,40 +22,19 @@
 
 //BigInt_divMod, BigInt_div and BigInt_mod against fixed tables and a 300 pair property loop.
 
-//The plain C headers, framework and table .inc go inside oxc::c for C linkage; the wrapper include
-// above comes first at global scope because macOS pulls stdlib.h through the C headers.
-
 #include "types/container/string.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/allocator.h"
-	#include "types/base/string_read_helper.h"
+	#include "types/base/buffer_base.h"
 	#include "types/container/big_int.h"
 	#include "test_types_container_big_int_div_tables.inc"
 }}
 
 using namespace oxc::c;
 
-//An allocator that always fails, driving the allocation failure path of BigInt_divMod and BigInt_mod;
-//the free is a no op because no allocation ever succeeds.
-extern "C" Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-	Bool s_uccess = true;
-
-	(void) allocator;
-	(void) length;
-	(void) output;
-	retError(clean, Error_outOfMemory(0, "bigIntDivFailAlloc() simulated OOM"));
-
-clean:
-	return s_uccess;
-}
-
-extern "C" void bigIntDivFailFree(void *allocator, Buffer buf) {
-	(void) allocator;
-	(void) buf;
-}
+extern "C" Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
 
 //xorshift64 exactly as the Python generator uses it, so the stream is deterministic and a
 // failure names the pair index.
@@ -90,14 +69,10 @@ static void Test_bigIntDivLogFail(Test *t, Bool *logged, U64 index, const C8 *wh
 
 	*logged = true;
 
-	CharString msg = CharString_createNull();
+	oxc::String msg(*t->alloc);
 
-	if(CharString_format(
-		t->alloc, &msg, NULL, "BigInt_divMod property pair %llu failed: %s", (unsigned long long) index, what
-	))
-		Test_print(t, msg.ptr);
-
-	CharString_free(&msg, t->alloc);
+	if(msg.format(nullptr, "BigInt_divMod property pair %llu failed: %s", (unsigned long long) index, what))
+		Test_print(t, msg.handle().ptr);
 }
 
 //Runs the fixed tables and checks every quotient and remainder against the table values.
@@ -106,15 +81,12 @@ static void Test_bigIntDivFixed(Test *t) {
 	U64 aBuf[8] = { 0 };
 	U64 remBuf[8] = { 0 };
 
-	for(U64 i = 0; i < bigIntDivCaseCount; ++i) {
+	for(const BigIntDivCase &fixture : bigIntDivCases) {
 
-		const BigIntDivCase *row = &bigIntDivCases[i];
+		const BigIntDivCase *row = &fixture;
 		BigInt aBig = {}, bBig = {}, rBig = {}, qTableBig = {}, rTableBig = {};
 
-		//divMod writes the quotient into a in place, so a starts as a writable copy of the
-		// table dividend.
-		for(U64 w = 0; w < row->aWords; ++w)
-			aBuf[w] = row->a[w];
+		Buffer_memcpy(Buffer_createRef(aBuf, sizeof(aBuf)), Buffer_createRefConst(row->a, row->aWords * sizeof(U64)));
 
 		if (
 			!BigInt_createRef(aBuf, row->aWords, &aBig, &t->err) ||
@@ -127,9 +99,11 @@ static void Test_bigIntDivFixed(Test *t) {
 			return;
 		}
 
-		Test_assert(t, "BigInt_divMod divMod", BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err));
-		Test_assert(t, "BigInt_divMod quotient", !BigInt_neq(aBig, qTableBig));
-		Test_assert(t, "BigInt_divMod remainder", !BigInt_neq(rBig, rTableBig));
+		Test_assert(
+			t, row->name, BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err) &&
+			aBig.length == row->aWords && rBig.length == row->bWords &&
+			BigInt_eq(aBig, qTableBig) && BigInt_eq(rBig, rTableBig)
+		);
 	}
 }
 
@@ -137,7 +111,7 @@ static void Test_bigIntDivFixed(Test *t) {
 // under b; checks divMod succeeds, r < b, a == q * b + r and the div and mod wrappers agree.
 static void Test_bigIntDivProperty(Test *t) {
 
-	U64 aBuf[64] = { 0 };
+	U64 aBuf[128] = { 0 };
 	U64 aOrigBuf[64] = { 0 };
 	U64 bBuf[64] = { 0 };
 	U64 remBuf[64] = { 0 };
@@ -148,8 +122,6 @@ static void Test_bigIntDivProperty(Test *t) {
 	U64 rBuf[8] = { 0 };
 	U64 state = 0x243F6A8885A308D3;
 
-	//Per property failure counts and the once only log flag: the loop counts instead of
-	// asserting, and the four property asserts at the end of the function run once after it.
 	U64 failDivMod = 0, failRemainder = 0, failIdentity = 0, failWrappers = 0;
 	Bool loggedFail = false;
 
@@ -168,15 +140,11 @@ static void Test_bigIntDivProperty(Test *t) {
 		Test_bigIntDivGenBits(bBuf, bWords, bitsB, &state);
 		state = Test_bigIntDivXs(state);
 
-		if((state & 3) == 0) {
+		if((i & 3) == 0) {
 
-			//Structured overwrite: b of 2..7 words with a forced top digit, Q of all ones
-			// words, and R at b - 1, b - 2 or a random value stepped under b.
 			const U64 topDigits[3] = { 0x80000000, 0x80000001, 0xFFFFFFFF };
 			U64 sBWords = 2 + (state % 6);
 			U64 topDigit = 0, sQWords = 0, sSel = 0;
-			U64 borrow = 0;
-			Bool atLeast = false;
 			BigInt bQBig = {}, sQBig = {}, sRBig = {};
 
 			state = Test_bigIntDivXs(state);
@@ -195,75 +163,42 @@ static void Test_bigIntDivProperty(Test *t) {
 			sSel = state % 3;
 
 			for(U64 w = 0; w < sQWords; ++w)
-				qBuf[w] = 0xFFFFFFFF;
+				qBuf[w] = U64_MAX;
+
+			BigInt divisor = {};
+
+			if (
+				!BigInt_createRefConst(bBuf, sBWords, &divisor, &t->err) ||
+				!BigInt_createRef(bQBuf, sBWords + sQWords, &bQBig, &t->err) ||
+				!BigInt_createRefConst(qBuf, sQWords, &sQBig, &t->err) ||
+				!BigInt_createRef(rBuf, sBWords, &sRBig, &t->err) ||
+				!BigInt_set(&bQBig, divisor, false, t->alloc, &t->err)
+			) {
+				Test_assert(t, "structured operands", false);
+				return;
+			}
 
 			if(sSel == 2) {
 
-				state = Test_bigIntDivXs(state);
-
 				for(U64 w = 0; w < sBWords; ++w) {
-					rBuf[w] = state;
 					state = Test_bigIntDivXs(state);
+					rBuf[w] = state;
 				}
 
-				state = Test_bigIntDivXs(state);
-
-				//Step R under b when the random value landed at or above it; R is below
-				// 2 * b, so one subtraction is enough. Equal means R is b and steps to 0.
-				atLeast = true;
-
-				for(U64 w = sBWords; w-- > 0;) {
-					if(rBuf[w] != bBuf[w]) {
-						atLeast = rBuf[w] > bBuf[w];
-						break;
-					}
-				}
-
-				if(atLeast) {
-
-					for(U64 w = 0; w < sBWords; ++w) {
-						const U64 lessTop = rBuf[w] < bBuf[w];
-						const U64 diff = rBuf[w] - bBuf[w] - borrow;
-						borrow = lessTop || (borrow && rBuf[w] == bBuf[w]);
-						rBuf[w] = diff;
-					}
-				}
-			} else {
-
-				//R = b - 1 or b - 2 with a borrow walk; b is at least 2^63 times
-				// 2^(64 * (sBWords - 1)), so the walk never leaves the top word.
-				const U64 sub = (sSel == 0) ? 1 : 2;
-				borrow = sub;
-
-				for(U64 w = 0; w < sBWords; ++w) {
-					const U64 diff = bBuf[w] - borrow;
-					const U64 nextBorrow = (bBuf[w] < borrow) ? 1 : 0;
-					rBuf[w] = diff;
-					borrow = nextBorrow;
-
-					if(!borrow) {
-						for(U64 w2 = w + 1; w2 < sBWords; ++w2)
-							rBuf[w2] = bBuf[w2];
-						break;
-					}
-				}
+				if(BigInt_geq(sRBig, divisor) && !Test_assert(t, "reduce remainder", BigInt_sub(&sRBig, divisor)))
+					return;
 			}
 
-			//a = b * Q + R through the container ops; the words above b are zeroed first so
-			// the multiply never reads a stale word.
-			for(U64 w = sBWords; w < sBWords + sQWords; ++w)
-				bQBuf[w] = 0;
+			else {
 
-			for(U64 w = 0; w < sBWords; ++w)
-				bQBuf[w] = bBuf[w];
+				const U64 delta = 1 + sSel;
+				BigInt difference = {};
 
-			if (
-				!BigInt_createRef(bQBuf, sBWords + sQWords, &bQBig, &t->err) ||
-				!BigInt_createRefConst(qBuf, sQWords, &sQBig, &t->err) ||
-				!BigInt_createRefConst(rBuf, sBWords, &sRBig, &t->err)
-			) {
-				Test_assert(t, "BigInt_divMod property structured createRef", false);
-				return;
+				if(!Test_assert(
+					t, "near divisor", BigInt_createRefConst(&delta, 1, &difference, &t->err) &&
+					BigInt_set(&sRBig, divisor, false, t->alloc, &t->err) && BigInt_sub(&sRBig, difference)
+				))
+					return;
 			}
 
 			if(!BigInt_mul(&bQBig, sQBig, t->alloc, &t->err)) {
@@ -279,12 +214,11 @@ static void Test_bigIntDivProperty(Test *t) {
 			aWords = bQBig.length;
 			bWords = sBWords;
 
-			for(U64 w = 0; w < aWords; ++w)
-				aBuf[w] = bQBuf[w];
+			Buffer_memcpy(Buffer_createRef(aBuf, sizeof(aBuf)), BigInt_bufferConst(bQBig));
 		}
 
-		for(U64 w = 0; w < aWords; ++w)
-			aOrigBuf[w] = aBuf[w];
+		const U64 inputBytes = aWords * sizeof(U64);
+		Buffer_memcpy(Buffer_createRef(aOrigBuf, inputBytes), Buffer_createRefConst(aBuf, inputBytes));
 
 		if (
 			!BigInt_createRef(aBuf, aWords, &aBig, &t->err) ||
@@ -295,25 +229,22 @@ static void Test_bigIntDivProperty(Test *t) {
 			return;
 		}
 
-		//divMod must succeed; the remainder and identity checks below need its results, so a
-		// failed pair is counted and skipped.
 		if(BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err)) {
 
 			if(!BigInt_lt(rBig, bBig)) {
 				++failRemainder;
 				Test_bigIntDivLogFail(t, &loggedFail, i, "remainder not below divisor");
 			}
-		} else {
+		}
+
+		else {
 			++failDivMod;
 			Test_bigIntDivLogFail(t, &loggedFail, i, "divMod failed");
 			continue;
 		}
 
-		//The wrappers must agree with divMod: reload the original dividend for each.
-		for(U64 w = 0; w < aWords; ++w) {
-			divBuf[w] = aOrigBuf[w];
-			modBuf[w] = aOrigBuf[w];
-		}
+		Buffer_memcpy(Buffer_createRef(divBuf, inputBytes), Buffer_createRefConst(aOrigBuf, inputBytes));
+		Buffer_memcpy(Buffer_createRef(modBuf, inputBytes), Buffer_createRefConst(aOrigBuf, inputBytes));
 
 		BigInt divBig = {}, modBig = {};
 
@@ -333,13 +264,12 @@ static void Test_bigIntDivProperty(Test *t) {
 			Test_bigIntDivLogFail(t, &loggedFail, i, "div or mod wrapper disagrees");
 		}
 
-		//Rebuild a == q * b + r from the pieces divMod produced; this runs last and
-		// overwrites aBuf.
 		BigInt aOrigBig = {}, qBig = {};
 
 		if (
 			!BigInt_createRefConst(aOrigBuf, aWords, &aOrigBig, &t->err) ||
-			!BigInt_createRef(aBuf, aWords, &qBig, &t->err)
+			!BigInt_createRef(aBuf, aWords + bWords, &qBig, &t->err) ||
+			!BigInt_set(&qBig, aBig, false, t->alloc, &t->err)
 		) {
 			Test_assert(t, "BigInt_divMod property identity createRef", false);
 			return;
@@ -355,8 +285,6 @@ static void Test_bigIntDivProperty(Test *t) {
 		}
 	}
 
-	//One assert per property: each count holds the pairs that broke that property, and the first
-	// failing pair was already logged inside the loop.
 	Test_assert(t, "BigInt_divMod property divMod succeeded", failDivMod == 0);
 	Test_assert(t, "BigInt_divMod property remainder below divisor", failRemainder == 0);
 	Test_assert(t, "BigInt_divMod property identity", failIdentity == 0);
@@ -394,222 +322,110 @@ static void Test_bigIntDivExtreme(Test *t) {
 	Test_assert(t, "BigInt_divMod extreme divMod", BigInt_divMod(&aBig, bBig, &rBig, t->alloc, &t->err));
 	Test_assert(t, "BigInt_divMod extreme remainder below divisor", BigInt_lt(rBig, bBig));
 
-	//The quotient sits in aBuf with zero words above it, so the a word view holds q exactly
-	// and q * b stays below a, which fits the same 255 words.
 	Test_assert(t, "BigInt_divMod extreme identity mul", BigInt_mul(&aBig, bBig, t->alloc, &t->err));
 	Test_assert(t, "BigInt_divMod extreme identity add", BigInt_add(&aBig, rBig));
-	Test_assert(t, "BigInt_divMod extreme identity", !BigInt_neq(aBig, aOrigBig));
+	Test_assert(t, "BigInt_divMod extreme identity", BigInt_eq(aBig, aOrigBig));
 }
 
-//Refusal table rows: name, operation (0 divMod, 1 div, 2 mod), allocator, refused error triple
-// and a setup lambda that fills the case's buffers and points a, b and rem at them.
-struct BigIntDivRefusalCase {
-	BigInt a;
-	BigInt b;
-	BigInt rem;
-	U64 bufs[3][3];
+enum BigIntDivOp {
+	DivMod,
+	Divide,
+	Modulo
 };
 
 struct BigIntDivRefusalRow {
 	const C8 *name;
-	Bool (*setup)(BigIntDivRefusalCase &c);
-	U8 op;
+	BigIntDivOp op;
+	BigInt *a;
+	BigInt b;
+	BigInt *rem;
 	const Allocator *alloc;
-	EGenericError genericError;
-	U32 paramId;
-	U32 errorSubId;
+	EGenericError kind;
+	U32 param;
+	U32 sub;
 };
 
-//Runs one refusal row: setup builds the operands, the operation runs with a fresh error, and
-// the error triple, the false return and the untouched backing words are checked.
-static void Test_bigIntDivRefusal(Test *t, const BigIntDivRefusalRow &row) {
+static Bool Test_bigIntDivRefused(const BigIntDivRefusalRow &row, Error *e_rr) {
 
-	//Prefill the backing words so a is nonzero and above b and b is nonzero: the value checks
-	// must not fire on the structural rows, and the allocation rows must reach the allocator.
-	BigIntDivRefusalCase c{};
-	c.bufs[0][0] = 0x0123456789ABCDEF;
-	c.bufs[0][1] = 0xFEDCBA9876543210;
-	c.bufs[1][0] = 0xFEDCBA9876543210;
-	c.bufs[1][1] = 0x1234567890ABCDEF;
-	c.bufs[2][0] = 0xAAAAAAAAAAAAAAAA;
-	c.bufs[2][1] = 0x5555555555555555;
+	if(row.op == DivMod)
+		return !BigInt_divMod(row.a, row.b, row.rem, row.alloc, e_rr);
 
-	if(!row.setup(c)) {
-		Test_assert(t, row.name, false);
-		return;
-	}
+	if(row.op == Divide)
+		return !BigInt_div(row.a, row.b, row.alloc, e_rr);
 
-	const BigIntDivRefusalCase before = c;
-
-	Error err = Error_none();
-	Bool result;
-
-	if(row.op == 0)
-		result = BigInt_divMod(c.a.data ? &c.a : NULL, c.b, c.rem.data ? &c.rem : NULL, row.alloc, &err);
-	else if(row.op == 1)
-		result = BigInt_div(c.a.data ? &c.a : NULL, c.b, row.alloc, &err);
-	else result = BigInt_mod(c.a.data ? &c.a : NULL, c.b, row.alloc, &err);
-
-	Bool unchanged = true;
-
-	for(U64 i = 0; i < 3; ++i)
-		for(U64 w = 0; w < 3; ++w)
-			unchanged = unchanged && before.bufs[i][w] == c.bufs[i][w];
-
-	Test_assert(t, row.name, !result && err.genericError == row.genericError && err.paramId == row.paramId &&
-		err.errorSubId == row.errorSubId && unchanged
-	);
+	return !BigInt_mod(row.a, row.b, row.alloc, e_rr);
 }
 
-//Refusal rows: every check of BigInt_divMod, BigInt_div and BigInt_mod fires with the expected
-// error, leaves the backing words untouched, and each refusal also runs with e_rr = NULL.
 static void Test_bigIntDivErrors(Test *t) {
 
-	//a stays above b so the a < b early return cannot clobber the untouched checks; the failing
-	// allocator drives the allocation path, reporting out of memory before any arithmetic.
-	const Allocator failAlloc = { .ptr = NULL, .alloc = bigIntDivFailAlloc, .free = bigIntDivFailFree };
-	U64 aBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
-	U64 aCheckBuf[2] = { 0x0123456789ABCDEF, 0xFEDCBA9876543210 };
-	U64 bBuf[2] = { 0x0FEDCBA9876543210, 0x1234567890ABCDEF };
-	U64 zeroBuf[2] = { 0 };
-	U64 remBuf[2] = { 0xAAAAAAAAAAAAAAAA, 0x5555555555555555 };
-	U64 remCheckBuf[2] = { 0xAAAAAAAAAAAAAAAA, 0x5555555555555555 };
-	U64 smallRemBuf[1] = { 0x1111111111111111 };
-	BigInt aBig = {}, bBig = {}, zeroBBig = {}, rBig = {};
-	BigInt constABig = {}, constRBig = {}, aliasRBig = {}, smallRBig = {}, aliasBBig = {};
-	BigInt aExpectedBig = {}, rExpectedBig = {};
+	Allocator fail = *t->alloc, incomplete = *t->alloc;
+	fail.alloc = bigIntDivFailAlloc;
+	incomplete.free = nullptr;
+	const Allocator *alloc = t->alloc;
+
+	const U64 expected[] = { 9, 8, 7, 6, 5, 4, 0, 0 };
+	U64 words[8] = {};
+	const Buffer original = Buffer_createRefConst(expected, sizeof(expected));
+	const Buffer data = Buffer_createRef(words, sizeof(words));
+	Buffer_memcpy(data, original);
+
+	BigInt a = {}, b = {}, r = {}, zero = {}, ca = {}, cr = {}, ah = {}, bh = {}, small = {};
 
 	if (
-		!BigInt_createRef(aBuf, 2, &aBig, &t->err) ||
-		!BigInt_createRefConst(bBuf, 2, &bBig, &t->err) ||
-		!BigInt_createRefConst(zeroBuf, 2, &zeroBBig, &t->err) ||
-		!BigInt_createRef(remBuf, 2, &rBig, &t->err) ||
-		!BigInt_createRefConst(aBuf, 2, &constABig, &t->err) ||
-		!BigInt_createRefConst(remBuf, 2, &constRBig, &t->err) ||
-		!BigInt_createRef(aBuf, 2, &aliasRBig, &t->err) ||
-		!BigInt_createRef(aBuf, 2, &aliasBBig, &t->err) ||
-		!BigInt_createRef(smallRemBuf, 1, &smallRBig, &t->err) ||
-		!BigInt_createRefConst(aCheckBuf, 2, &aExpectedBig, &t->err) ||
-		!BigInt_createRefConst(remCheckBuf, 2, &rExpectedBig, &t->err)
+		!BigInt_createRef(words, 2, &a, &t->err) ||
+		!BigInt_createRef(words + 2, 2, &b, &t->err) ||
+		!BigInt_createRef(words + 4, 2, &r, &t->err) ||
+		!BigInt_createRef(words + 6, 2, &zero, &t->err) ||
+		!BigInt_createRefConst(words, 2, &ca, &t->err) ||
+		!BigInt_createRefConst(words + 4, 2, &cr, &t->err) ||
+		!BigInt_createRef(words + 1, 1, &ah, &t->err) ||
+		!BigInt_createRef(words + 3, 1, &bh, &t->err) ||
+		!BigInt_createRef(words + 4, 1, &small, &t->err)
 	) {
-		Test_assert(t, "BigInt_divMod errors createRef", false);
+		Test_assert(t, "refusal views", false);
 		return;
 	}
 
-	//The refusal table: one row per refused shape, each naming its own error triple; the rows
-	// share the case struct so every row refuses on its own geometry.
+	BigInt missing = {};
+	missing.length = 2;
+
 	const BigIntDivRefusalRow rows[] = {
-		{ "null a", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_NullPointer, 1, 0
-		},
-		{ "const a", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRefConst(c.bufs[0], 2, &c.a, NULL) &&
-					BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_ConstData, 1, 0
-		},
-
-		{ "b zero", [](BigIntDivRefusalCase &c) {
-				c.bufs[1][0] = 0; c.bufs[1][1] = 0;
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) &&
-					BigInt_createRef(c.bufs[1], 2, &c.b, NULL) && BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 0
-		},
-
-		{ "b zero mod", [](BigIntDivRefusalCase &c) {
-				c.bufs[1][0] = 0; c.bufs[1][1] = 0;
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL);
-			}, 2, t->alloc, EGenericError_InvalidParameter, 2, 2
-		},
-		{ "b alias a divMod", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 1
-		},
-		{ "b alias a div", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL);
-			}, 1, t->alloc, EGenericError_InvalidParameter, 2, 1
-		},
-		{ "b alias a mod", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0], 2, &c.b, NULL);
-			}, 2, t->alloc, EGenericError_InvalidParameter, 2, 1
-		},
-		{ "b inside a", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[0] + 1, 1, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 2, 1
-		},
-		{ "const rem", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRefConst(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_ConstData, 3, 0
-		},
-		{ "rem alias a", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[0], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
-		},
-		{ "rem equals b", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[1], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
-		},
-		{ "rem inside a at 1", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[0] + 1, 1, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
-		},
-		{ "rem inside b at 1", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[1] + 1, 1, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
-		},
-		{ "rem inside a reversed", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0] + 1, 1, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[0], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 0
-		},
-		{ "rem inside b reversed", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1] + 1, 1, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[1], 2, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_InvalidParameter, 3, 2
-		},
-		{ "rem too short", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[2], 1, &c.rem, NULL);
-			}, 0, t->alloc, EGenericError_OutOfBounds, 3, 0
-		},
-		{ "alloc fail divMod", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL) &&
-					BigInt_createRef(c.bufs[2], 2, &c.rem, NULL);
-			}, 0, &failAlloc, EGenericError_OutOfMemory, 0, 0
-		},
-		{ "alloc fail mod", [](BigIntDivRefusalCase &c) {
-				return BigInt_createRef(c.bufs[0], 2, &c.a, NULL) && BigInt_createRef(c.bufs[1], 2, &c.b, NULL);
-			}, 2, &failAlloc, EGenericError_OutOfMemory, 0, 0
-		}
+		{ "null a", DivMod, nullptr, b, &r, alloc, EGenericError_NullPointer, 0, 0 },
+		{ "missing a data", DivMod, &missing, b, &r, alloc, EGenericError_NullPointer, 0, 0 },
+		{ "missing b data", DivMod, &a, missing, &r, alloc, EGenericError_NullPointer, 1, 0 },
+		{ "missing rem data", DivMod, &a, b, &missing, alloc, EGenericError_NullPointer, 2, 0 },
+		{ "const a", DivMod, &ca, b, &r, alloc, EGenericError_ConstData, 0, 0 },
+		{ "zero", DivMod, &a, zero, &r, alloc, EGenericError_InvalidParameter, 1, 0 },
+		{ "zero mod", Modulo, &a, zero, nullptr, alloc, EGenericError_InvalidParameter, 1, 2 },
+		{ "alias", DivMod, &a, a, &r, alloc, EGenericError_InvalidParameter, 1, 1 },
+		{ "alias div", Divide, &a, a, nullptr, alloc, EGenericError_InvalidParameter, 1, 1 },
+		{ "alias mod", Modulo, &a, a, nullptr, &fail, EGenericError_InvalidParameter, 1, 1 },
+		{ "b inside a", DivMod, &a, ah, &r, alloc, EGenericError_InvalidParameter, 1, 1 },
+		{ "const rem", DivMod, &a, b, &cr, alloc, EGenericError_ConstData, 2, 0 },
+		{ "rem aliases a", DivMod, &a, b, &a, alloc, EGenericError_InvalidParameter, 2, 0 },
+		{ "rem aliases b", DivMod, &a, b, &b, alloc, EGenericError_InvalidParameter, 2, 2 },
+		{ "rem inside a", DivMod, &a, b, &ah, alloc, EGenericError_InvalidParameter, 2, 0 },
+		{ "rem inside b", DivMod, &a, b, &bh, alloc, EGenericError_InvalidParameter, 2, 2 },
+		{ "a inside rem", DivMod, &ah, b, &a, alloc, EGenericError_InvalidParameter, 2, 0 },
+		{ "b inside rem", DivMod, &a, bh, &b, alloc, EGenericError_InvalidParameter, 2, 2 },
+		{ "short rem", DivMod, &a, b, &small, alloc, EGenericError_OutOfBounds, 2, 0 },
+		{ "null allocator", DivMod, &a, b, &r, nullptr, EGenericError_NullPointer, 3, 0 },
+		{ "no release", Divide, &a, b, nullptr, &incomplete, EGenericError_NullPointer, 2, 0 },
+		{ "alloc fail", DivMod, &a, b, &r, &fail, EGenericError_OutOfMemory, 0, 0 },
+		{ "alloc fail mod", Modulo, &a, b, nullptr, &fail, EGenericError_OutOfMemory, 0, 0 }
 	};
 
-	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
-		Test_bigIntDivRefusal(t, rows[i]);
+	for(const BigIntDivRefusalRow &row : rows) {
 
-	//Every refusal also runs with e_rr = NULL: the retError macro is NULL safe, so the call
-	// still reports failure through its return value and leaves the outputs untouched.
-	Test_assert(t, "BigInt_divMod b zero e_rr null", !BigInt_divMod(&aBig, zeroBBig, &rBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod null a e_rr null", !BigInt_divMod(0, bBig, &rBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod const a e_rr null", !BigInt_divMod(&constABig, bBig, &rBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod const rem e_rr null", !BigInt_divMod(&aBig, bBig, &constRBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod rem alias e_rr null", !BigInt_divMod(&aBig, bBig, &aliasRBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod rem small e_rr null", !BigInt_divMod(&aBig, bBig, &smallRBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod b alias e_rr null", !BigInt_divMod(&aBig, aliasBBig, &rBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_mod b zero e_rr null", !BigInt_mod(&aBig, zeroBBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod alloc fail e_rr null", !BigInt_divMod(&aBig, bBig, &rBig, &failAlloc, NULL));
-	Test_assert(t, "BigInt_mod alloc fail e_rr null", !BigInt_mod(&aBig, bBig, &failAlloc, NULL));
-	Test_assert(t, "BigInt_divMod e_rr null a untouched", !BigInt_neq(aBig, aExpectedBig));
-	Test_assert(t, "BigInt_divMod e_rr null rem untouched", !BigInt_neq(rBig, rExpectedBig));
+		Error err = Error_none();
 
-	//Adjacent one-word views of a contiguous array do not overlap, so 17 over 3 succeeds with
-	// quotient 5, remainder 2 and an untouched divisor; the null error sink proves no write.
+		Test_assert(
+			t, row.name, Test_bigIntDivRefused(row, &err) && err.genericError == row.kind &&
+			err.paramId == row.param && err.errorSubId == row.sub && Buffer_eq(data, original) &&
+			Test_bigIntDivRefused(row, nullptr) && Buffer_eq(data, original)
+		);
+	}
+
 	U64 adjBuf[3] = { 17, 3, 99 };
 	BigInt adjABig = {}, adjBBig = {}, adjRBig = {};
 
@@ -650,19 +466,15 @@ static void Test_bigIntDivWrappers(Test *t) {
 		return;
 	}
 
-	//BigInt_div needs no remainder buffer and leaves the quotient in a.
 	Test_assert(t, "BigInt_div", BigInt_div(&aBig, threeBig, t->alloc, &t->err));
-	Test_assert(t, "BigInt_div quotient", !BigInt_neq(aBig, quotientBig));
+	Test_assert(t, "BigInt_div quotient", BigInt_eq(aBig, quotientBig));
 
-	//Reload a, since 2^128 - 1 mod 7 is 3.
 	aBuf[0] = 0xFFFFFFFFFFFFFFFF;
 	aBuf[1] = 0xFFFFFFFFFFFFFFFF;
 
 	Test_assert(t, "BigInt_mod", BigInt_mod(&aBig, sevenBig, t->alloc, &t->err));
-	Test_assert(t, "BigInt_mod remainder", !BigInt_neq(aBig, threeRemBig));
+	Test_assert(t, "BigInt_mod remainder", BigInt_eq(aBig, threeRemBig));
 
-	//A padded divisor is not a zero divisor: b = {5, 0} holds 5 with a zero high word, so BigInt_mod
-	// divides by 5; the remainder of 2^128 + 3 * 2^64 + 7 mod 5 is 1 and a keeps its word count.
 	U64 padABuf[3] = { 7, 3, 1 };
 	U64 padBBuf[2] = { 5, 0 };
 	U64 padRemBuf[3] = { 1, 0, 0 };
@@ -678,9 +490,8 @@ static void Test_bigIntDivWrappers(Test *t) {
 	}
 
 	Test_assert(t, "BigInt_mod padded divisor", BigInt_mod(&padABig, padBBig, t->alloc, &t->err));
-	Test_assert(t, "BigInt_mod padded divisor remainder", !BigInt_neq(padABig, padRemBig));
+	Test_assert(t, "BigInt_mod padded divisor remainder", BigInt_eq(padABig, padRemBig));
 
-	//A success row with e_rr = NULL: 100 / 7 = 14 remainder 2 on the short division path.
 	U64 nullABuf[1] = { 100 };
 	U64 nullRBuf[1] = { 0 };
 	U64 nullQBuf[1] = { 14 };
@@ -698,11 +509,9 @@ static void Test_bigIntDivWrappers(Test *t) {
 	}
 
 	Test_assert(t, "BigInt_divMod e_rr null", BigInt_divMod(&nullABig, sevenBig, &nullRBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod e_rr null quotient", !BigInt_neq(nullABig, nullQBig));
-	Test_assert(t, "BigInt_divMod e_rr null remainder", !BigInt_neq(nullRBig, nullRExpectedBig));
+	Test_assert(t, "BigInt_divMod e_rr null quotient", BigInt_eq(nullABig, nullQBig));
+	Test_assert(t, "BigInt_divMod e_rr null remainder", BigInt_eq(nullRBig, nullRExpectedBig));
 
-	//The Knuth path with e_rr = NULL on success: (2^96 + 13) / (2^95 + 5) is two with remainder
-	// three; the dividend is larger than the divisor, so the real Knuth loop runs.
 	U64 knABuf[2] = { 13, 0x100000000 };
 	U64 knBBuf[2] = { 5, 0x80000000 };
 	U64 knRBuf[2] = { 0, 0 };
@@ -722,8 +531,8 @@ static void Test_bigIntDivWrappers(Test *t) {
 	}
 
 	Test_assert(t, "BigInt_divMod e_rr null Knuth", BigInt_divMod(&knABig, knBBig, &knRBig, t->alloc, NULL));
-	Test_assert(t, "BigInt_divMod e_rr null Knuth quotient", !BigInt_neq(knABig, knQBig));
-	Test_assert(t, "BigInt_divMod e_rr null Knuth remainder", !BigInt_neq(knRBig, knRExpectedBig));
+	Test_assert(t, "BigInt_divMod e_rr null Knuth quotient", BigInt_eq(knABig, knQBig));
+	Test_assert(t, "BigInt_divMod e_rr null Knuth remainder", BigInt_eq(knRBig, knRExpectedBig));
 }
 
 extern "C" void Test_bigIntDivMod(Test *t) {

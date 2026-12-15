@@ -21,8 +21,23 @@
 //types/container/test/test_types_container_main.c
 
 #include "types/test/test.h"
+#include "types/base/buffer_base.h"
+#include "types/base/error.h"
 #include "test_types_container_shared.h"
 #include "types/container/test/basic_alloc.h"
+
+Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	(void) allocator;
+	(void) length;
+	(void) output;
+	retError(clean, Error_outOfMemory(0, "bigIntDivFailAlloc() simulated OOM"));
+
+clean:
+	return s_uccess;
+}
 
 OXC3_TEST_MAIN(types_container) {
 

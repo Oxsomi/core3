@@ -54,9 +54,9 @@ Bool BigInt_mul(BigInt *a, BigInt b, const Allocator *allocator, Error *e_rr);  
 Bool BigInt_add(BigInt *a, BigInt b);                                            //Add on self and keep bit count
 Bool BigInt_sub(BigInt *a, BigInt b);                                            //Subtract on self and keep bit count
 
-//Divide a by b in place (bit count kept, like mul/add/sub) and write the remainder a % b
-// into rem, which may be null and must then hold at least b.length writable words. a, b
-// and rem may not share storage with each other.
+//Divide a by nonzero b in place and preserve the declared word count. Optional rem needs
+//at least b.length writable words. The three values must occupy disjoint storage.
+//On failure all outputs stay unchanged. Multi-digit division uses alloc for scratch space.
 Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Error *e_rr);
 Bool BigInt_div(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr);   //Divide on self and keep bit count
 Bool BigInt_mod(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr);   //Remainder on self and keep bit count

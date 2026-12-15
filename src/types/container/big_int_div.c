@@ -26,24 +26,7 @@
 #include "types/base/allocator.h"
 #include "types/base/mathi.h"
 
-//True when b represents zero: b is empty or all of its words are zero. A zero word is
-// padding and does not make b zero, so the scan has to look at every word.
-static Bool bigIntIsZero(BigInt b) {
-
-	for(U64 i = 0; i < b.length; ++i) {
-		if(b.data[i])
-			return false;
-	}
-
-	return true;
-}
-
-//Divides a by the single 32 bit digit d, highest digit first, the short division way.
-//The remainder stays below d, so the window (remainder, digit) fits 64 bits and every
-// quotient digit fits 32 bits. This takes one step per 32 bit digit of a, two per word,
-// each step one 64 by 32 bit division, and never loops over bits. The quotient digits
-// land in a in place, highest first, which keeps a's word count, and the single
-// remainder digit lands in remOut.
+//With a 32-bit divisor, the next dividend digit and the remainder fit in one U64.
 static void bigIntDivModShort(BigInt a, const U32 d, BigInt remOut) {
 
 	U64 remainder = 0;
@@ -59,9 +42,6 @@ static void bigIntDivModShort(BigInt a, const U32 d, BigInt remOut) {
 
 		remainder = window - quotient * d;
 
-		//Write the quotient digit over the digit just read. The loop runs from the
-		// highest digit down and the read-modify-write keeps the other half of the word,
-		// so a digit is never read again after it was written.
 		const U64 mask = (U64) 0xFFFFFFFF << shift;
 		a.dataNonConst[index >> 1] = (word & ~mask) | (quotient << shift);
 	}
@@ -73,92 +53,42 @@ static void bigIntDivModShort(BigInt a, const U32 d, BigInt remOut) {
 	}
 }
 
-//Knuth algorithm D on 32 bit digits. The divisor is normalized so its top digit has its
-// top bit set, which bounds the quotient estimate; the D3 loop below steps the estimate
-// down while it overshoots the window, which leaves it at most one too large, and the add
-// back step corrects that. The window W[j..j + m] holds the running remainder with the
-// next dividend digit brought in, the normalized divisor sits in divisorOut, and the
-// quotient digits are written into a in place, so a keeps its word count. The remainder is
-// shifted back by the normalization, so a == q * b + r holds with the original b.
-static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 *divisorOut) {
+//For the dividend the extra digit stores carry. The normalized divisor has no carry.
+static void bigIntNormalize(BigInt value, U64 count, U8 shift, U32 *digits) {
 
-	U64 topA = a.length;
-	U64 topB = b.length;
+	U32 carry = 0;
 
-	while(topA && !a.data[topA - 1])
-		--topA;
-
-	while(topB && !b.data[topB - 1])
-		--topB;
-
-	U64 n = 2 * topA;
-	U64 m = 2 * topB;
-
-	if(topA && !(U32) (a.data[topA - 1] >> 32))
-		--n;
-
-	if(topB && !(U32) (b.data[topB - 1] >> 32))
-		--m;
-
-	const U32 vTop = (U32) (b.data[topB - 1] >> 32) ? (U32) (b.data[topB - 1] >> 32) : (U32) b.data[topB - 1];
-	const U8 shift = (U8) (31 - U32_bitScan(vTop));
-
-	//Bring the normalized dividend into the window slots, the carry bit of the
-	// normalization shift into slot n and zero the slot above it.
-	U64 carry = 0;
-
-	for(U64 j = 0; j < n; ++j) {
-
-		const U64 word = a.data[j >> 1];
-		const U32 digit = (U32) ((j & 1) ? (word >> 32) : word);
-		const U32 lower = j ? (U32) (((j - 1) & 1) ? (a.data[(j - 1) >> 1] >> 32) : a.data[(j - 1) >> 1]) : 0;
-		const U32 shifted = shift ? (digit << shift) | (lower >> (32 - shift)) : digit;
-
-		carry = shift ? (U64) (digit >> (32 - shift)) : 0;
-		work[j] = shifted;
+	for(U64 i = 0; i < count; ++i) {
+		const U32 digit = (U32) (value.data[i >> 1] >> ((i & 1) * 32));
+		const U64 wide = ((U64) digit << shift) | carry;
+		digits[i] = (U32) wide;
+		carry = (U32) (wide >> 32);
 	}
 
-	work[n] = (U32) carry;
-	work[n + 1] = 0;
+	digits[count] = carry;
+}
+
+//Knuth algorithm D on normalized base-2^32 digits. Only n - m + 1 quotient digits can be nonzero.
+//Normalizing makes the divisor's top bit set, which bounds the quotient estimate. The quotient lands in a in place
+// and the remainder is shifted back, so a == q * b + r holds with the original b.
+static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U64 n, U64 m, U8 shift, U32 *work) {
+
+	U32 *divisorOut = work + n + 1;
+	bigIntNormalize(a, n, shift, work);
+	bigIntNormalize(b, m, shift, divisorOut);
 
 	//The dividend now sits in work, so a can be zeroed; the quotient digits are OR-ed
 	// into it during the main loop below and a keeps its word count.
 	for(U64 j = 0; j < a.length; ++j)
 		a.dataNonConst[j] = 0;
 
-	//The normalized divisor goes into divisorOut, one extra zero slot above it so the
-	// multiply subtract loop below can run over m + 1 digits uniformly.
-	U32 vCarry = 0;
-
-	for(U64 j = 0; j < m; ++j) {
-
-		const U64 word = b.data[j >> 1];
-		const U32 digit = (U32) ((j & 1) ? (word >> 32) : word);
-
-		//vCarry already holds the top shift bits of the previous digit, so it ORs in directly.
-		const U32 shifted = shift ? (digit << shift) | vCarry : digit;
-
-		divisorOut[j] = shifted;
-		vCarry = shift ? (U32) (digit >> (32 - shift)) : 0;
-	}
-
-	divisorOut[m] = vCarry;
-
-	//One iteration per dividend digit, the carry digit first and the least significant
-	// digit last. The quotient digit an iteration produces sits at that digit's position,
-	// the top iterations produce the zero digits above the quotient.
-	for(U64 j = n; j != U64_MAX; --j) {
+	for(U64 j = n - m; j != U64_MAX; --j) {
 
 		const U64 topTwo = ((U64) work[j + m] << 32) | work[j + m - 1];
 		U64 qhat = topTwo / divisorOut[m - 1];
 		U64 rhat = topTwo % divisorOut[m - 1];
 
-		//The Knuth D3 loop: the estimate can be more than one too large when the window
-		// digit above the top two equals the divisor's top digit, so step it down while it
-		// overshoots. rhat tracks topTwo - qhat * divisorOut[m - 1]; once rhat no longer
-		// fits 32 bits the loop stops, which leaves the estimate at most one too large and
-		// the add back below corrects that. m is at least two on this path, so both
-		// divisorOut[m - 2] and work[j + m - 2] are always valid.
+		//D3 bounds the estimate to within one digit. A borrow below triggers the final correction.
 		while(qhat > U32_MAX || (rhat <= U32_MAX && qhat * divisorOut[m - 2] > ((rhat << 32) | work[j + m - 2]))) {
 
 			--qhat;
@@ -168,10 +98,7 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 				break;
 		}
 
-		//Multiply subtract qhat * v from the window, least significant digit first. The
-		// product carry and the subtraction borrow run as two separate chains: the product
-		// of qhat with one divisor digit spans two window digits, so its high half feeds the
-		// carry chain while its low half joins the subtraction.
+		//The product carry and the subtraction borrow are two separate chains: qhat * one digit spans two window digits.
 		U64 productCarry = 0;
 		U64 borrow = 0;
 
@@ -200,9 +127,11 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 			--qhat;
 		}
 
-		if((j >> 1) < a.length)
-			a.dataNonConst[j >> 1] |= (j & 1) ? (U64) qhat << 32 : (U32) qhat;
+		a.dataNonConst[j >> 1] |= (j & 1) ? qhat << 32 : (U32) qhat;
 	}
+
+	if(!remOut.length)
+		return;
 
 	//Shift the remainder back by the normalization, least significant digit first.
 	const U32 carryMask = shift ? ((U32) 1 << shift) - 1 : 0;
@@ -216,17 +145,14 @@ static void bigIntDivModKnuth(BigInt a, BigInt b, BigInt remOut, U32 *work, U32 
 	//Pack the remainder digits into remOut words and zero the words above it.
 	const U64 remWords = (m + 1) >> 1;
 
-	if(remOut.length) {
-
-		for(U64 i = 0; i < remWords; ++i) {
-			const U32 lo = work[2 * i];
-			const U32 hi = 2 * i + 1 < m ? work[2 * i + 1] : 0;
-			remOut.dataNonConst[i] = ((U64) hi << 32) | lo;
-		}
-
-		for(U64 i = remWords; i < remOut.length; ++i)
-			remOut.dataNonConst[i] = 0;
+	for(U64 i = 0; i < remWords; ++i) {
+		const U32 lo = work[2 * i];
+		const U32 hi = 2 * i + 1 < m ? work[2 * i + 1] : 0;
+		remOut.dataNonConst[i] = ((U64) hi << 32) | lo;
 	}
+
+	for(U64 i = remWords; i < remOut.length; ++i)
+		remOut.dataNonConst[i] = 0;
 }
 
 //True when the declared word ranges of x and y share a storage byte, high zero words
@@ -244,137 +170,98 @@ static Bool bigIntOverlap(BigInt x, BigInt y) {
 	return xStart <= yStart ? yStart - xStart < xBytes : xStart - yStart < yBytes;
 }
 
-//Divides a by b in place and writes the remainder a % b into rem, which may be null.
-//a keeps its word count, so its bit count is kept. b must not be zero, a must be writable
-// and the three may not share storage; rem must be writable, may be null and otherwise
-// holds at least b.length words. When a is smaller than b the quotient is zero and the
-// remainder is a.
-Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Error *e_rr) {
+static Bool bigIntDivide(
+	BigInt *a,
+	BigInt b,
+	BigInt *rem,
+	Bool modulo,
+	const Allocator *alloc,
+	U32 allocId,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
-	BigInt remDummy = { 0 };
-	Buffer workBuffer = Buffer_createNull();
-	Buffer divisorBuffer = Buffer_createNull();
+	Buffer work = Buffer_createNull();
 
-	if(!a)
-		retError(clean, Error_nullPointer(1, "BigInt_divMod()::a is required"));
+	if(!a || (a->length && !a->data))
+		retError(clean, Error_nullPointer(0, "bigIntDivide()::dividend storage is required"));
 
 	if(a->isConst)
-		retError(clean, Error_constData(1, 0, "BigInt_divMod()::a is read only"));
+		retError(clean, Error_constData(0, 0, "bigIntDivide()::a is read only"));
 
-	if(bigIntIsZero(b))
-		retError(clean, Error_invalidParameter(2, 0, "BigInt_divMod()::b is zero"));
+	if(b.length && !b.data)
+		retError(clean, Error_nullPointer(1, "bigIntDivide()::divisor storage is required"));
 
-	//The Knuth path copies a into the window and zeroes a before filling the divisor
-	// from b, so b overlapping a would leave a zeroed divisor and crash on a division
-	// by zero. This also covers BigInt_div and BigInt_mod, which reach here.
+	const U16 highest = BigInt_bitScan(b);
+
+	if(highest == U16_MAX)
+		retError(clean, Error_invalidParameter(1, modulo ? 2 : 0, "bigIntDivide()::b is zero"));
+
+	//Knuth zeroes a before it has read all of b, so an aliased b would give a zero divisor.
 	if(bigIntOverlap(b, *a))
-		retError(clean, Error_invalidParameter(2, 1, "BigInt_divMod()::b may not alias a"));
+		retError(clean, Error_invalidParameter(1, 1, "bigIntDivide()::b may not alias a"));
 
 	if(rem) {
 
+		if(rem->length && !rem->data)
+			retError(clean, Error_nullPointer(2, "bigIntDivide()::remainder storage is required"));
+
 		if(rem->isConst)
-			retError(clean, Error_constData(3, 0, "BigInt_divMod()::rem is read only"));
+			retError(clean, Error_constData(2, 0, "bigIntDivide()::rem is read only"));
 
 		if(bigIntOverlap(*rem, *a))
-			retError(clean, Error_invalidParameter(3, 0, "BigInt_divMod()::rem may not alias a"));
+			retError(clean, Error_invalidParameter(2, 0, "bigIntDivide()::rem may not alias a"));
 
 		if(bigIntOverlap(*rem, b))
-			retError(clean, Error_invalidParameter(3, 2, "BigInt_divMod()::rem may not alias b"));
+			retError(clean, Error_invalidParameter(2, 2, "bigIntDivide()::rem may not alias b"));
 
 		if(rem->length < b.length)
-			retError(clean, Error_outOfBounds(3, rem->length, b.length,
-				"BigInt_divMod()::rem needs at least b.length words"
-			));
+			retError(clean, Error_outOfBounds(2, rem->length, b.length, "bigIntDivide()::rem needs b.length words"));
 	}
 
-	//Trim b to its significant words. A single significant word below 2^32 takes the
-	// short division path over 32 bit digits, which needs no allocation. A single
-	// significant word of 64 bits and anything wider take Knuth algorithm D, where one
-	// word is two digits and m is two.
-	U64 topB = b.length;
+	//Both algorithms write the remainder after consuming the dividend, so mod can reuse its storage.
+	const BigInt remainder = modulo ? *a : (rem ? *rem : BigInt_createNull());
 
-	while(topB && !b.data[topB - 1])
-		--topB;
-
-	if(topB == 1 && b.data[0] < ((U64) 1 << 32)) {
-		bigIntDivModShort(*a, (U32) b.data[0], rem ? *rem : remDummy);
+	if(highest < 32) {
+		bigIntDivModShort(*a, (U32) b.data[0], remainder);
 		goto clean;
 	}
 
-	//a < b: the quotient is zero and the remainder is a; checked before the work buffers are allocated.
-	U64 topA = a->length;
+	if(BigInt_lt(*a, b)) {
 
-	while(topA && !a->data[topA - 1])
-		--topA;
+		if(modulo)
+			goto clean;
 
-	if(topA < topB || (topA == topB && a->data[topA - 1] < b.data[topB - 1])) {
+		if(rem)
+			gotoIfError3(clean, BigInt_set(rem, *a, false, alloc, e_rr));
 
-		//Copy a into rem before zeroing a; rem holds at least b.length words and a's
-		// significant words all fit below topB, so the value survives the copy.
-		if(rem) {
-			for(U64 i = 0; i < rem->length; ++i)
-				rem->dataNonConst[i] = i < a->length ? a->data[i] : 0;
-		}
-
-		for(U64 i = 0; i < a->length; ++i)
-			a->dataNonConst[i] = 0;
-
+		gotoIfError3(clean, BigInt_set(a, BigInt_createNull(), false, alloc, e_rr));
 		goto clean;
 	}
 
-	const U64 workU32s = 2 * (a->length + b.length) + 2;
-	const U64 divisorU32s = 2 * b.length + 1;
+	if(!alloc || !alloc->alloc || !alloc->free)
+		retError(clean, Error_nullPointer(allocId, "bigIntDivide()::allocation and release callbacks required"));
 
-	//The early main loop iterations read the window slots above the filled region,
-	// work[n + 2 .. n + m], before they are written; Buffer_createEmptyBytes zeroes
-	// both buffers and the algorithm relies on that.
-	gotoIfError3(clean, Buffer_createEmptyBytes(workU32s * sizeof(U32), alloc, &workBuffer, e_rr));
-	gotoIfError3(clean, Buffer_createEmptyBytes(divisorU32s * sizeof(U32), alloc, &divisorBuffer, e_rr));
+	const U64 n = BigInt_bitScan(*a) / 32 + 1;
+	const U64 m = highest / 32 + 1;
+	const U8 shift = (U8) (31 - (highest & 31));
 
-	bigIntDivModKnuth(
-		*a, b, rem ? *rem : remDummy, (U32 *) workBuffer.ptrNonConst, (U32 *) divisorBuffer.ptrNonConst
-	);
+	gotoIfError3(clean, Buffer_createUninitializedBytes((n + m + 2) * sizeof(U32), alloc, &work, e_rr));
+	bigIntDivModKnuth(*a, b, remainder, n, m, shift, (U32*) work.ptrNonConst);
 
 clean:
-	Buffer_free(&divisorBuffer, alloc);
-	Buffer_free(&workBuffer, alloc);
+	Buffer_free(&work, alloc);
 	return s_uccess;
 }
 
-//Sets a to the quotient a / b, keeping a's word count.
+Bool BigInt_divMod(BigInt *a, BigInt b, BigInt *rem, const Allocator *alloc, Error *e_rr) {
+	return bigIntDivide(a, b, rem, false, alloc, 3, e_rr);
+}
+
 Bool BigInt_div(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr) {
-	return BigInt_divMod(a, b, 0, alloc, e_rr);
+	return bigIntDivide(a, b, NULL, false, alloc, 2, e_rr);
 }
 
-//Sets a to the remainder a % b, keeping a's word count.
 Bool BigInt_mod(BigInt *a, BigInt b, const Allocator *alloc, Error *e_rr) {
-
-	Bool s_uccess = true;
-	BigInt rem = { 0 };
-	Buffer remBuffer = Buffer_createNull();
-
-	if(!a)
-		retError(clean, Error_nullPointer(1, "BigInt_mod()::a is required"));
-
-	if(a->isConst)
-		retError(clean, Error_constData(1, 0, "BigInt_mod()::a is read only"));
-
-	if(bigIntIsZero(b))
-		retError(clean, Error_invalidParameter(2, 2, "BigInt_mod()::b is zero"));
-
-	gotoIfError3(clean, Buffer_createEmptyBytes(b.length * sizeof(U64), alloc, &remBuffer, e_rr));
-
-	rem.data = (const U64 *) remBuffer.ptr;
-	rem.length = (U8) b.length;
-
-	gotoIfError3(clean, BigInt_divMod(a, b, &rem, alloc, e_rr));
-
-	//Move the remainder into a, a keeps its word count.
-	for(U64 i = 0; i < a->length; ++i)
-		a->dataNonConst[i] = i < rem.length ? rem.data[i] : 0;
-
-clean:
-	Buffer_free(&remBuffer, alloc);
-	return s_uccess;
+	return bigIntDivide(a, b, NULL, true, alloc, 2, e_rr);
 }
