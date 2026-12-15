@@ -292,26 +292,34 @@ static void Test_oixxForceRW(Test *test) {
 	Test_assert(test, "forceRead refusals all widths", readRefusedOk);
 	Test_assert(test, "forceWrite refusals all widths", writeRefusedOk);
 }
-static Bool Test_oixxReadCursor(
-	Test *test, const U8 *data, U64 len, const RefPtrType *type, const Allocator *alloc,
-	MemoryStreamRef **stream, StreamCursor *cursor
-) {
 
-	if(!MemoryStream_createFromBufferRegion(Buffer_createRefConst(data, len), 0, len,
-		EMemoryStreamFlags_None, type, stream, &test->err
+static Bool Test_oixxReadCursor(
+	Test *test,
+	const U8 *data,
+	U64 len,
+	const RefPtrType *type,
+	const Allocator *alloc,
+	StreamCursor *cursor
+) {
+	MemoryStreamRef *raw = nullptr;
+
+	if(!MemoryStream_createFromBufferRegion(
+		Buffer_createRefConst(data, len), 0, len, EMemoryStreamFlags_None, type, &raw, &test->err
 	)) {
 		Test_assert(test, "read stream create", false);
 		return false;
 	}
 
-	if(!StreamCursor_create(*stream, 0, false, alloc, cursor, &test->err)) {
+	const auto stream = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+	if(!StreamCursor_create(stream.handle(), 0, false, alloc, cursor, &test->err)) {
 		Test_assert(test, "read cursor create", false);
-		RefPtr_dec(stream);
 		return false;
 	}
 
 	return true;
 }
+
 static void Test_oixxStreamCursorConsume(Test *test) {
 
 	Test_setModule(test, "oiXX StreamCursor_consumeSizeType");
@@ -342,10 +350,9 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 			data[lim + b] = leBytes[w][2][b];
 		}
 
-		MemoryStreamRef *stream = NULL;
 		StreamCursor cursor = { 0 };
 
-		if(!Test_oixxReadCursor(test, data, 2 * width, &type, &alloc, &stream, &cursor))
+		if(!Test_oixxReadCursor(test, data, 2 * width, &type, &alloc, &cursor))
 			continue;
 
 		//Exact fit at offset 0 reads the width-limit value and advances *it by the width
@@ -367,7 +374,8 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 		err = Error_none();
 
 		pastEndOk = pastEndOk && !StreamCursor_consumeSizeType(&cursor, &it, type_, &resultAfter, &alloc, &err) &&
-			err.genericError == EGenericError_OutOfBounds && err.paramId == 2 && it == 2 * width;
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 2 && !err.errorSubId && !resultAfter &&
+			it == 2 * width;
 
 		//The same past-end refusal with a NULL Error must still return false and leave *it alone; *result is
 		// zeroed by the function before it reads, so it is 0 here
@@ -385,7 +393,6 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 			result == leValues[w][1] && it == width;
 
 		StreamCursor_close(&cursor, &alloc);
-		RefPtr_dec(&stream);
 	}
 
 	Test_assert(test, "cursor consume limit row all widths", limitOk);
@@ -393,6 +400,7 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 	Test_assert(test, "cursor consume past end all widths", pastEndOk);
 	Test_assert(test, "cursor consume null e_rr all widths", nullErrOk);
 }
+
 static void Test_oixxStreamCursorAppend(Test *test) {
 
 	Test_setModule(test, "oiXX StreamCursor_appendSizeType");
@@ -413,17 +421,18 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 		//A fixed writable stream twice the type width: appending the width-limit value then the byte-order
 		// pattern fills it, so a third append must refuse; the stored bytes are compared back.
-		MemoryStreamRef *stream = NULL;
+		MemoryStreamRef *raw = nullptr;
 		StreamCursor cursor = { 0 };
 
-		if(!MemoryStream_create(2 * width, EMemoryStreamFlags_IsWritable, &type, &stream, &test->err)) {
+		if(!MemoryStream_create(2 * width, EMemoryStreamFlags_IsWritable, &type, &raw, &test->err)) {
 			Test_assert(test, "append stream create", false);
 			continue;
 		}
 
-		if(!StreamCursor_create(stream, 0, true, &alloc, &cursor, &test->err)) {
+		const auto stream = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+		if(!StreamCursor_create(stream.handle(), 0, true, &alloc, &cursor, &test->err)) {
 			Test_assert(test, "append cursor create", false);
-			RefPtr_dec(&stream);
 			continue;
 		}
 
@@ -442,7 +451,7 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 		err = Error_none();
 
 		pastEndOk = pastEndOk && !StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, &err) &&
-			err.genericError == EGenericError_OutOfBounds && err.paramId == 3 && it == itBefore;
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 3 && !err.errorSubId && it == itBefore;
 
 		//The same past-end refusal with a NULL Error must still return false and leave *it alone
 		pastEndOk = pastEndOk && !StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, NULL) &&
@@ -452,7 +461,7 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 		//Reading the backing buffer after the flush proves the stored bytes are the non-zero little endian limit
 		// and pattern rows, independent of the reader
-		const MemoryStream *ms = RefPtr_data(stream, MemoryStream);
+		const MemoryStream *ms = stream.data();
 		Bool bytesOk = ms->parent.size >= 2 * width;
 
 		for(U64 b = 0; bytesOk && b < width; ++b)
@@ -465,21 +474,20 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 		storedOk = storedOk && bytesOk;
 
-		RefPtr_dec(&stream);
-
 		//A second fixed stream proves a success append driven with a NULL Error still stores the non-zero pattern
 		// bytes, so the NULL-e_rr success path is checked against the bytes and not just the return value
-		MemoryStreamRef *stream2 = NULL;
+		MemoryStreamRef *raw2 = nullptr;
 		StreamCursor cursor2 = { 0 };
 
-		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, &type, &stream2, &test->err)) {
+		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, &type, &raw2, &test->err)) {
 			Test_assert(test, "append null e_rr stream create", false);
 			continue;
 		}
 
-		if(!StreamCursor_create(stream2, 0, true, &alloc, &cursor2, &test->err)) {
+		const auto stream2 = oxc::RefPtr<MemoryStream>::adopt(raw2);
+
+		if(!StreamCursor_create(stream2.handle(), 0, true, &alloc, &cursor2, &test->err)) {
 			Test_assert(test, "append null e_rr cursor create", false);
-			RefPtr_dec(&stream2);
 			continue;
 		}
 
@@ -490,7 +498,7 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 		StreamCursor_close(&cursor2, &alloc);
 
-		const MemoryStream *ms2 = RefPtr_data(stream2, MemoryStream);
+		const MemoryStream *ms2 = stream2.data();
 		Bool bytesOk2 = ms2->parent.size >= width;
 
 		for(U64 b = 0; bytesOk2 && b < width; ++b)
@@ -498,8 +506,6 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 				bytesOk2 = false;
 
 		nullErrOk = nullErrOk && bytesOk2;
-
-		RefPtr_dec(&stream2);
 	}
 
 	Test_assert(test, "cursor append limit row all widths", limitOk);
@@ -623,10 +629,9 @@ static Bool Test_oixxGuardRun(Test *test, const GuardRow *row, const RefPtrType 
 		for(U64 b = 0; b < width; ++b)
 			data[b] = leBytes[row->w][2][b];
 
-		MemoryStreamRef *stream = NULL;
 		StreamCursor cursor = { 0 };
 
-		if(!Test_oixxReadCursor(test, data, width, type, alloc, &stream, &cursor))
+		if(!Test_oixxReadCursor(test, data, width, type, alloc, &cursor))
 			return false;
 
 		U64 it = 0xDEADBEEF;
@@ -654,24 +659,24 @@ static Bool Test_oixxGuardRun(Test *test, const GuardRow *row, const RefPtrType 
 		}
 
 		StreamCursor_close(&cursor, alloc);
-		RefPtr_dec(&stream);
 		break;
 	}
 
 	case EGuardFn_CursorAppend: {
 
 		//A writable stream: the guard rows must refuse on the guard, not on the stream's writability
-		MemoryStreamRef *stream = NULL;
+		MemoryStreamRef *raw = nullptr;
 		StreamCursor cursor = { 0 };
 
-		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, type, &stream, &test->err)) {
+		if(!MemoryStream_create(width, EMemoryStreamFlags_IsWritable, type, &raw, &test->err)) {
 			Test_assert(test, "guard append stream create", false);
 			return false;
 		}
 
-		if(!StreamCursor_create(stream, 0, true, alloc, &cursor, &test->err)) {
+		const auto stream = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+		if(!StreamCursor_create(stream.handle(), 0, true, alloc, &cursor, &test->err)) {
 			Test_assert(test, "guard append cursor create", false);
-			RefPtr_dec(&stream);
 			return false;
 		}
 
@@ -696,7 +701,6 @@ static Bool Test_oixxGuardRun(Test *test, const GuardRow *row, const RefPtrType 
 		}
 
 		StreamCursor_close(&cursor, alloc);
-		RefPtr_dec(&stream);
 		break;
 	}
 	}
@@ -725,22 +729,25 @@ static void Test_oixxAllocFail(Test *test) {
 	const Allocator failAlloc = { .ptr = NULL, .alloc = oixxFailAlloc, .free = oixxFailFree };
 	const RefPtrType type = MemoryStream_makeType(&alloc);
 
-	MemoryStreamRef *stream = NULL;
+	MemoryStreamRef *raw = nullptr;
 	StreamCursor cursor = { 0 };
 	Error err = Error_none();
 
-	if(!MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &type, &stream, &err)) {
+	if(!MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &type, &raw, &err)) {
 		Test_assert(test, "oom setup stream", false);
 		return;
 	}
 
+	const auto stream = oxc::RefPtr<MemoryStream>::adopt(raw);
 	err = Error_none();
+	const Bool created = StreamCursor_create(stream.handle(), 0, false, &failAlloc, &cursor, &err);
+
 	Test_assert(test, "cursor create fails under OOM",
-		!StreamCursor_create(stream, 0, false, &failAlloc, &cursor, &err) &&
-		err.genericError == EGenericError_OutOfMemory
+		!created && err.genericError == EGenericError_OutOfMemory && !err.paramId && !err.errorSubId
 	);
 
-	RefPtr_dec(&stream);
+	if(created)
+		StreamCursor_close(&cursor, &failAlloc);
 }
 
 } // namespace

@@ -83,27 +83,24 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 		Test_print(test, "Error constructors: this platform captures no stack frames; skipping the stack-trace rows");
 #endif
 
-	//Every result below is truthy: genericError equals a non-None member, which is the truthiness the
-	// harness itself tests against (Test_assert2 in src/types/base/test/shared/shared.c).
-	{
-		const C8 msgPlatform[]             = "Error_platformError()::subId platformError";
-		const C8 msgUnauthorized[]         = "Error_unauthorized()::subId";
-		const C8 msgNotFound[]             = "Error_notFound()::subId paramId";
-		const C8 msgDivideByZero[]         = "Error_divideByZero()::subId a b";
-		const C8 msgOverflow[]             = "Error_overflow()::paramId a b";
-		const C8 msgUnderflow[]            = "Error_underflow()::paramId a b";
-		const C8 msgInvalidEnum[]          = "Error_invalidEnum()::paramId value maxValue";
-		const C8 msgInvalidParameter[]     = "Error_invalidParameter()::paramId subId";
-		const C8 msgInvalidOperation[]     = "Error_invalidOperation()::subId";
-		const C8 msgInvalidCast[]          = "Error_invalidCast()::subId typeId castTypeId";
-		const C8 msgRateLimit[]            = "Error_rateLimit()::subId limit";
-		const C8 msgLoopLimit[]            = "Error_loopLimit()::subId limit";
-		const C8 msgAlreadyDefined[]       = "Error_alreadyDefined()::subId";
-		const C8 msgUnimplemented[]        = "Error_unimplemented()::subId";
-		const C8 msgUnsupportedOperation[] = "Error_unsupportedOperation()::subId";
-		const C8 msgTimedOut[]             = "Error_timedOut()::subId limit";
-		const C8 msgConstData[]            = "Error_constData()::paramId subId";
-		const C8 msgStderr[]               = "Error_stderr()::subId errno";
+	const C8 msgPlatform[]             = "Error_platformError()::subId platformError";
+	const C8 msgUnauthorized[]         = "Error_unauthorized()::subId";
+	const C8 msgNotFound[]             = "Error_notFound()::subId paramId";
+	const C8 msgDivideByZero[]         = "Error_divideByZero()::subId a b";
+	const C8 msgOverflow[]             = "Error_overflow()::paramId a b";
+	const C8 msgUnderflow[]            = "Error_underflow()::paramId a b";
+	const C8 msgInvalidEnum[]          = "Error_invalidEnum()::paramId value maxValue";
+	const C8 msgInvalidParameter[]     = "Error_invalidParameter()::paramId subId";
+	const C8 msgInvalidOperation[]     = "Error_invalidOperation()::subId";
+	const C8 msgInvalidCast[]          = "Error_invalidCast()::subId typeId castTypeId";
+	const C8 msgRateLimit[]            = "Error_rateLimit()::subId limit";
+	const C8 msgLoopLimit[]            = "Error_loopLimit()::subId limit";
+	const C8 msgAlreadyDefined[]       = "Error_alreadyDefined()::subId";
+	const C8 msgUnimplemented[]        = "Error_unimplemented()::subId";
+	const C8 msgUnsupportedOperation[] = "Error_unsupportedOperation()::subId";
+	const C8 msgTimedOut[]             = "Error_timedOut()::subId limit";
+	const C8 msgConstData[]            = "Error_constData()::paramId subId";
+	const C8 msgStderr[]               = "Error_stderr()::subId errno";
 
 	//One row per constructor: the name, the Error it builds and the fields it must store.
 	struct ErrorRow {
@@ -205,7 +202,6 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 			(row.e.errorStr == want)
 		);
 	}
-	}
 
 #if _OXC3_ERROR_STACKTRACE > 1
 	if(tracesAvailable) {
@@ -256,16 +252,19 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 
 	{
 		const C8 msgErrno[] = "Error_stderr()::errno";
+		const int before = errno;
 		Error e;
 
 		//paramValue0 stores (U64) (U32) errno. The -1 row is the bite row: (U32) -1 must stay 32 bits
 		// wide in the U64; a sign-extending cast would store 0xFFFFFFFFFFFFFFFF instead.
 		errno = 0x7FFFFFFF;
 		e = Error_stderr(119, msgErrno);
+		errno = before;
 		Test_assert(test, "Error_stderr::errno max", e.paramValue0 == 0x7FFFFFFF && e.errorSubId == 119);
 
 		errno = -1;
 		e = Error_stderr(119, msgErrno);
+		errno = before;
 		Test_assert(test, "Error_stderr::errno -1", e.paramValue0 == 0xFFFFFFFFull);
 	}
 }
