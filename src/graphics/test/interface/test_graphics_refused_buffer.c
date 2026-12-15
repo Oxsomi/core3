@@ -360,20 +360,21 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 		const U64 limit = device->info.capabilities.maxBufferDescriptorRange;
 
 		//The size refusal comes first, so only when the limit is below maxBufferSize
+		// and the row names a table, because a bindless create is refused for a missing one first
 
-		if(limit < device->info.capabilities.maxBufferSize) {
+		if(limit < device->info.capabilities.maxBufferSize && device->defaultDescriptorTable) {
 
 			DeviceBufferRef *bindlessOver = NULL;
 
 			const Bool bindlessOverCreated = GraphicsDeviceRef_createBuffer(
-				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless, NULL, &name,
-				limit + 1, &bindlessOver, &err
+				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless,
+				device->defaultDescriptorTable, &name, limit + 1, &bindlessOver, &err
 			);
 
 			Test_assert(
 				t, "refusedBindlessRange",
 				!bindlessOverCreated && !bindlessOver && err.genericError == EGenericError_OutOfBounds &&
-				err.paramId == 5 && err.paramValue0 == limit + 1 && err.paramValue1 == limit
+				err.paramId == 5 && !err.errorSubId && err.paramValue0 == limit + 1 && err.paramValue1 == limit
 			);
 
 			err = Error_none();

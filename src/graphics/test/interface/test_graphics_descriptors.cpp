@@ -407,19 +407,18 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		if(limit && bigLen <= caps.maxBufferSize && bigLen <= caps.maxAllocationSize && bigLen <= 512 * MIBI) {
 
-			DeviceBufferRef *bigBuffer = nullptr;
 			Error err = Error_none();
-			const CharString bigName = name("Test descriptor table big buffer");
+			gfx::DeviceBuffer bigBuffer;
 
-			if(!Test_assert(t, "bigBufferCreate", GraphicsDeviceRef_createBuffer(
-				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, NULL, &bigName, bigLen,
-				&bigBuffer, &err
+			if(!Test_assert(t, "bigBufferCreate", dev.createBuffer(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Test descriptor table big buffer",
+				bigLen, bigBuffer, nullptr, &err
 			)))
 				return;
 
 			const U64 start = limit / 2 / alignment * alignment;
-			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer, start, start + limit / 2, NULL, 0);
-			const Descriptor tooLong = Descriptor_buffer(bigBuffer, 0, limit + 4, NULL, 0);
+			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), start, start + limit / 2, NULL, 0);
+			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), 0, limit + 4, NULL, 0);
 
 			Test_assert(t, "offsetDescriptorAccepted", DescriptorTableRef_setDescriptor(
 				table.handle(), 2, 0, false, &offsetDesc, &err
@@ -434,7 +433,12 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 			if(alignment > 4) {
 
-				const Descriptor misaligned = Descriptor_buffer(bigBuffer, alignment + 4, alignment + 4 + limit / 2, NULL, 0);
+				err = Error_none();
+
+				const Descriptor misaligned = Descriptor_buffer(
+					bigBuffer.handle(), alignment + 4, alignment + 4 + limit / 2, NULL, 0
+				);
+
 				const Bool alignRefused = !DescriptorTableRef_setDescriptor(table.handle(), 2, 0, false, &misaligned, &err);
 
 				Test_assert(
@@ -444,7 +448,6 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			}
 
 			Test_assert(t, "unsetBigBuffer", table.unset(2, 0, 1, e_rr));
-			RefPtr_dec(&bigBuffer);
 		}
 
 		else Test_print(t, "Buffer descriptor range rows: the big buffer doesn't fit on this device, skipping");
