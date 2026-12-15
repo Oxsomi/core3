@@ -114,8 +114,6 @@ typedef struct VkGraphicsDevice {
 	//3D as 1D flat List: resolvedQueueId + (frameInFlightId * threadCount + threadId) * resolvedQueues
 	ListVkCommandAllocator commandPools;
 
-	ListVkSemaphore submitSemaphores;
-
 	VkFence commitFence[MAX_FRAMES_IN_FLIGHT];
 
 	//A submit, wait or present saw VK_ERROR_DEVICE_LOST. Remembered rather than asked again: AMD's driver answers a
@@ -167,6 +165,10 @@ typedef struct VkGraphicsDevice {
 	//recreating one may not cost the caller a device idle. Destroyed when its slot's fence comes back.
 
 	ListVkSwapchainKHR retiredSwapchains[MAX_FRAMES_IN_FLIGHT];
+
+	//Present semaphores of the retired swapchains, destroyed with them
+
+	ListVkSemaphore retiredPresentSemaphores[MAX_FRAMES_IN_FLIGHT];
 	U32 timestampCapacity[MAX_FRAMES_IN_FLIGHT];
 	F32 timestampPeriod;
 	U32 timestampValidBits;
@@ -218,6 +220,7 @@ typedef struct VkGraphicsDevice {
 	ListVkResult results;
 	ListU32 swapchainIndices;
 	ListVkSwapchainKHR swapchainHandles;
+	ListVkSemaphore presentSignals;        //Per presented swapchain, the semaphore of its acquired image
 	ListVkPipelineStageFlags waitStages;
 	ListVkBufferMemoryBarrier2 bufferTransitions;
 	ListVkImageMemoryBarrier2 imageTransitions;
@@ -369,7 +372,7 @@ typedef struct VkGraphicsDevice {
 
 	Bool hasDistinctMemory;
 	Bool hasOnlyLocalMemory;
-	U8 padding1[6];
+	U8 padding1[14];
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS        //For fallback to query memory usage
 		IDXGIAdapter3 *dxgiAdapter;

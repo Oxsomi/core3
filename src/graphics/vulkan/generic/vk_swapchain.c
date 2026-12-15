@@ -367,8 +367,16 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 			device->completedSubmitId >= last ||
 			device->submitId >= last + device->framesInFlight;
 
-		if(done)
+		if(done) {
+
 			deviceExt->destroySwapchain(deviceExt->device, prevSwapchain, NULL);
+
+			for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+				if(swapchainExt->presentSemaphores.ptr[i])
+					deviceExt->destroySemaphore(deviceExt->device, swapchainExt->presentSemaphores.ptr[i], NULL);
+
+			ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
+		}
 
 		//submitId is advanced before the backend submit runs, so the id stamped during submit N is N + 1 and the
 		//slot that submit used is one below it. Filing by the stamp would pick the slot of the NEXT submit, whose
@@ -376,14 +384,25 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 
 		else {
 
-			//Reserved first so the push cannot fail: a failed push has nowhere to put the handle and would leak
-			//it past vkDestroyDevice, where the leftover loop can no longer find it.
+			//Reserved first so the pushes cannot fail: a failed push has nowhere to put the handle or the
+			// semaphore and would leak it past vkDestroyDevice, where the leftover loop can no longer find it.
 
 			const U64 slot = (last - 1) % device->framesInFlight;
 			ListVkSwapchainKHR *retired = &deviceExt->retiredSwapchains[slot];
+			ListVkSemaphore *retiredPresents = &deviceExt->retiredPresentSemaphores[slot];
 
 			gotoIfError3(clean, ListVkSwapchainKHR_reserve(retired, retired->length + 1, alloc, e_rr));
+			gotoIfError3(clean, ListVkSemaphore_reserve(
+				retiredPresents, retiredPresents->length + swapchainExt->presentSemaphores.length, alloc, e_rr
+			));
+
 			ListVkSwapchainKHR_pushBack(retired, prevSwapchain, alloc, NULL);
+
+			for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+				if(swapchainExt->presentSemaphores.ptr[i])
+					ListVkSemaphore_pushBack(retiredPresents, swapchainExt->presentSemaphores.ptr[i], alloc, NULL);
+
+			ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
 		}
 	}
 
@@ -448,6 +467,38 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 
 				gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName), e_rr));
 			}
+		}
+	}
+
+	//Present semaphores, one per image: the submit that renders an image signals its semaphore and its present
+	// waits on it, so the wait a present leaves behind belongs to that image alone and cannot trip the next
+	// submit's signal. A creation failure leaves null entries, which both free paths skip.
+
+	gotoIfError3(clean, ListVkSemaphore_resize(&swapchainExt->presentSemaphores, imageCount, alloc, e_rr));
+
+	for(U32 i = 0; i < imageCount; ++i) {
+
+		VkSemaphoreCreateInfo semaphoreInfo = (VkSemaphoreCreateInfo) { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+		VkSemaphore *semaphore = swapchainExt->presentSemaphores.ptrNonConst + i;
+
+		gotoIfError3(clean, checkVkError(
+			deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, semaphore),
+			e_rr
+		));
+
+		if((device->flags & EGraphicsDeviceFlags_IsDebug) && instanceExt->debugSetName) {
+
+			CharString_free(&temp, alloc);
+			gotoIfError3(clean, CharString_format(alloc, &temp, e_rr, "Swapchain present semaphore %"PRIu32, i));
+
+			const VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
+				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+				.objectType = VK_OBJECT_TYPE_SEMAPHORE,
+				.objectHandle = (U64) *semaphore,
+				.pObjectName = temp.ptr
+			};
+
+			gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName), e_rr));
 		}
 	}
 
@@ -547,6 +598,12 @@ void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) 
 	}
 
 	ListVkSemaphore_free(&swapchainExt->semaphores, alloc);
+
+	for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+		if(swapchainExt->presentSemaphores.ptr[i])
+			deviceExt->destroySemaphore(deviceExt->device, swapchainExt->presentSemaphores.ptr[i], NULL);
+
+	ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
 
 	if(swapchainExt->swapchain)
 		deviceExt->destroySwapchain(deviceExt->device, swapchainExt->swapchain, NULL);

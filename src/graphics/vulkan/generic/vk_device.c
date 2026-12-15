@@ -688,7 +688,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	ListConstC8 extensions = (ListConstC8) { 0 };
 	ListVkDeviceQueueCreateInfo queues = (ListVkDeviceQueueCreateInfo) { 0 };
 	ListVkQueueFamilyProperties queueFamilies = (ListVkQueueFamilyProperties) { 0 };
-	CharString tempStr = CharString_createNull();
 
 	gotoIfError3(clean, ListConstC8_reserve(&extensions, 32, alloc, e_rr));
 	gotoIfError3(clean, ListVkDeviceQueueCreateInfo_reserve(&queues, EVkCommandQueue_Count, alloc, e_rr));
@@ -1201,34 +1200,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		e_rr
 	));
 
-	//Semaphores
-
-	gotoIfError3(clean, ListVkSemaphore_resize(&deviceExt->submitSemaphores, device->framesInFlight, alloc, e_rr));
-
-	for (U64 k = 0; k < device->framesInFlight; ++k) {
-
-		VkSemaphoreCreateInfo semaphoreInfo = (VkSemaphoreCreateInfo) { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-		VkSemaphore *semaphore = deviceExt->submitSemaphores.ptrNonConst + k;
-
-		gotoIfError3(clean, checkVkError(deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, semaphore), e_rr));
-
-		if((device->flags & EGraphicsDeviceFlags_IsDebug) && instanceExt->debugSetName) {
-
-			gotoIfError3(clean, CharString_format(alloc, &tempStr, e_rr, "Queue submit semaphore %"PRIu64, k));
-
-			VkDebugUtilsObjectNameInfoEXT debugName2 = (VkDebugUtilsObjectNameInfoEXT) {
-				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
-				.objectType = VK_OBJECT_TYPE_SEMAPHORE,
-				.objectHandle = (U64) *semaphore,
-				.pObjectName = tempStr.ptr,
-			};
-
-			gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName2), e_rr));
-
-			CharString_free(&tempStr, alloc);
-		}
-	}
-
 	//Create timeline semaphore
 
 	VkFenceCreateInfo fenceInfo = (VkFenceCreateInfo) { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
@@ -1385,7 +1356,6 @@ clean:
 	if(!s_uccess)
 		RefPtr_dec(deviceRef);
 
-	CharString_free(&tempStr, alloc);
 	ListConstC8_free(&extensions, alloc);
 	ListVkDeviceQueueCreateInfo_free(&queues, alloc);
 	ListVkQueueFamilyProperties_free(&queueFamilies, alloc);
@@ -1527,14 +1497,6 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 				deviceExt->destroyCommandPool(deviceExt->device, vkAlloc.pool, NULL);
 		}
 
-		for(U64 i = 0; i < deviceExt->submitSemaphores.length; ++i) {
-
-			const VkSemaphore semaphore = deviceExt->submitSemaphores.ptr[i];
-
-			if(semaphore)
-				deviceExt->destroySemaphore(deviceExt->device, semaphore, NULL);
-		}
-
 		for(U64 i = 0; i < deviceExt->framesInFlight; ++i)
 			if(deviceExt->commitFence[i])
 				deviceExt->destroyFence(deviceExt->device, deviceExt->commitFence[i], NULL);
@@ -1560,6 +1522,13 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
 			for(U64 j = 0; j < deviceExt->retiredSwapchains[i].length; ++j)
 				deviceExt->destroySwapchain(deviceExt->device, deviceExt->retiredSwapchains[i].ptr[j], NULL);
+
+		//And the present semaphores retired with them, skipped where creation had left a null.
+
+		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
+			for(U64 j = 0; j < deviceExt->retiredPresentSemaphores[i].length; ++j)
+				if(deviceExt->retiredPresentSemaphores[i].ptr[j])
+					deviceExt->destroySemaphore(deviceExt->device, deviceExt->retiredPresentSemaphores[i].ptr[j], NULL);
 
 		//Only set when push descriptors were emulated; destroying the pool frees the sets with it.
 
@@ -1595,7 +1564,6 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		ListVkDescriptorPool_free(&deviceExt->pushPools[i], alloc);
 
 	ListVkCommandAllocator_free(&deviceExt->commandPools, alloc);
-	ListVkSemaphore_free(&deviceExt->submitSemaphores, alloc);
 
 	//Free temp storage
 
@@ -1604,12 +1572,14 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
 		ListVkAccelerationStructureKHR_free(&deviceExt->retiredAs[i], alloc);
 		ListVkSwapchainKHR_free(&deviceExt->retiredSwapchains[i], alloc);
+		ListVkSemaphore_free(&deviceExt->retiredPresentSemaphores[i], alloc);
 	}
 
 	ListVkQueryPool_free(&deviceExt->compactionPools, alloc);
 	ListVkResult_free(&deviceExt->results, alloc);
 	ListU32_free(&deviceExt->swapchainIndices, alloc);
 	ListVkSwapchainKHR_free(&deviceExt->swapchainHandles, alloc);
+	ListVkSemaphore_free(&deviceExt->presentSignals, alloc);
 	ListVkBufferMemoryBarrier2_free(&deviceExt->bufferTransitions, alloc);
 	ListVkImageMemoryBarrier2_free(&deviceExt->imageTransitions, alloc);
 	ListVkImageCopy_free(&deviceExt->imageCopyRanges, alloc);
@@ -2238,6 +2208,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		&deviceExt->swapchainHandles, !swapchains ? 0 : swapchains->length, alloc, e_rr
 	));
 
+	gotoIfError3(clean, ListVkSemaphore_clear(&deviceExt->presentSignals, e_rr));
+	gotoIfError3(clean, ListVkSemaphore_reserve(
+		&deviceExt->presentSignals, !swapchains ? 0 : swapchains->length, alloc, e_rr
+	));
+
 	gotoIfError3(clean, ListU32_clear(&deviceExt->swapchainIndices, e_rr));
 	gotoIfError3(clean, ListU32_reserve(&deviceExt->swapchainIndices, !swapchains ? 0 : swapchains->length, alloc, e_rr));
 
@@ -2309,6 +2284,16 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			deviceExt->destroySwapchain(deviceExt->device, retiredChains->ptr[i], NULL);
 
 		gotoIfError3(clean, ListVkSwapchainKHR_clear(retiredChains, e_rr));
+
+		//And their present semaphores, which that last present left waited on.
+
+		ListVkSemaphore *retiredPresents = &deviceExt->retiredPresentSemaphores[device->fifId];
+
+		for(U64 i = 0; i < retiredPresents->length; ++i)
+			if(retiredPresents->ptr[i])
+				deviceExt->destroySemaphore(deviceExt->device, retiredPresents->ptr[i], NULL);
+
+		gotoIfError3(clean, ListVkSemaphore_clear(retiredPresents, e_rr));
 	}
 
 	//An emulated push descriptor set lives exactly as long as the frame that recorded it, and the fence above
@@ -2425,7 +2410,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//Pushed rather than written at i, since the virtual ones above leave gaps the present lists must not carry.
 
+		const VkSemaphore presentSemaphore = swapchainExt->presentSemaphores.ptr[currImg];
+
 		gotoIfError3(clean, ListVkSwapchainKHR_pushBack(&deviceExt->swapchainHandles, swapchainExt->swapchain, alloc, e_rr));
+		gotoIfError3(clean, ListVkSemaphore_pushBack(&deviceExt->presentSignals, presentSemaphore, alloc, e_rr));
 		gotoIfError3(clean, ListU32_pushBack(&deviceExt->swapchainIndices, unifiedTexture->currentImageId, alloc, e_rr));
 	}
 
@@ -2758,19 +2746,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	//Submit queue
 	//TODO: Multiple queues
 
-	VkSemaphore signalSemaphores = deviceExt->submitSemaphores.ptr[device->fifId];
-
 	VkSubmitInfo submitInfo = (VkSubmitInfo) {
 		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
 		.waitSemaphoreCount = (U32) deviceExt->waitSemaphoresList.length,
 		.pWaitSemaphores = deviceExt->waitSemaphoresList.ptr,
-		//Keyed on what will actually be PRESENTED, rather than on how many swapchains were submitted.
+		//Keyed on what will actually be PRESENTED, rather than on how many swapchains were submitted:
+		//one signal per presented swapchain, the semaphore of the image acquired from it.
 		//A binary semaphore signalled with nothing waiting on it stays signalled,
 		// and signalling it again next frame is invalid,
-		// so a frame whose swapchains all own their images must not signal one at all.
+		// so a frame whose swapchains all own their images signals nothing at all.
 
-		.signalSemaphoreCount = (Bool) deviceExt->swapchainHandles.length,
-		.pSignalSemaphores = swapchains && swapchains->length ? &signalSemaphores : NULL,
+		.signalSemaphoreCount = (U32) deviceExt->presentSignals.length,
+		.pSignalSemaphores = deviceExt->presentSignals.length ? deviceExt->presentSignals.ptr : NULL,
 		.pCommandBuffers = &commandBuffer,
 		.commandBufferCount = commandBuffer ? 1 : 0,
 		.pWaitDstStageMask = deviceExt->waitStages.ptr
@@ -2791,8 +2778,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		VkPresentInfoKHR presentInfo = (VkPresentInfoKHR) {
 			.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
-			.waitSemaphoreCount = 1,
-			.pWaitSemaphores = &signalSemaphores,
+			.waitSemaphoreCount = (U32) deviceExt->presentSignals.length,
+			.pWaitSemaphores = deviceExt->presentSignals.ptr,
 			.swapchainCount = (U32) deviceExt->swapchainHandles.length,
 			.pSwapchains = deviceExt->swapchainHandles.ptr,
 			.pImageIndices = deviceExt->swapchainIndices.ptr,

@@ -29,10 +29,10 @@ typedef struct VkGraphicsInstance VkGraphicsInstance;
 typedef struct VkSwapchain {
 	VkSurfaceKHR surface;            //Platform's surface implementation
 	VkSwapchainKHR swapchain;
-	ListVkSemaphore semaphores;
+	ListVkSemaphore semaphores;      //Acquire semaphores, one per frame in flight
+	ListVkSemaphore presentSemaphores;        //One per image: signalled by the submit that renders it, waited on by its present
 	VkSurfaceFormatKHR format;
 	U64 lastSubmitId;                //Submit that last presented it, 0 if it never did; picks the retire slot
-	U8 padding[8];
 } VkSwapchain;
 
 impl Bool VkSurface_create(GraphicsDevice *device, const Window *window, VkSurfaceKHR *surface, Error *e_rr);
