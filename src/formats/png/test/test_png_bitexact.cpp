@@ -20,15 +20,12 @@
 
 //formats/png/test/test_png_bitexact.cpp
 
-//Pixel-exact oracle: every fixture's decoded bytes must match the expect list python computed while
-// building it, and the header-only pass must agree with the full decode on every field it reports.
-
 #include "test_png_shared.h"
-#include "formats/png/png.h"
-#include "types/base/error.h"
-#include "types/base/allocator.h"
-#include "types/base/buffer_base.h"
-#include "types/container/texture_format.h"
+
+namespace oxc { namespace c {
+	#include "formats/png/png.h"
+	#include "types/container/texture_format.h"
+}}
 
 static const U32 s_fmtIds[PngTestFmt_Count] = {
 	ETextureFormatId_R8, ETextureFormatId_RG8, ETextureFormatId_RGBA8,
@@ -39,47 +36,34 @@ static const U32 s_fmtBytes[PngTestFmt_Count] = { 1, 2, 4, 2, 4, 8 };
 
 void Test_PngBitExact(Test *t) {
 
-	Bool allOk = true;
-
 	for(U32 i = 0; i < pngFixtureCount; ++i) {
 
 		const PngFixture *fx = &pngFixtures[i];
-		Buffer pixels = Buffer_createNull();
-		PngInfo info;
+		oxc::Buffer pixels(*t->alloc);
+		PngInfo info{};
 
-		const Bool decoded = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &t->err);
+		const Bool decoded = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels.handle(), &t->err);
 		const U64 outLen = (U64) fx->width * fx->height * s_fmtBytes[fx->outFmt];
 
-		//One verdict per fixture: decode, reported fields and the exact pixel bytes.
 		const Bool fieldsOk = decoded &&
 			info.width == fx->width && info.height == fx->height &&
 			info.textureFormatId == (U8) s_fmtIds[fx->outFmt] &&
-			Buffer_length(pixels) == outLen &&
+			Buffer_length(pixels.handle()) == outLen &&
 			outLen == fx->expectLen &&
-			Buffer_eq(pixels, Buffer_createRefConst(fx->expect, outLen));
+			Buffer_eq(pixels.handle(), Buffer_createRefConst(fx->expect, outLen));
 
-		if(!fieldsOk) {
-			Test_print(t, fx->name);
-			allOk = false;
-		}
-
-		if(pixels.ptr)
-			t->alloc->free(t->alloc->ptr, pixels);
+		Test_assert(t, fx->name, fieldsOk);
 	}
-
-	Test_assert(t, "bit-exact fixtures", allOk);
 }
 
 //The meta fixtures: readInfo must report dimensions, format, gAMA and pHYs, and the full decode
 // result must match the fixture's decodeOk flag.
 void Test_PngReadInfo(Test *t) {
 
-	Bool allOk = true;
-
 	for(U32 i = 0; i < pngInfoFixtureCount; ++i) {
 
 		const PngInfoFixture *fx = &pngInfoFixtures[i];
-		PngInfo info;
+		PngInfo info{};
 
 		//Refusals report locally: the harness fails an assert whenever its own Error is set.
 		Error local = Error_none();
@@ -92,70 +76,40 @@ void Test_PngReadInfo(Test *t) {
 			info.xPixPerM == fx->xPixPerM && info.yPixPerM == fx->yPixPerM &&
 			info.gamma >= fx->gamma - 0.001f && info.gamma <= fx->gamma + 0.001f;
 
-		Buffer pixels = Buffer_createNull();
-		const Bool decoded = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &local);
+		oxc::Buffer pixels(*t->alloc);
+		const Bool decoded = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels.handle(), &local);
 
-		if(pixels.ptr)
-			t->alloc->free(t->alloc->ptr, pixels);
-
-		if(!fieldsOk || decoded != fx->decodeOk) {
-			Test_print(t, fx->name);
-			allOk = false;
-		}
+		Test_assert(t, fx->name, fieldsOk && decoded == fx->decodeOk);
 	}
-
-	Test_assert(t, "readinfo meta fixtures", allOk);
-
-	//The header-only pass must agree with the full decode on every field it reports.
-	allOk = true;
 
 	for(U32 i = 0; i < pngFixtureCount; ++i) {
 
 		const PngFixture *fx = &pngFixtures[i];
-		PngInfo info;
+		PngInfo info{};
+		PngInfo decoded{};
+		oxc::Buffer pixels(*t->alloc);
 		Error local = Error_none();
-
-		const Bool readOk = Png_readInfo(fx->data, fx->dataLen, &info, &local);
-
-		const Bool fieldsOk = readOk &&
-			info.width == fx->width && info.height == fx->height &&
-			info.textureFormatId == (U8) s_fmtIds[fx->outFmt];
-
-		if(!fieldsOk) {
-			Test_print(t, fx->name);
-			allOk = false;
-		}
+		Test_assert(t, fx->name,
+			Png_readInfo(fx->data, fx->dataLen, &info, &local) &&
+			Png_decode(fx->data, fx->dataLen, t->alloc, &decoded, &pixels.handle(), &local) &&
+			Buffer_eq(Buffer_createRefConst(&info, sizeof(info)), Buffer_createRefConst(&decoded, sizeof(decoded)))
+		);
 	}
-
-	Test_assert(t, "readinfo fixture headers", allOk);
 }
 
 //Decoding twice must be deterministic (no state leaks between calls).
 void Test_PngRepeatability(Test *t) {
 
-	Bool allOk = true;
-
 	for(U32 i = 0; i < pngFixtureCount; ++i) {
 
 		const PngFixture *fx = &pngFixtures[i];
-		Buffer pixelsA = Buffer_createNull();
-		Buffer pixelsB = Buffer_createNull();
-		PngInfo info;
+		oxc::Buffer pixelsA(*t->alloc);
+		oxc::Buffer pixelsB(*t->alloc);
+		PngInfo info{};
 
-		const Bool okA = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixelsA, &t->err);
-		const Bool okB = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixelsB, &t->err);
+		const Bool okA = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixelsA.handle(), &t->err);
+		const Bool okB = Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixelsB.handle(), &t->err);
 
-		if(!okA || !okB || Buffer_length(pixelsA) != Buffer_length(pixelsB) || !Buffer_eq(pixelsA, pixelsB)) {
-			Test_print(t, fx->name);
-			allOk = false;
-		}
-
-		if(pixelsA.ptr)
-			t->alloc->free(t->alloc->ptr, pixelsA);
-
-		if(pixelsB.ptr)
-			t->alloc->free(t->alloc->ptr, pixelsB);
+		Test_assert(t, fx->name, okA && okB && Buffer_eq(pixelsA.handle(), pixelsB.handle()));
 	}
-
-	Test_assert(t, "repeatability", allOk);
 }

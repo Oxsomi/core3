@@ -20,9 +20,11 @@
 
 //formats/png/test/test_png_main.cpp
 
-#include "types/test/test.h"
 #include "test_png_shared.h"
-#include "types/container/test/basic_alloc.h"
+
+namespace oxc { namespace c {
+	#include "types/container/test/basic_alloc.h"
+}}
 
 OXC3_TEST_MAIN(formats_png) {
 

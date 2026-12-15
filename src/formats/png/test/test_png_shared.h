@@ -21,11 +21,14 @@
 //formats/png/test/test_png_shared.h
 
 #pragma once
-#include "types/base/types.h"
-#include "types/base/error.h"
-#include "types/test/test.h"
+#include "types/container/buffer.hpp"
 
-//The suite entries (test_png_bitexact.cpp, test_png_rejects.cpp, called from test_png_main.cpp).
+namespace oxc { namespace c {
+	#include "types/test/test.h"
+}}
+
+using namespace oxc::c;
+
 void Test_PngBitExact(Test *t);
 void Test_PngReadInfo(Test *t);
 void Test_PngRepeatability(Test *t);

@@ -31,12 +31,13 @@
 #include "inflate_internal.h"
 #include "formats/inflate/inflate.h"
 #include "types/base/error.h"
+#include "types/base/endianness.h"
 
 //Slot layouts. Primary, short code: symbol | (len << INFLATE_FAST_BITS), len 1..9, bit 15 clear.
 // Primary, long code: 0x8000 | (width << 10) | offset, width 1..6 index bits into second[].
 // second[]: symbol | (extra << 9), extra = len - 9. 0x8000 alone (width 0) is an unused slot or
 // gap, which the decode refuses.
-#define INFLATE_LONG_MARKER 0x8000
+static const U16 INFLATE_LONG_MARKER = 0x8000;
 
 //The fixed tables of RFC 1951 3.2.7: length codes 257..285 get a base length and extra bits,
 // distance codes 0..29 likewise, and the code length alphabet uses the permutation below.
@@ -65,7 +66,7 @@ static inline U32 ib_reverse16(U32 x) {
 	x = ((x >> 2) & 0x3333) | ((x & 0x3333) << 2);
 	x = ((x >> 4) & 0x0F0F) | ((x & 0x0F0F) << 4);
 
-	return ((x >> 8) | (x << 8)) & 0xFFFF;
+	return U16_swapEndianness((U16) x);
 }
 
 //Loads source bytes into the buffer while fewer than 32 bits are held. Each round takes at most
@@ -218,8 +219,6 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 			if(lengths[i] != len)
 				continue;
 
-			++entered[len];
-
 			if(len <= INFLATE_FAST_BITS) {
 
 				const U32 rev = ib_reverse16(code) >> (16 - len);
@@ -229,6 +228,7 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 				for(U32 j = rev; j < (1 << INFLATE_FAST_BITS); j += (U32) 1 << len)
 					h->primary[j] = (U16) (i | (len << 9));
 			}
+
 			else {
 
 				//The bit-reversed 9-bit prefix is the primary slot this code shares with the
@@ -283,6 +283,7 @@ static Bool huff_build(InflateHuffman *h, const U8 *lengths, U32 count, Bool all
 					h->second[lastBase + tailRev + (k << extra)] = (U16) (i | (extra << 9));
 			}
 
+			++entered[len];
 			++code;
 		}
 
@@ -379,7 +380,12 @@ static inline Bool huff_decodeSymbol(const InflateHuffman *h, InflateBit *bs, U3
 //Inflate_inflate with the consumed bit count reported; Inflate_zlib locates the trailer from
 // it (see inflate_internal.h). The public Inflate_inflate is this with NULL consumedBitsOut.
 Bool Inflate_inflateConsumed(
-	const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, U64 *consumedBitsOut,
+	const U8 *src,
+	U64 srcLen,
+	U8 *dst,
+	U64 dstCap,
+	U64 *writtenOut,
+	U64 *consumedBitsOut,
 	Error *e_rr
 ) {
 
@@ -444,10 +450,10 @@ Bool Inflate_inflateConsumed(
 			// copy, and the reader jumps past it afterwards.
 			const U64 bytePos = bs.bitRead >> 3;
 
-			if(bytePos + len > srcLen)
+			if(bytePos > srcLen || len > srcLen - bytePos)
 				retError(clean, Error_invalidParameter(0, 5, "Inflate_inflate()::stored block exceeds input"));
 
-			if(written + len > dstCap)
+			if(len > dstCap - written)
 				retError(clean, Error_invalidParameter(0, 6, "Inflate_inflate()::output buffer too small"));
 
 			gotoIfError3(clean, Buffer_memcpy(Buffer_createRef(dst + written, len), Buffer_createRefConst(src + bytePos, len)));
@@ -472,6 +478,7 @@ Bool Inflate_inflateConsumed(
 			litT = &fixedLit;
 			distT = &fixedDist;
 		}
+
 		else if(btype == 2) {    //dynamic
 
 			if(!ib_read(&bs, 14, &v))
@@ -513,6 +520,7 @@ Bool Inflate_inflateConsumed(
 				if(sym < 16) {
 					lens[i++] = (U8) sym;
 				}
+
 				else if(sym == 16) {    //repeat the previous length 3..6 times
 
 					if(i == 0)
@@ -533,6 +541,7 @@ Bool Inflate_inflateConsumed(
 
 					i += run;
 				}
+
 				else if(sym == 17) {    //repeat zero 3..10 times
 
 					U64 extra = 0;
@@ -550,6 +559,7 @@ Bool Inflate_inflateConsumed(
 
 					i += run;
 				}
+
 				else {                  //sym == 18: repeat zero 11..138 times
 
 					U64 extra = 0;
@@ -583,6 +593,7 @@ Bool Inflate_inflateConsumed(
 			litT = &lit;
 			distT = &dist;
 		}
+
 		else if(btype == 3)
 			retError(clean, Error_invalidParameter(0, 21, "Inflate_inflate()::reserved block type"));
 
@@ -599,6 +610,7 @@ Bool Inflate_inflateConsumed(
 					retError(clean, Error_invalidParameter(0, 23, "Inflate_inflate()::output buffer too small"));
 				dst[written++] = (U8) sym;
 			}
+
 			else if(sym == 256)
 				break;    //end of block
 			else {
@@ -635,7 +647,7 @@ Bool Inflate_inflateConsumed(
 
 				//The whole copy is bound-checked here, once; the chunk loop below cannot write
 				// past dstCap or read past the source it just validated.
-				if(written + length > dstCap)
+				if(length > dstCap - written)
 					retError(clean, Error_invalidParameter(0, 30, "Inflate_inflate()::output buffer too small"));
 
 				//With distance >= 8 an eight-byte chunk's source never reaches into bytes this
@@ -660,6 +672,7 @@ Bool Inflate_inflateConsumed(
 					for(; done < length; ++done)
 						dst[written + done] = dst[written - d + done];
 				}
+
 				else {
 					for(U64 k = 0; k < length; ++k)
 						dst[written + k] = dst[written - d + k];
@@ -752,8 +765,8 @@ Bool Inflate_zlibConsumed(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *w
 
 	//The trailer is big-endian; Buffer_adler32 returns the same packed (a1 << 16) | a0 form.
 	const U32 want = Buffer_adler32(Buffer_createRefConst(dst, written));
-	const U32 got = ((U32) src[trailerPos] << 24) | ((U32) src[trailerPos + 1] << 16) |
-		((U32) src[trailerPos + 2] << 8) | src[trailerPos + 3];
+	const Buffer trailer = Buffer_createRefConst(src + trailerPos, 4);
+	const U32 got = U32_swapEndianness(Buffer_readU32(trailer, 0, NULL, NULL));
 
 	if(want != got)
 		retError(clean, Error_invalidParameter(0, 6, "Inflate_zlib()::Adler-32 mismatch"));

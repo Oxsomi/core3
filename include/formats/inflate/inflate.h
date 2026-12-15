@@ -30,12 +30,7 @@
 
 typedef struct Error Error;
 
-//Scalar one-shot DEFLATE decompressor: RFC 1951 (raw) and RFC 1950 (zlib wrapper). No allocator:
-//everything is written into the caller's buffer. On failure false is returned with an optional Error
-// (e_rr may be NULL), and *writtenOut still reports the bytes produced before the failure, which is
-// what a chunked loader wants for a truncated but otherwise valid stream. A NULL src, dst or
-// writtenOut is refused with EGenericError_NullPointer (the byte count cannot be reported through
-// a NULL writtenOut, so the call fails before touching the output).
+//The caller supplies src, dst and writtenOut. On failure, writtenOut reports the bytes produced so far.
 
 //Raw DEFLATE stream. Ends on the final block.
 Bool Inflate_inflate(const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, Error *e_rr);

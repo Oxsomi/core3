@@ -194,6 +194,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 
 			sawIhdr = true;
 		}
+
 		else if(type == 0x504C5445u) {    //"PLTE"
 
 			//PLTE: before the first IDAT, at most once, and illegal for gray and gray-alpha.
@@ -216,6 +217,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 			p->havePlte = true;
 			sawPlte = true;
 		}
+
 		else if(isIdat) {
 
 			if(idatEnded)
@@ -236,8 +238,10 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 				Buffer_memcpy(Buffer_createRef(copyBuf + copyPos, chunkLen), Buffer_createRefConst(body, chunkLen));
 				copyPos += chunkLen;
 			}
+
 			else p->idatTotal += chunkLen;
 		}
+
 		else if(type == 0x49454E44u) {    //"IEND"
 
 			if(chunkLen != 0)
@@ -245,6 +249,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 
 			sawIend = true;
 		}
+
 		else if(type == 0x74524E53u) {    //"tRNS"
 
 			//tRNS must come after PLTE (for indexed) and before the first IDAT, at most once.
@@ -276,6 +281,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 			p->haveTrns = true;
 			sawTrns = true;
 		}
+
 		else if(type == 0x67414D41u) {    //"gAMA"
 
 			if(sawIdat)
@@ -284,6 +290,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 			if(chunkLen == 4)
 				p->gamma = (F32) U32_swapEndianness(Buffer_readU32(buf, pos + 8, NULL, NULL)) / 100000.0f;
 		}
+
 		else if(type == 0x70485973u) {    //"pHYs"
 
 			if(sawIdat)
@@ -299,6 +306,7 @@ Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOn
 					p->xPixPerM = p->yPixPerM = 0;
 			}
 		}
+
 		else if(((type >> 24) & 0x20) == 0) {
 			//Unknown *critical* chunk (bit 5 of the first type character clear); the spec
 			// says an unhandled critical chunk is an error.
@@ -356,8 +364,11 @@ Bool Png_readInfo(const U8 *data, U64 length, PngInfo *infoOut, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	if(!data || !infoOut)
-		retError(clean, Error_nullPointer(0, "Png_readInfo()::data and infoOut are required"));
+	if(!data)
+		retError(clean, Error_nullPointer(0, "Png_readInfo()::data is required"));
+
+	if(!infoOut)
+		retError(clean, Error_nullPointer(2, "Png_readInfo()::infoOut is required"));
 
 	if(!png_signature(data, length))
 		retError(clean, Error_invalidParameter(0, 1, "Png_readInfo()::bad signature"));

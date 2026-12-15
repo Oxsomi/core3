@@ -22,15 +22,13 @@
 //Adler-32 values pinned to python's zlib.adler32; every implementation this CPU and build support must agree.
 
 #include "test_inflate_shared.h"
-#include "types/container/buffer.h"
-#include "types/base/buffer_base.h"
-#include "types/base/allocator.h"
-#include "types/base/error.h"
-#include "types/base/platform_types.h"
-#include "types/math/rand.h"
+
+namespace oxc { namespace c {
+	#include "types/math/rand.h"
+}}
 
 //The longest length below (two blocks of 5552 bytes and one more) and 16 bytes of room for the misaligned starts.
-#define INFLATE_ADLER32_SCRATCH (2 * 5552 + 1 + 16)
+static const U64 INFLATE_ADLER32_SCRATCH = 2 * 5552 + 1 + 16;
 
 static Bool adler32Is(const Buffer buf, EHashImplFlags only, U32 want) {
 	U32 hash = 0;
@@ -88,15 +86,15 @@ void Test_inflateAdler32(Test *t) {
 	//1 MiB and 13 pseudo random bytes, so the last block ends between vector steps.
 
 	const U64 bigLen = (1 << 20) + 13;
-	Buffer big = Buffer_createNull();
+	oxc::Buffer big(*t->alloc);
 
-	if(!Test_assert(t, "adler32 alloc", Buffer_createUninitializedBytes(bigLen + 16, t->alloc, &big, &t->err)))
+	if(!Test_assert(t, "adler32 alloc", big.createUninitializedBytes(bigLen + 16, &t->err)))
 		return;
 
 	U32 seed = Random_seed(5552, 65521);
 
 	for(U64 i = 0; i < bigLen + 16; ++i)
-		big.ptrNonConst[i] = (U8) Random_nextInt(&seed, 256);
+		big.handle().ptrNonConst[i] = (U8) Random_nextInt(&seed, 256);
 
 	//SWFallback everywhere and SWSimd on SIMD builds; Adler-32 has no hash instruction.
 
@@ -108,58 +106,52 @@ void Test_inflateAdler32(Test *t) {
 	const EHashImplFlags known = (EHashImplFlags) (EHashImplFlags_SWSimd | EHashImplFlags_SWFallback);
 	Test_assert(t, "adler32 supports nothing else", !(supported & ~known));
 
-	//One assert per implementation: the pinned values, then SWFallback's hash from every start 0 to 15 at every length
-	// up to 300 and around the 5552 byte blocks, over the pattern, the 0xFF run and the random bytes.
-
-	static const C8 *const implRows[EHashImpl_Count] = {
-		"adler32 HW matches", "adler32 SWSimd matches", "adler32 SWFallback matches"
+	static const C8 *const pinnedNames[] = {
+		"empty", "abc", "pangram", "pattern", "zeros", "maxA0", "5551", "5552", "5553", "11104", "11105"
 	};
+
+	for(U8 j = 0; j < 11; ++j) {
+
+		Bool match = Buffer_adler32(pinned[j]) == pinnedWant[j];
+
+		for(U8 i = 0; i < EHashImpl_Count; ++i) {
+
+			const EHashImplFlags only = (EHashImplFlags) (1 << i);
+
+			if(supported & only)
+				match &= adler32Is(pinned[j], only, pinnedWant[j]);
+		}
+
+		Test_assert(t, pinnedNames[j], match);
+	}
 
 	static const U64 bounds[4] = { 5551, 5552, 5553, 2 * 5552 + 1 };
 
-	for(U8 i = 0; i < EHashImpl_Count; ++i) {
-
-		const EHashImplFlags only = (EHashImplFlags) (1 << i);
-
-		if(!(supported & only))
-			continue;
+	if(hasSimd) {
 
 		Bool match = true;
-
-		for(U8 j = 0; j < 11; ++j)
-			match &= adler32Is(pinned[j], only, pinnedWant[j]);
 
 		for(U8 start = 0; start < 16; ++start) {
 
 			for(U64 len = 0; len <= 300; ++len)
-				match &= adler32Agrees(Buffer_createRefConst(pattern + start, len), only);
+				match &= adler32Agrees(Buffer_createRefConst(pattern + start, len), EHashImplFlags_SWSimd);
 
 			for(U8 j = 0; j < 4; ++j) {
-				match &= adler32Agrees(Buffer_createRefConst(pattern + start, bounds[j]), only);
-				match &= adler32Agrees(Buffer_createRefConst(ffs + start, bounds[j]), only);
+				match &= adler32Agrees(Buffer_createRefConst(pattern + start, bounds[j]), EHashImplFlags_SWSimd);
+				match &= adler32Agrees(Buffer_createRefConst(ffs + start, bounds[j]), EHashImplFlags_SWSimd);
 			}
 
-			match &= adler32Agrees(Buffer_createRefConst(big.ptr + start, bigLen), only);
+			match &= adler32Agrees(Buffer_createRefConst(big.handle().ptr + start, bigLen), EHashImplFlags_SWSimd);
 		}
 
-		Test_assert(t, implRows[i], match);
+		Test_assert(t, "adler32 misaligned inputs match SWFallback", match);
 	}
-
-	//Buffer_adler32 runs the fastest one.
-
-	Bool defaultMatch = true;
-
-	for(U8 j = 0; j < 11; ++j)
-		defaultMatch &= Buffer_adler32(pinned[j]) == pinnedWant[j];
-
-	Test_assert(t, "adler32 default matches", defaultMatch);
 
 	//A mixed set runs its supported member; refusals leave the output untouched: an empty set, only unsupported bits,
 	// an unknown bit, a null output.
 
 	const Buffer abc = pinned[1];
 	const EHashImplFlags hwOrFallback = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFallback);
-	const EHashImplFlags missing = EHashImplFlags_HW;
 
 	Test_assert(t, "adler32 mixed allowed set runs", adler32Is(abc, hwOrFallback, 0x024D0127));
 
@@ -171,7 +163,7 @@ void Test_inflateAdler32(Test *t) {
 	Test_assert(t, "adler32 empty allowed set is refused", refused && untouched == 0xA5A5A5A5);
 
 	err = Error_none();
-	refused = !Buffer_adler32Impl(abc, missing, &untouched, &err);
+	refused = !Buffer_adler32Impl(abc, EHashImplFlags_HW, &untouched, &err);
 	refused &= err.genericError == EGenericError_UnsupportedOperation;
 	Test_assert(t, "adler32 unsupported allowed set is refused", refused && untouched == 0xA5A5A5A5);
 
@@ -184,6 +176,4 @@ void Test_inflateAdler32(Test *t) {
 	refused = !Buffer_adler32Impl(abc, EHashImplFlags_All, NULL, &err);
 	refused &= err.genericError == EGenericError_NullPointer && err.paramId == 2;
 	Test_assert(t, "adler32 null output is refused", refused);
-
-	Buffer_free(&big, t->alloc);
 }

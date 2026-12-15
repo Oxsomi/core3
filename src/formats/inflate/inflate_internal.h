@@ -27,14 +27,14 @@
 
 //Code bits the primary Huffman table is indexed by; longer codes take one more lookup in a
 // second-level subtable.
-#define INFLATE_FAST_BITS 9
+enum { INFLATE_FAST_BITS = 9 };
 
 //The largest canonical code length DEFLATE allows (RFC 1951 3.2.3).
-#define INFLATE_MAX_BITS 15
+enum { INFLATE_MAX_BITS = 15 };
 
 //Largest second-level subtable area: zlib's bound for 286 symbols, root 9, max length 15 ("enough
 // 286 9 15"), which also covers the 30 distance symbols.
-#define INFLATE_SECOND_MAX 852
+enum { INFLATE_SECOND_MAX = 852 };
 
 //The next stream bits LSB-first in a U64, refilled up to eight bytes at a time; bitRead counts the
 // consumed bits so stored blocks can re-align to a byte boundary.
@@ -56,15 +56,20 @@ typedef struct InflateHuffman {
 } InflateHuffman;
 
 //Literal/length symbols run 0..287; the reserved 286/287 never appear in a valid stream but the
-// table must still cover them because a dynamic header can assign them lengths.
-#define INFLATE_LITSYM_COUNT 288
+// table must still cover them because the fixed table assigns them lengths.
+enum { INFLATE_LITSYM_COUNT = 288 };
 
 //Distance symbols run 0..29 (RFC 1951 3.2.5).
-#define INFLATE_DISTSYM_COUNT 30
+enum { INFLATE_DISTSYM_COUNT = 30 };
 
 //Inflate_inflate that also reports the consumed bits, so the zlib reader finds the Adler-32
 // trailer right after the final block.
 Bool Inflate_inflateConsumed(
-	const U8 *src, U64 srcLen, U8 *dst, U64 dstCap, U64 *writtenOut, U64 *consumedBitsOut,
+	const U8 *src,
+	U64 srcLen,
+	U8 *dst,
+	U64 dstCap,
+	U64 *writtenOut,
+	U64 *consumedBitsOut,
 	Error *e_rr
 );

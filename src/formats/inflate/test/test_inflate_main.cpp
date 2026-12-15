@@ -20,9 +20,11 @@
 
 //formats/inflate/test/test_inflate_main.cpp
 
-#include "types/test/test.h"
 #include "test_inflate_shared.h"
-#include "types/container/test/basic_alloc.h"
+
+namespace oxc { namespace c {
+	#include "types/container/test/basic_alloc.h"
+}}
 
 OXC3_TEST_MAIN(formats_inflate) {
 

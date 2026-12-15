@@ -20,18 +20,17 @@
 
 //formats/png/test/test_png_rejects.cpp
 
-//Every bad fixture carries its expected refusal from gen_fixtures.py and gets its own row.
-
+#include "types/container/string.hpp"
 #include "test_png_shared.h"
-#include "formats/png/png.h"
-#include "../png_internal.h"
-#include "formats/inflate/inflate.h"
-#include "types/base/error.h"
-#include "types/base/allocator.h"
-#include "types/base/buffer_base.h"
-#include "types/base/string_read_helper.h"
-#include "types/container/buffer.h"
-#include "types/container/string.h"
+
+namespace oxc { namespace c {
+	#include "formats/png/png.h"
+	#include "../png_internal.h"
+	#include "formats/inflate/inflate.h"
+	#include "types/base/endianness.h"
+}}
+
+using namespace oxc;
 
 void Test_PngRejectsCorrupt(Test *t) {
 
@@ -42,19 +41,16 @@ void Test_PngRejectsCorrupt(Test *t) {
 		Error decodeErr = Error_none();
 		PngInfo info = { 7, 8, 3, 4, 5, 6, 0.5f, 9, 10 };
 		const PngInfo before = info;
-		Buffer pixels = Buffer_createNull();
+		oxc::Buffer pixels(*t->alloc);
 
 		//The decode hands the pixel buffer over only once the whole image is known good, so a
 		// rejected file must leave the caller's info and pixels untouched. PngInfo has no padding.
-		Bool good = !Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &decodeErr) &&
+		Bool good = !Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels.handle(), &decodeErr) &&
 			decodeErr.genericError == fx->genericError &&
 			decodeErr.paramId == fx->paramId &&
 			decodeErr.errorSubId == fx->errorSubId &&
-			!pixels.ptr &&
+			!pixels.handle().ptr &&
 			Buffer_eq(Buffer_createRefConst(&info, sizeof(info)), Buffer_createRefConst(&before, sizeof(before)));
-
-		if(pixels.ptr)
-			t->alloc->free(t->alloc->ptr, pixels);
 
 		//The info-only pass is always run, even when the decode already failed above.
 		Error infoErr = Error_none();
@@ -76,19 +72,27 @@ void Test_PngRejectsCorrupt(Test *t) {
 
 void Test_PngRejectsNull(Test *t) {
 
-	Error local = Error_none();
-	PngInfo info;
-	Buffer pixels = Buffer_createNull();
+	PngInfo info{};
+	oxc::Buffer pixels(*t->alloc);
 	const PngFixture *fx = &pngFixtures[0];
 
-	Test_assert(t, "decode null data", !Png_decode(NULL, 100, t->alloc, &info, &pixels, &local));
-	Test_assert(t, "decode null alloc", !Png_decode(fx->data, fx->dataLen, NULL, &info, &pixels, &local));
-	Test_assert(t, "decode null pixelsOut", !Png_decode(fx->data, fx->dataLen, t->alloc, &info, NULL, &local));
-	Test_assert(t, "info null data", !Png_readInfo(NULL, 100, &info, &local));
-	Test_assert(t, "info null infoOut", !Png_readInfo(fx->data, fx->dataLen, NULL, &local));
+	for(U32 i = 0; i < 5; ++i) {
 
-	if(pixels.ptr)
-		t->alloc->free(t->alloc->ptr, pixels);
+		static const C8 *const names[] = {
+			"decode null data", "decode null alloc", "decode null pixelsOut", "info null data", "info null infoOut"
+		};
+
+		static const U32 params[] = { 0, 2, 4, 0, 2 };
+		Error local = Error_none();
+		const U8 *data = i == 0 || i == 3 ? NULL : fx->data;
+		const Bool ok = i < 3 ?
+			Png_decode(data, fx->dataLen, i == 1 ? NULL : t->alloc, &info, i == 2 ? NULL : &pixels.handle(), &local) :
+			Png_readInfo(data, fx->dataLen, i == 4 ? NULL : &info, &local);
+
+		Test_assert(t, names[i], !ok && local.genericError == EGenericError_NullPointer &&
+			local.paramId == params[i] && !local.errorSubId
+		);
+	}
 }
 
 //Deterministic mutation fuzz over the valid fixtures: flips IDAT bytes (chunk CRC repaired) and rewraps
@@ -114,8 +118,7 @@ static U32 fuzz_collectIdat(const U8 *f, U64 len, U64 *slots, U32 max) {
 
 	while(off + 12 <= len && count < max) {
 
-		const U64 chunkLen = ((U64) f[off] << 24) | ((U64) f[off + 1] << 16) |
-			((U64) f[off + 2] << 8) | f[off + 3];
+		const U64 chunkLen = U32_swapEndianness(Buffer_readU32(Buffer_createRefConst(f, len), off, NULL, NULL));
 
 		if(off + 12 + chunkLen > len)
 			break;
@@ -132,17 +135,14 @@ static U32 fuzz_collectIdat(const U8 *f, U64 len, U64 *slots, U32 max) {
 	return count;
 }
 
-static void fuzz_decodeAndFree(Test *t, const U8 *data, U64 len, U64 *okCount) {
+static void fuzz_decode(Test *t, const U8 *data, U64 len, U64 *okCount) {
 
 	PngInfo info;
-	Buffer pixels = Buffer_createNull();
+	oxc::Buffer pixels(*t->alloc);
 	Error local = Error_none();
 
-	if(Png_decode(data, len, t->alloc, &info, &pixels, &local))
+	if(Png_decode(data, len, t->alloc, &info, &pixels.handle(), &local))
 		++*okCount;
-
-	if(pixels.ptr)
-		t->alloc->free(t->alloc->ptr, pixels);
 }
 
 void Test_PngMutationFuzz(Test *t) {
@@ -158,10 +158,14 @@ void Test_PngMutationFuzz(Test *t) {
 		//Mode A: compressed-byte mutation with chunk CRC repair.
 		for(U64 m = 0; m < perMode; ++m) {
 
-			Buffer copy;
+			oxc::Buffer copyBytes(*t->alloc);
 
-			if(!t->alloc->alloc(t->alloc->ptr, fx->dataLen, &copy, NULL))
-				continue;
+			if(!copyBytes.createUninitializedBytes(fx->dataLen, &t->err)) {
+				Test_assert(t, "copy allocated", false);
+				return;
+			}
+
+			auto copy = copyBytes.handle();
 
 			Buffer_memcpy(Buffer_createRef(copy.ptrNonConst, fx->dataLen),
 				Buffer_createRefConst(fx->data, fx->dataLen)
@@ -181,16 +185,14 @@ void Test_PngMutationFuzz(Test *t) {
 
 				const U32 crc = fuzz_crc32(copy.ptr + chunkStart + 4, 4 + chunkLen);
 
-				copy.ptrNonConst[chunkStart + 8 + chunkLen] = (U8) (crc >> 24);
-				copy.ptrNonConst[chunkStart + 9 + chunkLen] = (U8) (crc >> 16);
-				copy.ptrNonConst[chunkStart + 10 + chunkLen] = (U8) (crc >> 8);
-				copy.ptrNonConst[chunkStart + 11 + chunkLen] = (U8) crc;
+				if(!Buffer_writeU32(copy, chunkStart + 8 + chunkLen, U32_swapEndianness(crc), &t->err)) {
+					Test_assert(t, "crc", false);
+					return;
+				}
 
-				fuzz_decodeAndFree(t, copy.ptr, fx->dataLen, &okCount);
+				fuzz_decode(t, copy.ptr, fx->dataLen, &okCount);
 				++attempts;
 			}
-
-			t->alloc->free(t->alloc->ptr, copy);
 		}
 	}
 
@@ -213,10 +215,14 @@ void Test_PngMutationFuzz(Test *t) {
 		for(U32 c = 0; c < idats; ++c)
 			idatTotal += slots[2 * c + 1];
 
-		Buffer idat;
+		oxc::Buffer idatBytes(*t->alloc);
 
-		if(!t->alloc->alloc(t->alloc->ptr, idatTotal, &idat, NULL))
-			continue;
+		if(!idatBytes.createUninitializedBytes(idatTotal, &t->err)) {
+			Test_assert(t, "idat allocated", false);
+			return;
+		}
+
+		auto idat = idatBytes.handle();
 
 		U64 ip = 0;
 
@@ -229,42 +235,45 @@ void Test_PngMutationFuzz(Test *t) {
 			ip += slots[2 * c + 1];
 		}
 
-		Buffer raw;
 		U64 rawLen = 0;
+		oxc::Buffer rawBytes(*t->alloc);
 
-		if(!t->alloc->alloc(t->alloc->ptr, idatTotal * 64 + 1024, &raw, NULL)) {
-			t->alloc->free(t->alloc->ptr, idat);
-			continue;
+		if(!rawBytes.createUninitializedBytes(idatTotal * 64 + 1024, &t->err)) {
+			Test_assert(t, "raw allocated", false);
+			return;
 		}
+
+		auto raw = rawBytes.handle();
 
 		const Bool inflated = Inflate_zlib(idat.ptr, idatTotal, raw.ptrNonConst,
 			Buffer_length(raw), &rawLen, NULL
 		);
 
-		t->alloc->free(t->alloc->ptr, idat);
-
-		if(!inflated || rawLen == 0) {
-			t->alloc->free(t->alloc->ptr, raw);
+		if(!inflated || !rawLen)
 			continue;
-		}
 
 		U64 state = 0xA5A5A5A55A5A5A5AULL ^ ((U64) f * 0x9E3779B97F4A7C15ULL);
 
 		for(U64 m = 0; m < perMode; ++m) {
 
-			Buffer file;
+			const U64 fileSize = fx->dataLen + rawLen + rawLen / 60000 * 5 + 128;
+			oxc::Buffer fileBytes(*t->alloc);
 
-			if(!t->alloc->alloc(t->alloc->ptr, fx->dataLen + rawLen + rawLen / 60000 * 5 + 128,
-				&file, NULL
-			))
-				continue;
-
-			Buffer filtered;
-
-			if(!t->alloc->alloc(t->alloc->ptr, rawLen, &filtered, NULL)) {
-				t->alloc->free(t->alloc->ptr, file);
-				continue;
+			if(!fileBytes.createUninitializedBytes(fileSize, &t->err)) {
+				Test_assert(t, "file allocated", false);
+				return;
 			}
+
+			auto file = fileBytes.handle();
+
+			oxc::Buffer filteredBytes(*t->alloc);
+
+			if(!filteredBytes.createUninitializedBytes(rawLen, &t->err)) {
+				Test_assert(t, "filtered allocated", false);
+				return;
+			}
+
+			auto filtered = filteredBytes.handle();
 
 			Buffer_memcpy(Buffer_createRef(filtered.ptrNonConst, rawLen), Buffer_createRefConst(raw.ptr, rawLen));
 			const U64 hit = fuzz_nextState(&state) % rawLen;
@@ -278,8 +287,8 @@ void Test_PngMutationFuzz(Test *t) {
 
 			while(src + 12 <= fx->dataLen) {
 
-				const U64 chunkLen = ((U64) fx->data[src] << 24) | ((U64) fx->data[src + 1] << 16) |
-					((U64) fx->data[src + 2] << 8) | fx->data[src + 3];
+				const auto source = Buffer_createRefConst(fx->data, fx->dataLen);
+				const U64 chunkLen = U32_swapEndianness(Buffer_readU32(source, src, NULL, NULL));
 
 				if(src + 12 + chunkLen > fx->dataLen)
 					break;
@@ -303,36 +312,42 @@ void Test_PngMutationFuzz(Test *t) {
 							const Bool last = (p + blk) >= rawLen;
 
 							b[o++] = last ? 1 : 0;
-							b[o++] = (U8) blk;
-							b[o++] = (U8) (blk >> 8);
-							b[o++] = (U8) (~blk);
-							b[o++] = (U8) (~blk >> 8);
+							if (
+								!Buffer_writeU16(file, o, (U16) blk, &t->err) ||
+								!Buffer_writeU16(file, o + 2, (U16) ~blk, &t->err)
+							) {
+								Test_assert(t, "block size", false);
+								return;
+							}
+
+							o += 4;
 							Buffer_memcpy(Buffer_createRef(b + o, blk), Buffer_createRefConst(filtered.ptr + p, blk));
 							o += blk;
 							p += blk;
 						}
 
-						const U32 ad = Buffer_adler32(Buffer_createRefConst(filtered.ptr, rawLen));
-						b[o++] = (U8) (ad >> 24);
-						b[o++] = (U8) (ad >> 16);
-						b[o++] = (U8) (ad >> 8);
-						b[o++] = (U8) ad;
+						const U32 ad = filteredBytes.adler32();
+						const U32 newLen = (U32) (o - dst - 4);
 
-						const U64 newLen = o - (dst + 8);
-						b[dst] = (U8) (newLen >> 24);
-						b[dst + 1] = (U8) (newLen >> 16);
-						b[dst + 2] = (U8) (newLen >> 8);
-						b[dst + 3] = (U8) newLen;
+						if (
+							!Buffer_writeU32(file, o, U32_swapEndianness(ad), &t->err) ||
+							!Buffer_writeU32(file, dst, U32_swapEndianness(newLen), &t->err)
+						) {
+							Test_assert(t, "size and hash", false);
+							return;
+						}
 
 						const U32 crc = fuzz_crc32(b + dst + 4, 4 + newLen);
-						b[o++] = (U8) (crc >> 24);
-						b[o++] = (U8) (crc >> 16);
-						b[o++] = (U8) (crc >> 8);
-						b[o++] = (U8) crc;
 
-						dst = o;
+						if(!Buffer_writeU32(file, o + 4, U32_swapEndianness(crc), &t->err)) {
+							Test_assert(t, "crc", false);
+							return;
+						}
+
+						dst = o + 8;
 					}
 				}
+
 				else {
 
 					if(dst + 12 + chunkLen > Buffer_length(file)) {
@@ -351,15 +366,10 @@ void Test_PngMutationFuzz(Test *t) {
 			}
 
 			if(ok && inserted) {
-				fuzz_decodeAndFree(t, file.ptr, dst, &okCount);
+				fuzz_decode(t, file.ptr, dst, &okCount);
 				++attempts;
 			}
-
-			t->alloc->free(t->alloc->ptr, filtered);
-			t->alloc->free(t->alloc->ptr, file);
 		}
-
-		t->alloc->free(t->alloc->ptr, raw);
 	}
 
 	//Every attempt must have run to completion; the value of this pass is what the sanitizer
@@ -369,16 +379,14 @@ void Test_PngMutationFuzz(Test *t) {
 
 	if(!fuzzOk) {
 
-		CharString msg = CharString_createNull();
+		String msg(*t->alloc);
 
-		if(CharString_format(t->alloc, &msg, NULL,
+		if(msg.format(NULL,
 			"mutation fuzz: attempts %llu (want >= %llu), okCount %llu",
 			(unsigned long long) attempts, (unsigned long long) ((U64) pngFixtureCount * perMode),
 			(unsigned long long) okCount
 		))
-			Test_print(t, msg.ptr);
-
-		CharString_free(&msg, t->alloc);
+			Test_print(t, msg.data());
 	}
 
 	Test_assert(t, "mutation fuzz", fuzzOk);

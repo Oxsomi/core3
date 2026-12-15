@@ -171,3 +171,37 @@ void InflateWriter_dynamicSym(InflateWriter *w, const U8 *lengths, U32 count, U3
 void InflateWriter_dynamicCl(InflateWriter *w, const U8 *clLens, U32 clSym) {
 	InflateWriter_putCode(w, dw_canonicalCode(clLens, 19, clSym), clLens[clSym]);
 }
+
+//A and B use two bits each, end-of-block uses one. No distances are emitted.
+void InflateWriter_literalBlock(InflateWriter *w, Bool final, Bool withB) {
+
+	U8 litLens[257]{};
+	litLens[65] = 2;
+	litLens[66] = 2;
+	litLens[256] = 1;
+
+	U8 clLens[19]{};
+	clLens[2] = 1;
+	clLens[1] = 2;
+	clLens[18] = 3;
+	clLens[0] = 3;
+
+	InflateWriter_dynamicBegin(w, final, 257, 1, clLens, 19);
+	InflateWriter_dynamicCl(w, clLens, 18);
+	InflateWriter_putBits(w, 54, 7);
+	InflateWriter_dynamicCl(w, clLens, 2);
+	InflateWriter_dynamicCl(w, clLens, 2);
+	InflateWriter_dynamicCl(w, clLens, 18);
+	InflateWriter_putBits(w, 127, 7);
+	InflateWriter_dynamicCl(w, clLens, 18);
+	InflateWriter_putBits(w, 40, 7);
+	InflateWriter_dynamicCl(w, clLens, 1);
+	InflateWriter_dynamicCl(w, clLens, 0);
+
+	InflateWriter_dynamicSym(w, litLens, 257, 65);
+
+	if(withB)
+		InflateWriter_dynamicSym(w, litLens, 257, 66);
+
+	InflateWriter_dynamicSym(w, litLens, 257, 256);
+}

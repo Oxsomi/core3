@@ -114,6 +114,7 @@ static Bool png_convGray8(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 pass
 	if(xStep == 1) {
 		Buffer_memcpy(Buffer_createRef(out + xStart, passWidth), Buffer_createRefConst(row, passWidth));
 	}
+
 	else {
 		for(U32 px = 0; px < passWidth; ++px)
 			out[xStart + px * xStep] = row[px];
@@ -179,7 +180,7 @@ static Bool png_convRgb8(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 passW
 	(void) ctx;
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U8 *s = row + 3 * px;
+		const U8 *s = row + (U64) 3 * px;
 		U8 *o = out + (U64) (xStart + px * xStep) * 4;
 
 		o[0] = s[0];
@@ -198,7 +199,7 @@ static Bool png_convRgb8Trns(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 p
 
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U8 *s = row + 3 * px;
+		const U8 *s = row + (U64) 3 * px;
 		U8 *o = out + (U64) (xStart + px * xStep) * 4;
 
 		o[0] = s[0];
@@ -218,9 +219,9 @@ static Bool png_convRgb16(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 pass
 
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px, NULL, NULL));
-		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px + 2, NULL, NULL));
-		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px + 4, NULL, NULL));
+		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px, NULL, NULL));
+		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px + 2, NULL, NULL));
+		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px + 4, NULL, NULL));
 		U8 *o = out + (U64) (xStart + px * xStep) * 8;
 
 		png_put16(o, r);
@@ -241,9 +242,9 @@ static Bool png_convRgb16Trns(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 
 
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px, NULL, NULL));
-		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px + 2, NULL, NULL));
-		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, 6 * px + 4, NULL, NULL));
+		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px, NULL, NULL));
+		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px + 2, NULL, NULL));
+		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 6 * px + 4, NULL, NULL));
 		U8 *o = out + (U64) (xStart + px * xStep) * 8;
 
 		png_put16(o, r);
@@ -263,6 +264,7 @@ static Bool png_convGa8(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 passWi
 		const U64 n = (U64) passWidth * 2;
 		Buffer_memcpy(Buffer_createRef(out + (U64) xStart * 2, n), Buffer_createRefConst(row, n));
 	}
+
 	else {
 
 		for(U32 px = 0; px < passWidth; ++px) {
@@ -286,8 +288,8 @@ static Bool png_convGa16(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 passW
 
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, 4 * px, NULL, NULL));
-		const U16 a = U16_swapEndianness(Buffer_readU16(rowBuf, 4 * px + 2, NULL, NULL));
+		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 4 * px, NULL, NULL));
+		const U16 a = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 4 * px + 2, NULL, NULL));
 		U8 *o = out + (U64) (xStart + px * xStep) * 4;
 
 		png_put16(o, g);
@@ -305,11 +307,12 @@ static Bool png_convRgba8(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 pass
 		const U64 n = (U64) passWidth * 4;
 		Buffer_memcpy(Buffer_createRef(out + (U64) xStart * 4, n), Buffer_createRefConst(row, n));
 	}
+
 	else {
 
 		for(U32 px = 0; px < passWidth; ++px) {
 
-			const U8 *s = row + 4 * px;
+			const U8 *s = row + (U64) 4 * px;
 			U8 *o = out + (U64) (xStart + px * xStep) * 4;
 
 			o[0] = s[0];
@@ -330,10 +333,10 @@ static Bool png_convRgba16(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 pas
 
 	for(U32 px = 0; px < passWidth; ++px) {
 
-		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, 8 * px, NULL, NULL));
-		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, 8 * px + 2, NULL, NULL));
-		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, 8 * px + 4, NULL, NULL));
-		const U16 a = U16_swapEndianness(Buffer_readU16(rowBuf, 8 * px + 6, NULL, NULL));
+		const U16 r = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 8 * px, NULL, NULL));
+		const U16 g = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 8 * px + 2, NULL, NULL));
+		const U16 b = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 8 * px + 4, NULL, NULL));
+		const U16 a = U16_swapEndianness(Buffer_readU16(rowBuf, (U64) 8 * px + 6, NULL, NULL));
 		U8 *o = out + (U64) (xStart + px * xStep) * 8;
 
 		png_put16(o, r);
@@ -449,6 +452,7 @@ Png_rowConv Png_pickRowConv(const PngParsed *p, PngRowCtx *ctx) {
 				? U16_swapEndianness(Buffer_readU16(trnsBuf, 2 * c, NULL, NULL))
 				: p->trns[1 + 2 * c];
 	}
+
 	else ctx->trnsVal[0] = ctx->trnsVal[1] = ctx->trnsVal[2] = 0xFFFFFFFFu;
 
 	switch(p->colorType) {

@@ -55,8 +55,14 @@ Bool Png_readInfo(const U8 *data, U64 length, PngInfo *infoOut, Error *e_rr);
 //Full decode. pixelsOut receives width*height pixels in infoOut->textureFormatId. It must be empty
 // or null on entry (a live buffer would be silently leaked); on success it owns the allocation, on
 // failure it is untouched.
-Bool Png_decode(const U8 *data, U64 length, const Allocator *alloc, PngInfo *infoOut, Buffer *pixelsOut,
-	Error *e_rr);
+Bool Png_decode(
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	PngInfo *infoOut,
+	Buffer *pixelsOut,
+	Error *e_rr
+);
 
 #ifdef __cplusplus
 	}

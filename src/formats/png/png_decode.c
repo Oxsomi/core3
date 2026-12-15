@@ -80,11 +80,17 @@ Bool Png_decode(
 	Buffer filteredBuf = Buffer_createNull();
 	Buffer pixels = Buffer_createNull();
 
-	if(!data || !alloc || !pixelsOut)
-		retError(clean, Error_nullPointer(0, "Png_decode()::data, alloc and pixelsOut are required"));
+	if(!data)
+		retError(clean, Error_nullPointer(0, "Png_decode()::data is required"));
+
+	if(!alloc)
+		retError(clean, Error_nullPointer(2, "Png_decode()::alloc is required"));
+
+	if(!pixelsOut)
+		retError(clean, Error_nullPointer(4, "Png_decode()::pixelsOut is required"));
 
 	if(Buffer_length(*pixelsOut) != 0)
-		retError(clean, Error_invalidParameter(0, 1, "Png_decode()::pixelsOut must be empty or null"));
+		retError(clean, Error_invalidParameter(4, 1, "Png_decode()::pixelsOut must be empty or null"));
 
 	if(!png_signature(data, length))
 		retError(clean, Error_invalidParameter(0, 2, "Png_decode()::bad signature"));

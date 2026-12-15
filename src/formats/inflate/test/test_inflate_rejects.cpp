@@ -22,13 +22,13 @@
 //Corrupt and hand-built reject streams must fail with the exact error subId and no overrun.
 
 #include "test_inflate_shared.h"
-#include "formats/inflate/inflate.h"
-#include "types/base/error.h"
-#include "types/base/buffer_base.h"
-#include "types/base/allocator.h"
+
+namespace oxc { namespace c {
+	#include "formats/inflate/inflate.h"
+}}
 
 //Stream scratch for the hand-built rows below; the largest stream here is a few dozen bytes.
-#define INFLATE_REJECT_CAP (64 * 1024)
+static const U64 INFLATE_REJECT_CAP = 64 * 1024;
 
 //One runtime reject row: decode a hand-built stream into an exactly-sized buffer with a guard
 // region behind it, and assert the exact subId plus an untouched guard.
@@ -42,12 +42,12 @@ static void rejectRow(
 	U32 wantSubId
 ) {
 
-	Buffer buf = Buffer_createNull();
+	oxc::Buffer buf(*t->alloc);
 
-	if(!Test_assert(t, name, t->alloc->alloc(t->alloc->ptr, cap + 64, &buf, &t->err)))
+	if(!Test_assert(t, name, buf.createUninitializedBytes(cap + 64, &t->err)))
 		return;
 
-	U8 *dst = buf.ptrNonConst;
+	U8 *dst = buf.handle().ptrNonConst;
 
 	for(U64 k = cap; k < cap + 64; ++k)
 		dst[k] = 0xA5;
@@ -68,8 +68,6 @@ static void rejectRow(
 		good = dst[k] == 0xA5;
 
 	Test_assert(t, name, good);
-
-	t->alloc->free(t->alloc->ptr, buf);
 }
 
 void Test_inflateRejects(Test *t) {
@@ -86,19 +84,16 @@ void Test_inflateRejects(Test *t) {
 	}
 	//Hand-built rejects: the shapes a fixture file would carry only as opaque bytes, built here
 	// so each row's intent is visible in the test.
-	Buffer streamBuf = Buffer_createNull();
-	Buffer outBuf = Buffer_createNull();
+	oxc::Buffer streamBuf(*t->alloc);
+	oxc::Buffer outBuf(*t->alloc);
 
 	if(!Test_assert(t, "alloc runtime buffers",
-		t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &streamBuf, &t->err) &&
-		t->alloc->alloc(t->alloc->ptr, INFLATE_REJECT_CAP, &outBuf, &t->err)
-	)) {
-		t->alloc->free(t->alloc->ptr, streamBuf);
-		t->alloc->free(t->alloc->ptr, outBuf);
+		streamBuf.createUninitializedBytes(INFLATE_REJECT_CAP, &t->err) &&
+		outBuf.createUninitializedBytes(INFLATE_REJECT_CAP, &t->err)
+	))
 		return;
-	}
 
-	U8 *stream = streamBuf.ptrNonConst;
+	U8 *stream = streamBuf.handle().ptrNonConst;
 
 	//Reserved length symbols: the fixed table gives 286 and 287 codes, the decoder must not.
 	static const U32 reservedLits[2] = { 286, 287 };
@@ -189,7 +184,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_putBits(&w, 0x42, 8);
 
 		U64 written = 0;
-		U8 *out = outBuf.ptrNonConst;
+		U8 *out = outBuf.handle().ptrNonConst;
 
 		const Bool ok = Inflate_zlib(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
 			written == 1 && out[0] == 'A';
@@ -261,45 +256,15 @@ void Test_inflateRejects(Test *t) {
 		rejectRow(t, "trunc_dist_extra", stream, 3, true, 4096, 28);
 	}
 
-	//A literal-only dynamic block: the distance table is all zeros, which is legal as long as no
-	// match ever references it. Exercises the dynamic writer end to end.
+	//A literal-only block permits a zero-length distance alphabet.
 	{
-		U8 litLens[257] = {0};
-		litLens[65] = 2;
-		litLens[66] = 2;
-		litLens[256] = 1;
-
-		U8 clLens[19] = {0};
-		clLens[2] = 1;
-		clLens[1] = 2;
-		clLens[18] = 3;
-		clLens[0] = 3;
-
-		InflateWriter w = {0};
-
+		InflateWriter w{};
 		InflateWriter_init(&w, stream, INFLATE_REJECT_CAP);
-		InflateWriter_dynamicBegin(&w, true, 257, 1, clLens, 19);
-
-		//lens expansion: 65 zeros, syms 65 and 66 at length 2, then 189 zeros (too long for one
-		// 18-run, so 138 + 51), EOB at length 1, and the distance length 0.
-		InflateWriter_dynamicCl(&w, clLens, 18);
-		InflateWriter_putBits(&w, 54, 7);     //18-run of 65 zeros
-		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 65 -> length 2
-		InflateWriter_dynamicCl(&w, clLens, 2);    //sym 66 -> length 2
-		InflateWriter_dynamicCl(&w, clLens, 18);
-		InflateWriter_putBits(&w, 127, 7);    //18-run of 138 zeros
-		InflateWriter_dynamicCl(&w, clLens, 18);
-		InflateWriter_putBits(&w, 40, 7);     //18-run of 51 zeros (138 + 51 = 189)
-		InflateWriter_dynamicCl(&w, clLens, 1);    //sym 256 -> length 1
-		InflateWriter_dynamicCl(&w, clLens, 0);    //dist sym 0 -> length 0
-
-		//body: "A", then end of block
-		InflateWriter_dynamicSym(&w, litLens, 257, 65);
-		InflateWriter_dynamicSym(&w, litLens, 257, 256);
+		InflateWriter_literalBlock(&w, true, false);
 		InflateWriter_align(&w);
 
 		U64 written = 0;
-		U8 *out = outBuf.ptrNonConst;
+		U8 *out = outBuf.handle().ptrNonConst;
 
 		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
 			written == 1 && out[0] == 'A';
@@ -416,7 +381,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_align(&w);
 
 		U64 written = 0;
-		U8 *out = outBuf.ptrNonConst;
+		U8 *out = outBuf.handle().ptrNonConst;
 
 		const Bool ok = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
 			written == 3 && out[0] == 13 && out[1] == 14 && out[2] == 5;
@@ -470,7 +435,7 @@ void Test_inflateRejects(Test *t) {
 		InflateWriter_fixedEnd(&w);
 
 		U64 written = 0;
-		U8 *out = outBuf.ptrNonConst;
+		U8 *out = outBuf.handle().ptrNonConst;
 
 		const Bool okSuccess = Inflate_inflate(stream, w.len, out, INFLATE_REJECT_CAP, &written, NULL) &&
 			written == 1 && out[0] == 'A';
@@ -479,7 +444,4 @@ void Test_inflateRejects(Test *t) {
 
 		Test_assert(t, "null error accepted", okSuccess && okFailure);
 	}
-
-	t->alloc->free(t->alloc->ptr, streamBuf);
-	t->alloc->free(t->alloc->ptr, outBuf);
 }

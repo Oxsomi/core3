@@ -66,7 +66,7 @@ caller sizes and owns the output buffer.
   16/17/18), canonical table builds with the oversubscribed and incomplete-table rules of the spec
   enforced; a truncated stream, a bad block type, a bad Huffman table or an output that would
   overflow the caller's buffer is an error, not a partial success.
-- **Shape**: a 64-bit bit buffer feeds a 9-bit primary Huffman table, with a canonical walk for the
+- **Shape**: a 64-bit bit buffer feeds a 9-bit primary Huffman table, with a second lookup for the
   10..15-bit codes; one table build per dynamic block, the fixed tables once per stream. Matches at
   distance >= 8 copy eight bytes at a time, the whole copy bound-checked once.
 - **Checksums**: Adler-32 is verified against the trailer; the check covers the whole output,
