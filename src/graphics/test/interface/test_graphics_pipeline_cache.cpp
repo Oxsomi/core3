@@ -141,8 +141,8 @@ namespace {
 namespace {
 
 	bool TestPipelineCache_ownDevice(
-		oxc::c::Test *t, const oxc::c::GraphicsDevice *suite, oxc::c::RefPtrType *instanceType,
-		oxc::c::GraphicsInstanceRef **instanceRef, oxc::c::GraphicsDeviceRef **deviceRef, const oxc::c::Buffer *cache
+		c::Test *t, const c::GraphicsDevice *suite, c::RefPtrType *instanceType,
+		c::GraphicsInstanceRef **instanceRef, c::GraphicsDeviceRef **deviceRef, const c::Buffer *cache
 	) {
 
 		using namespace oxc;
@@ -169,15 +169,22 @@ namespace {
 			RefPtr_data(*instanceRef, c::GraphicsInstance), &infos, NULL, &t->err
 		))) {
 
-			for(c::U64 i = 0; !created && i < infos.length; ++i)
+			const c::GraphicsDeviceInfo *match = NULL;
+
+			for(c::U64 i = 0; i < infos.length && !match; ++i)
 				if(c::Buffer_eq(
 					c::Buffer_createRefConst(infos.ptr[i].name, sizeof(infos.ptr[i].name)),
 					c::Buffer_createRefConst(suite->info.name, sizeof(suite->info.name))
 				))
-					created = c::Test_assert(t, "ownDevice", c::GraphicsDeviceRef_create(
-						*instanceRef, &infos.ptr[i], c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-						NULL, NULL, cache, deviceRef, &t->err
-					));
+					match = &infos.ptr[i];
+
+			c::Test_assert(t, "sameAdapter", match != NULL);
+
+			if(match)
+				created = c::Test_assert(t, "ownDevice", c::GraphicsDeviceRef_create(
+					*instanceRef, match, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
+					NULL, NULL, cache, deviceRef, &t->err
+				));
 		}
 
 		c::ListGraphicsDeviceInfo_free(&infos, alloc);
@@ -193,7 +200,7 @@ namespace createCacheProbe {
 
 	using namespace oxc::c;
 
-	void createWithCache(Test *t, const GraphicsDevice *suite, const oxc::c::Buffer *cache, U64 key, U64 bytes) {
+	void createWithCache(Test *t, const GraphicsDevice *suite, const c::Buffer *cache, U64 key, U64 bytes) {
 
 		RefPtrType instanceType{};
 		GraphicsInstanceRef *instance = nullptr;
