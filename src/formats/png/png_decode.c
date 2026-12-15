@@ -138,12 +138,12 @@ Bool Png_decode(
 	}
 
 	if(inflated != filteredSize)
-		retError(clean, Error_invalidParameter(0, 7, "Png_decode()::IDAT stream size mismatch"));
+		retError(clean, Error_invalidParameter(0, 49, "Png_decode()::IDAT stream size mismatch"));
 
 	//Inflate_zlib already verified the Adler-32; the stream must also have used every IDAT byte,
 	// so anything appended after the zlib stream is refused here instead of sliding past it.
 	if(consumed != p.idatTotal)
-		retError(clean, Error_invalidParameter(0, 6, "Png_decode()::IDAT trailing data"));
+		retError(clean, Error_invalidParameter(0, 48, "Png_decode()::IDAT trailing data"));
 
 	if(!alloc->alloc(alloc->ptr, pixelTotal, &pixels, e_rr)) {
 		s_uccess = false;
@@ -178,7 +178,7 @@ Bool Png_decode(
 			U8 *rowOut = pixels.ptrNonConst + (U64) (passes[pass].yStart + y * passes[pass].yStep) * stride;
 
 			if(!conv(&rowCtx, row, rowOut, passes[pass].width, passes[pass].xStart, passes[pass].xStep))
-				retError(clean, Error_invalidParameter(0, 8, "Png_decode()::palette index at or past plteCount"));
+				retError(clean, Error_invalidParameter(0, 50, "Png_decode()::palette index at or past plteCount"));
 
 			prev = row;
 			pos += rowBytes;

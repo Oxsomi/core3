@@ -63,7 +63,7 @@ static const U32 png_crcTable[256] = {
 	0xB3667A2Eu, 0xC4614AB8u, 0x5D681B02u, 0x2A6F2B94u, 0xB40BBE37u, 0xC30C8EA1u, 0x5A05DF1Bu, 0x2D02EF8Du,
 };
 
-static U32 png_crc(U32 crc, const U8 *data, U64 length) {
+U32 png_crc(U32 crc, const U8 *data, U64 length) {
 	for(U64 i = 0; i < length; ++i)
 		crc = png_crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
 	return crc;

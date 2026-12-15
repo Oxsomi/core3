@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/types.h"
+#include "types/base/error.h"
 #include "types/test/test.h"
 
 //The suite entries (test_png_bitexact.cpp, test_png_rejects.cpp, called from test_png_main.cpp).
@@ -62,11 +63,17 @@ typedef struct PngFixture {
 extern const PngFixture pngFixtures[];
 extern const U32 pngFixtureCount;
 
-//Crafted files that must be rejected: broken CRCs, bad headers, ordering violations, truncation.
+//Crafted files that must be rejected. Each row carries the Png_decode refusal, and whether Png_readInfo
+// refuses it and with which sub-ID.
 typedef struct PngBadFixture {
 	const C8 *name;
 	const U8 *data;
 	U64 dataLen;
+	EGenericError genericError;
+	U32 paramId;
+	U32 errorSubId;
+	Bool infoRejects;
+	U32 infoSubId;
 } PngBadFixture;
 
 extern const PngBadFixture pngBadFixtures[];

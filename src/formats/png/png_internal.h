@@ -25,6 +25,10 @@
 #include "types/base/error.h"
 #include "types/base/types.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 //One Adam7 pass; the non-interlaced image is a single pass with step 1 over the whole frame.
 typedef struct PngPass {
 	U32 xStart, yStart, xStep, yStep;
@@ -69,6 +73,9 @@ typedef Bool (*Png_rowConv)(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 pa
 //png.c: the 8-byte PNG file signature check.
 Bool png_signature(const U8 *data, U64 length);
 
+//Table-driven CRC-32 continuing crc: start from 0xFFFFFFFF, xor the result with 0xFFFFFFFF.
+U32 png_crc(U32 crc, const U8 *data, U64 length);
+
 //png.c: output texture format id for a color type and bit depth.
 U8 png_textureFormat(U8 colorType, U8 bitDepth, Bool withAlpha);
 
@@ -85,3 +92,7 @@ Bool Png_unfilter(U8 *row, const U8 *prev, U64 rowLength, U32 bpp, U8 filter, Er
 
 //png_convert.c: fill ctx from the parsed state and return the row converter for this image.
 Png_rowConv Png_pickRowConv(const PngParsed *p, PngRowCtx *ctx);
+
+#ifdef __cplusplus
+	}
+#endif

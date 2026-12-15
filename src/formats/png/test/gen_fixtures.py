@@ -1,4 +1,23 @@
 #!/usr/bin/env python3
+# OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+# Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see https://github.com/Oxsomi/core3/blob/main/LICENSE.
+# Be aware that GPL3 requires closed source products to be GPL3 too if released to the public.
+# To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
+# This is called dual licensing.
+
 # Generates test_png_fixtures_gen.cpp: hand-built PNG fixtures as C arrays with python-computed expect lists.
 
 import zlib, struct
@@ -158,7 +177,7 @@ def fmt_of(depth, ctype, has_trns):
 
 fixtures = []       # (name, png, fmtcode, w, h, expect)
 info_fixtures = []  # (name, png, w, h, fmtcode, gamma, xPixPerM, yPixPerM, decodeOk)
-bad = []            # (name, png)
+bad = []            # (name, png, decode subId, readInfo subId or None when readInfo accepts it)
 
 def good(name, png, fmtcode, w, h, expect):
     fixtures.append((name, png, fmtcode, w, h, expect))
@@ -166,8 +185,8 @@ def good(name, png, fmtcode, w, h, expect):
 def good_info(name, png, w, h, fmtcode, gamma, xPixPerM, yPixPerM, decodeOk):
     info_fixtures.append((name, png, w, h, fmtcode, gamma, xPixPerM, yPixPerM, decodeOk))
 
-def bad_fixture(name, png):
-    bad.append((name, png))
+def bad_fixture(name, png, sub, info_sub=None):
+    bad.append((name, png, sub, info_sub))
 
 def cname(name):
     parts = name.split("_")
@@ -248,8 +267,8 @@ good_info("info_truncated_ihdr", b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pa
 # ---------------------------------------------------------------- corrupt fixtures (decode must refuse)
 # One per distinct check the decoder performs, plus a few ordering cases. `base` is a small valid RGB8
 # image that most of these mutate; the IHDR variants splice a fresh header onto base's IDAT/IEND tail.
-# Each is expected to fail Png_decode; the s_infoReject list in test_png_rejects.cpp names the subset
-# that must also fail the info-only pass (the rest are refused only once pixel data is touched).
+# Each call carries the Png_decode errorSubId and the Png_readInfo one, None when the info-only pass
+# accepts the file.
 base = build(2, 2, 8, 2, gen_rows(2, 2, 3, 8, 120))
 ia = base.find(b"IDAT")                            #offset of the "IDAT" type string
 ilen = struct.unpack(">I", base[ia - 4:ia])[0]     #compressed byte count
@@ -259,75 +278,75 @@ def ihdr_variant(w=2, h=2, d=8, ct=2, cm=0, fm=0, il=0):
     #A fresh IHDR spliced onto base's IDAT/IEND tail; every field except w/h/d/ct stays legal.
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, d, ct, cm, fm, il)) + base[33:]
 
-bad_fixture("bad_signature", b"\x88PNG\r\n\x1a\n" + base[8:])
-bad_fixture("no_ihdr", b"\x89PNG\r\n\x1a\n" + chunk(b"IEND", b""))
-bad_fixture("ihdr_not_first", b"\x89PNG\r\n\x1a\n" + chunk(b"tEXt", b"a\0b") + base[8:])
-bad_fixture("ihdr_bad_len", b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBB", 2, 2, 8, 2, 0, 0)) + base[33:])
-bad_fixture("ihdr_twice", base[:33] + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) + base[33:])
-bad_fixture("ihdr_zero_width", ihdr_variant(w=0))
-bad_fixture("ihdr_zero_height", ihdr_variant(h=0))
-bad_fixture("ihdr_dim_too_big", ihdr_variant(w=0x80000000))
-bad_fixture("huge_dims", ihdr_variant(w=0x8000000, h=0x4000000))    #w*h*bytesOut crosses the 2^47 bound
-bad_fixture("ihdr_bad_depth", ihdr_variant(d=3))
-bad_fixture("rgb_depth1", ihdr_variant(d=1))
-bad_fixture("ga_depth1", ihdr_variant(d=1, ct=4))
-bad_fixture("rgba_depth1", ihdr_variant(d=1, ct=6))
-bad_fixture("pal_bad_depth", ihdr_variant(d=16, ct=3))
-bad_fixture("ihdr_bad_compression", ihdr_variant(cm=1))
-bad_fixture("ihdr_bad_filter", ihdr_variant(fm=1))
-bad_fixture("ihdr_bad_interlace", ihdr_variant(il=2))
+bad_fixture("bad_signature", b"\x88PNG\r\n\x1a\n" + base[8:], 2, 1)
+bad_fixture("no_ihdr", b"\x89PNG\r\n\x1a\n" + chunk(b"IEND", b""), 39, 39)
+bad_fixture("ihdr_not_first", b"\x89PNG\r\n\x1a\n" + chunk(b"tEXt", b"a\0b") + base[8:], 19, 19)
+bad_fixture("ihdr_bad_len", b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBB", 2, 2, 8, 2, 0, 0)) + base[33:], 20, 20)
+bad_fixture("ihdr_twice", base[:33] + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) + base[33:], 21, 21)
+bad_fixture("ihdr_zero_width", ihdr_variant(w=0), 10, 10)
+bad_fixture("ihdr_zero_height", ihdr_variant(h=0), 10, 10)
+bad_fixture("ihdr_dim_too_big", ihdr_variant(w=0x80000000), 10, 10)
+bad_fixture("huge_dims", ihdr_variant(w=0x8000000, h=0x4000000), 3, None)    #w*h*bytesOut crosses the 2^47 bound
+bad_fixture("ihdr_bad_depth", ihdr_variant(d=3), 11, 11)
+bad_fixture("rgb_depth1", ihdr_variant(d=1), 14, 14)
+bad_fixture("ga_depth1", ihdr_variant(d=1, ct=4), 14, 14)
+bad_fixture("rgba_depth1", ihdr_variant(d=1, ct=6), 14, 14)
+bad_fixture("pal_bad_depth", ihdr_variant(d=16, ct=3), 13, 13)
+bad_fixture("ihdr_bad_compression", ihdr_variant(cm=1), 15, 15)
+bad_fixture("ihdr_bad_filter", ihdr_variant(fm=1), 15, 15)
+bad_fixture("ihdr_bad_interlace", ihdr_variant(il=2), 16, 16)
 c = bytearray(base); c[29] ^= 0xFF                  #corrupt the IHDR chunk CRC
-bad_fixture("bad_crc_ihdr", bytes(c))
+bad_fixture("bad_crc_ihdr", bytes(c), 18, 18)
 c = bytearray(base); c[ia + 4 + ilen] ^= 0xFF       #corrupt the IDAT chunk CRC
-bad_fixture("bad_crc_idat", bytes(c))
-bad_fixture("gray_with_plte", build(2, 1, 8, 0, gen_rows(2, 1, 1, 8, 131), plte=plte16))
-bad_fixture("pal_no_plte", build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 132, maxv=16)))
-bad_fixture("plte_bad_len", base[:33] + chunk(b"PLTE", b"\x00\x00\x00\x00") + base[33:])
-bad_fixture("plte_too_many", base[:33] + chunk(b"PLTE", bytes(771)) + base[33:])
-bad_fixture("trns_type6", build(2, 1, 8, 6, gen_rows(2, 1, 4, 8, 133), trns=bytes([0, 10, 0, 20, 0, 30])))
+bad_fixture("bad_crc_idat", bytes(c), 18, 18)
+bad_fixture("gray_with_plte", build(2, 1, 8, 0, gen_rows(2, 1, 1, 8, 131), plte=plte16), 22, 22)
+bad_fixture("pal_no_plte", build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 132, maxv=16)), 25, 25)
+bad_fixture("plte_bad_len", base[:33] + chunk(b"PLTE", b"\x00\x00\x00\x00") + base[33:], 22, 22)
+bad_fixture("plte_too_many", base[:33] + chunk(b"PLTE", bytes(771)) + base[33:], 22, 22)
+bad_fixture("trns_type6", build(2, 1, 8, 6, gen_rows(2, 1, 4, 8, 133), trns=bytes([0, 10, 0, 20, 0, 30])), 33, 33)
 #tRNS must follow PLTE for an indexed image; splice the two chunks in the opposite order to test it.
 ip = build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 137, maxv=16), plte=plte4, trns=bytes([255, 0, 128]))
-bad_fixture("trns_before_plte", ip[:33] + ip[57:72] + ip[33:57] + ip[72:])       #tRNS(15B) before PLTE(24B)
+bad_fixture("trns_before_plte", ip[:33] + ip[57:72] + ip[33:57] + ip[72:], 29, 29)       #tRNS(15B) before PLTE(24B)
 ip2 = build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 138, maxv=16), plte=plte4, trns=b"")
-bad_fixture("trns_empty_before_plte", ip2[:33] + ip2[57:69] + ip2[33:57] + ip2[69:])    #empty tRNS(12B) first
-bad_fixture("trns_longer_than_plte", build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 136, maxv=16), plte=plte4, trns=bytes(8)))
-bad_fixture("bad_filter_type", build(1, 1, 8, 0, gen_rows(1, 1, 1, 8, 134), filters=[5]))
-bad_fixture("idat_short_stream", base[:ia - 4] + chunk(b"IDAT", base[ia + 4:ia + 4 + max(1, ilen // 2)]) + base[iend_pos - 4:])
-bad_fixture("bad_zlib_header", base[:ia - 4] + chunk(b"IDAT", b"\xff\xff\xff\xff") + base[iend_pos - 4:])
-bad_fixture("no_iend", base[:len(base) - 12])
-bad_fixture("iend_bad_len", base[:iend_pos - 4] + chunk(b"IEND", b"\0"))
-bad_fixture("truncated", base[:ia + 4 + ilen // 2])    #cut mid-IDAT-data: declared length exceeds what is left
+bad_fixture("trns_empty_before_plte", ip2[:33] + ip2[57:69] + ip2[33:57] + ip2[69:], 29, 29)    #empty tRNS(12B) first
+bad_fixture("trns_longer_than_plte", build(2, 1, 4, 3, gen_rows(2, 1, 1, 4, 136, maxv=16), plte=plte4, trns=bytes(8)), 32, 32)
+bad_fixture("bad_filter_type", build(1, 1, 8, 0, gen_rows(1, 1, 1, 8, 134), filters=[5]), 45, None)
+bad_fixture("idat_short_stream", base[:ia - 4] + chunk(b"IDAT", base[ia + 4:ia + 4 + max(1, ilen // 2)]) + base[iend_pos - 4:], 22, None)
+bad_fixture("bad_zlib_header", base[:ia - 4] + chunk(b"IDAT", b"\xff\xff\xff\xff") + base[iend_pos - 4:], 1, None)
+bad_fixture("no_iend", base[:len(base) - 12], 41, None)
+bad_fixture("iend_bad_len", base[:iend_pos - 4] + chunk(b"IEND", b"\0"), 27, None)
+bad_fixture("truncated", base[:ia + 4 + ilen // 2], 17, 17)    #cut mid-IDAT-data: declared length exceeds what is left
 tc = chunk(b"tEXt", b"a\0b")
 comp = base[ia + 4:ia + 4 + ilen]
-bad_fixture("idat_noncontig", base[:ia - 4] + chunk(b"IDAT", comp[:5]) + tc + chunk(b"IDAT", comp[5:]) + base[iend_pos - 4:])
-bad_fixture("no_idat", base[:ia - 4] + chunk(b"IEND", b""))
+bad_fixture("idat_noncontig", base[:ia - 4] + chunk(b"IDAT", comp[:5]) + tc + chunk(b"IDAT", comp[5:]) + base[iend_pos - 4:], 26, None)
+bad_fixture("no_idat", base[:ia - 4] + chunk(b"IEND", b""), 40, None)
 c = bytearray(base); c[ia - 4] = 0xFF              #inflate the IDAT length field to 0xFF......
-bad_fixture("chunk_len_huge", bytes(c))
-bad_fixture("unknown_critical", base[:33] + chunk(b"XYZW", b"") + base[33:])    #'X' has bit 5 clear -> critical
-bad_fixture("idat_empty", base[:ia - 4] + chunk(b"IDAT", b"") + base[iend_pos - 4:])
+bad_fixture("chunk_len_huge", bytes(c), 17, 17)
+bad_fixture("unknown_critical", base[:33] + chunk(b"XYZW", b"") + base[33:], 37, 37)    #'X' has bit 5 clear -> critical
+bad_fixture("idat_empty", base[:ia - 4] + chunk(b"IDAT", b"") + base[iend_pos - 4:], 42, None)
 
 #The exact overflow header, and one just under the 2^47 output bound: the first must
 #trip the size guard, the second must slip past it and be caught by the IDAT ratio instead.
-bad_fixture("ihdr_pixel_wrap", ihdr_variant(w=0x7FFFFFFF, h=0x40000001, d=16, ct=6))
-bad_fixture("ihdr_just_under_bound", ihdr_variant(w=0x7FFFFFFF, h=0x2000, d=16, ct=6))
+bad_fixture("ihdr_pixel_wrap", ihdr_variant(w=0x7FFFFFFF, h=0x40000001, d=16, ct=6), 3, None)
+bad_fixture("ihdr_just_under_bound", ihdr_variant(w=0x7FFFFFFF, h=0x2000, d=16, ct=6), 5, None)
 
 #Gray tRNS must be exactly 2 bytes and truecolor exactly 6; a second tRNS is refused.
-bad_fixture("trns_gray_bad_len", build(2, 1, 8, 0, gen_rows(2, 1, 1, 8, 141), trns=bytes([0, 5, 9])))
-bad_fixture("trns_rgb_bad_len", build(2, 1, 8, 2, gen_rows(2, 1, 3, 8, 142), trns=bytes([0, 10, 0, 20, 0])))
+bad_fixture("trns_gray_bad_len", build(2, 1, 8, 0, gen_rows(2, 1, 1, 8, 141), trns=bytes([0, 5, 9])), 30, 30)
+bad_fixture("trns_rgb_bad_len", build(2, 1, 8, 2, gen_rows(2, 1, 3, 8, 142), trns=bytes([0, 10, 0, 20, 0])), 31, 31)
 tg = build(2, 1, 8, 0, gen_rows(2, 1, 1, 8, 143), trns=bytes([0, 5]))
 it = tg.find(b"tRNS") - 4                                   #start of the tRNS chunk (length field)
 tend = it + 12 + struct.unpack(">I", tg[it:it + 4])[0]      #end of that chunk
-bad_fixture("trns_twice", tg[:tend] + tg[it:tend] + tg[tend:])
+bad_fixture("trns_twice", tg[:tend] + tg[it:tend] + tg[tend:], 34, 34)
 
 #Palette entries past 2^bitDepth, an index at or past PLTE, bytes after IEND, and data after the
 #zlib stream in IDAT are all refused.
-bad_fixture("plte_too_many_for_depth", build(2, 1, 1, 3, gen_rows(2, 1, 1, 1, 144, maxv=2), plte=plte4))
-bad_fixture("pal_index_oob", build(4, 1, 8, 3, [[255, 3, 100, 1]], plte=plte4))
-bad_fixture("trailing_after_iend", base + b"\x00\x00\x00\x00")
-bad_fixture("idat_trailing_data", base[:ia - 4] + chunk(b"IDAT", comp + b"\xff\xff\xff\xff") + base[iend_pos - 4:])
+bad_fixture("plte_too_many_for_depth", build(2, 1, 1, 3, gen_rows(2, 1, 1, 1, 144, maxv=2), plte=plte4), 23, 23)
+bad_fixture("pal_index_oob", build(4, 1, 8, 3, [[255, 3, 100, 1]], plte=plte4), 50, None)
+bad_fixture("trailing_after_iend", base + b"\x00\x00\x00\x00", 44, None)
+bad_fixture("idat_trailing_data", base[:ia - 4] + chunk(b"IDAT", comp + b"\xff\xff\xff\xff") + base[iend_pos - 4:], 48, None)
 #The stream with its own 4-byte trailer appended again: a last-4-bytes Adler-32 compare would read
 #the repeat as the checksum and pass, so this row exercises the consumed-length check.
-bad_fixture("idat_trailing_trailer", base[:ia - 4] + chunk(b"IDAT", comp + comp[-4:]) + base[iend_pos - 4:])
+bad_fixture("idat_trailing_trailer", base[:ia - 4] + chunk(b"IDAT", comp + comp[-4:]) + base[iend_pos - 4:], 48, None)
 
 # ---------------------------------------------------------------- emission
 
@@ -386,11 +405,12 @@ def emit_cpp():
 			cstr(name), c, len(png), FMT_NAMES[fmtcode], w, h, c, len(expect)))
 	lines += ["};", "",
 		"const U32 pngFixtureCount = sizeof(pngFixtures) / sizeof(pngFixtures[0]);", ""]
-	for name, png in bad:
+	for name, png, sub, info_sub in bad:
 		emit_array(lines, "pngBad" + cname(name), png)
 	lines.append("const PngBadFixture pngBadFixtures[] = {")
-	for name, png in bad:
-		lines.append("\t{ %s, pngBad%s, %d }," % (cstr(name), cname(name), len(png)))
+	for name, png, sub, info_sub in bad:
+		lines.append("\t{ %s, pngBad%s, %d, EGenericError_InvalidParameter, 0, %d, %s, %d }," % (
+			cstr(name), cname(name), len(png), sub, "true" if info_sub is not None else "false", info_sub or 0))
 	lines += ["};", "",
 		"const U32 pngBadFixtureCount = sizeof(pngBadFixtures) / sizeof(pngBadFixtures[0]);", ""]
 	for name, png, w, h, fmtcode, gamma, xp, yp, ok in info_fixtures:

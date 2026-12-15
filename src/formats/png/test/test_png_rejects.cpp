@@ -20,11 +20,11 @@
 
 //formats/png/test/test_png_rejects.cpp
 
-//Corrupt files must fail the decode; expected failures route their Error to a local so the
-// harness keeps counting asserts. Fixtures with broken headers must also fail the info-only pass.
+//Every bad fixture carries its expected refusal from gen_fixtures.py and gets its own row.
 
 #include "test_png_shared.h"
 #include "formats/png/png.h"
+#include "../png_internal.h"
 #include "formats/inflate/inflate.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
@@ -33,86 +33,45 @@
 #include "types/container/buffer.h"
 #include "types/container/string.h"
 
-//Fixtures whose break is visible before the first IDAT, so the info-only pass must refuse them
-// too. Everything else (bomb bounds, filter bytes, zlib/trailer faults) only fails a full decode.
-static const C8 *const s_infoReject[] = {
-	"bad_signature", "no_ihdr", "ihdr_not_first", "ihdr_bad_len", "ihdr_twice", "ihdr_zero_width",
-	"ihdr_zero_height", "ihdr_dim_too_big", "ihdr_bad_depth", "rgb_depth1", "ga_depth1", "rgba_depth1",
-	"pal_bad_depth", "ihdr_bad_compression", "ihdr_bad_filter", "ihdr_bad_interlace", "bad_crc_ihdr",
-	"bad_crc_idat", "gray_with_plte", "pal_no_plte", "plte_bad_len", "plte_too_many",
-	"plte_too_many_for_depth", "trns_type6", "trns_before_plte", "trns_empty_before_plte",
-	"trns_longer_than_plte", "trns_gray_bad_len", "trns_rgb_bad_len", "trns_twice", "truncated",
-	"chunk_len_huge", "unknown_critical"
-};
-
-//The subId each fixture's Error must carry: the break has to be the check that fires, not an
-// earlier one that happens to refuse the same file. 0 leaves the failure site unpinned.
-static const C8 *const s_subIdNames[] = {
-	"ihdr_pixel_wrap", "ihdr_just_under_bound", "trns_gray_bad_len", "trns_rgb_bad_len",
-	"trns_twice", "plte_too_many_for_depth", "trailing_after_iend", "idat_trailing_data",
-	"idat_trailing_trailer", "pal_index_oob"
-};
-
-static const U32 s_subIdValues[] = { 3, 5, 30, 31, 34, 23, 44, 6, 6, 8 };
-
-static Bool pngTest_nameEquals(const C8 *a, const C8 *b) {
-	CharString ca = CharString_createRefCStrConst(a);
-	return CharString_equalsCStringSensitive(&ca, b);
-}
-
-static Bool pngTest_infoRejects(const C8 *name) {
-
-	for(U32 i = 0; i < sizeof(s_infoReject) / sizeof(s_infoReject[0]); ++i) {
-		if(pngTest_nameEquals(name, s_infoReject[i]))
-			return true;
-	}
-
-	return false;
-}
-
-static U32 pngTest_expectedSubId(const C8 *name) {
-
-	for(U32 i = 0; i < sizeof(s_subIdNames) / sizeof(s_subIdNames[0]); ++i) {
-		if(pngTest_nameEquals(name, s_subIdNames[i]))
-			return s_subIdValues[i];
-	}
-
-	return 0;
-}
-
 void Test_PngRejectsCorrupt(Test *t) {
-
-	Bool allOk = true;
 
 	for(U32 i = 0; i < pngBadFixtureCount; ++i) {
 
 		const PngBadFixture *fx = &pngBadFixtures[i];
-		Error local = Error_none();
-		PngInfo info;
+
+		Error decodeErr = Error_none();
+		PngInfo info = { 7, 8, 3, 4, 5, 6, 0.5f, 9, 10 };
+		const PngInfo before = info;
 		Buffer pixels = Buffer_createNull();
 
-		const Bool rejected = !Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &local);
-
 		//The decode hands the pixel buffer over only once the whole image is known good, so a
-		// rejected file must leave the caller's pixelsOut untouched.
-		const Bool untouched = pixels.ptr == NULL;
+		// rejected file must leave the caller's info and pixels untouched. PngInfo has no padding.
+		Bool good = !Png_decode(fx->data, fx->dataLen, t->alloc, &info, &pixels, &decodeErr) &&
+			decodeErr.genericError == fx->genericError &&
+			decodeErr.paramId == fx->paramId &&
+			decodeErr.errorSubId == fx->errorSubId &&
+			!pixels.ptr &&
+			Buffer_eq(Buffer_createRefConst(&info, sizeof(info)), Buffer_createRefConst(&before, sizeof(before)));
 
 		if(pixels.ptr)
 			t->alloc->free(t->alloc->ptr, pixels);
 
-		const U32 wantSubId = pngTest_expectedSubId(fx->name);
-		const Bool subIdOk = wantSubId == 0 || local.errorSubId == wantSubId;
+		//The info-only pass is always run, even when the decode already failed above.
+		Error infoErr = Error_none();
+		PngInfo infoOnly = before;
+		const Bool infoOk = Png_readInfo(fx->data, fx->dataLen, &infoOnly, &infoErr);
 
-		const Bool infoOk = !pngTest_infoRejects(fx->name) ||
-			!Png_readInfo(fx->data, fx->dataLen, &info, &local);
+		if(fx->infoRejects)
+			good = good && !infoOk &&
+				infoErr.genericError == fx->genericError &&
+				infoErr.paramId == fx->paramId &&
+				infoErr.errorSubId == fx->infoSubId &&
+				Buffer_eq(Buffer_createRefConst(&infoOnly, sizeof(infoOnly)), Buffer_createRefConst(&before, sizeof(before)));
 
-		if(!rejected || !untouched || !subIdOk || !infoOk) {
-			Test_print(t, fx->name);
-			allOk = false;
-		}
+		else good = good && infoOk;
+
+		Test_assert(t, fx->name, good);
 	}
-
-	Test_assert(t, "corrupt fixtures rejected", allOk);
 }
 
 void Test_PngRejectsNull(Test *t) {
@@ -140,16 +99,7 @@ static U64 fuzz_nextState(U64 *state) {
 }
 
 static U32 fuzz_crc32(const U8 *d, U64 len) {
-
-	U32 crc = 0xFFFFFFFFu;
-
-	for(U64 i = 0; i < len; ++i) {
-		crc ^= d[i];
-		for(U32 k = 0; k < 8; ++k)
-			crc = (crc & 1u) ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
-	}
-
-	return crc ^ 0xFFFFFFFFu;
+	return png_crc(0xFFFFFFFFu, d, len) ^ 0xFFFFFFFFu;
 }
 
 static Bool fuzz_isIdat(const U8 *f, U64 off) {
