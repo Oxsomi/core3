@@ -39,8 +39,8 @@ extern "C" void Test_filePlatformRows(Test *t) {
 
 	Test_setModule(t, "File/FdZero");
 
-	const c::Allocator &alloc = *t->alloc;
-	c::Error *e_rr = &t->err;
+	const Allocator &alloc = *t->alloc;
+	auto *e_rr = &t->err;
 
 	const C8 payload[] = "abcd";
 	const U64 length = sizeof(payload) - 1;
@@ -63,7 +63,7 @@ extern "C" void Test_filePlatformRows(Test *t) {
 	const Bool ready = wasClosed || (flags >= 0 && close(STDIN_FILENO) == 0);
 
 	if(Test_assert(t, "freeStdin", ready)) {
-		const Bool opened = oxc::FileHandle::open(loc, types, handle, c::EFileOpenType_Read, false, e_rr);
+		const Bool opened = oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr);
 		const Bool onZero = opened && handle.data()->ext == (void*) (intptr_t) 1;
 		Test_assert(t, "fdZeroRead", onZero && handle.read(out, 0, 0, e_rr) &&
 			Buffer_eq(out.handle(), Buffer_createRefConst(payload, length))
