@@ -637,23 +637,14 @@ jobs:
         if: inputs.os != 'android' && inputs.os != 'web'
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }}
 
-      # Runs the compute_readback sample as a conan consumer against the exact Debug configuration built above.
-      # export-pkg because build.py exports only under -deploy (the release lanes), so the Debug package is not
-      # in the cache. Linux lavapipe lanes only: the sample is the first CI step needing a real Vulkan device.
       - name: Sample compute_readback (Linux lavapipe)
         if: inputs.vulkan_icd && runner.os == 'Linux' && !inputs.sanitizers
         shell: bash
         run: |
           set -euo pipefail
-          # The Debug build tree is named after the conan arch (build.py: build/<mode>/<platform>/<arch>).
-          arch=
-          for candidate in x64 aarch64; do
-            if [ -d "build/Debug/linux/$candidate" ]; then arch=$candidate; fi
-          done
-          if [ -z "$arch" ]; then echo "no build/Debug/linux/x64 or aarch64 tree; did the Debug build run?" >&2; exit 1; fi
+          arch=$(python3 -c "import build_common as b; print(b.hostArch()[0])")
           build_dir="build/Debug/linux/$arch"
-          profile="packages/conan/profiles/linux_gcc_$arch"
-          # build.py wrote the exact -o options the Debug build used; dxc and spirv_reflect stay Release even in Debug.
+          profile=$(python3 -c "import build_common as b; print(b.hostProfileForMode('Debug'))")
           version=$(python3 -c "import build_common; print(build_common.recipeVersion())")
           mapfile -t opts < "$build_dir/conan_sample_opts"
           export_opts=()

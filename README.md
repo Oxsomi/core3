@@ -333,9 +333,9 @@ add_virtual_dependencies_external(TARGET Target DEPENDENCIES OxC3)
 apply_dependencies(Target)
 ```
 
-A complete minimal consumer is [`samples/compute_readback`](samples/compute_readback): a headless compute
-shader fills a buffer, the sample pulls it back and checks every word, wired up as a conan consumer with its
-own CMake and shader packaging.
+The [compute readback sample](samples/compute_readback) runs a headless compute shader and verifies each word
+returned by the GPU. Its CMake project packages the shader alongside the built-in graphics shaders.
+The Conan test recipe consumes an exported OxC3 package and requires a device with bindless support.
 
 ## Platform & instruction set support
 

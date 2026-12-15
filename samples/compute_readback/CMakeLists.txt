@@ -18,23 +18,19 @@
 # This is called dual licensing.
 
 # samples/compute_readback/CMakeLists.txt
-#
-# Headless compute sample: one .hlsl, one executable, run through ctest, consuming OxC3 like any
-# other project (find_package plus the cmake/oxc3.cmake module the package ships).
 
 cmake_minimum_required(VERSION 3.24)
 project(OxC3SampleComputeReadback LANGUAGES C CXX)
 
 find_package(oxc3 CONFIG REQUIRED)
 
-# The shader package hangs off a stub target: "compute_readback" is 16 characters and
-# apply_dependencies caps every section path part at 15, so the executable can't own it.
+# Package section names are limited to 15 characters.
 add_custom_target(sample)
 
-# The packager CLI and the OxC3_graphics package come from the installed package, not the PATH.
 if(OXC3_SAMPLE_PACKAGE_BIN)
-	set(OXC3 "${OXC3_SAMPLE_PACKAGE_BIN}/OxC3" CACHE FILEPATH "" FORCE)
-	set(OXC3_EXTERNAL_DEP_OxC3 "${OXC3_SAMPLE_PACKAGE_BIN}/OxC3" CACHE FILEPATH "" FORCE)
+	find_program(sample_cli NAMES OxC3 PATHS "${OXC3_SAMPLE_PACKAGE_BIN}" NO_DEFAULT_PATH NO_CACHE REQUIRED)
+	set(OXC3 "${sample_cli}")
+	set(OXC3_EXTERNAL_DEP_OxC3 "${sample_cli}")
 endif()
 
 add_virtual_files(
@@ -46,8 +42,7 @@ add_virtual_files(
 add_executable(compute_readback main.cpp)
 target_link_libraries(compute_readback PRIVATE oxc3::oxc3)
 
-# The sample's own shader section first, then the installed OxC3_graphics package the
-# device creation requires (it loads //OxC3_graphics/shaders/image_copy.oiSH at startup).
+# Embed both the sample shader and the graphics shaders used during device creation.
 add_virtual_dependencies(TARGET compute_readback DEPENDENCIES sample)
 add_virtual_dependencies_external(TARGET compute_readback DEPENDENCIES OxC3)
 apply_dependencies(compute_readback)

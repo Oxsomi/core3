@@ -18,9 +18,7 @@
 # This is called dual licensing.
 
 # samples/compute_readback/conanfile.py
-#
-# An explicit test recipe: requires the package under test, builds the sample through the Conan
-# toolchain and runs it through ctest.
+# Run the sample against the package under test.
 
 import os
 
@@ -72,5 +70,6 @@ class OxC3SampleComputeReadback(ConanFile):
 
 		if can_run(self):
 			self.run(
-				f'ctest --output-on-failure -V -C "{self.settings.build_type}"', cwd=self.build_folder, env="conanrun"
+				f'ctest --no-tests=error --output-on-failure -V -C "{self.settings.build_type}"',
+				cwd=self.build_folder, env="conanrun"
 			)

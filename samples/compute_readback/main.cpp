@@ -19,8 +19,7 @@
 */
 
 //samples/compute_readback/main.cpp
-//Headless compute readback: a compute shader fills 256 U32 words (word i = i * 3 + 1) in a bindless GPU
-// buffer; the sample pulls it back, checks every word, prints one line and exits 0 on success.
+//Dispatch a compute shader and verify each word read back from its bindless buffer.
 
 #include "graphics/graphics.hpp"
 #include "platforms/file.hpp"
@@ -32,120 +31,119 @@ using namespace oxc::c;
 using namespace oxc::gfx;
 
 namespace {
-	//The shader stores id * 3 + 1; keep the two in step.
+
 	constexpr U32 wordCount = 256;
 	constexpr U32 threadsPerGroup = 64;
 	constexpr U32 expectedWord(U32 i) { return i * 3 + 1; }
 
 	Bool run(const Allocator *alloc, Error *e_rr) {
-		GraphicsApplicationInfo appInfo = {.name = CharString_createRefCStrConst("compute_readback"), .version = 1};
-		Instance instance;
 
-		if(!Instance::create(appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, instance, e_rr)) return false;
+		Bool s_uccess = true;
 
-		const GraphicsDeviceCapabilities required{};
-		GraphicsDeviceInfo deviceInfo{};
+		{
+			GraphicsApplicationInfo appInfo = { .name = StringView("compute_readback").handle(), .version = 1 };
+			Instance instance;
 
-		if(!instance.getPreferredDevice(
-			required, deviceInfo, nullptr, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, e_rr
-		))
-			return false;
+			gotoIfError3(clean, Instance::create(
+				appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, instance, e_rr
+			));
 
-		Device device;
+			const GraphicsDeviceCapabilities required = { .flags = { .features = EGraphicsFeatures_Bindless } };
+			GraphicsDeviceInfo deviceInfo{};
 
-		if(!Device::create(
-			instance, deviceInfo, EGraphicsDeviceFlags_None, device, EGraphicsBufferingMode_Default, nullptr, nullptr,
-			e_rr
-		))
-			return false;
+			gotoIfError3(clean, instance.getPreferredDevice(
+				required, deviceInfo, nullptr, GraphicsInstance_vendorMaskAll, GraphicsInstance_deviceTypeAll, e_rr
+			));
 
-		//The compiled shader ships in the sample's virtual section; SHFile reads it off a memory stream.
-		file::Types types(alloc);
-		if(!file::loadVirtual("//sample", types, alloc, e_rr)) return false;
+			Device device;
 
-		oxc::Buffer data(*alloc);
-		if(!file::read("//sample/shaders/compute.oiSH", types, data, 0, 0, 0, e_rr)) return false;
+			gotoIfError3(clean, Device::create(
+				instance, deviceInfo, EGraphicsDeviceFlags_None, device, EGraphicsBufferingMode_Default, nullptr, nullptr,
+				e_rr
+			));
 
-		oxc::MemoryStream stream;
-		if(!oxc::MemoryStream::fromBufferRegion(data, types.memStream, stream, 0, 0, e_rr)) return false;
+			//Read the compiled shader from the sample section.
+			file::Types types(alloc);
+			gotoIfError3(clean, file::loadVirtual("//sample", types, alloc, e_rr));
 
-		U64 streamOffset = 0;
-		oxc::SHFile shFile(*device.alloc());
-		if(!shFile.read(stream, &streamOffset, false, e_rr)) return false;
+			oxc::Buffer data(*alloc);
+			gotoIfError3(clean, file::read("//sample/shaders/compute.oiSH", types, data, 0, 0, 0, e_rr));
 
-		const U32 entryId = device.getFirstShaderEntry(shFile.handle(), "main");
+			oxc::MemoryStream stream;
+			gotoIfError3(clean, oxc::MemoryStream::fromBufferRegion(data, types.memStream, stream, 0, 0, e_rr));
 
-		if(entryId == U32_MAX) {
-			*e_rr = Error_notFound(0, 0, "compute_readback: shader entry main not found");
-			return false;
+			U64 streamOffset = 0;
+			oxc::SHFile shFile(*device.alloc());
+			gotoIfError3(clean, shFile.read(stream, &streamOffset, false, e_rr));
+
+			const U32 entryId = device.getFirstShaderEntry(shFile.handle(), "main");
+
+			if(entryId == U32_MAX)
+				retError(clean, Error_notFound(0, 0, "run() shader entry main not found"));
+
+			//The bindless write handle is a push constant, so the layout declares it on top of the device's defaults.
+			DescriptorBinding pushConstants{};
+			OwnedList<DescriptorLayoutInfo> layoutInfo(device.alloc());
+
+			gotoIfError3(clean, device.detectLayout(
+				shFile.handle(), entryId, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
+				EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+			));
+
+			if(!pushConstants.count)
+				retError(clean, Error_invalidState(0, "run() shader declares no push constants"));
+
+			pushConstants.visibility = (U32) 1 << EGfxPipelineStage_Compute;
+
+			PipelineLayoutInfo pipelineLayoutInfo{};
+			pipelineLayoutInfo.bindings = device.defaultDescLayout();
+			pipelineLayoutInfo.pushDescriptors = device.defaultCBufferLayout();
+			pipelineLayoutInfo.pushConstants = pushConstants;
+			gfx::PipelineLayout layout;
+			gotoIfError3(clean, device.createPipelineLayout(pipelineLayoutInfo, "compute pipeline layout", layout, e_rr));
+
+			gfx::Pipeline pipeline;
+			gotoIfError3(clean, device.createComputePipeline(
+				shFile.handle(), "main", "compute pipeline", pipeline, {}, &layout, e_rr
+			));
+
+			gfx::DeviceBuffer buffer;
+			gotoIfError3(clean, device.createBuffer(
+				EDeviceBufferUsage_None,
+				(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
+				"compute output", wordCount * sizeof(U32), buffer, nullptr, e_rr
+			));
+
+			gfx::CommandList commandList;
+			gotoIfError3(clean, device.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr));
+			gotoIfError3(clean, commandList.begin(true, e_rr));
+
+			const U32 pushData[2] = { buffer.writeHandle(), 0 };
+			const Transition transition = { .resource = buffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
+			gfx::CommandScope scope = commandList.scope({ transition }, 1, {}, e_rr);
+			gotoIfError3(clean, (Bool) scope);
+			gotoIfError3(clean, scope.setComputePipeline(pipeline, e_rr));
+			gotoIfError3(clean, scope.setPushConstants(pushData, e_rr));
+			gotoIfError3(clean, scope.dispatch1D(wordCount / threadsPerGroup, e_rr));
+			gotoIfError3(clean, scope.end(e_rr));
+			gotoIfError3(clean, commandList.end(e_rr));
+
+			//The submit records the pull after the dispatch.
+			gotoIfError3(clean, buffer.pullRegion(0, 0, nullptr, nullptr, e_rr));
+			gotoIfError3(clean, device.submit({ &commandList }, {}, 0, 0, e_rr));
+			gotoIfError3(clean, device.wait(e_rr));
+
+			const U32 *values = (const U32*) buffer.data()->cpuData.ptr;
+
+			for(U32 i = 0; i < wordCount; ++i)
+				if(values[i] != expectedWord(i))
+					retError(clean, Error_invalidState(1, "run() unexpected compute result"));
+
+			Log::debugLn(*alloc, "compute_readback verified %u words", wordCount);
 		}
 
-		//The bindless write handle is a push constant, so the layout declares it on top of the device's defaults.
-		DescriptorBinding pushConstants{};
-		OwnedList<DescriptorLayoutInfo> layoutInfo(device.alloc());
-
-		if(!device.detectLayout(
-			shFile.handle(), entryId, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
-			EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
-		))
-			return false;
-
-		if(!pushConstants.count) {
-			*e_rr = Error_invalidState(0, "compute_readback: shader declares no push constants");
-			return false;
-		}
-
-		pushConstants.visibility = (U32) 1 << EGfxPipelineStage_Compute;
-
-		PipelineLayoutInfo pipelineLayoutInfo{};
-		pipelineLayoutInfo.bindings = device.defaultDescLayout();
-		pipelineLayoutInfo.pushDescriptors = device.defaultCBufferLayout();
-		pipelineLayoutInfo.pushConstants = pushConstants;
-		gfx::PipelineLayout layout;
-		if(!device.createPipelineLayout(pipelineLayoutInfo, "compute pipeline layout", layout, e_rr)) return false;
-
-		gfx::Pipeline pipeline;
-		if(!device.createComputePipeline(shFile.handle(), "main", "compute pipeline", pipeline, {}, &layout, e_rr))
-			return false;
-
-		//Bindless write + CPU readback: the shader writes through the bindless table, the pull reads it back.
-		gfx::DeviceBuffer buffer;
-		if(!device.createBuffer(
-			EDeviceBufferUsage_None,
-			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked),
-			"compute output", wordCount * sizeof(U32), buffer, nullptr, e_rr
-		))
-			return false;
-
-		gfx::CommandList commandList;
-		if(!device.createCommandList(2 * KIBI, 32, 16, commandList, true, e_rr)) return false;
-		if(!commandList.begin(true, e_rr)) return false;
-
-		const U32 pushData[2] = {buffer.writeHandle(), 0};
-		const Transition transition = {.resource = buffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true};
-		gfx::CommandScope scope = commandList.scope({transition}, 1, {}, e_rr);
-		if(!scope) return false;
-		if(!scope.setComputePipeline(pipeline, e_rr)) return false;
-		if(!scope.setPushConstants(pushData, e_rr)) return false;
-		if(!scope.dispatch1D(wordCount / threadsPerGroup, e_rr)) return false;
-		if(!scope.end(e_rr)) return false;
-		if(!commandList.end(e_rr)) return false;
-
-		//Queued before the submit, the pull's copy records after the dispatch; the wait covers it.
-		if(!buffer.pullRegion(0, 0, nullptr, nullptr, e_rr)) return false;
-		if(!device.submit({&commandList}, {}, 0, 0, e_rr)) return false;
-		if(!device.wait(e_rr)) return false;
-
-		const U32 *values = (const U32*) buffer.data()->cpuData.ptr;
-
-		for(U32 i = 0; i < wordCount; ++i)
-			if(values[i] != expectedWord(i)) {
-				*e_rr = Error_invalidState(1, "compute_readback: a read back word differs from the expected value");
-				return false;
-			}
-
-		Log::debugLn(*alloc, "compute_readback: 256 words ok");
-		return true;
+	clean:
+		return s_uccess;
 	}
 }
 
@@ -159,7 +157,7 @@ Platform_defineEntrypoint() {
 	const Bool success = run(alloc, &error);
 
 	if(!success)
-		Log::print(*alloc, error, ELogLevel_Error, (ELogOptions) (c::ELogOptions_NewLine | c::ELogOptions_NoBreak));
+		Log::print(*alloc, error, ELogLevel_Error, (ELogOptions) (c::ELogOptions_NewLine | ELogOptions_NoBreak));
 
 	Platform_cleanup();
 	Platform_return(success ? 0 : 1);

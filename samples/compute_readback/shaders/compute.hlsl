@@ -19,15 +19,11 @@
 */
 
 //samples/compute_readback/shaders/compute.hlsl
-//
-//Fills a U32 buffer with id * 3 + 1 so the readback check can prove the dispatch really ran. The
-// buffer is bindless: its write handle rides in a push constant and the shader writes through it.
+//Store the expected value for each thread in a bindless output buffer.
 
 #include "@resources.hlsli"
 #include "@buffer.hlsli"
 
-//The handle and the value each thread stores are all the shader needs; one scalar block, no array,
-// so the push constant size is exactly what is declared.
 struct WritePush {
 	U32 output;        //Bindless write handle of the output buffer
 	U32 padding0;
