@@ -2414,11 +2414,15 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				0, 1 * SECOND, "VkGraphicsDevice_submitCommands() no swapchain image became available"
 			));
 
-		//OUT_OF_DATE comes without an image: mark the window for a resize and fail the frame below, so no command list
-		// runs against the previous image, which the presentation engine still owns.
+		//OUT_OF_DATE comes without an image: invalidate the swapchain and mark the window for a resize, then fail
+		// the frame below, so no command list runs against the previous image, which the presentation engine
+		// still owns.
 
-		if(acquired == VK_ERROR_OUT_OF_DATE_KHR && swapchain->info.window)
-			swapchain->info.window->requireResize = true;
+		if(acquired == VK_ERROR_OUT_OF_DATE_KHR) {
+			swapchain->invalidated = true;
+			if(swapchain->info.window)
+				swapchain->info.window->requireResize = true;
+		}
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
 
@@ -2820,8 +2824,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, presented, e_rr));
 
 		//The results follow the PUSHED order, so walking the caller's list needs the same skip to stay in step.
-		//OUT_OF_DATE skips this swapchain's presentation and resizes its window before the next frame,
-		// instead of failing the submit.
+		//OUT_OF_DATE skips this swapchain's presentation and invalidates it, so the resize that recreates it has
+		// to happen before the next frame, instead of the submit failing.
 
 		for(U64 i = 0, j = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
@@ -2831,10 +2835,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 				continue;
 
-			const VkResult res = presented == VK_ERROR_OUT_OF_DATE_KHR ? presented : deviceExt->results.ptr[j];
+			VkResult res = presented == VK_ERROR_OUT_OF_DATE_KHR ? presented : deviceExt->results.ptr[j];
 			++j;
 
+			//Tests only (GraphicsDevice::presentOutOfDate): this swapchain's present reports out of date.
+
+			if(device->presentOutOfDate) {
+				device->presentOutOfDate = false;
+				res = VK_ERROR_OUT_OF_DATE_KHR;
+			}
+
 			if(res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR) {
+				swapchain->invalidated = true;
 				if(swapchain->info.window)
 					swapchain->info.window->requireResize = true;
 			}

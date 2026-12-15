@@ -951,7 +951,7 @@ The number of frames in flight is `bufferingMode` (`EGraphicsBufferingMode`), pa
 
   - Updates the swapchain with the current information from OxC3 platforms. Both format and size are queried again to ensure it really needs to resize. After this, all recorded command lists that include it will be invalidated.
 
-  - Out of date at acquire (`VK_ERROR_OUT_OF_DATE_KHR`) drops the frame: the submit fails with `Error_invalidState` (sub id 4), the window is marked `requireResize`, pending uploads stay pending, and the next frame after the window's `onResize` proceeds. At present, out of date or suboptimal is no error and marks `requireResize` as well. The window manager's step consumes the flag by firing `onResize`, which is where the swapchain should be recreated (see the onResize callback above).
+  - Out of date at acquire (`VK_ERROR_OUT_OF_DATE_KHR`) drops the frame: the submit fails with `Error_invalidState` (sub id 4), the window is marked `requireResize`, pending uploads stay pending, and the next frame after the window's `onResize` proceeds. At present, out of date or suboptimal is no error and marks `requireResize` as well. The window manager's step consumes the flag by firing `onResize`, which is where the swapchain should be recreated (see the onResize callback above). Either case also invalidates the swapchain itself, so the next `SwapchainRef_resize` recreates it even when format, size and orientation are all unchanged; the invalidation survives until that recreation succeeds.
 
 ### Used functions and obtained
 

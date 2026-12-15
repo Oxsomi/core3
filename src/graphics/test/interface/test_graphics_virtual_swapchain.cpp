@@ -52,22 +52,6 @@ namespace oxc { namespace c {
 
 namespace {
 
-	//The physical leg's resize callback counts its calls.
-
-	namespace resizeProbe {
-
-		using namespace oxc::c;
-
-		I32 s_resizeCount = 0;
-
-		Bool countResize(Window *w, Error *e_rr) {
-			(void) w;
-			(void) e_rr;
-			++s_resizeCount;
-			return true;
-		}
-	}
-
 	//The pull hands over a tight row buffer of the whole image, so the check is every texel rather than a sample.
 
 	struct PullResult {
@@ -309,6 +293,7 @@ clean:
 extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
+	using namespace oxc::c;
 	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
@@ -334,9 +319,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	if(!c::Test_assert(t, "createManager", c::WindowManager_create(managerCallbacks, 0, &manager, e_rr)))
 		return;
 
-	c::WindowCallbacks windowCallbacks = {};
-
-	windowCallbacks.onResize = resizeProbe::countResize;
+	const WindowCallbacks windowCallbacks = {};
 
 	const c::CharString title = c::CharString_createRefCStrConst("Physical swapchain test");
 
@@ -360,7 +343,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	{
 		c::Window *window = RefPtr_data(windowRef, c::Window);
 
-		Swapchain swapchain;
+		gfx::Swapchain swapchain;
 
 		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
 			goto clean;
@@ -373,7 +356,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 			c::Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & c::EGraphicsResourceFlag_InternalOwnsImages));
 
-			CommandList commandList;
+			gfx::CommandList commandList;
 
 			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
 
@@ -382,7 +365,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 				c::Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 				{
-					CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 					c::Test_assert(t, "scope", (c::Bool) scope);
 
 					c::Test_assert(t, "clear", scope.clearImagef(
@@ -405,9 +388,11 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 				c::GraphicsDevice *device = c::deviceOf(dev.handle());
 
 				//Out of date at acquire drops the frame: the submit fails with invalid state, the window is marked
-				// for a resize the manager step fires as onResize, and the device stays usable.
+				// for a resize, and the device stays usable.
 
 				if(c::instanceOf(device->instance)->api == c::EGraphicsApi_Vulkan) {
+
+					const U64 versionBeforeAcquire = swapchain.data()->versionId;
 
 					device->acquireOutOfDate = true;
 
@@ -425,17 +410,41 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 					c::Test_assert(t, "outOfDateRequireResize", window->requireResize);
 
-					//The failed frame ends the way a normal one does: the next submit and wait go through.
+					//The step consumes requireResize; the resize at the unchanged size recreates through the
+					// swapchain's own invalidation, and only then can the frame go through again.
 
-					c::Test_assert(t, "submitAfterOutOfDate", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
-					c::Test_assert(t, "waitAfterOutOfDate", dev.wait(e_rr));
+					Test_assert(t, "step", WindowManager_step(&manager, NULL, e_rr));
+					Test_assert(t, "stepConsumedRequireResize", !window->requireResize);
 
-					//And the next step consumes requireResize with the window's resize callback.
+					Test_assert(t, "acquireOutOfDateRecreates",
+						swapchain.resize(e_rr) && swapchain.data()->versionId != versionBeforeAcquire
+					);
 
-					resizeProbe::s_resizeCount = 0;
+					Test_assert(t, "submitAfterOutOfDate", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+					Test_assert(t, "waitAfterOutOfDate", dev.wait(e_rr));
 
-					c::Test_assert(t, "step", c::WindowManager_step(&manager, NULL, e_rr));
-					c::Test_assert(t, "stepConsumedRequireResize", resizeProbe::s_resizeCount >= 1 && !window->requireResize);
+					//Present out of date is no error: the frame goes through, the window is marked, and the
+					// resize at the unchanged size recreates before the next frame.
+
+					const U64 versionBeforePresent = swapchain.data()->versionId;
+
+					device->presentOutOfDate = true;
+
+					Test_assert(t, "submitPresentOutOfDate",
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr) && window->requireResize
+					);
+
+					Test_assert(t, "stepAfterPresent", WindowManager_step(&manager, NULL, e_rr));
+
+					Test_assert(t, "presentOutOfDateRecreates",
+						swapchain.resize(e_rr) && swapchain.data()->versionId != versionBeforePresent
+					);
+
+					Test_assert(t, "submitAfterPresentOutOfDate",
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)
+					);
+
+					Test_assert(t, "waitAfterPresentOutOfDate", dev.wait(e_rr));
 				}
 			}
 		}
