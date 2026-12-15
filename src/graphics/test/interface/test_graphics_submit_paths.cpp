@@ -513,24 +513,20 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 		const ImageRange all = {};
 
-		if (
-			!Test_assert(t, "retainTarget", dev.createRenderTexture(
+		auto record = [&]() -> Bool {
+			if(!dev.createRenderTexture(
 				4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Retain target", target,
 				EMSAASamples_Off, nullptr, &t->err
-			)) ||
-			!Test_assert(t, "retainList", dev.createCommandList(4 * KIBI, 64, 16, list, true, &t->err)) ||
-			!Test_assert(t, "retainBegin", list.begin(true, &t->err))
-		)
-			goto clean;
+			) || !dev.createCommandList(4 * KIBI, 64, 16, list, true, &t->err) || !list.begin(true, &t->err))
+				return false;
 
-		{
 			gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
-			Test_assert(t, "retainScope", (Bool) scope);
-			Test_assert(t, "retainClear", scope.clearImagef(oxc::F32x4(1, 0, 0, 1).handle(), all, target.handle(), &t->err));
-			Test_assert(t, "retainScopeEnd", scope.end(&t->err));
-		}
+			return (Bool) scope && scope.clearImagef(oxc::F32x4(1, 0, 0, 1).handle(), all, target.handle(), &t->err) &&
+				scope.end(&t->err) && list.end(&t->err);
+		};
 
-		Test_assert(t, "retainEnd", list.end(&t->err));
+		if(!Test_assert(t, "retainRecording", record()))
+			goto clean;
 
 		//The list is the only owner from here on.
 
