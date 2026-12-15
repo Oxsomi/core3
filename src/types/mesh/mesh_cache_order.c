@@ -27,7 +27,7 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 
-#define MESH_CACHE_DEFAULT 16
+static const U32 MeshCacheOrder_defaultCacheSize = 16;
 
 static Bool MeshCacheOrder_checkTriangles(const MeshFlat *mesh, Error *e_rr) {
 
@@ -349,10 +349,10 @@ Bool MeshFlat_optimizeVertexCache(const MeshFlat *mesh, U32 cacheSize, const All
 		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexCache()::mesh indices are read only"));
 
 	if(Buffer_length(mesh->triangles) && Buffer_isConstRef(mesh->triangles))
-		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexCache()::mesh triangles are read only"));
+		retError(clean, Error_constData(0, 2, "MeshFlat_optimizeVertexCache()::mesh triangles are read only"));
 
 	if(cacheSize == 0)
-		cacheSize = MESH_CACHE_DEFAULT;
+		cacheSize = MeshCacheOrder_defaultCacheSize;
 
 	gotoIfError3(clean, MeshCacheOrder_create(mesh, cacheSize, alloc, &o, e_rr));
 
@@ -433,7 +433,7 @@ Bool MeshFlat_optimizeVertexFetch(const MeshFlat *mesh, const Allocator *alloc, 
 		goto clean;
 
 	if(Buffer_isConstRef(mesh->positions))
-		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexFetch()::mesh positions are read only"));
+		retError(clean, Error_constData(0, 1, "MeshFlat_optimizeVertexFetch()::mesh positions are read only"));
 
 	if(Buffer_isConstRef(mesh->indices))
 		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexFetch()::mesh indices are read only"));
@@ -442,7 +442,7 @@ Bool MeshFlat_optimizeVertexFetch(const MeshFlat *mesh, const Allocator *alloc, 
 	const Bool hasAttributes = attributeRecord && Buffer_length(mesh->attributes);
 
 	if(hasAttributes && Buffer_isConstRef(mesh->attributes))
-		retError(clean, Error_constData(0, 0, "MeshFlat_optimizeVertexFetch()::mesh attributes are read only"));
+		retError(clean, Error_constData(0, 3, "MeshFlat_optimizeVertexFetch()::mesh attributes are read only"));
 
 	gotoIfError3(clean, ListU32_createRepeated(mesh->vertexCount, U32_MAX, alloc, &newId, e_rr));
 
@@ -526,7 +526,7 @@ Bool MeshFlat_simulateCache(
 	}
 
 	if(cacheSize == 0)
-		cacheSize = MESH_CACHE_DEFAULT;
+		cacheSize = MeshCacheOrder_defaultCacheSize;
 
 	gotoIfError3(clean, ListU32_createRepeated(mesh->vertexCount, 0, alloc, &stamp, e_rr));
 

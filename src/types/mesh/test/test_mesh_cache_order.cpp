@@ -366,6 +366,7 @@ typedef struct CacheOrderRefusal {
 	U32 wantId;
 	U64 wantValue0;
 	U64 wantValue1;
+	U32 wantSub;
 } CacheOrderRefusal;
 
 static void CacheOrder_streams(CacheOrderStreams *s, MeshFlat *mesh) {
@@ -398,7 +399,7 @@ static void CacheOrder_expectRefusal(Test *t, const CacheOrderRefusal *row) {
 		row->cut & CacheOrder_cutNullAlloc ? NULL : t->alloc,
 		row->cut & CacheOrder_cutNullAcmr ? NULL : &acmr, &err
 	) && err.genericError == row->want && err.paramId == row->wantId && err.paramValue0 == row->wantValue0 &&
-		err.paramValue1 == row->wantValue1 && err.errorSubId == 0 &&
+		err.paramValue1 == row->wantValue1 && err.errorSubId == row->wantSub &&
 		Buffer_eq(Buffer_createRefConst(&before, sizeof(before)), Buffer_createRefConst(&s, sizeof(s)));
 
 	Test_assert(t, row->name, refused);
@@ -408,39 +409,39 @@ static void Test_cacheOrder_refusals(Test *t) {
 
 	static const CacheOrderRefusal rows[] = {
 		{"null mesh refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0},
+			EGenericError_NullPointer, 0, 0, 0, 0},
 		{"null alloc refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 2, 0, 0},
+			EGenericError_NullPointer, 2, 0, 0, 0},
 		{"null mesh refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0},
+			EGenericError_NullPointer, 0, 0, 0, 0},
 		{"null alloc refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 1, 0, 0},
+			EGenericError_NullPointer, 1, 0, 0, 0},
 		{"null mesh refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullMesh,
-			EGenericError_NullPointer, 0, 0, 0},
+			EGenericError_NullPointer, 0, 0, 0, 0},
 		{"null alloc refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullAlloc,
-			EGenericError_NullPointer, 2, 0, 0},
+			EGenericError_NullPointer, 2, 0, 0, 0},
 		{"null ratio refuses the simulation", CacheOrder_simulatePass, CacheOrder_cutNullAcmr,
-			EGenericError_NullPointer, 3, 0, 0},
+			EGenericError_NullPointer, 3, 0, 0, 0},
 		{"a high index refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutIndexHigh,
-			EGenericError_OutOfBounds, 0, 9, 4},
+			EGenericError_OutOfBounds, 0, 9, 4, 0},
 		{"short positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsShort,
-			EGenericError_OutOfBounds, 0, 48, 24},
+			EGenericError_OutOfBounds, 0, 48, 24, 0},
 		{"short attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesShort,
-			EGenericError_OutOfBounds, 0, 16, 8},
+			EGenericError_OutOfBounds, 0, 16, 8, 0},
 		{"short words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutWordsShort,
-			EGenericError_OutOfBounds, 0, 8, 4},
+			EGenericError_OutOfBounds, 0, 8, 4, 0},
 		{"an invalid attribute layout refuses the fetch pass", CacheOrder_fetchPass, CacheOrder_cutBadLayout,
-			EGenericError_InvalidParameter, 0, 0, 0},
+			EGenericError_InvalidParameter, 0, 0, 0, 0},
 		{"const indices refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutIndicesConst,
-			EGenericError_ConstData, 0, 0, 0},
+			EGenericError_ConstData, 0, 0, 0, 0},
 		{"const indices refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutIndicesConst,
-			EGenericError_ConstData, 0, 0, 0},
+			EGenericError_ConstData, 0, 0, 0, 0},
 		{"const positions refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutPositionsConst,
-			EGenericError_ConstData, 0, 0, 0},
+			EGenericError_ConstData, 0, 0, 0, 1},
 		{"const words refuse the cache pass", CacheOrder_cachePass, CacheOrder_cutTrianglesConst,
-			EGenericError_ConstData, 0, 0, 0},
+			EGenericError_ConstData, 0, 0, 0, 2},
 		{"const attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesConst,
-			EGenericError_ConstData, 0, 0, 0},
+			EGenericError_ConstData, 0, 0, 0, 3},
 	};
 
 	for(const CacheOrderRefusal &row : rows)
