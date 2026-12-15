@@ -677,14 +677,25 @@ class ProjectConfigTests(unittest.TestCase):
             ("bannedBuiltin not an object", '{"bannedBuiltin": []}',
              "'bannedBuiltin' must be an object of built-in row id to true or false"),
             ("severity unknown rule", '{"severity": {"typo": "report"}}', "unknown rule 'severity.typo'"),
+            ("empty banner file", '{"banner": {"file": "empty.txt"}}', "empty file for key 'banner.file': 'empty.txt'"),
+            ("banned name of a built-in rule", '{"banned": [{"name": "B1", "pattern": "x"}]}',
+             "banned row 'B1' reuses the name of another rule"),
         ]
         for name, config, message in rows:
             with self.subTest(name):
                 with tempfile.TemporaryDirectory() as d:
-                    self.write_tree(d, {"style.json": config, "src/app/main.c": self.clean("src/app/main.c")})
+                    files = {"style.json": config, "empty.txt": "", "src/app/main.c": self.clean("src/app/main.c")}
+                    self.write_tree(d, files)
                     code, out = self.run_checker(d, "--config", "style.json")
                     self.assertEqual(code, 2, out)
                     self.assertIn(message, out)
+
+    def test_fix_indentation_refuses_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, {"style.json": "{}"})
+            code, out = self.run_checker(d, "--config", "style.json", "--fix-indentation")
+            self.assertEqual(code, 2, out)
+            self.assertIn("--fix-indentation runs over the default extensions only", out)
 
     def test_banner(self):
         changed = self.clean("src/app/changed.c", banner=self.ACME).replace("license", "licence")
@@ -745,6 +756,8 @@ class ProjectConfigTests(unittest.TestCase):
         config = json.dumps({**json.loads(self.CONFIG), "severity": {"trailingWhitespace": "report"}})
         report = self.assertFixture(files, 0, ["trailingWhitespace"], "Style check passed", config)
         self.assertEqual(report, {"trailingWhitespace": {"src/app/main.c": 1}})
+        capped = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body="int x;  \n" * 25)}
+        self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
 
 
 if __name__ == "__main__":

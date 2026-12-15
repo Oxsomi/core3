@@ -106,10 +106,6 @@ C_EXTENSIONS      = {'.c', '.cpp', '.hpp', '.h', '.inc'}
 HEADER_EXTENSIONS = {'.hpp', '.h'}
 ALL_EXTENSIONS    = C_EXTENSIONS
 
-# Extensions whose files also get the C-structure rules (spacing, case alignment, blank-after-closer);
-# every configured extension gets the text rules.
-C_STRUCTURE_EXTENSIONS = {'.c', '.cpp', '.h', '.hpp'}
-
 # Files whose full name contains these substrings are include-fragments
 # (e.g. foo.inc.h, bar.inc.hpp).  os.path.splitext sees only the last
 # extension, so they would otherwise be misclassified as full headers.
@@ -425,17 +421,18 @@ def _load_banner(banner: dict, root: str) -> list:
         config_refuse(f"missing file for key 'banner.file': '{name}'")
     with open(os.path.join(root, name), encoding='utf-8') as f:
         # Comment markers are stripped here so the file may carry them in any style.
-        return [_strip_comment(line) for line in f.read().splitlines()]
-
-
-_MESSAGE_TEXT = r"(?:[^{}]|\{\{|\}\})*"
+        lines = [_strip_comment(line) for line in f.read().splitlines()]
+    if not lines:
+        config_refuse(f"empty file for key 'banner.file': '{name}'")
+    return lines
 
 
 def _check_message_placeholders(message: str, index: int) -> None:
-    """Refuse a banned message whose fields are not the single {} or one or more {0} the checker supplies."""
+    """Refuse a banned message with fields other than one {} or only {0}, the symbol the checker supplies."""
 
-    zeros = re.fullmatch(r"(?:[^{}]|\{\{|\}\}|\{0\})*", message)
-    if not zeros and not re.fullmatch(_MESSAGE_TEXT + r"\{\}" + _MESSAGE_TEXT, message):
+    text = r"(?:[^{}]|\{\{|\}\})"
+    zeros = re.fullmatch(r"(?:" + text + r"|\{0\})*", message)
+    if not zeros and not re.fullmatch(text + r"*\{\}" + text + "*", message):
         config_refuse(f"'banned[{index}].message' has an invalid placeholder")
 
 
@@ -457,11 +454,11 @@ def _load_banned_row(row, index: int) -> dict:
         config_refuse(f"banned row '{name}' has a bad regex: {exc}")
     if "message" in row:
         message = row["message"]
+        _expect(message, str, "a string", f"banned[{index}].message")
+        _check_message_placeholders(message, index)
     else:
         # Braces in the name print literally: doubled before the checker formats the message.
         message = "'" + name.replace("{", "{{").replace("}", "}}") + "' is banned"
-    _expect(message, str, "a string", f"banned[{index}].message")
-    _check_message_placeholders(message, index)
     return {
         "id": name,
         "pattern": compiled,
@@ -514,7 +511,10 @@ def load_config(path: str, root: str) -> dict:
     banned_rows = raw.get("banned", [])
     _expect(banned_rows, list, "a list of row objects", "banned")
     for index, row in enumerate(banned_rows):
-        config["banned"].append(_load_banned_row(row, index))
+        loaded = _load_banned_row(row, index)
+        if loaded["id"] in SEVERITY_RULES or any(rule["id"] == loaded["id"] for rule in config["banned"]):
+            config_refuse(f"banned row '{loaded['id']}' reuses the name of another rule")
+        config["banned"].append(loaded)
 
     severity = raw.get("severity", {})
     _expect(severity, dict, "an object of rule name to 'error' or 'report'", "severity")
@@ -883,14 +883,14 @@ def check_file(
     violations: list[tuple[str | None, str]] = []
     todos: list[tuple[int, str, str]] = []
 
-    # The C-structure rules run on .c .cpp .h .hpp only; the text rules run on every configured extension.
-    c_struct = os.path.splitext(rel)[1].lower() in C_STRUCTURE_EXTENSIONS
+    # The C-structure rules run on the C extensions only; the text rules run on every configured extension.
+    c_struct = os.path.splitext(rel)[1].lower() in C_EXTENSIONS
 
     try:
         with open(path, 'rb') as f:
             raw = f.read()
     except OSError as e:
-        return [(None, f"  ERROR: cannot read file: {e}")], []
+        return [("readError", f"  ERROR: cannot read file: {e}")], []
 
     # ── 5. Non-ASCII bytes ────────────────────────────────────────────────
     raw_lines = raw.split(b'\n')
@@ -1379,8 +1379,8 @@ def scan(
             report[rule][rel] = report[rule].get(rel, 0) + 1
 
     def is_error(rule: str | None) -> bool:
-        """A violation fails the run unless its rule has severity 'report' in the config."""
-        return config["severity"].get(rule, "error") == "error"
+        """A violation fails the run unless it is a cap line or its rule has severity 'report' in the config."""
+        return rule is not None and config["severity"].get(rule, "error") == "error"
 
     # ── Embedded shader header size check ─────────────────────────────────
     bad_files += check_embedded_shader_headers(root)
@@ -1515,6 +1515,8 @@ def main() -> None:
         sys.exit(1)
 
     # Without --config the built-in OxC3 defaults apply and the output is exactly the default run.
+    if args.config and args.fix_indentation:
+        config_refuse("--fix-indentation runs over the default extensions only, not with --config")
     config = load_config(args.config, root) if args.config else dict(DEFAULT_CONFIG)
 
     print(f"Scanning {root}")
