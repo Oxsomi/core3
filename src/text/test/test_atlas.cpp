@@ -310,15 +310,18 @@ extern "C" void Test_atlasEntries(Test *t) {
 
 	const AtlasRect otherRect = { 1, 0, 10, 10 };
 
-	Test_assert(t, "putOtherKey", GlyphAtlas_put(&atlas, otherGlyph, 0, &otherRect, NULL));
+	GlyphAtlasEntry first = {};
+	GlyphAtlasEntry second = {};
 
-	if(Test_assert(t, "hitOtherKey", GlyphAtlas_find(&atlas, otherGlyph, &found)))
-		Test_assert(t, "otherKeyRect", found.rect.x == 1 && found.page == 0);
-
-	if(Test_assert(t, "hitKeyAfterOther", GlyphAtlas_find(&atlas, key, &found)))
-		Test_assert(t, "keyRectAfterOther", found.rect.x == 0 && found.page == 0);
-
-	Test_assert(t, "distinctKeysDistinctEntries", atlas.entries.list.length == 2);
+	Test_assert(t, "distinctKeysDistinctEntries",
+		GlyphAtlas_put(&atlas, otherGlyph, 0, &otherRect, NULL) &&
+		GlyphAtlas_find(&atlas, key, &first) && GlyphAtlas_find(&atlas, otherGlyph, &second) &&
+		first.key.glyphId == key.glyphId && first.page == 0 &&
+		first.rect.x == rect.x && first.rect.y == rect.y && first.rect.w == rect.w && first.rect.h == rect.h &&
+		second.key.glyphId == otherGlyph.glyphId && second.page == 0 &&
+		second.rect.x == otherRect.x && second.rect.y == otherRect.y &&
+		second.rect.w == otherRect.w && second.rect.h == otherRect.h && atlas.entries.list.length == 2
+	);
 
 	//Put on an existing key updates the placement in place.
 
