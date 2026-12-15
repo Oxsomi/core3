@@ -22,6 +22,7 @@ that was not made for it.
   and gain. Its `AudioDeviceInfo` says which sample formats the hardware takes natively (`EAudioDeviceFlags_HasF32Ext`
   and its siblings) and whether it is the main output. A debug device is refused if the device lacks the OpenAL debug
   extension, rather than silently made without it.
+- [Audio ring streams](file/audio_ring_stream.md) let one reader consume decoded bytes while a worker fills a ring.
 - **`AudioStream`**: a sound read from a stream while it plays (`AudioDeviceRef_createStream`, or
   `AudioDeviceRef_createFromFile` to detect the file type from its first bytes). It can loop a number of times or
   forever, seek (`AudioStreamRef_seekTime`), play and stop. Only WAV is recognized; any other file is refused.

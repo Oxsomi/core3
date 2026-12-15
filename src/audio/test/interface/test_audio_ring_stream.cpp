@@ -21,7 +21,7 @@
 //audio/test/interface/test_audio_ring_stream.cpp
 //Reads, seeks, decode failures, overflow and close of AudioRingStream, fed by a decode callback.
 
-#include "types/base/lock.hpp"    //First: <atomic> and the intrinsics at global scope before atomic.h
+#include "types/base/lock.hpp"
 #include "types/base/thread.hpp"
 #include "types/container/buffer.hpp"
 #include "types/container/memory_stream.hpp"
@@ -40,7 +40,7 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 } }
 
-using namespace oxc::c;    //The C types go unqualified; the wrappers keep their oxc:: prefix (oxc::Buffer is not c::Buffer)
+using namespace oxc::c;
 
 //The decoder that feeds the ring's worker: it serves bytes from a source stream and records what
 // the worker did in counters and atomic flags the test thread reads.
@@ -56,13 +56,14 @@ struct RingTestSrc {
 	AtomicI64 inFlight;      //1 while a gated decode is spinning
 	AtomicI64 reached;       //1 once a gated decode has been entered; never cleared again
 	AtomicI64 release;       //set to let a gated decode through early
+
 };
 
-#define RingTest_gateSpins 5000    //the gate holds at most 5 s: 5000 spins of the 1 ms poll below
-#define RingTest_gatePollNs (1 * MS)
-#define RingTest_waitSpins 5000
+static const U64 RingTest_gateSpins = 5000;
+static const Ns RingTest_gatePollNs = MS;
+static const U64 RingTest_waitSpins = 5000;
 
-static Bool _decodeSource(
+static Bool RingTest_decodeSource(
 	void *context,
 	U64 offset,
 	Buffer out,
@@ -127,9 +128,9 @@ static Bool _decodeSource(
 //A byte pattern over the whole source, so every position of every read is checked against what the
 // source would have produced there. One Buffer_cmp per read, not per byte.
 
-static U8 _patternByte(U64 pos) { return (U8) (pos * 31u + (pos >> 8) * 17u + (pos >> 16) * 7u); }
+static U8 RingTest_patternByte(U64 pos) { return (U8) (pos * 31u + (pos >> 8) * 17u + (pos >> 16) * 7u); }
 
-static void _checkPattern(Test *t, const char *name, oxc::Buffer &pattern, U64 offset, const U8 *bytes, U64 length) {
+static void RingTest_checkPattern(Test *t, const char *name, oxc::Buffer &pattern, U64 offset, const U8 *bytes, U64 length) {
 
 	Test_assert(t, name, Buffer_cmp(
 		Buffer_createRefConst(pattern.handle().ptr + offset, length),
@@ -140,7 +141,7 @@ static void _checkPattern(Test *t, const char *name, oxc::Buffer &pattern, U64 o
 //A bounded wait on a decoder-set flag: when the wait runs out it returns false, so the caller's
 // assert fails instead of the test hanging.
 
-static Bool _waitFlag(AtomicI64 *flag, I64 value) {
+static Bool RingTest_waitFlag(AtomicI64 *flag, I64 value) {
 
 	for(U64 spin = 0; spin < RingTest_waitSpins; ++spin) {
 		if(AtomicI64_load(flag) == value)
@@ -154,7 +155,7 @@ static Bool _waitFlag(AtomicI64 *flag, I64 value) {
 //The wrapper refuses exactly the sizeof(Thread) allocation Thread_create makes and lets
 // every other size reach the real allocator.
 
-static Bool _ringFailThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_rr) {
+static Bool RingTest_failThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_rr) {
 
 	(void) ptr;
 	if(size == sizeof(Thread)) {
@@ -166,7 +167,7 @@ static Bool _ringFailThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_r
 	return BasicAllocator_instance.alloc(BasicAllocator_instance.ptr, size, output, e_rr);
 }
 
-static void _ringThreadAllocFree(void *ptr, Buffer buf) {
+static void RingTest_freeThreadAlloc(void *ptr, Buffer buf) {
 	(void) ptr;
 	BasicAllocator_instance.free(BasicAllocator_instance.ptr, buf);
 }
@@ -174,7 +175,7 @@ static void _ringThreadAllocFree(void *ptr, Buffer buf) {
 //The create + assert + adopt block every ring scope repeats. A refused create asserts under its
 // own name and the wrapper stays invalid; the caller returns on an invalid wrapper.
 
-static oxc::RefPtr<OxStream> _ringCreate(
+static oxc::RefPtr<OxStream> RingTest_create(
 	Test *t,
 	const char *name,
 	RingTestSrc *src,
@@ -189,7 +190,7 @@ static oxc::RefPtr<OxStream> _ringCreate(
 	RefPtr *raw = NULL;
 
 	if(!Test_assert(t, name, AudioRingStream_create(
-		_decodeSource, src, dataLength, chunkBytes, ringBytes, alloc, type, &raw, err
+		RingTest_decodeSource, src, dataLength, chunkBytes, ringBytes, alloc, type, &raw, err
 	)))
 		return oxc::RefPtr<OxStream>();
 
@@ -215,7 +216,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		return;
 
 	for(U64 i = 0; i < dataLen; ++i)
-		pattern.handle().ptrNonConst[i] = _patternByte(i);
+		pattern.handle().ptrNonConst[i] = RingTest_patternByte(i);
 
 	oxc::MemoryStreamType memTypes(alloc);
 	oxc::MemoryStream source;
@@ -230,49 +231,50 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 
 	RefPtrType ringType = AudioRingStream_makeType(alloc);
 
-	//Create refuses everything it cannot serve, and each refusal names its own reason. The last
-	// assert is the one the caller cares about: the stream pointer stays NULL.
+	const struct CreateCase {
+		const C8 *name;
+		AudioRingStreamDecode decode;
+		U64 length;
+		U32 capacity;
+		const RefPtrType *type;
+		Bool output;
+		EGenericError error;
+		U8 param, sub;
+	} rows[] = {
+		{ "nullDecoder", nullptr, dataLen, 8192, &ringType, true, EGenericError_NullPointer, 0, 0 },
+		{ "nullOutput", RingTest_decodeSource, dataLen, 8192, &ringType, false, EGenericError_NullPointer, 7, 0 },
+		{ "nullType", RingTest_decodeSource, dataLen, 8192, nullptr, true, EGenericError_InvalidParameter, 6, 0 },
+		{ "memoryType", RingTest_decodeSource, dataLen, 8192, &memTypes.type, true, EGenericError_InvalidParameter, 6, 1 },
+		{ "zeroLength", RingTest_decodeSource, 0, 8192, &ringType, true, EGenericError_InvalidParameter, 2, 0 },
+		{ "shortRing", RingTest_decodeSource, dataLen, 8191, &ringType, true, EGenericError_InvalidParameter, 4, 0 }
+	};
 
-	{
-		RefPtr *ref = NULL;
+	for(const CreateCase &row : rows) {
 
-		Test_assert(t, "create refused without a decoder", !AudioRingStream_create(
-			NULL, &src, dataLen, 4096, 8192, alloc, &ringType, &ref, NULL
-		));
+		RefPtr *raw = nullptr;
+		Error reason = Error_none();
+		const Bool made = AudioRingStream_create(
+			row.decode, &src, row.length, 4096, row.capacity, alloc, row.type, row.output ? &raw : nullptr, &reason
+		);
 
-		Test_assert(t, "create refused without a stream pointer", !AudioRingStream_create(
-			_decodeSource, NULL, dataLen, 4096, 8192, alloc, &ringType, NULL, NULL
-		));
+		auto result = oxc::RefPtr<OxStream>::adopt(raw);
 
-		Test_assert(t, "create refused without a type", !AudioRingStream_create(
-			_decodeSource, &src, dataLen, 4096, 8192, alloc, NULL, &ref, NULL
-		));
-
-		Test_assert(t, "create refused with a memory stream type", !AudioRingStream_create(
-			_decodeSource, &src, dataLen, 4096, 8192, alloc, &memTypes.type, &ref, NULL
-		));
-
-		Test_assert(t, "create refused with a zero data length", !AudioRingStream_create(
-			_decodeSource, &src, 0, 4096, 8192, alloc, &ringType, &ref, NULL
-		));
-
-		Test_assert(t, "create refused with a ring smaller than two chunks", !AudioRingStream_create(
-			_decodeSource, &src, dataLen, 4096, 4096, alloc, &ringType, &ref, NULL
-		));
-
-		Test_assert(t, "the stream pointer stays NULL", ref == NULL);
+		Test_assert(t, row.name, !made && !result.valid() && reason.genericError == row.error &&
+			reason.paramId == row.param && reason.errorSubId == row.sub
+		);
 	}
 
 	//A failed thread creation must refuse the create and free the stream, not return true with
 	// no producer thread.
 
 	{
-		const Allocator failAlloc = { .alloc = _ringFailThreadAlloc, .free = _ringThreadAllocFree };
+		const Allocator failAlloc = { .alloc = RingTest_failThreadAlloc, .free = RingTest_freeThreadAlloc };
 		RefPtrType failType = AudioRingStream_makeType(&failAlloc);
 		RefPtr *ref = NULL;
 
+		err = Error_none();
 		const Bool created = AudioRingStream_create(
-			_decodeSource, &src, dataLen, 4096, 8192, &failAlloc, &failType, &ref, &err
+			RingTest_decodeSource, &src, dataLen, 4096, 8192, &failAlloc, &failType, &ref, &err
 		);
 
 		Test_assert(t, "create refused when the thread cannot start", !created && ref == NULL &&
@@ -280,11 +282,18 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		);
 	}
 
+	//Each successful ring starts a decoder thread.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads, skipping ring reads that need a decoder thread");
+		return;
+	#endif
+
 	//The smallest ring the create accepts, served with a NULL error pointer: the success line for
 	// e_rr, and a ring exactly two chunks big.
 
 	{
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "exact-fit create", &src, dataLen, 4096, 8192, alloc, &ringType, NULL
 		);
 
@@ -294,14 +303,14 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "exact-fit frontier read", Stream_read(
 			ring.data(), 0, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			_checkPattern(t, "exact-fit pattern", pattern, 0, out, 4096);
+			RingTest_checkPattern(t, "exact-fit pattern", pattern, 0, out, 4096);
 	}
 
 	//The main ring: reads at every position of the data, then oversize reads, then the failure and
 	// retry behaviour. Each ring below gets its own scope so the wrapper releases it on the way out.
 
 	{
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "create", &src, dataLen, 4096, 16384, alloc, &ringType, &err
 		);
 
@@ -315,12 +324,12 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "frontier read", Stream_read(
 			ring.data(), 0, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			_checkPattern(t, "frontier pattern", pattern, 0, out, 4096);
+			RingTest_checkPattern(t, "frontier pattern", pattern, 0, out, 4096);
 
 		if(Test_assert(t, "second frontier read", Stream_read(
 			ring.data(), 4096, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			_checkPattern(t, "second frontier pattern", pattern, 4096, out, 4096);
+			RingTest_checkPattern(t, "second frontier pattern", pattern, 4096, out, 4096);
 
 		//A gap jump restarts production at the new offset; correct bytes there are only possible if
 		// it did (the produced window ended before the gap).
@@ -328,19 +337,19 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "gap read", Stream_read(
 			ring.data(), 20000, 4000, Buffer_createRef(out, 4000), alloc, &err
 		)))
-			_checkPattern(t, "gap pattern", pattern, 20000, out, 4000);
+			RingTest_checkPattern(t, "gap pattern", pattern, 20000, out, 4000);
 
 		//A read that wraps around the end of the ring storage.
 
 		if(Test_assert(t, "wrap read", Stream_read(
 			ring.data(), 40000, 9500, Buffer_createRef(out, 9500), alloc, &err
 		)))
-			_checkPattern(t, "wrap pattern", pattern, 40000, out, 9500);
+			RingTest_checkPattern(t, "wrap pattern", pattern, 40000, out, 9500);
 
 		if(Test_assert(t, "tail read", Stream_read(
 			ring.data(), dataLen - 10, 10, Buffer_createRef(out, 10), alloc, &err
 		)))
-			_checkPattern(t, "tail pattern", pattern, dataLen - 10, out, 10);
+			RingTest_checkPattern(t, "tail pattern", pattern, dataLen - 10, out, 10);
 
 		//Empty state: a zero-length read takes no bytes at either end of the data. It succeeds and
 		// leaves the window alone, so the read after it still sees the bytes the worker produced.
@@ -356,7 +365,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "read after the zero-length reads", Stream_read(
 			ring.data(), dataLen - 10, 10, Buffer_createRef(out, 10), alloc, &err
 		)))
-			_checkPattern(t, "pattern after the zero-length reads", pattern, dataLen - 10, out, 10);
+			RingTest_checkPattern(t, "pattern after the zero-length reads", pattern, dataLen - 10, out, 10);
 
 		err = Error_none();
 		Test_assert(t, "read past the end refused", !Stream_read(
@@ -371,17 +380,17 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "exact-fit oversize read streams", Stream_read(
 			ring.data(), 3000, 16384, Buffer_createRef(out, 16384), alloc, &err
 		)))
-			_checkPattern(t, "exact-fit oversize pattern", pattern, 3000, out, 16384);
+			RingTest_checkPattern(t, "exact-fit oversize pattern", pattern, 3000, out, 16384);
 
 		if(Test_assert(t, "read bigger than the ring streams", Stream_read(
 			ring.data(), 0, 16385, Buffer_createRef(out, 16385), alloc, &err
 		)))
-			_checkPattern(t, "oversize pattern", pattern, 0, out, 16385);
+			RingTest_checkPattern(t, "oversize pattern", pattern, 0, out, 16385);
 
 		if(Test_assert(t, "unaligned oversize read streams", Stream_read(
 			ring.data(), 7000, 16385, Buffer_createRef(out, 16385), alloc, &err
 		)))
-			_checkPattern(t, "unaligned oversize pattern", pattern, 7000, out, 16385);
+			RingTest_checkPattern(t, "unaligned oversize pattern", pattern, 7000, out, 16385);
 
 		Test_assert(t, "the worker ran", AtomicI64_load(&src.calls) > 0);
 		Test_assert(t, "the worker is another thread",
@@ -404,7 +413,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "seek below the failure succeeds", Stream_read(
 			ring.data(), 1000, 1000, Buffer_createRef(out, 1000), alloc, &err
 		)))
-			_checkPattern(t, "retry pattern", pattern, 1000, out, 1000);
+			RingTest_checkPattern(t, "retry pattern", pattern, 1000, out, 1000);
 
 		err = Error_none();
 		Test_assert(t, "the failure keeps failing", !Stream_read(
@@ -431,7 +440,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "retry after the failure is lifted", Stream_read(
 			ring.data(), 49000, 2000, Buffer_createRef(out, 2000), alloc, &err
 		)))
-			_checkPattern(t, "lifted pattern", pattern, 49000, out, 2000);
+			RingTest_checkPattern(t, "lifted pattern", pattern, 49000, out, 2000);
 
 		//Releasing joins the worker; the leak check at the end of the suite catches anything left behind.
 	}
@@ -445,7 +454,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&asrc.failFrom, 4096);
 		AtomicI64_store(&asrc.gateFrom, 4096);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "failure-row create", &asrc, dataLen, 2048, 4096, alloc, &ringType, &err
 		);
 
@@ -457,12 +466,12 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		)))
 			return;
 
-		if(!Test_assert(t, "the worker reached the failure gate", _waitFlag(&asrc.reached, 1)))
+		if(!Test_assert(t, "the worker reached the failure gate", RingTest_waitFlag(&asrc.reached, 1)))
 			return;
 
 		AtomicI64_store(&asrc.release, 1);
 
-		if(!Test_assert(t, "the gate released", _waitFlag(&asrc.inFlight, 0)))
+		if(!Test_assert(t, "the gate released", RingTest_waitFlag(&asrc.inFlight, 0)))
 			return;
 
 		err = Error_none();
@@ -475,14 +484,14 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "bytes below the failure stay readable", Stream_read(
 			ring.data(), 2048, 2048, Buffer_createRef(out, 2048), alloc, &err
 		)))
-			_checkPattern(t, "bytes below the failure pattern", pattern, 2048, out, 2048);
+			RingTest_checkPattern(t, "bytes below the failure pattern", pattern, 2048, out, 2048);
 	}
 
 	//A ring that declares more data than the source holds: the decoder reports the end, and the
 	// reads that need bytes past it fail instead of hanging.
 
 	{
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "early-end create", &src, dataLen + 1000, 4096, 16384, alloc, &ringType, &err
 		);
 
@@ -492,7 +501,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "early-end read within the source", Stream_read(
 			ring.data(), 0, 1000, Buffer_createRef(out, 1000), alloc, &err
 		)))
-			_checkPattern(t, "early-end pattern", pattern, 0, out, 1000);
+			RingTest_checkPattern(t, "early-end pattern", pattern, 0, out, 1000);
 
 		err = Error_none();
 		Test_assert(t, "read past the source end fails", !Stream_read(
@@ -510,7 +519,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&fsrc.failFrom, (I64) U64_MAX);
 		AtomicI64_store(&fsrc.gateFrom, (I64) U64_MAX);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "full-ring create", &fsrc, dataLen, 2048, 4096, alloc, &ringType, &err
 		);
 
@@ -544,7 +553,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "read at readEnd of the full ring", Stream_read(
 			ring.data(), 2048, 2048, Buffer_createRef(out, 2048), alloc, &err
 		)))
-			_checkPattern(t, "full-ring pattern", pattern, 2048, out, 2048);
+			RingTest_checkPattern(t, "full-ring pattern", pattern, 2048, out, 2048);
 
 		Test_assert(t, "restart at the end of a full window",
 			AudioRingStream_shouldRestart(4096, 8192, 4096, 8192, 2048)
@@ -568,7 +577,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&zsrc.failFrom, (I64) U64_MAX);
 		AtomicI64_store(&zsrc.gateFrom, (I64) U64_MAX);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "zero-restart create", &zsrc, dataLen, 4096, 16384, alloc, &ringType, &err
 		);
 
@@ -610,7 +619,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(Test_assert(t, "the filled window is intact", Stream_read(
 			ring.data(), 8192, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			_checkPattern(t, "intact window pattern", pattern, 8192, out, 4096);
+			RingTest_checkPattern(t, "intact window pattern", pattern, 8192, out, 4096);
 	}
 
 	//The ring-wrap memcpy: a gate holds the ring one ring-full ahead, so a one-ring read crosses
@@ -622,7 +631,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&wsrc.failFrom, (I64) U64_MAX);
 		AtomicI64_store(&wsrc.gateFrom, 4096);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "wrap create", &wsrc, dataLen, 2048, 4096, alloc, &ringType, &err
 		);
 
@@ -634,18 +643,18 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		)))
 			return;
 
-		if(!Test_assert(t, "the worker reached the gate", _waitFlag(&wsrc.reached, 1)))
+		if(!Test_assert(t, "the worker reached the gate", RingTest_waitFlag(&wsrc.reached, 1)))
 			return;
 
 		AtomicI64_store(&wsrc.release, 1);
 
-		if(!Test_assert(t, "the gate released", _waitFlag(&wsrc.inFlight, 0)))
+		if(!Test_assert(t, "the gate released", RingTest_waitFlag(&wsrc.inFlight, 0)))
 			return;
 
 		if(Test_assert(t, "wrap read", Stream_read(
 			ring.data(), 2048, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			_checkPattern(t, "wrap pattern", pattern, 2048, out, 4096);
+			RingTest_checkPattern(t, "wrap pattern", pattern, 2048, out, 4096);
 	}
 
 	//A seek while the worker is mid-decode: the in-flight piece is discarded and production
@@ -657,7 +666,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&ksrc.failFrom, (I64) U64_MAX);
 		AtomicI64_store(&ksrc.gateFrom, 6144);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "seek create", &ksrc, dataLen, 2048, 4096, alloc, &ringType, &err
 		);
 
@@ -674,13 +683,13 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		)))
 			return;
 
-		if(!Test_assert(t, "the worker reached the seek gate", _waitFlag(&ksrc.reached, 1)))
+		if(!Test_assert(t, "the worker reached the seek gate", RingTest_waitFlag(&ksrc.reached, 1)))
 			return;
 
 		if(Test_assert(t, "seek below the in-flight decode", Stream_read(
 			ring.data(), 3500, 1000, Buffer_createRef(out, 1000), alloc, &err
 		)))
-			_checkPattern(t, "seek pattern", pattern, 3500, out, 1000);
+			RingTest_checkPattern(t, "seek pattern", pattern, 3500, out, 1000);
 
 		//Let the gated decode go before the wrapper releases the ring, so the join at the scope end
 		// is not held for the whole gate bound.
@@ -696,14 +705,14 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&msrc.failFrom, (I64) U64_MAX);
 		AtomicI64_store(&msrc.gateFrom, 2048);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "close create", &msrc, dataLen, 2048, 4096, alloc, &ringType, &err
 		);
 
 		if(!ring.valid())
 			return;
 
-		if(!Test_assert(t, "the worker reached the close gate", _waitFlag(&msrc.reached, 1)))
+		if(!Test_assert(t, "the worker reached the close gate", RingTest_waitFlag(&msrc.reached, 1)))
 			return;
 
 		//Let the gated decode go before the close joins the worker, so the join is bounded by the
@@ -725,7 +734,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		AtomicI64_store(&osrc.gateFrom, (I64) U64_MAX);
 		AtomicI64_store(&osrc.overflow, 1);
 
-		oxc::RefPtr<OxStream> ring = _ringCreate(
+		oxc::RefPtr<OxStream> ring = RingTest_create(
 			t, "overflow create", &osrc, dataLen, 4096, 8192, alloc, &ringType, &err
 		);
 

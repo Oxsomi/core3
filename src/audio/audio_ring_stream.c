@@ -34,7 +34,7 @@
 
 //The interval of the two polls: the worker sleeps it when there is no chunk to decode, and a read
 // sleeps it between re-checks while it waits for production; both sleeps happen outside the lock.
-#define RingStream_pollNs MS
+static const Ns RingStream_pollNs = 1000000;        //1 ms
 
 typedef struct AudioRingStream {
 
@@ -67,11 +67,11 @@ typedef struct AudioRingStream {
 
 } AudioRingStream;
 
-static void _ringWorker(void *objectHandle) {
+static void AudioRingStream_worker(void *objectHandle) {
 
 	AudioRingStream *ring = (AudioRingStream *) objectHandle;
 
-	for (;;) {
+	for(;;) {
 
 		Bool work = false;
 		U64 target = 0, slot = 0, slotLen = 0, gen = 0;
@@ -100,6 +100,7 @@ static void _ringWorker(void *objectHandle) {
 				work = true;
 			}
 		}
+
 		else if(ring->haveEnd >= ring->parent.size)
 			ring->done = true;
 
@@ -136,12 +137,15 @@ static void _ringWorker(void *objectHandle) {
 				ring->error = local;
 				ring->done = true;
 			}
+
 			else if(written > slotLen) {
 				ring->error = Error_invalidState(0, "AudioRingStream worker::the decoder wrote more than out.length bytes");
 				ring->done = true;
 			}
+
 			else if(written)
 				ring->haveEnd += written;
+
 			else {
 				ring->error = Error_invalidState(0, "AudioRingStream worker::the decoder produced 0 bytes before the end");
 				ring->done = true;
@@ -152,7 +156,7 @@ static void _ringWorker(void *objectHandle) {
 	}
 }
 
-static Bool _ringRead(
+static Bool AudioRingStream_read(
 	OxStream *parent,
 	U64 offset,
 	U64 length,
@@ -166,7 +170,6 @@ static Bool _ringRead(
 	AudioRingStream *ring = (AudioRingStream *) parent;
 
 	(void) alloc;
-
 	if(offset > parent->size || parent->size - offset < length)
 		retError(clean, Error_outOfBounds(
 			1, offset + length, parent->size, "AudioRingStream_read()::out of bounds"
@@ -210,16 +213,9 @@ static Bool _ringRead(
 		const U64 avail = U64_min(length - done, ring->haveEnd - (offset + done));
 
 		if(!avail) {
-
-			if(ring->error.genericError != EGenericError_None) {
-				if(e_rr)
-					*e_rr = ring->error;
-			}
-			else if(e_rr)
-				*e_rr = Error_invalidState(0, "AudioRingStream_read()::production ended before the requested bytes");
-
-			s_uccess = false;
-			goto clean;
+			if(ring->error.genericError != EGenericError_None)
+				retError(clean, ring->error);
+			retError(clean, Error_invalidState(0, "AudioRingStream_read()::production ended before the requested bytes"));
 		}
 
 		const U64 slot = (offset + done) % ring->ringBytes;
@@ -248,7 +244,7 @@ clean:
 	return s_uccess;
 }
 
-static void _ringClose(OxStream *parent, const Allocator *alloc) {
+static void AudioRingStream_close(OxStream *parent, const Allocator *alloc) {
 
 	AudioRingStream *ring = (AudioRingStream *) parent;
 
@@ -269,7 +265,7 @@ static void _ringClose(OxStream *parent, const Allocator *alloc) {
 	Buffer_free(&ring->ring, alloc);
 }
 
-static void _ringFree(void *streamGeneric, const Allocator *alloc) {
+static void AudioRingStream_free(void *streamGeneric, const Allocator *alloc) {
 
 	OxStream *stream = (OxStream *) streamGeneric;
 
@@ -288,7 +284,7 @@ RefPtrType AudioRingStream_makeType(const Allocator *alloc) {
 		.typeId = (TypeId) EContainerTypeId_Stream,
 		.lengthAndAlignment = RefPtrType_pack(sizeof(AudioRingStream), alignof(AudioRingStream)),
 		.alloc = alloc,
-		.free = _ringFree
+		.free = AudioRingStream_free
 	};
 }
 
@@ -313,13 +309,15 @@ Bool AudioRingStream_create(
 	if(!stream)
 		retError(clean, Error_nullPointer(7, "AudioRingStream_create()::stream is required"));
 
+	if(!type)
+		retError(clean, Error_invalidParameter(6, 0, "AudioRingStream_create()::type is required"));
+
 	if (
-		!type ||
 		type->typeId != (TypeId) EContainerTypeId_Stream ||
 		RefPtrType_length(type) != sizeof(AudioRingStream) ||
 		type->alloc != alloc
 	)
-		retError(clean, Error_invalidParameter(6, 0, "AudioRingStream_create()::type is invalid"));
+		retError(clean, Error_invalidParameter(6, 1, "AudioRingStream_create()::type does not match the ring or allocator"));
 
 	if(!dataLength)
 		retError(clean, Error_invalidParameter(2, 0, "AudioRingStream_create()::dataLength must be at least 1"));
@@ -332,14 +330,14 @@ Bool AudioRingStream_create(
 
 	if(ringBytes < (U64) chunkBytes * 2)
 		retError(clean, Error_invalidParameter(
-			4, ringBytes, "AudioRingStream_create()::ringBytes must be at least 2 * chunkBytes"
+			4, 0, "AudioRingStream_create()::ringBytes must be at least 2 * chunkBytes"
 		));
 
 	gotoIfError3(clean, Stream_create(
-		_ringRead,
+		AudioRingStream_read,
 		NULL,        //write
 		NULL,        //reserve
-		_ringClose,
+		AudioRingStream_close,
 		dataLength,
 		EStreamType_Memory,
 		type,
@@ -359,7 +357,7 @@ Bool AudioRingStream_create(
 
 	gotoIfError3(clean, Buffer_createUninitializedBytes(ringBytes, alloc, &ring->ring, e_rr));
 
-	gotoIfError3(clean, Thread_create(alloc, _ringWorker, ring, &ring->thread, e_rr));
+	gotoIfError3(clean, Thread_create(alloc, AudioRingStream_worker, ring, &ring->thread, e_rr));
 
 clean:
 

@@ -1,55 +1,27 @@
-# Audio ring stream (audio)
+# Audio ring stream
 
-A `StreamRef` that turns a byte producer into a random-access stream: a worker thread calls the
-caller's decode callback to fill a ring buffer ahead of the reads, and consumer reads are served
-from the ring. The point is that reading (and decoding) the real source — a file, a pipe, a codec
-— happens off the consuming thread, at production pace, while the consumer (the audio update
-loop pulling WAV frames, for instance) reads at its own pace without ever touching the source
-itself.
+An audio ring stream lets one consumer read decoded bytes while a worker fills a buffer ahead of it.
+The consumer can read more than the ring holds in one call. Each piece it consumes frees room for the next.
 
-`include/audio/audio_ring_stream.h`, `src/audio/audio_ring_stream.c`.
+## Creating and releasing a stream
 
-## Life cycle
+Use `AudioRingStream_makeType` with the same allocator passed to `AudioRingStream_create`.
+Supply a decoder, its context, the total decoded byte count and an empty stream output.
+A zero chunk size selects 64 KiB. A zero capacity selects four chunks. An explicit capacity must hold
+at least two chunks. Reads beyond the decoded length fail before touching the ring.
 
-`AudioRingStream_create(decode, context, dataLength, chunkBytes, ringBytes, ...)` validates its
-arguments, allocates the ring and starts the worker. The returned stream's `size` is
-`dataLength`; reads past it fail out of bounds. Releasing the stream (`RefPtr_dec`) stops and joins
-the worker — that is the only way the worker ends; it never exits on its own, not even when
-production is done or has failed, because a later read (a seek) must be able to restart it.
-`context` stays owned by the caller and must outlive the stream.
+The caller owns the decoder context and must keep it alive until the last reference is released.
+Releasing that reference stops and joins the worker, including when a decode has failed.
 
-## The decode callback
+## Decoding and seeking
 
-`decode(context, offset, out, &written, alloc, e_rr)` must fill `out` starting at byte `offset` of
-the stream's data space. It can be asked for **any** offset: every consumer seek restarts
-production there, so the callback must be able to start cold (no "continue from last call" state).
-`written` between 1 and `out.length` is normal; 0 ends the data early (reads needing more than was
-produced fail); returning false stops production with that error, which every subsequent read that
-needs those bytes reports, until a seek retries. The callback runs only on the worker thread. It
-must return — consumer reads wait for production and have no timeout.
+The worker calls the decoder with a byte offset and a writable span. It may request any position,
+so the decoder must be able to start at that offset. Report how many bytes were written, up to the
+span length. Returning zero bytes before the declared end fails reads that need further data.
+If the decoder reports an error, the consumer can still read bytes that were already produced.
+Reads that need missing bytes receive the stored error.
 
-## Reads, seeks and the window
-
-The ring holds one window `[readEnd, haveEnd)` of produced bytes. A read at the frontier waits
-(unlock, sleep 1 ms, relock — the wait is a poll, not a spin) until the worker produces the bytes.
-A read outside the window — a seek forward or back, a loop wrap — resets the window to the read's
-offset and restarts production from there; a generation counter makes the worker discard the result
-of a decode that was in flight when the seek happened, so stale bytes never enter the new window.
-A read longer than the ring is served in ring-sized pieces: each piece copied advances `readEnd`,
-which frees the space behind it, and production slides after the read.
-
-One consumer at a time. Reads serialize on the spin lock, and two concurrent readers would each
-reset the other's window.
-
-## Errors and end of data
-
-A decode error is stored in the ring and handed to every read that needs the missing bytes (the
-error object is copied out verbatim). After a seek the stored error is cleared and production
-retries — a transient source failure can succeed on the retry. When production ends early
-(`written == 0`) reads past the produced end fail with an invalid-state error distinct from a decode
-error, and out-of-bounds reads fail before touching the ring.
-
-## Testing
-
-`src/audio/test/interface/test_audio_ring_stream.cpp` runs in the audio interface suite; the ring
-tests need no device at all. The test file's header lists every row it covers.
+A read outside the buffered range starts a new range at the requested offset and clears any stored error.
+The worker discards a pending result from the previous range. Use one reader at a time.
+When it needs data the reader releases the lock, sleeps for one millisecond and checks again.
+Reads have no timeout, so the decoder must return.
