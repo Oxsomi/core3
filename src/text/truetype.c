@@ -690,6 +690,7 @@ static void Tt_emitContour(
 		curX = xs[start];
 		curY = ys[start];
 	}
+
 	else {
 		curX = (xs[count - 1] + xs[0]) / 2;
 		curY = (ys[count - 1] + ys[0]) / 2;
@@ -719,10 +720,12 @@ static void Tt_emitContour(
 
 				RasterPath_quadTo(path, tcx, tcy, tex, tey);
 			}
+
 			else Tt_emitPoint(path, t, xs[idx], ys[idx], false);
 
 			haveCtrl = false;
 		}
+
 		else if(haveCtrl) {
 
 			const I32 midX = (ctrlX + xs[idx]) / 2;
@@ -736,6 +739,7 @@ static void Tt_emitContour(
 			ctrlX = xs[idx];
 			ctrlY = ys[idx];
 		}
+
 		else {
 			ctrlX = xs[idx];
 			ctrlY = ys[idx];
@@ -843,6 +847,7 @@ static Bool Tt_outlineSimple(
 
 			xs[i] = (flag & 0x10) ? (I32) delta : -(I32) delta;
 		}
+
 		else if(flag & 0x10)
 			xs[i] = 0;
 		else {
@@ -871,6 +876,7 @@ static Bool Tt_outlineSimple(
 
 			ys[i] = (flag & 0x20) ? (I32) delta : -(I32) delta;
 		}
+
 		else if(flag & 0x20)
 			ys[i] = 0;
 		else {
@@ -954,6 +960,7 @@ static Bool Tt_outlineComposite(
 			dx = Tt_i16(&c);
 			dy = Tt_i16(&c);
 		}
+
 		else {
 			dx = (I8) Tt_u8(&c);
 			dy = (I8) Tt_u8(&c);
@@ -964,6 +971,7 @@ static Bool Tt_outlineComposite(
 			child.tx = (I64) dx << 14;
 			child.ty = (I64) dy << 14;
 		}
+
 		else {
 
 			//Point-based attachment is not supported: placing the component unshifted would draw
@@ -979,11 +987,13 @@ static Bool Tt_outlineComposite(
 
 			child.a = child.d = Tt_i16(&c);
 		}
+
 		else if(flags & 0x0040) {    //WE_HAVE_AN_X_AND_Y_SCALE
 
 			child.a = Tt_i16(&c);
 			child.d = Tt_i16(&c);
 		}
+
 		else if(flags & 0x0080) {    //WE_HAVE_A_TWO_BY_TWO
 
 			child.a = Tt_i16(&c);

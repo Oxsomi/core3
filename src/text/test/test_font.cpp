@@ -383,6 +383,7 @@ void TestFont_buildEx(
 			for(U32 b = 0; b < glyphOverrides[i].length; ++b)
 				Tf_put8(font, glyphOverrides[i].bytes[b]);
 		}
+
 		else if(i == 1)
 			Tf_glyphTriangle(font);
 		else if(i == 2)

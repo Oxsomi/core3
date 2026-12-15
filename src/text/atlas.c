@@ -247,10 +247,18 @@ Bool GlyphAtlas_write(
 	for(U32 row = 0; row < rect->h; ++row) {
 
 		const U64 dst = ((U64) rect->y + row) * stride + rect->x;
-		const U64 srcRow = (U64) row * srcPitch;
+		const U32 width = row < copyH ? copyW : 0;
 
-		for(U32 x = 0; x < rect->w; ++x)
-			page->pixels.ptrNonConst[dst + x] = (row < copyH && x < copyW) ? src[srcRow + x] : 0;
+		if(width)
+			Buffer_memmove(
+				Buffer_createRef(page->pixels.ptrNonConst + dst, width),
+				Buffer_createRefConst(src + (U64) row * srcPitch, width)
+			);
+
+		if(width < rect->w)
+			gotoIfError3(clean, Buffer_unsetAllBits(
+				Buffer_createRef(page->pixels.ptrNonConst + dst + width, rect->w - width), e_rr
+			));
 	}
 
 clean:

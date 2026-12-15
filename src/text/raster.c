@@ -412,6 +412,7 @@ Bool Raster_render(
 				goto clean;
 			}
 		}
+
 		else if(!ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr)) {
 			s_uccess = false;
 			goto clean;
