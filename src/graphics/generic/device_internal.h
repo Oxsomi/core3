@@ -96,6 +96,73 @@ static inline U64 DeviceMemoryAllocator_newBlockSize(U64 fullSize, U32 blocksOfK
 	return size;
 }
 
+//The part of a host-visible memory block a mapped write has to flush: offset rounded down to the non-coherent
+// atom, up to the end of the write rounded up to it, or to the end of the allocation when that comes first.
+
+typedef struct DeviceFlushRange {
+	U64 offset;
+	U64 size;
+} DeviceFlushRange;
+
+//The flush range for bytes written at offset in an allocation of allocationSize bytes, packed to whole atoms.
+// It refuses null out, zero allocationSize, an invalid atom, an offset at or beyond the size, and zero or excess bytes.
+
+static inline Bool DeviceMemoryBlock_flushRange(
+	U64 allocationSize,
+	U64 atom,
+	U64 offset,
+	U64 bytes,
+	DeviceFlushRange *out,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	U64 start = 0;
+	U64 end = 0;
+
+	if(!out)
+		retError(clean, Error_nullPointer(4, "DeviceMemoryBlock_flushRange() out is null"));
+
+	if(!allocationSize)
+		retError(clean, Error_invalidParameter(0, 0, "DeviceMemoryBlock_flushRange() allocationSize is zero"));
+
+	if(!atom || (atom & (atom - 1)))
+		retError(clean, Error_invalidParameter(1, 0, "DeviceMemoryBlock_flushRange() atom is zero or not a power of two"));
+
+	if(offset >= allocationSize)
+		retError(clean, Error_outOfBounds(
+			2, offset, allocationSize, "DeviceMemoryBlock_flushRange() offset is at or beyond the allocation size"
+		));
+
+	if(!bytes)
+		retError(clean, Error_invalidParameter(3, 0, "DeviceMemoryBlock_flushRange() bytes is zero"));
+
+	if(allocationSize - offset < bytes)
+		retError(clean, Error_outOfBounds(
+			3, bytes, allocationSize - offset,
+			"DeviceMemoryBlock_flushRange() bytes exceed the allocation size minus the offset"
+		));
+
+	start = offset - offset % atom;
+	end = offset + bytes;
+
+	if(end < allocationSize && end % atom) {
+
+		const U64 pad = atom - end % atom;
+
+		if(pad <= allocationSize - end)
+			end += pad;
+
+		else end = allocationSize;
+	}
+
+	out->offset = start;
+	out->size = end - start;
+
+clean:
+	return s_uccess;
+}
+
 //The driver's code size of the pipeline with this key, if one was recorded (this run or a loaded pipeline cache).
 //The key is a hash of everything a backend hands the driver to build the pipeline.
 

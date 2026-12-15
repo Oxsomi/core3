@@ -341,7 +341,7 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 		if(incoherent)
 			gotoIfError3(clean, ListVkMappedMemoryRange_resize(
-				&deviceExt->mappedMemoryRange, buffer->pendingChanges.length + 1, alloc, e_rr
+				&deviceExt->mappedMemoryRange, buffer->pendingChanges.length, alloc, e_rr
 			));
 
 		for(U64 j = 0; j < buffer->pendingChanges.length; ++j) {
@@ -354,17 +354,26 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 			Buffer dst = Buffer_createRef((U8*) buffer->resource.mappedMemoryExt + start, len);
 			gotoIfError3(clean, DeviceBuffer_readUploadSource(buffer, start, len, dst, alloc, e_rr));
 
-			if(incoherent)
+			if(incoherent) {
+
+				DeviceFlushRange flushRange;
+
+				gotoIfError3(clean, DeviceMemoryBlock_flushRange(
+					Buffer_length(block.allocations.buffer), deviceExt->atomSize,
+					buffer->resource.blockOffset + start, len, &flushRange, e_rr
+				));
+
 				deviceExt->mappedMemoryRange.ptrNonConst[j] = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 					.memory = (VkDeviceMemory) block.ext,
-					.offset = start + buffer->resource.blockOffset,
-					.size = len
+					.offset = flushRange.offset,
+					.size = flushRange.size
 				};
+			}
 		}
 
-		if(incoherent)
-			gotoIfError3(clean, checkVkError(deviceExt->flushMappedMemoryRanges(
+		if(incoherent && deviceExt->mappedMemoryRange.length)
+			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->flushMappedMemoryRanges(
 				deviceExt->device, (U32) deviceExt->mappedMemoryRange.length, deviceExt->mappedMemoryRange.ptr
 			), e_rr));
 	}
@@ -456,14 +465,23 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 			if(incoherent) {
 
+				DeviceFlushRange flushRange;
+
+				gotoIfError3(clean, DeviceMemoryBlock_flushRange(
+					Buffer_length(block.allocations.buffer), deviceExt->atomSize,
+					stagingResource->resource.blockOffset, allocRange, &flushRange, e_rr
+				));
+
 				VkMappedMemoryRange memoryRange = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 					.memory = (VkDeviceMemory) block.ext,
-					.offset = stagingResource->resource.blockOffset,
-					.size = allocRange
+					.offset = flushRange.offset,
+					.size = flushRange.size
 				};
 
-				deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &memoryRange);
+				gotoIfError3(clean, VkGraphicsDevice_check(
+					deviceExt, deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &memoryRange), e_rr
+				));
 			}
 
 			gotoIfError3(clean, VkDeviceBuffer_transition(
@@ -602,14 +620,23 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 			if (incoherent) {
 
+				DeviceFlushRange flushRange;
+
+				gotoIfError3(clean, DeviceMemoryBlock_flushRange(
+					Buffer_length(block.allocations.buffer), deviceExt->atomSize,
+					location - block.mappedMemoryExt, allocRange, &flushRange, e_rr
+				));
+
 				VkMappedMemoryRange memoryRange = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 					.memory = (VkDeviceMemory) block.ext,
-					.offset = location - block.mappedMemoryExt,
-					.size = allocRange
+					.offset = flushRange.offset,
+					.size = flushRange.size
 				};
 
-				deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &memoryRange);
+				gotoIfError3(clean, VkGraphicsDevice_check(
+					deviceExt, deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &memoryRange), e_rr
+				));
 			}
 
 			if(!GraphicsDevice_isInFlight(device, device->staging)) {

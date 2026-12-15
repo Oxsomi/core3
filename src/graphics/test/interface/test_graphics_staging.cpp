@@ -63,6 +63,88 @@ extern "C" void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef) {
 	Test_assert(t, "stagingOverflow", GraphicsDeviceRef_stagingSizeFor(deviceRef, U64_MAX / 2, MIBI) == cap);
 	Test_assert(t, "stagingFitsThird", GraphicsDeviceRef_stagingSizeFor(deviceRef, 0, cap / 3) == cap);
 	Test_assert(t, "stagingTooBig", !GraphicsDeviceRef_stagingSizeFor(deviceRef, 0, cap / 3 + 1));
+
+	//The flush range of a mapped write packs to whole atoms
+
+	DeviceFlushRange flushRange{};
+	const Bool flushOk = DeviceMemoryBlock_flushRange(4096, 64, 0, 340, &flushRange, nullptr);
+
+	Test_assert(t, "flushPackedMipBytesCall", flushOk);
+	Test_assert(t, "flushPackedMipBytesOffset", flushRange.offset == 0);
+	Test_assert(t, "flushPackedMipBytesSize", flushRange.size == 384);
+
+	//The rounding rows: one interval per row, the aligned one with a null error sink
+
+	Test_assert(t, "flushPacksOffsetUpToAtom",
+		DeviceMemoryBlock_flushRange(4096, 64, 340, 4, &flushRange, nullptr) &&
+		flushRange.offset == 320 && flushRange.size == 64
+	);
+
+	Test_assert(t, "flushAlignedNeedsNoPad",
+		DeviceMemoryBlock_flushRange(4096, 64, 64, 64, &flushRange, nullptr) &&
+		flushRange.offset == 64 && flushRange.size == 64
+	);
+
+	Test_assert(t, "flushCapsAtAllocationEnd",
+		DeviceMemoryBlock_flushRange(1000, 256, 990, 10, &flushRange, nullptr) &&
+		flushRange.offset == 768 && flushRange.size == 232
+	);
+
+	Test_assert(t, "flushU64MaxTail",
+		DeviceMemoryBlock_flushRange(U64_MAX, 256, U64_MAX - 1, 1, &flushRange, nullptr) &&
+		flushRange.offset == U64_MAX - 255 && flushRange.size == 255
+	);
+
+	//The refusals: each with a fresh error, checking the three error fields
+
+	Error flushErrNullOut = Error_none();
+	Test_assert(t, "flushRefusesNullOut",
+		!DeviceMemoryBlock_flushRange(4096, 64, 0, 1, nullptr, &flushErrNullOut) &&
+		flushErrNullOut.genericError == EGenericError_NullPointer && flushErrNullOut.paramId == 4 &&
+		flushErrNullOut.errorSubId == 0
+	);
+
+	Error flushErrZeroAllocation = Error_none();
+	Test_assert(t, "flushRefusesZeroAllocation",
+		!DeviceMemoryBlock_flushRange(0, 64, 0, 1, &flushRange, &flushErrZeroAllocation) &&
+		flushErrZeroAllocation.genericError == EGenericError_InvalidParameter &&
+		flushErrZeroAllocation.paramId == 0 && flushErrZeroAllocation.errorSubId == 0
+	);
+
+	Error flushErrZeroAtom = Error_none();
+	Test_assert(t, "flushRefusesZeroAtom",
+		!DeviceMemoryBlock_flushRange(4096, 0, 0, 1, &flushRange, &flushErrZeroAtom) &&
+		flushErrZeroAtom.genericError == EGenericError_InvalidParameter &&
+		flushErrZeroAtom.paramId == 1 && flushErrZeroAtom.errorSubId == 0
+	);
+
+	Error flushErrOddAtom = Error_none();
+	Test_assert(t, "flushRefusesOddAtom",
+		!DeviceMemoryBlock_flushRange(4096, 3, 0, 1, &flushRange, &flushErrOddAtom) &&
+		flushErrOddAtom.genericError == EGenericError_InvalidParameter &&
+		flushErrOddAtom.paramId == 1 && flushErrOddAtom.errorSubId == 0
+	);
+
+	Error flushErrOffsetEnd = Error_none();
+	Test_assert(t, "flushRefusesOffsetAtEnd",
+		!DeviceMemoryBlock_flushRange(4096, 64, 4096, 1, &flushRange, &flushErrOffsetEnd) &&
+		flushErrOffsetEnd.genericError == EGenericError_OutOfBounds && flushErrOffsetEnd.paramId == 2 &&
+		flushErrOffsetEnd.errorSubId == 0
+	);
+
+	Error flushErrZeroBytes = Error_none();
+	Test_assert(t, "flushRefusesZeroBytes",
+		!DeviceMemoryBlock_flushRange(4096, 64, 0, 0, &flushRange, &flushErrZeroBytes) &&
+		flushErrZeroBytes.genericError == EGenericError_InvalidParameter &&
+		flushErrZeroBytes.paramId == 3 && flushErrZeroBytes.errorSubId == 0
+	);
+
+	Error flushErrBytesOver = Error_none();
+	Test_assert(t, "flushRefusesBytesOverEnd",
+		!DeviceMemoryBlock_flushRange(U64_MAX, 256, U64_MAX - 1, 2, &flushRange, &flushErrBytesOver) &&
+		flushErrBytesOver.genericError == EGenericError_OutOfBounds && flushErrBytesOver.paramId == 3 &&
+		flushErrBytesOver.errorSubId == 0
+	);
 }
 
 //GraphicsDevice/stagingShrink: the shrink shrinks to the stated need's regions, never grows, keeps the floor, and

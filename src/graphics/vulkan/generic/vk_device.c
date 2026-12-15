@@ -1292,7 +1292,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	else if(feat & EGraphicsFeatures_SubgroupOperations)
 		device->info.capabilities.waveSizeMin = device->info.capabilities.waveSizeMax = (U8) subgroupProperties.subgroupSize;
 
-	deviceExt->atomSize = (U8) properties2.properties.limits.nonCoherentAtomSize;
+	deviceExt->atomSize = (U16) properties2.properties.limits.nonCoherentAtomSize;
 
 	deviceExt->pipelineCacheHeader = (VkPipelineCacheHeaderVersionOne) {
 		.headerSize = sizeof(VkPipelineCacheHeaderVersionOne),
@@ -2457,11 +2457,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		if (incoherent) {
 
+			DeviceFlushRange flushRange;
+
+			gotoIfError3(clean, DeviceMemoryBlock_flushRange(
+				Buffer_length(block.allocations.buffer), deviceExt->atomSize,
+				frameData->resource.blockOffset, sizeof(CBufferData), &flushRange, e_rr
+			));
+
 			VkMappedMemoryRange range = (VkMappedMemoryRange){
 				.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 				.memory = (VkDeviceMemory)block.ext,
-				.offset = frameData->resource.blockOffset,
-				.size = sizeof(CBufferData)
+				.offset = flushRange.offset,
+				.size = flushRange.size
 			};
 
 			gotoIfError3(clean, VkGraphicsDevice_check(
