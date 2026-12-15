@@ -2761,6 +2761,51 @@ clean:
 	return s_uccess;
 }
 
+Bool GraphicsDeviceRef_retainCommandResources(
+	GraphicsDeviceRef *deviceRef,
+	const ListCommandListRef *commandLists,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_retainCommandResources()::deviceRef is required"));
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+
+	//The reserve covers every insert the loop below can make.
+
+	HashSetRefPtr *inFlight = &device->resourcesInFlight[device->fifId];
+	U64 total = 0;
+
+	for(U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j)
+		total += CommandListRef_ptr(commandLists->ptr[j])->resources.list.length;
+
+	gotoIfError3(clean, HashSetRefPtr_reserve(inFlight, inFlight->list.length + total, alloc, e_rr));
+
+	for(U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j) {
+
+		CommandListRef *cmdRef = commandLists->ptr[j];
+		CommandList *cmd = CommandListRef_ptr(cmdRef);
+
+		for(U64 i = 0; i < cmd->resources.list.length; ++i) {
+
+			RefPtr *ptr = cmd->resources.list.ptr[i];
+
+			if(GraphicsDevice_isInFlight(device, ptr))
+				continue;
+
+			gotoIfError3(clean, GraphicsDevice_addInFlight(device, ptr, alloc, e_rr));
+			RefPtr_inc(ptr);
+		}
+	}
+
+clean:
+	return s_uccess;
+}
+
 Bool GraphicsDeviceRef_submitCommands(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -3016,24 +3061,7 @@ Bool GraphicsDeviceRef_submitCommands(
 
 	gotoIfError3(clean, GraphicsDevice_submitCommandsExt(deviceRef, commandLists, swapchains, &data, e_rr));
 
-	//Add resources from command lists to resources in flight
-
-	for (U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j) {
-
-		CommandListRef *cmdRef = commandLists->ptr[j];
-		CommandList *cmd = CommandListRef_ptr(cmdRef);
-
-		for(U64 i = 0; i < cmd->resources.list.length; ++i) {
-
-			RefPtr *ptr = cmd->resources.list.ptr[i];
-
-			if(GraphicsDevice_isInFlight(device, ptr))
-				continue;
-
-			gotoIfError3(clean, GraphicsDevice_addInFlight(device, ptr, alloc, e_rr));
-			RefPtr_inc(ptr);
-		}
-	}
+	//The backends retain the lists' resources inside the submit call above, before the queue takes the work.
 
 	//Ensure our next fence value is used
 

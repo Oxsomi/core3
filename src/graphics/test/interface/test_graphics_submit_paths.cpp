@@ -501,6 +501,60 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 		}
 	}
 
+	//The lists' resources of a submit the queue accepted stay in flight until the frame retires.
+	//A failure after the queue accepted the work releases nothing.
+
+	{
+		using namespace oxc::c;
+
+		gfx::RenderTexture target;
+		gfx::CommandList list;
+		GraphicsDevice *device = deviceOf(dev.handle());
+
+		const ImageRange all = {};
+
+		if (
+			!Test_assert(t, "retainTarget", dev.createRenderTexture(
+				4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Retain target", target,
+				EMSAASamples_Off, nullptr, &t->err
+			)) ||
+			!Test_assert(t, "retainList", dev.createCommandList(4 * KIBI, 64, 16, list, true, &t->err)) ||
+			!Test_assert(t, "retainBegin", list.begin(true, &t->err))
+		)
+			goto clean;
+
+		{
+			gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
+			Test_assert(t, "retainScope", (Bool) scope);
+			Test_assert(t, "retainClear", scope.clearImagef(oxc::F32x4(1, 0, 0, 1).handle(), all, target.handle(), &t->err));
+			Test_assert(t, "retainScopeEnd", scope.end(&t->err));
+		}
+
+		Test_assert(t, "retainEnd", list.end(&t->err));
+
+		//The list is the only owner from here on.
+
+		RenderTextureRef *raw = target.handle();
+		target.release();
+
+		device->failAfterQueueSubmit = true;
+
+		Error refused = Error_none();
+		const Bool submitFailed = !dev.submit({ &list }, {}, 0, 0, &refused);
+
+		Test_assert(t, "acceptedSubmitRetained",
+			submitFailed && refused.genericError == EGenericError_InvalidState && refused.paramId == 0 &&
+			refused.errorSubId == 4 && GraphicsDevice_isInAnyFlight(device, raw) &&
+			AtomicI64_load(&raw->refCount) == 2
+		);
+
+		device->failAfterQueueSubmit = false;
+
+		Test_assert(t, "acceptedSubmitReleased", dev.wait(&t->err) && !GraphicsDevice_isInAnyFlight(device, raw));
+
+		list.release();
+	}
+
 clean:
 
 	c::AtomicI64_store(&watchdog.done, 1);
