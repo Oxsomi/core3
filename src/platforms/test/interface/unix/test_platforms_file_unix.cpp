@@ -50,27 +50,35 @@ extern "C" void Test_filePlatformRows(Test *t) {
 	oxc::Buffer out(alloc);
 	oxc::FileHandle handle;
 
-	Test_assert(t, "writePayload", file::write(Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr));
+	if(!Test_assert(t, "writePayload", file::write(
+		Buffer_createRefConst(payload, length), loc, types, 0, 0, 0, true, e_rr
+	))) {
+		(void) file::remove(loc, &alloc, nullptr);
+		return;
+	}
 
-	//The next open receives descriptor 0, which the generic code must not mistake for a closed handle.
-	//If stdin is already closed, dup fails and descriptor 0 is free anyway.
+	const int saved = dup(STDIN_FILENO);
+	const Bool wasClosed = saved < 0 && errno == EBADF;
+	const int flags = saved >= 0 ? fcntl(STDIN_FILENO, F_GETFD) : -1;
+	const Bool ready = wasClosed || (flags >= 0 && close(STDIN_FILENO) == 0);
 
-	const int saved = dup(0);
+	if(Test_assert(t, "freeStdin", ready)) {
+		const Bool opened = oxc::FileHandle::open(loc, types, handle, c::EFileOpenType_Read, false, e_rr);
+		const Bool onZero = opened && handle.data()->ext == (void*) (intptr_t) 1;
+		Test_assert(t, "fdZeroRead", onZero && handle.read(out, 0, 0, e_rr) &&
+			Buffer_eq(out.handle(), Buffer_createRefConst(payload, length))
+		);
 
-	close(0);
-
-	const Bool opened = oxc::FileHandle::open(loc, types, handle, c::EFileOpenType_Read, false, e_rr);
-	const Bool readOk = opened && handle.read(out, 0, 0, e_rr);
-
-	Test_assert(t, "fdZeroRead", readOk && Buffer_eq(out.handle(), Buffer_createRefConst(payload, length)));
-
-	handle.release();
-
-	errno = 0;
-	Test_assert(t, "fdZeroClosed", fcntl(0, F_GETFD) == -1 && errno == EBADF);
+		handle.release();
+		Test_assert(t, "fdZeroClosed", onZero && fcntl(STDIN_FILENO, F_GETFD) == -1 && errno == EBADF);
+	}
 
 	if(saved >= 0) {
-		dup2(saved, 0);
+		if(flags >= 0)
+			Test_assert(t, "restoreStdin", dup2(saved, STDIN_FILENO) == STDIN_FILENO &&
+				fcntl(STDIN_FILENO, F_SETFD, flags) == 0
+			);
+
 		close(saved);
 	}
 
