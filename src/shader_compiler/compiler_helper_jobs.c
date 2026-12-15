@@ -126,8 +126,8 @@ static inline U64 Compiler_binaryIndex(U16 runtimeEntry, U16 combination, U16 bi
 //
 //Sub-jobs run on arbitrary execution contexts,
 // so each selects its own Compiler via job->compilers.ptr[threadId] (lock free, like the old per-file jobs).
-//The only shared mutable state is the file's SHFile + binaryIndices, guarded by file->lock.
-//The reflection pass (Compiler_processSingle) takes that same lock internally.
+//The only shared mutable state is the file's SHFile + binaryIndices + runtimeEntries, guarded by file->lock,
+// covering the whole-entry copies and the reflection updates (Compiler_processSingle takes that same lock internally).
 
 typedef struct CompilerFileCtx {
 
@@ -144,7 +144,7 @@ typedef struct CompilerFileCtx {
 	EGfxBinaryType binaryType;
 	U8 padding[36];
 
-	SpinLock lock;                          //Guards shFile + binaryIndices (and the processSingle reflection pass)
+	SpinLock lock;                          //Guards shFile + binaryIndices + runtimeEntries (copies and reflection updates)
 
 } CompilerFileCtx;
 
@@ -264,7 +264,7 @@ Bool Compiler_compileLinkJob(void *data, U64 threadId, JobQueue *queue) {
 	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
 
 	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Compiler_compileLinkJob() couldn't lock runtime entries"));
+		retError(clean, Error_invalidState(1, "Compiler_compileLinkJob() couldn't lock runtime entries"));
 
 	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[combo->runtimeEntryId];
 
@@ -522,7 +522,7 @@ Bool Compiler_compileCombinationJob(void *data, U64 threadId, JobQueue *queue) {
 	//Locked whole-entry copy: see CompilerFileCtx.runtimeEntries.
 
 	if(SpinLock_lock(&file->lock, U64_MAX) < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Compiler_compileCombinationJob() couldn't lock runtime entries"));
+		retError(clean, Error_invalidState(1, "Compiler_compileCombinationJob() couldn't lock runtime entries"));
 
 	SHEntryRuntime runtimeEntry = file->runtimeEntries.ptr[ctx->runtimeEntryId];
 
