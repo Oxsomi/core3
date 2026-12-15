@@ -22,8 +22,8 @@
 
 #pragma once
 #include "graphics/generic/resource.h"
-#include "graphics/generic/graphics_types.h"        //GraphicsObjectSize, for the layout helpers below
-#include "types/base/mathi.h"        //U64_bitScan, for the max level count
+#include "graphics/generic/graphics_types.h"
+#include "types/base/mathi.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -65,11 +65,7 @@ typedef struct UnifiedTexture {                //Base texture definition, should
 
 typedef RefPtr TextureRef;                     //DeviceTexture, RenderTexture, DepthStencil, Swapchain
 
-//CPU layout of a texture's data with mip levels.
-//Level 0 comes first and every level is packed right after the previous one, extents halving down to 1.
-//ETextureFormat_getSize rounds extents up to whole blocks, so a block format keeps whole blocks throughout.
-//Creation (the total size), upload, dirty tracking and readback all take their sizes and offsets from here.
-
+//Levels are packed in order with each extent halved down to one and rounded to whole blocks.
 static inline U16 Texture_mipExtent(U16 extent, U8 level) {
 
 	//Every U16 extent is 1 from level 16 on; returning here also keeps the shift below the width of an int

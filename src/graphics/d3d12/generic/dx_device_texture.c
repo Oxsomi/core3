@@ -32,11 +32,7 @@
 #include "types/container/buffer.h"
 #include "types/base/string_base.h"
 
-//One mip level of a full upload. Its packed rows (layout in texture.h) are written to staging with the row pitch
-// D3D12 asks for, in a footprint starting at `resourceOffset`, and copied whole into that level of `image`.
-// `staging` is the staging resource and `stagingMemory` its mapped rows at that offset; the returned length is
-// the placement aligned block, what the next footprint advances by.
-
+//Return the placed footprint size including padding for the next level.
 static U64 DxDeviceTexture_copyMipLevel(
 	DxCommandBufferState *commandBuffer,
 	ID3D12Resource *staging,
@@ -46,7 +42,8 @@ static U64 DxDeviceTexture_copyMipLevel(
 	const DeviceTexture *texture,
 	ETextureFormat format,
 	DXGI_FORMAT dxFormat,
-	U8 alignX, U8 alignY,
+	U8 alignX,
+	U8 alignY,
 	U8 level
 ) {
 
@@ -93,9 +90,9 @@ static U64 DxDeviceTexture_copyMipLevel(
 	return (rowLen * h2 + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) &~ (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
 }
 
-//A full upload reads the staging buffer as a copy source and writes every mip of the texture as a copy
-// destination. That moves both once per upload, not once per level. `transitionStaging` is false when the
-// staging buffer is already in flight and so already in the copy source layout.
+//A full upload reads the staging buffer as a copy source and writes every mip of the texture as a copy destination,
+// moved once per upload, not once per level. `transitionStaging` is false when the staging buffer is already in
+// flight and so already in the copy source layout.
 
 static Bool DxDeviceTexture_uploadBarriers(
 	DxCommandBufferState *commandBuffer,
@@ -817,7 +814,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 			.pResource = stagingExt->buffer,
 			.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
 			.PlacedFootprint = (D3D12_PLACED_SUBRESOURCE_FOOTPRINT) {
-				.Offset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, utex.height, alignY, m),
+				.Offset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, &utex, alignY, m),
 				.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT) {
 					.Format = dxFormat,
 					.Width = (lw + alignX - 1) / alignX * alignX,

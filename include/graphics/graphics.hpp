@@ -2176,10 +2176,17 @@ namespace oxc {
 			// preserved on the C call only.
 
 			[[nodiscard]] c::Bool createTexture(
-				c::ETextureType type, c::ETextureFormatId format, c::EGraphicsResourceFlag flags,
-				c::U16 width, c::U16 height, c::U16 length,
-				const c::C8 *debugName, c::Buffer *dat, DeviceTexture &result,
-				const DescriptorTable *bindlessTable = nullptr, c::Error *e_rr = nullptr
+				c::ETextureType type,
+				c::ETextureFormatId format,
+				c::EGraphicsResourceFlag flags,
+				c::U16 width,
+				c::U16 height,
+				c::U16 length,
+				const c::C8 *debugName,
+				c::Buffer *dat,
+				DeviceTexture &result,
+				const DescriptorTable *bindlessTable = nullptr,
+				c::Error *e_rr = nullptr
 			) noexcept {
 				return createTexture(
 					type, format, flags, width, height, length, 1, debugName, dat, result, bindlessTable, e_rr
@@ -2189,10 +2196,18 @@ namespace oxc {
 			//levels is a packed mip chain, layout documented with the helpers in generic/texture.h.
 
 			[[nodiscard]] c::Bool createTexture(
-				c::ETextureType type, c::ETextureFormatId format, c::EGraphicsResourceFlag flags,
-				c::U16 width, c::U16 height, c::U16 length, c::U8 levels,
-				const c::C8 *debugName, c::Buffer *dat, DeviceTexture &result,
-				const DescriptorTable *bindlessTable = nullptr, c::Error *e_rr = nullptr
+				c::ETextureType type,
+				c::ETextureFormatId format,
+				c::EGraphicsResourceFlag flags,
+				c::U16 width,
+				c::U16 height,
+				c::U16 length,
+				c::U8 levels,
+				const c::C8 *debugName,
+				c::Buffer *dat,
+				DeviceTexture &result,
+				const DescriptorTable *bindlessTable = nullptr,
+				c::Error *e_rr = nullptr
 			) noexcept {
 
 				const c::CharString n = name(debugName);

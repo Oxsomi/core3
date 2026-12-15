@@ -34,10 +34,7 @@
 #include "types/base/string_base.h"
 #include "types/base/constants.h"
 
-//One mip level of a full upload. Its packed block (layout in texture.h) rides staging as is, so the copy entry
-// reads it back with the tight default pitch. `resourceOffset` is where the mapped staging memory starts inside
-// the staging resource, 0 for a dedicated buffer.
-
+//The staging buffer uses the packed CPU layout for each level.
 static void VkDeviceTexture_copyMipLevel(
 	VkBufferImageCopy *copy,
 	U8 *stagingMemory,
@@ -92,7 +89,6 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 	ELockAcquire acq = ELockAcquire_Invalid;
 
 	ETextureFormat format = ETextureFormatId_unpack[texture->base.textureFormatId];
-	Bool compressed = ETextureFormat_getIsCompressed(format);
 
 	//TODO: Copy queue
 
@@ -327,16 +323,19 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 		DeviceBuffer *staging = DeviceBufferRef_ptr(device->staging);
 		VkDeviceBuffer *stagingExt = DeviceBuffer_ext(staging, Vk);
 
+		const U64 blockSize = ETextureFormat_getSize(format, alignmentX, alignmentY, 1);
+		const U64 alignment = blockSize == 12 ? 4 : U64_max(4, blockSize);
+		const U64 bytes = allocRange + (blockSize == 12 ? 8 : 0);
 		U8 *defaultLocation = (U8*) 1, *location = defaultLocation;
 		Error temp = Error_none();
 
 		AllocationBufferAllocate allocBuffer = (AllocationBufferAllocate) {
 			.allocationBuffer = stagingBuffer,
-			.alignment = compressed ? 16 : 4,
+			.alignment = alignment,
 			.alloc = alloc
 		};
 
-		Bool allocated = AllocationBuffer_allocateBlock(&allocBuffer, allocRange, (const U8**) &location, &temp);
+		Bool allocated = AllocationBuffer_allocateBlock(&allocBuffer, bytes, (const U8**) &location, &temp);
 
 		if(!allocated && location == defaultLocation) {        //Something major went wrong
 			if(e_rr) *e_rr = temp;
@@ -352,11 +351,11 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 			//Allocate new staging buffer.
 
-			const U64 newSize = GraphicsDeviceRef_stagingSizeFor(deviceRef, prevSize, allocRange);
+			const U64 newSize = GraphicsDeviceRef_stagingSizeFor(deviceRef, prevSize, bytes);
 
 			if(!newSize)
 				retError(clean, Error_outOfBounds(
-					0, allocRange, device->info.capabilities.maxBufferSize / 3,
+					0, bytes, device->info.capabilities.maxBufferSize / 3,
 					"DeviceTextureRef_flush() upload doesn't fit a third of the largest staging buffer"
 				));
 
@@ -364,14 +363,19 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_flush)(
 
 			allocBuffer = (AllocationBufferAllocate) {
 				.allocationBuffer = stagingBuffer,
-				.alignment = compressed ? 16 : 4,
+				.alignment = alignment,
 				.alloc = alloc
 			};
 
-			gotoIfError3(clean, AllocationBuffer_allocateBlock(&allocBuffer, allocRange, (const U8**) &location, e_rr));
+			gotoIfError3(clean, AllocationBuffer_allocateBlock(&allocBuffer, bytes, (const U8**) &location, e_rr));
 
 			staging = DeviceBufferRef_ptr(device->staging);
 			stagingExt = DeviceBuffer_ext(staging, Vk);
+		}
+
+		if(blockSize == 12) {
+			const U64 offset = (U64) (location - (const U8*) staging->resource.mappedMemoryExt);
+			location += GraphicsDevice_alignStaging(offset, blockSize) - offset;
 		}
 
 		acq = SpinLock_lock(&device->allocator.lock, U64_MAX);
@@ -659,7 +663,7 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_pull)(
 		const U16 lh = Texture_mipExtent(TextureRange_height(*range), l);
 
 		copies[l] = (VkBufferImageCopy) {
-			.bufferOffset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, utex.height, alignY, l),
+			.bufferOffset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, &utex, alignY, l),
 			.bufferRowLength = (U32) pitchTexels,
 			.bufferImageHeight = (U32) ((lh + alignY - 1) / alignY * alignY),
 			.imageSubresource = (VkImageSubresourceLayers) { .aspectMask = copyAspect, .mipLevel = l, .layerCount = 1 },

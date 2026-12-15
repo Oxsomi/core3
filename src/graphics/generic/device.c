@@ -2411,23 +2411,40 @@ static void GraphicsDevice_pullRowMeasures(
 		*yRowOff = range->startRange[1] / alignY;
 }
 
-//Staging byte length of a texture pull.
-//A whole level 0 region gets the multi level block of GraphicsDevice_pullLevelStagingOffset, else pitched.
+//Staging byte length of a texture or buffer pull, with the row pitch and the offset alignment it needs.
+//A whole texture request gets the multi level block of GraphicsDevice_pullLevelStagingOffset, else pitched rows.
 
-static U64 GraphicsDevice_pullStagingLen(RefPtr *resource, const TextureRange *range, U64 rows, U64 pitch) {
+static U64 GraphicsDevice_pullStagingLen(const DevicePendingPull *pull, U64 *pitch, U64 *placement) {
 
-	const UnifiedTexture utex = TextureRef_getUnifiedTexture(resource, NULL);
+	*placement = 512;
+
+	if(pull->resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer) {
+		*pitch = pull->range.buffer.endRange - pull->range.buffer.startRange;
+		return *pitch;
+	}
+
+	const TextureRange *range = &pull->range.texture;
+	const UnifiedTexture utex = TextureRef_getUnifiedTexture(pull->resource, NULL);
 	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
 
+	U64 rowBytes, rows;
+	GraphicsDevice_pullRowMeasures(pull->resource, range, &rowBytes, &rows, NULL, NULL, NULL, NULL);
+
+	*placement = GraphicsDevice_pullAlignment(&utex);
+	*pitch = GraphicsDevice_alignStaging(rowBytes, *placement / 2);
+
+	//Frame regions start at multiples of 512. Reserve room to align the resource-relative offset.
+	const U64 padding = *placement - 512;
+
 	if(levels < 2)
-		return pitch * rows * TextureRange_length(*range);
+		return padding + *pitch * rows * TextureRange_length(*range);
 
 	const ETextureFormat format = ETextureFormatId_unpack[utex.textureFormatId];
 
 	U8 alignY = 1;
 	ETextureFormat_getAlignment(format, NULL, &alignY);
 
-	return GraphicsDevice_pullLevelStagingOffset(pitch, utex.height, alignY, levels);
+	return padding + GraphicsDevice_pullLevelStagingOffset(*pitch, &utex, alignY, levels);
 }
 
 //Completes the pulls recorded for this frame in flight by copying readback memory into cpuData and firing the
@@ -2590,7 +2607,7 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 					const U64 levelRow = ETextureFormat_getSize(format, Texture_mipExtent(utex.width, m), alignY, 1);
 					const U64 levelRows = ((U64) Texture_mipExtent(utex.height, m) + alignY - 1) / alignY;
-					const U64 levelSrc = GraphicsDevice_pullLevelStagingOffset(pull->rowPitch, utex.height, alignY, m);
+					const U64 levelSrc = GraphicsDevice_pullLevelStagingOffset(pull->rowPitch, &utex, alignY, m);
 
 					if(stream) {
 
@@ -2666,28 +2683,15 @@ Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *com
 		return s_uccess;
 
 	//Total readback memory needed; texture rows are conservatively padded to D3D12's 256 byte row pitch and
-	// every region begins at a 512 byte aligned placed footprint offset, which Vulkan doesn't mind either
+	// every region begins at a 512 byte aligned placed footprint offset (1536 for 12 byte texels), which Vulkan
+	// doesn't mind either
 
 	U64 needed = 0;
 
-	for (U64 i = 0; i < device->pendingPulls.length; ++i) {
-
-		const DevicePendingPull *pull = &device->pendingPulls.ptr[i];
-		U64 len;
-
-		if(pull->resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer)
-			len = pull->range.buffer.endRange - pull->range.buffer.startRange;
-
-		else {
-
-			U64 rowBytes, rows;
-			GraphicsDevice_pullRowMeasures(pull->resource, &pull->range.texture, &rowBytes, &rows, NULL, NULL, NULL, NULL);
-
-			const U64 pitch = (rowBytes + 255) &~ 255;
-			len = GraphicsDevice_pullStagingLen(pull->resource, &pull->range.texture, rows, pitch);
-		}
-
-		needed += ((len + 511) &~ 511) + 512;
+	for(U64 i = 0; i < device->pendingPulls.length; ++i) {
+		U64 pitch, placement;
+		const U64 len = GraphicsDevice_pullStagingLen(&device->pendingPulls.ptr[i], &pitch, &placement);
+		needed += GraphicsDevice_alignStaging(len, 512) + 512;
 	}
 
 	if(!device->stagingReadback)
@@ -2701,20 +2705,8 @@ Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *com
 		DevicePendingPull pull = device->pendingPulls.ptr[i];
 		const Bool isBuffer = pull.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer;
 
-		U64 len;
-		U64 pitch = 0;
-
-		if(isBuffer)
-			len = pull.range.buffer.endRange - pull.range.buffer.startRange;
-
-		else {
-
-			U64 rowBytes, rows;
-			GraphicsDevice_pullRowMeasures(pull.resource, &pull.range.texture, &rowBytes, &rows, NULL, NULL, NULL, NULL);
-
-			pitch = (rowBytes + 255) &~ 255;
-			len = GraphicsDevice_pullStagingLen(pull.resource, &pull.range.texture, rows, pitch);
-		}
+		U64 pitch, placement;
+		const U64 len = GraphicsDevice_pullStagingLen(&pull, &pitch, &placement);
 
 		const AllocationBufferAllocate allocation = (AllocationBufferAllocate) {
 			.allocationBuffer = allocations,
@@ -2751,8 +2743,8 @@ Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *com
 			gotoIfError3(clean, AllocationBuffer_allocateBlock(&retry, len, &location, e_rr));
 		}
 
-		pull.stagingOffset = (U64) (location - base);
-		pull.rowPitch = isBuffer ? len : pitch;
+		pull.stagingOffset = GraphicsDevice_alignStaging((U64) (location - base), placement);
+		pull.rowPitch = pitch;
 
 		if(isBuffer) {
 			gotoIfError3(clean, DeviceBufferRef_pullExt(
