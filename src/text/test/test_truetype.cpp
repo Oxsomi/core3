@@ -90,7 +90,7 @@ extern "C" void Test_truetypeParse(Test *t) {
 			Bool ok = TrueType_leftSideBearing(&stt, 3, &out, &err);
 
 			Test_assert(t, "lsbTrunc", !ok && err.genericError == EGenericError_InvalidParameter &&
-				err.errorSubId == 4 && out == 123
+				err.paramId == 0 && err.errorSubId == 23 && out == 123
 			);
 		}
 
@@ -632,7 +632,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	//Two contours whose per-contour spans fit but whose total point count exceeds the parser's
 	// working set: the total must be rejected even though no single contour is over the limit.
 
-	static U8 manyPoints[80];
+	U8 manyPoints[80] = {};
 
 	manyPoints[0] = 0x00;
 	manyPoints[1] = 0x02;             //numContours = 2
@@ -666,7 +666,12 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	RasterPath path = {};
 
 	if(Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-		Test_assert(t, "manyPointsRejected", !TrueType_outline(&tt, 2, &path, NULL));
+		Error err = Error_none();
+
+		Test_assert(t, "manyPointsRejected", !TrueType_outline(&tt, 2, &path, &err) &&
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 24
+		);
+
 		RasterPath_done(&path, t->alloc);
 	}
 
@@ -675,7 +680,7 @@ extern "C" void Test_truetypeHostile2(Test *t) {
 	//A composite listing 300 components of glyph 1: without a component budget the outline is
 	// 900 segments of pure padding, and recursive references make such counts exponential.
 
-	static U8 manyComp[10 + 300 * 8];
+	U8 manyComp[10 + 300 * 8] = {};
 
 	manyComp[0] = 0xFF;
 	manyComp[1] = 0xFF;         //numContours = -1, composite

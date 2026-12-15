@@ -41,10 +41,10 @@ TListImpl(RasterSegment);
 
 Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 
-	if(!path) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "RasterPath_init()::path is required");
-		return false;
-	}
+	Bool s_uccess = true;
+
+	if(!path)
+		retError(clean, Error_nullPointer(0, "RasterPath_init()::path is required"));
 
 	path->segments.ptrNonConst = NULL;
 	path->segments.length = 0;
@@ -58,7 +58,8 @@ Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 	path->inContour = false;
 	path->failed = false;
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 void RasterPath_done(RasterPath *path, const Allocator *alloc) {
@@ -389,37 +390,20 @@ Bool Raster_render(
 			(I64) seg->y1 < -lim || (I64) seg->y1 > lim ||
 			(I64) seg->cx < -lim || (I64) seg->cx > lim ||
 			(I64) seg->cy < -lim || (I64) seg->cy > lim
-		) {
+		)
+			retError(clean, Error_outOfBounds(0, 0, RASTER_COORD_LIMIT,
+				"Raster_render()::segment coordinates exceed the raster limit"
+			));
 
-			s_uccess = false;
+		if(seg->isQuad)
+			gotoIfError3(clean, Raster_flattenQuad(seg->x0, seg->y0, seg->cx, seg->cy, seg->x1, seg->y1, &flat, alloc, e_rr));
 
-			if(e_rr)
-				*e_rr = Error_outOfBounds(0, 0, RASTER_COORD_LIMIT,
-					"Raster_render()::segment coordinates exceed the raster limit"
-				);
-
-			goto clean;
-		}
-
-		if(seg->isQuad) {
-
-			if(!Raster_flattenQuad(seg->x0, seg->y0, seg->cx, seg->cy, seg->x1, seg->y1, &flat, alloc, e_rr)) {
-				s_uccess = false;
-				goto clean;
-			}
-		}
-		else if(!ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr)) {
-			s_uccess = false;
-			goto clean;
-		}
+		else gotoIfError3(clean, ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr));
 	}
 
 	const U64 cellsBits = (U64) height * ((U64) width + 2) * sizeof(RasterCells) * 8;
 
-	if(!Buffer_createZeroBits(cellsBits, alloc, &cellsBuf, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Buffer_createZeroBits(cellsBits, alloc, &cellsBuf, e_rr));
 
 	RasterCells *cells = (RasterCells*) cellsBuf.ptrNonConst;
 
