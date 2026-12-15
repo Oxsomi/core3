@@ -132,7 +132,7 @@ static inline I32x4 I32x4_sumU8x8AsU64x2(I32x4 a) {
 
 	U64 sums[2] = { 0, 0 };
 
-	for (U8 i = 0; i < 16; ++i)
+	for(U8 i = 0; i < 16; ++i)
 		sums[i >> 3] += ((U32) a.v[i >> 2] >> ((i & 3) << 3)) & 0xFF;
 
 	return I32x4_createFromU64x2(sums[0], sums[1]);
@@ -142,7 +142,7 @@ static inline I32x4 I32x4_dotU8x4AsU32x4(I32x4 a, I32x4 b) {
 
 	U32 dots[4] = { 0, 0, 0, 0 };
 
-	for (U8 i = 0; i < 16; ++i) {
+	for(U8 i = 0; i < 16; ++i) {
 		const U8 shift = (U8) ((i & 3) << 3);
 		dots[i >> 2] += (((U32) a.v[i >> 2] >> shift) & 0xFF) * (((U32) b.v[i >> 2] >> shift) & 0xFF);
 	}

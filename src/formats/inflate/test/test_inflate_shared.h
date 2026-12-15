@@ -21,16 +21,20 @@
 //formats/inflate/test/test_inflate_shared.h
 
 #pragma once
-#include "types/base/types.h"
-#include "types/test/test.h"
+#include "types/container/buffer.hpp"
 
-//The suite entries (test_inflate_bitexact.cpp, test_inflate_rejects.cpp, test_inflate_adler32.cpp,
-// called from test_inflate_main.cpp).
+namespace oxc { namespace c {
+	#include "types/test/test.h"
+	#include "formats/inflate/inflate.h"
+	#include "types/math/rand.h"
+}}
+
+using namespace oxc::c;
+
 void Test_inflateBitExact(Test *t);
 void Test_inflateWriterRows(Test *t);
 void Test_inflateCapacityEdges(Test *t);
 void Test_inflateRejects(Test *t);
-void Test_inflateAdler32(Test *t);
 
 //One good row: a complete stream and the exact bytes it must decode to; expectKind picks
 // between the embedded expect array and a run of one repeated byte.

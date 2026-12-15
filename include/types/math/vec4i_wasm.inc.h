@@ -90,7 +90,6 @@ static inline I32x4 I32x4_sumU8x8AsU64x2(I32x4 a) {
 //Bytes widened to I16 multiply and add in exact pairs; the shuffles add the two pairs of each group of four.
 
 static inline I32x4 I32x4_dotU8x4AsU32x4(I32x4 a, I32x4 b) {
-
 	const I32x4 lo = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_low_u8x16(a), wasm_u16x8_extend_low_u8x16(b));
 	const I32x4 hi = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_high_u8x16(a), wasm_u16x8_extend_high_u8x16(b));
 	return wasm_i32x4_add(wasm_i32x4_shuffle(lo, hi, 0, 2, 4, 6), wasm_i32x4_shuffle(lo, hi, 1, 3, 5, 7));

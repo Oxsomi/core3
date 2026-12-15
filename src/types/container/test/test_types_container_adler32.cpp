@@ -18,16 +18,16 @@
 *  This is called dual licensing.
 */
 
-//formats/inflate/test/test_inflate_adler32.cpp
-//Adler-32 values pinned to python's zlib.adler32; every implementation this CPU and build support must agree.
+//types/container/test/test_types_container_adler32.cpp
 
-#include "test_inflate_shared.h"
-#include "types/container/buffer.h"
-#include "types/base/buffer_base.h"
-#include "types/base/allocator.h"
-#include "types/base/error.h"
-#include "types/base/platform_types.h"
-#include "types/math/rand.h"
+#include "types/container/buffer.hpp"
+
+namespace oxc { namespace c {
+	#include "types/test/test.h"
+	#include "types/math/rand.h"
+}}
+
+using namespace oxc::c;
 
 //The longest length below (two blocks of 5552 bytes and one more) and 16 bytes of room for the misaligned starts.
 static const U64 adler32Scratch = 2 * 5552 + 1 + 16;
@@ -44,7 +44,9 @@ static Bool adler32Agrees(const Buffer buf, EHashImplFlags only) {
 	return Buffer_adler32Impl(buf, EHashImplFlags_SWFallback, &want, NULL) && adler32Is(buf, only, want);
 }
 
-void Test_inflateAdler32(Test *t) {
+extern "C" void Test_containerAdler32(Test *t) {
+
+	Test_setModule(t, "Adler32");
 
 	//A distinct byte per index, so a dropped or transposed byte changes the hash; 0xFF bytes give the largest sums.
 
@@ -88,19 +90,19 @@ void Test_inflateAdler32(Test *t) {
 	//1 MiB and 13 pseudo random bytes, so the last block ends between vector steps.
 
 	const U64 bigLen = (1 << 20) + 13;
-	Buffer big = Buffer_createNull();
+	oxc::Buffer big(*t->alloc);
 
-	if(!Test_assert(t, "adler32 alloc", Buffer_createUninitializedBytes(bigLen + 16, t->alloc, &big, &t->err)))
+	if(!Test_assert(t, "adler32 alloc", big.createUninitializedBytes(bigLen + 16, &t->err)))
 		return;
 
 	U32 seed = Random_seed(5552, 65521);
 
 	for(U64 i = 0; i < bigLen + 16; ++i)
-		big.ptrNonConst[i] = (U8) Random_nextInt(&seed, 256);
+		big.handle().ptrNonConst[i] = (U8) Random_nextInt(&seed, 256);
 
 	//SWFallback everywhere and SWSimd on SIMD builds; Adler-32 has no hash instruction.
 
-	const EHashImplFlags supported = Buffer_adler32Supported();
+	const EHashImplFlags supported = oxc::Buffer::adler32Supported();
 	const Bool hasSimd = !!(supported & EHashImplFlags_SWSimd);
 
 	Test_assert(t, "adler32 supports SWFallback", !!(supported & EHashImplFlags_SWFallback));
@@ -108,12 +110,12 @@ void Test_inflateAdler32(Test *t) {
 	const EHashImplFlags known = (EHashImplFlags) (EHashImplFlags_SWSimd | EHashImplFlags_SWFallback);
 	Test_assert(t, "adler32 supports nothing else", !(supported & ~known));
 
-	//One assert per implementation: the pinned values, then SWFallback's hash from every start 0 to 15 at every length
-	// up to 300 and around the 5552 byte blocks, over the pattern, the 0xFF run and the random bytes.
-
-	static const C8 *const implRows[EHashImpl_Count] = {
-		"adler32 HW matches", "adler32 SWSimd matches", "adler32 SWFallback matches"
+	static const C8 *const cases[] = {
+		"empty", "abc", "pangram", "pattern300", "zeros5552", "maxA0", "ff5551", "ff5552", "ff5553", "ff11104", "ff11105"
 	};
+
+	for(U8 j = 0; j < 11; ++j)
+		Test_assert(t, cases[j], Buffer_adler32(pinned[j]) == pinnedWant[j]);
 
 	static const U64 bounds[4] = { 5551, 5552, 5553, 2 * 5552 + 1 };
 
@@ -124,42 +126,50 @@ void Test_inflateAdler32(Test *t) {
 		if(!(supported & only))
 			continue;
 
-		Bool match = true;
+		Test_setModule(t, only == EHashImplFlags_SWSimd ? "Adler32/SWSimd" : "Adler32/SWFallback");
 
 		for(U8 j = 0; j < 11; ++j)
-			match &= adler32Is(pinned[j], only, pinnedWant[j]);
+			Test_assert(t, cases[j], adler32Is(pinned[j], only, pinnedWant[j]));
+
+		if(only == EHashImplFlags_SWFallback)
+			continue;
+
+		Bool aligned = true;
+		Bool longInput = true;
 
 		for(U8 start = 0; start < 16; ++start) {
 
 			for(U64 len = 0; len <= 300; ++len)
-				match &= adler32Agrees(Buffer_createRefConst(pattern + start, len), only);
+				aligned &= adler32Agrees(Buffer_createRefConst(pattern + start, len), only);
 
-			for(U8 j = 0; j < 4; ++j) {
+			longInput &= adler32Agrees(Buffer_createRefConst(big.handle().ptr + start, bigLen), only);
+		}
+
+		Test_assert(t, "short input alignments", aligned);
+		Test_assert(t, "long input alignments", longInput);
+
+		static const C8 *const boundaryNames[] = { "block5551", "block5552", "block5553", "block11105" };
+
+		for(U8 j = 0; j < 4; ++j) {
+
+			Bool match = true;
+
+			for(U8 start = 0; start < 16; ++start) {
 				match &= adler32Agrees(Buffer_createRefConst(pattern + start, bounds[j]), only);
 				match &= adler32Agrees(Buffer_createRefConst(ffs + start, bounds[j]), only);
 			}
 
-			match &= adler32Agrees(Buffer_createRefConst(big.ptr + start, bigLen), only);
+			Test_assert(t, boundaryNames[j], match);
 		}
-
-		Test_assert(t, implRows[i], match);
 	}
 
-	//Buffer_adler32 runs the fastest one.
-
-	Bool defaultMatch = true;
-
-	for(U8 j = 0; j < 11; ++j)
-		defaultMatch &= Buffer_adler32(pinned[j]) == pinnedWant[j];
-
-	Test_assert(t, "adler32 default matches", defaultMatch);
+	Test_setModule(t, "Adler32/allowed");
 
 	//A mixed set runs its supported member; refusals leave the output untouched: an empty set, only unsupported bits,
 	// an unknown bit, a null output.
 
 	const Buffer abc = pinned[1];
 	const EHashImplFlags hwOrFallback = (EHashImplFlags) (EHashImplFlags_HW | EHashImplFlags_SWFallback);
-	const EHashImplFlags missing = EHashImplFlags_HW;
 
 	Test_assert(t, "adler32 mixed allowed set runs", adler32Is(abc, hwOrFallback, 0x024D0127));
 
@@ -167,23 +177,21 @@ void Test_inflateAdler32(Test *t) {
 	Error err = Error_none();
 
 	Bool refused = !Buffer_adler32Impl(abc, EHashImplFlags_None, &untouched, &err);
-	refused &= err.genericError == EGenericError_UnsupportedOperation;
+	refused &= err.genericError == EGenericError_UnsupportedOperation && err.paramId == 0 && err.errorSubId == 0;
 	Test_assert(t, "adler32 empty allowed set is refused", refused && untouched == 0xA5A5A5A5);
 
 	err = Error_none();
-	refused = !Buffer_adler32Impl(abc, missing, &untouched, &err);
-	refused &= err.genericError == EGenericError_UnsupportedOperation;
+	refused = !Buffer_adler32Impl(abc, EHashImplFlags_HW, &untouched, &err);
+	refused &= err.genericError == EGenericError_UnsupportedOperation && err.paramId == 0 && err.errorSubId == 0;
 	Test_assert(t, "adler32 unsupported allowed set is refused", refused && untouched == 0xA5A5A5A5);
 
 	err = Error_none();
 	refused = !Buffer_adler32Impl(abc, (EHashImplFlags) (1 << EHashImpl_Count), &untouched, &err);
-	refused &= err.genericError == EGenericError_InvalidEnum && err.paramId == 1;
+	refused &= err.genericError == EGenericError_InvalidEnum && err.paramId == 1 && err.errorSubId == 0;
 	Test_assert(t, "adler32 unknown allowed bit is refused", refused && untouched == 0xA5A5A5A5);
 
 	err = Error_none();
 	refused = !Buffer_adler32Impl(abc, EHashImplFlags_All, NULL, &err);
-	refused &= err.genericError == EGenericError_NullPointer && err.paramId == 2;
+	refused &= err.genericError == EGenericError_NullPointer && err.paramId == 2 && err.errorSubId == 0;
 	Test_assert(t, "adler32 null output is refused", refused);
-
-	Buffer_free(&big, t->alloc);
 }
