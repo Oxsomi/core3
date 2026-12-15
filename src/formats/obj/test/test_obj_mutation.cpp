@@ -35,20 +35,21 @@ namespace oxc { namespace c {
 	#include "types/base/error.h"
 } }
 
+#include "types/mesh/test/mesh_mutation.hpp"
+
 using namespace oxc::c;
 
 //The corpus seed and the iterations per seed. Every mutation derives from this one value, and the first
 // invariant failure prints it along with the iteration and rand, so a red run points at the exact input.
 
-#define OBJ_MUT_SEED 0x9E3779B97F4A7C15ULL
-#define OBJ_MUT_ITERATIONS 1500
+static const U64 objMutSeed = 0x9E3779B97F4A7C15ULL;
+static const U64 objMutIterations = 1500;
 
 //How far past the end of its list a positive face index may name and the corpus still hands the input to the reader.
-#define OBJ_MUT_SAFE_SLACK 9
+static const U64 objMutSafeSlack = 9;
 
 //The vacuity floor: the least number of accepted mutated inputs every seed must hand Obj_read.
-
-#define OBJ_MUT_ACCEPT_FLOOR 200
+static const U64 objMutAcceptFloor = 200;
 
 typedef struct ObjMutSeed {
 	const C8 *name;
@@ -195,22 +196,6 @@ static const C8 *const undeclaredListIndexObj =
 	"v 0 0 0\nv 1 0 0\nv 0 1 0\n"
 	"f 1/1 2/2 3/3\n";
 
-static U64 Test_objMutRand(U64 *state) {
-
-	U64 x = *state;
-
-	x ^= x << 13;
-	x ^= x >> 7;
-	x ^= x << 17;
-
-	*state = x;
-	return x;
-}
-
-static Bool Test_objMutTokenChar(C8 c) {
-	return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E';
-}
-
 //One mutation per category, picked by the corpus rand; returns the new length.
 
 static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
@@ -218,14 +203,14 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	if(!len)
 		return len;
 
-	switch(Test_objMutRand(rand) % 7) {
+	switch(Test_meshMutRand(rand) % 7) {
 
 	case 0: {
 
-		const U64 flips = 1 + Test_objMutRand(rand) % 3;
+		const U64 flips = 1 + Test_meshMutRand(rand) % 3;
 
 		for(U64 i = 0; i < flips; ++i)
-			bytes[Test_objMutRand(rand) % len] ^= (U8) (1ULL << (Test_objMutRand(rand) % 8));
+			bytes[Test_meshMutRand(rand) % len] ^= (U8) (1ULL << (Test_meshMutRand(rand) % 8));
 
 		break;
 	}
@@ -234,18 +219,18 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 		static const U8 values[4] = { 0x00, 0xFF, 0x7F, 0x80 };
 
-		bytes[Test_objMutRand(rand) % len] = values[Test_objMutRand(rand) % 4];
+		bytes[Test_meshMutRand(rand) % len] = values[Test_meshMutRand(rand) % 4];
 		break;
 	}
 
 	case 2:
 
-		return Test_objMutRand(rand) % (len + 1);
+		return Test_meshMutRand(rand) % (len + 1);
 
 	case 3: {
 
-		const U64 start = Test_objMutRand(rand) % len;
-		const U64 size = 1 + Test_objMutRand(rand) % (len - start);
+		const U64 start = Test_meshMutRand(rand) % len;
+		const U64 size = 1 + Test_meshMutRand(rand) % (len - start);
 
 		//Buffer_memmove copies the shorter of the two lengths, which here is exactly the tail past the
 		// deleted range, and it memmoves, so the overlap of the shift is its business, not mine.
@@ -258,8 +243,8 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 	case 4: {
 
-		const U64 start = Test_objMutRand(rand) % len;
-		const U64 size = 1 + Test_objMutRand(rand) % (len - start);
+		const U64 start = Test_meshMutRand(rand) % len;
+		const U64 size = 1 + Test_meshMutRand(rand) % (len - start);
 
 		if(len + size <= cap) {
 			Buffer_memmove(
@@ -278,8 +263,8 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 		if(len >= 4) {
 
-			const U32 v = values[Test_objMutRand(rand) % 3];
-			const U64 pos = Test_objMutRand(rand) % (len - 3);
+			const U32 v = values[Test_meshMutRand(rand) % 3];
+			const U64 pos = Test_meshMutRand(rand) % (len - 3);
 
 			for(U8 i = 0; i < 4; ++i)
 				bytes[pos + i] = (U8) (v >> (8 * i));
@@ -297,21 +282,21 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 		U64 count = 0;
 
 		for(U64 i = 0; i < len && count < 32; ++i)
-			if(Test_objMutTokenChar((C8) bytes[i]) && (!i || !Test_objMutTokenChar((C8) bytes[i - 1])))
+			if(Test_meshMutTokenChar((C8) bytes[i]) && (!i || !Test_meshMutTokenChar((C8) bytes[i - 1])))
 				starts[count++] = i;
 
 		if(count) {
 
-			const U64 start = starts[Test_objMutRand(rand) % count];
+			const U64 start = starts[Test_meshMutRand(rand) % count];
 
 			U64 end = start;
 
-			while(end < len && Test_objMutTokenChar((C8) bytes[end]))
+			while(end < len && Test_meshMutTokenChar((C8) bytes[end]))
 				++end;
 
 			static const C8 *const tokens[4] = { "99999999999", "-1", "1e999", "nan" };
 
-			const C8 *const token = tokens[Test_objMutRand(rand) % 4];
+			const C8 *const token = tokens[Test_meshMutRand(rand) % 4];
 			const U64 tokenLen = CharString_calcStrLen(token, U64_MAX);
 
 			if(len + tokenLen - (end - start) <= cap) {
@@ -336,64 +321,6 @@ static U64 Test_objMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	}
 
 	return len;
-}
-
-//Whether the input already names a NaN: an F32 NaN pattern at any alignment or "nan" in any case.
-//An infinity parses to an infinity, so it does not lift the no-NaN invariant.
-
-static Bool Test_objMutInputHasNaN(const U8 *bytes, U64 len) {
-
-	for(U64 i = 0; i + 4 <= len; ++i) {
-
-		const U32 w = (U32) bytes[i] | ((U32) bytes[i + 1] << 8) | ((U32) bytes[i + 2] << 16) |
-			((U32) bytes[i + 3] << 24);
-
-		if((w & 0x7F800000u) == 0x7F800000u && (w & 0x007FFFFFu))
-			return true;
-	}
-
-	for(U64 i = 0; i + 3 <= len; ++i)
-		if (
-			(C8) (bytes[i] | 0x20) == 'n' && (C8) (bytes[i + 1] | 0x20) == 'a' && (C8) (bytes[i + 2] | 0x20) == 'n'
-		)
-			return true;
-
-	return false;
-}
-
-//Whether the positions buffer carries a NaN at any of its F32 slots.
-
-static Bool Test_objMutPositionsHaveNaN(const Buffer positions) {
-
-	const U64 len = Buffer_length(positions);
-
-	for(U64 i = 0; i + 4 <= len; i += 4) {
-
-		const U32 w = (U32) positions.ptr[i] | ((U32) positions.ptr[i + 1] << 8) |
-			((U32) positions.ptr[i + 2] << 16) | ((U32) positions.ptr[i + 3] << 24);
-
-		if((w & 0x7F800000u) == 0x7F800000u && (w & 0x007FFFFFu))
-			return true;
-	}
-
-	return false;
-}
-
-//Every index inside the vertex count the positions buffer holds, and indexCount a multiple of three.
-
-static Bool Test_objMutIndicesWellFormed(const MeshResult *r) {
-
-	if(r->info.indexCount % 3)
-		return false;
-
-	const U64 count = (U64) r->info.vertexCount;
-	const U32 *const indices = (const U32*) r->indices.ptr;
-
-	for(U64 i = 0; i < r->info.indexCount; ++i)
-		if((U64) indices[i] >= count)
-			return false;
-
-	return true;
 }
 
 //Whether c is one of the four whitespace characters the tokenizer skips; a NUL byte is an ordinary
@@ -430,7 +357,7 @@ static Bool Test_objMutPartSafe(I64 raw, U64 count) {
 	if(raw <= 0)
 		return true;
 
-	return count != 0 && (U64) raw <= count + OBJ_MUT_SAFE_SLACK;
+	return count != 0 && (U64) raw <= count + objMutSafeSlack;
 }
 
 //One corner part checked the way the reader checks it: the same signed decimal parse, then the resolution rule.
@@ -688,7 +615,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		};
 
 		ObjMutCounts counts = {};
-		U64 randState = OBJ_MUT_SEED;
+		U64 randState = objMutSeed;
 
 		for(U64 s = 0; s < 8; ++s) {
 
@@ -708,7 +635,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 			const U64 seedReadBefore = counts.readOk;
 			U64 withheldThisSeed = 0;
 
-			for(U64 i = 0; i < OBJ_MUT_ITERATIONS; ++i) {
+			for(U64 i = 0; i < objMutIterations; ++i) {
 
 				U64 len = Buffer_length(seeds[s].bytes);
 
@@ -735,7 +662,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 					Buffer_createRef(exact.ptrNonConst, len), Buffer_createRefConst(work.ptrNonConst, len)
 				);
 
-				const Bool inputHasNaN = Test_objMutInputHasNaN(exact.ptr, len);
+				const Bool inputHasNaN = Test_meshMutInputHasNaN(exact.ptr, len);
 
 				//The oracle over the raw bytes runs before the reader and says whether the input may be handed to it at all.
 
@@ -769,11 +696,11 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 							Test_objMutFail(t, &counts, &counts.oracleFails, "oracle", seeds[s].name, i, randBefore);
 						if((U64) r.info.vertexCount > cornerTokens)
 							Test_objMutFail(t, &counts, &counts.vcountFails, "vcount", seeds[s].name, i, randBefore);
-						if(!Test_objMutIndicesWellFormed(&r))
+						if(!Test_meshMutIndicesWellFormed(&r))
 							Test_objMutFail(t, &counts, &counts.indicesFails, "indices", seeds[s].name, i, randBefore);
 						if(Buffer_length(r.positions) != (U64) r.info.vertexCount * 12)
 							Test_objMutFail(t, &counts, &counts.posLenFails, "poslen", seeds[s].name, i, randBefore);
-						if(!(inputHasNaN || !Test_objMutPositionsHaveNaN(r.positions)))
+						if(!(inputHasNaN || !Test_meshMutPositionsHaveNaN(r.positions)))
 							Test_objMutFail(t, &counts, &counts.nanFails, "nan", seeds[s].name, i, randBefore);
 					}
 
@@ -791,7 +718,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 
 			if(CharString_appendFormat(t->alloc, &seedLine, NULL,
 				"seed %s: %llu of %llu reads true, %llu withheld", seeds[s].name,
-				(unsigned long long) counts.seedAccepted[s], (unsigned long long) OBJ_MUT_ITERATIONS,
+				(unsigned long long) counts.seedAccepted[s], (unsigned long long) objMutIterations,
 				(unsigned long long) withheldThisSeed
 			))
 				Test_print(t, seedLine.ptr);
@@ -812,16 +739,16 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 		Test_assert(t, "objMutNaN", counts.nanFails == 0);
 		Test_assert(t, "objMutWork", counts.workFails == 0);
 
-		//The vacuity floors: every seed must hand Obj_read at least OBJ_MUT_ACCEPT_FLOOR accepted mutated inputs.
+		//The vacuity floors: every seed must hand Obj_read at least objMutAcceptFloor accepted mutated inputs.
 
-		Test_assert(t, "objMutAcceptTri", counts.seedAccepted[0] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptTriCorner", counts.seedAccepted[1] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptQuad", counts.seedAccepted[2] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptQuadCorner", counts.seedAccepted[3] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptFixtureA", counts.seedAccepted[4] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptFixtureB", counts.seedAccepted[5] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptSpecNegative", counts.seedAccepted[6] >= OBJ_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "objMutAcceptSpecCorner", counts.seedAccepted[7] >= OBJ_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "objMutAcceptTri", counts.seedAccepted[0] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptTriCorner", counts.seedAccepted[1] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptQuad", counts.seedAccepted[2] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptQuadCorner", counts.seedAccepted[3] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptFixtureA", counts.seedAccepted[4] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptFixtureB", counts.seedAccepted[5] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptSpecNegative", counts.seedAccepted[6] >= objMutAcceptFloor);
+		Test_assert(t, "objMutAcceptSpecCorner", counts.seedAccepted[7] >= objMutAcceptFloor);
 
 		//The runs and the true/false count, which is what the corpus reports. A failed append only drops
 		// the report line, so the summary is logged, not asserted.
@@ -830,7 +757,7 @@ extern "C" void Test_objMutation(oxc::c::Test *t) {
 
 		if(CharString_appendFormat(t->alloc, &summary, NULL,
 			"OBJ mutation corpus: 8 seeds x %llu iterations, xorshift64 seed 0x%llx",
-			(unsigned long long) OBJ_MUT_ITERATIONS, (unsigned long long) OBJ_MUT_SEED
+			(unsigned long long) objMutIterations, (unsigned long long) objMutSeed
 		)) {
 
 			//OOM here would truncate the report, not corrupt anything, so the append rides unchecked.

@@ -34,19 +34,20 @@ namespace oxc { namespace c {
 	#include "types/base/error.h"
 } }
 
+#include "types/mesh/test/mesh_mutation.hpp"
+
 using namespace oxc::c;
 
 //The corpus seed and the iterations per seed. Every mutation derives from this one value, and the first
 // invariant failure prints it along with the iteration and rand, so a red run points at the exact input.
 
-#define PLY_MUT_SEED 0x9E3779B97F4A7C15ULL
-#define PLY_MUT_ITERATIONS 1500
+static const U64 plyMutSeed = 0x9E3779B97F4A7C15ULL;
+static const U64 plyMutIterations = 1500;
 
 //The vacuity floors: the least accepted mutated inputs the header and full readers must take on every seed and
 // the range reader on each strided seed; the probe reader must refuse every input, so it has no floor.
-
-#define PLY_MUT_ACCEPT_FLOOR 150
-#define PLY_MUT_RANGE_FLOOR 200
+static const U64 plyMutAcceptFloor = 150;
+static const U64 plyMutRangeFloor = 200;
 
 typedef struct PlyMutSeed {
 	const C8 *name;
@@ -167,22 +168,6 @@ static const C8 specBinaryPly[] =
 	"\x00\x00\x80\x3f\x00\x00\x00\x3f\x00\x00\x80\x3e"
 	"\x00\x00\x00\x3f\x00\x00\x80\x3e\x00\x00\x00\x00"
 	"\x03\x00\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00";
-
-static U64 Test_plyMutRand(U64 *state) {
-
-	U64 x = *state;
-
-	x ^= x << 13;
-	x ^= x >> 7;
-	x ^= x << 17;
-
-	*state = x;
-	return x;
-}
-
-static Bool Test_plyMutTokenChar(C8 c) {
-	return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E';
-}
 
 static Bool Test_plyMutWhitespace(C8 c) {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
@@ -346,11 +331,9 @@ static U64 Test_plyMutFaceTokenStart(const U8 *bytes, U64 len, U64 *rand) {
 			while(p < lineEnd && !Test_plyMutWhitespace((C8) bytes[p]))
 				++p;
 
-			if(p > tokenStart && Test_plyMutTokenChar((C8) bytes[tokenStart])) {
-
+			if(p > tokenStart && Test_meshMutTokenChar((C8) bytes[tokenStart])) {
 				if(candidateCount < 32)
 					candidates[candidateCount] = tokenStart;
-
 				++candidateCount;
 			}
 		}
@@ -362,7 +345,7 @@ static U64 Test_plyMutFaceTokenStart(const U8 *bytes, U64 len, U64 *rand) {
 	if(candidateCount == 0)
 		return U64_MAX;
 
-	return candidates[Test_plyMutRand(rand) % candidateCount];
+	return candidates[Test_meshMutRand(rand) % candidateCount];
 }
 
 //One mutation per category, picked by the corpus rand; returns the new length.
@@ -372,14 +355,14 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	if(!len)
 		return len;
 
-	switch(Test_plyMutRand(rand) % 7) {
+	switch(Test_meshMutRand(rand) % 7) {
 
 	case 0: {
 
-		const U64 flips = 1 + Test_plyMutRand(rand) % 3;
+		const U64 flips = 1 + Test_meshMutRand(rand) % 3;
 
 		for(U64 i = 0; i < flips; ++i)
-			bytes[Test_plyMutRand(rand) % len] ^= (U8) (1ULL << (Test_plyMutRand(rand) % 8));
+			bytes[Test_meshMutRand(rand) % len] ^= (U8) (1ULL << (Test_meshMutRand(rand) % 8));
 
 		break;
 	}
@@ -388,18 +371,18 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 		static const U8 values[4] = { 0x00, 0xFF, 0x7F, 0x80 };
 
-		bytes[Test_plyMutRand(rand) % len] = values[Test_plyMutRand(rand) % 4];
+		bytes[Test_meshMutRand(rand) % len] = values[Test_meshMutRand(rand) % 4];
 		break;
 	}
 
 	case 2:
 
-		return Test_plyMutRand(rand) % (len + 1);
+		return Test_meshMutRand(rand) % (len + 1);
 
 	case 3: {
 
-		const U64 start = Test_plyMutRand(rand) % len;
-		const U64 size = 1 + Test_plyMutRand(rand) % (len - start);
+		const U64 start = Test_meshMutRand(rand) % len;
+		const U64 size = 1 + Test_meshMutRand(rand) % (len - start);
 
 		//Buffer_memmove copies the shorter of the two lengths, which here is exactly the tail past the
 		// deleted range, and it memmoves, so the overlap of the shift is its business, not mine.
@@ -412,8 +395,8 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 	case 4: {
 
-		const U64 start = Test_plyMutRand(rand) % len;
-		const U64 size = 1 + Test_plyMutRand(rand) % (len - start);
+		const U64 start = Test_meshMutRand(rand) % len;
+		const U64 size = 1 + Test_meshMutRand(rand) % (len - start);
 
 		if(len + size <= cap) {
 			Buffer_memmove(
@@ -432,8 +415,8 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 
 		if(len >= 4) {
 
-			const U32 v = values[Test_plyMutRand(rand) % 3];
-			const U64 pos = Test_plyMutRand(rand) % (len - 3);
+			const U32 v = values[Test_meshMutRand(rand) % 3];
+			const U64 pos = Test_meshMutRand(rand) % (len - 3);
 
 			for(U8 i = 0; i < 4; ++i)
 				bytes[pos + i] = (U8) (v >> (8 * i));
@@ -452,7 +435,7 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 		U64 count = 0;
 
 		for(U64 i = 0; i < len && count < 32; ++i)
-			if(Test_plyMutTokenChar((C8) bytes[i]) && (!i || !Test_plyMutTokenChar((C8) bytes[i - 1])))
+			if(Test_meshMutTokenChar((C8) bytes[i]) && (!i || !Test_meshMutTokenChar((C8) bytes[i - 1])))
 				starts[count++] = i;
 
 		if(count) {
@@ -460,16 +443,16 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 			//Half the token replacements aim at a face line's number tokens, where the ASCII face index bound is all that
 			// stands between a mutated input and a face naming a vertex that does not exist.
 
-			const Bool aimFace = (Test_plyMutRand(rand) & 1) != 0;
+			const Bool aimFace = (Test_meshMutRand(rand) & 1) != 0;
 			const U64 faceStart = aimFace ? Test_plyMutFaceTokenStart(bytes, len, rand) : U64_MAX;
-			const U64 start = faceStart != U64_MAX ? faceStart : starts[Test_plyMutRand(rand) % count];
+			const U64 start = faceStart != U64_MAX ? faceStart : starts[Test_meshMutRand(rand) % count];
 
 			U64 end = start;
 
-			while(end < len && Test_plyMutTokenChar((C8) bytes[end]))
+			while(end < len && Test_meshMutTokenChar((C8) bytes[end]))
 				++end;
 
-			const C8 *const token = tokens[Test_plyMutRand(rand) % 4];
+			const C8 *const token = tokens[Test_meshMutRand(rand) % 4];
 			const U64 tokenLen = CharString_calcStrLen(token, U64_MAX);
 
 			if(len + tokenLen - (end - start) <= cap) {
@@ -494,64 +477,6 @@ static U64 Test_plyMutApply(U64 *rand, U8 *bytes, U64 len, U64 cap) {
 	}
 
 	return len;
-}
-
-//Whether the input already names a NaN: an F32 NaN pattern at any alignment or "nan" in any case.
-//An infinity parses to an infinity, so it does not lift the no-NaN invariant.
-
-static Bool Test_plyMutInputHasNaN(const U8 *bytes, U64 len) {
-
-	for(U64 i = 0; i + 4 <= len; ++i) {
-
-		const U32 w = (U32) bytes[i] | ((U32) bytes[i + 1] << 8) | ((U32) bytes[i + 2] << 16) |
-			((U32) bytes[i + 3] << 24);
-
-		if((w & 0x7F800000u) == 0x7F800000u && (w & 0x007FFFFFu))
-			return true;
-	}
-
-	for(U64 i = 0; i + 3 <= len; ++i)
-		if (
-			(C8) (bytes[i] | 0x20) == 'n' && (C8) (bytes[i + 1] | 0x20) == 'a' && (C8) (bytes[i + 2] | 0x20) == 'n'
-		)
-			return true;
-
-	return false;
-}
-
-//Whether the positions buffer carries a NaN at any of its F32 slots.
-
-static Bool Test_plyMutPositionsHaveNaN(const Buffer positions) {
-
-	const U64 len = Buffer_length(positions);
-
-	for(U64 i = 0; i + 4 <= len; i += 4) {
-
-		const U32 w = (U32) positions.ptr[i] | ((U32) positions.ptr[i + 1] << 8) |
-			((U32) positions.ptr[i + 2] << 16) | ((U32) positions.ptr[i + 3] << 24);
-
-		if((w & 0x7F800000u) == 0x7F800000u && (w & 0x007FFFFFu))
-			return true;
-	}
-
-	return false;
-}
-
-//Every index inside the vertex count the positions buffer holds, and indexCount a multiple of three.
-
-static Bool Test_plyMutIndicesWellFormed(const MeshResult *r) {
-
-	if(r->info.indexCount % 3)
-		return false;
-
-	const U64 count = (U64) r->info.vertexCount;
-	const U32 *const indices = (const U32*) r->indices.ptr;
-
-	for(U64 i = 0; i < r->info.indexCount; ++i)
-		if((U64) indices[i] >= count)
-			return false;
-
-	return true;
 }
 
 //Ply_readHeader over the mutated bytes. The header's counts are the header's, unchecked against the body
@@ -688,7 +613,7 @@ static void Test_plyMutRunOne(
 				Test_plyMutFail(t, counts, &counts->vcountFails, "rangeVertexCount", seedName, iter, rand);
 			if(Buffer_length(positions) != (U64) header.vertexCount * 12)
 				Test_plyMutFail(t, counts, &counts->posLenFails, "rangePosLen", seedName, iter, rand);
-			if(!(inputHasNaN || !Test_plyMutPositionsHaveNaN(positions)))
+			if(!(inputHasNaN || !Test_meshMutPositionsHaveNaN(positions)))
 				Test_plyMutFail(t, counts, &counts->nanFails, "rangeNaN", seedName, iter, rand);
 		}
 
@@ -713,7 +638,7 @@ static void Test_plyMutRunOne(
 					Test_plyMutFail(t, counts, &counts->vcountFails, "probeVertexCount", seedName, iter, rand);
 				if(Buffer_length(probePositions) != (U64) probeInfo.vertexCount * 12)
 					Test_plyMutFail(t, counts, &counts->posLenFails, "probePosLen", seedName, iter, rand);
-				if(!(inputHasNaN || !Test_plyMutPositionsHaveNaN(probePositions)))
+				if(!(inputHasNaN || !Test_meshMutPositionsHaveNaN(probePositions)))
 					Test_plyMutFail(t, counts, &counts->nanFails, "probeNaN", seedName, iter, rand);
 			}
 
@@ -733,13 +658,13 @@ static void Test_plyMutRunOne(
 	counts->readOk += (U64) r.ok;
 
 	if(r.ok) {
-		if(!Test_plyMutIndicesWellFormed(&r))
+		if(!Test_meshMutIndicesWellFormed(&r))
 			Test_plyMutFail(t, counts, &counts->indexFails, "readIndices", seedName, iter, rand);
 		if(Buffer_length(r.positions) != (U64) r.info.vertexCount * 12)
 			Test_plyMutFail(t, counts, &counts->posLenFails, "readPosLen", seedName, iter, rand);
 		if(headerOk && r.info.vertexCount > header.vertexCount)
 			Test_plyMutFail(t, counts, &counts->vcountFails, "readVertexCount", seedName, iter, rand);
-		if(!(inputHasNaN || !Test_plyMutPositionsHaveNaN(r.positions)))
+		if(!(inputHasNaN || !Test_meshMutPositionsHaveNaN(r.positions)))
 			Test_plyMutFail(t, counts, &counts->nanFails, "readNaN", seedName, iter, rand);
 	}
 
@@ -830,7 +755,7 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 		};
 
 		PlyMutCounts counts = {};
-		U64 randState = PLY_MUT_SEED;
+		U64 randState = plyMutSeed;
 
 		for(U64 s = 0; s < 8; ++s) {
 
@@ -852,7 +777,7 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 			const U64 headerBefore = counts.headerOk, rangeBefore = counts.rangeOk, probeBefore = counts.probeOk;
 			const U64 readBefore = counts.readOk, rangeRunsBefore = counts.rangeRuns, probeRunsBefore = counts.probeRuns;
 
-			for(U64 i = 0; i < PLY_MUT_ITERATIONS; ++i) {
+			for(U64 i = 0; i < plyMutIterations; ++i) {
 
 				U64 len = Buffer_length(seeds[s].bytes);
 
@@ -878,7 +803,7 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 				Buffer_memcpy(Buffer_createRef(exact.ptrNonConst, len), Buffer_createRefConst(work.ptrNonConst, len));
 
-				const Bool inputHasNaN = Test_plyMutInputHasNaN(exact.ptr, len);
+				const Bool inputHasNaN = Test_meshMutInputHasNaN(exact.ptr, len);
 
 				Test_plyMutRunOne(t, seeds[s].name, i, randBefore, exact.ptr, len, inputHasNaN, &counts);
 
@@ -899,10 +824,10 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 			if(CharString_appendFormat(t->alloc, &seedLine, NULL,
 				"seed %s: header %llu/%llu, range %llu/%llu, probe %llu/%llu, read %llu/%llu true",
 				seeds[s].name,
-				(unsigned long long) counts.seedHeaderOk[s], (unsigned long long) PLY_MUT_ITERATIONS,
+				(unsigned long long) counts.seedHeaderOk[s], (unsigned long long) plyMutIterations,
 				(unsigned long long) counts.seedRangeOk[s], (unsigned long long) counts.seedRangeRuns[s],
 				(unsigned long long) counts.seedProbeOk[s], (unsigned long long) counts.seedProbeRuns[s],
-				(unsigned long long) counts.seedReadOk[s], (unsigned long long) PLY_MUT_ITERATIONS
+				(unsigned long long) counts.seedReadOk[s], (unsigned long long) plyMutIterations
 			))
 				Test_print(t, seedLine.ptr);
 
@@ -925,30 +850,30 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 		//The vacuity floors: a reader turned into refusing everything drops its per-seed counts to zero and fails here;
 		//the probe reader must refuse every input, so its floor is that it ran at all (plyMutProbeRan).
 
-		Test_assert(t, "plyMutAcceptHeaderAscii", counts.seedHeaderOk[0] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderLittle", counts.seedHeaderOk[1] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderBig", counts.seedHeaderOk[2] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderNuv", counts.seedHeaderOk[3] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderQuadList", counts.seedHeaderOk[4] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderHeaderOnly", counts.seedHeaderOk[5] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderSpecAscii", counts.seedHeaderOk[6] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptHeaderSpecBinary", counts.seedHeaderOk[7] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptHeaderAscii", counts.seedHeaderOk[0] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderLittle", counts.seedHeaderOk[1] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderBig", counts.seedHeaderOk[2] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderNuv", counts.seedHeaderOk[3] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderQuadList", counts.seedHeaderOk[4] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderHeaderOnly", counts.seedHeaderOk[5] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderSpecAscii", counts.seedHeaderOk[6] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptHeaderSpecBinary", counts.seedHeaderOk[7] >= plyMutAcceptFloor);
 
-		Test_assert(t, "plyMutAcceptReadAscii", counts.seedReadOk[0] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadLittle", counts.seedReadOk[1] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadBig", counts.seedReadOk[2] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadNuv", counts.seedReadOk[3] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadQuadList", counts.seedReadOk[4] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadHeaderOnly", counts.seedReadOk[5] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadSpecAscii", counts.seedReadOk[6] >= PLY_MUT_ACCEPT_FLOOR);
-		Test_assert(t, "plyMutAcceptReadSpecBinary", counts.seedReadOk[7] >= PLY_MUT_ACCEPT_FLOOR);
+		Test_assert(t, "plyMutAcceptReadAscii", counts.seedReadOk[0] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadLittle", counts.seedReadOk[1] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadBig", counts.seedReadOk[2] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadNuv", counts.seedReadOk[3] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadQuadList", counts.seedReadOk[4] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadHeaderOnly", counts.seedReadOk[5] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadSpecAscii", counts.seedReadOk[6] >= plyMutAcceptFloor);
+		Test_assert(t, "plyMutAcceptReadSpecBinary", counts.seedReadOk[7] >= plyMutAcceptFloor);
 
 		Test_assert(t, "plyMutRangeRan", counts.rangeRuns > 0);
 		Test_assert(t, "plyMutProbeRan", counts.probeRuns > 0);
-		Test_assert(t, "plyMutRangeAcceptLittle", counts.seedRangeOk[1] >= PLY_MUT_RANGE_FLOOR);
-		Test_assert(t, "plyMutRangeAcceptBig", counts.seedRangeOk[2] >= PLY_MUT_RANGE_FLOOR);
-		Test_assert(t, "plyMutRangeAcceptNuv", counts.seedRangeOk[3] >= PLY_MUT_RANGE_FLOOR);
-		Test_assert(t, "plyMutRangeAcceptSpecBinary", counts.seedRangeOk[7] >= PLY_MUT_RANGE_FLOOR);
+		Test_assert(t, "plyMutRangeAcceptLittle", counts.seedRangeOk[1] >= plyMutRangeFloor);
+		Test_assert(t, "plyMutRangeAcceptBig", counts.seedRangeOk[2] >= plyMutRangeFloor);
+		Test_assert(t, "plyMutRangeAcceptNuv", counts.seedRangeOk[3] >= plyMutRangeFloor);
+		Test_assert(t, "plyMutRangeAcceptSpecBinary", counts.seedRangeOk[7] >= plyMutRangeFloor);
 
 		//The runs and the true/false counts per reader, which is what the corpus reports. A failed append
 		// only drops the report line, so the summary is logged, not asserted.
@@ -957,7 +882,7 @@ extern "C" void Test_plyMutation(oxc::c::Test *t) {
 
 		if(CharString_appendFormat(t->alloc, &summary, NULL,
 			"PLY mutation corpus: 8 seeds x %llu iterations, xorshift64 seed 0x%llx",
-			(unsigned long long) PLY_MUT_ITERATIONS, (unsigned long long) PLY_MUT_SEED
+			(unsigned long long) plyMutIterations, (unsigned long long) plyMutSeed
 		)) {
 
 			//OOM here would truncate the report, not corrupt anything, so the appends ride unchecked.
