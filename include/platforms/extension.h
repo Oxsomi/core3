@@ -74,7 +74,7 @@ typedef struct ExtensionEntry {
 TList(ExtensionEntry);
 
 //Only usable through ExtensionRegistry_create: a zero-initialised registry has a NULL alloc,
-// and add/load crash in pushBack.
+// so add and load refuse it.
 
 typedef struct ExtensionRegistry {
 	ListExtensionEntry entries;
@@ -84,8 +84,7 @@ typedef struct ExtensionRegistry {
 Bool ExtensionRegistry_create(ExtensionRegistry *reg, const Allocator *alloc, Error *e_rr);
 void ExtensionRegistry_free(ExtensionRegistry *reg);
 
-//Registers a compiled-in table. Validates the layout guard, a non-empty name and a non-null
-// table, and refuses a duplicate name. The caller keeps the table and the info alive.
+//Registers a compiled-in table; the caller keeps the table and the info alive.
 
 Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Error *e_rr);
 
@@ -94,27 +93,27 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 
 #ifdef SUPPORTS_DYNAMIC_LINKING
 
-//Loads a shared library (DynamicLibrary_load semantics for path and isAppDir), finds
-// Extension_entrySymbol, calls it, and registers what it returns. The path resolves through
-// File_resolve: relative to the app folder with isAppDir, to the working directory without it, and
-// an absolute path must be inside the folder it was given, since File_resolve refuses to leave it.
-//A missing symbol, a structSize that is not sizeof(ExtensionInfo), or an interfaceVersion outside
-// [minVersion, maxVersion] is refused, the version case as Error_outOfBounds with the found version
-// in paramValue0 and the limit in paramValue1, and the library is closed again on any refusal.
-//out may be NULL.
+	//Loads a shared library (DynamicLibrary_load semantics for path and isAppDir), finds
+	// Extension_entrySymbol, calls it, and registers what it returns. The path resolves through
+	// File_resolve: relative to the app folder with isAppDir, to the working directory without it, and
+	// an absolute path must be inside the folder it was given, since File_resolve refuses to leave it.
+	//A missing symbol, a structSize that is not sizeof(ExtensionInfo), or an interfaceVersion outside
+	// [minVersion, maxVersion] is refused, the version case with the found version and the limit it broke,
+	// and the library is closed again on any refusal.
+	//out may be NULL.
 
-Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
-	U32 maxVersion, const ExtensionInfo **out, Error *e_rr
-);
+	Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
+		U32 maxVersion, const ExtensionInfo **out, Error *e_rr
+	);
 
-//The same, from a bare library name (DynamicLibrary_loadSystem semantics); the way in when the
-// libraries ship inside the app package and have no path. Path separators are refused and the name
-// goes to the platform loader's whole search path as it is (docs/platforms.md lists it per platform),
-// so any writable folder on that path can supply the module.
+	//The same, from a bare library name (DynamicLibrary_loadSystem semantics); the way in when the
+	// libraries ship inside the app package and have no path. Path separators are refused and the name
+	// goes to the platform loader's whole search path as it is (docs/platforms.md lists it per platform),
+	// so any writable folder on that path can supply the module.
 
-Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
-	const ExtensionInfo **out, Error *e_rr
-);
+	Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
+		const ExtensionInfo **out, Error *e_rr
+	);
 
 #endif
 

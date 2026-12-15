@@ -79,6 +79,23 @@ extern "C" {
 	#include "extmod_platform.h"
 #endif
 
+static void Ext_testAddRefused(
+	Test *test,
+	const C8 *name,
+	ExtensionRegistry *reg,
+	const ExtensionInfo *info,
+	EGenericError genericError,
+	U32 paramId,
+	U32 errorSubId
+) {
+
+	Error err = Error_none();
+	const Bool refused = !ExtensionRegistry_add(reg, info, &err);
+	Test_assert(test, name, refused && err.genericError == genericError &&
+		err.paramId == paramId && err.errorSubId == errorSubId
+	);
+}
+
 extern "C" void Test_extension(Test *test) {
 
 	using namespace oxc;
@@ -103,7 +120,7 @@ extern "C" void Test_extension(Test *test) {
 		// value is true but which left an error on the test, and these errors are expected.
 		Test_assert(test, "create null reg refused", !ExtensionRegistry_create(NULL, alloc, &err));
 		Test_assert(test, "create null alloc refused", !ExtensionRegistry_create(&probe, NULL, &err));
-		Test_assert(test, "add null reg refused", !ExtensionRegistry_add(NULL, NULL, &err));
+		Ext_testAddRefused(test, "add null reg refused", NULL, NULL, EGenericError_NullPointer, 0, 0);
 
 		//The load rows need a loader; the guard is the build feature macro, not a platform #if.
 
@@ -128,7 +145,7 @@ extern "C" void Test_extension(Test *test) {
 			CharString_createRefCStrConst("test"), CharString_createRefCStrConst("run")
 		) == NULL);
 
-		Test_assert(test, "add null info refused", !ExtensionRegistry_add(&reg, NULL, &err));
+		Ext_testAddRefused(test, "add null info refused", &reg, NULL, EGenericError_NullPointer, 1, 0);
 	}
 
 	// -- static registration
@@ -184,99 +201,73 @@ extern "C" void Test_extension(Test *test) {
 		CharString_createNull()
 	) == NULL);
 
-	// -- add() refusals: each row carries its own name so it reaches the check it targets and asserts
-	//  the error kind the check reports; the block ends with one count row.
-	{
-		Error err = Error_none();
+	//A registry that was never created: its NULL alloc must be refused, not used.
+	ExtensionRegistry blank{};
+	Ext_testAddRefused(test, "uninitialised registry refused", &blank, &staticInfo, EGenericError_InvalidState, 0, 1);
+	Test_assert(test, "blank registry stays empty", ExtensionRegistry_count(&blank) == 0);
 
+	// -- add() refusals: each row carries its own name so it reaches the check it targets; the
+	//  block ends with one count row.
+	{
 		//A duplicate name is refused.
-		err = Error_none();
-		Test_assert(test, "duplicate refused", !ExtensionRegistry_add(&reg, &staticInfo, &err));
-		Test_assert(test, "duplicate is invalid state", err.genericError == EGenericError_InvalidState);
+		Ext_testAddRefused(test, "duplicate refused", &reg, &staticInfo, EGenericError_InvalidState, 0, 0);
 
 		//A table whose layout guard is wrong: built against a different platforms/extension.h.
 		ExtensionInfo wrongLayout = staticInfo;
 		wrongLayout.name = CharString_createRefCStrConst("static.wronglayout");
 		wrongLayout.structSize = sizeof(ExtensionInfo) - 8;
-
-		err = Error_none();
-		Test_assert(test, "wrong layout refused", !ExtensionRegistry_add(&reg, &wrongLayout, &err));
-		Test_assert(test, "wrong layout is invalid state", err.genericError == EGenericError_InvalidState);
+		Ext_testAddRefused(test, "wrong layout refused", &reg, &wrongLayout, EGenericError_InvalidParameter, 1, 0);
 
 		//A reserved slot is set: the reserved fields must stay NULL.
 		ExtensionInfo reservedSet = staticInfo;
 		reservedSet.name = CharString_createRefCStrConst("static.reserved");
 		reservedSet.reserved[0] = &staticTable;
-
-		err = Error_none();
-		Test_assert(test, "reserved refused", !ExtensionRegistry_add(&reg, &reservedSet, &err));
-		Test_assert(test, "reserved is invalid state", err.genericError == EGenericError_InvalidState);
+		Ext_testAddRefused(test, "reserved refused", &reg, &reservedSet, EGenericError_InvalidParameter, 1, 1);
 
 		//The second reserved slot is checked too.
 		ExtensionInfo reserved1Set = staticInfo;
 		reserved1Set.name = CharString_createRefCStrConst("static.reserved1");
 		reserved1Set.reserved[1] = &staticTable;
-
-		err = Error_none();
-		Test_assert(test, "reserved[1] refused", !ExtensionRegistry_add(&reg, &reserved1Set, &err));
-		Test_assert(test, "reserved[1] is invalid state", err.genericError == EGenericError_InvalidState);
+		Ext_testAddRefused(test, "reserved[1] refused", &reg, &reserved1Set, EGenericError_InvalidParameter, 1, 1);
 
 		//A table without a size: the registry cannot tell how much of it is valid.
 		ExtensionInfo noTable = staticInfo;
 		noTable.name = CharString_createRefCStrConst("static.notable");
 		noTable.table = NULL;
 		noTable.tableSize = 0;
-
-		err = Error_none();
-		Test_assert(test, "no table refused", !ExtensionRegistry_add(&reg, &noTable, &err));
-		Test_assert(test, "no table is invalid parameter", err.genericError == EGenericError_InvalidParameter);
+		Ext_testAddRefused(test, "no table refused", &reg, &noTable, EGenericError_InvalidParameter, 1, 2);
 
 		//A table with a size of zero reaches the same check through the other half.
 		ExtensionInfo zeroTableSize = staticInfo;
 		zeroTableSize.name = CharString_createRefCStrConst("static.zerotablesize");
 		zeroTableSize.tableSize = 0;
-
-		err = Error_none();
-		Test_assert(test, "zero table size refused", !ExtensionRegistry_add(&reg, &zeroTableSize, &err));
-		Test_assert(test, "zero table size is invalid parameter", err.genericError == EGenericError_InvalidParameter);
+		Ext_testAddRefused(test, "zero table size refused", &reg, &zeroTableSize, EGenericError_InvalidParameter, 1, 2);
 
 		//An empty name: the registry keys extensions by name.
 		ExtensionInfo emptyName = staticInfo;
 		emptyName.name = CharString_createNull();
-
-		err = Error_none();
-		Test_assert(test, "empty name refused", !ExtensionRegistry_add(&reg, &emptyName, &err));
-		Test_assert(test, "empty name is invalid parameter", err.genericError == EGenericError_InvalidParameter);
+		Ext_testAddRefused(test, "empty name refused", &reg, &emptyName, EGenericError_InvalidParameter, 1, 3);
 
 		//An empty kind: the kind is what find answers to.
 		ExtensionInfo emptyKind = staticInfo;
 		emptyKind.name = CharString_createRefCStrConst("static.emptykind");
 		emptyKind.kind = CharString_createNull();
-
-		err = Error_none();
-		Test_assert(test, "empty kind refused", !ExtensionRegistry_add(&reg, &emptyKind, &err));
-		Test_assert(test, "empty kind is invalid parameter", err.genericError == EGenericError_InvalidParameter);
+		Ext_testAddRefused(test, "empty kind refused", &reg, &emptyKind, EGenericError_InvalidParameter, 1, 4);
 
 		//Capabilities without a count: the pointer says yes, the count says no.
 		ExtensionInfo capsNoCount = staticInfo;
 		capsNoCount.name = CharString_createRefCStrConst("static.capsnocount");
 		capsNoCount.capabilityCount = 0;
-
-		err = Error_none();
-		Test_assert(test, "capabilities without count refused", !ExtensionRegistry_add(&reg, &capsNoCount, &err));
-		Test_assert(test, "capabilities without count is invalid parameter",
-			err.genericError == EGenericError_InvalidParameter
+		Ext_testAddRefused(test, "capabilities without count refused", &reg, &capsNoCount,
+			EGenericError_InvalidParameter, 1, 5
 		);
 
 		//A count without capabilities: the count says yes, the pointer says no.
 		ExtensionInfo countNoCaps = staticInfo;
 		countNoCaps.name = CharString_createRefCStrConst("static.countnocaps");
 		countNoCaps.capabilities = NULL;
-
-		err = Error_none();
-		Test_assert(test, "count without capabilities refused", !ExtensionRegistry_add(&reg, &countNoCaps, &err));
-		Test_assert(test, "count without capabilities is invalid parameter",
-			err.genericError == EGenericError_InvalidParameter
+		Ext_testAddRefused(test, "count without capabilities refused", &reg, &countNoCaps,
+			EGenericError_InvalidParameter, 1, 5
 		);
 
 		//No refusal above added an entry: the registry still holds the single static one.
@@ -365,7 +356,10 @@ extern "C" void Test_extension(Test *test) {
 		const ExtensionInfo *dupOut = NULL;
 
 		Test_assert(test, "load good twice refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 1, 1, &dupOut, &err));
-		Test_assert(test, "duplicate load is invalid state", err.genericError == EGenericError_InvalidState);
+		Test_assert(test, "duplicate load is invalid state", err.genericError == EGenericError_InvalidState &&
+			err.paramId == 0 && err.errorSubId == 0
+		);
+
 		Test_assert(test, "duplicate load out untouched", dupOut == NULL);
 		Test_assert(test, "still two after duplicate load", ExtensionRegistry_count(&reg) == 2);
 	}
@@ -383,9 +377,7 @@ extern "C" void Test_extension(Test *test) {
 		//Create only stores the allocator; the first add reaches pushBack and fails there.
 		Test_assert(test, "create fail alloc", ExtensionRegistry_create(&failReg, &failAlloc, e_rr));
 
-		err = Error_none();
-		Test_assert(test, "add under failing alloc refused", !ExtensionRegistry_add(&failReg, &staticInfo, &err));
-		Test_assert(test, "add failure is out of memory", err.genericError == EGenericError_OutOfMemory);
+		Ext_testAddRefused(test, "add under failing alloc refused", &failReg, &staticInfo, EGenericError_OutOfMemory, 0, 0);
 		Test_assert(test, "count zero after add failure", ExtensionRegistry_count(&failReg) == 0);
 
 		#if defined(SUPPORTS_DYNAMIC_LINKING)
@@ -396,7 +388,10 @@ extern "C" void Test_extension(Test *test) {
 
 		err = Error_none();
 		Test_assert(test, "load under failing alloc refused", !EXT_LOAD(&failReg, EXT_TEST_GOOD_NAME, 1, 1, &failOut, &err));
-		Test_assert(test, "load failure is out of memory", err.genericError == EGenericError_OutOfMemory);
+		Test_assert(test, "load failure is out of memory", err.genericError == EGenericError_OutOfMemory &&
+			err.paramId == 0 && err.errorSubId == 0
+		);
+
 		Test_assert(test, "count zero after load failure", ExtensionRegistry_count(&failReg) == 0);
 		Test_assert(test, "load failure out untouched", failOut == NULL);
 

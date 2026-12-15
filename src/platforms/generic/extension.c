@@ -58,61 +58,54 @@ void ExtensionRegistry_free(ExtensionRegistry *reg) {
 	*reg = (ExtensionRegistry) { 0 };
 }
 
+static Bool ExtensionInfo_checkSize(const ExtensionInfo *info, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(info->structSize != sizeof(ExtensionInfo))
+		retError(clean, Error_invalidParameter(1, 0, "ExtensionInfo_checkSize()::structSize is not sizeof(ExtensionInfo), "
+			"the extension was built against a different platforms/extension.h"
+		));
+
+clean:
+	return s_uccess;
+}
+
 Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Error *e_rr) {
 
-	if(!reg || !info) {
-		if(e_rr)
-			*e_rr = Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_add()::reg and info are required");
-		return false;
-	}
+	Bool s_uccess = true;
 
-	if(info->structSize != sizeof(ExtensionInfo)) {
-		if(e_rr)
-			*e_rr = Error_invalidState(0, "ExtensionRegistry_add()::structSize is not sizeof(ExtensionInfo), "
-				"the extension was built against a different platforms/extension.h"
-			);
+	if(!reg || !info)
+		retError(clean, Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_add()::reg and info are required"));
 
-		return false;
-	}
+	if(!reg->alloc)
+		retError(clean, Error_invalidState(1, "ExtensionRegistry_add()::reg must come from ExtensionRegistry_create()"));
 
-	if(info->reserved[0] || info->reserved[1]) {
-		if(e_rr)
-			*e_rr = Error_invalidState(0, "ExtensionRegistry_add()::reserved must be NULL");
-		return false;
-	}
+	gotoIfError3(clean, ExtensionInfo_checkSize(info, e_rr));
 
-	if(!info->table || !info->tableSize) {
-		if(e_rr)
-			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::table and tableSize are required");
-		return false;
-	}
+	if(info->reserved[0] || info->reserved[1])
+		retError(clean, Error_invalidParameter(1, 1, "ExtensionRegistry_add()::reserved must be NULL"));
 
-	if(CharString_isEmpty(info->name)) {
-		if(e_rr)
-			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::name is required");
-		return false;
-	}
+	if(!info->table || !info->tableSize)
+		retError(clean, Error_invalidParameter(1, 2, "ExtensionRegistry_add()::table and tableSize are required"));
 
-	if(CharString_isEmpty(info->kind)) {
-		if(e_rr)
-			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::kind is required");
-		return false;
-	}
+	if(CharString_isEmpty(info->name))
+		retError(clean, Error_invalidParameter(1, 3, "ExtensionRegistry_add()::name is required"));
 
-	if((info->capabilities == NULL) != (info->capabilityCount == 0)) {
-		if(e_rr)
-			*e_rr = Error_invalidParameter(0, 0, "ExtensionRegistry_add()::capabilities and capabilityCount disagree");
-		return false;
-	}
+	if(CharString_isEmpty(info->kind))
+		retError(clean, Error_invalidParameter(1, 4, "ExtensionRegistry_add()::kind is required"));
 
-	if(ExtensionRegistry_findName(reg, info->name)) {
-		if(e_rr)
-			*e_rr = Error_invalidState(0, "ExtensionRegistry_add()::an extension with this name is already registered");
-		return false;
-	}
+	if((info->capabilities == NULL) != (info->capabilityCount == 0))
+		retError(clean, Error_invalidParameter(1, 5, "ExtensionRegistry_add()::capabilities and capabilityCount disagree"));
+
+	if(ExtensionRegistry_findName(reg, info->name))
+		retError(clean, Error_invalidState(0, "ExtensionRegistry_add()::an extension with this name is already registered"));
 
 	const ExtensionEntry entry = { .info = info, .lib = NULL };
-	return ListExtensionEntry_pushBack(&reg->entries, entry, reg->alloc, e_rr);
+	gotoIfError3(clean, ListExtensionEntry_pushBack(&reg->entries, entry, reg->alloc, e_rr));
+
+clean:
+	return s_uccess;
 }
 
 //The load path needs a dynamic loader: on platforms without one (web) the registry stays
@@ -120,104 +113,104 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 
 #ifdef SUPPORTS_DYNAMIC_LINKING
 
-//The host table handed to every module entry. A module's only route to core3 is this table:
-//linking or host-export assumptions break where a DLL cannot bind to the loading executable.
-static CharString _hostRefCString(const C8 *str) {
-	return CharString_createRefCStrConst(str);
-}
-
-static const ExtensionHost _extensionHost = {
-	.structSize = sizeof(ExtensionHost),
-	.refCString = _hostRefCString,
-	.reserved = { NULL, NULL },
-};
-
-//The entry symbol, the guards, and the move of the library handle into the entry: shared by both
-// load paths, so a module is checked identically however it was opened.
-static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minVersion, U32 maxVersion,
-	const ExtensionInfo **out, Error *e_rr
-) {
-
-	Bool s_uccess = true;
-	const ExtensionInfo *(*entry)(const ExtensionHost *) = NULL;
-
-	gotoIfError3(clean, DynamicLibrary_loadSymbol(lib, CharString_createRefCStrConst(Extension_entrySymbol),
-		(void **) &entry, e_rr
-	));
-
-	if(!entry)
-		retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol resolved to null"));
-
-	const ExtensionInfo *info = entry(&_extensionHost);
-
-	if(!info)
-		retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol returned no ExtensionInfo"));
-
-	//The kind interface the loader speaks is what the range is about; a module outside it is
-	// refused with the found version and the limit it broke, so a log says which was which.
-
-	if(info->interfaceVersion < minVersion)
-		retError(clean, Error_outOfBounds(0, info->interfaceVersion, minVersion,
-			"_registerLoaded()::the extension's interfaceVersion is below the accepted range"
-		));
-
-	if(info->interfaceVersion > maxVersion)
-		retError(clean, Error_outOfBounds(0, info->interfaceVersion, maxVersion,
-			"_registerLoaded()::the extension's interfaceVersion is above the accepted range"
-		));
-
-	gotoIfError3(clean, ExtensionRegistry_add(reg, info, e_rr));
-
-	//From here the registry owns the library: it must stay open as long as the registry names
-	// the extension, so the handle moves into the entry.
-	ListExtensionEntry_ptr(reg->entries, reg->entries.length - 1)->lib = lib;
-	lib = NULL;
-
-	if(out)
-		*out = info;
-
-clean:
-	if(!s_uccess && lib)
-		DynamicLibrary_free(lib);
-
-	return s_uccess;
-}
-
-Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
-	U32 maxVersion, const ExtensionInfo **out, Error *e_rr
-) {
-
-	if(!reg) {
-		if(e_rr)
-			*e_rr = Error_nullPointer(0, "ExtensionRegistry_load()::reg is required");
-		return false;
+	//The host table handed to every module entry. A module's only route to core3 is this table:
+	//linking or host-export assumptions break where a DLL cannot bind to the loading executable.
+	static CharString _hostRefCString(const C8 *str) {
+		return CharString_createRefCStrConst(str);
 	}
 
-	DynamicLibrary lib = NULL;
+	static const ExtensionHost _extensionHost = {
+		.structSize = sizeof(ExtensionHost),
+		.refCString = _hostRefCString,
+		.reserved = { NULL, NULL },
+	};
 
-	if(!DynamicLibrary_load(path, isAppDir, &lib, e_rr))
-		return false;
+	//The entry symbol, the guards, and the move of the library handle into the entry: shared by both
+	// load paths, so a module is checked identically however it was opened.
+	static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minVersion, U32 maxVersion,
+		const ExtensionInfo **out, Error *e_rr
+	) {
 
-	return _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr);
-}
+		Bool s_uccess = true;
+		const ExtensionInfo *(*entry)(const ExtensionHost *) = NULL;
 
-Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
-	const ExtensionInfo **out, Error *e_rr
-) {
+		gotoIfError3(clean, DynamicLibrary_loadSymbol(lib, CharString_createRefCStrConst(Extension_entrySymbol),
+			(void **) &entry, e_rr
+		));
 
-	if(!reg) {
-		if(e_rr)
-			*e_rr = Error_nullPointer(0, "ExtensionRegistry_loadSystem()::reg is required");
-		return false;
+		if(!entry)
+			retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol resolved to null"));
+
+		const ExtensionInfo *info = entry(&_extensionHost);
+
+		if(!info)
+			retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol returned no ExtensionInfo"));
+
+		gotoIfError3(clean, ExtensionInfo_checkSize(info, e_rr));
+
+		//The kind interface the loader speaks is what the range is about; a module outside it is
+		// refused with the found version and the limit it broke, so a log says which was which.
+
+		if(info->interfaceVersion < minVersion)
+			retError(clean, Error_outOfBounds(0, info->interfaceVersion, minVersion,
+				"_registerLoaded()::the extension's interfaceVersion is below the accepted range"
+			));
+
+		if(info->interfaceVersion > maxVersion)
+			retError(clean, Error_outOfBounds(0, info->interfaceVersion, maxVersion,
+				"_registerLoaded()::the extension's interfaceVersion is above the accepted range"
+			));
+
+		gotoIfError3(clean, ExtensionRegistry_add(reg, info, e_rr));
+
+		//From here the registry owns the library: it must stay open as long as the registry names
+		// the extension, so the handle moves into the entry.
+		ListExtensionEntry_ptr(reg->entries, reg->entries.length - 1)->lib = lib;
+		lib = NULL;
+
+		if(out)
+			*out = info;
+
+	clean:
+		if(!s_uccess && lib)
+			DynamicLibrary_free(lib);
+
+		return s_uccess;
 	}
 
-	DynamicLibrary lib = NULL;
+	Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
+		U32 maxVersion, const ExtensionInfo **out, Error *e_rr
+	) {
 
-	if(!DynamicLibrary_loadSystem(name, &lib, e_rr))
-		return false;
+		Bool s_uccess = true;
+		DynamicLibrary lib = NULL;
 
-	return _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr);
-}
+		if(!reg)
+			retError(clean, Error_nullPointer(0, "ExtensionRegistry_load()::reg is required"));
+
+		gotoIfError3(clean, DynamicLibrary_load(path, isAppDir, &lib, e_rr));
+		gotoIfError3(clean, _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
+
+	clean:
+		return s_uccess;
+	}
+
+	Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
+		const ExtensionInfo **out, Error *e_rr
+	) {
+
+		Bool s_uccess = true;
+		DynamicLibrary lib = NULL;
+
+		if(!reg)
+			retError(clean, Error_nullPointer(0, "ExtensionRegistry_loadSystem()::reg is required"));
+
+		gotoIfError3(clean, DynamicLibrary_loadSystem(name, &lib, e_rr));
+		gotoIfError3(clean, _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
+
+	clean:
+		return s_uccess;
+	}
 
 #endif
 
