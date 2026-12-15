@@ -30,11 +30,11 @@
 // (the marked ones with what was written, the rest with what the first upload left).
 
 #include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
+#include <stdlib.h>
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
-	#include "types/base/atomic.h"
-	#include "types/base/thread.h"
 	#include "types/base/time.h"
 	#include "types/container/buffer.h"
 	#include "types/test/test.h"
@@ -51,19 +51,70 @@ using namespace oxc::c;
 
 namespace {
 
-	//The buffer's last strong reference travels to this thread, so its free runs there.
-
+	template<class Resource>
 	struct PendingFree {
-		gfx::DeviceBuffer buffer;
+		Resource *resource;
 		AtomicI64 entered;
 		AtomicI64 done;
 	};
 
+	template<class Resource>
 	void dropLastRef(void *ptr) {
-		PendingFree *f = (PendingFree*) ptr;
+		auto *f = (PendingFree<Resource>*) ptr;
 		AtomicI64_store(&f->entered, 1);
-		f->buffer.release();
+		f->resource->release();
 		AtomicI64_store(&f->done, 1);
+	}
+
+	template<class Resource>
+	void checkPendingFree(Test *t, gfx::Device &dev, Resource &resource, const char *row) {
+
+		//The last reference must be released on a worker.
+		#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+			Test_print(t, "Web without pthreads, skipping the pending free lock order check");
+			return;
+		#endif
+
+		GraphicsDevice *device = deviceOf(dev.handle());
+		auto *data = resource.data();
+		PendingFree<Resource> pending{ &resource, {}, {} };
+		oxc::Thread worker;
+
+		const ELockAcquire acq = SpinLock_lock(&device->lock, 5 * SECOND);
+
+		if(!Test_assert(t, "pendingFreeDeviceLock", acq == ELockAcquire_Acquired))
+			return;
+
+		const Bool started = Test_assert(
+			t, "pendingFreeWorker", oxc::Thread::init(worker, dev.alloc(), dropLastRef<Resource>, &pending, &t->err)
+		);
+
+		if(started) {
+			const Ns enteredDeadline = Time_now() + 10 * SECOND;
+
+			while(!AtomicI64_load(&pending.entered) && Time_now() < enteredDeadline)
+				(void) oxc::Thread::sleep(10 * MS);
+
+			if(Test_assert(t, "freeWorkerEntered", AtomicI64_load(&pending.entered))) {
+				(void) oxc::Thread::sleep(100 * MS);
+				Test_assert(t, row, !AtomicI64_load(&pending.done) && !AtomicI64_load(&data->lock.lockedThreadId));
+			}
+		}
+
+		SpinLock_unlock(&device->lock);
+
+		if(!started)
+			return;
+
+		const Ns deadline = Time_now() + 10 * SECOND;
+
+		while(!AtomicI64_load(&pending.done) && Time_now() < deadline)
+			(void) oxc::Thread::sleep(10 * MS);
+
+		if(!Test_assert(t, "freeFinishes", AtomicI64_load(&pending.done)))
+			_Exit(1);
+
+		Test_assert(t, "freeJoined", worker.join(&t->err));
 	}
 
 	void countDirtyPull(void *resource, void *context) {
@@ -210,58 +261,24 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		c::Test_assert(t, "dirtyTextureFullRange", equal);
 	}
 
-	//---- A pending buffer whose last reference dies on another thread while this one holds the device lock
+	gfx::DeviceBuffer pendingBuffer;
+	gfx::DeviceTexture pendingTexture;
+	oxc::Buffer pixels(*dev.alloc());
 
-	{
-		gfx::DeviceBuffer buffer;
-		GraphicsDevice *device = deviceOf(dev.handle());
-		Thread *worker = nullptr;
-		PendingFree pending{};
+	if(!Test_assert(t, "pendingFreeBuffer", dev.createBuffer(
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+		"Pending free buffer", 256, pendingBuffer, nullptr, e_rr
+	) && pendingBuffer.markDirty(0, 64, e_rr)))
+		return;
 
-		if(!Test_assert(t, "pendingFreeBuffer", dev.createBuffer(
-			EDeviceBufferUsage_None,
-			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
-			"Pending free buffer", 256, buffer, nullptr, e_rr
-		) && buffer.markDirty(0, 64, e_rr)))
-			return;
+	checkPendingFree(t, dev, pendingBuffer, "freeKeepsBufferUnlocked");
 
-		DeviceBuffer *data = buffer.data();
-		pending.buffer = buffer;
-		buffer.release();
+	if(!Test_assert(t, "pendingFreeTexture", pixels.createEmptyBytes(64, e_rr) && dev.createTexture(
+		ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 4, 4, 1,
+		"Pending free texture", &pixels.handle(), pendingTexture, nullptr, e_rr
+	)))
+		return;
 
-		if(!Test_assert(t, "pendingFreeDeviceLock", SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired))
-			return;
-
-		const Bool started = Test_assert(
-			t, "pendingFreeWorker", Thread_create(dev.alloc(), dropLastRef, &pending, &worker, e_rr)
-		);
-
-		if(started) {
-			const Ns enteredDeadline = Time_now() + 10 * SECOND;
-
-			while(!AtomicI64_load(&pending.entered) && Time_now() < enteredDeadline)
-				Thread_sleep(10 * MS);
-
-			if(Test_assert(t, "freeWorkerEntered", AtomicI64_load(&pending.entered))) {
-				//The worker has started its release; give it time to block on the device lock before looking
-				Thread_sleep(100 * MS);
-				Test_assert(t, "freeKeepsBufferUnlocked", !AtomicI64_load(&data->lock.lockedThreadId));
-			}
-		}
-
-		SpinLock_unlock(&device->lock);
-
-		if(!started)
-			return;
-
-		const Ns deadline = Time_now() + 10 * SECOND;
-
-		while(!AtomicI64_load(&pending.done) && Time_now() < deadline)
-			Thread_sleep(10 * MS);
-
-		const Bool finishedInTime = AtomicI64_load(&pending.done);
-		const Bool joined = Thread_waitAndCleanup(dev.alloc(), &worker, e_rr);
-
-		Test_assert(t, "freeFinishes", finishedInTime && joined);
-	}
+	checkPendingFree(t, dev, pendingTexture, "freeKeepsTextureUnlocked");
 }

@@ -264,7 +264,7 @@ void DeviceBuffer_free(void *bufferGeneric, const Allocator *alloc) {
 	}
 
 	DeviceBuffer_freeExt(buffer);
-	GraphicsResource_free(&buffer->resource, refPtr);
+	GraphicsResource_free(&buffer->resource, NULL);
 	Buffer_free(&buffer->cpuData, alloc);
 	RefPtr_dec(&buffer->cpuStream);
 	ListDevicePendingRange_free(&buffer->pendingChanges, alloc);
