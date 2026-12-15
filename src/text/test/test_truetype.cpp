@@ -228,7 +228,12 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 }
 
 static Bool TestFont_checkKern(
-	Test *t, const TestFont &font, const U8 *bytes, U32 length, U16 patchLength, I32 expected
+	Test *t,
+	const TestFont &font,
+	const U8 *bytes,
+	U32 length,
+	U16 patchLength,
+	I32 expected
 ) {
 	const U64 kernDir = 12 + 7 * 16;
 
@@ -248,11 +253,8 @@ static Bool TestFont_checkKern(
 
 	U8 *data = sfnt.handle().ptrNonConst;
 
-	for(U32 b = 0; b < kernOffset; ++b)
-		data[b] = font.bytes[b];
-
-	for(U32 b = 0; b < length; ++b)
-		data[kernOffset + b] = bytes[b];
+	Buffer_memcpy(Buffer_createRef(data, kernOffset), Buffer_createRefConst(font.bytes, kernOffset));
+	Buffer_memcpy(Buffer_createRef(data + kernOffset, length), Buffer_createRefConst(bytes, length));
 
 	data[kernDir + 12] = 0;
 	data[kernDir + 13] = 0;
