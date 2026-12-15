@@ -43,6 +43,7 @@ namespace oxc {
 	namespace text {
 
 		using Rect = c::AtlasRect;
+		using Key = c::GlyphAtlasKey;
 		using Entry = c::GlyphAtlasEntry;
 
 		class Atlas {
@@ -92,11 +93,11 @@ namespace oxc {
 				return c::GlyphAtlas_write(&_a, pageIndex, rect, src, srcW, srcH, srcPitch, e_rr);
 			}
 
-			[[nodiscard]] c::Bool find(c::U64 key, c::GlyphAtlasEntry *out) const noexcept {
+			[[nodiscard]] c::Bool find(Key key, c::GlyphAtlasEntry *out) const noexcept {
 				return c::GlyphAtlas_find(&_a, key, out);
 			}
 
-			[[nodiscard]] c::Bool put(c::U64 key, c::U32 pageIndex, const c::AtlasRect *rect,
+			[[nodiscard]] c::Bool put(Key key, c::U32 pageIndex, const c::AtlasRect *rect,
 				c::Error *e_rr
 			) noexcept {
 				return c::GlyphAtlas_put(&_a, key, pageIndex, rect, e_rr);
@@ -105,10 +106,6 @@ namespace oxc {
 			//Frees all pages (entries go with them); the allocator stays in use.
 
 			void reset() noexcept { c::GlyphAtlas_reset(&_a); }
-
-			[[nodiscard]] static c::U64 key(c::U64 fontId, c::U32 glyphId, c::U32 sizePx) noexcept {
-				return c::GlyphAtlas_key(fontId, glyphId, sizePx);
-			}
 
 			[[nodiscard]] const c::GlyphAtlas &raw() const noexcept { return _a; }
 		};

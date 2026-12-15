@@ -31,7 +31,7 @@ the [Text table in STATUS.md](../STATUS.md#text).
 | --- | --- | --- |
 | TrueType parser | `text/truetype.h` | sfnt table directory, cmap formats 4 and 12, hmtx advance and left side bearing, glyf simple and composite glyphs into a `RasterPath`, kern format 0 pairs |
 | Rasterizer | `text/raster.h` | lines and quadratic beziers into R8 coverage (0..255); a pixel's coverage is the absolute value of the path's net signed area inside it, row 0 at the top |
-| Glyph atlas | `text/atlas.h` | square R8 pages with shelf packing and padding between slots, plus a key -> placement hash set; `GlyphAtlas_key(fontId, glyphId, sizePx)` builds cache keys |
+| Glyph atlas | `text/atlas.h` | square R8 pages with shelf packing and padding between slots, plus a key -> placement hash set; entries are keyed by the (font id, glyph id, size) tuple |
 
 ## Testing
 

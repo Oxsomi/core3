@@ -91,8 +91,8 @@ extern "C" void Test_atlasPacking(Test *t) {
 	err = Error_none();
 	Bool fullRefused = !GlyphAtlas_alloc(&atlas, 54, 62, &page, &rect, &err);
 
-	Test_assert(t, "fullFails", fullRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 2 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
+	Test_assert(t, "fullFails", fullRefused && err.genericError == EGenericError_OutOfMemory &&
+		err.paramId == 0 && err.errorSubId == 1 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
 		atlas.pages.length == 2
 	);
 
@@ -131,7 +131,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	Bool wideRefused = !GlyphAtlas_alloc(&fit, 63, 62, &page, &rect, &err);
 
 	Test_assert(t, "fitPlusOneWide", wideRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
+		err.paramId == 1 && err.errorSubId == 1 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
 		fit.pages.length == 1
 	);
 
@@ -139,7 +139,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	Bool tallRefused = !GlyphAtlas_alloc(&fit, 62, 63, &page, &rect, &err);
 
 	Test_assert(t, "fitPlusOneTall", tallRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
+		err.paramId == 2 && err.errorSubId == 1 && page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10 &&
 		fit.pages.length == 1
 	);
 
@@ -149,14 +149,14 @@ extern "C" void Test_atlasPacking(Test *t) {
 	Bool zeroWidthRefused = !GlyphAtlas_alloc(&fit, 0, 8, &page, &rect, &err);
 
 	Test_assert(t, "zeroWidthFails", zeroWidthRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && page == 9 && fit.pages.length == 1
+		err.paramId == 1 && err.errorSubId == 0 && page == 9 && fit.pages.length == 1
 	);
 
 	err = Error_none();
 	Bool zeroHeightRefused = !GlyphAtlas_alloc(&fit, 8, 0, &page, &rect, &err);
 
 	Test_assert(t, "zeroHeightFails", zeroHeightRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && page == 9 && fit.pages.length == 1
+		err.paramId == 2 && err.errorSubId == 0 && page == 9 && fit.pages.length == 1
 	);
 
 	GlyphAtlas_done(&fit);
@@ -173,7 +173,7 @@ extern "C" void Test_atlasPacking(Test *t) {
 	Bool padRefused = !GlyphAtlas_alloc(&pad, 1, 1, &page, &rect, &err);
 
 	Test_assert(t, "hugePaddingFails", padRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && pad.pages.length == 0
+		err.paramId == 1 && err.errorSubId == 1 && pad.pages.length == 0
 	);
 
 	GlyphAtlas_done(&pad);
@@ -185,22 +185,22 @@ extern "C" void Test_atlasPacking(Test *t) {
 
 	err = Error_none();
 	Test_assert(t, "initNullAtlas", !GlyphAtlas_init(NULL, 64, 2, 1, t->alloc, &err) &&
-		err.genericError == EGenericError_NullPointer && err.paramId == 0
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "initNullAlloc", !GlyphAtlas_init(&bad, 64, 2, 1, NULL, &err) &&
-		err.genericError == EGenericError_NullPointer && err.paramId == 0
+		err.genericError == EGenericError_NullPointer && err.paramId == 4 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "initZeroPage", !GlyphAtlas_init(&bad, 0, 2, 1, t->alloc, &err) &&
-		err.genericError == EGenericError_InvalidParameter
+		err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "initPageOverLimit", !GlyphAtlas_init(&bad, 16385, 2, 1, t->alloc, &err) &&
-		err.genericError == EGenericError_InvalidParameter
+		err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 1
 	);
 
 	Test_assert(t, "initPageAtLimit", GlyphAtlas_init(&bad, 16384, 2, 1, t->alloc, NULL));
@@ -208,12 +208,12 @@ extern "C" void Test_atlasPacking(Test *t) {
 
 	err = Error_none();
 	Test_assert(t, "initZeroMax", !GlyphAtlas_init(&bad, 64, 2, 0, t->alloc, &err) &&
-		err.genericError == EGenericError_InvalidParameter
+		err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "initMaxOverLimit", !GlyphAtlas_init(&bad, 64, 2, 0x10000, t->alloc, &err) &&
-		err.genericError == EGenericError_InvalidParameter
+		err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && err.errorSubId == 1
 	);
 
 	Test_assert(t, "initMaxAtLimit", GlyphAtlas_init(&bad, 64, 2, 0xFFFF, t->alloc, NULL));
@@ -261,7 +261,7 @@ extern "C" void Test_atlasPageReuse(Test *t) {
 }
 
 //The key -> placement set: miss, put, find round trip, update in place, a find that never
-// repicks or consumes space, deterministic and spread keys, the pageIndex guard and reset.
+// repicks or consumes space, the pageIndex guard and reset.
 
 extern "C" void Test_atlasEntries(Test *t) {
 
@@ -279,8 +279,8 @@ extern "C" void Test_atlasEntries(Test *t) {
 	if(!Test_assert(t, "slot", GlyphAtlas_alloc(&atlas, 10, 10, &page, &rect, NULL)))
 		return;
 
-	const U64 key = GlyphAtlas_key(0x1234, 42, 16);
-	GlyphAtlasEntry found = { 0 };
+	const GlyphAtlasKey key = { 0x1234, 42, 16 };
+	GlyphAtlasEntry found = {};
 
 	//A key that was never put is a miss.
 
@@ -291,9 +291,34 @@ extern "C" void Test_atlasEntries(Test *t) {
 	Test_assert(t, "put", GlyphAtlas_put(&atlas, key, 0, &rect, NULL));
 
 	if(Test_assert(t, "hitAfterPut", GlyphAtlas_find(&atlas, key, &found)))
-		Test_assert(t, "hitRoundTrip", found.key == key && found.page == 0 &&
+		Test_assert(t, "hitRoundTrip", found.key.fontId == key.fontId && found.key.glyphId == key.glyphId &&
+			found.key.sizePx == key.sizePx && found.page == 0 &&
 			found.rect.x == 0 && found.rect.y == 0 && found.rect.w == 10 && found.rect.h == 10
 		);
+
+	//A key that differs in any tuple field is a miss.
+
+	const GlyphAtlasKey otherFont = { 0x1235, 42, 16 };
+	const GlyphAtlasKey otherGlyph = { 0x1234, 43, 16 };
+	const GlyphAtlasKey otherSize = { 0x1234, 42, 17 };
+
+	Test_assert(t, "missOtherFont", !GlyphAtlas_find(&atlas, otherFont, &found));
+	Test_assert(t, "missOtherGlyph", !GlyphAtlas_find(&atlas, otherGlyph, &found));
+	Test_assert(t, "missOtherSize", !GlyphAtlas_find(&atlas, otherSize, &found));
+
+	//A second key with a different glyph gets its own entry; both keys find their own rect.
+
+	const AtlasRect otherRect = { 1, 0, 10, 10 };
+
+	Test_assert(t, "putOtherKey", GlyphAtlas_put(&atlas, otherGlyph, 0, &otherRect, NULL));
+
+	if(Test_assert(t, "hitOtherKey", GlyphAtlas_find(&atlas, otherGlyph, &found)))
+		Test_assert(t, "otherKeyRect", found.rect.x == 1 && found.page == 0);
+
+	if(Test_assert(t, "hitKeyAfterOther", GlyphAtlas_find(&atlas, key, &found)))
+		Test_assert(t, "keyRectAfterOther", found.rect.x == 0 && found.page == 0);
+
+	Test_assert(t, "distinctKeysDistinctEntries", atlas.entries.list.length == 2);
 
 	//Put on an existing key updates the placement in place.
 
@@ -306,7 +331,7 @@ extern "C" void Test_atlasEntries(Test *t) {
 			found.rect.w == 3 && found.rect.h == 4
 		);
 
-	Test_assert(t, "entryCount", atlas.entries.list.length == 1);
+	Test_assert(t, "entryCount", atlas.entries.list.length == 2);
 
 	//A find never repicks and consumes no shelf space: the cached placement comes back unchanged.
 	//The finds leave the shelf where it was, so the next slots land at (12, 0) and then (20, 0).
@@ -323,20 +348,14 @@ extern "C" void Test_atlasEntries(Test *t) {
 	if(Test_assert(t, "slotAfterFinds2", GlyphAtlas_alloc(&atlas, 6, 6, &page, &rect, NULL)))
 		Test_assert(t, "slotAfterFinds2Pos", page == 0 && rect.x == 20 && rect.y == 0 && rect.w == 6 && rect.h == 6);
 
-	//The key is deterministic and neighbouring ids and sizes spread apart (splitmix64).
-
-	Test_assert(t, "keyStable", GlyphAtlas_key(0x1234, 42, 16) == key);
-	Test_assert(t, "keyNeighbourGlyph", GlyphAtlas_key(0x1234, 43, 16) != key);
-	Test_assert(t, "keyNeighbourSize", GlyphAtlas_key(0x1234, 42, 17) != key);
-
 	//A pageIndex beyond the U16 range is refused; the set is unchanged.
 
 	err = Error_none();
 
-	Bool pageRefused = !GlyphAtlas_put(&atlas, 0xFFFF, 0x10000, &bogus, &err);
+	Bool pageRefused = !GlyphAtlas_put(&atlas, key, 0x10000, &bogus, &err);
 
 	Test_assert(t, "putPageOutOfRange", pageRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1 && atlas.entries.list.length == 1
+		err.paramId == 2 && err.errorSubId == 0 && atlas.entries.list.length == 2
 	);
 
 	//Reset frees every page and empties the set; the key is a miss afterwards and the atlas
@@ -427,7 +446,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 	Bool edgeRefused = !GlyphAtlas_write(&atlas, 0, &pastEdge, src, 4, 3, 5, &err);
 
 	Test_assert(t, "rectPastEdge", edgeRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 2
+		err.paramId == 2 && err.errorSubId == 0
 	);
 
 	//A page index past the last page is refused.
@@ -436,7 +455,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 	Bool pageRefused = !GlyphAtlas_write(&atlas, 9, &rect, src, 4, 3, 5, &err);
 
 	Test_assert(t, "badPage", pageRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 1
+		err.paramId == 1 && err.errorSubId == 0
 	);
 
 	//A pitch smaller than the source width cannot address the source rows; refused.
@@ -445,7 +464,7 @@ extern "C" void Test_atlasWrite(Test *t) {
 	Bool pitchRefused = !GlyphAtlas_write(&atlas, 0, &rect, src, 4, 3, 3, &err);
 
 	Test_assert(t, "badPitch", pitchRefused && err.genericError == EGenericError_InvalidParameter &&
-		err.paramId == 3
+		err.paramId == 6 && err.errorSubId == 0
 	);
 
 	//Partial 2 x 2 source into a 4 x 2 slot dirtied with 0xFF: row y = 10 holds 1 2 0 0, row y = 11 holds 3 4 0 0.
@@ -498,7 +517,7 @@ extern "C" void Test_atlasNullguards(Test *t) {
 	GlyphAtlas atlas;
 	U32 page = 0;
 	AtlasRect rect = { 0 };
-	GlyphAtlasEntry found = { 0 };
+	GlyphAtlasEntry found = {};
 	const U8 oneByte = 7;
 	Error err = Error_none();
 
@@ -508,13 +527,13 @@ extern "C" void Test_atlasNullguards(Test *t) {
 	if(!Test_assert(t, "slot", GlyphAtlas_alloc(&atlas, 4, 3, &page, &rect, NULL)))
 		return;
 
-	const U64 key = GlyphAtlas_key(1, 1, 8);
+	const GlyphAtlasKey key = { 1, 1, 8 };
 
 	//alloc: the atlas pointer is checked first.
 
 	err = Error_none();
 	Test_assert(t, "allocNullAtlas", !GlyphAtlas_alloc(NULL, 4, 3, &page, &rect, &err) &&
-		err.genericError == EGenericError_NullPointer
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0
 	);
 
 	//Sentinels for the output rows below: a refused call must not write either output.
@@ -524,31 +543,31 @@ extern "C" void Test_atlasNullguards(Test *t) {
 
 	err = Error_none();
 	Test_assert(t, "allocNullPageIndex", !GlyphAtlas_alloc(&atlas, 4, 3, NULL, &rect, &err) &&
-		err.genericError == EGenericError_NullPointer && page == 9 && rect.x == 7 && rect.y == 8 &&
-		rect.w == 9 && rect.h == 10
+		err.genericError == EGenericError_NullPointer && err.paramId == 3 && err.errorSubId == 0 &&
+		page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10
 	);
 
 	err = Error_none();
 	Test_assert(t, "allocNullRect", !GlyphAtlas_alloc(&atlas, 4, 3, &page, NULL, &err) &&
-		err.genericError == EGenericError_NullPointer && page == 9 && rect.x == 7 && rect.y == 8 &&
-		rect.w == 9 && rect.h == 10
+		err.genericError == EGenericError_NullPointer && err.paramId == 4 && err.errorSubId == 0 &&
+		page == 9 && rect.x == 7 && rect.y == 8 && rect.w == 9 && rect.h == 10
 	);
 
 	//write: atlas, rect and src are all checked.
 
 	err = Error_none();
 	Test_assert(t, "writeNullAtlas", !GlyphAtlas_write(NULL, 0, &rect, &oneByte, 1, 1, 1, &err) &&
-		err.genericError == EGenericError_NullPointer
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "writeNullRect", !GlyphAtlas_write(&atlas, 0, NULL, &oneByte, 1, 1, 1, &err) &&
-		err.genericError == EGenericError_NullPointer
+		err.genericError == EGenericError_NullPointer && err.paramId == 2 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "writeNullSrc", !GlyphAtlas_write(&atlas, 0, &rect, NULL, 1, 1, 1, &err) &&
-		err.genericError == EGenericError_NullPointer
+		err.genericError == EGenericError_NullPointer && err.paramId == 3 && err.errorSubId == 0
 	);
 
 	//find has no error channel: a NULL atlas or a NULL out is a plain miss.
@@ -560,12 +579,13 @@ extern "C" void Test_atlasNullguards(Test *t) {
 
 	err = Error_none();
 	Test_assert(t, "putNullAtlas", !GlyphAtlas_put(NULL, key, 0, &rect, &err) &&
-		err.genericError == EGenericError_NullPointer
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0
 	);
 
 	err = Error_none();
 	Test_assert(t, "putNullRect", !GlyphAtlas_put(&atlas, key, 0, NULL, &err) &&
-		err.genericError == EGenericError_NullPointer && atlas.entries.list.length == 0
+		err.genericError == EGenericError_NullPointer && err.paramId == 3 && err.errorSubId == 0 &&
+		atlas.entries.list.length == 0
 	);
 
 	//The teardown paths take NULL silently.
@@ -618,7 +638,7 @@ extern "C" void Test_atlasAllocationFailure(Test *t) {
 	GlyphAtlas atlas;
 	U32 page = 0;
 	AtlasRect rect = { 0 };
-	GlyphAtlasEntry found = { 0 };
+	GlyphAtlasEntry found = {};
 	Error err = Error_none();
 
 	//init does not allocate, so it succeeds even with the failing allocator.
@@ -638,7 +658,7 @@ extern "C" void Test_atlasAllocationFailure(Test *t) {
 
 	//An entry insert fails the same way: the set is unchanged and the key is still a miss.
 
-	const U64 key = GlyphAtlas_key(5, 6, 7);
+	const GlyphAtlasKey key = { 5, 6, 7 };
 
 	err = Error_none();
 	Bool putRefused = !GlyphAtlas_put(&atlas, key, 0, &rect, &err);
@@ -677,7 +697,9 @@ extern "C" void Test_atlasAllocationFailure(Test *t) {
 	Test_assert(t, "putAfterFailure", GlyphAtlas_put(&atlas, key, 0, &rect, NULL));
 
 	if(Test_assert(t, "findAfterFailure", GlyphAtlas_find(&atlas, key, &found)))
-		Test_assert(t, "findAfterFailurePos", found.key == key && found.page == 0 && found.rect.w == 8);
+		Test_assert(t, "findAfterFailurePos", found.key.fontId == key.fontId && found.key.glyphId == key.glyphId &&
+			found.key.sizePx == key.sizePx && found.page == 0 && found.rect.w == 8
+		);
 
 	GlyphAtlas_done(&atlas);
 }

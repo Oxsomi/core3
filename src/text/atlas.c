@@ -29,7 +29,29 @@
 TListImpl(GlyphAtlasPage);
 TListImpl(GlyphAtlasEntry);
 
-THashSetImplKeyField(GlyphAtlasEntry, U64, key);
+static U64 GlyphAtlasKey_hash(const void *key, U64 seed, void *context) {
+
+	(void) context;
+
+	const GlyphAtlasKey *k = (const GlyphAtlasKey*) key;
+	const U64 hash = Buffer_fnv1a64Single(k->fontId, seed ^ Buffer_fnv1a64Offset);
+
+	return Buffer_fnv1a64Single(k->glyphId | ((U64) k->sizePx << 32), hash);
+}
+
+static ECompareResult GlyphAtlasKey_compare(const void *a, const void *b, void *context) {
+
+	(void) context;
+
+	const GlyphAtlasKey *x = (const GlyphAtlasKey*) a;
+	const GlyphAtlasKey *y = (const GlyphAtlasKey*) b;
+
+	const Bool same = x->fontId == y->fontId && x->glyphId == y->glyphId && x->sizePx == y->sizePx;
+
+	return same ? ECompareResult_Eq : ECompareResult_Lt;
+}
+
+THashSetImplKeyField(GlyphAtlasEntry, GlyphAtlasKey, key);
 
 //A page edge of 16384 px is 256 MB of R8, far past any glyph atlas; keeping it under 2^14 also
 // means every rect coordinate fits a U16 with room for the padding.
@@ -44,15 +66,25 @@ Bool GlyphAtlas_init(
 	Error *e_rr
 ) {
 
-	if(!atlas || !alloc) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_init()::atlas and alloc are required");
-		return false;
-	}
+	Bool s_uccess = true;
 
-	if(pageSize == 0 || pageSize > Atlas_maxPageSize || maxPages == 0 || maxPages > 0xFFFF) {
-		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_init()::page size or page count out of range");
-		return false;
-	}
+	if(!atlas)
+		retError(clean, Error_nullPointer(0, "GlyphAtlas_init()::atlas is required"));
+
+	if(!alloc)
+		retError(clean, Error_nullPointer(4, "GlyphAtlas_init()::alloc is required"));
+
+	if(pageSize == 0)
+		retError(clean, Error_invalidParameter(1, 0, "GlyphAtlas_init()::pageSize must be positive"));
+
+	if(pageSize > Atlas_maxPageSize)
+		retError(clean, Error_invalidParameter(1, 1, "GlyphAtlas_init()::pageSize is over the page size limit"));
+
+	if(maxPages == 0)
+		retError(clean, Error_invalidParameter(3, 0, "GlyphAtlas_init()::maxPages must be positive"));
+
+	if(maxPages > 0xFFFF)
+		retError(clean, Error_invalidParameter(3, 1, "GlyphAtlas_init()::maxPages is over the page count limit"));
 
 	atlas->pages = (ListGlyphAtlasPage) { 0 };
 	atlas->entries = (HashSetGlyphAtlasEntry) { 0 };
@@ -61,7 +93,8 @@ Bool GlyphAtlas_init(
 	atlas->maxPages = maxPages;
 	atlas->alloc = alloc;
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 void GlyphAtlas_done(GlyphAtlas *atlas) {
@@ -79,23 +112,32 @@ void GlyphAtlas_done(GlyphAtlas *atlas) {
 
 Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect *rect, Error *e_rr) {
 
-	if(!atlas || !pageIndex || !rect) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_alloc()::atlas, pageIndex and rect are required");
-		return false;
-	}
+	Bool s_uccess = true;
+	GlyphAtlasPage newPage = { 0 };
 
-	if(w == 0 || h == 0) {
-		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_alloc()::slot size must be positive");
-		return false;
-	}
+	if(!atlas)
+		retError(clean, Error_nullPointer(0, "GlyphAtlas_alloc()::atlas is required"));
+
+	if(!pageIndex)
+		retError(clean, Error_nullPointer(3, "GlyphAtlas_alloc()::pageIndex is required"));
+
+	if(!rect)
+		retError(clean, Error_nullPointer(4, "GlyphAtlas_alloc()::rect is required"));
+
+	if(w == 0)
+		retError(clean, Error_invalidParameter(1, 0, "GlyphAtlas_alloc()::w must be positive"));
+
+	if(h == 0)
+		retError(clean, Error_invalidParameter(2, 0, "GlyphAtlas_alloc()::h must be positive"));
 
 	const U64 slotW = (U64) w + atlas->padding;
 	const U64 slotH = (U64) h + atlas->padding;
 
-	if(slotW > atlas->pageSize || slotH > atlas->pageSize) {
-		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_alloc()::slot larger than a page");
-		return false;
-	}
+	if(slotW > atlas->pageSize)
+		retError(clean, Error_invalidParameter(1, 1, "GlyphAtlas_alloc()::w plus padding is larger than a page"));
+
+	if(slotH > atlas->pageSize)
+		retError(clean, Error_invalidParameter(2, 1, "GlyphAtlas_alloc()::h plus padding is larger than a page"));
 
 	for(U64 i = 0; i < atlas->pages.length; ++i) {
 
@@ -128,32 +170,35 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 			page->shelfHeight = (U32) slotH;
 
 		*pageIndex = (U32) i;
-		return true;
+		goto clean;
 	}
 
-	if(atlas->pages.length >= atlas->maxPages) {
-		if(e_rr) *e_rr = Error_invalidParameter(2, 0, "GlyphAtlas_alloc()::atlas is full");
-		return false;
-	}
-
-	GlyphAtlasPage page = { 0 };
+	if(atlas->pages.length >= atlas->maxPages)
+		retError(clean, Error_outOfMemory(1, "GlyphAtlas_alloc()::atlas is full"));
 
 	const U64 pageBytes = (U64) atlas->pageSize * atlas->pageSize * 8;
 
-	if(!Buffer_createZeroBits(pageBytes, atlas->alloc, &page.pixels, e_rr))
-		return false;
+	gotoIfError3(clean, Buffer_createZeroBits(pageBytes, atlas->alloc, &newPage.pixels, e_rr));
 
-	page.width = atlas->pageSize;
-	page.height = atlas->pageSize;
+	newPage.width = atlas->pageSize;
+	newPage.height = atlas->pageSize;
 
-	if(!ListGlyphAtlasPage_pushBack(&atlas->pages, page, atlas->alloc, e_rr)) {
-		Buffer_free(&page.pixels, atlas->alloc);
-		return false;
-	}
+	gotoIfError3(clean, ListGlyphAtlasPage_pushBack(&atlas->pages, newPage, atlas->alloc, e_rr));
+
+	//The list owns the page pixels now; a later failure must not free them again.
+
+	newPage.pixels = Buffer_createNull();
 
 	//The fresh page is empty and slotW/slotH fit a page, so the first shelf always takes the slot.
 
-	return GlyphAtlas_alloc(atlas, w, h, pageIndex, rect, e_rr);
+	gotoIfError3(clean, GlyphAtlas_alloc(atlas, w, h, pageIndex, rect, e_rr));
+
+clean:
+
+	if(!s_uccess && atlas)
+		Buffer_free(&newPage.pixels, atlas->alloc);
+
+	return s_uccess;
 }
 
 Bool GlyphAtlas_write(
@@ -167,30 +212,30 @@ Bool GlyphAtlas_write(
 	Error *e_rr
 ) {
 
-	if(!atlas || !rect || !src) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_write()::atlas, rect and src are required");
-		return false;
-	}
+	Bool s_uccess = true;
 
-	if(pageIndex >= atlas->pages.length) {
-		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_write()::pageIndex out of range");
-		return false;
-	}
+	if(!atlas)
+		retError(clean, Error_nullPointer(0, "GlyphAtlas_write()::atlas is required"));
+
+	if(!rect)
+		retError(clean, Error_nullPointer(2, "GlyphAtlas_write()::rect is required"));
+
+	if(!src)
+		retError(clean, Error_nullPointer(3, "GlyphAtlas_write()::src is required"));
+
+	if(pageIndex >= atlas->pages.length)
+		retError(clean, Error_invalidParameter(1, 0, "GlyphAtlas_write()::pageIndex is out of range"));
 
 	GlyphAtlasPage *page = &atlas->pages.ptrNonConst[pageIndex];
 
 	if (
 		rect->x > page->width || page->width - rect->x < rect->w ||
 		rect->y > page->height || page->height - rect->y < rect->h
-	) {
-		if(e_rr) *e_rr = Error_invalidParameter(2, 0, "GlyphAtlas_write()::rect outside the page");
-		return false;
-	}
+	)
+		retError(clean, Error_invalidParameter(2, 0, "GlyphAtlas_write()::rect is outside the page"));
 
-	if(srcPitch < srcW) {
-		if(e_rr) *e_rr = Error_invalidParameter(3, 0, "GlyphAtlas_write()::srcPitch smaller than srcW");
-		return false;
-	}
+	if(srcPitch < srcW)
+		retError(clean, Error_invalidParameter(6, 0, "GlyphAtlas_write()::srcPitch is smaller than srcW"));
 
 	//Only srcW x srcH of the source is read; the rest of the slot is zeroed so stale bytes from
 	// an earlier glyph never show through.
@@ -208,10 +253,11 @@ Bool GlyphAtlas_write(
 			page->pixels.ptrNonConst[dst + x] = (row < copyH && x < copyW) ? src[srcRow + x] : 0;
 	}
 
-	return true;
+clean:
+	return s_uccess;
 }
 
-Bool GlyphAtlas_find(const GlyphAtlas *atlas, U64 key, GlyphAtlasEntry *out) {
+Bool GlyphAtlas_find(const GlyphAtlas *atlas, GlyphAtlasKey key, GlyphAtlasEntry *out) {
 
 	if(!atlas || !out)
 		return false;
@@ -225,28 +271,29 @@ Bool GlyphAtlas_find(const GlyphAtlas *atlas, U64 key, GlyphAtlasEntry *out) {
 	return true;
 }
 
-Bool GlyphAtlas_put(GlyphAtlas *atlas, U64 key, U32 pageIndex, const AtlasRect *rect, Error *e_rr) {
+Bool GlyphAtlas_put(GlyphAtlas *atlas, GlyphAtlasKey key, U32 pageIndex, const AtlasRect *rect, Error *e_rr) {
 
-	if(!atlas || !rect) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "GlyphAtlas_put()::atlas and rect are required");
-		return false;
-	}
+	Bool s_uccess = true;
 
-	if(pageIndex > 0xFFFF) {
-		if(e_rr) *e_rr = Error_invalidParameter(1, 0, "GlyphAtlas_put()::pageIndex out of range");
-		return false;
-	}
+	if(!atlas)
+		retError(clean, Error_nullPointer(0, "GlyphAtlas_put()::atlas is required"));
+
+	if(!rect)
+		retError(clean, Error_nullPointer(3, "GlyphAtlas_put()::rect is required"));
+
+	if(pageIndex > 0xFFFF)
+		retError(clean, Error_invalidParameter(2, 0, "GlyphAtlas_put()::pageIndex is out of range"));
 
 	GlyphAtlasEntry entry = { .key = key, .page = (U16) pageIndex, .rect = *rect };
 	U64 existing = U64_MAX;
 
-	if(!HashSetGlyphAtlasEntry_insert(&atlas->entries, entry, &existing, atlas->alloc, e_rr))
-		return false;
+	gotoIfError3(clean, HashSetGlyphAtlasEntry_insert(&atlas->entries, entry, &existing, atlas->alloc, e_rr));
 
 	if(existing != U64_MAX)
 		atlas->entries.list.ptrNonConst[existing] = entry;
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 void GlyphAtlas_reset(GlyphAtlas *atlas) {
@@ -261,19 +308,4 @@ void GlyphAtlas_reset(GlyphAtlas *atlas) {
 		return;
 
 	HashSetGlyphAtlasEntry_clear(&atlas->entries, NULL);
-}
-
-U64 GlyphAtlas_key(U64 fontId, U32 glyphId, U32 sizePx) {
-
-	//splitmix64 finalizer over the mixed fields, so neighbouring ids and sizes spread apart.
-
-	U64 h = fontId ^ ((U64) glyphId * 0x9E3779B97F4A7C15ull) ^ ((U64) sizePx * 0xC2B2AE3D27D4EB4Full);
-
-	h ^= h >> 30;
-	h *= 0xBF58476D1CE4E5B9ull;
-	h ^= h >> 27;
-	h *= 0x94D049BB133111EBull;
-	h ^= h >> 31;
-
-	return h;
 }

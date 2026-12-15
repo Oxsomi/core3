@@ -35,7 +35,7 @@ typedef struct Error Error;
 
 //CPU glyph atlas: R8 coverage pages packed with a shelf allocator, and a key -> placement map.
 //Callers rasterize with the rasterizer, ask for a slot, blit the coverage in, and cache the
-// placement under GlyphAtlas_key(). Pages are square; every slot keeps `padding` transparent
+// placement under the (font, glyph, size) tuple. Pages are square; every slot keeps `padding` transparent
 // pixels on its right and bottom edge, which is what stops neighbouring glyphs bleeding into
 // each other when a renderer samples with any filter. There is no eviction: when no page can
 // hold a slot the atlas reports failure and the caller resets or grows it.
@@ -54,10 +54,16 @@ typedef struct GlyphAtlasPage {
 
 TList(GlyphAtlasPage);
 
-//One cached placement. The key is a GlyphAtlas_key() value; page indexes are only valid until the
-// next reset.
+typedef struct GlyphAtlasKey {
+	U64 fontId;
+	U32 glyphId;
+	U32 sizePx;
+} GlyphAtlasKey;
+
+//One cached placement. The entry is keyed by the (font, glyph, size) tuple; page indexes are only
+// valid until the next reset.
 typedef struct GlyphAtlasEntry {
-	U64 key;
+	GlyphAtlasKey key;
 	U16 page;
 	AtlasRect rect;
 } GlyphAtlasEntry;
@@ -80,9 +86,9 @@ Bool GlyphAtlas_init(GlyphAtlas *atlas, U32 pageSize, U32 padding, U32 maxPages,
 	const Allocator *alloc, Error *e_rr);
 void GlyphAtlas_done(GlyphAtlas *atlas);
 
-//Reserves a w x h slot (the padding is added on top) and reports its page and rect. Slots wider
-// than a page minus one padding column fail; otherwise a new page is opened when the existing ones
-// are full, up to maxPages.
+//Reserves a w x h slot (the padding is added on top) and reports its page and rect. Slots larger
+// than a page are refused; otherwise a new page is opened when the existing ones are full, up to
+// maxPages, and a full atlas is reported as out of memory.
 Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect *rect, Error *e_rr);
 
 //Copies srcW x srcH coverage rows (srcPitch >= srcW) into a slot's rect area. Only the first
@@ -92,17 +98,12 @@ Bool GlyphAtlas_write(GlyphAtlas *atlas, U32 pageIndex, const AtlasRect *rect, c
 	U32 srcW, U32 srcH, U32 srcPitch, Error *e_rr);
 
 //Placement lookup: find copies the entry, put inserts or updates it. put does not check that the
-// slot belongs to the atlas; it is the caller's cache, keyed by GlyphAtlas_key().
-Bool GlyphAtlas_find(const GlyphAtlas *atlas, U64 key, GlyphAtlasEntry *out);
-Bool GlyphAtlas_put(GlyphAtlas *atlas, U64 key, U32 pageIndex, const AtlasRect *rect, Error *e_rr);
+// slot belongs to the atlas; it is the caller's cache, keyed by the (font, glyph, size) tuple.
+Bool GlyphAtlas_find(const GlyphAtlas *atlas, GlyphAtlasKey key, GlyphAtlasEntry *out);
+Bool GlyphAtlas_put(GlyphAtlas *atlas, GlyphAtlasKey key, U32 pageIndex, const AtlasRect *rect, Error *e_rr);
 
 //Drops every page and placement.
 void GlyphAtlas_reset(GlyphAtlas *atlas);
-
-//Mixes font identity, glyph id and pixel size into a cache key. Two different (font, glyph, size)
-// triples collide with map probability, which is fine for a cache: a wrong hit is a wrong glyph,
-// so keys have to be well spread rather than merely equal.
-U64 GlyphAtlas_key(U64 fontId, U32 glyphId, U32 sizePx);
 
 #ifdef __cplusplus
 	}

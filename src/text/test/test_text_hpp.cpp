@@ -114,8 +114,8 @@ extern "C" void Test_textHpp(Test *t) {
 
 		if(Test_assert(t, "atlasWrite", atlas.write(page, &rect, pixels, 10, 10, 10, NULL))) {
 
-			const U64 key = oxc::text::Atlas::key(1, 2, 3);
-			oxc::text::Entry found = {};
+			const text::Key key = { 1, 2, 3 };
+			text::Entry found = {};
 
 			Test_assert(t, "missBeforePut", !atlas.find(key, &found));
 			Test_assert(t, "put", atlas.put(key, page, &rect, NULL));
