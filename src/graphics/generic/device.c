@@ -2775,6 +2775,8 @@ Bool GraphicsDeviceRef_submitCommands(
 
 	GraphicsDevice *device = NULL;
 	SpinLock *lockPtr = NULL;
+	ELockAcquire deviceAcq = ELockAcquire_Invalid;
+	U64 firstLock = 0;
 	Bool frameStarted = false;
 
 	//Validation
@@ -2795,16 +2797,13 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(AtomicI64_load(&device->lossReported))
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() the device was lost"));
 
-	lockPtr = &device->lock;
-	ELockAcquire acq = SpinLock_lock(lockPtr, U64_MAX);
+	deviceAcq = SpinLock_lock(&device->lock, U64_MAX);
 
-	if(acq < ELockAcquire_Success)
+	if(deviceAcq < ELockAcquire_Success)
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() couldn't acquire device lock"));
 
-	if(acq == ELockAcquire_Acquired)
-		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
-
-	lockPtr = NULL;
+	firstLock = device->currentLocks.length;
+	ELockAcquire acq = ELockAcquire_Invalid;
 
 	//Empty lists are allowed only while uploads or pulls are pending; that submit only moves the data
 
@@ -3076,12 +3075,15 @@ clean:
 	if(lockPtr)
 		SpinLock_unlock(lockPtr);
 
-	if (device) {
+	if(deviceAcq >= ELockAcquire_Success) {
 
-		for(U64 i = 0; i < device->currentLocks.length; ++i)
-			SpinLock_unlock(device->currentLocks.ptrNonConst[i]);
+		for(U64 i = device->currentLocks.length; i > firstLock; --i)
+			SpinLock_unlock(device->currentLocks.ptr[i - 1]);
 
-		ListSpinLockPtr_clear(&device->currentLocks, e_rr);
+		ListSpinLockPtr_resize(&device->currentLocks, firstLock, alloc, NULL);
+
+		if(deviceAcq == ELockAcquire_Acquired)
+			SpinLock_unlock(&device->lock);
 	}
 
 	return s_uccess;

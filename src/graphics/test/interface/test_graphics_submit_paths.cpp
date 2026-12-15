@@ -31,16 +31,13 @@
 
 #include <stdlib.h>
 
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
 #include "test_graphics_shared.hpp"
-
-//Log::errorLn is the C++ front for Log_errorLnx; the x macros name ELogOptions_NewLine unqualified and so
-//cannot be reached through the c namespace.
 
 #include "types/container/log.hpp"
 
 namespace oxc { namespace c {
-	#include "types/base/atomic.h"
-	#include "types/base/thread.h"
 	#include "types/base/time.h"
 	#include "types/container/buffer.h"
 	#include "types/container/memory_stream.h"
@@ -139,9 +136,6 @@ namespace {
 	}
 }
 
-//A worker that holds a list open while the main thread submits it: begun once it holds the list, release ends its
-// wait, finished once the list is closed again.
-
 namespace recordingProbe {
 
 	using namespace oxc::c;
@@ -160,7 +154,7 @@ namespace recordingProbe {
 		Error werr = Error_none();
 
 		if(!w->list->begin(true, &werr)) {
-			AtomicI64_store(&w->finished, 1);
+			AtomicI64_store(&w->finished, -1);
 			return;
 		}
 
@@ -169,25 +163,30 @@ namespace recordingProbe {
 		const Ns start = Time_now();
 
 		while(!AtomicI64_load(&w->release) && Time_now() - start < 10 * SECOND)
-			Thread_sleep(MS);
+			(void) oxc::Thread::sleep(MS);
 
-		(void) w->list->end(&werr);
-		AtomicI64_store(&w->finished, 1);
+		AtomicI64_store(&w->finished, w->list->end(&werr) ? 1 : -1);
 	}
-
-	//A list another thread is still recording must be refused instead of waited on: the submit holds device->lock,
-	// and waiting for that list lock waits on the recording thread.
 
 	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const char *row) {
 
+		//Web without pthreads can't spawn the recording thread.
+
+		#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+			(void) t; (void) dev; (void) alloc; (void) row;
+			return;
+		#endif
+
 		oxc::gfx::CommandList list;
-		Thread *thread = nullptr;
+		oxc::Thread thread;
 		RecordingWait recording = { {}, {}, {}, &list };
 
 		if(!Test_assert(t, "createRecordingList", dev.createCommandList(4 * KIBI, 4, 1, list, true, &t->err)))
 			return;
 
-		if(Test_assert(t, "recordingWorker", Thread_create(alloc, recordingWorker, &recording, &thread, &t->err))) {
+		if(Test_assert(t, "recordingWorker", oxc::Thread::init(
+			thread, alloc, recordingWorker, &recording, &t->err
+		))) {
 
 			const Ns start = Time_now();
 
@@ -195,9 +194,7 @@ namespace recordingProbe {
 				!AtomicI64_load(&recording.begun) && !AtomicI64_load(&recording.finished) &&
 				Time_now() - start < 10 * SECOND
 			)
-				Thread_sleep(MS);
-
-			//The submit only proves the refusal while the worker actually holds the list lock
+				(void) oxc::Thread::sleep(MS);
 
 			if(Test_assert(
 				t, "recordingWorkerBegun",
@@ -218,11 +215,14 @@ namespace recordingProbe {
 			const Ns joinStart = Time_now();
 
 			while(!AtomicI64_load(&recording.finished) && Time_now() - joinStart < 10 * SECOND)
-				Thread_sleep(MS);
-		}
+				(void) oxc::Thread::sleep(MS);
 
-		if(thread)
-			Test_assert(t, "recordingWorkerJoin", Thread_waitAndCleanup(alloc, &thread, &t->err));
+			if(!Test_assert(t, "recordingWorkerFinished", AtomicI64_load(&recording.finished) != 0))
+				_Exit(1);
+
+			Test_assert(t, "recordingWorkerClosed", AtomicI64_load(&recording.finished) == 1);
+			Test_assert(t, "recordingWorkerJoin", thread.join(&t->err));
+		}
 	}
 }
 
