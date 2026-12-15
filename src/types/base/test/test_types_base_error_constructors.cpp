@@ -117,7 +117,10 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 		const C8 *str;
 	};
 
+	const int savedErrno = errno;
 	errno = 42;
+	const Error stderrSample = Error_stderr(118, msgStderr);
+	errno = savedErrno;
 
 	const ErrorRow rows[] = {
 		{
@@ -189,7 +192,7 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 			EGenericError_ConstData, 117, 217, 0, 0, msgConstData
 		},
 		{
-			"Error_stderr", Error_stderr(118, msgStderr),
+			"Error_stderr", stderrSample,
 			EGenericError_Stderr, 118, 0, 42, 0, msgStderr
 		}
 	};
