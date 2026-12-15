@@ -28,22 +28,24 @@
 
 #define TT_TAG(a, b, c, d) (((U32) (a) << 24) | ((U32) (b) << 16) | ((U32) (c) << 8) | (U32) (d))
 
-#define TT_HEAD TT_TAG('h', 'e', 'a', 'd')
-#define TT_HHEA TT_TAG('h', 'h', 'e', 'a')
-#define TT_MAXP TT_TAG('m', 'a', 'x', 'p')
-#define TT_LOCA TT_TAG('l', 'o', 'c', 'a')
-#define TT_GLYF TT_TAG('g', 'l', 'y', 'f')
-#define TT_HMTX TT_TAG('h', 'm', 't', 'x')
-#define TT_CMAP TT_TAG('c', 'm', 'a', 'p')
-#define TT_KERN TT_TAG('k', 'e', 'r', 'n')
+static const U32 TT_HEAD = TT_TAG('h', 'e', 'a', 'd');
+static const U32 TT_HHEA = TT_TAG('h', 'h', 'e', 'a');
+static const U32 TT_MAXP = TT_TAG('m', 'a', 'x', 'p');
+static const U32 TT_LOCA = TT_TAG('l', 'o', 'c', 'a');
+static const U32 TT_GLYF = TT_TAG('g', 'l', 'y', 'f');
+static const U32 TT_HMTX = TT_TAG('h', 'm', 't', 'x');
+static const U32 TT_CMAP = TT_TAG('c', 'm', 'a', 'p');
+static const U32 TT_KERN = TT_TAG('k', 'e', 'r', 'n');
 
 //Composite recursion limit: real fonts nest a handful deep; anything deeper is a cycle.
-#define TT_MAX_COMPOSITE_DEPTH 10
+static const U32 TT_MAX_COMPOSITE_DEPTH = 10;
 
 //Simple-glyph decode caps, generous for real fonts and small enough to keep the decode on the
 // stack. A glyph bigger than this is rejected rather than heap-allocated.
+static const U32 TT_MAX_TOTAL_COMPONENTS = 256;
+
+//The point and contour arrays need integer constant expressions in C.
 #define TT_MAX_POINTS 4096
-#define TT_MAX_TOTAL_COMPONENTS 256
 #define TT_MAX_CONTOURS 256
 
 typedef struct TrueTypeCursor {
@@ -677,6 +679,7 @@ static void Tt_emitContour(
 		curX = xs[start];
 		curY = ys[start];
 	}
+
 	else {
 		curX = (xs[count - 1] + xs[0]) / 2;
 		curY = (ys[count - 1] + ys[0]) / 2;
@@ -706,10 +709,12 @@ static void Tt_emitContour(
 
 				RasterPath_quadTo(path, tcx, tcy, tex, tey);
 			}
+
 			else Tt_emitPoint(path, t, xs[idx], ys[idx], false);
 
 			haveCtrl = false;
 		}
+
 		else if(haveCtrl) {
 
 			const I32 midX = (ctrlX + xs[idx]) / 2;
@@ -723,6 +728,7 @@ static void Tt_emitContour(
 			ctrlX = xs[idx];
 			ctrlY = ys[idx];
 		}
+
 		else {
 			ctrlX = xs[idx];
 			ctrlY = ys[idx];
@@ -820,12 +826,11 @@ static Bool Tt_outlineSimple(
 
 			xs[i] = (flag & 0x10) ? (I32) delta : -(I32) delta;
 		}
+
 		else if(flag & 0x10)
 			xs[i] = 0;
 		else {
-
 			xs[i] = Tt_i16(&c);
-
 			if(!c.ok)
 				retError(clean, Error_invalidParameter(0, 11, "Tt_outlineSimple()::x word out of bounds"));
 		}
@@ -844,12 +849,11 @@ static Bool Tt_outlineSimple(
 
 			ys[i] = (flag & 0x20) ? (I32) delta : -(I32) delta;
 		}
+
 		else if(flag & 0x20)
 			ys[i] = 0;
 		else {
-
 			ys[i] = Tt_i16(&c);
-
 			if(!c.ok)
 				retError(clean, Error_invalidParameter(0, 13, "Tt_outlineSimple()::y word out of bounds"));
 		}
@@ -922,6 +926,7 @@ static Bool Tt_outlineComposite(
 			dx = Tt_i16(&c);
 			dy = Tt_i16(&c);
 		}
+
 		else {
 			dx = (I8) Tt_u8(&c);
 			dy = (I8) Tt_u8(&c);
@@ -934,6 +939,7 @@ static Bool Tt_outlineComposite(
 			child.tx = (I64) dx * 16384;
 			child.ty = (I64) dy * 16384;
 		}
+
 		else {
 
 			//Point-based attachment is not supported: placing the component unshifted would draw
@@ -948,11 +954,13 @@ static Bool Tt_outlineComposite(
 
 			child.a = child.d = Tt_i16(&c);
 		}
+
 		else if(flags & 0x0040) {    //WE_HAVE_AN_X_AND_Y_SCALE
 
 			child.a = Tt_i16(&c);
 			child.d = Tt_i16(&c);
 		}
+
 		else if(flags & 0x0080) {    //WE_HAVE_A_TWO_BY_TWO
 
 			child.a = Tt_i16(&c);

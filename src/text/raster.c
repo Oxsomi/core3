@@ -37,7 +37,7 @@ TListImpl(RasterSegment);
 
 //A quadratic is stepped until its deviation from the chord is at most this, in raster units.
 //Each bisection quarters the deviation, so the step count is a power of two: deterministic.
-#define RASTER_FLAT_DEV (RASTER_ONE >> 6)
+static const I32 RASTER_FLAT_DEV = 1 << 10;        //1/64 of a pixel in 16.16
 
 Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 

@@ -34,11 +34,11 @@ typedef struct Error Error;
 //Rasterizer coordinates are 16.16 fixed point (RASTER_ONE = one pixel), y up, so a path and its
 // coverage are bit-identical on every platform: no floats are involved anywhere.
 
-#define RASTER_BITS 16
-#define RASTER_ONE (1 << RASTER_BITS)
+static const U32 RASTER_BITS = 16;
+static const I32 RASTER_ONE = 1 << 16;
 
 //One outline segment: a line, or a quadratic bezier with control (cx, cy). Contours are closed by
-// the path itself (closeTo emits the final line), so the segment list is self-contained.
+// the path itself (RasterPath_close emits the final line), so the segment list is self-contained.
 typedef struct RasterSegment {
 	I32 x0, y0;
 	I32 cx, cy;    //Unused for lines
@@ -48,21 +48,19 @@ typedef struct RasterSegment {
 
 TList(RasterSegment);
 
-//A path is a segment list plus the open-contour state (where moveTo and closeTo go).
+//A path is a segment list plus the open-contour state (where moveTo and RasterPath_close go).
 //Raster coordinates are 16.16 fixed point; Raster_render rejects paths reaching further than
 // this many pixels from the origin (glyphs at any sane size are far inside it).
 
-#define RASTER_COORD_LIMIT (1 << 12)
+static const U32 RASTER_COORD_LIMIT = 1u << 12;
 
 typedef struct RasterPath {
-
 	ListRasterSegment segments;
 	const Allocator *alloc;
 	I32 curX, curY;         //Current pen position
-	I32 startX, startY;     //Open contour start, for closeTo
+	I32 startX, startY;     //Open contour start, for RasterPath_close
 	Bool inContour;
 	Bool failed;            //A segment push failed; the path is incomplete and must not render
-
 } RasterPath;
 
 Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr);
@@ -90,7 +88,6 @@ Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
 
 //Steps the quadratic from (x0, y0) through control (cx, cy) to (x1, y1) with the same exact DDA
 // Raster_render uses and appends the resulting line segments to `out` (endpoint inclusive).
-//Public for tests: the deviation bound and the determinism of the step count are the contract.
 Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRasterSegment *out,
 	const Allocator *alloc, Error *e_rr);
 

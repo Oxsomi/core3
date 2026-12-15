@@ -32,7 +32,7 @@
 #include <assert.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+	#include <vcruntime_string.h>
 #endif
 
 namespace oxc {

@@ -36,9 +36,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-//The C test framework carries an extern "C" guard; it is included inside oxc::c so its types are
-// the same declarations the wrappers see there (test_http_hpp.cpp does the same).
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "test_font.h"
@@ -91,11 +88,10 @@ extern "C" void Test_textHpp(Test *t) {
 
 	Test_assert(t, "notFailed", !path.failed());
 
-	c::Buffer cov = { { 0 } };
+	oxc::Buffer cov(*t->alloc);
 
-	if(Test_assert(t, "covInit", Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL))) {
-		if(Test_assert(t, "render", oxc::text::render(path, 16, 16, cov.ptrNonConst, t->alloc, NULL)))
-			Test_assert(t, "inside", cov.ptrNonConst[(16 - 4) * 16 + 4] == 255);
-		Buffer_free(&cov, t->alloc);
+	if(Test_assert(t, "covInit", cov.createZeroBits(16 * 16 * 8, nullptr))) {
+		if(Test_assert(t, "render", oxc::text::render(path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL)))
+			Test_assert(t, "inside", cov.handle().ptrNonConst[(16 - 4) * 16 + 4] == 255);
 	}
 }

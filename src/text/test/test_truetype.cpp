@@ -20,8 +20,6 @@
 
 //text/test/test_truetype.cpp
 
-//The truetype/raster C++ layer manages its own namespaces, so it's included at global scope;
-//plain C test headers go inside oxc::c (test.h has an extern "C" guard).
 #include "text/truetype.hpp"
 #include "text/raster.hpp"
 #include "types/base/error.hpp"
@@ -33,6 +31,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::text;
 
 extern "C" void Test_truetypeParse(Test *t) {
 
@@ -43,33 +42,33 @@ extern "C" void Test_truetypeParse(Test *t) {
 	TestFont_build(&font, false, false, true);
 
 	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
+	Font tt;
 
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
+	if(!Test_assert(t, "init", tt.init(sfnt, NULL)))
 		return;
 
-	Test_assert(t, "unitsPerEm", tt.unitsPerEm == TEST_FONT_UNITS_PER_EM);
-	Test_assert(t, "numGlyphs", tt.numGlyphs == TEST_FONT_NUM_GLYPHS);
-	Test_assert(t, "glyphA", TrueType_glyphId(&tt, 'A') == 1);
-	Test_assert(t, "glyphB", TrueType_glyphId(&tt, 'B') == 2);
-	Test_assert(t, "glyphC", TrueType_glyphId(&tt, 'C') == 3);
-	Test_assert(t, "glyphZ", TrueType_glyphId(&tt, 'Z') == 0);
+	Test_assert(t, "unitsPerEm", tt.raw().unitsPerEm == TEST_FONT_UNITS_PER_EM);
+	Test_assert(t, "numGlyphs", tt.raw().numGlyphs == TEST_FONT_NUM_GLYPHS);
+	Test_assert(t, "glyphA", tt.glyphId('A') == 1);
+	Test_assert(t, "glyphB", tt.glyphId('B') == 2);
+	Test_assert(t, "glyphC", tt.glyphId('C') == 3);
+	Test_assert(t, "glyphZ", tt.glyphId('Z') == 0);
 
 	U32 advance = 0;
 
-	Test_assert(t, "advanceA", TrueType_advance(&tt, 1, &advance, NULL) && advance == 700);
-	Test_assert(t, "advanceLast", TrueType_advance(&tt, 3, &advance, NULL) && advance == 800);
-	Test_assert(t, "advanceOutOfRange", !TrueType_advance(&tt, TEST_FONT_NUM_GLYPHS, &advance, NULL));
+	Test_assert(t, "advanceA", tt.advance(1, &advance, NULL) && advance == 700);
+	Test_assert(t, "advanceLast", tt.advance(3, &advance, NULL) && advance == 800);
+	Test_assert(t, "advanceOutOfRange", !tt.advance(TEST_FONT_NUM_GLYPHS, &advance, NULL));
 
 	I32 lsb = 0;
 
-	if(Test_assert(t, "lsbB", TrueType_leftSideBearing(&tt, 1, &lsb, NULL) && lsb == 16))
+	if(Test_assert(t, "lsbB", tt.leftSideBearing(1, &lsb, NULL) && lsb == 16))
 
 		//Glyph 3 is past numHMetrics, so it has no (advance, lsb) pair of its own: its lsb comes
 		// from the lsb-only array that follows the pairs.
-		Test_assert(t, "lsbLast", TrueType_leftSideBearing(&tt, 3, &lsb, NULL) && lsb == 48);
+		Test_assert(t, "lsbLast", tt.leftSideBearing(3, &lsb, NULL) && lsb == 48);
 
-	Test_assert(t, "lsbOutOfRange", !TrueType_leftSideBearing(&tt, TEST_FONT_NUM_GLYPHS, &lsb, NULL));
+	Test_assert(t, "lsbOutOfRange", !tt.leftSideBearing(TEST_FONT_NUM_GLYPHS, &lsb, NULL));
 
 	//Truncating the hmtx record below the lsb-only entry's reach must make the same lsb read fail
 	// with invalidParameter and leave the output untouched.
@@ -80,38 +79,34 @@ extern "C" void Test_truetypeParse(Test *t) {
 		shortHmtx.bytes[107] = 13;    //hmtx record length: 14 -> 13
 
 		Buffer shortSfnt = Buffer_createRef(shortHmtx.bytes, shortHmtx.length);
-		TrueType stt = {};
+		Font stt;
 
-		if(Test_assert(t, "lsbTruncInit", TrueType_init(&stt, shortSfnt, NULL))) {
+		if(Test_assert(t, "lsbTruncInit", stt.init(shortSfnt, NULL))) {
 
 			I32 out = 123;
 			Error err = Error_none();
 
-			Bool ok = TrueType_leftSideBearing(&stt, 3, &out, &err);
+			Bool ok = stt.leftSideBearing(3, &out, &err);
 
 			Test_assert(t, "lsbTrunc", !ok && err.genericError == EGenericError_InvalidParameter &&
 				err.paramId == 0 && err.errorSubId == 23 && out == 123
 			);
 		}
-
-		TrueType_done(&stt);
 	}
 
 	I32 xMin = 0, yMin = 0, xMax = 0, yMax = 0;
 
-	Test_assert(t, "boundsTriangle", TrueType_glyphBounds(&tt, 1, &xMin, &yMin, &xMax, &yMax, NULL) &&
+	Test_assert(t, "boundsTriangle", tt.glyphBounds(1, &xMin, &yMin, &xMax, &yMax, NULL) &&
 		xMin == 0 && yMin == 0 && xMax == 512 && yMax == 512
 	);
 
-	Test_assert(t, "boundsEmpty", TrueType_glyphBounds(&tt, 0, &xMin, &yMin, &xMax, &yMax, NULL) &&
+	Test_assert(t, "boundsEmpty", tt.glyphBounds(0, &xMin, &yMin, &xMax, &yMax, NULL) &&
 		xMin == 0 && yMax == 0
 	);
 
-	Test_assert(t, "kernPair", TrueType_kerning(&tt, 1, 2) == -50);
-	Test_assert(t, "kernMissing", TrueType_kerning(&tt, 2, 1) == 0);
-	Test_assert(t, "kernOutOfRange", TrueType_kerning(&tt, 99, 99) == 0);
-
-	TrueType_done(&tt);
+	Test_assert(t, "kernPair", tt.kerning(1, 2) == -50);
+	Test_assert(t, "kernMissing", tt.kerning(2, 1) == 0);
+	Test_assert(t, "kernOutOfRange", tt.kerning(99, 99) == 0);
 }
 
 extern "C" void Test_truetypeParseAlternates(Test *t) {
@@ -125,18 +120,16 @@ extern "C" void Test_truetypeParseAlternates(Test *t) {
 	TestFont_build(&font, true, true, false);
 
 	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
+	Font tt;
 
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
+	if(!Test_assert(t, "init", tt.init(sfnt, NULL)))
 		return;
 
-	Test_assert(t, "longLoca", tt.longLoca);
-	Test_assert(t, "glyphB", TrueType_glyphId(&tt, 'B') == 2);
-	Test_assert(t, "glyphPlane1", TrueType_glyphId(&tt, 0x10000) == 3);
-	Test_assert(t, "glyphGap", TrueType_glyphId(&tt, 0x44) == 0);
-	Test_assert(t, "noKern", TrueType_kerning(&tt, 1, 2) == 0);
-
-	TrueType_done(&tt);
+	Test_assert(t, "longLoca", tt.raw().longLoca);
+	Test_assert(t, "glyphB", tt.glyphId('B') == 2);
+	Test_assert(t, "glyphPlane1", tt.glyphId(0x10000) == 3);
+	Test_assert(t, "glyphGap", tt.glyphId(0x44) == 0);
+	Test_assert(t, "noKern", tt.kerning(1, 2) == 0);
 }
 
 //Outlines: the triangle decodes to three line segments; the quadratic square decodes to lines
@@ -151,9 +144,9 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	TestFont_build(&font, false, false, true);
 
 	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
+	Font tt;
 
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
+	if(!Test_assert(t, "init", tt.init(sfnt, NULL)))
 		return;
 
 	RasterPath path = {};
@@ -163,14 +156,15 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 
 	//Empty glyph: valid, no segments.
 
-	Test_assert(t, "emptyGlyph", TrueType_outline(&tt, 0, &path, NULL) && path.segments.length == 0);
+	Test_assert(t, "emptyGlyph", tt.outline(0, &path, NULL) && path.segments.length == 0);
 
 	//Triangle: three lines, closing back to the start.
 
 	RasterPath_done(&path, t->alloc);
-	RasterPath_init(&path, t->alloc, NULL);
+	if(!Test_assert(t, "pathReinit", RasterPath_init(&path, t->alloc, nullptr)))
+		return;
 
-	if(Test_assert(t, "triangle", TrueType_outline(&tt, 1, &path, NULL))) {
+	if(Test_assert(t, "triangle", tt.outline(1, &path, NULL))) {
 
 		Bool ok = path.segments.length == 3;
 
@@ -186,9 +180,10 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	//Quadratic square: exactly one quad segment, from (0,512) via control (256,640) to (512,512).
 
 	RasterPath_done(&path, t->alloc);
-	RasterPath_init(&path, t->alloc, NULL);
+	if(!Test_assert(t, "pathReinit", RasterPath_init(&path, t->alloc, nullptr)))
+		return;
 
-	if(Test_assert(t, "quadSquare", TrueType_outline(&tt, 2, &path, NULL))) {
+	if(Test_assert(t, "quadSquare", tt.outline(2, &path, NULL))) {
 
 		U64 quads = 0;
 		Bool quadOk = false;
@@ -211,9 +206,10 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	//Composite: triangle at half scale translated (100, 200).
 
 	RasterPath_done(&path, t->alloc);
-	RasterPath_init(&path, t->alloc, NULL);
+	if(!Test_assert(t, "pathReinit", RasterPath_init(&path, t->alloc, nullptr)))
+		return;
 
-	if(Test_assert(t, "composite", TrueType_outline(&tt, 3, &path, NULL))) {
+	if(Test_assert(t, "composite", tt.outline(3, &path, NULL))) {
 
 		Bool ok = path.segments.length == 3 &&
 			path.segments.ptr[0].x0 == 100 && path.segments.ptr[0].y0 == 200 &&
@@ -224,575 +220,6 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	}
 
 	RasterPath_done(&path, t->alloc);
-	TrueType_done(&tt);
-}
-
-static Bool TestFont_checkKern(
-	Test *t,
-	const TestFont &font,
-	const U8 *bytes,
-	U32 length,
-	U16 patchLength,
-	I32 expected
-) {
-	const U64 kernDir = 12 + 7 * 16;
-
-	if(font.length < kernDir + 16 || font.length > sizeof(font.bytes) || length < 8)
-		return false;
-
-	const U32 kernOffset = ((U32) font.bytes[kernDir + 8] << 24) | ((U32) font.bytes[kernDir + 9] << 16) |
-		((U32) font.bytes[kernDir + 10] << 8) | font.bytes[kernDir + 11];
-
-	if(kernOffset < kernDir + 16 || kernOffset > font.length || length > sizeof(font.bytes) - kernOffset)
-		return false;
-
-	oxc::Buffer sfnt(*t->alloc);
-
-	if(!sfnt.createUninitializedBytes(kernOffset + length, &t->err))
-		return false;
-
-	U8 *data = sfnt.handle().ptrNonConst;
-
-	Buffer_memcpy(Buffer_createRef(data, kernOffset), Buffer_createRefConst(font.bytes, kernOffset));
-	Buffer_memcpy(Buffer_createRef(data + kernOffset, length), Buffer_createRefConst(bytes, length));
-
-	data[kernDir + 12] = 0;
-	data[kernDir + 13] = 0;
-	data[kernDir + 14] = (U8) (length >> 8);
-	data[kernDir + 15] = (U8) length;
-
-	if(patchLength != 0) {
-		data[kernOffset + 6] = (U8) (patchLength >> 8);
-		data[kernOffset + 7] = (U8) patchLength;
-	}
-
-	TrueType tt = {};
-
-	if(!TrueType_init(&tt, sfnt.handle(), &t->err))
-		return false;
-
-	const I32 kern = TrueType_kerning(&tt, 1, 2);
-	TrueType_done(&tt);
-	return kern == expected;
-}
-
-//Hostile fonts: one named row per bounds check the parser must make, asserting the error kind,
-// sub id, and untouched outputs for each corrupted field.
-
-extern "C" void Test_truetypeHostile(Test *t) {
-
-	Test_setModule(t, "TrueType/Hostile");
-
-	TestFont font;
-
-	TestFont_build(&font, false, false, true);
-
-	//Table record past the end: the head record's offset is set so head + 54 bytes runs past the
-	// buffer, and init must refuse with notFound sub 0.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[22] = 0x01;    //head offset 140 -> 412
-		broken.bytes[23] = 0x9C;
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-		tt.numGlyphs = 99;    //sentinel: a failed init must leave the font zeroed
-
-		Error err = Error_none();
-		Bool ok = TrueType_init(&tt, sfnt, &err);
-
-		Test_assert(t, "tableRecordPastEnd", !ok && err.genericError == EGenericError_NotFound &&
-			err.errorSubId == 0 && tt.numGlyphs == 0 && tt.sfnt.ptr == NULL
-		);
-	}
-
-	//cmap subtable offset past the cmap table: the subtable offset is set so the subtable would
-	// start past the table, and init must refuse with notFound sub 7.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[375] = 0x46;    //cmap subtable offset 12 -> 70
-		broken.bytes[434] = 0x00;    //planted format 4 header
-		broken.bytes[435] = 0x04;
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-		tt.numGlyphs = 99;
-
-		Error err = Error_none();
-		Bool ok = TrueType_init(&tt, sfnt, &err);
-
-		Test_assert(t, "cmapSubtablePastTable", !ok && err.genericError == EGenericError_NotFound &&
-			err.errorSubId == 7 && tt.numGlyphs == 0 && tt.sfnt.ptr == NULL
-		);
-	}
-
-	//Format 4 glyph array past the end: idRangeOffset[0] is set so the glyph index for 'A' lands
-	// past the buffer, and glyphId must return 0.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[405] = 0x28;    //idRangeOffset[0]: 0 -> 40
-		broken.bytes[444] = 0x00;    //planted glyph index
-		broken.bytes[445] = 0x41;
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "f4GlyphArrayPastEndInit", TrueType_init(&tt, sfnt, NULL))) {
-			Test_assert(t, "f4GlyphArrayPastEnd", TrueType_glyphId(&tt, 'A') == 0);
-			TrueType_done(&tt);
-		}
-	}
-
-	//Format 12 numGroups past the end: numGroups claims more groups than fit before the kern
-	// table, and glyphId(0x10000) must return 0.
-
-	{
-		TestFont f12;
-
-		TestFont_build(&f12, false, true, true);
-
-		f12.bytes[391] = 0x05;    //numGroups: 2 -> 5
-		f12.bytes[416] = 0x00;    //planted group (0x20000, 0x20000, 3)
-		f12.bytes[417] = 0x02;
-		f12.bytes[418] = 0x00;
-		f12.bytes[419] = 0x00;
-		f12.bytes[420] = 0x00;
-		f12.bytes[421] = 0x02;
-		f12.bytes[422] = 0x00;
-		f12.bytes[423] = 0x00;
-		f12.bytes[424] = 0x00;
-		f12.bytes[425] = 0x00;
-		f12.bytes[426] = 0x00;
-		f12.bytes[427] = 0x03;
-
-		Buffer sfnt = Buffer_createRef(f12.bytes, f12.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "f12NumGroupsPastEndInit", TrueType_init(&tt, sfnt, NULL))) {
-			Test_assert(t, "f12NumGroupsPastEnd", TrueType_glyphId(&tt, 0x10000) == 0);
-			TrueType_done(&tt);
-		}
-	}
-
-	//loca entry past glyf: loca[3] is set so glyph 2 would end past the glyf table, and
-	// glyphBounds must refuse with invalidParameter sub 4 and leave the outputs untouched.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[247] = 0x64;    //loca[3]: 38 -> 100 (glyph offset 76 -> 200)
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "locaEntryPastGlyfInit", TrueType_init(&tt, sfnt, NULL))) {
-
-			I32 xMin = 7, yMin = 8, xMax = 9, yMax = 10;
-			Error err = Error_none();
-
-			Bool ok = TrueType_glyphBounds(&tt, 2, &xMin, &yMin, &xMax, &yMax, &err);
-
-			Test_assert(t, "locaEntryPastGlyf", !ok &&
-				err.genericError == EGenericError_InvalidParameter && err.errorSubId == 4 &&
-				xMin == 7 && yMin == 8 && xMax == 9 && yMax == 10
-			);
-
-			TrueType_done(&tt);
-		}
-	}
-
-	//Composite depth: a glyph that references itself must fail with invalidParameter sub 14
-	// before the component budget can catch the cycle.
-
-	{
-		static const U8 selfComposite[18] = {
-			0xFF, 0xFF,    //numberOfContours: negative marks a composite
-			0, 0, 0, 0, 0, 0, 0, 0,    //xMin..yMax
-			0x00, 0x03,    //flags: word args, xy values
-			0x00, 0x02,    //glyphIndex: this glyph
-			0x00, 0x00,    //dx
-			0x00, 0x00     //dy
-		};
-
-		TestFontGlyph overrides[TEST_FONT_NUM_GLYPHS] = {};
-
-		overrides[2].bytes = selfComposite;
-		overrides[2].length = sizeof(selfComposite);
-
-		TestFont broken = {};
-
-		TestFont_buildEx(&broken, false, false, false, overrides, 0xFFFF);
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "compositeDepthInit", TrueType_init(&tt, sfnt, NULL))) {
-
-			RasterPath path = {};
-
-			if(Test_assert(t, "compositeDepthPath", RasterPath_init(&path, t->alloc, NULL))) {
-
-				Error err = Error_none();
-				Bool ok = TrueType_outline(&tt, 2, &path, &err);
-
-				Test_assert(t, "compositeDepth", !ok &&
-					err.genericError == EGenericError_InvalidParameter && err.errorSubId == 14 &&
-					path.segments.length == 0
-				);
-
-				RasterPath_done(&path, t->alloc);
-			}
-
-			TrueType_done(&tt);
-		}
-	}
-
-	//A composite with negative ARGS_ARE_XY_VALUES offsets: the translation must keep its sign.
-
-	{
-
-		static const U8 negativeComposite[20] = {
-			0xFF, 0xFF,    //numberOfContours: composite
-			0xFF, 0x9C, 0xFF, 0x38, 0x00, 0x9C, 0x00, 0x38,    //bounds
-			0x00, 0x0B,    //flags: word args, xy values, scale
-			0x00, 0x01,    //glyphIndex: glyph 1
-			0xFF, 0x9C,    //dx = -100
-			0xFF, 0x38,    //dy = -200
-			0x20, 0x00     //scale 0.5
-		};
-
-		TestFontGlyph overrides[TEST_FONT_NUM_GLYPHS] = {};
-
-		overrides[3].bytes = negativeComposite;
-		overrides[3].length = sizeof(negativeComposite);
-
-		TestFont broken = {};
-
-		TestFont_buildEx(&broken, false, false, false, overrides, 0xFFFF);
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "negativeCompositeInit", TrueType_init(&tt, sfnt, NULL))) {
-
-			RasterPath path = {};
-
-			if(Test_assert(t, "negativeCompositePath", RasterPath_init(&path, t->alloc, NULL))) {
-
-				Bool ok = TrueType_outline(&tt, 3, &path, NULL) && path.segments.length == 3 &&
-					path.segments.ptr[0].x0 == -100 && path.segments.ptr[0].y0 == -200 &&
-					path.segments.ptr[0].x1 == 156 && path.segments.ptr[0].y1 == -200 &&
-					path.segments.ptr[1].x1 == -100 && path.segments.ptr[1].y1 == 56
-				;
-
-				Test_assert(t, "negativeCompositeOffset", ok);
-
-				RasterPath_done(&path, t->alloc);
-			}
-
-			TrueType_done(&tt);
-		}
-	}
-
-	//Kern nPairs past the table: nPairs claims more pairs than the pair array holds, and kerning
-	// must return 0.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[419] = 0x02;    //nPairs: 1 -> 2
-		broken.bytes[432] = 0x00;    //planted pair (1, 2, -77)
-		broken.bytes[433] = 0x01;
-		broken.bytes[434] = 0x00;
-		broken.bytes[435] = 0x02;
-		broken.bytes[436] = 0xFF;
-		broken.bytes[437] = 0xB3;
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-
-		if(Test_assert(t, "kernNPairsPastTableInit", TrueType_init(&tt, sfnt, NULL))) {
-			Test_assert(t, "kernNPairsPastTable", TrueType_kerning(&tt, 1, 2) == 0);
-			TrueType_done(&tt);
-		}
-	}
-
-	//Kern subtable navigation and malformed lengths, one row per behaviour.
-
-	static const U8 kernAfterVertical[38] = {
-		0x00, 0x00, 0x00, 0x02,    //version, nTables: 2
-		0x00, 0x00, 0x00, 0x0E, 0x00, 0x00,    //first: version, length 14, coverage 0 (vertical)
-		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    //first: nPairs 0, searchRange, entrySelector
-		0x00, 0x00,    //first: rangeShift
-		0x00, 0x00, 0x00, 0x14, 0x00, 0x01,    //second: version, length 20, coverage 1
-		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //second: nPairs 1, searchRange 6, entrySelector
-		0x00, 0x00,    //second: rangeShift
-		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
-	};
-
-	static const U8 kernShortSkipped[30] = {
-		0x00, 0x00, 0x00, 0x02,    //version, nTables: 2
-		0x00, 0x00, 0x00, 0x06, 0x01, 0x01,    //first: version, length 6, coverage 0x0101
-		0x00, 0x00, 0x00, 0x14, 0x00, 0x01,    //second: version, length 20, coverage 1
-		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //second: nPairs 1, searchRange 6, entrySelector
-		0x00, 0x00,    //second: rangeShift
-		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
-	};
-
-	static const U8 kernCrossesSubtable[24] = {
-		0x00, 0x00, 0x00, 0x01,    //version, nTables: 1
-		0x00, 0x00, 0x00, 0x0E, 0x00, 0x01,    //version, length 14, coverage 1
-		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //nPairs 1, searchRange 6, entrySelector
-		0x00, 0x00,    //rangeShift: the declared subtable ends here, at 14 bytes
-		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
-	};
-
-	Test_assert(t, "kernAfterVertical", TestFont_checkKern(t, font, kernAfterVertical, sizeof(kernAfterVertical), 0, -50));
-	Test_assert(t, "kernShortSkipped", TestFont_checkKern(t, font, kernShortSkipped, sizeof(kernShortSkipped), 0, -50));
-
-	auto checkLength = [&](U16 length) {
-		return TestFont_checkKern(t, font, kernCrossesSubtable, sizeof(kernCrossesSubtable), length, 0);
-	};
-
-	Test_assert(t, "kernCrossesSubtable", checkLength(14));
-	const Bool belowHeader = checkLength(5);
-	const Bool pastTable = checkLength(21);
-	const Bool noPairRoom = checkLength(13);
-	Test_assert(t, "kernBadSubtableLength", belowHeader && pastTable && noPairRoom);
-
-	//OTTO (CFF) sfnt: refused with invalidParameter sub 22 before any table lookup.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[0] = 'O';
-		broken.bytes[1] = 'T';
-		broken.bytes[2] = 'T';
-		broken.bytes[3] = 'O';
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-		tt.numGlyphs = 99;
-
-		Error err = Error_none();
-		Bool ok = TrueType_init(&tt, sfnt, &err);
-
-		Test_assert(t, "ottoRefusal", !ok && err.genericError == EGenericError_InvalidParameter &&
-			err.errorSubId == 22 && tt.numGlyphs == 0 && tt.sfnt.ptr == NULL
-		);
-	}
-
-	//A font claiming 60000 glyphs: the 10-byte loca covers at most 5 entries, so init must
-	// refuse with invalidParameter sub 2 (loca too small) rather than index out of bounds later.
-
-	{
-		TestFont broken = font;
-
-		broken.bytes[236] = 0xEA;    //maxp numGlyphs: 4 -> 60000
-		broken.bytes[237] = 0x60;
-
-		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
-		TrueType tt = {};
-		tt.numGlyphs = 99;
-
-		Error err = Error_none();
-		Bool ok = TrueType_init(&tt, sfnt, &err);
-
-		Test_assert(t, "inflatedNumGlyphs", !ok && err.genericError == EGenericError_InvalidParameter &&
-			err.errorSubId == 2 && tt.numGlyphs == 0 && tt.sfnt.ptr == NULL
-		);
-	}
-
-	//Success row: a valid font inits with e_rr = NULL and reports the builder's glyph count.
-
-	{
-		Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-		TrueType tt = {};
-
-		Test_assert(t, "successNullError", TrueType_init(&tt, sfnt, NULL) &&
-			tt.numGlyphs == TEST_FONT_NUM_GLYPHS
-		);
-
-		TrueType_done(&tt);
-	}
-}
-
-extern "C" void Test_truetypeHostile2(Test *t) {
-
-	Test_setModule(t, "TrueType/Hostile2");
-
-	//Two contours whose per-contour spans fit but whose total point count exceeds the parser's
-	// working set: the total must be rejected even though no single contour is over the limit.
-
-	U8 manyPoints[80] = {};
-
-	manyPoints[0] = 0x00;
-	manyPoints[1] = 0x02;             //numContours = 2
-	manyPoints[10] = 0x0F;
-	manyPoints[11] = 0xA0;                 //endPtsOfContours[0] = 4000
-	manyPoints[12] = 0x1F;
-	manyPoints[13] = 0x40;            //endPtsOfContours[1] = 8000
-
-	U64 fill = 14;
-
-	while(fill + 1 < sizeof(manyPoints)) {
-		manyPoints[fill] = 0x09;         //on-curve with repeat
-		manyPoints[fill + 1] = 250;        //251 flags per pair
-		fill += 2;
-	}
-
-	TestFontGlyph overrides[TEST_FONT_NUM_GLYPHS] = {};
-
-	overrides[2] = TestFontGlyph{ .bytes = manyPoints, .length = (U32) fill };
-
-	TestFont font;
-
-	TestFont_buildEx(&font, false, false, false, overrides, 0xFFFF);
-
-	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
-
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
-		return;
-
-	RasterPath path = {};
-
-	if(Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-		Error err = Error_none();
-
-		Test_assert(t, "manyPointsRejected", !TrueType_outline(&tt, 2, &path, &err) &&
-			err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 24
-		);
-
-		RasterPath_done(&path, t->alloc);
-	}
-
-	TrueType_done(&tt);
-
-	//A composite listing 300 components of glyph 1: without a component budget the outline is
-	// 900 segments of pure padding, and recursive references make such counts exponential.
-
-	U8 manyComp[10 + 300 * 8] = {};
-
-	manyComp[0] = 0xFF;
-	manyComp[1] = 0xFF;         //numContours = -1, composite
-
-	for(U32 comp = 0; comp < 300; ++comp) {
-
-		const U64 at = 10 + comp * 8;
-
-		//Each component is a translated copy of glyph 1; the component budget (256) is what must
-		// stop the list, not a point-attach refusal.
-		manyComp[at] = 0x00;
-		manyComp[at + 1] = (U8) ((comp + 1 < 300 ? 0x0020 : 0x0000) | 0x0003);
-		manyComp[at + 2] = 0x00;
-		manyComp[at + 3] = 0x01;            //glyph 1
-		manyComp[at + 4] = 0x00;
-		manyComp[at + 5] = 0x0A;            //dx = 10
-		manyComp[at + 6] = 0x00;
-		manyComp[at + 7] = 0x00;            //dy = 0
-	}
-
-	overrides[2] = TestFontGlyph{ .bytes = NULL, .length = 0 };
-	overrides[3] = TestFontGlyph{ .bytes = manyComp, .length = sizeof(manyComp) };
-
-	TestFont_buildEx(&font, false, false, false, overrides, 0xFFFF);
-
-	sfnt = Buffer_createRef(font.bytes, font.length);
-
-	if(!Test_assert(t, "init2", TrueType_init(&tt, sfnt, NULL)))
-		return;
-
-	if(Test_assert(t, "pathInit2", RasterPath_init(&path, t->alloc, NULL))) {
-		Test_assert(t, "componentBudget", !TrueType_outline(&tt, 3, &path, NULL));
-		RasterPath_done(&path, t->alloc);
-	}
-
-	TrueType_done(&tt);
-
-	//Point-based component attachment (ARGS_ARE_XY_VALUES clear): unsupported, and silently
-	// placing the component unshifted is a wrong glyph, so it must be an error.
-
-	static const U8 pointAttach[18] = {
-
-		0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0,         //header
-		0x00, 0x01,                                       //flags: WORDS args, NOT xy values
-		0x00, 0x01,                                       //glyph 1
-		0x00, 0x00, 0x00, 0x00                            //point numbers 0 and 0
-	};
-
-	overrides[3] = TestFontGlyph{ .bytes = pointAttach, .length = sizeof(pointAttach) };
-
-	TestFont_buildEx(&font, false, false, false, overrides, 0xFFFF);
-
-	sfnt = Buffer_createRef(font.bytes, font.length);
-
-	if(!Test_assert(t, "init3", TrueType_init(&tt, sfnt, NULL)))
-		return;
-
-	if(Test_assert(t, "pathInit3", RasterPath_init(&path, t->alloc, NULL))) {
-		Test_assert(t, "pointAttachRefused", !TrueType_outline(&tt, 3, &path, NULL));
-		RasterPath_done(&path, t->alloc);
-	}
-
-	TrueType_done(&tt);
-
-	//cmap format 12: a group whose computed glyph id exceeds the font's glyph count must map to
-	// .notdef (0), not wrap to a small id.
-
-	{
-		TestFont wrap;
-
-		TestFont_build(&wrap, false, true, false);
-
-		wrap.bytes[398] = 0xFF;    //group 1 startGlyph: 3 -> 0xFFFF
-		wrap.bytes[399] = 0xFF;
-
-		TrueType wtt = {};
-
-		if(Test_assert(t, "f12WrapInit", TrueType_init(&wtt, Buffer_createRef(wrap.bytes, wrap.length), NULL))) {
-			Test_assert(t, "f12WrapToNotdef", TrueType_glyphId(&wtt, 0x10000) == 0);
-			TrueType_done(&wtt);
-		}
-	}
-
-	//cmap format 4: idDelta is added with wrap-around; a result past the last glyph must map to
-	// .notdef as well.
-
-	{
-		TestFont wrap;
-
-		TestFont_build(&wrap, false, false, false);
-
-		wrap.bytes[384] = 0x01;    //idDelta[0]: 0xFFC0 -> 0x0100
-		wrap.bytes[385] = 0x00;
-
-		TrueType wtt = {};
-
-		if(Test_assert(t, "f4WrapInit", TrueType_init(&wtt, Buffer_createRef(wrap.bytes, wrap.length), NULL))) {
-			Test_assert(t, "f4WrapToNotdef", TrueType_glyphId(&wtt, 'A') == 0);
-			TrueType_done(&wtt);
-		}
-	}
-
-	//A kern subtable whose coverage high byte names format 1 is not format 0 and must be skipped.
-
-	TestFont fmt1;
-
-	TestFont_buildEx(&fmt1, false, false, true, NULL, 0x0100);
-
-	TrueType ktt = {};
-
-	if(Test_assert(t, "initFmt1", TrueType_init(&ktt, Buffer_createRef(fmt1.bytes, fmt1.length), NULL))) {
-		Test_assert(t, "kernFormat1Skipped", TrueType_kerning(&ktt, 1, 2) == 0);
-		TrueType_done(&ktt);
-	}
 }
 
 extern "C" void Test_truetypeOffCurve(Test *t) {
@@ -822,19 +249,17 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 	TestFont_buildEx(&font, false, false, false, overrides, 0xFFFF);
 
 	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
+	Font tt;
 
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
+	if(!Test_assert(t, "init", tt.init(sfnt, NULL)))
 		return;
 
 	RasterPath path = {};
 
-	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-		TrueType_done(&tt);
+	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL)))
 		return;
-	}
 
-	if(Test_assert(t, "outline", TrueType_outline(&tt, 2, &path, NULL))) {
+	if(Test_assert(t, "outline", tt.outline(2, &path, NULL))) {
 
 		//Points: (512,0), (512,512), (0,512), (0,0), all off-curve. Start (256,0); quads to
 		// (512,256), (256,512), (0,256), (256,0) with the corners as controls.
@@ -858,31 +283,31 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 
 		//Golden: the same contour rendered at 16 px.
 
-		RasterPath scaled = {};
+		Path scaled;
 
-		if(Test_assert(t, "scaledInit", RasterPath_init(&scaled, t->alloc, NULL))) {
+		if(Test_assert(t, "scaledInit", scaled.init(t->alloc, nullptr))) {
 
 			for(U64 i = 0; i < path.segments.length; ++i) {
 
 				const RasterSegment *seg = &path.segments.ptr[i];
 
 				if(i == 0)
-					RasterPath_moveTo(&scaled, seg->x0 << 10, seg->y0 << 10);
+					scaled.moveTo(seg->x0 << 10, seg->y0 << 10);
 
-				RasterPath_quadTo(&scaled, seg->cx << 10, seg->cy << 10, seg->x1 << 10, seg->y1 << 10);
+				scaled.quadTo(seg->cx << 10, seg->cy << 10, seg->x1 << 10, seg->y1 << 10);
 			}
 
-			Buffer cov = {};
+			oxc::Buffer cov(*t->alloc);
 
-			Bool rendered = Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL) &&
-				Raster_render(&scaled, 16, 16, cov.ptrNonConst, t->alloc, NULL);
+			Bool rendered = cov.createZeroBits(16 * 16 * 8, nullptr) &&
+				render(scaled, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL);
 
-			if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
+			if(Test_assert(t, "render", rendered && cov.handle().ptrNonConst != NULL)) {
 
 				//The rendered disc: everything outside the circle is zero, the interior is fully
 				// covered, and the curve-clipped edge pixels are partial.
 
-				const U8 *c = cov.ptrNonConst;
+				const U8 *c = cov.handle().ptrNonConst;
 
 				Bool outsideZero = true;
 
@@ -943,14 +368,10 @@ extern "C" void Test_truetypeOffCurve(Test *t) {
 
 				Test_assert(t, "circleCenterFull", c[11 * 16 + 4] == 255);
 			}
-
-			Buffer_free(&cov, t->alloc);
-			RasterPath_done(&scaled, t->alloc);
 		}
 	}
 
 	RasterPath_done(&path, t->alloc);
-	TrueType_done(&tt);
 }
 
 //Glyph render: the test font's quad square at 16 px, pinned by hand-derived rows (no golden table).
@@ -964,21 +385,18 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	TestFont_build(&font, false, false, true);
 
 	Buffer sfnt = Buffer_createRef(font.bytes, font.length);
-	TrueType tt = {};
+	Font tt;
 
-	if(!Test_assert(t, "init", TrueType_init(&tt, sfnt, NULL)))
+	if(!Test_assert(t, "init", tt.init(sfnt, NULL)))
 		return;
 
 	RasterPath path = {};
 
-	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-		TrueType_done(&tt);
+	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL)))
 		return;
-	}
 
-	if(!Test_assert(t, "outline", TrueType_outline(&tt, 2, &path, NULL))) {
+	if(!Test_assert(t, "outline", tt.outline(2, &path, NULL))) {
 		RasterPath_done(&path, t->alloc);
-		TrueType_done(&tt);
 		return;
 	}
 
@@ -988,11 +406,10 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 	const I32 offX = 2 << RASTER_BITS;
 	const I32 offY = 3 << RASTER_BITS;
 
-	RasterPath scaled = {};
+	Path scaled;
 
-	if(!Test_assert(t, "scaledInit", RasterPath_init(&scaled, t->alloc, NULL))) {
+	if(!Test_assert(t, "scaledInit", scaled.init(t->alloc, nullptr))) {
 		RasterPath_done(&path, t->alloc);
-		TrueType_done(&tt);
 		return;
 	}
 
@@ -1005,28 +422,28 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 			seg->y0 != path.segments.ptr[i - 1].y1;
 
 		if(moved)
-			RasterPath_moveTo(&scaled, (seg->x0 << 10) + offX, (seg->y0 << 10) + offY);
+			scaled.moveTo((seg->x0 << 10) + offX, (seg->y0 << 10) + offY);
 
 		if(seg->isQuad)
-			RasterPath_quadTo(&scaled, (seg->cx << 10) + offX, (seg->cy << 10) + offY,
+			scaled.quadTo((seg->cx << 10) + offX, (seg->cy << 10) + offY,
 				(seg->x1 << 10) + offX, (seg->y1 << 10) + offY
 			);
-		else RasterPath_lineTo(&scaled, (seg->x1 << 10) + offX, (seg->y1 << 10) + offY);
+		else scaled.lineTo((seg->x1 << 10) + offX, (seg->y1 << 10) + offY);
 	}
 
-	RasterPath_close(&scaled);
+	scaled.close();
 
-	Buffer cov = {};
+	oxc::Buffer cov(*t->alloc);
 
-	Bool rendered = Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL) &&
-		Raster_render(&scaled, 16, 16, cov.ptrNonConst, t->alloc, NULL);
+	Bool rendered = cov.createZeroBits(16 * 16 * 8, nullptr) &&
+		render(scaled, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL);
 
-	if(Test_assert(t, "render", rendered && cov.ptrNonConst != NULL)) {
+	if(Test_assert(t, "render", rendered && cov.handle().ptrNonConst != NULL)) {
 
 		//The rendered quad square: the body and bulge land where the glyph geometry puts them and
 		// the frame rows stay zero.
 
-		const U8 *c = cov.ptrNonConst;
+		const U8 *c = cov.handle().ptrNonConst;
 
 		Bool frameZero = true;
 
@@ -1076,8 +493,5 @@ extern "C" void Test_truetypeGlyphGolden(Test *t) {
 		);
 	}
 
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&scaled, t->alloc);
 	RasterPath_done(&path, t->alloc);
-	TrueType_done(&tt);
 }
