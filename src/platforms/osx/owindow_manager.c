@@ -42,4 +42,4 @@ Bool WindowManager_updateMonitors(WindowManager *manager, Error *e_rr) {
 	return true;
 }
 
-void WindowManager_updateExt(WindowManager *manager) { (void) manager; }
+Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr) { (void) manager; (void) e_rr; return true; }

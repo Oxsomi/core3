@@ -30,6 +30,7 @@
 #include "types/base/error.h"
 #include "types/base/time.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <poll.h>
 #include <wayland-cursor.h>
@@ -508,26 +509,94 @@ clean:
 //zero timeout then asks whether anything is actually waiting, and only then is the socket read. Nothing
 //here waits on the compositor, and events that have arrived are still dispatched the same frame.
 
-void WindowManager_updateExt(WindowManager *manager) {
+static Bool LWindowManager_dispatchPending(struct wl_display *display, Bool *dispatched, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const int count = wl_display_dispatch_pending(display);
+
+	if(count < 0) {
+		const int savedErrno = errno;
+		retError(clean, Error_platformError(
+			1, savedErrno, "LWindowManager_dispatchPending() wl_display_dispatch_pending() failed"
+		));
+	}
+
+	if(dispatched && count > 0)
+		*dispatched = true;
+
+clean:
+	return s_uccess;
+}
+
+Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr) {
+
+	Bool s_uccess = true;
 
 	LWindowManager *lmanager = (LWindowManager*)manager->platformData.ptr;
 
 	if(!lmanager)
-		return;
+		return true;
 
 	struct wl_display *display = lmanager->display;
 
-	while(wl_display_prepare_read(display) != 0)
-		wl_display_dispatch_pending(display);
+	while(true) {
 
-	wl_display_flush(display);
+		const int prepared = wl_display_prepare_read(display);
+
+		if(prepared == 0)
+			break;
+
+		const int savedErrno = errno;
+
+		if(savedErrno != EAGAIN)
+			retError(clean, Error_platformError(2, savedErrno, "WindowManager_updateExt() wl_display_prepare_read() failed"));
+
+		gotoIfError3(clean, LWindowManager_dispatchPending(display, NULL, e_rr));
+	}
+
+	if(wl_display_flush(display) < 0) {
+
+		const int savedErrno = errno;
+
+		if(savedErrno != EAGAIN) {
+			wl_display_cancel_read(display);
+			retError(clean, Error_platformError(3, savedErrno, "WindowManager_updateExt() wl_display_flush() failed"));
+		}
+	}
 
 	struct pollfd pfd = (struct pollfd) { .fd = wl_display_get_fd(display), .events = POLLIN };
 
-	if(poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
-		wl_display_read_events(display);
+	const int polled = poll(&pfd, 1, 0);
+	const int pollErrno = errno;
 
-	else wl_display_cancel_read(display);
+	if(polled < 0 && pollErrno != EINTR) {
+		wl_display_cancel_read(display);
+		retError(clean, Error_platformError(5, pollErrno, "WindowManager_updateExt() poll() failed"));
+	}
 
-	wl_display_dispatch_pending(display);
+	//read_events releases the read intent itself, also when it fails
+
+	if(polled > 0 && (pfd.revents & POLLIN)) {
+
+		if(wl_display_read_events(display) < 0) {
+			const int savedErrno = errno;
+			retError(clean, Error_platformError(4, savedErrno, "WindowManager_updateExt() wl_display_read_events() failed"));
+		}
+	}
+
+	else {
+
+		wl_display_cancel_read(display);
+
+		if(polled > 0 && (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)))
+			retError(clean, Error_platformError(
+				6, (U64) pfd.revents, "WindowManager_updateExt() the display connection was lost"
+			));
+	}
+
+	gotoIfError3(clean, LWindowManager_dispatchPending(display, NULL, e_rr));
+
+clean:
+	return s_uccess;
 }
