@@ -38,11 +38,15 @@
 #include "platforms/window.hpp"
 #include "platforms/platform.hpp"
 
+#include <inttypes.h>
+
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrappers, as
 // test_types_container_hpp.cpp does.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "formats/dds/dds_file.h"
+	#include "types/base/time.h"
 }}
 
 //File_foreach's callback type is declared inside extern "C",
@@ -348,4 +352,97 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+}
+
+//A virtual window saves its CPU buffer to disk as DDS. The header must name the window's RGBA8 order
+// (AutoRGBA8 resolves to RGBA8 for a virtual window) and the pixel bytes must read back in R, G, B, A order.
+
+extern "C" void Test_platformsWindowStoreHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "Window/Virtual/StoreCPUBufferToDisk");
+
+	const Allocator &alloc = *t->alloc;
+	Error *e_rr = &t->err;
+
+	win::Manager manager;
+
+	if(!Test_assert(t, "manager", manager.create(e_rr)))
+		return;
+
+	win::Callbacks callbacks{};
+
+	if(!Test_assert(t, "createVirtual", manager.createWindow(
+		callbacks, I32x2_create2(640, 360), "StoreHpp", 0, e_rr,
+		EWindowType_Virtual, EWindowFormat_AutoRGBA8, EWindowHint_None
+	)))
+		return;
+
+	Window *w = manager.window(0).handle();
+
+	//Pixel 0 keeps R and B apart, so a swapped channel order shows up in the read back.
+
+	U8 *px = w->cpuVisibleBuffer.ptrNonConst;
+
+	px[0] = 42;
+	px[1] = 7;
+	px[2] = 200;
+	px[3] = 255;
+
+	oxc::String loc(alloc);
+
+	if(!Test_assert(t, "freshPath", loc.format(e_rr, "platform_test_window_%" PRIu64 ".dds", Time_now()) &&
+		!file::has(loc, &alloc)
+	))
+		return;
+
+	if(!Test_assert(t, "storeToDisk", Window_storeCPUBufferToDisk(w, loc.handle(), 50 * MS, &alloc, e_rr))) {
+		if(file::has(loc, &alloc))
+			Test_assert(t, "removePartial", file::remove(loc, &alloc, nullptr, SECOND));
+		return;
+	}
+
+	file::Types types(&alloc);
+	oxc::FileStream stream;
+
+	if(Test_assert(t, "openStream", oxc::FileStream::open(
+		loc, types, stream, EFileOpenType_Read, false, e_rr, 50 * MS
+	))) {
+
+		DDSInfo info{};
+		U64 streamOff = 0;
+		ListSubResourceData subResources{};
+
+		if(Test_assert(t, "ddsRead", DDS_read(stream.handle(), &streamOff, &info, &alloc, &subResources, e_rr))) {
+
+			Test_assert(t, "ddsFormat", info.textureFormatId == ETextureFormatId_RGBA8);
+			Test_assert(t, "oneSubResource", subResources.length == 1);
+
+			if(subResources.length == 1) {
+
+				const SubResourceData *sr = subResources.ptr;
+				OxStream *s = RefPtr_data(sr->stream, OxStream);
+
+				oxc::Buffer pxBack(alloc);
+
+				Bool readOk = pxBack.createEmptyBytes(4, e_rr) && Stream_read(
+					s, sr->streamOff, 4, pxBack.handle(), &alloc, e_rr
+				);
+
+				if(Test_assert(t, "readPixel", readOk)) {
+					const U8 *out = pxBack.handle().ptr;
+					Test_assert(t, "pixelRGBA", out[0] == 42 && out[1] == 7 && out[2] == 200 && out[3] == 255);
+				}
+			}
+		}
+
+		//The sub-resource entries own one reference each and the stream the last one; both go before the file.
+
+		ListSubResourceData_freeUnderlying(&subResources, &alloc);
+		stream.release();
+	}
+
+	Test_assert(t, "removeDDS", file::remove(loc, &alloc, e_rr, SECOND));
 }
