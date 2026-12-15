@@ -32,9 +32,9 @@ typedef struct Error Error;
 
 //Free Lossless Audio Codec, framing per RFC 9639: the STREAMINFO payload, the frame header and the boundary search.
 
-#define FLAC_MIN_BLOCKSIZE 16          //Interchannel samples per frame, the floor
-#define FLAC_MAX_BLOCKSIZE 65535       //Interchannel samples per frame
-#define FLAC_STREAMINFO_BYTES 34       //STREAMINFO metadata block payload, MD5 included
+static const U32 Flac_minBlockSize = 16;     //Interchannel samples per frame, the floor
+static const U32 Flac_maxBlockSize = 65535;  //Interchannel samples per frame
+static const U32 Flac_streamInfoBytes = 34;  //STREAMINFO metadata block payload, MD5 included
 
 typedef struct FlacStreamInfo {
 	U32 minBlockSize;              //Samples, excluding the last block; >= 16

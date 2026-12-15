@@ -65,7 +65,13 @@ static Bool Flac_testIsSentinel(const void *obj, U64 size) {
 
 static void Flac_testRejectRowRun(Test *t, EFlac_testRejectKind kind, const Flac_testRejectRow *row) {
 
-	const Buffer payload = Buffer_createRefConst(row->input, row->length);
+	Buffer payload = Buffer_createNull();
+
+	if (!Test_assert(t, row->name,
+		Buffer_createCopy(Buffer_createRefConst(row->input, row->length), t->alloc, &payload, &t->err)
+	))
+		return;
+
 	Error err = Error_none();
 	Bool rejected = false;
 	Bool untouched = false;
@@ -91,10 +97,12 @@ static void Flac_testRejectRowRun(Test *t, EFlac_testRejectKind kind, const Flac
 		untouched = Flac_testIsSentinel(&len, sizeof(len));
 	}
 
-	Test_assert(t, row->name,
-		rejected && untouched && err.genericError == row->genericError && err.paramId == row->paramId &&
-			err.errorSubId == row->errorSubId
-	);
+	const Bool ok = rejected && untouched && err.genericError == row->genericError && err.paramId == row->paramId &&
+		err.errorSubId == row->errorSubId;
+
+	Buffer_free(&payload, t->alloc);
+
+	Test_assert(t, row->name, ok);
 }
 
 typedef struct Flac_testValidRow {
@@ -137,6 +145,12 @@ static const U8 fxStreamInfoBase[] = {
 	0x42, 0xF0, 0x00, 0x00, 0xAC, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
+//STREAMINFO base plus one byte: the 35-byte refusal row needs a source of its own length.
+static const U8 fxStreamInfoPlusOne[] = {
+	0x10, 0x00, 0x10, 0x00, 0x00, 0x0E, 0xF4, 0x00, 0x12, 0x0A, 0x0A, 0xC4,
+	0x42, 0xF0, 0x00, 0x00, 0xAC, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
 static void Flac_testBaseStreamInfo(U8 *dst) {
 
 	Buffer_memcpy(Buffer_createRef(dst, sizeof(fxStreamInfoBase)),
@@ -152,7 +166,7 @@ typedef struct Flac_testStreamInfoRow {
 
 static void Flac_testStreamInfoValidRow(Test *t, const Flac_testStreamInfoRow *row) {
 
-	U8 payload[FLAC_STREAMINFO_BYTES];
+	U8 payload[Flac_streamInfoBytes];
 
 	Flac_testBaseStreamInfo(payload);
 	payload[0] = (U8) (row->minBlockSize >> 8);
@@ -178,7 +192,7 @@ static void Flac_testStreamInfoValidRow(Test *t, const Flac_testStreamInfoRow *r
 //A base STREAMINFO with one byte patched, refused with the given sub id.
 static void Flac_testPatchedStreamInfoRow(Test *t, const C8 *name, U64 index, U8 value, U32 subId) {
 
-	U8 payload[FLAC_STREAMINFO_BYTES];
+	U8 payload[Flac_streamInfoBytes];
 
 	Flac_testBaseStreamInfo(payload);
 	payload[index] = value;
@@ -260,7 +274,7 @@ extern "C" void Test_FlacStreamInfo(Test *t) {
 
 	static const Flac_testRejectRow lengthRows[] = {
 		{ "length 33 refused", fxStreamInfoBase, 33, EGenericError_InvalidParameter, 0, 0 },
-		{ "length 35 refused", fxStreamInfoBase, 35, EGenericError_InvalidParameter, 0, 0 }
+		{ "length 35 refused", fxStreamInfoPlusOne, 35, EGenericError_InvalidParameter, 0, 0 }
 	};
 
 	for(U64 i = 0; i < sizeof(lengthRows) / sizeof(lengthRows[0]); ++i)

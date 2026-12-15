@@ -36,7 +36,7 @@ Bool Flac_parseStreamInfo(const Buffer *bytes, FlacStreamInfo *out, Error *e_rr)
 
 	const U64 length = Buffer_length(*bytes);
 
-	if(length != FLAC_STREAMINFO_BYTES)
+	if(length != Flac_streamInfoBytes)
 		retError(clean, Error_invalidParameter(0, 0, "Flac_parseStreamInfo()::bytes must be 34 bytes"));
 
 	FlacStreamInfo si = { 0 };
@@ -53,7 +53,7 @@ Bool Flac_parseStreamInfo(const Buffer *bytes, FlacStreamInfo *out, Error *e_rr)
 	si.totalSamples = ((U64) (payload[13] & 0x0F) << 32) | ((U64) payload[14] << 24)
 		| ((U64) payload[15] << 16) | ((U64) payload[16] << 8) | payload[17];
 
-	if(si.minBlockSize < FLAC_MIN_BLOCKSIZE || si.minBlockSize > si.maxBlockSize)
+	if(si.minBlockSize < Flac_minBlockSize || si.minBlockSize > si.maxBlockSize)
 		retError(clean, Error_invalidParameter(
 			0, 1, "Flac_parseStreamInfo()::bytes block sizes must be 16 <= min <= max"
 		));
@@ -220,7 +220,7 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 		blocksize = (((U32) hdr[pos] << 8) | hdr[pos + 1]) + 1;
 		pos += 2;
 
-		if(blocksize > FLAC_MAX_BLOCKSIZE)
+		if(blocksize > Flac_maxBlockSize)
 			retError(clean, Error_invalidParameter(
 				0, 13, "Flac_parseFrameHeader()::bytes block size must be 1-65535 samples"
 			));
