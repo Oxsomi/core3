@@ -338,7 +338,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			U32 visibility = 0;
 
 			if ((reg->reg.isUsedFlag >> binaryType) & 1)
-				visibility |= (U32) 1 << binary->entries.ptr[i].stage;
+				visibility |= (U32) 1 << entryInfo->stage;
 
 			//Unique register, create another
 
