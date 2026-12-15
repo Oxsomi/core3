@@ -453,8 +453,8 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 		(instance->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
 		c::EGraphicsDeviceFlags_None;
 
-	if(!Test_assert(t, "deviceCreate", c::GraphicsDeviceRef_create(
-		instRef, info, deviceFlags, c::EGraphicsBufferingMode_Default, NULL, NULL, NULL, &created, &t->err
+	if(!Test_assert(t, "deviceCreate", GraphicsDeviceRef_create(
+		instRef, info, deviceFlags, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &created, &t->err
 	)))
 		return;
 

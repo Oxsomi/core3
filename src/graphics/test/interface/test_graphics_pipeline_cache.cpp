@@ -136,99 +136,56 @@ namespace {
 	}
 }
 
-//A device of its own on the same adapter, so its cache is the one set and nothing else has built pipelines on it
+namespace oxc::c::createCacheProbe {
 
-namespace {
+	using namespace oxc::gfx;
 
-	bool TestPipelineCache_ownDevice(
-		c::Test *t, const c::GraphicsDevice *suite, c::RefPtrType *instanceType,
-		c::GraphicsInstanceRef **instanceRef, c::GraphicsDeviceRef **deviceRef, const c::Buffer *cache
-	) {
+	bool ownDevice(Test *t, const GraphicsDevice *suite, Instance &instance, Device &dev, const Buffer *cache) {
 
-		using namespace oxc;
+		const Allocator *alloc = Platform_instance->alloc;
+		const GraphicsInstance *source = GraphicsInstanceRef_ptr(suite->instance);
+		const GraphicsApplicationInfo appInfo = { name("OxC3 pipeline cache test"), 1, 0 };
+		const auto flags = (EGraphicsInstanceFlags) (source->flags | EGraphicsInstanceFlags_DisableGPUBV);
 
-		const c::Allocator *alloc = c::Platform_instance->alloc;
-		const c::GraphicsInstance *suiteInstance = RefPtr_data(suite->instance, c::GraphicsInstance);
-
-		const c::GraphicsApplicationInfo appInfo = { c::CharString_createRefCStrConst("OxC3 pipeline cache test"), 1, 0 };
-		*instanceType = c::GraphicsInstance_makeType(suiteInstance->api, alloc);
-
-		const c::EGraphicsInstanceFlags flags = (c::EGraphicsInstanceFlags) (
-			suiteInstance->flags | c::EGraphicsInstanceFlags_DisableGPUBV
-		);
-
-		if(!c::Test_assert(t, "ownInstance", c::GraphicsInstance_create(
-			&appInfo, suiteInstance->api, flags, alloc, instanceType, instanceRef, &t->err
-		)))
+		if(!Test_assert(t, "ownInstance", Instance::create(appInfo, source->api, flags, alloc, instance, &t->err)))
 			return false;
 
-		c::ListGraphicsDeviceInfo infos{};
-		bool created = false;
+		OwnedList<ListGraphicsDeviceInfo> infos(alloc);
 
-		if(c::Test_assert(t, "ownInfos", c::GraphicsInstance_getDeviceInfos(
-			RefPtr_data(*instanceRef, c::GraphicsInstance), &infos, NULL, &t->err
-		))) {
+		if(!Test_assert(t, "ownInfos", instance.getDeviceInfos(infos.list, nullptr, &t->err)))
+			return false;
 
-			const c::GraphicsDeviceInfo *match = NULL;
+		for(U64 i = 0; i < infos.list.length; ++i) {
 
-			for(c::U64 i = 0; i < infos.length && !match; ++i)
-				if(c::Buffer_eq(
-					c::Buffer_createRefConst(infos.ptr[i].name, sizeof(infos.ptr[i].name)),
-					c::Buffer_createRefConst(suite->info.name, sizeof(suite->info.name))
-				))
-					match = &infos.ptr[i];
+			const GraphicsDeviceInfo &info = infos.list.ptr[i];
 
-			c::Test_assert(t, "sameAdapter", match != NULL);
+			if(info.uuid[0] != suite->info.uuid[0] || info.uuid[1] != suite->info.uuid[1] || info.id != suite->info.id)
+				continue;
 
-			if(match)
-				created = c::Test_assert(t, "ownDevice", c::GraphicsDeviceRef_create(
-					*instanceRef, match, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-					NULL, NULL, cache, deviceRef, &t->err
-				));
+			return Test_assert(t, "ownDevice", Device::create(
+				instance, info, EGraphicsDeviceFlags_None, dev, EGraphicsBufferingMode_Default,
+				nullptr, nullptr, cache, &t->err
+			));
 		}
 
-		c::ListGraphicsDeviceInfo_free(&infos, alloc);
-
-		if(!created)
-			c::RefPtr_dec(instanceRef);
-
-		return created;
+		return Test_assert(t, "sameAdapter", false);
 	}
-}
 
-namespace createCacheProbe {
+	void checkCache(Test *t, const GraphicsDevice *suite, const Buffer &cache, U64 key, U64 bytes) {
 
-	using namespace oxc::c;
+		Instance instance;
+		Device dev;
 
-	void createWithCache(Test *t, const GraphicsDevice *suite, const c::Buffer *cache, U64 key, U64 bytes) {
+		if(!ownDevice(t, suite, instance, dev, &cache))
+			return;
 
-		RefPtrType instanceType{};
-		GraphicsInstanceRef *instance = nullptr;
-		GraphicsDeviceRef *device = nullptr;
+		const auto &sizes = GraphicsDeviceRef_ptr(dev.handle())->pipelineSizes;
+		const U64 *taken = TestPipelineCache_find(sizes.ptr, sizes.length / 2, key);
 
-		if(TestPipelineCache_ownDevice(t, suite, &instanceType, &instance, &device, cache)) {
-			const GraphicsDevice *created = GraphicsDeviceRef_ptr(device);
-			const U64 *taken = TestPipelineCache_find(created->pipelineSizes.ptr, created->pipelineSizes.length / 2, key);
+		if(bytes)
 			Test_assert(t, "createWithCache", taken && taken[1] == bytes);
-		}
 
-		RefPtr_dec(&device);
-		RefPtr_dec(&instance);
-	}
-
-	void createWithForeignCache(Test *t, const GraphicsDevice *suite, const U8 *data, U64 length) {
-
-		RefPtrType instanceType{};
-		GraphicsInstanceRef *instance = nullptr;
-		GraphicsDeviceRef *device = nullptr;
-		const auto blob = Buffer_createRefConst(data, length);
-
-		Test_assert(t, "createWithForeignCache", TestPipelineCache_ownDevice(
-			t, suite, &instanceType, &instance, &device, &blob
-		));
-
-		RefPtr_dec(&device);
-		RefPtr_dec(&instance);
+		else Test_assert(t, "foreignCacheIgnored", !taken);
 	}
 }
 
@@ -237,6 +194,7 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 	using namespace oxc;
 	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
+	using namespace oxc::c::createCacheProbe;
 
 	c::Error *e_rr = &t->err;
 
@@ -387,7 +345,6 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 	));
 
 	//A cache set on a device that has only built its own pipelines is taken.
-	//Those are built at create, before an application can hand the device a cache, so they cannot be what refuses it.
 	//Taking it records the sizes the blob holds, and where the driver records sizes the blob holds more than the fresh
 	// device's own.
 	//A driver whose cache doesn't grow per pipeline (llvmpipe) records none, so the blob is also set with one more pair,
@@ -395,9 +352,8 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	c::Test_setModule(t, "PipelineCache/internalPipelines");
 
-	c::RefPtrType ownType{};
-	c::GraphicsInstanceRef *ownInstance = nullptr;
-	c::GraphicsDeviceRef *ownDeviceRef = nullptr;
+	Instance ownInstance;
+	Device ownHandle;
 	c::Buffer synthetic = c::Buffer_createNull();
 
 	if(c::Test_assert(t, "getCacheForOwn", c::GraphicsDeviceRef_getPipelineCache(deviceRef, alloc, &blob, e_rr))) {
@@ -410,9 +366,12 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if(!driverBytes)
 			c::Test_print(t, "The driver keeps no pipeline cache here, skipping");
 
-		else if(TestPipelineCache_ownDevice(t, device, &ownType, &ownInstance, &ownDeviceRef, NULL)) {
+		else if(ownDevice(t, device, ownInstance, ownHandle, nullptr)) {
 
-			c::GraphicsDevice *own = RefPtr_data(ownDeviceRef, c::GraphicsDevice);
+			using namespace oxc::c;
+
+			auto *ownDeviceRef = ownHandle.handle();
+			auto *own = GraphicsDeviceRef_ptr(ownDeviceRef);
 			const c::U64 ownSizes = own->pipelineSizes.length / 2;
 
 			Log::debugLn(
@@ -495,20 +454,15 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 					}
 
 					c::Test_assert(t, "blobPairsTaken", everyPair);
-				}
 
-				createCacheProbe::createWithCache(t, device, &synthetic, key, pair[1]);
-				createCacheProbe::createWithForeignCache(t, device, garbage, sizeof(garbage));
+					checkCache(t, device, synthetic, key, pair[1]);
+					out[6] ^= 1;    //Other API
+					checkCache(t, device, synthetic, key, 0);
+				}
 			}
 		}
 	}
 
 	c::Buffer_free(&synthetic, alloc);
 	c::Buffer_free(&blob, alloc);
-
-	if(ownDeviceRef)
-		c::RefPtr_dec(&ownDeviceRef);
-
-	if(ownInstance)
-		c::RefPtr_dec(&ownInstance);
 }

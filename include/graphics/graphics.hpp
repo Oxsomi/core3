@@ -1481,6 +1481,12 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListGraphicsDeviceInfo> {
+			static void run(c::ListGraphicsDeviceInfo *l, const c::Allocator *alloc) noexcept {
+				c::ListGraphicsDeviceInfo_free(l, alloc);
+			}
+		};
+
 		template<> struct OwnedListFree<c::ListPipelineStage> {
 			static void run(c::ListPipelineStage *l, const c::Allocator *alloc) noexcept {
 				c::ListPipelineStage_free(l, alloc);
@@ -1673,7 +1679,6 @@ namespace oxc {
 			//The device COPIES it, so the caller keeps ownership.
 			//pipelineCache: a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the
 			// device's own pipelines are built; NULL means no cache.
-			//The new params trail result so existing callers keep meaning the same thing.
 
 			//Requires the //OxC3_graphics virtual section to be linked into the binary,
 			// device creation loads image_copy.oiSH from it and fails with "loc not found" otherwise.
@@ -1688,8 +1693,21 @@ namespace oxc {
 				c::EGraphicsBufferingMode bufferingMode = c::EGraphicsBufferingMode_Default,
 				const c::DescriptorLayoutInfo *bindlessLayout = nullptr,
 				const c::DescriptorHeapInfo *reservedDescriptors = nullptr,
-				const c::Buffer *pipelineCache = nullptr,
 				c::Error *e_rr = nullptr
+			) noexcept {
+				return create(instance, info, flags, result, bufferingMode, bindlessLayout, reservedDescriptors, nullptr, e_rr);
+			}
+
+			[[nodiscard]] static c::Bool create(
+				const Instance &instance,
+				const c::GraphicsDeviceInfo &info,
+				c::EGraphicsDeviceFlags flags,
+				Device &result,
+				c::EGraphicsBufferingMode bufferingMode,
+				const c::DescriptorLayoutInfo *bindlessLayout,
+				const c::DescriptorHeapInfo *reservedDescriptors,
+				const c::Buffer *pipelineCache,
+				c::Error *e_rr
 			) noexcept {
 
 				result = Device();
