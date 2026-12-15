@@ -968,11 +968,11 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 		devicePtr->info.capabilities.flags.dataTypes = (EGraphicsDataTypes) (savedTypes & ~EGraphicsDataTypes_I8);
 
 		Error refusal = Error_none();
-		(void) dev.checkShaderFeatures(i8Binary, *entry, &refusal);
+		const Bool accepted = dev.checkShaderFeatures(i8Binary, *entry, &refusal);
 
 		devicePtr->info.capabilities.flags.dataTypes = savedTypes;
 
-		Test_assert(t, "checkFeaturesI8RefusedKind", refusal.genericError == EGenericError_InvalidState &&
+		Test_assert(t, "checkFeaturesI8RefusedKind", !accepted && refusal.genericError == EGenericError_InvalidState &&
 			!refusal.paramId && !refusal.errorSubId
 		);
 	}

@@ -51,6 +51,8 @@ namespace oxc { namespace c {
 
 namespace {
 
+	using namespace oxc::c;
+
 	//graphics.hpp already has the guard this was: OwnedList frees its list on every exit path, error
 	//returns included.
 
@@ -101,7 +103,7 @@ namespace {
 		{ oxc::c::EGraphicsDataTypes_I64,        "I64" },
 		{ oxc::c::EGraphicsDataTypes_F16,        "F16" },
 		{ oxc::c::EGraphicsDataTypes_I16,        "I16" },
-		{ oxc::c::EGraphicsDataTypes_I8,         "I8" },
+		{ EGraphicsDataTypes_I8,                 "I8" },
 		{ oxc::c::EGraphicsDataTypes_AtomicI64,  "AtomicI64" },
 		{ oxc::c::EGraphicsDataTypes_AtomicF32,  "AtomicF32" },
 		{ oxc::c::EGraphicsDataTypes_AtomicF64,  "AtomicF64" },
@@ -536,7 +538,7 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 		Test_assert(t, "msaa2xMatchesCapability", created2x == has2x);
 
-		RenderTexture owned2x(RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned2x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
 		rt = nullptr;
 
 		const c::Bool has8x = (d & c::EGraphicsDataTypes_MSAA8x) != 0;
@@ -548,13 +550,13 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 		Test_assert(t, "msaa8xMatchesCapability", created8x == has8x);
 
-		RenderTexture owned8x(RefPtr<c::RenderTexture>::adopt(rt));
+		gfx::RenderTexture owned8x(oxc::RefPtr<c::RenderTexture>::adopt(rt));
 	}
 
 	//MSAA off is not a capability, it is the baseline, so it must always work.
 
 	{
-		RenderTexture rt;
+		gfx::RenderTexture rt;
 
 		Test_assert(t, "msaaOffAlwaysWorks", dev.createRenderTexture(
 			4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Capability probe", rt, c::EMSAASamples_Off,
@@ -570,7 +572,7 @@ extern "C" void Test_graphicsCapabilities(oxc::c::Test *t, oxc::c::GraphicsDevic
 		//Declared so the layout unwinds before the info it was built from, matching the old teardown order.
 
 		OwnedLayoutInfo info(alloc);
-		DescriptorLayout layout;
+		gfx::DescriptorLayout layout;
 
 		info.list.flags = c::EDescriptorLayoutFlags_AllowBindlessOnArrays;
 
