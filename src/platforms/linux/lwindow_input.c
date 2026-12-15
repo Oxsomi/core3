@@ -91,7 +91,10 @@ static void LWindow_updateCursor(Window *w, U32 resizeEdge) {
 
 	ECursorShape shape = lwin->cursorShape;
 
-	if(resizeEdge && !(w->flags & (EWindowFlags_IsFullscreen | EWindowFlags_IsMaximized)))
+	if (
+		resizeEdge && !(w->hint & EWindowHint_DisableResize) &&
+		!(w->flags & (EWindowFlags_IsFullscreen | EWindowFlags_IsMaximized))
+	)
 		shape = LWindow_edgeShape(resizeEdge);
 
 	LWindow_setPointerShape(w, shape);
@@ -123,8 +126,11 @@ static U32 LWindow_resizeEdge(const Window *w, I32 x, I32 y) {
 
 Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
 
-	(void) e_rr;
+	Bool s_uccess = true;
 	LWindow *lwin = WindowExt(w, LWindow);
+
+	if(!lwin->barPointer)
+		retError(clean, Error_unsupportedOperation(1, "Window_setCursorShapePhysical() no pointer on this seat"));
 
 	if(lwin->cursorShape != shape) {
 
@@ -137,7 +143,8 @@ Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
 			LWindow_setPointerShape(w, ECursorShape_Default);
 	}
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 static void LWindow_pointerEnterBar(

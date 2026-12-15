@@ -145,7 +145,8 @@ static void WWindow_showCursor(Window *w) {
 		/*ResizeNESW */ IDC_SIZENESW,
 		/*Forbidden  */ IDC_NO,
 		/*Help       */ IDC_HELP,
-		/*Hidden     */ NULL};
+		/*Hidden     */ NULL
+	};
 
 	const WWindow *ww = WindowExt(w, WWindow);
 

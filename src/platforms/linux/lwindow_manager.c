@@ -341,7 +341,8 @@ static void LWindowManager_loadShapeCursors(LWindowManager *manager) {
 		/*ResizeNESW */ {"nesw-resize", "top_right_corner",   "ne-resize"},
 		/*Forbidden  */ {"not-allowed", "no",                 "circle"},
 		/*Help       */ {"help",        "question_arrow",     NULL},
-		/*Hidden     */ {NULL,          NULL,                 NULL}};
+		/*Hidden     */ {NULL,          NULL,                 NULL}
+	};
 
 	for(U32 i = 0; i < ECursorShape_Count; ++i) {
 

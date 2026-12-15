@@ -22,6 +22,7 @@
 
 #include "types/container/list_impl.h"
 #include "platforms/window.h"
+#include "platforms/window_manager.h"
 #include "platforms/platform.h"
 #include "platforms/file.h"
 #include "formats/dds/dds_file.h"
@@ -273,6 +274,11 @@ Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
 	if(w->type != EWindowType_Physical)
 		retError(clean, Error_unsupportedOperation(
 			0, "Window_setCursorShape() virtual windows have no pointer"
+		));
+
+	if(!(w->flags & EWindowFlags_IsActive) || !WindowManager_isAccessible(w->owner))
+		retError(clean, Error_invalidOperation(
+			0, "Window_setCursorShape() requires an active window on its manager's thread"
 		));
 
 	gotoIfError3(clean, Window_setCursorShapePhysical(w, shape, e_rr));
