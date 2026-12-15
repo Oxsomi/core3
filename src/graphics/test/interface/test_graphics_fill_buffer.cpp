@@ -56,18 +56,22 @@ namespace {
 		{ "fillUnalignedLength", 0, 6, EGenericError_InvalidParameter, 3, 3, fillFlags, true, false },
 		{ "fillOffsetPastEnd", 68, 16, EGenericError_OutOfBounds, 2, 0, fillFlags, true, false },
 		{ "fillLengthPastEnd", 32, 36, EGenericError_OutOfBounds, 3, 0, fillFlags, true, false },
+		{ "fillZeroAtEnd", 64, 0, EGenericError_InvalidParameter, 3, 1, fillFlags, true, false },
 		{ "fillNotBindless", 0, 16, EGenericError_InvalidParameter, 1, 3, EGraphicsResourceFlag_ShaderWrite, true, false },
 		{ "fillOutsideScope", 0, 16, EGenericError_InvalidOperation, 0, 0, fillFlags, false, false },
 		{ "fillTwiceSameScope", 16, 16, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true }
 	};
 
+	//The same refusal shape with a buffer routed into a table of its own, run with that table below
+	const FillRefusal foreign = { "fillForeignTable", 0, 16, EGenericError_InvalidParameter, 1, 4, fillFlags, true, false };
+
 	//A refused recording is invalidated, which can then be neither ended nor begun again
-	Bool fillRefused(Test *t, Device &dev, const FillRefusal &r) {
+	Bool fillRefused(Test *t, Device &dev, const FillRefusal &r, const gfx::DescriptorTable *table = nullptr) {
 
 		gfx::DeviceBuffer buffer;
 		gfx::CommandList list;
 		Error err = Error_none();
-		auto ok = dev.createBuffer(EDeviceBufferUsage_None, r.flags, "Fill refusal", 64, buffer, nullptr, &t->err);
+		auto ok = dev.createBuffer(EDeviceBufferUsage_None, r.flags, "Fill refusal", 64, buffer, table, &t->err);
 
 		if(!Test_assert(t, "refusalBuffer", ok))
 			return false;
@@ -94,6 +98,49 @@ namespace {
 
 		(void) list.end(nullptr);
 		return true;
+	}
+
+	//A bindless writable table of its own: one writable byte address binding on its own heap and layout
+	Bool fillTargets(
+		Test *t, Device &dev, gfx::DescriptorHeap &heap, gfx::DescriptorLayout &layout, gfx::DescriptorTable &table
+	) {
+
+		DescriptorBinding binding{};
+		binding.registerType = (EGfxRegisterType) (EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite);
+		binding.count = 4;
+		binding.visibility = 1 << EGfxPipelineStage_Compute;
+
+		CharString names[1] = { name("fillTargets") };
+
+		DescriptorLayoutInfo layoutInfo{};
+		layoutInfo.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
+
+		if(!Test_assert(t, "targetsBindingsRef",
+			ListDescriptorBinding_createRefConst(&binding, 1, &layoutInfo.bindings, &t->err)
+		))
+			return false;
+
+		if(!Test_assert(t, "targetsNamesRef",
+			ListCharString_createRefConst(names, 1, &layoutInfo.bindingNames, &t->err)
+		))
+			return false;
+
+		DescriptorHeapInfo heapInfo{};
+		heapInfo.flags = EDescriptorHeapFlags_AllowBindless;
+		heapInfo.maxBuffersRW = 4;
+		heapInfo.maxDescriptorTables = 1;
+
+		if(!Test_assert(t, "targetsHeap", dev.createDescriptorHeap(heapInfo, "Fill targets heap", heap, &t->err)))
+			return false;
+
+		if(!Test_assert(t, "targetsLayout",
+			dev.createDescriptorLayout(layoutInfo, "Fill targets layout", layout, &t->err)
+		))
+			return false;
+
+		return Test_assert(t, "targetsTable",
+			heap.createTable(layout, "Fill targets table", table, EDescriptorTableFlags_None, &t->err)
+		);
 	}
 
 	//Recorded, submitted, cpuData scribbled over, then pulled back so only the fill can match
@@ -171,6 +218,14 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	for(const auto &r : refused)
 		fillRefused(t, dev, r);
+
+	//The foreign table row routes its buffer into a table of its own, declared so all three outlive the call
+	gfx::DescriptorHeap heap;
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorTable table;
+
+	if(fillTargets(t, dev, heap, layout, table))
+		fillRefused(t, dev, foreign, &table);
 
 	fillRun(t, dev, "fillWindow", 16, 16, 0x12345678u, [](U32 i) { return i >= 4 && i < 8 ? 0x12345678u : pattern[i]; });
 	fillRun(t, dev, "fillToEnd", 32, 0, 0x9abcdef0u, [](U32 i) { return i >= 8 ? 0x9abcdef0u : pattern[i]; });

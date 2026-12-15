@@ -632,6 +632,17 @@ Bool CommandListRef_fillBuffer(
 			1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite and ExposeBindlessWrite to be filled"
 		));
 
+	//The fill pipeline's root signature names the device's default bindless set, so a handle allocated in a
+	// table of its own would index that other table: only the device's default table can be filled
+
+	if (
+		!buffer->bindlessDescriptorTable ||
+		buffer->bindlessDescriptorTable != GraphicsDeviceRef_ptr(commandList->device)->defaultDescriptorTable
+	)
+		retError(clean, Error_invalidParameter(
+			1, 4, "CommandListRef_fillBuffer()::buffer needs the device's default bindless descriptor table"
+		));
+
 	if(offset & 3)
 		retError(clean, Error_invalidParameter(
 			2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"
