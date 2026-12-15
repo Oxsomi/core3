@@ -285,6 +285,7 @@ Bool Mtl_read(StreamRef *stream, U64 *off, ListMaterial *out, const Allocator *a
 
 			if(!ListMaterial_pushBack(out, m, alloc, e_rr)) {
 				CharString_free(&m.name, alloc);
+				s_uccess = false;
 				goto clean;
 			}
 

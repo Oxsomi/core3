@@ -489,6 +489,7 @@ Bool Obj_readEx(
 
 				if(!ListCharString_pushBack(mtllibNames, copy, alloc, e_rr)) {
 					CharString_free(&copy, alloc);
+					s_uccess = false;
 					goto clean;
 				}
 			}
@@ -526,6 +527,7 @@ Bool Obj_readEx(
 
 			if(!ListCharString_pushBack(materialNames, copy, alloc, e_rr)) {
 				CharString_free(&copy, alloc);
+				s_uccess = false;
 				goto clean;
 			}
 		}
