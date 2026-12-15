@@ -2218,6 +2218,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 ) {
 
 	Bool s_uccess = true;
+	Bool pullsRecorded = false;
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
 	//Unpack ext
@@ -2698,6 +2699,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		const U32 readbacks = GraphicsDevice_claimBreadcrumb(device, GRAPHICS_BREADCRUMB_READBACKS);
 		VkGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 1, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT);
 
+		pullsRecorded = true;
 		gotoIfError3(clean, GraphicsDeviceRef_flushPendingPulls(deviceRef, &state, e_rr));
 
 		VkGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 2, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
@@ -2752,7 +2754,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//End buffer
 
-		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->endCommandBuffer(commandBuffer), e_rr));
+		const VkResult endRes = device->failEndCommandBuffer ?
+			VK_ERROR_OUT_OF_HOST_MEMORY : deviceExt->endCommandBuffer(commandBuffer);
+
+		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, endRes, e_rr));
 	}
 
 	//Submit queue
@@ -2840,6 +2845,9 @@ clean:
 	if(!s_uccess) {
 
 		if(!VkGraphicsDevice_isFencePending(deviceExt, device->fifId)) {
+
+			if(pullsRecorded)
+				GraphicsDevice_abandonPulls(device, device->fifId);
 
 			const VkSubmitInfo emptySubmit = (VkSubmitInfo) {
 				.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
