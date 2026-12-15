@@ -43,6 +43,7 @@
 
 namespace oxc { namespace c {
 	#include "types/base/error.h"
+	#include "types/base/atomic.h"
 	#include "types/base/thread.h"
 	#include "types/base/time.h"
 	#include "types/test/test.h"
@@ -362,6 +363,7 @@ typedef struct WaitThreadContext {
 typedef struct WakeThreadContext {
 	oxc::c::WindowManager *manager;
 	oxc::c::Bool succeeded;
+	oxc::c::AtomicI64 wakeStart;
 } WakeThreadContext;
 
 extern "C" {
@@ -379,7 +381,11 @@ extern "C" {
 		using namespace oxc::c;
 
 		WakeThreadContext *ctx = (WakeThreadContext*) ptr;
-		Thread_sleep(10 * MS);
+
+		if(!Thread_sleep(10 * MS))
+			return;
+
+		AtomicI64_store(&ctx->wakeStart, (I64) Time_now());
 		ctx->succeeded = WindowManager_wakeup(ctx->manager);
 	}
 }
@@ -428,7 +434,10 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 		WindowManager_free(&mgr);
 }
 
-extern "C" void Test_platformsWaitNative(oxc::c::Test *t, oxc::c::WindowManager *manager) {
+//The native rows that need no wake source: a zero timeout, a timed wait and a wait from the wrong thread.
+//The platform units call this, then the wake rows through Test_platformsWaitWakeNative or their own skip.
+
+extern "C" void Test_platformsWaitNativeCommon(oxc::c::Test *t, oxc::c::WindowManager *manager) {
 
 	using namespace oxc;
 	using namespace oxc::c;
@@ -460,26 +469,53 @@ extern "C" void Test_platformsWaitNative(oxc::c::Test *t, oxc::c::WindowManager 
 		wrongThread.error.genericError == EGenericError_InvalidOperation &&
 		wrongThread.error.paramId == 0 && wrongThread.error.errorSubId == 0
 	);
+}
 
-	const Ns wakeStart = Time_now();
+//The two wake rows, for a manager with a registered wake source.
+
+extern "C" void Test_platformsWaitWakeNative(oxc::c::Test *t, oxc::c::WindowManager *manager) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	if(!Test_assert(t, "waitEventsDrainPending", WindowManager_waitEvents(manager, 0, &t->err)))
+		return;
+
+	const Ns queuedStart = Time_now();
+
 	Test_assert(
 		t, "wakeupPending", WindowManager_wakeup(manager) &&
-		WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - wakeStart < SECOND
+		WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - queuedStart < SECOND
 	);
 
-	WakeThreadContext wake;
-	wake.manager = manager;
-	wake.succeeded = false;
-	thread = NULL;
-	const Bool wakeCreated = Thread_create(t->alloc, Test_waitWakeupThread, &wake, &thread, &t->err);
+	if(!Test_assert(t, "waitEventsDrainWorker", WindowManager_waitEvents(manager, 0, &t->err)))
+		return;
 
+	WakeThreadContext wake = { manager, false, { 0 } };
+	Thread *thread = nullptr;
+	const Ns start = Time_now();
+	const Bool created = Thread_create(t->alloc, Test_waitWakeupThread, &wake, &thread, &t->err);
 	Bool woke = false;
 
-	if(wakeCreated) {
-		const Ns otherStart = Time_now();
-		woke = WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - otherStart < 2 * SECOND;
+	//Other events can end a wait before the worker calls wakeup. Keep the original deadline.
+
+	Ns elapsed = 0;
+
+	while(created && elapsed < 2 * SECOND) {
+
+		if(!WindowManager_waitEvents(manager, 3 * SECOND - elapsed, &t->err))
+			break;
+
+		const Ns end = Time_now();
+		elapsed = end - start;
+		const Ns wakeStart = (Ns) AtomicI64_load(&wake.wakeStart);
+
+		if(wakeStart && wakeStart <= end) {
+			woke = elapsed < 2 * SECOND;
+			break;
+		}
 	}
 
-	const Bool wakeJoined = wakeCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
-	Test_assert(t, "wakeupOtherThread", wakeCreated && wake.succeeded && wakeJoined && woke);
+	const Bool joined = created && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
+	Test_assert(t, "wakeupOtherThread", joined && wake.succeeded && woke);
 }

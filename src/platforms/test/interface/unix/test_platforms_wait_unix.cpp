@@ -25,11 +25,13 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/time.h"
 }}
 
 using namespace oxc::c;
 
-extern "C" void Test_platformsWaitNative(Test *t, WindowManager *manager);
+extern "C" void Test_platformsWaitNativeCommon(Test *t, WindowManager *manager);
+extern "C" void Test_platformsWaitWakeNative(Test *t, WindowManager *manager);
 
 extern "C" void Test_platformsWaitPlatform(Test *t, WindowManager *manager) {
 
@@ -43,6 +45,24 @@ extern "C" void Test_platformsWaitPlatform(Test *t, WindowManager *manager) {
 			refused && err.genericError == EGenericError_UnsupportedOperation && err.paramId == 0 && err.errorSubId == 0
 		);
 	#else
-		Test_platformsWaitNative(t, manager);
+		Test_platformsWaitNativeCommon(t, manager);
+
+		//A NULL platformData means the manager has no wake source.
+
+		if(manager->platformData.ptr) {
+			Test_platformsWaitWakeNative(t, manager);
+			return;
+		}
+
+		//No wake source: check the successful no-op wake and the finite fallback wait.
+
+		const Ns wakeStart = Time_now();
+		Test_assert(
+			t, "wakeupNoSource", WindowManager_wakeup(manager) &&
+			WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - wakeStart < SECOND
+		);
+
+		Test_print(t, "wakeupPending skipped: the manager has no wake source");
+		Test_print(t, "wakeupOtherThread skipped: the manager has no wake source");
 	#endif
 }

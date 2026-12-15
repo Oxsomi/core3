@@ -29,8 +29,17 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-extern "C" void Test_platformsWaitNative(Test *t, WindowManager *manager);
+extern "C" void Test_platformsWaitNativeCommon(Test *t, WindowManager *manager);
+extern "C" void Test_platformsWaitWakeNative(Test *t, WindowManager *manager);
 
 extern "C" void Test_platformsWaitPlatform(Test *t, WindowManager *manager) {
-	Test_platformsWaitNative(t, manager);
+	Test_platformsWaitNativeCommon(t, manager);
+
+	if(manager->platformData.ptr)
+		Test_platformsWaitWakeNative(t, manager);
+
+	else {
+		Test_print(t, "wakeupPending skipped: the manager has no wake source");
+		Test_print(t, "wakeupOtherThread skipped: the manager has no wake source");
+	}
 }
