@@ -1144,20 +1144,7 @@ function(oxc3_add_test_command)
 
 endfunction()
 
-# Style gate for a project built on OxC3: runs the style checker that ships with the package over one folder
-# of the consumer's own tree, with the consumer's own config.
-#
-#   oxc3_add_style_check(
-#       NAME    myproject_style          # the custom target and the ctest test this creates
-#       ROOT    ${CMAKE_SOURCE_DIR}/src  # the folder that gets scanned
-#       [CONFIG myproject_style.json]    # project config: extensions, ignore, banner, pathComment, banned, severity
-#       [REPORT style_report.json]       # where to write {"rule": {"path": count}}
-#   )
-#
-# A relative CONFIG is resolved against the calling CMakeLists' source directory, a relative REPORT against
-# its binary directory; absolute paths work as well.
-# The checker itself is found next to this file in the package (../tools/style) or, when OxC3 is used from
-# its own tree, in the tree's src/tools.
+# ROOT and CONFIG are relative to the source directory, REPORT to the binary directory.
 
 function(oxc3_add_style_check)
 
@@ -1167,7 +1154,7 @@ function(oxc3_add_style_check)
 		message(FATAL_ERROR "oxc3_add_style_check: NAME and ROOT are required")
 	endif()
 
-	# A machine without Python 3 must refuse at configure, not run the build with a gate that never runs.
+	cmake_path(ABSOLUTE_PATH SC_ROOT BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 	find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 	if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/style/check_style.py")

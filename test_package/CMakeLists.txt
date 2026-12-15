@@ -55,7 +55,7 @@ foreach(target oxc3_c oxc3_cpp)
 endforeach()
 
 # The style checker ships in the package: two consumer calls, one clean folder and one with a banned call.
-oxc3_add_style_check(NAME oxc3_style_clean ROOT "${CMAKE_CURRENT_SOURCE_DIR}/style_clean"
+oxc3_add_style_check(NAME oxc3_style_clean ROOT style_clean
 	CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/style.json")
 oxc3_add_style_check(NAME oxc3_style_wrong ROOT "${CMAKE_CURRENT_SOURCE_DIR}/style_wrong"
 	CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/style.json")

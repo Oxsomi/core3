@@ -597,7 +597,7 @@ class CmakeCommentSpaceTests(unittest.TestCase):
 
 
 class ProjectConfigTests(unittest.TestCase):
-    """--config and --report: a project built on OxC3 gates its own folders with its own rules."""
+    """--config and --report: a project built on OxC3 checks its own folders."""
 
     ACME = ["Copyright (C) 2026 ACME", "No warranty; see the project license."]
     CONFIG = json.dumps({"extensions": [".c", ".py", ".hlsl"], "banner": {"file": "acme_banner.txt"},
@@ -656,6 +656,7 @@ class ProjectConfigTests(unittest.TestCase):
             ("unknown key", '{"pathComment": {"strip": []}, "colour": "blue"}', "unknown key 'colour'"),
             ("missing banner file", '{"banner": {"file": "absent.txt"}}',
              "missing file for key 'banner.file': 'absent.txt'"),
+            ("outside banner", '{"banner": {"file": "../outside.txt"}}', "inside the scanned root"),
             ("bad regex", '{"banned": [{"name": "getenv", "pattern": "(", "message": "no"}]}',
              "banned row 'getenv' has a bad regex"),
             ("message not a string", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": 5}]}',
@@ -757,7 +758,19 @@ class ProjectConfigTests(unittest.TestCase):
         report = self.assertFixture(files, 0, ["trailingWhitespace"], "Style check passed", config)
         self.assertEqual(report, {"trailingWhitespace": {"src/app/main.c": 1}})
         capped = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body="int x;  \n" * 25)}
-        self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
+        report = self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
+        self.assertEqual(report["trailingWhitespace"]["src/app/main.c"], 25)
+        capped["src/app/main.c"] += "void *p = malloc(4);\n"
+        self.assertFixture(capped, 1, ["B1", "trailingWhitespace"], "warning limit reached", config)
+
+    def test_ignore_cmake_file(self):
+        config = json.dumps({**json.loads(self.CONFIG), "ignore": ["generated.cmake"]})
+        self.assertFixture({"generated.cmake": "#missing space\n"}, 0, [], config=config)
+
+    def test_long_banner(self):
+        banner = ["Line " + str(i) for i in range(31)]
+        files = {"acme_banner.txt": "\n".join(banner), "src/app/main.c": self.clean("src/app/main.c", banner)}
+        self.assertFixture(files, 0, [])
 
 
 if __name__ == "__main__":

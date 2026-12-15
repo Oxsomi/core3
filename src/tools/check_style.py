@@ -365,6 +365,7 @@ SEVERITY_RULES = (
     "banner", "pathComment", "pragmaOnce", "windowsHeader", "posixHeader", "conflictMarker", "consecutiveBlank",
     "lineLength", "trailingWhitespace", "indentSpaces", "midLineTab", "absoluteInclude", "caseAlignment",
     "boolBeforeError", "blankAfterCloser", "spacing", "duplicateNames", "cmakeComment", "eofNewline", "nonAscii",
+    "embeddedShader",
 ) + tuple(rule["id"] for rule in BANNED_SYMBOLS)
 
 # The OxC3 defaults in the shape a project config is parsed into; banner lines are matched
@@ -417,11 +418,18 @@ def _load_banner(banner: dict, root: str) -> list:
     if "file" not in banner:
         config_refuse("missing key 'banner.file'")
     name = banner["file"]
-    if not isinstance(name, str) or not os.path.isfile(os.path.join(root, name)):
-        config_refuse(f"missing file for key 'banner.file': '{name}'")
-    with open(os.path.join(root, name), encoding='utf-8') as f:
-        # Comment markers are stripped here so the file may carry them in any style.
-        lines = [_strip_comment(line) for line in f.read().splitlines()]
+    _expect(name, str, "a string", "banner.file")
+    try:
+        base = os.path.realpath(root)
+        path = os.path.realpath(os.path.join(base, name))
+        if os.path.isabs(name) or os.path.commonpath((base, path)) != base:
+            config_refuse("'banner.file' must be relative to and inside the scanned root")
+        if not os.path.isfile(path):
+            config_refuse(f"missing file for key 'banner.file': '{name}'")
+        with open(path, encoding='utf-8') as f:
+            lines = [_strip_comment(line) for line in f.read().splitlines()]
+    except (OSError, ValueError) as exc:
+        config_refuse(f"cannot read 'banner.file': {exc}")
     if not lines:
         config_refuse(f"empty file for key 'banner.file': '{name}'")
     return lines
@@ -450,7 +458,7 @@ def _load_banned_row(row, index: int) -> dict:
         config_refuse(f"banned row '{name}' needs a 'pattern'")
     try:
         compiled = re.compile(pattern)
-    except re.error as exc:
+    except (re.error, OverflowError) as exc:
         config_refuse(f"banned row '{name}' has a bad regex: {exc}")
     if "message" in row:
         message = row["message"]
@@ -478,7 +486,7 @@ def load_config(path: str, root: str) -> dict:
             raw = json.load(f)
     except OSError as exc:
         config_refuse(f"cannot read '{path}': {exc}")
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         config_refuse(f"'{path}' is not valid JSON: {exc}")
 
     if not isinstance(raw, dict):
@@ -510,17 +518,18 @@ def load_config(path: str, root: str) -> dict:
             config["banned"] = [rule for rule in config["banned"] if rule["id"] != builtin_id]
     banned_rows = raw.get("banned", [])
     _expect(banned_rows, list, "a list of row objects", "banned")
+    valid_names = set(SEVERITY_RULES)
     for index, row in enumerate(banned_rows):
         loaded = _load_banned_row(row, index)
-        if loaded["id"] in SEVERITY_RULES or any(rule["id"] == loaded["id"] for rule in config["banned"]):
+        if loaded["id"] == "readError" or loaded["id"] in valid_names:
             config_refuse(f"banned row '{loaded['id']}' reuses the name of another rule")
+        valid_names.add(loaded["id"])
         config["banned"].append(loaded)
 
     severity = raw.get("severity", {})
     _expect(severity, dict, "an object of rule name to 'error' or 'report'", "severity")
-    valid_rules = SEVERITY_RULES + tuple(row["id"] for row in config["banned"])
     for rule, level in severity.items():
-        if rule not in valid_rules:
+        if rule not in valid_names:
             config_refuse(f"unknown rule 'severity.{rule}'")
         if level not in ("error", "report"):
             config_refuse(f"'severity.{rule}' must be 'error' or 'report'")
@@ -557,9 +566,9 @@ def check_license(lines: list[str], banner_lines: list[str]) -> str | None:
         return "missing license header (first line not found)"
     for i, expected in enumerate(banner_lines):
         idx = start + i
-        if idx >= len(candidates):
+        if idx >= len(lines):
             return f"license header truncated at line {i + 1} of expected text"
-        actual = candidates[idx].strip()
+        actual = _strip_comment(lines[idx]).strip()
         if actual != expected:
             return (
                 f"license header mismatch at expected line {i + 1}:\n"
@@ -878,10 +887,18 @@ def check_file(
     is_header: bool,
     collect_todos: bool,
     config: dict,
-) -> tuple[list[tuple[str | None, str]], list[tuple[int, str, str]]]:
-    """Violations as (rule name for the report, printed line) pairs, plus collected TODO lines."""
-    violations: list[tuple[str | None, str]] = []
+) -> tuple[list[str], dict[str, int], list[tuple[int, str, str]]]:
+    """Cap displayed messages while counting every violation, including errors beyond the cap."""
+    violations: list[str] = []
+    counts: dict[str, int] = {}
     todos: list[tuple[int, str, str]] = []
+
+    def add(rule: str, msg: str) -> None:
+        counts[rule] = counts.get(rule, 0) + 1
+        if len(violations) < max_warn:
+            violations.append(msg)
+        elif len(violations) == max_warn:
+            violations.append("  ... (warning limit reached, further violations omitted)")
 
     # The C-structure rules run on the C extensions only; the text rules run on every configured extension.
     c_struct = os.path.splitext(rel)[1].lower() in C_EXTENSIONS
@@ -890,59 +907,46 @@ def check_file(
         with open(path, 'rb') as f:
             raw = f.read()
     except OSError as e:
-        return [("readError", f"  ERROR: cannot read file: {e}")], []
+        return [f"  ERROR: cannot read file: {e}"], {"readError": 1}, []
 
     # ── 5. Non-ASCII bytes ────────────────────────────────────────────────
     raw_lines = raw.split(b'\n')
     for lineno, raw_line in enumerate(raw_lines, start=1):
         for bytepos, byte in enumerate(raw_line):
             if byte > 0x7F:
-                violations.append((
+                add(
                     "nonAscii",
                     f"  line {lineno}, col {bytepos + 1}: "
                     f"non-ASCII byte 0x{byte:02X} (UTF-8/extended chars disallowed)",
-                ))
-                if len(violations) >= max_warn:
-                    violations.append((None, "  ... (warning limit reached, further violations omitted)"))
-                    return violations, todos
+                )
 
     # ── 6. EOF newline ────────────────────────────────────────────────────
     if len(raw) == 0:
-        violations.append(("eofNewline", "  file is empty"))
-        return violations, todos
+        add("eofNewline", "  file is empty")
+        return violations, counts, todos
     if raw[-1:] != b'\n':
-        violations.append(("eofNewline", "  file does not end with a newline"))
+        add("eofNewline", "  file does not end with a newline")
     elif raw[-2:] == b'\n\n':
-        violations.append(("eofNewline", "  file ends with more than one newline (extra blank line at EOF)"))
+        add("eofNewline", "  file ends with more than one newline (extra blank line at EOF)")
 
     text  = raw.decode('ascii', errors='replace')
     lines = text.splitlines()
 
-    def add(rule: str, msg: str) -> bool:
-        violations.append((rule, msg))
-        if len(violations) >= max_warn:
-            violations.append((None, "  ... (warning limit reached, further violations omitted)"))
-            return True
-        return False
-
     # ── 10. License header ────────────────────────────────────────────────
     lic_err = check_license(lines, config["banner"])
     if lic_err:
-        if add("banner", f"  {lic_err}"):
-            return violations, todos
+        add("banner", f"  {lic_err}")
 
     # ── 10b. File-path comment after license ──────────────────────────────
     fp_err = check_file_path_comment(lines, rel, config["banner"], config["path_strip"])
     if fp_err:
-        if add("pathComment", f"  {fp_err}"):
-            return violations, todos
+        add("pathComment", f"  {fp_err}")
 
     # ── 9. #pragma once (headers only) ───────────────────────────────────
     if is_header:
         has_pragma = any(re.match(r'^\s*#\s*pragma\s+once\b', l) for l in lines)
         if not has_pragma:
-            if add("pragmaOnce", "  missing #pragma once (use #pragma once, not #ifndef guards)"):
-                return violations, todos
+            add("pragmaOnce", "  missing #pragma once (use #pragma once, not #ifndef guards)")
         # Only flag a #ifndef as an include guard when it is immediately
         # followed (on the next non-blank line) by #define <same-macro>.
         # A plain feature-flag #ifndef (e.g. #ifndef GRAPHICS_API_DYNAMIC)
@@ -961,8 +965,7 @@ def check_file(
                     break
             return False
         if _has_include_guard(lines):
-            if add("pragmaOnce", "  #ifndef include guard found, use #pragma once instead"):
-                return violations, todos
+            add("pragmaOnce", "  #ifndef include guard found, use #pragma once instead")
 
     # ── 13. windows.h guard check (file-level) ───────────────────────────
     # Files inside a .../windows/... directory are unconditionally allowed.
@@ -978,13 +981,12 @@ def check_file(
                 guard_seen = True
             if _WINDOWS_H_RE.match(line):
                 if not guard_seen:
-                    if add(
+                    add(
                         "windowsHeader",
                         f"  line {lineno}: <windows.h> included outside a "
                         f"#if _PLATFORM_TYPE == PLATFORM_WINDOWS guard "
                         f"and outside a windows/ directory"
-                    ):
-                        return violations, todos
+                    )
 
     # ── 14. POSIX headers outside unix directories ────────────────────────
     in_unix_dir  = "/unix/" in rel or rel.startswith("unix/")
@@ -999,18 +1001,16 @@ def check_file(
                 header = m.group(1)
                 # Match on the last component (e.g. sys/types.h -> sys/types.h)
                 if header in POSIX_HEADERS:
-                    if add(
+                    add(
                         "posixHeader",
                         f"  line {lineno}: POSIX header <{header}> included outside "
                         f"a unix/ directory"
-                    ):
-                        return violations, todos
+                    )
 
     # ── 15. Unmerged Git conflict markers ────────────────────────────────
     for lineno, line in enumerate(lines, start=1):
         if _CONFLICT_MARKER_RE.match(line):
-            if add("conflictMarker", f"  line {lineno}: unmerged Git conflict marker '{line[:7]}'"):
-                return violations, todos
+            add("conflictMarker", f"  line {lineno}: unmerged Git conflict marker '{line[:7]}'")
 
     # Pre-compute which banned-symbol rules apply to this file
     active_rules = [
@@ -1028,8 +1028,7 @@ def check_file(
         if line.strip() == "":
             consecutive_blank += 1
             if consecutive_blank > 1:
-                if add("consecutiveBlank", f"  line {lineno}: multiple consecutive blank lines"):
-                    return violations, todos
+                add("consecutiveBlank", f"  line {lineno}: multiple consecutive blank lines")
             continue
         else:
             consecutive_blank = 0
@@ -1043,49 +1042,44 @@ def check_file(
         # ── 1. Line length ────────────────────────────────────────────────
         line_cols = visual_length(line)
         if line_cols > max_line_len:
-            if add("lineLength",
+            add("lineLength",
                    f"  line {lineno}, col {max_line_len + 1}: "
                    f"line too long ({line_cols} > {max_line_len} columns, "
-                   f"tabs counted to the next multiple of {TAB_WIDTH})"):
-                return violations, todos
+                   f"tabs counted to the next multiple of {TAB_WIDTH})")
 
         # ── 2. Trailing whitespace ────────────────────────────────────────
         rstripped = line.rstrip('\t ')
         if len(rstripped) != len(line):
             trailing_char = 'tab' if line[-1] == '\t' else 'space'
-            if add("trailingWhitespace",
+            add("trailingWhitespace",
                    f"  line {lineno}, col {len(rstripped) + 1}: "
-                   f"trailing {trailing_char}(s) at end of line"):
-                return violations, todos
+                   f"trailing {trailing_char}(s) at end of line")
 
         # ── 3. Spaces used for indentation ────────────────────────────────
         indent_len   = len(line) - len(line.lstrip('\t '))
         indent_chars = line[:indent_len]
         if ' ' in indent_chars:
             col = indent_chars.index(' ') + 1
-            if add("indentSpaces",
+            add("indentSpaces",
                    f"  line {lineno}, col {col}: "
-                   f"space used for indentation (use tabs)"):
-                return violations, todos
+                   f"space used for indentation (use tabs)")
 
         # ── 7. Mid-line tab ───────────────────────────────────────────────
         rest    = line[indent_len:]
         tab_pos = rest.find('\t')
         if tab_pos != -1:
             col = indent_len + tab_pos + 1
-            if add("midLineTab",
+            add("midLineTab",
                    f"  line {lineno}, col {col}: "
-                   f"tab in non-indentation position (mid-line alignment tab)"):
-                return violations, todos
+                   f"tab in non-indentation position (mid-line alignment tab)")
 
 
         # ── 11. Absolute #include path ────────────────────────────────────
         m = _ABS_INCLUDE.match(line)
         if m:
-            if add("absoluteInclude",
+            add("absoluteInclude",
                    f"  line {lineno}: absolute #include path \"{m.group(1)}\" "
-                   f"\u2014 use relative paths or <system> headers only"):
-                return violations, todos
+                   f"\u2014 use relative paths or <system> headers only")
 
         # ── Banned symbols (skip pure comment lines & inline comments) ────
         stripped = line.lstrip()
@@ -1093,6 +1087,7 @@ def check_file(
             stripped.startswith('//')
             or stripped.startswith('*')
             or stripped.startswith('/*')
+            or (rel.lower().endswith('.py') and stripped.startswith('#'))
         )
         if not is_comment:
             # Strip trailing inline // comment so that words inside it
@@ -1102,36 +1097,31 @@ def check_file(
                 m = rule["pattern"].search(code_part)
                 if m:
                     symbol = m.group(0).rstrip('(').strip()
-                    if add(rule["id"],
+                    add(rule["id"],
                            f"  line {lineno}, col {m.start() + 1}: "
-                           f"{rule['message'].format(symbol)}"):
-                        return violations, todos
+                           f"{rule['message'].format(symbol)}")
 
     # ── 16. Aligned case tables ─────────────────────────────────────────
     if c_struct:
         for msg in check_case_alignment(lines):
-            if add("caseAlignment", msg):
-                return violations, todos
+            add("caseAlignment", msg)
 
     # ── 17. Bool directly before Error* in C++ headers ───────────────────
     if rel.endswith('.hpp'):
         for msg in check_bool_before_error(text, rel.startswith('include/')):
-            if add("boolBeforeError", msg):
-                return violations, todos
+            add("boolBeforeError", msg)
 
     # ── 18. Blank line after a multi-line statement's closer ─────────────
     if c_struct:
         for msg in check_blank_after_closer(lines):
-            if add("blankAfterCloser", msg):
-                return violations, todos
+            add("blankAfterCloser", msg)
 
     # Token-aware checks leave ambiguous syntax and macro bodies to manual review.
     if c_struct:
         for issue in check_spacing(text):
-            if add("spacing", f"  line {issue.line}: [{issue.rule}] {issue.message}"):
-                return violations, todos
+            add("spacing", f"  line {issue.line}: [{issue.rule}] {issue.message}")
 
-    return violations, todos
+    return violations, counts, todos
 
 
 # ---------------------------------------------------------------------------
@@ -1246,7 +1236,7 @@ MSVC_STRING_LITERAL_MAX = 16380
 
 SHADER_INCLUDE_DIR = 'include/shader_compiler/shaders'
 
-def check_embedded_shader_headers(root: str) -> int:
+def check_embedded_shader_headers(root: str, ignore: list, report_hit) -> int:
 
     shader_dir = os.path.join(root, *SHADER_INCLUDE_DIR.split('/'))
 
@@ -1257,7 +1247,8 @@ def check_embedded_shader_headers(root: str) -> int:
 
     for fname in sorted(os.listdir(shader_dir)):
 
-        if not fname.endswith('.hlsli'):
+        rel = f'{SHADER_INCLUDE_DIR}/{fname}'
+        if not fname.endswith('.hlsli') or _ignored(rel, ignore):
             continue
 
         path = os.path.join(shader_dir, fname)
@@ -1279,6 +1270,7 @@ def check_embedded_shader_headers(root: str) -> int:
                 print("EMBEDDED SHADER HEADER TOO BIG FOR MSVC:", flush=True)
 
             bad += 1
+            report_hit("embeddedShader", rel)
             print(
                 f"  {SHADER_INCLUDE_DIR}/{fname}: raw string {i + 1} is {size} bytes, "
                 f"over MSVC's {MSVC_STRING_LITERAL_MAX} byte limit (C2026)"
@@ -1355,14 +1347,14 @@ def scan(
         for fname in filenames:
             ext  = os.path.splitext(fname)[1].lower()
             full = os.path.join(dirpath, fname)
+            if _ignored(rel_dir + fname, config["ignore"]):
+                continue
             # CMake files get only the comment-space check (rule 22); they are kept out of
             # the scanned extensions so none of the C rules and not the duplicate-name check run on them.
             if fname == 'CMakeLists.txt' or ext == '.cmake':
                 cmake_files.append(full)
                 continue
             if ext not in config["extensions"]:
-                continue
-            if config["ignore"] and _ignored(rel_dir + fname, config["ignore"]):
                 continue
             all_files.append(full)
             names_to_paths[fname].append(full)
@@ -1372,18 +1364,16 @@ def scan(
     # The --report mapping: rule name -> scanned-relative path -> number of times the rule fired.
     report: dict[str, dict[str, int]] = {}
 
-    def report_hit(rule: str | None, rel: str) -> None:
-        """Count one firing of one rule for one file, skipping limit lines that carry no rule."""
-        if rule is not None:
-            report.setdefault(rule, {})
-            report[rule][rel] = report[rule].get(rel, 0) + 1
+    def report_hit(rule: str, rel: str, count: int = 1) -> None:
+        paths = report.setdefault(rule, {})
+        paths[rel] = paths.get(rel, 0) + count
 
-    def is_error(rule: str | None) -> bool:
-        """A violation fails the run unless it is a cap line or its rule has severity 'report' in the config."""
-        return rule is not None and config["severity"].get(rule, "error") == "error"
+    def is_error(rule: str) -> bool:
+        return config["severity"].get(rule, "error") == "error"
 
-    # ── Embedded shader header size check ─────────────────────────────────
-    bad_files += check_embedded_shader_headers(root)
+    shader_errors = check_embedded_shader_headers(root, config["ignore"], report_hit)
+    if is_error("embeddedShader"):
+        bad_files += shader_errors
 
     # ── Duplicate filename check ──────────────────────────────────────────
     dup_found = False
@@ -1410,16 +1400,17 @@ def scan(
         is_inc_fragment = any(fname_lower.endswith(m) for m in INC_FRAGMENT_MARKERS)
         is_header       = (ext in HEADER_EXTENSIONS) and not is_inc_fragment
         rel             = _norm(os.path.relpath(path, root))
-        viols, todos = check_file(
+        viols, counts, todos = check_file(
             path, rel, max_line_len, max_warn, is_header, collect_todos, config
         )
-        if viols:
-            if any(is_error(rule) for rule, _ in viols):
-                bad_files += 1
-            print(f"FAIL  {rel}")
-            for rule, msg in viols:
+        if counts:
+            failed = any(is_error(rule) for rule in counts)
+            bad_files += int(failed)
+            print("FAIL  " + rel if failed else "REPORT  " + rel)
+            for msg in viols:
                 print(msg)
-                report_hit(rule, rel)
+            for rule, count in counts.items():
+                report_hit(rule, rel, count)
             print()
         for lineno, tag, text in todos:
             all_todos.append((rel, lineno, tag, text))
@@ -1430,13 +1421,16 @@ def scan(
         try:
             with open(path, 'rb') as f:
                 raw = f.read()
-        except OSError:
+        except OSError as exc:
+            print(f"FAIL  {rel}  {exc}")
+            report_hit("readError", rel)
+            bad_files += 1
             continue
         viols = check_cmake_comment_space(raw.decode('ascii', errors='replace').splitlines())
         if viols:
             if is_error("cmakeComment"):
                 bad_files += 1
-            print(f"FAIL  {rel}")
+            print("FAIL  " + rel if is_error("cmakeComment") else "REPORT  " + rel)
             for msg in viols:
                 print(msg)
                 report_hit("cmakeComment", rel)
