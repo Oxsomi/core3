@@ -31,7 +31,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The 8 bit codes the recommendations publish for the three primaries, as { Y, Cb, Cr }.
+//Rounded 8-bit limited-range codes in Y, Cb, Cr order.
 
 static const U32 primaryCodes[EColorMatrix_Count][3][3] = {
 	{ { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 } },
@@ -115,9 +115,8 @@ static Bool primaryCodeMatches(EColorMatrix m, U32 p) {
 
 static Bool primaryDecodesBack(EColorMatrix m, U32 p) {
 
-	//The published codes are rounded to 8 bit, so a primary comes back within a code value and a half
-
-	const oxc::F32x4 ycbcr(F32x4_rgbToYcbcr(primary(p).handle(), m, EColorRange_Limited));
+	const U32 *code = primaryCodes[m][p];
+	const oxc::F32x4 ycbcr(code[0] / 255.0f, code[1] / 255.0f, code[2] / 255.0f, 1);
 	const oxc::F32x4 rgb(F32x4_ycbcrToRgb(ycbcr.handle(), m, EColorRange_Limited));
 
 	Bool matches = true;
@@ -200,7 +199,7 @@ static void testColorRoundTrip(Test *t) {
 				roundTrip &= F32_abs(back.x() - v.x()) < 1e-5f && F32_abs(back.y() - v.y()) < 1e-5f &&
 					F32_abs(back.z() - v.z()) < 1e-5f;
 
-				alpha &= back.w() == v.w();
+				alpha &= ycbcr.w() == v.w() && back.w() == v.w();
 			}
 		}
 	}
@@ -223,7 +222,7 @@ static void testColorPassThrough(Test *t) {
 	Test_assert(t, "superblack keeps its alpha", superblack.w() == 1.0f);
 }
 
-extern "C" void Test_color(oxc::c::Test *t) {
+extern "C" void Test_color(Test *t) {
 
 	testColorAnchors(t);
 	testColorPrimaries(t);

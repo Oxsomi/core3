@@ -86,7 +86,7 @@ static inline ColorTransform Color_ycbcrToRgbTransform(EColorMatrix matrix, ECol
 	return t;
 }
 
-//Encoded Y'Cb'Cr' in, encoded R'G'B' out, both [0, 1] with the range still in them. Alpha passes through.
+//Encoded Y'Cb'Cr' to R'G'B'. Nominal values are in [0, 1]. Excursions and alpha pass through unclamped.
 
 static inline F32x4 F32x4_ycbcrToRgb(F32x4 v, EColorMatrix matrix, EColorRange range) {
 	ColorTransform t = Color_ycbcrToRgbTransform(matrix, range);

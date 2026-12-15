@@ -127,9 +127,7 @@ void Test_shaderCompilerBuiltInIncludes(Test *t) {
 		Compiler_findBuiltInInclude(CharString_createRefCStrConst("mat.hlsli"))
 	));
 
-	//A shader including @color.hlsli resolves through the built-in table and compiles, both directions
-
-	static const C8 *colorLib =
+	const C8 *colorLib =
 		"#include \"@color.hlsli\"\n"
 		"StructuredBuffer<F32x4> inBuf;\n"
 		"RWStructuredBuffer<F32x4> outBuf;\n"
@@ -153,7 +151,7 @@ void Test_shaderCompilerBuiltInIncludes(Test *t) {
 		Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
 
 	Test_assert(t, "@color.hlsli compiles both directions (spirv)", compiled);
-	Test_assert(t, "@color.hlsli produced a binary", compiled && out.length == 1);
+	Test_assert(t, "@color.hlsli produced a binary", compiled && out.length == 1 && Buffer_length(out.ptr[0]));
 
 	ListBuffer_freeUnderlying(&out, alloc);
 

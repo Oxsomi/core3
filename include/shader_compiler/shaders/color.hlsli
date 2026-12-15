@@ -53,7 +53,7 @@ F32 colorNeutralChroma() {
 	return 128.0 / 255.0;
 }
 
-//Encoded Y'Cb'Cr' to encoded R'G'B', [0, 1] both sides with the range still in them.
+//Encoded Y'Cb'Cr' to R'G'B'. Nominal values are in [0, 1]. Excursions pass through unclamped.
 
 F32x3 ycbcrToRgb(F32x3 v, EColorMatrix matrix, EColorRange range) {
 
