@@ -459,10 +459,10 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 
 			w->lastUpdate = now;
 
-			if(requireDraw && w->callbacks.onDraw)          //Virtual or non Windows
+			if(requireDraw && !w->requireResize && w->callbacks.onDraw)
 				w->callbacks.onDraw(w);
 
-			if(requireDraw && w->type == EWindowType_Physical && (w->hint & EWindowHint_ProvideCPUBuffer))
+			if(requireDraw && !w->requireResize && w->type == EWindowType_Physical && (w->hint & EWindowHint_ProvideCPUBuffer))
 				Window_presentPhysical(w, NULL);
 		}
 
@@ -476,10 +476,8 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 
 		WindowManager_updateExt(manager);
 
-		//The graphics API sets requireResize when a frame's swapchain went out of date or suboptimal. The update
-		// above may already have consumed it with its own fuller refresh; for the managers that don't, fire the
-		// window's resize callback here, so the swapchain is recreated at the current size before the next frame.
-
+		//The graphics API sets requireResize when a frame's swapchain went out of date or suboptimal. A platform update can
+		// already have handled it; otherwise the resize callback fires here, before the next frame.
 		for(U64 i = manager->windows.length - 1; i != U64_MAX; --i) {
 
 			WindowRef *wref = ListWindowPtr_at(manager->windows, i);
@@ -488,14 +486,14 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 			if(!(w->flags & EWindowFlags_IsFinalized))    //Window not ready yet, wait until ready
 				continue;
 
-			if(w->requireResize) {
+			if(!w->requireResize)
+				continue;
 
-				w->requireResize = false;
+			w->requireResize = false;
 
-				Error err = Error_none();
-
-				if(w->callbacks.onResize && !w->callbacks.onResize(w, &err))
-					Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+			if(w->callbacks.onResize && !w->callbacks.onResize(w, e_rr)) {
+				w->requireResize = true;
+				gotoIfError3(clean, false);
 			}
 		}
 	}

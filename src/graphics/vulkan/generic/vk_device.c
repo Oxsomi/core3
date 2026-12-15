@@ -2209,6 +2209,12 @@ void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, VkCommandBuffer co
 	}
 }
 
+static void VkSwapchain_requestResize(Swapchain *swapchain) {
+	swapchain->invalidated = true;
+	if(swapchain->info.window)
+		swapchain->info.window->requireResize = true;
+}
+
 Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -2394,7 +2400,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//Tests only (GraphicsDevice::acquireOutOfDate): a real out of date acquires no image, so neither does this.
 
-		if(!device->acquireOutOfDate)
+		if(device->acquireOutOfDate != acquiredImages + 1)
 			acquired = deviceExt->acquireNextImage(
 				deviceExt->device,
 				swapchainExt->swapchain,
@@ -2404,7 +2410,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				&currImg
 			);
 
-		device->acquireOutOfDate = false;
+		else device->acquireOutOfDate = 0;
 
 		//Tested by name, since checkVkError passes every non-negative result: with no image acquired the semaphore
 		// is never signalled, and a submit waiting on it would never complete.
@@ -2414,15 +2420,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				0, 1 * SECOND, "VkGraphicsDevice_submitCommands() no swapchain image became available"
 			));
 
-		//OUT_OF_DATE comes without an image: invalidate the swapchain and mark the window for a resize, then fail
-		// the frame below, so no command list runs against the previous image, which the presentation engine
-		// still owns.
+		//OUT_OF_DATE comes without an image: request the resize and fail the frame below, so no command list runs against
+		// the previous image, which the presentation engine still owns.
 
-		if(acquired == VK_ERROR_OUT_OF_DATE_KHR) {
-			swapchain->invalidated = true;
-			if(swapchain->info.window)
-				swapchain->info.window->requireResize = true;
-		}
+		if(acquired == VK_ERROR_OUT_OF_DATE_KHR)
+			VkSwapchain_requestResize(swapchain);
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
 
@@ -2818,15 +2820,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		const VkResult presented = deviceExt->queuePresentKHR(queue.queue, &presentInfo);
 
-		//OUT_OF_DATE on the call leaves pResults undefined, so every swapchain in the frame is treated as out of date.
-
+		//OUT_OF_DATE on the call leaves pResults undefined, so every physical swapchain is recreated.
 		if(presented != VK_ERROR_OUT_OF_DATE_KHR)
 			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, presented, e_rr));
 
 		//The results follow the PUSHED order, so walking the caller's list needs the same skip to stay in step.
-		//OUT_OF_DATE skips this swapchain's presentation and invalidates it, so the resize that recreates it has
-		// to happen before the next frame, instead of the submit failing.
-
 		for(U64 i = 0, j = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
 			SwapchainRef *swapchainRef = swapchains->ptr[i];
@@ -2845,11 +2843,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				res = VK_ERROR_OUT_OF_DATE_KHR;
 			}
 
-			if(res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR) {
-				swapchain->invalidated = true;
-				if(swapchain->info.window)
-					swapchain->info.window->requireResize = true;
-			}
+			if(res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR)
+				VkSwapchain_requestResize(swapchain);
 
 			else gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
 		}
@@ -2869,6 +2864,20 @@ clean:
 	if(!s_uccess) {
 
 		if(!VkGraphicsDevice_isFencePending(deviceExt, device->fifId)) {
+
+			//An empty submission consumes the semaphores but leaves these physical images unpresented.
+			U32 left = acquiredImages;
+
+			for(U64 i = 0; left && i < swapchains->length; ++i) {
+
+				Swapchain *pending = SwapchainRef_ptr(swapchains->ptr[i]);
+
+				if(pending->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+					continue;
+
+				VkSwapchain_requestResize(pending);
+				--left;
+			}
 
 			const VkSubmitInfo emptySubmit = (VkSubmitInfo) {
 				.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
