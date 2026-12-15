@@ -330,14 +330,14 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 		acq = SpinLock_lock(&device->allocator.lock, U64_MAX);
 
-		const DeviceMemoryBlock *block = &device->allocator.blocks.ptr[buffer->resource.blockId];
+		DeviceMemoryBlock block = device->allocator.blocks.ptr[buffer->resource.blockId];
 
 		if(acq == ELockAcquire_Acquired)
 			SpinLock_unlock(&device->allocator.lock);
 
 		acq = ELockAcquire_Invalid;
 
-		Bool incoherent = !(block->allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		Bool incoherent = !(block.allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 		if(incoherent)
 			gotoIfError3(clean, ListVkMappedMemoryRange_resize(
@@ -357,7 +357,7 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 			if(incoherent)
 				deviceExt->mappedMemoryRange.ptrNonConst[j] = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
-					.memory = (VkDeviceMemory) block->ext,
+					.memory = (VkDeviceMemory) block.ext,
 					.offset = start + buffer->resource.blockOffset,
 					.size = len
 				};
@@ -412,14 +412,14 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 			acq = SpinLock_lock(&device->allocator.lock, U64_MAX);
 
-			const DeviceMemoryBlock *block = &device->allocator.blocks.ptr[stagingResource->resource.blockId];
+			DeviceMemoryBlock block = device->allocator.blocks.ptr[stagingResource->resource.blockId];
 
 			if(acq == ELockAcquire_Acquired)
 				SpinLock_unlock(&device->allocator.lock);
 
 			acq = ELockAcquire_Invalid;
 
-			Bool incoherent = !(block->allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			Bool incoherent = !(block.allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 			//Copy into our buffer
 
@@ -458,7 +458,7 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 				VkMappedMemoryRange memoryRange = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
-					.memory = (VkDeviceMemory) block->ext,
+					.memory = (VkDeviceMemory) block.ext,
 					.offset = stagingResource->resource.blockOffset,
 					.size = allocRange
 				};
@@ -557,14 +557,14 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 			acq = SpinLock_lock(&device->allocator.lock, U64_MAX);
 
-			const DeviceMemoryBlock *block = &device->allocator.blocks.ptr[staging->resource.blockId];
+			DeviceMemoryBlock block = device->allocator.blocks.ptr[staging->resource.blockId];
 
 			if(acq == ELockAcquire_Acquired)
 				SpinLock_unlock(&device->allocator.lock);
 
 			acq = ELockAcquire_Invalid;
 
-			Bool incoherent = !(block->allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			Bool incoherent = !(block.allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 			//Copy into our buffer
 
@@ -604,8 +604,8 @@ Bool VK_WRAP_FUNC(DeviceBufferRef_flush)(
 
 				VkMappedMemoryRange memoryRange = (VkMappedMemoryRange) {
 					.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
-					.memory = (VkDeviceMemory) block->ext,
-					.offset = location - block->mappedMemoryExt,
+					.memory = (VkDeviceMemory) block.ext,
+					.offset = location - block.mappedMemoryExt,
 					.size = allocRange
 				};
 
