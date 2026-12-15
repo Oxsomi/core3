@@ -2452,7 +2452,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		if(cbufferData)
 			*(CBufferData*)frameData->resource.mappedMemoryExt = *cbufferData;
 
+		ELockAcquire blockLock = SpinLock_lock(&device->allocator.lock, U64_MAX);
 		DeviceMemoryBlock block = device->allocator.blocks.ptr[frameData->resource.blockId];
+
+		if(blockLock == ELockAcquire_Acquired)
+			SpinLock_unlock(&device->allocator.lock);
+
 		Bool incoherent = !(block.allocationTypeExt & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 		if (incoherent) {
