@@ -25,6 +25,7 @@
 #include "jpeg_internal.h"
 #include "formats/jpeg/jpeg.h"
 #include "types/base/error.h"
+#include "types/base/endianness.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
 #include "types/container/texture_format.h"
@@ -39,12 +40,12 @@ const U8 jpeg_zigzag[64] = {
 };
 
 static U16 jpeg_be16(const U8 *d) {
-	return (U16) ((U16) d[0] << 8 | d[1]);
+	return U16_swapEndianness(Buffer_readU16(Buffer_createRefConst(d, 2), 0, NULL, NULL));
 }
 
 //Dots per inch to pixels per metre, rounded (the JFIF spec's own conversion).
 static I32 jpeg_dpiToPerM(U16 dpi) {
-	return (I32) ((U64) dpi * 10000u + 1270u) / 2540u;
+	return (I32) (((U64) dpi * 10000u + 127u) / 254u);
 }
 
 //APP0 payload when it is a JFIF tag: units 1 is dots per inch, 2 dots per cm.
@@ -53,13 +54,14 @@ static void jpeg_parseApp0(const U8 *body, U64 len, JpegFrame *frame) {
 	if(len < 14 || body[0] != 'J' || body[1] != 'F' || body[2] != 'I' || body[3] != 'F' || body[4] != 0)
 		return;
 
-	const U8 units = body[9];
-	const U16 xd = jpeg_be16(body + 10), yd = jpeg_be16(body + 12);
+	const U8 units = body[7];
+	const U16 xd = jpeg_be16(body + 8), yd = jpeg_be16(body + 10);
 
 	if(units == 1) {
 		frame->xPixPerM = jpeg_dpiToPerM(xd);
 		frame->yPixPerM = jpeg_dpiToPerM(yd);
 	}
+
 	else if(units == 2) {
 		frame->xPixPerM = (I32) xd * 100;
 		frame->yPixPerM = (I32) yd * 100;
@@ -82,8 +84,13 @@ static Bool jpeg_parseDqt(const U8 *body, U64 len, JpegFrame *frame) {
 		if(pq != 0 || tq > 3 || len - pos < 64)
 			return false;
 
-		for(U32 i = 0; i < 64; ++i)
+		for(U32 i = 0; i < 64; ++i) {
+
+			if(!body[pos + i])
+				return false;
+
 			frame->quant[tq][jpeg_zigzag[i]] = body[pos + i];    //Natural order for the IDCTs
+		}
 
 		frame->quantSet[tq] = true;
 		pos += 64;
@@ -126,15 +133,13 @@ static Bool jpeg_parseDht(const U8 *body, U64 len, JpegFrame *frame) {
 		for(U32 l = 1; l <= 16; ++l)
 			h->bits[l] = body[tableStart + l - 1];
 
-		//Kraft inequality (T.81 F.1): a prefix code of these lengths needs sum(bits[l] << (16 - l))
-		// <= 2^16. An over-subscribed table would make the canonical assignment overlap code ranges,
-		// so it is refused here instead of being decoded into.
+		//The canonical code must leave the all-ones prefix free for scan padding.
 		U64 kraft = 0;
 
 		for(U32 l = 1; l <= 16; ++l)
 			kraft += (U64) h->bits[l] << (16 - l);
 
-		if(kraft > 65536)
+		if(kraft >= 65536)
 			return false;
 
 		for(U64 i = 0; i < valCount; ++i)
@@ -362,38 +367,37 @@ static Bool jpeg_walk(
 	U64 pos = 2;
 	Bool sawSof = false;
 
-	while(pos + 1 < length) {
+	while(length - pos >= 2) {
 
 		if(data[pos] != 0xFF) {
 			//Fill bytes between markers are 0xFF; anything else is stream corruption.
 			retError(clean, Error_invalidParameter(0, 2, "jpeg_walk()::marker expected"));
 		}
 
-		while(pos + 1 < length && data[pos + 1] == 0xFF)
+		while(length - pos >= 2 && data[pos + 1] == 0xFF)
 			++pos;    //Fill bytes (T.81 B.1.1.2)
 
-		if(pos + 1 >= length)
+		if(length - pos < 2)
 			break;
 
 		const U8 marker = data[pos + 1];
 		pos += 2;
 
-		if(marker == JPEG_M_SOI || marker == JPEG_M_EOI || (marker >= JPEG_M_RST0 && marker <= JPEG_M_RST7))
-			continue;    //Standalone markers carry no segment
+		if(marker == 0x01)
+			continue;
 
 		if (
-			marker == 0x01 || (marker >= 0xC5 && marker <= 0xC9) || (marker >= 0xCA && marker <= 0xCF) ||
-			(marker >= 0xD1 && marker <= 0xD7) || marker == 0x00
-		) {
-			continue;
-		}
+			!marker || marker == JPEG_M_SOI || marker == JPEG_M_EOI ||
+			(marker >= JPEG_M_RST0 && marker <= JPEG_M_RST7) || (marker >= 0xC5 && marker <= 0xCF)
+		)
+			retError(clean, Error_invalidParameter(0, 12, "jpeg_walk()::unexpected marker before scan"));
 
-		if(pos + 2 > length)
+		if(length - pos < 2)
 			retError(clean, Error_invalidParameter(0, 3, "jpeg_walk()::segment length out of bounds"));
 
 		const U64 segLen = jpeg_be16(data + pos);
 
-		if(segLen < 2 || pos + segLen > length)
+		if(segLen < 2 || segLen > length - pos)
 			retError(clean, Error_invalidParameter(0, 4, "jpeg_walk()::segment length out of bounds"));
 
 		const U8 *body = data + pos + 2;
@@ -411,6 +415,7 @@ static Bool jpeg_walk(
 			if(!jpeg_parseDht(body, bodyLen, frame))
 				retError(clean, Error_invalidParameter(0, 6, "jpeg_walk()::malformed DHT"));
 		}
+
 		else if(marker == JPEG_M_SOF0) {
 
 			if(sawSof)
@@ -423,14 +428,17 @@ static Bool jpeg_walk(
 			if(infoOnly)
 				goto clean;
 		}
+
 		else if(marker == JPEG_M_SOF1 || marker == JPEG_M_SOF2 || marker == JPEG_M_SOF3) {
 			retError(clean, Error_invalidParameter(0, 8, "jpeg_walk()::progressive and extended streams are not supported"));
 		}
+
 		else if(marker == JPEG_M_DRI) {
 			if(bodyLen < 2)
 				retError(clean, Error_invalidParameter(0, 9, "jpeg_walk()::malformed DRI"));
 			frame->restartInterval = jpeg_be16(body);
 		}
+
 		else if(marker == JPEG_M_SOS) {
 
 			if(!sawSof)
@@ -472,7 +480,7 @@ Bool Jpeg_readInfo(const U8 *data, U64 length, JpegInfo *infoOut, Error *e_rr) {
 	Bool s_uccess = true;
 
 	if(!data || !infoOut)
-		retError(clean, Error_nullPointer(0, "Jpeg_readInfo()::data and infoOut are required"));
+		retError(clean, Error_nullPointer(!data ? 0 : 2, "Jpeg_readInfo()::data and infoOut are required"));
 
 	JpegFrame frame = { 0 };
 	U64 scanStart = 0;
@@ -513,25 +521,42 @@ typedef struct JpegUpsample {
 	const U32 *sx[JPEG_MAX_COMPONENTS];    //MCU column -> component sample column
 } JpegUpsample;
 
-typedef void (*Jpeg_rowWrite)(const U8 *src0, const U8 *src1, const U8 *src2, const JpegUpsample *up,
-	U32 y, U8 *dst, U32 cols
+typedef void (*Jpeg_rowWrite)(
+	const U8 *src0,
+	const U8 *src1,
+	const U8 *src2,
+	const JpegUpsample *up,
+	U32 y,
+	U8 *dst,
+	U32 cols
 );
 
-static void jpeg_rowGray(const U8 *src0, const U8 *src1, const U8 *src2, const JpegUpsample *up, U32 y,
-	U8 *dst, U32 cols
+static void jpeg_rowGray(
+	const U8 *src0,
+	const U8 *src1,
+	const U8 *src2,
+	const JpegUpsample *up,
+	U32 y,
+	U8 *dst,
+	U32 cols
 ) {
 
 	(void) src1;    //single-component images share the three-source row signature
 	(void) src2;
-
 	const U8 *row = src0 + up->sy[0][y] * up->stride[0];
 
 	for(U32 x = 0; x < cols; ++x)
 		dst[x] = row[up->sx[0][x]];
 }
 
-static void jpeg_rowRgb(const U8 *src0, const U8 *src1, const U8 *src2, const JpegUpsample *up, U32 y,
-	U8 *dst, U32 cols
+static void jpeg_rowRgb(
+	const U8 *src0,
+	const U8 *src1,
+	const U8 *src2,
+	const JpegUpsample *up,
+	U32 y,
+	U8 *dst,
+	U32 cols
 ) {
 
 	const U8 *r0 = src0 + up->sy[0][y] * up->stride[0];
@@ -551,8 +576,8 @@ static void jpeg_idctSized(const JpegBlock block, const U8 *quant, U8 *dst, U32 
 		Jpeg_idct4x4(block, quant, dst, dstStride);
 	else if(ssize == 2)
 		Jpeg_idct2x2(block, quant, dst, dstStride);
-	else
-		Jpeg_idct1x1(block, quant, dst);
+
+	else Jpeg_idct1x1(block, quant, dst);
 }
 
 Bool Jpeg_decode(
@@ -568,14 +593,20 @@ Bool Jpeg_decode(
 	Bool s_uccess = true;
 	Buffer pixels = Buffer_createNull();
 
-	if(!data || !alloc || !infoOut || !pixelsOut)
-		retError(clean, Error_nullPointer(0, "Jpeg_decode()::data, alloc, infoOut and pixelsOut are required"));
+	if(!data)
+		retError(clean, Error_nullPointer(0, "Jpeg_decode()::data is required"));
 
-	if(Buffer_length(*pixelsOut) != 0)
-		retError(clean, Error_invalidParameter(0, 1, "Jpeg_decode()::pixelsOut must be empty or null"));
+	if(!alloc || !alloc->alloc || !alloc->free)
+		retError(clean, Error_nullPointer(2, "Jpeg_decode()::allocation and release callbacks are required"));
+
+	if(!infoOut || !pixelsOut)
+		retError(clean, Error_nullPointer(!infoOut ? 4 : 5, "Jpeg_decode()::both outputs are required"));
+
+	if(pixelsOut->ptr || Buffer_length(*pixelsOut))
+		retError(clean, Error_invalidParameter(5, 1, "Jpeg_decode()::pixelsOut must be empty or null"));
 
 	if(scale != 1 && scale != 2 && scale != 4 && scale != 8)
-		retError(clean, Error_invalidParameter(0, 2, "Jpeg_decode()::scale must be 1, 2, 4 or 8"));
+		retError(clean, Error_invalidParameter(3, 2, "Jpeg_decode()::scale must be 1, 2, 4 or 8"));
 
 	JpegFrame frame = { 0 };
 	U64 scanStart = 0;
@@ -651,13 +682,10 @@ Bool Jpeg_decode(
 		blocksPerMcu += (U64) comp->hSamp * comp->vSamp;
 	}
 
-	if(mcuTotal * blocksPerMcu > (length - scanStart) * 8ull)
+	if((mcuTotal * blocksPerMcu + 7) / 8 > length - scanStart)
 		retError(clean, Error_invalidState(1, "Jpeg_decode()::MCU count exceeds the entropy data"));
 
-	if(!alloc->alloc(alloc->ptr, outW * outH * bpp, &pixels, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, alloc->alloc(alloc->ptr, outW * outH * bpp, &pixels, e_rr));
 
 	JpegBits bits;
 	Jpeg_bitsInit(&bits, data + scanStart, length - scanStart);

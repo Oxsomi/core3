@@ -22,7 +22,7 @@
 //Scalar baseline JPEG reader (ITU-T T.81 / ISO/IEC 10918-1 baseline system: sequential DCT, 8-bit
 // precision, 8x8 blocks): 1 or 3 components (gray and YCbCr), 1x/2x/4x/8x scaled decode, sampling
 // factors 1-4, restart intervals, 4:4:4 / 4:2:2 / 4:2:0 and everything else the sampling factors
-// express. Progressive and extended sequential streams are refused (progressive is its own step).
+// express. Progressive and extended sequential streams are refused.
 //Output is row-packed RGBA8 (RGB24 with alpha 255) or R8 for gray, top row first.
 
 #pragma once
@@ -54,12 +54,17 @@ typedef struct JpegInfo {
 // and format before committing to a decode.
 Bool Jpeg_readInfo(const U8 *data, U64 length, JpegInfo *infoOut, Error *e_rr);
 
-//Full decode at 1/scale (scale 1, 2, 4 or 8; the scaled paths run the reduced-size IDCTs, so a
-// thumbnail costs about 1/scale^2 of a full decode). pixelsOut must be empty or null on entry (a
-// live buffer would be silently leaked); on success it owns the allocation, on failure it is
-// untouched. infoOut is only written on success.
-Bool Jpeg_decode(const U8 *data, U64 length, const Allocator *alloc, U32 scale, JpegInfo *infoOut,
-	Buffer *pixelsOut, Error *e_rr
+//Decode at 1/scale for scale 1, 2, 4 or 8. Reduced scales use smaller IDCTs.
+//On success, the caller owns the allocation returned in the initially empty pixelsOut.
+//On failure, both outputs remain unchanged.
+Bool Jpeg_decode(
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	U32 scale,
+	JpegInfo *infoOut,
+	Buffer *pixelsOut,
+	Error *e_rr
 );
 
 #ifdef __cplusplus

@@ -21,19 +21,15 @@
 //formats/jpeg/test/test_jpeg_rejects.cpp
 //Malformed and unsupported streams must be refused with an error, not decoded or crash.
 
-#include <assert.h>    //macOS libc++: stdlib.h must be seen at global scope before C headers inside a namespace
+#include "types/container/buffer.hpp"
 
 namespace oxc { namespace c {
 	#include "test_jpeg_shared.h"
 	#include "types/base/constants.h"
 	#include "types/base/error.h"
-	#include "types/container/buffer.h"
-	#include "types/container/log.h"
-	#include "types/container/test/basic_alloc.h"
 	#include "test_jpeg_handbuilt_data.h"
 }}
 
-using namespace oxc;
 using namespace oxc::c;
 
 //A minimal valid gray 1x1 baseline stream (flat block: DC difference 0, then EOB); base for the
@@ -55,119 +51,6 @@ static const U8 rj_validGray[] = {
 	0x00, 0x03, 0xD2, 0xF0, 0xF3,
 	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
 	0x03,
-	0xFF, 0xD9
-};
-
-//SOF2 (progressive) with the same tables: must be rejected outright.
-static const U8 rj_progressive[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC2, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x0A, 0x01, 0x01, 0x00, 0x02, 0x05, 0x00, 0x3F, 0x00,
-	0x00,
-	0xFF, 0xD9
-};
-
-//16-bit quant table (Pq=1).
-static const U8 rj_dqt16[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x83, 0x01,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16, 0, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
-	0xFF, 0xD9
-};
-
-//Four components.
-static const U8 rj_fourComps[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x04, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
-	0x04, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
-	0xFF, 0xD9
-};
-//Precision 12.
-static const U8 rj_precision12[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
-	0xFF, 0xD9
-};
-
-//Sampling factor 5 on the luma component.
-static const U8 rj_sampling5[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x51, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
-	0xFF, 0xD9
-};
-
-//Single component with h=2 (the spec requires 1x1 for a lone component).
-static const U8 rj_singleCompH2[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x21, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
 	0xFF, 0xD9
 };
 
@@ -198,24 +81,6 @@ static const U8 rj_missingHuff[] = {
 	0x5F, 0x00,
 	0xFF, 0xD9
 };
-//Zero-dimension frame.
-static const U8 rj_zeroDims[] = {
-
-	0xFF, 0xD8,
-	0xFF, 0xDB, 0x00, 0x43, 0x00,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-	0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-	0xFF, 0xC4, 0x00, 0x21, 0x00,
-	0, 0, 1, 2, 2, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-	0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-	0x5F, 0x00,
-	0xFF, 0xD9
-};
-
 //Over-subscribed DC table: five codes of length 2 need sum(bits[l] << (16 - l)) = 81920 > 2^16,
 // so the canonical assignment would overlap code ranges. The parse refuses the table instead.
 static const U8 rj_dhtKraft[] = {
@@ -463,337 +328,188 @@ static const U8 rj_poolWorst[] = {
 	0xFF, 0xD9
 };
 
-//Copy rj_validGray into dst and change one byte of it.
-static void rj_patch(U8 *dst, U64 offset, U8 value) {
-	for(U64 i = 0; i < sizeof(rj_validGray); ++i)
-		dst[i] = rj_validGray[i];
-	dst[offset] = value;
-}
+extern "C" Bool Test_jpegFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
 
-//Wraps an allocator and fails its Nth allocation, so decode failures are driven, not assumed.
-struct rj_FailAlloc {
-	const Allocator *inner;
-	U64 failAt;    //1-based; 0 disarms
-	U64 count;
-};
-
-static Bool rj_failAllocFn(void *self, U64 length, Buffer *output, Error *e_rr) {
-
-	rj_FailAlloc *failing = (rj_FailAlloc*) self;
-	Bool s_uccess = true;
-
-	if(failing->failAt && ++failing->count == failing->failAt)
-		retError(clean, Error_outOfMemory(0, "rj_failAllocFn() fails this allocation on purpose"));
-
-	gotoIfError3(clean, failing->inner->alloc(failing->inner->ptr, length, output, e_rr));
-
-clean:
-	return s_uccess;
-}
-
-static void rj_failFreeFn(void *self, Buffer buf) {
-	const rj_FailAlloc *failing = (const rj_FailAlloc*) self;
-	failing->inner->free(failing->inner->ptr, buf);
-}
-
-extern "C" void Test_JpegRejects(oxc::c::Test *t) {
+extern "C" void Test_JpegRejects(Test *t) {
 
 	Test_setModule(t, "formats_jpeg_rejects");
 
-	Error e_rr = Error_none();
-
-	//Single-byte variants derived from rj_validGray: each changes one byte (SOI, DQT id, SOF marker,
-	// SOF length, component count, sampling factors), so each violates exactly one rule.
-	U8 bufBadSoi[sizeof(rj_validGray)];
-	U8 bufDqtId4[sizeof(rj_validGray)];
-	U8 bufSof1[sizeof(rj_validGray)];
-	U8 bufSof3[sizeof(rj_validGray)];
-	U8 bufTwoComps[sizeof(rj_validGray)];
-	U8 bufSampling0[sizeof(rj_validGray)];
-	U8 bufMarkerLen0[sizeof(rj_validGray)];
-
-	//Two more single-byte variants: a DHT table id nibble of 4 and an SOS AC table selector of 4.
-	//Both are out of range and must be refused rather than aliased onto table 0.
-	U8 bufDhtIdNibble[sizeof(rj_validGray)];
-	U8 bufSosAcNibble[sizeof(rj_validGray)];
-
-	//The restart fixture with its first restart marker reordered: RST1 in place of RST0 breaks the
-	// group cycle even though every byte is a plausible marker (T.81 B.2.4.2).
-	U8 bufRstOutOfOrder[sizeof(hb_gray_rst)];
-
-	//65535x65535 gray with a 1-byte scan: the declared MCU grid could never be coded in the bits the
-	// scan holds, so the decode refuses before allocating the 4 GB pixel buffer.
-	U8 bufHugeDims[sizeof(rj_validGray)];
-
-	rj_patch(bufBadSoi, 0, 0xFE);
-	rj_patch(bufDqtId4, 6, 0x04);
-	rj_patch(bufSof1, 72, 0xC1);
-	rj_patch(bufSof3, 72, 0xC3);
-	rj_patch(bufTwoComps, 80, 0x02);
-	rj_patch(bufSampling0, 82, 0x00);
-	rj_patch(bufMarkerLen0, 74, 0x00);
-	rj_patch(bufDhtIdNibble, 88, 0x04);
-	rj_patch(bufSosAcNibble, 151, 0x04);
-	rj_patch(bufHugeDims, 76, 0xFF);
-	bufHugeDims[77] = 0xFF;
-	bufHugeDims[78] = 0xFF;
-	bufHugeDims[79] = 0xFF;
-
-	for(U64 i = 0; i < sizeof(hb_gray_rst); ++i)
-		bufRstOutOfOrder[i] = hb_gray_rst[i];
-
-	Bool rstFound = false;
-
-	for(U64 i = 0; i + 1 < sizeof(hb_gray_rst) && !rstFound; ++i) {
-
-		if(bufRstOutOfOrder[i] == 0xFF && bufRstOutOfOrder[i + 1] == 0xD0) {
-			bufRstOutOfOrder[i + 1] = 0xD1;
-			rstFound = true;
-		}
-	}
-
-	Test_assert(t, "restart marker found in fixture", rstFound);
-
-	struct RejectCase { const C8 *name; const U8 *data; U64 length; } cases[] = {
-
-		{ "badSoi", bufBadSoi, sizeof(bufBadSoi) },
-		{ "progressive", rj_progressive, sizeof(rj_progressive) },
-		{ "sof1", bufSof1, sizeof(bufSof1) },
-		{ "sof3", bufSof3, sizeof(bufSof3) },
-		{ "dqt16", rj_dqt16, sizeof(rj_dqt16) },
-		{ "dqtId4", bufDqtId4, sizeof(bufDqtId4) },
-		{ "fourComps", rj_fourComps, sizeof(rj_fourComps) },
-		{ "twoComps", bufTwoComps, sizeof(bufTwoComps) },
-		{ "precision12", rj_precision12, sizeof(rj_precision12) },
-		{ "sampling5", rj_sampling5, sizeof(rj_sampling5) },
-		{ "sampling0", bufSampling0, sizeof(bufSampling0) },
-		{ "singleCompH2", rj_singleCompH2, sizeof(rj_singleCompH2) },
-		{ "dhtKraft", rj_dhtKraft, sizeof(rj_dhtKraft) },
-		{ "dhtTooMany", rj_dhtTooMany, sizeof(rj_dhtTooMany) },
-		{ "huffNoSymbol", rj_huffNoSymbol, sizeof(rj_huffNoSymbol) },
-		{ "zeroDims", rj_zeroDims, sizeof(rj_zeroDims) },
-		{ "runPast63", rj_runPast63, sizeof(rj_runPast63) },
-		{ "markerLen0", bufMarkerLen0, sizeof(bufMarkerLen0) },
-		{ "longCodeCut", rj_longCodeCut, sizeof(rj_longCodeCut) },
-		{ "shortCodeCut", rj_shortCodeCut, sizeof(rj_shortCodeCut) },
-		{ "gapRefusal", rj_gapRefusal, sizeof(rj_gapRefusal) },
-	};
-
-	const U64 caseCount = sizeof(cases) / sizeof(cases[0]);
-
-	for(U64 c = 0; c < caseCount; ++c) {
-
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-		e_rr = Error_none();
-
-		const Bool ok = Jpeg_decode(cases[c].data, cases[c].length, t->alloc, 1, &info, &pixels, &e_rr);
-
-		Test_assert(t, cases[c].name, !ok && !pixels.ptr);
-
-		if(pixels.ptr)
-			t->alloc->free(t->alloc->ptr, pixels);
-	}
-
-	//Every refusal names its error triple: generic kind, paramId and errorSubId, and leaves infoOut
-	// and pixels untouched.
-	struct RejectId {
+	const U64 n = sizeof(rj_validGray);
+	const struct RejectCase {
 		const C8 *name;
 		const U8 *data;
 		U64 length;
 		EGenericError kind;
-		U32 paramId;
 		U32 subId;
-	} ids[] = {
-
-		{ "hugeDims", bufHugeDims, sizeof(bufHugeDims), EGenericError_InvalidState, 0, 1 },
-		{ "missingQuant", rj_missingQuant, sizeof(rj_missingQuant), EGenericError_InvalidState, 0, 2 },
-		{ "missingHuff", rj_missingHuff, sizeof(rj_missingHuff), EGenericError_InvalidState, 0, 3 },
-		{ "truncated", rj_longCodeCut, sizeof(rj_longCodeCut), EGenericError_InvalidState, 0, 4 },
-		{ "rstOutOfOrder", bufRstOutOfOrder, sizeof(bufRstOutOfOrder), EGenericError_InvalidState, 0, 5 },
-		{ "missingEoi", rj_validGray, sizeof(rj_validGray) - 2, EGenericError_InvalidState, 0, 6 },
-		{ "sofDupIds", rj_sofDupIds, sizeof(rj_sofDupIds), EGenericError_InvalidParameter, 0, 9 },
-		{ "sosRepeat", rj_sosRepeat, sizeof(rj_sosRepeat), EGenericError_InvalidParameter, 0, 5 },
-		{ "dhtIdNibble", bufDhtIdNibble, sizeof(bufDhtIdNibble), EGenericError_InvalidParameter, 0, 6 },
-		{ "sosAcNibble", bufSosAcNibble, sizeof(bufSosAcNibble), EGenericError_InvalidParameter, 0, 3 },
+		U32 offset = U32_MAX;
+		U8 value = 0;
+		U32 count = 1;
+	} cases[] = {
+		{ "empty", rj_validGray, 0, EGenericError_InvalidParameter, 1 },
+		{ "short", rj_validGray, 1, EGenericError_InvalidParameter, 1 },
+		{ "badSoi", rj_validGray, n, EGenericError_InvalidParameter, 1, 0, 0xFE },
+		{ "earlyEoi", rj_validGray, n, EGenericError_InvalidParameter, 12, 3, 0xD9 },
+		{ "sof1", rj_validGray, n, EGenericError_InvalidParameter, 8, 72, 0xC1 },
+		{ "progressive", rj_validGray, n, EGenericError_InvalidParameter, 8, 72, 0xC2 },
+		{ "sof3", rj_validGray, n, EGenericError_InvalidParameter, 8, 72, 0xC3 },
+		{ "dqt16", rj_validGray, n, EGenericError_InvalidParameter, 5, 6, 0x10 },
+		{ "dqtId4", rj_validGray, n, EGenericError_InvalidParameter, 5, 6, 4 },
+		{ "zeroQuant", rj_validGray, n, EGenericError_InvalidParameter, 5, 7 },
+		{ "fourComps", rj_validGray, n, EGenericError_InvalidParameter, 4, 80, 4 },
+		{ "twoComps", rj_validGray, n, EGenericError_InvalidParameter, 4, 80, 2 },
+		{ "precision12", rj_validGray, n, EGenericError_InvalidParameter, 3, 75, 12 },
+		{ "sampling5", rj_validGray, n, EGenericError_InvalidParameter, 6, 82, 0x51 },
+		{ "sampling0", rj_validGray, n, EGenericError_InvalidParameter, 6, 82 },
+		{ "singleCompH2", rj_validGray, n, EGenericError_InvalidParameter, 8, 82, 0x21 },
+		{ "zeroDims", rj_validGray, n, EGenericError_InvalidParameter, 2, 77 },
+		{ "markerLen0", rj_validGray, n, EGenericError_InvalidParameter, 4, 74 },
+		{ "dhtIdNibble", rj_validGray, n, EGenericError_InvalidParameter, 6, 88, 4 },
+		{ "sosAcNibble", rj_validGray, n, EGenericError_InvalidParameter, 3, 151, 4 },
+		{ "reservedAc", rj_validGray, n, EGenericError_InvalidState, 4, 140, 0x10 },
+		{ "hugeDims", rj_validGray, n, EGenericError_InvalidState, 1, 76, 0xFF, 4 },
+		{ "missingEoi", rj_validGray, n - 2, EGenericError_InvalidState, 6 },
+		{ "extraEntropy", rj_validGray, n, EGenericError_InvalidState, 6, 156, 0 },
+		{ "rstOutOfOrder", hb_gray_rst, sizeof(hb_gray_rst), EGenericError_InvalidState, 5, 165, 0xD1 },
+		{ "dhtKraft", rj_dhtKraft, sizeof(rj_dhtKraft), EGenericError_InvalidParameter, 6 },
+		{ "dhtTooMany", rj_dhtTooMany, sizeof(rj_dhtTooMany), EGenericError_InvalidParameter, 6 },
+		{ "huffNoSymbol", rj_huffNoSymbol, sizeof(rj_huffNoSymbol), EGenericError_InvalidState, 4 },
+		{ "runPast63", rj_runPast63, sizeof(rj_runPast63), EGenericError_InvalidState, 4 },
+		{ "longCodeCut", rj_longCodeCut, sizeof(rj_longCodeCut), EGenericError_InvalidState, 4 },
+		{ "shortCodeCut", rj_shortCodeCut, sizeof(rj_shortCodeCut), EGenericError_InvalidState, 4 },
+		{ "gapRefusal", rj_gapRefusal, sizeof(rj_gapRefusal), EGenericError_InvalidState, 4 },
+		{ "missingQuant", rj_missingQuant, sizeof(rj_missingQuant), EGenericError_InvalidState, 2 },
+		{ "missingHuff", rj_missingHuff, sizeof(rj_missingHuff), EGenericError_InvalidState, 3 },
+		{ "sofDupIds", rj_sofDupIds, sizeof(rj_sofDupIds), EGenericError_InvalidParameter, 9 },
+		{ "sosRepeat", rj_sosRepeat, sizeof(rj_sosRepeat), EGenericError_InvalidParameter, 5 },
 	};
 
-	const U64 idCount = sizeof(ids) / sizeof(ids[0]);
+	for(const RejectCase &row : cases) {
 
-	for(U64 c = 0; c < idCount; ++c) {
+		oxc::Buffer input(*t->alloc), pixels(*t->alloc);
 
+		if(row.length) {
+
+			if(!Test_assert(t, "allocate fixture", input.createUninitializedBytes(row.length)))
+				return;
+
+			Buffer_memcpy(input.handle(), Buffer_createRefConst(row.data, row.length));
+
+			if(row.offset != U32_MAX)
+				for(U32 i = 0; i < row.count; ++i)
+					input.handle().ptrNonConst[row.offset + i] = row.value;
+		}
+
+		const U8 *data = row.length ? input.handle().ptr : row.data;
 		JpegInfo info = { 7, 8, 3, 4, 5, 6, 9, 10, -1 };
 		const JpegInfo before = info;
-		Buffer pixels = Buffer_createNull();
-
-		e_rr = Error_none();
-
-		const Bool ok = Jpeg_decode(ids[c].data, ids[c].length, t->alloc, 1, &info, &pixels, &e_rr);
+		Error e_rr = Error_none();
+		const Bool ok = Jpeg_decode(data, row.length, t->alloc, 1, &info, &pixels.handle(), &e_rr);
 
 		Test_assert(
-			t, ids[c].name,
-			!ok && e_rr.genericError == ids[c].kind && e_rr.paramId == ids[c].paramId &&
-			e_rr.errorSubId == ids[c].subId && !pixels.ptr &&
+			t, row.name, !ok && e_rr.genericError == row.kind && !e_rr.paramId &&
+			e_rr.errorSubId == row.subId && !pixels.handle().ptr &&
 			info.width == before.width && info.height == before.height &&
 			info.fullWidth == before.fullWidth && info.fullHeight == before.fullHeight &&
 			info.componentCount == before.componentCount && info.scale == before.scale &&
 			info.textureFormatId == before.textureFormatId && info.xPixPerM == before.xPixPerM &&
 			info.yPixPerM == before.yPixPerM
 		);
-
-		if(pixels.ptr)
-			t->alloc->free(t->alloc->ptr, pixels);
 	}
 
-	//Positive control: the base stream still decodes to the one expected gray sample.
-	{
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
+	U8 filled[n + 1] = {};
+	Buffer_memcpy(Buffer_createRef(filled, n), Buffer_createRefConst(rj_validGray, n));
+	filled[n - 1] = 0xFF;
+	filled[n] = 0xD9;
 
-		const Bool ok = Jpeg_decode(rj_validGray, sizeof(rj_validGray), t->alloc, 1, &info, &pixels, &e_rr);
+	const struct Control {
+		const C8 *name;
+		const U8 *data;
+		U64 length;
+	} controls[] = {
+		{ "valid base", rj_validGray, n },
+		{ "marker fill", filled, sizeof(filled) },
+		{ "pool worst", rj_poolWorst, sizeof(rj_poolWorst) }
+	};
 
-		Test_assert(t, "valid base decodes", ok);
+	for(const Control &row : controls) {
 
-		if(ok) {
-			Test_assert(t, "valid base size", Buffer_length(pixels) == 1);
-			Test_assert(t, "valid base value", pixels.ptr[0] == 128);
-			t->alloc->free(t->alloc->ptr, pixels);
-		}
+		oxc::Buffer pixels(*t->alloc);
+		JpegInfo info = {};
+
+		Test_assert(
+			t, row.name, Jpeg_decode(row.data, row.length, t->alloc, 1, &info, &pixels.handle(), nullptr) &&
+			Buffer_length(pixels.handle()) == 1 && pixels.handle().ptr[0] == 128
+		);
 	}
 
-	//The adversarial table of the pool guard: 384 of the 512 slots in use, and the scan decodes.
-	{
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
+	JpegInfo info = {};
+	Test_assert(t, "optional readInfo error", Jpeg_readInfo(rj_validGray, n, &info, nullptr));
+
+	Error e_rr = Error_none();
+	Test_assert(
+		t, "readInfo data", !Jpeg_readInfo(nullptr, n, &info, &e_rr) &&
+		e_rr.genericError == EGenericError_NullPointer && !e_rr.paramId && !e_rr.errorSubId
+	);
+
+	e_rr = Error_none();
+	Test_assert(
+		t, "readInfo info", !Jpeg_readInfo(rj_validGray, n, nullptr, &e_rr) &&
+		e_rr.genericError == EGenericError_NullPointer && e_rr.paramId == 2 && !e_rr.errorSubId
+	);
+
+	Allocator failAlloc = *t->alloc;
+	failAlloc.alloc = Test_jpegFailAlloc;
+	Allocator noAlloc = *t->alloc, noFree = *t->alloc;
+	noAlloc.alloc = nullptr;
+	noFree.free = nullptr;
+
+	oxc::Buffer pixels(*t->alloc);
+	Buffer *out = &pixels.handle();
+
+	const struct ArgumentCase {
+		const C8 *name;
+		const U8 *data;
+		const Allocator *alloc;
+		U32 scale;
+		JpegInfo *info;
+		Buffer *output;
+		EGenericError kind;
+		U32 param;
+		U32 subId;
+	} args[] = {
+		{ "data", nullptr, t->alloc, 1, &info, out, EGenericError_NullPointer, 0, 0 },
+		{ "alloc", rj_validGray, nullptr, 1, &info, out, EGenericError_NullPointer, 2, 0 },
+		{ "alloc callback", rj_validGray, &noAlloc, 1, &info, out, EGenericError_NullPointer, 2, 0 },
+		{ "free callback", rj_validGray, &noFree, 1, &info, out, EGenericError_NullPointer, 2, 0 },
+		{ "info", rj_validGray, t->alloc, 1, nullptr, out, EGenericError_NullPointer, 4, 0 },
+		{ "pixels", rj_validGray, t->alloc, 1, &info, nullptr, EGenericError_NullPointer, 5, 0 },
+		{ "scale zero", rj_validGray, t->alloc, 0, &info, out, EGenericError_InvalidParameter, 3, 2 },
+		{ "scale three", rj_validGray, t->alloc, 3, &info, out, EGenericError_InvalidParameter, 3, 2 },
+		{ "scale sixteen", rj_validGray, t->alloc, 16, &info, out, EGenericError_InvalidParameter, 3, 2 },
+		{ "allocation failure", rj_validGray, &failAlloc, 1, &info, out, EGenericError_OutOfMemory, 0, 0 }
+	};
+
+	for(const ArgumentCase &row : args) {
 
 		e_rr = Error_none();
+		const Bool ok = Jpeg_decode(row.data, n, row.alloc, row.scale, row.info, row.output, &e_rr);
 
-		const Bool ok = Jpeg_decode(rj_poolWorst, sizeof(rj_poolWorst), t->alloc, 1, &info, &pixels, &e_rr);
-
-		Test_assert(t, "pool worst decodes", ok);
-
-		if(ok) {
-			Test_assert(t, "pool worst size", Buffer_length(pixels) == 1);
-			Test_assert(t, "pool worst value", pixels.ptr[0] == 128);
-			t->alloc->free(t->alloc->ptr, pixels);
-		}
-	}
-
-	//Scale must be one of 1, 2, 4, 8.
-	for(U32 s = 0; s < 3; ++s) {
-
-		const U32 bad = (s == 0) ? 3 : ((s == 1) ? 0 : 16);
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-
-		const Bool ok = Jpeg_decode(rj_validGray, sizeof(rj_validGray), t->alloc, bad, &info, &pixels, &e_rr);
-
-		Test_assert(t, "bad scale rejected", !ok);
-		Test_assert(t, "no pixels on bad scale", pixels.ptr == nullptr);
-	}
-
-	//Null arguments.
-	{
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-
-		Test_assert(t, "null data rejected", !Jpeg_decode(nullptr, 4, t->alloc, 1, &info, &pixels, &e_rr));
-		Test_assert(t, "null alloc rejected",
-			!Jpeg_decode(rj_validGray, sizeof(rj_validGray), nullptr, 1, &info, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "null info rejected",
-			!Jpeg_decode(rj_validGray, sizeof(rj_validGray), t->alloc, 1, nullptr, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "null pixels rejected",
-			!Jpeg_decode(rj_validGray, sizeof(rj_validGray), t->alloc, 1, &info, nullptr, &e_rr)
-		);
-
-		Test_assert(t, "null readInfo rejected", !Jpeg_readInfo(nullptr, 4, &info, &e_rr));
-
-		Test_assert(t, "null readInfo infoOut rejected",
-			!Jpeg_readInfo(rj_validGray, sizeof(rj_validGray), nullptr, &e_rr)
+		Test_assert(
+			t, row.name, !ok && !out->ptr && e_rr.genericError == row.kind &&
+			e_rr.paramId == row.param && e_rr.errorSubId == row.subId
 		);
 	}
 
-	//A non-empty output buffer is refused; nothing is written into it.
-	{
-		const U8 junk[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createRefConst(junk, sizeof(junk));
+	Buffer dirty = Buffer_createRefConst(rj_validGray, n);
+	e_rr = Error_none();
 
-		Test_assert(t, "dirty output rejected",
-			!Jpeg_decode(rj_validGray, sizeof(rj_validGray), t->alloc, 1, &info, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "dirty output untouched", pixels.ptr == junk && Buffer_length(pixels) == 8);
-	}
-
-	//Length edges: the walk guard rejects before it reads; inputs are never touched.
-	{
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-
-		e_rr = Error_none();
-
-		Test_assert(t, "zero length rejected",
-			!Jpeg_decode(rj_validGray, 0, t->alloc, 1, &info, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "one byte length rejected",
-			!Jpeg_decode(rj_validGray, 1, t->alloc, 1, &info, &pixels, &e_rr)
-		);
-
-		Test_assert(t, "short length no pixels", pixels.ptr == nullptr);
-	}
-
-	//The error out-parameter is optional: a success row may pass NULL.
-	{
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-
-		e_rr = Error_none();
-
-		const Bool okNullErr = Jpeg_decode(
-			rj_validGray, sizeof(rj_validGray), t->alloc, 1, &info, &pixels, nullptr
-		);
-
-		Test_assert(t, "null e_rr decode succeeds", okNullErr);
-
-		if(okNullErr) t->alloc->free(t->alloc->ptr, pixels);
-	}
-
-	{
-		JpegInfo info = { 0 };
-
-		e_rr = Error_none();
-
-		const Bool okNullErr = Jpeg_readInfo(rj_validGray, sizeof(rj_validGray), &info, nullptr);
-
-		Test_assert(t, "null e_rr readInfo succeeds", okNullErr);
-	}
-
-	//Allocation failure is driven by a failing allocator, not by assumption.
-	{
-		rj_FailAlloc failing = { t->alloc, 1, 0 };
-		Allocator failAlloc = { &failing, rj_failAllocFn, rj_failFreeFn };
-		JpegInfo info = { 0 };
-		Buffer pixels = Buffer_createNull();
-
-		e_rr = Error_none();
-
-		const Bool ok = Jpeg_decode(
-			rj_validGray, sizeof(rj_validGray), &failAlloc, 1, &info, &pixels, &e_rr
-		);
-
-		Test_assert(t, "failing allocator rejected", !ok);
-		Test_assert(t, "failing allocator out of memory", e_rr.genericError == EGenericError_OutOfMemory);
-		Test_assert(t, "failing allocator no pixels", pixels.ptr == nullptr);
-	}
+	Test_assert(
+		t, "dirty output", !Jpeg_decode(rj_validGray, n, t->alloc, 1, &info, &dirty, &e_rr) &&
+		e_rr.genericError == EGenericError_InvalidParameter && e_rr.paramId == 5 && e_rr.errorSubId == 1 &&
+		dirty.ptr == rj_validGray && Buffer_length(dirty) == n
+	);
 }
-//Deterministic mutation fuzz over the scan data of the valid fixtures: single random byte XORs.
-//Decode may succeed or fail; what must never happen is a crash or a leak.
+
 static U64 fuzz_nextState(U64 *state) {
 	*state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
 	return *state >> 33;
@@ -814,7 +530,7 @@ static U64 fuzz_scanStart(const U8 *data, U64 length) {
 		const U8 marker = data[pos + 1];
 
 		if(marker == 0xDA)
-			return pos + 4 + ((U64) data[pos + 2] << 8 | data[pos + 3]);
+			return pos + 2 + ((U64) data[pos + 2] << 8 | data[pos + 3]);
 
 		if(marker == 0xD9 || marker == 0x00 || marker == 0xFF || (marker >= 0xD0 && marker <= 0xD7)) {
 			++pos;
@@ -827,7 +543,7 @@ static U64 fuzz_scanStart(const U8 *data, U64 length) {
 	return U64_MAX;
 }
 
-extern "C" void Test_JpegMutationFuzz(oxc::c::Test *t) {
+extern "C" void Test_JpegMutationFuzz(Test *t) {
 
 	Test_setModule(t, "formats_jpeg_fuzz");
 
@@ -846,37 +562,29 @@ extern "C" void Test_JpegMutationFuzz(oxc::c::Test *t) {
 
 		for(U64 m = 0; m < perMode; ++m) {
 
-			Buffer copy;
+			oxc::Buffer copy(*t->alloc);
 
-			if(!t->alloc->alloc(t->alloc->ptr, fx->length, &copy, NULL))
-				continue;
+			if(!Test_assert(t, "allocate scan", copy.createUninitializedBytes(fx->length)))
+				return;
 
-			Buffer_memcpy(Buffer_createRef(copy.ptrNonConst, fx->length),
-				Buffer_createRefConst(fx->data, fx->length)
-			);
+			Buffer_memcpy(copy.handle(), Buffer_createRefConst(fx->data, fx->length));
 
 			const U64 span = fx->length - 2 - scanStart;
 			const U64 hit = scanStart + fuzz_nextState(&state) % span;
 
-			copy.ptrNonConst[hit] ^= (U8) (fuzz_nextState(&state) | 1);
+			copy.handle().ptrNonConst[hit] ^= (U8) (fuzz_nextState(&state) | 1);
 
 			JpegInfo info = { 0 };
-			Buffer pixels = Buffer_createNull();
+			oxc::Buffer pixels(*t->alloc);
 			Error local = Error_none();
 
-			if(Jpeg_decode(copy.ptr, fx->length, t->alloc, 1, &info, &pixels, &local))
+			if(Jpeg_decode(copy.handle().ptr, fx->length, t->alloc, 1, &info, &pixels.handle(), &local))
 				++okCount;
 
-			if(pixels.ptr)
-				t->alloc->free(t->alloc->ptr, pixels);
-
-			t->alloc->free(t->alloc->ptr, copy);
 			++attempts;
 		}
 	}
 
-	//Every attempt must have run to completion; some decodes succeed (benign coefficient
-	// mutations), most fail. The value of the pass is what the sanitizer build refuses to see.
-	Test_assert(t, "mutation fuzz attempts", attempts >= (U64) jpegFixtureCount * perMode / 2);
+	Test_assert(t, "mutation fuzz attempts", attempts == (U64) jpegFixtureCount * perMode);
 	Test_assert(t, "mutation fuzz outcome mix", okCount > 0 && okCount < attempts);
 }

@@ -21,22 +21,17 @@
 //formats/jpeg/test/test_jpeg_handbuilt.cpp
 //Byte-by-byte streams pinning DC prediction, restart reset, DC clamping and the reduced kernels.
 
-#include <assert.h>    //macOS libc++: stdlib.h must be seen at global scope before C headers inside a namespace
+#include "types/container/buffer.hpp"
 
 namespace oxc { namespace c {
 	#include "test_jpeg_shared.h"
-	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
-	#include "types/container/log.h"
-	#include "types/container/test/basic_alloc.h"
 	#include "test_jpeg_handbuilt_data.h"
 }}
 
-using namespace oxc;
 using namespace oxc::c;
 
 typedef struct HbFixture {
-
 	const char *name;
 	const U8 *data;
 	U64 length;
@@ -44,7 +39,6 @@ typedef struct HbFixture {
 	U64 expectLength;
 	U32 width, height;
 	U8 componentCount;
-
 } HbFixture;
 
 #define HB_FX(nm, w, h, n) { #nm, nm, sizeof(nm), nm##_exp, sizeof(nm##_exp), w, h, n }
@@ -60,103 +54,48 @@ static const HbFixture hbFixtures[] = {
 
 };
 
-static const U32 hbFixtureCount = sizeof(hbFixtures) / sizeof(hbFixtures[0]);
-
-extern "C" void Test_JpegHandBuilt(oxc::c::Test *t) {
+extern "C" void Test_JpegHandBuilt(Test *t) {
 
 	Test_setModule(t, "formats_jpeg_handbuilt");
 
-	const Allocator alloc = BasicAllocator_instance;
+	for(const HbFixture &fx : hbFixtures) {
+
+		oxc::Buffer pixels(*t->alloc);
+		JpegInfo info = {};
+		Error e_rr = Error_none();
+		const U8 format = fx.componentCount == 1 ? (U8) ETextureFormatId_R8 : (U8) ETextureFormatId_RGBA8;
+
+		Test_assert(
+			t, fx.name, Jpeg_decode(fx.data, fx.length, t->alloc, 1, &info, &pixels.handle(), &e_rr) &&
+			info.width == fx.width && info.height == fx.height && info.componentCount == fx.componentCount &&
+			info.textureFormatId == format && Buffer_eq(pixels.handle(), Buffer_createRefConst(fx.expect, fx.expectLength))
+		);
+	}
+
+	const U32 scales[] = { 2, 4, 8 };
+	const C8 *names[] = { "constant half", "constant quarter", "constant eighth" };
+
+	for(U32 s = 0; s < 3; ++s) {
+
+		oxc::Buffer pixels(*t->alloc);
+		JpegInfo info = {};
+		Error e_rr = Error_none();
+		const Bool ok = Jpeg_decode(hb_gray1_pos, sizeof(hb_gray1_pos), t->alloc, scales[s], &info, &pixels.handle(), &e_rr);
+
+		Test_assert(
+			t, names[s], ok && info.width == 1 && info.height == 1 &&
+			Buffer_length(pixels.handle()) == 1 && pixels.handle().ptr[0] == hb_gray1_pos_exp[0]
+		);
+	}
+
+	oxc::Buffer pixels(*t->alloc);
+	JpegInfo info = {};
 	Error e_rr = Error_none();
+	Bool same = Jpeg_decode(hb_gray_rst, sizeof(hb_gray_rst), t->alloc, 2, &info, &pixels.handle(), &e_rr) &&
+		info.width == 16 && Buffer_length(pixels.handle()) == 16;
 
-	for(U32 f = 0; f < hbFixtureCount; ++f) {
+	for(U64 i = 0; i < 16 && same; ++i)
+		same = pixels.handle().ptr[i] == hb_gray_rst_exp[i * 2];
 
-		const HbFixture *fx = &hbFixtures[f];
-
-		Buffer pixels = Buffer_createNull();
-		JpegInfo info;
-
-		const Bool ok = Jpeg_decode(fx->data, fx->length, &alloc, 1, &info, &pixels, &e_rr);
-
-		if(!Test_assert(t, "decode", ok)) {
-			if(pixels.ptr)
-				alloc.free(alloc.ptr, pixels);
-			continue;
-		}
-
-		Test_assert(t, "info", info.width == fx->width && info.height == fx->height);
-		Test_assert(t, "info", info.componentCount == fx->componentCount);
-
-		const U8 expFmt = fx->componentCount == 1 ? (U8) ETextureFormatId_R8 : (U8) ETextureFormatId_RGBA8;
-
-		Test_assert(t, "info", info.textureFormatId == expFmt);
-
-		Bool same = Buffer_length(pixels) == fx->expectLength;
-
-		if(same) {
-
-			const U8 *a = pixels.ptr, *b = fx->expect;
-
-			for(U64 i = 0; i < fx->expectLength && same; ++i) {
-
-				if(a[i] != b[i]) {
-					Log_debugLn(t->alloc, "%s: diff at byte %u: own %u, expected %u", fx->name, (U32) i, a[i], b[i]);
-					same = false;
-				}
-			}
-		}
-
-		Test_assert(t, "pixels", same);
-
-		alloc.free(alloc.ptr, pixels);
-	}
-
-	//DC-only invariance across the reduced kernels: the 1x1 streams decode to the same single
-	// sample at every scale, because a DC-only block is a constant and every kernel reproduces it.
-	{
-		const U32 scales[] = { 2, 4, 8 };
-
-		for(U32 s = 0; s < 3; ++s) {
-
-			Buffer pixels = Buffer_createNull();
-			JpegInfo info;
-
-			const Bool ok = Jpeg_decode(hb_gray1_pos, sizeof(hb_gray1_pos), &alloc, scales[s], &info, &pixels,
-				&e_rr
-			);
-
-			if(!Test_assert(t, "scale decode", ok)) {
-				if(pixels.ptr)
-					alloc.free(alloc.ptr, pixels);
-				continue;
-			}
-
-			Test_assert(t, "scale size", info.width == 1 && info.height == 1);
-			Test_assert(t, "scale pixel", Buffer_length(pixels) == 1 && pixels.ptr[0] == hb_gray1_pos_exp[0]);
-
-			alloc.free(alloc.ptr, pixels);
-		}
-	}
-
-	//The restart stream at 1/2: 16 samples, each still its MCU's block value (nearest picks the
-	// block the source pixel lands in, and the block is constant).
-	{
-		Buffer pixels = Buffer_createNull();
-		JpegInfo info;
-
-		const Bool ok = Jpeg_decode(hb_gray_rst, sizeof(hb_gray_rst), &alloc, 2, &info, &pixels, &e_rr);
-
-		if(Test_assert(t, "rst scale decode", ok)) {
-
-			Bool same = info.width == 16 && Buffer_length(pixels) == 16;
-
-			for(U64 i = 0; i < 16 && same; ++i)
-				same = pixels.ptr[i] == hb_gray_rst_exp[i * 2];
-
-			Test_assert(t, "rst scale pixels", same);
-		}
-
-		if(pixels.ptr)
-			alloc.free(alloc.ptr, pixels);
-	}
+	Test_assert(t, "restart half", same);
 }

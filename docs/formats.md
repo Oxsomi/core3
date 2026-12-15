@@ -43,9 +43,8 @@ refused rather than approximated.
   converted to pixels per metre; `Jpeg_decode` returns the whole image in one row-packed buffer, RGBA8
   (alpha 255) or R8 for gray, top row first. `Jpeg_decode` refuses a non-empty `pixelsOut`: the caller must
   hand over an empty or null Buffer.
-- **Scaled decode** (`scale` 1, 2, 4 or 8): the reduced-size IDCT kernels run instead of the full transform,
-  so a 1/8 decode costs about 1/64 of a full one; output size is `ceil(full/scale)` and `JpegInfo` reports
-  both the scaled and the full size.
+- **Scaled decode** accepts denominators 1, 2, 4 or 8. Reduced transforms still read the entire scan.
+  `JpegInfo` reports both the scaled size `ceil(full/scale)` and the full size.
 - **Color semantics**: chroma is nearest-neighbor replicated (plain, non-fancy upsampling) and YCbCr to RGB
   uses the spec's integer equations, matching the libjpeg-turbo configuration the goldens come from.
 - **Coverage**: 7 generated fixtures (gray, 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1, restart interval, quality

@@ -57,6 +57,9 @@ static void jpeg_bitsFill(JpegBits *bits) {
 			continue;
 		}
 
+		while(bits->pos < bits->end && bits->data[bits->pos] == 0xFF)
+			++bits->pos;
+
 		if(bits->pos >= bits->end) {
 			bits->truncated = true;
 			break;
@@ -176,7 +179,7 @@ Bool Jpeg_decodeBlock(
 	if(!Jpeg_huffDecode(bits, dcTable, &sym))
 		return false;
 
-	if(sym > 13)    //Baseline DC sizes go to 13; 14 is reserved, 15 is an error code
+	if(sym > 11)
 		return false;
 
 	I32 diff = 0;
@@ -199,16 +202,22 @@ Bool Jpeg_decodeBlock(
 		const U32 run = sym >> 4, size = sym & 15;
 
 		if(!size) {
-			if(run < 15)
-				break;    //EOB: the rest of the block stays zero
+
+			if(!run)
+				break;
+
+			if(run != 15 || k > 48)
+				return false;
+
 			k += 16;    //ZRL: sixteen zeros
 		}
+
 		else {
 
 			k += run;
 
-			if(k >= 64)
-				return false;    //Run past the end of the block
+			if(k >= 64 || size > 10)
+				return false;
 
 			I32 value;
 
@@ -231,6 +240,9 @@ static Bool jpeg_nextMarkerByte(JpegBits *bits, U8 *markerOut) {
 		return true;
 	}
 
+	if(bits->pos >= bits->end || bits->data[bits->pos] != 0xFF)
+		return false;
+
 	while(bits->pos < bits->end && bits->data[bits->pos] == 0xFF)
 		++bits->pos;    //Fill bytes, the marker FF is part of them
 
@@ -243,6 +255,9 @@ static Bool jpeg_nextMarkerByte(JpegBits *bits, U8 *markerOut) {
 }
 
 Bool Jpeg_consumeRestart(JpegBits *bits, U32 rstIndex) {
+
+	if(bits->bitcount >= 8)
+		return false;
 
 	bits->bitbuf = 0;
 	bits->bitcount = 0;
@@ -258,6 +273,9 @@ Bool Jpeg_consumeRestart(JpegBits *bits, U32 rstIndex) {
 }
 
 Bool Jpeg_expectEoi(JpegBits *bits) {
+
+	if(bits->bitcount >= 8)
+		return false;
 
 	bits->bitbuf = 0;
 	bits->bitcount = 0;

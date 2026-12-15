@@ -23,6 +23,19 @@
 #include "test_jpeg_shared.h"
 #include "types/container/test/basic_alloc.h"
 
+Bool Test_jpegFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	(void) allocator;
+	(void) length;
+	(void) output;
+	retError(clean, Error_outOfMemory(0, "Test_jpegFailAlloc() simulated allocation failure"));
+
+clean:
+	return s_uccess;
+}
+
 OXC3_TEST_MAIN(formats_jpeg) {
 
 	const Allocator alloc = BasicAllocator_instance;

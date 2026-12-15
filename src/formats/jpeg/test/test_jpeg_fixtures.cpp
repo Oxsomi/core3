@@ -23,7 +23,7 @@
 
 //The 7 fixtures: 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1, gray and 4:2:0 with DRI 3 (q30..q95).
 
-#include <assert.h>    //macOS libc++: stdlib.h must be seen at global scope before C headers inside a namespace
+#include "types/container/buffer.hpp"
 
 namespace oxc { namespace c {
 	#include "test_jpeg_shared.h"
@@ -573,35 +573,33 @@ static const U8 fx_420_dri_q85_data[] = {
 
 namespace oxc { namespace c {
 
-const JpegFixture jpegFixtures[] = {
-	{ "fx_444_q95", fx_444_q95_data, sizeof(fx_444_q95_data), 33, 17, 3, 1, 1, 0 },
-	{ "fx_422_q85", fx_422_q85_data, sizeof(fx_422_q85_data), 64, 32, 3, 2, 1, 0 },
-	{ "fx_420_q30", fx_420_q30_data, sizeof(fx_420_q30_data), 33, 17, 3, 2, 2, 0 },
-	{ "fx_440_q95", fx_440_q95_data, sizeof(fx_440_q95_data), 64, 32, 3, 1, 2, 0 },
-	{ "fx_411_q85", fx_411_q85_data, sizeof(fx_411_q85_data), 64, 32, 3, 4, 1, 0 },
-	{ "fx_gray_q95", fx_gray_q95_data, sizeof(fx_gray_q95_data), 33, 17, 1, 1, 1, 0 },
-	{ "fx_420_dri_q85", fx_420_dri_q85_data, sizeof(fx_420_dri_q85_data), 64, 32, 3, 2, 2, 3 },
-};
+	const JpegFixture jpegFixtures[] = {
+		{ "fx_444_q95", fx_444_q95_data, sizeof(fx_444_q95_data), 33, 17, 3, 1, 1, 3780, 0 },
+		{ "fx_422_q85", fx_422_q85_data, sizeof(fx_422_q85_data), 64, 32, 3, 2, 1, 3700, 0 },
+		{ "fx_420_q30", fx_420_q30_data, sizeof(fx_420_q30_data), 33, 17, 3, 2, 2, 0, 0 },
+		{ "fx_440_q95", fx_440_q95_data, sizeof(fx_440_q95_data), 64, 32, 3, 1, 2, 0, 0 },
+		{ "fx_411_q85", fx_411_q85_data, sizeof(fx_411_q85_data), 64, 32, 3, 4, 1, 0, 0 },
+		{ "fx_gray_q95", fx_gray_q95_data, sizeof(fx_gray_q95_data), 33, 17, 1, 1, 1, 0, 0 },
+		{ "fx_420_dri_q85", fx_420_dri_q85_data, sizeof(fx_420_dri_q85_data), 64, 32, 3, 2, 2, 0, 3 },
+	};
 
-const U32 jpegFixtureCount = sizeof(jpegFixtures) / sizeof(jpegFixtures[0]);
+	const U32 jpegFixtureCount = sizeof(jpegFixtures) / sizeof(jpegFixtures[0]);
 
-//Expected output per fixture: dimensions and the CRC32C of the reference pixels,
-// in scale order 1, 2, 4, 8.
-const JpegFixtureExpected jpegFixtureExpected[] = {
-	//fx_444_q95
-	{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0xB40155AA, 0xD6AE4EF1, 0x539F3E41, 0x3C57E24A } },
-	//fx_422_q85
-	{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0xBA487CE3, 0xF82514C8, 0xB71A3D9D, 0x769CDC1E } },
-	//fx_420_q30
-	{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0x4661DD6F, 0x7BAF5117, 0x4D6F06BD, 0xEC48F706 } },
-	//fx_440_q95
-	{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0x817C12BA, 0x2E97FE4D, 0xFFF8055D, 0x60811C91 } },
-	//fx_411_q85
-	{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0x0BAD2A63, 0x083130CF, 0xCBB82389, 0xDDD014EC } },
-	//fx_gray_q95
-	{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0xF690BD13, 0xF1CE487E, 0xA9325C90, 0x408537DA } },
-	//fx_420_dri_q85
-	{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0xFA127E03, 0x972712BF, 0xD1914076, 0x21DFA508 } },
-};
+	const JpegFixtureExpected jpegFixtureExpected[] = {
+		//fx_444_q95
+		{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0xB40155AA, 0xD6AE4EF1, 0x539F3E41, 0x3C57E24A } },
+		//fx_422_q85
+		{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0xBA487CE3, 0xF82514C8, 0xB71A3D9D, 0x769CDC1E } },
+		//fx_420_q30
+		{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0x4661DD6F, 0x7BAF5117, 0x4D6F06BD, 0xEC48F706 } },
+		//fx_440_q95
+		{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0x817C12BA, 0x2E97FE4D, 0xFFF8055D, 0x60811C91 } },
+		//fx_411_q85
+		{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0x0BAD2A63, 0x083130CF, 0xCBB82389, 0xDDD014EC } },
+		//fx_gray_q95
+		{ { 33, 17, 9, 5 }, { 17, 9, 5, 3 }, { 0xF690BD13, 0xF1CE487E, 0xA9325C90, 0x408537DA } },
+		//fx_420_dri_q85
+		{ { 64, 32, 16, 8 }, { 32, 16, 8, 4 }, { 0xFA127E03, 0x972712BF, 0xD1914076, 0x21DFA508 } },
+	};
 
 }}

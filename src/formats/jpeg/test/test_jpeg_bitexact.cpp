@@ -21,84 +21,54 @@
 //formats/jpeg/test/test_jpeg_bitexact.cpp
 //Every generated fixture decoded at 1/1, 1/2, 1/4 and 1/8 against the stored dimensions and CRC32C.
 
-#include <assert.h>    //macOS libc++: stdlib.h must be seen at global scope before C headers inside a namespace
+#include "types/container/buffer.hpp"
 
 namespace oxc { namespace c {
 	#include "test_jpeg_shared.h"
-	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
-	#include "types/container/log.h"
-	#include "types/container/test/basic_alloc.h"
 }}
 
-#include "types/container/buffer.hpp"
+using namespace oxc::c;
 
-extern "C" void Test_JpegBitExact(oxc::c::Test *t) {
+extern "C" void Test_JpegBitExact(Test *t) {
 
-	using namespace oxc;
-	using namespace oxc::c;
-
-	Test_setModule(t, "formats_jpeg_bitexact");
-
-	const Allocator alloc = BasicAllocator_instance;
-	const U32 scales[JPEG_FIXTURE_SCALE_COUNT] = { 1, 2, 4, 8 };
+	const U32 scales[] = { 1, 2, 4, 8 };
+	const C8 *names[] = { "full", "half", "quarter", "eighth" };
 
 	for(U32 f = 0; f < jpegFixtureCount; ++f) {
 
 		const JpegFixture *fx = &jpegFixtures[f];
 		const JpegFixtureExpected *exp = &jpegFixtureExpected[f];
+		const U8 format = fx->componentCount == 1 ? (U8) ETextureFormatId_R8 : (U8) ETextureFormatId_RGBA8;
 
-		//readInfo first: dimensions, component count and format must match the encoder settings.
-		JpegInfo info;
+		Test_setModule(t, fx->name);
+		JpegInfo info = {};
 		Error e_rr = Error_none();
 
-		if(!Test_assert(t, "readInfo", Jpeg_readInfo(fx->data, fx->length, &info, &e_rr)))
-			continue;
+		Test_assert(
+			t, "readInfo", Jpeg_readInfo(fx->data, fx->length, &info, &e_rr) &&
+			info.width == fx->width && info.height == fx->height &&
+			info.fullWidth == fx->width && info.fullHeight == fx->height &&
+			info.componentCount == fx->componentCount && info.textureFormatId == format && info.scale == 1 &&
+			info.xPixPerM == fx->pixelsPerM && info.yPixPerM == fx->pixelsPerM
+		);
 
-		Test_assert(t, "readInfo", info.width == fx->width && info.height == fx->height);
-		Test_assert(t, "readInfo", info.fullWidth == fx->width && info.fullHeight == fx->height);
-		Test_assert(t, "readInfo", info.componentCount == fx->componentCount);
-		Test_assert(t, "readInfo", info.scale == 1);
+		for(U32 s = 0; s < JPEG_FIXTURE_SCALE_COUNT; ++s) {
 
-		const U8 expFmt = fx->componentCount == 1 ? (U8) ETextureFormatId_R8 : (U8) ETextureFormatId_RGBA8;
-
-		Test_assert(t, "readInfo", info.textureFormatId == expFmt);
-
-		for(U32 s = 0; s < sizeof(scales) / sizeof(scales[0]); ++s) {
-
-			const U32 scale = scales[s];
-
-			oxc::Buffer pixels(alloc);
-			JpegInfo ourInfo;
+			oxc::Buffer pixels(*t->alloc);
+			JpegInfo decoded = {};
 			e_rr = Error_none();
 
-			const Bool ok = Jpeg_decode(fx->data, fx->length, &alloc, scale, &ourInfo, &pixels.handle(), &e_rr);
+			const U64 length = (U64) exp->width[s] * exp->height[s] * (fx->componentCount == 1 ? 1 : 4);
 
-			if(!Test_assert(t, "decode", ok)) {
-
-				Log_debugLn(t->alloc, "%s scale %u: decode failed: generic %u subId %u param %u",
-					fx->name, scale, (U32) e_rr.genericError, e_rr.errorSubId, e_rr.paramId
-				);
-
-				continue;
-			}
-
-			Test_assert(t, "scaledInfo", ourInfo.width == exp->width[s] && ourInfo.height == exp->height[s]);
-			Test_assert(t, "scaledInfo", ourInfo.fullWidth == fx->width && ourInfo.fullHeight == fx->height);
-			Test_assert(t, "scaledInfo", ourInfo.scale == (U8) scale);
-
-			//Row-packed output: one byte per sample for gray, four for YCbCr.
-			const U64 expLen = (U64) exp->width[s] * exp->height[s] * (fx->componentCount == 1 ? 1 : 4);
-
-			if(!Test_assert(t, "pixelLength", Buffer_length(pixels.handle()) == expLen))
-				Log_debugLn(t->alloc, "%s scale %u: %u bytes, expected %u", fx->name, scale,
-					(U32) Buffer_length(pixels.handle()), (U32) expLen
-				);
-
-			const U32 crc = Buffer_crc32c(pixels.handle());
-
-			if(!Test_assert(t, "bitExact", crc == exp->crc[s]))
-				Log_debugLn(t->alloc, "%s scale %u: crc %08X, expected %08X", fx->name, scale, crc, exp->crc[s]);
+			Test_assert(
+				t, names[s], Jpeg_decode(fx->data, fx->length, t->alloc, scales[s], &decoded, &pixels.handle(), &e_rr) &&
+				decoded.width == exp->width[s] && decoded.height == exp->height[s] &&
+				decoded.fullWidth == fx->width && decoded.fullHeight == fx->height && decoded.scale == scales[s] &&
+				decoded.componentCount == fx->componentCount && decoded.textureFormatId == format &&
+				decoded.xPixPerM == fx->pixelsPerM && decoded.yPixPerM == fx->pixelsPerM &&
+				Buffer_length(pixels.handle()) == length && pixels.crc32c() == exp->crc[s]
+			);
 		}
 	}
 }

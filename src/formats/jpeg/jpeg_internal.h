@@ -31,7 +31,7 @@ static const U8 JPEG_M_EOI  = 0xD9;
 static const U8 JPEG_M_DQT  = 0xDB;
 static const U8 JPEG_M_SOF0 = 0xC0;    //Baseline sequential, 8-bit
 static const U8 JPEG_M_SOF1 = 0xC1;    //Extended sequential (not supported)
-static const U8 JPEG_M_SOF2 = 0xC2;    //Progressive (separate step)
+static const U8 JPEG_M_SOF2 = 0xC2;    //Progressive (unsupported)
 static const U8 JPEG_M_SOF3 = 0xC3;    //Lossless (not supported)
 static const U8 JPEG_M_DHT  = 0xC4;
 static const U8 JPEG_M_RST0 = 0xD0;
@@ -40,18 +40,18 @@ static const U8 JPEG_M_SOS  = 0xDA;
 static const U8 JPEG_M_DRI  = 0xDD;
 static const U8 JPEG_M_APP0 = 0xE0;
 
-#define JPEG_MAX_COMPONENTS  3
-#define JPEG_MAX_QUANT       4
-#define JPEG_MAX_HUFF        8    //2 classes (DC, AC) x 4 table ids
-#define JPEG_MAX_HUFFVAL     256  //A table maps at most 256 symbols
-#define JPEG_MAX_RESTART     0xFFFF    //DRI interval is a 16-bit MCU count
-#define JPEG_FAST_BITS       9    //Codes up to this length resolve through the per-table fast[] lookup
-#define JPEG_SECOND_MAX      512  //Sub-table pool bound: 256 symbols + 254 alignment slack, guarded at build
+enum {
+	JPEG_MAX_COMPONENTS = 3,
+	JPEG_MAX_QUANT = 4,
+	JPEG_MAX_HUFF = 8,    //DC and AC with four table ids each
+	JPEG_MAX_HUFFVAL = 256,
+	JPEG_FAST_BITS = 9,
+	JPEG_SECOND_MAX = 512    //256 symbols plus 254 slots of alignment slack
+};
 
 //One Huffman table as stored from DHT: bit lengths, canonical symbols and the built lookup tables
 // fast[] (primary, JPEG_FAST_BITS bits per entry) and second[] (sub-table pool) that decode reads.
 typedef struct JpegHuff {
-
 	U8 bits[17];        //bits[len] = number of codes of that length, len 1..16
 	U8 vals[JPEG_MAX_HUFFVAL];
 	U16 valCount;
@@ -60,7 +60,6 @@ typedef struct JpegHuff {
 	U16 fast[1 << JPEG_FAST_BITS];    //Primary lookup, built at DHT parse time, 0x8000 = unused prefix
 	U16 second[JPEG_SECOND_MAX];      //Second-level sub-tables, one per long-code prefix
 	Bool used;
-
 } JpegHuff;
 
 typedef struct JpegComponent {
@@ -112,14 +111,12 @@ void Jpeg_idct1x1(const JpegBlock block, const U8 *quant, U8 *out);
 //Entropy decoding (jpeg_entropy.c): a bit reader over the entropy-coded segment that honors
 // FF00 stuffing, records a real FF xx marker and stops, and discards leftover padding bits.
 typedef struct JpegBits {
-
 	const U8 *data;
 	U64 pos, end;
 	U64 bitbuf;
 	U32 bitcount;    //Valid bits held in bitbuf; a fill stops above 40, so at most 48 are held
 	U8 marker;       //Byte after an FF hit during fill (0xD0..0xD7, 0xD9, ...), 0 when none
 	Bool truncated;    //Ran out of bytes
-
 } JpegBits;
 
 void Jpeg_bitsInit(JpegBits *bits, const U8 *data, U64 length);
@@ -133,8 +130,12 @@ Bool Jpeg_getBits(JpegBits *bits, U32 n, I32 *valueOut);
 
 //Decode one baseline block for a component: DC difference (updating *pred) plus the AC run/size
 // stream, into natural order; coefficients stay quantized, the IDCT applies the table.
-Bool Jpeg_decodeBlock(JpegBits *bits, const JpegHuff *dcTable, const JpegHuff *acTable,
-	JpegBlock block, I32 *pred
+Bool Jpeg_decodeBlock(
+	JpegBits *bits,
+	const JpegHuff *dcTable,
+	const JpegHuff *acTable,
+	JpegBlock block,
+	I32 *pred
 );
 
 //At a restart boundary: drop buffered padding bits and consume the RSTn marker; the markers cycle
