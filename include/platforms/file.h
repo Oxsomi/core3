@@ -142,7 +142,7 @@ static inline Bool EFileOpenType_isWrite(EFileOpenType type) {
 typedef U8 FileOpenType;
 
 typedef struct FileHandle {
-	void *ext;                        //HANDLE or int (fd)
+	void *ext;                        //HANDLE or int (fd + 1)
 	U64 fileSizeType;                 //(EFileOpenType << 62) | fileSize
 } FileHandle;
 
