@@ -227,28 +227,51 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	TrueType_done(&tt);
 }
 
-//Copies a kern table over the fixture's and points its table record at it; a nonzero patchLength
-// replaces the first subtable's length field.
-static Buffer TestFont_withKern(TestFont *broken, const U8 *bytes, U32 length, U16 patchLength) {
-
+static Bool TestFont_checkKern(
+	Test *t, const TestFont &font, const U8 *bytes, U32 length, U16 patchLength, I32 expected
+) {
 	const U64 kernDir = 12 + 7 * 16;
-	const U32 kernOffset = ((U32) broken->bytes[kernDir + 8] << 24) | ((U32) broken->bytes[kernDir + 9] << 16) |
-		((U32) broken->bytes[kernDir + 10] << 8) | broken->bytes[kernDir + 11];
+
+	if(font.length < kernDir + 16 || font.length > sizeof(font.bytes) || length < 8)
+		return false;
+
+	const U32 kernOffset = ((U32) font.bytes[kernDir + 8] << 24) | ((U32) font.bytes[kernDir + 9] << 16) |
+		((U32) font.bytes[kernDir + 10] << 8) | font.bytes[kernDir + 11];
+
+	if(kernOffset < kernDir + 16 || kernOffset > font.length || length > sizeof(font.bytes) - kernOffset)
+		return false;
+
+	oxc::Buffer sfnt(*t->alloc);
+
+	if(!sfnt.createUninitializedBytes(kernOffset + length, &t->err))
+		return false;
+
+	U8 *data = sfnt.handle().ptrNonConst;
+
+	for(U32 b = 0; b < kernOffset; ++b)
+		data[b] = font.bytes[b];
 
 	for(U32 b = 0; b < length; ++b)
-		broken->bytes[kernOffset + b] = bytes[b];
+		data[kernOffset + b] = bytes[b];
 
-	broken->bytes[kernDir + 12] = 0;
-	broken->bytes[kernDir + 13] = 0;
-	broken->bytes[kernDir + 14] = (U8) (length >> 8);
-	broken->bytes[kernDir + 15] = (U8) length;
+	data[kernDir + 12] = 0;
+	data[kernDir + 13] = 0;
+	data[kernDir + 14] = (U8) (length >> 8);
+	data[kernDir + 15] = (U8) length;
 
 	if(patchLength != 0) {
-		broken->bytes[kernOffset + 6] = (U8) (patchLength >> 8);
-		broken->bytes[kernOffset + 7] = (U8) patchLength;
+		data[kernOffset + 6] = (U8) (patchLength >> 8);
+		data[kernOffset + 7] = (U8) patchLength;
 	}
 
-	return Buffer_createRef(broken->bytes, kernOffset + length);
+	TrueType tt = {};
+
+	if(!TrueType_init(&tt, sfnt.handle(), &t->err))
+		return false;
+
+	const I32 kern = TrueType_kerning(&tt, 1, 2);
+	TrueType_done(&tt);
+	return kern == expected;
 }
 
 //Hostile fonts: one named row per bounds check the parser must make, asserting the error kind,
@@ -520,53 +543,26 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
 	};
 
-	static const U8 kernCrossesSubtable[20] = {
+	static const U8 kernCrossesSubtable[24] = {
 		0x00, 0x00, 0x00, 0x01,    //version, nTables: 1
 		0x00, 0x00, 0x00, 0x0E, 0x00, 0x01,    //version, length 14, coverage 1
 		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //nPairs 1, searchRange 6, entrySelector
 		0x00, 0x00,    //rangeShift: the declared subtable ends here, at 14 bytes
-		0x00, 0x01    //pair bytes left in the outer table, past the declared length
+		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
 	};
 
-	static const U8 kernBad[18] = {
-		0x00, 0x00, 0x00, 0x01,    //version, nTables: 1
-		0x00, 0x00, 0x00, 0x00, 0x00, 0x01,    //version, length patched per row, coverage 1
-		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //nPairs 1, searchRange 6, entrySelector
-		0x00, 0x00    //rangeShift
+	Test_assert(t, "kernAfterVertical", TestFont_checkKern(t, font, kernAfterVertical, sizeof(kernAfterVertical), 0, -50));
+	Test_assert(t, "kernShortSkipped", TestFont_checkKern(t, font, kernShortSkipped, sizeof(kernShortSkipped), 0, -50));
+
+	auto checkLength = [&](U16 length) {
+		return TestFont_checkKern(t, font, kernCrossesSubtable, sizeof(kernCrossesSubtable), length, 0);
 	};
 
-	static const struct KernRow {
-		const C8 *name;
-		const U8 *bytes;
-		U32 length;
-		U16 patchLength;
-		I32 expected;
-	} kernRows[6] = {
-		{ "kernAfterVertical", kernAfterVertical, sizeof(kernAfterVertical), 0, -50 },
-		{ "kernShortSkipped", kernShortSkipped, sizeof(kernShortSkipped), 0, -50 },
-		{ "kernCrossesSubtable", kernCrossesSubtable, sizeof(kernCrossesSubtable), 0, 0 },
-		{ "kernLengthBelowHeader", kernBad, sizeof(kernBad), 5, 0 },
-		{ "kernLengthPastTable", kernBad, sizeof(kernBad), 21, 0 },
-		{ "kernLengthNoPairRoom", kernBad, sizeof(kernBad), 13, 0 }
-	};
-
-	static const U32 kernRowCount = sizeof(kernRows) / sizeof(kernRows[0]);
-
-	for(U32 r = 0; r < kernRowCount; ++r) {
-
-		const KernRow &row = kernRows[r];
-		TestFont broken = font;
-
-		const Buffer kernSfnt = TestFont_withKern(&broken, row.bytes, row.length, row.patchLength);
-		TrueType stt = {};
-		const Bool inited = TrueType_init(&stt, kernSfnt, NULL);
-		const I32 k = inited ? TrueType_kerning(&stt, 1, 2) : 0;
-
-		if(inited)
-			TrueType_done(&stt);
-
-		Test_assert(t, row.name, inited && k == row.expected);
-	}
+	Test_assert(t, "kernCrossesSubtable", checkLength(14));
+	const Bool belowHeader = checkLength(5);
+	const Bool pastTable = checkLength(21);
+	const Bool noPairRoom = checkLength(13);
+	Test_assert(t, "kernBadSubtableLength", belowHeader && pastTable && noPairRoom);
 
 	//OTTO (CFF) sfnt: refused with invalidParameter sub 22 before any table lookup.
 
