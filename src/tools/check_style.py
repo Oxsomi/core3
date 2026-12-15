@@ -428,6 +428,17 @@ def _load_banner(banner: dict, root: str) -> list:
         return [_strip_comment(line) for line in f.read().splitlines()]
 
 
+_MESSAGE_TEXT = r"(?:[^{}]|\{\{|\}\})*"
+
+
+def _check_message_placeholders(message: str, index: int) -> None:
+    """Refuse a banned message whose fields are not the single {} or one or more {0} the checker supplies."""
+
+    zeros = re.fullmatch(r"(?:[^{}]|\{\{|\}\}|\{0\})*", message)
+    if not zeros and not re.fullmatch(_MESSAGE_TEXT + r"\{\}" + _MESSAGE_TEXT, message):
+        config_refuse(f"'banned[{index}].message' has an invalid placeholder")
+
+
 def _load_banned_row(row, index: int) -> dict:
     """One banned row from a project config, in the shape of a BANNED_SYMBOLS row."""
 
@@ -444,10 +455,17 @@ def _load_banned_row(row, index: int) -> dict:
         compiled = re.compile(pattern)
     except re.error as exc:
         config_refuse(f"banned row '{name}' has a bad regex: {exc}")
+    if "message" in row:
+        message = row["message"]
+    else:
+        # Braces in the name print literally: doubled before the checker formats the message.
+        message = "'" + name.replace("{", "{{").replace("}", "}}") + "' is banned"
+    _expect(message, str, "a string", f"banned[{index}].message")
+    _check_message_placeholders(message, index)
     return {
         "id": name,
         "pattern": compiled,
-        "message": row.get("message", f"'{name}' is banned"),
+        "message": message,
         "allow_paths": tuple(_string_list(row.get("allowedIn", []), f"banned.{name}.allowedIn")),
         "extensions": (
             tuple(_string_list(row["extensions"], f"banned.{name}.extensions")) if "extensions" in row else None

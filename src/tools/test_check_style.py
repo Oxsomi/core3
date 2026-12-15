@@ -658,6 +658,22 @@ class ProjectConfigTests(unittest.TestCase):
              "missing file for key 'banner.file': 'absent.txt'"),
             ("bad regex", '{"banned": [{"name": "getenv", "pattern": "(", "message": "no"}]}',
              "banned row 'getenv' has a bad regex"),
+            ("message not a string", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": 5}]}',
+             "'banned[0].message' must be a string"),
+            ("message named field", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "use {x}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message unpaired brace", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message two empty fields", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message mixed field forms", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {0}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message field with spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:4}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message bare empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
             ("bannedBuiltin not an object", '{"bannedBuiltin": []}',
              "'bannedBuiltin' must be an object of built-in row id to true or false"),
             ("severity unknown rule", '{"severity": {"typo": "report"}}', "unknown rule 'severity.typo'"),
@@ -706,6 +722,9 @@ class ProjectConfigTests(unittest.TestCase):
         for name, files, code, rules, needle in rows:
             with self.subTest(name):
                 self.assertFixture(files, code, rules, needle, config)
+        braces = json.dumps({**json.loads(self.CONFIG), "banned": [{**getenv, "message": "{{{0}}} {0}"}]})
+        self.assertFixture({"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
+                           1, ["getenv"], "{getenv} getenv", braces)
 
     def test_banned_builtin_off(self):
         body = 'int main(void)\n{\n\tvoid *p = malloc(4);\n\treturn p != 0;\n}\n'
