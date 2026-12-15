@@ -47,13 +47,12 @@ extern "C" void Test_networkHpp(Test *t) {
 
 	net::Address endpoint = {};
 
-	Test_assert(t, "parse v4", net::parse(CharString_createRefCStrConst("127.0.0.1:1234"), &endpoint, e_rr));
+	Test_assert(t, "parse v4", net::parse(StringView("127.0.0.1:1234").handle(), &endpoint, e_rr));
 	Test_assert(t, "v4 shape", endpoint.family == EAddressFamily_IPv4 && endpoint.port == 1234);
 
-	CharString text = CharString_createNull();
-	Test_assert(t, "toString", net::toString(&endpoint, alloc, &text, e_rr));
-	Test_assert(t, "text", CharString_equalsCString(&text, "127.0.0.1:1234", EStringCase_Sensitive));
-	CharString_free(&text, alloc);
+	String text(*alloc);
+	Test_assert(t, "toString", net::toString(&endpoint, alloc, &text.handle(), e_rr));
+	Test_assert(t, "text", text == StringView("127.0.0.1:1234"));
 
 	// -- TCP echo over the wrappers
 

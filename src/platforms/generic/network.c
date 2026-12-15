@@ -116,18 +116,6 @@ static Bool _parseIPv4Text(CharString text, U8 bytes[4]) {
 	return true;
 }
 
-//One hex digit's value, or -1 when c is not a hex digit.
-static I32 _hexDigit(C8 c) {
-
-	if(c >= '0' && c <= '9')
-		return c - '0';
-	if(c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-	if(c >= 'A' && c <= 'F')
-		return c - 'A' + 10;
-	return -1;
-}
-
 //IPv6 text into 16 bytes: up to 8 groups of 1 to 4 hex digits separated by colons, one "::"
 // standing in for a run of zero groups, and a dotted quad allowed as the last two groups (the
 // IPv4-mapped form "::ffff:127.0.0.1"). Embedded NULs were refused by the caller already.
@@ -219,9 +207,9 @@ static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 
 		for(U64 g = 0; g < groupLength; ++g) {
 
-			const I32 digit = _hexDigit(CharString_getAt(text, groupStart + g));
+			const U8 digit = C8_hex(CharString_getAt(text, groupStart + g));
 
-			if(digit < 0)
+			if(digit == U8_MAX)
 				return false;
 			value = value * 16 + (U32) digit;
 		}
@@ -398,7 +386,6 @@ static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Alloca
 		runStart = -1;
 	}
 
-	static const C8 hexDigits[] = "0123456789abcdef";
 	Bool first = true;
 	Bool skipSeparator = false;
 
@@ -433,7 +420,7 @@ static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Alloca
 		U32 digit = value;
 
 		do {
-			digits[digitCount++] = hexDigits[digit & 0xF];
+			digits[digitCount++] = C8_toLower(C8_createHex((U8) (digit & 0xF)));
 			digit >>= 4;
 		} while(digit != 0);
 
