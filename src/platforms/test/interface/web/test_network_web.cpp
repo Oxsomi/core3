@@ -34,7 +34,6 @@ using namespace oxc::c;
 #include "../test_network_stub_shared.h"
 
 extern "C" void Test_networkAll(Test *t) {
-	//parse/toString are generic now, so the address rows run on web as well; then the stub rows.
 	Test_networkAddressRows(t);
 	Test_networkStubContract(t, "Network/Web");
 }

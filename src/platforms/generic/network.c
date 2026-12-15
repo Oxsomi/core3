@@ -20,17 +20,14 @@
 
 //platforms/generic/network.c
 //
-//IpAddress_parse and IpAddress_toString: pure endpoint text with no sockets in sight, so they
-// live in generic code and behave the same on every platform; the windows and web builds carry a
-// socket stub only. The parsing is hand-written on purpose: the numeric forms below are this API's
-// own contract (network.h), not whatever the platform's inet_pton happens to accept, and the web
-// and windows builds have no inet_pton/inet_ntop surface to lean on.
+//Pure endpoint text with no sockets in sight, so the same on every platform. The parsing is hand-written: the numeric
+// forms are this API's own contract (network.h), not whatever the platform's inet_pton accepts.
 
 #include "platforms/network.h"
-#include "types/base/string_read.h"
+#include "types/base/string_read_helper.h"
 
 //The largest numeric endpoint text: IPv6 full form, zone, brackets, port.
-#define MAX_ADDRESS_TEXT 64
+static const U32 MAX_ADDRESS_TEXT = 64;
 
 //The last colon separates the port; brackets make the IPv6 form unambiguous.
 static Bool _splitHostPort(CharString text, CharString *host, CharString *port, Error *e_rr) {
@@ -40,20 +37,13 @@ static Bool _splitHostPort(CharString text, CharString *host, CharString *port, 
 	if(CharString_isEmpty(text))
 		retError(clean, Error_invalidParameter(0, 0, "_splitHostPort() empty address text"));
 
-	I64 last = -1;
+	const U64 last = CharString_findLastSensitive(&text, ':', 0, 0);
 
-	for(I64 i = (I64) CharString_length(text) - 1; i >= 0; --i) {
-		if(CharString_getAt(text, (U64) i) == ':') {
-			last = i;
-			break;
-		}
-	}
+	if(!last || last == U64_MAX || last + 1 >= CharString_length(text))
+		retError(clean, Error_invalidParameter(0, 1, "_splitHostPort() missing or empty port"));
 
-	if(last <= 0 || (U64) last + 1 >= CharString_length(text))
-		retError(clean, Error_invalidParameter(0, 0, "_splitHostPort() missing or empty port"));
-
-	*host = CharString_createRefAutoConst(text.ptr, (U64) last);
-	*port = CharString_createRefAutoConst(text.ptr + (U64) last + 1, CharString_length(text) - (U64) last - 1);
+	*host = CharString_createRefAutoConst(text.ptr, last);
+	*port = CharString_createRefAutoConst(text.ptr + last + 1, CharString_length(text) - last - 1);
 
 	return true;
 
@@ -61,64 +51,32 @@ clean:
 	return s_uccess;
 }
 
-//One dotted-quad part: 1 to 3 decimal digits with a value at most 255.
-static Bool _parseIPv4Part(CharString text, U64 start, U64 length, U32 *value) {
-
-	if(length == 0 || length > 3)
-		return false;
-
-	U32 result = 0;
-
-	for(U64 i = 0; i < length; ++i) {
-
-		const C8 c = CharString_getAt(text, start + i);
-
-		if(c < '0' || c > '9')
-			return false;
-
-		result = result * 10 + (U32) (c - '0');
-	}
-
-	if(result > 255)
-		return false;
-
-	*value = result;
-	return true;
-}
-
-//Dotted-quad IPv4 text ("127.0.0.1") into 4 bytes; anything else is false.
 static Bool _parseIPv4Text(CharString text, U8 bytes[4]) {
 
-	U64 partStart = 0;
+	U64 start = 0;
 
-	for(U64 part = 0; part < 4; ++part) {
+	for(U32 i = 0; i < 4; ++i) {
 
-		U64 end = partStart;
+		const U64 dot = CharString_findFirstSensitive(&text, '.', start, 0);
 
-		while(end < CharString_length(text) && CharString_getAt(text, end) != '.')
-			++end;
-
-		U32 value = 0;
-
-		if(!_parseIPv4Part(text, partStart, end - partStart, &value))
+		if((i == 3) != (dot == U64_MAX))
 			return false;
-		bytes[part] = (U8) value;
 
-		if(part < 3) {
-			if(end >= CharString_length(text))
-				return false;
-			partStart = end + 1;
-		}
-		else if(end != CharString_length(text))
+		const U64 end = dot == U64_MAX ? CharString_length(text) : dot;
+		const CharString part = CharString_createRefSizedConst(text.ptr + start, end - start, false);
+		U64 value = 0;
+
+		if(end - start > 3 || !CharString_parseDec(part, &value) || value > U8_MAX)
 			return false;
+
+		bytes[i] = (U8) value;
+		start = end + 1;
 	}
 
 	return true;
 }
 
-//IPv6 text into 16 bytes: up to 8 groups of 1 to 4 hex digits separated by colons, one "::"
-// standing in for a run of zero groups, and a dotted quad allowed as the last two groups (the
-// IPv4-mapped form "::ffff:127.0.0.1"). Embedded NULs were refused by the caller already.
+//The supplied array is zeroed for the compressed groups. A final dotted quad occupies two groups.
 static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 
 	U32 groups[8];
@@ -166,34 +124,15 @@ static Bool _parseIPv6Text(CharString text, U8 bytes[16]) {
 		// at most three digits each, occupying the last two groups and with nothing after them.
 		if(i < length && CharString_getAt(text, i) == '.') {
 
-			U32 quad[4];
-			U64 pos = groupStart;
+			U8 quad[4];
+			const CharString tail = CharString_createRefSizedConst(text.ptr + groupStart, length - groupStart, false);
 
-			for(U32 part = 0; part < 4; ++part) {
-
-				const U64 partStart = pos;
-
-				while(pos < length && CharString_getAt(text, pos) != '.')
-					++pos;
-
-				if(!_parseIPv4Part(text, partStart, pos - partStart, &quad[part]))
-					return false;
-
-				if(part < 3) {
-					if(pos >= length)
-						return false;
-					pos += 1;
-				}
-				else if(pos != length)
-					return false;
-			}
-
-			if(groupCount + 2 > 8)
+			if(groupCount > 6 || !_parseIPv4Text(tail, quad))
 				return false;
 
 			groups[groupCount++] = (quad[0] << 8) | quad[1];
 			groups[groupCount++] = (quad[2] << 8) | quad[3];
-			i = pos;
+			i = length;
 			continue;
 		}
 
@@ -263,18 +202,16 @@ Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
 	Bool s_uccess = true;
 
 	if(!address)
-		retError(clean, Error_nullPointer(0, "IpAddress_parse()::address NULL"));
+		retError(clean, Error_nullPointer(1, "IpAddress_parse()::address NULL"));
 
-	//A CharString carries its length, so text may hold NUL bytes; every form below reads the
-	// text as a whole, and an embedded NUL would silently cut a host in half ("[::1\0junk]:80"
-	// must not parse as "::1"), so any NUL anywhere refuses the address.
-	for(U64 i = 0; i < CharString_length(text); ++i) {
-		if(CharString_getAt(text, i) == '\0')
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() embedded NUL in address text"));
-	}
+	if(!text.ptr && CharString_length(text))
+		retError(clean, Error_nullPointer(0, "IpAddress_parse() missing text"));
+
+	//A NUL would silently cut a host in half ("[::1\0junk]:80" must not parse as "::1").
+	if(CharString_containsSensitive(&text, '\0', 0, 0))
+		retError(clean, Error_invalidParameter(0, 2, "IpAddress_parse() embedded NUL in address text"));
 
 	CharString host = CharString_createNull();
-
 	CharString port = CharString_createNull();
 
 	gotoIfError3(clean, _splitHostPort(text, &host, &port, e_rr));
@@ -282,67 +219,54 @@ Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
 	U64 portValue = 0;
 
 	if(!CharString_parseDec(port, &portValue) || portValue > 65535)
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() port out of range or not numeric"));
+		retError(clean, Error_invalidParameter(0, 3, "IpAddress_parse() port out of range or not numeric"));
 
-	//The result is built locally and written to *address only on success: a failed parse leaves
-	// the caller's address untouched, so a kept previous value stays a valid address (network.h).
 	IpAddress parsed = { .family = EAddressFamily_IPv4, .port = (U16) portValue };
 
 	Bool bracketed = CharString_getAt(host, 0) == '[';
 
 	if(bracketed) {
 		if(CharString_getAt(host, CharString_length(host) - 1) != ']')
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() unterminated IPv6 bracket"));
-		host = CharString_createRefAutoConst(host.ptr + 1, CharString_length(host) - 2);
+			retError(clean, Error_invalidParameter(0, 4, "IpAddress_parse() unterminated IPv6 bracket"));
+		host = CharString_createRefSizedConst(host.ptr + 1, CharString_length(host) - 2, false);
 	}
 
-	//A zone (fe80::1%2) is supported only as a numeric scope id, and only after stripping
-	// brackets; names are not resolved anywhere in this API.
+	//A zone (fe80::1%2) is supported only as a numeric scope id; names are not resolved.
 	CharString zone = CharString_createNull();
+	const U64 percent = CharString_findFirstSensitive(&host, '%', 0, 0);
 
-	U64 percent = 0;
-
-	for(U64 i = 0; i < CharString_length(host); ++i) {
-		if(CharString_getAt(host, i) == '%') {
-			zone = CharString_createRefAutoConst(host.ptr + i + 1, CharString_length(host) - i - 1);
-			host = CharString_createRefAutoConst(host.ptr, i);
-			percent = 1;
-			break;
-		}
+	if(percent != U64_MAX) {
+		zone = CharString_createRefSizedConst(host.ptr + percent + 1, CharString_length(host) - percent - 1, false);
+		host = CharString_createRefSizedConst(host.ptr, percent, false);
 	}
 
 	if(CharString_length(host) >= MAX_ADDRESS_TEXT)
-		retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() address text too long"));
+		retError(clean, Error_invalidParameter(0, 5, "IpAddress_parse() address text too long"));
 
-	U8 bytes[16];
-
-	if(_parseIPv6Text(host, bytes)) {
+	if(_parseIPv6Text(host, parsed.bytes)) {
 
 		if(!bracketed)
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() IPv6 with a port needs brackets"));
+			retError(clean, Error_invalidParameter(0, 6, "IpAddress_parse() IPv6 with a port needs brackets"));
 
 		parsed.family = EAddressFamily_IPv6;
-		for(U64 i = 0; i < 16; ++i)
-			parsed.bytes[i] = bytes[i];
 
-		if(percent) {
+		if(percent != U64_MAX) {
 
 			U64 scope = 0;
 
 			if(CharString_isEmpty(zone) || !CharString_parseDec(zone, &scope) || scope > 0xFFFFFFFF)
-				retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() zone is not a numeric scope id"));
+				retError(clean, Error_invalidParameter(0, 7, "IpAddress_parse() zone is not a numeric scope id"));
 			parsed.scopeId = (U32) scope;
 		}
 	}
-	else if(_parseIPv4Text(host, bytes)) {
 
-		if(bracketed || percent)
-			retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() IPv4 cannot be bracketed or zoned"));
+	else if(_parseIPv4Text(host, parsed.bytes)) {
 
-		for(U64 i = 0; i < 4; ++i)
-			parsed.bytes[i] = bytes[i];
+		if(bracketed || percent != U64_MAX)
+			retError(clean, Error_invalidParameter(0, 8, "IpAddress_parse() IPv4 cannot be bracketed or zoned"));
 	}
-	else retError(clean, Error_invalidParameter(0, 0, "IpAddress_parse() not a numeric IPv4 or IPv6 address"));
+
+	else retError(clean, Error_invalidParameter(0, 9, "IpAddress_parse() not a numeric IPv4 or IPv6 address"));
 
 	*address = parsed;
 	return true;
@@ -351,14 +275,11 @@ clean:
 	return s_uccess;
 }
 
-//IPv6 groups in lowercase hex with leading zeros stripped, the longest run of zero groups (2 or
-// more, leftmost on a tie) compressed to "::", which is the form the parse rows pin.
+//Compress the leftmost longest run of at least two zero groups.
 static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	//The longest run of all-zero groups worth compressing (2 or more); on a tie the leftmost
-	// wins, matching the inet_ntop output the rows were pinned against.
 	I32 bestStart = -1;
 	U32 bestLength = 0;
 	I32 runStart = -1;
@@ -413,19 +334,7 @@ static Bool _appendIPv6Text(const U8 bytes[16], CharString *result, const Alloca
 
 		const U32 value = ((U32) bytes[g * 2] << 8) | bytes[g * 2 + 1];
 
-		//Leading zeros are stripped and at least one digit remains: "db8" and "0", never
-		// "0db8" and "".
-		C8 digits[4];
-		U64 digitCount = 0;
-		U32 digit = value;
-
-		do {
-			digits[digitCount++] = C8_toLower(C8_createHex((U8) (digit & 0xF)));
-			digit >>= 4;
-		} while(digit != 0);
-
-		while(digitCount > 0)
-			gotoIfError3(clean, CharString_append(result, digits[--digitCount], alloc, e_rr));
+		gotoIfError3(clean, CharString_appendFormat(alloc, result, e_rr, "%x", value));
 	}
 
 	return true;
@@ -438,62 +347,41 @@ Bool IpAddress_toString(const IpAddress *address, const Allocator *alloc, CharSt
 
 	Bool s_uccess = true;
 
-	*result = CharString_createNull();
-	CharString portText = CharString_createNull();
-	CharString scopeText = CharString_createNull();
-	CharString partText = CharString_createNull();
+	CharString text = CharString_createNull();
 
-	gotoIfError3(clean, CharString_create('\0', 0, alloc, result, e_rr));
+	if(!address || !alloc || !result)
+		retError(clean, Error_nullPointer(!address ? 0 : !alloc ? 1 : 2, "IpAddress_toString() missing argument"));
+
+	if(result->ptr)
+		retError(clean, Error_invalidOperation(0, "IpAddress_toString() result is already in use"));
 
 	if(address->family == EAddressFamily_IPv4) {
 
-		//Dotted decimal, one createDec per byte; the inet_ntop output the rows were pinned
-		// against carries no leading zeros, so this matches it byte for byte.
-		for(U64 i = 0; i < 4; ++i) {
-
-			if(i > 0)
-				gotoIfError3(clean, CharString_append(result, '.', alloc, e_rr));
-
-			const CharStringCreateNumber part = { .v = address->bytes[i], .allocator = alloc, .result = &partText };
-
-			gotoIfError3(clean, CharString_createDec(&part, e_rr));
-			gotoIfError3(clean, CharString_appendString(result, &partText, alloc, e_rr));
-			CharString_free(&partText, alloc);
-		}
-	}
-	else {
-
-		gotoIfError3(clean, CharString_append(result, '[', alloc, e_rr));
-		gotoIfError3(clean, _appendIPv6Text(address->bytes, result, alloc, e_rr));
-
-		//The scope is not part of the numeric form inet_ntop prints; parse accepts %<scopeId>,
-		// so print it back inside the brackets.
-		if(address->scopeId) {
-
-			const CharStringCreateNumber scopeNumber = { .v = address->scopeId, .allocator = alloc, .result = &scopeText };
-
-			gotoIfError3(clean, CharString_append(result, '%', alloc, e_rr));
-			gotoIfError3(clean, CharString_createDec(&scopeNumber, e_rr));
-			gotoIfError3(clean, CharString_appendString(result, &scopeText, alloc, e_rr));
-		}
-
-		gotoIfError3(clean, CharString_append(result, ']', alloc, e_rr));
+		const U8 *bytes = address->bytes;
+		gotoIfError3(clean, CharString_format(
+			alloc, &text, e_rr, "%u.%u.%u.%u:%u",
+			(U32) bytes[0], (U32) bytes[1], (U32) bytes[2], (U32) bytes[3], (U32) address->port
+		));
 	}
 
-	const CharStringCreateNumber portNumber = { .v = address->port, .allocator = alloc, .result = &portText };
+	else if(address->family == EAddressFamily_IPv6) {
 
-	gotoIfError3(clean, CharString_createDec(&portNumber, e_rr));
-	gotoIfError3(clean, CharString_append(result, ':', alloc, e_rr));
-	gotoIfError3(clean, CharString_appendString(result, &portText, alloc, e_rr));
+		gotoIfError3(clean, CharString_append(&text, '[', alloc, e_rr));
+		gotoIfError3(clean, _appendIPv6Text(address->bytes, &text, alloc, e_rr));
 
-	CharString_free(&portText, alloc);
-	CharString_free(&scopeText, alloc);
+		if(address->scopeId)
+			gotoIfError3(clean, CharString_appendFormat(alloc, &text, e_rr, "%%%u", address->scopeId));
+
+		gotoIfError3(clean, CharString_appendFormat(alloc, &text, e_rr, "]:%u", (U32) address->port));
+	}
+
+	else retError(clean, Error_invalidEnum(0, address->family, EAddressFamily_IPv6, "IpAddress_toString() family"));
+
+	*result = text;
 	return true;
 
 clean:
-	CharString_free(result, alloc);
-	CharString_free(&portText, alloc);
-	CharString_free(&scopeText, alloc);
-	CharString_free(&partText, alloc);
+	if(text.ptr)
+		CharString_free(&text, alloc);
 	return s_uccess;
 }

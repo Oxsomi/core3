@@ -36,7 +36,8 @@ Bool TcpListener_create(TcpListener *listener, const IpAddress *bindAddress, U32
 	(void) backlog;
 	Bool s_uccess = true;
 
-	*listener = (TcpListener) { .handle = 0 };
+	if(listener)
+		*listener = (TcpListener) { .handle = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpListener_create"));
 
 clean:
@@ -48,7 +49,8 @@ Bool TcpListener_accept(TcpListener *listener, TcpSocket *socket, Error *e_rr) {
 	(void) listener;
 	Bool s_uccess = true;
 
-	*socket = (TcpSocket) { .handle = 0 };
+	if(socket)
+		*socket = (TcpSocket) { .handle = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpListener_accept"));
 
 clean:
@@ -60,7 +62,8 @@ Bool TcpListener_localAddress(const TcpListener *listener, IpAddress *address, E
 	(void) listener;
 	Bool s_uccess = true;
 
-	*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
+	if(address)
+		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpListener_localAddress"));
 
 clean:
@@ -77,7 +80,8 @@ Bool TcpSocket_connect(TcpSocket *socket, const IpAddress *address, Error *e_rr)
 	(void) address;
 	Bool s_uccess = true;
 
-	*socket = (TcpSocket) { .handle = 0 };
+	if(socket)
+		*socket = (TcpSocket) { .handle = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_connect"));
 
 clean:
@@ -101,7 +105,8 @@ Bool TcpSocket_send(TcpSocket *socket, const Buffer *data, U64 *bytesSent, Error
 	(void) data;
 	Bool s_uccess = true;
 
-	*bytesSent = 0;
+	if(bytesSent)
+		*bytesSent = 0;
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_send"));
 
 clean:
@@ -112,10 +117,10 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *pe
 
 	(void) socket;
 	(void) dst;
+	(void) receivedOut;
+	(void) peerClosed;
 	Bool s_uccess = true;
 
-	*receivedOut = 0;
-	*peerClosed = false;
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_receive"));
 
 clean:
@@ -127,7 +132,8 @@ Bool TcpSocket_localAddress(const TcpSocket *socket, IpAddress *address, Error *
 	(void) socket;
 	Bool s_uccess = true;
 
-	*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
+	if(address)
+		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_localAddress"));
 
 clean:
@@ -139,7 +145,8 @@ Bool TcpSocket_remoteAddress(const TcpSocket *socket, IpAddress *address, Error 
 	(void) socket;
 	Bool s_uccess = true;
 
-	*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
+	if(address)
+		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("TcpSocket_remoteAddress"));
 
 clean:
@@ -156,7 +163,8 @@ Bool UdpSocket_create(UdpSocket *socket, const IpAddress *bindAddress, Error *e_
 	(void) bindAddress;
 	Bool s_uccess = true;
 
-	*socket = (UdpSocket) { .handle = 0 };
+	if(socket)
+		*socket = (UdpSocket) { .handle = 0 };
 	retError(clean, NOT_IMPLEMENTED("UdpSocket_create"));
 
 clean:
@@ -177,16 +185,21 @@ clean:
 }
 
 Bool UdpSocket_receiveFrom(
-	UdpSocket *socket, Buffer dst, U64 *receivedOut, IpAddress *sender, Bool *truncated, Error *e_rr
+	UdpSocket *socket,
+	Buffer dst,
+	U64 *receivedOut,
+	IpAddress *sender,
+	Bool *truncated,
+	Error *e_rr
 ) {
 
 	(void) socket;
 	(void) dst;
+	(void) receivedOut;
+	(void) sender;
+	(void) truncated;
 	Bool s_uccess = true;
 
-	*receivedOut = 0;
-	*truncated = false;
-	*sender = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("UdpSocket_receiveFrom"));
 
 clean:
@@ -198,7 +211,8 @@ Bool UdpSocket_localAddress(const UdpSocket *socket, IpAddress *address, Error *
 	(void) socket;
 	Bool s_uccess = true;
 
-	*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
+	if(address)
+		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = 0 };
 	retError(clean, NOT_IMPLEMENTED("UdpSocket_localAddress"));
 
 clean:
@@ -215,7 +229,8 @@ Bool SocketPoller_create(SocketPoller *poller, U32 capacity, const Allocator *al
 	(void) capacity;
 	Bool s_uccess = true;
 
-	*poller = (SocketPoller) { .alloc = alloc };
+	if(poller)
+		*poller = (SocketPoller) { .alloc = alloc };
 	retError(clean, NOT_IMPLEMENTED("SocketPoller_create"));
 
 clean:
@@ -228,7 +243,12 @@ void SocketPoller_free(SocketPoller *poller) {
 }
 
 Bool SocketPoller_add(
-	SocketPoller *poller, I64 handle, U32 requested, void *userData, U32 *index, Error *e_rr
+	SocketPoller *poller,
+	I64 handle,
+	U32 requested,
+	void *userData,
+	U32 *index,
+	Error *e_rr
 ) {
 
 	(void) poller;
@@ -237,7 +257,8 @@ Bool SocketPoller_add(
 	(void) userData;
 	Bool s_uccess = true;
 
-	*index = 0;
+	if(index)
+		*index = 0;
 	retError(clean, NOT_IMPLEMENTED("SocketPoller_add"));
 
 clean:
@@ -275,7 +296,8 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 	(void) timeout;
 	Bool s_uccess = true;
 
-	*readyCount = 0;
+	if(readyCount)
+		*readyCount = 0;
 	retError(clean, NOT_IMPLEMENTED("SocketPoller_poll"));
 
 clean:

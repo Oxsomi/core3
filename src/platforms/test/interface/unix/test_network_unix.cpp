@@ -30,8 +30,6 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::c;
 
-//Defined in test_network_interface.cpp and test_network_hpp.cpp, this folder.
-
 extern "C" void Test_networkAddress(Test *t);
 extern "C" void Test_networkTcp(Test *t);
 extern "C" void Test_networkConnect(Test *t);

@@ -32,7 +32,7 @@
 #include <stdint.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+	#include <vcruntime_string.h>
 #endif
 
 namespace oxc {
@@ -54,7 +54,10 @@ namespace oxc {
 		//The reverse; allocates through alloc.
 
 		[[nodiscard]] inline c::Bool toString(
-			const c::IpAddress *address, const c::Allocator *alloc, c::CharString *result, c::Error *e_rr
+			const c::IpAddress *address,
+			const c::Allocator *alloc,
+			c::CharString *result,
+			c::Error *e_rr
 		) noexcept {
 			return c::IpAddress_toString(address, alloc, result, e_rr);
 		}
@@ -105,9 +108,7 @@ namespace oxc {
 				return c::TcpListener_localAddress(&_listener, address, e_rr);
 			}
 
-			//The next connection into socket, or a WouldBlock error when none is pending.
-			//socket is an owning net::Tcp wrapper: any socket it owns is closed first, so
-			// accepting into the same wrapper twice replaces instead of leaking.
+			//Replace the owned socket only when a new connection is accepted.
 
 			[[nodiscard]] c::Bool accept(Tcp *socket, c::Error *e_rr) noexcept;
 
@@ -168,7 +169,10 @@ namespace oxc {
 			// is the orderly close of the far end.
 
 			[[nodiscard]] c::Bool receive(
-				c::Buffer dst, c::U64 *receivedOut, c::Bool *peerClosed, c::Error *e_rr
+				c::Buffer dst,
+				c::U64 *receivedOut,
+				c::Bool *peerClosed,
+				c::Error *e_rr
 			) noexcept {
 				return c::TcpSocket_receive(&_socket, dst, receivedOut, peerClosed, e_rr);
 			}
@@ -185,11 +189,16 @@ namespace oxc {
 			[[nodiscard]] c::TcpSocket *raw() noexcept { return &_socket; }
 		};
 
-		//Listener::accept hands out an owning wrapper, so it needs the full Tcp definition.
-
 		inline c::Bool Listener::accept(Tcp *socket, c::Error *e_rr) noexcept {
+
+			c::TcpSocket accepted = {};
+
+			if(!c::TcpListener_accept(&_listener, socket ? &accepted : nullptr, e_rr))
+				return false;
+
 			socket->close();
-			return c::TcpListener_accept(&_listener, socket->raw(), e_rr);
+			*socket->raw() = accepted;
+			return true;
 		}
 
 		//---------------------------------------------------------------- udp
@@ -235,7 +244,11 @@ namespace oxc {
 			// the capacity is truncated by the platform and reported through *truncated.
 
 			[[nodiscard]] c::Bool receiveFrom(
-				c::Buffer dst, c::U64 *receivedOut, c::IpAddress *sender, c::Bool *truncated, c::Error *e_rr
+				c::Buffer dst,
+				c::U64 *receivedOut,
+				c::IpAddress *sender,
+				c::Bool *truncated,
+				c::Error *e_rr
 			) noexcept {
 				return c::UdpSocket_receiveFrom(&_socket, dst, receivedOut, sender, truncated, e_rr);
 			}
@@ -283,7 +296,11 @@ namespace oxc {
 			}
 
 			[[nodiscard]] c::Bool add(
-				c::I64 handle, c::U32 requested, void *userData, c::U32 *index, c::Error *e_rr
+				c::I64 handle,
+				c::U32 requested,
+				void *userData,
+				c::U32 *index,
+				c::Error *e_rr
 			) noexcept {
 				return c::SocketPoller_add(&_poller, handle, requested, userData, index, e_rr);
 			}

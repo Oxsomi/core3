@@ -34,14 +34,8 @@
 #include <limits.h>
 #include <sys/uio.h>
 
-//SO_NOSIGPIPE covers the BSDs and macOS; Linux uses MSG_NOSIGNAL at the send sites instead and
-// has no such option, where the fallback defines it as 0 and _configureSocket skips the call
-// instead of issuing a setsockopt that is known to fail.
-#ifndef SO_NOSIGPIPE
-	#define SO_NOSIGPIPE 0
-#endif
 #ifndef MSG_NOSIGNAL
-	#define MSG_NOSIGNAL 0
+	static const int MSG_NOSIGNAL = 0;
 #endif
 
 static Bool _setNonBlocking(I64 fd, Error *e_rr) {
@@ -64,15 +58,22 @@ clean:
 //Every socket leaves creation non-blocking and close-on-exec; the loop owns the thread, not the kernel.
 static Bool _configureSocket(I64 fd, Error *e_rr) {
 
-	//SO_NOSIGPIPE is the fallback 0 where the platform lacks it (Linux): a setsockopt with
-	// option 0 always fails, so the call is skipped rather than issued as a known-failing syscall.
-#if SO_NOSIGPIPE != 0
-	const int enable = 1;
-	(void) setsockopt((int) fd, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
-#endif
-	fcntl((int) fd, F_SETFD, FD_CLOEXEC);
+	Bool s_uccess = true;
+
+	#ifdef SO_NOSIGPIPE
+		const int enable = 1;
+
+		if(setsockopt((int) fd, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable)) < 0)
+			retError(clean, Error_platformError(0, errno, "_configureSocket() SO_NOSIGPIPE failed"));
+	#endif
+
+	if(fcntl((int) fd, F_SETFD, FD_CLOEXEC) < 0)
+		retError(clean, Error_platformError(1, errno, "_configureSocket() F_SETFD failed"));
 
 	return _setNonBlocking(fd, e_rr);
+
+clean:
+	return s_uccess;
 }
 
 static sa_family_t _familyOf(const IpAddress *address) {
@@ -87,11 +88,12 @@ static struct sockaddr *_toSockaddr(const IpAddress *address, struct sockaddr_st
 
 		struct sockaddr_in *v4 = (struct sockaddr_in *) storage;
 		*v4 = (struct sockaddr_in) { .sin_family = AF_INET, .sin_port = htons(address->port) };
-		for(U64 i = 0; i < 4; ++i)
-			((U8 *) &v4->sin_addr.s_addr)[i] = address->bytes[i];
+
+		Buffer_memcpy(Buffer_createRef(&v4->sin_addr.s_addr, 4), Buffer_createRefConst(address->bytes, 4));
 		*length = sizeof(struct sockaddr_in);
 		return (struct sockaddr *) v4;
 	}
+
 	else if(address->family == EAddressFamily_IPv6) {
 
 		struct sockaddr_in6 *v6 = (struct sockaddr_in6 *) storage;
@@ -99,8 +101,7 @@ static struct sockaddr *_toSockaddr(const IpAddress *address, struct sockaddr_st
 			.sin6_family = AF_INET6, .sin6_port = htons(address->port), .sin6_scope_id = address->scopeId
 		};
 
-		for(U64 i = 0; i < 16; ++i)
-			v6->sin6_addr.s6_addr[i] = address->bytes[i];
+		Buffer_memcpy(Buffer_createRef(v6->sin6_addr.s6_addr, 16), Buffer_createRefConst(address->bytes, 16));
 		*length = sizeof(struct sockaddr_in6);
 		return (struct sockaddr *) v6;
 	}
@@ -119,9 +120,10 @@ static Bool _fromSockaddr(const struct sockaddr *sockaddr, socklen_t length, IpA
 
 		const struct sockaddr_in *v4 = (const struct sockaddr_in *) sockaddr;
 		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = ntohs(v4->sin_port) };
-		for(U64 i = 0; i < 4; ++i)
-			address->bytes[i] = ((const U8 *) &v4->sin_addr.s_addr)[i];
+
+		Buffer_memcpy(Buffer_createRef(address->bytes, 4), Buffer_createRefConst(&v4->sin_addr.s_addr, 4));
 	}
+
 	else if(sockaddr->sa_family == AF_INET6) {
 
 		const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *) sockaddr;
@@ -129,9 +131,9 @@ static Bool _fromSockaddr(const struct sockaddr *sockaddr, socklen_t length, IpA
 			.family = EAddressFamily_IPv6, .port = ntohs(v6->sin6_port), .scopeId = v6->sin6_scope_id
 		};
 
-		for(U64 i = 0; i < 16; ++i)
-			address->bytes[i] = v6->sin6_addr.s6_addr[i];
+		Buffer_memcpy(Buffer_createRef(address->bytes, 16), Buffer_createRefConst(v6->sin6_addr.s6_addr, 16));
 	}
+
 	else retError(clean, Error_platformError(0, sockaddr->sa_family, "_fromSockaddr() unsupported family"));
 
 	return true;
@@ -149,14 +151,15 @@ Bool Error_isWouldBlock(const Error *err) {
 			err->paramValue0 == (U64) EINPROGRESS);
 }
 
-//The API reads handle 0 as "closed", so a socket must never land on 0. With stdin closed the
-// kernel hands out 0 first; dup moves such a descriptor to the lowest free slot, which is 1 or 2
-// when those are closed too. The result is non-zero either way, so the "0 means closed" invariant holds.
+//Handle zero denotes a closed socket. With stdin closed the kernel hands out 0 first, so move it above the standard
+// descriptors.
 static I64 _moveUpLowFd(I64 fd) {
 
-	if(fd >= 0 && fd <= 2) {
-		const I64 moved = dup((int) fd);
+	if(!fd) {
+		const I64 moved = fcntl((int) fd, F_DUPFD, 3);
+		const int saved = errno;
 		close((int) fd);
+		errno = saved;
 		return moved;
 	}
 
@@ -179,11 +182,12 @@ static Bool _openSocket(I64 *fd, sa_family_t family, int type, Error *e_rr) {
 		//v6-only on every OS: without this [::] binds dual-stack on some systems and a later
 		// 0.0.0.0 bind on the same port fails there (network.h).
 		const int v6Only = 1;
-		(void) setsockopt((int) opened, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only));
+
+		if(setsockopt((int) opened, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only)) < 0)
+			retError(clean, Error_platformError(1, errno, "_openSocket() IPV6_V6ONLY failed"));
 	}
 
-	if(!_configureSocket(opened, e_rr))
-		gotoIfError3(clean, false);
+	gotoIfError3(clean, _configureSocket(opened, e_rr));
 
 	*fd = opened;
 	return true;
@@ -201,9 +205,12 @@ Bool TcpListener_create(TcpListener *listener, const IpAddress *bindAddress, U32
 
 	I64 fd = 0;
 
+	if(!listener)
+		retError(clean, Error_nullPointer(0, "TcpListener_create()::listener NULL"));
+
 	*listener = (TcpListener) { .handle = 0 };
 	if(!bindAddress)
-		retError(clean, Error_nullPointer(0, "TcpListener_create()::bindAddress NULL"));
+		retError(clean, Error_nullPointer(1, "TcpListener_create()::bindAddress NULL"));
 
 	gotoIfError3(clean, _openSocket(&fd, _familyOf(bindAddress), SOCK_STREAM, e_rr));
 
@@ -244,6 +251,11 @@ Bool TcpListener_accept(TcpListener *listener, TcpSocket *socket, Error *e_rr) {
 
 	I64 accepted = 0;
 
+	if(!listener)
+		retError(clean, Error_nullPointer(0, "TcpListener_accept()::listener NULL"));
+	if(!socket)
+		retError(clean, Error_nullPointer(1, "TcpListener_accept()::socket NULL"));
+
 	*socket = (TcpSocket) { .handle = 0 };
 	if(listener->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpListener_accept() listener is closed"));
@@ -264,8 +276,7 @@ Bool TcpListener_accept(TcpListener *listener, TcpSocket *socket, Error *e_rr) {
 		retError(clean, Error_platformError(1, errno, "TcpListener_accept() accept failed"));
 	}
 
-	if(!_configureSocket(accepted, e_rr))
-		gotoIfError3(clean, false);
+	gotoIfError3(clean, _configureSocket(accepted, e_rr));
 
 	socket->handle = accepted;
 	return true;
@@ -290,9 +301,12 @@ Bool TcpSocket_connect(TcpSocket *socket, const IpAddress *address, Error *e_rr)
 
 	I64 fd = 0;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_connect()::socket NULL"));
+
 	*socket = (TcpSocket) { .handle = 0 };
 	if(!address)
-		retError(clean, Error_nullPointer(0, "TcpSocket_connect()::address NULL"));
+		retError(clean, Error_nullPointer(1, "TcpSocket_connect()::address NULL"));
 
 	gotoIfError3(clean, _openSocket(&fd, _familyOf(address), SOCK_STREAM, e_rr));
 
@@ -326,6 +340,9 @@ clean:
 Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 
 	Bool s_uccess = true;
+
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_finishConnect()::socket NULL"));
 
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_finishConnect() socket is closed"));
@@ -379,13 +396,18 @@ Bool TcpSocket_send(TcpSocket *socket, const Buffer *data, U64 *bytesSent, Error
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_send()::socket NULL"));
+	if(!bytesSent)
+		retError(clean, Error_nullPointer(2, "TcpSocket_send()::bytesSent NULL"));
+
 	*bytesSent = 0;
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_send() socket is closed"));
 	if(socket->failed)
 		retError(clean, Error_invalidState(0, "TcpSocket_send() socket failed to connect"));
 	if(!data)
-		retError(clean, Error_nullPointer(0, "TcpSocket_send()::data NULL"));
+		retError(clean, Error_nullPointer(1, "TcpSocket_send()::data NULL"));
 
 	const ssize_t sent = send((int) socket->handle, data->ptr, (size_t) Buffer_length(*data), MSG_NOSIGNAL);
 
@@ -406,10 +428,13 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *pe
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::socket NULL"));
+
 	if(!receivedOut)
-		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::receivedOut NULL"));
+		retError(clean, Error_nullPointer(2, "TcpSocket_receive()::receivedOut NULL"));
 	if(!peerClosed)
-		retError(clean, Error_nullPointer(0, "TcpSocket_receive()::peerClosed NULL"));
+		retError(clean, Error_nullPointer(3, "TcpSocket_receive()::peerClosed NULL"));
 
 	//dst is passed by value: its length is the capacity and never changes, so a retry after
 	// WouldBlock passes the same Buffer again. A const dst cannot be read into and a zero
@@ -417,9 +442,9 @@ Bool TcpSocket_receive(TcpSocket *socket, Buffer dst, U64 *receivedOut, Bool *pe
 	const U64 capacity = Buffer_length(dst);
 
 	if(Buffer_isConstRef(dst))
-		retError(clean, Error_invalidParameter(0, 0, "TcpSocket_receive()::dst is const"));
+		retError(clean, Error_invalidParameter(1, 0, "TcpSocket_receive()::dst is const"));
 	if(capacity == 0)
-		retError(clean, Error_invalidParameter(0, 0, "TcpSocket_receive()::dst capacity zero"));
+		retError(clean, Error_invalidParameter(1, 1, "TcpSocket_receive()::dst capacity zero"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_receive() socket is closed"));
 	if(socket->failed)
@@ -471,8 +496,11 @@ Bool TcpListener_localAddress(const TcpListener *listener, IpAddress *address, E
 
 	Bool s_uccess = true;
 
+	if(!listener)
+		retError(clean, Error_nullPointer(0, "TcpListener_localAddress()::listener NULL"));
+
 	if(!address)
-		retError(clean, Error_nullPointer(0, "TcpListener_localAddress()::address NULL"));
+		retError(clean, Error_nullPointer(1, "TcpListener_localAddress()::address NULL"));
 	if(listener->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpListener_localAddress() listener is closed"));
 	return _queryName(listener->handle, true, address, e_rr);
@@ -487,8 +515,11 @@ Bool TcpSocket_localAddress(const TcpSocket *socket, IpAddress *address, Error *
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_localAddress()::socket NULL"));
+
 	if(!address)
-		retError(clean, Error_nullPointer(0, "TcpSocket_localAddress()::address NULL"));
+		retError(clean, Error_nullPointer(1, "TcpSocket_localAddress()::address NULL"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_localAddress() socket is closed"));
 	return _queryName(socket->handle, true, address, e_rr);
@@ -503,8 +534,11 @@ Bool TcpSocket_remoteAddress(const TcpSocket *socket, IpAddress *address, Error 
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "TcpSocket_remoteAddress()::socket NULL"));
+
 	if(!address)
-		retError(clean, Error_nullPointer(0, "TcpSocket_remoteAddress()::address NULL"));
+		retError(clean, Error_nullPointer(1, "TcpSocket_remoteAddress()::address NULL"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "TcpSocket_remoteAddress() socket is closed"));
 	return _queryName(socket->handle, false, address, e_rr);
@@ -529,9 +563,12 @@ Bool UdpSocket_create(UdpSocket *socket, const IpAddress *bindAddress, Error *e_
 
 	I64 fd = 0;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "UdpSocket_create()::socket NULL"));
+
 	*socket = (UdpSocket) { .handle = 0 };
 	if(!bindAddress)
-		retError(clean, Error_nullPointer(0, "UdpSocket_create()::bindAddress NULL"));
+		retError(clean, Error_nullPointer(1, "UdpSocket_create()::bindAddress NULL"));
 
 	gotoIfError3(clean, _openSocket(&fd, _familyOf(bindAddress), SOCK_DGRAM, e_rr));
 
@@ -560,12 +597,15 @@ Bool UdpSocket_sendTo(UdpSocket *socket, const Buffer *data, const IpAddress *ta
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "UdpSocket_sendTo()::socket NULL"));
+
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "UdpSocket_sendTo() socket is closed"));
 	if(!data)
-		retError(clean, Error_nullPointer(0, "UdpSocket_sendTo()::data NULL"));
+		retError(clean, Error_nullPointer(1, "UdpSocket_sendTo()::data NULL"));
 	if(!target)
-		retError(clean, Error_nullPointer(0, "UdpSocket_sendTo()::target NULL"));
+		retError(clean, Error_nullPointer(2, "UdpSocket_sendTo()::target NULL"));
 
 	socklen_t length = 0;
 	struct sockaddr_storage storage;
@@ -589,17 +629,25 @@ clean:
 }
 
 Bool UdpSocket_receiveFrom(
-	UdpSocket *socket, Buffer dst, U64 *receivedOut, IpAddress *sender, Bool *truncated, Error *e_rr
+	UdpSocket *socket,
+	Buffer dst,
+	U64 *receivedOut,
+	IpAddress *sender,
+	Bool *truncated,
+	Error *e_rr
 ) {
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::socket NULL"));
+
 	if(!receivedOut)
-		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::receivedOut NULL"));
+		retError(clean, Error_nullPointer(2, "UdpSocket_receiveFrom()::receivedOut NULL"));
 	if(!sender)
-		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::sender NULL"));
+		retError(clean, Error_nullPointer(3, "UdpSocket_receiveFrom()::sender NULL"));
 	if(!truncated)
-		retError(clean, Error_nullPointer(0, "UdpSocket_receiveFrom()::truncated NULL"));
+		retError(clean, Error_nullPointer(4, "UdpSocket_receiveFrom()::truncated NULL"));
 
 	//dst is passed by value like TcpSocket_receive: the capacity never changes, a const dst
 	// cannot be read into and zero capacity is refused before any syscall, so a retry passes the
@@ -607,9 +655,9 @@ Bool UdpSocket_receiveFrom(
 	const U64 capacity = Buffer_length(dst);
 
 	if(Buffer_isConstRef(dst))
-		retError(clean, Error_invalidParameter(0, 0, "UdpSocket_receiveFrom()::dst is const"));
+		retError(clean, Error_invalidParameter(1, 0, "UdpSocket_receiveFrom()::dst is const"));
 	if(capacity == 0)
-		retError(clean, Error_invalidParameter(0, 0, "UdpSocket_receiveFrom()::dst capacity zero"));
+		retError(clean, Error_invalidParameter(1, 1, "UdpSocket_receiveFrom()::dst capacity zero"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "UdpSocket_receiveFrom() socket is closed"));
 
@@ -653,8 +701,11 @@ Bool UdpSocket_localAddress(const UdpSocket *socket, IpAddress *address, Error *
 
 	Bool s_uccess = true;
 
+	if(!socket)
+		retError(clean, Error_nullPointer(0, "UdpSocket_localAddress()::socket NULL"));
+
 	if(!address)
-		retError(clean, Error_nullPointer(0, "UdpSocket_localAddress()::address NULL"));
+		retError(clean, Error_nullPointer(1, "UdpSocket_localAddress()::address NULL"));
 	if(socket->handle <= 0)
 		retError(clean, Error_invalidState(0, "UdpSocket_localAddress() socket is closed"));
 	return _queryName(socket->handle, true, address, e_rr);
@@ -677,11 +728,14 @@ Bool SocketPoller_create(SocketPoller *poller, U32 capacity, const Allocator *al
 
 	Bool s_uccess = true;
 
+	if(!poller)
+		retError(clean, Error_nullPointer(0, "SocketPoller_create()::poller NULL"));
+
 	*poller = (SocketPoller) { .alloc = alloc };
 	if(!capacity)
-		retError(clean, Error_invalidParameter(0, 0, "SocketPoller_create()::capacity zero"));
+		retError(clean, Error_invalidParameter(1, 0, "SocketPoller_create()::capacity zero"));
 	if(!alloc)
-		retError(clean, Error_nullPointer(0, "SocketPoller_create()::alloc NULL"));
+		retError(clean, Error_nullPointer(2, "SocketPoller_create()::alloc NULL"));
 
 	gotoIfError3(clean, alloc->alloc(alloc->ptr, sizeof(SocketPollEntry) * capacity, &poller->entriesBuffer, e_rr));
 
@@ -693,7 +747,8 @@ Bool SocketPoller_create(SocketPoller *poller, U32 capacity, const Allocator *al
 	return true;
 
 clean:
-	*poller = (SocketPoller) { .alloc = alloc };
+	if(poller)
+		*poller = (SocketPoller) { .alloc = NULL };
 	return s_uccess;
 }
 
@@ -708,13 +763,25 @@ void SocketPoller_free(SocketPoller *poller) {
 }
 
 Bool SocketPoller_add(
-	SocketPoller *poller, I64 handle, U32 requested, void *userData, U32 *index, Error *e_rr
+	SocketPoller *poller,
+	I64 handle,
+	U32 requested,
+	void *userData,
+	U32 *index,
+	Error *e_rr
 ) {
 
 	Bool s_uccess = true;
 
-	if(handle <= 0)
-		retError(clean, Error_invalidParameter(0, 0, "SocketPoller_add()::handle not a live socket"));
+	if(!poller)
+		retError(clean, Error_nullPointer(0, "SocketPoller_add()::poller NULL"));
+	if(!index)
+		retError(clean, Error_nullPointer(4, "SocketPoller_add()::index NULL"));
+	if(requested & ~(U32) (ESocketEvent_Read | ESocketEvent_Write))
+		retError(clean, Error_invalidParameter(2, 0, "SocketPoller_add()::requested invalid mask"));
+
+	if(handle <= 0 || handle > INT_MAX)
+		retError(clean, Error_invalidParameter(1, 0, "SocketPoller_add()::handle not a live socket"));
 	if(poller->count >= poller->capacity)
 		retError(clean, Error_outOfBounds(0, poller->count, poller->capacity, "SocketPoller_add() poller is full"));
 
@@ -739,8 +806,13 @@ Bool SocketPoller_modify(SocketPoller *poller, U32 index, U32 requested, Error *
 
 	Bool s_uccess = true;
 
+	if(!poller)
+		retError(clean, Error_nullPointer(0, "SocketPoller_modify()::poller NULL"));
+	if(requested & ~(U32) (ESocketEvent_Read | ESocketEvent_Write))
+		retError(clean, Error_invalidParameter(2, 0, "SocketPoller_modify()::requested invalid mask"));
+
 	if(index >= poller->count)
-		retError(clean, Error_outOfBounds(0, index, poller->count, "SocketPoller_modify() index past the end"));
+		retError(clean, Error_outOfBounds(1, index, poller->count, "SocketPoller_modify() index past the end"));
 
 	poller->entries[index].requested = requested;
 	return true;
@@ -753,8 +825,11 @@ Bool SocketPoller_remove(SocketPoller *poller, U32 index, Error *e_rr) {
 
 	Bool s_uccess = true;
 
+	if(!poller)
+		retError(clean, Error_nullPointer(0, "SocketPoller_remove()::poller NULL"));
+
 	if(index >= poller->count)
-		retError(clean, Error_outOfBounds(0, index, poller->count, "SocketPoller_remove() index past the end"));
+		retError(clean, Error_outOfBounds(1, index, poller->count, "SocketPoller_remove() index past the end"));
 
 	//Swap removal keeps the array dense; the entry that moved gets the renumbered index back.
 	const U32 moved = poller->count - 1;
@@ -773,6 +848,11 @@ clean:
 Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error *e_rr) {
 
 	Bool s_uccess = true;
+
+	if(!poller)
+		retError(clean, Error_nullPointer(0, "SocketPoller_poll()::poller NULL"));
+	if(!readyCount)
+		retError(clean, Error_nullPointer(2, "SocketPoller_poll()::readyCount NULL"));
 
 	*readyCount = 0;
 	if(!poller->entries)
@@ -809,40 +889,26 @@ Bool SocketPoller_poll(SocketPoller *poller, Ns timeout, U32 *readyCount, Error 
 		poller->entries[i].ready = 0;
 	}
 
-	//Ns to milliseconds, rounded up so a sub-millisecond timeout still waits; U64_MAX blocks
-	// forever. The division comes first so a timeout near U64_MAX cannot overflow, and the result
-	// clamps to INT_MAX so a large finite timeout stays a finite wait instead of casting to a
-	// negative value, which poll reads as "block forever".
-	int millis = 0;
-	if(timeout == U64_MAX)
-		millis = -1;
-	else if(timeout > 0) {
-		const U64 millisU64 = timeout / MS + (timeout % MS != 0 ? 1 : 0);
-		millis = (int) (millisU64 > (U64) INT_MAX ? INT_MAX : millisU64);
-	}
-
-	//A signal can cut the wait short; a finite wait retries inside with the time left on the
-	// monotonic clock, so the total wait stays the relative timeout the caller asked for. A
-	// blocking wait has no timeout to hold and falls through to the EINTR outcome below.
+	//Round each interval up to milliseconds and split waits beyond the platform limit.
 	const Ns started = Time_now();
-	const int totalMillis = millis;
+	Ns left = timeout;
 	int ready = 0;
 
 	for(;;) {
 
+		const U64 rounded = left / MS + (left % MS != 0);
+		const int millis = timeout == U64_MAX ? -1 : rounded > INT_MAX ? INT_MAX : (int) rounded;
 		ready = poll(descriptors, (nfds_t) poller->count, millis);
 
-		if(ready >= 0 || errno != EINTR || millis < 0)
+		if(ready > 0 || millis < 0 || (ready < 0 && errno != EINTR))
 			break;
 
-		const Ns waited = Time_now() - started;
+		const Ns elapsed = Time_now() - started;
 
-		if(waited >= (Ns) totalMillis * MS)
-			millis = 0;
-		else {
-			const Ns left = (Ns) totalMillis * MS - waited;
-			millis = (int) (left / MS + (left % MS != 0 ? 1 : 0));
-		}
+		if(elapsed >= timeout)
+			return true;
+
+		left = timeout - elapsed;
 	}
 
 	//revents stays untouched by a failed poll, so only a successful one may read it back.

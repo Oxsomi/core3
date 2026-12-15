@@ -2016,9 +2016,6 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-//Defined by the platform test TU CMake picks: unix runs the loopback modules, windows and web
-// pin their stub contracts.
-
 void Test_networkAll(Test *t);
 
 // -- entry point ---------------------------------------------------------------

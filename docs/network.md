@@ -97,5 +97,5 @@ truncation, and the poller's add, modify, remove and timeout behaviour. `unix/te
 runs the same loopback exchanges through the C++ wrappers. `windows/test_network_windows.cpp`
 asserts that the stub refuses every entry point with `Error_unsupportedOperation`, that
 `Error_isWouldBlock` is false for everything, that close and free are idempotent and that the
-out params are zeroed. Everything runs on loopback, so the suite needs no network, no name
+receive outputs stay unchanged. Everything runs on loopback, so the suite needs no network, no name
 resolution and no firewall exceptions.

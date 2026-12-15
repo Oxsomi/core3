@@ -23,169 +23,203 @@
 
 #pragma once
 
-#include "platforms/network.hpp"
+#include "test_network_address.h"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 
-	//Every entry point answers Error_unsupportedOperation, never a would-block, and every out param
-	// is zeroed before the failure.
-
-	static void Test_networkStubContract(c::Test *t, const C8 *moduleName) {
+	static void Test_networkStubContract(Test *t, const C8 *moduleName) {
 
 		Test_setModule(t, moduleName);
 
-		const c::Allocator *alloc = t->alloc;
+		const Allocator *alloc = t->alloc;
 
-		//Expected failures use a local Error: an assert fails if t->err carries anything.
-		c::Error err = c::Error_none();
+		Error err = Error_none();
 
-		//IpAddress_parse/toString run on every platform now; the address below is only a placeholder.
-		c::IpAddress address = {};
+		IpAddress address = {};
 
-		//Error_isWouldBlock is false for a NULL error and a plain parameter error: nothing the stub
-		// produces is a retryable would-block.
-		Test_assert(t, "wouldblock NULL false", !c::Error_isWouldBlock(NULL));
+		Test_assert(t, "wouldblock NULL false", !Error_isWouldBlock(NULL));
 
-		err = c::Error_invalidParameter(0, 0, "test");
-		Test_assert(t, "wouldblock invalid false", !c::Error_isWouldBlock(&err));
+		err = Error_invalidParameter(0, 0, "test");
+		Test_assert(t, "wouldblock invalid false", !Error_isWouldBlock(&err));
 
-		//The listener family: every call refuses, the handle stays zero and closing is idempotent.
-		c::TcpListener listener = {};
-		c::TcpSocket socket = {};
+		TcpListener listener = {};
+		TcpSocket socket = {};
 
-		err = c::Error_none();
-		Test_assert(t, "listener create unsupported", !c::TcpListener_create(&listener, &address, 8, &err));
-		Test_assert(t, "listener create unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "listener create unsupported",
+			!TcpListener_create(&listener, &address, 8, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "listener create zeroes handle", listener.handle == 0);
 
-		err = c::Error_none();
-		Test_assert(t, "listener accept unsupported", !c::TcpListener_accept(&listener, &socket, &err));
-		Test_assert(t, "listener accept unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "listener accept unsupported",
+			!TcpListener_accept(&listener, &socket, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "listener localAddress unsupported", !c::TcpListener_localAddress(&listener, &address, &err));
-		Test_assert(t, "listener localAddress unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "listener localAddress unsupported",
+			!TcpListener_localAddress(&listener, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		c::TcpListener_close(&listener);
-		c::TcpListener_close(&listener);
+		TcpListener_close(&listener);
+		TcpListener_close(&listener);
 		Test_assert(t, "listener close idempotent", listener.handle == 0);
 
-		//The TCP socket family rows: connect, finishConnect, send, receive and close on the stub.
-		err = c::Error_none();
-		Test_assert(t, "connect unsupported", !c::TcpSocket_connect(&socket, &address, &err));
-		Test_assert(t, "connect unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "connect unsupported",
+			!TcpSocket_connect(&socket, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "connect zeroes handle", socket.handle == 0 && !socket.connecting);
 
-		err = c::Error_none();
-		Test_assert(t, "finishConnect unsupported", !c::TcpSocket_finishConnect(&socket, &err));
-		Test_assert(t, "finishConnect unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "finishConnect unsupported",
+			!TcpSocket_finishConnect(&socket, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		c::U64 bytesSent = 12345;
-		c::Bool peerClosed = true;
-		c::Buffer buffer = c::Buffer_createNull();
+		U64 bytesSent = 12345;
+		Bool peerClosed = true;
+		Buffer buffer = Buffer_createNull();
 
-		err = c::Error_none();
-		Test_assert(t, "send unsupported", !c::TcpSocket_send(&socket, &buffer, &bytesSent, &err));
-		Test_assert(t, "send unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "send unsupported",
+			!TcpSocket_send(&socket, &buffer, &bytesSent, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "send zeroes bytesSent", bytesSent == 0);
 
-		c::U64 received = 999;
+		U64 received = 999;
 
-		err = c::Error_none();
-		Test_assert(t, "receive unsupported", !c::TcpSocket_receive(&socket, buffer, &received, &peerClosed, &err));
-		Test_assert(t, "receive unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
-		Test_assert(t, "receive zeroes received", received == 0);
-		Test_assert(t, "receive zeroes peerClosed", !peerClosed);
+		err = Error_none();
+		Test_assert(t, "receive unsupported",
+			!TcpSocket_receive(&socket, buffer, &received, &peerClosed, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "localAddress unsupported", !c::TcpSocket_localAddress(&socket, &address, &err));
-		Test_assert(t, "localAddress unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		Test_assert(t, "receive preserves received", received == 999);
+		Test_assert(t, "receive preserves peerClosed", peerClosed);
 
-		err = c::Error_none();
-		Test_assert(t, "remoteAddress unsupported", !c::TcpSocket_remoteAddress(&socket, &address, &err));
-		Test_assert(t, "remoteAddress unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "localAddress unsupported",
+			!TcpSocket_localAddress(&socket, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		c::TcpSocket_close(&socket);
-		c::TcpSocket_close(&socket);
+		err = Error_none();
+		Test_assert(t, "remoteAddress unsupported",
+			!TcpSocket_remoteAddress(&socket, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
+		TcpSocket_close(&socket);
+		TcpSocket_close(&socket);
 		Test_assert(t, "socket close idempotent", socket.handle == 0);
 
-		//The UDP family: create refuses with a zeroed handle, sendTo refuses, receiveFrom zeroes
-		// received, truncated and the sender before failing, and closing is idempotent.
-		c::UdpSocket udp = {};
+		UdpSocket udp = {};
 
-		err = c::Error_none();
-		Test_assert(t, "udp create unsupported", !c::UdpSocket_create(&udp, &address, &err));
-		Test_assert(t, "udp create unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "udp create unsupported",
+			!UdpSocket_create(&udp, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "udp create zeroes handle", udp.handle == 0);
 
-		err = c::Error_none();
-		Test_assert(t, "sendTo unsupported", !c::UdpSocket_sendTo(&udp, &buffer, &address, &err));
-		Test_assert(t, "sendTo unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "sendTo unsupported",
+			!UdpSocket_sendTo(&udp, &buffer, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		c::Bool truncated = true;
-		c::IpAddress sender = c::IpAddress_v4(9, 9, 9, 9, 9);
-		c::U64 receivedD = 999;
+		Bool truncated = true;
+		const IpAddress initial = IpAddress_v4(9, 9, 9, 9, 9);
+		IpAddress sender = initial;
+		U64 receivedD = 999;
 
-		err = c::Error_none();
-		Test_assert(t, "receiveFrom unsupported", !c::UdpSocket_receiveFrom(
-			&udp, buffer, &receivedD, &sender, &truncated, &err
-		));
+		err = Error_none();
+		Test_assert(t, "receiveFrom unsupported",
+			!UdpSocket_receiveFrom(
+				&udp, buffer, &receivedD, &sender, &truncated, &err
+			) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		Test_assert(t, "receiveFrom unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
-		Test_assert(t, "receiveFrom zeroes received", receivedD == 0);
-		Test_assert(t, "receiveFrom zeroes truncated", !truncated);
-		Test_assert(t, "receiveFrom zeroes sender", sender.family == c::EAddressFamily_IPv4 && sender.port == 0);
+		Test_assert(t, "receiveFrom preserves received", receivedD == 999);
+		Test_assert(t, "receiveFrom preserves truncated", truncated);
+		Test_assert(t, "receiveFrom preserves sender", _sameAddress(&sender, &initial));
 
-		err = c::Error_none();
-		Test_assert(t, "udp localAddress unsupported", !c::UdpSocket_localAddress(&udp, &address, &err));
-		Test_assert(t, "udp localAddress unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "udp localAddress unsupported",
+			!UdpSocket_localAddress(&udp, &address, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		c::UdpSocket_close(&udp);
-		c::UdpSocket_close(&udp);
+		UdpSocket_close(&udp);
+		UdpSocket_close(&udp);
 		Test_assert(t, "udp close idempotent", udp.handle == 0);
 
-		//The poller family: create refuses (with the alloc stored), add, modify, remove and poll all
-		// refuse with their out params zeroed, and free is idempotent.
-		c::SocketPoller poller = {};
-		c::U32 index = 7;
-		c::U32 readyCount = 7;
+		SocketPoller poller = {};
+		U32 index = 7;
+		U32 readyCount = 7;
 
-		err = c::Error_none();
-		Test_assert(t, "poller create unsupported", !c::SocketPoller_create(&poller, 4, alloc, &err));
-		Test_assert(t, "poller create unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller create unsupported",
+			!SocketPoller_create(&poller, 4, alloc, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "poller create stores alloc", poller.alloc == alloc && poller.count == 0 && poller.entries == NULL);
 
-		//The pinned difference from the unix implementation: capacity 0 and a NULL allocator are not
-		// refused here, they just reach the unsupported answer instead of an invalid-parameter one.
-		err = c::Error_none();
-		Test_assert(t, "poller create capacity 0 unsupported", !c::SocketPoller_create(&poller, 0, alloc, &err));
-		Test_assert(t, "poller create capacity 0 not invalid", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller create capacity 0 unsupported",
+			!SocketPoller_create(&poller, 0, alloc, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "poller create NULL alloc unsupported", !c::SocketPoller_create(&poller, 4, NULL, &err));
-		Test_assert(t, "poller create NULL alloc not null", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller create NULL alloc unsupported",
+			!SocketPoller_create(&poller, 4, NULL, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "poller add unsupported", !c::SocketPoller_add(&poller, 1, c::ESocketEvent_Read, NULL, &index, &err));
-		Test_assert(t, "poller add unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller add unsupported",
+			!SocketPoller_add(&poller, 1, ESocketEvent_Read, NULL, &index, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "poller add zeroes index", index == 0);
 
-		err = c::Error_none();
-		Test_assert(t, "poller modify unsupported", !c::SocketPoller_modify(&poller, 0, c::ESocketEvent_Read, &err));
-		Test_assert(t, "poller modify unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller modify unsupported",
+			!SocketPoller_modify(&poller, 0, ESocketEvent_Read, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "poller remove unsupported", !c::SocketPoller_remove(&poller, 0, &err));
-		Test_assert(t, "poller remove unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller remove unsupported",
+			!SocketPoller_remove(&poller, 0, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "poller poll unsupported", !c::SocketPoller_poll(&poller, c::SECOND, &readyCount, &err));
-		Test_assert(t, "poller poll unsupported kind", err.genericError == c::EGenericError_UnsupportedOperation);
+		err = Error_none();
+		Test_assert(t, "poller poll unsupported",
+			!SocketPoller_poll(&poller, SECOND, &readyCount, &err) &&
+			networkError(err, EGenericError_UnsupportedOperation, 0, 0)
+		);
+
 		Test_assert(t, "poller poll zeroes readyCount", readyCount == 0);
 
-		c::SocketPoller_free(&poller);
-		c::SocketPoller_free(&poller);
+		SocketPoller_free(&poller);
+		SocketPoller_free(&poller);
 		Test_assert(t, "poller free idempotent", poller.alloc == NULL && poller.count == 0);
 	}
 }}

@@ -29,243 +29,221 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/string_read.h"
 
-	//Full comparison for the "output untouched" rows: family, port, scope id and all sixteen bytes.
-	static c::Bool _sameAddress(const c::IpAddress *a, const c::IpAddress *b) {
+	static Bool _sameAddress(const IpAddress *a, const IpAddress *b) {
 
 		if(a->family != b->family || a->port != b->port || a->scopeId != b->scopeId)
 			return false;
 
-		for(c::U32 i = 0; i < 16; ++i)
-			if(a->bytes[i] != b->bytes[i])
-				return false;
-
-		return true;
+		return Buffer_eq(
+			Buffer_createRefConst(a->bytes, sizeof(a->bytes)), Buffer_createRefConst(b->bytes, sizeof(b->bytes))
+		);
 	}
 
-	//IpAddress_parse refusal row: fails with InvalidParameter and leaves the output address untouched.
-	#define PARSE_REFUSED(name, text) do {\
-		err = c::Error_none();\
-		c::IpAddress kept = sentinel;\
-		Test_assert(t, name, !c::IpAddress_parse(c::CharString_createRefCStrConst(text), &kept, &err));\
-		Test_assert(t, name " kind", err.genericError == c::EGenericError_InvalidParameter);\
-		Test_assert(t, name " untouched", _sameAddress(&kept, &sentinel));\
-	} while(false)
+	static Bool networkError(const Error &err, EGenericError kind, U32 paramId = 0, U32 subId = 0) {
+		return err.genericError == kind && err.paramId == paramId && err.errorSubId == subId;
+	}
 
-	//Allocator that always fails, for the out-of-memory rows.
-	static c::Bool _failAlloc(void *allocator, c::U64 length, c::Buffer *output, c::Error *e_rr) {
+	static void parseRefused(Test *t, const C8 *name, StringView text, U32 subId) {
+
+		const IpAddress sentinel = IpAddress_v4(192, 0, 2, 1, 53);
+		IpAddress kept = sentinel;
+		Error err = Error_none();
+		Test_assert(t, name, !IpAddress_parse(text.handle(), &kept, &err) &&
+			networkError(err, EGenericError_InvalidParameter, 0, subId) && _sameAddress(&kept, &sentinel)
+		);
+	}
+
+	static Bool _failAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
 		(void) allocator;
 		(void) length;
 		(void) output;
 		if(e_rr)
-			*e_rr = c::Error_outOfMemory(0, "_failAlloc() simulated OOM");
+			*e_rr = Error_outOfMemory(0, "_failAlloc() simulated OOM");
 
 		return false;
 	}
 
-	static void _failFree(void *allocator, c::Buffer buf) {
-		const c::Allocator *real = (const c::Allocator *) allocator;
+	static void _failFree(void *allocator, Buffer buf) {
+		const Allocator *real = (const Allocator *) allocator;
 
 		if(real && buf.ptr)
 			real->free(real->ptr, buf);
 	}
 
-	//The address rows. Every platform runs these: parse and toString are generic now, so the same
-	// oracle pins them on unix, windows and web alike.
-	static void Test_networkAddressRows(c::Test *t) {
+	static inline void Test_networkAddressRows(Test *t) {
 
 		Test_setModule(t, "Network/Address");
 
-		c::IpAddress address = { .family = c::EAddressFamily_IPv4, .port = 0 };
+		IpAddress address = { .family = EAddressFamily_IPv4, .port = 0 };
 
-		Test_assert(t, "parse v4", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("127.0.0.1:4242"), &address, &t->err
+		Test_assert(t, "parse v4", IpAddress_parse(
+			StringView("127.0.0.1:4242").handle(), &address, &t->err
 		));
 
-		Test_assert(t, "v4 family", address.family == c::EAddressFamily_IPv4);
+		Test_assert(t, "v4 family", address.family == EAddressFamily_IPv4);
 		Test_assert(t, "v4 bytes", address.bytes[0] == 127 && address.bytes[3] == 1);
 		Test_assert(t, "v4 port", address.port == 4242);
 
-		Test_assert(t, "parse v6", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("[::1]:80"), &address, &t->err
+		Test_assert(t, "parse v6", IpAddress_parse(
+			StringView("[::1]:80").handle(), &address, &t->err
 		));
 
-		Test_assert(t, "v6 family", address.family == c::EAddressFamily_IPv6);
+		Test_assert(t, "v6 family", address.family == EAddressFamily_IPv6);
 		Test_assert(t, "v6 port", address.port == 80);
-		Test_assert(t, "v6 first byte", address.bytes[15] == 1);
+		IpAddress loopback = { .family = EAddressFamily_IPv6, .port = 80 };
+		loopback.bytes[15] = 1;
+		Test_assert(t, "v6 loopback", _sameAddress(&address, &loopback));
 
-		Test_assert(t, "parse v6 scope", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("[fe80::1%2]:9"), &address, &t->err
+		Test_assert(t, "parse v6 scope", IpAddress_parse(
+			StringView("[fe80::1%2]:9").handle(), &address, &t->err
 		));
 
 		Test_assert(t, "v6 scope id", address.scopeId == 2);
 
-		//Rejected forms: each fails with InvalidParameter and leaves the output address untouched.
+		parseRefused(t, "reject octet > 255", "999.1.1.1:80", 9);
+		parseRefused(t, "reject no port", "1.2.3.4", 1);
+		parseRefused(t, "reject empty port", "1.2.3.4:", 1);
+		parseRefused(t, "reject port overflow", "1.2.3.4:65536", 3);
 
-		const c::IpAddress sentinel = c::IpAddress_v4(192, 0, 2, 1, 53);
-		c::Error err = c::Error_none();
+		parseRefused(t, "reject bare v6", "::1:80", 6);
 
-		PARSE_REFUSED("reject octet > 255", "999.1.1.1:80");
-		PARSE_REFUSED("reject no port", "1.2.3.4");
-		PARSE_REFUSED("reject empty port", "1.2.3.4:");
-		PARSE_REFUSED("reject port overflow", "1.2.3.4:65536");
+		parseRefused(t, "reject unterminated bracket", "[::1:80", 4);
+		parseRefused(t, "reject text", "example.com:80", 9);
+		parseRefused(t, "reject empty", "", 0);
 
-		//A bare IPv6 with a port always hits the "needs brackets" branch, whether it is zone-less,
-		// unbracketed or zoned; one row pins that branch.
-		PARSE_REFUSED("reject bare v6", "::1:80");
+		parseRefused(t, "reject non-numeric zone", "[fe80::1%eth0]:9", 7);
+		parseRefused(t, "reject empty zone", "[fe80::1%]:9", 7);
+		parseRefused(t, "reject scope overflow", "[fe80::1%4294967296]:9", 7);
+		parseRefused(t, "reject bracketed v4", "[1.2.3.4]:80", 8);
+		parseRefused(t, "reject zoned v4", "1.2.3.4%1:80", 8);
 
-		PARSE_REFUSED("reject unterminated bracket", "[::1:80");
-		PARSE_REFUSED("reject text", "example.com:80");
-		PARSE_REFUSED("reject empty", "");
+		String host(*t->alloc);
 
-		//Zone forms that are not a bare v6: a non-numeric zone, an empty zone and a scope id that
-		// overflows U32 are all refused, as is a bracketed or zoned IPv4.
-		PARSE_REFUSED("reject non-numeric zone", "[fe80::1%eth0]:9");
-		PARSE_REFUSED("reject empty zone", "[fe80::1%]:9");
-		PARSE_REFUSED("reject scope overflow", "[fe80::1%4294967296]:9");
-		PARSE_REFUSED("reject bracketed v4", "[1.2.3.4]:80");
-		PARSE_REFUSED("reject zoned v4", "1.2.3.4%1:80");
+		if(!Test_assert(t, "long host", host.createRepeated('a', 64, &t->err) && host.append(":80", &t->err)))
+			return;
 
-		//Host length boundary: 64 chars is refused outright, 63 chars reaches the numeric parser.
-		c::C8 host64[80];
-		c::C8 host63[80];
+		parseRefused(t, "reject host 64 chars", host, 5);
+		parseRefused(t, "reject host 63 chars", host.data() + 1, 9);
+		parseRefused(t, "reject non-numeric port", "1.2.3.4:http", 3);
 
-		for(c::U64 i = 0; i < 64; ++i) {
-			host64[i] = 'a';
-			if(i < 63)
-				host63[i] = 'a';
-		}
-
-		host64[64] = ':'; host64[65] = '8'; host64[66] = '0'; host64[67] = '\0';
-		host63[63] = ':'; host63[64] = '8'; host63[65] = '0'; host63[66] = '\0';
-
-		PARSE_REFUSED("reject host 64 chars", host64);
-		PARSE_REFUSED("reject host 63 chars", host63);
-
-		PARSE_REFUSED("reject non-numeric port", "1.2.3.4:http");
-
-		//An embedded NUL in the host text must be refused: the parser reads the whole sized string,
-		// not just up to the first NUL, so "[::1\0junk]:80" cannot smuggle a valid address past it.
 		{
-			const c::C8 nulHost[] = { '[', ':', ':', '1', '\0', 'j', 'u', 'n', 'k', ']', ':', '8', '0' };
-			err = c::Error_none();
-			c::IpAddress kept = sentinel;
-			Test_assert(t, "reject embedded NUL", !c::IpAddress_parse(
-				c::CharString_createRefSizedConst(nulHost, sizeof(nulHost), false), &kept, &err
-			));
-
-			Test_assert(t, "reject embedded NUL kind", err.genericError == c::EGenericError_InvalidParameter);
-			Test_assert(t, "reject embedded NUL untouched", _sameAddress(&kept, &sentinel));
+			const C8 nulHost[] = { '[', ':', ':', '1', '\0', 'j', 'u', 'n', 'k', ']', ':', '8', '0' };
+			parseRefused(t, "reject embedded NUL", StringView(nulHost, sizeof(nulHost)), 2);
 		}
 
-		//Round trips through toString.
+		const Allocator *alloc = t->alloc;
 
-		const c::Allocator *alloc = t->alloc;
+		IpAddress v4 = IpAddress_v4(10, 20, 30, 40, 8080);
+		String v4Text(*alloc);
+		Test_assert(t, "toString v4", IpAddress_toString(&v4, alloc, &v4Text.handle(), &t->err));
+		IpAddress back = { .family = EAddressFamily_IPv4, .port = 0 };
+		Test_assert(t, "reparse v4", IpAddress_parse(v4Text.handle(), &back, &t->err));
+		Test_assert(t, "v4 round trip", _sameAddress(&back, &v4));
 
-		c::IpAddress v4 = c::IpAddress_v4(10, 20, 30, 40, 8080);
-		c::CharString text = c::CharString_createNull();
-		Test_assert(t, "toString v4", c::IpAddress_toString(&v4, alloc, &text, &t->err));
-		c::IpAddress back = { .family = c::EAddressFamily_IPv4, .port = 0 };
-		Test_assert(t, "reparse v4", c::IpAddress_parse(text, &back, &t->err));
-		Test_assert(t, "v4 round trip", back.family == c::EAddressFamily_IPv4 && back.port == 8080 &&
-			back.bytes[0] == 10 && back.bytes[1] == 20 && back.bytes[2] == 30 && back.bytes[3] == 40
-		);
-
-		c::CharString_free(&text, alloc);
-
-		c::IpAddress v6 = { .family = c::EAddressFamily_IPv6, .port = 9000 };
+		IpAddress v6 = { .family = EAddressFamily_IPv6, .port = 9000 };
 		v6.bytes[15] = 1;
-		Test_assert(t, "toString v6", c::IpAddress_toString(&v6, alloc, &text, &t->err));
+		String v6Text(*alloc);
+		Test_assert(t, "toString v6", IpAddress_toString(&v6, alloc, &v6Text.handle(), &t->err));
 
-		//The exact text: the printer compresses the zero run, and a round trip alone would not notice
-		// a printer that drops the compression, so the compressed form is asserted by name.
 		Test_assert(t, "v6 compressed text",
-			c::CharString_equalsCString(&text, "[::1]:9000", c::EStringCase_Sensitive)
+			v6Text == StringView("[::1]:9000")
 		);
 
-		Test_assert(t, "reparse v6", c::IpAddress_parse(text, &back, &t->err));
-		Test_assert(t, "v6 round trip", back.family == c::EAddressFamily_IPv6 && back.port == 9000 && back.bytes[15] == 1);
-		c::CharString_free(&text, alloc);
-
-		//IPv6 with a port is bracketed (docs/network.md); the bare zoned form would split its port
-		// at the wrong colon, so the bracketed form is the one that parses.
+		Test_assert(t, "reparse v6", IpAddress_parse(v6Text.handle(), &back, &t->err));
+		Test_assert(t, "v6 round trip", _sameAddress(&back, &v6));
 
 		Test_assert(t, "bracketed zoned v6 with port",
-			c::IpAddress_parse(c::CharString_createRefCStrConst("[fe80::1%2]:9"), &back, &t->err)
+			IpAddress_parse(StringView("[fe80::1%2]:9").handle(), &back, &t->err)
 		);
 
 		Test_assert(t, "bracketed scope and port",
-			back.family == c::EAddressFamily_IPv6 && back.scopeId == 2 && back.port == 9
+			back.family == EAddressFamily_IPv6 && back.scopeId == 2 && back.port == 9
 		);
 
-		//The scoped address prints back with its zone, compressed: "[fe80::1%2]:9".
-
-		c::IpAddress scoped = { .family = c::EAddressFamily_IPv6, .port = 9 };
+		IpAddress scoped = { .family = EAddressFamily_IPv6, .port = 9 };
 		scoped.bytes[0] = 0xfe;
 		scoped.bytes[1] = 0x80;
 		scoped.bytes[15] = 1;
 		scoped.scopeId = 2;
 
-		c::CharString scopedText = c::CharString_createNull();
-		Test_assert(t, "toString scoped", c::IpAddress_toString(&scoped, alloc, &scopedText, &t->err));
+		String scopedText(*alloc);
+		Test_assert(t, "toString scoped", IpAddress_toString(&scoped, alloc, &scopedText.handle(), &t->err));
 		Test_assert(t, "scoped text",
-			c::CharString_equalsCString(&scopedText, "[fe80::1%2]:9", c::EStringCase_Sensitive)
+			scopedText == StringView("[fe80::1%2]:9")
 		);
 
-		c::CharString_free(&scopedText, alloc);
-
-		//Accepted boundary values: the largest numeric scope id, the largest valid port next to the
-		// refused 65536 above, and port 0, which the parser accepts.
-
-		Test_assert(t, "parse max scope", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("[fe80::1%4294967295]:9"), &address, &t->err
+		Test_assert(t, "parse max scope", IpAddress_parse(
+			StringView("[fe80::1%4294967295]:9").handle(), &address, &t->err
 		));
 
 		Test_assert(t, "max scope id", address.scopeId == 0xFFFFFFFF);
 
-		Test_assert(t, "parse port 65535", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("1.2.3.4:65535"), &address, &t->err
+		Test_assert(t, "parse port 65535", IpAddress_parse(
+			StringView("1.2.3.4:65535").handle(), &address, &t->err
 		));
 
 		Test_assert(t, "port 65535", address.port == 65535);
 
-		Test_assert(t, "parse port 0", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("1.2.3.4:0"), &address, &t->err
+		Test_assert(t, "parse port 0", IpAddress_parse(
+			StringView("1.2.3.4:0").handle(), &address, &t->err
 		));
 
 		Test_assert(t, "port 0", address.port == 0);
 
-		//A NULL e_rr must be tolerated on the success path: the call still reports success and the
-		// result is still written.
-
-		Test_assert(t, "parse NULL e_rr", c::IpAddress_parse(
-			c::CharString_createRefCStrConst("127.0.0.1:4242"), &address, NULL
+		Test_assert(t, "parse NULL e_rr", IpAddress_parse(
+			StringView("127.0.0.1:4242").handle(), &address, NULL
 		));
 
 		Test_assert(t, "parse NULL e_rr port", address.port == 4242);
 
-		c::CharString nullErrText = c::CharString_createNull();
-		Test_assert(t, "toString NULL e_rr", c::IpAddress_toString(&address, alloc, &nullErrText, NULL));
-		c::CharString_free(&nullErrText, alloc);
+		String nullErrText(*alloc);
+		Test_assert(t, "toString NULL e_rr", IpAddress_toString(&address, alloc, &nullErrText.handle(), NULL));
 
-		//A NULL output pointer is refused with NullPointer, not a crash.
+		Error err = Error_none();
+		Test_assert(t, "parse NULL address refused",
+			!IpAddress_parse(StringView("1.2.3.4:80").handle(), NULL, &err) &&
+			networkError(err, EGenericError_NullPointer, 1)
+		);
 
-		err = c::Error_none();
-		Test_assert(t, "parse NULL address refused", !c::IpAddress_parse(
-			c::CharString_createRefCStrConst("1.2.3.4:80"), NULL, &err
-		));
+		err = Error_none();
+		Test_assert(t, "format populated text",
+			!IpAddress_toString(&v4, alloc, &v4Text.handle(), &err) &&
+			networkError(err, EGenericError_InvalidOperation) && v4Text == "10.20.30.40:8080"
+		);
 
-		Test_assert(t, "parse NULL address kind", err.genericError == c::EGenericError_NullPointer);
+		String empty(*alloc);
+		err = Error_none();
+		Test_assert(t, "format null address", !IpAddress_toString(NULL, alloc, &empty.handle(), &err) &&
+			networkError(err, EGenericError_NullPointer)
+		);
 
-		//toString under a failing allocator: the first string alloc fails and the result is left
-		// null, so there is nothing allocated and nothing to free.
+		err = Error_none();
+		Test_assert(t, "format null allocator", !IpAddress_toString(&v4, NULL, &empty.handle(), &err) &&
+			networkError(err, EGenericError_NullPointer, 1)
+		);
 
-		const c::Allocator oom = { .ptr = (void *) alloc, .alloc = _failAlloc, .free = _failFree };
-		c::CharString oomText = c::CharString_createNull();
-		err = c::Error_none();
-		Test_assert(t, "toString oom fails", !c::IpAddress_toString(&v4, &oom, &oomText, &err));
-		Test_assert(t, "toString oom kind", err.genericError == c::EGenericError_OutOfMemory);
-		Test_assert(t, "toString oom result null", oomText.ptr == NULL);
+		err = Error_none();
+		Test_assert(t, "format null result", !IpAddress_toString(&v4, alloc, NULL, &err) &&
+			networkError(err, EGenericError_NullPointer, 2)
+		);
+
+		IpAddress invalid{};
+		invalid.family = EAddressFamily_Count;
+		err = Error_none();
+		Test_assert(t, "format invalid family",
+			!IpAddress_toString(&invalid, alloc, &empty.handle(), &err) &&
+			networkError(err, EGenericError_InvalidEnum) && !empty.handle().ptr
+		);
+
+		const Allocator oom = { .ptr = (void *) alloc, .alloc = _failAlloc, .free = _failFree };
+		String oomText(oom);
+		err = Error_none();
+		Test_assert(t, "toString oom fails",
+			!IpAddress_toString(&v4, &oom, &oomText.handle(), &err) &&
+			networkError(err, EGenericError_OutOfMemory, 0, 0)
+		);
+
+		Test_assert(t, "toString oom result null", oomText.handle().ptr == NULL);
 	}
-
 }}
