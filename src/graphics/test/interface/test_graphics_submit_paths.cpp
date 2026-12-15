@@ -505,22 +505,25 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 		{
 			using namespace oxc::c;
 
-			MemoryStreamRef *abandonSink = nullptr;
+			oxc::RefPtr<MemoryStream> abandonSink;
 			U32 *landed = nullptr;
 
 			auto queuePull = [&]() -> Bool {
+				MemoryStreamRef *raw = nullptr;
+
 				if(!MemoryStream_create(
-					sizeof(source) + sizeof(U32), EMemoryStreamFlags_IsWritable, &streamType, &abandonSink, &t->err
+					sizeof(source) + sizeof(U32), EMemoryStreamFlags_IsWritable,
+					&Platform_instance->types.memoryStream, &raw, &t->err
 				))
 					return false;
 
 				//The stream keeps the callback counter alive even if the recovery wait fails.
-				auto *memory = RefPtr_data(abandonSink, c::MemoryStream);
-				landed = (U32*) (memory->data.ptrNonConst + sizeof(source));
+				abandonSink = oxc::RefPtr<MemoryStream>::adopt(raw);
+				landed = (U32*) (abandonSink->data.ptrNonConst + sizeof(source));
 				*landed = 0;
 
 				return DeviceBufferRef_pullRegionStream(
-					buffer.handle(), 0, sizeof(source), (StreamRef*) abandonSink, 0, streamPulled, landed, &t->err
+					buffer.handle(), 0, sizeof(source), abandonSink.handle(), 0, streamPulled, landed, &t->err
 				);
 			};
 
@@ -542,8 +545,6 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 				const Bool waited = dev.wait(&t->err);
 				Test_assert(t, "abandonedPullFails", resubmitted && waited && *landed == 0x100);
 			}
-
-			RefPtr_dec((c::RefPtr**) &abandonSink);
 		}
 	}
 
