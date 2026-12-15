@@ -361,21 +361,31 @@ typedef struct WaitThreadContext {
 
 typedef struct WakeThreadContext {
 	oxc::c::WindowManager *manager;
+	oxc::c::Bool succeeded;
 } WakeThreadContext;
 
 extern "C" {
 
 	static void Test_waitWrongThread(void *ptr) {
+
+		using namespace oxc::c;
+
 		WaitThreadContext *ctx = (WaitThreadContext*) ptr;
-		ctx->succeeded = oxc::c::WindowManager_waitEvents(ctx->manager, 0, &ctx->error);
+		ctx->succeeded = WindowManager_waitEvents(ctx->manager, 0, &ctx->error);
 	}
 
 	static void Test_waitWakeupThread(void *ptr) {
+
+		using namespace oxc::c;
+
 		WakeThreadContext *ctx = (WakeThreadContext*) ptr;
-		oxc::c::Thread_sleep(10 * oxc::c::MS);
-		(void) oxc::c::WindowManager_wakeup(ctx->manager);
+		Thread_sleep(10 * MS);
+		ctx->succeeded = WindowManager_wakeup(ctx->manager);
 	}
 }
+
+//Defined in test/interface/<platform>/; the shared rows run through it.
+extern "C" void Test_platformsWaitPlatform(oxc::c::Test *t, oxc::c::WindowManager *manager);
 
 extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 
@@ -384,7 +394,13 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 	Test_setModule(t, "Window/WaitEvents");
 
 	Error err = Error_none();
-	Test_assert(t, "waitEventsNull", !WindowManager_waitEvents(NULL, SECOND, &err) && !WindowManager_wakeup(NULL));
+	const Bool nullRefused = !WindowManager_waitEvents(NULL, SECOND, &err);
+	Test_assert(
+		t, "waitEventsNull",
+		nullRefused && err.genericError == EGenericError_InvalidOperation && err.paramId == 0 && err.errorSubId == 0
+	);
+
+	Test_assert(t, "wakeupNull", !WindowManager_wakeup(NULL));
 
 	WindowManager mgr = {};
 	WindowManagerCallbacks cbs = {};
@@ -401,53 +417,8 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 
 	Window *w = winOk ? RefPtr_data(wRef, Window) : NULL;
 
-	#if _PLATFORM_TYPE != PLATFORM_WEB
-		Ns start = Time_now();
-		Test_assert(t, "waitEventsZero", mgrOk && WindowManager_waitEvents(&mgr, 0, &t->err) && Time_now() - start < 100 * MS);
-
-		//A wait ends early on an event, and a starting app still gets some (Android), so one of ten has to last
-
-		Bool slept = false;
-
-		for(U32 i = 0; i < 10 && mgrOk && !slept; ++i) {
-			start = Time_now();
-			slept = WindowManager_waitEvents(&mgr, 20 * MS, &t->err) && Time_now() - start >= 10 * MS;
-		}
-
-		Test_assert(t, "waitEventsTimeout", slept);
-
-		WaitThreadContext wrongThread;
-		wrongThread.manager = &mgr;
-		wrongThread.succeeded = true;
-		wrongThread.error = Error_none();
-
-		Thread *thread = NULL;
-		const Bool wrongCreated = mgrOk && Thread_create(t->alloc, Test_waitWrongThread, &wrongThread, &thread, &t->err);
-		const Bool wrongJoined = wrongCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
-		Test_assert(t, "waitEventsWrongThread", wrongJoined && !wrongThread.succeeded &&
-			wrongThread.error.genericError == EGenericError_InvalidOperation
-		);
-
-		const Ns wakeStart = Time_now();
-		Test_assert(t, "wakeupPending", mgrOk && WindowManager_wakeup(&mgr) &&
-			WindowManager_waitEvents(&mgr, U64_MAX, &t->err) && Time_now() - wakeStart < SECOND
-		);
-
-		WakeThreadContext wake;
-		wake.manager = &mgr;
-		thread = NULL;
-		const Bool wakeCreated = mgrOk && Thread_create(t->alloc, Test_waitWakeupThread, &wake, &thread, &t->err);
-		const Ns otherStart = Time_now();
-		const Bool woke = mgrOk && WindowManager_waitEvents(&mgr, U64_MAX, &t->err);
-		const Bool wakeJoined = wakeCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
-		Test_assert(t, "wakeupOtherThread", wakeJoined && woke && Time_now() - otherStart < 2 * SECOND);
-	#else
-		err = Error_none();
-		Test_assert(
-			t, "waitEventsWebRefuses",
-			mgrOk && !WindowManager_waitEvents(&mgr, 0, &err) && err.genericError == EGenericError_UnsupportedOperation
-		);
-	#endif
+	if(mgrOk)
+		Test_platformsWaitPlatform(t, &mgr);
 
 	Test_assert(t, "requestRedraw", winOk && Window_requestRedraw(w) && !Window_requestRedraw(NULL));
 
@@ -455,4 +426,60 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 		RefPtr_dec(&wRef);
 	if(mgrOk)
 		WindowManager_free(&mgr);
+}
+
+extern "C" void Test_platformsWaitNative(oxc::c::Test *t, oxc::c::WindowManager *manager) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Ns start = Time_now();
+	Test_assert(t, "waitEventsZero", WindowManager_waitEvents(manager, 0, &t->err) && Time_now() - start < 100 * MS);
+
+	//A wait ends early on an event, and a starting app still gets some (Android), so one of ten has to last
+
+	Bool slept = false;
+
+	for(U32 i = 0; i < 10 && !slept; ++i) {
+		start = Time_now();
+		slept = WindowManager_waitEvents(manager, 20 * MS, &t->err) && Time_now() - start >= 10 * MS;
+	}
+
+	Test_assert(t, "waitEventsTimeout", slept);
+
+	WaitThreadContext wrongThread;
+	wrongThread.manager = manager;
+	wrongThread.succeeded = true;
+	wrongThread.error = Error_none();
+
+	Thread *thread = NULL;
+	const Bool wrongCreated = Thread_create(t->alloc, Test_waitWrongThread, &wrongThread, &thread, &t->err);
+	const Bool wrongJoined = wrongCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
+	Test_assert(
+		t, "waitEventsWrongThread", wrongJoined && !wrongThread.succeeded &&
+		wrongThread.error.genericError == EGenericError_InvalidOperation &&
+		wrongThread.error.paramId == 0 && wrongThread.error.errorSubId == 0
+	);
+
+	const Ns wakeStart = Time_now();
+	Test_assert(
+		t, "wakeupPending", WindowManager_wakeup(manager) &&
+		WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - wakeStart < SECOND
+	);
+
+	WakeThreadContext wake;
+	wake.manager = manager;
+	wake.succeeded = false;
+	thread = NULL;
+	const Bool wakeCreated = Thread_create(t->alloc, Test_waitWakeupThread, &wake, &thread, &t->err);
+
+	Bool woke = false;
+
+	if(wakeCreated) {
+		const Ns otherStart = Time_now();
+		woke = WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - otherStart < 2 * SECOND;
+	}
+
+	const Bool wakeJoined = wakeCreated && Thread_waitAndCleanup(t->alloc, &thread, &t->err);
+	Test_assert(t, "wakeupOtherThread", wakeCreated && wake.succeeded && wakeJoined && woke);
 }

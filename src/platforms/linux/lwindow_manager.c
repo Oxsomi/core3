@@ -524,6 +524,26 @@ static void LWindowManager_drainWakeup(LWindowManager *lmanager) {
 	while(read(lmanager->wakeupFd, &count, sizeof(count)) == (I32) sizeof(count));
 }
 
+//Dispatches everything queued on the display; false only when the dispatch itself fails.
+static Bool LWindowManager_dispatchPending(struct wl_display *display, Bool *dispatched, Error *e_rr) {
+
+	Bool s_uccess = true;
+	const I32 count = wl_display_dispatch_pending(display);
+
+	if(count < 0) {
+		const I32 savedErrno = errno;
+		retError(clean, Error_platformError(
+			1, savedErrno, "LWindowManager_dispatchPending() wl_display_dispatch_pending() failed"
+		));
+	}
+
+	if(dispatched && count > 0)
+		*dispatched = true;
+
+clean:
+	return s_uccess;
+}
+
 //Pumps the compositor without waiting on it.
 //
 //wl_display_roundtrip, which this used to call, sends a sync request and BLOCKS until the compositor
@@ -581,8 +601,15 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 
 	struct wl_display *display = lmanager->display;
 
-	while(wl_display_prepare_read(display) != 0)
-		wl_display_dispatch_pending(display);
+	//Events dispatched here already end the wait; only an empty dispatch retries the read claim.
+
+	Bool dispatched = false;
+
+	while(wl_display_prepare_read(display) != 0) {
+		gotoIfError3(clean, LWindowManager_dispatchPending(display, &dispatched, e_rr));
+		if(dispatched)
+			return true;
+	}
 
 	I32 displayEvents = POLLIN;
 
@@ -628,7 +655,7 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 
 	LWindowManager_drainWakeup(lmanager);
 
-	wl_display_dispatch_pending(display);
+	gotoIfError3(clean, LWindowManager_dispatchPending(display, NULL, e_rr));
 
 clean:
 	return s_uccess;

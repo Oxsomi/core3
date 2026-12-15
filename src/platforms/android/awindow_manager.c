@@ -79,7 +79,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	amanager->app = (struct android_app*) Platform_instance->data;
 	amanager->wakeupPipe[0] = amanager->wakeupPipe[1] = -1;
 
-	//Without the pipe WindowManager_wakeup does nothing, so an infinite wait only ends on an event.
+	//Without the pipe WindowManager_wakeup refuses, and the wait caps at 16 ms like the headless path.
 
 	if(pipe2(amanager->wakeupPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
 
@@ -248,7 +248,8 @@ repeat:
 	}
 }
 
-//Blocks until an ALooper event, the wakeup pipe or the timeout ends the wait; without a looper it sleeps at most 16 ms.
+//Blocks until an ALooper event, the wakeup pipe or the timeout ends the wait; without a looper or a registered
+// pipe it waits at most 16 ms.
 
 Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 
@@ -262,7 +263,14 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 		return true;
 	}
 
-	const U64 waitMs = WindowManager_waitMs(timeout, false, I32_MAX - 1);
+	//Without the registered pipe there is no wakeup source, so the poll caps at 16 ms.
+
+	const AWindowManager *amanager = (const AWindowManager*) manager->platformData.ptr;
+	const Bool pipeRegistered = amanager && amanager->wakeupPipe[0] >= 0;
+
+	const U64 waitMs = pipeRegistered
+		? WindowManager_waitMs(timeout, false, I32_MAX - 1)
+		: WindowManager_waitMs(timeout, true, 16);
 
 	const I32 ms = waitMs == U64_MAX ? -1 : (I32) waitMs;
 
@@ -290,8 +298,8 @@ Bool WindowManager_wakeup(WindowManager *manager) {
 
 	const AWindowManager *amanager = (const AWindowManager*) manager->platformData.ptr;
 
-	if(!amanager || amanager->wakeupPipe[1] < 0)
-		return true;
+	if(!amanager || amanager->wakeupPipe[0] < 0 || amanager->wakeupPipe[1] < 0)
+		return false;
 
 	const C8 one = 1;
 
