@@ -31,6 +31,7 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::file;
 
 #ifndef _OXC3_TEST_VFS_TARGET
 	#define _OXC3_TEST_VFS_TARGET "OxC3_plinttst"
@@ -42,7 +43,6 @@ static const char *vLargeSection = "//" _OXC3_TEST_VFS_TARGET "/largedata";
 static const char *vFileLarge = "//" _OXC3_TEST_VFS_TARGET "/largedata/large.txt";
 
 typedef struct VsReadRefusal {
-
 	const char *name;
 	U64 offset;
 	U64 length;
@@ -51,7 +51,6 @@ typedef struct VsReadRefusal {
 	EGenericError genericError;
 	U32 paramId;
 	U32 errorSubId;
-
 } VsReadRefusal;
 
 typedef struct VsConcurrentJob {
@@ -63,7 +62,6 @@ typedef struct VsConcurrentJob {
 } VsConcurrentJob;
 
 typedef struct VsOpenRefusal {
-
 	const char *name;
 	const CharString *loc;
 	EFileOpenType type;
@@ -72,7 +70,6 @@ typedef struct VsOpenRefusal {
 	EGenericError genericError;
 	U32 paramId;
 	U32 errorSubId;
-
 } VsOpenRefusal;
 
 typedef struct VsEqualityCtx {
@@ -82,7 +79,8 @@ typedef struct VsEqualityCtx {
 
 extern "C" {
 	static Bool Test_vsStreamConcurrentJob(void *data, U64 threadId, JobQueue *queue) {
-		(void) threadId; (void) queue;
+		(void) threadId;
+		(void) queue;
 		VsConcurrentJob *job = (VsConcurrentJob*) data;
 		const U64 length = Buffer_length(job->buf);
 
@@ -101,21 +99,18 @@ extern "C" {
 
 		++ctx->files;
 
-		StreamRef *stream = NULL;
-		Buffer streamBuf = Buffer_createNull();
-		Buffer fileBuf = Buffer_createNull();
-		RefPtrType fhType = FileHandle_makeType(alloc);
-		const Bool opened = File_openStream(&info->path, 0, EFileOpenType_Read, false, NULL, NULL, &stream, NULL);
-		oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
-		OxStream *data = opened ? owner.data() : NULL;
+		const Types types(alloc);
+		oxc::FileStream stream;
+		oxc::Buffer streamBuf(*alloc), fileBuf(*alloc);
+		const Bool opened = oxc::FileStream::open(info->path, types, stream);
+		OxStream *data = opened ? &stream.data()->parent : nullptr;
 
-		ctx->allEq = ctx->allEq && opened && Buffer_createEmptyBytes(data->size, alloc, &streamBuf, NULL) &&
-			Stream_read(data, 0, data->size, streamBuf, alloc, NULL) &&
-			File_read(&info->path, 50 * MS, 0, 0, &fhType, &fileBuf, NULL) &&
-			Buffer_eq(streamBuf, fileBuf);
+		const Bool equal = opened && streamBuf.createEmptyBytes(data->size) &&
+			Stream_read(data, 0, data->size, streamBuf.handle(), alloc, NULL) &&
+			read(info->path, types, fileBuf) &&
+			Buffer_eq(streamBuf.handle(), fileBuf.handle());
 
-		Buffer_free(&streamBuf, alloc);
-		Buffer_free(&fileBuf, alloc);
+		ctx->allEq &= equal;
 		return true;
 	}
 }
@@ -134,14 +129,19 @@ static void Test_vsReadRefusalRow(Test *t, OxStream *data, const Buffer &hello, 
 
 static void Test_vsStreamHello(Test *t, const CharString &helloPath, const Buffer &hello) {
 
-	StreamRef *stream = NULL;
-	const Bool opened = File_openStream(&helloPath, 0, EFileOpenType_Read, false, NULL, NULL, &stream, &t->err);
-	oxc::RefPtr<OxStream> owner = oxc::RefPtr<OxStream>::adopt(stream);
+	const Types types(Platform_instance->alloc);
+	oxc::FileStream stream;
 
-	if(!Test_assert(t, "helloOpen", opened) || !stream)
+	if(!Test_assert(t, "helloOpen", oxc::FileStream::open(
+		helloPath, types, stream, EFileOpenType_Read, false, &t->err
+	)))
 		return;
 
-	OxStream *data = owner.data();
+	OxStream *data = &stream.data()->parent;
+	Test_assert(
+		t, "helloArchive", (data->streamType & EStreamType_ArchiveEntry) && !(data->streamType & EStreamType_Memory)
+	);
+
 	const U64 len = Buffer_length(hello);
 	Test_assert(t, "helloSize", data->size == len);
 	Test_assert(t, "helloConcurrentRead", (data->streamType & EStreamType_ConcurrentRead) != 0);
@@ -246,7 +246,7 @@ static void Test_vsStreamLarge(Test *t) {
 	const Allocator *alloc = Platform_instance->alloc;
 	CharString largeSec  = CharString_createRefCStrConst(vLargeSection);
 	CharString largePath = CharString_createRefCStrConst(vFileLarge);
-	Buffer fileBuf = Buffer_createNull();
+	oxc::Buffer fileBuf(*alloc);
 	StreamRef *stream = NULL;
 
 	if(!Test_assert(t, "largeLoad", File_loadVirtual(&largeSec, NULL, NULL, NULL, alloc, &t->err)))
@@ -265,15 +265,14 @@ static void Test_vsStreamLarge(Test *t) {
 	Buffer mid = Buffer_createRef(midBytes, sizeof(midBytes));
 	const U64 midOff = data->size / 3;
 	const Bool readOk = Stream_read(data, midOff, sizeof(midBytes), mid, alloc, &t->err);
-	RefPtrType fhType = FileHandle_makeType(alloc);
-	const Bool fileOk = File_read(&largePath, 50 * MS, 0, 0, &fhType, &fileBuf, &t->err);
+	const Types types(alloc);
+	const Bool fileOk = read(largePath, types, fileBuf, 0, 0, 50 * MS, &t->err);
 
 	//large.txt is too big to load with the section, so its bytes stay behind the entry's own data stream
-	Test_assert(t, "largeMidEq", readOk && fileOk && Buffer_length(fileBuf) == data->size &&
-		Buffer_eq(mid, Buffer_createRefConst(fileBuf.ptr + midOff, sizeof(midBytes)))
+	Test_assert(t, "largeMidEq", readOk && fileOk && Buffer_length(fileBuf.handle()) == data->size &&
+		Buffer_eq(mid, Buffer_createRefConst(fileBuf.handle().ptr + midOff, sizeof(midBytes)))
 	);
 
-	Buffer_free(&fileBuf, alloc);
 	owner.release();
 	File_unloadVirtual(&largeSec, alloc, NULL);
 }
@@ -296,8 +295,9 @@ static void Test_vsStreamSectionAlive(Test *t, const CharString &helloPath, cons
 	owner.release();
 	Test_assert(t, "aliveUnloadOk", File_unloadVirtual(&secPath, alloc, NULL));
 
-	const VsOpenRefusal goneRow = { "goneOpenRefused", &helloPath, EFileOpenType_Read, false, false,
-		EGenericError_InvalidOperation, 0, 2 };
+	const VsOpenRefusal goneRow = {
+		"goneOpenRefused", &helloPath, EFileOpenType_Read, false, false, EGenericError_InvalidOperation, 0, 2
+	};
 
 	Test_vsOpenRefusalRow(t, goneRow);
 }
@@ -316,19 +316,19 @@ extern "C" void Test_platformsVirtualStream(Test *t) {
 		return;
 
 	Test_vsStreamSectionAlive(t, helloPath, secPath);
-	File_loadVirtual(&secPath, &memStreamType, NULL, NULL, alloc, NULL);
+	if(!Test_assert(t, "vfsReload", File_loadVirtual(&secPath, &memStreamType, NULL, NULL, alloc, &t->err)))
+		return;
 
-	RefPtrType fhType = FileHandle_makeType(alloc);
-	Buffer hello = Buffer_createNull();
+	const Types types(alloc);
+	oxc::Buffer hello(*alloc);
 
-	const Bool helloRead = File_read(&helloPath, 50 * MS, 0, 0, &fhType, &hello, &t->err);
+	const Bool helloRead = read(helloPath, types, hello, 0, 0, 50 * MS, &t->err);
 
-	if(Test_assert(t, "helloRead", helloRead && Buffer_length(hello) >= 35)) {
-		Test_vsStreamHello(t, helloPath, hello);
-		Test_vsStreamConcurrent(t, helloPath, hello);
+	if(Test_assert(t, "helloRead", helloRead && Buffer_length(hello.handle()) >= 35)) {
+		Test_vsStreamHello(t, helloPath, hello.handle());
+		Test_vsStreamConcurrent(t, helloPath, hello.handle());
 	}
 
-	Buffer_free(&hello, alloc);
 	Test_vsOpenRefusals(t, helloPath);
 	Test_vsEquality(t, secPath);
 	Test_vsStreamLarge(t);

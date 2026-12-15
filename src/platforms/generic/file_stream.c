@@ -76,7 +76,7 @@ static void FileStream_close(OxStream *stream, const Allocator *alloc) {
 }
 
 RefPtrType FileStream_makeType(const Allocator *alloc) {
-	return Stream_inheritType(alloc, sizeof(FileStream) - sizeof(OxStream));
+	return FileVirtualStream_makeType(alloc);
 }
 
 Bool File_openStream(

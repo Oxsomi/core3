@@ -36,7 +36,7 @@
 #include "types/container/stream.h"
 
 typedef struct FileVirtualStream {
-	OxStream parent;
+	FileStream parent;
 	U64 section;
 	CAHandle handle;
 } FileVirtualStream;
@@ -173,17 +173,17 @@ Bool File_openStreamVirtual(
 	U64 streamOff = U64_MAX;
 	dataStream = CAFile_getDataStream(caFile, handle, &streamOff);
 
-	//Stream backed entries forward the underlying stream's flags
-
-	EStreamType flags;
+	EStreamType flags = EStreamType_ArchiveEntry;
 
 	if(dataStream && streamOff != U64_MAX)
-		flags = RefPtr_data(dataStream, OxStream)->streamType;
+		flags |= (EStreamType) (RefPtr_data(dataStream, OxStream)->streamType & (
+			EStreamType_ConcurrentRead | EStreamType_Encrypted | EStreamType_Compressed | EStreamType_DisableSeek
+		));
 
 	else {
 		if(!CAFile_isLoaded(caFile, handle))
 			retError(clean, Error_invalidOperation(4, "File_openStreamVirtual() file data not loaded and not a stream"));
-		flags = EStreamType_Memory | EStreamType_ConcurrentRead;
+		flags |= EStreamType_ConcurrentRead;
 	}
 
 	const RefPtrType *type = streamType ? streamType : &Platform_instance->types.fileVirtualStream;
@@ -204,6 +204,8 @@ Bool File_openStreamVirtual(
 		const OxStream *data = RefPtr_data(dataStream, OxStream);
 		Stream_setBlock(stream, data->blockSize, data->readCost);
 	}
+
+	else Stream_setBlock(stream, 1, EStreamReadCost_Memcpy);
 
 	FileVirtualStream *vfs = RefPtr_data(stream, FileVirtualStream);
 

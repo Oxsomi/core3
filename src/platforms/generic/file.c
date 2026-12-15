@@ -974,6 +974,7 @@ clean:
 Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const Allocator *alloc, Error *e_rr) {
 
 	Buffer *output = (Buffer*) outputGeneric;
+	Buffer data = Buffer_createNull();
 
 	Bool s_uccess = true;
 
@@ -1006,13 +1007,17 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 
 	const U64 fileSize = CAFile_fileSize(caFile, handle);
 
-	gotoIfError3(clean, Buffer_createUninitializedBytes(fileSize, alloc, output, e_rr));
-	gotoIfError3(clean, File_readVirtualRange(caFile, handle, 0, fileSize, *output, alloc, e_rr));
+	gotoIfError3(clean, Buffer_createUninitializedBytes(fileSize, alloc, &data, e_rr));
+	gotoIfError3(clean, File_readVirtualRange(caFile, handle, 0, fileSize, data, alloc, e_rr));
+	*output = data;
 
 clean:
 
 	if(acq == ELockAcquire_Acquired)
 		SpinLock_unlock(&Platform_instance->virtualSectionsLock);
+
+	if(!s_uccess)
+		Buffer_free(&data, alloc);
 
 	CharString_free(&subPath, alloc);
 	return s_uccess;
