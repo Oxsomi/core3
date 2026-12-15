@@ -46,6 +46,19 @@ namespace oxc {
 		#include "types/container/memory_stream.h"
 	}
 
+	namespace detail {
+
+		//MemoryStream_move consumes the reference only on success. A failed shrink leaves it with us.
+
+		[[nodiscard]] inline c::Bool moveSink(RefPtr<c::OxStream> &sink, Buffer &out, c::Error *e_rr) noexcept {
+
+			c::MemoryStreamRef *ref = sink.steal();
+			const c::Bool moved = c::MemoryStream_move(&ref, &out.handle(), e_rr);
+			c::RefPtr_dec(&ref);
+			return moved;
+		}
+	}
+
 	//The RefPtrType memory streams are created through.
 	//Every RefPtr keeps pointing at its RefPtrType, so this must outlive every MemoryStream made from it.
 

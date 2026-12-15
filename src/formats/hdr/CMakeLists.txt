@@ -42,7 +42,7 @@ if(EnableTests AND OxC3TestExecutables)
 	oxc3_add_test(
 		NAME     OxC3_formats_hdr_test
 		FOLDER   Oxsomi/test/formats
-		LIBS     OxC3_types_container_test_util OxC3_formats_hdr
+		LIBS     OxC3_types_container_test_util OxC3_formats_hdr OxC3_platforms
 		INCLUDES "../../../include"
 	)
 

@@ -24,6 +24,7 @@
 #include "types/mesh/test/mesh_test.h"
 #include "types/base/string_base.h"
 
+void Test_plyTransfer(Test *t);
 void Test_plyAscii(Test *t);
 void Test_plyBinaryLittleEndian(Test *t);
 void Test_plyBinaryBigEndian(Test *t);
