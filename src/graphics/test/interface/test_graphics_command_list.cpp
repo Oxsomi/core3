@@ -726,6 +726,22 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//render.end() already gave the pass back, so a second end has to be the raw command.
 
 	Test_assert(t, "endRenderTwice", !c::CommandListRef_endRenderExt(scope.raw(), nullptr));
+
+	//Zero size with an offset keeps the full remaining area from the offset
+
+	Test_assert(t, "endScope2", scope.end(e_rr));
+
+	CommandScope scope3 = commandList.scope({}, 3, {}, e_rr);
+
+	if(!Test_assert(t, "scope3", (bool) scope3))
+		return;
+
+	CommandRender render3 = scope3.render(xy(4, 4), zero, { color }, nullptr, e_rr);
+
+	if(!Test_assert(t, "startRenderOffset", (bool) render3))
+		return;
+
+	Test_assert(t, "renderAreaRestFromOffset", sameXy(ptr->currentSize, xy(12, 12)));
 }
 
 // -- 23. CommandList resource set ------------------------------------------------
