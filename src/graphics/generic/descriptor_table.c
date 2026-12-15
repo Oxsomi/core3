@@ -189,6 +189,38 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 		RefPtr_dec(&table->parent);
 }
 
+//The refusal message per account type, indexed by EDescriptorAccountType
+static const C8 *const DescriptorTable_accountMessages[EDescriptorAccount_Count] = {
+	[EDescriptorAccount_Textures] = "DescriptorHeapRef_createDescriptorTable()::layout needs more textures"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_TexturesRW] = "DescriptorHeapRef_createDescriptorTable()::layout needs more writable textures"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_BuffersRW] = "DescriptorHeapRef_createDescriptorTable()::layout needs more buffers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_ConstantBuffers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more constant buffers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_Samplers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more samplers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_AccelerationStructures] = "DescriptorHeapRef_createDescriptorTable()::layout needs more"
+		" acceleration structures than the descriptor heap holds",
+	[EDescriptorAccount_InputAttachments] = "DescriptorHeapRef_createDescriptorTable()::layout needs more input attachments"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_CombinedSamplers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more"
+		" combined image samplers than the descriptor heap holds",
+};
+
+//paramId 1 is the layout, errorSubId the type that did not fit.
+static Error DescriptorTable_accountRefusal(U32 type, U64 requested, U64 remaining) {
+	Error_base(
+		.genericError = EGenericError_OutOfBounds,
+		.errorSubId = type,
+		.paramId = 1,
+		.paramValue0 = requested,
+		.paramValue1 = remaining,
+		.errorStr = DescriptorTable_accountMessages[type]
+	);
+}
+
 Bool DescriptorHeapRef_createDescriptorTable(
 	DescriptorHeapRef *parent,
 	DescriptorLayoutRef *layout,
@@ -287,64 +319,9 @@ Bool DescriptorHeapRef_createDescriptorTable(
 
 			const U64 remaining = capacity[i] > old ? capacity[i] - old : 0;
 
-			const C8 *msg;
-
-			switch ((EDescriptorAccountType) i) {
-
-				case EDescriptorAccount_Textures:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more textures"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_TexturesRW:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more writable textures"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_BuffersRW:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more buffers"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_ConstantBuffers:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more constant buffers"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_Samplers:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more samplers"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_AccelerationStructures:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more acceleration structures"
-						" than the descriptor heap holds";
-					break;
-
-				case EDescriptorAccount_InputAttachments:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more input attachments"
-						" than the descriptor heap holds";
-					break;
-
-				default:
-					msg = "DescriptorHeapRef_createDescriptorTable()::layout needs more combined image samplers"
-						" than the descriptor heap holds";
-					break;
-			}
-
 			AtomicI64_dec(&parentPtr->descriptorTableCount);
 
-			//paramId 1 is the layout parameter, which carries the counts; the type that did not fit goes in
-			// errorSubId, paramValue0 the requested count and paramValue1 the capacity still free for it.
-
-			if(e_rr) {
-				*e_rr = Error_outOfBounds(1, counts[i], remaining, msg);
-				e_rr->errorSubId = (U32) i;
-			}
-
-			s_uccess = false;
-
-			goto clean;
+			retError(clean, DescriptorTable_accountRefusal((U32) i, counts[i], remaining));
 		}
 	}
 

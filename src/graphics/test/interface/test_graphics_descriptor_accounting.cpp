@@ -280,6 +280,7 @@ extern "C" void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *de
 			const DescriptorBinding fits = makeAccountBinding(EGfxRegisterType_Texture2D, 8, 0, 0);
 			gfx::DescriptorLayout overLayout, fitsLayout;
 			gfx::DescriptorTable first, second, fitting;
+			gfx::DescriptorTable third;
 			Error refused = Error_none();
 
 			if (
@@ -303,7 +304,13 @@ extern "C" void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *de
 					accountRefusedIs(refused, EDescriptorAccount_Textures, 9, 8)
 				);
 
-				//Pairs with accountUnchangedFirst and accountUnchangedSecond: neither refusal reserved anything
+				const Bool thirdOver = heap.createTable(
+					overLayout, "account thirdOver", third, EDescriptorTableFlags_None, nullptr
+				);
+
+				Test_assert(t, "accountUnchangedNullError", !thirdOver);
+
+				//Pairs with the three refusals above: none of them reserved anything
 				Test_assert(t, "accountUnchangedFits", heap.createTable(
 					fitsLayout, "account fits", fitting, EDescriptorTableFlags_None, e_rr
 				));
