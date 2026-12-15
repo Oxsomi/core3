@@ -252,7 +252,7 @@ Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allo
 
 clean:
 
-	if(out)
+	if(out && s_uccess)
 		*out = format;
 
 	return s_uccess;

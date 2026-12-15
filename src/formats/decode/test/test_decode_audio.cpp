@@ -634,6 +634,8 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	Test_assert(t, "wav fits the copy buffer", wavSize <= 64);
 
 	DecodeAudio *decoder = nullptr;
+	DecodeAudio sentinel{};
+	DecodeAudio *openOut = &sentinel;    //Non-owning; a refused open leaves it untouched
 
 	//Bad format value and null arguments fail before anything is read.
 	//The harness counts an assert failed while Test.err is set, so expected errors land in a local.
@@ -641,22 +643,44 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	Error err = Error_none();
 
 	Test_assert(t, "count format refused",
-		!DecodeAudio_open(EDecodeFormat_Count, wav.handle(), 0, 0, t->alloc, &decoder, &err) && err.genericError
+		!DecodeAudio_open(EDecodeFormat_Count, wav.handle(), 0, 0, t->alloc, &openOut, &err) &&
+		err.genericError == EGenericError_InvalidEnum && err.paramId == 0 && err.errorSubId == 0 &&
+		openOut == &sentinel
 	);
 
 	err = Error_none();
+	openOut = &sentinel;
 	Test_assert(t, "null stream refused",
-		!DecodeAudio_open(EDecodeFormat_Wav, nullptr, 0, 0, t->alloc, &decoder, &err) && err.genericError
+		!DecodeAudio_open(EDecodeFormat_Wav, nullptr, 0, 0, t->alloc, &openOut, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 1 && err.errorSubId == 0 &&
+		openOut == &sentinel
 	);
 
 	err = Error_none();
 	Test_assert(t, "null out refused",
-		!DecodeAudio_open(EDecodeFormat_Wav, wav.handle(), 0, 0, t->alloc, nullptr, &err) && err.genericError
+		!DecodeAudio_open(EDecodeFormat_Wav, wav.handle(), 0, 0, t->alloc, nullptr, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 5 && err.errorSubId == 0
 	);
 
 	err = Error_none();
+	openOut = &sentinel;
 	Test_assert(t, "null alloc refused",
-		!DecodeAudio_open(EDecodeFormat_Wav, wav.handle(), 0, 0, nullptr, &decoder, &err) && err.genericError
+		!DecodeAudio_open(EDecodeFormat_Wav, wav.handle(), 0, 0, nullptr, &openOut, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 4 && err.errorSubId == 0 &&
+		openOut == &sentinel
+	);
+
+	//A null refPtrType: RefPtr_inc refuses before incrementing.
+
+	err = Error_none();
+	StreamRef untyped{};
+	DecodeAudio untypedSentinel{};
+	DecodeAudio *untypedOut = &untypedSentinel;
+
+	Test_assert(t, "untypedStreamRefused",
+		!DecodeAudio_open(EDecodeFormat_Wav, &untyped, 0, 0, t->alloc, &untypedOut, &err) &&
+		err.genericError == EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 1 &&
+		untypedOut == &untypedSentinel
 	);
 
 	err = Error_none();
@@ -740,7 +764,8 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 
 		err = Error_none();
 		Test_assert(t, "mp3 no backend",
-			!DecodeAudio_open(EDecodeFormat_Unknown, junk.handle(), 0, 0, t->alloc, &decoder, &err) && err.genericError
+			!DecodeAudio_open(EDecodeFormat_Unknown, junk.handle(), 0, 0, t->alloc, &decoder, &err) &&
+			err.genericError == EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 0
 		);
 
 		Test_assert(t, "mp3 out null", !decoder);
@@ -749,8 +774,13 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 	if(bytesStream(t, "fLaC\x00\x00\x00\"", 8, junk)) {
 
 		err = Error_none();
+		DecodeAudio flacSentinel{};
+		DecodeAudio *flacOut = &flacSentinel;
+
 		Test_assert(t, "flac no backend",
-			!DecodeAudio_open(EDecodeFormat_Flac, junk.handle(), 0, 0, t->alloc, &decoder, &err) && err.genericError
+			!DecodeAudio_open(EDecodeFormat_Flac, junk.handle(), 0, 0, t->alloc, &flacOut, &err) &&
+			err.genericError == EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 0 &&
+			flacOut == &flacSentinel
 		);
 	}
 

@@ -90,8 +90,6 @@ Bool DecodeAudio_open(
 	if(!out)
 		retError(clean, Error_nullPointer(5, "DecodeAudio_open()::out is required"));
 
-	*out = NULL;
-
 	if(!stream)
 		retError(clean, Error_nullPointer(1, "DecodeAudio_open()::stream is required"));
 
@@ -99,7 +97,9 @@ Bool DecodeAudio_open(
 		retError(clean, Error_nullPointer(4, "DecodeAudio_open()::alloc is required"));
 
 	if(format >= EDecodeFormat_Count)
-		retError(clean, Error_invalidParameter(0, format, "DecodeAudio_open()::format is not an EDecodeFormat"));
+		retError(clean, Error_invalidEnum(
+			0, (U64) format, EDecodeFormat_Count, "DecodeAudio_open()::format is not an EDecodeFormat"
+		));
 
 	if (format == EDecodeFormat_Unknown) {
 
@@ -127,7 +127,7 @@ Bool DecodeAudio_open(
 	};
 
 	if(!RefPtr_inc(stream))
-		retError(clean, Error_invalidState(0, "DecodeAudio_open()::stream can't be referenced"));
+		retError(clean, Error_invalidState(1, "DecodeAudio_open()::stream can't be referenced"));
 
 	decoder->stream = stream;    //Owned from here on; the clean path below drops it again
 

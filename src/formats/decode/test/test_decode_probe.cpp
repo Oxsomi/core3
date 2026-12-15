@@ -389,19 +389,39 @@ extern "C" void Test_DecodeProbeStream(Test *t) {
 
 	Error err = Error_none();
 
+	format = EDecodeFormat_Wav;
 	Test_assert(t, "null stream",
-		!DecodeFormat_probeStream(NULL, 0, 0, t->alloc, &format, &err) && err.genericError
+		!DecodeFormat_probeStream(NULL, 0, 0, t->alloc, &format, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0 &&
+		format == EDecodeFormat_Wav
 	);
 
 	//The same refusal with e_rr NULL: the null check runs before anything is written.
 
-	Test_assert(t, "null stream null err", !DecodeFormat_probeStream(NULL, 0, 0, t->alloc, &format, NULL));
+	format = EDecodeFormat_Wav;
+	Test_assert(t, "null stream null err", (
+		!DecodeFormat_probeStream(NULL, 0, 0, t->alloc, &format, NULL) && format == EDecodeFormat_Wav
+	));
 
 	err = Error_none();
-	Test_assert(t, "null out", !DecodeFormat_probeStream(stream.handle(), 0, 0, t->alloc, NULL, &err) && err.genericError);
+	Test_assert(t, "null out",
+		!DecodeFormat_probeStream(stream.handle(), 0, 0, t->alloc, NULL, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 4 && err.errorSubId == 0
+	);
 
 	err = Error_none();
-	Test_assert(t, "null alloc", !DecodeFormat_probeStream(stream.handle(), 0, 0, NULL, &format, &err) && err.genericError);
+	Test_assert(t, "null alloc",
+		!DecodeFormat_probeStream(stream.handle(), 0, 0, NULL, &format, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 3 && err.errorSubId == 0
+	);
+
+	//An empty region past the end is a success that publishes Unknown.
+
+	format = EDecodeFormat_Wav;
+	Test_assert(t, "empty region ok",
+		DecodeFormat_probeStream(stream.handle(), sizeof(mixed), 0, t->alloc, &format, NULL) &&
+		format == EDecodeFormat_Unknown
+	);
 
 	stream.release();
 }

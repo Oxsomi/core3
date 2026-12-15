@@ -123,6 +123,7 @@ void DecodeAudio_close(DecodeAudio **decoder);
 //0 is the end, not a failure. out must hold maxFrames * channels floats (one block of channels per frame):
 //the caller capacity is not passed and not checked, and backends write framesRead * channels floats into it
 // unchecked. Consecutive calls continue where the last one stopped.
+//On failure the contents of out are unspecified.
 Bool DecodeAudio_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, U64 *framesRead, Error *e_rr);
 
 //Moves the read position to frame. A position past the end is accepted; the next read then reports the end
