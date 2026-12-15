@@ -38,9 +38,11 @@ namespace {
 	typedef struct {
 		const C8 *hay;
 		C8 c;
-		U64 off, len;
+		U64 off;
+		U64 len;
 		EStringCase stringCase;
-		U64 first, last;
+		U64 first;
+		U64 last;
 		const C8 *label;
 	} CharFindRow;
 
@@ -75,9 +77,11 @@ namespace {
 	typedef struct {
 		const C8 *hay;
 		const C8 *needle;
-		U64 off, len;
+		U64 off;
+		U64 len;
 		EStringCase stringCase;
-		U64 first, last;
+		U64 first;
+		U64 last;
 		const C8 *label;
 	} StringFindRow;
 

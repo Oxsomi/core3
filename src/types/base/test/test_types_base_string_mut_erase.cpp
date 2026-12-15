@@ -55,7 +55,8 @@ namespace {
 	typedef struct EraseAtCountRow {
 		const C8 *desc;
 		const C8 *str;
-		U64 i, count;
+		U64 i;
+		U64 count;
 		const C8 *expected;
 	} EraseAtCountRow;
 
@@ -64,7 +65,8 @@ namespace {
 		const C8 *str;
 		const C8 *needle;            //String functions only, NULL for the char overload
 		C8 c;                        //Char overload only
-		U64 off, len;                //CharStringReplaceErase window, len 0 is the rest of the string
+		U64 off;
+		U64 len;                     //CharStringReplaceErase window, len 0 is the rest of the string
 		EStringCase caseSensitive;
 		Bool isFirst;                //erase/eraseString only, unused for the eraseAll pair
 		Bool found;                  //Expected return, the eraseAll pair always returns true for these rows

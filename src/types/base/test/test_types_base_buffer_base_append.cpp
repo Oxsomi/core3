@@ -42,6 +42,8 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	U8 dst[16] = { 0 };
 	U8 src1[4] = { 1, 2, 3, 4 };
 	U8 src2[2] = { 5, 6 };
+	const U8 firstExpected[16] = { 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+	const U8 secondExpected[16] = { 1, 2, 3, 4, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 	Buffer dstRef = Buffer_createRef(dst, sizeof(dst));
 	Buffer append1 = Buffer_createRefConst(src1, sizeof(src1));
@@ -49,13 +51,22 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	Error err = Error_none();
 
 	Test_assert(test, "Buffer_appendBuffer (first append)", Buffer_appendBuffer(&dstRef, append1, &err));
-	Test_assert(test, "Buffer_appendBuffer (first bytes)", dst[0] == 1 && dst[1] == 2 && dst[2] == 3 && dst[3] == 4);
-	Test_assert(test, "Buffer_appendBuffer (tail untouched)", dst[4] == 0 && dst[15] == 0);
+	Test_assert(
+		test, "Buffer_appendBuffer (first bytes)", Buffer_eq(
+			Buffer_createRefConst(dst, sizeof(dst)), Buffer_createRefConst(firstExpected, sizeof(firstExpected))
+		)
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (cursor advanced)", dstRef.ptr == dst + 4);
 	Test_assert(test, "Buffer_appendBuffer (remaining shrunk)", Buffer_length(dstRef) == 12);
 
 	Test_assert(test, "Buffer_appendBuffer (second append)", Buffer_appendBuffer(&dstRef, append2, &err));
-	Test_assert(test, "Buffer_appendBuffer (second bytes)", dst[4] == 5 && dst[5] == 6);
+	Test_assert(
+		test, "Buffer_appendBuffer (second bytes)", Buffer_eq(
+			Buffer_createRefConst(dst, sizeof(dst)), Buffer_createRefConst(secondExpected, sizeof(secondExpected))
+		)
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (cursor after second)", dstRef.ptr == dst + 6);
 	Test_assert(test, "Buffer_appendBuffer (remaining after second)", Buffer_length(dstRef) == 10);
 
@@ -73,20 +84,52 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	Buffer fitRefNull = Buffer_createRef(fitDstNull, sizeof(fitDstNull));
 	Buffer fitRefOver = Buffer_createRef(fitDstOver, sizeof(fitDstOver));
 	Buffer append9 = Buffer_createRefConst(big, 9);
+	const U8 fitExpected[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	const U8 fitDstOverZero[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (exact fit)", Buffer_appendBuffer(&fitRef, append8, &err));
-	Test_assert(test, "Buffer_appendBuffer (exact fit bytes)", fitDst[0] == 1 && fitDst[7] == 8);
-	Test_assert(test, "Buffer_appendBuffer (exact fit remaining)", !Buffer_length(fitRef));
+	Test_assert(
+		test, "Buffer_appendBuffer (exact fit bytes)", Buffer_eq(
+			Buffer_createRefConst(fitDst, sizeof(fitDst)), Buffer_createRefConst(fitExpected, sizeof(fitExpected))
+		)
+	);
+
+	Test_assert(
+		test, "Buffer_appendBuffer (exact fit remaining)", !Buffer_length(fitRef) &&
+			fitRef.ptr == fitDst + sizeof(fitDst)
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (exact fit NULL e_rr)", Buffer_appendBuffer(&fitRefNull, append8, NULL));
-	Test_assert(test, "Buffer_appendBuffer (exact fit NULL bytes)", fitDstNull[0] == 1 && fitDstNull[7] == 8);
-	Test_assert(test, "Buffer_appendBuffer (exact fit NULL remaining)", !Buffer_length(fitRefNull));
+	Test_assert(
+		test, "Buffer_appendBuffer (exact fit NULL bytes)", Buffer_eq(
+			Buffer_createRefConst(fitDstNull, sizeof(fitDstNull)), Buffer_createRefConst(fitExpected, sizeof(fitExpected))
+		)
+	);
+
+	Test_assert(
+		test, "Buffer_appendBuffer (exact fit NULL remaining)", !Buffer_length(fitRefNull) &&
+			fitRefNull.ptr == fitDstNull + sizeof(fitDstNull)
+	);
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (remaining + 1)", !Buffer_appendBuffer(&fitRefOver, append9, &err));
-	Test_assert(test, "Buffer_appendBuffer (remaining + 1 error)", err.genericError == EGenericError_OutOfBounds);
-	Test_assert(test, "Buffer_appendBuffer (remaining + 1 no write)", fitDstOver[0] == 0 && fitDstOver[7] == 0);
-	Test_assert(test, "Buffer_appendBuffer (remaining + 1 length)", Buffer_length(fitRefOver) == 8);
+	Test_assert(
+		test, "Buffer_appendBuffer (remaining + 1 error)", err.genericError == EGenericError_OutOfBounds &&
+			err.paramId == 1 && err.errorSubId == 0 && err.paramValue0 == 9 && err.paramValue1 == 8
+	);
+
+	Test_assert(
+		test, "Buffer_appendBuffer (remaining + 1 no write)", Buffer_eq(
+			Buffer_createRefConst(fitDstOver, sizeof(fitDstOver)), Buffer_createRefConst(fitDstOverZero, sizeof(fitDstOverZero))
+		)
+	);
+
+	Test_assert(
+		test, "Buffer_appendBuffer (remaining + 1 length)", Buffer_length(fitRefOver) == 8 &&
+			fitRefOver.ptr == fitDstOver
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (remaining + 1 NULL e_rr)", !Buffer_appendBuffer(&fitRefOver, append9, NULL));
 
 	//A const ref destination is rejected before any write.
@@ -96,7 +139,11 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (const dst)", !Buffer_appendBuffer(&constRef, append1, &err));
-	Test_assert(test, "Buffer_appendBuffer (const dst error)", err.genericError == EGenericError_ConstData);
+	Test_assert(
+		test, "Buffer_appendBuffer (const dst error)", err.genericError == EGenericError_ConstData &&
+			err.paramId == 0 && err.errorSubId == 0
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (const dst NULL e_rr)", !Buffer_appendBuffer(&constRef, append1, NULL));
 
 	//An owned (non-ref) buffer is rejected by Buffer_offset, which needs a ref to move the cursor.
@@ -106,7 +153,11 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (owned dst)", !Buffer_appendBuffer(&rawBuf, append1, &err));
-	Test_assert(test, "Buffer_appendBuffer (owned dst error)", err.genericError == EGenericError_InvalidOperation);
+	Test_assert(
+		test, "Buffer_appendBuffer (owned dst error)", err.genericError == EGenericError_InvalidOperation &&
+			err.paramId == 0 && err.errorSubId == 0
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (owned dst NULL e_rr)", !Buffer_appendBuffer(&rawBuf, append1, NULL));
 
 	//A null append is rejected with a NullPointer error.
@@ -115,7 +166,11 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (null append)", !Buffer_appendBuffer(&dstRef, nullAppend, &err));
-	Test_assert(test, "Buffer_appendBuffer (null append error)", err.genericError == EGenericError_NullPointer);
+	Test_assert(
+		test, "Buffer_appendBuffer (null append error)", err.genericError == EGenericError_NullPointer &&
+			err.paramId == 1 && err.errorSubId == 0
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (null append NULL e_rr)", !Buffer_appendBuffer(&dstRef, nullAppend, NULL));
 
 	//A null destination buffer is refused with NullPointer before any write: appendBuffer hands the bounds
@@ -125,7 +180,11 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (null dst)", !Buffer_appendBuffer(&nullDst, append1, &err));
-	Test_assert(test, "Buffer_appendBuffer (null dst error)", err.genericError == EGenericError_NullPointer);
+	Test_assert(
+		test, "Buffer_appendBuffer (null dst error)", err.genericError == EGenericError_NullPointer &&
+			err.paramId == 0 && err.errorSubId == 0
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (null dst NULL e_rr)", !Buffer_appendBuffer(&nullDst, append1, NULL));
 
 	//A disjoint adjacent source inside the same allocation is an ordinary copy: bytes land at the cursor and
@@ -134,11 +193,22 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 	U8 adjDst[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 	Buffer adjRef = Buffer_createRef(adjDst, sizeof(adjDst));
 	Buffer adjAppend = Buffer_createRefConst(adjDst + 8, 8);
+	const U8 adjExpected[8] = { 9, 10, 11, 12, 13, 14, 15, 16 };
 
 	err = Error_none();
 	Test_assert(test, "Buffer_appendBuffer (adjacent source)", Buffer_appendBuffer(&adjRef, adjAppend, &err));
-	Test_assert(test, "Buffer_appendBuffer (adjacent copied)", adjDst[0] == 9 && adjDst[7] == 16);
-	Test_assert(test, "Buffer_appendBuffer (adjacent source kept)", adjDst[8] == 9 && adjDst[15] == 16);
+	Test_assert(
+		test, "Buffer_appendBuffer (adjacent copied)", Buffer_eq(
+			Buffer_createRefConst(adjDst, 8), Buffer_createRefConst(adjExpected, sizeof(adjExpected))
+		)
+	);
+
+	Test_assert(
+		test, "Buffer_appendBuffer (adjacent source kept)", Buffer_eq(
+			Buffer_createRefConst(adjDst + 8, 8), Buffer_createRefConst(adjExpected, sizeof(adjExpected))
+		)
+	);
+
 	Test_assert(test, "Buffer_appendBuffer (adjacent cursor)", adjRef.ptr == adjDst + 8);
 	Test_assert(test, "Buffer_appendBuffer (adjacent remaining)", Buffer_length(adjRef) == 8);
 
@@ -156,7 +226,11 @@ extern "C" void Test_bufferBaseAppend(Test *test) {
 
 	err = Error_none();
 	Test_assert(test, "Buffer_offset (past end)", !Buffer_offset(&offRef, 6, &err));
-	Test_assert(test, "Buffer_offset (past end error)", err.genericError == EGenericError_OutOfBounds);
+	Test_assert(
+		test, "Buffer_offset (past end error)", err.genericError == EGenericError_OutOfBounds &&
+			err.paramId == 1 && err.errorSubId == 0 && err.paramValue0 == 6 && err.paramValue1 == 5
+	);
+
 	Test_assert(test, "Buffer_offset (past end cursor)", offRef.ptr == offDst + 3 && Buffer_length(offRef) == 5);
 
 	//Buffer_setLength replaces the length while leaving the ref, const and aligned bits alone.
