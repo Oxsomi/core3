@@ -22,8 +22,6 @@
 
 #include "types/container/string.hpp"
 
-//The C test framework is declared inside oxc::c with C linkage, matching the C-compiled framework.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}

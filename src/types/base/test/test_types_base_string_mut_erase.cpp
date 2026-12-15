@@ -24,8 +24,6 @@
 
 #define KELVIN "\xE2\x84\xAA"
 
-//The C test framework is declared inside oxc::c with C linkage, matching the C-compiled framework.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}

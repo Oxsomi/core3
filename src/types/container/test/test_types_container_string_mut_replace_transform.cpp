@@ -23,8 +23,6 @@
 
 #include "types/container/string.hpp"
 
-//The C test framework is declared inside oxc::c with C linkage, matching the C-compiled framework.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 
@@ -242,6 +240,7 @@ clean:
 
 			if(isAll)
 				ok = CharString_replaceAll(&replace, row->from, row->to);
+
 			else ok = CharString_replace(&replace, row->from, row->to, row->isFirst);
 
 			Test_assert(t, row->desc, ok == row->expectOk);
