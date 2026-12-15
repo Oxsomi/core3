@@ -23,6 +23,7 @@
 #include "platforms/extension.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
+#include "types/base/constants.h"
 #include "types/container/list_impl.h"
 #include "types/base/string_read.h"
 
@@ -30,14 +31,15 @@ TListImpl(ExtensionEntry);
 
 Bool ExtensionRegistry_create(ExtensionRegistry *reg, const Allocator *alloc, Error *e_rr) {
 
-	if(!reg || !alloc) {
-		if(e_rr)
-			*e_rr = Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_create()::reg and alloc are required");
-		return false;
-	}
+	Bool s_uccess = true;
 
-	*reg = (ExtensionRegistry) { .entries = { { 0 } }, .alloc = alloc };
-	return true;
+	if(!reg || !alloc || !alloc->alloc || !alloc->free)
+		retError(clean, Error_nullPointer(!reg ? 0 : 1, "ExtensionRegistry_create()::registry and callbacks required"));
+
+	*reg = (ExtensionRegistry) { .alloc = alloc };
+
+clean:
+	return s_uccess;
 }
 
 void ExtensionRegistry_free(ExtensionRegistry *reg) {
@@ -47,11 +49,9 @@ void ExtensionRegistry_free(ExtensionRegistry *reg) {
 
 	#ifdef SUPPORTS_DYNAMIC_LINKING
 
-	//Close the libraries last: their ExtensionInfo lived inside them.
-	for(U64 i = 0; i < reg->entries.length; ++i)
-		if(ListExtensionEntry_ptrConst(reg->entries, i)->lib)
-			DynamicLibrary_free(ListExtensionEntry_ptrConst(reg->entries, i)->lib);
-
+		for(U64 i = 0; i < reg->entries.length; ++i)
+			if(ListExtensionEntry_ptrConst(reg->entries, i)->lib)
+				DynamicLibrary_free(ListExtensionEntry_ptrConst(reg->entries, i)->lib);
 	#endif
 
 	ListExtensionEntry_free(&reg->entries, reg->alloc);
@@ -80,6 +80,9 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 
 	if(!reg->alloc)
 		retError(clean, Error_invalidState(1, "ExtensionRegistry_add()::reg must come from ExtensionRegistry_create()"));
+
+	if(reg->entries.length >= U32_MAX)
+		retError(clean, Error_invalidState(2, "ExtensionRegistry_add()::entry count limit reached"));
 
 	gotoIfError3(clean, ExtensionInfo_checkSize(info, e_rr));
 
@@ -115,20 +118,25 @@ clean:
 
 	//The host table handed to every module entry. A module's only route to core3 is this table:
 	//linking or host-export assumptions break where a DLL cannot bind to the loading executable.
-	static CharString _hostRefCString(const C8 *str) {
+	static CharString ExtensionHost_refCString(const C8 *str) {
 		return CharString_createRefCStrConst(str);
 	}
 
-	static const ExtensionHost _extensionHost = {
+	static const ExtensionHost Extension_host = {
 		.structSize = sizeof(ExtensionHost),
-		.refCString = _hostRefCString,
+		.refCString = ExtensionHost_refCString,
 		.reserved = { NULL, NULL },
 	};
 
 	//The entry symbol, the guards, and the move of the library handle into the entry: shared by both
 	// load paths, so a module is checked identically however it was opened.
-	static Bool _registerLoaded(ExtensionRegistry *reg, DynamicLibrary lib, U32 minVersion, U32 maxVersion,
-		const ExtensionInfo **out, Error *e_rr
+	static Bool ExtensionRegistry_registerLoaded(
+		ExtensionRegistry *reg,
+		DynamicLibrary lib,
+		U32 minVersion,
+		U32 maxVersion,
+		const ExtensionInfo **out,
+		Error *e_rr
 	) {
 
 		Bool s_uccess = true;
@@ -139,12 +147,12 @@ clean:
 		));
 
 		if(!entry)
-			retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol resolved to null"));
+			retError(clean, Error_invalidState(0, "ExtensionRegistry_registerLoaded()::null entry"));
 
-		const ExtensionInfo *info = entry(&_extensionHost);
+		const ExtensionInfo *info = entry(&Extension_host);
 
 		if(!info)
-			retError(clean, Error_invalidState(0, "_registerLoaded()::the entry symbol returned no ExtensionInfo"));
+			retError(clean, Error_invalidState(0, "ExtensionRegistry_registerLoaded()::missing ExtensionInfo"));
 
 		gotoIfError3(clean, ExtensionInfo_checkSize(info, e_rr));
 
@@ -153,12 +161,12 @@ clean:
 
 		if(info->interfaceVersion < minVersion)
 			retError(clean, Error_outOfBounds(0, info->interfaceVersion, minVersion,
-				"_registerLoaded()::the extension's interfaceVersion is below the accepted range"
+				"ExtensionRegistry_registerLoaded()::interfaceVersion is below the accepted range"
 			));
 
 		if(info->interfaceVersion > maxVersion)
 			retError(clean, Error_outOfBounds(0, info->interfaceVersion, maxVersion,
-				"_registerLoaded()::the extension's interfaceVersion is above the accepted range"
+				"ExtensionRegistry_registerLoaded()::interfaceVersion is above the accepted range"
 			));
 
 		gotoIfError3(clean, ExtensionRegistry_add(reg, info, e_rr));
@@ -178,8 +186,14 @@ clean:
 		return s_uccess;
 	}
 
-	Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
-		U32 maxVersion, const ExtensionInfo **out, Error *e_rr
+	Bool ExtensionRegistry_load(
+		ExtensionRegistry *reg,
+		CharString path,
+		Bool isAppDir,
+		U32 minVersion,
+		U32 maxVersion,
+		const ExtensionInfo **out,
+		Error *e_rr
 	) {
 
 		Bool s_uccess = true;
@@ -188,15 +202,26 @@ clean:
 		if(!reg)
 			retError(clean, Error_nullPointer(0, "ExtensionRegistry_load()::reg is required"));
 
+		if(!reg->alloc)
+			retError(clean, Error_invalidState(1, "ExtensionRegistry_load()::uninitialized registry"));
+
+		if(minVersion > maxVersion)
+			retError(clean, Error_invalidParameter(3, 0, "ExtensionRegistry_load()::empty version range"));
+
 		gotoIfError3(clean, DynamicLibrary_load(path, isAppDir, &lib, e_rr));
-		gotoIfError3(clean, _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
+		gotoIfError3(clean, ExtensionRegistry_registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
 
 	clean:
 		return s_uccess;
 	}
 
-	Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
-		const ExtensionInfo **out, Error *e_rr
+	Bool ExtensionRegistry_loadSystem(
+		ExtensionRegistry *reg,
+		CharString name,
+		U32 minVersion,
+		U32 maxVersion,
+		const ExtensionInfo **out,
+		Error *e_rr
 	) {
 
 		Bool s_uccess = true;
@@ -205,8 +230,14 @@ clean:
 		if(!reg)
 			retError(clean, Error_nullPointer(0, "ExtensionRegistry_loadSystem()::reg is required"));
 
+		if(!reg->alloc)
+			retError(clean, Error_invalidState(1, "ExtensionRegistry_loadSystem()::uninitialized registry"));
+
+		if(minVersion > maxVersion)
+			retError(clean, Error_invalidParameter(2, 0, "ExtensionRegistry_loadSystem()::empty version range"));
+
 		gotoIfError3(clean, DynamicLibrary_loadSystem(name, &lib, e_rr));
-		gotoIfError3(clean, _registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
+		gotoIfError3(clean, ExtensionRegistry_registerLoaded(reg, lib, minVersion, maxVersion, out, e_rr));
 
 	clean:
 		return s_uccess;

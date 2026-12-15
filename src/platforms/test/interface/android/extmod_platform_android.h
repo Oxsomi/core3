@@ -23,10 +23,12 @@
 
 #pragma once
 
-#define EXT_TEST_GOOD_NAME "libOxC3_platforms_ext_good.so"
-#define EXT_TEST_BAD_NAME "libOxC3_platforms_ext_bad.so"
+static const EGenericError Ext_loaderError = EGenericError_InvalidState;
+
+#define EXT_TEST_GOOD_NAME "libOxC3_platforms_ext_good_dylib_test.so"
+#define EXT_TEST_BAD_NAME "libOxC3_platforms_ext_bad_dylib_test.so"
 #define EXT_TEST_DUMMY_NAME "libOxC3_platforms_interface_dylib_test.so"
 
 //Loads the named module by bare name through the loader's search path.
-#define EXT_LOAD(reg, name, minV, maxV, out, err) c::ExtensionRegistry_loadSystem(reg, \
-	c::CharString_createRefCStrConst(name), minV, maxV, out, err)
+#define EXT_LOAD(reg, name, minV, maxV, out, err) ExtensionRegistry_loadSystem(reg, \
+	StringView(name).handle(), minV, maxV, out, err)

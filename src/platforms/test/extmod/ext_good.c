@@ -21,17 +21,19 @@
 //platforms/test/extmod/ext_good.c
 
 //A well-formed extension module for the registry test: interfaceVersion 1, one capability.
-//In C rather than C++: it models the plain C ABI the extension boundary is.
 
 #include "platforms/extension.h"
 
 static CharString capabilities[] = { { { 0 }, 0, 0 } };
-static U8 tableSlot[16];
+static const U8 tableSlot[16] = { 0 };
 
 static ExtensionInfo info;
 static Bool filled = false;
 
 EXPORT_SYMBOL const ExtensionInfo *OxcExtension_entry(const ExtensionHost *host) {
+
+	if(!host || host->structSize != sizeof(ExtensionHost) || !host->refCString)
+		return NULL;
 
 	if(!filled) {
 

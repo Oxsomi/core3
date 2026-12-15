@@ -49,7 +49,6 @@ typedef struct ExtensionHost {
 // itself completely.
 
 typedef struct ExtensionInfo {
-
 	U32 structSize;                  //sizeof(ExtensionInfo) as this extension was built
 	U32 interfaceVersion;            //the kind interface's version this table implements
 	CharString name;                 //unique within a registry, e.g. "ffmpeg"
@@ -102,8 +101,14 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 	// and the library is closed again on any refusal.
 	//out may be NULL.
 
-	Bool ExtensionRegistry_load(ExtensionRegistry *reg, CharString path, Bool isAppDir, U32 minVersion,
-		U32 maxVersion, const ExtensionInfo **out, Error *e_rr
+	Bool ExtensionRegistry_load(
+		ExtensionRegistry *reg,
+		CharString path,
+		Bool isAppDir,
+		U32 minVersion,
+		U32 maxVersion,
+		const ExtensionInfo **out,
+		Error *e_rr
 	);
 
 	//The same, from a bare library name (DynamicLibrary_loadSystem semantics); the way in when the
@@ -111,8 +116,13 @@ Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Er
 	// goes to the platform loader's whole search path as it is (docs/platforms.md lists it per platform),
 	// so any writable folder on that path can supply the module.
 
-	Bool ExtensionRegistry_loadSystem(ExtensionRegistry *reg, CharString name, U32 minVersion, U32 maxVersion,
-		const ExtensionInfo **out, Error *e_rr
+	Bool ExtensionRegistry_loadSystem(
+		ExtensionRegistry *reg,
+		CharString name,
+		U32 minVersion,
+		U32 maxVersion,
+		const ExtensionInfo **out,
+		Error *e_rr
 	);
 
 #endif

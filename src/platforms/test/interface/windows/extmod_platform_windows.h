@@ -23,10 +23,12 @@
 
 #pragma once
 
-#define EXT_TEST_GOOD_NAME "OxC3_platforms_ext_good.dll"
-#define EXT_TEST_BAD_NAME "OxC3_platforms_ext_bad.dll"
+static const EGenericError Ext_loaderError = EGenericError_PlatformError;
+
+#define EXT_TEST_GOOD_NAME "OxC3_platforms_ext_good_dylib_test.dll"
+#define EXT_TEST_BAD_NAME "OxC3_platforms_ext_bad_dylib_test.dll"
 #define EXT_TEST_DUMMY_NAME "OxC3_platforms_interface_dylib_test.dll"
 
 //Loads the named module by path from the app directory.
-#define EXT_LOAD(reg, name, minV, maxV, out, err) c::ExtensionRegistry_load(reg, \
-	c::CharString_createRefCStrConst(name), true, minV, maxV, out, err)
+#define EXT_LOAD(reg, name, minV, maxV, out, err) ExtensionRegistry_load(reg, \
+	StringView(name).handle(), true, minV, maxV, out, err)

@@ -21,20 +21,7 @@
 //platforms/test/interface/test_extension_interface.cpp
 //The extension registry test: static registration and search, the add and load refusals, and the failing-allocator paths.
 
-//Pre-include the system headers the C headers below use, at global scope; they must not be
-// pulled in for the first time inside a namespace, the discipline platforms/file.hpp documents.
-
-#include <assert.h>
-#include <stdarg.h>
-#include <stdbool.h>
-#include <stdint.h>
-
-#ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see file.hpp
-#endif
-
-//The C test framework carries an extern "C" guard, so it and the registry header are included
-// inside oxc::c, where every C type the test names lives.
+#include "types/container/string.hpp"
 
 namespace oxc { namespace c {
 	#include "platforms/extension.h"
@@ -45,35 +32,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//A failing allocator for the allocation-failure rows: every allocation through it fails with Out of memory.
-//Static C linkage: the C list code calls it, and the bundles link every suite into one library.
-
-typedef struct ExtFailAllocator {
-	const Allocator *alloc;
-} ExtFailAllocator;
-
-extern "C" {
-
-	static Bool ExtFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-		(void) allocator;
-		(void) length;
-		(void) output;
-
-		if(e_rr)
-			*e_rr = Error_outOfMemory(0, "ExtFail_alloc() injected allocation failure");
-
-		return false;
-	}
-
-	static void ExtFail_free(void *allocator, Buffer buffer) {
-		const Allocator *base = ((const ExtFailAllocator *) allocator)->alloc;
-		base->free(base->ptr, buffer);
-	}
-}
-
-//The load rows name their modules and pick their loader through the platform header on the include
-// path, and they compile wherever SUPPORTS_DYNAMIC_LINKING does.
+extern "C" Bool Test_extensionFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
 
 #if defined(SUPPORTS_DYNAMIC_LINKING)
 	#include "extmod_platform.h"
@@ -105,179 +64,193 @@ extern "C" void Test_extension(Test *test) {
 	Error *e_rr = &test->err;
 	const Allocator *alloc = test->alloc;
 
-	//The registry starts empty; create fills in the list and remembers the allocator.
-	ExtensionRegistry reg;
+	ExtensionRegistry reg = {};
 	Test_assert(test, "create", ExtensionRegistry_create(&reg, alloc, e_rr));
 	Test_assert(test, "empty", ExtensionRegistry_count(&reg) == 0);
 
-	// -- null guards: every pointer argument the functions check, one row each
-
 	{
-		ExtensionRegistry probe;
+		ExtensionRegistry probe = {};
 		Error err = Error_none();
 
-		//The refusal rows use a local Error, never e_rr: Test_assert2 fails an assert whose
-		// value is true but which left an error on the test, and these errors are expected.
-		Test_assert(test, "create null reg refused", !ExtensionRegistry_create(NULL, alloc, &err));
-		Test_assert(test, "create null alloc refused", !ExtensionRegistry_create(&probe, NULL, &err));
+		Test_assert(
+			test, "create null reg", !ExtensionRegistry_create(nullptr, alloc, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
+		err = Error_none();
+
+		Test_assert(
+			test, "create null alloc", !ExtensionRegistry_create(&probe, nullptr, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId && !probe.alloc
+		);
+
+		Allocator missing = *alloc;
+		missing.alloc = nullptr;
+		err = Error_none();
+
+		Test_assert(
+			test, "create missing allocation", !ExtensionRegistry_create(&probe, &missing, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId && !probe.alloc
+		);
+
+		missing = *alloc;
+		missing.free = nullptr;
+		err = Error_none();
+
+		Test_assert(
+			test, "create missing free", !ExtensionRegistry_create(&probe, &missing, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId && !probe.alloc
+		);
+
 		Ext_testAddRefused(test, "add null reg refused", NULL, NULL, EGenericError_NullPointer, 0, 0);
 
-		//The load rows need a loader; the guard is the build feature macro, not a platform #if.
-
 		#if defined(SUPPORTS_DYNAMIC_LINKING)
+			err = Error_none();
 
-		Test_assert(test, "load null reg refused", !ExtensionRegistry_load(
-			NULL, CharString_createRefCStrConst("x"), true, 1, 1, NULL, &err
-		));
+			Test_assert(
+				test, "load null reg", !ExtensionRegistry_load(NULL, StringView("x").handle(), true, 1, 1, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+			);
 
-		Test_assert(test, "loadSystem null reg refused", !ExtensionRegistry_loadSystem(
-			NULL, CharString_createRefCStrConst("x"), 1, 1, NULL, &err
-		));
+			err = Error_none();
 
+			Test_assert(
+				test, "system null reg", !ExtensionRegistry_loadSystem(NULL, StringView("x").handle(), 1, 1, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+			);
+
+			err = Error_none();
+
+			Test_assert(
+				test, "uninitialized registry", !EXT_LOAD(&probe, EXT_TEST_GOOD_NAME, 1, 1, NULL, &err) &&
+				err.genericError == EGenericError_InvalidState && !err.paramId && err.errorSubId == 1
+			);
+
+			err = Error_none();
+
+			Test_assert(
+				test, "inverted range", !ExtensionRegistry_load(&reg, StringView("x").handle(), true, 2, 1, NULL, &err) &&
+				err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && !err.errorSubId
+			);
 		#endif
 
 		Test_assert(test, "count null", ExtensionRegistry_count(NULL) == 0);
 		Test_assert(test, "get null", ExtensionRegistry_get(NULL, 0) == NULL);
 		Test_assert(test, "findName null", ExtensionRegistry_findName(NULL,
-			CharString_createRefCStrConst("static.test")
+			StringView("static.test").handle()
 		) == NULL);
 		Test_assert(test, "find null", ExtensionRegistry_find(NULL,
-			CharString_createRefCStrConst("test"), CharString_createRefCStrConst("run")
+			StringView("test").handle(), StringView("run").handle()
 		) == NULL);
 
 		Ext_testAddRefused(test, "add null info refused", &reg, NULL, EGenericError_NullPointer, 1, 0);
 	}
 
-	// -- static registration
+	const CharString runCap = StringView("run").handle();
 
-	//The static table the rows below register and search: one capability, a small table.
-	static CharString runCap = CharString_createRefCStrConst("run");
-
-	static U8 staticTable[8];
+	U8 staticTable[8] = {};
 
 	ExtensionInfo staticInfo = {
 		.structSize = sizeof(ExtensionInfo),
 		.interfaceVersion = 1,
-		.name = CharString_createRefCStrConst("static.test"),
-		.kind = CharString_createRefCStrConst("test"),
-		.version = CharString_createRefCStrConst("0.1"),
+		.name = StringView("static.test").handle(),
+		.kind = StringView("test").handle(),
+		.version = StringView("0.1").handle(),
 		.capabilities = &runCap,
 		.capabilityCount = 1,
 		.table = staticTable,
 		.tableSize = sizeof(staticTable),
 	};
 
-	//Add succeeds and the entry sits at index 0; get one past the end is NULL.
 	Test_assert(test, "add static", ExtensionRegistry_add(&reg, &staticInfo, e_rr));
 	Test_assert(test, "count one", ExtensionRegistry_count(&reg) == 1);
 	Test_assert(test, "get", ExtensionRegistry_get(&reg, 0) == &staticInfo);
 	Test_assert(test, "get past end", ExtensionRegistry_get(&reg, 1) == NULL);
 
-	//findName answers to the registered name.
 	Test_assert(test, "find name",
-		ExtensionRegistry_findName(&reg, CharString_createRefCStrConst("static.test")) == &staticInfo
+		ExtensionRegistry_findName(&reg, StringView("static.test").handle()) == &staticInfo
 	);
 
-	//find answers to the kind and to one of the entry's capabilities; another capability or kind
-	// finds nothing.
 	Test_assert(test, "find capability", ExtensionRegistry_find(&reg,
-		CharString_createRefCStrConst("test"), CharString_createRefCStrConst("run")
+		StringView("test").handle(), StringView("run").handle()
 	) == &staticInfo);
 	Test_assert(test, "find other capability", ExtensionRegistry_find(&reg,
-		CharString_createRefCStrConst("test"), CharString_createRefCStrConst("fly")
+		StringView("test").handle(), StringView("fly").handle()
 	) == NULL);
 	Test_assert(test, "find other kind", ExtensionRegistry_find(&reg,
-		CharString_createRefCStrConst("other"), CharString_createRefCStrConst("run")
+		StringView("other").handle(), StringView("run").handle()
 	) == NULL);
 
-	//An empty kind or capability short-circuits find the same way; one row, one early return.
 	Test_assert(test, "find empty kind or capability",
-		ExtensionRegistry_find(&reg, CharString_createNull(), CharString_createRefCStrConst("run")) == NULL &&
-		ExtensionRegistry_find(&reg, CharString_createRefCStrConst("test"), CharString_createNull()) == NULL
+		ExtensionRegistry_find(&reg, StringView().handle(), StringView("run").handle()) == NULL &&
+		ExtensionRegistry_find(&reg, StringView("test").handle(), StringView().handle()) == NULL
 	);
 
-	//findName with an empty name finds nothing.
 	Test_assert(test, "findName empty", ExtensionRegistry_findName(&reg,
-		CharString_createNull()
+		StringView().handle()
 	) == NULL);
 
-	//A registry that was never created: its NULL alloc must be refused, not used.
 	ExtensionRegistry blank{};
 	Ext_testAddRefused(test, "uninitialised registry refused", &blank, &staticInfo, EGenericError_InvalidState, 0, 1);
 	Test_assert(test, "blank registry stays empty", ExtensionRegistry_count(&blank) == 0);
 
-	// -- add() refusals: each row carries its own name so it reaches the check it targets; the
-	//  block ends with one count row.
 	{
-		//A duplicate name is refused.
 		Ext_testAddRefused(test, "duplicate refused", &reg, &staticInfo, EGenericError_InvalidState, 0, 0);
 
-		//A table whose layout guard is wrong: built against a different platforms/extension.h.
 		ExtensionInfo wrongLayout = staticInfo;
-		wrongLayout.name = CharString_createRefCStrConst("static.wronglayout");
+		wrongLayout.name = StringView("static.wronglayout").handle();
 		wrongLayout.structSize = sizeof(ExtensionInfo) - 8;
 		Ext_testAddRefused(test, "wrong layout refused", &reg, &wrongLayout, EGenericError_InvalidParameter, 1, 0);
 
-		//A reserved slot is set: the reserved fields must stay NULL.
 		ExtensionInfo reservedSet = staticInfo;
-		reservedSet.name = CharString_createRefCStrConst("static.reserved");
+		reservedSet.name = StringView("static.reserved").handle();
 		reservedSet.reserved[0] = &staticTable;
 		Ext_testAddRefused(test, "reserved refused", &reg, &reservedSet, EGenericError_InvalidParameter, 1, 1);
 
-		//The second reserved slot is checked too.
 		ExtensionInfo reserved1Set = staticInfo;
-		reserved1Set.name = CharString_createRefCStrConst("static.reserved1");
+		reserved1Set.name = StringView("static.reserved1").handle();
 		reserved1Set.reserved[1] = &staticTable;
 		Ext_testAddRefused(test, "reserved[1] refused", &reg, &reserved1Set, EGenericError_InvalidParameter, 1, 1);
 
-		//A table without a size: the registry cannot tell how much of it is valid.
 		ExtensionInfo noTable = staticInfo;
-		noTable.name = CharString_createRefCStrConst("static.notable");
+		noTable.name = StringView("static.notable").handle();
 		noTable.table = NULL;
 		noTable.tableSize = 0;
 		Ext_testAddRefused(test, "no table refused", &reg, &noTable, EGenericError_InvalidParameter, 1, 2);
 
-		//A table with a size of zero reaches the same check through the other half.
 		ExtensionInfo zeroTableSize = staticInfo;
-		zeroTableSize.name = CharString_createRefCStrConst("static.zerotablesize");
+		zeroTableSize.name = StringView("static.zerotablesize").handle();
 		zeroTableSize.tableSize = 0;
 		Ext_testAddRefused(test, "zero table size refused", &reg, &zeroTableSize, EGenericError_InvalidParameter, 1, 2);
 
-		//An empty name: the registry keys extensions by name.
 		ExtensionInfo emptyName = staticInfo;
-		emptyName.name = CharString_createNull();
+		emptyName.name = StringView().handle();
 		Ext_testAddRefused(test, "empty name refused", &reg, &emptyName, EGenericError_InvalidParameter, 1, 3);
 
-		//An empty kind: the kind is what find answers to.
 		ExtensionInfo emptyKind = staticInfo;
-		emptyKind.name = CharString_createRefCStrConst("static.emptykind");
-		emptyKind.kind = CharString_createNull();
+		emptyKind.name = StringView("static.emptykind").handle();
+		emptyKind.kind = StringView().handle();
 		Ext_testAddRefused(test, "empty kind refused", &reg, &emptyKind, EGenericError_InvalidParameter, 1, 4);
 
-		//Capabilities without a count: the pointer says yes, the count says no.
 		ExtensionInfo capsNoCount = staticInfo;
-		capsNoCount.name = CharString_createRefCStrConst("static.capsnocount");
+		capsNoCount.name = StringView("static.capsnocount").handle();
 		capsNoCount.capabilityCount = 0;
 		Ext_testAddRefused(test, "capabilities without count refused", &reg, &capsNoCount,
 			EGenericError_InvalidParameter, 1, 5
 		);
 
-		//A count without capabilities: the count says yes, the pointer says no.
 		ExtensionInfo countNoCaps = staticInfo;
-		countNoCaps.name = CharString_createRefCStrConst("static.countnocaps");
+		countNoCaps.name = StringView("static.countnocaps").handle();
 		countNoCaps.capabilities = NULL;
 		Ext_testAddRefused(test, "count without capabilities refused", &reg, &countNoCaps,
 			EGenericError_InvalidParameter, 1, 5
 		);
 
-		//No refusal above added an entry: the registry still holds the single static one.
 		Test_assert(test, "still one after all refusals", ExtensionRegistry_count(&reg) == 1);
 	}
 
-	//A success row with e_rr NULL, on its own registry: the add succeeds and the duplicate is
-	// refused with e_rr NULL too, which must not dereference it.
 	{
-		ExtensionRegistry reg2;
+		ExtensionRegistry reg2 = {};
 
 		Test_assert(test, "create null e_rr", ExtensionRegistry_create(&reg2, alloc, NULL));
 		Test_assert(test, "add null e_rr", ExtensionRegistry_add(&reg2, &staticInfo, NULL));
@@ -288,93 +261,86 @@ extern "C" void Test_extension(Test *test) {
 
 	#if defined(SUPPORTS_DYNAMIC_LINKING)
 
-	// -- loading modules: every row here needs a loader, so it compiles only where one exists.
-
-	//The good module loads and registers; its info answers to find by name and capability.
-	const ExtensionInfo *loaded = NULL;
-	Test_assert(test, "load good", EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 1, 1, &loaded, e_rr));
-	Test_assert(test, "loaded info", loaded && loaded->interfaceVersion == 1 &&
-		CharString_equalsCString(&loaded->name, "ext.good", EStringCase_Sensitive)
-	);
-
-	Test_assert(test, "count two", ExtensionRegistry_count(&reg) == 2);
-	Test_assert(test, "loaded capability", ExtensionRegistry_find(&reg,
-		CharString_createRefCStrConst("test"), CharString_createRefCStrConst("read")
-	) == loaded);
-
-	//The bad module: interfaceVersion 9999, outside every range the test speaks. The error
-	// carries the found version and the limit so a log says which was which.
-	{
-		Error err = Error_none();
-		const ExtensionInfo *never = NULL;
-
-		Test_assert(test, "load bad refused", !EXT_LOAD(&reg, EXT_TEST_BAD_NAME, 1, 1, &never, &err));
-		Test_assert(test, "bad is out of bounds", err.genericError == EGenericError_OutOfBounds);
-		Test_assert(test, "bad carries versions", err.paramValue0 == 9999 && err.paramValue1 == 1);
-		Test_assert(test, "bad not registered",
-			ExtensionRegistry_findName(&reg, CharString_createRefCStrConst("ext.bad")) == NULL
+		const ExtensionInfo *loaded = NULL;
+		Test_assert(test, "load good", EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 1, 1, &loaded, e_rr));
+		Test_assert(test, "loaded info", loaded && loaded->interfaceVersion == 1 &&
+			StringView(loaded->name) == StringView("ext.good")
 		);
 
-		Test_assert(test, "bad not out param", never == NULL);
+		Test_assert(test, "count two", ExtensionRegistry_count(&reg) == 2);
+		Test_assert(test, "loaded capability", ExtensionRegistry_find(&reg,
+			StringView("test").handle(), StringView("read").handle()
+		) == loaded);
 
-		//The good module outside the range the loader speaks: 1 is below the minimum, and the
-		// error names the limit it broke - the minimum, not the maximum.
-		err = Error_none();
-		Test_assert(test, "good out of range refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 2, 4, NULL, &err));
-		Test_assert(test, "range error versions", err.genericError == EGenericError_OutOfBounds &&
-			err.paramValue0 == 1 && err.paramValue1 == 2
-		);
-	}
+		{
+			Error err = Error_none();
+			const ExtensionInfo *never = NULL;
 
-	//The dummy library has no entry symbol: the loader opens it, finds no symbol, refuses with the
-	// platform loader's error and writes nothing to out.
-	{
-		Error err = Error_none();
-		const ExtensionInfo *noEntryOut = NULL;
+			Test_assert(test, "load bad refused", !EXT_LOAD(&reg, EXT_TEST_BAD_NAME, 1, 1, &never, &err));
+			Test_assert(test, "bad is out of bounds",
+				err.genericError == EGenericError_OutOfBounds && !err.paramId && !err.errorSubId
+			);
 
-		Test_assert(test, "no entry symbol refused", !EXT_LOAD(&reg, EXT_TEST_DUMMY_NAME, 1, 1, &noEntryOut, &err));
-		Test_assert(test, "no entry symbol reports an error", err.genericError != EGenericError_None);
-		Test_assert(test, "no entry symbol out untouched", noEntryOut == NULL);
-		Test_assert(test, "still two after no entry symbol", ExtensionRegistry_count(&reg) == 2);
-	}
+			Test_assert(test, "bad carries versions", err.paramValue0 == 9999 && err.paramValue1 == 1);
+			Test_assert(test, "bad not registered",
+				ExtensionRegistry_findName(&reg, StringView("ext.bad").handle()) == NULL
+			);
 
-	//A missing path is refused by the loader before anything opens (InvalidState from dlopen,
-	// PlatformError from LoadLibrary): nothing registers and out stays untouched.
-	{
-		Error err = Error_none();
-		const ExtensionInfo *missingOut = NULL;
+			Test_assert(test, "bad not out param", never == NULL);
 
-		Test_assert(test, "missing path refused", !EXT_LOAD(&reg, "no_such_extension_module_xyz", 1, 1, &missingOut, &err));
-		Test_assert(test, "missing path reports an error", err.genericError != EGenericError_None);
-		Test_assert(test, "missing path out untouched", missingOut == NULL);
-		Test_assert(test, "still two after missing path", ExtensionRegistry_count(&reg) == 2);
-	}
+			err = Error_none();
+			Test_assert(test, "good out of range refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 2, 4, NULL, &err));
+			Test_assert(test, "range error versions", err.genericError == EGenericError_OutOfBounds &&
+				!err.paramId && !err.errorSubId && err.paramValue0 == 1 && err.paramValue1 == 2
+			);
+		}
 
-	//Loading the same good module again: the second library opens, but add refuses the duplicate name.
-	{
-		Error err = Error_none();
-		const ExtensionInfo *dupOut = NULL;
+		{
+			Error err = Error_none();
+			const ExtensionInfo *noEntryOut = NULL;
 
-		Test_assert(test, "load good twice refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 1, 1, &dupOut, &err));
-		Test_assert(test, "duplicate load is invalid state", err.genericError == EGenericError_InvalidState &&
-			err.paramId == 0 && err.errorSubId == 0
-		);
+			Test_assert(test, "no entry symbol refused", !EXT_LOAD(&reg, EXT_TEST_DUMMY_NAME, 1, 1, &noEntryOut, &err));
+			Test_assert(test, "no entry symbol reports an error",
+				err.genericError == Ext_loaderError && !err.paramId && !err.errorSubId
+			);
 
-		Test_assert(test, "duplicate load out untouched", dupOut == NULL);
-		Test_assert(test, "still two after duplicate load", ExtensionRegistry_count(&reg) == 2);
-	}
+			Test_assert(test, "no entry symbol out untouched", noEntryOut == NULL);
+			Test_assert(test, "still two after no entry symbol", ExtensionRegistry_count(&reg) == 2);
+		}
+
+		{
+			Error err = Error_none();
+			const ExtensionInfo *missingOut = NULL;
+
+			Test_assert(test, "missing path refused", !EXT_LOAD(&reg, "no_such_extension_module_xyz", 1, 1, &missingOut, &err));
+			Test_assert(test, "missing path reports an error",
+				err.genericError == Ext_loaderError && !err.paramId && !err.errorSubId
+			);
+
+			Test_assert(test, "missing path out untouched", missingOut == NULL);
+			Test_assert(test, "still two after missing path", ExtensionRegistry_count(&reg) == 2);
+		}
+
+		{
+			Error err = Error_none();
+			const ExtensionInfo *dupOut = NULL;
+
+			Test_assert(test, "load good twice refused", !EXT_LOAD(&reg, EXT_TEST_GOOD_NAME, 1, 1, &dupOut, &err));
+			Test_assert(test, "duplicate load is invalid state", err.genericError == EGenericError_InvalidState &&
+				err.paramId == 0 && err.errorSubId == 0
+			);
+
+			Test_assert(test, "duplicate load out untouched", dupOut == NULL);
+			Test_assert(test, "still two after duplicate load", ExtensionRegistry_count(&reg) == 2);
+		}
 
 	#endif
 
-	// -- allocation failure: a failing allocator drives the pushBack failure path of add and of
-	//  the registration inside a load.
 	{
-		ExtFailAllocator state = { .alloc = alloc };
-		const Allocator failAlloc = { .ptr = &state, .alloc = ExtFail_alloc, .free = ExtFail_free };
-		ExtensionRegistry failReg;
-		Error err = Error_none();
+		Allocator failAlloc = *alloc;
+		failAlloc.alloc = Test_extensionFailAlloc;
+		ExtensionRegistry failReg = {};
 
-		//Create only stores the allocator; the first add reaches pushBack and fails there.
 		Test_assert(test, "create fail alloc", ExtensionRegistry_create(&failReg, &failAlloc, e_rr));
 
 		Ext_testAddRefused(test, "add under failing alloc refused", &failReg, &staticInfo, EGenericError_OutOfMemory, 0, 0);
@@ -382,18 +348,16 @@ extern "C" void Test_extension(Test *test) {
 
 		#if defined(SUPPORTS_DYNAMIC_LINKING)
 
-		//A load opens the library and its entry answers, but the registration fails the same
-		// way: nothing registers and out stays untouched.
-		const ExtensionInfo *failOut = NULL;
+			const ExtensionInfo *failOut = NULL;
 
-		err = Error_none();
-		Test_assert(test, "load under failing alloc refused", !EXT_LOAD(&failReg, EXT_TEST_GOOD_NAME, 1, 1, &failOut, &err));
-		Test_assert(test, "load failure is out of memory", err.genericError == EGenericError_OutOfMemory &&
-			err.paramId == 0 && err.errorSubId == 0
-		);
+			Error err = Error_none();
+			Test_assert(test, "load allocation failure", !EXT_LOAD(&failReg, EXT_TEST_GOOD_NAME, 1, 1, &failOut, &err));
+			Test_assert(test, "load failure is out of memory", err.genericError == EGenericError_OutOfMemory &&
+				err.paramId == 0 && err.errorSubId == 0
+			);
 
-		Test_assert(test, "count zero after load failure", ExtensionRegistry_count(&failReg) == 0);
-		Test_assert(test, "load failure out untouched", failOut == NULL);
+			Test_assert(test, "count zero after load failure", ExtensionRegistry_count(&failReg) == 0);
+			Test_assert(test, "load failure out untouched", failOut == NULL);
 
 		#endif
 

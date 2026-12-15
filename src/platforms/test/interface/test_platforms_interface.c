@@ -2015,7 +2015,17 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-//Defined in the C++ TU test_extension_interface.cpp.
+Bool Test_extensionFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	(void) allocator;
+	(void) length;
+	(void) output;
+	retError(clean, Error_outOfMemory(0, "Test_extensionFailAlloc() forced failure"));
+
+clean:
+	return s_uccess;
+}
 
 void Test_extension(Test *t);
 
