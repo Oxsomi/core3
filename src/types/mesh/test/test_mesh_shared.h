@@ -42,17 +42,16 @@ void Test_meshAttribute(Test *t);
 
 void Test_meshDerive(Test *t);
 
-#define DERIVE_VERTICES 4
-#define DERIVE_TRIANGLES 2
+enum { DeriveMesh_vertices = 4, DeriveMesh_triangles = 2 };
 
 //A unit square in z = 0 as two triangles; its four vertices carry four different normals and uvs, so a corner
 // picked out of order shows up as a mismatched word.
 
 typedef struct DeriveMesh {
-	F32 positions[DERIVE_VERTICES * 3];
-	U32 indices[DERIVE_TRIANGLES * 3];
-	MeshAttribute attributes[DERIVE_VERTICES];
-	U32 words[DERIVE_TRIANGLES];
+	F32 positions[DeriveMesh_vertices * 3];
+	U32 indices[DeriveMesh_triangles * 3];
+	MeshAttribute attributes[DeriveMesh_vertices];
+	U32 words[DeriveMesh_triangles];
 	MeshInfo info;
 } DeriveMesh;
 

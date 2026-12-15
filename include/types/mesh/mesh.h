@@ -546,7 +546,6 @@ Bool MeshFlat_computeWords(const MeshFlat *mesh, U32 material, Error *e_rr);
 //Counts are over the whole mesh; a first index is meaningful only when its count is nonzero.
 
 typedef struct MeshDeriveDiff {
-
 	U64 normalMismatches;          //Vertices whose normal differs by more than maxAngleRadians
 	U64 wordMismatches;            //Triangles whose word differs in material or normal
 	U32 firstNormalVertex;         //The first mismatching vertex, or 0 when none mismatched
@@ -555,7 +554,6 @@ typedef struct MeshDeriveDiff {
 	F32 worstWordAngle;            //Largest triangle word normal angle found, in radians
 	U32 materialMismatches;        //Of the word mismatches, those whose material field differs
 	U32 skippedDegenerate;         //Vertices no face with area touched, which have no defined normal
-
 } MeshDeriveDiff;
 
 //Compares the caller's vertex normals and triangle words with what MeshFlat_computeNormals and

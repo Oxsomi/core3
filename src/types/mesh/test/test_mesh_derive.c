@@ -26,28 +26,28 @@
 #include "types/math/pack.h"
 #include "types/base/error.h"
 
-static const F32 deriveNormals[DERIVE_VERTICES][3] = {
+static const F32 deriveNormals[DeriveMesh_vertices][3] = {
 	{ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { -1, 0, 0 }
 };
 
-static const F32 deriveUvs[DERIVE_VERTICES][2] = {
+static const F32 deriveUvs[DeriveMesh_vertices][2] = {
 	{ 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 }
 };
 
 void DeriveMesh_create(DeriveMesh *m) {
 
-	const F32 positions[DERIVE_VERTICES * 3] = { 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 };
-	const U32 indices[DERIVE_TRIANGLES * 3] = { 0, 1, 2,   0, 2, 3 };
+	const F32 positions[DeriveMesh_vertices * 3] = { 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 };
+	const U32 indices[DeriveMesh_triangles * 3] = { 0, 1, 2,   0, 2, 3 };
 
 	*m = (DeriveMesh) { 0 };
 
-	for(U8 i = 0; i < DERIVE_VERTICES * 3; ++i)
+	for(U8 i = 0; i < DeriveMesh_vertices * 3; ++i)
 		m->positions[i] = positions[i];
 
-	for(U8 i = 0; i < DERIVE_TRIANGLES * 3; ++i)
+	for(U8 i = 0; i < DeriveMesh_triangles * 3; ++i)
 		m->indices[i] = indices[i];
 
-	for(U8 v = 0; v < DERIVE_VERTICES; ++v) {
+	for(U8 v = 0; v < DeriveMesh_vertices; ++v) {
 
 		F32 uv[2] = { deriveUvs[v][0], deriveUvs[v][1] };
 
@@ -56,8 +56,8 @@ void DeriveMesh_create(DeriveMesh *m) {
 	}
 
 	m->info = (MeshInfo) {
-		.vertexCount = DERIVE_VERTICES,
-		.indexCount = DERIVE_TRIANGLES * 3,
+		.vertexCount = DeriveMesh_vertices,
+		.indexCount = DeriveMesh_triangles * 3,
 		.hasNormals = true,
 		.hasUvs = true,
 		.allNormals = true,
@@ -99,12 +99,12 @@ static void Test_meshDeriveNormals(Test *t) {
 	// distinct one the mesh was built with. That is the difference from the reader's flag, which fills only
 	// what a file left out.
 
-	for(U8 v = 0; v < DERIVE_VERTICES; ++v)
+	for(U8 v = 0; v < DeriveMesh_vertices; ++v)
 		Test_assert(t, "normal is +z", Test_nearNormal(F32x4_unpackOct32(m.attributes[v].normal), 0, 0, 1));
 
 	//The uv sits in the same record and is not the normal's to touch.
 
-	for(U8 v = 0; v < DERIVE_VERTICES; ++v) {
+	for(U8 v = 0; v < DeriveMesh_vertices; ++v) {
 
 		F32 uv[2];
 		ETextureFormatId_decode((const U8*) &m.attributes[v].uv, ETextureFormatId_RG16f, uv, 2);
@@ -128,7 +128,7 @@ static void Test_meshDeriveWords(Test *t) {
 	if(!Test_assert(t, "computeWords", MeshFlat_computeWords(&flat, 5, &t->err)))
 		return;
 
-	for(U8 i = 0; i < DERIVE_TRIANGLES; ++i) {
+	for(U8 i = 0; i < DeriveMesh_triangles; ++i) {
 		Test_assert(t, "word material", MeshTriangle_material(m.words[i]) == 5);
 		Test_assert(t, "word normal is +z", Test_nearNormal(F32x4_unpackOct18(MeshTriangle_oct18(m.words[i])), 0, 0, 1));
 	}
@@ -156,7 +156,7 @@ void Test_meshDerive(Test *t) {
 	Test_assert(t, "words reject index outside vertex count", !MeshFlat_computeWords(&flat, 0, NULL));
 	Test_assert(t, "normals reject index outside vertex count", !MeshFlat_computeNormals(&flat, t->alloc, NULL));
 
-	flat.vertexCount = DERIVE_VERTICES;
+	flat.vertexCount = DeriveMesh_vertices;
 	flat.attributes = Buffer_createRef(m.attributes, 1);
 
 	Test_assert(t, "normals reject short attribute stream", !MeshFlat_computeNormals(&flat, t->alloc, NULL));

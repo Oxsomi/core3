@@ -94,8 +94,6 @@ Bool MeshFlat_compareDerived(
 	if(!diff)
 		retError(clean, Error_nullPointer(5, "MeshFlat_compareDerived()::diff is required"));
 
-	*diff = (MeshDeriveDiff) { 0 };
-
 	//The passes run over copies; the mesh's own buffers are referenced, not owned, and must come back untouched.
 
 	work = *mesh;
@@ -138,6 +136,8 @@ Bool MeshFlat_compareDerived(
 
 	if(mesh->vertexCount)
 		gotoIfError3(clean, Buffer_createEmptyBytes(mesh->vertexCount, alloc, &touched, e_rr));
+
+	*diff = (MeshDeriveDiff) { 0 };
 
 	for(U64 t = 0; t < mesh->triangleCount; ++t) {
 

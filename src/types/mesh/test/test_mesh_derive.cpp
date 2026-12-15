@@ -31,17 +31,17 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-#define COMPARE_MATERIAL 5
+static const U32 COMPARE_MATERIAL = 5;
 
 //The caller-held side is the fixture's streams run through the same derive passes, so an agreeing row holds
 // exactly what the mesh derives itself.
 
 static Bool DeriveMesh_otherSide(Test *t, DeriveMesh *m, U32 material, MeshAttribute *attributes, U32 *words) {
 
-	for(U8 v = 0; v < DERIVE_VERTICES; ++v)
+	for(U8 v = 0; v < DeriveMesh_vertices; ++v)
 		attributes[v] = m->attributes[v];
 
-	for(U8 i = 0; i < DERIVE_TRIANGLES; ++i)
+	for(U8 i = 0; i < DeriveMesh_triangles; ++i)
 		words[i] = m->words[i];
 
 	MeshFlat flat;
@@ -50,8 +50,8 @@ static Bool DeriveMesh_otherSide(Test *t, DeriveMesh *m, U32 material, MeshAttri
 		&m->info, EMeshFlags_None,
 		Buffer_createRef(m->positions, sizeof(m->positions)),
 		Buffer_createRef(m->indices, sizeof(m->indices)),
-		Buffer_createRef(attributes, sizeof(MeshAttribute) * DERIVE_VERTICES),
-		Buffer_createRef(words, sizeof(U32) * DERIVE_TRIANGLES),
+		Buffer_createRef(attributes, sizeof(MeshAttribute) * DeriveMesh_vertices),
+		Buffer_createRef(words, sizeof(U32) * DeriveMesh_triangles),
 		&flat, &t->err
 	))
 		return false;
@@ -87,7 +87,7 @@ static Bool DeriveMesh_compareFlat(Test *t, DeriveMesh *m, DeriveCompareRecord *
 		&m->info, EMeshFlags_None,
 		Buffer_createRef(m->positions, sizeof(m->positions)),
 		Buffer_createRef(m->indices, sizeof(m->indices)),
-		Buffer_createRef(records, sizeof(DeriveCompareRecord) * DERIVE_VERTICES),
+		Buffer_createRef(records, sizeof(DeriveCompareRecord) * DeriveMesh_vertices),
 		Buffer_createRef(m->words, sizeof(m->words)),
 		flat, &t->err
 	))
@@ -101,7 +101,7 @@ static Bool DeriveMesh_compareFlat(Test *t, DeriveMesh *m, DeriveCompareRecord *
 
 static void DeriveMesh_compareRecords(DeriveCompareRecord *records) {
 
-	for(U8 v = 0; v < DERIVE_VERTICES; ++v) {
+	for(U8 v = 0; v < DeriveMesh_vertices; ++v) {
 		records[v].uv[0] = 1;
 		records[v].uv[1] = 0;
 		records[v].normal[0] = 0;
@@ -111,7 +111,6 @@ static void DeriveMesh_compareRecords(DeriveCompareRecord *records) {
 }
 
 typedef struct DeriveCompareRefusal {
-
 	const C8 *name;
 	const MeshFlat *mesh;
 	Buffer attributes;
@@ -122,10 +121,14 @@ typedef struct DeriveCompareRefusal {
 	EGenericError genericError;
 	U32 paramId;
 	U32 errorSubId;
-
 } DeriveCompareRefusal;
 
 static void Test_meshDeriveCompareRefusal(Test *t, const DeriveCompareRefusal *row) {
+
+	MeshDeriveDiff sentinel{ 11, 12, 13, 14, 1.25f, 2.5f, 17, 18 };
+
+	if(row->diff)
+		*row->diff = sentinel;
 
 	Error err = Error_none();
 	const Bool refused = !MeshFlat_compareDerived(
@@ -136,6 +139,19 @@ static void Test_meshDeriveCompareRefusal(Test *t, const DeriveCompareRefusal *r
 	Test_assert(t, "genericError", err.genericError == row->genericError);
 	Test_assert(t, "paramId", err.paramId == row->paramId);
 	Test_assert(t, "errorSubId", err.errorSubId == row->errorSubId);
+
+	if(row->diff) {
+
+		const MeshDeriveDiff *d = row->diff;
+
+		Test_assert(
+			t, "diff kept",
+			d->normalMismatches == sentinel.normalMismatches && d->wordMismatches == sentinel.wordMismatches &&
+			d->firstNormalVertex == sentinel.firstNormalVertex && d->firstWordTriangle == sentinel.firstWordTriangle &&
+			d->worstNormalAngle == sentinel.worstNormalAngle && d->worstWordAngle == sentinel.worstWordAngle &&
+			d->materialMismatches == sentinel.materialMismatches && d->skippedDegenerate == sentinel.skippedDegenerate
+		);
+	}
 }
 
 extern "C" void Test_meshDeriveCompare(Test *t) {
@@ -150,8 +166,8 @@ extern "C" void Test_meshDeriveCompare(Test *t) {
 	if(!Test_assert(t, "flat", DeriveMesh_flat(t, &m, &flat)))
 		return;
 
-	MeshAttribute otherAttrs[DERIVE_VERTICES + 1]{};
-	U32 otherWords[DERIVE_TRIANGLES + 1]{};
+	MeshAttribute otherAttrs[DeriveMesh_vertices + 1]{};
+	U32 otherWords[DeriveMesh_triangles + 1]{};
 	MeshDeriveDiff diff{};
 
 	//The caller-held side agrees, even when its buffers run one element longer than the mesh's streams.
@@ -224,8 +240,8 @@ extern "C" void Test_meshDeriveCompare(Test *t) {
 	//A float layout with the normal at offset 8 decodes without oct; a record whose normal is NaN has no
 	// direction and is a mismatch at pi.
 
-	DeriveCompareRecord meshRecords[DERIVE_VERTICES];
-	DeriveCompareRecord otherRecords[DERIVE_VERTICES];
+	DeriveCompareRecord meshRecords[DeriveMesh_vertices];
+	DeriveCompareRecord otherRecords[DeriveMesh_vertices];
 	DeriveMesh_compareRecords(meshRecords);
 	DeriveMesh_compareRecords(otherRecords);
 	otherRecords[0].normal[0] = F32_fromU32Bits(0x7FC00000);
@@ -264,9 +280,9 @@ extern "C" void Test_meshDeriveCompare(Test *t) {
 	//A collapsed triangle leaves one vertex no face with area touched, which is skipped. This row mutates the
 	// indices, so it runs last.
 
-	const U32 collapsed[DERIVE_TRIANGLES * 3] = { 0, 1, 2,   2, 2, 3 };
+	const U32 collapsed[DeriveMesh_triangles * 3] = { 0, 1, 2,   2, 2, 3 };
 
-	for(U8 i = 0; i < DERIVE_TRIANGLES * 3; ++i)
+	for(U8 i = 0; i < DeriveMesh_triangles * 3; ++i)
 		m.indices[i] = collapsed[i];
 
 	if(!Test_assert(t, "degenerate side", DeriveMesh_otherSide(t, &m, COMPARE_MATERIAL, otherAttrs, otherWords)))
@@ -279,8 +295,6 @@ extern "C" void Test_meshDeriveCompare(Test *t) {
 
 	Test_assert(t, "degenerate: skips one", diff.skippedDegenerate == 1);
 	Test_assert(t, "degenerate: none", diff.normalMismatches == 0 && diff.wordMismatches == 0);
-
-	//Every refusal is one compare call and three error-field asserts, through the table below.
 
 	const Buffer attrs = Buffer_createRef(m.attributes, sizeof(m.attributes));
 	const Buffer words = Buffer_createRef(m.words, sizeof(m.words));
