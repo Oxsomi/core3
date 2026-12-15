@@ -18,19 +18,38 @@
 *  This is called dual licensing.
 */
 
-//formats/decode/test/test_decode_counting_stream.c
+//formats/decode/test/test_decode_stream.hpp
 
-#include "test_decode_shared.h"
-#include "types/container/stream.h"
+#pragma once
 
-//In C rather than next to the test that uses it: the probe calls a stream's read from C, and UBSan's function
-// check only accepts a callee whose type is the C one, which a C++ definition never is.
+#include "types/container/memory_stream.hpp"
 
-U64 TestDecode_countedBytes = 0;
-StreamFunc TestDecode_countedReadBase = NULL;
+namespace oxc { namespace c {
+	#include "test_decode_shared.h"
+}}
 
-Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr) {
+namespace {
 
-	TestDecode_countedBytes += length;
-	return TestDecode_countedReadBase(stream, offset, length, buf, alloc, e_rr);
+	using namespace oxc::c;
+
+	bool bytesStream(
+		Test *t,
+		const oxc::MemoryStreamType &type,
+		const void *bytes,
+		U64 length,
+		oxc::RefPtr<MemoryStream> &out
+	) {
+
+		out.release();
+		MemoryStreamRef *raw = nullptr;
+
+		if(!Test_assert(t, "stream", MemoryStream_create(length, EMemoryStreamFlags_IsWritable, &type.type, &raw, &t->err)))
+			return false;
+
+		out = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+		return !length || Test_assert(
+			t, "fill", Stream_write(&out->parent, 0, length, Buffer_createRefConst(bytes, length), t->alloc, &t->err)
+		);
+	}
 }

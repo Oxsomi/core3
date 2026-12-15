@@ -21,8 +21,41 @@
 //formats/decode/test/test_decode_main.c
 
 #include "types/test/test.h"
+#include "types/base/error.h"
 #include "test_decode_shared.h"
 #include "types/container/test/basic_alloc.h"
+
+Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr) {
+	TestDecodeCounter *counter = (TestDecodeCounter*) stream;
+	counter->bytes += length;
+	return Stream_read(counter->source, offset, length, buf, alloc, e_rr);
+}
+
+static Bool recordingAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	RecordingAllocator *rec = (RecordingAllocator*) allocator;
+
+	if(rec->sizeCount < sizeof(rec->sizes) / sizeof(rec->sizes[0]))
+		rec->sizes[rec->sizeCount++] = length;
+
+	if(++rec->calls == rec->failAt)
+		retError(clean, Error_outOfMemory(0, "recordingAlloc() forced failure"));
+
+	gotoIfError3(clean, rec->inner->alloc(rec->inner->ptr, length, output, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+static void recordingFree(void *allocator, Buffer buf) {
+	RecordingAllocator *rec = (RecordingAllocator*) allocator;
+	rec->inner->free(rec->inner->ptr, buf);
+}
+
+void TestDecode_recordingInit(RecordingAllocator *rec, const Allocator *inner) {
+	*rec = (RecordingAllocator) { .alloc = { rec, recordingAlloc, recordingFree }, .inner = inner };
+}
 
 OXC3_TEST_MAIN(formats_decode) {
 

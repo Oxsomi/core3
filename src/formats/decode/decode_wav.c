@@ -32,7 +32,7 @@
 
 //One read through the scratch. A bigger request is served in chunks of this size, so the scratch stays small
 // however large the caller asks.
-#define DECODE_WAV_CHUNK_FRAMES 4096
+static const U32 DECODE_WAV_CHUNK_FRAMES = 4096;
 
 typedef struct WavDecode {
 	WAVFile file;
@@ -47,8 +47,14 @@ static Bool WavDecode_supports(DecodeFormat format) {
 	return format == EDecodeFormat_Wav;
 }
 
-static Bool WavDecode_open(StreamRef *stream, U64 off, U64 length,
-	const Allocator *alloc, DecodeAudio *decoder, Error *e_rr) {
+static Bool WavDecode_open(
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	DecodeAudio *decoder,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -82,7 +88,7 @@ static Bool WavDecode_open(StreamRef *stream, U64 off, U64 length,
 
 clean:
 
-	if (!s_uccess && decoder->backendData.ptr) {
+	if(!s_uccess && decoder->backendData.ptr) {
 		alloc->free(alloc->ptr, decoder->backendData);
 		decoder->backendData = Buffer_createNull();
 	}
@@ -125,7 +131,7 @@ static Bool WavDecode_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, 
 
 	OxStream *stream = RefPtr_data(decoder->stream, OxStream);
 
-	for (U64 done = 0; done < frames; ) {
+	for(U64 done = 0; done < frames; ) {
 
 		const U64 chunk = frames - done < wav->scratchFrames ? frames - done : wav->scratchFrames;
 		const U64 byteLength = chunk * blockSize;
@@ -137,7 +143,7 @@ static Bool WavDecode_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, 
 
 		const U64 samples = chunk * channels;
 
-		for (U64 s = 0; s < samples; ++s)
+		for(U64 s = 0; s < samples; ++s)
 			out[done * channels + s] = F32_fromU32Bits((U32)
 				WAVFile_cvt(wav->scratch.ptr, wav->strideBytes, 4, s, !wav->isFloat, false)
 			);
