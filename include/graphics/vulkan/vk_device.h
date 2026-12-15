@@ -523,6 +523,13 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 
 Bool VkGraphicsDevice_commitMemory(GraphicsDevice *device, VkBuffer buffer, Error *e_rr);
 
+//Makes room for count more of the instance's binding records on a device with EVkGraphicsFeatures_AddressBindingReport,
+// so the reports of the binds that follow record them without allocating; on any other device it does nothing.
+//A report arrives in a callback, which has no way to fail, so a record it had to allocate for would be lost when memory
+// runs out. Reserving first moves that failure to the bind's caller, which refuses its resource instead.
+
+Bool VkGraphicsDevice_reserveBindings(GraphicsDevice *device, U64 count, Error *e_rr);
+
 //checkVkError that also remembers VK_ERROR_DEVICE_LOST in VkGraphicsDevice::lost for GraphicsDeviceRef_reportLoss.
 //Every result that can report a loss (queue, fence, command buffer, present and query paths) goes through it.
 

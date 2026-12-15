@@ -634,8 +634,9 @@ tool unless the device is a debug one, as before.
 - A D3D12 texture has no device address, but DRED reports the object itself, which resolves it.
 - A Vulkan image resolves through `VK_EXT_device_address_binding_report`
   (`EVkGraphicsFeatures_AddressBindingReport`): the instance enables `VK_EXT_debug_utils` whenever it is there and
-  keeps a messenger that listens only for address bindings, recording where each object's memory is bound. Object
-  naming and debug labels still load only on a debug instance.
+  keeps a messenger that listens only for address bindings, recording where each object's memory is bound. Each
+  bind makes room for its record first, so running out of memory refuses the buffer or texture rather than leaving
+  it without a record. Object naming and debug labels still load only on a debug instance.
 - What resolves nowhere is reported by DRED's own name and allocation type, or as an address nothing registered.
 
 The registry is also queryable: `GraphicsDeviceRef_findResourceByAddress(dev, address, &resource, &offset)` gives the
