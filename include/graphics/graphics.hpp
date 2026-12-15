@@ -394,11 +394,8 @@ namespace oxc {
 				return c::TextureRef_getWriteHandle(textureRef(), subResource, imageId);
 			}
 
-			//Size and format can change at resize time (a Swapchain especially). Without a version this reads
-			// unlocked, because TextureRef_getUnifiedTexture returns before taking the swapchain lock, so a
-			// resize on another thread can tear it: pass a version to take that lock (and to learn whether a
-			// recorded commandList survived), or use Swapchain::state for one locked read of all of it.
-
+			//Passing a version captures swapchain size, format and versionId under its lock.
+			//Use Swapchain::state for a single locked snapshot during concurrent resize.
 			[[nodiscard]] c::UnifiedTexture unifiedTexture(c::DeviceResourceVersion *version = nullptr) const noexcept {
 				return c::TextureRef_getUnifiedTexture(textureRef(), version);
 			}

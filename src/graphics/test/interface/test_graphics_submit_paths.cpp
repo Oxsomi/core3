@@ -150,10 +150,15 @@ namespace ticketProbe {
 		auto data = Buffer_createRefConst(words, sizeof(words));
 		gfx::DeviceBuffer upload;
 		const U64 ticket = dev.nextSubmitId();
+
+		Test_assert(t, "nullDeviceHasNoTicket", !GraphicsDeviceRef_getNextSubmitId(NULL));
 		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
-		Test_assert(t, "ticketIsSubmitId", dev.createBufferData(
+		if(!Test_assert(t, "ticketUpload", dev.createBufferData(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Ticket upload", &data, upload, nullptr, &t->err
-		) && dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
+		)))
+			return;
+
+		Test_assert(t, "ticketIsSubmitId", dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
 		Error err = Error_none();
 		const U64 kept = dev.nextSubmitId();
 		gfx::CommandList unclosed;

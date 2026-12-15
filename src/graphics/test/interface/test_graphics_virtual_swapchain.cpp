@@ -107,15 +107,34 @@ namespace stateProbe {
 	using namespace oxc::c;
 
 	void check(Test *t, gfx::Swapchain &swapchain, Window *window) {
-		Error err = Error_none();
-		SwapchainState state = { .versionId = 7 };
-		Test_assert(t, "stateMatches", Window_resizeCPUBuffer(window, false, I32x2_create2(1024, 768), &err) &&
-			swapchain.resize(&err) && swapchain.state(state, &err) && state.versionId == 1 &&
-			state.format == swapchain.format() && oxc::I32x2(state.size) == oxc::I32x2(1024, 768)
+		const oxc::I32x2 size(1024, 768);
+		SwapchainState state{};
+		state.presentMode = ESwapchainPresentMode_Fifo;
+		state.orientation = 1;
+		state.requiresManualComposite = true;
+
+		if(!Test_assert(t, "resize window", Window_resizeCPUBuffer(window, false, size.handle(), &t->err)))
+			return;
+
+		if(!Test_assert(t, "resize swapchain", swapchain.resize(&t->err)))
+			return;
+
+		Test_assert(t, "stateMatches", swapchain.state(state) && state.versionId == 1 &&
+			state.format == ETextureFormatId_RGBA8 && oxc::I32x2(state.size) == size &&
+			state.presentMode == ESwapchainPresentMode_None && !state.orientation && !state.requiresManualComposite
 		);
 
+		Error err = Error_none();
+
 		Test_assert(t, "stateNullOut", !SwapchainRef_getState(swapchain.handle(), NULL, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 1 && state.versionId == 1
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+		);
+
+		err = Error_none();
+		state.versionId = 7;
+
+		Test_assert(t, "stateNullSwapchain", !SwapchainRef_getState(NULL, &state, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId && state.versionId == 7
 		);
 	}
 }

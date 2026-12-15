@@ -912,7 +912,10 @@ RefPtr_dec(&swapchain);
 
 ### State snapshot
 
-`SwapchainRef_getState(swapchain, &state, e_rr)` (C++: `swapchain.state(out)`) copies versionId, size, format, presentMode, orientation and requiresManualComposite in one take, under the swapchain's own lock, so they agree with each other. `size()` and `format()` on their own read unlocked unless a version is asked for, so a resize on another thread can land between two of them. `state` is untouched when the call fails.
+Use `SwapchainRef_getState(swapchain, &state, e_rr)` or C++ `swapchain.state(out)` during concurrent resize.
+It copies versionId, size, format, presentMode, orientation and requiresManualComposite while holding the swapchain lock.
+The output stays unchanged on failure. Separate calls to `size()` and `format()` are unlocked.
+`unifiedTexture(&version)` captures the size, format and version together.
 
 On a virtual swapchain `presentMode`, `orientation` and `requiresManualComposite` stay zero: a mode and a transform are picked by the backend's swapchain creation, which a virtual swapchain has no use for.
 
