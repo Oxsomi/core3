@@ -35,6 +35,7 @@ namespace oxc { namespace c {
 	#include "types/base/mathi.h"
 	#include "types/container/memory_stream.h"
 	#include "types/container/stream.h"
+	#include "types/container/test/basic_alloc.h"
 	#include "types/test/test.h"
 } }
 
@@ -149,6 +150,51 @@ static Bool _waitFlag(AtomicI64 *flag, I64 value) {
 	return AtomicI64_load(flag) == value;
 }
 
+//The have-end read runs on its own thread so its row can fail on a deadline instead of hanging.
+
+struct RingReadJob {
+	oxc::RefPtr<OxStream> *ring;
+	U64 offset;
+	U8 *out;
+	U64 length;
+	const Allocator *alloc;
+	AtomicI64 entered;
+	AtomicI64 completed;
+};
+
+static void _ringReadJob(void *objectHandle) {
+
+	RingReadJob *job = (RingReadJob *) objectHandle;
+
+	AtomicI64_store(&job->entered, 1);
+
+	Bool ok = Stream_read(job->ring->data(), job->offset, job->length,
+		Buffer_createRef(job->out, job->length), job->alloc, NULL
+	);
+
+	AtomicI64_store(&job->completed, ok ? 1 : 2);
+}
+
+//The wrapper refuses exactly the sizeof(Thread) allocation Thread_create makes and lets
+// every other size reach the real allocator.
+
+static Bool _ringFailThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_rr) {
+
+	(void) ptr;
+	if(size == sizeof(Thread)) {
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "RingTest::thread allocation refused");
+		return false;
+	}
+
+	return BasicAllocator_instance.alloc(BasicAllocator_instance.ptr, size, output, e_rr);
+}
+
+static void _ringThreadAllocFree(void *ptr, Buffer buf) {
+	(void) ptr;
+	BasicAllocator_instance.free(BasicAllocator_instance.ptr, buf);
+}
+
 //The create + assert + adopt block every ring scope repeats. A refused create asserts under its
 // own name and the wrapper stays invalid; the caller returns on an invalid wrapper.
 
@@ -239,6 +285,23 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		));
 
 		Test_assert(t, "the stream pointer stays NULL", ref == NULL);
+	}
+
+	//A failed thread creation must refuse the create and free the stream, not return true with
+	// no producer thread.
+
+	{
+		const Allocator failAlloc = { .alloc = _ringFailThreadAlloc, .free = _ringThreadAllocFree };
+		RefPtrType failType = AudioRingStream_makeType(&failAlloc);
+		RefPtr *ref = NULL;
+
+		const Bool created = AudioRingStream_create(
+			_decodeSource, &src, dataLen, 4096, 8192, &failAlloc, &failType, &ref, &err
+		);
+
+		Test_assert(t, "create refused when the thread cannot start", !created && ref == NULL &&
+			err.genericError == EGenericError_OutOfMemory && err.paramId == 0 && err.errorSubId == 0
+		);
 	}
 
 	//The smallest ring the create accepts, served with a NULL error pointer: the success line for
@@ -463,7 +526,8 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		Test_assert(t, "the early end is an invalid state", err.genericError == EGenericError_InvalidState);
 	}
 
-	//Full state: a filled ring with an idle worker, and a read exactly at readEnd of the window.
+	//Full state: a filled ring with an idle worker, a read exactly at readEnd of the window, and
+	// a read exactly at haveEnd of it.
 
 	{
 		RingTestSrc fsrc = {};
@@ -506,6 +570,43 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 			ring.data(), 2048, 2048, Buffer_createRef(out, 2048), alloc, &err
 		)))
 			_checkPattern(t, "full-ring pattern", pattern, 2048, out, 2048);
+
+		//The read at readEnd freed a chunk of space: wait for the fourth decode to refill the
+		// ring, then read exactly at haveEnd of it on its own thread.
+
+		filled = false;
+
+		for(U64 spin = 0; spin < RingTest_waitSpins && !filled; ++spin) {
+			filled = AtomicI64_load(&fsrc.calls) == 4;
+			Thread_sleep(RingTest_gatePollNs);
+		}
+
+		if(!Test_assert(t, "the refill landed", filled))
+			return;
+
+		RingReadJob job = {};
+		job.ring = &ring;
+		job.offset = 8192;
+		job.out = out;
+		job.length = 2048;
+		job.alloc = alloc;
+
+		Thread *reader = NULL;
+
+		if(!Test_assert(t, "have-end reader thread", Thread_create(alloc, _ringReadJob, &job, &reader, &err)))
+			return;
+
+		if(!Test_assert(t, "the have-end read enters", _waitFlag(&job.entered, 1)))
+			return;
+
+		const Bool completed = _waitFlag(&job.completed, 1);
+
+		Test_assert(t, "the have-end read completes", completed);
+
+		Thread_waitAndCleanup(alloc, &reader, NULL);
+
+		if(completed)
+			_checkPattern(t, "have-end pattern", pattern, 8192, out, 2048);
 	}
 
 	//A zero-length read takes no bytes: it must not collapse the filled window or wake the

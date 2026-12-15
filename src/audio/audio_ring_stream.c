@@ -179,7 +179,13 @@ static Bool _ringRead(
 	//Only a read that takes bytes can move the window: a zero-length read takes no bytes, so it
 	// leaves the window, the generation, and any stored error alone.
 
-	if(length && (offset < ring->readEnd || offset > ring->haveEnd)) {
+	//A read at haveEnd restarts production when the window is full: the worker has no space left
+	// and the read would wait forever, while a partial window lets it produce on. A read that
+	// starts elsewhere inside the window keeps the window, and with it any stored error.
+	if (
+		length && (offset < ring->readEnd || offset > ring->haveEnd ||
+			(ring->haveEnd - ring->readEnd == ring->ringBytes && offset == ring->haveEnd))
+	) {
 
 		ring->gen++;
 		ring->readEnd = ring->haveEnd = offset;
@@ -330,7 +336,7 @@ Bool AudioRingStream_create(
 		chunkBytes = (U32) (64 * KIBI);
 
 	if(!ringBytes)
-		ringBytes = chunkBytes * 4;
+		ringBytes = (U64) chunkBytes * 4;
 
 	if(ringBytes < (U64) chunkBytes * 2)
 		retError(clean, Error_invalidParameter(
@@ -361,8 +367,7 @@ Bool AudioRingStream_create(
 
 	gotoIfError3(clean, Buffer_createUninitializedBytes(ringBytes, alloc, &ring->ring, e_rr));
 
-	if(!Thread_create(alloc, _ringWorker, ring, &ring->thread, e_rr))
-		goto clean;
+	gotoIfError3(clean, Thread_create(alloc, _ringWorker, ring, &ring->thread, e_rr));
 
 clean:
 
