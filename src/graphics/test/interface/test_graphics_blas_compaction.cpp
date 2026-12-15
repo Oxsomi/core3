@@ -376,9 +376,7 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 							(tlas.data()->base.flagsExt & (c::U8) c::ETLASFlag_AddressesStale) != 0
 						);
 
-						//The submit AFTER the compaction is refused while the TLAS still holds the old address,
-						// which is what keeps a moved structure from being traced. e_rr stays null; the refusal
-						// is the expected result.
+						recordingProbe::Test_submitRefusesRecordingList(t, dev, alloc, "recordingWithStaleTlas");
 
 						{
 							gfx::CommandList idle;

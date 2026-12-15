@@ -178,7 +178,7 @@ namespace recordingProbe {
 	//A list another thread is still recording must be refused instead of waited on: the submit holds device->lock,
 	// and waiting for that list lock waits on the recording thread.
 
-	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc) {
+	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const char *row) {
 
 		oxc::gfx::CommandList list;
 		Thread *thread = nullptr;
@@ -197,13 +197,21 @@ namespace recordingProbe {
 			)
 				Thread_sleep(MS);
 
-			Error refused = Error_none();
-			Test_assert(t, "submitRefusesRecordingList", !dev.submit({ &list }, {}, 0, 0, &refused));
+			//The submit only proves the refusal while the worker actually holds the list lock
 
-			Test_assert(
-				t, "submitRefusesRecordingListError",
-				refused.genericError == EGenericError_InvalidState && refused.errorSubId == 3
-			);
+			if(Test_assert(
+				t, "recordingWorkerBegun",
+				AtomicI64_load(&recording.begun) && !AtomicI64_load(&recording.finished)
+			)) {
+				Error refused = Error_none();
+				const Bool refusedSubmit = !dev.submit({ &list }, {}, 0, 0, &refused);
+
+				Test_assert(
+					t, row,
+					refusedSubmit && refused.genericError == EGenericError_InvalidState &&
+					refused.paramId == 0 && refused.errorSubId == 3
+				);
+			}
 
 			AtomicI64_store(&recording.release, 1);
 
@@ -481,7 +489,7 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if(!c::Test_assert(t, "warmup", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 			return;
 
-	recordingProbe::Test_submitRefusesRecordingList(t, dev, alloc);
+	recordingProbe::Test_submitRefusesRecordingList(t, dev, alloc, "submitRefusesRecordingList");
 
 	constexpr c::U32 elems = 64;
 	c::U32 source[elems];
