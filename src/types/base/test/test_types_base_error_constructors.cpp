@@ -21,8 +21,6 @@
 //types/base/test/test_types_base_error_constructors.cpp
 //Tests the 18 Error constructors and Error_fillStackTrace: the genericError code and stored fields.
 
-//error.hpp is the C++ wrapper for error.h; it goes first at global scope so the system
-// headers it needs (stdbool/stdint/assert) land outside any namespace.
 #include "types/base/error.hpp"
 
 #include <errno.h>
@@ -31,44 +29,40 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-//The enum-order check lives in an anonymous namespace: internal linkage keeps the names from colliding
-// with any other TU; the extern "C" entry below is the only exported symbol.
-namespace {
-
 using namespace oxc::c;
 
-//EGenericError declaration order is the code: the struct crosses FFI and the printer indexes
-// EGenericError_TO_STRING by value, so one static_assert per member pins codes 0 to 23.
-static_assert((U32) EGenericError_None == 0, "EGenericError_None must be code 0");
-static_assert((U32) EGenericError_OutOfMemory == 1, "EGenericError_OutOfMemory must be code 1");
-static_assert((U32) EGenericError_OutOfBounds == 2, "EGenericError_OutOfBounds must be code 2");
-static_assert((U32) EGenericError_NullPointer == 3, "EGenericError_NullPointer must be code 3");
-static_assert((U32) EGenericError_Unauthorized == 4, "EGenericError_Unauthorized must be code 4");
-static_assert((U32) EGenericError_NotFound == 5, "EGenericError_NotFound must be code 5");
-static_assert((U32) EGenericError_DivideByZero == 6, "EGenericError_DivideByZero must be code 6");
-static_assert((U32) EGenericError_Overflow == 7, "EGenericError_Overflow must be code 7");
-static_assert((U32) EGenericError_Underflow == 8, "EGenericError_Underflow must be code 8");
-static_assert((U32) EGenericError_NaN == 9, "EGenericError_NaN must be code 9");
-static_assert((U32) EGenericError_InvalidEnum == 10, "EGenericError_InvalidEnum must be code 10");
-static_assert((U32) EGenericError_InvalidParameter == 11, "EGenericError_InvalidParameter must be code 11");
-static_assert((U32) EGenericError_InvalidOperation == 12, "EGenericError_InvalidOperation must be code 12");
-static_assert((U32) EGenericError_InvalidCast == 13, "EGenericError_InvalidCast must be code 13");
-static_assert((U32) EGenericError_InvalidState == 14, "EGenericError_InvalidState must be code 14");
-static_assert((U32) EGenericError_RateLimit == 15, "EGenericError_RateLimit must be code 15");
-static_assert((U32) EGenericError_LoopLimit == 16, "EGenericError_LoopLimit must be code 16");
-static_assert((U32) EGenericError_AlreadyDefined == 17, "EGenericError_AlreadyDefined must be code 17");
-static_assert((U32) EGenericError_UnsupportedOperation == 18, "EGenericError_UnsupportedOperation must be code 18");
-static_assert((U32) EGenericError_TimedOut == 19, "EGenericError_TimedOut must be code 19");
-static_assert((U32) EGenericError_ConstData == 20, "EGenericError_ConstData must be code 20");
-static_assert((U32) EGenericError_PlatformError == 21, "EGenericError_PlatformError must be code 21");
-static_assert((U32) EGenericError_Unimplemented == 22, "EGenericError_Unimplemented must be code 22");
-static_assert((U32) EGenericError_Stderr == 23, "EGenericError_Stderr must be code 23");
+namespace {
+
+	//EGenericError declaration order is the code: the struct crosses FFI and the printer indexes
+	// EGenericError_TO_STRING by value, so one static_assert per member pins codes 0 to 23.
+	static_assert((U32) EGenericError_None == 0, "EGenericError_None must be code 0");
+	static_assert((U32) EGenericError_OutOfMemory == 1, "EGenericError_OutOfMemory must be code 1");
+	static_assert((U32) EGenericError_OutOfBounds == 2, "EGenericError_OutOfBounds must be code 2");
+	static_assert((U32) EGenericError_NullPointer == 3, "EGenericError_NullPointer must be code 3");
+	static_assert((U32) EGenericError_Unauthorized == 4, "EGenericError_Unauthorized must be code 4");
+	static_assert((U32) EGenericError_NotFound == 5, "EGenericError_NotFound must be code 5");
+	static_assert((U32) EGenericError_DivideByZero == 6, "EGenericError_DivideByZero must be code 6");
+	static_assert((U32) EGenericError_Overflow == 7, "EGenericError_Overflow must be code 7");
+	static_assert((U32) EGenericError_Underflow == 8, "EGenericError_Underflow must be code 8");
+	static_assert((U32) EGenericError_NaN == 9, "EGenericError_NaN must be code 9");
+	static_assert((U32) EGenericError_InvalidEnum == 10, "EGenericError_InvalidEnum must be code 10");
+	static_assert((U32) EGenericError_InvalidParameter == 11, "EGenericError_InvalidParameter must be code 11");
+	static_assert((U32) EGenericError_InvalidOperation == 12, "EGenericError_InvalidOperation must be code 12");
+	static_assert((U32) EGenericError_InvalidCast == 13, "EGenericError_InvalidCast must be code 13");
+	static_assert((U32) EGenericError_InvalidState == 14, "EGenericError_InvalidState must be code 14");
+	static_assert((U32) EGenericError_RateLimit == 15, "EGenericError_RateLimit must be code 15");
+	static_assert((U32) EGenericError_LoopLimit == 16, "EGenericError_LoopLimit must be code 16");
+	static_assert((U32) EGenericError_AlreadyDefined == 17, "EGenericError_AlreadyDefined must be code 17");
+	static_assert((U32) EGenericError_UnsupportedOperation == 18, "EGenericError_UnsupportedOperation must be code 18");
+	static_assert((U32) EGenericError_TimedOut == 19, "EGenericError_TimedOut must be code 19");
+	static_assert((U32) EGenericError_ConstData == 20, "EGenericError_ConstData must be code 20");
+	static_assert((U32) EGenericError_PlatformError == 21, "EGenericError_PlatformError must be code 21");
+	static_assert((U32) EGenericError_Unimplemented == 22, "EGenericError_Unimplemented must be code 22");
+	static_assert((U32) EGenericError_Stderr == 23, "EGenericError_Stderr must be code 23");
 
 } // namespace
 
-extern "C" void Test_errorConstructors(oxc::c::Test *test) {
-
-	using namespace oxc::c;
+extern "C" void Test_errorConstructors(Test *test) {
 
 	Test_setModule(test, "Error constructors");
 

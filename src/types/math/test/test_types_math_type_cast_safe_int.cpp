@@ -20,8 +20,6 @@
 
 //types/math/test/test_types_math_type_cast_safe_int.cpp
 
-//error.hpp is the C++ wrapper for the error.h that test.h pulls in; it goes first at global
-// scope so the system headers it needs (stdbool/stdint/assert) land outside any namespace.
 #include "types/base/error.hpp"
 
 namespace oxc { namespace c {
@@ -33,132 +31,130 @@ namespace oxc { namespace c {
 //Boundary rows for the safe int casts of I16/I32/I64/U16/U32/U64. A value outside [type_MIN, type_MAX]
 // must fail with the named error; a value inside must succeed.
 
-//Tables, row structs and helpers live in an anonymous namespace: internal linkage keeps the
-// names from colliding with any other TU; the extern "C" entry below is the only exported symbol.
-namespace {
-
 using namespace oxc::c;
 
-//One _fromInt row: input, expected success, expected value and the error a refusal must give.
-typedef struct TypeCastSafeIntFromIntRow {
-	I64 v;
-	Bool ok;
-	I64 exp;
-	EGenericError err;
-	const C8 *name;
-} TypeCastSafeIntFromIntRow;
+namespace {
 
-//One row of a _fromUInt table; exp is I64 because every success value of these casts fits in I64.
-typedef struct TypeCastSafeIntFromUIntRow {
-	U64 v;
-	Bool ok;
-	I64 exp;
-	EGenericError err;
-	const C8 *name;
-} TypeCastSafeIntFromUIntRow;
+	//One _fromInt row: input, expected success, expected value and the error a refusal must give.
+	typedef struct TypeCastSafeIntFromIntRow {
+		I64 v;
+		Bool ok;
+		I64 exp;
+		EGenericError err;
+		const C8 *name;
+	} TypeCastSafeIntFromIntRow;
 
-//I16_fromInt: v outside [-32768, 32767] must fail with the error named; *res keeps its
-// sentinel (23130) after a refusal.
-static const TypeCastSafeIntFromIntRow typeCastSafeIntI16fromIntRows[] = {
-	{ I64_MIN, false, 0, EGenericError_Underflow, "I16_fromInt(I64_MIN)" },
-	{ -32769, false, 0, EGenericError_Underflow, "I16_fromInt(-32769)" },
-	{ -32768, true, -32768, EGenericError_None, "I16_fromInt(-32768)" },
-	{ 32767, true, 32767, EGenericError_None, "I16_fromInt(32767)" },
-	{ 32768, false, 0, EGenericError_Overflow, "I16_fromInt(32768)" },
-	{ I64_MAX, false, 0, EGenericError_Overflow, "I16_fromInt(I64_MAX)" },
-};
+	//One row of a _fromUInt table; exp is I64 because every success value of these casts fits in I64.
+	typedef struct TypeCastSafeIntFromUIntRow {
+		U64 v;
+		Bool ok;
+		I64 exp;
+		EGenericError err;
+		const C8 *name;
+	} TypeCastSafeIntFromUIntRow;
 
-//I32_fromInt: v outside [-2147483648, 2147483647] must fail with the error named; *res keeps its
-// sentinel (1515870810) after a refusal.
-static const TypeCastSafeIntFromIntRow typeCastSafeIntI32fromIntRows[] = {
-	{ I64_MIN, false, 0, EGenericError_Underflow, "I32_fromInt(I64_MIN)" },
-	{ -2147483649, false, 0, EGenericError_Underflow, "I32_fromInt(-2147483649)" },
-	{ (-2147483647 - 1), true, (-2147483647 - 1), EGenericError_None, "I32_fromInt(-2147483648)" },
-	{ 2147483647, true, 2147483647, EGenericError_None, "I32_fromInt(2147483647)" },
-	{ 2147483648, false, 0, EGenericError_Overflow, "I32_fromInt(2147483648)" },
-	{ I64_MAX, false, 0, EGenericError_Overflow, "I32_fromInt(I64_MAX)" },
-};
+	//I16_fromInt: v outside [-32768, 32767] must fail with the error named; *res keeps its
+	// sentinel (23130) after a refusal.
+	static const TypeCastSafeIntFromIntRow typeCastSafeIntI16fromIntRows[] = {
+		{ I64_MIN, false, 0, EGenericError_Underflow, "I16_fromInt(I64_MIN)" },
+		{ -32769, false, 0, EGenericError_Underflow, "I16_fromInt(-32769)" },
+		{ -32768, true, -32768, EGenericError_None, "I16_fromInt(-32768)" },
+		{ 32767, true, 32767, EGenericError_None, "I16_fromInt(32767)" },
+		{ 32768, false, 0, EGenericError_Overflow, "I16_fromInt(32768)" },
+		{ I64_MAX, false, 0, EGenericError_Overflow, "I16_fromInt(I64_MAX)" },
+	};
 
-//U16_fromInt: v outside [0, 65535] must fail with the error named; *res keeps its
-// sentinel (42405) after a refusal.
-static const TypeCastSafeIntFromIntRow typeCastSafeIntU16fromIntRows[] = {
-	{ I64_MIN, false, 0, EGenericError_Underflow, "U16_fromInt(I64_MIN)" },
-	{ -1, false, 0, EGenericError_Underflow, "U16_fromInt(-1)" },
-	{ 0, true, 0, EGenericError_None, "U16_fromInt(0)" },
-	{ 65535, true, 65535, EGenericError_None, "U16_fromInt(65535)" },
-	{ 65536, false, 0, EGenericError_Overflow, "U16_fromInt(65536)" },
-	{ I64_MAX, false, 0, EGenericError_Overflow, "U16_fromInt(I64_MAX)" },
-};
+	//I32_fromInt: v outside [-2147483648, 2147483647] must fail with the error named; *res keeps its
+	// sentinel (1515870810) after a refusal.
+	static const TypeCastSafeIntFromIntRow typeCastSafeIntI32fromIntRows[] = {
+		{ I64_MIN, false, 0, EGenericError_Underflow, "I32_fromInt(I64_MIN)" },
+		{ -2147483649, false, 0, EGenericError_Underflow, "I32_fromInt(-2147483649)" },
+		{ (-2147483647 - 1), true, (-2147483647 - 1), EGenericError_None, "I32_fromInt(-2147483648)" },
+		{ 2147483647, true, 2147483647, EGenericError_None, "I32_fromInt(2147483647)" },
+		{ 2147483648, false, 0, EGenericError_Overflow, "I32_fromInt(2147483648)" },
+		{ I64_MAX, false, 0, EGenericError_Overflow, "I32_fromInt(I64_MAX)" },
+	};
 
-//U32_fromInt: v outside [0, 4294967295] must fail with the error named; *res keeps its
-// sentinel (2779096485) after a refusal.
-static const TypeCastSafeIntFromIntRow typeCastSafeIntU32fromIntRows[] = {
-	{ I64_MIN, false, 0, EGenericError_Underflow, "U32_fromInt(I64_MIN)" },
-	{ -1, false, 0, EGenericError_Underflow, "U32_fromInt(-1)" },
-	{ 0, true, 0, EGenericError_None, "U32_fromInt(0)" },
-	{ 4294967295, true, 4294967295, EGenericError_None, "U32_fromInt(4294967295)" },
-	{ 4294967296, false, 0, EGenericError_Overflow, "U32_fromInt(4294967296)" },
-	{ I64_MAX, false, 0, EGenericError_Overflow, "U32_fromInt(I64_MAX)" },
-};
+	//U16_fromInt: v outside [0, 65535] must fail with the error named; *res keeps its
+	// sentinel (42405) after a refusal.
+	static const TypeCastSafeIntFromIntRow typeCastSafeIntU16fromIntRows[] = {
+		{ I64_MIN, false, 0, EGenericError_Underflow, "U16_fromInt(I64_MIN)" },
+		{ -1, false, 0, EGenericError_Underflow, "U16_fromInt(-1)" },
+		{ 0, true, 0, EGenericError_None, "U16_fromInt(0)" },
+		{ 65535, true, 65535, EGenericError_None, "U16_fromInt(65535)" },
+		{ 65536, false, 0, EGenericError_Overflow, "U16_fromInt(65536)" },
+		{ I64_MAX, false, 0, EGenericError_Overflow, "U16_fromInt(I64_MAX)" },
+	};
 
-//U64_fromInt: v outside [0, I64_MAX] must fail with the error named; *res keeps its
-// sentinel (11936128518282651045) after a refusal.
-static const TypeCastSafeIntFromIntRow typeCastSafeIntU64fromIntRows[] = {
-	{ I64_MIN, false, 0, EGenericError_Underflow, "U64_fromInt(I64_MIN)" },
-	{ -1, false, 0, EGenericError_Underflow, "U64_fromInt(-1)" },
-	{ 0, true, 0, EGenericError_None, "U64_fromInt(0)" },
-	{ I64_MAX, true, I64_MAX, EGenericError_None, "U64_fromInt(I64_MAX)" },
-};
+	//U32_fromInt: v outside [0, 4294967295] must fail with the error named; *res keeps its
+	// sentinel (2779096485) after a refusal.
+	static const TypeCastSafeIntFromIntRow typeCastSafeIntU32fromIntRows[] = {
+		{ I64_MIN, false, 0, EGenericError_Underflow, "U32_fromInt(I64_MIN)" },
+		{ -1, false, 0, EGenericError_Underflow, "U32_fromInt(-1)" },
+		{ 0, true, 0, EGenericError_None, "U32_fromInt(0)" },
+		{ 4294967295, true, 4294967295, EGenericError_None, "U32_fromInt(4294967295)" },
+		{ 4294967296, false, 0, EGenericError_Overflow, "U32_fromInt(4294967296)" },
+		{ I64_MAX, false, 0, EGenericError_Overflow, "U32_fromInt(I64_MAX)" },
+	};
 
-//I16_fromUInt: v outside [0, 32767] must fail with the error named; *res keeps its
-// sentinel (23130) after a refusal.
-static const TypeCastSafeIntFromUIntRow typeCastSafeIntI16fromUIntRows[] = {
-	{ 0, true, 0, EGenericError_None, "I16_fromUInt(0)" },
-	{ 32767, true, 32767, EGenericError_None, "I16_fromUInt(32767)" },
-	{ 32768, false, 0, EGenericError_Overflow, "I16_fromUInt(32768)" },
-	{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I16_fromUInt(U64_MAX - 1)" },
-	{ U64_MAX, false, 0, EGenericError_Overflow, "I16_fromUInt(U64_MAX)" },
-};
+	//U64_fromInt: v outside [0, I64_MAX] must fail with the error named; *res keeps its
+	// sentinel (11936128518282651045) after a refusal.
+	static const TypeCastSafeIntFromIntRow typeCastSafeIntU64fromIntRows[] = {
+		{ I64_MIN, false, 0, EGenericError_Underflow, "U64_fromInt(I64_MIN)" },
+		{ -1, false, 0, EGenericError_Underflow, "U64_fromInt(-1)" },
+		{ 0, true, 0, EGenericError_None, "U64_fromInt(0)" },
+		{ I64_MAX, true, I64_MAX, EGenericError_None, "U64_fromInt(I64_MAX)" },
+	};
 
-//I32_fromUInt: v outside [0, 2147483647] must fail with the error named; *res keeps its
-// sentinel (1515870810) after a refusal.
-static const TypeCastSafeIntFromUIntRow typeCastSafeIntI32fromUIntRows[] = {
-	{ 0, true, 0, EGenericError_None, "I32_fromUInt(0)" },
-	{ 2147483647, true, 2147483647, EGenericError_None, "I32_fromUInt(2147483647)" },
-	{ 2147483648, false, 0, EGenericError_Overflow, "I32_fromUInt(2147483648)" },
-	{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I32_fromUInt(U64_MAX - 1)" },
-	{ U64_MAX, false, 0, EGenericError_Overflow, "I32_fromUInt(U64_MAX)" },
-};
+	//I16_fromUInt: v outside [0, 32767] must fail with the error named; *res keeps its
+	// sentinel (23130) after a refusal.
+	static const TypeCastSafeIntFromUIntRow typeCastSafeIntI16fromUIntRows[] = {
+		{ 0, true, 0, EGenericError_None, "I16_fromUInt(0)" },
+		{ 32767, true, 32767, EGenericError_None, "I16_fromUInt(32767)" },
+		{ 32768, false, 0, EGenericError_Overflow, "I16_fromUInt(32768)" },
+		{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I16_fromUInt(U64_MAX - 1)" },
+		{ U64_MAX, false, 0, EGenericError_Overflow, "I16_fromUInt(U64_MAX)" },
+	};
 
-//I64_fromUInt: v outside [0, I64_MAX] must fail with the error named; *res keeps its
-// sentinel (6510615555426900570) after a refusal.
-static const TypeCastSafeIntFromUIntRow typeCastSafeIntI64fromUIntRows[] = {
-	{ 0, true, 0, EGenericError_None, "I64_fromUInt(0)" },
-	{ I64_MAX, true, I64_MAX, EGenericError_None, "I64_fromUInt(I64_MAX)" },
-	{ (U64) 1 << 63, false, 0, EGenericError_Overflow, "I64_fromUInt(2^63)" },
-	{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I64_fromUInt(U64_MAX - 1)" },
-	{ U64_MAX, false, 0, EGenericError_Overflow, "I64_fromUInt(U64_MAX)" },
-};
+	//I32_fromUInt: v outside [0, 2147483647] must fail with the error named; *res keeps its
+	// sentinel (1515870810) after a refusal.
+	static const TypeCastSafeIntFromUIntRow typeCastSafeIntI32fromUIntRows[] = {
+		{ 0, true, 0, EGenericError_None, "I32_fromUInt(0)" },
+		{ 2147483647, true, 2147483647, EGenericError_None, "I32_fromUInt(2147483647)" },
+		{ 2147483648, false, 0, EGenericError_Overflow, "I32_fromUInt(2147483648)" },
+		{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I32_fromUInt(U64_MAX - 1)" },
+		{ U64_MAX, false, 0, EGenericError_Overflow, "I32_fromUInt(U64_MAX)" },
+	};
 
-//U16_fromUInt: v outside [0, 65535] must fail with the error named; *res keeps its
-// sentinel (42405) after a refusal.
-static const TypeCastSafeIntFromUIntRow typeCastSafeIntU16fromUIntRows[] = {
-	{ 0, true, 0, EGenericError_None, "U16_fromUInt(0)" },
-	{ 65535, true, 65535, EGenericError_None, "U16_fromUInt(65535)" },
-	{ 65536, false, 0, EGenericError_Overflow, "U16_fromUInt(65536)" },
-	{ U64_MAX - 1, false, 0, EGenericError_Overflow, "U16_fromUInt(U64_MAX - 1)" },
-	{ U64_MAX, false, 0, EGenericError_Overflow, "U16_fromUInt(U64_MAX)" },
-};
+	//I64_fromUInt: v outside [0, I64_MAX] must fail with the error named; *res keeps its
+	// sentinel (6510615555426900570) after a refusal.
+	static const TypeCastSafeIntFromUIntRow typeCastSafeIntI64fromUIntRows[] = {
+		{ 0, true, 0, EGenericError_None, "I64_fromUInt(0)" },
+		{ I64_MAX, true, I64_MAX, EGenericError_None, "I64_fromUInt(I64_MAX)" },
+		{ (U64) 1 << 63, false, 0, EGenericError_Overflow, "I64_fromUInt(2^63)" },
+		{ U64_MAX - 1, false, 0, EGenericError_Overflow, "I64_fromUInt(U64_MAX - 1)" },
+		{ U64_MAX, false, 0, EGenericError_Overflow, "I64_fromUInt(U64_MAX)" },
+	};
 
-//U32_fromUInt: v outside [0, 4294967295] must fail with the error named; *res keeps its
-// sentinel (2779096485) after a refusal.
-static const TypeCastSafeIntFromUIntRow typeCastSafeIntU32fromUIntRows[] = {
-	{ 0, true, 0, EGenericError_None, "U32_fromUInt(0)" },
-	{ 4294967295, true, 4294967295, EGenericError_None, "U32_fromUInt(4294967295)" },
-	{ 4294967296, false, 0, EGenericError_Overflow, "U32_fromUInt(4294967296)" },
-	{ U64_MAX - 1, false, 0, EGenericError_Overflow, "U32_fromUInt(U64_MAX - 1)" },
-	{ U64_MAX, false, 0, EGenericError_Overflow, "U32_fromUInt(U64_MAX)" },
-};
+	//U16_fromUInt: v outside [0, 65535] must fail with the error named; *res keeps its
+	// sentinel (42405) after a refusal.
+	static const TypeCastSafeIntFromUIntRow typeCastSafeIntU16fromUIntRows[] = {
+		{ 0, true, 0, EGenericError_None, "U16_fromUInt(0)" },
+		{ 65535, true, 65535, EGenericError_None, "U16_fromUInt(65535)" },
+		{ 65536, false, 0, EGenericError_Overflow, "U16_fromUInt(65536)" },
+		{ U64_MAX - 1, false, 0, EGenericError_Overflow, "U16_fromUInt(U64_MAX - 1)" },
+		{ U64_MAX, false, 0, EGenericError_Overflow, "U16_fromUInt(U64_MAX)" },
+	};
+
+	//U32_fromUInt: v outside [0, 4294967295] must fail with the error named; *res keeps its
+	// sentinel (2779096485) after a refusal.
+	static const TypeCastSafeIntFromUIntRow typeCastSafeIntU32fromUIntRows[] = {
+		{ 0, true, 0, EGenericError_None, "U32_fromUInt(0)" },
+		{ 4294967295, true, 4294967295, EGenericError_None, "U32_fromUInt(4294967295)" },
+		{ 4294967296, false, 0, EGenericError_Overflow, "U32_fromUInt(4294967296)" },
+		{ U64_MAX - 1, false, 0, EGenericError_Overflow, "U32_fromUInt(U64_MAX - 1)" },
+		{ U64_MAX, false, 0, EGenericError_Overflow, "U32_fromUInt(U64_MAX)" },
+	};
 
 } // namespace
 
@@ -194,9 +190,7 @@ static const TypeCastSafeIntFromUIntRow typeCastSafeIntU32fromUIntRows[] = {
 	Test_assert(test, #fn "_nullRes nullErr", !fn(0, NULL, NULL));                                                      \
 } while(0)
 
-extern "C" void Test_typeCastSafeIntRows(oxc::c::Test *test) {
-
-	using namespace oxc::c;
+extern "C" void Test_typeCastSafeIntRows(Test *test) {
 
 	Test_setModule(test, "Safe int cast fromInt rows");
 
