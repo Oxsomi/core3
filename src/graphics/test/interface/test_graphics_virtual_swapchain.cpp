@@ -29,15 +29,14 @@
 // the swapchain is created, cleared and read back through the ordinary swapchain calls,
 // and the pixels that come back are the ones the frame wrote.
 
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
-	#include "types/base/atomic.h"
-	#include "types/base/lock.h"
-	#include "types/base/thread.h"
 	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
 	#include "types/container/memory_stream.h"
@@ -109,7 +108,7 @@ namespace {
 		using namespace oxc::c;
 
 		struct ResizeWorker {
-			SwapchainRef *swapchain;
+			oxc::gfx::Swapchain *swapchain;
 			AtomicI64 entered;
 			AtomicI64 finished;
 			Bool resized;
@@ -118,55 +117,60 @@ namespace {
 		void resizeOnThread(void *ptr) {
 			ResizeWorker *worker = (ResizeWorker*) ptr;
 			AtomicI64_store(&worker->entered, 1);
-			worker->resized = SwapchainRef_resize(worker->swapchain, NULL);
+			worker->resized = worker->swapchain->resize();
 			AtomicI64_store(&worker->finished, 1);
 		}
 
 		void Test_resizeLockOrder(
 			Test *t,
 			GraphicsDeviceRef *deviceRef,
-			SwapchainRef *swapchain,
+			oxc::gfx::Swapchain &swapchain,
 			const Allocator *alloc,
 			Error *e_rr
 		) {
 
+			//The resize worker waits for the device lock.
+			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+				Test_print(t, "Web without pthreads, skipping the resize lock order check");
+				return;
+			#endif
+
 			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
-			SpinLock *swapchainLock = &RefPtr_data(swapchain, Swapchain)->lock;
-			ResizeWorker worker = { swapchain, {}, {}, false };
-			Thread *thread = NULL;
+			SpinLock *swapchainLock = &swapchain.data()->lock;
+			ResizeWorker worker = { &swapchain, {}, {}, false };
+			oxc::Thread thread;
 
-			if(Test_assert(t, "lockDevice",
-				SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired
-			)) {
+			if(!Test_assert(t, "lockDevice", SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired))
+				return;
 
-				if(Test_assert(t, "resizeThread", Thread_create(alloc, resizeOnThread, &worker, &thread, e_rr))) {
+			const Bool started = oxc::Thread::init(thread, alloc, resizeOnThread, &worker, e_rr);
 
-					for(U64 i = 0; !AtomicI64_load(&worker.entered) && i < 1000; ++i)
-						Thread_sleep(10 * MS);
+			if(Test_assert(t, "resizeThread", started)) {
 
-					if(Test_assert(t, "resizeWorkerEntered", AtomicI64_load(&worker.entered))) {
-						//The worker is in its resize; give it time to block on the device lock before looking
-						Thread_sleep(100 * MS);
-						Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
-					}
+				for(U64 i = 0; !AtomicI64_load(&worker.entered) && i < 1000; ++i)
+					(void) oxc::Thread::sleep(10 * MS);
+
+				if(Test_assert(t, "resizeWorkerEntered", AtomicI64_load(&worker.entered))) {
+					(void) oxc::Thread::sleep(100 * MS);
+					Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
 				}
-
-				SpinLock_unlock(&device->lock);
 			}
 
-			for(U64 i = 0; thread && !AtomicI64_load(&worker.finished) && i < 1000; ++i)
-				Thread_sleep(10 * MS);
+			SpinLock_unlock(&device->lock);
 
-			const Bool started = thread != NULL;
-			const Bool finishedInTime = AtomicI64_load(&worker.finished);
+			if(!started)
+				return;
 
-			//Joined before asserting: a worker left running would touch the swapchain after this stack is gone
+			for(U64 i = 0; !AtomicI64_load(&worker.finished) && i < 1000; ++i)
+				(void) oxc::Thread::sleep(10 * MS);
 
-			if(thread)
-				Thread_waitAndCleanup(alloc, &thread, e_rr);
+			if(!Test_assert(t, "resizeFinishes", AtomicI64_load(&worker.finished))) {
+				Test_print(t, "Resize worker timed out");
+				_Exit(1);
+			}
 
-			Test_assert(t, "resizeFinishes", !started || finishedInTime);
-			Test_assert(t, "resizeSucceeds", !started || worker.resized);
+			Test_assert(t, "resizeJoin", thread.join(e_rr));
+			Test_assert(t, "resizeSucceeds", worker.resized);
 		}
 	}
 }
@@ -234,10 +238,7 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 
 		c::Test_assert(t, "swapchainRGBA8", tex.textureFormatId == c::ETextureFormatId_RGBA8);
 
-		//A submit takes the device lock before the swapchain's, so a resize waiting for the device lock holds no
-		// swapchain lock.
-
-		resizeProbe::Test_resizeLockOrder(t, deviceRef, swapchain.handle(), dev.alloc(), e_rr);
+		resizeProbe::Test_resizeLockOrder(t, deviceRef, swapchain, dev.alloc(), e_rr);
 
 		CommandList commandList;
 

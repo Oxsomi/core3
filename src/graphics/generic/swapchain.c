@@ -58,19 +58,6 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	if(acqSwapchain != ELockAcquire_Acquired)
 		retError(clean, Error_invalidState(0, "Swapchain_resize() couldn't lock swapchain"));
 
-	//A resize tears down the per image views, and on a swapchain that owns its images the images and their
-	// memory with them, all from here where no fence is reachable. So a swapchain still in flight is waited out
-	// rather than refused: the device is the only thing that can check whether it is in flight, so the rule
-	// lives here rather than in every caller's onResize.
-	//The wait is device wide for that reason and is skipped entirely when this swapchain is in no slot, which
-	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
-	// retires the swapchain handle, since the presentation engine can hold images past any fence.
-
-	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
-
-	if (any)
-		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
-
 	//Resize with same format and same size is a NOP
 
 	Window *window = swapchain->info.window;
@@ -101,7 +88,18 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	)
 		goto clean;
 
-	//Otherwise, we properly resize
+	//A resize tears down the per image views, and on a swapchain that owns its images the images and their
+	// memory with them, all from here where no fence is reachable. So a swapchain still in flight is waited out
+	// rather than refused: the device is the only thing that can check whether it is in flight, so the rule
+	// lives here rather than in every caller's onResize.
+	//The wait is device wide for that reason and is skipped entirely when this swapchain is in no slot, which
+	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
+	// retires the swapchain handle, since the presentation engine can hold images past any fence.
+
+	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
+
+	if(any)
+		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
 	if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages) {
 
