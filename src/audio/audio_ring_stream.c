@@ -21,6 +21,7 @@
 //audio/audio_ring_stream.c
 
 #include "audio/audio_ring_stream.h"
+#include "audio_ring_stream_internal.h"
 #include "types/base/constants.h"
 #include "types/base/error.h"
 #include "types/base/lock.h"
@@ -176,16 +177,7 @@ static Bool _ringRead(
 
 	locked = true;
 
-	//Only a read that takes bytes can move the window: a zero-length read takes no bytes, so it
-	// leaves the window, the generation, and any stored error alone.
-
-	//A read at haveEnd restarts production when the window is full: the worker has no space left
-	// and the read would wait forever, while a partial window lets it produce on. A read that
-	// starts elsewhere inside the window keeps the window, and with it any stored error.
-	if (
-		length && (offset < ring->readEnd || offset > ring->haveEnd ||
-			(ring->haveEnd - ring->readEnd == ring->ringBytes && offset == ring->haveEnd))
-	) {
+	if(AudioRingStream_shouldRestart(ring->readEnd, ring->haveEnd, ring->ringBytes, offset, length)) {
 
 		ring->gen++;
 		ring->readEnd = ring->haveEnd = offset;

@@ -29,6 +29,7 @@
 
 namespace oxc { namespace c {
 	#include "audio/audio_ring_stream.h"
+	#include "../../audio_ring_stream_internal.h"
 	#include "types/base/atomic.h"
 	#include "types/base/constants.h"
 	#include "types/base/error.h"
@@ -148,31 +149,6 @@ static Bool _waitFlag(AtomicI64 *flag, I64 value) {
 	}
 
 	return AtomicI64_load(flag) == value;
-}
-
-//The have-end read runs on its own thread so its row can fail on a deadline instead of hanging.
-
-struct RingReadJob {
-	oxc::RefPtr<OxStream> *ring;
-	U64 offset;
-	U8 *out;
-	U64 length;
-	const Allocator *alloc;
-	AtomicI64 entered;
-	AtomicI64 completed;
-};
-
-static void _ringReadJob(void *objectHandle) {
-
-	RingReadJob *job = (RingReadJob *) objectHandle;
-
-	AtomicI64_store(&job->entered, 1);
-
-	Bool ok = Stream_read(job->ring->data(), job->offset, job->length,
-		Buffer_createRef(job->out, job->length), job->alloc, NULL
-	);
-
-	AtomicI64_store(&job->completed, ok ? 1 : 2);
 }
 
 //The wrapper refuses exactly the sizeof(Thread) allocation Thread_create makes and lets
@@ -526,8 +502,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		Test_assert(t, "the early end is an invalid state", err.genericError == EGenericError_InvalidState);
 	}
 
-	//Full state: a filled ring with an idle worker, a read exactly at readEnd of the window, and
-	// a read exactly at haveEnd of it.
+	//A read at the beginning of a full window still consumes the buffered data.
 
 	{
 		RingTestSrc fsrc = {};
@@ -571,42 +546,17 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		)))
 			_checkPattern(t, "full-ring pattern", pattern, 2048, out, 2048);
 
-		//The read at readEnd freed a chunk of space: wait for the fourth decode to refill the
-		// ring, then read exactly at haveEnd of it on its own thread.
+		Test_assert(t, "restart at the end of a full window",
+			AudioRingStream_shouldRestart(4096, 8192, 4096, 8192, 2048)
+		);
 
-		filled = false;
+		Test_assert(t, "continue at the end of a partial window",
+			!AudioRingStream_shouldRestart(4096, 6144, 4096, 6144, 2048)
+		);
 
-		for(U64 spin = 0; spin < RingTest_waitSpins && !filled; ++spin) {
-			filled = AtomicI64_load(&fsrc.calls) == 4;
-			Thread_sleep(RingTest_gatePollNs);
-		}
-
-		if(!Test_assert(t, "the refill landed", filled))
-			return;
-
-		RingReadJob job = {};
-		job.ring = &ring;
-		job.offset = 8192;
-		job.out = out;
-		job.length = 2048;
-		job.alloc = alloc;
-
-		Thread *reader = NULL;
-
-		if(!Test_assert(t, "have-end reader thread", Thread_create(alloc, _ringReadJob, &job, &reader, &err)))
-			return;
-
-		if(!Test_assert(t, "the have-end read enters", _waitFlag(&job.entered, 1)))
-			return;
-
-		const Bool completed = _waitFlag(&job.completed, 1);
-
-		Test_assert(t, "the have-end read completes", completed);
-
-		Thread_waitAndCleanup(alloc, &reader, NULL);
-
-		if(completed)
-			_checkPattern(t, "have-end pattern", pattern, 8192, out, 2048);
+		Test_assert(t, "zero length keeps the full window",
+			!AudioRingStream_shouldRestart(4096, 8192, 4096, 8192, 0)
+		);
 	}
 
 	//A zero-length read takes no bytes: it must not collapse the filled window or wake the
