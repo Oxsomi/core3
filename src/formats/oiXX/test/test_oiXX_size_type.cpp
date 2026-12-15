@@ -119,14 +119,21 @@ static void Test_oixxRequiredType(Test *test) {
 	Test_setModule(test, "oiXX getRequiredType");
 
 	const U64 count = sizeof(req_value) / sizeof(req_value[0]);
+	Bool requiredOk = true;
 
 	for(U64 i = 0; i < count; ++i)
-		Test_assert(test, "getRequiredType", EXXDataSizeType_getRequiredType(req_value[i]) == req_type[i]);
+		requiredOk = requiredOk && EXXDataSizeType_getRequiredType(req_value[i]) == req_type[i];
+
+	Test_assert(test, "getRequiredType all rows", requiredOk);
 }
 
 static void Test_oixxBufferConsume(Test *test) {
 
 	Test_setModule(test, "oiXX Buffer_consumeSizeType");
+
+	Bool exactFitOk = true;
+	Bool shortOk = true;
+	Bool shortNullErrOk = true;
 
 	for(U64 w = 0; w < 4; ++w) {
 
@@ -146,10 +153,8 @@ static void Test_oixxBufferConsume(Test *test) {
 			U64 result = 0xDEADBEEF;
 			Error err = Error_none();
 
-			Test_assert(test, "consume exact fit",
-				Buffer_consumeSizeType(&buf, type, &result, &err) && result == leValues[w][r] &&
-				Buffer_length(buf) == 0
-			);
+			exactFitOk = exactFitOk && Buffer_consumeSizeType(&buf, type, &result, &err) && result == leValues[w][r] &&
+				Buffer_length(buf) == 0;
 		}
 
 		//One byte short: the consume must refuse, leave buf untouched and zero *result. Run once per width
@@ -163,23 +168,38 @@ static void Test_oixxBufferConsume(Test *test) {
 		U64 shortResult = 0xDEADBEEF;
 		Error shortErr = Error_none();
 
-		Test_assert(test, "consume one short fails", !Buffer_consumeSizeType(&shortBuf, type, &shortResult, &shortErr));
-		Test_assert(test, "consume one short result zero", shortResult == 0);
-		Test_assert(test, "consume one short buf unchanged", Buffer_length(shortBuf) == width - 1);
+		const Bool shortRefused = !Buffer_consumeSizeType(&shortBuf, type, &shortResult, &shortErr);
+
+		//U8 refuses with NullPointer paramId 0, every other width with OutOfBounds paramId 1.
+		const Bool shortErrOk = width == 1 ?
+			shortErr.genericError == EGenericError_NullPointer && shortErr.paramId == 0 :
+			shortErr.genericError == EGenericError_OutOfBounds && shortErr.paramId == 1;
+
+		shortOk = shortOk && shortRefused && shortResult == 0 &&
+			Buffer_length(shortBuf) == width - 1 && shortErrOk;
 
 		//The same short-buffer refusal with a NULL Error must still return false and still leave buf alone;
 		//*result is zeroed by the function before it reads, so it is 0 here too.
 		Buffer shortBuf2 = Buffer_createRef(shortData, width - 1);
 		U64 shortResult2 = 0xDEADBEEF;
 
-		Test_assert(test, "consume one short null e_rr", !Buffer_consumeSizeType(&shortBuf2, type, &shortResult2, NULL) &&
-			shortResult2 == 0 && Buffer_length(shortBuf2) == width - 1
-		);
+		shortNullErrOk = shortNullErrOk && !Buffer_consumeSizeType(&shortBuf2, type, &shortResult2, NULL) &&
+			shortResult2 == 0 && Buffer_length(shortBuf2) == width - 1;
 	}
+
+	Test_assert(test, "consume exact fit all widths", exactFitOk);
+	Test_assert(test, "consume one short refused all widths", shortOk);
+	Test_assert(test, "consume one short null e_rr all widths", shortNullErrOk);
 }
 static void Test_oixxForceRW(Test *test) {
 
 	Test_setModule(test, "oiXX Buffer_forceRead/WriteSizeType");
+
+	Bool forceReadOk = true;
+	Bool forceWriteOk = true;
+	Bool truncOk = true;
+	Bool readRefusedOk = true;
+	Bool writeRefusedOk = true;
 
 	for(U64 w = 0; w < 4; ++w) {
 
@@ -193,7 +213,8 @@ static void Test_oixxForceRW(Test *test) {
 			Error heapErr = Error_none();
 
 			if(!BasicAllocator_instance.alloc(NULL, width, &heapBuf, &heapErr)) {
-				Test_assert(test, "force heap alloc", false);
+				forceReadOk = false;
+				forceWriteOk = false;
 				continue;
 			}
 
@@ -202,23 +223,20 @@ static void Test_oixxForceRW(Test *test) {
 			for(U64 b = 0; b < width; ++b)
 				heap[b] = leBytes[w][r][b];
 
-			Test_assert(test, "forceRead little endian", Buffer_forceReadSizeType(heap, type) == leValues[w][r]);
+			forceReadOk = forceReadOk && Buffer_forceReadSizeType(heap, type) == leValues[w][r];
 
 			//forceWrite must store the same little endian bytes back and report the width
 			for(U64 b = 0; b < width; ++b)
 				heap[b] = 0;
 
-			Test_assert(test, "forceWrite returns width", Buffer_forceWriteSizeType(heap, type, leValues[w][r]) == width);
+			const U64 written = Buffer_forceWriteSizeType(heap, type, leValues[w][r]);
+			Bool bytesOk = written == width;
 
-			Bool bytesOk = true;
-
-			for(U64 b = 0; b < width; ++b)
-				if(heap[b] != leBytes[w][r][b]) {
+			for(U64 b = 0; bytesOk && b < width; ++b)
+				if(heap[b] != leBytes[w][r][b])
 					bytesOk = false;
-					break;
-				}
 
-			Test_assert(test, "forceWrite little endian", bytesOk);
+			forceWriteOk = forceWriteOk && bytesOk;
 
 			BasicAllocator_instance.free(NULL, heapBuf);
 		}
@@ -228,7 +246,7 @@ static void Test_oixxForceRW(Test *test) {
 		Error truncErr = Error_none();
 
 		if(!BasicAllocator_instance.alloc(NULL, width, &truncBuf, &truncErr)) {
-			Test_assert(test, "force trunc heap alloc", false);
+			truncOk = false;
 			continue;
 		}
 
@@ -237,44 +255,43 @@ static void Test_oixxForceRW(Test *test) {
 		for(U64 b = 0; b < width; ++b)
 			heap[b] = 0;
 
-		Test_assert(test, "forceWrite truncates", Buffer_forceWriteSizeType(heap, type, truncValue[w]) == width);
+		const U64 truncWritten = Buffer_forceWriteSizeType(heap, type, truncValue[w]);
+		Bool truncBytesOk = truncWritten == width;
 
-		Bool truncOk = true;
+		for(U64 b = 0; truncBytesOk && b < width; ++b)
+			if(heap[b] != truncBytes[w][b])
+				truncBytesOk = false;
 
-		for(U64 b = 0; b < width; ++b)
-			if(heap[b] != truncBytes[w][b]) {
-				truncOk = false;
-				break;
-			}
-
-		Test_assert(test, "forceWrite truncated bytes", truncOk);
+		truncOk = truncOk && truncBytesOk;
 
 		BasicAllocator_instance.free(NULL, truncBuf);
 
 		//NULL ptr and invalid type both read as 0; a write reports 0 and stores nothing
-		Test_assert(test, "forceRead null ptr", Buffer_forceReadSizeType(NULL, type) == 0);
-		Test_assert(test, "forceRead invalid type", Buffer_forceReadSizeType((const U8*) "", EXXDataSizeType_Count) == 0);
+		readRefusedOk = readRefusedOk && Buffer_forceReadSizeType(NULL, type) == 0 &&
+			Buffer_forceReadSizeType((const U8*) "", EXXDataSizeType_Count) == 0;
 
 		U8 pattern[8];
 
 		for(U64 b = 0; b < sizeof(pattern); ++b)
 			pattern[b] = 0xAA;
 
-		Test_assert(test, "forceWrite null ptr", Buffer_forceWriteSizeType(NULL, type, 1) == 0);
-		Test_assert(test, "forceWrite invalid type", Buffer_forceWriteSizeType(pattern, EXXDataSizeType_Count, 1) == 0);
-
+		const U64 nullWrite = Buffer_forceWriteSizeType(NULL, type, 1);
+		const U64 invalidWrite = Buffer_forceWriteSizeType(pattern, EXXDataSizeType_Count, 1);
 		Bool patternOk = true;
 
 		for(U64 b = 0; b < sizeof(pattern); ++b)
-			if(pattern[b] != 0xAA) {
+			if(pattern[b] != 0xAA)
 				patternOk = false;
-				break;
-			}
 
-		Test_assert(test, "forceWrite invalid type stores nothing", patternOk);
+		writeRefusedOk = writeRefusedOk && nullWrite == 0 && invalidWrite == 0 && patternOk;
 	}
-}
 
+	Test_assert(test, "forceRead little endian all rows", forceReadOk);
+	Test_assert(test, "forceWrite little endian all rows", forceWriteOk);
+	Test_assert(test, "forceWrite truncates all widths", truncOk);
+	Test_assert(test, "forceRead refusals all widths", readRefusedOk);
+	Test_assert(test, "forceWrite refusals all widths", writeRefusedOk);
+}
 static Bool Test_oixxReadCursor(
 	Test *test, const U8 *data, U64 len, const RefPtrType *type, const Allocator *alloc,
 	MemoryStreamRef **stream, StreamCursor *cursor
@@ -301,6 +318,11 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 
 	const Allocator alloc = BasicAllocator_instance;
 	const RefPtrType type = MemoryStream_makeType(&alloc);
+
+	Bool limitOk = true;
+	Bool patternOk = true;
+	Bool pastEndOk = true;
+	Bool nullErrOk = true;
 
 	for(U64 w = 0; w < 4; ++w) {
 
@@ -330,49 +352,46 @@ static void Test_oixxStreamCursorConsume(Test *test) {
 		U64 it = 0, result = 0xDEADBEEF;
 		Error err = Error_none();
 
-		Test_assert(test, "cursor consume limit row",
-			StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, &err) && result == leValues[w][1] &&
-			it == width
-		);
+		limitOk = limitOk && StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, &err) &&
+			result == leValues[w][1] && it == width;
 
 		//The next exact fit reads the byte-order pattern value at offset `width`
 		err = Error_none();
-		Test_assert(test, "cursor consume pattern row",
-			StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, &err) && result == leValues[w][2] &&
-			it == 2 * width
-		);
 
-		//Limit+1: consuming again starts past the stream end and must refuse, leaving *it unchanged
+		patternOk = patternOk && StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, &err) &&
+			result == leValues[w][2] && it == 2 * width;
+
+		//Limit+1: consuming again starts past the stream end and must refuse, leaving *it unchanged; the refusal
+		// is out of bounds at paramId 2 (StreamCursor_read).
 		U64 resultAfter = 0xDEADBEEF;
 		err = Error_none();
 
-		Test_assert(test, "cursor consume past end fails",
-			!StreamCursor_consumeSizeType(&cursor, &it, type_, &resultAfter, &alloc, &err) &&
-			err.genericError == EGenericError_OutOfBounds && it == 2 * width
-		);
+		pastEndOk = pastEndOk && !StreamCursor_consumeSizeType(&cursor, &it, type_, &resultAfter, &alloc, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 2 && it == 2 * width;
 
 		//The same past-end refusal with a NULL Error must still return false and leave *it alone; *result is
 		// zeroed by the function before it reads, so it is 0 here
 		U64 resultNull = 0xDEADBEEF;
 		U64 itBeforeNull = it;
 
-		Test_assert(test, "cursor consume past end null e_rr",
-			!StreamCursor_consumeSizeType(&cursor, &it, type_, &resultNull, &alloc, NULL) &&
-			resultNull == 0 && it == itBeforeNull
-		);
+		pastEndOk = pastEndOk && !StreamCursor_consumeSizeType(&cursor, &it, type_, &resultNull, &alloc, NULL) &&
+			resultNull == 0 && it == itBeforeNull;
 
 		//A success row with a NULL Error must still work and still read a non-zero value; rewind to offset 0
 		it = 0;
 		result = 0xDEADBEEF;
 
-		Test_assert(test, "cursor consume null e_rr",
-			StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, NULL) && result == leValues[w][1] &&
-			it == width
-		);
+		nullErrOk = nullErrOk && StreamCursor_consumeSizeType(&cursor, &it, type_, &result, &alloc, NULL) &&
+			result == leValues[w][1] && it == width;
 
 		StreamCursor_close(&cursor, &alloc);
 		RefPtr_dec(&stream);
 	}
+
+	Test_assert(test, "cursor consume limit row all widths", limitOk);
+	Test_assert(test, "cursor consume pattern row all widths", patternOk);
+	Test_assert(test, "cursor consume past end all widths", pastEndOk);
+	Test_assert(test, "cursor consume null e_rr all widths", nullErrOk);
 }
 static void Test_oixxStreamCursorAppend(Test *test) {
 
@@ -380,6 +399,12 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 	const Allocator alloc = BasicAllocator_instance;
 	const RefPtrType type = MemoryStream_makeType(&alloc);
+
+	Bool limitOk = true;
+	Bool patternOk = true;
+	Bool pastEndOk = true;
+	Bool storedOk = true;
+	Bool nullErrOk = true;
 
 	for(U64 w = 0; w < 4; ++w) {
 
@@ -405,27 +430,23 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 		U64 it = 0;
 		Error err = Error_none();
 
-		Test_assert(test, "cursor append limit row",
-			StreamCursor_appendSizeType(&cursor, &it, leValues[w][1], type_, &alloc, &err) && it == width
-		);
+		limitOk = limitOk && StreamCursor_appendSizeType(&cursor, &it, leValues[w][1], type_, &alloc, &err) &&
+			it == width;
 
-		Test_assert(test, "cursor append pattern row",
-			StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, &err) && it == 2 * width
-		);
+		patternOk = patternOk && StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, &err) &&
+			it == 2 * width;
 
-		//Limit+1: the next append runs past the fixed stream end and must refuse, leaving *it alone
+		//Limit+1: the next append runs past the fixed stream end and must refuse, leaving *it alone; the refusal
+		// is out of bounds at paramId 3 (StreamCursor_write).
 		U64 itBefore = it;
 		err = Error_none();
 
-		Test_assert(test, "cursor append past end fails",
-			!StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, &err) &&
-			err.genericError == EGenericError_OutOfBounds && it == itBefore
-		);
+		pastEndOk = pastEndOk && !StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 3 && it == itBefore;
 
 		//The same past-end refusal with a NULL Error must still return false and leave *it alone
-		Test_assert(test, "cursor append past end null e_rr",
-			!StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, NULL) && it == itBefore
-		);
+		pastEndOk = pastEndOk && !StreamCursor_appendSizeType(&cursor, &it, leValues[w][2], type_, &alloc, NULL) &&
+			it == itBefore;
 
 		StreamCursor_close(&cursor, &alloc);
 
@@ -442,7 +463,7 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 			if(ms->data.ptr[width + b] != leBytes[w][2][b])
 				bytesOk = false;
 
-		Test_assert(test, "append stored little endian limit+pattern", bytesOk);
+		storedOk = storedOk && bytesOk;
 
 		RefPtr_dec(&stream);
 
@@ -464,9 +485,8 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 
 		U64 itNull = 0;
 
-		Test_assert(test, "cursor append null e_rr",
-			StreamCursor_appendSizeType(&cursor2, &itNull, leValues[w][2], type_, &alloc, NULL) && itNull == width
-		);
+		nullErrOk = nullErrOk && StreamCursor_appendSizeType(&cursor2, &itNull, leValues[w][2], type_, &alloc, NULL) &&
+			itNull == width;
 
 		StreamCursor_close(&cursor2, &alloc);
 
@@ -477,10 +497,16 @@ static void Test_oixxStreamCursorAppend(Test *test) {
 			if(ms2->data.ptr[b] != leBytes[w][2][b])
 				bytesOk2 = false;
 
-		Test_assert(test, "append null e_rr stored bytes", bytesOk2);
+		nullErrOk = nullErrOk && bytesOk2;
 
 		RefPtr_dec(&stream2);
 	}
+
+	Test_assert(test, "cursor append limit row all widths", limitOk);
+	Test_assert(test, "cursor append pattern row all widths", patternOk);
+	Test_assert(test, "cursor append past end all widths", pastEndOk);
+	Test_assert(test, "append stored little endian all widths", storedOk);
+	Test_assert(test, "cursor append null e_rr all widths", nullErrOk);
 }
 
 //The guard rows drive every checked pointer of the three size type functions with NULL and pass the

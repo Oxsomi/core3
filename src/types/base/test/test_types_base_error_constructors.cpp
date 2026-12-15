@@ -105,98 +105,103 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 		const C8 msgConstData[]            = "Error_constData()::paramId subId";
 		const C8 msgStderr[]               = "Error_stderr()::subId errno";
 
-		Error e = Error_platformError(101, 0xDEADBEEFCAFEBABEull, msgPlatform);
-		Test_assert(test, "Error_platformError::code", e.genericError == EGenericError_PlatformError);
-		Test_assert(test, "Error_platformError::fields", e.errorSubId == 101 && e.paramId == 0);
-		Test_assert(test, "Error_platformError::fields", e.paramValue0 == 0xDEADBEEFCAFEBABEull && e.paramValue1 == 0);
-		Test_assert(test, "Error_platformError::fields", e.errorStr == msgPlatform);
-		e = Error_unauthorized(102, msgUnauthorized);
-		Test_assert(test, "Error_unauthorized::code", e.genericError == EGenericError_Unauthorized);
-		Test_assert(test, "Error_unauthorized::fields", e.errorSubId == 102 && e.paramId == 0);
-		Test_assert(test, "Error_unauthorized::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_unauthorized::fields", e.errorStr == msgUnauthorized);
-		e = Error_notFound(103, 203, msgNotFound);
-		Test_assert(test, "Error_notFound::code", e.genericError == EGenericError_NotFound);
-		Test_assert(test, "Error_notFound::fields", e.errorSubId == 103 && e.paramId == 203);
-		Test_assert(test, "Error_notFound::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_notFound::fields", e.errorStr == msgNotFound);
-		e = Error_divideByZero(104, 0x1111111111ull, 0x2222222222ull, msgDivideByZero);
-		Test_assert(test, "Error_divideByZero::code", e.genericError == EGenericError_DivideByZero);
-		Test_assert(test, "Error_divideByZero::fields", e.errorSubId == 104 && e.paramId == 0);
-		Test_assert(test, "Error_divideByZero::fields", e.paramValue0 == 0x1111111111ull && e.paramValue1 == 0x2222222222ull);
-		Test_assert(test, "Error_divideByZero::fields", e.errorStr == msgDivideByZero);
-		e = Error_overflow(205, 0x3333333333ull, 0x4444444444ull, msgOverflow);
-		Test_assert(test, "Error_overflow::code", e.genericError == EGenericError_Overflow);
-		Test_assert(test, "Error_overflow::fields", e.errorSubId == 0 && e.paramId == 205);
-		Test_assert(test, "Error_overflow::fields", e.paramValue0 == 0x3333333333ull && e.paramValue1 == 0x4444444444ull);
-		Test_assert(test, "Error_overflow::fields", e.errorStr == msgOverflow);
-		e = Error_underflow(206, 0x5555555555ull, 0x6666666666ull, msgUnderflow);
-		Test_assert(test, "Error_underflow::code", e.genericError == EGenericError_Underflow);
-		Test_assert(test, "Error_underflow::fields", e.errorSubId == 0 && e.paramId == 206);
-		Test_assert(test, "Error_underflow::fields", e.paramValue0 == 0x5555555555ull && e.paramValue1 == 0x6666666666ull);
-		Test_assert(test, "Error_underflow::fields", e.errorStr == msgUnderflow);
-		e = Error_invalidEnum(207, 0x7777777777ull, 0x8888888888ull, msgInvalidEnum);
-		Test_assert(test, "Error_invalidEnum::code", e.genericError == EGenericError_InvalidEnum);
-		Test_assert(test, "Error_invalidEnum::fields", e.errorSubId == 0 && e.paramId == 207);
-		Test_assert(test, "Error_invalidEnum::fields", e.paramValue0 == 0x7777777777ull && e.paramValue1 == 0x8888888888ull);
-		Test_assert(test, "Error_invalidEnum::fields", e.errorStr == msgInvalidEnum);
-		e = Error_invalidParameter(208, 108, msgInvalidParameter);
-		Test_assert(test, "Error_invalidParameter::code", e.genericError == EGenericError_InvalidParameter);
-		Test_assert(test, "Error_invalidParameter::fields", e.errorSubId == 108 && e.paramId == 208);
-		Test_assert(test, "Error_invalidParameter::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_invalidParameter::fields", e.errorStr == msgInvalidParameter);
-		e = Error_invalidOperation(109, msgInvalidOperation);
-		Test_assert(test, "Error_invalidOperation::code", e.genericError == EGenericError_InvalidOperation);
-		Test_assert(test, "Error_invalidOperation::fields", e.errorSubId == 109 && e.paramId == 0);
-		Test_assert(test, "Error_invalidOperation::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_invalidOperation::fields", e.errorStr == msgInvalidOperation);
-		e = Error_invalidCast(110, 310, 410, msgInvalidCast);
-		Test_assert(test, "Error_invalidCast::code", e.genericError == EGenericError_InvalidCast);
-		Test_assert(test, "Error_invalidCast::fields", e.errorSubId == 110 && e.paramId == 0);
-		Test_assert(test, "Error_invalidCast::fields", e.paramValue0 == 310 && e.paramValue1 == 410);
-		Test_assert(test, "Error_invalidCast::fields", e.errorStr == msgInvalidCast);
-		e = Error_rateLimit(111, 0x9999999999999999ull, msgRateLimit);
-		Test_assert(test, "Error_rateLimit::code", e.genericError == EGenericError_RateLimit);
-		Test_assert(test, "Error_rateLimit::fields", e.errorSubId == 111 && e.paramId == 0);
-		Test_assert(test, "Error_rateLimit::fields", e.paramValue0 == 0x9999999999999999ull && e.paramValue1 == 0);
-		Test_assert(test, "Error_rateLimit::fields", e.errorStr == msgRateLimit);
-		e = Error_loopLimit(112, 0x1234567890ABCDEFull, msgLoopLimit);
-		Test_assert(test, "Error_loopLimit::code", e.genericError == EGenericError_LoopLimit);
-		Test_assert(test, "Error_loopLimit::fields", e.errorSubId == 112 && e.paramId == 0);
-		Test_assert(test, "Error_loopLimit::fields", e.paramValue0 == 0x1234567890ABCDEFull && e.paramValue1 == 0);
-		Test_assert(test, "Error_loopLimit::fields", e.errorStr == msgLoopLimit);
-		e = Error_alreadyDefined(113, msgAlreadyDefined);
-		Test_assert(test, "Error_alreadyDefined::code", e.genericError == EGenericError_AlreadyDefined);
-		Test_assert(test, "Error_alreadyDefined::fields", e.errorSubId == 113 && e.paramId == 0);
-		Test_assert(test, "Error_alreadyDefined::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_alreadyDefined::fields", e.errorStr == msgAlreadyDefined);
-		e = Error_unimplemented(114, msgUnimplemented);
-		Test_assert(test, "Error_unimplemented::code", e.genericError == EGenericError_Unimplemented);
-		Test_assert(test, "Error_unimplemented::fields", e.errorSubId == 114 && e.paramId == 0);
-		Test_assert(test, "Error_unimplemented::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_unimplemented::fields", e.errorStr == msgUnimplemented);
-		e = Error_unsupportedOperation(115, msgUnsupportedOperation);
-		Test_assert(test, "Error_unsupportedOperation::code", e.genericError == EGenericError_UnsupportedOperation);
-		Test_assert(test, "Error_unsupportedOperation::fields", e.errorSubId == 115 && e.paramId == 0);
-		Test_assert(test, "Error_unsupportedOperation::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_unsupportedOperation::fields", e.errorStr == msgUnsupportedOperation);
-		e = Error_timedOut(116, 0xFEDCBA9876543210ull, msgTimedOut);
-		Test_assert(test, "Error_timedOut::code", e.genericError == EGenericError_TimedOut);
-		Test_assert(test, "Error_timedOut::fields", e.errorSubId == 116 && e.paramId == 0);
-		Test_assert(test, "Error_timedOut::fields", e.paramValue0 == 0xFEDCBA9876543210ull && e.paramValue1 == 0);
-		Test_assert(test, "Error_timedOut::fields", e.errorStr == msgTimedOut);
-		e = Error_constData(217, 117, msgConstData);
-		Test_assert(test, "Error_constData::code", e.genericError == EGenericError_ConstData);
-		Test_assert(test, "Error_constData::fields", e.errorSubId == 117 && e.paramId == 217);
-		Test_assert(test, "Error_constData::fields", e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_constData::fields", e.errorStr == msgConstData);
+	//One row per constructor: the name, the Error it builds and the fields it must store.
+	struct ErrorRow {
+		const C8 *name;
+		Error e;
+		EGenericError kind;
+		U32 subId;
+		U32 paramId;
+		U64 value0;
+		U64 value1;
+		const C8 *str;
+	};
 
-		errno = 42;
-		e = Error_stderr(118, msgStderr);
-		Test_assert(test, "Error_stderr::code", e.genericError == EGenericError_Stderr);
-		Test_assert(test, "Error_stderr::fields", e.errorSubId == 118 && e.paramId == 0);
-		Test_assert(test, "Error_stderr::fields", e.paramValue0 == 42 && e.paramValue1 == 0);
-		Test_assert(test, "Error_stderr::fields", e.errorStr == msgStderr);
+	errno = 42;
+
+	const ErrorRow rows[] = {
+		{
+			"Error_platformError", Error_platformError(101, 0xDEADBEEFCAFEBABEull, msgPlatform),
+			EGenericError_PlatformError, 101, 0, 0xDEADBEEFCAFEBABEull, 0, msgPlatform
+		},
+		{
+			"Error_unauthorized", Error_unauthorized(102, msgUnauthorized),
+			EGenericError_Unauthorized, 102, 0, 0, 0, msgUnauthorized
+		},
+		{
+			"Error_notFound", Error_notFound(103, 203, msgNotFound),
+			EGenericError_NotFound, 103, 203, 0, 0, msgNotFound
+		},
+		{
+			"Error_divideByZero", Error_divideByZero(104, 0x1111111111ull, 0x2222222222ull, msgDivideByZero),
+			EGenericError_DivideByZero, 104, 0, 0x1111111111ull, 0x2222222222ull, msgDivideByZero
+		},
+		{
+			"Error_overflow", Error_overflow(205, 0x3333333333ull, 0x4444444444ull, msgOverflow),
+			EGenericError_Overflow, 0, 205, 0x3333333333ull, 0x4444444444ull, msgOverflow
+		},
+		{
+			"Error_underflow", Error_underflow(206, 0x5555555555ull, 0x6666666666ull, msgUnderflow),
+			EGenericError_Underflow, 0, 206, 0x5555555555ull, 0x6666666666ull, msgUnderflow
+		},
+		{
+			"Error_invalidEnum", Error_invalidEnum(207, 0x7777777777ull, 0x8888888888ull, msgInvalidEnum),
+			EGenericError_InvalidEnum, 0, 207, 0x7777777777ull, 0x8888888888ull, msgInvalidEnum
+		},
+		{
+			"Error_invalidParameter", Error_invalidParameter(208, 108, msgInvalidParameter),
+			EGenericError_InvalidParameter, 108, 208, 0, 0, msgInvalidParameter
+		},
+		{
+			"Error_invalidOperation", Error_invalidOperation(109, msgInvalidOperation),
+			EGenericError_InvalidOperation, 109, 0, 0, 0, msgInvalidOperation
+		},
+		{
+			"Error_invalidCast", Error_invalidCast(110, 310, 410, msgInvalidCast),
+			EGenericError_InvalidCast, 110, 0, 310, 410, msgInvalidCast
+		},
+		{
+			"Error_rateLimit", Error_rateLimit(111, 0x9999999999999999ull, msgRateLimit),
+			EGenericError_RateLimit, 111, 0, 0x9999999999999999ull, 0, msgRateLimit
+		},
+		{
+			"Error_loopLimit", Error_loopLimit(112, 0x1234567890ABCDEFull, msgLoopLimit),
+			EGenericError_LoopLimit, 112, 0, 0x1234567890ABCDEFull, 0, msgLoopLimit
+		},
+		{
+			"Error_alreadyDefined", Error_alreadyDefined(113, msgAlreadyDefined),
+			EGenericError_AlreadyDefined, 113, 0, 0, 0, msgAlreadyDefined
+		},
+		{
+			"Error_unimplemented", Error_unimplemented(114, msgUnimplemented),
+			EGenericError_Unimplemented, 114, 0, 0, 0, msgUnimplemented
+		},
+		{
+			"Error_unsupportedOperation", Error_unsupportedOperation(115, msgUnsupportedOperation),
+			EGenericError_UnsupportedOperation, 115, 0, 0, 0, msgUnsupportedOperation
+		},
+		{
+			"Error_timedOut", Error_timedOut(116, 0xFEDCBA9876543210ull, msgTimedOut),
+			EGenericError_TimedOut, 116, 0, 0xFEDCBA9876543210ull, 0, msgTimedOut
+		},
+		{
+			"Error_constData", Error_constData(217, 117, msgConstData),
+			EGenericError_ConstData, 117, 217, 0, 0, msgConstData
+		},
+		{
+			"Error_stderr", Error_stderr(118, msgStderr),
+			EGenericError_Stderr, 118, 0, 42, 0, msgStderr
+		}
+	};
+
+	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		const ErrorRow &row = rows[i];
+		const C8 *want = row.str;
+		Test_assert(test, row.name, row.e.genericError == row.kind && row.e.errorSubId == row.subId &&
+			row.e.paramId == row.paramId && row.e.paramValue0 == row.value0 && row.e.paramValue1 == row.value1 &&
+			(row.e.errorStr == want)
+		);
+	}
 	}
 
 #if _OXC3_ERROR_STACKTRACE > 1
@@ -232,10 +237,10 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 	// truthiness against (Test_assert2); every constructor row above is a non-None member.
 	{
 		Error e = Error_none();
-		Test_assert(test, "Error_none::falsy", e.genericError == EGenericError_None);
-		Test_assert(test, "Error_none::falsy", e.errorSubId == 0 && e.paramId == 0 && e.paramValue0 == 0 && e.paramValue1 == 0);
-		Test_assert(test, "Error_none::falsy", e.errorStr == NULL);
-		Test_assert(test, "Error_none::falsy", e.stackTrace[0] == NULL);
+		Test_assert(test, "Error_none::falsy", e.genericError == EGenericError_None && e.errorSubId == 0 && e.paramId == 0 &&
+			e.paramValue0 == 0 && e.paramValue1 == 0 && e.stackTrace[0] == NULL &&
+			(e.errorStr == NULL)
+		);
 	}
 
 	Test_setModule(test, "Error constructors::NULL errorStr");
@@ -254,10 +259,10 @@ extern "C" void Test_errorConstructors(oxc::c::Test *test) {
 		// wide in the U64; a sign-extending cast would store 0xFFFFFFFFFFFFFFFF instead.
 		errno = 0x7FFFFFFF;
 		e = Error_stderr(119, msgErrno);
-		Test_assert(test, "Error_stderr::errno", e.paramValue0 == 0x7FFFFFFF && e.errorSubId == 119);
+		Test_assert(test, "Error_stderr::errno max", e.paramValue0 == 0x7FFFFFFF && e.errorSubId == 119);
 
 		errno = -1;
 		e = Error_stderr(119, msgErrno);
-		Test_assert(test, "Error_stderr::errno", e.paramValue0 == 0xFFFFFFFFull);
+		Test_assert(test, "Error_stderr::errno -1", e.paramValue0 == 0xFFFFFFFFull);
 	}
 }

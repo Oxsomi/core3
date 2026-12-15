@@ -27,6 +27,7 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/c8.h"
 }}
 
 //Tables, row struct and helpers live in an anonymous namespace: internal linkage keeps the
@@ -177,7 +178,6 @@ static void Test_flpConvertRunRows(Test *test, const FlpConvertRow *rows, const 
 //Reports the first F16 pattern that did not survive an F16 > F32 > F16 round trip as fixed-width 4-digit hex.
 static void Test_flpConvertReportBadPattern(Test *test, const U64 pattern) {
 
-	static const C8 digits[] = "0123456789abcdef";
 	static const C8 prefix[] = "F16 round-trip first bad pattern 0x";
 	C8 message[sizeof(prefix) + 4];
 	U64 i = 0;
@@ -188,7 +188,7 @@ static void Test_flpConvertReportBadPattern(Test *test, const U64 pattern) {
 	}
 
 	for(I32 shift = 12; shift >= 0; shift -= 4)
-		message[i++] = digits[(pattern >> shift) & 0xF];
+		message[i++] = C8_createHex((U8) ((pattern >> shift) & 0xF));
 	message[i] = '\0';
 
 	Test_print(test, message);

@@ -191,7 +191,7 @@ static const TypeCastSafeIntFromUIntRow typeCastSafeIntU32fromUIntRows[] = {
 	Error err = Error_none();                                                                                           \
 					\
 	Test_assert(test, #fn "_nullRes", !fn(0, NULL, &err) && err.genericError == EGenericError_NullPointer);             \
-	Test_assert(test, #fn "_nullRes", !fn(0, NULL, NULL));                                                              \
+	Test_assert(test, #fn "_nullRes nullErr", !fn(0, NULL, NULL));                                                      \
 } while(0)
 
 extern "C" void Test_typeCastSafeIntRows(oxc::c::Test *test) {

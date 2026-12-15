@@ -91,13 +91,17 @@ void Test_platformEnvParseBool(Test *test) {
 	for(U64 i = 0; i < sizeof(s_boolReject) / sizeof(s_boolReject[0]); ++i) {
 
 		const CharString value = CharString_createRefCStrConst(s_boolReject[i]);
+		const C8 *name = s_boolReject[i][0] ? s_boolReject[i] : "empty";
 
 		//Bool has one bit, so both sentinel directions are tried: untouched must hold either way.
+		Bool keptSentinel = true;
 
 		for(U64 pass = 0; pass < 2; ++pass) {
 			Bool result = (Bool) pass;
-			Test_assert(test, s_boolReject[i], !Platform_parseEnvBool(value, &result) && result == (Bool) pass);
+			keptSentinel = keptSentinel && !Platform_parseEnvBool(value, &result) && result == (Bool) pass;
 		}
+
+		Test_assert(test, name, keptSentinel);
 	}
 
 	//The functions check their result pointer first; a null CharString is what an unset variable returns.
@@ -167,7 +171,8 @@ void Test_platformEnvParseU64(Test *test) {
 	for(U64 i = 0; i < sizeof(s_u64Reject) / sizeof(s_u64Reject[0]); ++i) {
 		U64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_u64Reject[i]);
-		Test_assert(test, s_u64Reject[i], !Platform_parseEnvU64(value, &result) && result == sentinel);
+		const C8 *name = s_u64Reject[i][0] ? s_u64Reject[i] : "empty";
+		Test_assert(test, name, !Platform_parseEnvU64(value, &result) && result == sentinel);
 	}
 
 	const CharString nullValue = CharString_createNull();
@@ -224,7 +229,8 @@ void Test_platformEnvParseI64(Test *test) {
 	for(U64 i = 0; i < sizeof(s_i64Reject) / sizeof(s_i64Reject[0]); ++i) {
 		I64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_i64Reject[i]);
-		Test_assert(test, s_i64Reject[i], !Platform_parseEnvI64(value, &result) && result == sentinel);
+		const C8 *name = s_i64Reject[i][0] ? s_i64Reject[i] : "empty";
+		Test_assert(test, name, !Platform_parseEnvI64(value, &result) && result == sentinel);
 	}
 
 	const CharString nullValue = CharString_createNull();
@@ -292,7 +298,8 @@ void Test_platformEnvParseF64(Test *test) {
 	for(U64 i = 0; i < sizeof(s_f64Reject) / sizeof(s_f64Reject[0]); ++i) {
 		F64 result = sentinel;
 		const CharString value = CharString_createRefCStrConst(s_f64Reject[i]);
-		Test_assert(test, s_f64Reject[i], !Platform_parseEnvF64(value, &result) && result == sentinel);
+		const C8 *name = s_f64Reject[i][0] ? s_f64Reject[i] : "empty";
+		Test_assert(test, name, !Platform_parseEnvF64(value, &result) && result == sentinel);
 	}
 
 	const CharString nullValue = CharString_createNull();
