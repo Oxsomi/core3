@@ -71,21 +71,20 @@ namespace {
 		gfx::DeviceBuffer buffer;
 		gfx::CommandList list;
 		Error err = Error_none();
-		auto ok = dev.createBuffer(EDeviceBufferUsage_None, r.flags, "Fill refusal", 64, buffer, table, &t->err);
 
-		if(!Test_assert(t, "refusalBuffer", ok))
+		if(!Test_assert(t, "refusalSetup",
+			dev.createBuffer(EDeviceBufferUsage_None, r.flags, "Fill refusal", 64, buffer, table, &t->err) &&
+			dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err) && list.begin(true, &t->err)
+		))
 			return false;
-
-		if(!Test_assert(t, "refusalList", dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err)))
-			return false;
-
-		Test_assert(t, "refusalBegin", list.begin(true, &t->err));
 
 		if(r.scoped) {
 			gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
 
-			if(r.twice)
-				Test_assert(t, "twiceFirst", scope.fillBuffer(buffer, 0, 16, 0x11111111u, &t->err));
+			if(!Test_assert(t, "refusalScope", (Bool) scope &&
+				(!r.twice || scope.fillBuffer(buffer, 0, 16, 0x11111111u, &t->err))
+			))
+				return false;
 
 			Test_assert(t, r.name, !scope.fillBuffer(buffer, r.offset, r.length, 0xA5A5A5A5u, &err) &&
 				err.genericError == r.kind && err.paramId == r.paramId && err.errorSubId == r.subId
@@ -115,30 +114,16 @@ namespace {
 		DescriptorLayoutInfo layoutInfo{};
 		layoutInfo.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
 
-		if(!Test_assert(t, "targetsBindingsRef",
-			ListDescriptorBinding_createRefConst(&binding, 1, &layoutInfo.bindings, &t->err)
-		))
-			return false;
-
-		if(!Test_assert(t, "targetsNamesRef",
-			ListCharString_createRefConst(names, 1, &layoutInfo.bindingNames, &t->err)
-		))
-			return false;
-
 		DescriptorHeapInfo heapInfo{};
 		heapInfo.flags = EDescriptorHeapFlags_AllowBindless;
 		heapInfo.maxBuffersRW = 4;
 		heapInfo.maxDescriptorTables = 1;
 
-		if(!Test_assert(t, "targetsHeap", dev.createDescriptorHeap(heapInfo, "Fill targets heap", heap, &t->err)))
-			return false;
-
-		if(!Test_assert(t, "targetsLayout",
-			dev.createDescriptorLayout(layoutInfo, "Fill targets layout", layout, &t->err)
-		))
-			return false;
-
-		return Test_assert(t, "targetsTable",
+		return Test_assert(t, "fillTargets",
+			ListDescriptorBinding_createRefConst(&binding, 1, &layoutInfo.bindings, &t->err) &&
+			ListCharString_createRefConst(names, 1, &layoutInfo.bindingNames, &t->err) &&
+			dev.createDescriptorHeap(heapInfo, "Fill targets heap", heap, &t->err) &&
+			dev.createDescriptorLayout(layoutInfo, "Fill targets layout", layout, &t->err) &&
 			heap.createTable(layout, "Fill targets table", table, EDescriptorTableFlags_None, &t->err)
 		);
 	}
