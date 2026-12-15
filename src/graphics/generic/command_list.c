@@ -83,6 +83,9 @@ static void CommandList_resetScopeState(CommandList *commandList) {
 	for(U64 i = 0; i < EPipelineType_Count; ++i)
 		commandList->pipeline[i] = NULL;
 
+	commandList->boundImageCount = 0;
+	commandList->boundDepthFormat = EDepthStencilFormat_None;
+	commandList->boundSampleCount = EMSAASamples_Off;
 	commandList->boundDescriptorTable = NULL;
 	commandList->boundDescriptorHeap = NULL;
 	commandList->pushConstantSize = 0;
@@ -153,13 +156,8 @@ Bool CommandListRef_begin(CommandListRef *commandListRef, Bool doClear, U64 lock
 	if(commandList->state == ECommandListState_Open)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_begin() can only be called on non open cmdlist"));
 
-	//Without clear there is no rewind, and an open scope would keep recording into the previous recording's
-	// commands and region nesting.
-
-	if(!doClear && (commandList->tempStateFlags & ECommandStateFlags_HasScope))
-		retError(clean, Error_invalidState(
-			2, "CommandListRef_begin() can't be called without clear if a scope was left open"
-		));
+	if(!doClear && commandList->state == ECommandListState_Invalid)
+		retError(clean, Error_invalidState(2, "CommandListRef_begin() must clear an invalid recording"));
 
 	commandList->state = ECommandListState_Open;
 

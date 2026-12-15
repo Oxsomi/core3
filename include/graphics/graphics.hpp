@@ -936,7 +936,7 @@ namespace oxc {
 			// the C side sets ECommandStateFlags_InvalidState (command_list.c, startScope's clean path),
 			// and from there CommandListRef_end() hard-fails ("can't close a recording that was invalidated"),
 			// while calling endScope anyway trips validateScope, no scope is open,
-			// and marks the list permanently ECommandListState_Invalid.
+			// and marks the list ECommandListState_Invalid.
 			//So this object holds no list when refused (nothing to end), and the CALLER must treat falsy as an error:
 			// report it and abandon the recording.
 			//Testing it only to skip the body silently produces an empty frame,
@@ -945,8 +945,7 @@ namespace oxc {
 			// the next scope inherits InvalidState|HasScope,
 			// so ITS endScope rewinds everything it recorded and still reports success (CommandListRef_endScope's hide
 			// branch), work vanishes with no error anywhere.
-			//Recovery is by clear() or begin(true), which reset all per scope state;
-			// begin(false) refuses a list whose scope was left open.
+			//Recovery is by clear() or begin(true), which reset all per scope state.
 
 			explicit CommandScope(c::CommandListRef *l) noexcept : list(l) {}
 			~CommandScope() noexcept { end(); }

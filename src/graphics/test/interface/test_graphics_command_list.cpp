@@ -61,165 +61,6 @@ namespace {
 	}
 }
 
-//After a refused or abandoned scope the next recording starts clean; begin(false) refuses a scope left open.
-namespace scopeReset {
-	using namespace oxc;
-	using namespace oxc::c;
-	using namespace oxc::gfx;
-	const ImageRange all{ U32_MAX, U32_MAX };
-	const oxc::F32x4 black{};
-	Bool startRaw(CommandListRef *raw, U32 id, Error *e_rr) {
-		return CommandListRef_startScope(
-			raw, nullptr, id, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr
-		);
-	}
-
-	//A scope id may only be used once; the refusal invalidates the list, and a restarted recording is clean again.
-
-	void duplicateScopeId(Test *t, Device &dev, const gfx::RenderTexture &target) {
-
-		gfx::CommandList list = beginList(t, dev, "createRefusedRecover");
-
-		if(!list)
-			return;
-
-		gfx::CommandScope first = list.scope({}, 1, {}, &t->err);
-
-		if(!Test_assert(t, "duplicateSetup", (
-			(Bool) first && first.clearImagef(black.handle(), all, target.handle(), &t->err) && first.end(&t->err)
-		)))
-			return;
-
-		Error dup = Error_none();
-		Error endErr = Error_none();
-
-		Test_assert(t, "duplicateScopeId", (
-			!list.scope({}, 1, {}, &dup) && dup.genericError == EGenericError_AlreadyDefined && dup.paramId == 0 &&
-			dup.errorSubId == 0
-		));
-
-		Test_assert(t, "endInvalidatedList", (
-			!list.end(&endErr) && endErr.genericError == EGenericError_InvalidState && endErr.paramId == 0 &&
-			endErr.errorSubId == 1
-		));
-
-		if(!Test_assert(t, "restartAfterRefusedEnd", list.begin(true, &t->err)))
-			return;
-
-		gfx::CommandScope second = list.scope({}, 2, {}, &t->err);
-
-		Test_assert(t, "refusedScopeThenRecord", (
-			(Bool) second && second.clearImagef(black.handle(), all, target.handle(), &t->err) && second.end(&t->err) &&
-			list.data()->activeScopes.list.length == 1
-		));
-	}
-
-	//An abandoned recording (open scope, region or render) invalidates the list; the restart resets region and render state.
-
-	void abandonedRecording(Test *t, Device &dev, const gfx::RenderTexture &target) {
-
-		gfx::CommandList list = beginList(t, dev, "createAbandoned");
-
-		if(!list)
-			return;
-
-		const CharString regionName = name("openRegion");
-		const AttachmentInfo att = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
-		ListAttachmentInfo colors{};
-		Error endErr = Error_none();
-
-		//C calls: the wrappers end their scope, region and render on destruction, and this row leaves them open.
-
-		CommandListRef *raw = list.handle();
-		const Bool direct = (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering) != 0;
-
-		if(!Test_assert(t, "abandonedEnd", (
-			ListAttachmentInfo_createRefConst(&att, 1, &colors, &t->err) && startRaw(raw, 1, &t->err) &&
-			CommandListRef_startRegionDebugExt(raw, black.handle(), &regionName, &t->err) &&
-			(!direct || CommandListRef_startRenderExt(raw, I32x2_zero, I32x2_create2(8, 8), &colors, nullptr, &t->err)) &&
-			!list.end(&endErr) && endErr.genericError == EGenericError_InvalidState && endErr.paramId == 0 &&
-			endErr.errorSubId == 0
-		)))
-			return;
-
-		Test_assert(t, "abandonedRegionCounter", (
-			list.begin(true, &t->err) && startRaw(raw, 2, &t->err) &&
-			CommandListRef_clearImagef(raw, black.handle(), all, target.handle(), &t->err) &&
-			CommandListRef_endScope(raw, &t->err)
-		));
-
-		if(direct) {
-
-			Error viewErr = Error_none();
-
-			Test_assert(t, "abandonedRenderSize", (
-				startRaw(raw, 3, &t->err) && !CommandListRef_setViewport(raw, I32x2_zero, I32x2_create2(8, 8), &viewErr) &&
-				viewErr.genericError == EGenericError_InvalidOperation && viewErr.paramId == 0 && viewErr.errorSubId == 0
-			));
-		}
-
-		else Test_print(t, "Device lacks direct rendering, skipping abandonedRenderSize");
-	}
-
-	//begin(false) refuses a list whose previous recording left a scope open; the refusal names the open scope.
-
-	void beginNoClearOpenScope(Test *t, Device &dev) {
-
-		gfx::CommandList list = beginList(t, dev, "createOpenScopeNoClear");
-
-		if(!list)
-			return;
-
-		Error endErr = Error_none();
-		Error beginErr = Error_none();
-
-		//The scope stays open on purpose, which only the raw recording calls can leave behind.
-
-		if(!Test_assert(t, "openScopeEndRefused", (
-			startRaw(list.handle(), 1, &t->err) && !list.end(&endErr) &&
-			endErr.genericError == EGenericError_InvalidState && endErr.paramId == 0 && endErr.errorSubId == 0
-		)))
-			return;
-
-		Test_assert(t, "beginNoClearOpenScope", (
-			!list.begin(false, &beginErr) && beginErr.genericError == EGenericError_InvalidState &&
-			beginErr.paramId == 0 && beginErr.errorSubId == 2
-		));
-	}
-
-	//begin(false) keeps the scopes the previous recording committed; the next recording adds to them.
-
-	void beginNoClearClosed(Test *t, Device &dev, const gfx::RenderTexture &target) {
-
-		gfx::CommandList list = beginList(t, dev, "createClosedNoClear");
-
-		if(!list)
-			return;
-
-		gfx::CommandScope first = list.scope({}, 1, {}, &t->err);
-
-		if(!Test_assert(t, "closedSetup", (
-			(Bool) first && first.clearImagef(black.handle(), all, target.handle(), &t->err) && first.end(&t->err) &&
-			list.end(&t->err) && list.begin(false, &t->err)
-		)))
-			return;
-
-		gfx::CommandScope second = list.scope({}, 2, {}, &t->err);
-
-		Test_assert(t, "beginNoClearClosed", (
-			(Bool) second && second.clearImagef(black.handle(), all, target.handle(), &t->err) && second.end(&t->err) &&
-			list.data()->activeScopes.list.length == 2
-		));
-	}
-
-	void Test_recordingStartsClean(Test *t, Device &dev, const gfx::RenderTexture &target) {
-		duplicateScopeId(t, dev, target);
-		abandonedRecording(t, dev, target);
-		beginNoClearOpenScope(t, dev);
-		beginNoClearClosed(t, dev, target);
-	}
-}
-
 // -- 14. CommandList -------------------------------------------------------------
 
 //Recording is what the functional tests cover; this is lifecycle and parameter validation only.
@@ -362,6 +203,18 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 			c::HashSetRefPtr_find(&ptr->resources, &ptr->resources.list.ptr[0]) == 0 &&
 			c::HashSetCommandScope_find(&ptr->activeScopes, &ptr->activeScopes.list.ptr[0].scopeId) == 0
 		));
+
+		if(Test_assert(t, "appendClosed", commandList.begin(false, e_rr))) {
+
+			using namespace oxc::c;
+
+			auto next = commandList.scope({}, 3, {}, e_rr);
+
+			Test_assert(t, "appendRetainsFirst", (
+				next && next.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && next.end(e_rr) &&
+				ptr->activeScopes.list.length == 2 && commandList.end(e_rr)
+			));
+		}
 	}
 
 	//A command outside a scope has nothing to be ordered against
@@ -396,7 +249,20 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 
 		Test_assert(t, "invalidAfterNested", commandList.data()->tempStateFlags == c::ECommandStateFlags_InvalidState);
 
-		Test_assert(t, "endRefusesInvalid", !commandList.end());
+		using namespace oxc::c;
+
+		Error endErr = Error_none();
+		Error appendErr = Error_none();
+
+		Test_assert(t, "endRefusesInvalid", (
+			!commandList.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && endErr.errorSubId == 1
+		));
+
+		Test_assert(t, "appendRefusesNestedStart", (
+			!commandList.begin(false, &appendErr) && appendErr.genericError == EGenericError_InvalidState &&
+			!appendErr.paramId && appendErr.errorSubId == 2
+		));
 	}
 
 	//An id may only be used once, and reuse has to be caught while recording rather than at submit
@@ -408,14 +274,93 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "clearFirst", scope.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endFirst", scope.end(e_rr));
 
-		CommandScope duplicate = commandList.scope({}, 2);
-		Test_assert(t, "duplicateId", !duplicate);
+		using namespace oxc::c;
+
+		Error dup = Error_none();
+
+		Test_assert(t, "duplicateId", (
+			!commandList.scope({}, 2, {}, &dup) && dup.genericError == EGenericError_AlreadyDefined &&
+			!dup.paramId && !dup.errorSubId
+		));
 
 		//A refused scope leaves nothing behind in either half.
 
 		Test_assert(t, "duplicateLeftNothing", (
 			commandList.data()->activeScopes.list.length == 1 &&
 			commandList.data()->activeScopes.index.count == 1
+		));
+
+		Error endErr = Error_none();
+
+		if(!Test_assert(t, "duplicateEndRefused", (
+			!commandList.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && endErr.errorSubId == 1
+		)))
+			return;
+
+		if(!Test_assert(t, "restartAfterRefusal", commandList.begin(true, e_rr)))
+			return;
+
+		auto recovered = commandList.scope({}, 2, {}, e_rr);
+
+		Test_assert(t, "refusedScopeThenRecord", (
+			recovered && recovered.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && recovered.end(e_rr) &&
+			commandList.data()->activeScopes.list.length == 1 && commandList.end(e_rr)
+		));
+	}
+
+	if(CommandList list = beginList(t, dev, "createAbandoned")) {
+
+		using namespace oxc::c;
+
+		const auto region = name("openRegion");
+		const AttachmentInfo att = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+		const Bool direct = (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering) != 0;
+		CommandListRef *raw = list.handle();
+		ListAttachmentInfo colors{};
+		Error endErr = Error_none();
+		Error appendErr = Error_none();
+
+		//Leave the scope open past end().
+
+		if(!Test_assert(t, "abandonSetup", (
+			ListAttachmentInfo_createRefConst(&att, 1, &colors, e_rr) &&
+			CommandListRef_startScope(raw, nullptr, 1, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr) &&
+			CommandListRef_startRegionDebugExt(raw, F32x4_zero(), &region, e_rr) &&
+			(!direct || CommandListRef_startRenderExt(raw, I32x2_zero, I32x2_create2(8, 8), &colors, nullptr, e_rr))
+		)))
+			return;
+
+		Test_assert(t, "abandonedEnd", (
+			!list.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && !endErr.errorSubId
+		));
+
+		Test_assert(t, "appendRefusesOpenScope", (
+			!list.begin(false, &appendErr) && appendErr.genericError == EGenericError_InvalidState &&
+			!appendErr.paramId && appendErr.errorSubId == 2
+		));
+
+		if(!Test_assert(t, "restartAbandoned", list.begin(true, e_rr)))
+			return;
+
+		Test_assert(t, "abandonedRegionCounter", !list.data()->debugRegionStack);
+
+		if(direct)
+			Test_assert(t, "abandonedRenderSize", (
+				I32x2_eq2(list.data()->currentSize, I32x2_zero) && !list.data()->boundImageCount
+			));
+
+		if(!Test_assert(t, "clearOpenScope", (
+			CommandListRef_startScope(raw, nullptr, 2, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr) &&
+			list.clear(e_rr)
+		)))
+			return;
+
+		auto fresh = list.scope({}, 2, {}, e_rr);
+
+		Test_assert(t, "recordAfterClear", (
+			fresh && fresh.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && fresh.end(e_rr) && list.end(e_rr)
 		));
 	}
 
@@ -462,8 +407,6 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "dependsDropped", !broken);
 		Test_assert(t, "invalidAfterDep", ptr->tempStateFlags == c::ECommandStateFlags_InvalidState);
 	}
-
-	scopeReset::Test_recordingStartsClean(t, dev, target);
 }
 
 // -- 21. Command argument validation ---------------------------------------------
