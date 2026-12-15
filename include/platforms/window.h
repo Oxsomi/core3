@@ -254,7 +254,8 @@ impl Bool Window_toggleFullScreen(Window *w, Error *e_rr);
 impl Bool Window_presentPhysical(Window *w, Error *e_rr);
 
 //Cursor shape for the pointer over this window; only from the manager's thread
-impl Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr);
+Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr);
+impl Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr);
 
 static inline void *Window_ext(Window *w) {
 	return w && w->type == EWindowType_Physical ? (void*) (w + 1) : NULL;

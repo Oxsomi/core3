@@ -993,21 +993,9 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 }
 
 //The shape the application wants over this window; applied at once when the pointer is inside
-Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
 
-	Bool s_uccess = true;
-
-	if(!w)
-		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
-
-	if((U32) shape >= (U32) ECursorShape_Count)
-		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
-
-	if(w->type != EWindowType_Physical)
-		retError(clean, Error_unsupportedOperation(
-			0, "Window_setCursorShape() virtual windows have no pointer"
-		));
-
+	(void) e_rr;
 	WWindow *ww = WindowExt(w, WWindow);
 
 	if(ww->cursorShape != shape) {
@@ -1024,8 +1012,7 @@ Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
 		}
 	}
 
-clean:
-	return s_uccess;
+	return true;
 }
 
 Bool WindowManager_supportsFormat(const WindowManager *manager, EWindowFormat format) {

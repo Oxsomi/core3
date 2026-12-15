@@ -1316,22 +1316,12 @@ clean:
 	return s_uccess;
 }
 
-Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
 
 	Bool s_uccess = true;
+	(void) w; (void) shape;
 
-	if(!w)
-		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
-
-	if((U32) shape >= (U32) ECursorShape_Count)
-		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
-
-	if(w->type != EWindowType_Physical)
-		retError(clean, Error_unsupportedOperation(
-			0, "Window_setCursorShape() virtual windows have no pointer"
-		));
-
-	retError(clean, Error_unsupportedOperation(0, "Window_setCursorShape() android has no pointer"));
+	retError(clean, Error_unsupportedOperation(1, "Window_setCursorShapePhysical() android has no pointer"));
 
 clean:
 	return s_uccess;

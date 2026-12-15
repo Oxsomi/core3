@@ -344,21 +344,9 @@ clean:
 	return s_uccess;
 }
 
-Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
+Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
 
-	Bool s_uccess = true;
-
-	if(!w)
-		retError(clean, Error_nullPointer(0, "Window_setCursorShape()::w is required"));
-
-	if((U32) shape >= (U32) ECursorShape_Count)
-		retError(clean, Error_invalidEnum(1, (U64) shape, (U64) ECursorShape_Count, "Window_setCursorShape()::shape"));
-
-	if(w->type != EWindowType_Physical)
-		retError(clean, Error_unsupportedOperation(
-			0, "Window_setCursorShape() virtual windows have no pointer"
-		));
-
+	(void) e_rr;
 	static const C8 *const cssCursors[ECursorShape_Count] = {
 		/*Default    */ "default",
 		/*Text       */ "text",
@@ -386,6 +374,5 @@ Bool Window_setCursorShape(Window *w, ECursorShape shape, Error *e_rr) {
 		);
 	}
 
-clean:
-	return s_uccess;
+	return true;
 }

@@ -352,24 +352,24 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 
 	Test_setModule(t, "Window/CursorShapes");
 
-	c::Window w = {};
-	w.type = c::EWindowType_Virtual;
+	using namespace oxc::c;
 
-	err = c::Error_none();
-	Test_assert(
-		t, "virtual window refused", !c::Window_setCursorShape(&w, c::ECursorShape_Text, &err) &&
-			err.genericError == c::EGenericError_UnsupportedOperation
-	);
+	Window w = {};
+	w.type = EWindowType_Virtual;
 
-	err = c::Error_none();
-	Test_assert(
-		t, "shape count refused", !c::Window_setCursorShape(&w, c::ECursorShape_Count, &err) &&
-			err.genericError == c::EGenericError_InvalidEnum && err.paramId == 1
-	);
+	err = Error_none();
+	Bool shapeCountRefused = !Window_setCursorShape(&w, ECursorShape_Count, &err) &&
+		err.genericError == EGenericError_InvalidEnum && err.paramId == 1 && err.errorSubId == 0 &&
+		err.paramValue0 == (U64) ECursorShape_Count && err.paramValue1 == (U64) ECursorShape_Count;
+	Test_assert(t, "shape count refused", shapeCountRefused);
 
-	err = c::Error_none();
-	Test_assert(
-		t, "null window refused", !c::Window_setCursorShape(NULL, c::ECursorShape_Text, &err) &&
-			err.genericError == c::EGenericError_NullPointer
-	);
+	err = Error_none();
+	Bool virtualRefused = !Window_setCursorShape(&w, ECursorShape_Text, &err) &&
+		err.genericError == EGenericError_UnsupportedOperation && err.paramId == 0 && err.errorSubId == 0;
+	Test_assert(t, "virtual window refused", virtualRefused);
+
+	err = Error_none();
+	Bool nullRefused = !Window_setCursorShape(NULL, ECursorShape_Text, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0;
+	Test_assert(t, "null window refused", nullRefused);
 }
