@@ -961,8 +961,10 @@ static Bool Tt_outlineComposite(
 
 		if(flags & 0x0002) {    //ARGS_ARE_XY_VALUES
 
-			child.tx = (I64) dx << 14;
-			child.ty = (I64) dy << 14;
+			//Multiply, do not shift: a negative dx shifted left is undefined behaviour.
+
+			child.tx = (I64) dx * 16384;
+			child.ty = (I64) dy * 16384;
 		}
 		else {
 
@@ -1093,13 +1095,20 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 		const U16 subLength = Tt_u16(&c);
 		const U16 coverage = Tt_u16(&c);
 
-		if(!c.ok || subLength < 14)
+		//The subtable header is three U16s: six bytes.
+
+		if(!c.ok || subLength < 6 || (U64) subLength - 6 > c.remaining)
 			return 0;
 
 		//Coverage: high byte is the format, low byte the flags (bit 0 horizontal, bit 4 cross
 		// stream). Only horizontal format 0 pairs are usable.
 
 		if((coverage >> 8) == 0 && (coverage & 0x01) && !(coverage & 0x10)) {
+
+			//Format 0 adds four U16s before the pair array: fourteen bytes in total.
+
+			if(subLength < 14)
+				return 0;
 
 			const U16 nPairs = Tt_u16(&c);
 			Tt_u16(&c);    //searchRange
@@ -1112,7 +1121,9 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 			const U32 key = ((U32) left << 16) | right;
 			const U64 pairsAt = (U64) (c.ptr - (const U8 *) font->sfnt.ptr);
 
-			if((U64) nPairs * 6 > c.remaining)
+			//The pair array must fit inside the subtable, not just inside the remaining table.
+
+			if((U64) nPairs * 6 > (U64) subLength - 14)
 				return 0;
 
 			U32 lo = 0;
@@ -1146,14 +1157,9 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 			return 0;    //Format 0 subtable found, pair absent
 		}
 
-		//Skip to the next subtable: the cursor has consumed 8 bytes of the header.
-		if(subLength <= 8)
-			return 0;
+		//Skip to the next subtable: the header consumed six bytes, the payload the rest.
 
-		const U64 skip = (U64) subLength - 8;
-
-		if(skip > c.remaining)
-			return 0;
+		const U64 skip = (U64) subLength - 6;
 
 		c.ptr += skip;
 		c.remaining -= skip;

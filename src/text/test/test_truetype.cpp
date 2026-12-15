@@ -227,6 +227,30 @@ extern "C" void Test_truetypeOutlines(Test *t) {
 	TrueType_done(&tt);
 }
 
+//Copies a kern table over the fixture's and points its table record at it; a nonzero patchLength
+// replaces the first subtable's length field.
+static Buffer TestFont_withKern(TestFont *broken, const U8 *bytes, U32 length, U16 patchLength) {
+
+	const U64 kernDir = 12 + 7 * 16;
+	const U32 kernOffset = ((U32) broken->bytes[kernDir + 8] << 24) | ((U32) broken->bytes[kernDir + 9] << 16) |
+		((U32) broken->bytes[kernDir + 10] << 8) | broken->bytes[kernDir + 11];
+
+	for(U32 b = 0; b < length; ++b)
+		broken->bytes[kernOffset + b] = bytes[b];
+
+	broken->bytes[kernDir + 12] = 0;
+	broken->bytes[kernDir + 13] = 0;
+	broken->bytes[kernDir + 14] = (U8) (length >> 8);
+	broken->bytes[kernDir + 15] = (U8) length;
+
+	if(patchLength != 0) {
+		broken->bytes[kernOffset + 6] = (U8) (patchLength >> 8);
+		broken->bytes[kernOffset + 7] = (U8) patchLength;
+	}
+
+	return Buffer_createRef(broken->bytes, kernOffset + length);
+}
+
 //Hostile fonts: one named row per bounds check the parser must make, asserting the error kind,
 // sub id, and untouched outputs for each corrupted field.
 
@@ -404,6 +428,53 @@ extern "C" void Test_truetypeHostile(Test *t) {
 		}
 	}
 
+	//A composite with negative ARGS_ARE_XY_VALUES offsets: the translation must keep its sign.
+
+	{
+
+		static const U8 negativeComposite[20] = {
+			0xFF, 0xFF,    //numberOfContours: composite
+			0xFF, 0x9C, 0xFF, 0x38, 0x00, 0x9C, 0x00, 0x38,    //bounds
+			0x00, 0x0B,    //flags: word args, xy values, scale
+			0x00, 0x01,    //glyphIndex: glyph 1
+			0xFF, 0x9C,    //dx = -100
+			0xFF, 0x38,    //dy = -200
+			0x20, 0x00     //scale 0.5
+		};
+
+		TestFontGlyph overrides[TEST_FONT_NUM_GLYPHS] = {};
+
+		overrides[3].bytes = negativeComposite;
+		overrides[3].length = sizeof(negativeComposite);
+
+		TestFont broken = {};
+
+		TestFont_buildEx(&broken, false, false, false, overrides, 0xFFFF);
+
+		Buffer sfnt = Buffer_createRef(broken.bytes, broken.length);
+		TrueType tt = {};
+
+		if(Test_assert(t, "negativeCompositeInit", TrueType_init(&tt, sfnt, NULL))) {
+
+			RasterPath path = {};
+
+			if(Test_assert(t, "negativeCompositePath", RasterPath_init(&path, t->alloc, NULL))) {
+
+				Bool ok = TrueType_outline(&tt, 3, &path, NULL) && path.segments.length == 3 &&
+					path.segments.ptr[0].x0 == -100 && path.segments.ptr[0].y0 == -200 &&
+					path.segments.ptr[0].x1 == 156 && path.segments.ptr[0].y1 == -200 &&
+					path.segments.ptr[1].x1 == -100 && path.segments.ptr[1].y1 == 56
+				;
+
+				Test_assert(t, "negativeCompositeOffset", ok);
+
+				RasterPath_done(&path, t->alloc);
+			}
+
+			TrueType_done(&tt);
+		}
+	}
+
 	//Kern nPairs past the table: nPairs claims more pairs than the pair array holds, and kerning
 	// must return 0.
 
@@ -425,6 +496,76 @@ extern "C" void Test_truetypeHostile(Test *t) {
 			Test_assert(t, "kernNPairsPastTable", TrueType_kerning(&tt, 1, 2) == 0);
 			TrueType_done(&tt);
 		}
+	}
+
+	//Kern subtable navigation and malformed lengths, one row per behaviour.
+
+	static const U8 kernAfterVertical[38] = {
+		0x00, 0x00, 0x00, 0x02,    //version, nTables: 2
+		0x00, 0x00, 0x00, 0x0E, 0x00, 0x00,    //first: version, length 14, coverage 0 (vertical)
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    //first: nPairs 0, searchRange, entrySelector
+		0x00, 0x00,    //first: rangeShift
+		0x00, 0x00, 0x00, 0x14, 0x00, 0x01,    //second: version, length 20, coverage 1
+		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //second: nPairs 1, searchRange 6, entrySelector
+		0x00, 0x00,    //second: rangeShift
+		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
+	};
+
+	static const U8 kernShortSkipped[30] = {
+		0x00, 0x00, 0x00, 0x02,    //version, nTables: 2
+		0x00, 0x00, 0x00, 0x06, 0x01, 0x01,    //first: version, length 6, coverage 0x0101
+		0x00, 0x00, 0x00, 0x14, 0x00, 0x01,    //second: version, length 20, coverage 1
+		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //second: nPairs 1, searchRange 6, entrySelector
+		0x00, 0x00,    //second: rangeShift
+		0x00, 0x01, 0x00, 0x02, 0xFF, 0xCE    //pair (1, 2) = -50
+	};
+
+	static const U8 kernCrossesSubtable[20] = {
+		0x00, 0x00, 0x00, 0x01,    //version, nTables: 1
+		0x00, 0x00, 0x00, 0x0E, 0x00, 0x01,    //version, length 14, coverage 1
+		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //nPairs 1, searchRange 6, entrySelector
+		0x00, 0x00,    //rangeShift: the declared subtable ends here, at 14 bytes
+		0x00, 0x01    //pair bytes left in the outer table, past the declared length
+	};
+
+	static const U8 kernBad[18] = {
+		0x00, 0x00, 0x00, 0x01,    //version, nTables: 1
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x01,    //version, length patched per row, coverage 1
+		0x00, 0x01, 0x00, 0x06, 0x00, 0x00,    //nPairs 1, searchRange 6, entrySelector
+		0x00, 0x00    //rangeShift
+	};
+
+	static const struct KernRow {
+		const C8 *name;
+		const U8 *bytes;
+		U32 length;
+		U16 patchLength;
+		I32 expected;
+	} kernRows[6] = {
+		{ "kernAfterVertical", kernAfterVertical, sizeof(kernAfterVertical), 0, -50 },
+		{ "kernShortSkipped", kernShortSkipped, sizeof(kernShortSkipped), 0, -50 },
+		{ "kernCrossesSubtable", kernCrossesSubtable, sizeof(kernCrossesSubtable), 0, 0 },
+		{ "kernLengthBelowHeader", kernBad, sizeof(kernBad), 5, 0 },
+		{ "kernLengthPastTable", kernBad, sizeof(kernBad), 21, 0 },
+		{ "kernLengthNoPairRoom", kernBad, sizeof(kernBad), 13, 0 }
+	};
+
+	static const U32 kernRowCount = sizeof(kernRows) / sizeof(kernRows[0]);
+
+	for(U32 r = 0; r < kernRowCount; ++r) {
+
+		const KernRow &row = kernRows[r];
+		TestFont broken = font;
+
+		const Buffer kernSfnt = TestFont_withKern(&broken, row.bytes, row.length, row.patchLength);
+		TrueType stt = {};
+		const Bool inited = TrueType_init(&stt, kernSfnt, NULL);
+		const I32 k = inited ? TrueType_kerning(&stt, 1, 2) : 0;
+
+		if(inited)
+			TrueType_done(&stt);
+
+		Test_assert(t, row.name, inited && k == row.expected);
 	}
 
 	//OTTO (CFF) sfnt: refused with invalidParameter sub 22 before any table lookup.

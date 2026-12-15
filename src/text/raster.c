@@ -85,12 +85,10 @@ void RasterPath_lineTo(RasterPath *path, I32 x, I32 y) {
 
 	const RasterSegment seg = { .x0 = path->curX, .y0 = path->curY, .cx = 0, .cy = 0, .x1 = x, .y1 = y, .isQuad = false };
 
-	Error err = Error_none();
+	//No error sink here: the caller reports once, from the failed flag.
 
-	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, NULL))
 		path->failed = true;
-	}
 
 	path->curX = x;
 	path->curY = y;
@@ -105,12 +103,10 @@ void RasterPath_quadTo(RasterPath *path, I32 cx, I32 cy, I32 x, I32 y) {
 		.x0 = path->curX, .y0 = path->curY, .cx = cx, .cy = cy, .x1 = x, .y1 = y, .isQuad = true
 	};
 
-	Error err = Error_none();
+	//No error sink here: the caller reports once, from the failed flag.
 
-	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, NULL))
 		path->failed = true;
-	}
 
 	path->curX = x;
 	path->curY = y;
