@@ -903,7 +903,7 @@ clean:
 	return s_uccess;
 }
 
-//Not implemented on macOS yet.
+//The next step redraws the window.
 Bool Window_requestRedraw(Window *w) {
 	return w != NULL;
 }

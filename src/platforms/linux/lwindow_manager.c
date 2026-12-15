@@ -651,6 +651,7 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 		if(wl_display_read_events(display) < 0 && errno != EAGAIN && errno != EINTR)
 			retError(clean, Error_platformError(0, errno, "WindowManager_waitExt() wl_display_read_events() failed"));
 	}
+
 	else wl_display_cancel_read(display);
 
 	LWindowManager_drainWakeup(lmanager);

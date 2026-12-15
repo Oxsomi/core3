@@ -20,8 +20,6 @@
 
 //platforms/android/awindow_manager.c
 
-//bionic declares pipe2 only for _GNU_SOURCE; before any include, since the first one decides
-
 #ifndef _GNU_SOURCE
 	#define _GNU_SOURCE
 #endif

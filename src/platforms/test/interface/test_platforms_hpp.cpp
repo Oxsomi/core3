@@ -20,26 +20,11 @@
 
 //platforms/test/interface/test_platforms_hpp.cpp
 //
-//Type check for the C++ platforms layer.
-//platforms/file.hpp and platforms/window.hpp are hand written and,
-// until this file existed, no translation unit included either of them, so nothing had ever compiled them.
-//This TU exists so both headers are built by every configuration the tests are,
-// which is what stops them drifting from the C API they wrap.
-//
-//The type check below is deliberately never CALLED.
-//It names each wrapper so the compiler has to instantiate and typecheck it against the current C headers;
-// running it would touch the filesystem and open a real window, which the modules that do run already cover.
-//A link time reference is enough to keep it honest.
-//
-//file.hpp is included first on purpose:
-// window.hpp pulls it in itself, so listing it second would never prove file.hpp closes over its own dependencies.
+//Type checks for the C++ platform wrappers and runtime checks for environment parsing and event waits.
 
 #include "platforms/file.hpp"
 #include "platforms/window.hpp"
 #include "platforms/platform.hpp"
-
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrappers, as
-// test_types_container_hpp.cpp does.
 
 namespace oxc { namespace c {
 	#include "types/base/error.h"
@@ -408,30 +393,22 @@ extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {
 
 	Test_assert(t, "wakeupNull", !WindowManager_wakeup(NULL));
 
-	WindowManager mgr = {};
-	WindowManagerCallbacks cbs = {};
-	const Bool mgrOk = WindowManager_create(cbs, 0, &mgr, &t->err);
-
-	WindowCallbacks wcbs = {};
+	win::Callbacks callbacks{};
+	win::Manager manager;
 	const I32x2 size = EResolution_get(EResolution_SD);
-	WindowRef *wRef = NULL;
-	const Bool winOk = mgrOk && WindowManager_createWindow(
-		&mgr, EWindowType_Virtual, I32x2_zero, size, I32x2_zero, I32x2_zero,
-		EWindowHint_None, CharString_createRefCStrConst("WaitEvents"), wcbs,
-		EWindowFormat_AutoRGBA8, 0, &wRef, &t->err
-	);
 
-	Window *w = winOk ? RefPtr_data(wRef, Window) : NULL;
+	if(!Test_assert(t, "waitManager", manager.create(&t->err)))
+		return;
 
-	if(mgrOk)
-		Test_platformsWaitPlatform(t, &mgr);
+	if(!Test_assert(t, "waitWindow", manager.createWindow(
+		callbacks, size, "WaitEvents", 0, &t->err, EWindowType_Virtual, EWindowFormat_AutoRGBA8, EWindowHint_None
+	)))
+		return;
 
-	Test_assert(t, "requestRedraw", winOk && Window_requestRedraw(w) && !Window_requestRedraw(NULL));
+	Test_platformsWaitPlatform(t, manager.handle());
 
-	if(winOk)
-		RefPtr_dec(&wRef);
-	if(mgrOk)
-		WindowManager_free(&mgr);
+	Test_assert(t, "requestRedraw", manager.window(0).requestRedraw());
+	Test_assert(t, "requestRedrawNull", !Window_requestRedraw(nullptr));
 }
 
 //The native rows that need no wake source: a zero timeout, a timed wait and a wait from the wrong thread.
@@ -455,6 +432,13 @@ extern "C" void Test_platformsWaitNativeCommon(oxc::c::Test *t, oxc::c::WindowMa
 	}
 
 	Test_assert(t, "waitEventsTimeout", slept);
+
+	//Checking the manager thread requires a second caller.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads, skipping waitEventsWrongThread");
+		return;
+	#endif
 
 	WaitThreadContext wrongThread;
 	wrongThread.manager = manager;
@@ -490,6 +474,13 @@ extern "C" void Test_platformsWaitWakeNative(oxc::c::Test *t, oxc::c::WindowMana
 
 	if(!Test_assert(t, "waitEventsDrainWorker", WindowManager_waitEvents(manager, 0, &t->err)))
 		return;
+
+	//A worker must wake the waiting manager.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads, skipping wakeupOtherThread");
+		return;
+	#endif
 
 	WakeThreadContext wake = { manager, false, { 0 } };
 	Thread *thread = nullptr;

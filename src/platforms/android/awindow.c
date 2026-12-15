@@ -1316,7 +1316,7 @@ clean:
 	return s_uccess;
 }
 
-//Wakes the app thread's loop; reports success even without a pipe to signal.
+//A redraw needs a registered wake pipe.
 Bool Window_requestRedraw(Window *w) {
 	return w ? WindowManager_wakeup(w->owner) : false;
 }
