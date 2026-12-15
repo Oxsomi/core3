@@ -23,13 +23,14 @@
 
 #include "flac_internal.h"
 #include "types/base/error.h"
+#include "types/base/endianness.h"
 
 Bool Flac_parseStreamInfo(const Buffer *bytes, FlacStreamInfo *out, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	if(!bytes)
-		retError(clean, Error_nullPointer(0, "Flac_parseStreamInfo()::bytes is required"));
+	if(!bytes || (!bytes->ptr && Buffer_length(*bytes)))
+		retError(clean, Error_nullPointer(0, "Flac_parseStreamInfo()::bytes must have storage"));
 
 	if(!out)
 		retError(clean, Error_nullPointer(1, "Flac_parseStreamInfo()::out is required"));
@@ -40,18 +41,18 @@ Bool Flac_parseStreamInfo(const Buffer *bytes, FlacStreamInfo *out, Error *e_rr)
 		retError(clean, Error_invalidParameter(0, 0, "Flac_parseStreamInfo()::bytes must be 34 bytes"));
 
 	FlacStreamInfo si = { 0 };
-	const U8 *payload = bytes->ptr;
 
-	si.minBlockSize = ((U32) payload[0] << 8) | payload[1];
-	si.maxBlockSize = ((U32) payload[2] << 8) | payload[3];
+	si.minBlockSize = U16_swapEndianness(Buffer_readU16(*bytes, 0, NULL, NULL));
+	si.maxBlockSize = U16_swapEndianness(Buffer_readU16(*bytes, 2, NULL, NULL));
+	si.minFrameSize = U32_swapEndianness(Buffer_readU32(*bytes, 4, NULL, NULL)) >> 8;
+	si.maxFrameSize = U32_swapEndianness(Buffer_readU32(*bytes, 7, NULL, NULL)) >> 8;
 
-	si.minFrameSize = ((U32) payload[4] << 16) | ((U32) payload[5] << 8) | payload[6];
-	si.maxFrameSize = ((U32) payload[7] << 16) | ((U32) payload[8] << 8) | payload[9];
-	si.sampleRate = ((U32) payload[10] << 12) | ((U32) payload[11] << 4) | (payload[12] >> 4);
-	si.channels = ((payload[12] >> 1) & 7) + 1;
-	si.bitsPerSample = (((U32) (payload[12] & 1) << 4) | (payload[13] >> 4)) + 1;
-	si.totalSamples = ((U64) (payload[13] & 0x0F) << 32) | ((U64) payload[14] << 24)
-		| ((U64) payload[15] << 16) | ((U64) payload[16] << 8) | payload[17];
+	const U64 audio = U64_swapEndianness(Buffer_readU64(*bytes, 10, NULL, NULL));
+
+	si.sampleRate = (U32) (audio >> 44);
+	si.channels = (U32) ((audio >> 41) & 7) + 1;
+	si.bitsPerSample = (U32) ((audio >> 36) & 31) + 1;
+	si.totalSamples = audio & 0xFFFFFFFFFULL;
 
 	if(si.minBlockSize < Flac_minBlockSize || si.minBlockSize > si.maxBlockSize)
 		retError(clean, Error_invalidParameter(
@@ -144,8 +145,8 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 
 	Bool s_uccess = true;
 
-	if(!bytes)
-		retError(clean, Error_nullPointer(0, "Flac_parseFrameHeader()::bytes is required"));
+	if(!bytes || (!bytes->ptr && Buffer_length(*bytes)))
+		retError(clean, Error_nullPointer(0, "Flac_parseFrameHeader()::bytes must have storage"));
 
 	if(!info)
 		retError(clean, Error_nullPointer(1, "Flac_parseFrameHeader()::info is required"));
@@ -210,6 +211,7 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 		blocksize = (U32) hdr[pos] + 1;
 		pos += 1;
 	}
+
 	else if(bsCode == 7) {
 
 		if(length - pos < 2)
@@ -217,7 +219,7 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 				0, 12, "Flac_parseFrameHeader()::bytes must hold the 16-bit block size after the number"
 			));
 
-		blocksize = (((U32) hdr[pos] << 8) | hdr[pos + 1]) + 1;
+		blocksize = (U32) U16_swapEndianness(Buffer_readU16(*bytes, pos, NULL, NULL)) + 1;
 		pos += 2;
 
 		if(blocksize > Flac_maxBlockSize)
@@ -225,12 +227,11 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 				0, 13, "Flac_parseFrameHeader()::bytes block size must be 1-65535 samples"
 			));
 	}
-	else if(bsCode <= 5) {
+
+	else if(bsCode <= 5)
 		blocksize = bsCode == 1 ? 192 : 144u << bsCode;
-	}
-	else {
-		blocksize = 1u << bsCode;
-	}
+
+	else blocksize = 1u << bsCode;
 
 	U32 sampleRate = rateCode <= 11 ? Flac_rates[rateCode] : 0;
 
@@ -251,7 +252,7 @@ Bool Flac_parseFrameHeader(const Buffer *bytes, FlacFrameInfo *info, Error *e_rr
 					0, 15, "Flac_parseFrameHeader()::bytes must hold the 16-bit rate after the block size"
 				));
 
-			sampleRate = ((U32) hdr[pos] << 8) | hdr[pos + 1];
+			sampleRate = U16_swapEndianness(Buffer_readU16(*bytes, pos, NULL, NULL));
 			if(rateCode == 14)
 				sampleRate *= 10;
 			pos += 2;
@@ -303,8 +304,8 @@ Bool Flac_findFrameLength(const Buffer *data, const FlacFrameInfo *info, U64 *le
 
 	Bool s_uccess = true;
 
-	if(!data)
-		retError(clean, Error_nullPointer(0, "Flac_findFrameLength()::data is required"));
+	if(!data || (!data->ptr && Buffer_length(*data)))
+		retError(clean, Error_nullPointer(0, "Flac_findFrameLength()::data must have storage"));
 
 	if(!info)
 		retError(clean, Error_nullPointer(1, "Flac_findFrameLength()::info is required"));
@@ -324,6 +325,14 @@ Bool Flac_findFrameLength(const Buffer *data, const FlacFrameInfo *info, U64 *le
 		retError(clean, Error_invalidParameter(
 			0, 1, "Flac_findFrameLength()::data must hold headerBytes + 2 bytes, the header and its CRC-16"
 		));
+
+	FlacFrameInfo first = { 0 };
+
+	if(!Flac_parseFrameHeader(data, &first, NULL))
+		retError(clean, Error_invalidParameter(0, 2, "Flac_findFrameLength()::data must start with a valid header"));
+
+	if(first.headerBytes != info->headerBytes)
+		retError(clean, Error_invalidParameter(1, 1, "Flac_findFrameLength()::info header length mismatch"));
 
 	FlacCrc16State run;
 	Flac_crc16StateInit(&run);
@@ -346,11 +355,11 @@ Bool Flac_findFrameLength(const Buffer *data, const FlacFrameInfo *info, U64 *le
 		runPos = ff - 2;
 
 		const Buffer cand = Buffer_createRefConst(bytes + ff, available - ff);
-		FlacFrameInfo probe;
+		FlacFrameInfo probe = { 0 };
 
 		if (
-			Flac_parseFrameHeader(&cand, &probe, NULL) &&
-			run.crc == (U16) (((U16) bytes[ff - 2] << 8) | bytes[ff - 1])
+			run.crc == U16_swapEndianness(Buffer_readU16(*data, ff - 2, NULL, NULL)) &&
+			Flac_parseFrameHeader(&cand, &probe, NULL)
 		) {
 			*lengthOut = ff;
 			goto clean;
@@ -361,7 +370,7 @@ Bool Flac_findFrameLength(const Buffer *data, const FlacFrameInfo *info, U64 *le
 
 	Flac_crc16StateUpdate(&run, bytes + runPos, available - 2 - runPos);
 
-	if(run.crc == (U16) (((U16) bytes[available - 2] << 8) | bytes[available - 1])) {
+	if(run.crc == U16_swapEndianness(Buffer_readU16(*data, available - 2, NULL, NULL))) {
 		*lengthOut = available;
 		goto clean;
 	}

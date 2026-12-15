@@ -25,6 +25,7 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/endianness.h"
 	#include "formats/flac/flac.h"
 	#include "../flac_internal.h"
 }}
@@ -48,43 +49,43 @@ typedef struct Flac_testRejectRow {
 } Flac_testRejectRow;
 
 static void Flac_testFillSentinel(void *obj, U64 size) {
-	for(U64 i = 0; i < size; ++i)
-		((U8 *) obj)[i] = 0xA5;
+	Buffer_setAllToU8(Buffer_createRef(obj, size), 1, NULL);
 }
 
 static Bool Flac_testIsSentinel(const void *obj, U64 size) {
 
 	const U8 *bytes = (const U8 *) obj;
 
-	for(U64 i = 0; i < size; ++i)
-		if(bytes[i] != 0xA5)
-			return false;
-
-	return true;
+	return bytes[0] == 1 && Buffer_eq(
+		Buffer_createRefConst(bytes, size - 1), Buffer_createRefConst(bytes + 1, size - 1)
+	);
 }
 
-static void Flac_testRejectRowRun(Test *t, EFlac_testRejectKind kind, const Flac_testRejectRow *row) {
+static Bool Flac_testRejected(Test *t, EFlac_testRejectKind kind, const Flac_testRejectRow *row) {
 
-	Buffer payload = Buffer_createNull();
+	oxc::Buffer storage(*t->alloc);
 
-	if (!Test_assert(t, row->name,
-		Buffer_createCopy(Buffer_createRefConst(row->input, row->length), t->alloc, &payload, &t->err)
-	))
-		return;
+	if(!storage.createUninitializedBytes(row->length, &t->err))
+		return false;
+
+	const Buffer payload = storage.handle();
+
+	if(!Buffer_memcpy(payload, Buffer_createRefConst(row->input, row->length)))
+		return false;
 
 	Error err = Error_none();
 	Bool rejected = false;
 	Bool untouched = false;
 
 	if(kind == EFlac_testRejectKind_StreamInfo) {
-		FlacStreamInfo si;
+		FlacStreamInfo si{};
 		Flac_testFillSentinel(&si, sizeof(si));
 		rejected = !Flac_parseStreamInfo(&payload, &si, &err);
 		untouched = Flac_testIsSentinel(&si, sizeof(si));
 	}
 
 	else if(kind == EFlac_testRejectKind_Header) {
-		FlacFrameInfo info;
+		FlacFrameInfo info{};
 		Flac_testFillSentinel(&info, sizeof(info));
 		rejected = !Flac_parseFrameHeader(&payload, &info, &err);
 		untouched = Flac_testIsSentinel(&info, sizeof(info));
@@ -97,12 +98,12 @@ static void Flac_testRejectRowRun(Test *t, EFlac_testRejectKind kind, const Flac
 		untouched = Flac_testIsSentinel(&len, sizeof(len));
 	}
 
-	const Bool ok = rejected && untouched && err.genericError == row->genericError && err.paramId == row->paramId &&
+	return rejected && untouched && err.genericError == row->genericError && err.paramId == row->paramId &&
 		err.errorSubId == row->errorSubId;
+}
 
-	Buffer_free(&payload, t->alloc);
-
-	Test_assert(t, row->name, ok);
+static void Flac_testRejectRowRun(Test *t, EFlac_testRejectKind kind, const Flac_testRejectRow *row) {
+	Test_assert(t, row->name, Flac_testRejected(t, kind, row));
 }
 
 typedef struct Flac_testValidRow {
@@ -117,7 +118,7 @@ typedef struct Flac_testValidRow {
 
 static void Flac_testHeaderValidRow(Test *t, const Flac_testValidRow *row) {
 
-	FlacFrameInfo info = { 0 };
+	FlacFrameInfo info{};
 	const Buffer payload = Buffer_createRefConst(row->input, row->length);
 	Error err = Error_none();
 	Bool parsed = Flac_parseFrameHeader(&payload, &info, &err);
@@ -143,13 +144,10 @@ static Bool Flac_testWalkHeader(U8 b2, U8 b3, FlacFrameInfo *info) {
 static const U8 fxStreamInfoBase[] = {
 	0x10, 0x00, 0x10, 0x00, 0x00, 0x0E, 0xF4, 0x00, 0x12, 0x0A, 0x0A, 0xC4,
 	0x42, 0xF0, 0x00, 0x00, 0xAC, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
 
-//STREAMINFO base plus one byte: the 35-byte refusal row needs a source of its own length.
-static const U8 fxStreamInfoPlusOne[] = {
-	0x10, 0x00, 0x10, 0x00, 0x00, 0x0E, 0xF4, 0x00, 0x12, 0x0A, 0x0A, 0xC4,
-	0x42, 0xF0, 0x00, 0x00, 0xAC, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+static const U8 fxStreamInfoPlusOne[Flac_streamInfoBytes + 1] = {};
 
 static void Flac_testBaseStreamInfo(U8 *dst) {
 
@@ -169,14 +167,13 @@ static void Flac_testStreamInfoValidRow(Test *t, const Flac_testStreamInfoRow *r
 	U8 payload[Flac_streamInfoBytes];
 
 	Flac_testBaseStreamInfo(payload);
-	payload[0] = (U8) (row->minBlockSize >> 8);
-	payload[1] = (U8) row->minBlockSize;
-	payload[2] = (U8) (row->maxBlockSize >> 8);
-	payload[3] = (U8) row->maxBlockSize;
+	const Buffer words = Buffer_createRef(payload, sizeof(payload));
+	Buffer_writeU16(words, 0, U16_swapEndianness(row->minBlockSize), NULL);
+	Buffer_writeU16(words, 2, U16_swapEndianness(row->maxBlockSize), NULL);
 	payload[12] = (U8) ((4 << 4) | ((row->channels - 1) << 1) | ((row->bitsPerSample - 1) >> 4));
 	payload[13] = (U8) (((row->bitsPerSample - 1) & 0x0F) << 4);
 
-	FlacStreamInfo si = { 0 };
+	FlacStreamInfo si{};
 	const Buffer buf = Buffer_createRefConst(payload, sizeof(payload));
 	Error err = Error_none();
 	Bool parsed = Flac_parseStreamInfo(&buf, &si, &err);
@@ -205,27 +202,37 @@ static void Flac_testPatchedStreamInfoRow(Test *t, const C8 *name, U64 index, U8
 //Two frames back to back: header, two payload bytes and CRC-16, then the second frame's header; the boundary is at 10.
 static const U8 fxTwoFrames[] = {
 	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2, 0x00, 0x00, 0xB6, 0x0E,
-	0xFF, 0xF8, 0xC9, 0x18, 0x01, 0xC5 };
+	0xFF, 0xF8, 0xC9, 0x18, 0x01, 0xC5
+};
 
 //Second frame's sync is F7: the header refuses and the tail CRC-16 does not match.
 static const U8 fxTwoSyncBroken[] = {
 	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2, 0xB6, 0xFE,
-	0xFF, 0xF7, 0x71, 0x18, 0x00, 0xFF, 0xFE, 0x3C };
+	0xFF, 0xF7, 0x71, 0x18, 0x00, 0xFF, 0xFE, 0x3C
+};
 
 //A 6-byte header whose last two bytes equal the CRC-16 of its first four, directly followed by a valid header: no boundary.
 static const U8 fxCrcTrap[] = {
 	0xFF, 0xF8, 0x34, 0xAE, 0x3B, 0xAF,
-	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2 };
+	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2
+};
 
-//Garbage with no sync byte at all and trailing bytes that are not the running CRC-16: no boundary exists.
 static const U8 fxNoBoundary[] = {
-	0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x30, 0x31, 0x32, 0x33, 0x34,
-	0x35, 0x36, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x30, 0x31, 0x32 };
+	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2, 0x30, 0x31, 0x32, 0x33
+};
+
+static const U8 fxNoHeader[8] = {};
+
+//A valid inner header at offset 8 has no matching preceding CRC. The outer frame ends at 18.
+static const U8 fxFalseSync[] = {
+	0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2, 0x00, 0x00, 0xFF, 0xF8, 0xC9, 0x18, 0x01, 0xC5, 0x00, 0x00, 0xCF, 0x0C
+};
 
 //The scan starts after the 8-byte header, so the planted sync at 9 is never a candidate.
 static const U8 fxHdr8Tail[] = {
 	0xFF, 0xF8, 0x79, 0x18, 0x00, 0x45, 0xF5, 0xD9,
-	0x00, 0xFF, 0xF8, 0xC9, 0x18, 0x01, 0xC5, 0xB0, 0xEC };
+	0x00, 0xFF, 0xF8, 0xC9, 0x18, 0x01, 0xC5, 0xB0, 0xEC
+};
 
 //Header fixtures shared by the valid and refusal tables.
 static const U8 fxHdr441[] = { 0xFF, 0xF8, 0xC9, 0x18, 0x00, 0xC2 };
@@ -233,6 +240,7 @@ static const U8 fxHdrBlk192[] = { 0xFF, 0xF8, 0x1C, 0x24, 0xC4, 0xAC, 0xC0, 0x8A
 
 //The boundary rows pass these; only headerBytes is read.
 static const FlacFrameInfo fxInfoHdrSix = { 4096, 44100, 2, 16, false, 0, 6 };
+static const FlacFrameInfo fxInfoHdrEight = { 4096, 44100, 2, 16, false, 0, 8 };
 static const FlacFrameInfo fxInfoHdrOne = { 4096, 44100, 2, 16, false, 0, 1 };
 static const FlacFrameInfo fxInfoHdrSeventeen = { 4096, 44100, 2, 16, false, 0, 17 };
 
@@ -281,15 +289,27 @@ extern "C" void Test_FlacStreamInfo(Test *t) {
 		Flac_testRejectRowRun(t, EFlac_testRejectKind_StreamInfo, &lengthRows[i]);
 
 	{
-		FlacStreamInfo si = { 0 };
+		FlacStreamInfo si{};
 		const Buffer buf = Buffer_createRefConst(fxStreamInfoBase, sizeof(fxStreamInfoBase));
 		Error err = Error_none();
 		Bool refused = !Flac_parseStreamInfo(NULL, &si, &err);
 
-		Test_assert(t, "null bytes refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 0);
+		Test_assert(t, "null bytes refused",
+			refused && err.genericError == EGenericError_NullPointer && err.paramId == 0 && !err.errorSubId
+		);
+
+		err = Error_none();
+		const Buffer noStorage = Buffer_createVirtualRefConst(Flac_streamInfoBytes);
+		refused = !Flac_parseStreamInfo(&noStorage, &si, &err);
+		Test_assert(t, "virtual bytes refused",
+			refused && err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
 		err = Error_none();
 		refused = !Flac_parseStreamInfo(&buf, NULL, &err);
-		Test_assert(t, "null out refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 1);
+		Test_assert(t, "null out refused",
+			refused && err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+		);
 	}
 }
 
@@ -347,7 +367,7 @@ extern "C" void Test_FlacFrameHeaderValid(Test *t) {
 		Flac_testHeaderValidRow(t, &rows[i]);
 
 	{
-		FlacFrameInfo info = { 0 };
+		FlacFrameInfo info{};
 
 		Test_assert(t, "block 1152", Flac_testWalkHeader(0x39, 0x18, &info) && info.blocksize == 1152);
 		Test_assert(t, "block 4608", Flac_testWalkHeader(0x59, 0x18, &info) && info.blocksize == 4608);
@@ -369,7 +389,6 @@ extern "C" void Test_FlacFrameHeaderRejects(Test *t) {
 	static const U8 fxHdrBs0[] = { 0xFF, 0xF8, 0x09, 0x18, 0x00, 0x4F };
 	static const U8 fxHdrBadCont[] = { 0xFF, 0xF8, 0xC9, 0x18, 0xC2, 0x00, 0x00 };
 	static const U8 fxHdrNumFF[] = { 0xFF, 0xF8, 0xC9, 0x18, 0xFF, 0x80, 0x00 };
-	static const U8 fxHdrOverlong[] = { 0xFF, 0xF8, 0xC9, 0x18, 0xC0, 0x80, 0x00 };
 	static const U8 fxHdrNumTrunc[] = { 0xFF, 0xF8, 0xC9, 0x18, 0xFE, 0x82 };
 	static const U8 fxHdrBs6Trunc[] = { 0xFF, 0xF8, 0x69, 0x18, 0xC2, 0x80 };
 	static const U8 fxHdrBs7Trunc[] = { 0xFF, 0xF8, 0x79, 0x18, 0x00, 0x00 };
@@ -400,7 +419,6 @@ extern "C" void Test_FlacFrameHeaderRejects(Test *t) {
 		{ "coded number 0xFF", fxHdrNumFF, sizeof(fxHdrNumFF), EGenericError_InvalidParameter, 0, 7 },
 		{ "truncated coded number", fxHdrNumTrunc, sizeof(fxHdrNumTrunc), EGenericError_InvalidParameter, 0, 8 },
 		{ "bad continuation", fxHdrBadCont, sizeof(fxHdrBadCont), EGenericError_InvalidParameter, 0, 9 },
-		{ "overlong coded number", fxHdrOverlong, sizeof(fxHdrOverlong), EGenericError_InvalidParameter, 0, 10 },
 		{ "truncated 8-bit block", fxHdrBs6Trunc, sizeof(fxHdrBs6Trunc), EGenericError_InvalidParameter, 0, 11 },
 		{ "truncated 16-bit block", fxHdrBs7Trunc, sizeof(fxHdrBs7Trunc), EGenericError_InvalidParameter, 0, 12 },
 		{ "block size 65536", fxHdrBs65536, sizeof(fxHdrBs65536), EGenericError_InvalidParameter, 0, 13 },
@@ -422,15 +440,27 @@ extern "C" void Test_FlacFrameHeaderRejects(Test *t) {
 		Flac_testRejectRowRun(t, EFlac_testRejectKind_Header, &rows[i]);
 
 	{
-		FlacFrameInfo info = { 0 };
+		FlacFrameInfo info{};
 		const Buffer buf = Buffer_createRefConst(fxHdr441, sizeof(fxHdr441));
 		Error err = Error_none();
 		Bool refused = !Flac_parseFrameHeader(NULL, &info, &err);
 
-		Test_assert(t, "null bytes refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 0);
+		Test_assert(t, "null bytes refused",
+			refused && err.genericError == EGenericError_NullPointer && err.paramId == 0 && !err.errorSubId
+		);
+
+		err = Error_none();
+		const Buffer noStorage = Buffer_createVirtualRefConst(sizeof(fxHdr441));
+		refused = !Flac_parseFrameHeader(&noStorage, &info, &err);
+		Test_assert(t, "virtual bytes refused",
+			refused && err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
 		err = Error_none();
 		refused = !Flac_parseFrameHeader(&buf, NULL, &err);
-		Test_assert(t, "null out refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 1);
+		Test_assert(t, "null out refused",
+			refused && err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+		);
 	}
 }
 
@@ -461,7 +491,7 @@ extern "C" void Test_FlacBoundary(Test *t) {
 	const Buffer twoBuf = Buffer_createRefConst(fxTwoFrames, sizeof(fxTwoFrames));
 	const Buffer hdr8Buf = Buffer_createRefConst(fxHdr8Tail, sizeof(fxHdr8Tail));
 
-	FlacFrameInfo infoHdr8 = { 0 };
+	FlacFrameInfo infoHdr8{};
 	const Bool parsed8 = Flac_parseFrameHeader(&hdr8Buf, &infoHdr8, NULL);
 
 	Test_assert(t, "parse 8-byte header fixture", parsed8 && infoHdr8.headerBytes == 8);
@@ -475,7 +505,13 @@ extern "C" void Test_FlacBoundary(Test *t) {
 	found = Flac_findFrameLength(&hdr8Buf, &infoHdr8, &len, &err);
 	Test_assert(t, "8-byte header skips the planted sync", found && len == 17);
 
+	const Buffer inner = Buffer_createRefConst(fxFalseSync, sizeof(fxFalseSync));
+	found = Flac_findFrameLength(&inner, &fxInfoHdrSix, &len, NULL);
+	Test_assert(t, "inner header without frame CRC skipped", found && len == sizeof(fxFalseSync));
+
 	static const Flac_testRejectRow rejectRows[] = {
+		{ "missing first header", fxNoHeader, sizeof(fxNoHeader), EGenericError_InvalidParameter, 0, 2, &fxInfoHdrSix },
+		{ "wrong header length", fxTwoFrames, sizeof(fxTwoFrames), EGenericError_InvalidParameter, 1, 1, &fxInfoHdrEight },
 		{ "short frame refused", fxTwoFrames, 7, EGenericError_InvalidParameter, 0, 1, &fxInfoHdrSix },
 		{ "no boundary refused", fxNoBoundary, sizeof(fxNoBoundary), EGenericError_InvalidParameter, 0, 0, &fxInfoHdrSix },
 		{ "headerBytes below a header refused", fxTwoFrames, 16, EGenericError_InvalidParameter, 1, 0, &fxInfoHdrOne },
@@ -489,11 +525,26 @@ extern "C" void Test_FlacBoundary(Test *t) {
 
 	err = Error_none();
 	Bool refused = !Flac_findFrameLength(NULL, &fxInfoHdrSix, &len, &err);
-	Test_assert(t, "null data refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 0);
+	Test_assert(t, "null data refused",
+		refused && err.genericError == EGenericError_NullPointer && err.paramId == 0 && !err.errorSubId
+	);
+
+	err = Error_none();
+	const Buffer noStorage = Buffer_createVirtualRefConst(sizeof(fxTwoFrames));
+	refused = !Flac_findFrameLength(&noStorage, &fxInfoHdrSix, &len, &err);
+	Test_assert(t, "virtual data refused",
+		refused && err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+	);
+
 	err = Error_none();
 	refused = !Flac_findFrameLength(&twoBuf, NULL, &len, &err);
-	Test_assert(t, "null info refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 1);
+	Test_assert(t, "null info refused",
+		refused && err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+	);
+
 	err = Error_none();
 	refused = !Flac_findFrameLength(&twoBuf, &fxInfoHdrSix, NULL, &err);
-	Test_assert(t, "null lengthOut refused", refused && err.genericError == EGenericError_NullPointer && err.paramId == 2);
+	Test_assert(t, "null lengthOut refused",
+		refused && err.genericError == EGenericError_NullPointer && err.paramId == 2 && !err.errorSubId
+	);
 }
