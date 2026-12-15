@@ -233,21 +233,17 @@ clean:
 
 //Move the gathered documents into the caller's list: on success it holds exactly the result
 // ids, ascending, previous content replaced; a failed transfer leaves it exactly as it was.
+//Reserving first is the only step that can fail, so nothing is touched before it succeeds.
 
 static Bool _transferDocIds(ListU64 *outDocIds, const ListU64 *results, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	const U64 origLen = outDocIds->length;
-
+	gotoIfError3(clean, ListU64_reserve(outDocIds, results->length, alloc, e_rr));
 	gotoIfError3(clean, ListU64_resize(outDocIds, 0, alloc, e_rr));
 	gotoIfError3(clean, ListU64_pushAll(outDocIds, *results, alloc, e_rr));
 
 clean:
-
-	if(!s_uccess)
-		ListU64_resize(outDocIds, origLen, alloc, NULL);
-
 	return s_uccess;
 }
 
@@ -403,11 +399,11 @@ Bool TextIndex_findToken(const TextIndex *index, const CharString *token, ListU6
 	ListTextIndexOccurrence terms = { { 0 } };
 	ListU64 results = { { 0 } };
 
-	if(!outDocIds)
-		retError(clean, Error_nullPointer(2, "TextIndex_findToken()::outDocIds is required"));
-
 	if(!_checkBuilt(index, "TextIndex_findToken()::the index is not built", e_rr))
 		return false;
+
+	if(!outDocIds)
+		retError(clean, Error_nullPointer(2, "TextIndex_findToken()::outDocIds is required"));
 
 	gotoIfError3(clean, TextIndex_tokenize(token, 0, 0, &folded, &terms, index->alloc, e_rr));
 
@@ -446,11 +442,11 @@ Bool TextIndex_findPhrase(const TextIndex *index, const CharString *phrase, List
 	ListU64 results = { { 0 } };
 	I64 rarest = -1;
 
-	if(!outDocIds)
-		retError(clean, Error_nullPointer(2, "TextIndex_findPhrase()::outDocIds is required"));
-
 	if(!_checkBuilt(index, "TextIndex_findPhrase()::the index is not built", e_rr))
 		return false;
+
+	if(!outDocIds)
+		retError(clean, Error_nullPointer(2, "TextIndex_findPhrase()::outDocIds is required"));
 
 	gotoIfError3(clean, TextIndex_tokenize(phrase, 0, 0, &folded, &terms, index->alloc, e_rr));
 
@@ -490,11 +486,11 @@ Bool TextIndex_findPrefix(const TextIndex *index, const CharString *prefix, List
 	CharString folded = CharString_createNull();
 	ListU64 results = { { 0 } };
 
-	if(!outDocIds)
-		retError(clean, Error_nullPointer(2, "TextIndex_findPrefix()::outDocIds is required"));
-
 	if(!_checkBuilt(index, "TextIndex_findPrefix()::the index is not built", e_rr))
 		return false;
+
+	if(!outDocIds)
+		retError(clean, Error_nullPointer(2, "TextIndex_findPrefix()::outDocIds is required"));
 
 	gotoIfError3(clean, _foldQuery(index, prefix, &folded, e_rr));
 

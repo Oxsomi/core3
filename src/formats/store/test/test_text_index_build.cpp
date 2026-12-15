@@ -31,6 +31,7 @@ namespace oxc { namespace c {
 	#include "types/container/test/basic_alloc.h"
 	#include "types/test/test.h"
 	#include "formats/store/text_index.h"
+	#include "test_text_index_shared.h"
 }}
 
 using namespace oxc::c;
@@ -54,52 +55,6 @@ static Bool Build_positionsAscend(const TextIndex *index) {
 	}
 
 	return true;
-}
-
-//One token query: run it, check it succeeded, then check the ascending set equals expected.
-
-static Bool Build_token(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findToken(index, text ? &q : NULL, hits, &err);
-
-	Bool s_uccess = Test_assert(t, section, ok && !err.genericError);
-
-	s_uccess = Test_assert(t, section, ListU64_toList(*hits).length == expectedLen) && s_uccess;
-
-	for(U64 i = 0; s_uccess && i < expectedLen; ++i)
-		s_uccess = Test_assert(t, section, *ListU64_ptrConst(*hits, i) == expected[i]) && s_uccess;
-
-	return s_uccess;
-}
-
-//One phrase query: run it, check it succeeded, then check the ascending set equals expected.
-
-static Bool Build_phrase(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findPhrase(index, text ? &q : NULL, hits, &err);
-
-	Bool s_uccess = Test_assert(t, section, ok && !err.genericError);
-
-	s_uccess = Test_assert(t, section, ListU64_toList(*hits).length == expectedLen) && s_uccess;
-
-	for(U64 i = 0; s_uccess && i < expectedLen; ++i)
-		s_uccess = Test_assert(t, section, *ListU64_ptrConst(*hits, i) == expected[i]) && s_uccess;
-
-	return s_uccess;
 }
 
 void Test_textIndexBuild(Test *t) {
@@ -234,7 +189,7 @@ void Test_textIndexBuild(Test *t) {
 		const U64 sentinel[] = { 99 };
 		ListU64 hits = {};
 
-		Build_token(t, "Token with punctuation", &index, "hello,", one, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Token with punctuation", TextIndex_findToken, &index, "hello,", one, 1, &alloc, &hits);
 
 		{
 			Error err = Error_none();
@@ -302,12 +257,17 @@ void Test_textIndexBuild(Test *t) {
 
 		ListU64 hits = {};
 
-		Build_phrase(t, "Phrase beta gamma spans join", &index, "beta gamma", one, 1, &alloc, &hits);
-		Build_phrase(t, "Phrase gamma alpha", &index, "gamma alpha", one, 1, &alloc, &hits);
-		Build_phrase(t, "Phrase alpha beta gamma", &index, "alpha beta gamma", one, 1, &alloc, &hits);
+		TextIndexTest_find(
+			t, "Phrase beta gamma spans join", TextIndex_findPhrase, &index, "beta gamma", one, 1, &alloc, &hits
+		);
+
+		TextIndexTest_find(t, "Phrase gamma alpha", TextIndex_findPhrase, &index, "gamma alpha", one, 1, &alloc, &hits);
+		TextIndexTest_find(
+			t, "Phrase alpha beta gamma", TextIndex_findPhrase, &index, "alpha beta gamma", one, 1, &alloc, &hits
+		);
 
 		//alpha appears twice in one document; the token query still returns that document once.
-		Build_token(t, "Token alpha once", &index, "alpha", one, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Token alpha once", TextIndex_findToken, &index, "alpha", one, 1, &alloc, &hits);
 
 		Test_assert(t, "Join positions ascend", Build_positionsAscend(&index));
 
@@ -440,6 +400,18 @@ void Test_textIndexBuild(Test *t) {
 				!TextIndex_findPrefix(NULL, &q, &hits, &err) && err.genericError == EGenericError_NullPointer
 				&& err.paramId == 0
 			);
+		}
+		{
+			const TextIndexTestFind finds[] = { TextIndex_findToken, TextIndex_findPhrase, TextIndex_findPrefix };
+			Bool allRefused = true;
+
+			for(const TextIndexTestFind find : finds) {
+				Error err = Error_none();
+				allRefused = allRefused && !find(NULL, &q, NULL, &err) &&
+					err.genericError == EGenericError_NullPointer && err.paramId == 0;
+			}
+
+			Test_assert(t, "Find null index and out", allRefused);
 		}
 
 		Test_assert(t, "TokenCount null", TextIndex_tokenCount(NULL) == 0);

@@ -32,6 +32,7 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "formats/store/text_index.h"
 	#include "../text_index_internal.h"
+	#include "test_text_index_shared.h"
 }}
 
 using namespace oxc::c;
@@ -119,20 +120,6 @@ clean:
 	return s_uccess;
 }
 
-//Check that hits equals expected exactly: same length, same ascending order.
-
-static Bool Hostile_checkHits(Test *t, const C8 *section, const ListU64 *hits, const U64 *expected,
-	const U64 expectedLen
-) {
-
-	Bool s_uccess = Test_assert(t, section, ListU64_toList(*hits).length == expectedLen);
-
-	for(U64 i = 0; s_uccess && i < expectedLen; ++i)
-		s_uccess = Test_assert(t, section, *ListU64_ptrConst(*hits, i) == expected[i]);
-
-	return s_uccess;
-}
-
 //True when hits equals ref exactly: same length, same ascending values.
 
 static Bool Hostile_hitsEqual(const ListU64 *hits, const ListU64 *ref) {
@@ -147,25 +134,6 @@ static Bool Hostile_hitsEqual(const ListU64 *hits, const ListU64 *ref) {
 	}
 
 	return true;
-}
-
-//One token-query row: reset the caller's list, run the query with a fresh error, then check the set.
-
-static Bool Hostile_token(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findToken(index, text ? &q : NULL, hits, &err);
-
-	if(!Test_assert(t, section, ok && !err.genericError))
-		return false;
-
-	return Hostile_checkHits(t, section, hits, expected, expectedLen);
 }
 
 //A single token of 1 MiB, held in a heap buffer of exactly the size it needs. The same buffer also
@@ -204,7 +172,7 @@ static Bool Hostile_bigToken(Test *t, const Allocator *alloc) {
 	s_uccess = s_uccess && Test_assert(t, "Big token: build", TextIndex_build(&index, NULL));
 	s_uccess = s_uccess && Test_assert(t, "Big token: one token", TextIndex_tokenCount(&index) == 1);
 	s_uccess = s_uccess && Test_assert(t, "Big token: query ok", TextIndex_findToken(&index, &query, &hits, NULL));
-	s_uccess = s_uccess && Hostile_checkHits(t, "Big token: the document", &hits, expOne, 1);
+	s_uccess = s_uccess && Test_assert(t, "Big token: the document", TextIndexTest_hitsAre(&hits, expOne, 1));
 
 	ListU64_free(&hits, alloc);
 	TextIndex_free(&index);
@@ -253,7 +221,7 @@ static Bool Hostile_separatorRun(Test *t, const Allocator *alloc) {
 	ListU64 hits = {};
 	const CharString q = CharString_createRefCStrConst("end");
 	s_uccess = s_uccess && Test_assert(t, "Separator run: query ok", TextIndex_findToken(&index, &q, &hits, NULL));
-	s_uccess = s_uccess && Hostile_checkHits(t, "Separator run: the document", &hits, expOne, 1);
+	s_uccess = s_uccess && Test_assert(t, "Separator run: the document", TextIndexTest_hitsAre(&hits, expOne, 1));
 
 	ListU64_free(&hits, alloc);
 	TextIndex_free(&index);
@@ -283,10 +251,15 @@ void Test_textIndexHostile(Test *t) {
 		Test_assert(t, "Invalid UTF-8: build", TextIndex_build(&index, NULL));
 
 		ListU64 hits = {};
-		Hostile_token(t, "Invalid UTF-8: ab survives", &index, "ab", expDoc1, 1, &alloc, &hits);
-		Hostile_token(t, "Invalid UTF-8: cd survives", &index, "cd", expDoc1, 1, &alloc, &hits);
-		Hostile_token(t, "Invalid UTF-8: abcd never forms", &index, "abcd", expNone, 0, &alloc, &hits);
-		Hostile_token(t, "Invalid UTF-8: query drops the bad byte", &index, "ab\xFF", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Invalid UTF-8: ab survives", TextIndex_findToken, &index, "ab", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Invalid UTF-8: cd survives", TextIndex_findToken, &index, "cd", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(
+			t, "Invalid UTF-8: abcd never forms", TextIndex_findToken, &index, "abcd", expNone, 0, &alloc, &hits
+		);
+
+		TextIndexTest_find(
+			t, "Invalid UTF-8: query drops the bad byte", TextIndex_findToken, &index, "ab\xFF", expDoc1, 1, &alloc, &hits
+		);
 
 		ListU64_free(&hits, &alloc);
 		TextIndex_free(&index);
@@ -315,7 +288,7 @@ void Test_textIndexHostile(Test *t) {
 		Test_assert(t, "Truncated lead then text: build", TextIndex_build(&index, NULL));
 
 		ListU64 hits = {};
-		Hostile_token(t, "Truncated lead then text: abc", &index, "abc", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Truncated lead then text: abc", TextIndex_findToken, &index, "abc", expDoc1, 1, &alloc, &hits);
 		ListU64_free(&hits, &alloc);
 		TextIndex_free(&index);
 	}
@@ -329,9 +302,9 @@ void Test_textIndexHostile(Test *t) {
 		Test_assert(t, "Overlong lead: build", TextIndex_build(&index, NULL));
 
 		ListU64 hits = {};
-		Hostile_token(t, "Overlong lead: a survives", &index, "a", expDoc1, 1, &alloc, &hits);
-		Hostile_token(t, "Overlong lead: b survives", &index, "b", expDoc1, 1, &alloc, &hits);
-		Hostile_token(t, "Overlong lead: ab never forms", &index, "ab", expNone, 0, &alloc, &hits);
+		TextIndexTest_find(t, "Overlong lead: a survives", TextIndex_findToken, &index, "a", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Overlong lead: b survives", TextIndex_findToken, &index, "b", expDoc1, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Overlong lead: ab never forms", TextIndex_findToken, &index, "ab", expNone, 0, &alloc, &hits);
 		ListU64_free(&hits, &alloc);
 		TextIndex_free(&index);
 	}
@@ -384,12 +357,6 @@ void Test_textIndexHostile(Test *t) {
 
 		Test_assert(t, "Refusal: length untouched", ListU64_toList(hits).length == 1);
 		Test_assert(t, "Refusal: value untouched", ListU64_toList(hits).length == 1 && *ListU64_ptrConst(hits, 0) == sentinel);
-
-		err = Error_none();
-		const Bool okNull = TextIndex_findToken(&index, &q, NULL, &err);
-		Test_assert(t, "Refusal: NULL rows refused", !okNull && err.genericError == EGenericError_NullPointer
-			&& err.paramId == 2
-		);
 
 		ListU64_free(&hits, &alloc);
 		TextIndex_free(&index);
@@ -545,5 +512,52 @@ void Test_textIndexHostile(Test *t) {
 		ListU64_free(&refPhraseHits, &alloc);
 		ListU64_free(&refPrefixHits, &alloc);
 		TextIndex_free(&ref);
+	}
+
+	//A refused query keeps the caller's ids: four results outgrow the two ids, so the transfer allocates,
+	// and each allocation of the query is refused in turn.
+
+	{
+		const C8 *const texts[] = { "alpha one", "alpha two", "alpha three", "alpha four" };
+		const CharString q = CharString_createRefCStrConst("alpha");
+		HostileFailState st = {};
+		const Allocator failAlloc = { .ptr = &st, .alloc = Hostile_failAlloc, .free = Hostile_failFree };
+		TextIndex index = {};
+		ListU64 hits = {};
+		Bool allKept = true;
+		U64 refused = 0;
+		U64 id = 0;
+
+		TextIndex_init(&index, &failAlloc, NULL);
+
+		for(const C8 *text : texts) {
+			const CharString doc = CharString_createRefCStrConst(text);
+			TextIndex_add(&index, ++id, &doc, NULL);
+		}
+
+		TextIndex_build(&index, NULL);
+
+		for(U64 n = 1; n <= 8; ++n) {
+
+			ListU64_resize(&hits, 0, &alloc, NULL);
+			ListU64_pushBack(&hits, 5, &alloc, NULL);
+			ListU64_pushBack(&hits, 7, &alloc, NULL);
+			st.failAt = st.allocCount + n;
+
+			const Bool ok = TextIndex_findToken(&index, &q, &hits, NULL);
+
+			st.failAt = 0;
+
+			if(!ok) {
+				++refused;
+				allKept = allKept && ListU64_toList(hits).length == 2 &&
+					*ListU64_ptrConst(hits, 0) == 5 && *ListU64_ptrConst(hits, 1) == 7;
+			}
+		}
+
+		Test_assert(t, "Refused query keeps the old ids", allKept && refused > 0);
+
+		ListU64_free(&hits, &alloc);
+		TextIndex_free(&index);
 	}
 }

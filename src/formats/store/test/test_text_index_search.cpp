@@ -31,6 +31,7 @@ namespace oxc { namespace c {
 	#include "types/container/test/basic_alloc.h"
 	#include "types/test/test.h"
 	#include "formats/store/text_index.h"
+	#include "test_text_index_shared.h"
 }}
 
 using namespace oxc::c;
@@ -85,74 +86,6 @@ static Bool Search_positionsAscend(const TextIndex *index) {
 	return true;
 }
 
-//Check that hits equals expected exactly: same length, same ascending order.
-
-static Bool Search_checkHits(Test *t, const C8 *section, ListU64 *hits, const U64 *expected,
-	const U64 expectedLen
-) {
-
-	Bool s_uccess = Test_assert(t, section, ListU64_toList(*hits).length == expectedLen);
-
-	for(U64 i = 0; s_uccess && i < expectedLen; ++i)
-		s_uccess = Test_assert(t, section, *ListU64_ptrConst(*hits, i) == expected[i]);
-
-	return s_uccess;
-}
-
-//One query row: reset the caller's list, run the query with a fresh error, then check the set.
-//A NULL text passes a NULL query, which counts as an empty one.
-
-static Bool Search_token(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findToken(index, text ? &q : NULL, hits, &err);
-
-	if(!Test_assert(t, section, ok && !err.genericError))
-		return false;
-
-	return Search_checkHits(t, section, hits, expected, expectedLen);
-}
-
-static Bool Search_phrase(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findPhrase(index, text ? &q : NULL, hits, &err);
-
-	if(!Test_assert(t, section, ok && !err.genericError))
-		return false;
-
-	return Search_checkHits(t, section, hits, expected, expectedLen);
-}
-
-static Bool Search_prefix(Test *t, const C8 *section, const TextIndex *index, const C8 *text,
-	const U64 *expected, const U64 expectedLen, const Allocator *alloc, ListU64 *hits
-) {
-
-	Error err = Error_none();
-
-	ListU64_resize(hits, 0, alloc, NULL);
-
-	const CharString q = text ? CharString_createRefCStrConst(text) : CharString_createNull();
-	const Bool ok = TextIndex_findPrefix(index, text ? &q : NULL, hits, &err);
-
-	if(!Test_assert(t, section, ok && !err.genericError))
-		return false;
-
-	return Search_checkHits(t, section, hits, expected, expectedLen);
-}
-
 void Test_textIndexSearch(Test *t) {
 
 	Test_setModule(t, "TextIndex/search");
@@ -197,21 +130,24 @@ void Test_textIndexSearch(Test *t) {
 
 	ListU64 hits = { { 0 } };
 
-	Search_token(t, "Token case fold", &index, "THE", expThe, 3, &alloc, &hits);
-	Search_token(t, "Token lower", &index, "day", expDay, 2, &alloc, &hits);
-	Search_token(t, "Token digit", &index, "7", expSeven, 1, &alloc, &hits);
-	Search_token(t, "Token punctuation run", &index, "!!!", none, 0, &alloc, &hits);
-	Search_token(t, "Token miss", &index, "seven", none, 0, &alloc, &hits);
-	Search_token(t, "Token cafe acute", &index, "caf\xC3\xA9", expCafe, 3, &alloc, &hits);
-	Search_token(t, "Token cafe upper fold", &index, "CAF\xC3\x89", expCafe, 3, &alloc, &hits);
-	Search_token(t, "Token sharp s stays", &index, "STRASSE", expStrasse, 1, &alloc, &hits);
-	Search_token(t, "Token sharp s query", &index, "Stra\xC3\x9F" "e", expStrasseEsz, 1, &alloc, &hits);
-	Search_token(t, "Token sigma capital", &index, "\xCE\xA3", expSigma, 3, &alloc, &hits);
-	Search_token(t, "Token sigma small", &index, "\xCF\x83", expSigma, 3, &alloc, &hits);
-	Search_token(t, "Token sigma final", &index, "\xCF\x82", expSigma, 3, &alloc, &hits);
-	Search_token(t, "Token boxed", &index, "boxed", expBoxed, 1, &alloc, &hits);
-	Search_token(t, "Token empty", &index, "", none, 0, &alloc, &hits);
-	Search_token(t, "Token null", &index, NULL, none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Token case fold", TextIndex_findToken, &index, "THE", expThe, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token lower", TextIndex_findToken, &index, "day", expDay, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Token digit", TextIndex_findToken, &index, "7", expSeven, 1, &alloc, &hits);
+	TextIndexTest_find(t, "Token punctuation run", TextIndex_findToken, &index, "!!!", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Token miss", TextIndex_findToken, &index, "seven", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Token cafe acute", TextIndex_findToken, &index, "caf\xC3\xA9", expCafe, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token cafe upper fold", TextIndex_findToken, &index, "CAF\xC3\x89", expCafe, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token sharp s stays", TextIndex_findToken, &index, "STRASSE", expStrasse, 1, &alloc, &hits);
+	TextIndexTest_find(
+		t, "Token sharp s query", TextIndex_findToken, &index, "Stra\xC3\x9F" "e", expStrasseEsz, 1, &alloc, &hits
+	);
+
+	TextIndexTest_find(t, "Token sigma capital", TextIndex_findToken, &index, "\xCE\xA3", expSigma, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token sigma small", TextIndex_findToken, &index, "\xCF\x83", expSigma, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token sigma final", TextIndex_findToken, &index, "\xCF\x82", expSigma, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Token boxed", TextIndex_findToken, &index, "boxed", expBoxed, 1, &alloc, &hits);
+	TextIndexTest_find(t, "Token empty", TextIndex_findToken, &index, "", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Token null", TextIndex_findToken, &index, NULL, none, 0, &alloc, &hits);
 
 	//Phrase search: consecutive positions, repeated words, a phrase at the document end, and one
 	// that spans the two adds of doc 18 (day lands in the first add, of in the second).
@@ -221,18 +157,27 @@ void Test_textIndexSearch(Test *t) {
 	const U64 expRightToChild[] = { 3, 4 };
 	const U64 expTwo[]          = { 2 };
 
-	Search_phrase(t, "Phrase four words", &index, "children right to music", expTwo, 1, &alloc, &hits);
-	Search_phrase(t, "Phrase day of spans adds", &index, "day of", expDayOf, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase of the", &index, "of the", expDayOf, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase the day", &index, "the day", expDayOf, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase at doc end", &index, "day of the day", expDayOf, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase single word", &index, "music", expMusic, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase right to children", &index, "right to children", expRightToChild, 2, &alloc, &hits);
-	Search_phrase(t, "Phrase wrong order", &index, "day the", none, 0, &alloc, &hits);
-	Search_phrase(t, "Phrase repeated token apart", &index, "box box", none, 0, &alloc, &hits);
-	Search_phrase(t, "Phrase absent term", &index, "children right to nowhere", none, 0, &alloc, &hits);
-	Search_phrase(t, "Phrase no tokens", &index, "!!!", none, 0, &alloc, &hits);
-	Search_phrase(t, "Phrase empty", &index, "", none, 0, &alloc, &hits);
+	TextIndexTest_find(
+		t, "Phrase four words", TextIndex_findPhrase, &index, "children right to music", expTwo, 1, &alloc, &hits
+	);
+
+	TextIndexTest_find(t, "Phrase day of spans adds", TextIndex_findPhrase, &index, "day of", expDayOf, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase of the", TextIndex_findPhrase, &index, "of the", expDayOf, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase the day", TextIndex_findPhrase, &index, "the day", expDayOf, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase at doc end", TextIndex_findPhrase, &index, "day of the day", expDayOf, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase single word", TextIndex_findPhrase, &index, "music", expMusic, 2, &alloc, &hits);
+	TextIndexTest_find(
+		t, "Phrase right to children", TextIndex_findPhrase, &index, "right to children", expRightToChild, 2, &alloc, &hits
+	);
+
+	TextIndexTest_find(t, "Phrase wrong order", TextIndex_findPhrase, &index, "day the", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase repeated token apart", TextIndex_findPhrase, &index, "box box", none, 0, &alloc, &hits);
+	TextIndexTest_find(
+		t, "Phrase absent term", TextIndex_findPhrase, &index, "children right to nowhere", none, 0, &alloc, &hits
+	);
+
+	TextIndexTest_find(t, "Phrase no tokens", TextIndex_findPhrase, &index, "!!!", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Phrase empty", TextIndex_findPhrase, &index, "", none, 0, &alloc, &hits);
 
 	//Prefix search: hits, folds, a whole token as prefix, one longer than any token, shared
 	// letters, separators, truncated and invalid bytes, and the empty prefix that matches all.
@@ -245,19 +190,19 @@ void Test_textIndexSearch(Test *t) {
 	const U64 expStr[]   = { 13, 14 };
 	const U64 expEvery[] = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
 
-	Search_prefix(t, "Prefix boards", &index, "boa", expBoa, 1, &alloc, &hits);
-	Search_prefix(t, "Prefix case fold", &index, "BO", expBo, 2, &alloc, &hits);
-	Search_prefix(t, "Prefix whole token", &index, "child", expChild, 3, &alloc, &hits);
-	Search_prefix(t, "Prefix longer than any token", &index, "childrenx", none, 0, &alloc, &hits);
-	Search_prefix(t, "Prefix shared letter", &index, "c", expC, 6, &alloc, &hits);
-	Search_prefix(t, "Prefix acute fold", &index, "ca", expCa, 3, &alloc, &hits);
-	Search_prefix(t, "Prefix str fold", &index, "str", expStr, 2, &alloc, &hits);
-	Search_prefix(t, "Prefix sigma", &index, "\xCF\x83", expSigma, 3, &alloc, &hits);
-	Search_prefix(t, "Prefix miss", &index, "zz", none, 0, &alloc, &hits);
-	Search_prefix(t, "Prefix separator inside", &index, "da y", none, 0, &alloc, &hits);
-	Search_prefix(t, "Prefix truncated tail", &index, "da\xE2", expDay, 2, &alloc, &hits);
-	Search_prefix(t, "Prefix invalid byte", &index, "d\xFF" "ay", expDay, 2, &alloc, &hits);
-	Search_prefix(t, "Prefix empty matches every doc", &index, "", expEvery, 16, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix boards", TextIndex_findPrefix, &index, "boa", expBoa, 1, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix case fold", TextIndex_findPrefix, &index, "BO", expBo, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix whole token", TextIndex_findPrefix, &index, "child", expChild, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix longer than any token", TextIndex_findPrefix, &index, "childrenx", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix shared letter", TextIndex_findPrefix, &index, "c", expC, 6, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix acute fold", TextIndex_findPrefix, &index, "ca", expCa, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix str fold", TextIndex_findPrefix, &index, "str", expStr, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix sigma", TextIndex_findPrefix, &index, "\xCF\x83", expSigma, 3, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix miss", TextIndex_findPrefix, &index, "zz", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix separator inside", TextIndex_findPrefix, &index, "da y", none, 0, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix truncated tail", TextIndex_findPrefix, &index, "da\xE2", expDay, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix invalid byte", TextIndex_findPrefix, &index, "d\xFF" "ay", expDay, 2, &alloc, &hits);
+	TextIndexTest_find(t, "Prefix empty matches every doc", TextIndex_findPrefix, &index, "", expEvery, 16, &alloc, &hits);
 
 	//Structural: every posting's positions ascend, and the statistics match the corpus by hand.
 
@@ -283,9 +228,11 @@ void Test_textIndexSearch(Test *t) {
 
 		const U64 expKelvin[] = { 1 };
 
-		Search_token(t, "Token kelvin folds to k", &rowIndex, "k", expKelvin, 1, &alloc, &hits);
-		Search_token(t, "Token kelvin query K", &rowIndex, "K", expKelvin, 1, &alloc, &hits);
-		Search_token(t, "Token kelvin itself", &rowIndex, "\xE2\x84\xAA", expKelvin, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Token kelvin folds to k", TextIndex_findToken, &rowIndex, "k", expKelvin, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Token kelvin query K", TextIndex_findToken, &rowIndex, "K", expKelvin, 1, &alloc, &hits);
+		TextIndexTest_find(
+			t, "Token kelvin itself", TextIndex_findToken, &rowIndex, "\xE2\x84\xAA", expKelvin, 1, &alloc, &hits
+		);
 
 		TextIndex_free(&rowIndex);
 	}
@@ -305,8 +252,8 @@ void Test_textIndexSearch(Test *t) {
 
 		const U64 expMax[] = { U64_MAX };
 
-		Search_token(t, "Token max docId", &rowIndex, "max", expMax, 1, &alloc, &hits);
-		Search_phrase(t, "Phrase max docId", &rowIndex, "max doc", expMax, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Token max docId", TextIndex_findToken, &rowIndex, "max", expMax, 1, &alloc, &hits);
+		TextIndexTest_find(t, "Phrase max docId", TextIndex_findPhrase, &rowIndex, "max doc", expMax, 1, &alloc, &hits);
 
 		TextIndex_free(&rowIndex);
 	}
@@ -333,9 +280,15 @@ void Test_textIndexSearch(Test *t) {
 		const U64 expOne[] = { 1 };
 		const U64 expTwoDocs[] = { 2 };
 
-		Search_phrase(t, "Phrase a a", &rowIndex, "a a", expOne, 1, &alloc, &hits);
-		Search_phrase(t, "Phrase middle word from second add", &rowIndex, "brown fox jumps", expTwoDocs, 1, &alloc, &hits);
-		Search_phrase(t, "Phrase skips middle word", &rowIndex, "quick fox jumps", none, 0, &alloc, &hits);
+		TextIndexTest_find(t, "Phrase a a", TextIndex_findPhrase, &rowIndex, "a a", expOne, 1, &alloc, &hits);
+		TextIndexTest_find(
+			t, "Phrase middle word from second add", TextIndex_findPhrase,
+			&rowIndex, "brown fox jumps", expTwoDocs, 1, &alloc, &hits
+		);
+
+		TextIndexTest_find(
+			t, "Phrase skips middle word", TextIndex_findPhrase, &rowIndex, "quick fox jumps", none, 0, &alloc, &hits
+		);
 
 		TextIndex_free(&rowIndex);
 	}
@@ -358,7 +311,7 @@ void Test_textIndexSearch(Test *t) {
 
 		const U64 expCatCar[] = { 1, 2 };
 
-		Search_prefix(t, "Prefix once per doc", &rowIndex, "ca", expCatCar, 2, &alloc, &hits);
+		TextIndexTest_find(t, "Prefix once per doc", TextIndex_findPrefix, &rowIndex, "ca", expCatCar, 2, &alloc, &hits);
 
 		TextIndex_free(&rowIndex);
 	}
