@@ -20,8 +20,6 @@
 
 //formats/oiSH/test/test_oiSH_read_reasons.cpp
 
-//One table of SHFile read refusals; each row asserts its errorSubId.
-
 #include "formats/oiSH.hpp"
 #include "types/math/vec4i.hpp"
 #include <cstddef>
@@ -31,7 +29,9 @@ namespace oxc { namespace c {
 	#include "formats/oiDL/dl_headers.h"
 	#include "formats/oiSH/sh_headers.h"
 	#include "types/container/list_basic_types.h"
-	#include "types/test/test.h"
+	extern "C" {
+		#include "test_oiSH_shared.h"
+	}
 } }
 
 using namespace oxc::c;
@@ -69,19 +69,13 @@ static const SHFileReadReason kSHFileReadReasons[] = {
 	{ "binary of another entrypoint", ESHReasonFixture_twoEntries, ESHAnchor_end, -2, 0, 15 }
 };
 
-//One written .sh file and the offsets the rows above patch.
 struct SHReadFixture {
-	const U8 *bytes;
-	U64 size;
 	U64 entryInfoOff;
 	U64 sbFlagsOff;
 };
 
-//Writes one tiny valid .sh file and records the offsets the rows above patch,
-// walking the same section order as SHFile_read: header, strings, shader buffers, binary infos, entry infos.
 static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHReadFixture *fx) {
 
-	static const U8 kSPIRV[4] = { 0x03, 0x02, 0x23, 0x07 };
 	const EGfxPipelineStage stage = kind == ESHReasonFixture_mesh ? EGfxPipelineStage_MeshExt :
 		EGfxPipelineStage_Compute;
 	const U64 count = kind == ESHReasonFixture_twoEntries ? 2 : 1;
@@ -90,19 +84,13 @@ static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHRe
 
 	oxc::MemoryStreamType types(t->alloc);
 	oxc::SHFile sh(*t->alloc);
-	Bool ok = SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, &sh.handle(), &t->err);
+	Bool ok = Test_SHFileCreate(t, &sh.handle());
 
 	for(U64 i = 0; ok && i < count; ++i) {
 
-		SHBinaryInfo bin{};
-		bin.identifier.entrypoint = oxc::StringView(names[i]).handle();
-		bin.identifier.shaderVersion = OISH_SHADER_MODEL_MIN;
-		bin.identifier.stageType = (U16) stage;
-		bin.vendorMask = (U16) ((1u << ESHVendor_Count) - 1);
-		bin.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(kSPIRV, sizeof(kSPIRV));
-
+		SHBinaryInfo bin = makeBinaryInfo(stage, names[i], false);
 		SHEntry e{};
-		e.name = oxc::StringView(names[i]).handle();
+		e.name = bin.identifier.entrypoint;
 		e.stage = (SHPipelineStage) stage;
 		e.groupX = stage == EGfxPipelineStage_Compute ? 17 : 1;
 		e.groupY = 1;
@@ -130,9 +118,7 @@ static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHRe
 
 	if(ok) {
 
-		fx->size = off;
-		fx->bytes = file.handle().ptrNonConst;
-		const I32x4 iv = oxc::I32x4::zero().handle();
+		const auto iv = oxc::I32x4::zero().handle();
 		DLFile strings{};
 		DLFile shaderBuffers{};
 		U64 at = (sizeof(U32) + sizeof(SHHeader) + 15) & ~(U64) 15;
@@ -154,66 +140,54 @@ static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHRe
 	return ok;
 }
 
-//Copies the fixture, patches the row's one byte, reads it back and checks the refusal.
-static void checkReadReason(
-	Test *t,
-	const SHFileReadReason &row,
-	const SHReadFixture &fx,
-	const oxc::MemoryStreamType &types
-) {
-
-	oxc::Buffer copy(*t->alloc);
-
-	if (
-		!copy.createUninitializedBytes(fx.size, &t->err) ||
-		!Buffer_memcpy(copy.handle(), Buffer_createRefConst(fx.bytes, fx.size))
-	) {
-		Test_assert(t, row.name, false);
-		return;
-	}
-
-	const U64 bases[ESHAnchor_Count] = { 0, fx.entryInfoOff, fx.sbFlagsOff, fx.size };
-	copy.handle().ptrNonConst[bases[row.anchor] + row.delta] = row.value;
-
-	oxc::MemoryStream stream;
-
-	if(!oxc::MemoryStream::fromBufferRegion(copy, types, stream)) {
-		Test_assert(t, row.name, false);
-		return;
-	}
-
-	Error err = Error_none();
-	U64 off = 0;
-	oxc::SHFile back(*t->alloc);
-	const Bool read = back.read(stream, &off, false, &err);
-	const Bool refused = !read && err.genericError == EGenericError_InvalidParameter && err.paramId == 0;
-
-	Test_assert(t, row.name, refused && err.errorSubId == row.errorSubId);
-}
-
 extern "C" void Test_SHFileReadReasons(Test *t) {
 
-	Test_setModule(t, "SHFile read: refusals each carry their own reason");
+	Test_setModule(t, "SHFile read refusals");
 
 	const oxc::MemoryStreamType types(t->alloc);
-	oxc::Buffer files[ESHReasonFixture_Count] = { oxc::Buffer(*t->alloc), oxc::Buffer(*t->alloc), oxc::Buffer(*t->alloc) };
-	SHReadFixture fixtures[ESHReasonFixture_Count]{};
+	const C8 *const names[] = { "compute file", "mesh file", "two entries" };
 
-	if(!Test_assert(t, "fixtures build",
-		buildFixture(t, ESHReasonFixture_compute, files[0], &fixtures[0]) &&
-		buildFixture(t, ESHReasonFixture_mesh, files[1], &fixtures[1]) &&
-		buildFixture(t, ESHReasonFixture_twoEntries, files[2], &fixtures[2])
-	))
-		return;
+	for(U8 i = 0; i < ESHReasonFixture_Count; ++i) {
 
-	oxc::MemoryStream untouchedStream;
-	oxc::SHFile untouched(*t->alloc);
-	U64 off = 0;
+		oxc::Buffer file(*t->alloc);
+		SHReadFixture fx{};
+		oxc::MemoryStream stream;
+		oxc::SHFile back(*t->alloc);
+		U64 off = 0;
 
-	Test_assert(t, "untouched file reads",
-		oxc::MemoryStream::fromBufferRegion(files[0], types, untouchedStream) && untouched.read(untouchedStream, &off)
-	);
+		if(!Test_assert(t, names[i],
+			buildFixture(t, (ESHReasonFixture) i, file, &fx) &&
+			oxc::MemoryStream::fromBufferRegion(file, types, stream, 0, 0, &t->err) &&
+			back.read(stream, &off, false, &t->err)
+		))
+			return;
 
-	for(const SHFileReadReason &row : kSHFileReadReasons)
-		checkReadReason(t, row, fixtures[row.fixture], types);
+		const U64 size = Buffer_length(file.handle());
+		const U64 bases[ESHAnchor_Count] = { 0, fx.entryInfoOff, fx.sbFlagsOff, size };
+
+		for(const SHFileReadReason &row : kSHFileReadReasons) {
+
+			if(row.fixture != i)
+				continue;
+
+			const U64 pos = bases[row.anchor] + row.delta;
+
+			if(pos >= size) {
+				Test_assert(t, row.name, false);
+				continue;
+			}
+
+			U8 &byte = file.handle().ptrNonConst[pos];
+			const U8 original = byte;
+			byte = row.value;
+			off = 0;
+			Error err = Error_none();
+			const Bool ok = back.read(stream, &off, false, &err);
+			byte = original;
+
+			Test_assert(t, row.name, !ok && err.genericError == EGenericError_InvalidParameter &&
+				!err.paramId && err.errorSubId == row.errorSubId
+			);
+		}
+	}
 }
