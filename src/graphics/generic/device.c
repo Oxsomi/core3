@@ -2930,7 +2930,7 @@ Bool GraphicsDeviceRef_submitCommands(
 		lockPtr = NULL;
 
 		if(swapchaini->resizePending)
-			retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() swapchain resize is incomplete"));
+			retError(clean, Error_invalidState(3, "GraphicsDeviceRef_submitCommands() swapchain resize is incomplete"));
 
 		//Validate if the swapchain with a different version is bound, if yes, we have a stale cmdlist
 
