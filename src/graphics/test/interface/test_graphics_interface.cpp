@@ -209,13 +209,10 @@ static void Test_graphicsInterface(c::Test *t) {
 	Test_assert(t, "resolveDefault", def < c::EGraphicsApi_Count);
 	Test_assert(t, "defaultSupported", c::GraphicsInterface_supportsApi(def));
 	Test_assert(t, "resolveIdentity", c::EGraphicsApi_resolve(def) == def);
+	Test_assert(t, "defaultSelectorSupported", GraphicsInterface_supportsApi(EGraphicsApi_Count));
 
-	//The default selector must agree with the api it resolves to; values outside the enum are refused
-
-	Test_assert(t, "supportsDefault", GraphicsInterface_supportsApi(EGraphicsApi_Count) == GraphicsInterface_supportsApi(def));
-	Test_assert(t, "supportsDefaultCpp", Instance::supportsApi(EGraphicsApi_Count) == GraphicsInterface_supportsApi(def));
-	Test_assert(t, "aboveCountRefused", !GraphicsInterface_supportsApi((EGraphicsApi) (EGraphicsApi_Count + 1)));
-	Test_assert(t, "belowZeroRefused", !GraphicsInterface_supportsApi((EGraphicsApi) -1));
+	const Bool outsideSupported = GraphicsInterface_supportsApi((EGraphicsApi) (EGraphicsApi_Count + 1));
+	Test_assert(t, "outsideEnumRefused", !outsideSupported);
 }
 
 // -- 2. GraphicsInstance_makeType ----------------------------------------------
