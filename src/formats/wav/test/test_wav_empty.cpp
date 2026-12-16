@@ -67,8 +67,6 @@ static void writeEmptyChunk(Test *t, StreamRef *in, U64 off, const C8 *writeName
 
 extern "C" void Test_WAVWriteEmptyChunk(Test *t) {
 
-	using namespace oxc::c;
-
 	Test_setModule(t, "WAV write: empty data chunk");
 
 	const RefPtrType memType = MemoryStream_makeType(t->alloc);
