@@ -568,7 +568,7 @@ Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Erro
 	if(GenericList_isRef(*list))
 		retError(clean, Error_constData(0, 0, "GenericList_eraseAllIndices()::list is only allowed on managed memory"));
 
-	if (!indices || !indices->length || !list->length)
+	if(!indices || !indices->length || !list->length)
 		goto clean;
 
 	//Ensure none of them reference out of bounds or are duplicate
@@ -599,7 +599,7 @@ Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Erro
 	U64 curr = index;
 	const U64 stride = list->stride;
 
-	for (U64 i = 0; i < indices->length; ++i) {
+	for(U64 i = 0; i < indices->length; ++i) {
 
 		const U64 me = index + 1;
 		U64 neighbor = list->length;
