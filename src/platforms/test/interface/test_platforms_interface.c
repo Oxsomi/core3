@@ -2015,6 +2015,10 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+//Defined in the C++ TU test_platforms_allocator.cpp.
+
+void Test_platformsAllocatorAccounting(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2061,6 +2065,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformMemory(&t);
 	Test_allocatorAlignment(&t);
 	Test_allocatorTracking(&t);
+	Test_platformsAllocatorAccounting(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
 
