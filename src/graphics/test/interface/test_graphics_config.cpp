@@ -106,15 +106,12 @@ namespace {
 	}
 }
 
-struct FailingAllocator;
-
 extern "C" void Test_graphicsDeviceEarlyRefusal(
 	oxc::c::Test *t,
 	oxc::c::EGraphicsApi api,
 	const oxc::c::GraphicsDeviceInfo *suiteInfo,
 	const oxc::c::Allocator *alloc,
-	FailingAllocator *failing,
-	void (*arm)(FailingAllocator*, oxc::c::U64)
+	oxc::c::FailingAllocator *failing
 ) {
 
 	using namespace oxc::gfx;
@@ -156,21 +153,17 @@ extern "C" void Test_graphicsDeviceEarlyRefusal(
 
 	for(U64 failAt = 1; failAt <= 8; ++failAt) {
 
-		GraphicsDeviceRef *raw = nullptr;
+		Device refused;
 		Error err{};
 
-		arm(failing, failAt);
-		const Bool created = GraphicsDeviceRef_create(
-			instance.handle(), &selected, EGraphicsDeviceFlags_IsDebug, EGraphicsBufferingMode_Default,
-			nullptr, nullptr, &raw, &err
+		FailingAllocator_arm(failing, failAt);
+		const Bool created = Device::create(
+			instance, selected, EGraphicsDeviceFlags_IsDebug, refused, EGraphicsBufferingMode_Default, nullptr, nullptr, &err
 		);
 
-		arm(failing, 0);
+		FailingAllocator_arm(failing, 0);
 
-		const Bool empty = !created && !raw;
-		RefPtr_dec(&raw);
-
-		if(!Test_assert(t, "configRefusalEmpty", empty))
+		if(!Test_assert(t, "configRefusalEmpty", !created && !refused))
 			return;
 
 		if(err.genericError != EGenericError_OutOfMemory) {
