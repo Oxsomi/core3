@@ -435,7 +435,7 @@ static void Test_typeChar(Test *t) {
 			if (!syntheticOK)
 				Test_print(t, "WARN: synthetic typeChar didn't produce 'Hello world', may be layout-dependent");
 
-			else Test_assert(t, "syntheticHello", syntheticOK);
+			else Test_print(t, "OK: syntheticHello produced the expected text");
 
 			//Reset for interactive round
 			CharString_free(&typedText, t->alloc);
