@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/test/test.h"
+#include "types/base/allocator.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/pipeline.h"
 #include "graphics/generic/command_list.h"
@@ -34,6 +35,25 @@
 #ifdef __cplusplus
 	extern "C" {
 #endif
+
+//Forwards to the platform allocator, except that while armed the Nth allocation of the arming thread fails.
+//Only that thread counts: the device's workers allocate on their own schedule.
+
+typedef struct FailingAllocator {
+
+	Allocator alloc;
+	const Allocator *inner;
+
+	U64 thread;
+	U64 failAt;        //1 based; 0 is disarmed
+	U64 count;
+	Bool hit;
+	U8 padding[7];
+
+} FailingAllocator;
+
+void FailingAllocator_init(FailingAllocator *failing, const Allocator *inner);
+void FailingAllocator_arm(FailingAllocator *failing, U64 failAt);
 
 //Headless modules (pure, no device), called directly from the entry point.
 

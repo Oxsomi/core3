@@ -34,10 +34,8 @@
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
-	#include "types/base/allocator.h"
 	#include "types/base/error.h"
 	#include "types/base/string_base.h"
-	#include "types/base/thread.h"
 	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
 	#include "types/container/memory_stream.h"
@@ -452,34 +450,6 @@ clean:
 namespace oxc { namespace c {
 	namespace {
 
-		struct ResizeFailingAllocator {
-			Allocator alloc;
-			const Allocator *inner;
-			U64 thread;
-			Bool failNext;
-		};
-
-		Bool ResizeFailingAllocator_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-			Bool s_uccess = true;
-			ResizeFailingAllocator *failing = (ResizeFailingAllocator*) allocator;
-
-			if(Thread_getId() == failing->thread && failing->failNext) {
-				failing->failNext = false;
-				retError(clean, Error_outOfMemory(0, "ResizeFailingAllocator_alloc() refused the allocation"));
-			}
-
-			gotoIfError3(clean, failing->inner->alloc(failing->inner->ptr, length, output, e_rr));
-
-		clean:
-			return s_uccess;
-		}
-
-		void ResizeFailingAllocator_free(void *allocator, Buffer buf) {
-			const ResizeFailingAllocator *failing = (const ResizeFailingAllocator*) allocator;
-			failing->inner->free(failing->inner->ptr, buf);
-		}
-
 		Bool resizeErrorIs(const Error &err, EGenericError kind, U32 paramId, U32 subId) noexcept {
 			return err.genericError == kind && err.paramId == paramId && err.errorSubId == subId;
 		}
@@ -516,11 +486,8 @@ namespace oxc { namespace c {
 
 		Test_setModule(t, "GraphicsDevice/swapchainResizeVersion");
 
-		ResizeFailingAllocator failing = {};
-		failing.thread = Thread_getId();
-		failing.inner = Platform_instance->alloc;
-		failing.alloc = Allocator { .ptr = &failing, .alloc = ResizeFailingAllocator_alloc,
-			.free = ResizeFailingAllocator_free };
+		FailingAllocator failing{};
+		FailingAllocator_init(&failing, Platform_instance->alloc);
 
 		const GraphicsDevice *suite = GraphicsDeviceRef_ptr(deviceRef);
 		const GraphicsInstance *suiteInstance = GraphicsInstanceRef_ptr(suite->instance);
@@ -541,14 +508,25 @@ namespace oxc { namespace c {
 
 		ListGraphicsDeviceInfo infos = {};
 
-		const Bool created = Test_assert(t, "failingInfos", instance.getDeviceInfos(infos, NULL, e_rr) && infos.length) &&
-			Test_assert(t, "failingDevice", Device::create(
-				instance, infos.ptr[0], EGraphicsDeviceFlags_None, dev, EGraphicsBufferingMode_Default, NULL, NULL, e_rr
-			));
+		GraphicsDeviceInfo selected{};
+		Bool found = false;
+
+		if(instance.getDeviceInfos(infos, nullptr, e_rr))
+			for(U64 i = 0; i < infos.length; ++i)
+				if(infos.ptr[i].id == suite->info.id && !infos.ptr[i].ignored) {
+					selected = infos.ptr[i];
+					found = true;
+					break;
+				}
 
 		ListGraphicsDeviceInfo_free(&infos, &failing.alloc);
 
-		if(!created)
+		if(!Test_assert(t, "failingAdapter", found))
+			return;
+
+		if(!Test_assert(t, "failingDevice", Device::create(
+			instance, selected, EGraphicsDeviceFlags_None, dev, EGraphicsBufferingMode_Default, nullptr, nullptr, e_rr
+		)))
 			return;
 
 		WindowManager manager = {};
@@ -605,11 +583,11 @@ namespace oxc { namespace c {
 				window->size = otherSize;
 				const U64 before = swapchain.data()->versionId;
 
-				failing.failNext = true;
+				FailingAllocator_arm(&failing, 1);
 				Error refusal = Error_none();
 				const Bool resized = swapchain.resize(&refusal);
-				const Bool refused = !failing.failNext;
-				failing.failNext = false;
+				const Bool refused = failing.hit;
+				FailingAllocator_arm(&failing, 0);
 
 				Test_assert(t, "resizeRefusedControlledAllocation", refused);
 				Test_assert(t, "resizeRefusedOutOfMemory", !resized && resizeErrorIs(refusal, EGenericError_OutOfMemory, 0, 0));
@@ -618,8 +596,11 @@ namespace oxc { namespace c {
 				const U64 failedVersion = swapchain.data()->versionId;
 				Test_assert(t, "resizeInvalidatesVersion", failedVersion == before + 1);
 
-				if(failedVersion != before)
-					Test_assert(t, "incompleteResizeRefused", submitRefused());
+				Error pending = Error_none();
+
+				Test_assert(t, "incompleteResizeRefused",
+					!dev.submit({}, { &swapchain }, 0, 0, &pending) && resizeErrorIs(pending, EGenericError_InvalidState, 0, 3)
+				);
 
 				if(restoreOriginal)
 					window->size = size;
