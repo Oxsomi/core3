@@ -168,6 +168,8 @@ clean:
 
 // -- 3a. InputDevice - Keyboard ------------------------------------------------
 
+void Test_platformKeyboardPlatformRows(Test *t);
+
 static void Test_platformsKeyboard(Test *t) {
 
 	Test_setModule(t, "InputDevice/Keyboard");
@@ -2034,6 +2036,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowVirtual(&t);
 
 	Test_platformsKeyboard(&t);
+	Test_platformKeyboardPlatformRows(&t);
 	Test_platformsMouse(&t);
 	Test_keySerialization(&t);
 	Test_mouseExtras(&t);

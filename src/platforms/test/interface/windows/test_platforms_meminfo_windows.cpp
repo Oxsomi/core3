@@ -35,6 +35,10 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
+extern "C" void Test_platformKeyboardPlatformRows(Test *t) {
+	Test_print(t, "Skipping keyboard remap rows that require the Linux XKB backend");
+}
+
 extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 
 	using namespace oxc;
