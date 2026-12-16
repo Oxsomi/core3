@@ -45,10 +45,10 @@ namespace oxc { namespace c {
 
 		struct TimingReader {
 			Device *device;
-			ListGraphicsTiming out{};
+			ListGraphicsTiming *out;
 			Error err{};
 			Bool ok = false;
-			AtomicI64 start{}, reached{}, done{};
+			AtomicI64 reached{}, done{};
 		};
 
 		static Bool waitFor(AtomicI64 *flag, Ns duration) {
@@ -65,11 +65,8 @@ namespace oxc { namespace c {
 
 			auto &reader = *static_cast<TimingReader*>(ptr);
 
-			while(!AtomicI64_load(&reader.start))
-				(void) oxc::Thread::sleep(MS);
-
 			AtomicI64_store(&reader.reached, 1);
-			reader.ok = reader.device->timings(reader.out, &reader.err);
+			reader.ok = reader.device->timings(*reader.out, &reader.err);
 			AtomicI64_store(&reader.done, 1);
 		}
 	}
@@ -265,64 +262,51 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::Test_assert(t, "regionWithinScope", regionNs <= scopeNs);
 	c::Test_assert(t, "optOutNotTimed", !sawOptOut);
 
+	#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
 	{
-		using namespace oxc::c;
+		using namespace timingTest;
 
-		const Bool reused = Test_assert(t, "snapshotReuse", dev.timings(timings, e_rr));
-		Test_assert(t, "snapshotReuseCount", timings.length == 2);
-		ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+		GraphicsDevice *device = deviceOf(dev.handle());
+		const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
 
-		if(!reused)
-			return;
+		if(Test_assert(t, "snapshotLockHeld", acq == ELockAcquire_Acquired)) {
 
-		#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
-
-			using namespace timingTest;
-
-			GraphicsDevice *device = deviceOf(dev.handle());
-			const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-			if(!Test_assert(t, "snapshotLockHeld", acq == ELockAcquire_Acquired))
-				return;
-
-			TimingReader reader{ &dev };
+			TimingReader reader{ &dev, &timings };
 			oxc::Thread thread;
+			const Bool started = oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr);
 
-			if(!Test_assert(t, "readerCreate", oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr))) {
-				SpinLock_unlock(&device->lock);
-				return;
-			}
-
-			AtomicI64_store(&reader.start, 1);
-			const Bool reached = Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND));
-
-			if(reached)
+			if(Test_assert(t, "readerCreate", started) && Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
 				Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
 
 			SpinLock_unlock(&device->lock);
 
-			if(!Test_assert(t, "readerJoin", thread.join(e_rr)))
-				return;
+			if(started && Test_assert(t, "readerJoin", thread.join(e_rr)))
+				Test_assert(t, "reuseSnapshot", reader.ok);
+		}
+	}
+	#else
+		{
+			using namespace oxc::c;
+			Test_assert(t, "reuseSnapshot", dev.timings(timings, e_rr));
+		}
+	#endif
 
-			if(!reached || !Test_assert(t, "readerCopySucceeded", reader.ok)) {
-				ListGraphicsTiming_freeUnderlying(&reader.out, dev.alloc());
-				return;
-			}
+	{
+		using namespace oxc::c;
 
-			Bool coherent = reader.out.length == 2 && reader.out.length == device->timings.length;
-			Bool owned = reader.out.ptr != device->timings.ptr;
+		const ListGraphicsTiming &source = deviceOf(dev.handle())->timings;
+		Bool coherent = timings.length == 2 && timings.length == source.length;
+		Bool owned = timings.ptr != source.ptr;
 
-			for(U64 i = 0; coherent && i < reader.out.length; ++i) {
-				const GraphicsTiming s = reader.out.ptr[i], d = device->timings.ptr[i];
-				coherent = s.id == d.id && s.gpuNs == d.gpuNs && CharString_equalsStringSensitive(&s.name, &d.name);
-				owned = owned && s.name.ptr != d.name.ptr;
-			}
+		for(U64 i = 0; coherent && i < timings.length; ++i) {
+			const GraphicsTiming &s = timings.ptr[i], &d = source.ptr[i];
+			coherent = s.id == d.id && s.gpuNs == d.gpuNs && CharString_equalsStringSensitive(&s.name, &d.name);
+			owned = owned && s.name.ptr != d.name.ptr;
+		}
 
-			Test_assert(t, "snapshotCoherent", coherent);
-			Test_assert(t, "snapshotIndependent", owned);
-			ListGraphicsTiming_freeUnderlying(&reader.out, dev.alloc());
-
-		#endif
+		Test_assert(t, "snapshotCoherent", coherent);
+		Test_assert(t, "snapshotIndependent", owned);
+		ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
 	}
 
 	//Growth: a scope with more inserts than the initial pool holds forces the pool to grow,

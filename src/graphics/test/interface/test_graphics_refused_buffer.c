@@ -271,10 +271,6 @@ clean:
 	RefPtr_dec(&list);
 }
 
-void Test_graphicsTimingFailure(
-	Test *t, GraphicsDeviceRef *deviceRef, FailingAllocator *failing
-);
-
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/refusedBuffer");
