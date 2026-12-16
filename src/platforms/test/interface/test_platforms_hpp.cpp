@@ -280,6 +280,26 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 
 	Test_assert(t, "has", env::has(name, alloc));
 
+	//A name that views the String it is read into.
+
+	String selfName(alloc);
+	String nameStr(alloc);
+	String value(alloc);
+	c::Error getErr = c::Error_none();
+
+	Test_assert(
+		t, "get into the name's own String",
+		selfName.createCopy(name) && env::get(selfName.view(), selfName, alloc, &getErr) && selfName == "hello"
+	);
+
+	Test_assert(
+		t, "get with a separately owned name",
+		nameStr.createCopy(name) && env::get(nameStr.view(), value, alloc, &getErr) && value == "hello"
+	);
+
+	Test_setEnv(t, name, NULL);
+	Test_assert(t, "unset empties a populated destination", env::get(name, str, alloc, &getErr) && str.empty());
+
 	//readOr: the value, the default when unset, the default when it doesn't fit the type.
 
 	struct Case { const c::C8 *value; c::Bool ok; };
