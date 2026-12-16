@@ -210,7 +210,25 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 
 		Test_assert(t, "List: eraseAllIndices owned result", list.size() == 1 && list[0] == 20);
 
-		//A const ref indices list erases too; the call takes no allocator.
+		//Gaps of different sizes between unsorted indices
+
+		List<ListU32> gaps(alloc);
+		List<ListU64> gapIndices(alloc);
+		const U64 gapValues[3] = { 4, 0, 1 };
+
+		ok = true;
+		for (U32 i = 0; i < 7; ++i)
+			ok &= gaps.pushBack(i, e_rr);
+		for (U32 i = 0; i < 3; ++i)
+			ok &= gapIndices.pushBack(gapValues[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices gaps setup", ok);
+
+		const Bool erasedGaps = ListU32_eraseAllIndices(&gaps.handle(), &gapIndices.handle(), e_rr);
+		Test_assert(t, "List: eraseAllIndices gaps result",
+			erasedGaps && gaps.size() == 4 && gaps[0] == 2 && gaps[1] == 3 && gaps[2] == 5 && gaps[3] == 6
+		);
+
+		//A const ref indices list erases too
 
 		List<ListU32> refList(alloc);
 
