@@ -54,15 +54,7 @@ Bool PLFile_write(const PLFile *plFile, const Allocator *alloc, StreamRef *strea
 
 	gotoIfError3(clean, PLFile_validateStructure(plFile, e_rr));
 
-	//The reader refuses names of 32768 encoded bytes or more, and oiDL refuses name sets it cannot fully load.
-	//The writer refuses the same before producing any byte, mirroring SHFile_write's oiDL check.
-
-	for(U64 i = 0; i < plFile->names.entryStrings.length; ++i)
-		if(CharString_length(plFile->names.entryStrings.ptr[i]) >= 32768)
-			retError(clean, Error_invalidParameter(1, 0, "PLFile_write()::a name reached the 32767 byte limit"));
-
-	if(!DLFile_canReadFullyLoaded(&plFile->names))
-		retError(clean, Error_invalidParameter(2, 0, "PLFile_write()::names exceed oiDL automatic loading limits"));
+	gotoIfError3(clean, DLFile_validateNames(&plFile->names, e_rr));
 
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 

@@ -552,7 +552,35 @@ clean:
 //The refusal rows live in test_oiPL_binding_refusals.cpp
 
 void Test_PLBindingRefusals(Test *t);
-void Test_PLWriteNameLimits(Test *t);
+
+//The reader refuses longer names, so the writer has to as well
+
+static void Test_PLWriteLongName(Test *t) {
+
+	Test_setModule(t, "PLFile write: name length");
+
+	for(U32 tooLong = 0; tooLong < 2; ++tooLong) {
+
+		PLFile file = (PLFile) { 0 };
+		CharString name = CharString_createNull();
+		U32 id = 0;
+
+		const Bool setup =
+			PLFile_create(EPLSettingsFlags_None, t->alloc, &file, &t->err) &&
+			CharString_create('a', DLFile_smallLen - 1 + tooLong, t->alloc, &name, &t->err) &&
+			PLFile_addString(&file, &name, t->alloc, &id, &t->err);
+
+		U64 off = 0;
+		Test_assert(t, "setup", setup);
+		Test_assert(
+			t, tooLong ? "a name that's too long is refused" : "the longest name is written",
+			setup && PLFile_write(&file, t->alloc, NULL, &off, NULL) == !tooLong
+		);
+
+		CharString_free(&name, t->alloc);
+		PLFile_free(&file, t->alloc);
+	}
+}
 
 OXC3_TEST_MAIN(formats_oiPL) {
 
@@ -567,10 +595,10 @@ OXC3_TEST_MAIN(formats_oiPL) {
 	Test_PLTamper(&t);
 	Test_PLValidate(&t);
 	Test_PLBindingRefusals(&t);
-	Test_PLWriteNameLimits(&t);
 	Test_PLPadding(&t);
 	Test_PLStructure(&t);
 	Test_PLWriteFailures(&t);
+	Test_PLWriteLongName(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

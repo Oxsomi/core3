@@ -75,15 +75,7 @@ Bool SRFile_write(const SRFile *srFile, const Allocator *alloc, StreamRef *strea
 	if(!hasSymbols && srFile->symbols.length)
 		retError(clean, Error_invalidState(0, "SRFile_write() symbols present but HasSymbols isn't set"));
 
-	//The reader refuses names of 32768 encoded bytes or more, and oiDL refuses name sets it cannot fully load.
-	//The writer refuses the same before producing any byte, mirroring SHFile_write's oiDL check.
-
-	for(U64 i = 0; i < srFile->names.entryStrings.length; ++i)
-		if(CharString_length(srFile->names.entryStrings.ptr[i]) >= 32768)
-			retError(clean, Error_invalidParameter(1, 0, "SRFile_write()::a name reached the 32767 byte limit"));
-
-	if(!DLFile_canReadFullyLoaded(&srFile->names))
-		retError(clean, Error_invalidParameter(2, 0, "SRFile_write()::names exceed oiDL automatic loading limits"));
+	gotoIfError3(clean, DLFile_validateNames(&srFile->names, e_rr));
 
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 

@@ -384,9 +384,34 @@ clean:
 	SRFile_free(&sr, t->alloc);
 }
 
-//The write-name limit rows live in test_oiSR_write_names.cpp
+//The reader refuses longer names, so the writer has to as well
 
-void Test_SRWriteNameLimits(Test *t);
+static void Test_SRWriteLongName(Test *t) {
+
+	Test_setModule(t, "SRFile write: name length");
+
+	for(U32 tooLong = 0; tooLong < 2; ++tooLong) {
+
+		SRFile file = (SRFile) { 0 };
+		CharString name = CharString_createNull();
+		U32 id = 0;
+
+		const Bool setup =
+			SRFile_create(ESRSettingsFlags_None, ESRFeature_None, t->alloc, &file, &t->err) &&
+			CharString_create('a', DLFile_smallLen - 1 + tooLong, t->alloc, &name, &t->err) &&
+			SRFile_addString(&file, &name, t->alloc, &id, &t->err);
+
+		U64 off = 0;
+		Test_assert(t, "setup", setup);
+		Test_assert(
+			t, tooLong ? "a name that's too long is refused" : "the longest name is written",
+			setup && SRFile_write(&file, t->alloc, NULL, &off, NULL) == !tooLong
+		);
+
+		CharString_free(&name, t->alloc);
+		SRFile_free(&file, t->alloc);
+	}
+}
 
 OXC3_TEST_MAIN(formats_oiSR) {
 
@@ -410,7 +435,7 @@ OXC3_TEST_MAIN(formats_oiSR) {
 	Test_SRFileCreateAndWriteGuards(&t);
 	Test_SRReadHugeCounts(&t);
 	Test_SRWriteFailures(&t);
-	Test_SRWriteNameLimits(&t);
+	Test_SRWriteLongName(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
