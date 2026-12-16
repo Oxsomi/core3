@@ -862,16 +862,19 @@ Bool SPFile_derivePipeline(
 ) {
 
 	Bool s_uccess = true;
+	Bool appended = false;
+	Bool armed = false;
+
+	if(!spFile || !files || !stages || !stageCount)
+		retError(clean, Error_nullPointer(0, "SPFile_derivePipeline()::spFile, files and stages are required"));
+
 	const U64 stageStart = spFile->stages.length;
 	const U64 layoutStart = spFile->layouts.length;
 	const U64 specializationStart = spFile->specializations.length;
 	const U64 graphicsStart = spFile->graphicsStates.length;
 	const U64 raytracingStart = spFile->raytracingStates.length;
 	const U64 nameStart = spFile->names.entryStrings.length;
-	Bool appended = false;
-
-	if(!spFile || !files || !stages || !stageCount)
-		retError(clean, Error_nullPointer(0, "SPFile_derivePipeline()::spFile, files and stages are required"));
+	armed = true;
 
 	if(stageCount > 16)
 		retError(clean, Error_outOfBounds(4, stageCount, 16, "SPFile_derivePipeline()::stageCount exceeds 16"));
@@ -1100,9 +1103,9 @@ append:
 
 clean:
 
-	//A half derived pipeline would leave orphaned records behind, so every pool is rolled back.
+	//A half derived pipeline would leave orphaned records behind, so every pool is rolled back once the snapshots exist.
 
-	if (!s_uccess && !appended) {
+	if(armed && !s_uccess && !appended) {
 		ListSPStage_resize(&spFile->stages, stageStart, alloc, NULL);
 		for(U64 i = layoutStart; i < spFile->layouts.length; ++i)
 			PLFile_free(&spFile->layouts.ptrNonConst[i], alloc);
