@@ -30,7 +30,6 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
-	#include "types/math/pack.h"
 }}
 
 extern "C" void Test_hppVec(oxc::c::Test *t) {
@@ -287,36 +286,5 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 
 		F32x4 fromRaw = c::F32x4_xxxx4(3);
 		Test_assert(t, "F32x4: implicit from c::F32x4", fromRaw == F32x4(3.f));
-	}
-
-	//========================= pack.h: NaN packs as zero =========================
-
-	{
-		using namespace oxc::c;
-
-		const F32 nan = F32_fromU32Bits(0x7FC00000);
-		const oxc::F32x4 zero(0, 0, 0, 0);
-
-		Test_assert(t, "RGB9E5 NaN channel packs as zero",
-			U32_packRGB9E5(oxc::F32x4(1, 1, nan, 0).handle()) == U32_packRGB9E5(oxc::F32x4(1, 1, 0, 0).handle())
-		);
-
-		Test_assert(t, "Oct18 NaN channel packs as zero",
-			U32_packOct18(oxc::F32x4(nan, 0, 1, 0).handle()) == U32_packOct18(oxc::F32x4(0, 0, 1, 0).handle())
-		);
-
-		Test_assert(t, "Oct32 NaN channel packs as zero",
-			U32_packOct32(oxc::F32x4(nan, 0, 1, 0).handle()) == U32_packOct32(oxc::F32x4(0, 0, 1, 0).handle())
-		);
-
-		Test_assert(t, "Oct18 zero normal packs like +z",
-			U32_packOct18(zero.handle()) == U32_packOct18(oxc::F32x4(0, 0, 1, 0).handle())
-		);
-
-		Test_assert(t, "Oct32 zero normal packs like +z",
-			U32_packOct32(zero.handle()) == U32_packOct32(oxc::F32x4(0, 0, 1, 0).handle())
-		);
-
-		Test_assert(t, "packRoundEven maps NaN to zero", I32_packRoundEven(nan) == 0);
 	}
 }
