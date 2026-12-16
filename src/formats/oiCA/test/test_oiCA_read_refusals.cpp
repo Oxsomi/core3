@@ -25,7 +25,9 @@
 namespace oxc { namespace c {
 	#include "formats/oiCA/ca_edit.h"
 	#include "formats/oiCA/ca_file.h"
+	#include "formats/oiCA/ca_props.h"
 	#include "types/test/test.h"
+	#include "types/container/test/basic_alloc.h"
 }}
 
 using namespace oxc::c;
@@ -81,6 +83,120 @@ static const struct {
 	{ "names type", 17, 0, 0, EGenericError_InvalidState, 0, 5 },
 	{ "content type", 49, 2, 0, EGenericError_InvalidState, 0, 6 },
 };
+
+typedef struct CAReadFailAlloc {
+	const Allocator *alloc;
+	U64 calls, live, failAt;
+} CAReadFailAlloc;
+
+static Bool CAReadFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	CAReadFailAlloc *state = (CAReadFailAlloc*) allocator;
+
+	if(++state->calls == state->failAt)
+		retError(clean, Error_outOfMemory(0, "CAReadFail_alloc() injected allocation failure"));
+
+	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
+	++state->live;
+
+clean:
+	return s_uccess;
+}
+
+static void CAReadFail_free(void *allocator, Buffer buffer) {
+	CAReadFailAlloc *state = (CAReadFailAlloc*) allocator;
+	state->alloc->free(state->alloc->ptr, buffer);
+	--state->live;
+}
+
+//Builds an archive with a few files holding data and writes it to a new stream
+
+static Bool Test_caFailArchive(Test *t, const RefPtrType *memType, StreamRef **streamOut) {
+
+	CAFile ca{};
+	U64 off = 0;
+	Bool ok = false;
+	StreamRef *stream = NULL;
+
+	if(!Test_assert(t, "create", CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)))
+		return false;
+
+	static const C8 *const fileNames[] = { "f0", "f1", "f2" };
+
+	for(U64 i = 0; i < 3; ++i) {
+
+		CharString name = CharString_createRefCStrConst(fileNames[i]);
+		Buffer data = Buffer_createRefConst("abcdefghijklmnop", 16);
+
+		if(!Test_assert(t, "add", CAFile_addFile(&ca, CAHandle_Root, &name, 0, t->alloc, &t->err) != CAHandle_Invalid))
+			goto clean;
+
+		if(!Test_assert(t, "data", CAFile_setData(&ca, CAHandle_makeFile(i), t->alloc, &data, &t->err)))
+			goto clean;
+	}
+
+	if(!Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, memType, &stream, &t->err)))
+		goto clean;
+
+	if(!Test_assert(t, "write", CAFile_write(&ca, NULL, stream, &off, t->alloc, &t->err)))
+		goto clean;
+
+	ok = true;
+	*streamOut = stream;
+
+clean:
+	CAFile_free(&ca, t->alloc);
+	return ok;
+}
+
+//Every allocation from the first one after CAFile_create on must refuse the read, zero the output.
+//The clean path frees the half built archive (ca_file.h: CAFile_read frees caFile on failure).
+
+extern "C" void Test_CAReadFailAfterCreate(Test *t) {
+
+	Test_setModule(t, "CAFile_read allocation failure");
+
+	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	StreamRef *stream = NULL;
+	CAReadFailAlloc state = { .alloc = t->alloc, .failAt = U64_MAX };
+	const Allocator alloc = { .ptr = &state, .alloc = CAReadFail_alloc, .free = CAReadFail_free };
+	Error err = Error_none();
+	CAFile result{};
+	Bool ok = false;
+	U64 total = 0;
+
+	if(!Test_assert(t, "archive", Test_caFailArchive(t, &memType, &stream)))
+		return;
+
+	//Counting run: never fails, records every allocation size and the total count
+	ok = CAFile_read(stream, NULL, 0, NULL, &alloc, &result, &err);
+
+	CAFile_free(&result, &alloc);
+
+	Test_assert(t, "counting read", ok && !state.live);
+
+	total = state.calls;
+
+	for(U64 k = 1; k <= total; ++k) {
+
+		state.failAt = k;
+		state.calls = 0;
+		state.live = 0;
+		err = Error_none();
+
+		ok = CAFile_read(stream, NULL, 0, NULL, &alloc, &result, &err);
+
+		Test_assert(t, "refusal after create", !ok && err.genericError == EGenericError_OutOfMemory &&
+			!result.folders.ptr && !result.files.ptr && !result.names.entryStreams.ptr &&
+			!result.content.entryStreams.ptr && !state.live && AtomicI64_load(&stream->refCount) == 1
+		);
+
+		CAFile_free(&result, &alloc);
+	}
+
+	RefPtr_dec(&stream);
+}
 
 extern "C" void Test_CAReadRefusals(Test *t) {
 

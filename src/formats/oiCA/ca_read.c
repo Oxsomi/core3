@@ -439,13 +439,15 @@ Bool CAFile_read(
 
 	gotoIfError3(clean, CAFile_create(&settings, fileCount, dirCount, alloc, caFile, e_rr));
 
+	//The output is half built from here on, so the clean path has to free it on any failure below.
+	//ca_file.h: CAFile_read requires caFile to be unallocated; it is freed on failure.
+	allocated = true;
+
 	gotoIfError3(clean, DLFile_reserve(&caFile->names, fileCount + dirCount + 1, alloc, e_rr));
 	gotoIfError3(clean, DLFile_reserve(&caFile->content, fileCount, alloc, e_rr));
 
 	gotoIfError3(clean, DLFile_initCache(&caFile->names, Buffer_length(names.cache), alloc, e_rr));
 	gotoIfError3(clean, DLFile_initCache(&caFile->content, Buffer_length(content.cache), alloc, e_rr));
-
-	allocated = true;
 
 	gotoIfError3(clean, ListU16_reserve(&pathLengths, dirCount + 1, alloc, e_rr));
 	gotoIfError3(clean, ListU16_reserve(&depths, dirCount + 1, alloc, e_rr));
