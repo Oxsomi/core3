@@ -151,10 +151,8 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "DescriptorLayoutInfo_detect()::dev is required"));
 
-	//Both outputs are checked for existing list storage before detect writes any flags: it replaces flags
-	// wholesale, which would strand the list and lie about which sampler form it holds. The sampler forms
-	// share storage, so one term catches an info that already bakes either of them; bindingNames is owned
-	// storage like the rest, and reserved capacity counts as storage exactly as the bindings term does.
+	//The sampler forms share storage, so one term catches an info that already bakes either of them; detect
+	// replaces flags wholesale below, which would strand the list and lie about which form it holds.
 
 	if(info->bindings.ptr || info->bindingNames.ptr || info->immutableSamplers.ptr)
 		retError(clean, Error_invalidParameter(
