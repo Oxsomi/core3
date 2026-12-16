@@ -18,7 +18,7 @@
 *  This is called dual licensing.
 */
 
-//shader_compiler/test/test_shader_compiler_entries.cpp
+//shader_compiler/test/test_shader_compiler_job_error.cpp
 
 #include "formats/oiSH.hpp"
 #include "types/base/error.hpp"

@@ -28,8 +28,6 @@
 #include "platforms/file.h"
 #include "test_shader_compiler_shared.h"
 
-void Test_shaderCompilerJobError(Test *t);
-
 OXC3_TEST_ENTRY(shader_compiler) {
 
 	Error err = Error_none();
