@@ -333,6 +333,7 @@ void Test_containerBuffer(Test *t) {
 			!overwritten && inUse.ptr == &used && inUseErr.genericError == EGenericError_InvalidParameter &&
 			inUseErr.paramId == 2 && inUseErr.errorSubId == 1
 		);
+
 		Buffer_free(&joinedEmpty, alloc);
 	}
 
