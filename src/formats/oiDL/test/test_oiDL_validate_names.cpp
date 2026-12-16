@@ -20,6 +20,7 @@
 
 //formats/oiDL/test/test_oiDL_validate_names.cpp
 
+#include "types/math/vec4f.hpp"
 #include "types/container/string.hpp"
 
 namespace oxc { namespace c {
