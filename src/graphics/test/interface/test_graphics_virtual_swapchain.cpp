@@ -48,6 +48,10 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device.h"
 	#include "graphics/generic/swapchain.h"
 	#include "graphics/generic/texture.h"
+
+	#ifdef OXC3_TEST_VULKAN
+		#include "graphics/vulkan/vk_swapchain.h"
+	#endif
 }}
 
 namespace {
@@ -346,48 +350,114 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
 			goto clean;
 
+		using namespace oxc::c;
+
 		{
-			const c::UnifiedTexture tex = c::TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+			const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
 
 			//The mirror of the virtual assert: these images came from a presentation engine,
 			// so the device does not own them and must not free them.
 
-			c::Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & c::EGraphicsResourceFlag_InternalOwnsImages));
+			Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & EGraphicsResourceFlag_InternalOwnsImages));
 
-			CommandList commandList;
+			gfx::CommandList commandList;
 
-			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+			if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
+				goto clean;
 
-				const c::ImageRange all = {};
+			const auto recordClear = [&]() -> Bool {
 
-				c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+				if(!Test_assert(t, "begin", commandList.begin(true, e_rr)))
+					return false;
 
 				{
-					CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-					c::Test_assert(t, "scope", (c::Bool) scope);
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 
-					c::Test_assert(t, "clear", scope.clearImagef(
-						c::F32x4_create4(0, 0, 1, 1), all, swapchain.handle(), e_rr
-					));
+					if(!Test_assert(t, "scope", (Bool) scope))
+						return false;
 
-					c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+					if(!Test_assert(t, "clear", scope.clearImagef(
+						oxc::F32x4(0, 0, 1, 1).handle(), {}, swapchain.handle(), e_rr
+					)))
+						return false;
+
+					if(!Test_assert(t, "scopeEnd", scope.end(e_rr)))
+						return false;
 				}
 
-				c::Test_assert(t, "end", commandList.end(e_rr));
+				return Test_assert(t, "end", commandList.end(e_rr));
+			};
 
-				//Several frames, so acquire actually cycles the presentation engine's images rather than handing back
-				// the same one, and the present semaphore is signalled and waited more than once.
+			if(!recordClear())
+				goto clean;
 
-				for(c::U32 i = 0; i < 4; ++i)
-					c::Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+			//Several frames, so acquire actually cycles the presentation engine's images rather than handing back
+			// the same one, and the present semaphore is signalled and waited more than once.
 
-				c::Test_assert(t, "wait", dev.wait(e_rr));
-			}
+			for(U32 i = 0; i < 4; ++i)
+				Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+
+			if(!Test_assert(t, "wait", dev.wait(e_rr)))
+				goto clean;
+
+			#ifdef OXC3_TEST_VULKAN
+
+				if(dev.api() == EGraphicsApi_Vulkan) {
+
+					//Force the same-size retry without asking the window manager to change the surface extent.
+
+					swapchain.data()->orientation = U16_MAX;
+
+					if(!Test_assert(t, "recreate", swapchain.resize(e_rr)) || !recordClear())
+						goto clean;
+
+					const VkSwapchain *ext = TextureRef_getImplExtT(VkSwapchain, swapchain.handle());
+					const U32 frames = swapchain.data()->base.images + dev.framesInFlight();
+					U32 firstImage = 0, releaseFrame = U32_MAX;
+
+					for(U32 i = 0; i < frames; ++i) {
+
+						if(!Test_assert(t, "submitAfterResize", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
+							break;
+
+						const U32 image = swapchain.data()->base.currentImageId;
+
+						if(!i)
+							firstImage = image;
+
+						else if(image == firstImage && releaseFrame == U32_MAX)
+							releaseFrame = i + dev.framesInFlight();
+
+						Test_assert(t, "retiredUntilFence", ext->retiredChains.length == (i < releaseFrame ? 1u : 0u));
+					}
+
+					for(U32 i = 0; i < 7; ++i) {
+
+						const U64 previous = ext->retiredChains.length;
+						const U64 keep = previous == 3 ? 0 : ext->retiredPresentSemaphores.length;
+						const U64 signals = keep + swapchain.data()->base.images;
+						swapchain.data()->orientation = U16_MAX;
+
+						if(!Test_assert(t, "resizeBurst", swapchain.resize(e_rr)))
+							goto clean;
+
+						Test_assert(t, "retiredChainLimit", ext->retiredChains.length == previous % 3 + 1);
+						Test_assert(t, "retiredSemaphoreLimit", ext->retiredPresentSemaphores.length == signals);
+					}
+
+					if(!recordClear())
+						goto clean;
+				}
+
+			#endif
+
+			Test_assert(t, "presentBeforeRelease", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
 		}
 
 		//Before the window, since the swapchain holds a WEAK reference to it.
 
 		swapchain.release();
+		Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
 	}
 
 clean:

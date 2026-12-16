@@ -20,7 +20,6 @@
 
 //graphics/vulkan/generic/vk_swapchain.c
 
-#include "types/base/thread.h"
 #include "types/base/constants.h"
 #include "types/container/list_impl.h"
 #include "graphics/generic/swapchain.h"
@@ -39,6 +38,34 @@ TList(VkPresentModeKHR);
 
 TListImpl(VkSurfaceFormatKHR);
 TListImpl(VkPresentModeKHR);
+
+static Bool VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice *deviceExt, Error *e_rr) {
+
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+	VkResult res = VK_ERROR_DEVICE_LOST;
+
+	if(!AtomicI64_load(&deviceExt->lost))
+		res = deviceExt->deviceWaitIdle(deviceExt->device);
+
+	//The graphics queue handles both submit and present. Bound retries while holding the device lock.
+
+	for(U8 i = 0; i < 3 && res != VK_SUCCESS && res != VK_ERROR_DEVICE_LOST; ++i) {
+
+		if(AtomicI64_load(&deviceExt->lost)) {
+			res = VK_ERROR_DEVICE_LOST;
+			break;
+		}
+
+		res = deviceExt->queueWaitIdle(deviceExt->queues[EVkCommandQueue_Graphics].queue);
+	}
+
+	const Bool done = VkGraphicsDevice_check(deviceExt, res, e_rr);
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return done;
+}
 
 Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRef, SwapchainRef *swapchainRef, Error *e_rr) {
 
@@ -355,13 +382,16 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 		.oldSwapchain = prevSwapchain
 	};
 
-	//oldSwapchain hands over the surface, it does not license freeing the old one: images acquired from it can
-	// still be outstanding, and there is no acquire of a retired chain left to wait on. So the generation goes to
-	// the lists this surface keeps, where it waits for a replacement image to be presented and re-acquired
-	// (VkGraphicsDevice_submitCommands). Room for both is taken BEFORE the call below, because Vulkan retires
-	// oldSwapchain even when the create fails and the move may then not allocate any more.
-
 	if(prevSwapchain) {
+
+		//A continuous resize can replace every chain before any image is reacquired.
+
+		if(swapchainExt->retiredChains.length >= 3) {
+			gotoIfError3(clean, VkSwapchain_waitForPresent(device, deviceExt, e_rr));
+			VkSwapchain_releaseRetired(swapchainExt, deviceExt);
+		}
+
+		//Reserve both lists first. Vulkan retires oldSwapchain even if creation fails.
 
 		gotoIfError3(clean, ListVkSwapchainKHR_reserve(
 			&swapchainExt->retiredChains, swapchainExt->retiredChains.length + 1, alloc, e_rr
@@ -606,11 +636,6 @@ clean:
 	return s_uccess;
 }
 
-//Releases every generation a recreation retired against this surface, chains and present semaphores together. It
-// runs where the proof is in hand: the submit that took over waiting for a reacquired image has come back
-// (VkGraphicsDevice_submitCommands), or the surface itself is going away, where no acquire will ever come again to
-// bring that proof. The lists are emptied as they are walked, so no handle is destroyed twice by a later call.
-
 void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevice *deviceExt) {
 
 	for(U64 i = 0; i < swapchainExt->retiredChains.length; ++i) {
@@ -630,38 +655,8 @@ void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevic
 	}
 
 	ListVkSemaphore_clear(&swapchainExt->retiredPresentSemaphores, NULL);
-}
-
-//At the last reference no submit can still take this swapchain's lock. Other surfaces can use the same queues.
-// A frame fence alone says nothing about the last presentation, and there is no next acquire at shutdown.
-
-static void VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice *deviceExt, const Allocator *alloc) {
-
-	const VkQueue queue = deviceExt->queues[EVkCommandQueue_Graphics].queue;
-
-	//If the device-wide wait fails, the graphics queue alone covers both submit and present.
-	// Never release a semaphore on an allocation failure. Device loss ends the wait.
-
-	for(Bool all = true; !AtomicI64_load(&deviceExt->lost); all = false) {
-
-		Error err = Error_none();
-		const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-		const Bool done = AtomicI64_load(&deviceExt->lost) || VkGraphicsDevice_check(
-			deviceExt, all ? deviceExt->deviceWaitIdle(deviceExt->device) : deviceExt->queueWaitIdle(queue), &err
-		);
-
-		if(acq == ELockAcquire_Acquired)
-			SpinLock_unlock(&device->lock);
-
-		if(done)
-			break;
-
-		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
-
-		if(!all && !AtomicI64_load(&deviceExt->lost))
-			Thread_sleep(SECOND);
-	}
+	swapchainExt->proofRecorded = false;
+	swapchainExt->proofImageValid = false;
 }
 
 void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) {
@@ -673,8 +668,16 @@ void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
 	const VkGraphicsInstance *instanceExt = GraphicsInstance_ext(GraphicsInstanceRef_ptr(device->instance), Vk);
 
-	if(swapchainExt->needsPresentWait)
-		VkSwapchain_waitForPresent(device, deviceExt, alloc);
+	//At the last reference no submit can still need this swapchain's lock, so it is safe to take it
+	// before the device lock. Other surfaces can still submit to the same queue.
+
+	Error err = Error_none();
+
+	if (
+		swapchainExt->needsPresentWait && !AtomicI64_load(&deviceExt->lost) &&
+		!VkSwapchain_waitForPresent(device, deviceExt, &err)
+	)
+		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
 	VkSwapchain_releaseRetired(swapchainExt, deviceExt);
 	ListVkSwapchainKHR_free(&swapchainExt->retiredChains, alloc);

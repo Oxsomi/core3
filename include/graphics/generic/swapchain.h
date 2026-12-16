@@ -82,6 +82,8 @@ typedef struct Swapchain {
 	//This is set by the implementation, can't be manually turned off.
 	Bool requiresManualComposite;
 	U8 padding;
+
+	//U16_MAX forces a same-size retry until a replacement succeeds.
 	U16 orientation;              //Orientation the swapchain was previously created with
 
 	U64 versionId;                //Everytime this swapchain changes format or is resized this will increase.

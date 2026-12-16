@@ -21,8 +21,16 @@
 //graphics/vulkan/vk_swapchain.h
 
 #pragma once
-#include "graphics/vulkan/vk_device.h"
+#include "types/container/list.h"
 
+#define VK_ENABLE_BETA_EXTENSIONS
+#include <vulkan/vulkan.h>
+
+TList(VkSemaphore);
+TList(VkSwapchainKHR);
+
+typedef struct GraphicsDevice GraphicsDevice;
+typedef struct VkGraphicsDevice VkGraphicsDevice;
 typedef struct Window Window;
 typedef struct VkGraphicsInstance VkGraphicsInstance;
 
@@ -31,27 +39,22 @@ typedef struct VkSwapchain {
 	VkSwapchainKHR swapchain;
 	ListVkSemaphore semaphores;      //Acquire semaphores, one per frame in flight
 	ListVkSemaphore presentSemaphores;        //One per image: signalled by the submit that renders it, waited on by its present
-	ListVkSwapchainKHR retiredChains;        //Generations a recreation replaced, kept until a replacement image is presented
+	ListVkSwapchainKHR retiredChains;        //Up to three generations per surface
 	ListVkSemaphore retiredPresentSemaphores;        //Present semaphores of the generations above, never split from them
 	VkSurfaceFormatKHR format;
 
-	//What releases the lists above. A retired generation has no acquire of its own left to wait on, so the proof is
-	// the new generation: the first image of it that reached the screen while a backlog exists, and the frame slot
-	// whose accepted submit waited on that image's NEXT acquisition. That submit's fence completing means the
-	// acquisition was signalled, which means the presentation engine let the image go.
+	//After the first presented image is reacquired, the fence of the submit that waits on it
+	// releases the retired generations.
 
 	U64 proofCounter;                //That slot's completion counter the moment the submit was accepted
 	U32 proofImage;                  //Image index in the current generation, only read with proofImageValid
 	U32 proofSlot;                   //Frame slot of the submit that waited on its acquisition
-	Bool proofImageValid;            //A presentation recorded proofImage; image 0 is a valid index, hence the bit
+	Bool proofImageValid;            //Image zero is a valid index
 	Bool proofRecorded;              //proofSlot and proofCounter belong to an accepted submit
 	Bool needsPresentWait;          //An acquired image can outlive its frame, even without a resize
 	U8 padding0[5];
 } VkSwapchain;
 
-//Lets go of every generation a recreation retired against this surface, chains and their present semaphores at the
-// same time. Only called where the wait those generations live on is over: the accepted submit that took over their
-// proof image's acquisition has come back, or the surface is being released and no acquire will ever come again.
 impl void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevice *deviceExt);
 
 impl Bool VkSurface_create(GraphicsDevice *device, const Window *window, VkSurfaceKHR *surface, Error *e_rr);

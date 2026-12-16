@@ -22,6 +22,7 @@
 
 #pragma once
 #include "graphics/vulkan/vulkan.h"
+#include "graphics/vulkan/vk_swapchain.h"
 #include "graphics/generic/command_list.h"
 #include "graphics/generic/device.h"
 #include "types/container/list.h"
@@ -84,9 +85,7 @@ typedef struct VkCommandAllocator {
 } VkCommandAllocator;
 
 TList(VkCommandAllocator);
-TList(VkSemaphore);
 TList(VkResult);
-TList(VkSwapchainKHR);
 TList(VkPipelineStageFlags);
 TList(VkDescriptorPool);
 TList(VkQueryPool);
@@ -116,10 +115,7 @@ typedef struct VkGraphicsDevice {
 
 	VkFence commitFence[MAX_FRAMES_IN_FLIGHT];
 
-	//How often each slot's commit fence came back from a wait that actually succeeded (see
-	// VkGraphicsDevice_submitCommands). A swapchain holding retired generations notes the value of its slot when an
-	// accepted submit takes over waiting for a reacquired image, and reads it back to see that submit's fence go by.
-	//A counter, so no pointer to a swapchain has to be kept across frames to compare against.
+	//A successful fence wait advances the slot's counter so a swapchain can track a reacquired image.
 
 	U64 commitFenceCompletions[MAX_FRAMES_IN_FLIGHT];
 
@@ -136,6 +132,15 @@ typedef struct VkGraphicsDevice {
 	void *breadcrumbHost;
 	VkDeviceMemory breadcrumbMemory;
 	VkBuffer breadcrumbBuffer;
+
+	//Bit i: whether commitFence[i] has a signal queued, from a successful vkQueueSubmit until the fence is reset.
+	//While clear the fence is unsignaled with nothing pending, so the next submit at that slot skips the wait and the
+	// reset and uses it directly; a device wait skips it as well.
+	//A frame that fails still submits empty to keep it set (see VkGraphicsDevice_submitCommands); only a
+	// vkQueueSubmit that itself fails leaves it clear.
+
+	U8 commitFencePending;
+	U8 padding0[7];
 
 	//Timing (EGraphicsFeatures2_Timestamps): one query pool per frame in flight, host-read at the fence-gated
 	// recycle a frame later. timestampPeriod is nanoseconds per tick, timestampValidBits the meaningful low bits on
@@ -363,15 +368,7 @@ typedef struct VkGraphicsDevice {
 
 	Bool hasDistinctMemory;
 	Bool hasOnlyLocalMemory;
-
-	//Bit i: whether commitFence[i] has a signal queued, from a successful vkQueueSubmit until the fence is reset.
-	//While clear the fence is unsignaled with nothing pending, so the next submit at that slot skips the wait and the
-	// reset and uses it directly; a device wait skips it as well.
-	//A frame that fails still submits empty to keep it set (see VkGraphicsDevice_submitCommands); only a
-	// vkQueueSubmit that itself fails leaves it clear.
-
-	U8 commitFencePending;
-	U8 padding1[5];
+	U8 padding1[14];
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS        //For fallback to query memory usage
 		IDXGIAdapter3 *dxgiAdapter;
