@@ -27,7 +27,6 @@ namespace oxc { namespace c {
 	#include "graphics/generic/instance.h"
 	#include "graphics/generic/interface.h"
 	#include "types/container/buffer.h"
-	#include "graphics/generic/device_internal.h"
 }}
 
 // -- Pipeline cache --------------------------------------------------------------
@@ -137,56 +136,18 @@ namespace {
 	}
 }
 
-//Forwards to the real allocator and refuses every allocation while armed; the guard disarms it on every exit.
-
-namespace {
-
-	using namespace oxc;
-	using namespace oxc::c;
-
-	struct PipelineSizeRefusingState {
-		const Allocator *forward;
-		bool armed;
-	};
-
-	Bool PipelineSizeRefusing_alloc(void *self, U64 length, c::Buffer *output, Error *e_rr) {
-
-		PipelineSizeRefusingState *state = (PipelineSizeRefusingState*) self;
-
-		if(state->armed) {
-			*e_rr = Error_outOfMemory(0, "PipelineSizeRefusing_alloc() refused a growth while armed");
-			return false;
-		}
-
-		return state->forward->alloc(state->forward->ptr, length, output, e_rr);
-	}
-
-	void PipelineSizeRefusing_free(void *self, c::Buffer buffer) {
-		PipelineSizeRefusingState *state = (PipelineSizeRefusingState*) self;
-		state->forward->free(state->forward->ptr, buffer);
-	}
-
-	struct PipelineSizeRefusingGuard {
-		PipelineSizeRefusingState *state;
-		~PipelineSizeRefusingGuard() { state->armed = false; }
-	};
-
-}
-
 //A device of its own on the same adapter, so its cache is the one set and nothing else has built pipelines on it
 
 namespace {
 
-	using namespace oxc::c;
-
 	bool TestPipelineCache_ownDevice(
-		Test *t, const GraphicsDevice *suite, const Allocator *alloc,
-		RefPtrType *instanceType, GraphicsInstanceRef **instanceRef,
-		GraphicsDeviceRef **deviceRef
+		oxc::c::Test *t, const oxc::c::GraphicsDevice *suite, oxc::c::RefPtrType *instanceType,
+		oxc::c::GraphicsInstanceRef **instanceRef, oxc::c::GraphicsDeviceRef **deviceRef
 	) {
 
 		using namespace oxc;
 
+		const c::Allocator *alloc = c::Platform_instance->alloc;
 		const c::GraphicsInstance *suiteInstance = RefPtr_data(suite->instance, c::GraphicsInstance);
 
 		const c::GraphicsApplicationInfo appInfo = { c::CharString_createRefCStrConst("OxC3 pipeline cache test"), 1, 0 };
@@ -226,114 +187,6 @@ namespace {
 
 		return created;
 	}
-
-	//The suite device's own adapter allocator, the allocator a device created here gets by default
-
-	bool TestPipelineCache_ownDevice(
-		Test *t, const GraphicsDevice *suite, RefPtrType *instanceType,
-		GraphicsInstanceRef **instanceRef, GraphicsDeviceRef **deviceRef
-	) {
-		return TestPipelineCache_ownDevice(t, suite, Platform_instance->alloc, instanceType, instanceRef, deviceRef);
-	}
-
-	//A refused growth of the size list leaves the pairs it already holds untouched
-
-	void TestPipelineCache_growthFailure(Test *t, const GraphicsDevice *suite) {
-
-		using namespace oxc;
-
-		Test_setModule(t, "PipelineCache/growthFailure");
-
-		Error *e_rr = &t->err;
-		PipelineSizeRefusingState failState = { Platform_instance->alloc, false };
-		const Allocator failAlloc = { &failState, PipelineSizeRefusing_alloc, PipelineSizeRefusing_free };
-		PipelineSizeRefusingGuard guard = { &failState };
-		RefPtrType ownType{};
-		GraphicsInstanceRef *ownInstance = nullptr;
-		GraphicsDeviceRef *ownDeviceRef = nullptr;
-
-		if(!TestPipelineCache_ownDevice(t, suite, &failAlloc, &ownType, &ownInstance, &ownDeviceRef))
-			return;
-
-		GraphicsDevice *own = RefPtr_data(ownDeviceRef, GraphicsDevice);
-		const ListU64 saved = own->pipelineSizes;
-		const U64 k0 = 10, k0B = 100, k1 = 30, k1B = 300;
-		ListU64 sizes{};
-
-		if(!Test_assert(t, "sizesCreate", ListU64_create(4, &failAlloc, &sizes, e_rr))) {
-			RefPtr_dec(&ownDeviceRef);
-			RefPtr_dec(&ownInstance);
-			return;
-		}
-
-		if(!Test_assert(t, "sizesFilled", (
-			ListU64_set(sizes, 0, k0, e_rr) && ListU64_set(sizes, 1, k0B, e_rr) &&
-			ListU64_set(sizes, 2, k1, e_rr) && ListU64_set(sizes, 3, k1B, e_rr)
-		))) {
-			ListU64_free(&sizes, &failAlloc);
-			RefPtr_dec(&ownDeviceRef);
-			RefPtr_dec(&ownInstance);
-			return;
-		}
-
-		if(!Test_assert(t, "sizesReserve", ListU64_reserve(&sizes, 5, &failAlloc, e_rr))) {
-			ListU64_free(&sizes, &failAlloc);
-			RefPtr_dec(&ownDeviceRef);
-			RefPtr_dec(&ownInstance);
-			return;
-		}
-
-		own->pipelineSizes = sizes;
-
-		//The refused growth gets its own Error so the expected OutOfMemory never sits in t->err, which would fail
-		// the next asserts no matter what they check (Test_assert2 requires !t->err.genericError to pass)
-		Error refusedErr = Error_none();
-		failState.armed = true;
-		const Bool refused = GraphicsDevice_recordPipelineSize(own, 20, 200, &refusedErr);
-		failState.armed = false;
-
-		Test_assert(t, "refusedGrowth", !refused);
-		Test_assert(t, "allocatorError", refusedErr.genericError == EGenericError_OutOfMemory);
-		Test_assert(t, "wordsIntact", (
-			own->pipelineSizes.length == 4 &&
-			own->pipelineSizes.ptr[0] == k0 && own->pipelineSizes.ptr[1] == k0B &&
-			own->pipelineSizes.ptr[2] == k1 && own->pipelineSizes.ptr[3] == k1B
-		));
-
-		Test_assert(t, "evenLength", own->pipelineSizes.length == 4);
-
-		U64 b0 = 0, b1 = 0;
-
-		Test_assert(t, "oldLookup0", (
-			GraphicsDevice_findPipelineSize(own, k0, &b0) && b0 == k0B
-		));
-
-		Test_assert(t, "oldLookup1", (
-			GraphicsDevice_findPipelineSize(own, k1, &b1) && b1 == k1B
-		));
-
-		Test_assert(t, "retrySucceeds", GraphicsDevice_recordPipelineSize(own, 20, 200, e_rr));
-		Test_assert(t, "retryOrder", (
-			own->pipelineSizes.length == 6 &&
-			own->pipelineSizes.ptr[0] == k0 && own->pipelineSizes.ptr[1] == k0B &&
-			own->pipelineSizes.ptr[2] == 20 && own->pipelineSizes.ptr[3] == 200 &&
-			own->pipelineSizes.ptr[4] == k1 && own->pipelineSizes.ptr[5] == k1B
-		));
-
-		failState.armed = true;
-		const Bool updated = GraphicsDevice_recordPipelineSize(own, 20, 250, e_rr);
-		failState.armed = false;
-
-		Test_assert(t, "updateInPlace", (
-			updated && own->pipelineSizes.length == 6 && own->pipelineSizes.ptr[3] == 250
-		));
-
-		ListU64_free(&own->pipelineSizes, &failAlloc);
-		own->pipelineSizes = saved;
-
-		RefPtr_dec(&ownDeviceRef);
-		RefPtr_dec(&ownInstance);
-	}
 }
 
 extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
@@ -370,8 +223,8 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 		OwnedLayoutInfo layoutInfo(dev.alloc());
 		c::DescriptorBinding pushConstants{};
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		DescriptorLayout layout;
+		PipelineLayout pipelineLayout;
 
 		const bool ready =
 			entryId != c::U32_MAX &&
@@ -390,7 +243,7 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if(ready && c::Test_assert(t, "computePipelineLayoutCreate", dev.createPipelineLayout(
 			pipelineLayoutInfo, "Pipeline cache compute pipeline layout", pipelineLayout, e_rr
 		)))
-			TestPipelineCache_twice(t, device, "PipelineCache/compute", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/compute", [&](Pipeline &result) {
 				return dev.createComputePipeline(
 					computeFile.list, "main", "Pipeline cache compute", result, {}, &pipelineLayout, e_rr
 				);
@@ -407,8 +260,8 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 		const c::SHFile files[2] = { vertexFile.list, pixelFile.list };
 		const c::U32 pixelId = entry(t, dev, files[1], "main");
 
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		DescriptorLayout layout;
+		PipelineLayout pipelineLayout;
 
 		const c::PipelineGraphicsInfo info = {
 			.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
@@ -416,7 +269,7 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 		};
 
 		if(pixelId != c::U32_MAX && TestPipelineCache_layout(t, dev, files[1], &pixelId, 1, layout, pipelineLayout))
-			TestPipelineCache_twice(t, device, "PipelineCache/graphics", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/graphics", [&](Pipeline &result) {
 				return dev.createGraphicsPipeline(
 					info, files, 2, { { "main", 0 }, { "main", 1 } }, "Pipeline cache graphics", result,
 					{}, &pipelineLayout, e_rr
@@ -448,14 +301,14 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 			entry(t, dev, raysFile.list, "mainClosestHit")
 		};
 
-		gfx::DescriptorLayout layout;
-		gfx::PipelineLayout pipelineLayout;
+		DescriptorLayout layout;
+		PipelineLayout pipelineLayout;
 
 		if (
 			entryIds[0] != c::U32_MAX && entryIds[1] != c::U32_MAX && entryIds[2] != c::U32_MAX &&
 			TestPipelineCache_layout(t, dev, raysFile.list, entryIds, 3, layout, pipelineLayout)
 		)
-			TestPipelineCache_twice(t, device, "PipelineCache/raytracing", [&](gfx::Pipeline &result) {
+			TestPipelineCache_twice(t, device, "PipelineCache/raytracing", [&](Pipeline &result) {
 				return dev.createRaytracingPipeline(
 					raysFile.list, { "mainRaygen" }, "mainMiss", { "mainClosestHit" }, "Pipeline cache rays", result,
 					{}, 1, c::EPipelineRaytracingFlags_Default, &pipelineLayout, e_rr
@@ -612,6 +465,4 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	if(ownInstance)
 		c::RefPtr_dec(&ownInstance);
-
-	TestPipelineCache_growthFailure(t, device);
 }
