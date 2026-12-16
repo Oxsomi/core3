@@ -23,18 +23,19 @@
 #include "formats/hdr.hpp"
 #include "../../test_read_transfer.hpp"
 
-extern "C" void Test_hdrTransfer(oxc::c::Test *t) {
+using namespace oxc::c;
 
-	using namespace oxc;
+extern "C" void Test_hdrTransfer(Test *t) {
+
 	using namespace oxc::c;
 
 	Test_setModule(t, "HDR/read");
 
 	static const C8 image[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n\x40\x20\x10\x80";
-	const c::Buffer bytes = CharString_bufferConst(StringView(image, sizeof(image) - 1).handle());
+	const Buffer bytes = CharString_bufferConst(oxc::StringView(image, sizeof(image) - 1).handle());
 
-	Test_readTransfer(t, 4, [&](const file::Types &types, oxc::Buffer &out, Error *err) {
+	Test_readTransfer(t, 4, [&](const oxc::file::Types &types, oxc::Buffer &out, Error *err) {
 		HDRInfo info{};
-		return hdr::read(bytes, types, out, info, types.memStream.type.alloc, EHDRReadFlags_KeepRGBE, err);
+		return oxc::hdr::read(bytes, types, out, info, types.memStream.type.alloc, EHDRReadFlags_KeepRGBE, err);
 	});
 }

@@ -29,15 +29,17 @@ namespace oxc::c {
 
 namespace {
 
+	using namespace oxc::c;
+
 	struct TransferAlloc {
-		const oxc::c::Allocator *base;
-		oxc::c::U64 size;
-		oxc::c::U64 matches;
-		oxc::c::U64 reject;
-		oxc::c::U64 live;
+		const Allocator *base;
+		U64 size;
+		U64 matches;
+		U64 reject;
+		U64 live;
 	};
 
-	oxc::c::Bool Transfer_alloc(void *arg, oxc::c::U64 size, oxc::c::Buffer *out, oxc::c::Error *e_rr) {
+	Bool Transfer_alloc(void *arg, U64 size, Buffer *out, Error *e_rr) {
 
 		using namespace oxc::c;
 
@@ -54,23 +56,22 @@ namespace {
 		return s_uccess;
 	}
 
-	void Transfer_free(void *arg, oxc::c::Buffer bytes) {
+	void Transfer_free(void *arg, Buffer bytes) {
 		TransferAlloc &a = *(TransferAlloc*) arg;
 		a.base->free(a.base->ptr, bytes);
 		--a.live;
 	}
 
 	template<typename Read>
-	void Test_readTransfer(oxc::c::Test *t, oxc::c::U64 size, Read read, oxc::c::U64 indexSize = 0) {
+	void Test_readTransfer(Test *t, U64 size, Read read, U64 indexSize = 0) {
 
-		using namespace oxc;
 		using namespace oxc::c;
 
 		const auto check = [&](U64 shrinkSize, Bool later) {
 
 			TransferAlloc a{ t->alloc, shrinkSize, 0, 0, 0 };
 			const Allocator alloc{ &a, Transfer_alloc, Transfer_free };
-			const file::Types types(&alloc);
+			const oxc::file::Types types(&alloc);
 			oxc::Buffer out(alloc);
 
 			const Bool moved = read(types, out, nullptr) && Buffer_length(out.handle()) == size && a.live == 1;
@@ -98,7 +99,7 @@ namespace {
 
 		TransferAlloc owner{ t->alloc, 0, 0, 0, 0 };
 		const Allocator alloc{ &owner, Transfer_alloc, Transfer_free };
-		const file::Types types(&alloc);
+		const oxc::file::Types types(&alloc);
 		oxc::Buffer out(*t->alloc);
 
 		if(!Test_assert(t, "read into a buffer with a different allocator", read(types, out, &t->err)))
