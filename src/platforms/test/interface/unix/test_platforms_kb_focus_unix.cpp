@@ -28,6 +28,8 @@
 
 	#include "platforms/linux/lwindow_structs.h"
 	#include "platforms/window.h"
+	#include <linux/input-event-codes.h>
+	#include <xkbcommon/xkbcommon.h>
 
 #endif
 
@@ -49,7 +51,13 @@ using namespace oxc::c;
 
 		Test_setModule(t, "Keyboard/Focus");
 
-		Window a = {}, b = {};
+		struct {
+			Window window;
+			LWindow native;
+		} fixture = {};
+
+		Window a = {}, &b = fixture.window;
+		b.type = EWindowType_Physical;
 		U8 countA = 0, countB = 0;
 		a.extendedData = Buffer_createRef(&countA, sizeof(countA));
 		b.extendedData = Buffer_createRef(&countB, sizeof(countB));
@@ -73,6 +81,29 @@ using namespace oxc::c;
 
 		LWindow_kbListener.leave(&b, nullptr, 4, surfaceB);
 		Test_assert(t, "matchingLeave", !(b.flags & EWindowFlags_IsFocussed) && countB == 2);
+
+		xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+		xkb_keymap *map = ctx ? xkb_keymap_new_from_names(ctx, nullptr, XKB_KEYMAP_COMPILE_NO_FLAGS) : nullptr;
+		xkb_state *state = map ? xkb_state_new(map) : nullptr;
+
+		if(map)
+			xkb_keymap_unref(map);
+
+		if(ctx)
+			xkb_context_unref(ctx);
+
+		if(!Test_assert(t, "keymap", state))
+			return;
+
+		fixture.native.xkbState = state;
+		LWindow_kbListener.key(&b, nullptr, 5, 0, KEY_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_PRESSED);
+		Test_assert(t, "unfocusedKey", !xkb_state_mod_name_is_active(state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_DEPRESSED));
+
+		LWindow_kbListener.enter(&b, nullptr, 6, surfaceB, nullptr);
+		LWindow_kbListener.key(&b, nullptr, 7, 0, KEY_LEFTSHIFT, WL_KEYBOARD_KEY_STATE_PRESSED);
+		Test_assert(t, "focusedKey", xkb_state_mod_name_is_active(state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_DEPRESSED) == 1);
+
+		xkb_state_unref(state);
 	}
 
 #else
