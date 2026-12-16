@@ -805,20 +805,15 @@ Bool CommandListRef_dispatchRaysExt(CommandListRef *commandListRef, DispatchRays
 	gotoIfError3(clean, CommandList_validateBindState(commandList, rayPipeline, e_rr));
 	gotoIfError3(clean, CommandList_validateRayTriPosition(commandList, rayPipeline, e_rr));
 
-	U64 total = dispatch.x * dispatch.y;
+	const U64 plane = (U64) dispatch.x * dispatch.y;
 
-	if(total < dispatch.x || total * dispatch.z < total)
-		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() overflow"));
-
-	total *= dispatch.z;
+	if(!plane || !dispatch.z)
+		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() can't be executed with 0 count"));
 
 	//The minimum every supported device guarantees, not the device's own limit (docs/graphics_spec.md).
 
-	if(total > 64 * MIBI)
+	if(plane > 64 * MIBI / dispatch.z)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"));
-
-	if(!total)
-		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() can't be executed with 0 count"));
 
 	if(dispatch.raygenId >= Pipeline_info(PipelineRef_ptr(rayPipeline), PipelineRaytracingInfo)->raygenCount)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchRaysExt() raygen index out of bounds"));
