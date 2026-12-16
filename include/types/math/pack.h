@@ -175,9 +175,13 @@ static inline U32 U32_packRGB9E5(F32x4 v) {
 
 	const F32 maxV = (511.0f / 512) * 65536;               //((2^9-1)/2^9) * 2^(31-15)
 
-	const F32 r = F32_clamp(F32x4_x(v), 0, maxV);
-	const F32 g = F32_clamp(F32x4_y(v), 0, maxV);
-	const F32 b = F32_clamp(F32x4_z(v), 0, maxV);
+	//NaN passes F32_clamp untouched and would poison the exponent; max against zero maps it (and -0) to +0 first
+
+	const F32x4 c = F32x4_max(v, F32x4_zero());
+
+	const F32 r = F32_clamp(F32x4_x(c), 0, maxV);
+	const F32 g = F32_clamp(F32x4_y(c), 0, maxV);
+	const F32 b = F32_clamp(F32x4_z(c), 0, maxV);
 
 	const F32 maxC = F32_max(r, F32_max(g, b));
 
@@ -251,6 +255,11 @@ static inline F32x4 F32x4_unpackRGB10A2(U32 packed) {
 // untouched, which is what the walls of any box are.
 
 static inline I32 I32_packRoundEven(F32 value) {
+
+	//Casting NaN to an integer is UB; map it to zero so a NaN channel packs as zero
+
+	if(F32_isNaN(value))
+		value = 0;
 
 	const F32 lower = F32_floor(value);
 	const F32 fraction = value - lower;
