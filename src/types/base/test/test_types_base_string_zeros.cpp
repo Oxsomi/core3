@@ -32,11 +32,11 @@ using namespace oxc::c;
 
 static Bool parseAs(C8 type, const CharString s, U64 *value) {
 	switch(type) {
-		case 'x':	return CharString_parseHex(s, value);
-		case 'o':	return CharString_parseOct(s, value);
-		case 'b':	return CharString_parseBin(s, value);
-		case 'n':	return CharString_parseNyto(s, value);
-		default:	return CharString_parseDec(s, value);
+		case 'x': return CharString_parseHex(s, value);
+		case 'o': return CharString_parseOct(s, value);
+		case 'b': return CharString_parseBin(s, value);
+		case 'n': return CharString_parseNyto(s, value);
+		default: return CharString_parseDec(s, value);
 	}
 }
 
