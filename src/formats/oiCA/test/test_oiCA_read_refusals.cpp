@@ -27,7 +27,6 @@ namespace oxc { namespace c {
 	#include "formats/oiCA/ca_file.h"
 	#include "formats/oiCA/ca_props.h"
 	#include "types/test/test.h"
-	#include "types/container/test/basic_alloc.h"
 }}
 
 using namespace oxc::c;
@@ -144,14 +143,15 @@ static Bool Test_caFailArchive(Test *t, const RefPtrType *memType, StreamRef **s
 
 	ok = true;
 	*streamOut = stream;
+	stream = NULL;
 
 clean:
+	RefPtr_dec(&stream);
 	CAFile_free(&ca, t->alloc);
 	return ok;
 }
 
-//Every allocation from the first one after CAFile_create on must refuse the read, zero the output.
-//The clean path frees the half built archive (ca_file.h: CAFile_read frees caFile on failure).
+//Fails every allocation of a read in turn
 
 extern "C" void Test_CAReadFailAfterCreate(Test *t) {
 
@@ -169,7 +169,7 @@ extern "C" void Test_CAReadFailAfterCreate(Test *t) {
 	if(!Test_assert(t, "archive", Test_caFailArchive(t, &memType, &stream)))
 		return;
 
-	//Counting run: never fails, records every allocation size and the total count
+	//Counts the allocations, nothing fails
 	ok = CAFile_read(stream, NULL, 0, NULL, &alloc, &result, &err);
 
 	CAFile_free(&result, &alloc);
