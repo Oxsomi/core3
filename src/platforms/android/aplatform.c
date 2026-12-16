@@ -170,44 +170,43 @@ void Platform_cleanupUnixExt() { }
 extern const I32 EKey_toAndroidKeyCode[EKey_Count];
 extern AtomicI64 AWindow_lastKeyboardDeviceId;
 
-//Shared by every JNI query in this file and in awindow.c. GetEnv keeps an already attached thread on its
-// existing env; only a detached thread attaches, and ownership is recorded only when that attach succeeds,
-// so the release detaches exactly the thread this call attached. An unavailable version is refused as itself.
-
 Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr) {
 
 	Bool s_uccess = true;
-	jint result = (*vm)->GetEnv(vm, (void**) env, JNI_VERSION_1_6);
+	*attached = false;
+
+	const jint result = (*vm)->GetEnv(vm, (void**) env, JNI_VERSION_1_6);
 
 	if(result == JNI_OK)
 		return true;
 
-	if(result != JNI_EDETACHED) {
-		*env = NULL;
-		*attached = false;
+	if(result != JNI_EDETACHED)
 		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::JNI version unavailable"));
-	}
 
-	*env = NULL;
-	result = (*vm)->AttachCurrentThread(vm, (void**) env, NULL);
-
-	if(result != JNI_OK) {
-		*attached = false;
+	if((*vm)->AttachCurrentThread(vm, env, NULL) != JNI_OK)
 		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::thread attach refused"));
-	}
 
 	*attached = true;
-	return s_uccess;
+	return true;
 
 clean:
+	*env = NULL;
 	return s_uccess;
 }
 
-//The matching release: detach only the thread this acquire attached.
+//A failed lookup or call can leave a pending exception on a thread the caller will reuse.
 
-void APlatform_releaseEnv(JavaVM *vm, Bool attached) {
+Bool APlatform_releaseEnv(JavaVM *vm, JNIEnv *env, Bool attached) {
+
+	const Bool threw = env && (*env)->ExceptionCheck(env);
+
+	if(threw)
+		(*env)->ExceptionClear(env);
+
 	if(attached)
 		(*vm)->DetachCurrentThread(vm);
+
+	return !threw;
 }
 
 Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, CharString *result, Error *e_rr) {
@@ -248,10 +247,8 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 
 	app = (struct android_app*) Platform_instance->data;
 	vm = app->activity->vm;
-	env = app->activity->env;
 
-	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
-		goto clean;
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -268,7 +265,7 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 	label = (jstring) (*env)->CallObjectMethod(env, app->activity->clazz, methodId, keyCode, deviceId);
 
 	if((*env)->ExceptionCheck(env)) {
-		(*env)->ExceptionClear(env);
+		label = NULL;
 		retError(clean, Error_invalidState(0, "OxC3Activity.getKeyLabel threw"));
 	}
 
@@ -300,7 +297,7 @@ clean:
 	if(cls)
 		(*env)->DeleteLocalRef(env, cls);
 
-	APlatform_releaseEnv(vm, attached);
+	APlatform_releaseEnv(vm, env, attached);
 
 	return s_uccess;
 }
@@ -313,7 +310,7 @@ Bool Platform_hasPhysicalKeyboard() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool hasKeyboard = false;
@@ -328,22 +325,13 @@ Bool Platform_hasPhysicalKeyboard() {
 
 		jmethodID methodId = (*env)->GetMethodID(env, cls, "hasPhysicalKeyboard", "()Z");
 
-		if(methodId) {
+		if(methodId)
 			hasKeyboard = (*env)->CallBooleanMethod(env, app->activity->clazz, methodId);
-
-			//An exception leaves the answer unknown; reporting none keeps the on screen keyboard working.
-			if((*env)->ExceptionCheck(env)) {
-				(*env)->ExceptionClear(env);
-				hasKeyboard = false;
-			}
-		}
 
 		(*env)->DeleteLocalRef(env, cls);
 	}
 
-	APlatform_releaseEnv(vm, attached);
-
-	return hasKeyboard;
+	return APlatform_releaseEnv(vm, env, attached) && hasKeyboard;
 }
 
 Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
@@ -357,15 +345,14 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	jclass cls = NULL;
 
-	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
-		goto clean;
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -392,7 +379,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, e_rr, ELogLevel_Error, ELogOptions_Default);
 
-	APlatform_releaseEnv(vm, attached);
+	APlatform_releaseEnv(vm, env, attached);
 
-	return true;
+	return s_uccess;
 }

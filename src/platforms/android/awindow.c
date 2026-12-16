@@ -45,7 +45,7 @@ Bool AWindowManager_getMonitor(Monitor *monitor);
 //aplatform.c owns the env acquire and release rule, shared by the JNI queries below and the keyboard remap there
 
 Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr);
-void APlatform_releaseEnv(JavaVM *vm, Bool attached);
+Bool APlatform_releaseEnv(JavaVM *vm, JNIEnv *env, Bool attached);
 
 void AWindow_onUpdateSize(Window *w) {
 
@@ -104,7 +104,7 @@ I32 APlatform_getDeviceOrientation() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
@@ -112,8 +112,7 @@ I32 APlatform_getDeviceOrientation() {
 	I32 orientation = -1;
 	jclass cls = NULL;
 
-	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
-		goto clean;
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -135,9 +134,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	APlatform_releaseEnv(vm, attached);
-
-	return orientation;
+	return APlatform_releaseEnv(vm, env, attached) ? orientation : -1;
 }
 
 //Unicode a physical key produces, via OxC3Activity.getKeyUnicode -> KeyCharacterMap.
@@ -148,7 +145,7 @@ I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId) {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
@@ -156,8 +153,7 @@ I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId) {
 	I32 unicode = 0;
 	jclass cls = NULL;
 
-	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
-		goto clean;
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -179,9 +175,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	APlatform_releaseEnv(vm, attached);
-
-	return unicode;
+	return APlatform_releaseEnv(vm, env, attached) ? unicode : 0;
 }
 
 //Refresh rate of the display, via OxC3Activity.getRefreshRate.
@@ -191,7 +185,7 @@ F32 APlatform_getRefreshRate() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
@@ -199,8 +193,7 @@ F32 APlatform_getRefreshRate() {
 	F32 refreshRate = 0;
 	jclass cls = NULL;
 
-	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
-		goto clean;
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -222,9 +215,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	APlatform_releaseEnv(vm, attached);
-
-	return refreshRate;
+	return APlatform_releaseEnv(vm, env, attached) ? refreshRate : 0;
 }
 
 //Soft keyboard text arrives on the android UI thread (OxC3Activity's TextWatcher),
