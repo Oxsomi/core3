@@ -144,5 +144,4 @@ extern "C" void Test_HDRPendingReadFailedCompletion(Test *t) {
 		pixels[0] > 128 && pixels[0] < 129 && pixels[1] > 64 && pixels[1] < 65 &&
 		pixels[2] > 32 && pixels[2] < 33 && pixels[3] == 1
 	);
-
 }
