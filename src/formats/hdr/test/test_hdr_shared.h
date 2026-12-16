@@ -60,7 +60,4 @@ void Test_HDRFloatRoundTripStable(Test *t);
 void Test_HDRExposureLocale(Test *t);
 void Test_HDRWriteFailedWrites(Test *t);
 void Test_HDRReadUnalignedOutput(Test *t);
-
-void Test_HDRExposurePaddedValues(Test *t);   //Defined in the C++ TU test_hdr_exposure.cpp
-void Test_HDRExposureParallelPath(Test *t);
-void Test_HDRExposureRefusals(Test *t);
+void Test_HDRExposureValues(Test *t);

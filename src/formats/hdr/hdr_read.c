@@ -340,9 +340,6 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 			else if (HDR_startsWith(line, "EXPOSURE=")) {
 
 				//Radiance defines repeated EXPOSURE lines as cumulative, so they multiply.
-				//Spaces and tabs around the number are padding, not part of the value, so they are trimmed away.
-				//A value that still does not parse, or that is not above zero, refuses the file rather than
-				// being silently ignored.
 
 				F64 parsed = 0;
 				CharString value = CharString_trim(CharString_createRefCStrConst(line + 9));
