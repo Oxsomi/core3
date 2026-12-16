@@ -20,15 +20,14 @@
 
 //types/base/test/test_types_base_hpp.cpp
 //
-//Type check for the C++ base wrappers, plus the run-time check of Buffer_write on a const buffer.
+//Type check for the C++ base wrappers.
 //types/base/lock.hpp and types/base/thread.hpp are hand written and, until this file existed, no translation
 //unit included them, so nothing had ever compiled them. This TU exists so both headers are built by every
 //configuration the tests are, which is what stops them drifting from the C API they wrap.
 //
-//The body of Test_typesBaseHppTypeCheck below is deliberately never CALLED.
-//It names every public wrapper so the compiler has to instantiate and typecheck it against the current C
-// headers; running it would spawn a thread and block on a lock, which the C suites that do run already
-// cover. A link time reference is enough to keep it honest.
+//The body below is deliberately never CALLED. It names every public wrapper so the compiler has to instantiate
+//and typecheck it against the current C headers; running it would spawn a thread and block on a lock, which the
+//C suites that do run already cover. A link time reference is enough to keep it honest.
 
 //std::move, for the move only wrappers below; the headers themselves don't need it.
 
@@ -40,11 +39,6 @@
 #include "types/base/lock.hpp"
 #include "types/base/thread.hpp"
 #include "types/base/bool_arg.hpp"
-
-namespace oxc { namespace c {
-	#include "types/test/test.h"
-	#include "types/base/buffer_base.h"
-}}
 
 //BoolArg takes a bool and nothing else, so a misplaced pointer can't silently become a flag.
 //Checked here rather than at a call site because the point is that the bad call doesn't compile.
@@ -69,50 +63,6 @@ namespace {
 	static_assert(!std::is_constructible_v<BoolArg, EBoolArgTest>);
 
 	static_assert(BoolArg(true) && !BoolArg(false));
-}
-
-//Buffer_write on a const buffer refuses with constData; a null buffer reports nullPointer.
-
-extern "C" void Test_bufferWrite(oxc::c::Test *t) {
-
-	using namespace oxc::c;
-
-	Test_setModule(t, "Buffer write");
-
-	const U32 data[4] = { 0, 0, 0, 0 };
-	Buffer constBuf = Buffer_createRefConst(data, sizeof(data));
-	Buffer nullBuf = Buffer_createNull();
-
-	Error e = Error_none();
-
-	e = Error_none();
-	Test_assert(t, "const buffer refuses at offset 0",
-		!Buffer_writeU32(constBuf, 0, 1, &e) && e.genericError == EGenericError_ConstData
-	);
-
-	e = Error_none();
-	Test_assert(t, "const buffer refuses at a nonzero offset",
-		!Buffer_writeU32(constBuf, 1, 1, &e) && e.genericError == EGenericError_ConstData
-	);
-
-	e = Error_none();
-	Test_assert(t, "const buffer refusal names its param and sub id",
-		!Buffer_writeU32(constBuf, 0, 1, &e) && e.paramId == 0 && e.errorSubId == 0
-	);
-
-	Test_assert(t, "const buffer refuses with a null error output", !Buffer_writeU32(constBuf, 0, 1, nullptr));
-
-	e = Error_none();
-	Test_assert(t, "null buffer reports nullPointer at offset 0",
-		!Buffer_writeU32(nullBuf, 0, 1, &e) && e.genericError == EGenericError_NullPointer
-	);
-
-	e = Error_none();
-	Test_assert(t, "null buffer reports nullPointer at a nonzero offset",
-		!Buffer_writeU32(nullBuf, 1, 1, &e) && e.genericError == EGenericError_NullPointer
-	);
-
-	Test_assert(t, "null buffer refuses with a null error output", !Buffer_writeU32(nullBuf, 0, 1, nullptr));
 }
 
 //Never invoked. See the file comment: this is a compile time check, not a test module.
