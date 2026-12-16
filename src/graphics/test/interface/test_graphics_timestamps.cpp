@@ -263,32 +263,36 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::Test_assert(t, "optOutNotTimed", !sawOptOut);
 
 	#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
-	{
-		using namespace timingTest;
 
-		GraphicsDevice *device = deviceOf(dev.handle());
-		const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+		{
+			using namespace timingTest;
 
-		if(Test_assert(t, "snapshotLockHeld", acq == ELockAcquire_Acquired)) {
+			GraphicsDevice *device = deviceOf(dev.handle());
+			const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
 
-			TimingReader reader{ &dev, &timings };
-			oxc::Thread thread;
-			const Bool started = oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr);
+			if(Test_assert(t, "snapshotLockHeld", acq == ELockAcquire_Acquired)) {
 
-			if(Test_assert(t, "readerCreate", started) && Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
-				Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
+				TimingReader reader{ &dev, &timings };
+				oxc::Thread thread;
+				const Bool started = oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr);
 
-			SpinLock_unlock(&device->lock);
+				if(Test_assert(t, "readerCreate", started) && Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
+					Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
 
-			if(started && Test_assert(t, "readerJoin", thread.join(e_rr)))
-				Test_assert(t, "reuseSnapshot", reader.ok);
+				SpinLock_unlock(&device->lock);
+
+				if(started && Test_assert(t, "readerJoin", thread.join(e_rr)))
+					Test_assert(t, "reuseSnapshot", reader.ok);
+			}
 		}
-	}
+
 	#else
+
 		{
 			using namespace oxc::c;
 			Test_assert(t, "reuseSnapshot", dev.timings(timings, e_rr));
 		}
+
 	#endif
 
 	{
