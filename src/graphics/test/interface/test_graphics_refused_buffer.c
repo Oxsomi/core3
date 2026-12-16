@@ -328,6 +328,7 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 	TestGraphics_sweepCreate(t, &failing, failingDevice, false);
 	TestGraphics_sweepCreate(t, &failing, failingDevice, true);
 	TestGraphics_refusedReadback(t, failingDevice);
+	Test_graphicsSwapchainResizeVersion(t, failingDevice, &failing);
 
 	RefPtr_dec(&failingDevice);
 	RefPtr_dec(&instanceRef);
