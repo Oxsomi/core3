@@ -276,12 +276,12 @@ extern "C" void Test_graphicsBindfulRays(oxc::c::Test *t, oxc::c::GraphicsDevice
 			StringView(overLimit.errorStr) == "CommandListRef_dispatchRaysExt() is limited to 64Mi rays"
 		);
 
-		using namespace oxc::c;
-		Error wrapped = Error_none();
+		c::Error wrapped = c::Error_none();
+		const c::Bool traced = scope.dispatch2DRays(0, 65536, 65537, &wrapped);
 
-		Test_assert(t, "traceWrappedPlane", !scope.dispatch2DRays(0, 65536, 65537, &wrapped) &&
-			wrapped.genericError == EGenericError_InvalidOperation && wrapped.errorSubId == 1
-		);
+		Test_assert(t, "traceWrappedPlane", !traced);
+		Test_assert(t, "traceWrappedPlaneKind", wrapped.genericError == c::EGenericError_InvalidOperation);
+		Test_assert(t, "traceWrappedPlaneId", wrapped.errorSubId == 1);
 
 		c::Error dropped = c::Error_none();
 		(void) scope.end(&dropped);
