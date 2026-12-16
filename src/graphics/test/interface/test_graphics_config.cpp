@@ -53,8 +53,7 @@ namespace {
 	//Device, which the caller tests the same way the C module tested its pointer for NULL.
 	//
 	//The create itself stays on the C entry point rather than gfx::Device::create: this module is handed a
-	// BORROWED GraphicsInstanceRef, and gfx::Instance is immovable, owns the RefPtrType the C side keeps a
-	// pointer to, and offers no share() to wrap someone else's instance with.
+	// BORROWED GraphicsInstanceRef, and gfx::Instance offers no share() to wrap someone else's instance with.
 	//The reference the C factory hands back is then folded into the wrapper, which owns it from there on, so
 	// every caller below still gets RAII teardown.
 
