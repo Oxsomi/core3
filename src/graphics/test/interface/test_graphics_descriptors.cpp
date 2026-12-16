@@ -446,6 +446,98 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	}
 }
 
+// -- Counter placement: an append/consume counter offset must be 4096 byte aligned ---
+
+//setDescriptors refuses a counter offset that is not 4096 byte aligned; a 4096 offset passes that check
+// and reaches the next one, the counter's shader write flag.
+
+extern "C" void Test_graphicsDescriptorCounter(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+
+	c::Error *e_rr = &t->err;
+
+	Test_setModule(t, "DescriptorTable/counter");
+
+	//The harness owns this ref, so it is borrowed rather than adopted.
+
+	Device dev = Device::share(deviceRef);
+
+	//An append/consume binding carries the write flag, and a structured buffer's stride can't be 0.
+
+	c::DescriptorBinding atomicBinding = Test_makeBinding(
+		(c::EGfxRegisterType)(c::EGfxRegisterType_StructuredBufferAtomic | c::EGfxRegisterType_IsWrite), 1, 0, 0
+	);
+
+	atomicBinding.structedBufferStride = 4;
+
+	c::CharString bindingNames[1] = { name("counterBuffers") };
+
+	DescriptorLayout layout;
+	DescriptorHeap heap;
+	DescriptorTable table;
+	DeviceBuffer resource, counter;
+
+	c::DescriptorLayoutInfo info{};
+
+	Test_assert(t, "bindingsRef", c::ListDescriptorBinding_createRefConst(&atomicBinding, 1, &info.bindings, e_rr));
+	Test_assert(t, "namesRef", c::ListCharString_createRefConst(bindingNames, 1, &info.bindingNames, e_rr));
+
+	c::DescriptorHeapInfo heapInfo{};
+	heapInfo.maxBuffersRW = 1;
+	heapInfo.maxDescriptorTables = 1;
+
+	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Test counter heap", heap, e_rr)))
+		return;
+
+	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(info, "Test counter layout", layout, e_rr)))
+		return;
+
+	if(!Test_assert(t, "tableCreate", heap.createTable(
+		layout, "Test counter table", table, c::EDescriptorTableFlags_None, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "resourceCreate", dev.createBuffer(
+		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderWrite, "Test counter resource", 256, resource,
+		nullptr, e_rr
+	)))
+		return;
+
+	//The counter buffer holds room for the 4096 control offset plus the 4 bytes of the counter.
+
+	if(!Test_assert(t, "counterCreate", dev.createBuffer(
+		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Test counter buffer", 8192, counter, nullptr, e_rr
+	)))
+		return;
+
+	//An offset of 16 fits in the buffer but not on the 4096 alignment, so it is refused.
+
+	c::Error unalignedErr = c::Error_none();
+
+	const c::Descriptor unalignedDesc = c::Descriptor_buffer(resource.handle(), 0, 0, counter.handle(), 16);
+	const c::Bool unalignedRefused = !table.set(0, 0, unalignedDesc, false, &unalignedErr);
+
+	Test_assert(t, "counterOffsetUnaligned", unalignedRefused &&
+		unalignedErr.genericError == c::EGenericError_InvalidParameter && unalignedErr.paramId == 3 &&
+		unalignedErr.errorSubId == 1
+	);
+
+	//The aligned 4096 offset passes the alignment check and reaches the next one, the counter's shader write
+	// flag, which this counter buffer doesn't have.
+
+	c::Error alignedErr = c::Error_none();
+
+	const c::Descriptor alignedDesc = c::Descriptor_buffer(resource.handle(), 0, 0, counter.handle(), 4096);
+	const c::Bool alignedRefused = !table.set(0, 0, alignedDesc, false, &alignedErr);
+
+	Test_assert(t, "counterOffsetAligned", alignedRefused &&
+		alignedErr.genericError == c::EGenericError_InvalidParameter && alignedErr.paramId == 3 &&
+		alignedErr.errorSubId == 0
+	);
+}
+
 // -- 40. Descriptor allocation: filling a binding, recycling, resources in flight -
 
 //Every descriptor test above allocates a single slot and hands it straight back, so the allocator was only ever

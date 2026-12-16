@@ -46,6 +46,9 @@ THashSetImplKeyField(DescriptorTableResourceRef, U64, resource);
 TListImpl(Descriptor);
 TListImpl(DescriptorStackTrace);
 
+//The append/consume buffer counter sits at a 4096 byte offset inside its buffer.
+static const U32 DescriptorTable_counterOffsetAlignment = 4096;
+
 void DescriptorTableBinding_free(DescriptorTableBinding *binding, const Allocator *alloc, U8 type) {
 
 	if(!(type & 4))
@@ -724,6 +727,11 @@ Bool DescriptorTableRef_setDescriptors(
 					if(counterOffset + 4 > res.size)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() counter offset out of bounds"
+						));
+
+					if(counterOffset % DescriptorTable_counterOffsetAlignment)
+						retError(clean, Error_invalidParameter(
+							3, 1, "DescriptorTableRef_setDescriptors() counter offset must be 4096 byte aligned"
 						));
 
 					if(!(res.flags & EGraphicsResourceFlag_ShaderWrite))
