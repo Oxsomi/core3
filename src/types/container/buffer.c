@@ -120,18 +120,15 @@ Bool Buffer_createUninitializedBytes(U64 length, const Allocator *alloc, Buffer 
 
 	Bool s_uccess = true;
 
-	if (!length && result) {
+	if(length || !result)
+		return Buffer_allocBitsInternal(length >> 61 ? U64_MAX : length << 3, alloc, result, e_rr);
 
-		if(result->ptr)
-			retError(clean, Error_invalidParameter(2, 1,
-				"Buffer_createUninitializedBytes()::result->ptr is non zero, could indicate memleak"
-			));
+	if(result->ptr)
+		retError(clean, Error_invalidParameter(
+			2, 1, "Buffer_createUninitializedBytes()::result->ptr is non zero, could indicate memleak"
+		));
 
-		*result = Buffer_createNull();
-		return s_uccess;
-	}
-
-	return Buffer_allocBitsInternal(length >> 61 ? U64_MAX : length << 3, alloc, result, e_rr);
+	*result = Buffer_createNull();
 
 clean:
 	return s_uccess;

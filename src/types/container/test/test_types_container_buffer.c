@@ -321,6 +321,18 @@ void Test_containerBuffer(Test *t) {
 
 		Test_assert(t, "combine empty+empty", Buffer_combine(&empty, &empty, alloc, &joinedEmpty, e_rr));
 		Test_assert(t, "combine empty+empty length", !Buffer_length(joinedEmpty));
+
+		//An output that's still in use would leak
+
+		U8 used = 1;
+		Buffer inUse = Buffer_createRef(&used, 1);
+		Error inUseErr = Error_none();
+		const Bool overwritten = Buffer_combine(&empty, &empty, alloc, &inUse, &inUseErr);
+
+		Test_assert(t, "combine empty+empty refuses a used output",
+			!overwritten && inUse.ptr == &used && inUseErr.genericError == EGenericError_InvalidParameter &&
+			inUseErr.paramId == 2 && inUseErr.errorSubId == 1
+		);
 		Buffer_free(&joinedEmpty, alloc);
 	}
 
