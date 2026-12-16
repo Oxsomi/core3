@@ -89,7 +89,7 @@ Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTimi
 	const Allocator *alloc = NULL;
 	GraphicsDevice *device = NULL;
 	ELockAcquire acq = ELockAcquire_Invalid;
-	ListGraphicsTiming snapshot = {};
+	ListGraphicsTiming snapshot = (ListGraphicsTiming) { 0 };
 	ListGraphicsTiming *built = NULL;
 
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)

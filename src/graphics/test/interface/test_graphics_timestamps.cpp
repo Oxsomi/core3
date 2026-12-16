@@ -76,13 +76,10 @@ namespace oxc { namespace c {
 
 #endif
 
-struct FailingAllocator;
-
 extern "C" void Test_graphicsTimingFailure(
 	oxc::c::Test *t,
 	oxc::c::GraphicsDeviceRef *deviceRef,
-	FailingAllocator *failing,
-	void (*arm)(FailingAllocator*, oxc::c::U64)
+	oxc::c::FailingAllocator *failing
 ) {
 
 	using namespace oxc::c;
@@ -107,9 +104,9 @@ extern "C" void Test_graphicsTimingFailure(
 	//Fail the second name copy, after the first name and the list were allocated.
 	const ListGraphicsTiming saved = device->timings;
 	device->timings = input;
-	arm(failing, 3);
+	FailingAllocator_arm(failing, 3);
 	const Bool ok = dev.timings(out, &err);
-	arm(failing, 0);
+	FailingAllocator_arm(failing, 0);
 	device->timings = saved;
 
 	Test_assert(t, "timingCopyRefused", !ok);
