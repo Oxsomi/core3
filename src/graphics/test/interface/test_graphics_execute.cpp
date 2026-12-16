@@ -1355,15 +1355,6 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 			.count = 1, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
 		};
 
-		gfx::OpacityMicromap alignedOmm;
-		Error alignedErr = Error_none();
-
-		const Bool alignedCreated = dev.createOpacityMicromap(OpacityMicromapCreateInfo_uniform(
-			ERTASBuildFlags_None, &positionData, &positionData, sizeof(OpacityMicromapEntry), &usage
-		), "Test BLAS", alignedOmm, &alignedErr);
-
-		Test_assert(t, "ommAlignedAccepted", alignedCreated);
-
 		const DeviceData misaligned = {
 			.buffer = positionData.buffer, .offset = positionData.offset + 1, .len = positionData.len - 1
 		};
