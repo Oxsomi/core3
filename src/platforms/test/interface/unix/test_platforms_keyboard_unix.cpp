@@ -40,10 +40,12 @@ using namespace oxc::c;
 	}}
 
 	//XKB keycodes are the Linux scan codes for A and F1 plus eight.
+	//Older xkbcommon versions refuse a keymap without a compatibility section.
 	static const C8 testKeymap[] =
 		"xkb_keymap {"
 		" xkb_keycodes \"test\" { <AC01> = 38; <FK01> = 67; };"
 		" xkb_types \"test\" { type \"ONE_LEVEL\" { modifiers = None; }; };"
+		" xkb_compatibility \"test\" { };"
 		" xkb_symbols \"test\" { key <AC01> { [ a ] }; key <FK01> { [ F1 ] }; };"
 		"};";
 
