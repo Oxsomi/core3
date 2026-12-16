@@ -732,9 +732,36 @@ static void LWindow_kbKeymap(
 	lwin->xkbState = newState;
 }
 
+LWindowDeviceRef LWindow_trackDevice(Window *w, InputDevice *dev) {
+
+	for(U64 i = 0; i < w->devices.length; ++i)
+		if(dev == &w->devices.ptr[i])
+			return (LWindowDeviceRef) { .index = i, .stateId = (U64) dev->states.ptr };
+
+	return (LWindowDeviceRef) { .local = dev, .stateId = (U64) dev->states.ptr };
+}
+
+InputDevice *LWindow_resolveDevice(Window *w, LWindowDeviceRef ref) {
+
+	InputDevice *dev = ref.local;
+
+	if(!dev) {
+		if(ref.index >= w->devices.length)
+			return NULL;
+		dev = &w->devices.ptrNonConst[ref.index];
+	}
+
+	return (U64) dev->states.ptr == ref.stateId && dev->type != EInputDeviceType_Undefined ? dev : NULL;
+}
+
 //Releases what one device holds: every pressed button and every axis that is reset on input loss. Each value that
 // changes raises the window's callback, so a device that comes back later never reads a value it no longer holds.
 void LWindow_resetDeviceInput(Window *w, InputDevice *dev) {
+
+	if(dev->type == EInputDeviceType_Undefined)
+		return;
+
+	const LWindowDeviceRef ref = LWindow_trackDevice(w, dev);
 
 	for(U16 j = 0; j < dev->buttons; ++j) {
 
@@ -745,8 +772,13 @@ void LWindow_resetDeviceInput(Window *w, InputDevice *dev) {
 
 			InputDevice_setCurrentState(dev, handle, false);
 
-			if(w->callbacks.onDeviceButton)
+			if(w->callbacks.onDeviceButton) {
 				w->callbacks.onDeviceButton(w, dev, handle, false);
+				dev = LWindow_resolveDevice(w, ref);
+
+				if(!dev)
+					return;
+			}
 		}
 	}
 
@@ -763,8 +795,13 @@ void LWindow_resetDeviceInput(Window *w, InputDevice *dev) {
 
 			InputDevice_setCurrentAxis(dev, handle, 0);
 
-			if(w->callbacks.onDeviceAxis)
+			if(w->callbacks.onDeviceAxis) {
 				w->callbacks.onDeviceAxis(w, dev, handle, 0);
+				dev = LWindow_resolveDevice(w, ref);
+
+				if(!dev)
+					return;
+			}
 		}
 	}
 
@@ -811,8 +848,10 @@ static void LWindow_kbLeave(
 	(void) kb; (void) serial;
 	Window  *w    = (Window*) data;
 
-	if(!LWindow_isOwnSurface(w, surface))
+	if(!Window_isFocussed(w) || !LWindow_isOwnSurface(w, surface))
 		return;
+
+	w->flags &= ~EWindowFlags_IsFocussed;
 
 	//Reset all key states on focus loss, matching Windows WM_KILLFOCUS behavior
 	for(U64 i = 0; i < w->devices.length; ++i)
@@ -820,8 +859,6 @@ static void LWindow_kbLeave(
 
 	//The pads let go with everything else, once, and are gone until focus comes back
 	ControllerEvdev_detach(w, WindowExt(w, LWindow));
-
-	w->flags &= ~EWindowFlags_IsFocussed;
 
 	if(w->callbacks.onUpdateFocus)
 		w->callbacks.onUpdateFocus(w);
@@ -981,7 +1018,7 @@ static void LWindow_kbKey(
 	Window  *w    = (Window*) data;
 	LWindow *lwin = WindowExt(w, LWindow);
 
-	if(!lwin->xkbState)
+	if(!Window_isFocussed(w) || !lwin->xkbState)
 		return;
 
 	xkb_keycode_t keycode = key + 8;    //xkb keycode is evdev + 8
@@ -1017,7 +1054,7 @@ static void LWindow_kbKey(
 
 	//Text input, only on key press, only when we have a valid UTF-8 sequence.
 	//Matches Windows WM_CHAR: fires for printable characters only.
-	if(isDown && w->callbacks.onTypeChar) {
+	if(isDown && Window_isFocussed(w) && w->callbacks.onTypeChar) {
 
 		C8 utf8[5] = { 0 };
 		I32 len = xkb_state_key_get_utf8(lwin->xkbState, keycode, utf8, sizeof(utf8) - 1);
@@ -1037,7 +1074,7 @@ static void LWindow_kbModifiers(
 	Window  *w    = (Window*) data;
 	LWindow *lwin = WindowExt(w, LWindow);
 
-	if(lwin->xkbState)
+	if(Window_isFocussed(w) && lwin->xkbState)
 		xkb_state_update_mask(lwin->xkbState, modsDepressed, modsLatched, modsLocked, 0, 0, group);
 }
 

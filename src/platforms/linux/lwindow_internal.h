@@ -36,6 +36,26 @@ typedef struct InputDevice InputDevice;
 //lwindow.c; creates an anonymous shm fd of the requested size.
 Bool LWindow_openShmFd(U64 size, I32 *fdOut, Error *e_rr);
 
+//Only standalone devices keep their address across callbacks. List entries move with the window's device list.
+typedef struct LWindowDeviceRef {
+	InputDevice *local;
+	U64 index, stateId;
+} LWindowDeviceRef;
+
+LWindowDeviceRef LWindow_trackDevice(Window *w, InputDevice *dev);
+InputDevice *LWindow_resolveDevice(Window *w, LWindowDeviceRef ref);
+
+typedef struct ControllerEvdevSnapshot {
+	Bool buttons[EControllerButton_Count];
+	Bool triggers[2];
+	I32 axes[EControllerAxis_Count];
+	I32 hats[2];
+} ControllerEvdevSnapshot;
+
+void ControllerEvdev_applySnapshot(
+	ControllerEvdev *state, Controller *controller, Window *window, const ControllerEvdevSnapshot *sample
+);
+
 //lwindow_input.c; releases the buttons and reset-on-input-loss axes one device still holds.
 void LWindow_resetDeviceInput(Window *w, InputDevice *dev);
 

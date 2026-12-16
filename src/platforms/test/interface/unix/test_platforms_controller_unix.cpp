@@ -21,26 +21,25 @@
 //platforms/test/interface/unix/test_platforms_controller_unix.cpp
 //The controller rows for this platform: decoding event records, the window callbacks they drive, and the pad watch.
 
-#include "types/container/buffer.hpp"
-#include "platforms/window.hpp"
+#include "types/base/bool_arg.hpp"
+#include "types/base/platform_types.h"
 
-namespace oxc { namespace c {
-	#include "types/test/test.h"
-	#include "platforms/controller.h"
-	#include "platforms/input_device.h"
-}}
-
-using namespace oxc::c;
+#include "platforms/controller.h"
+#include "platforms/input_device.h"
+#include "types/test/test.h"
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX
 
-	namespace oxc { namespace c {
-		#include "platforms/linux/controller_evdev.h"
-		#include "../../../linux/lwindow_internal.h"
-	}}
+	#include "platforms/keyboard.h"
+	#include "platforms/linux/controller_evdev.h"
+	#include "platforms/window.h"
+	#include "types/base/mathf.h"
+	#include "../../../linux/lwindow_internal.h"
 
+	#include <initializer_list>
 	#include <linux/input.h>
 	#include <sys/inotify.h>
+	#include <xkbcommon/xkbcommon.h>
 
 	static InputHandle TestCtrl_ax(Controller *c, U16 axis) {
 		return InputDevice_createHandle(c, axis - EControllerAxis_Begin, EInputType_Axis);
@@ -217,8 +216,14 @@ using namespace oxc::c;
 	}
 
 	//Apply: the window callbacks a record changes, and the refusals that raise none of them.
-	static void TestCtrl_applyRows(Test *t, Controller *ctl) {
+	static void TestCtrl_applyRows(Test *t) {
 
+		Controller device{};
+
+		if(!Test_assert(t, "applyDevice", Controller_create(&device, t->alloc, &t->err)))
+			return;
+
+		Controller *ctl = &device;
 		ControllerEvdev st{};
 		TestCtrl_Seen seen{};
 		Window w{};
@@ -267,54 +272,120 @@ using namespace oxc::c;
 		Bool ok = ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(ev, 24), &t->err);
 		ok = ok && !seen.buttonCalls && InputDevice_isDown(ctl, TestCtrl_btn(ctl, EControllerButton_South));
 
-		TestCtrl_event(ev, EV_SYN, SYN_REPORT, 0);
-		TestCtrl_event(ev + 24, EV_KEY, BTN_SOUTH, 0);
+		U8 pair[48]{};
+		TestCtrl_event(pair, EV_SYN, SYN_REPORT, 0);
+		TestCtrl_event(pair + 24, EV_KEY, BTN_SOUTH, 0);
 
-		//The report that closes the drop lets what follows it through again
-		ok = ok && ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(ev, 48), &t->err) &&
-			seen.buttonCalls == 1 && !seen.buttonValues[0];
+		ok = ok && ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(pair, sizeof(pair)), &t->err);
+		Test_assert(t, "applyDroppedSplit", ok && st.resnapshot && !seen.buttonCalls &&
+			InputDevice_isDown(ctl, TestCtrl_btn(ctl, EControllerButton_South))
+		);
 
-		InputDevice_markUpdate(ctl);
-		ok = ok && InputDevice_isUp(ctl, TestCtrl_btn(ctl, EControllerButton_South));
+		Test_assert(t, "applyDrainPending",
+			ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(pair + 24, 24), &t->err) &&
+			st.resnapshot && !seen.buttonCalls && InputDevice_isDown(ctl, TestCtrl_btn(ctl, EControllerButton_South))
+		);
 
-		Test_assert(t, "applyDroppedSplit", ok);
+		ControllerEvdevSnapshot sample{};
+		sample.axes[EControllerAxis_LeftX - EControllerAxis_Begin] = 16384;
+		ControllerEvdev_applySnapshot(&st, ctl, &w, &sample);
+
+		Test_assert(t, "snapshotReleasedButton", !st.resnapshot && !st.dropping && seen.buttonCalls == 1 &&
+			!seen.buttonValues[0] && !InputDevice_getCurrentState(ctl, TestCtrl_btn(ctl, EControllerButton_South))
+		);
+
+		const InputHandle trigger = TestCtrl_ax(ctl, EControllerAxis_LeftTrigger);
+		TestCtrl_range(&st, EControllerAxis_LeftTrigger, 0, 0);
+		InputDevice_setCurrentAxis(ctl, trigger, 1.f);
+		seen = {};
+		st.resnapshot = true;
+		ControllerEvdev_applySnapshot(&st, ctl, &w, &sample);
+
+		Test_assert(t, "snapshotReleasedTrigger", !InputDevice_getCurrentAxis(ctl, trigger) && !seen.buttonCalls &&
+			seen.axisCalls == 1 && seen.axisHandles[0] == trigger && !seen.axisValues[0]
+		);
+
+		st.hasHat[0] = true;
+		sample.hats[0] = -1;
+		ControllerEvdev_applySnapshot(&st, ctl, &w, &sample);
+		seen = {};
+		sample.hats[0] = 0;
+		sample.buttons[EControllerButton_DpadLeft - EControllerButton_Begin] = true;
+		ControllerEvdev_applySnapshot(&st, ctl, &w, &sample);
+
+		const InputHandle left = TestCtrl_btn(ctl, EControllerButton_DpadLeft);
+		Test_assert(t, "snapshotDpadSource", InputDevice_getCurrentState(ctl, left) && !seen.buttonCalls);
+
+		TestCtrl_event(ev, EV_KEY, BTN_DPAD_LEFT, 0);
+		Test_assert(t, "snapshotDpadRelease",
+			ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(ev, sizeof(ev)), &t->err) &&
+			!InputDevice_getCurrentState(ctl, left) && seen.buttonCalls == 1 && !seen.buttonValues[0]
+		);
+
+		InputDevice_free(ctl, t->alloc);
 	}
 
-	//One incorrect input per row, the rest of the fixture valid.
-	static void TestCtrl_applyRefusalRows(Test *t, Controller *ctl) {
+	static void TestCtrl_applyRefusalRows(Test *t) {
 
-		ControllerEvdev st{};
+		ControllerEvdev st{}, reversed{};
+		Controller device{}, notCreated{};
+		Controller *ctl = &device;
+		TestCtrl_Seen seen{};
 		Window w{};
-		U8 ev[24] = { 0 };
+		U8 ev[24]{};
+		U8 extra[25]{};
 
-		TestCtrl_stickRanges(&st);
-		w.nativeData = NULL;
-		w.callbacks.onDeviceButton = NULL;
-		w.callbacks.onDeviceAxis = NULL;
-
-		ControllerEvdev reversed = st;
-		TestCtrl_range(&reversed, EControllerAxis_LeftY, 100, -100);
-
-		Controller notCreated{};
+		TestCtrl_event(ev, EV_KEY, BTN_SOUTH, 1);
+		TestCtrl_event(extra, EV_KEY, BTN_SOUTH, 1);
+		w.nativeData = &seen;
+		w.callbacks.onDeviceButton = TestCtrl_seenButton;
+		w.callbacks.onDeviceAxis = TestCtrl_seenAxis;
 
 		const TestCtrl_BadApply rows[] = {
 			{ "applyRefuseState", NULL, ctl, &w, ev, sizeof(ev), EGenericError_NullPointer, 0, 0 },
 			{ "applyRefuseController", &st, NULL, &w, ev, sizeof(ev), EGenericError_NullPointer, 1, 0 },
 			{ "applyRefuseWindow", &st, ctl, NULL, ev, sizeof(ev), EGenericError_NullPointer, 2, 0 },
 			{ "applyRefuseWrongDevice", &st, &notCreated, &w, ev, sizeof(ev), EGenericError_InvalidParameter, 1, 0 },
-			{ "applyRefuseLength", &st, ctl, &w, ev, sizeof(ev) + 1, EGenericError_InvalidParameter, 3, 1 },
+			{ "applyRefuseLength", &st, ctl, &w, extra, sizeof(extra), EGenericError_InvalidParameter, 3, 1 },
 			{ "applyRefuseRange", &reversed, ctl, &w, ev, sizeof(ev), EGenericError_InvalidParameter, 0, 2 },
 		};
 
-		for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
-			Test_assert(t, rows[i].name, TestCtrl_refApply(rows[i]));
+		Bool quiet = true;
 
-		Test_assert(t, "applyRefusalsQuiet", !InputDevice_isDown(ctl, TestCtrl_btn(ctl, EControllerButton_South)));
+		for(const auto &row : rows) {
+
+			if(!Test_assert(t, "refusalDevice", Controller_create(ctl, t->alloc, &t->err)))
+				return;
+
+			seen = {};
+			st = {};
+			TestCtrl_stickRanges(&st);
+			reversed = st;
+			TestCtrl_range(&reversed, EControllerAxis_LeftY, 100, -100);
+
+			const ControllerEvdev *state = row.state ? row.state : &st;
+			const ControllerEvdev before = *state;
+			const Bool refused = TestCtrl_refApply(row);
+			const Bool unchanged = !seen.buttonCalls && !seen.axisCalls && Buffer_isZero(ctl->states) &&
+				Buffer_eq(Buffer_createRefConst(&before, sizeof(before)), Buffer_createRefConst(state, sizeof(*state)));
+
+			Test_assert(t, row.name, refused && unchanged);
+			quiet &= unchanged;
+			InputDevice_free(ctl, t->alloc);
+		}
+
+		Test_assert(t, "applyRefusalsQuiet", quiet);
 	}
 
 	//Press, autorepeat and release of one button inside a single read.
-	static void TestCtrl_padPressReleaseSameRead(Test *t, Controller *ctl) {
+	static void TestCtrl_padPressReleaseSameRead(Test *t) {
 
+		Controller device{};
+
+		if(!Test_assert(t, "sameReadDevice", Controller_create(&device, t->alloc, &t->err)))
+			return;
+
+		Controller *ctl = &device;
 		ControllerEvdev st{};
 		TestCtrl_Seen seen{};
 		Window w{};
@@ -336,6 +407,80 @@ using namespace oxc::c;
 		ok = ok && InputDevice_isUp(ctl, hSouth);
 
 		Test_assert(t, "padPressReleaseSameRead", ok);
+
+		seen = {};
+		Test_assert(t, "ignoreStandaloneRepeat",
+			ControllerEvdev_apply(&st, ctl, &w, Buffer_createRefConst(ev + 24, 24), &t->err) &&
+			!seen.buttonCalls && InputDevice_isUp(ctl, hSouth)
+		);
+
+		InputDevice_free(ctl, t->alloc);
+	}
+
+	static void TestCtrl_moveRows(Test *t) {
+
+		struct Move {
+			Controller moved;
+			U32 calls;
+			Bool current;
+		} move{};
+
+		Controller device{};
+
+		if(!Test_assert(t, "moveDevice", Controller_create(&device, t->alloc, &t->err)))
+			return;
+
+		Window w{};
+		w.devices.ptrNonConst = &device;
+		w.devices.length = 1;
+		w.nativeData = &move;
+
+		w.callbacks.onDeviceButton = [](Window *window, InputDevice *item, InputHandle, Bool) {
+
+			auto *context = (Move*) window->nativeData;
+
+			++context->calls;
+
+			if(context->calls == 1) {
+				context->moved = *item;
+				window->devices.ptrNonConst = &context->moved;
+			}
+
+			else context->current = item == &window->devices.ptr[0];
+		};
+
+		U8 pair[48]{};
+		ControllerEvdev state{};
+		TestCtrl_event(pair, EV_KEY, BTN_SOUTH, 1);
+		TestCtrl_event(pair + 24, EV_KEY, BTN_SOUTH, 0);
+
+		Test_assert(t, "reacquireAfterDeviceListMove",
+			ControllerEvdev_apply(&state, &device, &w, Buffer_createRefConst(pair, sizeof(pair)), &t->err) &&
+			move.calls == 2 && move.current
+		);
+
+		move.calls = 0;
+		move.current = false;
+		w.devices.ptrNonConst = &device;
+		InputDevice_setCurrentState(&device, TestCtrl_btn(&device, EControllerButton_South), true);
+		InputDevice_setCurrentState(&device, TestCtrl_btn(&device, EControllerButton_East), true);
+		LWindow_resetDeviceInput(&w, &device);
+		Test_assert(t, "resetAfterDeviceListMove", move.calls == 2 && move.current);
+
+		move.calls = 0;
+		w.devices.ptrNonConst = &device;
+
+		w.callbacks.onDeviceButton = [](Window *window, InputDevice*, InputHandle, Bool) {
+			++((Move*) window->nativeData)->calls;
+			window->devices.length = 0;
+		};
+
+		Test_assert(t, "stopAfterDeviceRemoval",
+			ControllerEvdev_apply(&state, &device, &w, Buffer_createRefConst(pair, sizeof(pair)), &t->err) &&
+			move.calls == 1
+		);
+
+		InputDevice_free(&device, t->alloc);
 	}
 
 	//What the reset of focus loss runs, on a Window and Controller nothing else touches.
@@ -372,6 +517,76 @@ using namespace oxc::c;
 		Test_assert(t, "focusResetTwice", !seen.buttonCalls && !seen.axisCalls);
 
 		InputDevice_free(&ctl, t->alloc);
+	}
+
+	static void TestCtrl_twoWindows(Test *t) {
+
+		struct Physical {
+			Window window;
+			LWindow ext;
+			Keyboard keyboard;
+			U32 buttons, chars;
+		} a{}, b{};
+
+		static_assert(offsetof(Physical, ext) == sizeof(Window));
+
+		const C8 keys[] =
+			"xkb_keymap { xkb_keycodes { minimum = 8; maximum = 255; <AC01> = 38; };"
+			"xkb_types { type \"ONE_LEVEL\" { modifiers = None; map[None] = Level1; }; };"
+			"xkb_compatibility{}; xkb_symbols { key <AC01> { [ a ] }; }; };";
+
+		auto *context = xkb_context_new(XKB_CONTEXT_NO_DEFAULT_INCLUDES);
+		auto *map = context ? xkb_keymap_new_from_string(
+			context, keys, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS
+		) : nullptr;
+
+		for(auto *p : { &a, &b }) {
+
+			p->window.type = EWindowType_Physical;
+			p->window.nativeHandle = p;
+			p->window.nativeData = p;
+			p->ext.padWatchFd = -1;
+			p->ext.xkbState = map ? xkb_state_new(map) : nullptr;
+
+			if(!Test_assert(t, "seatKeyboard", p->ext.xkbState && Keyboard_create(&p->keyboard, t->alloc, &t->err)))
+				break;
+
+			p->window.devices.ptrNonConst = &p->keyboard;
+			p->window.devices.length = 1;
+
+			p->window.callbacks.onDeviceButton = [](Window *w, InputDevice*, InputHandle, Bool) {
+				++((Physical*) w->nativeData)->buttons;
+			};
+
+			p->window.callbacks.onTypeChar = [](Window *w, CharString) {
+				++((Physical*) w->nativeData)->chars;
+			};
+		}
+
+		if(b.window.devices.length) {
+
+			auto *surface = (wl_surface*) a.window.nativeHandle;
+
+			for(auto *p : { &a, &b }) {
+				LWindow_kbListener.enter(&p->window, nullptr, 0, surface, nullptr);
+				LWindow_kbListener.key(&p->window, nullptr, 0, 0, KEY_A, WL_KEYBOARD_KEY_STATE_PRESSED);
+			}
+
+			Test_assert(t, "seatFocused", a.buttons == 1 && a.chars == 1 && a.ext.padScanDue);
+			Test_assert(t, "seatBackground", !b.buttons && !b.chars && !b.ext.padScanDue && Buffer_isZero(b.keyboard.states));
+
+			LWindow_kbListener.leave(&b.window, nullptr, 0, surface);
+			LWindow_kbListener.leave(&a.window, nullptr, 0, surface);
+			Test_assert(t, "seatLeave", a.buttons == 2 && !b.buttons && !a.ext.padScanDue && !Window_isFocussed(&a.window));
+		}
+
+		for(auto *p : { &a, &b }) {
+			InputDevice_free(&p->keyboard, t->alloc);
+			xkb_state_unref(p->ext.xkbState);
+		}
+
+		xkb_keymap_unref(map);
+		xkb_context_unref(context);
 	}
 
 	//One inotify record with the name padded to a 4 byte boundary like the kernel writes them.
@@ -423,10 +638,12 @@ using namespace oxc::c;
 		ControllerEvdev st{};
 
 		TestCtrl_decoderRows(t, ctl, &st);
-		TestCtrl_applyRows(t, ctl);
-		TestCtrl_applyRefusalRows(t, ctl);
-		TestCtrl_padPressReleaseSameRead(t, ctl);
+		TestCtrl_applyRows(t);
+		TestCtrl_applyRefusalRows(t);
+		TestCtrl_padPressReleaseSameRead(t);
+		TestCtrl_moveRows(t);
 		TestCtrl_focusRows(t);
+		TestCtrl_twoWindows(t);
 		TestCtrl_watchRows(t);
 	}
 

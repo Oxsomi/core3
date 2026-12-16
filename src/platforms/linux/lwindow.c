@@ -386,6 +386,11 @@ void WindowManager_freePhysical(Window *w) {
 	if(!lwin)
 		return;
 
+	if(lwin->keyboard) {
+		wl_keyboard_destroy(lwin->keyboard);
+		lwin->keyboard = NULL;
+	}
+
 	//Drain pending events so in-flight callbacks (e.g. frame callback) complete
 	// and dereference lwin before we free it.
 	LWindowManager *manager = (LWindowManager*)w->owner->platformData.ptr;
@@ -396,7 +401,6 @@ void WindowManager_freePhysical(Window *w) {
 	//The device list may already be gone by now, so this only closes the pad fds.
 	ControllerEvdev_closeFds(lwin);
 
-	if(lwin->keyboard)      wl_keyboard_destroy(lwin->keyboard);
 	if(lwin->touch)         wl_touch_destroy(lwin->touch);
 	if(lwin->barPointer)    wl_pointer_destroy(lwin->barPointer);
 	if(lwin->barBuffer)     wl_buffer_destroy(lwin->barBuffer);
@@ -427,7 +431,7 @@ void WindowManager_freePhysical(Window *w) {
 
 	w->nativeHandle = NULL;
 
-	*lwin = (LWindow) { 0 };
+	*lwin = (LWindow) { .fileDescriptor = -1, .padWatchFd = -1 };
 }
 
 Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr) {
@@ -625,6 +629,17 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	LWindowManager       *manager    = (LWindowManager*)w->owner->platformData.ptr;
 	struct wl_compositor *compositor = manager->compositor;
 
+	//Allocate LWindow
+	LWindow *lwin = WindowExt(w, LWindow);
+	lwin->fileDescriptor = -1;
+	lwin->frameReady     = true;
+
+	//Gamepads are opened while this window has focus; until then nothing is open.
+	lwin->padWatchFd = -1;
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		lwin->padSlots[i].fd = -1;
+
 	//Main surface, the handle passed to Vulkan / vkCreateWaylandSurfaceKHR.
 	//Note: Wayland does not expose the window's position in global compositor coordinates to clients
 	// (by design, for security).
@@ -639,17 +654,6 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	w->nativeHandle = surface;
 
 	wl_surface_add_listener(surface, &LWindow_surfaceListener, w);
-
-	//Allocate LWindow
-	LWindow *lwin = WindowExt(w, LWindow);
-	lwin->fileDescriptor = -1;
-	lwin->frameReady     = true;
-
-	//Gamepads are opened while this window has focus; until then nothing is open.
-	lwin->padWatchFd = -1;
-
-	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
-		lwin->padSlots[i].fd = -1;
 
 	//xkb context for keyboard input
 	lwin->xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);

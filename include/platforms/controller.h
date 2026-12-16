@@ -34,8 +34,8 @@ typedef struct Allocator Allocator;
 typedef enum EControllerActions {
 
 	//Controller axes
-	// LeftX/LeftY and RightX/RightY are the two sticks; up is positive on Y, XInput's convention, so a backend
-	// reports the same sign everywhere. The triggers report [0, 1] over the range the pad gives them.
+	// LeftX/LeftY and RightX/RightY are the two sticks. Up is positive on Y.
+	// The triggers report [0, 1] over the range the pad gives them.
 
 	EControllerAxis_Begin,
 

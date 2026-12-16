@@ -41,7 +41,8 @@ typedef struct ControllerEvdev {
 	ControllerEvdevRange ranges[EControllerAxis_Count];   //Indexed by EControllerAxis_LeftX - EControllerAxis_Begin
 	Bool dropping;      //Set by a dropped marker until the next report marker
 	Bool resnapshot;    //Set when a dropped interval ends; the next drained read re-reads the device
-	U8 padding[6];
+	Bool hasHat[2];
+	Bool dpadKeys[4], dpadHats[4];
 } ControllerEvdev;
 
 //events: whole event records of a 64-bit kernel, 24 bytes each: 16 time bytes, U16 type, U16 code, I32 value,
@@ -62,6 +63,7 @@ typedef struct ControllerEvdevSlot {
 	I32 fd;                 //-1 when not live
 	U64 deviceId, inode;    //The node's identity, so an attached node is never opened twice
 	U32 deviceIndex;        //Index into Window.devices, never a pointer into a list that can move
+	U64 stateId;            //Identifies the input storage across a move of the list
 	ControllerEvdev state;
 } ControllerEvdevSlot;
 

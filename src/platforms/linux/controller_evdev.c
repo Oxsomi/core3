@@ -63,7 +63,7 @@ static const U16 absCodes[EControllerAxis_Count] = {
 	ABS_RZ      //RightTrigger
 };
 
-//The Y sticks flip so up is positive, XInput's convention
+//The Y sticks flip so up is positive
 static const Bool flipY[EControllerAxis_Count] = { false, true, false, true, false, false };
 
 //The key code of each controller button, in EControllerButton order
@@ -120,57 +120,63 @@ static F32 ControllerEvdev_mapTrigger(const ControllerEvdevRange *range, I32 val
 
 //The refusals every entry point runs first, in this order: the state, the device, the byte count, the ranges.
 
-static Bool ControllerEvdev_validateDevice(ControllerEvdev *state, Controller *controller, Error *e_rr) {
+static Bool ControllerEvdev_validate(
+	const ControllerEvdev *state,
+	const Controller *controller,
+	const Window *window,
+	U64 bytes,
+	U32 byteArg,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
 	if(!state)
-		retError(clean, Error_nullPointer(0, "ControllerEvdev_validateDevice()::state is required"));
+		retError(clean, Error_nullPointer(0, "ControllerEvdev_validate()::state is required"));
 
 	if(!controller)
-		retError(clean, Error_nullPointer(1, "ControllerEvdev_validateDevice()::controller is required"));
+		retError(clean, Error_nullPointer(1, "ControllerEvdev_validate()::controller is required"));
+
+	if(byteArg == 3 && !window)
+		retError(clean, Error_nullPointer(2, "ControllerEvdev_apply()::window is required"));
 
 	if (
 		controller->type != EInputDeviceType_Controller || controller->axes != EControllerAxis_Count ||
 		controller->buttons != EControllerButton_Count
 	)
 		retError(clean, Error_invalidParameter(
-			1, 0, "ControllerEvdev_validateDevice()::controller isn't from Controller_create()"
+			1, 0, "ControllerEvdev_validate()::controller isn't from Controller_create()"
 		));
-
-clean:
-	return s_uccess;
-}
-
-//The byte count of an event buffer, validated even when it is empty; byteArg is the argument it came from.
-static Bool ControllerEvdev_validateEvents(U64 bytes, U32 byteArg, Error *e_rr) {
-
-	Bool s_uccess = true;
 
 	if(bytes % EVENT_BYTES != 0)
 		retError(clean, Error_invalidParameter(
-			byteArg, 1, "ControllerEvdev_validateEvents()::events isn't a multiple of 24 bytes"
+			byteArg, 1, "ControllerEvdev_validate()::events isn't a multiple of 24 bytes"
 		));
-
-clean:
-	return s_uccess;
-}
-
-static Bool ControllerEvdev_validateRanges(const ControllerEvdev *state, Error *e_rr) {
-
-	Bool s_uccess = true;
 
 	for(U16 i = 0; i < EControllerAxis_Count; ++i) {
 		const ControllerEvdevRange *range = &state->ranges[i];
 
 		if(range->min > range->max)
 			retError(clean, Error_invalidParameter(
-				0, 2, "ControllerEvdev_validateRanges()::state has a range with min > max"
+				0, 2, "ControllerEvdev_validate()::state has a range with min > max"
 			));
 	}
 
 clean:
 	return s_uccess;
+}
+
+//Some pads report a direction both as a key and through a hat.
+static void ControllerEvdev_direction(ControllerEvdev *state, Controller *controller, U16 local, Bool hat, Bool down) {
+
+	const U16 index = local - (EControllerButton_DpadUp - EControllerButton_Begin);
+
+	if(hat)
+		state->dpadHats[index] = down;
+
+	else state->dpadKeys[index] = down;
+
+	ControllerEvdev_setButton(controller, local, state->dpadHats[index] || state->dpadKeys[index]);
 }
 
 //One event record onto the controller. Every other type and code is ignored.
@@ -180,12 +186,8 @@ static void ControllerEvdev_step(
 
 	//While dropping, every event up to and including the next report marker is skipped
 	if(state->dropping) {
-
-		if(type == EV_SYN && code == SYN_REPORT) {
+		if(type == EV_SYN && code == SYN_REPORT)
 			state->dropping = false;
-			state->resnapshot = true;    //What the device holds now is unknown until it is read again
-		}
-
 		return;
 	}
 
@@ -196,7 +198,10 @@ static void ControllerEvdev_step(
 
 	else if(type == EV_KEY) {
 
-		const Bool down = value != 0;
+		if(value != 0 && value != 1)
+			return;
+
+		const Bool down = value == 1;
 
 		for(U16 j = 0; j < sizeof(triggerCodes) / sizeof(triggerCodes[0]); ++j) {
 
@@ -214,38 +219,32 @@ static void ControllerEvdev_step(
 		}
 
 		for(U16 j = 0; j < EControllerButton_Count; ++j) {
-			if(buttonCodes[j] == code)
-				ControllerEvdev_setButton(controller, j, down);
+
+			if(buttonCodes[j] != code)
+				continue;
+
+			if(j >= EControllerButton_DpadUp - EControllerButton_Begin)
+				ControllerEvdev_direction(state, controller, j, false, down);
+
+			else ControllerEvdev_setButton(controller, j, down);
+
+			break;
 		}
 	}
 
 	else if(type == EV_ABS) {
 
-		if(code == hatCodes[0]) {                                   //ABS_HAT0X drives DpadLeft and DpadRight
+		if(code == hatCodes[0] || code == hatCodes[1]) {
 
-			//The other one up, so a hat never leaves two directions down
-			if(value == -1 || value == 1) {
-				ControllerEvdev_setButton(controller, EControllerButton_DpadLeft - EControllerButton_Begin, value == -1);
-				ControllerEvdev_setButton(controller, EControllerButton_DpadRight - EControllerButton_Begin, value == 1);
-			}
+			if(value < -1 || value > 1)
+				return;
 
-			else if(value == 0) {
-				ControllerEvdev_setButton(controller, EControllerButton_DpadLeft - EControllerButton_Begin, false);
-				ControllerEvdev_setButton(controller, EControllerButton_DpadRight - EControllerButton_Begin, false);
-			}
-		}
+			const U16 first = (code == hatCodes[0] ? EControllerButton_DpadLeft : EControllerButton_DpadUp)
+				- EControllerButton_Begin;
 
-		else if(code == hatCodes[1]) {                              //ABS_HAT0Y drives DpadUp and DpadDown
-
-			if(value == -1 || value == 1) {
-				ControllerEvdev_setButton(controller, EControllerButton_DpadUp - EControllerButton_Begin, value == -1);
-				ControllerEvdev_setButton(controller, EControllerButton_DpadDown - EControllerButton_Begin, value == 1);
-			}
-
-			else if(value == 0) {
-				ControllerEvdev_setButton(controller, EControllerButton_DpadUp - EControllerButton_Begin, false);
-				ControllerEvdev_setButton(controller, EControllerButton_DpadDown - EControllerButton_Begin, false);
-			}
+			ControllerEvdev_direction(state, controller, first, true, value == -1);
+			ControllerEvdev_direction(state, controller, first + 1, true, value == 1);
+			return;
 		}
 
 		for(U16 j = 0; j < EControllerAxis_Count; ++j) {
@@ -271,103 +270,99 @@ static void ControllerEvdev_step(
 	}
 }
 
-//Every record of the buffer, in order.
-static void ControllerEvdev_run(ControllerEvdev *state, Controller *controller, Buffer events) {
+static void ControllerEvdev_record(ControllerEvdev *state, Controller *controller, Buffer events, U64 off) {
 
-	const U64 length = Buffer_length(events);
+	const U16 type = Buffer_readU16(events, off + 16, NULL, NULL);
+	const U16 code = Buffer_readU16(events, off + 18, NULL, NULL);
+	const I32 value = Buffer_readI32(events, off + 20, NULL, NULL);
 
-	for(U64 off = 0; off < length; off += EVENT_BYTES) {
-
-		const U16 type = Buffer_readU16(events, off + 16, NULL, NULL);
-		const U16 code = Buffer_readU16(events, off + 18, NULL, NULL);
-		const I32 value = Buffer_readI32(events, off + 20, NULL, NULL);
-
-		ControllerEvdev_step(state, controller, type, code, value);
-	}
+	ControllerEvdev_step(state, controller, type, code, value);
 }
 
 Bool ControllerEvdev_decode(ControllerEvdev *state, Controller *controller, Buffer events, Error *e_rr) {
 
-	if(!ControllerEvdev_validateDevice(state, controller, e_rr))
+	const U64 length = Buffer_length(events);
+
+	if(!ControllerEvdev_validate(state, controller, NULL, length, 2, e_rr))
 		return false;
 
-	if(!ControllerEvdev_validateEvents(Buffer_length(events), 2, e_rr))
-		return false;
+	for(U64 off = 0; off < length; off += EVENT_BYTES)
+		ControllerEvdev_record(state, controller, events, off);
 
-	if(!ControllerEvdev_validateRanges(state, e_rr))
-		return false;
-
-	ControllerEvdev_run(state, controller, events);
 	return true;
+}
+
+typedef struct ControllerEvdevValues {
+	Bool buttons[EControllerButton_Count];
+	F32 axes[EControllerAxis_Count];
+} ControllerEvdevValues;
+
+static void ControllerEvdev_capture(Controller *controller, ControllerEvdevValues *values) {
+
+	for(U16 i = 0; i < EControllerButton_Count; ++i)
+		values->buttons[i] = InputDevice_getCurrentState(
+			controller, InputDevice_createHandle(controller, i, EInputType_Button)
+		);
+
+	for(U16 i = 0; i < EControllerAxis_Count; ++i)
+		values->axes[i] = InputDevice_getCurrentAxis(
+			controller, InputDevice_createHandle(controller, i, EInputType_Axis)
+		);
+}
+
+static Controller *ControllerEvdev_notify(Window *w, LWindowDeviceRef ref, const ControllerEvdevValues *before) {
+
+	Controller *dev = LWindow_resolveDevice(w, ref);
+
+	for(U16 i = 0; dev && w->callbacks.onDeviceButton && i < EControllerButton_Count; ++i) {
+
+		const InputHandle handle = InputDevice_createHandle(dev, i, EInputType_Button);
+		const Bool down = InputDevice_getCurrentState(dev, handle);
+
+		if(down != before->buttons[i]) {
+			w->callbacks.onDeviceButton(w, dev, handle, down);
+			dev = LWindow_resolveDevice(w, ref);
+		}
+	}
+
+	for(U16 i = 0; dev && w->callbacks.onDeviceAxis && i < EControllerAxis_Count; ++i) {
+
+		const InputHandle handle = InputDevice_createHandle(dev, i, EInputType_Axis);
+		const F32 value = InputDevice_getCurrentAxis(dev, handle);
+
+		if(value != before->axes[i]) {
+			w->callbacks.onDeviceAxis(w, dev, handle, value);
+			dev = LWindow_resolveDevice(w, ref);
+		}
+	}
+
+	return dev;
 }
 
 Bool ControllerEvdev_apply(ControllerEvdev *state, Controller *controller, Window *window, Buffer events, Error *e_rr) {
 
-	Bool s_uccess = true;
-
-	if(!ControllerEvdev_validateDevice(state, controller, e_rr))
-		return false;
-
-	if(!window)
-		retError(clean, Error_nullPointer(2, "ControllerEvdev_apply()::window is required"));
-
-	if(!ControllerEvdev_validateEvents(Buffer_length(events), 3, e_rr))
-		return false;
-
-	if(!ControllerEvdev_validateRanges(state, e_rr))
-		return false;
-
 	const U64 length = Buffer_length(events);
 
-	Bool buttons[EControllerButton_Count];
-	F32 axes[EControllerAxis_Count];
+	if(!ControllerEvdev_validate(state, controller, window, length, 3, e_rr))
+		return false;
 
-	for(U64 off = 0; off < length; off += EVENT_BYTES) {
+	const LWindowDeviceRef ref = LWindow_trackDevice(window, controller);
 
-		//What this record changed is what gets reported, so the values before it are taken first
-		for(U16 j = 0; j < EControllerButton_Count; ++j)
-			buttons[j] = InputDevice_getCurrentState(
-				controller, InputDevice_createHandle(controller, j, EInputType_Button)
-			);
+	for(U64 off = 0; off < length && !state->resnapshot && controller; off += EVENT_BYTES) {
 
-		for(U16 j = 0; j < EControllerAxis_Count; ++j)
-			axes[j] = InputDevice_getCurrentAxis(
-				controller, InputDevice_createHandle(controller, j, EInputType_Axis)
-			);
-
-		const U16 type = Buffer_readU16(events, off + 16, NULL, NULL);
-		const U16 code = Buffer_readU16(events, off + 18, NULL, NULL);
-		const I32 value = Buffer_readI32(events, off + 20, NULL, NULL);
-
-		ControllerEvdev_step(state, controller, type, code, value);
-
-		if(window->callbacks.onDeviceButton) {
-
-			for(U16 j = 0; j < EControllerButton_Count; ++j) {
-
-				const InputHandle handle = InputDevice_createHandle(controller, j, EInputType_Button);
-				const Bool down = InputDevice_getCurrentState(controller, handle);
-
-				if(down != buttons[j])
-					window->callbacks.onDeviceButton(window, controller, handle, down);
-			}
+		if(state->dropping) {
+			ControllerEvdev_record(state, controller, events, off);
+			state->resnapshot = !state->dropping;
+			continue;
 		}
 
-		if(window->callbacks.onDeviceAxis) {
-
-			for(U16 j = 0; j < EControllerAxis_Count; ++j) {
-
-				const InputHandle handle = InputDevice_createHandle(controller, j, EInputType_Axis);
-				const F32 current = InputDevice_getCurrentAxis(controller, handle);
-
-				if(current != axes[j])
-					window->callbacks.onDeviceAxis(window, controller, handle, current);
-			}
-		}
+		ControllerEvdevValues before;
+		ControllerEvdev_capture(controller, &before);
+		ControllerEvdev_record(state, controller, events, off);
+		controller = ControllerEvdev_notify(window, ref, &before);
 	}
 
-clean:
-	return s_uccess;
+	return true;
 }
 
 //The pad node directory and the reader's budgets.
@@ -379,8 +374,7 @@ static const U64 WATCH_RETRY_STEPS = 120;    //eligible steps between setup and 
 
 enum {
 	PAD_RECORD_BYTES = 64 * 24,          //64 event records
-	WATCH_RECORD_BYTES = 4096,           //one aligned watch read
-	SNAPSHOT_BYTES = (EControllerButton_Count + 2 + EControllerAxis_Count + 2) * 24
+	WATCH_RECORD_BYTES = 4096            //one aligned watch read
 };
 
 //A pad node reads "event" followed by one or more decimal digits.
@@ -401,151 +395,101 @@ static Bool ControllerEvdev_isPadNode(const C8 *name) {
 	return true;
 }
 
-//BTN_GAMEPAD is BTN_SOUTH: the one key that makes a node a gamepad rather than some other device.
-static Bool ControllerEvdev_isGamepad(I32 fd) {
-
-	U8 keyBits[(KEY_MAX + 7) / 8];
-
-	if(ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keyBits)), keyBits) < 0)
-		return false;
-
-	return (keyBits[BTN_GAMEPAD / 8] & (1u << (BTN_GAMEPAD % 8))) != 0;
+static Bool ControllerEvdev_hasCode(const U8 *bits, U16 code) {
+	return (bits[code / 8] & (1u << (code % 8))) != 0;
 }
 
-//The range one absolute code advertises. A code the pad lacks comes back with min == max; a reversed range fails.
-static Bool ControllerEvdev_queryRange(I32 fd, U16 code, ControllerEvdevRange *rangeOut) {
-
-	struct input_absinfo info;
-
-	rangeOut->min = 0;
-	rangeOut->max = 0;
-
-	if(ioctl(fd, EVIOCGABS(code), &info) < 0)
-		return true;
-
-	rangeOut->min = info.minimum;
-	rangeOut->max = info.maximum;
-
-	return rangeOut->min <= rangeOut->max;
-}
-
-//One event record as the reader reads it, so a snapshot and a real read go through the same bytes.
-static void ControllerEvdev_writeRecord(U8 *at, U16 type, U16 code, I32 value) {
-
-	const Buffer record = Buffer_createRef(at, EVENT_BYTES);
-
-	Buffer_writeU16(record, 16, type, NULL);
-	Buffer_writeU16(record, 18, code, NULL);
-	Buffer_writeI32(record, 20, value, NULL);
-}
-
-//The keys held and the axis values a node reports now, as records; the caller feeds them through the decoder.
-//lengthOut counts the records written; ranges says which axes the pad has at all.
-static Bool ControllerEvdev_snapshotRecords(
-	I32 fd, const ControllerEvdev *state, U8 *records, U64 capacity, U64 *lengthOut
+//On acquisition the capability bitmap tells us which ranges to query. A later failed query of a supported
+// axis means the snapshot is incomplete, so the caller drops this pad.
+static Bool ControllerEvdev_readSnapshot(
+	I32 fd, ControllerEvdev *state, const U8 *supported, ControllerEvdevSnapshot *sample
 ) {
 
-	U8 keyBits[(KEY_MAX + 7) / 8];
+	U8 keyBits[(KEY_CNT + 7) / 8] = { 0 };
 
 	if(ioctl(fd, EVIOCGKEY(sizeof(keyBits)), keyBits) < 0)
 		return false;
 
-	U64 length = 0;
+	for(U16 i = 0; i < EControllerButton_Count; ++i)
+		sample->buttons[i] = ControllerEvdev_hasCode(keyBits, buttonCodes[i]);
 
-	for(U16 i = 0; i < EControllerButton_Count; ++i) {
-
-		const U16 code = buttonCodes[i];
-
-		if(keyBits[code / 8] & (1u << (code % 8))) {
-
-			if(length + EVENT_BYTES > capacity)
-				return false;
-
-			ControllerEvdev_writeRecord(records + length, EV_KEY, code, 1);
-			length += EVENT_BYTES;
-		}
-	}
-
-	for(U16 i = 0; i < 2; ++i) {
-
-		const U16 code = triggerCodes[i];
-
-		if(keyBits[code / 8] & (1u << (code % 8))) {
-
-			if(length + EVENT_BYTES > capacity)
-				return false;
-
-			ControllerEvdev_writeRecord(records + length, EV_KEY, code, 1);
-			length += EVENT_BYTES;
-		}
-	}
+	for(U16 i = 0; i < 2; ++i)
+		sample->triggers[i] = ControllerEvdev_hasCode(keyBits, triggerCodes[i]);
 
 	for(U16 i = 0; i < EControllerAxis_Count; ++i) {
 
-		if(state->ranges[i].min == state->ranges[i].max)
+		ControllerEvdevRange *range = &state->ranges[i];
+
+		if(supported ? !ControllerEvdev_hasCode(supported, absCodes[i]) : range->min == range->max)
 			continue;
 
 		struct input_absinfo info;
 
-		if(ioctl(fd, EVIOCGABS(absCodes[i]), &info) < 0)
-			continue;
-
-		if(length + EVENT_BYTES > capacity)
+		if(ioctl(fd, EVIOCGABS(absCodes[i]), &info) < 0 || info.minimum > info.maximum)
 			return false;
 
-		ControllerEvdev_writeRecord(records + length, EV_ABS, absCodes[i], info.value);
-		length += EVENT_BYTES;
+		*range = (ControllerEvdevRange) { info.minimum, info.maximum };
+		sample->axes[i] = info.value;
 	}
 
 	for(U16 i = 0; i < 2; ++i) {
 
-		struct input_absinfo info;
+		if(supported)
+			state->hasHat[i] = ControllerEvdev_hasCode(supported, hatCodes[i]);
 
-		if(ioctl(fd, EVIOCGABS(hatCodes[i]), &info) < 0)
+		if(!state->hasHat[i])
 			continue;
 
-		if(length + EVENT_BYTES > capacity)
+		struct input_absinfo info;
+
+		if(ioctl(fd, EVIOCGABS(hatCodes[i]), &info) < 0 || info.minimum > info.maximum)
 			return false;
 
-		ControllerEvdev_writeRecord(records + length, EV_ABS, hatCodes[i], info.value);
-		length += EVENT_BYTES;
+		sample->hats[i] = info.value;
 	}
 
-	*lengthOut = length;
 	return true;
 }
 
-//Opens one node of an open directory and qualifies it. Only a character device advertising BTN_GAMEPAD with usable
-// ranges comes back open; every other candidate is closed. deviceId and inode identify the node it came from.
-//*setupFailed marks a node that looked like a pad but could not be set up, unlike the ordinary non-gamepads.
-static I32 ControllerEvdev_openPad(
-	I32 dirFd, const C8 *name, ControllerEvdev *stateOut, U64 *deviceId, U64 *inode, Bool *setupFailed
+//Reconcile the entire sample before notifying. A direction can change source without changing value.
+void ControllerEvdev_applySnapshot(
+	ControllerEvdev *state, Controller *controller, Window *window, const ControllerEvdevSnapshot *sample
 ) {
 
-	const I32 fd = openat(dirFd, name, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+	ControllerEvdevValues before;
 
-	if(fd < 0)
-		return -1;
+	if(window)
+		ControllerEvdev_capture(controller, &before);
 
-	struct stat st;
+	state->dropping = false;
+	state->resnapshot = false;
 
-	if(fstat(fd, &st) < 0 || !S_ISCHR(st.st_mode) || !ControllerEvdev_isGamepad(fd)) {
-		close(fd);
-		return -1;
-	}
+	for(U16 i = 0; i < EControllerButton_Count; ++i)
+		ControllerEvdev_step(state, controller, EV_KEY, buttonCodes[i], sample->buttons[i]);
 
-	for(U16 i = 0; i < EControllerAxis_Count; ++i) {
+	for(U16 i = 0; i < 2; ++i)
+		ControllerEvdev_step(state, controller, EV_KEY, triggerCodes[i], sample->triggers[i]);
 
-		if(!ControllerEvdev_queryRange(fd, absCodes[i], &stateOut->ranges[i])) {
-			close(fd);
-			*setupFailed = true;
-			return -1;
-		}
-	}
+	for(U16 i = 0; i < 2; ++i)
+		if(state->hasHat[i])
+			ControllerEvdev_step(state, controller, EV_ABS, hatCodes[i], sample->hats[i]);
 
-	*deviceId = (U64) st.st_dev;
-	*inode = (U64) st.st_ino;
-	return fd;
+	for(U16 i = 0; i < EControllerAxis_Count; ++i)
+		ControllerEvdev_step(state, controller, EV_ABS, absCodes[i], sample->axes[i]);
+
+	if(window)
+		ControllerEvdev_notify(window, LWindow_trackDevice(window, controller), &before);
+}
+
+typedef enum EControllerEvdevProbe {
+	EControllerEvdevProbe_Ignore,
+	EControllerEvdevProbe_Denied,
+	EControllerEvdevProbe_Failed,
+	EControllerEvdevProbe_Pad
+} EControllerEvdevProbe;
+
+static EControllerEvdevProbe ControllerEvdev_failure() {
+	return errno == EACCES || errno == EPERM ? EControllerEvdevProbe_Denied : EControllerEvdevProbe_Failed;
 }
 
 //The first free slot of the window, or CONTROLLER_EVDEV_MAX_PADS when all four are taken.
@@ -569,31 +513,26 @@ static Bool ControllerEvdev_holdsNode(const LWindow *lwin, U64 deviceId, U64 ino
 	return false;
 }
 
-//Takes a device out of the window's list without moving any other entry; the slot reads undefined afterwards.
-static void ControllerEvdev_clearDevice(Window *w, U32 deviceIndex) {
-
-	InputDevice *dev = &w->devices.ptrNonConst[deviceIndex];
-
-	if(dev->type != EInputDeviceType_Undefined)
-		InputDevice_free(dev, Platform_instance->alloc);
-
-	w->devices.ptrNonConst[deviceIndex] = (InputDevice) { 0 };
+static Controller *ControllerEvdev_device(Window *w, const ControllerEvdevSlot *slot) {
+	const LWindowDeviceRef ref = { .index = slot->deviceIndex, .stateId = slot->stateId };
+	Controller *dev = LWindow_resolveDevice(w, ref);
+	return dev && dev->type == EInputDeviceType_Controller ? dev : NULL;
 }
 
 //Publishes an opened pad in a free slot: the controller moves into the window's device list, the pad's current
 // values go through the decoder, and only then does the window hear about the device. Nothing is published when
 // the controller or its list entry cannot be made.
-static void ControllerEvdev_attach(
-	Window *w, LWindow *lwin, U64 slotIndex, I32 fd, U64 deviceId, U64 inode, const ControllerEvdev *state
+static Bool ControllerEvdev_attach(
+	Window *w, ControllerEvdevSlot *slot, ControllerEvdevSlot candidate, const ControllerEvdevSnapshot *sample
 ) {
 
 	Controller controller = { 0 };
+	Error err = Error_none();
 
-	if(!Controller_create(&controller, Platform_instance->alloc, NULL)) {
-		close(fd);
-		return;
-	}
+	if(!Controller_create(&controller, Platform_instance->alloc, &err))
+		return false;
 
+	ControllerEvdev_applySnapshot(&candidate.state, &controller, NULL, sample);
 	U64 deviceIndex = w->devices.length;
 
 	for(U64 i = 0; i < w->devices.length; ++i) {
@@ -606,51 +545,70 @@ static void ControllerEvdev_attach(
 
 	if(deviceIndex == w->devices.length) {
 
-		if(!ListInputDevice_pushBack(&w->devices, controller, Platform_instance->alloc, NULL)) {
+		if(!ListInputDevice_pushBack(&w->devices, controller, Platform_instance->alloc, &err)) {
 			InputDevice_free(&controller, Platform_instance->alloc);
-			close(fd);
-			return;
+			return false;
 		}
 	}
 
 	else w->devices.ptrNonConst[deviceIndex] = controller;
 
+	candidate.live = true;
+	candidate.deviceIndex = (U32) deviceIndex;
+	candidate.stateId = (U64) controller.states.ptr;
 	controller = (Controller) { 0 };    //The list owns the controller now
-
-	ControllerEvdevSlot *slot = &lwin->padSlots[slotIndex];
-	slot->state = *state;
-
-	Controller *dev = &w->devices.ptrNonConst[deviceIndex];
-	U8 records[SNAPSHOT_BYTES];
-	U64 length = 0;
-
-	Bool s_uccess = ControllerEvdev_snapshotRecords(fd, &slot->state, records, sizeof(records), &length);
-	s_uccess = s_uccess && ControllerEvdev_decode(&slot->state, dev, Buffer_createRefConst(records, length), NULL);
-
-	if(!s_uccess) {
-		ControllerEvdev_clearDevice(w, (U32) deviceIndex);
-		close(fd);
-		return;
-	}
-
-	slot->live = true;
-	slot->fd = fd;
-	slot->deviceId = deviceId;
-	slot->inode = inode;
-	slot->deviceIndex = (U32) deviceIndex;
+	*slot = candidate;
 
 	if(w->callbacks.onDeviceAdd)
-		w->callbacks.onDeviceAdd(w, dev);
+		w->callbacks.onDeviceAdd(w, &w->devices.ptrNonConst[deviceIndex]);
+
+	return true;
+}
+
+static EControllerEvdevProbe ControllerEvdev_probe(Window *w, LWindow *lwin, U64 slotIndex, I32 fd) {
+
+	struct stat st;
+
+	if(fstat(fd, &st) < 0)
+		return ControllerEvdev_failure();
+
+	if(!S_ISCHR(st.st_mode) || ControllerEvdev_holdsNode(lwin, (U64) st.st_dev, (U64) st.st_ino))
+		return EControllerEvdevProbe_Ignore;
+
+	U8 keys[(KEY_CNT + 7) / 8] = { 0 };
+	U8 axes[(ABS_CNT + 7) / 8] = { 0 };
+
+	if(ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
+		return ControllerEvdev_failure();
+
+	if(!ControllerEvdev_hasCode(keys, BTN_GAMEPAD))
+		return EControllerEvdevProbe_Ignore;
+
+	if(ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(axes)), axes) < 0)
+		return ControllerEvdev_failure();
+
+	ControllerEvdevSlot candidate = (ControllerEvdevSlot) {
+		.fd = fd, .deviceId = (U64) st.st_dev, .inode = (U64) st.st_ino
+	};
+
+	ControllerEvdevSnapshot sample = { 0 };
+	errno = 0;
+
+	if(!ControllerEvdev_readSnapshot(fd, &candidate.state, axes, &sample))
+		return ControllerEvdev_failure();
+
+	return ControllerEvdev_attach(w, &lwin->padSlots[slotIndex], candidate, &sample) ?
+		EControllerEvdevProbe_Pad : EControllerEvdevProbe_Failed;
 }
 
 //The one reasoned access notice a window gets; the reader keeps working where it can.
-static void ControllerEvdev_warnAccess(LWindow *lwin) {
+static void ControllerEvdev_warnAccess(LWindow *lwin, const C8 *path) {
 
 	if(lwin->padAccessWarned)
 		return;
 
 	lwin->padAccessWarned = true;
-	Log_warnLnx("ControllerEvdev_scan()::w no access to the pad device directory, pads stay unavailable.");
+	Log_warnLnx("ControllerEvdev_scan() access denied to %s, some gamepads may be unavailable.", path);
 }
 
 //Fills free slots from the qualifying nodes of the pad directory that no slot reads yet, in directory order.
@@ -666,7 +624,7 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 
 	if(!dir) {
 		if(errno == EACCES || errno == EPERM)
-			ControllerEvdev_warnAccess(lwin);
+			ControllerEvdev_warnAccess(lwin, PAD_DIRECTORY);
 		return;
 	}
 
@@ -680,23 +638,19 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 		if(!ControllerEvdev_isPadNode(entry->d_name))
 			continue;
 
-		ControllerEvdev state = { 0 };
-		U64 deviceId = 0, inode = 0;
-		Bool setupFailed = false;
+		const I32 fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+		const EControllerEvdevProbe result = fd < 0 ?
+			ControllerEvdev_failure() : ControllerEvdev_probe(w, lwin, slotIndex, fd);
 
-		const I32 fd = ControllerEvdev_openPad(dirfd(dir), entry->d_name, &state, &deviceId, &inode, &setupFailed);
+		if(result == EControllerEvdevProbe_Denied)
+			ControllerEvdev_warnAccess(lwin, entry->d_name);
 
-		if(fd < 0) {
-			setupFailedSeen = setupFailedSeen || setupFailed;
-			continue;
-		}
+		if(result == EControllerEvdevProbe_Failed)
+			setupFailedSeen = true;
 
-		if(ControllerEvdev_holdsNode(lwin, deviceId, inode)) {
+		if(fd >= 0 && result != EControllerEvdevProbe_Pad)
 			close(fd);
-			continue;
-		}
 
-		ControllerEvdev_attach(w, lwin, slotIndex, fd, deviceId, inode, &state);
 		slotIndex = ControllerEvdev_freeSlot(lwin);
 	}
 
@@ -710,16 +664,13 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 //False when the node can no longer be queried, which is how a vanished pad comes off.
 static Bool ControllerEvdev_resnapshot(Window *w, ControllerEvdevSlot *slot, Controller *dev) {
 
-	U8 records[SNAPSHOT_BYTES];
-	U64 length = 0;
+	ControllerEvdevSnapshot sample = { 0 };
 
-	if(!ControllerEvdev_snapshotRecords(slot->fd, &slot->state, records, sizeof(records), &length))
+	if(!ControllerEvdev_readSnapshot(slot->fd, &slot->state, NULL, &sample))
 		return false;
 
-	slot->state.dropping = false;    //Suppression ends before the snapshot, so its changes are delivered
-	slot->state.resnapshot = false;
-
-	return ControllerEvdev_apply(&slot->state, dev, w, Buffer_createRefConst(records, length), NULL);
+	ControllerEvdev_applySnapshot(&slot->state, dev, w, &sample);
+	return true;
 }
 
 //One attached pad's events, applied to its controller. False when the node is gone and only that device comes off.
@@ -727,7 +678,17 @@ static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
 
 	U8 records[PAD_RECORD_BYTES];
 
+	const U64 stateId = slot->stateId;
+
 	for(U64 attempt = 0; attempt < PAD_READ_LIMIT; ++attempt) {
+
+		if(!slot->live || stateId != slot->stateId)
+			return true;
+
+		Controller *dev = ControllerEvdev_device(w, slot);
+
+		if(!dev)
+			return false;
 
 		const ssize_t got = read(slot->fd, records, sizeof(records));
 
@@ -739,14 +700,8 @@ static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
 			if(errno == EINTR)
 				continue;
 
-			if(errno == EAGAIN || errno == EWOULDBLOCK) {
-
-				if(!slot->state.resnapshot)
-					return true;
-
-				Controller *dev = &w->devices.ptrNonConst[slot->deviceIndex];
-				return ControllerEvdev_resnapshot(w, slot, dev);
-			}
+			if(errno == EAGAIN || errno == EWOULDBLOCK)
+				return !slot->state.resnapshot || ControllerEvdev_resnapshot(w, slot, dev);
 
 			return false;                     //The node is gone or the read can never succeed
 		}
@@ -757,7 +712,6 @@ static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
 		if(slot->state.resnapshot)
 			continue;                         //Stale records, dropped until the node drains
 
-		Controller *dev = &w->devices.ptrNonConst[slot->deviceIndex];
 		const Buffer buffer = Buffer_createRef(records, (U64) got);
 
 		if(!ControllerEvdev_apply(&slot->state, dev, w, buffer, NULL))
@@ -771,24 +725,26 @@ static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
 // the device is removed while the entry is still valid, and the slot and the list entry are left undefined.
 static void ControllerEvdev_detachDevice(Window *w, LWindow *lwin, U64 slotIndex, Bool release) {
 
-	ControllerEvdevSlot *slot = &lwin->padSlots[slotIndex];
-	const U32 deviceIndex = slot->deviceIndex;
-	InputDevice *dev = &w->devices.ptrNonConst[deviceIndex];
+	const ControllerEvdevSlot slot = lwin->padSlots[slotIndex];
+	lwin->padSlots[slotIndex] = (ControllerEvdevSlot) { .fd = -1 };
 
-	if(dev->type != EInputDeviceType_Undefined) {
+	if(slot.fd >= 0)
+		close(slot.fd);
 
-		if(release)
-			LWindow_resetDeviceInput(w, dev);
+	Controller *dev = ControllerEvdev_device(w, &slot);
 
-		if(w->callbacks.onDeviceRemove)
-			w->callbacks.onDeviceRemove(w, dev);
+	if(release && dev) {
+		LWindow_resetDeviceInput(w, dev);
+		dev = ControllerEvdev_device(w, &slot);
 	}
 
-	if(slot->fd >= 0)
-		close(slot->fd);
+	if(dev && w->callbacks.onDeviceRemove) {
+		w->callbacks.onDeviceRemove(w, dev);
+		dev = ControllerEvdev_device(w, &slot);
+	}
 
-	*slot = (ControllerEvdevSlot) { 0 };
-	ControllerEvdev_clearDevice(w, deviceIndex);
+	if(dev)
+		InputDevice_free(dev, Platform_instance->alloc);
 }
 
 //The directory watch for this window, best effort. A failure keeps the retry cadence and the scan still runs.
@@ -897,21 +853,19 @@ void ControllerEvdev_service(Window *w, LWindow *lwin) {
 
 	if(lwin->padWatchFd < 0) {
 
-		//Unwatched: setup and a scan are retried every 120 eligible steps; a scan due from acquisition comes first
-		if(!lwin->padScanDue) {
+		//Only discovery backs off. A pad already attached still needs its reads every step.
+		if(lwin->padRetrySteps)
+			--lwin->padRetrySteps;
 
-			if(lwin->padRetrySteps) {
-				--lwin->padRetrySteps;
-				return;
-			}
-
+		if(lwin->padScanDue || !lwin->padRetrySteps) {
 			lwin->padScanDue = true;
+			ControllerEvdev_openWatch(lwin);
 		}
-
-		ControllerEvdev_openWatch(lwin);
 	}
 
-	if(lwin->padWatchFd >= 0)
+	const Bool watching = lwin->padWatchFd >= 0;
+
+	if(watching)
 		ControllerEvdev_drainWatch(lwin);
 
 	Bool disconnected = false;
@@ -925,7 +879,7 @@ void ControllerEvdev_service(Window *w, LWindow *lwin) {
 	}
 
 	//One scan covers everything the watch and the reads asked for, a pad that came off included
-	if(lwin->padScanDue || disconnected) {
+	if((lwin->padScanDue || disconnected) && (!watching || lwin->padWatchFd >= 0)) {
 		lwin->padScanDue = false;
 		ControllerEvdev_scan(w, lwin);
 	}
@@ -949,7 +903,7 @@ void ControllerEvdev_closeFds(LWindow *lwin) {
 	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i) {
 		if(lwin->padSlots[i].live && lwin->padSlots[i].fd >= 0)
 			close(lwin->padSlots[i].fd);
-		lwin->padSlots[i] = (ControllerEvdevSlot) { 0 };
+		lwin->padSlots[i] = (ControllerEvdevSlot) { .fd = -1 };
 	}
 
 	if(lwin->padWatchFd >= 0)
