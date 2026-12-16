@@ -82,7 +82,7 @@ Bool SpvISA_stageHasOfflinePath(Buffer spirv, const Allocator *alloc) {
 
 //Runs a tool bundled in the rga/ folder next to the executable (app-dir relative, so it resolves from any working
 // directory), falling back to a same-named tool on PATH.
-//Returns its exit code + captured stdout/stderr. Process_spawn() allocates those captures with the platform
+//Returns its exit code + captured stdout/stderr. Process_run() allocates those captures with the platform
 // allocator, so free them with Platform_instance->alloc rather than the caller's allocator.
 
 static Bool SpvISA_runTool(
