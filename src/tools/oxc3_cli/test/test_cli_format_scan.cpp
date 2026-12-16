@@ -33,29 +33,9 @@ static Bool Test_formatScanCount(const ParsedArgs *args) {
 	return true;
 }
 
-//One row: one argument list through CLI_execute, one assertion on the outcome and the handler calls.
-
-static Bool Test_formatScanRow(
-	Test *t, const C8 *section, const CharString *argv, U64 length, Bool expectedResult, U64 expectedCalls
-) {
-
-	const U64 callsBefore = g_formatScanCalls;
-
-	ListCharString argList;
-	argList.ptr = argv;
-	argList.length = length;
-	argList.capacityAndRefInfo = 0;
-
-	const Bool result = CLI_execute(argList);
-
-	return Test_assert(t, section, result == expectedResult && g_formatScanCalls - callsBefore == expectedCalls);
-}
-
 extern "C" Bool Test_cliFormatScan(Test *t) {
 
 	Test_setModule(t, "CLI/formatScan");
-
-	//The operation table and the platform the CLI allocates through both have to exist before the first row.
 
 	CLI_init();
 
@@ -66,69 +46,48 @@ extern "C" Bool Test_cliFormatScan(Test *t) {
 		return false;
 	}
 
-	const Operation savedOperation = Operation_values[EOperation_CompileShader];
-	Operation_values[EOperation_CompileShader].func = &Test_formatScanCount;
+	const Operation savedTo = Operation_values[EOperation_FileTo];
+	const Operation savedList = Operation_values[EOperation_FileList];
 
-	const CharString single[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-input"), CharString_createRefCStrConst("in.hlsl"),
-		CharString_createRefCStrConst("-output"), CharString_createRefCStrConst("out.oiSH")
+	Operation_values[EOperation_FileTo].func = &Test_formatScanCount;
+	Operation_values[EOperation_FileList].func = &Test_formatScanCount;
+
+	const struct Row {
+		const C8 *name;
+		Bool dispatch;
+		const C8 *args[10];
+	} rows[] = {
+		{ "single", true, { "file", "to", "-input", "i", "-output", "o", "-format", "oiCA" } },
+		{ "identical", false, { "file", "to", "-input", "i", "-output", "o", "-format", "oiCA", "-format", "oiCA" } },
+		{ "different", false, { "file", "to", "-input", "i", "-output", "o", "-format", "oiCA", "-format", "oiDL" } },
+		{ "mixed case", false, { "file", "to", "-input", "i", "-output", "o", "-format", "oiCA", "-FORMAT", "oiDL" } },
+		{ "missing value", false, { "file", "to", "-input", "i", "-output", "o", "-format", "oiCA", "-format" } },
+		{ "optional format", true, { "file", "list", "-format", "oiCA" } },
+		{ "unknown then valid", false, { "file", "list", "-format", "unknown", "-format", "oiCA" } }
 	};
 
-	Test_formatScanRow(t, "singleFormatReachesHandler", single, 8, true, 1);
+	for(const Row &row : rows) {
 
-	const CharString identical[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-input"), CharString_createRefCStrConst("in.hlsl"),
-		CharString_createRefCStrConst("-output"), CharString_createRefCStrConst("out.oiSH"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL")
-	};
+		CharString argv[sizeof(row.args) / sizeof(*row.args)];
+		U64 count = 0;
 
-	Test_formatScanRow(t, "identicalFormatRefusedBeforeDispatch", identical, 10, false, 0);
+		for(const C8 *arg : row.args) {
+			if(!arg)
+				break;
+			argv[count++] = CharString_createRefCStrConst(arg);
+		}
 
-	const CharString different[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-input"), CharString_createRefCStrConst("in.hlsl"),
-		CharString_createRefCStrConst("-output"), CharString_createRefCStrConst("out.oiSH"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("oiCA")
-	};
+		ListCharString list = {};
+		const U64 before = g_formatScanCalls;
 
-	Test_formatScanRow(t, "differentFormatRefusedBeforeDispatch", different, 10, false, 0);
+		Test_assert(t, row.name,
+			ListCharString_createRefConst(argv, count, &list, &t->err) &&
+			CLI_execute(list) == row.dispatch && g_formatScanCalls - before == (U64) row.dispatch
+		);
+	}
 
-	const CharString mixedCase[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-input"), CharString_createRefCStrConst("in.hlsl"),
-		CharString_createRefCStrConst("-output"), CharString_createRefCStrConst("out.oiSH"),
-		CharString_createRefCStrConst("-FORMAT"), CharString_createRefCStrConst("oiCA")
-	};
-
-	Test_formatScanRow(t, "mixedCaseFormatRefusedBeforeDispatch", mixedCase, 10, false, 0);
-
-	const CharString unknownThenValid[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("nosuchformat"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-input"), CharString_createRefCStrConst("in.hlsl"),
-		CharString_createRefCStrConst("-output"), CharString_createRefCStrConst("out.oiSH")
-	};
-
-	Test_formatScanRow(t, "unknownThenValidFormatRefusedBeforeDispatch", unknownThenValid, 10, false, 0);
-
-	const CharString missingValue[] = {
-		CharString_createRefCStrConst("compile"), CharString_createRefCStrConst("shaders"),
-		CharString_createRefCStrConst("-format"), CharString_createRefCStrConst("HLSL"),
-		CharString_createRefCStrConst("-format")
-	};
-
-	Test_formatScanRow(t, "repeatedFormatWithoutValueRefused", missingValue, 5, false, 0);
-
-	Operation_values[EOperation_CompileShader] = savedOperation;
-
+	Operation_values[EOperation_FileTo] = savedTo;
+	Operation_values[EOperation_FileList] = savedList;
 	Platform_cleanup();
-
 	return true;
 }

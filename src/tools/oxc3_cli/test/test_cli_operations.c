@@ -122,7 +122,8 @@ OXC3_TEST_MAIN(tools_cli_operations) {
 
 	ListCharString_free(&parsed.args, &alloc);
 
-	Test_cliFormatScan(&t);
+	if(!Test_cliFormatScan(&t))
+		return 1;
 
 	BasicAllocator_checkLeakedMem(&t);
 
