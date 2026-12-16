@@ -41,3 +41,4 @@ void Test_DLStress(Test *t);
 void Test_DLWriteSizeConsistency(Test *t);
 void Test_DLWriteSizeConsistencyEncrypted(Test *t);
 void Test_DLReview(Test *t);
+void Test_DLStringNames(Test *t);
