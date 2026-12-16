@@ -192,7 +192,7 @@ Descriptor Descriptor_texture(
 );
 
 //startRegion or endRegion >= U48_MAX it'll return a null descriptor
-// counterOffset must be a multiple of 4096: the counter sits at that byte offset in its buffer
+//counterOffset is in bytes and has to be a multiple of 4096
 Descriptor Descriptor_buffer(
 	DeviceBufferRef *buffer, U64 startRegion, U64 endRegion, DeviceBufferRef *counterResource, U32 counterOffset
 );
