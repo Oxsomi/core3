@@ -57,7 +57,7 @@ static Bool parseIncludesOk(const Compiler *comp, const C8 *src, const C8 *path,
 
 //The three built-in rows share one body; F32 only exists when @types.hlsli loaded, so the row
 // fails when the include does not reach the built-in table.
-#define ENTRIES_TYPES_BODY \
+#define INCLUDE_PATH_TYPES_BODY \
 	"RWByteAddressBuffer buf;\n" \
 	"[[oxc::stage(\"compute\")]]\n" \
 	"[numthreads(1, 1, 1)]\n" \
@@ -65,7 +65,7 @@ static Bool parseIncludesOk(const Compiler *comp, const C8 *src, const C8 *path,
 
 extern "C" void Test_shaderCompilerIncludePaths(Test *t) {
 
-	Test_setModule(t, "Compiler entries");
+	Test_setModule(t, "Compiler include paths");
 
 	const Allocator *alloc = Platform_instance->alloc;
 	Error err = Error_none(), *e_rr = &err;
@@ -109,51 +109,51 @@ extern "C" void Test_shaderCompilerIncludePaths(Test *t) {
 
 	static const C8 *const srcTypesAlone =
 		"#include \"@types.hlsli\"\n"
-		ENTRIES_TYPES_BODY;
+		INCLUDE_PATH_TYPES_BODY;
 
 	//A directory prefix in front of the built-in leaf must not hide it from the built-in table.
 	static const C8 *const srcTypesSlash =
 		"#include \"" TEST_SHADER_ROOT "job@2/@types.hlsli\"\n"
-		ENTRIES_TYPES_BODY;
+		INCLUDE_PATH_TYPES_BODY;
 
 	//The same with the other slash style: both separators end a path component.
 	static const C8 *const srcTypesBackslash =
 		"#include \"" TEST_SHADER_ROOT "job@2\\@types.hlsli\"\n"
-		ENTRIES_TYPES_BODY;
+		INCLUDE_PATH_TYPES_BODY;
 
 	Test_assert(
 		t, "physical include under a @ directory compiles",
-		parseIncludesOk(&comp, srcMarker, "test_entries_marker.hlsl", alloc)
+		parseIncludesOk(&comp, srcMarker, "test_include_marker.hlsl", alloc)
 	);
 
 	Test_assert(
 		t, "directory beginning with @ compiles",
-		parseIncludesOk(&comp, srcDirectory, "test_entries_directory.hlsl", alloc)
+		parseIncludesOk(&comp, srcDirectory, "test_include_directory.hlsl", alloc)
 	);
 
 	Test_assert(
 		t, "physical leaf with @ in its name compiles",
-		parseIncludesOk(&comp, srcLighting, "test_entries_lighting.hlsl", alloc)
+		parseIncludesOk(&comp, srcLighting, "test_include_lighting.hlsl", alloc)
 	);
 
 	Test_assert(
 		t, "builtin alone still compiles",
-		parseIncludesOk(&comp, srcTypesAlone, "test_entries_builtin.hlsl", alloc)
+		parseIncludesOk(&comp, srcTypesAlone, "test_include_builtin.hlsl", alloc)
 	);
 
 	Test_assert(
 		t, "builtin under a slash-prefixed dir compiles",
-		parseIncludesOk(&comp, srcTypesSlash, "test_entries_builtin_slash.hlsl", alloc)
+		parseIncludesOk(&comp, srcTypesSlash, "test_include_builtin_slash.hlsl", alloc)
 	);
 
 	Test_assert(
 		t, "builtin under a backslash-prefixed dir compiles",
-		parseIncludesOk(&comp, srcTypesBackslash, "test_entries_builtin_backslash.hlsl", alloc)
+		parseIncludesOk(&comp, srcTypesBackslash, "test_include_builtin_backslash.hlsl", alloc)
 	);
 
 clean:
 
-	Test_assert(t, "entries setup produced no error", s_uccess);
+	Test_assert(t, "include path setup produced no error", s_uccess);
 
 	if(created)
 		Compiler_free(&comp, alloc);
