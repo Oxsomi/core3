@@ -2015,6 +2015,8 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+void Test_platformsKbFocusRows(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2034,6 +2036,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowVirtual(&t);
 
 	Test_platformsKeyboard(&t);
+	Test_platformsKbFocusRows(&t);
 	Test_platformsMouse(&t);
 	Test_keySerialization(&t);
 	Test_mouseExtras(&t);
