@@ -58,12 +58,15 @@ extern "C" void Test_audioAlErrorMapping(Test *t) {
 		const Bool ok = row.context ? alcProcessError(row.code, &err) : alProcessError(row.code, &err);
 		const C8 *message = row.context ? alcErrorMessage(row.code) : alErrorMessage(row.code);
 
-		Test_assert(t, row.name,
-			!ok && err.genericError == EGenericError_InvalidState && !err.paramId && !err.errorSubId &&
-			message && oxc::StringView(message) == row.message
-		);
+		Test_setModule(t, row.name);
+		Test_assert(t, "refused", !ok);
+		Test_assert(t, "error kind", err.genericError == EGenericError_InvalidState);
+		Test_assert(t, "parameter", !err.paramId);
+		Test_assert(t, "subcode", !err.errorSubId);
+		Test_assert(t, "diagnostic", message && oxc::StringView(message) == row.message);
 	}
 
+	Test_setModule(t, "AudioAlErrorMapping");
 	auto err = oxc::Error::none();
 	Test_assert(t, "AL_NO_ERROR", alProcessError(AL_NO_ERROR, &err) && err.genericError == EGenericError_None);
 	Test_assert(t, "AL_NO_ERROR with NULL", alProcessError(AL_NO_ERROR, NULL));
