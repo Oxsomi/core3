@@ -76,12 +76,16 @@ extern "C" Bool Test_cliFormatScan(Test *t) {
 
 		ListCharString list = {};
 
-		Test_assert(t, row.name,
-			ListCharString_createRefConst(argv, count, &list, &t->err) &&
-			CLI_execute(list) == row.dispatch
-		);
+		Test_setModule(t, row.name);
+
+		if(!Test_assert(t, "arguments", ListCharString_createRefConst(argv, count, &list, &t->err)))
+			break;
+
+		const Bool dispatched = CLI_execute(list);
+		Test_assert(t, "dispatch", dispatched == row.dispatch);
 	}
 
+	Test_setModule(t, "CLI/formatScan");
 	Operation_values[EOperation_FileTo] = savedTo;
 	Operation_values[EOperation_FileList] = savedList;
 	Platform_cleanup();
