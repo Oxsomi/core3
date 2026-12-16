@@ -316,6 +316,10 @@ clean:
 	RefPtr_dec(&list);
 }
 
+void Test_graphicsTimingFailure(
+	Test *t, GraphicsDeviceRef *deviceRef, FailingAllocator *failing, void (*arm)(FailingAllocator*, U64)
+);
+
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsDevice/refusedBuffer");
@@ -373,6 +377,7 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 	TestGraphics_sweepCreate(t, &failing, failingDevice, false);
 	TestGraphics_sweepCreate(t, &failing, failingDevice, true);
 	TestGraphics_refusedReadback(t, failingDevice);
+	Test_graphicsTimingFailure(t, failingDevice, &failing, FailingAllocator_arm);
 
 	RefPtr_dec(&failingDevice);
 	RefPtr_dec(&instanceRef);
