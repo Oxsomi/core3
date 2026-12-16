@@ -20,7 +20,7 @@
 
 //types/base/test/test_types_base_buffer_write.cpp
 
-#include "types/base/bool_arg.hpp"
+#include "types/base/c8.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
