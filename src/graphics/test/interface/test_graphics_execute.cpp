@@ -1347,7 +1347,7 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "ommRejectedNothing", !badOmm && !rawOmm);
 	}
 
-	//The rows for the 128 byte alignment the create call checks on both its input and entry buffers
+	//The input and entry buffer both have to be 128 byte aligned
 
 	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayMicromapOpacity) {
 
@@ -1363,8 +1363,6 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		), "Test BLAS", alignedOmm, &alignedErr);
 
 		Test_assert(t, "ommAlignedAccepted", alignedCreated);
-
-		//One byte off the natural offset leaves every other check satisfied
 
 		const DeviceData misaligned = {
 			.buffer = positionData.buffer, .offset = positionData.offset + 1, .len = positionData.len - 1
