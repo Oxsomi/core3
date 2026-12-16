@@ -467,7 +467,7 @@ extern "C" void Test_graphicsDescriptorCounter(oxc::c::Test *t, oxc::c::Graphics
 
 	atomicBinding.structedBufferStride = 4;
 
-	CharString bindingNames[1] = { name("counterBuffers") };
+	CharString bindingNames[1] = { gfx::name("counterBuffers") };
 
 	gfx::DescriptorLayout layout;
 	gfx::DescriptorHeap heap;
