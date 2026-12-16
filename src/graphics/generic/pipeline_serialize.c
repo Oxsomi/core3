@@ -426,6 +426,14 @@ Bool PLFile_createPipelineLayout(
 	if(!deviceRef || !plFile || !layoutRef)
 		retError(clean, Error_nullPointer(0, "PLFile_createPipelineLayout()::deviceRef, plFile and layoutRef required"));
 
+	//The output has to be an empty slot: a layout already in it stays the caller's, and nothing below writes
+	// over a reference this function doesn't own.
+
+	if(*layoutRef)
+		retError(clean, Error_invalidState(
+			2, "PLFile_createPipelineLayout()::layoutRef must be an empty slot; only a NULL output is accepted"
+		));
+
 	*layoutRef = NULL;
 
 	//The device consumes its own numbering: SPIRV pairs on Vulkan, DXIL pairs on D3D12
@@ -597,6 +605,14 @@ Bool SPFile_createPipelineLayout(
 	if(pipelineId >= spFile->pipelines.length)
 		retError(clean, Error_outOfBounds(
 			2, pipelineId, spFile->pipelines.length, "SPFile_createPipelineLayout()::pipelineId invalid"
+		));
+
+	//The same empty-slot rule as the PLFile form, after the argument and pipeline ID checks so those keep
+	// their precedence.
+
+	if(*layoutRef)
+		retError(clean, Error_invalidState(
+			3, "SPFile_createPipelineLayout()::layoutRef must be an empty slot; only a NULL output is accepted"
 		));
 
 	*layoutRef = NULL;

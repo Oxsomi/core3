@@ -490,3 +490,152 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 		"Driver returned ISA text" : "Driver returned statistics only, no ISA text, which is driver dependent"
 	);
 }
+
+// -- Serialized layout outputs: an occupied slot is refused, an empty one succeeds ----
+
+//Both createPipelineLayout functions refuse an occupied layoutRef slot and keep the layout in it; an
+// empty slot is written, NULL for the device default.
+
+extern "C" void Test_graphicsShaderSerializedLayoutOutput(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	c::Test_setModule(t, "Shaders/serialized layout output");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+
+	//The derived layout is completed from the device's own bindless set and globals, which a device without
+	// bindless has neither of.
+
+	if(!dev.hasBindlessTable()) {
+		c::Test_print(t, "Device has no bindless descriptor table, skipping serialized layout output tests");
+		return;
+	}
+
+	const c::Allocator *alloc = dev.alloc();
+	c::Error *e_rr = &t->err;
+
+	gfxtest::OwnedSHFile shader(alloc);
+
+	if(!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_frame_globals.oiSH", shader.list)) {
+		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping serialized layout output tests");
+		return;
+	}
+
+	const c::U32 entryId = gfxtest::entry(t, dev, shader.list, "main");
+
+	if(entryId == c::U32_MAX)
+		return;
+
+	c::ListSHFile fileList{};
+	c::ListSHFile_createRefConst(&shader.list, 1, &fileList, NULL);
+
+	OwnedSPFile sp(alloc);
+
+	if(!Test_assert(t, "createSP", c::SPFile_create(c::ESPSettingsFlags_None, alloc, &sp.list, e_rr)))
+		return;
+
+	//Derived the way the live ISA test derives it, so the file describes a layout of its own.
+
+	const c::SPStageRef stages[1] = { { .fileId = 0, .entryId = (c::U16) entryId } };
+	c::U32 pipelineId = c::U32_MAX;
+
+	{
+		OwnedRuntimeNames runtimeNames(alloc);
+
+		if(!Test_assert(t, "runtimeRegisterNames", c::GraphicsDeviceRef_runtimeRegisterNames(
+			(c::GraphicsDeviceRef*) dev.handle(), &runtimeNames.list, alloc, e_rr
+		)))
+			return;
+
+		if(!Test_assert(t, "derive", c::SPFile_derivePipeline(
+			&sp.list, &fileList, NULL, c::CharString_createNull(), stages, 1, &runtimeNames.list, alloc,
+			&pipelineId, e_rr
+		)))
+			return;
+	}
+
+	//The successful layout the occupied rows are tested against; its owner stays alive through them.
+
+	c::PipelineLayoutRef *layoutRaw = NULL;
+
+	if(!Test_assert(t, "createLayout", c::SPFile_createPipelineLayout(
+		(c::GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, alloc, &layoutRaw, e_rr
+	)))
+		return;
+
+	gfx::PipelineLayout layout(oxc::RefPtr<c::PipelineLayout>::adopt(layoutRaw));
+
+	if(!Test_assert(t, "layoutCreated", layout.valid()))
+		return;
+
+	//The pipeline's own oiPL, which the occupied PL row instantiates.
+
+	const c::U32 layoutId = sp.list.pipelines.ptr[pipelineId].layoutIndex;
+
+	if(!Test_assert(t, "pipelineHasLayout", layoutId != c::U32_MAX && layoutId < sp.list.layouts.length))
+		return;
+
+	const c::PLFile *plFile = &sp.list.layouts.ptr[layoutId];
+	const c::I64 countBefore = c::AtomicI64_load(&layoutRaw->refCount);
+
+	//An occupied slot is refused rather than erased: the saved handle keeps its identity and its count.
+
+	c::PipelineLayoutRef *occupiedPL = layoutRaw;
+	c::Error err = c::Error_none();
+
+	const c::Bool plRefused = !c::PLFile_createPipelineLayout(
+		(c::GraphicsDeviceRef*) dev.handle(), plFile, alloc, &occupiedPL, &err
+	);
+
+	Test_assert(t, "plOccupiedRefused", plRefused);
+	Test_assert(t, "plOccupiedKept", occupiedPL == layoutRaw && c::AtomicI64_load(&layoutRaw->refCount) == countBefore);
+	Test_assert(
+		t, "plOccupiedError",
+		err.genericError == c::EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 2
+	);
+
+	//The same refusal on the SPFile form, with a separate occupied output.
+
+	c::PipelineLayoutRef *occupiedSP = layoutRaw;
+	err = c::Error_none();
+
+	const c::Bool spRefused = !c::SPFile_createPipelineLayout(
+		(c::GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, alloc, &occupiedSP, &err
+	);
+
+	Test_assert(t, "spOccupiedRefused", spRefused);
+	Test_assert(t, "spOccupiedKept", occupiedSP == layoutRaw && c::AtomicI64_load(&layoutRaw->refCount) == countBefore);
+	Test_assert(
+		t, "spOccupiedError",
+		err.genericError == c::EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 3
+	);
+
+	//A pipeline without a layout of its own still succeeds into an empty slot, with NULL for the device
+	// default; the metadata copy carries the file's pipeline with only layoutIndex changed.
+
+	const c::SPPipelineBase savedBase = sp.list.pipelines.ptr[pipelineId];
+	c::SPPipelineBase defaultBase = savedBase;
+	defaultBase.layoutIndex = c::U32_MAX;
+	sp.list.pipelines.ptrNonConst[pipelineId] = defaultBase;
+
+	c::PipelineLayoutRef *defaultSlot = NULL;
+	err = c::Error_none();
+
+	const c::Bool defaultMade = c::SPFile_createPipelineLayout(
+		(c::GraphicsDeviceRef*) dev.handle(), &sp.list, pipelineId, alloc, &defaultSlot, &err
+	);
+
+	sp.list.pipelines.ptrNonConst[pipelineId] = savedBase;
+
+	Test_assert(t, "defaultLayoutMade", defaultMade && defaultSlot == NULL);
+
+	//Only the refs this test made are released; the occupied slots still hold the adopted layout.
+
+	if(occupiedPL != layoutRaw)
+		c::RefPtr_dec(&occupiedPL);
+
+	if(occupiedSP != layoutRaw)
+		c::RefPtr_dec(&occupiedSP);
+
+	if(defaultSlot)
+		c::RefPtr_dec(&defaultSlot);
+}

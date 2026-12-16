@@ -81,6 +81,8 @@ Bool Pipeline_toSPFile(
 //Instantiates a serialized layout on a device, the way a D3D12 serialized root signature becomes a real one.
 //The caller owns the returned ref; passing it to a pipeline create keeps working after releasing it, since
 // the pipeline holds its own.
+//layoutRef has to be an empty slot: a call with an occupied one is refused and the layout in it is kept,
+// so the output is only ever written when it was NULL.
 
 Bool PLFile_createPipelineLayout(
 	GraphicsDeviceRef *deviceRef,
@@ -91,6 +93,7 @@ Bool PLFile_createPipelineLayout(
 );
 
 //The SPFile form resolves the pipeline's layout, or hands back NULL for the device's default one.
+//Like the PLFile form it only writes an empty layoutRef slot; an occupied one is refused and kept.
 
 Bool SPFile_createPipelineLayout(
 	GraphicsDeviceRef *deviceRef,
