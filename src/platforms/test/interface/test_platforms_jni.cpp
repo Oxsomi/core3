@@ -33,7 +33,18 @@ using namespace oxc::c;
 
 	#include <jni.h>
 
-	extern "C" Bool Test_platformsJniKeyboard(I32 lookup, I32 attach, Bool throws, U32 *attaches, U32 *detaches, U32 *clears);
+	extern "C" {
+		Bool Test_jniPhysical(void);
+		Bool Test_jniToggle(void);
+		Bool Test_jniRemap(void);
+		Bool Test_jniOrientation(void);
+		Bool Test_jniUnicode(void);
+		Bool Test_jniRefresh(void);
+
+		Bool Test_platformsJniQuery(
+			Bool (*query)(void), I32 lookup, I32 attach, Bool throws, U32 *attaches, U32 *detaches, U32 *clears
+		);
+	}
 
 #endif
 
@@ -45,27 +56,33 @@ extern "C" void Test_platformsJniEnv(Test *t) {
 
 		const struct {
 			const C8 *name;
+			Bool (*query)(void);
 			jint lookup, attach;
-			Bool throws, keyboard;
+			Bool throws, expected;
 			U32 attaches, detaches, clears;
 		} cases[] = {
-			{ "alreadyAttached", JNI_OK, JNI_OK, false, true, 0, 0, 0 },
-			{ "attachHere", JNI_EDETACHED, JNI_OK, false, true, 1, 1, 0 },
-			{ "refused", JNI_EDETACHED, JNI_EINVAL, false, false, 1, 0, 0 },
-			{ "version", JNI_EVERSION, JNI_OK, false, false, 0, 0, 0 },
-			{ "exception", JNI_OK, JNI_OK, true, false, 0, 0, 1 },
-			{ "exceptionAfterAttach", JNI_EDETACHED, JNI_OK, true, false, 1, 1, 1 }
+			{ "alreadyAttached", Test_jniPhysical, JNI_OK, JNI_OK, false, true, 0, 0, 0 },
+			{ "attachHere", Test_jniPhysical, JNI_EDETACHED, JNI_OK, false, true, 1, 1, 0 },
+			{ "refused", Test_jniPhysical, JNI_EDETACHED, JNI_EINVAL, false, false, 1, 0, 0 },
+			{ "version", Test_jniPhysical, JNI_EVERSION, JNI_OK, false, false, 0, 0, 0 },
+			{ "exception", Test_jniPhysical, JNI_OK, JNI_OK, true, false, 0, 0, 1 },
+			{ "exceptionAfterAttach", Test_jniPhysical, JNI_EDETACHED, JNI_OK, true, false, 1, 1, 1 },
+			{ "toggleThrows", Test_jniToggle, JNI_EDETACHED, JNI_OK, true, false, 1, 1, 1 },
+			{ "remapAttachRefused", Test_jniRemap, JNI_EDETACHED, JNI_EINVAL, false, true, 1, 0, 0 },
+			{ "orientationThrows", Test_jniOrientation, JNI_OK, JNI_OK, true, true, 0, 0, 1 },
+			{ "unicodeThrows", Test_jniUnicode, JNI_OK, JNI_OK, true, true, 0, 0, 1 },
+			{ "refreshThrows", Test_jniRefresh, JNI_EDETACHED, JNI_OK, true, true, 1, 1, 1 }
 		};
 
 		for(const auto &row : cases) {
 
 			U32 attaches = 0, detaches = 0, clears = 0;
-			const Bool keyboard = Test_platformsJniKeyboard(
-				row.lookup, row.attach, row.throws, &attaches, &detaches, &clears
+			const Bool result = Test_platformsJniQuery(
+				row.query, row.lookup, row.attach, row.throws, &attaches, &detaches, &clears
 			);
 
 			Test_assert(t, row.name,
-				keyboard == row.keyboard && attaches == row.attaches && detaches == row.detaches && clears == row.clears
+				result == row.expected && attaches == row.attaches && detaches == row.detaches && clears == row.clears
 			);
 		}
 
