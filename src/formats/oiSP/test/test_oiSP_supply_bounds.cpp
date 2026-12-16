@@ -22,8 +22,6 @@
 
 //Supply refuses every value the reader would refuse, and the largest valid value of each class round trips.
 
-//The hpp wrapper leads so the SIMD intrinsics and the C library headers are seen at global scope first,
-// the discipline the oiCA and oiSB refusal tests follow.
 #include "types/container/memory_stream.hpp"
 
 namespace oxc { namespace c {

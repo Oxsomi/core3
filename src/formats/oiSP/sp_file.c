@@ -238,9 +238,7 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_VertexBufferStride:
 			return 4095;
 
-		//Supply turns away what the reader would refuse on read, so the bounds below are the ones
-		// SPFile_validateStored and the reader's blend and render target count checks enforce, not the
-		// width the field happens to be stored in.
+		//Keep these the same as the checks in SPFile_read
 
 		case ESPField_Msaa:
 			return (U32) (EMSAASamples_Count - 1);
@@ -297,7 +295,7 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_BlendOpAlpha:
 			return (U32) (EBlendOp_Count - 1);
 
-		//Fields the reader does not bound tighter than their storage keep the storage bound.
+		//Only limited by their storage
 
 		case ESPField_LayoutSamplerFilter:
 		case ESPField_LayoutSamplerAddressU:
@@ -1181,7 +1179,7 @@ Bool SPFile_supply(SPFile *spFile, U32 pipelineId, ESPField field, U8 index, U32
 
 	if(value > ESPField_maxValue(field))
 		retError(clean, Error_outOfBounds(
-			4, value, ESPField_maxValue(field), "SPFile_supply()::value is wider than the field stores"
+			4, value, ESPField_maxValue(field), "SPFile_supply()::value is above the field's maximum"
 		));
 
 	const Bool indexed = SPField_info[field].indexed;
