@@ -367,7 +367,10 @@ Bool ControllerEvdev_apply(ControllerEvdev *state, Controller *controller, Windo
 
 //The pad node directory and the reader's budgets.
 
-static const C8 *const PAD_DIRECTORY = "/dev/input";
+static const C8 *ControllerEvdev_directory(const LWindow *lwin) {
+	return lwin->padReader ? lwin->padReader->directory : "/dev/input";
+}
+
 static const U64 PAD_READ_LIMIT = 4;         //reads per attached device per step
 static const U64 WATCH_READ_LIMIT = 4;       //watch reads per step
 static const U64 WATCH_RETRY_STEPS = 120;    //eligible steps between setup and scan retries while unwatched
@@ -399,15 +402,19 @@ static Bool ControllerEvdev_hasCode(const U8 *bits, U16 code) {
 	return (bits[code / 8] & (1u << (code % 8))) != 0;
 }
 
+static I32 ControllerEvdev_query(const LWindow *lwin, I32 fd, U64 request, void *result) {
+	return lwin->padReader ? lwin->padReader->query(fd, request, result) : ioctl(fd, request, result);
+}
+
 //On acquisition the capability bitmap tells us which ranges to query. A later failed query of a supported
 // axis means the snapshot is incomplete, so the caller drops this pad.
 static Bool ControllerEvdev_readSnapshot(
-	I32 fd, ControllerEvdev *state, const U8 *supported, ControllerEvdevSnapshot *sample
+	const LWindow *lwin, I32 fd, ControllerEvdev *state, const U8 *supported, ControllerEvdevSnapshot *sample
 ) {
 
 	U8 keyBits[(KEY_CNT + 7) / 8] = { 0 };
 
-	if(ioctl(fd, EVIOCGKEY(sizeof(keyBits)), keyBits) < 0)
+	if(ControllerEvdev_query(lwin, fd, EVIOCGKEY(sizeof(keyBits)), keyBits) < 0)
 		return false;
 
 	for(U16 i = 0; i < EControllerButton_Count; ++i)
@@ -425,7 +432,7 @@ static Bool ControllerEvdev_readSnapshot(
 
 		struct input_absinfo info;
 
-		if(ioctl(fd, EVIOCGABS(absCodes[i]), &info) < 0 || info.minimum > info.maximum)
+		if(ControllerEvdev_query(lwin, fd, EVIOCGABS(absCodes[i]), &info) < 0 || info.minimum > info.maximum)
 			return false;
 
 		*range = (ControllerEvdevRange) { info.minimum, info.maximum };
@@ -442,7 +449,7 @@ static Bool ControllerEvdev_readSnapshot(
 
 		struct input_absinfo info;
 
-		if(ioctl(fd, EVIOCGABS(hatCodes[i]), &info) < 0 || info.minimum > info.maximum)
+		if(ControllerEvdev_query(lwin, fd, EVIOCGABS(hatCodes[i]), &info) < 0 || info.minimum > info.maximum)
 			return false;
 
 		sample->hats[i] = info.value;
@@ -578,13 +585,13 @@ static EControllerEvdevProbe ControllerEvdev_probe(Window *w, LWindow *lwin, U64
 	U8 keys[(KEY_CNT + 7) / 8] = { 0 };
 	U8 axes[(ABS_CNT + 7) / 8] = { 0 };
 
-	if(ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
+	if(ControllerEvdev_query(lwin, fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
 		return ControllerEvdev_failure();
 
 	if(!ControllerEvdev_hasCode(keys, BTN_GAMEPAD))
 		return EControllerEvdevProbe_Ignore;
 
-	if(ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(axes)), axes) < 0)
+	if(ControllerEvdev_query(lwin, fd, EVIOCGBIT(EV_ABS, sizeof(axes)), axes) < 0)
 		return ControllerEvdev_failure();
 
 	ControllerEvdevSlot candidate = (ControllerEvdevSlot) {
@@ -594,7 +601,7 @@ static EControllerEvdevProbe ControllerEvdev_probe(Window *w, LWindow *lwin, U64
 	ControllerEvdevSnapshot sample = { 0 };
 	errno = 0;
 
-	if(!ControllerEvdev_readSnapshot(fd, &candidate.state, axes, &sample))
+	if(!ControllerEvdev_readSnapshot(lwin, fd, &candidate.state, axes, &sample))
 		return ControllerEvdev_failure();
 
 	return ControllerEvdev_attach(w, &lwin->padSlots[slotIndex], candidate, &sample) ?
@@ -606,6 +613,10 @@ static void ControllerEvdev_warnAccess(LWindow *lwin, const C8 *path) {
 
 	if(lwin->padAccessWarned)
 		return;
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		if(lwin->padSlots[i].live)
+			return;
 
 	lwin->padAccessWarned = true;
 	Log_warnLnx("ControllerEvdev_scan() access denied to %s, some gamepads may be unavailable.", path);
@@ -620,15 +631,16 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 	if(slotIndex == CONTROLLER_EVDEV_MAX_PADS)
 		return;
 
-	DIR *dir = opendir(PAD_DIRECTORY);
+	const C8 *path = ControllerEvdev_directory(lwin);
+	DIR *dir = opendir(path);
 
 	if(!dir) {
 		if(errno == EACCES || errno == EPERM)
-			ControllerEvdev_warnAccess(lwin, PAD_DIRECTORY);
+			ControllerEvdev_warnAccess(lwin, path);
 		return;
 	}
 
-	Bool setupFailedSeen = false;
+	Bool setupFailedSeen = false, denied = false;
 
 	for(const struct dirent *entry = readdir(dir); entry; entry = readdir(dir)) {
 
@@ -638,12 +650,17 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 		if(!ControllerEvdev_isPadNode(entry->d_name))
 			continue;
 
-		const I32 fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+		const I32 fd = lwin->padReader ? lwin->padReader->openNode(dirfd(dir), entry->d_name) :
+			openat(dirfd(dir), entry->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+
+		if(fd < 0 && (errno == ENOENT || errno == ENODEV || errno == ENXIO))
+			continue;
+
 		const EControllerEvdevProbe result = fd < 0 ?
 			ControllerEvdev_failure() : ControllerEvdev_probe(w, lwin, slotIndex, fd);
 
 		if(result == EControllerEvdevProbe_Denied)
-			ControllerEvdev_warnAccess(lwin, entry->d_name);
+			denied = true;
 
 		if(result == EControllerEvdevProbe_Failed)
 			setupFailedSeen = true;
@@ -656,17 +673,20 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 
 	closedir(dir);
 
+	if(denied)
+		ControllerEvdev_warnAccess(lwin, path);
+
 	if(setupFailedSeen)
 		Log_warnLnx("ControllerEvdev_scan()::w a gamepad node could not be set up. It is skipped.");
 }
 
 //What a node holds now replaces the records that were suppressed, and only the changes reach the callbacks.
 //False when the node can no longer be queried, which is how a vanished pad comes off.
-static Bool ControllerEvdev_resnapshot(Window *w, ControllerEvdevSlot *slot, Controller *dev) {
+static Bool ControllerEvdev_resnapshot(Window *w, const LWindow *lwin, ControllerEvdevSlot *slot, Controller *dev) {
 
 	ControllerEvdevSnapshot sample = { 0 };
 
-	if(!ControllerEvdev_readSnapshot(slot->fd, &slot->state, NULL, &sample))
+	if(!ControllerEvdev_readSnapshot(lwin, slot->fd, &slot->state, NULL, &sample))
 		return false;
 
 	ControllerEvdev_applySnapshot(&slot->state, dev, w, &sample);
@@ -674,7 +694,7 @@ static Bool ControllerEvdev_resnapshot(Window *w, ControllerEvdevSlot *slot, Con
 }
 
 //One attached pad's events, applied to its controller. False when the node is gone and only that device comes off.
-static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
+static Bool ControllerEvdev_readDevice(Window *w, const LWindow *lwin, ControllerEvdevSlot *slot) {
 
 	U8 records[PAD_RECORD_BYTES];
 
@@ -701,7 +721,7 @@ static Bool ControllerEvdev_readDevice(Window *w, ControllerEvdevSlot *slot) {
 				continue;
 
 			if(errno == EAGAIN || errno == EWOULDBLOCK)
-				return !slot->state.resnapshot || ControllerEvdev_resnapshot(w, slot, dev);
+				return !slot->state.resnapshot || ControllerEvdev_resnapshot(w, lwin, slot, dev);
 
 			return false;                     //The node is gone or the read can never succeed
 		}
@@ -759,7 +779,7 @@ static void ControllerEvdev_openWatch(LWindow *lwin) {
 
 	const U32 mask = IN_CREATE | IN_MOVED_TO | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF;
 
-	if(inotify_add_watch(fd, PAD_DIRECTORY, mask) < 0) {
+	if(inotify_add_watch(fd, ControllerEvdev_directory(lwin), mask) < 0) {
 		close(fd);
 		lwin->padRetrySteps = WATCH_RETRY_STEPS;
 		return;
@@ -872,7 +892,7 @@ void ControllerEvdev_service(Window *w, LWindow *lwin) {
 
 	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i) {
 
-		if(lwin->padSlots[i].live && !ControllerEvdev_readDevice(w, &lwin->padSlots[i])) {
+		if(lwin->padSlots[i].live && !ControllerEvdev_readDevice(w, lwin, &lwin->padSlots[i])) {
 			ControllerEvdev_detachDevice(w, lwin, i, true);
 			disconnected = true;
 		}

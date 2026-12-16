@@ -33,10 +33,18 @@
 	#include "platforms/keyboard.h"
 	#include "platforms/linux/controller_evdev.h"
 	#include "platforms/window.h"
+	#include "platforms/window_manager.h"
 	#include "types/base/mathf.h"
 	#include "../../../linux/lwindow_internal.h"
 
+	#include <errno.h>
+	#include <fcntl.h>
 	#include <initializer_list>
+	#include <stdlib.h>
+	#include <sys/socket.h>
+	#include <sys/stat.h>
+	#include <sys/wait.h>
+	#include <unistd.h>
 	#include <linux/input.h>
 	#include <sys/inotify.h>
 	#include <xkbcommon/xkbcommon.h>
@@ -633,6 +641,213 @@
 		Test_assert(t, "padWatchTruncated", rearm && !scanDue);
 	}
 
+	//The socket carries real records. The query supplies the kernel's state only once the socket has drained.
+	static I32 TestCtrl_query(I32 fd, U64 request, void *result) {
+
+		U8 byte = 0;
+
+		if(recv(fd, &byte, 1, MSG_PEEK) >= 0 || errno != EAGAIN)
+			return -1;
+
+		if(request == EVIOCGKEY((KEY_CNT + 7) / 8))
+			return 0;
+
+		if(request != EVIOCGABS(ABS_X))
+			return -1;
+
+		*(input_absinfo*) result = input_absinfo{ .value = 100, .minimum = -100, .maximum = 100 };
+		return 0;
+	}
+
+	static I32 TestCtrl_denied(I32, const C8*) {
+		errno = EACCES;
+		return -1;
+	}
+
+	static void TestCtrl_live(Test *t, const C8 *directory, I32 input, I32 output) {
+
+		Controller pad{};
+
+		if(!Test_assert(t, "readerController", Controller_create(&pad, t->alloc, &t->err))) {
+			close(input);
+			return;
+		}
+
+		Window w{};
+		w.devices.ptrNonConst = &pad;
+		w.devices.length = 1;
+
+		const ControllerEvdevReader reader = { directory, TestCtrl_denied, TestCtrl_query };
+		LWindow ext{ .padReader = &reader, .padWatchFd = -1, .padRetrySteps = 120 };
+
+		auto &slot = ext.padSlots[0];
+		slot = ControllerEvdevSlot{ .live = true, .fd = input, .stateId = (U64) pad.states.ptr };
+		TestCtrl_range(&slot.state, EControllerAxis_LeftX, -100, 100);
+
+		const InputHandle south = TestCtrl_btn(&pad, EControllerButton_South);
+		const InputHandle x = TestCtrl_ax(&pad, EControllerAxis_LeftX);
+
+		auto sendEvent = [output](U16 type, U16 code, I32 value) {
+			U8 bytes[24] = {};
+			TestCtrl_event(bytes, type, code, value);
+			return send(output, bytes, sizeof(bytes), MSG_NOSIGNAL) == (ssize_t) sizeof(bytes);
+		};
+
+		auto step = [&]() {
+			if(slot.live)
+				InputDevice_markUpdate(&pad);
+			ControllerEvdev_service(&w, &ext);
+		};
+
+		if(Test_assert(t, "readerPress", sendEvent(EV_KEY, BTN_SOUTH, 1))) {
+			step();
+			Test_assert(t, "readDuringBackoff", ext.padRetrySteps == 119 && InputDevice_isPressed(&pad, south));
+		}
+
+		if(Test_assert(t, "readerRelease", sendEvent(EV_KEY, BTN_SOUTH, 0))) {
+			step();
+			Test_assert(t, "readNextStep", ext.padRetrySteps == 118 && InputDevice_isReleased(&pad, south));
+		}
+
+		//A report followed by enough stale packets to outlast one step's read budget.
+		const auto drop = [&]() { return sendEvent(EV_SYN, SYN_DROPPED, 0) && sendEvent(EV_SYN, SYN_REPORT, 0); };
+
+		if(Test_assert(t, "readerDrop", drop() && sendEvent(EV_KEY, BTN_SOUTH, 1) &&
+			sendEvent(EV_ABS, ABS_X, -100) && sendEvent(EV_KEY, BTN_SOUTH, 1)
+		)) {
+			step();
+			Test_assert(t, "waitForDrain", slot.live && slot.state.resnapshot && !InputDevice_getCurrentState(&pad, south));
+			step();
+			Test_assert(t, "snapshotAfterDrain", slot.live && !slot.state.resnapshot);
+			Test_assert(t, "restoredAxis", InputDevice_getCurrentAxis(&pad, x) == 1.f);
+			Test_assert(t, "stalePressDiscarded", !InputDevice_getCurrentState(&pad, south));
+		}
+
+		ext.padScanDue = true;
+		step();
+		Test_assert(t, "quietWithLivePad", !ext.padScanDue && !ext.padAccessWarned);
+
+		TestCtrl_range(&slot.state, EControllerAxis_LeftY, -100, 100);
+
+		if(Test_assert(t, "readerDropAgain", drop())) {
+			step();
+			Test_assert(t, "supportedAxisFailed", !slot.live && slot.fd == -1 && pad.type == EInputDeviceType_Undefined);
+			Test_assert(t, "deniedWithoutPad", ext.padAccessWarned);
+		}
+
+		ControllerEvdev_detach(&w, &ext);
+	}
+
+	extern "C" Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr);
+
+	//Use a child so replacing descriptor zero cannot affect the runner or another suite.
+	static void TestCtrl_failedCreate(Test *t, I32 input) {
+
+		enum { CreateRefused = 1, ZeroKept = 2, AllClosed = 4, ZeroReleased = 8 };
+
+		const pid_t child = fork();
+
+		if(!Test_assert(t, "readerChild", child >= 0))
+			return;
+
+		if(!child) {
+
+			struct Physical {
+				Window window;
+				LWindow ext;
+			} p{};
+
+			static_assert(offsetof(Physical, ext) == sizeof(Window));
+
+			LWindowManager native{};
+			WindowManager owner{};
+			Error err = Error_none();
+
+			owner.platformData = Buffer_createRef(&native, sizeof(native));
+			p.window.owner = &owner;
+			p.window.type = EWindowType_Physical;
+
+			if(dup2(input, 0) < 0)
+				_exit(0);
+
+			if(WindowManager_createWindowPhysical(&p.window, &err) || err.genericError != EGenericError_InvalidState)
+				_exit(0);
+
+			U8 checks = CreateRefused;
+
+			if(fcntl(0, F_GETFD) >= 0)
+				checks |= ZeroKept;
+
+			Bool closed = p.ext.fileDescriptor == -1 && p.ext.padWatchFd == -1;
+
+			for(const auto &slot : p.ext.padSlots)
+				closed &= !slot.live && slot.fd == -1;
+
+			if(closed)
+				checks |= AllClosed;
+
+			p.ext.padSlots[0].live = true;
+			p.ext.padSlots[0].fd = 0;
+			ControllerEvdev_closeFds(&p.ext);
+
+			if(fcntl(0, F_GETFD) < 0 && errno == EBADF)
+				checks |= ZeroReleased;
+
+			_exit(checks);
+		}
+
+		I32 status = 0;
+		pid_t waited;
+
+		do {
+			waited = waitpid(child, &status, 0);
+		} while(waited < 0 && errno == EINTR);
+
+		if(!Test_assert(t, "readerChildExit", waited == child && WIFEXITED(status)))
+			return;
+
+		const I32 code = WEXITSTATUS(status);
+
+		if(!Test_assert(t, "noCompositor", code & CreateRefused))
+			return;
+
+		Test_assert(t, "preserveDescriptorZero", code & ZeroKept);
+		Test_assert(t, "closedAfterFailure", code & AllClosed);
+		Test_assert(t, "closeOwnedZero", code & ZeroReleased);
+	}
+
+	static void TestCtrl_readerRows(Test *t) {
+
+		C8 directory[] = "pad-reader-XXXXXX";
+
+		if(!Test_assert(t, "readerDirectory", mkdtemp(directory) != nullptr))
+			return;
+
+		const I32 dir = open(directory, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+
+		if(Test_assert(t, "readerOpen", dir >= 0)) {
+
+			if(Test_assert(t, "readerNode", !mkdirat(dir, "event0", 0700))) {
+
+				I32 pair[2];
+
+				const I32 flags = SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC;
+
+				if(Test_assert(t, "readerSocket", !socketpair(AF_UNIX, flags, 0, pair))) {
+					TestCtrl_failedCreate(t, pair[0]);
+					TestCtrl_live(t, directory, pair[0], pair[1]);
+					close(pair[1]);
+				}
+
+				Test_assert(t, "readerNodeRemoved", !unlinkat(dir, "event0", AT_REMOVEDIR));
+			}
+
+			close(dir);
+		}
+
+		Test_assert(t, "readerDirectoryRemoved", !rmdir(directory));
+	}
+
 	extern "C" void Test_platformsControllerPlatformRows(Test *t, Controller *ctl) {
 
 		ControllerEvdev st{};
@@ -645,6 +860,7 @@
 		TestCtrl_focusRows(t);
 		TestCtrl_twoWindows(t);
 		TestCtrl_watchRows(t);
+		TestCtrl_readerRows(t);
 	}
 
 #else

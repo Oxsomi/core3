@@ -45,6 +45,13 @@ typedef struct LWindowDeviceRef {
 LWindowDeviceRef LWindow_trackDevice(Window *w, InputDevice *dev);
 InputDevice *LWindow_resolveDevice(Window *w, LWindowDeviceRef ref);
 
+//Optional per-window directory and node operations for exercising the reader without physical input.
+typedef struct ControllerEvdevReader {
+	const C8 *directory;
+	I32 (*openNode)(I32 directory, const C8 *name);
+	I32 (*query)(I32 fd, U64 request, void *result);
+} ControllerEvdevReader;
+
 typedef struct ControllerEvdevSnapshot {
 	Bool buttons[EControllerButton_Count];
 	Bool triggers[2];

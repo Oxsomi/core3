@@ -88,6 +88,7 @@ typedef struct LWindowManager {
 } LWindowManager;
 
 typedef struct Window Window;
+typedef struct ControllerEvdevReader ControllerEvdevReader;
 
 typedef struct LWindow {
 
@@ -169,6 +170,7 @@ typedef struct LWindow {
 	//A closed fd reads -1. A scan is due when the node directory may have changed, and the retry count
 	// paces how often setup and a scan are tried again while there is no watch.
 
+	const ControllerEvdevReader *padReader;
 	ControllerEvdevSlot padSlots[CONTROLLER_EVDEV_MAX_PADS];
 	I32  padWatchFd;
 	I32  padRetrySteps;

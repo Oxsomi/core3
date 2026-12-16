@@ -35,7 +35,9 @@ typedef enum EControllerActions {
 
 	//Controller axes
 	// LeftX/LeftY and RightX/RightY are the two sticks. Up is positive on Y.
+	// Both sticks report [-1, 1] on each axis.
 	// The triggers report [0, 1] over the range the pad gives them.
+	// Each axis advertises a dead zone. The application decides whether to apply it.
 
 	EControllerAxis_Begin,
 
@@ -74,10 +76,7 @@ typedef enum EControllerActions {
 
 } EControllerActions;
 
-typedef enum EControllerFlag {
-	EControllerFlag_None
-} EControllerFlag;
-
+//A window receives controllers through onDeviceAdd with type EInputDeviceType_Controller.
 Bool Controller_create(Controller *result, const Allocator *alloc, Error *e_rr);
 
 #ifdef __cplusplus

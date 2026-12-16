@@ -432,6 +432,9 @@ void WindowManager_freePhysical(Window *w) {
 	w->nativeHandle = NULL;
 
 	*lwin = (LWindow) { .fileDescriptor = -1, .padWatchFd = -1 };
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		lwin->padSlots[i].fd = -1;
 }
 
 Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr) {
@@ -645,7 +648,7 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	// (by design, for security).
 	//w->offset is always zero on this platform.
 	//Use w->monitors[i].offsetPixels for output origins, which is sufficient for subpixel rendering decisions.
-	struct wl_surface *surface = wl_compositor_create_surface(compositor);
+	struct wl_surface *surface = compositor ? wl_compositor_create_surface(compositor) : NULL;
 
 	if(!surface)
 		retError(clean, Error_invalidState(0, "WindowManager_createWindowPhysical() create surface failed"));
