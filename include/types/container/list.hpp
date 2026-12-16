@@ -340,8 +340,9 @@ namespace oxc {
 
 		//Resets *this to a list of 'length' copies of 'value'
 		[[nodiscard]] c::Bool createRepeated(c::U64 length, const Elem &value, c::Error *e_rr = nullptr) noexcept {
+			const Elem copy = value;
 			release();
-			return Traits::createRepeated(length, value, alloc, &list, e_rr);
+			return Traits::createRepeated(length, copy, alloc, &list, e_rr);
 		}
 
 		void clear() noexcept { Traits::clear(list); }

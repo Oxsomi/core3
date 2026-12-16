@@ -53,6 +53,7 @@ namespace oxc { namespace c {
 
 //Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
 OXC_BIND_LIST(ListU32)
+OXC_BIND_LIST(ListU64)
 
 //Descending comparator for sortCustom, defined in C in test_types_container_list.c rather than here.
 //A definition in this TU would return oxc::c::ECompareResult, since the C headers are included inside that
@@ -175,6 +176,61 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: operator==", rep == rep2);
 		rep2[0] = 8;
 		Test_assert(t, "List: operator!=", rep != rep2);
+	}
+
+	//A repeated list created from its own element: the value is copied before release frees the old storage.
+
+	{
+		using namespace oxc::c;
+
+		//Keep the overwritten block alive until the check finishes so allocator reuse cannot hide a late read.
+
+		struct PoisonFreeAlloc {
+
+			const Allocator *base;
+			Buffer held;
+
+			~PoisonFreeAlloc() {
+				if(held.ptr)
+					base->free(base->ptr, held);
+			}
+
+			static Bool alloc(void *self, U64 length, Buffer *output, Error *e_rr) {
+				PoisonFreeAlloc *p = (PoisonFreeAlloc*) self;
+				return p->base->alloc(p->base->ptr, length, output, e_rr);
+			}
+
+			static void poisonFree(void *self, Buffer buf) {
+				PoisonFreeAlloc *p = (PoisonFreeAlloc*) self;
+
+				if(p->held.ptr)
+					p->base->free(p->base->ptr, buf);
+
+				else {
+					Buffer_setAllToU8(buf, 0xDD, nullptr);
+					p->held = buf;
+				}
+			}
+		};
+
+		PoisonFreeAlloc poison = { &alloc, {} };
+
+		const Allocator poisonAlloc = {
+			.ptr = &poison,
+			.alloc = PoisonFreeAlloc::alloc,
+			.free = PoisonFreeAlloc::poisonFree
+		};
+
+		List<ListU64> l(poisonAlloc);
+
+		if(Test_assert(t, "List: pushBack for own element", l.pushBack(7, e_rr))) {
+			Test_assert(t, "List: createRepeated from own element", l.createRepeated(4, l[0], e_rr));
+			if(Test_assert(t, "List: createRepeated from own element size", l.size() == 4))
+				Test_assert(
+					t, "List: createRepeated from own element values",
+					l[0] == 7 && l[1] == 7 && l[2] == 7 && l[3] == 7
+				);
+		}
 	}
 
 	//========================= oxc::JobQueue =========================
