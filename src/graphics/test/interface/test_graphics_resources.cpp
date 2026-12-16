@@ -926,6 +926,143 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	Test_assert(t, "detectedPushDescriptors", pushDesc.list.bindings.length >= 1);
 	Test_assert(t, "detectedPushFlag", pushDesc.list.flags & c::EDescriptorLayoutFlags_HasPushDescriptors);
 
+	//An occupied output must be refused before detect writes any flags, or the refusal strands the storage and
+	// flips which sampler form the union reads as. One row per occupied shape; all calls stay on the C entry.
+
+	c::U32 occEntries[1] = { idFalse };
+	c::ListU32 occEntrypoints{};
+
+	if(!Test_assert(t, "occEntrypoints", c::ListU32_createRefConst(occEntries, 1, &occEntrypoints, e_rr)))
+		return;
+
+	const c::EDetectDescriptorLayoutFlags occDetectFlags = (c::EDetectDescriptorLayoutFlags)(
+		c::EDetectDescriptorLayoutFlags_AssumePushDescriptors | c::EDetectDescriptorLayoutFlags_AssumePushConstants
+	);
+
+	c::DescriptorBinding occPushConst{};
+	c::DescriptorBinding occBinding{};
+	occBinding.registerType = c::EGfxRegisterType_ConstantBuffer;
+	occBinding.count = 1;
+	occBinding.binding.space = 5;
+	occBinding.binding.binding = 2;
+	occBinding.visibility = (c::U32) 1 << c::EGfxPipelineStage_Compute;
+	occBinding.constantBufferSize = 64;
+
+	c::CharString occName = name("occPushName");
+	c::CharString occOrdinaryName = name("occOrdinaryName");
+
+	const c::EDescriptorLayoutFlags occBindingFlags = (c::EDescriptorLayoutFlags)(
+		c::EDescriptorLayoutFlags_AllowBindlessEverywhere | c::EDescriptorLayoutFlags_InternalWeakDeviceRef
+	);
+
+	enum EOcclusion { occBindingRow, occReservedRow, occNamesRow, occStaticRow, occInfoNamesRow };
+
+	struct FOccRow {
+		const char *name;
+		EOcclusion kind;
+		c::EDescriptorLayoutFlags pushFlags;
+	};
+
+	auto occSeed = [&](const FOccRow &occRow, OwnedLayoutInfo &occInfo, OwnedLayoutInfo &occPush, c::Error &err) -> c::Bool {
+
+		switch(occRow.kind) {
+
+			case occBindingRow:
+				return c::ListDescriptorBinding_pushBack(&occPush.list.bindings, occBinding, occInfo.alloc, &err);
+
+			case occReservedRow:
+				return c::ListDescriptorBinding_reserve(&occPush.list.bindings, 4, occInfo.alloc, &err);
+
+			case occNamesRow:
+				return c::ListCharString_pushBack(&occPush.list.bindingNames, occName, occInfo.alloc, &err);
+
+			case occStaticRow: {
+				c::U32 id{};
+				return c::DescriptorLayoutInfo_addStaticSampler(&occPush.list, c::SamplerInfo{}, &id, occInfo.alloc, &err);
+			}
+
+			case occInfoNamesRow:
+				return c::ListCharString_pushBack(&occInfo.list.bindingNames, occOrdinaryName, occInfo.alloc, &err);
+		}
+
+		return false;
+	};
+
+	const FOccRow occRows[] = {
+		{ "occBinding", occBindingRow, occBindingFlags },
+		{ "occReserved", occReservedRow, c::EDescriptorLayoutFlags_AllowBindlessOnArrays },
+		{ "occNames", occNamesRow, c::EDescriptorLayoutFlags_InternalWeakDeviceRef },
+		{ "occStatic", occStaticRow, c::EDescriptorLayoutFlags_InternalStaticSamplers },
+		{ "occOrdinary", occInfoNamesRow, c::EDescriptorLayoutFlags_AllowBindlessOnArrays }
+	};
+
+	for(c::U64 occI = 0; occI < sizeof(occRows) / sizeof(occRows[0]); ++occI) {
+
+		const FOccRow &occRow = occRows[occI];
+
+		OwnedLayoutInfo occInfo(alloc), occPush(alloc);
+
+		occPush.list.flags = occRow.pushFlags;
+
+		c::Error occSeedErr = c::Error_none();
+
+		if(!Test_assert(t, occRow.name, occSeed(occRow, occInfo, occPush, occSeedErr)))
+			return;
+
+		const void *occPushBindings = occPush.list.bindings.ptr;
+		const void *occPushNames = occPush.list.bindingNames.ptr;
+		const void *occPushSamplers = occPush.list.staticSamplers.ptr;
+		const void *occInfoNames = occInfo.list.bindingNames.ptr;
+
+		c::Error occErr = c::Error_none();
+
+		Test_assert(t, occRow.name, !c::GraphicsDeviceRef_detectLayoutFromEntries(
+			deviceRef, &shader.list, &occEntrypoints,
+			c::EDescriptorLayoutFlags_None,
+			occDetectFlags,
+			nullptr, nullptr,
+			&occPushConst, &occInfo.list, &occPush.list, &occErr
+		));
+
+		Test_assert(t, occRow.name, occErr.genericError == c::EGenericError_InvalidParameter &&
+			occErr.paramId == 4 && occErr.errorSubId == 0
+		);
+
+		if(occRow.kind == occInfoNamesRow) {
+
+			Test_assert(t, occRow.name,
+				occInfo.list.bindingNames.ptr == occInfoNames && occInfo.list.bindingNames.length == 1 &&
+				c::CharString_equalsStringSensitive(&occInfo.list.bindingNames.ptr[0], &occOrdinaryName) &&
+				occInfo.list.bindings.length == 0 && !occInfo.list.immutableSamplers.ptr &&
+				occPush.list.flags == occRow.pushFlags && occPush.list.bindings.length == 0 &&
+				occPush.list.bindingNames.length == 0 && !occPush.list.staticSamplers.ptr
+			);
+
+		} else {
+
+			const c::Bool occBindingKept = occRow.kind != occBindingRow ||
+				c::Buffer_eq(
+					c::Buffer_createRefConst(occPush.list.bindings.ptr, sizeof(c::DescriptorBinding)),
+					c::Buffer_createRefConst(&occBinding, sizeof(c::DescriptorBinding))
+				);
+
+			const c::Bool occNameKept = occRow.kind != occNamesRow ||
+				c::CharString_equalsStringSensitive(&occPush.list.bindingNames.ptr[0], &occName);
+
+			Test_assert(t, occRow.name,
+				occPush.list.flags == occRow.pushFlags &&
+				occPush.list.bindings.ptr == occPushBindings && occPush.list.bindingNames.ptr == occPushNames &&
+				occPush.list.staticSamplers.ptr == occPushSamplers &&
+				occPush.list.bindings.length == (occRow.kind == occBindingRow ? 1 : 0) &&
+				occPush.list.bindingNames.length == (occRow.kind == occNamesRow ? 1 : 0) &&
+				occPush.list.staticSamplers.length == (occRow.kind == occStaticRow ? 1 : 0) &&
+				occBindingKept && occNameKept &&
+				occInfo.list.flags == c::EDescriptorLayoutFlags_None && !occInfo.list.bindings.ptr &&
+				!occInfo.list.bindingNames.ptr && !occInfo.list.immutableSamplers.ptr
+			);
+		}
+	}
+
 	//The detected layouts have to round trip through real creation, since that's what they're for
 
 	if(!Test_assert(t, "createReflectedPushDesc", dev.createDescriptorLayout(
