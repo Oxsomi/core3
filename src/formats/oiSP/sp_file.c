@@ -1106,7 +1106,7 @@ clean:
 
 	//A half derived pipeline would leave orphaned records behind, so every pool is rolled back.
 
-	if (!s_uccess && rollback) {
+	if(!s_uccess && rollback) {
 		ListSPStage_resize(&spFile->stages, stageStart, alloc, NULL);
 		for(U64 i = layoutStart; i < spFile->layouts.length; ++i)
 			PLFile_free(&spFile->layouts.ptrNonConst[i], alloc);
