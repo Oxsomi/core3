@@ -319,6 +319,11 @@ static inline T Buffer_read##T(Buffer buf, U64 off, Bool *success, Error *e_rr) 
 }                                                                                           \
 																							\
 static inline Bool Buffer_write##T(Buffer buf, U64 off, T v, Error *e_rr) {                 \
+	if(Buffer_isConstRef(buf)) {                                                            \
+		if(e_rr)                                                                            \
+			*e_rr = Error_constData(0, 0, "Buffer_write" #T "()::buf should be writable");  \
+		return false;                                                                       \
+	}                                                                                       \
 	buf = Buffer_createRefFromBuffer(buf, false);                                           \
 	if(!Buffer_offset(&buf, off, e_rr)) return false;                                       \
 	return Buffer_append##T(&buf, v, e_rr);                                                 \
