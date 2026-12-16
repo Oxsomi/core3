@@ -539,6 +539,7 @@ clean:
 	return s_uccess;
 }
 
+//Sorted indices compact in one backward sweep; unsorted indices pay an index-list scan per element kept.
 Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -552,53 +553,116 @@ Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Erro
 	if (!indices || !indices->length || !list->length)
 		goto clean;
 
-	GenericList indicesAsGenericList = ListU64_toList(*indices);
-
-	if(!GenericList_sortU64(indicesAsGenericList))
-		retError(clean, Error_invalidParameter(1, 0, "GenericList_eraseAllIndices()::indices sort failed"));
-
-	//Ensure none of them reference out of bounds or are duplicate
-
-	U64 last = U64_MAX;
 	const U64 *indicesPtr = indices->ptr;
 	const U64 *indicesEnd = ListU64_endConst(*indices);
 
-	for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+	//One pass checks whether the indices are strictly ascending.
 
-		if(last == *ptr)
-			retError(clean, Error_alreadyDefined(0, "GenericList_eraseAllIndices()::indices had a duplicate"));
+	Bool sorted = true;
 
-		if(*ptr >= list->length)
-			retError(clean, Error_outOfBounds(
-				0, ptr - indicesPtr, list->length, "GenericList_eraseAllIndices()::indices[i] out of bounds"
-			));
+	for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr + 1 < end; ++ptr) {
 
-		last = *ptr;
+		if(*ptr >= *(ptr + 1)) {
+			sorted = false;
+			break;
+		}
 	}
 
-	//Since we're sorted from small to big,
-	// we can just easily fetch where our next block of memory should go and move it backwards
+	if(sorted) {
 
-	U64 curr = indicesPtr[0];
-	const U64 stride = list->stride;
+		//Ensure none of them reference out of bounds or are duplicate
 
-	for (const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+		U64 last = U64_MAX;
 
-		const U64 me = *ptr + 1;
-		const U64 neighbor = ptr + 1 != end ? *(ptr + 1) : list->length;
+		for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
 
-		if(me == neighbor)
-			continue;
+			if(last == *ptr)
+				retError(clean, Error_alreadyDefined(0, "GenericList_eraseAllIndices()::indices had a duplicate"));
 
-		Buffer_memmove(
-			Buffer_createRef((U8*) list->ptrNonConst + curr * stride, (neighbor - me) * stride),
-			Buffer_createRef((U8*) list->ptrNonConst + me * stride, (neighbor - me) * stride)
-		);
+			if(*ptr >= list->length)
+				retError(clean, Error_outOfBounds(
+					0, ptr - indicesPtr, list->length, "GenericList_eraseAllIndices()::indices[i] out of bounds"
+				));
 
-		curr += neighbor - me;
+			last = *ptr;
+		}
+
+		//Since we're sorted from small to big,
+		// we can just easily fetch where our next block of memory should go and move it backwards
+
+		U64 curr = indicesPtr[0];
+		const U64 stride = list->stride;
+
+		for (const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+
+			const U64 me = *ptr + 1;
+			const U64 neighbor = ptr + 1 != end ? *(ptr + 1) : list->length;
+
+			if(me == neighbor)
+				continue;
+
+			Buffer_memmove(
+				Buffer_createRef((U8*) list->ptrNonConst + curr * stride, (neighbor - me) * stride),
+				Buffer_createRef((U8*) list->ptrNonConst + me * stride, (neighbor - me) * stride)
+			);
+
+			curr += neighbor - me;
+		}
+
+		list->length = curr;
+
+	} else {
+
+		//No allocator exists here to sort a copy, so unsorted indices are validated as they are:
+		//bounds first, then duplicates by comparing each pair.
+
+		for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+
+			if(*ptr >= list->length)
+				retError(clean, Error_outOfBounds(
+					0, ptr - indicesPtr, list->length, "GenericList_eraseAllIndices()::indices[i] out of bounds"
+				));
+		}
+
+		for(U64 i = 0; i < indices->length; ++i) {
+
+			for(U64 j = i + 1; j < indices->length; ++j) {
+				if(indicesPtr[i] == indicesPtr[j])
+					retError(clean, Error_alreadyDefined(0, "GenericList_eraseAllIndices()::indices had a duplicate"));
+			}
+		}
+
+		//Compaction keeps every element whose index is not in the list; the index list is scanned per element kept.
+
+		U64 write = 0;
+		const U64 stride = list->stride;
+
+		for(U64 read = 0; read < list->length; ++read) {
+
+			Bool erase = false;
+
+			for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+
+				if(*ptr == read) {
+					erase = true;
+					break;
+				}
+			}
+
+			if(erase)
+				continue;
+
+			if(write != read)
+				Buffer_memmove(
+					Buffer_createRef((U8*) list->ptrNonConst + write * stride, stride),
+					Buffer_createRef((U8*) list->ptrNonConst + read * stride, stride)
+				);
+
+			++write;
+		}
+
+		list->length = write;
 	}
-
-	list->length = curr;
 
 clean:
 	return s_uccess;
