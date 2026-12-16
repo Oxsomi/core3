@@ -96,6 +96,18 @@ namespace {
 			);
 		};
 
+		TransferAlloc owner{ t->alloc, 0, 0, 0, 0 };
+		const Allocator alloc{ &owner, Transfer_alloc, Transfer_free };
+		const file::Types types(&alloc);
+		oxc::Buffer out(*t->alloc);
+
+		if(!Test_assert(t, "read into a buffer with a different allocator", read(types, out, &t->err)))
+			return;
+
+		Test_assert(t, "one output allocation", owner.live == 1 && Buffer_length(out.handle()) == size);
+		out.release();
+		Test_assert(t, "release uses the source allocator", !owner.live);
+
 		check(size, false);
 
 		if(indexSize)

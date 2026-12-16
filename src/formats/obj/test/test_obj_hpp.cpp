@@ -80,4 +80,15 @@ extern "C" void Test_objTransfer(oxc::c::Test *t) {
 			bytes, types, out, indices, nullptr, nullptr, info, types.memStream.type.alloc, EMeshFlags_None, err
 		);
 	}, 3 * sizeof(U32));
+
+	const file::Types fileTypes(t->alloc);
+	oxc::Buffer shared(*t->alloc);
+	MeshInfo info{};
+	Error err = Error_none();
+
+	Test_assert(t, "one buffer cannot hold both outputs", !obj::read(
+		bytes, fileTypes, shared, shared, nullptr, nullptr, info, t->alloc, EMeshFlags_None, &err
+	) && err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId);
+
+	Test_assert(t, "positions kept on duplicate output", Buffer_length(shared.handle()) == 9 * sizeof(F32));
 }

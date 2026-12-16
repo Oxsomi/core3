@@ -52,10 +52,22 @@ namespace oxc {
 
 		[[nodiscard]] inline c::Bool moveSink(RefPtr<c::OxStream> &sink, Buffer &out, c::Error *e_rr) noexcept {
 
+			if(out.handle().ptr) {
+				if(e_rr)
+					*e_rr = c::Error_invalidParameter(1, 0, "moveSink() output is already occupied");
+				return false;
+			}
+
 			c::MemoryStreamRef *ref = sink.steal();
-			const c::Bool moved = c::MemoryStream_move(&ref, &out.handle(), e_rr);
-			c::RefPtr_dec(&ref);
-			return moved;
+			Buffer result(*ref->refPtrType->alloc);
+
+			if(!c::MemoryStream_move(&ref, &result.handle(), e_rr)) {
+				c::RefPtr_dec(&ref);
+				return false;
+			}
+
+			out = (Buffer&&) result;
+			return true;
 		}
 	}
 
