@@ -1165,6 +1165,8 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "Raytracing/AS");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
@@ -1344,6 +1346,53 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 
 		Test_assert(t, "ommRejectedNothing", !badOmm && !rawOmm);
 	}
+
+	//The rows for the 128 byte alignment the create call checks on both its input and entry buffers
+
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayMicromapOpacity) {
+
+		const OpacityMicromapUsage usage = {
+			.count = 1, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
+		};
+
+		gfx::OpacityMicromap alignedOmm;
+		Error alignedErr = Error_none();
+
+		const Bool alignedCreated = dev.createOpacityMicromap(OpacityMicromapCreateInfo_uniform(
+			ERTASBuildFlags_None, &positionData, &positionData, sizeof(OpacityMicromapEntry), &usage
+		), "Test BLAS", alignedOmm, &alignedErr);
+
+		Test_assert(t, "ommAlignedAccepted", alignedCreated);
+
+		//One byte off the natural offset leaves every other check satisfied
+
+		const DeviceData misaligned = {
+			.buffer = positionData.buffer, .offset = positionData.offset + 1, .len = positionData.len - 1
+		};
+
+		const auto refused = [&](const C8 *name, const DeviceData &input, const DeviceData &entry, U32 subId) {
+
+			gfx::OpacityMicromap bad;
+			Error err = Error_none();
+
+			const Bool created = dev.createOpacityMicromap(OpacityMicromapCreateInfo_uniform(
+				ERTASBuildFlags_None, &input, &entry, sizeof(OpacityMicromapEntry), &usage
+			), "Test BLAS", bad, &err);
+
+			const Bool refusal = !created && bad.data() == nullptr &&
+				err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == subId;
+
+			Test_assert(t, name, refusal);
+		};
+
+		refused("ommMisalignedInput", misaligned, positionData, 1);
+		refused("ommMisalignedEntry", positionData, misaligned, 2);
+	}
+
+	else
+		Test_print(
+			t, "Device lacks opacity micromaps (Vulkan needs VK_KHR_opacity_micromap), skipping alignment tests"
+		);
 
 	const c::BLASGeometry blasInfoGeometry = c::BLASGeometry_unindexed(c::ETextureFormatId_RGBA32f, 0, 16, positionData);
 
