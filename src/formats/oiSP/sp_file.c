@@ -238,6 +238,67 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_VertexBufferStride:
 			return 4095;
 
+		//Supply turns away what the reader would refuse on read, so the bounds below are the ones
+		// SPFile_validateStored and the reader's blend and render target count checks enforce, not the
+		// width the field happens to be stored in.
+
+		case ESPField_Msaa:
+			return (U32) (EMSAASamples_Count - 1);
+
+		case ESPField_TopologyMode:
+			return (U32) (EToplogyMode_Count - 1);
+
+		case ESPField_PatchControlPoints:
+			return 32;
+
+		case ESPField_RenderTargetCount:
+			return 8;
+
+		case ESPField_RenderTargetFormat:
+			return (U32) (ETextureFormatId_Count - 1);
+
+		case ESPField_DepthFormat:
+			return (U32) (EDepthStencilFormat_Count - 1);
+
+		case ESPField_DepthStencilFlags:
+			return (U32) (EDepthStencilFlags_DepthWrite | EDepthStencilFlags_StencilTest);
+
+		case ESPField_DepthCompare:
+		case ESPField_StencilCompare:
+			return (U32) (ECompareOp_Count - 1);
+
+		case ESPField_StencilFail:
+		case ESPField_StencilPass:
+		case ESPField_StencilDepthFail:
+			return (U32) (EStencilOp_Count - 1);
+
+		case ESPField_CullMode:
+			return (U32) (ECullMode_Count - 1);
+
+		case ESPField_RasterizerFlags:
+			return (U32) (
+				ERasterizerFlags_IsClockWise | ERasterizerFlags_IsWireframeExt |
+				ERasterizerFlags_EnableDepthClamp | ERasterizerFlags_EnableDepthBias
+			);
+
+		case ESPField_BlendLogicOp:
+			return (U32) (ELogicOpExt_Count - 1);
+
+		case ESPField_BlendWriteMask:
+			return (U32) EWriteMask_All;
+
+		case ESPField_BlendSrc:
+		case ESPField_BlendDst:
+		case ESPField_BlendSrcAlpha:
+		case ESPField_BlendDstAlpha:
+			return (U32) (EBlend_Count - 1);
+
+		case ESPField_BlendOp:
+		case ESPField_BlendOpAlpha:
+			return (U32) (EBlendOp_Count - 1);
+
+		//Fields the reader does not bound tighter than their storage keep the storage bound.
+
 		case ESPField_LayoutSamplerFilter:
 		case ESPField_LayoutSamplerAddressU:
 		case ESPField_LayoutSamplerAddressV:
@@ -245,28 +306,9 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_LayoutSamplerAniso:
 		case ESPField_LayoutSamplerBorder:
 		case ESPField_LayoutSamplerCompareOp:
-		case ESPField_RenderTargetFormat:
-		case ESPField_RenderTargetCount:
 		case ESPField_BlendTargetMask:
-		case ESPField_BlendLogicOp:
-		case ESPField_BlendWriteMask:
-		case ESPField_BlendSrc:
-		case ESPField_BlendDst:
-		case ESPField_BlendSrcAlpha:
-		case ESPField_BlendDstAlpha:
-		case ESPField_BlendOp:
-		case ESPField_BlendOpAlpha:
-		case ESPField_DepthFormat:
-		case ESPField_DepthStencilFlags:
-		case ESPField_DepthCompare:
-		case ESPField_StencilCompare:
-		case ESPField_StencilFail:
-		case ESPField_StencilPass:
-		case ESPField_StencilDepthFail:
 		case ESPField_StencilWriteMask:
 		case ESPField_StencilReadMask:
-		case ESPField_Msaa:
-		case ESPField_TopologyMode:
 		case ESPField_MaxRecursionDepth:
 		case ESPField_RaytracingFlags:
 			return U8_MAX;
@@ -274,8 +316,6 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_LayoutSamplerMipBias:
 		case ESPField_LayoutSamplerMinLod:
 		case ESPField_LayoutSamplerMaxLod:
-		case ESPField_CullMode:
-		case ESPField_RasterizerFlags:
 			return U16_MAX;
 
 		default:
