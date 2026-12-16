@@ -29,11 +29,11 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
+using namespace oxc::c;
+
 #if _PLATFORM_TYPE == PLATFORM_WEB
 
 	#include <emscripten/emscripten.h>
-
-	using namespace oxc::c;
 
 	EM_JS(int, Test_canvasInstall, (int present), {
 		const g = globalThis;
@@ -218,10 +218,7 @@ namespace oxc { namespace c {
 //The entry the bundle's suite table calls.
 //The rows only mean anything on the web target, so every other platform prints why it skips and returns.
 
-extern "C" void Test_platformsWindowCanvas(oxc::c::Test *t) {
-
-	using namespace oxc;
-	using namespace oxc::c;
+extern "C" void Test_platformsWindowCanvas(Test *t) {
 
 	Test_setModule(t, "Window/Canvas");
 
