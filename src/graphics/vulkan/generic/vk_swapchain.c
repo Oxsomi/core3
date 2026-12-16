@@ -20,6 +20,8 @@
 
 //graphics/vulkan/generic/vk_swapchain.c
 
+#include "types/base/thread.h"
+#include "types/base/constants.h"
 #include "types/container/list_impl.h"
 #include "graphics/generic/swapchain.h"
 #include "graphics/generic/device.h"
@@ -388,6 +390,9 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 	// handle above is retired, so it must never be acquired from or named as oldSwapchain a second time, and the
 	// proof recorded against it belongs to a generation that can no longer present.
 
+	//Until replacement succeeds no window orientation matches, even if the old size comes back before the retry.
+
+	swapchain->orientation = U16_MAX;
 	swapchainExt->swapchain = NULL;
 	swapchainExt->proofImageValid = false;
 	swapchainExt->proofRecorded = false;
@@ -627,9 +632,39 @@ void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevic
 	ListVkSemaphore_clear(&swapchainExt->retiredPresentSemaphores, NULL);
 }
 
-void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) {
+//At the last reference no submit can still take this swapchain's lock. Other surfaces can use the same queues.
+// A frame fence alone says nothing about the last presentation, and there is no next acquire at shutdown.
 
-	(void) alloc;
+static void VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice *deviceExt, const Allocator *alloc) {
+
+	const VkQueue queue = deviceExt->queues[EVkCommandQueue_Graphics].queue;
+
+	//If the device-wide wait fails, the graphics queue alone covers both submit and present.
+	// Never release a semaphore on an allocation failure. Device loss ends the wait.
+
+	for(Bool all = true; !AtomicI64_load(&deviceExt->lost); all = false) {
+
+		Error err = Error_none();
+		const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+		const Bool done = AtomicI64_load(&deviceExt->lost) || VkGraphicsDevice_check(
+			deviceExt, all ? deviceExt->deviceWaitIdle(deviceExt->device) : deviceExt->queueWaitIdle(queue), &err
+		);
+
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&device->lock);
+
+		if(done)
+			break;
+
+		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
+
+		if(!all && !AtomicI64_load(&deviceExt->lost))
+			Thread_sleep(SECOND);
+	}
+}
+
+void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) {
 
 	SwapchainRef *swapchainRef = (RefPtr*) swapchain - 1;
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
@@ -638,17 +673,12 @@ void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
 	const VkGraphicsInstance *instanceExt = GraphicsInstance_ext(GraphicsInstanceRef_ptr(device->instance), Vk);
 
-	//A surface going away ends the wait a retired generation lives on: there is no acquire left that could prove
-	// its presentations done. The unextended backend has no presentation-completion query, so what is left is one
-	// checked vkDeviceWaitIdle at terminal release - never on a resize, never in a frame - taken under the swapchain
-	// lock the release path already holds, with nothing else able to be inside this surface. It proves the device is
-	// finished with those images, not that the compositor handed them back; without VK_KHR_present_wait that
-	// difference cannot be observed at all, which is why the proof above goes through a re-acquisition instead.
+	if(swapchainExt->needsPresentWait)
+		VkSwapchain_waitForPresent(device, deviceExt, alloc);
 
-	if(swapchainExt->retiredChains.length) {
-		VkGraphicsDevice_check(deviceExt, deviceExt->deviceWaitIdle(deviceExt->device), NULL);
-		VkSwapchain_releaseRetired(swapchainExt, deviceExt);
-	}
+	VkSwapchain_releaseRetired(swapchainExt, deviceExt);
+	ListVkSwapchainKHR_free(&swapchainExt->retiredChains, alloc);
+	ListVkSemaphore_free(&swapchainExt->retiredPresentSemaphores, alloc);
 
 	//Bounded by the semaphore list rather than by the image count:
 	// a swapchain that owns its images never created any, so the two no longer move together.

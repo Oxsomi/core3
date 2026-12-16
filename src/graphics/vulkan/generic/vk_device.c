@@ -984,6 +984,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	getVkFunctionDevice(clean, vkDestroyDescriptorPool, deviceExt->destroyDescriptorPool);
 	getVkFunctionDevice(clean, vkDestroyPipelineLayout, deviceExt->destroyPipelineLayout);
 	getVkFunctionDevice(clean, vkDeviceWaitIdle, deviceExt->deviceWaitIdle);
+	getVkFunctionDevice(clean, vkQueueWaitIdle, deviceExt->queueWaitIdle);
 	getVkFunctionDevice(clean, vkCreateCommandPool, deviceExt->createCommandPool);
 	getVkFunctionDevice(clean, vkResetCommandPool, deviceExt->resetCommandPool);
 	getVkFunctionDevice(clean, vkAllocateCommandBuffers, deviceExt->allocateCommandBuffers);
@@ -2324,6 +2325,33 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	//Acquire swapchain images
 
+	//A failed replacement can retire the old chain without installing a new one. Check the entire batch before
+	// taking an image from any surface, since an empty submit can consume its signal but cannot return the image.
+
+	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
+
+		const Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
+
+		if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+			continue;
+
+		const VkSwapchain *ext = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
+
+		if (
+			!ext->swapchain || !ext->semaphores.ptr || ext->semaphores.length != device->framesInFlight ||
+			!ext->presentSemaphores.ptr || !swapchain->base.images || ext->presentSemaphores.length != swapchain->base.images
+		)
+			retError(clean, Error_invalidState(0, "VkGraphicsDevice_submitCommands() swapchain needs a successful resize"));
+
+		for(U64 j = 0; j < ext->semaphores.length; ++j)
+			if(!ext->semaphores.ptr[j])
+				retError(clean, Error_invalidState(0, "VkGraphicsDevice_submitCommands() missing acquire semaphore"));
+
+		for(U64 j = 0; j < ext->presentSemaphores.length; ++j)
+			if(!ext->presentSemaphores.ptr[j])
+				retError(clean, Error_invalidState(0, "VkGraphicsDevice_submitCommands() missing present semaphore"));
+	}
+
 	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
 		Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
@@ -2378,6 +2406,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			));
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
+		swapchainExt->needsPresentWait = true;
 
 		//The semaphore first, and counted, since from here on a failed frame still has to wait on it (see clean).
 

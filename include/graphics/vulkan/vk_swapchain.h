@@ -45,7 +45,8 @@ typedef struct VkSwapchain {
 	U32 proofSlot;                   //Frame slot of the submit that waited on its acquisition
 	Bool proofImageValid;            //A presentation recorded proofImage; image 0 is a valid index, hence the bit
 	Bool proofRecorded;              //proofSlot and proofCounter belong to an accepted submit
-	U8 padding0[6];
+	Bool needsPresentWait;          //An acquired image can outlive its frame, even without a resize
+	U8 padding0[5];
 } VkSwapchain;
 
 //Lets go of every generation a recreation retired against this surface, chains and their present semaphores at the

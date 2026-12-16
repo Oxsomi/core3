@@ -137,15 +137,6 @@ typedef struct VkGraphicsDevice {
 	VkDeviceMemory breadcrumbMemory;
 	VkBuffer breadcrumbBuffer;
 
-	//Bit i: whether commitFence[i] has a signal queued, from a successful vkQueueSubmit until the fence is reset.
-	//While clear the fence is unsignaled with nothing pending, so the next submit at that slot skips the wait and the
-	// reset and uses it directly; a device wait skips it as well.
-	//A frame that fails still submits empty to keep it set (see VkGraphicsDevice_submitCommands); only a
-	// vkQueueSubmit that itself fails leaves it clear.
-
-	U8 commitFencePending;
-	U8 padding0[7];
-
 	//Timing (EGraphicsFeatures2_Timestamps): one query pool per frame in flight, host-read at the fence-gated
 	// recycle a frame later. timestampPeriod is nanoseconds per tick, timestampValidBits the meaningful low bits on
 	// the graphics queue, and timestampCursor the transient next slot while an op walk records.
@@ -324,6 +315,7 @@ typedef struct VkGraphicsDevice {
 	PFN_vkResetDescriptorPool resetDescriptorPool;
 	PFN_vkDestroyPipelineLayout destroyPipelineLayout;
 	PFN_vkDeviceWaitIdle deviceWaitIdle;
+	PFN_vkQueueWaitIdle queueWaitIdle;
 	PFN_vkCreateCommandPool createCommandPool;
 	PFN_vkResetCommandPool resetCommandPool;
 	PFN_vkAllocateCommandBuffers allocateCommandBuffers;
@@ -371,7 +363,15 @@ typedef struct VkGraphicsDevice {
 
 	Bool hasDistinctMemory;
 	Bool hasOnlyLocalMemory;
-	U8 padding1[6];
+
+	//Bit i: whether commitFence[i] has a signal queued, from a successful vkQueueSubmit until the fence is reset.
+	//While clear the fence is unsignaled with nothing pending, so the next submit at that slot skips the wait and the
+	// reset and uses it directly; a device wait skips it as well.
+	//A frame that fails still submits empty to keep it set (see VkGraphicsDevice_submitCommands); only a
+	// vkQueueSubmit that itself fails leaves it clear.
+
+	U8 commitFencePending;
+	U8 padding1[5];
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS        //For fallback to query memory usage
 		IDXGIAdapter3 *dxgiAdapter;
