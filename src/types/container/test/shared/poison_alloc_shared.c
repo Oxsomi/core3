@@ -27,8 +27,6 @@
 
 #include <stdlib.h>
 
-//In C rather than C++: the poison allocator implements the C Allocator contract, so its two
-// functions must match the C AllocFunc/FreeFunc pointer types exactly; basic_alloc.c is C too.
 Bool Poison_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -59,4 +57,14 @@ void Poison_free(void *allocator, Buffer buf) {
 
 	if(p->count < 16)
 		p->blocks[p->count++] = buf.ptrNonConst;
+
+	else free(buf.ptrNonConst);
+}
+
+void Poison_release(PoisonAlloc *allocator) {
+
+	for(U64 i = 0; i < allocator->count; ++i)
+		free(allocator->blocks[i]);
+
+	allocator->count = 0;
 }

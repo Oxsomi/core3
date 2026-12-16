@@ -247,10 +247,9 @@ namespace oxc {
 		}
 
 		//Creation.
-		//Each resets *this first, so a String can be refilled without leaking.
+		//Each releases the old contents, so a String can be refilled without leaking.
 
-		//from may view this String; the copy is built in a local first, because release()
-		// below would free the bytes the copy reads from.
+		//from may view this String; the old contents stay if this fails.
 		[[nodiscard]] c::Bool createCopy(const StringView &from, c::Error *e_rr = nullptr) noexcept {
 			c::CharString local = c::CharString{};
 			const c::Bool res = c::CharString_createCopy(from.handle(), alloc, &local, e_rr);
@@ -269,8 +268,7 @@ namespace oxc {
 		}
 
 		//NEVER pass user generated content as the format; use "%.*s" with length + ptr instead.
-		//The fmt arguments may view this String; the result is built in a local first,
-		// because release() below would free the bytes the arguments read.
+		//The arguments may view this String; the old contents stay if this fails.
 		[[nodiscard]] c::Bool format(c::Error *e_rr, const c::C8 *fmt, ...) noexcept {
 			c::CharString local = c::CharString{};
 

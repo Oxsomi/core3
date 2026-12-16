@@ -38,6 +38,9 @@ typedef struct PoisonAlloc {
 Bool Poison_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
 void Poison_free(void *allocator, Buffer buf);
 
+//Frees the blocks that were kept, call it after everything that used the allocator is gone.
+void Poison_release(PoisonAlloc *allocator);
+
 #ifdef __cplusplus
 	}
 #endif

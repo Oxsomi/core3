@@ -61,22 +61,17 @@ Bool CharString_appendString(CharString *s, const CharString *other, const Alloc
 	if (CharString_isRef(*s) && oldLen)
 		retError(clean, Error_invalidParameter(0, 0, "CharString_appendString()::s has to be managed memory"));
 
-	//other may view s's own buffer; resize can move that buffer, so remember where the
-	// source sits inside s and read it back from the resized buffer.
+	//other may view s itself and resize can move that buffer
+
 	const Bool inside = other->ptr >= s->ptr && other->ptr < s->ptr + oldLen;
 	const U64 srcOff = inside ? (U64) (other->ptr - s->ptr) : 0;
 
 	gotoIfError3(clean, CharString_resize(s, oldLen + otherl, other->ptr[0], allocator, e_rr));
 
-	if(inside) {
-
-		//The source and the appended range can overlap; memmove, not memcpy.
-		Buffer_memmove(
-			Buffer_createRef((U8*) s->ptrNonConst + oldLen, otherl),
-			Buffer_createRef((U8*) s->ptrNonConst + srcOff, otherl)
-		);
-	} else
-		Buffer_memcpy(Buffer_createRef((U8*) s->ptrNonConst + oldLen, otherl), CharString_bufferConst(*other));
+	Buffer_memcpy(
+		Buffer_createRef((U8*) s->ptrNonConst + oldLen, otherl),
+		inside ? Buffer_createRefConst(s->ptr + srcOff, otherl) : CharString_bufferConst(*other)
+	);
 
 clean:
 	return s_uccess;
@@ -151,9 +146,8 @@ Bool CharString_insertString(CharString *s, const CharString *other, U64 i, cons
 	if (!otherl)
 		goto clean;
 
-	//other may view s's own buffer; resize can move that buffer and the shift below moves
-	// the bytes at and after i, so remember where the source sits inside s and read it
-	// back from its shifted position in the resized buffer.
+	//other may view s itself; resize can move that buffer and the shift below moves everything from i on
+
 	const Bool inside = other->ptr >= s->ptr && other->ptr < s->ptr + oldLen;
 	const U64 srcOff = inside ? (U64) (other->ptr - s->ptr) : 0;
 
@@ -166,20 +160,14 @@ Bool CharString_insertString(CharString *s, const CharString *other, U64 i, cons
 		Buffer_createRef(s->ptrNonConst + i, oldLen - i)
 	);
 
-	//The shift above moved every byte at and after i otherl to the right; a source that
-	// sat in that range now sits otherl further on.
-	const U64 srcPos = inside && srcOff >= i ? srcOff + otherl : srcOff;
+	//A view that crosses i still finds its bytes in place, but overlaps the destination
 
-	if(inside)
-		Buffer_memcpy(
-			Buffer_createRef(s->ptrNonConst + i, otherl),
-			Buffer_createRef((U8*) s->ptrNonConst + srcPos, otherl)
-		);
-	else
-		Buffer_memcpy(
-			Buffer_createRef(s->ptrNonConst + i, otherl),
-			CharString_bufferConst(*other)
-		);
+	const U64 srcPos = srcOff >= i ? srcOff + otherl : srcOff;
+
+	Buffer_memmove(
+		Buffer_createRef(s->ptrNonConst + i, otherl),
+		inside ? Buffer_createRefConst(s->ptr + srcPos, otherl) : CharString_bufferConst(*other)
+	);
 
 clean:
 	return s_uccess;
