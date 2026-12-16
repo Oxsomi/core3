@@ -22,7 +22,6 @@
 
 #pragma once
 #include "types/base/types.h"
-#include "types/base/buffer_base.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -80,19 +79,6 @@ typedef enum EControllerFlag {
 } EControllerFlag;
 
 Bool Controller_create(Controller *result, const Allocator *alloc, Error *e_rr);
-
-//One axis range, as the kernel's EVIOCGABS reports it. min == max means the pad has no such axis.
-typedef struct ControllerEvdevRange { I32 min, max; } ControllerEvdevRange;
-
-typedef struct ControllerEvdev {
-	ControllerEvdevRange ranges[EControllerAxis_Count];   //Indexed by EControllerAxis_LeftX - EControllerAxis_Begin
-	Bool dropping;                                        //Set by SYN_DROPPED until the next SYN_REPORT
-	U8 padding[7];
-} ControllerEvdev;
-
-//events: whole struct input_event records of a 64-bit kernel (24 bytes: 16 time bytes, U16 type, U16 code,
-// I32 value, native byte order). Applied in order; the caller calls InputDevice_markUpdate per frame, not this.
-Bool ControllerEvdev_decode(ControllerEvdev *state, Controller *controller, Buffer events, Error *e_rr);
 
 #ifdef __cplusplus
 	}

@@ -530,4 +530,26 @@ void WindowManager_updateExt(WindowManager *manager) {
 	else wl_display_cancel_read(display);
 
 	wl_display_dispatch_pending(display);
+
+	//Gamepad input rides this same step. Only a window that is up, active and focused is read, and only a
+	// physical window has the platform data the reader needs; a virtual window has no extension to reach.
+	for(U64 i = 0; i < manager->windows.length; ++i) {
+
+		Window *w = RefPtr_data(manager->windows.ptr[i], Window);
+
+		if(!w || w->type != EWindowType_Physical)
+			continue;
+
+		const EWindowFlags ready = (EWindowFlags)(EWindowFlags_IsFinalized | EWindowFlags_IsActive |
+			EWindowFlags_IsFocussed
+		);
+
+		if((w->flags & ready) != ready)
+			continue;
+
+		if(w->flags & EWindowFlags_ShouldTerminate)
+			continue;
+
+		ControllerEvdev_service(w, WindowExt(w, LWindow));
+	}
 }

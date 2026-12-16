@@ -25,9 +25,19 @@
 #include "types/base/error.h"
 
 //Symbols shared between the lwindow*.c translation units only.
+//The Linux controller test includes them from C++, so they are declared with C linkage.
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
+typedef struct InputDevice InputDevice;
 
 //lwindow.c; creates an anonymous shm fd of the requested size.
 Bool LWindow_openShmFd(U64 size, I32 *fdOut, Error *e_rr);
+
+//lwindow_input.c; releases the buttons and reset-on-input-loss axes one device still holds.
+void LWindow_resetDeviceInput(Window *w, InputDevice *dev);
 
 //lwindow_decor.c; client-side decoration bar drawing and (re)allocation.
 void LWindow_redrawBar(Window *w);
@@ -41,3 +51,7 @@ extern const struct wl_touch_listener LWindow_touchListener;
 //lwindow_monitor.c; tracks which outputs the window is currently on.
 extern const struct wl_surface_listener LWindow_surfaceListener;
 void LWindow_updateMonitors(Window *w);
+
+#ifdef __cplusplus
+	}
+#endif

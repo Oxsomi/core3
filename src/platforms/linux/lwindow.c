@@ -393,6 +393,9 @@ void WindowManager_freePhysical(Window *w) {
 	if(w->nativeHandle && manager && manager->display)
 		wl_display_roundtrip(manager->display);
 
+	//The device list may already be gone by now, so this only closes the pad fds.
+	ControllerEvdev_closeFds(lwin);
+
 	if(lwin->keyboard)      wl_keyboard_destroy(lwin->keyboard);
 	if(lwin->touch)         wl_touch_destroy(lwin->touch);
 	if(lwin->barPointer)    wl_pointer_destroy(lwin->barPointer);
@@ -641,6 +644,12 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	LWindow *lwin = WindowExt(w, LWindow);
 	lwin->fileDescriptor = -1;
 	lwin->frameReady     = true;
+
+	//Gamepads are opened while this window has focus; until then nothing is open.
+	lwin->padWatchFd = -1;
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		lwin->padSlots[i].fd = -1;
 
 	//xkb context for keyboard input
 	lwin->xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
