@@ -24,7 +24,7 @@ find_package(spirv_reflect REQUIRED)
 
 file(GLOB_RECURSE compilerHeaders CONFIGURE_DEPENDS "../../include/shader_compiler/*.h")
 file(GLOB_RECURSE compilerSources CONFIGURE_DEPENDS "*.c" "*.cpp")	# Some CPP to interface with DXC
-list(FILTER compilerSources EXCLUDE REGEX "/test/")	# Test TUs build into their own target, not the lib
+list(FILTER compilerSources EXCLUDE REGEX "/test(|_isa)/")	# Test TUs build into their own target, not the lib
 
 # SHARED folds DXC and SPIRV-Tools into one module instead of into every executable that links this.
 # There's no runtime selection here (unlike graphics, which loads a backend and asks it for a table), so consumers link it the
@@ -193,6 +193,64 @@ if(EnableTests AND OxC3TestExecutables)
 
 	if(TARGET OxC3_rga)
 		add_dependencies(OxC3_shader_compiler_test OxC3_rga)
+	endif()
+
+	# The isolated SPIR-V ISA process-output allocator rows. They need their own executable folder: the rows
+	# place a deterministic amdllpc stand-in at rga/utils/ next to that exe, so the app-dir relative lookup finds
+	# the stand-in and the installed tool is never touched. The stand-in is a POSIX shell script, so the suite
+	# builds only where that exists; no coverage on Windows.
+
+	if(UNIX AND NOT ANDROID AND NOT EMSCRIPTEN)
+
+		# The marker file the stand-in appends to lives in the working directory (the File API only serves paths
+		# inside it), so give the suite a folder of its own in the build tree.
+		file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/isa_work")
+
+		oxc3_add_test(
+			NAME        OxC3_shader_compiler_isa_test
+			FOLDER      Oxsomi/test/graphics
+			DIR         test_isa
+			LIBS        OxC3_shader_compiler OxC3_platforms OxC3_types_test
+			WORKING_DIR "${CMAKE_CURRENT_BINARY_DIR}/isa_work"
+		)
+
+		# A separate output folder keeps the suite's exe away from the rga/ bundle that lands next to the other
+		# test executables, so the app-dir lookup can only ever find the stand-in copied in below. The folder has
+		# to be set per config as well as plain: this tree also builds under conan, which sets
+		# CMAKE_CONFIGURATION_TYPES, and a per-config output directory property wins over the plain one.
+		set(_isaConfigs ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
+		list(REMOVE_DUPLICATES _isaConfigs)
+
+		foreach(_isaConfig ${_isaConfigs})
+			string(TOUPPER ${_isaConfig} _isaConfigUpper)
+			if(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_isaConfigUpper})
+				set_target_properties(OxC3_shader_compiler_isa_test PROPERTIES
+					RUNTIME_OUTPUT_DIRECTORY_${_isaConfigUpper} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_isaConfigUpper}}/isa_test"
+				)
+			endif()
+		endforeach()
+
+		if(CMAKE_RUNTIME_OUTPUT_DIRECTORY AND NOT CMAKE_CONFIGURATION_TYPES)
+			set_target_properties(OxC3_shader_compiler_isa_test PROPERTIES
+				RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/isa_test"
+			)
+		endif()
+
+		# The stand-in rides along after every link, wherever the exe ended up. cmake -E copies keep the
+		# executable bit the source file carries.
+		add_custom_command(TARGET OxC3_shader_compiler_isa_test POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:OxC3_shader_compiler_isa_test>/rga/utils"
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				"${CMAKE_CURRENT_SOURCE_DIR}/test_isa/amdllpc_fixture.sh"
+				"$<TARGET_FILE_DIR:OxC3_shader_compiler_isa_test>/rga/utils/amdllpc"
+		)
+
+		if(EnableASAN)
+			oxc3_test_env(OxC3_shader_compiler_isa_test
+				"LSAN_OPTIONS=string_append:,suppressions=${CMAKE_SOURCE_DIR}/cmake/lsan_suppressions.txt"
+			)
+		endif()
+
 	endif()
 
 	# The leak suppressions are the same ones the build uses, DXC and SPIRV-Reflect leaving allocations
