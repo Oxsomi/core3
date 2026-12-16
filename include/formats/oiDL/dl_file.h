@@ -52,7 +52,8 @@ typedef U8 DLSettingsFlags;       //EDLSettingsFlags
 
 typedef struct DLSettings {
 
-	//Is compared as U64[7], which works because in DLFile::settings it's 8-byte aligned
+	//DLFile_combine compares the bytes up to iv as one block; iv and padding are left out, because
+	// every write draws a fresh root iv and a read stores it here.
 
 	XXCompressionType compressionType;
 	XXEncryptionType encryptionType;

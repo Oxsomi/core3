@@ -35,6 +35,7 @@ void Test_DLCreateFromList(Test *t);
 void Test_DLRoundtripPlain(Test *t);
 void Test_DLRoundtripEncrypted(Test *t);
 void Test_DLCombine(Test *t);
+void Test_DLCombineSettings(Test *t);  //Defined in the C++ TU test_oiDL_combine_settings.cpp
 void Test_DLFindLoadedString(Test *t);
 void Test_DLStreams(Test *t);
 void Test_DLStress(Test *t);

@@ -43,6 +43,7 @@ OXC3_TEST_MAIN(formats_oiDL) {
 	Test_DLRoundtripPlain(&t);
 	Test_DLRoundtripEncrypted(&t);
 	Test_DLCombine(&t);
+	Test_DLCombineSettings(&t);
 	Test_DLFindLoadedString(&t);
 	Test_DLStreams(&t);
 	Test_DLStress(&t);
