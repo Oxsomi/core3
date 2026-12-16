@@ -21,6 +21,7 @@
 //audio/test/interface/test_audio_al_error_mapping.cpp
 
 #include "types/base/error.hpp"
+#include "types/container/string.hpp"
 #include <stddef.h>
 
 namespace oxc { namespace c {
@@ -38,23 +39,29 @@ extern "C" void Test_audioAlErrorMapping(Test *t) {
 		const C8 *name;
 		Bool context;
 		ALenum code;
+		const C8 *message;
 	} failures[] = {
-		{ "AL_INVALID_NAME",       false,  AL_INVALID_NAME },
-		{ "AL_INVALID_ENUM",       false,  AL_INVALID_ENUM },
-		{ "AL_INVALID_VALUE",      false,  AL_INVALID_VALUE },
-		{ "AL_INVALID_OPERATION",  false,  AL_INVALID_OPERATION },
-		{ "AL_OUT_OF_MEMORY",      false,  AL_OUT_OF_MEMORY },
-		{ "ALC_INVALID_DEVICE",    true,   ALC_INVALID_DEVICE },
-		{ "ALC_INVALID_CONTEXT",   true,   ALC_INVALID_CONTEXT },
-		{ "ALC_INVALID_ENUM",      true,   ALC_INVALID_ENUM },
-		{ "ALC_INVALID_VALUE",     true,   ALC_INVALID_VALUE },
-		{ "ALC_OUT_OF_MEMORY",     true,   ALC_OUT_OF_MEMORY }
+		{ "AL_INVALID_NAME",       false,  AL_INVALID_NAME, "OpenAL: Invalid name parameter." },
+		{ "AL_INVALID_ENUM",       false,  AL_INVALID_ENUM, "OpenAL: Invalid enum parameter." },
+		{ "AL_INVALID_VALUE",      false,  AL_INVALID_VALUE, "OpenAL: Invalid parameter value." },
+		{ "AL_INVALID_OPERATION",  false,  AL_INVALID_OPERATION, "OpenAL: Illegal call." },
+		{ "AL_OUT_OF_MEMORY",      false,  AL_OUT_OF_MEMORY, "OpenAL: Unable to allocate memory." },
+		{ "ALC_INVALID_DEVICE",    true,   ALC_INVALID_DEVICE, "OpenAL: Invalid device." },
+		{ "ALC_INVALID_CONTEXT",   true,   ALC_INVALID_CONTEXT, "OpenAL: Invalid context." },
+		{ "ALC_INVALID_ENUM",      true,   ALC_INVALID_ENUM, "OpenAL: Invalid enum parameter." },
+		{ "ALC_INVALID_VALUE",     true,   ALC_INVALID_VALUE, "OpenAL: Invalid parameter value." },
+		{ "ALC_OUT_OF_MEMORY",     true,   ALC_OUT_OF_MEMORY, "OpenAL: Unable to allocate memory." }
 	};
 
 	for(const auto &row : failures) {
 		auto err = oxc::Error::none();
 		const Bool ok = row.context ? alcProcessError(row.code, &err) : alProcessError(row.code, &err);
-		Test_assert(t, row.name, !ok && err.genericError == EGenericError_InvalidState && !err.paramId && !err.errorSubId);
+		const C8 *message = row.context ? alcErrorMessage(row.code) : alErrorMessage(row.code);
+
+		Test_assert(t, row.name,
+			!ok && err.genericError == EGenericError_InvalidState && !err.paramId && !err.errorSubId &&
+			message && oxc::StringView(message) == row.message
+		);
 	}
 
 	auto err = oxc::Error::none();

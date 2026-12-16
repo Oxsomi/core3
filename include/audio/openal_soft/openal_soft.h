@@ -87,6 +87,9 @@ typedef struct ALAudioSource {
 	Bool isInitialized; U8 padding[3];
 } ALAudioSource;
 
+const C8 *alErrorMessage(ALenum error);
+const C8 *alcErrorMessage(ALCenum error);
+
 Bool alProcessError(ALenum error, Error *e_rr);
 Bool alcProcessError(ALCenum error, Error *e_rr);
 
