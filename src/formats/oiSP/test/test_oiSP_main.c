@@ -1802,6 +1802,10 @@ clean:
 	ListSHEntry_free(&sh.entries, t->alloc);
 }
 
+//The write-name limit rows live in test_oiSP_write_names.cpp
+
+void Test_SPWriteNameLimits(Test *t);
+
 OXC3_TEST_MAIN(formats_oiSP) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -1830,6 +1834,7 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPLayoutPcGlobalsMerge(&t);
 	Test_SPCountsBounded(&t);
 	Test_SPWriteFailures(&t);
+	Test_SPWriteNameLimits(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

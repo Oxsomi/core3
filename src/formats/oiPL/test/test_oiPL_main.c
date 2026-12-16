@@ -552,6 +552,7 @@ clean:
 //The refusal rows live in test_oiPL_binding_refusals.cpp
 
 void Test_PLBindingRefusals(Test *t);
+void Test_PLWriteNameLimits(Test *t);
 
 OXC3_TEST_MAIN(formats_oiPL) {
 
@@ -566,6 +567,7 @@ OXC3_TEST_MAIN(formats_oiPL) {
 	Test_PLTamper(&t);
 	Test_PLValidate(&t);
 	Test_PLBindingRefusals(&t);
+	Test_PLWriteNameLimits(&t);
 	Test_PLPadding(&t);
 	Test_PLStructure(&t);
 	Test_PLWriteFailures(&t);

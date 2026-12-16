@@ -384,6 +384,10 @@ clean:
 	SRFile_free(&sr, t->alloc);
 }
 
+//The write-name limit rows live in test_oiSR_write_names.cpp
+
+void Test_SRWriteNameLimits(Test *t);
+
 OXC3_TEST_MAIN(formats_oiSR) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -406,6 +410,7 @@ OXC3_TEST_MAIN(formats_oiSR) {
 	Test_SRFileCreateAndWriteGuards(&t);
 	Test_SRReadHugeCounts(&t);
 	Test_SRWriteFailures(&t);
+	Test_SRWriteNameLimits(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

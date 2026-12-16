@@ -36,11 +36,13 @@ target_link_libraries(OxC3_formats_oiSP PUBLIC
 if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsC CONFIGURE_DEPENDS "test/*.c")
+	file(GLOB testsCpp CONFIGURE_DEPENDS "test/*.cpp")
 	file(GLOB testsH CONFIGURE_DEPENDS "test/*.h")
 
 	add_executable(
 		OxC3_formats_oiSP_test
 		${testsC}
+		${testsCpp}
 		${testsH}
 		CMakeLists.txt
 	)

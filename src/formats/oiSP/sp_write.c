@@ -106,6 +106,16 @@ Bool SPFile_write(const SPFile *spFile, const Allocator *alloc, StreamRef *strea
 	if((blendAttachmentCount >> 32) || (vertexBufferCount >> 32) || (vertexAttributeCount >> 32))
 		retError(clean, Error_invalidOperation(0, "SPFile_write()::graphics state entries out of bounds"));
 
+	//The reader refuses names of 32768 encoded bytes or more, and oiDL refuses name sets it cannot fully load.
+	//The writer refuses the same before producing any byte, mirroring SHFile_write's oiDL check.
+
+	for(U64 i = 0; i < spFile->names.entryStrings.length; ++i)
+		if(CharString_length(spFile->names.entryStrings.ptr[i]) >= 32768)
+			retError(clean, Error_invalidParameter(1, 0, "SPFile_write()::a name reached the 32767 byte limit"));
+
+	if(!DLFile_canReadFullyLoaded(&spFile->names))
+		retError(clean, Error_invalidParameter(2, 0, "SPFile_write()::names exceed oiDL automatic loading limits"));
+
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 
 	//Get header size
