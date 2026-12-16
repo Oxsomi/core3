@@ -99,6 +99,15 @@ static void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
 	failing->hit = false;
 }
 
+void Test_graphicsDeviceEarlyRefusal(
+	Test *t,
+	EGraphicsApi api,
+	const GraphicsDeviceInfo *suiteInfo,
+	const Allocator *alloc,
+	FailingAllocator *failing,
+	void (*arm)(FailingAllocator*, U64)
+);
+
 //A device on the same adapter as the suite's, whose instance allocates through failing
 
 static Bool TestGraphics_failingDevice(
@@ -116,6 +125,8 @@ static Bool TestGraphics_failingDevice(
 
 	failing->inner = Platform_instance->alloc;
 	failing->alloc = (Allocator) { .ptr = failing, .alloc = FailingAllocator_alloc, .free = FailingAllocator_free };
+
+	Test_graphicsDeviceEarlyRefusal(t, suiteInstance->api, &suite->info, &failing->alloc, failing, FailingAllocator_arm);
 
 	const GraphicsApplicationInfo appInfo = (GraphicsApplicationInfo) {
 		.name = CharString_createRefCStrConst("OxC3 refused buffer test"),

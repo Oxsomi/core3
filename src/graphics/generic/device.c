@@ -363,7 +363,7 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 
 	GraphicsDeviceRef *deviceRef = ((RefPtr*) deviceGeneric) - 1;
 
-	if(device->framesInFlight) {
+	if(device->instance && device->framesInFlight) {
 
 		Error err = Error_none();
 
@@ -430,7 +430,10 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 	for(U64 i = 0; i < sizeof(device->stagingAllocations) / sizeof(device->stagingAllocations[0]); ++i)
 		AllocationBuffer_free(&device->stagingAllocations[i], alloc);
 
-	GraphicsDevice_freeExt(GraphicsInstanceRef_ptr(device->instance), (void*) GraphicsInstance_ext(device, ));
+	//No instance, no backend: a device that never got one has nothing to free there.
+
+	if(device->instance)
+		GraphicsDevice_freeExt(GraphicsInstanceRef_ptr(device->instance), (void*) GraphicsInstance_ext(device, ));
 
 	U64 leakedBlocks = 0;
 
