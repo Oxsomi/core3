@@ -438,7 +438,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 							pushDescriptorInfo->bindings.ptr[k].count != count
 						)
 							retError(clean, Error_invalidParameter(
-								3, 0, "DescriptorLayoutInfo_detect() push descriptor range and/or count conflicts"
+								3, 1, "DescriptorLayoutInfo_detect() push descriptor range and/or count conflicts"
 							));
 
 						pushBindingsMatch = k;
@@ -447,7 +447,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 				if(pushNameMatch != pushBindingsMatch)
 					retError(clean, Error_invalidParameter(
-						3, 0, "DescriptorLayoutInfo_detect() detected mismatching push descriptor names with same binding"
+						3, 2, "DescriptorLayoutInfo_detect() detected mismatching push descriptor names with same binding"
 					));
 
 				if(pushBindingsMatch != U64_MAX) {
@@ -458,13 +458,13 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 					if(reg->reg.registerType != dk->registerType || count != dk->count)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorLayoutInfo_detect() mismatching push descriptor count or register type"
+							3, 3, "DescriptorLayoutInfo_detect() mismatching push descriptor count or register type"
 						));
 
 					if(hasStrideOrLen) {
 						if(dk->data != reg->shaderBuffer.bufferSize)
 							retError(clean, Error_invalidParameter(
-								3, 0, "DescriptorLayoutInfo_detect() mismatching push descriptor stride/buffer length"
+								3, 4, "DescriptorLayoutInfo_detect() mismatching push descriptor stride/buffer length"
 							));
 					}
 
@@ -477,7 +477,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 						)
 					)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorLayoutInfo_detect() mismatching push descriptor texture primitive or format id"
+							3, 5, "DescriptorLayoutInfo_detect() mismatching push descriptor texture primitive or format id"
 						));
 
 					pushDescriptorInfo->bindings.ptrNonConst[pushBindingsMatch].visibility |= visibility;

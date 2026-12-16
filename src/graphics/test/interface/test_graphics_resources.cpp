@@ -1045,20 +1045,21 @@ extern "C" void Test_graphicsShaderReflectionPushShared(oxc::c::Test *t, oxc::c:
 
 	const U32 unionVisibility = ((U32) 1 << EGfxPipelineStage_Vertex) | ((U32) 1 << EGfxPipelineStage_Pixel);
 
-	Test_assert(t, "sharedPushMerged",
-		pushInfo.list.bindings.length == 1 &&
-		pushInfo.list.bindingNames.length == 1 &&
-		CharString_equalsStringSensitive(&pushInfo.list.bindingNames.ptr[0], &sharedName) &&
-		pushInfo.list.bindings.ptr[0].visibility == unionVisibility &&
-		pushInfo.list.bindings.ptr[0].registerType == EGfxRegisterType_ByteAddressBuffer &&
-		pushInfo.list.bindings.ptr[0].count == 1 &&
-		pushInfo.list.bindings.ptr[0].binding.binding == 0 &&
-		pushInfo.list.bindings.ptr[0].binding.space == 0 &&
-		!info.list.bindings.length
-	);
+	if(!Test_assert(t, "sharedPushMerged", pushInfo.list.bindings.length == 1))
+		return;
 
-	//The real file's register, plus a twin with double the range: the same name and binding at a conflicting
-	// range is refused with the ordinary descriptor conflict error.
+	if(!Test_assert(t, "sharedPushNameCount", pushInfo.list.bindingNames.length == 1))
+		return;
+
+	const DescriptorBinding &merged = pushInfo.list.bindings.ptr[0];
+
+	Test_assert(t, "sharedPushName", CharString_equalsStringSensitive(&pushInfo.list.bindingNames.ptr[0], &sharedName));
+	Test_assert(t, "sharedPushVisibility", merged.visibility == unionVisibility);
+	Test_assert(t, "sharedPushType", merged.registerType == EGfxRegisterType_ByteAddressBuffer);
+	Test_assert(t, "sharedPushCount", merged.count == 1);
+	Test_assert(t, "sharedPushBinding", !merged.binding.binding);
+	Test_assert(t, "sharedPushSpace", !merged.binding.space);
+	Test_assert(t, "sharedPushOnly", !info.list.bindings.length);
 
 	{
 		SHRegisterRuntime conflictRegs[2] = { file.list.binaries.ptr[0].registers.ptr[0], {} };
@@ -1099,20 +1100,38 @@ extern "C" void Test_graphicsShaderReflectionPushShared(oxc::c::Test *t, oxc::c:
 		ListU32 conflictEntrypoints{};
 		(void) ListU32_createRefConst(conflictIds, 2, &conflictEntrypoints, nullptr);
 
-		OwnedLayoutInfo conflictInfo(alloc);
-		OwnedLayoutInfo conflictPushInfo(alloc);
+		const auto refused = [&](U32 subId) {
+			OwnedLayoutInfo conflictInfo(alloc);
+			OwnedLayoutInfo conflictPushInfo(alloc);
+			Error err{};
 
-		Error conflictErr = Error_none();
+			return !GraphicsDeviceRef_detectLayoutFromEntries(
+				deviceRef, &conflictView, &conflictEntrypoints,
+				EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0,
+				&pushNameList, nullptr, nullptr, &conflictInfo.list, &conflictPushInfo.list, &err
+			) && err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && err.errorSubId == subId;
+		};
 
-		const Bool conflictRefused = !GraphicsDeviceRef_detectLayoutFromEntries(
-			deviceRef, &conflictView, &conflictEntrypoints,
-			EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0,
-			&pushNameList, nullptr, nullptr, &conflictInfo.list, &conflictPushInfo.list, &conflictErr
-		);
+		Test_assert(t, "conflictPushRange", refused(1));
 
-		Test_assert(t, "conflictPushRange", conflictRefused &&
-			conflictErr.genericError == EGenericError_InvalidParameter &&
-			conflictErr.paramId == 3 && conflictErr.errorSubId == 0
-		);
+		conflictRegs[1] = conflictRegs[0];
+		++conflictRegs[1].reg.bindings.arr[EGfxBinaryType_DXIL].binding;
+		++conflictRegs[1].reg.bindings.arr[EGfxBinaryType_SPIRV].binding;
+		Test_assert(t, "conflictPushName", refused(2));
+
+		conflictRegs[1] = conflictRegs[0];
+		conflictRegs[1].reg.registerType = EGfxRegisterType_StructuredBuffer;
+		Test_assert(t, "conflictPushType", refused(3));
+
+		conflictRegs[0].reg.registerType = EGfxRegisterType_StructuredBuffer;
+		conflictRegs[0].shaderBuffer.bufferSize = 16;
+		conflictRegs[1].shaderBuffer.bufferSize = 32;
+		Test_assert(t, "conflictPushSize", refused(4));
+
+		conflictRegs[0].reg.registerType = EGfxRegisterType_Texture2D;
+		conflictRegs[0].reg.texture.formatId = ETextureFormatId_RGBA8;
+		conflictRegs[1] = conflictRegs[0];
+		conflictRegs[1].reg.texture.formatId = ETextureFormatId_RGBA32f;
+		Test_assert(t, "conflictPushFormat", refused(5));
 	}
 }
