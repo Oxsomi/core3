@@ -41,6 +41,7 @@ void Test_shaderCompilerReflection(Test *t);      //Resource registers reflect w
 void Test_shaderCompilerDriver(Test *t);          //compiler_helper compile driver: threads / modes / errors / round-trip
 void Test_shaderCompilerPermutations(Test *t);    //Multi-entrypoint files with disagreeing oxc:: annotations
 void Test_shaderCompilerCorpus(Test *t);          //Compile the whole test/hlsl corpus (SPIRV snapshot + DXIL coverage)
+void Test_shaderCompilerTargets(Test *t);         //getTargetsFromFile keeps its four lists parallel for every mode set
 
 //--- Shared helpers (test_shader_compiler_util.c) ---
 

@@ -76,6 +76,17 @@ Bool registerFile(const FileInfo *file, void *shaderFilesGeneric, const Allocato
 
 		if (CharString_endsWithStringInsensitiveAscii(&file->path, &hlsl, 0)) {
 
+			//No selected bit is a recognized binary type, so the mode loop below registers nothing:
+			//skip the file before copying it and keep all four lists parallel.
+			Bool hasRecognizedMode = false;
+
+			for(U8 i = 0; i < EGfxBinaryType_Count; ++i)
+				if((shaderFiles->compileModeU64 >> i) & 1)
+					hasRecognizedMode = true;
+
+			if(!hasRecognizedMode)
+				goto clean;
+
 			gotoIfError3(clean, CharString_createCopy(file->path, alloc, &copy, e_rr));
 
 			//Move to allShaders
