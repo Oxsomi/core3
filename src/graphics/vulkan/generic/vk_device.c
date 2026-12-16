@@ -2478,9 +2478,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	U32 graphicsQueueId = queue.queueId;
 
 	//Empty lists still record while there is pending CPU data or a pending pull: that submit only moves the data
-	//(GraphicsDeviceRef_submitCommands refuses empty lists when nothing is pending)
+	// if no image was acquired. An acquired image may still need its first transition to PRESENT_SRC.
 
-	if((commandLists && commandLists->length) || device->pendingResources.length || device->pendingPulls.length) {
+	if (
+		acquiredImages || (commandLists && commandLists->length) ||
+		device->pendingResources.length || device->pendingPulls.length
+	) {
 
 		U32 threadId = 0;
 
