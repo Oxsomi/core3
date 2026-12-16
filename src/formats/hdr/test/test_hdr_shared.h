@@ -54,6 +54,8 @@ void Test_HDRReadZeroRepeat(Test *t);
 void Test_HDRReadBeginRefusesOutput(Test *t);
 void Test_HDRReadUnwritableSink(Test *t);
 
+void Test_HDRPendingReadFailedCompletion(Test *t);
+
 void Test_HDRReadHugeHeader(Test *t);
 void Test_HDRReadCRLF(Test *t);
 void Test_HDRFloatRoundTripStable(Test *t);

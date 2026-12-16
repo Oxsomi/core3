@@ -93,7 +93,8 @@ namespace oxc {
 				const c::Buffer &fileBytes, c::Buffer output, c::HDRInfo &info, const c::Allocator *alloc,
 				c::JobQueue *jobs, c::EHDRReadFlags flags = c::EHDRReadFlags_None, c::Error *e_rr = nullptr
 			) noexcept {
-				(void) end();
+				if(!end(e_rr))
+					return false;
 				return c::HDR_readBegin(fileBytes, flags, &info, output, jobs, alloc, &pending, e_rr);
 			}
 
