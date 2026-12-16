@@ -42,6 +42,10 @@ static Bool Test_cliArg(Test *t, const ParsedArgs *args, U64 shift, const C8 *ex
 		Test_assert(t, "getArgValue", CharString_equalsStringSensitive(&arg, &expectedArg));
 }
 
+//The format scan rows of CLI_execute, which need a platform and live in test_cli_format_scan.cpp
+
+extern Bool Test_cliFormatScan(Test *t);
+
 OXC3_TEST_MAIN(tools_cli_operations) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -117,6 +121,8 @@ OXC3_TEST_MAIN(tools_cli_operations) {
 	}
 
 	ListCharString_free(&parsed.args, &alloc);
+
+	Test_cliFormatScan(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 
