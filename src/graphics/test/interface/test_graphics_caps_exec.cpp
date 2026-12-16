@@ -192,9 +192,7 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 
 	//Plain 64 bit integer maths, gated only on I64 so it still runs on a device that has the type without the
 	// atomic, which the entry above skips entirely.
-	//The fixed point words come from the same dispatch: a -1/32 coordinate, below the first representable
-	//step, has to encode as zero and pack like the x = 0 vector, and the -1/16 and +1/16 encodings, the
-	//first representable step each way, have to sum to 0x40000000000 (high word 0x400).
+	//The other words check fixedPointFromFloat around zero; see the shader.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_i64.oiSH", "i64",
 		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64), c::ESHExtension_I64,
