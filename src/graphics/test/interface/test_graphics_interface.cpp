@@ -516,6 +516,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsCommandList(t, deviceRef);
 	c::Test_graphicsVirtualSwapchain(t, deviceRef);
 	c::Test_graphicsPhysicalSwapchain(t, deviceRef);
+	Test_graphicsSwapchainResizeVersion(t, deviceRef);
 	c::Test_graphicsCommandRecording(t, deviceRef);
 	c::Test_graphicsCommandValidation(t, deviceRef);
 	c::Test_graphicsCommandResourceSet(t, deviceRef);
