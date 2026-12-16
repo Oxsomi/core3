@@ -127,8 +127,15 @@ const GraphicsObjectSizes *GraphicsDeviceRef_getObjectSizes(GraphicsDeviceRef *d
 	}
 
 	Bool GraphicsInterface_supports(EGraphicsApi api) {
+
+		//EGraphicsApi_Count is the default selector: it stands for the api EGraphicsApi_resolve() picks,
+		// and every other value outside the enum is refused before the table is indexed.
+
+		if(api == EGraphicsApi_Count)
+			api = EGraphicsApi_resolve(api);
+
 		return
-			api <= EGraphicsApi_Count && GraphicsInterface_instance &&
+			api >= 0 && api < EGraphicsApi_Count && GraphicsInterface_instance &&
 			GraphicsInterface_instance->tables[api].instanceCreate;
 	}
 

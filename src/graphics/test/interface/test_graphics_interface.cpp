@@ -196,6 +196,8 @@ static void Test_noteAdapter(
 
 static void Test_graphicsInterface(c::Test *t) {
 
+	using namespace oxc::gfx;
+
 	c::Test_setModule(t, "GraphicsInterface");
 
 	Test_assert(t, "create", c::GraphicsInterface_create(&t->err));
@@ -207,6 +209,13 @@ static void Test_graphicsInterface(c::Test *t) {
 	Test_assert(t, "resolveDefault", def < c::EGraphicsApi_Count);
 	Test_assert(t, "defaultSupported", c::GraphicsInterface_supportsApi(def));
 	Test_assert(t, "resolveIdentity", c::EGraphicsApi_resolve(def) == def);
+
+	//The default selector must agree with the api it resolves to; values outside the enum are refused
+
+	Test_assert(t, "supportsDefault", GraphicsInterface_supportsApi(EGraphicsApi_Count) == GraphicsInterface_supportsApi(def));
+	Test_assert(t, "supportsDefaultCpp", Instance::supportsApi(EGraphicsApi_Count) == GraphicsInterface_supportsApi(def));
+	Test_assert(t, "aboveCountRefused", !GraphicsInterface_supportsApi((EGraphicsApi) (EGraphicsApi_Count + 1)));
+	Test_assert(t, "belowZeroRefused", !GraphicsInterface_supportsApi((EGraphicsApi) -1));
 }
 
 // -- 2. GraphicsInstance_makeType ----------------------------------------------
