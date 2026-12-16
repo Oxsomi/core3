@@ -55,14 +55,6 @@ static void TestGraphics_blocks(GraphicsDeviceRef *deviceRef, U64 *length, U64 *
 		*active += !!device->allocator.blocks.ptr[i].isActive;
 }
 
-void Test_graphicsDeviceEarlyRefusal(
-	Test *t,
-	EGraphicsApi api,
-	const GraphicsDeviceInfo *suiteInfo,
-	const Allocator *alloc,
-	FailingAllocator *failing
-);
-
 //A device on the same adapter as the suite's, whose instance allocates through failing
 
 static Bool TestGraphics_failingDevice(

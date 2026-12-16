@@ -139,6 +139,14 @@ void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDeviceEarlyRefusal(
+	Test *t,
+	EGraphicsApi api,
+	const GraphicsDeviceInfo *suiteInfo,
+	const Allocator *alloc,
+	FailingAllocator *failing
+);
+
 void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef);
