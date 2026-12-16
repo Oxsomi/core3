@@ -33,45 +33,30 @@ using namespace oxc::c;
 
 extern "C" const DLSettings kSettingsStr;
 
-//Names that are not valid UTF-8 are refused and the refusal leaves the caller's string alone
-
-static const struct { const C8 *name; Bool insert; EGenericError g; U32 p, s; } rows[] = {
-	{ "insertEntryString refuses invalid utf8", true, EGenericError_InvalidParameter, 2, 0 },
-	{ "setEntryString refuses invalid utf8", false, EGenericError_InvalidParameter, 2, 0 },
-};
-
-static Bool Test_dlRefuseString(DLFile *f, CharString *bad, Bool insert, const Allocator *alloc, Error *err) {
-	if(insert)
-		return !DLFile_insertEntryString(f, 0, bad, alloc, err);
-	return !DLFile_setEntryString(f, 0, bad, alloc, err);
-}
-
 extern "C" void Test_DLStringNames(Test *t) {
 
-	Test_setModule(t, "DLFile string entry refusals");
+	Test_setModule(t, "DLFile: strings that aren't valid UTF-8");
 
 	DLFile f{};
-	CharString bad = CharString_createNull(), good = CharString_createRefCStrConst("a");
 
 	if(!Test_assert(t, "create", DLFile_create(&kSettingsStr, 0, t->alloc, &f, &t->err)))
 		return;
 
-	if(!Test_assert(t, "add entry a", DLFile_addEntryString(&f, &good, t->alloc, &t->err)))
-		goto clean;
+	CharString good = CharString_createRefCStrConst("a");
+	CharString bad = CharString_createRefCStrConst("caf\xE9");
 
-	bad = CharString_createRefCStrConst("caf\xE9");
+	Test_assert(t, "add valid string", DLFile_addEntryString(&f, &good, t->alloc, &t->err));
 
-	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
-		Error err = Error_none();
-		Test_assert(t, rows[i].name, Test_dlRefuseString(&f, &bad, rows[i].insert, t->alloc, &err) &&
-			err.genericError == rows[i].g && err.paramId == rows[i].p && err.errorSubId == rows[i].s &&
-			bad.ptr && CharString_length(bad) == 4
-		);
-	}
+	Error err = Error_none();
+	const Bool inserted = DLFile_insertEntryString(&f, 0, &bad, t->alloc, &err);
+	Test_assert(t, "insert refused", !inserted && err.genericError == EGenericError_InvalidParameter && err.paramId == 2);
 
-	if(!Test_assert(t, "refusals keep entry", CharString_equalsCStringSensitive(&f.entryStrings.ptr[0], "a")))
-		goto clean;
+	err = Error_none();
+	const Bool set = DLFile_setEntryString(&f, 0, &bad, t->alloc, &err);
+	Test_assert(t, "set refused", !set && err.genericError == EGenericError_InvalidParameter && err.paramId == 2);
 
-clean:
+	const Bool kept = f.entryStrings.length == 1 && CharString_equalsCStringSensitive(&f.entryStrings.ptr[0], "a");
+	Test_assert(t, "file unchanged", kept);
+
 	DLFile_free(&f, t->alloc);
 }

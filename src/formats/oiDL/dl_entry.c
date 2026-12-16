@@ -284,7 +284,7 @@ Bool DLFile_insertEntryString(DLFile *dlFile, U64 id, CharString *str, const All
 		retError(clean, Error_invalidState(0, "DLFile_insertEntryString()::dlFile incompatible dataType"));
 
 	if(!Buffer_isUTF8(CharString_bufferConst(*str), 1))
-		retError(clean, Error_invalidParameter(2, 0, "DLFile_insertEntryString()::entryBuf isn't a valid string"));
+		retError(clean, Error_invalidParameter(2, 0, "DLFile_insertEntryString()::str isn't valid UTF-8"));
 
 	if (id == dlFile->entryStreams.length) {
 		gotoIfError3(clean, DLFile_addEntryString(dlFile, str, alloc, e_rr));
@@ -341,7 +341,7 @@ Bool DLFile_setEntryString(DLFile *dlFile, U64 id, CharString *entry, const Allo
 		retError(clean, Error_invalidState(0, "DLFile_setEntryString()::dlFile incompatible dataType"));
 
 	if(!Buffer_isUTF8(CharString_bufferConst(*entry), 1))
-		retError(clean, Error_invalidParameter(2, 0, "DLFile_setEntryString()::entryBuf isn't a valid string"));
+		retError(clean, Error_invalidParameter(2, 0, "DLFile_setEntryString()::entry isn't valid UTF-8"));
 
 	if (dlFile->entryStreams.ptr[id].stream)
 		RefPtr_dec(&dlFile->entryStreams.ptrNonConst[id].stream);
