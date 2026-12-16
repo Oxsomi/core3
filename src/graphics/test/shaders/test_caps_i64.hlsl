@@ -67,4 +67,26 @@ void main(U32 i : SV_DispatchThreadID) {
 	}
 
 	setAtUniform<U32>(_push.output, 0, total);
+
+	//Fixed point checks on the same dispatch, one U32x4 store at byte 4:
+	//+4: the high word of the -1/32 encoding, zero when a magnitude that truncates to zero
+	// encodes as zero instead of borrowing through the sign.
+	//+8 and +12: the packed x word of the -1/32 vector and of the x = 0 vector with the same y and z.
+	//+16: the encodings of -1/16 and +1/16, the first representable step each way, summed and shifted
+	// down: 0x00000400 means both are right (0x3FFFFFFFFFF + 1 = 0x40000000000, high word 0x400).
+	//The packed words compare against the x = 0 vector rather than a constant, so the check follows
+	//whatever packing the header does.
+
+	const U64x3 subStep = fixedPointFromFloat(F32x3(-0.03125, 1.0, 2.0));
+	const U64x3 subStepZero = fixedPointFromFloat(F32x3(0.0, 1.0, 2.0));
+	const U64x3 step = fixedPointFromFloat(F32x3(-0.0625, 0.0, 0.0)) + fixedPointFromFloat(F32x3(0.0625, 0.0, 0.0));
+
+	const U32x4 checkWords = U32x4(
+		(U32) (subStep.x >> 32),
+		fixedPointPack(subStep).x,
+		fixedPointPack(subStepZero).x,
+		(U32) (step.x >> 32)
+	);
+
+	setAtUniform<U32x4>(_push.output, 4, checkWords);
 }

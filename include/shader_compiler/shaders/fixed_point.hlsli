@@ -74,7 +74,7 @@
 
 		U64x3 res = (U64x3) v;
 		U64x3 correctedForSign = (res - 1) ^ fixedPointMask.xxx;
-		return select(sign, correctedForSign, res);
+		return select(sign, correctedForSign, res) & fixedPointMask.xxx;
 	}
 
 #endif
