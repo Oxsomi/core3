@@ -136,6 +136,7 @@ Bool GraphicsDevice_recordPipelineSize(GraphicsDevice *device, U64 key, U64 byte
 		goto clean;
 	}
 
+	gotoIfError3(clean, ListU64_reserve(&device->pipelineSizes, device->pipelineSizes.length + 2, alloc, e_rr));
 	gotoIfError3(clean, ListU64_insert(&device->pipelineSizes, i * 2, bytes, alloc, e_rr));
 	gotoIfError3(clean, ListU64_insert(&device->pipelineSizes, i * 2, key, alloc, e_rr));
 
