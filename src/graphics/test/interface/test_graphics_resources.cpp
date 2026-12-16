@@ -993,151 +993,156 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	//Two slots of the one entry, the first on the vertex stage and the second on the compute stage, both
 	// naming the same binary. The request lists the slots in their natural order.
 
-	c::SHEntry viewEntries[2] = { *entry, *entry };
-	viewEntries[0].stage = (c::SHPipelineStage) c::EGfxPipelineStage_Vertex;
-	viewEntries[1].stage = (c::SHPipelineStage) c::EGfxPipelineStage_Compute;
+	{
+		using namespace oxc::c;
 
-	c::SHFile unionView = shader.list;
-	unionView.entries.ptr = viewEntries;
-	unionView.entries.length = 2;
+		SHEntry viewEntries[2] = { *entry, *entry };
+		viewEntries[0].stage = (SHPipelineStage) EGfxPipelineStage_Vertex;
+		viewEntries[1].stage = (SHPipelineStage) EGfxPipelineStage_Compute;
 
-	//The single entry control keeps its own stage bit and the constant's own size.
+		SHFile unionView = shader.list;
+		unionView.entries.ptr = viewEntries;
+		unionView.entries.length = 2;
 
-	OwnedLayoutInfo controlInfo(alloc);
-	c::DescriptorBinding controlConst{};
+		//The single entry control keeps the constant's own size.
 
-	Test_assert(t, "pushVisibilityControlDetect", dev.detectLayout(
-		unionView, (idFalse & 0xFFFF0000u) | 1u, controlInfo.list, nullptr, &controlConst, {}, nullptr,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags) c::EDetectDescriptorLayoutFlags_AssumePushConstants,
-		e_rr
-	));
+		OwnedLayoutInfo controlInfo(alloc);
+		DescriptorBinding controlConst{};
 
-	Test_assert(t, "pushVisibilityControlSingle", controlConst.count == 1);
-	Test_assert(t, "pushVisibilityControlSize", controlConst.constantBufferSize == 32);
-	Test_assert(t, "pushVisibilityControlStage",
-		controlConst.visibility == ((c::U32) 1 << c::EGfxPipelineStage_Compute)
-	);
+		Test_assert(t, "pushVisibilityControlDetect", dev.detectLayout(
+			unionView, (idFalse & 0xFFFF0000u) | 1u, controlInfo.list, nullptr, &controlConst, {}, nullptr,
+			EDescriptorLayoutFlags_None,
+			(EDetectDescriptorLayoutFlags) EDetectDescriptorLayoutFlags_AssumePushConstants,
+			e_rr
+		));
 
-	const c::U32 unionRequest[2] = { (idFalse & 0xFFFF0000u), (idFalse & 0xFFFF0000u) | 1u };
+		Test_assert(t, "pushVisibilityControlSingle", controlConst.count == 1);
+		Test_assert(t, "pushVisibilityControlSize", controlConst.constantBufferSize == 32);
 
-	c::ListU32 unionList{};
-	if(!Test_assert(t, "pushVisibilityRequestList", c::ListU32_createRefConst(
-		unionRequest, 2, &unionList, e_rr
-	)))
-		return;
+		const U32 unionRequest[2] = { (idFalse & 0xFFFF0000u), (idFalse & 0xFFFF0000u) | 1u };
 
-	c::DescriptorBinding unionConst{};
-	OwnedLayoutInfo unionInfo(alloc);
+		ListU32 unionList{};
 
-	Test_assert(t, "pushVisibilityUnionDetect", c::GraphicsDeviceRef_detectLayoutFromEntries(
-		deviceRef, &unionView, &unionList,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags) c::EDetectDescriptorLayoutFlags_AssumePushConstants,
-		nullptr, nullptr, &unionConst, &unionInfo.list, nullptr, e_rr
-	));
+		if(!Test_assert(t, "pushVisibilityRequestList", ListU32_createRefConst(
+			unionRequest, 2, &unionList, e_rr
+		)))
+			return;
 
-	Test_assert(t, "pushVisibilityUnionSingle", unionConst.count == 1);
-	Test_assert(t, "pushVisibilityUnionSize", unionConst.constantBufferSize == controlConst.constantBufferSize);
-	Test_assert(t, "pushVisibilityUnionStages",
-		unionConst.visibility ==
-		(((c::U32) 1 << c::EGfxPipelineStage_Vertex) | ((c::U32) 1 << c::EGfxPipelineStage_Compute))
-	);
+		DescriptorBinding unionConst{};
+		OwnedLayoutInfo unionInfo(alloc);
 
-	//The same two slots requested in the reverse order union the same two stages.
+		Test_assert(t, "pushVisibilityUnionDetect", GraphicsDeviceRef_detectLayoutFromEntries(
+			deviceRef, &unionView, &unionList,
+			EDescriptorLayoutFlags_None,
+			(EDetectDescriptorLayoutFlags) EDetectDescriptorLayoutFlags_AssumePushConstants,
+			nullptr, nullptr, &unionConst, &unionInfo.list, nullptr, e_rr
+		));
 
-	const c::U32 reversedRequest[2] = { (idFalse & 0xFFFF0000u) | 1u, (idFalse & 0xFFFF0000u) };
+		Test_assert(t, "pushVisibilityUnionSingle", unionConst.count == 1);
+		Test_assert(t, "pushVisibilityUnionSize", unionConst.constantBufferSize == controlConst.constantBufferSize);
+		Test_assert(t, "pushVisibilityUnionStages",
+			unionConst.visibility ==
+			(((U32) 1 << EGfxPipelineStage_Vertex) | ((U32) 1 << EGfxPipelineStage_Compute))
+		);
 
-	c::ListU32 reversedList{};
-	if(!Test_assert(t, "pushVisibilityReversedList", c::ListU32_createRefConst(
-		reversedRequest, 2, &reversedList, e_rr
-	)))
-		return;
+		//The same two slots requested in the reverse order union the same two stages.
 
-	c::DescriptorBinding reversedConst{};
-	OwnedLayoutInfo reversedInfo(alloc);
+		const U32 reversedRequest[2] = { (idFalse & 0xFFFF0000u) | 1u, (idFalse & 0xFFFF0000u) };
 
-	Test_assert(t, "pushVisibilityReversedDetect", c::GraphicsDeviceRef_detectLayoutFromEntries(
-		deviceRef, &unionView, &reversedList,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags) c::EDetectDescriptorLayoutFlags_AssumePushConstants,
-		nullptr, nullptr, &reversedConst, &reversedInfo.list, nullptr, e_rr
-	));
+		ListU32 reversedList{};
 
-	Test_assert(t, "pushVisibilityReversedStages",
-		reversedConst.visibility ==
-		(((c::U32) 1 << c::EGfxPipelineStage_Vertex) | ((c::U32) 1 << c::EGfxPipelineStage_Compute))
-	);
+		if(!Test_assert(t, "pushVisibilityReversedList", ListU32_createRefConst(
+			reversedRequest, 2, &reversedList, e_rr
+		)))
+			return;
 
-	//The incompatible size row: the second slot's binary declares the same push constant at a different
-	// size, which is a layout conflict the detection has to refuse.
+		DescriptorBinding reversedConst{};
+		OwnedLayoutInfo reversedInfo(alloc);
 
-	c::U64 pushRegIndex = c::U64_MAX;
+		Test_assert(t, "pushVisibilityReversedDetect", GraphicsDeviceRef_detectLayoutFromEntries(
+			deviceRef, &unionView, &reversedList,
+			EDescriptorLayoutFlags_None,
+			(EDetectDescriptorLayoutFlags) EDetectDescriptorLayoutFlags_AssumePushConstants,
+			nullptr, nullptr, &reversedConst, &reversedInfo.list, nullptr, e_rr
+		));
 
-	for(c::U64 regIndex = 0; regIndex < binary->registers.length; ++regIndex) {
-		const c::SHRegisterRuntime reg = binary->registers.ptr[regIndex];
-		if(reg.reg.registerType != controlConst.registerType)
-			continue;
+		Test_assert(t, "pushVisibilityReversedStages",
+			reversedConst.visibility ==
+			(((U32) 1 << EGfxPipelineStage_Vertex) | ((U32) 1 << EGfxPipelineStage_Compute))
+		);
 
-		const auto &slot = reg.reg.bindings.arr[c::EGfxBinaryType_DXIL];
+		//The incompatible size row: the second slot's binary declares the same push constant at a different
+		// size, which is a layout conflict the detection has to refuse.
 
-		if (
-			reg.reg.registerType == c::EGfxRegisterType_PushConstants ||
-			(slot.binding == controlConst.binding.binding && slot.space == controlConst.binding.space)
-		) {
-			pushRegIndex = regIndex;
-			break;
+		U64 pushRegIndex = U64_MAX;
+
+		for(U64 regIndex = 0; regIndex < binary->registers.length; ++regIndex) {
+			const SHRegisterRuntime reg = binary->registers.ptr[regIndex];
+
+			if(reg.reg.registerType != controlConst.registerType)
+				continue;
+
+			const auto &slot = reg.reg.bindings.arr[EGfxBinaryType_DXIL];
+
+			if (
+				reg.reg.registerType == EGfxRegisterType_PushConstants ||
+				(slot.binding == controlConst.binding.binding && slot.space == controlConst.binding.space)
+			) {
+				pushRegIndex = regIndex;
+				break;
+			}
 		}
+
+		if(!Test_assert(t, "pushVisibilityConflictSetup", pushRegIndex != U64_MAX))
+			return;
+
+		SHRegisterRuntime bigRegs[1] = { binary->registers.ptr[pushRegIndex] };
+		bigRegs[0].shaderBuffer.bufferSize = 64;
+
+		SHBinaryInfo bigBin = *binary;
+		bigBin.registers.ptr = bigRegs;
+		bigBin.registers.length = 1;
+
+		U16 realIds[1] = { 0 };
+		U16 bigIds[1] = { 1 };
+
+		SHEntry conflictEntries[2] = { *entry, *entry };
+		conflictEntries[0].binaryIds.ptr = realIds;
+		conflictEntries[0].binaryIds.length = 1;
+		conflictEntries[1].binaryIds.ptr = bigIds;
+		conflictEntries[1].binaryIds.length = 1;
+
+		SHBinaryInfo conflictBins[2] = { *binary, bigBin };
+
+		SHFile conflictView = shader.list;
+		conflictView.entries.ptr = conflictEntries;
+		conflictView.entries.length = 2;
+		conflictView.binaries.ptr = conflictBins;
+		conflictView.binaries.length = 2;
+
+		const U32 conflictRequest[2] = { 0u, 1u };
+
+		ListU32 conflictList{};
+
+		if(!Test_assert(t, "pushVisibilityConflictList", ListU32_createRefConst(
+			conflictRequest, 2, &conflictList, e_rr
+		)))
+			return;
+
+		DescriptorBinding conflictConst{};
+		OwnedLayoutInfo conflictInfo(alloc);
+		Error conflictErr = Error_none();
+
+		const Bool conflictRefused = !GraphicsDeviceRef_detectLayoutFromEntries(
+			deviceRef, &conflictView, &conflictList,
+			EDescriptorLayoutFlags_None,
+			(EDetectDescriptorLayoutFlags) EDetectDescriptorLayoutFlags_AssumePushConstants,
+			nullptr, nullptr, &conflictConst, &conflictInfo.list, nullptr, &conflictErr
+		);
+
+		Test_assert(t, "pushVisibilityConflictRefused",
+			conflictRefused && conflictErr.genericError == EGenericError_InvalidParameter &&
+			conflictErr.paramId == 3 && conflictErr.errorSubId == 0
+		);
 	}
-
-	if(!Test_assert(t, "pushVisibilityConflictSetup", pushRegIndex != c::U64_MAX))
-		return;
-
-	c::SHRegisterRuntime bigRegs[1] = { binary->registers.ptr[pushRegIndex] };
-	bigRegs[0].shaderBuffer.bufferSize = 64;
-
-	c::SHBinaryInfo bigBin = *binary;
-	bigBin.registers.ptr = bigRegs;
-	bigBin.registers.length = 1;
-
-	c::U16 realIds[1] = { 0 };
-	c::U16 bigIds[1] = { 1 };
-
-	c::SHEntry conflictEntries[2] = { *entry, *entry };
-	conflictEntries[0].binaryIds.ptr = realIds;
-	conflictEntries[0].binaryIds.length = 1;
-	conflictEntries[1].binaryIds.ptr = bigIds;
-	conflictEntries[1].binaryIds.length = 1;
-
-	c::SHBinaryInfo conflictBins[2] = { *binary, bigBin };
-
-	c::SHFile conflictView = shader.list;
-	conflictView.entries.ptr = conflictEntries;
-	conflictView.entries.length = 2;
-	conflictView.binaries.ptr = conflictBins;
-	conflictView.binaries.length = 2;
-
-	const c::U32 conflictRequest[2] = { 0u, 1u };
-
-	c::ListU32 conflictList{};
-	if(!Test_assert(t, "pushVisibilityConflictList", c::ListU32_createRefConst(
-		conflictRequest, 2, &conflictList, e_rr
-	)))
-		return;
-
-	c::DescriptorBinding conflictConst{};
-	OwnedLayoutInfo conflictInfo(alloc);
-	c::Error conflictErr = c::Error_none();
-
-	const c::Bool conflictRefused = !c::GraphicsDeviceRef_detectLayoutFromEntries(
-		deviceRef, &conflictView, &conflictList,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags) c::EDetectDescriptorLayoutFlags_AssumePushConstants,
-		nullptr, nullptr, &conflictConst, &conflictInfo.list, nullptr, &conflictErr
-	);
-
-	Test_assert(t, "pushVisibilityConflictRefused",
-		conflictRefused && conflictErr.genericError == c::EGenericError_InvalidParameter &&
-		conflictErr.paramId == 3 && conflictErr.errorSubId == 0
-	);
 }
