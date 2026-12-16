@@ -335,11 +335,9 @@ public:
 
 				U32 newCrc32c = Buffer_crc32c(CharString_bufferConst(tempFile));
 
-				//The record keeps its slot, so later entries, their isPresent bits and their counters stay valid
+				//The record keeps its slot, so later entries and their isPresent bits stay valid
 
 				IncludedFile *stale = includedFiles.ptrNonConst + i;
-				U64 globalCounter = stale->globalCounter + 1;
-
 				IncludedFile_free(stale, alloc);
 
 				stale->includeInfo = IncludeInfo{
@@ -355,7 +353,7 @@ public:
 				stale->data = tempFile;
 				tempFile = CharString_createNull();
 
-				stale->globalCounter = globalCounter;
+				stale->globalCounter = 1;
 
 				hr = utils->CreateBlobFromPinned(
 					stale->data.ptr, (U32) CharString_length(stale->data), DXC_CP_UTF8, &encoding

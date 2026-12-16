@@ -203,6 +203,24 @@ extern "C" void Test_shaderCompilerEntries(Test *t) {
 
 	result = CompileResult{};
 
+	//The uses of the old A don't count for the new one, B and C were used by both compiles
+
+	ListIncludeInfo merged{};
+	const Bool didMerge = Compiler_mergeIncludeInfo(&comp, alloc, &merged, e_rr);
+
+	if(Test_assert(t, "refresh merge", didMerge)) {
+
+		const IncludeInfo *a = findEntriesInclude(&merged, entriesNameA);
+		const IncludeInfo *b = findEntriesInclude(&merged, entriesNameB);
+		const IncludeInfo *c = findEntriesInclude(&merged, entriesNameC);
+
+		Test_assert(t, "refresh merge A restarts", a && a->fileSize == entriesASecondSize && a->counter == 1);
+		Test_assert(t, "refresh merge B continues", b && b->counter == 2);
+		Test_assert(t, "refresh merge C continues", c && c->counter == 2);
+	}
+
+	ListIncludeInfo_freeUnderlying(&merged, alloc);
+
 	//--- Compile 3: unchanged files again; the refreshed cache must serve cleanly ---
 
 	ok = compileEntriesShader(&comp, entriesShaderRefresh, &result, e_rr);
