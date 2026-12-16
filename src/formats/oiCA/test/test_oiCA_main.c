@@ -48,6 +48,7 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CAVersion(&t);
 	Test_CACompare(&t);
 	Test_CACombine(&t);
+	Test_CACombineEmpty(&t);
 
 	Test_CARename(&t);
 	Test_CAMove(&t);

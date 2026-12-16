@@ -70,6 +70,9 @@ static Bool CAFile_copyDataFromB(
 		if (dataValid && Buffer_length(bData)) {
 			gotoIfError3(clean, Buffer_createCopy(bData, alloc, &dataCopy, e_rr));
 			gotoIfError3(clean, CAFile_setData(combined, dstHandle, alloc, &dataCopy, e_rr));
+		} else if (dataValid) {
+			//An empty b entry replaces a data with an empty entry
+			gotoIfError3(clean, CAFile_setData(combined, dstHandle, alloc, &dataCopy, e_rr));
 		}
 	}
 
