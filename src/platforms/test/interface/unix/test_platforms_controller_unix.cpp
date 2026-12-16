@@ -823,29 +823,43 @@
 		if(!Test_assert(t, "readerDirectory", mkdtemp(directory) != nullptr))
 			return;
 
-		const I32 dir = open(directory, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+		struct ReaderDirectory {
 
-		if(Test_assert(t, "readerOpen", dir >= 0)) {
+			Test *test;
+			const C8 *path;
+			I32 dir;
+			Bool nodeCreated;
 
-			if(Test_assert(t, "readerNode", !mkdirat(dir, "event0", 0700))) {
+			~ReaderDirectory() {
 
-				I32 pair[2];
+				if(nodeCreated)
+					Test_assert(test, "readerNodeRemoved", !unlinkat(dir, "event0", AT_REMOVEDIR));
 
-				const I32 flags = SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC;
+				if(dir >= 0)
+					close(dir);
 
-				if(Test_assert(t, "readerSocket", !socketpair(AF_UNIX, flags, 0, pair))) {
-					TestCtrl_failedCreate(t, pair[0]);
-					TestCtrl_live(t, directory, pair[0], pair[1]);
-					close(pair[1]);
-				}
-
-				Test_assert(t, "readerNodeRemoved", !unlinkat(dir, "event0", AT_REMOVEDIR));
+				Test_assert(test, "readerDirectoryRemoved", !rmdir(path));
 			}
 
-			close(dir);
-		}
+		} cleanup{ t, directory, open(directory, O_DIRECTORY | O_RDONLY | O_CLOEXEC), false };
 
-		Test_assert(t, "readerDirectoryRemoved", !rmdir(directory));
+		if(!Test_assert(t, "readerOpen", cleanup.dir >= 0))
+			return;
+
+		cleanup.nodeCreated = !mkdirat(cleanup.dir, "event0", 0700);
+
+		if(!Test_assert(t, "readerNode", cleanup.nodeCreated))
+			return;
+
+		I32 pair[2];
+		const I32 flags = SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC;
+
+		if(!Test_assert(t, "readerSocket", !socketpair(AF_UNIX, flags, 0, pair)))
+			return;
+
+		TestCtrl_failedCreate(t, pair[0]);
+		TestCtrl_live(t, directory, pair[0], pair[1]);
+		close(pair[1]);
 	}
 
 	extern "C" void Test_platformsControllerPlatformRows(Test *t, Controller *ctl) {

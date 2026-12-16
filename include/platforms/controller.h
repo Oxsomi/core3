@@ -28,8 +28,10 @@
 #endif
 
 typedef struct Error Error;
-typedef struct InputDevice Controller;
 typedef struct Allocator Allocator;
+
+//A window receives controllers through onDeviceAdd with type EInputDeviceType_Controller.
+typedef struct InputDevice Controller;
 
 typedef enum EControllerActions {
 
@@ -76,7 +78,6 @@ typedef enum EControllerActions {
 
 } EControllerActions;
 
-//A window receives controllers through onDeviceAdd with type EInputDeviceType_Controller.
 Bool Controller_create(Controller *result, const Allocator *alloc, Error *e_rr);
 
 #ifdef __cplusplus
