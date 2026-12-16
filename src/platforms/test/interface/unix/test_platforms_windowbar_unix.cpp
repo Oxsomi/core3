@@ -34,9 +34,9 @@ using namespace oxc::c;
 
 	#include "platforms/linux/lwindow_structs.h"
 
-	//The reuse decision extracted from lwindow_decor.c; only this test and lwindow_decor.c use it, so the
-	// test harness declares it itself. The decision creates or calls no Wayland object.
-	extern "C" Bool LWindow_barReusable(const LWindow *lwin, U32 width);
+	extern "C" {
+		#include "../../../linux/lwindow_internal.h"
+	}
 
 	extern "C" void Test_platformWindowBarPlatformRows(Test *t) {
 

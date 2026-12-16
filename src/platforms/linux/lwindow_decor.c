@@ -276,10 +276,6 @@ Bool LWindow_initBar(Window *w, U32 width, Error *e_rr) {
 		lwin->barPool = NULL;
 	}
 
-	//The old mapping is released with the original width above; the stored width no longer describes a
-	// live bar, so a retry at the same width takes the rebuild path instead of the fast redraw.
-	lwin->barWidth = 0;
-
 	gotoIfError3(clean, LWindow_openShmFd(barSize, &fd, e_rr));
 
 	lwin->barPool = wl_shm_create_pool(manager->shm, fd, (I32) barSize);
