@@ -246,7 +246,7 @@ def main():
 
 	# -ctest_stage run is the second half on its own: the tree already exists, here or unpacked from a hand off,
 	# so conan, the configure and the build are all skipped and ctest runs exactly as it would after building.
-	# ctest itself reports success on a folder without tests, so a missing tree is caught here instead.
+	# A missing tree is caught here for the message: ctest alone only says it found no tests.
 
 	if args.ctest_stage == "run":
 
@@ -435,10 +435,10 @@ def ctestCommand(args, testDir, testMode):
 	if args.ctest_exclude_labels:
 		command += [ "-LE", args.ctest_exclude_labels ]
 
-	# A filter that selects nothing means a label went missing, which ctest would otherwise report as a pass.
+	# A run that discovers no tests is never a pass: a label can go missing, a filter can match nothing, or the
+	# tree can hold no suites at all. ctest reports every one of those as a pass without this.
 
-	if args.ctest_labels or args.ctest_exclude_labels:
-		command.append("--no-tests=error")
+	command.append("--no-tests=error")
 
 	return command
 
