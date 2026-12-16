@@ -397,7 +397,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 					if(!pushConstantOut)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorLayoutInfo_detect() needs an output for the selected push constant"
+							3, 6, "DescriptorLayoutInfo_detect() needs an output for the selected push constant"
 						));
 
 					if(!pushConstantSet) {
@@ -407,7 +407,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 					else if(binding.data != pushConstantOut->data)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorLayoutInfo_detect() push constant sizes conflict across entries"
+							3, 7, "DescriptorLayoutInfo_detect() push constant sizes conflict across entries"
 						));
 
 					else if (
@@ -417,7 +417,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 						)
 					)
 						retError(clean, Error_invalidParameter(
-							3, 0, "DescriptorLayoutInfo_detect() push constant bindings conflict across entries"
+							3, 8, "DescriptorLayoutInfo_detect() push constant bindings conflict across entries"
 						));
 
 					else pushConstantOut->visibility |= binding.visibility;

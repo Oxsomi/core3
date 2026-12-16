@@ -1129,20 +1129,31 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 		)))
 			return;
 
-		DescriptorBinding conflictConst{};
-		OwnedLayoutInfo conflictInfo(alloc);
-		Error conflictErr = Error_none();
+		const auto refused = [&](U32 subId, Bool requestOutput) {
+			DescriptorBinding conflictConst{};
+			OwnedLayoutInfo conflictInfo(alloc);
+			Error err{};
 
-		const Bool conflictRefused = !GraphicsDeviceRef_detectLayoutFromEntries(
-			deviceRef, &conflictView, &conflictList,
-			EDescriptorLayoutFlags_None,
-			(EDetectDescriptorLayoutFlags) EDetectDescriptorLayoutFlags_AssumePushConstants,
-			nullptr, nullptr, &conflictConst, &conflictInfo.list, nullptr, &conflictErr
-		);
+			const EDetectDescriptorLayoutFlags detect = requestOutput ?
+				EDetectDescriptorLayoutFlags_AssumePushConstants : (EDetectDescriptorLayoutFlags) 0;
 
-		Test_assert(t, "pushVisibilityConflictRefused",
-			conflictRefused && conflictErr.genericError == EGenericError_InvalidParameter &&
-			conflictErr.paramId == 3 && conflictErr.errorSubId == 0
-		);
+			return !GraphicsDeviceRef_detectLayoutFromEntries(
+				deviceRef, &conflictView, &conflictList, EDescriptorLayoutFlags_None, detect,
+				nullptr, nullptr, requestOutput ? &conflictConst : nullptr, &conflictInfo.list, nullptr, &err
+			) && err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && err.errorSubId == subId;
+		};
+
+		if(!Test_assert(t, "pushVisibilityConflictRefused", refused(7, true)))
+			return;
+
+		bigRegs[0].shaderBuffer.bufferSize = controlConst.constantBufferSize;
+
+		if(dev.api() == EGraphicsApi_Direct3D12) {
+			++bigRegs[0].reg.bindings.arr[EGfxBinaryType_DXIL].binding;
+			Test_assert(t, "pushVisibilityBindingRefused", refused(8, true));
+		}
+
+		bigRegs[0].reg.registerType = EGfxRegisterType_PushConstants;
+		Test_assert(t, "pushVisibilityOutputRequired", refused(6, false));
 	}
 }
