@@ -23,8 +23,6 @@
 #include "types/test/test.h"
 #include "test_types_base_shared.h"
 
-void Test_stringZeros(Test *test);    //Defined in the C++ TU test_types_base_string_zeros.cpp
-
 OXC3_TEST_MAIN(types_base) {
 
 	Test t = (Test) { 0 };

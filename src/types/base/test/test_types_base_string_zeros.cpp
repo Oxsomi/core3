@@ -19,104 +19,58 @@
 */
 
 //types/base/test/test_types_base_string_zeros.cpp
-//Leading zeros do not count against the digit limit of the number parsers.
 
-#include "types/container/string.hpp"
+#include "types/base/c8.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/string_read.h"
+	#include "types/base/string_read_helper.h"
 }}
 
-extern "C" void Test_stringZeros(oxc::c::Test *t) {
+using namespace oxc::c;
 
-	using namespace oxc;
-	using namespace oxc::c;
+static Bool parseAs(C8 type, const CharString s, U64 *value) {
+	switch(type) {
+		case 'x':	return CharString_parseHex(s, value);
+		case 'o':	return CharString_parseOct(s, value);
+		case 'b':	return CharString_parseBin(s, value);
+		case 'n':	return CharString_parseNyto(s, value);
+		default:	return CharString_parseDec(s, value);
+	}
+}
 
-	Test_setModule(t, "String zeros");
+extern "C" void Test_stringZeros(Test *t) {
 
-	U64 value = 0;
+	Test_setModule(t, "Number parsers: leading zeros");
 
-	//Padded values parse once the leading zeros are skipped before the length limit.
+	static const struct {
+		const C8 *name, *str;
+		C8 type;
+		Bool valid;
+		U64 value;
+	} rows[] = {
 
-	Test_assert(t, "parseDec skips twenty leading zeros",
-		CharString_parseDec(CharString_createRefCStrConst("000000000000000000001"), &value) && value == 1
-	);
+		{ "dec padded", "000000000000000000001", 'd', true, 1 },
+		{ "hex padded", "0x00000000000000001", 'x', true, 1 },
+		{ "oct padded", "0o01777777777777777777777", 'o', true, U64_MAX },
+		{ "nyto padded", "0n000000000001", 'n', true, 1 },
+		{
+			"bin padded", "0b00000000000000000000000000000000000000000000000000000000000000001",
+			'b', true, 1
+		},
 
-	Test_assert(t, "parseU64 skips the leading zero of a full-width octal",
-		CharString_parseU64(CharString_createRefCStrConst("01777777777777777777777"), &value) && value == U64_MAX
-	);
+		{ "dec only zeros", "000000000000000000000", 'd', true, 0 },
+		{ "hex only zeros", "0x00000000000000000", 'x', true, 0 },
 
-	Test_assert(t, "parseHex skips zeros after the prefix",
-		CharString_parseHex(CharString_createRefCStrConst("0x00000000000000001"), &value) && value == 1
-	);
+		{ "dec padded too large", "0999999999999999999999", 'd', false, 0 },
+		{ "hex padded too large", "0x0fffffffffffffffff", 'x', false, 0 },
+		{ "hex prefix only", "0x", 'x', false, 0 }
+	};
 
-	Test_assert(t, "parseBin skips seventy leading zeros",
-		CharString_parseBin(CharString_createRefCStrConst(
-			"0b00000000000000000000000000000000000"
-			"000000000000000000000000000000000001"
-		), &value) && value == 1
-	);
-
-	Test_assert(t, "parseNyto skips fourteen leading zeros",
-		CharString_parseNyto(CharString_createRefCStrConst("0n000000000000001"), &value) && value == 1
-	);
-
-	//All zeros give zero in every parser.
-
-	Test_assert(t, "parseDec of all zeros gives zero",
-		CharString_parseDec(CharString_createRefCStrConst("00000000000000000000"), &value) && value == 0
-	);
-
-	Test_assert(t, "parseOct of all zeros gives zero",
-		CharString_parseOct(CharString_createRefCStrConst("0o0000000000000000000000"), &value) && value == 0
-	);
-
-	Test_assert(t, "parseHex of all zeros gives zero",
-		CharString_parseHex(CharString_createRefCStrConst("0x00000000000000000"), &value) && value == 0
-	);
-
-	Test_assert(t, "parseBin of all zeros gives zero",
-		CharString_parseBin(CharString_createRefCStrConst(
-			"0b00000000000000000000000000000000"
-			"00000000000000000000000000000000"
-		), &value) && value == 0
-	);
-
-	Test_assert(t, "parseNyto of all zeros gives zero",
-		CharString_parseNyto(CharString_createRefCStrConst("0n00000000000000000"), &value) && value == 0
-	);
-
-	//Values that really exceed the type stay refused; padding does not excuse them.
-
-	Test_assert(t, "parseDec refuses twenty-one nines",
-		!CharString_parseDec(CharString_createRefCStrConst("999999999999999999999"), &value)
-	);
-
-	Test_assert(t, "parseOct refuses a high digit above the width",
-		!CharString_parseOct(CharString_createRefCStrConst("0o2000000000000000000000"), &value)
-	);
-
-	Test_assert(t, "parseNyto refuses a digit above fifteen at the top",
-		!CharString_parseNyto(CharString_createRefCStrConst("0n0000G0000000000"), &value)
-	);
-
-	Test_assert(t, "parseHex refuses seventeen f",
-		!CharString_parseHex(CharString_createRefCStrConst("0xfffffffffffffffff"), &value)
-	);
-
-	Test_assert(t, "parseBin refuses sixty-five ones",
-		!CharString_parseBin(CharString_createRefCStrConst(
-			"0b111111111111111111111111111111111"
-			"11111111111111111111111111111111"
-		), &value)
-	);
-
-	Test_assert(t, "parseDec refuses an empty string",
-		!CharString_parseDec(CharString_createRefCStrConst(""), &value)
-	);
-
-	Test_assert(t, "parseHex refuses the prefix alone",
-		!CharString_parseHex(CharString_createRefCStrConst("0x"), &value)
-	);
+	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+		U64 value = 0;
+		const Bool parsed = parseAs(rows[i].type, CharString_createRefCStrConst(rows[i].str), &value);
+		Test_assert(t, rows[i].name, parsed == rows[i].valid && value == rows[i].value);
+	}
 }

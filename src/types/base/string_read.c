@@ -856,6 +856,20 @@ clean:
 	return s_uccess;
 }
 
+//Padding doesn't count for the digit limits of the parsers, the last digit stays
+
+static CharString CharString_skipZeros(CharString s) {
+
+	const U64 strl = CharString_length(s);
+	U64 off = 0;
+
+	while(s.ptr && off + 1 < strl && s.ptr[off] == '0')
+		++off;
+
+	CharString_offsetAsRef(s, off, &s, NULL);
+	return s;
+}
+
 Bool CharString_parseNyto(CharString s, U64 *result) {
 
 	const CharString prefix = CharString_createRefCStrConst("0n");
@@ -865,19 +879,16 @@ Bool CharString_parseNyto(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
+	s = CharString_skipZeros(s);
+
 	const U64 strl = CharString_length(s);
 
-	U64 off = 0;
-
-	while (off < strl && s.ptr && s.ptr[off] == '0')
-		++off;
-
-	if (!result || !s.ptr || !strl || strl - off > 11)
+	if (!result || !s.ptr || strl > 11)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 1; i != U64_MAX && i >= off; --i, j <<= 6) {
+	for (U64 i = strl - 1, j = 1; i != U64_MAX; --i, j <<= 6) {
 
 		const U8 v = C8_nyto(s.ptr[i]);
 
@@ -902,19 +913,16 @@ Bool CharString_parseHex(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
+	s = CharString_skipZeros(s);
+
 	const U64 strl = CharString_length(s);
 
-	U64 off = 0;
-
-	while (off < strl && s.ptr && s.ptr[off] == '0')
-		++off;
-
-	if (!result || !s.ptr || !strl || strl - off > 16)
+	if (!result || !s.ptr || strl > 16)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 0; i != U64_MAX && i >= off; --i, j += 4) {
+	for (U64 i = strl - 1, j = 0; i != U64_MAX; --i, j += 4) {
 
 		const U8 v = C8_hex(s.ptr[i]);
 
@@ -936,19 +944,14 @@ Bool CharString_parseOct(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
-	const U64 strl = CharString_length(s);
+	s = CharString_skipZeros(s);
 
-	U64 off = 0;
-
-	while (off < strl && s.ptr && s.ptr[off] == '0')
-		++off;
-
-	if (!result || !s.ptr || !strl || strl - off > 22)
+	if (!result || !s.ptr || CharString_length(s) > 22)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 0; i != U64_MAX && i >= off; --i, j += 3) {
+	for (U64 i = CharString_length(s) - 1, j = 0; i != U64_MAX; --i, j += 3) {
 
 		U8 v = C8_oct(s.ptr[i]);
 
@@ -973,19 +976,14 @@ Bool CharString_parseBin(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
-	const U64 strl = CharString_length(s);
+	s = CharString_skipZeros(s);
 
-	U64 off = 0;
-
-	while (off < strl && s.ptr && s.ptr[off] == '0')
-		++off;
-
-	if (!result || !s.ptr || !strl || strl - off > 64)
+	if (!result || !s.ptr || CharString_length(s) > 64)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 1; i != U64_MAX && i >= off; --i, j <<= 1) {
+	for (U64 i = CharString_length(s) - 1, j = 1; i != U64_MAX; --i, j <<= 1) {
 
 		const U8 v = C8_bin(s.ptr[i]);
 
@@ -1000,21 +998,18 @@ Bool CharString_parseBin(CharString s, U64 *result) {
 	return true;
 }
 
-Bool CharString_parseDec(const CharString s, U64 *result) {
+Bool CharString_parseDec(CharString s, U64 *result) {
+
+	s = CharString_skipZeros(s);
 
 	const U64 strl = CharString_length(s);
 
-	U64 off = 0;
-
-	while (off < strl && s.ptr && s.ptr[off] == '0')
-		++off;
-
-	if (!result || !s.ptr || !strl || strl - off > 20)
+	if (!result || !s.ptr || !strl || strl > 20)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = off; i < strl; ++i) {
+	for (U64 i = 0; i < strl; ++i) {
 
 		const U8 v = C8_dec(s.ptr[i]);
 
