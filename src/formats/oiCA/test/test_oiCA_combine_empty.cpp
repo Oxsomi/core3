@@ -49,7 +49,7 @@ static Bool Test_combineEmptyB(Test *t, EArchiveCombineMode mode, EArchiveCombin
 	CAHandle hA = CAHandle_Invalid;
 	CAHandle hB = CAHandle_Invalid;
 
-	if(!Test_assert(t, "create", CAFile_create(&kCASettings, 2, 2, t->alloc, &ca, &t->err)))
+	if(!Test_assert(t, "create a", CAFile_create(&kCASettings, 2, 2, t->alloc, &ca, &t->err)))
 		goto clean;
 
 	if(!Test_assert(t, "create b", CAFile_create(&kCASettings, 2, 2, t->alloc, &cb, &t->err)))
@@ -64,7 +64,7 @@ static Bool Test_combineEmptyB(Test *t, EArchiveCombineMode mode, EArchiveCombin
 	if(!Test_assert(t, "add files", hA != CAHandle_Invalid && hB != CAHandle_Invalid))
 		goto clean;
 
-	if(!Test_assert(t, "set a data", data.createEmptyBytes(64, &t->err)))
+	if(!Test_assert(t, "create a data", data.createEmptyBytes(64, &t->err)))
 		goto clean;
 
 	if(!Test_assert(t, "set a data", CAFile_setData(&ca, hA, t->alloc, &data.handle(), &t->err)))
