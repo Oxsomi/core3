@@ -51,7 +51,7 @@ Bool WAV_write(
 		gotoIfError3(clean, StreamCursor_create(inputStreamRef, 0, false, alloc, &cursorRead, e_rr));
 		OxStream *inputStream = RefPtr_data(inputStreamRef, OxStream);
 
-		if (inputStreamOffset >= inputStream->size)
+		if(inputStreamOffset > inputStream->size)
 			retError(clean, Error_outOfBounds(
 				0, inputStreamOffset, inputStream->size, "WAV_write()::inputStreamOffset is out of bounds"
 			));
@@ -59,17 +59,12 @@ Bool WAV_write(
 		if(!streamLength)
 			streamLength = inputStream->size - inputStreamOffset;
 
-		if (inputStreamOffset + streamLength > inputStream->size)
+		if(inputStream->size - inputStreamOffset < streamLength)
 			retError(clean, Error_outOfBounds(
 				0, inputStreamOffset + streamLength, inputStream->size,
 				"WAV_write()::inputStreamOffset + size is out of bounds"
 			));
 	}
-
-	else if(!streamLength)
-		retError(clean, Error_invalidParameter(
-			0, 0, "WAV_write() has to have a streamLength if input stream is missing"
-		));
 
 	if(!freq)
 		retError(clean, Error_invalidParameter(0, 0, "WAV_write() frequency must be positive"));

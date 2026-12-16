@@ -46,6 +46,7 @@ OXC3_TEST_MAIN(formats_wav) {
 	Test_WAVRoundTripStereoPCM32(&t);
 
 	//WAV_write error cases
+	Test_WAVWriteEmptyChunk(&t);
 	Test_WAVWriteInvalidFreq(&t);
 	Test_WAVWriteInvalidStride(&t);
 	Test_WAVWriteUnalignedLength(&t);
