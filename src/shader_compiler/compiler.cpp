@@ -508,6 +508,7 @@ clean:
 Bool Compiler_create(const Allocator *alloc, Compiler *comp, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool initStarted = false;
 	CompilerInterfaces *interfaces = NULL;
 
 	gotoIfError3(clean, Compiler_setup(e_rr));
@@ -519,6 +520,8 @@ Bool Compiler_create(const Allocator *alloc, Compiler *comp, Error *e_rr) {
 
 	if(interfaces->utils)
 		retError(clean, Error_alreadyDefined(1, "Compiler_create()::comp must be empty"));
+
+	initStarted = true;
 
 	try {
 
@@ -560,7 +563,8 @@ Bool Compiler_create(const Allocator *alloc, Compiler *comp, Error *e_rr) {
 
 clean:
 
-	if(!s_uccess)
+	//Only release what this call initialized; a refusal on a live Compiler keeps its interfaces
+	if(!s_uccess && initStarted)
 		Compiler_free(comp, alloc);
 
 	return s_uccess;
