@@ -81,8 +81,9 @@ namespace oxc { namespace c {
 				oxc::Thread thread;
 				const Bool started = oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr);
 
-				if(Test_assert(t, "readerCreate", started) && Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
-					Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
+				if(Test_assert(t, "readerCreate", started))
+					if(Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
+						Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
 
 				SpinLock_unlock(&device->lock);
 
