@@ -722,13 +722,24 @@ void Test_shaderCompilerCorpus(Test *t) {
 			}
 
 			else {
-				File_write(&produced, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
-				err = Error_none();
-				Log_warnLn(
-					alloc, "Generated missing oiSR reference %.*s (review & commit)", (int) CharString_length(ref), ref.ptr
-				);
+				//A failed write says nothing was generated, so it must not log the review warning:
+				// keep the error, print it with the reference path, and still leave the row red.
 
-				Test_assert(t, ref.ptr, false);
+				const Bool written = File_write(&produced, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
+
+				if (written)
+					Log_warnLn(
+						alloc, "Generated missing oiSR reference %.*s (review & commit)",
+						(int) CharString_length(ref), ref.ptr
+					);
+
+				else {
+					Log_errorLn(alloc, "Failed to write oiSR reference %.*s", (int) CharString_length(ref), ref.ptr);
+					Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
+					err = Error_none();
+				}
+
+				Test_assert(t, ref.ptr, false);         //Red either way: reviewed & committed, or the write failed
 			}
 
 		cleanRefl:
@@ -906,14 +917,23 @@ void Test_shaderCompilerCorpus(Test *t) {
 					}
 
 					else {
-						File_write(&isa, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
-						err = Error_none();
-						Log_warnLn(
-							alloc, "Generated missing ISA reference %.*s (review & commit)",
-							(int) CharString_length(ref), ref.ptr
-						);
+						//Same as the oiSR write above: a failed write generated nothing and must not say it did.
 
-						Test_assert(t, ref.ptr, false);
+						const Bool written = File_write(&isa, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
+
+						if (written)
+							Log_warnLn(
+								alloc, "Generated missing ISA reference %.*s (review & commit)",
+								(int) CharString_length(ref), ref.ptr
+							);
+
+						else {
+							Log_errorLn(alloc, "Failed to write ISA reference %.*s", (int) CharString_length(ref), ref.ptr);
+							Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
+							err = Error_none();
+						}
+
+						Test_assert(t, ref.ptr, false);         //Red either way: reviewed & committed, or the write failed
 					}
 
 					Buffer_free(&isa, alloc);
