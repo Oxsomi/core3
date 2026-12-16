@@ -286,10 +286,10 @@ static Bool CAFile_combineCallback(const FileInfo *info, void *object, const All
 				ctx->combined, parent, &renamed, bTime, true, alloc, e_rr
 			);
 
-			renamed = CharString_createNull();  //ownership transferred
-
 			if (newHandle == CAHandle_Invalid)
 				retError(clean, Error_invalidState(0, "CAFile_combine()::rename insert failed"));
+
+			renamed = CharString_createNull();  //ownership transferred
 
 			gotoIfError3(clean, CAFile_copyDataFromB(ctx->b, bHandle, ctx->combined, newHandle, alloc, e_rr));
 			break;
