@@ -18,7 +18,7 @@
 *  This is called dual licensing.
 */
 
-//shader_compiler/test/test_shader_compiler_entries.cpp
+//shader_compiler/test/test_shader_compiler_create_refused.cpp
 
 //A second create on a live Compiler refuses without releasing the live interfaces.
 
@@ -34,9 +34,9 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-extern "C" void Test_shaderCompilerEntries(Test *t) {
+extern "C" void Test_shaderCompilerCreateRefused(Test *t) {
 
-	Test_setModule(t, "Compiler entries");
+	Test_setModule(t, "Compiler/createRefused");
 
 	const Allocator *alloc = t->alloc;
 	Error err = Error_none();
