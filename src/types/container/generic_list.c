@@ -299,7 +299,6 @@ Bool GenericList_createSubsetReverse(
 			1, index + length, list.length, "GenericList_createSubsetReverse()::index + length out of bounds"
 		));
 
-	//A length 0 reversal moves nothing: the result stays empty and nothing is allocated.
 	if(!length) {
 		*result = GenericList_createEmpty(list.stride);
 		goto clean;
@@ -481,8 +480,8 @@ Bool GenericList_copy(
 
 	Bool s_uccess = true;
 
-	//A count 0 copy moves nothing, but it still checks both offsets and the dst constness.
-	//An offset equal to a list length is the empty range just after its last element.
+	//Nothing to copy, though the arguments still have to be valid
+
 	if(!count) {
 
 		if(srcOffset > src.length)

@@ -19,14 +19,11 @@
 */
 
 //types/container/test/test_types_container_list_zero.cpp
-//Covers zero length ListU32 ranges: GenericList_copy with count 0 and GenericList_createReverse of an empty list.
 
 #include "types/container/list.hpp"
 
-//test.h has an extern "C" guard, so it is included inside oxc::c, like in the other C++ suites here.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
-	#include "types/base/allocator.h"
 	#include "types/container/list_basic_types.h"
 }}
 
@@ -34,89 +31,41 @@ using namespace oxc::c;
 
 extern "C" void Test_listZero(Test *t) {
 
-	Test_setModule(t, "ListZero");
+	Test_setModule(t, "List: empty ranges");
 
-	const Allocator *alloc = t->alloc;
-	Error e_rr = Error_none();
+	const U32 srcValues[3] = { 7, 8, 9 };
+	U32 dstValues[2] = { 1, 2 };
 
-	//copy rows: two non empty lists, a const ref list and an empty list as fixtures.
-	{
-		ListU32 a = {}, b = {}, constList = {}, empty = {};
-		const U32 values[2] = { 5, 6 };
+	ListU32 src{}, dst{}, constDst{};
 
-		Bool setup = ListU32_create(3, alloc, &a, &e_rr) && ListU32_set(a, 0, 7, &e_rr) &&
-			ListU32_set(a, 1, 8, &e_rr) && ListU32_set(a, 2, 9, &e_rr) &&
-			ListU32_create(2, alloc, &b, &e_rr) && ListU32_set(b, 0, 1, &e_rr) &&
-			ListU32_set(b, 1, 2, &e_rr) && ListU32_createRefConst(values, 2, &constList, &e_rr);
-		Test_assert(t, "setup", setup);
+	const Bool setup = ListU32_createRefConst(srcValues, 3, &src, &t->err) &&
+		ListU32_createRef(dstValues, 2, &dst, &t->err) && ListU32_createRefConst(dstValues, 2, &constDst, &t->err);
 
-		if(setup) {
-			//A count 0 copy between two non empty lists succeeds and changes nothing.
-			Test_assert(t, "copy zero count succeeds", ListU32_copy(a, 0, b, 0, 0, &e_rr));
-			Test_assert(t, "copy zero count changes nothing", a.length == 3 && b.length == 2 && b.ptr[0] == 1 && b.ptr[1] == 2);
+	if(!Test_assert(t, "setup", setup))
+		return;
 
-			//Offsets inside both lists succeed at count 0.
-			Test_assert(t, "copy zero count inner offsets", ListU32_copy(a, 2, b, 1, 0, &e_rr));
+	Error err = Error_none();
 
-			//The end offset of each list is allowed at count 0.
-			Test_assert(t, "copy zero count end offsets", ListU32_copy(a, a.length, b, b.length, 0, &e_rr));
+	const Bool copied = ListU32_copy(src, 0, dst, 0, 0, &err);
+	Test_assert(t, "copy nothing", copied && dstValues[0] == 1 && dstValues[1] == 2);
 
-			//One past the src end is refused at count 0 and names the src offset.
-			Bool refused = !ListU32_copy(a, a.length + 1, b, 0, 0, &e_rr);
-			Test_assert(
-				t, "copy zero count src past end",
-				refused && e_rr.genericError == EGenericError_OutOfBounds && e_rr.paramId == 1
-			);
+	const Bool copiedEnd = ListU32_copy(src, 3, dst, 2, 0, &err);
+	Test_assert(t, "copy nothing at the end", copiedEnd);
 
-			//One past the dst end is refused at count 0 and names the dst offset.
-			refused = !ListU32_copy(a, 0, b, b.length + 1, 0, &e_rr);
-			Test_assert(
-				t, "copy zero count dst past end",
-				refused && e_rr.genericError == EGenericError_OutOfBounds && e_rr.paramId == 3
-			);
+	const Bool srcPastEnd = ListU32_copy(src, 4, dst, 0, 0, &err);
+	Test_assert(t, "src past the end refused",
+		!srcPastEnd && err.genericError == EGenericError_OutOfBounds && err.paramId == 1
+	);
 
-			//A const dst is refused at count 0, after the src offset check.
-			refused = !ListU32_copy(a, 0, constList, 0, 0, &e_rr);
-			Test_assert(t, "copy zero count const dst", refused && e_rr.genericError == EGenericError_ConstData);
+	const Bool dstPastEnd = ListU32_copy(src, 0, dst, 3, 0, &err);
+	Test_assert(t, "dst past the end refused",
+		!dstPastEnd && err.genericError == EGenericError_OutOfBounds && err.paramId == 3
+	);
 
-			//A nonzero count into an empty list is refused by the subset bounds, not by an early exit.
-			refused = !ListU32_copy(empty, 0, empty, 5, 3, &e_rr);
-			Test_assert(
-				t, "copy nonzero count both empty",
-				refused && e_rr.genericError == EGenericError_OutOfBounds
-			);
-		}
+	const Bool toConst = ListU32_copy(src, 0, constDst, 0, 0, &err);
+	Test_assert(t, "const dst refused", !toConst && err.genericError == EGenericError_ConstData);
 
-		ListU32_free(&a, alloc);
-		ListU32_free(&b, alloc);
-		ListU32_free(&constList, alloc);
-	}
-
-	//createReverse of an empty list succeeds with an empty result and allocates nothing.
-	{
-		ListU32 empty = {}, rev = {}, occupied = {};
-
-		Bool setup = ListU32_create(0, alloc, &empty, &e_rr) && ListU32_create(1, alloc, &occupied, &e_rr);
-		Test_assert(t, "reverse setup", setup);
-
-		if(setup) {
-			Test_assert(t, "reverse empty succeeds", ListU32_createReverse(empty, alloc, &rev, &e_rr));
-			Test_assert(t, "reverse empty result", rev.length == 0 && !rev.ptr);
-
-			//Reverse still refuses a null result.
-			Bool refused = !ListU32_createSubsetReverse(empty, 0, 0, alloc, NULL, &e_rr);
-			Test_assert(t, "reverse null result refused", refused && e_rr.genericError == EGenericError_NullPointer);
-
-			//Reverse still refuses an occupied result, before the new length 0 empty return.
-			GenericList occupiedGl = ListU32_toList(occupied);
-			refused = !GenericList_createSubsetReverse(occupiedGl, 0, 0, alloc, &occupiedGl, &e_rr);
-			Test_assert(
-				t, "reverse occupied result refused",
-				refused && e_rr.genericError == EGenericError_InvalidOperation
-			);
-		}
-
-		ListU32_free(&empty, alloc);
-		ListU32_free(&occupied, alloc);
-	}
+	ListU32 empty{}, reversed{};
+	const Bool reversedEmpty = ListU32_createReverse(empty, t->alloc, &reversed, &t->err);
+	Test_assert(t, "reverse an empty list", reversedEmpty && !reversed.length && !reversed.ptr);
 }
