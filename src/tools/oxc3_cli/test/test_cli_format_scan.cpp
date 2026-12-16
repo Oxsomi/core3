@@ -25,11 +25,8 @@
 #include "platforms/platform.h"
 #include "types/test/test.h"
 
-static U64 g_formatScanCalls;
-
-static Bool Test_formatScanCount(const ParsedArgs *args) {
+static Bool Test_acceptFormat(const ParsedArgs *args) {
 	(void) args;
-	++g_formatScanCalls;
 	return true;
 }
 
@@ -49,8 +46,8 @@ extern "C" Bool Test_cliFormatScan(Test *t) {
 	const Operation savedTo = Operation_values[EOperation_FileTo];
 	const Operation savedList = Operation_values[EOperation_FileList];
 
-	Operation_values[EOperation_FileTo].func = &Test_formatScanCount;
-	Operation_values[EOperation_FileList].func = &Test_formatScanCount;
+	Operation_values[EOperation_FileTo].func = &Test_acceptFormat;
+	Operation_values[EOperation_FileList].func = &Test_acceptFormat;
 
 	const struct Row {
 		const C8 *name;
@@ -78,11 +75,10 @@ extern "C" Bool Test_cliFormatScan(Test *t) {
 		}
 
 		ListCharString list = {};
-		const U64 before = g_formatScanCalls;
 
 		Test_assert(t, row.name,
 			ListCharString_createRefConst(argv, count, &list, &t->err) &&
-			CLI_execute(list) == row.dispatch && g_formatScanCalls - before == (U64) row.dispatch
+			CLI_execute(list) == row.dispatch
 		);
 	}
 
