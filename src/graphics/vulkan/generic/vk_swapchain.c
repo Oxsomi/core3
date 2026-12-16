@@ -39,6 +39,9 @@ TList(VkPresentModeKHR);
 TListImpl(VkSurfaceFormatKHR);
 TListImpl(VkPresentModeKHR);
 
+static const U8 maxPresentWaitAttempts = 3;
+static const U8 maxRetiredChains = 3;
+
 static Bool VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice *deviceExt, Error *e_rr) {
 
 	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
@@ -49,7 +52,7 @@ static Bool VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice 
 
 	//The graphics queue handles both submit and present. Bound retries while holding the device lock.
 
-	for(U8 i = 0; i < 3 && res != VK_SUCCESS && res != VK_ERROR_DEVICE_LOST; ++i) {
+	for(U8 i = 0; i < maxPresentWaitAttempts && res != VK_SUCCESS && res != VK_ERROR_DEVICE_LOST; ++i) {
 
 		if(AtomicI64_load(&deviceExt->lost)) {
 			res = VK_ERROR_DEVICE_LOST;
@@ -386,7 +389,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 
 		//A continuous resize can replace every chain before any image is reacquired.
 
-		if(swapchainExt->retiredChains.length >= 3) {
+		if(swapchainExt->retiredChains.length >= maxRetiredChains) {
 			gotoIfError3(clean, VkSwapchain_waitForPresent(device, deviceExt, e_rr));
 			VkSwapchain_releaseRetired(swapchainExt, deviceExt);
 		}

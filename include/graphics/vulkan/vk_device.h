@@ -22,7 +22,6 @@
 
 #pragma once
 #include "graphics/vulkan/vulkan.h"
-#include "graphics/vulkan/vk_swapchain.h"
 #include "graphics/generic/command_list.h"
 #include "graphics/generic/device.h"
 #include "types/container/list.h"
@@ -85,7 +84,9 @@ typedef struct VkCommandAllocator {
 } VkCommandAllocator;
 
 TList(VkCommandAllocator);
+TList(VkSemaphore);
 TList(VkResult);
+TList(VkSwapchainKHR);
 TList(VkPipelineStageFlags);
 TList(VkDescriptorPool);
 TList(VkQueryPool);

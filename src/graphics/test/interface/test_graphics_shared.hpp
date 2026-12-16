@@ -59,6 +59,15 @@ namespace oxc { namespace c {
 
 namespace oxc { namespace gfxtest {
 
+	[[nodiscard]] c::Bool changeWindowSize(c::Window *window, c::I32 delta) noexcept;
+
+	struct PresentChecks {
+		c::Bool (*afterResize)(c::Test*, gfx::Device&, gfx::Swapchain&, gfx::CommandList&);
+		c::Bool (*afterBurstStep)(c::Test*, gfx::Swapchain&, c::U32, const c::U8*);
+	};
+
+	[[nodiscard]] PresentChecks presentChecks(const gfx::Device &dev) noexcept;
+
 	//graphics.hpp already has the guard these were: OwnedList frees its list on every exit path, error
 	//returns included, which is what lets a converted module drop its clean label entirely.
 	//An SHFile and a DescriptorLayoutInfo are plain C structs with no handle of their own.

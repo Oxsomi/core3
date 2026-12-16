@@ -48,10 +48,6 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device.h"
 	#include "graphics/generic/swapchain.h"
 	#include "graphics/generic/texture.h"
-
-	#ifdef OXC3_TEST_VULKAN
-		#include "graphics/vulkan/vk_swapchain.h"
-	#endif
 }}
 
 namespace {
@@ -347,7 +343,9 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 		Swapchain swapchain;
 
-		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
+		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(
+			window, false, swapchain, { c::ESwapchainPresentMode_Fifo }, e_rr
+		)))
 			goto clean;
 
 		using namespace oxc::c;
@@ -394,62 +392,51 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 			//Several frames, so acquire actually cycles the presentation engine's images rather than handing back
 			// the same one, and the present semaphore is signalled and waited more than once.
 
-			for(U32 i = 0; i < 4; ++i)
-				Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+			C8 name[64];
+
+			for(U32 i = 0; i < 4; ++i) {
+				CharString_formatFixed(name, sizeof(name), nullptr, "submit[%u]", i);
+				if(!Test_assert(t, name, dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
+					goto clean;
+			}
 
 			if(!Test_assert(t, "wait", dev.wait(e_rr)))
 				goto clean;
 
-			#ifdef OXC3_TEST_VULKAN
+			const auto resize = [&](I32 delta) -> Bool {
+				const U64 version = swapchain.data()->versionId;
+				return changeWindowSize(window, delta) && swapchain.resize(e_rr) &&
+					swapchain.data()->versionId == version + 1;
+			};
 
-				if(dev.api() == EGraphicsApi_Vulkan) {
+			if(!Test_assert(t, "recreate", resize(1)) || !recordClear())
+				goto clean;
 
-					//Force the same-size retry without asking the window manager to change the surface extent.
+			if(!Test_assert(t, "submitAfterResize[0]", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
+				goto clean;
 
-					swapchain.data()->orientation = U16_MAX;
+			const PresentChecks checks = presentChecks(dev);
 
-					if(!Test_assert(t, "recreate", swapchain.resize(e_rr)) || !recordClear())
-						goto clean;
+			if(checks.afterResize && !checks.afterResize(t, dev, swapchain, commandList))
+				goto clean;
 
-					const VkSwapchain *ext = TextureRef_getImplExtT(VkSwapchain, swapchain.handle());
-					const U32 frames = swapchain.data()->base.images + dev.framesInFlight();
-					U32 firstImage = 0, releaseFrame = U32_MAX;
+			static const U32 burstCount = 7;
+			U8 images[burstCount];
 
-					for(U32 i = 0; i < frames; ++i) {
+			for(U32 i = 0; i < burstCount; ++i) {
 
-						if(!Test_assert(t, "submitAfterResize", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
-							break;
+				images[i] = swapchain.data()->base.images;
+				CharString_formatFixed(name, sizeof(name), nullptr, "resizeBurst[%u]", i);
 
-						const U32 image = swapchain.data()->base.currentImageId;
+				if(!Test_assert(t, name, resize(i % 2 ? 1 : -1)))
+					goto clean;
 
-						if(!i)
-							firstImage = image;
+				if(checks.afterBurstStep && !checks.afterBurstStep(t, swapchain, i, images))
+					goto clean;
+			}
 
-						else if(image == firstImage && releaseFrame == U32_MAX)
-							releaseFrame = i + dev.framesInFlight();
-
-						Test_assert(t, "retiredUntilFence", ext->retiredChains.length == (i < releaseFrame ? 1u : 0u));
-					}
-
-					for(U32 i = 0; i < 7; ++i) {
-
-						const U64 previous = ext->retiredChains.length;
-						const U64 keep = previous == 3 ? 0 : ext->retiredPresentSemaphores.length;
-						const U64 signals = keep + swapchain.data()->base.images;
-						swapchain.data()->orientation = U16_MAX;
-
-						if(!Test_assert(t, "resizeBurst", swapchain.resize(e_rr)))
-							goto clean;
-
-						Test_assert(t, "retiredChainLimit", ext->retiredChains.length == previous % 3 + 1);
-						Test_assert(t, "retiredSemaphoreLimit", ext->retiredPresentSemaphores.length == signals);
-					}
-
-					if(!recordClear())
-						goto clean;
-				}
-
-			#endif
+			if(!recordClear())
+				goto clean;
 
 			Test_assert(t, "presentBeforeRelease", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
 		}
@@ -457,10 +444,11 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 		//Before the window, since the swapchain holds a WEAK reference to it.
 
 		swapchain.release();
-		Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
 	}
 
 clean:
+
+	c::Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
 
 	if(windowRef)
 		RefPtr_dec(&windowRef);

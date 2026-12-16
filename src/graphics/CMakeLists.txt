@@ -156,7 +156,9 @@ if(EnableTests AND OxC3TestExecutables)
 
 	if(graphicsAllowVk)
 		target_include_directories(OxC3_graphics_interface_test PRIVATE ${Vulkan_INCLUDE_DIRS})
-		target_compile_definitions(OxC3_graphics_interface_test PRIVATE OXC3_TEST_VULKAN)
+		target_sources(OxC3_graphics_interface_test PRIVATE test/interface/vulkan/test_graphics_present.cpp)
+	else()
+		target_sources(OxC3_graphics_interface_test PRIVATE test/d3d12/test_graphics_present_d3d12.cpp)
 	endif()
 
 	add_virtual_dependencies(TARGET OxC3_graphics_interface_test DEPENDENCIES OxC3_graphics OxC3_gtest)

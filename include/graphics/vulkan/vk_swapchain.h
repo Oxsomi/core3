@@ -21,16 +21,8 @@
 //graphics/vulkan/vk_swapchain.h
 
 #pragma once
-#include "types/container/list.h"
+#include "graphics/vulkan/vk_device.h"
 
-#define VK_ENABLE_BETA_EXTENSIONS
-#include <vulkan/vulkan.h>
-
-TList(VkSemaphore);
-TList(VkSwapchainKHR);
-
-typedef struct GraphicsDevice GraphicsDevice;
-typedef struct VkGraphicsDevice VkGraphicsDevice;
 typedef struct Window Window;
 typedef struct VkGraphicsInstance VkGraphicsInstance;
 
