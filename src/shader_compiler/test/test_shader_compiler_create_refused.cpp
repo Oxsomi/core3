@@ -82,7 +82,6 @@ extern "C" void Test_shaderCompilerCreateRefused(Test *t) {
 		return;
 	}
 
-	err = Error_none();
 	Test_assert(t, "null error sink refuses", !Compiler_create(alloc, &comp, NULL));
 
 	CompilerSettings settings = {
