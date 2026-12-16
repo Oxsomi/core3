@@ -52,6 +52,7 @@ TListImpl(ClearImageCmd);
 TListImpl(AttachmentInfo);
 TListImpl(CopyImageRegion);
 TListImpl(CopyBufferRegion);
+TListImpl(FillBufferRange);
 
 //The reference is taken only for a resource that isn't tracked yet, so the lookup comes before the insert.
 

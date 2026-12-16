@@ -377,8 +377,6 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 	RefPtr_dec(&device->copyPipelineLayout);        //Even though it's 'ref counted' it's internal so destruction order matters
 	RefPtr_dec(&device->copyDescLayout);
 	RefPtr_dec(&device->copyDescPushDesc);
-	RefPtr_dec(&device->fillShader);
-	RefPtr_dec(&device->fillPipelineLayout);        //Before the default layouts it borrows as bindings
 	RefPtr_dec(&device->defaultDescriptorTable);
 	RefPtr_dec(&device->defaultPipelineLayout);
 	RefPtr_dec(&device->defaultDescLayout);
@@ -632,99 +630,6 @@ Bool GraphicsDeviceRef_createPrebuiltShaders(GraphicsDeviceRef *deviceRef, Error
 			EPipelineFlags_InternalWeakDeviceRef,
 			device->copyPipelineLayout,
 			&device->copyShaders[i],
-			e_rr
-		));
-	}
-
-	//D3D12 fills through the buffer's bindless write handle, so only a bindless device can record one.
-
-	if (
-		GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Direct3D12 &&
-		(device->info.capabilities.flags.features & EGraphicsFeatures_Bindless)
-	) {
-
-		SHFile_free(&tmpBinary, alloc);
-		RefPtr_dec(&tempStream);
-		Buffer_free(&tempBuffer, Platform_instance->alloc);
-		tempBuffer = Buffer_createNull();
-
-		const CharString fillPath = CharString_createRefCStrConst("//OxC3_graphics/shaders/buffer_fill.oiSH");
-		gotoIfError3(clean, File_read(&fillPath, U64_MAX, 0, 0, NULL, &tempBuffer, e_rr));
-
-		gotoIfError3(clean, MemoryStream_createFromBufferRegion(
-			Buffer_createRefFromBuffer(tempBuffer, true), 0, Buffer_length(tempBuffer),
-			EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &tempStream, e_rr
-		));
-
-		streamOffset = 0;
-		gotoIfError3(clean, SHFile_read((StreamRef*)tempStream, &streamOffset, false, alloc, &tmpBinary, e_rr));
-
-		CharString fillEntry = CharString_createRefCStrConst("main");
-
-		U32 fillMain = GraphicsDeviceRef_getFirstShaderEntry(
-			deviceRef,
-			&tmpBinary,
-			&fillEntry,
-			NULL,
-			NULL,
-			ESHExtension_None,
-			ESHExtension_None
-		);
-
-		if(fillMain == U32_MAX)
-			retError(clean, Error_invalidState(0, "GraphicsDeviceRef_createPrebuiltShaders() couldn't find fill entrypoint"));
-
-		DescriptorBinding fillPushConstants = (DescriptorBinding) { 0 };
-
-		//The copy's detect may have left info allocated and detect refuses one that already has bindings.
-
-		DescriptorLayoutInfo_free(&info, alloc);
-		info = (DescriptorLayoutInfo) { 0 };
-
-		gotoIfError3(clean, GraphicsDeviceRef_detectLayoutFromEntry(
-			deviceRef,
-			&tmpBinary,
-			fillMain,
-			EDescriptorLayoutFlags_InternalWeakDeviceRef,
-			EDetectDescriptorLayoutFlags_AssumePushConstants,
-			NULL,
-			NULL,
-			&fillPushConstants,
-			&info,
-			NULL,
-			e_rr
-		));
-
-		//Naming the device's bindless set as bindings is what makes its heap and table bind against this
-		// pipeline's root signature (PipelineLayout_usesRuntimeBindless).
-
-		PipelineLayoutInfo fillPipelineInfo = (PipelineLayoutInfo) {
-			.flags = EPipelineLayoutFlags_InternalWeakDeviceRef,
-			.bindings = device->defaultDescLayout,
-			.pushConstants = fillPushConstants
-		};
-
-		const CharString fillLayoutName = CharString_createRefCStrConst("Fill buffer pipeline layout");
-
-		gotoIfError3(clean, GraphicsDeviceRef_createPipelineLayout(
-			deviceRef,
-			&fillPipelineInfo,
-			&fillLayoutName,
-			&device->fillPipelineLayout,
-			e_rr
-		));
-
-		CharString fillName = CharString_createRefCStrConst("Fill buffer shader");
-
-		gotoIfError3(clean, GraphicsDeviceRef_createPipelineCompute(
-			deviceRef,
-			&tmpBinary,
-			&fillName,
-			fillMain,
-			&fillEntry,
-			EPipelineFlags_InternalWeakDeviceRef,
-			device->fillPipelineLayout,
-			&device->fillShader,
 			e_rr
 		));
 	}

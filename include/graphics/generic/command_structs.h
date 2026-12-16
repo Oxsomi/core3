@@ -506,11 +506,13 @@ typedef struct CopyBufferCmd {
 
 } CopyBufferCmd;
 
+typedef struct FillBufferRange {
+	U64 offset, length;
+} FillBufferRange;
+
 typedef struct FillBufferCmd {
 	DeviceBufferRef *buffer;
-	U64 offset, length;      //length 0 fills the rest of the buffer, resolved at record time
-	U32 value;
-	U32 padding;
+	U32 rangeCount, value;         //Followed by rangeCount FillBufferRange entries
 } FillBufferCmd;
 
 //Commands

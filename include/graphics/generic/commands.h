@@ -86,17 +86,14 @@ Bool CommandListRef_copyBuffer(
 	CommandListRef *commandList, DeviceBufferRef *src, DeviceBufferRef *dst, CopyBufferRegion region, Error *e_rr
 );
 
-//Fill a buffer
-// Every 32-bit word of [offset, offset + length) becomes value; length 0 fills the rest of the buffer, which must
-// then be non empty and a multiple of 4. offset and length are multiples of 4 and the range is inside the buffer.
-// The buffer needs ShaderWrite and ExposeBindlessWrite on every backend, since D3D12 fills through the bindless
-// write handle, is not an acceleration structure buffer, and is of the command list's device. Its bindless table
-// must be the device's default one, since the fill pipeline's root signature names the device's bindless set. The
-// whole buffer is transitioned for a fill write, so it can't be used for anything else in the same scope. Like
-// every copy it is refused in a predicated scope.
+//Fill one or more disjoint byte ranges with a 32-bit value. Offsets and lengths are multiples of 4.
+// A zero length means the rest of the buffer, which must be nonempty and aligned.
+// The buffer needs ShaderWrite. One transition covers the whole buffer for the scope. Fill outside a render pass.
+
+TList(FillBufferRange);
 
 Bool CommandListRef_fillBuffer(
-	CommandListRef *commandList, DeviceBufferRef *buffer, U64 offset, U64 length, U32 value, Error *e_rr
+	CommandListRef *commandList, DeviceBufferRef *buffer, ListFillBufferRange ranges, U32 value, Error *e_rr
 );
 
 //Draw calls and dispatches

@@ -29,9 +29,8 @@ using namespace oxc::gfx;
 
 namespace {
 
-	//Bindless writable as the D3D12 half requires, CPU backed so the pulled bytes land in cpuData
 	const EGraphicsResourceFlag fillFlags =
-		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked);
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked);
 
 	//The counting pattern every row starts from, and the word the copy destination is checked against
 	const U32 pattern[16] = {
@@ -46,37 +45,41 @@ namespace {
 	//One refusal row: scoped false records outside any scope through the C function, twice fills once first
 	const struct FillRefusal {
 		const C8 *name;
-		U64 offset, length;
+		std::initializer_list<FillBufferRange> ranges;
 		EGenericError kind;
 		U32 paramId, subId;
 		EGraphicsResourceFlag flags;
 		Bool scoped, twice;
+		U64 bytes = 64;
+		EDeviceBufferUsage usage = EDeviceBufferUsage_None;
 	} refused[] = {
-		{ "fillUnalignedOffset", 2, 16, EGenericError_InvalidParameter, 2, 0, fillFlags, true, false },
-		{ "fillUnalignedLength", 0, 6, EGenericError_InvalidParameter, 3, 3, fillFlags, true, false },
-		{ "fillOffsetPastEnd", 68, 16, EGenericError_OutOfBounds, 2, 0, fillFlags, true, false },
-		{ "fillLengthPastEnd", 32, 36, EGenericError_OutOfBounds, 3, 0, fillFlags, true, false },
-		{ "fillZeroAtEnd", 64, 0, EGenericError_InvalidParameter, 3, 1, fillFlags, true, false },
-		{ "fillNotBindless", 0, 16, EGenericError_InvalidParameter, 1, 3, EGraphicsResourceFlag_ShaderWrite, true, false },
-		{ "fillOutsideScope", 0, 16, EGenericError_InvalidOperation, 0, 0, fillFlags, false, false },
-		{ "fillTwiceSameScope", 16, 16, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true }
+		{ "fillEmpty", {}, EGenericError_NullPointer, 2, 0, fillFlags, true, false },
+		{ "fillUnalignedOffset", { { 2, 16 } }, EGenericError_InvalidParameter, 2, 0, fillFlags, true, false },
+		{ "fillUnalignedLength", { { 0, 6 } }, EGenericError_InvalidParameter, 2, 1, fillFlags, true, false },
+		{ "fillOffsetPastEnd", { { 68, 16 } }, EGenericError_OutOfBounds, 2, 0, fillFlags, true, false },
+		{ "fillLengthPastEnd", { { 32, 36 } }, EGenericError_OutOfBounds, 2, 0, fillFlags, true, false },
+		{ "fillZeroAtEnd", { { 64, 0 } }, EGenericError_InvalidParameter, 2, 2, fillFlags, true, false },
+		{ "fillUnalignedRest", { { 4, 0 } }, EGenericError_InvalidParameter, 2, 3, fillFlags, true, false, 66 },
+		{ "fillOverlap", { { 32, 8 }, { 0, 4 }, { 28, 8 } }, EGenericError_InvalidParameter, 2, 4, fillFlags, true, false },
+		{ "fillOverlapToEnd", { { 8, 0 }, { 12, 4 } }, EGenericError_InvalidParameter, 2, 4, fillFlags, true, false },
+		{ "fillReadOnly", { { 0, 16 } }, EGenericError_InvalidParameter, 1, 3, EGraphicsResourceFlag_ShaderRead, true, false },
+		{ "fillOutsideScope", { { 0, 16 } }, EGenericError_InvalidOperation, 0, 0, fillFlags, false, false },
+		{ "fillTwiceSameScope", { { 16, 16 } }, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true }
 	};
 
-	//The same refusal shape with a buffer routed into a table of its own, run with that table below
-	const FillRefusal foreign = { "fillForeignTable", 0, 16, EGenericError_InvalidParameter, 1, 4, fillFlags, true, false };
-
-	//A refused recording is invalidated, which can then be neither ended nor begun again
-	Bool fillRefused(Test *t, Device &dev, const FillRefusal &r, const gfx::DescriptorTable *table = nullptr) {
+	Bool fillRefused(Test *t, Device &dev, const FillRefusal &r) {
 
 		gfx::DeviceBuffer buffer;
 		gfx::CommandList list;
 		Error err = Error_none();
 
 		if(!Test_assert(t, "refusalSetup",
-			dev.createBuffer(EDeviceBufferUsage_None, r.flags, "Fill refusal", 64, buffer, table, &t->err) &&
+			dev.createBuffer(r.usage, r.flags, "Fill refusal", r.bytes, buffer, nullptr, &t->err) &&
 			dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err) && list.begin(true, &t->err)
 		))
 			return false;
+
+		Bool recorded = false;
 
 		if(r.scoped) {
 			gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
@@ -86,52 +89,32 @@ namespace {
 			))
 				return false;
 
-			Test_assert(t, r.name, !scope.fillBuffer(buffer, r.offset, r.length, 0xA5A5A5A5u, &err) &&
-				err.genericError == r.kind && err.paramId == r.paramId && err.errorSubId == r.subId
-			);
+			recorded = scope.fillBuffer(buffer, r.ranges, 0xA5A5A5A5u, &err);
 		}
-		else
-			Test_assert(t, r.name, !CommandListRef_fillBuffer(
-				list.handle(), buffer.handle(), r.offset, r.length, 0xA5A5A5A5u, &err
-			) && err.genericError == r.kind && err.paramId == r.paramId && err.errorSubId == r.subId);
+
+		else {
+			ListFillBufferRange ranges{};
+
+			if(!Test_assert(t, "refusalRanges", ListFillBufferRange_createRefConst(
+				r.ranges.begin(), r.ranges.size(), &ranges, &t->err
+			)))
+				return false;
+
+			recorded = CommandListRef_fillBuffer(list.handle(), buffer.handle(), ranges, 0xA5A5A5A5u, &err);
+		}
+
+		Test_assert(t, r.name, !recorded &&
+			err.genericError == r.kind && err.paramId == r.paramId && err.errorSubId == r.subId
+		);
 
 		(void) list.end(nullptr);
 		return true;
 	}
 
-	//A bindless writable table of its own: one writable byte address binding on its own heap and layout
-	Bool fillTargets(
-		Test *t, Device &dev, gfx::DescriptorHeap &heap, gfx::DescriptorLayout &layout, gfx::DescriptorTable &table
-	) {
-
-		DescriptorBinding binding{};
-		binding.registerType = (EGfxRegisterType) (EGfxRegisterType_ByteAddressBuffer | EGfxRegisterType_IsWrite);
-		binding.count = 4;
-		binding.visibility = 1 << EGfxPipelineStage_Compute;
-
-		CharString names[1] = { name("fillTargets") };
-
-		DescriptorLayoutInfo layoutInfo{};
-		layoutInfo.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
-
-		DescriptorHeapInfo heapInfo{};
-		heapInfo.flags = EDescriptorHeapFlags_AllowBindless;
-		heapInfo.maxBuffersRW = 4;
-		heapInfo.maxDescriptorTables = 1;
-
-		return Test_assert(t, "fillTargets",
-			ListDescriptorBinding_createRefConst(&binding, 1, &layoutInfo.bindings, &t->err) &&
-			ListCharString_createRefConst(names, 1, &layoutInfo.bindingNames, &t->err) &&
-			dev.createDescriptorHeap(heapInfo, "Fill targets heap", heap, &t->err) &&
-			dev.createDescriptorLayout(layoutInfo, "Fill targets layout", layout, &t->err) &&
-			heap.createTable(layout, "Fill targets table", table, EDescriptorTableFlags_None, &t->err)
-		);
-	}
-
 	//Recorded, submitted, cpuData scribbled over, then pulled back so only the fill can match
 	template<typename F>
 	Bool fillRun(
-		Test *t, Device &dev, const C8 *name, U64 offset, U64 length, U32 value, F expected,
+		Test *t, Device &dev, const C8 *name, std::initializer_list<FillBufferRange> ranges, U32 value, F expected,
 		gfx::DeviceBuffer *copyDst = nullptr
 	) {
 
@@ -145,19 +128,47 @@ namespace {
 			return false;
 
 		if(copyDst && !Test_assert(t, "copyFillCreate", dev.createBufferData(EDeviceBufferUsage_None,
-			EGraphicsResourceFlag_CPUBacked, "Fill copy dst", &srcRef, *copyDst, nullptr, &t->err
+			fillFlags, "Fill copy dst", &srcRef, *copyDst, nullptr, &t->err
 		)))
 			return false;
 
 		if(!Test_assert(t, "fillList", dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err)))
 			return false;
 
-		Test_assert(t, "fillBegin", list.begin(true, &t->err));
+		if(!Test_assert(t, "fillBegin", list.begin(true, &t->err)))
+			return false;
 
 		{
 			gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
-			Test_assert(t, name, scope.fillBuffer(buffer, offset, length, value, &t->err));
+			const U64 start = list.data()->next;
+			const U64 firstOffset = ranges.begin()->offset;
+			const Bool filled = ranges.size() == 1 ?
+				scope.fillBuffer(buffer, ranges.begin()->offset, ranges.begin()->length, value, &t->err) :
+				scope.fillBuffer(buffer, ranges, value, &t->err);
+
+			if(!Test_assert(t, "fillRecord", filled))
+				return false;
+
+			if(ranges.size() > 1) {
+
+				const auto *cmd = (const FillBufferCmd*) (list.data()->data.ptr + start);
+				const auto *sorted = (const FillBufferRange*) (cmd + 1);
+				Bool ordered = cmd->rangeCount == ranges.size();
+
+				for(U32 i = 1; i < cmd->rangeCount && ordered; ++i)
+					ordered &= sorted[i - 1].offset < sorted[i].offset;
+
+				Test_assert(t, "fillSorted", ordered && ranges.begin()->offset == firstOffset);
+			}
+
+			if(copyDst)
+				Test_assert(t, "fillConsecutive", scope.fillBuffer(*copyDst, 0, 0, 0x87654321u, &t->err));
 		}
+
+		Test_assert(t, "fillOneTransition", list.data()->transitions.length == (copyDst ? 2u : 1u) &&
+			list.data()->transitions.ptr[0].type == ETransitionType_FillWrite &&
+			(!copyDst || list.data()->transitions.ptr[1].type == ETransitionType_FillWrite)
+		);
 
 		if(copyDst) {
 			gfx::CommandScope scope = list.scope({}, 2, {}, &t->err);
@@ -195,27 +206,42 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	Device dev = Device::share(deviceRef);
 
-	//The fill targets need the bindless write handle, which a device without a bindless table cannot make
-	if(!dev.hasBindlessTable()) {
-		Test_print(t, "Device has no bindless descriptor table, skipping fill buffer tests");
-		return;
-	}
-
 	for(const auto &r : refused)
 		fillRefused(t, dev, r);
 
-	//The foreign table row routes its buffer into a table of its own, declared so all three outlive the call
-	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)
+		fillRefused(t, dev, {
+			"fillAccelerationStructure", { { 0, 0 } }, EGenericError_InvalidParameter, 1, 2, EGraphicsResourceFlag_None,
+			true, false, 256, EDeviceBufferUsage_ASExt
+		});
 
-	if(fillTargets(t, dev, heap, layout, table))
-		fillRefused(t, dev, foreign, &table);
+	fillRun(t, dev, "fillWindow", { { 16, 16 } }, 0x12345678u, [](U32 i) {
+		return i >= 4 && i < 8 ? 0x12345678u : pattern[i];
+	});
 
-	fillRun(t, dev, "fillWindow", 16, 16, 0x12345678u, [](U32 i) { return i >= 4 && i < 8 ? 0x12345678u : pattern[i]; });
-	fillRun(t, dev, "fillToEnd", 32, 0, 0x9abcdef0u, [](U32 i) { return i >= 8 ? 0x9abcdef0u : pattern[i]; });
-	fillRun(t, dev, "fillZero", 0, 64, 0, [](U32) { return 0u; });
+	fillRun(t, dev, "fillToEnd", { { 32, 0 } }, 0x9abcdef0u, [](U32 i) { return i >= 8 ? 0x9abcdef0u : pattern[i]; });
+	fillRun(t, dev, "fillZero", { { 0, 0 } }, 0, [](U32) { return 0u; });
+
+	fillRun(t, dev, "fillUnsortedAdjacent", { { 52, 0 }, { 12, 8 }, { 4, 8 } }, 0xFF812345u, [](U32 i) {
+		return (i >= 1 && i < 5) || i >= 13 ? 0xFF812345u : pattern[i];
+	});
+
+	auto *device = deviceOf(deviceRef);
+	const U32 previous = device->fillChunkOverride;
+	device->fillChunkOverride = 3;
+
+	fillRun(t, dev, "fillChunks", { { 44, 12 }, { 4, 32 } }, 0x31415926u, [](U32 i) {
+		return (i >= 1 && i < 9) || (i >= 11 && i < 14) ? 0x31415926u : pattern[i];
+	});
+
+	//Four words followed by sixteen in the same scope need more than the first sixteen views.
 
 	gfx::DeviceBuffer copyDst;
-	fillRun(t, dev, "fillThenCopy", 0, 16, 0x5a5a5a5au, [](U32 i) { return i < 4 ? 0x5a5a5a5au : pattern[i]; }, &copyDst);
+	device->fillChunkOverride = 1;
+
+	fillRun(t, dev, "fillThenCopy", { { 0, 16 } }, 0x5a5a5a5au, [](U32 i) {
+		return i < 4 ? 0x5a5a5a5au : 0x87654321u;
+	}, &copyDst);
+
+	device->fillChunkOverride = previous;
 }

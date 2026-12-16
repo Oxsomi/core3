@@ -248,6 +248,8 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 noOverBudgetFallback;                         //Forbids taken (GraphicsDeviceRef_forbidOverBudgetFallback)
 	U64 budgetOverride;                                     //Tests only, set directly: the OS budget in bytes, 0 = the OS's
+	U32 fillChunkOverride;                                  //Tests only, maximum words per fill view, 0 uses the device limit
+	U32 fillPadding;
 
 	ListWeakRefPtr pendingResources;                        //Resources pending copy from CPU to device next submit
 
@@ -368,12 +370,6 @@ typedef struct GraphicsDevice {
 	DescriptorLayoutRef *copyDescLayout;
 	DescriptorLayoutRef *copyDescPushDesc;
 	PipelineLayoutRef *copyPipelineLayout;
-
-	//CommandListRef_fillBuffer on D3D12 (Vulkan uses vkCmdFillBuffer); NULL elsewhere.
-
-	PipelineRef *fillShader;
-	PipelineLayoutRef *fillPipelineLayout;
-
 	DescriptorLayoutRef *defaultDescLayout;
 	DescriptorLayoutRef *defaultCBufferLayout;
 	PipelineLayoutRef *defaultPipelineLayout;

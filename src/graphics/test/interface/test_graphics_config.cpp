@@ -461,6 +461,32 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_graphicsBindfulPushConstants(t, noBindlessRef);
 			Test_graphicsBindfulPushDescriptors(t, noBindlessRef);
 			Test_graphicsBindfulReservedSpace(t, noBindlessRef);
+			Test_graphicsFillBuffer(t, noBindlessRef);
+
+			{
+				using namespace oxc::c;
+
+				gfx::DeviceBuffer foreign;
+				gfx::CommandList list;
+
+				if(Test_assert(t, "fillForeignSetup",
+					baseDev.createBuffer(EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite,
+						"Foreign fill", 64, foreign, nullptr, &t->err
+					) &&
+					noBindless.createCommandList(KIBI, 16, 8, list, true, &t->err) && list.begin(true, &t->err)
+				)) {
+
+					gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
+					Error err = Error_none();
+
+					Test_assert(t, "fillWrongDevice", scope && !scope.fillBuffer(foreign, 0, 0, 0, &err) &&
+						err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 1
+					);
+				}
+
+				if(list)
+					(void) list.end(nullptr);
+			}
 
 			//The descriptor modules self-branch on hasBindless, so this is their only bindless-off execution
 

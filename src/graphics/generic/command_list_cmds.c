@@ -597,8 +597,14 @@ clean:
 	return s_uccess;
 }
 
+static ECompareResult FillBufferRange_compare(const void *a, const void *b, void *context) {
+	(void) context;
+	const U64 x = ((const FillBufferRange*) a)->offset, y = ((const FillBufferRange*) b)->offset;
+	return x < y ? ECompareResult_Lt : x > y ? ECompareResult_Gt : ECompareResult_Eq;
+}
+
 Bool CommandListRef_fillBuffer(
-	CommandListRef *commandListRef, DeviceBufferRef *bufferRef, U64 offset, U64 length, U32 value, Error *e_rr
+	CommandListRef *commandListRef, DeviceBufferRef *bufferRef, ListFillBufferRange ranges, U32 value, Error *e_rr
 ) {
 
 	Bool s_uccess = true;
@@ -606,6 +612,9 @@ Bool CommandListRef_fillBuffer(
 
 	Buffer buf = Buffer_createNull();
 	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_eq2(commandList->currentSize, I32x2_zero))
+		retError(clean, Error_invalidOperation(6, "CommandListRef_fillBuffer() requires a scope outside a render pass"));
 
 	if(!bufferRef || bufferRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
 		retError(clean, Error_invalidParameter(
@@ -624,74 +633,73 @@ Bool CommandListRef_fillBuffer(
 			1, 2, "CommandListRef_fillBuffer()::acceleration structure buffers can't be filled"
 		));
 
-	//The D3D12 fill writes the buffer through its bindless write handle, so the requirement is the same here; a
-	// Vulkan only relaxation would give one command list two meanings
+	if(!(buffer->resource.flags & EGraphicsResourceFlag_ShaderWrite))
+		retError(clean, Error_invalidParameter(1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite"));
 
-	if((buffer->resource.flags & EGraphicsResourceFlag_ShaderWriteBindless) != EGraphicsResourceFlag_ShaderWriteBindless)
-		retError(clean, Error_invalidParameter(
-			1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite and ExposeBindlessWrite to be filled"
-		));
+	if(!ranges.length || !ranges.ptr)
+		retError(clean, Error_nullPointer(2, "CommandListRef_fillBuffer()::ranges is empty"));
 
-	//The fill pipeline's root signature names the device's default bindless set, so a handle allocated in a
-	// table of its own would index that other table: only the device's default table can be filled
+	const U64 maxRanges = (U32_MAX - sizeof(FillBufferCmd)) / sizeof(FillBufferRange);
 
-	if (
-		!buffer->bindlessDescriptorTable ||
-		buffer->bindlessDescriptorTable != GraphicsDeviceRef_ptr(commandList->device)->defaultDescriptorTable
-	)
-		retError(clean, Error_invalidParameter(
-			1, 4, "CommandListRef_fillBuffer()::buffer needs the device's default bindless descriptor table"
-		));
+	if(ranges.length > maxRanges)
+		retError(clean, Error_outOfBounds(2, ranges.length, maxRanges, "CommandListRef_fillBuffer()::too many ranges"));
 
-	if(offset & 3)
-		retError(clean, Error_invalidParameter(
-			2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"
-		));
+	gotoIfError3(clean, Buffer_createEmptyBytes(
+		sizeof(FillBufferCmd) + ListFillBufferRange_bytes(ranges), alloc, &buf, e_rr
+	));
 
-	if(length & 3)
-		retError(clean, Error_invalidParameter(
-			3, 3, "CommandListRef_fillBuffer()::length should be a multiple of 4"
-		));
+	FillBufferCmd *cmd = (FillBufferCmd*) buf.ptrNonConst;
+	*cmd = (FillBufferCmd) { .buffer = bufferRef, .rangeCount = (U32) ranges.length, .value = value };
+
+	ListFillBufferRange sorted = (ListFillBufferRange) { 0 };
+	gotoIfError3(clean, ListFillBufferRange_createRef((FillBufferRange*) (cmd + 1), ranges.length, &sorted, e_rr));
 
 	const U64 size = buffer->resource.size;
 
-	if(offset > size)
-		retError(clean, Error_outOfBounds(
-			2, offset, size, "CommandListRef_fillBuffer()::offset is past the end of the buffer"
-		));
+	for(U64 i = 0; i < ranges.length; ++i) {
 
-	if(length > size - offset)
-		retError(clean, Error_outOfBounds(
-			3, length, size - offset, "CommandListRef_fillBuffer()::length exceeds the buffer"
-		));
+		FillBufferRange r = ranges.ptr[i];
 
-	if(!length) {
+		if(r.offset & 3)
+			retError(clean, Error_invalidParameter(2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"));
 
-		length = size - offset;
+		if(r.length & 3)
+			retError(clean, Error_invalidParameter(2, 1, "CommandListRef_fillBuffer()::length should be a multiple of 4"));
 
-		if(!length)
-			retError(clean, Error_invalidParameter(
-				3, 1, "CommandListRef_fillBuffer()::length 0 at the end of the buffer leaves nothing to fill"
+		if(r.offset > size)
+			retError(clean, Error_outOfBounds(2, r.offset, size, "CommandListRef_fillBuffer()::offset is past the buffer"));
+
+		if(r.length > size - r.offset)
+			retError(clean, Error_outOfBounds(
+				2, r.length, size - r.offset, "CommandListRef_fillBuffer()::length exceeds the buffer"
 			));
 
-		if(length & 3)
-			retError(clean, Error_invalidParameter(
-				3, 2, "CommandListRef_fillBuffer()::the rest of the buffer is not a multiple of 4"
-			));
+		if(!r.length) {
+
+			r.length = size - r.offset;
+
+			if(!r.length)
+				retError(clean, Error_invalidParameter(2, 2, "CommandListRef_fillBuffer()::range is empty"));
+
+			if(r.length & 3)
+				retError(clean, Error_invalidParameter(
+					2, 3, "CommandListRef_fillBuffer()::the rest of the buffer is not a multiple of 4"
+				));
+		}
+
+		sorted.ptrNonConst[i] = r;
 	}
+
+	if(!ListFillBufferRange_sortCustom(sorted, FillBufferRange_compare, NULL))
+		retError(clean, Error_invalidState(0, "CommandListRef_fillBuffer()::couldn't sort ranges"));
+
+	for(U64 i = 1; i < sorted.length; ++i)
+		if(sorted.ptr[i].offset < sorted.ptr[i - 1].offset + sorted.ptr[i - 1].length)
+			retError(clean, Error_invalidParameter(2, 4, "CommandListRef_fillBuffer()::ranges overlap"));
 
 	gotoIfError3(clean, CommandListRef_transitionBuffer(
 		commandList, bufferRef, (BufferRange) { 0 }, ETransitionType_FillWrite, EPipelineStage_Count, e_rr
 	));
-
-	gotoIfError3(clean, Buffer_createEmptyBytes(sizeof(FillBufferCmd), alloc, &buf, e_rr));
-
-	*(FillBufferCmd*)buf.ptr = (FillBufferCmd) {
-		.buffer = bufferRef,
-		.offset = offset,
-		.length = length,
-		.value = value
-	};
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
 
