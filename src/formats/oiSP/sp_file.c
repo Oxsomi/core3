@@ -862,19 +862,20 @@ Bool SPFile_derivePipeline(
 ) {
 
 	Bool s_uccess = true;
-	Bool appended = false;
-	Bool armed = false;
+	Bool rollback = false;
+	U64 stageStart = 0, layoutStart = 0, specializationStart = 0;
+	U64 graphicsStart = 0, raytracingStart = 0, nameStart = 0;
 
 	if(!spFile || !files || !stages || !stageCount)
 		retError(clean, Error_nullPointer(0, "SPFile_derivePipeline()::spFile, files and stages are required"));
 
-	const U64 stageStart = spFile->stages.length;
-	const U64 layoutStart = spFile->layouts.length;
-	const U64 specializationStart = spFile->specializations.length;
-	const U64 graphicsStart = spFile->graphicsStates.length;
-	const U64 raytracingStart = spFile->raytracingStates.length;
-	const U64 nameStart = spFile->names.entryStrings.length;
-	armed = true;
+	stageStart = spFile->stages.length;
+	layoutStart = spFile->layouts.length;
+	specializationStart = spFile->specializations.length;
+	graphicsStart = spFile->graphicsStates.length;
+	raytracingStart = spFile->raytracingStates.length;
+	nameStart = spFile->names.entryStrings.length;
+	rollback = true;
 
 	if(stageCount > 16)
 		retError(clean, Error_outOfBounds(4, stageCount, 16, "SPFile_derivePipeline()::stageCount exceeds 16"));
@@ -1096,16 +1097,16 @@ append:
 	gotoIfError3(clean, SPFile_deriveLayout(spFile, &base, files, stages, stageCount, excludedRegisters, alloc, e_rr));
 
 	gotoIfError3(clean, ListSPPipelineBase_pushBack(&spFile->pipelines, base, alloc, e_rr));
-	appended = true;
+	rollback = false;
 
 	if(pipelineId)
 		*pipelineId = (U32) (spFile->pipelines.length - 1);
 
 clean:
 
-	//A half derived pipeline would leave orphaned records behind, so every pool is rolled back once the snapshots exist.
+	//A half derived pipeline would leave orphaned records behind, so every pool is rolled back.
 
-	if(armed && !s_uccess && !appended) {
+	if (!s_uccess && rollback) {
 		ListSPStage_resize(&spFile->stages, stageStart, alloc, NULL);
 		for(U64 i = layoutStart; i < spFile->layouts.length; ++i)
 			PLFile_free(&spFile->layouts.ptrNonConst[i], alloc);
