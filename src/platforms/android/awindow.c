@@ -42,6 +42,11 @@ U32 Window_extSize = 0;
 
 Bool AWindowManager_getMonitor(Monitor *monitor);
 
+//aplatform.c owns the env acquire and release rule, shared by the JNI queries below and the keyboard remap there
+
+Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr);
+void APlatform_releaseEnv(JavaVM *vm, Bool attached);
+
 void AWindow_onUpdateSize(Window *w) {
 
 	Error err = Error_none();
@@ -105,13 +110,12 @@ I32 APlatform_getDeviceOrientation() {
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	I32 orientation = -1;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
+		goto clean;
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -131,8 +135,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return orientation;
 }
@@ -151,13 +154,12 @@ I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId) {
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	I32 unicode = 0;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
+		goto clean;
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -177,8 +179,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return unicode;
 }
@@ -196,13 +197,12 @@ F32 APlatform_getRefreshRate() {
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	F32 refreshRate = 0;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
+		goto clean;
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -222,8 +222,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return refreshRate;
 }

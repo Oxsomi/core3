@@ -170,6 +170,46 @@ void Platform_cleanupUnixExt() { }
 extern const I32 EKey_toAndroidKeyCode[EKey_Count];
 extern AtomicI64 AWindow_lastKeyboardDeviceId;
 
+//Shared by every JNI query in this file and in awindow.c. GetEnv keeps an already attached thread on its
+// existing env; only a detached thread attaches, and ownership is recorded only when that attach succeeds,
+// so the release detaches exactly the thread this call attached. An unavailable version is refused as itself.
+
+Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr) {
+
+	Bool s_uccess = true;
+	jint result = (*vm)->GetEnv(vm, (void**) env, JNI_VERSION_1_6);
+
+	if(result == JNI_OK)
+		return true;
+
+	if(result != JNI_EDETACHED) {
+		*env = NULL;
+		*attached = false;
+		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::JNI version unavailable"));
+	}
+
+	*env = NULL;
+	result = (*vm)->AttachCurrentThread(vm, (void**) env, NULL);
+
+	if(result != JNI_OK) {
+		*attached = false;
+		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::thread attach refused"));
+	}
+
+	*attached = true;
+	return s_uccess;
+
+clean:
+	return s_uccess;
+}
+
+//The matching release: detach only the thread this acquire attached.
+
+void APlatform_releaseEnv(JavaVM *vm, Bool attached) {
+	if(attached)
+		(*vm)->DetachCurrentThread(vm);
+}
+
 Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, CharString *result, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -210,10 +250,8 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 	vm = app->activity->vm;
 	env = app->activity->env;
 
-	if((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
+		goto clean;
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -262,8 +300,7 @@ clean:
 	if(cls)
 		(*env)->DeleteLocalRef(env, cls);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return s_uccess;
 }
@@ -282,10 +319,8 @@ Bool Platform_hasPhysicalKeyboard() {
 	Bool hasKeyboard = false;
 	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, NULL))
+		return false;
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -293,14 +328,20 @@ Bool Platform_hasPhysicalKeyboard() {
 
 		jmethodID methodId = (*env)->GetMethodID(env, cls, "hasPhysicalKeyboard", "()Z");
 
-		if(methodId)
+		if(methodId) {
 			hasKeyboard = (*env)->CallBooleanMethod(env, app->activity->clazz, methodId);
+
+			//An exception leaves the answer unknown; reporting none keeps the on screen keyboard working.
+			if((*env)->ExceptionCheck(env)) {
+				(*env)->ExceptionClear(env);
+				hasKeyboard = false;
+			}
+		}
 
 		(*env)->DeleteLocalRef(env, cls);
 	}
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return hasKeyboard;
 }
@@ -321,13 +362,12 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, e_rr))
+		goto clean;
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -339,6 +379,11 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 
 	(*env)->CallVoidMethod(env, app->activity->clazz, methodId, isVisible);
 
+	if((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		retError(clean, Error_invalidState(0, "OxC3Activity.toggleKeyboard threw"));
+	}
+
 clean:
 
 	if(cls)
@@ -347,8 +392,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, e_rr, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, attached);
 
 	return true;
 }
