@@ -1517,18 +1517,8 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 			for(U64 j = 0; j < deviceExt->retiredAs[i].length; ++j)
 				deviceExt->destroyAccelerationStructure(deviceExt->device, deviceExt->retiredAs[i].ptr[j], NULL);
 
-		//Same for a retired swapchain the device outlived: destroying one is a device level entry point.
-
-		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
-			for(U64 j = 0; j < deviceExt->retiredSwapchains[i].length; ++j)
-				deviceExt->destroySwapchain(deviceExt->device, deviceExt->retiredSwapchains[i].ptr[j], NULL);
-
-		//And the present semaphores retired with them, skipped where creation had left a null.
-
-		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
-			for(U64 j = 0; j < deviceExt->retiredPresentSemaphores[i].length; ++j)
-				if(deviceExt->retiredPresentSemaphores[i].ptr[j])
-					deviceExt->destroySemaphore(deviceExt->device, deviceExt->retiredPresentSemaphores[i].ptr[j], NULL);
+		//A generation retired by a resize is no longer the device's to hold: it rides on the surface it came from,
+		// which keeps a reference to this device and is therefore released - backlog drained - before vkDestroyDevice.
 
 		//Only set when push descriptors were emulated; destroying the pool frees the sets with it.
 
@@ -1569,11 +1559,8 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 
 	ListVkPipelineStageFlags_free(&deviceExt->waitStages, alloc);
 	ListVkSemaphore_free(&deviceExt->waitSemaphoresList, alloc);
-	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
 		ListVkAccelerationStructureKHR_free(&deviceExt->retiredAs[i], alloc);
-		ListVkSwapchainKHR_free(&deviceExt->retiredSwapchains[i], alloc);
-		ListVkSemaphore_free(&deviceExt->retiredPresentSemaphores[i], alloc);
-	}
 
 	ListVkQueryPool_free(&deviceExt->compactionPools, alloc);
 	ListVkResult_free(&deviceExt->results, alloc);
@@ -2263,6 +2250,13 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				);
 		}
 
+		//That wait is the one event that says this slot's submit is done with everything it left pending on the
+		// presentation engine. Counting completions per slot is how a swapchain notices its own proof going by,
+		// without the device having to remember which swapchain it is a proof for (VkSwapchain::proofCounter).
+		//A timeout, an unused slot, a reset on its own and a failed wait all stay uncounted.
+
+		++deviceExt->commitFenceCompletions[device->fifId];
+
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->resetFences(deviceExt->device, 1, fence), e_rr));
 		VkGraphicsDevice_setFencePending(deviceExt, device->fifId, false);
 
@@ -2275,25 +2269,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			deviceExt->destroyAccelerationStructure(deviceExt->device, retired->ptr[i], NULL);
 
 		gotoIfError3(clean, ListVkAccelerationStructureKHR_clear(retired, e_rr));
-
-		//And the swapchains a resize replaced: the same fence proves nothing still uses their images.
-
-		ListVkSwapchainKHR *retiredChains = &deviceExt->retiredSwapchains[device->fifId];
-
-		for(U64 i = 0; i < retiredChains->length; ++i)
-			deviceExt->destroySwapchain(deviceExt->device, retiredChains->ptr[i], NULL);
-
-		gotoIfError3(clean, ListVkSwapchainKHR_clear(retiredChains, e_rr));
-
-		//And their present semaphores, which that last present left waited on.
-
-		ListVkSemaphore *retiredPresents = &deviceExt->retiredPresentSemaphores[device->fifId];
-
-		for(U64 i = 0; i < retiredPresents->length; ++i)
-			if(retiredPresents->ptr[i])
-				deviceExt->destroySemaphore(deviceExt->device, retiredPresents->ptr[i], NULL);
-
-		gotoIfError3(clean, ListVkSemaphore_clear(retiredPresents, e_rr));
 	}
 
 	//An emulated push descriptor set lives exactly as long as the frame that recorded it, and the fence above
@@ -2366,10 +2341,20 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
 
-		//Which submit a later resize has to wait out. Stamped at ACQUIRE, because a frame may carry swapchains
-		//and no command lists at all, and such a frame still acquires and presents.
+		//The generations this surface retired at a resize are let go here: after the fence wait above, before this
+		// acquire. What they wait on is the accepted submit that took over waiting for their proof image's next
+		// acquisition, and that submit is done precisely when its slot's completion counter moves past the value
+		// recorded with it. Elapsed frames, submit ids and the old render fence prove nothing about a presentation
+		// and are not consulted.
 
-		swapchainExt->lastSubmitId = device->submitId;
+		if (
+			swapchainExt->proofRecorded &&
+			deviceExt->commitFenceCompletions[swapchainExt->proofSlot] != swapchainExt->proofCounter
+		) {
+			VkSwapchain_releaseRetired(swapchainExt, deviceExt);
+			swapchainExt->proofRecorded = false;
+			swapchainExt->proofImageValid = false;
+		}
 
 		VkSemaphore semaphore = swapchainExt->semaphores.ptr[device->fifId];
 
@@ -2769,6 +2754,33 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	VkGraphicsDevice_setFencePending(deviceExt, device->fifId, submitRes == VK_SUCCESS);
 	gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, submitRes, e_rr));
 
+	//An accepted submit that waited on the re-acquisition of a presented image is what releases the generations
+	// retired against that surface, so its slot and the counter as it stands right now - before this submit's fence
+	// can move it - are recorded here and nowhere else. Only the frame that acquired that very image arms; a record
+	// already outstanding is left alone rather than pushed forward every frame; and the frame that presented the
+	// image cannot arm here, since its record is only made below, after this point. A cleanup submit never reaches
+	// this code at all.
+
+	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
+
+		Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
+
+		if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+			continue;
+
+		VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
+
+		if(!swapchainExt->proofImageValid || swapchainExt->proofRecorded)
+			continue;
+
+		if(TextureRef_getUnifiedTextureIntern(swapchains->ptr[i], NULL)->currentImageId != swapchainExt->proofImage)
+			continue;
+
+		swapchainExt->proofSlot = device->fifId;
+		swapchainExt->proofCounter = deviceExt->commitFenceCompletions[device->fifId];
+		swapchainExt->proofRecorded = true;
+	}
+
 	//Presents
 
 	//Only the swapchains the acquire above pushed, which is the physical ones.
@@ -2798,7 +2810,24 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 				continue;
 
+			VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchainRef);
+
 			const VkResult res = deviceExt->results.ptr[j];
+
+			//The first image of the current generation to reach the screen while older ones are still owned is the
+			// one whose re-acquisition proves those presentations done, so it is noted here, per swapchain and in
+			// the compact order the present was made in. Only a result that really presented counts; an error or an
+			// ambiguous one earns nothing. Image 0 is a valid index, which is why a separate bit carries the value.
+			//Neither acquiring nor submitting alone gets here: this is a presentation result.
+
+			if (
+				swapchainExt->retiredChains.length && !swapchainExt->proofImageValid &&
+				(res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR)
+			) {
+				swapchainExt->proofImage = deviceExt->swapchainIndices.ptr[j];
+				swapchainExt->proofImageValid = true;
+			}
+
 			++j;
 
 			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));

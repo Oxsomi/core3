@@ -116,6 +116,13 @@ typedef struct VkGraphicsDevice {
 
 	VkFence commitFence[MAX_FRAMES_IN_FLIGHT];
 
+	//How often each slot's commit fence came back from a wait that actually succeeded (see
+	// VkGraphicsDevice_submitCommands). A swapchain holding retired generations notes the value of its slot when an
+	// accepted submit takes over waiting for a reacquired image, and reads it back to see that submit's fence go by.
+	//A counter, so no pointer to a swapchain has to be kept across frames to compare against.
+
+	U64 commitFenceCompletions[MAX_FRAMES_IN_FLIGHT];
+
 	//A submit, wait or present saw VK_ERROR_DEVICE_LOST. Remembered rather than asked again: AMD's driver answers a
 	// later vkDeviceWaitIdle on a lost device with VK_SUCCESS, so the loss is only known from the call that saw it.
 	//Atomic, since a compaction query recorded into a command list sets it without the device lock.
@@ -161,14 +168,6 @@ typedef struct VkGraphicsDevice {
 
 	ListVkAccelerationStructureKHR retiredAs[MAX_FRAMES_IN_FLIGHT];
 
-	//A resize retires the swapchain it replaced: images acquired from it can still be outstanding, and
-	//recreating one may not cost the caller a device idle. Destroyed when its slot's fence comes back.
-
-	ListVkSwapchainKHR retiredSwapchains[MAX_FRAMES_IN_FLIGHT];
-
-	//Present semaphores of the retired swapchains, destroyed with them
-
-	ListVkSemaphore retiredPresentSemaphores[MAX_FRAMES_IN_FLIGHT];
 	U32 timestampCapacity[MAX_FRAMES_IN_FLIGHT];
 	F32 timestampPeriod;
 	U32 timestampValidBits;
@@ -372,7 +371,7 @@ typedef struct VkGraphicsDevice {
 
 	Bool hasDistinctMemory;
 	Bool hasOnlyLocalMemory;
-	U8 padding1[14];
+	U8 padding1[6];
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS        //For fallback to query memory usage
 		IDXGIAdapter3 *dxgiAdapter;
