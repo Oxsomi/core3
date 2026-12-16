@@ -28,6 +28,10 @@
 #include <AL/alc.h>
 #include <AL/alext.h>
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 //emscripten's built-in OpenAL ships leaner headers than openal-soft's: these extension enums are
 //missing there, but their values are fixed by the extensions that define them (ALC_EXT_debug,
 //AL_EXT_double) and every use checks the extension string at runtime first.
@@ -95,3 +99,7 @@ Bool alcProcessError(ALCenum error, Error *e_rr);
 	__VA_ARGS__;                                                        \
 	gotoIfError3(clean, alcProcessError(alcGetError(device), e_rr));    \
 } (void) 0
+
+#ifdef __cplusplus
+	}
+#endif

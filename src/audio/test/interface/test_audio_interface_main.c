@@ -45,6 +45,9 @@ typedef struct AudioIfCtx {
 	AudioDeviceRef *device;
 } AudioIfCtx;
 
+//Defined in the C++ TU test_audio_al_error_mapping.cpp.
+void Test_audioAlErrorMapping(Test *t);
+
 //Set by Test_audioInterfaceGetDeviceInfos: false in headless environments (e.g. CI with no audio hardware),
 // where device enumeration returns zero devices. main() then skips the device-dependent modules.
 static Bool hasAudioDevice = false;
@@ -1565,6 +1568,7 @@ OXC3_TEST_MAIN(audio_interface) {
 	Test_audioInterfaceCreateDestroy(&t);
 	Test_audioInterfaceDoubleDecSafe(&t);
 	Test_audioInterfaceInvalidType(&t);
+	Test_audioAlErrorMapping(&t);
 
 	Test_audioInterfaceGetDeviceInfos(&t);          //Sets hasAudioDevice
 	Test_audioInterfaceGetPreferredDeviceNullOut(&t);
