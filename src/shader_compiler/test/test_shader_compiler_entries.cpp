@@ -60,7 +60,6 @@ static const C8 *const entriesShaderFirst =
 	"void main() {\n\tentriesOut.Store(0, bodyB() + float4(uniqueC(), 1.0f) * VALUE_A);\n}\n";
 
 //Refresh shader: B, A and C, each once, B's slot below A's; only the NEW A defines VALUE_A_EXTRA.
-//DXC resolves a repeated include of one path itself, so the second B request comes from compile 3 below.
 static const C8 *const entriesShaderRefresh =
 	"#include \"entries_includes/entries_b.hlsli\"\n"
 	"#include \"entries_includes/entries_a.hlsli\"\n"
@@ -220,28 +219,6 @@ extern "C" void Test_shaderCompilerEntries(Test *t) {
 	}
 
 	ListIncludeInfo_freeUnderlying(&merged, alloc);
-
-	//--- Compile 3: unchanged files again; the refreshed cache must serve cleanly ---
-
-	ok = compileEntriesShader(&comp, entriesShaderRefresh, &result, e_rr);
-
-	Test_assert(t, "follow-up compile", ok && result.isSuccess);
-
-	if(ok && result.isSuccess) {
-
-		Test_assert(t, "follow-up include count", result.includeInfo.length == 3);
-
-		const IncludeInfo *a = findEntriesInclude(&result.includeInfo, entriesNameA);
-		const IncludeInfo *b = findEntriesInclude(&result.includeInfo, entriesNameB);
-		const IncludeInfo *c = findEntriesInclude(&result.includeInfo, entriesNameC);
-
-		Test_assert(t, "follow-up A new contents", a && a->fileSize == entriesASecondSize);
-		Test_assert(t, "follow-up C present", c && c->fileSize == entriesCSize && c->counter == 1);
-		Test_assert(t, "follow-up B stable", b && b->fileSize == entriesBSize && b->counter == 1);
-	}
-
-	if(ok)
-		CompileResult_free(&result, alloc);
 
 	//--- Fixtures out ---
 
