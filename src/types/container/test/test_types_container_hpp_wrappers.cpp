@@ -64,6 +64,28 @@ namespace {
 		if(p->freed)
 			++*p->freed;
 	}
+
+	//Counts the allocations still alive behind the suite's allocator, so a refused create shows it untouched.
+	struct CountingState {
+		const oxc::c::Allocator *inner;
+		oxc::c::I64 live;
+	};
+
+	oxc::c::Bool CountingState_alloc(void *state, oxc::c::U64 length, oxc::c::Buffer *output, oxc::c::Error *e_rr) {
+		CountingState *counting = (CountingState*) state;
+
+		if(!counting->inner->alloc(counting->inner->ptr, length, output, e_rr))
+			return false;
+
+		++counting->live;
+		return true;
+	}
+
+	void CountingState_free(void *state, oxc::c::Buffer buf) {
+		CountingState *counting = (CountingState*) state;
+		--counting->live;
+		counting->inner->free(counting->inner->ptr, buf);
+	}
 }
 
 extern "C" void Test_hppWrappers(oxc::c::Test *t) {
@@ -286,6 +308,51 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 		c::Buffer raw = b.steal();
 		Test_assert(t, "Buffer: steal empties wrapper", !c::Buffer_length(b.handle()));
 		c::Buffer_free(&raw, &alloc);
+	}
+
+	//========================= Buffer: zero length and empty combine =========================
+
+	{
+		CountingState counting = { &alloc, 0 };
+		const c::Allocator counter = { &counting, CountingState_alloc, CountingState_free };
+
+		Buffer out(counter), emptyA(counter), emptyB(counter), nullOut(counter), clean(counter);
+		Test_assert(t, "Buffer: zero length setup", out.createEmptyBytes(8, e_rr) && counting.live == 1);
+
+		const void *before = out.handle().ptr;
+
+		//The wrapper releases the output first, so the dirty-output rows reach the C directly
+
+		c::Error err = c::Error_none();
+		const c::Bool refusedCombine = !emptyA.combine(&emptyB.handle(), &out.handle(), &err);
+		Test_assert(t, "Buffer: combine empties into filled refused", refusedCombine &&
+			err.genericError == c::EGenericError_InvalidParameter && err.paramId == 2 && err.errorSubId == 1 &&
+			out.handle().ptr == before && c::Buffer_length(out.handle()) == 8 && counting.live == 1
+		);
+
+		const c::Bool okCombine = emptyA.combine(&emptyB.handle(), &nullOut.handle(), nullptr);
+		Test_assert(t, "Buffer: combine empties into null succeeds", okCombine &&
+			!nullOut.handle().ptr && !c::Buffer_length(nullOut.handle()) && counting.live == 1
+		);
+
+		err = c::Error_none();
+		const c::Bool refusedZero = !c::Buffer_createUninitializedBytes(0, &counter, &out.handle(), &err);
+		Test_assert(t, "Buffer: zero create into filled refused", refusedZero &&
+			err.genericError == c::EGenericError_InvalidParameter && err.paramId == 2 && err.errorSubId == 1 &&
+			out.handle().ptr == before && counting.live == 1
+		);
+
+		const c::Bool okZero = c::Buffer_createUninitializedBytes(0, &counter, &clean.handle(), nullptr);
+		Test_assert(t, "Buffer: zero create into null succeeds", okZero &&
+			!clean.handle().ptr && !c::Buffer_length(clean.handle()) && counting.live == 1
+		);
+
+		err = c::Error_none();
+		const c::Bool refusedNonzero = !c::Buffer_createUninitializedBytes(8, &counter, &out.handle(), &err);
+		Test_assert(t, "Buffer: nonzero create into filled refused", refusedNonzero &&
+			err.genericError == c::EGenericError_InvalidParameter && err.paramId == 2 && err.errorSubId == 0 &&
+			out.handle().ptr == before && counting.live == 1
+		);
 	}
 
 	//========================= generated namespaces =========================
