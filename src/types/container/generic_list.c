@@ -283,10 +283,8 @@ Bool GenericList_createSubsetReverse(
 	Bool s_uccess = true;
 	Bool alloc = false;
 
-	if(!result || !length)
-		retError(clean, Error_nullPointer(
-			!length ? 2 : 4, "GenericList_createSubsetReverse()::result and length are required"
-		));
+	if(!result)
+		retError(clean, Error_nullPointer(4, "GenericList_createSubsetReverse()::result is required"));
 
 	if(result->ptr)
 		retError(clean, Error_invalidOperation(
@@ -300,6 +298,12 @@ Bool GenericList_createSubsetReverse(
 		retError(clean, Error_outOfBounds(
 			1, index + length, list.length, "GenericList_createSubsetReverse()::index + length out of bounds"
 		));
+
+	//A length 0 reversal moves nothing: the result stays empty and nothing is allocated.
+	if(!length) {
+		*result = GenericList_createEmpty(list.stride);
+		goto clean;
+	}
 
 	gotoIfError3(clean, GenericList_create(length, list.stride, allocator, result, e_rr));
 	alloc = true;
@@ -477,8 +481,21 @@ Bool GenericList_copy(
 
 	Bool s_uccess = true;
 
-	if (!src.length && !dst.length)
+	//A count 0 copy moves nothing, but it still checks both offsets and the dst constness.
+	//An offset equal to a list length is the empty range just after its last element.
+	if(!count) {
+
+		if(srcOffset > src.length)
+			retError(clean, Error_outOfBounds(1, srcOffset, src.length, "GenericList_copy()::srcOffset out of bounds"));
+
+		if(GenericList_isConstRef(dst))
+			retError(clean, Error_constData(2, 0, "GenericList_copy()::dst should be writable"));
+
+		if(dstOffset > dst.length)
+			retError(clean, Error_outOfBounds(3, dstOffset, dst.length, "GenericList_copy()::dstOffset out of bounds"));
+
 		goto clean;
+	}
 
 	GenericList srcOffsetted = (GenericList) { 0 };
 	gotoIfError3(clean, GenericList_createSubset(src, srcOffset, count, &srcOffsetted, e_rr));

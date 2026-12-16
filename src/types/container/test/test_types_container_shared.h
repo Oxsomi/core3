@@ -28,6 +28,7 @@ void Test_stringOps(Test *test);   //CharString beyond number conversion
 void Test_containerBuffer(Test *test);
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative
 void Test_list(Test *test);
+void Test_listZero(Test *test);   //Defined in the C++ TU test_types_container_list_zero.cpp
 void Test_hashIndex(Test *test);
 void Test_hashSet(Test *test);
 void Test_jobQueue(Test *test);
