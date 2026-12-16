@@ -254,9 +254,10 @@ public:
 			//We need to validate the cache first
 			//It's possible the compiler exists so long that files on disk have been changed
 
+			const Bool present = (isPresent.ptr[i >> 6] >> (i & 63)) & 1;
 			Bool validCache = true;
 
-			if(!isBuiltin) {        //Builtins don't exist on disk, so they can't really be hot reloaded
+			if(!present && !isBuiltin) {        //Builtins don't exist on disk, so they can't really be hot reloaded
 
 				gotoIfError3(clean, File_getInfo(&resolved, &fileInfo, alloc, e_rr));
 
@@ -299,21 +300,74 @@ public:
 				FileInfo_free(&fileInfo, alloc);
 			}
 
-			//Continue with the next if we don't have a valid cache
+			//Replace the stale record in its own slot once the new data is ready
 
 			if(!validCache) {
 
-				IncludedFile includedFile = IncludedFile{};
-				gotoIfError3(clean, ListIncludedFile_popLocation(&includedFiles, i, &includedFile, e_rr));
+				//Read the replacement first so a failed refresh leaves the stale record intact
 
-				IncludedFile_free(&includedFile, alloc);
+				gotoIfError3(clean, File_getInfo(&resolved, &fileInfo, alloc, e_rr));
+				gotoIfError3(clean, File_read(&resolved, 100 * MS, 0, 0, NULL, &tempBuffer, e_rr));
 
-				i = includedFiles.length;
+				U64 newSize = Buffer_length(tempBuffer);
+
+				if(newSize >> 32)
+					retError(clean, Error_outOfBounds(
+						0, newSize, U32_MAX,
+						"IncludeHandler::LoadSource CreateBlobFromPinned requires 32-bit buffers max"
+					));
+
+				Ns newTimestamp = fileInfo.timestamp;
+
+				FileInfo_free(&fileInfo, alloc);
+
+				gotoIfError3(clean, CharString_createCopy(
+					CharString_createRefSizedConst((const C8*) tempBuffer.ptr, newSize, false),
+					alloc,
+					&tempFile,
+					e_rr
+				));
+
+				Buffer_free(&tempBuffer, Platform_instance->alloc);
+
+				if(!CharString_eraseAllSensitive(&tempFile, '\r', 0, 0))
+					retError(clean, Error_invalidState(1, "IncludeHandler::LoadSource couldn't erase \\rs"));
+
+				U32 newCrc32c = Buffer_crc32c(CharString_bufferConst(tempFile));
+
+				//The record keeps its slot, so later entries, their isPresent bits and their counters stay valid
+
+				IncludedFile *stale = includedFiles.ptrNonConst + i;
+				U64 globalCounter = stale->globalCounter + 1;
+
+				IncludedFile_free(stale, alloc);
+
+				stale->includeInfo = IncludeInfo{
+					.fileSize = (U32) newSize,
+					.crc32c = newCrc32c,
+					.timestamp = newTimestamp,
+					.counter = 1,
+					.file = resolved
+				};
+
+				resolved = CharString_createNull();
+
+				stale->data = tempFile;
+				tempFile = CharString_createNull();
+
+				stale->globalCounter = globalCounter;
+
+				hr = utils->CreateBlobFromPinned(
+					stale->data.ptr, (U32) CharString_length(stale->data), DXC_CP_UTF8, &encoding
+				);
+
+				isPresent.ptrNonConst[i >> 6] |= (U64) 1 << (i & 63);
+				++counter;
 			}
 
 			//If we already included it in this file, then it should be a NO-OP
 
-			else if((isPresent.ptr[i >> 6] >> (i & 63)) & 1)
+			else if(present)
 				hr = utils->CreateBlobFromPinned("", 0, DXC_CP_ACP, &encoding);
 
 			//Otherwise, we should fetch from our cache
