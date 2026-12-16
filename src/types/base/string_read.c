@@ -867,12 +867,17 @@ Bool CharString_parseNyto(CharString s, U64 *result) {
 
 	const U64 strl = CharString_length(s);
 
-	if (!result || !s.ptr || strl > 11)
+	U64 off = 0;
+
+	while (off < strl && s.ptr && s.ptr[off] == '0')
+		++off;
+
+	if (!result || !s.ptr || !strl || strl - off > 11)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 1; i != U64_MAX; --i, j <<= 6) {
+	for (U64 i = strl - 1, j = 1; i != U64_MAX && i >= off; --i, j <<= 6) {
 
 		const U8 v = C8_nyto(s.ptr[i]);
 
@@ -899,12 +904,17 @@ Bool CharString_parseHex(CharString s, U64 *result) {
 
 	const U64 strl = CharString_length(s);
 
-	if (!result || !s.ptr || strl > 16)
+	U64 off = 0;
+
+	while (off < strl && s.ptr && s.ptr[off] == '0')
+		++off;
+
+	if (!result || !s.ptr || !strl || strl - off > 16)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = strl - 1, j = 0; i != U64_MAX; --i, j += 4) {
+	for (U64 i = strl - 1, j = 0; i != U64_MAX && i >= off; --i, j += 4) {
 
 		const U8 v = C8_hex(s.ptr[i]);
 
@@ -926,12 +936,19 @@ Bool CharString_parseOct(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
-	if (!result || !s.ptr || CharString_length(s) > 22)
+	const U64 strl = CharString_length(s);
+
+	U64 off = 0;
+
+	while (off < strl && s.ptr && s.ptr[off] == '0')
+		++off;
+
+	if (!result || !s.ptr || !strl || strl - off > 22)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = CharString_length(s) - 1, j = 0; i != U64_MAX; --i, j += 3) {
+	for (U64 i = strl - 1, j = 0; i != U64_MAX && i >= off; --i, j += 3) {
 
 		U8 v = C8_oct(s.ptr[i]);
 
@@ -956,12 +973,19 @@ Bool CharString_parseBin(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
-	if (!result || !s.ptr || CharString_length(s) > 64)
+	const U64 strl = CharString_length(s);
+
+	U64 off = 0;
+
+	while (off < strl && s.ptr && s.ptr[off] == '0')
+		++off;
+
+	if (!result || !s.ptr || !strl || strl - off > 64)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = CharString_length(s) - 1, j = 1; i != U64_MAX; --i, j <<= 1) {
+	for (U64 i = strl - 1, j = 1; i != U64_MAX && i >= off; --i, j <<= 1) {
 
 		const U8 v = C8_bin(s.ptr[i]);
 
@@ -980,12 +1004,17 @@ Bool CharString_parseDec(const CharString s, U64 *result) {
 
 	const U64 strl = CharString_length(s);
 
-	if (!result || !s.ptr || !strl || strl > 20)
+	U64 off = 0;
+
+	while (off < strl && s.ptr && s.ptr[off] == '0')
+		++off;
+
+	if (!result || !s.ptr || !strl || strl - off > 20)
 		return false;
 
 	U64 value = 0;
 
-	for (U64 i = 0; i < strl; ++i) {
+	for (U64 i = off; i < strl; ++i) {
 
 		const U8 v = C8_dec(s.ptr[i]);
 
