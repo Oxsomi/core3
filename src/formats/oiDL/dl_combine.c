@@ -45,8 +45,7 @@ Bool DLFile_combine(const DLFile *a, const DLFile *b, const Allocator *alloc, DL
 
 	//DLSettings only guarantees U32 alignment, so comparing it in place as U64s can be a misaligned load;
 	// a byte compare over the same span avoids that.
-	//Only the fields up to offsetof(DLSettings, iv) decide compatibility: every write draws a fresh root iv
-	// and a read stores it in settings, so iv and the padding after it must not take part in the compare.
+	//iv is left out, since every write uses a new one.
 
 	if(Buffer_neq(
 		Buffer_createRefConst(&a->settings, offsetof(DLSettings, iv)),
