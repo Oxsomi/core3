@@ -43,6 +43,7 @@ OXC3_TEST_MAIN(formats_hdr) {
 	Test_HDRWriteZeroDimensions(&t);
 	Test_HDRWriteOversizedDimensions(&t);
 	Test_HDRWriteShortInput(&t);
+	Test_HDRWriteStreams(&t);
 
 	Test_HDRReadInvalidMagic(&t);
 	Test_HDRReadMissingFormat(&t);
