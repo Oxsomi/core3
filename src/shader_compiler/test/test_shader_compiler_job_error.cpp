@@ -42,8 +42,6 @@ static const C8 *const shaderBroken = "this is not valid HLSL !!! void main(( {\
 
 extern "C" void Test_shaderCompilerJobError(Test *t) {
 
-	Test_setModule(t, "Compiler job failures");
-
 	const struct {
 		const C8 *name;
 		U32 broken;
@@ -65,16 +63,26 @@ extern "C" void Test_shaderCompilerJobError(Test *t) {
 			t->alloc, src, 2, EGfxBinaryType_SPIRV, 1, "job_error", false, &out, row.capture ? &err : nullptr
 		);
 
-		{
+		Test_setModule(t, row.name);
+		Test_assert(t, "job failed", !ok);
+
+		if(row.capture) {
+			Test_assert(t, "error kind", err.genericError == EGenericError_InvalidState);
+			Test_assert(t, "parameter", !err.paramId);
+			Test_assert(t, "subcode", !err.errorSubId);
+		}
+
+		if(Test_assert(t, "both output slots", out.length == 2 && out.ptr)) {
+
+			const Buffer good = out.ptr[1 - row.broken];
 			oxc::SHFile sh(*t->alloc);
 			auto readErr = oxc::Error::none();
 
-			Test_assert(t, row.name, !ok &&
-				(!row.capture || (err.genericError == EGenericError_InvalidState && !err.paramId && !err.errorSubId)) &&
-				out.length == 2 && out.ptr && !Buffer_length(out.ptr[row.broken]) &&
-				Buffer_length(out.ptr[1 - row.broken]) &&
-				readOiSH(t->alloc, out.ptr[1 - row.broken], &sh.handle(), &readErr) && sh.handle().entries.length
-			);
+			Test_assert(t, "failed output empty", !Buffer_length(out.ptr[row.broken]));
+
+			if(Test_assert(t, "sibling output", Buffer_length(good)))
+				if(Test_assert(t, "sibling readable", readOiSH(t->alloc, good, &sh.handle(), &readErr)))
+					Test_assert(t, "sibling entry", sh.handle().entries.length);
 		}
 
 		ListBuffer_freeUnderlying(&out, t->alloc);
