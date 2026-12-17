@@ -70,9 +70,7 @@ namespace oxc {
 
 			void release() noexcept {
 
-				if(list.ptr)
-					c::ListSubResourceData_freeUnderlying(&list, alloc);
-
+				if(list.ptr) c::ListSubResourceData_freeUnderlying(&list, alloc);
 				list = {};
 			}
 
@@ -111,7 +109,8 @@ namespace oxc {
 		};
 
 		[[nodiscard]] inline c::Bool readStream(
-			const RefPtr<c::OxStream> &in, c::DDSInfo &info, SubResources &result, const c::Allocator *alloc, c::Error *e_rr = nullptr
+			const RefPtr<c::OxStream> &in, c::DDSInfo &info, SubResources &result,
+			const c::Allocator *alloc, c::Error *e_rr = nullptr
 		) noexcept {
 			result.release();
 			result.alloc = alloc;
@@ -171,7 +170,7 @@ namespace oxc {
 
 			c::U64 size = 0;
 
-			if(
+			if (
 				!c::DDS_write(nullptr, &size, &subResources, &info, alloc, e_rr) ||
 				!result.createUninitializedBytes(size, e_rr)
 			)

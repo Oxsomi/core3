@@ -109,7 +109,8 @@ extern "C" void Test_DDSHpp(Test *t) {
 	Test_assert(t, "writeMissingMip", !missingMip);
 	Test_assert(t, "writeFailedEmpty", !Buffer_length(file.handle()));
 
-	const Bool readSource = oxc::dds::read(Buffer_createRefConst(source, sizeof(source)), types, readInfo, images, t->alloc, &err);
+	const Buffer notDDS = Buffer_createRefConst(source, sizeof(source));
+	const Bool readSource = oxc::dds::read(notDDS, types, readInfo, images, t->alloc, &err);
 	Test_assert(t, "readNotDDS", !readSource);
 	Test_assert(t, "readFailedEmpty", !images.length());
 
