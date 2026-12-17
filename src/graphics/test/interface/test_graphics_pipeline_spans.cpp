@@ -26,17 +26,20 @@ extern "C" void Test_graphicsPipelineSpans(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 	using namespace oxc;
 	using namespace oxc::c;
+	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsPipeline/spans");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	gfx::Pipeline pipeline;
 
 	const PipelineGraphicsInfo info{};
 	const SHFile file{};
-	const gfx::StageEntry stage = { "main", 0 };
+	const StageEntry stage = { "main", 0 };
 
 	//None of these get to the shader file
+
+	static_assert(maxPipelineStages == 15);
 
 	Error err = Error_none();
 	const Bool tooMany = dev.createGraphicsPipeline(
@@ -44,7 +47,6 @@ extern "C" void Test_graphicsPipelineSpans(oxc::c::Test *t, oxc::c::GraphicsDevi
 		"Too many stages", pipeline, {}, nullptr, &err
 	);
 
-	static_assert(gfx::maxPipelineStages == 15);
 	Test_assert(t, "tooManyStages", !tooMany && err.genericError == EGenericError_OutOfBounds && err.paramId == 2);
 
 	err = Error_none();
