@@ -164,7 +164,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	//The BLAS_MAX_PRIMITIVES limit counts the whole BLAS, not a geometry: two geometries sharing one index range
 	// of half the limit, rounded up, sum to one past it and are refused before anything is allocated. The indices
-	// are never read, since nothing past validation runs.
+	// are never read, since nothing past validation runs. A length of 0 is the same whole buffer.
 
 	{
 		const c::U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
@@ -181,7 +181,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 			for (c::U32 i = 0; i < 2; ++i)
 				overLimit[i] = c::BLASGeometry_indexed(
 					c::ETextureFormatId_RGBA32f, 0, 16, positions.region(0, GEOMETRY_BYTES),
-					c::ETextureFormatId_R16u, indices.region(0, half * 3 * sizeof(c::U16))
+					c::ETextureFormatId_R16u, indices.region(0, i ? 0 : half * 3 * sizeof(c::U16))
 				);
 
 			c::ListBLASGeometry overLimitList = {};
@@ -209,6 +209,39 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 			.blasCpu = blas.handle()
 		}
 	};
+
+	{
+		using namespace oxc::c;
+
+		const struct {
+			const C8 *name;
+			U32 flags, errorSubId;
+		} rows[] = {
+			{ "unknownFlag", 1 << ERTASBuildFlags_Count, 0 },
+			{ "reservedFlag", ERTASBuildFlags_Reserved5, 0 },
+			{ "fastTraceAndBuild", ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild, 1 }
+		};
+
+		for(const auto &row : rows) {
+
+			const ERTASBuildFlags flags = (ERTASBuildFlags) row.flags;
+			gfx::Blas refusedBlas;
+			gfx::Tlas refusedTlas;
+
+			Error err = Error_none();
+			const Bool createdBlas = dev.createBlas(
+				BLASCreateInfo_geometries(flags, geometryList), "Invalid flags BLAS", refusedBlas, &err
+			);
+
+			Test_assert(t, row.name, !createdBlas);
+			Test_assert(t, row.name, err.genericError == EGenericError_InvalidParameter && err.errorSubId == row.errorSubId);
+
+			err = Error_none();
+			const Bool createdTlas = dev.createTlas(flags, &instance, 1, "Invalid flags TLAS", refusedTlas, false, &err);
+			Test_assert(t, row.name, !createdTlas);
+			Test_assert(t, row.name, err.genericError == EGenericError_InvalidParameter && err.errorSubId == row.errorSubId);
+		}
+	}
 
 	//The bindless descriptor is allowed rather than disallowed: the shader reaches the structure through
 	// tlasExtUniform, which is the bindless handle, not through a descriptor table.
@@ -677,119 +710,4 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (traceGeometries(t, dev, pipeline, emptyList, tlasReversed, outputReversed))
 		checkGeometries(t, dev, outputReversed, expectedReversed);
-}
-
-// -- 68. Build flags, and the triangle limit over zero lengths ----------------
-
-//The limit counts what a geometry covers (a length of 0 is the rest of the buffer); the flags refuse what no API takes.
-
-extern "C" void Test_graphicsBlasBuildFlags(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
-
-	using namespace oxc::c;
-
-	Test_setModule(t, "BLAS/build flags");
-
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	Error *e_rr = &t->err;
-
-	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
-		Test_print(t, "Device lacks raytracing, skipping BLAS build flag tests");
-		return;
-	}
-
-	gfx::DeviceBuffer positions, indices;
-	gfx::Blas blas, refused;
-	gfx::Tlas refusedTlas;
-	Error refusedError = Error_none();
-
-	//Two geometries over one index buffer, each length 0: together one past the limit; the indices are never read.
-
-	const U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
-
-	if (!Test_assert(t, "flagPositions", dev.createBuffer(
-		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
-		"Build flag positions", GEOMETRY_BYTES, positions, nullptr, e_rr
-	)))
-		return;
-
-	if (!Test_assert(t, "flagIndices", dev.createBuffer(
-		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None,
-		"Build flag indices", half * 3 * sizeof(U16), indices, nullptr, e_rr
-	)))
-		return;
-
-	BLASGeometry zeroLength[2] = {
-		BLASGeometry_indexed(ETextureFormatId_RGBA32f, 0, 16, positions.region(), ETextureFormatId_R16u, indices.region()),
-		BLASGeometry_indexed(ETextureFormatId_RGBA32f, 0, 16, positions.region(), ETextureFormatId_R16u, indices.region())
-	};
-
-	ListBLASGeometry zeroList = {};
-
-	if (!Test_assert(t, "flagZeroList", ListBLASGeometry_createRefConst(zeroLength, 2, &zeroList, e_rr)))
-		return;
-
-	const Bool zeroRefused = !dev.createBlas(
-		BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, zeroList), "Zero length BLAS", refused, &refusedError
-	);
-
-	Test_assert(
-		t, "flagZeroRefused", zeroRefused && refusedError.genericError == EGenericError_OutOfBounds &&
-		refusedError.paramId == 1 && refusedError.paramValue0 == 2 * half &&
-		refusedError.paramValue1 == BLAS_MAX_PRIMITIVES
-	);
-
-	BLASGeometry valid = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positions.region(0, GEOMETRY_BYTES));
-	ListBLASGeometry validList = {};
-
-	if (!Test_assert(t, "flagValidList", ListBLASGeometry_createRefConst(&valid, 1, &validList, e_rr)))
-		return;
-
-	const Bool blasCreated = dev.createBlas(
-		BLASCreateInfo_geometries(ERTASBuildFlags_DefaultBLAS, validList), "Flag BLAS", blas
-	);
-
-	Test_assert(t, "flagBlas", blasCreated && (Bool) blas);
-
-	const TLASInstance instance = {
-		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
-		.data = {
-			.instanceId24_mask8 = 0xFFu << 24,
-			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_DisableCulling << 24,
-			.blasCpu = blas.handle()
-		}
-	};
-
-	//FastTrace with FastBuild is invalid on both APIs, and no bit outside the enum is a flag.
-
-	refusedError = Error_none();
-	const Bool pairRefused = !dev.createBlas(
-		BLASCreateInfo_geometries((ERTASBuildFlags) (ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild), validList),
-		"Pair BLAS", refused, &refusedError
-	);
-
-	Test_assert(
-		t, "flagPairBlas", pairRefused && refusedError.genericError == EGenericError_InvalidParameter &&
-		refusedError.paramId == 1 && refusedError.errorSubId == 1
-	);
-
-	refusedError = Error_none();
-	const Bool bitRefused = !dev.createBlas(
-		BLASCreateInfo_geometries((ERTASBuildFlags) (1 << 7), validList), "Bit BLAS", refused, &refusedError
-	);
-
-	Test_assert(
-		t, "flagBitBlas", bitRefused && refusedError.genericError == EGenericError_InvalidParameter &&
-		refusedError.paramId == 1 && refusedError.errorSubId == 0
-	);
-
-	refusedError = Error_none();
-	const Bool tlasPairRefused = !dev.createTlas(
-		(ERTASBuildFlags) (ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild), &instance, 1,
-		"Pair TLAS", refusedTlas, false, &refusedError
-	);
-
-	Test_assert(
-		t, "flagPairTlas", tlasPairRefused && refusedError.genericError == EGenericError_InvalidParameter &&
-		refusedError.paramId == 1 && refusedError.errorSubId == 1
-	);
 }

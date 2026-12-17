@@ -97,7 +97,6 @@ void Test_graphicsBindfulStaticSamplerByValue(Test *t, GraphicsDeviceRef *device
 void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulPushClass(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef);
-void Test_graphicsBlasBuildFlags(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef);

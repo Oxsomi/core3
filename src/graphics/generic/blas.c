@@ -358,7 +358,6 @@ Bool GraphicsDeviceRef_createBLAS(
 
 		//The minimum every supported device guarantees, not this device's own limit (docs/graphics_spec.md),
 		// counted over the whole BLAS: splitting a mesh into more geometries doesn't lift it, more BLASes do.
-		// Counted over the validated copy, whose lengths are normalized: a length of 0 is the rest of the buffer.
 
 		U64 triangles = 0;
 

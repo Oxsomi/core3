@@ -59,21 +59,16 @@ clean:
 	return s_uccess;
 }
 
-//The pair is invalid on both Vulkan and D3D12, and Reserved5 names no flag any API takes yet.
-
 Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr) {
 
 	Bool s_uccess = true;
-	const U32 bits = (U32) flags;
 
-	if(bits & ~(((U32) 1 << ERTASBuildFlags_Count) - 1) || (bits & (U32) ERTASBuildFlags_Reserved5))
-		retError(clean, Error_invalidParameter(
-			1, 0, "RTAS_validateBuildFlags()::buildFlags has bits outside ERTASBuildFlags"
-		));
+	if((flags >> ERTASBuildFlags_Count) || (flags & ERTASBuildFlags_Reserved5))
+		retError(clean, Error_invalidParameter(1, 0, "RTAS_validateBuildFlags()::flags contains invalid bits"));
 
-	if((bits & (U32) ERTASBuildFlags_FastTrace) && (bits & (U32) ERTASBuildFlags_FastBuild))
+	if((flags & ERTASBuildFlags_FastTrace) && (flags & ERTASBuildFlags_FastBuild))
 		retError(clean, Error_invalidParameter(
-			1, 1, "RTAS_validateBuildFlags()::buildFlags can't take FastTrace and FastBuild together"
+			1, 1, "RTAS_validateBuildFlags()::flags can't have both FastTrace and FastBuild"
 		));
 
 clean:

@@ -122,7 +122,7 @@ typedef struct RTAS {
 } RTAS;
 
 Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr);        //Check if buffer is accessible by RTAS (BLAS/TLAS)
-Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr);       //Check if the build flags are ones any API takes
+Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr);
 
 //The size in bytes of the buffer backing this structure, or 0 while there is none. The read takes the
 // device lock: a BLAS compaction swaps asBuffer under that lock.
