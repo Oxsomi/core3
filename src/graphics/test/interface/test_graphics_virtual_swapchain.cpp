@@ -145,6 +145,38 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
 			goto clean;
 
+		{
+			using namespace oxc::c;
+
+			gfx::Swapchain countFirst;
+			Error countErr = Error_none();
+
+			const Bool countRefused = dev.createSwapchain(
+				window, false, countFirst, { ESwapchainPresentMode_Count }, &countErr
+			);
+
+			Test_assert(
+				t, "presentModeCountRefused",
+				!countRefused && !countFirst &&
+				countErr.genericError == EGenericError_InvalidParameter && countErr.paramId == 1 &&
+				countErr.errorSubId == 0
+			);
+
+			gfx::Swapchain secondBad;
+			Error secondErr = Error_none();
+
+			const Bool secondRefused = dev.createSwapchain(
+				window, false, secondBad, { ESwapchainPresentMode_Fifo, (U8) ESwapchainPresentMode_Count }, &secondErr
+			);
+
+			Test_assert(
+				t, "presentModeSecondRefused",
+				!secondRefused && !secondBad &&
+				secondErr.genericError == EGenericError_InvalidParameter && secondErr.paramId == 1 &&
+				secondErr.errorSubId == 0
+			);
+		}
+
 		const c::UnifiedTexture tex = c::TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
 
 		c::Test_assert(t, "swapchainSized",

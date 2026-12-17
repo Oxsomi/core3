@@ -178,6 +178,17 @@ Bool GraphicsDeviceRef_createSwapchain(
 	if(!window)
 		retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_createSwapchain()::info.window is required"));
 
+	//A priority at or past the count indexes outside a backend's support table, so it is
+	// refused here, before anything is made and before the window's type is looked at.
+
+	for(U8 i = 0; i < ESwapchainPresentMode_Count - 1; ++i) {
+
+		if(info.presentModePriorities[i] >= ESwapchainPresentMode_Count)
+			retError(clean, Error_invalidParameter(1, 0,
+				"GraphicsDeviceRef_createSwapchain()::info.presentModePriorities has a present mode that does not exist"
+			));
+	}
+
 	//A VIRTUAL window has no surface to acquire from and nothing to present to,
 	// so the swapchain owns its images and the frame ends in memory rather than on a screen.
 	//That is what a machine with GPUs and no display has, and it is also what an encoder or an image sequence wants,
