@@ -1493,6 +1493,14 @@ namespace oxc {
 			}
 		};
 
+		//The strings are refs, only the list is owned
+
+		template<> struct OwnedListFree<c::ListCharString> {
+			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
+				c::ListCharString_free(l, alloc);
+			}
+		};
+
 		template<typename T>
 		struct OwnedList {
 
@@ -1623,34 +1631,22 @@ namespace oxc {
 				const c::CharString en = name(entryName);
 
 				//Pairs, so an odd count means the caller mismatched a key with its value
-				const c::U64 dn = variant.defines.size() &~ (c::U64)1;
-				const c::U64 un = variant.uniforms.size() &~ (c::U64)1;
 
-				c::CharString defineStr[32]{}, uniformStr[32]{};
+				if((variant.defines.size() | variant.uniforms.size()) & 1)
+					return c::U32_MAX;
 
-				const c::U64 dc = dn < 32 ? dn : 32;
-				const c::U64 uc = un < 32 ? un : 32;
+				OwnedList<c::ListCharString> defines(alloc()), uniforms(alloc());
 
-				c::U64 k = 0;
+				for(const c::C8 *v : variant.defines)
+					if(!c::ListCharString_pushBack(&defines.list, name(v), alloc(), nullptr))
+						return c::U32_MAX;
 
-				for(const c::C8 *v : variant.defines) {
-					if(k >= dc) break;
-					defineStr[k++] = name(v);
-				}
+				for(const c::C8 *v : variant.uniforms)
+					if(!c::ListCharString_pushBack(&uniforms.list, name(v), alloc(), nullptr))
+						return c::U32_MAX;
 
-				k = 0;
-
-				for(const c::C8 *v : variant.uniforms) {
-					if(k >= uc) break;
-					uniformStr[k++] = name(v);
-				}
-
-				c::ListCharString defines{}, uniforms{};
-				(void) c::ListCharString_createRefConst(defineStr, dc, &defines, nullptr);
-				(void) c::ListCharString_createRefConst(uniformStr, uc, &uniforms, nullptr);
-
-				const c::ListCharString *dp = dc ? &defines : nullptr;
-				const c::ListCharString *up = uc ? &uniforms : nullptr;
+				const c::ListCharString *dp = defines.list.length ? &defines.list : nullptr;
+				const c::ListCharString *up = uniforms.list.length ? &uniforms.list : nullptr;
 
 				if(variant.prefer != c::ESHExtension_None) {
 

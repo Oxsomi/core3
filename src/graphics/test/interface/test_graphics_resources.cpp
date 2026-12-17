@@ -987,3 +987,83 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "badPipelineNothing", !badPipeline);
 }
+
+// -- Variant pairs ---------------------------------------------------------------------
+
+//Binaries without defines, with 16 and with 17 of them. Nothing runs, so the SPIR-V is only a placeholder
+
+extern "C" void Test_graphicsVariantPairs(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "VariantPairs");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+	const Allocator *alloc = dev.alloc();
+	Error *e_rr = &t->err;
+
+	const U8 spirv[4] = { 0x03, 0x02, 0x23, 0x07 };
+	CharString pairs[34];
+
+	static const C8 *const keys[17] = {
+		"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q"
+	};
+
+	for(U64 i = 0; i < 34; ++i)
+		pairs[i] = gfx::name(i & 1 ? "1" : keys[i >> 1]);
+
+	OwnedSHFile file(alloc);
+	Bool setup = SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0, alloc, &file.list, e_rr);
+
+	for(U64 i = 0; i < 3 && setup; ++i) {
+
+		SHBinaryInfo info{};
+		info.identifier.entrypoint = gfx::name("main");
+		info.identifier.shaderVersion = OISH_SHADER_MODEL_MIN;
+		info.identifier.stageType = EGfxPipelineStage_Compute;
+		info.vendorMask = (U16) ESHVendor_allMask(ESHVendor_Count);
+		info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(spirv, sizeof(spirv));
+
+		if(i)
+			setup = ListCharString_createRefConst(pairs, i == 1 ? 32 : 34, &info.identifier.defines, e_rr);
+
+		setup = setup && SHFile_addBinary(&file.list, &info, alloc, e_rr);
+	}
+
+	const U16 binaryIds[3] = { 0, 1, 2 };
+	SHEntry entry{};
+	entry.name = gfx::name("main");
+	entry.stage = EGfxPipelineStage_Compute;
+	entry.groupX = entry.groupY = entry.groupZ = 1;
+
+	setup =
+		setup && ListU16_createRefConst(binaryIds, 3, &entry.binaryIds, e_rr) &&
+		SHFile_addEntrypoint(&file.list, &entry, alloc, e_rr);
+
+	if(!Test_assert(t, "setup", setup))
+		return;
+
+	const U32 none = dev.resolveEntry(file.list, "main", {});
+	Test_assert(t, "noDefines", none >> 16 == 0);
+
+	const U32 oddDefine = dev.resolveEntry(file.list, "main", { .defines = { "A" } });
+	Test_assert(t, "oddDefine", oddDefine == U32_MAX);
+
+	const U32 oddUniform = dev.resolveEntry(file.list, "main", { .uniforms = { "A" } });
+	Test_assert(t, "oddUniform", oddUniform == U32_MAX);
+
+	const U32 all = dev.resolveEntry(file.list, "main", { .defines = {
+		"A", "1", "B", "1", "C", "1", "D", "1", "E", "1", "F", "1", "G", "1", "H", "1", "I", "1",
+		"J", "1", "K", "1", "L", "1", "M", "1", "N", "1", "O", "1", "P", "1", "Q", "1"
+	} });
+
+	Test_assert(t, "seventeenDefines", all >> 16 == 2);
+
+	const U32 lastDiffers = dev.resolveEntry(file.list, "main", { .defines = {
+		"A", "1", "B", "1", "C", "1", "D", "1", "E", "1", "F", "1", "G", "1", "H", "1", "I", "1",
+		"J", "1", "K", "1", "L", "1", "M", "1", "N", "1", "O", "1", "P", "1", "Q", "2"
+	} });
+
+	Test_assert(t, "lastDefineDiffers", lastDiffers == U32_MAX);
+}
