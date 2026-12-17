@@ -79,6 +79,7 @@ void Test_graphicsBindfulArray(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulSpaces(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulDrawFixed(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulTableUpdate(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulSharedRegister(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulHeapRecycle(Test *t, GraphicsDeviceRef *deviceRef);

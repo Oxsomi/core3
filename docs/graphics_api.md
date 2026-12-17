@@ -151,7 +151,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 `GraphicsDeviceCapabilities.flags` is a `GraphicsDeviceCapFlags` containing `features`, `features2`, `dataTypes` and `featuresExt`. Limits, memory sizes and experimental subsets remain directly in `GraphicsDeviceCapabilities`.
 
 - flags.features: DirectRendering, VariableRateShading, MultiDrawIndirectCount, MeshShader, GeometryShader, SubgroupArithmetic, SubgroupShuffle, Multiview, Raytracing, RayPipeline, RayQuery, RayMicromapOpacity, RayReorder, RayTriPosition, RayValidation, LUID, Wireframe, LogicOp, DualSrcBlend, Barycentrics, SwapchainCompute, ComputeDeriv, MeshTaskTexDeriv, WriteMSTexture, Bindless, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, SubgroupQuad.
-  - MeshShader, MeshTaskTexDeriv and VariableRateShading are capability bits only: they can read true while no runtime path uses them. Mesh and task stages compile and reflect and the Vulkan extension is enabled, but neither backend has a dispatchMesh, and VRS is exposed but no test exercises it.
+  - MeshTaskTexDeriv and VariableRateShading are capability bits only: they can read true while no runtime path uses them. MeshShader is not one of them: mesh and task stages compile, reflect and run, the Vulkan extension is enabled, and both backends draw a mesh pipeline with dispatchMesh (see the dispatchMesh subsection under dispatch). MeshTaskTexDeriv is read by nothing, and VRS is exposed but no test exercises it.
 
 - experimentalFeatures and experimentalFeatures2: the subsets of `flags.features` and `flags.features2` that are experimental/preview on this device+build (not final; may change or be removed across SDK/driver updates). On D3D12 the SM6.10-gated cooperative features land here (enabled best-effort via the preview Agility SDK + D3D12ExperimentalShaderModels + Developer Mode); on Vulkan they're real extensions so these stay empty. Check them if you want to opt into preview features knowingly.
   - RayValidation: extra raytracing validation for NV cards; requires envar NV_ALLOW_RAYTRACING_VALIDATION=1 and reboot.
@@ -2064,6 +2064,18 @@ dispatch2D, dispatch1D and dispatch3D are the easiest implementations. You dispa
 Same thing as dispatch, except the device reads from a U32x3 into the DeviceBuffer at the offset and dispatches the groups stored there. Has to be aligned to 16-byte. For 2D dispatches please set z to 1, for 1D set y to 1 as well.
 
 dispatchIndirect transitions the input buffer to IndirectDraw. This means that the buffer can't also be bound as a Vertex/Index buffer or be used in the shader as a read/write buffer in the same scope. Buffer needs to enable Indirect usage to be usable by indirect draws.
+
+#### dispatchMesh
+
+Draws a mesh pipeline in groups instead of drawing vertices: `CommandListRef_dispatchMesh(commandList, groupsX, groupsY, groupsZ, e_rr)`, in C++ `CommandRender::dispatchMesh(x, y = 1, z = 1)`. Like a draw it needs an active render and a bound graphics pipeline, and the pipeline alone decides which of the two fits: a pipeline holding a mesh stage is drawn by dispatchMesh and by nothing else, and dispatchMesh needs a pipeline holding one, so a mismatch is refused at record time (InvalidOperation). A mesh pipeline replaces the vertex, hull, domain and geometry stages with its mesh stage, optionally preceded by a task stage; its vertex layout and primitive topology are ignored and no vertex or index buffer is bound for it.
+
+```c
+gotoIfError3(clean, CommandListRef_dispatchMesh(commandList, groupsX, groupsY, groupsZ, e_rr));
+```
+
+Each axis holds at most 65535 groups and the product of the three at most 4194304 (1 << 22), the D3D12 limit and the minimum OxC3 requires of a device (see graphics_spec.md), so a launch that validates on one device runs on all of them. Past either limit the record is refused with OutOfBounds; a zero on any axis records nothing and returns true.
+
+Needs the `MeshShader` capability, checked where the pipeline is created and where a scope transitions a resource into a mesh or task stage. Vulkan replays the command as `vkCmdDrawMeshTasksEXT` (VK_EXT_mesh_shader), D3D12 as `DispatchMesh` (SM 6.5). A D3D12 mesh pipeline is created from a pipeline state stream rather than from `D3D12_GRAPHICS_PIPELINE_STATE_DESC`, which has no fields for its stages, so it is not stored in the pipeline library and ISA capture of one is refused.
 
 ### Debug markers
 

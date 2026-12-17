@@ -336,6 +336,16 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 				stageBit = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
 				executionModel = 2;
 				break;
+
+			case EPipelineStage_MeshExt:
+				stageBit = VK_SHADER_STAGE_MESH_BIT_EXT;
+				executionModel = 5365;
+				break;
+
+			case EPipelineStage_TaskExt:
+				stageBit = VK_SHADER_STAGE_TASK_BIT_EXT;
+				executionModel = 5364;
+				break;
 		}
 
 		if(name && CharString_length(*name))
@@ -603,6 +613,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	//Finalize
 
+	const Bool isMesh = Pipeline_hasMeshStage(pipeline);
+
 	//TODO: Push constants
 
 	VkDynamicState dynamicStates[4] = {
@@ -643,9 +655,9 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		.flags = createFlags,
 		.stageCount = (U32) stages.length,
 		.pStages = stages.ptr,
-		.pVertexInputState = &vertexInput,
-		.pInputAssemblyState = &assembly,
-		.pTessellationState = &tessellation,
+		.pVertexInputState = isMesh ? NULL : &vertexInput,
+		.pInputAssemblyState = isMesh ? NULL : &assembly,
+		.pTessellationState = isMesh ? NULL : &tessellation,
 		.pViewportState = &viewport,
 		.pRasterizationState = &rasterState,
 		.pMultisampleState = &msaaState,

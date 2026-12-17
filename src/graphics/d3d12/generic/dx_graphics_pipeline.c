@@ -84,6 +84,25 @@ static inline D3D12_BLEND mapDxBlend(EBlend op) {
 	}
 }
 
+//A mesh pipeline's stream: every subobject is its type followed by its data, each aligned the way d3dx12's
+// CD3DX12_PIPELINE_STATE_STREAM_SUBOBJECT is. The stages OxC3 never uses here (hull, domain, geometry, the
+// input layout) simply aren't in it, and an absent task stage leaves amplification's bytecode empty, which
+// the driver reads as no shader.
+
+typedef struct DxMeshPipelineStream {
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rootSignatureType;    ID3D12RootSignature *rootSignature;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE amplificationType;    D3D12_SHADER_BYTECODE amplification;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE meshType;             D3D12_SHADER_BYTECODE mesh;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE pixelType;            D3D12_SHADER_BYTECODE pixel;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE blendType;            D3D12_BLEND_DESC blend;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleMaskType;       UINT sampleMask;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rasterizerType;       D3D12_RASTERIZER_DESC rasterizer;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthStencilType;     D3D12_DEPTH_STENCIL_DESC depthStencil;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE renderTargetsType;    D3D12_RT_FORMAT_ARRAY renderTargets;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthFormatType;      DXGI_FORMAT depthFormat;
+	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleDescType;       DXGI_SAMPLE_DESC sampleDesc;
+} DxMeshPipelineStream;
+
 Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 	GraphicsDevice *device,
 	const ListSHFile *binaries,
@@ -273,6 +292,9 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	//Init pipeline stages
 
+	D3D12_SHADER_BYTECODE mesh = (D3D12_SHADER_BYTECODE) { 0 };
+	D3D12_SHADER_BYTECODE amplification = (D3D12_SHADER_BYTECODE) { 0 };
+
 	for(U64 j = 0; j < pipeline->stages.length; ++j) {
 
 		PipelineStage stage = pipeline->stages.ptr[j];
@@ -290,11 +312,14 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		};
 
 		switch(stage.stageType) {
-			default:                            graphics.PS = bytecode;        break;
-			case EPipelineStage_Vertex:         graphics.VS = bytecode;        break;
-			case EPipelineStage_Domain:         graphics.DS = bytecode;        break;
-			case EPipelineStage_Hull:           graphics.HS = bytecode;        break;
-			case EPipelineStage_GeometryExt:    graphics.GS = bytecode;        break;
+			default:                            graphics.PS = bytecode;                break;
+			case EPipelineStage_Vertex:         graphics.VS = bytecode;                break;
+			case EPipelineStage_Domain:         graphics.DS = bytecode;                break;
+			case EPipelineStage_Hull:           graphics.HS = bytecode;                break;
+			case EPipelineStage_GeometryExt:    graphics.GS = bytecode;                break;
+			case EPipelineStage_Pixel:          graphics.PS = bytecode;                break;
+			case EPipelineStage_MeshExt:        mesh = bytecode;                       break;
+			case EPipelineStage_TaskExt:        amplification = bytecode;              break;
 		}
 	}
 
@@ -303,20 +328,73 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 	DxPipeline *dxPipeline = Pipeline_ext(pipeline, Dx);
 	ID3D12PipelineState **pipelinei = &dxPipeline->pso;
 
+	const Bool isMesh = Pipeline_hasMeshStage(pipeline);
+
 	//A pipeline only stays readable back if AMD's extension created it, so capture routes through it and
 	// everything else takes the driver's own entry point untouched.
 
 	const Bool captureIsa =
-		(pipeline->flags & EPipelineFlags_CaptureISA) && deviceExt->amdAnalyzer.analyzer;
+		!isMesh && (pipeline->flags & EPipelineFlags_CaptureISA) && deviceExt->amdAnalyzer.analyzer;
+
+	if(isMesh && (pipeline->flags & EPipelineFlags_CaptureISA))
+		retError(clean, Error_unsupportedOperation(
+			0, "DxGraphicsDevice_createPipelineGraphics() ISA capture of a mesh pipeline isn't supported"
+		));
 
 	const U64 irBytes =
 		graphics.VS.BytecodeLength + graphics.PS.BytecodeLength + graphics.DS.BytecodeLength +
-		graphics.HS.BytecodeLength + graphics.GS.BytecodeLength;
+		graphics.HS.BytecodeLength + graphics.GS.BytecodeLength +
+		mesh.BytecodeLength + amplification.BytecodeLength;
 
 	if (captureIsa) {
 		gotoIfError3(clean, DxAmdShaderAnalyzer_createGraphicsPipeline(
 			&deviceExt->amdAnalyzer, &graphics, pipelinei, &dxPipeline->amdAnalyzerHandle, e_rr
 		));
+
+		DxPipeline_trackMemory(pipeline, *pipelinei, irBytes);
+	}
+
+	else if(isMesh) {
+
+		//A mesh pipeline has no fields for its stages in D3D12_GRAPHICS_PIPELINE_STATE_DESC, so it is created
+		// from the stream type above, whose fixed function state is copied from the filled `graphics`.
+
+		DxMeshPipelineStream stream = (DxMeshPipelineStream) { 0 };
+
+		stream.rootSignatureType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE;
+		stream.rootSignature = graphics.pRootSignature;
+		stream.amplificationType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS;
+		stream.amplification = amplification;
+		stream.meshType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS;
+		stream.mesh = mesh;
+		stream.pixelType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS;
+		stream.pixel = graphics.PS;
+		stream.blendType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND;
+		stream.blend = graphics.BlendState;
+		stream.sampleMaskType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK;
+		stream.sampleMask = graphics.SampleMask;
+		stream.rasterizerType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER;
+		stream.rasterizer = graphics.RasterizerState;
+		stream.depthStencilType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL;
+		stream.depthStencil = graphics.DepthStencilState;
+		stream.renderTargetsType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS;
+		stream.renderTargets.NumRenderTargets = graphics.NumRenderTargets;
+		stream.depthFormatType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT;
+		stream.depthFormat = graphics.DSVFormat;
+		stream.sampleDescType = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_DESC;
+		stream.sampleDesc = graphics.SampleDesc;
+
+		for(U8 i = 0; i < 8; ++i)
+			stream.renderTargets.RTVFormats[i] = graphics.RTVFormats[i];
+
+		const D3D12_PIPELINE_STATE_STREAM_DESC streamDesc = (D3D12_PIPELINE_STATE_STREAM_DESC) {
+			.SizeInBytes = sizeof(DxMeshPipelineStream),
+			.pPipelineStateSubobjectStream = &stream
+		};
+
+		gotoIfError3(clean, dxCheck(deviceExt->device->lpVtbl->CreatePipelineState(
+			deviceExt->device, &streamDesc, &IID_ID3D12PipelineState, (void**) pipelinei
+		), e_rr));
 
 		DxPipeline_trackMemory(pipeline, *pipelinei, irBytes);
 	}
