@@ -348,8 +348,6 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 		)))
 			goto clean;
 
-		using namespace oxc::c;
-
 		{
 			const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
 
@@ -448,7 +446,10 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 clean:
 
-	c::Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
+	{
+		using namespace oxc::c;
+		Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
+	}
 
 	if(windowRef)
 		RefPtr_dec(&windowRef);
