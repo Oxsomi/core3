@@ -20,6 +20,7 @@
 
 //graphics/vulkan/generic/vk_swapchain.c
 
+#include "types/base/constants.h"
 #include "types/container/list_impl.h"
 #include "graphics/generic/swapchain.h"
 #include "graphics/generic/device.h"
@@ -38,6 +39,37 @@ TList(VkPresentModeKHR);
 TListImpl(VkSurfaceFormatKHR);
 TListImpl(VkPresentModeKHR);
 
+static const U8 maxPresentWaitAttempts = 3;
+static const U8 maxRetiredChains = 3;
+
+static Bool VkSwapchain_waitForPresent(GraphicsDevice *device, VkGraphicsDevice *deviceExt, Error *e_rr) {
+
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+	VkResult res = VK_ERROR_DEVICE_LOST;
+
+	if(!AtomicI64_load(&deviceExt->lost))
+		res = deviceExt->deviceWaitIdle(deviceExt->device);
+
+	//The graphics queue handles both submit and present. Bound retries while holding the device lock.
+
+	for(U8 i = 0; i < maxPresentWaitAttempts && res != VK_SUCCESS && res != VK_ERROR_DEVICE_LOST; ++i) {
+
+		if(AtomicI64_load(&deviceExt->lost)) {
+			res = VK_ERROR_DEVICE_LOST;
+			break;
+		}
+
+		res = deviceExt->queueWaitIdle(deviceExt->queues[EVkCommandQueue_Graphics].queue);
+	}
+
+	const Bool done = VkGraphicsDevice_check(deviceExt, res, e_rr);
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return done;
+}
+
 Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRef, SwapchainRef *swapchainRef, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -51,6 +83,12 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 	CharString temp = CharString_createNull();
 	ListVkSurfaceFormatKHR surfaceFormats = (ListVkSurfaceFormatKHR) { 0 };
 	ListVkPresentModeKHR presentModes = (ListVkPresentModeKHR) { 0 };
+
+	//Declared up here, above the first jump to clean: a retirement that cannot reserve must reach that label with
+	// the new chain null, and a jump does not run an initialiser. What a create FAILED to write is kept in its own
+	// temporary, so neither the active slot nor the release below can pick up a handle no one ever created.
+
+	VkSwapchainKHR newSwapchain = NULL, createdSwapchain = NULL;
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 	VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchainRef);
@@ -347,51 +385,64 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 		.oldSwapchain = prevSwapchain
 	};
 
+	if(prevSwapchain) {
+
+		//A continuous resize can replace every chain before any image is reacquired.
+
+		if(swapchainExt->retiredChains.length >= maxRetiredChains) {
+			gotoIfError3(clean, VkSwapchain_waitForPresent(device, deviceExt, e_rr));
+			VkSwapchain_releaseRetired(swapchainExt, deviceExt);
+		}
+
+		//Reserve both lists first. Vulkan retires oldSwapchain even if creation fails.
+
+		gotoIfError3(clean, ListVkSwapchainKHR_reserve(
+			&swapchainExt->retiredChains, swapchainExt->retiredChains.length + 1, alloc, e_rr
+		));
+
+		gotoIfError3(clean, ListVkSemaphore_reserve(
+			&swapchainExt->retiredPresentSemaphores,
+			swapchainExt->retiredPresentSemaphores.length + swapchainExt->presentSemaphores.length,
+			alloc, e_rr
+		));
+
+		//Both destinations hold, so the move takes no memory and cannot leave a generation half retired.
+
+		ListVkSwapchainKHR_pushBack(&swapchainExt->retiredChains, prevSwapchain, alloc, NULL);
+
+		for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+			if(swapchainExt->presentSemaphores.ptr[i])
+				ListVkSemaphore_pushBack(
+					&swapchainExt->retiredPresentSemaphores, swapchainExt->presentSemaphores.ptr[i], alloc, NULL
+				);
+
+		ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
+	}
+
+	//The active chain is what a submit may acquire from. It stays null until a new generation is complete: the
+	// handle above is retired, so it must never be acquired from or named as oldSwapchain a second time, and the
+	// proof recorded against it belongs to a generation that can no longer present.
+
+	//Until replacement succeeds no window orientation matches, even if the old size comes back before the retry.
+
+	swapchain->orientation = U16_MAX;
+	swapchainExt->swapchain = NULL;
+	swapchainExt->proofImageValid = false;
+	swapchainExt->proofRecorded = false;
+
 	gotoIfError3(clean, VkGraphicsDevice_check(
 		deviceExt,
-		deviceExt->createSwapchain(deviceExt->device, &swapchainInfo, NULL, &swapchainExt->swapchain),
+		deviceExt->createSwapchain(deviceExt->device, &swapchainInfo, NULL, &createdSwapchain),
 		e_rr
 	));
 
-	//oldSwapchain hands over the surface, it does not license freeing the old one: images acquired from it can
-	//still be outstanding. It is retired against the submit that last PRESENTED it, into that submit's slot,
-	//whose fence is what releases them. A swapchain never presented, or one whose submit is already known
-	//done, needs no retirement at all.
-
-	if(prevSwapchain) {
-
-		const U64 last = swapchainExt->lastSubmitId;
-
-		const Bool done =
-			!last ||
-			device->completedSubmitId >= last ||
-			device->submitId >= last + device->framesInFlight;
-
-		if(done)
-			deviceExt->destroySwapchain(deviceExt->device, prevSwapchain, NULL);
-
-		//submitId is advanced before the backend submit runs, so the id stamped during submit N is N + 1 and the
-		//slot that submit used is one below it. Filing by the stamp would pick the slot of the NEXT submit, whose
-		//fence says nothing about this one.
-
-		else {
-
-			//Reserved first so the push cannot fail: a failed push has nowhere to put the handle and would leak
-			//it past vkDestroyDevice, where the leftover loop can no longer find it.
-
-			const U64 slot = (last - 1) % device->framesInFlight;
-			ListVkSwapchainKHR *retired = &deviceExt->retiredSwapchains[slot];
-
-			gotoIfError3(clean, ListVkSwapchainKHR_reserve(retired, retired->length + 1, alloc, e_rr));
-			ListVkSwapchainKHR_pushBack(retired, prevSwapchain, alloc, NULL);
-		}
-	}
+	newSwapchain = createdSwapchain;
 
 	//Acquire images
 
 	U32 imageCount = 0;
 	gotoIfError3(clean, checkVkError(
-		deviceExt->getSwapchainImages(deviceExt->device, swapchainExt->swapchain, &imageCount, NULL),
+		deviceExt->getSwapchainImages(deviceExt->device, newSwapchain, &imageCount, NULL),
 		e_rr
 	));
 
@@ -424,15 +475,21 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 		ListVkSemaphore_free(&swapchainExt->semaphores, alloc);
 		gotoIfError3(clean, ListVkSemaphore_resize(&swapchainExt->semaphores, device->framesInFlight, alloc, e_rr));
 
-		for (U8 i = 0; i < imageCount; ++i) {
+		for(U8 i = 0; i < device->framesInFlight; ++i) {
 
 			VkSemaphoreCreateInfo semaphoreInfo = (VkSemaphoreCreateInfo) { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-			VkSemaphore *semaphore = swapchainExt->semaphores.ptrNonConst + i;
+			VkSemaphore semaphore = NULL;
 
 			gotoIfError3(clean, checkVkError(
-				deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, semaphore),
+				deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, &semaphore),
 				e_rr
 			));
+
+			//Received in a temporary and published only once the call succeeded, before the fallible naming below.
+			//A failed create is never inspected and the slot keeps the zero resize left in it, which the free
+			// paths skip.
+
+			swapchainExt->semaphores.ptrNonConst[i] = semaphore;
 
 			if((device->flags & EGraphicsDeviceFlags_IsDebug) && instanceExt->debugSetName) {
 
@@ -442,7 +499,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 				const VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
 					.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
 					.objectType = VK_OBJECT_TYPE_SEMAPHORE,
-					.objectHandle = (U64) *semaphore,
+					.objectHandle = (U64) semaphore,
 					.pObjectName = temp.ptr
 				};
 
@@ -451,12 +508,50 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 		}
 	}
 
+	//Present semaphores, one per image: the submit that renders an image signals its semaphore and its present
+	// waits on it, so the wait a present leaves behind belongs to that image alone and cannot trip the next
+	// submit's signal. Slots keep the zero resize left in them until their own create succeeds, so a half-built
+	// generation never has an entry to destroy that was not made.
+
+	gotoIfError3(clean, ListVkSemaphore_resize(&swapchainExt->presentSemaphores, imageCount, alloc, e_rr));
+
+	for(U32 i = 0; i < imageCount; ++i) {
+
+		VkSemaphoreCreateInfo semaphoreInfo = (VkSemaphoreCreateInfo) { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+		VkSemaphore semaphore = NULL;
+
+		gotoIfError3(clean, checkVkError(
+			deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, &semaphore),
+			e_rr
+		));
+
+		//Received in a temporary and published only on VK_SUCCESS, before the fallible naming below, for the same
+		// reason as the acquire semaphores above.
+
+		swapchainExt->presentSemaphores.ptrNonConst[i] = semaphore;
+
+		if((device->flags & EGraphicsDeviceFlags_IsDebug) && instanceExt->debugSetName) {
+
+			CharString_free(&temp, alloc);
+			gotoIfError3(clean, CharString_format(alloc, &temp, e_rr, "Swapchain present semaphore %"PRIu32, i));
+
+			const VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
+				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+				.objectType = VK_OBJECT_TYPE_SEMAPHORE,
+				.objectHandle = (U64) semaphore,
+				.pObjectName = temp.ptr
+			};
+
+			gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName), e_rr));
+		}
+	}
+
 	//Get images
 
 	VkImage vkImages[SWAPCHAIN_MAX_IMAGES];        //Temp alloc, we only allow up to 5 images.
 
 	gotoIfError3(clean, checkVkError(deviceExt->getSwapchainImages(
-		deviceExt->device, swapchainExt->swapchain, &imageCount, vkImages
+		deviceExt->device, newSwapchain, &imageCount, vkImages
 	), e_rr));
 
 	for(U8 i = 0; i < imageCount; ++i) {
@@ -509,7 +604,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 			.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
 			.objectType = VK_OBJECT_TYPE_SWAPCHAIN_KHR,
 			.pObjectName = temp.ptr,
-			.objectHandle = (U64) swapchainExt->swapchain
+			.objectHandle = (U64) newSwapchain
 		};
 
 		gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName), e_rr));
@@ -517,23 +612,79 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 
 	swapchain->orientation = expectOrientation;
 
+	//The generation is complete and only now becomes the one a submit may acquire from. Until here it was held in
+	// a temporary with the active chain null, so neither it nor the generation retired above could be named twice.
+
+	swapchainExt->swapchain = newSwapchain;
+
 clean:
+
+	if(!s_uccess && newSwapchain) {
+
+		//A generation that never became available goes back whole: the chain and the semaphores made for it, which
+		// no submit has seen. The generations retired before the create stay owned by this surface, so the next
+		// recreation carries them forward, and the error reported is the one the setup ran into.
+
+		for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+			if(swapchainExt->presentSemaphores.ptr[i])
+				deviceExt->destroySemaphore(deviceExt->device, swapchainExt->presentSemaphores.ptr[i], NULL);
+
+		ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
+		deviceExt->destroySwapchain(deviceExt->device, newSwapchain, NULL);
+	}
+
 	CharString_free(&temp, alloc);
 	ListVkSurfaceFormatKHR_free(&surfaceFormats, alloc);
 	ListVkPresentModeKHR_free(&presentModes, alloc);
 	return s_uccess;
 }
 
-void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) {
+void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevice *deviceExt) {
 
-	(void) alloc;
+	for(U64 i = 0; i < swapchainExt->retiredChains.length; ++i) {
+		const VkSwapchainKHR chain = swapchainExt->retiredChains.ptr[i];
+
+		if(chain)
+			deviceExt->destroySwapchain(deviceExt->device, chain, NULL);
+	}
+
+	ListVkSwapchainKHR_clear(&swapchainExt->retiredChains, NULL);
+
+	for(U64 i = 0; i < swapchainExt->retiredPresentSemaphores.length; ++i) {
+		const VkSemaphore semaphore = swapchainExt->retiredPresentSemaphores.ptr[i];
+
+		if(semaphore)
+			deviceExt->destroySemaphore(deviceExt->device, semaphore, NULL);
+	}
+
+	ListVkSemaphore_clear(&swapchainExt->retiredPresentSemaphores, NULL);
+	swapchainExt->proofRecorded = false;
+	swapchainExt->proofImageValid = false;
+}
+
+void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) {
 
 	SwapchainRef *swapchainRef = (RefPtr*) swapchain - 1;
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
 	VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchainRef);
 
-	const VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
+	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
 	const VkGraphicsInstance *instanceExt = GraphicsInstance_ext(GraphicsInstanceRef_ptr(device->instance), Vk);
+
+	//At the last reference no submit can still need this swapchain's lock, so it is safe to take it
+	// before the device lock. Other surfaces can still submit to the same queue.
+
+	Error err = Error_none();
+
+	if (
+		swapchainExt->needsPresentWait && !AtomicI64_load(&deviceExt->lost) &&
+		!VkSwapchain_waitForPresent(device, deviceExt, &err)
+	)
+		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
+
+	VkSwapchain_releaseRetired(swapchainExt, deviceExt);
+	ListVkSwapchainKHR_free(&swapchainExt->retiredChains, alloc);
+	ListVkSemaphore_free(&swapchainExt->retiredPresentSemaphores, alloc);
 
 	//Bounded by the semaphore list rather than by the image count:
 	// a swapchain that owns its images never created any, so the two no longer move together.
@@ -547,6 +698,12 @@ void VK_WRAP_FUNC(Swapchain_free)(Swapchain *swapchain, const Allocator *alloc) 
 	}
 
 	ListVkSemaphore_free(&swapchainExt->semaphores, alloc);
+
+	for(U64 i = 0; i < swapchainExt->presentSemaphores.length; ++i)
+		if(swapchainExt->presentSemaphores.ptr[i])
+			deviceExt->destroySemaphore(deviceExt->device, swapchainExt->presentSemaphores.ptr[i], NULL);
+
+	ListVkSemaphore_free(&swapchainExt->presentSemaphores, alloc);
 
 	if(swapchainExt->swapchain)
 		deviceExt->destroySwapchain(deviceExt->device, swapchainExt->swapchain, NULL);

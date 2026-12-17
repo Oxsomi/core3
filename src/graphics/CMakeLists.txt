@@ -154,6 +154,13 @@ if(EnableTests AND OxC3TestExecutables)
 	target_include_directories(OxC3_graphics_interface_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	set_target_properties(OxC3_graphics_interface_test PROPERTIES FOLDER Oxsomi/test/graphics)
 
+	if(graphicsAllowVk)
+		target_include_directories(OxC3_graphics_interface_test PRIVATE ${Vulkan_INCLUDE_DIRS})
+		target_sources(OxC3_graphics_interface_test PRIVATE test/interface/vulkan/test_graphics_present.cpp)
+	else()
+		target_sources(OxC3_graphics_interface_test PRIVATE test/d3d12/test_graphics_present_d3d12.cpp)
+	endif()
+
 	add_virtual_dependencies(TARGET OxC3_graphics_interface_test DEPENDENCIES OxC3_graphics OxC3_gtest)
 
 	apply_dependencies(OxC3_graphics_interface_test)

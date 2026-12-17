@@ -29,10 +29,24 @@ typedef struct VkGraphicsInstance VkGraphicsInstance;
 typedef struct VkSwapchain {
 	VkSurfaceKHR surface;            //Platform's surface implementation
 	VkSwapchainKHR swapchain;
-	ListVkSemaphore semaphores;
+	ListVkSemaphore semaphores;      //Acquire semaphores, one per frame in flight
+	ListVkSemaphore presentSemaphores;        //One per image: signalled by the submit that renders it, waited on by its present
+	ListVkSwapchainKHR retiredChains;        //Up to three generations per surface
+	ListVkSemaphore retiredPresentSemaphores;        //Present semaphores of the generations above, never split from them
 	VkSurfaceFormatKHR format;
-	U64 lastSubmitId;                //Submit that last presented it, 0 if it never did; picks the retire slot
-	U8 padding[8];
+
+	//After the first presented image is reacquired, the fence of the submit that waits on it
+	// releases the retired generations.
+
+	U64 proofCounter;                //That slot's completion counter the moment the submit was accepted
+	U32 proofImage;                  //Image index in the current generation, only read with proofImageValid
+	U32 proofSlot;                   //Frame slot of the submit that waited on its acquisition
+	Bool proofImageValid;            //Image zero is a valid index
+	Bool proofRecorded;              //proofSlot and proofCounter belong to an accepted submit
+	Bool needsPresentWait;          //An acquired image can outlive its frame, even without a resize
+	U8 padding0[5];
 } VkSwapchain;
+
+impl void VkSwapchain_releaseRetired(VkSwapchain *swapchainExt, const VkGraphicsDevice *deviceExt);
 
 impl Bool VkSurface_create(GraphicsDevice *device, const Window *window, VkSurfaceKHR *surface, Error *e_rr);

@@ -32,3 +32,11 @@ extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *val
 	(void) t;
 	return value ? !setenv(name, value, 1) : !unsetenv(name);
 }
+
+namespace oxc { namespace gfxtest {
+
+	Bool changeWindowSize(Window *window, I32 delta) noexcept {
+		window->size = I32x2_add(window->size, I32x2_create2(delta, delta));
+		return true;
+	}
+}}

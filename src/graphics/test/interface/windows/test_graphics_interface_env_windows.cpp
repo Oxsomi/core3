@@ -48,3 +48,17 @@ extern "C" Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *val
 	ListU16_free(&valueW, t->alloc);
 	return ok;
 }
+
+namespace oxc { namespace gfxtest {
+
+	Bool changeWindowSize(Window *window, I32 delta) noexcept {
+
+		const HWND handle = (HWND) window->nativeHandle;
+		RECT rect = {};
+
+		return GetWindowRect(handle, &rect) && SetWindowPos(
+			handle, nullptr, 0, 0, rect.right - rect.left + delta, rect.bottom - rect.top + delta,
+			SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+		);
+	}
+}}

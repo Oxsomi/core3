@@ -688,7 +688,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	ListConstC8 extensions = (ListConstC8) { 0 };
 	ListVkDeviceQueueCreateInfo queues = (ListVkDeviceQueueCreateInfo) { 0 };
 	ListVkQueueFamilyProperties queueFamilies = (ListVkQueueFamilyProperties) { 0 };
-	CharString tempStr = CharString_createNull();
 
 	gotoIfError3(clean, ListConstC8_reserve(&extensions, 32, alloc, e_rr));
 	gotoIfError3(clean, ListVkDeviceQueueCreateInfo_reserve(&queues, EVkCommandQueue_Count, alloc, e_rr));
@@ -985,6 +984,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	getVkFunctionDevice(clean, vkDestroyDescriptorPool, deviceExt->destroyDescriptorPool);
 	getVkFunctionDevice(clean, vkDestroyPipelineLayout, deviceExt->destroyPipelineLayout);
 	getVkFunctionDevice(clean, vkDeviceWaitIdle, deviceExt->deviceWaitIdle);
+	getVkFunctionDevice(clean, vkQueueWaitIdle, deviceExt->queueWaitIdle);
 	getVkFunctionDevice(clean, vkCreateCommandPool, deviceExt->createCommandPool);
 	getVkFunctionDevice(clean, vkResetCommandPool, deviceExt->resetCommandPool);
 	getVkFunctionDevice(clean, vkAllocateCommandBuffers, deviceExt->allocateCommandBuffers);
@@ -1201,34 +1201,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		e_rr
 	));
 
-	//Semaphores
-
-	gotoIfError3(clean, ListVkSemaphore_resize(&deviceExt->submitSemaphores, device->framesInFlight, alloc, e_rr));
-
-	for (U64 k = 0; k < device->framesInFlight; ++k) {
-
-		VkSemaphoreCreateInfo semaphoreInfo = (VkSemaphoreCreateInfo) { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-		VkSemaphore *semaphore = deviceExt->submitSemaphores.ptrNonConst + k;
-
-		gotoIfError3(clean, checkVkError(deviceExt->createSemaphore(deviceExt->device, &semaphoreInfo, NULL, semaphore), e_rr));
-
-		if((device->flags & EGraphicsDeviceFlags_IsDebug) && instanceExt->debugSetName) {
-
-			gotoIfError3(clean, CharString_format(alloc, &tempStr, e_rr, "Queue submit semaphore %"PRIu64, k));
-
-			VkDebugUtilsObjectNameInfoEXT debugName2 = (VkDebugUtilsObjectNameInfoEXT) {
-				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
-				.objectType = VK_OBJECT_TYPE_SEMAPHORE,
-				.objectHandle = (U64) *semaphore,
-				.pObjectName = tempStr.ptr,
-			};
-
-			gotoIfError3(clean, checkVkError(instanceExt->debugSetName(deviceExt->device, &debugName2), e_rr));
-
-			CharString_free(&tempStr, alloc);
-		}
-	}
-
 	//Create timeline semaphore
 
 	VkFenceCreateInfo fenceInfo = (VkFenceCreateInfo) { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
@@ -1385,7 +1357,6 @@ clean:
 	if(!s_uccess)
 		RefPtr_dec(deviceRef);
 
-	CharString_free(&tempStr, alloc);
 	ListConstC8_free(&extensions, alloc);
 	ListVkDeviceQueueCreateInfo_free(&queues, alloc);
 	ListVkQueueFamilyProperties_free(&queueFamilies, alloc);
@@ -1527,14 +1498,6 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 				deviceExt->destroyCommandPool(deviceExt->device, vkAlloc.pool, NULL);
 		}
 
-		for(U64 i = 0; i < deviceExt->submitSemaphores.length; ++i) {
-
-			const VkSemaphore semaphore = deviceExt->submitSemaphores.ptr[i];
-
-			if(semaphore)
-				deviceExt->destroySemaphore(deviceExt->device, semaphore, NULL);
-		}
-
 		for(U64 i = 0; i < deviceExt->framesInFlight; ++i)
 			if(deviceExt->commitFence[i])
 				deviceExt->destroyFence(deviceExt->device, deviceExt->commitFence[i], NULL);
@@ -1554,12 +1517,6 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
 			for(U64 j = 0; j < deviceExt->retiredAs[i].length; ++j)
 				deviceExt->destroyAccelerationStructure(deviceExt->device, deviceExt->retiredAs[i].ptr[j], NULL);
-
-		//Same for a retired swapchain the device outlived: destroying one is a device level entry point.
-
-		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
-			for(U64 j = 0; j < deviceExt->retiredSwapchains[i].length; ++j)
-				deviceExt->destroySwapchain(deviceExt->device, deviceExt->retiredSwapchains[i].ptr[j], NULL);
 
 		//Only set when push descriptors were emulated; destroying the pool frees the sets with it.
 
@@ -1595,21 +1552,19 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 		ListVkDescriptorPool_free(&deviceExt->pushPools[i], alloc);
 
 	ListVkCommandAllocator_free(&deviceExt->commandPools, alloc);
-	ListVkSemaphore_free(&deviceExt->submitSemaphores, alloc);
 
 	//Free temp storage
 
 	ListVkPipelineStageFlags_free(&deviceExt->waitStages, alloc);
 	ListVkSemaphore_free(&deviceExt->waitSemaphoresList, alloc);
-	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+	for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
 		ListVkAccelerationStructureKHR_free(&deviceExt->retiredAs[i], alloc);
-		ListVkSwapchainKHR_free(&deviceExt->retiredSwapchains[i], alloc);
-	}
 
 	ListVkQueryPool_free(&deviceExt->compactionPools, alloc);
 	ListVkResult_free(&deviceExt->results, alloc);
 	ListU32_free(&deviceExt->swapchainIndices, alloc);
 	ListVkSwapchainKHR_free(&deviceExt->swapchainHandles, alloc);
+	ListVkSemaphore_free(&deviceExt->presentSignals, alloc);
 	ListVkBufferMemoryBarrier2_free(&deviceExt->bufferTransitions, alloc);
 	ListVkImageMemoryBarrier2_free(&deviceExt->imageTransitions, alloc);
 	ListVkImageCopy_free(&deviceExt->imageCopyRanges, alloc);
@@ -2238,6 +2193,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		&deviceExt->swapchainHandles, !swapchains ? 0 : swapchains->length, alloc, e_rr
 	));
 
+	gotoIfError3(clean, ListVkSemaphore_clear(&deviceExt->presentSignals, e_rr));
+	gotoIfError3(clean, ListVkSemaphore_reserve(
+		&deviceExt->presentSignals, !swapchains ? 0 : swapchains->length, alloc, e_rr
+	));
+
 	gotoIfError3(clean, ListU32_clear(&deviceExt->swapchainIndices, e_rr));
 	gotoIfError3(clean, ListU32_reserve(&deviceExt->swapchainIndices, !swapchains ? 0 : swapchains->length, alloc, e_rr));
 
@@ -2288,6 +2248,13 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 				);
 		}
 
+		//That wait is the one event that says this slot's submit is done with everything it left pending on the
+		// presentation engine. Counting completions per slot is how a swapchain notices its own proof going by,
+		// without the device having to remember which swapchain it is a proof for (VkSwapchain::proofCounter).
+		//A timeout, an unused slot, a reset on its own and a failed wait all stay uncounted.
+
+		++deviceExt->commitFenceCompletions[device->fifId];
+
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->resetFences(deviceExt->device, 1, fence), e_rr));
 		VkGraphicsDevice_setFencePending(deviceExt, device->fifId, false);
 
@@ -2300,15 +2267,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			deviceExt->destroyAccelerationStructure(deviceExt->device, retired->ptr[i], NULL);
 
 		gotoIfError3(clean, ListVkAccelerationStructureKHR_clear(retired, e_rr));
-
-		//And the swapchains a resize replaced: the same fence proves nothing still uses their images.
-
-		ListVkSwapchainKHR *retiredChains = &deviceExt->retiredSwapchains[device->fifId];
-
-		for(U64 i = 0; i < retiredChains->length; ++i)
-			deviceExt->destroySwapchain(deviceExt->device, retiredChains->ptr[i], NULL);
-
-		gotoIfError3(clean, ListVkSwapchainKHR_clear(retiredChains, e_rr));
 	}
 
 	//An emulated push descriptor set lives exactly as long as the frame that recorded it, and the fence above
@@ -2364,6 +2322,22 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	//Acquire swapchain images
 
+	//A failed replacement can retire the old chain without installing a new one. Check the entire batch before
+	// taking an image from any surface, since an empty submit can consume its signal but cannot return the image.
+
+	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
+
+		const Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
+
+		if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+			continue;
+
+		const VkSwapchain *ext = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
+
+		if(!ext->swapchain)
+			retError(clean, Error_invalidState(0, "VkGraphicsDevice_submitCommands() swapchain needs a successful resize"));
+	}
+
 	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
 		Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
@@ -2381,10 +2355,13 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
 
-		//Which submit a later resize has to wait out. Stamped at ACQUIRE, because a frame may carry swapchains
-		//and no command lists at all, and such a frame still acquires and presents.
+		//Only the slot that waited on the reacquired image proves the previous presentation finished.
 
-		swapchainExt->lastSubmitId = device->submitId;
+		if (
+			swapchainExt->proofRecorded &&
+			deviceExt->commitFenceCompletions[swapchainExt->proofSlot] != swapchainExt->proofCounter
+		)
+			VkSwapchain_releaseRetired(swapchainExt, deviceExt);
 
 		VkSemaphore semaphore = swapchainExt->semaphores.ptr[device->fifId];
 
@@ -2408,6 +2385,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			));
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
+		swapchainExt->needsPresentWait = true;
 
 		//The semaphore first, and counted, since from here on a failed frame still has to wait on it (see clean).
 
@@ -2425,7 +2403,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//Pushed rather than written at i, since the virtual ones above leave gaps the present lists must not carry.
 
+		const VkSemaphore presentSemaphore = swapchainExt->presentSemaphores.ptr[currImg];
+
 		gotoIfError3(clean, ListVkSwapchainKHR_pushBack(&deviceExt->swapchainHandles, swapchainExt->swapchain, alloc, e_rr));
+		gotoIfError3(clean, ListVkSemaphore_pushBack(&deviceExt->presentSignals, presentSemaphore, alloc, e_rr));
 		gotoIfError3(clean, ListU32_pushBack(&deviceExt->swapchainIndices, unifiedTexture->currentImageId, alloc, e_rr));
 	}
 
@@ -2758,19 +2739,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	//Submit queue
 	//TODO: Multiple queues
 
-	VkSemaphore signalSemaphores = deviceExt->submitSemaphores.ptr[device->fifId];
-
 	VkSubmitInfo submitInfo = (VkSubmitInfo) {
 		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
 		.waitSemaphoreCount = (U32) deviceExt->waitSemaphoresList.length,
 		.pWaitSemaphores = deviceExt->waitSemaphoresList.ptr,
-		//Keyed on what will actually be PRESENTED, rather than on how many swapchains were submitted.
+		//Keyed on what will actually be PRESENTED, rather than on how many swapchains were submitted:
+		//one signal per presented swapchain, the semaphore of the image acquired from it.
 		//A binary semaphore signalled with nothing waiting on it stays signalled,
 		// and signalling it again next frame is invalid,
-		// so a frame whose swapchains all own their images must not signal one at all.
+		// so a frame whose swapchains all own their images signals nothing at all.
 
-		.signalSemaphoreCount = (Bool) deviceExt->swapchainHandles.length,
-		.pSignalSemaphores = swapchains && swapchains->length ? &signalSemaphores : NULL,
+		.signalSemaphoreCount = (U32) deviceExt->presentSignals.length,
+		.pSignalSemaphores = deviceExt->presentSignals.length ? deviceExt->presentSignals.ptr : NULL,
 		.pCommandBuffers = &commandBuffer,
 		.commandBufferCount = commandBuffer ? 1 : 0,
 		.pWaitDstStageMask = deviceExt->waitStages.ptr
@@ -2782,6 +2762,28 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	VkGraphicsDevice_setFencePending(deviceExt, device->fifId, submitRes == VK_SUCCESS);
 	gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, submitRes, e_rr));
 
+	//Track the first accepted submit that waits on the same image's next acquisition.
+
+	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
+
+		Swapchain *swapchain = SwapchainRef_ptr(swapchains->ptr[i]);
+
+		if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+			continue;
+
+		VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchains->ptr[i]);
+
+		if(!swapchainExt->proofImageValid || swapchainExt->proofRecorded)
+			continue;
+
+		if(TextureRef_getUnifiedTextureIntern(swapchains->ptr[i], NULL)->currentImageId != swapchainExt->proofImage)
+			continue;
+
+		swapchainExt->proofSlot = device->fifId;
+		swapchainExt->proofCounter = deviceExt->commitFenceCompletions[device->fifId];
+		swapchainExt->proofRecorded = true;
+	}
+
 	//Presents
 
 	//Only the swapchains the acquire above pushed, which is the physical ones.
@@ -2791,8 +2793,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		VkPresentInfoKHR presentInfo = (VkPresentInfoKHR) {
 			.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
-			.waitSemaphoreCount = 1,
-			.pWaitSemaphores = &signalSemaphores,
+			.waitSemaphoreCount = (U32) deviceExt->presentSignals.length,
+			.pWaitSemaphores = deviceExt->presentSignals.ptr,
 			.swapchainCount = (U32) deviceExt->swapchainHandles.length,
 			.pSwapchains = deviceExt->swapchainHandles.ptr,
 			.pImageIndices = deviceExt->swapchainIndices.ptr,
@@ -2811,7 +2813,20 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 				continue;
 
+			VkSwapchain *swapchainExt = TextureRef_getImplExtT(VkSwapchain, swapchainRef);
+
 			const VkResult res = deviceExt->results.ptr[j];
+
+			//Remember the first image presented on the replacement chain.
+
+			if (
+				swapchainExt->retiredChains.length && !swapchainExt->proofImageValid &&
+				(res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR)
+			) {
+				swapchainExt->proofImage = deviceExt->swapchainIndices.ptr[j];
+				swapchainExt->proofImageValid = true;
+			}
+
 			++j;
 
 			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));

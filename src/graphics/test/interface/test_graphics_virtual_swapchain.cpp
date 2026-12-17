@@ -343,46 +343,102 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 		Swapchain swapchain;
 
-		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
+		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(
+			window, false, swapchain, { c::ESwapchainPresentMode_Fifo }, e_rr
+		)))
 			goto clean;
 
+		using namespace oxc::c;
+
 		{
-			const c::UnifiedTexture tex = c::TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+			const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
 
 			//The mirror of the virtual assert: these images came from a presentation engine,
 			// so the device does not own them and must not free them.
 
-			c::Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & c::EGraphicsResourceFlag_InternalOwnsImages));
+			Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & EGraphicsResourceFlag_InternalOwnsImages));
 
-			CommandList commandList;
+			gfx::CommandList commandList;
 
-			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+			if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
+				goto clean;
 
-				const c::ImageRange all = {};
+			const auto recordClear = [&]() -> Bool {
 
-				c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+				if(!Test_assert(t, "begin", commandList.begin(true, e_rr)))
+					return false;
 
 				{
-					CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-					c::Test_assert(t, "scope", (c::Bool) scope);
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 
-					c::Test_assert(t, "clear", scope.clearImagef(
-						c::F32x4_create4(0, 0, 1, 1), all, swapchain.handle(), e_rr
-					));
+					if(!Test_assert(t, "scope", (Bool) scope))
+						return false;
 
-					c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+					if(!Test_assert(t, "clear", scope.clearImagef(
+						oxc::F32x4(0, 0, 1, 1).handle(), {}, swapchain.handle(), e_rr
+					)))
+						return false;
+
+					if(!Test_assert(t, "scopeEnd", scope.end(e_rr)))
+						return false;
 				}
 
-				c::Test_assert(t, "end", commandList.end(e_rr));
+				return Test_assert(t, "end", commandList.end(e_rr));
+			};
 
-				//Several frames, so acquire actually cycles the presentation engine's images rather than handing back
-				// the same one, and the present semaphore is signalled and waited more than once.
+			if(!recordClear())
+				goto clean;
 
-				for(c::U32 i = 0; i < 4; ++i)
-					c::Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+			//Several frames, so acquire actually cycles the presentation engine's images rather than handing back
+			// the same one, and the present semaphore is signalled and waited more than once.
 
-				c::Test_assert(t, "wait", dev.wait(e_rr));
+			C8 name[64];
+
+			for(U32 i = 0; i < 4; ++i) {
+				CharString_formatFixed(name, sizeof(name), nullptr, "submit[%u]", i);
+				if(!Test_assert(t, name, dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
+					goto clean;
 			}
+
+			if(!Test_assert(t, "wait", dev.wait(e_rr)))
+				goto clean;
+
+			const auto resize = [&](I32 delta) -> Bool {
+				const U64 version = swapchain.data()->versionId;
+				return changeWindowSize(window, delta) && swapchain.resize(e_rr) &&
+					swapchain.data()->versionId == version + 1;
+			};
+
+			if(!Test_assert(t, "recreate", resize(1)) || !recordClear())
+				goto clean;
+
+			if(!Test_assert(t, "submitAfterResize[0]", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)))
+				goto clean;
+
+			const PresentChecks checks = presentChecks(dev);
+
+			if(checks.afterResize && !checks.afterResize(t, dev, swapchain, commandList))
+				goto clean;
+
+			static const U32 burstCount = 7;
+			U8 images[burstCount];
+
+			for(U32 i = 0; i < burstCount; ++i) {
+
+				images[i] = swapchain.data()->base.images;
+				CharString_formatFixed(name, sizeof(name), nullptr, "resizeBurst[%u]", i);
+
+				if(!Test_assert(t, name, resize(i % 2 ? 1 : -1)))
+					goto clean;
+
+				if(checks.afterBurstStep && !checks.afterBurstStep(t, swapchain, i, images))
+					goto clean;
+			}
+
+			if(!recordClear())
+				goto clean;
+
+			Test_assert(t, "presentBeforeRelease", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
 		}
 
 		//Before the window, since the swapchain holds a WEAK reference to it.
@@ -391,6 +447,11 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	}
 
 clean:
+
+	{
+		using namespace oxc::c;
+		Test_assert(t, "waitAfterRelease", dev.wait(e_rr));
+	}
 
 	if(windowRef)
 		RefPtr_dec(&windowRef);
