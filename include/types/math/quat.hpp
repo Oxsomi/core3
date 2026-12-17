@@ -23,12 +23,7 @@
 #pragma once
 #include "types/math/vec4f.hpp"
 
-//Operator sugar over the C QuatF32; same deal as mat.hpp and vec4f.hpp, a value with no ownership that
-// compiles away to the same calls. Every member is a one-line forward; the C owns the math.
-//
-//The angle convention (applyToNormal = conj(q) * p * q, +90 degrees around +Z maps +X to -Y) and the
-// radian/degree split of angleAxis and fromEuler/toEuler are documented on the C side in quat.h and are
-// not restated here so they can't drift.
+//Operator sugar over the C QuatF32. Which way a quaternion rotates and which functions take degrees is in quat.h.
 
 namespace oxc {
 
@@ -77,7 +72,7 @@ namespace oxc {
 			return QuatF32(c::QuatF32_slerp(a.q, b.q, perc));
 		}
 
-		//Straight component-wise interpolation; unlike slerp it does not normalize the result
+		//The result is not normalized
 		[[nodiscard]] static QuatF32 lerp(const QuatF32 &a, const QuatF32 &b, c::F32 perc) noexcept {
 			return QuatF32(c::QuatF32_lerp(a.q, b.q, perc));
 		}
@@ -100,8 +95,6 @@ namespace oxc {
 		//The four components as a vector, for uploads
 		[[nodiscard]] F32x4 vector() const noexcept { return q; }
 
-		//Conjugate, inverses and normalization
-
 		[[nodiscard]] QuatF32 conj() const noexcept { return QuatF32(c::QuatF32_conj(q)); }
 		[[nodiscard]] QuatF32 normalize() const noexcept { return QuatF32(c::QuatF32_normalize(q)); }
 		[[nodiscard]] QuatF32 inverse() const noexcept { return QuatF32(c::QuatF32_inverse(q)); }
@@ -110,12 +103,10 @@ namespace oxc {
 		//Degrees, XYZ order, as on the C side
 		[[nodiscard]] F32x4 toEuler() const noexcept { return c::QuatF32_toEuler(q); }
 
-		//Arithmetic. * is the Hamilton product, this * o applies this first then o, as the C mul does
+		//a * b applies a first, then b
 
 		[[nodiscard]] QuatF32 operator*(const QuatF32 &o) const noexcept { return QuatF32(c::QuatF32_mul(q, o.q)); }
 		QuatF32 &operator*=(const QuatF32 &o) noexcept { q = c::QuatF32_mul(q, o.q); return *this; }
-
-		//Orientation helpers, all through applyToNormal with quat.h's convention
 
 		[[nodiscard]] F32x4 applyToNormal(const F32x4 &n) const noexcept {
 			return c::QuatF32_applyToNormal(q, n.handle());
@@ -125,7 +116,7 @@ namespace oxc {
 		[[nodiscard]] F32x4 up() const noexcept { return c::QuatF32_up(q); }
 		[[nodiscard]] F32x4 right() const noexcept { return c::QuatF32_right(q); }
 
-		//Comparison; == is the C default, tolerant (relErr 2e-4, absErr 2e-2), not an exact match
+		//== has a tolerance, see QuatF32_eq
 
 		[[nodiscard]] bool operator==(const QuatF32 &o) const noexcept { return c::QuatF32_eq(q, o.q); }
 		[[nodiscard]] bool operator!=(const QuatF32 &o) const noexcept { return c::QuatF32_neq(q, o.q); }

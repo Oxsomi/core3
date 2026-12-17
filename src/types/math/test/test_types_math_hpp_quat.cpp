@@ -20,8 +20,7 @@
 
 //types/math/test/test_types_math_hpp_quat.cpp
 
-//Each row checks a QuatF32 wrapper member or the F32x4x4 rotate overload against the C call or
-// lead-computed value it wraps; test_types_math_quat.c owns the quaternion math itself.
+//The quaternion math itself is tested in test_types_math_quat.c
 
 #include "types/math/quat.hpp"
 #include "types/math/mat.hpp"
@@ -30,150 +29,78 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-extern "C" void Test_hppQuat(oxc::c::Test *t) {
+using namespace oxc::c;
 
-	using namespace oxc;
-	using namespace oxc::c;
+static Bool isClose(const oxc::F32x4 &a, F32 x, F32 y, F32 z, F32 w) {
+	return F32x4_eqApproxAdv4(a.handle(), F32x4_create4(x, y, z, w), 0, 1e-5f);
+}
 
-	//The wrapper shares its names with the C quaternion; these pick the wrapper
-	using oxc::QuatF32;
-	using oxc::F32x4;
-	using oxc::F32x4x4;
+static Bool isClose(const oxc::QuatF32 &a, F32 x, F32 y, F32 z, F32 w) {
+	return isClose(a.vector(), x, y, z, w);
+}
+
+extern "C" void Test_hppQuat(Test *t) {
 
 	Test_setModule(t, "hppQuat");
 
-	//Values below come from python in double precision; the compare is absolute
-	auto near = [&](const QuatF32 &a, F32 x, F32 y, F32 z, F32 w) {
-		return F32x4_eqApproxAdv4(a.vector().handle(), F32x4_create4(x, y, z, w), 0, 1e-5f);
-	};
+	const oxc::F32x4 axisX(1, 0, 0), axisY(0, 1, 0), axisZ(0, 0, 1);
+	const oxc::QuatF32 qx = oxc::QuatF32::angleAxis(axisX, F32_PI / 2);
+	const oxc::QuatF32 qy = oxc::QuatF32::angleAxis(axisY, F32_PI / 2);
+	const oxc::QuatF32 qz = oxc::QuatF32::angleAxis(axisZ, F32_PI / 2);
+	const oxc::QuatF32 q1234(1, 2, 3, 4);
 
-	auto nearV = [&](const F32x4 &a, F32 x, F32 y, F32 z, F32 w) {
-		return F32x4_eqApproxAdv4(a.handle(), F32x4_create4(x, y, z, w), 0, 1e-5f);
-	};
+	Test_assert(t, "identity", isClose(oxc::QuatF32(), 0, 0, 0, 1));
+	Test_assert(t, "components", q1234.x() == 1 && q1234.y() == 2 && q1234.z() == 3 && q1234.w() == 4);
+	Test_assert(t, "index", q1234[2] == 3);
 
-	const F32x4 axisX(1, 0, 0), axisY(0, 1, 0), axisZ(0, 0, 1);
-	const QuatF32 qx = QuatF32::angleAxis(axisX, F32_PI / 2);
-	const QuatF32 qy = QuatF32::angleAxis(axisY, F32_PI / 2);
+	oxc::QuatF32 changed = q1234;
+	changed.setX(9);
+	changed.set(2, 7);
+	Test_assert(t, "setters", isClose(changed, 9, 2, 7, 4));
 
-	//========================= oxc::QuatF32 =========================
+	Test_assert(t, "angleAxis", isClose(qx, 0.707107f, 0, 0, 0.707107f));
+	Test_assert(t, "mulXY", isClose(qx * qy, 0.5f, 0.5f, 0.5f, 0.5f));
+	Test_assert(t, "mulYX", isClose(qy * qx, 0.5f, 0.5f, -0.5f, 0.5f));
 
-	Test_assert(t, "QuatF32: default is identity", near(QuatF32(), 0, 0, 0, 1));
+	oxc::QuatF32 product = qx;
+	product *= qy;
+	Test_assert(t, "mulAssign", isClose(product, 0.5f, 0.5f, 0.5f, 0.5f));
 
-	{
-		const QuatF32 q(1, 2, 3, 4);
-		Test_assert(
-			t, "QuatF32: components",
-			q.x() == 1 && q.y() == 2 && q.z() == 3 && q.w() == 4 && q[3] == 4
-		);
-	}
+	Test_assert(t, "conj", isClose(q1234.conj(), -1, -2, -3, 4));
+	Test_assert(t, "inverse", isClose(q1234.inverse(), -0.033333f, -0.066667f, -0.1f, 0.133333f));
+	Test_assert(t, "inverseNormalized", isClose(qx.inverseNormalized(), -0.707107f, 0, 0, 0.707107f));
+	Test_assert(t, "normalize", isClose(oxc::QuatF32(0, 0, 3, 4).normalize(), 0, 0, 0.6f, 0.8f));
 
-	{
-		//The setters mutate in place, so the C calls run on a parallel copy and the two are compared
+	Test_assert(t, "applyToNormal", isClose(qz.applyToNormal(axisX), 0, -1, 0, 0));
+	Test_assert(t, "forward", isClose(qy.forward(), -1, 0, 0, 0));
+	Test_assert(t, "up", isClose(qz.up(), 1, 0, 0, 0));
+	Test_assert(t, "right", isClose(qz.right(), 0, -1, 0, 0));
 
-		QuatF32 s(1, 2, 3, 4);
-		auto craw = s.handle();
-		s.setX(9);
-		QuatF32_setX(&craw, 9);
-		s.set(2, 7);
-		QuatF32_set(&craw, 2, 7);
-		Test_assert(t, "QuatF32: setters", near(s, 9, 2, 7, 4) && F32x4_eqExact4(s.handle(), craw));
-	}
+	Test_assert(t, "slerp", isClose(oxc::QuatF32::slerp(oxc::QuatF32(), qz, 0.5f), 0, 0, 0.382683f, 0.92388f));
 
-	Test_assert(t, "QuatF32: angleAxis", near(qx, 0.707107f, 0, 0, 0.707107f));
+	const oxc::QuatF32 halfTurn(0, 0, 1, 0);
+	Test_assert(t, "lerp", isClose(oxc::QuatF32::lerp(oxc::QuatF32(), halfTurn, 0.5f), 0, 0, 0.5f, 0.5f));
 
-	//Order matters: qx * qy and qy * qx differ, so a swapped operand shows up
+	const oxc::QuatF32 euler = oxc::QuatF32::fromEuler(oxc::F32x4(30, 0, 0));
+	const Bool sameEuler = F32x4_eqApproxAdv4(euler.toEuler().handle(), F32x4_create4(30, 0, 0, 0), 0, 1e-3f);
+	Test_assert(t, "fromEuler", isClose(euler, 0.258819f, 0, 0, 0.965926f));
+	Test_assert(t, "toEuler", sameEuler);
 
-	Test_assert(
-		t, "QuatF32: mul order",
-		near(qx * qy, 0.5f, 0.5f, 0.5f, 0.5f) && near(qy * qx, 0.5f, 0.5f, -0.5f, 0.5f)
-	);
+	Test_assert(t, "equal", oxc::QuatF32() == oxc::QuatF32(0, 0, 0, 1.0001f));
+	Test_assert(t, "notEqual", oxc::QuatF32() != halfTurn);
+	Test_assert(t, "eqPrecise", oxc::QuatF32().eqPrecise(oxc::QuatF32()));
+	Test_assert(t, "neqPrecise", oxc::QuatF32().neqPrecise(halfTurn));
 
-	{
-		QuatF32 q = qx;
-		q *= qy;
-		Test_assert(t, "QuatF32: *=", near(q, 0.5f, 0.5f, 0.5f, 0.5f));
-	}
+	//Different vectors for every argument, so swapped arguments can't pass
 
-	Test_assert(
-		t, "QuatF32: conj",
-		F32x4_eqExact4(QuatF32(1, 2, 3, 4).conj().handle(), QuatF32(-1, -2, -3, 4).handle())
-	);
+	const oxc::F32x4 origin(1, 2, 3), target(4, 6, 3);
+	const QuatF32 direction = QuatF32_targetDirection(origin.handle(), target.handle(), axisY.handle());
+	const oxc::QuatF32 cppDirection = oxc::QuatF32::targetDirection(origin, target, axisY);
+	Test_assert(t, "targetDirection", F32x4_eqExact4(cppDirection.handle(), direction));
 
-	Test_assert(
-		t, "QuatF32: inverse",
-		near(QuatF32(1, 2, 3, 4).inverse(), -0.033333f, -0.066667f, -0.1f, 0.133333f)
-	);
+	const QuatF32 orientation = QuatF32_fromOrientation(axisZ.handle(), axisY.handle(), axisX.handle());
+	const oxc::QuatF32 cppOrientation = oxc::QuatF32::fromOrientation(axisZ, axisY, axisX);
+	Test_assert(t, "fromOrientation", F32x4_eqExact4(cppOrientation.handle(), orientation));
 
-	Test_assert(
-		t, "QuatF32: inverseNormalized",
-		F32x4_eqExact4(qx.inverseNormalized().handle(), qx.conj().handle())
-	);
-
-	Test_assert(t, "QuatF32: normalize", near(QuatF32(0, 0, 3, 4).normalize(), 0, 0, 0.6f, 0.8f));
-
-	//quat.h's convention: conj(q) * p * q, so +90 degrees around +Z maps +X to -Y
-
-	Test_assert(
-		t, "QuatF32: applyToNormal",
-		nearV(QuatF32::angleAxis(axisZ, F32_PI / 2).applyToNormal(F32x4(1, 0, 0, 0)), 0, -1, 0, 0)
-	);
-
-	Test_assert(t, "QuatF32: forward", nearV(qy.forward(), -1, 0, 0, 0));
-
-	Test_assert(
-		t, "QuatF32: slerp",
-		near(
-			QuatF32::slerp(QuatF32(), QuatF32::angleAxis(axisZ, F32_PI / 2), 0.5f),
-			0, 0, 0.382683f, 0.92388f
-		)
-	);
-
-	//The C lerp does not normalize, so the result's length is under 1
-
-	Test_assert(t, "QuatF32: lerp", near(QuatF32::lerp(QuatF32(0, 0, 0, 1), QuatF32(0, 0, 1, 0), 0.5f), 0, 0, 0.5f, 0.5f));
-
-	Test_assert(t, "QuatF32: fromEuler", near(QuatF32::fromEuler(F32x4(30, 0, 0)), 0.258819f, 0, 0, 0.965926f));
-
-	{
-		const F32x4 e = QuatF32::fromEuler(F32x4(30, 0, 0)).toEuler();
-		Test_assert(
-			t, "QuatF32: toEuler",
-			F32x4_eqApproxAdv4(e.handle(), F32x4_create4(30, 0, 0, 0), 0, 1e-3f)
-		);
-	}
-
-	Test_assert(
-		t, "QuatF32: equality",
-		QuatF32(0, 0, 0, 1) == QuatF32(0, 0, 0, 1.0001f) && QuatF32(0, 0, 0, 1) != QuatF32(0, 0, 1, 0)
-	);
-
-	Test_assert(
-		t, "QuatF32: eqPrecise",
-		QuatF32(0, 0, 0, 1).eqPrecise(QuatF32(0, 0, 0, 1)) && !QuatF32(0, 0, 0, 1).eqPrecise(QuatF32(0, 0, 1, 0))
-	);
-
-	{
-		//The wrapper result must be exactly what the C call gives on the same vectors
-
-		const F32x4 origin(1, 2, 3), target(4, 6, 3), up(0, 1, 0);
-		const QuatF32 td = QuatF32::targetDirection(origin, target, up);
-		Test_assert(
-			t, "QuatF32: targetDirection",
-			F32x4_eqExact4(td.handle(), QuatF32_targetDirection(origin.handle(), target.handle(), up.handle()))
-		);
-
-		const F32x4 right(0, 0, 1), fwd(1, 0, 0);
-		const QuatF32 fo = QuatF32::fromOrientation(right, up, fwd);
-		Test_assert(
-			t, "QuatF32: fromOrientation",
-			F32x4_eqExact4(fo.handle(), QuatF32_fromOrientation(right.handle(), up.handle(), fwd.handle()))
-		);
-	}
-
-	//========================= F32x4x4::rotate =========================
-
-	Test_assert(
-		t, "F32x4x4: rotate(QuatF32)",
-		F32x4x4::rotate(qx) == F32x4x4(F32x4x4_rotateQuat(qx.handle()))
-	);
+	Test_assert(t, "matrixRotate", oxc::F32x4x4::rotate(qx) == oxc::F32x4x4(F32x4x4_rotateQuat(qx.handle())));
 }
