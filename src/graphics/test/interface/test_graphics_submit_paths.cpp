@@ -139,6 +139,45 @@ namespace {
 	}
 }
 
+namespace ticketProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	void check(Test *t, Device &dev) {
+		const U32 words[4] = { 1, 2, 3, 4 };
+		auto data = Buffer_createRefConst(words, sizeof(words));
+		gfx::DeviceBuffer upload;
+		const U64 ticket = dev.nextSubmitId();
+
+		Test_assert(t, "nullDeviceHasNoTicket", !GraphicsDeviceRef_getNextSubmitId(NULL));
+		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
+		if(!Test_assert(t, "ticketUpload", dev.createBufferData(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Ticket upload", &data, upload, nullptr, &t->err
+		)))
+			return;
+
+		Test_assert(t, "ticketIsSubmitId", dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
+		Error err = Error_none();
+		const U64 kept = dev.nextSubmitId();
+		gfx::CommandList unclosed;
+
+		if(!Test_assert(t, "createCommandList", dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &err)))
+			return;
+
+		err = Error_none();
+
+		Test_assert(t, "refusedSubmitKeepsTicket", !dev.submit({ &unclosed }, {}, 0, 0, &err) &&
+			dev.nextSubmitId() == kept
+		);
+
+		Test_assert(t, "refusedErrorIsUnclosedList", err.genericError == EGenericError_InvalidParameter &&
+			err.paramId == 1 && err.errorSubId == 0
+		);
+	}
+}
+
 //A frame of only swapchains is accepted by GraphicsDeviceRef_submitCommands, so it has to work on every backend:
 // nothing is recorded, nothing executes, and the ring still advances.
 //Over a VIRTUAL window, so it runs headless; what it covers is the execute, which is the same for both kinds.
@@ -499,6 +538,10 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::Test_assert(t, "retriedUploadIntact", match);
 			}
 		}
+
+		//After the breadcrumb rows: its submits move fifId, which they read as the failed frame's slot.
+
+		ticketProbe::check(t, dev);
 	}
 
 clean:

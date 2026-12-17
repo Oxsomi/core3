@@ -32,6 +32,7 @@
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
+#include "types/math/vec2i.hpp"
 
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
@@ -97,6 +98,44 @@ namespace {
 
 		for(oxc::c::U64 i = 0; i * 4 + 4 <= result->length; ++i)
 			result->mismatches += texels[i] != texels[0];
+	}
+}
+
+namespace stateProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	void check(Test *t, gfx::Swapchain &swapchain, Window *window) {
+		const oxc::I32x2 size(1024, 768);
+		SwapchainState state{};
+		state.presentMode = ESwapchainPresentMode_Fifo;
+		state.orientation = 1;
+		state.requiresManualComposite = true;
+
+		if(!Test_assert(t, "resize window", Window_resizeCPUBuffer(window, false, size.handle(), &t->err)))
+			return;
+
+		if(!Test_assert(t, "resize swapchain", swapchain.resize(&t->err)))
+			return;
+
+		Test_assert(t, "stateMatches", swapchain.state(state) && state.versionId == 1 &&
+			state.format == ETextureFormatId_RGBA8 && oxc::I32x2(state.size) == size &&
+			state.presentMode == ESwapchainPresentMode_None && !state.orientation && !state.requiresManualComposite
+		);
+
+		Error err = Error_none();
+
+		Test_assert(t, "stateNullOut", !SwapchainRef_getState(swapchain.handle(), NULL, &err) &&
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+		);
+
+		err = Error_none();
+		state.versionId = 7;
+
+		Test_assert(t, "stateNullSwapchain", !SwapchainRef_getState(NULL, &state, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId && state.versionId == 7
+		);
 	}
 }
 
@@ -265,6 +304,8 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 				c::RefPtr_dec((c::RefPtr**) &sink);
 			}
 		}
+
+		stateProbe::check(t, swapchain, window);
 
 		//Before the window, since the swapchain holds a WEAK reference to it.
 

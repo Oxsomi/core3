@@ -394,11 +394,8 @@ namespace oxc {
 				return c::TextureRef_getWriteHandle(textureRef(), subResource, imageId);
 			}
 
-			//Size and format can change at resize time (a Swapchain especially), so this goes through the
-			// locked TextureRef_getUnifiedTexture (see ETextureRangeType), never the *Fast path.
-			//Pass a version to learn whether a recorded commandList survived a resize (ETextureRangeType's
-			// layer/level fields).
-
+			//Passing a version captures swapchain size, format and versionId under its lock.
+			//Use Swapchain::state for a single locked snapshot during concurrent resize.
 			[[nodiscard]] c::UnifiedTexture unifiedTexture(c::DeviceResourceVersion *version = nullptr) const noexcept {
 				return c::TextureRef_getUnifiedTexture(textureRef(), version);
 			}
@@ -502,6 +499,13 @@ namespace oxc {
 
 			[[nodiscard]] c::Bool resize(c::Error *e_rr = nullptr) noexcept {
 				return c::SwapchainRef_resize(handle(), e_rr);
+			}
+
+			//One locked read of what the swapchain is right now, so size, format and versionId agree with each
+			// other; out is untouched when this fails.
+
+			[[nodiscard]] c::Bool state(c::SwapchainState &out, c::Error *e_rr = nullptr) noexcept {
+				return c::SwapchainRef_getState(handle(), &out, e_rr);
 			}
 		};
 
@@ -1598,6 +1602,11 @@ namespace oxc {
 
 			[[nodiscard]] c::U64 completedSubmitId() const noexcept {
 				return c::GraphicsDeviceRef_getCompletedSubmitId(handle());
+			}
+
+			//The id the next submit takes, so a pull or an upload can be tied to it before that submit runs.
+			[[nodiscard]] c::U64 nextSubmitId() const noexcept {
+				return c::GraphicsDeviceRef_getNextSubmitId(handle());
 			}
 
 			//The api is the instance's, not the device info's; the device holds a ref on the instance for its
