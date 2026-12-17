@@ -29,7 +29,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 static Bool isClose(const oxc::F32x4 &a, const oxc::F32x4 &b) {
-	return F32x4_eqApproxAdv4(a.handle(), b.handle(), 1e-4f, 1e-5f);
+	return a.eqApprox(b, 1e-4f, 1e-5f);
 }
 
 struct DecomposeRow {
@@ -55,7 +55,7 @@ extern "C" void Test_matDecompose(Test *t) {
 	Test_setModule(t, "mat decompose");
 
 	const oxc::F32x4 translate(10, 20, 30);
-	const QuatF32 rotateZ = QuatF32_angleAxis(F32x4_create3(0, 0, 1), F32_PI / 2);
+	const QuatF32 rotateZ = QuatF32_angleAxis(oxc::F32x4(0, 0, 1).handle(), F32_PI / 2);
 
 	//w of the scale is 0 here
 
