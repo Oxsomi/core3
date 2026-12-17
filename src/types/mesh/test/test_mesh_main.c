@@ -35,6 +35,7 @@ OXC3_TEST_MAIN(types_mesh) {
 	Test_meshReaderRefusals(&t);
 	Test_meshAttribute(&t);
 	Test_meshDerive(&t);
+	Test_meshTangents(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

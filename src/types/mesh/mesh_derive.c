@@ -270,6 +270,232 @@ clean:
 	return s_uccess;
 }
 
+//---------------------------------------------------------------- Tangents
+
+//The entry a tangent pass reads one attribute through, or NULL after reporting why it is not usable: it must
+// exist, carry the encoding the pass decodes and hold the channel count the pass reads. Each caller names the
+// attribute and the refusal in its own strings, because the three attributes refuse different shapes.
+
+static const MeshAttributeEntry *MeshFlat_attributeEntry(
+	const MeshAttributeLayout *layout,
+	EMeshAttribute attribute,
+	U8 encoding,
+	U8 minChannels,
+	U8 maxChannels,
+	const C8 *missing,
+	U32 missingSubId,
+	const C8 *invalid,
+	U32 invalidSubId,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const MeshAttributeEntry *entry = MeshAttributeLayout_find(layout, attribute);
+
+	if(!entry)
+		retError(clean, Error_invalidState(missingSubId, missing));
+
+	if (
+		entry->encoding != encoding || !ETextureFormatId_canCodec((ETextureFormatId) entry->format) ||
+		ETextureFormat_getChannels(ETextureFormatId_unpack[entry->format]) < minChannels ||
+		ETextureFormat_getChannels(ETextureFormatId_unpack[entry->format]) > maxChannels
+	)
+		retError(clean, Error_invalidParameter(0, invalidSubId, invalid));
+
+clean:
+	return s_uccess ? entry : NULL;
+}
+
+//An entry's bytes must sit inside the record's stride: the pass reads and writes through the entry alone, and
+// an entry that crosses the stride would reach into the next vertex's record.
+
+static Bool MeshFlat_entryInStride(const MeshAttributeEntry *entry, U8 stride, U8 bytes) {
+	return entry->offset <= stride && bytes <= stride - entry->offset;
+}
+
+//A normal as three floats, however its entry stores it: Oct is one packed word, Raw is the format's texel.
+
+static F32x4 MeshFlat_normalAt(const MeshFlat *mesh, const MeshAttributeEntry *entry, U64 vertex) {
+
+	const U8 *record = mesh->attributes.ptr + vertex * mesh->attributeLayout.stride + entry->offset;
+
+	if(entry->encoding == EMeshAttributeEncoding_Oct) {
+		U32 packed = 0;
+		Buffer_memcpy(Buffer_createRef(&packed, sizeof(packed)), Buffer_createRefConst(record, sizeof(packed)));
+		return F32x4_unpackOct32(packed);
+	}
+
+	F32 out[3] = { 0, 0, 0 };
+	ETextureFormatId_decode(record, (ETextureFormatId) entry->format, out, 3);
+
+	return F32x4_load3(out);
+}
+
+//A uv as two floats, decoded from the uv0 entry's format.
+
+static void MeshFlat_uvAt(const MeshFlat *mesh, const MeshAttributeEntry *entry, U64 vertex, F32 *uv) {
+
+	ETextureFormatId_decode(
+		mesh->attributes.ptr + vertex * mesh->attributeLayout.stride + entry->offset,
+		(ETextureFormatId) entry->format, uv, 2
+	);
+}
+
+Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	ListF32 tan = (ListF32) { 0 };
+	ListF32 bitan = (ListF32) { 0 };
+
+	if(!mesh)
+		retError(clean, Error_nullPointer(0, "MeshFlat_computeTangents()::mesh is required"));
+
+	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
+
+	if(mesh->attributeLayout.entryCount > MeshAttributeLayout_maxEntries)
+		retError(clean, Error_invalidParameter(0, 0, "MeshFlat_computeTangents()::attributeLayout is invalid"));
+
+	//The normal accepts either encoding: Oct is one packed word whatever the format says, Raw is the format's
+	// own texel. The uv0 and tangent entries are raw only, so both go through the shared entry helper.
+
+	const MeshAttributeEntry *normal = MeshAttributeLayout_find(&mesh->attributeLayout, EMeshAttribute_Normal);
+
+	if(!normal)
+		retError(clean, Error_invalidState(0, "MeshFlat_computeTangents()::mesh has no normal attribute"));
+
+	if (
+		normal->encoding >= EMeshAttributeEncoding_Count ||
+		(normal->encoding == EMeshAttributeEncoding_Raw && !ETextureFormatId_canCodec((ETextureFormatId) normal->format))
+	)
+		retError(clean, Error_invalidParameter(0, 3, "MeshFlat_computeTangents()::normal encoding is invalid"));
+
+	const MeshAttributeEntry *uv0 = MeshFlat_attributeEntry(
+		&mesh->attributeLayout, EMeshAttribute_Uv0, EMeshAttributeEncoding_Raw, 2, 4,
+		"MeshFlat_computeTangents()::mesh has no uv0 attribute", 1,
+		"MeshFlat_computeTangents()::uv0 needs a raw two channel format", 2, e_rr
+	);
+
+	const MeshAttributeEntry *tangent = MeshFlat_attributeEntry(
+		&mesh->attributeLayout, EMeshAttribute_Tangent, EMeshAttributeEncoding_Raw, 4, 4,
+		"MeshFlat_computeTangents()::mesh has no tangent attribute", 2,
+		"MeshFlat_computeTangents()::tangent needs a raw four channel format, w holds the bitangent sign", 1, e_rr
+	);
+
+	if(!uv0 || !tangent) {
+		s_uccess = false;
+		goto clean;
+	}
+
+	const U8 normalBytes =
+		normal->encoding == EMeshAttributeEncoding_Oct ? 4 : ETextureFormatId_texelBytes((ETextureFormatId) normal->format);
+	const U8 uv0Bytes = ETextureFormatId_texelBytes((ETextureFormatId) uv0->format);
+	const U8 tangentBytes = ETextureFormatId_texelBytes((ETextureFormatId) tangent->format);
+
+	if (
+		!MeshFlat_entryInStride(normal, mesh->attributeLayout.stride, normalBytes) ||
+		!MeshFlat_entryInStride(uv0, mesh->attributeLayout.stride, uv0Bytes) ||
+		!MeshFlat_entryInStride(tangent, mesh->attributeLayout.stride, tangentBytes)
+	)
+		retError(clean, Error_invalidParameter(
+			0, 4, "MeshFlat_computeTangents()::an attribute exceeds the attribute stride"
+		));
+
+	const U64 attributeBytes = (U64) mesh->vertexCount * mesh->attributeLayout.stride;
+
+	if(Buffer_length(mesh->attributes) < attributeBytes || (attributeBytes && !mesh->attributes.ptr))
+		retError(clean, Error_outOfBounds(
+			0, attributeBytes, Buffer_length(mesh->attributes), "MeshFlat_computeTangents()::attributes is too short"
+		));
+
+	if(Buffer_isConstRef(mesh->attributes))
+		retError(clean, Error_constData(0, 0, "MeshFlat_computeTangents()::mesh attributes are read only"));
+
+	gotoIfError3(clean, ListF32_resize(&tan, (U64) mesh->vertexCount * 3, alloc, e_rr));
+	gotoIfError3(clean, ListF32_resize(&bitan, (U64) mesh->vertexCount * 3, alloc, e_rr));
+
+	//Per triangle: the position edges in uv space, and the two edge vectors that solve s and t against them.
+	//Dividing by r is the weighting, so a triangle's contribution scales with its uv area; a triangle with no
+	// uv area has nothing to contribute and is skipped rather than summed as a zero.
+
+	for(U64 tri = 0; tri < mesh->triangleCount; ++tri) {
+
+		U32 corners[3];
+		F32x4 p[3];
+		F32 uv[3][2];
+
+		for(U8 c = 0; c < 3; ++c) {
+			corners[c] = MeshFlat_index(mesh, tri * 3 + c);
+			p[c] = MeshFlat_position(mesh, corners[c]);
+			MeshFlat_uvAt(mesh, uv0, corners[c], uv[c]);
+		}
+
+		const F32x4 e1 = F32x4_sub(p[1], p[0]);
+		const F32x4 e2 = F32x4_sub(p[2], p[0]);
+		const F32 du1 = uv[1][0] - uv[0][0], dv1 = uv[1][1] - uv[0][1];
+		const F32 du2 = uv[2][0] - uv[0][0], dv2 = uv[2][1] - uv[0][1];
+		const F32 r = du1 * dv2 - du2 * dv1;
+
+		if(r == 0)
+			continue;
+
+		const F32x4 s = F32x4_div(
+			F32x4_sub(F32x4_mul(e1, F32x4_xxxx4(dv2)), F32x4_mul(e2, F32x4_xxxx4(dv1))), F32x4_xxxx4(r)
+		);
+
+		const F32x4 b = F32x4_div(
+			F32x4_sub(F32x4_mul(e2, F32x4_xxxx4(du1)), F32x4_mul(e1, F32x4_xxxx4(du2))), F32x4_xxxx4(r)
+		);
+
+		for(U8 c = 0; c < 3; ++c) {
+
+			F32 *tanSum = tan.ptrNonConst + (U64) corners[c] * 3;
+			F32x4_store3(tanSum, F32x4_add(F32x4_load3(tanSum), s));
+
+			F32 *bitanSum = bitan.ptrNonConst + (U64) corners[c] * 3;
+			F32x4_store3(bitanSum, F32x4_add(F32x4_load3(bitanSum), b));
+		}
+	}
+
+	//Per vertex: orthogonalize the summed tangent against the normal, then write it with the bitangent's sign
+	// in w. The sign comes from the UN-orthogonalized sums, as in Lengyel: the handedness of the uv map does
+	// not depend on the vertex normal.
+
+	for(U64 v = 0; v < mesh->vertexCount; ++v) {
+
+		const F32x4 n = MeshFlat_normalAt(mesh, normal, v);
+		const F32x4 s = F32x4_load3(tan.ptr + v * 3);
+		const F32x4 o = F32x4_sub(s, F32x4_mul(n, F32x4_xxxx4(F32x4_dot3(n, s))));
+
+		F32x4 out = o;
+		F32 w = 1;
+
+		if(F32x4_sqLen3(o) > 0) {
+			out = F32x4_normalize3(o);
+			w = F32x4_dot3(F32x4_cross3(n, s), F32x4_load3(bitan.ptr + v * 3)) < 0 ? -1 : 1;
+		}
+		else {
+
+			//No triangle with uv area touched this vertex, or its uv derivative is parallel to the normal:
+			//any vector perpendicular to the normal will do, so take the cross with an axis that is not it.
+
+			const F32x4 a = F32_abs(F32x4_y(n)) < 0.999f ? F32x4_create3(0, 1, 0) : F32x4_create3(0, 0, 1);
+			out = F32x4_normalize3(F32x4_cross3(a, n));
+		}
+
+		const F32 xyzw[4] = { F32x4_x(out), F32x4_y(out), F32x4_z(out), w };
+
+		ETextureFormatId_encode(
+			mesh->attributes.ptrNonConst + v * mesh->attributeLayout.stride + tangent->offset,
+			(ETextureFormatId) tangent->format, xyzw, 4
+		);
+	}
+
+clean:
+	ListF32_free(&tan, alloc);
+	ListF32_free(&bitan, alloc);
+	return s_uccess;
+}
+
 //---------------------------------------------------------------- Triangle words
 
 Bool MeshFlat_computeWords(const MeshFlat *mesh, U32 material, Error *e_rr) {
