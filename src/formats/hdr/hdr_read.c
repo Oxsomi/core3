@@ -1077,13 +1077,20 @@ Bool HDR_readParallel(
 	gotoIfError3(clean, Buffer_createUninitializedBytes(rowBytes * head.h, alloc, &output, e_rr));
 
 	U64 end = 0;
-	gotoIfError3(clean, HDR_readBegin(body, flags, info, output, jobs, alloc, &pending, e_rr));
+
+	//The caller's info only counts once the decode and the output write both succeeded, so the second header
+	// lands in the local temp instead. The same header bytes give it the same dimensions, which is what the
+	// sizing below keeps using, and *info only takes the temp's value after the write
+
+	gotoIfError3(clean, HDR_readBegin(body, flags, &head, output, jobs, alloc, &pending, e_rr));
 	gotoIfError3(clean, HDR_readEnd(&pending, &end, e_rr));
 
 	if(outputStream->reserve)
 		gotoIfError3(clean, outputStream->reserve(outputStream, outputOffset + rowBytes * head.h, alloc, e_rr));
 
 	gotoIfError3(clean, Stream_write(outputStream, outputOffset, rowBytes * head.h, output, alloc, e_rr));
+
+	*info = head;
 	*off += end;
 
 clean:
