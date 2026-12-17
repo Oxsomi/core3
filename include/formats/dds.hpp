@@ -19,11 +19,6 @@
 */
 
 //formats/dds.hpp
-//
-//C++ layer over the DDS reader/writer. Small on purpose, for the same reason hdr.hpp is: both entry
-// points are stream-to-stream, and the streams a consumer actually has are "bytes I already hold" and
-// "a path", so the wrapper is the glue that turns those into streams and references, not a
-// re-modelling of the format.
 
 #pragma once
 
@@ -40,26 +35,15 @@ namespace oxc {
 
 	namespace dds {
 
-		//The entries DDS_read took one reference per entry for, owned here: the destructor and release()
-		// drop them the way ListSubResourceData_freeUnderlying does. Move-only, because two owners of the
-		// same references is exactly the leak the C contract warns about.
+		//The images of a DDS that was read. Keeps the stream they're in alive.
 
 		class SubResources {
 
 			c::ListSubResourceData list{};
 			const c::Allocator *alloc = nullptr;
 
-			//read() and readFile() fill the list DDS_read gave the entries for and remember the allocator
-			// the references were taken with; nothing outside those two touches the members.
-
-			friend c::Bool read(
-				const c::Buffer &fileBytes, const MemoryStreamType &types, c::DDSInfo &info,
-				SubResources &result, const c::Allocator *alloc, c::Error *e_rr
-			) noexcept;
-
-			friend c::Bool readFile(
-				const StringView &loc, const file::Types &types, c::DDSInfo &info, SubResources &result,
-				const c::Allocator *alloc, c::Error *e_rr
+			friend c::Bool readStream(
+				const RefPtr<c::OxStream> &in, c::DDSInfo &info, SubResources &result, const c::Allocator *alloc, c::Error *e_rr
 			) noexcept;
 
 		public:
@@ -70,12 +54,10 @@ namespace oxc {
 			SubResources(const SubResources&) = delete;
 			SubResources &operator=(const SubResources&) = delete;
 
-			SubResources(SubResources &&other) noexcept :
-				list(other.list), alloc(other.alloc) {
-					other.list = {};
-			}
+			SubResources(SubResources &&other) noexcept : list(other.list), alloc(other.alloc) { other.list = {}; }
 
 			SubResources &operator=(SubResources &&other) noexcept {
+
 				if(this != &other) {
 					release();
 					list = other.list;
@@ -86,71 +68,69 @@ namespace oxc {
 				return *this;
 			}
 
-			//Drops the stream reference of every entry, then frees the list. Every entry must own one
-			// reference (as DDS_read gives); release() is a no-op on an empty list.
-
 			void release() noexcept {
+
 				if(list.ptr)
 					c::ListSubResourceData_freeUnderlying(&list, alloc);
+
 				list = {};
 			}
 
 			[[nodiscard]] c::U64 length() const noexcept { return list.length; }
 
-			//No bounds check here: i must be < length().
+			//i has to be less than length()
 
 			[[nodiscard]] const c::SubResourceData &operator[](c::U64 i) const noexcept { return list.ptr[i]; }
 
-			//Copies one slice out of its stream into result, which is emptied first and left empty on any
-			// failure. i is the one index no C function checks: out of bounds it refuses with
-			// OutOfBounds and says so through e_rr.
+			//Copies one image. result is empty on failure
 
 			[[nodiscard]] c::Bool pixels(c::U64 i, Buffer &result, c::Error *e_rr = nullptr) const noexcept {
 
 				result.release();
 
 				if(i >= length()) {
-					if(e_rr)
-						*e_rr = c::Error_outOfBounds(0, i, length(), "dds::SubResources::pixels()::i out of bounds");
+					if(e_rr) *e_rr = c::Error_outOfBounds(0, i, length(), "SubResources::pixels()::i is out of bounds");
 					return false;
 				}
 
 				const c::SubResourceData &sub = list.ptr[i];
+				c::OxStream *stream = RefPtr_data(sub.stream, c::OxStream);
 
-				if(!result.createUninitializedBytes(sub.streamLen, e_rr))
-					return false;
+				const c::Bool success =
+					result.createUninitializedBytes(sub.streamLen, e_rr) &&
+					c::Stream_read(stream, sub.streamOff, sub.streamLen, result.handle(), alloc, e_rr);
 
-				if(!c::Stream_read(
-					RefPtr_data(sub.stream, c::OxStream), sub.streamOff, sub.streamLen, result.handle(), alloc, e_rr
-				)) {
+				if(!success)
 					result.release();
-					return false;
-				}
 
-				return true;
+				return success;
 			}
-
-			//The list DDS_write takes. The entries are only read: no reference is taken or dropped, and
-			// DDS_write sorts the list in place, even on failure.
 
 			[[nodiscard]] c::ListSubResourceData &handle() noexcept { return list; }
 			[[nodiscard]] const c::ListSubResourceData &handle() const noexcept { return list; }
 		};
 
-		//Reads a DDS from bytes the caller already holds.
-		//
-		//fileBytes is BORROWED, the same way hdr.hpp's sourceStream borrows it: the stream takes a ref
-		// over the bytes, so they must outlive result, whose entries point into them.
-		//
-		//DDS_read refs the stream once per entry and not for the caller, so the local reference below
-		// drops when this returns; the entries keep the stream alive.
+		[[nodiscard]] inline c::Bool readStream(
+			const RefPtr<c::OxStream> &in, c::DDSInfo &info, SubResources &result, const c::Allocator *alloc, c::Error *e_rr = nullptr
+		) noexcept {
+			result.release();
+			result.alloc = alloc;
+
+			c::U64 off = 0;
+			const c::Bool success = c::DDS_read(in.handle(), &off, &info, alloc, &result.list, e_rr);
+
+			if(!success)
+				result.release();
+
+			return success;
+		}
+
+		//fileBytes isn't copied, so it has to outlive result
 
 		[[nodiscard]] inline c::Bool read(
 			const c::Buffer &fileBytes, const MemoryStreamType &types, c::DDSInfo &info, SubResources &result,
 			const c::Allocator *alloc, c::Error *e_rr = nullptr
 		) noexcept {
-
-			result.release();
 
 			c::RefPtr *raw = nullptr;
 
@@ -160,26 +140,15 @@ namespace oxc {
 			))
 				return false;
 
-			const RefPtr<c::OxStream> in = RefPtr<c::OxStream>::adopt(raw);
-			c::U64 off = 0;
-
-			if(!c::DDS_read(in.handle(), &off, &info, alloc, &result.list, e_rr))
-				return false;
-
-			result.alloc = alloc;
-			return true;
+			return readStream(RefPtr<c::OxStream>::adopt(raw), info, result, alloc, e_rr);
 		}
 
-		//Reads a DDS from a file. Same borrowing as read(), with the file itself standing in for the
-		// bytes: the file stays open while result holds entries, because every entry refs the file's
-		// stream, and that reference is only dropped when result releases them.
+		//The file stays open as long as result has images
 
 		[[nodiscard]] inline c::Bool readFile(
 			const StringView &loc, const file::Types &types, c::DDSInfo &info, SubResources &result,
 			const c::Allocator *alloc, c::Error *e_rr = nullptr
 		) noexcept {
-
-			result.release();
 
 			c::RefPtr *raw = nullptr;
 
@@ -188,22 +157,10 @@ namespace oxc {
 			))
 				return false;
 
-			const RefPtr<c::OxStream> in = RefPtr<c::OxStream>::adopt(raw);
-			c::U64 off = 0;
-
-			if(!c::DDS_read(in.handle(), &off, &info, alloc, &result.list, e_rr))
-				return false;
-
-			result.alloc = alloc;
-			return true;
+			return readStream(RefPtr<c::OxStream>::adopt(raw), info, result, alloc, e_rr);
 		}
 
-		//Writes subResources as a DDS into result.
-		//
-		//The list is only read, so nothing here frees it or its streams, and it comes back reordered:
-		//DDS_write sorts it in place (layer, then mip, then z) before validating.
-		//
-		//Any failure leaves result empty and drops the stream.
+		//Sorts subResources, like DDS_write. result is empty on failure
 
 		[[nodiscard]] inline c::Bool write(
 			Buffer &result, c::ListSubResourceData &subResources, const c::DDSInfo &info,
@@ -214,31 +171,28 @@ namespace oxc {
 
 			c::U64 size = 0;
 
-			if(!c::DDS_write(nullptr, &size, &subResources, &info, alloc, e_rr))
+			if(
+				!c::DDS_write(nullptr, &size, &subResources, &info, alloc, e_rr) ||
+				!result.createUninitializedBytes(size, e_rr)
+			)
 				return false;
 
 			c::RefPtr *raw = nullptr;
-
-			if(!c::MemoryStream_create(
-				size, c::EMemoryStreamFlags_IsWritable, &types.type, (c::MemoryStreamRef**) &raw, e_rr
-			))
-				return false;
-
-			RefPtr<c::OxStream> sink = RefPtr<c::OxStream>::adopt(raw);
 			c::U64 off = 0;
 
-			if(!c::DDS_write(sink.handle(), &off, &subResources, &info, alloc, e_rr))
-				return false;
+			c::Bool success = c::MemoryStream_createFromBufferRegion(
+				c::Buffer_createRefFromBuffer(result.handle(), false), 0, size,
+				c::EMemoryStreamFlags_IsWritable, &types.type, (c::MemoryStreamRef**) &raw, e_rr
+			);
 
-			//MemoryStream_move CONSUMES the reference, so ownership leaves the RefPtr rather than being
-			// released twice.
+			const RefPtr<c::OxStream> out = RefPtr<c::OxStream>::adopt(raw);
+			success = success && c::DDS_write(out.handle(), &off, &subResources, &info, alloc, e_rr);
 
-			c::MemoryStreamRef *moved = (c::MemoryStreamRef*) sink.steal();
-			return c::MemoryStream_move(&moved, &result.handle(), e_rr);
+			if(!success)
+				result.release();
+
+			return success;
 		}
-
-		//Writes subResources straight to a file. Same as write(), with the file opened by the caller's
-		// file::Types; the stream is dropped on every path, the way bmp.hpp's write does it.
 
 		[[nodiscard]] inline c::Bool writeFile(
 			const StringView &loc, c::ListSubResourceData &subResources, const c::DDSInfo &info,
