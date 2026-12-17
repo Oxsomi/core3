@@ -24,6 +24,7 @@
 #include "types/container/hash_set_impl.h"
 #include "graphics/generic/interface.h"
 #include "graphics/generic/descriptor_table.h"
+#include "graphics/generic/descriptor_table_internal.h"
 #include "graphics/generic/descriptor_heap.h"
 #include "graphics/generic/descriptor_layout.h"
 #include "graphics/generic/device_buffer.h"
@@ -988,6 +989,18 @@ Bool DescriptorTableRef_setDescriptors(
 						0, "DescriptorTableRef_setDescriptors() (RW)Texture2DMS can't be used as a regular texture"
 					));
 
+				//A texture and a texture register only go together when their dimensions match; this is the
+				// shared predicate the bindless lookup and the push descriptor validation use as well
+
+				const U8 mismatch = DescriptorTable_textureRegisterMismatch(type, &tex);
+
+				if(mismatch)
+					retError(clean, Error_invalidParameter(
+						3, mismatch,
+						"DescriptorTableRef_setDescriptors() a Texture3D register needs a 3D texture and a 3D "
+						"texture needs a Texture3D register, a Texture2DMS register needs a texture with sampleCount"
+					));
+
 				//Default the arrayCount to the right size
 
 				if(isArrayType && !d.texture.arrayCount)
@@ -1412,6 +1425,13 @@ Bool DescriptorTableRef_findBindlessRegister(
 		if (otherResourceType == 0) {
 
 			UnifiedTexture tex = TextureRef_getUnifiedTexture(resource, NULL);
+
+			//The lookup only hands out a register the texture's dimensions match; the write path refuses a
+			// mismatch with the same predicate, so a mismatching register is simply not a legal bind here
+
+			if(DescriptorTable_textureRegisterMismatch(type, &tex))
+				continue;
+
 			ETextureFormatId formatId = tex.textureFormatId;
 
 			if (isDepthStencil)

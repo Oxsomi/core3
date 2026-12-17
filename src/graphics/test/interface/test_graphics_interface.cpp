@@ -544,6 +544,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulLayoutSwitch(t, deviceRef);
 	c::Test_graphicsBindfulCbuffer(t, deviceRef);
 	c::Test_graphicsBindfulRwTexture(t, deviceRef);
+	Test_graphicsBindfulTextureType(t, deviceRef);
 	c::Test_graphicsBindfulArray(t, deviceRef);
 	c::Test_graphicsBindfulSpaces(t, deviceRef);
 	c::Test_graphicsBindfulIndirect(t, deviceRef);
