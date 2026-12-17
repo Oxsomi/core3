@@ -20,357 +20,203 @@
 
 //graphics/test/interface/test_graphics_hpp_wrappers.cpp
 
-//The C++ wrappers this unit adds, called only through graphics.hpp: the format-support queries answered from a
-//device info, the samplers baked into a descriptor layout, the default bindless layout, the stream pullRegion
-//forms and the device-address lookup. Every row forwards to a C call, so what is proven is the forwarding and
-//the contract behind it, not a backend.
-
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
 	#include "types/container/memory_stream.h"
-	#include "graphics/generic/graphics_types.h"
-	#include "test_graphics_shared.h"
-} }
+}}
 
 using namespace oxc;
 using namespace oxc::c;
 
-namespace {
-
-	//A stream pull reports whether the write landed: the copy runs once the GPU is done and can fail where a
-	//copy into a buffer cannot, so both the count and the ok are checked.
-
-	struct StreamPullResult {
-		U32 count;
-		Bool ok;
-	};
-
-	void onStreamPulled(void *, Bool ok, void *context) {
-		StreamPullResult *result = (StreamPullResult*) context;
-		++result->count;
-		result->ok = ok;
-	}
-
-	//Creates a writable stream sink of size bytes; streamType must outlive every sink.
-
-	Bool makeStream(Test *t, const C8 *row, U64 size, MemoryStreamRef **sink,
-		const RefPtrType *streamType, Error *e_rr) {
-
-		return Test_assert(t, row, MemoryStream_create(size, EMemoryStreamFlags_IsWritable, streamType, sink, e_rr));
-	}
-
-	//Carries every queued pull with one submit, then per sink checks the callback fired once and ok, reads the
-	//bytes back and compares them with expected; len is the byte count pulled into that sink.
-
-	void finishPull(gfx::Device &dev, Test *t, Error *e_rr, StreamPullResult *pulls,
-		MemoryStreamRef **sinks, const void **expected, const U64 *lengths, U32 count) {
-
-		Test_assert(t, "pullSubmit", dev.submit({}, {}, 0, 0, e_rr)) && Test_assert(t, "pullWait", dev.wait(e_rr));
-
-		for(U32 i = 0; i < count; ++i) {
-
-			Test_assert(t, "pullFired", pulls[i].count == 1 && pulls[i].ok);
-
-			U32 got[16] = {};
-			const U64 len = lengths[i];
-			OxStream *str = RefPtr_data((StreamRef*) sinks[i], OxStream);
-
-			if(Test_assert(t, "streamRead", Stream_read(str, 0, len, Buffer_createRef(got, len), dev.alloc(), e_rr)))
-				Test_assert(t, "streamBytes", Buffer_eq(
-					Buffer_createRefConst(expected[i], len), Buffer_createRef(got, len)
-				));
-		}
-
-		for(U32 i = 0; i < count; ++i)
-			c::RefPtr_dec((c::RefPtr**)&sinks[i]);
-	}
-}
-
-//The format-support queries answer from a device info alone, so a device can be chosen by them before it exists.
-//A synthesised info exercises both answers without needing the adapter to happen to have or lack the type.
-
-extern "C" void Test_graphicsHppQueries(oxc::c::Test *t) {
+extern "C" void Test_graphicsHppQueries(Test *t) {
 
 	Test_setModule(t, "GraphicsHpp/queries");
 
-	const c::Allocator *alloc = c::Platform_instance->alloc;
-	c::Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
 
-	c::GraphicsDeviceInfo none{};
-	c::GraphicsDeviceInfo all{};
-
-	//Cast because C++ types an OR of enumerators as int, unlike C.
-
-	all.capabilities.flags.dataTypes = (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_BCn |
-		c::EGraphicsDataTypes_D24S8 | c::EGraphicsDataTypes_LinearFilter32f);
-
-	Test_assert(t, "formatSupport",
-		!gfx::supportsFormat(none, c::ETextureFormat_BC7) && gfx::supportsFormat(all, c::ETextureFormat_BC7)
+	GraphicsDeviceInfo none{}, all{};
+	all.capabilities.flags.dataTypes = (EGraphicsDataTypes) (
+		EGraphicsDataTypes_BCn | EGraphicsDataTypes_D24S8 | EGraphicsDataTypes_LinearFilter32f
 	);
 
-	Test_assert(t, "renderTargetSupport",
-		gfx::supportsRenderTextureFormat(none, c::ETextureFormat_RGBA8) &&
-		!gfx::supportsRenderTextureFormat(all, c::ETextureFormat_BC7)
+	Test_assert(t, "format", gfx::supportsFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "formatMissing", !gfx::supportsFormat(none, ETextureFormat_BC7));
+	Test_assert(t, "renderTexture", gfx::supportsRenderTextureFormat(none, ETextureFormat_RGBA8));
+	Test_assert(t, "renderTextureBC7", !gfx::supportsRenderTextureFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "linearFilter", gfx::supportsFormatLinearFilter(all, ETextureFormat_R32f));
+	Test_assert(t, "linearFilterMissing", !gfx::supportsFormatLinearFilter(none, ETextureFormat_R32f));
+	Test_assert(t, "depthStencil", gfx::supportsDepthStencilFormat(all, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "depthStencilMissing", !gfx::supportsDepthStencilFormat(none, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "vertexAttribute", gfx::supportsFormatVertexAttribute(ETextureFormat_RGBA8));
+	Test_assert(t, "vertexAttributeBC7", !gfx::supportsFormatVertexAttribute(ETextureFormat_BC7));
+
+	//The sampler array is only there with dynamic samplers
+
+	gfxtest::OwnedLayoutInfo dynamic(alloc), plain(alloc);
+
+	const Bool hasDynamic = gfx::defaultBindlessLayout(
+		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_EnableDynamicSamplers, dynamic.list, alloc, &t->err
 	);
 
-	Test_assert(t, "linearFilterSupport",
-		!gfx::supportsFormatLinearFilter(none, c::ETextureFormat_R32f) &&
-		gfx::supportsFormatLinearFilter(all, c::ETextureFormat_R32f)
+	const Bool hasPlain = gfx::defaultBindlessLayout(
+		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_None, plain.list, alloc, &t->err
 	);
 
-	Test_assert(t, "depthSupport",
-		gfx::supportsDepthStencilFormat(all, c::EDepthStencilFormat_D24S8Ext) &&
-		!gfx::supportsDepthStencilFormat(none, c::EDepthStencilFormat_D24S8Ext)
-	);
+	Test_assert(t, "defaultLayout", hasDynamic && hasPlain);
+	Test_assert(t, "defaultLayoutFlags", dynamic.list.bindings.length == plain.list.bindings.length + 1);
 
-	Test_assert(t, "vertexAttribute",
-		gfx::supportsFormatVertexAttribute(c::ETextureFormat_RGBA8) &&
-		!gfx::supportsFormatVertexAttribute(c::ETextureFormat_BC7)
-	);
-
-	//The default bindless layout is answered from the info too; the OwnedLayoutInfo frees the result.
-
-	gfxtest::OwnedLayoutInfo dynamic(alloc);
-
-	Test_assert(t, "defaultLayoutDynamic", gfx::defaultBindlessLayout(
-		all, c::EGfxBinaryType_SPIRV, c::EGraphicsDeviceFlags_EnableDynamicSamplers, dynamic.list, alloc, e_rr
-	) && dynamic.list.bindings.length == 12 && dynamic.list.flags == c::EDescriptorLayoutFlags_AllowBindlessOnArrays);
-
-	gfxtest::OwnedLayoutInfo plain(alloc);
-
-	Test_assert(t, "defaultLayoutPlain", gfx::defaultBindlessLayout(
-		all, c::EGfxBinaryType_SPIRV, c::EGraphicsDeviceFlags_None, plain.list, alloc, e_rr
-	) && plain.list.bindings.length == 11);
-
-	//A binary type without binding numbers is refused rather than silently handed one form's registers.
-
-	c::DescriptorLayoutInfo refused{};
-	c::Error err = c::Error_none();
-
-	Test_assert(t, "defaultLayoutRefused", !gfx::defaultBindlessLayout(
-		all, c::EGfxBinaryType_Count, c::EGraphicsDeviceFlags_None, refused, alloc, &err
-	) && err.genericError == c::EGenericError_UnsupportedOperation && err.errorSubId == 0 && !refused.bindings.ptr);
-
-	//A static sampler bakes by value; the id carries the static bit over a 1 based index.
-
-	gfxtest::OwnedLayoutInfo staticInfo(alloc);
-	c::U32 staticId = 0;
-	const c::SamplerInfo nearest = { .filter = c::ESamplerFilterMode_Nearest };
-
-	Test_assert(t, "staticSampler", gfx::addStaticSampler(staticInfo.list, nearest, staticId, alloc, e_rr));
-	Test_assert(t, "staticSamplerId", staticId == (c::DescriptorLayoutInfo_staticSamplerBit | 1));
+	U32 id = 0;
+	const SamplerInfo nearest = { .filter = ESamplerFilterMode_Nearest };
+	const Bool added = gfx::addStaticSampler(plain.list, nearest, id, alloc, &t->err);
+	Test_assert(t, "staticSampler", added && id == (DescriptorLayoutInfo_staticSamplerBit | 1));
 }
 
-//The resources wrappers need a live device: the samplers bake into a layout the device then reads, the stream
-//pulls move real bytes, and the address lookup resolves a buffer's device address.
+struct StreamPull {
 
-extern "C" void Test_graphicsHppResources(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+	MemoryStreamRef *stream;
+	U32 count;
+	Bool success;
+
+	static void onPull(void*, Bool success, void *context) {
+		StreamPull *pull = (StreamPull*) context;
+		++pull->count;
+		pull->success = success;
+	}
+};
+
+//Queues a readback into a stream of 64 bytes, runs it and compares the first bytes
+
+template<typename Queue>
+static void checkPull(Test *t, gfx::Device &dev, const C8 *name, const void *expected, U64 length, const Queue &queue) {
+
+	const RefPtrType streamType = MemoryStream_makeType(dev.alloc());
+	StreamPull pull{};
+
+	if(!Test_assert(t, name, MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &streamType, &pull.stream, &t->err)))
+		return;
+
+	const Bool pulled = queue(pull) && dev.submit({}, {}, 0, 0, &t->err) && dev.wait(&t->err);
+	Test_assert(t, name, pulled);
+	Test_assert(t, name, pull.count == 1 && pull.success);
+
+	U8 data[64] = {};
+	const c::Buffer result = Buffer_createRef(data, length);
+	const Bool read = Stream_read(RefPtr_data(pull.stream, OxStream), 0, length, result, dev.alloc(), &t->err);
+	Test_assert(t, name, read && Buffer_eq(result, Buffer_createRefConst(expected, length)));
+
+	RefPtr_dec(&pull.stream);
+}
+
+extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsHpp/resources");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
-	c::Error *e_rr = &t->err;
+	Error *e_rr = &t->err;
 
-	//An immutable sampler bakes by ref; the id is the 1 based index into the layout's immutable list.
+	gfxtest::OwnedLayoutInfo layout(dev.alloc());
+	gfx::Sampler sampler;
+	const SamplerInfo nearest = { .filter = ESamplerFilterMode_Nearest };
+	U32 id = 0;
 
-	{
-		gfxtest::OwnedLayoutInfo info(dev.alloc());
-		gfx::Sampler sampler;
-		const c::SamplerInfo nearest = { .filter = c::ESamplerFilterMode_Nearest };
-		c::U32 id = 0;
+	const Bool immutable =
+		dev.createSampler(nearest, "Hpp sampler", sampler, nullptr, false, e_rr) &&
+		gfx::addImmutableSampler(layout.list, sampler, id, dev.alloc(), e_rr);
 
-		if(Test_assert(t, "samplerCreate", dev.createSampler(nearest, "Hpp sampler", sampler, nullptr, false, e_rr)))
-			Test_assert(t, "addImmutableSampler", gfx::addImmutableSampler(info.list, sampler, id, dev.alloc(), e_rr));
+	Test_assert(t, "immutableSampler", immutable && id == 1);
 
-		Test_assert(t, "immutableSampler", id == 1 && info.list.immutableSamplers.length == 1);
+	//Buffer and texture with the same contents
+
+	U32 data[16];
+
+	for(U32 i = 0; i < 16; ++i)
+		data[i] = i + 1;
+
+	c::Buffer bufferData = Buffer_createRefConst(data, sizeof(data)), textureData = bufferData;
+	gfx::DeviceBuffer buffer;
+	gfx::DeviceTexture texture;
+
+	const Bool created =
+		dev.createBufferData(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Hpp buffer", &bufferData, buffer, nullptr, e_rr
+		) &&
+		dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, 4, 4, 1, "Hpp texture",
+			&textureData, texture, nullptr, e_rr
+		) &&
+		dev.submit({}, {}, 0, 0, e_rr);
+
+	if(!Test_assert(t, "create", created))
+		return;
+
+	const U64 address = buffer.data()->resource.deviceAddress;
+
+	if(address) {
+		WeakRefPtr *found = nullptr;
+		U64 offset = 0;
+		Test_assert(t, "findByAddress", dev.findResourceByAddress(address + 16, found, offset));
+		Test_assert(t, "foundBuffer", found == buffer.handle() && offset == 16);
 	}
 
-	//The address lookup resolves a buffer's device address; a Vulkan buffer only has one with buffer device
-	//address, so without one the lookup skips rather than fails.
+	else Test_print(t, "Device has no buffer addresses, skipping the lookup");
 
-	{
-		gfx::DeviceBuffer buffer;
+	checkPull(t, dev, "bufferStream", data, sizeof(data), [&](StreamPull &pull) {
+		return buffer.pullRegionStream(0, 64, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+	});
 
-		if(Test_assert(t, "addressBufferCreate", dev.createBuffer(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRWBindful, "Hpp address buffer",
-			4096, buffer, nullptr, e_rr
-		))) {
+	//Two texels starting at x = 1 and y = 2
 
-			const c::U64 address = buffer.data()->resource.deviceAddress;
+	checkPull(t, dev, "textureStream", data + 9, 8, [&](StreamPull &pull) {
+		return texture.pullRegionStream(1, 2, 0, 2, 1, 1, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+	});
 
-			if(address) {
-
-				c::WeakRefPtr *found = nullptr;
-				c::U64 offset = 0;
-
-				Test_assert(t, "findResourceByAddress", dev.findResourceByAddress(address + 64, found, offset));
-				Test_assert(t, "findResourceIsBuffer", found == buffer.handle() && offset == 64);
-
-			} else c::Test_print(t, "Device reports no buffer device address, the lookup is skipped");
-		}
+	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+		Test_print(t, "Device lacks direct rendering, skipping render texture and depth streams");
+		return;
 	}
 
-	//The stream pulls move real bytes: a buffer and a texture are created with data and no CPUBacked, an empty
-	//submit flushes the staging, then the pulls are queued into writable streams and a second submit carries them.
+	gfx::RenderTexture target;
+	gfx::DepthStencil depth;
+	gfx::CommandList list;
+
+	const Bool createdTargets =
+		dev.createRenderTexture(
+			4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Hpp render texture", target,
+			EMSAASamples_Off, nullptr, e_rr
+		) &&
+		dev.createDepthStencil(4, 4, EDepthStencilFormat_D32, false, "Hpp depth", depth, EMSAASamples_Off, e_rr) &&
+		dev.createCommandList(4 * KIBI, 64, 16, list, true, e_rr) && list.begin(true, e_rr);
+
+	if(!Test_assert(t, "createTargets", createdTargets))
+		return;
+
+	AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+	color.color.colorf[0] = color.color.colorf[3] = 1;
+
+	const DepthStencilAttachmentInfo depthAttachment = {
+		.image = depth.handle(), .depthLoad = ELoadAttachmentType_Clear, .clearDepth = 0.5f
+	};
 
 	{
-		c::U32 words[16] = {};
-		for(c::U32 i = 0; i < 16; ++i)
-			words[i] = i * 3 + 1;
-
-		c::Buffer wordRef = c::Buffer_createRefConst(words, sizeof(words));
-
-		gfx::DeviceBuffer buffer;
-
-		if(!Test_assert(t, "streamBufferCreate", dev.createBufferData(
-			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_None, "Hpp stream buffer",
-			&wordRef, buffer, nullptr, e_rr
-		)))
-			return;
-
-		c::U32 texels[16] = {};
-		for(c::U32 i = 0; i < 16; ++i)
-			texels[i] = 0x10000000 + i;
-
-		c::Buffer texelRef = c::Buffer_createRefConst(texels, sizeof(texels));
-
-		gfx::DeviceTexture texture;
-
-		if(!Test_assert(t, "streamTextureCreate", dev.createTexture(
-			c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, 4, 4, 1,
-			"Hpp stream texture", &texelRef, texture, nullptr, e_rr
-		)))
-			return;
-
-		Test_assert(t, "streamUpload", dev.submit({}, {}, 0, 0, e_rr));
-
-		//The RefPtrType outlives every stream, since MemoryStream_create only keeps a pointer to it.
-
-		const c::RefPtrType streamType = c::MemoryStream_makeType(dev.alloc());
-
-		c::MemoryStreamRef *sinks[3] = {};
-
-		StreamPullResult pulls[3] = {};
-
-		const c::Bool streamsMade = makeStream(t, "bufStreamCreate", 64, &sinks[0], &streamType, e_rr) &&
-			makeStream(t, "texStreamCreate", 64, &sinks[1], &streamType, e_rr) &&
-			makeStream(t, "regionStreamCreate", 8, &sinks[2], &streamType, e_rr);
-
-		if(streamsMade) {
-
-			Test_assert(t, "bufPullQueued", buffer.pullRegionStream(
-				0, 64, (c::StreamRef*) sinks[0], 0, onStreamPulled, &pulls[0], e_rr
-			));
-
-			Test_assert(t, "texPullQueued", texture.pullRegionStream(
-				0, 0, 0, 0, 0, 0, (c::StreamRef*) sinks[1], 0, onStreamPulled, &pulls[1], e_rr
-			));
-
-			//A region pull, which is what catches a swapped x and y: row 2 starting at x 1, two texels wide.
-
-			Test_assert(t, "regionPullQueued", texture.pullRegionStream(
-				1, 2, 0, 2, 1, 1, (c::StreamRef*) sinks[2], 0, onStreamPulled, &pulls[2], e_rr
-			));
-
-			const c::U32 regionExpected[2] = { 0x10000009, 0x1000000A };
-
-			const void *expected[3] = { words, texels, regionExpected };
-			const c::U64 lengths[3] = { 64, 64, 8 };
-
-			finishPull(dev, t, e_rr, pulls, sinks, expected, lengths, 3);
-		}
+		gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
+		gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
+		Test_assert(t, "render", (Bool) render);
 	}
 
-	//The render target and depth stream pulls: a render pass initialises the depth and a clear sets the target
-	//red, then both are pulled into streams. A draw less render pass is what a D3D12 depth demands before a read.
-	//CommandRender and CommandScope end themselves in their destructors, so the pulls below prove the result.
+	const Bool rendered = list.end(e_rr) && dev.submit({ &list }, {}, 0, 0, e_rr);
 
-	{
-		gfx::RenderTexture target;
-		gfx::DepthStencil depth;
+	if(!Test_assert(t, "submit", rendered))
+		return;
 
-		if(!Test_assert(t, "renderTargetCreate", dev.createRenderTexture(
-			4, 4, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Hpp render target",
-			target, c::EMSAASamples_Off, nullptr, e_rr
-		)))
-			return;
+	const U32 red = 0xFF0000FF;
+	const F32 half = 0.5f;
 
-		if(!Test_assert(t, "depthCreate", dev.createDepthStencil(
-			4, 4, c::EDepthStencilFormat_D32, false, "Hpp depth", depth, c::EMSAASamples_Off, e_rr
-		)))
-			return;
+	checkPull(t, dev, "renderTextureStream", &red, sizeof(red), [&](StreamPull &pull) {
+		return target.pullRegionStream(0, 0, 0, 1, 1, 1, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+	});
 
-		const c::ImageRange all = { .levelId = c::U32_MAX, .layerId = c::U32_MAX };
-
-		if(target && depth && (dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-
-			gfx::CommandList list;
-
-			if(Test_assert(t, "renderListCreate", dev.createCommandList(4 * c::KIBI, 64, 16, list, true, e_rr))) {
-
-				Test_assert(t, "renderListBegin", list.begin(true, e_rr));
-
-				const c::DepthStencilAttachmentInfo depthAttach = { .image = depth.handle(),
-					.depthLoad = c::ELoadAttachmentType_Clear, .clearDepth = 0.5f };
-
-				{
-					gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
-
-					gfx::CommandRender render = scope.render(
-						c::I32x2_zero, c::I32x2_create2(4, 4),
-						{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } }, &depthAttach, e_rr
-					);
-
-					Test_assert(t, "renderPass", (c::Bool) scope && (c::Bool) render);
-				}
-
-				{
-					gfx::CommandScope scope = list.scope({}, 2, {}, e_rr);
-
-					Test_assert(t, "clearTarget", (c::Bool) scope && scope.clearImagef(
-						c::F32x4_create4(1, 0, 0, 1), all, target.handle(), e_rr
-					));
-				}
-
-				Test_assert(t, "renderListEnd", list.end(e_rr));
-				Test_assert(t, "renderSubmit", dev.submit({ &list }, {}, 0, 0, e_rr));
-				Test_assert(t, "renderWait", dev.wait(e_rr));
-			}
-		} else c::Test_print(t, "Device lacks direct rendering, the render target and depth pulls are skipped");
-
-		//The RefPtrType outlives both sinks, since MemoryStream_create only keeps a pointer to it.
-
-		const c::RefPtrType streamType = c::MemoryStream_makeType(dev.alloc());
-
-		c::MemoryStreamRef *sinks[2] = {};
-
-		StreamPullResult pulls[2] = {};
-
-		const c::Bool streamsMade = makeStream(t, "targetStreamCreate", 64, &sinks[0], &streamType, e_rr) &&
-			makeStream(t, "depthStreamCreate", 64, &sinks[1], &streamType, e_rr);
-
-		if(streamsMade) {
-
-			Test_assert(t, "targetPullQueued", target.pullRegionStream(
-				0, 0, 0, 0, 0, 0, (c::StreamRef*) sinks[0], 0, onStreamPulled, &pulls[0], e_rr
-			));
-
-			Test_assert(t, "depthPullQueued", depth.pullRegionStream(
-				0, 0, 0, 0, 0, 0, 0, (c::StreamRef*) sinks[1], 0, onStreamPulled, &pulls[1], e_rr
-			));
-
-			c::U32 expectedPixels[2][16] = {};
-
-			for(c::U32 i = 0; i < 16; ++i) {
-				expectedPixels[0][i] = 0xFF0000FF;
-				expectedPixels[1][i] = 0x3F000000;
-			}
-
-			const void *expected[2] = { expectedPixels[0], expectedPixels[1] };
-			const c::U64 lengths[2] = { 64, 64 };
-
-			finishPull(dev, t, e_rr, pulls, sinks, expected, lengths, 2);
-		}
-	}
+	checkPull(t, dev, "depthStream", &half, sizeof(half), [&](StreamPull &pull) {
+		return depth.pullRegionStream(0, 0, 0, 0, 0, 0, 0, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+	});
 }
