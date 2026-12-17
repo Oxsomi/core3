@@ -1689,21 +1689,15 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				//Do NOT clear result before the C call. The caller may pass an info borrowed from result
-				//(Device::info() returns ref.data()->info) and GraphicsDeviceRef_create reads every borrowed
-				//input during the call, so the previous owner must stay alive until the call returns.
-
+				const c::GraphicsDeviceInfo ownInfo = info;        //info can be from result
+				result = Device();
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
-				)) {
-					result = Device();   //clear-on-failure: leave result empty when creation is refused
+					instance.handle(), &ownInfo, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
+				))
 					return false;
-				}
 
-				//The move-assign releases the previous owner only now, after the call has consumed every
-				//borrowed input, so recreating over a live device is safe.
 				result.ref = RefPtr<c::GraphicsDevice>::adopt(raw);
 				return true;
 			}
