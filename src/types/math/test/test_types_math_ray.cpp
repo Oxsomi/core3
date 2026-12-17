@@ -29,10 +29,12 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 static Bool isClose(const oxc::F32x4 &a, const oxc::F32x4 &b) {
-	return F32x4_eqApproxAdv4(a.handle(), b.handle(), 0, 1e-4f);
+	return a.eqApprox(b, 0, 1e-4f);
 }
 
 static Bool isClose(F32 a, F32 b) { return F32_abs(a - b) <= 1e-4f; }
+
+static const F32 notANumber = F32_fromU32Bits(0x7FC00000);
 
 struct RayRow {
 	const C8 *name;
@@ -54,7 +56,8 @@ static void Test_rayTriangle(Test *t) {
 		{ { "triangleEdge", { 0.5f, 0, 0 }, { 0, 0, 1 }, true, 5 }, { 0.5f, 0.5f, 0 } },
 		{ { "triangleMiss", { 1, 1, 0 }, { 0, 0, 1 }, false, 0 }, {} },
 		{ { "triangleBehind", { 0.2f, 0.3f, 10 }, { 0, 0, 1 }, false, 0 }, {} },
-		{ { "triangleParallel", { 0.2f, 0.3f, 0 }, { 1, 0, 0 }, false, 0 }, {} }
+		{ { "triangleParallel", { 0.2f, 0.3f, 0 }, { 1, 0, 0 }, false, 0 }, {} },
+		{ { "triangleNaN", { notANumber, 0, 0 }, { 0, 0, 1 }, false, 0 }, {} }
 	};
 
 	for(const TriangleRow &row : rows) {
@@ -83,7 +86,8 @@ static void Test_rayBox(Test *t) {
 		{ "boxDiagonal", { -5, -5, -5 }, { 1, 1, 1 }, true, 4 },
 		{ "boxAlongFace", { -5, 1, 0 }, { 1, 0, 0 }, true, 4 },
 		{ "boxMiss", { -5, 2, 0 }, { 1, 0, 0 }, false, 0 },
-		{ "boxBehind", { 5, 0, 0 }, { 1, 0, 0 }, false, 0 }
+		{ "boxBehind", { 5, 0, 0 }, { 1, 0, 0 }, false, 0 },
+		{ "boxNaN", { notANumber, 0, 0 }, { 1, 0, 0 }, false, 0 }
 	};
 
 	for(const RayRow &row : rows) {
@@ -105,7 +109,8 @@ static void Test_raySphere(Test *t) {
 		{ "sphereTangent", { 2, 0, 0 }, { 0, 0, 1 }, true, 10 },
 		{ "sphereMiss", { 3, 0, 0 }, { 0, 0, 1 }, false, 0 },
 		{ "sphereBehind", { 0, 0, 20 }, { 0, 0, 1 }, false, 0 },
-		{ "sphereNoDirection", { 0, 0, 0 }, { 0, 0, 0 }, false, 0 }
+		{ "sphereNoDirection", { 0, 0, 0 }, { 0, 0, 0 }, false, 0 },
+		{ "sphereNaN", { notANumber, 0, 0 }, { 0, 0, 1 }, false, 0 }
 	};
 
 	for(const RayRow &row : rows) {

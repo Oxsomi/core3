@@ -38,7 +38,7 @@ Bool Ray##T##_fromViewport(T##x4x4 inverseViewProjection, T ndcX, T ndcY, Ray##T
 	const T##x4 pb = T##x4_div(b, T##x4_xxxx4(T##x4_w(b)));                                                     \
 	const T##x4 delta = T##x4_sub(pb, pa);                                                                      \
 																												\
-	if(T##x4_sqLen3(delta) == 0)                                                                                \
+	if(!(T##x4_sqLen3(delta) > 0))                                                                              \
 		return false;                                                                                           \
 																												\
 	ray->origin = T##x4_setWCopy(pa, 0);                                                                        \
@@ -67,6 +67,10 @@ Bool Ray##T##_intersectAabb(Ray##T ray, T##x4 aabbMin, T##x4 aabbMax, T *t) {   
 		else {                                                                                                  \
 			const T t1 = (mi - o) / d;                                                                          \
 			const T t2 = (ma - o) / d;                                                                          \
+																												\
+			if(T##_isNaN(t1) || T##_isNaN(t2))                                                                  \
+				return false;                                                                                   \
+																												\
 			tMin = T##_max(tMin, T##_min(t1, t2));                                                              \
 			tMax = T##_min(tMax, T##_max(t1, t2));                                                              \
 		}                                                                                                       \
@@ -94,7 +98,7 @@ Bool Ray##T##_intersectSphere(Ray##T ray, T##x4 center, T radius, T *t) {       
 	const T##x4 offset = T##x4_sub(toCenter, T##x4_mul(ray.direction, T##x4_xxxx4(closest)));                   \
 	const T halfChordSq = radius * radius - T##x4_sqLen3(offset);                                               \
 																												\
-	if(halfChordSq < 0)                                                                                         \
+	if(!(halfChordSq >= 0))                                                                                     \
 		return false;                                                                                           \
 																												\
 	const T halfChord = T##_sqrt(halfChordSq / dirSq);                                                          \
@@ -125,18 +129,18 @@ Bool Ray##T##_intersectTriangle(                                                
 	const T##x4 tv = T##x4_sub(ray.origin, p0);                                                                 \
 	const T u = T##x4_dot3(tv, pv) * inv;                                                                       \
 																												\
-	if(u < 0 || u > 1)                                                                                          \
+	if(!(u >= 0 && u <= 1))                                                                                     \
 		return false;                                                                                           \
 																												\
 	const T##x4 qv = T##x4_cross3(tv, e1);                                                                      \
 	const T v = T##x4_dot3(ray.direction, qv) * inv;                                                            \
 																												\
-	if(v < 0 || u + v > 1)                                                                                      \
+	if(!(v >= 0 && u + v <= 1))                                                                                 \
 		return false;                                                                                           \
 																												\
 	const T hit = T##x4_dot3(e2, qv) * inv;                                                                     \
 																												\
-	if(hit < 0)                                                                                                 \
+	if(!(hit >= 0))                                                                                             \
 		return false;                                                                                           \
 																												\
 	if(t)                                                                                                       \
