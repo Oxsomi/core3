@@ -54,6 +54,7 @@ void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsCommandSpanArgs(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
