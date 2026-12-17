@@ -19,6 +19,7 @@
 
 add_subdirectory(types)
 add_subdirectory(formats)
+add_subdirectory(text)
 
 if(EnableTests AND OxC3TestExecutables)
 	add_subdirectory(tools/package_simple)		# Required to create oiCAs to attach as virtual files
