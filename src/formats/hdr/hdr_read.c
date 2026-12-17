@@ -345,10 +345,10 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 				CharString value = CharString_trim(CharString_createRefCStrConst(line + 9));
 
 				if(!CharString_parseDouble(value, &parsed))
-					retError(clean, Error_invalidParameter(0, 9, "HDR_readHeader()::EXPOSURE value isn't a number"));
+					retError(clean, Error_invalidParameter(0, 11, "HDR_readHeader()::EXPOSURE value isn't a number"));
 
 				if(!(parsed > 0))
-					retError(clean, Error_invalidParameter(0, 10, "HDR_readHeader()::EXPOSURE value isn't above 0"));
+					retError(clean, Error_invalidParameter(0, 12, "HDR_readHeader()::EXPOSURE value isn't above 0"));
 
 				exposure *= (F32) parsed;
 			}

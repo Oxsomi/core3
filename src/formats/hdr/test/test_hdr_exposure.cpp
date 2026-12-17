@@ -43,10 +43,10 @@ extern "C" void Test_HDRExposureValues(Test *t) {
 		{ "trailing space", "EXPOSURE=2 \n", 2, 0 },
 		{ "tabs", "EXPOSURE=\t2\t\n", 2, 0 },
 		{ "repeated", "EXPOSURE= 2\nEXPOSURE= 3\n", 6, 0 },
-		{ "not a number", "EXPOSURE=abc\n", 0, 9 },
-		{ "empty", "EXPOSURE=\n", 0, 9 },
-		{ "zero", "EXPOSURE=0\n", 0, 10 },
-		{ "negative", "EXPOSURE=-2\n", 0, 10 }
+		{ "not a number", "EXPOSURE=abc\n", 0, 11 },
+		{ "empty", "EXPOSURE=\n", 0, 11 },
+		{ "zero", "EXPOSURE=0\n", 0, 12 },
+		{ "negative", "EXPOSURE=-2\n", 0, 12 }
 	};
 
 	static const U8 pixel[4] = { 0x80, 0x40, 0x20, 129 };
