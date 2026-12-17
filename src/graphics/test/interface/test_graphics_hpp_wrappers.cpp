@@ -21,12 +21,8 @@
 //graphics/test/interface/test_graphics_hpp_wrappers.cpp
 
 #include "test_graphics_shared.hpp"
+#include "types/container/memory_stream.hpp"
 
-namespace oxc { namespace c {
-	#include "types/container/memory_stream.h"
-}}
-
-using namespace oxc;
 using namespace oxc::c;
 
 extern "C" void Test_graphicsHppQueries(Test *t) {
@@ -40,26 +36,26 @@ extern "C" void Test_graphicsHppQueries(Test *t) {
 		EGraphicsDataTypes_BCn | EGraphicsDataTypes_D24S8 | EGraphicsDataTypes_LinearFilter32f
 	);
 
-	Test_assert(t, "format", gfx::supportsFormat(all, ETextureFormat_BC7));
-	Test_assert(t, "formatMissing", !gfx::supportsFormat(none, ETextureFormat_BC7));
-	Test_assert(t, "renderTexture", gfx::supportsRenderTextureFormat(none, ETextureFormat_RGBA8));
-	Test_assert(t, "renderTextureBC7", !gfx::supportsRenderTextureFormat(all, ETextureFormat_BC7));
-	Test_assert(t, "linearFilter", gfx::supportsFormatLinearFilter(all, ETextureFormat_R32f));
-	Test_assert(t, "linearFilterMissing", !gfx::supportsFormatLinearFilter(none, ETextureFormat_R32f));
-	Test_assert(t, "depthStencil", gfx::supportsDepthStencilFormat(all, EDepthStencilFormat_D24S8Ext));
-	Test_assert(t, "depthStencilMissing", !gfx::supportsDepthStencilFormat(none, EDepthStencilFormat_D24S8Ext));
-	Test_assert(t, "vertexAttribute", gfx::supportsFormatVertexAttribute(ETextureFormat_RGBA8));
-	Test_assert(t, "vertexAttributeBC7", !gfx::supportsFormatVertexAttribute(ETextureFormat_BC7));
+	Test_assert(t, "format", oxc::gfx::supportsFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "formatMissing", !oxc::gfx::supportsFormat(none, ETextureFormat_BC7));
+	Test_assert(t, "renderTexture", oxc::gfx::supportsRenderTextureFormat(none, ETextureFormat_RGBA8));
+	Test_assert(t, "renderTextureBC7", !oxc::gfx::supportsRenderTextureFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "linearFilter", oxc::gfx::supportsFormatLinearFilter(all, ETextureFormat_R32f));
+	Test_assert(t, "linearFilterMissing", !oxc::gfx::supportsFormatLinearFilter(none, ETextureFormat_R32f));
+	Test_assert(t, "depthStencil", oxc::gfx::supportsDepthStencilFormat(all, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "depthStencilMissing", !oxc::gfx::supportsDepthStencilFormat(none, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "vertexAttribute", oxc::gfx::supportsFormatVertexAttribute(ETextureFormat_RGBA8));
+	Test_assert(t, "vertexAttributeBC7", !oxc::gfx::supportsFormatVertexAttribute(ETextureFormat_BC7));
 
 	//The sampler array is only there with dynamic samplers
 
-	gfxtest::OwnedLayoutInfo dynamic(alloc), plain(alloc);
+	oxc::gfxtest::OwnedLayoutInfo dynamic(alloc), plain(alloc);
 
-	const Bool hasDynamic = gfx::defaultBindlessLayout(
+	const Bool hasDynamic = oxc::gfx::defaultBindlessLayout(
 		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_EnableDynamicSamplers, dynamic.list, alloc, &t->err
 	);
 
-	const Bool hasPlain = gfx::defaultBindlessLayout(
+	const Bool hasPlain = oxc::gfx::defaultBindlessLayout(
 		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_None, plain.list, alloc, &t->err
 	);
 
@@ -68,13 +64,13 @@ extern "C" void Test_graphicsHppQueries(Test *t) {
 
 	U32 id = 0;
 	const SamplerInfo nearest = { .filter = ESamplerFilterMode_Nearest };
-	const Bool added = gfx::addStaticSampler(plain.list, nearest, id, alloc, &t->err);
+	const Bool added = oxc::gfx::addStaticSampler(plain.list, nearest, id, alloc, &t->err);
 	Test_assert(t, "staticSampler", added && id == (DescriptorLayoutInfo_staticSamplerBit | 1));
 }
 
 struct StreamPull {
 
-	MemoryStreamRef *stream;
+	oxc::RefPtr<MemoryStream> stream;
 	U32 count;
 	Bool success;
 
@@ -88,41 +84,42 @@ struct StreamPull {
 //Queues a readback into a stream of 64 bytes, runs it and compares the first bytes
 
 template<typename Queue>
-static void checkPull(Test *t, gfx::Device &dev, const C8 *name, const void *expected, U64 length, const Queue &queue) {
+static void checkPull(Test *t, oxc::gfx::Device &dev, const C8 *name, const void *expected, U64 length, const Queue &queue) {
 
-	const RefPtrType streamType = MemoryStream_makeType(dev.alloc());
-	StreamPull pull{};
+	const oxc::MemoryStreamType types(dev.alloc());
+	MemoryStreamRef *stream = NULL;
 
-	if(!Test_assert(t, name, MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &streamType, &pull.stream, &t->err)))
+	if(!Test_assert(t, name, MemoryStream_create(64, EMemoryStreamFlags_IsWritable, &types.type, &stream, &t->err)))
 		return;
+
+	StreamPull pull{};
+	pull.stream = oxc::RefPtr<MemoryStream>::adopt(stream);
 
 	const Bool pulled = queue(pull) && dev.submit({}, {}, 0, 0, &t->err) && dev.wait(&t->err);
 	Test_assert(t, name, pulled);
 	Test_assert(t, name, pull.count == 1 && pull.success);
 
 	U8 data[64] = {};
-	const c::Buffer result = Buffer_createRef(data, length);
-	const Bool read = Stream_read(RefPtr_data(pull.stream, OxStream), 0, length, result, dev.alloc(), &t->err);
+	const Buffer result = Buffer_createRef(data, length);
+	const Bool read = Stream_read(RefPtr_data(pull.stream.handle(), OxStream), 0, length, result, dev.alloc(), &t->err);
 	Test_assert(t, name, read && Buffer_eq(result, Buffer_createRefConst(expected, length)));
-
-	RefPtr_dec(&pull.stream);
 }
 
 extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "GraphicsHpp/resources");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	gfxtest::OwnedLayoutInfo layout(dev.alloc());
-	gfx::Sampler sampler;
+	oxc::gfxtest::OwnedLayoutInfo layout(dev.alloc());
+	oxc::gfx::Sampler sampler;
 	const SamplerInfo nearest = { .filter = ESamplerFilterMode_Nearest };
 	U32 id = 0;
 
 	const Bool immutable =
 		dev.createSampler(nearest, "Hpp sampler", sampler, nullptr, false, e_rr) &&
-		gfx::addImmutableSampler(layout.list, sampler, id, dev.alloc(), e_rr);
+		oxc::gfx::addImmutableSampler(layout.list, sampler, id, dev.alloc(), e_rr);
 
 	Test_assert(t, "immutableSampler", immutable && id == 1);
 
@@ -133,9 +130,9 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 	for(U32 i = 0; i < 16; ++i)
 		data[i] = i + 1;
 
-	c::Buffer bufferData = Buffer_createRefConst(data, sizeof(data)), textureData = bufferData;
-	gfx::DeviceBuffer buffer;
-	gfx::DeviceTexture texture;
+	Buffer bufferData = Buffer_createRefConst(data, sizeof(data)), textureData = bufferData;
+	oxc::gfx::DeviceBuffer buffer;
+	oxc::gfx::DeviceTexture texture;
 
 	const Bool created =
 		dev.createBufferData(
@@ -162,13 +159,13 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 	else Test_print(t, "Device has no buffer addresses, skipping the lookup");
 
 	checkPull(t, dev, "bufferStream", data, sizeof(data), [&](StreamPull &pull) {
-		return buffer.pullRegionStream(0, 64, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+		return buffer.pullRegionStream(0, 64, pull.stream.handle(), 0, StreamPull::onPull, &pull, e_rr);
 	});
 
 	//Two texels starting at x = 1 and y = 2
 
 	checkPull(t, dev, "textureStream", data + 9, 8, [&](StreamPull &pull) {
-		return texture.pullRegionStream(1, 2, 0, 2, 1, 1, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+		return texture.pullRegionStream(1, 2, 0, 2, 1, 1, pull.stream.handle(), 0, StreamPull::onPull, &pull, e_rr);
 	});
 
 	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
@@ -176,9 +173,9 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 		return;
 	}
 
-	gfx::RenderTexture target;
-	gfx::DepthStencil depth;
-	gfx::CommandList list;
+	oxc::gfx::RenderTexture target;
+	oxc::gfx::DepthStencil depth;
+	oxc::gfx::CommandList list;
 
 	const Bool createdTargets =
 		dev.createRenderTexture(
@@ -199,8 +196,8 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 	};
 
 	{
-		gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
-		gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
+		oxc::gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
+		oxc::gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
 		Test_assert(t, "render", (Bool) render);
 	}
 
@@ -213,10 +210,10 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 	const F32 half = 0.5f;
 
 	checkPull(t, dev, "renderTextureStream", &red, sizeof(red), [&](StreamPull &pull) {
-		return target.pullRegionStream(0, 0, 0, 1, 1, 1, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+		return target.pullRegionStream(0, 0, 0, 1, 1, 1, pull.stream.handle(), 0, StreamPull::onPull, &pull, e_rr);
 	});
 
 	checkPull(t, dev, "depthStream", &half, sizeof(half), [&](StreamPull &pull) {
-		return depth.pullRegionStream(0, 0, 0, 0, 0, 0, 0, pull.stream, 0, StreamPull::onPull, &pull, e_rr);
+		return depth.pullRegionStream(0, 0, 0, 0, 0, 0, 0, pull.stream.handle(), 0, StreamPull::onPull, &pull, e_rr);
 	});
 }

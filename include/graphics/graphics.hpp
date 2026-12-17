@@ -46,7 +46,7 @@
 //   calls keep compiling. RAII destructors that must call an end*() swallow its error; call
 //   end(e_rr) explicitly when it matters.
 //
-//NOT wrapped: render passes (no C creator); pipeline serialization (SPFile); BLAS/TLAS from a cache;
+//NOT wrapped: render passes and BLAS/TLAS from a cache (no C creator); pipeline serialization (SPFile);
 // pipeline executables; shader targets; reading a Swapchain back.
 
 #pragma once
