@@ -356,7 +356,6 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 namespace {
 
 	struct DeviceApp {
-
 		oxc::c::InputDevice *added, *removed;
 
 		void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice *d) { added = d; }
