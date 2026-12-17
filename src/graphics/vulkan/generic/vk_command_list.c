@@ -183,10 +183,11 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		DeviceBuffer *frameData = DeviceBufferRef_ptr(device->frameData[device->fifId]);
 
-		//Without VK_KHR_push_descriptor the device emulates it with one set per frame in flight, already
+		//The globals layout holds one set, so its nativePushDescriptors is exactly the device's own
+		// VK_KHR_push_descriptor; without it the device emulates with one set per frame in flight, already
 		// written to that frame's globals buffer, so the emulated path binds it instead of pushing.
 
-		if (deviceExt->cmdPushDescriptorSet) {
+		if(cbufferExt->nativePushDescriptors) {
 
 			const VkDescriptorBufferInfo bufferInfo = (VkDescriptorBufferInfo) {
 				.buffer = DeviceBuffer_ext(frameData, Vk)->buffer,
@@ -348,7 +349,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 			if(!setWriteCount)
 				continue;
 
-			if(deviceExt->cmdPushDescriptorSet)
+			if(pushExt->nativePushDescriptors)
 				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, setWriteCount, setWrites);
 
 			else {
@@ -759,7 +760,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 						if(writeCount) {
 
-							if(deviceExt->cmdPushDescriptorSet)
+							if(pushExt->nativePushDescriptors)
 								deviceExt->cmdPushDescriptorSet(
 									buffer, VK_PIPELINE_BIND_POINT_COMPUTE, *copyLayoutExt,
 									pushExt->setIds[0], writeCount, writes

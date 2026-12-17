@@ -272,6 +272,16 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 	U8 setPresent = 0;
 	Bool hasPushDescriptor = info.flags & EDescriptorLayoutFlags_HasPushDescriptors;
 
+	//A pipeline layout holds at most one set layout with the push bit
+	// (VUID-VkPipelineLayoutCreateInfo-pSetLayouts-00293), so only a push layout with exactly one set
+	// takes the native bit; a wider push layout keeps every set regular and the command list emulates
+	// its pushes instead (VkGraphicsDevice_allocPushDescriptorSet).
+
+	const Bool nativePush = hasPushDescriptor && uniqueSetCounter == 1 &&
+		(device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_PerformantPushDescriptor);
+
+	layoutExt->nativePushDescriptors = nativePush;
+
 	//Both kinds of push descriptor are emulated where VK_KHR_push_descriptor is missing, which is what keeps
 	// android emulators usable: gfxstream drops the extension from the guest.
 	//The device's own globals layout gets one set per frame in flight, written once and bound unchanged,
@@ -360,13 +370,12 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 				setInfo[linkId].flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
 			}
 
-			//A push descriptor set layout can't have sets allocated from it. Without native push descriptors,
-			// this stays a regular layout so emulation can allocate sets with a lifetime tied to their frame.
+			//A push descriptor set layout can't have sets allocated from it. Where the layout doesn't push
+			// natively, which is every layout but a single set one on a device with VK_KHR_push_descriptor
+			// (nativePush above), this stays a regular layout so emulation can allocate sets with a lifetime
+			// tied to their frame.
 
-			if (
-				hasPushDescriptor &&
-				(device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_PerformantPushDescriptor)
-			)
+			if(nativePush)
 				setInfo[linkId].flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
 
 			setPresent |= 1 << linkId;
