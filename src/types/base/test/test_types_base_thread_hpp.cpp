@@ -70,25 +70,25 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 	Test_assert(test, "destructor waits and releases", completed == 2 && *live == 0);
 }
 
-struct ThreadNameTest {
-
-	const oxc::c::C8 *name;
-	oxc::c::C8 result[256];
-	oxc::c::Bool set, get, smallBuffer;
-
-	//On its own thread, since the name of the main thread is the name of the process on Linux
-
-	static void run(void *object) {
-		ThreadNameTest *self = (ThreadNameTest*) object;
-		self->set = oxc::Thread::setName(self->name);
-		self->get = oxc::Thread::getName(self->result, sizeof(self->result));
-		self->smallBuffer = oxc::Thread::getName(self->result, 1);
-	}
-};
-
 extern "C" void Test_threadName(oxc::c::Test *test, const oxc::c::Allocator *alloc) {
 
 	using namespace oxc::c;
+
+	struct ThreadNameTest {
+
+		const C8 *name;
+		C8 result[256];
+		Bool set, get, smallBuffer;
+
+		//On its own thread, since the name of the main thread is the name of the process on Linux
+
+		static void run(void *object) {
+			ThreadNameTest *self = (ThreadNameTest*) object;
+			self->set = oxc::Thread::setName(self->name);
+			self->get = oxc::Thread::getName(self->result, sizeof(self->result));
+			self->smallBuffer = oxc::Thread::getName(self->result, 1);
+		}
+	};
 
 	const struct {
 		const C8 *row, *name;
@@ -106,7 +106,7 @@ extern "C" void Test_threadName(oxc::c::Test *test, const oxc::c::Allocator *all
 
 		oxc::Thread thread;
 		const Bool ran = oxc::Thread::init(thread, alloc, ThreadNameTest::run, &state, &test->err) && thread.join(&test->err);
-		Test_assert(test, row.row, ran && state.set && state.get);
+		Test_assert(test, "thread name set and read", ran && state.set && state.get);
 
 		U64 length = 0;
 
@@ -115,7 +115,7 @@ extern "C" void Test_threadName(oxc::c::Test *test, const oxc::c::Allocator *all
 
 		#if _PLATFORM_TYPE != PLATFORM_WEB
 			Test_assert(test, row.row, !state.result[length] && (length == row.minLength || !row.name[length]));
-			Test_assert(test, row.row, !state.smallBuffer);
+			Test_assert(test, "thread name buffer too small", !state.smallBuffer);
 		#endif
 	}
 
