@@ -906,6 +906,7 @@ Bool CharString_formatDecimal(F64 v, U8 precision, C8 out[CharString_decimalLen]
 Bool CharString_appendFormatVariadic(const Allocator *alloc, CharString *s, Error *e_rr, const C8 *format, va_list args) {
 
 	Bool s_uccess = true;
+	CharString scratch = CharString_createNull();
 
 	if(!s || !format)
 		retError(clean, Error_nullPointer(!s ? 1 : 3, "CharString_appendFormatVariadic()::s and format are required"));
@@ -926,16 +927,22 @@ Bool CharString_appendFormatVariadic(const Allocator *alloc, CharString *s, Erro
 	if(!len)
 		goto clean;
 
-	//The resize keeps a byte past the new length for the terminator vsnprintf writes.
+	//The format or a string argument can point into s, even when it has room for the append.
+	C8 local[256];
 
-	gotoIfError3(clean, CharString_resize(s, oldLen + (U64) len, ' ', alloc, e_rr));
+	if((U64) len >= sizeof(local))
+		gotoIfError3(clean, CharString_create(' ', (U64) len, alloc, &scratch, e_rr));
 
-	if(vsnprintf(s->ptrNonConst + oldLen, (size_t) len + 1, format, args) < 0) {
-		CharString_resize(s, oldLen, ' ', alloc, NULL);        //Shrinking only moves the terminator back
+	C8 *text = scratch.ptr ? scratch.ptrNonConst : local;
+
+	if(vsnprintf(text, (size_t) len + 1, format, args) < 0)
 		retError(clean, Error_stderr(0, "CharString_appendFormatVariadic() vsnprintf failed"));
-	}
+
+	const CharString suffix = CharString_createRefSizedConst(text, (U64) len, true);
+	gotoIfError3(clean, CharString_appendString(s, &suffix, alloc, e_rr));
 
 clean:
+	CharString_free(&scratch, alloc);
 	return s_uccess;
 }
 
