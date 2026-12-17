@@ -146,7 +146,7 @@
 			pump(600 * MS);
 
 			if(f16MaximizeSeen)
-				Test_assert(t, "syntheticMaximize", true);
+				Test_print(t, "OK: syntheticMaximize observed the maximize resize");
 
 			else Test_print(t, "WARN: maximize click didn't produce resize event");
 

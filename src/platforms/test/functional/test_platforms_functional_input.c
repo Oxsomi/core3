@@ -287,7 +287,7 @@ static void Test_mouse(Test *t) {
 			}
 
 			if (leftClicked)
-				Test_assert(t, "syntheticClick", true);
+				Test_print(t, "OK: syntheticClick observed the left click");
 
 			else Test_print(t, "WARN: xdotool click injection didn't fire within timeout");
 
@@ -435,7 +435,7 @@ static void Test_typeChar(Test *t) {
 			if (!syntheticOK)
 				Test_print(t, "WARN: synthetic typeChar didn't produce 'Hello world', may be layout-dependent");
 
-			else Test_assert(t, "syntheticHello", syntheticOK);
+			else Test_print(t, "OK: syntheticHello produced the expected text");
 
 			//Reset for interactive round
 			CharString_free(&typedText, t->alloc);
@@ -1020,7 +1020,7 @@ static void Test_mouseDraw(Test *t) {
 			Test_assert(t, "operatorDraw", anyChanged);
 		}
 
-		else Test_assert(t, "syntheticDraw", true);
+		else Test_print(t, "OK: syntheticDraw observed the pixel change");
 	}
 
 clean:
