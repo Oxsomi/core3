@@ -102,9 +102,6 @@ typedef enum EGfxRegisterType EGfxRegisterType;
 
 Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *view, U32 *viewId, Error *e_rr);
 
-//The view type a register type names. The view cache and VkDescriptor_loseRef both key on it, so a
-// Texture2D binding never reuses the 2D array view a Texture2DArray binding created for the same range.
-
 VkImageViewType VkRegisterType_viewType(EGfxRegisterType type);
 
 typedef enum EVkBlockFlags {

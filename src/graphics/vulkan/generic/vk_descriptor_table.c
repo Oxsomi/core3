@@ -43,15 +43,6 @@ void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfx
 	if(!resource)
 		return;
 
-	//getView fills a missing count as 1 before it deposits the view; comparing the caller's raw range
-	// would never find that view, so fill the counts the same way before the search.
-
-	if(!texture.arrayCount)
-		texture.arrayCount = 1;
-
-	if(!texture.mipCount)
-		texture.mipCount = 1;
-
 	UnifiedTexture tex = TextureRef_getUnifiedTexture(resource, NULL);
 	VkUnifiedTexture *texExt = TextureRef_getImgExtT(resource, Vk, 0, texture.imageId);
 
@@ -107,8 +98,8 @@ void VkDescriptorTable_loseRef(DescriptorTable *table, U64 i, U64 j) {
 	if(type >= EGfxRegisterType_TextureStart && type < EGfxRegisterType_TextureEnd) {
 
 		if(layoutBind.count > 1)
-			VkDescriptor_loseRef(tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j],
-				layoutBind.registerType
+			VkDescriptor_loseRef(
+				tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j], layoutBind.registerType
 			);
 
 		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture, layoutBind.registerType);

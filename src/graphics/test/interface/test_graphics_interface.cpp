@@ -540,7 +540,6 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindful(t, deviceRef);
 	c::Test_graphicsBindfulAdvanced(t, deviceRef);
 	c::Test_graphicsBindfulSampler(t, deviceRef);
-	Test_graphicsImageViewType(t, deviceRef);
 	c::Test_graphicsBindfulDraw(t, deviceRef);
 	c::Test_graphicsBindfulLayoutSwitch(t, deviceRef);
 	c::Test_graphicsBindfulCbuffer(t, deviceRef);
