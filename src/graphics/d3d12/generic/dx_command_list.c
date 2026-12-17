@@ -1368,6 +1368,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 		case ECommandOp_DrawIndirect:
 		case ECommandOp_DrawIndirectCount:
+		case ECommandOp_DispatchMesh:
 		case ECommandOp_Draw: {
 
 			//Bind viewport and scissor
@@ -1419,6 +1420,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			DxCommandBufferState_bindDescriptors(temp, device, temp->pipeline, false);
 
 			PipelineGraphicsInfo *graphicsShader = Pipeline_info(PipelineRef_ptr(temp->pipeline), PipelineGraphicsInfo);
+			const Bool isMeshDraw = op == ECommandOp_DispatchMesh;
 			D3D12_PRIMITIVE_TOPOLOGY topology = 0;
 
 			if(graphicsShader->patchControlPoints)
@@ -1441,7 +1443,9 @@ void DX_WRAP_FUNC(CommandList_process)(
 				case ETopologyMode_LineStripAdj:           topology = D3D_PRIMITIVE_TOPOLOGY_LINESTRIP_ADJ;           break;
 			}
 
-			if (temp->boundPrimitiveTopology != topology) {
+			//A mesh pipeline has no input assembler, so its topology, index buffer and vertex buffers stay unset.
+
+			if(!isMeshDraw && temp->boundPrimitiveTopology != topology) {
 				buffer->lpVtbl->IASetPrimitiveTopology(buffer, topology);
 				temp->boundPrimitiveTopology = (U8) topology;
 			}
@@ -1449,6 +1453,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			//Bind index buffer
 
 			if (
+				!isMeshDraw &&
 				temp->tempBoundBuffers.indexBuffer &&
 				(
 					temp->boundBuffers.indexBuffer != temp->tempBoundBuffers.indexBuffer ||
@@ -1477,7 +1482,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			//Bind vertex buffers
 
-			{
+			if(!isMeshDraw) {
 				D3D12_VERTEX_BUFFER_VIEW vertexBuffers[16] = { 0 };
 
 				U32 start = 16, end = 0;
@@ -1541,6 +1546,13 @@ void DX_WRAP_FUNC(CommandList_process)(
 					draw.count, draw.instanceCount,
 					draw.vertexOffset, draw.indexOffset
 				);
+			}
+
+			//Mesh draws
+
+			else if(op == ECommandOp_DispatchMesh) {
+				DispatchCmd meshCmd = *(const DispatchCmd*)data;
+				buffer->lpVtbl->DispatchMesh(buffer, meshCmd.groups[0], meshCmd.groups[1], meshCmd.groups[2]);
 			}
 
 			//Indirect draws

@@ -224,6 +224,35 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			"but geometry shaders aren't supported"
 		));
 
+	//Validate if stages are allowed due to MeshShader
+
+	if (
+		(stageFlags & ((1 << EGfxPipelineStage_MeshExt) | (1 << EGfxPipelineStage_TaskExt))) &&
+		!(device->info.capabilities.flags.features & EGraphicsFeatures_MeshShader)
+	)
+		retError(clean, Error_unsupportedOperation(
+			12,
+			"GraphicsDeviceRef_createPipelineGraphics()::info contains a mesh or task stage, "
+			"but mesh shaders aren't supported"
+		));
+
+	//A mesh stage replaces the whole vertex to geometry range
+
+	const U64 meshReplaces =
+		(1 << EGfxPipelineStage_Vertex) | (1 << EGfxPipelineStage_Hull) |
+		(1 << EGfxPipelineStage_Domain) | (1 << EGfxPipelineStage_GeometryExt);
+
+	if(((stageFlags >> EGfxPipelineStage_MeshExt) & 1) && (stageFlags & meshReplaces))
+		retError(clean, Error_invalidOperation(
+			25,
+			"GraphicsDeviceRef_createPipelineGraphics()::a mesh pipeline can't have vertex, hull, domain or geometry stages"
+		));
+
+	if(!((stageFlags >> EGfxPipelineStage_MeshExt) & 1) && ((stageFlags >> EGfxPipelineStage_TaskExt) & 1))
+		retError(clean, Error_invalidOperation(
+			26, "GraphicsDeviceRef_createPipelineGraphics()::a task stage needs a mesh stage"
+		));
+
 	//TODO: Implement renderPass here! Also don't forgor to properly handle check if this is the same device
 
 	if(info->renderPass)
@@ -508,8 +537,8 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			case EGfxPipelineStage_GeometryExt:  stage->stageType = EPipelineStage_GeometryExt;  break;
 			case EGfxPipelineStage_Hull:         stage->stageType = EPipelineStage_Hull;         break;
 			case EGfxPipelineStage_Domain:       stage->stageType = EPipelineStage_Domain;       break;
-
-			//TODO: Mesh and task shaders
+			case EGfxPipelineStage_MeshExt:      stage->stageType = EPipelineStage_MeshExt;      break;
+			case EGfxPipelineStage_TaskExt:      stage->stageType = EPipelineStage_TaskExt;      break;
 
 			default:
 				retError(clean, Error_invalidParameter(

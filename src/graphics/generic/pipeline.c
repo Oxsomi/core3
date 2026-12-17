@@ -31,7 +31,7 @@
 
 const C8 *EPipelineStage_names[] = {
 	"vertex", "pixel", "compute", "geometry", "hull", "domain", "raygeneration", "callable", "miss", "closesthit",
-	"anyhit", "intersection"
+	"anyhit", "intersection", "mesh", "task"
 };
 
 TListImpl(PipelineStage);

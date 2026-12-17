@@ -167,6 +167,33 @@ extern "C" void Test_graphicsConfigVariants(
 		}
 	}
 
+	{
+		using namespace oxc::c;
+
+		Device meshOff = Test_createConfigDevice(
+			t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configNoMeshCreate",
+			GraphicsDeviceCapFlags { .features = EGraphicsFeatures_MeshShader }
+		);
+
+		gfx::DeviceBuffer buffer;
+		gfx::CommandList list;
+
+		const Bool created = meshOff && meshOff.createBuffer(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "No mesh buffer", 256, buffer, nullptr, &t->err
+		) && meshOff.createCommandList(KIBI, 16, 8, list, true, &t->err) && list.begin(true, &t->err);
+
+		if (Test_assert(t, "configNoMeshSetup", created)) {
+
+			const Transition transition = { .resource = buffer.handle(), .stage = EPipelineStage_MeshExt };
+			Error err = Error_none();
+			const gfx::CommandScope scope = list.scope({ transition }, 1, {}, &err);
+
+			Test_assert(t, "configNoMeshTransition",
+				!scope && err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 4
+			);
+		}
+	}
+
 	//39b. EnableDynamicSamplers puts the bindless _samplers[] array back in the default layout.
 	//It is opt in because that array costs a whole descriptor set on Vulkan (set 0, while every resource
 	// array shares set 1) and a sampler heap on both backends, and static samplers cover the ordinary case.
