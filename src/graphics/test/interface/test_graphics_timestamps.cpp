@@ -287,7 +287,10 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
 		timingTest::snapshotWaitsForLock(t, dev, timings, e_rr);
 	#else
-		c::Test_assert(t, "reuseSnapshot", dev.timings(timings, e_rr));
+		{
+			using namespace oxc::c;
+			Test_assert(t, "reuseSnapshot", dev.timings(timings, e_rr));
+		}
 	#endif
 
 	{
