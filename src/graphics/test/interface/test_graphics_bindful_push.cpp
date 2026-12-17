@@ -220,6 +220,191 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 		}
 }
 
+//A default layout work op binds the device's own sets over what the command buffer had bound, so the push
+// trackers have to go stale with it: the next work op on the earlier custom layout has to push again.
+
+extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+	using namespace oxc::c;
+
+	using oxc::gfx::CommandList;
+	using oxc::gfx::DescriptorLayout;
+	using oxc::gfx::DeviceBuffer;
+	using oxc::gfx::Pipeline;
+	using oxc::gfx::PipelineLayout;
+
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
+
+	Test_setModule(t, "Bindful/pushDescriptors");
+
+	Device dev = Device::share(deviceRef);
+
+	//The default pipeline layout is what rebinds the frame's sets, and it only exists with a bindless table.
+
+	if(!Test_assert(t, "hasDefaultLayout", dev.hasBindlessTable()))
+		return;
+
+	OwnedSHFile shader(alloc), defaultShader(alloc);
+
+	if (
+		!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushdesc.oiSH", &shader.list) ||
+		!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_default.oiSH", &defaultShader.list)
+	) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping the push rebind test");
+		return;
+	}
+
+	const U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
+
+	if(entryId == U32_MAX)
+		return;
+
+	OwnedLayoutInfo layoutInfo(alloc);
+	OwnedLayoutInfo pushInfo(alloc);
+
+	if(!Test_assert(t, "detectLayout", dev.detectLayout(
+		shader.list, entryId, layoutInfo.list, nullptr, nullptr, { "params", "output" }, &pushInfo.list,
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
+	)))
+		return;
+
+	DescriptorLayout pushLayout;
+	PipelineLayout pipelineLayout;
+	Pipeline pipeline, defaultPipeline;
+
+	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
+		pushInfo.list, "Push rebind descriptor layout", pushLayout, e_rr
+	)))
+		return;
+
+	PipelineLayoutInfo pipelineLayoutInfo{};
+	pipelineLayoutInfo.pushDescriptors = pushLayout.handle();
+
+	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
+		pipelineLayoutInfo, "Push rebind pipeline layout", pipelineLayout, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
+		shader.list, "main", "Push rebind pipeline", pipeline, {}, &pipelineLayout, e_rr
+	)))
+		return;
+
+	//No layout of its own, so this one runs on the device's default pipeline layout.
+
+	if(!Test_assert(t, "defaultPipelineCreate", dev.createComputePipeline(
+		defaultShader.list, "main", "Default layout pipeline", defaultPipeline, {}, nullptr, e_rr
+	)))
+		return;
+
+	U32 firstData[64] = { 0 };
+	firstData[0] = 3; firstData[1] = 7; firstData[2] = 0; firstData[3] = 0;
+
+	U32 secondData[64] = { 0 };
+	secondData[0] = 5; secondData[1] = 1; secondData[2] = 0xFFu; secondData[3] = 0;
+
+	auto firstRef = Buffer_createRefConst(firstData, sizeof(firstData));
+	auto secondRef = Buffer_createRefConst(secondData, sizeof(secondData));
+
+	DeviceBuffer first, second, outputA, outputB;
+
+	if(!Test_assert(t, "firstCreate", dev.createBufferData(
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params A", &firstRef, first,
+		nullptr, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "secondCreate", dev.createBufferData(
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params B", &secondRef, second,
+		nullptr, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "outputACreate", dev.createBuffer(
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Push rebind output A", 64 * sizeof(U32), outputA, nullptr, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "outputBCreate", dev.createBuffer(
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Push rebind output B", 64 * sizeof(U32), outputB, nullptr, e_rr
+	)))
+		return;
+
+	CommandList commandList, emptyList;
+
+	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
+		return;
+
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
+		return;
+
+	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
+	Test_assert(t, "endEmpty", emptyList.end(e_rr));
+
+	const Descriptor firstDesc = Descriptor_buffer(first.handle(), 0, 0, nullptr, 0);
+	const Descriptor secondDesc = Descriptor_buffer(second.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDescA = Descriptor_buffer(outputA.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDescB = Descriptor_buffer(outputB.handle(), 0, 0, nullptr, 0);
+
+	Test_assert(t, "begin", commandList.begin(true, e_rr));
+
+	{
+		auto scope = commandList.scope({}, 1, {}, e_rr);
+
+		Test_assert(t, "scope", (Bool) scope);
+
+		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "setFirst", scope.setPushDescriptors({ firstDesc, outputDescA }, e_rr));
+		Test_assert(t, "dispatchFirst", scope.dispatch1D(1, e_rr));
+
+		Test_assert(t, "bindDefaultPipeline", scope.setComputePipeline(defaultPipeline, e_rr));
+		Test_assert(t, "dispatchDefault", scope.dispatch1D(1, e_rr));
+
+		//The same custom layout straight after the rebind and with no new push in between, so only the
+		// trackers can say that its descriptors have to go out again.
+
+		Test_assert(t, "bindPipelineNoPush", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "dispatchNoNewPush", scope.dispatch1D(1, e_rr));
+
+		Test_assert(t, "bindPipelineAgain", scope.setComputePipeline(pipeline, e_rr));
+		Test_assert(t, "setSecond", scope.setPushDescriptors({ secondDesc, outputDescB }, e_rr));
+		Test_assert(t, "dispatchAgain", scope.dispatch1D(1, e_rr));
+
+		Test_assert(t, "scopeEnd", scope.end(e_rr));
+	}
+
+	Test_assert(t, "end", commandList.end(e_rr));
+
+	if(TestShaders_submitAndWait(t, deviceRef, commandList.handle())) {
+
+		const Bool pulledA = TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), outputA.handle());
+		const Bool pulledB = TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), outputB.handle());
+
+		if(pulledA && pulledB) {
+
+			const U32 *valuesA = (const U32*) outputA.data()->cpuData.ptr;
+			const U32 *valuesB = (const U32*) outputB.data()->cpuData.ptr;
+
+			Bool firstMatch = true, againMatch = true;
+
+			for(U32 i = 0; i < 64; ++i) {
+				firstMatch &= valuesA[i] == ((i * firstData[0] + firstData[1]) ^ firstData[2]);
+				againMatch &= valuesB[i] == ((i * secondData[0] + secondData[1]) ^ secondData[2]);
+			}
+
+			Test_assert(t, "pushBeforeRebindResults", firstMatch);
+			Test_assert(t, "pushAfterRebindResults", againMatch);
+		}
+	}
+}
+
 //More pushes than fit in one emulation pool, followed by enough asynchronous submits to reuse every
 // frame's pools. Each push writes a different range, so retaining only the latest descriptor values
 // cannot accidentally produce the expected output.
