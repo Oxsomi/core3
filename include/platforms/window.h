@@ -116,6 +116,7 @@ typedef void (*WindowDeviceCallback)(Window*, InputDevice*);
 typedef void (*WindowDeviceButtonCallback)(Window*, InputDevice*, InputHandle, Bool);
 typedef void (*WindowDeviceAxisCallback)(Window*, InputDevice*, InputHandle, F32);
 typedef void (*WindowTypeCallback)(Window*, CharString);
+typedef void (*WindowDropCallback)(Window*, ListCharString paths);
 
 //On apps this is called by the OS when memory is needed and you're expected to quit everything to continue
 //Another useful thing could be for example switching graphics API on windows during development and reloading the same thing
@@ -134,6 +135,7 @@ typedef struct WindowCallbacks {
 	WindowTypeCallback onTypeChar;
 	WindowSaveCallback onSave;
 	WindowLoadCallback onLoad;
+	WindowDropCallback onDropFiles;      //The list and its strings are valid only during the call
 } WindowCallbacks;
 
 //Window itself

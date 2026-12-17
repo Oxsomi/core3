@@ -70,6 +70,9 @@ A window hint asks for behavior (resizable, full screen, a CPU side buffer to wr
 ignored where it does not apply. Creating windows beyond the first is only possible on desktop platforms; elsewhere
 a window fills what the platform already provides (the app's surface, a canvas).
 
+A window can take a file-drop callback: dropping files onto the window hands the app their paths, parsed from the
+platform's drop format. Wayland and Windows will call it; no platform calls it yet.
+
 A monitor describes what a physical window is shown on: its size in pixels and inches, orientation, refresh rate,
 and its subpixel layout, for rendering that depends on it.
 
