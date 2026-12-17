@@ -592,7 +592,9 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 			info.mipBias = F32_castF16(row.mipBias);
 
 			Error err = Error_none();
-			const Bool created = GraphicsDeviceRef_createSampler(deviceRef, info, true, nullptr, &samplerName, &rawSampler, &err);
+			const Bool created = GraphicsDeviceRef_createSampler(
+				deviceRef, info, true, nullptr, &samplerName, &rawSampler, &err
+			);
 
 			Test_assert(t, row.name, !created && err.genericError == EGenericError_InvalidParameter &&
 				err.paramId == 1 && err.errorSubId == row.errorSubId
