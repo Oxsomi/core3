@@ -476,12 +476,8 @@ typedef struct VkDescriptorLayout {
 	VkDescriptorSetLayout layouts[4];
 	U32 setIds[4];
 
-	//Whether this layout's pushes go out natively (VK_KHR_push_descriptor): true only where the device has
-	// the extension AND the layout holds exactly one set, since a pipeline layout allows at most one push-bit
-	// set layout (VUID-VkPipelineLayoutCreateInfo-pSetLayouts-00293). A wider push layout keeps every set a
-	// regular one and the command list emulates the pushes instead (VkGraphicsDevice_allocPushDescriptorSet).
-	Bool nativePushDescriptors;
-	U64 padding;
+	Bool nativePush;        //A pipeline layout can only have one native push descriptor set, so more sets are emulated
+	U8 padding[15];
 } VkDescriptorLayout;
 
 TList(VkDescriptorBufferInfo);

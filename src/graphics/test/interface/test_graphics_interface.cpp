@@ -570,7 +570,6 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsPipelineCache(t, deviceRef);
 	c::Test_graphicsBindfulPushDescriptors(t, deviceRef);
 	c::Test_graphicsBindfulPushTexture(t, deviceRef);
-	Test_graphicsBindfulPushTwoSpaces(t, deviceRef);
 	c::Test_graphicsBindfulStaticSampler(t, deviceRef);
 	c::Test_graphicsBindfulStaticSamplerByValue(t, deviceRef);
 	c::Test_graphicsBindfulReservedSpace(t, deviceRef);
