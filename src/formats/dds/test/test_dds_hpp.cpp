@@ -28,9 +28,9 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The file functions need a platform, which this suite doesn't have, so this only checks that they compile
+//The file functions need a platform, which this suite doesn't have. This is never called and checks that they compile
 
-[[maybe_unused]] static Bool copyFile(
+inline Bool copyFile(
 	const oxc::StringView &from, const oxc::StringView &to, const oxc::file::Types &types, const Allocator *alloc
 ) {
 	DDSInfo info{};
