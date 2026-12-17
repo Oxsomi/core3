@@ -365,52 +365,26 @@ clean:
 	return s_uccess;
 }
 
-//A render pass can declare depth and/or stencil read-only. The backends already enforce that through their own
-// read-only attachment flags (D3D12 sets DSV READ_ONLY_DEPTH/STENCIL, which makes a writing draw a device error),
-// but the Vulkan backend has no equivalent hook, so the same draw succeeds there and silently writes the aspect.
-//The generic layer records the refusal here, once, so both backends agree: a draw that would write an aspect the
-// open render pass marked read-only is refused at record time. A pipeline that only tests depth (no DepthWriteBit)
-// or only reads stencil (write mask 0, or every stencil op Keep) still draws, because it cannot write the aspect.
+//D3D12 reports an error for a draw that writes a read-only aspect, but Vulkan would just write it
 
-static Bool CommandList_validateReadOnlyAspects(CommandList *commandList, PipelineRef *pipelineRef, Error *e_rr) {
+static Bool CommandList_validateReadOnlyAspects(const CommandList *commandList, PipelineRef *pipelineRef, Error *e_rr) {
 
 	Bool s_uccess = true;
 
 	const U16 readOnly = commandList->renderReadOnlyFlags;
+	const DepthStencilState state = Pipeline_info(PipelineRef_ptr(pipelineRef), PipelineGraphicsInfo)->depthStencil;
 
-	if(!readOnly)
-		goto clean;
+	if((readOnly & EStartRenderFlags_DepthReadOnly) && (state.flags & EDepthStencilFlags_DepthWriteBit))
+		retError(clean, Error_invalidState(10, "CommandListRef_draw() pipeline writes depth, but depth is read-only"));
 
-	const DepthStencilState *depthStencil = &Pipeline_info(PipelineRef_ptr(pipelineRef), PipelineGraphicsInfo)->depthStencil;
+	const Bool writesStencil =
+		(state.flags & EDepthStencilFlags_StencilTest) && state.stencilWriteMask && (
+			state.stencilFail != EStencilOp_Keep || state.stencilPass != EStencilOp_Keep ||
+			state.stencilDepthFail != EStencilOp_Keep
+		);
 
-	//Depth is written when the pipeline carries the DepthWriteBit, which is what the backends map to
-	// depthWriteEnable; a test-only pipeline (DepthTest without the write bit) leaves depth untouched.
-
-	if((readOnly & EStartRenderFlags_DepthReadOnly) && (depthStencil->flags & EDepthStencilFlags_DepthWriteBit))
-		retError(clean, Error_invalidState(
-			10,
-			"CommandList_validateReadOnlyAspects() the pipeline writes depth, but the render pass marked depth "
-			"read-only"
-		));
-
-	//Stencil can only be written when the pipeline runs a stencil test with a nonzero write mask and at least one
-	// op that isn't Keep; that is exactly the state the backends apply, so anything else cannot write stencil.
-
-	const Bool stencilWrites = depthStencil->stencilFail != EStencilOp_Keep ||
-		depthStencil->stencilPass != EStencilOp_Keep ||
-		depthStencil->stencilDepthFail != EStencilOp_Keep;
-
-	if (
-		(readOnly & EStartRenderFlags_StencilReadOnly) &&
-		(depthStencil->flags & EDepthStencilFlags_StencilTest) &&
-		depthStencil->stencilWriteMask &&
-		stencilWrites
-	)
-		retError(clean, Error_invalidState(
-			11,
-			"CommandList_validateReadOnlyAspects() the pipeline can write stencil, but the render pass marked "
-			"stencil read-only"
-		));
+	if((readOnly & EStartRenderFlags_StencilReadOnly) && writesStencil)
+		retError(clean, Error_invalidState(11, "CommandListRef_draw() pipeline writes stencil, but stencil is read-only"));
 
 clean:
 	return s_uccess;

@@ -116,12 +116,7 @@ typedef struct CommandList {
 	EDepthStencilFormat boundDepthFormat;
 
 	EMSAASamples boundSampleCount;
-
-	//The read-only aspects the open render pass declared (EStartRenderFlags_DepthReadOnly / _StencilReadOnly).
-	//Set by startRenderExt, cleared by endRenderExt and endScope; a draw that would write a read-only aspect is
-	// refused against these, the way the backends refuse it through their own read-only attachment flags.
-
-	U16 renderReadOnlyFlags;
+	U16 renderReadOnlyFlags;        //EStartRenderFlags_DepthReadOnly and StencilReadOnly of the open render call
 	U16 padding;
 
 	//Timing: set by CommandListRef_setScopeTimingExt before recording. When set, every scope that does not opt out
