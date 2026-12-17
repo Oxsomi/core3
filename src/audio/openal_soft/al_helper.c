@@ -23,18 +23,21 @@
 #include "audio/openal_soft/openal_soft.h"
 #include "types/base/error.h"
 
-Bool alProcessError(ALenum error, Error *e_rr) {
-
-	const C8 *err;
+const C8 *alErrorMessage(ALenum error) {
 
 	switch(error) {
-		case AL_INVALID_NAME:       err = "OpenAL: Invalid name parameter.";           break;
-		case AL_INVALID_ENUM:       err = "OpenAL: Invalid parameter.";                break;
-		case AL_INVALID_VALUE:      err = "OpenAL: Invalid enum parameter value.";     break;
-		case AL_INVALID_OPERATION:  err = "OpenAL: Illegal call.";                     break;
-		case AL_OUT_OF_MEMORY:      err = "OpenAL: Unable to allocate memory.";        break;
-		default:                    err = NULL;                                        break;
+		case AL_INVALID_NAME:       return "OpenAL: Invalid name parameter.";
+		case AL_INVALID_ENUM:       return "OpenAL: Invalid enum parameter.";
+		case AL_INVALID_VALUE:      return "OpenAL: Invalid parameter value.";
+		case AL_INVALID_OPERATION:  return "OpenAL: Illegal call.";
+		case AL_OUT_OF_MEMORY:      return "OpenAL: Unable to allocate memory.";
+		default:                    return NULL;
 	}
+}
+
+Bool alProcessError(ALenum error, Error *e_rr) {
+
+	const C8 *err = alErrorMessage(error);
 
 	if(err && e_rr)
 		*e_rr = Error_invalidState(0, err);
@@ -42,18 +45,21 @@ Bool alProcessError(ALenum error, Error *e_rr) {
 	return !err;
 }
 
-Bool alcProcessError(ALCenum error, Error *e_rr) {
-
-	const C8 *err;
+const C8 *alcErrorMessage(ALCenum error) {
 
 	switch(error) {
-		case ALC_INVALID_DEVICE:    err = "OpenAL: Invalid device.";                   break;
-		case ALC_INVALID_CONTEXT:   err = "OpenAL: Invalid context.";                  break;
-		case ALC_INVALID_ENUM:      err = "OpenAL: Invalid parameter.";                break;
-		case ALC_INVALID_VALUE:     err = "OpenAL: Invalid enum parameter value.";     break;
-		case ALC_OUT_OF_MEMORY:     err = "OpenAL: Unable to allocate memory.";        break;
-		default:                    err = NULL;                                        break;
+		case ALC_INVALID_DEVICE:    return "OpenAL: Invalid device.";
+		case ALC_INVALID_CONTEXT:   return "OpenAL: Invalid context.";
+		case ALC_INVALID_ENUM:      return "OpenAL: Invalid enum parameter.";
+		case ALC_INVALID_VALUE:     return "OpenAL: Invalid parameter value.";
+		case ALC_OUT_OF_MEMORY:     return "OpenAL: Unable to allocate memory.";
+		default:                    return NULL;
 	}
+}
+
+Bool alcProcessError(ALCenum error, Error *e_rr) {
+
+	const C8 *err = alcErrorMessage(error);
 
 	if(err && e_rr)
 		*e_rr = Error_invalidState(0, err);
