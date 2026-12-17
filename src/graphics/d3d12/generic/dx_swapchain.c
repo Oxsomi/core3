@@ -166,8 +166,9 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 			unifiedTexture->currentImageId = 0;
 
 			DxUnifiedTexture *managedImage = TextureRef_getImgExtT(swapchainRef, Dx, 0, i);
+
 			managedImage->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
-			managedImage->lastLayout = D3D12_BARRIER_LAYOUT_COMMON;
+			managedImage->lastLayout = D3D12_BARRIER_LAYOUT_UNDEFINED;
 			managedImage->lastSync = D3D12_BARRIER_SYNC_NONE;
 
 			ID3D12Resource *img = managedImage->image;

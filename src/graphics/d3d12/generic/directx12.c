@@ -31,6 +31,7 @@
 TListImpl(D3D12_TEXTURE_BARRIER);
 TListImpl(D3D12_BUFFER_BARRIER);
 TListImpl(ID3D12PipelineState);
+TListNamedImpl(ListDxTrackedResource);
 
 D3D12_COMPARISON_FUNC mapDxCompareOp(ECompareOp op) {
 	switch(op) {

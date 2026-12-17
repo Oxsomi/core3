@@ -112,6 +112,13 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	const Bool grown = acq >= ELockAcquire_Success &&
 		GraphicsDeviceRef_resizeStagingBuffer(deviceRef, 192 * MIBI, &t->err);
 
+	//Restart the automatic shrink's quiet window
+
+	if(grown) {
+		device->stagingQuietFrames = 0;
+		device->stagingPeakKiB = 0;
+	}
+
 	if(acq == ELockAcquire_Acquired)
 		SpinLock_unlock(&device->lock);
 
@@ -136,6 +143,9 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	//a reference the rows below do not count. After the wait the hold below is the only frame reference, on any adapter
 
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
+		return;
+
+	if(!Test_assert(t, "shrinkLoadKept", bufferOf(device->staging)->resource.size == 192 * MIBI))
 		return;
 
 	oldRef = oxc::RefPtr<DeviceBuffer>::share(device->staging);
