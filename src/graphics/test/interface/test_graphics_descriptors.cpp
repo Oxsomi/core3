@@ -450,12 +450,13 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	{
 		using namespace oxc::c;
 
+		DescriptorLayoutInfo emptyInfo{};
 		gfx::DescriptorLayout emptyLayout;
 		gfx::DescriptorHeap otherHeap;
 		gfx::DescriptorTable emptyTable;
 
 		const Bool created =
-			dev.createDescriptorLayout(DescriptorLayoutInfo{}, "Test empty layout", emptyLayout, e_rr) &&
+			dev.createDescriptorLayout(emptyInfo, "Test empty layout", emptyLayout, e_rr) &&
 			dev.createDescriptorHeap(heapInfo, "Test empty layout heap", otherHeap, e_rr) &&
 			otherHeap.createTable(emptyLayout, "Test empty layout table", emptyTable, EDescriptorTableFlags_None, e_rr);
 
