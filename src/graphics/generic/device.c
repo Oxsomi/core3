@@ -2418,12 +2418,6 @@ static void GraphicsDevice_pullRowMeasures(
 		*yRowOff = range->startRange[1] / alignY;
 }
 
-//Completes the pulls recorded for this frame in flight by copying readback memory into cpuData and firing the
-// callbacks.
-//This never waits itself: both callers already hold proof the frame finished, handleNextFrame through the frame
-// pacing fence wait that gates reusing this slot (~framesInFlight of latency) and wait() through the full stall
-// the caller explicitly asked for.
-
 static void DevicePendingPull_drop(DevicePendingPull *pull, const Allocator *alloc) {
 
 	if(pull->stream && pull->streamCallback)
@@ -2458,6 +2452,12 @@ void GraphicsDevice_dropPendingPulls(GraphicsDevice *device, const RefPtr *resou
 		DevicePendingPull_drop(&pull, alloc);
 	}
 }
+
+//Completes the pulls recorded for this frame in flight by copying readback memory into cpuData and firing the
+// callbacks.
+//This never waits itself: both callers already hold proof the frame finished, handleNextFrame through the frame
+// pacing fence wait that gates reusing this slot (~framesInFlight of latency) and wait() through the full stall
+// the caller explicitly asked for.
 
 static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
