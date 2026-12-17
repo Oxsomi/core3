@@ -285,20 +285,19 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	String selfName(alloc);
 	String nameStr(alloc);
 	String value(alloc);
-	c::Error getErr = c::Error_none();
 
 	Test_assert(
 		t, "get into the name's own String",
-		selfName.createCopy(name) && env::get(selfName.view(), selfName, alloc, &getErr) && selfName == "hello"
+		selfName.createCopy(name) && env::get(selfName.view(), selfName, alloc) && selfName == "hello"
 	);
 
 	Test_assert(
 		t, "get with a separately owned name",
-		nameStr.createCopy(name) && env::get(nameStr.view(), value, alloc, &getErr) && value == "hello"
+		nameStr.createCopy(name) && env::get(nameStr.view(), value, alloc) && value == "hello"
 	);
 
 	Test_setEnv(t, name, NULL);
-	Test_assert(t, "unset empties a populated destination", env::get(name, str, alloc, &getErr) && str.empty());
+	Test_assert(t, "unset empties a populated destination", env::get(name, str, alloc) && str.empty());
 
 	//readOr: the value, the default when unset, the default when it doesn't fit the type.
 
