@@ -109,13 +109,22 @@ extern "C" void Test_CAAddRollback(Test *t) {
 	Test_setModule(t, "CAFile_add: failed allocations");
 
 	U64 fileFailures = 0, folderFailures = 0;
-	Bool files = true, folders = true;
 
 	for(U64 existing = 0; existing < 26; ++existing) {
-		files &= Test_addRollback(t, true, existing, &fileFailures);
-		folders &= Test_addRollback(t, false, existing, &folderFailures);
+
+		const Bool file = Test_addRollback(t, true, existing, &fileFailures);
+		const Bool folder = Test_addRollback(t, false, existing, &folderFailures);
+
+		CharString name = CharString_createNull();
+
+		if(Test_assert(t, "name", CharString_format(t->alloc, &name, &t->err, "%u existing", (U32) existing))) {
+			Test_assert(t, name.ptr, file);
+			Test_assert(t, name.ptr, folder);
+		}
+
+		CharString_free(&name, t->alloc);
 	}
 
-	Test_assert(t, "file add leaves nothing behind", files && fileFailures);
-	Test_assert(t, "folder add leaves nothing behind", folders && folderFailures);
+	Test_assert(t, "file add failed", fileFailures);
+	Test_assert(t, "folder add failed", folderFailures);
 }
