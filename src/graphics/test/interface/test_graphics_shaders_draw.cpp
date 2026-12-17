@@ -587,35 +587,39 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	//Positions in slot 0 and colors in slot 2, slot 1 is empty
 
-	const c::F32 slotData[] = { -1, -1, 3, -1, -1, 3, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1 };
-	dataRef = c::Buffer_createRefConst(slotData, sizeof(slotData));
+	{
+		using namespace oxc::c;
 
-	Test_assert(t, "createSlotBuffer", dev.createBufferData(
-		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, "Shader draw vertex slots",
-		&dataRef, slotBuffer, nullptr, e_rr
-	));
+		const F32 slotData[] = { -1, -1, 3, -1, -1, 3, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1 };
+		dataRef = Buffer_createRefConst(slotData, sizeof(slotData));
 
-	c::PipelineGraphicsInfo slotInfo = flatInfo;
-	slotInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(c::F32) * 2;
-	slotInfo.vertexLayout.bufferStrides12_isInstance1[2] = sizeof(c::F32) * 4;
-	slotInfo.vertexLayout.attributes[0] = { .format = c::ETextureFormatId_RG32f };
-	slotInfo.vertexLayout.attributes[2] = { .bufferId4 = 2, .format = c::ETextureFormatId_RGBA32f };
+		Test_assert(t, "createSlotBuffer", dev.createBufferData(
+			EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "Shader draw vertex slots",
+			&dataRef, slotBuffer, nullptr, e_rr
+		));
 
-	if (slotBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 10, 3, &slotInfo, slotPipeline)) {
+		PipelineGraphicsInfo slotInfo = flatInfo;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[2] = sizeof(F32) * 4;
+		slotInfo.vertexLayout.attributes[0] = { .format = ETextureFormatId_RG32f };
+		slotInfo.vertexLayout.attributes[2] = { .bufferId4 = 2, .format = ETextureFormatId_RGBA32f };
 
-		Test_assert(t, "beginSlots", commandList.begin(true, e_rr));
+		if (slotBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 10, 3, &slotInfo, slotPipeline)) {
 
-		if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), slotPipeline)) {
+			Test_assert(t, "beginSlots", commandList.begin(true, e_rr));
 
-			c::SetPrimitiveBuffersCmd primitives{};
-			primitives.vertexBuffers[0] = primitives.vertexBuffers[2] = slotBuffer.handle();
-			primitives.vertexOffsets[2] = sizeof(c::F32) * 6;
+			if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), slotPipeline)) {
 
-			Test_assert(t, "setSlots", pass.render.setPrimitiveBuffers(primitives, e_rr));
-			Test_assert(t, "drawSlots", pass.render.drawUnindexed(3, 1, e_rr));
+				SetPrimitiveBuffersCmd primitives{};
+				primitives.vertexBuffers[0] = primitives.vertexBuffers[2] = slotBuffer.handle();
+				primitives.vertexOffsets[2] = sizeof(F32) * 6;
 
-			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
-				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF996633u);
+				Test_assert(t, "setSlots", pass.render.setPrimitiveBuffers(primitives, e_rr));
+				Test_assert(t, "drawSlots", pass.render.drawUnindexed(3, 1, e_rr));
+
+				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF996633u);
+			}
 		}
 	}
 
