@@ -95,6 +95,33 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	if(entryId == c::U32_MAX)
 		return;
 
+	//Reflection only: a shallow view over the same file whose two entries are copies of the resolved
+	// entry, the first with its stage rewritten to vertex; the id keeps the binary half and picks entry 1.
+
+	{
+		using namespace oxc::c;
+
+		SHEntry stageViewEntries[2] = {
+			file.list.entries.ptr[(U16) entryId], file.list.entries.ptr[(U16) entryId]
+		};
+
+		SHFile stageView = file.list;
+
+		stageViewEntries[0].stage = (SHPipelineStage) EGfxPipelineStage_Vertex;
+		stageView.entries.ptr = stageViewEntries;
+		stageView.entries.length = 2;
+
+		gfxtest::OwnedLayoutInfo stageViewInfo(dev.alloc());
+
+		if(!Test_assert(t, "detectLayoutStageView", dev.detectLayout(
+			stageView, (entryId & 0xFFFF0000u) | 1, stageViewInfo.list, nullptr, nullptr, {}, nullptr,
+			EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
+		) && stageViewInfo.list.bindings.length == 1 &&
+			stageViewInfo.list.bindings.ptr[0].visibility == ((U32) 1 << (U32) EGfxPipelineStage_Compute)
+		))
+			return;
+	}
+
 	gfx::DescriptorHeap heap;
 	gfx::DescriptorLayout layout;
 	gfx::DescriptorTable table;
