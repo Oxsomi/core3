@@ -38,6 +38,7 @@
 #include "types/container/log.hpp"
 
 #include <type_traits>
+#include <utility>
 #include <limits>
 
 //Pre-include system headers used by the C headers below at global scope; see file.hpp for why <atomic> is here
@@ -154,13 +155,18 @@ namespace oxc {
 			}
 		}
 
-		//The value, or an empty out when unset. out is reset first.
+		//The value, or an empty out when unset.
 
 		[[nodiscard]] inline c::Bool get(
 			const StringView &name, String &out, const c::Allocator &alloc, c::Error *e_rr = nullptr
 		) noexcept {
-			out = String(alloc);
-			return c::Platform_getEnv(name.handle(), &alloc, &out.handle(), e_rr);
+
+			//The name may view out's own storage, so out is replaced once the lookup has read it.
+
+			String value(alloc);
+			const c::Bool found = c::Platform_getEnv(name.handle(), &alloc, &value.handle(), e_rr);
+			out = std::move(value);
+			return found;
 		}
 
 		//No e_rr: a variable that cannot be read reads as absent.
