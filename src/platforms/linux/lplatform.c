@@ -306,9 +306,7 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 
 	if(len <= 0 || !utf8[0]) {
 
-		//No text for this key: hand back its own name as a placeholder, the way keyboard.h documents and the
-		// web backend does outside Chromium. The names come from the buttons generic/keyboard.c registers, so
-		// they cannot drift from EKey. Copied rather than referenced so the result is owned and frees like a label.
+		//No text for this key: return its name as the placeholder keyboard.h documents
 
 		const InputHandle handle = InputDevice_createHandle(keyboard, (U16) key, EInputType_Button);
 		const CharString name = InputDevice_getName(keyboard, handle);
