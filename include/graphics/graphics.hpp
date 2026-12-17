@@ -2452,20 +2452,9 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				//A null pointer that travels with a non zero count is a caller mistake, not an empty span:
-				// refuse it before anything is allocated or resolved.
-
-				if(fileCount && !shFiles) {
+				if((fileCount && !shFiles) || (stageCount && !stageEntries)) {
 					if(e_rr) *e_rr = c::Error_nullPointer(
-						1, "createGraphicsPipeline() shFiles is null with a non zero fileCount"
-					);
-
-					return false;
-				}
-
-				if(stageCount && !stageEntries) {
-					if(e_rr) *e_rr = c::Error_nullPointer(
-						3, "createGraphicsPipeline() stageEntries is null with a non zero stageCount"
+						fileCount && !shFiles ? 1 : 3, "createGraphicsPipeline() shFiles and stageEntries are required"
 					);
 
 					return false;
@@ -2554,12 +2543,10 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				//A list longer than maxPipelineStages is refused whole instead of having its tail dropped.
-
 				if(stageEntries.size() > maxPipelineStages) {
 					if(e_rr) *e_rr = c::Error_outOfBounds(
 						2, stageEntries.size(), maxPipelineStages,
-						"createGraphicsPipeline() stage list is longer than a pipeline supports"
+						"createGraphicsPipeline() has too many stages"
 					);
 
 					return false;
