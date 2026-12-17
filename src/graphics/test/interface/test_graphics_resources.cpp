@@ -577,8 +577,10 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 		const struct {
 			const C8 *name;
 			F32 minLod, maxLod, mipBias;
-			U32 errorSubId;
+			U32 errorSubId;        //0: created
 		} rows[] = {
+			{ "highestMipBias", 1, 1, 4, 0 },
+			{ "lowestMipBias", 1, 1, -4, 0 },
 			{ "badLodRange", 2, 1, 0, 9 },
 			{ "badMipBias", 0, 1, 4.5f, 10 },
 			{ "badNegativeMipBias", 0, 1, -4.5f, 10 }
@@ -595,6 +597,12 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 			const Bool created = GraphicsDeviceRef_createSampler(
 				deviceRef, info, true, nullptr, &samplerName, &rawSampler, &err
 			);
+
+			if (!row.errorSubId) {
+				Test_assert(t, row.name, created);
+				RefPtr_dec(&rawSampler);
+				continue;
+			}
 
 			Test_assert(t, row.name, !created && err.genericError == EGenericError_InvalidParameter &&
 				err.paramId == 1 && err.errorSubId == row.errorSubId

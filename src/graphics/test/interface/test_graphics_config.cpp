@@ -184,7 +184,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 			using namespace oxc::c;
 
-			//There's no bindless array for comparison samplers
+			//OxC3's own layout has no array for comparison samplers
 
 			SamplerInfo comparison{};
 			comparison.enableComparison = true;
@@ -198,6 +198,48 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_assert(t, "configComparisonSampler", created && !sampler.data()->bindlessDescriptorTable);
 
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+			Test_setModule(t, "GraphicsDevice/configVariants");
+
+			//A layout with only an array for comparison samplers
+
+			gfxtest::OwnedLayoutInfo layout(alloc);
+			const Bool isVulkan = instanceOf(instRef)->api == EGraphicsApi_Vulkan;
+
+			const Bool layoutCreated = GraphicsDevice_defaultBindlessLayout(
+				info, isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL, EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
+			);
+
+			if (Test_assert(t, "configComparisonLayout", layoutCreated)) {
+
+				for(U64 i = 0; i < layout.list.bindings.length; ++i)
+					if(layout.list.bindings.ptr[i].registerType == EGfxRegisterType_Sampler)
+						layout.list.bindings.ptrNonConst[i].registerType = EGfxRegisterType_SamplerComparisonState;
+
+				GraphicsDeviceRef *rawDevice = nullptr;
+
+				const Bool deviceCreated = GraphicsDeviceRef_create(
+					instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+					&layout.list, nullptr, &rawDevice, &t->err
+				);
+
+				if (Test_assert(t, "configComparisonDevice", deviceCreated)) {
+
+					Device comparisonDevice = Device::share(rawDevice);
+					RefPtr_dec(&rawDevice);
+
+					gfx::Sampler bindless, plain;
+					const Bool bindlessCreated = comparisonDevice.createSampler(
+						comparison, "Bindless comparison sampler", bindless, nullptr, false, &t->err
+					);
+
+					const Bool plainCreated = comparisonDevice.createSampler(
+						SamplerInfo{}, "Plain sampler", plain, nullptr, false, &t->err
+					);
+
+					Test_assert(t, "configComparisonBindless", bindlessCreated && bindless.data()->bindlessDescriptorTable);
+					Test_assert(t, "configPlainSampler", plainCreated && !plain.data()->bindlessDescriptorTable);
+				}
+			}
 		}
 	}
 

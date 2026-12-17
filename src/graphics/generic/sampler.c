@@ -79,7 +79,7 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 			"GraphicsDeviceRef_createSampler()::bindlessDescriptorTable should be valid if non NULL"
 		));
 
-	//A device whose layout declares no sampler array has nowhere to put a bindless sampler, which is the
+	//A device whose layout declares no array for this type of sampler has nowhere to put a bindless sampler, which is the
 	// default now that EGraphicsDeviceFlags_EnableDynamicSamplers is opt in.
 	//Taking the table anyway would fail every plain createSampler on such a device, for a slot the caller
 	// never asked for; the sampler still works bound, or better, as an immutable one.
@@ -92,10 +92,11 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 		const DescriptorLayout *defaultLayout =
 			device->defaultDescLayout ? DescriptorLayoutRef_ptr(device->defaultDescLayout) : NULL;
 
-		//The default layout only has an array of plain samplers
+		const EGfxRegisterType type = info.enableComparison ? EGfxRegisterType_SamplerComparisonState : EGfxRegisterType_Sampler;
 
-		if(defaultLayout && defaultLayout->anySampler && !info.enableComparison)
-			bindlessDescriptorTable = device->defaultDescriptorTable;
+		for(U64 i = 0; i < (defaultLayout ? defaultLayout->bindlessTypeToBinding.length : 0); ++i)
+			if(defaultLayout->info.bindings.ptr[defaultLayout->bindlessTypeToBinding.ptr[i]].registerType == type)
+				bindlessDescriptorTable = device->defaultDescriptorTable;
 	}
 
 	if(info.filter &~ ESamplerFilterMode_All)
