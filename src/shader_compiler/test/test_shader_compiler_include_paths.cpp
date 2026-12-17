@@ -20,8 +20,8 @@
 
 //shader_compiler/test/test_shader_compiler_include_paths.cpp
 
-#include "platforms/platform.hpp"
 #include "formats/oiSH.hpp"
+#include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
 
