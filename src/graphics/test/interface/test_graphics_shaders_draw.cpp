@@ -63,6 +63,7 @@ namespace oxc { namespace c {
 } }
 
 using namespace oxc;
+using namespace oxc::c;
 
 //Same namespace the C headers landed in, so the definitions here match the declarations in
 //test_graphics_shared.h and the macros in those headers still expand to names that resolve.
@@ -91,6 +92,29 @@ static c::TestShaderPushData drawPush = {};
 
 using gfxtest::DrawPass;
 
+//The wrapper's graphics factory has no form that takes resolved stage ids, so the C entry point gets them
+
+static Bool TestShaders_graphicsCreate(
+	gfx::Device &dev, const ListSHFile *files, const PipelineStage *stages, U64 stageCount,
+	const PipelineGraphicsInfo *info, gfx::Pipeline &pipeline, Error &err
+) {
+
+	ListPipelineStage stageList{};
+	ListPipelineStage_createRefConst(stages, stageCount, &stageList, NULL);
+
+	const CharString name = gfx::name("Shader test graphics pipeline");
+	PipelineRef *raw = NULL;
+
+	if(!GraphicsDeviceRef_createPipelineGraphics(
+		(GraphicsDeviceRef*) dev.handle(), files, &stageList, info, &name, EPipelineFlags_None,
+		(PipelineLayoutRef*) drawPushLayout.handle(), &raw, &err
+	))
+		return false;
+
+	pipeline = gfx::Pipeline(::oxc::RefPtr<Pipeline>::adopt(raw));
+	return true;
+}
+
 static c::Bool TestShaders_graphicsPipelineNamed(
 	c::Test *t, gfx::Device &dev, const c::ListSHFile *files, c::U16 vertexFile, c::U16 pixelFile,
 	const c::C8 *pixelEntry, const c::PipelineGraphicsInfo *info, gfx::Pipeline &pipeline
@@ -108,29 +132,14 @@ static c::Bool TestShaders_graphicsPipelineNamed(
 	if(!drawPushLayout.valid() && !gfxtest::pushConstantLayout(t, dev, files->ptr[pixelFile], pixelId, drawPushLayout))
 		return false;
 
-	//The stage list is built from ids this already resolved, so the C entry point is what takes it: the
-	//wrapper's graphics factory resolves its own entries by name and has no form that accepts them.
-
 	c::PipelineStage stages[2] = {
 		{ .binaryId = vertexId, .shFileId = vertexFile },
 		{ .binaryId = pixelId, .shFileId = pixelFile }
 	};
 
-	c::ListPipelineStage stageList {};
-	c::ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
-
-	const c::CharString name = c::CharString_createRefCStrConst("Shader test graphics pipeline");
-	c::PipelineRef *raw = NULL;
-
-	if(!Test_assert(t, "createGraphicsPipeline", c::GraphicsDeviceRef_createPipelineGraphics(
-		(c::GraphicsDeviceRef*) dev.handle(), files, &stageList, info, &name, c::EPipelineFlags_None,
-		(c::PipelineLayoutRef*) drawPushLayout.handle(), &raw, &t->err
-	)))
-		return false;
-
-	pipeline = gfx::Pipeline(::oxc::RefPtr<c::Pipeline>::share(raw));
-	c::RefPtr_dec(&raw);
-	return true;
+	return Test_assert(t, "createGraphicsPipeline",
+		TestShaders_graphicsCreate(dev, files, stages, 2, info, pipeline, t->err)
+	);
 }
 
 static c::Bool TestShaders_graphicsPipeline(
@@ -169,6 +178,85 @@ static c::Bool TestShaders_closeDraw(c::Test *t, DrawPass &pass, gfx::CommandLis
 	c::Bool ok = Test_assert(t, "renderEnd", pass.render.end(&t->err));
 	ok &= Test_assert(t, "scopeEnd", pass.scope.end(&t->err));
 	return Test_assert(t, "end", commandList.end(&t->err)) && ok;
+}
+
+//The subId of the InvalidOperation refusal, U32_MAX when the pipeline was accepted
+
+static U32 TestShaders_refusedSubId(
+	gfx::Device &dev, const ListSHFile *files, const PipelineStage *stages, U64 stageCount,
+	const PipelineGraphicsInfo *info
+) {
+
+	gfx::Pipeline refused;
+	Error err = Error_none();
+
+	if(TestShaders_graphicsCreate(dev, files, stages, stageCount, info, refused, err))
+		return U32_MAX;
+
+	return err.genericError == EGenericError_InvalidOperation ? err.errorSubId : U32_MAX;
+}
+
+//A hull and domain pair draws patches, so a lone stage or a patch size without the pair is refused
+
+static void TestShaders_tessellation(
+	Test *t, gfx::Device &dev, const ListSHFile &fileList, gfx::CommandList &commandList,
+	gfx::CommandList &emptyList, gfx::RenderTexture &target, const PipelineGraphicsInfo &flatInfo
+) {
+
+	const U32 vertexId = gfxtest::entry(t, dev, fileList.ptr[10], "main");
+	const U32 pixelId = gfxtest::entry(t, dev, fileList.ptr[1], "main");
+	const U32 hullId = gfxtest::entry(t, dev, fileList.ptr[11], "main");
+	const U32 domainId = gfxtest::entry(t, dev, fileList.ptr[12], "main");
+
+	if(vertexId == U32_MAX || pixelId == U32_MAX || hullId == U32_MAX || domainId == U32_MAX) {
+		Test_print(t, "Test shaders have no hull or domain entry, skipping the tessellation rows");
+		return;
+	}
+
+	const PipelineStage vertexStage = { .binaryId = vertexId, .shFileId = 10 };
+	const PipelineStage pixelStage = { .binaryId = pixelId, .shFileId = 1 };
+	const PipelineStage hullStage = { .binaryId = hullId, .shFileId = 11 };
+	const PipelineStage domainStage = { .binaryId = domainId, .shFileId = 12 };
+
+	const PipelineStage hullOnlyStages[3] = { vertexStage, hullStage, pixelStage };
+	const PipelineStage domainOnlyStages[3] = { vertexStage, domainStage, pixelStage };
+	const PipelineStage patchStages[4] = { vertexStage, hullStage, domainStage, pixelStage };
+	const PipelineStage noTessStages[2] = { vertexStage, pixelStage };
+
+	PipelineGraphicsInfo patchInfo = flatInfo;
+	patchInfo.patchControlPoints = 3;
+
+	const U32 hullAlone = TestShaders_refusedSubId(dev, &fileList, hullOnlyStages, 3, &patchInfo);
+	Test_assert(t, "hullAloneRefused", hullAlone == 25);
+
+	const U32 domainAlone = TestShaders_refusedSubId(dev, &fileList, domainOnlyStages, 3, &patchInfo);
+	Test_assert(t, "domainAloneRefused", domainAlone == 25);
+
+	const U32 missingPatchSize = TestShaders_refusedSubId(dev, &fileList, patchStages, 4, &flatInfo);
+	Test_assert(t, "missingPatchSizeRefused", missingPatchSize == 26);
+
+	const U32 patchSizeAlone = TestShaders_refusedSubId(dev, &fileList, noTessStages, 2, &patchInfo);
+	Test_assert(t, "patchSizeWithoutTessellationRefused", patchSizeAlone == 27);
+
+	//Three control points of a triangle covering the 8x8 target
+
+	gfx::Pipeline patchPipeline;
+	const Bool patchCreated = TestShaders_graphicsCreate(dev, &fileList, patchStages, 4, &patchInfo, patchPipeline, t->err);
+
+	Test_assert(t, "patchPipelineCreate", patchCreated);
+
+	if(patchCreated) {
+
+		Test_assert(t, "beginPatch", commandList.begin(true, &t->err));
+
+		drawPush = TestShaderPushData { .color = { 51.f / 255, 1, 153.f / 255, 1 } };
+
+		if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), patchPipeline)) {
+			Test_assert(t, "drawPatch", pass.render.drawUnindexed(3, 1, &t->err));
+			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF99FF33u);
+		}
+	}
 }
 
 // -- 32. Draw execution ----------------------------------------------------------
@@ -210,20 +298,23 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"//OxC3_gtest/test_shaders/test_draw_mrt_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_ps.oiSH",
-		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH"
+		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH",
+		"//OxC3_gtest/test_shaders/test_patch_vs.oiSH",
+		"//OxC3_gtest/test_shaders/test_patch_hs.oiSH",
+		"//OxC3_gtest/test_shaders/test_patch_ds.oiSH"
 	};
 
 	//An SHFile has no handle of its own, so the whole set gets one guard that frees on every exit path.
 
 	struct OwnedFiles {
 
-		c::SHFile files[10] = {};
+		SHFile files[13] = {};
 		const c::Allocator *alloc;
 
 		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 10; ++i)
+			for(U64 i = 0; i < 13; ++i)
 				c::SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
@@ -231,7 +322,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::SHFile *files = owned.files;
 	c::Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 10; ++i)
+	for(U64 i = 0; i < 13; ++i)
 		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
@@ -240,7 +331,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	}
 
 	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 10, &fileList, NULL);
+	ListSHFile_createRefConst(files, 13, &fileList, NULL);
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
@@ -808,6 +899,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"-- draw: %" PRIu32 " MSAA sample counts resolved, %" PRIu32 " not claimed by this adapter",
 		msaaRun, msaaSkipped
 	);
+
+	TestShaders_tessellation(t, dev, fileList, commandList, emptyList, target, flatInfo);
 
 	//These are module statics so every pipeline here can share one layout, which means they outlive the
 	//scope that created them AND would otherwise outlive the device, releasing into one that is already gone.

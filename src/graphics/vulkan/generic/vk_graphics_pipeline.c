@@ -262,11 +262,14 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		.pAttachments = attachments
 	};
 
-	//Topology
+	//Topology, tessellation always draws patches
 
 	VkPrimitiveTopology topology = 0;
 
-	switch (info->topologyMode) {
+	if(info->patchControlPoints)
+		topology = VK_PRIMITIVE_TOPOLOGY_PATCH_LIST;
+
+	else switch(info->topologyMode) {
 
 		default:                           topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;   break;
 		case ETopologyMode_TriangleStrip:  topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;  break;
