@@ -42,8 +42,6 @@ U32 Window_extSize = 0;
 
 Bool AWindowManager_getMonitor(Monitor *monitor);
 
-//aplatform.c owns the env acquire and release rule, shared by the JNI queries below and the keyboard remap there
-
 Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr);
 Bool APlatform_releaseEnv(JavaVM *vm, JNIEnv *env, Bool attached);
 

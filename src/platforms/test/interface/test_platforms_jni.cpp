@@ -34,15 +34,21 @@ using namespace oxc::c;
 	#include <jni.h>
 
 	extern "C" {
-		Bool Test_jniPhysical(void);
-		Bool Test_jniToggle(void);
-		Bool Test_jniRemap(void);
-		Bool Test_jniOrientation(void);
-		Bool Test_jniUnicode(void);
-		Bool Test_jniRefresh(void);
+		Bool Test_jniPhysical();
+		Bool Test_jniToggle();
+		Bool Test_jniRemap();
+		Bool Test_jniOrientation();
+		Bool Test_jniUnicode();
+		Bool Test_jniRefresh();
 
 		Bool Test_platformsJniQuery(
-			Bool (*query)(void), I32 lookup, I32 attach, Bool throws, U32 *attaches, U32 *detaches, U32 *clears
+			Bool (*query)(),
+			I32 lookup,
+			I32 attach,
+			Bool throws,
+			U32 *attaches,
+			U32 *detaches,
+			U32 *clears
 		);
 	}
 
@@ -56,7 +62,7 @@ extern "C" void Test_platformsJniEnv(Test *t) {
 
 		const struct {
 			const C8 *name;
-			Bool (*query)(void);
+			Bool (*query)();
 			jint lookup, attach;
 			Bool throws, expected;
 			U32 attaches, detaches, clears;

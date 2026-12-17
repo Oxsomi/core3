@@ -19,7 +19,6 @@
 */
 
 //platforms/test/interface/android/test_platforms_jni_shared.c
-//In C because JNI callbacks from C take different types for JavaVM and JNIEnv than C++ uses.
 
 #include "types/base/platform_types.h"
 
@@ -114,17 +113,17 @@
 		(void) obj;
 	}
 
-	I32 APlatform_getDeviceOrientation(void);
+	I32 APlatform_getDeviceOrientation();
 	I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId);
-	F32 APlatform_getRefreshRate(void);
+	F32 APlatform_getRefreshRate();
 
-	Bool Test_jniPhysical(void) { return Platform_hasPhysicalKeyboard(); }
-	Bool Test_jniToggle(void) { return Platform_setKeyboardVisibleForced(true, true); }
-	Bool Test_jniOrientation(void) { return APlatform_getDeviceOrientation() == -1; }
-	Bool Test_jniUnicode(void) { return !APlatform_getKeyUnicode(1, 0, 0); }
-	Bool Test_jniRefresh(void) { return APlatform_getRefreshRate() == 0; }
+	Bool Test_jniPhysical() { return Platform_hasPhysicalKeyboard(); }
+	Bool Test_jniToggle() { return Platform_setKeyboardVisibleForced(true, true); }
+	Bool Test_jniOrientation() { return APlatform_getDeviceOrientation() == -1; }
+	Bool Test_jniUnicode() { return !APlatform_getKeyUnicode(1, 0, 0); }
+	Bool Test_jniRefresh() { return APlatform_getRefreshRate() == 0; }
 
-	Bool Test_jniRemap(void) {
+	Bool Test_jniRemap() {
 		Keyboard keyboard = (Keyboard) { 0 };
 		CharString label = CharString_createNull();
 		Error err = Error_none();
@@ -138,7 +137,13 @@
 	}
 
 	Bool Test_platformsJniQuery(
-		Bool (*query)(void), I32 lookup, I32 attach, Bool throws, U32 *attaches, U32 *detaches, U32 *clears
+		Bool (*query)(),
+		I32 lookup,
+		I32 attach,
+		Bool throws,
+		U32 *attaches,
+		U32 *detaches,
+		U32 *clears
 	) {
 
 		static const struct JNIInvokeInterface vmOps = {
