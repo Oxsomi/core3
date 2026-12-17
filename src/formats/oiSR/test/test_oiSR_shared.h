@@ -35,7 +35,3 @@ void Test_SRFileHashAndName(Test *t);               //hash determinism + content
 void Test_SRFileCreateAndWriteGuards(Test *t);      //create flag/feature/memleak guards, write/finalize symbol-parallel guards
 void Test_SRReadHugeCounts(Test *t);                //every header count too big for the stream, before anything is allocated
 void Test_SRWriteFailures(Test *t);                 //each failing write of the stream fails the writer
-
-//test_oiSR_read_created.cpp: SRFile_read refuses an output made by SRFile_create.
-
-void Test_SRReadIntoCreated(Test *t);              //read into a created file refused, file untouched, no leak left

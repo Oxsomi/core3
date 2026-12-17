@@ -137,13 +137,8 @@ Bool SPFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(!offset || !spFile)
 		retError(clean, Error_nullPointer(!offset ? 1 : 4, "SPFile_read()::spFile and offset are required"));
 
-	if(spFile->pipelines.length || spFile->names.entryStrings.length)
+	if(spFile->pipelines.length || DLFile_isAllocated(&spFile->names) || spFile->names.cache.ptr)
 		retError(clean, Error_invalidParameter(4, 0, "SPFile_read()::spFile is already present, possible memleak"));
-
-	//A created output owns its names storage up front; reading into it would overwrite and leak it
-
-	if(DLFile_isAllocated(&spFile->names) || spFile->names.entryStrings.ptr || spFile->names.cache.ptr)
-		retError(clean, Error_invalidParameter(4, 1, "SPFile_read()::spFile already owns names storage, possible memleak"));
 
 	if(*offset & 15)
 		retError(clean, Error_unsupportedOperation(0, "SPFile_read() at misaligned offset is unsupported (16-byte)"));
