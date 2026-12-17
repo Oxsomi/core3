@@ -60,6 +60,7 @@ Bool Compiler_compileShaderSingle(
 	CharString inputPath,
 	CharString input,
 	CompileResult *dest,
+	const SHEntryRuntime *entry,
 	const ListSHEntryRuntime *runtimeEntries,
 	U16 runtimeEntryId,
 	U16 combinationId,
