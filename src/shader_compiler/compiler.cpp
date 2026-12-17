@@ -191,7 +191,19 @@ public:
 			const CharString atStr = CharString_createRefCStrConst("@");
 			lastAt = CharString_findLastStringSensitive(&fileName, &atStr, 0, 0);
 		}
-		isBuiltin = lastAt != U64_MAX;
+
+		isBuiltin = lastAt != U64_MAX && (
+			lastAt == 0 ||
+			CharString_getAt(fileName, lastAt - 1) == '/' ||
+			CharString_getAt(fileName, lastAt - 1) == '\\'
+		);
+
+		if(isBuiltin)
+			for(U64 j = lastAt + 1; j < CharString_length(fileName); ++j)
+				if(CharString_getAt(fileName, j) == '/' || CharString_getAt(fileName, j) == '\\') {
+					isBuiltin = false;
+					break;
+				}
 
 		if (isBuiltin) {
 
