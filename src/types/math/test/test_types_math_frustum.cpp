@@ -49,7 +49,11 @@ static void Test_frustumPlanes(Test *t) {
 	const FrustumPlanesRow rows[] = {
 		{
 			"camera", frustumCamera(),
-			{ { s, 0, s, 5 * s }, { -s, 0, s, 5 * s }, { 0, s, s, 5 * s }, { 0, -s, s, 5 * s }, { 0, 0, 1, 4 }, { 0, 0, -1, 95 } }
+			{
+				{ s, 0, s, 5 * s }, { -s, 0, s, 5 * s },
+				{ 0, s, s, 5 * s }, { 0, -s, s, 5 * s },
+				{ 0, 0, 1, 4 }, { 0, 0, -1, 95 }
+			}
 		},
 		{
 			"infinite", oxc::F32x4x4::perspective(F32_PI / 2, 1, 1, infinity),
