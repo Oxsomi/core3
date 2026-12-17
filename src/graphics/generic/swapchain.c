@@ -35,13 +35,22 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	Bool s_uccess = true;
 
 	Swapchain *swapchain = NULL;
+	GraphicsDevice *device = NULL;
+	ELockAcquire acqDevice = ELockAcquire_Invalid;
 	ELockAcquire acqSwapchain = ELockAcquire_Invalid;
 
 	if(!swapchainRef || swapchainRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_Swapchain)
 		retError(clean, Error_nullPointer(0, "Swapchain_resize()::swapchain is required"));
 
 	swapchain = SwapchainRef_ptr(swapchainRef);
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+	device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+
+	//The device first, like a submit, so a resize on another thread can't deadlock with one
+
+	acqDevice = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acqDevice < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
 
 	acqSwapchain = SpinLock_lock(&swapchain->lock, U64_MAX);
 
@@ -56,17 +65,7 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
 	// retires the swapchain handle, since the presentation engine can hold images past any fence.
 
-	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
-
-	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
-
-	if(acq == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
-
-	if (any)
+	if(GraphicsDevice_isInAnyFlight(device, swapchainRef))
 		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
 	//Resize with same format and same size is a NOP
@@ -101,15 +100,7 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 
 	//Queued pulls were checked against the images this replaces, so they can't be recorded anymore
 
-	const ELockAcquire acqDevice = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acqDevice < ELockAcquire_Success)
-		retError(clean, Error_invalidState(2, "Swapchain_resize() couldn't lock device to drop queued pulls"));
-
 	GraphicsDevice_dropPendingPulls(device, swapchainRef);
-
-	if(acqDevice == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
 
 	//Otherwise, we properly resize
 
@@ -176,6 +167,9 @@ clean:
 
 	if(acqSwapchain == ELockAcquire_Acquired)
 		SpinLock_unlock(&swapchain->lock);
+
+	if(acqDevice == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }
