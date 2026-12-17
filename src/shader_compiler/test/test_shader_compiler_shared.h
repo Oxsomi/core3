@@ -27,10 +27,8 @@ typedef struct Buffer Buffer;
 typedef struct ListBuffer ListBuffer;
 typedef struct SHFile SHFile;
 
-//The modules and helpers below live in C translation units.
-//C++ consumers (like test_shader_compiler_entries.cpp) must see them with C linkage too.
 #ifdef __cplusplus
-extern "C" {
+	extern "C" {
 #endif
 
 //Each test module is one Test_* function invoked from test_shader_compiler_main.c.
@@ -40,7 +38,7 @@ extern "C" {
 void Test_shaderCompilerParse(Test *t);           //Parse annotations -> SHEntryRuntime reflection
 void Test_shaderCompilerReflectSR(Test *t);       //Frontend symbol AST -> SRFile (oiSR) + round-trip
 void Test_shaderCompilerBuiltInIncludes(Test *t); //The enumerable @-prefixed built-in include table
-void Test_shaderCompilerEntries(Test *t);         //Include cache refresh keeps entry identities stable
+void Test_shaderCompilerIncludeRefresh(Test *t);  //A cached include that changed on disk
 void Test_shaderCompilerAnnotations(Test *t);     //oxc:: extensions / model / vendor / defines / uniforms / stages / binary
 void Test_shaderCompilerFeatures(Test *t);        //Shaders *using* extension features -> compiled + reflected
 void Test_shaderCompilerStages(Test *t);          //One shader per pipeline stage -> reflected stage matches
@@ -109,5 +107,5 @@ Bool writeOiSH(const Allocator *alloc, const SHFile *file, Buffer *out, Error *e
 Bool oiSHRoundtrips(const Allocator *alloc, Buffer produced, Error *e_rr);
 
 #ifdef __cplusplus
-}
+	}
 #endif
