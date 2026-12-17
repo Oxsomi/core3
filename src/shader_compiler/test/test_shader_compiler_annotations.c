@@ -296,6 +296,23 @@ void Test_shaderCompilerAnnotations(Test *t) {
 		SHEntryRuntime_getSupportedBinaryTypes(&r.shEntriesRuntime.ptr[0]) == (1 << EGfxBinaryType_SPIRV)
 	);
 
+	//I8 (8 bit integer types) has no DXIL path, since DXIL has no 8 bit scalar type: ESHExtension2_NoDxilCompile holds it,
+	// so an entrypoint that declares it restricts to SPIRV as the AtomicF32 one does.
+
+	src = CharString_createRefCStrConst(
+		"[[oxc::extension(\"I8\")]]\n"
+		"[[oxc::stage(\"compute\")]]\n"
+		"[numthreads(2, 2, 1)]\n"
+		"void main(uint3 id : SV_DispatchThreadID) {}\n"
+	);
+
+	CompileResult_free(&r, alloc);
+	Test_assert(
+		t, "I8 entrypoint auto-restricts to SPIRV",
+		parseShader(&comp, src, alloc, &r, false) && r.shEntriesRuntime.length == 1 &&
+		SHEntryRuntime_getSupportedBinaryTypes(&r.shEntriesRuntime.ptr[0]) == (1 << EGfxBinaryType_SPIRV)
+	);
+
 	//ComputeDeriv is only natively *detected* on SPIRV (ComputeDerivativeGroupQuads) but DXC compiles compute
 	//derivatives on DXIL too (SM6.6), so it must NOT auto-restrict - it stays dual-backend.
 	src = CharString_createRefCStrConst(

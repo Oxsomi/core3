@@ -109,6 +109,20 @@ clean:
 	return s_uccess;
 }
 
+//Whether a reflected binding is a (RW)ByteAddressBuffer, which DXC names type.ByteAddressBuffer or type.RWByteAddressBuffer
+
+static Bool Compiler_isByteAddressBufferSPIRV(const SpvReflectDescriptorBinding *binding) {
+
+	if(!binding || !binding->type_description || !binding->type_description->type_name)
+		return false;
+
+	const CharString name = CharString_createRefCStrConst(binding->type_description->type_name);
+
+	return
+		CharString_equalsCStringSensitive(&name, "type.ByteAddressBuffer") ||
+		CharString_equalsCStringSensitive(&name, "type.RWByteAddressBuffer");
+}
+
 extern "C" Bool Compiler_processSPIRV(
 	Buffer *result,
 	ListSHRegisterRuntime *registers,
@@ -559,6 +573,47 @@ extern "C" Bool Compiler_processSPIRV(
 				SpvReflectDescriptorBinding *binding = descriptorSet.bindings[k];
 
 				if(!binding)
+					continue;
+
+				//A word view of a bindless byte address buffer is the same descriptors, so it adds no register.
+				//The rule: a storage buffer that is not a byte address buffer, on the binding number of one in
+				// the same set with the same descriptor type and array count. It is what a cooperative matrix
+				// load needs, as it takes an element of a typed buffer as its pointer; the byte address buffer's
+				// register stays and describes the binding. When the writabilities differ, the writable register
+				// stays and the read-only one is dropped, whether the read-only one is the view or the byte
+				// address buffer, so a write through the writable view is never left unchecked.
+				//Anything else on one binding (two typed buffers, another type or another count) is not a view and
+				// still reaches the duplicate binding error.
+
+				Bool alias = false;
+
+				if (binding->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+
+					const Bool bindingIsRaw = Compiler_isByteAddressBufferSPIRV(binding);
+					const Bool bindingIsWrite = !(binding->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
+
+					for (U64 l = 0; l < descriptorSet.binding_count && !alias; ++l) {
+
+						const SpvReflectDescriptorBinding *other = descriptorSet.bindings[l];
+
+						if (
+							!other || other == binding || other->binding != binding->binding ||
+							other->descriptor_type != binding->descriptor_type || other->count != binding->count ||
+							Compiler_isByteAddressBufferSPIRV(other) == bindingIsRaw
+						)
+							continue;
+
+						const Bool otherIsWrite = !(other->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
+
+						//The same writability on both merges the view into the byte address buffer's register.
+						//A different writability keeps the writable register and drops the read-only one, so a
+						// write through the writable view is never left unchecked.
+						alias = (otherIsWrite && !bindingIsWrite) ||
+							(!bindingIsRaw && otherIsWrite == bindingIsWrite);
+					}
+				}
+
+				if(alias)
 					continue;
 
 				gotoIfError3(clean, Compiler_convertRegisterSPIRV(registers, binding, descriptorSet.set, alloc, e_rr));

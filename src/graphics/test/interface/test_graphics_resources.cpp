@@ -955,6 +955,30 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "checkFeatures", dev.checkShaderFeatures(*binary, *entry, e_rr));
 
+	//A binary that declares the I8 extension is taken exactly when the device reports shaderInt8 (EGraphicsDataTypes_I8);
+	// the type is set and cleared on the device's own info for the check, so both answers hold on any device.
+
+	c::SHBinaryInfo i8Binary = *binary;
+	i8Binary.identifier.extensions2 = (c::ESHExtension2) (i8Binary.identifier.extensions2 | c::ESHExtension2_I8);
+
+	{
+		using c::GraphicsDevice;
+
+		GraphicsDevice *devicePtr = GraphicsDeviceRef_ptr(deviceRef);
+		const c::EGraphicsDataTypes savedTypes = devicePtr->info.capabilities.flags.dataTypes;
+
+		devicePtr->info.capabilities.flags.dataTypes = (c::EGraphicsDataTypes) (savedTypes & ~c::EGraphicsDataTypes_I8);
+		const bool refusedWithout = !dev.checkShaderFeatures(i8Binary, *entry, nullptr);
+
+		devicePtr->info.capabilities.flags.dataTypes = (c::EGraphicsDataTypes) (savedTypes | c::EGraphicsDataTypes_I8);
+		const bool acceptedWith = !!dev.checkShaderFeatures(i8Binary, *entry, nullptr);
+
+		devicePtr->info.capabilities.flags.dataTypes = savedTypes;
+
+		Test_assert(t, "checkFeaturesI8Refused", refusedWithout);
+		Test_assert(t, "checkFeaturesI8Accepted", acceptedWith);
+	}
+
 	//A null device has no wrapper spelling, so this one negative stays on the C entry point.
 
 	Test_assert(t, "checkFeaturesNullDevice", !c::GraphicsDeviceRef_checkShaderFeatures(nullptr, binary, entry, nullptr));
