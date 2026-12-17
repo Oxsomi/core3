@@ -46,6 +46,7 @@ void Test_HDRRoundTripExposure(Test *t);
 void Test_HDRWriteZeroDimensions(Test *t);
 void Test_HDRWriteOversizedDimensions(Test *t);
 void Test_HDRWriteShortInput(Test *t);
+void Test_HDRWriteStreams(Test *t);
 
 void Test_HDRReadInvalidMagic(Test *t);
 void Test_HDRReadMissingFormat(Test *t);
