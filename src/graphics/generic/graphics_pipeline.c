@@ -460,8 +460,8 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 		));
 
 	if(info->depthFormatExt && !GraphicsDeviceInfo_supportsDepthStencilFormat(&device->info, info->depthFormatExt))
-		retError(clean, Error_invalidOperation(
-			29, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt is unsupported"
+		retError(clean, Error_unsupportedOperation(
+			12, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt is unsupported"
 		));
 
 	for(U32 j = 0; j < 8; ++j)
@@ -476,8 +476,8 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 		const ETextureFormat format = ETextureFormatId_unpack[info->attachmentFormatsExt[j]];
 
 		if(!GraphicsDeviceInfo_supportsRenderTextureFormat(&device->info, format))
-			retError(clean, Error_invalidOperation(
-				30, "GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] can't be rendered to"
+			retError(clean, Error_unsupportedOperation(
+				13, "GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] can't be rendered to"
 			));
 	}
 

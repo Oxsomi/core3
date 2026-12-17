@@ -234,13 +234,15 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 		EMSAASamples msaa;
 		F32 minSampleShading;
 		ETextureFormatId format;
-		U32 patchControlPoints, errorSubId;
+		U32 patchControlPoints;
+		EGenericError error;
+		U32 errorSubId;
 	} refused[] = {
-		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, 25 },
-		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, 26 },
-		{ "sampleShadingNaN", EMSAASamples_Off, F32_fromU32Bits(0x7FC00000), ETextureFormatId_RGBA8, 0, 26 },
-		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, 28 },
-		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, 30 }
+		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 25 },
+		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "sampleShadingNaN", EMSAASamples_Off, F32_fromU32Bits(0x7FC00000), ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, EGenericError_InvalidOperation, 28 },
+		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, EGenericError_UnsupportedOperation, 13 }
 	};
 
 	for(const auto &row : refused) {
@@ -258,7 +260,7 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 		);
 
 		Test_assert(t, row.name, !created);
-		Test_assert(t, row.name, err.genericError == EGenericError_InvalidOperation && err.errorSubId == row.errorSubId);
+		Test_assert(t, row.name, err.genericError == row.error && err.errorSubId == row.errorSubId);
 	}
 }
 

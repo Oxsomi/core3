@@ -1275,7 +1275,7 @@ The graphics pipeline has the following properties:
 - topologyMode: type of mesh topology.
   - Defaults to TriangleList if not specified.
   - TriangleList, TriangleStrip, LineList, LineStrip, PointList, TriangleListAdj, TriangleStripAdj, LineListAdj, LineStripAdj.
-- patchControlPoints: Defines the number of tessellation points (max 32).
+- patchControlPoints: Defines the number of tessellation points (1 to 32). Only used with, and required for, a hull and domain shader.
 - Using DirectRendering:
   - If DirectRendering is enabled, a simpler way of creating can be used to aid porting and simplify development for desktop.
   - attachmentCountExt: how many render targets should be used.
