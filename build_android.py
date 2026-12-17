@@ -401,12 +401,21 @@ def makeApk(args, packageDirs):
 
 	sanitized = args.asan == "True" or args.ubsan == "True"
 
+	# The network suites loop back over 127.0.0.1 and ::1, which android only lets through with the
+	# INTERNET permission, so the test apk asks for it; a shipped app gets no new permission.
+
+	internetPermission = (
+		'<uses-permission android:name="android.permission.INTERNET" />'
+		if args.tests == "True" else ""
+	)
+
 	manifest = manifest.format(
 		APP_PACKAGE=args.package, APP_VERSION=args.version, APP_API_LEVEL=str(args.api), APP_NAME=args.name,
 		APP_DEBUGGABLE="false" if (args.mode == "Release" and not sanitized) else "true",
 		APP_CATEGORY=args.category,
 		APP_LIB_NAME=args.lib,
-		APP_EXPORTED="true" if (args.mode != "Release" or args.tests == "True") else "false"
+		APP_EXPORTED="true" if (args.mode != "Release" or args.tests == "True") else "false",
+		APP_INTERNET_PERMISSION=internetPermission
 	)
 
 	# wrap.sh is looked up under the app's native library directory, and that directory is a path inside the

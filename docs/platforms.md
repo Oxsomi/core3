@@ -1,8 +1,8 @@
 # OxC3 platforms (id: 0x1C32)
 
 OxC3 platforms is what differs per operating system: the program's entry point, memory, files, the environment,
-windows, input, monitors, dynamic libraries and child processes. Everything above it (formats, graphics, the tools)
-is written once against this layer.
+windows, input, monitors, dynamic libraries, child processes and network sockets. Everything above it (formats,
+graphics, the tools) is written once against this layer.
 
 This page is a map, not a reference: the API is the headers under `include/platforms/` (C++ wrappers in `file.hpp`,
 `window.hpp` and `platform.hpp`). Which of these each platform supports is kept in one place, the
@@ -90,6 +90,11 @@ Polling a device's state can miss a press shorter than a frame; the events do no
 
 Loading a library and spawning a child process exist only where the platform allows them: `SUPPORTS_DYNAMIC_LINKING`
 and `SUPPORTS_PROCESS` say whether they do. Sandboxed targets (web, mobile) have neither.
+
+## Network
+
+TCP, UDP and the poll loop are non-blocking on every socket, with a WouldBlock error as the retry signal.
+[docs/network.md](network.md) describes the contract; `include/platforms/network.h` is the API.
 
 ## Extended functions
 

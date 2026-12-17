@@ -18,6 +18,10 @@
     android:name="android.hardware.vulkan.version"
     android:version="0x401000"
     android:required="true" />
+
+  <!-- A test apk asks for INTERNET so the network suites can loop back over 127.0.0.1 and ::1;
+       build_android.py fills this only for -tests True, and a shipped app gets no new permission. -->
+  {APP_INTERNET_PERMISSION}
 		  
   <application
     android:extractNativeLibs="false"
