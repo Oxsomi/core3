@@ -279,6 +279,118 @@ clean:
 	c::WindowManager_free(&manager);
 }
 
+//A render pass clears the swapchain frame by frame and the pull queued before the submit reads that
+// frame's colour back, so the pass must target the ring's current image, not the first one.
+
+extern "C" void Test_graphicsVirtualSwapchainRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+	using namespace oxc::gfxtest;
+
+	c::Error *e_rr = &t->err;
+
+	c::Test_setModule(t, "GraphicsDevice/virtualSwapchainRenderPass");
+
+	Device dev = Device::share(deviceRef);
+
+	c::WindowManager manager = {};
+	c::WindowRef *windowRef = NULL;
+
+	const c::WindowManagerCallbacks managerCallbacks = {};
+
+	if(!c::Test_assert(t, "createManager", c::WindowManager_create(managerCallbacks, 0, &manager, e_rr)))
+		return;
+
+	const c::WindowCallbacks windowCallbacks = {};
+	const c::CharString title = c::CharString_createRefCStrConst("Virtual swapchain render pass test");
+
+	const c::I32x2 pos = c::I32x2_create2(0, 0);
+	const c::I32x2 size = c::EResolution_get(c::EResolution_SD);
+	const c::I32x2 maxSize = c::I32x2_create2(4096, 4096);
+
+	if(!c::Test_assert(t, "createVirtualWindow", c::WindowManager_createWindow(
+		&manager, c::EWindowType_Virtual, pos, size, size, maxSize,
+		c::EWindowHint_None, title, windowCallbacks, c::EWindowFormat_AutoRGBA8, 0, &windowRef, e_rr
+	)))
+		goto clean;
+
+	{
+		c::Window *window = RefPtr_data(windowRef, c::Window);
+
+		Swapchain swapchain;
+
+		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
+			goto clean;
+
+		const c::UnifiedTexture tex = c::TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+
+		CommandList commandList;
+
+		if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+
+			//Exactly representable in 8 bits. RGBA8 texels come back as little endian U32s, so a clear of
+			// (r, 0, 0, 1) reads back as 0xFF0000rr: the red byte is the low one, the opaque alpha the high.
+
+			const c::F32 reds[4] = { 0.25f, 0.5f, 0.75f, 1.0f };
+			const c::U32 expected[4] = { 0xFF000040, 0xFF000080, 0xFF0000BF, 0xFF0000FF };
+
+			//One frame per image plus one, so the ring wraps back to the first image too.
+
+			for(c::U32 frame = 0; frame <= tex.images; ++frame) {
+
+				c::AttachmentInfo color = {};
+
+				color.image = swapchain.handle();
+				color.load = c::ELoadAttachmentType_Clear;
+				color.color.colorf[0] = reds[frame % 4];
+				color.color.colorf[3] = 1;
+
+				c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+
+				{
+					CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					c::Test_assert(t, "scope", (c::Bool) scope);
+
+					CommandRender render = scope.render(c::I32x2_zero, size, { color }, NULL, e_rr);
+					c::Test_assert(t, "renderStart", (c::Bool) render);
+					c::Test_assert(t, "renderEnd", render.end(e_rr));
+
+					c::Test_assert(t, "scopeEnd", scope.end(e_rr));
+				}
+
+				c::Test_assert(t, "end", commandList.end(e_rr));
+
+				PullResult pulled = {};
+
+				//Queued BEFORE the submit it observes, as in the test above.
+
+				c::Test_assert(t, "queuePull", c::TextureRef_pullRegion(
+					swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, onPulled, &pulled, e_rr
+				));
+
+				c::Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+				c::Test_assert(t, "wait", dev.wait(e_rr));
+
+				c::Test_assert(t, "pullCompleted", pulled.count == 1);
+				c::Test_assert(t, "pullUniform", !pulled.mismatches);
+				c::Test_assert(t, "pullIsFrameClear", pulled.first == expected[frame % 4]);
+			}
+		}
+
+		//Before the window, since the swapchain holds a WEAK reference to it.
+
+		swapchain.release();
+	}
+
+clean:
+
+	if(windowRef)
+		RefPtr_dec(&windowRef);
+
+	c::WindowManager_free(&manager);
+}
+
 //A PHYSICAL swapchain acquires from and presents to a presentation engine.
 //
 //Nothing else in this suite creates one, so this is the only guard over the physical acquire and present paths.

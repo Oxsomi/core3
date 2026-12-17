@@ -59,7 +59,15 @@ static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderin
 	U32 viewId = U32_MAX;
 	VkImageView view = NULL;
 
-	Descriptor descriptor = (Descriptor) { .resource = attachment.resolveImage };
+	//A swapchain has several images, and the frame's current one is what the pass renders to.
+
+	const UnifiedTexture resolveTex = TextureRef_getUnifiedTexture(attachment.resolveImage, NULL);
+
+	Descriptor descriptor = (Descriptor) {
+		.resource = attachment.resolveImage,
+		.texture = (TextureDescriptorRange) { .imageId = resolveTex.currentImageId }
+	};
+
 	EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 	if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL))
@@ -664,8 +672,12 @@ void VK_WRAP_FUNC(CommandList_process)(
 					const DescriptorBinding binding = pushLayout->info.bindings.ptr[i];
 					const Bool isWrite = !!(binding.registerType & EGfxRegisterType_IsWrite);
 
+					//A swapchain has several images, and the frame's current one is what the copy reads and writes.
+
+					TextureRef *copyTex = isWrite ? copyImage.dst : copyImage.src;
+
 					const Descriptor d = Descriptor_texture(
-						isWrite ? copyImage.dst : copyImage.src, 0, 1, 0, 0, 0, 0
+						copyTex, 0, 1, 0, TextureRef_getUnifiedTexture(copyTex, NULL).currentImageId, 0, 0
 					);
 
 					U32 viewId = U32_MAX;
@@ -956,7 +968,15 @@ void VK_WRAP_FUNC(CommandList_process)(
 				U32 viewId = U32_MAX;
 				VkImageView view = NULL;
 
-				Descriptor descriptor = (Descriptor) { .resource = attachmentsj->image };
+				//A swapchain has several images, and the frame's current one is what the pass renders to.
+
+				const UnifiedTexture colorTex = TextureRef_getUnifiedTexture(attachmentsj->image, NULL);
+
+				Descriptor descriptor = (Descriptor) {
+					.resource = attachmentsj->image,
+					.texture = (TextureDescriptorRange) { .imageId = colorTex.currentImageId }
+				};
+
 				EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 				if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL)) {
@@ -971,8 +991,6 @@ void VK_WRAP_FUNC(CommandList_process)(
 				// assignment, and disagrees with D3D12, whose ClearRenderTargetView takes floats and CONVERTS
 				// them to the integer format rather than reinterpreting them.
 				//Selecting the member here is what makes an integer clear mean the same thing on both backends.
-
-				const UnifiedTexture colorTex = TextureRef_getUnifiedTexture(attachmentsj->image, NULL);
 
 				const ETexturePrimitive colorPrim =
 					ETextureFormat_getPrimitive(ETextureFormatId_unpack[colorTex.textureFormatId]);
@@ -1033,9 +1051,13 @@ void VK_WRAP_FUNC(CommandList_process)(
 				//planeId 0xFF = the attachment view spanning every aspect; the stencil attachment below asks for
 				// the same, since dynamic rendering requires both slots to carry one identical view.
 
+				//A swapchain has several images, and the frame's current one is what the pass renders to.
+
+				const UnifiedTexture depthTex = TextureRef_getUnifiedTexture(startRender->depthStencil, NULL);
+
 				Descriptor descriptor = (Descriptor) {
 					.resource = startRender->depthStencil,
-					.texture = (TextureDescriptorRange) { .planeId = 0xFF }
+					.texture = (TextureDescriptorRange) { .planeId = 0xFF, .imageId = depthTex.currentImageId }
 				};
 
 				EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
@@ -1086,9 +1108,13 @@ void VK_WRAP_FUNC(CommandList_process)(
 				U32 viewId = U32_MAX;
 				VkImageView view = NULL;
 
+				//A swapchain has several images, and the frame's current one is what the pass renders to.
+
+				const UnifiedTexture stencilTex = TextureRef_getUnifiedTexture(startRender->depthStencil, NULL);
+
 				Descriptor descriptor = (Descriptor) {
 					.resource = startRender->depthStencil,
-					.texture = (TextureDescriptorRange) { .planeId = 0xFF }
+					.texture = (TextureDescriptorRange) { .planeId = 0xFF, .imageId = stencilTex.currentImageId }
 				};
 
 				EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
