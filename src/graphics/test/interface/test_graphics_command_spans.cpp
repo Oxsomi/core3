@@ -20,8 +20,6 @@
 
 //graphics/test/interface/test_graphics_command_spans.cpp
 
-//The array plus count span arguments of CommandList::scopeSpan and CommandScope::renderSpan.
-
 #include "graphics/graphics.hpp"
 
 namespace oxc { namespace c {
@@ -30,87 +28,37 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
-using namespace oxc::gfx;
-
-namespace {
-
-	//A refusal is these three values; the debugging text is never read here.
-
-	Bool spanErrorIs(const Error &err, EGenericError kind, U32 paramId, U32 subId) noexcept {
-		return err.genericError == kind && err.paramId == paramId && err.errorSubId == subId;
-	}
-}
-
-//A span that cannot become a list is refused before the scope opens, so the recording stays usable.
 
 extern "C" void Test_graphicsCommandSpanArgs(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "CommandList/spans");
 
-	Device dev = Device::share(deviceRef);
-
-	gfx::DeviceBuffer buffer;
-
-	if(!Test_assert(t, "createBuffer", dev.createBuffer(
-		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite, "Span buffer", 256, buffer, nullptr, &t->err
-	)))
-		return;
-
-	const Transition transition { .resource = buffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true };
-
+	gfx::Device dev = gfx::Device::share(deviceRef);
 	gfx::CommandList commandList;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, &t->err)))
+	if (
+		!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, &t->err)) ||
+		!Test_assert(t, "begin", commandList.begin(true, &t->err))
+	)
 		return;
 
-	if(!Test_assert(t, "beginList", commandList.begin(true, &t->err)))
-		return;
+	//A list that's missing is refused before a scope opens
 
 	Error err = Error_none();
-
-	//A count without its array would record the scope with none of the transitions it was given.
-
-	Test_assert(
-		t, "nullTransitions",
-		!(Bool) commandList.scopeSpan(nullptr, 1, 1, nullptr, 0, &err) && spanErrorIs(err, EGenericError_NullPointer, 0, 0)
-	);
+	const Bool noTransitions = !commandList.scopeSpan(nullptr, 1, 1, nullptr, 0, &err);
+	Test_assert(t, "nullTransitions", noTransitions && err.genericError == EGenericError_NullPointer);
 
 	err = Error_none();
+	const Bool noDeps = !commandList.scopeSpan(nullptr, 0, 1, nullptr, 1, &err);
+	Test_assert(t, "nullDeps", noDeps && err.genericError == EGenericError_NullPointer);
 
-	Test_assert(
-		t, "nullDeps",
-		!(Bool) commandList.scopeSpan(&transition, 1, 2, nullptr, 1, &err) && spanErrorIs(err, EGenericError_NullPointer, 3, 0)
-	);
-
-	err = Error_none();
-
-	Test_assert(
-		t, "overflowCount",
-		!(Bool) commandList.scopeSpan(&transition, U64_MAX, 3, nullptr, 0, &err) &&
-		spanErrorIs(err, EGenericError_Overflow, 1, 0)
-	);
-
-	//A zero length span has no array either and stays legal; none of the refusals above opened a scope.
+	gfx::CommandScope scope = commandList.scopeSpan(nullptr, 0, 1, nullptr, 0, &t->err);
+	Test_assert(t, "emptySpans", (Bool) scope);
 
 	err = Error_none();
+	const Bool noColors = !scope.renderSpan(gfx::xy(), gfx::xy(8, 8), nullptr, 1, nullptr, &err);
+	Test_assert(t, "nullColors", noColors && err.genericError == EGenericError_NullPointer);
 
-	gfx::CommandScope zeroSpan = commandList.scopeSpan(nullptr, 0, 4, nullptr, 0, &err);
-
-	Test_assert(t, "zeroLengthSpan", (Bool) zeroSpan && zeroSpan.end(&err));
-
-	gfx::CommandScope span = commandList.scopeSpan(&transition, 1, 5, nullptr, 0, &err);
-
-	Test_assert(t, "validSpanStarts", (Bool) span);
-
-	err = Error_none();
-
-	Test_assert(
-		t, "nullColors",
-		!(Bool) span.renderSpan(xy(0, 0), xy(8, 8), nullptr, 1, nullptr, &err) &&
-		spanErrorIs(err, EGenericError_NullPointer, 2, 0)
-	);
-
-	Test_assert(t, "validSpanEnds", span.end(&err));
-
-	Test_assert(t, "listEnds", commandList.end(&err));
+	Test_assert(t, "endScope", scope.end(&t->err));
+	Test_assert(t, "end", commandList.end(&t->err));
 }

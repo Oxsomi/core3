@@ -996,22 +996,6 @@ namespace oxc {
 
 				c::ListAttachmentInfo colorList{};
 
-				//A count without its array, or one whose bytes overflow, builds an empty list and would start the
-				// pass with none of the attachments counted out; only here is the argument position known.
-
-				if(colorCount && !colors) {
-					if(e_rr) *e_rr = c::Error_nullPointer(2, "renderSpan()::colors is required with a nonzero colorCount");
-					return CommandRender(nullptr);
-				}
-
-				if(colorCount > c::U64_MAX / sizeof(c::AttachmentInfo)) {
-					if(e_rr) *e_rr = c::Error_overflow(
-						3, colorCount, sizeof(c::AttachmentInfo), "renderSpan()::colorCount bytes overflow"
-					);
-
-					return CommandRender(nullptr);
-				}
-
 				if(colorCount && !c::ListAttachmentInfo_createRefConst(colors, colorCount, &colorList, e_rr))
 					return CommandRender(nullptr);
 
@@ -1434,38 +1418,6 @@ namespace oxc {
 
 				c::ListTransition transitionList{};
 				c::ListCommandScopeDependency depList{};
-
-				//A count without its array, or one whose bytes overflow, builds an empty list and would open the
-				// scope with none of the counted out entries; only here is the argument position known.
-
-				if(transitionCount && !transitions) {
-					if(e_rr) *e_rr = c::Error_nullPointer(
-						0, "scopeSpan()::transitions is required with a nonzero transitionCount"
-					);
-
-					return CommandScope(nullptr);
-				}
-
-				if(transitionCount > c::U64_MAX / sizeof(c::Transition)) {
-					if(e_rr) *e_rr = c::Error_overflow(
-						1, transitionCount, sizeof(c::Transition), "scopeSpan()::transitionCount bytes overflow"
-					);
-
-					return CommandScope(nullptr);
-				}
-
-				if(depCount && !deps) {
-					if(e_rr) *e_rr = c::Error_nullPointer(3, "scopeSpan()::deps is required with a nonzero depCount");
-					return CommandScope(nullptr);
-				}
-
-				if(depCount > c::U64_MAX / sizeof(c::CommandScopeDependency)) {
-					if(e_rr) *e_rr = c::Error_overflow(
-						4, depCount, sizeof(c::CommandScopeDependency), "scopeSpan()::depCount bytes overflow"
-					);
-
-					return CommandScope(nullptr);
-				}
 
 				if(transitionCount && !c::ListTransition_createRefConst(transitions, transitionCount, &transitionList, e_rr))
 					return CommandScope(nullptr);
