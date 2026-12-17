@@ -348,6 +348,8 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 		)))
 			goto clean;
 
+		using namespace oxc::c;
+
 		{
 			const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
 
