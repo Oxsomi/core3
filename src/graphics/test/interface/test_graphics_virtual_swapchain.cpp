@@ -129,14 +129,56 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 	const c::I32x2 size = c::EResolution_get(c::EResolution_SD);
 	const c::I32x2 maxSize = c::I32x2_create2(4096, 4096);
 
-	if(!c::Test_assert(t, "createVirtualWindow", c::WindowManager_createWindow(
-		&manager, c::EWindowType_Virtual, pos, size, size, maxSize,
-		c::EWindowHint_None, title, windowCallbacks, c::EWindowFormat_AutoRGBA8, 0, &windowRef, e_rr
-	)))
-		goto clean;
+	{
+		using namespace oxc::c;
+
+		if(!Test_assert(t, "createVirtualWindow", WindowManager_createWindow(
+			&manager, EWindowType_Virtual, pos, size, size, maxSize,
+			EWindowHint_None, title, windowCallbacks, EWindowFormat_AutoRGBA8, 2, &windowRef, e_rr
+		)))
+			goto clean;
+	}
 
 	{
 		c::Window *window = RefPtr_data(windowRef, c::Window);
+
+		{
+			using namespace oxc::c;
+
+			window->callbacks.onResize = [](Window *w, Error *err) -> Bool {
+
+				if(w->extendedData.ptrNonConst[0]++)
+					return true;
+
+				if(err)
+					*err = Error_invalidState(7, "resize refused");
+
+				return false;
+			};
+
+			window->callbacks.onDraw = [](Window *w) {
+				++w->extendedData.ptrNonConst[1];
+			};
+
+			window->requireResize = true;
+			Error local = Error_none();
+			Test_assert(t, "failed resize stays pending",
+				!WindowManager_step(&manager, NULL, &local) && local.genericError == EGenericError_InvalidState &&
+				!local.paramId && local.errorSubId == 7 && window->requireResize &&
+				window->extendedData.ptr[0] == 1 && !window->extendedData.ptr[1]
+			);
+
+			Test_assert(t, "retry before drawing", WindowManager_step(&manager, NULL, e_rr) &&
+				!window->requireResize && window->extendedData.ptr[0] == 2 && !window->extendedData.ptr[1]
+			);
+
+			Test_assert(t, "drawing resumed", WindowManager_step(&manager, NULL, e_rr) &&
+				window->extendedData.ptr[0] == 2 && window->extendedData.ptr[1] == 1
+			);
+
+			window->callbacks.onDraw = nullptr;
+			window->callbacks.onResize = nullptr;
+		}
 
 		Swapchain swapchain;
 
@@ -293,6 +335,7 @@ clean:
 extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
+	using namespace oxc::c;
 	using namespace oxc::gfx;
 	using namespace oxc::gfxtest;
 
@@ -318,7 +361,14 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	if(!c::Test_assert(t, "createManager", c::WindowManager_create(managerCallbacks, 0, &manager, e_rr)))
 		return;
 
-	const c::WindowCallbacks windowCallbacks = {};
+	WindowCallbacks windowCallbacks{};
+
+	windowCallbacks.onResize = [](Window *w, Error *err) -> Bool {
+		SwapchainRef *sc = nullptr;
+		Buffer_memcpy(Buffer_createRef(&sc, sizeof(sc)), w->extendedData);
+		return !sc || SwapchainRef_resize(sc, err);
+	};
+
 	const c::CharString title = c::CharString_createRefCStrConst("Physical swapchain test");
 
 	const c::I32x2 pos = c::I32x2_create2(0, 0);
@@ -331,7 +381,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 	if(!c::WindowManager_createWindow(
 		&manager, c::EWindowType_Physical, pos, size, size, maxSize,
-		c::EWindowHint_None, title, windowCallbacks, c::EWindowFormat_AutoRGBA8, 0, &windowRef, NULL
+		EWindowHint_None, title, windowCallbacks, EWindowFormat_AutoRGBA8, sizeof(SwapchainRef *), &windowRef, NULL
 	)) {
 		c::Test_print(t, "No physical window available, skipping the presented swapchain leg");
 		c::WindowManager_free(&manager);
@@ -341,7 +391,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	{
 		c::Window *window = RefPtr_data(windowRef, c::Window);
 
-		Swapchain swapchain;
+		gfx::Swapchain swapchain;
 
 		if(!c::Test_assert(t, "createSwapchain", dev.createSwapchain(window, false, swapchain, {}, e_rr)))
 			goto clean;
@@ -354,7 +404,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 			c::Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & c::EGraphicsResourceFlag_InternalOwnsImages));
 
-			CommandList commandList;
+			gfx::CommandList commandList;
 
 			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
 
@@ -363,7 +413,7 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 				c::Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 				{
-					CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 					c::Test_assert(t, "scope", (c::Bool) scope);
 
 					c::Test_assert(t, "clear", scope.clearImagef(
@@ -382,6 +432,115 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 					c::Test_assert(t, "submit", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
 
 				c::Test_assert(t, "wait", dev.wait(e_rr));
+
+				GraphicsDevice *device = deviceOf(dev.handle());
+
+				if(instanceOf(device->instance)->api == EGraphicsApi_Vulkan) {
+
+					SwapchainRef *sc = swapchain.handle();
+					Buffer_memcpy(window->extendedData, Buffer_createRefConst(&sc, sizeof(sc)));
+
+					const U64 versionBeforeAcquire = swapchain.data()->versionId;
+
+					device->acquireOutOfDate = 1;
+
+					Error outOfDateErr = Error_none();
+
+					Test_assert(t, "submitOutOfDate",
+						!dev.submit({ &commandList }, { &swapchain }, 0, 0, &outOfDateErr) &&
+						outOfDateErr.genericError == EGenericError_InvalidState && !outOfDateErr.paramId &&
+						outOfDateErr.errorSubId == 4 &&
+						!dev.isLost()
+					);
+
+					//Unset in case the submit failed before the acquire consumed the flag.
+
+					device->acquireOutOfDate = 0;
+
+					Test_assert(t, "outOfDateRequireResize", window->requireResize);
+
+					Test_assert(t, "step", WindowManager_step(&manager, NULL, e_rr));
+					Test_assert(t, "stepConsumedRequireResize", !window->requireResize);
+
+					Test_assert(t, "acquireOutOfDateRecreates",
+						!swapchain.data()->invalidated && swapchain.data()->versionId != versionBeforeAcquire
+					);
+
+					Test_assert(t, "submitAfterOutOfDate", dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr));
+					Test_assert(t, "waitAfterOutOfDate", dev.wait(e_rr));
+
+					const U64 versionBeforePresent = swapchain.data()->versionId;
+
+					device->presentOutOfDate = true;
+
+					Test_assert(t, "submitPresentOutOfDate",
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr) && window->requireResize
+					);
+
+					device->presentOutOfDate = false;
+
+					Test_assert(t, "stepAfterPresent", WindowManager_step(&manager, NULL, e_rr));
+
+					Test_assert(t, "presentOutOfDateRecreates",
+						!swapchain.data()->invalidated && swapchain.data()->versionId != versionBeforePresent
+					);
+
+					Test_assert(t, "submitAfterPresentOutOfDate",
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr)
+					);
+
+					Test_assert(t, "waitAfterPresentOutOfDate", dev.wait(e_rr));
+
+					if(!manager.isSingleWindow) {
+
+						WindowRef *secondRef = nullptr;
+						const Bool created = WindowManager_createWindow(
+							&manager, EWindowType_Physical, pos, size, size, maxSize, EWindowHint_None, title,
+							windowCallbacks, EWindowFormat_AutoRGBA8, sizeof(SwapchainRef *), &secondRef, e_rr
+						);
+
+						if(Test_assert(t, "second window", created)) {
+
+							auto second = oxc::RefPtr<Window>::adopt(secondRef);
+							gfx::Swapchain other;
+
+							if(Test_assert(t, "second swapchain", dev.createSwapchain(second.data(), false, other, {}, e_rr))) {
+
+								SwapchainRef *otherRef = other.handle();
+								Buffer_memcpy(second->extendedData, Buffer_createRefConst(&otherRef, sizeof(otherRef)));
+								const U64 firstVersion = swapchain.data()->versionId;
+								const U64 otherVersion = other.data()->versionId;
+								Error local = Error_none();
+								device->acquireOutOfDate = 2;
+								const Bool submitted = dev.submit({}, { &swapchain, &other }, 0, 0, &local);
+								device->acquireOutOfDate = 0;
+
+								Test_assert(t, "second acquire refused",
+									!submitted && local.genericError == EGenericError_InvalidState &&
+									!local.paramId && local.errorSubId == 4 && !dev.isLost() &&
+									swapchain.data()->invalidated && other.data()->invalidated &&
+									window->requireResize && second->requireResize
+								);
+
+								Test_assert(t, "both physical images recreated",
+									WindowManager_step(&manager, NULL, e_rr) &&
+									!window->requireResize && !second->requireResize &&
+									!swapchain.data()->invalidated && !other.data()->invalidated &&
+									swapchain.data()->versionId != firstVersion && other.data()->versionId != otherVersion
+								);
+
+								Test_assert(t, "both physical images available",
+									dev.submit({}, { &swapchain, &other }, 0, 0, e_rr)
+								);
+
+								Test_assert(t, "wait for both windows", dev.wait(e_rr));
+								second->callbacks.onResize = nullptr;
+							}
+						}
+					}
+
+					window->callbacks.onResize = nullptr;
+				}
 			}
 		}
 

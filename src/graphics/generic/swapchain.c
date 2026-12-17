@@ -69,7 +69,8 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	if (any)
 		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
-	//Resize with same format and same size is a NOP
+	//Resize with same format and same size is a NOP, unless the swapchain is invalidated by an out of date
+	// acquire or present; then it has to recreate even at an unchanged size.
 
 	Window *window = swapchain->info.window;
 
@@ -93,6 +94,7 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	}
 
 	if (
+		!swapchain->invalidated &&
 		I32x2_x(newSize) == swapchain->base.width && I32x2_y(newSize) == swapchain->base.height &&
 		swapchain->base.textureFormatId == textureFormatId &&
 		swapchain->orientation == orientation
@@ -127,6 +129,10 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 
 	gotoIfError3(clean, UnifiedTexture_createExt(swapchainRef, &window->title, e_rr));        //Re-create views
 	++swapchain->versionId;
+
+	//Cleared only here, on the success path: a failed recreation must keep demanding a real one.
+
+	swapchain->invalidated = false;
 
 	swapchain->base.textureFormatId = (U8) textureFormatId;
 	swapchain->base.width = (U16) I32x2_x(newSize);

@@ -2209,6 +2209,12 @@ void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, VkCommandBuffer co
 	}
 }
 
+static void VkSwapchain_requestResize(Swapchain *swapchain) {
+	swapchain->invalidated = true;
+	if(swapchain->info.window)
+		swapchain->info.window->requireResize = true;
+}
+
 Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	GraphicsDeviceRef *deviceRef,
 	const ListCommandListRef *commandLists,
@@ -2390,14 +2396,21 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		U32 currImg = 0;
 
-		const VkResult acquired = deviceExt->acquireNextImage(
-			deviceExt->device,
-			swapchainExt->swapchain,
-			1 * SECOND,
-			semaphore,
-			VK_NULL_HANDLE,
-			&currImg
-		);
+		VkResult acquired = VK_ERROR_OUT_OF_DATE_KHR;
+
+		//Tests only (GraphicsDevice::acquireOutOfDate): a real out of date acquires no image, so neither does this.
+
+		if(device->acquireOutOfDate != acquiredImages + 1)
+			acquired = deviceExt->acquireNextImage(
+				deviceExt->device,
+				swapchainExt->swapchain,
+				1 * SECOND,
+				semaphore,
+				VK_NULL_HANDLE,
+				&currImg
+			);
+
+		else device->acquireOutOfDate = 0;
 
 		//Tested by name, since checkVkError passes every non-negative result: with no image acquired the semaphore
 		// is never signalled, and a submit waiting on it would never complete.
@@ -2406,6 +2419,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			retError(clean, Error_timedOut(
 				0, 1 * SECOND, "VkGraphicsDevice_submitCommands() no swapchain image became available"
 			));
+
+		//OUT_OF_DATE comes without an image: request the resize and fail the frame below, so no command list runs against
+		// the previous image, which the presentation engine still owns.
+
+		if(acquired == VK_ERROR_OUT_OF_DATE_KHR)
+			VkSwapchain_requestResize(swapchain);
 
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, acquired, e_rr));
 
@@ -2799,10 +2818,13 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			.pResults = deviceExt->results.ptrNonConst
 		};
 
-		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->queuePresentKHR(queue.queue, &presentInfo), e_rr));
+		const VkResult presented = deviceExt->queuePresentKHR(queue.queue, &presentInfo);
+
+		//OUT_OF_DATE on the call leaves pResults undefined, so every physical swapchain is recreated.
+		if(presented != VK_ERROR_OUT_OF_DATE_KHR)
+			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, presented, e_rr));
 
 		//The results follow the PUSHED order, so walking the caller's list needs the same skip to stay in step.
-
 		for(U64 i = 0, j = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
 			SwapchainRef *swapchainRef = swapchains->ptr[i];
@@ -2811,18 +2833,20 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 				continue;
 
-			const VkResult res = deviceExt->results.ptr[j];
+			VkResult res = presented == VK_ERROR_OUT_OF_DATE_KHR ? presented : deviceExt->results.ptr[j];
 			++j;
 
-			gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
+			//Tests only (GraphicsDevice::presentOutOfDate): this swapchain's present reports out of date.
 
-			if(res == VK_SUBOPTIMAL_KHR) {
-
-				Window *window = swapchain->info.window;
-
-				if(window)
-					window->requireResize = true;
+			if(device->presentOutOfDate) {
+				device->presentOutOfDate = false;
+				res = VK_ERROR_OUT_OF_DATE_KHR;
 			}
+
+			if(res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR)
+				VkSwapchain_requestResize(swapchain);
+
+			else gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, res, e_rr));
 		}
 	}
 
@@ -2840,6 +2864,20 @@ clean:
 	if(!s_uccess) {
 
 		if(!VkGraphicsDevice_isFencePending(deviceExt, device->fifId)) {
+
+			//An empty submission consumes the semaphores but leaves these physical images unpresented.
+			U32 left = acquiredImages;
+
+			for(U64 i = 0; left && i < swapchains->length; ++i) {
+
+				Swapchain *pending = SwapchainRef_ptr(swapchains->ptr[i]);
+
+				if(pending->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
+					continue;
+
+				VkSwapchain_requestResize(pending);
+				--left;
+			}
 
 			const VkSubmitInfo emptySubmit = (VkSubmitInfo) {
 				.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,

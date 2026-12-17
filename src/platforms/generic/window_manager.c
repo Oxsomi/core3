@@ -459,10 +459,10 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 
 			w->lastUpdate = now;
 
-			if(requireDraw && w->callbacks.onDraw)          //Virtual or non Windows
+			if(requireDraw && !w->requireResize && w->callbacks.onDraw)
 				w->callbacks.onDraw(w);
 
-			if(requireDraw && w->type == EWindowType_Physical && (w->hint & EWindowHint_ProvideCPUBuffer))
+			if(requireDraw && !w->requireResize && w->type == EWindowType_Physical && (w->hint & EWindowHint_ProvideCPUBuffer))
 				Window_presentPhysical(w, NULL);
 		}
 
@@ -472,8 +472,31 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 
 	//Then run window manager update; this polls all events (only used if it's not called by WM_PAINT)
 
-	if(!forcingUpdate)
+	if(!forcingUpdate) {
+
 		WindowManager_updateExt(manager);
+
+		//The graphics API sets requireResize when a frame's swapchain went out of date or suboptimal. A platform update can
+		// already have handled it; otherwise the resize callback fires here, before the next frame.
+		for(U64 i = manager->windows.length - 1; i != U64_MAX; --i) {
+
+			WindowRef *wref = ListWindowPtr_at(manager->windows, i);
+			Window *w = RefPtr_data(wref, Window);
+
+			if(!(w->flags & EWindowFlags_IsFinalized))    //Window not ready yet, wait until ready
+				continue;
+
+			if(!w->requireResize)
+				continue;
+
+			w->requireResize = false;
+
+			if(w->callbacks.onResize && !w->callbacks.onResize(w, e_rr)) {
+				w->requireResize = true;
+				gotoIfError3(clean, false);
+			}
+		}
+	}
 
 	if(manager->monitorsDirty) {
 

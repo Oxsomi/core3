@@ -86,13 +86,15 @@ void AWindow_onUpdateSize(Window *w) {
 	if (w->callbacks.onMonitorChange)
 		w->callbacks.onMonitorChange(w);
 
-	if (w->callbacks.onResize && !w->callbacks.onResize(w, &err))
-		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
-
-	if (w->callbacks.onUpdateOrientation)
-		w->callbacks.onUpdateOrientation(w);
-
 	w->requireResize = false;
+
+	if(w->callbacks.onResize && !w->callbacks.onResize(w, &err)) {
+		w->requireResize = true;
+		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	}
+
+	if(w->callbacks.onUpdateOrientation)
+		w->callbacks.onUpdateOrientation(w);
 }
 
 I32 APlatform_getDeviceOrientation() {
