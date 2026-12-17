@@ -138,6 +138,7 @@ void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsTlasRefitCopies(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsTimestamps(Test *t, GraphicsDeviceRef *deviceRef);
