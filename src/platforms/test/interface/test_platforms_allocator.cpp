@@ -21,6 +21,7 @@
 //platforms/test/interface/test_platforms_allocator.cpp
 //A rejected record must leave both allocation counters unchanged.
 
+#include "types/math/vec4f.hpp"
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
