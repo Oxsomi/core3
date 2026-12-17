@@ -76,7 +76,8 @@ typedef struct GraphicsInstance {
 	U32 apiVersion;
 
 	EGraphicsInstanceFlags flags;
-	U32 padding[15];
+	U32 padding[15 - sizeof(RefPtrType) / sizeof(U32)];
+	RefPtrType instanceType;
 
 	//Validation messages the api's debug layers reported, so CI can hard fail when any slip through.
 	//They live on the instance because the backends run as their own DLLs and share it through this memory.
