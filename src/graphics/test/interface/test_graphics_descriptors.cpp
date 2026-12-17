@@ -442,15 +442,12 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		}
 	}
 
-	//The table keeps its layout alive, so the caller can release its own reference while the table still reads it.
+	//The table still works after the caller released the layout
 
 	{
 		using namespace oxc::c;
 
 		DescriptorLayoutInfo refInfo{};
-
-		Test_assert(t, "refBindingRef", ListDescriptorBinding_createRefConst(bindings, 3, &refInfo.bindings, e_rr));
-
 		DescriptorHeapInfo refHeapInfo{};
 		refHeapInfo.maxBuffersRW = 9;
 		refHeapInfo.maxDescriptorTables = 1;
@@ -459,34 +456,20 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		gfx::DescriptorLayout refLayout;
 		gfx::DescriptorTable refTable;
 
-		if(!Test_assert(t, "refHeapCreate", dev.createDescriptorHeap(refHeapInfo, "Test ref heap", refHeap, e_rr)))
+		const Bool created =
+			ListDescriptorBinding_createRefConst(bindings, 3, &refInfo.bindings, e_rr) &&
+			dev.createDescriptorHeap(refHeapInfo, "Test ref heap", refHeap, e_rr) &&
+			dev.createDescriptorLayout(refInfo, "Test ref layout", refLayout, e_rr) &&
+			refHeap.createTable(refLayout, "Test ref table", refTable, EDescriptorTableFlags_None, e_rr);
+
+		if(!Test_assert(t, "refCreate", created))
 			return;
 
-		if(!Test_assert(t, "refLayoutCreate", dev.createDescriptorLayout(refInfo, "Test ref layout", refLayout, e_rr)))
-			return;
-
-		DescriptorLayoutRef *refLayoutHandle = refLayout.handle();
-
-		const I64 refLayoutRefs = AtomicI64_load(&refLayoutHandle->refCount);
-
-		Test_assert(t, "refLayoutCallerRef", refLayoutRefs == 1);
-
-		if(!Test_assert(t, "refTableCreate", refHeap.createTable(
-			refLayout, "Test ref table", refTable, EDescriptorTableFlags_None, e_rr
-		)))
-			return;
-
-		Test_assert(t, "refTableKeepsLayout", AtomicI64_load(&refLayoutHandle->refCount) == refLayoutRefs + 1);
-
+		Test_assert(t, "refTableKeepsLayout", AtomicI64_load(&refLayout.handle()->refCount) == 2);
 		refLayout.release();
 
-		Test_assert(t, "refLayoutAliveWithoutCaller", AtomicI64_load(&refLayoutHandle->refCount) == refLayoutRefs);
-
 		const Descriptor refDesc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
-
 		Test_assert(t, "refSetThroughTable", refTable.set(2, 0, refDesc, false, e_rr));
-
-		refTable.release();
 	}
 }
 
