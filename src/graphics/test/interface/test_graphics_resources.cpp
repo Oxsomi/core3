@@ -987,3 +987,209 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "badPipelineNothing", !badPipeline);
 }
+
+// -- Variant pairs ---------------------------------------------------------------------
+
+//Device::resolveEntry carries defines and uniforms as flat [key, value] lists, and the lookup underneath
+// matches them as sets, so a request whose pair count disagrees with a binary's must not select it and a
+// request longer than the wrapper's fixed arrays must still reach the lookup whole.
+
+//No prebuilt oiSH carries a binary with no defines or with more than sixteen define pairs, which is the
+// shape these rows need, so the fixture is built in memory: one compute entry over four binaries - plain
+// (no pairs), sixteen pairs, seventeen pairs whose first sixteen equal the sibling's, and one declaring
+// CoopVec for the preferred-extension rows. Entry selection reads identifiers and never runs a
+// blob, so the four byte SPIR-V placeholder the oiSH format tests use is enough; nothing here compiles or
+// dispatches a binary.
+
+//Every string the fixture and the variants name is a literal or a function local array declared before the
+// rows, so all of it is alive through every resolveEntry call below; addBinary copies what it needs into the
+// file's allocator, and the file guard releases the fixture on every exit path.
+
+extern "C" void Test_graphicsVariantPairs(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+
+	Test_setModule(t, "VariantPairs");
+
+	//The harness owns this ref, so it is borrowed rather than adopted.
+
+	Device dev = Device::share(deviceRef);
+
+	const c::Allocator *alloc = dev.alloc();
+
+	c::Error *e_rr = &t->err;
+
+	//The placeholder blob: four bytes, a multiple of four as addBinary requires, and never read.
+	//Same placeholder the oiSH format tests use.
+
+	const c::U8 dummySPIRV[4] = { 0x03, 0x02, 0x23, 0x07 };
+
+	//The sixteen pairs the sibling binary and the prefix of the seventeen pair binary share, then the
+	// seventeenth pair the seventeen pair binary adds: K0..K16 with values 0..16.
+
+	c::CharString defineStrings[34] = {
+		name("K0"), name("0"),   name("K1"), name("1"),   name("K2"), name("2"),
+		name("K3"), name("3"),   name("K4"), name("4"),   name("K5"), name("5"),
+		name("K6"), name("6"),   name("K7"), name("7"),   name("K8"), name("8"),
+		name("K9"), name("9"),   name("K10"), name("10"), name("K11"), name("11"),
+		name("K12"), name("12"), name("K13"), name("13"), name("K14"), name("14"),
+		name("K15"), name("15"), name("K16"), name("16")
+	};
+
+	c::ListCharString defineList16{};
+	c::ListCharString defineList17{};
+
+	if (
+		!Test_assert(t, "defineList16", c::ListCharString_createRefConst(defineStrings, 32, &defineList16, e_rr)) ||
+		!Test_assert(t, "defineList17", c::ListCharString_createRefConst(defineStrings, 34, &defineList17, e_rr))
+	)
+		return;
+
+	OwnedSHFile file(alloc);
+
+	if(!Test_assert(t, "createFile", c::SHFile_create(
+		c::ESHSettingsFlags_None, OXC3_VERSION, 0, alloc, &file.list, e_rr
+	)))
+		return;
+
+	//One fixture binary: compute stage, oldest shader model, all vendors, placeholder blob, and whatever
+	// defines and extensions the row needs. addBinary copies all of it into the file's allocator.
+
+	auto addBinary = [&](c::ESHExtension extensions, const c::ListCharString &defines) -> c::Bool {
+
+		c::SHBinaryInfo info{};
+
+		info.identifier.entrypoint = name("main");
+		info.identifier.defines = defines;
+		info.identifier.extensions = extensions;
+		info.identifier.shaderVersion = c::OISH_SHADER_MODEL_MIN;
+		info.identifier.stageType = c::EGfxPipelineStage_Compute;
+		info.vendorMask = (c::U16) c::ESHVendor_allMask(c::ESHVendor_Count);
+		info.binaries[c::EGfxBinaryType_SPIRV] = c::Buffer_createRefConst(dummySPIRV, sizeof(dummySPIRV));
+
+		return c::SHFile_addBinary(&file.list, &info, alloc, e_rr);
+	};
+
+	c::ListCharString noDefines{};
+
+	//Plain: no defines and no uniforms, so the empty variant lands here and nowhere else.
+
+	if(!Test_assert(t, "addBinaryPlain", addBinary(c::ESHExtension_None, noDefines)))
+		return;
+
+	//The sixteen pair sibling and the seventeen pair binary: set equality pins each request to exactly one.
+
+	if(!Test_assert(t, "addBinary16", addBinary(c::ESHExtension_None, defineList16)))
+		return;
+
+	if(!Test_assert(t, "addBinary17", addBinary(c::ESHExtension_None, defineList17)))
+		return;
+
+	//CoopVec maps to no device feature and is not one of the bits SHBinaryIdentifier_equals ignores (Bindless,
+	// UnboundArraySize, DynamicSamplers), so this binary stays distinct from plain and passes checkShaderFeatures
+	// everywhere; that is what makes it usable for the preferred-extension rows on any device.
+
+	if(!Test_assert(t, "addBinaryExt", addBinary(c::ESHExtension_CoopVec, noDefines)))
+		return;
+
+	//One compute entry over all four binaries; the lookup walks them in order and set equality picks one.
+
+	c::U16 binaryIds[4] = { 0, 1, 2, 3 };
+
+	c::ListU16 idList{};
+
+	if(!Test_assert(t, "idList", c::ListU16_createRefConst(binaryIds, 4, &idList, e_rr)))
+		return;
+
+	c::SHEntry entry{};
+
+	entry.name = name("main");
+	entry.stage = c::EGfxPipelineStage_Compute;
+	entry.groupX = entry.groupY = entry.groupZ = 1;
+	entry.binaryIds = idList;
+
+	if(!Test_assert(t, "addEntry", c::SHFile_addEntrypoint(&file.list, &entry, alloc, e_rr)))
+		return;
+
+	//The empty variant: both pair lists empty, which is the plain binary's shape exactly.
+
+	const gfx::ShaderVariant variantEmpty = { c::ESHExtension_None, c::ESHExtension_None, {}, {} };
+
+	const c::U32 idEmpty = dev.resolveEntry(file.list, "main", variantEmpty);
+
+	Test_assert(t, "emptyVariant", idEmpty != c::U32_MAX && (idEmpty >> 16) == 0);
+
+	//A single unmatched define key with no value: an odd count is malformed and must refuse before any
+	// lookup, never round down to the empty set the plain binary would accept.
+
+	const gfx::ShaderVariant variantOddDefines = { c::ESHExtension_None, c::ESHExtension_None, { "LONE" }, {} };
+
+	Test_assert(t, "oddDefinesRefuse", dev.resolveEntry(file.list, "main", variantOddDefines) == c::U32_MAX);
+
+	//The same for a single unmatched uniform key with no value.
+
+	const gfx::ShaderVariant variantOddUniforms = { c::ESHExtension_None, c::ESHExtension_None, {}, { "LONE" } };
+
+	Test_assert(t, "oddUniformsRefuse", dev.resolveEntry(file.list, "main", variantOddUniforms) == c::U32_MAX);
+
+	//A valid sixteen pair prefix with a different seventeenth pair: the prefix alone would match the
+	// sibling, so the request must reach the lookup whole and be refused, never truncated onto the sibling.
+
+	const gfx::ShaderVariant variantPrefix17 = {
+
+		c::ESHExtension_None, c::ESHExtension_None,
+
+		{
+			"K0", "0",   "K1", "1",   "K2", "2",   "K3", "3",   "K4", "4",   "K5", "5",
+			"K6", "6",   "K7", "7",   "K8", "8",   "K9", "9",   "K10", "10", "K11", "11",
+			"K12", "12", "K13", "13", "K14", "14", "K15", "15", "K16", "999"
+		},
+
+		{}
+	};
+
+	Test_assert(t, "prefix17Refuse", dev.resolveEntry(file.list, "main", variantPrefix17) == c::U32_MAX);
+
+	//The full seventeen pair list, now with the seventeenth pair the sibling does not carry: it must match
+	// the seventeen pair binary and nothing else.
+
+	const gfx::ShaderVariant variantFull17 = {
+
+		c::ESHExtension_None, c::ESHExtension_None,
+
+		{
+			"K0", "0",   "K1", "1",   "K2", "2",   "K3", "3",   "K4", "4",   "K5", "5",
+			"K6", "6",   "K7", "7",   "K8", "8",   "K9", "9",   "K10", "10", "K11", "11",
+			"K12", "12", "K13", "13", "K14", "14", "K15", "15", "K16", "16"
+		},
+
+		{}
+	};
+
+	const c::U32 idFull17 = dev.resolveEntry(file.list, "main", variantFull17);
+
+	Test_assert(t, "full17Selects", idFull17 != c::U32_MAX && (idFull17 >> 16) == 2);
+
+	//Preferred-extension fallback: a preferred extension the ext binary carries selects it, a preferred
+	// extension no binary carries falls back to the plain binary, and a disallowed extension skips the one
+	// binary that carries it.
+
+	const gfx::ShaderVariant variantPreferExt = { c::ESHExtension_CoopVec, c::ESHExtension_None, {}, {} };
+
+	const c::U32 idPreferExt = dev.resolveEntry(file.list, "main", variantPreferExt);
+
+	Test_assert(t, "preferExtSelects", idPreferExt != c::U32_MAX && (idPreferExt >> 16) == 3);
+
+	const gfx::ShaderVariant variantPreferMiss = { c::ESHExtension_RayQuery, c::ESHExtension_None, {}, {} };
+
+	const c::U32 idPreferMiss = dev.resolveEntry(file.list, "main", variantPreferMiss);
+
+	Test_assert(t, "preferMissFallsBack", idPreferMiss != c::U32_MAX && (idPreferMiss >> 16) == 0);
+
+	const gfx::ShaderVariant variantDisallowExt = { c::ESHExtension_None, c::ESHExtension_CoopVec, {}, {} };
+
+	const c::U32 idDisallowExt = dev.resolveEntry(file.list, "main", variantDisallowExt);
+
+	Test_assert(t, "disallowExtSelects", idDisallowExt != c::U32_MAX && (idDisallowExt >> 16) == 0);
+}

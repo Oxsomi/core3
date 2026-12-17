@@ -1493,6 +1493,15 @@ namespace oxc {
 			}
 		};
 
+		//resolveEntry's over-long variant lists hold reference CharStrings (name() refs the caller's literals),
+		// so the plain list free is the whole story; freeUnderlying would chase strings the list never owned.
+
+		template<> struct OwnedListFree<c::ListCharString> {
+			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
+				c::ListCharString_free(l, alloc);
+			}
+		};
+
 		template<typename T>
 		struct OwnedList {
 
@@ -1622,9 +1631,13 @@ namespace oxc {
 
 				const c::CharString en = name(entryName);
 
-				//Pairs, so an odd count means the caller mismatched a key with its value
-				const c::U64 dn = variant.defines.size() &~ (c::U64)1;
-				const c::U64 un = variant.uniforms.size() &~ (c::U64)1;
+				//Pairs, so an odd count means the caller mismatched a key with its value. Refuse it before any
+				// lookup: rounding the count down would silently probe the empty set the plain binary accepts.
+				const c::U64 dn = variant.defines.size();
+				const c::U64 un = variant.uniforms.size();
+
+				if((dn | un) & 1)
+					return c::U32_MAX;
 
 				c::CharString defineStr[32]{}, uniformStr[32]{};
 
@@ -1651,6 +1664,33 @@ namespace oxc {
 
 				const c::ListCharString *dp = dc ? &defines : nullptr;
 				const c::ListCharString *up = uc ? &uniforms : nullptr;
+
+				//A request past the fixed arrays above must still reach the lookup whole, never truncated onto a
+				// shorter sibling: rebuild the full pair list in the device's allocator. An unallocatable list is
+				// no match, and the request is never retried with a shortened count.
+				OwnedList<c::ListCharString> ownedDefines(alloc()), ownedUniforms(alloc());
+
+				c::Error e_rr = c::Error_none();
+
+				if(dn > 32) {
+
+					for(const c::C8 *v : variant.defines) {
+						if(!c::ListCharString_pushBack(&ownedDefines.list, name(v), alloc(), &e_rr))
+							return c::U32_MAX;
+					}
+
+					dp = &ownedDefines.list;
+				}
+
+				if(un > 32) {
+
+					for(const c::C8 *v : variant.uniforms) {
+						if(!c::ListCharString_pushBack(&ownedUniforms.list, name(v), alloc(), &e_rr))
+							return c::U32_MAX;
+					}
+
+					up = &ownedUniforms.list;
+				}
 
 				if(variant.prefer != c::ESHExtension_None) {
 
