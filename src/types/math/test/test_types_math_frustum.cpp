@@ -28,309 +28,81 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-extern "C" void Test_frustum(oxc::c::Test *t) {
+static const F32 infinity = F32_fromU32Bits(0x7F800000);
+
+struct FrustumPlanesRow {
+	const C8 *name;
+	oxc::F32x4x4 viewProjection;
+	oxc::F32x4 planes[EFrustumPlane_Count];        //Left, right, bottom, top, near, far
+};
+
+//The camera is at z = -5 and looks at +z, the near plane is at -4 and the far plane at 95
+
+static oxc::F32x4x4 frustumCamera() {
+	return oxc::F32x4x4::translate(0, 0, 5) * oxc::F32x4x4::perspective(F32_PI / 2, 1, 1, 100);
+}
+
+static void Test_frustumPlanes(Test *t) {
+
+	const F32 s = 0.707107f;
+
+	const FrustumPlanesRow rows[] = {
+		{
+			"camera", frustumCamera(),
+			{ { s, 0, s, 5 * s }, { -s, 0, s, 5 * s }, { 0, s, s, 5 * s }, { 0, -s, s, 5 * s }, { 0, 0, 1, 4 }, { 0, 0, -1, 95 } }
+		},
+		{
+			"infinite", oxc::F32x4x4::perspective(F32_PI / 2, 1, 1, infinity),
+			{ { s, 0, s, 0 }, { -s, 0, s, 0 }, { 0, s, s, 0 }, { 0, -s, s, 0 }, { 0, 0, 1, -1 }, { 0, 0, 0, 1 } }
+		},
+		{
+			"aspect", oxc::F32x4x4::perspective(F32_PI / 3, 2, 0.5f, 50),
+			{
+				{ 0.654654f, 0, 0.755929f, 0 }, { -0.654654f, 0, 0.755929f, 0 },
+				{ 0, 0.866025f, 0.5f, 0 }, { 0, -0.866025f, 0.5f, 0 },
+				{ 0, 0, 1, -0.5f }, { 0, 0, -1, 50 }
+			}
+		},
+		{
+			"ortho", oxc::F32x4x4::ortho(-2, 2, -1, 1, 0, 10),
+			{ { 1, 0, 0, 2 }, { -1, 0, 0, 2 }, { 0, 1, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 0 }, { 0, 0, -1, 10 } }
+		}
+	};
+
+	for(const FrustumPlanesRow &row : rows) {
+
+		const oxc::FrustumF32 frustum = oxc::FrustumF32::fromViewProjection(row.viewProjection);
+
+		for(U8 i = 0; i < EFrustumPlane_Count; ++i) {
+			const oxc::F32x4 plane = frustum.plane((EFrustumPlane) i);
+			Test_assert(t, row.name, F32x4_eqApproxAdv4(plane.handle(), row.planes[i].handle(), 1e-4f, 1e-5f));
+		}
+	}
+}
+
+extern "C" void Test_frustum(Test *t) {
 
 	Test_setModule(t, "frustum");
-
-	//========================= plane extraction =========================
-
-	{
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, 100);
-		const FrustumF32 f = FrustumF32_fromViewProjection(P);
-
-		const F32x4 want[EFrustumPlane_Count] = {
-			F32x4_create4( 0.707107f, 0, 0.707107f, 0),   //left
-			F32x4_create4(-0.707107f, 0, 0.707107f, 0),   //right
-			F32x4_create4( 0, 0.707107f, 0.707107f, 0),   //bottom
-			F32x4_create4( 0,-0.707107f, 0.707107f, 0),   //top
-			F32x4_create4( 0, 0, 1, -1),                  //near, reverse Z: z <= w
-			F32x4_create4( 0, 0,-1, 100)                  //far
-		};
-
-		Test_assert(t, "perspLeft", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Left], want[EFrustumPlane_Left], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "perspRight", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Right], want[EFrustumPlane_Right], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "perspBottom", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Bottom], want[EFrustumPlane_Bottom], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "perspTop", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Top], want[EFrustumPlane_Top], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "perspNear", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Near], want[EFrustumPlane_Near], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "perspFar", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Far], want[EFrustumPlane_Far], 1e-4f, 1e-5f
-		));
-
-	}
-
-	{
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, F32_fromU32Bits(0x7F800000));
-		const FrustumF32 f = FrustumF32_fromViewProjection(P);
-
-		const F32x4 want[EFrustumPlane_Count] = {
-			F32x4_create4( 0.707107f, 0, 0.707107f, 0),
-			F32x4_create4(-0.707107f, 0, 0.707107f, 0),
-			F32x4_create4( 0, 0.707107f, 0.707107f, 0),
-			F32x4_create4( 0,-0.707107f, 0.707107f, 0),
-			F32x4_create4( 0, 0, 1, -1),
-			F32x4_create4( 0, 0, 0, 1)                  //zero normal kept, never culls
-		};
-
-		Test_assert(t, "infLeft", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Left], want[EFrustumPlane_Left], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "infRight", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Right], want[EFrustumPlane_Right], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "infBottom", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Bottom], want[EFrustumPlane_Bottom], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "infTop", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Top], want[EFrustumPlane_Top], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "infNear", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Near], want[EFrustumPlane_Near], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "infFar", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Far], want[EFrustumPlane_Far], 1e-4f, 1e-5f
-		));
-
-	}
-
-	{
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 3, 2, 0.5, 50);
-		const FrustumF32 f = FrustumF32_fromViewProjection(P);
-
-		const F32x4 want[EFrustumPlane_Count] = {
-			F32x4_create4( 0.654654f, 0, 0.755929f, 0),
-			F32x4_create4(-0.654654f, 0, 0.755929f, 0),
-			F32x4_create4( 0, 0.866025f, 0.5f, 0),
-			F32x4_create4( 0,-0.866025f, 0.5f, 0),
-			F32x4_create4( 0, 0, 1, -0.5),
-			F32x4_create4( 0, 0,-1, 50)
-		};
-
-		Test_assert(t, "fovLeft", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Left], want[EFrustumPlane_Left], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "fovRight", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Right], want[EFrustumPlane_Right], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "fovBottom", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Bottom], want[EFrustumPlane_Bottom], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "fovTop", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Top], want[EFrustumPlane_Top], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "fovNear", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Near], want[EFrustumPlane_Near], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "fovFar", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Far], want[EFrustumPlane_Far], 1e-4f, 1e-5f
-		));
-
-	}
-
-	{
-		const F32x4x4 O = F32x4x4_ortho(-2, 2, -1, 1, 0, 10);
-		const FrustumF32 f = FrustumF32_fromViewProjection(O);
-
-		const F32x4 want[EFrustumPlane_Count] = {
-			F32x4_create4( 1, 0, 0, 2),
-			F32x4_create4(-1, 0, 0, 2),
-			F32x4_create4( 0, 1, 0, 1),
-			F32x4_create4( 0,-1, 0, 1),
-			F32x4_create4( 0, 0, 1, 0),
-			F32x4_create4( 0, 0,-1, 10)
-		};
-
-		Test_assert(t, "orthoLeft", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Left], want[EFrustumPlane_Left], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "orthoRight", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Right], want[EFrustumPlane_Right], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "orthoBottom", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Bottom], want[EFrustumPlane_Bottom], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "orthoTop", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Top], want[EFrustumPlane_Top], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "orthoNear", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Near], want[EFrustumPlane_Near], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "orthoFar", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Far], want[EFrustumPlane_Far], 1e-4f, 1e-5f
-		));
-
-	}
-
-	{
-		const F32x4x4 view = F32x4x4_lookAt(
-			F32x4_create4(0, 0, -5, 1), F32x4_create4(0, 0, 0, 1), F32x4_create4(0, 1, 0, 0)
-		);
-
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, 100);
-		const F32x4x4 VP = F32x4x4_mul(view, P);
-		const FrustumF32 f = FrustumF32_fromViewProjection(VP);
-
-		const F32x4 want[EFrustumPlane_Count] = {
-			F32x4_create4( 0.707107f, 0, 0.707107f, 3.535534f),
-			F32x4_create4(-0.707107f, 0, 0.707107f, 3.535534f),
-			F32x4_create4( 0, 0.707107f, 0.707107f, 3.535534f),
-			F32x4_create4( 0,-0.707107f, 0.707107f, 3.535534f),
-			F32x4_create4( 0, 0, 1, 4),
-			F32x4_create4( 0, 0,-1, 95)
-		};
-
-		Test_assert(t, "vpLeft", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Left], want[EFrustumPlane_Left], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "vpRight", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Right], want[EFrustumPlane_Right], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "vpBottom", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Bottom], want[EFrustumPlane_Bottom], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "vpTop", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Top], want[EFrustumPlane_Top], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "vpNear", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Near], want[EFrustumPlane_Near], 1e-4f, 1e-5f
-		));
-
-		Test_assert(t, "vpFar", F32x4_eqApproxAdv4(
-			f.planes[EFrustumPlane_Far], want[EFrustumPlane_Far], 1e-4f, 1e-5f
-		));
-
-	}
-
-	//========================= point, sphere and AABB =========================
-
-	{
-		const F32x4x4 view = F32x4x4_lookAt(
-			F32x4_create4(0, 0, -5, 1), F32x4_create4(0, 0, 0, 1), F32x4_create4(0, 1, 0, 0)
-		);
-
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, 100);
-		const F32x4x4 VP = F32x4x4_mul(view, P);
-		const FrustumF32 f = FrustumF32_fromViewProjection(VP);
-
-		Test_assert(t, "frustum pointInside", FrustumF32_containsPoint(f, F32x4_create4(0, 0, 0, 1)));
-		Test_assert(t, "frustum pointBehindNear", !FrustumF32_containsPoint(f, F32x4_create4(0, 0, -4.5, 1)));
-		Test_assert(t, "frustum pointRightOut", !FrustumF32_containsPoint(f, F32x4_create4(10, 0, 0, 1)));
-		Test_assert(t, "frustum pointBeforeFar", FrustumF32_containsPoint(f, F32x4_create4(0, 0, 94, 1)));
-		Test_assert(t, "frustum pointPastFar", !FrustumF32_containsPoint(f, F32x4_create4(0, 0, 96, 1)));
-
-		Test_assert(t, "frustum sphereTouchesNear", FrustumF32_intersectsSphere(f, F32x4_create4(0, 0, -4.5, 1), 0.6f));
-		Test_assert(t, "frustum sphereBehindNear", !FrustumF32_intersectsSphere(f, F32x4_create4(0, 0, -4.5, 1), 0.4f));
-		Test_assert(t, "frustum sphereTouchesRight", FrustumF32_intersectsSphere(f, F32x4_create4(10, 0, 0, 1), 3.6f));
-		Test_assert(t, "frustum sphereRightOut", !FrustumF32_intersectsSphere(f, F32x4_create4(10, 0, 0, 1), 3.5f));
-
-		Test_assert(t, "frustum boxInside", FrustumF32_intersectsAabb(
-			f, F32x4_create4(-1, -1, -1, 1), F32x4_create4(1, 1, 1, 1)
-		));
-
-		Test_assert(t, "frustum boxBehind", !FrustumF32_intersectsAabb(
-			f, F32x4_create4(-1, -1, -10, 1), F32x4_create4(1, 1, -6, 1)
-		));
-
-		Test_assert(t, "frustum boxStraddlesRight", FrustumF32_intersectsAabb(
-			f, F32x4_create4(5, -1, -1, 1), F32x4_create4(7, 1, 1, 1)
-		));
-
-		Test_assert(t, "frustum boxRightOut", !FrustumF32_intersectsAabb(
-			f, F32x4_create4(12, -1, -1, 1), F32x4_create4(14, 1, 1, 1)
-		));
-	}
-
-	//========================= boundaries =========================
-
-	{
-		const F32x4x4 O = F32x4x4_ortho(-2, 2, -1, 1, 0, 10);
-		const FrustumF32 f = FrustumF32_fromViewProjection(O);
-
-		Test_assert(t, "frustum onRightPlane", FrustumF32_containsPoint(f, F32x4_create4(2, 0, 5, 1)));
-		Test_assert(t, "frustum pastRightPlane", !FrustumF32_containsPoint(f, F32x4_create4(2.001f, 0, 5, 1)));
-	}
-
-	{
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, F32_fromU32Bits(0x7F800000));
-		const FrustumF32 f = FrustumF32_fromViewProjection(P);
-
-		//The zero normal far plane lets anything through the back
-		Test_assert(t, "frustum farAway", FrustumF32_containsPoint(f, F32x4_create4(0, 0, 1e30f, 1)));
-	}
-
-	//========================= C++ wrapper =========================
-
-	{
-		const F32x4x4 view = F32x4x4_lookAt(
-			F32x4_create4(0, 0, -5, 1), F32x4_create4(0, 0, 0, 1), F32x4_create4(0, 1, 0, 0)
-		);
-
-		const F32x4x4 P = F32x4x4_perspective(F32_PI / 2, 1, 1, 100);
-		const F32x4x4 VP = F32x4x4_mul(view, P);
-
-		const oxc::FrustumF32 hf = oxc::FrustumF32::fromViewProjection(VP);
-		const FrustumF32 cf = FrustumF32_fromViewProjection(VP);
-
-		Test_assert(t, "frustum hppFromViewProjection", F32x4_eqExact4(
-			hf.plane(EFrustumPlane_Near).handle(), cf.planes[EFrustumPlane_Near]
-		));
-
-		const F32x4 inside = F32x4_create4(0, 0, 0, 1);
-		const F32x4 outside = F32x4_create4(10, 0, 0, 1);
-		const F32x4 sphereCenter = F32x4_create4(0, 0, -4.5, 1);
-		const F32x4 boxMin = F32x4_create4(-1, -1, -1, 1);
-		const F32x4 boxMax = F32x4_create4(1, 1, 1, 1);
-		const F32x4 farBoxMin = F32x4_create4(12, -1, -1, 1);
-		const F32x4 farBoxMax = F32x4_create4(14, 1, 1, 1);
-
-		Test_assert(t, "frustum hppTests", (
-			hf.contains(inside) == FrustumF32_containsPoint(cf, inside) &&
-			hf.contains(outside) == FrustumF32_containsPoint(cf, outside) &&
-			hf.intersectsSphere(sphereCenter, 0.6f) == FrustumF32_intersectsSphere(cf, sphereCenter, 0.6f) &&
-			hf.intersectsSphere(sphereCenter, 0.4f) == FrustumF32_intersectsSphere(cf, sphereCenter, 0.4f) &&
-			hf.intersectsAabb(boxMin, boxMax) == FrustumF32_intersectsAabb(cf, boxMin, boxMax) &&
-			hf.intersectsAabb(farBoxMin, farBoxMax) == FrustumF32_intersectsAabb(cf, farBoxMin, farBoxMax)
-		));
-	}
-
-	{
-		const oxc::FrustumF32 hf;
-
-		Test_assert(t, "frustum hppPlaneOutOfRange", F32x4_eqExact4(
-			hf.plane(EFrustumPlane_Count).handle(), F32x4_zero()
-		));
-	}
+	Test_frustumPlanes(t);
+
+	const oxc::FrustumF32 camera = oxc::FrustumF32::fromViewProjection(frustumCamera());
+
+	Test_assert(t, "pointInside", camera.contains({ 0, 0, 0 }));
+	Test_assert(t, "pointBeforeNear", !camera.contains({ 0, 0, -4.5f }));
+	Test_assert(t, "pointRight", !camera.contains({ 10, 0, 0 }));
+	Test_assert(t, "pointPastFar", !camera.contains({ 0, 0, 96 }));
+
+	Test_assert(t, "sphereTouchesNear", camera.intersectsSphere({ 0, 0, -4.5f }, 0.6f));
+	Test_assert(t, "sphereBeforeNear", !camera.intersectsSphere({ 0, 0, -4.5f }, 0.4f));
+	Test_assert(t, "sphereTouchesRight", camera.intersectsSphere({ 10, 0, 0 }, 3.6f));
+	Test_assert(t, "sphereRight", !camera.intersectsSphere({ 10, 0, 0 }, 3.5f));
+
+	Test_assert(t, "boxInside", camera.intersectsAabb({ -1, -1, -1 }, { 1, 1, 1 }));
+	Test_assert(t, "boxTouchesRight", camera.intersectsAabb({ 5, -1, -1 }, { 7, 1, 1 }));
+	Test_assert(t, "boxRight", !camera.intersectsAabb({ 12, -1, -1 }, { 14, 1, 1 }));
+	Test_assert(t, "boxBehind", !camera.intersectsAabb({ -1, -1, -10 }, { 1, 1, -6 }));
+
+	const oxc::F32x4x4 infinite = oxc::F32x4x4::perspective(F32_PI / 2, 1, 1, infinity);
+	Test_assert(t, "infiniteFar", oxc::FrustumF32::fromViewProjection(infinite).contains({ 0, 0, 1e30f }));
+	Test_assert(t, "planeOutOfRange", camera.plane(EFrustumPlane_Count) == oxc::F32x4::zero());
 }

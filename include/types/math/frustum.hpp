@@ -23,9 +23,7 @@
 #pragma once
 #include "types/math/mat.hpp"
 
-//Value sugar over the C F32x4 frustum, same deal as mat.hpp: no ownership, compiles away
-// to the same calls. The conventions live on the C side in frustum.h and are not restated
-// here so they can't drift.
+//Operator sugar over the C FrustumF32, see frustum.h for what the planes mean
 
 namespace oxc {
 
@@ -50,8 +48,8 @@ namespace oxc {
 		}
 
 		//Zero for p >= EFrustumPlane_Count
-		[[nodiscard]] F32x4 plane(c::EFrustumPlane p) const noexcept {
-			return p < c::EFrustumPlane_Count ? F32x4(f.planes[p]) : F32x4::zero();
+		[[nodiscard]] F32x4 plane(c::EFrustumPlane plane) const noexcept {
+			return plane < c::EFrustumPlane_Count ? F32x4(f.planes[plane]) : F32x4::zero();
 		}
 
 		[[nodiscard]] bool contains(const F32x4 &point) const noexcept {

@@ -37,12 +37,10 @@ typedef enum EFrustumPlane {
 	EFrustumPlane_Count
 } EFrustumPlane;
 
-//Frustum planes of a view-projection matrix built with mat.h's conventions:
-//viewProjection is mul(view, projection). A plane is (normal xyz pointing INTO the
-// frustum, w); a point p is on the inside when dot3(normal, p) + w >= 0. Planes are
-// unit length except a plane whose normal is zero (an infinite far plane), which is
-// kept as it is and never culls. The sphere and AABB tests are conservative: they can
-// return true for a volume just outside a frustum corner, never false for a visible one.
+//viewProjection is mul(view, projection). The xyz of a plane is its normal, which points inside of the frustum:
+// a point is inside if dot3(plane, point) + plane.w >= 0 for every plane.
+//The far plane of an infinite projection has no normal and never culls.
+//The sphere and box tests can return true for something just outside of a corner, but never false for something visible.
 
 #define FRUSTUM_FUNC(T)                                                                                         \
 																												\
@@ -54,7 +52,7 @@ Bool Frustum##T##_containsPoint(Frustum##T frustum, T##x4 point);               
 																												\
 Bool Frustum##T##_intersectsSphere(Frustum##T frustum, T##x4 center, T radius);                                 \
 																												\
-Bool Frustum##T##_intersectsAabb(Frustum##T frustum, T##x4 aabbMin, T##x4 aabbMax);                             \
+Bool Frustum##T##_intersectsAabb(Frustum##T frustum, T##x4 aabbMin, T##x4 aabbMax);
 
 FRUSTUM_FUNC(F32);
 

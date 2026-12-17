@@ -118,8 +118,6 @@ VPCLMULQDQ instructions, x64 only, for a source built for them.
 The CPU `F32x4x4_inverse` uses F64 intermediates and reports failure for singular matrices or unrepresentable results.
 HLSL `inverseSlow` uses unchecked F32 cofactor arithmetic; its inputs, intermediate values, and inverse must be representable.
 These functions share matrix conventions, with different numerical precision and failure handling.
-For the frustum planes, the near plane is the clip z <= w side because of reverse Z, and an infinite far plane is
-kept with a zero normal so it never culls.
 
 Quaternion application uses this angle convention: for unit `q`, `applyToNormal(q, p)`
 computes `conjugate(q) * p * q`. A positive 90-degree quaternion rotation around +Z maps +X to -Y, while
