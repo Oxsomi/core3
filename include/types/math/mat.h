@@ -214,6 +214,9 @@ T##x4x4 T##x4x4_rotateQuat(Quat##T q);                                          
 																												\
 /* Scale, then rotate, then translate; the order a model matrix is almost always wanted in */                   \
 T##x4x4 T##x4x4_transformSRT(T##x4 scale, T##x4 eulerRad, T##x4 translate);                                     \
+/* Scale, then rotate by a quaternion, then translate: transformSRT for the form a scene node or an */          \
+/* animation key stores. scale's w is ignored. */                                                               \
+T##x4x4 T##x4x4_transformSRTQuat(T##x4 scale, Quat##T rotation, T##x4 translate);                               \
 																												\
 /* Camera: move the world so the camera sits at the origin, then orient it */                                   \
 T##x4x4 T##x4x4_view(T##x4 position, T##x4 eulerRad);                                                           \
@@ -238,6 +241,10 @@ T T##x4x4_determinant(T##x4x4 m);                                               
 																												\
 /* False with *result untouched for a singular matrix or an unrepresentable inverse. */                          \
 Bool T##x4x4_inverse(T##x4x4 m, T##x4x4 *result);                                                               \
+/* Splits an affine matrix into what transformSRTQuat takes; a mirrored matrix comes back with a negative x */  \
+/* scale, shear is not represented (the rotation comes from the normalized rows). False with the outputs */     \
+/* untouched for a last column other than (0, 0, 0, 1) or a zero length row. Outputs may be NULL. */            \
+Bool T##x4x4_decompose(T##x4x4 m, T##x4 *scale, Quat##T *rotation, T##x4 *translate);                           \
 																												\
 /* Human readable dump into a caller supplied buffer, one row per line. */                                      \
 /* OxC3_types_math sits below OxC3_types_container, so it can't reach the logger; format here and hand */       \
