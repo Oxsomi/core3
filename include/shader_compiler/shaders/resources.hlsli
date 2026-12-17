@@ -100,41 +100,41 @@ U32 getWriteSwapchain(U32 offset) { return offset & 1 ? _swapchains[offset >> 1]
 //samplers fails to compile rather than binding nothing.
 
 #ifdef __OXC_EXT_DYNAMICSAMPLERS
-	#define samplerUniform(i) _samplers[i & ResourceId_mask]
-	#define sampler(i) _samplers[NonUniformResourceIndex(i & ResourceId_mask)]
+	#define samplerUniform(i) _samplers[(i) & ResourceId_mask]
+	#define sampler(i) _samplers[NonUniformResourceIndex((i) & ResourceId_mask)]
 #endif
 
-#define tlasExtUniform(i) _tlasExt[i & ResourceId_mask]
-#define tlasExt(i) _tlasExt[NonUniformResourceIndex(i & ResourceId_mask)]
+#define tlasExtUniform(i) _tlasExt[(i) & ResourceId_mask]
+#define tlasExt(i) _tlasExt[NonUniformResourceIndex((i) & ResourceId_mask)]
 
-#define rwBufferUniform(i) _rwBuffer[i & ResourceId_mask]
-#define bufferUniform(i) _buffer[i & ResourceId_mask]
-#define rwBuffer(i) _rwBuffer[NonUniformResourceIndex(i & ResourceId_mask)]
-#define buffer(i) _buffer[NonUniformResourceIndex(i & ResourceId_mask)]
+#define rwBufferUniform(i) _rwBuffer[(i) & ResourceId_mask]
+#define bufferUniform(i) _buffer[(i) & ResourceId_mask]
+#define rwBuffer(i) _rwBuffer[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define buffer(i) _buffer[NonUniformResourceIndex((i) & ResourceId_mask)]
 
-#define texture2DUniform(i) _textures2D[i & ResourceId_mask]
-#define textureCubeUniform(i) _textureCubes[i & ResourceId_mask]
-#define texture3DUniform(i) _textures3D[i & ResourceId_mask]
+#define texture2DUniform(i) _textures2D[(i) & ResourceId_mask]
+#define textureCubeUniform(i) _textureCubes[(i) & ResourceId_mask]
+#define texture3DUniform(i) _textures3D[(i) & ResourceId_mask]
 
-#define rwTexture3DUniform(i) _rwTextures3D[i & ResourceId_mask]
-#define rwTexture3DiUniform(i) _rwTextures3Di[i & ResourceId_mask]
-#define rwTexture3DuUniform(i) _rwTextures3Du[i & ResourceId_mask]
+#define rwTexture3DUniform(i) _rwTextures3D[(i) & ResourceId_mask]
+#define rwTexture3DiUniform(i) _rwTextures3Di[(i) & ResourceId_mask]
+#define rwTexture3DuUniform(i) _rwTextures3Du[(i) & ResourceId_mask]
 
-#define rwTexture2DUniform(i) _rwTextures2D[i & ResourceId_mask]
-#define rwTexture2DiUniform(i) _rwTextures2Di[i & ResourceId_mask]
-#define rwTexture2DuUniform(i) _rwTextures2Du[i & ResourceId_mask]
+#define rwTexture2DUniform(i) _rwTextures2D[(i) & ResourceId_mask]
+#define rwTexture2DiUniform(i) _rwTextures2Di[(i) & ResourceId_mask]
+#define rwTexture2DuUniform(i) _rwTextures2Du[(i) & ResourceId_mask]
 
-#define texture2D(i) _textures2D[NonUniformResourceIndex(i & ResourceId_mask)]
-#define textureCube(i) _textureCubes[NonUniformResourceIndex(i & ResourceId_mask)]
-#define texture3D(i) _textures3D[NonUniformResourceIndex(i & ResourceId_mask)]
+#define texture2D(i) _textures2D[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define textureCube(i) _textureCubes[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define texture3D(i) _textures3D[NonUniformResourceIndex((i) & ResourceId_mask)]
 
-#define rwTexture3D(i) _rwTextures3D[NonUniformResourceIndex(i & ResourceId_mask)]
-#define rwTexture3Di(i) _rwTextures3Di[NonUniformResourceIndex(i & ResourceId_mask)]
-#define rwTexture3Du(i) _rwTextures3Du[NonUniformResourceIndex(i & ResourceId_mask)]
+#define rwTexture3D(i) _rwTextures3D[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define rwTexture3Di(i) _rwTextures3Di[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define rwTexture3Du(i) _rwTextures3Du[NonUniformResourceIndex((i) & ResourceId_mask)]
 
-#define rwTexture2D(i) _rwTextures2D[NonUniformResourceIndex(i & ResourceId_mask)]
-#define rwTexture2Di(i) _rwTextures2Di[NonUniformResourceIndex(i & ResourceId_mask)]
-#define rwTexture2Du(i) _rwTextures2Du[NonUniformResourceIndex(i & ResourceId_mask)]
+#define rwTexture2D(i) _rwTextures2D[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define rwTexture2Di(i) _rwTextures2Di[NonUniformResourceIndex((i) & ResourceId_mask)]
+#define rwTexture2Du(i) _rwTextures2Du[NonUniformResourceIndex((i) & ResourceId_mask)]
 
 //Split out of this header once it got too broad to read; included here so @resources.hlsli stays
 //the one include a shader needs. It is self sufficient if you'd rather include it directly.
