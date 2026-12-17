@@ -130,7 +130,7 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 		return;
 
 	U32 paramsData[64] = { 1 };
-	Buffer paramsRef = Buffer_createRefConst(paramsData, sizeof(paramsData));
+	c::Buffer paramsRef = Buffer_createRefConst(paramsData, sizeof(paramsData));
 	gfx::DeviceBuffer params;
 
 	const Bool paramsCreated = dev.createBufferData(
