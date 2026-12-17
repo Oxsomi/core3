@@ -62,6 +62,11 @@ if(UNIX AND NOT APPLE)
 	target_link_libraries(OxC3_types_base PUBLIC m)
 endif()
 
+if(WIN32)
+	# WaitOnAddress and WakeByAddress* in platforms/windows/wthread.c live in Synchronization.lib.
+	target_link_libraries(OxC3_types_base PUBLIC Synchronization)
+endif()
+
 # Not for clang-cl: it reads cntvct_el0 inline (see time.c), and the ClangCL toolset preprocesses .asm
 # before armasm64 sees it, which armasm64 rejects since it only accepts #line.
 

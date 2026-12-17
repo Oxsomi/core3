@@ -27,6 +27,7 @@
 #endif
 
 #include "types/base/thread.h"
+#include "types/base/wait_address.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
@@ -41,8 +42,17 @@
 	#include <sched.h>
 	#include <sys/resource.h>
 	#include <sys/syscall.h>
+	#include <linux/futex.h>
+	#include <limits.h>
 #elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 	#include <pthread/qos.h>
+	#if __has_include(<os/os_sync_wait_on_address.h>)
+		#include <os/os_sync_wait_on_address.h>
+	#endif
+#elif defined(__EMSCRIPTEN_PTHREADS__)
+	#include <emscripten/emscripten.h>
+	#include <emscripten/threading.h>
+	#include <limits.h>
 #endif
 
 //Nothing to do for uthread, unlike wthread.
@@ -225,3 +235,290 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 clean:
 	return s_uccess;
 }
+
+U32 WaitAddress_load(volatile U32 *word) {
+	return __atomic_load_n(word, __ATOMIC_ACQUIRE);
+}
+
+void WaitAddress_bump(volatile U32 *word) {
+	__atomic_fetch_add(word, 1, __ATOMIC_SEQ_CST);
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
+#if _PLATFORM_TYPE != PLATFORM_WEB
+
+	//'timeout' from now on 'clock', as the absolute monotonic deadline both unix waits measure against.
+
+	static Bool WaitAddress_deadline(clockid_t clock, Ns timeout, struct timespec *out) {
+
+		struct timespec deadline;
+
+		if(clock_gettime(clock, &deadline))
+			return false;
+
+		deadline.tv_sec += (time_t) (timeout / SECOND);
+		deadline.tv_nsec += (long) (timeout % SECOND);
+
+		if(deadline.tv_nsec >= (long) SECOND) {
+			deadline.tv_nsec -= (long) SECOND;
+			++deadline.tv_sec;
+		}
+
+		*out = deadline;
+		return true;
+	}
+
+#endif
+
+#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+
+	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+		//FUTEX_WAIT_BITSET sleeps until an absolute CLOCK_MONOTONIC deadline, so an early wake or EINTR waits for the rest.
+
+		struct timespec deadline;
+
+		if(!WaitAddress_deadline(CLOCK_MONOTONIC, timeout, &deadline))
+			return false;
+
+		while(WaitAddress_load(word) == expected) {
+
+			const long res = syscall(
+				SYS_futex, word, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG, expected, &deadline, NULL, FUTEX_BITSET_MATCH_ANY
+			);
+
+			if(!res)
+				continue;
+
+			const int error = errno;
+
+			//Only EINTR and EAGAIN are transient; ETIMEDOUT ends the wait, any other error refuses at once.
+
+			if(error == ETIMEDOUT)
+				break;
+
+			if(error != EINTR && error != EAGAIN)
+				return false;
+		}
+
+		return WaitAddress_load(word) != expected;
+	}
+
+	void WaitAddress_wakeOne(volatile U32 *word) {
+		syscall(SYS_futex, word, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1, NULL, NULL, 0);
+	}
+
+	void WaitAddress_wakeAll(volatile U32 *word) {
+		syscall(SYS_futex, word, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT_MAX, NULL, NULL, 0);
+	}
+
+#elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
+
+	//Older SDKs and systems use one condition per blocked thread. The mutex protects registration, the
+	// final value check and removal, so a wake cannot pass a thread between checking and sleeping.
+
+	typedef struct AddressWaiter AddressWaiter;
+
+	struct AddressWaiter {
+		volatile U32 *word;
+		AddressWaiter *next;
+		pthread_cond_t ready;
+		Bool signalled;
+	};
+
+	static pthread_mutex_t waitMutex = PTHREAD_MUTEX_INITIALIZER;
+	static AddressWaiter *waiters;
+
+	static void WaitAddress_leave(void *ptr) {
+
+		AddressWaiter *waiter = ptr;
+		AddressWaiter **link = &waiters;
+
+		while(*link != waiter)
+			link = &(*link)->next;
+
+		*link = waiter->next;
+		pthread_mutex_unlock(&waitMutex);
+		pthread_cond_destroy(&waiter->ready);
+	}
+
+	static Ns WaitAddress_remaining(struct timespec deadline) {
+
+		struct timespec now;
+
+		if(clock_gettime(CLOCK_MONOTONIC, &now))
+			return 0;
+
+		if(now.tv_sec > deadline.tv_sec || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec))
+			return 0;
+
+		time_t seconds = deadline.tv_sec - now.tv_sec;
+		long nanos = deadline.tv_nsec - now.tv_nsec;
+
+		if(nanos < 0) {
+			nanos += (long) SECOND;
+			--seconds;
+		}
+
+		return (Ns) seconds * SECOND + (Ns) nanos;
+	}
+
+	Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+		if(WaitAddress_load(word) != expected)
+			return true;
+
+		struct timespec deadline;
+
+		if(!timeout || !WaitAddress_deadline(CLOCK_MONOTONIC, timeout, &deadline))
+			return false;
+
+		#if __has_include(<os/os_sync_wait_on_address.h>)
+			if(__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, watchOS 10.4, *)) {
+
+				while(WaitAddress_load(word) == expected) {
+
+					const Ns remaining = WaitAddress_remaining(deadline);
+
+					if(!remaining)
+						break;
+
+					const int result = os_sync_wait_on_address_with_timeout(
+						(void*) word, expected, sizeof(*word), OS_SYNC_WAIT_ON_ADDRESS_NONE,
+						OS_CLOCK_MACH_ABSOLUTE_TIME, remaining
+					);
+
+					if(result < 0 && errno != EINTR)
+						return errno == ETIMEDOUT && WaitAddress_load(word) != expected;
+				}
+
+				return WaitAddress_load(word) != expected;
+			}
+		#endif
+
+		AddressWaiter waiter = (AddressWaiter) { .word = word };
+
+		if(pthread_cond_init(&waiter.ready, NULL))
+			return false;
+
+		if(pthread_mutex_lock(&waitMutex)) {
+			pthread_cond_destroy(&waiter.ready);
+			return false;
+		}
+
+		waiter.next = waiters;
+		waiters = &waiter;
+		Bool changed = false;
+
+		pthread_cleanup_push(WaitAddress_leave, &waiter);
+
+		while(WaitAddress_load(word) == expected) {
+
+			const Ns remaining = WaitAddress_remaining(deadline);
+
+			if(!remaining)
+				break;
+
+			const struct timespec left = { (time_t) (remaining / SECOND), (long) (remaining % SECOND) };
+
+			waiter.signalled = false;
+			const int result = pthread_cond_timedwait_relative_np(&waiter.ready, &waitMutex, &left);
+
+			if(result && result != ETIMEDOUT)
+				break;
+		}
+
+		changed = WaitAddress_load(word) != expected;
+		pthread_cleanup_pop(1);
+
+		return changed;
+	}
+
+	static void WaitAddress_wake(volatile U32 *word, Bool all) {
+
+		#if __has_include(<os/os_sync_wait_on_address.h>)
+			if(__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, watchOS 10.4, *)) {
+
+				if(all)
+					os_sync_wake_by_address_all((void*) word, sizeof(*word), OS_SYNC_WAKE_BY_ADDRESS_NONE);
+				else os_sync_wake_by_address_any((void*) word, sizeof(*word), OS_SYNC_WAKE_BY_ADDRESS_NONE);
+
+				return;
+			}
+		#endif
+
+		if(pthread_mutex_lock(&waitMutex))
+			return;
+
+		for(AddressWaiter *it = waiters; it; it = it->next) {
+
+			if(it->word != word || it->signalled)
+				continue;
+
+			it->signalled = !pthread_cond_signal(&it->ready);
+
+			if(it->signalled && !all)
+				break;
+		}
+
+		pthread_mutex_unlock(&waitMutex);
+	}
+
+	void WaitAddress_wakeOne(volatile U32 *word) { WaitAddress_wake(word, false); }
+
+	void WaitAddress_wakeAll(volatile U32 *word) { WaitAddress_wake(word, true); }
+
+#else
+
+	#if defined(__EMSCRIPTEN_PTHREADS__)
+
+		//The threaded web flavor blocks on emscripten's futexes, like Linux does.
+
+		Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+			//Both emscripten_get_now (monotonic) and emscripten_futex_wait's timeout are in ms.
+
+			const double deadline = emscripten_get_now() + (double) timeout / (double) MS;
+
+			while(WaitAddress_load(word) == expected) {
+
+				const double left = deadline - emscripten_get_now();
+
+				if(left <= 0)
+					break;
+
+				const int res = emscripten_futex_wait(word, expected, left);
+
+				if(res < 0 && res != -EINTR && res != -EAGAIN && res != -ETIMEDOUT)
+					return false;
+			}
+
+			return WaitAddress_load(word) != expected;
+		}
+
+		void WaitAddress_wakeOne(volatile U32 *word) { emscripten_futex_wake(word, 1); }
+
+		void WaitAddress_wakeAll(volatile U32 *word) { emscripten_futex_wake(word, INT_MAX); }
+
+	#else
+
+		//Web has no threads to wake; the wait never blocks and the wakes do nothing.
+
+		Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+			(void) timeout;
+			return WaitAddress_load(word) != expected;
+		}
+
+		void WaitAddress_wakeOne(volatile U32 *word) { (void) word; }
+
+		void WaitAddress_wakeAll(volatile U32 *word) { (void) word; }
+
+	#endif
+
+#endif

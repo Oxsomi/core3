@@ -23,6 +23,7 @@
 #include "types/container/list_impl.h"
 #include "types/container/job_queue.h"
 #include "types/base/thread.h"
+#include "types/base/wait_address.h"
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/constants.h"
@@ -31,7 +32,8 @@
 TListImpl(Job);
 TListNamedImpl(ListThreadHandle);
 
-static const Ns JobQueue_idleSleep = 100000;        //100 * MU
+static const Ns JobQueue_waitTimeout = 10000000;        //10 ms; the safety net under a lost wake, never infinite
+static const Ns JobGroup_queuelessPoll = 100000;        //100 us; a queue-less group has no wake word, so it polls
 
 //Which workers a thread id is (see the JobQueue struct docs); 0 is the owner
 
@@ -110,6 +112,20 @@ static Bool JobQueue_pop(JobQueue *queue, U64 threadId, Bool filtered, const Job
 	return popped;
 }
 
+//Register before checking the sequence, paired with the bump before checking the waiter count: either the signaller
+// sees the sleeper and wakes it, or the sleeper sees the new wakeSeq and returns at once.
+static void JobQueue_park(JobQueue *queue, U32 seen) {
+	AtomicI64_inc(&queue->waiters);
+	WaitAddress_waitWhileEquals(&queue->wakeSeq, seen, JobQueue_waitTimeout);
+	AtomicI64_dec(&queue->waiters);
+}
+
+static void JobQueue_signal(JobQueue *queue) {
+	WaitAddress_bump(&queue->wakeSeq);
+	if(AtomicI64_load(&queue->waiters))
+		WaitAddress_wakeAll(&queue->wakeSeq);
+}
+
 //Run one job and update bookkeeping.
 //Returns false if no job was available.
 
@@ -123,7 +139,9 @@ static Bool JobQueue_runOne(JobQueue *queue, U64 threadId, Bool filtered, const 
 	if(!job.callback || !job.callback(job.data, threadId, queue))
 		AtomicI64_inc(&queue->failedJobs);
 
-	AtomicI64_dec(&queue->pending);
+	if(!AtomicI64_dec(&queue->pending))
+		JobQueue_signal(queue);     //pending reached 0; wake the waiters on it
+
 	return true;
 }
 
@@ -154,13 +172,16 @@ static void JobQueue_workerLoop(void *queuePtr) {
 
 	while(true) {
 
+		//Read before the run below; a push in between can't be lost
+		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);
+
 		if(JobQueue_runOne(queue, threadId, false, NULL))
 			continue;
 
 		if(AtomicI64_load(&queue->shutdown))
 			break;
 
-		Thread_sleep(JobQueue_idleSleep);
+		JobQueue_park(queue, wakeSeq);
 	}
 }
 
@@ -307,6 +328,7 @@ Bool JobQueue_pushLane(
 	gotoIfError3(clean, ListJob_pushBack(jobs, job, queue->alloc, e_rr));
 
 	AtomicI64_inc(&queue->pending);
+	JobQueue_signal(queue);
 
 clean:
 
@@ -358,12 +380,16 @@ Bool JobQueue_wait(JobQueue *queue, Error *e_rr) {
 
 	while (AtomicI64_load(&queue->pending)) {
 
+		const U32 wakeSeq = WaitAddress_load(&queue->wakeSeq);
+
 		if(JobQueue_runOne(queue, 0, false, NULL))
 			continue;
 
 		//Nothing queued, but jobs are still running on workers and might spawn more.
+		//Pending is re-read after wakeSeq, so a last job finishing before the load can't leave this parked.
 
-		Thread_sleep(JobQueue_idleSleep);
+		if(AtomicI64_load(&queue->pending))
+			JobQueue_park(queue, wakeSeq);
 	}
 
 clean:
@@ -389,6 +415,7 @@ void JobQueue_free(JobQueue *queue) {
 	const ELockAcquire acq = SpinLock_lock(&queue->lock, U64_MAX);
 
 	AtomicI64_store(&queue->shutdown, 1);
+	JobQueue_signal(queue);
 
 	//Destroy jobs that never ran so allocator-backed job data (e.g. C++ callables) isn't leaked.
 
@@ -464,7 +491,17 @@ Bool JobGroup_enter(JobGroup *group, U64 count, Error *e_rr) {
 	while(count) {
 
 		if(outstanding < 0) {
-			Thread_sleep(JobQueue_idleSleep);
+
+			if(group->queue) {
+
+				const U32 wakeSeq = WaitAddress_load(&group->queue->wakeSeq);
+
+				if(AtomicI64_load(&group->outstanding) < 0)      //Re-read after wakeSeq, as in JobQueue_wait
+					JobQueue_park(group->queue, wakeSeq);
+			}
+
+			else Thread_sleep(JobGroup_queuelessPoll);
+
 			outstanding = AtomicI64_load(&group->outstanding);
 			continue;
 		}
@@ -509,12 +546,16 @@ Bool JobGroup_wait(JobGroup *group, Error *e_rr) {
 
 	while(AtomicI64_load(&group->outstanding)) {
 
+		const U32 wakeSeq = WaitAddress_load(&group->queue->wakeSeq);
+
 		if(JobQueue_runOne(group->queue, 0, true, group))
 			continue;
 
 		//Tokens are still held, but by jobs already running on workers or not pushed yet.
+		//Re-read after wakeSeq, as in JobQueue_wait.
 
-		Thread_sleep(JobQueue_idleSleep);
+		if(AtomicI64_load(&group->outstanding))
+			JobQueue_park(group->queue, wakeSeq);
 	}
 
 clean:
@@ -573,6 +614,11 @@ Bool JobGroup_leave(JobGroup *group, Error *e_rr) {
 	}
 
 	AtomicI64_store(&group->outstanding, 0);
+
+	//Completion published; whoever waits on this queue's word for the group's tokens can re-read it.
+
+	if(queue)
+		JobQueue_signal(queue);
 
 	if(acq == ELockAcquire_Acquired)
 		SpinLock_unlock(&queue->lock);
