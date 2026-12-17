@@ -2452,6 +2452,25 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
+				//A null pointer that travels with a non zero count is a caller mistake, not an empty span:
+				// refuse it before anything is allocated or resolved.
+
+				if(fileCount && !shFiles) {
+					if(e_rr) *e_rr = c::Error_nullPointer(
+						1, "createGraphicsPipeline() shFiles is null with a non zero fileCount"
+					);
+
+					return false;
+				}
+
+				if(stageCount && !stageEntries) {
+					if(e_rr) *e_rr = c::Error_nullPointer(
+						3, "createGraphicsPipeline() stageEntries is null with a non zero stageCount"
+					);
+
+					return false;
+				}
+
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
 
 				OwnedList<c::ListPipelineStage> stages(alloc);
@@ -2535,11 +2554,20 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
+				//A list longer than maxPipelineStages is refused whole instead of having its tail dropped.
+
+				if(stageEntries.size() > maxPipelineStages) {
+					if(e_rr) *e_rr = c::Error_outOfBounds(
+						2, stageEntries.size(), maxPipelineStages,
+						"createGraphicsPipeline() stage list is longer than a pipeline supports"
+					);
+
+					return false;
+				}
+
 				StageEntry entries[maxPipelineStages];
 
-				const c::U64 count =
-					stageEntries.size() < maxPipelineStages ?
-					stageEntries.size() : maxPipelineStages;
+				const c::U64 count = stageEntries.size();
 
 				for(c::U64 i = 0; i < count; ++i)
 					entries[i] = StageEntry{ stageEntries.begin()[i], 0 };
