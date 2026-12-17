@@ -18,13 +18,11 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
-//The task pipeline's mesh stage: reads the payload and draws the LEFT half; a lost payload draws it all.
-//Deliberately includes NO bindless headers.
+//Draws the left half if the payload says so, otherwise everything
 
-struct Payload { U32 half; };
+struct Payload { U32 leftHalf; };
 
 struct MeshVertex { F32x4 pos : SV_Position; };
 
@@ -35,7 +33,7 @@ void main(in payload Payload p, out vertices MeshVertex verts[4], out indices U3
 
 	SetMeshOutputCounts(4, 2);
 
-	const F32 right = p.half ? 0 : 1;
+	const F32 right = p.leftHalf ? 0 : 1;
 
 	verts[0].pos = F32x4(-1, -1, 0, 1);
 	verts[1].pos = F32x4(right, -1, 0, 1);

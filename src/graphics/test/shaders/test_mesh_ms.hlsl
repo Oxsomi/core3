@@ -18,11 +18,9 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
-//A mesh stage emitting one fullscreen triangle counter clockwise: no input assembly, no descriptors.
-//Deliberately includes NO bindless headers.
+//One fullscreen triangle
 
 struct MeshVertex { F32x4 pos : SV_Position; };
 

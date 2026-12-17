@@ -18,19 +18,19 @@
 *  This is called dual licensing.
 */
 
-
 #include "@types.hlsli"
 
-//One thread launching one meshlet with a payload, so the mesh stage downstream runs on a task stage value.
-//Deliberately includes NO bindless headers.
+//Launches one mesh group that gets the value from the constant buffer
 
-struct Payload { U32 half; };
+struct Payload { U32 leftHalf; };
+
+ConstantBuffer<Payload> params;
 
 groupshared Payload payload;
 
 [shader("amplification")]
 [numthreads(1, 1, 1)]
 void main() {
-	payload.half = 1;
+	payload.leftHalf = params.leftHalf;
 	DispatchMesh(1, 1, 1, payload);
 }

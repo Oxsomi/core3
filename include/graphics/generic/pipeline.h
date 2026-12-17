@@ -180,17 +180,16 @@ typedef struct Pipeline {
 
 static_assert(sizeof(Pipeline) % 64 == 0, "Pipeline must be a 64 byte multiple, its backend ext follows it");
 
-//True when any of the pipeline's stages is a mesh stage; such a pipeline is drawn with dispatchMesh
+//A pipeline with a mesh stage is drawn with dispatchMesh
 
 static inline Bool Pipeline_hasMeshStage(const Pipeline *pipeline) {
 
 	if(!pipeline)
 		return false;
 
-	for(U64 i = 0; i < pipeline->stages.length; ++i) {
+	for(U64 i = 0; i < pipeline->stages.length; ++i)
 		if(pipeline->stages.ptr[i].stageType == EPipelineStage_MeshExt)
 			return true;
-	}
 
 	return false;
 }

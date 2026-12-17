@@ -378,7 +378,7 @@ typedef struct VkGraphicsDevice {
 		U64 padding2;
 	#endif
 
-	U64 padding4;        //cmdDrawMeshTasks landed on an odd 8 byte: an ext has to stay a multiple of 16 bytes
+	U64 padding4;
 
 } VkGraphicsDevice;
 

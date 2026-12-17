@@ -122,10 +122,13 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 			//A scope names only the FIRST stage that reaches a resource, so the earliest stage of the bound
 			// pipeline's type is the conservative answer: the backends expand it into every later stage.
 
+			const Pipeline *pipeline = PipelineRef_ptr(pipelineRef);
+
 			const EPipelineStage stage =
-				PipelineRef_ptr(pipelineRef)->type == EPipelineType_Compute ? EPipelineStage_Compute : (
-					PipelineRef_ptr(pipelineRef)->type == EPipelineType_Graphics ?
-					EPipelineStage_Vertex : EPipelineStage_RtStart
+				pipeline->type == EPipelineType_Compute ? EPipelineStage_Compute : (
+					pipeline->type != EPipelineType_Graphics ? EPipelineStage_RtStart : (
+						Pipeline_hasMeshStage(pipeline) ? EPipelineStage_TaskExt : EPipelineStage_Vertex
+					)
 				);
 
 			//Every push binding takes a descriptor, so the count is simply the binding count.

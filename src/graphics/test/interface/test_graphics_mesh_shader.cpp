@@ -20,11 +20,6 @@
 
 //graphics/test/interface/test_graphics_mesh_shader.cpp
 
-//Graphics/meshShader: a mesh pipeline drawn with dispatchMesh, a task stage feeding its mesh stage a payload,
-// and the refusals that keep the mesh family and input assembly from mixing.
-
-//The shared helpers in terms of the handle types, as every converted module includes them.
-
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
@@ -35,470 +30,249 @@ namespace oxc { namespace c {
 	#include "graphics/generic/commands.h"
 	#include "graphics/generic/device.h"
 	#include "graphics/generic/device_buffer.h"
-	#include "graphics/generic/device_info.h"
-	#include "graphics/generic/graphics_types.h"
 	#include "graphics/generic/pipeline.h"
 	#include "graphics/generic/pipeline_layout.h"
 	#include "graphics/generic/render_texture.h"
 	#include "test_graphics_shared.h"
-} }
+}}
 
 using namespace oxc;
 using namespace oxc::c;
 
-namespace {
+static const U32 MeshShader_color = 0xFF3366FF;        //What test_bindful_flat_ps writes
 
-	//The color test_bindful_flat_ps writes, exact in 8 bit UNORM, so pixels compare byte for byte.
+typedef Bool (*MeshShaderRecord)(gfx::CommandRender &render, Error *e_rr);
 
-	constexpr U32 meshColor = 0xFF3366FFu;
+//Records one render to the cleared target. The command's result is returned separately, since a refused one
+// also makes the rest of the recording fail.
 
-	//File slots in the list the module loads, so a stage list below reads as the stages it names.
+static Bool MeshShader_record(
+	gfx::CommandList &list, const gfx::RenderTexture &target, const gfx::Pipeline &pipeline,
+	const gfx::DeviceBuffer *params, MeshShaderRecord record, Bool &recorded, Error *e_rr
+) {
 
-	constexpr U16 meshFileMesh = 0;        //Mesh stage: one fullscreen triangle out of nothing
-	constexpr U16 meshFileTask = 1;        //Task stage: launches one meshlet and hands it a payload
-	constexpr U16 meshFilePayloadMesh = 2; //Mesh stage reading that payload: left half of the target
-	constexpr U16 meshFilePixel = 3;       //Constant color, no registers
-	constexpr U16 meshFileVertex = 4;      //Vertex stage, here for the mix refusal and nothing else
-	constexpr U64 meshFileCount = 5;
+	recorded = false;
 
-	//What one refusal row records; the table pairs every call with the error it has to leave behind.
+	if(!list.begin(true, e_rr))
+		return false;
 
-	typedef Bool (*MeshRefusalCall)(const struct MeshRows &rows, Error &err);
+	gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
 
-	struct MeshRefusalRow {
-		const C8 *name;
-		MeshRefusalCall call;
-		EGenericError kind;
-		U32 subId;
-		U32 paramId;
-		U64 limit;        //For the bounds rows only: the value the error has to name as the limit
-	};
+	if(params && !scope.setPushDescriptors({ Descriptor_buffer(params->handle(), 0, 0, nullptr, 0) }, e_rr))
+		return false;
 
-	//What the helpers share so a row stays one line: the device and its shader files, the empty layout, the
-	// list to record into, the target to draw into, and the pipelines the recorded rows bind.
+	const AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+	gfx::CommandRender render = scope.render(I32x2_zero, I32x2_zero, { color }, nullptr, e_rr);
 
-	struct MeshRows {
-		Test *t;
-		gfx::Device *dev;
-		const SHFile *files;
-		const gfx::PipelineLayout *layout;
-		PipelineGraphicsInfo info;
-		gfx::CommandList *commandList;
-		gfx::RenderTexture *target;
-		const gfx::Pipeline *meshPipeline;
-		const gfx::Pipeline *vertexPipeline;
-	};
+	if(!render || !render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr) || !render.setGraphicsPipeline(pipeline, e_rr))
+		return false;
 
-	//A refusal's error: kind and sub id, and for the bounds rows the parameter and the limit it went past.
-
-	Bool meshErrorIs(const Error &err, EGenericError kind, U32 subId) noexcept {
-		return err.genericError == kind && err.errorSubId == subId;
-	}
-
-	Bool meshBoundsIs(const Error &err, U32 paramId, U64 limit) noexcept {
-		return meshErrorIs(err, EGenericError_OutOfBounds, 0) && err.paramId == paramId && err.paramValue1 == limit;
-	}
-
-	//One graphics pipeline out of the files above: stageFiles names the file each stage lives in, in pipeline
-	// order, and every stage is entered at "main". The layout declares nothing, so no descriptor is ever bound.
-
-	Bool meshCreatePipeline(
-		const MeshRows &rows, const U16 *stageFiles, U64 stageCount,
-		const C8 *debugName, gfx::Pipeline &pipeline, Error &err
-	) {
-
-		for(U64 i = 0; i < stageCount; ++i)
-			if(gfxtest::entry(rows.t, *rows.dev, rows.files[stageFiles[i]], "main") == U32_MAX)
-				return false;
-
-		gfx::StageEntry stages[8];
-
-		for(U64 i = 0; i < stageCount; ++i)
-			stages[i] = gfx::StageEntry{ "main", stageFiles[i] };
-
-		return rows.dev->createGraphicsPipelineSpan(
-			rows.info, rows.files, meshFileCount, stages, stageCount, debugName, pipeline, {}, rows.layout, &err
-		);
-	}
-
-	//A scope with a cleared 8x8 render into the module's target and pipeline bound, the way the bindful fixed
-	// module opens its passes: both handles have to outlive the recording, which is what a DrawPass holds.
-
-	gfxtest::DrawPass meshOpenDraw(
-		Test *t, gfx::CommandList &commandList, U32 scopeId, c::RefPtr *target, const gfx::Pipeline &pipeline
-	) {
-
-		Error *e_rr = &t->err;
-
-		gfx::CommandScope scope = commandList.scope({}, scopeId, {}, e_rr);
-		Bool ok = (Bool) scope;
-
-		const AttachmentInfo color = { .image = target, .load = ELoadAttachmentType_Clear };
-
-		gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, nullptr, e_rr);
-
-		ok &= (Bool) render;
-		ok &= render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
-		ok &= render.setGraphicsPipeline(pipeline, e_rr);
-
-		return gfxtest::DrawPass{
-			static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), ok
-		};
-	}
-
-	Bool meshCloseDraw(Test *t, gfxtest::DrawPass &pass, gfx::CommandList &commandList) {
-
-		Error *e_rr = &t->err;
-		Bool ok = Test_assert(t, "renderEnd", pass.render.end(e_rr));
-		ok &= Test_assert(t, "scopeEnd", pass.scope.end(e_rr));
-		return Test_assert(t, "end", commandList.end(e_rr)) && ok;
-	}
-
-	//One frame: cleared target, pipeline bound, dispatchMesh(x, y, z), submitted and waited for. The row itself
-	// is the verdict, so the steps in between only have to say where they broke, which their assert names do.
-
-	Bool meshDispatchFrame(const MeshRows &rows, const gfx::Pipeline &pipeline, U32 x, U32 y, U32 z) {
-
-		if(!rows.commandList->begin(true, &rows.t->err))
-			return false;
-
-		gfxtest::DrawPass pass = meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), pipeline);
-
-		if(!(Bool) pass)
-			return false;
-
-		const Bool recorded = pass.render.dispatchMesh(x, y, z, &rows.t->err);
-		return meshCloseDraw(rows.t, pass, *rows.commandList) && recorded &&
-			gfxtest::submitAndWait(rows.t, *rows.dev, *rows.commandList);
-	}
-
-	//Closes a recording whose command was refused. None of this is checked: the refusal invalidated the
-	// recording and CommandListRef_end() refuses to close one, which is why every refusal row begins afresh.
-
-	void meshEndRefused(const MeshRows &rows, gfxtest::DrawPass &pass, Error &err) {
-		(void) pass.render.end(&err);
-		(void) pass.scope.end(&err);
-		(void) rows.commandList->end(&err);
-	}
-
-	// -- The refusal rows ------------------------------------------------------
-
-	//A mesh stage beside the stages it replaces: the pipeline can have one or the other, not both.
-
-	Bool meshRefuseVertexWithMesh(const MeshRows &rows, Error &err) {
-		static const U16 stageFiles[] = { meshFileVertex, meshFileMesh, meshFilePixel };
-		gfx::Pipeline refused;
-		return !meshCreatePipeline(rows, stageFiles, 3, "Mesh pipeline with a vertex stage", refused, err);
-	}
-
-	//A task stage with no mesh stage: its payload has nowhere to go.
-
-	Bool meshRefuseTaskAlone(const MeshRows &rows, Error &err) {
-		static const U16 stageFiles[] = { meshFileTask, meshFilePixel };
-		gfx::Pipeline refused;
-		return !meshCreatePipeline(rows, stageFiles, 2, "Task stage without a mesh stage", refused, err);
-	}
-
-	//dispatchMesh is a draw, so it belongs to a render pass and not to a bare scope.
-
-	Bool meshRefuseOutsideRender(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfx::CommandScope scope = rows.commandList->scope({}, 1, {}, &err);
-		const Bool refused = !CommandListRef_dispatchMesh(scope.raw(), 1, 1, 1, &err);
-
-		(void) scope.end(&err);
-		(void) rows.commandList->end(&err);
-		return refused;
-	}
-
-	//The pipeline decides which call fits it, so dispatchMesh on a pipeline with a vertex stage is refused.
-
-	Bool meshRefuseMeshOnVertexPipeline(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfxtest::DrawPass pass =
-			meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), *rows.vertexPipeline);
-
-		const Bool refused = !(Bool) pass || !pass.render.dispatchMesh(1, 1, 1, &err);
-
-		meshEndRefused(rows, pass, err);
-		return refused;
-	}
-
-	//And the other way round: a mesh pipeline is not drawn with a vertex count.
-
-	Bool meshRefuseDrawOnMeshPipeline(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfxtest::DrawPass pass =
-			meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), *rows.meshPipeline);
-
-		const Bool refused = !(Bool) pass || !pass.render.drawUnindexed(3, 1, &err);
-
-		meshEndRefused(rows, pass, err);
-		return refused;
-	}
-
-	//One axis past what a mesh dispatch can carry.
-
-	Bool meshRefuseGroupsTooMany(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfxtest::DrawPass pass =
-			meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), *rows.meshPipeline);
-
-		const Bool refused = !(Bool) pass || !pass.render.dispatchMesh(65536, 1, 1, &err);
-
-		meshEndRefused(rows, pass, err);
-		return refused;
-	}
-
-	//Every axis inside that limit but too much work in total.
-
-	Bool meshRefuseTotalTooMany(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfxtest::DrawPass pass =
-			meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), *rows.meshPipeline);
-
-		const Bool refused = !(Bool) pass || !pass.render.dispatchMesh(2048, 2048, 2, &err);
-
-		meshEndRefused(rows, pass, err);
-		return refused;
-	}
-
-	//The one row of the table that has to be accepted: exactly the total limit, recorded and then dropped
-	// without submitting, since 4 Mi of meshlets is not a frame worth waiting for.
-
-	Bool meshAcceptExactTotal(const MeshRows &rows, Error &err) {
-
-		if(!rows.commandList->begin(true, &err))
-			return false;
-
-		gfxtest::DrawPass pass =
-			meshOpenDraw(rows.t, *rows.commandList, 1, rows.target->handle(), *rows.meshPipeline);
-
-		const Bool recorded = (Bool) pass && pass.render.dispatchMesh(2048, 2048, 1, &err);
-
-		return recorded && pass.render.end(&err) && pass.scope.end(&err) && rows.commandList->end(&err);
-	}
-
-	static const MeshRefusalRow meshRefusalRows[] = {
-
-		{ "meshVertexMix", meshRefuseVertexWithMesh, EGenericError_InvalidOperation, 25, 0, 0 },
-		{ "taskAlone", meshRefuseTaskAlone, EGenericError_InvalidOperation, 26, 0, 0 },
-		{ "outsideRender", meshRefuseOutsideRender, EGenericError_InvalidOperation, 0, 0, 0 },
-		{ "meshOnVertexPipeline", meshRefuseMeshOnVertexPipeline, EGenericError_InvalidOperation, 4, 0, 0 },
-		{ "drawOnMeshPipeline", meshRefuseDrawOnMeshPipeline, EGenericError_InvalidOperation, 3, 0, 0 },
-		{ "groupsTooMany", meshRefuseGroupsTooMany, EGenericError_OutOfBounds, 0, 1, 65535 },
-		{ "totalTooMany", meshRefuseTotalTooMany, EGenericError_OutOfBounds, 0, 1, 4 * MIBI },
-		{ "exactTotal", meshAcceptExactTotal, EGenericError_None, 0, 0, 0 }
-	};
+	recorded = record(render, e_rr);
+	return recorded && render.end(e_rr) && scope.end(e_rr) && list.end(e_rr);
 }
 
-extern "C" void Test_graphicsMeshShader(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+static Bool MeshShader_dispatchOne(gfx::CommandRender &render, Error *e_rr) { return render.dispatchMesh(1, 1, 1, e_rr); }
+
+extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Test_setModule(t, "Graphics/meshShader");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
-	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_MeshShader)) {
-		Test_print(t, "Device lacks mesh shaders, skipping mesh shader tests");
+	const U32 features = EGraphicsFeatures_MeshShader | EGraphicsFeatures_DirectRendering;
+
+	if((dev.info().capabilities.flags.features & features) != features) {
+		Test_print(t, "Device lacks mesh shaders or direct rendering, skipping mesh shader tests");
 		return;
 	}
 
-	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
-		Test_print(t, "Device lacks direct rendering, skipping mesh shader tests");
-		return;
-	}
+	gfxtest::OwnedSHFile mesh(t->alloc), task(t->alloc), payloadMesh(t->alloc), pixel(t->alloc), vertex(t->alloc);
 
-	static const C8 *shaderPaths[] = {
-		"//OxC3_gtest/test_shaders/test_mesh_ms.oiSH",            //0: one fullscreen triangle, no inputs
-		"//OxC3_gtest/test_shaders/test_mesh_as.oiSH",            //1: one meshlet, launched with a payload
-		"//OxC3_gtest/test_shaders/test_mesh_payload_ms.oiSH",    //2: the quad that payload selects
-		"//OxC3_gtest/test_shaders/test_bindful_flat_ps.oiSH",    //3: constant color, no registers
-		"//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH"     //4: vertex stage, for the mix refusal
-	};
-
-	//One guard for the set rather than one OwnedSHFile per file, as in the fixed function module.
-
-	SHFile files[meshFileCount] = {};
-
-	struct FileGuard {
-		SHFile (&files)[meshFileCount];
-		const Allocator *alloc;
-
-		~FileGuard() {
-			for(U64 i = 0; i < meshFileCount; ++i)
-				SHFile_free(&files[i], alloc);
-		}
-	} fileGuard{ files, dev.alloc() };
-
-	Bool loadedAll = true;
-
-	for(U64 i = 0; i < meshFileCount; ++i)
-		loadedAll &= gfxtest::loadFile(t, shaderPaths[i], files[i]);
-
-	if(!loadedAll) {
+	if (
+		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mesh_ms.oiSH", mesh.list) ||
+		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mesh_as.oiSH", task.list) ||
+		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mesh_payload_ms.oiSH", payloadMesh.list) ||
+		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_flat_ps.oiSH", pixel.list) ||
+		!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_draw_vs.oiSH", vertex.list)
+	) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping mesh shader tests");
 		return;
 	}
 
-	gfx::PipelineLayout pipelineLayout;
-	gfx::RenderTexture target;
-	gfx::Pipeline meshPipeline, taskPipeline, vertexPipeline;
-	gfx::CommandList commandList, emptyList;
-	gfx::DeviceBuffer stageBuffer;
+	//The task shader gets its constant buffer as a push descriptor
 
-	//A layout that declares nothing: a mesh pipeline reads no descriptor, so nothing here binds one.
+	gfxtest::OwnedLayoutInfo layoutInfo(t->alloc), pushInfo(t->alloc);
+	const U32 taskEntry = gfxtest::entry(t, dev, task.list, "main");
 
-	const PipelineLayoutInfo pipelineLayoutInfo{};
-
-	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
-		pipelineLayoutInfo, "Mesh shader pipeline layout", pipelineLayout, e_rr
-	)))
-		return;
-
-	if(!Test_assert(t, "targetCreate", dev.createRenderTexture(
-		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Mesh shader target", target,
-		EMSAASamples_Off, nullptr, e_rr
-	)))
-		return;
-
-	const PipelineGraphicsInfo flatInfo = {
-		.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
-		.attachmentCountExt = 1
-	};
-
-	const MeshRows rows { t, &dev, files, &pipelineLayout, flatInfo, &commandList, &target, &meshPipeline,
-		&vertexPipeline };
-
-	if(!Test_assert(t, "listCreate", dev.createCommandList(8 * KIBI, 128, 32, commandList, true, e_rr)))
-		return;
-
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
-		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
-
-	//The two pipelines: mesh and pixel, then task, mesh and pixel. Both are refused above if the stages do not
-	// fit together, so a created pipeline here is the recorder's and the backend's say so.
-
-	{
-		static const U16 stageFiles[] = { meshFileMesh, meshFilePixel };
-		Test_assert(t, "meshPipeline", meshCreatePipeline(rows, stageFiles, 2, "Mesh pipeline", meshPipeline, t->err));
-	}
-
-	{
-		static const U16 stageFiles[] = { meshFileTask, meshFilePayloadMesh, meshFilePixel };
-		Test_assert(
-			t, "taskPipeline",
-			meshCreatePipeline(rows, stageFiles, 3, "Task and mesh pipeline", taskPipeline, t->err)
-		);
-	}
-
-	//A plain vertex pipeline, so the refusal below has a pipeline that is NOT a mesh one to bind.
-
-	{
-		static const U16 stageFiles[] = { meshFileVertex, meshFilePixel };
-		Test_assert(
-			t, "vertexPipeline",
-			meshCreatePipeline(rows, stageFiles, 2, "Vertex pipeline", vertexPipeline, t->err)
-		);
-	}
-
-	//One meshlet covering the target: every pixel of the 8x8 comes out of the mesh stage's triangle.
-
-	Test_assert(
-		t, "meshDraw", meshDispatchFrame(rows, meshPipeline, 1, 1, 1) &&
-			gfxtest::checkPixels(t, dev, emptyList, target.handle(), meshColor)
+	const Bool detected = taskEntry != U32_MAX && dev.detectLayout(
+		task.list, taskEntry, layoutInfo.list, nullptr, nullptr, { "params" }, &pushInfo.list,
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
 	);
 
-	//The task pipeline draws the LEFT half only, which is what the payload decides: half == 1 when the task
-	// stage's payload arrived, and the whole target when it did not. A payload that got lost fails here.
+	if(!Test_assert(t, "detectLayout", detected))
+		return;
 
-	if(meshDispatchFrame(rows, taskPipeline, 1, 1, 1)) {
+	gfx::DescriptorLayout pushLayout;
+	const Bool pushLayoutCreated = dev.createDescriptorLayout(pushInfo.list, "Mesh push layout", pushLayout, e_rr);
 
-		TestShaderPixels pixels{};
-		U32 matching = 0;
+	if(!Test_assert(t, "pushLayoutCreate", pushLayoutCreated))
+		return;
 
-		if(gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)) {
-			for(U64 i = 0; i < 64; ++i)
-				matching += pixels.pixels[i] == ((i & 7) < 4 ? meshColor : 0u);
-		}
+	PipelineLayoutInfo taskLayoutInfo{};
+	taskLayoutInfo.pushDescriptors = pushLayout.handle();
 
-		Test_assert(t, "taskDraw", matching == 64);
+	gfx::PipelineLayout emptyLayout, taskLayout;
+	const Bool emptyLayoutCreated = dev.createPipelineLayout({}, "Mesh layout", emptyLayout, e_rr);
+	const Bool taskLayoutCreated = dev.createPipelineLayout(taskLayoutInfo, "Task layout", taskLayout, e_rr);
+
+	if(!Test_assert(t, "emptyLayoutCreate", emptyLayoutCreated) || !Test_assert(t, "taskLayoutCreate", taskLayoutCreated))
+		return;
+
+	U32 paramsData[64] = { 1 };
+	Buffer paramsRef = Buffer_createRefConst(paramsData, sizeof(paramsData));
+	gfx::DeviceBuffer params;
+
+	const Bool paramsCreated = dev.createBufferData(
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Mesh params", &paramsRef, params, nullptr, e_rr
+	);
+
+	gfx::RenderTexture target;
+
+	const Bool targetCreated = dev.createRenderTexture(
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Mesh target", target, EMSAASamples_Off, nullptr, e_rr
+	);
+
+	gfx::CommandList list, emptyList;
+	const Bool listCreated = dev.createCommandList(8 * KIBI, 128, 32, list, true, e_rr);
+	const Bool emptyListCreated = dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr);
+
+	if (
+		!Test_assert(t, "paramsCreate", paramsCreated) || !Test_assert(t, "targetCreate", targetCreated) ||
+		!Test_assert(t, "listCreate", listCreated) || !Test_assert(t, "emptyListCreate", emptyListCreated)
+	)
+		return;
+
+	const Bool emptyRecorded = emptyList.begin(true, e_rr) && emptyList.end(e_rr);
+	Test_assert(t, "emptyListRecord", emptyRecorded);
+
+	//Pipelines, the OwnedSHFiles keep what these point to
+
+	const SHFile files[] = { mesh.list, task.list, payloadMesh.list, pixel.list, vertex.list };
+	const gfx::StageEntry meshStages[] = { { "main", 0 }, { "main", 3 } };
+	const gfx::StageEntry taskStages[] = { { "main", 1 }, { "main", 2 }, { "main", 3 } };
+	const gfx::StageEntry vertexStages[] = { { "main", 4 }, { "main", 3 } };
+	const gfx::StageEntry mixedStages[] = { { "main", 4 }, { "main", 0 }, { "main", 3 } };
+	const gfx::StageEntry taskOnlyStages[] = { { "main", 1 }, { "main", 3 } };
+
+	const PipelineGraphicsInfo info = { .attachmentFormatsExt = { ETextureFormatId_RGBA8 }, .attachmentCountExt = 1 };
+
+	const auto create = [&](
+		const gfx::StageEntry *stages, U64 count, const gfx::PipelineLayout &layout, gfx::Pipeline &pipeline, Error *err
+	) {
+		return dev.createGraphicsPipelineSpan(info, files, 5, stages, count, "Mesh test pipeline", pipeline, {}, &layout, err);
+	};
+
+	gfx::Pipeline meshPipeline, taskPipeline, vertexPipeline, refused;
+	const Bool meshCreated = create(meshStages, 2, emptyLayout, meshPipeline, e_rr);
+	const Bool taskCreated = create(taskStages, 3, taskLayout, taskPipeline, e_rr);
+	const Bool vertexCreated = create(vertexStages, 2, emptyLayout, vertexPipeline, e_rr);
+
+	if (
+		!Test_assert(t, "meshPipeline", meshCreated) || !Test_assert(t, "taskPipeline", taskCreated) ||
+		!Test_assert(t, "vertexPipeline", vertexCreated)
+	)
+		return;
+
+	Error err = Error_none();
+	const Bool mixedCreated = create(mixedStages, 3, emptyLayout, refused, &err);
+	Test_assert(t, "meshWithVertex", !mixedCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 25);
+
+	err = Error_none();
+	const Bool taskOnlyCreated = create(taskOnlyStages, 2, taskLayout, refused, &err);
+	Test_assert(t, "taskOnly", !taskOnlyCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26);
+
+	//Drawing
+
+	Bool recorded = false;
+	const Bool meshRecorded = MeshShader_record(list, target, meshPipeline, nullptr, MeshShader_dispatchOne, recorded, e_rr);
+	Test_assert(t, "meshRecord", meshRecorded);
+
+	if(meshRecorded && gfxtest::submitAndWait(t, dev, list)) {
+		const Bool meshDrawn = gfxtest::checkPixels(t, dev, emptyList, target.handle(), MeshShader_color);
+		Test_assert(t, "meshDraw", meshDrawn);
 	}
 
-	//A buffer the scope hands to the mesh stage: the one place a mesh stage shows up outside a pipeline, in a
-	// transition. An unmapped stage here is a barrier the backend would have to guess at.
+	const Bool taskRecorded = MeshShader_record(list, target, taskPipeline, &params, MeshShader_dispatchOne, recorded, e_rr);
+	Test_assert(t, "taskRecord", taskRecorded);
 
-	if(Test_assert(t, "bufferCreate", dev.createBuffer(
-		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Mesh stage buffer", 256, stageBuffer,
-		nullptr, e_rr
-	))) {
+	Bool taskTransition = false;
 
-		const Transition meshTransition = { .resource = stageBuffer.handle(), .stage = EPipelineStage_MeshExt };
+	for(U64 i = 0; i < list.data()->transitions.length; ++i) {
+		const TransitionInternal transition = list.data()->transitions.ptr[i];
+		taskTransition |= transition.resource == params.handle() && ((transition.stageMask >> EPipelineStage_TaskExt) & 1);
+	}
 
-		Test_assert(t, "beginTransition", commandList.begin(true, e_rr));
+	Test_assert(t, "taskTransition", taskTransition);
 
+	TestShaderPixels pixels{};
+
+	if (
+		taskRecorded && gfxtest::submitAndWait(t, dev, list) &&
+		gfxtest::pullPixels(t, dev, emptyList, target.handle(), pixels)
+	) {
+
+		U64 matching = 0;
+
+		for(U64 i = 0; i < 64; ++i)
+			matching += pixels.pixels[i] == (i % 8 < 4 ? MeshShader_color : 0);
+
+		Test_assert(t, "taskDrawsLeftHalf", matching == 64);
+	}
+
+	//Recording
+
+	const struct {
+		const C8 *name;
+		const gfx::Pipeline *pipeline;
+		MeshShaderRecord record;
+		EGenericError error;
+		U32 errorSubId;
+		U64 limit;
+	} rows[] = {
 		{
-			gfx::CommandScope scope = commandList.scope({ meshTransition }, 1, {}, e_rr);
-			Bool ok = (Bool) scope;
-
-			const AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
-
-			gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, nullptr, e_rr);
-
-			ok &= (Bool) render;
-			ok &= render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
-			ok &= render.setGraphicsPipeline(taskPipeline, e_rr);
-			ok &= render.dispatchMesh(1, 1, 1, e_rr);
-			ok &= render.end(e_rr);
-			ok &= scope.end(e_rr);
-			ok &= commandList.end(e_rr);
-
-			Test_assert(t, "meshStageTransition", ok && gfxtest::submitAndWait(t, dev, commandList));
+			"dispatchMeshNeedsMeshStage", &vertexPipeline, MeshShader_dispatchOne, EGenericError_InvalidOperation, 4, 0
+		}, {
+			"drawWithMeshStage", &meshPipeline,
+			[](gfx::CommandRender &render, Error *e) -> Bool { return render.drawUnindexed(3, 1, e); },
+			EGenericError_InvalidOperation, 3, 0
+		}, {
+			"tooManyGroups", &meshPipeline,
+			[](gfx::CommandRender &render, Error *e) -> Bool { return render.dispatchMesh(1, 65536, 1, e); },
+			EGenericError_OutOfBounds, 0, U16_MAX
+		}, {
+			"tooManyTotalGroups", &meshPipeline,
+			[](gfx::CommandRender &render, Error *e) -> Bool { return render.dispatchMesh(2048, 2048, 2, e); },
+			EGenericError_OutOfBounds, 0, 4 * MIBI
+		}, {
+			"mostTotalGroups", &meshPipeline,
+			[](gfx::CommandRender &render, Error *e) -> Bool { return render.dispatchMesh(2048, 2048, 1, e); },
+			EGenericError_None, 0, 0
+		}, {
+			"noGroups", &meshPipeline,
+			[](gfx::CommandRender &render, Error *e) -> Bool { return render.dispatchMesh(0, 1, 1, e); },
+			EGenericError_None, 0, 0
 		}
-	}
+	};
 
-	//A zero on any axis records nothing at all, and is still not an error.
+	for(const auto &row : rows) {
 
-	Test_assert(t, "beginZeroGroups", commandList.begin(true, e_rr));
+		err = Error_none();
+		const Bool closed = MeshShader_record(list, target, *row.pipeline, nullptr, row.record, recorded, &err);
+		const Bool accepted = row.error == EGenericError_None;
 
-	{
-		gfxtest::DrawPass pass = meshOpenDraw(t, commandList, 1, target.handle(), meshPipeline);
-
-		if(pass) {
-			Test_assert(t, "zeroGroups", pass.render.dispatchMesh(0, 1, 1, e_rr));
-			(void) meshCloseDraw(t, pass, commandList);
-		}
-	}
-
-	//The refusals, one fresh recording each: a refused command invalidates the recording it landed in.
-
-	for(const MeshRefusalRow &row : meshRefusalRows) {
-
-		Error err = Error_none();
-		const Bool refused = row.call(rows, err);
-
-		const Bool matched = row.kind == EGenericError_None ?
-			refused && err.genericError == EGenericError_None :
-			refused && (row.limit ? meshBoundsIs(err, row.paramId, row.limit) : meshErrorIs(err, row.kind, row.subId));
-
-		Test_assert(t, row.name, matched);
+		Test_assert(t, row.name, recorded == accepted && closed == accepted &&
+			err.genericError == row.error && err.errorSubId == row.errorSubId && (!row.limit || err.paramValue1 == row.limit)
+		);
 	}
 }

@@ -84,10 +84,7 @@ static inline D3D12_BLEND mapDxBlend(EBlend op) {
 	}
 }
 
-//A mesh pipeline's stream: every subobject is its type followed by its data, each aligned the way d3dx12's
-// CD3DX12_PIPELINE_STATE_STREAM_SUBOBJECT is. The stages OxC3 never uses here (hull, domain, geometry, the
-// input layout) simply aren't in it, and an absent task stage leaves amplification's bytecode empty, which
-// the driver reads as no shader.
+//Every subobject is its type followed by its data, aligned to a pointer
 
 typedef struct DxMeshPipelineStream {
 	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rootSignatureType;    ID3D12RootSignature *rootSignature;
@@ -312,14 +309,13 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		};
 
 		switch(stage.stageType) {
-			default:                            graphics.PS = bytecode;                break;
-			case EPipelineStage_Vertex:         graphics.VS = bytecode;                break;
-			case EPipelineStage_Domain:         graphics.DS = bytecode;                break;
-			case EPipelineStage_Hull:           graphics.HS = bytecode;                break;
-			case EPipelineStage_GeometryExt:    graphics.GS = bytecode;                break;
-			case EPipelineStage_Pixel:          graphics.PS = bytecode;                break;
-			case EPipelineStage_MeshExt:        mesh = bytecode;                       break;
-			case EPipelineStage_TaskExt:        amplification = bytecode;              break;
+			default:                            graphics.PS = bytecode;        break;
+			case EPipelineStage_Vertex:         graphics.VS = bytecode;        break;
+			case EPipelineStage_Domain:         graphics.DS = bytecode;        break;
+			case EPipelineStage_Hull:           graphics.HS = bytecode;        break;
+			case EPipelineStage_GeometryExt:    graphics.GS = bytecode;        break;
+			case EPipelineStage_MeshExt:        mesh = bytecode;               break;
+			case EPipelineStage_TaskExt:        amplification = bytecode;      break;
 		}
 	}
 
@@ -356,8 +352,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	else if(isMesh) {
 
-		//A mesh pipeline has no fields for its stages in D3D12_GRAPHICS_PIPELINE_STATE_DESC, so it is created
-		// from the stream type above, whose fixed function state is copied from the filled `graphics`.
+		//D3D12_GRAPHICS_PIPELINE_STATE_DESC has no mesh stages, so the rest of it moves to a stream
 
 		DxMeshPipelineStream stream = (DxMeshPipelineStream) { 0 };
 
