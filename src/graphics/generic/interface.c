@@ -127,8 +127,14 @@ const GraphicsObjectSizes *GraphicsDeviceRef_getObjectSizes(GraphicsDeviceRef *d
 	}
 
 	Bool GraphicsInterface_supports(EGraphicsApi api) {
+
+		//EGraphicsApi_Count indicates 'Default'
+
+		if(api == EGraphicsApi_Count)
+			api = EGraphicsApi_resolve(api);
+
 		return
-			api <= EGraphicsApi_Count && GraphicsInterface_instance &&
+			api < EGraphicsApi_Count && GraphicsInterface_instance &&
 			GraphicsInterface_instance->tables[api].instanceCreate;
 	}
 
