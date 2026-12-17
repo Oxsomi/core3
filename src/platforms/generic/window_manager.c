@@ -248,17 +248,13 @@ Bool WindowManager_createWindow(
 	// format: RGBA8 is always available for it and keeps a read back in natural R, G, B, A order, which the BGR
 	// orderings swap. So AutoRGBA8 resolves to RGBA8 for it and the BGR formats are refused, which is what lets a
 	// read back be compared byte for byte. A physical window instead takes what its surface supports: AutoRGBA8
-	// becomes RGBA8 where the manager reports it supports that, and the BGRA8 desktop default where it does not,
-	// so the choice follows the platform's own answer rather than a per platform constant.
+	// becomes RGBA8 where the manager reports it supports that, and BGRA8 where it does not.
 
 	const Bool virtualWindow = type == EWindowType_Virtual;
 
 	if(format == EWindowFormat_AutoRGBA8) {
-
-		if(virtualWindow || WindowManager_supportsFormat(manager, EWindowFormat_RGBA8))
-			format = EWindowFormat_RGBA8;
-		else
-			format = EWindowFormat_BGRA8;
+		const Bool rgba8 = virtualWindow || WindowManager_supportsFormat(manager, EWindowFormat_RGBA8);
+		format = rgba8 ? EWindowFormat_RGBA8 : EWindowFormat_BGRA8;
 	}
 
 	switch (format) {
