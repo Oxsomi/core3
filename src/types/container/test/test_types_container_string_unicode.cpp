@@ -32,32 +32,30 @@ using namespace oxc::c;
 
 namespace {
 
-struct CountAlloc {
-	const Allocator *inner;
-	U64 allocations;
-};
+	struct CountAlloc {
+		const Allocator *inner;
+		U64 allocations;
+	};
 
-Bool countAlloc(void *context, U64 length, Buffer *output, Error *e_rr) {
-	CountAlloc *counter = (CountAlloc*) context;
-	++counter->allocations;
-	return counter->inner->alloc(counter->inner->ptr, length, output, e_rr);
-}
-
-void countFree(void *context, Buffer buffer) {
-	CountAlloc *counter = (CountAlloc*) context;
-	counter->inner->free(counter->inner->ptr, buffer);
-}
-
-Bool allA(const CharString str, const U64 units) {
-
-	for(U64 i = 0; i < units; ++i) {
-		if(str.ptr[i] != 'a')
-			return false;
+	Bool countAlloc(void *context, U64 length, Buffer *output, Error *e_rr) {
+		CountAlloc *counter = (CountAlloc*) context;
+		++counter->allocations;
+		return counter->inner->alloc(counter->inner->ptr, length, output, e_rr);
 	}
 
-	return true;
-}
+	void countFree(void *context, Buffer buffer) {
+		CountAlloc *counter = (CountAlloc*) context;
+		counter->inner->free(counter->inner->ptr, buffer);
+	}
 
+	Bool allA(const CharString str, const U64 units) {
+
+		for(U64 i = 0; i < units; ++i)
+			if(str.ptr[i] != 'a')
+				return false;
+
+		return true;
+	}
 }
 
 extern "C" void Test_stringUnicode(Test *t) {
@@ -90,7 +88,7 @@ extern "C" void Test_stringUnicode(Test *t) {
 	Test_assert(t, "createFromUTF16 no limit NUL", result.ptr[units] == '\0');
 	Test_assert(t, "createFromUTF16 no limit at most 20 allocations", counter.allocations <= 20);
 
-	CharString_free(&result, t->alloc);
+	CharString_free(&result, &counting);
 
 	//UTF32: 4096 'a' units plus a NUL, no known length limit; the error pointer stays NULL.
 
@@ -105,5 +103,5 @@ extern "C" void Test_stringUnicode(Test *t) {
 	Test_assert(t, "createFromUTF32 no limit NUL", result.ptr[units] == '\0');
 	Test_assert(t, "createFromUTF32 no limit at most 20 allocations", counter.allocations <= 20);
 
-	CharString_free(&result, t->alloc);
+	CharString_free(&result, &counting);
 }
