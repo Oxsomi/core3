@@ -1266,9 +1266,10 @@ void VK_WRAP_FUNC(CommandList_process)(
 					DeviceBufferRef *bufferRef = i < 16 ? temp->tempBoundBuffers.vertexBuffers[i] : NULL;
 					const U64 offset = i < 16 ? temp->tempBoundBuffers.vertexOffsets[i] : 0;
 
-					if (bufferRef && (
-						temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset
-					)) {
+					if (
+						bufferRef &&
+						(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset)
+					) {
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
 						vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;

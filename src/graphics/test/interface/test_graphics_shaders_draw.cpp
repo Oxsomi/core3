@@ -591,7 +591,8 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	dataRef = c::Buffer_createRefConst(slotData, sizeof(slotData));
 
 	Test_assert(t, "createSlotBuffer", dev.createBufferData(
-		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, "Shader draw vertex slots", &dataRef, slotBuffer, nullptr, e_rr
+		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, "Shader draw vertex slots",
+		&dataRef, slotBuffer, nullptr, e_rr
 	));
 
 	c::PipelineGraphicsInfo slotInfo = flatInfo;
