@@ -113,7 +113,7 @@ namespace oxc {
 			return c::F32x4x4_inverse(m, &result.m);
 		}
 
-		//False for a projective matrix or a zero length row, leaving the outputs untouched
+		//False if the matrix is projective or has a scale of 0, leaving the outputs untouched
 		[[nodiscard]] bool decompose(F32x4 &scale, c::QuatF32 &rotation, F32x4 &translate) const noexcept {
 			return c::F32x4x4_decompose(m, &scale.handle(), &rotation, &translate.handle());
 		}

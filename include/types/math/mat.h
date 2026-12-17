@@ -214,8 +214,8 @@ T##x4x4 T##x4x4_rotateQuat(Quat##T q);                                          
 																												\
 /* Scale, then rotate, then translate; the order a model matrix is almost always wanted in */                   \
 T##x4x4 T##x4x4_transformSRT(T##x4 scale, T##x4 eulerRad, T##x4 translate);                                     \
-/* Scale, then rotate by a quaternion, then translate: transformSRT for the form a scene node or an */          \
-/* animation key stores. scale's w is ignored. */                                                               \
+																												\
+/* The same with a quaternion for the rotation. scale.w is ignored. */                                          \
 T##x4x4 T##x4x4_transformSRTQuat(T##x4 scale, Quat##T rotation, T##x4 translate);                               \
 																												\
 /* Camera: move the world so the camera sits at the origin, then orient it */                                   \
@@ -241,9 +241,9 @@ T T##x4x4_determinant(T##x4x4 m);                                               
 																												\
 /* False with *result untouched for a singular matrix or an unrepresentable inverse. */                          \
 Bool T##x4x4_inverse(T##x4x4 m, T##x4x4 *result);                                                               \
-/* Splits an affine matrix into what transformSRTQuat takes; a mirrored matrix comes back with a negative x */  \
-/* scale, shear is not represented (the rotation comes from the normalized rows). False with the outputs */     \
-/* untouched for a last column other than (0, 0, 0, 1) or a zero length row. Outputs may be NULL. */            \
+																												\
+/* The opposite of transformSRTQuat. A mirrored matrix gets a negative x scale, shear is lost. */               \
+/* False without changing the outputs if the matrix is projective or has a scale of 0. Outputs can be NULL. */  \
 Bool T##x4x4_decompose(T##x4x4 m, T##x4 *scale, Quat##T *rotation, T##x4 *translate);                           \
 																												\
 /* Human readable dump into a caller supplied buffer, one row per line. */                                      \

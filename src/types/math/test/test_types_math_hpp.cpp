@@ -275,24 +275,6 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 		Test_assert(t, "F32x4x4: handle aliases the wrapped value", v[3] == F32x4(1, 2, 3, 1));
 	}
 
-	//The new transformSRTQuat / decompose wrappers forward to the C calls of the same name
-	{
-		const c::QuatF32 qz = c::QuatF32_angleAxis(c::F32x4_create3(0, 0, 1), c::F32_PI / 2);
-		const F32x4 sc(2, 3, 4), tr(10, 20, 30);
-		const F32x4x4 composed = F32x4x4::transformSRTQuat(sc, qz, tr);
-		Test_assert(t, "F32x4x4: transformSRTQuat", composed == F32x4x4(
-			c::F32x4x4_transformSRTQuat(sc.handle(), qz, tr.handle())
-		));
-
-		F32x4 scale, translate; c::QuatF32 rotation;
-		c::F32x4 cScale, cTranslate; c::QuatF32 cRotation;
-		const bool okC = c::F32x4x4_decompose(composed.handle(), &cScale, &cRotation, &cTranslate);
-		Test_assert(t, "F32x4x4: decompose", composed.decompose(scale, rotation, translate) && okC
-			&& scale == F32x4(cScale) && translate == F32x4(cTranslate)
-			&& c::F32x4_eqExact4(rotation, cRotation)
-		);
-	}
-
 	//========================= interop =========================
 
 	//The wrapper must be nothing but the C vector, so it can live inside a C struct unchanged

@@ -87,33 +87,32 @@ T##x4x4 T##x4x4_transformSRTQuat(T##x4 scale, Quat##T rotation, T##x4 translate)
 }                                                                                                                       \
 																														\
 Bool T##x4x4_decompose(T##x4x4 m, T##x4 *scale, Quat##T *rotation, T##x4 *translate) {                                  \
-	/* Refuse a projective matrix: the last column has to be exactly (0, 0, 0, 1) */                                    \
+																														\
 	if(!T##x4_eqExact4(T##x4x4_column(m, 3), T##x4_create4(0, 0, 0, 1)))                                                \
 		return false;                                                                                                   \
 																														\
-	/* The per-axis scale is the length of rows 0..2; a zero length row has no rotation to take apart */                \
-	const T##x4 r0 = T##x4_trunc3(m.v[0]), r1 = T##x4_trunc3(m.v[1]), r2 = T##x4_trunc3(m.v[2]);                        \
-	const T s0 = T##x4_len3(r0), s1 = T##x4_len3(r1), s2 = T##x4_len3(r2);                                              \
-	if(s0 == 0 || s1 == 0 || s2 == 0)                                                                                   \
+	T##x4 x = T##x4_trunc3(m.v[0]), y = T##x4_trunc3(m.v[1]), z = T##x4_trunc3(m.v[2]);                                 \
+	T scaleX = T##x4_len3(x);                                                                                           \
+	const T scaleY = T##x4_len3(y), scaleZ = T##x4_len3(z);                                                             \
+																														\
+	if(!scaleX || !scaleY || !scaleZ)                                                                                   \
 		return false;                                                                                                   \
 																														\
-	/* The rotation basis is each row over its length; a mirrored matrix comes back with a negative x scale */          \
-	T##x4 R0 = T##x4_div(r0, T##x4_xxxx4(s0));                                                                          \
-	const T##x4 R1 = T##x4_div(r1, T##x4_xxxx4(s1));                                                                    \
-	const T##x4 R2 = T##x4_div(r2, T##x4_xxxx4(s2));                                                                    \
-	T scale0 = s0;                                                                                                      \
-	if(T##x4_dot3(R0, T##x4_cross3(R1, R2)) < 0) {                                                                      \
-		scale0 = -s0;                                                                                                   \
-		R0 = T##x4_negate(R0);                                                                                          \
-	}                                                                                                                   \
+	if(T##x4_dot3(x, T##x4_cross3(y, z)) < 0)                                                                           \
+		scaleX = -scaleX;                                                                                               \
 																														\
-	/* Write the outputs only after every check passed */                                                               \
+	x = T##x4_div(x, T##x4_xxxx4(scaleX));                                                                              \
+	y = T##x4_div(y, T##x4_xxxx4(scaleY));                                                                              \
+	z = T##x4_div(z, T##x4_xxxx4(scaleZ));                                                                              \
+																														\
 	if(scale)                                                                                                           \
-		*scale = T##x4_create4(scale0, s1, s2, 0);                                                                      \
+		*scale = T##x4_create3(scaleX, scaleY, scaleZ);                                                                 \
+																														\
 	if(rotation)                                                                                                        \
-		*rotation = Quat##T##_fromOrientation(R0, R1, R2);                                                              \
+		*rotation = Quat##T##_fromOrientation(x, y, z);                                                                 \
+																														\
 	if(translate)                                                                                                       \
-		*translate = T##x4_setWCopy(m.v[3], 0);                                                                         \
+		*translate = T##x4_trunc3(m.v[3]);                                                                              \
 																														\
 	return true;                                                                                                        \
 }                                                                                                                       \
