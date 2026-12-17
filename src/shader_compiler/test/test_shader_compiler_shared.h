@@ -40,6 +40,7 @@ void Test_shaderCompilerStages(Test *t);          //One shader per pipeline stag
 void Test_shaderCompilerReflection(Test *t);      //Resource registers reflect with correct type/write/array/stride
 void Test_shaderCompilerDriver(Test *t);          //compiler_helper compile driver: threads / modes / errors / round-trip
 void Test_shaderCompilerPermutations(Test *t);    //Multi-entrypoint files with disagreeing oxc:: annotations
+void Test_shaderCompilerJobError(Test *t);
 void Test_shaderCompilerCorpus(Test *t);          //Compile the whole test/hlsl corpus (SPIRV snapshot + DXIL coverage)
 
 //--- Shared helpers (test_shader_compiler_util.c) ---
