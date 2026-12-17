@@ -163,27 +163,31 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 
 	//The four pipeline factories, each taking the driver data opt-in last.
 
-	Pipeline computePipeline, graphicsPipeline, rayPipeline;
-	const c::PipelineGraphicsInfo graphicsInfo{};
-	const StageEntry stageEntries[1] = { { "main", 0 } };
+	{
+		using namespace oxc::c;
 
-	(void) dev.createComputePipeline(*shFile, "main", "compute", computePipeline, {}, nullptr, e_rr, true);
-	(void) dev.createGraphicsPipelineSpan(
-		graphicsInfo, shFile, 1, stageEntries, 1, "span", graphicsPipeline, {}, nullptr, e_rr, true
-	);
+		gfx::Pipeline computePipeline, graphicsPipeline, rayPipeline;
+		const PipelineGraphicsInfo graphicsInfo{};
+		const StageEntry stageEntries[1] = { { "main", 0 } };
 
-	(void) dev.createGraphicsPipeline(
-		graphicsInfo, shFile, 1, { { "main", 0 } }, "graphics", graphicsPipeline, {}, nullptr, e_rr, true
-	);
+		(void) dev.createComputePipeline(*shFile, "main", "compute", computePipeline, {}, nullptr, e_rr, true);
+		(void) dev.createGraphicsPipelineSpan(
+			graphicsInfo, shFile, 1, stageEntries, 1, "span", graphicsPipeline, {}, nullptr, e_rr, true
+		);
 
-	(void) dev.createGraphicsPipeline(
-		graphicsInfo, *shFile, { "main" }, "graphics single", graphicsPipeline, {}, nullptr, e_rr, true
-	);
+		(void) dev.createGraphicsPipeline(
+			graphicsInfo, shFile, 1, { { "main", 0 } }, "graphics", graphicsPipeline, {}, nullptr, e_rr, true
+		);
 
-	(void) dev.createRaytracingPipeline(
-		*shFile, { { "main" } }, "main", { { "main" } }, "rays", rayPipeline, {}, 1,
-		c::EPipelineRaytracingFlags_Default, nullptr, e_rr, true
-	);
+		(void) dev.createGraphicsPipeline(
+			graphicsInfo, *shFile, { "main" }, "graphics single", graphicsPipeline, {}, nullptr, e_rr, true
+		);
+
+		(void) dev.createRaytracingPipeline(
+			*shFile, { { "main" } }, "main", { { "main" } }, "rays", rayPipeline, {}, 1,
+			EPipelineRaytracingFlags_Default, nullptr, e_rr, true
+		);
+	}
 
 	//Scope local bindful state.
 
