@@ -31,6 +31,7 @@ void Test_WAVRoundTripMonoF32(Test *t);
 void Test_WAVRoundTripMono8(Test *t);
 void Test_WAVRoundTripMono64(Test *t);
 
+void Test_WAVWriteEmptyChunk(Test *t);
 void Test_WAVWriteInvalidFreq(Test *t);
 void Test_WAVWriteInvalidStride(Test *t);
 void Test_WAVWriteUnalignedLength(Test *t);
