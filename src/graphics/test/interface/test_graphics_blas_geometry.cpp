@@ -217,9 +217,9 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 			const C8 *name;
 			U32 flags, errorSubId;
 		} rows[] = {
-			{ "unknownFlag", 1 << ERTASBuildFlags_Count, 0 },
-			{ "reservedFlag", ERTASBuildFlags_Reserved5, 0 },
-			{ "fastTraceAndBuild", ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild, 1 }
+			{ "unknownFlag", 1 << ERTASBuildFlags_Count, 2 },
+			{ "reservedFlag", ERTASBuildFlags_Reserved5, 2 },
+			{ "fastTraceAndBuild", ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild, 3 }
 		};
 
 		for(const auto &row : rows) {

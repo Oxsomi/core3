@@ -64,11 +64,11 @@ Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr) {
 	Bool s_uccess = true;
 
 	if((flags >> ERTASBuildFlags_Count) || (flags & ERTASBuildFlags_Reserved5))
-		retError(clean, Error_invalidParameter(1, 0, "RTAS_validateBuildFlags()::flags contains invalid bits"));
+		retError(clean, Error_invalidParameter(1, 2, "RTAS_validateBuildFlags()::flags contains invalid bits"));
 
 	if((flags & ERTASBuildFlags_FastTrace) && (flags & ERTASBuildFlags_FastBuild))
 		retError(clean, Error_invalidParameter(
-			1, 1, "RTAS_validateBuildFlags()::flags can't have both FastTrace and FastBuild"
+			1, 3, "RTAS_validateBuildFlags()::flags can't have both FastTrace and FastBuild"
 		));
 
 clean:
