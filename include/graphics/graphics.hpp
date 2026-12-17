@@ -2451,10 +2451,60 @@ namespace oxc {
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
-				return createGraphicsPipelineStages(
-					info, shFiles, fileCount, stageEntries, stageCount,
-					debugName, result, variant, layout, 3, e_rr
-				);
+
+				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
+
+				OwnedList<c::ListPipelineStage> stages(alloc);
+
+				if(!c::ListPipelineStage_resize(&stages.list, stageCount, alloc, e_rr))
+					return false;
+
+				c::U64 n = 0;
+
+				for(c::U64 s = 0; s < stageCount; ++s) {
+
+					const StageEntry &stage = stageEntries[s];
+
+					if(stage.fileId >= fileCount) {
+						if(e_rr) *e_rr = c::Error_outOfBounds(
+							3, stage.fileId, fileCount, "createGraphicsPipeline() stage names a file that isn't there"
+						);
+
+						return false;
+					}
+
+					const c::U32 id = resolveEntry(shFiles[stage.fileId], stage.entry, variant);
+
+					if(id == c::U32_MAX) {
+						if(e_rr) *e_rr = c::Error_notFound(0, 3, "createGraphicsPipeline() entry not found or unsupported");
+						return false;
+					}
+
+					stages.list.ptrNonConst[n].binaryId = id;
+					stages.list.ptrNonConst[n++].shFileId = stage.fileId;
+				}
+
+				c::ListSHFile fileList{};
+
+				if(fileCount && !c::ListSHFile_createRefConst(shFiles, fileCount, &fileList, e_rr))
+					return false;
+
+				const c::CharString nm = name(debugName);
+				c::PipelineRef *raw = nullptr;
+
+				//stages is MOVED:
+				// the C side adopts an owned list and zeroes ours (GraphicsDeviceRef_createPipelineRaytracingExt takes
+				// the same shape),
+				// so OwnedList's free is a no-op afterwards and still correct on the early-exit paths above.
+
+				if(!c::GraphicsDeviceRef_createPipelineGraphics(
+					handle(), &fileList, &stages.list, &info, &nm, c::EPipelineFlags_None,
+					layout ? layout->handle() : nullptr, &raw, e_rr
+				))
+					return false;
+
+				result = Pipeline(RefPtr<c::Pipeline>::adopt(raw));
+				return true;
 			}
 
 			//The literal forms of the above. A graphics pipeline has one stage per shader stage, so the fixed
@@ -2494,8 +2544,8 @@ namespace oxc {
 				for(c::U64 i = 0; i < count; ++i)
 					entries[i] = StageEntry{ stageEntries.begin()[i], 0 };
 
-				return createGraphicsPipelineStages(
-					info, &shFile, 1, entries, count, debugName, result, variant, layout, 2, e_rr
+				return createGraphicsPipelineSpan(
+					info, &shFile, 1, entries, count, debugName, result, variant, layout, e_rr
 				);
 			}
 
@@ -2579,80 +2629,6 @@ namespace oxc {
 				return c::GraphicsDeviceRef_submitCommandsJob(
 					handle(), &listRefs, &chainRefs, deltaTime, time, uploadQueue, e_rr
 				);
-			}
-
-		private:
-
-			//The stage loop the graphics entry points share. stageParamId is the argument number the
-			// caller's stage entries arrive on (3 for the span and the multi-file literal, 2 for the
-			// single-file literal), so a refusal names the argument the bad name came from.
-
-			[[nodiscard]] c::Bool createGraphicsPipelineStages(
-				const c::PipelineGraphicsInfo &info,
-				const c::SHFile *shFiles, c::U64 fileCount,
-				const StageEntry *stageEntries, c::U64 stageCount,
-				const c::C8 *debugName, Pipeline &result,
-				const ShaderVariant &variant, const PipelineLayout *layout,
-				c::U32 stageParamId, c::Error *e_rr
-			) noexcept {
-
-				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
-
-				OwnedList<c::ListPipelineStage> stages(alloc);
-
-				if(!c::ListPipelineStage_resize(&stages.list, stageCount, alloc, e_rr))
-					return false;
-
-				c::U64 n = 0;
-
-				for(c::U64 s = 0; s < stageCount; ++s) {
-
-					const StageEntry &stage = stageEntries[s];
-
-					if(stage.fileId >= fileCount) {
-						if(e_rr) *e_rr = c::Error_outOfBounds(
-							stageParamId, stage.fileId, fileCount,
-							"createGraphicsPipeline() stage names a file that isn't there"
-						);
-
-						return false;
-					}
-
-					const c::U32 id = resolveEntry(shFiles[stage.fileId], stage.entry, variant);
-
-					if(id == c::U32_MAX) {
-						if(e_rr) *e_rr = c::Error_notFound(
-							0, stageParamId, "createGraphicsPipeline() entry not found or unsupported"
-						);
-
-						return false;
-					}
-
-					stages.list.ptrNonConst[n].binaryId = id;
-					stages.list.ptrNonConst[n++].shFileId = stage.fileId;
-				}
-
-				c::ListSHFile fileList{};
-
-				if(fileCount && !c::ListSHFile_createRefConst(shFiles, fileCount, &fileList, e_rr))
-					return false;
-
-				const c::CharString nm = name(debugName);
-				c::PipelineRef *raw = nullptr;
-
-				//stages is MOVED:
-				// the C side adopts an owned list and zeroes ours (GraphicsDeviceRef_createPipelineRaytracingExt takes
-				// the same shape),
-				// so OwnedList's free is a no-op afterwards and still correct on the early-exit paths above.
-
-				if(!c::GraphicsDeviceRef_createPipelineGraphics(
-					handle(), &fileList, &stages.list, &info, &nm, c::EPipelineFlags_None,
-					layout ? layout->handle() : nullptr, &raw, e_rr
-				))
-					return false;
-
-				result = Pipeline(RefPtr<c::Pipeline>::adopt(raw));
-				return true;
 			}
 		};
 	}

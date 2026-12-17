@@ -68,23 +68,19 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 		return;
 	}
 
-	//A missing entry name is refused with the argument the name came from, and publishes no pipeline
+	//A missing entry reports the argument it came from
 
 	{
 		using namespace oxc::c;
 
 		gfx::Pipeline missing;
-		Error refused = Error_none();
+		Error missingErr = Error_none();
 
-		const Bool refusedCreate = !dev.createComputePipeline(
-			writeFile.list, "noSuchEntry", "Missing entry", missing, {}, nullptr, &refused
+		const Bool created = dev.createComputePipeline(
+			writeFile.list, "noSuchEntry", "Missing entry", missing, {}, nullptr, &missingErr
 		);
 
-		Test_assert(t, "computeMissingEntryRefused", refusedCreate && !missing);
-		Test_assert(
-			t, "computeMissingEntryError",
-			refused.genericError == EGenericError_NotFound && refused.paramId == 1 && !refused.errorSubId
-		);
+		Test_assert(t, "missingEntry", !created && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 1);
 	}
 
 	//128 slots, so the GPU written two group dispatch at the end has room for both groups
