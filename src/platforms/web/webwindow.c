@@ -194,8 +194,9 @@ Bool WindowManager_updateMonitors(WindowManager *wm, Error *e_rr) {
 	return true;    //The canvas is the whole surface; no monitor enumeration to mirror
 }
 
-void WindowManager_updateExt(WindowManager *manager) {
-	(void) manager;
+Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr) {
+	(void) manager; (void) e_rr;
+	return true;
 }
 
 void WindowManager_freePhysical(Window *w) {

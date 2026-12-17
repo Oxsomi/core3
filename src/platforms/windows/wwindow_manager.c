@@ -333,12 +333,11 @@ clean:
 	return s_uccess;
 }
 
-void WindowManager_updateExt(WindowManager *manager) {
+Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr) {
 
 	MSG msg = (MSG) { 0 };
 	U64 seenWindows[4] = { 0 };
 	ListU64 seenWindowsLarge = (ListU64) { 0 };
-	Error err = Error_none(), *e_rr = &err;
 	Bool s_uccess = true;
 
 	if (manager->windows.length > 256) {
@@ -382,7 +381,6 @@ void WindowManager_updateExt(WindowManager *manager) {
 	}
 
 clean:
-	(void) s_uccess;        //retError sets it, but a void function has nothing to hand it to
 	ListU64_free(&seenWindowsLarge, Platform_instance->alloc);
-	Error_print(Platform_instance->alloc, e_rr, ELogLevel_Error, ELogOptions_NewLine);
+	return s_uccess;
 }

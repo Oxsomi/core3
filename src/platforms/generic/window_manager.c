@@ -402,7 +402,7 @@ clean:
 	return s_uccess;
 }
 
-impl void WindowManager_updateExt(WindowManager *manager);
+impl Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr);
 
 Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_rr) {
 
@@ -473,7 +473,7 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 	//Then run window manager update; this polls all events (only used if it's not called by WM_PAINT)
 
 	if(!forcingUpdate)
-		WindowManager_updateExt(manager);
+		gotoIfError3(clean, WindowManager_updateExt(manager, e_rr));
 
 	if(manager->monitorsDirty) {
 
