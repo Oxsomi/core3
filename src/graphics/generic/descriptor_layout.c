@@ -801,6 +801,20 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 					"GraphicsDeviceRef_createDescriptorLayout() an immutable sampler binding can't be an array; "
 					"a dynamically indexed sampler array needs real descriptors"
 				));
+
+			//A baked sampler has to belong to the device the layout is created on.
+			//The static form is created by this device itself, so only the ref form is compared.
+
+			if(!(info->flags & EDescriptorLayoutFlags_InternalStaticSamplers)) {
+
+				SamplerRef *baked = info->immutableSamplers.ptr[samplerIndex - 1];
+
+				if(SamplerRef_ptr(baked)->device != dev)
+					retError(clean, Error_unsupportedOperation(
+						0, "GraphicsDeviceRef_createDescriptorLayout()::info.immutableSamplers's device is "
+						"incompatible"
+					));
+			}
 		}
 
 		//A push descriptor set has no descriptors of its own to write a sampler into, and D3D12 has no root
