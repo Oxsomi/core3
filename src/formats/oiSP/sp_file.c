@@ -295,15 +295,25 @@ U32 ESPField_maxValue(ESPField field) {
 		case ESPField_BlendOpAlpha:
 			return (U32) (EBlendOp_Count - 1);
 
-		//Only limited by their storage
-
 		case ESPField_LayoutSamplerFilter:
+			return (U32) ESamplerFilterMode_All;
+
 		case ESPField_LayoutSamplerAddressU:
 		case ESPField_LayoutSamplerAddressV:
 		case ESPField_LayoutSamplerAddressW:
+			return (U32) (ESamplerAddressMode_Count - 1);
+
 		case ESPField_LayoutSamplerAniso:
+			return 16;
+
 		case ESPField_LayoutSamplerBorder:
+			return (U32) (ESamplerBorderColor_Count - 1);
+
 		case ESPField_LayoutSamplerCompareOp:
+			return (U32) (ECompareOp_Count - 1);
+
+		//Only limited by their storage
+
 		case ESPField_BlendTargetMask:
 		case ESPField_StencilWriteMask:
 		case ESPField_StencilReadMask:
