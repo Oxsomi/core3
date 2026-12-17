@@ -19,16 +19,23 @@
 */
 
 //shader_compiler/test/test_shader_compiler_include_paths.cpp
-//Include rows for @ inside include paths: physical @ paths stay paths, only a final component starting with @ is built-in.
-#include "types/container/string.h"
-#include "types/container/log.h"
-#include "types/base/c8.h"
-#include "platforms/platform.h"
-#include "shader_compiler/compiler.h"
 
-extern "C" {
-	#include "test_shader_compiler_shared.h"
-}
+#include "platforms/platform.hpp"
+#include "formats/oiSH.hpp"
+
+namespace oxc { namespace c {
+
+	#include "types/container/string.h"
+	#include "types/container/log.h"
+	#include "types/base/c8.h"
+	#include "shader_compiler/compiler.h"
+
+	extern "C" {
+		#include "test_shader_compiler_shared.h"
+	}
+}}
+
+using namespace oxc::c;
 
 //Parse src under path on comp; clean only when the compile succeeded, which here means every
 // include they name loaded.
