@@ -1968,10 +1968,16 @@ namespace oxc {
 			//A bindful pipeline passes the PipelineLayout it was built against; the work ops then validate the
 			//bound table/push state against it.
 
+			//captureDriverData trails e_rr so every existing call signature keeps its meaning; it asks for the
+			// driver introspection data behind GraphicsDeviceRef_getPipelineExecutables
+			// (EPipelineFlags_CaptureISA). The default captures nothing, so ordinary creation is unchanged.
+			//Only the public capture flag is reachable through it; the internal weak device ref flag stays
+			// private to the C API. The other pipeline factories take the same opt-in in the same place.
+
 			[[nodiscard]] c::Bool createComputePipeline(
 				const c::SHFile &shFile, const c::C8 *entryName, const c::C8 *debugName,
 				Pipeline &result, const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 
 				const c::U32 entryId = resolveEntry(shFile, entryName, variant);
@@ -1992,7 +1998,8 @@ namespace oxc {
 				c::PipelineRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_createPipelineCompute(
-					handle(), &shFile, &n, entryId, &entry, c::EPipelineFlags_None,
+					handle(), &shFile, &n, entryId, &entry,
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
 					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
@@ -2024,6 +2031,7 @@ namespace oxc {
 
 			//layout as in createComputePipeline: null is OxC3's default bindless layout, and a raygen that reads
 			//push constants needs the layout declaring them or dispatchRays refuses the state it never validated.
+			//captureDriverData as in createComputePipeline.
 
 			[[nodiscard]] c::Bool createRaytracingPipeline(
 				const c::SHFile &shFile,
@@ -2034,7 +2042,8 @@ namespace oxc {
 				c::U8 maxRecursionDepth = 1,
 				c::EPipelineRaytracingFlags flags = c::EPipelineRaytracingFlags_Default,
 				const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr,
+				BoolArg captureDriverData = false
 			) noexcept {
 
 				if(!closestHitEntries.size()) {
@@ -2117,7 +2126,8 @@ namespace oxc {
 
 				if(!c::GraphicsDeviceRef_createPipelineRaytracingExt(
 					handle(), &stages.list, &fileList, &groups.list, &info, &nm,
-					c::EPipelineFlags_None, layout ? layout->handle() : nullptr, &raw, e_rr
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
+					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
 
@@ -2442,6 +2452,7 @@ namespace oxc {
 			// renderPass is ignored then.
 			//Without DirectRendering, renderPass is required and the Ext fields are ignored; one, never both.
 			//layout as in createComputePipeline: null is OxC3's default bindless layout.
+			//captureDriverData as in createComputePipeline.
 
 			[[nodiscard]] c::Bool createGraphicsPipelineSpan(
 				const c::PipelineGraphicsInfo &info,
@@ -2449,7 +2460,7 @@ namespace oxc {
 				const StageEntry *stageEntries, c::U64 stageCount,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
@@ -2498,7 +2509,8 @@ namespace oxc {
 				// so OwnedList's free is a no-op afterwards and still correct on the early-exit paths above.
 
 				if(!c::GraphicsDeviceRef_createPipelineGraphics(
-					handle(), &fileList, &stages.list, &info, &nm, c::EPipelineFlags_None,
+					handle(), &fileList, &stages.list, &info, &nm,
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
 					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
@@ -2516,11 +2528,12 @@ namespace oxc {
 				std::initializer_list<StageEntry> stageEntries,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr,
+				BoolArg captureDriverData = false
 			) noexcept {
 				return createGraphicsPipelineSpan(
 					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
-					debugName, result, variant, layout, e_rr
+					debugName, result, variant, layout, e_rr, captureDriverData
 				);
 			}
 
@@ -2532,7 +2545,8 @@ namespace oxc {
 				std::initializer_list<const c::C8*> stageEntries,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr,
+				BoolArg captureDriverData = false
 			) noexcept {
 
 				StageEntry entries[maxPipelineStages];
@@ -2545,7 +2559,7 @@ namespace oxc {
 					entries[i] = StageEntry{ stageEntries.begin()[i], 0 };
 
 				return createGraphicsPipelineSpan(
-					info, &shFile, 1, entries, count, debugName, result, variant, layout, e_rr
+					info, &shFile, 1, entries, count, debugName, result, variant, layout, e_rr, captureDriverData
 				);
 			}
 
