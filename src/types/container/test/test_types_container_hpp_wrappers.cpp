@@ -43,6 +43,7 @@
 //See test_types_container_hpp.cpp for why.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/container/test/poison_alloc_shared.h"
 }}
 
 namespace {
@@ -166,6 +167,43 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 		target.adopt(adopted);
 		Test_assert(t, "String: adopt owns", target == StringView("adopted") && !adopted.ptr);
+	}
+
+	//========================= String: self alias =========================
+
+	{
+		using namespace oxc::c;
+
+		//The poison allocator turns a read of freed memory into 0xDD bytes
+
+		PoisonAlloc poisonState = {};
+
+		{
+			const Allocator poisonAlloc = { &poisonState, Poison_alloc, Poison_free };
+			String s(poisonAlloc);
+
+			Test_assert(t, "String: append self seed", s.createCopy(StringView("abc"), e_rr));
+
+			const Bool appended = s.append(s, e_rr);
+			Test_assert(t, "String: append self", appended && s == StringView("abcabc"));
+
+			Test_assert(t, "String: copy own substring seed", s.createCopy(StringView("abcdef"), e_rr));
+
+			const Bool copied = s.createCopy(s.view().substr(1), e_rr);
+			Test_assert(t, "String: copy own substring", copied && s == StringView("bcdef"));
+
+			Test_assert(t, "String: format self seed", s.createCopy(StringView("abc"), e_rr));
+
+			const Bool formatted = s.format(e_rr, "[%s]", s.data());
+			Test_assert(t, "String: format over own data", formatted && s == StringView("[abc]"));
+
+			Test_assert(t, "String: insert self seed", s.createCopy(StringView("abcdef"), e_rr));
+
+			const Bool inserted = s.insert(3, s.view().substr(1, 4), e_rr);
+			Test_assert(t, "String: insert own view across the position", inserted && s == StringView("abcbcdedef"));
+		}
+
+		Poison_release(&poisonState);
 	}
 
 	//========================= oxc::SmallString =========================

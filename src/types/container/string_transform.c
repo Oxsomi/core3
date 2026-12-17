@@ -61,9 +61,17 @@ Bool CharString_appendString(CharString *s, const CharString *other, const Alloc
 	if (CharString_isRef(*s) && oldLen)
 		retError(clean, Error_invalidParameter(0, 0, "CharString_appendString()::s has to be managed memory"));
 
+	//other may view s itself and resize can move that buffer
+
+	const Bool inside = other->ptr >= s->ptr && other->ptr < s->ptr + oldLen;
+	const U64 srcOff = inside ? (U64) (other->ptr - s->ptr) : 0;
+
 	gotoIfError3(clean, CharString_resize(s, oldLen + otherl, other->ptr[0], allocator, e_rr));
 
-	Buffer_memcpy(Buffer_createRef((U8*) s->ptrNonConst + oldLen, otherl), CharString_bufferConst(*other));
+	Buffer_memcpy(
+		Buffer_createRef((U8*) s->ptrNonConst + oldLen, otherl),
+		inside ? Buffer_createRefConst(s->ptr + srcOff, otherl) : CharString_bufferConst(*other)
+	);
 
 clean:
 	return s_uccess;
@@ -138,6 +146,11 @@ Bool CharString_insertString(CharString *s, const CharString *other, U64 i, cons
 	if (!otherl)
 		goto clean;
 
+	//other may view s itself; resize can move that buffer and the shift below moves everything from i on
+
+	const Bool inside = other->ptr >= s->ptr && other->ptr < s->ptr + oldLen;
+	const U64 srcOff = inside ? (U64) (other->ptr - s->ptr) : 0;
+
 	gotoIfError3(clean, CharString_resize(s, oldLen + otherl, ' ', allocator, e_rr));
 
 	//Move one to the right
@@ -147,9 +160,13 @@ Bool CharString_insertString(CharString *s, const CharString *other, U64 i, cons
 		Buffer_createRef(s->ptrNonConst + i, oldLen - i)
 	);
 
-	Buffer_memcpy(
+	//A view that crosses i still finds its bytes in place, but overlaps the destination
+
+	const U64 srcPos = srcOff >= i ? srcOff + otherl : srcOff;
+
+	Buffer_memmove(
 		Buffer_createRef(s->ptrNonConst + i, otherl),
-		CharString_bufferConst(*other)
+		inside ? Buffer_createRefConst(s->ptr + srcPos, otherl) : CharString_bufferConst(*other)
 	);
 
 clean:

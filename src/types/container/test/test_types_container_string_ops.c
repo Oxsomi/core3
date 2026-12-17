@@ -165,6 +165,15 @@ static void Test_stringMutate(Test *t) {
 	Test_assert(t, "prepend char", CharString_prepend(&s, '>', t->alloc, &t->err) && Test_strEq(s, ">__he__llo"));
 	CharString_free(&s, t->alloc);
 
+	//A source that lies inside the string being grown must be read from the resized buffer
+	Test_assert(t, "insertString self seed", CharString_createCopy(S("abcdef"), t->alloc, &s, &t->err));
+	const CharString selfRef = CharString_createRefSizedConst(s.ptr + 3, 3, true);
+	Test_assert(t, "insertString self ref result",
+		CharString_insertString(&s, &selfRef, 0, t->alloc, &t->err) && Test_strEq(s, "defabcdef")
+	);
+
+	CharString_free(&s, t->alloc);
+
 	//resize both ways, reserve
 	Test_assert(t, "seed", CharString_createCopy(S("abc"), t->alloc, &s, &t->err));
 	Test_assert(t, "resize grows with fill", CharString_resize(&s, 6, '.', t->alloc, &t->err) && Test_strEq(s, "abc..."));
