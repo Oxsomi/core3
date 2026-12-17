@@ -27,6 +27,10 @@ typedef struct Buffer Buffer;
 typedef struct ListBuffer ListBuffer;
 typedef struct SHFile SHFile;
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 //Each test module is one Test_* function invoked from test_shader_compiler_main.c.
 //They compile HLSL through the real DXC/SPIRV pipeline, so they require a live Platform_instance.
 //Declared in invocation order (see test_shader_compiler_main.c).
@@ -34,6 +38,7 @@ typedef struct SHFile SHFile;
 void Test_shaderCompilerParse(Test *t);           //Parse annotations -> SHEntryRuntime reflection
 void Test_shaderCompilerReflectSR(Test *t);       //Frontend symbol AST -> SRFile (oiSR) + round-trip
 void Test_shaderCompilerBuiltInIncludes(Test *t); //The enumerable @-prefixed built-in include table
+void Test_shaderCompilerIncludeRefresh(Test *t);  //A cached include that changed on disk
 void Test_shaderCompilerAnnotations(Test *t);     //oxc:: extensions / model / vendor / defines / uniforms / stages / binary
 void Test_shaderCompilerFeatures(Test *t);        //Shaders *using* extension features -> compiled + reflected
 void Test_shaderCompilerStages(Test *t);          //One shader per pipeline stage -> reflected stage matches
@@ -100,3 +105,7 @@ Bool writeOiSH(const Allocator *alloc, const SHFile *file, Buffer *out, Error *e
 
 //Verify a produced oiSH buffer round-trips: read it, serialize it back, and require byte-for-byte identity.
 Bool oiSHRoundtrips(const Allocator *alloc, Buffer produced, Error *e_rr);
+
+#ifdef __cplusplus
+	}
+#endif
