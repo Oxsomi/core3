@@ -22,6 +22,7 @@ that was not made for it.
   and gain. Its `AudioDeviceInfo` says which sample formats the hardware takes natively (`EAudioDeviceFlags_HasF32Ext`
   and its siblings) and whether it is the main output. A debug device is refused if the device lacks the OpenAL debug
   extension, rather than silently made without it.
+- [Audio ring streams](file/audio_ring_stream.md) let one reader consume decoded bytes while a worker fills a ring.
 - **`AudioStream`**: a sound read from a stream while it plays (`AudioDeviceRef_createStream`, or
   `AudioDeviceRef_createFromFile` to detect the file type from its first bytes). It can loop a number of times or
   forever, seek (`AudioStreamRef_seekTime`), play and stop. Only WAV is recognized; any other file is refused.
@@ -86,6 +87,10 @@ reports neither. `flattenSound` on a stream folds stereo to mono.
   they refuse, a source released before an update, a sound from another device, stream creation and seeking at the
   edges, a stereo spatial source being rejected, and a WAV opened at an offset inside a larger stream. It is automatic.
   With no audio device it checks what it can and skips the device dependent modules.
+- [test_audio_ring_stream.cpp](../src/audio/test/interface/test_audio_ring_stream.cpp) is the ring stream's own module
+  inside `OxC3_audio_interface_test`: create refusals, frontier, gap, wrap and tail reads, out-of-bounds reads,
+  oversize reads served in pieces, the worker running on its own thread, an injected decode failure and its retry, a
+  seek discarding the in-flight decode, a deterministic ring-wrap read and close landing mid-decode. It needs no device.
 - [test_audio_functional_main.c](../src/audio/test/functional/test_audio_functional_main.c) is
   `OxC3_audio_functional_test` and needs a person listening. It plays the WAV files next to it in every bit depth,
   looped and once, then sweeps gain, source and listener position and orientation, a Doppler pass, several sources at
