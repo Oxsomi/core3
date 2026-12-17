@@ -25,6 +25,7 @@
 
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
 #if defined(__APPLE__)
 	#include <sys/param.h>
 	#include <sys/mount.h>
@@ -168,13 +169,32 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 	//strongChange is false on a filesystem ufile.c does not recognize (/proc reports magic 0x9fa0).
 	//A symlink in the fixture folder reaches it: File_open refuses paths outside the working directory.
 	{
-		//Only a platform without /proc skips; the symlink and the open must work once /proc exists
+		//A platform without /proc skips, and so does a folder that refuses symlinks (Android's shared storage)
 		CharString linkPath = CharString_createRefCStrConst("platform_test_identity_tmp/procstatus");
 
-		if(access("/proc/self/status", F_OK) == 0) {
-			Test_assert(t, "procSymlink",
-				symlink("/proc/self/status", "platform_test_identity_tmp/procstatus") == 0
-			);
+		//Symlink and unlink need the full path: the current directory isn't the working directory on Android
+
+		CharString linkAbsolute = CharString_createNull();
+		Bool isVirtual = false;
+
+		const Bool linkResolved = File_resolve(
+			&linkPath, &isVirtual, 0, &Platform_instance->defaultDir, t->alloc, &linkAbsolute, &t->err
+		);
+
+		Test_assert(t, "procResolve", linkResolved);
+
+		const Bool hasProc = access("/proc/self/status", F_OK) == 0;
+		const Bool linked = hasProc && linkResolved && symlink("/proc/self/status", linkAbsolute.ptr) == 0;
+		const Bool refused = hasProc && linkResolved && !linked && (errno == EPERM || errno == EACCES || errno == ENOSYS);
+
+		if(!hasProc)
+			Test_print(t, "/proc row skipped (no /proc on this platform)");
+
+		else if(refused)
+			Test_print(t, "/proc row skipped (the folder refuses symlinks)");
+
+		else {
+			Test_assert(t, "procSymlink", linked);
 
 			FileHandleRef *procHandle = nullptr;
 
@@ -198,10 +218,11 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 				RefPtr_dec(&procHandle);        //NULL after the stream took the handle over
 			}
 
-			unlink("platform_test_identity_tmp/procstatus");
+			if(linked)
+				unlink(linkAbsolute.ptr);
 		}
-		else
-			Test_print(t, "/proc row skipped (no /proc on this platform)");
+
+		CharString_free(&linkAbsolute, t->alloc);
 	}
 
 	//strongChange is true on the filesystems ufile.c recognizes; the row reads the fixture filesystem
@@ -230,9 +251,18 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		RefPtr_dec(&stream);
 
 		if(ok) {
+			CharString fsAbsolute = CharString_createNull();
+			Bool isVirtual = false;
+
+			const Bool fsResolved = File_resolve(
+				&fsPath, &isVirtual, 0, &Platform_instance->defaultDir, t->alloc, &fsAbsolute, &t->err
+			);
+
+			Test_assert(t, "fsStrongResolve", fsResolved);
+
 			#if defined(__APPLE__)
 				struct statfs volume = { 0 };
-				Bool volumeRead = statfs("platform_test_identity_tmp/fs_strong.bin", &volume) == 0;
+				Bool volumeRead = fsResolved && statfs(fsAbsolute.ptr, &volume) == 0;
 
 				Test_assert(t, "fsStrongVolume", volumeRead);
 
@@ -258,7 +288,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 				}
 			#elif defined(__linux__)
 				struct statfs volume = { 0 };
-				int fd = open("platform_test_identity_tmp/fs_strong.bin", O_RDONLY);
+				int fd = fsResolved ? open(fsAbsolute.ptr, O_RDONLY) : -1;
 				Bool volumeRead = fd >= 0;
 
 				if(volumeRead)
@@ -290,6 +320,8 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 					}
 				}
 			#endif
+
+			CharString_free(&fsAbsolute, t->alloc);
 		}
 
 		File_remove(&fsPath, 50 * MS, t->alloc, nullptr);
