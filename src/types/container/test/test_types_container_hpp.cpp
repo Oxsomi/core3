@@ -51,8 +51,9 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-//Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
+//Bind the wrappers to the C lists (declared inside oxc::c by list.hpp), at global scope.
 OXC_BIND_LIST(ListU32)
+OXC_BIND_LIST(ListU64)
 
 //Descending comparator for sortCustom, defined in C in test_types_container_list.c rather than here.
 //A definition in this TU would return oxc::c::ECompareResult, since the C headers are included inside that
@@ -175,6 +176,106 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: operator==", rep == rep2);
 		rep2[0] = 8;
 		Test_assert(t, "List: operator!=", rep != rep2);
+	}
+
+	//========================= List eraseAllIndices with a const indices list =========================
+
+	{
+		using namespace oxc::c;
+
+		List<ListU32> list(alloc);
+
+		Bool ok = true;
+		const U32 values[3] = { 10, 20, 30 };
+
+		for (U32 i = 0; i < 3; ++i)
+			ok &= list.pushBack(values[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices setup", ok && list.size() == 3);
+
+		//Owned unsorted indices erase the listed elements and stay as the caller left them.
+
+		List<ListU64> indices(alloc);
+		const U64 owned[2] = { 2, 0 };
+
+		ok = true;
+		for (U32 i = 0; i < 2; ++i)
+			ok &= indices.pushBack(owned[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices indices setup", ok && indices.size() == 2);
+
+		const Bool erased = ListU32_eraseAllIndices(&list.handle(), &indices.handle(), e_rr);
+		Test_assert(
+			t, "List: eraseAllIndices owned indices unchanged",
+			erased && indices.size() == 2 && indices[0] == 2 && indices[1] == 0
+		);
+
+		Test_assert(t, "List: eraseAllIndices owned result", list.size() == 1 && list[0] == 20);
+
+		//Gaps of different sizes between unsorted indices
+
+		List<ListU32> gaps(alloc);
+		List<ListU64> gapIndices(alloc);
+		const U64 gapValues[3] = { 4, 0, 1 };
+
+		ok = true;
+		for (U32 i = 0; i < 7; ++i)
+			ok &= gaps.pushBack(i, e_rr);
+		for (U32 i = 0; i < 3; ++i)
+			ok &= gapIndices.pushBack(gapValues[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices gaps setup", ok);
+
+		const Bool erasedGaps = ListU32_eraseAllIndices(&gaps.handle(), &gapIndices.handle(), e_rr);
+		Test_assert(t, "List: eraseAllIndices gaps result",
+			erasedGaps && gaps.size() == 4 && gaps[0] == 2 && gaps[1] == 3 && gaps[2] == 5 && gaps[3] == 6
+		);
+
+		//A const ref indices list erases too
+
+		List<ListU32> refList(alloc);
+
+		ok = true;
+		for (U32 i = 0; i < 3; ++i)
+			ok &= refList.pushBack(values[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices const setup list", ok && refList.size() == 3);
+
+		const U64 refValues[2] = { 2, 0 };
+		ListU64 ref = { { 0 } };
+
+		Test_assert(t, "List: eraseAllIndices const setup", ListU64_createRefConst(refValues, 2, &ref, e_rr));
+
+		const Bool erasedRef = ListU32_eraseAllIndices(&refList.handle(), &ref, e_rr);
+		Test_assert(t, "List: eraseAllIndices const ref erases", erasedRef && refList.size() == 1 && refList[0] == 20);
+
+		//Duplicate indices are refused on their own list, where every index is in bounds;
+		//the list and the indices both stay as they were.
+
+		List<ListU32> dupList(alloc);
+
+		ok = true;
+		for (U32 i = 0; i < 3; ++i)
+			ok &= dupList.pushBack(values[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices duplicate setup", ok && dupList.size() == 3);
+
+		List<ListU64> duplicates(alloc);
+		const U64 dupValues[3] = { 2, 0, 2 };
+
+		ok = true;
+		for (U32 i = 0; i < 3; ++i)
+			ok &= duplicates.pushBack(dupValues[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices duplicate indices setup", ok && duplicates.size() == 3);
+
+		Error err = Error_none();
+		const Bool refused = ListU32_eraseAllIndices(&dupList.handle(), &duplicates.handle(), &err);
+		Test_assert(
+			t, "List: eraseAllIndices duplicate refused",
+			!refused && err.genericError == EGenericError_AlreadyDefined &&
+			err.paramId == 0 && err.errorSubId == 0
+		);
+
+		Test_assert(
+			t, "List: eraseAllIndices duplicate leaves inputs",
+			dupList.size() == 3 && dupList[0] == 10 && dupList[1] == 20 && dupList[2] == 30 &&
+			duplicates.size() == 3 && duplicates[0] == 2 && duplicates[1] == 0 && duplicates[2] == 2
+		);
 	}
 
 	//========================= oxc::JobQueue =========================
