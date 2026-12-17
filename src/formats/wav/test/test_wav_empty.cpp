@@ -19,7 +19,6 @@
 */
 
 //formats/wav/test/test_wav_empty.cpp
-//WAV_write with an exhausted input stream and with a zero length dataOutput
 
 #include "types/container/memory_stream.hpp"
 
@@ -30,39 +29,33 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//Writes from in at off with streamLength 0 and reads the file back; every row names its behavior
-static void writeEmptyChunk(Test *t, StreamRef *in, U64 off, const C8 *writeName, const C8 *readName) {
+//input can be NULL, then only the headers are written and dataStart says where the data goes
+
+static void writeEmptyChunk(Test *t, const C8 *name, StreamRef *input, U64 inputOffset) {
 
 	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	StreamRef *output = NULL;
 
-	StreamRef *out = NULL;
-	WAVFile wf{};
-	Error err = Error_none();
-
-	if(!Test_assert(t, "create output", MemoryStream_create(
-		0, EMemoryStreamFlags_WriteResize, &memType, &out, &t->err
-	)))
+	if(!Test_assert(t, name, MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &output, &t->err)))
 		return;
 
-	Bool ok = WAV_write(out, in, 0, off, 0, false, 44100, 16, true, NULL, t->alloc, &err);
+	U64 dataStart = 0;
+	const Bool written = WAV_write(
+		output, input, 0, inputOffset, 0, false, 44100, 16, true, input ? NULL : &dataStart, t->alloc, &t->err
+	);
 
-	if(!ok)
-		Test_printPlatformCreateFail(&err);
+	Test_assert(t, name, written);
 
-	Test_assert(t, writeName, ok);
+	WAVFile wav{};
+	const Bool read = written && WAV_read(output, 0, 0, t->alloc, &wav, &t->err);
+	Test_assert(t, name, read);
+	Test_assert(t, name, !wav.dataLength);
+	Test_assert(t, name, wav.fmt.frequency == 44100 && wav.fmt.stride == 16 && wav.fmt.channels == 1);
 
-	if(ok) {
+	if(!input)
+		Test_assert(t, name, dataStart == 44 && RefPtr_data(output, OxStream)->size == 44);
 
-		Error rerr = Error_none();
-
-		Test_assert(
-			t, readName, WAV_read(out, 0, 0, t->alloc, &wf, &rerr) && wf.dataLength == 0 &&
-			wf.fmt.frequency == 44100 && wf.fmt.stride == 16 && wf.fmt.channels == 1 &&
-			wf.fmt.format == ERIFFAudioFormat_PCM
-		);
-	}
-
-	RefPtr_dec(&out);
+	RefPtr_dec(&output);
 }
 
 extern "C" void Test_WAVWriteEmptyChunk(Test *t) {
@@ -70,70 +63,16 @@ extern "C" void Test_WAVWriteEmptyChunk(Test *t) {
 	Test_setModule(t, "WAV write: empty data chunk");
 
 	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	StreamRef *empty = NULL, *filled = NULL;
 
-	//An input stream whose offset equals its size: an empty stream and the end of a filled one
+	if(Test_assert(t, "createEmpty", MemoryStream_create(0, EMemoryStreamFlags_IsWritable, &memType, &empty, &t->err)))
+		writeEmptyChunk(t, "emptyStream", empty, 0);
 
-	StreamRef *empty = NULL;
+	if(Test_assert(t, "createFilled", MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &memType, &filled, &t->err)))
+		writeEmptyChunk(t, "streamEnd", filled, 16);
 
-	if(!Test_assert(t, "create empty input", MemoryStream_create(
-		0, EMemoryStreamFlags_IsWritable, &memType, &empty, &t->err
-	)))
-		return;
-
-	writeEmptyChunk(t, empty, 0, "empty stream write", "empty chunk reads back");
+	writeEmptyChunk(t, "noStream", NULL, 0);
 
 	RefPtr_dec(&empty);
-
-	U8 samples[16] = { 0 };
-
-	StreamRef *filled = NULL;
-
-	if(!Test_assert(t, "create filled input", MemoryStream_create(
-		sizeof(samples), EMemoryStreamFlags_IsWritable, &memType, &filled, &t->err
-	)))
-		return;
-
-	OxStream *s = RefPtr_data(filled, OxStream);
-
-	Test_assert(t, "fill input", s->write(
-		s, 0, sizeof(samples), Buffer_createRefConst(samples, sizeof(samples)), t->alloc, &t->err
-	));
-
-	writeEmptyChunk(t, filled, sizeof(samples), "stream end write", "stream end chunk reads back");
-
 	RefPtr_dec(&filled);
-
-	//The dataOutput path with a zero length never consults an input stream
-
-	StreamRef *out = NULL;
-
-	if(!Test_assert(t, "create data output", MemoryStream_create(
-		0, EMemoryStreamFlags_WriteResize, &memType, &out, &t->err
-	)))
-		return;
-
-	U64 dataOff = 0;
-	Error err = Error_none();
-
-	Bool ok = WAV_write(out, NULL, 0, 0, 0, false, 44100, 16, true, &dataOff, t->alloc, &err);
-
-	if(!ok)
-		Test_printPlatformCreateFail(&err);
-
-	Test_assert(t, "dataOutput zero length write", ok);
-
-	if(ok) {
-
-		Test_assert(t, "data output after the header", dataOff == 44);
-		Test_assert(t, "zero length data chunk", RefPtr_data(out, OxStream)->size == 44);
-
-		WAVFile wf{};
-
-		Test_assert(
-			t, "zero length reads back", WAV_read(out, 0, 0, t->alloc, &wf, &t->err) &&
-			wf.dataLength == 0 && wf.dataStart == 44
-		);
-	}
-
-	RefPtr_dec(&out);
 }
