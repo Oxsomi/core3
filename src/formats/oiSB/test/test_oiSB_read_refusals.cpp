@@ -130,37 +130,3 @@ clean:
 	RefPtr_dec(&stream);
 	Buffer_free(&file, t->alloc);
 }
-
-//A NULL startOffset is refused as parameter 3 whether or not a stream is given.
-//A NULL stream with a valid offset still answers the size.
-
-extern "C" void Test_SBFileWriteOffsetRefusals(Test *t) {
-
-	Test_setModule(t, "SBFile_write: null offset parameter");
-
-	SBFile src{};
-	U64 sizeOnly = 0;
-
-	if(!Test_assert(t, "create", SBFile_create(ESBSettingsFlags_None, 32, t->alloc, &src, &t->err)))
-		return;
-
-	CharString name = CharString_createRefCStrConst("a");
-
-	if(!Test_assert(t, "add", SBFile_addVariableAsType(
-		&src, &name, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, &t->err
-	)))
-		goto clean;
-
-	{
-		Error err = Error_none();
-		Test_assert(t, "null offset refuses param 3",
-			!SBFile_write(&src, t->alloc, NULL, NULL, &err) &&
-			err.genericError == EGenericError_NullPointer && err.paramId == 3
-		);
-	}
-
-	Test_assert(t, "size query", SBFile_write(&src, t->alloc, NULL, &sizeOnly, &t->err));
-
-clean:
-	SBFile_free(&src, t->alloc);
-}

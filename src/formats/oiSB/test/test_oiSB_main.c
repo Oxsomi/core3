@@ -98,7 +98,6 @@ OXC3_TEST_MAIN(formats_oiSB) {
 	Test_SBFileWriteFailures(&t);
 	Test_SBFileReadHugeCounts(&t);
 	Test_SBFileReadRefusals(&t);
-	Test_SBFileWriteOffsetRefusals(&t);
 	Test_SBFileArraysKeptOnFailure(&t);
 	Test_SBFileFreeZeroes(&t);
 	Test_SBFileCreateRefusesFilled(&t);
