@@ -201,8 +201,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	for(U64 j = 0; j < info->attachmentCountExt; ++j) {
 
-		U64 index = info->blendState.allowIndependentBlend ? j : 0;
-		BlendStateAttachment attachment = info->blendState.attachments[index];
+		const U64 index = info->blendState.allowIndependentBlend ? j : 0;
+		const BlendStateAttachment attachment = info->blendState.attachments[index];
 
 		if (!info->blendState.enable) {
 
