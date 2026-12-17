@@ -186,11 +186,17 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	Error err = Error_none();
 	const Bool mixedCreated = create(mixedStages, 3, emptyLayout, refused, &err);
-	Test_assert(t, "meshWithVertex", !mixedCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 25);
+
+	Test_assert(t, "meshWithVertex",
+		!mixedCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 25
+	);
 
 	err = Error_none();
 	const Bool taskOnlyCreated = create(taskOnlyStages, 2, taskLayout, refused, &err);
-	Test_assert(t, "taskOnly", !taskOnlyCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26);
+
+	Test_assert(t, "taskOnly",
+		!taskOnlyCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26
+	);
 
 	//Drawing
 
