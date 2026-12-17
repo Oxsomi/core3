@@ -29,7 +29,7 @@
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/texture.h"
 #include "graphics/generic/sampler.h"
-#include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "platforms/logx.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/u128.h"
@@ -353,6 +353,33 @@ U64 Descriptor_bufferViewLength(const Descriptor *d, EGfxRegisterType type) {
 		return len;
 
 	return DeviceBuffer_allocSize(len);
+}
+
+Bool GraphicsDevice_validateBufferView(
+	const GraphicsDevice *device,
+	U64 start,
+	U64 viewBytes,
+	U32 paramId,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const GraphicsDeviceCapabilities *caps = &device->info.capabilities;
+
+	if(caps->minBufferViewOffsetAlignment && start % caps->minBufferViewOffsetAlignment)
+		retError(clean, Error_outOfBounds(
+			paramId, start, caps->minBufferViewOffsetAlignment,
+			"GraphicsDevice_validateBufferView()::start violates minBufferViewOffsetAlignment"
+		));
+
+	if(viewBytes > caps->maxBufferDescriptorRange)
+		retError(clean, Error_outOfBounds(
+			paramId, viewBytes, caps->maxBufferDescriptorRange,
+			"GraphicsDevice_validateBufferView()::viewBytes exceeds maxBufferDescriptorRange"
+		));
+
+clean:
+	return s_uccess;
 }
 
 U32 Descriptor_counterOffset(const Descriptor *d) {
@@ -749,13 +776,23 @@ Bool DescriptorTableRef_setDescriptors(
 					));
 
 				if(!Descriptor_endBuffer(&d))
-					d.buffer.endRegionAndCounterOffset.region48 |= len - start;
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
+
+				if(Descriptor_endBuffer(&d) <= start)
+					retError(clean, Error_invalidParameter(
+						3, 0, "DescriptorTableRef_setDescriptors() buffer end must exceed start"
+					));
 
 				U64 descLen = Descriptor_bufferLength(&d);
 
 				if(!(type >= EGfxRegisterType_BufferStart && type < EGfxRegisterType_BufferEnd))
 					retError(clean, Error_invalidParameter(
 						3, 0, "DescriptorTableRef_setDescriptors() buffer resource set at a non buffer register"
+					));
+
+				if(type != EGfxRegisterType_ConstantBuffer)
+					gotoIfError3(clean, GraphicsDevice_validateBufferView(
+						device, start, Descriptor_bufferViewLength(&d, type), 3, e_rr
 					));
 
 				if(type == EGfxRegisterType_ConstantBuffer) {
