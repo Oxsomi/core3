@@ -19,7 +19,6 @@
 */
 
 //graphics/test/interface/test_graphics_render_call_ops.cpp
-//The work ops the recorder refuses while a render call is open, and accepts outside one.
 
 #include "graphics/graphics.hpp"
 
