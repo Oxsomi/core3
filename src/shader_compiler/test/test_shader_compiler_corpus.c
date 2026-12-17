@@ -402,6 +402,27 @@ clean:
 	SHFile_free(&fg, alloc);
 }
 
+//Writes a reference that doesn't exist. This always fails the test, since it has to be reviewed and committed first
+
+static void Test_generateReference(
+	Test *t, const C8 *type, CharString ref, const Buffer *produced, const RefPtrType *fileHandleType
+) {
+
+	Error err = Error_none();
+
+	if(File_write(produced, &ref, 0, 0, 1 * SECOND, true, fileHandleType, &err))
+		Log_warnLn(
+			t->alloc, "Generated missing %s reference %.*s (review & commit)", type, (int) CharString_length(ref), ref.ptr
+		);
+
+	else {
+		Log_errorLn(t->alloc, "Couldn't write missing %s reference %.*s", type, (int) CharString_length(ref), ref.ptr);
+		Error_print(t->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	}
+
+	Test_assert(t, ref.ptr, false);
+}
+
 //End-to-end snapshot test: enumerate the whole test/hlsl corpus (relative to the working directory,
 // which CMake points at the corpus folder) and run it through the real pipeline
 // (preprocess -> DXC compile -> reflect -> link -> oiSH assembly) targeting SPIRV, entirely in memory.
@@ -722,13 +743,7 @@ void Test_shaderCompilerCorpus(Test *t) {
 			}
 
 			else {
-				File_write(&produced, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
-				err = Error_none();
-				Log_warnLn(
-					alloc, "Generated missing oiSR reference %.*s (review & commit)", (int) CharString_length(ref), ref.ptr
-				);
-
-				Test_assert(t, ref.ptr, false);
+				Test_generateReference(t, "oiSR", ref, &produced, &fileHandleType);
 			}
 
 		cleanRefl:
@@ -906,14 +921,7 @@ void Test_shaderCompilerCorpus(Test *t) {
 					}
 
 					else {
-						File_write(&isa, &ref, 0, 0, 1 * SECOND, true, &fileHandleType, &err);
-						err = Error_none();
-						Log_warnLn(
-							alloc, "Generated missing ISA reference %.*s (review & commit)",
-							(int) CharString_length(ref), ref.ptr
-						);
-
-						Test_assert(t, ref.ptr, false);
+						Test_generateReference(t, "ISA", ref, &isa, &fileHandleType);
 					}
 
 					Buffer_free(&isa, alloc);
