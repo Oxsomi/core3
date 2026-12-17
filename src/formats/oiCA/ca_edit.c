@@ -476,6 +476,10 @@ CAHandle CAFile_add(
 
 	U16 parentId = (U16) CAHandle_getId(parent);        //0 = root
 
+	U64 insertAt = 0;
+	Bool rowIn = false;
+	Bool contentIn = false;
+
 	if (isFile) {
 
 		if (caFile->files.length >= ((U64) 1 << 48))
@@ -489,24 +493,36 @@ CAHandle CAFile_add(
 			retError(clean, Error_overflow(0, U16_MAX, U16_MAX, "CAFile_add()::too many files in one folder"));
 
 		//Insert position: end of parent's contiguous file block.
-		//If parent has no files yet, initialize fileOffset to the insert point.
+		//A parent with no files yet only gets its fileOffset set once the row is in, so a refused add
+		// can't leave a stale offset behind.
 
-		U64 insertAt =
+		insertAt =
 			par->fileCount ? par->fileOffset + par->fileCount :
 			caFile->files.length;
 
-		if (!par->fileCount)
-			par->fileOffset = insertAt;
+		//Reserve room for the row and both DL entries before mutating any index, so the inserts below can't fail
+
+		gotoIfError3(clean, ListCAFileInfo_reserve(&caFile->files, caFile->files.length + 1, alloc, e_rr));
+		gotoIfError3(clean, DLFile_reserve(&caFile->content, DLFile_entryCount(&caFile->content) + 1, alloc, e_rr));
+		gotoIfError3(clean, DLFile_reserve(&caFile->names, DLFile_entryCount(&caFile->names) + 1, alloc, e_rr));
 
 		CAFileInfo fi = CAFileInfo_create(parentId, time);
-		gotoIfError3(clean, ListCAFileInfo_insert(&caFile->files, insertAt, fi, alloc, e_rr));
-
 		Buffer empty = Buffer_createNull();
-		gotoIfError3(clean, DLFile_insertEntry(&caFile->content, insertAt, &empty, alloc, e_rr));
+
+		gotoIfError3(rollbackFile, ListCAFileInfo_insert(&caFile->files, insertAt, fi, alloc, e_rr));
+		rowIn = true;
+
+		gotoIfError3(rollbackFile, DLFile_insertEntry(&caFile->content, insertAt, &empty, alloc, e_rr));
+		contentIn = true;
 
 		//File names live after all folder names; insert at folders.length + insertAt
 
-		gotoIfError3(clean, DLFile_insertEntryString(&caFile->names, caFile->folders.length + insertAt, name, alloc, e_rr));
+		gotoIfError3(rollbackFile, DLFile_insertEntryString(
+			&caFile->names, caFile->folders.length + insertAt, name, alloc, e_rr
+		));
+
+		if (!par->fileCount)
+			par->fileOffset = insertAt;
 
 		++par->fileCount;
 
@@ -526,14 +542,17 @@ CAHandle CAFile_add(
 		CAFolderInfo *par = &caFile->folders.ptrNonConst[parentId];
 
 		//Insert position: end of parent's contiguous dir block.
-		//If parent has no subdirs yet, initialise dirOffset to the insert point.
+		//A parent with no subdirs yet only gets its dirOffset set once the row is in, so a refused add
+		// can't leave a stale offset behind.
 
-		U16 insertAt =
-			par->dirCount ? par->dirOffset + par->dirCount :
-			(U16) caFile->folders.length;
+		insertAt = par->dirCount ? par->dirOffset + par->dirCount : caFile->folders.length;
 
-		if (!par->dirCount)
-			par->dirOffset = insertAt;
+		//Reserve room for the folder row and the names entry before mutating any index
+
+		gotoIfError3(clean, ListCAFolderInfo_reserve(&caFile->folders, caFile->folders.length + 1, alloc, e_rr));
+		gotoIfError3(clean, DLFile_reserve(&caFile->names, DLFile_entryCount(&caFile->names) + 1, alloc, e_rr));
+
+		par = &caFile->folders.ptrNonConst[parentId];    //the folder reserve may have moved the folder rows
 
 		CAFolderInfo fi = {
 			.parent     = parentId,
@@ -543,12 +562,17 @@ CAHandle CAFile_add(
 			.fileOffset = 0
 		};
 
-		gotoIfError3(clean, ListCAFolderInfo_insert(&caFile->folders, insertAt, fi, alloc, e_rr));
-		par = &caFile->folders.ptrNonConst[parentId];
+		gotoIfError3(rollbackFolder, ListCAFolderInfo_insert(&caFile->folders, insertAt, fi, alloc, e_rr));
+		rowIn = true;
+
+		par = &caFile->folders.ptrNonConst[parentId];    //the insert may have moved the folder rows
 
 		//Folder name lives at index insertAt in the names DLFile
 
-		gotoIfError3(clean, DLFile_insertEntryString(&caFile->names, insertAt, name, alloc, e_rr));
+		gotoIfError3(rollbackFolder, DLFile_insertEntryString(&caFile->names, insertAt, name, alloc, e_rr));
+
+		if (!par->dirCount)
+			par->dirOffset = insertAt;
 
 		++par->dirCount;
 
@@ -580,6 +604,28 @@ CAHandle CAFile_add(
 
 	//A completed add shifts list indices, so bump the debug generation counter to mark prior CAHandles stale.
 	++caFile->version;
+	goto clean;
+
+	//Undo a partial insert in reverse order. The reserves above make this unreachable in practice, but a
+	// refused add must never leave a row behind whose DL entry or name was never inserted.
+
+rollbackFile:
+
+	if (contentIn)
+		DLFile_remove(&caFile->content, insertAt, alloc, NULL);
+
+	if (rowIn)
+		ListCAFileInfo_erase(&caFile->files, insertAt, NULL);
+
+	s_uccess = false;
+	goto clean;
+
+rollbackFolder:
+
+	if (rowIn)
+		ListCAFolderInfo_erase(&caFile->folders, insertAt, NULL);
+
+	s_uccess = false;
 
 clean:
 	return s_uccess ? result : CAHandle_Invalid;
