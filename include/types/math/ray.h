@@ -27,30 +27,27 @@
 	extern "C" {
 #endif
 
-//Ray for picking: a point in space and a direction through it.
-//The direction need not be unit length; t is in units of it, so a direction of length 2 halves every t.
-//A hit means t >= 0; t is the entry point, or 0 when the origin is inside the volume.
-//Out pointers may be NULL; false leaves them untouched.
+//t is in units of direction, which doesn't have to be normalized.
+//The intersect functions only report hits with t >= 0, with t = 0 if the ray starts inside of a box or sphere.
+//t and barycentrics can be NULL and aren't written without a hit.
 
-#define RAY_FUNC(T)                                                                                           \
+#define RAY_FUNC(T)                                                                                             \
 																												\
-typedef struct Ray##T { T##x4 origin, direction; } Ray##T;                                                    \
+typedef struct Ray##T { T##x4 origin, direction; } Ray##T;                                                      \
 																												\
-/* The ray under a viewport point: ndcX and ndcY in [-1, 1], +y up, inverseViewProjection the inverse of */   \
-/* mul(view, projection); the ray starts on the near plane and its direction is unit length. */               \
-Bool Ray##T##_fromViewport(T##x4x4 inverseViewProjection, T ndcX, T ndcY, Ray##T *ray);                       \
+/* ndcX and ndcY are in [-1, 1] with +y up, the matrix is the inverse of mul(view, projection). */              \
+/* The ray starts on the near plane with a normalized direction. False if the matrix is singular. */            \
+Bool Ray##T##_fromViewport(T##x4x4 inverseViewProjection, T ndcX, T ndcY, Ray##T *ray);                         \
 																												\
-/* Slab test against an axis aligned box. */                                                                  \
-Bool Ray##T##_intersectAabb(Ray##T ray, T##x4 aabbMin, T##x4 aabbMax, T *t);                                 \
+Bool Ray##T##_intersectAabb(Ray##T ray, T##x4 aabbMin, T##x4 aabbMax, T *t);                                    \
 																												\
-/* Sphere test against center and radius. */                                                                  \
-Bool Ray##T##_intersectSphere(Ray##T ray, T##x4 center, T radius, T *t);                                     \
+Bool Ray##T##_intersectSphere(Ray##T ray, T##x4 center, T radius, T *t);                                        \
 																												\
-/* Two sided Moller-Trumbore against a triangle, counting edges; barycentrics are the weights of p0, p1 */   \
-/* and p2 in a T##x4 (w 0). */                                                                              \
+/* Hits both sides of the triangle. barycentrics.xyz are the weights of p0, p1 and p2. */                       \
 Bool Ray##T##_intersectTriangle(Ray##T ray, T##x4 p0, T##x4 p1, T##x4 p2, T *t, T##x4 *barycentrics);
 
 RAY_FUNC(F32);
+
 //RAY_FUNC(F64);        TODO: needs F64x4 first, same blocker as MAT_FUNC(F64)
 
 #ifdef __cplusplus
