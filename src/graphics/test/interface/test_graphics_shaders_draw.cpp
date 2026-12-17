@@ -438,6 +438,65 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
+	//Shared blend: blending on, allowIndependentBlend off, so every attachment reads
+	//attachments[0]. Target 1 must land on the constant the plain MRT draw wrote;
+	//reading attachments[1] (left zero) would blend it to 0 instead.
+	{
+		c::PipelineGraphicsInfo sharedInfo = flatInfo;
+		sharedInfo.attachmentCountExt = 2;
+		sharedInfo.attachmentFormatsExt[1] = c::ETextureFormatId_RGBA8;
+		sharedInfo.blendState = {
+			.enable = true,
+			.allowIndependentBlend = false,
+			.renderTargetMask = 1,
+			.writeMask = { c::EWriteMask_All },
+			.attachments = { {
+				.srcBlend = c::EBlend_One, .dstBlend = c::EBlend_Zero,
+				.srcBlendAlpha = c::EBlend_One, .dstBlendAlpha = c::EBlend_Zero,
+				.blendOp = c::EBlendOp_Add, .blendOpAlpha = c::EBlendOp_Add
+			} }
+		};
+
+		auto runSharedDraw = [&](const gfx::Pipeline &pipeline) {
+
+			Test_assert(t, "beginSharedBlend", commandList.begin(true, e_rr));
+
+			const c::AttachmentInfo sharedColors[2] = {
+				{ .image = target.textureRef(),    .load = c::ELoadAttachmentType_Clear },
+				{ .image = mrtTarget.textureRef(), .load = c::ELoadAttachmentType_Clear }
+			};
+
+			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "scopeSharedBlend", (c::Bool) scope);
+
+			gfx::CommandRender render = scope.render(
+				c::I32x2_zero, c::I32x2_create2(8, 8), { sharedColors[0], sharedColors[1] }, NULL, e_rr
+			);
+
+			Test_assert(t, "renderStartSharedBlend", (c::Bool) render);
+			Test_assert(t, "viewportScissorSharedBlend", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
+			Test_assert(t, "bindSharedBlend", render.setGraphicsPipeline(pipeline, e_rr));
+			Test_assert(t, "pushSharedBlend", render.setPushConstants(drawPush, e_rr));
+			Test_assert(t, "drawSharedBlend", render.drawUnindexed(3, 1, e_rr));
+
+			DrawPass pass{
+				static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+			};
+
+			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+				(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+			}
+		};
+
+		gfx::Pipeline sharedBlendPipeline;
+
+		if(TestShaders_graphicsPipelineNamed(
+			t, dev, &fileList, 0, 6, "mainMrt", &sharedInfo, sharedBlendPipeline
+		))
+			runSharedDraw(sharedBlendPipeline);
+	}
+
 	//Logic op, when the adapter claims it: one draw of two instances into a UINT target, the pipeline set to XOR.
 	//Instance 0 XORs its value against the zero clear and instance 1 XORs on top,
 	// so the readback holds src0 ^ src1 - a value no other op produces from these inputs.
