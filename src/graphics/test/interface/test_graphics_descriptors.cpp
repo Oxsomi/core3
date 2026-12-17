@@ -444,6 +444,51 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
 		}
 	}
+
+	//A normal 2D texture doesn't fit in a Texture3D or Texture2DMS register
+
+	{
+		using namespace oxc::c;
+
+		const DescriptorBinding textureBindings[2] = {
+			Test_makeBinding(EGfxRegisterType_Texture3D, 1, 0, 0), Test_makeBinding(EGfxRegisterType_Texture2DMS, 1, 0, 1)
+		};
+
+		DescriptorLayoutInfo textureInfo{};
+		const DescriptorHeapInfo textureHeapInfo = { .maxTextures = 2, .maxDescriptorTables = 1 };
+		const U8 texel[4] = {};
+		c::Buffer texelRef = Buffer_createRefConst(texel, sizeof(texel));
+
+		gfx::DescriptorLayout textureLayout;
+		gfx::DescriptorHeap textureHeap;
+		gfx::DescriptorTable textureTable;
+		gfx::DeviceTexture texture;
+
+		const Bool created =
+			ListDescriptorBinding_createRefConst(textureBindings, 2, &textureInfo.bindings, e_rr) &&
+			dev.createDescriptorLayout(textureInfo, "Test texture layout", textureLayout, e_rr) &&
+			dev.createDescriptorHeap(textureHeapInfo, "Test texture heap", textureHeap, e_rr) &&
+			textureHeap.createTable(textureLayout, "Test texture table", textureTable, EDescriptorTableFlags_None, e_rr) &&
+			dev.createTexture(
+				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, 1, 1, 1, "Test texture",
+				&texelRef, texture, nullptr, e_rr
+			);
+
+		if(!Test_assert(t, "textureTable", created))
+			return;
+
+		const Descriptor texture2D = Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
+
+		Error err = Error_none();
+		const Bool set3D = textureTable.set(0, 0, texture2D, true, &err);
+		Test_assert(t, "texture2DAs3D", !set3D);
+		Test_assert(t, "texture2DAs3DError", err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1);
+
+		err = Error_none();
+		const Bool setMSAA = textureTable.set(1, 0, texture2D, true, &err);
+		Test_assert(t, "texture2DAsMSAA", !setMSAA);
+		Test_assert(t, "texture2DAsMSAAError", err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1);
+	}
 }
 
 // -- 40. Descriptor allocation: filling a binding, recycling, resources in flight -
