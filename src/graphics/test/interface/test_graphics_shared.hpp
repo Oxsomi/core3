@@ -202,3 +202,11 @@ namespace oxc { namespace gfxtest {
 		[[nodiscard]] explicit operator c::Bool() const noexcept { return ok; }
 	};
 }}
+
+namespace recordingProbe {
+
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const char *row);
+}
