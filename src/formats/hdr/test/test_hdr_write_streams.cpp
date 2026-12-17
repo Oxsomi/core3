@@ -134,7 +134,7 @@ extern "C" void Test_HDRWriteStreams(Test *t) {
 	expectRefused(t, "unreadable input refused", writableOut.handle(), unreadableIn.handle(), false, 7, 1);
 
 	Test_assert(t, "unwritable output untouched", untouched(sizeof(outPattern), outPattern, unwritableOutBytes.handle()));
-	Test_assert(t, "writable output untouched", untouched(sizeof(writableOutBuf), writableOutBuf, writableOutView));
+	Test_assert(t, "writable output untouched", untouched(sizeof(outPattern), outPattern, writableOutView));
 
 clean:
 	;
