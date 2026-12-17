@@ -22,7 +22,8 @@
 
 #pragma once
 #include "graphics/generic/resource.h"
-#include "graphics/generic/graphics_types.h"        //GraphicsObjectSize, for the layout helpers below
+#include "graphics/generic/graphics_types.h"
+#include "types/base/mathi.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -63,6 +64,45 @@ typedef struct UnifiedTexture {                //Base texture definition, should
 } UnifiedTexture;
 
 typedef RefPtr TextureRef;                     //DeviceTexture, RenderTexture, DepthStencil, Swapchain
+
+//Levels are packed in order with each extent halved down to one and rounded to whole blocks.
+static inline U16 Texture_mipExtent(U16 extent, U8 level) {
+
+	//Every U16 extent is 1 from level 16 on; returning here also keeps the shift below the width of an int
+
+	if(level >= 16)
+		return 1;
+
+	const U16 shifted = extent >> level;
+	return shifted ? shifted : 1;
+}
+
+//Byte size of one mip level of a width*height texture
+static inline U64 Texture_mipDataSize(ETextureFormat format, U16 width, U16 height, U8 level) {
+	return ETextureFormat_getSize(format, Texture_mipExtent(width, level), Texture_mipExtent(height, level), 1);
+}
+
+//Byte offset of one mip level in the packed layout
+static inline U64 Texture_mipDataOffset(ETextureFormat format, U16 width, U16 height, U8 level) {
+
+	U64 offset = 0;
+
+	for(U8 i = 0; i < level; ++i)
+		offset += Texture_mipDataSize(format, width, height, i);
+
+	return offset;
+}
+
+//Total byte size of a packed mip chain
+static inline U64 Texture_mipChainDataSize(ETextureFormat format, U16 width, U16 height, U8 levels) {
+	return Texture_mipDataOffset(format, width, height, levels);
+}
+
+//Most mip levels an extent can hold: halving until it reaches 1, so floor(log2(max(w, h))) + 1.
+//Both extents are required nonzero before this is called (UnifiedTexture_create).
+static inline U8 Texture_maxMipLevels(U16 width, U16 height) {
+	return (U8) (U64_bitScan(width > height ? width : height) + 1);
+}
 
 //TODO: Ability to query allocation size (inc alignment)
 

@@ -589,10 +589,13 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				ClearImageCmd image = ((const ClearImageCmd*) (data + sizeof(U64) * 2))[i];
 				VkUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(image.image, Vk, 0);
+				const UnifiedTexture utex = TextureRef_getUnifiedTexture(image.image, NULL);
+
+				//A clear covers the whole image, mip levels included
 
 				VkImageSubresourceRange range = (VkImageSubresourceRange) {
 					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-					.levelCount = 1,
+					.levelCount = utex.levels,
 					.layerCount = 1
 				};
 
@@ -1877,9 +1880,9 @@ void VK_WRAP_FUNC(CommandList_process)(
 					const UnifiedTexture utex = TextureRef_getUnifiedTexture(transition.resource, NULL);
 					VkUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(transition.resource, Vk, 0);
 
-					VkImageSubresourceRange range = (VkImageSubresourceRange) {        //TODO:
+					VkImageSubresourceRange range = (VkImageSubresourceRange) {
 						.aspectMask = isDepthStencil ? 0 : VK_IMAGE_ASPECT_COLOR_BIT,
-						.levelCount = 1,
+						.levelCount = utex.levels,
 						.layerCount = 1
 					};
 

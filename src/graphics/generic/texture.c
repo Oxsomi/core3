@@ -587,9 +587,9 @@ Bool UnifiedTexture_create(TextureRef *ref, DescriptorTableRef *bindlessDescript
 			"UnifiedTexture_create()::texturePtr->width, height, depth and levels are required"
 		));
 
-	if(texture.levels > 1)
+	if(texture.levels > Texture_maxMipLevels(texture.width, texture.height))
 		retError(clean, Error_invalidParameter(
-			2, 0, "UnifiedTexture_create()::texturePtr->levels > 1 isn't supported yet"  //TODO:
+			8, 1, "UnifiedTexture_create()::texturePtr->levels exceeds the amount the extent can hold"
 		));
 
 	if(texture.width > 16384 || texture.height > 16384 || texture.length > 256)

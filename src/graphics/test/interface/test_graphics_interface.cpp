@@ -74,17 +74,9 @@
 //
 //Run in CI, no display, no human interaction required.
 
-//The shared helpers in terms of the handle types, plus the shims for the macros a module cannot reach
-//through a namespace qualifier.
-//Both C++ headers come BEFORE the block below: a standard header included after the C headers landed in
-//oxc::c finds its guard already tripped and leaves its symbols in that namespace.
-
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
-
-//Log::debugLn is the C++ front for Log_debugLnx; the x macros name ELogOptions_NewLine unqualified and so
-//cannot be reached through the c namespace.
 
 #include "types/container/log.hpp"
 
@@ -596,6 +588,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsFormatRoundTrip(t, deviceRef);
 	c::Test_graphicsTextureShapes(t, deviceRef);
 	c::Test_graphicsFramesInFlight(t, deviceRef);
+
+	//Mip levels: the packed chain round trip, and the refusals that survive mip support
+
+	c::Test_graphicsMipLevels(t, deviceRef);
 
 	//37-38. The capability bits themselves: their invariants, and that gated APIs and shaders agree with them
 
@@ -1186,7 +1182,7 @@ static void Test_graphicsNullDevice(c::Test *t) {
 
 	Test_assert(t, "texture", !c::GraphicsDeviceRef_createTexture(
 		NULL, c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-		1, 1, 0, NULL, &name, &empty, &texture, NULL
+		1, 1, 0, 1, NULL, &name, &empty, &texture, NULL
 	));
 
 	Test_assert(t, "renderTexture", !c::GraphicsDeviceRef_createRenderTexture(

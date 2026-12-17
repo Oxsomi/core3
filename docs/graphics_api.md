@@ -830,7 +830,7 @@ A buffer can send the region to a stream instead of into its cpuData, with `Devi
 
 The staging memory that carries pulls back to the CPU is created at the first pull and grows for a pull that needs more, as upload staging does (`GraphicsDeviceRef_stagingSizeFor`). A readback over a third of its cap fails the `submitCommands` that records it with an out of bounds error, and the device stays usable. Once 64 frames have read back less than a quarter of it, it shrinks as the upload staging buffer does, to three regions of 4 MiB doubled until they hold twice the peak. On D3D12 that first allocation can bring in a whole new CPU sided memory block mid frame, so latency sensitive applications can call GraphicsDeviceRef_reserveReadback(device, sizePerFrame, e_rr) during load time to move that cost to a predictable place; the most reserved for a frame is also the floor the buffer never shrinks below. Underestimating (or passing 0) is fine, the buffers simply grow at the next pull that needs more.
 
-Texture pulls follow the same region semantics as markDirty: zero for an axis means the rest of that axis, and for block compressed formats the region snaps outward to whole blocks, so slightly more than asked can be refreshed. Compressed formats are supported; the pulled data lands in cpuData in the same tight block rows the upload reads from.
+Texture pulls follow the same region semantics as markDirty: zero for an axis means the rest of that axis, and for block compressed formats the region snaps outward to whole blocks, so slightly more than asked can be refreshed. Compressed formats are supported; the pulled data lands in cpuData in the same tight block rows the upload reads from. An all-zeroes pull is the whole-texture one and covers every mip level, reading each level back to its packed offset; a region stays level 0.
 
 The completion callbacks (DevicePullCallback, TexturePullCallback) take their pointers as `void*`: `resource` is the RefPtr* the pull was queued on, and `data` is the Buffer* a texture without a cpuData hands its region over in. They are untyped so that an implementation compiled as C++ (where the wrapper namespace changes the struct types' identity) still matches the exact function type the runtime's C side calls through, which -fsanitize=function verifies on every completion.
 
@@ -846,7 +846,7 @@ A UnifiedTexture contains the following:
 - depthFormat: EDepthFormat, which can be EDepthFormat_None if the texture is not a DepthTexture.
 - type: ETextureType; 2D, 3D or Cube.
 - width, height, length: dimensions of the resource. Length needs to be 1 if the type isn't 3D. For cubes the length will be automatically set to 6. The limits are width/height of 16384 and length of 256.
-- levels: how many mip levels are present.
+- levels: how many mip levels are present. A DeviceTexture accepts 1 .. floor(log2(max(width, height))) + 1; a higher count is refused.
 - images: how many different images are present. This is 1 for everything but a Swapchain: a physical one requests 3 and the presentation engine may hand back up to 5, a virtual one holds exactly framesInFlight.
 - currentImageId: should only ever be accessed through the graphics API implementation. This value is a lagging value that's unpredictable if it's not in the submitCommands call. However, for Swapchains during that call, this represents what image is currently being rendered to.
 
@@ -1012,6 +1012,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createTexture(
     ETextureFormatId_BGRA8,
     EGraphicsResourceFlag_ShaderRead,
 	128, 128, 1,
+	1,							//levels; the mip chain, see "Mip levels and the CPU layout"
     NULL,						//bindlessDescriptorTable; NULL = device's default bindless table
     &name,
     &imageData,					//Is able to move the Buffer if it's not a ref
@@ -1035,6 +1036,14 @@ gotoIfError3(clean, GraphicsDeviceRef_createTexture(
 - Obtained through GraphicsDeviceRef's createTexture.
 - Can be copied to (markDirty(x, y, z, w, h, l)) and read back (pullRegion(x, y, z, w, h, l)).
 - Can be used in shaders (if EGraphicsResourceFlag_ShaderRead is on) by passing the readLocation to the shader and using texture2DUniform() or texture2D() in the shader. Can be written (if EGraphicsResourceFlag_ShaderWrite is on) by using the respective rwTexture slot (see GraphicsResource/Resource handles). Can also be used when copying images.
+
+### Mip levels and the CPU layout
+
+A DeviceTexture carries `levels` mip levels, 1 .. floor(log2(max(width, height))) + 1, the range checked by Texture_maxMipLevels (include/graphics/generic/texture.h). The CPU side of the resource - the `dat` handed to createTexture, the `cpuData` markDirty writes and pullRegion reads - is ONE tightly packed chain: level 0 first, each following level directly after the previous one, at max(1, size >> level) and rounded up to whole blocks for block compressed formats. The helpers in include/graphics/generic/texture.h (Texture_mipExtent / Texture_mipDataSize / Texture_mipDataOffset / Texture_mipChainDataSize) own that layout; creation, upload, readback and the tests all derive their offsets and sizes from them.
+
+Uploads and pulls cover the whole chain - the initial `dat` and a full markDirty flush every level, an all-zeroes pullRegion reading every level back - while a region stays a rectangle of level 0. Transitions cover all levels on both backends, and shader views default to the full remaining chain (mipCount = levels - mipId).
+
+Not supported yet: mip generation (there is no blit chain, the application supplies every level itself), per-level regions, and mips on MSAA / cube / 3D / array textures.
 
 ## DepthStencil
 
