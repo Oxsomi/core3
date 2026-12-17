@@ -95,6 +95,11 @@ void Test_vec2f(Test *test) {
 	Test_assert(test, "F32x2_min",        !F32x2_neq2(F32x2_min(a, b),                          F32x2_create2(1, 4)));
 	Test_assert(test, "F32x2_max",        !F32x2_neq2(F32x2_max(a, b),                          F32x2_create2(3, 5)));
 	Test_assert(test, "F32x2_saturate",   !F32x2_neq2(F32x2_saturate(F32x2_create2(2, -1)),     F32x2_create2(1, 0)));
+
+	volatile F32 zero = 0;
+	const F32x2 nanAndTwo = F32x2_create2(0 / zero, 2);
+	Test_assert(test, "F32x2_saturate NaN", !F32x2_neq2(F32x2_saturate(nanAndTwo), F32x2_create2(0, 1)));
+
 	Test_assert(test, "F32x2_sign",       !F32x2_neq2(F32x2_sign(F32x2_create2(-3, 4)),         F32x2_create2(-1, 1)));
 	Test_assert(test, "F32x2_abs",        !F32x2_neq2(F32x2_abs(F32x2_create2(-3, 4)),          F32x2_create2(3, 4)));
 
