@@ -593,6 +593,24 @@ clean:
 	return s_uccess;
 }
 
+Bool CommandList_addSwapchainVersion(CommandList *commandList, TextureRef *image, DeviceResourceVersion version, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!commandList || !image)
+		return s_uccess;
+
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(commandList->device);
+
+	//Swapchain needs to maintain version, so CommandList can be invalidated on resize
+
+	if(version.resource && !ListDeviceResourceVersion_contains(commandList->activeSwapchains, version, 0, NULL))
+		gotoIfError3(clean, ListDeviceResourceVersion_pushBack(&commandList->activeSwapchains, version, alloc, e_rr));
+
+clean:
+	return s_uccess;
+}
+
 Bool CommandListRef_transitionImage(
 	CommandList *commandList,
 	TextureRef *image,
@@ -607,6 +625,14 @@ Bool CommandListRef_transitionImage(
 
 	if(!image)
 		return s_uccess;
+
+	//A clear, copy or transition only list records the swapchain version just like a rendered one does
+
+	DeviceResourceVersion version;
+
+	TextureRef_getUnifiedTexture(image, &version);
+
+	gotoIfError3(clean, CommandList_addSwapchainVersion(commandList, image, version, e_rr));
 
 	TransitionInternal *oldState = NULL;
 
@@ -741,13 +767,18 @@ Bool CommandListRef_startScope(
 		if(!res)
 			retError(clean, Error_nullPointer(1, "CommandListRef_startScope()::transitions[i].resource is NULL"));
 
-		UnifiedTexture tex = TextureRef_getUnifiedTexture(res, NULL);
+		DeviceResourceVersion version;
+		UnifiedTexture tex = TextureRef_getUnifiedTexture(res, &version);
 		Bool isSampler = res->refPtrType->typeId == (TypeId) EGraphicsTypeId_Sampler;
 
 		GraphicsResource resource = tex.resource;
 
-		if (tex.resource.device)
+		//A scope transition against a swapchain pins its version like every other command does
+
+		if(tex.resource.device) {
 			resource = tex.resource;
+			gotoIfError3(clean, CommandList_addSwapchainVersion(commandList, res, version, e_rr));
+		}
 
 		else if (res->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer)
 			resource = DeviceBufferRef_ptr(res)->resource;

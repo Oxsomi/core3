@@ -2967,23 +2967,32 @@ Bool GraphicsDeviceRef_submitCommands(
 
 		if(swapchaini->resizePending)
 			retError(clean, Error_invalidState(3, "GraphicsDeviceRef_submitCommands() swapchain resize is incomplete"));
+	}
 
-		//Validate if the swapchain with a different version is bound, if yes, we have a stale cmdlist
+	//A list that holds a swapchain of another version is stale, whether or not this submit passes that swapchain.
 
-		for (U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j) {
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
 
-			CommandListRef *cmdRef = commandLists->ptr[j];
-			CommandList *cmd = CommandListRef_ptr(cmdRef);
+		CommandList *cmd = CommandListRef_ptr(commandLists->ptr[i]);
 
-			for(U64 k = 0; k < cmd->activeSwapchains.length; ++k) {
+		for(U64 k = 0; k < cmd->activeSwapchains.length; ++k) {
 
-				DeviceResourceVersion vK = cmd->activeSwapchains.ptr[k];
+			DeviceResourceVersion vK = cmd->activeSwapchains.ptr[k];
+			DeviceResourceVersion current;
 
-				if(vK.resource == swapchainRef && vK.version != swapchaini->versionId)
-					retError(clean, Error_invalidState(
-						0, "GraphicsDeviceRef_submitCommands()::swapchains[i] has outdated commands in submitted command list"
-					));
-			}
+			TextureRef_getUnifiedTexture(vK.resource, &current);
+
+			if(current.resource && current.version != vK.version)
+				retError(clean, Error_invalidState(
+					0, "GraphicsDeviceRef_submitCommands() has outdated commands in submitted command list"
+				));
+
+			//A list that uses a swapchain whose resize failed would run against images that are being replaced
+
+			if(SwapchainRef_ptr(vK.resource)->resizePending)
+				retError(clean, Error_invalidState(
+					4, "GraphicsDeviceRef_submitCommands() command list uses a swapchain whose resize is incomplete"
+				));
 		}
 	}
 

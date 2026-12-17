@@ -577,6 +577,24 @@ namespace oxc { namespace c {
 			return Test_assert(t, "renderEnd", render.end(e_rr)) && Test_assert(t, "scopeEnd", scope.end(e_rr)) &&
 				Test_assert(t, "end", commandList.end(e_rr));
 		}
+
+		//Submits a list recorded before the resize, with its swapchain, and expects the stale refusal.
+
+		void staleSubmitRefused(
+			Test *t,
+			const C8 *name,
+			const C8 *errorName,
+			gfx::Device &dev,
+			gfx::CommandList &list,
+			gfx::Swapchain &swapchain
+		) {
+
+			Error err = Error_none();
+			const Bool submitted = dev.submit({ &list }, { &swapchain }, 0, 0, &err);
+
+			Test_assert(t, name, !submitted);
+			Test_assert(t, errorName, resizeErrorIs(err, EGenericError_InvalidState, 0, 0));
+		}
 	}
 
 	extern "C" void Test_graphicsSwapchainResizeVersion(Test *t, GraphicsDeviceRef *deviceRef, FailingAllocator *failing) {
@@ -686,6 +704,154 @@ namespace oxc { namespace c {
 			const Bool noop = swapchain.resize(e_rr);
 			Test_assert(t, "noopSucceeded", noop);
 			Test_assert(t, "noopKeepsVersion", swapchain.data()->versionId == version);
+
+			//A list that only clears, only copies or only transitions the swapchain pins its version like the
+			// rendered list above does, so a resize stales each of them the same way.
+
+			Test_setModule(t, "Swapchain/staleLists");
+
+			const UnifiedTexture swapTex = swapchain.unifiedTexture();
+
+			gfx::RenderTexture copyTarget;
+			gfx::CommandList clearList;
+			gfx::CommandList copyList;
+			gfx::CommandList scopeList;
+
+			if(!Test_assert(t, "copyTargetCreate", dev.createRenderTexture(
+				(U16) I32x2_x(window->size), (U16) I32x2_y(window->size),
+				(ETextureFormatId) swapTex.textureFormatId, EGraphicsResourceFlag_ShaderWrite,
+				"Stale lists copy target", copyTarget, EMSAASamples_Off, nullptr, e_rr
+			))) {
+				copyTarget.release();
+				swapchain.release();
+				commandList.release();
+				window.release();
+				WindowManager_free(&manager);
+				return;
+			}
+
+			if(!Test_assert(t, "clearListCreate", dev.createCommandList(4 * KIBI, 64, 16, clearList, true, e_rr))) {
+				copyTarget.release();
+				swapchain.release();
+				commandList.release();
+				window.release();
+				WindowManager_free(&manager);
+				return;
+			}
+
+			if(!Test_assert(t, "copyListCreate", dev.createCommandList(4 * KIBI, 64, 16, copyList, true, e_rr))) {
+				copyTarget.release();
+				clearList.release();
+				swapchain.release();
+				commandList.release();
+				window.release();
+				WindowManager_free(&manager);
+				return;
+			}
+
+			if(!Test_assert(t, "scopeListCreate", dev.createCommandList(4 * KIBI, 64, 16, scopeList, true, e_rr))) {
+				copyTarget.release();
+				clearList.release();
+				copyList.release();
+				swapchain.release();
+				commandList.release();
+				window.release();
+				WindowManager_free(&manager);
+				return;
+			}
+
+			{
+
+				const ImageRange all = {};
+				const oxc::F32x4 black = oxc::F32x4(0, 0, 0, 1);
+
+				Test_assert(t, "clearBegin", clearList.begin(true, e_rr));
+				gfx::CommandScope clearScope = clearList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "clearScope", (Bool) clearScope);
+				const Bool clearImage = clearScope.clearImagef(black.handle(), all, swapchain.handle(), e_rr);
+				Test_assert(t, "clearImage", clearImage);
+				Test_assert(t, "clearScopeEnd", clearScope.end(e_rr));
+				Test_assert(t, "clearEnd", clearList.end(e_rr));
+
+				Test_assert(t, "copyBegin", copyList.begin(true, e_rr));
+				gfx::CommandScope copyScope = copyList.scope({}, 2, {}, e_rr);
+				Test_assert(t, "copyScope", (Bool) copyScope);
+				Test_assert(t, "copyImage", copyScope.copyImage(swapchain.handle(), copyTarget.handle(), { 0 }, e_rr));
+				Test_assert(t, "copyScopeEnd", copyScope.end(e_rr));
+				Test_assert(t, "copyEnd", copyList.end(e_rr));
+
+				const Transition trans = { .resource = swapchain.handle(), .stage = EPipelineStage_Pixel };
+				Test_assert(t, "scopeBegin", scopeList.begin(true, e_rr));
+				gfx::CommandScope transScope = scopeList.scope({ trans }, 3, {}, e_rr);
+				Test_assert(t, "transScope", (Bool) transScope);
+				Test_assert(t, "transScopeEnd", transScope.end(e_rr));
+				Test_assert(t, "scopeEnd", scopeList.end(e_rr));
+
+				window->size = size;
+				const Bool resized = swapchain.resize(e_rr);
+				Test_assert(t, "staleResize", resized);
+
+				staleSubmitRefused(t, "clearStaleRefused", "clearStaleError", dev, clearList, swapchain);
+				staleSubmitRefused(t, "copyStaleRefused", "copyStaleError", dev, copyList, swapchain);
+				staleSubmitRefused(t, "transStaleRefused", "transitionStaleError", dev, scopeList, swapchain);
+
+				//The clear list's swapchain is not passed, so only the pins over every list catch it
+
+				Error notPassed = Error_none();
+				const Bool clearSubmittedNotPassed = dev.submit({ &clearList }, {}, 0, 0, &notPassed);
+				Test_assert(t, "clearNotPassedRefused", !clearSubmittedNotPassed);
+				Test_assert(t, "clearNotPassedError", resizeErrorIs(notPassed, EGenericError_InvalidState, 0, 0));
+
+				Error reopenError = Error_none();
+				const Bool reopened = clearList.begin(false, &reopenError);
+				Test_assert(t, "clearReopenRefused", !reopened);
+				Test_assert(t, "clearReopenError", resizeErrorIs(reopenError, EGenericError_InvalidOperation, 0, 1));
+
+				Test_assert(t, "reclearBegin", clearList.begin(true, e_rr));
+				gfx::CommandScope reclearScope = clearList.scope({}, 4, {}, e_rr);
+				Test_assert(t, "reclearScope", (Bool) reclearScope);
+				const Bool recleared = reclearScope.clearImagef(black.handle(), all, swapchain.handle(), e_rr);
+				Test_assert(t, "reclearImage", recleared);
+				Test_assert(t, "reclearScopeEnd", reclearScope.end(e_rr));
+				Test_assert(t, "reclearEnd", clearList.end(e_rr));
+
+				const Bool freshSubmitted = dev.submit({ &clearList }, { &swapchain }, 0, 0, e_rr);
+				Test_assert(t, "freshSubmit", freshSubmitted);
+				Test_assert(t, "freshWait", dev.wait(e_rr));
+
+				//A failed resize keeps resizePending up, so a list recorded after it is refused at a submit
+				// that does not pass the swapchain. The size has to change or the resize exits early.
+
+				window->size = otherSize;
+				FailingAllocator_arm(failing, 1);
+				Error pendingRefusal = Error_none();
+				const Bool pendingResize = swapchain.resize(&pendingRefusal);
+				FailingAllocator_arm(failing, 0);
+				Test_assert(t, "pendingResizeFailed", !pendingResize);
+
+				const Bool pendingBegin = clearList.begin(true, e_rr);
+				gfx::CommandScope pendingScope = clearList.scope({}, 5, {}, e_rr);
+				const Bool pendingScopeOk = (Bool) pendingScope;
+				const Bool pendingImage = pendingScope.clearImagef(black.handle(), all, swapchain.handle(), e_rr);
+				const Bool pendingScopeEnd = pendingScope.end(e_rr);
+				const Bool pendingEnd = clearList.end(e_rr);
+
+				Test_assert(t, "pendingBegin", pendingBegin);
+				Test_assert(t, "pendingScope", pendingScopeOk);
+				Test_assert(t, "pendingImage", pendingImage);
+				Test_assert(t, "pendingScopeEnd", pendingScopeEnd);
+				Test_assert(t, "pendingEnd", pendingEnd);
+
+				Error notPassedPending = Error_none();
+				const Bool pendingSubmittedNotPassed = dev.submit({ &clearList }, {}, 0, 0, &notPassedPending);
+				Test_assert(t, "pendingNotPassedRefused", !pendingSubmittedNotPassed);
+				Test_assert(t, "pendingNotPassedError", resizeErrorIs(notPassedPending, EGenericError_InvalidState, 0, 4));
+
+				copyTarget.release();
+				clearList.release();
+				copyList.release();
+				scopeList.release();
+			}
 		}
 
 		//The swapchain before the window it holds weakly, and before the device that owns its images
