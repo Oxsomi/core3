@@ -79,7 +79,7 @@ static void Test_frustumPlanes(Test *t) {
 
 		for(U8 i = 0; i < EFrustumPlane_Count; ++i) {
 			const oxc::F32x4 plane = frustum.plane((EFrustumPlane) i);
-			Test_assert(t, row.name, F32x4_eqApproxAdv4(plane.handle(), row.planes[i].handle(), 1e-4f, 1e-5f));
+			Test_assert(t, row.name, plane.eqApprox(row.planes[i], 1e-4f, 1e-5f));
 		}
 	}
 }

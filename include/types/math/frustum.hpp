@@ -23,7 +23,7 @@
 #pragma once
 #include "types/math/mat.hpp"
 
-//Operator sugar over the C FrustumF32, see frustum.h for what the planes mean
+//C++ version of the C FrustumF32, see frustum.h for what the planes mean
 
 namespace oxc {
 
@@ -47,9 +47,9 @@ namespace oxc {
 			return FrustumF32(c::FrustumF32_fromViewProjection(viewProjection.handle()));
 		}
 
-		//Zero for p >= EFrustumPlane_Count
-		[[nodiscard]] F32x4 plane(c::EFrustumPlane plane) const noexcept {
-			return plane < c::EFrustumPlane_Count ? F32x4(f.planes[plane]) : F32x4::zero();
+		//Zero if id >= EFrustumPlane_Count
+		[[nodiscard]] F32x4 plane(c::EFrustumPlane id) const noexcept {
+			return id < c::EFrustumPlane_Count ? F32x4(f.planes[id]) : F32x4::zero();
 		}
 
 		[[nodiscard]] bool contains(const F32x4 &point) const noexcept {
