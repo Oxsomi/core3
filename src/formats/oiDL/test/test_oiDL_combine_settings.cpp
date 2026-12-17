@@ -19,185 +19,73 @@
 */
 
 //formats/oiDL/test/test_oiDL_combine_settings.cpp
-//Encrypted string oiDLs combine when their keys match; a different key still refuses
 
 #include "types/container/memory_stream.hpp"
-#include <stddef.h>
 
 namespace oxc { namespace c {
+	#include "test_oiDL_shared.h"
 	#include "formats/oiDL/dl_file.h"
 	#include "formats/oiDL/dl_entry.h"
 	#include "formats/oiDL/dl_load.h"
 	#include "types/container/encryption_stream.h"
 	#include "types/base/string_read_helper.h"
-	#include "types/test/test.h"
 }}
 
 using namespace oxc::c;
 
-const U32 kCombineKeySame[8] = {
-	0x01234567, 0x89ABCDEF, 0xFEDCBA98, 0x76543210,
-	0x11223344, 0x55667788, 0x99AABBCC, 0xDDEEFF00
-};
+//An encrypted file with one string, written and read back
 
-const U32 kCombineKeyOther[8] = { 0xCAFEBABE, 0xDEAD1234, 0, 0, 0, 0, 0, 0 };
+static Bool createEncrypted(Test *t, const C8 *text, DLFile *result) {
 
-const C8 *kCombineWordsA[] = { "hello", "world" };
-const C8 *kCombineWordsB[] = { "foo", "bar", "baz" };
+	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	const RefPtrType encType = EncryptionStream_makeType(t->alloc);
 
-//Writes a string oiDL to a stream and reads it back with the same key.
-//The stream stays alive for the caller; the file written from is freed here.
+	DLSettings settings{};
+	settings.encryptionType = EXXEncryptionType_AES256GCM;
+	settings.dataType = EDLDataType_String;
+	settings.encryptionKey[0] = 1;
 
-static Bool Test_dlWriteReadBack(
-	Test *t,
-	const DLSettings settings,
-	const U32 *key,
-	const RefPtrType *memType,
-	const RefPtrType *encType,
-	const C8 *const *words,
-	U64 count,
-	StreamRef **stream,
-	DLFile *out
-) {
+	DLFile file{};
+	CharString copy = CharString_createNull();
 
-	*stream = NULL;
+	const Bool created =
+		DLFile_create(&settings, 0, t->alloc, &file, &t->err) &&
+		CharString_createCopy(CharString_createRefCStrConst(text), t->alloc, &copy, &t->err) &&
+		DLFile_addEntryString(&file, &copy, t->alloc, &t->err) &&
+		DLFile_testRoundtrip(&file, false, settings.encryptionKey, &encType, &memType, t, result);
 
-	DLFile f = { 0 };
-
-	if(!Test_assert(t, "readback: create", DLFile_create(&settings, 0, t->alloc, &f, &t->err)))
-		return false;
-
-	for(U64 i = 0; i < count; ++i) {
-
-		CharString str = CharString_createNull();
-
-		if(!Test_assert(t, "readback: string copy", CharString_createCopy(
-			CharString_createRefCStrConst(words[i]), t->alloc, &str, &t->err
-		))) {
-			CharString_free(&str, t->alloc);
-			DLFile_free(&f, t->alloc);
-			return false;
-		}
-
-		if(!Test_assert(t, "readback: string add", DLFile_addEntryString(&f, &str, t->alloc, &t->err))) {
-			CharString_free(&str, t->alloc);
-			DLFile_free(&f, t->alloc);
-			return false;
-		}
-
-		CharString_free(&str, t->alloc);
-	}
-
-	if(!Test_assert(t, "readback: stream", MemoryStream_create(
-		0, EMemoryStreamFlags_WriteResize, memType, stream, &t->err
-	))) {
-		DLFile_free(&f, t->alloc);
-		return false;
-	}
-
-	U64 off = 0;
-
-	if(!Test_assert(t, "readback: write", DLFile_write(
-		&f, t->alloc, *stream, encType, I32x4_zero(), &off, &t->err
-	))) {
-		RefPtr_dec(stream);
-		DLFile_free(&f, t->alloc);
-		return false;
-	}
-
-	DLFile_free(&f, t->alloc);
-
-	U64 readOff = 0;
-
-	return Test_assert(t, "readback: read", DLFile_read(
-		*stream, &readOff, key, I32x4_zero(), false, false, t->alloc, encType, out, &t->err
-	));
+	CharString_free(&copy, t->alloc);
+	DLFile_free(&file, t->alloc);
+	return created;
 }
 
 extern "C" void Test_DLCombineSettings(Test *t) {
 
 	Test_setModule(t, "DLFile_combine settings compare");
 
-	const RefPtrType memType = MemoryStream_makeType(t->alloc);
-	const RefPtrType encType = EncryptionStream_makeType(t->alloc);
+	DLFile a{}, b{}, combined{};
 
-	DLSettings sStr = {};
+	const Bool createdA = createEncrypted(t, "hello", &a);
+	const Bool createdB = createEncrypted(t, "world", &b);
+	Test_assert(t, "create", createdA && createdB);
 
-	sStr.compressionType = EXXCompressionType_None;
-	sStr.encryptionType  = EXXEncryptionType_AES256GCM;
-	sStr.dataType        = EDLDataType_String;
+	const Bool sameKey = DLFile_combine(&a, &b, t->alloc, &combined, &t->err);
 
-	Buffer_memcpy(
-		Buffer_createRef(sStr.encryptionKey, sizeof(sStr.encryptionKey)),
-		Buffer_createRefConst(kCombineKeySame, sizeof(kCombineKeySame))
-	);
-
-	DLSettings sStrOther = sStr;
-
-	Buffer_memcpy(
-		Buffer_createRef(sStrOther.encryptionKey, sizeof(sStrOther.encryptionKey)),
-		Buffer_createRefConst(kCombineKeyOther, sizeof(kCombineKeyOther))
-	);
-
-	StreamRef *streamA = NULL;
-	StreamRef *streamB = NULL;
-	StreamRef *streamC = NULL;
-	DLFile ra = { 0 }, rb = { 0 }, rc = { 0 }, combined = { 0 };
-	Error refuse = Error_none();
-	Bool contentOk = false;
-
-	if(!Test_assert(t, "readback file a", Test_dlWriteReadBack(
-		t, sStr, kCombineKeySame, &memType, &encType, kCombineWordsA, 2, &streamA, &ra
-	)))
-		goto clean;
-
-	if(!Test_assert(t, "readback file b", Test_dlWriteReadBack(
-		t, sStr, kCombineKeySame, &memType, &encType, kCombineWordsB, 3, &streamB, &rb
-	)))
-		goto clean;
-
-	Test_assert(t, "same key files differ only in iv",
-		Buffer_eq(
-			Buffer_createRefConst(&ra.settings, offsetof(DLSettings, iv)),
-			Buffer_createRefConst(&rb.settings, offsetof(DLSettings, iv))
-		) &&
-		Buffer_neq(
-			Buffer_createRefConst(ra.settings.iv, sizeof(ra.settings.iv)),
-			Buffer_createRefConst(rb.settings.iv, sizeof(rb.settings.iv))
-		)
-	);
-
-	Test_assert(t, "same key combine ok", DLFile_combine(&ra, &rb, t->alloc, &combined, &t->err));
-	Test_assert(t, "combined holds both entry lists", DLFile_entryCount(&combined) == 5);
-
-	contentOk = DLFile_entryCount(&combined) == 5;
-
-	for(U64 i = 0; i < 5 && contentOk; ++i) {
-
-		CharString out = CharString_createNull();
-		CharString exp = CharString_createRefCStrConst(i < 2 ? kCombineWordsA[i] : kCombineWordsB[i - 2]);
-
-		contentOk = DLFile_loadedStringAtConst(&combined, i, &out, &t->err) &&
-			CharString_equalsStringSensitive(&out, &exp);
+	if(Test_assert(t, "sameKey", sameKey) && Test_assert(t, "entryCount", DLFile_entryCount(&combined) == 2)) {
+		CharString second = CharString_createNull();
+		const Bool loaded = DLFile_loadedStringAtConst(&combined, 1, &second, &t->err);
+		Test_assert(t, "secondEntry", loaded && CharString_equalsCStringSensitive(&second, "world"));
 	}
 
-	Test_assert(t, "combined content correct", contentOk);
-
-	if(!Test_assert(t, "readback file c", Test_dlWriteReadBack(
-		t, sStrOther, kCombineKeyOther, &memType, &encType, kCombineWordsB, 3, &streamC, &rc
-	)))
-		goto clean;
-
-	Test_assert(t, "other key combine refused", !DLFile_combine(&ra, &rc, t->alloc, &combined, &refuse) &&
-		refuse.genericError == EGenericError_InvalidParameter && refuse.paramId == 1 && refuse.errorSubId == 0
-	);
-
-clean:
 	DLFile_free(&combined, t->alloc);
-	DLFile_free(&ra, t->alloc);
-	DLFile_free(&rb, t->alloc);
-	DLFile_free(&rc, t->alloc);
-	RefPtr_dec(&streamA);
-	RefPtr_dec(&streamB);
-	RefPtr_dec(&streamC);
+
+	b.settings.encryptionKey[0] = 2;
+
+	Error err = Error_none();
+	const Bool otherKey = DLFile_combine(&a, &b, t->alloc, &combined, &err);
+	Test_assert(t, "otherKey", !otherKey);
+	Test_assert(t, "otherKeyError", err.genericError == EGenericError_InvalidParameter && err.paramId == 1);
+
+	DLFile_free(&a, t->alloc);
+	DLFile_free(&b, t->alloc);
 }

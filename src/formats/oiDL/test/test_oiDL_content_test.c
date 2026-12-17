@@ -30,7 +30,7 @@
 
 //Write DLFile to stream and readback
 
-static Bool DLFile_testRoundtrip(
+Bool DLFile_testRoundtrip(
 	const DLFile *dlFile,
 	Bool isSubFile,
 	const U32 encryptionKey[8],
