@@ -21,9 +21,14 @@
 //tools/oxc3_cli/test/test_cli_format_scan.cpp
 //CLI_execute's format scan: one format reaches the handler, repetitions are refused before dispatch.
 
-#include "tools/oxc3_cli/cli.h"
-#include "platforms/platform.h"
-#include "types/test/test.h"
+#include "platforms/platform.hpp"
+
+namespace oxc { namespace c {
+	#include "tools/oxc3_cli/cli.h"
+	#include "types/test/test.h"
+}}
+
+using namespace oxc::c;
 
 static Bool Test_acceptFormat(const ParsedArgs *args) {
 	(void) args;
