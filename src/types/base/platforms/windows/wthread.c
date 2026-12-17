@@ -220,5 +220,3 @@ clean:
 
 	return s_uccess;
 }
-
-U64 Thread_nameKeptBytes() { return 255; }

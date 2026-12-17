@@ -39,10 +39,10 @@ Bool Thread_setName(const C8 *name, Error *e_rr) {
 	if(!name)
 		retError(clean, Error_nullPointer(0, "Thread_setName()::name is required"));
 
-	const U64 length = CharString_calcStrLen(name, Thread_nameMaxLength + 1);
+	const U64 length = CharString_calcStrLen(name, 256);
 
-	if(length > Thread_nameMaxLength)
-		retError(clean, Error_outOfBounds(0, length, Thread_nameMaxLength, "Thread_setName()::name is longer than 255 bytes"));
+	if(length > 255)
+		retError(clean, Error_outOfBounds(0, length, 255, "Thread_setName()::name is longer than 255 bytes"));
 
 	UnicodeCodePoint c = 0;
 

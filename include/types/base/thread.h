@@ -78,18 +78,14 @@ impl Bool Thread_setPriority(EThreadPriority priority, Error *e_rr);
 
 impl Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr);
 
-//Names the CALLING thread for debuggers, profilers and crash dumps: name is UTF-8, NUL terminated, at most
-// Thread_nameMaxLength bytes. The OS may keep less (Thread_nameKeptBytes): Linux and Android keep 15 bytes, cut before a
-// code point that does not fit, Apple 63, Windows all of it. The web keeps none and the call does nothing.
+//Names the CALLING thread for debuggers, profilers and crash dumps. The name is UTF-8 of up to 255 bytes.
+//Linux and Android only keep the first 15 bytes and Apple the first 63. On the web it does nothing.
 
-static const U64 Thread_nameMaxLength = 255;
 Bool Thread_setName(const C8 *name, Error *e_rr);
 
-//The CALLING thread's name as the OS keeps it, NUL terminated into buffer; false with buffer untouched if it doesn't fit.
-Bool Thread_getName(C8 *buffer, U64 capacity, Error *e_rr);
+//The name of the CALLING thread as the OS kept it, including the null terminator
 
-//How many bytes of a name the OS keeps, 0 where threads can't be named (the web).
-impl U64 Thread_nameKeptBytes();
+Bool Thread_getName(C8 *buffer, U64 capacity, Error *e_rr);
 
 #ifdef __cplusplus
 	}

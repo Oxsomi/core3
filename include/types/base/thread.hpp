@@ -111,7 +111,5 @@ namespace oxc {
 		[[nodiscard]] static c::Bool getName(c::C8 *buffer, c::U64 capacity, c::Error *e_rr = nullptr) noexcept {
 			return c::Thread_getName(buffer, capacity, e_rr);
 		}
-
-		[[nodiscard]] static c::U64 nameKeptBytes() noexcept { return c::Thread_nameKeptBytes(); }
 	};
 }
