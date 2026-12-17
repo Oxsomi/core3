@@ -191,11 +191,10 @@ typedef struct Transition {
 
 } Transition;
 
-//Dependencies are executed before itself; important for threading.
+//A dependency names a scope on the same list; startScope refuses when that scope did not survive recording.
 
 typedef enum ECommandScopeDependencyType {
-	ECommandScopeDependencyType_Unconditional,     //If dependency is present, wait for it to finish, otherwise no-op.
-	ECommandScopeDependencyType_Conditional        //If dependency is hidden, give error and hide self.
+	ECommandScopeDependencyType_Conditional = 1
 } ECommandScopeDependencyType;
 
 typedef struct CommandScopeDependency {

@@ -268,7 +268,6 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 
 		const c::CommandScopeDependency onLive{ c::ECommandScopeDependencyType_Conditional, 10 };
 		const c::CommandScopeDependency onHidden{ c::ECommandScopeDependencyType_Conditional, 11 };
-		const c::CommandScopeDependency onHiddenLoose{ c::ECommandScopeDependencyType_Unconditional, 11 };
 
 		//10 survives because it clears, 11 is dropped because it does nothing
 
@@ -282,26 +281,29 @@ extern "C" void Test_graphicsCommandRecording(oxc::c::Test *t, oxc::c::GraphicsD
 		Test_assert(t, "endDropped", dropped.end(e_rr));
 		Test_assert(t, "onlyLiveKept", ptr->activeScopes.list.length == 1);
 
-		//Unconditional is a hint, so a dropped scope is simply nothing to wait on
-
-		CommandScope loose = commandList.scope({}, 12, { onHiddenLoose }, e_rr);
-		Test_assert(t, "dependsLoose", (c::Bool) loose);
-		Test_assert(t, "clearLoose", loose.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
-		Test_assert(t, "endLoose", loose.end(e_rr));
-
-		//Conditional is a promise about ordering, so a scope that survived is a valid thing to depend on
+		//A scope that survived is a valid thing to depend on
 
 		CommandScope dep = commandList.scope({}, 13, { onLive }, e_rr);
 		Test_assert(t, "dependsLive", (c::Bool) dep);
 		Test_assert(t, "clearDep", dep.clearImagef(c::F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endDep", dep.end(e_rr));
-		Test_assert(t, "depCommitted", ptr->activeScopes.list.length == 3);
+		Test_assert(t, "depCommitted", ptr->activeScopes.list.length == 2);
 
-		//...and one that got dropped is not, since there's nothing left to order against
+		//...and one that got dropped is not
 
 		CommandScope broken = commandList.scope({}, 14, { onHidden });
 		Test_assert(t, "dependsDropped", !broken);
 		Test_assert(t, "invalidAfterDep", ptr->tempStateFlags == c::ECommandStateFlags_InvalidState);
+
+		//A dependency type outside the enum is refused with the deps parameter named
+
+		const c::CommandScopeDependency outsideType{ (c::ECommandScopeDependencyType) 0, 10 };
+		c::Error typeErr = c::Error_none();
+		CommandScope badDep = commandList.scope({}, 12, { outsideType }, &typeErr);
+		Test_assert(t, "badDepRefused", !badDep);
+		Test_assert(t, "badDepKind", typeErr.genericError == c::EGenericError_InvalidParameter);
+		Test_assert(t, "badDepParam", typeErr.paramId == 3 && typeErr.errorSubId == 0);
+		Test_assert(t, "badDepLeftNothing", ptr->activeScopes.list.length == 2);
 	}
 }
 
