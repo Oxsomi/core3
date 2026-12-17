@@ -46,7 +46,6 @@ THashSetImplKeyField(DescriptorTableResourceRef, U64, resource);
 TListImpl(Descriptor);
 TListImpl(DescriptorStackTrace);
 
-//D3D12_UAV_COUNTER_PLACEMENT_ALIGNMENT
 static const U32 DescriptorTable_counterOffsetAlignment = 4096;
 
 void DescriptorTableBinding_free(DescriptorTableBinding *binding, const Allocator *alloc, U8 type) {
