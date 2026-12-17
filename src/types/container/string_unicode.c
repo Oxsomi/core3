@@ -47,8 +47,19 @@ Bool CharString_createFromUTF16(const U16 *ptr, U64 limit, const Allocator *allo
 		}
 
 		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
+			const U64 need = j + 5;
+			const U64 cap = CharString_capacity(*result);
+
+			//Grow geometrically; need still refuses lengths reserve cannot represent.
+			if(need + 1 > cap) {
+				U64 grown = cap * 2;
+
+				if(grown < need || grown >= ((U64) 1 << 48))
+					grown = need;
+
+				gotoIfError3(clean, CharString_reserve(result, grown, allocator, e_rr));
+				buf0 = CharString_allocatedBuffer(*result);
+			}
 		}
 
 		//Read as UTF16 encoding
@@ -96,8 +107,19 @@ Bool CharString_createFromUTF32(const U32 *ptr, U64 limit, const Allocator *allo
 		}
 
 		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
+			const U64 need = j + 5;
+			const U64 cap = CharString_capacity(*result);
+
+			//Grow geometrically; need still refuses lengths reserve cannot represent.
+			if(need + 1 > cap) {
+				U64 grown = cap * 2;
+
+				if(grown < need || grown >= ((U64) 1 << 48))
+					grown = need;
+
+				gotoIfError3(clean, CharString_reserve(result, grown, allocator, e_rr));
+				buf0 = CharString_allocatedBuffer(*result);
+			}
 		}
 
 		//Write as UTF8 encoding
