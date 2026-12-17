@@ -222,6 +222,68 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 		.attachmentCountExt = 1
 	};
 
+	//A stage that names a missing file or a missing entry is refused with the argument the name came
+	// from, through the span and both literal forms, and publishes no pipeline
+
+	{
+		using namespace oxc::c;
+		using namespace oxc::gfx;
+
+		const StageEntry badFileId[1] = { { "mainVS", 5 } };
+		const StageEntry badEntry[1] = { { "noSuchEntry", 0 } };
+
+		gfx::Pipeline pipeline;
+
+		Error refused = Error_none();
+
+		const Bool badFileRefused = !dev.createGraphicsPipelineSpan(
+			info, named.files, 2, badFileId, 1, "Bad fileId", pipeline, {}, nullptr, &refused
+		);
+
+		Test_assert(t, "spanBadFileIdRefused", badFileRefused && !pipeline);
+		Test_assert(
+			t, "spanBadFileIdError",
+			refused.genericError == EGenericError_OutOfBounds && refused.paramId == 3 && refused.paramValue0 == 5
+		);
+
+		refused = Error_none();
+
+		const Bool spanEntryRefused = !dev.createGraphicsPipelineSpan(
+			info, named.files, 2, badEntry, 1, "Bad entry", pipeline, {}, nullptr, &refused
+		);
+
+		Test_assert(t, "spanMissingEntryRefused", spanEntryRefused && !pipeline);
+		Test_assert(
+			t, "spanMissingEntryError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 3 && !refused.errorSubId
+		);
+
+		refused = Error_none();
+
+		const Bool literalEntryRefused = !dev.createGraphicsPipeline(
+			info, named.files, 2, { StageEntry{ "noSuchEntry", 0 } }, "Bad entry", pipeline, {}, nullptr,
+			&refused
+		);
+
+		Test_assert(t, "literalMissingEntryRefused", literalEntryRefused && !pipeline);
+		Test_assert(
+			t, "literalMissingEntryError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 3 && !refused.errorSubId
+		);
+
+		refused = Error_none();
+
+		const Bool singleEntryRefused = !dev.createGraphicsPipeline(
+			info, named.files[0], { "noSuchEntry" }, "Bad entry", pipeline, {}, nullptr, &refused
+		);
+
+		Test_assert(t, "singleMissingEntryRefused", singleEntryRefused && !pipeline);
+		Test_assert(
+			t, "singleMissingEntryError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 2 && !refused.errorSubId
+		);
+	}
+
 	gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
 }

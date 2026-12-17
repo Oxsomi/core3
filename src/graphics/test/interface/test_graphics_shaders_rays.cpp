@@ -691,6 +691,54 @@ static void TestShaders_raysWithFile(
 		return;
 	}
 
+	//One missing stage name at a time with the other stages resolvable: each refusal names the argument
+	// the bad name came from and publishes no pipeline
+
+	{
+		using namespace oxc::c;
+
+		gfx::Pipeline pipeline;
+
+		Error refused = Error_none();
+
+		const Bool raygenRefused = !dev.createRaytracingPipeline(
+			file.list, { "noSuchRaygen" }, "mainMiss", { "mainClosestHit" }, "Missing raygen", pipeline, {}, 1,
+			EPipelineRaytracingFlags_Default, nullptr, &refused
+		);
+
+		Test_assert(t, "raysMissingRaygenRefused", raygenRefused && !pipeline);
+		Test_assert(
+			t, "raysMissingRaygenError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 1 && !refused.errorSubId
+		);
+
+		refused = Error_none();
+
+		const Bool missRefused = !dev.createRaytracingPipeline(
+			file.list, { "mainRaygen" }, "noSuchMiss", { "mainClosestHit" }, "Missing miss", pipeline, {}, 1,
+			EPipelineRaytracingFlags_Default, nullptr, &refused
+		);
+
+		Test_assert(t, "raysMissingMissRefused", missRefused && !pipeline);
+		Test_assert(
+			t, "raysMissingMissError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 2 && refused.errorSubId == 1
+		);
+
+		refused = Error_none();
+
+		const Bool hitRefused = !dev.createRaytracingPipeline(
+			file.list, { "mainRaygen" }, "mainMiss", { "noSuchClosestHit" }, "Missing closesthit", pipeline, {}, 1,
+			EPipelineRaytracingFlags_Default, nullptr, &refused
+		);
+
+		Test_assert(t, "raysMissingClosestHitRefused", hitRefused && !pipeline);
+		Test_assert(
+			t, "raysMissingClosestHitError",
+			refused.genericError == EGenericError_NotFound && refused.paramId == 3 && refused.errorSubId == 2
+		);
+	}
+
 	gfxtest::RtDedicatedDevice dedicated(t, dev);
 
 	if(!dedicated)
