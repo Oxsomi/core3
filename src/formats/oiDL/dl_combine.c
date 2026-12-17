@@ -43,7 +43,7 @@ Bool DLFile_combine(const DLFile *a, const DLFile *b, const Allocator *alloc, DL
 	if(!a || !b)
 		retError(clean, Error_nullPointer(!a ? 0 : 1, "DLFile_combine()::a and b are required"));
 
-	//DLSettings only guarantees U32 alignment, so comparing it in place as U64s can be a misaligned load.
+	//Compared as bytes, since DLSettings only guarantees U32 alignment.
 	//iv is left out, since every write uses a new one.
 
 	if(Buffer_neq(
