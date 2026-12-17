@@ -357,7 +357,7 @@ Bool File_openPhysical(
 	}
  
 	*fileHandle = (FileHandle) {
-		.ext          = (void*) (intptr_t) fd,
+		.ext          = (void*) ((intptr_t) fd + 1),
 		.fileSizeType = FileHandle_makeFileSizeType(fileSize, EFileOpenType_create(isRead, isWrite))
 	};
  
@@ -372,7 +372,7 @@ Bool FileHandle_writePhysical(FileHandle *handle, U64 offset, U64 length, const 
 	if(!handle || !buf)
 		retError(clean, Error_nullPointer(!handle ? 0 : 3, "FileHandle_writePhysical() handle and buf are required"));
  
-	int fd = (int) (intptr_t) handle->ext;
+	int fd = (int) ((intptr_t) handle->ext - 1);
  
 	const U8 *src     = buf->ptr;
 	U64 remaining     = length;
@@ -402,7 +402,7 @@ Bool FileHandle_readPhysical(FileHandle *handle, U64 offset, U64 length, Buffer 
 	if(!handle || !buf)
 		retError(clean, Error_nullPointer(!handle ? 0 : 3, "FileHandle_readPhysical() handle and buf are required"));
  
-	int fd = (int) (intptr_t) handle->ext;
+	int fd = (int) ((intptr_t) handle->ext - 1);
  
 	U8 *dst           = buf->ptrNonConst;
 	U64 remaining     = length;
@@ -432,7 +432,7 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 	if(!ext)
 		return;
  
-	int fd = (int) (intptr_t) ext;
+	int fd = (int) ((intptr_t) ext - 1);
 
 	if(fd >= 0)
 		close(fd);
