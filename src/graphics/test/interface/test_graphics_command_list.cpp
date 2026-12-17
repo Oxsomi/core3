@@ -338,6 +338,29 @@ extern "C" void Test_graphicsCommandValidation(oxc::c::Test *t, oxc::c::Graphics
 		c::EDeviceBufferUsage_Vertex, c::EGraphicsResourceFlag_None, "Validation buffer", 256, buffer, nullptr, e_rr
 	));
 
+	if(CommandList commandList = beginList(t, dev, "createMissingSpans")) {
+
+		using namespace oxc::c;
+
+		Error err = Error_none();
+		const Bool noTransitions = !commandList.scopeSpan(nullptr, 1, 1, nullptr, 0, &err);
+		Test_assert(t, "nullTransitions", noTransitions && err.genericError == EGenericError_NullPointer);
+
+		err = Error_none();
+		const Bool noDeps = !commandList.scopeSpan(nullptr, 0, 1, nullptr, 1, &err);
+		Test_assert(t, "nullDeps", noDeps && err.genericError == EGenericError_NullPointer);
+
+		gfx::CommandScope scope = commandList.scopeSpan(nullptr, 0, 1, nullptr, 0, e_rr);
+		Test_assert(t, "emptySpans", (Bool) scope);
+
+		err = Error_none();
+		const Bool noColors = !scope.renderSpan(xy(), xy(8, 8), nullptr, 1, nullptr, &err);
+		Test_assert(t, "nullColors", noColors && err.genericError == EGenericError_NullPointer);
+
+		Test_assert(t, "endSpanScope", scope.end(e_rr));
+		Test_assert(t, "endSpans", commandList.end(e_rr));
+	}
+
 	//Anything that draws or sets viewport state needs a render pass, and dispatch needs a bound pipeline.
 	//None of those can be satisfied here, so this is the shape of the refusal that matters.
 
