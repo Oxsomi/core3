@@ -204,6 +204,10 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 
 		texture->resource.allocated = true;
 
+		//Room for every image's binding report record first (VkGraphicsDevice_reserveBindings)
+
+		gotoIfError3(clean, VkGraphicsDevice_reserveBindings(device, imageCount, e_rr));
+
 		for(U8 i = 0; i < imageCount; ++i) {
 
 			VkUnifiedTexture *imageExt = TextureRef_getImgExtT(textureRef, Vk, 0, i);

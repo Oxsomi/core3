@@ -29,6 +29,7 @@
 #   19. Known scalar casts have a space before their operand
 #   20. Declaration groups are separated from a following if/for/while by a blank line
 #   21. Unambiguous wrapped calls and conditions use aligned closers and indented contents
+#   22. A CMake comment (CMakeLists.txt / *.cmake only, no C rules run on them) has a space after '#'
 #
 # Banned symbols (with per-path allow-lists):
 #   B1.  malloc / free / realloc / calloc
@@ -1065,6 +1066,41 @@ def check_embedded_shader_headers(root: str) -> int:
 
 
 # ---------------------------------------------------------------------------
+# 22. CMake comment space (applied to every line of CMake files)
+#
+# A CMake comment, whole-line or after code, has a whitespace character after '#'.
+# Not flagged: an empty '#', '##...', '#!' and bracket comments ('#[', '#[[', '#[=[').
+# A '#' inside a quoted string or in ${...} / $<...> is not a comment.
+# ---------------------------------------------------------------------------
+
+def check_cmake_comment_space(lines: list[str]) -> list[str]:
+    violations: list[str] = []
+    for idx, line in enumerate(lines):
+        inq   = False
+        depth = 0                                      # nesting of ${...} / $<...>
+        i     = 0
+        while i < len(line):
+            c = line[i]
+            if c == '\\':
+                i += 2
+                continue
+            if c == '"':
+                inq = not inq
+            elif c == '$' and line[i + 1:i + 2] in ('{', '<'):
+                depth += 1
+                i += 1
+            elif depth and c in '}>':
+                depth -= 1
+            elif c == '#' and not inq and not depth:
+                nxt = line[i + 1:i + 2]
+                if nxt and not nxt.isspace() and nxt not in '#![':
+                    violations.append(f"  line {idx + 1}: a CMake comment needs a space after '#'")
+                break
+            i += 1
+    return violations
+
+
+# ---------------------------------------------------------------------------
 # Directory scanner
 # ---------------------------------------------------------------------------
 
@@ -1076,14 +1112,20 @@ def scan(
 ) -> int:
     all_files: list[str]                 = []
     names_to_paths: dict[str, list[str]] = defaultdict(list)
+    cmake_files: list[str]               = []
 
     for dirpath, dirs, filenames in os.walk(root):
         prune_dirs(dirpath, dirs)
         for fname in filenames:
-            ext = os.path.splitext(fname)[1].lower()
+            ext  = os.path.splitext(fname)[1].lower()
+            full = os.path.join(dirpath, fname)
+            # CMake files get only the comment-space check (rule 22); they are kept out of
+            # ALL_EXTENSIONS so none of the C rules and not the duplicate-name check run on them.
+            if fname == 'CMakeLists.txt' or ext == '.cmake':
+                cmake_files.append(full)
+                continue
             if ext not in ALL_EXTENSIONS:
                 continue
-            full = os.path.join(dirpath, fname)
             all_files.append(full)
             names_to_paths[fname].append(full)
 
@@ -1127,6 +1169,22 @@ def scan(
             print()
         for lineno, tag, text in todos:
             all_todos.append((rel, lineno, tag, text))
+
+    # ── CMake comment-space check (rule 22; no C rules run on CMake files) ─
+    for path in sorted(cmake_files):
+        rel = _norm(os.path.relpath(path, root))
+        try:
+            with open(path, 'rb') as f:
+                raw = f.read()
+        except OSError:
+            continue
+        viols = check_cmake_comment_space(raw.decode('ascii', errors='replace').splitlines())
+        if viols:
+            bad_files += 1
+            print(f"FAIL  {rel}")
+            for v in viols:
+                print(v)
+            print()
 
     # ── TODO report (informational) ───────────────────────────────────────
     if all_todos:

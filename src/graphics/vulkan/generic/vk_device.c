@@ -3000,6 +3000,43 @@ clean:
 	return s_uccess;
 }
 
+Bool VkGraphicsDevice_reserveBindings(GraphicsDevice *device, U64 count, Error *e_rr) {
+
+	Bool s_uccess = true;
+	VkGraphicsInstance *instanceExt = NULL;
+	ELockAcquire acq = ELockAcquire_Invalid;
+
+	if(!device)
+		retError(clean, Error_nullPointer(0, "VkGraphicsDevice_reserveBindings()::device is required"));
+
+	if(!count || !(device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_AddressBindingReport))
+		goto clean;
+
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(device->instance);
+	instanceExt = GraphicsInstance_ext(instance, Vk);
+
+	acq = SpinLock_lock(&instanceExt->bindingLock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "VkGraphicsDevice_reserveBindings() couldn't acquire the binding lock"));
+
+	const U64 length = instanceExt->bindings.list.length;
+
+	if(count > U64_MAX - length)
+		retError(clean, Error_overflow(1, length, count, "VkGraphicsDevice_reserveBindings()::count overflows the records"));
+
+	//With the allocator onAddressBinding inserts with, since the records have one owner
+
+	gotoIfError3(clean, HashSetVkAddressBinding_reserve(&instanceExt->bindings, length + count, instance->alloc, e_rr));
+
+clean:
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&instanceExt->bindingLock);
+
+	return s_uccess;
+}
+
 Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *commandBuffer, Error *e_rr) {
 
 	Bool s_uccess = true;

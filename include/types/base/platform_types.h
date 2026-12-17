@@ -178,7 +178,9 @@ typedef enum ECPUFeatures {
 	ECPUFeatures_FMA        = 1 << 8,        //Fused multiply-add
 	ECPUFeatures_AVX        = 1 << 9,        //256-bit float SIMD (AVX, OS-enabled)
 
-	ECPUFeatures_Int8Dot    = 1 << 10        //int8 dot-product accel (AVX-VNNI / AVX512-VNNI / ARM DotProd) - ML/AIU
+	ECPUFeatures_Int8Dot    = 1 << 10,       //int8 dot-product accel (AVX-VNNI / AVX512-VNNI / ARM DotProd) - ML/AIU
+
+	ECPUFeatures_HwSHA512   = 1 << 11        //Hardware SHA-512 (ARMv8.2 SHA512)
 
 } ECPUFeatures;
 

@@ -478,6 +478,7 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 
 	GraphicsDevice_freeResourceRegistry(device, alloc);
 	ListU64_free(&device->pipelineSizes, alloc);
+	GraphicsDevice_freePlatform(device);
 	RefPtr_dec(&device->instance);
 }
 
@@ -1020,9 +1021,12 @@ Bool GraphicsDeviceRef_create(
 			1, 0, "GraphicsDeviceRef_create()::*deviceRef wasn't NULL, probably indicates memleak"
 		));
 
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
+
+	gotoIfError3(clean, GraphicsDeviceInfo_checkUsable(info, instance->alloc, e_rr));
+
 	//Create RefPtr
 
-	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 	alloc = instance->alloc;
 
 	gotoIfError3(clean, RefPtr_create(&instance->types.device, deviceRef, e_rr));
@@ -1076,6 +1080,10 @@ Bool GraphicsDeviceRef_create(
 
 	gotoIfError3(clean, RefPtr_inc(instanceRef));
 	device->instance = instanceRef;
+
+	//The platform part of the device, set up with the device.
+
+	gotoIfError3(clean, GraphicsDevice_initPlatform(device, e_rr));
 
 	//Create mem alloc, set info/instance/pending resources
 
@@ -3297,6 +3305,35 @@ const GraphicsObjectTypes *GraphicsDevice_getTypes(const GraphicsDevice *device)
 
 const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device) {
 	return GraphicsDevice_getTypes(GraphicsDeviceRef_ptr(device));
+}
+
+//Both counters are written under the device lock by a submit or a wait, so the reads take that lock too.
+
+static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, Bool completed) {
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		return 0;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		return 0;
+
+	const U64 counter = completed ? device->completedSubmitId : device->submitId;
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return counter;
+}
+
+U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef) {
+	return GraphicsDeviceRef_getCounter(deviceRef, false);
+}
+
+U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef) {
+	return GraphicsDeviceRef_getCounter(deviceRef, true);
 }
 
 Bool GraphicsDeviceRef_listShaderTargets(

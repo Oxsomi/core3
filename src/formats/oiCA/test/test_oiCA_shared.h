@@ -66,6 +66,7 @@ void Test_CAReadBigHeader(Test *t);
 void Test_CAWriteCursorSize(Test *t);
 void Test_CAReadHugeCounts(Test *t);
 void Test_CAReadForgedEncryptedCounts(Test *t);
+void Test_CAReadRefusals(Test *t);
 void Test_CARefCopies(Test *t);
 void Test_CAFolderFileLimit(Test *t);
 void Test_CADateFlags(Test *t);

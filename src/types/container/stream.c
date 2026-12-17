@@ -314,8 +314,8 @@ Bool StreamCursor_createWithCache(
 		.lastLocation = U64_MAX,
 		.lastWriteLocation = U64_MAX,
 		.readOnly = !(writeOnly && streamPtr->write),
-		.allowRead = streamPtr->read,
-		.allowWrite = streamPtr->write
+		.allowRead = streamPtr->read != NULL,
+		.allowWrite = streamPtr->write != NULL
 	};
 
 	*cache = Buffer_createNull();

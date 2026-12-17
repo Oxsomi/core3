@@ -960,8 +960,6 @@ Bool CLI_openArchiveEntry(
 	const Buffer data = CAFile_getDataConst(ca, h, &valid);
 
 	//A loaded entry becomes a stream over the archive's own bytes, so the two shapes converge without a copy.
-	//It has to go in as an explicit ref: a memory stream takes ownership of a buffer that owns its allocation,
-	// and these bytes belong to the archive, which frees them itself.
 
 	if (valid) {
 

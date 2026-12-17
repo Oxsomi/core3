@@ -455,7 +455,7 @@ namespace oxc { namespace c {
 		)))
 			return false;
 
-		//The adapter has to be the same one the suite handed us, matched by name
+		//The adapter has to be the same one the suite handed us, matched by name (not an ignored one)
 
 		GraphicsInstance *ownInstance = GraphicsInstanceRef_ptr(*ownInstanceRef);
 		Bool created = false;
@@ -463,7 +463,7 @@ namespace oxc { namespace c {
 		if (Test_assert(t, "ownDeviceInfos", GraphicsInstance_getDeviceInfos(ownInstance, &deviceInfos, NULL, &t->err))) {
 
 			for(U64 i = 0; i < deviceInfos.length; ++i)
-				if (Buffer_eq(
+				if(!deviceInfos.ptr[i].ignored && Buffer_eq(
 					Buffer_createRefConst(deviceInfos.ptr[i].name, sizeof(deviceInfos.ptr[i].name)),
 					Buffer_createRefConst(device->info.name, sizeof(device->info.name))
 				)) {

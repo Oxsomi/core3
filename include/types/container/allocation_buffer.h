@@ -56,16 +56,26 @@ typedef struct AllocationBufferCreate {
 	AllocationBuffer *allocationBuffer;
 } AllocationBufferCreate;
 
+//An allocationBuffer that was already created (its block list is allocated) is refused and left as it was.
+//isVirtual allocates no memory: buffer.ptr stays NULL and the pointers handed out are offsets from NULL.
 Bool AllocationBuffer_create(const AllocationBufferCreate *create, Bool isVirtual, Error *e_rr);
+
+//The region is a view into origin: nothing is copied and nothing is owned, so AllocationBuffer_free on the
+// buffer leaves origin alone.
 Bool AllocationBuffer_createRefFromRegion(const AllocationBufferCreate *create, const Buffer origin, U64 offset, Error *e_rr);
 
+//Frees the data buffer and every block with the allocator that created the buffer; a NULL allocationBuffer
+// is tolerated. The struct is zeroed afterwards.
 void AllocationBuffer_free(AllocationBuffer *allocationBuffer, const Allocator *alloc);
+
+//A pointer that is not the start, or the aligned start, of a held block is ignored silently, so a double
+// free is a no-op. Neighbouring free blocks merge.
 void AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr);
-void AllocationBuffer_freeAll(AllocationBuffer *allocationBuffer);                        //Frees all blocks
+
+//Drops every block but keeps the data buffer; the argument must not be NULL.
+void AllocationBuffer_freeAll(AllocationBuffer *allocationBuffer);
 
 //If !allocationBuffer->buffer.ptr the pointer shouldn't be de-referenced, it's just for offset tracking.
-//Result doesn't get touched if validation of arguments failed or if out of memory is triggered by the list.
-//If there's no available blocks then it will set *result to NULL and return out of memory.
 
 typedef struct AllocationBufferAllocate {
 	AllocationBuffer *allocationBuffer;
@@ -74,7 +84,13 @@ typedef struct AllocationBufferAllocate {
 	const Allocator *alloc;
 } AllocationBufferAllocate;
 
+//Alignment applies to the offset from the buffer start, not to the address; the first block starts at
+// offset 0. *result must be NULL; a block bigger than the buffer or no room left sets it to NULL, every
+// other failure leaves it alone.
 Bool AllocationBuffer_allocateBlock(const AllocationBufferAllocate *allocate, U64 size, const U8 **result, Error *e_rr);
+
+//The buffer must not be virtual. *result becomes NULL when the data does not fit or the buffer has no room;
+// other failures leave it as it was.
 Bool AllocationBuffer_allocateAndFillBlock(
 	const AllocationBufferAllocate *allocate,
 	const Buffer data,
