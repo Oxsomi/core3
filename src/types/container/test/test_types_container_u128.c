@@ -94,6 +94,14 @@ void Test_u128String(Test *t) {
 		Test_assert(t, "U128_toString eq", CharString_equalsStringSensitive(&str, &tmp));
 		CharString_free(&tmp, t->alloc);
 	}
+
+	const BigIntStringify padSpec = { .leadingZeros = true, .alloc = t->alloc, .result = &tmp };
+	const CharString padRef = CharString_createRefCStrConst("000000000000000000000000000000000000005");
+
+	Test_assert(t, "U128_dec leadingZeros",    U128_dec(&padSpec, U128_createU64x2(5, 0), &t->err));
+	Test_assert(t, "U128_dec leadingZeros eq", CharString_equalsStringSensitive(&padRef, &tmp));
+
+	CharString_free(&tmp, t->alloc);
 }
 
 void Test_u128BitScan(Test *t) {
