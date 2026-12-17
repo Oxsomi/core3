@@ -89,11 +89,14 @@ namespace oxc {
 
 			//fileBytes and output are borrowed until end; output may be any writable memory (see HDR_readBegin).
 
+			//If a previous decode failed, begin reports its error and leaves the new decode unstarted.
+
 			[[nodiscard]] c::Bool begin(
 				const c::Buffer &fileBytes, c::Buffer output, c::HDRInfo &info, const c::Allocator *alloc,
 				c::JobQueue *jobs, c::EHDRReadFlags flags = c::EHDRReadFlags_None, c::Error *e_rr = nullptr
 			) noexcept {
-				(void) end();
+				if(!end(e_rr))
+					return false;
 				return c::HDR_readBegin(fileBytes, flags, &info, output, jobs, alloc, &pending, e_rr);
 			}
 
