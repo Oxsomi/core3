@@ -51,6 +51,12 @@ OXC3_TEST_MAIN(types_container) {
 	Test_u128(&t);
 	Test_string(&t);
 	Test_stringOps(&t);
+	Test_stringSplitAll(&t);
+	Test_stringFindAll(&t);
+	Test_stringReplaceString(&t);
+	Test_listCharStringConcat(&t);
+	Test_typeIdStrings(&t);
+	Test_stringFormat(&t);
 	Test_containerBuffer(&t);
 	Test_filePaths(&t);
 	Test_list(&t);
