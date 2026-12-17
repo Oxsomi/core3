@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/types.h"
+#include "platforms/linux/controller_evdev.h"
 #include <wayland-client.h>
 #include <xdg_shell_client_protocol.h>
 #include <xdg_decoration_client_protocol.h>
@@ -87,6 +88,7 @@ typedef struct LWindowManager {
 } LWindowManager;
 
 typedef struct Window Window;
+typedef struct ControllerEvdevReader ControllerEvdevReader;
 
 typedef struct LWindow {
 
@@ -163,5 +165,17 @@ typedef struct LWindow {
 	struct wl_touch *touch;
  
 	Window *parent;
+
+	//Gamepads this window reads while it has focus; see platforms/linux/controller_evdev.h.
+	//A closed fd reads -1. A scan is due when the node directory may have changed, and the retry count
+	// paces how often setup and a scan are tried again while there is no watch.
+
+	const ControllerEvdevReader *padReader;
+	ControllerEvdevSlot padSlots[CONTROLLER_EVDEV_MAX_PADS];
+	I32  padWatchFd;
+	I32  padRetrySteps;
+	Bool padScanDue;
+	Bool padAccessWarned;      //The access notice is given once per window
+	U8   pad2[2];
 
 } LWindow;

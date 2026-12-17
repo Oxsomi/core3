@@ -25,9 +25,46 @@
 #include "types/base/error.h"
 
 //Symbols shared between the lwindow*.c translation units only.
+//The Linux controller test includes them from C++, so they are declared with C linkage.
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
+typedef struct InputDevice InputDevice;
 
 //lwindow.c; creates an anonymous shm fd of the requested size.
 Bool LWindow_openShmFd(U64 size, I32 *fdOut, Error *e_rr);
+
+//Only standalone devices keep their address across callbacks. List entries move with the window's device list.
+typedef struct LWindowDeviceRef {
+	InputDevice *local;
+	U64 index, stateId;
+} LWindowDeviceRef;
+
+LWindowDeviceRef LWindow_trackDevice(Window *w, InputDevice *dev);
+InputDevice *LWindow_resolveDevice(Window *w, LWindowDeviceRef ref);
+
+//Optional per-window directory and node operations for exercising the reader without physical input.
+typedef struct ControllerEvdevReader {
+	const C8 *directory;
+	I32 (*openNode)(I32 directory, const C8 *name);
+	I32 (*query)(I32 fd, U64 request, void *result);
+} ControllerEvdevReader;
+
+typedef struct ControllerEvdevSnapshot {
+	Bool buttons[EControllerButton_Count];
+	Bool triggers[2];
+	I32 axes[EControllerAxis_Count];
+	I32 hats[2];
+} ControllerEvdevSnapshot;
+
+void ControllerEvdev_applySnapshot(
+	ControllerEvdev *state, Controller *controller, Window *window, const ControllerEvdevSnapshot *sample
+);
+
+//lwindow_input.c; releases the buttons and reset-on-input-loss axes one device still holds.
+void LWindow_resetDeviceInput(Window *w, InputDevice *dev);
 
 //lwindow_decor.c; client-side decoration bar drawing and (re)allocation.
 void LWindow_redrawBar(Window *w);
@@ -41,3 +78,7 @@ extern const struct wl_touch_listener LWindow_touchListener;
 //lwindow_monitor.c; tracks which outputs the window is currently on.
 extern const struct wl_surface_listener LWindow_surfaceListener;
 void LWindow_updateMonitors(Window *w);
+
+#ifdef __cplusplus
+	}
+#endif
