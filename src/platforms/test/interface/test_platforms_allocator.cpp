@@ -21,8 +21,14 @@
 //platforms/test/interface/test_platforms_allocator.cpp
 //A rejected record must leave both allocation counters unchanged.
 
-#include "types/test/test.h"
-#include "../../generic/platform_internal.h"
+#include "platforms/platform.hpp"
+
+namespace oxc { namespace c {
+	#include "types/test/test.h"
+	#include "../../generic/platform_internal.h"
+}}
+
+using namespace oxc::c;
 
 #ifndef NDEBUG
 
@@ -31,6 +37,7 @@
 		(void) allocator;
 		(void) length;
 		(void) output;
+
 		if(e_rr)
 			*e_rr = Error_outOfMemory(0, "Test_rejectAllocation() refuses the allocation");
 
