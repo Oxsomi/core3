@@ -229,12 +229,6 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	using namespace oxc::gfx;
 	using namespace oxc::c;
 
-	using oxc::gfx::CommandList;
-	using oxc::gfx::DescriptorLayout;
-	using oxc::gfx::DeviceBuffer;
-	using oxc::gfx::Pipeline;
-	using oxc::gfx::PipelineLayout;
-
 	Error *e_rr = &t->err;
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -244,8 +238,10 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 
 	//The default pipeline layout is what rebinds the frame's sets, and it only exists with a bindless table.
 
-	if(!Test_assert(t, "hasDefaultLayout", dev.hasBindlessTable()))
+	if(!dev.hasBindlessTable()) {
+		Test_print(t, "No bindless table, skipping the push rebind test");
 		return;
+	}
 
 	OwnedSHFile shader(alloc), defaultShader(alloc);
 
@@ -271,9 +267,9 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	DescriptorLayout pushLayout;
-	PipelineLayout pipelineLayout;
-	Pipeline pipeline, defaultPipeline;
+	gfx::DescriptorLayout pushLayout;
+	gfx::PipelineLayout pipelineLayout;
+	gfx::Pipeline pipeline, defaultPipeline;
 
 	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(
 		pushInfo.list, "Push rebind descriptor layout", pushLayout, e_rr
@@ -303,7 +299,7 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	const U32 paramData[64] = { 3, 7 };
 	auto paramRef = Buffer_createRefConst(paramData, sizeof(paramData));
 
-	DeviceBuffer params, output;
+	gfx::DeviceBuffer params, output;
 
 	if(!Test_assert(t, "paramsCreate", dev.createBufferData(
 		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params", &paramRef, params,
@@ -318,7 +314,7 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	gfx::CommandList commandList, emptyList;
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
