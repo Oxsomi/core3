@@ -60,7 +60,3 @@ extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 		slack <= tolerance || slack <= 256 * 1024 * 1024
 	);
 }
-
-extern "C" void Test_platformsKbFocusRows(Test *t) {
-	Test_print(t, "Skipping Wayland keyboard focus on Windows");
-}

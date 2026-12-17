@@ -20,21 +20,23 @@
 
 //platforms/test/interface/unix/test_platforms_kb_focus_unix.cpp
 
-#include <assert.h>
-
-#include "types/base/platform_types.h"
+#include "platforms/window.hpp"
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX
-
-	#include "platforms/linux/lwindow_structs.h"
-	#include "platforms/window.h"
+	#include <wayland-client.h>
 	#include <linux/input-event-codes.h>
 	#include <xkbcommon/xkbcommon.h>
-
+	#include <xdg_shell_client_protocol.h>
+	#include <xdg_decoration_client_protocol.h>
 #endif
 
 namespace oxc { namespace c {
+
 	#include "types/test/test.h"
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		#include "platforms/linux/lwindow_structs.h"
+	#endif
 }}
 
 using namespace oxc::c;
