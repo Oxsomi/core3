@@ -33,8 +33,10 @@ OXC3_TEST_MAIN(types_container) {
 
 	Test_aes128gcm(&t);
 	Test_aes256gcm(&t);
+	Test_bufferEncryptAuto(&t);
 	Test_md5(&t);
 	Test_crc32c(&t);
+	Test_bufferCrcUtf(&t);
 	Test_sha256(&t);
 	Test_sha512(&t);
 	Test_sha384(&t);
@@ -54,16 +56,28 @@ OXC3_TEST_MAIN(types_container) {
 	Test_containerBuffer(&t);
 	Test_filePaths(&t);
 	Test_list(&t);
+	Test_genericListCreate(&t);
+	Test_genericListRefs(&t);
+	Test_genericListSort(&t);
+	Test_genericListSortString(&t);
+	Test_genericListSortCustom(&t);
+	Test_listBasicSort(&t);
+	Test_listBasicUnderlying(&t);
 	Test_hashIndex(&t);
 	Test_hashSet(&t);
 	Test_jobQueue(&t);
 	Test_jobQueueLanes(&t);
+	Test_jobQueueDestructor(&t);
+	Test_jobQueueWrapperCallback(&t);
 	Test_hpp(&t);
 	Test_hppWrappers(&t);
 	Test_memoryStream(&t);
+	Test_streamCursorResizeCache(&t);
+	Test_streamWriteDispatch(&t);
 	Test_rangeStream(&t);
 	Test_encryptionStream(&t);
 	Test_logOOM(&t);
+	Test_timeDateClocks(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 
