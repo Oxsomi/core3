@@ -216,6 +216,101 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			);
 	}
 
+	//Two bindings of one layout may not share a register, and a bindless array may not outgrow the
+	// descriptor handle's index. Creating a layout needs no heap.
+
+	{
+		using namespace oxc::c;
+
+		DescriptorBinding dupA = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 0, 5);
+		DescriptorBinding dupB = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 0, 5);
+		DescriptorBinding dupBindings[2] = { dupA, dupB };
+
+		DescriptorLayoutInfo dupInfo{};
+		Test_assert(t, "dupRef", ListDescriptorBinding_createRefConst(dupBindings, 2, &dupInfo.bindings, e_rr));
+
+		gfx::DescriptorLayout dupRefused;
+		Error dupErr = Error_none();
+		const Bool dupOk = dev.createDescriptorLayout(dupInfo, "Test duplicate bindings", dupRefused, &dupErr);
+
+		Test_assert(t, "layoutDuplicateBindingRefused",
+			!dupOk && dupErr.genericError == EGenericError_InvalidOperation &&
+			!dupErr.paramId && dupErr.errorSubId == 3
+		);
+
+		//The same binding in another space is a different register and stays valid.
+
+		DescriptorBinding otherSpace = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 1, 5);
+
+		DescriptorLayoutInfo spaceInfo{};
+		Test_assert(t, "spaceRef", ListDescriptorBinding_createRefConst(&otherSpace, 1, &spaceInfo.bindings, e_rr));
+
+		gfx::DescriptorLayout spaceAccepted;
+		Test_assert(t, "layoutOtherSpaceAccepted",
+			dev.createDescriptorLayout(spaceInfo, "Test other space", spaceAccepted, e_rr)
+		);
+
+		//On DXIL the register ranges must not overlap; on SPIRV the two binding points are distinct.
+
+		DescriptorBinding rangeA = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 4, 0, 0);
+		DescriptorBinding rangeB = Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, 1, 0, 3);
+		DescriptorBinding rangeBindings[2] = { rangeA, rangeB };
+
+		DescriptorLayoutInfo rangeInfo{};
+		Test_assert(t, "rangeRef", ListDescriptorBinding_createRefConst(rangeBindings, 2, &rangeInfo.bindings, e_rr));
+
+		gfx::DescriptorLayout rangeRefused;
+		Error rangeErr = Error_none();
+		const Bool rangeOk = dev.createDescriptorLayout(rangeInfo, "Test overlapping ranges", rangeRefused, &rangeErr);
+
+		if(dev.api() == EGraphicsApi_Direct3D12)
+			Test_assert(t, "layoutOverlappingRangesRefused",
+				!rangeOk && rangeErr.genericError == EGenericError_InvalidOperation &&
+				!rangeErr.paramId && rangeErr.errorSubId == 3
+			);
+
+		else Test_assert(t, "layoutOverlappingRangesAccepted", rangeOk);
+
+		//A bindless array index has 17 bits in the descriptor handle; a larger array overflows into
+		// the type bits. Exactly 1 << 17 still fits.
+
+		if(hasBindless) {
+			DescriptorBinding bindlessExact =
+				Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, (U32) 1 << 17, 0, 2);
+
+			DescriptorLayoutInfo bindlessInfo{};
+			bindlessInfo.flags = EDescriptorLayoutFlags_AllowBindlessAny;
+			Test_assert(t, "bindlessExactRef", ListDescriptorBinding_createRefConst(
+				&bindlessExact, 1, &bindlessInfo.bindings, e_rr
+			));
+
+			gfx::DescriptorLayout bindlessAccepted;
+			Test_assert(t, "layoutBindlessExactFitAccepted",
+				dev.createDescriptorLayout(bindlessInfo, "Test bindless exact fit", bindlessAccepted, e_rr)
+			);
+
+			DescriptorBinding bindlessHuge =
+				Test_makeBinding(EGfxRegisterType_ByteAddressBuffer, ((U32) 1 << 17) + 1, 0, 2);
+
+			DescriptorLayoutInfo hugeInfo{};
+			hugeInfo.flags = EDescriptorLayoutFlags_AllowBindlessAny;
+			Test_assert(t, "bindlessHugeRef", ListDescriptorBinding_createRefConst(
+				&bindlessHuge, 1, &hugeInfo.bindings, e_rr
+			));
+
+			gfx::DescriptorLayout bindlessRefused;
+			Error bindlessErr = Error_none();
+			const Bool bindlessOk = dev.createDescriptorLayout(
+				hugeInfo, "Test bindless array size", bindlessRefused, &bindlessErr
+			);
+
+			Test_assert(t, "layoutBindlessArrayTooLargeRefused",
+				!bindlessOk && bindlessErr.genericError == EGenericError_InvalidOperation &&
+				!bindlessErr.paramId && bindlessErr.errorSubId == 3
+			);
+		}
+	}
+
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
 
 	c::DescriptorHeapInfo heapInfo{};

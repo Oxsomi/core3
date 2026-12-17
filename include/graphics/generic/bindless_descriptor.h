@@ -58,6 +58,9 @@ typedef enum EGfxRegisterType EGfxRegisterType;
 static const BindlessDescriptor BindlessDescriptor_InvalidAllocation = (1 << 21) - 1;
 static const BindlessDescriptor BindlessDescriptor_None    = 0;
 
+//The handle's array index is 17 bits, so a bindless array can hold at most this many descriptors.
+static const U32 BindlessDescriptor_MaxArrayCount = (U32) 1 << 17;
+
 Bool GraphicsDeviceRef_allocateDescriptorBindless(
 	GraphicsDeviceRef *device,
 	DescriptorTableRef *descTable,        //Can be NULL in case the device has a default bindless table
