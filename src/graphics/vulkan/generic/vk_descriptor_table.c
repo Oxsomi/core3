@@ -36,12 +36,21 @@
 #include "platforms/logx.h"
 #include "types/base/constants.h"
 
-void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture) {
+void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfxRegisterType registerType) {
 
 	Bool s_uccess = true;
 
 	if(!resource)
 		return;
+
+	//getView fills a missing count as 1 before it deposits the view; comparing the caller's raw range
+	// would never find that view, so fill the counts the same way before the search.
+
+	if(!texture.arrayCount)
+		texture.arrayCount = 1;
+
+	if(!texture.mipCount)
+		texture.mipCount = 1;
 
 	UnifiedTexture tex = TextureRef_getUnifiedTexture(resource, NULL);
 	VkUnifiedTexture *texExt = TextureRef_getImgExtT(resource, Vk, 0, texture.imageId);
@@ -55,11 +64,16 @@ void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture) {
 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(GraphicsDeviceRef_ptr(tex.resource.device), Vk);
 
+	const VkImageViewType viewType = VkRegisterType_viewType(registerType);
+
 	U64 dat = 0;
 	Buffer_memcpy(Buffer_createRef(&dat, sizeof(dat)), Buffer_createRefConst(&texture, sizeof(texture)));
 
 	for (U64 viewId = 0; viewId < texExt->views.length; ++viewId)
-		if (texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == dat) {
+		if (
+			texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == dat &&
+			texExt->views.ptr[viewId].viewType == viewType
+		) {
 
 			U64 refCnt = --texExt->views.ptrNonConst[viewId].refCount;
 
@@ -93,9 +107,11 @@ void VkDescriptorTable_loseRef(DescriptorTable *table, U64 i, U64 j) {
 	if(type >= EGfxRegisterType_TextureStart && type < EGfxRegisterType_TextureEnd) {
 
 		if(layoutBind.count > 1)
-			VkDescriptor_loseRef(tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j]);
+			VkDescriptor_loseRef(tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j],
+				layoutBind.registerType
+			);
 
-		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture);
+		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture, layoutBind.registerType);
 	}
 }
 
