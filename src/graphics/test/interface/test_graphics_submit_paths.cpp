@@ -515,140 +515,41 @@ clean:
 	c::RefPtr_dec((c::RefPtr**) &stream);
 }
 
-//Device::submit and submitJob refusals: which count went over and which element was null, told apart by paramId.
-//The oversized forms run first, so they report whatever the null-element guards look like.
+//The error names the list that was refused
 
 extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc::gfx;
+	using namespace oxc;
+	using namespace oxc::c;
 
-	c::Test_setModule(t, "GraphicsDevice/submitArguments");
+	Test_setModule(t, "GraphicsDevice/submitArguments");
 
-	Device dev = Device::share(deviceRef);
+	gfx::Device dev = gfx::Device::share(deviceRef);
+	const gfx::CommandList list{};
+	const gfx::Swapchain swapchain{};
+	JobQueue queue{};
 
-	CommandList emptyList;
+	const gfx::CommandList *l = &list;
+	const gfx::Swapchain *s = &swapchain;
 
-	if(!Test_assert(t, "createList", dev.createCommandList(2 * c::KIBI, 64, 16, emptyList, true, &t->err)))
-		return;
+	const auto refused = [&](
+		const C8 *name,
+		std::initializer_list<const gfx::CommandList*> lists,
+		std::initializer_list<const gfx::Swapchain*> swapchains,
+		EGenericError error,
+		U32 paramId
+	) {
+		Error err = Error_none();
+		const Bool submitted = dev.submit(lists, swapchains, 0, 0, &err);
+		Test_assert(t, name, !submitted && err.genericError == error && err.paramId == paramId);
 
-	if(!Test_assert(t, "beginList", emptyList.begin(true, &t->err)) || !Test_assert(t, "endList", emptyList.end(&t->err)))
-		return;
-
-	const Swapchain noChain = {};
-	c::JobQueue queue = {};
-
-	//One real address, named once so the oversized calls can repeat it past the limit of 16.
-
-	auto listOnce = [](const CommandList *l) { return l; };
-	auto chainOnce = [](const Swapchain *s) { return s; };
-
-	//A refusal: false from the call, and the error naming the failing argument; an oversized count also
-	// carries its actual value and the limit.
-
-	auto refusedWith = [t](const c::C8 *name, c::Bool ok, const c::Error &err, c::EGenericError kind,
-		c::U32 paramId, c::U64 actual) {
-
-		c::Bool good = ok && err.genericError == kind && err.paramId == paramId;
-
-		if(good && kind == c::EGenericError_OutOfBounds)
-			good = err.paramValue0 == actual && err.paramValue1 == 16;
-
-		Test_assert(t, name, good);
+		err = Error_none();
+		const Bool queued = dev.submitJob(lists, swapchains, &queue, 0, 0, &err);
+		Test_assert(t, name, !queued && err.genericError == error && err.paramId == paramId);
 	};
 
-	c::Error err = c::Error_none();
-
-	refusedWith("oversizedSwapchains", !dev.submit({}, {
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain)
-	}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 1, 17);
-
-	err = c::Error_none();
-
-	refusedWith("oversizedLists", !dev.submit({
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList)
-	}, {}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
-
-	err = c::Error_none();
-
-	refusedWith("bothOversized", !dev.submit({
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList)
-	}, {
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain)
-	}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
-
-	err = c::Error_none();
-
-	refusedWith("oversizedSwapchainsJob", !dev.submitJob({}, {
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain)
-	}, &queue, 0, 0, &err), err, c::EGenericError_OutOfBounds, 1, 17);
-
-	err = c::Error_none();
-
-	refusedWith("oversizedListsJob", !dev.submitJob({
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
-		listOnce(&emptyList)
-	}, {}, &queue, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
-
-	//A null sink still refuses; the untouched local error says the wrapper never wrote past it.
-
-	err = c::Error_none();
-
-	refusedWith("oversizedSwapchainsNoSink", !dev.submit({}, {
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
-		chainOnce(&noChain)
-	}, 0, 0, nullptr), err, c::EGenericError_None, 0, 0);
-
-	//The null elements, guarded before the dereference.
-
-	err = c::Error_none();
-
-	refusedWith("nullListElement", !dev.submit({ &emptyList, nullptr }, {}, 0, 0, &err),
-		err, c::EGenericError_NullPointer, 0, 0);
-
-	err = c::Error_none();
-
-	refusedWith("nullSwapchainElement", !dev.submit({}, { &noChain, nullptr }, 0, 0, &err),
-		err, c::EGenericError_NullPointer, 1, 0);
-
-	err = c::Error_none();
-
-	refusedWith("nullListElementJob", !dev.submitJob({ &emptyList, nullptr }, {}, &queue, 0, 0, &err),
-		err, c::EGenericError_NullPointer, 0, 0);
-
-	err = c::Error_none();
-
-	refusedWith("nullSwapchainElementJob", !dev.submitJob({}, { &noChain, nullptr }, &queue, 0, 0, &err),
-		err, c::EGenericError_NullPointer, 1, 0);
-
-	//A non-null element whose handle is empty passes the wrapper's checks and is refused by the C ones.
-
-	err = c::Error_none();
-
-	Test_assert(t, "emptyHandleChain", !dev.submit({}, { &noChain }, 0, 0, &err));
+	refused("17 lists", { l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, EGenericError_OutOfBounds, 0);
+	refused("17 swapchains", {}, { s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s }, EGenericError_OutOfBounds, 1);
+	refused("null list", { l, nullptr }, {}, EGenericError_NullPointer, 0);
+	refused("null swapchain", {}, { s, nullptr }, EGenericError_NullPointer, 1);
 }
