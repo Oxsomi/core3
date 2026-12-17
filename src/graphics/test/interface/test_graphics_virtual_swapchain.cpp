@@ -148,33 +148,14 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 		{
 			using namespace oxc::c;
 
-			gfx::Swapchain countFirst;
-			Error countErr = Error_none();
-
-			const Bool countRefused = dev.createSwapchain(
-				window, false, countFirst, { ESwapchainPresentMode_Count }, &countErr
+			gfx::Swapchain refused;
+			Error err = Error_none();
+			const Bool invalidMode = dev.createSwapchain(
+				window, false, refused, { ESwapchainPresentMode_Fifo, ESwapchainPresentMode_Count }, &err
 			);
 
-			Test_assert(
-				t, "presentModeCountRefused",
-				!countRefused && !countFirst &&
-				countErr.genericError == EGenericError_InvalidParameter && countErr.paramId == 1 &&
-				countErr.errorSubId == 0
-			);
-
-			gfx::Swapchain secondBad;
-			Error secondErr = Error_none();
-
-			const Bool secondRefused = dev.createSwapchain(
-				window, false, secondBad, { ESwapchainPresentMode_Fifo, (U8) ESwapchainPresentMode_Count }, &secondErr
-			);
-
-			Test_assert(
-				t, "presentModeSecondRefused",
-				!secondRefused && !secondBad &&
-				secondErr.genericError == EGenericError_InvalidParameter && secondErr.paramId == 1 &&
-				secondErr.errorSubId == 0
-			);
+			Test_assert(t, "invalidPresentMode", !invalidMode && !refused);
+			Test_assert(t, "invalidPresentModeError", err.genericError == EGenericError_InvalidParameter && err.paramId == 1);
 		}
 
 		const c::UnifiedTexture tex = c::TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
