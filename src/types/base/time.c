@@ -27,6 +27,7 @@
 #include "types/base/string_base.h"
 #include "types/base/buffer_base.h"
 #include "types/base/mathi.h"
+#include "time_internal.h"
 #include <time.h>
 
 #ifdef _WIN32
@@ -52,6 +53,11 @@ Ns Time_now() {
 		return (Ns) U64_MAX;
 
 	return (Ns) ts.tv_sec * SECOND + (Ns) ts.tv_nsec;
+}
+
+Ns Time_monotonic() {
+	U64 frequency = 0;
+	return Time_readMonotonic(&frequency);
 }
 
 #if _PLATFORM_TYPE == PLATFORM_WEB
