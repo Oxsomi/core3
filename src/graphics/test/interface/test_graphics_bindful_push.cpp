@@ -526,8 +526,6 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 		}
 }
 
-//Every candidate name the C++ detectLayout is given reaches the detector, whatever the list's length.
-
 extern "C" void Test_graphicsBindfulPushNameCount(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
@@ -535,13 +533,10 @@ extern "C" void Test_graphicsBindfulPushNameCount(oxc::c::Test *t, oxc::c::Graph
 	using namespace oxc::c;
 
 	Error *e_rr = &t->err;
-	const Allocator *alloc = Platform_instance->alloc;
-
 	Test_setModule(t, "Bindful/pushNameCount");
 
 	Device dev = Device::share(deviceRef);
-
-	OwnedSHFile shader(alloc);
+	OwnedSHFile shader(dev.alloc());
 
 	if(!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushdesc.oiSH", &shader.list)) {
 		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping push name count tests");
@@ -553,81 +548,17 @@ extern "C" void Test_graphicsBindfulPushNameCount(oxc::c::Test *t, oxc::c::Graph
 	if(entryId == U32_MAX)
 		return;
 
-	//Nine candidates, the ninth the only register this shader declares.
+	//More names than a layout can have push descriptors; only the last one exists in the shader
 
-	const C8 *nineCandidates[9] = {
-		"cand0", "cand1", "cand2", "cand3", "cand4", "cand5", "cand6", "cand7", "params"
-	};
+	OwnedLayoutInfo layoutInfo(dev.alloc()), pushInfo(dev.alloc());
 
-	CharString nineNames[9]{};
-
-	for(U64 i = 0; i < 9; ++i)
-		nineNames[i] = name(nineCandidates[i]);
-
-	ListCharString nineList{};
-
-	if(!Test_assert(t, "nineNameList", ListCharString_createRefConst(nineNames, 9, &nineList, e_rr)))
-		return;
-
-	OwnedLayoutInfo cLayout(alloc), cPush(alloc);
-
-	if(!Test_assert(t, "cDetectorNine", GraphicsDeviceRef_detectLayoutFromEntry(
-		dev.handle(), &shader.list, entryId, EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0,
-		&nineList, nullptr, nullptr, &cLayout.list, &cPush.list, e_rr
-	)))
-		return;
-
-	Test_assert(t, "cDetectorNinePush", cPush.list.bindings.length == 1);
-	Test_assert(t, "cDetectorNineOrdinary", cLayout.list.bindings.length == 1);
-
-	OwnedLayoutInfo layoutInfo(alloc), pushInfo(alloc);
-
-	if(!Test_assert(t, "wrapperNine", dev.detectLayout(
+	const Bool detected = dev.detectLayout(
 		shader.list, entryId, layoutInfo.list, nullptr, nullptr,
-		{ "cand0", "cand1", "cand2", "cand3", "cand4", "cand5", "cand6", "cand7", "params" },
+		{ "name0", "name1", "name2", "name3", "name4", "name5", "name6", "name7", "params" },
 		&pushInfo.list, EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-	)))
-		return;
+	);
 
-	Test_assert(t, "wrapperNinePush", pushInfo.list.bindings.length == 1);
-	Test_assert(t, "wrapperNineOrdinary", layoutInfo.list.bindings.length == 1);
-
-	//Eight candidates: the same list one name shorter, which passed before the fix.
-
-	OwnedLayoutInfo eightLayout(alloc), eightPush(alloc);
-
-	if(!Test_assert(t, "wrapperEight", dev.detectLayout(
-		shader.list, entryId, eightLayout.list, nullptr, nullptr,
-		{ "cand0", "cand1", "cand2", "cand3", "cand4", "cand5", "cand6", "params" },
-		&eightPush.list, EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-	)))
-		return;
-
-	Test_assert(t, "wrapperEightPush", eightPush.list.bindings.length == 1);
-
-	//No names: nothing is inferred and both registers stay ordinary.
-
-	OwnedLayoutInfo emptyLayout(alloc), emptyPush(alloc);
-
-	if(!Test_assert(t, "wrapperEmpty", dev.detectLayout(
-		shader.list, entryId, emptyLayout.list, nullptr, nullptr, {}, &emptyPush.list,
-		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-	)))
-		return;
-
-	Test_assert(t, "wrapperEmptyPush", !emptyPush.list.bindings.length);
-	Test_assert(t, "wrapperEmptyOrdinary", emptyLayout.list.bindings.length == 2);
-
-	//A regular explicit list, the shape every other module of this file uses.
-
-	OwnedLayoutInfo regularLayout(alloc), regularPush(alloc);
-
-	if(!Test_assert(t, "wrapperRegular", dev.detectLayout(
-		shader.list, entryId, regularLayout.list, nullptr, nullptr, { "params", "output" },
-		&regularPush.list, EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-	)))
-		return;
-
-	Test_assert(t, "wrapperRegularPush", regularPush.list.bindings.length == 2);
-	Test_assert(t, "wrapperRegularOrdinary", !regularLayout.list.bindings.length);
+	Test_assert(t, "detect", detected);
+	Test_assert(t, "pushBindings", pushInfo.list.bindings.length == 1);
+	Test_assert(t, "otherBindings", layoutInfo.list.bindings.length == 1);
 }

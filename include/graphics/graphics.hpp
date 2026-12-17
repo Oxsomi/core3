@@ -1493,8 +1493,6 @@ namespace oxc {
 			}
 		};
 
-		//Only the list buffer is ours: its entries are refs into strings the caller owns.
-
 		template<> struct OwnedListFree<c::ListCharString> {
 			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
 				c::ListCharString_free(l, alloc);
@@ -2309,8 +2307,6 @@ namespace oxc {
 			//pushConstantName/pushDescriptorNames name the registers that are NOT ordinary bindings; the C
 			// side requires the matching out parameter to be null when its list is absent, which is enforced
 			// here by passing null through rather than by the caller remembering it.
-			//Every candidate name reaches the detector: the temporary list is sized from the caller's, and
-			// OXC3_MAX_PUSH_DESCRIPTORS bounds the bindings a push layout ends up with instead.
 
 			[[nodiscard]] c::Bool detectLayout(
 				const c::SHFile &binary, c::U32 entrypoint,
@@ -2324,9 +2320,7 @@ namespace oxc {
 			) noexcept {
 
 				const c::U64 count = pushDescriptorNames.size();
-
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
-
 				OwnedList<c::ListCharString> nameList(alloc);
 
 				if(count && !c::ListCharString_resize(&nameList.list, count, alloc, e_rr))
