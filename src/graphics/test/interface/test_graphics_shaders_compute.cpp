@@ -80,7 +80,9 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 			writeFile.list, "noSuchEntry", "Missing entry", missing, {}, nullptr, &missingErr
 		);
 
-		Test_assert(t, "missingEntry", !created && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 1);
+		Test_assert(
+			t, "missingEntry", !created && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 1
+		);
 	}
 
 	//128 slots, so the GPU written two group dispatch at the end has room for both groups
