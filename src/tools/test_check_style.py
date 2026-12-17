@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Accepted and rejected examples for the mechanical C/C++ spacing checks."""
 
+import json
 import os
 import re
 import subprocess
@@ -593,6 +594,183 @@ class CmakeCommentSpaceTests(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
             os.rmdir(directory)
+
+
+class ProjectConfigTests(unittest.TestCase):
+    """--config and --report: a project built on OxC3 checks its own folders."""
+
+    ACME = ["Copyright (C) 2026 ACME", "No warranty; see the project license."]
+    CONFIG = json.dumps({"extensions": [".c", ".py", ".hlsl"], "banner": {"file": "acme_banner.txt"},
+                         "pathComment": {"strip": ["src/"]}})
+
+    def write_tree(self, directory, files):
+        """Write {relative path: text} under directory."""
+        for rel, text in files.items():
+            path = os.path.join(directory, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="ascii", newline="\n") as f:
+                f.write(text)
+
+    def run_checker(self, directory, *extra):
+        """Run the checker over directory and return (exit code, combined output)."""
+        command = [sys.executable, check_style.__file__, directory, "--no-todo-report"] + list(extra)
+        result = subprocess.run(command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, check=False)
+        return result.returncode, result.stdout
+
+    def clean(self, rel, banner=None, body=None):
+        """A file that passes every rule: banner, blank line, path comment, tab body, single EOF newline."""
+        banner = banner or check_style.LICENSE_LINES
+        marker = "#" if rel.endswith(".py") else "//"
+        path = rel[len("src/"):] if rel.startswith("src/") else rel
+        if body is None:
+            body = "def main():\n\tpass\n" if rel.endswith(".py") else "int main(void)\n{\n\treturn 0;\n}\n"
+        return "".join(marker + line + "\n" for line in banner) + "\n" + marker + path + "\n\n" + body
+
+    def assertFixture(self, files, code, rules, needle=None, config=None):
+        """Run the ACME config over a fixture tree; check exit code, the fired rules and one message."""
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, dict({"acme_banner.txt": "\n".join(self.ACME) + "\n",
+                                     "style.json": config or self.CONFIG}, **files))
+            result = self.run_checker(d, "--config", "style.json", "--report", "report.json")
+            self.assertEqual(result[0], code, result[1])
+            with open(os.path.join(d, "report.json"), encoding="ascii") as f:
+                report = json.load(f)
+            self.assertEqual(sorted(report), rules)
+            if needle:
+                self.assertIn(needle, result[1])
+            return report
+
+    def test_default_output_unchanged(self):
+        """Without --config the output is the default run: same header, same rules, same wording."""
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, {"src/app/main.c": self.clean("src/app/main.c")})
+            code, out = self.run_checker(d)
+            self.assertEqual(code, 0)
+            expected = ("Scanning <root>\n  extensions     : .c, .cpp, .h, .hpp, .inc\n"
+                        "  max line length: 128\n  warn cap/file  : 20\n\nStyle check passed.\n")
+            self.assertEqual(out.replace(d, "<root>"), expected)
+
+    def test_config_refusals(self):
+        rows = [
+            ("unknown key", '{"pathComment": {"strip": []}, "colour": "blue"}', "unknown key 'colour'"),
+            ("missing banner file", '{"banner": {"file": "absent.txt"}}',
+             "missing file for key 'banner.file': 'absent.txt'"),
+            ("outside banner", '{"banner": {"file": "../outside.txt"}}', "inside the scanned root"),
+            ("bad regex", '{"banned": [{"name": "getenv", "pattern": "(", "message": "no"}]}',
+             "banned row 'getenv' has a bad regex"),
+            ("message not a string", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": 5}]}',
+             "'banned[0].message' must be a string"),
+            ("message named field", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "use {x}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message unpaired brace", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message two empty fields", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message mixed field forms", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {0}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message field with spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:4}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message bare empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("bannedBuiltin not an object", '{"bannedBuiltin": []}',
+             "'bannedBuiltin' must be an object of built-in row id to true or false"),
+            ("severity unknown rule", '{"severity": {"typo": "report"}}', "unknown rule 'severity.typo'"),
+            ("empty banner file", '{"banner": {"file": "empty.txt"}}', "empty file for key 'banner.file': 'empty.txt'"),
+            ("banned name of a built-in rule", '{"banned": [{"name": "B1", "pattern": "x"}]}',
+             "banned row 'B1' reuses the name of another rule"),
+        ]
+        for name, config, message in rows:
+            with self.subTest(name):
+                with tempfile.TemporaryDirectory() as d:
+                    files = {"style.json": config, "empty.txt": "", "src/app/main.c": self.clean("src/app/main.c")}
+                    self.write_tree(d, files)
+                    code, out = self.run_checker(d, "--config", "style.json")
+                    self.assertEqual(code, 2, out)
+                    self.assertIn(message, out)
+
+    def test_fix_indentation_refuses_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, {"style.json": "{}"})
+            code, out = self.run_checker(d, "--config", "style.json", "--fix-indentation")
+            self.assertEqual(code, 2, out)
+            self.assertIn("--fix-indentation runs over the default extensions only", out)
+
+    def test_banner(self):
+        changed = self.clean("src/app/changed.c", banner=self.ACME).replace("license", "licence")
+        rows = [
+            ("match", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME)}, 0, [], None),
+            ("changed line", {"src/app/changed.c": changed}, 1, ["banner"], "mismatch at expected line 2"),
+            ("hash banner for .py", {"src/app/main.py": self.clean("src/app/main.py", banner=self.ACME)}, 0, [], None),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle)
+
+    def test_path_comment(self):
+        wrong = self.clean("src/app/wrong.c", banner=self.ACME).replace("//app/wrong.c", "//wrong.c")
+        rows = [
+            ("right", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME)}, 0, [], None),
+            ("wrong", {"src/app/wrong.c": wrong}, 1, ["pathComment"], "file-path comment mismatch"),
+            ("python", {"src/app/main.py": self.clean("src/app/main.py", banner=self.ACME)}, 0, [], None),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle)
+
+    def test_banned_rows(self):
+        getenv = {"name": "getenv", "pattern": "\\bgetenv\\s*\\(",
+                  "message": "use the platform env API, not {}", "allowedIn": ["src/platform/"]}
+        config = json.dumps({**json.loads(self.CONFIG), "banned": [getenv]})
+        body = 'int main(void)\n{\n\tchar *path = getenv("HOME");\n\treturn path != 0;\n}\n'
+        rows = [
+            ("outside allowedIn", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
+             1, ["getenv"], "platform env API"),
+            ("inside allowedIn", {"src/platform/env.c": self.clean("src/platform/env.c", banner=self.ACME, body=body)},
+             0, [], None),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle, config)
+        braces = json.dumps({**json.loads(self.CONFIG), "banned": [{**getenv, "message": "{{{0}}} {0}"}]})
+        self.assertFixture({"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
+                           1, ["getenv"], "{getenv} getenv", braces)
+
+    def test_banned_builtin_off(self):
+        body = 'int main(void)\n{\n\tvoid *p = malloc(4);\n\treturn p != 0;\n}\n'
+        files = {"src/app/heap.c": self.clean("src/app/heap.c", banner=self.ACME, body=body)}
+        self.assertFixture(files, 1, ["B1"], "raw allocator")
+        config = json.dumps({**json.loads(self.CONFIG), "bannedBuiltin": {"B1": False}})
+        self.assertFixture(files, 0, [], None, config)
+
+    def test_hlsl_gets_text_rules_not_spacing(self):
+        body = "float4 shade(float2 uv)\n{\n\treturn (float)uv.x; \n}\n"   # a cast-spacing hit and a trailing space
+        self.assertFixture({"src/shade/main.hlsl": self.clean("src/shade/main.hlsl", banner=self.ACME, body=body)},
+                           1, ["trailingWhitespace"], "trailing space")
+
+    def test_severity_report_only(self):
+        body = "int main(void)\n{\n\treturn 0;  \n}\n"   # one trailing whitespace, no other violation
+        files = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)}
+        self.assertFixture(files, 1, ["trailingWhitespace"], "trailing space")
+        config = json.dumps({**json.loads(self.CONFIG), "severity": {"trailingWhitespace": "report"}})
+        report = self.assertFixture(files, 0, ["trailingWhitespace"], "Style check passed", config)
+        self.assertEqual(report, {"trailingWhitespace": {"src/app/main.c": 1}})
+        capped = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body="int x;  \n" * 25)}
+        report = self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
+        self.assertEqual(report["trailingWhitespace"]["src/app/main.c"], 25)
+        capped["src/app/main.c"] += "void *p = malloc(4);\n"
+        self.assertFixture(capped, 1, ["B1", "trailingWhitespace"], "warning limit reached", config)
+
+    def test_ignore_cmake_file(self):
+        config = json.dumps({**json.loads(self.CONFIG), "ignore": ["generated.cmake"]})
+        self.assertFixture({"generated.cmake": "#missing space\n"}, 0, [], config=config)
+
+    def test_long_banner(self):
+        banner = ["Line " + str(i) for i in range(31)]
+        files = {"acme_banner.txt": "\n".join(banner), "src/app/main.c": self.clean("src/app/main.c", banner)}
+        self.assertFixture(files, 0, [])
 
 
 if __name__ == "__main__":

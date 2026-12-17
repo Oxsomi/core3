@@ -287,6 +287,12 @@ class oxc3(ConanFile):
 
 		copy(self, "*.cmake", os.path.join(root, "cmake"), os.path.join(self.package_folder, "cmake"))
 
+		style_src = os.path.join(root, "src", "tools")
+		style_dst = os.path.join(self.package_folder, "tools", "style")
+		copy(self, "check_style.py", style_src, style_dst)
+		copy(self, "style_layout.py", style_src, style_dst)
+		copy(self, "style_spacing.py", style_src, style_dst)
+
 		inc_src = os.path.join(root, "include")
 		inc_dst = os.path.join(self.package_folder, "include")
 		copy(self, "*.h", inc_src, inc_dst)
