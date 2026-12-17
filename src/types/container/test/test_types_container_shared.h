@@ -25,6 +25,8 @@
 
 void Test_string(Test *test);
 void Test_stringOps(Test *test);   //CharString beyond number conversion
+//Defined in the C++ TU test_types_container_string_mut_replace_transform.cpp
+void Test_stringMutReplaceTransform(Test *test);   //replace, replaceAll, transform, toLower, toUpper, formatPath
 void Test_containerBuffer(Test *test);
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative
 void Test_list(Test *test);
