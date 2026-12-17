@@ -99,6 +99,72 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	)
 		goto clean;
 
+	//A resize replaces the images that queued pulls of this swapchain would read, so those pulls can never
+	// complete: drop them the way a lost device does, the stream hears that it failed and the other callbacks
+	// never fire. The entries are collected and erased under the device lock first and the lock is released
+	// before any callback runs, since user code must not run under a lock. Pulls of other resources keep their
+	// place and stay queued, and pulls already recorded are waited out above.
+
+	{
+		const ELockAcquire acqPulls = SpinLock_lock(&device->lock, U64_MAX);
+
+		if(acqPulls < ELockAcquire_Success)
+			retError(clean, Error_invalidState(0, "Swapchain_resize() can't drop queued pulls while recording commands"));
+
+		const Allocator *alloc = GraphicsDevice_getAlloc(device);
+
+		U64 dropCount = 0;
+
+		for(U64 i = 0; i < device->pendingPulls.length; ++i)
+			if(device->pendingPulls.ptr[i].resource == swapchainRef)
+				++dropCount;
+
+		ListDevicePendingPull droppedPulls = (ListDevicePendingPull) { 0 };
+		Bool collected = true;
+
+		if(dropCount)
+			collected = ListDevicePendingPull_create(dropCount, alloc, &droppedPulls, e_rr);
+
+		if(collected) {
+
+			for(U64 i = 0, d = 0; i < device->pendingPulls.length;) {
+
+				if(device->pendingPulls.ptr[i].resource != swapchainRef) {
+					++i;
+					continue;
+				}
+
+				droppedPulls.ptrNonConst[d] = device->pendingPulls.ptr[i];
+				++d;
+
+				//Can't fail: dropCount entries mean the list is managed, and the index is in bounds.
+				ListDevicePendingPull_erase(&device->pendingPulls, i, e_rr);
+			}
+		}
+
+		SpinLock_unlock(&device->lock);
+
+		if(!collected) {
+			s_uccess = false;
+			goto clean;
+		}
+
+		for(U64 i = 0; i < droppedPulls.length; ++i) {
+
+			DevicePendingPull *drop = &droppedPulls.ptrNonConst[i];
+
+			if(drop->stream && drop->streamCallback)
+				drop->streamCallback(drop->resource, false, drop->context);
+
+			Buffer_free(&drop->textureData, alloc);
+			RefPtr_dec(&drop->resource);
+			RefPtr_dec(&drop->stagingReadback);
+			RefPtr_dec(&drop->stream);
+		}
+
+		ListDevicePendingPull_free(&droppedPulls, alloc);
+	}
+
 	//Otherwise, we properly resize
 
 	//Even a return to the original size needs new images after a failed replacement.

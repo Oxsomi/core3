@@ -1861,6 +1861,23 @@ Bool GraphicsDevice_isInFlight(const GraphicsDevice *device, RefPtr *resource) {
 	return HashSetRefPtr_find(&device->resourcesInFlight[device->fifId], &resource) != U64_MAX;
 }
 
+//A recorded pull reads its resource until the frame it was recorded in completes, so the resource counts as
+// in flight for as long as it sits in a pullsInFlight slot, exactly like a command list reference would.
+
+static Bool GraphicsDevice_resourceHasPullInFlight(const GraphicsDevice *device, const RefPtr *resource) {
+
+	for(U64 i = 0; i < device->framesInFlight; ++i) {
+
+		const ListDevicePendingPull *pulls = &device->pullsInFlight[i];
+
+		for(U64 j = 0; j < pulls->length; ++j)
+			if(pulls->ptr[j].resource == resource)
+				return true;
+	}
+
+	return false;
+}
+
 Bool GraphicsDevice_isInAnyFlight(const GraphicsDevice *device, RefPtr *resource) {
 
 	if(!device || !resource)
@@ -1870,7 +1887,7 @@ Bool GraphicsDevice_isInAnyFlight(const GraphicsDevice *device, RefPtr *resource
 		if(HashSetRefPtr_find(&device->resourcesInFlight[i], &resource) != U64_MAX)
 			return true;
 
-	return false;
+	return GraphicsDevice_resourceHasPullInFlight(device, resource);
 }
 
 Bool GraphicsDevice_reserveInFlight(GraphicsDevice *device, const Allocator *alloc, Error *e_rr) {
