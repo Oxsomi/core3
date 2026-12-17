@@ -52,6 +52,11 @@ Bool SRFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(srFile->nodes.length || srFile->names.entryStrings.length)
 		retError(clean, Error_invalidParameter(4, 0, "SRFile_read()::srFile is already present, possible memleak"));
 
+	//A created output owns its names storage up front; reading into it would overwrite and leak it
+
+	if(DLFile_isAllocated(&srFile->names) || srFile->names.entryStrings.ptr || srFile->names.cache.ptr)
+		retError(clean, Error_invalidParameter(4, 1, "SRFile_read()::srFile already owns names storage, possible memleak"));
+
 	if(*offset & 15)
 		retError(clean, Error_unsupportedOperation(0, "SRFile_read() at misaligned offset is unsupported (16-byte)"));
 

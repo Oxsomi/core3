@@ -406,6 +406,7 @@ OXC3_TEST_MAIN(formats_oiSR) {
 	Test_SRFileCreateAndWriteGuards(&t);
 	Test_SRReadHugeCounts(&t);
 	Test_SRWriteFailures(&t);
+	Test_SRReadIntoCreated(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

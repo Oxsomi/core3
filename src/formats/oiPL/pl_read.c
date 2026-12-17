@@ -43,6 +43,11 @@ Bool PLFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(plFile->bindings.length || plFile->names.entryStrings.length)
 		retError(clean, Error_invalidOperation(0, "PLFile_read()::plFile isn't empty, might indicate memleak"));
 
+	//A created output owns its names storage up front; reading into it would overwrite and leak it
+
+	if(DLFile_isAllocated(&plFile->names) || plFile->names.entryStrings.ptr || plFile->names.cache.ptr)
+		retError(clean, Error_invalidOperation(1, "PLFile_read()::plFile already owns names storage, might indicate memleak"));
+
 	gotoIfError3(clean, StreamCursor_create(streamRef, 0, false, alloc, &cursor, e_rr));
 
 	if (!isSubFile) {
