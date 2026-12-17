@@ -2014,6 +2014,7 @@ static void Test_deferInterrupts(Test *t) {
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
+void Test_platformsWindowDeviceHpp(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2032,6 +2033,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
+	Test_platformsWindowDeviceHpp(&t);
 
 	Test_platformsKeyboard(&t);
 	Test_platformsMouse(&t);
