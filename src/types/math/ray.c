@@ -31,7 +31,7 @@ Bool Ray##T##_fromViewport(T##x4x4 inverseViewProjection, T ndcX, T ndcY, Ray##T
 	const T##x4 a = T##x4x4_transform(inverseViewProjection, T##x4_create4(ndcX, ndcY, 1, 1));                  \
 	const T##x4 b = T##x4x4_transform(inverseViewProjection, T##x4_create4(ndcX, ndcY, 0.5##suffix, 1));        \
 																												\
-	if(T##x4_w(a) == 0 || T##x4_w(b) == 0)                                                                      \
+	if(!ray || T##x4_w(a) == 0 || T##x4_w(b) == 0)                                                              \
 		return false;                                                                                           \
 																												\
 	const T##x4 pa = T##x4_div(a, T##x4_xxxx4(T##x4_w(a)));                                                     \
