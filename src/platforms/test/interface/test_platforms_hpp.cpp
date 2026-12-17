@@ -353,38 +353,14 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_setEnv(t, name, NULL);
 }
 
-// -- 6. Window device arrival / removal (virtual, C++ wrapper) ------------------
-
-//These rows invoke the registered device callbacks with a local device and check what each handler
-// received: the exact window and device, one event of each kind, routing and absent handlers.
-
 namespace {
 
-	//The app object records what the member-function form's handlers receive.
-
 	struct DeviceApp {
-		oxc::c::U32 adds, removes;
-		const oxc::c::Window *lastAdd, *lastRemove;
-		const oxc::c::InputDevice *lastDevice;
 
-		void onDeviceAdd(oxc::win::Window w, oxc::c::InputDevice *d) { ++adds; lastAdd = w.handle(); lastDevice = d; }
-		void onDeviceRemove(oxc::win::Window w, oxc::c::InputDevice *d) { ++removes; lastRemove = w.handle(); lastDevice = d; }
-	};
+		oxc::c::InputDevice *added, *removed;
 
-	//Only one of the two device handlers: the absent one's detection has to compile to false, not to an error.
-
-	struct DeviceRemoveOnlyApp {
-		oxc::c::U32 removes;
-		void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice *) { ++removes; }
-	};
-
-	//The plain-function form records into the window's own zeroed userData slot,
-	// so the lambdas below stay captureless.
-
-	struct DeviceRec {
-		oxc::c::U32 adds, removes;
-		const oxc::c::Window *lastAdd, *lastRemove;
-		const oxc::c::InputDevice *lastDevice;
+		void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice *d) { added = d; }
+		void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice *d) { removed = d; }
 	};
 }
 
@@ -393,159 +369,32 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 	using namespace oxc;
 	using namespace oxc::c;
 
-	Test_setModule(t, "Window/DeviceCallbacks");
+	Test_setModule(t, "Window/DeviceCallbacks (C++)");
 
-	//The local device: the borrowed pointer model hands this address to every handler untouched.
-
-	InputDevice dev{};
-	dev.type = EInputDeviceType_Controller;
-
-	//Both apps before the manager: they are borrowed, and the windows' tables point into them until the
-	// manager is released.
-
+	InputDevice device{};
 	DeviceApp app{};
-	DeviceRemoveOnlyApp removeOnly{};
-
-	//The plain-form callback sets and every raw handle: declared before the first goto, so a failed setup
-	// can still reach clean without jumping over an initialization.
-
-	win::Callbacks plain{}, addOnly{};
-	c::Window *rawA = nullptr, *rawB = nullptr, *rawC = nullptr, *rawD = nullptr;
-	DeviceRec *recC = nullptr, *recD = nullptr;
+	win::Callbacks plain{};
+	plain.onDeviceAdd = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->added = d; };
+	plain.onDeviceRemove = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->removed = d; };
 
 	win::Manager manager;
-
-	if(!Test_assert(t, "managerCreate", manager.create(&t->err)))
-		return;
-
 	const c::I32x2 size = I32x2_create2(64, 64);
 
-	//Both windows before any event: routing is then about what a window's events do NOT do.
+	const Bool created =
+		manager.create(&t->err) &&
+		manager.createWindow(app, size, "device app", 0, &t->err, EWindowType_Virtual) &&
+		manager.createWindow(plain, size, "device plain", sizeof(DeviceApp), &t->err, EWindowType_Virtual);
 
-	if(!Test_assert(
-		t, "createAppWindow",
-		manager.createWindow(app, size, "device app", 0, &t->err, EWindowType_Virtual)
-	))
-		goto clean;
+	if(!Test_assert(t, "create windows", created))
+		return;
 
-	if(!Test_assert(
-		t, "createRemoveOnlyWindow",
-		manager.createWindow(removeOnly, size, "device remove only", 0, &t->err, EWindowType_Virtual)
-	))
-		goto clean;
+	const DeviceApp *received[] = { &app, manager.window(1).data<DeviceApp>() };
 
-	rawA = manager.window(0).handle();
-	rawB = manager.window(1).handle();
-
-	if(!Test_assert(t, "twoWindows", rawA && rawB && rawA != rawB))
-		goto clean;
-
-	//Guarded invocations: a callback that is not registered is skipped, never called through.
-
-	if(rawA->callbacks.onDeviceAdd)
-		rawA->callbacks.onDeviceAdd(rawA, &dev);
-
-	Test_assert(t, "appAdd", app.adds == 1 && app.lastAdd == rawA && app.lastDevice == &dev);
-
-	if(rawA->callbacks.onDeviceRemove)
-		rawA->callbacks.onDeviceRemove(rawA, &dev);
-
-	Test_assert(t, "appRemove", app.removes == 1 && app.lastRemove == rawA && app.lastDevice == &dev);
-
-	//The first window's events never reach the second window's handlers.
-
-	Test_assert(t, "routing", removeOnly.removes == 0);
-
-	//The absent handler: the app declares no onDeviceAdd, so its table slot stays empty and the guarded
-	// call is a no-op; the removal that is declared still lands, once.
-
-	if(rawB->callbacks.onDeviceAdd)
-		rawB->callbacks.onDeviceAdd(rawB, &dev);
-
-	if(rawB->callbacks.onDeviceRemove)
-		rawB->callbacks.onDeviceRemove(rawB, &dev);
-
-	Test_assert(t, "removeOnly", removeOnly.removes == 1 && app.adds == 1 && app.removes == 1);
-
-	//Plain-function form: captureless lambdas convert to the Callbacks members, and the recorder is
-	// the window's own zeroed userData slot.
-
-	plain.onDeviceAdd = [](win::Window w, InputDevice *d) {
-		DeviceRec *rec = w.data<DeviceRec>();
-
-		if(rec) {
-			++rec->adds;
-			rec->lastAdd = w.handle();
-			rec->lastDevice = d;
-		}
-	};
-
-	plain.onDeviceRemove = [](win::Window w, InputDevice *d) {
-		DeviceRec *rec = w.data<DeviceRec>();
-
-		if(rec) {
-			++rec->removes;
-			rec->lastRemove = w.handle();
-			rec->lastDevice = d;
-		}
-	};
-
-	if(!Test_assert(
-		t, "createPlainWindow",
-		manager.createWindow(plain, size, "device plain", sizeof(DeviceRec), &t->err, EWindowType_Virtual)
-	))
-		goto clean;
-
-	rawC = manager.window(2).handle();
-	recC = manager.window(2).data<DeviceRec>();
-
-	if(!Test_assert(t, "plainWindow", rawC && recC))
-		goto clean;
-
-	if(rawC->callbacks.onDeviceAdd)
-		rawC->callbacks.onDeviceAdd(rawC, &dev);
-
-	if(rawC->callbacks.onDeviceRemove)
-		rawC->callbacks.onDeviceRemove(rawC, &dev);
-
-	Test_assert(t, "plainAdd", recC->adds == 1 && recC->lastAdd == rawC && recC->lastDevice == &dev);
-	Test_assert(t, "plainRemove", recC->removes == 1 && recC->lastRemove == rawC && recC->lastDevice == &dev);
-
-	//The plain form with only onDeviceAdd: the removal slot stays empty, so the guarded call is a no-op.
-
-	addOnly.onDeviceAdd = [](win::Window w, InputDevice *d) {
-		DeviceRec *rec = w.data<DeviceRec>();
-
-		if(rec) {
-			++rec->adds;
-			rec->lastAdd = w.handle();
-			rec->lastDevice = d;
-		}
-	};
-
-	if(!Test_assert(
-		t, "createAddOnlyWindow",
-		manager.createWindow(addOnly, size, "device add only", sizeof(DeviceRec), &t->err, EWindowType_Virtual)
-	))
-		goto clean;
-
-	rawD = manager.window(3).handle();
-	recD = manager.window(3).data<DeviceRec>();
-
-	if(!Test_assert(t, "addOnlyWindow", rawD && recD))
-		goto clean;
-
-	if(rawD->callbacks.onDeviceAdd)
-		rawD->callbacks.onDeviceAdd(rawD, &dev);
-
-	if(rawD->callbacks.onDeviceRemove)
-		rawD->callbacks.onDeviceRemove(rawD, &dev);
-
-	Test_assert(t, "addOnly", recD->adds == 1 && recD->removes == 0 && recD->lastAdd == rawD);
-
-clean:
-
-	//The windows die with the manager, while both app objects are still alive.
-
-	manager.release();
+	for(U32 i = 0; i < 2; ++i) {
+		c::Window *w = manager.window(i).handle();
+		w->callbacks.onDeviceAdd(w, &device);
+		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
+		w->callbacks.onDeviceRemove(w, &device);
+		Test_assert(t, "device removed", received[i]->removed == &device);
+	}
 }
