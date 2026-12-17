@@ -354,6 +354,18 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 			c::Test_assert(t, "swapchainBorrowsImages", !(tex.resource.flags & c::EGraphicsResourceFlag_InternalOwnsImages));
 
+			{
+				using namespace oxc::c;
+
+				const GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
+				GraphicsInstance *instance = RefPtr_data(device->instance, GraphicsInstance);
+				const U64 errors = GraphicsInstance_getValidationErrors(instance);
+
+				Test_assert(t, "presentWithoutCommands",
+					dev.submit({}, { &swapchain }, 0, 0, e_rr) && GraphicsInstance_getValidationErrors(instance) == errors
+				);
+			}
+
 			CommandList commandList;
 
 			if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
