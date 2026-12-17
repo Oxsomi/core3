@@ -29,6 +29,10 @@
 #include "types/mesh/mesh.h"
 #include "types/math/vec4f.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 typedef struct RefPtr RefPtr;
 typedef RefPtr StreamRef;
 
@@ -90,3 +94,7 @@ void Test_meshTrianglesMatch(Test *t, const C8 *name, const MeshResult *a, const
 
 Bool Test_near(F32 a, F32 b);
 Bool Test_nearNormal(F32x4 n, F32 x, F32 y, F32 z);
+
+#ifdef __cplusplus
+	}
+#endif
