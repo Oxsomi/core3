@@ -401,7 +401,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			if((detectFlags & EDetectDescriptorLayoutFlags_AssumePushDescriptors) && count == 1 && !isSampler)
 				isPushDescriptor = true;
 
-			//Stays a scan: the set is the caller's, at most OXC3_MAX_PUSH_DESCRIPTORS; the oiSH name only probes.
+			//Stays a scan: the set is the caller's own, whatever its length; the oiSH name only probes.
 
 			else for(U64 k = 0; k < (!pushDescriptors ? 0 : pushDescriptors->length); ++k)
 				if (CharString_equalsString(&reg->name, &pushDescriptors->ptr[k], EStringCase_Sensitive)) {

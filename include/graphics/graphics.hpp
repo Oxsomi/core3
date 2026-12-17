@@ -1493,6 +1493,14 @@ namespace oxc {
 			}
 		};
 
+		//Only the list buffer is ours: its entries are refs into strings the caller owns.
+
+		template<> struct OwnedListFree<c::ListCharString> {
+			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
+				c::ListCharString_free(l, alloc);
+			}
+		};
+
 		template<typename T>
 		struct OwnedList {
 
@@ -2301,6 +2309,8 @@ namespace oxc {
 			//pushConstantName/pushDescriptorNames name the registers that are NOT ordinary bindings; the C
 			// side requires the matching out parameter to be null when its list is absent, which is enforced
 			// here by passing null through rather than by the caller remembering it.
+			//Every candidate name reaches the detector: the temporary list is sized from the caller's, and
+			// OXC3_MAX_PUSH_DESCRIPTORS bounds the bindings a push layout ends up with instead.
 
 			[[nodiscard]] c::Bool detectLayout(
 				const c::SHFile &binary, c::U32 entrypoint,
@@ -2313,24 +2323,23 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				c::CharString names[OXC3_MAX_PUSH_DESCRIPTORS];
-				c::ListCharString nameList{};
+				const c::U64 count = pushDescriptorNames.size();
 
-				const c::U64 count =
-					pushDescriptorNames.size() < OXC3_MAX_PUSH_DESCRIPTORS ?
-					pushDescriptorNames.size() : OXC3_MAX_PUSH_DESCRIPTORS;
+				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
+
+				OwnedList<c::ListCharString> nameList(alloc);
+
+				if(count && !c::ListCharString_resize(&nameList.list, count, alloc, e_rr))
+					return false;
 
 				for(c::U64 i = 0; i < count; ++i)
-					names[i] = name(pushDescriptorNames.begin()[i]);
-
-				if(count)
-					(void) c::ListCharString_createRefConst(names, count, &nameList, nullptr);
+					nameList.list.ptrNonConst[i] = name(pushDescriptorNames.begin()[i]);
 
 				const c::CharString pushName = pushConstantName ? name(pushConstantName) : c::CharString{};
 
 				return c::GraphicsDeviceRef_detectLayoutFromEntry(
 					handle(), &binary, entrypoint, flags, detectFlags,
-					count ? &nameList : nullptr,
+					count ? &nameList.list : nullptr,
 					pushConstantName ? &pushName : nullptr,
 					pushConstantOut,
 					&info,

@@ -92,6 +92,7 @@ void Test_graphicsBindfulAtomicFloat(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulPushConstants(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulPushTexture(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsBindfulPushNameCount(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulStaticSampler(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulStaticSamplerByValue(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulReservedSpace(Test *t, GraphicsDeviceRef *deviceRef);
