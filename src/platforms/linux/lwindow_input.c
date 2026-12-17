@@ -732,12 +732,26 @@ static void LWindow_kbKeymap(
 	lwin->xkbState = newState;
 }
 
+static Bool LWindow_isOwnSurface(Window *w, struct wl_surface *surface) {
+
+	LWindow *lwin = WindowExt(w, LWindow);
+
+	if(!surface)
+		return false;
+
+	return surface == (struct wl_surface*) w->nativeHandle || (lwin && surface == lwin->barSurface);
+}
+
 static void LWindow_kbEnter(
 	void *data, struct wl_keyboard *kb,
 	U32 serial, struct wl_surface *surface, struct wl_array *keys
 ) {
-	(void) kb; (void) serial; (void) surface; (void) keys;
+	(void) kb; (void) serial; (void) keys;
 	Window *w = (Window*) data;
+
+	if(!LWindow_isOwnSurface(w, surface))
+		return;
+
 	w->flags |= EWindowFlags_IsFocussed;
 
 	if(w->callbacks.onUpdateFocus)
@@ -748,8 +762,11 @@ static void LWindow_kbLeave(
 	void *data, struct wl_keyboard *kb,
 	U32 serial, struct wl_surface *surface
 ) {
-	(void) kb; (void) serial; (void) surface;
+	(void) kb; (void) serial;
 	Window  *w    = (Window*) data;
+
+	if(!LWindow_isOwnSurface(w, surface))
+		return;
 
 	//Reset all key states on focus loss, matching Windows WM_KILLFOCUS behavior
 	for(U64 i = 0; i < w->devices.length; ++i) {
@@ -949,6 +966,10 @@ static void LWindow_kbKey(
 	(void) kb; (void) serial; (void) time;
 
 	Window  *w    = (Window*) data;
+
+	if(!(w->flags & EWindowFlags_IsFocussed))
+		return;
+
 	LWindow *lwin = WindowExt(w, LWindow);
 
 	if(!lwin->xkbState)
