@@ -524,8 +524,6 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 	if(!lwin->frameReady)
 		goto clean;
 
-	lwin->frameReady = false;
-
 	//Find a free buffer
 	U64 chosen = U64_MAX;
 
@@ -542,8 +540,6 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 		retError(clean, Error_invalidState(0, "Window_presentPhysical() all buffers held by compositor"));
 
 	struct wl_surface *surface = (struct wl_surface*) w->nativeHandle;
-
-	lwin->bufferBusy[chosen] = true;
 
 	U32 height = lwin->height | ((U32) lwin->heightHi8 << 16);
 	U64 stride = (U64) lwin->pixelStride * height;
@@ -578,6 +574,10 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 
 	lwin->frameCallback = wl_surface_frame(surface);
 	wl_callback_add_listener(lwin->frameCallback, &LWindow_frameListener, w);
+
+	//The frame stays eligible until the commit is armed, so a present refused above can be retried.
+	lwin->frameReady         = false;
+	lwin->bufferBusy[chosen] = true;
 
 	wl_surface_commit(surface);
 
