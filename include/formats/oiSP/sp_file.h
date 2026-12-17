@@ -176,7 +176,7 @@ Bool ESPField_parsePath(CharString path, ESPField *field, U8 *index);
 const C8 *ESPField_reason(ESPField field);
 const C8 *ESPField_domain(ESPField field);
 
-//The widest value a field stores; SPFile_supply refuses anything above it rather than truncating.
+//The largest value SPFile_read accepts or the field can store; SPFile_supply refuses anything above it.
 
 U32 ESPField_maxValue(ESPField field);
 
