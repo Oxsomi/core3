@@ -1255,9 +1255,11 @@ void VK_WRAP_FUNC(CommandList_process)(
 				VkBuffer vertexBuffers[16] = { 0 };
 				VkDeviceSize vertexBufferOffsets[16] = { 0 };
 
-				U32 start = 16, end = 0;
+				U32 firstSlot = 16, lastSlot = 0;
 
-				//Fill vertexBuffers and find start/end range.
+				//Fill vertexBuffers over the whole span of non-empty slots and remember what is bound, so the span
+				// can be bound in runs that never hold a slot without a buffer: binding a slot without a buffer would
+				// pass VK_NULL_HANDLE to vkCmdBindVertexBuffers, which needs the nullDescriptor feature.
 				//And ensure bound buffers can't be accidentally transitioned while render hasn't ended yet.
 
 				for(U32 i = 0; i < 16; ++i) {
@@ -1269,27 +1271,48 @@ void VK_WRAP_FUNC(CommandList_process)(
 						continue;
 
 					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
-
-						if(start == 16)
-							start = i;
-
-						end = i + 1;
-
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
 					}
+
+					if(firstSlot == 16)
+						firstSlot = i;
+
+					lastSlot = i + 1;
 
 					vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;
 					vertexBufferOffsets[i] = offset;
 				}
 
-				if(end > start)
+				//Bind each run of neighbouring non-empty slots in the span with its own call; an empty slot inside
+				// the span ends the run instead of being bound. A run that reaches the last slot is bound after the loop.
+
+				U32 runStart = firstSlot;
+
+				for(U32 i = firstSlot; i < lastSlot; ++i) {
+
+					if(vertexBuffers[i])
+						continue;
+
+					if(i > runStart)
+						deviceExt->cmdBindVertexBuffers(
+							temp->buffer,
+							runStart,
+							i - runStart,
+							&(vertexBuffers)[runStart],
+							&(vertexBufferOffsets)[runStart]
+						);
+
+					runStart = i + 1;
+				}
+
+				if(lastSlot > runStart)
 					deviceExt->cmdBindVertexBuffers(
 						temp->buffer,
-						start,
-						end - start,
-						&(vertexBuffers)[start],
-						&(vertexBufferOffsets)[start]
+						runStart,
+						lastSlot - runStart,
+						&(vertexBuffers)[runStart],
+						&(vertexBufferOffsets)[runStart]
 					);
 			}
 
