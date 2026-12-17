@@ -89,6 +89,32 @@ if(EnableTests)
 	target_link_libraries(OxC3_platforms_interface_dylib_test PUBLIC OxC3_platforms)
 	set_target_properties(OxC3_platforms_interface_dylib_test PROPERTIES FOLDER Oxsomi/test/platforms)
 
+	add_library(OxC3_platforms_ext_good SHARED "test/extmod/ext_good.c" CMakeLists.txt)
+	target_include_directories(OxC3_platforms_ext_good PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
+	set_target_properties(OxC3_platforms_ext_good PROPERTIES
+		OUTPUT_NAME OxC3_platforms_ext_good_dylib_test
+		FOLDER Oxsomi/test/platforms
+	)
+
+	add_library(OxC3_platforms_ext_bad SHARED "test/extmod/ext_bad.c" CMakeLists.txt)
+	target_include_directories(OxC3_platforms_ext_bad PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
+	set_target_properties(OxC3_platforms_ext_bad PROPERTIES
+		OUTPUT_NAME OxC3_platforms_ext_bad_dylib_test
+		FOLDER Oxsomi/test/platforms
+	)
+
+	set(_extmod_platform_header "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/${platform}/extmod_platform_${platform}.h")
+	set(_extmod_gen_dir "")
+
+	if(EXISTS "${_extmod_platform_header}")
+		set(_extmod_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/extmod_platform")
+		file(MAKE_DIRECTORY "${_extmod_gen_dir}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_extmod_platform_header}")
+		configure_file("${_extmod_platform_header}" "${_extmod_gen_dir}/extmod_platform.h" COPYONLY)
+	endif()
+
+	set(OXC3_extmodGenDir "${_extmod_gen_dir}" CACHE INTERNAL "Extension test's generated platform header folder, for the test targets only" FORCE)
+
 endif()
 
 if(EnableTests AND OxC3TestExecutables)
@@ -130,6 +156,12 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	target_link_libraries(OxC3_plinttst PUBLIC OxC3_platforms OxC3_types_test OxC3_platforms_interface_dylib_test)
+
+	if(_extmod_gen_dir)
+		target_include_directories(OxC3_plinttst PRIVATE "${_extmod_gen_dir}")
+	endif()
+
+	add_dependencies(OxC3_plinttst OxC3_platforms_ext_good OxC3_platforms_ext_bad)
 	set_target_properties(OxC3_plinttst PROPERTIES FOLDER Oxsomi/test/platforms)
 
 	add_virtual_files(

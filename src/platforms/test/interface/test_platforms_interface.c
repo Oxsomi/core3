@@ -2015,6 +2015,20 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
+Bool Test_extensionFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	(void) allocator;
+	(void) length;
+	(void) output;
+	retError(clean, Error_outOfMemory(0, "Test_extensionFailAlloc() forced failure"));
+
+clean:
+	return s_uccess;
+}
+
+void Test_extension(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2055,6 +2069,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_virtualPlatformOwned(&t);
 
 	Test_dynamicLibrary(&t);
+	Test_extension(&t);
 
 	Test_resolution(&t);
 	Test_windowNullguards(&t);

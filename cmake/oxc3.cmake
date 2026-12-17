@@ -221,6 +221,12 @@ function(oxc3_add_bundled_test)
 
 	add_dependencies(${T_TARGET} OxC3_platforms_interface_dylib_test)
 
+	add_dependencies(${T_TARGET} OxC3_platforms_ext_good OxC3_platforms_ext_bad)
+
+	if(OXC3_extmodGenDir)
+		target_include_directories(${T_TARGET} PRIVATE "${OXC3_extmodGenDir}")
+	endif()
+
 	# platforms_interface reads these through the virtual file system, same as OxC3_plinttst does
 
 	add_virtual_files(
