@@ -197,10 +197,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 	gotoIfError3(clean, RTAS_validateDeviceBuffer(&inputBuffer, e_rr));
 	gotoIfError3(clean, RTAS_validateDeviceBuffer(&entryBuffer, e_rr));
 
-	//The build inputs must sit at 128 aligned device addresses on both APIs
-	// (VUID-vkCmdBuildAccelerationStructuresKHR-micromap-11552).
-	//OxC3's own ASRead buffers are allocated that aligned when micromaps are on, so only a caller supplied
-	// OFFSET can break this, which is why it is checked here where the mistake is visible.
+	//OxC3's own ASRead buffers are allocated 128 byte aligned when micromaps are on, so only a caller supplied
+	// offset can break this.
 
 	const U64 inputAddr = DeviceBufferRef_ptr(inputBuffer.buffer)->resource.deviceAddress + inputBuffer.offset;
 	const U64 entryAddr = DeviceBufferRef_ptr(entryBuffer.buffer)->resource.deviceAddress + entryBuffer.offset;

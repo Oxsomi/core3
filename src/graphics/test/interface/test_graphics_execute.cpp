@@ -1356,7 +1356,7 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		};
 
 		const DeviceData misaligned = {
-			.buffer = positionData.buffer, .offset = positionData.offset + 1, .len = positionData.len - 1
+			.buffer = positionData.buffer, .offset = positionData.offset + 1
 		};
 
 		const auto refused = [&](const C8 *name, const DeviceData &input, const DeviceData &entry, U32 subId) {
@@ -1378,10 +1378,7 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		refused("ommMisalignedEntry", positionData, misaligned, 2);
 	}
 
-	else
-		Test_print(
-			t, "Device lacks opacity micromaps (Vulkan needs VK_KHR_opacity_micromap), skipping alignment tests"
-		);
+	else Test_print(t, "Device lacks opacity micromaps, skipping alignment tests");
 
 	const c::BLASGeometry blasInfoGeometry = c::BLASGeometry_unindexed(c::ETextureFormatId_RGBA32f, 0, 16, positionData);
 
