@@ -1078,9 +1078,7 @@ Bool HDR_readParallel(
 
 	U64 end = 0;
 
-	//The caller's info only counts once the decode and the output write both succeeded, so the second header
-	// lands in the local temp instead. The same header bytes give it the same dimensions, which is what the
-	// sizing below keeps using, and *info only takes the temp's value after the write
+	//info is only written once everything succeeded
 
 	gotoIfError3(clean, HDR_readBegin(body, flags, &head, output, jobs, alloc, &pending, e_rr));
 	gotoIfError3(clean, HDR_readEnd(&pending, &end, e_rr));
