@@ -20,21 +20,17 @@
 
 #include "@types.hlsli"
 
-//Fullscreen triangle: position from slot 0, color from slot 2, slot 1 empty. The color input pins its
-// SPIR-V location so it lands on the layout's attribute 2.
-
-struct DepthLayerOutput {
+struct VSOutput {
 	F32x4 pos : SV_POSITION;
 	F32x4 color : TEXCOORD0;
 };
 
+//The locations are explicit, since SPIRV would otherwise number them 0 and 1
+
 [shader("vertex")]
-DepthLayerOutput main(
-	[[vk::location(0)]] F32x2 pos : TEXCOORD0,
-	[[vk::location(2)]] F32x4 color : TEXCOORD2
-) {
-	DepthLayerOutput output;
-	output.pos = F32x4(pos.x, pos.y, 0, 1);
+VSOutput main([[vk::location(0)]] F32x2 pos : TEXCOORD0, [[vk::location(2)]] F32x4 color : TEXCOORD2) {
+	VSOutput output;
+	output.pos = F32x4(pos, 0, 1);
 	output.color = color;
 	return output;
 }
