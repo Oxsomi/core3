@@ -557,6 +557,16 @@ Bool GraphicsDeviceRef_createBufferIntern(
 			5, "GraphicsDeviceRef_createBufferIntern() HostMemoryReadBit needs HostMemoryBit (use HostMemoryRead)"
 		));
 
+	//Only video memory can be demoted, so memory the CPU allocates or reads back has nothing to say it for
+
+	if (
+		(resourceFlags & EGraphicsResourceFlag_DemoteFirst) &&
+		(resourceFlags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit))
+	)
+		retError(clean, Error_invalidState(
+			6, "GraphicsDeviceRef_createBufferIntern() DemoteFirst refuses CPUAllocatedBit and CPUReadBit (host memory)"
+		));
+
 	if((usage & EDeviceBufferUsage_ScratchExt) && (usage != EDeviceBufferUsage_ScratchExt))
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_createBufferIntern() invalid scratch usage/flags"));
 
@@ -580,6 +590,12 @@ Bool GraphicsDeviceRef_createBufferIntern(
 		retError(clean, Error_invalidState(
 			3, "GraphicsDeviceRef_createBufferIntern() predicate buffer requires the Predication feature"
 		));
+
+	//A backend cannot create a resource of 0 bytes, so the refusal happens here, before the device is referenced
+	// and before anything is allocated.
+
+	if(!len)
+		retError(clean, Error_invalidParameter(5, 0, "GraphicsDeviceRef_createBufferIntern()::len is 0"));
 
 	//Which buffer and by how much: drivers differ by 2x on this limit (AMD's Windows driver reports 2 GiB where RADV
 	// reports 4), and an acceleration structure's size is the driver's own choice, so the caller can't predict it.

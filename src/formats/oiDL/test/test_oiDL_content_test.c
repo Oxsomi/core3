@@ -337,6 +337,27 @@ void Test_DLRoundtripPlain(Test *t) {
 		RefPtr_dec(&ms);
 		DLFile_free(&f, t->alloc);
 	}
+
+	{                                   //Read: stream ending inside the trailing alignment padding fails
+		DLFile f = { 0 }, f2 = { 0 };
+		DLFile_create(&sData, 0, t->alloc, &f, &t->err);
+		MemoryStreamRef *ms = NULL;
+		MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memStreamType, &ms, &t->err);
+		U64 off = 0;
+		DLFile_write(&f, t->alloc, ms, NULL, iv, &off, &t->err);
+		RefPtr_data(ms, MemoryStream)->parent.size -= 1;
+		Error err = Error_none();
+		U64 readOff = 0;
+		Test_assert(
+			t, "Truncated padding: refused",
+			!DLFile_read(ms, &readOff, NULL, iv, false, false, t->alloc, NULL, &f2, &err) &&
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 0 && err.errorSubId == 0
+		);
+
+		RefPtr_dec(&ms);
+		DLFile_free(&f,  t->alloc);
+		DLFile_free(&f2, t->alloc);
+	}
 }
 
 //Computed independently with Python HMAC-SHA256 and Windows BCrypt AES-GCM.

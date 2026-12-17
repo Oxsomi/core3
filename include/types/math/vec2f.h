@@ -174,7 +174,7 @@ static inline F32x2 F32x2_leq(F32x2 a, F32x2 b) { NONE_OP2F((F32) (a.v[i] <= b.v
 static inline F32x2 F32x2_lt(F32x2 a, F32x2 b) { NONE_OP2F((F32) (a.v[i] < b.v[i])); }
 
 static inline Bool F32x2_all(F32x2 a) { return F32x2_reduce(F32x2_neq(a, F32x2_zero)) == 2; }
-static inline Bool F32x2_any(F32x2 a) { return F32x2_reduce(F32x2_neq(a, F32x2_zero)); }
+static inline Bool F32x2_any(F32x2 a) { return F32x2_reduce(F32x2_neq(a, F32x2_zero)) != 0; }
 
 static inline Bool F32x2_eq2(F32x2 a, F32x2 b) { return F32x2_all(F32x2_eq(a, b)); }
 static inline Bool F32x2_neq2(F32x2 a, F32x2 b) { return !F32x2_eq2(a, b); }

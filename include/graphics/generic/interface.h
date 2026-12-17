@@ -24,6 +24,10 @@
 #include "graphics/generic/instance.h"
 #include "types/container/list_basic_types.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 typedef enum ECommandOp ECommandOp;
 typedef enum EResourceType EResourceType;
 
@@ -683,3 +687,7 @@ void CommandList_processExt(
 Bool GraphicsInstance_createExt(const GraphicsApplicationInfo *info, GraphicsInstanceRef **instanceRef, Error *e_rr);
 void GraphicsInstance_freeExt(GraphicsInstance *inst, const Allocator *alloc);
 Bool GraphicsInstance_getDeviceInfosExt(const GraphicsInstance *inst, ListGraphicsDeviceInfo *infos, Error *e_rr);
+
+#ifdef __cplusplus
+	}
+#endif

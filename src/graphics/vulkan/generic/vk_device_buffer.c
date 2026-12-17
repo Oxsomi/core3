@@ -221,7 +221,8 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 			(buf->resource.flags & EGraphicsResourceFlag_HostMemoryBit ? EVkBlockFlags_HostMemory : EVkBlockFlags_None) |
 			(dedicatedReq.requiresDedicatedAllocation ? EVkBlockFlags_RequiresDedicated : EVkBlockFlags_None) |
 			(dedicatedReq.prefersDedicatedAllocation ? EVkBlockFlags_PrefersDedicated : EVkBlockFlags_None) |
-			(buf->usage & EDeviceBufferUsage_ASExt ? EVkBlockFlags_HighPriority : EVkBlockFlags_None)
+			(buf->usage & EDeviceBufferUsage_ASExt ? EVkBlockFlags_HighPriority : EVkBlockFlags_None) |
+			(buf->resource.flags & EGraphicsResourceFlag_DemoteFirst ? EVkBlockFlags_DemoteFirst : EVkBlockFlags_None)
 	};
 
 	DeviceMemoryBlock block;
@@ -238,7 +239,9 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 
 	buf->resource.allocated = true;
 
-	//Bind memory
+	//Bind memory, with room for the binding report's record made first (VkGraphicsDevice_reserveBindings)
+
+	gotoIfError3(clean, VkGraphicsDevice_reserveBindings(device, 1, e_rr));
 
 	gotoIfError3(clean, checkVkError(deviceExt->bindBufferMemory(
 		deviceExt->device, bufExt->buffer, (VkDeviceMemory) block.ext, buf->resource.blockOffset

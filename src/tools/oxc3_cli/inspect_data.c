@@ -282,9 +282,6 @@ Bool CLI_showFile(const ParsedArgs *args, Buffer b, U64 start, U64 length, ECLIS
 	const Allocator *alloc = Platform_instance->alloc;
 	const U64 size = Buffer_length(b);
 
-	//An explicit ref, because a memory stream takes ownership of a buffer that owns its allocation and b
-	// belongs to the caller.
-
 	const Buffer ref = Buffer_createRefConst(b.ptr, size);
 
 	gotoIfError3(clean, MemoryStream_createFromBufferRegion(
