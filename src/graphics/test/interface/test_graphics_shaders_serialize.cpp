@@ -229,6 +229,8 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 
 	using namespace oxc::c;
 
+	const F32 notANumber = F32_fromU32Bits(0x7FC00000);
+
 	const struct {
 		const C8 *name;
 		EMSAASamples msaa;
@@ -240,7 +242,7 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 	} refused[] = {
 		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 25 },
 		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
-		{ "sampleShadingNaN", EMSAASamples_Off, F32_fromU32Bits(0x7FC00000), ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "sampleShadingNaN", EMSAASamples_Off, notANumber, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
 		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, EGenericError_InvalidOperation, 28 },
 		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, EGenericError_UnsupportedOperation, 13 }
 	};
