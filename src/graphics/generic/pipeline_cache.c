@@ -136,8 +136,12 @@ Bool GraphicsDevice_recordPipelineSize(GraphicsDevice *device, U64 key, U64 byte
 		goto clean;
 	}
 
-	gotoIfError3(clean, ListU64_insert(&device->pipelineSizes, i * 2, bytes, alloc, e_rr));
-	gotoIfError3(clean, ListU64_insert(&device->pipelineSizes, i * 2, key, alloc, e_rr));
+	//Inserted at once, so a failed allocation can't leave a value without its key
+
+	const U64 entry[2] = { key, bytes };
+	ListU64 entryList = (ListU64) { 0 };
+	gotoIfError3(clean, ListU64_createRefConst(entry, 2, &entryList, e_rr));
+	gotoIfError3(clean, ListU64_insertAll(&device->pipelineSizes, entryList, i * 2, alloc, e_rr));
 
 clean:
 
