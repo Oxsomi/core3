@@ -899,19 +899,37 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	//The copy shader is compiled with push constants and push descriptors, which is what detect has to find
 
-	//Device::detectLayout pins the detect flags to none and gates each out parameter on a name list, so the
-	// Assume* pair below has no wrapper spelling and this call stays on the C entry point.
+	{
+		using namespace oxc::c;
 
-	if(!Test_assert(t, "detectLayout", c::GraphicsDeviceRef_detectLayoutFromEntry(
-		deviceRef, &shader.list, idFalse,
-		c::EDescriptorLayoutFlags_None,
-		(c::EDetectDescriptorLayoutFlags)(
-			c::EDetectDescriptorLayoutFlags_AssumePushDescriptors | c::EDetectDescriptorLayoutFlags_AssumePushConstants
-		),
-		nullptr, nullptr,
-		&pushConst, &info.list, &pushDesc.list, e_rr
-	)))
-		return;
+		//AssumePushDescriptors with no output to infer into is refused, and the ordinary layout keeps no storage
+
+		OwnedLayoutInfo refuseInfo(alloc);
+		Error refuseErr = Error_none();
+
+		Test_assert(t, "detectPushDescOutRequired",
+			!dev.detectLayout(
+				shader.list, idFalse, refuseInfo.list,
+				nullptr, nullptr, {}, nullptr,
+				EDescriptorLayoutFlags_None,
+				EDetectDescriptorLayoutFlags_AssumePushDescriptors,
+				&refuseErr
+			) && refuseErr.genericError == EGenericError_InvalidParameter && refuseErr.paramId == 4 &&
+			!refuseErr.errorSubId && !refuseInfo.list.bindings.ptr && !refuseInfo.list.bindingNames.ptr &&
+			!refuseInfo.list.immutableSamplers.ptr
+		);
+
+		if(!Test_assert(t, "detectLayout", dev.detectLayout(
+			shader.list, idFalse, info.list,
+			nullptr, &pushConst, {}, &pushDesc.list,
+			EDescriptorLayoutFlags_None,
+			(EDetectDescriptorLayoutFlags)(
+				EDetectDescriptorLayoutFlags_AssumePushDescriptors | EDetectDescriptorLayoutFlags_AssumePushConstants
+			),
+			e_rr
+		)))
+			return;
+	}
 
 	//SPIRV reflects the settings as a real push constant register, DXIL reflects them as a constant buffer that
 	// AssumePushDescriptors routes into the push descriptors instead, so both shapes are legal here.
