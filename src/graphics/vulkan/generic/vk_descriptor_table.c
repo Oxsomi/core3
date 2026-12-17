@@ -114,8 +114,15 @@ void VK_WRAP_FUNC(DescriptorTable_free)(DescriptorTable *table, const Allocator 
 	for(; count < 4 && tableExt->sets[count]; ++count)
 		;
 
-	if(count)
+	if(count) {
+
+		const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
+
 		deviceExt->freeDescriptorSets(deviceExt->device, heapExt->pool, count, tableExt->sets);
+
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&heapExt->lock);
+	}
 
 	for (U64 i = 0; i < tableExt->ranges.length; ++i) {
 
@@ -171,19 +178,31 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	VkDescriptorTable *tableExt = DescriptorTable_ext(table, Vk);
 	VkDescriptorLayout *layoutExt = DescriptorLayout_ext(layout, Vk);
 
-	U32 count = 1;
+	U32 count = 0;
 
 	for(; count < 4 && layoutExt->layouts[count]; ++count)
 		;
 
-	VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
-		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-		.descriptorPool = heapExt->pool,
-		.descriptorSetCount = count,
-		.pSetLayouts = layoutExt->layouts
-	};
+	//A layout without bindings has no set layouts: allocate no sets and prepare no bind commands
 
-	gotoIfError3(clean, checkVkError(deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets), e_rr));
+	if(count) {
+
+		VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
+			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+			.descriptorPool = heapExt->pool,
+			.descriptorSetCount = count,
+			.pSetLayouts = layoutExt->layouts
+		};
+
+		const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
+		const VkResult result = deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets);
+
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&heapExt->lock);
+
+		gotoIfError3(clean, checkVkError(result, e_rr));
+	}
+
 	gotoIfError3(clean, ListVkDescriptorTableRange_resize(&tableExt->ranges, layout->info.bindings.length, alloc, e_rr));
 
 	for (U64 i = 0; i < tableExt->ranges.length; ++i) {
@@ -228,26 +247,29 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	//Prepare bind command(s)
 	//We should sort the set ids, just in case it's 0,2,1 for example (that'd generate 2 bind commands)
 
-	U32 sets[4] = { layoutExt->setIds[0], layoutExt->setIds[1], layoutExt->setIds[2], layoutExt->setIds[3] };
-	ListU32 sortSets = (ListU32) { 0 };
-	gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
-	GenericList_sortU32(ListU32_toList(sortSets));
+	if(count) {
 
-	U32 prevSetId = U32_MAX;
+		U32 sets[4] = { layoutExt->setIds[0], layoutExt->setIds[1], layoutExt->setIds[2], layoutExt->setIds[3] };
+		ListU32 sortSets = (ListU32) { 0 };
+		gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
+		GenericList_sortU32(ListU32_toList(sortSets));
 
-	for(U8 i = 0; i < count; ++i) {
+		U32 prevSetId = U32_MAX;
 
-		//If we're a subsequent id, we can simply increase that bind command
+		for(U8 i = 0; i < count; ++i) {
 
-		U32 nextSetId = sets[i];
+			//If we're a subsequent id, we can simply increase that bind command
 
-		if (prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
-			tableExt->offsets[tableExt->bindCommands] = nextSetId;
-			++tableExt->bindCommands;
+			U32 nextSetId = sets[i];
+
+			if(prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
+				tableExt->offsets[tableExt->bindCommands] = nextSetId;
+				++tableExt->bindCommands;
+			}
+
+			++tableExt->counts[tableExt->bindCommands - 1];
+			prevSetId = nextSetId;
 		}
-
-		++tableExt->counts[tableExt->bindCommands - 1];
-		prevSetId = nextSetId;
 	}
 
 clean:

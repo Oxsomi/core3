@@ -426,6 +426,8 @@ static void Test_graphicsInstance(c::Test *t) {
 
 static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRef, const c::GraphicsDeviceInfo *info) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "GraphicsDevice");
 
 	c::GraphicsInstance *inst = c::instanceOf(instRef);
@@ -511,6 +513,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	//Each of these owns and frees the objects it creates, so they can run in any order.
 
 	c::Test_graphicsDescriptorTable(t, deviceRef);
+	Test_graphicsDescriptorAccounting(t, deviceRef);
 	c::Test_graphicsBindlessDescriptor(t, deviceRef);
 	c::Test_graphicsBufferBindless(t, deviceRef);
 	c::Test_graphicsCommandList(t, deviceRef);
@@ -652,6 +655,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	dev.release();
 
 	c::Test_graphicsConfigVariants(t, instRef, info);
+	Test_graphicsDescriptorAccountingBindless(t, instRef, info);
 }
 
 static void Test_graphicsDisabledQueries(

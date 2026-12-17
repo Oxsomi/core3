@@ -25,6 +25,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/descriptor_table.h"
 #include "graphics/generic/descriptor_heap.h"
+#include "graphics/generic/descriptor_heap_internal.h"
 #include "graphics/generic/descriptor_layout.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/texture.h"
@@ -143,10 +144,22 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	//Destroy
 
-	if(table->acquiredAtomic)
+	DescriptorTable_freeExt(table, alloc);
+
+	if(table->acquiredAtomic) {
+
 		AtomicI64_dec(&parentPtr->descriptorTableCount);
 
-	DescriptorTable_freeExt(table, alloc);
+		//Give back what createDescriptorTable reserved; the same layout mapping recomputes the counts, so
+		// the two sides always agree.
+
+		U64 counts[EDescriptorAccount_Count];
+		GraphicsDescriptorHeap_accountLayout(info, counts);
+
+		for(U64 i = 0; i < EDescriptorAccount_Count; ++i)
+			if(counts[i])
+				AtomicI64_add(&parentPtr->reservedByTables[i], -(I64) counts[i]);
+	}
 
 	for(U64 i = 0; i < table->bindings.length; ++i) {
 
@@ -172,8 +185,42 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	HashSetDescriptorTableResourceRef_free(&table->resources, alloc);
 
+	RefPtr_dec(&table->layout);
+
 	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef))
 		RefPtr_dec(&table->parent);
+}
+
+//The refusal message per account type, indexed by EDescriptorAccountType
+static const C8 *const DescriptorTable_accountMessages[EDescriptorAccount_Count] = {
+	[EDescriptorAccount_Textures] = "DescriptorHeapRef_createDescriptorTable()::layout needs more textures"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_TexturesRW] = "DescriptorHeapRef_createDescriptorTable()::layout needs more writable textures"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_BuffersRW] = "DescriptorHeapRef_createDescriptorTable()::layout needs more buffers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_ConstantBuffers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more constant buffers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_Samplers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more samplers"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_AccelerationStructures] = "DescriptorHeapRef_createDescriptorTable()::layout needs more"
+		" acceleration structures than the descriptor heap holds",
+	[EDescriptorAccount_InputAttachments] = "DescriptorHeapRef_createDescriptorTable()::layout needs more input attachments"
+		" than the descriptor heap holds",
+	[EDescriptorAccount_CombinedSamplers] = "DescriptorHeapRef_createDescriptorTable()::layout needs more"
+		" combined image samplers than the descriptor heap holds",
+};
+
+//paramId 1 is the layout, errorSubId the type that did not fit.
+static Error DescriptorTable_accountRefusal(U32 type, U64 requested, U64 remaining) {
+	Error_base(
+		.genericError = EGenericError_OutOfBounds,
+		.errorSubId = type,
+		.paramId = 1,
+		.paramValue0 = requested,
+		.paramValue1 = remaining,
+		.errorStr = DescriptorTable_accountMessages[type]
+	);
 }
 
 Bool DescriptorHeapRef_createDescriptorTable(
@@ -229,7 +276,9 @@ Bool DescriptorHeapRef_createDescriptorTable(
 		.flags = flags
 	};
 
-	if (AtomicI64_inc(&parentPtr->descriptorTableCount) > parentPtr->info.maxDescriptorTables) {
+	gotoIfError3(clean, RefPtr_inc(layout));
+
+	if(AtomicI64_inc(&parentPtr->descriptorTableCount) > parentPtr->info.maxDescriptorTables) {
 
 		AtomicI64_dec(&parentPtr->descriptorTableCount);
 
@@ -237,6 +286,37 @@ Bool DescriptorHeapRef_createDescriptorTable(
 			0, parentPtr->info.maxDescriptorTables, parentPtr->info.maxDescriptorTables,
 			"DescriptorHeapRef_createDescriptorTable() descriptor heap is out of descriptor table slots"
 		));
+	}
+
+	//Reserve before comparing so concurrent creates see each other's claims. A type that does not fit takes back
+	// every claim made so far. A refused create holds its claims until then, so a racing create can be refused
+	// although it would fit a moment later.
+
+	U64 counts[EDescriptorAccount_Count];
+	U64 capacity[EDescriptorAccount_Count];
+
+	GraphicsDescriptorHeap_accountLayout(&layoutPtr->info, counts);
+	GraphicsDescriptorHeap_accountCapacity(&parentPtr->info, capacity);
+
+	for(U64 i = 0; i < EDescriptorAccount_Count; ++i) {
+
+		if(!counts[i])
+			continue;
+
+		const U64 old = (U64) AtomicI64_add(&parentPtr->reservedByTables[i], (I64) counts[i]);
+
+		if(old + counts[i] > capacity[i]) {
+
+			for(U64 j = 0; j <= i; ++j)
+				if(counts[j])
+					AtomicI64_add(&parentPtr->reservedByTables[j], -(I64) counts[j]);
+
+			const U64 remaining = capacity[i] > old ? capacity[i] - old : 0;
+
+			AtomicI64_dec(&parentPtr->descriptorTableCount);
+
+			retError(clean, DescriptorTable_accountRefusal((U32) i, counts[i], remaining));
+		}
 	}
 
 	table->acquiredAtomic = true;
