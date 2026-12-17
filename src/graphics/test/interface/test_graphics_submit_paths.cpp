@@ -25,6 +25,7 @@
 //  GraphicsDevice/submitSwapchainOnly - a frame carrying swapchains and no command lists
 //  GraphicsDevice/submitFlush         - uploads crossing flushThreshold, which splits the submit mid recording
 //  GraphicsDevice/submitFailure       - a frame whose recording fails, and the frames in flight after it
+//  GraphicsDevice/submitArguments     - the argument refusals of Device::submit and Device::submitJob
 //
 //The flush and failure modules reach into the device's own bookkeeping (flushThreshold, the throttled log counters),
 // which the C++ layer deliberately does not expose; those go through the C struct.
@@ -512,4 +513,142 @@ clean:
 
 	c::RefPtr_dec((c::RefPtr**) &sink);
 	c::RefPtr_dec((c::RefPtr**) &stream);
+}
+
+//Device::submit and submitJob refusals: which count went over and which element was null, told apart by paramId.
+//The oversized forms run first, so they report whatever the null-element guards look like.
+
+extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc::gfx;
+
+	c::Test_setModule(t, "GraphicsDevice/submitArguments");
+
+	Device dev = Device::share(deviceRef);
+
+	CommandList emptyList;
+
+	if(!Test_assert(t, "createList", dev.createCommandList(2 * c::KIBI, 64, 16, emptyList, true, &t->err)))
+		return;
+
+	if(!Test_assert(t, "beginList", emptyList.begin(true, &t->err)) || !Test_assert(t, "endList", emptyList.end(&t->err)))
+		return;
+
+	const Swapchain noChain = {};
+	c::JobQueue queue = {};
+
+	//One real address, named once so the oversized calls can repeat it past the limit of 16.
+
+	auto listOnce = [](const CommandList *l) { return l; };
+	auto chainOnce = [](const Swapchain *s) { return s; };
+
+	//A refusal: false from the call, and the error naming the failing argument; an oversized count also
+	// carries its actual value and the limit.
+
+	auto refusedWith = [t](const c::C8 *name, c::Bool ok, const c::Error &err, c::EGenericError kind,
+		c::U32 paramId, c::U64 actual) {
+
+		c::Bool good = ok && err.genericError == kind && err.paramId == paramId;
+
+		if(good && kind == c::EGenericError_OutOfBounds)
+			good = err.paramValue0 == actual && err.paramValue1 == 16;
+
+		Test_assert(t, name, good);
+	};
+
+	c::Error err = c::Error_none();
+
+	refusedWith("oversizedSwapchains", !dev.submit({}, {
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain)
+	}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 1, 17);
+
+	err = c::Error_none();
+
+	refusedWith("oversizedLists", !dev.submit({
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList)
+	}, {}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
+
+	err = c::Error_none();
+
+	refusedWith("bothOversized", !dev.submit({
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList)
+	}, {
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain)
+	}, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
+
+	err = c::Error_none();
+
+	refusedWith("oversizedSwapchainsJob", !dev.submitJob({}, {
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain)
+	}, &queue, 0, 0, &err), err, c::EGenericError_OutOfBounds, 1, 17);
+
+	err = c::Error_none();
+
+	refusedWith("oversizedListsJob", !dev.submitJob({
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList), listOnce(&emptyList),
+		listOnce(&emptyList)
+	}, {}, &queue, 0, 0, &err), err, c::EGenericError_OutOfBounds, 0, 17);
+
+	//A null sink still refuses; the untouched local error says the wrapper never wrote past it.
+
+	err = c::Error_none();
+
+	refusedWith("oversizedSwapchainsNoSink", !dev.submit({}, {
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain), chainOnce(&noChain),
+		chainOnce(&noChain)
+	}, 0, 0, nullptr), err, c::EGenericError_None, 0, 0);
+
+	//The null elements, guarded before the dereference.
+
+	err = c::Error_none();
+
+	refusedWith("nullListElement", !dev.submit({ &emptyList, nullptr }, {}, 0, 0, &err),
+		err, c::EGenericError_NullPointer, 0, 0);
+
+	err = c::Error_none();
+
+	refusedWith("nullSwapchainElement", !dev.submit({}, { &noChain, nullptr }, 0, 0, &err),
+		err, c::EGenericError_NullPointer, 1, 0);
+
+	err = c::Error_none();
+
+	refusedWith("nullListElementJob", !dev.submitJob({ &emptyList, nullptr }, {}, &queue, 0, 0, &err),
+		err, c::EGenericError_NullPointer, 0, 0);
+
+	err = c::Error_none();
+
+	refusedWith("nullSwapchainElementJob", !dev.submitJob({}, { &noChain, nullptr }, &queue, 0, 0, &err),
+		err, c::EGenericError_NullPointer, 1, 0);
+
+	//A non-null element whose handle is empty passes the wrapper's checks and is refused by the C ones.
+
+	err = c::Error_none();
+
+	Test_assert(t, "emptyHandleChain", !dev.submit({}, { &noChain }, 0, 0, &err));
 }

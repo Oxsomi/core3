@@ -2567,6 +2567,46 @@ namespace oxc {
 
 			//---- submit (acquires swapchain images, uploads dirty resources, executes, presents)
 
+			//Refuses oversized lists and null elements before either is read; a non-null element with an
+			// empty handle is left to the C checks.
+
+			static c::Bool checkSubmitArguments(
+				std::initializer_list<const CommandList*> lists,
+				std::initializer_list<const Swapchain*> swapchains,
+				c::Error *e_rr
+			) noexcept {
+
+				if(lists.size() > 16) {
+					if(e_rr)
+						*e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists");
+					return false;
+				}
+
+				if(swapchains.size() > 16) {
+					if(e_rr)
+						*e_rr = c::Error_outOfBounds(1, swapchains.size(), 16, "submit() supports up to 16 swapchains");
+					return false;
+				}
+
+				for(const CommandList *l : lists) {
+					if(!l) {
+						if(e_rr)
+							*e_rr = c::Error_nullPointer(0, "submit()::lists contains a null CommandList");
+						return false;
+					}
+				}
+
+				for(const Swapchain *s : swapchains) {
+					if(!s) {
+						if(e_rr)
+							*e_rr = c::Error_nullPointer(1, "submit()::swapchains contains a null Swapchain");
+						return false;
+					}
+				}
+
+				return true;
+			}
+
 			[[nodiscard]] c::Bool submit(
 				std::initializer_list<const CommandList*> lists,
 				std::initializer_list<const Swapchain*> swapchains,
@@ -2577,10 +2617,8 @@ namespace oxc {
 				c::CommandListRef *rawLists[16];
 				c::SwapchainRef *rawChains[16];
 
-				if(lists.size() > 16 || swapchains.size() > 16) {
-					if(e_rr) *e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists/swapchains");
+				if(!checkSubmitArguments(lists, swapchains, e_rr))
 					return false;
-				}
 
 				c::U64 nl = 0, ns = 0;
 				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
@@ -2610,11 +2648,8 @@ namespace oxc {
 				c::CommandListRef *rawLists[16];
 				c::SwapchainRef *rawChains[16];
 
-				if(lists.size() > 16 || swapchains.size() > 16) {
-					if(e_rr)
-						*e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submitJob() supports up to 16 lists/swapchains");
+				if(!checkSubmitArguments(lists, swapchains, e_rr))
 					return false;
-				}
 
 				c::U64 nl = 0, ns = 0;
 				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
