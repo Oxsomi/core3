@@ -35,6 +35,7 @@ void Test_meshReaderRefusals(Test *t);
 
 void Test_meshAttribute(Test *t);
 
-//What runs OVER a finished mesh rather than inside a read: normals and the per triangle word.
+//What runs OVER a finished mesh rather than inside a read: normals, tangents and the per triangle word.
 
 void Test_meshDerive(Test *t);
+void Test_meshTangents(Test *t);
