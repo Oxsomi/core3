@@ -754,9 +754,7 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 
 	Bool anySampler = false, anyResource = false;
 
-	//The device's binary type decides what two bindings of one layout may share: on SPIRV a repeated
-	// binding point in a set reaches vkCreateDescriptorSetLayout as an invalid layout, on DXIL overlapping
-	// register ranges reach D3D12 as an invalid root signature.
+	//SPIRV can't repeat a binding in a space, DXIL can't overlap registers of the same type
 
 	const Bool isVulkan = GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Vulkan;
 	const EGfxBinaryType binaryType = isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL;
@@ -765,15 +763,12 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 
 		DescriptorBinding b = info->bindings.ptr[i];
 
-		//No two bindings of one layout share a register: a binding that repeats one of the earlier
-		// bindings' registers is refused here, where the mistake was made, instead of reaching the driver.
-
 		for(U64 j = 0; j < i; ++j)
 			if(DescriptorBinding_overlaps(
 				&info->bindings.ptr[j], b.registerType, &b.binding, b.count, binaryType, false
 			))
 				retError(clean, Error_invalidOperation(
-					3, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings has two bindings on one register"
+					3, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i] overlaps another binding"
 				));
 
 		if(b.registerType == EGfxRegisterType_PushConstants)
@@ -853,14 +848,11 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 			e_rr
 		));
 
-		//A bindless handle carries the array index in 17 bits, so a bindless array larger than that
-		// overflows the index into the type bits and its handles point at another binding.
-
 		if((info->flags & EDescriptorLayoutFlags_AllowBindlessAny) && b.count > 1) {
+
 			if(b.count > BindlessDescriptor_MaxArrayCount)
 				retError(clean, Error_invalidOperation(
-					3, "GraphicsDeviceRef_createDescriptorLayout() a bindless array can hold at most "
-					"BindlessDescriptor_MaxArrayCount descriptors, the handle's array index is 17 bits"
+					4, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i].count doesn't fit in a BindlessDescriptor"
 				));
 
 			++bindlessTypes;
