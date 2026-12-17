@@ -22,34 +22,18 @@
 
 #pragma once
 #include "graphics/generic/descriptor_table.h"
-#include "graphics/generic/texture.h"
-#include "types/container/texture_format.h"
-#include "formats/gfx_util/gfx_util.h"
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
-//Internal declarations shared between the descriptor_table*.c translation units and the command_list parts
-// that validate descriptor writes; not part of the public API.
+typedef enum EGfxRegisterType EGfxRegisterType;
+typedef struct UnifiedTexture UnifiedTexture;
 
-//Whether a texture and a texture register go together, returning 0 when they do.
-//Otherwise it returns which rule failed: 1 for the 3D pair, 2 for the Texture2DMS register.
+//Only a Texture3D register can have a 3D texture and only a Texture2DMS register can have one with MSAA
 
-static inline U8 DescriptorTable_textureRegisterMismatch(EGfxRegisterType type, const UnifiedTexture *tex) {
-
-	if(type == EGfxRegisterType_Texture3D)
-		return tex->type == ETextureType_3D ? 0 : 1;
-
-	if(tex->type == ETextureType_3D)
-		return 1;
-
-	if(type == EGfxRegisterType_Texture2DMS)
-		return tex->sampleCount ? 0 : 2;
-
-	return 0;
-}
+Bool DescriptorTable_isTextureCompatible(EGfxRegisterType type, const UnifiedTexture *tex);
 
 #ifdef __cplusplus
-}
+	}
 #endif

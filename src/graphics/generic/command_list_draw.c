@@ -204,16 +204,9 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 							"EGraphicsResourceFlag_ShaderRead when it reads"
 						));
 
-					//The register only takes a texture whose dimensions match it, the same predicate the
-					// table write path refuses with
-
-					const U8 mismatch = DescriptorTable_textureRegisterMismatch(type, &tex);
-
-					if(mismatch)
+					if(!DescriptorTable_isTextureCompatible(type, &tex))
 						retError(clean, Error_unsupportedOperation(
-							1,
-							"CommandList_validateBindState() a texture push descriptor needs a 3D texture at a "
-							"Texture3D register and back, and a texture with sampleCount at a Texture2DMS register"
+							2, "CommandList_validateBindState() texture push descriptor isn't compatible with the register type"
 						));
 
 					++texturePushes;

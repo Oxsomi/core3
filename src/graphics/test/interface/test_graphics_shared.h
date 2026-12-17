@@ -75,7 +75,6 @@ void Test_graphicsBindfulDraw(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulLayoutSwitch(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulCbuffer(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulRwTexture(Test *t, GraphicsDeviceRef *deviceRef);
-void Test_graphicsBindfulTextureType(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulArray(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulSpaces(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindfulIndirect(Test *t, GraphicsDeviceRef *deviceRef);

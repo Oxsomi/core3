@@ -596,6 +596,15 @@ Bool Descriptor_eq(const Descriptor *a, const DescriptorTableBindingSingle *b, E
 	return true;
 }
 
+Bool DescriptorTable_isTextureCompatible(EGfxRegisterType type, const UnifiedTexture *tex) {
+
+	type = (EGfxRegisterType) (type & EGfxRegisterType_TypeMask);
+
+	return
+		(type == EGfxRegisterType_Texture3D) == (tex->type == ETextureType_3D) &&
+		(type == EGfxRegisterType_Texture2DMS) == !!tex->sampleCount;
+}
+
 Bool DescriptorTableRef_setDescriptors(
 	DescriptorTableRef *table,
 	U64 bindId,
@@ -989,16 +998,9 @@ Bool DescriptorTableRef_setDescriptors(
 						0, "DescriptorTableRef_setDescriptors() (RW)Texture2DMS can't be used as a regular texture"
 					));
 
-				//A texture and a texture register only go together when their dimensions match; this is the
-				// shared predicate the bindless lookup and the push descriptor validation use as well
-
-				const U8 mismatch = DescriptorTable_textureRegisterMismatch(type, &tex);
-
-				if(mismatch)
+				if(!DescriptorTable_isTextureCompatible(type, &tex))
 					retError(clean, Error_invalidParameter(
-						3, mismatch,
-						"DescriptorTableRef_setDescriptors() a Texture3D register needs a 3D texture and a 3D "
-						"texture needs a Texture3D register, a Texture2DMS register needs a texture with sampleCount"
+						3, 1, "DescriptorTableRef_setDescriptors() texture isn't compatible with the register type"
 					));
 
 				//Default the arrayCount to the right size
@@ -1425,13 +1427,6 @@ Bool DescriptorTableRef_findBindlessRegister(
 		if (otherResourceType == 0) {
 
 			UnifiedTexture tex = TextureRef_getUnifiedTexture(resource, NULL);
-
-			//The lookup only hands out a register the texture's dimensions match; the write path refuses a
-			// mismatch with the same predicate, so a mismatching register is simply not a legal bind here
-
-			if(DescriptorTable_textureRegisterMismatch(type, &tex))
-				continue;
-
 			ETextureFormatId formatId = tex.textureFormatId;
 
 			if (isDepthStencil)
