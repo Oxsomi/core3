@@ -24,6 +24,7 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/container/buffer.h"
+#include "../../buffer_sha512_internal.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/base/constants.h"
 
@@ -82,4 +83,8 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 	}
 
 	Buffer_sha256Simd(buf, output);
+}
+
+EHashImplFlags Buffer_sha512CPUImpls() {
+	return EHashImplFlags_None;
 }

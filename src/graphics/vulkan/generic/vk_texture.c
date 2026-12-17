@@ -185,7 +185,8 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 			.flags =
 				(dedicatedReq.requiresDedicatedAllocation ? EVkBlockFlags_RequiresDedicated : EVkBlockFlags_None) |
 				(dedicatedReq.prefersDedicatedAllocation ? EVkBlockFlags_PrefersDedicated : EVkBlockFlags_None) |
-				(texture->resource.type != EResourceType_DeviceTexture ? EVkBlockFlags_HighPriority : EVkBlockFlags_None)
+				(texture->resource.type != EResourceType_DeviceTexture ? EVkBlockFlags_HighPriority : EVkBlockFlags_None) |
+				(texture->resource.flags & EGraphicsResourceFlag_DemoteFirst ? EVkBlockFlags_DemoteFirst : EVkBlockFlags_None)
 		};
 
 		DeviceMemoryBlock block;
@@ -202,6 +203,10 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 		));
 
 		texture->resource.allocated = true;
+
+		//Room for every image's binding report record first (VkGraphicsDevice_reserveBindings)
+
+		gotoIfError3(clean, VkGraphicsDevice_reserveBindings(device, imageCount, e_rr));
 
 		for(U8 i = 0; i < imageCount; ++i) {
 

@@ -30,8 +30,8 @@ Bool Platform_checkCPUSupport() {
 	if(!*(const U8*) &v)        //Little endian only
 		return false;
 
-	//This has to cover everything X64_SIMD_FLAGS in CMakeLists.txt compiles for, because the compiler emits those
-	// instructions anywhere it likes and a missing one faults at an arbitrary point in an arbitrary file.
+	//This has to cover everything X64_SIMD_FLAGS in cmake/build_options.cmake compiles for, because the compiler emits
+	// those instructions anywhere it likes and a missing one faults at an arbitrary point in an arbitrary file.
 	//Leaf 1 EDX gives SSE and SSE2, leaf 1 ECX the rest of the SSE family plus AES, PCLMULQDQ, FMA, AVX and F16C,
 	// and leaf 7 EBX the BMI pair.
 	//-msha is deliberately absent: its only use is runtime gated in sse_buffer_hash.c, so requiring SHA-NI here
