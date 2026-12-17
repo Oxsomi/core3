@@ -109,6 +109,7 @@ void Test_graphicsPipelineCache(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSamplerAndData(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPipelineLayout(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsShaderReflection(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsShaderReflectionPushShared(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef);
