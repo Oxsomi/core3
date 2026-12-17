@@ -108,7 +108,8 @@ static const TangentRow tangentRows[] = {
 	},
 	{
 		//The second triangle has almost no area in uv space, so vertex 0 follows the first
-		"tinyUvArea", { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1e-5f, 1e-5f } },
+		"tinyUvArea", { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
+		{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1e-5f, 1e-5f } },
 		{ 0, 0, 1 }, { 1, 0, 0, 1 }, { 0, -1, 0, 1 }
 	}
 };
