@@ -1968,11 +1968,7 @@ namespace oxc {
 			//A bindful pipeline passes the PipelineLayout it was built against; the work ops then validate the
 			//bound table/push state against it.
 
-			//captureDriverData trails e_rr so every existing call signature keeps its meaning; it asks for the
-			// driver introspection data behind GraphicsDeviceRef_getPipelineExecutables
-			// (EPipelineFlags_CaptureISA). The default captures nothing, so ordinary creation is unchanged.
-			//Only the public capture flag is reachable through it; the internal weak device ref flag stays
-			// private to the C API. The other pipeline factories take the same opt-in in the same place.
+			//captureDriverData (EPipelineFlags_CaptureISA) is needed for GraphicsDeviceRef_getPipelineExecutables.
 
 			[[nodiscard]] c::Bool createComputePipeline(
 				const c::SHFile &shFile, const c::C8 *entryName, const c::C8 *debugName,
@@ -2031,7 +2027,6 @@ namespace oxc {
 
 			//layout as in createComputePipeline: null is OxC3's default bindless layout, and a raygen that reads
 			//push constants needs the layout declaring them or dispatchRays refuses the state it never validated.
-			//captureDriverData as in createComputePipeline.
 
 			[[nodiscard]] c::Bool createRaytracingPipeline(
 				const c::SHFile &shFile,
@@ -2452,7 +2447,6 @@ namespace oxc {
 			// renderPass is ignored then.
 			//Without DirectRendering, renderPass is required and the Ext fields are ignored; one, never both.
 			//layout as in createComputePipeline: null is OxC3's default bindless layout.
-			//captureDriverData as in createComputePipeline.
 
 			[[nodiscard]] c::Bool createGraphicsPipelineSpan(
 				const c::PipelineGraphicsInfo &info,
