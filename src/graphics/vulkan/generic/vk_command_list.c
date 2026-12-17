@@ -102,9 +102,6 @@ static Bool VkCommandBufferState_bindDescriptors(
 			GraphicsDevice_rebindDescriptors(device, temp->buffer);
 			temp->defaultDescriptorsBound = true;
 
-			//The rebind bound the device's own table and globals over what the last work op left on the
-			// bind points, so nothing the trackers claim to have emitted for any of them survives it.
-
 			VkCommandBufferState_resetEmissionTrackers(temp);
 		}
 

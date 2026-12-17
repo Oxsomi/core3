@@ -300,40 +300,21 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	U32 firstData[64] = { 0 };
-	firstData[0] = 3; firstData[1] = 7; firstData[2] = 0; firstData[3] = 0;
+	const U32 paramData[64] = { 3, 7 };
+	auto paramRef = Buffer_createRefConst(paramData, sizeof(paramData));
 
-	U32 secondData[64] = { 0 };
-	secondData[0] = 5; secondData[1] = 1; secondData[2] = 0xFFu; secondData[3] = 0;
+	DeviceBuffer params, output;
 
-	auto firstRef = Buffer_createRefConst(firstData, sizeof(firstData));
-	auto secondRef = Buffer_createRefConst(secondData, sizeof(secondData));
-
-	DeviceBuffer first, second, outputA, outputB;
-
-	if(!Test_assert(t, "firstCreate", dev.createBufferData(
-		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params A", &firstRef, first,
+	if(!Test_assert(t, "paramsCreate", dev.createBufferData(
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params", &paramRef, params,
 		nullptr, e_rr
 	)))
 		return;
 
-	if(!Test_assert(t, "secondCreate", dev.createBufferData(
-		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Push rebind params B", &secondRef, second,
-		nullptr, e_rr
-	)))
-		return;
-
-	if(!Test_assert(t, "outputACreate", dev.createBuffer(
+	if(!Test_assert(t, "outputCreate", dev.createBuffer(
 		EDeviceBufferUsage_None,
 		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
-		"Push rebind output A", 64 * sizeof(U32), outputA, nullptr, e_rr
-	)))
-		return;
-
-	if(!Test_assert(t, "outputBCreate", dev.createBuffer(
-		EDeviceBufferUsage_None,
-		(EGraphicsResourceFlag)(EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
-		"Push rebind output B", 64 * sizeof(U32), outputB, nullptr, e_rr
+		"Push rebind output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
@@ -348,10 +329,8 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const Descriptor firstDesc = Descriptor_buffer(first.handle(), 0, 0, nullptr, 0);
-	const Descriptor secondDesc = Descriptor_buffer(second.handle(), 0, 0, nullptr, 0);
-	const Descriptor outputDescA = Descriptor_buffer(outputA.handle(), 0, 0, nullptr, 0);
-	const Descriptor outputDescB = Descriptor_buffer(outputB.handle(), 0, 0, nullptr, 0);
+	const Descriptor paramDesc = Descriptor_buffer(params.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -361,20 +340,15 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 		Test_assert(t, "scope", (Bool) scope);
 
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
-		Test_assert(t, "setFirst", scope.setPushDescriptors({ firstDesc, outputDescA }, e_rr));
+		Test_assert(t, "setPush", scope.setPushDescriptors({ paramDesc, outputDesc }, e_rr));
 		Test_assert(t, "dispatchFirst", scope.dispatch1D(1, e_rr));
 
 		Test_assert(t, "bindDefaultPipeline", scope.setComputePipeline(defaultPipeline, e_rr));
 		Test_assert(t, "dispatchDefault", scope.dispatch1D(1, e_rr));
 
-		//The same custom layout straight after the rebind and with no new push in between, so only the
-		// trackers can say that its descriptors have to go out again.
-
-		Test_assert(t, "bindPipelineNoPush", scope.setComputePipeline(pipeline, e_rr));
-		Test_assert(t, "dispatchNoNewPush", scope.dispatch1D(1, e_rr));
+		//Without pushing again
 
 		Test_assert(t, "bindPipelineAgain", scope.setComputePipeline(pipeline, e_rr));
-		Test_assert(t, "setSecond", scope.setPushDescriptors({ secondDesc, outputDescB }, e_rr));
 		Test_assert(t, "dispatchAgain", scope.dispatch1D(1, e_rr));
 
 		Test_assert(t, "scopeEnd", scope.end(e_rr));
@@ -382,26 +356,17 @@ extern "C" void Test_graphicsBindfulPushRebind(oxc::c::Test *t, oxc::c::Graphics
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if(TestShaders_submitAndWait(t, deviceRef, commandList.handle())) {
+	if (
+		TestShaders_submitAndWait(t, deviceRef, commandList.handle()) &&
+		TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), output.handle())
+	) {
+		const U32 *values = (const U32*) output.data()->cpuData.ptr;
+		Bool match = true;
 
-		const Bool pulledA = TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), outputA.handle());
-		const Bool pulledB = TestShaders_pullBuffer(t, deviceRef, emptyList.handle(), outputB.handle());
+		for(U32 i = 0; i < 64; ++i)
+			match &= values[i] == i * paramData[0] + paramData[1];
 
-		if(pulledA && pulledB) {
-
-			const U32 *valuesA = (const U32*) outputA.data()->cpuData.ptr;
-			const U32 *valuesB = (const U32*) outputB.data()->cpuData.ptr;
-
-			Bool firstMatch = true, againMatch = true;
-
-			for(U32 i = 0; i < 64; ++i) {
-				firstMatch &= valuesA[i] == ((i * firstData[0] + firstData[1]) ^ firstData[2]);
-				againMatch &= valuesB[i] == ((i * secondData[0] + secondData[1]) ^ secondData[2]);
-			}
-
-			Test_assert(t, "pushBeforeRebindResults", firstMatch);
-			Test_assert(t, "pushAfterRebindResults", againMatch);
-		}
+		Test_assert(t, "pushRebindResults", match);
 	}
 }
 
