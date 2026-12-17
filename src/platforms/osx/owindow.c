@@ -903,6 +903,18 @@ clean:
 	return s_uccess;
 }
 
+Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
+
+	Bool s_uccess = true;
+	(void) w;
+	(void) shape;
+
+	retError(clean, Error_unsupportedOperation(1, "Window_setCursorShapePhysical() macOS has no cursor shape support"));
+
+clean:
+	return s_uccess;
+}
+
 /*
 Error Window_presentPhysical(Window *w) {
 

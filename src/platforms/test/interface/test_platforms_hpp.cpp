@@ -221,6 +221,8 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 
 	//Window view: every accessor, plus the per window state slot sized by createWindow's userData.
 
+	using namespace oxc::c;
+
 	win::Window window = manager.window(0);
 	(void) (bool) window;
 	(void) window.handle();
@@ -236,6 +238,7 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	(void) window.toggleFullScreen(e_rr);
 	(void) window.setTitle("type check", e_rr);
 	(void) window.terminate();
+	(void) window.setCursorShape(ECursorShape_Text, e_rr);
 	(void) window.data<c::U32>();
 
 	//Input decodes.
@@ -348,4 +351,38 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+}
+
+using namespace oxc::c;
+
+extern "C" void Test_platformsCursorShapes(Test *t) {
+
+	Test_setModule(t, "Window/CursorShapes");
+
+	Window w{};
+	w.type = EWindowType_Virtual;
+	oxc::win::Window window(&w);
+
+	Error err = Error_none();
+	Bool shapeCountRefused = !window.setCursorShape(ECursorShape_Count, &err) &&
+		err.genericError == EGenericError_InvalidEnum && err.paramId == 1 && err.errorSubId == 0 &&
+		err.paramValue0 == (U64) ECursorShape_Count && err.paramValue1 == (U64) ECursorShape_Count;
+	Test_assert(t, "shape count refused", shapeCountRefused);
+
+	err = Error_none();
+	Bool virtualRefused = !window.setCursorShape(ECursorShape_Text, &err) &&
+		err.genericError == EGenericError_UnsupportedOperation && err.paramId == 0 && err.errorSubId == 0;
+	Test_assert(t, "virtual window refused", virtualRefused);
+
+	err = Error_none();
+	Bool nullRefused = !oxc::win::Window().setCursorShape(ECursorShape_Text, &err) &&
+		err.genericError == EGenericError_NullPointer && err.paramId == 0 && err.errorSubId == 0;
+	Test_assert(t, "null window refused", nullRefused);
+
+	w.type = EWindowType_Physical;
+	err = Error_none();
+	Test_assert(
+		t, "inactive window refused", !window.setCursorShape(ECursorShape_Text, &err) &&
+		err.genericError == EGenericError_InvalidOperation && !err.paramId && !err.errorSubId
+	);
 }

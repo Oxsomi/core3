@@ -110,6 +110,27 @@ EM_JS(void, WebWindow_blit, (unsigned long long selector, unsigned long long rgb
 	ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
 });
 
+EM_JS(int, WebWindow_setCursor, (unsigned long long selector, unsigned long long css), {
+	const el = document.querySelector(UTF8ToString(Number(selector)));
+	if (!el)
+		return 0;
+
+	if (!Number(css)) {
+		if ('oxc3SavedCursor' in el) {
+			el.style.cursor = el.oxc3SavedCursor;
+			delete el.oxc3SavedCursor;
+		}
+	}
+
+	else {
+		if (!('oxc3SavedCursor' in el))
+			el.oxc3SavedCursor = el.style.cursor;
+		el.style.cursor = UTF8ToString(Number(css));
+	}
+
+	return 1;
+});
+
 //Writes the selector for a canvas id: id 0 is the bare default, every other id appends its digits.
 
 static void WebWindow_canvasSelector(U32 canvasId, C8 selector[WEBWINDOW_SELECTOR_SIZE]) {
@@ -199,7 +220,10 @@ void WindowManager_updateExt(WindowManager *manager) {
 }
 
 void WindowManager_freePhysical(Window *w) {
-	(void) w;       //cpuVisibleBuffer is freed by the generic layer, and the canvas element belongs to the page
+	WebWindow *wwin = WindowExt(w, WebWindow);
+
+	if(wwin->selector[0])
+		WebWindow_setCursor((unsigned long long) wwin->selector, 0);
 }
 
 Bool WindowManager_supportsFormat(const WindowManager *manager, EWindowFormat format) {
@@ -333,6 +357,35 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 		I32x2_x(w->size),
 		I32x2_y(w->size)
 	);
+
+clean:
+	return s_uccess;
+}
+
+Bool Window_setCursorShapePhysical(Window *w, ECursorShape shape, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	static const C8 *const cssCursors[ECursorShape_Count] = {
+		/*Default    */ "default",
+		/*Text       */ "text",
+		/*Pointer    */ "pointer",
+		/*Wait       */ "progress",
+		/*Crosshair  */ "crosshair",
+		/*Move       */ "move",
+		/*ResizeNS   */ "ns-resize",
+		/*ResizeWE   */ "ew-resize",
+		/*ResizeNWSE */ "nwse-resize",
+		/*ResizeNESW */ "nesw-resize",
+		/*Forbidden  */ "not-allowed",
+		/*Help       */ "help",
+		/*Hidden     */ "none"
+	};
+
+	WebWindow *wwin = WindowExt(w, WebWindow);
+
+	if(!WebWindow_setCursor((unsigned long long) wwin->selector, (unsigned long long) cssCursors[shape]))
+		retError(clean, Error_invalidState(0, "Window_setCursorShapePhysical() window canvas is missing"));
 
 clean:
 	return s_uccess;
