@@ -33,48 +33,6 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 
-//---------------------------------------------------------------- Reading the flat form back
-
-static U32 MeshFlat_index(const MeshFlat *mesh, U64 at) {
-
-	U32 index = 0;
-	const U8 bytes = mesh->narrowIndices ? 2 : 4;
-
-	Buffer_memcpy(Buffer_createRef(&index, bytes), Buffer_createRefConst(mesh->indices.ptr + at * bytes, bytes));
-	return index;
-}
-
-static Bool MeshFlat_checkGeometry(const MeshFlat *mesh, Error *e_rr) {
-
-	Bool s_uccess = true;
-
-	if(!ETextureFormatId_canCodec((ETextureFormatId) mesh->positionFormat))
-		retError(clean, Error_invalidParameter(0, 0, "MeshFlat_checkGeometry()::positionFormat is invalid"));
-
-	const U64 positionBytes = (U64) mesh->vertexCount * ETextureFormatId_texelBytes((ETextureFormatId) mesh->positionFormat);
-	const U64 indexCount = (U64) mesh->triangleCount * 3;
-	const U64 indexBytes = indexCount * (mesh->narrowIndices ? 2 : 4);
-
-	if(Buffer_length(mesh->positions) < positionBytes || (positionBytes && !mesh->positions.ptr))
-		retError(clean, Error_outOfBounds(
-			0, positionBytes, Buffer_length(mesh->positions), "MeshFlat_checkGeometry()::positions"
-		));
-
-	if(Buffer_length(mesh->indices) < indexBytes || (indexBytes && !mesh->indices.ptr))
-		retError(clean, Error_outOfBounds(0, indexBytes, Buffer_length(mesh->indices), "MeshFlat_checkGeometry()::indices"));
-
-	for(U64 i = 0; i < indexCount; ++i) {
-
-		const U32 index = MeshFlat_index(mesh, i);
-
-		if(index >= mesh->vertexCount)
-			retError(clean, Error_outOfBounds(0, index, mesh->vertexCount, "MeshFlat_checkGeometry()::index"));
-	}
-
-clean:
-	return s_uccess;
-}
-
 //A quantized position is the extent the bounds describe, so decoding one needs them; a float position is what
 //was read. Both leave as three floats in the mesh's own space.
 

@@ -133,6 +133,8 @@ The flat mesh every mesh reader fills and every writer takes: positions, one pac
 a triangle list, plus the derived data a file leaves out (normals from the faces). A consumer building vertex
 buffers and an acceleration structure never needs to know which format the bytes came from.
 
+Passes over a finished flat mesh: vertex cache order, vertex fetch order and a cache miss simulation.
+
 ## types/test
 
 The test framework every suite uses: modules, named asserts, a summary with counts, and one entry point that runs

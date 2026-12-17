@@ -38,3 +38,7 @@ void Test_meshAttribute(Test *t);
 //What runs OVER a finished mesh rather than inside a read: normals and the per triangle word.
 
 void Test_meshDerive(Test *t);
+
+//The passes that reorder a finished mesh: the vertex cache order, the fetch renumbering, and the cache simulation.
+
+void Test_meshCacheOrder(Test *t);
