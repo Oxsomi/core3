@@ -95,8 +95,9 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 ## types/math
 
 Vectors (`F32x2`, `F32x4`, `I32x2`, `I32x4`, `I32x8`, and `I32x16` on SSE) with one implementation per SIMD target
-and a scalar one for targets without; matrices and quaternions; conversions between float formats
-(`flp.h`), including the cast only ones above; checked and unchecked integer casts; a small non cryptographic PRNG;
+and a scalar one for targets without; matrices and quaternions; frustum planes from a view-projection matrix with
+point, sphere and box tests (`frustum.h`); conversions between float formats (`flp.h`), including the cast only
+ones above; checked and unchecked integer casts; a small non cryptographic PRNG;
 and `pack.h`, the CPU twins of the packing functions shaders use (RGB9E5, RGB10A2, oct normals, F21 triples), kept
 bit identical to `@pack.hlsli` so data packed on either side reads back the same on the other. `tonemap.h` holds the
 display transforms (Reinhard, ACES, AgX, PBR Neutral) and the sRGB transfer function, with twins in `@tonemap.hlsli`.
@@ -117,6 +118,8 @@ VPCLMULQDQ instructions, x64 only, for a source built for them.
 The CPU `F32x4x4_inverse` uses F64 intermediates and reports failure for singular matrices or unrepresentable results.
 HLSL `inverseSlow` uses unchecked F32 cofactor arithmetic; its inputs, intermediate values, and inverse must be representable.
 These functions share matrix conventions, with different numerical precision and failure handling.
+For the frustum planes, the near plane is the clip z <= w side because of reverse Z, and an infinite far plane is
+kept with a zero normal so it never culls.
 
 Quaternion application uses this angle convention: for unit `q`, `applyToNormal(q, p)`
 computes `conjugate(q) * p * q`. A positive 90-degree quaternion rotation around +Z maps +X to -Y, while
