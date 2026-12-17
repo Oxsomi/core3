@@ -571,6 +571,48 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
+	{
+		using namespace oxc::c;
+
+		//The LOD range and the mip bias limit are checked before allocation: minLod above maxLod, or a bias past
+		// what every supported device guarantees (maxSamplerLodBias is at least 4), never reaches a driver.
+
+		bad = valid;
+		bad.minLod = F32_castF16(2.f);
+		bad.maxLod = F32_castF16(1.f);
+		Error lodErr = Error_none();
+		const Bool lodCreated = GraphicsDeviceRef_createSampler(
+			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &lodErr
+		);
+
+		Test_assert(t, "badLodRange", !lodCreated && lodErr.genericError == EGenericError_InvalidParameter &&
+			lodErr.paramId == 1 && lodErr.errorSubId == 9
+		);
+
+		bad = valid;
+		bad.mipBias = F32_castF16(5.f);
+		Error biasErr = Error_none();
+		const Bool biasCreated = GraphicsDeviceRef_createSampler(
+			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &biasErr
+		);
+
+		Test_assert(t, "badMipBias", !biasCreated && biasErr.genericError == EGenericError_InvalidParameter &&
+			biasErr.paramId == 1 && biasErr.errorSubId == 10
+		);
+
+		bad = valid;
+		bad.mipBias = F32_castF16(-5.f);
+		Error negBiasErr = Error_none();
+		const Bool negBiasCreated = GraphicsDeviceRef_createSampler(
+			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &negBiasErr
+		);
+
+		Test_assert(t, "badNegativeMipBias", !negBiasCreated &&
+			negBiasErr.genericError == EGenericError_InvalidParameter &&
+			negBiasErr.paramId == 1 && negBiasErr.errorSubId == 10
+		);
+	}
+
 	Test_assert(t, "rejectedNothing", !rawSampler);
 
 	//disallowBindlessDescriptor keeps this identical on devices with and without bindless

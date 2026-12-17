@@ -79,10 +79,10 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 			"GraphicsDeviceRef_createSampler()::bindlessDescriptorTable should be valid if non NULL"
 		));
 
-	//A device whose layout declares no sampler array has nowhere to put a bindless sampler, which is the
-	// default now that EGraphicsDeviceFlags_EnableDynamicSamplers is opt in.
-	//Taking the table anyway would fail every plain createSampler on such a device, for a slot the caller
-	// never asked for; the sampler still works bound, or better, as an immutable one.
+	//The default table gives a sampler a bindless slot only when the device's default layout declares an
+	// array for this sampler's register type: a plain Sampler, or a SamplerComparisonState for a comparison
+	// sampler, and the default layout declares the former only. Taking the table anyway would fail the create
+	// for a slot the caller never asked for; the sampler still works bound, or better, as an immutable one.
 	//Same shape as a device without bindless at all, where defaultDescriptorTable is simply absent.
 
 	if (!disallowBindlessDescriptor && !bindlessDescriptorTable) {
@@ -92,8 +92,25 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 		const DescriptorLayout *defaultLayout =
 			device->defaultDescLayout ? DescriptorLayoutRef_ptr(device->defaultDescLayout) : NULL;
 
-		if(defaultLayout && defaultLayout->anySampler)
-			bindlessDescriptorTable = device->defaultDescriptorTable;
+		if(defaultLayout) {
+
+			const EGfxRegisterType registerType = info.enableComparison ?
+				EGfxRegisterType_SamplerComparisonState : EGfxRegisterType_Sampler;
+
+			Bool samplerArray = false;
+
+			for(U64 i = 0; i < defaultLayout->info.bindings.length && !samplerArray; ++i) {
+
+				const DescriptorBinding b = defaultLayout->info.bindings.ptr[i];
+
+				samplerArray =
+					(EGfxRegisterType)(b.registerType & EGfxRegisterType_TypeMask) == registerType &&
+					b.count > 1;
+			}
+
+			if(samplerArray)
+				bindlessDescriptorTable = device->defaultDescriptorTable;
+		}
 	}
 
 	if(info.filter &~ ESamplerFilterMode_All)
@@ -146,6 +163,21 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 
 	if(!info.maxLod)
 		info.maxLod = F32_castF16(65504.f);        //Set to F16 max
+
+	if(F16_castF32(info.minLod) > F16_castF32(info.maxLod))
+		retError(clean, Error_invalidParameter(
+			1, 9, "GraphicsDeviceRef_createSampler()::info.minLod is greater than info.maxLod"
+		));
+
+	//maxSamplerLodBias is guaranteed to be at least 4 on every supported device (vk_instance.c), and the same
+	// sampler has to work on both backends, so a mip bias outside [-4, 4] is refused before it reaches a driver.
+
+	static const F32 maxMipBias = 4.f;
+
+	if(F16_castF32(info.mipBias) > maxMipBias || F16_castF32(info.mipBias) < -maxMipBias)
+		retError(clean, Error_invalidParameter(
+			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias is outside [-4, 4]"
+		));
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->sampler, sampler, e_rr));
 

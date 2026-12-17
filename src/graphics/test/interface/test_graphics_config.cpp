@@ -180,8 +180,31 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
-		if (dynamicSamplers)
+		if(dynamicSamplers) {
+			using namespace oxc::c;
+
+			//The default layout declares a plain Sampler array only, so a comparison sampler gets no bindless
+			// slot here, and creating it must still succeed.
+
+			SamplerInfo comparisonInfo{};
+			comparisonInfo.filter = ESamplerFilterMode_Nearest;
+			comparisonInfo.addressU = comparisonInfo.addressV = comparisonInfo.addressW =
+				ESamplerAddressMode_ClampToEdge;
+			comparisonInfo.enableComparison = true;
+			comparisonInfo.comparisonFunction = (U8) ECompareOp_Lt;
+
+			gfx::Sampler comparisonSampler;
+
+			if(Test_assert(t, "dynamicSamplerComparisonCreate", dynamicSamplers.createSampler(
+				comparisonInfo, "Comparison sampler", comparisonSampler, nullptr, false, &t->err
+			))) {
+				Test_assert(
+					t, "dynamicSamplerComparisonNoBindless", !comparisonSampler.data()->bindlessDescriptorTable
+				);
+			}
+
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+		}
 	}
 
 	//39c. Static samplers in the bindless layout, given by value: the layout exists before any sampler does, so
