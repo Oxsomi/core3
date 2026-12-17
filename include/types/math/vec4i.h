@@ -123,6 +123,20 @@ static inline I32x4 I32x4_ror(I32x4 a, U8 bits) {
 	return I32x4_or(I32x4_rsh32(a, bits), I32x4_lsh32(a, 32 - bits));
 }
 
+//Rotate each U64 lane left (<<<) or right (>>>).
+//These and every backend's 64 bit shifts are forced inline: MSVC may otherwise call them from a large kernel,
+// spilling every live vector.
+
+__forceinline__ static I32x4 I32x4_rol64(I32x4 a, U8 bits) {
+	bits &= 63;
+	return I32x4_or(I32x4_lsh64(a, bits), I32x4_rsh64(a, 64 - bits));
+}
+
+__forceinline__ static I32x4 I32x4_ror64(I32x4 a, U8 bits) {
+	bits &= 63;
+	return I32x4_or(I32x4_rsh64(a, bits), I32x4_lsh64(a, 64 - bits));
+}
+
 static inline I32x4 I32x4_pow2(I32x4 a) { return I32x4_mul(a, a); }
 
 //Floor modulo has the divisor's sign; a zero divisor is undefined.
@@ -151,7 +165,7 @@ static inline I32x4 I32x4_abs(I32x4 v) { return I32x4_max(v, I32x4_sub(I32x4_zer
 //Boolean
 
 static inline Bool I32x4_all(I32x4 a) { return I32x4_reduce(I32x4_neq(a, I32x4_zero())) == 4; }
-static inline Bool I32x4_any(I32x4 a) { return I32x4_reduce(I32x4_neq(a, I32x4_zero())); }
+static inline Bool I32x4_any(I32x4 a) { return I32x4_reduce(I32x4_neq(a, I32x4_zero())) != 0; }
 
 static inline Bool I32x4_eq4(I32x4 a, I32x4 b) { return I32x4_all(I32x4_eq(a, b)); }
 static inline Bool I32x4_neq4(I32x4 a, I32x4 b) { return !I32x4_eq4(a, b); }

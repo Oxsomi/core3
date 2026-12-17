@@ -114,7 +114,7 @@ Bool SHFile_detectDuplicate(
 		SHRegisterRuntime reg = info->ptr[i];
 
 		if (CharString_equalsStringSensitive(&reg.name, &name)) {
-			retError(clean, Error_invalidState(0, "SHFile_detectDuplicate()::name was already found in SHFile"));
+			retError(clean, Error_invalidState(1, "SHFile_detectDuplicate()::name was already found in SHFile"));
 		}
 
 		else {
@@ -130,7 +130,7 @@ Bool SHFile_detectDuplicate(
 					dstBinding, reg.reg.registerType, regCount, srcBinding, type, count, EGfxBinaryType_SPIRV
 				))
 					retError(clean, Error_invalidState(
-						0, "SHFile_detectDuplicate() SPIRV space & binding combo was already found in SHFile"
+						2, "SHFile_detectDuplicate() SPIRV space & binding combo was already found in SHFile"
 					));
 			}
 
@@ -143,7 +143,7 @@ Bool SHFile_detectDuplicate(
 					dstBinding, reg.reg.registerType, regCount, srcBinding, type, count, EGfxBinaryType_DXIL
 				))
 					retError(clean, Error_invalidState(
-						0, "SHFile_detectDuplicate() DXIL register range overlaps one already in SHFile"
+						3, "SHFile_detectDuplicate() DXIL register range overlaps one already in SHFile"
 					));
 			}
 		}
@@ -508,17 +508,17 @@ Bool ListSHRegisterRuntime_addBuffer(
 
 		if(!sbFile || !sbFile->bufferSize)
 			retError(clean, Error_invalidState(
-				0, "ListSHRegisterRuntime_addBuffer()::sbFile is required"
+				1, "ListSHRegisterRuntime_addBuffer()::sbFile is required"
 			));
 
 		if(!(sbFile->flags & ESBSettingsFlags_IsTightlyPacked) != isCBV)
 			retError(clean, Error_invalidState(
-				0, "ListSHRegisterRuntime_addBuffer()::sbFile needs to packing to match CBV/SRV type"
+				2, "ListSHRegisterRuntime_addBuffer()::sbFile needs to packing to match CBV/SRV type"
 			));
 
 		if(isCBV && sbFile->bufferSize >= 64 * KIBI)
 			retError(clean, Error_invalidState(
-				0, "ListSHRegisterRuntime_addBuffer()::sbFile is limited to 64KiB if it's a constant buffer"
+				3, "ListSHRegisterRuntime_addBuffer()::sbFile is limited to 64KiB if it's a constant buffer"
 			));
 	}
 
@@ -529,7 +529,7 @@ Bool ListSHRegisterRuntime_addBuffer(
 
 			if(!isWrite)
 				retError(clean, Error_invalidState(
-					0, "ListSHRegisterRuntime_addBuffer()::registerType needs write flag to always be enabled"
+					4, "ListSHRegisterRuntime_addBuffer()::registerType needs write flag to always be enabled"
 				));
 
 			break;
@@ -540,7 +540,7 @@ Bool ListSHRegisterRuntime_addBuffer(
 
 			if(isWrite)
 				retError(clean, Error_invalidState(
-					0, "ListSHRegisterRuntime_addBuffer()::registerType was incompatible with write flag"
+					5, "ListSHRegisterRuntime_addBuffer()::registerType was incompatible with write flag"
 				));
 
 			break;
@@ -643,7 +643,7 @@ Bool ListSHRegisterRuntime_addTextureBase(
 			case 4:        primitive |= EGfxTexturePrimitive_Component4;    break;
 			default:
 				retError(clean, Error_invalidState(
-					0, "ListSHRegisterRuntime_addRWTexture() texture format is incompatible"
+					1, "ListSHRegisterRuntime_addRWTexture() texture format is incompatible"
 				));
 		}
 
@@ -656,7 +656,7 @@ Bool ListSHRegisterRuntime_addTextureBase(
 			(textureFormatPrimitive & EGfxTexturePrimitive_TypeMask) != EGfxTexturePrimitive_Count
 		)
 			retError(clean, Error_invalidState(
-				0, "ListSHRegisterRuntime_addRWTexture() texture primitive is incompatible"
+				2, "ListSHRegisterRuntime_addRWTexture() texture primitive is incompatible"
 			));
 	}
 
@@ -872,7 +872,7 @@ Bool ListSHRegisterRuntime_addRegister(
 		case EGfxRegisterType_SubpassInput:
 
 			if(reg.registerType != EGfxRegisterType_SubpassInput)
-				retError(clean, Error_invalidParameter(2, 0, "ListSHRegisterRuntime_addRegister()::registerType is invalid"));
+				retError(clean, Error_invalidParameter(2, 6, "ListSHRegisterRuntime_addRegister()::registerType is invalid"));
 
 			if(arrays)
 				retError(clean, Error_invalidParameter(
@@ -903,14 +903,14 @@ Bool ListSHRegisterRuntime_addRegister(
 
 			if(sbFile)
 				retError(clean, Error_invalidParameter(
-					2, 3, "ListSHRegisterRuntime_addRegister()::sbFile on texture not allowed"
+					2, 8, "ListSHRegisterRuntime_addRegister()::sbFile on texture not allowed"
 				));
 
 			if (reg.registerType & EGfxRegisterType_IsWrite) {
 
 				if(reg.registerType & EGfxRegisterType_IsCombinedSampler)
 					retError(clean, Error_invalidParameter(
-						2, 0, "ListSHRegisterRuntime_addRegister() RWTexture can't contain combined sampler"
+						2, 1, "ListSHRegisterRuntime_addRegister() RWTexture can't contain combined sampler"
 					));
 
 				gotoIfError3(clean, ListSHRegisterRuntime_addRWTexture(
