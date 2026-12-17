@@ -60,3 +60,4 @@ void Test_HDRFloatRoundTripStable(Test *t);
 void Test_HDRExposureLocale(Test *t);
 void Test_HDRWriteFailedWrites(Test *t);
 void Test_HDRReadUnalignedOutput(Test *t);
+void Test_HDRParallelInfo(Test *t);

@@ -159,6 +159,7 @@ Bool HDR_readEnd(HDRReadPending **pending, U64 *end, Error *e_rr);
 //HDR_read through HDR_readBegin and HDR_readEnd, into one allocation handed to outputStream in a single write.
 //It holds the encoded file and the decoded image at once, which HDR_read avoids, and has to be called by the thread
 // that owns jobs. NULL jobs is HDR_read.
+//info and *off are unchanged if it fails.
 
 Bool HDR_readParallel(
 	StreamRef *stream,
