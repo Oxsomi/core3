@@ -20,6 +20,8 @@
 
 //platforms/test/interface/windows/test_platforms_kb_focus_windows.cpp
 
+#include <stdlib.h>
+
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
