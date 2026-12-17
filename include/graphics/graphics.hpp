@@ -2567,32 +2567,35 @@ namespace oxc {
 
 			//---- submit (acquires swapchain images, uploads dirty resources, executes, presents)
 
-			static c::Bool checkSubmitArguments(
+			[[nodiscard]] static c::Bool checkSubmitArguments(
 				std::initializer_list<const CommandList*> lists,
 				std::initializer_list<const Swapchain*> swapchains,
 				c::Error *e_rr
 			) noexcept {
 
-				c::Error err = c::Error_none();
+				if(lists.size() > 16) {
+					if(e_rr) *e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists");
+					return false;
+				}
 
-				if(lists.size() > 16)
-					err = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists");
-
-				else if(swapchains.size() > 16)
-					err = c::Error_outOfBounds(1, swapchains.size(), 16, "submit() supports up to 16 swapchains");
+				if(swapchains.size() > 16) {
+					if(e_rr) *e_rr = c::Error_outOfBounds(1, swapchains.size(), 16, "submit() supports up to 16 swapchains");
+					return false;
+				}
 
 				for(const CommandList *l : lists)
-					if(!l && !err.genericError)
-						err = c::Error_nullPointer(0, "submit()::lists contains a null CommandList");
+					if(!l) {
+						if(e_rr) *e_rr = c::Error_nullPointer(0, "submit()::lists contains a null CommandList");
+						return false;
+					}
 
 				for(const Swapchain *s : swapchains)
-					if(!s && !err.genericError)
-						err = c::Error_nullPointer(1, "submit()::swapchains contains a null Swapchain");
+					if(!s) {
+						if(e_rr) *e_rr = c::Error_nullPointer(1, "submit()::swapchains contains a null Swapchain");
+						return false;
+					}
 
-				if(err.genericError && e_rr)
-					*e_rr = err;
-
-				return !err.genericError;
+				return true;
 			}
 
 			[[nodiscard]] c::Bool submit(
