@@ -488,10 +488,6 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		const Bool setMSAA = textureTable.set(1, 0, texture2D, true, &err);
 		Test_assert(t, "texture2DAsMSAA", !setMSAA);
 		Test_assert(t, "texture2DAsMSAAError", err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1);
-
-		//The table reads its layout until it's freed
-
-		textureTable.release();
 	}
 }
 
