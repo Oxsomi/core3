@@ -285,11 +285,10 @@ Roughly ordered by how often the gap bites.
 - **Integration papercuts:** a missing `//OxC3_graphics` virtual dependency fails only at runtime (make it a
   configure error or implicit); `find_program(OxC3)` is case sensitive; an editable / local path conan mode so
   local core3 edits reach consumers without a push.
-- **C++ wrapper gaps:** missing wrappers (static/immutable samplers and the default bindless layout,
-  `pullRegionStream`, `supports*Format`, pipeline serialization, `getPipelineExecutables`, AS from cache, shader
-  targets, `GraphicsDeviceRef_findResourceByAddress`); weaker than C (`getFirstShaderEntry` without defines and
-  uniforms, `createSwapchain` and `createDepthStencil` options, the 16 list / 16 swapchain cap on submit); a stale
-  header comment listing wrapped things as unwrapped.
+- **C++ wrapper gaps:** missing wrappers (pipeline serialization, `getPipelineExecutables`, AS from cache, shader
+  targets, pulls from a Swapchain); weaker than C (`getFirstShaderEntry` without defines and uniforms,
+  `createSwapchain` and `createDepthStencil` take no bindless table, `submit` / `submitJob` cap command lists at 16
+  where only swapchains are limited).
 - **Accessors so applications stop reaching into internals:** `Device::submitId()` / `completedSubmitId()`,
   `Blas::bufferSize()` / `Tlas::bufferSize()`, a typed DeviceBuffer with `cpuData()` in pull callbacks, a
   skip-null option on `scope()`; and stop exposing `Handle::data()` publicly.

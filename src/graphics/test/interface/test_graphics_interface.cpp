@@ -576,6 +576,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulPushClass(t, deviceRef);
 	c::Test_graphicsGpuExecute(t, deviceRef);
 	c::Test_graphicsBufferStream(t, deviceRef);
+	c::Test_graphicsHppResources(t, deviceRef);
 	c::Test_graphicsAccelerationStructures(t, deviceRef);
 
 	//31-33. Shader execution: real dispatches, draws and traces with verified results, plus the pipelines
@@ -1237,6 +1238,7 @@ OXC3_TEST_ENTRY(graphics_interface) {
 	Test_graphicsInstanceType(&t);
 	Test_graphicsInstance(&t);
 	Test_graphicsFormats(&t);
+	Test_graphicsHppQueries(&t);
 	Test_bindlessDescriptorPacking(&t);
 	Test_descriptorPacking(&t);
 	Test_textureRange(&t);
