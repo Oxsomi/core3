@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/mesh/mesh.h"
+#include "types/container/string.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -37,10 +38,10 @@ typedef struct Error Error;
 // so a corner sharing a position with its neighbor but not a normal is two vertices here and one there.
 //That deduplication is the whole job; the arithmetic of the format is trivial.
 //
-//Only the geometry is read. Groups, objects, smoothing groups and material assignments are skipped rather
-// than refused, since a mesh is still a mesh without them, and a reader that stopped at a usemtl it could
-// not resolve would refuse most files in the wild. Lines, points and continuation backslashes are skipped or
+//Only the geometry and the material assignments are read. Groups, objects and smoothing groups are skipped rather
+// than refused, since a mesh is still a mesh without them. Lines, points and continuation backslashes are skipped or
 // refused the same way.
+//Both readers number materials by first use and store the index in each triangle word. Obj_readEx can return the names.
 //
 //The input is pulled through a window rather than mapped whole, and vertices leave in chunks as faces first
 // name them. What is held is the file's own position, normal and uv arrays and the dedup table over them,
@@ -61,10 +62,30 @@ Bool Obj_read(
 	Error *e_rr
 );
 
+//Obj_readEx is Obj_read with two name lists a caller can ask for: the material names in first-use order,
+// which is the order the triangle word's material index counts in, and the mtllib file names in the order
+// the file gave them. Both lists append to what the caller hands in and stay untouched at NULL, and a read
+// that fails partway may leave either list holding what it gathered before the failure, which the caller
+// frees. A file with no usemtl leaves materialNames empty while materialCount is 1. An mtllib name refuses
+// when it climbs out of its directory with .., names another disk with an absolute path or a drive letter,
+// carries a control byte or runs past 4096 bytes.
+
+Bool Obj_readEx(
+	StreamRef *stream,
+	U64 *off,                     //Left after the last byte consumed
+	EMeshFlags flags,
+	MeshInfo *info,
+	const MeshOutput *output,
+	ListCharString *materialNames, //Appended to, or NULL to skip
+	ListCharString *mtllibNames,   //Appended to, or NULL to skip
+	const Allocator *alloc,
+	Error *e_rr
+);
+
 //Writing the flat mesh form back out as an OBJ.
 //What comes out is the form, not the file it was read from: one v per vertex and, where the info says they are
 // meaningful, one vn and one vt beside it, so the three arrays are parallel and a corner names the same index
-// three times. Materials, groups, smoothing and n-gons have no spelling here, since nothing survives a read.
+// three times. The writer omits materials, groups, smoothing and n-gons.
 //Positions are written at full F32 precision whether or not they were quantized on the way in.
 //Written positions, normals and uvs must be finite.
 //Text costs a format call per line, which is what OBJ is; PLY's binary form is the one for large meshes.

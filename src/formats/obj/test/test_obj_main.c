@@ -23,6 +23,27 @@
 #include "test_obj_shared.h"
 #include "types/container/test/basic_alloc.h"
 
+Bool ObjFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	ObjFailAllocator *state = (ObjFailAllocator*) allocator;
+
+	if(++state->calls == state->failAt)
+		retError(clean, Error_outOfMemory(0, "ObjFail_alloc() injected allocation failure"));
+
+	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
+	++state->live;
+
+clean:
+	return s_uccess;
+}
+
+void ObjFail_free(void *allocator, Buffer buffer) {
+	ObjFailAllocator *state = (ObjFailAllocator*) allocator;
+	state->alloc->free(state->alloc->ptr, buffer);
+	--state->live;
+}
+
 OXC3_TEST_MAIN(formats_obj) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -50,6 +71,9 @@ OXC3_TEST_MAIN(formats_obj) {
 	Test_objWriteGeometryOnly(&t);
 	Test_objWriteLocale(&t);
 	Test_objWriteNonFinite(&t);
+	Test_mtlRead(&t);
+	Test_mtlResolve(&t);
+	Test_objReadEx(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
