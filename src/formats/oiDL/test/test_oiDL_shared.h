@@ -23,6 +23,13 @@
 #pragma once
 #include "types/test/test.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
+typedef struct DLFile DLFile;
+typedef struct RefPtrType RefPtrType;
+
 void Test_DLCreateFree(Test *t);
 void Test_DLAddEntries(Test *t);
 void Test_DLCopy(Test *t);
@@ -35,9 +42,26 @@ void Test_DLCreateFromList(Test *t);
 void Test_DLRoundtripPlain(Test *t);
 void Test_DLRoundtripEncrypted(Test *t);
 void Test_DLCombine(Test *t);
+void Test_DLCombineSettings(Test *t);
 void Test_DLFindLoadedString(Test *t);
 void Test_DLStreams(Test *t);
 void Test_DLStress(Test *t);
 void Test_DLWriteSizeConsistency(Test *t);
 void Test_DLWriteSizeConsistencyEncrypted(Test *t);
 void Test_DLReview(Test *t);
+
+//Writes the file to a memory stream and reads it back
+
+Bool DLFile_testRoundtrip(
+	const DLFile *dlFile,
+	Bool isSubFile,
+	const U32 encryptionKey[8],
+	const RefPtrType *encStreamType,
+	const RefPtrType *memoryStreamType,
+	Test *t,
+	DLFile *out
+);
+
+#ifdef __cplusplus
+	}
+#endif
