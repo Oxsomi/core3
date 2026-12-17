@@ -26,6 +26,7 @@
 #include "types/container/memory_stream.h"
 #include "types/container/encryption_stream.h"
 #include "platforms/platform.h"
+#include "platform_internal.h"
 #include "platforms/file.h"
 #include "platforms/logx.h"
 #include "formats/oiCA/ca_file.h"
@@ -126,19 +127,6 @@ void sigFunc(int sig) {
 AtomicI64 Allocator_memoryAllocationCount = { 0 };
 AtomicI64 Allocator_memoryAllocationSize = { 0 };
 
-typedef struct DebugAllocation {
-
-	U64 location, length;
-	StackTrace stack;
-
-	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(NDEBUG)
-		Buffer traceText;        //Owns the callstack text stack[] points into; see Platform_ownStackTrace
-	#endif
-
-} DebugAllocation;
-
-TList(DebugAllocation);
-THashSet(DebugAllocation);
 TListImpl(DebugAllocation);
 THashSetImplKeyField(DebugAllocation, U64, location);
 
@@ -278,20 +266,81 @@ void Platform_freeTracked(void *allocator, Buffer buf) {
 		Platform_free(allocator, buf.ptrNonConst, Buffer_length(buf));
 }
 
+Bool Platform_accountAllocation(
+	DebugAllocation *record,
+	HashSetDebugAllocation *set,
+	const Allocator *setAllocator,
+	AtomicI64 *count,
+	AtomicI64 *size,
+	Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	(void) set; (void) setAllocator; (void) e_rr;
+
+	AtomicI64_add(count, 1);
+	AtomicI64_add(size, record->length);
+
+	#ifndef NDEBUG
+
+		U64 existing = U64_MAX;
+
+		gotoIfError3(clean, HashSetDebugAllocation_insert(
+			set, *record, &existing, setAllocator, e_rr
+		));
+
+		//An address that is still tracked means a free of it went unseen.
+		//The new allocation takes over the record, and the stale one gives its count and bytes back.
+
+		if (existing != U64_MAX) {
+
+			DebugAllocation *stale = &set->list.ptrNonConst[existing];
+
+			Log_errorLn(
+				setAllocator,
+				"Allocation at %p with length %"PRIu64" was allocated again with length %"PRIu64" while still tracked, "
+				"so a free of it went unseen! The stale allocation was made at:",
+				(void*) (uintptr_t) record->location, stale->length, record->length
+			);
+
+			Log_printCapturedStackTrace(setAllocator, stale->stack, ELogLevel_Error, ELogOptions_Default);
+
+			AtomicI64_sub(count, 1);
+			AtomicI64_sub(size, stale->length);
+
+			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(NDEBUG)
+				Platform_disownStackTrace(stale);
+			#endif
+
+			*stale = *record;
+		}
+
+	#endif
+
+	goto clean;
+
+clean:
+
+	//A registration that failed never reached the set, so it gives both increments back.
+
+	if(!s_uccess) {
+		AtomicI64_sub(count, 1);
+		AtomicI64_sub(size, record->length);
+	}
+
+	return s_uccess;
+}
+
 Bool Platform_onAllocate(void *ptr, U64 length, Error *e_rr) {
 
 	Bool s_uccess = true;
 	ELockAcquire acq = ELockAcquire_Invalid;
-	(void) ptr; (void) e_rr;
 
-	AtomicI64_add(&Allocator_memoryAllocationCount, 1);
-	AtomicI64_add(&Allocator_memoryAllocationSize, length);
+	DebugAllocation captured = (DebugAllocation) { 0 };
+	captured.location = (U64) ptr;
+	captured.length = length;
 
 	#ifndef NDEBUG
-
-		DebugAllocation captured = (DebugAllocation) { 0 };
-		captured.location = (U64) ptr;
-		captured.length = length;
 
 		Error_captureStackTrace(captured.stack, STACKTRACE_SIZE, 1);
 
@@ -304,37 +353,16 @@ Bool Platform_onAllocate(void *ptr, U64 length, Error *e_rr) {
 		if(acq < ELockAcquire_Success)        //Should never happen
 			retError(clean, Error_invalidState(0, "Platform_onAllocate() allocator lock failed to acquire"));
 
-		U64 existing = U64_MAX;
-
-		gotoIfError3(clean, HashSetDebugAllocation_insert(
-			&Allocator_allocations, captured, &existing, &Allocator_allocationsAllocator, e_rr
+		gotoIfError3(clean, Platform_accountAllocation(
+			&captured, &Allocator_allocations, &Allocator_allocationsAllocator,
+			&Allocator_memoryAllocationCount, &Allocator_memoryAllocationSize, e_rr
 		));
 
-		//An address that is still tracked means a free of it went unseen.
-		//The new allocation takes over the record, and the stale one gives its count and bytes back.
+	#else
 
-		if (existing != U64_MAX) {
-
-			DebugAllocation *stale = &Allocator_allocations.list.ptrNonConst[existing];
-
-			Log_errorLn(
-				&Allocator_allocationsAllocator,
-				"Allocation at %p with length %"PRIu64" was allocated again with length %"PRIu64" while still tracked, "
-				"so a free of it went unseen! The stale allocation was made at:",
-				ptr, stale->length, length
-			);
-
-			Log_printCapturedStackTrace(&Allocator_allocationsAllocator, stale->stack, ELogLevel_Error, ELogOptions_Default);
-
-			AtomicI64_sub(&Allocator_memoryAllocationCount, 1);
-			AtomicI64_sub(&Allocator_memoryAllocationSize, stale->length);
-
-			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(NDEBUG)
-				Platform_disownStackTrace(stale);
-			#endif
-
-			*stale = captured;
-		}
+		gotoIfError3(clean, Platform_accountAllocation(
+			&captured, NULL, NULL, &Allocator_memoryAllocationCount, &Allocator_memoryAllocationSize, e_rr
+		));
 
 	#endif
 
