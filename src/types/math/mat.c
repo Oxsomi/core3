@@ -79,6 +79,44 @@ T##x4x4 T##x4x4_transformSRT(T##x4 scale, T##x4 eulerRad, T##x4 translate) {    
 	);                                                                                                                  \
 }                                                                                                                       \
 																														\
+T##x4x4 T##x4x4_transformSRTQuat(T##x4 scale, Quat##T rotation, T##x4 translate) {                                      \
+	return T##x4x4_mul(                                                                                                 \
+		T##x4x4_scale(T##x4_setWCopy(scale, 1)),                                                                        \
+		T##x4x4_mul(T##x4x4_rotateQuat(rotation), T##x4x4_translate(translate))                                         \
+	);                                                                                                                  \
+}                                                                                                                       \
+																														\
+Bool T##x4x4_decompose(T##x4x4 m, T##x4 *scale, Quat##T *rotation, T##x4 *translate) {                                  \
+																														\
+	if(!T##x4_eqExact4(T##x4x4_column(m, 3), T##x4_create4(0, 0, 0, 1)))                                                \
+		return false;                                                                                                   \
+																														\
+	T##x4 x = T##x4_trunc3(m.v[0]), y = T##x4_trunc3(m.v[1]), z = T##x4_trunc3(m.v[2]);                                 \
+	T scaleX = T##x4_len3(x);                                                                                           \
+	const T scaleY = T##x4_len3(y), scaleZ = T##x4_len3(z);                                                             \
+																														\
+	if(!(scaleX > 0 && scaleY > 0 && scaleZ > 0))                                                                       \
+		return false;                                                                                                   \
+																														\
+	if(T##x4_dot3(x, T##x4_cross3(y, z)) < 0)                                                                           \
+		scaleX = -scaleX;                                                                                               \
+																														\
+	x = T##x4_div(x, T##x4_xxxx4(scaleX));                                                                              \
+	y = T##x4_div(y, T##x4_xxxx4(scaleY));                                                                              \
+	z = T##x4_div(z, T##x4_xxxx4(scaleZ));                                                                              \
+																														\
+	if(scale)                                                                                                           \
+		*scale = T##x4_create3(scaleX, scaleY, scaleZ);                                                                 \
+																														\
+	if(rotation)                                                                                                        \
+		*rotation = Quat##T##_fromOrientation(x, y, z);                                                                 \
+																														\
+	if(translate)                                                                                                       \
+		*translate = T##x4_trunc3(m.v[3]);                                                                              \
+																														\
+	return true;                                                                                                        \
+}                                                                                                                       \
+																														\
 T##x4x4 T##x4x4_view(T##x4 position, T##x4 eulerRad) {                                                                  \
 	return T##x4x4_mul(T##x4x4_translate(T##x4_negate(position)), T##x4x4_rotate(eulerRad));                            \
 }                                                                                                                       \
@@ -96,7 +134,7 @@ T##x4x4 T##x4x4_perspective(T fovYRad, T aspect, T nearPlane, T farPlane) {     
 	m.v[0] = T##x4_create4(scale / aspect, 0, 0, 0);                                                                    \
 	m.v[1] = T##x4_create4(0, scale, 0, 0);                                                                             \
 	m.v[2] = T##x4_create4(0, 0, -nearPlane / range, 1);                                                                \
-	m.v[3] = T##x4_create4(0, 0, T##_isInf(farPlane) ? nearPlane : nearPlane * (farPlane / range), 0);                 \
+	m.v[3] = T##x4_create4(0, 0, T##_isInf(farPlane) ? nearPlane : nearPlane * (farPlane / range), 0);                  \
 	return m;                                                                                                           \
 }                                                                                                                       \
 																														\

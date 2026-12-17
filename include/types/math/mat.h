@@ -215,6 +215,9 @@ T##x4x4 T##x4x4_rotateQuat(Quat##T q);                                          
 /* Scale, then rotate, then translate; the order a model matrix is almost always wanted in */                   \
 T##x4x4 T##x4x4_transformSRT(T##x4 scale, T##x4 eulerRad, T##x4 translate);                                     \
 																												\
+/* The same with a quaternion for the rotation. scale.w is ignored. */                                          \
+T##x4x4 T##x4x4_transformSRTQuat(T##x4 scale, Quat##T rotation, T##x4 translate);                               \
+																												\
 /* Camera: move the world so the camera sits at the origin, then orient it */                                   \
 T##x4x4 T##x4x4_view(T##x4 position, T##x4 eulerRad);                                                           \
 																												\
@@ -238,6 +241,10 @@ T T##x4x4_determinant(T##x4x4 m);                                               
 																												\
 /* False with *result untouched for a singular matrix or an unrepresentable inverse. */                          \
 Bool T##x4x4_inverse(T##x4x4 m, T##x4x4 *result);                                                               \
+																												\
+/* The opposite of transformSRTQuat. A mirrored matrix gets a negative x scale, shear is lost. */               \
+/* False without changing the outputs if the matrix is projective or has a scale of 0. Outputs can be NULL. */  \
+Bool T##x4x4_decompose(T##x4x4 m, T##x4 *scale, Quat##T *rotation, T##x4 *translate);                           \
 																												\
 /* Human readable dump into a caller supplied buffer, one row per line. */                                      \
 /* OxC3_types_math sits below OxC3_types_container, so it can't reach the logger; format here and hand */       \
