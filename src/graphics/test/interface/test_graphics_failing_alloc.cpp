@@ -18,12 +18,15 @@
 *  This is called dual licensing.
 */
 
-//graphics/test/interface/test_graphics_shared.c
+//graphics/test/interface/test_graphics_failing_alloc.cpp
 
-#include "test_graphics_shared.h"
-#include "types/base/thread.h"
-#include "types/base/error.h"
-#include "types/container/buffer.h"
+#include "test_graphics_shared.hpp"
+
+namespace oxc { namespace c {
+	#include "types/base/thread.h"
+}}
+
+using namespace oxc::c;
 
 static Bool FailingAllocator_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
@@ -46,15 +49,16 @@ static void FailingAllocator_free(void *allocator, Buffer buf) {
 	failing->inner->free(failing->inner->ptr, buf);
 }
 
-void FailingAllocator_init(FailingAllocator *failing, const Allocator *inner) {
-	*failing = (FailingAllocator) {
-		.alloc = (Allocator) { .ptr = failing, .alloc = FailingAllocator_alloc, .free = FailingAllocator_free },
-		.inner = inner,
-		.thread = Thread_getId()
-	};
+extern "C" void FailingAllocator_init(FailingAllocator *failing, const Allocator *inner) {
+	*failing = FailingAllocator{};
+	failing->alloc.ptr = failing;
+	failing->alloc.alloc = FailingAllocator_alloc;
+	failing->alloc.free = FailingAllocator_free;
+	failing->inner = inner;
+	failing->thread = Thread_getId();
 }
 
-void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
+extern "C" void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
 	failing->failAt = failAt;
 	failing->count = 0;
 	failing->hit = false;
