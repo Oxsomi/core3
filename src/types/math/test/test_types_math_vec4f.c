@@ -247,6 +247,9 @@ void Test_vec4f(Test *test) {
 		Test_assert(test, "F32x4_srgb8Unpack", !F32x4_neqApproxAdv4(c, valuesRGBA[i], 1e-2f, 1e-2f));
 	}
 
+	Test_assert(test, "F32x4_rgb8Unpack top byte", F32x4_eqExact4(F32x4_rgb8Unpack(0xFF102030), F32x4_rgb8Unpack(0x102030)));
+	Test_assert(test, "F32x4_srgb8Unpack top byte", F32x4_eqExact4(F32x4_srgb8Unpack(0xFF1020FF), F32x4_srgb8Unpack(0x1020FF)));
+
 	//mul3x3 / mul4x4 / mul3x4
 
 	F32x4 v3 = F32x4_create3(1, 2, 3);
