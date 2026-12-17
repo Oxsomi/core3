@@ -108,19 +108,14 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 
 	//Validate msaa extensions
 
-	//msaa is an EMSAASamples index, not a sample count: at or past Count the backends' 1 << msaa
-	// turns into a sample count the device never claimed.
-
 	if(info->msaa >= EMSAASamples_Count)
 		retError(clean, Error_invalidOperation(
 			25, "GraphicsDeviceRef_createPipelineGraphics()::info.msaa is out of bounds"
 		));
 
-	//Written NaN safe: a NaN fails both ends of the range, which a < 0 || > 1 check would let through.
-
 	if(!(info->msaaMinSampleShading >= 0 && info->msaaMinSampleShading <= 1))
 		retError(clean, Error_invalidOperation(
-			26, "GraphicsDeviceRef_createPipelineGraphics()::info.msaaMinSampleShading is outside 0..1"
+			26, "GraphicsDeviceRef_createPipelineGraphics()::info.msaaMinSampleShading should be between 0 and 1"
 		));
 
 	U32 dataTypeCheck = 0;
@@ -356,34 +351,17 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			10, "GraphicsDeviceRef_createPipelineGraphics()::info.topologyMode is out of bounds"
 		));
 
-	//Tessellation stages come as a pair and patchControlPoints belongs to them alone: an unpaired
-	// stage or a control point count that contradicts the stages leaves the backends to guess.
+	const Bool hasHull = (stageFlags >> EGfxPipelineStage_Hull) & 1;
+	const Bool hasDomain = (stageFlags >> EGfxPipelineStage_Domain) & 1;
 
-	if(((stageFlags >> EPipelineStage_Hull) & 1) && !((stageFlags >> EPipelineStage_Domain) & 1))
+	if(hasHull != hasDomain)
 		retError(clean, Error_invalidOperation(
-			27,
-			"GraphicsDeviceRef_createPipelineGraphics()::info contains a hull stage without a domain stage"
+			27, "GraphicsDeviceRef_createPipelineGraphics()::stages needs both a hull and a domain stage or neither"
 		));
 
-	if(((stageFlags >> EPipelineStage_Domain) & 1) && !((stageFlags >> EPipelineStage_Hull) & 1))
+	if(hasHull != !!info->patchControlPoints)
 		retError(clean, Error_invalidOperation(
-			28,
-			"GraphicsDeviceRef_createPipelineGraphics()::info contains a domain stage without a hull stage"
-		));
-
-	Bool hasTessellation = ((stageFlags >> EPipelineStage_Hull) & 1) || ((stageFlags >> EPipelineStage_Domain) & 1);
-
-	if(hasTessellation && !info->patchControlPoints)
-		retError(clean, Error_invalidOperation(
-			29,
-			"GraphicsDeviceRef_createPipelineGraphics()::info.patchControlPoints is 0 while tessellation stages are present"
-		));
-
-	if(!hasTessellation && info->patchControlPoints)
-		retError(clean, Error_invalidOperation(
-			30,
-			"GraphicsDeviceRef_createPipelineGraphics()::info.patchControlPoints is set while no "
-			"tessellation stage is present"
+			28, "GraphicsDeviceRef_createPipelineGraphics()::info.patchControlPoints is required for tessellation only"
 		));
 
 	if(info->patchControlPoints > 32)
@@ -481,14 +459,9 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			20, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt out of bounds"
 		));
 
-	//The same support questions createRenderTexture and createDepthStencil ask, so a pipeline can't
-	// name a target format the device can't render to (a compressed one, say) and reach the driver.
-
 	if(info->depthFormatExt && !GraphicsDeviceInfo_supportsDepthStencilFormat(&device->info, info->depthFormatExt))
 		retError(clean, Error_invalidOperation(
-			32,
-			"GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt is a format the device "
-			"can't render depth to"
+			29, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt is unsupported"
 		));
 
 	for(U32 j = 0; j < 8; ++j)
@@ -504,9 +477,7 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 
 		if(!GraphicsDeviceInfo_supportsRenderTextureFormat(&device->info, format))
 			retError(clean, Error_invalidOperation(
-				31,
-				"GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] is a format "
-				"the device can't render color to"
+				30, "GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] can't be rendered to"
 			));
 	}
 

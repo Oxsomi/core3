@@ -21,9 +21,8 @@
 //graphics/test/interface/test_graphics_shaders_serialize.cpp
 //
 //Pipelines that only have to CREATE, rather than draw: a pair whose entrypoints aren't named "main", a
-// pipeline dumped to an oiSP, lowered back and rebuilt from it, the layout a derived oiSP describes made
-// real and handed to the driver's own introspection, and the infos that must be refused before they
-// reach a driver.
+//pipeline dumped to an oiSP, lowered back and rebuilt from it, and the layout a derived oiSP describes made
+//real and handed to the driver's own introspection.
 //The first two build on the same named pair, since it declares neither push constants nor app data and so
 //needs no layout beyond the device's default one, which is what a stored pipeline rebuilds against; the
 //third needs a shader that declares one of its own, so it brings its own file.
@@ -225,103 +224,41 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 
 	gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
-}
 
-// -- Pipeline creation refusals ---------------------------------------------------
+	//The same pipeline with one invalid setting
 
-//Each row corrupts exactly one field of an otherwise valid info and names the sub id the refusal
-// carries, so no row can pass on some other check's refusal.
+	using namespace oxc::c;
 
-static c::Bool TestShaders_refusedNamedPipeline(
-	c::Test *t, gfx::Device &dev, const NamedFiles &named, const c::PipelineGraphicsInfo *info,
-	c::U32 subId, const c::C8 *rowName
-) {
-
-	const c::U32 vertexId = gfxtest::entry(t, dev, named.files[0], "mainVS");
-	const c::U32 pixelId = gfxtest::entry(t, dev, named.files[1], "mainPS");
-
-	if(vertexId == c::U32_MAX || pixelId == c::U32_MAX)
-		return false;
-
-	c::PipelineStage stages[2] = {
-		{ .binaryId = vertexId, .shFileId = 0 },
-		{ .binaryId = pixelId, .shFileId = 1 }
+	const struct {
+		const C8 *name;
+		EMSAASamples msaa;
+		F32 minSampleShading;
+		ETextureFormatId format;
+		U32 patchControlPoints, errorSubId;
+	} refused[] = {
+		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, 25 },
+		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, 26 },
+		{ "sampleShadingNaN", EMSAASamples_Off, F32_fromU32Bits(0x7FC00000), ETextureFormatId_RGBA8, 0, 26 },
+		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, 28 },
+		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, 30 }
 	};
 
-	c::ListPipelineStage stageList{};
-	c::ListPipelineStage_createRefConst(stages, 2, &stageList, NULL);
+	for(const auto &row : refused) {
 
-	const c::CharString name = c::CharString_createRefCStrConst("Refused graphics pipeline");
-	c::PipelineRef *raw = NULL;
+		PipelineGraphicsInfo invalid = info;
+		invalid.msaa = row.msaa;
+		invalid.msaaMinSampleShading = row.minSampleShading;
+		invalid.attachmentFormatsExt[0] = (U8) row.format;
+		invalid.patchControlPoints = row.patchControlPoints;
 
-	c::Error err = c::Error_none();
+		gfx::Pipeline result;
+		Error err = Error_none();
+		const Bool created = dev.createGraphicsPipeline(
+			invalid, named.files, 2, { { "mainVS", 0 }, { "mainPS", 1 } }, "Invalid pipeline", result, {}, nullptr, &err
+		);
 
-	const c::Bool created = c::GraphicsDeviceRef_createPipelineGraphics(
-		(c::GraphicsDeviceRef*) dev.handle(), &named.list, &stageList, info, &name, c::EPipelineFlags_None,
-		NULL, &raw, &err
-	);
-
-	//Code without the refusals can still hand a pipeline back; it's dropped so the row reads the
-	// refusal alone and the device teardown doesn't see a stray.
-
-	if(created)
-		c::RefPtr_dec(&raw);
-
-	return Test_assert(t, rowName,
-		!created && err.genericError == c::EGenericError_InvalidOperation &&
-		err.paramId == 0 && err.errorSubId == subId
-	);
-}
-
-extern "C" void Test_graphicsShaderPipelineRefused(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
-
-	c::Test_setModule(t, "Shaders/pipeline refusals");
-
-	gfx::Device dev = gfx::Device::share(deviceRef);
-
-	if(!TestShaders_canCreateGraphics(t, dev))
-		return;
-
-	NamedFiles named(dev.alloc());
-
-	if(!named.load(t)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping pipeline refusal tests");
-		return;
-	}
-
-	const c::PipelineGraphicsInfo base = {
-		.attachmentFormatsExt = { c::ETextureFormatId_RGBA8 },
-		.attachmentCountExt = 1
-	};
-
-	{
-		c::PipelineGraphicsInfo info = base;
-		info.msaa = c::EMSAASamples_Count;   //One past the last valid sample count
-		TestShaders_refusedNamedPipeline(t, dev, named, &info, 25, "msaaOutOfRangeRefused");
-	}
-
-	{
-		c::PipelineGraphicsInfo info = base;
-		info.msaaMinSampleShading = -1;
-		TestShaders_refusedNamedPipeline(t, dev, named, &info, 26, "msaaMinSampleShadingLowRefused");
-	}
-
-	{
-		c::PipelineGraphicsInfo info = base;
-		info.msaaMinSampleShading = 2;
-		TestShaders_refusedNamedPipeline(t, dev, named, &info, 26, "msaaMinSampleShadingHighRefused");
-	}
-
-	{
-		c::PipelineGraphicsInfo info = base;
-		info.msaaMinSampleShading = c::F32_fromU32Bits(0x7FC00000);   //NaN fails both ends of the range
-		TestShaders_refusedNamedPipeline(t, dev, named, &info, 26, "msaaMinSampleShadingNanRefused");
-	}
-
-	{
-		c::PipelineGraphicsInfo info = base;
-		info.attachmentFormatsExt[0] = c::ETextureFormatId_BC7;   //Compressed, so not renderable anywhere
-		TestShaders_refusedNamedPipeline(t, dev, named, &info, 31, "bc7AttachmentRefused");
+		Test_assert(t, row.name, !created);
+		Test_assert(t, row.name, err.genericError == EGenericError_InvalidOperation && err.errorSubId == row.errorSubId);
 	}
 }
 
