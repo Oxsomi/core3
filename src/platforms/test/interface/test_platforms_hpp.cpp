@@ -349,3 +349,76 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 
 	Test_setEnv(t, name, NULL);
 }
+
+extern "C" void Test_platformsWindowCopyResize(oxc::c::Test *t) {
+
+	using namespace oxc::c;
+
+	Test_setModule(t, "Window/CopyResize");
+
+	oxc::win::Manager manager;
+	oxc::win::Callbacks callbacks = {};
+	const I32x2 minimum = I32x2_create2(640, 360);
+
+	if(!Test_assert(t, "createVirtual", manager.create(&t->err) && manager.createWindow(
+		callbacks, minimum, "Copy resize", 0, &t->err, EWindowType_Virtual, EWindowFormat_RGBA8, EWindowHint_None,
+		I32x2_zero, minimum, I32x2_create2(1024, 768)
+	)))
+		return;
+
+	Window *w = manager.window(0).handle();
+
+	//The channels store both bytes of each coordinate so no two pixels share a pattern.
+
+	auto channel = [](I32 x, I32 y, I32 i) -> U8 {
+		return (U8) (((i < 2 ? x : y) + 1) >> ((i & 1) * 8));
+	};
+
+	auto resize = [&](const C8 *row, I32 width, I32 height, Bool reuse) {
+
+		const I32 oldWidth = I32x2_x(w->size);
+		const I32 oldHeight = I32x2_y(w->size);
+		U8 *pixels = w->cpuVisibleBuffer.ptrNonConst;
+
+		for(I32 y = 0; y < oldHeight; ++y)
+			for(I32 x = 0; x < oldWidth; ++x)
+				for(I32 i = 0; i < 4; ++i)
+					pixels[(y * oldWidth + x) * 4 + i] = channel(x, y, i);
+
+		if(!Test_assert(t, row, Window_resizeCPUBuffer(w, true, I32x2_create2(width, height), &t->err) &&
+			I32x2_x(w->size) == width && I32x2_y(w->size) == height
+		))
+			return false;
+
+		if(reuse)
+			Test_assert(t, "reuse allocation", w->cpuVisibleBuffer.ptr == pixels);
+
+		Bool overlap = true, right = true, bottom = true;
+
+		for(I32 y = 0; y < height; ++y)
+			for(I32 x = 0; x < width; ++x)
+				for(I32 i = 0; i < 4; ++i) {
+
+					const U8 value = w->cpuVisibleBuffer.ptr[(y * width + x) * 4 + i];
+
+					if(y >= oldHeight)
+						bottom &= !value;
+					else if(x >= oldWidth)
+						right &= !value;
+					else overlap &= value == channel(x, y, i);
+				}
+
+		Test_assert(t, "overlap", overlap);
+
+		if(width > oldWidth)
+			Test_assert(t, "clear right edge", right);
+
+		if(height > oldHeight)
+			Test_assert(t, "clear new rows", bottom);
+
+		return true;
+	};
+
+	if(resize("grow", 672, 384, false) && resize("narrow", 656, 392, true))
+		resize("widen", 680, 360, false);
+}
