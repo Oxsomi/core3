@@ -574,43 +574,30 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 	{
 		using namespace oxc::c;
 
-		//The LOD range and the mip bias limit are checked before allocation: minLod above maxLod, or a bias past
-		// what every supported device guarantees (maxSamplerLodBias is at least 4), never reaches a driver.
+		const struct {
+			const C8 *name;
+			F32 minLod, maxLod, mipBias;
+			U32 errorSubId;
+		} rows[] = {
+			{ "badLodRange", 2, 1, 0, 9 },
+			{ "badMipBias", 0, 1, 4.5f, 10 },
+			{ "badNegativeMipBias", 0, 1, -4.5f, 10 }
+		};
 
-		bad = valid;
-		bad.minLod = F32_castF16(2.f);
-		bad.maxLod = F32_castF16(1.f);
-		Error lodErr = Error_none();
-		const Bool lodCreated = GraphicsDeviceRef_createSampler(
-			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &lodErr
-		);
+		for(const auto &row : rows) {
 
-		Test_assert(t, "badLodRange", !lodCreated && lodErr.genericError == EGenericError_InvalidParameter &&
-			lodErr.paramId == 1 && lodErr.errorSubId == 9
-		);
+			SamplerInfo info = valid;
+			info.minLod = F32_castF16(row.minLod);
+			info.maxLod = F32_castF16(row.maxLod);
+			info.mipBias = F32_castF16(row.mipBias);
 
-		bad = valid;
-		bad.mipBias = F32_castF16(5.f);
-		Error biasErr = Error_none();
-		const Bool biasCreated = GraphicsDeviceRef_createSampler(
-			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &biasErr
-		);
+			Error err = Error_none();
+			const Bool created = GraphicsDeviceRef_createSampler(deviceRef, info, true, nullptr, &samplerName, &rawSampler, &err);
 
-		Test_assert(t, "badMipBias", !biasCreated && biasErr.genericError == EGenericError_InvalidParameter &&
-			biasErr.paramId == 1 && biasErr.errorSubId == 10
-		);
-
-		bad = valid;
-		bad.mipBias = F32_castF16(-5.f);
-		Error negBiasErr = Error_none();
-		const Bool negBiasCreated = GraphicsDeviceRef_createSampler(
-			deviceRef, bad, true, nullptr, &samplerName, &rawSampler, &negBiasErr
-		);
-
-		Test_assert(t, "badNegativeMipBias", !negBiasCreated &&
-			negBiasErr.genericError == EGenericError_InvalidParameter &&
-			negBiasErr.paramId == 1 && negBiasErr.errorSubId == 10
-		);
+			Test_assert(t, row.name, !created && err.genericError == EGenericError_InvalidParameter &&
+				err.paramId == 1 && err.errorSubId == row.errorSubId
+			);
+		}
 	}
 
 	Test_assert(t, "rejectedNothing", !rawSampler);
