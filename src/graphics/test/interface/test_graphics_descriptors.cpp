@@ -444,6 +444,48 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
 		}
 	}
+
+	//A layout without bindings declares no descriptor sets, so a table on it allocates none and must still
+	// create and release cleanly. The pipeline layout takes that same empty layout as its bindings.
+
+	{
+		//Declared so the destructors unwind table, heap, layout: the table reads both while it is freed.
+		//The wrappers keep their gfx:: qualification: the using line below makes the C structs of the same name visible.
+
+		using namespace oxc::c;
+
+		gfx::DescriptorLayout emptyLayout;
+		gfx::DescriptorHeap emptyHeap;
+		gfx::DescriptorTable emptyTable;
+		DescriptorLayoutInfo emptyInfo{};
+
+		if(!Test_assert(t, "emptyLayoutCreate", dev.createDescriptorLayout(
+			emptyInfo, "Test empty descriptor layout", emptyLayout, e_rr
+		)))
+			return;
+
+		//The heap must carry descriptors of its own (the emptyHeapInfo above is refused for exactly that),
+		// so this one comes from the same info the heap above was made from.
+
+		if(!Test_assert(t, "emptyHeapCreate", dev.createDescriptorHeap(
+			heapInfo, "Test empty descriptor heap", emptyHeap, e_rr
+		)))
+			return;
+
+		if(!Test_assert(t, "emptyTableCreate", emptyHeap.createTable(
+			emptyLayout, "Test empty descriptor table", emptyTable, EDescriptorTableFlags_None, e_rr
+		)))
+			return;
+
+		PipelineLayoutInfo emptyPlInfo{};
+		emptyPlInfo.bindings = emptyLayout.handle();
+
+		gfx::PipelineLayout emptyPipelineLayout;
+
+		Test_assert(t, "emptyPipelineLayout", dev.createPipelineLayout(
+			emptyPlInfo, "Test empty pipeline layout", emptyPipelineLayout, e_rr
+		));
+	}
 }
 
 // -- 40. Descriptor allocation: filling a binding, recycling, resources in flight -
