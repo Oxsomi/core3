@@ -73,7 +73,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | Descriptor heap/layout/table + bindless | ✅ | ✅ | Vulkan push descriptors emulate through frame-owned descriptor sets when native support is unavailable or disabled |
 | Compute/graphics pipelines | ✅ | ✅ | Android: render passes missing |
 | Raytracing (pipeline + query, BLAS/TLAS) | ✅ | ✅ | Micromap/reorder behind extension flags; Vulkan micromaps need VK_KHR_opacity_micromap; ray queries reach them from every stage whose entry names `OXC_ENABLE_OPACITY_MICROMAP()` |
-| Mesh shaders / VRS | 🟡 | 🟡 | Mesh and task stages, mesh pipelines and `dispatchMesh` run on both backends and are tested; VRS stays capability-only, nothing exercises it (see roadmap) |
+| Mesh shaders / VRS | 🟡 | 🟡 | Mesh and task stages with `dispatchMesh`, tested on Vulkan, not run on D3D12 yet; VRS stays capability-only, nothing exercises it (see roadmap) |
 | Metal | 📄 | — | Enum reserved; needs SPIRV-Cross MSL path |
 | WebGPU | 📄 | — | |
 | Android swapchain pre-rotation | ✅ | — |  |
