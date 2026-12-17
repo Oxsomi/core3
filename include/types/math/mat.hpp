@@ -21,7 +21,7 @@
 //types/math/mat.hpp
 
 #pragma once
-#include "types/math/vec4f.hpp"
+#include "types/math/quat.hpp"
 
 //Operator sugar over the C F32x4x4; same deal as vec4f.hpp, a value with no ownership that compiles away to the same calls.
 //
@@ -138,6 +138,7 @@ namespace oxc {
 		}
 
 		[[nodiscard]] static F32x4x4 rotate(const c::QuatF32 &q) noexcept { return c::F32x4x4_rotateQuat(q); }
+		[[nodiscard]] static F32x4x4 rotate(const QuatF32 &q) noexcept { return c::F32x4x4_rotateQuat(q.handle()); }
 
 		[[nodiscard]] static F32x4x4 transformSRT(
 			const F32x4 &scale, const F32x4 &eulerRad, const F32x4 &translate
