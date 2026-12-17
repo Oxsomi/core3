@@ -8,7 +8,7 @@
 #   5.  No non-ASCII bytes (UTF-8 / extended characters disallowed)
 #   6.  File must end with exactly one newline (no missing, no extra blank lines)
 #   7.  No tab in non-indentation position (mid-line tab used for alignment)
-#   8.  No semicolon after closing brace of a function/class/struct/enum body
+#   8.  Optional braceSemicolon check for functions at file and namespace scope
 #   9.  #pragma once required in headers (not #ifndef guards)
 #   10. OxC3 license header required at top of every file
 #   10b.File-path comment required after license header (e.g. //types/container/generic/test.h)
@@ -76,17 +76,28 @@
 #   python check_style.py <root_dir> [--max-line-length N]
 #                                    [--max-warnings-per-file N]
 #                                    [--no-todo-report]
+#                                    [--config FILE]
+#                                    [--report FILE]
 #
-# Exits with code 0 on success, 1 if any violation is found.
+# --config FILE is a JSON file from a project built on OxC3 that carries its own
+# extensions, ignore prefixes, banner, path comment, banned rows and severities;
+# without it the built-in OxC3 defaults (DEFAULT_CONFIG below) apply unchanged.
+# --report FILE writes {"rule": {"path": count}} with sorted keys for every rule
+# that fired; the run exits 0 when only rules of severity "report" fired.
+#
+# Exits with code 0 on success, 1 if any violation is found,
+# 2 if the config is refused (unknown key or rule name, wrong type, missing banner file, bad regex).
 
 from __future__ import annotations        # PEP 585/604 style hints must not be evaluated on older Python (3.7/3.8)
 
+import json
 import os
 import re
 import sys
 import argparse
 from collections import defaultdict
-from style_spacing import check_spacing
+from style_spacing import check_spacing, spacing_tokens
+from style_limits import load_layers, source_issues
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -95,6 +106,10 @@ from style_spacing import check_spacing
 C_EXTENSIONS      = {'.c', '.cpp', '.hpp', '.h', '.inc'}
 HEADER_EXTENSIONS = {'.hpp', '.h'}
 ALL_EXTENSIONS    = C_EXTENSIONS
+
+# Extensions whose files also get the C-structure rules (spacing, case alignment, blank-after-closer);
+# every configured extension gets the text rules.
+C_STRUCTURE_EXTENSIONS = {'.c', '.cpp', '.h', '.hpp'}
 
 # Files whose full name contains these substrings are include-fragments
 # (e.g. foo.inc.h, bar.inc.hpp).  os.path.splitext sees only the last
@@ -180,6 +195,7 @@ LICENSE_LINES = [
 BANNED_SYMBOLS: list[dict] = [
     # B1, raw heap allocators
     {
+        "id": "B1",
         "pattern": re.compile(r'(?<!->)(?<!\.)\b(malloc|free|realloc|calloc)\s*\('),
         "message": "raw allocator '{}', use OxC3 allocator wrappers",
         "allow_paths": (
@@ -192,6 +208,7 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B2, C++ new / delete (fully banned)
     {
+        "id": "B2",
         "pattern": re.compile(r'\bnew\s+(?:[A-Z(\[]|new\b)|\bdelete(?:\[\])?\s+[^;=\s]'),
         "message": "C++ '{}' operator, forbidden (use OxC3 allocators)",
         "allow_paths": (
@@ -206,6 +223,7 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B3, printf family
     {
+        "id": "B3",
         "pattern": re.compile(r'\b(v?f?printf|v?s?n?printf|vsnprintf)\s*\('),
         "message": "'{}', use CharString_format instead",
         "allow_paths": (
@@ -226,36 +244,42 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B4, assert
     {
+        "id": "B4",
         "pattern": re.compile(r'\bassert\s*\('),
         "message": "'assert(', forbidden; use OxC3 assertion macros",
         "allow_paths": ("include/types/base/lock.h",),
     },
     # B5, always-banned unsafe C string functions
     {
+        "id": "B5",
         "pattern": re.compile(r'\b(gets|scanf|strncpy|strncat)\s*\('),
         "message": "unsafe function '{}', always forbidden",
         "allow_paths": (),
     },
     # B6, memcpy / memmove
     {
+        "id": "B6",
         "pattern": re.compile(r'\b(memcpy|memmove)\s*\('),
         "message": "'{}', use Buffer_memcpy / Buffer_memmove",
         "allow_paths": ("src/types/base/buffer_base.c", "include/types/base/buffer_base.h"),
     },
     # B7, memset
     {
+        "id": "B7",
         "pattern": re.compile(r'\bmemset\s*\('),
         "message": "'memset', use Buffer_setBitRange / Buffer_unsetBitRange / Buffer_clearAllSecure",
         "allow_paths": ("src/types/base/buffer_base.c", "include/types/base/buffer_base.h"),
     },
     # B8, memcmp
     {
+        "id": "B8",
         "pattern": re.compile(r'\bmemcmp\s*\('),
         "message": "'memcmp', use Buffer_cmp",
         "allow_paths": ("src/types/base/buffer_base.c",),
     },
     # B9, CRT file I/O
     {
+        "id": "B9",
         "pattern": re.compile(r'\b(fopen|fclose|fread|fwrite|fseek)\s*\('),
         "message": "'{}', use File_openStream / FileHandle_openStream",
         "allow_paths": (
@@ -267,6 +291,7 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B10, string-to-number conversions
     {
+        "id": "B10",
         "pattern": re.compile(r'\b(strtol|strtod|strtof|atoi|atof)\s*\('),
         "message": "'{}', use CharString_parseDouble / parseFloat / parseU64",
         # The parser normalizes bounded text before calling the runtime conversion primitive.
@@ -274,24 +299,28 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B11, strlen
     {
+        "id": "B11",
         "pattern": re.compile(r'\bstrlen\s*\('),
         "message": "'strlen', use CharString_calcStrLen or CharString_createRefCStrConst -> CharString_length",
         "allow_paths": (),
     },
     # B12, strcmp / strstr
     {
+        "id": "B12",
         "pattern": re.compile(r'\b(strcmp|strstr)\s*\('),
         "message": "'{}', use CharString_equalsStringSensitive or Buffer_cmp on CharString_bufferConst",
         "allow_paths": (),
     },
     # B13, C time functions
     {
+        "id": "B13",
         "pattern": re.compile(r'\b(time|clock)\s*\('),
         "message": "'{}()', use Time_now() / Time_elapsed()",
         "allow_paths": (),
     },
     # B14, system()
     {
+        "id": "B14",
         "pattern": re.compile(r'\bsystem\s*\('),
         "message": "'system()', always forbidden",
         "allow_paths": (
@@ -301,6 +330,7 @@ BANNED_SYMBOLS: list[dict] = [
     },
     # B15, rand / srand
     {
+        "id": "B15",
         "pattern": re.compile(r'\b(rand|srand)\s*\('),
         "message": "'{}()', use Random_seed / Random_nextFloat / Random_nextInt",
         "allow_paths": (),
@@ -325,6 +355,180 @@ _WIN_GUARD_RE     = re.compile(
 )
 
 # ---------------------------------------------------------------------------
+# Project config
+#
+# A project built on OxC3 points --config at a JSON file that carries its own
+# extensions, ignore prefixes, banner, path comment, banned rows and severities.
+# The OxC3 defaults are the same data (DEFAULT_CONFIG), so both runs share one code path.
+# Refused configs exit 2 with the key path or the banned row's name.
+# ---------------------------------------------------------------------------
+
+CONFIG_KEYS = (
+    "extensions", "ignore", "banner", "pathComment", "banned", "bannedBuiltin", "severity", "limits", "braceSemicolon"
+)
+
+# Every rule name severity accepts: the tags check_file and scan emit, plus the built-in banned row ids.
+SEVERITY_RULES = (
+    "banner", "pathComment", "pragmaOnce", "windowsHeader", "posixHeader", "conflictMarker", "consecutiveBlank",
+    "lineLength", "trailingWhitespace", "indentSpaces", "midLineTab", "absoluteInclude", "caseAlignment",
+    "boolBeforeError", "blankAfterCloser", "spacing", "duplicateNames", "cmakeComment", "eofNewline", "nonAscii",
+    "layers", "fileLines", "headerLines", "functionLines", "parameters", "classMembers", "braceSemicolon",
+) + tuple(rule["id"] for rule in BANNED_SYMBOLS)
+
+# The OxC3 defaults in the shape a project config is parsed into; banner lines are matched
+# after comment markers are stripped, banned patterns are pre-compiled regexes.
+DEFAULT_CONFIG = {
+    "extensions": set(ALL_EXTENSIONS),
+    "ignore": [],
+    "banner": LICENSE_LINES,
+    "path_strip": ["src/", "include/"],
+    "banned": BANNED_SYMBOLS,
+    "severity": {},
+}
+
+def config_refuse(message: str) -> None:
+    """Refuse a config with one line on stderr and exit code 2."""
+
+    print(f"ERROR: config refused: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def _string_list(value, where: str) -> list:
+    """A config value that must be a list of strings, else the key path is refused."""
+
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        config_refuse(f"'{where}' must be a list of strings")
+    return list(value)
+
+
+def _check_keys(obj: dict, allowed: tuple, where: str) -> None:
+    """Refuse any key of a config object that is not in allowed, naming the key path."""
+
+    for key in obj:
+        if key not in allowed:
+            config_refuse(f"unknown key '{where}{key}'")
+
+
+def _expect(value, kind: type, kind_name: str, where: str) -> None:
+    """Refuse a config value that is not of the type its key requires, naming the key path."""
+
+    if not isinstance(value, kind):
+        config_refuse(f"'{where}' must be {kind_name}")
+
+
+def _load_banner(banner: dict, root: str) -> list:
+    """The banner lines from the file named by banner.file, a path relative to the scanned root."""
+
+    if not isinstance(banner, dict):
+        config_refuse("'banner' must be an object with the key 'file'")
+    _check_keys(banner, ("file",), "banner.")
+    if "file" not in banner:
+        config_refuse("missing key 'banner.file'")
+    name = banner["file"]
+    if not isinstance(name, str) or not os.path.isfile(os.path.join(root, name)):
+        config_refuse(f"missing file for key 'banner.file': '{name}'")
+    with open(os.path.join(root, name), encoding='utf-8') as f:
+        # Comment markers are stripped here so the file may carry them in any style.
+        return [_strip_comment(line) for line in f.read().splitlines()]
+
+
+def _load_banned_row(row, index: int) -> dict:
+    """One banned row from a project config, in the shape of a BANNED_SYMBOLS row."""
+
+    if not isinstance(row, dict):
+        config_refuse(f"banned row {index} must be an object")
+    _check_keys(row, ("name", "pattern", "message", "allowedIn", "extensions"), f"banned[{index}].")
+    name = row.get("name")
+    if not isinstance(name, str) or not name:
+        config_refuse(f"banned row {index} needs a 'name'")
+    pattern = row.get("pattern")
+    if not isinstance(pattern, str):
+        config_refuse(f"banned row '{name}' needs a 'pattern'")
+    try:
+        compiled = re.compile(pattern)
+    except re.error as exc:
+        config_refuse(f"banned row '{name}' has a bad regex: {exc}")
+    return {
+        "id": name,
+        "pattern": compiled,
+        "message": row.get("message", f"'{name}' is banned"),
+        "allow_paths": tuple(_string_list(row.get("allowedIn", []), f"banned.{name}.allowedIn")),
+        "extensions": (
+            tuple(_string_list(row["extensions"], f"banned.{name}.extensions")) if "extensions" in row else None
+        ),
+    }
+
+
+def load_config(path: str, root: str) -> dict:
+    """Parse a project config and merge it onto the built-in OxC3 defaults; config paths are relative to root."""
+
+    try:
+        with open(path, encoding='utf-8') as f:
+            raw = json.load(f)
+    except OSError as exc:
+        config_refuse(f"cannot read '{path}': {exc}")
+    except json.JSONDecodeError as exc:
+        config_refuse(f"'{path}' is not valid JSON: {exc}")
+
+    if not isinstance(raw, dict):
+        config_refuse("the config must be a JSON object")
+    _check_keys(raw, CONFIG_KEYS, "")
+
+    config = dict(DEFAULT_CONFIG)
+
+    if "extensions" in raw:
+        config["extensions"] = set(_string_list(raw["extensions"], "extensions"))
+    if "ignore" in raw:
+        config["ignore"] = _string_list(raw["ignore"], "ignore")
+    if "banner" in raw:
+        config["banner"] = _load_banner(raw["banner"], root)
+    if "pathComment" in raw:
+        _expect(raw["pathComment"], dict, "an object with the key 'strip'", "pathComment")
+        _check_keys(raw["pathComment"], ("strip",), "pathComment.")
+        config["path_strip"] = _string_list(raw["pathComment"].get("strip", []), "pathComment.strip")
+
+    config["banned"] = list(BANNED_SYMBOLS)
+    banned_builtin = raw.get("bannedBuiltin", {})
+    _expect(banned_builtin, dict, "an object of built-in row id to true or false", "bannedBuiltin")
+    for builtin_id, enabled in banned_builtin.items():
+        if builtin_id not in {rule["id"] for rule in BANNED_SYMBOLS}:
+            config_refuse(f"unknown key 'bannedBuiltin.{builtin_id}'")
+        if not isinstance(enabled, bool):
+            config_refuse(f"'bannedBuiltin.{builtin_id}' must be true or false")
+        if not enabled:
+            config["banned"] = [rule for rule in config["banned"] if rule["id"] != builtin_id]
+    banned_rows = raw.get("banned", [])
+    _expect(banned_rows, list, "a list of row objects", "banned")
+    for index, row in enumerate(banned_rows):
+        config["banned"].append(_load_banned_row(row, index))
+
+    limits = raw.get("limits", {})
+    _expect(limits, dict, "an object", "limits")
+    keys = ("fileLines", "headerLines", "functionLines", "parameters", "parametersIgnore", "classMembers")
+    _check_keys(limits, keys, "limits.")
+    for key, value in limits.items():
+        if key == "parametersIgnore":
+            _string_list(value, "limits.parametersIgnore")
+        elif type(value) is not int or value < 1:
+            config_refuse(f"'limits.{key}' must be a positive integer")
+    config["limits"] = limits
+    config["braceSemicolon"] = raw.get("braceSemicolon", False)
+    _expect(config["braceSemicolon"], bool, "true or false", "braceSemicolon")
+
+    severity = raw.get("severity", {})
+    _expect(severity, dict, "an object of rule name to 'error' or 'report'", "severity")
+    valid_rules = SEVERITY_RULES + tuple(row["id"] for row in config["banned"])
+    for rule, level in severity.items():
+        if rule not in valid_rules:
+            config_refuse(f"unknown rule 'severity.{rule}'")
+        if level not in ("error", "report"):
+            config_refuse(f"'severity.{rule}' must be 'error' or 'report'")
+    config["severity"] = dict(severity)
+
+    return config
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -342,15 +546,15 @@ def _strip_comment(line: str) -> str:
     return m.group(1) if m else line.strip()
 
 
-def check_license(lines: list[str]) -> str | None:
-    """Return None if the OxC3 license header is present, else an error string."""
+def check_license(lines: list[str], banner_lines: list[str]) -> str | None:
+    """Return None if the banner block is present, else an error string."""
     candidates = [_strip_comment(l) for l in lines[:30]]
-    first = LICENSE_LINES[0]
+    first = banner_lines[0]
     try:
         start = candidates.index(first)
     except ValueError:
         return "missing license header (first line not found)"
-    for i, expected in enumerate(LICENSE_LINES):
+    for i, expected in enumerate(banner_lines):
         idx = start + i
         if idx >= len(candidates):
             return f"license header truncated at line {i + 1} of expected text"
@@ -364,25 +568,25 @@ def check_license(lines: list[str]) -> str | None:
     return None
 
 
-def _license_end_line(lines: list[str]) -> int:
+def _license_end_line(lines: list[str], banner_lines: list[str]) -> int:
     """
     Return the 0-based index of the last line of the license block, or -1
     if the license header cannot be located.
 
-    Strategy: find the line containing the first LICENSE_LINES entry in
-    the first 30 stripped lines, then advance by len(LICENSE_LINES) - 1.
+    Strategy: find the line containing the first banner line in
+    the first 30 stripped lines, then advance by len(banner_lines) - 1.
     We also skip over any closing comment marker (e.g. ' */') that
     immediately follows.
     """
     candidates = [_strip_comment(l) for l in lines[:30]]
-    first = LICENSE_LINES[0]
+    first = banner_lines[0]
     try:
         start = candidates.index(first)
     except ValueError:
         return -1
 
     # The last *content* line of the license block
-    last_content = start + len(LICENSE_LINES) - 1
+    last_content = start + len(banner_lines) - 1
 
     # Advance past a closing comment marker that may sit on the very next line
     # (handles the '  */' or ' */' line that ends a /* ... */ block).
@@ -393,39 +597,44 @@ def _license_end_line(lines: list[str]) -> int:
     return last_content
 
 
-_FILE_PATH_COMMENT_RE = re.compile(r'^//\S')   # starts with // then non-space
+def _file_comment_marker(rel: str) -> str:
+    """The comment marker a path comment uses for this file: '#' for Python, '//' otherwise."""
+    return '#' if os.path.splitext(rel)[1].lower() == '.py' else '//'
 
-def _expected_file_comment(rel: str) -> str:
+
+def _expected_file_comment(rel: str, strip_prefixes: list, marker: str) -> str:
     """
     Derive the expected file-path comment text from the file's relative path.
 
-    The comment is   //<path-without-leading-src/-or-include/>
-    e.g.
+    The comment is   <marker><path-without-a-stripped-prefix>
+    e.g. with strip prefixes ("src/", "include/") and marker '//':
       rel = "src/types/container/test.c"     -> "//types/container/test.c"
       rel = "include/types/base/lock.h"      -> "//types/base/lock.h"
       rel = "types/container/test.c"         -> "//types/container/test.c"
     """
     stripped = rel
-    for prefix in ("src/", "include/"):
+    for prefix in strip_prefixes:
         if stripped.startswith(prefix):
             stripped = stripped[len(prefix):]
             break
-    return "//" + stripped
+    return marker + stripped
 
 
-def check_file_path_comment(lines: list[str], rel: str) -> str | None:
+def check_file_path_comment(lines: list[str], rel: str, banner_lines: list[str], strip_prefixes: list) -> str | None:
     """
     Check 10b: after the license block there must be exactly one blank line
-    followed by a comment of the form //<relative-path> (no space after //).
+    followed by a comment of the form //<relative-path> (no space after //),
+    or #<relative-path> for Python files.
 
     Returns None on success, or an error string describing the problem.
     """
-    end = _license_end_line(lines)
+    end = _license_end_line(lines, banner_lines)
     if end < 0:
         # License itself is missing; check_license will already report that.
         return None
 
-    expected = _expected_file_comment(rel)
+    marker = _file_comment_marker(rel)
+    expected = _expected_file_comment(rel, strip_prefixes, marker)
 
     # Collect lines after the license block
     after = lines[end + 1:]
@@ -444,8 +653,11 @@ def check_file_path_comment(lines: list[str], rel: str) -> str | None:
                 f"expected '{expected}'"
             )
         comment_line = after[1].rstrip('\r\n')
+        looks_like_path_comment = (
+            comment_line.startswith(marker) and not comment_line[len(marker):len(marker) + 1].isspace()
+        )
         if comment_line != expected:
-            if not _FILE_PATH_COMMENT_RE.match(comment_line):
+            if not looks_like_path_comment:
                 return (
                     f"expected file-path comment '{expected}' after license "
                     f"blank line, but got: {comment_line!r}"
@@ -473,7 +685,6 @@ def check_file_path_comment(lines: list[str], rel: str) -> str | None:
     return None
 
 
-_BARE_BRACE_SEMI    = re.compile(r'^\s*\}\s*;\s*$')
 _ABS_INCLUDE        = re.compile(r'^\s*#\s*include\s+"(/[^"]+)"')
 _TODO_RE            = re.compile(r'\b(TODO|FIXME|HACK|NOTE|XXX)\b', re.IGNORECASE)
 # Exactly 7 '<', '=' or '>' at the start of a line (Git conflict markers).
@@ -664,69 +875,71 @@ def check_file(
     max_warn: int,
     is_header: bool,
     collect_todos: bool,
-) -> tuple[list[str], list[tuple[int, str, str]]]:
-    violations: list[str] = []
+    config: dict,
+) -> tuple[list[tuple[str | None, str]], list[tuple[int, str, str]]]:
+    """Violations as (rule name for the report, printed line) pairs, plus collected TODO lines."""
+    violations: list[tuple[str | None, str]] = []
     todos: list[tuple[int, str, str]] = []
+
+    # The C-structure rules run on .c .cpp .h .hpp only; the text rules run on every configured extension.
+    c_struct = os.path.splitext(rel)[1].lower() in C_STRUCTURE_EXTENSIONS
 
     try:
         with open(path, 'rb') as f:
             raw = f.read()
     except OSError as e:
-        return [f"  ERROR: cannot read file: {e}"], []
+        return [(None, f"  ERROR: cannot read file: {e}")], []
 
     # ── 5. Non-ASCII bytes ────────────────────────────────────────────────
     raw_lines = raw.split(b'\n')
     for lineno, raw_line in enumerate(raw_lines, start=1):
         for bytepos, byte in enumerate(raw_line):
             if byte > 0x7F:
-                violations.append(
+                violations.append((
+                    "nonAscii",
                     f"  line {lineno}, col {bytepos + 1}: "
-                    f"non-ASCII byte 0x{byte:02X} (UTF-8/extended chars disallowed)"
-                )
+                    f"non-ASCII byte 0x{byte:02X} (UTF-8/extended chars disallowed)",
+                ))
                 if len(violations) >= max_warn:
-                    violations.append(
-                        "  ... (warning limit reached, further violations omitted)"
-                    )
+                    violations.append((None, "  ... (warning limit reached, further violations omitted)"))
                     return violations, todos
 
     # ── 6. EOF newline ────────────────────────────────────────────────────
     if len(raw) == 0:
-        violations.append("  file is empty")
+        violations.append(("eofNewline", "  file is empty"))
         return violations, todos
     if raw[-1:] != b'\n':
-        violations.append("  file does not end with a newline")
+        violations.append(("eofNewline", "  file does not end with a newline"))
     elif raw[-2:] == b'\n\n':
-        violations.append("  file ends with more than one newline (extra blank line at EOF)")
+        violations.append(("eofNewline", "  file ends with more than one newline (extra blank line at EOF)"))
 
     text  = raw.decode('ascii', errors='replace')
     lines = text.splitlines()
 
-    def add(msg: str) -> bool:
-        violations.append(msg)
+    def add(rule: str, msg: str) -> bool:
+        violations.append((rule, msg))
         if len(violations) >= max_warn:
-            violations.append(
-                "  ... (warning limit reached, further violations omitted)"
-            )
+            violations.append((None, "  ... (warning limit reached, further violations omitted)"))
             return True
         return False
 
     # ── 10. License header ────────────────────────────────────────────────
-    lic_err = check_license(lines)
+    lic_err = check_license(lines, config["banner"])
     if lic_err:
-        if add(f"  {lic_err}"):
+        if add("banner", f"  {lic_err}"):
             return violations, todos
 
     # ── 10b. File-path comment after license ──────────────────────────────
-    fp_err = check_file_path_comment(lines, rel)
+    fp_err = check_file_path_comment(lines, rel, config["banner"], config["path_strip"])
     if fp_err:
-        if add(f"  {fp_err}"):
+        if add("pathComment", f"  {fp_err}"):
             return violations, todos
 
     # ── 9. #pragma once (headers only) ───────────────────────────────────
     if is_header:
         has_pragma = any(re.match(r'^\s*#\s*pragma\s+once\b', l) for l in lines)
         if not has_pragma:
-            if add("  missing #pragma once (use #pragma once, not #ifndef guards)"):
+            if add("pragmaOnce", "  missing #pragma once (use #pragma once, not #ifndef guards)"):
                 return violations, todos
         # Only flag a #ifndef as an include guard when it is immediately
         # followed (on the next non-blank line) by #define <same-macro>.
@@ -746,7 +959,7 @@ def check_file(
                     break
             return False
         if _has_include_guard(lines):
-            if add("  #ifndef include guard found, use #pragma once instead"):
+            if add("pragmaOnce", "  #ifndef include guard found, use #pragma once instead"):
                 return violations, todos
 
     # ── 13. windows.h guard check (file-level) ───────────────────────────
@@ -764,6 +977,7 @@ def check_file(
             if _WINDOWS_H_RE.match(line):
                 if not guard_seen:
                     if add(
+                        "windowsHeader",
                         f"  line {lineno}: <windows.h> included outside a "
                         f"#if _PLATFORM_TYPE == PLATFORM_WINDOWS guard "
                         f"and outside a windows/ directory"
@@ -784,6 +998,7 @@ def check_file(
                 # Match on the last component (e.g. sys/types.h -> sys/types.h)
                 if header in POSIX_HEADERS:
                     if add(
+                        "posixHeader",
                         f"  line {lineno}: POSIX header <{header}> included outside "
                         f"a unix/ directory"
                     ):
@@ -792,12 +1007,12 @@ def check_file(
     # ── 15. Unmerged Git conflict markers ────────────────────────────────
     for lineno, line in enumerate(lines, start=1):
         if _CONFLICT_MARKER_RE.match(line):
-            if add(f"  line {lineno}: unmerged Git conflict marker '{line[:7]}'"):
+            if add("conflictMarker", f"  line {lineno}: unmerged Git conflict marker '{line[:7]}'"):
                 return violations, todos
 
     # Pre-compute which banned-symbol rules apply to this file
     active_rules = [
-        rule for rule in BANNED_SYMBOLS
+        rule for rule in config["banned"]
         if not any(ap in rel for ap in rule["allow_paths"])
         and (not rule.get("extensions") or rel.endswith(rule["extensions"]))
     ]
@@ -811,7 +1026,7 @@ def check_file(
         if line.strip() == "":
             consecutive_blank += 1
             if consecutive_blank > 1:
-                if add(f"  line {lineno}: multiple consecutive blank lines"):
+                if add("consecutiveBlank", f"  line {lineno}: multiple consecutive blank lines"):
                     return violations, todos
             continue
         else:
@@ -826,7 +1041,8 @@ def check_file(
         # ── 1. Line length ────────────────────────────────────────────────
         line_cols = visual_length(line)
         if line_cols > max_line_len:
-            if add(f"  line {lineno}, col {max_line_len + 1}: "
+            if add("lineLength",
+                   f"  line {lineno}, col {max_line_len + 1}: "
                    f"line too long ({line_cols} > {max_line_len} columns, "
                    f"tabs counted to the next multiple of {TAB_WIDTH})"):
                 return violations, todos
@@ -835,7 +1051,8 @@ def check_file(
         rstripped = line.rstrip('\t ')
         if len(rstripped) != len(line):
             trailing_char = 'tab' if line[-1] == '\t' else 'space'
-            if add(f"  line {lineno}, col {len(rstripped) + 1}: "
+            if add("trailingWhitespace",
+                   f"  line {lineno}, col {len(rstripped) + 1}: "
                    f"trailing {trailing_char}(s) at end of line"):
                 return violations, todos
 
@@ -844,7 +1061,8 @@ def check_file(
         indent_chars = line[:indent_len]
         if ' ' in indent_chars:
             col = indent_chars.index(' ') + 1
-            if add(f"  line {lineno}, col {col}: "
+            if add("indentSpaces",
+                   f"  line {lineno}, col {col}: "
                    f"space used for indentation (use tabs)"):
                 return violations, todos
 
@@ -853,7 +1071,8 @@ def check_file(
         tab_pos = rest.find('\t')
         if tab_pos != -1:
             col = indent_len + tab_pos + 1
-            if add(f"  line {lineno}, col {col}: "
+            if add("midLineTab",
+                   f"  line {lineno}, col {col}: "
                    f"tab in non-indentation position (mid-line alignment tab)"):
                 return violations, todos
 
@@ -861,7 +1080,8 @@ def check_file(
         # ── 11. Absolute #include path ────────────────────────────────────
         m = _ABS_INCLUDE.match(line)
         if m:
-            if add(f"  line {lineno}: absolute #include path \"{m.group(1)}\" "
+            if add("absoluteInclude",
+                   f"  line {lineno}: absolute #include path \"{m.group(1)}\" "
                    f"\u2014 use relative paths or <system> headers only"):
                 return violations, todos
 
@@ -880,30 +1100,40 @@ def check_file(
                 m = rule["pattern"].search(code_part)
                 if m:
                     symbol = m.group(0).rstrip('(').strip()
-                    if add(f"  line {lineno}, col {m.start() + 1}: "
+                    if add(rule["id"],
+                           f"  line {lineno}, col {m.start() + 1}: "
                            f"{rule['message'].format(symbol)}"):
                         return violations, todos
 
     # ── 16. Aligned case tables ─────────────────────────────────────────
-    for msg in check_case_alignment(lines):
-        if add(msg):
-            return violations, todos
+    if c_struct:
+        for msg in check_case_alignment(lines):
+            if add("caseAlignment", msg):
+                return violations, todos
 
     # ── 17. Bool directly before Error* in C++ headers ───────────────────
     if rel.endswith('.hpp'):
         for msg in check_bool_before_error(text, rel.startswith('include/')):
-            if add(msg):
+            if add("boolBeforeError", msg):
                 return violations, todos
 
     # ── 18. Blank line after a multi-line statement's closer ─────────────
-    for msg in check_blank_after_closer(lines):
-        if add(msg):
+    if c_struct:
+        for msg in check_blank_after_closer(lines):
+            if add("blankAfterCloser", msg):
+                return violations, todos
+
+    tokens = spacing_tokens(text) if c_struct else None
+    for issue in source_issues(rel, text, config.get("limits"), config.get("layers"),
+                               config.get("braceSemicolon"), tokens):
+        if add(issue.rule, f"  line {issue.line}: [{issue.rule}] {issue.message}"):
             return violations, todos
 
     # Token-aware checks leave ambiguous syntax and macro bodies to manual review.
-    for issue in check_spacing(text):
-        if add(f"  line {issue.line}: [{issue.rule}] {issue.message}"):
-            return violations, todos
+    if c_struct:
+        for issue in check_spacing(text, tokens):
+            if add("spacing", f"  line {issue.line}: [{issue.rule}] {issue.message}"):
+                return violations, todos
 
     return violations, todos
 
@@ -1104,33 +1334,57 @@ def check_cmake_comment_space(lines: list[str]) -> list[str]:
 # Directory scanner
 # ---------------------------------------------------------------------------
 
+def _ignored(rel: str, ignore: list) -> bool:
+    """True when a tree-relative path or directory sits under one of the config's ignore prefixes."""
+    return any(rel == prefix.rstrip('/') or rel.startswith(prefix) for prefix in ignore)
+
+
 def scan(
     root: str,
+    config: dict,
     max_line_len: int,
     max_warn: int,
     collect_todos: bool,
-) -> int:
+) -> tuple[int, dict]:
+    """Check every configured file under root; return (files with error-severity violations, rule report)."""
     all_files: list[str]                 = []
     names_to_paths: dict[str, list[str]] = defaultdict(list)
     cmake_files: list[str]               = []
 
     for dirpath, dirs, filenames in os.walk(root):
         prune_dirs(dirpath, dirs)
+        rel_dir = '' if dirpath == root else _norm(os.path.relpath(dirpath, root)) + '/'
+        if config["ignore"]:
+            dirs[:] = [d for d in dirs if not _ignored(rel_dir + d, config["ignore"])]
         for fname in filenames:
             ext  = os.path.splitext(fname)[1].lower()
             full = os.path.join(dirpath, fname)
             # CMake files get only the comment-space check (rule 22); they are kept out of
-            # ALL_EXTENSIONS so none of the C rules and not the duplicate-name check run on them.
+            # the scanned extensions so none of the C rules and not the duplicate-name check run on them.
             if fname == 'CMakeLists.txt' or ext == '.cmake':
                 cmake_files.append(full)
                 continue
-            if ext not in ALL_EXTENSIONS:
+            if ext not in config["extensions"]:
+                continue
+            if config["ignore"] and _ignored(rel_dir + fname, config["ignore"]):
                 continue
             all_files.append(full)
             names_to_paths[fname].append(full)
 
     bad_files = 0
     all_todos: list[tuple[str, int, str, str]] = []
+    # The --report mapping: rule name -> scanned-relative path -> number of times the rule fired.
+    report: dict[str, dict[str, int]] = {}
+
+    def report_hit(rule: str | None, rel: str) -> None:
+        """Count one firing of one rule for one file, skipping limit lines that carry no rule."""
+        if rule is not None:
+            report.setdefault(rule, {})
+            report[rule][rel] = report[rule].get(rel, 0) + 1
+
+    def is_error(rule: str | None) -> bool:
+        """A violation fails the run unless its rule has severity 'report' in the config."""
+        return config["severity"].get(rule, "error") == "error"
 
     # ── Embedded shader header size check ─────────────────────────────────
     bad_files += check_embedded_shader_headers(root)
@@ -1145,7 +1399,9 @@ def scan(
             print(f"  '{fname}' appears {len(paths)} times:")
             for p in paths:
                 print(f"    {p}")
-            bad_files += 1
+                report_hit("duplicateNames", _norm(os.path.relpath(p, root)))
+            if is_error("duplicateNames"):
+                bad_files += 1
     if dup_found:
         print()
 
@@ -1159,13 +1415,15 @@ def scan(
         is_header       = (ext in HEADER_EXTENSIONS) and not is_inc_fragment
         rel             = _norm(os.path.relpath(path, root))
         viols, todos = check_file(
-            path, rel, max_line_len, max_warn, is_header, collect_todos
+            path, rel, max_line_len, max_warn, is_header, collect_todos, config
         )
         if viols:
-            bad_files += 1
+            if any(is_error(rule) for rule, _ in viols):
+                bad_files += 1
             print(f"FAIL  {rel}")
-            for v in viols:
-                print(v)
+            for rule, msg in viols:
+                print(msg)
+                report_hit(rule, rel)
             print()
         for lineno, tag, text in todos:
             all_todos.append((rel, lineno, tag, text))
@@ -1180,10 +1438,12 @@ def scan(
             continue
         viols = check_cmake_comment_space(raw.decode('ascii', errors='replace').splitlines())
         if viols:
-            bad_files += 1
+            if is_error("cmakeComment"):
+                bad_files += 1
             print(f"FAIL  {rel}")
-            for v in viols:
-                print(v)
+            for msg in viols:
+                print(msg)
+                report_hit("cmakeComment", rel)
             print()
 
     # ── TODO report (informational) ───────────────────────────────────────
@@ -1197,7 +1457,7 @@ def scan(
             print(f"    line {lineno:>5}  [{tag}]  {text}")
         print()
 
-    return bad_files
+    return bad_files, report
 
 
 # ---------------------------------------------------------------------------
@@ -1233,6 +1493,17 @@ def main() -> None:
         help="Suppress the informational TODO/FIXME/HACK list"
     )
     parser.add_argument(
+        "--config", metavar="FILE",
+        help="Project JSON with " + ", ".join(CONFIG_KEYS)
+    )
+    parser.add_argument(
+        "--layers", metavar="FILE", help="Module include rules, one 'module: dependencies | include roots' per line"
+    )
+    parser.add_argument(
+        "--report", metavar="FILE",
+        help='Write {"rule": {"path": count}} with sorted keys for every rule that fired'
+    )
+    parser.add_argument(
         "--fix-indentation", action="store_true",
         help=(
             "Auto-fix indentation in-place: replace runs of 4 leading spaces "
@@ -1247,8 +1518,16 @@ def main() -> None:
         print(f"ERROR: '{root}' is not a directory.", file=sys.stderr)
         sys.exit(1)
 
+    # Without --config the built-in OxC3 defaults apply and the output is exactly the default run.
+    config = load_config(args.config, root) if args.config else dict(DEFAULT_CONFIG)
+    if args.layers:
+        try:
+            config["layers"] = load_layers(args.layers, root)
+        except (ValueError, OSError) as exc:
+            config_refuse(str(exc))
+
     print(f"Scanning {root}")
-    print(f"  extensions     : {', '.join(sorted(ALL_EXTENSIONS))}")
+    print(f"  extensions     : {', '.join(sorted(config['extensions']))}")
     print(f"  max line length: {args.max_line_length}")
     print(f"  warn cap/file  : {args.max_warnings_per_file}")
     print()
@@ -1258,10 +1537,15 @@ def main() -> None:
         print(f"Fixed indentation in {fixed} file(s), {skipped} file(s) skipped (non-ASCII).")
         print()
 
-    bad = scan(
-        root, args.max_line_length, args.max_warnings_per_file,
+    bad, report = scan(
+        root, config, args.max_line_length, args.max_warnings_per_file,
         collect_todos=not args.no_todo_report,
     )
+
+    if args.report:
+        with open(args.report, 'w', encoding='utf-8') as f:
+            json.dump(report, f, sort_keys=True, indent=1)
+            f.write('\n')
 
     if bad:
         print(f"Style check FAILED -- {bad} file(s) with violations.")

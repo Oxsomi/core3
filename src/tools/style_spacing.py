@@ -145,7 +145,7 @@ def spacing_tokens(text: str) -> list[Token]:
     return tokens
 
 
-def _pairs(tokens: list[Token]) -> dict[int, int]:
+def token_pairs(tokens: list[Token]) -> dict[int, int]:
     stack = []
     pairs = {}
     opening = {')': '(', ']': '[', '}': '{'}
@@ -167,7 +167,7 @@ def _pairs(tokens: list[Token]) -> dict[int, int]:
 def cast_spacing_tokens(tokens: list[Token]) -> list[Token]:
     """Return cast closers directly touching their operands, for known scalar types only."""
     result = []
-    pairs = _pairs(tokens)
+    pairs = token_pairs(tokens)
     for i, token in enumerate(tokens[:-1]):
         if token.text != ')' or i not in pairs:
             continue
@@ -225,7 +225,7 @@ def _declaration(tokens: list[Token]) -> bool:
 
 def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
     result = []
-    pairs = _pairs(tokens)
+    pairs = token_pairs(tokens)
     for i, token in enumerate(tokens):
         if token.text not in {'if', 'for', 'while'} or not i or tokens[i - 1].text != ';':
             continue
@@ -256,8 +256,9 @@ def declaration_spacing_tokens(text: str, tokens: list[Token]) -> list[Token]:
     return result
 
 
-def check_spacing(text: str) -> list[SpacingIssue]:
-    tokens = spacing_tokens(text)
+def check_spacing(text: str, tokens: list[Token] | None = None) -> list[SpacingIssue]:
+    if tokens is None:
+        tokens = spacing_tokens(text)
     issues = [SpacingIssue(t.line, 'cast-spacing', 'needs a space after the cast') for t in cast_spacing_tokens(tokens)]
     issues.extend(SpacingIssue(t.line, 'declaration-spacing', 'needs a blank line after the declaration group')
                   for t in declaration_spacing_tokens(text, tokens))

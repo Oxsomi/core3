@@ -54,6 +54,13 @@ foreach(target oxc3_c oxc3_cpp)
 
 endforeach()
 
+# The style checker ships in the package: two consumer calls, one clean folder and one with a banned call.
+oxc3_add_style_check(NAME oxc3_style_clean ROOT "${CMAKE_CURRENT_SOURCE_DIR}/style_clean"
+	CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/style.json")
+oxc3_add_style_check(NAME oxc3_style_wrong ROOT "${CMAKE_CURRENT_SOURCE_DIR}/style_wrong"
+	CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/style.json")
+set_tests_properties(oxc3_style_wrong PROPERTIES PASS_REGULAR_EXPRESSION "call the platform env wrapper, not getenv")
+
 if(OXC3_TEST_DYNAMIC_COMPILER)
 
 	set(compilerModule "${CMAKE_SHARED_LIBRARY_PREFIX}OxC3_shader_compiler${CMAKE_SHARED_LIBRARY_SUFFIX}")
