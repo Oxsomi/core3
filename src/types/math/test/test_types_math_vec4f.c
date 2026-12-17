@@ -102,6 +102,9 @@ void Test_vec4f(Test *test) {
 	F32x4 mod = F32x4_mod(F32x4_create4(5.5f, -2.25f, 1, 2), F32x4_xxxx4(2));
 	Test_assert(test, "F32x4_mod",        !F32x4_neqExact4(mod, F32x4_create4(1.5f, 1.75f, 1, 0)));
 
+	F32x4 modExact = F32x4_mod(F32x4_create4(7, 5, 10, 100), F32x4_create4(3, 3, 3, 7));
+	Test_assert(test, "F32x4_mod_exact", !F32x4_neqExact4(modExact, F32x4_create4(1, 2, 1, 2)));
+
 	//Length, normalize, dot, reduce, sqrt, lerp
 
 	v4 = F32x4_create4(2, 3, 6, 1);    //sqLen4=50, sqLen3=49, sqLen2=13
