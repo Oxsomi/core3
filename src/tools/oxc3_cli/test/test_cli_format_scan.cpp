@@ -21,6 +21,7 @@
 //tools/oxc3_cli/test/test_cli_format_scan.cpp
 //CLI_execute's format scan: one format reaches the handler, repetitions are refused before dispatch.
 
+#include "types/math/vec4f.hpp"
 #include "platforms/platform.hpp"
 
 namespace oxc { namespace c {
