@@ -39,7 +39,7 @@ Bool SPFile_write(const SPFile *spFile, const Allocator *alloc, StreamRef *strea
 		retError(clean, Error_nullPointer(0, "SPFile_write()::spFile is undefined"));
 
 	if(!startOffset)
-		retError(clean, Error_nullPointer(!streamRef ? 2 : 3, "SPFile_write()::offset is required"));
+		retError(clean, Error_nullPointer(3, "SPFile_write()::offset is required"));
 
 	offset = *startOffset;
 
