@@ -468,10 +468,6 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		gfx::PipelineLayout pipelineLayout;
 		const Bool createdPipeline = dev.createPipelineLayout(pipelineInfo, "Test empty layout", pipelineLayout, e_rr);
 		Test_assert(t, "emptyLayoutPipeline", createdPipeline);
-
-		//The table reads its layout until it's freed
-
-		emptyTable.release();
 	}
 }
 
