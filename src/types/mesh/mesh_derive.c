@@ -368,21 +368,26 @@ Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Erro
 		const F32 du2 = uvs[2][0] - uvs[0][0], dv2 = uvs[2][1] - uvs[0][1];
 		const F32 area = du1 * dv2 - du2 * dv1;
 
-		if(area == 0)
+		if(area == 0 || !F32_isValid(area))
 			continue;
 
-		//Not divided by the area, only by its sign. That weights each triangle by its area in uv space,
-		// so one with almost no area can't decide the result.
+		F32x4 tan = F32x4_sub(F32x4_mul(e1, F32x4_xxxx4(dv2)), F32x4_mul(e2, F32x4_xxxx4(dv1)));
+		F32x4 bitan = F32x4_sub(F32x4_mul(e2, F32x4_xxxx4(du1)), F32x4_mul(e1, F32x4_xxxx4(du2)));
 
-		const F32x4 sign = F32x4_xxxx4(area < 0 ? -1.f : 1.f);
-		const F32x4 tan = F32x4_sub(F32x4_mul(e1, F32x4_xxxx4(dv2)), F32x4_mul(e2, F32x4_xxxx4(dv1)));
-		const F32x4 bitan = F32x4_sub(F32x4_mul(e2, F32x4_xxxx4(du1)), F32x4_mul(e1, F32x4_xxxx4(du2)));
+		if(!(F32x4_sqLen3(tan) > 0 && F32x4_sqLen3(bitan) > 0))
+			continue;
+
+		//Only the directions are used, so a triangle counts by its area in uv space.
+		//The area is negative if the uvs are mirrored, which flips both directions.
+
+		tan = F32x4_mul(F32x4_normalize3(tan), F32x4_xxxx4(area));
+		bitan = F32x4_mul(F32x4_normalize3(bitan), F32x4_xxxx4(area));
 
 		for(U8 j = 0; j < 3; ++j) {
 			F32 *tanSum = tangents.ptrNonConst + (U64) corners[j] * 3;
 			F32 *bitanSum = bitangents.ptrNonConst + (U64) corners[j] * 3;
-			F32x4_store3(tanSum, F32x4_add(F32x4_load3(tanSum), F32x4_mul(tan, sign)));
-			F32x4_store3(bitanSum, F32x4_add(F32x4_load3(bitanSum), F32x4_mul(bitan, sign)));
+			F32x4_store3(tanSum, F32x4_add(F32x4_load3(tanSum), tan));
+			F32x4_store3(bitanSum, F32x4_add(F32x4_load3(bitanSum), bitan));
 		}
 	}
 

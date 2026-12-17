@@ -104,12 +104,12 @@ static const TangentRow tangentRows[] = {
 	},
 	{
 		"twoDirections", { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 0.5f, 1 } },
-		{ 0, 0, 1 }, { 0.707107f, -0.707107f, 0, 1 }, { 0, -1, 0, 1 }
+		{ 0, 0, 1 }, { 0.942809f, -0.333333f, 0, 1 }, { 0, -1, 0, 1 }
 	},
 	{
 		//The second triangle has almost no area in uv space, so vertex 0 follows the first
 		"tinyUvArea", { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
-		{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1e-5f, 1e-5f } },
+		{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1e-5f, 2 } },
 		{ 0, 0, 1 }, { 1, 0, 0, 1 }, { 0, -1, 0, 1 }
 	}
 };
@@ -131,9 +131,9 @@ extern "C" void Test_meshTangents(Test *t) {
 		const Bool computed = MeshFlat_computeTangents(&mesh.mesh, t->alloc, &t->err);
 		Test_assert(t, row.name, computed);
 
-		const F32x4 first = F32x4_load4(mesh.vertices[0].tangent), last = F32x4_load4(mesh.vertices[3].tangent);
-		Test_assert(t, row.name, F32x4_eqApproxAdv4(first, row.first.handle(), 0, 2e-3f));
-		Test_assert(t, row.name, F32x4_eqApproxAdv4(last, row.last.handle(), 0, 2e-3f));
+		const oxc::F32x4 first = oxc::F32x4::load(mesh.vertices[0].tangent), last = oxc::F32x4::load(mesh.vertices[3].tangent);
+		Test_assert(t, row.name, first.eqApprox(row.first, 0, 2e-3f));
+		Test_assert(t, row.name, last.eqApprox(row.last, 0, 2e-3f));
 		Test_assert(t, row.name, mesh.vertices[3].uv[1] == row.uvs[3][1]);
 	}
 

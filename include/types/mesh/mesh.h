@@ -537,7 +537,7 @@ Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error
 
 //Fills the tangents from the uvs, replacing what was there. They follow the u direction of the uvs and are at a
 // right angle to the normal. The bitangent is cross(normal, tangent) * tangent.w, where w is 1 or -1.
-//Needs a normal and uv0, and a tangent with four raw channels.
+//Needs a normal and uv0, and a tangent with four raw channels that can be negative.
 
 Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
 
