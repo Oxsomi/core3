@@ -25,6 +25,7 @@
 namespace oxc { namespace c {
 	#include "formats/oiCA/ca_edit.h"
 	#include "formats/oiCA/ca_file.h"
+	#include "types/base/string_read_helper.h"
 	#include "types/test/test.h"
 }}
 
@@ -57,44 +58,64 @@ namespace {
 	}
 }
 
-//Fails every allocation of an add in turn, until it works
+//Fails every allocation of an add in turn, until it works.
+//The lists grow at different sizes, so this is called for archives of different sizes.
 
-static void Test_addRollback(Test *t, Bool isFile) {
+static Bool Test_addRollback(Test *t, Bool isFile, U64 existing, U64 *failures) {
 
-	Bool added = false;
-
-	for(U64 failAt = 1; !added && failAt < 64; ++failAt) {
+	for(U64 failAt = 1; failAt < 64; ++failAt) {
 
 		CAFile ca{};
-		CharString first = CharString_createRefCStrConst("first");
-		CharString name = CharString_createRefCStrConst("second");
+		Bool setup = CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err);
 
-		const Bool setup =
-			CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err) &&
-			CAFile_add(&ca, CAHandle_Root, &first, 0, isFile, t->alloc, &t->err) != CAHandle_Invalid;
+		for(U64 i = 0; i < existing && setup; ++i) {
+			const C8 c = (C8) ('a' + i);
+			CharString name = CharString_createRefSizedConst(&c, 1, false);
+			CharString copy = CharString_createNull();
+			setup =
+				CharString_createCopy(name, t->alloc, &copy, &t->err) &&
+				CAFile_add(&ca, CAHandle_Root, &copy, 0, i & 1, t->alloc, &t->err) != CAHandle_Invalid;
+		}
 
 		const U64 files = ca.files.length, folders = ca.folders.length;
 
 		FailingAlloc state = { t->alloc, 0, failAt };
 		const Allocator alloc = { .ptr = &state, .alloc = failingAlloc, .free = failingFree };
+		CharString name = CharString_createRefCStrConst("new");
 		Error err = Error_none();
-		added = CAFile_add(&ca, CAHandle_Root, &name, 0, isFile, &alloc, &err) != CAHandle_Invalid;
+		const Bool added = CAFile_add(&ca, CAHandle_Root, &name, 0, isFile, &alloc, &err) != CAHandle_Invalid;
 
-		Test_assert(t, "setup", setup);
-		Test_assert(t, added ? "added" : "unchanged after a failure",
+		const Bool consistent =
 			ca.files.length == files + (added && isFile) && ca.folders.length == folders + (added && !isFile) &&
 			DLFile_entryCount(&ca.content) == ca.files.length &&
-			DLFile_entryCount(&ca.names) == ca.files.length + ca.folders.length
-		);
+			DLFile_entryCount(&ca.names) == ca.files.length + ca.folders.length;
 
 		CAFile_free(&ca, t->alloc);
+
+		if(!setup || !consistent)
+			return false;
+
+		if(added)
+			return true;
+
+		++*failures;
 	}
 
-	Test_assert(t, "add succeeds in the end", added);
+	return false;
 }
 
 extern "C" void Test_CAAddRollback(Test *t) {
+
 	Test_setModule(t, "CAFile_add: failed allocations");
-	Test_addRollback(t, true);
-	Test_addRollback(t, false);
+
+	U64 fileFailures = 0, folderFailures = 0;
+	Bool files = true, folders = true;
+
+	for(U64 existing = 0; existing < 26; ++existing) {
+		files &= Test_addRollback(t, true, existing, &fileFailures);
+		folders &= Test_addRollback(t, false, existing, &folderFailures);
+	}
+
+	Test_assert(t, "file add leaves nothing behind", files && fileFailures);
+	Test_assert(t, "folder add leaves nothing behind", folders && folderFailures);
 }
