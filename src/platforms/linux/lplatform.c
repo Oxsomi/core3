@@ -304,8 +304,16 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 	C8 utf8[8] = { 0 };
 	I32 len = xkb_state_key_get_utf8(xkbState, (xkb_keycode_t)(scanCode + 8), utf8, sizeof(utf8) - 1);
 
-	if(len <= 0 || !utf8[0])
-		retError(clean, Error_notFound(0, 0, "Keyboard_remap() couldn't be translated"));
+	if(len <= 0 || !utf8[0]) {
+
+		//No text for this key: return its name as the placeholder keyboard.h documents
+
+		const InputHandle handle = InputDevice_createHandle(keyboard, (U16) key, EInputType_Button);
+		const CharString name = InputDevice_getName(keyboard, handle);
+
+		gotoIfError3(clean, CharString_createCopy(name, alloc, result, e_rr));
+		goto clean;
+	}
 
 	gotoIfError3(clean, CharString_createCopy(CharString_createRefCStrConst(utf8), alloc, result, e_rr));
 
