@@ -386,16 +386,10 @@ static Bool ControllerEvdev_isPadNode(const C8 *name) {
 	const CharString node = CharString_createRefCStrConst(name);
 	const CharString prefix = CharString_createRefCStrConst("event");
 	const CharStringSensOff nodeOff = { &node, EStringCase_Sensitive, 0 };
-	const U64 prefixLength = CharString_length(prefix);
 
-	if(!CharString_startsWithString(&nodeOff, &prefix) || CharString_length(node) == prefixLength)
-		return false;
-
-	for(U64 i = prefixLength; i < CharString_length(node); ++i)
-		if(!C8_isDec(node.ptr[i]))
-			return false;
-
-	return true;
+	return
+		CharString_startsWithString(&nodeOff, &prefix) &&
+		CharString_isDec(CharString_createRefCStrConst(name + CharString_length(prefix)));
 }
 
 static Bool ControllerEvdev_hasCode(const U8 *bits, U16 code) {
@@ -677,7 +671,7 @@ static void ControllerEvdev_scan(Window *w, LWindow *lwin) {
 		ControllerEvdev_warnAccess(lwin, path);
 
 	if(setupFailedSeen)
-		Log_warnLnx("ControllerEvdev_scan()::w a gamepad node could not be set up. It is skipped.");
+		Log_warnLnx("ControllerEvdev_scan() skipped a gamepad node that could not be set up");
 }
 
 //What a node holds now replaces the records that were suppressed, and only the changes reach the callbacks.
