@@ -445,46 +445,32 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		}
 	}
 
-	//A layout without bindings declares no descriptor sets, so a table on it allocates none and must still
-	// create and release cleanly. The pipeline layout takes that same empty layout as its bindings.
+	//A layout without bindings
 
 	{
-		//Declared so the destructors unwind table, heap, layout: the table reads both while it is freed.
-		//The wrappers keep their gfx:: qualification: the using line below makes the C structs of the same name visible.
-
 		using namespace oxc::c;
 
 		gfx::DescriptorLayout emptyLayout;
-		gfx::DescriptorHeap emptyHeap;
+		gfx::DescriptorHeap otherHeap;
 		gfx::DescriptorTable emptyTable;
-		DescriptorLayoutInfo emptyInfo{};
 
-		if(!Test_assert(t, "emptyLayoutCreate", dev.createDescriptorLayout(
-			emptyInfo, "Test empty descriptor layout", emptyLayout, e_rr
-		)))
-			return;
+		const Bool created =
+			dev.createDescriptorLayout(DescriptorLayoutInfo{}, "Test empty layout", emptyLayout, e_rr) &&
+			dev.createDescriptorHeap(heapInfo, "Test empty layout heap", otherHeap, e_rr) &&
+			otherHeap.createTable(emptyLayout, "Test empty layout table", emptyTable, EDescriptorTableFlags_None, e_rr);
 
-		//The heap must carry descriptors of its own (the emptyHeapInfo above is refused for exactly that),
-		// so this one comes from the same info the heap above was made from.
+		Test_assert(t, "emptyLayoutTable", created);
 
-		if(!Test_assert(t, "emptyHeapCreate", dev.createDescriptorHeap(
-			heapInfo, "Test empty descriptor heap", emptyHeap, e_rr
-		)))
-			return;
+		PipelineLayoutInfo pipelineInfo{};
+		pipelineInfo.bindings = emptyLayout.handle();
 
-		if(!Test_assert(t, "emptyTableCreate", emptyHeap.createTable(
-			emptyLayout, "Test empty descriptor table", emptyTable, EDescriptorTableFlags_None, e_rr
-		)))
-			return;
+		gfx::PipelineLayout pipelineLayout;
+		const Bool createdPipeline = dev.createPipelineLayout(pipelineInfo, "Test empty layout", pipelineLayout, e_rr);
+		Test_assert(t, "emptyLayoutPipeline", createdPipeline);
 
-		PipelineLayoutInfo emptyPlInfo{};
-		emptyPlInfo.bindings = emptyLayout.handle();
+		//The table reads its layout until it's freed
 
-		gfx::PipelineLayout emptyPipelineLayout;
-
-		Test_assert(t, "emptyPipelineLayout", dev.createPipelineLayout(
-			emptyPlInfo, "Test empty pipeline layout", emptyPipelineLayout, e_rr
-		));
+		emptyTable.release();
 	}
 }
 

@@ -176,23 +176,17 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	for(; count < 4 && layoutExt->layouts[count]; ++count)
 		;
 
-	//A layout without bindings declares no sets, and vkAllocateDescriptorSets refuses a NULL set layout,
-	// so such a table allocates nothing and keeps its sets NULL for the free above to skip.
+	if(!count)        //A layout without bindings has no sets
+		goto clean;
 
-	if(count) {
+	VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
+		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+		.descriptorPool = heapExt->pool,
+		.descriptorSetCount = count,
+		.pSetLayouts = layoutExt->layouts
+	};
 
-		VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
-			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-			.descriptorPool = heapExt->pool,
-			.descriptorSetCount = count,
-			.pSetLayouts = layoutExt->layouts
-		};
-
-		gotoIfError3(clean, checkVkError(
-			deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets), e_rr
-		));
-	}
-
+	gotoIfError3(clean, checkVkError(deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets), e_rr));
 	gotoIfError3(clean, ListVkDescriptorTableRange_resize(&tableExt->ranges, layout->info.bindings.length, alloc, e_rr));
 
 	for (U64 i = 0; i < tableExt->ranges.length; ++i) {
@@ -239,13 +233,8 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 
 	U32 sets[4] = { layoutExt->setIds[0], layoutExt->setIds[1], layoutExt->setIds[2], layoutExt->setIds[3] };
 	ListU32 sortSets = (ListU32) { 0 };
-
-	//A table without sets has no bind commands to prepare, and createRef refuses a length of zero.
-
-	if(count) {
-		gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
-		GenericList_sortU32(ListU32_toList(sortSets));
-	}
+	gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
+	GenericList_sortU32(ListU32_toList(sortSets));
 
 	U32 prevSetId = U32_MAX;
 
