@@ -23,6 +23,7 @@
 #include "test_shader_compiler_shared.h"
 #include "shader_compiler/compiler.h"
 #include "platforms/platform.h"
+#include "types/container/list_basic_types.h"
 #include "types/container/log.h"
 #include "types/base/error.h"
 #include "types/base/string_base.h"
@@ -84,6 +85,8 @@ void Test_shaderCompilerBuiltInIncludes(Test *t) {
 
 	Test_setModule(t, "BuiltInIncludes");
 
+	const Allocator *alloc = Platform_instance->alloc;
+
 	const U64 count = Compiler_builtInIncludeCount();
 	Test_assert(t, "there are built-ins", count > 0);
 	Test_assert(t, "out of range returns NULL", !Compiler_builtInIncludeAt(count));
@@ -123,6 +126,36 @@ void Test_shaderCompilerBuiltInIncludes(Test *t) {
 		Compiler_findBuiltInInclude(CharString_createRefCStrConst("@mat.hlsli")) ==
 		Compiler_findBuiltInInclude(CharString_createRefCStrConst("mat.hlsli"))
 	));
+
+	//A shader including @color.hlsli resolves through the built-in table and compiles, both directions
+
+	static const C8 *colorLib =
+		"#include \"@color.hlsli\"\n"
+		"StructuredBuffer<F32x4> inBuf;\n"
+		"RWStructuredBuffer<F32x4> outBuf;\n"
+		"[[oxc::stage(\"compute\")]]\n"
+		"[numthreads(4, 1, 1)]\n"
+		"void main(uint id : SV_DispatchThreadID) {\n"
+		"\tconst EColorMatrix m = (EColorMatrix)(id.x & 1);\n"
+		"\tconst EColorRange r = (EColorRange)((id.x >> 1) & 1);\n"
+		"\tconst F32x4 v = inBuf[id.x];\n"
+		"\toutBuf[id.x] = F32x4(ycbcrToRgb(v.xyz, m, r), rgbToYcbcr(v.xyz, m, r).y);\n"
+		"}\n";
+
+	ListBuffer out = { };
+	Error err = Error_none();
+
+	const Bool compiled = compileInlineShaders(
+		alloc, &colorLib, 1, EGfxBinaryType_SPIRV, 1, "color_lib", true, &out, &err
+	);
+
+	if(!compiled)
+		Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
+
+	Test_assert(t, "@color.hlsli compiles both directions (spirv)", compiled);
+	Test_assert(t, "@color.hlsli produced a binary", compiled && out.length == 1);
+
+	ListBuffer_freeUnderlying(&out, alloc);
 
 	Test_assert(t, "unknown is NULL", !Compiler_findBuiltInInclude(CharString_createRefCStrConst("@nope.hlsli")));
 	Test_assert(t, "empty is NULL", !Compiler_findBuiltInInclude(CharString_createRefCStrConst("")));
