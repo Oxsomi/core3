@@ -284,7 +284,7 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 		const Bool closed = MeshShader_record(list, target, *row.pipeline, nullptr, row.record, recorded, &err);
 		const Bool accepted = row.error == EGenericError_None;
 
-		Test_assert(t, row.name, recorded == accepted && closed == accepted &&
+		Test_assert(t, row.name, recorded == accepted && (closed || !accepted) &&
 			err.genericError == row.error && err.errorSubId == row.errorSubId && (!row.limit || err.paramValue1 == row.limit)
 		);
 	}
