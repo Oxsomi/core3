@@ -1861,23 +1861,6 @@ Bool GraphicsDevice_isInFlight(const GraphicsDevice *device, RefPtr *resource) {
 	return HashSetRefPtr_find(&device->resourcesInFlight[device->fifId], &resource) != U64_MAX;
 }
 
-//A recorded pull reads its resource until the frame it was recorded in completes, so the resource counts as
-// in flight for as long as it sits in a pullsInFlight slot, exactly like a command list reference would.
-
-static Bool GraphicsDevice_resourceHasPullInFlight(const GraphicsDevice *device, const RefPtr *resource) {
-
-	for(U64 i = 0; i < device->framesInFlight; ++i) {
-
-		const ListDevicePendingPull *pulls = &device->pullsInFlight[i];
-
-		for(U64 j = 0; j < pulls->length; ++j)
-			if(pulls->ptr[j].resource == resource)
-				return true;
-	}
-
-	return false;
-}
-
 Bool GraphicsDevice_isInAnyFlight(const GraphicsDevice *device, RefPtr *resource) {
 
 	if(!device || !resource)
@@ -1887,7 +1870,14 @@ Bool GraphicsDevice_isInAnyFlight(const GraphicsDevice *device, RefPtr *resource
 		if(HashSetRefPtr_find(&device->resourcesInFlight[i], &resource) != U64_MAX)
 			return true;
 
-	return GraphicsDevice_resourceHasPullInFlight(device, resource);
+	//A recorded pull reads its resource until its frame completes
+
+	for(U64 i = 0; i < device->framesInFlight; ++i)
+		for(U64 j = 0; j < device->pullsInFlight[i].length; ++j)
+			if(device->pullsInFlight[i].ptr[j].resource == resource)
+				return true;
+
+	return false;
 }
 
 Bool GraphicsDevice_reserveInFlight(GraphicsDevice *device, const Allocator *alloc, Error *e_rr) {
@@ -2434,6 +2424,41 @@ static void GraphicsDevice_pullRowMeasures(
 // pacing fence wait that gates reusing this slot (~framesInFlight of latency) and wait() through the full stall
 // the caller explicitly asked for.
 
+static void DevicePendingPull_drop(DevicePendingPull *pull, const Allocator *alloc) {
+
+	if(pull->stream && pull->streamCallback)
+		pull->streamCallback(pull->resource, false, pull->context);
+
+	Buffer_free(&pull->textureData, alloc);
+	RefPtr_dec(&pull->resource);
+	RefPtr_dec(&pull->stagingReadback);
+	RefPtr_dec(&pull->stream);
+}
+
+void GraphicsDevice_dropPendingPulls(GraphicsDevice *device, const RefPtr *resource) {
+
+	const Allocator *alloc = GraphicsDevice_getAlloc(device);
+
+	//A callback may queue a new pull, which lands past the end and is kept
+
+	U64 end = device->pendingPulls.length;
+
+	for (U64 i = 0; i < end;) {
+
+		DevicePendingPull pull = device->pendingPulls.ptr[i];
+
+		if (pull.resource != resource) {
+			++i;
+			continue;
+		}
+
+		ListDevicePendingPull_erase(&device->pendingPulls, i, NULL);
+		--end;
+
+		DevicePendingPull_drop(&pull, alloc);
+	}
+}
+
 static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 	ListDevicePendingPull *pulls = &device->pullsInFlight[fifId];
@@ -2451,13 +2476,7 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 		if(AtomicI64_load(&device->lossReported)) {
 
-			if(pull->stream && pull->streamCallback)
-				pull->streamCallback(pull->resource, false, pull->context);
-
-			Buffer_free(&pull->textureData, GraphicsDevice_getAlloc(device));
-			RefPtr_dec(&pull->resource);
-			RefPtr_dec(&pull->stagingReadback);
-			RefPtr_dec(&pull->stream);
+			DevicePendingPull_drop(pull, GraphicsDevice_getAlloc(device));
 			continue;
 		}
 

@@ -120,8 +120,9 @@ Bool GraphicsDeviceRef_createSwapchain(
 	Error *e_rr
 );
 
-//Resizes to the window's current size, waits for in-flight uses of this swapchain (including recorded pulls)
-// and drops its queued pulls: a dropped pull's stream callback fires once with success = false, the others never fire.
+//Resizes to the window's current size and format. Frames in flight that use the swapchain are waited for and their
+// pulls complete as usual. Pulls still queued are dropped: a stream callback gets success = false, the others never fire.
+
 Bool SwapchainRef_resize(SwapchainRef *swapchain, Error *e_rr);
 
 #ifdef __cplusplus
