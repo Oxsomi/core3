@@ -470,6 +470,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		const Descriptor refDesc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
 		Test_assert(t, "refSetThroughTable", refTable.set(2, 0, refDesc, false, e_rr));
+		Test_assert(t, "refUnsetThroughTable", refTable.unset(2, 0, 1, e_rr));
 	}
 }
 
