@@ -254,7 +254,7 @@ Bool CommandListRef_startRenderExt(
 		retError(clean, Error_invalidOperation(5, "CommandListRef_startRenderExt() targetSize or firstSize is <=0"));
 
 	if(I32x2_any(I32x2_eq(size, I32x2_zero)))
-		size = I32x2_sub(targetSize, offset);
+		size = targetSize;
 
 	gotoIfError3(clean, CommandListRef_checkBounds(offset, size, 0, 32767, e_rr));
 	gotoIfError3(clean, Buffer_createEmptyBytes(
