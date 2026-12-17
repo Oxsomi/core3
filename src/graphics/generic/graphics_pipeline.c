@@ -274,9 +274,14 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 		U64 size = ETextureFormat_getSize(format, 1, 1, 1);
 		U64 offset = attrib.offset11 & 2047;
 
-		if(offset + size > stride)
+		//The attribute fetches from the buffer its bufferId4 names, so its end compares against that
+		// buffer's stride, not the stride of the slot the attribute itself sits in
+
+		U16 attribStride = info->vertexLayout.bufferStrides12_isInstance1[attrib.bufferId4 & 0xF] & 4095;
+
+		if(offset + size > attribStride)
 			retError(clean, Error_outOfBounds(
-				0, offset + size, stride,
+				0, offset + size, attribStride,
 				"GraphicsDeviceRef_createPipelineGraphics()::info.vertexLayout.attributes[j].offset "
 				"is out of bounds"
 			));
