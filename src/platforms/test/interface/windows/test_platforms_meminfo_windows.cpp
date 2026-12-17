@@ -60,3 +60,8 @@ extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 		slack <= tolerance || slack <= 256 * 1024 * 1024
 	);
 }
+
+extern "C" void Test_platformWindowBarPlatformRows(Test *t) {
+	Test_setModule(t, "Window/Bar");
+	Test_print(t, "The Linux window layer is not built here, skipping the bar reuse rows");
+}

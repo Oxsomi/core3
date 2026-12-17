@@ -31,6 +31,7 @@ Bool LWindow_openShmFd(U64 size, I32 *fdOut, Error *e_rr);
 
 //lwindow_decor.c; client-side decoration bar drawing and (re)allocation.
 void LWindow_redrawBar(Window *w);
+Bool LWindow_barReusable(const LWindow *lwin, U32 width);
 Bool LWindow_initBar(Window *w, U32 width, Error *e_rr);
 
 //lwindow_input.c; seat listeners wired up by WindowManager_createWindowPhysical.
