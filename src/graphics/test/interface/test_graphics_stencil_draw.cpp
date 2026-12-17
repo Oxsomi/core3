@@ -93,7 +93,7 @@ extern "C" void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 
 		gfx::DepthStencil stencil;
 		gfx::Pipeline pipeline;
-		gfx::CommandList commandList, emptyList;
+		gfx::CommandList commandList;
 
 		const PipelineGraphicsInfo info = {
 			.depthStencil = {
@@ -112,9 +112,7 @@ extern "C" void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 			dev.createGraphicsPipeline(
 				info, files, 2, { { "main", 0 }, { "main", 1 } }, "Stencil draw pipeline", pipeline, {}, &layout, e_rr
 			) &&
-			dev.createCommandList(KIBI, 32, 8, commandList, true, e_rr) &&
-			dev.createCommandList(KIBI, 32, 8, emptyList, true, e_rr) &&
-			emptyList.begin(true, e_rr) && emptyList.end(e_rr) && commandList.begin(true, e_rr);
+			dev.createCommandList(KIBI, 32, 8, commandList, true, e_rr) && commandList.begin(true, e_rr);
 
 		if(!Test_assert(t, "setup", created))
 			continue;
@@ -137,9 +135,11 @@ extern "C" void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 
 		U64 matching = 0;
 
-		const Bool pulled = stencil.pullRegion(0, 0, 0, 0, 0, 0, rows[i].plane, Test_stencilDrawPull, &matching, e_rr);
+		const Bool pulled =
+			stencil.pullRegion(0, 0, 0, 0, 0, 0, rows[i].plane, Test_stencilDrawPull, &matching, e_rr) &&
+			dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
 
-		if(Test_assert(t, "pull", pulled) && gfxtest::submitAndWait(t, dev, emptyList))
+		if(Test_assert(t, "pull", pulled))
 			Test_assert(t, rows[i].name, matching == 8 * 8);
 	}
 }
