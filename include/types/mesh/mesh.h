@@ -535,12 +535,9 @@ Bool MeshFlat_fromInfo(
 
 Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
 
-//FILL every vertex tangent from the faces around it and the uvs they carry, weighted by uv area, over a mesh
-// that has already been read. The written tangent is the uv derivative orthogonalized against the vertex normal,
-// and w holds the bitangent's sign, +1 or -1: the bitangent is cross(normal, tangent) * w.
-//Like MeshFlat_computeNormals this REPLACES what the attribute held, since a pass over a finished mesh cannot
-// know which tangents a file supplied. Run it when the file named none.
-//The attributes buffer is written in place and must not be a const reference.
+//Fills the tangents from the uvs, replacing what was there. They follow the u direction of the uvs and are at a
+// right angle to the normal. The bitangent is cross(normal, tangent) * tangent.w, where w is 1 or -1.
+//Needs a normal and uv0, and a tangent with four raw channels.
 
 Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
 
