@@ -579,8 +579,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsAccelerationStructures(t, deviceRef);
 
 	//31-33. Shader execution: real dispatches, draws and traces with verified results, plus the pipelines
-	// that only have to create: a named entrypoint pair, one stored as an oiSP and rebuilt, and one whose
-	// derived oiSP layout is made real and handed to the driver's own introspection
+	// that only have to create and the infos that must be refused before they reach a driver
 
 	c::Test_graphicsShaderCompute(t, deviceRef);
 	c::Test_graphicsTimestamps(t, deviceRef);
@@ -590,6 +589,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsShaderRays(t, deviceRef);
 	c::Test_graphicsShaderPipelineSerialize(t, deviceRef);
 	c::Test_graphicsShaderPipelineIsa(t, deviceRef);
+	Test_graphicsShaderPipelineRefused(t, deviceRef);
 
 	//34-36. Resource round trips and the frame ring, rather than what a shader computes
 
