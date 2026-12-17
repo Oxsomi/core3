@@ -68,7 +68,14 @@ static Bool MeshShader_record(
 		return false;
 
 	recorded = record(render, e_rr);
-	return recorded && render.end(e_rr) && scope.end(e_rr) && list.end(e_rr);
+
+	//Ended after a refusal as well, or the list can't be recorded again
+
+	Error *endErr = recorded ? e_rr : nullptr;
+	const Bool renderEnded = render.end(endErr);
+	const Bool scopeEnded = scope.end(endErr);
+	const Bool listEnded = list.end(endErr);
+	return renderEnded && scopeEnded && listEnded;
 }
 
 static Bool MeshShader_dispatchOne(gfx::CommandRender &render, Error *e_rr) { return render.dispatchMesh(1, 1, 1, e_rr); }
