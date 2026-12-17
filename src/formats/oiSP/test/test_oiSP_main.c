@@ -1802,6 +1802,9 @@ clean:
 	ListSHEntry_free(&sh.entries, t->alloc);
 }
 
+//Defined in test_oiSP_write_offset.cpp with C linkage.
+void Test_SPWriteOffsetRefusals(Test *t);
+
 OXC3_TEST_MAIN(formats_oiSP) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -1830,6 +1833,7 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPLayoutPcGlobalsMerge(&t);
 	Test_SPCountsBounded(&t);
 	Test_SPWriteFailures(&t);
+	Test_SPWriteOffsetRefusals(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

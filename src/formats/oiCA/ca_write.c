@@ -66,7 +66,7 @@ Bool CAFile_write(
 
 	if (!caFile || !caFile->folders.ptr || !startOffset)
 		retError(clean, Error_nullPointer(
-			!result ? 2 : (!startOffset ? 3 : 0), "CAFile_write()::caFile and startOffset are required"
+			(!caFile || !caFile->folders.ptr) ? 0 : 3, "CAFile_write()::caFile and startOffset are required"
 		));
 
 	if (result && result->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)

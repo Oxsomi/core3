@@ -73,6 +73,7 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CAReadHugeCounts(&t);
 	Test_CAReadForgedEncryptedCounts(&t);
 	Test_CAReadRefusals(&t);
+	Test_CAWriteOffsetRefusals(&t);
 	Test_CARefCopies(&t);
 	Test_CAFolderFileLimit(&t);
 	Test_CADateFlags(&t);
