@@ -61,7 +61,7 @@ extern "C" {
 }
 
 //Member function form of the window callbacks, handling every callback the wrapper knows.
-//That is what forces detail::Bind<T> to instantiate all nine thunks.
+//That is what forces detail::Bind<T> to instantiate all eleven thunks.
 
 struct TypeCheckApp {
 
@@ -74,6 +74,9 @@ struct TypeCheckApp {
 	void onDraw(oxc::win::Window) { ++frames; }
 	void onUpdate(oxc::win::Window, oxc::c::F64) {}
 	void onCursorMove(oxc::win::Window) {}
+
+	void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice*) {}
+	void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice*) {}
 
 	void onButton(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::Bool) {}
 	void onAxis(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::F32) {}
@@ -348,4 +351,49 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_assert(t, "malformed lists refused whole", allRefused);
 
 	Test_setEnv(t, name, NULL);
+}
+
+namespace {
+
+	struct DeviceApp {
+		oxc::c::InputDevice *added, *removed;
+
+		void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice *d) { added = d; }
+		void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice *d) { removed = d; }
+	};
+}
+
+extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "Window/DeviceCallbacks (C++)");
+
+	InputDevice device{};
+	DeviceApp app{};
+	win::Callbacks plain{};
+	plain.onDeviceAdd = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->added = d; };
+	plain.onDeviceRemove = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->removed = d; };
+
+	win::Manager manager;
+	const c::I32x2 size = I32x2_create2(64, 64);
+
+	const Bool created =
+		manager.create(&t->err) &&
+		manager.createWindow(app, size, "device app", 0, &t->err, EWindowType_Virtual) &&
+		manager.createWindow(plain, size, "device plain", sizeof(DeviceApp), &t->err, EWindowType_Virtual);
+
+	if(!Test_assert(t, "create windows", created))
+		return;
+
+	const DeviceApp *received[] = { &app, manager.window(1).data<DeviceApp>() };
+
+	for(U32 i = 0; i < 2; ++i) {
+		c::Window *w = manager.window(i).handle();
+		w->callbacks.onDeviceAdd(w, &device);
+		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
+		w->callbacks.onDeviceRemove(w, &device);
+		Test_assert(t, "device removed", received[i]->removed == &device);
+	}
 }

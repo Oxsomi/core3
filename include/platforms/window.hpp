@@ -153,6 +153,8 @@ namespace oxc {
 			void (*onButton)(void*, Window, c::InputDevice*, c::InputHandle, c::Bool);
 			void (*onAxis)(void*, Window, c::InputDevice*, c::InputHandle, c::F32);
 			void (*onTypeChar)(void*, Window, c::CharString);
+			void (*onDeviceAdd)(void*, Window, c::InputDevice*);
+			void (*onDeviceRemove)(void*, Window, c::InputDevice*);
 		};
 
 		struct Callbacks {
@@ -166,6 +168,8 @@ namespace oxc {
 			void (*onButton)(Window, c::InputDevice*, c::InputHandle, c::Bool isDown) = nullptr;
 			void (*onAxis)(Window, c::InputDevice*, c::InputHandle, c::F32 value) = nullptr;
 			void (*onTypeChar)(Window, c::CharString) = nullptr;
+			void (*onDeviceAdd)(Window, c::InputDevice*) = nullptr;
+			void (*onDeviceRemove)(Window, c::InputDevice*) = nullptr;
 		};
 
 		//Plain-function form adapters:
@@ -196,6 +200,9 @@ namespace oxc {
 
 			inline void plainChar(void *a, Window w, c::CharString s) noexcept { plainOf(a)->onTypeChar(w, s); }
 
+			inline void plainDeviceAdd(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceAdd(w, d); }
+			inline void plainDeviceRemove(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceRemove(w, d); }
+
 			[[nodiscard]] inline Table tableFor(Callbacks *cb) noexcept {
 
 				Table t{};
@@ -210,6 +217,8 @@ namespace oxc {
 				if(cb->onButton)     t.onButton = plainButton;
 				if(cb->onAxis)       t.onAxis = plainAxis;
 				if(cb->onTypeChar)   t.onTypeChar = plainChar;
+				if(cb->onDeviceAdd)  t.onDeviceAdd = plainDeviceAdd;
+				if(cb->onDeviceRemove) t.onDeviceRemove = plainDeviceRemove;
 
 				return t;
 			}
@@ -347,6 +356,18 @@ namespace oxc {
 				if(t && t->onTypeChar) t->onTypeChar(t->app, Window(w), str);
 			}
 
+			inline void onDeviceAdd(c::Window *w, c::InputDevice *d) noexcept {
+				Table *t = tableOf(w);
+
+				if(t && t->onDeviceAdd) t->onDeviceAdd(t->app, Window(w), d);
+			}
+
+			inline void onDeviceRemove(c::Window *w, c::InputDevice *d) noexcept {
+				Table *t = tableOf(w);
+
+				if(t && t->onDeviceRemove) t->onDeviceRemove(t->app, Window(w), d);
+			}
+
 			//Member-function form:
 			// one thunk per callback, generated for the app type and used only when that member exists,
 			// so an app declares exactly what it handles.
@@ -381,6 +402,14 @@ namespace oxc {
 
 				static void onTypeChar(void *a, Window w, c::CharString str) noexcept {
 					((T*) a)->onTypeChar(w, str);
+				}
+
+				static void onDeviceAdd(void *a, Window w, c::InputDevice *d) noexcept {
+					((T*) a)->onDeviceAdd(w, d);
+				}
+
+				static void onDeviceRemove(void *a, Window w, c::InputDevice *d) noexcept {
+					((T*) a)->onDeviceRemove(w, d);
 				}
 
 				[[nodiscard]] static Table make(T &app) noexcept {
@@ -418,6 +447,12 @@ namespace oxc {
 
 					if constexpr(requires(T &x, Window w, c::CharString s) { x.onTypeChar(w, s); })
 						t.onTypeChar = onTypeChar;
+
+					if constexpr(requires(T &x, Window w, c::InputDevice *d) { x.onDeviceAdd(w, d); })
+						t.onDeviceAdd = onDeviceAdd;
+
+					if constexpr(requires(T &x, Window w, c::InputDevice *d) { x.onDeviceRemove(w, d); })
+						t.onDeviceRemove = onDeviceRemove;
 
 					return t;
 				}
@@ -604,6 +639,8 @@ namespace oxc {
 				raw.onDraw = detail::onDraw;
 				raw.onUpdate = detail::onUpdate;
 				raw.onCursorMove = detail::onCursorMove;
+				raw.onDeviceAdd = detail::onDeviceAdd;
+				raw.onDeviceRemove = detail::onDeviceRemove;
 				raw.onDeviceButton = detail::onButton;
 				raw.onDeviceAxis = detail::onAxis;
 				raw.onTypeChar = detail::onTypeChar;
