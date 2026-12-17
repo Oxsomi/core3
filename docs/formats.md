@@ -4,7 +4,7 @@ OxC3 formats reads and writes files: the third party formats an application meet
 OxC3's own binary formats, which the runtime, the shader compiler and the CLI are built on.
 
 This page is a map, not a reference. The API of a format is its header under `include/formats/<format>/` (plus the
-C++ wrappers `bmp.hpp`, `hdr.hpp`, `obj.hpp`, `ply.hpp` and `oiSH.hpp`), and the byte layout of OxC3's own formats is
+C++ wrappers `bmp.hpp`, `dds.hpp`, `hdr.hpp`, `obj.hpp`, `ply.hpp` and `oiSH.hpp`), and the byte layout of OxC3's own formats is
 its spec under [file/](file/). How complete each format is (read, write, encryption, known gaps) is kept in one place,
 the [Formats table in STATUS.md](../STATUS.md#formats).
 
@@ -23,7 +23,7 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 
 | Area | Formats | What they are for |
 | --- | --- | --- |
-| Images | BMP, DDS, HDR | BMP for 8-bit BGRA dumps; DDS for GPU ready textures in the modern DXGI formats, block compressed BC4 to BC7 included; HDR (Radiance RGBE) for environment captures in linear radiance |
+| Images | BMP, DDS, HDR | BMP for 8-bit BGRA dumps; DDS for GPU ready textures in the modern DXGI formats, block compressed BC4 to BC7 included (C++: formats/dds.hpp); HDR (Radiance RGBE) for environment captures in linear radiance |
 | Meshes | OBJ, PLY | Both read into and write out of the flat mesh form in `types/mesh`: a position, a packed normal and a uv per vertex, and a triangle list. PLY is ASCII or binary in either byte order. A binary PLY with a fixed stride vertex element can also be read on a `JobQueue` (`Ply_readParallel`), splitting the vertex and face records into chunks that decode in parallel and merge into the same bytes `Ply_read` would have produced; ascii, `ComputeNormals`, `QuantizePositions` and a few header shapes a BLAS source rarely has stay on the single pass |
 | Audio | WAV | Wave audio, its chunks found by walking the file through a stream rather than loading it whole |
 

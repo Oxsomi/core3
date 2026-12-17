@@ -58,6 +58,7 @@ void Test_DDSWriteFailedWrites(Test *t);
 void Test_DDSWriteOffsetOverflow(Test *t);
 void Test_DDSWriteHugeExtents(Test *t);
 void Test_DDSReadReasons(Test *t);  //Defined in the C++ TU test_dds_read_reasons.cpp
+void Test_DDSHpp(Test *t);          //Defined in the C++ TU test_dds_hpp.cpp
 
 DDSHeaderMax makeHeader(U32 w, U32 h, U32 mips, EDDSFlag flags);
 void makeDX10(DDSHeaderMax *d, DXFormat format, EDX10Dim dim, U32 arraySize, EDX10Misc misc);
