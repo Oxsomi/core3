@@ -1288,7 +1288,7 @@ The graphics pipeline has the following properties:
 
 #### PipelineStages
 
-A pipeline stage is a `PipelineStage` struct: `stageType` is the `EPipelineStage`, `binaryId` is the offset in the SHFile that holds the shader (it contains both the binary id and the entry id) and `shFileId` is the id of the SHFile. EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, Hull or Domain; GeometryExt is enabled by the GeometryShader feature. `localShaderId` and `groupId` are only filled in at runtime, for raytracing pipelines.
+A pipeline stage is a `PipelineStage` struct: `stageType` is the `EPipelineStage`, `binaryId` is the offset in the SHFile that holds the shader (it contains both the binary id and the entry id) and `shFileId` is the id of the SHFile. EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, Hull, Domain, MeshExt or TaskExt; GeometryExt is enabled by the GeometryShader feature, MeshExt and TaskExt by the MeshShader feature. `localShaderId` and `groupId` are only filled in at runtime, for raytracing pipelines.
 
 ### PipelineRaytracingInfo
 
@@ -2067,15 +2067,15 @@ dispatchIndirect transitions the input buffer to IndirectDraw. This means that t
 
 #### dispatchMesh
 
-Draws a mesh pipeline in groups instead of drawing vertices: `CommandListRef_dispatchMesh(commandList, groupsX, groupsY, groupsZ, e_rr)`, in C++ `CommandRender::dispatchMesh(x, y = 1, z = 1)`. Like a draw it needs an active render and a bound graphics pipeline, and the pipeline alone decides which of the two fits: a pipeline holding a mesh stage is drawn by dispatchMesh and by nothing else, and dispatchMesh needs a pipeline holding one, so a mismatch is refused at record time (InvalidOperation). A mesh pipeline replaces the vertex, hull, domain and geometry stages with its mesh stage, optionally preceded by a task stage; its vertex layout and primitive topology are ignored and no vertex or index buffer is bound for it.
+Draws with a mesh pipeline inside a render, in groups instead of vertices. A mesh pipeline has a mesh stage, and optionally a task stage, instead of vertex, hull, domain and geometry stages. It's only drawn by dispatchMesh, and dispatchMesh needs one. Its vertex layout and primitive topology are ignored.
 
 ```c
 gotoIfError3(clean, CommandListRef_dispatchMesh(commandList, groupsX, groupsY, groupsZ, e_rr));
 ```
 
-Each axis holds at most 65535 groups and the product of the three at most 4194304 (1 << 22), the D3D12 limit and the minimum OxC3 requires of a device (see graphics_spec.md), so a launch that validates on one device runs on all of them. Past either limit the record is refused with OutOfBounds; a zero on any axis records nothing and returns true.
+Each axis can have at most 65535 groups and all of them together at most 4194304. If an axis is 0, nothing is recorded.
 
-Needs the `MeshShader` capability, checked where the pipeline is created and where a scope transitions a resource into a mesh or task stage. Vulkan replays the command as `vkCmdDrawMeshTasksEXT` (VK_EXT_mesh_shader), D3D12 as `DispatchMesh` (SM 6.5). A D3D12 mesh pipeline is created from a pipeline state stream rather than from `D3D12_GRAPHICS_PIPELINE_STATE_DESC`, which has no fields for its stages, so it is not stored in the pipeline library and ISA capture of one is refused.
+Needs the `MeshShader` feature, as do transitions for a mesh or task stage. On D3D12 a mesh pipeline isn't stored in the pipeline cache and creating one with `EPipelineFlags_CaptureISA` is refused.
 
 ### Debug markers
 

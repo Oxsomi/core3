@@ -83,8 +83,8 @@ Roughly ordered by how often the gap bites.
   boundaries are where that can happen, and nothing can split a list there today. Wanted by anything that has to keep a submit under the OS timeout.
 - **Command scopes: more than one queue.** Async compute needs a queue per scope and dependencies across queues,
   which assumes the dependency issue above is settled first.
-- **Mesh/task shaders: what is left.** The runtime path exists on both backends: a mesh pipeline is created and
-  drawn with dispatchMesh. Missing is the indirect form (dispatchMeshIndirect, and indirect count), mesh pipelines
+- **Mesh/task shaders: what is left.** dispatchMesh works on Vulkan and hasn't run on
+  D3D12. Missing is the indirect form (dispatchMeshIndirect, and indirect count), mesh pipelines
   in the D3D12 pipeline library (a mesh PSO goes through the pipeline state stream, which the library can't store),
   and ISA capture of a mesh pipeline on D3D12, where the analyzer has no mesh entry point.
 - **Frame capture/replay, v1.** A debugging/replay layer on top of OxC3's own abstractions: virtual command

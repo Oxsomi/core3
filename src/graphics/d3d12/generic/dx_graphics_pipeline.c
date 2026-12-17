@@ -84,21 +84,35 @@ static inline D3D12_BLEND mapDxBlend(EBlend op) {
 	}
 }
 
-//Every subobject is its type followed by its data, aligned to a pointer
+//Every subobject is its type followed by its data and starts at a multiple of 8 bytes
 
 typedef struct DxMeshPipelineStream {
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rootSignatureType;    ID3D12RootSignature *rootSignature;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE amplificationType;    D3D12_SHADER_BYTECODE amplification;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE meshType;             D3D12_SHADER_BYTECODE mesh;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE pixelType;            D3D12_SHADER_BYTECODE pixel;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE blendType;            D3D12_BLEND_DESC blend;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleMaskType;       UINT sampleMask;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rasterizerType;       D3D12_RASTERIZER_DESC rasterizer;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthStencilType;     D3D12_DEPTH_STENCIL_DESC depthStencil;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE renderTargetsType;    D3D12_RT_FORMAT_ARRAY renderTargets;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthFormatType;      DXGI_FORMAT depthFormat;
-	alignas(void*) D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleDescType;       DXGI_SAMPLE_DESC sampleDesc;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rootSignatureType;    ID3D12RootSignature *rootSignature;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE amplificationType;    D3D12_SHADER_BYTECODE amplification;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE meshType;             D3D12_SHADER_BYTECODE mesh;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE pixelType;            D3D12_SHADER_BYTECODE pixel;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE blendType;            D3D12_BLEND_DESC blend;                 U32 padding0;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleMaskType;       UINT sampleMask;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE rasterizerType;       D3D12_RASTERIZER_DESC rasterizer;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthStencilType;     D3D12_DEPTH_STENCIL_DESC depthStencil;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE renderTargetsType;    D3D12_RT_FORMAT_ARRAY renderTargets;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE depthFormatType;      DXGI_FORMAT depthFormat;
+	D3D12_PIPELINE_STATE_SUBOBJECT_TYPE sampleDescType;       DXGI_SAMPLE_DESC sampleDesc;            U32 padding1;
 } DxMeshPipelineStream;
+
+static_assert(!((
+	offsetof(DxMeshPipelineStream, amplificationType) |
+	offsetof(DxMeshPipelineStream, meshType) |
+	offsetof(DxMeshPipelineStream, pixelType) |
+	offsetof(DxMeshPipelineStream, blendType) |
+	offsetof(DxMeshPipelineStream, sampleMaskType) |
+	offsetof(DxMeshPipelineStream, rasterizerType) |
+	offsetof(DxMeshPipelineStream, depthStencilType) |
+	offsetof(DxMeshPipelineStream, renderTargetsType) |
+	offsetof(DxMeshPipelineStream, depthFormatType) |
+	offsetof(DxMeshPipelineStream, sampleDescType) |
+	sizeof(DxMeshPipelineStream)
+) % 8), "DxMeshPipelineStream subobjects have to start at a multiple of 8 bytes");
 
 Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 	GraphicsDevice *device,
@@ -380,7 +394,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 		stream.sampleDesc = graphics.SampleDesc;
 
 		for(U8 i = 0; i < 8; ++i)
-			stream.renderTargets.RTVFormats[i] = graphics.RTVFormats[i];
+			stream.renderTargets.RTFormats[i] = graphics.RTVFormats[i];
 
 		const D3D12_PIPELINE_STATE_STREAM_DESC streamDesc = (D3D12_PIPELINE_STATE_STREAM_DESC) {
 			.SizeInBytes = sizeof(DxMeshPipelineStream),
