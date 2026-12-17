@@ -374,6 +374,78 @@ clean:
 	return s_uccess;
 }
 
+Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identity, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	BY_HANDLE_FILE_INFORMATION info;
+	FILE_BASIC_INFO basic;
+	FILE_ID_INFO fileIdInfo = (FILE_ID_INFO) { 0 };
+
+	if(!GetFileInformationByHandle((HANDLE) handle->ext, &info))
+		retError(clean, Error_platformError(
+			0, GetLastError(), "FileHandle_identityPhysical() GetFileInformationByHandle failed"
+		));
+
+	if(!GetFileInformationByHandleEx((HANDLE) handle->ext, FileBasicInfo, &basic, sizeof(basic)))
+		retError(clean, Error_platformError(
+			1, GetLastError(), "FileHandle_identityPhysical() GetFileInformationByHandleEx(FileBasicInfo) failed"
+		));
+
+	if(!(info.nFileIndexHigh | info.nFileIndexLow))
+		retError(clean, Error_invalidState(2, "FileHandle_identityPhysical() file index is 0"));
+
+	identity->bytes = ((U64) info.nFileSizeHigh << 32) | info.nFileSizeLow;
+	identity->device = info.dwVolumeSerialNumber;
+	identity->modified = Ns_fromFileTime(info.ftLastWriteTime);
+
+	//FAT and exFAT report no change time: the identity still holds, but such a volume cannot track
+	// changes finely, so changed stays 0 and strongChange is false.
+	const Bool changeTimeMissing = !basic.ChangeTime.QuadPart;
+
+	FILETIME changeTime = { 0 };
+	changeTime.dwLowDateTime = basic.ChangeTime.LowPart;
+	changeTime.dwHighDateTime = (DWORD) basic.ChangeTime.HighPart;
+
+	identity->changed = changeTimeMissing ? 0 : Ns_fromFileTime(changeTime);
+
+	//ReFS file IDs are 128-bit and the file field holds 64. FILE_ID_INFO gives the full ID: when its
+	// high 64 bits are nonzero the low 64 bits alone can alias another file, so report strongChange
+	// false. Volumes without file IDs refuse FileIdInfo; fall back to the 64-bit index.
+	Bool strongChange = !changeTimeMissing;
+	const Bool haveFileId = GetFileInformationByHandleEx(
+		(HANDLE) handle->ext, FileIdInfo, &fileIdInfo, sizeof(fileIdInfo)
+	) != 0;
+
+	U64 idLow = 0, idHigh = 0;
+
+	if(haveFileId) {
+		const U8 *id = fileIdInfo.FileId.Identifier;
+		Buffer_memcpy(Buffer_createRef(&idLow, sizeof(idLow)), Buffer_createRefConst(id, sizeof(idLow)));
+		Buffer_memcpy(Buffer_createRef(&idHigh, sizeof(idHigh)), Buffer_createRefConst(id + sizeof(idLow), sizeof(idHigh)));
+	}
+
+	identity->file = haveFileId ? idLow : ((U64) info.nFileIndexHigh << 32) | info.nFileIndexLow;
+
+	if(idHigh)
+		strongChange = false;
+
+	//Remote shares can report NTFS for the server. A local volume has a volume GUID path;
+	//a network handle cannot supply one. Request only its length, without allocating a path.
+	WCHAR fs[32] = { 0 };
+	const Bool local = GetFinalPathNameByHandleW((HANDLE) handle->ext, NULL, 0, FILE_NAME_OPENED | VOLUME_NAME_GUID) != 0;
+
+	if(strongChange && local && GetVolumeInformationByHandleW(
+		(HANDLE) handle->ext, NULL, 0, NULL, NULL, NULL, fs, sizeof(fs) / sizeof(*fs)
+	) && (!lstrcmpiW(fs, L"NTFS") || !lstrcmpiW(fs, L"ReFS")))
+		identity->strongChange = true;
+	else
+		identity->strongChange = false;
+
+clean:
+	return s_uccess;
+}
+
 Bool FileHandle_writePhysical(FileHandle *handle, U64 offset, U64 length, const Buffer *buf, Error *e_rr) {
 
 	Bool s_uccess = true;

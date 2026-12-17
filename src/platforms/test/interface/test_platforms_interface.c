@@ -566,6 +566,7 @@ clean:
 #define LONG_NAME_LEN 240
  
 void Test_fileHandleHpp(Test *t);          //Defined in the C++ TU test_platforms_file_hpp.cpp
+void Test_fileIdentity(Test *t);           //Defined in the C++ TU test_platforms_file_identity.cpp
 
 static void Test_fileLongPath(Test *t) {
  
@@ -2047,6 +2048,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_fileRepeatedOpenClose(&t);
 	Test_fileRetryPause(&t);
 	Test_filePlatformTypes(&t);
+	Test_fileIdentity(&t);
 
 	Test_platformsFileVirtual(&t);
 	Test_virtualForeachRoundTrip(&t);
