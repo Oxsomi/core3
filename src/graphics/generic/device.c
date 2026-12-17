@@ -86,6 +86,11 @@ void ListGraphicsTiming_freeUnderlying(ListGraphicsTiming *timings, const Alloca
 Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTiming *timings, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const Allocator *alloc = NULL;
+	GraphicsDevice *device = NULL;
+	ELockAcquire acq = ELockAcquire_Invalid;
+	ListGraphicsTiming snapshot = (ListGraphicsTiming) { 0 };
+	ListGraphicsTiming *built = NULL;
 
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_getTimings()::deviceRef is required"));
@@ -93,10 +98,20 @@ Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTimi
 	if(!timings)
 		retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_getTimings()::timings is required"));
 
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
-	const GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	device = GraphicsDeviceRef_ptr(deviceRef);
+
+	//The submit that refills device->timings holds the device lock, so the copy of that list and of the
+	// names it owns holds it too.
+
+	acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(0, "GraphicsDeviceRef_getTimings() device's lock couldn't be acquired"));
 
 	ListGraphicsTiming_freeUnderlying(timings, alloc);
+
+	built = &snapshot;
 
 	for(U64 i = 0; i < device->timings.length; ++i) {
 
@@ -106,14 +121,24 @@ Bool GraphicsDeviceRef_getTimings(GraphicsDeviceRef *deviceRef, ListGraphicsTimi
 		if(CharString_length(device->timings.ptr[i].name))
 			gotoIfError3(clean, CharString_createCopy(device->timings.ptr[i].name, alloc, &t.name, e_rr));
 
-		if(!ListGraphicsTiming_pushBack(timings, t, alloc, e_rr)) {
+		if(!ListGraphicsTiming_pushBack(built, t, alloc, e_rr)) {
 			CharString_free(&t.name, alloc);
 			s_uccess = false;
 			goto clean;
 		}
 	}
 
+	*timings = snapshot;
+	built = NULL;
+
 clean:
+
+	if(built)
+		ListGraphicsTiming_freeUnderlying(built, alloc);
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
 	return s_uccess;
 }
 
