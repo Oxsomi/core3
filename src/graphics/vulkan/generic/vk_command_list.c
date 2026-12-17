@@ -102,10 +102,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 			GraphicsDevice_rebindDescriptors(device, temp->buffer);
 			temp->defaultDescriptorsBound = true;
 
-			for(U8 i = 0; i < 3; ++i) {
-				temp->lastBoundTable[i] = NULL;
-				temp->lastBoundLayout[i] = VK_NULL_HANDLE;
-			}
+			VkCommandBufferState_resetEmissionTrackers(temp);
 		}
 
 		return true;

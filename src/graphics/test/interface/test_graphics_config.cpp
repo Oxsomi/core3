@@ -180,8 +180,12 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
-		if (dynamicSamplers)
+		//This flag's bindless array lives in set 0 as well, the set a caller's push descriptors go into.
+
+		if(dynamicSamplers) {
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+			Test_graphicsBindfulPushRebind(t, dynamicSamplers.handle());
+		}
 	}
 
 	//39c. Static samplers in the bindless layout, given by value: the layout exists before any sampler does, so
