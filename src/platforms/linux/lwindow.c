@@ -424,7 +424,10 @@ void WindowManager_freePhysical(Window *w) {
 
 	w->nativeHandle = NULL;
 
+	//The reset extension owns no descriptor: -1 is the absent sentinel, and zero can be owned.
+
 	*lwin = (LWindow) { 0 };
+	lwin->fileDescriptor = -1;
 }
 
 Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr) {
@@ -622,6 +625,11 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	LWindowManager       *manager    = (LWindowManager*)w->owner->platformData.ptr;
 	struct wl_compositor *compositor = manager->compositor;
 
+	//Surface creation can fail before the window owns a descriptor. Teardown closes every nonnegative descriptor.
+
+	LWindow *lwin = WindowExt(w, LWindow);
+	lwin->fileDescriptor = -1;
+
 	//Main surface, the handle passed to Vulkan / vkCreateWaylandSurfaceKHR.
 	//Note: Wayland does not expose the window's position in global compositor coordinates to clients
 	// (by design, for security).
@@ -637,10 +645,7 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	wl_surface_add_listener(surface, &LWindow_surfaceListener, w);
 
-	//Allocate LWindow
-	LWindow *lwin = WindowExt(w, LWindow);
-	lwin->fileDescriptor = -1;
-	lwin->frameReady     = true;
+	lwin->frameReady = true;
 
 	//xkb context for keyboard input
 	lwin->xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
