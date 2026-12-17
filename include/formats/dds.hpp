@@ -131,6 +131,7 @@ namespace oxc {
 			const c::Allocator *alloc, c::Error *e_rr = nullptr
 		) noexcept {
 
+			result.release();
 			c::RefPtr *raw = nullptr;
 
 			if(!c::MemoryStream_createFromBufferRegion(
@@ -149,6 +150,7 @@ namespace oxc {
 			const c::Allocator *alloc, c::Error *e_rr = nullptr
 		) noexcept {
 
+			result.release();
 			c::RefPtr *raw = nullptr;
 
 			if(!c::File_openStream(

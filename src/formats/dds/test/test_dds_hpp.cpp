@@ -52,15 +52,17 @@ extern "C" void Test_DDSHpp(Test *t) {
 		source[i] = i;
 
 	const oxc::MemoryStreamType types(t->alloc);
-	MemoryStreamRef *stream = NULL;
+	MemoryStreamRef *raw = NULL;
 
 	if(!Test_assert(t, "createSource", MemoryStream_createFromBufferRegion(
-		Buffer_createRefConst(source, sizeof(source)), 0, 0, EMemoryStreamFlags_None, &types.type, &stream, &t->err
+		Buffer_createRefConst(source, sizeof(source)), 0, 0, EMemoryStreamFlags_None, &types.type, &raw, &t->err
 	)))
 		return;
 
+	const oxc::RefPtr<MemoryStream> stream = oxc::RefPtr<MemoryStream>::adopt(raw);
+
 	SubResourceData entries[2] = {};
-	entries[0].stream = entries[1].stream = stream;
+	entries[0].stream = entries[1].stream = stream.handle();
 	entries[0].streamLen = 64;
 	entries[1].streamOff = 64;
 	entries[1].streamLen = 16;
@@ -103,6 +105,9 @@ extern "C" void Test_DDSHpp(Test *t) {
 		Test_assert(t, "pixelsEmpty", !Buffer_length(pixels.handle()));
 	}
 
+	const Bool readAgain = oxc::dds::read(file.handle(), types, readInfo, images, t->alloc, &t->err);
+	Test_assert(t, "readAgain", readAgain);
+
 	info.mips = 3;
 	Error err = Error_none();
 	const Bool missingMip = oxc::dds::write(file, list, info, types, t->alloc, &err);
@@ -113,6 +118,4 @@ extern "C" void Test_DDSHpp(Test *t) {
 	const Bool readSource = oxc::dds::read(notDDS, types, readInfo, images, t->alloc, &err);
 	Test_assert(t, "readNotDDS", !readSource);
 	Test_assert(t, "readFailedEmpty", !images.length());
-
-	RefPtr_dec(&stream);
 }
