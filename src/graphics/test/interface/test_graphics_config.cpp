@@ -206,7 +206,8 @@ extern "C" void Test_graphicsConfigVariants(
 			const Bool isVulkan = instanceOf(instRef)->api == EGraphicsApi_Vulkan;
 
 			const Bool layoutCreated = GraphicsDevice_defaultBindlessLayout(
-				info, isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL, EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
+				info, isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL,
+				EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
 			);
 
 			if (Test_assert(t, "configComparisonLayout", layoutCreated)) {

@@ -92,7 +92,8 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 		const DescriptorLayout *defaultLayout =
 			device->defaultDescLayout ? DescriptorLayoutRef_ptr(device->defaultDescLayout) : NULL;
 
-		const EGfxRegisterType type = info.enableComparison ? EGfxRegisterType_SamplerComparisonState : EGfxRegisterType_Sampler;
+		const EGfxRegisterType type = info.enableComparison ?
+			EGfxRegisterType_SamplerComparisonState : EGfxRegisterType_Sampler;
 
 		for(U64 i = 0; i < (defaultLayout ? defaultLayout->bindlessTypeToBinding.length : 0); ++i)
 			if(defaultLayout->info.bindings.ptr[defaultLayout->bindlessTypeToBinding.ptr[i]].registerType == type)
