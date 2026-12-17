@@ -99,6 +99,11 @@ Bool spvMapCapabilityToESHExtension(
 			ext2 = ESHExtension2_IntegerDot4x8;
 			break;
 
+		//8 bit integer types, which inline SPIR-V declares for an int8 cooperative matrix's component
+		case SpvCapabilityInt8:
+			ext2 = ESHExtension2_I8;
+			break;
+
 		//Cooperative matrix (and, per spec, cooperative vector) require the Vulkan memory model.
 		//DXC upgrades OpMemoryModel to Vulkan and declares these.
 		//They enable no oiSH extension of their own, but must be allowed.
@@ -476,7 +481,6 @@ Bool spvMapCapabilityToESHExtension(
 		case SpvCapabilityImageRect:
 		case SpvCapabilitySampledRect:
 		case SpvCapabilityGenericPointer:
-		case SpvCapabilityInt8:
 		case SpvCapabilitySparseResidency:
 		case SpvCapabilitySampleRateShading:
 

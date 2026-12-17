@@ -365,12 +365,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		}
 	)
 
+	const Bool subgroupControl = (featEx & EVkGraphicsFeatures_SubgroupSizeControl) || (feat & EGraphicsFeatures_CoopMat);
+	const Bool f16Types = types & (EGraphicsDataTypes_F16 | EGraphicsDataTypes_I8);
+
+	//CoopMat also needs the full subgroups flag the ops require (vk_instance.c reports it only with the feature)
+
 	bindNextVkStruct(
 		VkPhysicalDeviceSubgroupSizeControlFeaturesEXT,
-		featEx & EVkGraphicsFeatures_SubgroupSizeControl,
+		subgroupControl,
 		(VkPhysicalDeviceSubgroupSizeControlFeaturesEXT) {
 			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT,
-			.subgroupSizeControl = true
+			.subgroupSizeControl = !!(featEx & EVkGraphicsFeatures_SubgroupSizeControl),
+			.computeFullSubgroups = !!(feat & EGraphicsFeatures_CoopMat)
 		}
 	)
 
@@ -545,6 +551,18 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		}
 	)
 
+	//The Vulkan memory model the cooperative matrix ops declare, with its Device scope
+
+	bindNextVkStruct(
+		VkPhysicalDeviceVulkanMemoryModelFeatures,
+		feat & EGraphicsFeatures_CoopMat,
+		{
+			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES,
+			.vulkanMemoryModel = true,
+			.vulkanMemoryModelDeviceScope = true
+		}
+	)
+
 	bindNextVkStruct(
 		VkPhysicalDeviceCooperativeMatrixFeaturesKHR,
 		feat & EGraphicsFeatures_CoopMat,
@@ -671,12 +689,15 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		}
 	)
 
+	//VK_KHR_shader_float16_int8 carries both shaderFloat16 and shaderInt8
+
 	bindNextVkStruct(
 		VkPhysicalDeviceShaderFloat16Int8Features,
-		types & EGraphicsDataTypes_F16,
+		f16Types,
 		{
 			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES_KHR,
-			.shaderFloat16 = true
+			.shaderFloat16 = !!(types & EGraphicsDataTypes_F16),
+			.shaderInt8 = !!(types & EGraphicsDataTypes_I8)
 		}
 	)
 
@@ -738,9 +759,9 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 				on = feat & (EGraphicsFeatures_Bindless | EGraphicsFeatures_Raytracing);
 				break;
 
+			case EOptExtensions_F16:                          on = f16Types;                                              break;
 			case EOptExtensions_DriverProperties:             on = featEx & EVkGraphicsFeatures_DriverProperties;         break;
 			case EOptExtensions_AtomicI64:                    on = types & EGraphicsDataTypes_AtomicI64;                  break;
-			case EOptExtensions_F16:                          on = types & EGraphicsDataTypes_F16;                        break;
 			case EOptExtensions_MultiDrawIndirectCount:       on = feat & EGraphicsFeatures_MultiDrawIndirectCount;       break;
 			case EOptExtensions_MemoryBudget:                 on = featEx & EVkGraphicsFeatures_MemoryBudget;             break;
 			case EOptExtensions_CooperativeVector:            on = feat & EGraphicsFeatures_CoopVec;                      break;
@@ -762,7 +783,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 			case EOptExtensions_BufferMarker:                 on = feat2 & EGraphicsFeatures2_WriteBufferImmediate;       break;
 			case EOptExtensions_ExperimentTier1:              on = feat2 & EGraphicsFeatures2_ExperimentTier1;            break;
 			case EOptExtensions_ExperimentTier2:              on = feat2 & EGraphicsFeatures2_ExperimentTier2;            break;
-			case EOptExtensions_SubgroupSizeControl:          on = featEx & EVkGraphicsFeatures_SubgroupSizeControl;      break;
+			case EOptExtensions_VulkanMemoryModel:            on = feat & EGraphicsFeatures_CoopMat;                      break;
+			case EOptExtensions_SubgroupSizeControl:          on = subgroupControl;                                       break;
 			case EOptExtensions_IntegerDotProduct:            on = feat2 & EGraphicsFeatures2_IntegerDot4x8;              break;
 
 			//Only for breadcrumbs, which also need the buffer marker

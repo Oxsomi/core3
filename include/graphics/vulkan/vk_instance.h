@@ -123,7 +123,13 @@ typedef enum EOptExtensions {
 
 	EOptExtensions_SubgroupSizeControl,    //EVkGraphicsFeatures_SubgroupSizeControl
 
-	EOptExtensions_IntegerDotProduct       //EGraphicsFeatures2_IntegerDot4x8
+	EOptExtensions_IntegerDotProduct,      //EGraphicsFeatures2_IntegerDot4x8
+
+	//The Vulkan memory model the cooperative matrix ops declare (VK_KHR_vulkan_memory_model), requested with CoopMat.
+	//The full subgroups flag they also need is EOptExtensions_SubgroupSizeControl's computeFullSubgroups feature.
+	//A device that offers cooperative matrices without either reports no CoopMat.
+
+	EOptExtensions_VulkanMemoryModel
 
 } EOptExtensions;
 
@@ -169,6 +175,10 @@ typedef struct VkGraphicsInstance {
 
 	PFN_vkGetPhysicalDeviceFeatures2KHR getPhysicalDeviceFeatures2;
 	PFN_vkGetPhysicalDeviceProperties2KHR getPhysicalDeviceProperties2;
+
+	//The KHR cooperative matrix shape query, NULL when no device offers the extension
+
+	PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR getPhysicalDeviceCooperativeMatrixProperties;
 
 	PFN_vkDestroyInstance destroyInstance;
 	PFN_vkGetPhysicalDeviceMemoryProperties getPhysicalDeviceMemoryProperties;

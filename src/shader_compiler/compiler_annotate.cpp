@@ -462,6 +462,9 @@ ESHExtension2 Compiler_parseExtension2(CharString extensionName) {
 	)
 		return ESHExtension2_IntegerDot4x8;
 
+	else if (CharString_length(extensionName) == 2 && Buffer_readU16(buf, 0, NULL, NULL) == C8x2('I', '8'))
+		return ESHExtension2_I8;
+
 	return (ESHExtension2)(1u << ESHExtension2_Count);
 }
 
