@@ -1259,42 +1259,35 @@ void VK_WRAP_FUNC(CommandList_process)(
 				VkBuffer vertexBuffers[16] = { 0 };
 				VkDeviceSize vertexBufferOffsets[16] = { 0 };
 
-				U32 start = 16, end = 0;
+				//Neighbouring buffers that changed are bound together. An empty slot can't be part of that, since binding
+				// VK_NULL_HANDLE needs the nullDescriptor feature.
+				//This also ensures bound buffers can't be accidentally transitioned while render hasn't ended yet.
 
-				//Fill vertexBuffers and find start/end range.
-				//And ensure bound buffers can't be accidentally transitioned while render hasn't ended yet.
+				U32 start = 0;
 
-				for(U32 i = 0; i < 16; ++i) {
+				for(U32 i = 0; i <= 16; ++i) {
 
-					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
-					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
+					DeviceBufferRef *bufferRef = i < 16 ? temp->tempBoundBuffers.vertexBuffers[i] : NULL;
+					const U64 offset = i < 16 ? temp->tempBoundBuffers.vertexOffsets[i] : 0;
 
-					if (!bufferRef)
-						continue;
-
-					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
-
-						if(start == 16)
-							start = i;
-
-						end = i + 1;
-
+					if (
+						bufferRef &&
+						(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset)
+					) {
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
+						vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;
+						vertexBufferOffsets[i] = offset;
+						continue;
 					}
 
-					vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;
-					vertexBufferOffsets[i] = offset;
-				}
+					if(i > start)
+						deviceExt->cmdBindVertexBuffers(
+							temp->buffer, start, i - start, &vertexBuffers[start], &vertexBufferOffsets[start]
+						);
 
-				if(end > start)
-					deviceExt->cmdBindVertexBuffers(
-						temp->buffer,
-						start,
-						end - start,
-						&(vertexBuffers)[start],
-						&(vertexBufferOffsets)[start]
-					);
+					start = i + 1;
+				}
 			}
 
 			//Direct draws

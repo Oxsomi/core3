@@ -210,20 +210,21 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"//OxC3_gtest/test_shaders/test_draw_mrt_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_ps.oiSH",
-		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH"
+		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH",
+		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH"
 	};
 
 	//An SHFile has no handle of its own, so the whole set gets one guard that frees on every exit path.
 
 	struct OwnedFiles {
 
-		c::SHFile files[10] = {};
+		c::SHFile files[11] = {};
 		const c::Allocator *alloc;
 
 		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 10; ++i)
+			for(c::U64 i = 0; i < 11; ++i)
 				c::SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
@@ -231,7 +232,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::SHFile *files = owned.files;
 	c::Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 10; ++i)
+	for(c::U64 i = 0; i < 11; ++i)
 		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
@@ -240,13 +241,13 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	}
 
 	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 10, &fileList, NULL);
+	c::ListSHFile_createRefConst(files, 11, &fileList, NULL);
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs;
+	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer;
 	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
-	gfx::Pipeline dualPipeline, vertexPipeline, depthPipeline, msaaPipeline, argsPipeline;
+	gfx::Pipeline dualPipeline, vertexPipeline, slotPipeline, depthPipeline, msaaPipeline, argsPipeline;
 	gfx::CommandList commandList, emptyList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
@@ -630,6 +631,44 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
 				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
+		}
+	}
+
+	//Positions in slot 0 and colors in slot 2, slot 1 is empty
+
+	{
+		using namespace oxc::c;
+
+		const F32 slotData[] = { -1, -1, 3, -1, -1, 3, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1 };
+		dataRef = Buffer_createRefConst(slotData, sizeof(slotData));
+
+		Test_assert(t, "createSlotBuffer", dev.createBufferData(
+			EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "Shader draw vertex slots",
+			&dataRef, slotBuffer, nullptr, e_rr
+		));
+
+		PipelineGraphicsInfo slotInfo = flatInfo;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[2] = sizeof(F32) * 4;
+		slotInfo.vertexLayout.attributes[0] = { .format = ETextureFormatId_RG32f };
+		slotInfo.vertexLayout.attributes[2] = { .bufferId4 = 2, .format = ETextureFormatId_RGBA32f };
+
+		if (slotBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 10, 3, &slotInfo, slotPipeline)) {
+
+			Test_assert(t, "beginSlots", commandList.begin(true, e_rr));
+
+			if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), slotPipeline)) {
+
+				SetPrimitiveBuffersCmd primitives{};
+				primitives.vertexBuffers[0] = primitives.vertexBuffers[2] = slotBuffer.handle();
+				primitives.vertexOffsets[2] = sizeof(F32) * 6;
+
+				Test_assert(t, "setSlots", pass.render.setPrimitiveBuffers(primitives, e_rr));
+				Test_assert(t, "drawSlots", pass.render.drawUnindexed(3, 1, e_rr));
+
+				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF996633u);
+			}
 		}
 	}
 
