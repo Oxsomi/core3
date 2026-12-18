@@ -38,6 +38,18 @@
 #define HDR_RLE_MIN 8
 #define HDR_RLE_MAX 32768
 
+//True when a texel after the first of a flat scanline starts 1, 1, 1: the old style reader reads such a texel back
+// as a repeat of the previous one, so the writer refuses it instead of producing an unreadable file.
+
+static Bool HDR_rgbeFlatMarker(const U8 *line, U32 w) {
+
+	for(U32 x = 1; x < w; ++x)
+		if(line[(U64) x * 4] == 1 && line[(U64) x * 4 + 1] == 1 && line[(U64) x * 4 + 2] == 1)
+			return true;
+
+	return false;
+}
+
 //One texel, float triple to RGBE. The BRIGHTEST channel sets the shared exponent, so it lands in [128,
 // 256) after scaling and the other two keep whatever precision that leaves them.
 //
@@ -264,8 +276,17 @@ Bool HDR_writeExposed(
 				at += HDR_writePlane(line + ch, w, 4, dst + at);
 		}
 
-		else for(U64 i = 0; i < (U64) w * 4; ++i)
-			dst[at++] = line[i];
+		else {
+
+			if(srcIsRGBE && HDR_rgbeFlatMarker(line, w))
+				retError(clean, Error_invalidParameter(
+					6, 1, "HDR_write()::inputStream a texel after the first of a flat scanline can't start with 1, 1, 1"
+					" (read back as a repeat)"
+				));
+
+			for(U64 i = 0; i < (U64) w * 4; ++i)
+				dst[at++] = line[i];
+		}
 
 		gotoIfError3(clean, stream->write(
 			stream, off, at, Buffer_createRefConst(dst, at), alloc, e_rr
