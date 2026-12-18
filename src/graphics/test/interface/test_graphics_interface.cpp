@@ -523,6 +523,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsRenderPass(t, deviceRef);
 	Test_graphicsRenderCallOps(t, deviceRef);
 	c::Test_graphicsStencilDraw(t, deviceRef);
+	Test_graphicsClearManyImages(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
 	c::Test_graphicsResourceRegistrySet(t, deviceRef);
