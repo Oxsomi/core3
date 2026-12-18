@@ -233,12 +233,12 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		for(const auto &row : rows) {
 
-			DescriptorLayoutInfo info{};
-			Test_assert(t, row.name, ListDescriptorBinding_createRefConst(row.bindings, 2, &info.bindings, e_rr));
+			DescriptorLayoutInfo layoutInfo{};
+			Test_assert(t, row.name, ListDescriptorBinding_createRefConst(row.bindings, 2, &layoutInfo.bindings, e_rr));
 
 			gfx::DescriptorLayout result;
 			Error err = Error_none();
-			const Bool created = dev.createDescriptorLayout(info, "Test overlapping bindings", result, &err);
+			const Bool created = dev.createDescriptorLayout(layoutInfo, "Test overlapping bindings", result, &err);
 			Test_assert(t, row.name, created == row.allowed);
 			Test_assert(t, row.name, created || (err.genericError == EGenericError_InvalidOperation && err.errorSubId == 3));
 		}
@@ -246,13 +246,13 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		for(U32 i = 0; i < 2 && hasBindless; ++i) {
 
 			const DescriptorBinding array = Test_makeBinding(type, BindlessDescriptor_MaxArrayCount + i, 0, 2);
-			DescriptorLayoutInfo info{};
-			info.flags = EDescriptorLayoutFlags_AllowBindlessAny;
-			Test_assert(t, "bindlessArray", ListDescriptorBinding_createRefConst(&array, 1, &info.bindings, e_rr));
+			DescriptorLayoutInfo layoutInfo{};
+			layoutInfo.flags = EDescriptorLayoutFlags_AllowBindlessAny;
+			Test_assert(t, "bindlessArray", ListDescriptorBinding_createRefConst(&array, 1, &layoutInfo.bindings, e_rr));
 
 			gfx::DescriptorLayout result;
 			Error err = Error_none();
-			const Bool created = dev.createDescriptorLayout(info, "Test bindless array", result, &err);
+			const Bool created = dev.createDescriptorLayout(layoutInfo, "Test bindless array", result, &err);
 			Test_assert(t, "bindlessArraySize", created == !i);
 			Test_assert(t, "bindlessArrayError", created || err.errorSubId == 4);
 		}

@@ -275,7 +275,7 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 	for(const auto &row : refused) {
 
 		PipelineGraphicsInfo invalid = info;
-		invalid.msaa = row.msaa;
+		invalid.msaa = (U8) row.msaa;
 		invalid.msaaMinSampleShading = row.minSampleShading;
 		invalid.attachmentFormatsExt[0] = (U8) row.format;
 		invalid.patchControlPoints = row.patchControlPoints;
