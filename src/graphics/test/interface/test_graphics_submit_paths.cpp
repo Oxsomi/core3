@@ -25,6 +25,7 @@
 //  GraphicsDevice/submitSwapchainOnly - a frame carrying swapchains and no command lists
 //  GraphicsDevice/submitFlush         - uploads crossing flushThreshold, which splits the submit mid recording
 //  GraphicsDevice/submitFailure       - a frame whose recording fails, and the frames in flight after it
+//  GraphicsDevice/submitArguments     - the argument refusals of Device::submit and Device::submitJob
 //
 //The flush and failure modules reach into the device's own bookkeeping (flushThreshold, the throttled log counters),
 // which the C++ layer deliberately does not expose; those go through the C struct.
@@ -512,4 +513,43 @@ clean:
 
 	c::RefPtr_dec((c::RefPtr**) &sink);
 	c::RefPtr_dec((c::RefPtr**) &stream);
+}
+
+//The error names the list that was refused
+
+extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "GraphicsDevice/submitArguments");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+	const gfx::CommandList list{};
+	const gfx::Swapchain swapchain{};
+	JobQueue queue{};
+
+	const gfx::CommandList *l = &list;
+	const gfx::Swapchain *s = &swapchain;
+
+	const auto refused = [&](
+		const C8 *name,
+		std::initializer_list<const gfx::CommandList*> lists,
+		std::initializer_list<const gfx::Swapchain*> swapchains,
+		EGenericError error,
+		U32 paramId
+	) {
+		Error err = Error_none();
+		const Bool submitted = dev.submit(lists, swapchains, 0, 0, &err);
+		Test_assert(t, name, !submitted && err.genericError == error && err.paramId == paramId);
+
+		err = Error_none();
+		const Bool queued = dev.submitJob(lists, swapchains, &queue, 0, 0, &err);
+		Test_assert(t, name, !queued && err.genericError == error && err.paramId == paramId);
+	};
+
+	refused("17 lists", { l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, EGenericError_OutOfBounds, 0);
+	refused("17 swapchains", {}, { s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s }, EGenericError_OutOfBounds, 1);
+	refused("null list", { l, nullptr }, {}, EGenericError_NullPointer, 0);
+	refused("null swapchain", {}, { s, nullptr }, EGenericError_NullPointer, 1);
 }

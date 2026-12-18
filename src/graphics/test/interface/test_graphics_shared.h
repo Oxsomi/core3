@@ -115,6 +115,7 @@ void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitArguments(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef);
