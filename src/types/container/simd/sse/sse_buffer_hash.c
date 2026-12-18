@@ -25,6 +25,7 @@
 #include "types/base/error.h"
 #include "types/container/buffer.h"
 #include "../../buffer_sha512_internal.h"
+#include "../../buffer_sha256_internal.h"
 #include "types/math/vec4i_swizzle.h"
 #include "types/base/constants.h"
 
@@ -44,25 +45,83 @@ U32 Buffer_crc32cChained(const Buffer buf, U32 prevCrc) {
 	return Buffer_crc32cSimd(buf, prevCrc);
 }
 
-static inline I32x4 I32x4_sha256msg2(I32x4 i0, I32x4 i2, I32x4 i3) {
-	I32x4 tmp = I32x4_combineRightShift(i3, i2, 1);        //_mm_alignr_epi8(a, b, 4)
-	I32x4 msgTmp = I32x4_add(i0, tmp);
-	I32x4 a = msgTmp;
-	I32x4 b = i3;
-	return _mm_sha256msg2_epu32(a, b);
-}
-
-static inline void I32x4_sha256rnds4(I32x4 msgOriginal, I32x4 round, I32x4 *state0, I32x4 *state1) {
+static inline void Buffer_sha256Rnds4(I32x4 msgOriginal, I32x4 round, I32x4 *state0, I32x4 *state1) {
 	I32x4 msg = I32x4_add(msgOriginal, round);
-	*state1 = _mm_sha256rnds2_epu32(*state1, *state0, msg);
-	msg = I32x4_zwxx(msg);                                                        //_mm_shuffle_epi32(msg, 0xE);
-	*state0 = _mm_sha256rnds2_epu32(*state0, *state1, msg);
+	*state1 = I32x4_sha256rnds2(*state1, *state0, msg);
+	msg = I32x4_zwxx(msg);
+	*state0 = I32x4_sha256rnds2(*state0, *state1, msg);
 }
 
-#define SIMD_SHA256_RNDS4 I32x4_sha256rnds4
-#define SIMD_SHA256_MSG1 _mm_sha256msg1_epu32
-#define SIMD_SHA256_MSG2 I32x4_sha256msg2
-#define SIMD_SHA256_SUFFIX(x) x##Simd
+static inline I32x4 Buffer_sha256Msg2(I32x4 i0, I32x4 i2, I32x4 i3) {
+	return I32x4_sha256msg2(I32x4_add(i0, I32x4_combineRightShift(i3, i2, 1)), i3);
+}
+
+//SHA-NI compression.
+//Ported + cleaned up from https://github.com/noloader/SHA-Intrinsics/blob/master/sha256-x86.c
+
+static inline void Buffer_sha256CompressHW(U32 *state, const U8 *blocks, U64 blockCount) {
+
+	//Byte swap pattern for the big endian message words, one lane per message word
+
+	const I32x4 MASK = I32x4_createFromU64x2(0x0405060700010203, 0x0C0D0E0F08090A0B);
+
+	//Initialize state into the ABEF/CDGH layout
+
+	I32x4 tmp = I32x4_yxwz(I32x4_load4(state));
+	I32x4 state1 = I32x4_wzyx(I32x4_load4(state + 4));
+	I32x4 state0 = I32x4_combineRightShift(tmp, state1, 2);
+	state1 = I32x4_blend(state1, tmp, 0b1100);
+
+	for(U64 blk = 0; blk < blockCount; ++blk) {
+
+		const U8 *p = blocks + (blk << 6);
+
+		const I32x4 chainState0 = state0;
+		const I32x4 chainState1 = state1;
+
+		I32x4 msgs[4];
+
+		for(U64 i = 0; i < 4; ++i)
+			msgs[i] = I32x4_shuffleBytes(I32x4_load4(p + (i << 4)), MASK);
+
+		//3 iterations: Rounds 0-11 (two different iterations; 0-3, 4-7, 8-11)
+
+		for(U64 i = 0; i < 3; ++i) {
+			Buffer_sha256Rnds4(msgs[i], I32x4_load4(SHA256_K + (i << 2)), &state0, &state1);
+			if(i)
+				msgs[i - 1] = I32x4_sha256msg1(msgs[i - 1], msgs[i]);
+		}
+
+		//12 iterations; Rounds 12-59
+
+		for(U64 i = 0; i < 12; ++i) {
+			Buffer_sha256Rnds4(msgs[(i + 3) & 3], I32x4_load4(SHA256_K + ((i + 3) << 2)), &state0, &state1);
+			msgs[i & 3] = Buffer_sha256Msg2(msgs[i & 3], msgs[(i + 2) & 3], msgs[(i + 3) & 3]);
+			msgs[(i + 2) & 3] = I32x4_sha256msg1(msgs[(i + 2) & 3], msgs[(i + 3) & 3]);
+		}
+
+		//1 iteration; Rounds 60-63
+
+		Buffer_sha256Rnds4(msgs[3], I32x4_load4(SHA256_K + 60), &state0, &state1);
+
+		state0 = I32x4_add(state0, chainState0);
+		state1 = I32x4_add(state1, chainState1);
+	}
+
+	//Combine state back into FIPS 180-4 order
+
+	tmp = I32x4_wzyx(state0);
+	state1 = I32x4_yxwz(state1);
+	state0 = I32x4_blend(tmp, state1, 0b1100);
+	state1 = I32x4_combineRightShift(state1, tmp, 2);
+
+	I32x4_store4(state, state0);
+	I32x4_store4(state + 4, state1);
+}
+
+#define SIMD_SHA256_LINKING
+#define SIMD_SHA256_COMPRESS Buffer_sha256CompressHW
+#define SIMD_SHA256_SUFFIX(x) x##HW
 #include "types/container/simd/buffer_simd_sha.inc.h"
 
 static I8 hasSHA256 = -1;
@@ -82,7 +141,13 @@ void Buffer_sha256(const Buffer buf, U32 output[8]) {
 		return;
 	}
 
-	Buffer_sha256Simd(buf, output);
+	Buffer_sha256HW(buf, output);
+}
+
+EHashImplFlags Buffer_sha256CPUImpls() {
+	if(hasSHA256 < 0)        //Same cache as Buffer_sha256() above
+		hasSHA256 = (Platform_detectCPUFeatures() & ECPUFeatures_HwSHA256) != 0;
+	return hasSHA256 ? EHashImplFlags_HW : EHashImplFlags_None;
 }
 
 EHashImplFlags Buffer_sha512CPUImpls() {

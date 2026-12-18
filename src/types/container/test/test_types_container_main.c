@@ -36,6 +36,7 @@ OXC3_TEST_MAIN(types_container) {
 	Test_md5(&t);
 	Test_crc32c(&t);
 	Test_sha256(&t);
+	Test_sha256Impl(&t);
 	Test_sha512(&t);
 	Test_sha384(&t);
 
