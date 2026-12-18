@@ -106,9 +106,6 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	const c::Bool hasBindless = (dev.info().capabilities.flags.features & c::EGraphicsFeatures_Bindless) != 0;
 
-	//Declared in the order the destructors have to unwind in reverse.
-	//The table reads the layout while it's being freed but never took a ref on it, so it has to go first.
-
 	DescriptorHeap heap;
 	DescriptorLayout layout;
 	DescriptorTable table;
@@ -443,6 +440,37 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "routedValid", c::BindlessDescriptor_isValid(deviceRef, table.handle(), routed.readHandle()));
 			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
 		}
+	}
+
+	//The table still works after the caller released the layout
+
+	{
+		using namespace oxc::c;
+
+		DescriptorLayoutInfo refInfo{};
+		DescriptorHeapInfo refHeapInfo{};
+		refHeapInfo.maxBuffersRW = 9;
+		refHeapInfo.maxDescriptorTables = 1;
+
+		gfx::DescriptorHeap refHeap;
+		gfx::DescriptorLayout refLayout;
+		gfx::DescriptorTable refTable;
+
+		const Bool created =
+			ListDescriptorBinding_createRefConst(bindings, 3, &refInfo.bindings, e_rr) &&
+			dev.createDescriptorHeap(refHeapInfo, "Test ref heap", refHeap, e_rr) &&
+			dev.createDescriptorLayout(refInfo, "Test ref layout", refLayout, e_rr) &&
+			refHeap.createTable(refLayout, "Test ref table", refTable, EDescriptorTableFlags_None, e_rr);
+
+		if(!Test_assert(t, "refCreate", created))
+			return;
+
+		Test_assert(t, "refTableKeepsLayout", AtomicI64_load(&refLayout.handle()->refCount) == 2);
+		refLayout.release();
+
+		const Descriptor refDesc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
+		Test_assert(t, "refSetThroughTable", refTable.set(2, 0, refDesc, false, e_rr));
+		Test_assert(t, "refUnsetThroughTable", refTable.unset(2, 0, 1, e_rr));
 	}
 }
 
