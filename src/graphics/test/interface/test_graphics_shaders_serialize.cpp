@@ -224,6 +224,46 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 
 	gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
+
+	//The same pipeline with one invalid setting
+
+	using namespace oxc::c;
+
+	const F32 notANumber = F32_fromU32Bits(0x7FC00000);
+
+	const struct {
+		const C8 *name;
+		EMSAASamples msaa;
+		F32 minSampleShading;
+		ETextureFormatId format;
+		U32 patchControlPoints;
+		EGenericError error;
+		U32 errorSubId;
+	} refused[] = {
+		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 25 },
+		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "sampleShadingNaN", EMSAASamples_Off, notANumber, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, EGenericError_InvalidOperation, 28 },
+		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, EGenericError_UnsupportedOperation, 13 }
+	};
+
+	for(const auto &row : refused) {
+
+		PipelineGraphicsInfo invalid = info;
+		invalid.msaa = row.msaa;
+		invalid.msaaMinSampleShading = row.minSampleShading;
+		invalid.attachmentFormatsExt[0] = (U8) row.format;
+		invalid.patchControlPoints = row.patchControlPoints;
+
+		gfx::Pipeline result;
+		Error err = Error_none();
+		const Bool created = dev.createGraphicsPipeline(
+			invalid, named.files, 2, { { "mainVS", 0 }, { "mainPS", 1 } }, "Invalid pipeline", result, {}, nullptr, &err
+		);
+
+		Test_assert(t, row.name, !created);
+		Test_assert(t, row.name, err.genericError == row.error && err.errorSubId == row.errorSubId);
+	}
 }
 
 // -- Pipeline serialize (oiSP) ---------------------------------------------------
