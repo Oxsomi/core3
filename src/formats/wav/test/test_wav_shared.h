@@ -61,5 +61,6 @@ void Test_WAVConvertInvalidInfo(Test *t);
 void Test_WAVReadOffsetAndTrailing(Test *t);
 void Test_WAVReadChunkBounds(Test *t);
 void Test_WAVReadFmtChunk(Test *t);
+void Test_WAVReadReasons(Test *t);
 void Test_WAVWriteFailedWrites(Test *t);
 void Test_WAVWriteLimits(Test *t);
