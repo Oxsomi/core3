@@ -1068,7 +1068,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						buffer, curr, attachmentsj->color.colorf, hasRect ? 1 : 0, hasRect ? &rect : NULL
 					);
 
-				else if(!(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
+				else if(active && !(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
 
 					DxUnifiedTexture *tex = TextureRef_getCurrImgExtT(active, Dx, 0);
 
@@ -1157,7 +1157,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			}
 
 			buffer->lpVtbl->OMSetRenderTargets(
-				buffer, j,
+				buffer, startRender->colorCount,
 				&cpuDesc, true,
 				!startRender->depthStencil ? NULL : &dsv
 			);
