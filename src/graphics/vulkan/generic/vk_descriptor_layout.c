@@ -272,6 +272,10 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 	U8 setPresent = 0;
 	Bool hasPushDescriptor = info.flags & EDescriptorLayoutFlags_HasPushDescriptors;
 
+	layoutExt->nativePush =
+		hasPushDescriptor && uniqueSetCounter == 1 &&
+		(device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_PerformantPushDescriptor);
+
 	//Both kinds of push descriptor are emulated where VK_KHR_push_descriptor is missing, which is what keeps
 	// android emulators usable: gfxstream drops the extension from the guest.
 	//The device's own globals layout gets one set per frame in flight, written once and bound unchanged,
@@ -363,10 +367,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 			//A push descriptor set layout can't have sets allocated from it. Without native push descriptors,
 			// this stays a regular layout so emulation can allocate sets with a lifetime tied to their frame.
 
-			if (
-				hasPushDescriptor &&
-				(device->info.capabilities.flags.featuresExt & EVkGraphicsFeatures_PerformantPushDescriptor)
-			)
+			if(layoutExt->nativePush)
 				setInfo[linkId].flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
 
 			setPresent |= 1 << linkId;

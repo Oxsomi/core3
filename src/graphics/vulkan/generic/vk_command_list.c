@@ -354,7 +354,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 			if(!setWriteCount)
 				continue;
 
-			if(deviceExt->cmdPushDescriptorSet)
+			if(pushExt->nativePush)
 				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, setWriteCount, setWrites);
 
 			else {

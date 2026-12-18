@@ -475,6 +475,9 @@ typedef struct VkDescriptorHeap {
 typedef struct VkDescriptorLayout {
 	VkDescriptorSetLayout layouts[4];
 	U32 setIds[4];
+
+	Bool nativePush;        //A pipeline layout can only have one native push descriptor set, so more sets are emulated
+	U8 padding[15];
 } VkDescriptorLayout;
 
 TList(VkDescriptorBufferInfo);
