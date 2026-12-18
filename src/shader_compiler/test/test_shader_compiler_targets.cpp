@@ -23,20 +23,27 @@
 #include "types/math/vec4f.hpp"
 #include "types/container/list.hpp"
 #include "types/container/string.hpp"
+#include "formats/oiSH.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "shader_compiler/compiler.h"
 	#include "formats/gfx_util/gfx_util.h"
-	#include "test_shader_compiler_shared.h"
+
+	extern "C" {
+		#include "test_shader_compiler_shared.h"
+	}
 }}
 
 OXC_BIND_LIST_UNDERLYING(ListCharString, ListCharString_freeUnderlying(&l, &a))
+OXC_BIND_LIST_UNDERLYING(ListBuffer, ListBuffer_freeUnderlying(&l, &a))
 OXC_BIND_LIST(ListU8)
 
 using namespace oxc::c;
 
 extern "C" void Test_shaderCompilerTargets(Test *t) {
+
+	using namespace oxc;
 
 	Test_setModule(t, "Compiler targets");
 
@@ -66,4 +73,45 @@ extern "C" void Test_shaderCompilerTargets(Test *t) {
 		const Bool sameSize = shaders.size() == files.size() && outputs.size() == files.size() && modes.size() == files.size();
 		Test_assert(t, rows[i].name, found && isFolder && sameSize && (files.size() != 0) == rows[i].hasTargets);
 	}
+
+	const C8 *source =
+		"[shader(\"vertex\")]\n"
+		"float4 main([[vk::location(0)]] float2 p : TEXCOORD0, [[vk::location(2)]] float4 c : TEXCOORD2) : SV_Position {\n"
+		"\treturn float4(p, 0, 1) + c;\n"
+		"}\n";
+
+	const auto compile = [&](U8 mode, oxc::SHFile &file) {
+		List<ListBuffer> out(*t->alloc);
+		return compileInlineShaders(t->alloc, &source, 1, mode, 1, "vertexSlots", false, &out.handle(), &t->err) &&
+			out.size() == 1 && readOiSH(t->alloc, out[0], &file.handle(), &t->err);
+	};
+
+	oxc::SHFile spv(*t->alloc), dxil(*t->alloc), combined(*t->alloc);
+
+	const Bool spirvCompiled = compile(EGfxBinaryType_SPIRV, spv);
+	Test_assert(t, "A vertex shader with a gap in its inputs compiles to SPIRV", spirvCompiled);
+
+	const Bool dxilCompiled = compile(EGfxBinaryType_DXIL, dxil);
+	Test_assert(t, "A vertex shader with a gap in its inputs compiles to DXIL", dxilCompiled);
+
+	const Bool combinedOk = spirvCompiled && dxilCompiled &&
+		SHFile_combine(&spv.handle(), &dxil.handle(), t->alloc, &combined.handle(), &t->err);
+
+	Test_assert(t, "SPIRV and DXIL combine with a gap in vertex inputs", combinedOk);
+
+	const ListSHEntry &entries = combined.handle().entries;
+	const Bool oneEntry = combinedOk && entries.length == 1;
+	Test_assert(t, "The combined file has one entry", oneEntry);
+
+	const Bool input0 = oneEntry && entries.ptr[0].inputs[0] == ESBType_F32x2;
+	Test_assert(t, "Input 0 keeps its float2", input0);
+
+	const Bool input1Empty = oneEntry && !entries.ptr[0].inputs[1];
+	Test_assert(t, "Input 1 stays empty", input1Empty);
+
+	const Bool input2 = oneEntry && entries.ptr[0].inputs[2] == ESBType_F32x4;
+	Test_assert(t, "Input 2 keeps its float4", input2);
+
+	const Bool semantic2 = oneEntry && entries.ptr[0].inputSemanticNames[2] == 2;
+	Test_assert(t, "Input 2 keeps TEXCOORD2", semantic2);
 }
