@@ -692,14 +692,16 @@ clean:
 	if(pipelineHandle)
 		deviceExt->destroyPipeline(deviceExt->device, pipelineHandle, NULL);
 
-	if(currentInfo.pStages)
-		for(U64 j = 0; j < currentInfo.stageCount; ++j) {
+	//Frees the module of every stage in the list; currentInfo.pStages is only set once all stages are made.
+	// Stages that were not reached are zero and are skipped.
 
-			VkShaderModule mod = currentInfo.pStages[j].module;
+	for(U64 j = 0; j < stages.length; ++j) {
 
-			if(mod)
-				deviceExt->destroyShaderModule(deviceExt->device, mod, NULL);
-		}
+		VkShaderModule mod = stages.ptr[j].module;
+
+		if(mod)
+			deviceExt->destroyShaderModule(deviceExt->device, mod, NULL);
+	}
 
 	CharString_free(&temp, alloc);
 	ListVkPipelineShaderStageCreateInfo_free(&stages, alloc);
