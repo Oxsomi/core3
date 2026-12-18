@@ -74,7 +74,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 - **JobQueue**: a pool running jobs over a fixed set of threads, each with a stable id for per thread resources.
   Jobs go into a lane (Critical, Normal, Background), and the workers can be placed by core class: reserved
   performance workers never take Background work, and efficiency workers never take Critical work and run at
-  Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and
+  Background priority. `Thread_setPriority`, `Thread_setAffinity` and `Thread_setName` are the per thread calls
+  underneath, and
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
   Debug builds expose `AllocationBuffer_validate` to check block boundaries, alignment and free ranges.

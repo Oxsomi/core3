@@ -71,6 +71,7 @@ static void ThreadTest_free(void *ptr, Buffer allocation) {
 }
 
 void Test_threadHpp(Test *test, const Allocator *alloc, const U64 *live);
+void Test_threadName(Test *test, const Allocator *alloc);
 
 typedef struct ThreadTestLock {
 	SpinLock lock;
@@ -163,6 +164,7 @@ void Test_thread(Test *test) {
 		const Allocator alloc = { .ptr = &state, .alloc = ThreadTest_alloc, .free = ThreadTest_free };
 
 		Test_threadHpp(test, &alloc, &state.live);
+		Test_threadName(test, &alloc);
 
 		ThreadTestLifetime lifetime = (ThreadTestLifetime) { 0 };
 		Thread *liveThread = NULL;

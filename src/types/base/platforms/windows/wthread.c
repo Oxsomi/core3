@@ -182,3 +182,41 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 clean:
 	return s_uccess;
 }
+
+Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	WCHAR wide[256] = { 0 };
+
+	if(length && !MultiByteToWideChar(CP_UTF8, 0, name, (int) length, wide, 256))
+		retError(clean, Error_platformError(0, GetLastError(), "Thread_setName() MultiByteToWideChar failed"));
+
+	const HRESULT hr = SetThreadDescription(GetCurrentThread(), wide);
+
+	if(FAILED(hr))
+		retError(clean, Error_platformError(0, (U64) hr, "Thread_setName() SetThreadDescription failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
+
+	Bool s_uccess = true;
+	WCHAR *wide = NULL;
+
+	const HRESULT hr = GetThreadDescription(GetCurrentThread(), &wide);
+
+	if(FAILED(hr))
+		retError(clean, Error_platformError(0, (U64) hr, "Thread_getName() GetThreadDescription failed"));
+
+	if(!WideCharToMultiByte(CP_UTF8, 0, wide, -1, buffer, (int) capacity, NULL, NULL))
+		retError(clean, Error_platformError(0, GetLastError(), "Thread_getName() WideCharToMultiByte failed"));
+
+clean:
+	if(wide)
+		LocalFree(wide);
+
+	return s_uccess;
+}
