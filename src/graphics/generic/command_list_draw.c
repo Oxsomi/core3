@@ -742,6 +742,11 @@ Bool CommandListRef_dispatch(CommandListRef *commandListRef, DispatchCmd dispatc
 
 	CommandListRef_validateScope(commandListRef, clean)
 
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			2, "CommandListRef_dispatch() is disallowed during render calls"
+		));
+
 	if (!commandList->pipeline[EPipelineType_Compute])
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatch() requires bound compute pipeline"));
 
@@ -796,6 +801,11 @@ Bool CommandListRef_dispatchRaysExt(CommandListRef *commandListRef, DispatchRays
 	Bool s_uccess = true;
 
 	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			4, "CommandListRef_dispatchRaysExt() is disallowed during render calls"
+		));
 
 	PipelineRef *rayPipeline = commandList->pipeline[EPipelineType_RaytracingExt];
 
@@ -893,6 +903,11 @@ Bool CommandListRef_dispatchIndirect(CommandListRef *commandListRef, DeviceBuffe
 	CommandListRef_validateScope(commandListRef, clean);
 	GraphicsDeviceRef *device = commandList->device;
 
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			3, "CommandListRef_dispatchIndirect() is disallowed during render calls"
+		));
+
 	if (!commandList->pipeline[EPipelineType_Compute])
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchIndirect() requires bound compute pipeline"));
 
@@ -940,6 +955,11 @@ Bool CommandListRef_dispatchRaysIndirectExt(
 
 	CommandListRef_validateScope(commandListRef, clean);
 	GraphicsDeviceRef *device = commandList->device;
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			5, "CommandListRef_dispatchRaysIndirectExt() is disallowed during render calls"
+		));
 
 	PipelineRef *rayPipeline = commandList->pipeline[EPipelineType_RaytracingExt];
 
