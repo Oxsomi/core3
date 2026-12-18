@@ -1197,13 +1197,15 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 			//Bind blend constants and/or stencil ref
 
-			if (F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+			if(!temp->blendConstantsEmitted || F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
 				temp->blendConstants = temp->tempBlendConstants;
+				temp->blendConstantsEmitted = true;
 				deviceExt->cmdSetBlendConstants(buffer, (const float*) &temp->blendConstants);
 			}
 
-			if (temp->tempStencilRef != temp->stencilRef) {
+			if(!temp->stencilRefEmitted || temp->tempStencilRef != temp->stencilRef) {
 				temp->stencilRef = temp->tempStencilRef;
+				temp->stencilRefEmitted = true;
 				deviceExt->cmdSetStencilReference(buffer, VK_STENCIL_FACE_FRONT_AND_BACK, temp->stencilRef);
 			}
 
@@ -1601,7 +1603,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 			// these two would be the only state that leaks across, which makes a scope depend on whether an
 			// unrelated earlier one happened to be hidden.
 			//Only the requested values reset, since stencilRef and blendConstants track what the GPU actually has;
-			// the flush before the next draw then sets them again only if they really differ.
+			// the draw then sets them again only if they really differ, or when a flush left nothing emitted.
 
 			temp->tempStencilRef = 0;
 			temp->tempBlendConstants = F32x4_zero();
