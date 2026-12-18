@@ -169,6 +169,8 @@ void Test_SHFileAddEntryRejectsOtherEntrypointsBinary(Test *t);
 void Test_SHFileReadBadBinaryIdFreesEntry(Test *t);
 void Test_SHFileReadDefineValueBound(Test *t);
 
+void Test_SHFileReadReasons(Test *t);
+
 static inline Bool Test_SHFileCreate(Test *t, SHFile *sh) {
 	return SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, sh, &t->err);
 }
@@ -198,7 +200,7 @@ static inline SHBinaryInfo makeBinaryInfo(
 				: CharString_createNull(),
 			.extensions    = ESHExtension_None,
 			.shaderVersion = OISH_SHADER_MODEL_MIN,
-			.stageType     = stage
+			.stageType     = (U16) stage
 		},
 		.vendorMask          = (U16) ((1u << ESHVendor_Count) - 1),
 		.hasShaderAnnotation = hasShaderAnnotation
@@ -224,6 +226,6 @@ static inline Bool addComputeEntry(
 	e.groupX = gx;
 	e.groupY = gy;
 	e.groupZ = gz;
-	e.binaryIds = (ListU16) { .ptr = id, .length = id ? 1 : 0, .capacityAndRefInfo = U64_MAX };
+	e.binaryIds = (ListU16) { .ptr = id, .length = id ? 1u : 0u, .capacityAndRefInfo = U64_MAX };
 	return SHFile_addEntrypoint(sh, &e, t->alloc, ignoreErr ? NULL : &t->err);
 }
