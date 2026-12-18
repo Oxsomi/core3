@@ -28,6 +28,9 @@
 #include "platforms/logx.h"
 #include "types/container/log.h"
 #include "types/base/error.h"
+#include "types/base/constants.h"
+#include "types/base/thread.h"
+#include "../generic/window_manager_internal.h"
 
 #define UNICODE
 #define WIN32_LEAN_AND_MEAN
@@ -86,6 +89,7 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 typedef struct WndClassExExW {
 	WNDCLASSEXW wnd;
 	HICON icon, iconSm;
+	HANDLE wakeupEvent;      //Auto-reset event WindowManager_wakeup fires; a wait source in waitExt
 } WndClassExExW;
 
 Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
@@ -147,6 +151,13 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	wc->icon = (HICON) hIcon;
 	wc->iconSm = (HICON) hIconSm;
 
+	wc->wakeupEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+
+	if(!wc->wakeupEvent)
+		retError(clean, Error_platformError(
+			0, GetLastError(), "WindowManager_createNative() CreateEventW failed"
+		));
+
 clean:
 
 	if(!s_uccess) {
@@ -174,6 +185,9 @@ Bool WindowManager_freeNative(WindowManager *w) {
 
 	if(wc->wnd.hInstance)
 		UnregisterClassW(wc->wnd.lpszClassName, wc->wnd.hInstance);
+
+	if(wc->wakeupEvent)
+		CloseHandle(wc->wakeupEvent);
 
 	if(wc->iconSm)
 		DestroyIcon(wc->iconSm);
@@ -385,4 +399,47 @@ clean:
 	(void) s_uccess;        //retError sets it, but a void function has nothing to hand it to
 	ListU64_free(&seenWindowsLarge, Platform_instance->alloc);
 	Error_print(Platform_instance->alloc, e_rr, ELogLevel_Error, ELogOptions_NewLine);
+}
+
+//Blocks until a window message, the wakeup event or the timeout ends the wait; headless sleeps at most 16 ms.
+
+Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const WndClassExExW *wc = (const WndClassExExW*) manager->platformData.ptr;
+
+	if(!wc || !wc->wakeupEvent) {
+		Thread_sleep(WindowManager_waitMs(timeout, true, 16) * MS);
+		return true;
+	}
+
+	const U64 waitMs = WindowManager_waitMs(timeout, false, MAXDWORD - 1);
+
+	const DWORD ms = waitMs == U64_MAX ? INFINITE : (DWORD) waitMs;
+
+	const HANDLE handles[1] = { wc->wakeupEvent };
+
+	if(MsgWaitForMultipleObjectsEx(1, handles, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED)
+		retError(clean, Error_platformError(0, GetLastError(), "WindowManager_waitExt() MsgWaitForMultipleObjectsEx() failed"));
+
+	WindowManager_updateExt(manager);
+
+clean:
+	return s_uccess;
+}
+
+//Thread-safe.
+
+Bool WindowManager_wakeup(WindowManager *manager) {
+
+	if(!manager)
+		return false;
+
+	const WndClassExExW *wc = (const WndClassExExW*) manager->platformData.ptr;
+
+	if(!wc || !wc->wakeupEvent)
+		return true;
+
+	return SetEvent(wc->wakeupEvent) != 0;
 }

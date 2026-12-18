@@ -119,6 +119,10 @@ namespace oxc {
 
 			c::Bool terminate() noexcept { return c::Window_terminate(self); }
 
+			//Asks the platform to wake the loop so the next step draws; thread-safe, see platforms/window.h.
+
+			c::Bool requestRedraw() noexcept { return c::Window_requestRedraw(self); }
+
 			//The per-window state slot:
 			// sized by createWindow's userData, zero-initialised by the C side.
 			//Returns nullptr rather than reinterpreting nothing when none was requested.
@@ -697,6 +701,18 @@ namespace oxc {
 			[[nodiscard]] c::Bool wait(c::Error *e_rr = nullptr) noexcept {
 				return c::WindowManager_wait(&self, e_rr);
 			}
+
+			//Waits for a platform event, wakeup(), or the timeout passing, and dispatches the events
+			// that arrived during the call; call it between steps to idle the loop instead of polling.
+			//U64_MAX as timeout waits for events only.
+
+			[[nodiscard]] c::Bool waitEvents(c::Ns timeout, c::Error *e_rr = nullptr) noexcept {
+				return c::WindowManager_waitEvents(&self, timeout, e_rr);
+			}
+
+			//Ends a waitEvents from another thread, so the next step dispatches and draws at once.
+
+			c::Bool wakeup() noexcept { return c::WindowManager_wakeup(&self); }
 
 			[[nodiscard]] c::WindowManager *handle() noexcept { return &self; }
 		};

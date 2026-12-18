@@ -903,6 +903,11 @@ clean:
 	return s_uccess;
 }
 
+//The next step redraws the window.
+Bool Window_requestRedraw(Window *w) {
+	return w != NULL;
+}
+
 /*
 Error Window_presentPhysical(Window *w) {
 

@@ -824,8 +824,10 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 				!(w->hint & EWindowHint_AllowBackgroundUpdates) &&
 				(w->flags & EWindowFlags_IsMinimized) &&
 				!(w->flags & EWindowFlags_IsMoving)
-			)
+			) {
+				ValidateRect(hwnd, NULL);
 				return 0;
+			}
 
 			//Update interface
 
@@ -1146,6 +1148,20 @@ cleanup:
 
 clean:
 	return s_uccess;
+}
+
+//A redraw invalidates the client area for WM_PAINT and signals the wakeup event, so a loop in
+// WindowManager_waitEvents wakes even when the window was already valid or is virtual.
+Bool Window_requestRedraw(Window *w) {
+
+	if(!w)
+		return false;
+
+	if(w->type == EWindowType_Physical && w->nativeHandle)
+		if(InvalidateRect((HWND) w->nativeHandle, NULL, FALSE) == 0)
+			return false;
+
+	return WindowManager_wakeup(w->owner);
 }
 
 Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
