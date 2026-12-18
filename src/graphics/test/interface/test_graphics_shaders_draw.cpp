@@ -315,6 +315,39 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
+	//Scissor at offset (0, 4): the draw only lands on the bottom half, the top half keeps the clear
+
+	Test_assert(t, "beginScissorOffset", commandList.begin(true, e_rr));
+
+	{
+
+		using namespace oxc::c;
+
+		if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), flatPipeline)) {
+
+			const Bool scissorSet = pass.render.setScissor(I32x2_create2(0, 4), I32x2_create2(8, 4), e_rr);
+			Test_assert(t, "scissorOffset", scissorSet);
+
+			const Bool drawn = pass.render.drawUnindexed(3, 1, &t->err);
+			Test_assert(t, "drawScissorOffset", drawn);
+
+			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 matching = 0;
+
+					for(U64 i = 0; i < 64; ++i)
+						matching += pixels.pixels[i] == ((i >> 3) >= 4 ? 0xFF00CC00u : 0u);
+
+					Test_assert(t, "scissorOffsetPixels", matching == 64);
+				}
+			}
+		}
+	}
+
 	//Additive blend: two fullscreen instances of the same color have to sum to exactly twice the bytes
 
 	c::PipelineGraphicsInfo blendInfo = flatInfo;
