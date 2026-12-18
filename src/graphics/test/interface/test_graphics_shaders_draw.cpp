@@ -431,41 +431,57 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			"Shader draw MRT target 1", mrtTarget, c::EMSAASamples_Off, nullptr, e_rr
 		))) {
 
-			c::PipelineGraphicsInfo mrtInfo = flatInfo;
+			using namespace oxc::c;
+
+			PipelineGraphicsInfo mrtInfo = flatInfo;
 			mrtInfo.attachmentCountExt = 2;
-			mrtInfo.attachmentFormatsExt[1] = c::ETextureFormatId_RGBA8;
+			mrtInfo.attachmentFormatsExt[1] = ETextureFormatId_RGBA8;
 
-			if (TestShaders_graphicsPipelineNamed(
-				t, dev, &fileList, 0, 6, "mainMrt", &mrtInfo, mrtPipeline
-			)) {
+			//Once without blending and once with it. Only the first blend attachment is set, both targets have to use it.
 
-				Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
+			for(U8 i = 0; i < 2; ++i) {
 
-				const c::AttachmentInfo mrtColors[2] = {
-					{ .image = target.textureRef(),    .load = c::ELoadAttachmentType_Clear },
-					{ .image = mrtTarget.textureRef(), .load = c::ELoadAttachmentType_Clear }
-				};
+				if(i) {
+					mrtPipeline.release();
+					mrtInfo.blendState.enable = true;
+					mrtInfo.blendState.renderTargetMask = 1;
+					mrtInfo.blendState.writeMask[0] = EWriteMask_All;
+					mrtInfo.blendState.attachments[0].srcBlend = EBlend_One;
+					mrtInfo.blendState.attachments[0].srcBlendAlpha = EBlend_One;
+				}
 
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-				Test_assert(t, "scopeMrt", (c::Bool) scope);
+				if (TestShaders_graphicsPipelineNamed(
+					t, dev, &fileList, 0, 6, "mainMrt", &mrtInfo, mrtPipeline
+				)) {
 
-				gfx::CommandRender render = scope.render(
-					c::I32x2_zero, c::I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
-				);
+					Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
 
-				Test_assert(t, "renderStartMrt", (c::Bool) render);
-				Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
-				Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
-				Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
-				Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
+					const AttachmentInfo mrtColors[2] = {
+						{ .image = target.textureRef(),    .load = ELoadAttachmentType_Clear },
+						{ .image = mrtTarget.textureRef(), .load = ELoadAttachmentType_Clear }
+					};
 
-				DrawPass pass{
-					static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
-				};
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					Test_assert(t, "scopeMrt", (Bool) scope);
 
-				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
-					(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					gfx::CommandRender render = scope.render(
+						I32x2_zero, I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
+					);
+
+					Test_assert(t, "renderStartMrt", (Bool) render);
+					Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
+					Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
+					Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
+					Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
+
+					DrawPass pass{
+						static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+					};
+
+					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+						(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+						(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					}
 				}
 			}
 		}

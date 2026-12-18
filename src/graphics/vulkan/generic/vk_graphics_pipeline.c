@@ -201,7 +201,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	for(U64 j = 0; j < info->attachmentCountExt; ++j) {
 
-		BlendStateAttachment attachment = info->blendState.attachments[j];
+		const U64 index = info->blendState.allowIndependentBlend ? j : 0;
+		const BlendStateAttachment attachment = info->blendState.attachments[index];
 
 		if (!info->blendState.enable) {
 
@@ -212,8 +213,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 			continue;
 		}
-
-		U64 index = info->blendState.allowIndependentBlend ? j : 0;
 
 		attachments[j] = (VkPipelineColorBlendAttachmentState) {
 			.blendEnable = (info->blendState.renderTargetMask >> index) & 1,
