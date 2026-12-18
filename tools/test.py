@@ -241,6 +241,17 @@ def main():
 		out = run(exe, ["file", "data", "-input", combined])
 		check(out.count("length =") == 5, "oiDL combine (3 + 2) -> exactly 5 entries")
 
+		# oiDL from a single file: the entry holds the file's bytes.
+		single = p("single.bin")
+		write(single, "hello-bytes")
+		singleDL = p("single.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", single, "-output", singleDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", singleDL], contains=["length = 11"])
+		singleOut = p("singleOut")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", singleDL, "-output", singleOut], contains=["Converted"])
+		check(read_bytes(os.path.join(singleOut, "0.bin")) == b"hello-bytes",
+			"oiDL from a single file holds the file's bytes")
+
 		# ---- aes key input: -aes / -aes-file / --aes-stdin -----------------------------------------
 		# The GMAC tag depends only on (input, key), so the same key supplied three ways must produce the identical tag.
 		# Exercises the shared CLI_getAesKey decoder (hex arg, hex file, raw file, stdin).
