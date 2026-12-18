@@ -74,12 +74,20 @@ Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Erro
 			1, offset + count, bufLen, "DeviceBufferRef_markDirty()::offset+count out of bounds"
 		));
 
-	acq0 = SpinLock_lock(&buffer->lock, U64_MAX);
-
-	if(acq0 < ELockAcquire_Success)
-		retError(clean, Error_invalidOperation(1, "DeviceBufferRef_markDirty() couldn't acquire buffer lock"));
+	//The device lock before the buffer's, as on every path that takes both: submit holds the device lock while it
+	// locks the resources pending upload, so the other way round here is an AB-BA against a submit on another thread.
 
 	device = GraphicsDeviceRef_ptr(buffer->resource.device);
+
+	acq0 = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq0 < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "DeviceBufferRef_markDirty() couldn't lock device"));
+
+	acq1 = SpinLock_lock(&buffer->lock, U64_MAX);
+
+	if(acq1 < ELockAcquire_Success)
+		retError(clean, Error_invalidOperation(1, "DeviceBufferRef_markDirty() couldn't acquire buffer lock"));
 
 	if(buffer->isPendingFullCopy)        //Already has a full pending change, so no need to check anything.
 		goto clean;
@@ -215,11 +223,6 @@ Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Erro
 	if(buffer->isPending)
 		goto clean;
 
-	acq1 = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq1 < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "DeviceBufferRef_markDirty() couldn't lock device"));
-
 	//Pending only once the device holds it: a buffer flagged pending but missing from the list would never upload,
 	// and every later markDirty would skip the push on the flag.
 
@@ -229,10 +232,10 @@ Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Erro
 clean:
 
 	if(acq1 == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
+		SpinLock_unlock(&buffer->lock);
 
 	if(acq0 == ELockAcquire_Acquired)
-		SpinLock_unlock(&buffer->lock);
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }
