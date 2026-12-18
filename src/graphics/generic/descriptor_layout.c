@@ -155,7 +155,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 	//The sampler forms share storage, so one term catches an info that already bakes either of them; detect
 	// replaces flags wholesale below, which would strand the list and lie about which form it holds.
 
-	if(info->bindings.ptr || info->immutableSamplers.ptr)
+	if(info->bindings.ptr || info->bindingNames.ptr || info->immutableSamplers.ptr)
 		retError(clean, Error_invalidParameter(
 			4, 0, "DescriptorLayoutInfo_detect()::info was already defined, possible memleak"
 		));
@@ -195,14 +195,19 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			"DescriptorLayoutInfo_detect() internalStaticSamplers is not an input value"
 		));
 
-	if(pushDescriptorInfo)
-		pushDescriptorInfo->flags =
-			(flags &~ EDescriptorLayoutFlags_AllowBindlessAny) | EDescriptorLayoutFlags_HasPushDescriptors;
-
-	if(pushDescriptorInfo && (pushDescriptorInfo->bindings.length || pushDescriptorInfo->immutableSamplers.ptr))
+	if (
+		pushDescriptorInfo && (
+			pushDescriptorInfo->bindings.ptr || pushDescriptorInfo->bindingNames.ptr ||
+			pushDescriptorInfo->immutableSamplers.ptr
+		)
+	)
 		retError(clean, Error_invalidParameter(
 			4, 0, "DescriptorLayoutInfo_detect()::pushDescriptorInfo must be empty"
 		));
+
+	if(pushDescriptorInfo)
+		pushDescriptorInfo->flags =
+			(flags &~ EDescriptorLayoutFlags_AllowBindlessAny) | EDescriptorLayoutFlags_HasPushDescriptors;
 
 	info->flags = flags;
 	init = true;
