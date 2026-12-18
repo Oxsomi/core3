@@ -163,6 +163,16 @@ static void Test_PLRoundTrip(Test *t) {
 			Test_assert(t, "hashMatches", reread.hash == pl.hash);
 		}
 
+		//A file that was only created already owns memory
+
+		PLFile created = (PLFile) { 0 };
+		U64 createdOff = 0;
+
+		if(Test_assert(t, "create output", PLFile_create(EPLSettingsFlags_None, t->alloc, &created, &t->err))) {
+			Test_assert(t, "read into a created file", !PLFile_read(stream, &createdOff, false, t->alloc, &created, NULL));
+			PLFile_free(&created, t->alloc);
+		}
+
 		PLFile_free(&reread, t->alloc);
 	}
 

@@ -137,7 +137,7 @@ Bool SPFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(!offset || !spFile)
 		retError(clean, Error_nullPointer(!offset ? 1 : 4, "SPFile_read()::spFile and offset are required"));
 
-	if(spFile->pipelines.length || spFile->names.entryStrings.length)
+	if(spFile->pipelines.length || DLFile_isAllocated(&spFile->names) || spFile->names.cache.ptr)
 		retError(clean, Error_invalidParameter(4, 0, "SPFile_read()::spFile is already present, possible memleak"));
 
 	if(*offset & 15)

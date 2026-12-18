@@ -787,6 +787,17 @@ void Test_SPReadTamperRecords(Test *t) {
 		SPFile good = (SPFile) { 0 };
 		U64 readOff = 0;
 		Test_assert(t, "readsUntouched", SPFile_read(stream, &readOff, false, t->alloc, &good, &t->err));
+
+		//A file that was only created already owns memory
+
+		SPFile created = (SPFile) { 0 };
+		U64 createdOff = 0;
+
+		if(Test_assert(t, "create output", SPFile_create(ESPSettingsFlags_None, t->alloc, &created, &t->err))) {
+			Test_assert(t, "read into a created file", !SPFile_read(stream, &createdOff, false, t->alloc, &created, NULL));
+			SPFile_free(&created, t->alloc);
+		}
+
 		SPFile_free(&good, t->alloc);
 	}
 
