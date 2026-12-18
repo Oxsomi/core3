@@ -329,6 +329,12 @@ def main():
 		run(exe, ["file", "cmp", "-input", hello, "-input2", hello2], contains=["identical"])
 		run(exe, ["file", "cmp", "-input", hello, "-input2", plain], contains=["differ"])
 
+		# copying a file onto itself must be refused: opening -output for write truncates it before -input is read
+		selfCopy = p("self.txt")
+		write(selfCopy, "keep-me")
+		run(exe, ["file", "copy", "-input", selfCopy, "-output", os.path.join(".", selfCopy)], want_fail=True)
+		check(read_bytes(selfCopy) == b"keep-me", "file copy onto itself keeps the file")
+
 		newdir = p("newdir")
 		run(exe, ["file", "mkdir", "-input", newdir])
 		check(os.path.isdir(newdir), "file mkdir creates a directory")
@@ -392,6 +398,22 @@ def main():
 		run(exe, ["file", "del", "-oiCA", encCA, "-input", "f1.txt", "-aes", aesKey], contains=["Updated archive"])
 		run(exe, ["file", "count", "-oiCA", encCA, "-aes", aesKey], contains=["2 files, 1 folders"])
 		check(call(exe, ["file", "count", "-oiCA", encCA])[0] != 0, "mutated archive is still encrypted (needs -aes)")
+
+		# del with an -output that is the -oiCA itself: the 200 KiB entry is over the 128 KiB stream threshold,
+		# so truncating the output would drop its data from the read stream before it is written back
+		bigca = p("bigca")
+		os.makedirs(bigca)
+		big = bytes(i % 251 for i in range(204800))
+		with open(os.path.join(bigca, "big.bin"), "wb") as f:
+			f.write(big)
+		write(os.path.join(bigca, "small.txt"), "small")
+		bigCA = p("big.oiCA")
+		run(exe, ["file", "to", "-format", "oiCA", "-input", bigca, "-output", bigCA], contains=["Converted"])
+		run(exe, ["file", "del", "-oiCA", bigCA, "-input", "small.txt", "-output", os.path.join(".", bigCA)],
+			contains=["Updated archive"])
+		bigOut = p("big_out.bin")
+		run(exe, ["file", "from", "-format", "oiCA", "-input", bigCA, "-output", bigOut], contains=["Converted"])
+		check(read_bytes(bigOut) == big, "file del onto its own -oiCA keeps the other entries")
 
 		# ---- file package -------------------------------------------------------------------------
 		section("file package")
