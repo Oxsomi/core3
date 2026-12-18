@@ -278,6 +278,26 @@ def main():
 		run(exe, ["file", "encr", "-input", plain, "-output", encf, "-aes-file", keyhex], contains=["Converted"])
 		run(exe, ["file", "decr", "-input", encf, "-output", decf, "-aes-file", keyhex], contains=["Converted"])
 		check(read_bytes(decf) == read_bytes(plain) and read_bytes(decf) != b"", "encr/decr round-trip via -aes-file")
+
+		# --aes-stdin must reach the converters and encr/decr just like -aes and -aes-file do
+		encs = p("plain.encs")
+		code, _ = call(exe, ["file", "encr", "-input", plain, "-output", encs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "list", "-oiCA", encs])[0] != 0, "encr --aes-stdin encrypts")
+
+		decs = p("plain.decs")
+		code, _ = call(exe, ["file", "decr", "-input", enc, "-output", decs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and read_bytes(decs) == read_bytes(plain), "decr --aes-stdin round-trip")
+
+		stdinDL = p("stdin.oiDL")
+		code, _ = call(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", stdinDL, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "data", "-input", stdinDL])[0] != 0, "oiDL to --aes-stdin encrypts")
+
+		keyDL = p("key.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", keyDL, "-aes", AES_KEY], contains=["Converted"])
+		code, out = call(exe, ["file", "from", "-format", "oiDL", "-input", keyDL, "-output", p("key_dl_out"), "--aes-stdin"],
+			stdin=AES_KEY)
+		check(code == 0 and "Converted" in out, "oiDL from --aes-stdin decrypts")
+
 		run(exe, ["file", "encr", "-input", plain, "-output", p("plain.nokey")], want_fail=True)
 
 		# ---- file utilities -----------------------------------------------------------------------

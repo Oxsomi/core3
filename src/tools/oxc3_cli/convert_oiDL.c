@@ -80,7 +80,7 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 
 	//Encryption type and hash type
 
-	if(convert->args->parameters & EOperationHasParameter_AnyAES)
+	if(convert->hasKey)
 		settings.encryptionType = EXXEncryptionType_AES256GCM;
 
 	//Data type
@@ -330,7 +330,7 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 
 	{
 		U64 readOffset = 0;
-		Bool hasEncryption = (convert->args->parameters & EOperationHasParameter_AnyAES) != 0;
+		Bool hasEncryption = convert->hasKey;
 		gotoIfError3(clean, DLFile_read(
 			inStream, &readOffset, hasEncryption ? convert->encKey : NULL, I32x4_zero(), false, false, alloc,
 			hasEncryption ? &Platform_instance->types.encryptionStream : NULL, &file, e_rr
