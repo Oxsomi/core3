@@ -141,7 +141,7 @@ Bool CLI_convertToCA(const CLIConvert *convert, Error *e_rr) {
 
 	//Encryption type and hash type
 
-	if(convert->args->parameters & EOperationHasParameter_AnyAES)
+	if(convert->hasKey)
 		settings.encryptionType = EXXEncryptionType_AES256GCM;
 
 	//Compression type
@@ -292,11 +292,10 @@ Bool CLI_convertFromCA(const CLIConvert *convert, Error *e_rr) {
 		retError(clean, Error_invalidOperation(0, "CLI_convertFromCA()::inputInfo.type needs to be file"));
 	}
 
-	//Only hand CAFile_read an encryption key when -aes was actually given. encKey is a fixed array (always a
-	//valid pointer), so passing it unconditionally makes reading a plaintext archive fail with
-	//"encryptionKey is provided but no encryption is used".
+	//Only hand CAFile_read a key when one was given; encKey is always a valid pointer, so
+	// passing it unconditionally would make reading a plaintext archive fail.
 
-	const Bool hasAES = convert->args && (convert->args->parameters & EOperationHasParameter_AnyAES);
+	const Bool hasAES = convert->hasKey;
 
 	//Read file
 
