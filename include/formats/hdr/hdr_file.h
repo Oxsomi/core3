@@ -199,6 +199,8 @@ typedef enum EHDRWriteFlags {
 // mantissa bits: 1.0 returns as 1.0039), and writing what was read produces the same bytes again.
 //Scanlines are adaptively RLE'd where the width allows and flat otherwise,
 // since the adaptive marker is only distinguishable from pixel data inside that range.
+//A flat scanline (width below 8 or at least 32768) refuses RGBE input whose texels after the first start with 1, 1, 1;
+// *off is not advanced on that refusal; the header and earlier scanlines may already be written.
 //
 //Alpha is DROPPED: Radiance carries three channels over a shared exponent and has nowhere to put it.
 
