@@ -1481,6 +1481,12 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListGraphicsDeviceInfo> {
+			static void run(c::ListGraphicsDeviceInfo *l, const c::Allocator *alloc) noexcept {
+				c::ListGraphicsDeviceInfo_free(l, alloc);
+			}
+		};
+
 		template<> struct OwnedListFree<c::ListPipelineStage> {
 			static void run(c::ListPipelineStage *l, const c::Allocator *alloc) noexcept {
 				c::ListPipelineStage_free(l, alloc);
@@ -1671,7 +1677,8 @@ namespace oxc {
 			// NULL = OxC3's default bindless layout (see GraphicsDeviceRef_create's bindlessLayout);
 			// ignored without EGraphicsFeatures_Bindless.
 			//The device COPIES it, so the caller keeps ownership.
-			//The new params trail result so existing callers keep meaning the same thing.
+			//pipelineCache: a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the
+			// device's own pipelines are built; NULL means no cache.
 
 			//Requires the //OxC3_graphics virtual section to be linked into the binary,
 			// device creation loads image_copy.oiSH from it and fails with "loc not found" otherwise.
@@ -1688,12 +1695,27 @@ namespace oxc {
 				const c::DescriptorHeapInfo *reservedDescriptors = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
+				return create(instance, info, flags, result, bufferingMode, bindlessLayout, reservedDescriptors, nullptr, e_rr);
+			}
+
+			[[nodiscard]] static c::Bool create(
+				const Instance &instance,
+				const c::GraphicsDeviceInfo &info,
+				c::EGraphicsDeviceFlags flags,
+				Device &result,
+				c::EGraphicsBufferingMode bufferingMode,
+				const c::DescriptorLayoutInfo *bindlessLayout,
+				const c::DescriptorHeapInfo *reservedDescriptors,
+				const c::Buffer *pipelineCache,
+				c::Error *e_rr
+			) noexcept {
 
 				result = Device();
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
+					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
+					&raw, e_rr
 				))
 					return false;
 
