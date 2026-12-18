@@ -206,6 +206,7 @@ static void DxCommandBufferState_bindDescriptors(
 			// keeps a following explicit defaultHeap() bind or rotated copy from re-emitting it.
 
 			temp->lastBoundHeap = device->defaultDescriptorHeaps;
+			temp->fillHeapBound = false;
 			temp->lastBoundTable[0] = temp->lastBoundTable[1] = NULL;
 			temp->lastRootSig[0] = temp->lastRootSig[1] = NULL;
 		}
@@ -278,6 +279,7 @@ static void DxCommandBufferState_bindDescriptors(
 			if(temp->lastBoundHeap != device->defaultDescriptorHeaps) {
 				buffer->lpVtbl->SetDescriptorHeaps(buffer, tableCount, heaps);
 				temp->lastBoundHeap = device->defaultDescriptorHeaps;
+				temp->fillHeapBound = false;
 			}
 
 			for(U32 i = 0; i < tableCount; ++i) {
@@ -401,6 +403,7 @@ static void DxCommandBufferState_bindDescriptors(
 
 					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
 					temp->lastBoundHeap = pushHeapRef;
+					temp->fillHeapBound = false;
 				}
 
 				DxDescriptorTable_writeTexture(
@@ -487,6 +490,7 @@ static void DxCommandBufferState_bindDescriptors(
 		buffer->lpVtbl->SetDescriptorHeaps(buffer, heap->samplerHeap.heap ? 2 : 1, descriptorHeaps);
 
 		temp->lastBoundHeap = temp->boundDescriptorHeap;
+		temp->fillHeapBound = false;
 	}
 
 	//The layout has at most two root tables (resources, samplers), created in encounter order; each binding's
@@ -642,6 +646,14 @@ void DxGraphicsDevice_breadcrumb(
 	};
 
 	buffer->lpVtbl->WriteBufferImmediate(buffer, 1, &param, &mode);
+}
+
+static void DxCommandBufferState_invalidateBindings(DxCommandBufferState *temp, U8 bindPoint) {
+	temp->lastRootSig[bindPoint] = NULL;        //D3D12 numbers these [0] graphics, [1] compute
+	temp->lastBoundTable[bindPoint] = NULL;
+	temp->defaultDescriptorsBound = false;
+	temp->pushConstantsEmitted[bindPoint] = false;
+	temp->pushDescriptorsEmitted[bindPoint] = false;
 }
 
 void DX_WRAP_FUNC(CommandList_process)(
@@ -843,6 +855,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
 					temp->lastBoundHeap = temp->boundDescriptorHeap;
+					temp->fillHeapBound = false;
 				}
 
 				buffer->lpVtbl->SetComputeRootSignature(buffer, copyLayoutExt->rootSig);
@@ -926,11 +939,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				temp->pipeline = NULL;
 				temp->tempPipelines[EPipelineType_Compute] = NULL;
-				temp->lastRootSig[1] = NULL;                  //D3D12 numbers these [0] graphics, [1] compute
-				temp->lastBoundTable[1] = NULL;
-				temp->defaultDescriptorsBound = false;
-				temp->pushConstantsEmitted[1] = false;
-				temp->pushDescriptorsEmitted[1] = false;
+				DxCommandBufferState_invalidateBindings(temp, 1);
 
 				break;
 			}
@@ -998,6 +1007,67 @@ void DX_WRAP_FUNC(CommandList_process)(
 				buffer->lpVtbl->CopyBufferRegion(
 					buffer, dstRes, regions[i].dstOffset, srcRes, regions[i].srcOffset, regions[i].length
 				);
+
+			break;
+		}
+
+		case ECommandOp_FillBuffer: {
+
+			const FillBufferCmd *fill = (const FillBufferCmd*) data;
+			const FillBufferRange *ranges = (const FillBufferRange*) (fill + 1);
+			ID3D12Resource *dst = DeviceBuffer_ext(DeviceBufferRef_ptr(fill->buffer), Dx)->buffer;
+			const U32 values[4] = { fill->value, 0, 0, 0 };
+
+			DxDescriptorHeapSingle *heap = &deviceExt->fillHeaps[device->fifId];
+			const D3D12_CPU_DESCRIPTOR_HANDLE cpu = deviceExt->cpuHeaps[ECPUDescriptorHeapType_UAV].cpuHandle;
+
+			//Switching heaps invalidates both sets of tables. The next draw or dispatch restores the caller's bindings.
+
+			if(!temp->fillHeapBound) {
+				buffer->lpVtbl->SetDescriptorHeaps(buffer, 1, &heap->heap);
+				temp->fillHeapBound = true;
+				temp->lastBoundHeap = NULL;
+				DxCommandBufferState_invalidateBindings(temp, 0);
+				DxCommandBufferState_invalidateBindings(temp, 1);
+			}
+
+			for(U32 i = 0; i < fill->rangeCount; ++i) {
+
+				U64 first = ranges[i].offset / 4;
+				U64 remaining = ranges[i].length / 4;
+
+				while(remaining) {
+
+					const U32 count = (U32) U64_min(remaining, deviceExt->fillChunkElements);
+
+					const D3D12_UNORDERED_ACCESS_VIEW_DESC view = (D3D12_UNORDERED_ACCESS_VIEW_DESC) {
+						.Format = DXGI_FORMAT_R32_UINT,
+						.ViewDimension = D3D12_UAV_DIMENSION_BUFFER,
+						.Buffer = (D3D12_BUFFER_UAV) {
+							.FirstElement = first,
+							.NumElements = count
+						}
+					};
+
+					const U32 slot = deviceExt->fillCursor++;
+
+					deviceExt->device->lpVtbl->CreateUnorderedAccessView(deviceExt->device, dst, NULL, &view, cpu);
+
+					deviceExt->device->lpVtbl->CopyDescriptorsSimple(
+						deviceExt->device, 1,
+						(D3D12_CPU_DESCRIPTOR_HANDLE) { .ptr = heap->cpuHandle.ptr + slot * heap->cpuIncrement },
+						cpu, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+					);
+
+					buffer->lpVtbl->ClearUnorderedAccessViewUint(
+						buffer, (D3D12_GPU_DESCRIPTOR_HANDLE) { .ptr = heap->gpuHandle.ptr + slot * heap->gpuIncrement },
+						cpu, dst, values, 0, NULL
+					);
+
+					first += count;
+					remaining -= count;
+				}
+			}
 
 			break;
 		}
@@ -2127,6 +2197,11 @@ void DX_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  D3D12_BARRIER_SYNC_COPY;
 							access = D3D12_BARRIER_ACCESS_COPY_DEST;
 							layout = D3D12_BARRIER_LAYOUT_COMMON;
+							break;
+
+						case ETransitionType_FillWrite:
+							pipelineStage = D3D12_BARRIER_SYNC_CLEAR_UNORDERED_ACCESS_VIEW;
+							access = D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 							break;
 
 						case ETransitionType_Indirect:

@@ -597,6 +597,123 @@ clean:
 	return s_uccess;
 }
 
+static ECompareResult FillBufferRange_compare(const void *a, const void *b, void *context) {
+	(void) context;
+	const U64 x = ((const FillBufferRange*) a)->offset, y = ((const FillBufferRange*) b)->offset;
+	return x < y ? ECompareResult_Lt : x > y ? ECompareResult_Gt : ECompareResult_Eq;
+}
+
+Bool CommandListRef_fillBuffer(
+	CommandListRef *commandListRef, DeviceBufferRef *bufferRef, ListFillBufferRange ranges, U32 value, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = commandListRef ? GraphicsDeviceRef_getAlloc(CommandListRef_ptr(commandListRef)->device) : NULL;
+
+	Buffer buf = Buffer_createNull();
+	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_eq2(commandList->currentSize, I32x2_zero))
+		retError(clean, Error_invalidOperation(6, "CommandListRef_fillBuffer() requires a scope outside a render pass"));
+
+	if(!bufferRef || bufferRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+		retError(clean, Error_invalidParameter(
+			1, 0, "CommandListRef_fillBuffer()::buffer should be a DeviceBuffer"
+		));
+
+	const DeviceBuffer *buffer = DeviceBufferRef_ptr(bufferRef);
+
+	if(buffer->resource.device != commandList->device)
+		retError(clean, Error_invalidParameter(
+			1, 1, "CommandListRef_fillBuffer()::buffer requires the same device as the CommandList"
+		));
+
+	if(buffer->usage & EDeviceBufferUsage_ASExt)
+		retError(clean, Error_invalidParameter(
+			1, 2, "CommandListRef_fillBuffer()::acceleration structure buffers can't be filled"
+		));
+
+	if(!(buffer->resource.flags & EGraphicsResourceFlag_ShaderWrite))
+		retError(clean, Error_invalidParameter(1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite"));
+
+	if(!ranges.length || !ranges.ptr)
+		retError(clean, Error_nullPointer(2, "CommandListRef_fillBuffer()::ranges is empty"));
+
+	const U64 maxRanges = (U32_MAX - sizeof(FillBufferCmd)) / sizeof(FillBufferRange);
+
+	if(ranges.length > maxRanges)
+		retError(clean, Error_outOfBounds(2, ranges.length, maxRanges, "CommandListRef_fillBuffer()::too many ranges"));
+
+	gotoIfError3(clean, Buffer_createEmptyBytes(
+		sizeof(FillBufferCmd) + ListFillBufferRange_bytes(ranges), alloc, &buf, e_rr
+	));
+
+	FillBufferCmd *cmd = (FillBufferCmd*) buf.ptrNonConst;
+	*cmd = (FillBufferCmd) { .buffer = bufferRef, .rangeCount = (U32) ranges.length, .value = value };
+
+	ListFillBufferRange sorted = (ListFillBufferRange) { 0 };
+	gotoIfError3(clean, ListFillBufferRange_createRef((FillBufferRange*) (cmd + 1), ranges.length, &sorted, e_rr));
+
+	const U64 size = buffer->resource.size;
+
+	for(U64 i = 0; i < ranges.length; ++i) {
+
+		FillBufferRange r = ranges.ptr[i];
+
+		if(r.offset & 3)
+			retError(clean, Error_invalidParameter(2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"));
+
+		if(r.length & 3)
+			retError(clean, Error_invalidParameter(2, 1, "CommandListRef_fillBuffer()::length should be a multiple of 4"));
+
+		if(r.offset > size)
+			retError(clean, Error_outOfBounds(2, r.offset, size, "CommandListRef_fillBuffer()::offset is past the buffer"));
+
+		if(r.length > size - r.offset)
+			retError(clean, Error_outOfBounds(
+				2, r.length, size - r.offset, "CommandListRef_fillBuffer()::length exceeds the buffer"
+			));
+
+		if(!r.length) {
+
+			r.length = size - r.offset;
+
+			if(!r.length)
+				retError(clean, Error_invalidParameter(2, 2, "CommandListRef_fillBuffer()::range is empty"));
+
+			if(r.length & 3)
+				retError(clean, Error_invalidParameter(
+					2, 3, "CommandListRef_fillBuffer()::the rest of the buffer is not a multiple of 4"
+				));
+		}
+
+		sorted.ptrNonConst[i] = r;
+	}
+
+	if(!ListFillBufferRange_sortCustom(sorted, FillBufferRange_compare, NULL))
+		retError(clean, Error_invalidState(0, "CommandListRef_fillBuffer()::couldn't sort ranges"));
+
+	for(U64 i = 1; i < sorted.length; ++i)
+		if(sorted.ptr[i].offset < sorted.ptr[i - 1].offset + sorted.ptr[i - 1].length)
+			retError(clean, Error_invalidParameter(2, 4, "CommandListRef_fillBuffer()::ranges overlap"));
+
+	gotoIfError3(clean, CommandListRef_transitionBuffer(
+		commandList, bufferRef, (BufferRange) { 0 }, ETransitionType_FillWrite, EPipelineStage_Count, e_rr
+	));
+
+	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
+
+	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
+
+clean:
+
+	if(!s_uccess && commandList)
+		commandList->tempStateFlags |= ECommandStateFlags_InvalidState;
+
+	Buffer_free(&buf, alloc);
+	return s_uccess;
+}
+
 Bool CommandListRef_clearImageu(
 	CommandListRef *commandListRef,
 	const U32 coloru[4],

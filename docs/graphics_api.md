@@ -1954,6 +1954,28 @@ gotoIfError3(clean, CommandListRef_copyBuffer(
 
 src and dst must be different buffers of the command list's device: the command transitions the whole of src for a copy read and the whole of dst for a copy write, and a scope holds one transition per resource, so neither can be used for anything else in that scope (copy within one buffer by way of a second). Acceleration structure buffers are refused; they are compacted or rebuilt, not copied. Like every copy it is refused in a predicated scope.
 
+### fillBuffer
+
+Write the same 32-bit value to one or more byte ranges of a buffer. The buffer must belong to the command list's device and have `ShaderWrite` so D3D12 can create an unordered access view. Both bindful and bindless devices support fills. Record fills outside render passes. Acceleration structure buffers and predicated scopes are excluded.
+
+Offsets and lengths must be multiples of four. A length of zero selects the remaining bytes, so `{ 0, 0 }` fills the entire buffer. Each range must be nonempty and fit in the buffer. Pass the ranges in any order. The recorder sorts a copy and rejects overlaps. Adjacent ranges are valid.
+
+On D3D12 a run of fills uses a descriptor heap of its own, so the next draw or dispatch binds its heaps again: group fills together. One submit can hold about a million filled ranges there (a range over 512 MiB counts once per 512 MiB).
+
+```c
+const FillBufferRange spans[] = { { 64, 0 }, { 0, 16 } };
+ListFillBufferRange ranges = (ListFillBufferRange) { 0 };
+gotoIfError3(clean, ListFillBufferRange_createRefConst(spans, 2, &ranges, e_rr));
+gotoIfError3(clean, CommandListRef_fillBuffer(commandList, buffer, ranges, 0x12345678, e_rr));
+```
+
+```cpp
+return scope.fillBuffer(buffer, { { 64, 0 }, { 0, 16 } }, 0x12345678, e_rr) &&
+    scope.fillBuffer(otherBuffer, 0, 0, 0, e_rr);
+```
+
+A single transition covers the buffer. Put other uses of that buffer in a separate scope. Vulkan records one `vkCmdFillBuffer` per range and D3D12 uses `ClearUnorderedAccessViewUint` with consecutive `R32_UINT` views of at most 2²⁷ elements (512 MiB) each. Pull the result to update `cpuData`.
+
 ### setComputePipeline/setGraphicsPipeline/setRaytracingPipeline
 
 The set pipeline command does one of the following; bind a graphics pipeline, raytracing pipeline or a compute pipeline. These pipelines are the only bind points and they're maintained separately. So a bind pipeline of a graphics shader and one of a compute shader don't interfere. This is used before a draw, dispatch or dispatchRaysExt to ensure the shader is used.
@@ -2267,6 +2289,7 @@ startScope		//Transitions resources
 	clearImages								//Keeps scope alive
     copyImageRegions						//Keeps scope alive
     copyBufferRegions						//Keeps scope alive
+    fillBuffer								//Keeps scope alive
 	setGraphicsPipeline
     setComputePipeline
     	dispatch(Indirect)					//Keeps scope alive
@@ -2294,7 +2317,7 @@ startScope		//Transitions resources
     endScope
 ```
 
-Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed.
+Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, fillBuffer, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed.
 
 A scope's barriers all run at its start, and none between the work inside it: its dispatches, draws and ray dispatches may run concurrently and in any order, on both APIs. Putting work in one scope is how a caller says it belongs together, so it is also how a caller lets it overlap. Anything that has to see another command's writes, or has to finish before another command writes what it reads, goes in a later scope. OxC3 can't check this: shaders reach resources through bindless handles, so it never sees which bytes a dispatch reads or writes. Two dispatches in one scope may write the same resource only where their writes can't collide (disjoint elements, or atomics where order doesn't matter).
 

@@ -86,6 +86,16 @@ Bool CommandListRef_copyBuffer(
 	CommandListRef *commandList, DeviceBufferRef *src, DeviceBufferRef *dst, CopyBufferRegion region, Error *e_rr
 );
 
+//Fill one or more disjoint byte ranges with a 32-bit value. Offsets and lengths are multiples of 4.
+// A zero length means the rest of the buffer, which must be nonempty and aligned.
+// The buffer needs ShaderWrite. One transition covers the whole buffer for the scope. Fill outside a render pass.
+
+TList(FillBufferRange);
+
+Bool CommandListRef_fillBuffer(
+	CommandListRef *commandList, DeviceBufferRef *buffer, ListFillBufferRange ranges, U32 value, Error *e_rr
+);
+
 //Draw calls and dispatches
 
 TList(Transition);

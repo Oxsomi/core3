@@ -682,6 +682,28 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		Test_assert(t, "endScopeNegatives", scope.end(e_rr));
 	}
 
+	{
+		using namespace oxc::c;
+
+		gfx::DeviceBuffer buffer;
+
+		if(!Test_assert(t, "renderFillBuffer", dev.createBuffer(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite, "Render fill", 64, buffer, nullptr, e_rr
+		)))
+			return;
+
+		gfx::CommandScope scope = commandList.scope({}, 3, {}, e_rr);
+		auto render = scope.render(zero, zero, { color }, nullptr, e_rr);
+
+		if(!Test_assert(t, "renderFillPass", (Bool) render))
+			return;
+
+		Error err = Error_none();
+		Test_assert(t, "fillInsideRender", !scope.fillBuffer(buffer, 0, 0, 0, &err) &&
+			err.genericError == EGenericError_InvalidOperation && !err.paramId && err.errorSubId == 6
+		);
+	}
+
 	//A valid render pass sets the area, which is what lifts the gate on viewport, scissor and draws
 
 	CommandScope scope = commandList.scope({}, 2, {}, e_rr);

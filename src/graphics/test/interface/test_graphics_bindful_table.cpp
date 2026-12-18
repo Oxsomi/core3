@@ -205,8 +205,14 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 
 	//The real work; scope state (pipeline, heap and table binds) reset at endScope, so everything binds again
 
-	{
-		gfx::CommandScope scope = commandList.scope({ transition }, 2, {}, e_rr);
+	for(auto id : { 2u, 4u }) {
+
+		if(id == 4) {
+			gfx::CommandScope clear = commandList.scope({}, 3, {}, e_rr);
+			Test_assert(t, "fillBetweenDispatches", clear.fillBuffer(buffer, 0, 0, 0, e_rr));
+		}
+
+		gfx::CommandScope scope = commandList.scope({ transition }, id, {}, e_rr);
 		Test_assert(t, "scope", (c::Bool) scope);
 		Test_assert(t, "bindHeap", scope.bindDescriptorHeap(heap, e_rr));
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));

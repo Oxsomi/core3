@@ -52,6 +52,7 @@ TListImpl(ClearImageCmd);
 TListImpl(AttachmentInfo);
 TListImpl(CopyImageRegion);
 TListImpl(CopyBufferRegion);
+TListImpl(FillBufferRange);
 
 //The reference is taken only for a resource that isn't tracked yet, so the lookup comes before the insert.
 
@@ -319,6 +320,7 @@ Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32
 			case ECommandOp_ClearImages:
 			case ECommandOp_CopyImage:
 			case ECommandOp_CopyBuffer:
+			case ECommandOp_FillBuffer:
 			case ECommandOp_UpdateBLASExt:
 			case ECommandOp_CompactBLASExt:
 			case ECommandOp_UpdateTLASExt:
@@ -397,6 +399,14 @@ Bool CommandListRef_transitionBuffer(
 		if(oldState->type != type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope!"
+			));
+
+		//Same type transitions merge, so a second fill in one scope has to be refused here
+
+		if(type == ETransitionType_FillWrite)
+			retError(clean, Error_invalidOperation(
+				5, "CommandListRef_transitionBuffer()::buffer was used as a fill target in the same scope, "
+				"this is a write hazard and needs a separate scope to handle synchronization properly."
 			));
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);
