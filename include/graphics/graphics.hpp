@@ -1977,7 +1977,7 @@ namespace oxc {
 				const c::U32 entryId = resolveEntry(shFile, entryName, variant);
 
 				if(entryId == c::U32_MAX) {
-					if(e_rr) *e_rr = c::Error_notFound(0, 0, "createComputePipeline() entry not found or unsupported");
+					if(e_rr) *e_rr = c::Error_notFound(0, 1, "createComputePipeline() entry not found or unsupported");
 					return false;
 				}
 
@@ -2077,12 +2077,12 @@ namespace oxc {
 
 				for(const ShaderEntry &entry : raygenEntries)
 					if(!resolve(entry)) {
-						if(e_rr) *e_rr = c::Error_notFound(0, 0, "raygen entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(0, 1, "raygen entry not found or unsupported");
 						return false;
 					}
 
 				if(!resolve(missEntry)) {
-					if(e_rr) *e_rr = c::Error_notFound(1, 0, "miss entry not found");
+					if(e_rr) *e_rr = c::Error_notFound(1, 2, "miss entry not found");
 					return false;
 				}
 
@@ -2091,7 +2091,7 @@ namespace oxc {
 				for(const ShaderEntry &entry : closestHitEntries) {
 
 					if(!resolve(entry)) {
-						if(e_rr) *e_rr = c::Error_notFound(2, 0, "closesthit entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(2, 3, "closesthit entry not found or unsupported");
 						return false;
 					}
 
@@ -2467,7 +2467,7 @@ namespace oxc {
 
 					if(stage.fileId >= fileCount) {
 						if(e_rr) *e_rr = c::Error_outOfBounds(
-							2, stage.fileId, fileCount, "createGraphicsPipeline() stage names a file that isn't there"
+							3, stage.fileId, fileCount, "createGraphicsPipeline() stage names a file that isn't there"
 						);
 
 						return false;
@@ -2476,7 +2476,7 @@ namespace oxc {
 					const c::U32 id = resolveEntry(shFiles[stage.fileId], stage.entry, variant);
 
 					if(id == c::U32_MAX) {
-						if(e_rr) *e_rr = c::Error_notFound(0, 0, "createGraphicsPipeline() entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(0, 3, "createGraphicsPipeline() entry not found or unsupported");
 						return false;
 					}
 

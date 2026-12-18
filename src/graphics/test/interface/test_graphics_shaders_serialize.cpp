@@ -222,6 +222,31 @@ extern "C" void Test_graphicsShaderNamedEntry(oxc::c::Test *t, oxc::c::GraphicsD
 		.attachmentCountExt = 1
 	};
 
+	//A missing entry or file reports the argument it came from
+
+	{
+		using namespace oxc::c;
+
+		gfx::Pipeline missing;
+		Error missingErr = Error_none();
+
+		const Bool createdEntry = dev.createGraphicsPipeline(
+			info, named.files, 2, { { "noSuchEntry", 0 } }, "Missing entry", missing, {}, nullptr, &missingErr
+		);
+
+		Test_assert(
+			t, "missingEntry", !createdEntry && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 3
+		);
+
+		const Bool createdFile = dev.createGraphicsPipeline(
+			info, named.files, 2, { { "mainVS", 5 } }, "Missing file", missing, {}, nullptr, &missingErr
+		);
+
+		Test_assert(
+			t, "missingFile", !createdFile && missingErr.genericError == EGenericError_OutOfBounds && missingErr.paramId == 3
+		);
+	}
+
 	gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
 
