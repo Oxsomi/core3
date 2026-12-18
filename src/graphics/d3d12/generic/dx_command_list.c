@@ -693,7 +693,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					.left = I32x2_x(offset),
 					.top = I32x2_y(offset),
 					.right = I32x2_x(offset) + I32x2_x(size),
-					.bottom = I32x2_x(offset) + I32x2_y(size)
+					.bottom = I32x2_y(offset) + I32x2_y(size)
 				};
 
 			break;
