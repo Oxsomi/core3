@@ -165,10 +165,8 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 
 		//Add single file entry and create it as normal
 
-		Buffer ref = Buffer_createRefConst(&buf, sizeof(buf));
-		gotoIfError3(clean, ListBuffer_pushBack(&buffers, ref, alloc, e_rr));
-
-		buf = Buffer_createNull();        //Ensure we don't free twice.
+		gotoIfError3(clean, ListBuffer_pushBack(&buffers, buf, alloc, e_rr));
+		buf = Buffer_createNull();        //Owned by buffers
 	}
 
 	else {
