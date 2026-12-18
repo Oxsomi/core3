@@ -140,6 +140,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 			0, "GraphicsDeviceRef_createOpacityMicromapExt() is unsupported without opacity micromap support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(info->buildFlags, e_rr));
+
 	//Rejected rather than ignored, so a caller can't believe an update happened.
 	//Micromaps have no update mode at all: Vulkan only allows VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR.
 

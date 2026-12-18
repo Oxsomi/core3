@@ -1571,7 +1571,7 @@ Contains the following properties:
   - AllowUpdate (0): refitting is allowed. This is a faster way of updating acceleration structures, but at the cost of traversal time. See Refitting below.
   - AllowCompaction (1): compaction is allowed. The flag on its own changes nothing about memory; it makes `CommandListRef_compactBLASExt` legal on the structure, and recording that copy is what reclaims the space.
   - FastTrace (2): optimize trace times over build times / memory.
-  - FastBuild (3): optimize build times over trace times / memory.
+  - FastBuild (3): optimize build times over trace times / memory. Can't be combined with FastTrace.
   - MinimizeMemory (4): optimize memory over trace times / build times.
   - Reserved5 (5): reserved.
   - DisableAutomaticUpdate (6): next submitCommands shouldn't build this acceleration structure. This is useful when the mesh has to be initialized by the GPU using commands first (such as copies, compute or stream out).

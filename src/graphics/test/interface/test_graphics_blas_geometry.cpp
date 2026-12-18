@@ -164,7 +164,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	//The BLAS_MAX_PRIMITIVES limit counts the whole BLAS, not a geometry: two geometries sharing one index range
 	// of half the limit, rounded up, sum to one past it and are refused before anything is allocated. The indices
-	// are never read, since nothing past validation runs.
+	// are never read, since nothing past validation runs. A length of 0 is the same whole buffer.
 
 	{
 		const c::U64 half = (BLAS_MAX_PRIMITIVES + 1) / 2;
@@ -181,7 +181,7 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 			for (c::U32 i = 0; i < 2; ++i)
 				overLimit[i] = c::BLASGeometry_indexed(
 					c::ETextureFormatId_RGBA32f, 0, 16, positions.region(0, GEOMETRY_BYTES),
-					c::ETextureFormatId_R16u, indices.region(0, half * 3 * sizeof(c::U16))
+					c::ETextureFormatId_R16u, indices.region(0, i ? 0 : half * 3 * sizeof(c::U16))
 				);
 
 			c::ListBLASGeometry overLimitList = {};
@@ -209,6 +209,39 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 			.blasCpu = blas.handle()
 		}
 	};
+
+	{
+		using namespace oxc::c;
+
+		const struct {
+			const C8 *name;
+			U32 flags, errorSubId;
+		} rows[] = {
+			{ "unknownFlag", 1 << ERTASBuildFlags_Count, 2 },
+			{ "reservedFlag", ERTASBuildFlags_Reserved5, 2 },
+			{ "fastTraceAndBuild", ERTASBuildFlags_FastTrace | ERTASBuildFlags_FastBuild, 3 }
+		};
+
+		for(const auto &row : rows) {
+
+			const ERTASBuildFlags flags = (ERTASBuildFlags) row.flags;
+			gfx::Blas refusedBlas;
+			gfx::Tlas refusedTlas;
+
+			Error err = Error_none();
+			const Bool createdBlas = dev.createBlas(
+				BLASCreateInfo_geometries(flags, geometryList), "Invalid flags BLAS", refusedBlas, &err
+			);
+
+			Test_assert(t, row.name, !createdBlas);
+			Test_assert(t, row.name, err.genericError == EGenericError_InvalidParameter && err.errorSubId == row.errorSubId);
+
+			err = Error_none();
+			const Bool createdTlas = dev.createTlas(flags, &instance, 1, "Invalid flags TLAS", refusedTlas, false, &err);
+			Test_assert(t, row.name, !createdTlas);
+			Test_assert(t, row.name, err.genericError == EGenericError_InvalidParameter && err.errorSubId == row.errorSubId);
+		}
+	}
 
 	//The bindless descriptor is allowed rather than disallowed: the shader reaches the structure through
 	// tlasExtUniform, which is the bindless handle, not through a descriptor table.
