@@ -179,6 +179,8 @@ void Test_mathf(Test *test) {
 
 	Test_assert(test, "F32_isNaN", F32_isNaN(0 / zero));
 	Test_assert(test, "F32_isNaN", !F32_isNaN(1));
+	Test_assert(test, "F32_saturate NaN", F32_saturate(0 / zero) == 0);
+	Test_assert(test, "F32_saturate -0", 1 / F32_saturate(-zero) > 0);
 	Test_assert(test, "F32_isInf", F32_isInf(1 / zero));
 	Test_assert(test, "F32_isInf", !F32_isInf(1));
 	Test_assert(test, "F32_isValid", F32_isValid(1));
@@ -333,6 +335,8 @@ void Test_mathd(Test *test) {
 
 	Test_assert(test, "F64_isNaN", F64_isNaN(0 / zero));
 	Test_assert(test, "F64_isNaN", !F64_isNaN(1));
+	Test_assert(test, "F64_saturate NaN", F64_saturate(0 / zero) == 0);
+	Test_assert(test, "F64_saturate -0", 1 / F64_saturate(-zero) > 0);
 	Test_assert(test, "F64_isInf", F64_isInf(1 / zero));
 	Test_assert(test, "F64_isInf", !F64_isInf(1));
 	Test_assert(test, "F64_isValid", F64_isValid(1));

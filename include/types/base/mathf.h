@@ -42,7 +42,8 @@ FLP_CONSTS(F64, );
 																										\
 ARIT_OP(T);                                                                                             \
 																										\
-static inline T T##_saturate(T v) { return T##_clamp(v, 0, 1); }                                        \
+/* Saturate maps NaN and negative zero to positive zero. */                                             \
+static inline T T##_saturate(T v) { return v > 0 ? (v < 1 ? v : 1) : 0; }                               \
 																										\
 static inline T T##_lerp(T a, T b, T perc) { return perc == 0 ? a : (perc == 1 ? b : a + (b - a) * perc); }  \
 																										\
