@@ -146,3 +146,23 @@ run just those (`ctest -L gpu`) and one without can leave them out (`ctest -LE g
 
 A base 64 encoding of `[0-9A-Za-z_$]` as 0 to 63, cheap to encode and decode, used where OxC3 wants a compact
 printable id. It is also the character set virtual file libraries and sections are restricted to.
+
+## Allocation traces
+
+Run `OxC3_types_container_perf --allocations < trace.txt` to replay a single heap. The first line holds
+the heap size in bytes, non-linear alignment (0 or a power of two) and virtual flag. Each following line
+holds the allocation ID, size in bytes, alignment and non-linear flag, all in decimal. Flags are 0 or 1.
+Assign consecutive IDs starting at 0 to successful allocations. Record a free with its original ID and three
+zeros. The replay stops with an error at the first invalid line or allocation that doesn't fit.
+For example, this virtual heap holds two allocations before releasing the first.
+
+```text
+4096 256 1
+0 128 16 0
+1 512 64 1
+0 0 0 0
+```
+
+The report gives p50 and p99 in nanoseconds per operation, peak occupied bytes including padding,
+and maximum fragmentation across all operations. Fragmentation is one minus the largest free range
+divided by total free bytes, or zero when full. Parsing and measuring free space are outside the timed interval.
