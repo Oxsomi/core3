@@ -468,6 +468,25 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 	Test_assert(t, "layoutPushConstant", layoutPtr->info.pushConstants.count == 1);
 	Test_assert(t, "layoutPushConstantSize", layoutPtr->info.pushConstants.constantBufferSize == 16);
 
+	//A layout that is already in the output is refused and kept
+
+	{
+		using namespace oxc::c;
+
+		PipelineLayoutRef *used = layout.handle();
+		Error err = Error_none();
+
+		const Bool loadedSP = SPFile_createPipelineLayout(dev.handle(), &sp.list, pipelineId, alloc, &used, &err);
+		Test_assert(t, "usedOutputRefusedSP", !loadedSP && err.genericError == EGenericError_InvalidState);
+
+		const PLFile *plFile = sp.list.layouts.ptr + sp.list.pipelines.ptr[pipelineId].layoutIndex;
+		err = Error_none();
+
+		const Bool loadedPL = PLFile_createPipelineLayout(dev.handle(), plFile, alloc, &used, &err);
+		Test_assert(t, "usedOutputRefusedPL", !loadedPL && err.genericError == EGenericError_InvalidState);
+		Test_assert(t, "usedOutputKept", used == layout.handle());
+	}
+
 	//CaptureISA is what makes the driver keep the introspection below, and creating the pipeline at all is
 	//what a layout missing the runtime's descriptors fails.
 
