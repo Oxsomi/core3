@@ -210,20 +210,21 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"//OxC3_gtest/test_shaders/test_draw_mrt_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_ps.oiSH",
-		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH"
+		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH",
+		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH"
 	};
 
 	//An SHFile has no handle of its own, so the whole set gets one guard that frees on every exit path.
 
 	struct OwnedFiles {
 
-		c::SHFile files[10] = {};
+		c::SHFile files[11] = {};
 		const c::Allocator *alloc;
 
 		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 10; ++i)
+			for(c::U64 i = 0; i < 11; ++i)
 				c::SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
@@ -231,7 +232,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::SHFile *files = owned.files;
 	c::Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 10; ++i)
+	for(c::U64 i = 0; i < 11; ++i)
 		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
@@ -240,13 +241,13 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	}
 
 	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 10, &fileList, NULL);
+	c::ListSHFile_createRefConst(files, 11, &fileList, NULL);
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs;
+	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer;
 	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
-	gfx::Pipeline dualPipeline, vertexPipeline, depthPipeline, msaaPipeline, argsPipeline;
+	gfx::Pipeline dualPipeline, vertexPipeline, slotPipeline, depthPipeline, msaaPipeline, argsPipeline;
 	gfx::CommandList commandList, emptyList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
@@ -311,6 +312,39 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					matching += pixels.pixels[i] == ((i & 7) < 4 ? 0xFF00CC00u : 0u);
 
 				Test_assert(t, "scissorPixels", matching == 64);
+			}
+		}
+	}
+
+	//Scissor at offset (0, 4): the draw only lands on the bottom half, the top half keeps the clear
+
+	Test_assert(t, "beginScissorOffset", commandList.begin(true, e_rr));
+
+	{
+
+		using namespace oxc::c;
+
+		if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), flatPipeline)) {
+
+			const Bool scissorSet = pass.render.setScissor(I32x2_create2(0, 4), I32x2_create2(8, 4), e_rr);
+			Test_assert(t, "scissorOffset", scissorSet);
+
+			const Bool drawn = pass.render.drawUnindexed(3, 1, &t->err);
+			Test_assert(t, "drawScissorOffset", drawn);
+
+			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 matching = 0;
+
+					for(U64 i = 0; i < 64; ++i)
+						matching += pixels.pixels[i] == ((i >> 3) >= 4 ? 0xFF00CC00u : 0u);
+
+					Test_assert(t, "scissorOffsetPixels", matching == 64);
+				}
 			}
 		}
 	}
@@ -398,41 +432,57 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			"Shader draw MRT target 1", mrtTarget, c::EMSAASamples_Off, nullptr, e_rr
 		))) {
 
-			c::PipelineGraphicsInfo mrtInfo = flatInfo;
+			using namespace oxc::c;
+
+			PipelineGraphicsInfo mrtInfo = flatInfo;
 			mrtInfo.attachmentCountExt = 2;
-			mrtInfo.attachmentFormatsExt[1] = c::ETextureFormatId_RGBA8;
+			mrtInfo.attachmentFormatsExt[1] = ETextureFormatId_RGBA8;
 
-			if (TestShaders_graphicsPipelineNamed(
-				t, dev, &fileList, 0, 6, "mainMrt", &mrtInfo, mrtPipeline
-			)) {
+			//Once without blending and once with it. Only the first blend attachment is set, both targets have to use it.
 
-				Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
+			for(U8 i = 0; i < 2; ++i) {
 
-				const c::AttachmentInfo mrtColors[2] = {
-					{ .image = target.textureRef(),    .load = c::ELoadAttachmentType_Clear },
-					{ .image = mrtTarget.textureRef(), .load = c::ELoadAttachmentType_Clear }
-				};
+				if(i) {
+					mrtPipeline.release();
+					mrtInfo.blendState.enable = true;
+					mrtInfo.blendState.renderTargetMask = 1;
+					mrtInfo.blendState.writeMask[0] = EWriteMask_All;
+					mrtInfo.blendState.attachments[0].srcBlend = EBlend_One;
+					mrtInfo.blendState.attachments[0].srcBlendAlpha = EBlend_One;
+				}
 
-				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-				Test_assert(t, "scopeMrt", (c::Bool) scope);
+				if (TestShaders_graphicsPipelineNamed(
+					t, dev, &fileList, 0, 6, "mainMrt", &mrtInfo, mrtPipeline
+				)) {
 
-				gfx::CommandRender render = scope.render(
-					c::I32x2_zero, c::I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
-				);
+					Test_assert(t, "beginMrt", commandList.begin(true, e_rr));
 
-				Test_assert(t, "renderStartMrt", (c::Bool) render);
-				Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr));
-				Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
-				Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
-				Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
+					const AttachmentInfo mrtColors[2] = {
+						{ .image = target.textureRef(),    .load = ELoadAttachmentType_Clear },
+						{ .image = mrtTarget.textureRef(), .load = ELoadAttachmentType_Clear }
+					};
 
-				DrawPass pass{
-					static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
-				};
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					Test_assert(t, "scopeMrt", (Bool) scope);
 
-				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
-					(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					gfx::CommandRender render = scope.render(
+						I32x2_zero, I32x2_create2(8, 8), { mrtColors[0], mrtColors[1] }, NULL, e_rr
+					);
+
+					Test_assert(t, "renderStartMrt", (Bool) render);
+					Test_assert(t, "viewportScissorMrt", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
+					Test_assert(t, "bindMrt", render.setGraphicsPipeline(mrtPipeline, e_rr));
+					Test_assert(t, "pushDraw", render.setPushConstants(drawPush, e_rr));
+					Test_assert(t, "drawMrt", render.drawUnindexed(3, 1, e_rr));
+
+					DrawPass pass{
+						static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+					};
+
+					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+						(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
+						(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					}
 				}
 			}
 		}
@@ -581,6 +631,44 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
 				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
+		}
+	}
+
+	//Positions in slot 0 and colors in slot 2, slot 1 is empty
+
+	{
+		using namespace oxc::c;
+
+		const F32 slotData[] = { -1, -1, 3, -1, -1, 3, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1, 0.2f, 0.4f, 0.6f, 1 };
+		dataRef = Buffer_createRefConst(slotData, sizeof(slotData));
+
+		Test_assert(t, "createSlotBuffer", dev.createBufferData(
+			EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "Shader draw vertex slots",
+			&dataRef, slotBuffer, nullptr, e_rr
+		));
+
+		PipelineGraphicsInfo slotInfo = flatInfo;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+		slotInfo.vertexLayout.bufferStrides12_isInstance1[2] = sizeof(F32) * 4;
+		slotInfo.vertexLayout.attributes[0] = { .format = ETextureFormatId_RG32f };
+		slotInfo.vertexLayout.attributes[2] = { .bufferId4 = 2, .format = ETextureFormatId_RGBA32f };
+
+		if (slotBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 10, 3, &slotInfo, slotPipeline)) {
+
+			Test_assert(t, "beginSlots", commandList.begin(true, e_rr));
+
+			if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), slotPipeline)) {
+
+				SetPrimitiveBuffersCmd primitives{};
+				primitives.vertexBuffers[0] = primitives.vertexBuffers[2] = slotBuffer.handle();
+				primitives.vertexOffsets[2] = sizeof(F32) * 6;
+
+				Test_assert(t, "setSlots", pass.render.setPrimitiveBuffers(primitives, e_rr));
+				Test_assert(t, "drawSlots", pass.render.drawUnindexed(3, 1, e_rr));
+
+				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF996633u);
+			}
 		}
 	}
 

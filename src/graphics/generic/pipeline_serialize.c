@@ -426,7 +426,10 @@ Bool PLFile_createPipelineLayout(
 	if(!deviceRef || !plFile || !layoutRef)
 		retError(clean, Error_nullPointer(0, "PLFile_createPipelineLayout()::deviceRef, plFile and layoutRef required"));
 
-	*layoutRef = NULL;
+	if(*layoutRef)
+		retError(clean, Error_invalidState(
+			2, "PLFile_createPipelineLayout()::*layoutRef isn't empty, might indicate memleak"
+		));
 
 	//The device consumes its own numbering: SPIRV pairs on Vulkan, DXIL pairs on D3D12
 
@@ -599,7 +602,10 @@ Bool SPFile_createPipelineLayout(
 			2, pipelineId, spFile->pipelines.length, "SPFile_createPipelineLayout()::pipelineId invalid"
 		));
 
-	*layoutRef = NULL;
+	if(*layoutRef)
+		retError(clean, Error_invalidState(
+			3, "SPFile_createPipelineLayout()::*layoutRef isn't empty, might indicate memleak"
+		));
 
 	const SPPipelineBase base = spFile->pipelines.ptr[pipelineId];
 

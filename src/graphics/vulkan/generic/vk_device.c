@@ -1618,7 +1618,8 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 	ListVkBufferCopy_free(&deviceExt->bufferCopies, alloc);
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-		deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
+		if(deviceExt->dxgiAdapter)
+			deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
 	#endif
 }
 

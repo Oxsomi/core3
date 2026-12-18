@@ -264,6 +264,39 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 
 				c::RefPtr_dec((c::RefPtr**) &sink);
 			}
+
+			//Another color every frame, so drawing to the wrong image of the swapchain is visible
+
+			{
+				using namespace oxc::c;
+
+				for(U8 i = 0; i < 4; ++i) {
+
+					AttachmentInfo color = { .image = swapchain.handle(), .load = ELoadAttachmentType_Clear };
+					color.color.colorf[0] = (F32) (i & 1);
+					color.color.colorf[1] = (F32) (i >> 1);
+					color.color.colorf[3] = 1;
+
+					Test_assert(t, "beginRender", commandList.begin(true, e_rr));
+
+					{
+						gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+						CommandRender render = scope.render(I32x2_zero, size, { color }, NULL, e_rr);
+						Test_assert(t, "render", (Bool) render);
+					}
+
+					PullResult rendered = {};
+
+					const Bool submitted =
+						commandList.end(e_rr) &&
+						TextureRef_pullRegion(swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, onPulled, &rendered, e_rr) &&
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr) && dev.wait(e_rr);
+
+					const U32 expected = 0xFF000000 | (i & 1 ? 0xFF : 0) | (i >> 1 ? 0xFF00 : 0);
+					Test_assert(t, "submitRender", submitted && rendered.count == 1);
+					Test_assert(t, "renderCurrentImage", !rendered.mismatches && rendered.first == expected);
+				}
+			}
 		}
 
 		//Before the window, since the swapchain holds a WEAK reference to it.

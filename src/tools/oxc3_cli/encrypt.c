@@ -64,7 +64,7 @@ Bool CLI_encryptDo(const ParsedArgs *args) {
 	const ParsedArgs caArgs = (ParsedArgs) {
 		.operation = EOperation_FileTo,
 		.format = EFormat_oiCA,
-		.flags = EOperationFlags_Uncompressed,
+		.flags = (EOperationFlags) (EOperationFlags_Uncompressed | (args->flags & EOperationFlags_AESStdin)),
 		.parameters = argsMut.parameters | EOperationHasParameter_Output,
 		.args = argsMut.args
 	};
@@ -100,6 +100,7 @@ Bool CLI_encryptUndo(const ParsedArgs *args) {
 	const ParsedArgs caArgs = (ParsedArgs) {
 		.operation = EOperation_FileFrom,
 		.format = EFormat_oiCA,
+		.flags = (EOperationFlags) (args->flags & EOperationFlags_AESStdin),
 		.parameters = args->parameters,
 		.args = args->args
 	};
