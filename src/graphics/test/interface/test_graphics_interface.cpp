@@ -511,6 +511,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	//Each of these owns and frees the objects it creates, so they can run in any order.
 
 	c::Test_graphicsDescriptorTable(t, deviceRef);
+	Test_graphicsDescriptorCounter(t, deviceRef);
 	c::Test_graphicsBindlessDescriptor(t, deviceRef);
 	c::Test_graphicsBufferBindless(t, deviceRef);
 	c::Test_graphicsCommandList(t, deviceRef);
