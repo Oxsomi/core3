@@ -21,6 +21,7 @@
 //graphics/d3d12/generic/dx_descriptor_heap.c
 
 #include "graphics/generic/descriptor_heap.h"
+#include <assert.h>
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
 #include "graphics/generic/instance.h"
@@ -206,7 +207,12 @@ Bool DxDescriptorHeap_freeTable(DxDescriptorHeap *heapExt, DxDescriptorTable *ta
 				goto clean;
 			}
 
-			AllocationBuffer_freeBlock(&heapExt->allocators[i], (const U8*) (const void*) table->allocationLocations[i]);
+			const Bool freed = AllocationBuffer_freeBlock(
+				&heapExt->allocators[i], (const U8*) (const void*) table->allocationLocations[i]
+			);
+
+			assert(freed && "DxDescriptorHeap_freeTable()::allocationLocation doesn't match a held block");
+			(void) freed;
 
 			table->allocationSizes[i] = 0;
 

@@ -47,30 +47,37 @@ typedef struct AllocationBuffer {
 	Buffer buffer;                            //Our data buffer
 	ListAllocationBufferBlock allocations;
 	U64 nonLinearAlignment;                    //Padding between linear and non linear allocations
+	U64 baseAlignment;                         //The data buffer's own alignment; 0 leaves the base as it comes
 } AllocationBuffer;
 
 typedef struct AllocationBufferCreate {
 	U64 size;
 	U64 nonLinearAlignment;
+	U64 baseAlignment;                         //0 leaves the base as it comes; a power of two aligns it, create up to 128
+	U64 initialBlockCapacity;                  //The block list's first capacity; 0 takes 16
 	const Allocator *alloc;
 	AllocationBuffer *allocationBuffer;
 } AllocationBufferCreate;
 
 //An allocationBuffer that was already created (its block list is allocated) is refused and left as it was.
-//isVirtual allocates no memory: buffer.ptr stays NULL and the pointers handed out are offsets from NULL.
+//isVirtual allocates no memory: buffer.ptr stays NULL and the pointers handed out are offsets from NULL;
+// baseAlignment is stored but not checked there. A non virtual buffer with baseAlignment != 0 has its data
+// buffer aligned to baseAlignment, so the addresses handed out carry that alignment themselves.
 Bool AllocationBuffer_create(const AllocationBufferCreate *create, Bool isVirtual, Error *e_rr);
 
 //The region is a view into origin: nothing is copied and nothing is owned, so AllocationBuffer_free on the
-// buffer leaves origin alone.
+// buffer leaves origin alone. baseAlignment must be a power of two; with baseAlignment != 0 the address
+// origin.ptr + offset must be a multiple of it, or the call fails.
 Bool AllocationBuffer_createRefFromRegion(const AllocationBufferCreate *create, const Buffer origin, U64 offset, Error *e_rr);
 
 //Frees the data buffer and every block with the allocator that created the buffer; a NULL allocationBuffer
 // is tolerated. The struct is zeroed afterwards.
 void AllocationBuffer_free(AllocationBuffer *allocationBuffer, const Allocator *alloc);
 
-//A pointer that is not the start, or the aligned start, of a held block is ignored silently, so a double
-// free is a no-op. Neighbouring free blocks merge.
-void AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr);
+//Frees the held block that starts, or has its aligned start, at ptr; neighbouring free blocks merge. Returns
+// true when the block was freed and false when the pointer matches no held block, which also makes a double
+// free a no-op.
+Bool AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr);
 
 #ifndef NDEBUG
 	//Checks the stored ranges, alignment and free space between live blocks.
@@ -90,12 +97,12 @@ typedef struct AllocationBufferAllocate {
 } AllocationBufferAllocate;
 
 //Alignment applies to the offset from the buffer start, not to the address; the first block starts at
-// offset 0. *result must be NULL; a block bigger than the buffer or no room left sets it to NULL, every
-// other failure leaves it alone.
+// offset 0. *result must be NULL; a block bigger than the buffer, no room left or an alignment bigger than
+// the buffer's baseAlignment sets it to NULL, every other failure leaves it alone.
 Bool AllocationBuffer_allocateBlock(const AllocationBufferAllocate *allocate, U64 size, const U8 **result, Error *e_rr);
 
-//The buffer must not be virtual. *result becomes NULL when the data does not fit or the buffer has no room;
-// other failures leave it as it was.
+//The buffer must not be virtual. *result becomes NULL when the data does not fit, the buffer has no room or
+// the alignment is above its baseAlignment; other failures leave it as it was.
 Bool AllocationBuffer_allocateAndFillBlock(
 	const AllocationBufferAllocate *allocate,
 	const Buffer data,

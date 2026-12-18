@@ -47,6 +47,7 @@ OXC3_TEST_MAIN(types_container) {
 	Test_textureCodec(&t);
 
 	Test_allocationBuffer(&t);
+	Test_allocationBufferBase(&t);
 	Test_bigInt(&t);
 	Test_u128(&t);
 	Test_string(&t);
