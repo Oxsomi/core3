@@ -46,6 +46,12 @@
 #include "types/base/error.h"
 #include "types/base/constants.h"
 
+//A swapchain has multiple images, everything else only uses image 0
+
+static Descriptor VkCommandList_currentImage(TextureRef *texture) {
+	return Descriptor_texture(texture, 0, 1, 0, TextureRef_getUnifiedTexture(texture, NULL).currentImageId, 0, 0);
+}
+
 static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderingAttachmentInfoKHR *result) {
 
 	VkUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(attachment.resolveImage, Vk, 0);
@@ -59,7 +65,7 @@ static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderin
 	U32 viewId = U32_MAX;
 	VkImageView view = NULL;
 
-	Descriptor descriptor = (Descriptor) { .resource = attachment.resolveImage };
+	Descriptor descriptor = VkCommandList_currentImage(attachment.resolveImage);
 	EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 	if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL))
@@ -664,9 +670,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 					const DescriptorBinding binding = pushLayout->info.bindings.ptr[i];
 					const Bool isWrite = !!(binding.registerType & EGfxRegisterType_IsWrite);
 
-					const Descriptor d = Descriptor_texture(
-						isWrite ? copyImage.dst : copyImage.src, 0, 1, 0, 0, 0, 0
-					);
+					const Descriptor d = VkCommandList_currentImage(isWrite ? copyImage.dst : copyImage.src);
 
 					U32 viewId = U32_MAX;
 
@@ -956,7 +960,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 				U32 viewId = U32_MAX;
 				VkImageView view = NULL;
 
-				Descriptor descriptor = (Descriptor) { .resource = attachmentsj->image };
+				Descriptor descriptor = VkCommandList_currentImage(attachmentsj->image);
 				EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 				if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL)) {
