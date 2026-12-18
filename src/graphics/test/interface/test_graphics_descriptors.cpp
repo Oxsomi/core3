@@ -213,6 +213,51 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			);
 	}
 
+	//Overlapping bindings and bindless arrays that are too large
+
+	{
+		using namespace oxc::c;
+
+		const EGfxRegisterType type = EGfxRegisterType_ByteAddressBuffer;
+		const Bool isVulkan = dev.api() == EGraphicsApi_Vulkan;
+
+		const struct {
+			const C8 *name;
+			DescriptorBinding bindings[2];
+			Bool allowed;
+		} rows[] = {
+			{ "sameBinding", { Test_makeBinding(type, 1, 0, 5), Test_makeBinding(type, 1, 0, 5) }, false },
+			{ "otherSpace", { Test_makeBinding(type, 1, 0, 5), Test_makeBinding(type, 1, 1, 5) }, true },
+			{ "insideArray", { Test_makeBinding(type, 4, 0, 0), Test_makeBinding(type, 1, 0, 3) }, isVulkan }
+		};
+
+		for(const auto &row : rows) {
+
+			DescriptorLayoutInfo info{};
+			Test_assert(t, row.name, ListDescriptorBinding_createRefConst(row.bindings, 2, &info.bindings, e_rr));
+
+			gfx::DescriptorLayout result;
+			Error err = Error_none();
+			const Bool created = dev.createDescriptorLayout(info, "Test overlapping bindings", result, &err);
+			Test_assert(t, row.name, created == row.allowed);
+			Test_assert(t, row.name, created || (err.genericError == EGenericError_InvalidOperation && err.errorSubId == 3));
+		}
+
+		for(U32 i = 0; i < 2 && hasBindless; ++i) {
+
+			const DescriptorBinding array = Test_makeBinding(type, BindlessDescriptor_MaxArrayCount + i, 0, 2);
+			DescriptorLayoutInfo info{};
+			info.flags = EDescriptorLayoutFlags_AllowBindlessAny;
+			Test_assert(t, "bindlessArray", ListDescriptorBinding_createRefConst(&array, 1, &info.bindings, e_rr));
+
+			gfx::DescriptorLayout result;
+			Error err = Error_none();
+			const Bool created = dev.createDescriptorLayout(info, "Test bindless array", result, &err);
+			Test_assert(t, "bindlessArraySize", created == !i);
+			Test_assert(t, "bindlessArrayError", created || err.errorSubId == 4);
+		}
+	}
+
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
 
 	c::DescriptorHeapInfo heapInfo{};

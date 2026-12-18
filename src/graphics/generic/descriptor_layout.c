@@ -25,6 +25,7 @@
 #include "graphics/generic/descriptor_layout.h"
 #include "formats/oiPL/pl_file.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/bindless_descriptor.h"
 #include "formats/oiSH/sh_file.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/string.h"
@@ -753,9 +754,22 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 
 	Bool anySampler = false, anyResource = false;
 
+	//SPIRV can't repeat a binding in a space, DXIL can't overlap registers of the same type
+
+	const Bool isVulkan = GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Vulkan;
+	const EGfxBinaryType binaryType = isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL;
+
 	for(U64 i = 0; i < info->bindings.length; ++i) {
 
 		DescriptorBinding b = info->bindings.ptr[i];
+
+		for(U64 j = 0; j < i; ++j)
+			if(DescriptorBinding_overlaps(
+				&info->bindings.ptr[j], b.registerType, &b.binding, b.count, binaryType, false
+			))
+				retError(clean, Error_invalidOperation(
+					3, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i] overlaps another binding"
+				));
 
 		if(b.registerType == EGfxRegisterType_PushConstants)
 			retError(clean, Error_invalidOperation(
@@ -834,8 +848,15 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 			e_rr
 		));
 
-		if ((info->flags & EDescriptorLayoutFlags_AllowBindlessAny) && b.count > 1)
+		if((info->flags & EDescriptorLayoutFlags_AllowBindlessAny) && b.count > 1) {
+
+			if(b.count > BindlessDescriptor_MaxArrayCount)
+				retError(clean, Error_invalidOperation(
+					4, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i].count doesn't fit in a BindlessDescriptor"
+				));
+
 			++bindlessTypes;
+		}
 	}
 
 	if(bindlessTypes > 15)
