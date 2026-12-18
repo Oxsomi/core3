@@ -347,6 +347,29 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			"GraphicsDeviceRef_createPipelineGraphics()::info.pathControlPoints is out of bounds (max 32)"
 		));
 
+	//A lone hull or domain shader, or a patch size without the pair, is a pipeline neither backend accepts
+
+	const Bool hasHull = (Bool) ((stageFlags >> EPipelineStage_Hull) & 1);
+	const Bool hasDomain = (Bool) ((stageFlags >> EPipelineStage_Domain) & 1);
+
+	if(hasHull != hasDomain)
+		retError(clean, Error_invalidOperation(
+			25,
+			"GraphicsDeviceRef_createPipelineGraphics()::info needs a hull shader and a domain shader together"
+		));
+
+	if(hasHull && !info->patchControlPoints)
+		retError(clean, Error_invalidOperation(
+			26,
+			"GraphicsDeviceRef_createPipelineGraphics()::info has hull and domain shaders, so patchControlPoints is required"
+		));
+
+	if(!hasHull && info->patchControlPoints)
+		retError(clean, Error_invalidOperation(
+			27,
+			"GraphicsDeviceRef_createPipelineGraphics()::info sets patchControlPoints, which needs hull and domain shaders"
+		));
+
 	if(info->rasterizer.cullMode >= ECullMode_Count)
 		retError(clean, Error_invalidOperation(
 			11, "GraphicsDeviceRef_createPipelineGraphics()::info.rasterizer.cullMode is out of bounds"
