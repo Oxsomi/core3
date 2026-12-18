@@ -33,6 +33,8 @@ OXC3_TEST_MAIN(types_math) {
 	Test_flpF32(&t);
 	Test_flpF64(&t);
 	Test_flpRoundTrip(&t);
+	Test_flpNarrow(&t);
+	Test_flpRoundTripExhaustive(&t);
 
 	Test_mathU128(&t);
 

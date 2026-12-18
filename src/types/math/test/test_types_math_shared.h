@@ -27,6 +27,8 @@ void Test_flpF16(Test *test);
 void Test_flpF32(Test *test);
 void Test_flpF64(Test *test);
 void Test_flpRoundTrip(Test *test);
+void Test_flpNarrow(Test *test);                 //Defined in the C++ TU test_types_math_flp_narrow.cpp
+void Test_flpRoundTripExhaustive(Test *test);    //Defined in the C++ TU test_types_math_flp_narrow.cpp
 void Test_floatType(Test *test);
 void Test_pack(Test *test);
 void Test_rand(Test *test);
