@@ -487,6 +487,11 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			"GraphicsDeviceRef_createPipelineGraphics() pipeline layout is invalid"
 		));
 
+	if(layout && PipelineLayoutRef_ptr(layout)->device != deviceRef)
+		retError(clean, Error_unsupportedOperation(
+			9, "GraphicsDeviceRef_createPipelineGraphics()::layout is owned by a different device"
+		));
+
 	//Create ref ptrs
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(deviceRef)->pipelineGraphics, pipeline, e_rr));
