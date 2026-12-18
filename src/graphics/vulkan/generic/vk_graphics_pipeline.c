@@ -409,13 +409,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 				break;
 
 			case EDepthStencilFormat_D24S8Ext:
-				depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
-				stencilFormat = VK_FORMAT_S8_UINT;
+				depthFormat = stencilFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 				break;
 
 			case EDepthStencilFormat_D32S8X24Ext:
-				depthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
-				stencilFormat = VK_FORMAT_S8_UINT;
+				depthFormat = stencilFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
 				break;
 
 			case EDepthStencilFormat_S8X24Ext:
