@@ -189,10 +189,10 @@ Bool GraphicsDeviceRef_createBLAS(
 					1, "GraphicsDeviceRef_createBLAS()::stride must be multiple of channel byte size (2 or 4)"
 				));
 
-			gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.positionBuffer, e_rr));
+			gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.positionBuffer, dev, e_rr));
 
 			if(indexFormat != ETextureFormatId_Undefined)
-				gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.indexBuffer, e_rr));
+				gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.indexBuffer, dev, e_rr));
 
 			switch (positionFormat) {
 
@@ -302,7 +302,7 @@ Bool GraphicsDeviceRef_createBLAS(
 				//Validated before the length checks below, because RTAS_validateDeviceBuffer normalizes a len of 0
 				// to "rest of the buffer"; checking lengths first would reject that spelling instead of resolving it.
 
-				gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.ommIndexBuffer, e_rr));
+				gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.ommIndexBuffer, dev, e_rr));
 
 				const U8 ommIndexStride = EOMMIndex_stride(ommIndexFormat);
 
@@ -395,7 +395,7 @@ Bool GraphicsDeviceRef_createBLAS(
 				1, "GraphicsDeviceRef_createBLAS()::aabbOffset out of bounds (> stride)"
 			));
 
-		gotoIfError3(clean, RTAS_validateDeviceBuffer(&aabbBuffer, e_rr));
+		gotoIfError3(clean, RTAS_validateDeviceBuffer(&aabbBuffer, dev, e_rr));
 
 		if(aabbBuffer.len < stride || (aabbBuffer.len % stride))
 			retError(clean, Error_unsupportedOperation(

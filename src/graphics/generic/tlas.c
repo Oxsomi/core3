@@ -285,7 +285,7 @@ Bool GraphicsDeviceRef_createTLAS(
 		if (TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
 
 			deviceData = tlas->deviceData;
-			gotoIfError3(clean, RTAS_validateDeviceBuffer(&deviceData, e_rr));
+			gotoIfError3(clean, RTAS_validateDeviceBuffer(&deviceData, dev, e_rr));
 
 			U64 stride = sizeof(TLASInstance);
 
