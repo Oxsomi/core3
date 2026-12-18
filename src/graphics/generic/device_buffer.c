@@ -512,6 +512,11 @@ Bool GraphicsDeviceRef_createBufferIntern(
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createBufferIntern()::dev is required"));
 
+	if(resourceFlags & EGraphicsResourceFlag_InternalOwnsImages)
+		retError(clean, Error_invalidParameter(
+			2, 7, "GraphicsDeviceRef_createBufferIntern()::resourceFlags InternalOwnsImages is only for swapchains"
+		));
+
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 

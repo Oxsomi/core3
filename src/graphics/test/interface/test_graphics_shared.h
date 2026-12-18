@@ -56,8 +56,10 @@ void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderCallOps(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDescriptorCounter(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *deviceRef);

@@ -272,6 +272,8 @@ Bool GraphicsDeviceRef_createTLAS(
 			0, "GraphicsDeviceRef_createTLAS() is unsupported without raytracing support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(tlas->base.flags, e_rr));
+
 	//RTAS_validateDeviceBuffer may normalize len, so validate a local copy; it's committed to the new TLAS below
 
 	DeviceData deviceData = (DeviceData) { 0 };

@@ -726,6 +726,21 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	//render.end() already gave the pass back, so a second end has to be the raw command.
 
 	Test_assert(t, "endRenderTwice", !c::CommandListRef_endRenderExt(scope.raw(), nullptr));
+
+	{
+		using namespace oxc::c;
+
+		DepthStencilAttachmentInfo depthOnly{};
+		depthOnly.image = depth.handle();
+		depthOnly.depthLoad = ELoadAttachmentType_Clear;
+
+		const Bool started = CommandListRef_startRenderExt(scope.raw(), zero, zero, nullptr, &depthOnly, e_rr);
+		Test_assert(t, "depthOnlyNullColors: accepted", started);
+		Test_assert(t, "depthOnlyRenderArea: area from depth image", sameXy(ptr->currentSize, xy(16, 16)));
+
+		const Bool ended = CommandListRef_endRenderExt(scope.raw(), e_rr);
+		Test_assert(t, "depthOnlyEnd: accepted", ended);
+	}
 }
 
 // -- 23. CommandList resource set ------------------------------------------------

@@ -295,6 +295,16 @@ static void Test_SRFileSubFileRoundTrip(Test *t) {
 	U64 readOff = 0;
 	Test_assert(t, "read sub-file", SRFile_read(stream, &readOff, true, t->alloc, &result, &t->err));
 
+	//A file that was only created already owns memory
+
+	SRFile created = (SRFile) { 0 };
+	U64 createdOff = 0;
+
+	if(Test_assert(t, "create output", SRFile_create(ESRSettingsFlags_None, ESRFeature_None, t->alloc, &created, &t->err))) {
+		Test_assert(t, "read into a created file", !SRFile_read(stream, &createdOff, true, t->alloc, &created, NULL));
+		SRFile_free(&created, t->alloc);
+	}
+
 	Test_assert(t, "sub-file hide magic", (result.flags & ESRSettingsFlags_HideMagicNumber) != 0);
 	assertSampleContent(t, &result);
 	Test_assert(t, "hash preserved", result.hash == sr.hash);

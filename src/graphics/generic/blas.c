@@ -128,6 +128,8 @@ Bool GraphicsDeviceRef_createBLAS(
 			0, "GraphicsDeviceRef_createBLAS() is unsupported without raytracing support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(blas->base.flags, e_rr));
+
 	//Without position fetch support the flag would be silently invalid on the API side, and the failure would
 	// surface at trace time rather than here where the mistake was made.
 
@@ -359,9 +361,9 @@ Bool GraphicsDeviceRef_createBLAS(
 
 		U64 triangles = 0;
 
-		for(U64 i = 0; i < blas->geometries.length; ++i) {
+		for(U64 i = 0; i < geometries.length; ++i) {
 
-			const BLASGeometry geometry = blas->geometries.ptr[i];
+			const BLASGeometry geometry = geometries.ptr[i];
 
 			triangles +=
 				geometry.indexFormatId ?
