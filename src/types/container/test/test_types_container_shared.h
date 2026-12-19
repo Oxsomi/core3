@@ -49,6 +49,7 @@ void Test_encryptionStream(Test *test);
 void Test_textureFormat(Test *test);
 void Test_textureCodec(Test *test);
 void Test_allocationBuffer(Test *test);
+void Test_allocationBufferBase(Test *test);    //Defined in the C++ TU test_types_container_allocation_buffer_base.cpp
 void Test_logOOM(Test *test);
 
 #if _PLATFORM_TYPE == PLATFORM_WEB

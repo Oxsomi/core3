@@ -77,7 +77,9 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
-  Debug builds expose `AllocationBuffer_validate` to check block boundaries, alignment and free ranges.
+  A non zero `baseAlignment` aligns the data buffer itself and refuses allocations that ask for more alignment;
+  virtual buffers only store it. Debug builds expose `AllocationBuffer_validate` to check block boundaries,
+  alignment and free ranges.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA. Many
   messages under one AES key share a keyed context: `Buffer_aesExpertCreate` expands the key once, then
