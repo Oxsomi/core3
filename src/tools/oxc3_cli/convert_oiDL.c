@@ -308,7 +308,8 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 	Buffer buf = Buffer_createNull();
 	CharString outputBase = CharString_createNull();
 	CharString filePathi = CharString_createNull();
-	CharString concatFile = CharString_createNull();
+	StreamRef *outStream = NULL;
+	StreamCursor outCursor = (StreamCursor) { 0 }, inCursor = (StreamCursor) { 0 };
 
 	DLFile file = (DLFile) { 0 };
 
@@ -365,8 +366,6 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 
 		for (U64 i = 0; i < DLFile_entryCount(&file); ++i) {
 
-			gotoIfError3(clean, DLFile_loadEntry(&file, i, alloc, e_rr));
-
 			//File name "$base/$(i).+?(isBin ? ".bin" : ".txt")"
 
 			gotoIfError3(clean, CharString_createDec(
@@ -381,11 +380,21 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 
 			else gotoIfError3(clean, CharString_appendString(&filePathi, &txt, alloc, e_rr));
 
-			Buffer fileDat =
-				file.settings.dataType == EDLDataType_String ? CharString_bufferConst(file.entryStrings.ptr[i]) :
-				file.entryBuffers.ptr[i];
+			//An entry that is still in the input stream is copied to its file in chunks, so it is never held in memory
 
-			gotoIfError3(clean, File_write(&fileDat, &filePathi, 0, 0, 1 * SECOND, true, NULL, e_rr));
+			if(!DLFile_isFullyLoaded(&file, i)) {
+				const DLEntryStream entry = file.entryStreams.ptr[i];
+				gotoIfError3(clean, CLI_writeStreamRegion(entry.stream, entry.dataOff, entry.len, &filePathi, alloc, e_rr));
+			}
+
+			else {
+
+				Buffer fileDat =
+					file.settings.dataType == EDLDataType_String ? CharString_bufferConst(file.entryStrings.ptr[i]) :
+					file.entryBuffers.ptr[i];
+
+				gotoIfError3(clean, File_write(&fileDat, &filePathi, 0, 0, 1 * SECOND, true, NULL, e_rr));
+			}
 
 			CharString_free(&filePathi, alloc);
 		}
@@ -398,37 +407,65 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 
 		const CharString newLine = CharString_newLine();
 
-		gotoIfError3(clean, CharString_reserve(&concatFile, DLFile_entryCount(&file) * 16, alloc, e_rr));
+		gotoIfError3(clean, File_openStream(
+			convert->output, 1 * SECOND, EFileOpenType_Write, true, NULL, NULL, &outStream, e_rr
+		));
+
+		gotoIfError3(clean, StreamCursor_create(outStream, CLI_STREAM_CACHE, true, alloc, &outCursor, e_rr));
+
+		U64 outOff = 0;
 
 		for (U64 i = 0; i < DLFile_entryCount(&file); ++i) {
 
-			gotoIfError3(clean, DLFile_loadEntry(&file, i, alloc, e_rr));
+			if(!DLFile_isFullyLoaded(&file, i)) {
 
-			gotoIfError3(clean, CharString_appendString(&concatFile, &file.entryStrings.ptr[i], alloc, e_rr));
+				const DLEntryStream entry = file.entryStreams.ptr[i];
+
+				//An empty region has nothing to copy, and copyStream would read length 0 as everything
+
+				if(entry.len) {
+
+					gotoIfError3(clean, StreamCursor_create(entry.stream, CLI_STREAM_CACHE, false, alloc, &inCursor, e_rr));
+					gotoIfError3(clean, StreamCursor_copyStream(
+						&outCursor, &inCursor, entry.dataOff, outOff, entry.len, alloc, e_rr
+					));
+
+					StreamCursor_close(&inCursor, alloc);
+					outOff += entry.len;
+				}
+			}
+
+			else {
+
+				const CharString str = file.entryStrings.ptr[i];
+
+				gotoIfError3(clean, StreamCursor_append(
+					&outCursor, &outOff, str.ptr, CharString_length(str), alloc, e_rr
+				));
+			}
 
 			if(i == DLFile_entryCount(&file) - 1)
 				break;
 
-			if (convert->args->parameters & EOperationHasParameter_SplitBy) {
+			CharString split = newLine;
 
-				CharString split = CharString_createNull();
+			if(convert->args->parameters & EOperationHasParameter_SplitBy)
 				gotoIfError3(clean, ParsedArgs_getArg(convert->args, EOperationHasParameter_SplitByShift, &split, e_rr));
 
-				gotoIfError3(clean, CharString_appendString(&concatFile, &split, alloc, e_rr));
-			}
-
-			else gotoIfError3(clean, CharString_appendString(&concatFile, &newLine, alloc, e_rr));
+			gotoIfError3(clean, StreamCursor_append(
+				&outCursor, &outOff, split.ptr, CharString_length(split), alloc, e_rr
+			));
 		}
 
-		Buffer fileDat = Buffer_createRefConst(concatFile.ptr, CharString_length(concatFile));
-		gotoIfError3(clean, File_write(&fileDat, convert->output, 0, 0, 1 * SECOND, true, NULL, e_rr));
-		CharString_free(&concatFile, alloc);
+		gotoIfError3(clean, StreamCursor_flush(&outCursor, alloc, e_rr));
 	}
 
 clean:
 
+	StreamCursor_close(&inCursor, alloc);
+	StreamCursor_close(&outCursor, alloc);
+	RefPtr_dec(&outStream);
 	RefPtr_dec(&inStream);
-	CharString_free(&concatFile, alloc);
 	CharString_free(&filePathi, alloc);
 	CharString_free(&outputBase, alloc);
 	DLFile_free(&file, alloc);

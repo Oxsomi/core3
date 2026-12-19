@@ -231,6 +231,15 @@ def main():
 		out = run(exe, ["file", "data", "-input", oiDLtext], contains=["length = 5", "length = 4"])
 		check(out.count("length =") == 3, "oiDL --ascii -> exactly 3 line entries")
 
+		# oiDL to a .txt joins the entries with newlines; an entry over the in-memory limit stays streamed.
+		bigLine = "x" * 200000
+		bigTxt = p("bigline.txt"); write(bigTxt, bigLine + "\nend")
+		bigTxtDL = p("bigline.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigTxt, "-output", bigTxtDL, "--ascii"], contains=["Converted"])
+		bigTxtOut = p("bigline_out.txt")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigTxtDL, "-output", bigTxtOut], contains=["Converted"])
+		check(read_bytes(bigTxtOut) == (bigLine + "\nend").encode(), "oiDL from .txt joins a streamed and a loaded entry")
+
 		# oiDL combine concatenates entries: 3 + 2 -> 5.
 		lines2 = p("lines2.txt"); write(lines2, "delta\nepsilon")
 		oiDL2 = p("lines2.oiDL")

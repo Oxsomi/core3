@@ -785,9 +785,28 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 					goto cleanDl;
 				}
 
-				gotoIfError3(cleanDl, DLFile_loadEntry(&file, entryI, alloc, e_rr));
-
 				Bool isAscii = file.settings.dataType == EDLDataType_String;
+
+				//An entry that is still in the input stream only has the shown range read from it
+
+				if(!DLFile_isFullyLoaded(&file, entryI)) {
+
+					const DLEntryStream entryStream = file.entryStreams.ptr[entryI];
+
+					CLI_showFileStream(
+						args,
+						entryStream.stream,
+						entryStream.dataOff,
+						entryStream.len,
+						start,
+						length,
+						isAscii ? ECLIShowFormat_UTF8 : ECLIShowFormat_Binary,
+						false
+					);
+
+					goto cleanDl;
+				}
+
 				Buffer b =
 					isAscii ? CharString_bufferConst(file.entryStrings.ptr[entryI]) :
 					file.entryBuffers.ptr[entryI];
