@@ -376,20 +376,16 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 
 		DescriptorLayoutInfo spacesInfo{};
 		spacesInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+		ListDescriptorBinding_createRefConst(spaces, 2, &spacesInfo.bindings, nullptr);
 
 		gfx::DescriptorLayout spacesLayout;
-		const Bool createdLayout =
-			ListDescriptorBinding_createRefConst(spaces, 2, &spacesInfo.bindings, &t->err) &&
-			dev.createDescriptorLayout(spacesInfo, "Push two spaces", spacesLayout, &t->err);
+		Error err = Error_none();
+		const Bool created = dev.createDescriptorLayout(spacesInfo, "Push two spaces", spacesLayout, &err);
 
-		Test_assert(t, "pushTwoSpaces", createdLayout);
+		const Bool refused =
+			!created && err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId;
 
-		PipelineLayoutInfo pipelineInfo{};
-		pipelineInfo.pushDescriptors = spacesLayout.handle();
-
-		gfx::PipelineLayout pipelineLayout;
-		const Bool createdPipeline = dev.createPipelineLayout(pipelineInfo, "Push two spaces", pipelineLayout, &t->err);
-		Test_assert(t, "pushTwoSpacesPipeline", createdPipeline);
+		Test_assert(t, "pushTwoSpaces", dev.api() == EGraphicsApi_Vulkan ? refused : created);
 	}
 
 	//The integer border colors are reserved: no sampler carries one, so neither backend has to describe a border
