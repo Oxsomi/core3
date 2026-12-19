@@ -639,13 +639,16 @@ extern "C" Bool Compiler_processDXIL(
 			ESBType type = (ESBType) ESBType_create(stride, prim, vec, ESBMatrix_N1);
 			U64 *counter = isOutput ? &outputC : &inputC;
 
-			if(*counter >= 16 || inputTypes[*counter])
+			//A pixel output's slot is its render target index, the slot SPIR-V reflects as its location
+			const U64 slot = (isPixelShader && isOutput) ? signature.SemanticIndex : (*counter)++;
+
+			if(slot >= 16 || inputTypes[slot])
 				retError(clean, Error_invalidState(
 					0, "Compiler_processDXIL() output/input location is already defined or out of bounds"
 				));
 
-			semantics[*counter] = semanticValue;
-			inputTypes[(*counter)++] = type;
+			semantics[slot] = semanticValue;
+			inputTypes[slot] = type;
 		}
 
 		//A vertex layout binds TEXCOORDn at attribute n, even when the signature skips slots.
