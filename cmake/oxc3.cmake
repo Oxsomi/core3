@@ -1150,11 +1150,28 @@ function(oxc3_add_style_check)
 
 	cmake_parse_arguments(PARSE_ARGV 0 SC "" "NAME;ROOT;CONFIG;REPORT" "")
 
-	if(NOT SC_NAME OR NOT SC_ROOT)
-		message(FATAL_ERROR "oxc3_add_style_check: NAME and ROOT are required")
+	if(SC_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "oxc3_add_style_check: unrecognized arguments: ${SC_UNPARSED_ARGUMENTS}")
+	endif()
+
+	if(SC_KEYWORDS_MISSING_VALUES)
+		message(FATAL_ERROR "oxc3_add_style_check: arguments missing a value: ${SC_KEYWORDS_MISSING_VALUES}")
+	endif()
+
+	if(NOT SC_NAME)
+		message(FATAL_ERROR "oxc3_add_style_check: 'NAME' argument required.")
+	endif()
+
+	if(NOT SC_ROOT)
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' argument required.")
 	endif()
 
 	cmake_path(ABSOLUTE_PATH SC_ROOT BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+	if(NOT IS_DIRECTORY "${SC_ROOT}")
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' folder not present.")
+	endif()
+
 	find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 	if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/style/check_style.py")

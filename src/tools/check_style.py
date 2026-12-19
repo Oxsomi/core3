@@ -608,8 +608,8 @@ def _license_end_line(lines: list[str], banner_lines: list[str]) -> int:
 
 
 def _file_comment_marker(rel: str) -> str:
-    """The comment marker a path comment uses for this file: '#' for Python, '//' otherwise."""
-    return '#' if os.path.splitext(rel)[1].lower() == '.py' else '//'
+    """What a path comment starts with in this file: '# ' for Python, '//' otherwise."""
+    return '# ' if os.path.splitext(rel)[1].lower() == '.py' else '//'
 
 
 def _expected_file_comment(rel: str, strip_prefixes: list, marker: str) -> str:
@@ -634,7 +634,7 @@ def check_file_path_comment(lines: list[str], rel: str, banner_lines: list[str],
     """
     Check 10b: after the license block there must be exactly one blank line
     followed by a comment of the form //<relative-path> (no space after //),
-    or #<relative-path> for Python files.
+    or # <relative-path> for Python files.
 
     Returns None on success, or an error string describing the problem.
     """
@@ -888,20 +888,27 @@ def check_file(
     collect_todos: bool,
     config: dict,
 ) -> tuple[list[str], dict[str, int], list[tuple[int, str, str]]]:
-    """Cap displayed messages while counting every violation, including errors beyond the cap."""
+    """
+    Count every violation, and cap the messages per severity.
+    Messages of rules that are only reported can't push the ones that fail the file out of the output.
+    """
     violations: list[str] = []
+    shown: dict[str, int] = {"error": 0, "report": 0}
     counts: dict[str, int] = {}
     todos: list[tuple[int, str, str]] = []
 
     def add(rule: str, msg: str) -> None:
         counts[rule] = counts.get(rule, 0) + 1
-        if len(violations) < max_warn:
+        severity = config["severity"].get(rule, "error")
+        shown[severity] += 1
+        if shown[severity] <= max_warn:
             violations.append(msg)
-        elif len(violations) == max_warn:
+        elif shown[severity] == max_warn + 1:
             violations.append("  ... (warning limit reached, further violations omitted)")
 
     # The C-structure rules run on the C extensions only; the text rules run on every configured extension.
     c_struct = os.path.splitext(rel)[1].lower() in C_EXTENSIONS
+    comment = _file_comment_marker(rel).rstrip()
 
     try:
         with open(path, 'rb') as f:
@@ -1084,15 +1091,14 @@ def check_file(
         # ── Banned symbols (skip pure comment lines & inline comments) ────
         stripped = line.lstrip()
         is_comment = (
-            stripped.startswith('//')
+            stripped.startswith(comment)
             or stripped.startswith('*')
             or stripped.startswith('/*')
-            or (rel.lower().endswith('.py') and stripped.startswith('#'))
         )
         if not is_comment:
-            # Strip trailing inline // comment so that words inside it
+            # Strip the trailing inline comment so that words inside it
             # (e.g. 'new view ids') don't trigger banned-symbol checks.
-            code_part = line.split('//')[0]
+            code_part = line.split(comment)[0]
             for rule in active_rules:
                 m = rule["pattern"].search(code_part)
                 if m:

@@ -621,7 +621,7 @@ class ProjectConfigTests(unittest.TestCase):
     def clean(self, rel, banner=None, body=None):
         """A file that passes every rule: banner, blank line, path comment, tab body, single EOF newline."""
         banner = banner or check_style.LICENSE_LINES
-        marker = "#" if rel.endswith(".py") else "//"
+        marker = "# " if rel.endswith(".py") else "//"
         path = rel[len("src/"):] if rel.startswith("src/") else rel
         if body is None:
             body = "def main():\n\tpass\n" if rel.endswith(".py") else "int main(void)\n{\n\treturn 0;\n}\n"
@@ -677,7 +677,13 @@ class ProjectConfigTests(unittest.TestCase):
              "'banned[0].message' has an invalid placeholder"),
             ("bannedBuiltin not an object", '{"bannedBuiltin": []}',
              "'bannedBuiltin' must be an object of built-in row id to true or false"),
+            ("bannedBuiltin unknown id", '{"bannedBuiltin": {"B99": false}}', "unknown key 'bannedBuiltin.B99'"),
+            ("bannedBuiltin not a bool", '{"bannedBuiltin": {"B1": 1}}', "'bannedBuiltin.B1' must be true or false"),
             ("severity unknown rule", '{"severity": {"typo": "report"}}', "unknown rule 'severity.typo'"),
+            ("severity unknown level", '{"severity": {"B1": "warn"}}', "'severity.B1' must be 'error' or 'report'"),
+            ("pathComment unknown key", '{"pathComment": {"prefix": []}}', "unknown key 'pathComment.prefix'"),
+            ("banned row without a name", '{"banned": [{"pattern": "x"}]}', "banned row 0 needs a 'name'"),
+            ("banned row without a pattern", '{"banned": [{"name": "x"}]}', "banned row 'x' needs a 'pattern'"),
             ("empty banner file", '{"banner": {"file": "empty.txt"}}', "empty file for key 'banner.file': 'empty.txt'"),
             ("banned name of a built-in rule", '{"banned": [{"name": "B1", "pattern": "x"}]}',
              "banned row 'B1' reuses the name of another rule"),
@@ -711,10 +717,12 @@ class ProjectConfigTests(unittest.TestCase):
 
     def test_path_comment(self):
         wrong = self.clean("src/app/wrong.c", banner=self.ACME).replace("//app/wrong.c", "//wrong.c")
+        tight = self.clean("src/app/tight.py", banner=self.ACME).replace("# app/tight.py", "#app/tight.py")
         rows = [
             ("right", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME)}, 0, [], None),
             ("wrong", {"src/app/wrong.c": wrong}, 1, ["pathComment"], "file-path comment mismatch"),
             ("python", {"src/app/main.py": self.clean("src/app/main.py", banner=self.ACME)}, 0, [], None),
+            ("python without a space", {"src/app/tight.py": tight}, 1, ["pathComment"], "'# app/tight.py'"),
         ]
         for name, files, code, rules, needle in rows:
             with self.subTest(name):
@@ -725,7 +733,13 @@ class ProjectConfigTests(unittest.TestCase):
                   "message": "use the platform env API, not {}", "allowedIn": ["src/platform/"]}
         config = json.dumps({**json.loads(self.CONFIG), "banned": [getenv]})
         body = 'int main(void)\n{\n\tchar *path = getenv("HOME");\n\treturn path != 0;\n}\n'
+        python = "def main():\n\treturn 7 // 2, {}\n"
+        called = python.format('getenv("HOME")')
+        mentioned = python.format("0  # not getenv(name)")
         rows = [
+            ("python after a division", {"src/app/main.py": self.clean("src/app/main.py", self.ACME, called)},
+             1, ["getenv"], "platform env API"),
+            ("python comment", {"src/app/main.py": self.clean("src/app/main.py", self.ACME, mentioned)}, 0, [], None),
             ("outside allowedIn", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
              1, ["getenv"], "platform env API"),
             ("inside allowedIn", {"src/platform/env.c": self.clean("src/platform/env.c", banner=self.ACME, body=body)},
@@ -761,7 +775,7 @@ class ProjectConfigTests(unittest.TestCase):
         report = self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
         self.assertEqual(report["trailingWhitespace"]["src/app/main.c"], 25)
         capped["src/app/main.c"] += "void *p = malloc(4);\n"
-        self.assertFixture(capped, 1, ["B1", "trailingWhitespace"], "warning limit reached", config)
+        self.assertFixture(capped, 1, ["B1", "trailingWhitespace"], "raw allocator", config)
 
     def test_ignore_cmake_file(self):
         config = json.dumps({**json.loads(self.CONFIG), "ignore": ["generated.cmake"]})
