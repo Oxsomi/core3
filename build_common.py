@@ -308,6 +308,10 @@ def resolveCompilerExe(exe):
 
 	return None
 
+# How long each version query may take. The first run of a compiler on a fresh machine can be slow.
+
+COMPILER_PROBE_SECONDS = 120
+
 def detectedCompilerVersion(exe, compiler = None):
 	"""The version `exe` actually reports, or None if it isn't there.
 
@@ -322,7 +326,7 @@ def detectedCompilerVersion(exe, compiler = None):
 	for args in ( [ resolved, "-dumpfullversion" ], [ resolved, "--version" ] ):
 
 		try:
-			probe = subprocess.run(args, capture_output=True, text=True, timeout=10)
+			probe = subprocess.run(args, capture_output=True, text=True, timeout=COMPILER_PROBE_SECONDS)
 		except Exception:
 			continue
 
@@ -393,7 +397,8 @@ def verifyHostCompiler(compiler, system):
 
 	if version is None:
 		print(
-			f"Profile compiler '{compiler}' selected, but '{exe}' was not found on PATH or in a Visual Studio install.\n"
+			f"Profile compiler '{compiler}' selected, but '{exe}' was not found on PATH or in a Visual Studio install, "
+			f"or didn't report a version within {COMPILER_PROBE_SECONDS} s per query.\n"
 			f"Install it, or pick another with -compiler=<{'|'.join(SUPPORTED_COMPILERS[system])}>.",
 			file=sys.stderr
 		)
