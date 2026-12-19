@@ -197,7 +197,7 @@ typedef struct VkGraphicsDevice {
 	ListVkDescriptorPool pushPools[MAX_FRAMES_IN_FLIGHT];
 	U32 pushPoolActive[MAX_FRAMES_IN_FLIGHT];
 	U32 pushPoolSetCount[MAX_FRAMES_IN_FLIGHT];
-	U32 padding3;
+	F32 maxSamplerLodBias;
 
 	//A set layout with no bindings, which fills the gaps in a pipeline layout's set list.
 	//On SPIR-V a binding's space IS its descriptor set index, so a pipeline layout has to place each

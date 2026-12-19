@@ -69,6 +69,12 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 	VkSampler *samplerExt = Sampler_ext(sampler, Vk);
 
 	const SamplerInfo sinfo = sampler->info;
+	const F32 bias = F16_castF32(sinfo.mipBias);
+
+	if(bias < -deviceExt->maxSamplerLodBias || bias > deviceExt->maxSamplerLodBias)
+		retError(clean, Error_invalidParameter(
+			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias exceeds maxSamplerLodBias"
+		));
 
 	const VkSamplerCreateInfo samplerInfo = (VkSamplerCreateInfo) {
 
@@ -84,7 +90,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 		.addressModeV = mapVkAddressMode(sinfo.addressV),
 		.addressModeW = mapVkAddressMode(sinfo.addressW),
 
-		.mipLodBias = F16_castF32(sinfo.mipBias),
+		.mipLodBias = bias,
 
 		.anisotropyEnable = (Bool) sinfo.aniso,
 		.maxAnisotropy = sinfo.aniso,

@@ -66,7 +66,8 @@ namespace {
 		oxc::c::EGraphicsBufferingMode mode,
 		const oxc::c::C8 *assertName,
 		oxc::c::GraphicsDeviceCapFlags disabledCaps = {},
-		const oxc::c::DescriptorHeapInfo *reserve = nullptr
+		const oxc::c::DescriptorHeapInfo *reserve = nullptr,
+		const oxc::c::DescriptorLayoutInfo *layout = nullptr
 	) noexcept {
 
 		using namespace oxc;
@@ -96,7 +97,7 @@ namespace {
 		}
 
 		if(!Test_assert(t, assertName, c::GraphicsDeviceRef_create(
-			instRef, &selected, flags, mode, nullptr, reserve, &deviceRef, &t->err
+			instRef, &selected, flags, mode, layout, reserve, &deviceRef, &t->err
 		)))
 			return gfx::Device();
 
@@ -180,7 +181,7 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
-		if (dynamicSamplers) {
+		if(dynamicSamplers) {
 
 			using namespace oxc::c;
 
@@ -210,23 +211,18 @@ extern "C" void Test_graphicsConfigVariants(
 				EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
 			);
 
-			if (Test_assert(t, "configComparisonLayout", layoutCreated)) {
+			if(Test_assert(t, "configComparisonLayout", layoutCreated)) {
 
 				for(U64 i = 0; i < layout.list.bindings.length; ++i)
 					if(layout.list.bindings.ptr[i].registerType == EGfxRegisterType_Sampler)
 						layout.list.bindings.ptrNonConst[i].registerType = EGfxRegisterType_SamplerComparisonState;
 
-				GraphicsDeviceRef *rawDevice = nullptr;
-
-				const Bool deviceCreated = GraphicsDeviceRef_create(
-					instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-					&layout.list, nullptr, &rawDevice, &t->err
+				Device comparisonDevice = Test_createConfigDevice(
+					t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+					"configComparisonDevice", {}, nullptr, &layout.list
 				);
 
-				if (Test_assert(t, "configComparisonDevice", deviceCreated)) {
-
-					Device comparisonDevice = Device::share(rawDevice);
-					RefPtr_dec(&rawDevice);
+				if(comparisonDevice) {
 
 					gfx::Sampler bindless, plain;
 					const Bool bindlessCreated = comparisonDevice.createSampler(

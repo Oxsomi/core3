@@ -156,15 +156,6 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 			1, 9, "GraphicsDeviceRef_createSampler()::info.minLod is greater than info.maxLod"
 		));
 
-	//The least a supported Vulkan device allows (maxSamplerLodBias)
-
-	static const F32 maxMipBias = 4;
-
-	if(F16_castF32(info.mipBias) > maxMipBias || F16_castF32(info.mipBias) < -maxMipBias)
-		retError(clean, Error_invalidParameter(
-			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias is outside [-4, 4]"
-		));
-
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->sampler, sampler, e_rr));
 
 	if(!(flags & ESamplerFlags_InternalWeakDeviceRef))

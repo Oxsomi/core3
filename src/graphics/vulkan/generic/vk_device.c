@@ -1308,6 +1308,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 
 	deviceExt->nonLinearAlignment = (U32) properties2.properties.limits.bufferImageGranularity;
 	deviceExt->timestampPeriod = properties2.properties.limits.timestampPeriod;
+	deviceExt->maxSamplerLodBias = properties2.properties.limits.maxSamplerLodBias;
 
 	//One timestamp query pool per frame in flight, only where the device reports the capability.
 

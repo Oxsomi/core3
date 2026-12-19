@@ -574,39 +574,33 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 	{
 		using namespace oxc::c;
 
-		const struct {
-			const C8 *name;
-			F32 minLod, maxLod, mipBias;
-			U32 errorSubId;        //0: created
-		} rows[] = {
-			{ "highestMipBias", 1, 1, 4, 0 },
-			{ "lowestMipBias", 1, 1, -4, 0 },
-			{ "badLodRange", 2, 1, 0, 9 },
-			{ "badMipBias", 0, 1, 4.5f, 10 },
-			{ "badNegativeMipBias", 0, 1, -4.5f, 10 }
-		};
-
-		for(const auto &row : rows) {
+		const auto checkLod = [&](const C8 *name, F32 minLod, F32 maxLod, F32 mipBias, U32 errorSubId) {
 
 			SamplerInfo info = valid;
-			info.minLod = F32_castF16(row.minLod);
-			info.maxLod = F32_castF16(row.maxLod);
-			info.mipBias = F32_castF16(row.mipBias);
+			info.minLod = F32_castF16(minLod);
+			info.maxLod = F32_castF16(maxLod);
+			info.mipBias = F32_castF16(mipBias);
 
 			Error err = Error_none();
-			const Bool created = GraphicsDeviceRef_createSampler(
-				deviceRef, info, true, nullptr, &samplerName, &rawSampler, &err
-			);
+			gfx::Sampler result;
+			const Bool created = dev.createSampler(info, "LOD sampler", result, nullptr, true, &err);
 
-			if (!row.errorSubId) {
-				Test_assert(t, row.name, created);
-				RefPtr_dec(&rawSampler);
-				continue;
-			}
+			const Bool refused =
+				!created && err.genericError == EGenericError_InvalidParameter &&
+				err.paramId == 1 && err.errorSubId == errorSubId;
 
-			Test_assert(t, row.name, !created && err.genericError == EGenericError_InvalidParameter &&
-				err.paramId == 1 && err.errorSubId == row.errorSubId
-			);
+			Test_assert(t, name, errorSubId ? refused : created);
+		};
+
+		checkLod("positiveMipBias", 1, 1, 4, 0);
+		checkLod("negativeMipBias", 1, 1, -4, 0);
+		checkLod("badLodRange", 2, 1, 0, 9);
+
+		if(dev.api() == EGraphicsApi_Direct3D12) {
+			checkLod("lowestMipBias", 0, 1, -16, 0);
+			checkLod("highestHalfMipBias", 0, 1, 15.984375f, 0);
+			checkLod("belowMinMipBias", 0, 1, -17, 10);
+			checkLod("aboveMaxMipBias", 0, 1, 16, 10);
 		}
 	}
 
