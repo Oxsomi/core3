@@ -1865,6 +1865,12 @@ void VK_WRAP_FUNC(CommandList_process)(
 							access = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 							break;
 
+						case ETransitionType_VertexIndex:
+							pipelineStage =
+								VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
+							access = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
+							break;
+
 						default:
 							break;
 					}

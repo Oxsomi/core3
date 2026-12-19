@@ -2150,6 +2150,11 @@ void DX_WRAP_FUNC(CommandList_process)(
 							access = D3D12_BARRIER_ACCESS_VERTEX_BUFFER;
 							break;
 
+						case ETransitionType_VertexIndex:
+							pipelineStage = D3D12_BARRIER_SYNC_VERTEX_SHADING | D3D12_BARRIER_SYNC_INDEX_INPUT;
+							access = D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER;
+							break;
+
 						default:
 							break;
 					}

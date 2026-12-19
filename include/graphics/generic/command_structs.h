@@ -127,6 +127,7 @@ typedef enum ETransitionType {
 	ETransitionType_Clear,
 	ETransitionType_Vertex,          //TODO: Generic read?
 	ETransitionType_Index,
+	ETransitionType_VertexIndex,     //One buffer read as both vertices and indices
 	ETransitionType_Indirect,
 	ETransitionType_ShaderRead,
 	ETransitionType_ShaderWrite,

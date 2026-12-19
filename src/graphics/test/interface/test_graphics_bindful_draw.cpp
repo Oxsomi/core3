@@ -545,7 +545,9 @@ extern "C" void Test_graphicsBindfulIndirect(oxc::c::Test *t, oxc::c::GraphicsDe
 
 extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
-	c::Test_setModule(t, "Bindful/drawFixed");
+	using namespace oxc::c;
+
+	Test_setModule(t, "Bindful/drawFixed");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
 	c::Error *e_rr = &t->err;
@@ -598,7 +600,7 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 	gfx::DepthStencil depth, msaaDepth, resolvedDepth;
 	gfx::RenderTexture msaaDepthColor;
 	gfx::Pipeline msaaDepthPipeline;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, drawArgs;
+	gfx::DeviceBuffer vertexBuffer, indexBuffer, sharedBuffer, drawArgs;
 	gfx::Pipeline flatPipeline, depthPipeline, vertexPipeline, mrtPipeline;
 	gfx::CommandList commandList, emptyList;
 
@@ -766,6 +768,25 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		"Fixed function indices", &dataRef, indexBuffer, nullptr, e_rr
 	));
 
+	//Both streams in one buffer: the vertices start at byte 16 and the indices at byte 52
+
+	U8 sharedData[sizeof(quad) + sizeof(quadIndices)]{};
+
+	Buffer_memcpy(Buffer_createRef(sharedData, sizeof(quad)), Buffer_createRefConst(quad, sizeof(quad)));
+
+	Buffer_memcpy(
+		Buffer_createRef(sharedData + sizeof(quad), sizeof(quadIndices)),
+		Buffer_createRefConst(quadIndices, sizeof(quadIndices))
+	);
+
+	dataRef = Buffer_createRefConst(sharedData, sizeof(sharedData));
+
+	Test_assert(t, "sharedBufferCreate", dev.createBufferData(
+		(EDeviceBufferUsage) (EDeviceBufferUsage_Vertex | EDeviceBufferUsage_Index | EDeviceBufferUsage_Indirect),
+		EGraphicsResourceFlag_None,
+		"Fixed function shared primitives", &dataRef, sharedBuffer, nullptr, e_rr
+	));
+
 	c::PipelineGraphicsInfo vertexInfo = flatInfo;
 	vertexInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(c::F32) * 2;
 	vertexInfo.vertexLayout.attributes[0] = { .format = c::ETextureFormatId_RG32f };
@@ -824,6 +845,105 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 			if(TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
 				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		}
+	}
+
+	SetPrimitiveBuffersCmd sharedPrimitives{};
+	sharedPrimitives.vertexBuffers[0] = sharedBuffer.handle();
+	sharedPrimitives.indexBuffer = sharedBuffer.handle();
+	sharedPrimitives.vertexOffsets[0] = 16;
+	sharedPrimitives.indexOffset = sizeof(quad) + 4;
+
+	if(sharedBuffer && vertexPipeline) {
+
+		Test_assert(t, "beginShared", commandList.begin(true, e_rr));
+
+		gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), vertexPipeline);
+
+		if(pass) {
+
+			const Bool bound = Test_assert(
+				t, "setSharedPrimitiveBuffers", pass.render.setPrimitiveBuffers(sharedPrimitives, e_rr)
+			);
+
+			//A buffer already merged into a vertex and an index read accepts both reads again
+
+			const Bool boundAgain = Test_assert(
+				t, "setSharedPrimitiveBuffersAgain", pass.render.setPrimitiveBuffers(sharedPrimitives, e_rr)
+			);
+
+			if(bound && boundAgain)
+				Test_assert(t, "drawSharedIndexed", pass.render.drawIndexed(6, 2, e_rr));
+
+			if (
+				bound && boundAgain && TestBindful_closeDraw(t, pass, commandList) &&
+				gfxtest::submitAndWait(t, dev, commandList)
+			)
+				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		}
+	}
+
+	//A refused call invalidates its recording, so drawIndirect on the shared buffer runs on a list of its own
+
+	if(sharedBuffer && vertexPipeline) {
+
+		gfx::CommandList list;
+
+		if (
+			Test_assert(t, "indirectListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
+			Test_assert(t, "indirectBegin", list.begin(true, e_rr))
+		) {
+
+			gfxtest::DrawPass pass = TestBindful_openDraw(t, list, 1, target.handle(), vertexPipeline);
+
+			if(pass) {
+
+				Test_assert(t, "indirectPrimitiveBuffers", pass.render.setPrimitiveBuffers(sharedPrimitives, e_rr));
+
+				Error err = Error_none();
+
+				const Bool indirectResult = pass.render.drawIndirect(sharedBuffer, 0, 1, false, &err);
+
+				Test_assert(t, "indirectAfterPrimitivesRefused", !indirectResult);
+				Test_assert(t, "indirectAfterPrimitivesError", err.genericError == EGenericError_InvalidOperation);
+				Test_assert(t, "indirectAfterPrimitivesParam", err.paramId == 0);
+				Test_assert(t, "indirectAfterPrimitivesSubId", err.errorSubId == 4);
+			}
+
+			(void) list.end(nullptr);
+		}
+	}
+
+	//The reverse order refuses at setPrimitiveBuffers itself, so it runs on a list of its own as well
+
+	if(sharedBuffer && vertexPipeline) {
+
+		gfx::CommandList list;
+
+		if (
+			Test_assert(t, "indirectFirstListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
+			Test_assert(t, "indirectFirstBegin", list.begin(true, e_rr))
+		) {
+
+			gfxtest::DrawPass pass = TestBindful_openDraw(t, list, 1, target.handle(), vertexPipeline);
+
+			if(pass) {
+
+				const Bool indirectResult = pass.render.drawIndirect(sharedBuffer, 0, 1, false, nullptr);
+
+				Test_assert(t, "indirectBeforePrimitives", indirectResult);
+
+				Error err = Error_none();
+
+				const Bool bound = pass.render.setPrimitiveBuffers(sharedPrimitives, &err);
+
+				Test_assert(t, "primitivesAfterIndirectRefused", !bound);
+				Test_assert(t, "primitivesAfterIndirectError", err.genericError == EGenericError_InvalidOperation);
+				Test_assert(t, "primitivesAfterIndirectParam", err.paramId == 0);
+				Test_assert(t, "primitivesAfterIndirectSubId", err.errorSubId == 4);
+			}
+
+			(void) list.end(nullptr);
 		}
 	}
 

@@ -375,6 +375,10 @@ clean:
 	return s_uccess;
 }
 
+static Bool ETransitionType_isPrimitiveRead(ETransitionType type) {
+	return type == ETransitionType_Vertex || type == ETransitionType_Index || type == ETransitionType_VertexIndex;
+}
+
 Bool CommandListRef_transitionBuffer(
 	CommandList *commandList,
 	DeviceBufferRef *buffer,
@@ -394,10 +398,18 @@ Bool CommandListRef_transitionBuffer(
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
 
-		if(oldState->type != type)
-			retError(clean, Error_invalidOperation(
-				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope!"
-			));
+		if(oldState->type != type) {
+
+			//The same buffer read as vertices and as indices in one scope is one read of both
+
+			if(!ETransitionType_isPrimitiveRead(oldState->type) || !ETransitionType_isPrimitiveRead(type))
+				retError(clean, Error_invalidOperation(
+					4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with another"
+					" type; only a vertex and an index read may share one"
+				));
+
+			oldState->type = ETransitionType_VertexIndex;
+		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);
 		return s_uccess;
