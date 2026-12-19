@@ -315,7 +315,7 @@ typedef struct DxCommandBufferState {
 	U8 colorCount;                                    //If inRender, how many colors are bound (upper mask = has depth)
 	U8 stencilRef, tempStencilRef;
 	U8 boundPrimitiveTopology;
-	U8 padding2;
+	Bool blendConstantsEmitted;                       //A fresh list's blend factor is the API default, not blendConstants
 
 	F32x4 blendConstants, tempBlendConstants;
 
