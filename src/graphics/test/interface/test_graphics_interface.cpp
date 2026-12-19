@@ -565,6 +565,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBlasCompaction(t, deviceRef);
 	c::Test_graphicsBlasGeometry(t, deviceRef);
 	c::Test_graphicsBlasScratch(t, deviceRef);
+	c::Test_graphicsBlasAlignment(t, deviceRef);
 	c::Test_graphicsOmmRayQuery(t, deviceRef);
 	c::Test_graphicsBindfulOmm(t, deviceRef);
 	c::Test_graphicsBindfulRayQueryGraphics(t, deviceRef);

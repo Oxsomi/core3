@@ -103,6 +103,7 @@ void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsBlasAlignment(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef);

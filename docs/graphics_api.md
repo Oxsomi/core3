@@ -1706,7 +1706,7 @@ In the example above, two AABBs are created from a buffer.
 - name: the debug name of the BLAS.
 - Depending on base.asConstructionType: (Geometry, AABB, Serialized):
   - EBLASConstructionType_AABB:
-    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8-byte aligned.
+    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8 byte aligned, and aabbBuffer's offset + aabbOffset has to be 8 byte aligned too.
     - aabbBuffer: DeviceData pointing to the U8[aabbStride].
   - EBLASConstructionType_Serialized
     - cpuData: contains a serialized version of the BLAS. Might become invalidated because of a driver update.
@@ -1715,7 +1715,7 @@ In the example above, two AABBs are created from a buffer.
     - indexFormatId: R16u, R32u or Undefined. The index format; if undefined, the mesh is unindexed.
     - positionBufferStride: >0 and <=2048. The stride between each vertex. It is more optimal to only have positions in this buffer, so building won't waste time looking at other data. This is generally the case for normal mobile rendering as well (or visibility buffer approaches). This stride needs to be a multiple of 2 (if 16-bit formats are used) or 4 (if 32-bit formats are used).
     - positionOffset: offset in the vertex to point to the position. Needs to be less than positionBufferStride (including the position itself).
-    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers.
+    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers; positionBuffer's offset + positionOffset has to be aligned to one component (2 or 4 bytes), indexBuffer's offset to one index.
 - One BLAS holds at most BLAS_MAX_PRIMITIVES (16Mi - 1) triangles or AABBs, summed over all its geometries, on every device and API: the minimum OxC3 requires of a device (see graphics_spec.md), so a BLAS that creates on one device creates on all of them. A larger mesh is split into several BLASes, each its own TLAS instance; more geometries in one BLAS don't lift the limit.
 - The acceleration structure and its scratch are each one buffer, so they are also capped by maxBufferSize, and how many bytes a primitive costs differs per driver. Under BLAS_MAX_PRIMITIVES a BLAS can still be too big for the device.
 
@@ -1799,7 +1799,7 @@ For GPU construction, the same can be done and has to follow the exact struct; e
   - ETLASConstructionType_Serialized:
     - Buffer cpuData: Indicates cpu memory that represents the TLAS. Might become invalidated because of a driver update.
   - UseDeviceMemory:
-    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU.
+    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU; its offset has to be 16 byte aligned.
   - else
     - cpuInstances: List of TLASInstance.
 
