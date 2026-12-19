@@ -521,6 +521,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsCommandValidation(t, deviceRef);
 	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
+	c::Test_graphicsReadOnlyDraw(t, deviceRef);
 	Test_graphicsRenderCallOps(t, deviceRef);
 	c::Test_graphicsStencilDraw(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);

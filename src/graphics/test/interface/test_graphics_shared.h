@@ -55,6 +55,7 @@ void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderCallOps(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef);
 
