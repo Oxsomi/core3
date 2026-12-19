@@ -25,6 +25,7 @@
 #include "platforms/platform.h"
 #include "platforms/logx.h"
 #include "platforms/linux/lwindow_structs.h"
+#include "ldata_device.h"
 #include "types/container/buffer.h"
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
@@ -125,7 +126,6 @@ void LWindowManager_register(
 	const C8 *interface,
 	U32 version
 ) {
-	(void) version;
 	CharString inter = CharString_createRefCStrConst(interface);
 
 	LWindowManager *data = (LWindowManager*) dataVoid;
@@ -136,6 +136,7 @@ void LWindowManager_register(
 	const CharString wlSeatName          = CharString_createRefCStrConst(wl_seat_interface.name);
 	const CharString wlOutputName        = CharString_createRefCStrConst(wl_output_interface.name);
 	const CharString wlSubcompositorName = CharString_createRefCStrConst(wl_subcompositor_interface.name);
+	const CharString wlDataDeviceName    = CharString_createRefCStrConst(wl_data_device_manager_interface.name);
 
 	if(CharString_equalsStringSensitive(&wlCompositorName, &inter)) {
 		data->compositor   = wl_registry_bind(registry, id, &wl_compositor_interface, 4);
@@ -158,6 +159,13 @@ void LWindowManager_register(
 	else if(CharString_equalsStringSensitive(&wlSubcompositorName, &inter)) {
 		data->subcompositor   = wl_registry_bind(registry, id, &wl_subcompositor_interface, 1);
 		data->subcompositorId = id;
+	}
+
+	else if(CharString_equalsStringSensitive(&wlDataDeviceName, &inter)) {
+		U32 bindVersion = version < 3 ? version : 3;
+		data->dataDeviceManager        = wl_registry_bind(registry, id, &wl_data_device_manager_interface, bindVersion);
+		data->dataDeviceManagerId      = id;
+		data->dataDeviceManagerVersion = bindVersion;
 	}
 
 	else if(CharString_equalsStringSensitive(&wlSeatName, &inter)) {
@@ -200,7 +208,11 @@ void LWindowManager_unregister(void *dataVoid, struct wl_registry *registry, U32
 	else if(id == data->subcompositorId)
 		data->subcompositor = NULL;
 
+	else if(id == data->dataDeviceManagerId)
+		LDataDevice_destroy(data);
+
 	else if(id == data->seatId) {
+		LDataDevice_destroy(data);
 		data->seat   = NULL;
 		data->seatId = 0;
 	}
@@ -336,6 +348,9 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 
 	LWindowManager *manager  = (LWindowManager*)w->platformData.ptr;
 
+	//platformData starts zeroed and 0 is a valid descriptor; claim "nothing being read" before anything can fail.
+	manager->dropFd = -1;
+
 	const C8 *waylandDisplay = getenv("GAMESCOPE_WAYLAND_DISPLAY");
 
 	if(waylandDisplay)
@@ -377,6 +392,8 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 
 	if(!manager->seat)
 		Log_warnLnx("WindowManager_createNative(): no wl_seat found, input will be unavailable");
+
+	LDataDevice_create(manager);
 
 	//Read cursor size from environment; default 24.
 	U64 cursorSize = 24;
@@ -465,6 +482,8 @@ Bool WindowManager_freeNative(WindowManager *w) {
 	if(manager->cursorTheme)
 		wl_cursor_theme_destroy(manager->cursorTheme);
 
+	LDataDevice_destroy(manager);
+
 	if(manager->seat)
 		wl_seat_destroy(manager->seat);
 
@@ -530,4 +549,6 @@ void WindowManager_updateExt(WindowManager *manager) {
 	else wl_display_cancel_read(display);
 
 	wl_display_dispatch_pending(display);
+
+	LDataDevice_update(lmanager);
 }

@@ -22,6 +22,7 @@
 
 #pragma once
 #include "types/base/types.h"
+#include "types/base/string_base.h"
 #include <wayland-client.h>
 #include <xdg_shell_client_protocol.h>
 #include <xdg_decoration_client_protocol.h>
@@ -55,6 +56,8 @@ typedef struct LOutputInfo {
  
 } LOutputInfo;
 
+typedef struct Window Window;
+
 typedef struct LWindowManager {
 
 	struct wl_registry_listener  listener;
@@ -84,9 +87,19 @@ typedef struct LWindowManager {
 	U32               outputIds[LWINDOW_MAX_OUTPUTS];
 	LOutputInfo       outputInfo[LWINDOW_MAX_OUTPUTS];
 
-} LWindowManager;
+	//File drops, see ldata_device.h
+	struct wl_data_device_manager *dataDeviceManager;
+	struct wl_data_device         *dataDevice;
+	struct wl_data_offer          *dragOffer;
+	Window                        *dropWindow;
+	U32 dataDeviceManagerId, dataDeviceManagerVersion;
+	CharString dropText;
+	Ns dropDeadline;
+	I32 dropFd;
+	Bool offerIsFiles;
+	Bool dragHasAction;
 
-typedef struct Window Window;
+} LWindowManager;
 
 typedef struct LWindow {
 
