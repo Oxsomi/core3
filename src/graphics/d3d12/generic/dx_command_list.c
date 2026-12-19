@@ -1489,7 +1489,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
 					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
-					const U32 stride = graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095;
+					const U16 stride = (U16) (graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095);
 
 					if (!bufferRef)
 						continue;

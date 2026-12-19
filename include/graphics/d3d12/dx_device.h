@@ -327,7 +327,7 @@ typedef struct DxCommandBufferState {
 	//The stride IASetVertexBuffers last left in each vertex slot. A stride belongs to the pipeline rather than
 	// to the buffer, so a pipeline switch can change it with buffer and offset untouched and the bind follows.
 
-	U32 boundVertexStrides[16];
+	U16 boundVertexStrides[16];
 
 	D3D12_VIEWPORT boundViewport, tempViewport;
 	D3D12_RECT boundScissor, tempScissor;
