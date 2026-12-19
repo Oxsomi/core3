@@ -1769,6 +1769,10 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	commandBuffer->boundScissor = (D3D12_RECT) { 0 };
 	commandBuffer->boundViewport = (D3D12_VIEWPORT) { 0 };
 	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
+
+	for(U32 i = 0; i < 16; ++i)
+		commandBuffer->boundVertexStrides[i] = 0;
+
 	commandBuffer->boundPrimitiveTopology = U8_MAX;
 	commandBuffer->stencilRef = 0;
 	commandBuffer->blendConstants = F32x4_zero();

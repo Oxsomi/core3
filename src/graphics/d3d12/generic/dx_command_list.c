@@ -1489,11 +1489,16 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
 					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
+					const U32 stride = graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095;
 
 					if (!bufferRef)
 						continue;
 
-					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
+					if (
+						temp->boundBuffers.vertexBuffers[i] != bufferRef ||
+						temp->boundBuffers.vertexOffsets[i] != offset ||
+						temp->boundVertexStrides[i] != stride
+					) {
 
 						if(start == 16)
 							start = i;
@@ -1502,6 +1507,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
+						temp->boundVertexStrides[i] = stride;
 					}
 
 					DeviceBuffer *buf = DeviceBufferRef_ptr(bufferRef);
@@ -1509,7 +1515,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					vertexBuffers[i] = (D3D12_VERTEX_BUFFER_VIEW) {
 						.BufferLocation = getDxDeviceAddress((DeviceData) { .buffer = bufferRef, .offset = offset }),
 						.SizeInBytes = (U32) (buf->resource.size - offset),
-						.StrideInBytes = graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095
+						.StrideInBytes = stride
 					};
 				}
 
