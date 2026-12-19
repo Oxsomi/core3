@@ -741,6 +741,91 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		const Bool ended = CommandListRef_endRenderExt(scope.raw(), e_rr);
 		Test_assert(t, "depthOnlyEnd: accepted", ended);
 	}
+
+	//A resolve-only pass still writes its destination, so it keeps its scope
+	// like a clear load does; a preserve-only pass writes nothing and stays hidden.
+
+	{
+		using namespace oxc::c;
+
+		gfx::RenderTexture resolveSource;
+
+		const Bool sourceCreated = dev.createRenderTexture(
+			16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Resolve source", resolveSource,
+			EMSAASamples_x4, nullptr, e_rr
+		);
+
+		Test_assert(t, "createResolveSource", sourceCreated);
+
+		if(!sourceCreated || !resolveSource.valid())
+			return;
+
+		gfx::CommandList resolveList = beginList(t, dev, "createResolveList");
+
+		if(!resolveList)
+			return;
+
+		const auto *resolvePtr = resolveList.data();
+
+		{
+			//Scope 1: a clear load on the MSAA source, kept for the resolve pass below
+
+			gfx::CommandScope sourceScope = resolveList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "sourceScope", (Bool) sourceScope);
+
+			AttachmentInfo sourceAttachment{};
+			sourceAttachment.image = resolveSource.handle();
+			sourceAttachment.load = ELoadAttachmentType_Clear;
+
+			CommandRender sourceRender = sourceScope.render(zero, zero, { sourceAttachment }, nullptr, e_rr);
+			Test_assert(t, "sourceRender", (Bool) sourceRender);
+			Test_assert(t, "sourceEndRender", sourceRender.end(e_rr));
+			Test_assert(t, "sourceEndScope", sourceScope.end(e_rr));
+
+			Test_assert(t, "resolveSourceKept", resolvePtr->activeScopes.list.length == 1);
+		}
+
+		{
+			//Scope 2: preserve the source and resolve it into the destination, without any draws
+
+			gfx::CommandScope resolveScope = resolveList.scope({}, 2, {}, e_rr);
+			Test_assert(t, "resolveScope", (Bool) resolveScope);
+
+			AttachmentInfo resolveAttachment{};
+			resolveAttachment.image = resolveSource.handle();
+			resolveAttachment.load = ELoadAttachmentType_Preserve;
+			resolveAttachment.resolveMode = EMSAAResolveMode_Average;
+			resolveAttachment.resolveImage = target.handle();
+
+			CommandRender resolveRender = resolveScope.render(zero, zero, { resolveAttachment }, nullptr, e_rr);
+			Test_assert(t, "resolveRender", (Bool) resolveRender);
+			Test_assert(t, "resolveEndRender", resolveRender.end(e_rr));
+			Test_assert(t, "resolveEndScope", resolveScope.end(e_rr));
+
+			Test_assert(t, "resolveOnlyKept", resolvePtr->activeScopes.list.length == 2);
+
+			if(resolvePtr->activeScopes.list.length == 2)
+				Test_assert(t, "resolveOnlyId", resolvePtr->activeScopes.list.ptr[1].scopeId == 2);
+		}
+
+		{
+			//Scope 3: preserve only, without a resolve: nothing is written, so the scope stays hidden
+
+			gfx::CommandScope preserveScope = resolveList.scope({}, 3, {}, e_rr);
+			Test_assert(t, "preserveScope", (Bool) preserveScope);
+
+			AttachmentInfo preserveAttachment{};
+			preserveAttachment.image = target.handle();
+			preserveAttachment.load = ELoadAttachmentType_Preserve;
+
+			CommandRender preserveRender = preserveScope.render(zero, zero, { preserveAttachment }, nullptr, e_rr);
+			Test_assert(t, "preserveRender", (Bool) preserveRender);
+			Test_assert(t, "preserveEndRender", preserveRender.end(e_rr));
+			Test_assert(t, "preserveEndScope", preserveScope.end(e_rr));
+
+			Test_assert(t, "preserveOnlyHidden", resolvePtr->activeScopes.list.length == 2);
+		}
+	}
 }
 
 // -- 23. CommandList resource set ------------------------------------------------

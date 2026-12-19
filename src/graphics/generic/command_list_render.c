@@ -391,6 +391,8 @@ Bool CommandListRef_startRenderExt(
 	AttachmentInfoInternal *attachments = (AttachmentInfoInternal*)(startRender + 1);
 	counter = 0;
 
+	Bool hasResolve = false;
+
 	for (U64 i = 0; i < (colors ? colors->length : 0) + (depthStencil && depthStencil->image); ++i) {
 
 		AttachmentInfo info;
@@ -407,6 +409,9 @@ Bool CommandListRef_startRenderExt(
 
 		if (!info.image)
 			continue;
+
+		if(info.resolveImage)
+			hasResolve = true;
 
 		if(colors && i < colors->length) {
 
@@ -488,10 +493,13 @@ Bool CommandListRef_startRenderExt(
 		0, e_rr
 	));
 
-	//A clear load is a side effect all by itself, so a pass without draws still has to keep its scope alive;
-	// otherwise endScope rewinds the scope as untouched and the clear silently never reaches the GPU
+	//A clear load or a resolve is a side effect all by itself, so a pass without draws still has to keep its scope
+	// alive; otherwise endScope rewinds the scope as untouched and the clear or resolve silently never reaches the GPU
 
-	if(startRender->clearMask || (startRender->flags & (EStartRenderFlags_ClearDepth | EStartRenderFlags_ClearStencil)))
+	if (
+		hasResolve || startRender->clearMask ||
+		(startRender->flags & (EStartRenderFlags_ClearDepth | EStartRenderFlags_ClearStencil))
+	)
 		commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
 	commandList->currentSize = size;
