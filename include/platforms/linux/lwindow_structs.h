@@ -87,7 +87,6 @@ typedef struct LWindowManager {
 	U32               outputIds[LWINDOW_MAX_OUTPUTS];
 	LOutputInfo       outputInfo[LWINDOW_MAX_OUTPUTS];
 
-	//File drops, see ldata_device.h
 	struct wl_data_device_manager *dataDeviceManager;
 	struct wl_data_device         *dataDevice;
 	struct wl_data_offer          *dragOffer;

@@ -345,7 +345,6 @@ static U32 WebWindow_claimCanvasId(const Window *w) {
 
 //Turns a name the browser handed over into one a path can carry: the separators, a colon and every control byte
 // become '_', the result is capped, and an empty name or a dot name becomes '_' so it cannot walk anywhere.
-//Nothing in the string helpers maps bytes to a replacement, so the bytes are walked here.
 
 static void WebWindow_cleanDropName(CharString name, C8 out[WEBWINDOW_DROP_NAME_SIZE]) {
 
@@ -362,8 +361,8 @@ static void WebWindow_cleanDropName(CharString name, C8 out[WEBWINDOW_DROP_NAME_
 	//A dot name is the one cleaned name that would still move out of the drop folder.
 
 	const CharString cleaned = CharString_createRefSized(out, length, true);
-	const Bool dotName = CharString_equalsCString(&cleaned, ".", EStringCase_Sensitive) ||
-		CharString_equalsCString(&cleaned, "..", EStringCase_Sensitive);
+	const Bool dotName = CharString_equalsCStringSensitive(&cleaned, ".") ||
+		CharString_equalsCStringSensitive(&cleaned, "..");
 
 	if(!length || dotName) {
 		out[0] = '_';

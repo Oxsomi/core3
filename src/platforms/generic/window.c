@@ -268,6 +268,9 @@ Bool Window_openDroppedFile(const Window *w, U64 i, Ns maxTimeout, FileHandleRef
 	if(!w)
 		retError(clean, Error_nullPointer(0, "Window_openDroppedFile()::w is required"));
 
+	if(!handle)
+		retError(clean, Error_nullPointer(3, "Window_openDroppedFile()::handle is required"));
+
 	if(i >= w->droppedFiles.length)
 		retError(clean, Error_outOfBounds(
 			1, i, w->droppedFiles.length,

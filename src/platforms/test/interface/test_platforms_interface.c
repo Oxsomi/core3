@@ -2017,8 +2017,6 @@ void Test_platformsEnvHpp(Test *t);
 void Test_platformsDropHpp(Test *t);
 void Test_platformsDropOpenHpp(Test *t);
 
-//Defined in the C++ TU test_platforms_uri_list.cpp.
-
 void Test_platformsUriList(Test *t);
 
 // -- entry point ---------------------------------------------------------------

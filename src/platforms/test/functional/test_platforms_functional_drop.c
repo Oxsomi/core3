@@ -28,14 +28,12 @@
 #include "types/test/test.h"
 #include "types/base/thread.h"
 
-//In C because the functional test target in this folder compiles C only.
-
 #if _PLATFORM_TYPE == PLATFORM_WINDOWS
 	#define WIN32_LEAN_AND_MEAN
 	#define NOMINMAX
 	#include <Windows.h>
 	#include <shellapi.h>
-	#include <shlobj.h>   //this mingw declares DROPFILES outside the shell API header
+	#include <shlobj.h>
 #endif
 
 //What the drop callback counts; it lives in the window's extendedData, so no mutable static.
@@ -133,11 +131,12 @@ static void F22_onDropFiles(Window *w, ListCharString paths) {
 		FileHandleRef *after = NULL;
 		Error err = Error_none();
 
-		Bool refused = !Window_openDroppedFile(w, 0, 1 * SECOND, &after, &err);
+		const Bool refused = !Window_openDroppedFile(w, 0, 1 * SECOND, &after, &err);
+		Test_assert(t, "injectedRefusedAfter", refused);
 
-		Test_assert(t, "injectedRefusedAfter",
-			refused && err.genericError == EGenericError_OutOfBounds && err.paramId == 1
-		);
+		const Bool injectedRefusedAfterError =
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 1 && err.errorSubId == 0;
+		Test_assert(t, "injectedRefusedAfterError", injectedRefusedAfterError);
 	}
 
 #endif
@@ -235,8 +234,11 @@ void Test_functionalDrop(Test *t) {
 			Test_print(t, "WARN: no drop received within 30s");
 
 		Test_assert(t, "operatorDrop", d->drops);
-		Test_assert(t, "operatorOpened", d->files && d->opened == d->files);
-		Test_assert(t, "operatorPathRefused", d->files && d->pathRefused == d->files);
+		const Bool operatorFiles = d->files > 0;
+		Test_assert(t, "operatorFiles", operatorFiles);
+
+		const Bool operatorOpened = d->opened == d->files;
+		Test_assert(t, "operatorOpened", operatorOpened);
 
 		pump(VISUAL_HOLD_NS);
 

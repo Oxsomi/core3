@@ -352,12 +352,10 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_setEnv(t, name, NULL);
 }
 
-//The file-drop dispatch rows: the member form, the plain form, empty Callbacks and an unfinalized window.
 namespace {
 	oxc::c::U64 plainDrops = 0;
 }
 
-//The member-form app records what the drop callback receives; it must outlive the window.
 struct Test_platformsDropApp {
 
 	oxc::c::U64 calls;
@@ -400,14 +398,25 @@ extern "C" void Test_platformsDropHpp(oxc::c::Test *t) {
 	Test_assert(t, "pushBack", ListCharString_pushBack(&paths, one, t->alloc, &t->err));
 
 	Window_dispatchDropFiles(manager.window(0).handle(), paths);
-	Test_assert(t, "the member callback fires once with count and path", app.calls == 1 && app.count == 1 && app.matches);
+	const Bool oneCall = app.calls == 1;
+	const Bool oneFile = app.count == 1;
+	const Bool pathMatches = app.matches;
+	Test_assert(t, "the member callback fires once", oneCall);
+	Test_assert(t, "the member callback gets one path", oneFile);
+	Test_assert(t, "the member callback gets the dropped path", pathMatches);
 
 	Window_dispatchDropFiles(manager.window(1).handle(), paths);
 	Test_assert(t, "the plain callback fires", plainDrops == 1);
 
 	const win::Window empty = manager.window(2);
 	Window_dispatchDropFiles(empty.handle(), paths);
-	Test_assert(t, "a window without a drop callback takes no drops", empty && !empty.handle()->callbacks.onDropFiles);
+	const Bool emptyValid = (Bool) empty;
+	Test_assert(t, "a window without a drop callback exists", emptyValid);
+
+	if(emptyValid) {
+		const Bool noCallback = !empty.handle()->callbacks.onDropFiles;
+		Test_assert(t, "a window without a drop callback takes no drops", noCallback);
+	}
 
 	win::Window member = manager.window(0);
 	member.handle()->flags = (EWindowFlags) (member.handle()->flags & ~EWindowFlags_IsFinalized);
@@ -420,7 +429,6 @@ extern "C" void Test_platformsDropHpp(oxc::c::Test *t) {
 	Test_setModule(t, NULL);
 }
 
-//Opens the files of its drop: the first lies in the working directory, the second outside of it and doesn't exist.
 struct Test_platformsDropOpenApp {
 
 	oxc::c::Test *t;
@@ -446,15 +454,30 @@ struct Test_platformsDropOpenApp {
 		oxc::FileHandle other;
 
 		const Bool outside = w.openDroppedFile(1, other, &err);
-		Test_assert(t, "outsideReachesDisk", !outside && err.genericError == EGenericError_Stderr);
+		Test_assert(t, "outsideReachesDisk", !outside);
+
+		const Bool outsideReachesDiskError =
+			err.genericError == EGenericError_Stderr && err.paramId == 0 && err.errorSubId == 0;
+		Test_assert(t, "outsideReachesDiskError", outsideReachesDiskError);
 
 		const file::Types types(t->alloc);
 		const Bool viaPath = oxc::FileHandle::open(StringView(paths.ptr[1]), types, other, EFileOpenType_Read, false, &err);
-		Test_assert(t, "outsideRefusedByPath", !viaPath && err.genericError == EGenericError_Unauthorized);
+		Test_assert(t, "outsideRefusedByPath", !viaPath);
+
+		const Bool viaPathError = err.genericError == EGenericError_Unauthorized && err.paramId == 0 && err.errorSubId == 0;
+		Test_assert(t, "outsideRefusedByPathError", viaPathError);
 
 		const Bool pastEnd = w.openDroppedFile(2, other, &err);
-		Test_assert(t, "pastEndRefused", !pastEnd && err.genericError == EGenericError_OutOfBounds);
-		Test_assert(t, "pastEndParam", err.paramId == 1);
+		Test_assert(t, "pastEndRefused", !pastEnd);
+
+		const Bool pastEndError = err.genericError == EGenericError_OutOfBounds && err.paramId == 1 && err.errorSubId == 0;
+		Test_assert(t, "pastEndError", pastEndError);
+
+		const Bool noHandle = Window_openDroppedFile(w.handle(), 0, 1 * SECOND, nullptr, &err);
+		Test_assert(t, "noHandleRefused", !noHandle);
+
+		const Bool noHandleError = err.genericError == EGenericError_NullPointer && err.paramId == 3 && err.errorSubId == 0;
+		Test_assert(t, "noHandleError", noHandleError);
 	}
 };
 
@@ -497,10 +520,16 @@ extern "C" void Test_platformsDropOpenHpp(oxc::c::Test *t) {
 		oxc::FileHandle after;
 
 		const Bool late = w.openDroppedFile(0, after, &err);
-		Test_assert(t, "refusedAfterCallback", !late && err.genericError == EGenericError_OutOfBounds);
+		Test_assert(t, "refusedAfterCallback", !late);
+
+		const Bool refusedAfterCallbackError =
+			err.genericError == EGenericError_OutOfBounds && err.paramId == 1 && err.errorSubId == 0;
+		Test_assert(t, "refusedAfterCallbackError", refusedAfterCallbackError);
 
 		oxc::Buffer read(*t->alloc);
-		Test_assert(t, "handleOutlivesCallback", app.file.read(read, 0, 0, &t->err) && Buffer_eq(read.handle(), payload));
+		const Bool readOk = app.file.read(read, 0, 0, &t->err);
+		Test_assert(t, "handleOutlivesCallback", readOk);
+		Test_assert(t, "handleOutlivesCallbackData", Buffer_eq(read.handle(), payload));
 	}
 
 	app.file.release();

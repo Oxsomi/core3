@@ -260,7 +260,7 @@ Bool Window_resizeCPUBuffer(Window *w, Bool copyData, I32x2 newSize, Error *e_rr
 Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
 
 //Opens file i of the drop that onDropFiles is handling for reading, also outside the working directory.
-// Refused outside of the callback; the handle stays valid after it.
+// Refused for a NULL window or handle and outside of the callback; the handle stays valid after it.
 
 Bool Window_openDroppedFile(const Window *w, U64 i, Ns maxTimeout, FileHandleRef **handle, Error *e_rr);
 
