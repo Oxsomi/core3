@@ -788,7 +788,7 @@ A graphics resource consists of the following:
   - ExposeBindlessWrite: ^ but for read/write access (an RW descriptor).
   - ExposeBindless: Both of the above (ExposeBindlessRead | ExposeBindlessWrite).
   - Composite flag values: ShaderRWBindful (ShaderRead | ShaderWrite), ShaderReadBindless (ShaderRead | ExposeBindlessRead), ShaderWriteBindless (ShaderWrite | ExposeBindlessWrite) and ShaderRWBindless (all four) are combinations of the flags above.
-  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up.
+  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up. createTexture and createRenderTexture refuse InternalWeakDeviceRef and InternalOwnsImages with InvalidParameter; the buffer creators refuse InternalOwnsImages.
   - CPUReadBit: Internal only; places the allocation in CPU readable memory (D3D12 readback heap) for the pullRegion staging buffer. It doesn't compose with user resources: readback heap buffers are limited to copy destination use, mappedMemoryExt isn't meant for direct access and nothing would report when the GPU's writes became visible. Use pullRegion, which handles all of that.
   - DemoteFirst: video memory the OS may move to host memory before the device's other video memory when the adapter runs short, for a cache whose contents also live elsewhere. A DeviceBuffer or an app-created texture (DeviceTexture, RenderTexture, DepthStencil) gets memory of its own, sized to it, at a low residency priority (D3D12 `D3D12_RESIDENCY_PRIORITY_LOW`; Vulkan priority 0.25 where `VK_EXT_memory_priority` is enabled), and its block records `EDeviceMemoryPriority_Low`; a demoted render target or depth stencil drops to that Low, below the High a dedicated one that is not demoted gets. It is a hint the OS and driver may ignore. CPUAllocatedBit (so HostMemory too) and CPUReadBit are refused, and so are swapchain images, which are not app-allocated; it composes with CPUBacked and the shader flags.
   - Only relevant for DeviceTexture and DeviceBuffer:
@@ -1275,7 +1275,7 @@ The graphics pipeline has the following properties:
 - topologyMode: type of mesh topology.
   - Defaults to TriangleList if not specified.
   - TriangleList, TriangleStrip, LineList, LineStrip, PointList, TriangleListAdj, TriangleStripAdj, LineListAdj, LineStripAdj.
-- patchControlPoints: Defines the number of tessellation points (max 32).
+- patchControlPoints: Defines the number of tessellation points (1 to 32). Only used with, and required for, a hull and domain shader.
 - Using DirectRendering:
   - If DirectRendering is enabled, a simpler way of creating can be used to aid porting and simplify development for desktop.
   - attachmentCountExt: how many render targets should be used.
@@ -1571,7 +1571,7 @@ Contains the following properties:
   - AllowUpdate (0): refitting is allowed. This is a faster way of updating acceleration structures, but at the cost of traversal time. See Refitting below.
   - AllowCompaction (1): compaction is allowed. The flag on its own changes nothing about memory; it makes `CommandListRef_compactBLASExt` legal on the structure, and recording that copy is what reclaims the space.
   - FastTrace (2): optimize trace times over build times / memory.
-  - FastBuild (3): optimize build times over trace times / memory.
+  - FastBuild (3): optimize build times over trace times / memory. Can't be combined with FastTrace.
   - MinimizeMemory (4): optimize memory over trace times / build times.
   - Reserved5 (5): reserved.
   - DisableAutomaticUpdate (6): next submitCommands shouldn't build this acceleration structure. This is useful when the mesh has to be initialized by the GPU using commands first (such as copies, compute or stream out).
@@ -2164,7 +2164,7 @@ gotoIfError3(clean, CommandListRef_endRenderExt(commandList, e_rr));
 
 *Keep in mind that during the scope, you can't transition the resources passed into the attachments of the active render call. They're not allowed to be used as a read (SRV) or write textures (UAV); they're only allowed to be output attachments (RTV). Doing otherwise will cause the command list to give an error and remove the current scope.*
 
-Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed. If this is required, the developer can end the render and restart it after this operation.
+Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed, and neither are (indirect) dispatches and dispatchRays. If this is required, the developer can end the render and restart it after this operation.
 
 A graphics pipeline for use with DirectRendering needs to set the attachment count (and format(s)) or the depth stencil format. One that doesn't use direct rendering can't be used.
 

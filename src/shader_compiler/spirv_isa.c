@@ -82,17 +82,18 @@ Bool SpvISA_stageHasOfflinePath(Buffer spirv, const Allocator *alloc) {
 
 //Runs a tool bundled in the rga/ folder next to the executable (app-dir relative, so it resolves from any working
 // directory), falling back to a same-named tool on PATH.
-//Returns its exit code + captured stdout/stderr (caller frees).
+//Returns its exit code + captured stdout/stderr. Process_run() allocates those captures with the platform
+// allocator, so free them with Platform_instance->alloc rather than the caller's allocator.
 
 static Bool SpvISA_runTool(
 	CharString appRelPath, CharString sysName, const ListCharString *args,
-	Buffer *stdOut, Buffer *stdErr, I32 *exitCode, const Allocator *alloc, Error *e_rr
+	Buffer *stdOut, Buffer *stdErr, I32 *exitCode, Error *e_rr
 ) {
 
 	Bool s_uccess = true;
 
 	#ifndef SUPPORTS_PROCESS
-		(void) appRelPath; (void) sysName; (void) args; (void) stdOut; (void) stdErr; (void) exitCode; (void) alloc;
+		(void) appRelPath; (void) sysName; (void) args; (void) stdOut; (void) stdErr; (void) exitCode;
 		retError(clean, Error_unsupportedOperation(0, "SpvISA_runTool() process spawning isn't supported on this platform"));
 	#else
 
@@ -103,23 +104,23 @@ static Bool SpvISA_runTool(
 		Bool launched = Process_run(appRelPath, true, args, NULL, 60 * SECOND, &out, &err, &res, &re);
 
 		if(!launched) {
-			Buffer_free(&out, alloc);
-			Buffer_free(&err, alloc);
+			Buffer_free(&out, Platform_instance->alloc);
+			Buffer_free(&err, Platform_instance->alloc);
 			out = Buffer_createNull(); err = Buffer_createNull(); res = (ProcessResult) { 0 };
 			launched = Process_runSystem(sysName, args, NULL, 60 * SECOND, &out, &err, &res, &re);
 		}
 
 		if(!launched) {
-			Buffer_free(&out, alloc);
-			Buffer_free(&err, alloc);
+			Buffer_free(&out, Platform_instance->alloc);
+			Buffer_free(&err, Platform_instance->alloc);
 			retError(clean, Error_notFound(
 				0, 0, "SpvISA_runTool() couldn't launch the tool (bundle it in rga/utils next to the exe, or put it on PATH)"
 			));
 		}
 
 		if(res.timedOut) {
-			Buffer_free(&out, alloc);
-			Buffer_free(&err, alloc);
+			Buffer_free(&out, Platform_instance->alloc);
+			Buffer_free(&err, Platform_instance->alloc);
 			retError(clean, Error_timedOut(0, 60 * SECOND, "SpvISA_runTool() tool timed out"));
 		}
 
@@ -130,8 +131,8 @@ static Bool SpvISA_runTool(
 		// caller's availability probe skipping the phase once.
 
 		if((res.exitCode == 126 || res.exitCode == 127) && !Buffer_length(out) && !Buffer_length(err)) {
-			Buffer_free(&out, alloc);
-			Buffer_free(&err, alloc);
+			Buffer_free(&out, Platform_instance->alloc);
+			Buffer_free(&err, Platform_instance->alloc);
 			retError(clean, Error_notFound(
 				1, 0, "SpvISA_runTool() the tool exists but couldn't be executed (not executable, or a missing loader)"
 			));
@@ -142,11 +143,11 @@ static Bool SpvISA_runTool(
 
 		if(stdOut)
 			*stdOut = out;
-		else Buffer_free(&out, alloc);
+		else Buffer_free(&out, Platform_instance->alloc);
 
 		if(stdErr)
 			*stdErr = err;
-		else Buffer_free(&err, alloc);
+		else Buffer_free(&err, Platform_instance->alloc);
 
 	#endif
 
@@ -570,7 +571,7 @@ Bool SpvISA_disassemble(
 	gotoIfError3(clean, SpvISA_runTool(
 		CharString_createRefCStrConst(isWin ? "rga/utils/amdllpc.exe" : "rga/utils/amdllpc"),
 		CharString_createRefCStrConst(isWin ? "amdllpc.exe" : "amdllpc"),
-		&llpcArgs, &llpcOut, &llpcErr, &llpcExit, alloc, e_rr
+		&llpcArgs, &llpcOut, &llpcErr, &llpcExit, e_rr
 	));
 
 	//amdllpc can exit 0 yet emit nothing (an unsupported gfxip prints "Invalid gfxip" and produces no output), so a
@@ -616,8 +617,8 @@ clean:
 	CharString_free(&gfxipArg, alloc);
 	CharString_free(&inputArg, alloc);
 	Buffer_free(&asmText, Platform_instance->alloc);
-	Buffer_free(&llpcOut, alloc);
-	Buffer_free(&llpcErr, alloc);
+	Buffer_free(&llpcOut, Platform_instance->alloc);
+	Buffer_free(&llpcErr, Platform_instance->alloc);
 	ListCharString_free(&llpcArgs, alloc);        //Elements are refs into owned strings freed above
 	return s_uccess;
 }
@@ -649,8 +650,8 @@ Bool SpvISA_listSupportedTargets(const Allocator *alloc, ListCharString *out, Er
 
 		CharString_free(&gfxip, alloc);
 		CharString_free(&gfxipArg, alloc);
-		Buffer_free(&llpcOut, alloc);
-		Buffer_free(&llpcErr, alloc);
+		Buffer_free(&llpcOut, Platform_instance->alloc);
+		Buffer_free(&llpcErr, Platform_instance->alloc);
 		ListCharString_free(&args, alloc);
 
 		gotoIfError3(clean, SpvISA_gfxipArg(CharString_createRefCStrConst(candidates[i].gfx), alloc, &gfxip, e_rr));
@@ -664,7 +665,7 @@ Bool SpvISA_listSupportedTargets(const Allocator *alloc, ListCharString *out, Er
 		gotoIfError3(clean, SpvISA_runTool(
 			CharString_createRefCStrConst(isWin ? "rga/utils/amdllpc.exe" : "rga/utils/amdllpc"),
 			CharString_createRefCStrConst(isWin ? "amdllpc.exe" : "amdllpc"),
-			&args, &llpcOut, &llpcErr, &exitCode, alloc, e_rr
+			&args, &llpcOut, &llpcErr, &exitCode, e_rr
 		));
 
 		//Supported iff amdllpc didn't reject the gfxip (it then just errors on the missing input file, which is fine)
@@ -685,7 +686,7 @@ clean:
 	CharString_free(&gfxipArg, alloc);
 	CharString_free(&line, alloc);
 	ListCharString_free(&args, alloc);
-	Buffer_free(&llpcOut, alloc);
-	Buffer_free(&llpcErr, alloc);
+	Buffer_free(&llpcOut, Platform_instance->alloc);
+	Buffer_free(&llpcErr, Platform_instance->alloc);
 	return s_uccess;
 }

@@ -514,7 +514,9 @@ extern "C" Bool Compiler_processDXIL(
 			));
 		}
 
-		for(U64 j = 0, outputC = 0, inputC = 0; j < (U64) refl.OutputParameters + refl.InputParameters; ++j) {
+		U64 inputC = 0;
+
+		for(U64 j = 0, outputC = 0; j < (U64) refl.OutputParameters + refl.InputParameters; ++j) {
 
 			Bool isOutput = j < refl.OutputParameters;
 			ESBType *inputTypes = isOutput ? outputs : inputs;
@@ -637,13 +639,36 @@ extern "C" Bool Compiler_processDXIL(
 			ESBType type = (ESBType) ESBType_create(stride, prim, vec, ESBMatrix_N1);
 			U64 *counter = isOutput ? &outputC : &inputC;
 
-			if(inputTypes[*counter] || *counter >= 16)
+			if(*counter >= 16 || inputTypes[*counter])
 				retError(clean, Error_invalidState(
 					0, "Compiler_processDXIL() output/input location is already defined or out of bounds"
 				));
 
 			semantics[*counter] = semanticValue;
 			inputTypes[(*counter)++] = type;
+		}
+
+		//A vertex layout binds TEXCOORDn at attribute n, even when the signature skips slots.
+		//Mixed semantic names can share an index, so those signatures keep their declaration order.
+
+		if(toCompile->stageType == EGfxPipelineStage_Vertex && !inputSemanticCount) {
+
+			ESBType attributes[16]{};
+
+			for(U64 j = 0; j < inputC; ++j) {
+
+				const U8 slot = inputSemantics[j];
+
+				if(attributes[slot])
+					retError(clean, Error_invalidState(0, "Compiler_processDXIL() duplicate vertex input location"));
+
+				attributes[slot] = inputs[j];
+			}
+
+			for(U8 j = 0; j < 16; ++j) {
+				inputs[j] = attributes[j];
+				inputSemantics[j] = attributes[j] ? j : 0;
+			}
 		}
 
 		for (U32 j = 0; j < refl.ConstantBuffers; ++j) {        //Validate buffers

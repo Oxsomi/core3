@@ -926,6 +926,32 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 	Test_assert(t, "detectedPushDescriptors", pushDesc.list.bindings.length >= 1);
 	Test_assert(t, "detectedPushFlag", pushDesc.list.flags & c::EDescriptorLayoutFlags_HasPushDescriptors);
 
+	//An output that's already used is refused and keeps its flags, even if it only holds a name
+
+	{
+		using namespace oxc::c;
+
+		ListU32 usedEntries{};
+		DescriptorBinding usedPush{};
+		CharString usedName = name("usedName");
+		OwnedLayoutInfo usedInfo(alloc), usedPushDesc(alloc);
+
+		const Bool usedSetup =
+			ListU32_createRefConst(&idFalse, 1, &usedEntries, e_rr) &&
+			ListCharString_pushBack(&usedPushDesc.list.bindingNames, usedName, alloc, e_rr);
+
+		Error usedErr = Error_none();
+		const Bool detected = GraphicsDeviceRef_detectLayoutFromEntries(
+			deviceRef, &shader.list, &usedEntries, EDescriptorLayoutFlags_None,
+			EDetectDescriptorLayoutFlags_AssumePushDescriptors, nullptr, nullptr, &usedPush, &usedInfo.list,
+			&usedPushDesc.list, &usedErr
+		);
+
+		Test_assert(t, "usedPushSetup", usedSetup);
+		Test_assert(t, "usedPushRefused", !detected && usedErr.genericError == EGenericError_InvalidParameter);
+		Test_assert(t, "usedPushFlagsKept", usedPushDesc.list.flags == EDescriptorLayoutFlags_None);
+	}
+
 	//The detected layouts have to round trip through real creation, since that's what they're for
 
 	if(!Test_assert(t, "createReflectedPushDesc", dev.createDescriptorLayout(
