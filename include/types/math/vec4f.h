@@ -204,8 +204,10 @@ static inline F32x4 F32x4_lerp(F32x4 a, F32x4 b, F32 perc) {
 
 //Texture packing
 
+//The top byte is ignored; with it v wouldn't fit in the 24 bits an F32 can represent exactly.
 static inline F32x4 F32x4_rgb8Unpack(U32 v) {
-	const F32x4 rgb8 = F32x4_floor(F32x4_div(F32x4_trunc3(F32x4_xxxx4((F32) v)), F32x4_create4(0x10000, 0x100, 0x1, 0x1)));
+	const F32x4 rgb = F32x4_trunc3(F32x4_xxxx4((F32) (v & 0xFFFFFF)));
+	const F32x4 rgb8 = F32x4_floor(F32x4_div(rgb, F32x4_create4(0x10000, 0x100, 0x1, 0x1)));
 	return F32x4_div(F32x4_floor(F32x4_mod(rgb8, F32x4_xxxx4(0x100))), F32x4_xxxx4(0xFF));
 }
 

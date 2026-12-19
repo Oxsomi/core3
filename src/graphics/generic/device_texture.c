@@ -299,6 +299,16 @@ Bool GraphicsDeviceRef_createTexture(
 			2, 0, "GraphicsDeviceRef_createTexture()::flag ShaderWrite is disallowed on DeviceTexture"
 		));
 
+	if(flag & EGraphicsResourceFlag_InternalWeakDeviceRef)
+		retError(clean, Error_invalidParameter(
+			3, 1, "GraphicsDeviceRef_createTexture()::flag InternalWeakDeviceRef is only for the device"
+		));
+
+	if(flag & EGraphicsResourceFlag_InternalOwnsImages)
+		retError(clean, Error_invalidParameter(
+			3, 2, "GraphicsDeviceRef_createTexture()::flag InternalOwnsImages is only for swapchains"
+		));
+
 	const ETextureFormat format = ETextureFormatId_unpack[formatId];
 	const U64 texSize = ETextureFormat_getSize(format, width, height, length);
 

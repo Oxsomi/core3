@@ -241,6 +241,17 @@ def main():
 		out = run(exe, ["file", "data", "-input", combined])
 		check(out.count("length =") == 5, "oiDL combine (3 + 2) -> exactly 5 entries")
 
+		# oiDL from a single file: the entry holds the file's bytes.
+		single = p("single.bin")
+		write(single, "hello-bytes")
+		singleDL = p("single.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", single, "-output", singleDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", singleDL], contains=["length = 11"])
+		singleOut = p("singleOut")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", singleDL, "-output", singleOut], contains=["Converted"])
+		check(read_bytes(os.path.join(singleOut, "0.bin")) == b"hello-bytes",
+			"oiDL from a single file holds the file's bytes")
+
 		# ---- aes key input: -aes / -aes-file / --aes-stdin -----------------------------------------
 		# The GMAC tag depends only on (input, key), so the same key supplied three ways must produce the identical tag.
 		# Exercises the shared CLI_getAesKey decoder (hex arg, hex file, raw file, stdin).
@@ -278,6 +289,26 @@ def main():
 		run(exe, ["file", "encr", "-input", plain, "-output", encf, "-aes-file", keyhex], contains=["Converted"])
 		run(exe, ["file", "decr", "-input", encf, "-output", decf, "-aes-file", keyhex], contains=["Converted"])
 		check(read_bytes(decf) == read_bytes(plain) and read_bytes(decf) != b"", "encr/decr round-trip via -aes-file")
+
+		# --aes-stdin must reach the converters and encr/decr just like -aes and -aes-file do
+		encs = p("plain.encs")
+		code, _ = call(exe, ["file", "encr", "-input", plain, "-output", encs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "list", "-oiCA", encs])[0] != 0, "encr --aes-stdin encrypts")
+
+		decs = p("plain.decs")
+		code, _ = call(exe, ["file", "decr", "-input", enc, "-output", decs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and read_bytes(decs) == read_bytes(plain), "decr --aes-stdin round-trip")
+
+		stdinDL = p("stdin.oiDL")
+		code, _ = call(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", stdinDL, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "data", "-input", stdinDL])[0] != 0, "oiDL to --aes-stdin encrypts")
+
+		keyDL = p("key.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", keyDL, "-aes", AES_KEY], contains=["Converted"])
+		code, out = call(exe, ["file", "from", "-format", "oiDL", "-input", keyDL, "-output", p("key_dl_out"), "--aes-stdin"],
+			stdin=AES_KEY)
+		check(code == 0 and "Converted" in out, "oiDL from --aes-stdin decrypts")
+
 		run(exe, ["file", "encr", "-input", plain, "-output", p("plain.nokey")], want_fail=True)
 
 		# ---- file utilities -----------------------------------------------------------------------

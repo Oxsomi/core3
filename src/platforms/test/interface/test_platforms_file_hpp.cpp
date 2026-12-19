@@ -24,6 +24,7 @@
 // whole, from an offset to its end and as a range inside it, with a read past the end refused, then adopted into
 // a FileStream that reads it back.
 
+#include "platforms/platform.hpp"
 #include "platforms/file.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which already

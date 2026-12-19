@@ -408,7 +408,7 @@ Bool CommandListRef_startRenderExt(
 		if (!info.image)
 			continue;
 
-		if(i < colors->length) {
+		if(colors && i < colors->length) {
 
 			startRender->activeMask |= (U8) 1 << i;
 

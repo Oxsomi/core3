@@ -42,6 +42,8 @@ typedef struct CLIConvert {
 	const FileInfo *inputInfo;
 	const CharString *output;
 	U32 encKey[8];
+	Bool hasKey;        //A key was given by -aes, -aes-file or --aes-stdin
+	U8 padding[7];
 } CLIConvert;
 
 Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr);

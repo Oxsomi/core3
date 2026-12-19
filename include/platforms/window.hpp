@@ -501,6 +501,19 @@ namespace oxc {
 			[[nodiscard]] c::Bool create(
 				c::WindowManagerCallbacks cb, c::U64 userData, c::Error *e_rr = nullptr
 			) noexcept {
+
+				//The registry and the user payload share one storage block: a wrapped sum would leave a manager
+				// reporting success with no storage behind it. Checked before the existing manager is released.
+
+				if(userData > c::U64_MAX - sizeof(Registry)) {
+					if(e_rr)
+						*e_rr = c::Error_overflow(
+							1, userData, sizeof(Registry), "create()::userData plus the registry size overflows"
+						);
+
+					return false;
+				}
+
 				release();
 				created = c::WindowManager_create(cb, sizeof(Registry) + userData, &self, e_rr);
 				initRegistry();
