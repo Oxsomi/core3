@@ -87,8 +87,9 @@ static void F22_onDropFiles(Window *w, ListCharString paths) {
 
 	//Posts a WM_DROPFILES with one path to the window and pumps until the callback ran; the window proc's
 	// DragFinish frees the block.
-	static void F22_injectDrop(Test *t, Window *w, F22Drop *d, const wchar_t *path, U64 pathChars) {
+	static void F22_injectDrop(Test *t, Window *w, const wchar_t *path, U64 pathChars) {
 
+		F22Drop *d = (F22Drop*) w->extendedData.ptrNonConst;
 		const U64 size = sizeof(DROPFILES) + (pathChars + 2) * sizeof(wchar_t);
 
 		DROPFILES *block = (DROPFILES*) GlobalAlloc(GHND, size);
@@ -167,7 +168,6 @@ void Test_functionalDrop(Test *t) {
 	}
 
 	Window *w = RefPtr_data(wRef, Window);
-	F22Drop *d = (F22Drop*) w->extendedData.ptrNonConst;
 
 	present(t, w);
 	pump(300 * MS);
@@ -198,7 +198,7 @@ void Test_functionalDrop(Test *t) {
 					WriteFile(file, "hello", 5, &written, NULL);
 					CloseHandle(file);
 
-					F22_injectDrop(t, w, d, path, chars);
+					F22_injectDrop(t, w, path, chars);
 					DeleteFileW(path);
 				}
 
@@ -213,6 +213,7 @@ void Test_functionalDrop(Test *t) {
 
 	#if _PLATFORM_TYPE != PLATFORM_ANDROID
 
+		F22Drop *d = (F22Drop*) w->extendedData.ptrNonConst;
 		*d = (F22Drop) { 0 };
 
 		Test_print(t, ">>> INTERACTIVE: Drag one or more files onto the window (30s) <<<");
