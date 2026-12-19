@@ -19,12 +19,10 @@
 */
 
 //platforms/generic/uri_list.c
-//
 //The text/uri-list parser behind the window file drop: each line holds one URI, and the absolute file:
-//entries become decoded paths.
+// entries become decoded paths.
 
 #include "platforms/generic/uri_list_internal.h"
-
 #include "types/base/c8.h"
 #include "types/base/string_read.h"
 #include "types/base/string_read_helper.h"
@@ -32,6 +30,9 @@
 
 //Decodes the percent escapes of one path into a fresh managed string.
 static Bool UriList_decodePath(CharString path, const Allocator *alloc, CharString *decoded, Error *e_rr) {
+
+	if(CharString_findFirstSensitive(&path, '%', 0, 0) == U64_MAX)
+		return CharString_createCopy(path, alloc, decoded, e_rr);
 
 	Bool s_uccess = true;
 	const U64 pathLength = CharString_length(path);
@@ -76,7 +77,6 @@ clean:
 Bool UriList_parse(CharString text, const Allocator *alloc, ListCharString *paths, Error *e_rr) {
 
 	Bool s_uccess = true;
-	ListCharString lines = (ListCharString) { 0 };
 	ListCharString made = (ListCharString) { 0 };
 	CharString decoded = CharString_createNull();
 
@@ -92,11 +92,10 @@ Bool UriList_parse(CharString text, const Allocator *alloc, ListCharString *path
 	if(CharString_length(text) > uriListMaxTextBytes)
 		retError(clean, Error_invalidParameter(0, 1, "UriList_parse()::text is over the drop size cap"));
 
-	gotoIfError3(clean, CharString_splitLine(text, alloc, &lines, e_rr));
+	U64 pos = 0;
+	CharString line = CharString_createNull();
 
-	for(U64 i = 0; i < lines.length; ++i) {
-
-		const CharString line = lines.ptr[i];
+	while(CharString_nextLine(text, &pos, &line)) {
 
 		if(!CharString_length(line) || line.ptr[0] == '#')
 			continue;
@@ -117,7 +116,7 @@ Bool UriList_parse(CharString text, const Allocator *alloc, ListCharString *path
 
 		const CharString host = CharString_createRefSizedConst(line.ptr + 7, hostEnd - 7, false);
 
-		if(hostEnd != 7 && !CharString_equalsCString(&host, "localhost", EStringCase_InsensitiveAscii))
+		if(hostEnd != 7 && !CharString_equalsCStringInsensitiveAscii(&host, "localhost"))
 			retError(clean, Error_invalidParameter(0, 9, "UriList_parse()::file URI host is neither empty nor localhost"));
 
 		const CharString path = CharString_createRefSizedConst(line.ptr + hostEnd, lineLength - hostEnd, false);
@@ -152,8 +151,6 @@ clean:
 		ListCharString_freeUnderlying(&made, alloc);
 		CharString_free(&decoded, alloc);
 	}
-
-	ListCharString_freeUnderlying(&lines, alloc);
 
 	return s_uccess;
 }

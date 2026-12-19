@@ -44,6 +44,8 @@ static const Accept accepts[] = {
 	{ "one file", "file:///tmp/a.txt", 1, "/tmp/a.txt", NULL },
 	{ "CRLF line endings", "file:///a\r\nfile:///b\r\n", 2, "/a", "/b" },
 	{ "LF line endings", "file:///a\nfile:///b", 2, "/a", "/b" },
+	{ "CR line endings", "file:///a\rfile:///b", 2, "/a", "/b" },
+	{ "a path without a percent", "file:///a/b.txt", 1, "/a/b.txt", NULL },
 	{ "comments and blank lines are skipped", "# a comment\n\nfile:///a\n\n# another\n", 1, "/a", NULL },
 	{ "a percent space", "file:///a%20b", 1, "/a b", NULL },
 	{ "a percent percent", "file:///a%25b", 1, "/a%b", NULL },
@@ -87,7 +89,7 @@ static const Refusal refusals[] = {
 //One accepted path equals want and ends at its NUL
 static Bool pathIs(const ListCharString &paths, U64 i, const C8 *want) {
 	const CharString path = paths.ptr[i];
-	return CharString_equalsCString(&path, want, EStringCase_Sensitive) &&
+	return CharString_equalsCStringSensitive(&path, want) &&
 		path.ptr[CharString_length(path)] == 0;
 }
 

@@ -32,6 +32,7 @@ void Test_baseString(Test *test);
 void Test_stringMut(Test *test);
 void Test_stringRead(Test *test);
 void Test_stringToken(Test *test);
+void Test_stringNextLine(Test *test);
 void Test_unicode(Test *test);
 void Test_buffer(Test *test);
 void Test_mathi(Test *test);
