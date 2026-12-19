@@ -581,14 +581,17 @@ class SourceLimitsTests(unittest.TestCase):
             for name, allowed in (
                 ("app/a.h", True), ("view/v.h", True), ("base/b.h", True), ("types/t.h", True),
                 ("local.h", True), ("gpu/g.h", False), ("graphics/g.h", False), ("../gpu/g.h", False),
-                ("..\\gpu\\g.h", False), ("../base/b.h", True), ("./nested/local.h", True)
+                ("..\\gpu\\g.h", False), ("../base/b.h", True), ("./nested/local.h", True), ("nested/local.h", False)
             ):
-                with self.subTest(name=name):
-                    source = '/*\n#include "gpu/g.h"\n*/\n#include "%s"\n' % name
-                    self.assertEqual(self.check(source, layers=layers), [] if allowed else [("layers", 4)])
+                source = '/*\n#include "gpu/g.h"\n*/\n#include "%s"\n' % name
+                for file in ("src/app/main.cpp", "include/app/app.hpp"):
+                    with self.subTest(name=name, file=file):
+                        self.assertEqual(self.check(source, path=file, layers=layers), [] if allowed else [("layers", 4)])
+            self.assertEqual(self.check("", path="src/absent/a.cpp", layers=layers), [("layers", 1)])
             for row, error in (
-                ("app: absent |", "absent"), ("app: app |", "cycle"), ("app: |\napp: |", "duplicate"),
-                ("absent: |", "absent"), ("app: base", "expected")
+                ("app: absent |", "unknown dependency 'absent' of 'app'"), ("app: app |", "dependency cycle at 'app'"),
+                ("app: view |\nview: app |", "dependency cycle at 'app'"), ("app: |\napp: |", ":2: duplicate module 'app'"),
+                ("absent: |", ":1: missing directory src/absent"), ("app: base", ":1: expected module: dependencies")
             ):
                 with self.subTest(row=row):
                     with open(path, "w", encoding="ascii") as output:
@@ -746,7 +749,8 @@ class ProjectConfigTests(unittest.TestCase):
                 with self.subTest(key=key):
                     code, output = run(options)
                     self.assertEqual((code, key in output), (2, True))
-            self.assertEqual(run({}, "app: missing |")[0], 2)
+            code, output = run({}, "app: missing |")
+            self.assertEqual((code, "unknown dependency 'missing' of 'app'" in output), (2, True))
             limits = {"fileLines": 5, "headerLines": 5, "functionLines": 1, "parameters": 1, "classMembers": 1}
             config = {"banner": {"file": "acme_banner.txt"}, "limits": limits, "braceSemicolon": True}
             code, output = run(config)

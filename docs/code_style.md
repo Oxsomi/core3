@@ -235,7 +235,7 @@ package ships the checker in `tools/style`, and `oxc3_add_style_check(NAME ROOT 
 
 A project can set positive integer limits in the `limits` object of its `--config` JSON.
 `fileLines` counts physical lines in every scanned file. `headerLines` overrides it for .h and .hpp files.
-For C and C++, `functionLines` counts both braces and everything between them, including lambdas.
+For C and C++, `functionLines` counts both braces and everything between them. A lambda counts for the function around it.
 `parameters` counts parameters of definitions, excluding types listed in `parametersIgnore`.
 `classMembers` counts non-static data members of classes, structs and unions, including templates.
 These checks skip ambiguous declarations.
@@ -246,7 +246,8 @@ Use `--layers src/modules.txt` or the `LAYERS` argument of `oxc3_add_style_check
 Each line has the form `module: dependencies | external_roots` with space-separated names.
 For example, `render: scene gpu | types` lets files under src/render and include/render include headers
 from render, scene, gpu, their transitive module dependencies and types. External roots are local to
-the declaring module. A bare filename is also allowed. Every module needs a directory under src.
+the declaring module. An include without a folder is always allowed. One that starts with ./ or ../ is resolved from the
+file it is in, and any other one has to start with a module or an external root. Every module needs a directory under src.
 Unknown dependencies, duplicate modules and dependency cycles fail configuration.
 
 `src/tools/check_docs.py` checks the markdown docs, except `docs/proposals/`, `docs/roadmap.md` and `Changelog.md`. An OxC3-style name (uppercase first letter, an underscore and a lowercase letter, e.g. `CharString_parseDec`) in a code span or in a fenced block that is untagged or tagged as C, C++, HLSL, CMake or Python must occur as a word in the code. A name that is deliberately not real goes in `PLACEHOLDER_NAMES` in the script, with the reason. Relative links must point at an existing file or directory and their `#anchor` at a heading of the target, using GitHub's slugs. `docs/OxC3_tool.md` must name every category, operation, format, flag and parameter the CLI defines in `src/tools/oxc3_cli/operations.c`, and every OxC3 flag it shows must exist there. The accepted and rejected examples in `src/tools/test_check_docs.py` run with the docs build target and as `OxC3_docs_test` in CTest.

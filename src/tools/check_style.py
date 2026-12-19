@@ -77,16 +77,18 @@
 #                                    [--max-warnings-per-file N]
 #                                    [--no-todo-report]
 #                                    [--config FILE]
+#                                    [--layers FILE]
 #                                    [--report FILE]
 #
 # --config FILE is a JSON file from a project built on OxC3 that carries its own
-# extensions, ignore prefixes, banner, path comment, banned rows and severities;
+# extensions, ignore prefixes, banner, path comment, banned rows, severities and size limits;
 # without it the built-in OxC3 defaults (DEFAULT_CONFIG below) apply unchanged.
+# --layers FILE lists the modules of that project and which of them each one may include from.
 # --report FILE writes {"rule": {"path": count}} with sorted keys for every rule
 # that fired; the run exits 0 when only rules of severity "report" fired.
 #
 # Exits with code 0 on success, 1 if any violation is found,
-# 2 if the config is refused (unknown key or rule name, wrong type, missing banner file, bad regex).
+# 2 if the config or the module list is refused (unknown key, rule or module, wrong type, missing banner file, bad regex).
 
 from __future__ import annotations        # PEP 585/604 style hints must not be evaluated on older Python (3.7/3.8)
 
