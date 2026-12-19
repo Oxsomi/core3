@@ -62,7 +62,6 @@ extern "C" {
 }
 
 //Member function form of the window callbacks, handling every callback the wrapper knows.
-//That is what forces detail::Bind<T> to instantiate all ten thunks.
 
 struct TypeCheckApp {
 
@@ -371,7 +370,7 @@ struct Test_platformsDropApp {
 		count = paths.length;
 		if(count == 1) {
 			const oxc::c::CharString path = paths.ptr[0];
-			matches = oxc::c::CharString_equalsCString(&path, "/dropped/one.txt", oxc::c::EStringCase_Sensitive) &&
+			matches = oxc::c::CharString_equalsCStringSensitive(&path, "/dropped/one.txt") &&
 				path.ptr[oxc::c::CharString_length(path)] == 0;
 		}
 	}
@@ -408,7 +407,7 @@ extern "C" void Test_platformsDropHpp(oxc::c::Test *t) {
 
 	const win::Window empty = manager.window(2);
 	Window_dispatchDropFiles(empty.handle(), paths);
-	Test_assert(t, "empty Callbacks is a no-op", empty && (empty.handle()->flags & EWindowFlags_IsFinalized));
+	Test_assert(t, "a window without a drop callback takes no drops", empty && !empty.handle()->callbacks.onDropFiles);
 
 	win::Window member = manager.window(0);
 	member.handle()->flags = (EWindowFlags) (member.handle()->flags & ~EWindowFlags_IsFinalized);
@@ -418,5 +417,95 @@ extern "C" void Test_platformsDropHpp(oxc::c::Test *t) {
 
 	ListCharString_freeUnderlying(&paths, t->alloc);
 	manager.release();
+	Test_setModule(t, NULL);
+}
+
+//Opens the files of its drop: the first lies in the working directory, the second outside of it and doesn't exist.
+struct Test_platformsDropOpenApp {
+
+	oxc::c::Test *t;
+	oxc::FileHandle file;
+
+	void onDropFiles(oxc::win::Window w, oxc::c::ListCharString paths) {
+
+		using namespace oxc;
+		using namespace oxc::c;
+
+		if(paths.length == 1)
+			return;
+
+		//A drop that arrives during the callback may not replace the one it is handling
+
+		ListCharString first{};
+		Test_assert(t, "firstFile", ListCharString_createRefConst(paths.ptr, 1, &first, &t->err));
+		Window_dispatchDropFiles(w.handle(), first);
+
+		Test_assert(t, "openDropped", w.openDroppedFile(0, file, &t->err));
+
+		Error err = Error_none();
+		oxc::FileHandle other;
+
+		const Bool outside = w.openDroppedFile(1, other, &err);
+		Test_assert(t, "outsideReachesDisk", !outside && err.genericError == EGenericError_Stderr);
+
+		const file::Types types(t->alloc);
+		const Bool viaPath = oxc::FileHandle::open(StringView(paths.ptr[1]), types, other, EFileOpenType_Read, false, &err);
+		Test_assert(t, "outsideRefusedByPath", !viaPath && err.genericError == EGenericError_Unauthorized);
+
+		const Bool pastEnd = w.openDroppedFile(2, other, &err);
+		Test_assert(t, "pastEndRefused", !pastEnd && err.genericError == EGenericError_OutOfBounds);
+		Test_assert(t, "pastEndParam", err.paramId == 1);
+	}
+};
+
+extern "C" void Test_platformsDropOpenHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	Test_setModule(t, "Window/openDroppedFile");
+
+	const c::Buffer payload = Buffer_createRefConst("dropped", 7);
+	const StringView loc("platform_test_dropped.bin");
+	const file::Types types(t->alloc);
+
+	const StringView outside(
+		_PLATFORM_TYPE == PLATFORM_WINDOWS ? "C:/oxc3_no_such_folder/a.bin" : "/oxc3_no_such_folder/a.bin"
+	);
+
+	String inside(*t->alloc);
+	win::Manager manager;
+	Test_platformsDropOpenApp app{ t, {} };
+
+	const Bool ready =
+		Test_assert(t, "write", file::write(payload, loc, types, 0, 0, 0, true, &t->err)) &&
+		Test_assert(t, "copyFolder", inside.createCopy(StringView(Platform_instance->defaultDir), &t->err)) &&
+		Test_assert(t, "appendName", inside.append(loc, &t->err)) &&
+		Test_assert(t, "Manager::create", manager.create(&t->err)) &&
+		Test_assert(t, "createWindow", manager.createWindow(
+			app, EResolution_get(EResolution_SD), "DropOpen", 0, &t->err, EWindowType_Virtual
+		));
+
+	const CharString files[] = { inside.handle(), outside.handle() };
+	ListCharString paths{};
+
+	if(ready && Test_assert(t, "paths", ListCharString_createRefConst(files, 2, &paths, &t->err))) {
+
+		const win::Window w = manager.window(0);
+		Window_dispatchDropFiles(w.handle(), paths);
+
+		Error err = Error_none();
+		oxc::FileHandle after;
+
+		const Bool late = w.openDroppedFile(0, after, &err);
+		Test_assert(t, "refusedAfterCallback", !late && err.genericError == EGenericError_OutOfBounds);
+
+		oxc::Buffer read(*t->alloc);
+		Test_assert(t, "handleOutlivesCallback", app.file.read(read, 0, 0, &t->err) && Buffer_eq(read.handle(), payload));
+	}
+
+	app.file.release();
+	manager.release();
+
+	Test_assert(t, "remove", file::remove(loc, t->alloc, &t->err));
 	Test_setModule(t, NULL);
 }

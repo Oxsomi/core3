@@ -119,6 +119,20 @@ namespace oxc {
 
 			c::Bool terminate() noexcept { return c::Window_terminate(self); }
 
+			//Opens file i of the drop that onDropFiles is handling for reading, also outside the working directory.
+			// Refused outside of the callback; the handle stays valid after it.
+
+			[[nodiscard]] c::Bool openDroppedFile(
+				c::U64 i, FileHandle &result, c::Error *e_rr = nullptr, c::Ns maxTimeout = 0
+			) const noexcept {
+
+				c::FileHandleRef *raw = nullptr;
+				const c::Bool opened = c::Window_openDroppedFile(self, i, maxTimeout, &raw, e_rr);
+
+				result = FileHandle::adopt(raw);
+				return opened;
+			}
+
 			//The per-window state slot:
 			// sized by createWindow's userData, zero-initialised by the C side.
 			//Returns nullptr rather than reinterpreting nothing when none was requested.
@@ -355,9 +369,8 @@ namespace oxc {
 			}
 
 			inline void onDropFiles(c::Window *w, c::ListCharString paths) noexcept {
-				Table *t = tableOf(w);
-
-				if(t && t->onDropFiles) t->onDropFiles(t->app, Window(w), paths);
+				if(Table *t = tableOf(w); t && t->onDropFiles)
+					t->onDropFiles(t->app, Window(w), paths);
 			}
 
 			//Member-function form:
@@ -617,6 +630,8 @@ namespace oxc {
 				c::I32x2 position, c::I32x2 minSize, c::I32x2 maxSize
 			) noexcept {
 
+				Registry *reg = detail::registryOf(&self);
+
 				c::WindowCallbacks raw{};
 				raw.onCreate = detail::onCreate;
 				raw.onResize = detail::onResize;
@@ -627,7 +642,11 @@ namespace oxc {
 				raw.onDeviceButton = detail::onButton;
 				raw.onDeviceAxis = detail::onAxis;
 				raw.onTypeChar = detail::onTypeChar;
-				raw.onDropFiles = detail::onDropFiles;
+
+				//A window only accepts drops when its app handles them
+
+				if(reg && reg->slots[reg->pending].table.onDropFiles)
+					raw.onDropFiles = detail::onDropFiles;
 
 				c::WindowRef *w = nullptr;
 
@@ -636,7 +655,6 @@ namespace oxc {
 					c::CharString_createRefCStrConst(title), raw, format, userData, &w, e_rr
 				);
 
-				Registry *reg = detail::registryOf(&self);
 				const c::U32 i = reg ? reg->pending : Registry::maxWindows;
 
 				if(reg)

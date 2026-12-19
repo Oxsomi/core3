@@ -108,6 +108,7 @@ static inline EResolution EResolution_create(I32x2 v) {
 
 typedef struct Window Window;
 typedef RefPtr WindowRef;
+typedef RefPtr FileHandleRef;
 
 typedef Bool (*WindowErroringCallback)(Window*, Error*);
 typedef void (*WindowCallback)(Window*);
@@ -216,6 +217,10 @@ typedef struct Window {
 	ListInputDevice devices;
 	ListMonitor monitors;
 
+	//The drop that onDropFiles is handling; empty outside of the callback
+
+	ListCharString droppedFiles;
+
 	//Data initialized by onCreate such as extended window data
 
 	Buffer extendedData;
@@ -253,6 +258,11 @@ static inline void *WindowRef_ext(WindowRef *ref) {
 
 Bool Window_resizeCPUBuffer(Window *w, Bool copyData, I32x2 newSize, Error *e_rr);
 Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
+
+//Opens file i of the drop that onDropFiles is handling for reading, also outside the working directory.
+// Refused outside of the callback; the handle stays valid after it.
+
+Bool Window_openDroppedFile(const Window *w, U64 i, Ns maxTimeout, FileHandleRef **handle, Error *e_rr);
 
 //Simple helper functions
 
