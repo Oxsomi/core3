@@ -23,8 +23,6 @@
 //Runs platforms/file.hpp's FileHandle, where test_platforms_hpp.cpp only compiles it: a file written, then read back
 // whole, from an offset to its end and as a range inside it, with a read past the end refused, then adopted into
 // a FileStream that reads it back.
-//Also the file:: wrappers of File_foreach and countAll over a small app-directory tree while
-// the working directory points elsewhere.
 
 #include "platforms/platform.hpp"
 #include "platforms/file.hpp"
