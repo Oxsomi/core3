@@ -724,7 +724,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuDesc = (D3D12_CPU_DESCRIPTOR_HANDLE) { .ptr = heap->cpuHandle.ptr };
 
-			for (U8 i = 0; i < imageClearCount; ++i) {
+			for(U64 i = 0; i < imageClearCount; ++i) {
 
 				ClearImageCmd image = ((const ClearImageCmd*) (data + sizeof(U64) * 2))[i];
 				RefPtr *active = image.image;
