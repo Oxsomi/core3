@@ -279,12 +279,12 @@ namespace oxc {
 				return reg->pending < Registry::maxWindows ? &reg->slots[reg->pending].table : nullptr;
 			}
 
-			inline c::Bool onCreate(c::Window *w, c::Error *e_rr) noexcept {
+			NO_SANITIZE_FUNCTION inline c::Bool onCreate(c::Window *w, c::Error *e_rr) noexcept {
 				Table *t = tableOf(w);
 				return t && t->onCreate ? t->onCreate(t->app, Window(w), e_rr) : true;
 			}
 
-			inline c::Bool onResize(c::Window *w, c::Error *e_rr) noexcept {
+			NO_SANITIZE_FUNCTION inline c::Bool onResize(c::Window *w, c::Error *e_rr) noexcept {
 				Table *t = tableOf(w);
 				return t && t->onResize ? t->onResize(t->app, Window(w), e_rr) : true;
 			}
@@ -294,7 +294,7 @@ namespace oxc {
 			// Window_free calls forgetWindow which calls this,
 			// so decrementing would re-enter the free that is already running.
 
-			inline void onDestroy(c::Window *w) noexcept {
+			NO_SANITIZE_FUNCTION inline void onDestroy(c::Window *w) noexcept {
 
 				Table *t = tableOf(w);
 
@@ -311,37 +311,42 @@ namespace oxc {
 			// so the thunk is always installed even when the consumer supplies none (WindowManager_createWindow
 			// requires it).
 
-			inline void onDraw(c::Window *w) noexcept {
+			NO_SANITIZE_FUNCTION inline void onDraw(c::Window *w) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onDraw) t->onDraw(t->app, Window(w));
 			}
 
-			inline void onUpdate(c::Window *w, c::F64 dt) noexcept {
+			NO_SANITIZE_FUNCTION inline void onUpdate(c::Window *w, c::F64 dt) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onUpdate) t->onUpdate(t->app, Window(w), dt);
 			}
 
-			inline void onCursorMove(c::Window *w) noexcept {
+			NO_SANITIZE_FUNCTION inline void onCursorMove(c::Window *w) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onCursorMove) t->onCursorMove(t->app, Window(w));
 			}
 
-			inline void onButton(c::Window *w, c::InputDevice *d, c::InputHandle h, c::Bool down) noexcept {
+			NO_SANITIZE_FUNCTION inline void onButton(
+				c::Window *w,
+				c::InputDevice *d,
+				c::InputHandle h,
+				c::Bool down
+			) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onButton) t->onButton(t->app, Window(w), d, h, down);
 			}
 
-			inline void onAxis(c::Window *w, c::InputDevice *d, c::InputHandle h, c::F32 v) noexcept {
+			NO_SANITIZE_FUNCTION inline void onAxis(c::Window *w, c::InputDevice *d, c::InputHandle h, c::F32 v) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onAxis) t->onAxis(t->app, Window(w), d, h, v);
 			}
 
-			inline void onTypeChar(c::Window *w, c::CharString str) noexcept {
+			NO_SANITIZE_FUNCTION inline void onTypeChar(c::Window *w, c::CharString str) noexcept {
 				Table *t = tableOf(w);
 
 				if(t && t->onTypeChar) t->onTypeChar(t->app, Window(w), str);

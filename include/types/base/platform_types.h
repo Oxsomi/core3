@@ -142,6 +142,15 @@ static_assert(sizeof(void*) == 8, "OxC3 is only supported on 64-bit");
 	#define __forceinline__ __attribute__((always_inline)) inline
 #endif
 
+//Marks a C++ function that C calls through a callback pointer: its mangled type differs from the pointer's, so clang's
+// function type check would report every call. Other compilers have no such check.
+
+#if _COMPILER == COMPILER_CLANG || _COMPILER == COMPILER_CLANG_CL || _COMPILER == COMPILER_EMSCRIPTEN
+	#define NO_SANITIZE_FUNCTION __attribute__((no_sanitize("function")))
+#else
+	#define NO_SANITIZE_FUNCTION
+#endif
+
 //Whether the transcendental _mm_*_ps intrinsics (pow, log, exp, sin, ...) and _mm_div_epi32 resolve.
 //They're Intel SVML, which MSVC and ICC ship but clang and gcc do not, on any platform.
 //clang-cl targets Windows and still lacks them, so this has to key off the compiler rather than the OS.
