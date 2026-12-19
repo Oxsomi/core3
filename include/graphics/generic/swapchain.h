@@ -81,7 +81,7 @@ typedef struct Swapchain {
 	// rotating the camera matrix and adjusting fov.
 	//This is set by the implementation, can't be manually turned off.
 	Bool requiresManualComposite;
-	U8 padding;
+	Bool resizePending;           //The previous images were retired and replacement is incomplete
 	U16 orientation;              //Orientation the swapchain was previously created with
 
 	U64 versionId;                //Everytime this swapchain changes format or is resized this will increase.
@@ -119,6 +119,9 @@ Bool GraphicsDeviceRef_createSwapchain(
 	SwapchainRef **ref,
 	Error *e_rr
 );
+
+//Resizes to the window's current size and format. Frames in flight that use the swapchain are waited for and their
+// pulls complete as usual. Pulls still queued are dropped: a stream callback gets success = false, the others never fire.
 
 Bool SwapchainRef_resize(SwapchainRef *swapchain, Error *e_rr);
 

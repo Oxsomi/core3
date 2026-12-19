@@ -35,13 +35,22 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	Bool s_uccess = true;
 
 	Swapchain *swapchain = NULL;
+	GraphicsDevice *device = NULL;
+	ELockAcquire acqDevice = ELockAcquire_Invalid;
 	ELockAcquire acqSwapchain = ELockAcquire_Invalid;
 
 	if(!swapchainRef || swapchainRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_Swapchain)
 		retError(clean, Error_nullPointer(0, "Swapchain_resize()::swapchain is required"));
 
 	swapchain = SwapchainRef_ptr(swapchainRef);
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+	device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+
+	//The device first, like a submit, so a resize on another thread can't deadlock with one
+
+	acqDevice = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acqDevice < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
 
 	acqSwapchain = SpinLock_lock(&swapchain->lock, U64_MAX);
 
@@ -56,17 +65,7 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
 	// retires the swapchain handle, since the presentation engine can hold images past any fence.
 
-	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
-
-	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
-
-	if(acq == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
-
-	if (any)
+	if(GraphicsDevice_isInAnyFlight(device, swapchainRef))
 		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
 	//Resize with same format and same size is a NOP
@@ -95,13 +94,28 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	if (
 		I32x2_x(newSize) == swapchain->base.width && I32x2_y(newSize) == swapchain->base.height &&
 		swapchain->base.textureFormatId == textureFormatId &&
-		swapchain->orientation == orientation
+		swapchain->orientation == orientation && !swapchain->resizePending
 	)
 		goto clean;
 
+	//Queued pulls were checked against the images this replaces, so they can't be recorded anymore
+
+	GraphicsDevice_dropPendingPulls(device, swapchainRef);
+
 	//Otherwise, we properly resize
 
-	if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages) {
+	//Even a return to the original size needs new images after a failed replacement.
+
+	++swapchain->versionId;
+	swapchain->resizePending = true;
+
+	const Bool ownsImages = !!(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages);
+
+	const U8 oldTextureFormatId = swapchain->base.textureFormatId;
+	const U16 oldWidth = swapchain->base.width;
+	const U16 oldHeight = swapchain->base.height;
+
+	if(ownsImages) {
 
 		//A swapchain that owns its images allocates them at base.width and base.height,
 		// so the new size has to be in place BEFORE they are made.
@@ -114,6 +128,13 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 
 		UnifiedTexture_freeExt(swapchainRef);
 
+		//A failed allocation can leave some or all of these slots untouched until the next free.
+
+		const GraphicsObjectSize image = GraphicsDeviceRef_getObjectSizes(swapchain->base.resource.device)->image;
+		Buffer_unsetAllBits(Buffer_createRef(
+			TextureRef_getImgExt(swapchainRef, 0, 0), GraphicsObjectSize_stride(image) * swapchain->base.images
+		), NULL);
+
 		if(swapchain->base.resource.allocated) {
 			DeviceMemoryAllocator_freeAllocation(
 				&device->allocator, swapchain->base.resource.blockId, swapchain->base.resource.blockOffset
@@ -125,17 +146,30 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 
 	else gotoIfError3(clean, GraphicsDeviceRef_createSwapchainExt(swapchain->base.resource.device, swapchainRef, e_rr));
 
-	gotoIfError3(clean, UnifiedTexture_createExt(swapchainRef, &window->title, e_rr));        //Re-create views
-	++swapchain->versionId;
+	if(!UnifiedTexture_createExt(swapchainRef, &window->title, e_rr)) {        //Re-create views
+
+		if(ownsImages) {
+			swapchain->base.textureFormatId = oldTextureFormatId;
+			swapchain->base.width = oldWidth;
+			swapchain->base.height = oldHeight;
+		}
+
+		s_uccess = false;
+		goto clean;
+	}
 
 	swapchain->base.textureFormatId = (U8) textureFormatId;
 	swapchain->base.width = (U16) I32x2_x(newSize);
 	swapchain->base.height = (U16) I32x2_y(newSize);
+	swapchain->resizePending = false;
 
 clean:
 
 	if(acqSwapchain == ELockAcquire_Acquired)
 		SpinLock_unlock(&swapchain->lock);
+
+	if(acqDevice == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }

@@ -137,6 +137,11 @@ U32 GraphicsDevice_claimBreadcrumb(GraphicsDevice *device, U32 scopeId);
 
 void GraphicsDevice_startBreadcrumbs(GraphicsDevice *device);
 
+//Drops the queued pulls of a resource, for when what they would read goes away: a stream callback gets success = false,
+// the other callbacks never fire. Only valid while the device lock is held.
+
+void GraphicsDevice_dropPendingPulls(GraphicsDevice *device, const RefPtr *resource);
+
 //GraphicsDeviceRef_wait for a backend's flush, which splits a submit that is still being recorded.
 //The submit being recorded is not marked complete (completedSubmitId stops one short of submitId) and keeps the
 // resources it holds in flight, except internal staging buffers nothing else references.
