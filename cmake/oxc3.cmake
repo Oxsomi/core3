@@ -1144,31 +1144,34 @@ function(oxc3_add_test_command)
 
 endfunction()
 
-# Style gate for a project built on OxC3: runs the style checker that ships with the package over one folder
-# of the consumer's own tree, with the consumer's own config.
-#
-#   oxc3_add_style_check(
-#       NAME    myproject_style          # the custom target and the ctest test this creates
-#       ROOT    ${CMAKE_SOURCE_DIR}/src  # the folder that gets scanned
-#       [CONFIG myproject_style.json]    # project style rules and limits
-#       [LAYERS src/modules.txt]         # module dependencies and external roots, relative to the source directory
-#       [REPORT style_report.json]       # where to write {"rule": {"path": count}}
-#   )
-#
-# Relative CONFIG and LAYERS paths resolve against the calling CMakeLists' source directory, a relative REPORT against
-# its binary directory; absolute paths work as well.
-# The checker itself is found next to this file in the package (../tools/style) or, when OxC3 is used from
-# its own tree, in the tree's src/tools.
+# ROOT, CONFIG and LAYERS are relative to the source directory, REPORT to the binary directory.
 
 function(oxc3_add_style_check)
 
 	cmake_parse_arguments(PARSE_ARGV 0 SC "" "NAME;ROOT;CONFIG;LAYERS;REPORT" "")
 
-	if(NOT SC_NAME OR NOT SC_ROOT)
-		message(FATAL_ERROR "oxc3_add_style_check: NAME and ROOT are required")
+	if(SC_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "oxc3_add_style_check: unrecognized arguments: ${SC_UNPARSED_ARGUMENTS}")
 	endif()
 
-	# A machine without Python 3 must refuse at configure, not run the build with a gate that never runs.
+	if(SC_KEYWORDS_MISSING_VALUES)
+		message(FATAL_ERROR "oxc3_add_style_check: arguments missing a value: ${SC_KEYWORDS_MISSING_VALUES}")
+	endif()
+
+	if(NOT SC_NAME)
+		message(FATAL_ERROR "oxc3_add_style_check: 'NAME' argument required.")
+	endif()
+
+	if(NOT SC_ROOT)
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' argument required.")
+	endif()
+
+	cmake_path(ABSOLUTE_PATH SC_ROOT BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+	if(NOT IS_DIRECTORY "${SC_ROOT}")
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' folder not present.")
+	endif()
+
 	find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 	if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/style/check_style.py")
