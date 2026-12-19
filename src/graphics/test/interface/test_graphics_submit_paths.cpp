@@ -146,35 +146,43 @@ namespace ticketProbe {
 	using namespace oxc::gfx;
 
 	void check(Test *t, Device &dev) {
-		const U32 words[4] = { 1, 2, 3, 4 };
-		auto data = Buffer_createRefConst(words, sizeof(words));
-		gfx::DeviceBuffer upload;
+
 		const U64 ticket = dev.nextSubmitId();
 
 		Test_assert(t, "nullDeviceHasNoTicket", !GraphicsDeviceRef_getNextSubmitId(NULL));
 		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
-		if(!Test_assert(t, "ticketUpload", dev.createBufferData(
+
+		const U32 words[4] = { 1, 2, 3, 4 };
+		auto data = Buffer_createRefConst(words, sizeof(words));
+		gfx::DeviceBuffer upload;
+
+		const Bool uploaded = dev.createBufferData(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Ticket upload", &data, upload, nullptr, &t->err
-		)))
+		);
+
+		if(!Test_assert(t, "createUpload", uploaded))
 			return;
 
-		Test_assert(t, "ticketIsSubmitId", dev.submit({}, {}, 0, 0, &t->err) && dev.submitId() == ticket);
-		Error err = Error_none();
-		const U64 kept = dev.nextSubmitId();
+		const Bool submitted = dev.submit({}, {}, 0, 0, &t->err);
+
+		Test_assert(t, "submitUpload", submitted);
+		Test_assert(t, "submitTakesTicket", dev.submitId() == ticket);
+
 		gfx::CommandList unclosed;
+		const Bool created = dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &t->err);
 
-		if(!Test_assert(t, "createCommandList", dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &err)))
+		if(!Test_assert(t, "createCommandList", created))
 			return;
 
-		err = Error_none();
+		Error err = Error_none();
+		const Bool submittedUnclosed = dev.submit({ &unclosed }, {}, 0, 0, &err);
 
-		Test_assert(t, "refusedSubmitKeepsTicket", !dev.submit({ &unclosed }, {}, 0, 0, &err) &&
-			dev.nextSubmitId() == kept
+		Test_assert(t, "unclosedListRefused", !submittedUnclosed);
+		Test_assert(t, "unclosedListError",
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId
 		);
 
-		Test_assert(t, "refusedErrorIsUnclosedList", err.genericError == EGenericError_InvalidParameter &&
-			err.paramId == 1 && err.errorSubId == 0
-		);
+		Test_assert(t, "refusedSubmitKeepsTicket", dev.nextSubmitId() == ticket + 1);
 	}
 }
 

@@ -107,35 +107,54 @@ namespace stateProbe {
 	using namespace oxc::c;
 
 	void check(Test *t, gfx::Swapchain &swapchain, Window *window) {
+
 		const oxc::I32x2 size(1024, 768);
+		const Bool windowResized = Window_resizeCPUBuffer(window, false, size.handle(), &t->err);
+
+		if(!Test_assert(t, "resizeWindow", windowResized))
+			return;
+
+		const Bool swapchainResized = swapchain.resize(&t->err);
+
+		if(!Test_assert(t, "resizeSwapchain", swapchainResized))
+			return;
+
+		//Values the call has to replace
+
 		SwapchainState state{};
 		state.presentMode = ESwapchainPresentMode_Fifo;
 		state.orientation = 1;
 		state.requiresManualComposite = true;
 
-		if(!Test_assert(t, "resize window", Window_resizeCPUBuffer(window, false, size.handle(), &t->err)))
-			return;
+		const Bool read = swapchain.state(state, &t->err);
 
-		if(!Test_assert(t, "resize swapchain", swapchain.resize(&t->err)))
-			return;
-
-		Test_assert(t, "stateMatches", swapchain.state(state) && state.versionId == 1 &&
-			state.format == ETextureFormatId_RGBA8 && oxc::I32x2(state.size) == size &&
-			state.presentMode == ESwapchainPresentMode_None && !state.orientation && !state.requiresManualComposite
-		);
+		Test_assert(t, "getState", read);
+		Test_assert(t, "stateVersionId", state.versionId == 1);
+		Test_assert(t, "stateSize", oxc::I32x2(state.size) == size);
+		Test_assert(t, "stateFormat", state.format == ETextureFormatId_RGBA8);
+		Test_assert(t, "statePresentMode", state.presentMode == ESwapchainPresentMode_None);
+		Test_assert(t, "stateOrientation", !state.orientation);
+		Test_assert(t, "stateManualComposite", !state.requiresManualComposite);
 
 		Error err = Error_none();
+		const Bool readNullState = SwapchainRef_getState(swapchain.handle(), NULL, &err);
 
-		Test_assert(t, "stateNullOut", !SwapchainRef_getState(swapchain.handle(), NULL, &err) &&
+		Test_assert(t, "nullStateRefused", !readNullState);
+		Test_assert(t, "nullStateError",
 			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
 		);
 
 		err = Error_none();
 		state.versionId = 7;
 
-		Test_assert(t, "stateNullSwapchain", !SwapchainRef_getState(NULL, &state, &err) &&
-			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId && state.versionId == 7
+		const Bool readNullSwapchain = SwapchainRef_getState(NULL, &state, &err);
+
+		Test_assert(t, "nullSwapchainRefused", !readNullSwapchain);
+		Test_assert(t, "nullSwapchainError",
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
 		);
+
+		Test_assert(t, "nullSwapchainKeepsState", state.versionId == 7);
 	}
 }
 

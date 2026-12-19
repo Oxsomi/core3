@@ -3307,13 +3307,13 @@ const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device)
 	return GraphicsDevice_getTypes(GraphicsDeviceRef_ptr(device));
 }
 
-//Both counters are written under the device lock by a submit or a wait, so the reads take that lock too.
-
 typedef enum ESubmitCounter {
 	ESubmitCounter_Submit,
 	ESubmitCounter_Completed,
 	ESubmitCounter_Next
 } ESubmitCounter;
+
+//Both counters are written under the device lock by a submit or a wait, so the reads take that lock too.
 
 static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, ESubmitCounter counterId) {
 
