@@ -677,7 +677,6 @@ Bool CommandListRef_drawBase(CommandListRef *commandListRef, Buffer buf, EComman
 	));
 
 	gotoIfError3(clean, CommandList_validateRayTriPosition(commandList, pipelineRef, e_rr));
-
 	gotoIfError3(clean, CommandList_validateReadOnlyAspects(commandList, pipelineRef, e_rr));
 
 	gotoIfError3(clean, CommandList_append(commandList, op, buf, 1, e_rr));
