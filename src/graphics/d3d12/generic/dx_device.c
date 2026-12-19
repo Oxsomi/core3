@@ -526,7 +526,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 		deviceExt, heapDesc, &tmpName, &deviceExt->cpuHeaps[ECPUDescriptorHeapType_RTV], false, alloc, e_rr
 	));
 
-	//The CPU view is consumed when recording a clear. Only the GPU views live until the frame fence.
+	//A UAV clear also takes its view from a non shader visible heap; every fill rewrites this one slot.
 
 	heapDesc = (D3D12_DESCRIPTOR_HEAP_DESC) {
 		.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
@@ -721,9 +721,6 @@ void DX_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 			deviceExt->residencyFence->lpVtbl->Release(deviceExt->residencyFence);
 
 		for(U64 i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-
-			if(deviceExt->fillHeaps[i].heap)
-				deviceExt->fillHeaps[i].heap->lpVtbl->Release(deviceExt->fillHeaps[i].heap);
 
 			if(deviceExt->timestampHeap[i])
 				deviceExt->timestampHeap[i]->lpVtbl->Release(deviceExt->timestampHeap[i]);
@@ -1435,11 +1432,6 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		deviceExt->timestampCursor = 0;
 		deviceExt->dispatchRaysIndirectCursor = 0;
-		deviceExt->fillCursor = 0;
-		deviceExt->fillChunkElements = 1u << D3D12_REQ_BUFFER_RESOURCE_TEXEL_COUNT_2_TO_EXP;
-
-		if(device->fillChunkOverride)
-			deviceExt->fillChunkElements = U32_min(deviceExt->fillChunkElements, device->fillChunkOverride);
 
 		//Size the DispatchRaysIndirect argument buffer to this frame's indirect ray dispatches before any are
 		// recorded, so the record path never has to drop one. Counting the ops is a quick walk. A failed grow is not
@@ -1447,66 +1439,13 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		{
 			U32 driCount = 0;
-			U64 fillCount = 0;
 
 			for(U64 i = 0; i < (commandLists ? commandLists->length : 0); ++i) {
-				const CommandList *cl = CommandListRef_ptr(commandLists->ptr[i]);
-				const U8 *data = cl->data.ptr;
+				CommandList *cl = CommandListRef_ptr(commandLists->ptr[i]);
 
-				for(U64 j = 0; j < cl->commandOps.length; ++j) {
-
-					const CommandOpInfo op = cl->commandOps.ptr[j];
-
-					if(op.op == ECommandOp_DispatchRaysIndirect)
+				for(U64 j = 0; j < cl->commandOps.length; ++j)
+					if(cl->commandOps.ptr[j].op == ECommandOp_DispatchRaysIndirect)
 						++driCount;
-
-					else if(op.op == ECommandOp_FillBuffer) {
-
-						const FillBufferCmd *fill = (const FillBufferCmd*) data;
-						const FillBufferRange *ranges = (const FillBufferRange*) (fill + 1);
-
-						for(U32 k = 0; k < fill->rangeCount; ++k)
-							fillCount += 1 + (ranges[k].length / 4 - 1) / deviceExt->fillChunkElements;
-					}
-
-					data += op.opSize;
-				}
-			}
-
-			//The frame slot has retired. Reserve every clear before replay, where allocation failure cannot propagate.
-
-			if(fillCount > deviceExt->fillCapacity[device->fifId]) {
-
-				if(fillCount > D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1)
-					retError(clean, Error_outOfBounds(
-						1, fillCount, D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1, "Too many fill views in one submit"
-					));
-
-				U32 capacity = U32_max(16, deviceExt->fillCapacity[device->fifId]);
-
-				while(capacity < fillCount)
-					capacity = U32_min(capacity * 2, D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1);
-
-				DxDescriptorHeapSingle *heap = &deviceExt->fillHeaps[device->fifId];
-
-				if(heap->heap)
-					heap->heap->lpVtbl->Release(heap->heap);
-
-				*heap = (DxDescriptorHeapSingle) { 0 };
-				deviceExt->fillCapacity[device->fifId] = 0;
-
-				const D3D12_DESCRIPTOR_HEAP_DESC desc = (D3D12_DESCRIPTOR_HEAP_DESC) {
-					.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-					.NumDescriptors = capacity,
-					.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE
-				};
-
-				CharString name = CharString_createRefCStrConst("Fill buffer views");
-				gotoIfError3(clean, DxGraphicsDevice_createDescriptorHeapSingle(
-					deviceExt, desc, &name, heap, true, alloc, e_rr
-				));
-
-				deviceExt->fillCapacity[device->fifId] = desc.NumDescriptors;
 			}
 
 			Error driErr = (Error) { 0 };
@@ -1853,7 +1792,6 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 
 	commandBuffer->defaultDescriptorsBound = false;
 	commandBuffer->lastBoundHeap = NULL;
-	commandBuffer->fillHeapBound = false;
 	commandBuffer->lastBoundTable[0] = commandBuffer->lastBoundTable[1] = NULL;
 	commandBuffer->lastRootSig[0] = commandBuffer->lastRootSig[1] = NULL;
 

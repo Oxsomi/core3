@@ -1959,21 +1959,23 @@ Write the same 32-bit value to one or more byte ranges of a buffer. The buffer m
 
 Offsets and lengths must be multiples of four. A length of zero selects the remaining bytes, so `{ 0, 0 }` fills the entire buffer. Each range must be nonempty and fit in the buffer. Pass the ranges in any order. The recorder sorts a copy and rejects overlaps. Adjacent ranges are valid.
 
-On D3D12 a run of fills uses a descriptor heap of its own, so the next draw or dispatch binds its heaps again: group fills together. One submit can hold about a million filled ranges there (a range over 512 MiB counts once per 512 MiB).
+The scope needs a bound descriptor heap with `maxPushDescriptors` of at least 1 (`defaultHeap()` on a bindless device), like a rotated `copyImage`; a fill without one is refused on every backend. On D3D12 each fill takes one slot of that heap's push ring, however many ranges it has, and binding the heap the scope already uses costs no heap switch.
 
 ```c
 const FillBufferRange spans[] = { { 64, 0 }, { 0, 16 } };
 ListFillBufferRange ranges = (ListFillBufferRange) { 0 };
 gotoIfError3(clean, ListFillBufferRange_createRefConst(spans, 2, &ranges, e_rr));
+gotoIfError3(clean, CommandListRef_bindDescriptorHeap(commandList, heap, e_rr));
 gotoIfError3(clean, CommandListRef_fillBuffer(commandList, buffer, ranges, 0x12345678, e_rr));
 ```
 
 ```cpp
-return scope.fillBuffer(buffer, { { 64, 0 }, { 0, 16 } }, 0x12345678, e_rr) &&
+return scope.bindDescriptorHeap(device.defaultHeap(), e_rr) &&
+    scope.fillBuffer(buffer, { { 64, 0 }, { 0, 16 } }, 0x12345678, e_rr) &&
     scope.fillBuffer(otherBuffer, 0, 0, 0, e_rr);
 ```
 
-A single transition covers the buffer. Put other uses of that buffer in a separate scope. Vulkan records one `vkCmdFillBuffer` per range and D3D12 uses `ClearUnorderedAccessViewUint` with consecutive `R32_UINT` views of at most 2²⁷ elements (512 MiB) each. Pull the result to update `cpuData`.
+A single transition covers the buffer. Put other uses of that buffer in a separate scope. Vulkan records one `vkCmdFillBuffer` per range; D3D12 makes one raw view of the buffer and clears every range as a rectangle of it with `ClearUnorderedAccessViewUint`, up to 64 per call. Pull the result to update `cpuData`.
 
 ### setComputePipeline/setGraphicsPipeline/setRaytracingPipeline
 

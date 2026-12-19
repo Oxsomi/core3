@@ -206,7 +206,6 @@ static void DxCommandBufferState_bindDescriptors(
 			// keeps a following explicit defaultHeap() bind or rotated copy from re-emitting it.
 
 			temp->lastBoundHeap = device->defaultDescriptorHeaps;
-			temp->fillHeapBound = false;
 			temp->lastBoundTable[0] = temp->lastBoundTable[1] = NULL;
 			temp->lastRootSig[0] = temp->lastRootSig[1] = NULL;
 		}
@@ -279,7 +278,6 @@ static void DxCommandBufferState_bindDescriptors(
 			if(temp->lastBoundHeap != device->defaultDescriptorHeaps) {
 				buffer->lpVtbl->SetDescriptorHeaps(buffer, tableCount, heaps);
 				temp->lastBoundHeap = device->defaultDescriptorHeaps;
-				temp->fillHeapBound = false;
 			}
 
 			for(U32 i = 0; i < tableCount; ++i) {
@@ -403,7 +401,6 @@ static void DxCommandBufferState_bindDescriptors(
 
 					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
 					temp->lastBoundHeap = pushHeapRef;
-					temp->fillHeapBound = false;
 				}
 
 				DxDescriptorTable_writeTexture(
@@ -490,7 +487,6 @@ static void DxCommandBufferState_bindDescriptors(
 		buffer->lpVtbl->SetDescriptorHeaps(buffer, heap->samplerHeap.heap ? 2 : 1, descriptorHeaps);
 
 		temp->lastBoundHeap = temp->boundDescriptorHeap;
-		temp->fillHeapBound = false;
 	}
 
 	//The layout has at most two root tables (resources, samplers), created in encounter order; each binding's
@@ -855,7 +851,6 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
 					temp->lastBoundHeap = temp->boundDescriptorHeap;
-					temp->fillHeapBound = false;
 				}
 
 				buffer->lpVtbl->SetComputeRootSignature(buffer, copyLayoutExt->rootSig);
@@ -1016,56 +1011,73 @@ void DX_WRAP_FUNC(CommandList_process)(
 			const FillBufferCmd *fill = (const FillBufferCmd*) data;
 			const FillBufferRange *ranges = (const FillBufferRange*) (fill + 1);
 			ID3D12Resource *dst = DeviceBuffer_ext(DeviceBufferRef_ptr(fill->buffer), Dx)->buffer;
+			const U64 words = DeviceBufferRef_ptr(fill->buffer)->resource.size / 4;
 			const U32 values[4] = { fill->value, 0, 0, 0 };
 
-			DxDescriptorHeapSingle *heap = &deviceExt->fillHeaps[device->fifId];
+			DxDescriptorHeap *pushHeap =
+				temp->boundDescriptorHeap ?
+				DescriptorHeap_ext(DescriptorHeapRef_ptr(temp->boundDescriptorHeap), Dx) : NULL;
+
+			U32 slot = 0;
+
+			if(!pushHeap || !DxDescriptorHeap_allocTransient(pushHeap, device->fifId, 1, &slot)) {
+				Log_errorLnx("Fill needs a bound descriptor heap with maxPushDescriptors >= 1");
+				break;
+			}
+
+			//One raw view spans the whole buffer, since raw views are not limited to 2^27 elements.
+			//Every range is a rect of that view, so one clear covers up to 64 ranges.
+
+			const D3D12_UNORDERED_ACCESS_VIEW_DESC view = (D3D12_UNORDERED_ACCESS_VIEW_DESC) {
+				.Format = DXGI_FORMAT_R32_TYPELESS,
+				.ViewDimension = D3D12_UAV_DIMENSION_BUFFER,
+				.Buffer = (D3D12_BUFFER_UAV) { .NumElements = (U32) words, .Flags = D3D12_BUFFER_UAV_FLAG_RAW }
+			};
+
 			const D3D12_CPU_DESCRIPTOR_HANDLE cpu = deviceExt->cpuHeaps[ECPUDescriptorHeapType_UAV].cpuHandle;
+			deviceExt->device->lpVtbl->CreateUnorderedAccessView(deviceExt->device, dst, NULL, &view, cpu);
 
-			//Switching heaps invalidates both sets of tables. The next draw or dispatch restores the caller's bindings.
+			deviceExt->device->lpVtbl->CopyDescriptorsSimple(
+				deviceExt->device,
+				1,
+				(D3D12_CPU_DESCRIPTOR_HANDLE) {
+					.ptr = pushHeap->resourcesHeap.cpuHandle.ptr + slot * pushHeap->resourcesHeap.cpuIncrement
+				},
+				cpu,
+				D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+			);
 
-			if(!temp->fillHeapBound) {
-				buffer->lpVtbl->SetDescriptorHeaps(buffer, 1, &heap->heap);
-				temp->fillHeapBound = true;
-				temp->lastBoundHeap = NULL;
+			//Only the caller's own heap is made current here, the same way the rotated copy does it.
+
+			if(temp->lastBoundHeap != temp->boundDescriptorHeap) {
+
+				ID3D12DescriptorHeap *heaps[2] = { pushHeap->resourcesHeap.heap, pushHeap->samplerHeap.heap };
+				buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
+
+				temp->lastBoundHeap = temp->boundDescriptorHeap;
 				DxCommandBufferState_invalidateBindings(temp, 0);
 				DxCommandBufferState_invalidateBindings(temp, 1);
 			}
 
+			const D3D12_GPU_DESCRIPTOR_HANDLE gpu = (D3D12_GPU_DESCRIPTOR_HANDLE) {
+				.ptr = pushHeap->resourcesHeap.gpuHandle.ptr + slot * pushHeap->resourcesHeap.gpuIncrement
+			};
+
+			D3D12_RECT rects[64];
+			U32 rectCount = 0;
+
 			for(U32 i = 0; i < fill->rangeCount; ++i) {
 
-				U64 first = ranges[i].offset / 4;
-				U64 remaining = ranges[i].length / 4;
+				rects[rectCount++] = (D3D12_RECT) {
+					.left = (LONG) (ranges[i].offset / 4),
+					.top = 0,
+					.right = (LONG) ((ranges[i].offset + ranges[i].length) / 4),
+					.bottom = 1
+				};
 
-				while(remaining) {
-
-					const U32 count = (U32) U64_min(remaining, deviceExt->fillChunkElements);
-
-					const D3D12_UNORDERED_ACCESS_VIEW_DESC view = (D3D12_UNORDERED_ACCESS_VIEW_DESC) {
-						.Format = DXGI_FORMAT_R32_UINT,
-						.ViewDimension = D3D12_UAV_DIMENSION_BUFFER,
-						.Buffer = (D3D12_BUFFER_UAV) {
-							.FirstElement = first,
-							.NumElements = count
-						}
-					};
-
-					const U32 slot = deviceExt->fillCursor++;
-
-					deviceExt->device->lpVtbl->CreateUnorderedAccessView(deviceExt->device, dst, NULL, &view, cpu);
-
-					deviceExt->device->lpVtbl->CopyDescriptorsSimple(
-						deviceExt->device, 1,
-						(D3D12_CPU_DESCRIPTOR_HANDLE) { .ptr = heap->cpuHandle.ptr + slot * heap->cpuIncrement },
-						cpu, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
-					);
-
-					buffer->lpVtbl->ClearUnorderedAccessViewUint(
-						buffer, (D3D12_GPU_DESCRIPTOR_HANDLE) { .ptr = heap->gpuHandle.ptr + slot * heap->gpuIncrement },
-						cpu, dst, values, 0, NULL
-					);
-
-					first += count;
-					remaining -= count;
+				if(rectCount == sizeof(rects) / sizeof(rects[0]) || i + 1 == fill->rangeCount) {
+					buffer->lpVtbl->ClearUnorderedAccessViewUint(buffer, gpu, cpu, dst, values, rectCount, rects);
+					rectCount = 0;
 				}
 			}
 

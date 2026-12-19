@@ -191,9 +191,6 @@ typedef struct DxGraphicsDevice {
 	ID3D12CommandSignature *commandSigs[EExecuteIndirectCommand_Count];
 
 	DxDescriptorHeapSingle cpuHeaps[ECPUDescriptorHeapType_Count];
-	DxDescriptorHeapSingle fillHeaps[MAX_FRAMES_IN_FLIGHT];
-	U32 fillCapacity[MAX_FRAMES_IN_FLIGHT];
-	U32 fillCursor;
 
 	IDXGIAdapter4 *adapter4;
 
@@ -233,8 +230,7 @@ typedef struct DxGraphicsDevice {
 	U32 timestampCursor;
 	U32 dispatchRaysIndirectCursor;                //Argument slots used this frame; reset each submit
 
-	U32 fillChunkElements;
-	U32 padding;
+	U64 padding;
 
 	//AMD's driver extension, the only route to a compiled shader on D3D12; zeroed on any other driver.
 
@@ -299,7 +295,7 @@ typedef struct DxCommandBufferState {
 	U8 pushDescriptorCount;
 	U8 pushDescriptorsEmitted[2];                     //Per bind point: [0] = graphics, [1] = compute
 	Bool defaultDescriptorsBound;
-	Bool fillHeapBound;
+	U8 padding0;
 
 	Descriptor pushDescriptors[OXC3_MAX_PUSH_DESCRIPTORS];
 

@@ -213,6 +213,7 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 
 		{
 			CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+			Test_assert(t, "fillBindHeap", scope.bindDescriptorHeap(dev.defaultHeap(), e_rr));
 			Test_assert(t, "fillBindless", scope.fillBuffer(output, 0, 0, 0, e_rr));
 		}
 

@@ -636,6 +636,19 @@ Bool CommandListRef_fillBuffer(
 	if(!(buffer->resource.flags & EGraphicsResourceFlag_ShaderWrite))
 		retError(clean, Error_invalidParameter(1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite"));
 
+	//A fill may need a shader visible view, which comes from the push ring of the heap the caller bound.
+	//It is refused without one on every backend, so a command list that records on one records on all.
+
+	const DescriptorHeap *boundHeap =
+		commandList->boundDescriptorHeap ? DescriptorHeapRef_ptr(commandList->boundDescriptorHeap) : NULL;
+
+	if(!boundHeap || !boundHeap->info.maxPushDescriptors)
+		retError(clean, Error_invalidOperation(
+			7,
+			"CommandListRef_fillBuffer() needs a bound descriptor heap with maxPushDescriptors >= 1 "
+			"(CommandListRef_bindDescriptorHeap); binding one behind the caller's back would hide a heap switch"
+		));
+
 	if(!ranges.length || !ranges.ptr)
 		retError(clean, Error_nullPointer(2, "CommandListRef_fillBuffer()::ranges is empty"));
 

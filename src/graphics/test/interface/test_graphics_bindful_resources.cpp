@@ -1323,6 +1323,8 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 
 extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "Bindful/appendCounter");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
@@ -1363,7 +1365,7 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Append counter layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1, .maxPushDescriptors = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Append counter heap", heap, e_rr)))
 		return;
@@ -1416,8 +1418,6 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
-
-	using namespace oxc::c;
 
 	if(!Test_assert(t, "fillScratch", dev.createBuffer(
 		EDeviceBufferUsage_None, writeBacked, "Fill scratch", 64, scratch, nullptr, e_rr

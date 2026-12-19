@@ -1096,8 +1096,10 @@ namespace oxc {
 			}
 
 			[[nodiscard]] c::Bool fillBuffer(
-				const DeviceBuffer &buffer, std::initializer_list<c::FillBufferRange> ranges,
-				c::U32 value, c::Error *e_rr = nullptr
+				const DeviceBuffer &buffer,
+				std::initializer_list<c::FillBufferRange> ranges,
+				c::U32 value,
+				c::Error *e_rr = nullptr
 			) noexcept {
 				c::ListFillBufferRange rangeList{};
 
@@ -1739,7 +1741,7 @@ namespace oxc {
 
 			//The device's own bindless heap, which reserves a push ring of its own
 			// (OXC3_MAX_PUSH_DESCRIPTORS * 64 per frame in flight), so a bindless app can bind THIS heap
-			// explicitly and rotate or push textures without creating a heap just for the ring.
+			// explicitly and rotate or push textures, or fill buffers, without creating a heap just for the ring.
 			//The bind stays the caller's: nothing binds it behind their back, and a scope already running
 			// bindless work has it current anyway, making the explicit bind free.
 

@@ -65,8 +65,9 @@ typedef struct DescriptorHeapInfo {
 	//So the heap carries a ring of its own beyond the maxima above, and this sizes it.
 	//Buffer and acceleration structure push descriptors are root descriptors on both backends and cost
 	// nothing here.
-	//0 refuses texture push descriptors against this heap.
-	//Vulkan pushes image descriptors directly and ignores this.
+	//A buffer fill takes one slot per call.
+	//0 refuses texture push descriptors and buffer fills against this heap, on every backend.
+	//Vulkan pushes image descriptors directly and fills without a view, so its ring stays unused.
 
 	U32 maxPushDescriptors;
 

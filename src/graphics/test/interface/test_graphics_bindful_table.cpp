@@ -78,6 +78,8 @@ using namespace oxc;
 
 extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "Bindful");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
@@ -120,7 +122,7 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1, .maxPushDescriptors = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful heap", heap, e_rr)))
 		return;
@@ -209,6 +211,7 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 
 		if(id == 4) {
 			gfx::CommandScope clear = commandList.scope({}, 3, {}, e_rr);
+			Test_assert(t, "clearBindHeap", clear.bindDescriptorHeap(heap, e_rr));
 			Test_assert(t, "fillBetweenDispatches", clear.fillBuffer(buffer, 0, 0, 0, e_rr));
 		}
 
