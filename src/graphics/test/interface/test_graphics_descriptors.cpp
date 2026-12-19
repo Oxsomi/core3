@@ -487,6 +487,31 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		}
 	}
 
+	//A layout without bindings
+
+	{
+		using namespace oxc::c;
+
+		DescriptorLayoutInfo emptyInfo{};
+		gfx::DescriptorLayout emptyLayout;
+		gfx::DescriptorHeap otherHeap;
+		gfx::DescriptorTable emptyTable;
+
+		const Bool created =
+			dev.createDescriptorLayout(emptyInfo, "Test empty layout", emptyLayout, e_rr) &&
+			dev.createDescriptorHeap(heapInfo, "Test empty layout heap", otherHeap, e_rr) &&
+			otherHeap.createTable(emptyLayout, "Test empty layout table", emptyTable, EDescriptorTableFlags_None, e_rr);
+
+		Test_assert(t, "emptyLayoutTable", created);
+
+		PipelineLayoutInfo pipelineInfo{};
+		pipelineInfo.bindings = emptyLayout.handle();
+
+		gfx::PipelineLayout pipelineLayout;
+		const Bool createdPipeline = dev.createPipelineLayout(pipelineInfo, "Test empty layout", pipelineLayout, e_rr);
+		Test_assert(t, "emptyLayoutPipeline", createdPipeline);
+	}
+
 	//The table still works after the caller released the layout
 
 	{
