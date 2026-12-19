@@ -1565,8 +1565,7 @@ namespace oxc {
 		};
 
 		//A graphics pipeline has at most one stage per graphics shader stage (vertex, pixel, geometry, hull,
-		//domain, mesh, task), so EGfxPipelineStage_Count bounds any stage list the API can accept and the
-		//single-file overload can copy into a span of that size instead of allocating.
+		// domain, mesh, task), so EGfxPipelineStage_Count bounds any stage list the API can accept.
 
 		static const c::U64 maxPipelineStages = c::EGfxPipelineStage_Count;
 
@@ -2451,6 +2450,59 @@ namespace oxc {
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
+				return createGraphicsPipelineStages(
+					info, shFiles, fileCount, stageEntries, stageCount, debugName, result, variant, layout, e_rr
+				);
+			}
+
+			//The literal forms of the above.
+
+			[[nodiscard]] c::Bool createGraphicsPipeline(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile *shFiles, c::U64 fileCount,
+				std::initializer_list<StageEntry> stageEntries,
+				const c::C8 *debugName, Pipeline &result,
+				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
+				c::Error *e_rr = nullptr
+			) noexcept {
+				return createGraphicsPipelineSpan(
+					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
+					debugName, result, variant, layout, e_rr
+				);
+			}
+
+			//And when every stage lives in ONE file, which is what an oiSH holding a whole effect looks like.
+
+			[[nodiscard]] c::Bool createGraphicsPipeline(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile &shFile,
+				std::initializer_list<const c::C8*> stageEntries,
+				const c::C8 *debugName, Pipeline &result,
+				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
+				c::Error *e_rr = nullptr
+			) noexcept {
+				return createGraphicsPipelineStages(
+					info, &shFile, 1, stageEntries.begin(), stageEntries.size(), debugName, result, variant, layout, e_rr
+				);
+			}
+
+		private:
+
+			//Every stage is passed on, so a list longer than the stage count reaches C, which refuses the repeated stage.
+
+			template<typename Entry>
+			[[nodiscard]] c::Bool createGraphicsPipelineStages(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile *shFiles,
+				c::U64 fileCount,
+				const Entry *stageEntries,
+				c::U64 stageCount,
+				const c::C8 *debugName,
+				Pipeline &result,
+				const ShaderVariant &variant,
+				const PipelineLayout *layout,
+				c::Error *e_rr
+			) noexcept {
 
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
 
@@ -2463,7 +2515,7 @@ namespace oxc {
 
 				for(c::U64 s = 0; s < stageCount; ++s) {
 
-					const StageEntry &stage = stageEntries[s];
+					const StageEntry stage{ stageEntries[s] };
 
 					if(stage.fileId >= fileCount) {
 						if(e_rr) *e_rr = c::Error_outOfBounds(
@@ -2507,47 +2559,7 @@ namespace oxc {
 				return true;
 			}
 
-			//The literal forms of the above. A graphics pipeline has one stage per shader stage, so the fixed
-			//span they copy into covers anything the API can express.
-
-			[[nodiscard]] c::Bool createGraphicsPipeline(
-				const c::PipelineGraphicsInfo &info,
-				const c::SHFile *shFiles, c::U64 fileCount,
-				std::initializer_list<StageEntry> stageEntries,
-				const c::C8 *debugName, Pipeline &result,
-				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
-			) noexcept {
-				return createGraphicsPipelineSpan(
-					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
-					debugName, result, variant, layout, e_rr
-				);
-			}
-
-			//And when every stage lives in ONE file, which is what an oiSH holding a whole effect looks like.
-
-			[[nodiscard]] c::Bool createGraphicsPipeline(
-				const c::PipelineGraphicsInfo &info,
-				const c::SHFile &shFile,
-				std::initializer_list<const c::C8*> stageEntries,
-				const c::C8 *debugName, Pipeline &result,
-				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
-			) noexcept {
-
-				StageEntry entries[maxPipelineStages];
-
-				const c::U64 count =
-					stageEntries.size() < maxPipelineStages ?
-					stageEntries.size() : maxPipelineStages;
-
-				for(c::U64 i = 0; i < count; ++i)
-					entries[i] = StageEntry{ stageEntries.begin()[i], 0 };
-
-				return createGraphicsPipelineSpan(
-					info, &shFile, 1, entries, count, debugName, result, variant, layout, e_rr
-				);
-			}
+		public:
 
 			//Packed entryId | binaryId<<16, or U32_MAX when no binary in the file can run here.
 			//Selection is FIRST-FIT over binary order,
