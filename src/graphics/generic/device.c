@@ -2180,6 +2180,11 @@ Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 new
 		newAllocations[i] = (AllocationBuffer) { 0 };
 	}
 
+	//A new buffer starts the quiet window over, so the frames counted before it can't shrink it on the next frame
+
+	device->stagingQuietFrames = 0;
+	device->stagingPeakKiB = 0;
+
 clean:
 
 	for(U64 i = 0; i < sizeof(newAllocations) / sizeof(newAllocations[0]); ++i)

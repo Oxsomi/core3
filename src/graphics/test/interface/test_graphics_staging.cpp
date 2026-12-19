@@ -106,7 +106,9 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	Test_assert(t, "shrinkU64Max", !GraphicsDeviceRef_shrinkStagingBuffer(deviceRef, U64_MAX, nullptr));
 
 	//The load: a staging buffer of 3 x 64 MiB, then a frame that copies a MiB out of it (on a device that uploads
-	// through staging)
+	// through staging), with the quiet frames one short of the automatic shrink, as earlier tests can leave them
+
+	device->stagingQuietFrames = 63;
 
 	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
 	const Bool grown = acq >= ELockAcquire_Success &&
@@ -137,6 +139,11 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
 		return;
+
+	//The grow started the quiet window over, so that frame left the grown buffer in place
+
+	const Bool grownKept = bufferOf(device->staging)->resource.size == 192 * MIBI;
+	Test_assert(t, "shrinkGrownKept", grownKept);
 
 	oldRef = oxc::RefPtr<DeviceBuffer>::share(device->staging);
 
