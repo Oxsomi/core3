@@ -438,9 +438,15 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			mrtInfo.attachmentCountExt = 2;
 			mrtInfo.attachmentFormatsExt[1] = ETextureFormatId_RGBA8;
 
+			//WARP 1.65535.20-preview leaves half of both targets empty in the blended pass on x64 CPUs with AVX-512,
+			// so x64 WARP runs the first pass only.
+
+			const Bool skipBlended =
+				_ARCH == ARCH_X86_64 && dev.api() == EGraphicsApi_Direct3D12 && dev.info().vendor == EGraphicsVendorId_MSFT;
+
 			//Once without blending and once with it. Only the first blend attachment is set, both targets have to use it.
 
-			for(U8 i = 0; i < 2; ++i) {
+			for(U8 i = 0; i < (skipBlended ? 1 : 2); ++i) {
 
 				if(i) {
 					mrtPipeline.release();
