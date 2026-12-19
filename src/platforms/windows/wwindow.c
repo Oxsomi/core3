@@ -23,14 +23,17 @@
 #include "types/container/list_impl.h"
 #include "platforms/window.h"
 #include "platforms/window_manager.h"
+#include "platforms/generic/window_manager_internal.h"
 #include "platforms/platform.h"
 #include "platforms/logx.h"
 #include "platforms/input_device.h"
 #include "platforms/keyboard.h"
 #include "platforms/mouse.h"
 #include "types/container/buffer.h"
+#include "types/container/file_base.h"
 #include "types/container/string_unicode.h"
 #include "types/container/list_basic_types.h"
+#include "types/base/string_mut_helper.h"
 #include "types/base/mathf.h"
 #include "types/base/time.h"
 #include "types/base/constants.h"
@@ -43,6 +46,7 @@
 #define NOMINMAX
 #include <Windows.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 
 U32 Window_extSize = 0;
 
@@ -124,6 +128,61 @@ clean:
 		ReleaseDC(w->nativeHandle, screen);
 
 	return s_uccess;
+}
+
+//Turns an HDROP into forward-slash paths and runs the callback on them; folders, unreadable entries and
+// paths over MAX_OXC_PATH are left out, so the other files of the drop still arrive.
+
+static void WWindow_onDropFiles(Window *w, HDROP drop) {
+
+	Bool s_uccess = true;
+	Error err = Error_none(), *e_rr = &err;
+	ListCharString paths = (ListCharString) { 0 };
+
+	const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0);
+
+	for(UINT i = 0; i < count; ++i) {
+
+		const UINT length = DragQueryFileW(drop, i, NULL, 0);
+
+		if(!length || length > MAX_OXC_PATH)
+			continue;
+
+		wchar_t path[MAX_OXC_PATH + 1];
+
+		if(!DragQueryFileW(drop, i, path, length + 1))
+			continue;
+
+		path[length] = 0;
+
+		const DWORD attributes = GetFileAttributesW(path);
+
+		if(attributes == INVALID_FILE_ATTRIBUTES || attributes & FILE_ATTRIBUTE_DIRECTORY)
+			continue;
+
+		CharString str = CharString_createNull();
+
+		gotoIfError3(clean, CharString_createFromUTF16(
+			(const U16*) path, length, Platform_instance->alloc, &str, e_rr
+		));
+
+		CharString_replaceAllSensitive(&str, '\\', '/', 0, 0);
+
+		if(!ListCharString_pushBack(&paths, str, Platform_instance->alloc, e_rr)) {
+			CharString_free(&str, Platform_instance->alloc);
+			s_uccess = false;
+			goto clean;
+		}
+	}
+
+	if(s_uccess && paths.length)
+		Window_dispatchDropFiles(w, paths);
+
+clean:
+	ListCharString_freeUnderlying(&paths, Platform_instance->alloc);
+
+	if(!s_uccess)
+		Log_warnLnx("WWindow_onDropFiles() couldn't read the drop, it is ignored");
 }
 
 LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -267,6 +326,12 @@ LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPAR
 
 			break;
 		}
+
+		case WM_DROPFILES:
+
+			WWindow_onDropFiles(w, (HDROP) wParam);
+			DragFinish((HDROP) wParam);
+			return 0;
 
 		case WM_INPUT: {
 
@@ -1242,6 +1307,9 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	//Bind our window
 
 	SetWindowLongPtrW(nativeWindow, 0, (LONG_PTR) w);
+
+	if(w->callbacks.onDropFiles)
+		DragAcceptFiles(nativeWindow, TRUE);
 
 	if(w->hint & EWindowHint_ForceFullscreen)
 		w->flags |= EWindowFlags_IsFullscreen;

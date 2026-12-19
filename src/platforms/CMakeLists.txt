@@ -59,7 +59,7 @@ target_link_libraries(
 target_include_directories(OxC3_platforms PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 if(WIN32)
-	target_link_libraries(OxC3_platforms PUBLIC dwmapi dwrite Msimg32)
+	target_link_libraries(OxC3_platforms PUBLIC dwmapi dwrite Msimg32 shell32)
 elseif(APPLE)
 	target_link_libraries(OxC3_platforms PUBLIC "-framework CoreFoundation" "-framework ApplicationServices" "-framework AppKit")
 elseif(ANDROID)
