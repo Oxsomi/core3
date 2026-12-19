@@ -1394,7 +1394,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			//Bind blend constants and/or stencil ref
 
-			if (F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+			if(!temp->blendConstantsEmitted || F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+				temp->blendConstantsEmitted = true;
 				temp->blendConstants = temp->tempBlendConstants;
 				buffer->lpVtbl->OMSetBlendFactor(buffer, (const float*) &temp->blendConstants);
 			}
@@ -1949,7 +1950,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			// these two would be the only state that leaks across, which makes a scope depend on whether an
 			// unrelated earlier one happened to be hidden.
 			//Only the requested values reset, since stencilRef and blendConstants track what the GPU actually has;
-			// the flush before the next draw then sets them again only if they really differ.
+			// the flush before the next draw then sets them again only if they really differ or were never emitted.
 
 			temp->tempStencilRef = 0;
 			temp->tempBlendConstants = F32x4_zero();
