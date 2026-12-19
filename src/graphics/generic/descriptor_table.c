@@ -762,7 +762,7 @@ Bool DescriptorTableRef_setDescriptors(
 
 					if(res.device != heapPtr->device)
 						retError(clean, Error_unsupportedOperation(
-							2, "DescriptorTableRef_setDescriptors() counter's device is incompatible"
+							2, "DescriptorTableRef_setDescriptors()::counter's device is incompatible"
 						));
 
 					if(counterOffset + 4 > res.size)

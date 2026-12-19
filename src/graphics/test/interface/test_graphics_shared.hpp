@@ -66,6 +66,19 @@ namespace oxc { namespace gfxtest {
 	using OwnedSHFile = gfx::OwnedList<c::SHFile>;
 	using OwnedLayoutInfo = gfx::OwnedList<c::DescriptorLayoutInfo>;
 
+	//Creates a device with the given flags and buffering mode, or reports the failure and returns an empty Device.
+
+	[[nodiscard]] gfx::Device Test_createConfigDevice(
+		c::Test *t,
+		c::GraphicsInstanceRef *instRef,
+		const c::GraphicsDeviceInfo *info,
+		c::EGraphicsDeviceFlags flags,
+		c::EGraphicsBufferingMode mode,
+		const c::C8 *assertName,
+		c::GraphicsDeviceCapFlags disabledCaps = {},
+		const c::DescriptorHeapInfo *reserve = nullptr
+	) noexcept;
+
 	//Unset releases the resource refs a set descriptor holds, which device teardown checks are all gone;
 	//every bindful module used to write this guard by hand, naming each binding it had set.
 	//The table's own layout already names every binding and its count, so this walks that instead, and a

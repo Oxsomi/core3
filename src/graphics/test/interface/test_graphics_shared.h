@@ -231,6 +231,12 @@ void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsConfigVariants(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
 
+//Objects of another device are refused, checked on the config test's device.
+
+void Test_graphicsOtherDevice(
+	Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info, GraphicsDeviceRef *baseDevRef
+);
+
 //An upload source that refuses every read and counts them (test_graphics_refusing_stream.c)
 
 typedef struct OxStream OxStream;

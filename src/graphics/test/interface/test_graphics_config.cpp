@@ -47,7 +47,7 @@ namespace oxc { namespace c {
 	#include "platforms/platform.h"
 }}
 
-namespace {
+namespace oxc { namespace gfxtest {
 
 	//Creates a device with the given flags and buffering mode, or reports the failure and returns an empty
 	//Device, which the caller tests the same way the C module tested its pointer for NULL.
@@ -58,53 +58,54 @@ namespace {
 	//The reference the C factory hands back is then folded into the wrapper, which owns it from there on, so
 	// every caller below still gets RAII teardown.
 
-	oxc::gfx::Device Test_createConfigDevice(
-		oxc::c::Test *t,
-		oxc::c::GraphicsInstanceRef *instRef,
-		const oxc::c::GraphicsDeviceInfo *info,
-		oxc::c::EGraphicsDeviceFlags flags,
-		oxc::c::EGraphicsBufferingMode mode,
-		const oxc::c::C8 *assertName,
-		oxc::c::GraphicsDeviceCapFlags disabledCaps = {},
-		const oxc::c::DescriptorHeapInfo *reserve = nullptr
+	gfx::Device Test_createConfigDevice(
+		c::Test *t,
+		c::GraphicsInstanceRef *instRef,
+		const c::GraphicsDeviceInfo *info,
+		c::EGraphicsDeviceFlags flags,
+		c::EGraphicsBufferingMode mode,
+		const c::C8 *assertName,
+		c::GraphicsDeviceCapFlags disabledCaps,
+		const c::DescriptorHeapInfo *reserve
 	) noexcept {
 
-		using namespace oxc;
+		using namespace oxc::c;
+		using namespace oxc::gfx;
 
-		c::GraphicsDeviceRef *deviceRef = nullptr;
-		c::GraphicsDeviceInfo selected = *info;
-		c::ListGraphicsDeviceInfo infos{};
-		const c::GraphicsInstance *inst = c::instanceOf(instRef);
+		GraphicsDeviceRef *deviceRef = nullptr;
+		GraphicsDeviceInfo selected = *info;
+		ListGraphicsDeviceInfo infos{};
+		const GraphicsInstance *inst = instanceOf(instRef);
 
 		if(disabledCaps.features || disabledCaps.features2 || disabledCaps.dataTypes || disabledCaps.featuresExt) {
 
-			const c::Bool queried = c::GraphicsInstance_getDeviceInfos(inst, &infos, &disabledCaps, &t->err);
-			c::Bool found = false;
+			const Bool queried = GraphicsInstance_getDeviceInfos(inst, &infos, &disabledCaps, &t->err);
+			Bool found = false;
 
 			if(queried)
-				for(c::U64 i = 0; i < infos.length; ++i)
+				for(U64 i = 0; i < infos.length; ++i)
 					if(infos.ptr[i].id == info->id) {
 						selected = infos.ptr[i];
 						found = true;
 						break;
 					}
 
-			c::ListGraphicsDeviceInfo_free(&infos, c::Platform_instance->alloc);
+			ListGraphicsDeviceInfo_free(&infos, Platform_instance->alloc);
 
 			if(!Test_assert(t, "configDisabledDeviceInfo", queried && found))
-				return gfx::Device();
+				return Device();
 		}
 
-		if(!Test_assert(t, assertName, c::GraphicsDeviceRef_create(
+		if(!Test_assert(t, assertName, GraphicsDeviceRef_create(
 			instRef, &selected, flags, mode, nullptr, reserve, &deviceRef, &t->err
 		)))
-			return gfx::Device();
+			return Device();
 
-		gfx::Device dev = gfx::Device::share(deviceRef);
-		c::RefPtr_dec(&deviceRef);
+		Device dev = Device::share(deviceRef);
+		RefPtr_dec(&deviceRef);
 		return dev;
 	}
-}
+}}
 
 extern "C" void Test_graphicsConfigVariants(
 	oxc::c::Test *t, oxc::c::GraphicsInstanceRef *instRef, const oxc::c::GraphicsDeviceInfo *info
@@ -112,6 +113,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 	using namespace oxc;
 	using namespace oxc::gfx;
+	using namespace oxc::gfxtest;
 
 	const c::Allocator *alloc = c::Platform_instance->alloc;
 
@@ -591,181 +593,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 	//39h. Objects of another device are refused by the pipeline layout, descriptor layout, table and descriptors.
 
-	{
-		using namespace oxc::c;
-
-		if(base.flags.features & EGraphicsFeatures_Bindless) {
-
-			const Bool isSpirv = RefPtr_data(instRef, GraphicsInstance)->api == EGraphicsApi_Vulkan;
-
-			Device other = Test_createConfigDevice(
-				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configOtherCreate"
-			);
-
-			if(other) {
-
-				SamplerInfo otherSamplerInfo = { .filter = ESamplerFilterMode_Nearest,
-					.addressU = ESamplerAddressMode_ClampToEdge, .addressV = ESamplerAddressMode_ClampToEdge,
-					.addressW = ESamplerAddressMode_ClampToEdge
-				};
-
-				gfx::DeviceBuffer otherBuf;
-				gfx::Sampler otherSampler;
-				gfx::DescriptorLayout otherLayout, otherPushLayout, immLayout, baseLayout;
-				gfx::PipelineLayout bindingsPl, pushPl;
-
-				gfxtest::OwnedLayoutInfo otherInfo(other.alloc());
-
-				gfxtest::OwnedLayoutInfo pushInfo(other.alloc());
-				pushInfo.list.flags = EDescriptorLayoutFlags_HasPushDescriptors;
-
-				DescriptorBinding bufferBinding = { .registerType = EGfxRegisterType_ByteAddressBuffer, .count = 1,
-					.binding = { .space = 0, .binding = 1 }, .visibility = U32_MAX
-				};
-
-				const CharString bufferName = name("_otherBuffer");
-
-				if (
-					Test_assert(t, "otherBufferCreate", other.createBuffer(
-						EDeviceBufferUsage_None,
-						(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
-						"Other device buffer", 64, otherBuf, nullptr, &t->err
-					)) &&
-					Test_assert(t, "otherSamplerCreate", other.createSampler(
-						otherSamplerInfo, "Other device sampler", otherSampler, nullptr, true, &t->err
-					)) &&
-					Test_assert(t, "otherLayoutBinding", ListDescriptorBinding_pushBack(
-						&otherInfo.list.bindings, bufferBinding, other.alloc(), &t->err
-					)) &&
-					Test_assert(t, "otherLayoutName", ListCharString_pushBack(
-						&otherInfo.list.bindingNames, bufferName, other.alloc(), &t->err
-					)) &&
-					Test_assert(t, "otherLayoutCreate", other.createDescriptorLayout(
-						otherInfo.list, "Other buffer layout", otherLayout, &t->err
-					)) &&
-					Test_assert(t, "otherPushBinding", ListDescriptorBinding_pushBack(
-						&pushInfo.list.bindings, bufferBinding, other.alloc(), &t->err
-					)) &&
-					Test_assert(t, "otherPushName", ListCharString_pushBack(
-						&pushInfo.list.bindingNames, bufferName, other.alloc(), &t->err
-					)) &&
-					Test_assert(t, "otherPushLayoutCreate", other.createDescriptorLayout(
-						pushInfo.list, "Other push layout", otherPushLayout, &t->err
-					))
-				) {
-					gfxtest::OwnedLayoutInfo immInfo(other.alloc());
-					U32 immId = 0;
-
-					DescriptorBinding immBinding = { .registerType = EGfxRegisterType_Sampler, .count = 1,
-						.binding = { .space = 0, .binding = isSpirv ? 1u : 0u }, .visibility = U32_MAX
-					};
-
-					const Bool immAdded = Test_assert(t, "otherImmAdd", DescriptorLayoutInfo_addImmutableSampler(
-						&immInfo.list, otherSampler.handle(), &immId, other.alloc(), &t->err
-					));
-
-					if(immAdded) {
-
-						immBinding.immutableSamplerId = immId;
-
-						Test_assert(t, "otherImmBinding", ListDescriptorBinding_pushBack(
-							&immInfo.list.bindings, immBinding, other.alloc(), &t->err
-						));
-
-						Test_assert(t, "otherImmName", ListCharString_pushBack(
-							&immInfo.list.bindingNames, bufferName, other.alloc(), &t->err
-						));
-
-						Error refusedBind = Error_none();
-						const Bool createdBind = baseDev.createPipelineLayout(
-							{ .bindings = otherLayout.handle() }, "Other bindings layout", bindingsPl, &refusedBind
-						);
-
-						Test_assert(t, "otherDevicePipelineBindings", !createdBind);
-						Test_assert(t, "otherDevicePipelineBindingsError",
-							refusedBind.genericError == EGenericError_UnsupportedOperation && refusedBind.errorSubId == 0
-						);
-
-						Error refusedPush = Error_none();
-						const Bool createdPush = baseDev.createPipelineLayout(
-							{ .pushDescriptors = otherPushLayout.handle() }, "Other push pipeline layout", pushPl, &refusedPush
-						);
-
-						Test_assert(t, "otherDevicePipelinePush", !createdPush);
-						Test_assert(t, "otherDevicePipelinePushError",
-							refusedPush.genericError == EGenericError_UnsupportedOperation && refusedPush.errorSubId == 1
-						);
-
-						Error refusedImm = Error_none();
-						const Bool createdImm = baseDev.createDescriptorLayout(
-							immInfo.list, "Other sampler layout", immLayout, &refusedImm
-						);
-
-						Test_assert(t, "otherDeviceImmutableSampler", !createdImm);
-						Test_assert(t, "otherDeviceImmutableSamplerError",
-							refusedImm.genericError == EGenericError_UnsupportedOperation && refusedImm.errorSubId == 0
-						);
-
-						const Bool controlCreated = other.createDescriptorLayout(
-							immInfo.list, "Other sampler layout", immLayout, &t->err
-						);
-
-						Test_assert(t, "otherSamplerLayoutControl", controlCreated);
-					}
-
-					gfx::DescriptorHeap baseHeap;
-
-					const Bool heapCreated = Test_assert(t, "otherHeapCreate", baseDev.createDescriptorHeap(
-						{ .maxBuffersRW = 1, .maxDescriptorTables = 2 }, "Other device heap", baseHeap, &t->err
-					));
-
-					if(heapCreated) {
-						gfx::DescriptorTable refusedTable, baseTable;
-						gfxtest::TableGuard tableGuard{ { &baseTable } };
-
-						Error refusedTab = Error_none();
-						const Bool createdTab = baseHeap.createTable(
-							otherLayout, "Other layout table", refusedTable, EDescriptorTableFlags_None, &refusedTab
-						);
-
-						Test_assert(t, "otherDeviceTable", !createdTab);
-						Test_assert(t, "otherDeviceTableError",
-							refusedTab.genericError == EGenericError_UnsupportedOperation && refusedTab.errorSubId == 0
-						);
-
-						gfxtest::OwnedLayoutInfo baseInfo(baseDev.alloc());
-
-						if (
-							Test_assert(t, "otherBaseBinding", ListDescriptorBinding_pushBack(
-								&baseInfo.list.bindings, bufferBinding, baseDev.alloc(), &t->err
-							)) &&
-							Test_assert(t, "otherBaseName", ListCharString_pushBack(
-								&baseInfo.list.bindingNames, bufferName, baseDev.alloc(), &t->err
-							)) &&
-							Test_assert(t, "otherBaseLayoutCreate", baseDev.createDescriptorLayout(
-								baseInfo.list, "Base buffer layout", baseLayout, &t->err
-							)) &&
-							Test_assert(t, "otherBaseTable", baseHeap.createTable(
-								baseLayout, "Base layout table", baseTable, EDescriptorTableFlags_None, &t->err
-							))
-						) {
-							const Descriptor desc = Descriptor_buffer(otherBuf.handle(), 0, 0, NULL, 0);
-
-							Error refusedSet = Error_none();
-							const Bool setDone = baseTable.setRange(0, 0, { desc }, false, &refusedSet);
-
-							Test_assert(t, "otherDeviceSetDescriptors", !setDone);
-							Test_assert(t, "otherDeviceSetDescriptorsError",
-								refusedSet.genericError == EGenericError_UnsupportedOperation && refusedSet.errorSubId == 1
-							);
-						}
-					}
-
-					(void) other.wait();
-				}
-			}
-		}
-	}
+	Test_graphicsOtherDevice(t, instRef, info, baseDev.handle());
 
 	//Log_debugLnx is a macro that names ELogOptions_NewLine unqualified, so it cannot be spelled through the c
 	// namespace; oxc::Log is the C++ front for the same call and takes the allocator the x suffix implies.
