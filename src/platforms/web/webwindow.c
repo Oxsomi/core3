@@ -48,6 +48,7 @@
 #include "types/base/constants.h"
 #include "types/base/error.h"
 #include "types/base/string_read.h"
+#include "types/base/string_read_helper.h"
 #include "types/container/string.h"
 
 #include <emscripten/emscripten.h>
