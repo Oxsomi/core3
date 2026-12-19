@@ -34,6 +34,7 @@
 #include "formats/oiDL/dl_file.h"
 #include "formats/oiDL/dl_entry.h"
 #include "formats/oiDL/dl_list.h"
+#include "formats/oiDL/dl_load.h"
 #include "platforms/platform.h"
 #include "platforms/logx.h"
 #include "platforms/file.h"
@@ -364,6 +365,8 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 
 		for (U64 i = 0; i < DLFile_entryCount(&file); ++i) {
 
+			gotoIfError3(clean, DLFile_loadEntry(&file, i, alloc, e_rr));
+
 			//File name "$base/$(i).+?(isBin ? ".bin" : ".txt")"
 
 			gotoIfError3(clean, CharString_createDec(
@@ -398,6 +401,8 @@ Bool CLI_convertFromDL(const CLIConvert *convert, Error *e_rr) {
 		gotoIfError3(clean, CharString_reserve(&concatFile, DLFile_entryCount(&file) * 16, alloc, e_rr));
 
 		for (U64 i = 0; i < DLFile_entryCount(&file); ++i) {
+
+			gotoIfError3(clean, DLFile_loadEntry(&file, i, alloc, e_rr));
 
 			gotoIfError3(clean, CharString_appendString(&concatFile, &file.entryStrings.ptr[i], alloc, e_rr));
 

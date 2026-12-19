@@ -252,6 +252,19 @@ def main():
 		check(read_bytes(os.path.join(singleOut, "0.bin")) == b"hello-bytes",
 			"oiDL from a single file holds the file's bytes")
 
+		# An entry over the 128 KiB in-memory limit stays in the stream until it is loaded.
+		big = bytes(i % 251 for i in range(204800))
+		bigdl = p("bigdl"); os.makedirs(bigdl)
+		with open(os.path.join(bigdl, "big.bin"), "wb") as f:
+			f.write(big)
+		bigDL = p("bigdl.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigdl, "-output", bigDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", bigDL], contains=["length = 204800"])
+		run(exe, ["file", "data", "-input", bigDL, "-entry", "0"], contains=["Section has 204800 bytes."])
+		bigOut = p("bigout")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigDL, "-output", bigOut], contains=["Converted"])
+		check(read_bytes(os.path.join(bigOut, "0.bin")) == big, "oiDL from writes a streamed entry's bytes")
+
 		# ---- aes key input: -aes / -aes-file / --aes-stdin -----------------------------------------
 		# The GMAC tag depends only on (input, key), so the same key supplied three ways must produce the identical tag.
 		# Exercises the shared CLI_getAesKey decoder (hex arg, hex file, raw file, stdin).

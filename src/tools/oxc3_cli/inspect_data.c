@@ -41,6 +41,7 @@
 #include "formats/oiCA/ca_props.h"
 #include "formats/oiDL/dl_file.h"
 #include "formats/oiDL/dl_headers.h"
+#include "formats/oiDL/dl_load.h"
 #include "formats/oiSH/sh_file.h"
 #include "formats/oiSH/sh_headers.h"
 #include "formats/oiSB/sb_file.h"
@@ -784,6 +785,8 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 					goto cleanDl;
 				}
 
+				gotoIfError3(cleanDl, DLFile_loadEntry(&file, entryI, alloc, e_rr));
+
 				Bool isAscii = file.settings.dataType == EDLDataType_String;
 				Buffer b =
 					isAscii ? CharString_bufferConst(file.entryStrings.ptr[entryI]) :
@@ -799,9 +802,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 				for (U64 i = start; i < end && i < DLFile_entryCount(&file); ++i) {
 
-					U64 entrySize =
-						file.settings.dataType == EDLDataType_String ? CharString_length(file.entryStrings.ptr[i]) :
-						Buffer_length(file.entryBuffers.ptr[i]);
+					U64 entrySize = DLFile_entrySize(&file, i);
 
 					const CharString colLen = CharString_createRefCStrConst(": length = ");
 
