@@ -542,6 +542,96 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
+	//Clear-only passes on integer attachments: a load clear on a sint target and the ClearImages op on a uint target
+	// write the color, the pull sees the packed bits.
+
+	{
+		using namespace oxc::c;
+
+		static const struct {
+			ETextureFormatId format;
+			ClearColor color;
+			U32 expected;
+			Bool clearImages;
+		} clearRows[] = {
+			{
+				.format = ETextureFormatId_RGBA8i,
+				.color = { .colori = { -3, 5, -7, 9 } },
+				.expected = 0x09F905FDu,
+				.clearImages = false
+			},
+			{
+				.format = ETextureFormatId_RGBA8u,
+				.color = { .coloru = { 1, 2, 3, 4 } },
+				.expected = 0x04030201u,
+				.clearImages = true
+			}
+		};
+
+		for(U64 r = 0; r < sizeof(clearRows) / sizeof(clearRows[0]); ++r) {
+
+			gfx::RenderTexture clearTarget;
+
+			const Bool clearTargetCreated = dev.createRenderTexture(
+				8, 8, clearRows[r].format, EGraphicsResourceFlag_None,
+				"Shader draw clear target", clearTarget, EMSAASamples_Off, nullptr, e_rr
+			);
+
+			Test_assert(t, "clearTargetCreated", clearTargetCreated);
+
+			if(!clearTargetCreated)
+				continue;
+
+			const Bool clearBegun = commandList.begin(true, e_rr);
+			Test_assert(t, "clearBegun", clearBegun);
+
+			gfx::CommandScope clearScope = commandList.scope({}, 1, {}, e_rr);
+
+			const Bool clearScoped = (Bool) clearScope;
+			Test_assert(t, "clearScoped", clearScoped);
+
+			Bool cleared = false;
+
+			if(clearRows[r].clearImages) {
+				const ImageRange clearRange{ U32_MAX, U32_MAX };
+				cleared = clearScope.clearImageu(clearRows[r].color.coloru, clearRange, clearTarget.textureRef(), e_rr);
+				Test_assert(t, "clearImagesRecorded", cleared);
+			}
+
+			else {
+
+				const AttachmentInfo clearAttachment = {
+					.image = clearTarget.textureRef(),
+					.load = ELoadAttachmentType_Clear,
+					.color = clearRows[r].color
+				};
+
+				gfx::CommandRender clearRender = clearScope.render(
+					I32x2_zero, I32x2_create2(8, 8), { clearAttachment }, nullptr, e_rr
+				);
+
+				const Bool clearRendered = (Bool) clearRender;
+				Test_assert(t, "clearLoadRendered", clearRendered);
+
+				const Bool clearRenderEnded = clearRender.end(e_rr);
+				Test_assert(t, "clearLoadEnded", clearRenderEnded);
+
+				cleared = clearRendered && clearRenderEnded;
+			}
+
+			const Bool clearScopeEnded = clearScope.end(e_rr);
+			Test_assert(t, "clearScopeEnded", clearScopeEnded);
+
+			const Bool clearListEnded = commandList.end(e_rr);
+			Test_assert(t, "clearListEnded", clearListEnded);
+
+			const Bool clearRecorded = clearBegun && clearScoped && cleared && clearScopeEnded && clearListEnded;
+
+			if(clearRecorded && gfxtest::submitAndWait(t, dev, commandList))
+				(void) gfxtest::checkPixels(t, dev, emptyList, clearTarget.textureRef(), clearRows[r].expected);
+		}
+	}
+
 	//Dual source blend, when the adapter claims it: the pixel shader emits two colors from one draw and the
 	// blend multiplies the first by the second, so the attachment ends up holding the pushed color scaled by
 	// exactly a half - a result no single source factor produces from these inputs, so a backend that ignored

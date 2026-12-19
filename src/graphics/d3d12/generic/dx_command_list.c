@@ -644,6 +644,25 @@ void DxGraphicsDevice_breadcrumb(
 	buffer->lpVtbl->WriteBufferImmediate(buffer, 1, &param, &mode);
 }
 
+//ClearRenderTargetView takes floats and converts them to the format, so an integer clear value
+// goes in as the float of its value, exact up to 2^24 (every 8- and 16-bit integer format).
+
+static void DxCommandList_clearColor(ETextureFormatId formatId, ClearColor color, F32 out[4]) {
+
+	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[formatId]);
+
+	for(U8 c = 0; c < 4; ++c) {
+
+		if(prim == ETexturePrimitive_UInt)
+			out[c] = (F32) color.coloru[c];
+
+		else if(prim == ETexturePrimitive_SInt)
+			out[c] = (F32) color.colori[c];
+
+		else out[c] = color.colorf[c];
+	}
+}
+
 void DX_WRAP_FUNC(CommandList_process)(
 	CommandList *commandList,
 	GraphicsDeviceRef *deviceRef,
@@ -732,7 +751,10 @@ void DX_WRAP_FUNC(CommandList_process)(
 				//Reuse the same descriptor, it's useless.
 
 				D3D12_CPU_DESCRIPTOR_HANDLE curr = createTempRTV(deviceExt, 0, cpuDesc, heap, active);
-				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, image.color.colorf, 0, NULL);
+
+				F32 clearColor[4];
+				DxCommandList_clearColor(TextureRef_getUnifiedTexture(active, NULL).textureFormatId, image.color, clearColor);
+				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, clearColor, 0, NULL);
 			}
 
 			break;
@@ -1063,10 +1085,15 @@ void DX_WRAP_FUNC(CommandList_process)(
 				UnifiedTexture utex = TextureRef_getUnifiedTexture(active, NULL);
 				Bool hasRect = I32x2_neq2(startRender->size, I32x2_create2(utex.width, utex.height));
 
-				if(((startRender->clearMask & startRender->activeMask) >> i) & 1)
+				if(((startRender->clearMask & startRender->activeMask) >> i) & 1) {
+
+					F32 clearColor[4];
+					DxCommandList_clearColor(utex.textureFormatId, attachmentsj->color, clearColor);
+
 					buffer->lpVtbl->ClearRenderTargetView(
-						buffer, curr, attachmentsj->color.colorf, hasRect ? 1 : 0, hasRect ? &rect : NULL
+						buffer, curr, clearColor, hasRect ? 1 : 0, hasRect ? &rect : NULL
 					);
+				}
 
 				else if(!(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
 
