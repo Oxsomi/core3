@@ -985,6 +985,86 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 				}
 			}
 
+			//A render offset resolves to the same coordinates, so blue at offset (4, 0) covers the right half.
+
+			Test_assert(t, "beginOffsetResolve", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopeOffsetBlue", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(
+					I32x2_create2(4, 0),
+					I32x2_create2(4, 8),
+					{ blue },
+					nullptr,
+					e_rr
+				);
+
+				Test_assert(t, "renderOffsetBlue", (Bool) render);
+				Test_assert(t, "renderEndOffsetBlue", render.end(e_rr));
+				Test_assert(t, "scopeEndOffsetBlue", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endOffsetResolve", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 right = 0;
+
+					for(U64 row = 0; row < 8; ++row)
+						for(U64 col = 4; col < 8; ++col)
+							right += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+					const Bool offsetResolveRightHalf = right == 32;
+					Test_assert(t, "offsetResolveRightHalf", offsetResolveRightHalf);
+				}
+			}
+
+			//A zero size from an offset covers the rest of the target
+
+			Test_assert(t, "beginOffsetRest", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopeOffsetRest", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_create2(4, 0), I32x2_zero, { green }, nullptr, e_rr);
+				Test_assert(t, "renderOffsetRest", (Bool) render);
+				Test_assert(t, "renderEndOffsetRest", render.end(e_rr));
+				Test_assert(t, "scopeEndOffsetRest", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endOffsetRest", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 left = 0;
+					U32 right = 0;
+
+					for(U64 row = 0; row < 8; ++row) {
+						for(U64 col = 0; col < 4; ++col)
+							left += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+						for(U64 col = 4; col < 8; ++col)
+							right += pixels.pixels[row * 8 + col] == 0xFF00FF00u;
+					}
+
+					const Bool offsetRestLeftHalf = left == 32;
+					const Bool offsetRestRightHalf = right == 32;
+					Test_assert(t, "offsetRestLeftHalf", offsetRestLeftHalf);
+					Test_assert(t, "offsetRestRightHalf", offsetRestRightHalf);
+				}
+			}
+
 			msaaTarget.release();
 		}
 	}
