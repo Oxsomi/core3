@@ -897,6 +897,98 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		msaaRun, msaaSkipped
 	);
 
+	//Partial resolve: a 4 by 8 clear of the 8 by 8 x4 source at (0, 0) resolves only its left columns
+	// into the destination, which keeps the green of an earlier full clear on its right half.
+
+	{
+		using namespace oxc::c;
+
+		if(Test_assert(t, "createPartialResolveTarget", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+			"Shader draw partial resolve target", msaaTarget, EMSAASamples_x4, nullptr, e_rr
+		))) {
+
+			const AttachmentInfo red = {
+				.image = msaaTarget.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.color = { .colorf = { 1, 0, 0, 1 } }
+			};
+
+			const AttachmentInfo green = {
+				.image = target.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.color = { .colorf = { 0, 1, 0, 1 } }
+			};
+
+			const AttachmentInfo blue = {
+				.image = msaaTarget.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.resolveMode = EMSAAResolveMode_Average,
+				.resolveImage = target.textureRef(),
+				.color = { .colorf = { 0, 0, 1, 1 } }
+			};
+
+			Test_assert(t, "beginPartialResolve", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopePartialRed", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { red }, nullptr, e_rr);
+				Test_assert(t, "renderPartialRed", (Bool) render);
+				Test_assert(t, "renderEndPartialRed", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialRed", scope.end(e_rr));
+			}
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+				Test_assert(t, "scopePartialGreen", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { green }, nullptr, e_rr);
+				Test_assert(t, "renderPartialGreen", (Bool) render);
+				Test_assert(t, "renderEndPartialGreen", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialGreen", scope.end(e_rr));
+			}
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 3, {}, e_rr);
+				Test_assert(t, "scopePartialBlue", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 8), { blue }, nullptr, e_rr);
+				Test_assert(t, "renderPartialBlue", (Bool) render);
+				Test_assert(t, "renderEndPartialBlue", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialBlue", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endPartialResolve", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 inside = 0, outside = 0;
+
+					for(U64 row = 0; row < 8; ++row) {
+						for(U64 col = 0; col < 4; ++col)
+							inside += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+						for(U64 col = 4; col < 8; ++col)
+							outside += pixels.pixels[row * 8 + col] == 0xFF00FF00u;
+					}
+
+					const Bool partialResolveInside = inside == 32;
+					const Bool partialResolveOutside = outside == 32;
+					Test_assert(t, "partialResolveInside", partialResolveInside);
+					Test_assert(t, "partialResolveOutside", partialResolveOutside);
+				}
+			}
+
+			msaaTarget.release();
+		}
+	}
+
 	//These are module statics so every pipeline here can share one layout, which means they outlive the
 	//scope that created them AND would otherwise outlive the device, releasing into one that is already gone.
 
