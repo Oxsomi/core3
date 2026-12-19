@@ -26,7 +26,7 @@
 #include "graphics/generic/graphics_types.h"
 #include "types/container/ref_ptr.h"
 
-Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
+Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, GraphicsDeviceRef *dev, Error *e_rr) {
 
 	Bool s_uccess = true;
 
@@ -34,6 +34,12 @@ Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
 		retError(clean, Error_nullPointer(0, "BLAS_validateDeviceBuffer()::bufPtr/bufPtr->buffer is required"));
 
 	DeviceBuffer *buf = DeviceBufferRef_ptr(bufPtr->buffer);
+
+	if(buf->resource.device != dev)
+		retError(clean, Error_invalidParameter(
+			0, 0, "RTAS_validateDeviceBuffer()::buf needs to share the device of the structure it's built into"
+		));
+
 	U64 totalLen = buf->resource.size;
 
 	if(bufPtr->offset >= totalLen)

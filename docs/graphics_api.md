@@ -1560,7 +1560,7 @@ Device data is a subarea of a buffer; it contains the reference to the buffer re
 
 Contains the following properties:
 
-- device: the device that the AS was created on. An AS is only compatible with other ASes that are from the same device.
+- device: the device that the AS was created on. An AS is only compatible with other ASes that are from the same device, and is only built from buffers created on that device.
 - isCompleted: this is set when the BLAS has been signaled as fully built. For example when buildBLASExt has been called or when the first submitCommands has been triggered since it has been queued.
 - flagsExt: TLAS specific flags (ETLASFlag, read through `TLAS_hasFlag`). A BLAS keeps its flags per geometry instead (EBLASGeometryFlag in `BLASGeometry::flags`).
 - asConstructionType: the BLAS or TLAS specific construction type.
