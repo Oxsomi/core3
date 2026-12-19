@@ -515,41 +515,61 @@ clean:
 	c::RefPtr_dec((c::RefPtr**) &stream);
 }
 
-//The error names the list that was refused
-
 extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
 	using namespace oxc;
 	using namespace oxc::c;
+	using namespace oxc::gfx;
 
 	Test_setModule(t, "GraphicsDevice/submitArguments");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
-	const gfx::CommandList list{};
-	const gfx::Swapchain swapchain{};
-	JobQueue queue{};
+	Device dev = Device::share(deviceRef);
+	gfx::CommandList list;
 
-	const gfx::CommandList *l = &list;
-	const gfx::Swapchain *s = &swapchain;
+	if(!makeEmptyList(t, dev, list))
+		return;
 
-	const auto refused = [&](
-		const C8 *name,
-		std::initializer_list<const gfx::CommandList*> lists,
-		std::initializer_list<const gfx::Swapchain*> swapchains,
-		EGenericError error,
-		U32 paramId
-	) {
-		Error err = Error_none();
-		const Bool submitted = dev.submit(lists, swapchains, 0, 0, &err);
-		Test_assert(t, name, !submitted && err.genericError == error && err.paramId == paramId);
+	const auto *l = &list;
 
-		err = Error_none();
-		const Bool queued = dev.submitJob(lists, swapchains, &queue, 0, 0, &err);
-		Test_assert(t, name, !queued && err.genericError == error && err.paramId == paramId);
+	Test_assert(t, "17 lists", dev.submit(
+		{ l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, 0, 0, &t->err
+	));
+
+	const auto refused = [&](const C8 *name, Bool ok, const Error &err, EGenericError kind, U32 paramId, U32 subId) {
+		Test_assert(t, name, !ok && err.genericError == kind && err.paramId == paramId && err.errorSubId == subId);
 	};
 
-	refused("17 lists", { l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, EGenericError_OutOfBounds, 0);
-	refused("17 swapchains", {}, { s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s }, EGenericError_OutOfBounds, 1);
-	refused("null list", { l, nullptr }, {}, EGenericError_NullPointer, 0);
-	refused("null swapchain", {}, { s, nullptr }, EGenericError_NullPointer, 1);
+	Error err = Error_none();
+	const Bool nullInLists = dev.submit({ l, nullptr }, {}, 0, 0, &err);
+	refused("null list", nullInLists, err, EGenericError_NullPointer, 1, 0);
+
+	JobQueue queue{};
+	err = Error_none();
+	const Bool nullInChains = dev.submitJob({}, { nullptr }, &queue, 0, 0, &err);
+	refused("null swapchain", nullInChains, err, EGenericError_NullPointer, 2, 0);
+
+	CommandListRef *missing = nullptr;
+	ListCommandListRef lists{};
+
+	if(!Test_assert(t, "list refs", ListCommandListRef_createRefConst(&missing, 1, &lists, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool nullList = GraphicsDeviceRef_submitCommands(deviceRef, &lists, nullptr, 0, 0, &err);
+	refused("missing command handle", nullList, err, EGenericError_NullPointer, 1, 0);
+
+	SwapchainRef *handles[17]{};
+	ListSwapchainRef chains{};
+
+	if(!Test_assert(t, "swapchain refs", ListSwapchainRef_createRefConst(handles, 17, &chains, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool tooMany = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("17 swapchains", tooMany, err, EGenericError_InvalidParameter, 2, 1);
+
+	chains.length = 16;
+	err = Error_none();
+	const Bool atLimit = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("16 swapchains reach element check", atLimit, err, EGenericError_NullPointer, 2, 0);
 }

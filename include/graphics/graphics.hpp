@@ -1481,6 +1481,10 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListRefPtr> {
+			static void run(c::ListRefPtr *l, const c::Allocator *alloc) noexcept { c::ListRefPtr_free(l, alloc); }
+		};
+
 		template<> struct OwnedListFree<c::ListPipelineStage> {
 			static void run(c::ListPipelineStage *l, const c::Allocator *alloc) noexcept {
 				c::ListPipelineStage_free(l, alloc);
@@ -2567,61 +2571,13 @@ namespace oxc {
 
 			//---- submit (acquires swapchain images, uploads dirty resources, executes, presents)
 
-			[[nodiscard]] static c::Bool checkSubmitArguments(
-				std::initializer_list<const CommandList*> lists,
-				std::initializer_list<const Swapchain*> swapchains,
-				c::Error *e_rr
-			) noexcept {
-
-				if(lists.size() > 16) {
-					if(e_rr) *e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists");
-					return false;
-				}
-
-				if(swapchains.size() > 16) {
-					if(e_rr) *e_rr = c::Error_outOfBounds(1, swapchains.size(), 16, "submit() supports up to 16 swapchains");
-					return false;
-				}
-
-				for(const CommandList *l : lists)
-					if(!l) {
-						if(e_rr) *e_rr = c::Error_nullPointer(0, "submit()::lists contains a null CommandList");
-						return false;
-					}
-
-				for(const Swapchain *s : swapchains)
-					if(!s) {
-						if(e_rr) *e_rr = c::Error_nullPointer(1, "submit()::swapchains contains a null Swapchain");
-						return false;
-					}
-
-				return true;
-			}
-
 			[[nodiscard]] c::Bool submit(
 				std::initializer_list<const CommandList*> lists,
 				std::initializer_list<const Swapchain*> swapchains,
 				c::F32 deltaTime = -1, c::F32 time = 0,
 				c::Error *e_rr = nullptr
 			) noexcept {
-
-				c::CommandListRef *rawLists[16];
-				c::SwapchainRef *rawChains[16];
-
-				if(!checkSubmitArguments(lists, swapchains, e_rr))
-					return false;
-
-				c::U64 nl = 0, ns = 0;
-				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
-				for(const Swapchain *s : swapchains) rawChains[ns++] = s->handle();
-
-				c::ListCommandListRef listRefs{};
-				c::ListSwapchainRef chainRefs{};
-
-				if(nl) (void) c::ListCommandListRef_createRefConst(rawLists, nl, &listRefs, nullptr);
-				if(ns) (void) c::ListSwapchainRef_createRefConst(rawChains, ns, &chainRefs, nullptr);
-
-				return c::GraphicsDeviceRef_submitCommands(handle(), &listRefs, &chainRefs, deltaTime, time, e_rr);
+				return submitJob(lists, swapchains, nullptr, deltaTime, time, e_rr);
 			}
 
 			//The same submit with a job queue LENT to it, for the duration of the call only. A dirty range
@@ -2636,21 +2592,39 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				c::CommandListRef *rawLists[16];
-				c::SwapchainRef *rawChains[16];
+				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
+				const c::U64 count = (c::U64) lists.size() + swapchains.size();
+				c::RefPtr *local[16];
+				c::RefPtr **refs = local;
+				OwnedList<c::ListRefPtr> extra(alloc);
 
-				if(!checkSubmitArguments(lists, swapchains, e_rr))
-					return false;
+				if(count > sizeof(local) / sizeof(*local)) {
+					if(!c::ListRefPtr_createUninitialized(count, alloc, &extra.list, e_rr))
+						return false;
+					refs = extra.list.ptrNonConst;
+				}
 
-				c::U64 nl = 0, ns = 0;
-				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
-				for(const Swapchain *s : swapchains) rawChains[ns++] = s->handle();
+				c::U64 i = 0;
+
+				for(const CommandList *list : lists)
+					refs[i++] = list ? list->handle() : nullptr;
+
+				for(const Swapchain *chain : swapchains)
+					refs[i++] = chain ? chain->handle() : nullptr;
 
 				c::ListCommandListRef listRefs{};
 				c::ListSwapchainRef chainRefs{};
 
-				if(nl) (void) c::ListCommandListRef_createRefConst(rawLists, nl, &listRefs, nullptr);
-				if(ns) (void) c::ListSwapchainRef_createRefConst(rawChains, ns, &chainRefs, nullptr);
+				if(lists.size() && !c::ListCommandListRef_createRefConst(refs, lists.size(), &listRefs, e_rr))
+					return false;
+
+				if(swapchains.size() && !c::ListSwapchainRef_createRefConst(
+					refs + lists.size(), swapchains.size(), &chainRefs, e_rr
+				))
+					return false;
+
+				if(!uploadQueue)
+					return c::GraphicsDeviceRef_submitCommands(handle(), &listRefs, &chainRefs, deltaTime, time, e_rr);
 
 				return c::GraphicsDeviceRef_submitCommandsJob(
 					handle(), &listRefs, &chainRefs, deltaTime, time, uploadQueue, e_rr
