@@ -233,7 +233,14 @@ extern "C" void Test_graphicsConfigVariants(
 						SamplerInfo{}, "Plain sampler", plain, nullptr, false, &t->err
 					);
 
-					Test_assert(t, "configComparisonBindless", bindlessCreated && bindless.data()->bindlessDescriptorTable);
+					//A device without bindless (such as the Android emulator) has no table to put the sampler in
+
+					const Bool hasBindless =
+						(comparisonDevice.info().capabilities.flags.features & EGraphicsFeatures_Bindless) != 0;
+
+					const Bool inTable = bindlessCreated && bindless.data()->bindlessDescriptorTable;
+
+					Test_assert(t, "configComparisonBindless", bindlessCreated && inTable == hasBindless);
 					Test_assert(t, "configPlainSampler", plainCreated && !plain.data()->bindlessDescriptorTable);
 				}
 			}
