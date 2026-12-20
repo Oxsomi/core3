@@ -571,6 +571,34 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 		deviceRef, bad, true, nullptr, &samplerName, &rawSampler, nullptr
 	));
 
+	{
+		using namespace oxc::c;
+
+		const auto checkLod = [&](const C8 *name, F32 minLod, F32 maxLod, F32 mipBias, U32 errorSubId) {
+
+			SamplerInfo info = valid;
+			info.minLod = F32_castF16(minLod);
+			info.maxLod = F32_castF16(maxLod);
+			info.mipBias = F32_castF16(mipBias);
+
+			Error err = Error_none();
+			gfx::Sampler result;
+			const Bool created = dev.createSampler(info, "LOD sampler", result, nullptr, true, &err);
+
+			const Bool refused =
+				!created && err.genericError == EGenericError_InvalidParameter &&
+				err.paramId == 1 && err.errorSubId == errorSubId;
+
+			Test_assert(t, name, errorSubId ? refused : created);
+		};
+
+		checkLod("lowestMipBias", 0, 1, -15, 0);
+		checkLod("highestMipBias", 0, 1, 15, 0);
+		checkLod("badLodRange", 2, 1, 0, 9);
+		checkLod("belowMinMipBias", 0, 1, -16, 10);
+		checkLod("aboveMaxMipBias", 0, 1, 16, 10);
+	}
+
 	Test_assert(t, "rejectedNothing", !rawSampler);
 
 	//disallowBindlessDescriptor keeps this identical on devices with and without bindless

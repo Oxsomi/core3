@@ -961,7 +961,7 @@ The number of frames in flight is `bufferingMode` (`EGraphicsBufferingMode`), pa
 
 ### Summary
 
-A sampler is a standalone object that will be used to describe how a texture is sampled. These are not combined samplers because it is possible that one texture is used as two different usages (e.g. one for anisotropy and one for linear) and logically it doesn't make sense that it's linked to the texture rather than a standalone object. This object is given space in the bindless descriptor arrays just like shader visible buffers, depth stencils, render textures, swapchains and depth stencils.
+A sampler is a standalone object that will be used to describe how a texture is sampled. These are not combined samplers because it is possible that one texture is used as two different usages (e.g. one for anisotropy and one for linear) and logically it doesn't make sense that it's linked to the texture rather than a standalone object. This object is given space in the bindless descriptor arrays just like shader visible buffers, depth stencils, render textures, swapchains and depth stencils, if the bindless layout has an array for it. OxC3's own layout only has one for samplers without comparison, with EnableDynamicSamplers.
 
 Once on the GPU, the sampler resource index can be passed to the GPU. Reaching it through the bindless sampler array is opt in, though: `_samplers[]` only exists if the device was created with `EGraphicsDeviceFlags_EnableDynamicSamplers` (see "Dynamic samplers are opt in"). A singular sampler is a plain binding and does not need the sampler array; it can then be used to sample any resource that's required.
 
@@ -989,8 +989,9 @@ If the sampler is used on the GPU, it should be passed as a transition; stage is
   - enableComparison: whether or not the comparison function is used.
   - mipBias, minLod, maxLod:
     - These properties are F16s (halfs) and require conversion from F32 by using F32_castF16 or F64_castF16.
-    - mipBias: mip bias that is applied before reading from the mip.
-    - minLod, maxLod: min and max mip. If maxLod is 0 it is assumed that this property isn't set and 65504 (the largest finite F16) is used. If maxLod of 0 is desired it can be achieved by setting it to >5.97e-8 or just any other small number like 0.001.
+    - `mipBias` offsets the calculated mip level before clamping. A bias of +2 moves level 5 to level 7 if the texture and LOD range allow it.
+      The bias must be between -15 and +15 on every device; sampler creation refuses anything outside that range. Vulkan devices need a [maxSamplerLodBias](https://docs.vulkan.org/spec/latest/chapters/samplers.html#VUID-VkSamplerCreateInfo-mipLodBias-01069) of at least 15 and D3D12 allows [-16 through +15.99](https://learn.microsoft.com/en-us/windows/win32/direct3d12/constants), so the same range works on both.
+    - minLod, maxLod: min and max mip; minLod can't be above maxLod. If maxLod is 0 it is assumed that this property isn't set and 65504 (the largest finite F16) is used. If maxLod of 0 is desired it can be achieved by setting it to >5.97e-8 or just any other small number like 0.001.
 
 ### Used functions and obtained
 

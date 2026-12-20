@@ -1667,7 +1667,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		requireLimit(maxSamplerAllocationCount, 996);
 		requireLimitF(maxSamplerAnisotropy, 16);
 		requireLimit(maxStorageBufferRange, 128 * MEGA);
-		requireLimitF(maxSamplerLodBias, 4);
+		requireLimitF(maxSamplerLodBias, 15);
 		requireLimit(maxUniformBufferRange, 64 * KIBI);
 		requireLimit(maxVertexInputAttributeOffset, 2047);
 		requireLimit(maxVertexInputAttributes, 16);
