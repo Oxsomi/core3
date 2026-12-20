@@ -23,21 +23,21 @@
 #pragma once
 #include "types/test/test.h"
 
-void Test_rasterSquare(Test *t);             //Defined in the C++ TU test_raster.cpp
-void Test_rasterTriangleSum(Test *t);        //Defined in the C++ TU test_raster.cpp
-void Test_rasterHole(Test *t);               //Defined in the C++ TU test_raster.cpp
-void Test_rasterQuadFlatten(Test *t);        //Defined in the C++ TU test_raster.cpp
-void Test_rasterQuadSteps(Test *t);          //Defined in the C++ TU test_raster.cpp
-void Test_rasterBounds(Test *t);             //Defined in the C++ TU test_raster.cpp
-void Test_rasterGuard(Test *t);              //Defined in the C++ TU test_raster.cpp
-void Test_rasterGolden(Test *t);             //Defined in the C++ TU test_raster.cpp
-void Test_rasterLeftwardEdge(Test *t);       //Defined in the C++ TU test_raster.cpp
-void Test_rasterNullguards(Test *t);         //Defined in the C++ TU test_raster.cpp
-void Test_truetypeParse(Test *t);            //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeParseAlternates(Test *t);  //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeOutlines(Test *t);         //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeHostile(Test *t);          //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeHostile2(Test *t);         //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeOffCurve(Test *t);         //Defined in the C++ TU test_truetype.cpp
-void Test_truetypeGlyphGolden(Test *t);      //Defined in the C++ TU test_truetype.cpp
-void Test_textHpp(Test *t);                  //Defined in the C++ TU test_text_hpp.cpp
+void Test_rasterSquare(Test *t);
+void Test_rasterTriangleSum(Test *t);
+void Test_rasterHole(Test *t);
+void Test_rasterQuadFlatten(Test *t);
+void Test_rasterQuadSteps(Test *t);
+void Test_rasterBounds(Test *t);
+void Test_rasterGuard(Test *t);
+void Test_rasterGolden(Test *t);
+void Test_rasterLeftwardEdge(Test *t);
+void Test_rasterNullguards(Test *t);
+void Test_truetypeParse(Test *t);
+void Test_truetypeParseAlternates(Test *t);
+void Test_truetypeOutlines(Test *t);
+void Test_truetypeHostile(Test *t);
+void Test_truetypeHostile2(Test *t);
+void Test_truetypeOffCurve(Test *t);
+void Test_truetypeGlyphGolden(Test *t);
+void Test_textHpp(Test *t);

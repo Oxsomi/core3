@@ -20,7 +20,7 @@
 
 //text/truetype.hpp
 //
-//C++ layer over the TrueType parser (text/truetype.h); everything it exposes is here.
+//C++ layer over the TrueType parser
 //Font borrows the sfnt image: the caller keeps the buffer alive for the Font's lifetime.
 
 #pragma once

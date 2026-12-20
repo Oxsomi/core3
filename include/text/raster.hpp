@@ -20,7 +20,7 @@
 
 //text/raster.hpp
 //
-//C++ layer over the text rasterizer (text/raster.h); everything it exposes is here.
+//C++ layer over the text rasterizer
 //Path owns its segment list and frees it through the allocator it was created with; it moves
 // like any other owner.
 
@@ -105,7 +105,7 @@ namespace oxc {
 			[[nodiscard]] const c::RasterPath &raw() const noexcept { return _p; }
 		};
 
-		//Rasterizes into R8 coverage (width * height bytes, row 0 at the top); see raster.h.
+		//Rasterizes into R8 coverage (width * height bytes, row 0 at the top).
 
 		[[nodiscard]] inline c::Bool render(const Path &path, c::U32 width, c::U32 height, c::U8 *coverage,
 			const c::Allocator *alloc, c::Error *e_rr
@@ -113,7 +113,7 @@ namespace oxc {
 			return c::Raster_render(&path.raw(), width, height, coverage, alloc, e_rr);
 		}
 
-		//Steps a quadratic to line segments with the exact DDA; see raster.h.
+		//Steps a quadratic to line segments with the exact DDA.
 
 		[[nodiscard]] inline c::Bool flattenQuad(c::I32 x0, c::I32 y0, c::I32 cx, c::I32 cy, c::I32 x1,
 			c::I32 y1, c::ListRasterSegment *out, const c::Allocator *alloc, c::Error *e_rr
