@@ -521,6 +521,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsCommandValidation(t, deviceRef);
 	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
+	c::Test_graphicsReadOnlyDraw(t, deviceRef);
 	Test_graphicsRenderCallOps(t, deviceRef);
 	c::Test_graphicsStencilDraw(t, deviceRef);
 	Test_graphicsClearManyImages(t, deviceRef);
@@ -534,6 +535,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
 	c::Test_graphicsSubmitFlush(t, deviceRef);
 	c::Test_graphicsSubmitFailure(t, deviceRef);
+	Test_graphicsSubmitArguments(t, deviceRef);
 
 	//40. Runs after submit because half of it needs a resource the device is still holding.
 

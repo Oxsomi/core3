@@ -75,6 +75,7 @@ Bool CommandListRef_startRenderExt(
 
 	I32x2 targetSize = size;
 	I32x2 firstSize = I32x2_zero;
+	I32x2 resolveLimit = I32x2_xx2(U16_MAX);
 	U8 counter = 0;
 	EMSAASamples sampleCount = 0;
 
@@ -236,12 +237,7 @@ Bool CommandListRef_startRenderExt(
 					3, "CommandListRef_startRenderExt() image and resolveImage have mismatching formats"
 				));
 
-			I32x2 resolveSize = I32x2_create2(resolveTexture.width, resolveTexture.height);
-
-			if(I32x2_neq2(resolveSize, targetSize))
-				retError(clean, Error_invalidOperation(
-					3, "CommandListRef_startRenderExt() size of MSAA resolve image is incompatible"
-				));
+			resolveLimit = I32x2_min(resolveLimit, I32x2_create2(resolveTexture.width, resolveTexture.height));
 		}
 	}
 
@@ -254,9 +250,22 @@ Bool CommandListRef_startRenderExt(
 		retError(clean, Error_invalidOperation(5, "CommandListRef_startRenderExt() targetSize or firstSize is <=0"));
 
 	if(I32x2_any(I32x2_eq(size, I32x2_zero)))
-		size = I32x2_sub(targetSize, offset);
+		size = targetSize;
 
 	gotoIfError3(clean, CommandListRef_checkBounds(offset, size, 0, 32767, e_rr));
+
+	if(I32x2_any(I32x2_lt(targetSize, size)))
+		retError(clean, Error_invalidOperation(
+			8, "CommandListRef_startRenderExt() the render area has to fit in the source image from the given offset"
+		));
+
+	//A resolve writes at the same coordinates as the source.
+
+	if(I32x2_any(I32x2_lt(resolveLimit, I32x2_add(offset, size))))
+		retError(clean, Error_invalidOperation(
+			6, "CommandListRef_startRenderExt() each resolve image has to hold the render offset plus the render size"
+		));
+
 	gotoIfError3(clean, Buffer_createEmptyBytes(
 		sizeof(StartRenderCmdExt) + sizeof(AttachmentInfoInternal) * 16,
 		alloc,
@@ -517,6 +526,9 @@ Bool CommandListRef_startRenderExt(
 
 	commandList->boundDepthFormat = depthFormat;
 	commandList->boundSampleCount = sampleCount;
+	commandList->renderReadOnlyFlags = (U16) (
+		startRender->flags & (EStartRenderFlags_DepthReadOnly | EStartRenderFlags_StencilReadOnly)
+	);
 
 clean:
 
@@ -550,6 +562,7 @@ Bool CommandListRef_endRenderExt(CommandListRef *commandListRef, Error *e_rr) {
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_EndRenderingExt, Buffer_createNull(), 0, e_rr));
 
 	commandList->currentSize = I32x2_zero;
+	commandList->renderReadOnlyFlags = 0;
 	commandList->tempStateFlags &= ~(ECommandStateFlags_AnyScissor | ECommandStateFlags_AnyViewport);
 
 clean:

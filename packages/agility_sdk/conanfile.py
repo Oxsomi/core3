@@ -30,12 +30,16 @@ class agility_sdk(ConanFile):
 		# Stay on 1.65535.20 until a core that matches it ships.
 
 		download(
-			self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.65535.20-preview", "warp.zip"
+			self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.65535.20-preview", "warp.zip",
+			sha256="dc935a30e13e35ff4d4a270889b2c1282bdd5e3dee79a4bc7934fc87351111bc"
 		)
 
 		unzip(self, "warp.zip", "warp")
 
-		download(self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.722.0-preview", "d3d12.zip")
+		download(
+			self, "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.722.0-preview", "d3d12.zip",
+			sha256="bf9915dbb39f7c97018d42b36e65469f11c864b805e3bc9a773eba364208cdc3"
+		)
 		unzip(self, "d3d12.zip", "agility")
 
 	#Find a LICENSE.txt case-insensitively under `folder` and stage it into the package as `dstName`.
