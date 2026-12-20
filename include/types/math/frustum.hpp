@@ -23,7 +23,7 @@
 #pragma once
 #include "types/math/mat.hpp"
 
-//C++ version of the C FrustumF32, see frustum.h for what the planes mean
+//C++ version of the C FrustumF32
 
 namespace oxc {
 
