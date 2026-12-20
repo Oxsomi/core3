@@ -124,20 +124,26 @@ typedef struct CommandOpInfo {
 } CommandOpInfo;
 
 typedef enum ETransitionType {
-	ETransitionType_Clear,
-	ETransitionType_Vertex,          //TODO: Generic read?
-	ETransitionType_Index,
-	ETransitionType_VertexIndex,     //One buffer read as both vertices and indices
-	ETransitionType_Indirect,
-	ETransitionType_ShaderRead,
-	ETransitionType_ShaderWrite,
-	ETransitionType_RenderTargetRead,
-	ETransitionType_RenderTargetWrite,
-	ETransitionType_ResolveTargetWrite,
-	ETransitionType_CopyRead,
-	ETransitionType_CopyWrite,
-	ETransitionType_Predicate,           //Scope predicate read; injected by startScope, never declared by the caller
-	ETransitionType_KeepAlive            //If the only reason of this transition is to keep a resource alive
+	ETransitionType_Clear               = 1 << 0,
+	ETransitionType_Vertex              = 1 << 1,
+	ETransitionType_Index               = 1 << 2,
+	ETransitionType_Indirect            = 1 << 3,
+	ETransitionType_ShaderRead          = 1 << 4,
+	ETransitionType_ShaderWrite         = 1 << 5,
+	ETransitionType_RenderTargetRead    = 1 << 6,
+	ETransitionType_RenderTargetWrite   = 1 << 7,
+	ETransitionType_ResolveTargetWrite  = 1 << 8,
+	ETransitionType_CopyRead            = 1 << 9,
+	ETransitionType_CopyWrite           = 1 << 10,
+	ETransitionType_Predicate           = 1 << 11,  //Scope predicate read; injected by startScope, never declared by the caller
+	ETransitionType_KeepAlive           = 1 << 12,  //If the only reason of this transition is to keep a resource alive
+
+	//Buffer reads that can share one resource in a scope; they are combined into one state (a bitset)
+	// Anything else (writes, image only states) is refused when combined with a different type
+
+	ETransitionType_BufferReadMask =
+		ETransitionType_Vertex | ETransitionType_Index | ETransitionType_Indirect |
+		ETransitionType_ShaderRead | ETransitionType_CopyRead | ETransitionType_Predicate
 } ETransitionType;
 
 //Push constant payload. Fixed size rather than variable: payloads are packed back to back with no padding
@@ -175,7 +181,7 @@ typedef struct TransitionInternal {      //Transitions issued by a scope.
 	ResourceRange range;
 
 	U32 stageMask;                       //Shader stages that will access this resource (if !type), see above
-	ETransitionType type;
+	U32 type;     //ETransitionType bits, several for a buffer read
 
 } TransitionInternal;
 

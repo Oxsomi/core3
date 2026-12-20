@@ -883,7 +883,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
-	//A refused call invalidates its recording, so drawIndirect on the shared buffer runs on a list of its own
+	//The vertex and index read merged into one state, and an indirect read is another read bit, so
+	// drawIndirect after setPrimitiveBuffers is accepted now; it is not submitted, so it keeps its own list
 
 	if(sharedBuffer && vertexPipeline) {
 
@@ -900,21 +901,17 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 				Test_assert(t, "indirectPrimitiveBuffers", pass.render.setPrimitiveBuffers(sharedPrimitives, e_rr));
 
-				Error err = Error_none();
+				const Bool indirectResult = pass.render.drawIndirect(sharedBuffer, 0, 1, false, e_rr);
 
-				const Bool indirectResult = pass.render.drawIndirect(sharedBuffer, 0, 1, false, &err);
-
-				Test_assert(t, "indirectAfterPrimitivesRefused", !indirectResult);
-				Test_assert(t, "indirectAfterPrimitivesError", err.genericError == EGenericError_InvalidOperation);
-				Test_assert(t, "indirectAfterPrimitivesParam", err.paramId == 0);
-				Test_assert(t, "indirectAfterPrimitivesSubId", err.errorSubId == 4);
+				Test_assert(t, "indirectAfterPrimitives", indirectResult);
 			}
 
 			(void) list.end(nullptr);
 		}
 	}
 
-	//The reverse order refuses at setPrimitiveBuffers itself, so it runs on a list of its own as well
+	//The reverse order is accepted now too: the indirect read and the vertex and index read are separate
+	// read bits, so setPrimitiveBuffers after drawIndirect merges into the same state
 
 	if(sharedBuffer && vertexPipeline) {
 
@@ -933,14 +930,9 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 				Test_assert(t, "indirectBeforePrimitives", indirectResult);
 
-				Error err = Error_none();
+				const Bool bound = pass.render.setPrimitiveBuffers(sharedPrimitives, e_rr);
 
-				const Bool bound = pass.render.setPrimitiveBuffers(sharedPrimitives, &err);
-
-				Test_assert(t, "primitivesAfterIndirectRefused", !bound);
-				Test_assert(t, "primitivesAfterIndirectError", err.genericError == EGenericError_InvalidOperation);
-				Test_assert(t, "primitivesAfterIndirectParam", err.paramId == 0);
-				Test_assert(t, "primitivesAfterIndirectSubId", err.errorSubId == 4);
+				Test_assert(t, "primitivesAfterIndirect", bound);
 			}
 
 			(void) list.end(nullptr);

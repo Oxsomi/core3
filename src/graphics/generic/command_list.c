@@ -375,10 +375,6 @@ clean:
 	return s_uccess;
 }
 
-static Bool ETransitionType_isPrimitiveRead(ETransitionType type) {
-	return type == ETransitionType_Vertex || type == ETransitionType_Index || type == ETransitionType_VertexIndex;
-}
-
 Bool CommandListRef_transitionBuffer(
 	CommandList *commandList,
 	DeviceBufferRef *buffer,
@@ -398,17 +394,30 @@ Bool CommandListRef_transitionBuffer(
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
 
-		if(oldState->type != type) {
+		if(oldState->type == ETransitionType_KeepAlive) {
+			//A KeepAlive transition only keeps the resource alive; the first real use of it replaces that
+			oldState->type = type;
+		}
 
-			//The same buffer read as vertices and as indices in one scope is one read of both
+		else if(type == ETransitionType_KeepAlive) {
+			//KeepAlive is absorbed into whatever the buffer is already transitioned as; it never gets its own error
+		}
 
-			if(!ETransitionType_isPrimitiveRead(oldState->type) || !ETransitionType_isPrimitiveRead(type))
-				retError(clean, Error_invalidOperation(
-					4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with another"
-					" type; only a vertex and an index read may share one"
-				));
+		else if(oldState->type == type) {
+			//The same type again, including a second write of it: the state merges with itself, nothing to do
+		}
 
-			oldState->type = ETransitionType_VertexIndex;
+		else if((oldState->type & ~ETransitionType_BufferReadMask) == 0 && (type & ~ETransitionType_BufferReadMask) == 0) {
+			//Two buffer reads of one resource combine into a single bitset state
+			oldState->type |= type;
+		}
+
+		else {
+			retError(clean, Error_invalidOperation(
+				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
+				" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
+				" copy read, predicate) can be combined"
+			));
 		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);

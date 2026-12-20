@@ -450,6 +450,11 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_graphicsBindfulSpaces(t, noBindlessRef);
 			Test_graphicsBindfulIndirect(t, noBindlessRef);
 			Test_graphicsBindfulDrawFixed(t, noBindlessRef);
+			Test_graphicsTransitionRefusedWriteThenRead(t, noBindlessRef);
+			Test_graphicsTransitionWriteTwiceMerges(t, noBindlessRef);
+			Test_graphicsTransitionShaderReadWithPrimitives(t, noBindlessRef);
+			Test_graphicsTransitionCopySourceWithVertex(t, noBindlessRef);
+			Test_graphicsTransitionPredicateWithVertex(t, noBindlessRef);
 			Test_graphicsBindfulTableUpdate(t, noBindlessRef);
 			Test_graphicsBindfulSharedRegister(t, noBindlessRef);
 			Test_graphicsBindfulHeapRecycle(t, noBindlessRef);

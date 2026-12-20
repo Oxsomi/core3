@@ -2042,30 +2042,82 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = transition.type == ETransitionType_ShaderRead;
+				Bool isShaderRead = (transition.type & ETransitionType_ShaderRead) != 0;
 
 				D3D12_BARRIER_LAYOUT layout = D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
 				D3D12_BARRIER_ACCESS access = 0;
 
-				access = isShaderRead ? D3D12_BARRIER_ACCESS_SHADER_RESOURCE : D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
+				if(isImage)
+					access = isShaderRead ? D3D12_BARRIER_ACCESS_SHADER_RESOURCE : D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 
-				//A readable uniform buffer is read through CONSTANT_BUFFER rather than SHADER_RESOURCE;
-				// both can apply when a buffer carries ShaderRead and the uniform usage at once
+				else {
 
-				if (
-					isShaderRead && !isImage &&
-					transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
-					(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
-				) {
+					//A buffer's access starts at 0: UNORDERED_ACCESS may not be combined with read
+					// accesses in an enhanced barrier, so it is added only by the ShaderWrite bit
 
-					access |= D3D12_BARRIER_ACCESS_CONSTANT_BUFFER;
+					access = 0;
 
-					if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
-						access &=~ D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+					if(isShaderRead) {
+
+						access = D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+
+						//A readable uniform buffer is read through CONSTANT_BUFFER rather than SHADER_RESOURCE;
+						// both can apply when a buffer carries ShaderRead and the uniform usage at once
+
+						if (
+							transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
+							(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
+						) {
+							access |= D3D12_BARRIER_ACCESS_CONSTANT_BUFFER;
+							if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
+								access &=~ D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+						}
+					}
+
+					if(transition.type & ETransitionType_ShaderWrite)
+						access |= D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 				}
 
 				if(isImage)
 					layout = isShaderRead ? D3D12_BARRIER_LAYOUT_SHADER_RESOURCE : D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
+
+				//Each buffer read bit carries its own barrier sync together with its access, as the
+				// enhanced barrier requires. This sits outside the !pipelineStage gate below because a
+				// combined read (a ShaderRead plus a Vertex buffer) already has a non-empty stage mask
+				// and would skip the switch, yet the vertex sync still has to be named.
+
+				if(!isImage) {
+
+					if(transition.type & ETransitionType_Vertex) {
+						pipelineStage |= D3D12_BARRIER_SYNC_VERTEX_SHADING;
+						access |= D3D12_BARRIER_ACCESS_VERTEX_BUFFER;
+					}
+
+					if(transition.type & ETransitionType_Index) {
+						pipelineStage |= D3D12_BARRIER_SYNC_INDEX_INPUT;
+						access |= D3D12_BARRIER_ACCESS_INDEX_BUFFER;
+					}
+
+					if(transition.type & ETransitionType_Indirect) {
+						pipelineStage |= D3D12_BARRIER_SYNC_EXECUTE_INDIRECT;
+						access |= D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT;
+					}
+
+					if(transition.type & ETransitionType_CopyRead) {
+						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
+						access |= D3D12_BARRIER_ACCESS_COPY_SOURCE;
+					}
+
+					if(transition.type & ETransitionType_Predicate) {
+						pipelineStage |= D3D12_BARRIER_SYNC_PREDICATION;
+						access |= D3D12_BARRIER_ACCESS_PREDICATION;
+					}
+
+					if(transition.type & ETransitionType_CopyWrite) {
+						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
+						access |= D3D12_BARRIER_ACCESS_COPY_DEST;
+					}
+				}
 
 				if(!pipelineStage)
 					switch ((ETransitionType) transition.type) {
@@ -2128,31 +2180,6 @@ void DX_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  D3D12_BARRIER_SYNC_COPY;
 							access = D3D12_BARRIER_ACCESS_COPY_DEST;
 							layout = D3D12_BARRIER_LAYOUT_COMMON;
-							break;
-
-						case ETransitionType_Indirect:
-							pipelineStage = D3D12_BARRIER_SYNC_EXECUTE_INDIRECT;
-							access = D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT;
-							break;
-
-						case ETransitionType_Predicate:
-							pipelineStage = D3D12_BARRIER_SYNC_PREDICATION;
-							access = D3D12_BARRIER_ACCESS_PREDICATION;
-							break;
-
-						case ETransitionType_Index:
-							pipelineStage = D3D12_BARRIER_SYNC_INDEX_INPUT;
-							access = D3D12_BARRIER_ACCESS_INDEX_BUFFER;
-							break;
-
-						case ETransitionType_Vertex:
-							pipelineStage = D3D12_BARRIER_SYNC_VERTEX_SHADING;
-							access = D3D12_BARRIER_ACCESS_VERTEX_BUFFER;
-							break;
-
-						case ETransitionType_VertexIndex:
-							pipelineStage = D3D12_BARRIER_SYNC_VERTEX_SHADING | D3D12_BARRIER_SYNC_INDEX_INPUT;
-							access = D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER;
 							break;
 
 						default:
