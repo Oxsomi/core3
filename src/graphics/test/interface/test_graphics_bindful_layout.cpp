@@ -365,6 +365,35 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
+	//Push descriptors in two spaces
+
+	{
+		using namespace oxc::c;
+
+		DescriptorBinding spaces[2] = { push, push };
+		spaces[0].registerType = spaces[1].registerType = EGfxRegisterType_ByteAddressBuffer;
+		spaces[1].binding.space = 1;
+
+		DescriptorLayoutInfo spacesInfo{};
+		spacesInfo.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+		ListDescriptorBinding_createRefConst(spaces, 2, &spacesInfo.bindings, nullptr);
+
+		gfx::DescriptorLayout spacesLayout;
+		Error err = Error_none();
+		const Bool created = dev.createDescriptorLayout(spacesInfo, "Push two spaces", spacesLayout, &err);
+
+		const Bool refused =
+			!created && err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId;
+
+		Test_assert(t, "pushTwoSpaces", refused);
+
+		spaces[1].binding = { .space = 0, .binding = 1 };
+
+		const Bool oneSpaceCreated = dev.createDescriptorLayout(spacesInfo, "Push one space", spacesLayout, &t->err);
+
+		Test_assert(t, "pushOneSpace", oneSpaceCreated);
+	}
+
 	//The integer border colors are reserved: no sampler carries one, so neither backend has to describe a border
 	// the other spells differently.
 

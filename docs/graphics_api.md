@@ -183,6 +183,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
     - SubgroupSizeControl: VK_EXT_subgroup_size_control with compute among its stages, so a compute pipeline asks for the subgroup size its entry's `[WaveSize]` names and waveSizeMin to waveSizeMax is the device's whole range (see Wave size under Pipeline).
   - Direct3D12: ReBAR (for checking if quick access path to GPU is available), HardwareCopyQueue (If the copy queue makes sense to use), BatchedAsyncCommandList (batched async command list submission, SM6.10 / Agility 1.720+), CacheCoherentUMA (UMA that snoops CPU caches; upload heaps then use WRITE_BACK instead of WRITE_COMBINE), AllowTearing (DXGI tearing support, needed for the Immediate present mode).
 - maxBufferSize and maxAllocationSize: Device limit on how big a buffer or a single allocation may be.
+- maxBufferDescriptorRange limits one storage buffer view in bytes. D3D12 reports maxBufferSize and Vulkan reports maxStorageBufferRange, which can be smaller. getPreferredDevice treats the requested range as a minimum. A bindless view covers the whole buffer. For larger resources, use bindful views with offsets aligned to minBufferViewOffsetAlignment (a power of two, at least 4). A zero end selects the remainder. A raw view ending at the buffer's end includes padding up to the next word. ByteAddressBuffer views also have a 2 GiB limit and constant buffers have separate size and alignment constraints.
 - waveSizeMin and waveSizeMax: the wave sizes, in lanes, a compute shader's `[WaveSize]` can name on this device: every power of two from one to the other. D3D12 reports WaveLaneCountMin and WaveLaneCountMax; Vulkan the subgroup size control range, or without SubgroupSizeControl its one subgroup size as both.
 - waveSizeDefault: Vulkan's native subgroup size, retained so disabling SubgroupSizeControl narrows the queried range correctly. Zero on APIs without a fixed native size. Disabling SubgroupOperations clears waveSizeMin and waveSizeMax.
 
@@ -634,8 +635,9 @@ tool unless the device is a debug one, as before.
 - A D3D12 texture has no device address, but DRED reports the object itself, which resolves it.
 - A Vulkan image resolves through `VK_EXT_device_address_binding_report`
   (`EVkGraphicsFeatures_AddressBindingReport`): the instance enables `VK_EXT_debug_utils` whenever it is there and
-  keeps a messenger that listens only for address bindings, recording where each object's memory is bound. Object
-  naming and debug labels still load only on a debug instance.
+  keeps a messenger that listens only for address bindings, recording where each object's memory is bound. Each
+  bind makes room for its record first, so running out of memory refuses the buffer or texture rather than leaving
+  it without a record. Object naming and debug labels still load only on a debug instance.
 - What resolves nowhere is reported by DRED's own name and allocation type, or as an address nothing registered.
 
 The registry is also queryable: `GraphicsDeviceRef_findResourceByAddress(dev, address, &resource, &offset)` gives the
@@ -751,7 +753,7 @@ For more info on commands check out the "Commands" section.
 - activeScopes; scopes that weren't collapsed (scope command id & scope id, what transitions it did and how many commands it contains & the length of the sub command buffer), keyed by scope id and never erased from while recording, so its order is the submit order.
 - pipeline; currently bound pipelines.
 - boundImages/boundImageCount/boundDepthFormat/boundSampleCount; currently bound images in the renderpass and/or render targets (DirectRendering). As well as the sample count that it was bound with.
-- tempStateFlags; AnyScissor, AnyViewport, HasModifyOp, HasScope, InvalidState. Used for validation and optimization.
+- tempStateFlags; AnyScissor, AnyViewport, HasModifyOp, HasScope, InvalidState. Used for validation and optimization. A scope end, clear or successful begin resets these flags. After a failed end, use begin with clear enabled.
 - debugRegionStack; used for validating debug regions.
 - lastCommandId, next, lastTransition; locations at the start of a scope for command id, buffer location and transition offset. Used for the next scope description.
 - lastScopeId, lastOffset; used for resetting to the end of last scope in case the current scope is invalidated.
@@ -787,7 +789,7 @@ A graphics resource consists of the following:
   - ExposeBindlessWrite: ^ but for read/write access (an RW descriptor).
   - ExposeBindless: Both of the above (ExposeBindlessRead | ExposeBindlessWrite).
   - Composite flag values: ShaderRWBindful (ShaderRead | ShaderWrite), ShaderReadBindless (ShaderRead | ExposeBindlessRead), ShaderWriteBindless (ShaderWrite | ExposeBindlessWrite) and ShaderRWBindless (all four) are combinations of the flags above.
-  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up.
+  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up. createTexture and createRenderTexture refuse InternalWeakDeviceRef and InternalOwnsImages with InvalidParameter; the buffer creators refuse InternalOwnsImages.
   - CPUReadBit: Internal only; places the allocation in CPU readable memory (D3D12 readback heap) for the pullRegion staging buffer. It doesn't compose with user resources: readback heap buffers are limited to copy destination use, mappedMemoryExt isn't meant for direct access and nothing would report when the GPU's writes became visible. Use pullRegion, which handles all of that.
   - DemoteFirst: video memory the OS may move to host memory before the device's other video memory when the adapter runs short, for a cache whose contents also live elsewhere. A DeviceBuffer or an app-created texture (DeviceTexture, RenderTexture, DepthStencil) gets memory of its own, sized to it, at a low residency priority (D3D12 `D3D12_RESIDENCY_PRIORITY_LOW`; Vulkan priority 0.25 where `VK_EXT_memory_priority` is enabled), and its block records `EDeviceMemoryPriority_Low`; a demoted render target or depth stencil drops to that Low, below the High a dedicated one that is not demoted gets. It is a hint the OS and driver may ignore. CPUAllocatedBit (so HostMemory too) and CPUReadBit are refused, and so are swapchain images, which are not app-allocated; it composes with CPUBacked and the shader flags.
   - Only relevant for DeviceTexture and DeviceBuffer:
@@ -960,7 +962,7 @@ The number of frames in flight is `bufferingMode` (`EGraphicsBufferingMode`), pa
 
 ### Summary
 
-A sampler is a standalone object that will be used to describe how a texture is sampled. These are not combined samplers because it is possible that one texture is used as two different usages (e.g. one for anisotropy and one for linear) and logically it doesn't make sense that it's linked to the texture rather than a standalone object. This object is given space in the bindless descriptor arrays just like shader visible buffers, depth stencils, render textures, swapchains and depth stencils.
+A sampler is a standalone object that will be used to describe how a texture is sampled. These are not combined samplers because it is possible that one texture is used as two different usages (e.g. one for anisotropy and one for linear) and logically it doesn't make sense that it's linked to the texture rather than a standalone object. This object is given space in the bindless descriptor arrays just like shader visible buffers, depth stencils, render textures, swapchains and depth stencils, if the bindless layout has an array for it. OxC3's own layout only has one for samplers without comparison, with EnableDynamicSamplers.
 
 Once on the GPU, the sampler resource index can be passed to the GPU. Reaching it through the bindless sampler array is opt in, though: `_samplers[]` only exists if the device was created with `EGraphicsDeviceFlags_EnableDynamicSamplers` (see "Dynamic samplers are opt in"). A singular sampler is a plain binding and does not need the sampler array; it can then be used to sample any resource that's required.
 
@@ -988,8 +990,9 @@ If the sampler is used on the GPU, it should be passed as a transition; stage is
   - enableComparison: whether or not the comparison function is used.
   - mipBias, minLod, maxLod:
     - These properties are F16s (halfs) and require conversion from F32 by using F32_castF16 or F64_castF16.
-    - mipBias: mip bias that is applied before reading from the mip.
-    - minLod, maxLod: min and max mip. If maxLod is 0 it is assumed that this property isn't set and 65504 (the largest finite F16) is used. If maxLod of 0 is desired it can be achieved by setting it to >5.97e-8 or just any other small number like 0.001.
+    - `mipBias` offsets the calculated mip level before clamping. A bias of +2 moves level 5 to level 7 if the texture and LOD range allow it.
+      The bias must be between -15 and +15 on every device; sampler creation refuses anything outside that range. Vulkan devices need a [maxSamplerLodBias](https://docs.vulkan.org/spec/latest/chapters/samplers.html#VUID-VkSamplerCreateInfo-mipLodBias-01069) of at least 15 and D3D12 allows [-16 through +15.99](https://learn.microsoft.com/en-us/windows/win32/direct3d12/constants), so the same range works on both.
+    - minLod, maxLod: min and max mip; minLod can't be above maxLod. If maxLod is 0 it is assumed that this property isn't set and 65504 (the largest finite F16) is used. If maxLod of 0 is desired it can be achieved by setting it to >5.97e-8 or just any other small number like 0.001.
 
 ### Used functions and obtained
 
@@ -1145,6 +1148,8 @@ A DescriptorLayout is the description of how the resources are bound to the pipe
 
 On Vulkan a binding's register space **is** its descriptor set index: SPIR-V reflection reports the set as the space, and every bind places a set at the index its space names. That has two consequences. Only spaces 0 to 3 can be bound at all (`maxBoundDescriptorSets` is required to be at least 4), and createDescriptorLayout refuses anything higher. And a pipeline layout's set list is indexed by space across BOTH of its DescriptorLayouts, the ordinary bindings and the push descriptors, with an empty set layout filling any index neither declares; so a layout whose push descriptor lives in space 0 next to table bindings in space 1 binds exactly as the shader declared it, and a layout using spaces 0 and 2 is legal with nothing at 1. The two layouts of one pipeline layout can't share a space, which createPipelineLayout enforces. D3D12 needs none of this: its root ranges carry the register space and bind by (register, space) natively. When doing full bindless, there's only one descriptor set layout that is declared when creating a device, this descriptor layout can be used by setting the PipelineLayout's DescriptorLayout to NULL.
 
+All push descriptors in a layout must share one register space, on every API. createDescriptorLayout refuses a push layout whose bindings name more than one space (InvalidParameter on `info`).
+
 ### Properties
 
 - device: ref to the graphics device that owns it.
@@ -1274,7 +1279,7 @@ The graphics pipeline has the following properties:
 - topologyMode: type of mesh topology.
   - Defaults to TriangleList if not specified.
   - TriangleList, TriangleStrip, LineList, LineStrip, PointList, TriangleListAdj, TriangleStripAdj, LineListAdj, LineStripAdj.
-- patchControlPoints: Defines the number of tessellation points (max 32).
+- patchControlPoints: Defines the number of tessellation points (1 to 32). Only used with, and required for, a hull and domain shader.
 - Using DirectRendering:
   - If DirectRendering is enabled, a simpler way of creating can be used to aid porting and simplify development for desktop.
   - attachmentCountExt: how many render targets should be used.
@@ -1538,7 +1543,7 @@ gotoIfError3(clean, GraphicsDeviceRef_createBufferData(
 
 MSAA can be enabled by making sure all pipelines for MSAA targets have PipelineGraphicsInfo::msaa set to something that's not EMSAASamples_Off. This setting needs to match 1:1 with the MSAA setting passed to render target(s) and depth stencil(s). PipelineGraphicsInfo::msaaMinSampleShading can be set to a non zero value to indicate [sample shading](https://registry.khronos.org/vulkan/specs/1.3-extensions/html/vkspec.html#primsrast-sampleshading) should be turned on and to what value (an MSAA feature to make texture detail anti alias better).
 
-If MSAA is enabled for the current target, a resolve image can be passed in the attachmentInfo.resolveImage and resolveRange passed to startRenderExt. This can directly resolve the MSAA texture to a render target, swapchain or depth stencil. attachmentInfo.resolveMode can be used to change it from averaging all samples to EMSAAResolveMode_Min/Max.
+If MSAA is enabled for the current target, a resolve image can be passed in the attachmentInfo.resolveImage and resolveRange passed to startRenderExt. This can directly resolve the MSAA texture to a render target, swapchain or depth stencil. The resolve area covers the render offset plus the render size. attachmentInfo.resolveMode can be used to change it from averaging all samples to EMSAAResolveMode_Min/Max.
 
 ### Raytracing
 
@@ -1570,7 +1575,7 @@ Contains the following properties:
   - AllowUpdate (0): refitting is allowed. This is a faster way of updating acceleration structures, but at the cost of traversal time. See Refitting below.
   - AllowCompaction (1): compaction is allowed. The flag on its own changes nothing about memory; it makes `CommandListRef_compactBLASExt` legal on the structure, and recording that copy is what reclaims the space.
   - FastTrace (2): optimize trace times over build times / memory.
-  - FastBuild (3): optimize build times over trace times / memory.
+  - FastBuild (3): optimize build times over trace times / memory. Can't be combined with FastTrace.
   - MinimizeMemory (4): optimize memory over trace times / build times.
   - Reserved5 (5): reserved.
   - DisableAutomaticUpdate (6): next submitCommands shouldn't build this acceleration structure. This is useful when the mesh has to be initialized by the GPU using commands first (such as copies, compute or stream out).
@@ -1705,7 +1710,7 @@ In the example above, two AABBs are created from a buffer.
 - name: the debug name of the BLAS.
 - Depending on base.asConstructionType: (Geometry, AABB, Serialized):
   - EBLASConstructionType_AABB:
-    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8-byte aligned.
+    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8 byte aligned, and aabbBuffer's offset + aabbOffset has to be 8 byte aligned too.
     - aabbBuffer: DeviceData pointing to the U8[aabbStride].
   - EBLASConstructionType_Serialized
     - cpuData: contains a serialized version of the BLAS. Might become invalidated because of a driver update.
@@ -1714,7 +1719,7 @@ In the example above, two AABBs are created from a buffer.
     - indexFormatId: R16u, R32u or Undefined. The index format; if undefined, the mesh is unindexed.
     - positionBufferStride: >0 and <=2048. The stride between each vertex. It is more optimal to only have positions in this buffer, so building won't waste time looking at other data. This is generally the case for normal mobile rendering as well (or visibility buffer approaches). This stride needs to be a multiple of 2 (if 16-bit formats are used) or 4 (if 32-bit formats are used).
     - positionOffset: offset in the vertex to point to the position. Needs to be less than positionBufferStride (including the position itself).
-    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers.
+    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers; positionBuffer's offset + positionOffset has to be aligned to one component (2 or 4 bytes), indexBuffer's offset to one index.
 - One BLAS holds at most BLAS_MAX_PRIMITIVES (16Mi - 1) triangles or AABBs, summed over all its geometries, on every device and API: the minimum OxC3 requires of a device (see graphics_spec.md), so a BLAS that creates on one device creates on all of them. A larger mesh is split into several BLASes, each its own TLAS instance; more geometries in one BLAS don't lift the limit.
 - The acceleration structure and its scratch are each one buffer, so they are also capped by maxBufferSize, and how many bytes a primitive costs differs per driver. Under BLAS_MAX_PRIMITIVES a BLAS can still be too big for the device.
 
@@ -1798,7 +1803,7 @@ For GPU construction, the same can be done and has to follow the exact struct; e
   - ETLASConstructionType_Serialized:
     - Buffer cpuData: Indicates cpu memory that represents the TLAS. Might become invalidated because of a driver update.
   - UseDeviceMemory:
-    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU.
+    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU; its offset has to be 16 byte aligned.
   - else
     - cpuInstances: List of TLASInstance.
 
@@ -2187,7 +2192,7 @@ gotoIfError3(clean, CommandListRef_endRenderExt(commandList, e_rr));
 
 *Keep in mind that during the scope, you can't transition the resources passed into the attachments of the active render call. They're not allowed to be used as a read (SRV) or write textures (UAV); they're only allowed to be output attachments (RTV). Doing otherwise will cause the command list to give an error and remove the current scope.*
 
-Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed. If this is required, the developer can end the render and restart it after this operation.
+Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed, and neither are (indirect) dispatches and dispatchRays. If this is required, the developer can end the render and restart it after this operation.
 
 A graphics pipeline for use with DirectRendering needs to set the attachment count (and format(s)) or the depth stencil format. One that doesn't use direct rendering can't be used.
 
@@ -2254,7 +2259,7 @@ A bindless device gets its static samplers by starting from `GraphicsDevice_defa
 
 The resources are kept alive by the command list, like a bound table's are, and per resource scope transitions remain the caller's job until auto transitions land.
 
-Vulkan emulates pushes when `PerformantPushDescriptor` is unavailable or disabled, including devices whose `VK_KHR_push_descriptor` limit is too small. The device's own globals layout uses one descriptor set per frame in flight, written once and bound unchanged, which works because that buffer is fixed for the whole frame. Backend finalization creates these sets before device creation returns, after the globals buffers and layouts exist; allocation failure fails device creation. Custom pipeline layouts can therefore use runtime globals on their first submission. A caller's push descriptors change per work op, so each emission instead allocates a set from that frame's descriptor pools, writes it and binds it at the same set index the push would have used; a push layout spanning several spaces takes one set per space, the same split the native path pushes with. The rotated copy's two textures ride the same mechanism. A set is allocated per `setPushDescriptors` that work actually consumes, not per draw, so a thousand draws sharing one binding cost one set. The pools are reset wholesale when the frame's fence proves the GPU done with them, and grow by appending another when one fills, so they settle at the worst frame's high water mark. Unlike a native push, which lives in the command stream, an emulated set is a live object the GPU reads from for the whole submit, which is what that per frame lifetime exists to guarantee. `OXC3_DISABLE_CAPABILITIES=PerformantPushDescriptor` exercises this path on desktop Vulkan; Android emulators also use it when gfxstream drops the extension from the guest.
+Vulkan emulates pushes when `PerformantPushDescriptor` is unavailable or disabled, including devices whose `VK_KHR_push_descriptor` limit is too small. The device's own globals layout uses one descriptor set per frame in flight, written once and bound unchanged, which works because that buffer is fixed for the whole frame. Backend finalization creates these sets before device creation returns, after the globals buffers and layouts exist; allocation failure fails device creation. Custom pipeline layouts can therefore use runtime globals on their first submission. A caller's push descriptors change per work op, so each emission instead allocates a set from that frame's descriptor pools, writes it and binds it at the same set index the push would have used. The rotated copy's two textures ride the same mechanism. A set is allocated per `setPushDescriptors` that work actually consumes, not per draw, so a thousand draws sharing one binding cost one set. The pools are reset wholesale when the frame's fence proves the GPU done with them, and grow by appending another when one fills, so they settle at the worst frame's high water mark. Unlike a native push, which lives in the command stream, an emulated set is a live object the GPU reads from for the whole submit, which is what that per frame lifetime exists to guarantee. `OXC3_DISABLE_CAPABILITIES=PerformantPushDescriptor` exercises this path on desktop Vulkan; Android emulators also use it when gfxstream drops the extension from the guest.
 
 ### Raytracing feature
 

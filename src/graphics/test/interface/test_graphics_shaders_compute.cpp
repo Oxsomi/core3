@@ -68,6 +68,23 @@ extern "C" void Test_graphicsShaderCompute(oxc::c::Test *t, oxc::c::GraphicsDevi
 		return;
 	}
 
+	//A missing entry reports the argument it came from
+
+	{
+		using namespace oxc::c;
+
+		gfx::Pipeline missing;
+		Error missingErr = Error_none();
+
+		const Bool created = dev.createComputePipeline(
+			writeFile.list, "noSuchEntry", "Missing entry", missing, {}, nullptr, &missingErr
+		);
+
+		Test_assert(
+			t, "missingEntry", !created && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 1
+		);
+	}
+
 	//128 slots, so the GPU written two group dispatch at the end has room for both groups
 
 	DeviceBuffer output;

@@ -160,6 +160,11 @@ Bool CommandListRef_clearImages(CommandListRef *commandListRef, ListClearImageCm
 	Buffer buf = Buffer_createNull();
 	CommandListRef_validateScope(commandListRef, clean)
 
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			6, "CommandListRef_clearImages() is disallowed during render calls"
+		));
+
 	if(!clearImages.length)
 		retError(clean, Error_nullPointer(1, "CommandListRef_clearImages()::clearImages.length is 0"));
 
@@ -246,6 +251,11 @@ Bool CommandListRef_copyImageRegions(
 
 	Buffer buf = Buffer_createNull();
 	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			7, "CommandListRef_copyImage() is disallowed during render calls"
+		));
 
 	//Validate regions.length to be <0, 128]
 
@@ -486,6 +496,11 @@ Bool CommandListRef_copyBufferRegions(
 
 	Buffer buf = Buffer_createNull();
 	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			8, "CommandListRef_copyBuffer() is disallowed during render calls"
+		));
 
 	if(!regions.length)
 		retError(clean, Error_nullPointer(3, "CommandListRef_copyBuffer()::regions.length is 0"));
