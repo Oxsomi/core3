@@ -23,6 +23,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_buffer.h"
+#include "graphics/generic/device_internal.h"
 #include "graphics/generic/device_texture.h"
 #include "graphics/generic/pipeline_structs.h"
 #include "types/container/buffer.h"
@@ -269,6 +270,16 @@ void DeviceTexture_free(void *textureGeneric, const Allocator *alloc) {
 
 	RefPtr *refPtr = (RefPtr*)((const U8*) texture - sizeof(RefPtr));
 
+	GraphicsDeviceRef *device = texture->base.resource.device;
+
+	//Off the pending list and out of the registry before the texture lock: a submit holds the device lock while it
+	// waits for each pending resource's lock.
+
+	if(device) {
+		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), refPtr);
+		GraphicsDeviceRef_removePending(device, refPtr);
+	}
+
 	SpinLock_lock(&texture->lock, U64_MAX);
 
 	UnifiedTexture_free(refPtr);
@@ -321,6 +332,16 @@ Bool GraphicsDeviceRef_createTexture(
 	if(!levels || levels > Texture_maxMipLevels(width, height))
 		retError(clean, Error_invalidParameter(
 			7, levels ? 1 : 0, "GraphicsDeviceRef_createTexture() invalid level count"
+		));
+
+	if(flag & EGraphicsResourceFlag_InternalWeakDeviceRef)
+		retError(clean, Error_invalidParameter(
+			3, 1, "GraphicsDeviceRef_createTexture()::flag InternalWeakDeviceRef is only for the device"
+		));
+
+	if(flag & EGraphicsResourceFlag_InternalOwnsImages)
+		retError(clean, Error_invalidParameter(
+			3, 2, "GraphicsDeviceRef_createTexture()::flag InternalOwnsImages is only for swapchains"
 		));
 
 	const ETextureFormat format = ETextureFormatId_unpack[formatId];

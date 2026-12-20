@@ -74,6 +74,14 @@ Bool GraphicsDevice_initPlatform(GraphicsDevice *device, Error *e_rr);
 void GraphicsDevice_freePlatform(GraphicsDevice *device);
 Bool GraphicsDevice_queryResidencyPlatform(const GraphicsDevice *device, GraphicsDeviceResidency *result);
 
+Bool GraphicsDevice_validateBufferView(
+	const GraphicsDevice *device,
+	U64 start,
+	U64 viewBytes,
+	U32 paramId,
+	Error *e_rr
+);
+
 //Counts a descriptor heap or pipeline's GPU memory in the device's memory stats once, after it was created; its
 // free takes it out again. A pipeline's is an estimate when only its IR size was available.
 
