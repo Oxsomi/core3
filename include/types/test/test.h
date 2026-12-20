@@ -52,6 +52,12 @@ void Test_setModule(Test *test, const C8 *moduleName);
 
 int Test_end(Test *test);
 
+//Exit code of a suite that can't run on this machine: ctest reports a skip, the Android and web bundles a failure.
+static const U32 OXC3_TEST_SKIPPED = 77;
+
+//Prints why the suite can't run and returns OXC3_TEST_SKIPPED; a failed assert outranks the skip.
+int Test_skip(Test *test, const C8 *reason);
+
 //Every suite is its own executable on desktop. Android has no exec, so the whole set runs as one .so inside an
 // APK, and the web build bundles the same way rather than shipping a wasm module per suite.
 //Under _OXC3_TEST_BUNDLED each "main" becomes a named int (*)(void*) that the bundle's own entry point calls in

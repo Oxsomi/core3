@@ -46,6 +46,12 @@
 #include "types/base/error.h"
 #include "types/base/constants.h"
 
+//A swapchain has multiple images, everything else only uses image 0
+
+static Descriptor VkCommandList_currentImage(TextureRef *texture) {
+	return Descriptor_texture(texture, 0, 1, 0, TextureRef_getUnifiedTexture(texture, NULL).currentImageId, 0, 0);
+}
+
 static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderingAttachmentInfoKHR *result) {
 
 	VkUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(attachment.resolveImage, Vk, 0);
@@ -59,7 +65,7 @@ static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderin
 	U32 viewId = U32_MAX;
 	VkImageView view = NULL;
 
-	Descriptor descriptor = (Descriptor) { .resource = attachment.resolveImage };
+	Descriptor descriptor = VkCommandList_currentImage(attachment.resolveImage);
 	EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 	if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL))
@@ -224,17 +230,11 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		const DescriptorLayout *pushLayout = DescriptorLayoutRef_ptr(layout->info.pushDescriptors);
 
-		//Each push goes to the set its binding's space names, for the same reason the pipeline layout places
-		// the sets by space.
-		//A push layout can span more than one space, so the writes are pushed one set at
-		// a time: the sets are few and sorted, so one pass per set over a handful of writes is nothing.
-
 		VkWriteDescriptorSet writes[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkDescriptorBufferInfo buffers[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkDescriptorImageInfo images[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkWriteDescriptorSetAccelerationStructureKHR accelerations[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkAccelerationStructureKHR handles[OXC3_MAX_PUSH_DESCRIPTORS];
-		U32 writeSets[OXC3_MAX_PUSH_DESCRIPTORS];
 
 		U32 writeCount = 0;
 
@@ -255,8 +255,6 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 			Descriptor d = temp->pushDescriptors[writeId++];
 			const EGfxRegisterType type = (EGfxRegisterType)(binding.registerType & EGfxRegisterType_TypeMask);
-
-			writeSets[writeCount] = binding.binding.space;
 
 			writes[writeCount] = (VkWriteDescriptorSet) {
 				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -310,7 +308,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 				if(!Descriptor_endBuffer(&d)) {
 					const U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				buffers[writeCount] = (VkDescriptorBufferInfo) {
@@ -329,27 +327,13 @@ static Bool VkCommandBufferState_bindDescriptors(
 			++writeCount;
 		}
 
-		//One push per set: the writes that name it are gathered into a contiguous list, since the push takes
-		// an array and the writes above are in binding order rather than set order.
+		if(writeCount) {
 
-		const VkDescriptorLayout *pushExt = DescriptorLayout_ext((DescriptorLayout*) pushLayout, Vk);
-
-		for (U8 k = 0; k < 4 && pushExt->layouts[k]; ++k) {
-
-			const U32 set = pushExt->setIds[k];
-
-			VkWriteDescriptorSet setWrites[OXC3_MAX_PUSH_DESCRIPTORS];
-			U32 setWriteCount = 0;
-
-			for(U32 i = 0; i < writeCount; ++i)
-				if(writeSets[i] == set)
-					setWrites[setWriteCount++] = writes[i];
-
-			if(!setWriteCount)
-				continue;
+			const VkDescriptorLayout *pushExt = DescriptorLayout_ext((DescriptorLayout*) pushLayout, Vk);
+			const U32 set = pushExt->setIds[0];
 
 			if(deviceExt->cmdPushDescriptorSet)
-				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, setWriteCount, setWrites);
+				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, writeCount, writes);
 
 			else {
 
@@ -358,21 +342,20 @@ static Bool VkCommandBufferState_bindDescriptors(
 				// work op, so this takes a set of its own out of the frame's pools, writes it and binds it.
 				//createDescriptorLayout left the layout without PUSH_DESCRIPTOR_BIT_KHR on such a device precisely
 				// so sets can be allocated from it here.
-				//One set per LAYOUT SLOT, since each slot is its own VkDescriptorSetLayout; k walks those slots.
 				//The set belongs to the frame and is recycled with it, so nothing frees it at the end of the op.
 
 				VkDescriptorSet emulated = NULL;
 
 				gotoIfError3(clean, VkGraphicsDevice_allocPushDescriptorSet(
-					device, pushExt->layouts[k], &emulated, e_rr
+					device, pushExt->layouts[0], &emulated, e_rr
 				));
 
 				//dstSet is what cmdPushDescriptorSet would have filled in implicitly.
 
-				for(U32 i = 0; i < setWriteCount; ++i)
-					setWrites[i].dstSet = emulated;
+				for(U32 i = 0; i < writeCount; ++i)
+					writes[i].dstSet = emulated;
 
-				deviceExt->updateDescriptorSets(deviceExt->device, setWriteCount, setWrites, 0, NULL);
+				deviceExt->updateDescriptorSets(deviceExt->device, writeCount, writes, 0, NULL);
 				deviceExt->cmdBindDescriptorSets(temp->buffer, bindPoint, *layoutExt, set, 1, &emulated, 0, NULL);
 			}
 		}
@@ -678,9 +661,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 					const DescriptorBinding binding = pushLayout->info.bindings.ptr[i];
 					const Bool isWrite = !!(binding.registerType & EGfxRegisterType_IsWrite);
 
-					const Descriptor d = Descriptor_texture(
-						isWrite ? copyImage.dst : copyImage.src, 0, 1, 0, 0, 0, 0
-					);
+					const Descriptor d = VkCommandList_currentImage(isWrite ? copyImage.dst : copyImage.src);
 
 					U32 viewId = U32_MAX;
 
@@ -970,7 +951,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 				U32 viewId = U32_MAX;
 				VkImageView view = NULL;
 
-				Descriptor descriptor = (Descriptor) { .resource = attachmentsj->image };
+				Descriptor descriptor = VkCommandList_currentImage(attachmentsj->image);
 				EGfxRegisterType registerType = EGfxRegisterType_Texture2D;        //TODO: Add support for other resources
 
 				if (!VkUnifiedTexture_getView(descriptor, registerType, &view, &viewId, NULL)) {
@@ -1207,13 +1188,15 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 			//Bind blend constants and/or stencil ref
 
-			if (F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+			if(!temp->blendConstantsEmitted || F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
 				temp->blendConstants = temp->tempBlendConstants;
+				temp->blendConstantsEmitted = true;
 				deviceExt->cmdSetBlendConstants(buffer, (const float*) &temp->blendConstants);
 			}
 
-			if (temp->tempStencilRef != temp->stencilRef) {
+			if(!temp->stencilRefEmitted || temp->tempStencilRef != temp->stencilRef) {
 				temp->stencilRef = temp->tempStencilRef;
+				temp->stencilRefEmitted = true;
 				deviceExt->cmdSetStencilReference(buffer, VK_STENCIL_FACE_FRONT_AND_BACK, temp->stencilRef);
 			}
 
@@ -1269,42 +1252,35 @@ void VK_WRAP_FUNC(CommandList_process)(
 				VkBuffer vertexBuffers[16] = { 0 };
 				VkDeviceSize vertexBufferOffsets[16] = { 0 };
 
-				U32 start = 16, end = 0;
+				//Neighbouring buffers that changed are bound together. An empty slot can't be part of that, since binding
+				// VK_NULL_HANDLE needs the nullDescriptor feature.
+				//This also ensures bound buffers can't be accidentally transitioned while render hasn't ended yet.
 
-				//Fill vertexBuffers and find start/end range.
-				//And ensure bound buffers can't be accidentally transitioned while render hasn't ended yet.
+				U32 start = 0;
 
-				for(U32 i = 0; i < 16; ++i) {
+				for(U32 i = 0; i <= 16; ++i) {
 
-					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
-					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
+					DeviceBufferRef *bufferRef = i < 16 ? temp->tempBoundBuffers.vertexBuffers[i] : NULL;
+					const U64 offset = i < 16 ? temp->tempBoundBuffers.vertexOffsets[i] : 0;
 
-					if (!bufferRef)
-						continue;
-
-					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
-
-						if(start == 16)
-							start = i;
-
-						end = i + 1;
-
+					if (
+						bufferRef &&
+						(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset)
+					) {
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
+						vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;
+						vertexBufferOffsets[i] = offset;
+						continue;
 					}
 
-					vertexBuffers[i] = DeviceBuffer_ext(DeviceBufferRef_ptr(bufferRef), Vk)->buffer;
-					vertexBufferOffsets[i] = offset;
-				}
+					if(i > start)
+						deviceExt->cmdBindVertexBuffers(
+							temp->buffer, start, i - start, &vertexBuffers[start], &vertexBufferOffsets[start]
+						);
 
-				if(end > start)
-					deviceExt->cmdBindVertexBuffers(
-						temp->buffer,
-						start,
-						end - start,
-						&(vertexBuffers)[start],
-						&(vertexBufferOffsets)[start]
-					);
+					start = i + 1;
+				}
 			}
 
 			//Direct draws
@@ -1618,7 +1594,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 			// these two would be the only state that leaks across, which makes a scope depend on whether an
 			// unrelated earlier one happened to be hidden.
 			//Only the requested values reset, since stencilRef and blendConstants track what the GPU actually has;
-			// the flush before the next draw then sets them again only if they really differ.
+			// the draw then sets them again only if they really differ, or when a flush left nothing emitted.
 
 			temp->tempStencilRef = 0;
 			temp->tempBlendConstants = F32x4_zero();
@@ -1713,7 +1689,8 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = transition.type == ETransitionType_ShaderRead;
+				const Bool isWrite = (transition.type & ETransitionType_IsWrite) != 0;
+				Bool isShaderRead = !isWrite && (transition.type & ETransitionType_ShaderRead);
 
 				VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
 				VkAccessFlags2 access = 0;
@@ -1735,24 +1712,25 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				if (!isImage) {
 
-					access =
-						transition.type == ETransitionType_ShaderRead ? VK_ACCESS_2_SHADER_STORAGE_READ_BIT :
-						VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+					if(isShaderRead) {
 
-					//A readable uniform buffer is read through UNIFORM_READ rather than storage reads;
-					// both can apply when a buffer carries ShaderRead and the uniform usage at once
+						access |= VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 
-					if (
-						isShaderRead &&
-						transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
-						(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
-					) {
+						//A readable uniform buffer is read through UNIFORM_READ rather than storage reads;
+						// both can apply when a buffer carries ShaderRead and the uniform usage at once
 
-						access |= VK_ACCESS_2_UNIFORM_READ_BIT;
-
-						if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
-							access &=~ VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+						if (
+							transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
+							(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
+						) {
+							access |= VK_ACCESS_2_UNIFORM_READ_BIT;
+							if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
+								access &=~ VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+						}
 					}
+
+					if(transition.type == ETransitionType_ShaderWrite)
+						access |= VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 				}
 
 				//AS builds read their inputs (vertex/index/aabb/instance data) as SHADER_READ per spec;
@@ -1766,6 +1744,42 @@ void VK_WRAP_FUNC(CommandList_process)(
 						isShaderRead ? VK_ACCESS_2_SHADER_READ_BIT :
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR |
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
+
+				//Each buffer read bit adds its own stage and access; this runs outside the !pipelineStage gate
+				// because a combined read already has a stage mask.
+
+				if(!isImage) {
+
+					if(transition.type & ETransitionType_Vertex) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
+						access |= VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Index) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
+						access |= VK_ACCESS_2_INDEX_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Indirect) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+						access |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+					}
+
+					if(!isWrite && (transition.type & ETransitionType_CopyRead)) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
+						access |= VK_ACCESS_2_TRANSFER_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Predicate) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT;
+						access |= VK_ACCESS_2_CONDITIONAL_RENDERING_READ_BIT_EXT;
+					}
+
+					if(transition.type == ETransitionType_CopyWrite) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
+						access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
+					}
+				}
 
 				if(!pipelineStage)
 					switch ((ETransitionType) transition.type) {
@@ -1858,26 +1872,6 @@ void VK_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  VK_PIPELINE_STAGE_2_COPY_BIT;
 							access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 							layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-							break;
-
-						case ETransitionType_Indirect:
-							pipelineStage = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
-							access = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
-							break;
-
-						case ETransitionType_Predicate:
-							pipelineStage = VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT;
-							access = VK_ACCESS_2_CONDITIONAL_RENDERING_READ_BIT_EXT;
-							break;
-
-						case ETransitionType_Index:
-							pipelineStage = VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
-							access = VK_ACCESS_2_INDEX_READ_BIT;
-							break;
-
-						case ETransitionType_Vertex:
-							pipelineStage = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
-							access = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 							break;
 
 						default:

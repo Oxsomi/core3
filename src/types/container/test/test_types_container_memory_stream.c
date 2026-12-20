@@ -99,6 +99,30 @@ static void Test_memoryStreamCreate(Test *t, const RefPtrType *type) {
 		RefPtr_dec(&stream);
 
 	else Test_assert(t, "FromBuffer const: readonly accepted", false);
+
+	//createFromBufferRegion of an owned buffer: the stream only views it, so IsResizable is refused and the caller keeps it.
+
+	Buffer owned = Buffer_createNull();
+	Error err = Error_none();
+
+	if (Buffer_createCopy(Buffer_createRefConst(constData, 32), t->alloc, &owned, &t->err)) {
+
+		Test_assert(t, "FromBufferRegion owned: resizable refused",
+			!MemoryStream_createFromBufferRegion(owned, 0, 16, EMemoryStreamFlags_IsResizable, type, &stream, &err) &&
+			err.genericError == EGenericError_ConstData
+		);
+
+		const Bool made = MemoryStream_createFromBufferRegion(owned, 0, 16, EMemoryStreamFlags_None, type, &stream, &err);
+		RefPtr_dec(&stream);
+
+		Test_assert(t, "FromBufferRegion owned: caller keeps it",
+			made && Buffer_length(owned) == 32 && Buffer_eq(owned, Buffer_createRefConst(constData, 32))
+		);
+	}
+
+	else Test_assert(t, "FromBufferRegion owned: setup", false);
+
+	Buffer_free(&owned, t->alloc);
 }
 
 static void Test_memoryStreamMove(Test *t, const RefPtrType *type) {

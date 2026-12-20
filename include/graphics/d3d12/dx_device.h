@@ -422,7 +422,7 @@ typedef struct DxCommandBufferState {
 	U8 colorCount;                                    //If inRender, how many colors are bound (upper mask = has depth)
 	U8 stencilRef, tempStencilRef;
 	U8 boundPrimitiveTopology;
-	U8 padding2;
+	Bool blendConstantsEmitted;                       //A fresh list's blend factor is the API default, not blendConstants
 
 	F32x4 blendConstants, tempBlendConstants;
 
@@ -430,6 +430,11 @@ typedef struct DxCommandBufferState {
 	I32x2 offset;                                     //^               defines offset
 
 	SetPrimitiveBuffersCmd boundBuffers, tempBoundBuffers;
+
+	//The stride IASetVertexBuffers last left in each vertex slot. A stride belongs to the pipeline rather than
+	// to the buffer, so a pipeline switch can change it with buffer and offset untouched and the bind follows.
+
+	U16 boundVertexStrides[16];
 
 	D3D12_VIEWPORT boundViewport, tempViewport;
 	D3D12_RECT boundScissor, tempScissor;

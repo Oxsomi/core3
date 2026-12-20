@@ -404,9 +404,9 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
-	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame), and the largest region GraphicsDeviceRef_shrinkStagingBuffer
-	// settled on, below which no shrink goes (0 until the application asks for one)
+	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, the frames
+	// since the last check or resize (GraphicsDeviceRef_handleNextFrame), and the largest region
+	// GraphicsDeviceRef_shrinkStagingBuffer settled on, below which no shrink goes (0 until the application asks for one)
 
 	U32 stagingPeakKiB, stagingQuietFrames;
 	U64 stagingFloor;
@@ -494,6 +494,8 @@ Bool GraphicsDevice_defaultBindlessLayout(
 // bindful descriptor tables can be created from the device's own heap (Device defaultHeap) and live beside
 // the bindless set without a second heap and the heap switch a second heap costs.
 //Every field adds, maxDescriptorTables included, since the default table takes the one the heap starts with.
+//pipelineCache is a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the device
+// builds its own pipelines; a blob from another API, device or driver is ignored and creation still succeeds.
 
 typedef struct DescriptorHeapInfo DescriptorHeapInfo;
 
@@ -504,6 +506,7 @@ Bool GraphicsDeviceRef_create(
 	EGraphicsBufferingMode bufferingMode,
 	const DescriptorLayoutInfo *bindlessLayout,        //NULL for OxC3's default layout
 	const DescriptorHeapInfo *reservedDescriptors,     //NULL for no extra capacity
+	const Buffer *pipelineCache,                       //NULL or empty for no cache
 	GraphicsDeviceRef **device,
 	Error *e_rr
 );

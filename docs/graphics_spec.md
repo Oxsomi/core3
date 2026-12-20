@@ -103,6 +103,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_KHR_maintenance4 as Vk extension Maintainance4. Without this extension, max buffer size and allocation size is 256 MiB.
   - VK_KHR_buffer_device_address as Vk extension BufferDeviceAddress. Without this extension the device buffer addresses are 0.
   - VK_KHR_driver_properties as GraphicsDeviceInfo::driverInfo; empty if unsupported.
+  - VK_EXT_pci_bus_info as GraphicsDeviceInfo::pciSlot; U64_MAX if the device doesn't list it. Its properties are only queried, the extension is never enabled.
   - VK_EXT_conditional_rendering (.conditionalRendering) as Predication (features2).
   - VK_KHR_pipeline_executable_properties (.pipelineExecutableInfo) as PipelineExecutableInfo (features2).
   - VK_EXT_device_fault (.deviceFault) as DeviceFault (features2).
@@ -115,7 +116,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
   - VK_EXT_device_address_binding_report (.reportAddressBinding), when the instance has a debug utils messenger, as Vk extension AddressBindingReport.
   - VK_EXT_subgroup_size_control (.subgroupSizeControl, with compute in requiredSubgroupSizeStages) as Vk extension SubgroupSizeControl, and minSubgroupSize to maxSubgroupSize (held to 4 to 128) as waveSizeMin and waveSizeMax; without it both are subgroupSize.
 - sampleRateShading of true.
-- maxMemoryAllocationSize and maxBufferSize of a minimum of 256MiB (ideally should use <=128MiB).
+- maxMemoryAllocationSize and maxBufferSize of a minimum of 256MiB (ideally should use <=128MiB), and maxBufferDescriptorRange of a minimum of 128MiB.
 - SubgroupOperations extension: subgroupSize of 4 - 128. subgroup operations of basic, vote, ballot are required. Available only in compute by default. arithmetic and shuffle are optional.
 - shaderStorageImageReadWithoutFormat and shaderStorageImageWriteWithoutFormat turned on.
 - shaderSampledImageArrayDynamicIndexing, shaderStorageBufferArrayDynamicIndexing, shaderUniformBufferArrayDynamicIndexing, shaderStorageBufferArrayDynamicIndexing, descriptorIndexing turned on.
@@ -137,7 +138,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
 - maxSamplerAllocationCount of 996 or higher (see "Why 996 samplers" below).
 - maxSamplerAnisotropy of 16 or higher.
 - maxStorageBufferRange of 128MiB or higher.
-- maxSamplerLodBias of 4 or higher.
+- maxSamplerLodBias of 15 or higher.
 - maxUniformBufferRange of 64KiB or higher.
 - maxVertexInputAttributeOffset of 2047 or higher.
 - maxVertexInputAttributes, maxVertexInputBindings of 16 or higher.
@@ -459,6 +460,7 @@ Since Vulkan is more fragmented, the features are more split up. However in Dire
 - EGraphicsFeatures_DirectRendering is most often available, only not on QCOM chips.
 - EDeviceDataTypes_BCn, EGraphicsDataTypes_I64 are always set.
 - MSAA8x and MSAA2x are supported by default (on top of already supported MSAA 1 and 4).
+- GraphicsDeviceInfo::pciSlot comes from the kernel's adapter info (D3DKMT's KMTQAITYPE_ADAPTERADDRESS) for every adapter, U64_MAX when that query fails; it is only extra info and never a reason to refuse an adapter.
 
 #### Extensions in DirectX and NVAPI
 

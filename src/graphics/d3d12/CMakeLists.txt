@@ -62,6 +62,9 @@ endif()
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER Oxsomi/graphics)
 target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
+# The D3D12 PCI adapter query (dx_instance.c) calls D3DKMT*, which lives in gdi32.lib; link it explicitly.
+target_link_libraries(${TARGET_NAME} PUBLIC gdi32)
+
 find_package(agility_sdk REQUIRED)
 
 target_link_libraries(${TARGET_NAME} PUBLIC agility_sdk::agility_sdk)

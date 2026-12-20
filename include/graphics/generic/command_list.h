@@ -129,7 +129,8 @@ typedef struct CommandList {
 	EDepthStencilFormat boundDepthFormat;
 
 	EMSAASamples boundSampleCount;
-	U32 padding;
+	U16 renderReadOnlyFlags;        //EStartRenderFlags_DepthReadOnly and StencilReadOnly of the open render call
+	U16 padding;
 
 	//Timing: set by CommandListRef_setScopeTimingExt before recording. When set, every scope that does not opt out
 	// gets a begin and end GPU timestamp keyed by its scopeId. timingRegionStack balances manual start and end

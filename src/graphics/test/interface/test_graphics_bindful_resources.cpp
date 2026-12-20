@@ -97,8 +97,8 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 		return;
 
 	gfx::DescriptorHeap heap;
-	gfx::DescriptorLayout layout;
-	gfx::DescriptorTable table;
+	gfx::DescriptorLayout layout, arrayLayout;
+	gfx::DescriptorTable table, arrayTable;
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
 	gfx::DeviceTexture texture;
@@ -106,7 +106,7 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	gfx::DeviceBuffer output;
 	gfx::CommandList commandList, emptyList;
 
-	gfxtest::TableGuard tableGuard{ { &table } };
+	gfxtest::TableGuard tableGuard{ { &table, &arrayTable } };
 
 	gfxtest::OwnedLayoutInfo layoutInfo(alloc);
 
@@ -119,7 +119,7 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Bindful sampler layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 1, .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+	c::DescriptorHeapInfo heapInfo = { .maxSamplers = 1, .maxTextures = 2, .maxBuffersRW = 1, .maxDescriptorTables = 2 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful sampler heap", heap, e_rr)))
 		return;
@@ -172,6 +172,27 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	const c::Descriptor texDesc = c::Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
 	const c::Descriptor sampDesc = c::Descriptor_sampler(sampler.handle());
 	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, NULL, 0);
+
+	//The same texture as an array first, the sampled one has to get its own view
+
+	{
+		using namespace oxc::c;
+
+		const DescriptorBinding arrayBinding = {
+			.registerType = (EGfxRegisterType) (EGfxRegisterType_Texture2D | EGfxRegisterType_IsArray),
+			.count = 1,
+			.visibility = 1 << EGfxPipelineStage_Compute
+		};
+
+		DescriptorLayoutInfo arrayInfo{};
+		const Bool setArray =
+			ListDescriptorBinding_createRefConst(&arrayBinding, 1, &arrayInfo.bindings, e_rr) &&
+			dev.createDescriptorLayout(arrayInfo, "Bindful sampler array layout", arrayLayout, e_rr) &&
+			heap.createTable(arrayLayout, "Bindful sampler array table", arrayTable, EDescriptorTableFlags_None, e_rr) &&
+			arrayTable.set(0, 0, texDesc, false, e_rr);
+
+		Test_assert(t, "setArray", setArray);
+	}
 
 	Test_assert(t, "setTex", table.setByName("tex", texDesc, 0, false, e_rr));
 	Test_assert(t, "setSamp", table.setByName("samp", sampDesc, 0, false, e_rr));

@@ -1294,9 +1294,11 @@ static void DxCommandBufferState_forgetBound(DxCommandBufferState *commandBuffer
 	commandBuffer->boundScissor = (D3D12_RECT) { 0 };
 	commandBuffer->boundViewport = (D3D12_VIEWPORT) { 0 };
 	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
+	Buffer_unsetAllBits(Buffer_createRef(commandBuffer->boundVertexStrides, sizeof(commandBuffer->boundVertexStrides)), NULL);
 	commandBuffer->boundPrimitiveTopology = U8_MAX;
 	commandBuffer->stencilRef = 0;
 	commandBuffer->blendConstants = F32x4_zero();
+	commandBuffer->blendConstantsEmitted = false;
 
 	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
 	// lazy bind re-emits whatever was last bound (default or custom).
