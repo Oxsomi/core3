@@ -70,6 +70,8 @@ typedef struct VkImageViewMapping {
 		U64 textureDescU64;
 	};
 
+	VkImageViewType viewType;
+
 	VkImageView view;
 	U64 refCount;
 
@@ -99,6 +101,8 @@ typedef struct Descriptor Descriptor;
 typedef enum EGfxRegisterType EGfxRegisterType;
 
 Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *view, U32 *viewId, Error *e_rr);
+
+VkImageViewType VkRegisterType_viewType(EGfxRegisterType type);
 
 typedef enum EVkBlockFlags {
 	EVkBlockFlags_None              = 0,

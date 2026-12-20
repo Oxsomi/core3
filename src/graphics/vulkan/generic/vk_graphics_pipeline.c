@@ -201,7 +201,8 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	for(U64 j = 0; j < info->attachmentCountExt; ++j) {
 
-		BlendStateAttachment attachment = info->blendState.attachments[j];
+		const U64 index = info->blendState.allowIndependentBlend ? j : 0;
+		const BlendStateAttachment attachment = info->blendState.attachments[index];
 
 		if (!info->blendState.enable) {
 
@@ -212,8 +213,6 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 			continue;
 		}
-
-		U64 index = info->blendState.allowIndependentBlend ? j : 0;
 
 		attachments[j] = (VkPipelineColorBlendAttachmentState) {
 			.blendEnable = (info->blendState.renderTargetMask >> index) & 1,
@@ -413,13 +412,11 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 				break;
 
 			case EDepthStencilFormat_D24S8Ext:
-				depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
-				stencilFormat = VK_FORMAT_S8_UINT;
+				depthFormat = stencilFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 				break;
 
 			case EDepthStencilFormat_D32S8X24Ext:
-				depthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
-				stencilFormat = VK_FORMAT_S8_UINT;
+				depthFormat = stencilFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
 				break;
 
 			case EDepthStencilFormat_S8X24Ext:
@@ -695,14 +692,16 @@ clean:
 	if(pipelineHandle)
 		deviceExt->destroyPipeline(deviceExt->device, pipelineHandle, NULL);
 
-	if(currentInfo.pStages)
-		for(U64 j = 0; j < currentInfo.stageCount; ++j) {
+	//Frees the module of every stage in the list; currentInfo.pStages is only set once all stages are made.
+	// Stages that were not reached are zero and are skipped.
 
-			VkShaderModule mod = currentInfo.pStages[j].module;
+	for(U64 j = 0; j < stages.length; ++j) {
 
-			if(mod)
-				deviceExt->destroyShaderModule(deviceExt->device, mod, NULL);
-		}
+		VkShaderModule mod = stages.ptr[j].module;
+
+		if(mod)
+			deviceExt->destroyShaderModule(deviceExt->device, mod, NULL);
+	}
 
 	CharString_free(&temp, alloc);
 	ListVkPipelineShaderStageCreateInfo_free(&stages, alloc);

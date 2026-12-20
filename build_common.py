@@ -311,6 +311,7 @@ def resolveCompilerExe(exe):
 def detectedCompilerVersion(exe, compiler = None):
 	"""The version `exe` actually reports, or None if it isn't there.
 
+	A query that takes longer than 10 s raises subprocess.TimeoutExpired, because a slow compiler is still there.
 	Only the major matters, which is what conan keys package ids on for every compiler this repo uses.
 	"""
 
@@ -323,6 +324,8 @@ def detectedCompilerVersion(exe, compiler = None):
 
 		try:
 			probe = subprocess.run(args, capture_output=True, text=True, timeout=10)
+		except subprocess.TimeoutExpired:
+			raise
 		except Exception:
 			continue
 
@@ -389,7 +392,14 @@ def verifyHostCompiler(compiler, system):
 
 	ensureCompilerOnPath(exe)
 
-	version = detectedCompilerVersion(exe, compiler)
+	try:
+		version = detectedCompilerVersion(exe, compiler)
+	except subprocess.TimeoutExpired:
+
+		# A slow start says nothing about the compiler; conan detects the version itself.
+
+		print(f"{exe} took over 10 s to report its version, so its version isn't checked here.")
+		return
 
 	if version is None:
 		print(
