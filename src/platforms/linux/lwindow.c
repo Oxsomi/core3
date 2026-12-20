@@ -187,7 +187,7 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 		}
 
 		if(lwin->fileDescriptor) {
-			close((I32) lwin->fileDescriptor - 1);
+			close((I32) (lwin->fileDescriptor - 1));
 			lwin->fileDescriptor = 0;
 		}
 
@@ -198,7 +198,7 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 		lwin->height      = (U16) height;
 		lwin->heightHi8   = (U8) (height >> 16);
 
-		pool = wl_shm_create_pool(shm, (I32) lwin->fileDescriptor - 1, (I32) poolSize);
+		pool = wl_shm_create_pool(shm, (I32) (lwin->fileDescriptor - 1), (I32) poolSize);
 
 		if(!pool)
 			retError(clean, Error_invalidState(0, "LWindow_initSize() wl_shm_create_pool failed"));
@@ -221,7 +221,7 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 			++buffersCreated;
 		}
 
-		lwin->mainBufferPtr = mmap(NULL, poolSize, PROT_READ | PROT_WRITE, MAP_SHARED, (I32) lwin->fileDescriptor - 1, 0);
+		lwin->mainBufferPtr = mmap(NULL, poolSize, PROT_READ | PROT_WRITE, MAP_SHARED, (I32) (lwin->fileDescriptor - 1), 0);
 
 		if(lwin->mainBufferPtr == MAP_FAILED) {
 			lwin->mainBufferPtr = NULL;
@@ -420,7 +420,7 @@ void WindowManager_freePhysical(Window *w) {
 	}
 
 	if(w->nativeHandle)           wl_surface_destroy((struct wl_surface*) w->nativeHandle);
-	if(lwin->fileDescriptor) close((I32) lwin->fileDescriptor - 1);
+	if(lwin->fileDescriptor) close((I32) (lwin->fileDescriptor - 1));
 
 	w->nativeHandle = NULL;
 
