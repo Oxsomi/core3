@@ -22,6 +22,7 @@
 //The platform rows for the blocking wait; emscripten refuses it, the other unix builds run the native rows.
 
 #include "platforms/window.hpp"
+#include "types/base/platform_types.h"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -37,7 +38,7 @@ extern "C" void Test_platformsWaitPlatform(Test *t, WindowManager *manager) {
 
 	using namespace oxc;
 
-	#ifdef __EMSCRIPTEN__
+	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Error err = Error_none();
 		const Bool refused = !WindowManager_waitEvents(manager, 0, &err);
 		Test_assert(
