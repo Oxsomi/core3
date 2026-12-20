@@ -18,7 +18,7 @@
 *  This is called dual licensing.
 */
 
-//The HLSL twin of types/math/color.h: same enums and constants.
+//The HLSL twin of the C color math: same enums and constants.
 
 #pragma once
 #include "@types.hlsli"
