@@ -33,10 +33,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-// -- F20. Keyboard focus between two windows (interactive) -------------------
-//
-//Opens two windows. The operator clicks (or alt-tabs) between them and presses keys; every key goes to the focused
-// window only, so each window reports just the keys it received. Passes once both windows got a key.
+//F20. Two windows: the operator switches between them and presses keys; each window reports the keys it received.
 
 struct F20State {
 	Window *windows[2];
@@ -56,7 +53,7 @@ static void onFocusKey(Window *w, InputDevice *dev, InputHandle h, Bool down) {
 
 	const CharString name = InputDevice_getName(dev, h);
 
-	oxc::String msg(f20.t->alloc);
+	oxc::String msg(*f20.t->alloc);
 
 	if(msg.format(&f20.t->err, "Window %c received: %.*s", i ? 'B' : 'A', (int) CharString_length(name), name.ptr))
 		Test_print(f20.t, (const C8*) msg.handle().ptr);
