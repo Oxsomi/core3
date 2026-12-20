@@ -2025,7 +2025,9 @@ void Test_platformsWindowCopyResize(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
-void Test_platformsWindowCanvas(Test *t);
+#if _PLATFORM_TYPE == PLATFORM_WEB
+	void Test_platformsWindowCanvas(Test *t);
+#endif
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2046,7 +2048,10 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowVirtual(&t);
 	Test_platformsWindowStoreHpp(&t);
 	Test_platformsWindowCopyResize(&t);
-	Test_platformsWindowCanvas(&t);
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB
+		Test_platformsWindowCanvas(&t);
+	#endif
 
 	Test_platformsKeyboard(&t);
 
