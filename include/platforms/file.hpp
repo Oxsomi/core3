@@ -221,7 +221,7 @@ namespace oxc {
 			return c::File_move(&loc.handle(), &directoryName.handle(), maxTimeout, alloc, e_rr);
 		}
 
-		//Sync the file, or the folder's own entries, to durable storage; file.h states the contract.
+		//Sync the file, or the folder's own entries, to durable storage.
 
 		[[nodiscard]] inline c::Bool flush(
 			const StringView &loc, const c::Allocator *alloc,
