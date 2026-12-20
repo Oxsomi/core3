@@ -49,6 +49,8 @@ void Test_DLStress(Test *t);
 void Test_DLWriteSizeConsistency(Test *t);
 void Test_DLWriteSizeConsistencyEncrypted(Test *t);
 void Test_DLReview(Test *t);
+void Test_DLStringNames(Test *t);
+void Test_DLValidateNames(Test *t);
 
 //Writes the file to a memory stream and reads it back
 

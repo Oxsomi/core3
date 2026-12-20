@@ -131,6 +131,10 @@ static inline U64 DLFile_entrySize(const DLFile *file, U64 i) {
 //Returns false for a null/unallocated file and true for an initialized empty file.
 Bool DLFile_canReadFullyLoaded(const DLFile *file);
 
+//For formats that keep their names in an oiDL. Refuses names their readers refuse:
+// one of DLFile_smallLen bytes or longer, or more than DLFile_read loads into memory.
+Bool DLFile_validateNames(const DLFile *names, Error *e_rr);
+
 //The cache size in bytes; 0 leaves the file without a cache and dlFile has to be unallocated on entry.
 Bool DLFile_create(const DLSettings *settings, U64 cacheSize, const Allocator *alloc, DLFile *dlFile, Error *e_rr);
 
