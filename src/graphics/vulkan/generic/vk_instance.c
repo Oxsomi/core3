@@ -2629,7 +2629,10 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		capabilities.maxAllocationSize = memorySizeAndDescriptorSets.maxMemoryAllocationSize;
 
 		capabilities.maxBufferDescriptorRange = limits.maxStorageBufferRange;
-		capabilities.minBufferViewOffsetAlignment = limits.minStorageBufferOffsetAlignment;
+
+		//Raw buffer views address 4-byte words, so a start is a multiple of 4 even where the device allows less.
+
+		capabilities.minBufferViewOffsetAlignment = U64_max(limits.minStorageBufferOffsetAlignment, 4);
 
 		//Fully converted type
 

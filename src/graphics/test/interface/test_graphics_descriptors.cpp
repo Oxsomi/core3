@@ -30,11 +30,7 @@
 //Modules 7 to 10 live in Test_graphicsDeviceForApi (test_graphics_interface.c), which brings up the device
 //the rest of these run against.
 
-#include "graphics/graphics.hpp"
-
-namespace oxc { namespace c {
-	#include "test_graphics_shared.h"
-}}
+#include "test_graphics_shared.hpp"
 
 namespace {
 
@@ -445,22 +441,22 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		const GraphicsDeviceCapabilities &caps = dev.info().capabilities;
 		const U64 limit = caps.maxBufferDescriptorRange;
 		const U64 alignment = caps.minBufferViewOffsetAlignment;
-		const U64 start = alignment > 4 ? alignment : 4;
-		const U64 bigLen = (limit &~ (U64) 3) + 2 * start;
+		const U64 bigLen = (limit &~ (U64) 3) + 2 * alignment;
+		EGraphicsResourceFlag bigFlags = EGraphicsResourceFlag_None;
 
-		if(limit && bigLen <= caps.maxBufferSize && bigLen <= caps.maxAllocationSize && bigLen <= 512 * MIBI) {
+		if(limit && gfxtest::bigBufferFits(dev, bigLen, bigFlags)) {
 
 			Error err = Error_none();
 			gfx::DeviceBuffer bigBuffer;
 
 			if(!Test_assert(t, "bigBufferCreate", dev.createBuffer(
-				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Test descriptor table big buffer",
-				bigLen, bigBuffer, nullptr, &err
+				EDeviceBufferUsage_None, (EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | bigFlags),
+				"Test descriptor table big buffer", bigLen, bigBuffer, nullptr, &err
 			)))
 				return;
 
-			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), 2 * start, 0, NULL, 0);
-			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), start, 0, NULL, 0);
+			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), 2 * alignment, 0, NULL, 0);
+			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), alignment, 0, NULL, 0);
 
 			Test_assert(t, "offsetDescriptorAccepted", table.set(2, 0, offsetDesc, false, &err));
 			err = Error_none();
@@ -469,7 +465,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 			Test_assert(
 				t, "lengthRefused", lengthRefused && err.genericError == EGenericError_OutOfBounds &&
-				err.paramId == 3 && !err.errorSubId && err.paramValue0 == bigLen - start && err.paramValue1 == limit
+				err.paramId == 3 && !err.errorSubId && err.paramValue0 == bigLen - alignment && err.paramValue1 == limit
 			);
 
 			if(alignment > 4) {

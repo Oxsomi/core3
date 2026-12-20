@@ -381,7 +381,7 @@ Bool GraphicsDevice_validateBufferView(
 	Bool s_uccess = true;
 	const GraphicsDeviceCapabilities *caps = &device->info.capabilities;
 
-	if(caps->minBufferViewOffsetAlignment && start % caps->minBufferViewOffsetAlignment)
+	if(caps->minBufferViewOffsetAlignment && (start & (caps->minBufferViewOffsetAlignment - 1)))
 		retError(clean, Error_outOfBounds(
 			paramId, start, caps->minBufferViewOffsetAlignment,
 			"GraphicsDevice_validateBufferView()::start violates minBufferViewOffsetAlignment"

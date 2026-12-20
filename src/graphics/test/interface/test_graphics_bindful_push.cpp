@@ -25,12 +25,7 @@
 //is no clean label, no goto chain and no ordered list of RefPtr_dec calls to keep in step with the locals.
 //What is left is the test.
 
-#include "graphics/graphics.hpp"
-
-namespace oxc { namespace c {
-	#include "test_graphics_shared.h"
-	#include "platforms/platform.h"
-}}
+#include "test_graphics_shared.hpp"
 
 //SHFile is a plain C struct with no wrapper, so it gets a local guard rather than a manual free on
 //every exit path.
@@ -222,12 +217,15 @@ extern "C" void Test_graphicsBindfulPushDescriptors(oxc::c::Test *t, oxc::c::Gra
 
 		const U64 size = (limit &~ (U64) 3) + 4;
 
-		if(limit && size <= caps.maxBufferSize && size <= caps.maxAllocationSize && size <= 512 * MIBI) {
+		EGraphicsResourceFlag bigFlags = EGraphicsResourceFlag_None;
+
+		if(limit && gfxtest::bigBufferFits(dev, size, bigFlags)) {
 
 			gfx::DeviceBuffer big;
 
 			if(!Test_assert(t, "pushLargeBuffer", dev.createBuffer(
-				EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite, "Push range", size, big, nullptr, e_rr
+				EDeviceBufferUsage_None, (EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | bigFlags),
+				"Push range", size, big, nullptr, e_rr
 			)))
 				return;
 
