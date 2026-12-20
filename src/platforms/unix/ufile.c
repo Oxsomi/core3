@@ -31,9 +31,9 @@
 #include "types/base/mathi.h"
 
 #include <sys/stat.h>
-#if defined(__APPLE__)
+#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 	#include <sys/mount.h>
-#elif defined(__linux__)
+#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 	#include <sys/vfs.h>
 #endif
 #include <dirent.h>
@@ -392,7 +392,7 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 
 	//Unknown, network and FAT volumes require a content check. The ext family shares
 	// a magic number; a zero fractional ctime is inconclusive on its older inode formats.
-	#if defined(__APPLE__)
+	#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 		struct statfs volume;
 
 		if(!fstatfs((int) (intptr_t) handle->ext, &volume)) {
@@ -400,7 +400,7 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 			const CharString apfs = CharString_createRefCStrConst("apfs");
 			identity->strongChange = CharString_equalsStringSensitive(&fs, &apfs);
 		}
-	#elif defined(__linux__)
+	#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 		struct statfs volume;
 
 		if(!fstatfs((int) (intptr_t) handle->ext, &volume))
@@ -417,7 +417,7 @@ Bool FileHandle_identityPhysical(const FileHandle *handle, FileIdentity *identit
 			}
 	#endif
 
-	#if defined(__APPLE__)
+	#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 		identity->modified = Ns_fromTimespec(info.st_mtimespec);
 		identity->changed = Ns_fromTimespec(info.st_ctimespec);
 	#else

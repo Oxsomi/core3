@@ -26,10 +26,10 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
-#if defined(__APPLE__)
+#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 	#include <sys/param.h>
 	#include <sys/mount.h>
-#elif defined(__linux__)
+#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 	#include <sys/vfs.h>
 #endif
 
@@ -260,7 +260,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
 			Test_assert(t, "fsStrongResolve", fsResolved);
 
-			#if defined(__APPLE__)
+			#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 				struct statfs volume = { 0 };
 				Bool volumeRead = fsResolved && statfs(fsAbsolute.ptr, &volume) == 0;
 
@@ -286,7 +286,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 						CharString_free(&skipMsg, t->alloc);
 					}
 				}
-			#elif defined(__linux__)
+			#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 				struct statfs volume = { 0 };
 				int fd = fsResolved ? open(fsAbsolute.ptr, O_RDONLY) : -1;
 				Bool volumeRead = fd >= 0;
