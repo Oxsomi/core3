@@ -118,8 +118,7 @@ typedef struct LWindow {
 	U8   heightHi8;
 	U8   backBufferId;
 
-	//-1 == no fd
-	I32  fileDescriptor;
+	U32  fileDescriptor;    //1-indexed: 0 = none, else the descriptor + 1
 
 	//Client-side decoration bar subsurface.
 	//Present only when zxdg_decoration_manager_v1 is unavailable (e.g. GNOME).

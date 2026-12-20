@@ -349,10 +349,11 @@ static const C8 *longTracks[] = {
 	"long_64f_stereo.wav"
 };
 
-void Test_audioPlayOnce(AudioFuncCtx *ctx, const C8 *path) {
+Bool Test_audioPlayOnce(AudioFuncCtx *ctx, const C8 *path) {
 
 	Log_debugLn(ctx->alloc, "TEST: %s, play once", path);
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -370,17 +371,20 @@ void Test_audioPlayOnce(AudioFuncCtx *ctx, const C8 *path) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source);
 	RefPtr_dec(&as);
 	RefPtr_dec(&fs);
+	return s_uccess;
 }
 
-void Test_audioPlayLoop(AudioFuncCtx *ctx, const C8 *path, U16 targetLoops) {
+Bool Test_audioPlayLoop(AudioFuncCtx *ctx, const C8 *path, U16 targetLoops) {
 
 	Log_debugLn(ctx->alloc, "TEST: %s, loop %u times", path, (U32) targetLoops);
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -398,19 +402,22 @@ void Test_audioPlayLoop(AudioFuncCtx *ctx, const C8 *path, U16 targetLoops) {
 	Log_debugLn(ctx->alloc, "  PASS (looped %u times)", targetLoops);
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source);
 	RefPtr_dec(&as);
 	RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Seek test
 
-void Test_audioSeekMidTrack(AudioFuncCtx *ctx) {
+Bool Test_audioSeekMidTrack(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: seek to 50%% into track, should start from the middle");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -433,9 +440,11 @@ void Test_audioSeekMidTrack(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Gain sweep
@@ -443,10 +452,11 @@ clean:
 //Audibly should fade out then fade in.
 //Tests both listener gain and source gain.
 
-void Test_audioSourceGainSweep(AudioFuncCtx *ctx) {
+Bool Test_audioSourceGainSweep(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: gain sweep 1.0->0.1->1.0, audibly fades out then in");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -491,18 +501,21 @@ void Test_audioSourceGainSweep(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Gain of 0
 //Play a stream at gain 0, should be complete silence.
 
-void Test_audioGainZero(AudioFuncCtx *ctx) {
+Bool Test_audioGainZero(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: gain 0, should be complete silence");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -526,21 +539,24 @@ void Test_audioGainZero(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS (verify silence above)");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Spatial sweep
 //Move source from left to right while playing, listener at origin.
 //Audibly should pan from left to right.
 
-void Test_audioSourceSpatialSweep(AudioFuncCtx *ctx, Bool stereo) {
+Bool Test_audioSourceSpatialSweep(AudioFuncCtx *ctx, Bool stereo) {
 
 	Log_debugLn(ctx->alloc,
 		"TEST: spatial sweep left to right, audibly pans left->right (%s)", stereo ? "stereo+flatten" : "mono"
 	);
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -586,19 +602,22 @@ void Test_audioSourceSpatialSweep(AudioFuncCtx *ctx, Bool stereo) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Listener position sweep
 //Source stays fixed, listener moves toward and away from it.
 //Audibly should get louder as listener approaches, quieter as it moves away.
 
-void Test_audioListenerPositionSweep(AudioFuncCtx *ctx) {
+Bool Test_audioListenerPositionSweep(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: listener position sweep, source at (5,0,0), listener moves 0->5->0");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -635,21 +654,24 @@ void Test_audioListenerPositionSweep(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Listener orientation sweep
 //Source fixed at (5,0,0), listener rotates forward vector.
 //Audibly the source should sweep from left to right to left as the listener turns.
 
-void Test_audioListenerOrientationSweep(AudioFuncCtx *ctx) {
+Bool Test_audioListenerOrientationSweep(AudioFuncCtx *ctx) {
 
 	Log_debugLn(
 		ctx->alloc, "TEST: listener orientation sweep, source fixed, listener rotates, should sweep left->right->left"
 	);
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -694,19 +716,22 @@ void Test_audioListenerOrientationSweep(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Doppler effect
 //Source moves toward listener at high velocity, then away.
 //Audibly should hear pitch shift up as it approaches, down as it recedes.
 
-void Test_audioDoppler(AudioFuncCtx *ctx) {
+Bool Test_audioDoppler(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: Doppler, source velocity toward/away from listener, pitch shifts up then down");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -767,19 +792,22 @@ void Test_audioDoppler(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 //Multiple simultaneous sources
 //Two streams play at once with different gains.
 //Audibly should hear both, one louder than the other.
 
-void Test_audioMultipleSources(AudioFuncCtx *ctx) {
+Bool Test_audioMultipleSources(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: two simultaneous sources, one loud (1.0), one quiet (0.2), both audible");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs0 = NULL, *fs1 = NULL;
 	AudioStreamRef *as0 = NULL, *as1 = NULL;
@@ -828,20 +856,23 @@ void Test_audioMultipleSources(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&src0); RefPtr_dec(&as0); RefPtr_dec(&fs0);
 	RefPtr_dec(&src1); RefPtr_dec(&as1); RefPtr_dec(&fs1);
+	return s_uccess;
 }
 
 //Stop and restart
 //Play a stream, stop quarterway, seek to start, play again.
 //Audibly should hear first quarter, silence, then full track from beginning.
 
-void Test_audioStopAndRestart(AudioFuncCtx *ctx) {
+Bool Test_audioStopAndRestart(AudioFuncCtx *ctx) {
 
 	Log_debugLn(ctx->alloc, "TEST: stop and restart, play quarter, stop, seek to 0, play again from start");
 
+	Bool s_uccess = true;
 	Error err = Error_none();
 	FileStreamRef *fs = NULL;
 	AudioStreamRef *as = NULL;
@@ -883,9 +914,11 @@ void Test_audioStopAndRestart(AudioFuncCtx *ctx) {
 	Log_debugLn(ctx->alloc, "  PASS");
 	goto clean;
 fail:
+	s_uccess = false;
 	Error_print(ctx->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 clean:
 	RefPtr_dec(&source); RefPtr_dec(&as); RefPtr_dec(&fs);
+	return s_uccess;
 }
 
 OXC3_TEST_MAIN(audio_functional) {
@@ -893,6 +926,7 @@ OXC3_TEST_MAIN(audio_functional) {
 	const Allocator *alloc = &BasicAllocator_instance;
 	AudioFuncCtx ctx = (AudioFuncCtx){ 0 };
 	Error err = Error_none();
+	Bool anyFailed = false;
 
 	Log_debugLn(alloc, "=== OxC3 Audio Functional Tests ===");
 	Log_debugLn(alloc, "Verify audio quality manually by listening.");
@@ -932,34 +966,45 @@ OXC3_TEST_MAIN(audio_functional) {
 
 	//Short tracks, all bit depths, play once
 	for (U64 i = 0; i < sizeof(shortTracks) / sizeof(*shortTracks); ++i)
-		Test_audioPlayOnce(&ctx, shortTracks[i]);
+		if (!Test_audioPlayOnce(&ctx, shortTracks[i]))
+			anyFailed = true;
 
 	//Loop each short track thrice
 	for (U64 i = 0; i < sizeof(shortTracks) / sizeof(*shortTracks); ++i)
-		Test_audioPlayLoop(&ctx, shortTracks[i], 3);
+		if (!Test_audioPlayLoop(&ctx, shortTracks[i], 3))
+			anyFailed = true;
 
 	//Doppler
-	Test_audioDoppler(&ctx);
+	if (!Test_audioDoppler(&ctx))
+		anyFailed = true;
 
 	//Gain of 0 (silence)
-	Test_audioGainZero(&ctx);
+	if (!Test_audioGainZero(&ctx))
+		anyFailed = true;
 
 	//Stop and restart
-	Test_audioStopAndRestart(&ctx);
+	if (!Test_audioStopAndRestart(&ctx))
+		anyFailed = true;
 
 	//Gain sweep (listener + source)
-	Test_audioSourceGainSweep(&ctx);
+	if (!Test_audioSourceGainSweep(&ctx))
+		anyFailed = true;
 
 	//Spatial sweeps
-	Test_audioSourceSpatialSweep(&ctx, false);    //Mono
-	Test_audioSourceSpatialSweep(&ctx, true);     //Stereo with flattenSound
+	if (!Test_audioSourceSpatialSweep(&ctx, false))    //Mono
+		anyFailed = true;
+	if (!Test_audioSourceSpatialSweep(&ctx, true))     //Stereo with flattenSound
+		anyFailed = true;
 
 	//Listener sweeps
-	Test_audioListenerPositionSweep(&ctx);
-	Test_audioListenerOrientationSweep(&ctx);
+	if (!Test_audioListenerPositionSweep(&ctx))
+		anyFailed = true;
+	if (!Test_audioListenerOrientationSweep(&ctx))
+		anyFailed = true;
 
 	//Multiple simultaneous sources
-	Test_audioMultipleSources(&ctx);
+	if (!Test_audioMultipleSources(&ctx))
+		anyFailed = true;
 
 	//The rest genuinely wants a long clip, playing one end to end is the point and seeking halfway into a clip that
 	// lasts under a second proves nothing.
@@ -972,14 +1017,17 @@ OXC3_TEST_MAIN(audio_functional) {
 
 		//Long tracks
 		for (U64 i = 0; i < sizeof(longTracks) / sizeof(*longTracks); ++i)
-			Test_audioPlayOnce(&ctx, longTracks[i]);
+			if (!Test_audioPlayOnce(&ctx, longTracks[i]))
+				anyFailed = true;
 
 		//Loop each long track once
 		for (U64 i = 0; i < sizeof(longTracks) / sizeof(*longTracks); ++i)
-			Test_audioPlayLoop(&ctx, longTracks[i], 2);
+			if (!Test_audioPlayLoop(&ctx, longTracks[i], 2))
+				anyFailed = true;
 
 		//Seek (plays second half of long track)
-		Test_audioSeekMidTrack(&ctx);
+		if (!Test_audioSeekMidTrack(&ctx))
+			anyFailed = true;
 	}
 
 	Log_debugLn(alloc, "");
@@ -993,5 +1041,5 @@ OXC3_TEST_MAIN(audio_functional) {
 		Platform_cleanup();
 	#endif
 
-	return 0;
+	return anyFailed ? 1 : 0;
 }
