@@ -301,6 +301,13 @@ void Test_vec4f(Test *test) {
 
 	Test_assert(test, "saturate handles NaN and infinities", F32x4_eqExact4(specialSaturated, F32x4_create4(0, 0, 1, 0)));
 	Test_assert(test, "saturate canonicalizes zero", U32_fromF32Bits(F32x4_w(specialSaturated)) == 0);
+
+	const F32x4 specialClamped = F32x4_clamp(
+		F32x4_create4(quietNaN, -inf, inf, -0.f), F32x4_create4(-1, -1, -1, 0), F32x4_xxxx4(2)
+	);
+
+	Test_assert(test, "clamp maps NaN to the lower bound", F32x4_eqExact4(specialClamped, F32x4_create4(-1, -1, 2, 0)));
+	Test_assert(test, "clamp gives the bound on a tie", U32_fromF32Bits(F32x4_w(specialClamped)) == 0);
 	Test_assert(
 		test, "RGB packing handles NaN and infinities",
 		F32x4_rgb8Pack(F32x4_create4(quietNaN, inf, -inf, quietNaN)) == 0xFF00

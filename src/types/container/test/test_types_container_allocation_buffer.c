@@ -580,6 +580,17 @@ void Test_allocationBufferAllocateAndFill(Test *t) {
 	for (U64 i = 0; i < ab.allocations.length; ++i)
 		Test_assert(t, "No free blocks left", !Block_isFree(ab.allocations.ptr[i]));
 
+	Error err = Error_none();
+
+	Test_assert(t, "allocateAndFillBlock NULL allocate", !AllocationBuffer_allocateAndFillBlock(
+		NULL, Buffer_createRefConst(src, sizeof(src)), &dst, &err
+	) && err.genericError == EGenericError_NullPointer && err.paramId == 0);
+
+	err = Error_none();
+	Test_assert(t, "allocateAndFillBlock NULL result", !AllocationBuffer_allocateAndFillBlock(
+		&spec, Buffer_createRefConst(src, sizeof(src)), NULL, &err
+	) && err.genericError == EGenericError_NullPointer && err.paramId == 2);
+
 	AllocationBuffer_free(&ab, t->alloc);
 }
 
