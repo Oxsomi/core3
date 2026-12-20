@@ -130,7 +130,7 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 	U8 *out = buf.ptrNonConst;
 	U64 j = 0;
 
-	if (encoding == Id3TextEncoding_Latin1) {
+	if(encoding == Id3TextEncoding_Latin1) {
 
 		//Latin-1: every byte is the codepoint of the same number. core3 has no Latin-1 decoder
 		// (the string helpers cover UTF-8, UTF-16 and UTF-32 only), so this small loop stays; the
@@ -151,7 +151,7 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 		}
 	}
 
-	else if (encoding == Id3TextEncoding_Utf8) {
+	else if(encoding == Id3TextEncoding_Utf8) {
 
 		//Validate then pass through as it stands: the field runs to its NUL and everything past it
 		// is not part of the text. Invalid UTF-8 or a control character refuses the frame.
@@ -164,7 +164,7 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 			goto clean;
 		}
 
-		while (j < length && bytes[j])
+		while(j < length && bytes[j])
 			out[j] = bytes[j], ++j;
 	}
 
@@ -196,7 +196,7 @@ clean:
 	//A refused frame's buffer is freed at once and dropped from the ledger, so a walk that skips
 	// many bad frames does not pile garbage up; an allocation failure never recorded it.
 
-	if (buf.ptr && *invalidOut) {
+	if(buf.ptr && *invalidOut) {
 		alloc->free(alloc->ptr, buf);
 		--tags->allocationCount;
 	}
@@ -213,40 +213,40 @@ void Tags_parseNumbered(const C8 *text, U16 *number, U16 *total) {
 	U64 digits = 0;
 	U32 value = 0;
 
-	while (text[i] && C8_isWhitespace(text[i]))
+	while(text[i] && C8_isWhitespace(text[i]))
 		++i;
 
-	while (text[i] && C8_isDec(text[i]) && digits < 5)
+	while(text[i] && C8_isDec(text[i]) && digits < 5)
 		value = value * 10 + (U32) (text[i++] - '0'), ++digits;
 
 	//A number past 65535 does not fit the U16 field: it stays unset, like an unparsable one.
 
-	if (value <= 65535)
+	if(value <= 65535)
 		*number = (U16) value;
 
-	while (text[i] && C8_isWhitespace(text[i]))
+	while(text[i] && C8_isWhitespace(text[i]))
 		++i;
 
 	//The separator is a slash or the word "of"; anything else ends the number.
 
-	if (text[i] == '/')
+	if(text[i] == '/')
 		++i;
 
-	else if (C8_toLower(text[i]) == 'o' && C8_toLower(text[i + 1]) == 'f')
+	else if(C8_toLower(text[i]) == 'o' && C8_toLower(text[i + 1]) == 'f')
 		i += 2;
 
 	else return;
 
-	while (text[i] && C8_isWhitespace(text[i]))
+	while(text[i] && C8_isWhitespace(text[i]))
 		++i;
 
 	digits = 0;
 	value = 0;
 
-	while (text[i] && C8_isDec(text[i]) && digits < 5)
+	while(text[i] && C8_isDec(text[i]) && digits < 5)
 		value = value * 10 + (U32) (text[i++] - '0'), ++digits;
 
-	if (value <= 65535)
+	if(value <= 65535)
 		*total = (U16) value;
 }
 
@@ -258,22 +258,22 @@ U16 Tags_parseYear(const C8 *text) {
 
 	const C8 *p = text;
 
-	while (*p) {
+	while(*p) {
 
-		if (!C8_isDec(*p)) {
+		if(!C8_isDec(*p)) {
 			++p;
 			continue;
 		}
 
 		const C8 *start = p;
 
-		while (C8_isDec(*p))
+		while(C8_isDec(*p))
 			++p;
 
-		if (p - start >= 4) {
+		if(p - start >= 4) {
 			U16 year = 0;
 
-			for (U8 i = 0; i < 4; ++i)
+			for(U8 i = 0; i < 4; ++i)
 				year = (U16) (year * 10 + (U16) (start[i] - '0'));
 
 			return year;

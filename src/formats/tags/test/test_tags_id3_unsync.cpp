@@ -36,7 +36,7 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 
 	C8 longAlbum[151];
 
-	for (U64 i = 0; i <= 150; ++i)
+	for(U64 i = 0; i <= 150; ++i)
 		longAlbum[i] = i < 150 ? (C8) ('a' + (i % 26)) : '\0';
 
 	body += writeTextFrame(file + 10 + body, "TALB", 3, longAlbum, true);
@@ -234,7 +234,7 @@ static U64 syncBytes(const U8 *src, U64 length, U8 *dst) {
 
 	U64 j = 0;
 
-	for (U64 i = 0; i < length; ++i) {
+	for(U64 i = 0; i < length; ++i) {
 
 		dst[j++] = src[i];
 

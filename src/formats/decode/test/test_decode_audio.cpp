@@ -158,7 +158,7 @@ namespace {
 
 		static const U8 guidSuffix[12] = { 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 };
 
-		for (U64 i = 0; i < 12; ++i)
+		for(U64 i = 0; i < 12; ++i)
 			f[28 + i] = guidSuffix[i];
 	}
 
@@ -303,7 +303,7 @@ namespace {
 
 		stream.release();    //The decoder holds its own reference either way
 
-		if (!Test_assert(t, name, opened && decoder)) {
+		if(!Test_assert(t, name, opened && decoder)) {
 			DecodeAudio_close(&decoder);
 			return false;
 		}
@@ -318,7 +318,7 @@ namespace {
 		Buffer outBuf = Buffer_createNull();
 		const U64 sampleCount = totalFrames * channels;
 
-		if (!Test_assert(t, "out alloc",
+		if(!Test_assert(t, "out alloc",
 			t->alloc->alloc(t->alloc->ptr, sampleCount * sizeof(F32), &outBuf, &t->err)
 		)) {
 			DecodeAudio_close(&decoder);
@@ -332,11 +332,11 @@ namespace {
 			DecodeAudio_readFrames(decoder, totalFrames, f, &framesRead, &t->err) && framesRead == totalFrames
 		);
 
-		if (readOk && expected) {
+		if(readOk && expected) {
 
 			U64 mismatches = 0;
 
-			for (U64 i = 0; i < sampleCount; ++i)
+			for(U64 i = 0; i < sampleCount; ++i)
 				if(f[i] != expected[i])
 					++mismatches;
 
@@ -377,7 +377,7 @@ namespace {
 
 		U64 mismatches = 0;
 
-		for (U64 i = 0; i < frames; ++i)
+		for(U64 i = 0; i < frames; ++i)
 			if(out[i] != largeExp(largeGen(i)))
 				++mismatches;
 
@@ -388,7 +388,7 @@ namespace {
 
 		U64 mismatches = 0;
 
-		for (U64 i = 0; i < frames; ++i) {
+		for(U64 i = 0; i < frames; ++i) {
 
 			if(out[2 * i] != largeExp(largeGen(i)))
 				++mismatches;
@@ -500,7 +500,7 @@ extern "C" void Test_DecodeWavReadSeek(Test *t) {
 	const U64 frames = 100;
 	I16 samples[100];
 
-	for (U64 i = 0; i < frames; ++i)
+	for(U64 i = 0; i < frames; ++i)
 		samples[i] = (I16) ((I32) i * 300 - 15000);
 
 	oxc::RefPtr<MemoryStream> stream;
@@ -550,7 +550,7 @@ extern "C" void Test_DecodeWavReadSeek(Test *t) {
 	U64 done = 0;
 	Bool chunked = Test_assert(t, "seek 0", DecodeAudio_seekFrame(decoder, 0, &t->err));
 
-	while (chunked && done < frames) {
+	while(chunked && done < frames) {
 
 		const U64 want = frames - done < 13 ? frames - done : 13;
 		read = 0;
@@ -558,7 +558,7 @@ extern "C" void Test_DecodeWavReadSeek(Test *t) {
 		chunked = DecodeAudio_readFrames(decoder, want, c, &read, &t->err) && read == want;
 
 		if(chunked) {
-			for (U64 i = 0; i < read; ++i)
+			for(U64 i = 0; i < read; ++i)
 				a[done + i] = c[i];
 			done += read;
 		}
@@ -568,7 +568,7 @@ extern "C" void Test_DecodeWavReadSeek(Test *t) {
 
 		U64 mismatches = 0;
 
-		for (U64 i = 0; i < frames; ++i)
+		for(U64 i = 0; i < frames; ++i)
 			if(a[i] != w[i])
 				++mismatches;
 
@@ -587,7 +587,7 @@ extern "C" void Test_DecodeWavReadSeek(Test *t) {
 
 		U64 mismatches = 0;
 
-		for (U64 i = 0; i < 10; ++i)
+		for(U64 i = 0; i < 10; ++i)
 			if(c[i] != w[50 + i])
 				++mismatches;
 
@@ -678,7 +678,7 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 
 	MemoryStreamRef *rawBoxed = nullptr;
 
-	if (Test_assert(t, "boxed stream", MemoryStream_create(
+	if(Test_assert(t, "boxed stream", MemoryStream_create(
 		wavSize + 8, EMemoryStreamFlags_IsWritable, audioStreamType(t), &rawBoxed, &t->err
 	))) {
 
@@ -691,7 +691,7 @@ extern "C" void Test_DecodeWavOffsetAndErrors(Test *t) {
 		Test_assert(t, "read wav", Stream_read(ws, 0, wavSize, Buffer_createRef(buf, wavSize), t->alloc, &t->err));
 		Test_assert(t, "write wav", Stream_write(bs, 8, wavSize, Buffer_createRef(buf, wavSize), t->alloc, &t->err));
 
-		if (Test_assert(t, "open at offset",
+		if(Test_assert(t, "open at offset",
 			DecodeAudio_open(EDecodeFormat_Unknown, boxed.handle(), 8, 0, t->alloc, &decoder, &t->err)
 		)) {
 			Test_assert(t, "offset format", decoder->format == EDecodeFormat_Wav);
@@ -947,7 +947,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 	const U64 frames = 4096 * 2 + 37;
 	I16 mono[4096 * 2 + 37];
 
-	for (U64 i = 0; i < frames; ++i)
+	for(U64 i = 0; i < frames; ++i)
 		mono[i] = largeGen(i);
 
 	oxc::RefPtr<MemoryStream> stream;
@@ -1025,7 +1025,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 
 	I16 stereo[2 * (4096 * 2 + 37)];
 
-	for (U64 i = 0; i < frames; ++i) {
+	for(U64 i = 0; i < frames; ++i) {
 		stereo[2 * i] = largeGen(i);
 		stereo[2 * i + 1] = largeGenRight(i);
 	}
@@ -1079,7 +1079,7 @@ extern "C" void Test_DecodeWavLargeRead(Test *t) {
 
 	Bool scratchSized = false;
 
-	for (U64 i = 0; i < rec.sizeCount; ++i)
+	for(U64 i = 0; i < rec.sizeCount; ++i)
 		scratchSized = scratchSized || rec.sizes[i] == 4096 * 4;    //chunkFrames * blockSize, 16-bit stereo
 
 	Test_assert(t, "scratch sized by block", scratchSized);
@@ -1188,7 +1188,7 @@ extern "C" void Test_DecodeWavAdversarial(Test *t) {
 	U64 made = 0, refused = 0, clean = 0;
 	U64 firstBad = whole;    //The first cut not refused cleanly, whole when every cut passed
 
-	for (U64 cut = 0; cut < whole; ++cut) {
+	for(U64 cut = 0; cut < whole; ++cut) {
 
 		oxc::RefPtr<MemoryStream> cutStream;
 		DecodeAudio *cutDecoder = nullptr;
@@ -1215,11 +1215,11 @@ extern "C" void Test_DecodeWavAdversarial(Test *t) {
 		cutStream.release();
 	}
 
-	if (firstBad != whole) {
+	if(firstBad != whole) {
 
 		CharString msg = CharString_createNull();
 
-		if (CharString_format(t->alloc, &msg, NULL, "first cut not refused cleanly %llu", (unsigned long long) firstBad))
+		if(CharString_format(t->alloc, &msg, NULL, "first cut not refused cleanly %llu", (unsigned long long) firstBad))
 			Test_print(t, msg.ptr);
 
 		CharString_free(&msg, t->alloc);

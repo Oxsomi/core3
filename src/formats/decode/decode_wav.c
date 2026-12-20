@@ -82,7 +82,7 @@ static Bool WavDecode_open(StreamRef *stream, U64 off, U64 length,
 
 clean:
 
-	if (!s_uccess && decoder->backendData.ptr) {
+	if(!s_uccess && decoder->backendData.ptr) {
 		alloc->free(alloc->ptr, decoder->backendData);
 		decoder->backendData = Buffer_createNull();
 	}
@@ -125,7 +125,7 @@ static Bool WavDecode_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, 
 
 	OxStream *stream = RefPtr_data(decoder->stream, OxStream);
 
-	for (U64 done = 0; done < frames; ) {
+	for(U64 done = 0; done < frames; ) {
 
 		const U64 chunk = frames - done < wav->scratchFrames ? frames - done : wav->scratchFrames;
 		const U64 byteLength = chunk * blockSize;
@@ -137,7 +137,7 @@ static Bool WavDecode_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, 
 
 		const U64 samples = chunk * channels;
 
-		for (U64 s = 0; s < samples; ++s)
+		for(U64 s = 0; s < samples; ++s)
 			out[done * channels + s] = F32_fromU32Bits((U32)
 				WAVFile_cvt(wav->scratch.ptr, wav->strideBytes, 4, s, !wav->isFloat, false)
 			);

@@ -43,7 +43,7 @@ const C8 *EDecodeFormat_name[EDecodeFormat_Count] = {
 
 Bool DecodeFormat_isOwned(DecodeFormat format) {
 
-	switch (format) {
+	switch(format) {
 
 		case EDecodeFormat_Wav:
 		case EDecodeFormat_Mp3:
@@ -69,7 +69,7 @@ U8 DecodeFormat_backendOrder(DecodeFormat format, EDecodeBackendKind *order) {
 		return 3;
 	}
 
-	if (format == EDecodeFormat_Unknown || format >= EDecodeFormat_Count)
+	if(format == EDecodeFormat_Unknown || format >= EDecodeFormat_Count)
 		return 0;
 
 	order[0] = EDecodeBackendKind_Os;
@@ -91,18 +91,18 @@ static Bool hasMagic(const U8 *bytes, U64 length, U64 off, const U8 *magic, U64 
 // the payload, so the audio starts behind it.
 static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 
-	if (length < 8 || bytes[0] != 'I' || bytes[1] != 'D' || bytes[2] != '3')
+	if(length < 8 || bytes[0] != 'I' || bytes[1] != 'D' || bytes[2] != '3')
 		return 0;
 
 	const U8 version = bytes[3];
 
-	if (version < 2 || version > 4)
+	if(version < 2 || version > 4)
 		return 0;
 
-	if (length < 10)
+	if(length < 10)
 		return 0;
 
-	for (U8 i = 6; i < 10; ++i)
+	for(U8 i = 6; i < 10; ++i)
 		if(bytes[i] & 0x80)
 			return 0;
 
@@ -116,20 +116,20 @@ static U64 id3v2TagSize(const U8 *bytes, U64 length) {
 // stream uses. Reserved and invalid combinations are refused so random data rarely reads as MP3.
 static Bool isMp3FrameSync(const U8 *bytes, U64 length) {
 
-	if (length < 4 || bytes[0] != 0xFF || (bytes[1] & 0xE0) != 0xE0)
+	if(length < 4 || bytes[0] != 0xFF || (bytes[1] & 0xE0) != 0xE0)
 		return false;
 
 	//Bits 4-3 are the MPEG version: 00 is MPEG 2.5, 01 is reserved, 10 is MPEG 2 and 11 is MPEG 1.
 	//Bits 2-1 are the layer, 00 is reserved.
 
-	if (((bytes[1] >> 3) & 3) == 1 || ((bytes[1] >> 1) & 3) == 0)
+	if(((bytes[1] >> 3) & 3) == 1 || ((bytes[1] >> 1) & 3) == 0)
 		return false;
 
 	const U8 bitrateIndex = bytes[2] >> 4;
 
 	//Free bitrate is used by no real stream and 15 is invalid.
 
-	if (bitrateIndex == 0 || bitrateIndex == 15)
+	if(bitrateIndex == 0 || bitrateIndex == 15)
 		return false;
 
 	if(((bytes[2] >> 2) & 3) == 3)    //Reserved sample rate index
@@ -140,7 +140,7 @@ static Bool isMp3FrameSync(const U8 *bytes, U64 length) {
 
 DecodeFormat DecodeFormat_probe(const void *bytes, U64 length) {
 
-	if (!bytes || length < 4)
+	if(!bytes || length < 4)
 		return EDecodeFormat_Unknown;
 
 	const U8 *b = (const U8*) bytes;
@@ -153,16 +153,16 @@ DecodeFormat DecodeFormat_probe(const void *bytes, U64 length) {
 	if(hasMagic(b, length, 0, (const U8*) "fLaC", 4))
 		return EDecodeFormat_Flac;
 
-	if (length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
+	if(length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
 		return EDecodeFormat_Jpeg;
 
 	if(hasMagic(b, length, 4, (const U8*) "ftyp", 4))
 		return EDecodeFormat_Mp4;
 
-	if (b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3)
+	if(b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3)
 		return EDecodeFormat_Matroska;
 
-	if (hasMagic(b, length, 0, (const U8*) "RIFF", 4) && hasMagic(b, length, 8, (const U8*) "WAVE", 4))
+	if(hasMagic(b, length, 0, (const U8*) "RIFF", 4) && hasMagic(b, length, 8, (const U8*) "WAVE", 4))
 		return EDecodeFormat_Wav;
 
 	const U64 tagSize = id3v2TagSize(b, length);
@@ -198,13 +198,13 @@ Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allo
 	DecodeFormat format = EDecodeFormat_Unknown;
 	U8 window[DECODE_FORMAT_PROBE_WINDOW + 4];    //The window plus the magic that can follow an ID3v2 tag
 
-	if (!stream || stream->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
+	if(!stream || stream->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
 		retError(clean, Error_nullPointer(0, "DecodeFormat_probeStream()::stream is required"));
 
 	if(!out)
 		retError(clean, Error_nullPointer(4, "DecodeFormat_probeStream()::out is required"));
 
-	if (!alloc || !alloc->alloc || !alloc->free)
+	if(!alloc || !alloc->alloc || !alloc->free)
 		retError(clean, Error_nullPointer(3, "DecodeFormat_probeStream()::alloc is required"));
 
 	OxStream *os = RefPtr_data(stream, OxStream);
@@ -216,13 +216,13 @@ Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allo
 
 	U64 regionEnd = !length ? os->size : off + length;
 
-	if (length && regionEnd < off)    //addition overflow
+	if(length && regionEnd < off)    //addition overflow
 		regionEnd = os->size;
 
-	if (regionEnd > os->size)
+	if(regionEnd > os->size)
 		regionEnd = os->size;
 
-	if (off >= regionEnd)
+	if(off >= regionEnd)
 		goto clean;    //Empty region: Unknown is the answer
 
 	U64 windowLength = regionEnd - off;
@@ -238,7 +238,7 @@ Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allo
 
 	//An ID3v2 tag the window does not reach past: read the four bytes that decide MP3 or FLAC.
 
-	if (tagSize && windowLength < tagSize + 4 && off + tagSize + 4 <= regionEnd) {
+	if(tagSize && windowLength < tagSize + 4 && off + tagSize + 4 <= regionEnd) {
 
 		U8 tail[4];
 		gotoIfError3(clean, Stream_read(os, off + tagSize, 4, Buffer_createRef(tail, 4), alloc, e_rr));

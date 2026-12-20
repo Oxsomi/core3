@@ -413,19 +413,19 @@ extern "C" void Test_DecodeFormatTables(Test *t) {
 	U32 missingNames = 0;
 	U32 firstMissing = EDecodeFormat_Count;    //The first format without a name, Count when all have one
 
-	for (U32 i = 0; i < EDecodeFormat_Count; ++i)
+	for(U32 i = 0; i < EDecodeFormat_Count; ++i)
 		if(!EDecodeFormat_name[i] || !EDecodeFormat_name[i][0]) {
 			++missingNames;
 
-			if (firstMissing == EDecodeFormat_Count)
+			if(firstMissing == EDecodeFormat_Count)
 				firstMissing = i;
 		}
 
-	if (missingNames) {
+	if(missingNames) {
 
 		CharString msg = CharString_createNull();
 
-		if (CharString_format(t->alloc, &msg, NULL, "name missing for format %u", (unsigned) firstMissing))
+		if(CharString_format(t->alloc, &msg, NULL, "name missing for format %u", (unsigned) firstMissing))
 			Test_print(t, msg.ptr);
 
 		CharString_free(&msg, t->alloc);

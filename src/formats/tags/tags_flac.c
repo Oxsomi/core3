@@ -97,7 +97,7 @@ static Bool setCommentField(Tags *tags, const U8 *key, U64 keyLength, const U8 *
 
 	//DATE and YEAR both carry the year; DATE is the standard name, YEAR the common one.
 
-	if (Tags_keyEquals(key, keyLength, "DATE") || Tags_keyEquals(key, keyLength, "YEAR")) {
+	if(Tags_keyEquals(key, keyLength, "DATE") || Tags_keyEquals(key, keyLength, "YEAR")) {
 
 		if((tags->fieldsSet & TagField_Year) != 0)
 			return true;
@@ -241,7 +241,7 @@ static Bool readVorbisComment(Tags *tags, const U8 *body, U64 length, const Allo
 
 	pos += 4;
 
-	for (U32 i = 0; i < commentCount; ++i) {
+	for(U32 i = 0; i < commentCount; ++i) {
 
 		if(length - pos < 4)
 			retError(clean, Error_outOfBounds(0, length - pos, 4, "readVorbisComment()::entry size past block"));
@@ -309,7 +309,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 
 	//A "-->" MIME is a reference to an external file, not embedded art: skip it.
 
-	if (mimeLength == 3 && Buffer_eq(Buffer_createRefConst(body + pos, 3), Buffer_createRefConst("-->", 3)))
+	if(mimeLength == 3 && Buffer_eq(Buffer_createRefConst(body + pos, 3), Buffer_createRefConst("-->", 3)))
 		return true;
 
 	const U64 mimeStart = pos;
@@ -418,7 +418,7 @@ Bool Tags_readFlac(StreamRef *stream, U64 off, U64 length,
 	if(!stream)
 		retError(clean, Error_nullPointer(1, "Tags_readFlac()::stream is required"));
 
-	if (!alloc || !alloc->alloc || !alloc->free)
+	if(!alloc || !alloc->alloc || !alloc->free)
 		retError(clean, Error_nullPointer(3, "Tags_readFlac()::alloc is required"));
 
 	OxStream *os = RefPtr_data(stream, OxStream);

@@ -209,7 +209,7 @@ static inline U64 writeBlock(U8 *p, Bool last, U8 type, const void *body, U64 bo
 // channels and bits stored minus one, total samples 36 bits.
 static inline void writeStreamInfo(U8 *p, U32 sampleRate, U8 channels, U8 bits, U64 totalSamples) {
 
-	for (U64 i = 0; i < 34; ++i)
+	for(U64 i = 0; i < 34; ++i)
 		p[i] = 0;
 
 	p[10] = (U8) (sampleRate >> 12);

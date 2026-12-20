@@ -67,7 +67,7 @@ extern "C" void Test_TagsMp3Errors(Test *t) {
 
 	C8 longTitle[180];
 
-	for (U64 i = 0; i < 179; ++i)
+	for(U64 i = 0; i < 179; ++i)
 		longTitle[i] = 'T';
 
 	longTitle[179] = '\0';
@@ -193,7 +193,7 @@ extern "C" void Test_TagsMp3Truncation(Test *t) {
 	U64 firstBad = 0;
 	Bool haveBad = false;
 
-	for (U64 length = 0; length <= full; ++length) {
+	for(U64 length = 0; length <= full; ++length) {
 
 		Bool bad = false;
 		Buffer cut = Buffer_createNull();

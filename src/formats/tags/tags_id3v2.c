@@ -43,7 +43,7 @@ enum Id3FrameId {
 
 static U8 Id3v2_frameId(const U8 *id) {
 
-	for (U64 i = 0; i < 4; ++i)
+	for(U64 i = 0; i < 4; ++i)
 		if(id[i] < 0x20 || id[i] > 0x7E)
 			return Id3FrameId_Unknown;
 
@@ -90,7 +90,7 @@ static U8 Id3v2_frameId(const U8 *id) {
 // terminator sits at an even offset with both of its bytes zero.
 static U64 findTerminator(const U8 *bytes, U64 length, U8 encoding) {
 
-	if (encoding == Id3TextEncoding_Utf16Bom || encoding == Id3TextEncoding_Utf16Be) {
+	if(encoding == Id3TextEncoding_Utf16Bom || encoding == Id3TextEncoding_Utf16Be) {
 
 		U64 i = 0;
 
@@ -131,7 +131,7 @@ static void setGenre(Tags *tags, const C8 *text) {
 	U64 digits = 0;
 	U64 i = paren ? 1 : 0;
 
-	while (C8_isDec(text[i]) && index < 1000) {
+	while(C8_isDec(text[i]) && index < 1000) {
 		index = index * 10 + (U32) (text[i++] - '0');
 		++digits;
 	}
@@ -154,7 +154,7 @@ static void setGenre(Tags *tags, const C8 *text) {
 // never allocates. The cases mirror the assign switch in handleTextFrame.
 static Bool textFrameFieldSet(const Tags *tags, U8 frame) {
 
-	switch (frame) {
+	switch(frame) {
 
 		case Id3FrameId_TIT2: return (tags->fieldsSet & TagField_Title) != 0;
 		case Id3FrameId_TPE1: return (tags->fieldsSet & TagField_Artist) != 0;
@@ -194,7 +194,7 @@ static Bool handleTextFrame(Tags *tags, U8 frame, const U8 *data, U64 length,
 	if(!text)
 		return invalid;
 
-	switch (frame) {
+	switch(frame) {
 
 		case Id3FrameId_TIT2: tags->title = text; tags->fieldsSet |= TagField_Title; break;
 		case Id3FrameId_TPE1: tags->artist = text; tags->fieldsSet |= TagField_Artist; break;
@@ -233,7 +233,7 @@ static Bool handleCommentFrame(Tags *tags, const U8 *data, U64 length,
 
 	//Encoding byte, three language bytes, a short description in the encoding, then the value.
 
-	if ((tags->fieldsSet & TagField_Comment) != 0 || length < 4)
+	if((tags->fieldsSet & TagField_Comment) != 0 || length < 4)
 		return true;
 
 	const U8 encoding = data[0];
@@ -271,13 +271,13 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	//Encoding byte, MIME as NUL-terminated ISO-8859-1, one picture type byte, a description in the
 	// encoding, then the image bytes.
 
-	if (length < 4)
+	if(length < 4)
 		return true;
 
 	//Pictures past the cap are skipped and the walk goes on; the first TAGS_MAX_PICTURES are kept,
 	// so a 65th picture never fails the read.
 
-	if (tags->pictureCount >= TAGS_MAX_PICTURES)
+	if(tags->pictureCount >= TAGS_MAX_PICTURES)
 		return true;
 
 	const U8 encoding = data[0];
@@ -305,7 +305,7 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 
 	//A "-->" MIME is a reference to an external file, not embedded art.
 
-	if (mimeEnd - 1 == 3 && Buffer_eq(Buffer_createRefConst(data + 1, 3), Buffer_createRefConst("-->", 3)))
+	if(mimeEnd - 1 == 3 && Buffer_eq(Buffer_createRefConst(data + 1, 3), Buffer_createRefConst("-->", 3)))
 		return true;
 
 	const U64 descStart = mimeEnd + 2;
@@ -372,7 +372,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 	*present = false;
 	*tagEnd = 0;
 
-	if (regionEnd - off < 10)
+	if(regionEnd - off < 10)
 		return true;
 
 	U8 header[10];
@@ -389,7 +389,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 	if(version == 2)
 		retError(clean, Error_unimplemented(0, "Id3v2_read()::ID3v2.2 tags are not supported"));
 
-	if (version != 3 && version != 4)
+	if(version != 3 && version != 4)
 		retError(clean, Error_invalidParameter(0, version, "Id3v2_read()::unknown ID3v2 version"));
 
 	const U8 flags = header[5];
@@ -410,7 +410,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 
 	const U64 footerSize = (version == 4 && (flags & 0x10)) ? 10 : 0;
 
-	if (tagSize + footerSize > regionEnd - off - 10)
+	if(tagSize + footerSize > regionEnd - off - 10)
 		retError(clean, Error_outOfBounds(
 			0, off + 10 + tagSize + footerSize, regionEnd, "Id3v2_read()::tag extends past the region"
 		));
@@ -423,7 +423,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 
 	//A synchsafe size of zero is a tag that is present with nothing to parse: no body, no frames.
 
-	if (tagSize) {
+	if(tagSize) {
 
 		gotoIfError3(clean, alloc->alloc(alloc->ptr, tagSize, &body, e_rr));
 		gotoIfError3(clean, Stream_read(os, off + 10, tagSize, body, alloc, e_rr));
@@ -438,7 +438,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 
 	U64 framesEnd = tagSize;
 
-	if (version == 3 && (flags & 0x80))
+	if(version == 3 && (flags & 0x80))
 		framesEnd = Tags_unsync((U8*) body.ptrNonConst, tagSize);
 
 	if(flags & 0x40) {
@@ -469,7 +469,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 			retError(clean, Error_outOfBounds(0, pos, framesEnd, "Id3v2_read()::extended header past the tag"));
 	}
 
-	while (pos + 10 <= framesEnd) {
+	while(pos + 10 <= framesEnd) {
 
 		const U8 *frame = (const U8*) body.ptr + pos;
 
@@ -497,7 +497,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 		//A frame past the tag is broken and fails the read; a frame past the reader's 16 MiB cap is
 		// skipped like refused text, so a walkable tag keeps walking.
 
-		if (frameSize > framesEnd - pos - 10)
+		if(frameSize > framesEnd - pos - 10)
 			retError(clean, Error_outOfBounds(0, pos, framesEnd, "Id3v2_read()::frame size past the tag"));
 
 		//Format flags: compression (v2.4 bit 3, v2.3 second flag byte bit 7) and encryption (v2.4 bit 2,
@@ -530,22 +530,22 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 				extra = 1;
 		}
 
-		if (!skipFrame && extra <= frameSize) {
+		if(!skipFrame && extra <= frameSize) {
 
 			U8 *data = (U8*) body.ptrNonConst + pos + 10 + extra;
 			U64 dataLength = frameSize - extra;
 
 			//v2.4 unsynchronises per frame; the v2.3 scheme was already reversed over the whole body.
 
-			if (dataLength && version == 4 && (frame[9] & 0x02))
+			if(dataLength && version == 4 && (frame[9] & 0x02))
 				dataLength = Tags_unsync(data, dataLength);
 
 			const U8 id = Id3v2_frameId(frame);
 
-			if (id == Id3FrameId_COMM)
+			if(id == Id3FrameId_COMM)
 				gotoIfError3(clean, handleCommentFrame(out, data, dataLength, alloc, e_rr));
 
-			else if (id == Id3FrameId_APIC)
+			else if(id == Id3FrameId_APIC)
 				gotoIfError3(clean, handlePictureFrame(out, data, dataLength, alloc, e_rr));
 
 			else if(id != Id3FrameId_Unknown)
@@ -575,7 +575,7 @@ Bool Tags_readMp3(StreamRef *stream, U64 off, U64 length, const Allocator *alloc
 	if(!stream)
 		retError(clean, Error_nullPointer(1, "Tags_readMp3()::stream is required"));
 
-	if (!alloc || !alloc->alloc || !alloc->free)
+	if(!alloc || !alloc->alloc || !alloc->free)
 		retError(clean, Error_nullPointer(3, "Tags_readMp3()::alloc is required"));
 
 	OxStream *os = RefPtr_data(stream, OxStream);

@@ -61,14 +61,14 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 		Test_assert(t, "two pictures", tags.pictureCount == 2);
 
-		if (tags.pictureCount == 2) {
+		if(tags.pictureCount == 2) {
 
 			Test_assert(t, "picture 0 type", tags.pictures[0].type == ETagPictureType_CoverFront);
 			Test_assert(t, "picture 0 mime", textEq(tags.pictures[0].mime, "image/jpeg"));
 			Test_assert(t, "picture 0 desc", textEq(tags.pictures[0].description, "front"));
 			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures[0].data) == 4);
 
-			if (Buffer_length(tags.pictures[0].data) == 4) {
+			if(Buffer_length(tags.pictures[0].data) == 4) {
 
 				const U8 *img = (const U8*) tags.pictures[0].data.ptr;
 				Test_assert(t, "picture 0 bytes", img[0] == 1 && img[1] == 2 && img[2] == 3 && img[3] == 4);
@@ -131,7 +131,7 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 	U64 capBody = 0;
 
-	for (U64 i = 0; i < 64; ++i) {
+	for(U64 i = 0; i < 64; ++i) {
 		const U8 capPic[] = { 0, 'i', 0, 3, 0, (U8) (i + 1) };
 
 		capBody += writeFrame(capFile + 10 + capBody, "APIC", capPic, sizeof(capPic), false, 0);

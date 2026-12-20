@@ -155,7 +155,7 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 
 	U64 badCount = 0;
 
-	for (U64 i = 0; i < sizeof(tracks) / sizeof(tracks[0]); ++i) {
+	for(U64 i = 0; i < sizeof(tracks) / sizeof(tracks[0]); ++i) {
 
 		body = 0;
 		body += writeTextFrame(file + 10 + body, "TRCK", 3, tracks[i].text, false);
@@ -165,10 +165,10 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 
 		if(readMp3Bytes(t, tracks[i].text, file, paddedRegion(10 + body), &tags, false)) {
 
-			if (tags.trackNumber != tracks[i].number)
+			if(tags.trackNumber != tracks[i].number)
 				++badCount;
 
-			if (tags.trackTotal != tracks[i].total)
+			if(tags.trackTotal != tracks[i].total)
 				++badCount;
 
 			Tags_clear(&tags, t->alloc);
@@ -190,7 +190,7 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 
 	badCount = 0;
 
-	for (U64 i = 0; i < sizeof(firstWins) / sizeof(firstWins[0]); ++i) {
+	for(U64 i = 0; i < sizeof(firstWins) / sizeof(firstWins[0]); ++i) {
 
 		body = 0;
 		body += writeTextFrame(file + 10 + body, firstWins[i].id, 3, firstWins[i].first, false);
@@ -201,7 +201,7 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 
 		if(readMp3Bytes(t, firstWins[i].first, file, paddedRegion(10 + body), &tags, false)) {
 
-			switch (firstWins[i].check) {
+			switch(firstWins[i].check) {
 
 				case 0: if (!textEq(tags.title, ""))
 					++badCount;
@@ -280,7 +280,7 @@ extern "C" void Test_TagsMp3ManyFrames(Test *t) {
 
 	pos += writeTextFrame(file + 10 + pos, "TIT2", 3, "First", false);
 
-	for (U64 i = 1; i < count; ++i)
+	for(U64 i = 1; i < count; ++i)
 		pos += writeTextFrame(file + 10 + pos, "TIT2", 3, "Rest", false);
 
 	pos += writeTextFrame(file + 10 + pos, "TCOM", 3, "Composer X", false);
@@ -329,7 +329,7 @@ extern "C" void Test_TagsMp3Encodings(Test *t) {
 
 	U64 badCount = 0;
 
-	for (U64 i = 0; i < sizeof(encodings) / sizeof(encodings[0]); ++i) {
+	for(U64 i = 0; i < sizeof(encodings) / sizeof(encodings[0]); ++i) {
 
 		const U64 written = writeFrame(file + 10, "TIT2",
 			encodings[i].payload, encodings[i].payloadLength, false, 0
@@ -342,7 +342,7 @@ extern "C" void Test_TagsMp3Encodings(Test *t) {
 		if(!readMp3Bytes(t, encodings[i].name, file, paddedRegion(10 + written), &tags, false))
 			continue;
 
-		if (!textEq(tags.title, encodings[i].expected))
+		if(!textEq(tags.title, encodings[i].expected))
 			++badCount;
 
 		Tags_clear(&tags, t->alloc);
@@ -372,7 +372,7 @@ extern "C" void Test_TagsMp3Encodings(Test *t) {
 
 	badCount = 0;
 
-	for (U64 i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i) {
+	for(U64 i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i) {
 
 		const U64 bad = writeFrame(file + 10, "TIT2", refusals[i].payload, refusals[i].payloadLength, false, 0);
 		const U64 album = writeTextFrame(file + 10 + bad, "TALB", 3, "Isolation", false);
@@ -383,10 +383,10 @@ extern "C" void Test_TagsMp3Encodings(Test *t) {
 
 		if(readMp3Bytes(t, refusals[i].name, file, paddedRegion(10 + bad + album), &tags, false)) {
 
-			if (tags.title != NULL)
+			if(tags.title != NULL)
 				++badCount;
 
-			if (!textEq(tags.album, "Isolation"))
+			if(!textEq(tags.album, "Isolation"))
 				++badCount;
 
 			Tags_clear(&tags, t->alloc);
@@ -404,7 +404,7 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 
 	U8 file[128] = { 0 };
 
-	for (U64 i = 0; i < 128; ++i)
+	for(U64 i = 0; i < 128; ++i)
 		file[i] = ' ';
 
 	Buffer_memcpy(Buffer_createRef(file, 3), Buffer_createRefConst("TAG", 3));
@@ -480,7 +480,7 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 
 	//An empty space-filled tag: every field trims away and the tag reads as empty.
 
-	for (U64 i = 3; i < 128; ++i)
+	for(U64 i = 3; i < 128; ++i)
 		file[i] = ' ';
 
 	file[127] = 255;    //Genre unset: a space here is genre 32, which is a real entry
@@ -500,7 +500,7 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 	const U64 frame = writeTextFrame(both + 10, "TIT2", 3, "V2Title", false);
 	writeTagHeader(both, 3, 0, frame);
 
-	for (U64 i = 0; i < 128; ++i)
+	for(U64 i = 0; i < 128; ++i)
 		both[10 + frame + i] = ' ';
 
 	U8 *v1 = both + 10 + frame;

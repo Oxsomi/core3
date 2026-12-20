@@ -176,7 +176,7 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 
 	U64 badCount = 0;
 
-	for (U64 i = 0; i < sizeof(tracks) / sizeof(tracks[0]); ++i) {
+	for(U64 i = 0; i < sizeof(tracks) / sizeof(tracks[0]); ++i) {
 
 		v = 0;
 		putLE32(vc, 0);    //No vendor
@@ -604,7 +604,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 	U64 cpos = 4;
 	cpos += writeBlock(capFlac + cpos, false, 0, si, 34);
 
-	for (U64 i = 0; i < 65; ++i) {
+	for(U64 i = 0; i < 65; ++i) {
 
 		const U8 capByte = (U8) (i + 1);
 		U8 capPicBody[33];

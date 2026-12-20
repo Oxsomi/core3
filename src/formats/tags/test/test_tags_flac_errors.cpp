@@ -243,7 +243,7 @@ extern "C" void Test_TagsFlacTruncation(Test *t) {
 	U64 firstBad = 0;
 	Bool haveBad = false;
 
-	for (U64 length = 0; length <= full; ++length) {
+	for(U64 length = 0; length <= full; ++length) {
 
 		Bool bad = false;
 		Buffer cut = Buffer_createNull();

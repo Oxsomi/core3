@@ -92,7 +92,7 @@ Bool Id3v1_read(StreamRef *stream, U64 off, U64 regionEnd, const Allocator *allo
 
 	const Bool v11 = !tag[97 + 28] && tag[97 + 29];
 
-	if (!out->trackNumber && v11)
+	if(!out->trackNumber && v11)
 		out->trackNumber = tag[97 + 29];
 
 	gotoIfError3(clean, readField(out, &out->comment, tag + 97, v11 ? 28 : ID3V1_FIELD, alloc, e_rr));

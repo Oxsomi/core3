@@ -63,7 +63,7 @@ void Tags_clear(Tags *tags, const Allocator *alloc) {
 
 	Buffer *ledger = (Buffer*) tags->allocations.ptrNonConst;
 
-	for (U64 i = 0; i < tags->allocationCount; ++i)
+	for(U64 i = 0; i < tags->allocationCount; ++i)
 		alloc->free(alloc->ptr, ledger[i]);
 
 	if(tags->allocations.ptr)
@@ -86,7 +86,7 @@ Bool Tags_recordAlloc(Tags *tags, const Allocator *alloc, U64 length, Buffer *ou
 
 	Bool s_uccess = true;
 
-	if (tags->allocationCount == tags->allocationsCapacity) {
+	if(tags->allocationCount == tags->allocationsCapacity) {
 
 		const U64 newCapacity = tags->allocationsCapacity ? tags->allocationsCapacity * 2 : 16;
 
@@ -96,7 +96,7 @@ Bool Tags_recordAlloc(Tags *tags, const Allocator *alloc, U64 length, Buffer *ou
 
 		Buffer old = tags->allocations;
 
-		if (old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->allocationCount * sizeof(Buffer)))) {
+		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->allocationCount * sizeof(Buffer)))) {
 
 			alloc->free(alloc->ptr, grown);
 			retError(clean, Error_invalidOperation(0, "Tags_recordAlloc()::ledger copy failed"));
@@ -143,7 +143,7 @@ TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr) {
 
 	//Readers skip pictures past the cap, so the count never exceeds it here.
 
-	if (tags->pictureCount == tags->pictureCapacity) {
+	if(tags->pictureCount == tags->pictureCapacity) {
 
 		const U64 oldCapacity = tags->pictureCapacity;
 		const U64 newCapacity = oldCapacity ? oldCapacity * 2 : 4;
@@ -154,7 +154,7 @@ TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr) {
 
 		Buffer old = tags->pictureStorage;
 
-		if (old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->pictureCount * sizeof(TagPicture)))) {
+		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->pictureCount * sizeof(TagPicture)))) {
 
 			alloc->free(alloc->ptr, grown);
 			retError(clean, Error_invalidOperation(0, "Tags_addPicture()::array copy failed"));
@@ -166,7 +166,7 @@ TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr) {
 
 		//Only the slots this grow adds are zeroed; the earlier ones were zeroed when they arrived.
 
-		for (U64 i = oldCapacity; i < newCapacity; ++i)
+		for(U64 i = oldCapacity; i < newCapacity; ++i)
 			tags->pictures[i] = (TagPicture) { 0 };
 
 		if(old.ptr)
@@ -201,19 +201,19 @@ Bool Tags_read(
 	if(!stream)
 		retError(clean, Error_nullPointer(1, "Tags_read()::stream is required"));
 
-	if (!alloc || !alloc->alloc || !alloc->free)
+	if(!alloc || !alloc->alloc || !alloc->free)
 		retError(clean, Error_nullPointer(4, "Tags_read()::alloc is required"));
 
 	if(format >= EDecodeFormat_Count)
 		retError(clean, Error_invalidParameter(0, format, "Tags_read()::format is not an EDecodeFormat"));
 
-	if (format == EDecodeFormat_Unknown)
+	if(format == EDecodeFormat_Unknown)
 		gotoIfError3(clean, DecodeFormat_probeStream(stream, off, length, alloc, &format, e_rr));
 
-	if (format == EDecodeFormat_Mp3)
+	if(format == EDecodeFormat_Mp3)
 		gotoIfError3(clean, Tags_readMp3(stream, off, length, alloc, out, e_rr));
 
-	else if (format == EDecodeFormat_Flac)
+	else if(format == EDecodeFormat_Flac)
 		gotoIfError3(clean, Tags_readFlac(stream, off, length, alloc, out, NULL, e_rr));
 
 	else
