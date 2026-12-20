@@ -36,7 +36,7 @@
 #include <assert.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+	#include <vcruntime_string.h>        //memcpy at global scope, before the C headers go into oxc::c
 #endif
 #include "types/container/memory_stream.hpp"
 #include "types/base/bool_arg.hpp"
