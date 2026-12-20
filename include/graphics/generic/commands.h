@@ -87,8 +87,9 @@ Bool CommandListRef_copyBuffer(
 );
 
 //Fills disjoint byte ranges of a ShaderWrite buffer with a 32-bit value (multiples of 4, a zero length means the rest).
-//Needs a bound heap with maxPushDescriptors >= 1, no render pass, and transitions the whole buffer for the scope,
-// and at most maxPushDescriptors fills and rotated copies per command list and per submit.
+//Needs a bound heap with maxPushDescriptors >= 1, no render pass, and transitions the whole buffer for the scope.
+//The fills (1 slot) and rotated copies (2 slots) taken from one heap stay within its maxPushDescriptors per command list
+// and per submit.
 
 TList(FillBufferRange);
 

@@ -230,12 +230,32 @@ clean:
 	return s_uccess;
 }
 
-//Counts the push ring slots of a fill (1) or rotated copy (2) and keeps the smallest heap they came from, for the submit.
+//Adds the push ring slots of a fill (1) or rotated copy (2) to the count of the bound heap they come from.
 
-static void CommandList_takePushSlots(CommandList *commandList, const DescriptorHeap *heap, U32 slots) {
-	commandList->pushRingSlotsUsed += slots;
-	if(!commandList->pushRingSlotsLimit || heap->info.maxPushDescriptors < commandList->pushRingSlotsLimit)
-		commandList->pushRingSlotsLimit = heap->info.maxPushDescriptors;
+static Bool CommandList_takePushSlots(CommandList *commandList, U32 slots, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	DescriptorHeapRef *heap = commandList->boundDescriptorHeap;
+	PushRingUse *use = &commandList->pushRingFirstHeap;
+
+	if(use->heap && use->heap != heap)
+		use = NULL;
+
+	for(U64 i = 0; !use && i < commandList->pushRingOtherHeaps.length; ++i)
+		if(commandList->pushRingOtherHeaps.ptr[i].heap == heap)
+			use = &commandList->pushRingOtherHeaps.ptrNonConst[i];
+
+	if(!use) {
+		gotoIfError3(clean, ListPushRingUse_pushBack(&commandList->pushRingOtherHeaps, (PushRingUse) { 0 }, alloc, e_rr));
+		use = &commandList->pushRingOtherHeaps.ptrNonConst[commandList->pushRingOtherHeaps.length - 1];
+	}
+
+	use->heap = heap;
+	use->slots += slots;
+	use->maxPushDescriptors = DescriptorHeapRef_ptr(heap)->info.maxPushDescriptors;
+
+clean:
+	return s_uccess;
 }
 
 Bool CommandListRef_copyImageRegions(
@@ -378,13 +398,15 @@ Bool CommandListRef_copyImageRegions(
 				"one behind the caller's back would hide a heap switch"
 			));
 
-		if(commandList->pushRingSlotsUsed + 2 > boundHeap->info.maxPushDescriptors)
+		const U64 pushSlots = (U64) CommandList_pushRingSlots(commandList, commandList->boundDescriptorHeap) + 2;
+
+		if(pushSlots > boundHeap->info.maxPushDescriptors)
 			retError(clean, Error_outOfBounds(
-				0, commandList->pushRingSlotsUsed + 2, boundHeap->info.maxPushDescriptors,
+				0, pushSlots, boundHeap->info.maxPushDescriptors,
 				"CommandListRef_copyImage() the bound descriptor heap has no push descriptor slots left for a "
 				"rotated copy in this command list; it records with a heap whose maxPushDescriptors is larger, "
-				"or with fewer fills (1 slot each) and rotated copyImage commands (2 slots each) before it in "
-				"the same command list"
+				"with another heap whose slots this command list has not used up, or with fewer fills (1 slot "
+				"each) and rotated copyImage commands (2 slots each) from this heap before it in the same command list"
 			));
 
 		if(!(src.resource.flags & EGraphicsResourceFlag_ShaderRead))
@@ -449,7 +471,7 @@ Bool CommandListRef_copyImageRegions(
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_CopyImage, buf, 0, e_rr));
 
 	if(anyRotation)
-		CommandList_takePushSlots(commandList, DescriptorHeapRef_ptr(commandList->boundDescriptorHeap), 2);
+		gotoIfError3(clean, CommandList_takePushSlots(commandList, 2, alloc, e_rr));
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
@@ -684,16 +706,18 @@ Bool CommandListRef_fillBuffer(
 			"(CommandListRef_bindDescriptorHeap); binding one behind the caller's back would hide a heap switch"
 		));
 
-	//A fill takes one push ring slot at execution on D3D12, counted and refused on every backend like the heap check above.
-	//The other lists of the same submit are added up by GraphicsDeviceRef_submitCommands.
+	//A fill takes one slot of the bound heap's push ring at execution on D3D12, counted per heap and refused on every
+	// backend like the heap check above. The other lists of the same submit are added up by GraphicsDeviceRef_submitCommands.
 
-	if(commandList->pushRingSlotsUsed + 1 > boundHeap->info.maxPushDescriptors)
+	const U64 pushSlots = (U64) CommandList_pushRingSlots(commandList, commandList->boundDescriptorHeap) + 1;
+
+	if(pushSlots > boundHeap->info.maxPushDescriptors)
 		retError(clean, Error_outOfBounds(
-			0, commandList->pushRingSlotsUsed + 1, boundHeap->info.maxPushDescriptors,
+			0, pushSlots, boundHeap->info.maxPushDescriptors,
 			"CommandListRef_fillBuffer() the bound descriptor heap has no push descriptor slot left for this "
-			"fill in this command list; it records with a heap whose maxPushDescriptors is larger, or with "
-			"fewer fills (1 slot each) and rotated copyImage commands (2 slots each) before it in the same "
-			"command list"
+			"fill in this command list; it records with a heap whose maxPushDescriptors is larger, with another "
+			"heap whose slots this command list has not used up, or with fewer fills (1 slot each) and rotated "
+			"copyImage commands (2 slots each) from this heap before it in the same command list"
 		));
 
 	if(!ranges.length || !ranges.ptr)
@@ -762,8 +786,7 @@ Bool CommandListRef_fillBuffer(
 	));
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
-
-	CommandList_takePushSlots(commandList, boundHeap, 1);
+	gotoIfError3(clean, CommandList_takePushSlots(commandList, 1, alloc, e_rr));
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 

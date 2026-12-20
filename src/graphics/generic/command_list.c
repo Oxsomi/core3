@@ -45,6 +45,7 @@
 TListImpl(CommandOpInfo);
 TListImpl(TransitionInternal);
 TListImpl(CommandScope);
+TListImpl(PushRingUse);
 THashSetImplKeyField(CommandScope, U32, scopeId);
 TListImpl(Transition);
 TListImpl(CommandScopeDependency);
@@ -122,6 +123,7 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	gotoIfError3(clean, ListCommandOpInfo_clear(&commandList->commandOps, e_rr));
 	gotoIfError3(clean, HashSetRefPtr_clear(&commandList->resources, e_rr));
 	gotoIfError3(clean, ListTransitionInternal_clear(&commandList->transitions, e_rr));
+	gotoIfError3(clean, ListPushRingUse_clear(&commandList->pushRingOtherHeaps, e_rr));
 	gotoIfError3(clean, HashSetCommandScope_clear(&commandList->activeScopes, e_rr));
 
 	gotoIfError3(clean, ListDeviceResourceVersion_clear(&commandList->activeSwapchains, e_rr));
@@ -130,8 +132,7 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	// each frame counts only its own slots rather than accumulating across frames.
 
 	commandList->timingSlotCount = 0;
-	commandList->pushRingSlotsUsed = 0;
-	commandList->pushRingSlotsLimit = 0;
+	commandList->pushRingFirstHeap = (PushRingUse) { 0 };
 
 	commandList->next = 0;
 
@@ -328,6 +329,21 @@ Bool CommandList_updatesTLAS(const CommandList *commandList, TLASRef *tlas) {
 	}
 
 	return false;
+}
+
+U32 CommandList_pushRingSlots(const CommandList *commandList, const DescriptorHeapRef *heap) {
+
+	if(!commandList || !heap)
+		return 0;
+
+	if(commandList->pushRingFirstHeap.heap == heap)
+		return commandList->pushRingFirstHeap.slots;
+
+	for(U64 i = 0; i < commandList->pushRingOtherHeaps.length; ++i)
+		if(commandList->pushRingOtherHeaps.ptr[i].heap == heap)
+			return commandList->pushRingOtherHeaps.ptr[i].slots;
+
+	return 0;
 }
 
 Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32 extraSkipStacktrace, Error *e_rr) {
@@ -1109,6 +1125,7 @@ void CommandList_free(void *cmdGeneric, const Allocator *alloc) {
 	HashSetCommandScope_free(&cmd->activeScopes, alloc);
 	ListTransitionInternal_free(&cmd->transitions, alloc);
 	ListTransitionInternal_free(&cmd->pendingTransitions, alloc);
+	ListPushRingUse_free(&cmd->pushRingOtherHeaps, alloc);
 	ListDeviceResourceVersion_free(&cmd->activeSwapchains, alloc);
 	Buffer_free(&cmd->data, alloc);
 

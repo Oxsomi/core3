@@ -320,6 +320,47 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	Test_assert(t, "submitPushBudgetFits", dev.submit({ &first }, {}, 0, 0, &t->err));
 	Test_assert(t, "submitBudgetWait", dev.wait(&t->err));
 
+	//A list may take each heap's own slots (2 + 1 here), and a second list's slot of the 1 slot heap is one too many.
+
+	gfx::DescriptorHeap oneSlotHeap;
+	gfx::CommandList twoHeaps, oneSlot;
+	const DescriptorHeapInfo oneSlotInfo{ .maxDescriptorTables = 1, .maxPushDescriptors = 1 };
+
+	if(!Test_assert(t, "twoHeapsSetup",
+		dev.createDescriptorHeap(oneSlotInfo, "Fill one slot heap", oneSlotHeap, &t->err) &&
+		dev.createCommandList(4 * KIBI, 16, 16, twoHeaps, true, &t->err) && twoHeaps.begin(true, &t->err) &&
+		dev.createCommandList(4 * KIBI, 16, 16, oneSlot, true, &t->err) && oneSlot.begin(true, &t->err)
+	))
+		return;
+
+	{
+		gfx::CommandScope scope = twoHeaps.scope({}, 1, {}, &t->err);
+
+		if(!Test_assert(t, "twoHeapsFirst", (Bool) scope && scope.bindDescriptorHeap(heap, &t->err) &&
+			scope.fillBuffer(a, 0, 0, 0x11111111u, &t->err) && scope.fillBuffer(b, 0, 0, 0x22222222u, &t->err) &&
+			scope.end(&t->err)
+		))
+			return;
+	}
+
+	for(gfx::CommandList *list : { &twoHeaps, &oneSlot }) {
+
+		gfx::CommandScope scope = list->scope({}, 2, {}, &t->err);
+
+		if(!Test_assert(t, "twoHeapsRecord", (Bool) scope && scope.bindDescriptorHeap(oneSlotHeap, &t->err) &&
+			scope.fillBuffer(a, 0, 0, 0x33333333u, &t->err) && scope.end(&t->err) && list->end(&t->err)
+		))
+			return;
+	}
+
+	err = Error_none();
+
+	Test_assert(t, "twoHeapsOverLimit", !dev.submit({ &twoHeaps, &oneSlot }, {}, 0, 0, &err) &&
+		err.genericError == EGenericError_OutOfBounds && err.paramId == 1
+	);
+
+	Test_assert(t, "twoHeapsSubmit", dev.submit({ &twoHeaps }, {}, 0, 0, &t->err) && dev.wait(&t->err));
+
 	fillRun(t, dev, heap, "fillWindow", { { 16, 16 } }, 0x12345678u, [](U32 i) {
 		return i >= 4 && i < 8 ? 0x12345678u : pattern[i];
 	});

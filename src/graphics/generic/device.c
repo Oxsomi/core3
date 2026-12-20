@@ -2832,9 +2832,6 @@ Bool GraphicsDeviceRef_submitCommands(
 			0, "GraphicsDeviceRef_submitCommands()::swapchains, commandLists, pending resources or pending pulls are required"
 		));
 
-	U64 pushSlots = 0;
-	U32 pushLimit = U32_MAX;
-
 	//Validate command lists
 
 	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
@@ -2878,11 +2875,6 @@ Bool GraphicsDeviceRef_submitCommands(
 			retError(clean, Error_invalidParameter(
 				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
 			));
-
-		pushSlots += cmd->pushRingSlotsUsed;
-
-		if(cmd->pushRingSlotsLimit && cmd->pushRingSlotsLimit < pushLimit)
-			pushLimit = cmd->pushRingSlotsLimit;
 	}
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
@@ -2924,16 +2916,30 @@ Bool GraphicsDeviceRef_submitCommands(
 			));
 	}
 
-	//Every list of a submit takes its push slots from the same per frame window of the heap, and a list given twice
-	// takes them twice. Lists that drew from different heaps are counted against the smallest one.
+	//Every heap has a push ring of its own, and the lists of a submit take their slots from the same per frame window
+	// of it; a list given twice takes them twice. So the slots of each heap are summed over every list of the submit.
 
-	if(pushSlots > pushLimit)
-		retError(clean, Error_outOfBounds(
-			1, pushSlots, pushLimit,
-			"GraphicsDeviceRef_submitCommands()::commandLists together use more push descriptor slots than the smallest "
-			"bound heap's maxPushDescriptors (fills take 1, rotated copyImage commands 2); submit them separately or "
-			"bind a heap with more push descriptors"
-		));
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
+
+		const CommandList *cmd = CommandListRef_ptr(commandLists->ptr[i]);
+
+		for(U64 j = 0; cmd->pushRingFirstHeap.heap && j <= cmd->pushRingOtherHeaps.length; ++j) {
+
+			const PushRingUse use = !j ? cmd->pushRingFirstHeap : cmd->pushRingOtherHeaps.ptr[j - 1];
+			U64 slots = 0;
+
+			for(U64 k = 0; k < commandLists->length; ++k)
+				slots += CommandList_pushRingSlots(CommandListRef_ptr(commandLists->ptr[k]), use.heap);
+
+			if(slots > use.maxPushDescriptors)
+				retError(clean, Error_outOfBounds(
+					1, slots, use.maxPushDescriptors,
+					"GraphicsDeviceRef_submitCommands()::commandLists together take more push descriptor slots from one "
+					"descriptor heap than its maxPushDescriptors (fills take 1, rotated copyImage commands 2); submit "
+					"them separately, or take some of those slots from another heap or one with more push descriptors"
+				));
+		}
+	}
 
 	for (U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
