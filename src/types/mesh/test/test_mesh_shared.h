@@ -57,7 +57,7 @@ typedef struct DeriveMesh {
 
 void DeriveMesh_create(DeriveMesh *m);
 Bool DeriveMesh_flat(Test *t, DeriveMesh *m, MeshFlat *flat);
-void Test_meshDeriveCompare(Test *t);       //Defined in the C++ TU test_mesh_derive.cpp
+void Test_meshDeriveCompare(Test *t);
 
 #ifdef __cplusplus
 	}
