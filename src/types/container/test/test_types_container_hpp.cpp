@@ -51,7 +51,7 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
-//Bind the wrappers to the C lists (declared inside oxc::c by list.hpp), at global scope.
+//Bind the wrappers to the C lists (declared inside oxc::c), at global scope.
 OXC_BIND_LIST(ListU32)
 OXC_BIND_LIST(ListU64)
 
