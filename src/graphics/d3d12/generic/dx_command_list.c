@@ -644,6 +644,25 @@ void DxGraphicsDevice_breadcrumb(
 	buffer->lpVtbl->WriteBufferImmediate(buffer, 1, &param, &mode);
 }
 
+//ClearRenderTargetView takes floats and converts them to the format, so an integer clear value
+// goes in as the float of its value, exact up to 2^24 (every 8- and 16-bit integer format).
+
+static void DxCommandList_clearColor(ETextureFormatId formatId, ClearColor color, F32 out[4]) {
+
+	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[formatId]);
+
+	for(U8 c = 0; c < 4; ++c) {
+
+		if(prim == ETexturePrimitive_UInt)
+			out[c] = (F32) color.coloru[c];
+
+		else if(prim == ETexturePrimitive_SInt)
+			out[c] = (F32) color.colori[c];
+
+		else out[c] = color.colorf[c];
+	}
+}
+
 void DX_WRAP_FUNC(CommandList_process)(
 	CommandList *commandList,
 	GraphicsDeviceRef *deviceRef,
@@ -693,7 +712,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					.left = I32x2_x(offset),
 					.top = I32x2_y(offset),
 					.right = I32x2_x(offset) + I32x2_x(size),
-					.bottom = I32x2_x(offset) + I32x2_y(size)
+					.bottom = I32x2_y(offset) + I32x2_y(size)
 				};
 
 			break;
@@ -724,7 +743,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuDesc = (D3D12_CPU_DESCRIPTOR_HANDLE) { .ptr = heap->cpuHandle.ptr };
 
-			for (U8 i = 0; i < imageClearCount; ++i) {
+			for(U64 i = 0; i < imageClearCount; ++i) {
 
 				ClearImageCmd image = ((const ClearImageCmd*) (data + sizeof(U64) * 2))[i];
 				RefPtr *active = image.image;
@@ -732,7 +751,10 @@ void DX_WRAP_FUNC(CommandList_process)(
 				//Reuse the same descriptor, it's useless.
 
 				D3D12_CPU_DESCRIPTOR_HANDLE curr = createTempRTV(deviceExt, 0, cpuDesc, heap, active);
-				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, image.color.colorf, 0, NULL);
+
+				F32 clearColor[4];
+				DxCommandList_clearColor(TextureRef_getUnifiedTexture(active, NULL).textureFormatId, image.color, clearColor);
+				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, clearColor, 0, NULL);
 			}
 
 			break;
@@ -1063,12 +1085,17 @@ void DX_WRAP_FUNC(CommandList_process)(
 				UnifiedTexture utex = TextureRef_getUnifiedTexture(active, NULL);
 				Bool hasRect = I32x2_neq2(startRender->size, I32x2_create2(utex.width, utex.height));
 
-				if(((startRender->clearMask & startRender->activeMask) >> i) & 1)
-					buffer->lpVtbl->ClearRenderTargetView(
-						buffer, curr, attachmentsj->color.colorf, hasRect ? 1 : 0, hasRect ? &rect : NULL
-					);
+				if(((startRender->clearMask & startRender->activeMask) >> i) & 1) {
 
-				else if(!(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
+					F32 clearColor[4];
+					DxCommandList_clearColor(utex.textureFormatId, attachmentsj->color, clearColor);
+
+					buffer->lpVtbl->ClearRenderTargetView(
+						buffer, curr, clearColor, hasRect ? 1 : 0, hasRect ? &rect : NULL
+					);
+				}
+
+				else if(active && !(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
 
 					DxUnifiedTexture *tex = TextureRef_getCurrImgExtT(active, Dx, 0);
 
@@ -1157,7 +1184,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			}
 
 			buffer->lpVtbl->OMSetRenderTargets(
-				buffer, j,
+				buffer, startRender->colorCount,
 				&cpuDesc, true,
 				!startRender->depthStencil ? NULL : &dsv
 			);
@@ -1305,6 +1332,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				const DxUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(input.image, Dx, 0);
 				const DxUnifiedTexture *resolveExt = TextureRef_getCurrImgExtT(output.image, Dx, 0);
 				const UnifiedTexture utex = TextureRef_getUnifiedTexture(input.image, NULL);
+				const Bool hasRect = I32x2_neq2(temp->size, I32x2_create2(utex.width, utex.height));
 
 				DXGI_FORMAT format = 0;
 
@@ -1325,9 +1353,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				else format = ETextureFormatId_toDXFormat(utex.textureFormatId);
 
-				//ResolveSubresourceRegion rather than ResolveSubresource, which has no mode parameter at all
-				// and always averages. A NULL rect resolves the whole subresource, so with AVERAGE the two are
-				// the same call; MIN and MAX are only reachable through this one.
+				//ResolveSubresourceRegion, because ResolveSubresource has no mode (so no MIN or MAX) and always averages;
+				// a partial render passes its rect, so only that area resolves.
 
 				D3D12_RESOLVE_MODE resolveMode = D3D12_RESOLVE_MODE_AVERAGE;
 
@@ -1339,9 +1366,9 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				buffer->lpVtbl->ResolveSubresourceRegion(
 					buffer,
-					resolveExt->image, 0, 0, 0,
+					resolveExt->image, 0, I32x2_x(temp->offset), I32x2_y(temp->offset),
 					imageExt->image, 0,
-					NULL,
+					hasRect ? &rect : NULL,
 					format,
 					resolveMode
 				);
@@ -1396,7 +1423,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			//Bind blend constants and/or stencil ref
 
-			if (F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+			if(!temp->blendConstantsEmitted || F32x4_neqExact4(temp->tempBlendConstants, temp->blendConstants)) {
+				temp->blendConstantsEmitted = true;
 				temp->blendConstants = temp->tempBlendConstants;
 				buffer->lpVtbl->OMSetBlendFactor(buffer, (const float*) &temp->blendConstants);
 			}
@@ -1491,11 +1519,16 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
 					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
+					const U16 stride = (U16) (graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095);
 
 					if (!bufferRef)
 						continue;
 
-					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
+					if (
+						temp->boundBuffers.vertexBuffers[i] != bufferRef ||
+						temp->boundBuffers.vertexOffsets[i] != offset ||
+						temp->boundVertexStrides[i] != stride
+					) {
 
 						if(start == 16)
 							start = i;
@@ -1504,6 +1537,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
+						temp->boundVertexStrides[i] = stride;
 					}
 
 					DeviceBuffer *buf = DeviceBufferRef_ptr(bufferRef);
@@ -1511,7 +1545,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					vertexBuffers[i] = (D3D12_VERTEX_BUFFER_VIEW) {
 						.BufferLocation = getDxDeviceAddress((DeviceData) { .buffer = bufferRef, .offset = offset }),
 						.SizeInBytes = (U32) (buf->resource.size - offset),
-						.StrideInBytes = graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095
+						.StrideInBytes = stride
 					};
 				}
 
@@ -1955,7 +1989,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			// these two would be the only state that leaks across, which makes a scope depend on whether an
 			// unrelated earlier one happened to be hidden.
 			//Only the requested values reset, since stencilRef and blendConstants track what the GPU actually has;
-			// the flush before the next draw then sets them again only if they really differ.
+			// the flush before the next draw then sets them again only if they really differ or were never emitted.
 
 			temp->tempStencilRef = 0;
 			temp->tempBlendConstants = F32x4_zero();

@@ -49,7 +49,8 @@ void GraphicsResource_free(GraphicsResource *resource, RefPtr *resourceRef) {
 		resource->allocated = false;
 	}
 
-	GraphicsDeviceRef_removePending(resource->device, resourceRef);
+	if(resourceRef)
+		GraphicsDeviceRef_removePending(resource->device, resourceRef);
 
 	if(!(resource->flags & EGraphicsResourceFlag_InternalWeakDeviceRef))
 		RefPtr_dec(&resource->device);

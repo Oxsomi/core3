@@ -56,7 +56,7 @@ Bool DDS_read(
 	OxStream *stream = RefPtr_data(streamRef, OxStream);
 
 	if (!stream->read)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::streamRef is not readable"));
+		retError(clean, Error_invalidParameter(0, 1, "DDS_read()::streamRef is not readable"));
 
 	DDSHeaderMax dds;
 
@@ -77,37 +77,37 @@ Bool DDS_read(
 	));
 
 	if(dds.header.magicNumber != ddsMagic)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid header magic"));
+		retError(clean, Error_invalidParameter(0, 2, "DDS_read()::dds had an invalid header magic"));
 
 	if(dds.header.size != sizeof(dds.header) - sizeof(dds.header.magicNumber))
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid header size"));
+		retError(clean, Error_invalidParameter(0, 3, "DDS_read()::dds had an invalid header size"));
 
 	if(dds.header.format.size != sizeof(DDSPixelFormat))
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid header pixel format size"));
+		retError(clean, Error_invalidParameter(0, 4, "DDS_read()::dds had an invalid header pixel format size"));
 
 	if(dds.header.format.flags &~ EDDSPixelFormatFlag_Supported)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid header pixel flag"));
+		retError(clean, Error_invalidParameter(0, 5, "DDS_read()::dds had an invalid header pixel flag"));
 
 	if((dds.header.flags & EDDSFlag_Pitch) && (dds.header.flags & EDDSFlag_LinearSize))
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::buf had an invalid pitch or linearSize"));
+		retError(clean, Error_invalidParameter(0, 6, "DDS_read()::buf had an invalid pitch or linearSize"));
 
 	if(dds.header.flags &~ EDDSFlags_Supported)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::flags had an unsupported header flag"));
+		retError(clean, Error_invalidParameter(0, 7, "DDS_read()::flags had an unsupported header flag"));
 
 	if(dds.header.caps.flag1 &~ EDDSCapsFlags1_Supported)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::flags had an unsupported capability flag1"));
+		retError(clean, Error_invalidParameter(0, 8, "DDS_read()::flags had an unsupported capability flag1"));
 
 	if(dds.header.caps.flag2 &~ EDDSCapsFlags2_Supported)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::flags had an unsupported capability flag2"));
+		retError(clean, Error_invalidParameter(0, 9, "DDS_read()::flags had an unsupported capability flag2"));
 
 	if(!dds.header.width || !dds.header.height)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid width or height"));
+		retError(clean, Error_invalidParameter(0, 10, "DDS_read()::dds had an invalid width or height"));
 
 	if(!(dds.header.flags & EDDSFlag_Depth))
 		dds.header.depth = 1;
 
 	if(!dds.header.depth)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid depth"));
+		retError(clean, Error_invalidParameter(0, 11, "DDS_read()::dds had an invalid depth"));
 
 	if(!dds.header.mips)
 		dds.header.mips = 1;
@@ -116,7 +116,7 @@ Bool DDS_read(
 	const U32 mips = U32_max(1, (U32) F64_floor(F64_log2((F64) biggestSize2)) + 1);
 
 	if(dds.header.mips > mips)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds mip count exceeded available mip count"));
+		retError(clean, Error_invalidParameter(0, 12, "DDS_read()::dds mip count exceeded available mip count"));
 
 	//Here we force DXT10 format so we don't have to handle anything else
 
@@ -130,7 +130,7 @@ Bool DDS_read(
 	if(useMagic && dds.header.format.magicNumber == EDDSFormatMagic_DX10) {
 
 		if(stream->size - off < sizeof(dds))
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds didn't contain DXT10 even though it was requested"));
+			retError(clean, Error_invalidParameter(0, 13, "DDS_read()::dds didn't contain DXT10 even though it was requested"));
 
 		gotoIfError3(clean, stream->read(
 			stream, off + sizeof(dds.header), sizeof(dds.header10),
@@ -144,7 +144,7 @@ Bool DDS_read(
 		EDepthStencilFormat depthFormat = DXFormat_toDepthStencilFormat(dds.header10.format);
 
 		if(format == ETextureFormat_Undefined && depthFormat == EDepthStencilFormat_None)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an unsupported OxC3 format"));
+			retError(clean, Error_invalidParameter(0, 14, "DDS_read()::dds had an unsupported OxC3 format"));
 
 		switch (dds.header10.dim) {
 
@@ -159,41 +159,41 @@ Bool DDS_read(
 				break;
 
 			default:
-				retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had an invalid texture type"));
+				retError(clean, Error_invalidParameter(0, 15, "DDS_read()::dds had an invalid texture type"));
 		}
 
 		if(!dds.header10.arraySize || (dds.header10.arraySize > 1 && type == ETextureType_3D))
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had invalid arraySize (either 0 or 3D[]"));
+			retError(clean, Error_invalidParameter(0, 16, "DDS_read()::dds had invalid arraySize (either 0 or 3D[]"));
 
 		if(dds.header10.miscFlag &~ EDX10Misc_Supported)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had unsupported misc flag"));
+			retError(clean, Error_invalidParameter(0, 17, "DDS_read()::dds had unsupported misc flag"));
 
 		if((dds.header.caps.flag2 & EDDSCapsFlags2_Volume) && dds.header10.dim != EDX10Dim_3D)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had volume flag but had invalid state"));
+			retError(clean, Error_invalidParameter(0, 18, "DDS_read()::dds had volume flag but had invalid state"));
 
 		if (
 			(dds.header10.miscFlag & EDX10Misc_IsCube) && (
 				dds.header10.dim != EDX10Dim_2D || (dds.header.caps.flag2 & EDDSCapsFlags2_Cubemap) != EDDSCapsFlags2_Cubemap
 			)
 		)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had cubemap flag but had invalid state"));
+			retError(clean, Error_invalidParameter(0, 19, "DDS_read()::dds had cubemap flag but had invalid state"));
 
 		//For a cube arraySize counts cubes, not faces: N cubes are 6N layers, all of which are read
 
 		if(dds.header10.miscFlag & EDX10Misc_IsCube) {
 
 			if(dds.header10.arraySize > U32_MAX / 6)
-				retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had too many cubemaps in the array"));
+				retError(clean, Error_invalidParameter(0, 20, "DDS_read()::dds had too many cubemaps in the array"));
 
 			type = ETextureType_Cube;
 			dds.header10.arraySize *= 6;
 		}
 
 		if(dds.header10.miscFlags2 >= EDX10AlphaMode_Count)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had invalid alpha mode"));
+			retError(clean, Error_invalidParameter(0, 21, "DDS_read()::dds had invalid alpha mode"));
 
 		if(depthFormat)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read() depth textures aren't currently supported"));
+			retError(clean, Error_invalidParameter(0, 22, "DDS_read() depth textures aren't currently supported"));
 
 		arraySize = dds.header10.arraySize;
 	}
@@ -209,7 +209,7 @@ Bool DDS_read(
 		if(dds.header.caps.flag2 & EDDSCapsFlags2_Cubemap) {
 
 			if((dds.header.caps.flag2 & EDDSCapsFlags2_Cubemap) != EDDSCapsFlags2_Cubemap)
-				retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds didn't have all cubemap bits set"));
+				retError(clean, Error_invalidParameter(0, 23, "DDS_read()::dds didn't have all cubemap bits set"));
 
 			type = ETextureType_Cube;
 			arraySize = 6;
@@ -218,7 +218,7 @@ Bool DDS_read(
 		if ((dds.header.caps.flag2 & EDDSCapsFlags2_Volume)) {
 
 			if(type != ETextureType_2D)
-				retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had both cubemap and volume bits set"));
+				retError(clean, Error_invalidParameter(0, 24, "DDS_read()::dds had both cubemap and volume bits set"));
 
 			type = ETextureType_3D;
 		}
@@ -289,7 +289,7 @@ Bool DDS_read(
 		}
 
 		if(formatId == ETextureFormatId_Undefined)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::buf couldn't detect format"));
+			retError(clean, Error_invalidParameter(0, 25, "DDS_read()::buf couldn't detect format"));
 
 		format = ETextureFormatId_unpack[formatId];
 	}
@@ -297,12 +297,12 @@ Bool DDS_read(
 	//Only a volume has depth; the flag on any other texture would multiply every mip by a bogus length
 
 	if(type != ETextureType_3D && dds.header.depth != 1)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds had a depth but isn't a volume texture"));
+		retError(clean, Error_invalidParameter(0, 26, "DDS_read()::dds had a depth but isn't a volume texture"));
 
 	//ETextureFormat_getSize leaves bounding the extents to the caller, and the first mip is the largest.
 
 	if((U64) dds.header.width * dds.header.height >= ((U64) 1 << 57) / dds.header.depth)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds size is too large"));
+		retError(clean, Error_invalidParameter(0, 27, "DDS_read()::dds size is too large"));
 
 	//Calculate expected length, because header.pitch is not even close to being reliable.
 	//None of the sums or products may wrap.
@@ -318,7 +318,7 @@ Bool DDS_read(
 		const U64 mipLen = ETextureFormat_getSize(format, currW, currH, currL);
 
 		if(expectedLength > U64_MAX - mipLen)
-			retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds size is too large"));
+			retError(clean, Error_invalidParameter(0, 28, "DDS_read()::dds size is too large"));
 
 		expectedLength += mipLen;
 		totalSubResources += currL;
@@ -331,19 +331,19 @@ Bool DDS_read(
 	const U64 left = stream->size - off;
 
 	if(expectedLength > U64_MAX / arraySize || totalSubResources > U64_MAX / arraySize)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::dds size is too large"));
+		retError(clean, Error_invalidParameter(0, 29, "DDS_read()::dds size is too large"));
 
 	expectedLength *= arraySize;
 	totalSubResources *= arraySize;
 
 	if(expectedLength > left)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::stream had invalid size"));
+		retError(clean, Error_invalidParameter(0, 30, "DDS_read()::stream had invalid size"));
 
 	//Every subresource takes at least a byte, so the count can't exceed the bytes that are left.
 	//This keeps a tiny file from making the list allocate for billions of subresources.
 
 	if(totalSubResources > left)
-		retError(clean, Error_invalidParameter(0, 0, "DDS_read()::stream had fewer bytes than subresources"));
+		retError(clean, Error_invalidParameter(0, 31, "DDS_read()::stream had fewer bytes than subresources"));
 
 	//Output parsed result
 

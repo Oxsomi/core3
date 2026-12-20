@@ -184,6 +184,12 @@ Bool ListCharString_concatString(const ListCharStringConcat *concat, const CharS
 Bool CharString_formatVariadic(const Allocator *alloc, CharString *result, Error *e_rr, const C8 *format, va_list args);
 Bool CharString_format(const Allocator *alloc, CharString *result, Error *e_rr, const C8 *format, ...);
 
+//Formats into the caller's buffer, no allocation; refuses when text + terminator don't fit, out/format NULL or capacity 0.
+Bool CharString_formatFixedVariadic(C8 *out, U64 capacity, Error *e_rr, const C8 *format, va_list args);
+
+//The ellipsis form; the same refusals, and out[0] = 0 is left when the text does not fit.
+Bool CharString_formatFixed(C8 *out, U64 capacity, Error *e_rr, const C8 *format, ...);
+
 //Formats onto the end of s rather than into a new string, so building text up takes no temporary to free.
 //s keeps its contents when this fails, and has to be managed memory unless it is empty, as for CharString_appendString.
 

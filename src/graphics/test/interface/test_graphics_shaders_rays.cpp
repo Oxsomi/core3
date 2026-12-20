@@ -691,6 +691,36 @@ static void TestShaders_raysWithFile(
 		return;
 	}
 
+	//A missing entry reports the argument it came from
+
+	{
+		using namespace oxc::c;
+
+		const struct {
+			const C8 *name, *raygen, *miss, *closestHit;
+			U32 paramId;
+		} rows[] = {
+			{ "missingRaygen", "noSuchEntry", "mainMiss", "mainClosestHit", 1 },
+			{ "missingMiss", "mainRaygen", "noSuchEntry", "mainClosestHit", 2 },
+			{ "missingClosestHit", "mainRaygen", "mainMiss", "noSuchEntry", 3 }
+		};
+
+		for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+
+			gfx::Pipeline missing;
+			Error missingErr = Error_none();
+
+			const Bool created = dev.createRaytracingPipeline(
+				file.list, { rows[i].raygen }, rows[i].miss, { rows[i].closestHit }, "Missing entry", missing, {}, 1,
+				EPipelineRaytracingFlags_Default, nullptr, &missingErr
+			);
+
+			Test_assert(t, rows[i].name,
+				!created && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == rows[i].paramId
+			);
+		}
+	}
+
 	gfxtest::RtDedicatedDevice dedicated(t, dev);
 
 	if(!dedicated)
