@@ -25,6 +25,7 @@
 //  GraphicsDevice/submitSwapchainOnly - a frame carrying swapchains and no command lists
 //  GraphicsDevice/submitFlush         - uploads crossing flushThreshold, which splits the submit mid recording
 //  GraphicsDevice/submitFailure       - a frame whose recording fails, and the frames in flight after it
+//  GraphicsDevice/submitArguments     - the argument refusals of Device::submit and Device::submitJob
 //
 //The flush and failure modules reach into the device's own bookkeeping (flushThreshold, the throttled log counters),
 // which the C++ layer deliberately does not expose; those go through the C struct.
@@ -512,4 +513,63 @@ clean:
 
 	c::RefPtr_dec((c::RefPtr**) &sink);
 	c::RefPtr_dec((c::RefPtr**) &stream);
+}
+
+extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	Test_setModule(t, "GraphicsDevice/submitArguments");
+
+	Device dev = Device::share(deviceRef);
+	gfx::CommandList list;
+
+	if(!makeEmptyList(t, dev, list))
+		return;
+
+	const auto *l = &list;
+
+	Test_assert(t, "17 lists", dev.submit(
+		{ l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, 0, 0, &t->err
+	));
+
+	const auto refused = [&](const C8 *name, Bool ok, const Error &err, EGenericError kind, U32 paramId, U32 subId) {
+		Test_assert(t, name, !ok && err.genericError == kind && err.paramId == paramId && err.errorSubId == subId);
+	};
+
+	Error err = Error_none();
+	const Bool nullInLists = dev.submit({ l, nullptr }, {}, 0, 0, &err);
+	refused("null list", nullInLists, err, EGenericError_NullPointer, 1, 0);
+
+	JobQueue queue{};
+	err = Error_none();
+	const Bool nullInChains = dev.submitJob({}, { nullptr }, &queue, 0, 0, &err);
+	refused("null swapchain", nullInChains, err, EGenericError_NullPointer, 2, 0);
+
+	CommandListRef *missing = nullptr;
+	ListCommandListRef lists{};
+
+	if(!Test_assert(t, "list refs", ListCommandListRef_createRefConst(&missing, 1, &lists, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool nullList = GraphicsDeviceRef_submitCommands(deviceRef, &lists, nullptr, 0, 0, &err);
+	refused("missing command handle", nullList, err, EGenericError_NullPointer, 1, 0);
+
+	SwapchainRef *handles[17]{};
+	ListSwapchainRef chains{};
+
+	if(!Test_assert(t, "swapchain refs", ListSwapchainRef_createRefConst(handles, 17, &chains, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool tooMany = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("17 swapchains", tooMany, err, EGenericError_InvalidParameter, 2, 1);
+
+	chains.length = 16;
+	err = Error_none();
+	const Bool atLimit = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("16 swapchains reach element check", atLimit, err, EGenericError_NullPointer, 2, 0);
 }

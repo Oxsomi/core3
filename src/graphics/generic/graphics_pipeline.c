@@ -108,6 +108,16 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 
 	//Validate msaa extensions
 
+	if(info->msaa >= EMSAASamples_Count)
+		retError(clean, Error_invalidOperation(
+			25, "GraphicsDeviceRef_createPipelineGraphics()::info.msaa is out of bounds"
+		));
+
+	if(!(info->msaaMinSampleShading >= 0 && info->msaaMinSampleShading <= 1))
+		retError(clean, Error_invalidOperation(
+			26, "GraphicsDeviceRef_createPipelineGraphics()::info.msaaMinSampleShading should be between 0 and 1"
+		));
+
 	U32 dataTypeCheck = 0;
 
 	switch (info->msaa) {
@@ -341,6 +351,19 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			10, "GraphicsDeviceRef_createPipelineGraphics()::info.topologyMode is out of bounds"
 		));
 
+	const Bool hasHull = (stageFlags >> EGfxPipelineStage_Hull) & 1;
+	const Bool hasDomain = (stageFlags >> EGfxPipelineStage_Domain) & 1;
+
+	if(hasHull != hasDomain)
+		retError(clean, Error_invalidOperation(
+			27, "GraphicsDeviceRef_createPipelineGraphics()::stages needs both a hull and a domain stage or neither"
+		));
+
+	if(hasHull != !!info->patchControlPoints)
+		retError(clean, Error_invalidOperation(
+			28, "GraphicsDeviceRef_createPipelineGraphics()::info.patchControlPoints is required for tessellation only"
+		));
+
 	if(info->patchControlPoints > 32)
 		retError(clean, Error_invalidOperation(
 			24,
@@ -436,6 +459,11 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			20, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt out of bounds"
 		));
 
+	if(info->depthFormatExt && !GraphicsDeviceInfo_supportsDepthStencilFormat(&device->info, info->depthFormatExt))
+		retError(clean, Error_unsupportedOperation(
+			12, "GraphicsDeviceRef_createPipelineGraphics()::info.depthFormatExt is unsupported"
+		));
+
 	for(U32 j = 0; j < 8; ++j)
 		if(info->attachmentFormatsExt[j] >= ETextureFormatId_Count)
 			retError(clean, Error_invalidOperation(
@@ -443,10 +471,25 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 				"GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] out of bounds"
 			));
 
+	for(U32 j = 0; j < info->attachmentCountExt; ++j) {
+
+		const ETextureFormat format = ETextureFormatId_unpack[info->attachmentFormatsExt[j]];
+
+		if(!GraphicsDeviceInfo_supportsRenderTextureFormat(&device->info, format))
+			retError(clean, Error_unsupportedOperation(
+				13, "GraphicsDeviceRef_createPipelineGraphics()::info.attachmentFormatsExt[j] can't be rendered to"
+			));
+	}
+
 	if(layout && layout->refPtrType->typeId != (TypeId) EGraphicsTypeId_PipelineLayout)
 		retError(clean, Error_invalidParameter(
 			3, 0,
 			"GraphicsDeviceRef_createPipelineGraphics() pipeline layout is invalid"
+		));
+
+	if(layout && PipelineLayoutRef_ptr(layout)->device != deviceRef)
+		retError(clean, Error_unsupportedOperation(
+			9, "GraphicsDeviceRef_createPipelineGraphics()::layout is owned by a different device"
 		));
 
 	//Create ref ptrs

@@ -141,6 +141,41 @@ static inline U64 AllocationBufferBlock_getAligned(AllocationBufferBlock block) 
 	return AllocationBufferBlock_alignTo(AllocationBufferBlock_getStart(block), block.alignment);
 }
 
+#ifndef NDEBUG
+	Bool AllocationBuffer_validate(const AllocationBuffer *allocationBuffer) {
+
+		if(!allocationBuffer || !allocationBuffer->allocations.ptr)
+			return false;
+
+		const ListAllocationBufferBlock blocks = allocationBuffer->allocations;
+		const U64 length = Buffer_length(allocationBuffer->buffer);
+
+		if(blocks.length > GenericList_capacity(ListAllocationBufferBlock_toList(blocks)))
+			return false;
+
+		Bool previousFree = false;
+
+		for(U64 i = 0; i < blocks.length; ++i) {
+
+			const AllocationBufferBlock block = blocks.ptr[i];
+			const U64 start = AllocationBufferBlock_getStart(block);
+			const Bool isFree = AllocationBufferBlock_isFree(block);
+
+			if (
+				start >= block.end || block.end > length || (i && start != blocks.ptr[i - 1].end) ||
+				!block.alignment || block.alignment - 1 > U64_MAX - start ||
+				AllocationBufferBlock_getAligned(block) >= block.end ||
+				(isFree && (!i || previousFree || i + 1 == blocks.length))
+			)
+				return false;
+
+			previousFree = isFree;
+		}
+
+		return true;
+	}
+#endif
+
 //A virtual AllocationBuffer has no memory behind it: its base is NULL and the addresses it hands back are
 // really offsets into a heap that lives somewhere else, which is the whole point of Buffer_createVirtualRefConst.
 //Offsetting a null pointer is undefined even by zero, and every allocation here offsets the base, so the
