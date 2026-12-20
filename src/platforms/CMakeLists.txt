@@ -110,12 +110,23 @@ if(EnableTests AND OxC3TestExecutables)
 
 	include(../../cmake/oxc3.cmake)
 	file(GLOB testsInterfaceC CONFIGURE_DEPENDS "test/interface/*.c")
-	file(GLOB testsInterfaceCpp CONFIGURE_DEPENDS "test/interface/*.cpp")    #C++ TUs (e.g. hpp wrapper tests)
+	file(GLOB testsInterfaceCpp CONFIGURE_DEPENDS "test/interface/*.cpp")    # C++ TUs (e.g. hpp wrapper tests)
+
+	# Platform-dependent test rows: test/interface/${platform}/ compiles on that platform only, picked the way the
+	# library sources above are, and the unix folder compiles on every UNIX platform.
+	# The bundles glob test/interface recursively and keep only the unix folder (cmake/oxc3.cmake filters the others).
+	file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/${platform}/*.cpp")
+
+	if(UNIX)
+		file(GLOB testsInterfaceUnixCpp CONFIGURE_DEPENDS "test/interface/unix/*.cpp")
+		list(APPEND testsInterfacePlatformCpp ${testsInterfaceUnixCpp})
+	endif()
 
 	add_executable(
 		OxC3_plinttst
 		${testsInterfaceC}
 		${testsInterfaceCpp}
+		${testsInterfacePlatformCpp}
 		CMakeLists.txt
 	)
 

@@ -22,6 +22,11 @@
 
 #pragma once
 #include "types/test/test.h"
+#include "formats/oiSR/sr_file.h"
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
 
 //test_oiSR_validation.c: read-side rejection paths and structural round-trips beyond the happy path.
 
@@ -37,3 +42,12 @@ void Test_SRReadHugeCounts(Test *t);                //every header count too big
 void Test_SRWriteFailures(Test *t);                 //each failing write of the stream fails the writer
 void Test_ESRNameTables(Test *t);                   //4 D3D/HLSL-mirror enums: row per value, distinct, "Invalid" fallback
 void Test_SRFileFindNodeByName(Test *t);            //hit/absent/type filter/case/prefix/empty-null/anonymous/0-node/NULL-file
+
+void Test_SRReadReasons(Test *t);                   //one row per SRFile_read errorSubId
+
+Bool srBuildMinimal(Test *t, SRFile *sr);
+Bool srBuildSample(Test *t, SRFile *sr);
+
+#ifdef __cplusplus
+}
+#endif

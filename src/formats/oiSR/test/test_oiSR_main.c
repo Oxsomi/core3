@@ -32,7 +32,7 @@
 //Build a small but representative reflection tree:
 //  Namespace "MyNS" { Struct "Light" { Variable "pos"; Variable "color"; } }
 //  Function "main" [shader] ( Parameter "uv" : TEXCOORD0 )
-static Bool buildSample(Test *t, SRFile *sr) {
+Bool srBuildSample(Test *t, SRFile *sr) {
 
 	if(!SRFile_create(
 		ESRSettingsFlags_HasSymbols, ESRFeature_All | ESRFeature_SymbolInfo, t->alloc, sr, &t->err
@@ -248,7 +248,7 @@ static void Test_SRFileRoundTrip(Test *t) {
 	SRFile sr = { 0 }, result = { 0 };
 	StreamRef *archiveSr = NULL;
 
-	if(!buildSample(t, &sr)) {
+	if(!srBuildSample(t, &sr)) {
 		Test_assert(t, "build sample", false);
 		goto clean;
 	}
@@ -275,7 +275,7 @@ static void Test_SRFileSubFileRoundTrip(Test *t) {
 	SRFile sr = { 0 }, result = { 0 };
 	StreamRef *stream = NULL;
 
-	if(!buildSample(t, &sr)) {
+	if(!srBuildSample(t, &sr)) {
 		Test_assert(t, "build sample", false);
 		goto clean;
 	}
@@ -295,6 +295,16 @@ static void Test_SRFileSubFileRoundTrip(Test *t) {
 	U64 readOff = 0;
 	Test_assert(t, "read sub-file", SRFile_read(stream, &readOff, true, t->alloc, &result, &t->err));
 
+	//A file that was only created already owns memory
+
+	SRFile created = (SRFile) { 0 };
+	U64 createdOff = 0;
+
+	if(Test_assert(t, "create output", SRFile_create(ESRSettingsFlags_None, ESRFeature_None, t->alloc, &created, &t->err))) {
+		Test_assert(t, "read into a created file", !SRFile_read(stream, &createdOff, true, t->alloc, &created, NULL));
+		SRFile_free(&created, t->alloc);
+	}
+
 	Test_assert(t, "sub-file hide magic", (result.flags & ESRSettingsFlags_HideMagicNumber) != 0);
 	assertSampleContent(t, &result);
 	Test_assert(t, "hash preserved", result.hash == sr.hash);
@@ -311,7 +321,7 @@ static void Test_SRFileCreateCopy(Test *t) {
 
 	SRFile sr = { 0 }, copy = { 0 };
 
-	if(!buildSample(t, &sr)) {
+	if(!srBuildSample(t, &sr)) {
 		Test_assert(t, "build sample", false);
 		goto clean;
 	}
@@ -334,7 +344,7 @@ static void Test_SRFileSizeConsistency(Test *t) {
 	SRFile sr = { 0 };
 	MemoryStreamRef *ms = NULL;
 
-	if(!buildSample(t, &sr)) {
+	if(!srBuildSample(t, &sr)) {
 		Test_assert(t, "build sample", false);
 		goto clean;
 	}
@@ -384,6 +394,35 @@ clean:
 	SRFile_free(&sr, t->alloc);
 }
 
+//The reader refuses longer names, so the writer has to as well
+
+static void Test_SRWriteLongName(Test *t) {
+
+	Test_setModule(t, "SRFile write: name length");
+
+	for(U32 tooLong = 0; tooLong < 2; ++tooLong) {
+
+		SRFile file = (SRFile) { 0 };
+		CharString name = CharString_createNull();
+		U32 id = 0;
+
+		const Bool setup =
+			SRFile_create(ESRSettingsFlags_None, ESRFeature_None, t->alloc, &file, &t->err) &&
+			CharString_create('a', DLFile_smallLen - 1 + tooLong, t->alloc, &name, &t->err) &&
+			SRFile_addString(&file, &name, t->alloc, &id, &t->err);
+
+		U64 off = 0;
+		Test_assert(t, "setup", setup);
+		Test_assert(
+			t, tooLong ? "a name that's too long is refused" : "the longest name is written",
+			setup && SRFile_write(&file, t->alloc, NULL, &off, NULL) == !tooLong
+		);
+
+		CharString_free(&name, t->alloc);
+		SRFile_free(&file, t->alloc);
+	}
+}
+
 OXC3_TEST_MAIN(formats_oiSR) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -409,6 +448,9 @@ OXC3_TEST_MAIN(formats_oiSR) {
 	Test_SRFileCreateAndWriteGuards(&t);
 	Test_SRReadHugeCounts(&t);
 	Test_SRWriteFailures(&t);
+	Test_SRWriteLongName(&t);
+
+	Test_SRReadReasons(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

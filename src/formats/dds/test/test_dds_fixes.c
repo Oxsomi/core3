@@ -81,7 +81,7 @@ static const Allocator capAllocator = { .alloc = capAlloc, .free = capFree };
 
 //Build a header; the data (if any) follows it
 
-static DDSHeaderMax makeHeader(U32 w, U32 h, U32 mips, EDDSFlag flags) {
+DDSHeaderMax makeHeader(U32 w, U32 h, U32 mips, EDDSFlag flags) {
 
 	DDSHeaderMax d = (DDSHeaderMax) { 0 };
 
@@ -102,7 +102,7 @@ static DDSHeaderMax makeHeader(U32 w, U32 h, U32 mips, EDDSFlag flags) {
 	return d;
 }
 
-static void makeDX10(DDSHeaderMax *d, DXFormat format, EDX10Dim dim, U32 arraySize, EDX10Misc misc) {
+void makeDX10(DDSHeaderMax *d, DXFormat format, EDX10Dim dim, U32 arraySize, EDX10Misc misc) {
 	d->header.format.flags = EDDSPixelFormatFlag_MagicNumber;
 	d->header.format.magicNumber = EDDSFormatMagic_DX10;
 	d->header.format.rgbBitCount = 0;

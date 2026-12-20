@@ -97,6 +97,7 @@ OXC3_TEST_MAIN(formats_oiSB) {
 	Test_SBFileCombineReadBack(&t);
 	Test_SBFileWriteFailures(&t);
 	Test_SBFileReadHugeCounts(&t);
+	Test_SBFileReadRefusals(&t);
 	Test_SBFileArraysKeptOnFailure(&t);
 	Test_SBFileFreeZeroes(&t);
 	Test_SBFileCreateRefusesFilled(&t);
@@ -105,6 +106,7 @@ OXC3_TEST_MAIN(formats_oiSB) {
 	Test_SBFilePrintMalformed(&t);
 	Test_SBFileEqualsEdges(&t);
 	Test_ListSBFileFreeUnderlying(&t);
+	Test_SBFileVariableReasons(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

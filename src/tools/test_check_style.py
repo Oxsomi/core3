@@ -2,6 +2,7 @@
 """Accepted and rejected examples for the mechanical C/C++ spacing checks."""
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -506,6 +507,88 @@ class SpacingTests(unittest.TestCase):
                     if expected_code:
                         self.assertIn("[cast-spacing]", result.stdout)
 
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+            os.rmdir(directory)
+
+
+
+class CmakeCommentSpaceTests(unittest.TestCase):
+    """Accepted and rejected examples for the CMake comment-space check (rule 22)."""
+
+    def assertAccepted(self, lines):
+        viols = check_style.check_cmake_comment_space(lines)
+        self.assertEqual(viols, [], "expected no violation for:\n" + "\n".join(lines))
+
+    def assertFlagged(self, lines, expected_lines):
+        viols = check_style.check_cmake_comment_space(lines)
+        got = [int(re.match(r"\s*line (\d+):", v).group(1)) for v in viols]
+        self.assertEqual(got, expected_lines, "for:\n" + "\n".join(lines))
+
+    def test_accepted_shapes(self):
+        self.assertAccepted([
+            "# Text", "#  aligned", "#\tTabbed", "#", "##", "## Section ##", "#!shebang",
+            "#[[ bracket ]]", "#[=[ bracket ]=]", "\t# Indented", "set(X 1)  # note",
+            'set(X "a#b")', "set(X ${A#B})", "set(X $<A#B>)",
+        ])
+
+    def test_license_block(self):
+        self.assertAccepted(["# MIT License", "#", "# Permission is hereby granted", "set(X 1)"])
+
+    def test_flagged_whole_line(self):
+        self.assertFlagged(["set(X 1)", "#Text"], [2])
+
+    def test_flagged_indented_tab(self):
+        self.assertFlagged(["if(X)", "\t#Text", "endif()"], [2])
+
+    def test_flagged_trailing_comment(self):
+        self.assertFlagged(["set(X 1)  #note"], [1])
+
+    def test_cmake_file_is_checked(self):
+        command = [sys.executable, check_style.__file__]
+        directory = os.path.join(tempfile.gettempdir(), "oxc3_style_test_" + uuid.uuid4().hex)
+        os.mkdir(directory)
+        path = os.path.join(directory, "space_fixture.cmake")
+        try:
+            with open(path, "w", encoding="ascii", newline="\n") as source:
+                source.write("set(FOO OFF)\n"
+                             "# Fine\n"
+                             "#Missing space\n")
+            result = subprocess.run(
+                command + [directory, "--no-todo-report"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                universal_newlines=True, check=False,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("needs a space after '#'", result.stdout)
+            self.assertIn("line 3", result.stdout)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+            os.rmdir(directory)
+
+    def test_c_file_is_not_checked_by_this_rule(self):
+        # A .c file gets the C rules only; the CMake comment rule must not run on it.
+        license_text = "/*\n" + "\n".join(check_style.LICENSE_LINES) + "\n*/\n\n//space_fixture.c\n\n"
+        content = (license_text
+                   + "#Text\n"
+                   + "\nint main(void)\n{\n\treturn 0;\n}\n")
+        # Sanity: the rule WOULD flag the '#Text' line if it were ever run on this file.
+        self.assertTrue(check_style.check_cmake_comment_space(content.splitlines()))
+        command = [sys.executable, check_style.__file__]
+        directory = os.path.join(tempfile.gettempdir(), "oxc3_style_test_" + uuid.uuid4().hex)
+        os.mkdir(directory)
+        path = os.path.join(directory, "space_fixture.c")
+        try:
+            with open(path, "w", encoding="ascii", newline="\n") as source:
+                source.write(content)
+            result = subprocess.run(
+                command + [directory, "--no-todo-report"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                universal_newlines=True, check=False,
+            )
+            self.assertNotIn("needs a space after '#'", result.stdout)
         finally:
             if os.path.exists(path):
                 os.remove(path)

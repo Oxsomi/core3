@@ -50,6 +50,8 @@ OXC3_TEST_MAIN(formats_oiDL) {
 	Test_DLWriteSizeConsistencyEncrypted(&t);
 	Test_DLReview(&t);
 	Test_DLCacheStream(&t);
+	Test_DLStringNames(&t);
+	Test_DLValidateNames(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 

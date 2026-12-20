@@ -75,7 +75,15 @@ void Test_HDRWriteShortInput(Test *t) {
 
 //Decoder refusals. Each feeds bytes that are wrong in exactly one way.
 
-static void expectReadRefused(Test *t, const C8 *name, const C8 *bytes, U64 len) {
+static void expectReadRefused(
+	Test *t,
+	const C8 *name,
+	const C8 *bytes,
+	U64 len,
+	EGenericError kind,
+	U32 paramId,
+	U32 subId
+) {
 
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
 	StreamRef *src = NULL;
@@ -84,6 +92,7 @@ static void expectReadRefused(Test *t, const C8 *name, const C8 *bytes, U64 len)
 	JobQueue jobs = (JobQueue) { 0 };
 	HDRInfo info = { 0 };
 	U64 off = 0;
+	Error err = Error_none();
 
 	if (
 		!MemoryStream_createFromBufferRegion(
@@ -96,7 +105,10 @@ static void expectReadRefused(Test *t, const C8 *name, const C8 *bytes, U64 len)
 		goto clean;
 	}
 
-	Test_assert(t, name, !HDR_read(src, &off, EHDRReadFlags_None, &info, (StreamRef*) sink, 0, t->alloc, NULL));
+	Test_assert(t, name,
+		!HDR_read(src, &off, EHDRReadFlags_None, &info, (StreamRef*) sink, 0, t->alloc, &err) &&
+		err.genericError == kind && err.paramId == paramId && err.errorSubId == subId
+	);
 
 	//Refused by HDR_readBegin as well, or by HDR_readEnd once the jobs found it, with and without a queue
 
@@ -134,23 +146,29 @@ clean:
 
 void Test_HDRReadInvalidMagic(Test *t) {
 	Test_setModule(t, "HDR read refuses a file that is not Radiance");
-	static const C8 notHdr[] = "BM\x36\x00\x00\x00 definitely a bitmap";
-	expectReadRefused(t, "wrong magic", notHdr, sizeof(notHdr) - 1);
+	static const C8 notHdr[] = "BM\x36\x00\x00\x00 definitely a bitmap\n";
+	expectReadRefused(t, "wrong magic", notHdr, sizeof(notHdr) - 1, EGenericError_InvalidParameter, 0, 2);
 }
 
 void Test_HDRReadMissingFormat(Test *t) {
 	Test_setModule(t, "HDR read refuses a header with no FORMAT line");
 	static const C8 noFormat[] = "#?RADIANCE\n\n-Y 4 +X 4\n";
-	expectReadRefused(t, "no FORMAT", noFormat, sizeof(noFormat) - 1);
+	expectReadRefused(t, "no FORMAT", noFormat, sizeof(noFormat) - 1, EGenericError_InvalidParameter, 0, 3);
 }
 
 //XYZE decodes with identical RLE and exponent maths, so it would read as RGB without complaint.
 //Refusing it is deliberate: a wrong colour space is worse than a failed load, because nothing downstream can see it.
 
 void Test_HDRReadUnsupportedFormat(Test *t) {
-	Test_setModule(t, "HDR read refuses XYZE rather than reading it as RGB");
+	Test_setModule(t, "HDR read refuses XYZE and orientations other than -Y +X");
 	static const C8 xyze[] = "#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 4 +X 4\n";
-	expectReadRefused(t, "XYZE", xyze, sizeof(xyze) - 1);
+	expectReadRefused(t, "XYZE", xyze, sizeof(xyze) - 1, EGenericError_UnsupportedOperation, 0, 0);
+
+	static const C8 plusY[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n+Y 4 +X 4\n";
+	expectReadRefused(t, "orientation +y", plusY, sizeof(plusY) - 1, EGenericError_UnsupportedOperation, 0, 1);
+
+	static const C8 minusX[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 -X 4\n";
+	expectReadRefused(t, "orientation -x", minusX, sizeof(minusX) - 1, EGenericError_UnsupportedOperation, 0, 2);
 }
 
 //The decoder writes rows into a stream it does not own, so there is no result buffer to arrive filled.
@@ -171,7 +189,7 @@ void Test_HDRReadZeroRepeat(Test *t) {
 		"\x01\x01\x01\x00"
 		"\x01\x01\x01\x00";
 
-	expectReadRefused(t, "zero repeat", spin, sizeof(spin) - 1);
+	expectReadRefused(t, "zero repeat", spin, sizeof(spin) - 1, EGenericError_InvalidParameter, 0, 10);
 }
 
 void Test_HDRReadBeginRefusesOutput(Test *t) {
@@ -208,6 +226,7 @@ void Test_HDRReadUnwritableSink(Test *t) {
 	MemoryStreamRef *sink = NULL;
 	HDRInfo info = { 0 };
 	U64 off = 0;
+	Error err = Error_none();
 
 	if (
 		!MemoryStream_createFromBufferRegion(
@@ -221,7 +240,8 @@ void Test_HDRReadUnwritableSink(Test *t) {
 	}
 
 	Test_assert(t, "read-only sink refused",
-		!HDR_read(src, &off, EHDRReadFlags_None, &info, (StreamRef*) sink, 0, t->alloc, NULL)
+		!HDR_read(src, &off, EHDRReadFlags_None, &info, (StreamRef*) sink, 0, t->alloc, &err) &&
+		err.genericError == EGenericError_InvalidParameter && err.paramId == 4 && err.errorSubId == 1
 	);
 
 clean:

@@ -168,6 +168,16 @@ static void Test_PLRoundTrip(Test *t) {
 			Test_assert(t, "hashMatches", reread.hash == pl.hash);
 		}
 
+		//A file that was only created already owns memory
+
+		PLFile created = (PLFile) { 0 };
+		U64 createdOff = 0;
+
+		if(Test_assert(t, "create output", PLFile_create(EPLSettingsFlags_None, t->alloc, &created, &t->err))) {
+			Test_assert(t, "read into a created file", !PLFile_read(stream, &createdOff, false, t->alloc, &created, NULL));
+			PLFile_free(&created, t->alloc);
+		}
+
 		PLFile_free(&reread, t->alloc);
 	}
 
@@ -327,11 +337,21 @@ static void Test_PLValidate(Test *t) {
 	//The write flag on a sampler is refused by the shared row rule, which the reader also runs
 
 	pl.bindings.ptrNonConst[2].registerType |= EGfxRegisterType_IsWrite;
-	Test_assert(t, "writeFlagRefused", !PLDescriptorBinding_validate(&pl.bindings.ptr[2], U64_MAX, U64_MAX, false, NULL));
+
+	Error writeErr = Error_none();
+	Test_assert(t, "writeFlagRefused", !PLDescriptorBinding_validate(&pl.bindings.ptr[2], U64_MAX, U64_MAX, false, &writeErr) &&
+		writeErr.genericError == EGenericError_InvalidState && writeErr.paramId == 0 && writeErr.errorSubId == 8
+	);
 
 	pl.bindings.ptrNonConst[2].registerType &= ~(U32) EGfxRegisterType_IsWrite;
 	pl.bindings.ptrNonConst[2].bindings.arr[EGfxBinaryType_SPIRV].space = OXC3_RESERVED_SPACE;
-	Test_assert(t, "reservedRefused", !PLDescriptorBinding_validate(&pl.bindings.ptr[2], U64_MAX, U64_MAX, false, NULL));
+
+	Error reservedErr = Error_none();
+	Test_assert(t, "reservedRefused",
+		!PLDescriptorBinding_validate(&pl.bindings.ptr[2], U64_MAX, U64_MAX, false, &reservedErr) &&
+		reservedErr.genericError == EGenericError_InvalidState && reservedErr.paramId == 0 && reservedErr.errorSubId == 6
+	);
+
 	Test_assert(t, "reservedExempt", PLDescriptorBinding_validate(&pl.bindings.ptr[2], U64_MAX, U64_MAX, true, NULL));
 
 	PLDescriptorBinding half = pl.bindings.ptr[1];
@@ -347,6 +367,20 @@ static void Test_PLValidate(Test *t) {
 	flags.strideOrLength = 16;
 	flags.registerType |= 0x80000000;
 	Test_assert(t, "unknownBitsRefused", !PLDescriptorBinding_validate(&flags, U64_MAX, U64_MAX, false, NULL));
+
+	//A SubpassInput visible to any stage other than the pixel is refused
+
+	PLDescriptorBinding subpass = pl.bindings.ptr[1];
+	subpass.registerType = EGfxRegisterType_SubpassInput;
+	subpass.visibility = 1u << EGfxPipelineStage_Compute;
+
+	Error subpassErr = Error_none();
+	Test_assert(t, "subpassStageRefused", !PLDescriptorBinding_validate(&subpass, U64_MAX, U64_MAX, false, &subpassErr) &&
+		subpassErr.genericError == EGenericError_InvalidState && subpassErr.paramId == 0 && subpassErr.errorSubId == 9
+	);
+
+	subpass.visibility = 1u << EGfxPipelineStage_Pixel;
+	Test_assert(t, "subpassPixelAccepted", PLDescriptorBinding_validate(&subpass, U64_MAX, U64_MAX, false, NULL));
 
 	flags.registerType = EGfxRegisterType_StructuredBuffer | EGfxRegisterType_IsArray;
 	Test_assert(t, "textureFlagOnBufferRefused", !PLDescriptorBinding_validate(&flags, U64_MAX, U64_MAX, false, NULL));
@@ -428,7 +462,10 @@ static void Test_PLStructure(Test *t) {
 				&pl.bindings, pl.bindings.ptr[1], t->alloc, &t->err
 			));
 
-		else pl.pushConstant.registerType = EGfxRegisterType_Texture2D;
+		else {
+			pl.pushConstant.registerType = EGfxRegisterType_Texture2D;
+			pl.pushConstant.bindings.arr[EGfxBinaryType_SPIRV] = (GfxBinding) { .space = 0, .binding = 0 };
+		}
 
 		const RefPtrType msType = MemoryStream_makeType(t->alloc);
 
@@ -436,8 +473,14 @@ static void Test_PLStructure(Test *t) {
 			goto next;
 
 		U64 off = 0, readOff = 0;
+		Error structureErr = Error_none();
 
-		Test_assert(t, "invalid structure refused by writer", !PLFile_write(&pl, t->alloc, stream, &off, NULL));
+		Test_assert(
+			t, "invalid structure refused by writer",
+			!PLFile_write(&pl, t->alloc, stream, &off, &structureErr) &&
+			structureErr.genericError == EGenericError_InvalidState && structureErr.errorSubId == (pass ? 1u : 0u)
+		);
+
 		Test_assert(t, "failure preserves offset", off == 0);
 		Test_assert(t, "invalid structure refused in size mode", !PLFile_write(&pl, t->alloc, NULL, &off, NULL));
 		Test_assert(t, "size failure preserves offset", off == 0);
@@ -463,9 +506,12 @@ static void Test_PLStructure(Test *t) {
 				Buffer_createRefConst(&invalid, sizeof(invalid))
 			);
 
+			structureErr = Error_none();
+
 			Test_assert(
 				t, pass ? "pushConstantNotPush" : "overlap",
-				!PLFile_read(stream, &readOff, false, t->alloc, &reread, NULL)
+				!PLFile_read(stream, &readOff, false, t->alloc, &reread, &structureErr) &&
+				structureErr.genericError == EGenericError_InvalidState && structureErr.errorSubId == (pass ? 1u : 0u)
 			);
 		}
 
@@ -518,6 +564,39 @@ clean:
 	PLFile_free(&pl, t->alloc);
 }
 
+//The refusal rows live in test_oiPL_binding_refusals.cpp
+
+void Test_PLBindingRefusals(Test *t);
+
+//The reader refuses longer names, so the writer has to as well
+
+static void Test_PLWriteLongName(Test *t) {
+
+	Test_setModule(t, "PLFile write: name length");
+
+	for(U32 tooLong = 0; tooLong < 2; ++tooLong) {
+
+		PLFile file = (PLFile) { 0 };
+		CharString name = CharString_createNull();
+		U32 id = 0;
+
+		const Bool setup =
+			PLFile_create(EPLSettingsFlags_None, t->alloc, &file, &t->err) &&
+			CharString_create('a', DLFile_smallLen - 1 + tooLong, t->alloc, &name, &t->err) &&
+			PLFile_addString(&file, &name, t->alloc, &id, &t->err);
+
+		U64 off = 0;
+		Test_assert(t, "setup", setup);
+		Test_assert(
+			t, tooLong ? "a name that's too long is refused" : "the longest name is written",
+			setup && PLFile_write(&file, t->alloc, NULL, &off, NULL) == !tooLong
+		);
+
+		CharString_free(&name, t->alloc);
+		PLFile_free(&file, t->alloc);
+	}
+}
+
 OXC3_TEST_MAIN(formats_oiPL) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -530,6 +609,7 @@ OXC3_TEST_MAIN(formats_oiPL) {
 	Test_PLCopy(&t);
 	Test_PLTamper(&t);
 	Test_PLValidate(&t);
+	Test_PLBindingRefusals(&t);
 	Test_PLPadding(&t);
 	Test_PLStructure(&t);
 	Test_PLWriteFailures(&t);
@@ -537,6 +617,7 @@ OXC3_TEST_MAIN(formats_oiPL) {
 	Test_PLSamplerValidateValid(&t);
 	Test_PLSamplerValidateRefusals(&t);
 	Test_PLListFreeUnderlying(&t);
+	Test_PLWriteLongName(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

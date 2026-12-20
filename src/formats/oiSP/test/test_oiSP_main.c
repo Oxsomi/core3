@@ -788,6 +788,17 @@ void Test_SPReadTamperRecords(Test *t) {
 		SPFile good = (SPFile) { 0 };
 		U64 readOff = 0;
 		Test_assert(t, "readsUntouched", SPFile_read(stream, &readOff, false, t->alloc, &good, &t->err));
+
+		//A file that was only created already owns memory
+
+		SPFile created = (SPFile) { 0 };
+		U64 createdOff = 0;
+
+		if(Test_assert(t, "create output", SPFile_create(ESPSettingsFlags_None, t->alloc, &created, &t->err))) {
+			Test_assert(t, "read into a created file", !SPFile_read(stream, &createdOff, false, t->alloc, &created, NULL));
+			SPFile_free(&created, t->alloc);
+		}
+
 		SPFile_free(&good, t->alloc);
 	}
 
@@ -1803,6 +1814,35 @@ clean:
 	ListSHEntry_free(&sh.entries, t->alloc);
 }
 
+//The reader refuses longer names, so the writer has to as well
+
+static void Test_SPWriteLongName(Test *t) {
+
+	Test_setModule(t, "SPFile write: name length");
+
+	for(U32 tooLong = 0; tooLong < 2; ++tooLong) {
+
+		SPFile file = (SPFile) { 0 };
+		CharString name = CharString_createNull();
+		U32 id = 0;
+
+		const Bool setup =
+			SPFile_create(ESPSettingsFlags_None, t->alloc, &file, &t->err) &&
+			CharString_create('a', DLFile_smallLen - 1 + tooLong, t->alloc, &name, &t->err) &&
+			SPFile_addString(&file, &name, t->alloc, &id, &t->err);
+
+		U64 off = 0;
+		Test_assert(t, "setup", setup);
+		Test_assert(
+			t, tooLong ? "a name that's too long is refused" : "the longest name is written",
+			setup && SPFile_write(&file, t->alloc, NULL, &off, NULL) == !tooLong
+		);
+
+		CharString_free(&name, t->alloc);
+		SPFile_free(&file, t->alloc);
+	}
+}
+
 OXC3_TEST_MAIN(formats_oiSP) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -1836,6 +1876,7 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPGraphicsStoreExpand(&t);
 	Test_SPFileAddString(&t);
 	Test_SPRaytracingStateMut(&t);
+	Test_SPWriteLongName(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

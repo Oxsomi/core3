@@ -38,9 +38,15 @@ Bool CAFile_create(
 	Error *e_rr
 ) {
 	Bool s_uccess = true;
+	Bool keepLive = false;
 
 	if (!caFile)
 		retError(clean, Error_nullPointer(4, "CAFile_create()::caFile is required"));
+
+	if(caFile->names.settings.dataType) {
+		keepLive = true;
+		retError(clean, Error_invalidParameter(3, 0, "CAFile_create()::caFile was already allocated, indicating memleak"));
+	}
 
 	if (!settings)
 		retError(clean, Error_nullPointer(0, "CAFile_create()::settings is required"));
@@ -53,9 +59,6 @@ Bool CAFile_create(
 
 	if (settings->flags & ECASettingsFlags_Invalid)
 		retError(clean, Error_invalidParameter(0, 0, "CAFile_create()::settings->flags contains invalid flags"));
-
-	if(caFile->names.settings.dataType)
-		retError(clean, Error_invalidParameter(3, 0, "CAFile_create()::caFile was already allocated, indicating memleak"));
 
 	if (settings->encryptionType >= EXXEncryptionType_Count)
 		retError(clean, Error_invalidParameter(0, 1, "CAFile_create()::settings.encryptionType is invalid"));
@@ -123,7 +126,7 @@ clean:
 	Buffer_clearAllSecure(Buffer_createRef(nameSettings.encryptionKey, sizeof(nameSettings.encryptionKey)));
 	Buffer_clearAllSecure(Buffer_createRef(contentSettings.encryptionKey, sizeof(contentSettings.encryptionKey)));
 
-	if (!s_uccess)
+	if (!s_uccess && !keepLive)
 		CAFile_free(caFile, alloc);
 
 	return s_uccess;

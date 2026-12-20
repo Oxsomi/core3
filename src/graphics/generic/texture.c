@@ -401,7 +401,7 @@ U32 TextureRef_getCurrWriteHandle(TextureRef *tex, U32 subResource) {
 	return TextureRef_getCurrImage(tex, subResource).writeHandle;
 }
 
-Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device; }
+Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device != NULL; }
 Bool TextureRef_isDepthStencil(TextureRef *tex) {
 	return tex && tex->refPtrType->typeId == (TypeId) EGraphicsTypeId_DepthStencil;
 }
@@ -438,10 +438,11 @@ void UnifiedTexture_free(TextureRef *textureRef) {
 
 	//Out of the registry before its API objects go, so a recycled handle is never named as this live texture
 
-	GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), textureRef);
+	if(texture->resource.type != EResourceType_DeviceTexture)
+		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), textureRef);
 
 	UnifiedTexture_freeExt(textureRef);
-	GraphicsResource_free(&texture->resource, textureRef);
+	GraphicsResource_free(&texture->resource, texture->resource.type == EResourceType_DeviceTexture ? NULL : textureRef);
 
 	texture->resource = (GraphicsResource) { 0 };
 }
@@ -534,6 +535,27 @@ Bool UnifiedTexture_create(TextureRef *ref, DescriptorTableRef *bindlessDescript
 		retError(clean, Error_invalidParameter(
 			1, 1, "UnifiedTexture_create()::texturePtr->flags HostMemoryBit is only allowed for a DeviceBuffer"
 		));
+
+	if(texture.resource.flags & EGraphicsResourceFlag_DemoteFirst) {
+
+		//Swapchain images aren't allocated by the app, so there is nothing that asks for the demotion; anything
+		//the app creates can be demoted
+
+		if (
+			texture.resource.type != EResourceType_DeviceTexture &&
+			texture.resource.type != EResourceType_RenderTargetOrDepthStencil
+		)
+			retError(clean, Error_invalidParameter(
+				1, 2, "UnifiedTexture_create()::texturePtr->flags DemoteFirst is only allowed for an app-created texture"
+			));
+
+		//Only video memory can be demoted, so memory the CPU allocates or reads back has nothing to say it for
+
+		if(texture.resource.flags & (EGraphicsResourceFlag_CPUAllocatedBit | EGraphicsResourceFlag_CPUReadBit))
+			retError(clean, Error_invalidParameter(
+				1, 3, "UnifiedTexture_create()::texturePtr->flags DemoteFirst refuses CPUAllocatedBit and CPUReadBit"
+			));
+	}
 
 	GraphicsDeviceRef *deviceRef = texture.resource.device;
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);

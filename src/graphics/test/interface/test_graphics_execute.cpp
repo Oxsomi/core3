@@ -1018,16 +1018,18 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
-	//A copy source in host memory across submits: one submit ends with a copy from the buffer, the next begins with a copy
-	// from it and then reads it in a shader scope.
+	//A copy source in CPU sided memory across submits: one submit ends with a copy from the buffer, the next begins with a
+	// copy from it and then reads it in a shader scope.
 	//The second copy must find the buffer in the state its own submit expects: a heap whose buffers the API promotes
 	// implicitly (an upload or readback heap) otherwise has the debug layer refuse the barrier of the scope after it, and
 	// the run's validation check is what fails then. The copied bytes must arrive either way.
 
-	for (c::U32 kind = 0; kind < 2; ++kind) {
+	for (c::U32 kind = 0; kind < 4; ++kind) {
 
-		const c::EGraphicsResourceFlag kinds[2] = {
-			c::EGraphicsResourceFlag_HostMemory, c::EGraphicsResourceFlag_HostMemoryRead
+		const c::EGraphicsResourceFlag kinds[4] = {
+			c::EGraphicsResourceFlag_HostMemory, c::EGraphicsResourceFlag_HostMemoryRead,
+			c::EGraphicsResourceFlag_CPUAllocatedBit,
+			(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_CPUAllocatedBit | c::EGraphicsResourceFlag_CPUReadBit)
 		};
 
 		c::U32 words[16];
@@ -1067,7 +1069,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			{
 				gfx::CommandScope scope = first.scope({}, 1, {}, e_rr);
-				Test_assert(t, "copyBufferAcrossFirst", scope.copyBuffer(src, dstA, { 0, 0, 32 }, e_rr));
+				Test_assert(t, "copyBufferAcrossFirst", scope.copyBuffer(src, dstA, { 0, 0, 16 }, e_rr));
 			}
 
 			Test_assert(t, "copyBufferAcrossEnd", first.end(e_rr));
@@ -1082,13 +1084,13 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			{
 				gfx::CommandScope scope = second.scope({}, 1, {}, e_rr);
-				Test_assert(t, "copyBufferAcrossSecond", scope.copyBuffer(src, dstA, { 32, 32, 32 }, e_rr));
+				Test_assert(t, "copyBufferAcrossSecond", scope.copyBuffer(src, dstA, { 16, 16, 16 }, e_rr));
 			}
 
 			{
 				gfx::CommandScope scope = second.scope({ srcRead }, 2, {}, e_rr);
 				Test_assert(t, "copyBufferAcrossRead", (c::Bool) scope);
-				Test_assert(t, "copyBufferAcrossKeep", scope.copyBuffer(dstA, dstB, { 0, 0, 16 }, e_rr));
+				Test_assert(t, "copyBufferAcrossKeep", scope.copyBuffer(dstA, dstB, { 0, 0, 32 }, e_rr));
 			}
 
 			Test_assert(t, "copyBufferAcrossEnd", second.end(e_rr));
@@ -1104,7 +1106,7 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 				Test_assert(
 					t, "copyBufferAcrossBytes",
-					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 16), c::Buffer_createRefConst(words, 16))
+					pulled && c::Buffer_eq(c::Buffer_createRefConst(pulled, 32), c::Buffer_createRefConst(words, 32))
 				);
 			}
 		}
@@ -1162,6 +1164,8 @@ extern "C" void Test_graphicsGpuExecute(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 //Everything here needs the raytracing feature, so software adapters skip with a message rather than fail.
 
 extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc::c;
 
 	c::Test_setModule(t, "Raytracing/AS");
 
@@ -1343,6 +1347,39 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "ommRejectedNothing", !badOmm && !rawOmm);
 	}
 
+	//The input and entry buffer both have to be 128 byte aligned
+
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayMicromapOpacity) {
+
+		const OpacityMicromapUsage usage = {
+			.count = 1, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
+		};
+
+		const DeviceData misaligned = {
+			.buffer = positionData.buffer, .offset = positionData.offset + 1
+		};
+
+		const auto refused = [&](const C8 *name, const DeviceData &input, const DeviceData &entry, U32 subId) {
+
+			gfx::OpacityMicromap bad;
+			Error err = Error_none();
+
+			const Bool created = dev.createOpacityMicromap(OpacityMicromapCreateInfo_uniform(
+				ERTASBuildFlags_None, &input, &entry, sizeof(OpacityMicromapEntry), &usage
+			), "Test BLAS", bad, &err);
+
+			const Bool refusal = !created && bad.data() == nullptr &&
+				err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == subId;
+
+			Test_assert(t, name, refusal);
+		};
+
+		refused("ommMisalignedInput", misaligned, positionData, 1);
+		refused("ommMisalignedEntry", positionData, misaligned, 2);
+	}
+
+	else Test_print(t, "Device lacks opacity micromaps, skipping alignment tests");
+
 	const c::BLASGeometry blasInfoGeometry = c::BLASGeometry_unindexed(c::ETextureFormatId_RGBA32f, 0, 16, positionData);
 
 	const c::BLASCreateInfo blasInfo = c::BLASCreateInfo_single(c::ERTASBuildFlags_None, &blasInfoGeometry);
@@ -1369,6 +1406,7 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		return;
 
 	Test_assert(t, "tlasTypeId", tlas.handle()->refPtrType->typeId == (c::TypeId) c::EGraphicsTypeId_TLASExt);
+	Test_assert(t, "tlasBufferSize", tlas.bufferSize() > 0);
 
 	//Refit validation, which now lives on the setter rather than on create: a refit updates the TLAS that is
 	// already there, so there is no second object to reject.

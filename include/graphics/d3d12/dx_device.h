@@ -315,7 +315,7 @@ typedef struct DxCommandBufferState {
 	U8 colorCount;                                    //If inRender, how many colors are bound (upper mask = has depth)
 	U8 stencilRef, tempStencilRef;
 	U8 boundPrimitiveTopology;
-	U8 padding2;
+	Bool blendConstantsEmitted;                       //A fresh list's blend factor is the API default, not blendConstants
 
 	F32x4 blendConstants, tempBlendConstants;
 
@@ -323,6 +323,11 @@ typedef struct DxCommandBufferState {
 	I32x2 offset;                                     //^               defines offset
 
 	SetPrimitiveBuffersCmd boundBuffers, tempBoundBuffers;
+
+	//The stride IASetVertexBuffers last left in each vertex slot. A stride belongs to the pipeline rather than
+	// to the buffer, so a pipeline switch can change it with buffer and offset untouched and the bind follows.
+
+	U16 boundVertexStrides[16];
 
 	D3D12_VIEWPORT boundViewport, tempViewport;
 	D3D12_RECT boundScissor, tempScissor;
@@ -362,7 +367,10 @@ Bool DxGraphicsDevice_buildPipeline(
 );
 
 //Residency priority of a heap or committed resource: CPU side memory (staging) is paged out first, high last.
-void DxGraphicsDevice_setResidencyPriority(DxGraphicsDevice *deviceExt, ID3D12Pageable *object, Bool cpuSide, Bool high);
+//DxGraphicsDevice_priorityOf is the decision, which the block records (DeviceMemoryBlock::priority) and
+// DxGraphicsDevice_setResidencyPriority applies.
+EDeviceMemoryPriority DxGraphicsDevice_priorityOf(Bool cpuSide, Bool high);
+void DxGraphicsDevice_setResidencyPriority(DxGraphicsDevice *deviceExt, ID3D12Pageable *object, EDeviceMemoryPriority priority);
 
 //A breadcrumb (GraphicsDevice::breadcrumbs): a slot set to value once the GPU began (MARKER_IN) or finished (MARKER_OUT)
 // what it covers. Nothing for U32_MAX.
