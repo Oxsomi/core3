@@ -168,6 +168,10 @@ clean:
 
 // -- 3a. InputDevice - Keyboard ------------------------------------------------
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	void Test_platformKeyboardPlatformRows(Test *t);
+#endif
+
 static void Test_platformsKeyboard(Test *t) {
 
 	Test_setModule(t, "InputDevice/Keyboard");
@@ -2042,6 +2046,11 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowCopyResize(&t);
 
 	Test_platformsKeyboard(&t);
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		Test_platformKeyboardPlatformRows(&t);
+	#endif
+
 	Test_platformsMouse(&t);
 	Test_keySerialization(&t);
 	Test_mouseExtras(&t);
