@@ -2790,6 +2790,8 @@ Bool GraphicsDeviceRef_submitCommands(
 
 	GraphicsDevice *device = NULL;
 	SpinLock *lockPtr = NULL;
+	ELockAcquire deviceAcq = ELockAcquire_Invalid;
+	U64 firstLock = 0;
 	Bool frameStarted = false;
 
 	//Validation
@@ -2810,16 +2812,13 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(AtomicI64_load(&device->lossReported))
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() the device was lost"));
 
-	lockPtr = &device->lock;
-	ELockAcquire acq = SpinLock_lock(lockPtr, U64_MAX);
+	deviceAcq = SpinLock_lock(&device->lock, U64_MAX);
 
-	if(acq < ELockAcquire_Success)
+	if(deviceAcq < ELockAcquire_Success)
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() couldn't acquire device lock"));
 
-	if(acq == ELockAcquire_Acquired)
-		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
-
-	lockPtr = NULL;
+	firstLock = device->currentLocks.length;
+	ELockAcquire acq = ELockAcquire_Invalid;
 
 	//Empty lists are allowed only while uploads or pulls are pending; that submit only moves the data
 
@@ -2832,6 +2831,51 @@ Bool GraphicsDeviceRef_submitCommands(
 		retError(clean, Error_invalidOperation(
 			0, "GraphicsDeviceRef_submitCommands()::swapchains, commandLists, pending resources or pending pulls are required"
 		));
+
+	//Validate command lists
+
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
+
+		CommandListRef *cmdRef = commandLists->ptr[i];
+
+		if(!cmdRef || cmdRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_CommandList)
+			retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] is required"));
+
+		CommandList *cmd = CommandListRef_ptr(cmdRef);
+
+		if(cmd->device != deviceRef)
+			retError(clean, Error_unsupportedOperation(
+				0, "GraphicsDeviceRef_submitCommands()::commandLists[i]'s device and the current device are different"
+			));
+
+		//A list lock another thread holds means that thread is recording the list, so the submit refuses
+		// it instead of waiting while holding device->lock.
+
+		lockPtr = &cmd->lock;
+		acq = SpinLock_lock(lockPtr, 0);
+
+		if(acq == ELockAcquire_TimedOut) {
+			lockPtr = NULL;
+			retError(clean, Error_invalidState(
+				3, "GraphicsDeviceRef_submitCommands()::commandLists[i] is being recorded on another thread"
+			));
+		}
+
+		if(acq < ELockAcquire_Success) {
+			lockPtr = NULL;
+			retError(clean, Error_invalidState(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] couldn't be acquired"));
+		}
+
+		if(acq == ELockAcquire_Acquired)
+			gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
+
+		lockPtr = NULL;
+
+		if(cmd->state != ECommandListState_Closed)
+			retError(clean, Error_invalidParameter(
+				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
+			));
+	}
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
 	//that TLAS. Letting it through would trace against a structure released when the frame completes, which
@@ -2869,41 +2913,6 @@ Bool GraphicsDeviceRef_submitCommands(
 				0,
 				"GraphicsDeviceRef_submitCommands() a BLAS was compacted out from under a TLAS that still "
 				"holds its old address, and no list in this submit updates it"
-			));
-	}
-
-	//Validate command lists
-
-	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
-
-		CommandListRef *cmdRef = commandLists->ptr[i];
-
-		if(!cmdRef || cmdRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_CommandList)
-			retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] is required"));
-
-		CommandList *cmd = CommandListRef_ptr(cmdRef);
-
-		if(cmd->device != deviceRef)
-			retError(clean, Error_unsupportedOperation(
-				0, "GraphicsDeviceRef_submitCommands()::commandLists[i]'s device and the current device are different"
-			));
-
-		lockPtr = &cmd->lock;
-		acq = SpinLock_lock(lockPtr, U64_MAX);
-
-		if(acq < ELockAcquire_Success) {
-			lockPtr = NULL;
-			retError(clean, Error_invalidState(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] couldn't be acquired"));
-		}
-
-		if(acq == ELockAcquire_Acquired)
-			gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
-
-		lockPtr = NULL;
-
-		if(cmd->state != ECommandListState_Closed)
-			retError(clean, Error_invalidParameter(
-				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
 			));
 	}
 
@@ -3081,12 +3090,15 @@ clean:
 	if(lockPtr)
 		SpinLock_unlock(lockPtr);
 
-	if (device) {
+	if(deviceAcq >= ELockAcquire_Success) {
 
-		for(U64 i = 0; i < device->currentLocks.length; ++i)
-			SpinLock_unlock(device->currentLocks.ptrNonConst[i]);
+		for(U64 i = device->currentLocks.length; i > firstLock; --i)
+			SpinLock_unlock(device->currentLocks.ptr[i - 1]);
 
-		ListSpinLockPtr_clear(&device->currentLocks, e_rr);
+		ListSpinLockPtr_resize(&device->currentLocks, firstLock, alloc, NULL);
+
+		if(deviceAcq == ELockAcquire_Acquired)
+			SpinLock_unlock(&device->lock);
 	}
 
 	return s_uccess;
