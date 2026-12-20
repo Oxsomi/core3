@@ -31,6 +31,7 @@
 
 #include "test_graphics_shared.h"
 #include "graphics/generic/instance.h"
+#include "graphics/generic/device_buffer.h"
 #include "graphics/generic/commands.h"
 #include "graphics/generic/render_texture.h"
 #include "types/container/buffer.h"
@@ -146,7 +147,7 @@ static Bool TestGraphics_failingDevice(
 
 				created = Test_assert(t, "failingDevice", GraphicsDeviceRef_create(
 					*instanceRef, &infos.ptr[i], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-					NULL, NULL, deviceRef, &t->err
+					NULL, NULL, NULL, deviceRef, &t->err
 				));
 
 				break;
@@ -356,6 +357,27 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 		);
 
 		err = Error_none();
+
+		const U64 limit = device->info.capabilities.maxBufferDescriptorRange;
+
+		if(limit < device->info.capabilities.maxBufferSize && device->defaultDescriptorTable) {
+
+			DeviceBufferRef *bindlessOver = NULL;
+
+			const Bool bindlessOverCreated = GraphicsDeviceRef_createBuffer(
+				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless,
+				device->defaultDescriptorTable, &name, limit + 1, &bindlessOver, &err
+			);
+
+			Test_assert(
+				t, "refusedBindlessRange",
+				!bindlessOverCreated && !bindlessOver && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 5 && !err.errorSubId && err.paramValue0 == DeviceBuffer_allocSize(limit + 1) &&
+				err.paramValue1 == limit
+			);
+
+			err = Error_none();
+		}
 
 		Test_assert(t, "refusedReference", AtomicI64_load(&deviceRef->refCount) == before);
 	}
