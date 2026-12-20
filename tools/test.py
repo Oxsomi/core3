@@ -231,6 +231,15 @@ def main():
 		out = run(exe, ["file", "data", "-input", oiDLtext], contains=["length = 5", "length = 4"])
 		check(out.count("length =") == 3, "oiDL --ascii -> exactly 3 line entries")
 
+		# oiDL to a .txt joins the entries with newlines; an entry over the in-memory limit stays streamed.
+		bigLine = "x" * 200000
+		bigTxt = p("bigline.txt"); write(bigTxt, bigLine + "\nend")
+		bigTxtDL = p("bigline.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigTxt, "-output", bigTxtDL, "--ascii"], contains=["Converted"])
+		bigTxtOut = p("bigline_out.txt")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigTxtDL, "-output", bigTxtOut], contains=["Converted"])
+		check(read_bytes(bigTxtOut) == (bigLine + "\nend").encode(), "oiDL from .txt joins a streamed and a loaded entry")
+
 		# oiDL combine concatenates entries: 3 + 2 -> 5.
 		lines2 = p("lines2.txt"); write(lines2, "delta\nepsilon")
 		oiDL2 = p("lines2.oiDL")
@@ -240,6 +249,30 @@ def main():
 			contains=["Combined"])
 		out = run(exe, ["file", "data", "-input", combined])
 		check(out.count("length =") == 5, "oiDL combine (3 + 2) -> exactly 5 entries")
+
+		# oiDL from a single file: the entry holds the file's bytes.
+		single = p("single.bin")
+		write(single, "hello-bytes")
+		singleDL = p("single.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", single, "-output", singleDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", singleDL], contains=["length = 11"])
+		singleOut = p("singleOut")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", singleDL, "-output", singleOut], contains=["Converted"])
+		check(read_bytes(os.path.join(singleOut, "0.bin")) == b"hello-bytes",
+			"oiDL from a single file holds the file's bytes")
+
+		# An entry over the 128 KiB in-memory limit stays in the stream until it is loaded.
+		big = bytes(i % 251 for i in range(204800))
+		bigdl = p("bigdl"); os.makedirs(bigdl)
+		with open(os.path.join(bigdl, "big.bin"), "wb") as f:
+			f.write(big)
+		bigDL = p("bigdl.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigdl, "-output", bigDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", bigDL], contains=["length = 204800"])
+		run(exe, ["file", "data", "-input", bigDL, "-entry", "0"], contains=["Section has 204800 bytes."])
+		bigOut = p("bigout")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigDL, "-output", bigOut], contains=["Converted"])
+		check(read_bytes(os.path.join(bigOut, "0.bin")) == big, "oiDL from writes a streamed entry's bytes")
 
 		# ---- aes key input: -aes / -aes-file / --aes-stdin -----------------------------------------
 		# The GMAC tag depends only on (input, key), so the same key supplied three ways must produce the identical tag.
@@ -278,6 +311,26 @@ def main():
 		run(exe, ["file", "encr", "-input", plain, "-output", encf, "-aes-file", keyhex], contains=["Converted"])
 		run(exe, ["file", "decr", "-input", encf, "-output", decf, "-aes-file", keyhex], contains=["Converted"])
 		check(read_bytes(decf) == read_bytes(plain) and read_bytes(decf) != b"", "encr/decr round-trip via -aes-file")
+
+		# --aes-stdin must reach the converters and encr/decr just like -aes and -aes-file do
+		encs = p("plain.encs")
+		code, _ = call(exe, ["file", "encr", "-input", plain, "-output", encs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "list", "-oiCA", encs])[0] != 0, "encr --aes-stdin encrypts")
+
+		decs = p("plain.decs")
+		code, _ = call(exe, ["file", "decr", "-input", enc, "-output", decs, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and read_bytes(decs) == read_bytes(plain), "decr --aes-stdin round-trip")
+
+		stdinDL = p("stdin.oiDL")
+		code, _ = call(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", stdinDL, "--aes-stdin"], stdin=AES_KEY)
+		check(code == 0 and call(exe, ["file", "data", "-input", stdinDL])[0] != 0, "oiDL to --aes-stdin encrypts")
+
+		keyDL = p("key.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", keyDL, "-aes", AES_KEY], contains=["Converted"])
+		code, out = call(exe, ["file", "from", "-format", "oiDL", "-input", keyDL, "-output", p("key_dl_out"), "--aes-stdin"],
+			stdin=AES_KEY)
+		check(code == 0 and "Converted" in out, "oiDL from --aes-stdin decrypts")
+
 		run(exe, ["file", "encr", "-input", plain, "-output", p("plain.nokey")], want_fail=True)
 
 		# ---- file utilities -----------------------------------------------------------------------
@@ -297,6 +350,12 @@ def main():
 		run(exe, ["file", "copy", "-input", hello, "-output", hello2])
 		run(exe, ["file", "cmp", "-input", hello, "-input2", hello2], contains=["identical"])
 		run(exe, ["file", "cmp", "-input", hello, "-input2", plain], contains=["differ"])
+
+		# copying a file onto itself must be refused: opening -output for write truncates it before -input is read
+		selfCopy = p("self.txt")
+		write(selfCopy, "keep-me")
+		run(exe, ["file", "copy", "-input", selfCopy, "-output", os.path.join(".", selfCopy)], want_fail=True)
+		check(read_bytes(selfCopy) == b"keep-me", "file copy onto itself keeps the file")
 
 		newdir = p("newdir")
 		run(exe, ["file", "mkdir", "-input", newdir])
@@ -361,6 +420,22 @@ def main():
 		run(exe, ["file", "del", "-oiCA", encCA, "-input", "f1.txt", "-aes", aesKey], contains=["Updated archive"])
 		run(exe, ["file", "count", "-oiCA", encCA, "-aes", aesKey], contains=["2 files, 1 folders"])
 		check(call(exe, ["file", "count", "-oiCA", encCA])[0] != 0, "mutated archive is still encrypted (needs -aes)")
+
+		# del with an -output that is the -oiCA itself: the 200 KiB entry is over the 128 KiB stream threshold,
+		# so truncating the output would drop its data from the read stream before it is written back
+		bigca = p("bigca")
+		os.makedirs(bigca)
+		big = bytes(i % 251 for i in range(204800))
+		with open(os.path.join(bigca, "big.bin"), "wb") as f:
+			f.write(big)
+		write(os.path.join(bigca, "small.txt"), "small")
+		bigCA = p("big.oiCA")
+		run(exe, ["file", "to", "-format", "oiCA", "-input", bigca, "-output", bigCA], contains=["Converted"])
+		run(exe, ["file", "del", "-oiCA", bigCA, "-input", "small.txt", "-output", os.path.join(".", bigCA)],
+			contains=["Updated archive"])
+		bigOut = p("big_out.bin")
+		run(exe, ["file", "from", "-format", "oiCA", "-input", bigCA, "-output", bigOut], contains=["Converted"])
+		check(read_bytes(bigOut) == big, "file del onto its own -oiCA keeps the other entries")
 
 		# ---- file package -------------------------------------------------------------------------
 		section("file package")
