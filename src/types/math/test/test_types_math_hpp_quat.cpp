@@ -20,7 +20,7 @@
 
 //types/math/test/test_types_math_hpp_quat.cpp
 
-//The quaternion math itself is tested in test_types_math_quat.c
+//The quaternion math itself is tested with the C tests.
 
 #include "types/math/quat.hpp"
 #include "types/math/mat.hpp"

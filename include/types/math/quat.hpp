@@ -23,7 +23,7 @@
 #pragma once
 #include "types/math/vec4f.hpp"
 
-//Operator sugar over the C QuatF32. Which way a quaternion rotates and which functions take degrees is in quat.h.
+//Operator sugar over the C QuatF32.
 
 namespace oxc {
 
