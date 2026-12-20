@@ -252,6 +252,11 @@ else()
 	if(useLTO)
 		list(APPEND OXC3_BUILD_COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
 		list(APPEND OXC3_BUILD_LINK_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
+
+		# LTO merges the C and C++ views of the same structs, where type based alias analysis can drop or reorder stores.
+		# GCC generates code at link time, so the flag goes on the link line as well.
+		list(APPEND OXC3_BUILD_COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-fno-strict-aliasing>")
+		list(APPEND OXC3_BUILD_LINK_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-fno-strict-aliasing>")
 	endif()
 
 	# `{ 0 }` is the idiomatic zero-initializer, but -Wextra flags it when the C headers compile as C++ (oxc::c) where `{}` isn't valid C.
