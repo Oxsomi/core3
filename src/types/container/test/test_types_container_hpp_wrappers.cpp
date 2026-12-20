@@ -34,6 +34,7 @@
 #include "types/container/buffer.hpp"
 #include "types/container/texture_format.hpp"
 #include "types/base/time.hpp"
+#include "types/base/thread.hpp"
 #include "types/base/c8.hpp"
 #include "types/base/error.hpp"
 #include "types/math/flp.hpp"
@@ -294,15 +295,28 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 	//object at all, and that they forward to the C.
 
 	{
-		const c::Ns before = Time::now();
+		using namespace oxc::c;
+
+		const Ns before = Time::now();
 		Test_assert(t, "Time: now is non-zero", before != 0);
 		Test_assert(t, "Time: dns", Time::dns(100, 400) == 300);
-		Test_assert(t, "Time: elapsed is monotonic-ish", Time::now() >= before);
 
-		c::Date date{};
+		const Ns start = Time::monotonic();
+		Test_assert(t, "Time: monotonic clock available", start != U64_MAX);
+		const Ns next = Time::monotonic();
+		Test_assert(t, "Time: readings never decrease", next != U64_MAX && next >= start);
+
+		Test_assert(t, "Time: sleep between samples", oxc::Thread::sleep(2 * MS));
+		const Ns end = Time::monotonic();
+		Test_assert(t, "Time: monotonic clock advances", end != U64_MAX && end > next);
+
+		Date date{};
 		Test_assert(t, "Time: getDate round trips", (
 			Time::getDate(before, &date, false) && date.year >= 1970
 		));
+	}
+
+	{
 
 		Test_assert(t, "C8: isUpperCase", C8::isUpperCase('A') && !C8::isUpperCase('a'));
 		Test_assert(t, "C8: isLowerCase", C8::isLowerCase('z') && !C8::isLowerCase('Z'));
