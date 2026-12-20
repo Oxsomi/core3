@@ -133,6 +133,14 @@ if(EnableTests AND OxC3TestExecutables)
 
 		include(../../../cmake/oxc3.cmake)
 
+		# The graphics commands are the only ones that reach a device, so the suite needs one only when they are built in.
+
+		set(cliTestGpu "")
+
+		if(CLIGraphics)
+			set(cliTestGpu GPU)
+		endif()
+
 		oxc3_add_test_command(
 			NAME        OxC3_cli_test
 			TARGET      OxC3
@@ -140,6 +148,7 @@ if(EnableTests AND OxC3TestExecutables)
 			COMMAND     ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/test.py $<TARGET_FILE_DIR:OxC3>
 			WORKING_DIR $<TARGET_FILE_DIR:OxC3>
 			DATA        ${CMAKE_SOURCE_DIR}/tools/test.py
+			${cliTestGpu}
 		)
 
 		# Drives DXC through the CLI, so it needs the leak suppressions the shader compiler test documents.

@@ -101,42 +101,6 @@ through the existing refcounting. Pairs with the wanted on-disk pipeline cache.
 
 ## 6. Documentation (docs/graphics_api.md)
 
-Signature drift (examples don't compile as written):
-
-- `GraphicsDeviceRef_create` example (197-205) misses `reservedDescriptors` (`device.h:408`).
-- The functions listing (242-515) drops `GraphicsDeviceRef *` and the `GraphicsDeviceRef_` prefix throughout.
-- `startScope` (622-624, 2188) shows 5 by-value arguments; the real call (`commands.h:90-100`) takes list
-  pointers, flags, name, predicate and predicateOffset, and 2203 wrongly says dependencies are the last parameter.
-- TLAS example (1653-1663): a spurious NULL; `instanceList` and the name passed by value where `tlas.h:175` wants
-  pointers.
-- Names passed by value instead of `const CharString*` at 869, 910, 949, 984, 1560-1573.
-- `getFirstShaderEntry` (1218-1225) shows 6 arguments; the header takes 7 (uniforms missing).
-- `startRenderExt` (2000-2006) passes colors and depth-stencil info by value.
-- `setViewportAndScissor` (1727) misses `e_rr`.
-- `PipelineRaytracingInfo` (1175-1194) lists fields that no longer exist; 1086 names a nonexistent
-  `PipelineRaytracingInfoExt`.
-- `PipelineGraphicsInfo`: `.stageCount` doesn't exist (1171, 1262); `attachmentFormatsExt` is given
-  `ETextureFormat_BGRA8` where it needs `ETextureFormatId`; `depthFormatExt` is `EDepthStencilFormat`.
-- `PipelineStage` is described as a Buffer plus a stage (1076-1080, 1171); the real struct
-  (`pipeline_structs.h:99`) is binaryId, shFileId, stageType, localShaderId, groupId.
-- `EGraphicsResourceFlag_ShaderRW` (981) doesn't exist; `ExposeBindless*` is never documented.
-- `ReadASExt` should be `ASReadExt` (1390-1398); Uniform and Predicate are missing from that list.
-- `EWindowFlags_IsVirtual` (803) doesn't exist; the real check is `EWindowType_Virtual`.
-- `ESamplerFilterMode_*` lives in the oiPL headers, which nothing tells the reader.
-
-Stale or contradicting STATUS.md:
-
-- MSL and WGSL listed as compile types (1352-1360); STATUS says design only.
-- `compile.bat` / `compile_debug.bat` referenced (1364) but gone; the CLI does this now.
-- Shader include path given as `inc/.../resources.hlsl` and `types.hlsl` (1357-1358); the real files are
-  `include/shader_compiler/shaders/resources.hlsli` and `types.hlsli`.
-- "Resources require bindless" (1357, 2163) contradicts DisableBindless and caller-owned layouts.
-- "Buffering not exposed" (832) is wrong: `EGraphicsBufferingMode` is exposed.
-- Mesh shaders and VRS listed as capabilities (139-141, README:81) with no warning that `dispatchMesh` has no
-  runtime path.
-- The scope dependency docs (2201-2222) present Unconditional as working; roadmap says it emits no barrier.
-- The Sampler section (864) says the sampler array is accessible; it is opt-in (221, 2070).
-
 Incomplete examples: `...` placeholders (1214, 1241, 1245, 1275, 1285-1291, 1342); `//TODO: Bind compute shader(s)
 and dispatch` (2189); a `**TODO**` on renderPass/subPass (1204) although both fields exist; undeclared variables
 (902, 943, 975, 1228, 1272, 1338, 1372, 1493, 1632); shader ownership inconsistent (freeing a "list" at 1233/1278

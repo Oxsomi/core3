@@ -143,7 +143,7 @@
 
 				gotoIfError3(clean, GraphicsDeviceRef_create(
 					instanceRef, &infos.ptr[i], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-					NULL, NULL, &deviceRef, e_rr
+					NULL, NULL, NULL, &deviceRef, e_rr
 				));
 				
 				RefPtr_dec(&deviceRef);
@@ -174,12 +174,18 @@
 		GraphicsDeviceRef *deviceRef = NULL;
 		Error err = Error_none();
 
+		if(info->ignored) {
+			Log_debugLnx("\tMemory in use: (unavailable, the adapter is ignored)");
+			return;
+		}
+
 		//Querying live memory requires a real device.
 		//If creation fails (e.g. a build without embedded graphics shaders, or a driver issue) we just note it
 		// rather than dumping the full error/stacktrace per device.
 
 		if(!GraphicsDeviceRef_create(
-			instanceRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, &deviceRef, &err
+			instanceRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &deviceRef,
+			&err
 		)) {
 			Log_debugLnx("\tMemory in use: (unavailable, couldn't create a device to query)");
 			return;

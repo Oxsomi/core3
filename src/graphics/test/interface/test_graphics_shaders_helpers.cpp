@@ -192,6 +192,28 @@ namespace oxc { namespace gfxtest {
 		return c::Test_assert(t, "wait", dev.wait(&t->err)) && ok;
 	}
 
+	c::Bool bigBufferFits(Device &dev, c::U64 size, c::EGraphicsResourceFlag &flags) noexcept {
+
+		const c::GraphicsDeviceCapabilities &caps = dev.info().capabilities;
+
+		if(size > 2 * c::GIBI || size > caps.maxBufferSize || size > caps.maxAllocationSize)
+			return false;
+
+		for(c::U8 i = 0; i < 2; ++i) {
+
+			const c::Bool local = !i;
+			const c::U64 used = dev.getMemoryBudget(local);
+			const c::U64 total = c::U64_min(local ? caps.dedicatedMemory : caps.sharedMemory, dev.getMemoryLimit(local));
+
+			if(used < total && size <= (total - used) / 2) {
+				flags = local ? c::EGraphicsResourceFlag_None : c::EGraphicsResourceFlag_CPUAllocatedBit;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	namespace {
 
 		void countPull(void *resource, void *context) {
@@ -213,6 +235,34 @@ namespace oxc { namespace gfxtest {
 
 			for(c::U64 i = 0; i < 64 && (i + 1) * 4 <= result->len; ++i)
 				result->pixels[i] = ((const c::U32*)data->ptr)[i];
+		}
+
+		//The mismatch is logged with the count and the first bad texel, so a failing draw says which one it
+		// was and how wrong it was.
+
+		c::Bool pixelsMatch(c::Test *t, const Device &dev, const c::TestShaderPixels &pixels, c::U32 expected) noexcept {
+
+			c::U32 matching = 0;
+			c::U64 firstBad = 64;
+
+			for(c::U64 i = 0; i < 64; ++i) {
+
+				if(pixels.pixels[i] == expected)
+					++matching;
+
+				else if(firstBad == 64)
+					firstBad = i;
+			}
+
+			if(matching != 64)
+				Log::debugLn(
+					*dev.alloc(),
+					"-- pixelsMatch: %" PRIu32 " of 64 texels matched, expected %08X, first mismatch at %"
+					PRIu64 " was %08X",
+					matching, expected, firstBad, pixels.pixels[firstBad]
+				);
+
+			return c::Test_assert(t, "pixelsMatch", matching == 64);
 		}
 	}
 
@@ -257,32 +307,31 @@ namespace oxc { namespace gfxtest {
 		if(!pullPixels(t, dev, emptyList, target, pixels))
 			return false;
 
-		c::U32 matching = 0;
-		c::U64 firstBad = 64;
+		return pixelsMatch(t, dev, pixels, expected);
+	}
 
-		for(c::U64 i = 0; i < 64; ++i) {
+	//A pull moves its own data, so this form drives it with a submit that carries no command list.
 
-			if(pixels.pixels[i] == expected)
-				++matching;
+	c::Bool pullPixels(c::Test *t, Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels) noexcept {
 
-			else if(firstBad == 64)
-				firstBad = i;
-		}
+		c::Bool ok = c::Test_assert(t, "queuePixelPull", c::TextureRef_pullRegion(
+			target, 0, 0, 0, 0, 0, 0, 0, pixelPull, &pixels, &t->err
+		));
 
-		//Every draw in a module checks its target through this one helper, so a failure otherwise says only
-		//"pixelsMatch" with no way to tell WHICH draw produced it or how wrong it was. That is the difference
-		//between an intermittent CI failure being diagnosable and being a shrug, so the mismatch says what it
-		//actually got and where.
+		ok &= c::Test_assert(t, "submit", dev.submit({}, {}, 0, 0, &t->err));
+		ok &= c::Test_assert(t, "wait", dev.wait(&t->err));
+		ok &= c::Test_assert(t, "pixelPullCompleted", pixels.count == 1);
+		return c::Test_assert(t, "pixelPullLen", pixels.len == 64 * 4) && ok;
+	}
 
-		if(matching != 64)
-			Log::debugLn(
-				*dev.alloc(),
-				"-- pixelsMatch: %" PRIu32 " of 64 texels matched, expected %08X, first mismatch at %"
-				PRIu64 " was %08X",
-				matching, expected, firstBad, pixels.pixels[firstBad]
-			);
+	c::Bool checkPixels(c::Test *t, Device &dev, c::RefPtr *target, c::U32 expected) noexcept {
 
-		return c::Test_assert(t, "pixelsMatch", matching == 64);
+		c::TestShaderPixels pixels{};
+
+		if(!pullPixels(t, dev, target, pixels))
+			return false;
+
+		return pixelsMatch(t, dev, pixels, expected);
 	}
 
 	//The swap itself is the C helper below, which the unconverted modules still call directly; this only
@@ -455,7 +504,7 @@ namespace oxc { namespace c {
 		)))
 			return false;
 
-		//The adapter has to be the same one the suite handed us, matched by name
+		//The adapter has to be the same one the suite handed us, matched by name (not an ignored one)
 
 		GraphicsInstance *ownInstance = GraphicsInstanceRef_ptr(*ownInstanceRef);
 		Bool created = false;
@@ -463,13 +512,13 @@ namespace oxc { namespace c {
 		if (Test_assert(t, "ownDeviceInfos", GraphicsInstance_getDeviceInfos(ownInstance, &deviceInfos, NULL, &t->err))) {
 
 			for(U64 i = 0; i < deviceInfos.length; ++i)
-				if (Buffer_eq(
+				if(!deviceInfos.ptr[i].ignored && Buffer_eq(
 					Buffer_createRefConst(deviceInfos.ptr[i].name, sizeof(deviceInfos.ptr[i].name)),
 					Buffer_createRefConst(device->info.name, sizeof(device->info.name))
 				)) {
 					created = Test_assert(t, "createOwnDevice", GraphicsDeviceRef_create(
 						*ownInstanceRef, &deviceInfos.ptr[i], EGraphicsDeviceFlags_None,
-						EGraphicsBufferingMode_Default, NULL, NULL, ownDeviceRef, &t->err
+						EGraphicsBufferingMode_Default, NULL, NULL, NULL, ownDeviceRef, &t->err
 					));
 
 					break;

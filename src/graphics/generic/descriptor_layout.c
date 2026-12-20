@@ -25,6 +25,7 @@
 #include "graphics/generic/descriptor_layout.h"
 #include "formats/oiPL/pl_file.h"
 #include "graphics/generic/device.h"
+#include "graphics/generic/bindless_descriptor.h"
 #include "formats/oiSH/sh_file.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/string.h"
@@ -154,7 +155,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 	//The sampler forms share storage, so one term catches an info that already bakes either of them; detect
 	// replaces flags wholesale below, which would strand the list and lie about which form it holds.
 
-	if(info->bindings.ptr || info->immutableSamplers.ptr)
+	if(info->bindings.ptr || info->bindingNames.ptr || info->immutableSamplers.ptr)
 		retError(clean, Error_invalidParameter(
 			4, 0, "DescriptorLayoutInfo_detect()::info was already defined, possible memleak"
 		));
@@ -194,14 +195,19 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			"DescriptorLayoutInfo_detect() internalStaticSamplers is not an input value"
 		));
 
-	if(pushDescriptorInfo)
-		pushDescriptorInfo->flags =
-			(flags &~ EDescriptorLayoutFlags_AllowBindlessAny) | EDescriptorLayoutFlags_HasPushDescriptors;
-
-	if(pushDescriptorInfo && (pushDescriptorInfo->bindings.length || pushDescriptorInfo->immutableSamplers.ptr))
+	if (
+		pushDescriptorInfo && (
+			pushDescriptorInfo->bindings.ptr || pushDescriptorInfo->bindingNames.ptr ||
+			pushDescriptorInfo->immutableSamplers.ptr
+		)
+	)
 		retError(clean, Error_invalidParameter(
 			4, 0, "DescriptorLayoutInfo_detect()::pushDescriptorInfo must be empty"
 		));
+
+	if(pushDescriptorInfo)
+		pushDescriptorInfo->flags =
+			(flags &~ EDescriptorLayoutFlags_AllowBindlessAny) | EDescriptorLayoutFlags_HasPushDescriptors;
 
 	info->flags = flags;
 	init = true;
@@ -338,7 +344,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			U32 visibility = 0;
 
 			if ((reg->reg.isUsedFlag >> binaryType) & 1)
-				visibility |= (U32) 1 << binary->entries.ptr[i].stage;
+				visibility |= (U32) 1 << entryInfo->stage;
 
 			//Unique register, create another
 
@@ -753,9 +759,22 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 
 	Bool anySampler = false, anyResource = false;
 
+	//SPIRV can't repeat a binding in a space, DXIL can't overlap registers of the same type
+
+	const Bool isVulkan = GraphicsInstanceRef_ptr(device->instance)->api == EGraphicsApi_Vulkan;
+	const EGfxBinaryType binaryType = isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL;
+
 	for(U64 i = 0; i < info->bindings.length; ++i) {
 
 		DescriptorBinding b = info->bindings.ptr[i];
+
+		for(U64 j = 0; j < i; ++j)
+			if(DescriptorBinding_overlaps(
+				&info->bindings.ptr[j], b.registerType, &b.binding, b.count, binaryType, false
+			))
+				retError(clean, Error_invalidOperation(
+					3, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i] overlaps another binding"
+				));
 
 		if(b.registerType == EGfxRegisterType_PushConstants)
 			retError(clean, Error_invalidOperation(
@@ -801,6 +820,20 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 					"GraphicsDeviceRef_createDescriptorLayout() an immutable sampler binding can't be an array; "
 					"a dynamically indexed sampler array needs real descriptors"
 				));
+
+			//A baked sampler has to belong to the device the layout is created on.
+			//The static form is created by this device itself, so only the ref form is compared.
+
+			if(!(info->flags & EDescriptorLayoutFlags_InternalStaticSamplers)) {
+
+				SamplerRef *baked = info->immutableSamplers.ptr[samplerIndex - 1];
+
+				if(SamplerRef_ptr(baked)->device != dev)
+					retError(clean, Error_unsupportedOperation(
+						0, "GraphicsDeviceRef_createDescriptorLayout()::info.immutableSamplers's device is "
+						"incompatible"
+					));
+			}
 		}
 
 		//A push descriptor set has no descriptors of its own to write a sampler into, and D3D12 has no root
@@ -819,6 +852,14 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 				"ordinary sampler binding)"
 			));
 
+		//All push descriptors of a layout share one register space, so a layout is valid on every API or on none.
+
+		if(isPushDescriptor && b.binding.space != info->bindings.ptr[0].binding.space)
+			retError(clean, Error_invalidParameter(
+				1, 0,
+				"GraphicsDeviceRef_createDescriptorLayout() all push descriptors in a layout must share one register space"
+			));
+
 		//A baked sampler lives in the layout itself, so it takes no descriptor and no root table. It must not
 		// make the layout look like one a bindless sampler can be allocated into, nor cost a root signature
 		// DWORD, nor make a backend bind a sampler table the signature never declared.
@@ -834,8 +875,15 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 			e_rr
 		));
 
-		if ((info->flags & EDescriptorLayoutFlags_AllowBindlessAny) && b.count > 1)
+		if((info->flags & EDescriptorLayoutFlags_AllowBindlessAny) && b.count > 1) {
+
+			if(b.count > BindlessDescriptor_MaxArrayCount)
+				retError(clean, Error_invalidOperation(
+					4, "GraphicsDeviceRef_createDescriptorLayout()::info.bindings[i].count doesn't fit in a BindlessDescriptor"
+				));
+
 			++bindlessTypes;
+		}
 	}
 
 	if(bindlessTypes > 15)

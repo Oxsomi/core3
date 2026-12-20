@@ -61,8 +61,11 @@ namespace oxc { namespace c {
 
 #include "types/math/vec4f.hpp"
 #include "types/math/vec4i.hpp"
+#include "types/math/vec2f.hpp"
+#include "types/math/vec2i.hpp"
 
-//Conversions between oxc::F32x4 and oxc::I32x4, mirroring the C vec_cvt.h.
+//Conversions between the vector wrappers, mirroring the C vec_cvt.h: F32x4 <-> I32x4,
+// F32x2 <-> I32x2, and the width changes between the two widths.
 
 namespace oxc {
 
@@ -70,16 +73,33 @@ namespace oxc {
 		#include "types/math/vec_cvt.h"
 	}
 
-	//Conversions between the two vector flavours.
-	//Free functions rather than members, so neither vec4f.hpp nor vec4i.hpp has to know about the other -
-	// the same reason the C keeps these in vec_cvt.h instead of vec4f.h / vec4i.h.
+	//Conversions between the vector flavours.
+	//Free functions rather than members, so neither the float header nor the integer header has to know
+	// about the other - the same reason the C keeps these in vec_cvt.h instead of vec4f.h / vec4i.h.
 	//
 	//  cast*  reinterprets the bits (F32 1.0f <-> I32 0x3F800000)
 	//  to*    converts the value    (F32 1.9f -> I32 1)
+	//  from*  changes the width     (F32x4 -> its low two components as an F32x2)
 
 	[[nodiscard]] inline I32x4 castI32x4(const F32x4 &v) noexcept { return c::I32x4_bitsF32x4(v.handle()); }
 	[[nodiscard]] inline F32x4 castF32x4(const I32x4 &v) noexcept { return c::F32x4_bitsI32x4(v.handle()); }
 
 	[[nodiscard]] inline I32x4 toI32x4(const F32x4 &v) noexcept { return c::I32x4_fromF32x4(v.handle()); }
 	[[nodiscard]] inline F32x4 toF32x4(const I32x4 &v) noexcept { return c::F32x4_fromI32x4(v.handle()); }
+
+	//The 2-wide bits pair is declared in vec2i.h, like the 4-wide bits pair is declared in vec4i.h.
+
+	[[nodiscard]] inline I32x2 castI32x2(const F32x2 &v) noexcept { return c::I32x2_bitsF32x2(v.handle()); }
+	[[nodiscard]] inline F32x2 castF32x2(const I32x2 &v) noexcept { return c::F32x2_bitsI32x2(v.handle()); }
+
+	[[nodiscard]] inline I32x2 toI32x2(const F32x2 &v) noexcept { return c::I32x2_fromF32x2(v.handle()); }
+	[[nodiscard]] inline F32x2 toF32x2(const I32x2 &v) noexcept { return c::F32x2_fromI32x2(v.handle()); }
+
+	//Width changes, named after the C they wrap; the return type tells you the direction.
+
+	[[nodiscard]] inline F32x2 fromF32x4(const F32x4 &v) noexcept { return c::F32x2_fromF32x4(v.handle()); }
+	[[nodiscard]] inline F32x4 fromF32x2(const F32x2 &v) noexcept { return c::F32x4_fromF32x2(v.handle()); }
+
+	[[nodiscard]] inline I32x2 fromI32x4(const I32x4 &v) noexcept { return c::I32x2_fromI32x4(v.handle()); }
+	[[nodiscard]] inline I32x4 fromI32x2(const I32x2 &v) noexcept { return c::I32x4_fromI32x2(v.handle()); }
 }

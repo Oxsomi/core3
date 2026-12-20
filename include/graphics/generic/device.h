@@ -387,9 +387,9 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
-	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame), and the largest region GraphicsDeviceRef_shrinkStagingBuffer
-	// settled on, below which no shrink goes (0 until the application asks for one)
+	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, the frames
+	// since the last check or resize (GraphicsDeviceRef_handleNextFrame), and the largest region
+	// GraphicsDeviceRef_shrinkStagingBuffer settled on, below which no shrink goes (0 until the application asks for one)
 
 	U32 stagingPeakKiB, stagingQuietFrames;
 	U64 stagingFloor;
@@ -408,7 +408,7 @@ typedef struct GraphicsDevice {
 	ListU64 pipelineSizes;
 
 	AtomicI64 pipelineKnownIRBytes;         //The IR size of the pipelines in pipelineBytes, to compare the estimate with
-	U8 padding[32];
+	U64 platform[4];                        //The platform part of the device, set up with the device; see device_internal.h
 
 } GraphicsDevice;
 
@@ -430,6 +430,12 @@ const Allocator *GraphicsDeviceRef_getAlloc(GraphicsDeviceRef *device);
 
 const GraphicsObjectTypes *GraphicsDevice_getTypes(const GraphicsDevice *device);
 const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device);
+
+//The submit counters, read under the device lock: a submit moves submitId and a wait moves
+// completedSubmitId, both under that same lock.
+
+U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef);
+U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef);
 
 //Fills info with the layout OxC3 uses by default, so a caller can start from it rather than from nothing.
 //The bindings own no memory the caller has to free beyond what DescriptorLayoutInfo_free releases.
@@ -466,6 +472,8 @@ Bool GraphicsDevice_defaultBindlessLayout(
 // bindful descriptor tables can be created from the device's own heap (Device defaultHeap) and live beside
 // the bindless set without a second heap and the heap switch a second heap costs.
 //Every field adds, maxDescriptorTables included, since the default table takes the one the heap starts with.
+//pipelineCache is a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the device
+// builds its own pipelines; a blob from another API, device or driver is ignored and creation still succeeds.
 
 typedef struct DescriptorHeapInfo DescriptorHeapInfo;
 
@@ -476,6 +484,7 @@ Bool GraphicsDeviceRef_create(
 	EGraphicsBufferingMode bufferingMode,
 	const DescriptorLayoutInfo *bindlessLayout,        //NULL for OxC3's default layout
 	const DescriptorHeapInfo *reservedDescriptors,     //NULL for no extra capacity
+	const Buffer *pipelineCache,                       //NULL or empty for no cache
 	GraphicsDeviceRef **device,
 	Error *e_rr
 );
@@ -523,6 +532,35 @@ U64 GraphicsDeviceRef_getMemoryBudget(GraphicsDeviceRef *deviceRef, Bool isDevic
 //isDeviceLocal is as for getMemoryBudget, and an iGPU/CPU returns 0 for device local.
 //It returns U64_MAX on error (e.g. nullptr) and where the api reports no budget.
 U64 GraphicsDeviceRef_getMemoryLimit(GraphicsDeviceRef *deviceRef, Bool isDeviceLocal);
+
+//Where the OS keeps the process's video memory on the device's adapter (all of the process's devices on it together).
+//The memory in use (GraphicsDeviceRef_getMemoryBudget) still counts what the OS moved to host memory to make room for
+// other processes, and the device then reads that over the bus; demoted is that part, in bytes, and demotedByClass splits
+// it by residency priority class (minimum, low, normal, high, maximum).
+//budget and usage are the OS's figures for the same video memory, as GraphicsDeviceRef_getMemoryLimit and _getMemoryBudget.
+
+typedef enum EGraphicsResidencyClass {
+	EGraphicsResidencyClass_Minimum,
+	EGraphicsResidencyClass_Low,
+	EGraphicsResidencyClass_Normal,
+	EGraphicsResidencyClass_High,
+	EGraphicsResidencyClass_Maximum,
+	EGraphicsResidencyClass_Count
+} EGraphicsResidencyClass;
+
+typedef struct GraphicsDeviceResidency {
+	U64 budget, usage, demoted;
+	U64 demotedByClass[EGraphicsResidencyClass_Count];
+} GraphicsDeviceResidency;
+
+//False with a zeroed result where the platform doesn't report it (the docs name the platforms that do), and only for
+// an adapter with a LUID (EGraphicsFeatures_LUID). A dedicated adapter's video memory only: on an integrated one
+// nothing can be demoted.
+//A null result is refused with false too, and a null or foreign deviceRef leaves a zeroed result: result is zeroed on every
+// false return after the null result check.
+//Thread safe: the platform's query entry is looked up once when the device is created, so a call resolves nothing,
+// and result is only written by the calling thread.
+Bool GraphicsDeviceRef_getResidency(GraphicsDeviceRef *deviceRef, GraphicsDeviceResidency *result);
 
 //Turns the allocator's over budget fallbacks off for allocations made after the call (GraphicsDeviceRef_getMemoryLimit).
 //Forbids are counted per device: forbid true takes one and false gives one back; none is taken by default.

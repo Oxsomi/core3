@@ -165,8 +165,7 @@ namespace {
 	}
 
 	[[nodiscard]] c::U64 asSize(const gfx::Blas &blas) noexcept {
-		const c::BLAS *dat = blas.data();
-		return dat && dat->base.asBuffer ? c::bufferOf(dat->base.asBuffer)->resource.size : 0;
+		return blas.bufferSize();
 	}
 }
 
@@ -376,6 +375,8 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 						c::Test_assert(t, "adoptingTlasMarkedStale",
 							(tlas.data()->base.flagsExt & (c::U8) c::ETLASFlag_AddressesStale) != 0
 						);
+
+						gfxtest::submitRefusesRecordingList(t, dev, alloc, "recordingWithStaleTlas");
 
 						//The submit AFTER the compaction is refused while the TLAS still holds the old address,
 						// which is what keeps a moved structure from being traced. e_rr stays null; the refusal

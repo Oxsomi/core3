@@ -164,6 +164,7 @@ static inline U64 EFloatType_isZero(EFloatType type, U64 v) {
 
 //Rounds finite values to nearest with ties to even, including subnormals. Overflow produces infinity.
 //Negative values clamp to zero when the destination has no sign bit. NaNs preserve their sign and a quiet payload.
+//v must not have bits set above the width of type.
 U64 EFloatType_convert(EFloatType type, U64 v, EFloatType conversionType);
 
 //Auto-generated software float casts

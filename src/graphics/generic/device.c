@@ -478,6 +478,7 @@ void GraphicsDevice_free(void *deviceGeneric, const Allocator *alloc) {
 
 	GraphicsDevice_freeResourceRegistry(device, alloc);
 	ListU64_free(&device->pipelineSizes, alloc);
+	GraphicsDevice_freePlatform(device);
 	RefPtr_dec(&device->instance);
 }
 
@@ -994,6 +995,7 @@ Bool GraphicsDeviceRef_create(
 	EGraphicsBufferingMode bufferMode,
 	const DescriptorLayoutInfo *bindlessLayout,
 	const DescriptorHeapInfo *reservedDescriptors,
+	const Buffer *pipelineCache,
 	GraphicsDeviceRef **deviceRef,
 	Error *e_rr
 ) {
@@ -1020,9 +1022,12 @@ Bool GraphicsDeviceRef_create(
 			1, 0, "GraphicsDeviceRef_create()::*deviceRef wasn't NULL, probably indicates memleak"
 		));
 
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
+
+	gotoIfError3(clean, GraphicsDeviceInfo_checkUsable(info, instance->alloc, e_rr));
+
 	//Create RefPtr
 
-	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 	alloc = instance->alloc;
 
 	gotoIfError3(clean, RefPtr_create(&instance->types.device, deviceRef, e_rr));
@@ -1076,6 +1081,10 @@ Bool GraphicsDeviceRef_create(
 
 	gotoIfError3(clean, RefPtr_inc(instanceRef));
 	device->instance = instanceRef;
+
+	//The platform part of the device, set up with the device.
+
+	gotoIfError3(clean, GraphicsDevice_initPlatform(device, e_rr));
 
 	//Create mem alloc, set info/instance/pending resources
 
@@ -1342,6 +1351,11 @@ Bool GraphicsDeviceRef_create(
 	//Finish backend setup after the default layouts and per-frame buffers exist.
 
 	gotoIfError3(clean, GraphicsDevice_finishInitExt(*deviceRef, e_rr));
+
+	//The creation cache goes through the setter, before the internal pipelines are built, so they load from it.
+
+	if(pipelineCache && Buffer_length(*pipelineCache))
+		gotoIfError3(clean, GraphicsDeviceRef_setPipelineCache(*deviceRef, *pipelineCache, e_rr));
 
 	//Load prebuilt shaders
 
@@ -2178,6 +2192,11 @@ Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 new
 		newAllocations[i] = (AllocationBuffer) { 0 };
 	}
 
+	//The automatic shrink counts its 64 frames from here: what a frame uploads is only noted when its slot comes around
+	// again, so a load could lose the buffer it just grew
+
+	device->stagingQuietFrames = 0;
+
 clean:
 
 	for(U64 i = 0; i < sizeof(newAllocations) / sizeof(newAllocations[0]); ++i)
@@ -2263,6 +2282,10 @@ static Bool GraphicsDeviceRef_resizeStagingReadbackBuffer(GraphicsDeviceRef *dev
 		device->stagingReadbackAllocations[i] = newAllocations[i];
 		newAllocations[i] = (AllocationBuffer) { 0 };
 	}
+
+	//The automatic shrink counts its 64 frames from here, so the frames that grew the buffer keep it
+
+	device->stagingReadbackQuietFrames = 0;
 
 clean:
 
@@ -2773,6 +2796,8 @@ Bool GraphicsDeviceRef_submitCommands(
 
 	GraphicsDevice *device = NULL;
 	SpinLock *lockPtr = NULL;
+	ELockAcquire deviceAcq = ELockAcquire_Invalid;
+	U64 firstLock = 0;
 	Bool frameStarted = false;
 
 	//Validation
@@ -2793,16 +2818,13 @@ Bool GraphicsDeviceRef_submitCommands(
 	if(AtomicI64_load(&device->lossReported))
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() the device was lost"));
 
-	lockPtr = &device->lock;
-	ELockAcquire acq = SpinLock_lock(lockPtr, U64_MAX);
+	deviceAcq = SpinLock_lock(&device->lock, U64_MAX);
 
-	if(acq < ELockAcquire_Success)
+	if(deviceAcq < ELockAcquire_Success)
 		retError(clean, Error_invalidState(0, "GraphicsDeviceRef_submitCommands() couldn't acquire device lock"));
 
-	if(acq == ELockAcquire_Acquired)
-		gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
-
-	lockPtr = NULL;
+	firstLock = device->currentLocks.length;
+	ELockAcquire acq = ELockAcquire_Invalid;
 
 	//Empty lists are allowed only while uploads or pulls are pending; that submit only moves the data
 
@@ -2815,6 +2837,51 @@ Bool GraphicsDeviceRef_submitCommands(
 		retError(clean, Error_invalidOperation(
 			0, "GraphicsDeviceRef_submitCommands()::swapchains, commandLists, pending resources or pending pulls are required"
 		));
+
+	//Validate command lists
+
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
+
+		CommandListRef *cmdRef = commandLists->ptr[i];
+
+		if(!cmdRef || cmdRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_CommandList)
+			retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] is required"));
+
+		CommandList *cmd = CommandListRef_ptr(cmdRef);
+
+		if(cmd->device != deviceRef)
+			retError(clean, Error_unsupportedOperation(
+				0, "GraphicsDeviceRef_submitCommands()::commandLists[i]'s device and the current device are different"
+			));
+
+		//A list lock another thread holds means that thread is recording the list, so the submit refuses
+		// it instead of waiting while holding device->lock.
+
+		lockPtr = &cmd->lock;
+		acq = SpinLock_lock(lockPtr, 0);
+
+		if(acq == ELockAcquire_TimedOut) {
+			lockPtr = NULL;
+			retError(clean, Error_invalidState(
+				3, "GraphicsDeviceRef_submitCommands()::commandLists[i] is being recorded on another thread"
+			));
+		}
+
+		if(acq < ELockAcquire_Success) {
+			lockPtr = NULL;
+			retError(clean, Error_invalidState(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] couldn't be acquired"));
+		}
+
+		if(acq == ELockAcquire_Acquired)
+			gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
+
+		lockPtr = NULL;
+
+		if(cmd->state != ECommandListState_Closed)
+			retError(clean, Error_invalidParameter(
+				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
+			));
+	}
 
 	//A compaction MOVED a structure some TLAS had resolved, and none of the lists in this submit updates
 	//that TLAS. Letting it through would trace against a structure released when the frame completes, which
@@ -2852,41 +2919,6 @@ Bool GraphicsDeviceRef_submitCommands(
 				0,
 				"GraphicsDeviceRef_submitCommands() a BLAS was compacted out from under a TLAS that still "
 				"holds its old address, and no list in this submit updates it"
-			));
-	}
-
-	//Validate command lists
-
-	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
-
-		CommandListRef *cmdRef = commandLists->ptr[i];
-
-		if(!cmdRef || cmdRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_CommandList)
-			retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] is required"));
-
-		CommandList *cmd = CommandListRef_ptr(cmdRef);
-
-		if(cmd->device != deviceRef)
-			retError(clean, Error_unsupportedOperation(
-				0, "GraphicsDeviceRef_submitCommands()::commandLists[i]'s device and the current device are different"
-			));
-
-		lockPtr = &cmd->lock;
-		acq = SpinLock_lock(lockPtr, U64_MAX);
-
-		if(acq < ELockAcquire_Success) {
-			lockPtr = NULL;
-			retError(clean, Error_invalidState(1, "GraphicsDeviceRef_submitCommands()::commandLists[i] couldn't be acquired"));
-		}
-
-		if(acq == ELockAcquire_Acquired)
-			gotoIfError3(clean, ListSpinLockPtr_pushBack(&device->currentLocks, lockPtr, alloc, e_rr));
-
-		lockPtr = NULL;
-
-		if(cmd->state != ECommandListState_Closed)
-			retError(clean, Error_invalidParameter(
-				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
 			));
 	}
 
@@ -3064,12 +3096,15 @@ clean:
 	if(lockPtr)
 		SpinLock_unlock(lockPtr);
 
-	if (device) {
+	if(deviceAcq >= ELockAcquire_Success) {
 
-		for(U64 i = 0; i < device->currentLocks.length; ++i)
-			SpinLock_unlock(device->currentLocks.ptrNonConst[i]);
+		for(U64 i = device->currentLocks.length; i > firstLock; --i)
+			SpinLock_unlock(device->currentLocks.ptr[i - 1]);
 
-		ListSpinLockPtr_clear(&device->currentLocks, e_rr);
+		ListSpinLockPtr_resize(&device->currentLocks, firstLock, alloc, NULL);
+
+		if(deviceAcq == ELockAcquire_Acquired)
+			SpinLock_unlock(&device->lock);
 	}
 
 	return s_uccess;
@@ -3303,6 +3338,35 @@ const GraphicsObjectTypes *GraphicsDevice_getTypes(const GraphicsDevice *device)
 
 const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device) {
 	return GraphicsDevice_getTypes(GraphicsDeviceRef_ptr(device));
+}
+
+//Both counters are written under the device lock by a submit or a wait, so the reads take that lock too.
+
+static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, Bool completed) {
+
+	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
+		return 0;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		return 0;
+
+	const U64 counter = completed ? device->completedSubmitId : device->submitId;
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return counter;
+}
+
+U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef) {
+	return GraphicsDeviceRef_getCounter(deviceRef, false);
+}
+
+U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef) {
+	return GraphicsDeviceRef_getCounter(deviceRef, true);
 }
 
 Bool GraphicsDeviceRef_listShaderTargets(

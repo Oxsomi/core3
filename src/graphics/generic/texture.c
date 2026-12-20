@@ -401,7 +401,7 @@ U32 TextureRef_getCurrWriteHandle(TextureRef *tex, U32 subResource) {
 	return TextureRef_getCurrImage(tex, subResource).writeHandle;
 }
 
-Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device; }
+Bool TextureRef_isTexture(RefPtr *tex) { return TextureRef_getUnifiedTexture(tex, NULL).resource.device != NULL; }
 Bool TextureRef_isDepthStencil(TextureRef *tex) {
 	return tex && tex->refPtrType->typeId == (TypeId) EGraphicsTypeId_DepthStencil;
 }
@@ -438,10 +438,11 @@ void UnifiedTexture_free(TextureRef *textureRef) {
 
 	//Out of the registry before its API objects go, so a recycled handle is never named as this live texture
 
-	GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), textureRef);
+	if(texture->resource.type != EResourceType_DeviceTexture)
+		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), textureRef);
 
 	UnifiedTexture_freeExt(textureRef);
-	GraphicsResource_free(&texture->resource, textureRef);
+	GraphicsResource_free(&texture->resource, texture->resource.type == EResourceType_DeviceTexture ? NULL : textureRef);
 
 	texture->resource = (GraphicsResource) { 0 };
 }
