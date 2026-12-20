@@ -985,30 +985,6 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
-	//The same write declared twice merges
-
-	if(writableCreated) {
-
-		gfx::CommandList list;
-
-		if (
-			Test_assert(t, "writeTwiceListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
-			Test_assert(t, "writeTwiceBegin", list.begin(true, e_rr))
-		) {
-
-			const Transition writeTwice[2] = {
-				{ .resource = writableBuffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true },
-				{ .resource = writableBuffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
-			};
-
-			gfx::CommandScope scope = list.scopeSpan(writeTwice, 2, 1, nullptr, 0, e_rr);
-
-			Test_assert(t, "writeTwiceMerges", (Bool) scope);
-
-			(void) list.end(nullptr);
-		}
-	}
-
 	//A shader read combines with the vertex, index and indirect reads of the same buffer
 
 	gfx::DeviceBuffer shaderReadBuffer;

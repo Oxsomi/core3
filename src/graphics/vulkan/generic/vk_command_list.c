@@ -1697,10 +1697,6 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				if (!isImage) {
 
-					//A buffer's storage access comes only from the ShaderRead or ShaderWrite bit.
-
-					access = 0;
-
 					if(isShaderRead) {
 
 						access |= VK_ACCESS_2_SHADER_STORAGE_READ_BIT;

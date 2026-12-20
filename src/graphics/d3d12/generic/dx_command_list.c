@@ -2085,10 +2085,6 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				else {
 
-					//UNORDERED_ACCESS comes only from the ShaderWrite bit; read accesses start at 0.
-
-					access = 0;
-
 					if(isShaderRead) {
 
 						access = D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
