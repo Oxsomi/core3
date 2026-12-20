@@ -566,7 +566,7 @@ clean:
 #define LONG_NAME_LEN 240
  
 void Test_fileHandleHpp(Test *t);          //Defined in the C++ TU test_platforms_file_hpp.cpp
-void Test_filePlatformRows(Test *t);       //Defined in test/interface/<platform>/test_platforms_file_<platform>.cpp
+void Test_filePlatformRows(Test *t);
 
 static void Test_fileLongPath(Test *t) {
  
