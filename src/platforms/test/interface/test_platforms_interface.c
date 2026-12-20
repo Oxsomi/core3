@@ -2014,9 +2014,6 @@ static void Test_deferInterrupts(Test *t) {
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
-
-//Defined in the C++ TU test_platforms_allocator.cpp.
-
 void Test_platformsAllocatorAccounting(Test *t);
 
 // -- entry point ---------------------------------------------------------------
