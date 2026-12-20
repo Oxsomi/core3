@@ -148,6 +148,12 @@ namespace oxc { namespace gfxtest {
 
 	[[nodiscard]] c::Bool submitAndWait(c::Test *t, gfx::Device &dev, const gfx::CommandList &commandList) noexcept;
 
+	//Whether a big test buffer has room: at most half of the free device memory, else half of the free CPU memory
+	//(flags gets EGraphicsResourceFlag_CPUAllocatedBit). A size over 2 GiB, maxBufferSize or maxAllocationSize
+	//never fits.
+
+	[[nodiscard]] c::Bool bigBufferFits(gfx::Device &dev, c::U64 size, c::EGraphicsResourceFlag &flags) noexcept;
+
 	[[nodiscard]] c::Bool pullBuffer(
 		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, const gfx::DeviceBuffer &buffer
 	) noexcept;

@@ -22,11 +22,6 @@ Last full revision: 2026-09-02.
   constant offset) passes the whole suite on 26.0.8 and main. Once it is upstream and the runner's Mesa has it,
   drop `LP_PERF` from the lavapipe step in _build.yml.
 
-- **A buffer with a bindless handle can be bigger than its descriptor may span.** Creating one writes a descriptor
-  for the whole buffer, and nothing checks that against maxStorageBufferRange (128 MiB on lavapipe), so a bigger
-  buffer writes an invalid descriptor. It should be refused at creation, which needs that limit in the device's
-  capabilities first.
-
 - **Linux mesa: Shaders/draw (entryFound) fails on arm64 and x64 static Vulkan.** Deterministic on both
   arches, so it is code or driver capability, not flake. Eliminated already: the DynamicSamplers refusal
   (none of that module's ten shaders declares a sampler, and checkShaderFeatures reads active-only
