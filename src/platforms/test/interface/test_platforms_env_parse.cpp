@@ -30,7 +30,7 @@ namespace oxc { namespace c {
 	#include "types/base/constants.h"
 }}
 
-//The grammar under test is documented in include/platforms/platform.h; the tables pin the acceptances the
+//The tables pin the acceptances the
 // grammar comment does not spell out and the ASCII-only Bool compare.
 
 using namespace oxc::c;

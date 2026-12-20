@@ -24,4 +24,4 @@
 
 #include "types/test/test.h"
 
-void Test_oiXXSizeType(Test *test);   //Defined in the C++ TU test_oiXX_size_type.cpp
+void Test_oiXXSizeType(Test *test);
