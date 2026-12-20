@@ -352,9 +352,9 @@ Roughly ordered by how often the gap bites.
   the conanfile pins; the workflow comment says to bump both together, and that policy is what makes a
   specVersion gate for the newest pNext feature structs unnecessary (a layer can only warn "validation is
   undefined" for structs it predates when it is allowed to lag the headers).
-- **Hardware rig (planned):** 7 NVIDIA (one per generation, Maxwell through Blackwell), 3 AMD, 1 Intel Pro,
-  dual boot Linux/Windows. The all-adapter loop already runs every enumerated device, so the suite is
-  rig-ready; per-format and per-capability modules benefit most.
+- **Hardware rig:** still to join CI are the NVIDIA server (Maxwell through Blackwell), the AMD Vega and Intel
+  Battlemage server, Windows on the AMD server (VMs with GPU passthrough, because driver branches split by GPU
+  generation) and its RDNA 2 card. Per-format and per-capability modules benefit most.
 - **Adding a test file needs a CMake reconfigure**: test/interface globs *.c(pp), so a new file without
   reconfiguring fails the link on missing symbols.
 
@@ -368,8 +368,6 @@ Roughly ordered by how often the gap bites.
 - **Graphics tests missing:** VRS, dispatchMesh on either backend. Device loss and multi queue are
   only lightly covered. The MoltenVK pass rate has never been measured.
 - **Unit tests for the command recorder / validator** (API independent, so testable without a device).
-- **Integrity:** oiSH/oiSB use CRC32C (corruption, not tampering) and have no encryption. State the trust boundary:
-  a shader loaded from disk is unauthenticated unless it sits inside an encrypted oiCA.
 
 ## Documentation TODO
 

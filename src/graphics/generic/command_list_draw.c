@@ -384,6 +384,31 @@ clean:
 	return s_uccess;
 }
 
+//D3D12 reports an error for a draw that writes a read-only aspect, but Vulkan would just write it
+
+static Bool CommandList_validateReadOnlyAspects(const CommandList *commandList, PipelineRef *pipelineRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const U16 readOnly = commandList->renderReadOnlyFlags;
+	const DepthStencilState state = Pipeline_info(PipelineRef_ptr(pipelineRef), PipelineGraphicsInfo)->depthStencil;
+
+	if((readOnly & EStartRenderFlags_DepthReadOnly) && (state.flags & EDepthStencilFlags_DepthWriteBit))
+		retError(clean, Error_invalidState(10, "CommandListRef_draw() pipeline writes depth, but depth is read-only"));
+
+	const Bool writesStencil =
+		(state.flags & EDepthStencilFlags_StencilTest) && state.stencilWriteMask && (
+			state.stencilFail != EStencilOp_Keep || state.stencilPass != EStencilOp_Keep ||
+			state.stencilDepthFail != EStencilOp_Keep
+		);
+
+	if((readOnly & EStartRenderFlags_StencilReadOnly) && writesStencil)
+		retError(clean, Error_invalidState(11, "CommandListRef_draw() pipeline writes stencil, but stencil is read-only"));
+
+clean:
+	return s_uccess;
+}
+
 Bool CommandList_validateGraphicsPipeline(
 	Pipeline *pipeline,
 	ImageAndRange images[8],
@@ -671,6 +696,7 @@ Bool CommandListRef_drawBase(CommandListRef *commandListRef, Buffer buf, EComman
 	));
 
 	gotoIfError3(clean, CommandList_validateRayTriPosition(commandList, pipelineRef, e_rr));
+	gotoIfError3(clean, CommandList_validateReadOnlyAspects(commandList, pipelineRef, e_rr));
 
 	gotoIfError3(clean, CommandList_append(commandList, op, buf, 1, e_rr));
 
@@ -761,6 +787,11 @@ Bool CommandListRef_dispatch(CommandListRef *commandListRef, DispatchCmd dispatc
 
 	CommandListRef_validateScope(commandListRef, clean)
 
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			2, "CommandListRef_dispatch() is disallowed during render calls"
+		));
+
 	if (!commandList->pipeline[EPipelineType_Compute])
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatch() requires bound compute pipeline"));
 
@@ -815,6 +846,11 @@ Bool CommandListRef_dispatchRaysExt(CommandListRef *commandListRef, DispatchRays
 	Bool s_uccess = true;
 
 	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			4, "CommandListRef_dispatchRaysExt() is disallowed during render calls"
+		));
 
 	PipelineRef *rayPipeline = commandList->pipeline[EPipelineType_RaytracingExt];
 
@@ -912,6 +948,11 @@ Bool CommandListRef_dispatchIndirect(CommandListRef *commandListRef, DeviceBuffe
 	CommandListRef_validateScope(commandListRef, clean);
 	GraphicsDeviceRef *device = commandList->device;
 
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			3, "CommandListRef_dispatchIndirect() is disallowed during render calls"
+		));
+
 	if (!commandList->pipeline[EPipelineType_Compute])
 		retError(clean, Error_invalidOperation(1, "CommandListRef_dispatchIndirect() requires bound compute pipeline"));
 
@@ -959,6 +1000,11 @@ Bool CommandListRef_dispatchRaysIndirectExt(
 
 	CommandListRef_validateScope(commandListRef, clean);
 	GraphicsDeviceRef *device = commandList->device;
+
+	if(!I32x2_all(I32x2_eq(commandList->currentSize, I32x2_zero)))
+		retError(clean, Error_invalidOperation(
+			5, "CommandListRef_dispatchRaysIndirectExt() is disallowed during render calls"
+		));
 
 	PipelineRef *rayPipeline = commandList->pipeline[EPipelineType_RaytracingExt];
 

@@ -29,6 +29,8 @@
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/texture.h"
 #include "graphics/generic/sampler.h"
+#include "graphics/generic/tlas.h"
+#include "graphics/generic/device.h"
 #include "graphics/generic/device_internal.h"
 #include "platforms/logx.h"
 #include "types/container/ref_ptr.h"
@@ -45,6 +47,8 @@ TListImpl(DescriptorTableResourceRef);
 THashSetImplKeyField(DescriptorTableResourceRef, U64, resource);
 TListImpl(Descriptor);
 TListImpl(DescriptorStackTrace);
+
+static const U32 DescriptorTable_counterOffsetAlignment = 4096;
 
 void DescriptorTableBinding_free(DescriptorTableBinding *binding, const Allocator *alloc, U8 type) {
 
@@ -172,8 +176,10 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	HashSetDescriptorTableResourceRef_free(&table->resources, alloc);
 
-	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef))
+	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef)) {
 		RefPtr_dec(&table->parent);
+		RefPtr_dec(&table->layout);
+	}
 }
 
 Bool DescriptorHeapRef_createDescriptorTable(
@@ -199,6 +205,13 @@ Bool DescriptorHeapRef_createDescriptorTable(
 	DescriptorHeap *parentPtr = DescriptorHeapRef_ptr(parent);
 	DescriptorLayout *layoutPtr = DescriptorLayoutRef_ptr(layout);
 
+	//The layout has to belong to the heap's device; no backend allows a table's descriptors to cross devices.
+
+	if(layoutPtr->device != parentPtr->device)
+		retError(clean, Error_unsupportedOperation(
+			0, "DescriptorHeapRef_createDescriptorTable()::layout's device is incompatible"
+		));
+
 	if (
 		!(parentPtr->info.flags & EDescriptorHeapFlags_AllowBindless) &&
 		(layoutPtr->info.flags & EDescriptorLayoutFlags_AllowBindlessAny)
@@ -218,8 +231,10 @@ Bool DescriptorHeapRef_createDescriptorTable(
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->descriptorTable, tableRef, e_rr));
 
-	if(!(flags & EDescriptorTableFlags_InternalWeakDeviceRef))
+	if(!(flags & EDescriptorTableFlags_InternalWeakDeviceRef)) {
 		gotoIfError3(clean, RefPtr_inc(parent));
+		gotoIfError3(clean, RefPtr_inc(layout));
+	}
 
 	DescriptorTable *table = DescriptorTableRef_ptr(*tableRef);
 
@@ -622,6 +637,28 @@ Bool Descriptor_eq(const Descriptor *a, const DescriptorTableBindingSingle *b, E
 	return true;
 }
 
+//The device a descriptor's resource belongs to, or NULL for a type without one.
+
+static GraphicsDeviceRef *Descriptor_device(const Descriptor *d) {
+
+	const EGraphicsTypeId typeId = (EGraphicsTypeId) d->resource->refPtrType->typeId;
+
+	if(typeId == EGraphicsTypeId_DeviceBuffer)
+		return DeviceBufferRef_ptr(d->resource)->resource.device;
+
+	if(typeId == EGraphicsTypeId_Sampler)
+		return SamplerRef_ptr(d->resource)->device;
+
+	if(typeId == EGraphicsTypeId_TLASExt)
+		return TLASRef_ptr(d->resource)->base.device;
+
+	//Every texture type answers through the unified view, which is zero for everything it doesn't cover.
+
+	const UnifiedTexture tex = TextureRef_getUnifiedTexture(d->resource, NULL);
+
+	return tex.resource.device;
+}
+
 Bool DescriptorTableRef_setDescriptors(
 	DescriptorTableRef *table,
 	U64 bindId,
@@ -710,6 +747,15 @@ Bool DescriptorTableRef_setDescriptors(
 			));
 		}
 
+		//Every resource of a descriptor has to belong to the table's device.
+
+		GraphicsDeviceRef *resourceDevice = Descriptor_device(&d);
+
+		if(resourceDevice && resourceDevice != heapPtr->device)
+			retError(clean, Error_unsupportedOperation(
+				1, "DescriptorTableRef_setDescriptors()::resource's device is incompatible"
+			));
+
 		EGraphicsTypeId graphicsTypeId = (EGraphicsTypeId) d.resource->refPtrType->typeId;
 
 		switch(graphicsTypeId) {
@@ -748,9 +794,19 @@ Bool DescriptorTableRef_setDescriptors(
 
 					GraphicsResource res = DeviceBufferRef_ptr(d.buffer.counter)->resource;
 
+					if(res.device != heapPtr->device)
+						retError(clean, Error_unsupportedOperation(
+							2, "DescriptorTableRef_setDescriptors() counter's device is incompatible"
+						));
+
 					if(counterOffset + 4 > res.size)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() counter offset out of bounds"
+						));
+
+					if(counterOffset % DescriptorTable_counterOffsetAlignment)
+						retError(clean, Error_invalidParameter(
+							3, 1, "DescriptorTableRef_setDescriptors() counter offset must be 4096 byte aligned"
 						));
 
 					if(!(res.flags & EGraphicsResourceFlag_ShaderWrite))

@@ -305,6 +305,9 @@ THashSetImpl(VkAddressBinding, &VkAddressBinding_indexInfo);
 
 //VK_EXT_device_address_binding_report: keeps where each buffer and image is bound, for a lost device's fault
 // addresses. A rebind replaces, an unbind removes.
+//Every bind this backend makes reserves room for its record first (VkGraphicsDevice_reserveBindings), so recording it
+// allocates nothing. Anything else reported, such as a bind whose reserved room another thread's bind took first,
+// is recorded if memory allows and dropped otherwise, since a callback has no way to fail.
 
 static VkBool32 VKAPI_PTR onAddressBinding(
 	VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -1123,9 +1126,17 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		Bool reqExtensions[sizeof(reqExtensionsName) / sizeof(reqExtensionsName[0])] = { 0 };
 		Bool optExtensions[sizeof(optExtensionsName) / sizeof(optExtensionsName[0])] = { 0 };
 
+		//VK_EXT_pci_bus_info is only queried, never enabled
+
+		const CharString pciBusInfoName = CharString_createRefCStrConst(VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
+		Bool hasPciBusInfo = false;
+
 		for(U64 k = 0; k < extensionCount; ++k) {
 
 			const C8 *name = temp4.ptr[k].extensionName;
+
+			if(!hasPciBusInfo)
+				hasPciBusInfo = CharString_equalsCStringSensitive(&pciBusInfoName, name);
 
 			if(inst->flags & EGraphicsInstanceFlags_IsVerbose)
 				Log_debugLnx("\t%s", name);
@@ -1267,6 +1278,11 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		getDeviceProperties(
 			optExtensions[EOptExtensions_PushDescriptor], VkPhysicalDevicePushDescriptorPropertiesKHR, pushDescriptor,
 			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR
+		);
+
+		getDeviceProperties(
+			hasPciBusInfo, VkPhysicalDevicePCIBusInfoPropertiesEXT, pciBusInfo,
+			VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT
 		);
 
 		instanceExt->getPhysicalDeviceProperties2(dev, &properties2);
@@ -2628,7 +2644,10 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.capabilities = capabilities,
 			.luid = *(const U64*) id.deviceLUID,
 			.uuid = { ((const U64*) id.deviceUUID)[0], ((const U64*) id.deviceUUID)[1] },
-			.ext = dev
+			.ext = dev,
+			.pciSlot = !hasPciBusInfo ? U64_MAX :
+				((U64) pciBusInfo.pciDomain << 16) | ((U64) pciBusInfo.pciBus << 8) |
+				((U64) pciBusInfo.pciDevice << 3) | pciBusInfo.pciFunction
 		};
 
 		Buffer_memcpy(
