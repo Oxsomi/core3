@@ -58,6 +58,16 @@ Bool GraphicsDeviceRef_createRenderTexture(
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createRenderTexture()::deviceRef is required"));
 
+	if(flag & EGraphicsResourceFlag_InternalWeakDeviceRef)
+		retError(clean, Error_invalidParameter(
+			6, 1, "GraphicsDeviceRef_createRenderTexture()::flag InternalWeakDeviceRef is only for the device"
+		));
+
+	if(flag & EGraphicsResourceFlag_InternalOwnsImages)
+		retError(clean, Error_invalidParameter(
+			6, 2, "GraphicsDeviceRef_createRenderTexture()::flag InternalOwnsImages is only for swapchains"
+		));
+
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(deviceRef)->renderTexture, renderTextureRef, e_rr));
 	allocated = true;
 

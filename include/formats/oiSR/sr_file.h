@@ -107,6 +107,7 @@ typedef enum ESRNodeType {
 
 } ESRNodeType;
 
+//Out of range answers "Invalid"; the text is static and never freed.
 const C8 *ESRNodeType_name(ESRNodeType type);
 
 //Interpolation qualifier of a variable/parameter, mirror of D3D_INTERPOLATION_MODE.
@@ -123,6 +124,7 @@ typedef enum ESRInterpolation {
 	ESRInterpolation_Count
 } ESRInterpolation;
 
+//Out of range answers "Invalid"; the text is static and never freed.
 const C8 *ESRInterpolation_name(ESRInterpolation mode);
 
 typedef enum ESRNodeFlag {
@@ -156,6 +158,7 @@ typedef enum ESRResourceType {
 	ESRResourceType_Count
 } ESRResourceType;
 
+//Out of range answers "Invalid"; the text is static and never freed.
 const C8 *ESRResourceType_name(ESRResourceType type);
 
 //Resource dimension, a mirror of D3D_SRV_DIMENSION.
@@ -203,6 +206,7 @@ typedef enum ESREnumType {
 	ESREnumType_Count
 } ESREnumType;
 
+//Out of range answers "Invalid"; the text is static and never freed.
 const C8 *ESREnumType_name(ESREnumType type);
 
 //Type class of a value node's type (Variable/Parameter/Typedef/Struct/...), a mirror of D3D_SHADER_VARIABLE_CLASS.
@@ -219,6 +223,7 @@ typedef enum ESRTypeClass {
 	ESRTypeClass_Count
 } ESRTypeClass;
 
+//Out of range answers "Invalid"; the text is static and never freed.
 const C8 *ESRTypeClass_name(ESRTypeClass type);
 
 //Source location of a node, the strippable "SymbolInfo" tier.
@@ -368,6 +373,9 @@ typedef struct SRFile {
 
 TList(SRFile);
 
+//The out SRFile has to be empty (no nodes and no names yet), and a failure leaves it empty.
+//CreateNoReserve skips the initial reserve and is consumed; flag bits outside HideMagicNumber and HasSymbols,
+// and feature bits outside the ESRFeature tiers, are refused.
 Bool SRFile_create(
 	ESRSettingsFlags flags,
 	U32 features,
@@ -376,10 +384,13 @@ Bool SRFile_create(
 	Error *e_rr
 );
 
+//A deep copy of src; the out SRFile has to be empty, and a failure leaves it empty.
 Bool SRFile_createCopy(const SRFile *src, const Allocator *alloc, SRFile *srFile, Error *e_rr);
 
+//Frees every list and the name pool and zeroes the struct, so it can be created into again; NULL is fine.
 void SRFile_free(SRFile *srFile, const Allocator *alloc);
 
+//Frees every file and then the list itself; a NULL list is left alone.
 void ListSRFile_freeUnderlying(ListSRFile *files, const Allocator *alloc);
 
 //Add a string to the pool (deduplicated), returning its id.
@@ -396,6 +407,9 @@ U32 SRFile_findNodeByName(const SRFile *srFile, CharString name, ESRNodeType typ
 //Call once the nodes/symbols/annotations/strings are finalized.
 Bool SRFile_finalize(SRFile *srFile, const Allocator *alloc, Error *e_rr);
 
+//A NULL stream only adds the size to *offset, without writing.
+//*offset advances past the written file on success only and has to be 16-byte aligned at entry.
+//HideMagicNumber in the file's flags omits the magic number.
 Bool SRFile_write(
 	const SRFile *srFile,
 	const Allocator *alloc,
@@ -404,6 +418,10 @@ Bool SRFile_write(
 	Error *e_rr
 );
 
+//The out SRFile has to be empty and is left untouched on failure.
+//*offset has to be 16-byte aligned at entry and advances as data is consumed, also on failure.
+//isSubFile expects no magic number and marks the file HideMagicNumber. A standalone file refuses trailing data.
+//The caller owns the file and frees it with SRFile_free.
 Bool SRFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Allocator *alloc, SRFile *srFile, Error *e_rr);
 
 //Logs a stringified SRFile tree directly.

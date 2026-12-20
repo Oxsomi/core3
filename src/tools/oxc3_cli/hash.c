@@ -67,6 +67,34 @@ Bool CLI_hash(CharString str, Bool isFile, EFormat format, Error *e_rr) {
 			break;
 		}
 
+		case EFormat_SHA512:
+		case EFormat_SHA384: {
+
+			U64 output[8] = { 0 };
+			const U8 words = format == EFormat_SHA512 ? 8 : 6;
+
+			if(format == EFormat_SHA512)
+				Buffer_sha512(buf, output);
+
+			else Buffer_sha384(buf, output);
+
+			//Stringify
+
+			for (U8 i = 0; i < words; ++i) {
+
+				const CharStringCreateNumber number = (CharStringCreateNumber) {
+					.v = output[i], .leadingZeros = 16, .allocator = alloc, .result = &tmpi
+				};
+
+				gotoIfError3(clean, CharString_createHex(&number, e_rr));
+				gotoIfError3(clean, CharString_popFrontCount(&tmpi, 2, e_rr));
+				gotoIfError3(clean, CharString_appendString(&tmp, &tmpi, alloc, e_rr));
+				CharString_free(&tmpi, alloc);
+			}
+
+			break;
+		}
+
 		case EFormat_CRC32C: {
 			const U32 output = Buffer_crc32c(buf);
 			const CharStringCreateNumber number = (CharStringCreateNumber) {

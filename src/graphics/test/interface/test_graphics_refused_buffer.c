@@ -21,7 +21,7 @@
 //graphics/test/interface/test_graphics_refused_buffer.c
 //
 //GraphicsDevice/refusedBuffer: a buffer create that fails gives back everything it took.
-//A buffer the device refuses (bigger than its largest buffer) must not keep the device alive.
+//A buffer the device refuses (bigger than its largest buffer, or 0 bytes) must not keep the device alive.
 //The second half fails one allocation at a time inside the create, which reaches the failures an argument check cannot:
 // the device has to be released again after each, whichever allocation was the one that failed,
 // and the memory block that was set aside for the buffer or the render texture has to be given back.
@@ -31,6 +31,7 @@
 
 #include "test_graphics_shared.h"
 #include "graphics/generic/instance.h"
+#include "graphics/generic/device_buffer.h"
 #include "graphics/generic/commands.h"
 #include "graphics/generic/render_texture.h"
 #include "types/container/buffer.h"
@@ -146,7 +147,7 @@ static Bool TestGraphics_failingDevice(
 
 				created = Test_assert(t, "failingDevice", GraphicsDeviceRef_create(
 					*instanceRef, &infos.ptr[i], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-					NULL, NULL, deviceRef, &t->err
+					NULL, NULL, NULL, deviceRef, &t->err
 				));
 
 				break;
@@ -339,6 +340,42 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 			);
 
 			Test_assert(t, "refusedSize", !created && !buffer);
+			err = Error_none();
+		}
+
+		//0 bytes: no backend can create a resource of that size
+
+		DeviceBufferRef *zero = NULL;
+
+		const Bool zeroCreated = GraphicsDeviceRef_createBuffer(
+			deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, NULL, &name, 0, &zero, &err
+		);
+
+		Test_assert(
+			t, "refusedZero",
+			!zeroCreated && !zero && err.genericError == EGenericError_InvalidParameter && err.paramId == 5 && !err.errorSubId
+		);
+
+		err = Error_none();
+
+		const U64 limit = device->info.capabilities.maxBufferDescriptorRange;
+
+		if(limit < device->info.capabilities.maxBufferSize && device->defaultDescriptorTable) {
+
+			DeviceBufferRef *bindlessOver = NULL;
+
+			const Bool bindlessOverCreated = GraphicsDeviceRef_createBuffer(
+				deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderReadBindless,
+				device->defaultDescriptorTable, &name, limit + 1, &bindlessOver, &err
+			);
+
+			Test_assert(
+				t, "refusedBindlessRange",
+				!bindlessOverCreated && !bindlessOver && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 5 && !err.errorSubId && err.paramValue0 == DeviceBuffer_allocSize(limit + 1) &&
+				err.paramValue1 == limit
+			);
+
 			err = Error_none();
 		}
 

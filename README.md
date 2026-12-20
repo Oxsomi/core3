@@ -8,7 +8,7 @@ For per-module maturity, see [STATUS.md](STATUS.md). For how the modules fit tog
 | --------- | ------------- | ----------------- | ------------------------- | ------------- | ----------------- | ------------------------- |
 | Windows   | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows.yml/badge.svg) | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12.yml/badge.svg) | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_dynamic.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows_arm.yml/badge.svg)** | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12_arm.yml/badge.svg) | **![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_arm_dynamic.yml/badge.svg)** |
 | Mac OS X  | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/osx.yml/badge.svg) | **Metal**: **TBD** | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/osx_dynamic.yml/badge.svg) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/osx_arm.yml/badge.svg) | **Metal**: **TBD** | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/osx_arm_dynamic.yml/badge.svg) |
-| Linux     | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux.yml/badge.svg) | N/A | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/linux_dynamic.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm.yml/badge.svg)** | N/A | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_dynamic.yml/badge.svg)** |
+| Linux     | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux.yml/badge.svg) *Radeon:* ![radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | N/A | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/linux_dynamic.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm.yml/badge.svg)** | N/A | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_dynamic.yml/badge.svg)** |
 | SteamOS   | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/steamos.yml/badge.svg) | N/A | See linux, but not recommended | N/A | N/A | N/A |
 | Android   | *host:* ![windows host](https://github.com/Oxsomi/core3/actions/workflows/android_on_windows.yml/badge.svg) ![linux host](https://github.com/Oxsomi/core3/actions/workflows/android_on_linux.yml/badge.svg) ![macos host](https://github.com/Oxsomi/core3/actions/workflows/android_on_osx.yml/badge.svg) *+ shader compiler:* ![shader compiler](https://github.com/Oxsomi/core3/actions/workflows/android_shader_compiler.yml/badge.svg) *emulator run:* ![emulator](https://github.com/Oxsomi/core3/actions/workflows/android_emulator.yml/badge.svg) | N/A | N/A, no dynamic linking | (same jobs; both ABIs are built together) | N/A | N/A, no dynamic linking |
 | Web       | N/A, no WebGPU backend yet | *wasm64:* ![web](https://github.com/Oxsomi/core3/actions/workflows/web.yml/badge.svg) | N/A, no dynamic linking | N/A | N/A | N/A |
@@ -66,12 +66,20 @@ Android), so the graphics suites actually execute rather than self-skipping: a s
 adapter goes green having tested none of the allocators or descriptor tables. Vulkan on Windows has no
 software driver here, so it is built but never run under a sanitizer.
 
+Real GPUs come from `linux_gpu.yml`, on every push to main: it builds each configuration `linux.yml` builds,
+once and on a machine without a GPU, and runs the suites that need a device on Radeon cards (Polaris, RDNA 1,
+RDNA 3 and RDNA 4) under RADV with validation on, one job per card. The other suites give the same result on
+any device, so they run once in the build instead. The cards run Debug and Release; the SIMD fallback only
+changes code on the CPU, so it is tested in the build alone, and `linux.yml` runs its device suites on
+lavapipe. Each card's job runs from the build's hand off rather than
+building anything (`-ctest_stage run` and `-handoff` below), which keeps a card busy only while its suites run.
+
 ## Modules
 
 - **OxC3_types**, the foundation, split in three:
   - *base*: fixed-width types, `Error` + stacktraces, `Allocator` interface, `Buffer` views with const/ref safety, `CharString` basics, atomics, `SpinLock`, `Thread`, `Time` (ISO-8601, cycle counters), fixed point, endianness, `ETypeId` reflection ids. Allocation-free.
-  - *math*: SIMD vectors (`F32x4`, `I32x4`, `F32x2`, `I32x2`) with SSE/NEON/scalar backends, quaternions, arbitrary IEEE-754 float format casts (F16/BF16/TF19/PXR24/FP24/…), checked numeric casts, bit packing, PRNG helpers.
-  - *container*: `TList(T)` typed lists over one `GenericList` core, owning strings + full UTF-8/16/32 interop, `Archive`, `BigInt`/`U128`, `AllocationBuffer` (GPU-style suballocator), `RefPtr`, streams, `JobQueue`, `Log`, `Buffer` hashing (SHA256, CRC32C, MD5), AES256/128-GCM encryption (AES-NI/VAES/AVX512 and ARM crypto paths) and CSPRNG.
+  - *math*: SIMD vectors (`F32x4`, `I32x4`, `I32x8`, `F32x2`, `I32x2`) with SSE/NEON/scalar backends, quaternions, arbitrary IEEE-754 float format casts (F16/BF16/TF19/PXR24/FP24/…), checked numeric casts, bit packing, PRNG helpers.
+  - *container*: `TList(T)` typed lists over one `GenericList` core, owning strings + full UTF-8/16/32 interop, `Archive`, `BigInt`/`U128`, `AllocationBuffer` (GPU-style suballocator), `RefPtr`, streams, `JobQueue`, `Log`, `Buffer` hashing (SHA256, SHA512, SHA384, CRC32C, MD5), AES256/128-GCM encryption (AES-NI/VAES/AVX512 and ARM crypto paths) and CSPRNG.
   - Docs: [docs/types.md](docs/types.md).
 - **OxC3_formats_***, file format read/write, all input-validated:
   - Standard: BMP (BGRA8), DDS (modern DXGI subset), WAV.
@@ -115,6 +123,18 @@ python build.py -mode Release -tests True
     includes the data it reads (goldens, HLSL corpora, packaged shaders), not just the sources it links.
   - `ctest`: run the whole suite through ctest at the end of the build instead, which is what CI does so a
     failure lands as one report. Turning it on turns the per-suite runs off, so nothing runs twice.
+  - `ctest_stage`: which half of `-ctest True` to do. `all` (the default) builds and then runs ctest. `build`
+    stops once the tree is built, with every suite compiled and none run. `run` runs ctest on a tree an earlier
+    call built with the same flags, with the same per test timeout, and does nothing else: no conan, no
+    configure, no build.
+  - `ctest_labels` / `ctest_exclude_labels`: run only, or leave out, the suites whose ctest label matches a
+    regex. `gpu` marks the ones that need a graphics device. A filter that selects no suite fails the run
+    rather than passing it.
+  - `handoff`: carry a built tree to another machine through a folder. After building, what ctest runs (the
+    test tree's `CTestTestfile.cmake` files and `bin/`) is written there, renamed into place only once complete
+    and never over an existing hand off; with `-ctest_stage run` it is unpacked from there first. The receiving checkout has to be of the
+    same commit at the same path and ask for the same flags, since ctest names every test by absolute path, and
+    a hand off that doesn't match is refused.
   - `generator`: `ninja` builds with Ninja instead of the platform default (Visual Studio on Windows). Ninja
     is what emits `compile_commands.json`, so it is the one to use for clangd or VS Code IntelliSense. It
     gets its own build tree, since a CMake cache belongs to the generator that made it as much as to the

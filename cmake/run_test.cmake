@@ -6,19 +6,25 @@
 # and Test_logOOM deliberately logs under OOM.
 # Run directly as a POST_BUILD command, those passing tests fail the build.
 #
-# Output is captured and only printed when the test actually fails.
+# Output is captured and only printed when the test fails or skips.
 # That keeps a successful build's log readable (one line per suite instead of thousands), and a failing one still shows
 # everything.
 #
 #   cmake -DTEST_EXE=<path> | -DTEST_COMMAND=<arg|arg|...>
 #        [-DTEST_NAME=<name>] [-DTEST_WORKING_DIR=<dir>] [-DTEST_ENV_FILE=<file>]
-#        [-DTEST_EXPECT=<regex>] [-DTEST_FAIL_ON=<regex>] -P run_test.cmake
+#        [-DTEST_EXPECT=<regex>] [-DTEST_FAIL_ON=<regex>] [-DTEST_STAMP=<file>] [-DTEST_SKIP_CODE=<code>]
+#        -P run_test.cmake
 #
 # TEST_COMMAND is | separated, because a ; separated list would be split by -D itself.
 #
 # TEST_EXPECT is a regex the test's stdout has to match, such as the "-- End: Success (N)" of a suite that passed.
 # TEST_FAIL_ON is a regex that fails the test when either stream matches it, also with exit code 0 (a UBSan report).
 # Both are optional; without them a test is judged by its exit code alone.
+#
+# TEST_STAMP is removed before the run and touched only when the test passes.
+# A failure or a skip leaves none, so the next build runs the suite again instead of taking it as passed.
+# TEST_SKIP_CODE is the exit code of a suite that cannot run on this machine: it prints its output and lets the build go on.
+# TEST_FAIL_ON still fails a skip, and TEST_EXPECT does not apply to one.
 
 # TEST_EXE is one binary; TEST_COMMAND is a whole command line, which is what a suite driven by a script
 # needs. Exactly one of them.
@@ -97,6 +103,10 @@ if(TEST_ENV_FILE AND EXISTS "${TEST_ENV_FILE}")
 
 endif()
 
+if(TEST_STAMP)
+	file(REMOVE "${TEST_STAMP}")
+endif()
+
 execute_process(
 	COMMAND ${testCommand}
 	WORKING_DIRECTORY "${TEST_WORKING_DIR}"
@@ -106,31 +116,47 @@ execute_process(
 )
 
 set(testFailure "")
+set(testSkipped OFF)
 
-if(NOT testResult EQUAL 0)
+if(TEST_SKIP_CODE AND testResult EQUAL TEST_SKIP_CODE)
+	set(testSkipped ON)
+
+elseif(NOT testResult EQUAL 0)
 	set(testFailure "exit ${testResult}")
 
 elseif(TEST_EXPECT AND NOT "${testOutput}" MATCHES "${TEST_EXPECT}")
 	set(testFailure "exit 0, but its output does not match \"${TEST_EXPECT}\"; it did not run to its end")
+endif()
 
-elseif(TEST_FAIL_ON)
+if(NOT testFailure AND TEST_FAIL_ON)
 
 	string(REGEX MATCH "[^\n]*(${TEST_FAIL_ON})[^\n]*" testReport "${testError}\n${testOutput}")
 
 	if(testReport)
-		set(testFailure "exit 0, but its output matches \"${TEST_FAIL_ON}\": ${testReport}")
+		set(testFailure "exit ${testResult}, but its output matches \"${TEST_FAIL_ON}\": ${testReport}")
 	endif()
 endif()
 
-if(testFailure)
+if(testFailure OR testSkipped)
 
 	message("${testOutput}")
 
 	if(testError)
 		message("${testError}")
 	endif()
+endif()
 
+if(testFailure)
 	message(FATAL_ERROR "${TEST_NAME} FAILED (${testFailure})")
+endif()
+
+if(testSkipped)
+	message(STATUS "${TEST_NAME} skipped")
+	return()
+endif()
+
+if(TEST_STAMP)
+	file(TOUCH "${TEST_STAMP}")
 endif()
 
 message(STATUS "${TEST_NAME} passed")

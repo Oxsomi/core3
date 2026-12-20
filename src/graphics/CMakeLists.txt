@@ -180,6 +180,7 @@ if(EnableTests AND OxC3TestExecutables)
 	oxc3_add_test_run(
 		NAME   OxC3_graphics_interface_test
 		FOLDER Oxsomi/test/graphics
+		GPU
 		DATA   ${graphicsTestShaders}
 	)
 

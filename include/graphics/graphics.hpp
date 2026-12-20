@@ -677,7 +677,14 @@ namespace oxc {
 		};
 
 		class Pipeline : public Handle<c::Pipeline> { public: using Handle::Handle; };
-		class Blas : public Handle<c::BLAS> { public: using Handle::Handle; };
+
+		class Blas : public Handle<c::BLAS> {
+		public:
+			using Handle::Handle;
+
+			//The size in bytes of the backing buffer, or 0 while there is none (a size-query-only BLAS has none).
+			[[nodiscard]] c::U64 bufferSize() const noexcept { return c::RTAS_getBufferSize(&data()->base); }
+		};
 
 		class Tlas : public Handle<c::TLAS> {
 		public:
@@ -685,6 +692,9 @@ namespace oxc {
 
 			//The bindless handle shaders use to reach this TLAS (tlasExt(i) / tlasExtUniform(i)).
 			[[nodiscard]] c::U32 bindlessHandle() const noexcept { return data()->handle; }
+
+			//The size in bytes of the backing buffer; a created TLAS always has one.
+			[[nodiscard]] c::U64 bufferSize() const noexcept { return c::RTAS_getBufferSize(&data()->base); }
 
 			//Refit, not resize:
 			// the count MUST match what the TLAS was created with (see TLAS::asConstructionType),
@@ -926,7 +936,7 @@ namespace oxc {
 			// the C side sets ECommandStateFlags_InvalidState (command_list.c, startScope's clean path),
 			// and from there CommandListRef_end() hard-fails ("can't close a recording that was invalidated"),
 			// while calling endScope anyway trips validateScope, no scope is open,
-			// and marks the list permanently ECommandListState_Invalid.
+			// and marks the list ECommandListState_Invalid.
 			//So this object holds no list when refused (nothing to end), and the CALLER must treat falsy as an error:
 			// report it and abandon the recording.
 			//Testing it only to skip the body silently produces an empty frame,
@@ -935,8 +945,7 @@ namespace oxc {
 			// the next scope inherits InvalidState|HasScope,
 			// so ITS endScope rewinds everything it recorded and still reports success (CommandListRef_endScope's hide
 			// branch), work vanishes with no error anywhere.
-			//There is also no recovery:
-			// begin() and clear() never touch tempStateFlags.
+			//Recovery is by clear() or begin(true), which reset all per scope state.
 
 			explicit CommandScope(c::CommandListRef *l) noexcept : list(l) {}
 			~CommandScope() noexcept { end(); }
@@ -1471,6 +1480,16 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListGraphicsDeviceInfo> {
+			static void run(c::ListGraphicsDeviceInfo *l, const c::Allocator *alloc) noexcept {
+				c::ListGraphicsDeviceInfo_free(l, alloc);
+			}
+		};
+
+		template<> struct OwnedListFree<c::ListRefPtr> {
+			static void run(c::ListRefPtr *l, const c::Allocator *alloc) noexcept { c::ListRefPtr_free(l, alloc); }
+		};
+
 		template<> struct OwnedListFree<c::ListPipelineStage> {
 			static void run(c::ListPipelineStage *l, const c::Allocator *alloc) noexcept {
 				c::ListPipelineStage_free(l, alloc);
@@ -1555,8 +1574,7 @@ namespace oxc {
 		};
 
 		//A graphics pipeline has at most one stage per graphics shader stage (vertex, pixel, geometry, hull,
-		//domain, mesh, task), so EGfxPipelineStage_Count bounds any stage list the API can accept and the
-		//single-file overload can copy into a span of that size instead of allocating.
+		// domain, mesh, task), so EGfxPipelineStage_Count bounds any stage list the API can accept.
 
 		static const c::U64 maxPipelineStages = c::EGfxPipelineStage_Count;
 
@@ -1582,6 +1600,13 @@ namespace oxc {
 			//framesInFlight is how many submits can be outstanding, which is what sizes a per frame ring.
 
 			[[nodiscard]] c::U8 framesInFlight() const noexcept { return ref.data()->framesInFlight; }
+
+			//Submits accepted so far, and a lower bound of finished submits that only a wait moves.
+			[[nodiscard]] c::U64 submitId() const noexcept { return c::GraphicsDeviceRef_getSubmitId(handle()); }
+
+			[[nodiscard]] c::U64 completedSubmitId() const noexcept {
+				return c::GraphicsDeviceRef_getCompletedSubmitId(handle());
+			}
 
 			//The api is the instance's, not the device info's; the device holds a ref on the instance for its
 			// whole life, so reaching through it is safe.
@@ -1654,7 +1679,8 @@ namespace oxc {
 			// NULL = OxC3's default bindless layout (see GraphicsDeviceRef_create's bindlessLayout);
 			// ignored without EGraphicsFeatures_Bindless.
 			//The device COPIES it, so the caller keeps ownership.
-			//The new params trail result so existing callers keep meaning the same thing.
+			//pipelineCache: a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the
+			// device's own pipelines are built; NULL means no cache.
 
 			//Requires the //OxC3_graphics virtual section to be linked into the binary,
 			// device creation loads image_copy.oiSH from it and fails with "loc not found" otherwise.
@@ -1671,12 +1697,27 @@ namespace oxc {
 				const c::DescriptorHeapInfo *reservedDescriptors = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
+				return create(instance, info, flags, result, bufferingMode, bindlessLayout, reservedDescriptors, nullptr, e_rr);
+			}
+
+			[[nodiscard]] static c::Bool create(
+				const Instance &instance,
+				const c::GraphicsDeviceInfo &info,
+				c::EGraphicsDeviceFlags flags,
+				Device &result,
+				c::EGraphicsBufferingMode bufferingMode,
+				const c::DescriptorLayoutInfo *bindlessLayout,
+				const c::DescriptorHeapInfo *reservedDescriptors,
+				const c::Buffer *pipelineCache,
+				c::Error *e_rr
+			) noexcept {
 
 				result = Device();
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
+					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
+					&raw, e_rr
 				))
 					return false;
 
@@ -1978,7 +2019,7 @@ namespace oxc {
 				const c::U32 entryId = resolveEntry(shFile, entryName, variant);
 
 				if(entryId == c::U32_MAX) {
-					if(e_rr) *e_rr = c::Error_notFound(0, 0, "createComputePipeline() entry not found or unsupported");
+					if(e_rr) *e_rr = c::Error_notFound(0, 1, "createComputePipeline() entry not found or unsupported");
 					return false;
 				}
 
@@ -2078,12 +2119,12 @@ namespace oxc {
 
 				for(const ShaderEntry &entry : raygenEntries)
 					if(!resolve(entry)) {
-						if(e_rr) *e_rr = c::Error_notFound(0, 0, "raygen entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(0, 1, "raygen entry not found or unsupported");
 						return false;
 					}
 
 				if(!resolve(missEntry)) {
-					if(e_rr) *e_rr = c::Error_notFound(1, 0, "miss entry not found");
+					if(e_rr) *e_rr = c::Error_notFound(1, 2, "miss entry not found");
 					return false;
 				}
 
@@ -2092,7 +2133,7 @@ namespace oxc {
 				for(const ShaderEntry &entry : closestHitEntries) {
 
 					if(!resolve(entry)) {
-						if(e_rr) *e_rr = c::Error_notFound(2, 0, "closesthit entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(2, 3, "closesthit entry not found or unsupported");
 						return false;
 					}
 
@@ -2301,7 +2342,8 @@ namespace oxc {
 			//Reflection-derived layout for one entrypoint.
 			//pushConstantName/pushDescriptorNames name the registers that are NOT ordinary bindings; the C
 			// side requires the matching out parameter to be null when its list is absent, which is enforced
-			// here by passing null through rather than by the caller remembering it.
+			// here by passing null through rather than by the caller remembering it. AssumePushDescriptors
+			// infers the push descriptor bindings from the shader, so that output is forwarded with no names.
 
 			[[nodiscard]] c::Bool detectLayout(
 				const c::SHFile &binary, c::U32 entrypoint,
@@ -2329,13 +2371,16 @@ namespace oxc {
 
 				const c::CharString pushName = pushConstantName ? name(pushConstantName) : c::CharString{};
 
+				const c::Bool forwardPushDescriptorInfo =
+					count || (detectFlags & c::EDetectDescriptorLayoutFlags_AssumePushDescriptors);
+
 				return c::GraphicsDeviceRef_detectLayoutFromEntry(
 					handle(), &binary, entrypoint, flags, detectFlags,
 					count ? &nameList : nullptr,
 					pushConstantName ? &pushName : nullptr,
 					pushConstantOut,
 					&info,
-					count ? pushDescriptorInfo : nullptr,
+					forwardPushDescriptorInfo ? pushDescriptorInfo : nullptr,
 					e_rr
 				);
 			}
@@ -2452,6 +2497,59 @@ namespace oxc {
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
+				return createGraphicsPipelineStages(
+					info, shFiles, fileCount, stageEntries, stageCount, debugName, result, variant, layout, e_rr
+				);
+			}
+
+			//The literal forms of the above.
+
+			[[nodiscard]] c::Bool createGraphicsPipeline(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile *shFiles, c::U64 fileCount,
+				std::initializer_list<StageEntry> stageEntries,
+				const c::C8 *debugName, Pipeline &result,
+				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
+				c::Error *e_rr = nullptr
+			) noexcept {
+				return createGraphicsPipelineSpan(
+					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
+					debugName, result, variant, layout, e_rr
+				);
+			}
+
+			//And when every stage lives in ONE file, which is what an oiSH holding a whole effect looks like.
+
+			[[nodiscard]] c::Bool createGraphicsPipeline(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile &shFile,
+				std::initializer_list<const c::C8*> stageEntries,
+				const c::C8 *debugName, Pipeline &result,
+				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
+				c::Error *e_rr = nullptr
+			) noexcept {
+				return createGraphicsPipelineStages(
+					info, &shFile, 1, stageEntries.begin(), stageEntries.size(), debugName, result, variant, layout, e_rr
+				);
+			}
+
+		private:
+
+			//Every stage is passed on, so a list longer than the stage count reaches C, which refuses the repeated stage.
+
+			template<typename Entry>
+			[[nodiscard]] c::Bool createGraphicsPipelineStages(
+				const c::PipelineGraphicsInfo &info,
+				const c::SHFile *shFiles,
+				c::U64 fileCount,
+				const Entry *stageEntries,
+				c::U64 stageCount,
+				const c::C8 *debugName,
+				Pipeline &result,
+				const ShaderVariant &variant,
+				const PipelineLayout *layout,
+				c::Error *e_rr
+			) noexcept {
 
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
 
@@ -2464,11 +2562,11 @@ namespace oxc {
 
 				for(c::U64 s = 0; s < stageCount; ++s) {
 
-					const StageEntry &stage = stageEntries[s];
+					const StageEntry stage{ stageEntries[s] };
 
 					if(stage.fileId >= fileCount) {
 						if(e_rr) *e_rr = c::Error_outOfBounds(
-							2, stage.fileId, fileCount, "createGraphicsPipeline() stage names a file that isn't there"
+							3, stage.fileId, fileCount, "createGraphicsPipeline() stage names a file that isn't there"
 						);
 
 						return false;
@@ -2477,7 +2575,7 @@ namespace oxc {
 					const c::U32 id = resolveEntry(shFiles[stage.fileId], stage.entry, variant);
 
 					if(id == c::U32_MAX) {
-						if(e_rr) *e_rr = c::Error_notFound(0, 0, "createGraphicsPipeline() entry not found or unsupported");
+						if(e_rr) *e_rr = c::Error_notFound(0, 3, "createGraphicsPipeline() entry not found or unsupported");
 						return false;
 					}
 
@@ -2508,47 +2606,7 @@ namespace oxc {
 				return true;
 			}
 
-			//The literal forms of the above. A graphics pipeline has one stage per shader stage, so the fixed
-			//span they copy into covers anything the API can express.
-
-			[[nodiscard]] c::Bool createGraphicsPipeline(
-				const c::PipelineGraphicsInfo &info,
-				const c::SHFile *shFiles, c::U64 fileCount,
-				std::initializer_list<StageEntry> stageEntries,
-				const c::C8 *debugName, Pipeline &result,
-				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
-			) noexcept {
-				return createGraphicsPipelineSpan(
-					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
-					debugName, result, variant, layout, e_rr
-				);
-			}
-
-			//And when every stage lives in ONE file, which is what an oiSH holding a whole effect looks like.
-
-			[[nodiscard]] c::Bool createGraphicsPipeline(
-				const c::PipelineGraphicsInfo &info,
-				const c::SHFile &shFile,
-				std::initializer_list<const c::C8*> stageEntries,
-				const c::C8 *debugName, Pipeline &result,
-				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
-			) noexcept {
-
-				StageEntry entries[maxPipelineStages];
-
-				const c::U64 count =
-					stageEntries.size() < maxPipelineStages ?
-					stageEntries.size() : maxPipelineStages;
-
-				for(c::U64 i = 0; i < count; ++i)
-					entries[i] = StageEntry{ stageEntries.begin()[i], 0 };
-
-				return createGraphicsPipelineSpan(
-					info, &shFile, 1, entries, count, debugName, result, variant, layout, e_rr
-				);
-			}
+		public:
 
 			//Packed entryId | binaryId<<16, or U32_MAX when no binary in the file can run here.
 			//Selection is FIRST-FIT over binary order,
@@ -2574,26 +2632,7 @@ namespace oxc {
 				c::F32 deltaTime = -1, c::F32 time = 0,
 				c::Error *e_rr = nullptr
 			) noexcept {
-
-				c::CommandListRef *rawLists[16];
-				c::SwapchainRef *rawChains[16];
-
-				if(lists.size() > 16 || swapchains.size() > 16) {
-					if(e_rr) *e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submit() supports up to 16 lists/swapchains");
-					return false;
-				}
-
-				c::U64 nl = 0, ns = 0;
-				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
-				for(const Swapchain *s : swapchains) rawChains[ns++] = s->handle();
-
-				c::ListCommandListRef listRefs{};
-				c::ListSwapchainRef chainRefs{};
-
-				if(nl) (void) c::ListCommandListRef_createRefConst(rawLists, nl, &listRefs, nullptr);
-				if(ns) (void) c::ListSwapchainRef_createRefConst(rawChains, ns, &chainRefs, nullptr);
-
-				return c::GraphicsDeviceRef_submitCommands(handle(), &listRefs, &chainRefs, deltaTime, time, e_rr);
+				return submitJob(lists, swapchains, nullptr, deltaTime, time, e_rr);
 			}
 
 			//The same submit with a job queue LENT to it, for the duration of the call only. A dirty range
@@ -2608,24 +2647,39 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				c::CommandListRef *rawLists[16];
-				c::SwapchainRef *rawChains[16];
+				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
+				const c::U64 count = (c::U64) lists.size() + swapchains.size();
+				c::RefPtr *local[16];
+				c::RefPtr **refs = local;
+				OwnedList<c::ListRefPtr> extra(alloc);
 
-				if(lists.size() > 16 || swapchains.size() > 16) {
-					if(e_rr)
-						*e_rr = c::Error_outOfBounds(0, lists.size(), 16, "submitJob() supports up to 16 lists/swapchains");
-					return false;
+				if(count > sizeof(local) / sizeof(*local)) {
+					if(!c::ListRefPtr_createUninitialized(count, alloc, &extra.list, e_rr))
+						return false;
+					refs = extra.list.ptrNonConst;
 				}
 
-				c::U64 nl = 0, ns = 0;
-				for(const CommandList *l : lists) rawLists[nl++] = l->handle();
-				for(const Swapchain *s : swapchains) rawChains[ns++] = s->handle();
+				c::U64 i = 0;
+
+				for(const CommandList *list : lists)
+					refs[i++] = list ? list->handle() : nullptr;
+
+				for(const Swapchain *chain : swapchains)
+					refs[i++] = chain ? chain->handle() : nullptr;
 
 				c::ListCommandListRef listRefs{};
 				c::ListSwapchainRef chainRefs{};
 
-				if(nl) (void) c::ListCommandListRef_createRefConst(rawLists, nl, &listRefs, nullptr);
-				if(ns) (void) c::ListSwapchainRef_createRefConst(rawChains, ns, &chainRefs, nullptr);
+				if(lists.size() && !c::ListCommandListRef_createRefConst(refs, lists.size(), &listRefs, e_rr))
+					return false;
+
+				if(swapchains.size() && !c::ListSwapchainRef_createRefConst(
+					refs + lists.size(), swapchains.size(), &chainRefs, e_rr
+				))
+					return false;
+
+				if(!uploadQueue)
+					return c::GraphicsDeviceRef_submitCommands(handle(), &listRefs, &chainRefs, deltaTime, time, e_rr);
 
 				return c::GraphicsDeviceRef_submitCommandsJob(
 					handle(), &listRefs, &chainRefs, deltaTime, time, uploadQueue, e_rr
