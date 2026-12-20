@@ -2017,6 +2017,7 @@ static void Test_deferInterrupts(Test *t) {
 void Test_platformsEnvHpp(Test *t);
 void Test_platformsManagerHpp(Test *t);
 void Test_platformsWindowSaveHpp(Test *t);
+void Test_platformsWindowCopyResize(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2035,6 +2036,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
+	Test_platformsWindowCopyResize(&t);
 
 	Test_platformsKeyboard(&t);
 	Test_platformsMouse(&t);
