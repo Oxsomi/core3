@@ -71,7 +71,8 @@ namespace {
 		EGraphicsBufferingMode mode,
 		const C8 *assertName,
 		GraphicsDeviceCapFlags disabledCaps = {},
-		const DescriptorHeapInfo *reserve = nullptr
+		const DescriptorHeapInfo *reserve = nullptr,
+		const DescriptorLayoutInfo *layout = nullptr
 	) noexcept {
 
 		GraphicsDeviceRef *deviceRef = nullptr;
@@ -99,7 +100,7 @@ namespace {
 		}
 
 		if(!Test_assert(t, assertName, GraphicsDeviceRef_create(
-			instRef, &selected, flags, mode, nullptr, reserve, &deviceRef, &t->err
+			instRef, &selected, flags, mode, layout, reserve, nullptr, &deviceRef, &t->err
 		)))
 			return Device();
 
@@ -180,8 +181,70 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
-		if (dynamicSamplers)
+		if(dynamicSamplers) {
+
+			using namespace oxc::c;
+
+			//OxC3's own layout has no array for comparison samplers
+
+			SamplerInfo comparison{};
+			comparison.enableComparison = true;
+			comparison.comparisonFunction = (U8) ECompareOp_Lt;
+
+			oxc::gfx::Sampler sampler;
+			const Bool created = dynamicSamplers.createSampler(
+				comparison, "Comparison sampler", sampler, nullptr, false, &t->err
+			);
+
+			Test_assert(t, "configComparisonSampler", created && !sampler.data()->bindlessDescriptorTable);
+
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+			Test_setModule(t, "GraphicsDevice/configVariants");
+
+			//A layout with only an array for comparison samplers
+
+			OwnedLayoutInfo layout(alloc);
+			const Bool isVulkan = instanceOf(instRef)->api == EGraphicsApi_Vulkan;
+
+			const Bool layoutCreated = GraphicsDevice_defaultBindlessLayout(
+				info, isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL,
+				EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
+			);
+
+			if(Test_assert(t, "configComparisonLayout", layoutCreated)) {
+
+				for(U64 i = 0; i < layout.list.bindings.length; ++i)
+					if(layout.list.bindings.ptr[i].registerType == EGfxRegisterType_Sampler)
+						layout.list.bindings.ptrNonConst[i].registerType = EGfxRegisterType_SamplerComparisonState;
+
+				Device comparisonDevice = Test_createConfigDevice(
+					t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+					"configComparisonDevice", {}, nullptr, &layout.list
+				);
+
+				if(comparisonDevice) {
+
+					oxc::gfx::Sampler bindless, plain;
+					const Bool bindlessCreated = comparisonDevice.createSampler(
+						comparison, "Bindless comparison sampler", bindless, nullptr, false, &t->err
+					);
+
+					const Bool plainCreated = comparisonDevice.createSampler(
+						SamplerInfo{}, "Plain sampler", plain, nullptr, false, &t->err
+					);
+
+					//A device without bindless (such as the Android emulator) has no table to put the sampler in
+
+					const Bool hasBindless =
+						(comparisonDevice.info().capabilities.flags.features & EGraphicsFeatures_Bindless) != 0;
+
+					const Bool inTable = bindlessCreated && bindless.data()->bindlessDescriptorTable;
+
+					Test_assert(t, "configComparisonBindless", bindlessCreated && inTable == hasBindless);
+					Test_assert(t, "configPlainSampler", plainCreated && !plain.data()->bindlessDescriptorTable);
+				}
+			}
+		}
 	}
 
 	//39c. Static samplers in the bindless layout, given by value: the layout exists before any sampler does, so
@@ -256,7 +319,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 					Test_assert(t, "staticSamplerRefRefused", !GraphicsDeviceRef_create(
 						instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-						&refLayout.list, nullptr, &refused, nullptr
+						&refLayout.list, nullptr, nullptr, &refused, nullptr
 					));
 
 					Test_assert(t, "staticSamplerRefNoDevice", !refused);
@@ -312,7 +375,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 			if (Test_assert(t, "configStaticSamplerCreate", GraphicsDeviceRef_create(
 				instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-				&staticLayout.list, nullptr, &staticRef, &t->err
+				&staticLayout.list, nullptr, nullptr, &staticRef, &t->err
 			))) {
 				Device staticDev = Device::share(staticRef);
 				RefPtr_dec(&staticRef);
@@ -583,6 +646,272 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_graphicsUnsafeExecution(t, unsafeDev.handle());
 			(void) unsafeDev.wait();
 			Test_setModule(t, "GraphicsDevice/configVariants");
+		}
+	}
+
+	//39h. Objects of another device are refused by the pipeline layout, descriptor layout, table and descriptors.
+
+	{
+		using namespace oxc::c;
+
+		if(base.flags.features & EGraphicsFeatures_Bindless) {
+
+			const Bool isSpirv = RefPtr_data(instRef, GraphicsInstance)->api == EGraphicsApi_Vulkan;
+
+			Device other = Test_createConfigDevice(
+				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configOtherCreate"
+			);
+
+			if(other) {
+
+				SamplerInfo otherSamplerInfo = { .filter = ESamplerFilterMode_Nearest,
+					.addressU = ESamplerAddressMode_ClampToEdge, .addressV = ESamplerAddressMode_ClampToEdge,
+					.addressW = ESamplerAddressMode_ClampToEdge
+				};
+
+				oxc::gfx::DeviceBuffer otherBuf;
+				oxc::gfx::Sampler otherSampler;
+				oxc::gfx::DescriptorLayout otherLayout, otherPushLayout, immLayout, baseLayout;
+				oxc::gfx::PipelineLayout bindingsPl, pushPl;
+
+				OwnedLayoutInfo otherInfo(other.alloc());
+
+				OwnedLayoutInfo pushInfo(other.alloc());
+				pushInfo.list.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+
+				DescriptorBinding bufferBinding = { .registerType = EGfxRegisterType_ByteAddressBuffer, .count = 1,
+					.binding = { .space = 0, .binding = 1 }, .visibility = U32_MAX
+				};
+
+				const CharString bufferName = name("_otherBuffer");
+
+				if (
+					Test_assert(t, "otherBufferCreate", other.createBuffer(
+						EDeviceBufferUsage_None,
+						(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+						"Other device buffer", 64, otherBuf, nullptr, &t->err
+					)) &&
+					Test_assert(t, "otherSamplerCreate", other.createSampler(
+						otherSamplerInfo, "Other device sampler", otherSampler, nullptr, true, &t->err
+					)) &&
+					Test_assert(t, "otherLayoutBinding", ListDescriptorBinding_pushBack(
+						&otherInfo.list.bindings, bufferBinding, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherLayoutName", ListCharString_pushBack(
+						&otherInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherLayoutCreate", other.createDescriptorLayout(
+						otherInfo.list, "Other buffer layout", otherLayout, &t->err
+					)) &&
+					Test_assert(t, "otherPushBinding", ListDescriptorBinding_pushBack(
+						&pushInfo.list.bindings, bufferBinding, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherPushName", ListCharString_pushBack(
+						&pushInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherPushLayoutCreate", other.createDescriptorLayout(
+						pushInfo.list, "Other push layout", otherPushLayout, &t->err
+					))
+				) {
+					OwnedLayoutInfo immInfo(other.alloc());
+					U32 immId = 0;
+
+					DescriptorBinding immBinding = { .registerType = EGfxRegisterType_Sampler, .count = 1,
+						.binding = { .space = 0, .binding = isSpirv ? 1u : 0u }, .visibility = U32_MAX
+					};
+
+					const Bool immAdded = Test_assert(t, "otherImmAdd", DescriptorLayoutInfo_addImmutableSampler(
+						&immInfo.list, otherSampler.handle(), &immId, other.alloc(), &t->err
+					));
+
+					if(immAdded) {
+
+						immBinding.immutableSamplerId = immId;
+
+						Test_assert(t, "otherImmBinding", ListDescriptorBinding_pushBack(
+							&immInfo.list.bindings, immBinding, other.alloc(), &t->err
+						));
+
+						Test_assert(t, "otherImmName", ListCharString_pushBack(
+							&immInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+						));
+
+						Error refusedBind = Error_none();
+						const Bool createdBind = baseDev.createPipelineLayout(
+							{ .bindings = otherLayout.handle() }, "Other bindings layout", bindingsPl, &refusedBind
+						);
+
+						Test_assert(t, "otherDevicePipelineBindings", !createdBind);
+						Test_assert(t, "otherDevicePipelineBindingsError",
+							refusedBind.genericError == EGenericError_UnsupportedOperation && refusedBind.errorSubId == 0
+						);
+
+						Error refusedPush = Error_none();
+						const Bool createdPush = baseDev.createPipelineLayout(
+							{ .pushDescriptors = otherPushLayout.handle() }, "Other push pipeline layout", pushPl, &refusedPush
+						);
+
+						Test_assert(t, "otherDevicePipelinePush", !createdPush);
+						Test_assert(t, "otherDevicePipelinePushError",
+							refusedPush.genericError == EGenericError_UnsupportedOperation && refusedPush.errorSubId == 1
+						);
+
+						Error refusedImm = Error_none();
+						const Bool createdImm = baseDev.createDescriptorLayout(
+							immInfo.list, "Other sampler layout", immLayout, &refusedImm
+						);
+
+						Test_assert(t, "otherDeviceImmutableSampler", !createdImm);
+						Test_assert(t, "otherDeviceImmutableSamplerError",
+							refusedImm.genericError == EGenericError_UnsupportedOperation && refusedImm.errorSubId == 0
+						);
+
+						const Bool controlCreated = other.createDescriptorLayout(
+							immInfo.list, "Other sampler layout", immLayout, &t->err
+						);
+
+						Test_assert(t, "otherSamplerLayoutControl", controlCreated);
+					}
+
+					oxc::gfx::DescriptorHeap baseHeap;
+
+					const Bool heapCreated = Test_assert(t, "otherHeapCreate", baseDev.createDescriptorHeap(
+						{ .maxBuffersRW = 1, .maxDescriptorTables = 2 }, "Other device heap", baseHeap, &t->err
+					));
+
+					if(heapCreated) {
+						oxc::gfx::DescriptorTable refusedTable, baseTable;
+						TableGuard tableGuard{ { &baseTable } };
+
+						Error refusedTab = Error_none();
+						const Bool createdTab = baseHeap.createTable(
+							otherLayout, "Other layout table", refusedTable, EDescriptorTableFlags_None, &refusedTab
+						);
+
+						Test_assert(t, "otherDeviceTable", !createdTab);
+						Test_assert(t, "otherDeviceTableError",
+							refusedTab.genericError == EGenericError_UnsupportedOperation && refusedTab.errorSubId == 0
+						);
+
+						OwnedLayoutInfo baseInfo(baseDev.alloc());
+
+						if (
+							Test_assert(t, "otherBaseBinding", ListDescriptorBinding_pushBack(
+								&baseInfo.list.bindings, bufferBinding, baseDev.alloc(), &t->err
+							)) &&
+							Test_assert(t, "otherBaseName", ListCharString_pushBack(
+								&baseInfo.list.bindingNames, bufferName, baseDev.alloc(), &t->err
+							)) &&
+							Test_assert(t, "otherBaseLayoutCreate", baseDev.createDescriptorLayout(
+								baseInfo.list, "Base buffer layout", baseLayout, &t->err
+							)) &&
+							Test_assert(t, "otherBaseTable", baseHeap.createTable(
+								baseLayout, "Base layout table", baseTable, EDescriptorTableFlags_None, &t->err
+							))
+						) {
+							const Descriptor desc = Descriptor_buffer(otherBuf.handle(), 0, 0, NULL, 0);
+
+							Error refusedSet = Error_none();
+							const Bool setDone = baseTable.setRange(0, 0, { desc }, false, &refusedSet);
+
+							Test_assert(t, "otherDeviceSetDescriptors", !setDone);
+							Test_assert(t, "otherDeviceSetDescriptorsError",
+								refusedSet.genericError == EGenericError_UnsupportedOperation && refusedSet.errorSubId == 1
+							);
+						}
+					}
+
+					(void) other.wait();
+				}
+			}
+		}
+	}
+
+	//39i. The compute and graphics pipeline creates refuse a pipeline layout of another device.
+
+	{
+		using namespace oxc::c;
+
+		if(!baseDev.hasBindlessTable())
+			Test_print(t, "No bindless table, skipping the other device layout rows");
+
+		else {
+
+			Device otherDev = Test_createConfigDevice(
+				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+				"configOtherLayoutDevice"
+			);
+
+			if(otherDev) {
+
+				OwnedSHFile file(otherDev.alloc());
+
+				if(!loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", file.list))
+					Test_print(t, "No test shaders, skipping the other device layout rows");
+
+				else {
+
+					oxc::gfx::PipelineLayout otherLayout;
+
+					if(pushConstantLayout(
+						t, otherDev, file.list, entry(t, otherDev, file.list, "main"), otherLayout
+					)) {
+
+						oxc::gfx::Pipeline refused;
+						Error err = Error_none();
+
+						const Bool computeCreated = baseDev.createComputePipeline(
+							file.list, "main", "Other device layout compute", refused, {}, &otherLayout, &err
+						);
+
+						Test_assert(t, "otherDeviceLayoutCompute", !computeCreated);
+						Test_assert(t, "otherDeviceLayoutComputeError",
+							err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 0
+						);
+					}
+
+					if(base.flags.features & EGraphicsFeatures_DirectRendering) {
+
+						OwnedSHFile vsFile(otherDev.alloc()), psFile(otherDev.alloc());
+
+						if (
+							loadFile(t, "//OxC3_gtest/test_shaders/test_draw_vs.oiSH", vsFile.list) &&
+							loadFile(t, "//OxC3_gtest/test_shaders/test_draw_ps.oiSH", psFile.list)
+						) {
+
+							const SHFile files[2] = { vsFile.list, psFile.list };
+							oxc::gfx::PipelineLayout otherGraphicsLayout;
+
+							if(pushConstantLayout(
+								t, otherDev, psFile.list, entry(t, otherDev, psFile.list, "main"),
+								otherGraphicsLayout
+							)) {
+
+								const PipelineGraphicsInfo graphicsInfo = {
+									.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
+									.attachmentCountExt = 1
+								};
+
+								oxc::gfx::Pipeline refusedGraphics;
+								Error err = Error_none();
+
+								const Bool graphicsCreated = baseDev.createGraphicsPipeline(
+									graphicsInfo, files, 2, { { "main", 0 }, { "main", 1 } },
+									"Other device layout graphics", refusedGraphics, {}, &otherGraphicsLayout,
+									&err
+								);
+
+								Test_assert(t, "otherDeviceLayoutGraphics", !graphicsCreated);
+								Test_assert(t, "otherDeviceLayoutGraphicsError",
+									err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 9
+								);
+							}
+						}
+					}
+				}
+
+				(void) otherDev.wait();
+			}
 		}
 	}
 

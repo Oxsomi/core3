@@ -25,12 +25,7 @@
 //is no clean label, no goto chain and no ordered list of RefPtr_dec calls to keep in step with the locals.
 //What is left is the test.
 
-#include "graphics/graphics.hpp"
-
-namespace oxc { namespace c {
-	#include "test_graphics_shared.h"
-	#include "platforms/platform.h"
-}}
+#include "test_graphics_shared.hpp"
 
 using namespace oxc::gfx;
 using namespace oxc::c;
@@ -183,6 +178,62 @@ extern "C" void Test_graphicsBindfulPushDescriptors(Test *t, GraphicsDeviceRef *
 		Test_assert(t, "setPartial", scope.setPushDescriptors({ firstDesc }, e_rr));
 		Test_assert(t, "dispatchWrongCount", !scope.dispatch1D(1, nullptr));
 		Test_assert(t, "scopeNegEnd", scope.end(e_rr));
+	}
+
+	{
+		using namespace oxc::c;
+
+		const auto &caps = dev.info().capabilities;
+		const U64 alignment = caps.minBufferViewOffsetAlignment;
+		const U64 limit = caps.maxBufferDescriptorRange;
+
+		auto refuses = [&](const C8 *label, Descriptor view, U64 value, U64 bound) {
+
+			auto scope = commandList.scope({}, 3, {}, e_rr);
+			Error err = Error_none();
+
+			if(!Test_assert(t, label, (
+				scope && scope.setComputePipeline(pipeline, e_rr) &&
+				scope.setPushDescriptors({ firstDesc, view }, e_rr)
+			)))
+				return false;
+
+			const Bool dispatched = scope.dispatch1D(1, &err);
+
+			return Test_assert(t, label, (
+				!dispatched && err.paramId == 1 &&
+				(bound ? err.genericError == EGenericError_OutOfBounds && !err.errorSubId &&
+					err.paramValue0 == value && err.paramValue1 == bound :
+					err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1) &&
+				scope.end(e_rr)
+			)) != 0;
+		};
+
+		if(!refuses("pushEmpty", Descriptor_buffer(output.handle(), 4, 4, nullptr, 0), 0, 0))
+			return;
+
+		if(alignment > 4 && !refuses("pushOffset", Descriptor_buffer(output.handle(), 4, 0, nullptr, 0), 4, alignment))
+			return;
+
+		const U64 size = (limit &~ (U64) 3) + 4;
+
+		EGraphicsResourceFlag bigFlags = EGraphicsResourceFlag_None;
+
+		if(limit && oxc::gfxtest::bigBufferFits(dev, size, bigFlags)) {
+
+			oxc::gfx::DeviceBuffer big;
+
+			if(!Test_assert(t, "pushLargeBuffer", dev.createBuffer(
+				EDeviceBufferUsage_None, (EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | bigFlags),
+				"Push range", size, big, nullptr, e_rr
+			)))
+				return;
+
+			if(!refuses("pushRange", Descriptor_buffer(big.handle(), 0, 0, nullptr, 0), size, limit))
+				return;
+		}
+
+		else Test_print(t, "Skipping oversized push range on this device");
 	}
 
 	//Two dispatches, two different constant buffers, nothing rebound between them: the second set only

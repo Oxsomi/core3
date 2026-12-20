@@ -223,8 +223,73 @@ extern "C" void Test_graphicsShaderNamedEntry(Test *t, GraphicsDeviceRef *device
 		.attachmentCountExt = 1
 	};
 
+	//A missing entry or file reports the argument it came from
+
+	{
+		using namespace oxc::c;
+
+		oxc::gfx::Pipeline missing;
+		Error missingErr = Error_none();
+
+		const Bool createdEntry = dev.createGraphicsPipeline(
+			info, named.files, 2, { { "noSuchEntry", 0 } }, "Missing entry", missing, {}, nullptr, &missingErr
+		);
+
+		Test_assert(
+			t, "missingEntry", !createdEntry && missingErr.genericError == EGenericError_NotFound && missingErr.paramId == 3
+		);
+
+		const Bool createdFile = dev.createGraphicsPipeline(
+			info, named.files, 2, { { "mainVS", 5 } }, "Missing file", missing, {}, nullptr, &missingErr
+		);
+
+		Test_assert(
+			t, "missingFile", !createdFile && missingErr.genericError == EGenericError_OutOfBounds && missingErr.paramId == 3
+		);
+	}
+
 	oxc::gfx::Pipeline pipeline;
 	(void) TestShaders_namedPipeline(t, dev, named, &info, pipeline);
+
+	//The same pipeline with one invalid setting
+
+	using namespace oxc::c;
+
+	const F32 notANumber = F32_fromU32Bits(0x7FC00000);
+
+	const struct {
+		const C8 *name;
+		EMSAASamples msaa;
+		F32 minSampleShading;
+		ETextureFormatId format;
+		U32 patchControlPoints;
+		EGenericError error;
+		U32 errorSubId;
+	} refused[] = {
+		{ "msaaOutOfBounds", EMSAASamples_Count, 0, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 25 },
+		{ "sampleShadingNegative", EMSAASamples_Off, -1, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "sampleShadingNaN", EMSAASamples_Off, notANumber, ETextureFormatId_RGBA8, 0, EGenericError_InvalidOperation, 26 },
+		{ "patchWithoutTessellation", EMSAASamples_Off, 0, ETextureFormatId_RGBA8, 3, EGenericError_InvalidOperation, 28 },
+		{ "compressedAttachment", EMSAASamples_Off, 0, ETextureFormatId_BC7, 0, EGenericError_UnsupportedOperation, 13 }
+	};
+
+	for(const auto &row : refused) {
+
+		PipelineGraphicsInfo invalid = info;
+		invalid.msaa = (U8) row.msaa;
+		invalid.msaaMinSampleShading = row.minSampleShading;
+		invalid.attachmentFormatsExt[0] = (U8) row.format;
+		invalid.patchControlPoints = row.patchControlPoints;
+
+		oxc::gfx::Pipeline result;
+		Error err = Error_none();
+		const Bool created = dev.createGraphicsPipeline(
+			invalid, named.files, 2, { { "mainVS", 0 }, { "mainPS", 1 } }, "Invalid pipeline", result, {}, nullptr, &err
+		);
+
+		Test_assert(t, row.name, !created);
+		Test_assert(t, row.name, err.genericError == row.error && err.errorSubId == row.errorSubId);
+	}
 }
 
 // -- Pipeline serialize (oiSP) ---------------------------------------------------
@@ -428,6 +493,25 @@ extern "C" void Test_graphicsShaderPipelineIsa(Test *t, GraphicsDeviceRef *devic
 	Test_assert(t, "layoutKeepsGlobals", PipelineLayout_hasRuntimeGlobals(layoutPtr));
 	Test_assert(t, "layoutPushConstant", layoutPtr->info.pushConstants.count == 1);
 	Test_assert(t, "layoutPushConstantSize", layoutPtr->info.pushConstants.constantBufferSize == 16);
+
+	//A layout that is already in the output is refused and kept
+
+	{
+		using namespace oxc::c;
+
+		PipelineLayoutRef *used = layout.handle();
+		Error err = Error_none();
+
+		const Bool loadedSP = SPFile_createPipelineLayout(dev.handle(), &sp.list, pipelineId, alloc, &used, &err);
+		Test_assert(t, "usedOutputRefusedSP", !loadedSP && err.genericError == EGenericError_InvalidState);
+
+		const PLFile *plFile = sp.list.layouts.ptr + sp.list.pipelines.ptr[pipelineId].layoutIndex;
+		err = Error_none();
+
+		const Bool loadedPL = PLFile_createPipelineLayout(dev.handle(), plFile, alloc, &used, &err);
+		Test_assert(t, "usedOutputRefusedPL", !loadedPL && err.genericError == EGenericError_InvalidState);
+		Test_assert(t, "usedOutputKept", used == layout.handle());
+	}
 
 	//CaptureISA is what makes the driver keep the introspection below, and creating the pipeline at all is
 	//what a layout missing the runtime's descriptors fails.

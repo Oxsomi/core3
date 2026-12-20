@@ -101,7 +101,7 @@ Bool DxGraphicsDevice_buildPipeline(
 			isStored = SUCCEEDED(library->lpVtbl->StorePipeline(library, name, *result));
 
 			//The device's own pipelines don't count.
-			//It builds them at create, before an application can hand it a cache, so counting them would refuse every cache.
+			//It builds them at create, so counting them would refuse every cache set after creation.
 
 			if(isStored && !(pipeline->flags & EPipelineFlags_InternalWeakDeviceRef))
 				++deviceExt->pipelineLibraryStored;

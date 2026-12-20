@@ -71,6 +71,7 @@ void Test_CACreateFree(Test *t) {
 		CAFile ca = { 0 };
 		Test_assert(t, "First create",            CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err));
 		Test_assert(t, "Double-create fails",     !CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, NULL));
+		Test_assert(t, "Double-create keeps it",  ca.names.settings.dataType != 0);
 		CAFile_free(&ca, t->alloc);
 	}
 

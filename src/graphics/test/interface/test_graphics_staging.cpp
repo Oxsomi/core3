@@ -108,6 +108,14 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	// through staging)
 
 	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	//The automatic shrink is due on the next frame, unless the grow restarts its count
+
+	if(acq >= ELockAcquire_Success) {
+		device->stagingQuietFrames = 63;
+		device->stagingPeakKiB = 0;
+	}
+
 	const Bool grown = acq >= ELockAcquire_Success &&
 		GraphicsDeviceRef_resizeStagingBuffer(deviceRef, 192 * MIBI, &t->err);
 
@@ -135,6 +143,11 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	//a reference the rows below do not count. After the wait the hold below is the only frame reference, on any adapter
 
 	if(!Test_assert(t, "shrinkLoadWait", dev.wait(&t->err)))
+		return;
+
+	const Bool loadKept = bufferOf(device->staging)->resource.size == 192 * MIBI;
+
+	if(!Test_assert(t, "shrinkLoadKept", loadKept))
 		return;
 
 	oldRef = oxc::RefPtr<DeviceBuffer>::share(device->staging);
@@ -263,6 +276,27 @@ extern "C" void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef
 	//Four MiB a frame's peak: 8 MiB regions, above the 4 MiB floor, so the 96 MiB buffer shrinks to three of them
 
 	Test_assert(t, "shrinkAutoFollowsPeak", autoOk && bufferOf(device->staging)->resource.size == 24 * MIBI);
+
+	//The readback buffer's grow restarts its count as well. The reservation that grows it also raises the floor, which
+	// is cleared so only the count keeps the buffer
+
+	const U64 readbackFloor = device->stagingReadbackFloor;
+
+	device->stagingReadbackQuietFrames = 63;
+	device->stagingReadbackPeakKiB = 0;
+
+	const Bool readbackGrown = dev.reserveReadback(64 * MIBI, &t->err);
+
+	device->stagingReadbackFloor = 0;
+
+	if (
+		Test_assert(t, "readbackGrow", readbackGrown) &&
+		Test_assert(t, "readbackFrame", GraphicsDeviceRef_submitCommands(deviceRef, &lists, &swapchains, 0, 0, &t->err)) &&
+		Test_assert(t, "readbackWait", dev.wait(&t->err))
+	)
+		Test_assert(t, "readbackKept", bufferOf(device->stagingReadback)->resource.size == 192 * MIBI);
+
+	device->stagingReadbackFloor = readbackFloor;
 }
 
 //GraphicsDevice/submitEmpty: empty lists are accepted only while the submit still has work to move, and are

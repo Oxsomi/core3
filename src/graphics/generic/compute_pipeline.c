@@ -88,6 +88,11 @@ Bool GraphicsDeviceRef_createPipelineCompute(
 			"GraphicsDeviceRef_createPipelineCompute() pipeline layout is invalid"
 		));
 
+	if(layout && PipelineLayoutRef_ptr(layout)->device != deviceRef)
+		retError(clean, Error_unsupportedOperation(
+			0, "GraphicsDeviceRef_createPipelineCompute()::layout is owned by a different device"
+		));
+
 	U32 finalBinaryId = entry->binaryIds.ptr[binaryId];
 	const SHBinaryInfo *binary = &shaderBinary->binaries.ptr[finalBinaryId];
 

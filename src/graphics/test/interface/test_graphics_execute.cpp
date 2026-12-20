@@ -1166,6 +1166,8 @@ extern "C" void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef) {
 
 extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	Test_setModule(t, "Raytracing/AS");
 
 	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
@@ -1345,6 +1347,39 @@ extern "C" void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *
 
 		Test_assert(t, "ommRejectedNothing", !badOmm && !rawOmm);
 	}
+
+	//The input and entry buffer both have to be 128 byte aligned
+
+	if(dev.info().capabilities.flags.features & EGraphicsFeatures_RayMicromapOpacity) {
+
+		const OpacityMicromapUsage usage = {
+			.count = 1, .subdivisionLevel = 1, .format = EOpacityMicromapFormat_Opacity2State
+		};
+
+		const DeviceData misaligned = {
+			.buffer = positionData.buffer, .offset = positionData.offset + 1
+		};
+
+		const auto refused = [&](const C8 *name, const DeviceData &input, const DeviceData &entry, U32 subId) {
+
+			oxc::gfx::OpacityMicromap bad;
+			Error err = Error_none();
+
+			const Bool created = dev.createOpacityMicromap(OpacityMicromapCreateInfo_uniform(
+				ERTASBuildFlags_None, &input, &entry, sizeof(OpacityMicromapEntry), &usage
+			), "Test BLAS", bad, &err);
+
+			const Bool refusal = !created && bad.data() == nullptr &&
+				err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == subId;
+
+			Test_assert(t, name, refusal);
+		};
+
+		refused("ommMisalignedInput", misaligned, positionData, 1);
+		refused("ommMisalignedEntry", positionData, misaligned, 2);
+	}
+
+	else Test_print(t, "Device lacks opacity micromaps, skipping alignment tests");
 
 	const BLASGeometry blasInfoGeometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positionData);
 

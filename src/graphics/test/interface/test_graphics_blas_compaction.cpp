@@ -378,6 +378,8 @@ extern "C" void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRe
 							(tlas.data()->base.flagsExt & (U8) ETLASFlag_AddressesStale) != 0
 						);
 
+						submitRefusesRecordingList(t, dev, alloc, "recordingWithStaleTlas");
+
 						//The submit AFTER the compaction is refused while the TLAS still holds the old address,
 						// which is what keeps a moved structure from being traced. e_rr stays null; the refusal
 						// is the expected result.

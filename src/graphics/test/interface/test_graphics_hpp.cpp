@@ -101,6 +101,16 @@ extern "C" void Test_graphicsHppTypeCheck(GraphicsDeviceRef *deviceRef, const SH
 
 	Device dev = Device::share(deviceRef);
 
+	{
+		using namespace oxc::c;
+
+		Device configured;
+
+		(void) Device::create(
+			instance, info, EGraphicsDeviceFlags_None, configured, EGraphicsBufferingMode_Default, nullptr, nullptr, e_rr
+		);
+	}
+
 	//Reflection derived layouts, including the push constant and push descriptor splits.
 
 	DescriptorLayoutInfo layoutInfo{};

@@ -196,6 +196,18 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 			HashSetRefPtr_find(&ptr->resources, &ptr->resources.list.ptr[0]) == 0 &&
 			HashSetCommandScope_find(&ptr->activeScopes, &ptr->activeScopes.list.ptr[0].scopeId) == 0
 		));
+
+		if(Test_assert(t, "appendClosed", commandList.begin(false, e_rr))) {
+
+			using namespace oxc::c;
+
+			auto next = commandList.scope({}, 3, {}, e_rr);
+
+			Test_assert(t, "appendRetainsFirst", (
+				next && next.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && next.end(e_rr) &&
+				ptr->activeScopes.list.length == 2 && commandList.end(e_rr)
+			));
+		}
 	}
 
 	//A command outside a scope has nothing to be ordered against
@@ -229,7 +241,20 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 
 		Test_assert(t, "invalidAfterNested", commandList.data()->tempStateFlags == ECommandStateFlags_InvalidState);
 
-		Test_assert(t, "endRefusesInvalid", !commandList.end());
+		using namespace oxc::c;
+
+		Error endErr = Error_none();
+		Error appendErr = Error_none();
+
+		Test_assert(t, "endRefusesInvalid", (
+			!commandList.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && endErr.errorSubId == 1
+		));
+
+		Test_assert(t, "appendRefusesNestedStart", (
+			!commandList.begin(false, &appendErr) && appendErr.genericError == EGenericError_InvalidState &&
+			!appendErr.paramId && appendErr.errorSubId == 2
+		));
 	}
 
 	//An id may only be used once, and reuse has to be caught while recording rather than at submit
@@ -241,14 +266,91 @@ extern "C" void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *device
 		Test_assert(t, "clearFirst", scope.clearImagef(F32x4_zero(), all, target.handle(), e_rr));
 		Test_assert(t, "endFirst", scope.end(e_rr));
 
-		oxc::gfx::CommandScope duplicate = commandList.scope({}, 2);
-		Test_assert(t, "duplicateId", !duplicate);
+		Error dup = Error_none();
+
+		Test_assert(t, "duplicateId", (
+			!commandList.scope({}, 2, {}, &dup) && dup.genericError == EGenericError_AlreadyDefined &&
+			!dup.paramId && !dup.errorSubId
+		));
 
 		//A refused scope leaves nothing behind in either half.
 
 		Test_assert(t, "duplicateLeftNothing", (
 			commandList.data()->activeScopes.list.length == 1 &&
 			commandList.data()->activeScopes.index.count == 1
+		));
+
+		Error endErr = Error_none();
+
+		if(!Test_assert(t, "duplicateEndRefused", (
+			!commandList.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && endErr.errorSubId == 1
+		)))
+			return;
+
+		if(!Test_assert(t, "restartAfterRefusal", commandList.begin(true, e_rr)))
+			return;
+
+		auto recovered = commandList.scope({}, 2, {}, e_rr);
+
+		Test_assert(t, "refusedScopeThenRecord", (
+			recovered && recovered.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && recovered.end(e_rr) &&
+			commandList.data()->activeScopes.list.length == 1 && commandList.end(e_rr)
+		));
+	}
+
+	if(oxc::gfx::CommandList list = beginList(t, dev, "createAbandoned")) {
+
+		using namespace oxc::c;
+
+		const auto region = oxc::gfx::name("openRegion");
+		const AttachmentInfo att = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+		const Bool direct = (dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering) != 0;
+		CommandListRef *raw = list.handle();
+		ListAttachmentInfo colors{};
+		Error endErr = Error_none();
+		Error appendErr = Error_none();
+
+		//Leave the scope open past end().
+
+		if(!Test_assert(t, "abandonSetup", (
+			ListAttachmentInfo_createRefConst(&att, 1, &colors, e_rr) &&
+			CommandListRef_startScope(raw, nullptr, 1, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr) &&
+			CommandListRef_startRegionDebugExt(raw, F32x4_zero(), &region, e_rr) &&
+			(!direct || CommandListRef_startRenderExt(raw, I32x2_zero, I32x2_create2(8, 8), &colors, nullptr, e_rr))
+		)))
+			return;
+
+		Test_assert(t, "abandonedEnd", (
+			!list.end(&endErr) && endErr.genericError == EGenericError_InvalidState &&
+			!endErr.paramId && !endErr.errorSubId
+		));
+
+		Test_assert(t, "appendRefusesOpenScope", (
+			!list.begin(false, &appendErr) && appendErr.genericError == EGenericError_InvalidState &&
+			!appendErr.paramId && appendErr.errorSubId == 2
+		));
+
+		if(!Test_assert(t, "restartAbandoned", list.begin(true, e_rr)))
+			return;
+
+		Test_assert(t, "abandonedRegionCounter", !list.data()->debugRegionStack);
+
+		if(direct)
+			Test_assert(t, "abandonedRenderSize", (
+				I32x2_eq2(list.data()->currentSize, I32x2_zero) && !list.data()->boundImageCount
+			));
+
+		if(!Test_assert(t, "clearOpenScope", (
+			CommandListRef_startScope(raw, nullptr, 2, nullptr, ECommandScopeFlags_None, nullptr, nullptr, 0, e_rr) &&
+			list.clear(e_rr)
+		)))
+			return;
+
+		auto fresh = list.scope({}, 2, {}, e_rr);
+
+		Test_assert(t, "recordAfterClear", (
+			fresh && fresh.clearImagef(F32x4_zero(), all, target.handle(), e_rr) && fresh.end(e_rr) && list.end(e_rr)
 		));
 	}
 
@@ -659,6 +761,43 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		Test_assert(t, "renderRejectsOffsetOutside", !scope.render(oxc::gfx::xy(16, 16), zero, { color }));
 
+		//The render area has to fit in the source from the offset, and a resolve image has to hold offset plus size
+
+		Error tooLarge = Error_none();
+		const Bool tooLargeStarted = (Bool) scope.render(
+			oxc::gfx::xy(8, 0), oxc::gfx::xy(9, 16), { color }, nullptr, &tooLarge
+		);
+
+		const Bool tooLargeError =
+			tooLarge.genericError == EGenericError_InvalidOperation && tooLarge.paramId == 0 && tooLarge.errorSubId == 8;
+
+		Test_assert(t, "renderRejectsAreaPastSource", !tooLargeStarted);
+		Test_assert(t, "renderAreaPastSourceError", tooLargeError);
+
+		oxc::gfx::RenderTexture msaa;
+
+		if(Test_assert(t, "createResolveSource", dev.createRenderTexture(
+			16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Render pass resolve source", msaa,
+			EMSAASamples_x4, nullptr, e_rr
+		))) {
+
+			AttachmentInfo resolve = color;
+			resolve.image = msaa.handle();
+			resolve.resolveMode = EMSAAResolveMode_Average;
+			resolve.resolveImage = smaller.handle();
+
+			Error tooSmall = Error_none();
+			const Bool tooSmallStarted = (Bool) scope.render(
+				oxc::gfx::xy(4, 0), oxc::gfx::xy(8, 8), { resolve }, nullptr, &tooSmall
+			);
+
+			const Bool tooSmallError =
+				tooSmall.genericError == EGenericError_InvalidOperation && tooSmall.paramId == 0 && tooSmall.errorSubId == 6;
+
+			Test_assert(t, "renderRejectsSmallResolve", !tooSmallStarted);
+			Test_assert(t, "renderSmallResolveError", tooSmallError);
+		}
+
 		//None of that opened a render pass, so the state that depends on one is still refused.
 		//No CommandRender was ever handed out here, so the unmatched end is the raw command.
 
@@ -712,6 +851,106 @@ extern "C" void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef) {
 	//render.end() already gave the pass back, so a second end has to be the raw command.
 
 	Test_assert(t, "endRenderTwice", !CommandListRef_endRenderExt(scope.raw(), nullptr));
+
+	{
+		using namespace oxc::c;
+
+		DepthStencilAttachmentInfo depthOnly{};
+		depthOnly.image = depth.handle();
+		depthOnly.depthLoad = ELoadAttachmentType_Clear;
+
+		const Bool started = CommandListRef_startRenderExt(scope.raw(), zero, zero, nullptr, &depthOnly, e_rr);
+		Test_assert(t, "depthOnlyNullColors: accepted", started);
+		Test_assert(t, "depthOnlyRenderArea: area from depth image", oxc::gfx::sameXy(ptr->currentSize, oxc::gfx::xy(16, 16)));
+
+		const Bool ended = CommandListRef_endRenderExt(scope.raw(), e_rr);
+		Test_assert(t, "depthOnlyEnd: accepted", ended);
+	}
+
+	//A resolve-only pass still writes its destination, so it keeps its scope
+	// like a clear load does; a preserve-only pass writes nothing and stays hidden.
+
+	{
+		using namespace oxc::c;
+
+		oxc::gfx::RenderTexture resolveSource;
+
+		const Bool sourceCreated = dev.createRenderTexture(
+			16, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Resolve source", resolveSource,
+			EMSAASamples_x4, nullptr, e_rr
+		);
+
+		Test_assert(t, "createResolveSource", sourceCreated);
+
+		if(!sourceCreated || !resolveSource.valid())
+			return;
+
+		oxc::gfx::CommandList resolveList = beginList(t, dev, "createResolveList");
+
+		if(!resolveList)
+			return;
+
+		const auto *resolvePtr = resolveList.data();
+
+		{
+			//Scope 1: a clear load on the MSAA source, kept for the resolve pass below
+
+			oxc::gfx::CommandScope sourceScope = resolveList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "sourceScope", (Bool) sourceScope);
+
+			AttachmentInfo sourceAttachment{};
+			sourceAttachment.image = resolveSource.handle();
+			sourceAttachment.load = ELoadAttachmentType_Clear;
+
+			oxc::gfx::CommandRender sourceRender = sourceScope.render(zero, zero, { sourceAttachment }, nullptr, e_rr);
+			Test_assert(t, "sourceRender", (Bool) sourceRender);
+			Test_assert(t, "sourceEndRender", sourceRender.end(e_rr));
+			Test_assert(t, "sourceEndScope", sourceScope.end(e_rr));
+
+			Test_assert(t, "resolveSourceKept", resolvePtr->activeScopes.list.length == 1);
+		}
+
+		{
+			//Scope 2: preserve the source and resolve it into the destination, without any draws
+
+			oxc::gfx::CommandScope resolveScope = resolveList.scope({}, 2, {}, e_rr);
+			Test_assert(t, "resolveScope", (Bool) resolveScope);
+
+			AttachmentInfo resolveAttachment{};
+			resolveAttachment.image = resolveSource.handle();
+			resolveAttachment.load = ELoadAttachmentType_Preserve;
+			resolveAttachment.resolveMode = EMSAAResolveMode_Average;
+			resolveAttachment.resolveImage = target.handle();
+
+			oxc::gfx::CommandRender resolveRender = resolveScope.render(zero, zero, { resolveAttachment }, nullptr, e_rr);
+			Test_assert(t, "resolveRender", (Bool) resolveRender);
+			Test_assert(t, "resolveEndRender", resolveRender.end(e_rr));
+			Test_assert(t, "resolveEndScope", resolveScope.end(e_rr));
+
+			Test_assert(t, "resolveOnlyKept", resolvePtr->activeScopes.list.length == 2);
+
+			if(resolvePtr->activeScopes.list.length == 2)
+				Test_assert(t, "resolveOnlyId", resolvePtr->activeScopes.list.ptr[1].scopeId == 2);
+		}
+
+		{
+			//Scope 3: preserve only, without a resolve: nothing is written, so the scope stays hidden
+
+			oxc::gfx::CommandScope preserveScope = resolveList.scope({}, 3, {}, e_rr);
+			Test_assert(t, "preserveScope", (Bool) preserveScope);
+
+			AttachmentInfo preserveAttachment{};
+			preserveAttachment.image = target.handle();
+			preserveAttachment.load = ELoadAttachmentType_Preserve;
+
+			oxc::gfx::CommandRender preserveRender = preserveScope.render(zero, zero, { preserveAttachment }, nullptr, e_rr);
+			Test_assert(t, "preserveRender", (Bool) preserveRender);
+			Test_assert(t, "preserveEndRender", preserveRender.end(e_rr));
+			Test_assert(t, "preserveEndScope", preserveScope.end(e_rr));
+
+			Test_assert(t, "preserveOnlyHidden", resolvePtr->activeScopes.list.length == 2);
+		}
+	}
 }
 
 // -- 23. CommandList resource set ------------------------------------------------
