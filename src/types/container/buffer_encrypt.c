@@ -1349,6 +1349,21 @@ static inline void Buffer_aesExpertExpandHash(AESEncryptionContext *restrict ctx
 	}
 }
 
+//What belongs to one message rather than to the key: its iv, the E_K(Y0) that masks its tag, and a tag and state that
+// have seen nothing yet.
+
+static void AESEncryptionContext_start(AESEncryptionContext *restrict ctx, I32x4 iv) {
+
+	I32x4 Y0 = iv;
+	ctx->iv = Y0;
+
+	I32x4_setWRef(&Y0, I32_swapEndianness(1));
+
+	ctx->EKY0 = AESEncryptionContext_blockHash(Y0, ctx->key, ctx->encryptionType);
+	ctx->tag = I32x4_zero();
+	ctx->state = 0;
+}
+
 Bool Buffer_aesExpertCreate(
 	I32x4 iv,
 	EBufferEncryptionType type,
@@ -1463,7 +1478,6 @@ Bool Buffer_aesExpertCreate(
 
 	ctx->blockSizeMax = blockSize;
 	ctx->use256Or512 = use256Or512Real;
-	ctx->state = 0;
 
 	//Get key that's gonna be used for aes blocks
 
@@ -1482,15 +1496,7 @@ Bool Buffer_aesExpertCreate(
 		case 16:       Buffer_aesExpertExpandHash(ctx, 16, use256Or512Real);    break;
 	}
 
-	//Compute final tag xor
-
-	I32x4 Y0 = iv;
-	ctx->iv = Y0;
-
-	I32x4_setWRef(&Y0, I32_swapEndianness(1));
-
-	ctx->EKY0 = AESEncryptionContext_blockHash(Y0, ctx->key, ctx->encryptionType);
-	ctx->tag = I32x4_zero();
+	AESEncryptionContext_start(ctx, iv);
 
 clean:
 	Buffer_clearAllSecure(Buffer_createRef(&key, sizeof(key)));        //The caller's key arrives as a copy on our stack
@@ -1599,6 +1605,7 @@ typedef union AESEncryptionContextLengths {
 
 //This ensures no expanded key, iv or anything else is leaked on the stack,
 // which might be possible to obtain after execution through for example a buffer overflow.
+//blockSizeMax goes to 0, which create never picks, so Buffer_aesExpertRestart can tell that the key is gone.
 static inline void AESEncryptionContext_clear(AESEncryptionContext *restrict ctx) {
 	Buffer_clearAllSecure(Buffer_createRef(ctx->key, sizeof(ctx->key)));
 	Buffer_clearAllSecure(Buffer_createRef(ctx->H, sizeof(ctx->H)));
@@ -1606,6 +1613,39 @@ static inline void AESEncryptionContext_clear(AESEncryptionContext *restrict ctx
 	Buffer_clearAllSecure(Buffer_createRef(&ctx->tag, sizeof(ctx->tag)));
 	Buffer_clearAllSecure(Buffer_createRef(&ctx->EKY0, sizeof(ctx->EKY0)));
 	ctx->encryptionType = 0;        //Not important enough to securely clear.
+	ctx->blockSizeMax = 0;
+}
+
+Bool Buffer_aesExpertRestart(
+	const AESEncryptionContext *keyed, I32x4 iv, AESEncryptionContext *ctx, Error *restrict e_rr
+) {
+
+	Bool s_uccess = true;
+
+	if (!keyed || !ctx)
+		retError(clean, Error_nullPointer(!keyed ? 0 : 2, "Buffer_aesExpertRestart()::keyed and ctx are required"));
+
+	if (keyed == ctx)
+		retError(clean, Error_invalidParameter(2, 0, "Buffer_aesExpertRestart()::ctx can't be keyed itself"));
+
+	if (!keyed->blockSizeMax)
+		retError(clean, Error_invalidState(
+			0, "Buffer_aesExpertRestart()::keyed has no key, it was never created or is already finalized"
+		));
+
+	*ctx = *keyed;
+	AESEncryptionContext_start(ctx, iv);
+
+clean:
+
+	//Whatever ctx held is no message anymore, so a caller that ignores the refusal gets a context that refuses too
+
+	if (!s_uccess && ctx && ctx != keyed) {
+		AESEncryptionContext_clear(ctx);
+		ctx->state = EAESContextState_Refused;
+	}
+
+	return s_uccess;
 }
 
 Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U64 dataLen, I32x4 expectTag) {

@@ -109,3 +109,18 @@ the caller.
   chunk CRCs, over both the compressed IDAT bytes and the filtered stream re-wrapped as stored
   blocks) sends every fixture through the accept and reject paths; it is the tripwire for
   memory-safety regressions under sanitizer builds.
+
+## Trust model
+
+The checksums of the oiXX formats detect corruption, not tampering. oiSH carries a CRC32C over its
+contents and a read rejects a mismatch. oiDL reserves a CRC32C or SHA256 hash for compressed and
+unencrypted files, but writes and checks none yet, since oiDL has no compression. oiSB serializes no
+checksum. All of them are unkeyed, so an edit can recompute them.
+
+Only AES-256-GCM encryption authenticates. An encrypted oiCA authenticates its header as additional data,
+and its file table and contents under keys derived from the archive key. Every chunk of an encrypted
+oiDL carries its own tag. Outside such encryption nothing is authenticated, and an untrusted oiSH is
+never safe to load.
+
+Readers still treat every input as untrusted and bounds check before allocating, because a matching
+checksum says nothing about what a file was made to do.

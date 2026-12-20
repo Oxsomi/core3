@@ -253,7 +253,7 @@ Alongside the older `OxC3 compile shaders` operation (which still exists and is 
 
 It can also be used to print GPU info regarding devices that support OxC3 and what their features are. It uses the currently active graphics API if statically linked (be it Direct3D12 or Vulkan) or shows all available APIs and their devices when dynamically linked.
 
-`OxC3 graphics devices` will show all OxC3 compatible devices with minimal info (such as VRAM, LUID/UUID).
+`OxC3 graphics devices` will show all OxC3 compatible devices with minimal info (such as VRAM, LUID/UUID and the PCI address, `unknown` where the api reports none). An adapter OxC3 ignores (`OXC3_GPU_IGNORE`, or on Linux a card off the bus) is listed at its place with the reason on its PCI line, and no device is created on it.
 
 `graphics devices -entry 0 -count 0` can be used to show detailed info about all OxC3 devices. Not mentioning `-count` with `-entry` is the same as `-count 1` (0 means 'remainder').
 

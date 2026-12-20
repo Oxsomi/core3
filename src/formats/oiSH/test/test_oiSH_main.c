@@ -155,6 +155,7 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileRegisterBufferWriteFlagRejections(&t);
 	Test_SHFileRegisterConstantBufferSizeLimit(&t);
 	Test_SHFileRegisterHashCollisionKeepsBoth(&t);
+	Test_SHFileRegisterRefusalTable(&t);
 
 	Test_SHFileCombineSemanticsSingleSided(&t);
 	Test_SHFileWriteReportsFailingStream(&t);
@@ -172,6 +173,8 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileAddEntryRejectsOtherEntrypointsBinary(&t);
 	Test_SHFileReadBadBinaryIdFreesEntry(&t);
 	Test_SHFileReadDefineValueBound(&t);
+
+	Test_SHFileReadReasons(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

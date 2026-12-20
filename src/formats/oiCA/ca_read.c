@@ -405,20 +405,20 @@ Bool CAFile_read(
 	}
 
 	if (names.entryStreams.length != dirCount + fileCount + 1)
-		retError(clean, Error_invalidState(0,
+		retError(clean, Error_invalidState(3,
 			"CAFile_read()::names DLFile entry count doesn't match dirCount + fileCount"
 		));
 
 	if (content.entryStreams.length != fileCount)
-		retError(clean, Error_invalidState(0,
+		retError(clean, Error_invalidState(4,
 			"CAFile_read()::content DLFile entry count doesn't match fileCount"
 		));
 
 	if (names.settings.dataType != EDLDataType_String)
-		retError(clean, Error_invalidState(0, "CAFile_read()::names DLFile must have string type"));
+		retError(clean, Error_invalidState(5, "CAFile_read()::names DLFile must have string type"));
 
 	if (content.settings.dataType != EDLDataType_Data)
-		retError(clean, Error_invalidState(0, "CAFile_read()::content DLFile must have data type"));
+		retError(clean, Error_invalidState(6, "CAFile_read()::content DLFile must have data type"));
 
 	//Every name must be available during hierarchy reconstruction. The oiDL cache is bounded, so names
 	// beyond its capacity need individual allocations even though each name fits within the size limit.
@@ -492,7 +492,7 @@ Bool CAFile_read(
 		gotoIfError3(clean, ListU64_pushBack(&byName, i, alloc, e_rr));
 
 	if (!ListU64_sortCustom(byName, CAFile_compareNames, caFile))
-		retError(clean, Error_invalidState(1, "CAFile_read()::couldn't sort the names"));
+		retError(clean, Error_invalidState(7, "CAFile_read()::couldn't sort the names"));
 
 	for (U64 i = 1; i < byName.length; ++i)
 		if (CAFile_compareNames(&byName.ptr[i - 1], &byName.ptr[i], caFile) == ECompareResult_Eq)
