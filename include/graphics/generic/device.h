@@ -387,9 +387,9 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 descriptorHeapCount, pipelineCount;
 
-	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, and how many
-	// frames that has been (GraphicsDeviceRef_handleNextFrame), and the largest region GraphicsDeviceRef_shrinkStagingBuffer
-	// settled on, below which no shrink goes (0 until the application asks for one)
+	//The staging buffer shrinks once uploads stay small: the most a frame used since the last check, the frames
+	// since the last check or resize (GraphicsDeviceRef_handleNextFrame), and the largest region
+	// GraphicsDeviceRef_shrinkStagingBuffer settled on, below which no shrink goes (0 until the application asks for one)
 
 	U32 stagingPeakKiB, stagingQuietFrames;
 	U64 stagingFloor;

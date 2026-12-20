@@ -128,6 +128,8 @@ Bool GraphicsDeviceRef_createBLAS(
 			0, "GraphicsDeviceRef_createBLAS() is unsupported without raytracing support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(blas->base.flags, e_rr));
+
 	//Without position fetch support the flag would be silently invalid on the API side, and the failure would
 	// surface at trace time rather than here where the mistake was made.
 
@@ -188,6 +190,14 @@ Bool GraphicsDeviceRef_createBLAS(
 				));
 
 			gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.positionBuffer, e_rr));
+
+			//The position address has to be aligned to one component.
+
+			if((geometry.positionBuffer.offset + positionOffset) & (reqMultiple - 1))
+				retError(clean, Error_invalidParameter(
+					1, 4, "GraphicsDeviceRef_createBLAS()::position address must be aligned to the position "
+					"component byte size (2 or 4)"
+				));
 
 			if(indexFormat != ETextureFormatId_Undefined)
 				gotoIfError3(clean, RTAS_validateDeviceBuffer(&geometry.indexBuffer, e_rr));
@@ -252,6 +262,11 @@ Bool GraphicsDeviceRef_createBLAS(
 					if(!geometry.indexBuffer.buffer || (geometry.indexBuffer.len & (indexStride - 1)))
 						retError(clean, Error_unsupportedOperation(
 							1, "GraphicsDeviceRef_createBLAS()::indexBuffer should be multiple of indexFormat and not NULL"
+						));
+
+					if(geometry.indexBuffer.offset & (indexStride - 1))
+						retError(clean, Error_invalidParameter(
+							1, 5, "GraphicsDeviceRef_createBLAS()::index address must be aligned to one index (2 or 4)"
 						));
 
 					break;
@@ -359,9 +374,9 @@ Bool GraphicsDeviceRef_createBLAS(
 
 		U64 triangles = 0;
 
-		for(U64 i = 0; i < blas->geometries.length; ++i) {
+		for(U64 i = 0; i < geometries.length; ++i) {
 
-			const BLASGeometry geometry = blas->geometries.ptr[i];
+			const BLASGeometry geometry = geometries.ptr[i];
 
 			triangles +=
 				geometry.indexFormatId ?
@@ -394,6 +409,11 @@ Bool GraphicsDeviceRef_createBLAS(
 			));
 
 		gotoIfError3(clean, RTAS_validateDeviceBuffer(&aabbBuffer, e_rr));
+
+		if((aabbBuffer.offset + blas->aabbOffset) & 7)
+			retError(clean, Error_invalidParameter(
+				1, 6, "GraphicsDeviceRef_createBLAS()::AABB address must be 8-byte aligned"
+			));
 
 		if(aabbBuffer.len < stride || (aabbBuffer.len % stride))
 			retError(clean, Error_unsupportedOperation(

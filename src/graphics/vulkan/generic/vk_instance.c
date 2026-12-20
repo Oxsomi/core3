@@ -305,6 +305,9 @@ THashSetImpl(VkAddressBinding, &VkAddressBinding_indexInfo);
 
 //VK_EXT_device_address_binding_report: keeps where each buffer and image is bound, for a lost device's fault
 // addresses. A rebind replaces, an unbind removes.
+//Every bind this backend makes reserves room for its record first (VkGraphicsDevice_reserveBindings), so recording it
+// allocates nothing. Anything else reported, such as a bind whose reserved room another thread's bind took first,
+// is recorded if memory allows and dropped otherwise, since a callback has no way to fail.
 
 static VkBool32 VKAPI_PTR onAddressBinding(
 	VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -1664,7 +1667,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		requireLimit(maxSamplerAllocationCount, 996);
 		requireLimitF(maxSamplerAnisotropy, 16);
 		requireLimit(maxStorageBufferRange, 128 * MEGA);
-		requireLimitF(maxSamplerLodBias, 4);
+		requireLimitF(maxSamplerLodBias, 15);
 		requireLimit(maxUniformBufferRange, 64 * KIBI);
 		requireLimit(maxVertexInputAttributeOffset, 2047);
 		requireLimit(maxVertexInputAttributes, 16);

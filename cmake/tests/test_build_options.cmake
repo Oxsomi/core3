@@ -67,6 +67,14 @@ if(directoryCompileOptions OR directoryLinkOptions)
 	message(FATAL_ERROR "Build policy leaked into directory options")
 endif()
 
+if (
+	NOT "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." IN_LIST OXC3_BUILD_COMPILE_OPTIONS OR
+	NOT "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build" IN_LIST OXC3_BUILD_COMPILE_OPTIONS OR
+	NOT "-ffile-prefix-map=${OXC3_SOURCE_DIR}=oxc3" IN_LIST OXC3_BUILD_COMPILE_OPTIONS
+)
+	message(FATAL_ERROR "The build machine's folders are not mapped")
+endif()
+
 if(TEST_CASE STREQUAL "x64")
 
 	if (
