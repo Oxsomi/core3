@@ -2529,7 +2529,7 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 			const U16 z = range.startRange[2];
 
-			//A pull over the whole of level 0 covered the packed mip chain too (device_internal.h)
+			//A pull over the whole of level 0 covered the packed mip chain too
 
 			const UnifiedTexture utex = TextureRef_getUnifiedTexture(pull->resource, NULL);
 			const U8 levels = GraphicsDevice_pullLevelCount(&utex, &range);
@@ -2594,7 +2594,7 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 			}
 
 			//The levels after the first follow behind level 0, at their packed offsets in cpuData and as their
-			// own tight rows in a stream (layout in texture.h). A callback buffer only ever carries the region.
+			// own tight rows in a stream. A callback buffer only ever carries the region.
 
 			if(levels > 1 && (stream || ownsCpuData)) {
 

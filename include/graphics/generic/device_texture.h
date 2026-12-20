@@ -69,7 +69,7 @@ Bool GraphicsDeviceRef_createTexture(
 	U16 width,                     //<= 16384
 	U16 height,                    //^
 	U16 length,                    //<= 256
-	U8 levels,                     //1 .. Texture_maxMipLevels(width, height), packed as in texture.h
+	U8 levels,                     //1 .. Texture_maxMipLevels(width, height), packed
 	DescriptorTableRef *bindlessDescriptorTable,
 	const CharString *name,
 	Buffer *dat,
@@ -89,7 +89,7 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *texture, U16 x, U16 y, U16 z, 
 //Same timing contract as DeviceBufferRef_pullRegion.
 //Same region semantics as markDirty: zero means the rest of that axis, and for compressed formats the
 // region snaps outward to whole blocks, so slightly more than asked can be refreshed.
-//A pull over the whole of level 0 reads back every mip level into their packed spots (texture.h);
+//A pull over the whole of level 0 reads back every mip level into their packed spots;
 // a sub region stays level 0 only.
 Bool DeviceTextureRef_pullRegion(
 	DeviceTextureRef *tex,

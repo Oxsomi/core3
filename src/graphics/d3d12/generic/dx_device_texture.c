@@ -733,7 +733,7 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 	// pull copies plane 1, and a barrier naming only plane 0 would leave it in its old layout, which the
 	// runtime rejects at ExecuteCommandLists.
 
-	//A pull over the whole of level 0 covers the packed mip chain too (device_internal.h)
+	//A pull over the whole of level 0 covers the packed mip chain too
 
 	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
 

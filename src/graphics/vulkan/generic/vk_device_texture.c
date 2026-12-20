@@ -599,7 +599,7 @@ Bool VK_WRAP_FUNC(DeviceTextureRef_pull)(
 
 	VkDependencyInfo dependency = (VkDependencyInfo) { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
 
-	//A pull over the whole of level 0 covers the packed mip chain too (device_internal.h)
+	//A pull over the whole of level 0 covers the packed mip chain too
 
 	const U8 levels = GraphicsDevice_pullLevelCount(&utex, range);
 
