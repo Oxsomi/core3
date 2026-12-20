@@ -801,6 +801,11 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 		const U16 lh = Texture_mipExtent(h, m);
 		const U16 ll = Texture_mipExtent(l, m);
 
+		//Compressed copies take whole blocks, so a level smaller than a block (2x2 BC) reads its whole block
+
+		const U32 blockW = (lw + alignX - 1) / alignX * alignX;
+		const U32 blockH = (lh + alignY - 1) / alignY * alignY;
+
 		const D3D12_TEXTURE_COPY_LOCATION src = (D3D12_TEXTURE_COPY_LOCATION) {
 			.pResource = textureExt->image,
 			.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
@@ -817,8 +822,8 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 				.Offset = stagingOffset + GraphicsDevice_pullLevelStagingOffset(*rowPitch, &utex, alignY, m),
 				.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT) {
 					.Format = dxFormat,
-					.Width = (lw + alignX - 1) / alignX * alignX,
-					.Height = (lh + alignY - 1) / alignY * alignY,
+					.Width = blockW,
+					.Height = blockH,
 					.Depth = ll,
 					.RowPitch = (U32) *rowPitch
 				}
@@ -832,8 +837,8 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_pull)(
 			.left   = m ? 0 : x,
 			.top    = m ? 0 : y,
 			.front  = m ? 0 : z,
-			.right  = m ? lw : (U32) x + w,
-			.bottom = m ? lh : (U32) y + h,
+			.right  = m ? blockW : (U32) x + w,
+			.bottom = m ? blockH : (U32) y + h,
 			.back   = m ? ll : (U32) z + l
 		};
 
