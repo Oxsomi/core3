@@ -23,7 +23,7 @@
 
 #include "platforms/file.hpp"
 
-//file.hpp pulled platform.h in (the memory stream's type); the C test framework carries an extern "C"
+//The C++ wrapper pulled the platform types in (the memory stream's type); the C test framework carries an extern "C"
 // guard, so it is included inside oxc::c after the wrapper, which already pulled its C headers in.
 
 namespace oxc { namespace c {

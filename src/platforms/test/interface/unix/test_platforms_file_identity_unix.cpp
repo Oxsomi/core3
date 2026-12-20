@@ -34,7 +34,7 @@
 #endif
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which already
-// pulled its C header dependencies in at global scope (macOS's assert.h must not be first seen inside a namespace).
+// pulled its C header dependencies in at global scope (system headers must not be first seen inside a namespace).
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -166,7 +166,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		File_remove(&newPath, 50 * MS, t->alloc, nullptr);
 	}
 
-	//strongChange is false on a filesystem ufile.c does not recognize (/proc reports magic 0x9fa0).
+	//strongChange is false on a filesystem the engine does not recognize (/proc reports magic 0x9fa0).
 	//A symlink in the fixture folder reaches it: File_open refuses paths outside the working directory.
 	{
 		//A platform without /proc skips, and so does a folder that refuses symlinks (Android's shared storage)
@@ -225,7 +225,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		CharString_free(&linkAbsolute, t->alloc);
 	}
 
-	//strongChange is true on the filesystems ufile.c recognizes; the row reads the fixture filesystem
+	//strongChange is true on the filesystems the engine recognizes; the row reads the fixture filesystem
 	// itself and skips, naming it, on every other filesystem
 	{
 		CharString fsPath = CharString_createRefCStrConst("platform_test_identity_tmp/fs_strong.bin");
