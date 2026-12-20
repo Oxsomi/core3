@@ -2015,8 +2015,6 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-//Defined in the C++ TU test_platforms_window.cpp.
-
 void Test_platformsWindowCanvas(Test *t);
 
 // -- entry point ---------------------------------------------------------------
