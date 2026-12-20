@@ -1667,7 +1667,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		requireLimit(maxSamplerAllocationCount, 996);
 		requireLimitF(maxSamplerAnisotropy, 16);
 		requireLimit(maxStorageBufferRange, 128 * MEGA);
-		requireLimitF(maxSamplerLodBias, 4);
+		requireLimitF(maxSamplerLodBias, 15);
 		requireLimit(maxUniformBufferRange, 64 * KIBI);
 		requireLimit(maxVertexInputAttributeOffset, 2047);
 		requireLimit(maxVertexInputAttributes, 16);
@@ -2627,6 +2627,12 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		capabilities.maxBufferSize = maxBufferSize.maxBufferSize ? maxBufferSize.maxBufferSize : 256 * MIBI;
 		capabilities.maxAllocationSize = memorySizeAndDescriptorSets.maxMemoryAllocationSize;
+
+		capabilities.maxBufferDescriptorRange = limits.maxStorageBufferRange;
+
+		//Raw buffer views address 4-byte words, so a start is a multiple of 4 even where the device allows less.
+
+		capabilities.minBufferViewOffsetAlignment = U64_max(limits.minStorageBufferOffsetAlignment, 4);
 
 		//Fully converted type
 
