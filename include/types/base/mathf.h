@@ -42,10 +42,6 @@ FLP_CONSTS(F64, );
 																										\
 ARIT_OP(T);                                                                                             \
 																										\
-/* Clamp maps NaN to mi and gives the bound on a tie, so -0 clamped to [0, 1] is +0. */                 \
-/* F32x2_clamp and F32x4_clamp do the same lane for lane: max(v, mi) first, then min with ma. */        \
-static inline T T##_clamp(T v, T mi, T ma) { const T t = v > mi ? v : mi; return t < ma ? t : ma; }     \
-																										\
 /* Saturate maps NaN and negative zero to positive zero. */                                             \
 static inline T T##_saturate(T v) { return T##_clamp(v, 0, 1); }                                        \
 																										\
