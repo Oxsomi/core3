@@ -615,7 +615,7 @@ Bool File_foreach(
 			gotoIfError3(clean, callback(&info, userData, alloc, e_rr));
  
 			if(isRecursive)
-				gotoIfError3(clean, File_foreach(&tmp, false, callback, userData, true, alloc, e_rr));
+				gotoIfError3(clean, File_foreach(&tmp, inAppDir, callback, userData, true, alloc, e_rr));
  
 		} else {
  

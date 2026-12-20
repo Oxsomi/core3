@@ -54,6 +54,15 @@ Ns Time_now() {
 	return (Ns) ts.tv_sec * SECOND + (Ns) ts.tv_nsec;
 }
 
+//Platforms define this: frequency holds the counter's ticks per second; 0 on input means query it.
+
+impl Ns Time_readMonotonic(U64 *frequency);
+
+Ns Time_monotonic(U64 *frequency) {
+	U64 local = 0;
+	return Time_readMonotonic(frequency ? frequency : &local);
+}
+
 #if _PLATFORM_TYPE == PLATFORM_WEB
 
 	//__builtin_readcyclecounter lowers to 0 on wasm; use the monotonic sub-ms timer instead.
@@ -120,9 +129,9 @@ void Time_format(Ns time, TimeFormat timeString, Bool isLocalTime) {
 	Bool success = false;
 
 	if(isLocalTime)
-		success = localtime_r(&inSecs, &t);
+		success = !!localtime_r(&inSecs, &t);
 
-	else success = gmtime_r(&inSecs, &t);
+	else success = !!gmtime_r(&inSecs, &t);
 
 	Buffer_memcpy(
 		Buffer_createRef(timeString, SHORTSTRING_LEN),
@@ -262,9 +271,9 @@ Bool Time_getDate(Ns timestamp, Date *date, Bool isLocalTime) {
 	Bool success = false;
 
 	if(isLocalTime)
-		success = localtime_r(&inSecs, &t);
+		success = !!localtime_r(&inSecs, &t);
 
-	else success = gmtime_r(&inSecs, &t);
+	else success = !!gmtime_r(&inSecs, &t);
 
 	if(!success)
 		return false;

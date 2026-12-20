@@ -126,15 +126,16 @@ static inline F32x4 F32x4_negTwo() { return F32x4_xxxx4(-2); }
 
 //Clamp (standardized)
 
-static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_max(mi, F32x4_min(ma, a)); }
+//Clamp maps NaN to mi and gives the bound on a tie, like F32_clamp: every backend's max(a, b) returns b unless a > b.
+static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_min(F32x4_max(a, mi), ma); }
 
 //Saturate maps NaN and negative zero to positive zero.
-static inline F32x4 F32x4_saturate(F32x4 a) { return F32x4_min(F32x4_max(a, F32x4_zero()), F32x4_one()); }
+static inline F32x4 F32x4_saturate(F32x4 a) { return F32x4_clamp(a, F32x4_zero(), F32x4_one()); }
 
 //Math (standardized)
 
 static inline F32x4 F32x4_fract(F32x4 v) { return F32x4_sub(v, F32x4_floor(v)); }
-static inline F32x4 F32x4_mod(F32x4 v, F32x4 d) { return F32x4_mul(F32x4_fract(F32x4_div(v, d)), d); }
+static inline F32x4 F32x4_mod(F32x4 v, F32x4 d) { return F32x4_fma(F32x4_negate(d), F32x4_floor(F32x4_div(v, d)), v); }
 
 static inline F32x4 F32x4_complement(F32x4 a) { return F32x4_sub(F32x4_one(), a); }
 static inline F32x4 F32x4_inverse(F32x4 a) { return F32x4_div(F32x4_one(), a); }
@@ -204,8 +205,10 @@ static inline F32x4 F32x4_lerp(F32x4 a, F32x4 b, F32 perc) {
 
 //Texture packing
 
+//The top byte is ignored; with it v wouldn't fit in the 24 bits an F32 can represent exactly.
 static inline F32x4 F32x4_rgb8Unpack(U32 v) {
-	const F32x4 rgb8 = F32x4_floor(F32x4_div(F32x4_trunc3(F32x4_xxxx4((F32) v)), F32x4_create4(0x10000, 0x100, 0x1, 0x1)));
+	const F32x4 rgb = F32x4_trunc3(F32x4_xxxx4((F32) (v & 0xFFFFFF)));
+	const F32x4 rgb8 = F32x4_floor(F32x4_div(rgb, F32x4_create4(0x10000, 0x100, 0x1, 0x1)));
 	return F32x4_div(F32x4_floor(F32x4_mod(rgb8, F32x4_xxxx4(0x100))), F32x4_xxxx4(0xFF));
 }
 
@@ -268,15 +271,15 @@ static inline F32x4 F32x4_reflect3(F32x4 i, F32x4 n) {
 //Boolean
 
 static inline Bool F32x4_all(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())) == 4; }
-static inline Bool F32x4_any(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())); }
+static inline Bool F32x4_any(F32x4 a) { return F32x4_reduce(F32x4_neqExact(a, F32x4_zero())) != 0; }
 
 //The same over xyz and over xy alone, for the vectors that carry three or two components and pad the rest.
 //The family stops at two. One lane is a scalar, and F32_approxEq in types/base/mathf.h is that compare.
 
 static inline Bool F32x4_all3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))) == 3; }
-static inline Bool F32x4_any3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))); }
+static inline Bool F32x4_any3(F32x4 a) { return F32x4_reduce(F32x4_trunc3(F32x4_neqExact(a, F32x4_zero()))) != 0; }
 static inline Bool F32x4_all2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))) == 2; }
-static inline Bool F32x4_any2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))); }
+static inline Bool F32x4_any2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_neqExact(a, F32x4_zero()))) != 0; }
 
 //F32x4_select(cond, a, b), per backend: a where cond is set (a comparison's 1) and b where it isn't, as a bitwise
 // blend on a mask rather than arithmetic, so a lane of the side not taken can hold inf or NaN, which a branch computed

@@ -1291,7 +1291,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	DxCommandBuffer *commandBuffer = NULL;
 
-	if (commandLists && commandLists->length) {
+	//Empty lists still record while there is pending CPU data or a pending pull: that submit only moves the data
+	//(GraphicsDeviceRef_submitCommands refuses empty lists when nothing is pending)
+
+	if((commandLists && commandLists->length) || device->pendingResources.length || device->pendingPulls.length) {
 
 		U32 threadId = 0;
 
@@ -1500,7 +1503,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		U64 totalOps = 0;
 
-		for (U64 i = 0; i < commandLists->length; ++i)
+		for (U64 i = 0; i < (commandLists ? commandLists->length : 0); ++i)
 			totalOps += CommandListRef_ptr(commandLists->ptr[i])->commandOps.length;
 
 		D3D12_BARRIER_GROUP dependency = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
@@ -1766,9 +1769,11 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	commandBuffer->boundScissor = (D3D12_RECT) { 0 };
 	commandBuffer->boundViewport = (D3D12_VIEWPORT) { 0 };
 	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
+	Buffer_unsetAllBits(Buffer_createRef(commandBuffer->boundVertexStrides, sizeof(commandBuffer->boundVertexStrides)), NULL);
 	commandBuffer->boundPrimitiveTopology = U8_MAX;
 	commandBuffer->stencilRef = 0;
 	commandBuffer->blendConstants = F32x4_zero();
+	commandBuffer->blendConstantsEmitted = false;
 
 	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
 	// lazy bind re-emits whatever was last bound (default or custom).

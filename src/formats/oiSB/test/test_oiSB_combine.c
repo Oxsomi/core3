@@ -45,8 +45,10 @@ void Test_SBFileAddDuplicateVarName(Test *t) {
 			SBFile_addVariableAsType(&sb, &nameA, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, NULL)
 		);
 
+		Error err = Error_none();
 		Test_assert(t, "duplicate add fails",
-			!SBFile_addVariableAsType(&sb, &nameB, 4, U16_MAX, ESBType_I32, ESBVarFlag_None, NULL, t->alloc, NULL)
+			!SBFile_addVariableAsType(&sb, &nameB, 4, U16_MAX, ESBType_I32, ESBVarFlag_None, NULL, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 2
 		);
 
 		//Ensure the file wasn't corrupted, still has exactly one var
@@ -180,8 +182,10 @@ void Test_SBFileAddStructVarMisalignedOffset(Test *t) {
 
 		//offset=4 is not 16-byte aligned; must fail in standard (cbuffer) mode
 		CharString vName = CharString_createRefCStrConst("bad");
+		Error err = Error_none();
 		Test_assert(t, "misaligned struct var fails",
-			!SBFile_addVariableAsStruct(&sb, &vName, 4, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, NULL)
+			!SBFile_addVariableAsStruct(&sb, &vName, 4, U16_MAX, 0, ESBVarFlag_None, NULL, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 5 && err.errorSubId == 4
 		);
 
 	doneMisalign:
@@ -242,8 +246,10 @@ void Test_SBFileNameLengthBoundary(Test *t) {
 			SBFile_addVariableAsType(&sb, &name128, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, NULL, t->alloc, NULL)
 		);
 
+		Error err = Error_none();
 		Test_assert(t, "129-byte name rejected",
-			!SBFile_addVariableAsType(&sb, &name129, 4, U16_MAX, ESBType_I32, ESBVarFlag_None, NULL, t->alloc, NULL)
+			!SBFile_addVariableAsType(&sb, &name129, 4, U16_MAX, ESBType_I32, ESBVarFlag_None, NULL, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 1
 		);
 
 	doneNameBoundary:
@@ -267,8 +273,10 @@ void Test_SBFileAddVarEmptyArrayList(Test *t) {
 		ListU32 emptyArr = { 0 };    //length == 0
 		CharString name = CharString_createRefCStrConst("v");
 
+		Error err = Error_none();
 		Test_assert(t, "empty arrays list fails",
-			!SBFile_addVariableAsType(&sb, &name, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, &emptyArr, t->alloc, NULL)
+			!SBFile_addVariableAsType(&sb, &name, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, &emptyArr, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidState && err.paramId == 0 && err.errorSubId == 1
 		);
 
 	doneEmptyArr:

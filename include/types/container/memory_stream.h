@@ -47,7 +47,8 @@ typedef RefPtr MemoryStreamRef;
 
 RefPtrType MemoryStream_makeType(const Allocator *alloc);
 
-//Create a memory stream with size
+//Create a memory stream with size; a size of 0 gives an empty stream that grows on write only with
+// WriteResize (IsWritable and IsResizable).
 Bool MemoryStream_create(
 	U64 size,
 	EMemoryStreamFlags flags,
@@ -56,7 +57,10 @@ Bool MemoryStream_create(
 	Error *e_rr
 );
 
-//Create from existing buffer (takes ownership if Buffer is an allocation)
+//Create from an existing buffer. On success *buffer is nulled and the stream owns it: closing frees an
+// allocation and leaves a ref alone, so a ref stays the caller's view. On failure the buffer is untouched
+// and still the caller's. IsWritable on a const ref and IsResizable on any ref are refused. A stream
+// that is not resizable also allows concurrent reads.
 Bool MemoryStream_createFromBuffer(
 	Buffer *buffer,
 	EMemoryStreamFlags flags,
@@ -65,9 +69,8 @@ Bool MemoryStream_createFromBuffer(
 	Error *e_rr
 );
 
-//Create from existing buffer region (needs Buffer to stay valid during the stream lifetime)
-// Note: Resizing is explicitly disallowed for this, since it would need a copy for a buffer.
-//length is optional, if 0 it's the remainder
+//Create a stream over a region of buffer, owned or a ref: the stream only views it, so the caller keeps it and it must
+// outlive the stream. Resizing is refused. length is optional: 0 is the remainder of the buffer.
 Bool MemoryStream_createFromBufferRegion(
 	Buffer buffer,
 	U64 offset,
@@ -78,7 +81,9 @@ Bool MemoryStream_createFromBufferRegion(
 	Error *e_rr
 );
 
-//Move the logical stream bytes out, excluding spare capacity (invalidates all references to the stream).
+//Move the logical stream bytes out, excluding spare capacity; output must be empty. An owned result is freed
+// with the stream's allocator; a ref stays the origin's. The caller's reference is released, so it must be
+// the only one.
 Bool MemoryStream_move(MemoryStreamRef **stream, Buffer *output, Error *e_rr);
 
 #ifdef __cplusplus
