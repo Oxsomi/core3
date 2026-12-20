@@ -178,10 +178,13 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	VkDescriptorTable *tableExt = DescriptorTable_ext(table, Vk);
 	VkDescriptorLayout *layoutExt = DescriptorLayout_ext(layout, Vk);
 
-	U32 count = 1;
+	U32 count = 0;
 
 	for(; count < 4 && layoutExt->layouts[count]; ++count)
 		;
+
+	if(!count)        //A layout without bindings has no sets
+		goto clean;
 
 	VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
 		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
