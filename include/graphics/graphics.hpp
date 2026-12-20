@@ -1768,12 +1768,8 @@ namespace oxc {
 				return c::GraphicsDeviceRef_wait(handle(), e_rr);
 			}
 
-			//The id of the last submit, which waitFrame takes to wait for that submit alone.
-
-			[[nodiscard]] c::U64 submitId() const noexcept { return ref.data()->submitId; }
-
-			//Waits for the submit with this id and only that one, then completes its pulls and reads its timestamps
-			// back (see GraphicsDeviceRef_waitFrame).
+			//Waits for the submit with this id (submitId() right after it) and only that one, then completes its pulls
+			// and reads its timestamps back (see GraphicsDeviceRef_waitFrame).
 
 			[[nodiscard]] c::Bool waitFrame(c::U64 id, c::Error *e_rr = nullptr) noexcept {
 				return c::GraphicsDeviceRef_waitFrame(handle(), id, e_rr);
