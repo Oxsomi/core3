@@ -36,6 +36,7 @@
 
 #include "types/container/string.hpp"
 #include "types/container/log.hpp"
+#include "types/math/vec4f.hpp"
 
 #include <type_traits>
 #include <limits>

@@ -186,19 +186,19 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 			lwin->backBuffer = NULL;
 		}
 
-		if(lwin->fileDescriptor >= 0) {
-			close(lwin->fileDescriptor);
-			lwin->fileDescriptor = -1;
+		if(lwin->fileDescriptor) {
+			close((I32) (lwin->fileDescriptor - 1));
+			lwin->fileDescriptor = 0;
 		}
 
-		lwin->fileDescriptor = fd;
+		lwin->fileDescriptor = (U32) fd + 1;
 		fd = -1;
 
 		lwin->pixelStride = (U32) (width * 4);
 		lwin->height      = (U16) height;
 		lwin->heightHi8   = (U8) (height >> 16);
 
-		pool = wl_shm_create_pool(shm, lwin->fileDescriptor, (I32) poolSize);
+		pool = wl_shm_create_pool(shm, (I32) (lwin->fileDescriptor - 1), (I32) poolSize);
 
 		if(!pool)
 			retError(clean, Error_invalidState(0, "LWindow_initSize() wl_shm_create_pool failed"));
@@ -221,7 +221,7 @@ Bool LWindow_initSize(Window *w, I32x2 size, Error *e_rr) {
 			++buffersCreated;
 		}
 
-		lwin->mainBufferPtr = mmap(NULL, poolSize, PROT_READ | PROT_WRITE, MAP_SHARED, lwin->fileDescriptor, 0);
+		lwin->mainBufferPtr = mmap(NULL, poolSize, PROT_READ | PROT_WRITE, MAP_SHARED, (I32) (lwin->fileDescriptor - 1), 0);
 
 		if(lwin->mainBufferPtr == MAP_FAILED) {
 			lwin->mainBufferPtr = NULL;
@@ -420,7 +420,7 @@ void WindowManager_freePhysical(Window *w) {
 	}
 
 	if(w->nativeHandle)           wl_surface_destroy((struct wl_surface*) w->nativeHandle);
-	if(lwin->fileDescriptor >= 0) close(lwin->fileDescriptor);
+	if(lwin->fileDescriptor) close((I32) (lwin->fileDescriptor - 1));
 
 	w->nativeHandle = NULL;
 
@@ -622,6 +622,8 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	LWindowManager       *manager    = (LWindowManager*)w->owner->platformData.ptr;
 	struct wl_compositor *compositor = manager->compositor;
 
+	LWindow *lwin = WindowExt(w, LWindow);
+
 	//Main surface, the handle passed to Vulkan / vkCreateWaylandSurfaceKHR.
 	//Note: Wayland does not expose the window's position in global compositor coordinates to clients
 	// (by design, for security).
@@ -637,10 +639,7 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	wl_surface_add_listener(surface, &LWindow_surfaceListener, w);
 
-	//Allocate LWindow
-	LWindow *lwin = WindowExt(w, LWindow);
-	lwin->fileDescriptor = -1;
-	lwin->frameReady     = true;
+	lwin->frameReady = true;
 
 	//xkb context for keyboard input
 	lwin->xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);

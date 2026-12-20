@@ -450,7 +450,10 @@ typedef struct VkCommandBufferState {
 	F32x4 blendConstants, tempBlendConstants;
 
 	U8 stencilRef, tempStencilRef;
-	U16 padding;
+
+	//Zero is a valid request, so a fresh buffer needs these to tell "never emitted" from "emitted as zero"
+
+	Bool stencilRefEmitted, blendConstantsEmitted;
 
 	U32 scopeCounter;
 	U8 curScopeFlags;                                  //ECommandScopeInternalFlags of the open scope, StartScope -> EndScope

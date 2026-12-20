@@ -266,6 +266,8 @@ typedef struct GraphicsResource {
 
 } GraphicsResource;
 
+//Pass NULL for resourceRef after removing the resource from the pending list.
+
 void GraphicsResource_free(GraphicsResource *resource, RefPtr *resourceRef);
 
 #ifdef __cplusplus
