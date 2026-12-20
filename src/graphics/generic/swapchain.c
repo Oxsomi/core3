@@ -213,6 +213,12 @@ Bool GraphicsDeviceRef_createSwapchain(
 	if(!window)
 		retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_createSwapchain()::info.window is required"));
 
+	for(U8 i = 0; i < ESwapchainPresentMode_Count - 1; ++i)
+		if(info.presentModePriorities[i] >= ESwapchainPresentMode_Count)
+			retError(clean, Error_invalidParameter(
+				1, 0, "GraphicsDeviceRef_createSwapchain()::info.presentModePriorities[i] is out of bounds"
+			));
+
 	//A VIRTUAL window has no surface to acquire from and nothing to present to,
 	// so the swapchain owns its images and the frame ends in memory rather than on a screen.
 	//That is what a machine with GPUs and no display has, and it is also what an encoder or an image sequence wants,

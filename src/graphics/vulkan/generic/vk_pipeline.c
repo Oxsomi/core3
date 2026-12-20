@@ -96,8 +96,10 @@ clean:
 
 	CharString_free(&temp, alloc);
 
-	if (!s_uccess && *mod)
+	if(!s_uccess && *mod) {
 		device->destroyShaderModule(device->device, *mod, NULL);
+		*mod = NULL;
+	}
 
 	return s_uccess;
 }
