@@ -146,6 +146,8 @@ typedef struct WindowInvoke {
 	void (*onDraw)(void *window);
 	void (*onUpdate)(void *window, F64 dt);
 	void (*onCursorMove)(void *window);
+	void (*onDeviceAdd)(void *window, void *device);
+	void (*onDeviceRemove)(void *window, void *device);
 	void (*onDeviceButton)(void *window, void *device, InputHandle handle, Bool down);
 	void (*onDeviceAxis)(void *window, void *device, InputHandle handle, F32 value);
 	void (*onTypeChar)(void *window, const void *str);       //Points at a CharString
