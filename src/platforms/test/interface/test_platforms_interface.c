@@ -2019,6 +2019,8 @@ void Test_platformsManagerHpp(Test *t);
 void Test_platformsWindowSaveHpp(Test *t);
 void Test_platformsWindowCopyResize(Test *t);
 
+void Test_platformsWindowStoreHpp(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2036,6 +2038,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
+	Test_platformsWindowStoreHpp(&t);
 	Test_platformsWindowCopyResize(&t);
 
 	Test_platformsKeyboard(&t);
