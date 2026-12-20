@@ -23,8 +23,7 @@
 #include "types/container/test/stream_pattern.h"
 #include "types/test/test.h"
 
-//In C rather than C++: CMake compiles test/shared/*.c into the one OxC3_types_container_test_util static
-// library that every container test TU links, so the pattern buffers stay C beside failing_stream.c.
+//In C rather than C++: the pattern buffers are compiled into the one static library that every container test TU links.
 
 static U8 StreamPattern_patternP(U64 i) { return (U8) ((i * 7 + 3) & 0xFF); }
 

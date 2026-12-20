@@ -22,8 +22,8 @@
 
 #include "types/container/buffer.hpp"
 
-//The C test framework carries an extern "C" guard, so test.h is included inside oxc::c after the
-// wrapper, which already pulled buffer.h and its C-header deps into oxc::c.
+//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
+// wrapper, which already pulled the buffer and its C-header deps into oxc::c.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/log.h"

@@ -23,7 +23,7 @@
 #include "types/base/time.hpp"
 
 //The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrapper,
-// which already pulled its C-header deps into oxc::c). See test_types_container_hpp.cpp for why.
+// which already pulled its C-header deps into oxc::c).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}

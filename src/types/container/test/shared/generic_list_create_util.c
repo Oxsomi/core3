@@ -22,8 +22,7 @@
 
 #include "types/container/test/generic_list_create_util.h"
 
-//In C rather than C++: CMake compiles test/shared/*.c into the one OxC3_types_container_test_util static
-// library that every container test TU links, so these helpers stay C beside failing_stream.c and stream_harness.c.
+//In C rather than C++: these helpers are compiled into the one static library that every container test TU links.
 
 Bool listBytesMatchTable(const GenericList list, const U8 *table, U64 tableLen) {
 	return Buffer_eq(GenericList_bufferConst(list), Buffer_createRefConst(table, tableLen));

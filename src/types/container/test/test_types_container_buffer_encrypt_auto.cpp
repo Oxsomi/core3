@@ -24,8 +24,8 @@
 #include "types/container/buffer.hpp"
 #include "types/container/string.hpp"
 
-//The C test framework and buffer_encrypt.h both carry extern "C" guards, so both are included inside
-// oxc::c after the wrappers; buffer_encrypt.h has no .hpp wrapper, so it goes here raw.
+//The C test framework and the buffer encryption header both carry extern "C" guards, so both go inside
+// oxc::c after the wrappers; the encryption header has no C++ wrapper, so it goes here raw.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/buffer_encrypt.h"
