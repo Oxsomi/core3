@@ -76,7 +76,8 @@ namespace oxc { namespace gfxtest {
 		c::EGraphicsBufferingMode mode,
 		const c::C8 *assertName,
 		c::GraphicsDeviceCapFlags disabledCaps = {},
-		const c::DescriptorHeapInfo *reserve = nullptr
+		const c::DescriptorHeapInfo *reserve = nullptr,
+		const c::DescriptorLayoutInfo *layout = nullptr
 	) noexcept;
 
 	//Unset releases the resource refs a set descriptor holds, which device teardown checks are all gone;
@@ -161,6 +162,12 @@ namespace oxc { namespace gfxtest {
 
 	[[nodiscard]] c::Bool submitAndWait(c::Test *t, gfx::Device &dev, const gfx::CommandList &commandList) noexcept;
 
+	//Whether a big test buffer has room: at most half of the free device memory, else half of the free CPU memory
+	//(flags gets EGraphicsResourceFlag_CPUAllocatedBit). A size over 2 GiB, maxBufferSize or maxAllocationSize
+	//never fits.
+
+	[[nodiscard]] c::Bool bigBufferFits(gfx::Device &dev, c::U64 size, c::EGraphicsResourceFlag &flags) noexcept;
+
 	[[nodiscard]] c::Bool pullBuffer(
 		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, const gfx::DeviceBuffer &buffer
 	) noexcept;
@@ -222,4 +229,7 @@ namespace oxc { namespace gfxtest {
 
 		[[nodiscard]] explicit operator c::Bool() const noexcept { return ok; }
 	};
+
+	//Submitting a list that another thread is still recording is refused; row names that assert.
+	void submitRefusesRecordingList(c::Test *t, gfx::Device &dev, const c::Allocator *alloc, const c::C8 *row) noexcept;
 }}

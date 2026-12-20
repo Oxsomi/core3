@@ -210,61 +210,26 @@ Bool Window_resizeCPUBuffer(Window *w, Bool copyData, I32x2 newSiz, Error *e_rr)
 			const U64 rowSiz = linSiz / I32x2_y(newSiz);
 			const U64 rowSizOld = linSizOld / I32x2_y(w->size);
 
-			//Grab buffers for simple copies later
+			const U64 rows = U64_min(I32x2_y(newSiz), I32x2_y(w->size));
+			const U64 bytes = U64_min(rowSiz, rowSizOld);
 
-			Buffer src = Buffer_createNull();
-			gotoIfError3(clean, Buffer_createSubset(old, 0, rowSizOld, false, &src, e_rr));
+			//When the strides grow in place, the last shared row has to move first.
 
-			Buffer dst = Buffer_createNull();
-			gotoIfError3(clean, Buffer_createSubset(neo, 0, rowSiz, false, &dst, e_rr));
+			for(U64 i = 0; i < rows; ++i) {
 
-			//First we ensure everything is copied to the right location
+				const U64 y = rowSiz > rowSizOld ? rows - 1 - i : i;
+				U8 *dst = neo.ptrNonConst + y * rowSiz;
 
-			const I32 smallY = (I32) U64_min(I32x2_y(newSiz), I32x2_y(w->size));
+				Buffer_memmove(Buffer_createRef(dst, bytes), Buffer_createRefConst(old.ptr + y * rowSizOld, bytes));
 
-			//We're growing, so we want to copy from high to low
-			//This is because it ends up at a higher address than source and
-			//we can safely read from lower addresses
-
-			if(I32x2_x(newSiz) > I32x2_x(w->size)) {
-
-				//Reverse loop
-
-				dst.ptr += linSiz - rowSiz;
-				src.ptr += linSizOld - rowSizOld;
-
-				const U64 sizDif = linSiz - linSizOld;
-
-				for (I32 i = 0; i < smallY; ++i) {
-
-					//Clear remainder of row
-
-					Buffer toClear = Buffer_createNull();
-					gotoIfError3(clean, Buffer_createSubset(dst, linSizOld, sizDif, false, &toClear, e_rr));
-					gotoIfError3(clean, Buffer_unsetAllBits(toClear, e_rr));
-
-					//Copy part
-
-					Buffer_memmove(dst, src);        //Automatically truncates src
-
-					//Jump backwards
-
-					dst.ptr -= rowSiz;
-					src.ptr -= rowSizOld;
-				}
+				if(rowSiz > bytes)
+					gotoIfError3(clean, Buffer_unsetAllBits(Buffer_createRef(dst + bytes, rowSiz - bytes), e_rr));
 			}
 
-			else for (I32 i = 0; i < smallY; ++i) {
+			const U64 used = rows * rowSiz;
 
-				//We can skip copying the first if it's the same buffer
-
-				if (!i && !resize)
-					continue;
-
-				Buffer_memmove(dst, src);        //Automatically truncates src
-				dst.ptr += rowSiz;
-				src.ptr += rowSizOld;
-			}
+			if(used < linSiz)
+				gotoIfError3(clean, Buffer_unsetAllBits(Buffer_createRef(neo.ptrNonConst + used, linSiz - used), e_rr));
 		}
 	}
 
@@ -315,6 +280,7 @@ Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTim
 
 	switch (w->format) {
 		default:                           info.textureFormatId = ETextureFormatId_BGRA8;      break;
+		case EWindowFormat_RGBA8:          info.textureFormatId = ETextureFormatId_RGBA8;      break;
 		case EWindowFormat_BGR10A2:        info.textureFormatId = ETextureFormatId_BGR10A2;    break;
 		case EWindowFormat_RGBA16f:        info.textureFormatId = ETextureFormatId_RGBA16f;    break;
 		case EWindowFormat_RGBA32f:        info.textureFormatId = ETextureFormatId_RGBA32f;    break;

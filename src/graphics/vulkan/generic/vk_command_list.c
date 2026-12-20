@@ -230,17 +230,11 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		const DescriptorLayout *pushLayout = DescriptorLayoutRef_ptr(layout->info.pushDescriptors);
 
-		//Each push goes to the set its binding's space names, for the same reason the pipeline layout places
-		// the sets by space.
-		//A push layout can span more than one space, so the writes are pushed one set at
-		// a time: the sets are few and sorted, so one pass per set over a handful of writes is nothing.
-
 		VkWriteDescriptorSet writes[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkDescriptorBufferInfo buffers[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkDescriptorImageInfo images[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkWriteDescriptorSetAccelerationStructureKHR accelerations[OXC3_MAX_PUSH_DESCRIPTORS];
 		VkAccelerationStructureKHR handles[OXC3_MAX_PUSH_DESCRIPTORS];
-		U32 writeSets[OXC3_MAX_PUSH_DESCRIPTORS];
 
 		U32 writeCount = 0;
 
@@ -261,8 +255,6 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 			Descriptor d = temp->pushDescriptors[writeId++];
 			const EGfxRegisterType type = (EGfxRegisterType)(binding.registerType & EGfxRegisterType_TypeMask);
-
-			writeSets[writeCount] = binding.binding.space;
 
 			writes[writeCount] = (VkWriteDescriptorSet) {
 				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -316,7 +308,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 				if(!Descriptor_endBuffer(&d)) {
 					const U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				buffers[writeCount] = (VkDescriptorBufferInfo) {
@@ -335,27 +327,13 @@ static Bool VkCommandBufferState_bindDescriptors(
 			++writeCount;
 		}
 
-		//One push per set: the writes that name it are gathered into a contiguous list, since the push takes
-		// an array and the writes above are in binding order rather than set order.
+		if(writeCount) {
 
-		const VkDescriptorLayout *pushExt = DescriptorLayout_ext((DescriptorLayout*) pushLayout, Vk);
-
-		for (U8 k = 0; k < 4 && pushExt->layouts[k]; ++k) {
-
-			const U32 set = pushExt->setIds[k];
-
-			VkWriteDescriptorSet setWrites[OXC3_MAX_PUSH_DESCRIPTORS];
-			U32 setWriteCount = 0;
-
-			for(U32 i = 0; i < writeCount; ++i)
-				if(writeSets[i] == set)
-					setWrites[setWriteCount++] = writes[i];
-
-			if(!setWriteCount)
-				continue;
+			const VkDescriptorLayout *pushExt = DescriptorLayout_ext((DescriptorLayout*) pushLayout, Vk);
+			const U32 set = pushExt->setIds[0];
 
 			if(deviceExt->cmdPushDescriptorSet)
-				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, setWriteCount, setWrites);
+				deviceExt->cmdPushDescriptorSet(temp->buffer, bindPoint, *layoutExt, set, writeCount, writes);
 
 			else {
 
@@ -364,21 +342,20 @@ static Bool VkCommandBufferState_bindDescriptors(
 				// work op, so this takes a set of its own out of the frame's pools, writes it and binds it.
 				//createDescriptorLayout left the layout without PUSH_DESCRIPTOR_BIT_KHR on such a device precisely
 				// so sets can be allocated from it here.
-				//One set per LAYOUT SLOT, since each slot is its own VkDescriptorSetLayout; k walks those slots.
 				//The set belongs to the frame and is recycled with it, so nothing frees it at the end of the op.
 
 				VkDescriptorSet emulated = NULL;
 
 				gotoIfError3(clean, VkGraphicsDevice_allocPushDescriptorSet(
-					device, pushExt->layouts[k], &emulated, e_rr
+					device, pushExt->layouts[0], &emulated, e_rr
 				));
 
 				//dstSet is what cmdPushDescriptorSet would have filled in implicitly.
 
-				for(U32 i = 0; i < setWriteCount; ++i)
-					setWrites[i].dstSet = emulated;
+				for(U32 i = 0; i < writeCount; ++i)
+					writes[i].dstSet = emulated;
 
-				deviceExt->updateDescriptorSets(deviceExt->device, setWriteCount, setWrites, 0, NULL);
+				deviceExt->updateDescriptorSets(deviceExt->device, writeCount, writes, 0, NULL);
 				deviceExt->cmdBindDescriptorSets(temp->buffer, bindPoint, *layoutExt, set, 1, &emulated, 0, NULL);
 			}
 		}

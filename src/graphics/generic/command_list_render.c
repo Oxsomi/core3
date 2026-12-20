@@ -526,6 +526,9 @@ Bool CommandListRef_startRenderExt(
 
 	commandList->boundDepthFormat = depthFormat;
 	commandList->boundSampleCount = sampleCount;
+	commandList->renderReadOnlyFlags = (U16) (
+		startRender->flags & (EStartRenderFlags_DepthReadOnly | EStartRenderFlags_StencilReadOnly)
+	);
 
 clean:
 
@@ -559,6 +562,7 @@ Bool CommandListRef_endRenderExt(CommandListRef *commandListRef, Error *e_rr) {
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_EndRenderingExt, Buffer_createNull(), 0, e_rr));
 
 	commandList->currentSize = I32x2_zero;
+	commandList->renderReadOnlyFlags = 0;
 	commandList->tempStateFlags &= ~(ECommandStateFlags_AnyScissor | ECommandStateFlags_AnyViewport);
 
 clean:

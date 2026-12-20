@@ -936,7 +936,7 @@ namespace oxc {
 			// the C side sets ECommandStateFlags_InvalidState (command_list.c, startScope's clean path),
 			// and from there CommandListRef_end() hard-fails ("can't close a recording that was invalidated"),
 			// while calling endScope anyway trips validateScope, no scope is open,
-			// and marks the list permanently ECommandListState_Invalid.
+			// and marks the list ECommandListState_Invalid.
 			//So this object holds no list when refused (nothing to end), and the CALLER must treat falsy as an error:
 			// report it and abandon the recording.
 			//Testing it only to skip the body silently produces an empty frame,
@@ -945,8 +945,7 @@ namespace oxc {
 			// the next scope inherits InvalidState|HasScope,
 			// so ITS endScope rewinds everything it recorded and still reports success (CommandListRef_endScope's hide
 			// branch), work vanishes with no error anywhere.
-			//There is also no recovery:
-			// begin() and clear() never touch tempStateFlags.
+			//Recovery is by clear() or begin(true), which reset all per scope state.
 
 			explicit CommandScope(c::CommandListRef *l) noexcept : list(l) {}
 			~CommandScope() noexcept { end(); }
@@ -1481,6 +1480,12 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListGraphicsDeviceInfo> {
+			static void run(c::ListGraphicsDeviceInfo *l, const c::Allocator *alloc) noexcept {
+				c::ListGraphicsDeviceInfo_free(l, alloc);
+			}
+		};
+
 		template<> struct OwnedListFree<c::ListRefPtr> {
 			static void run(c::ListRefPtr *l, const c::Allocator *alloc) noexcept { c::ListRefPtr_free(l, alloc); }
 		};
@@ -1674,7 +1679,8 @@ namespace oxc {
 			// NULL = OxC3's default bindless layout (see GraphicsDeviceRef_create's bindlessLayout);
 			// ignored without EGraphicsFeatures_Bindless.
 			//The device COPIES it, so the caller keeps ownership.
-			//The new params trail result so existing callers keep meaning the same thing.
+			//pipelineCache: a pipeline cache blob as GraphicsDeviceRef_getPipelineCache hands out, loaded before the
+			// device's own pipelines are built; NULL means no cache.
 
 			//Requires the //OxC3_graphics virtual section to be linked into the binary,
 			// device creation loads image_copy.oiSH from it and fails with "loc not found" otherwise.
@@ -1691,12 +1697,27 @@ namespace oxc {
 				const c::DescriptorHeapInfo *reservedDescriptors = nullptr,
 				c::Error *e_rr = nullptr
 			) noexcept {
+				return create(instance, info, flags, result, bufferingMode, bindlessLayout, reservedDescriptors, nullptr, e_rr);
+			}
+
+			[[nodiscard]] static c::Bool create(
+				const Instance &instance,
+				const c::GraphicsDeviceInfo &info,
+				c::EGraphicsDeviceFlags flags,
+				Device &result,
+				c::EGraphicsBufferingMode bufferingMode,
+				const c::DescriptorLayoutInfo *bindlessLayout,
+				const c::DescriptorHeapInfo *reservedDescriptors,
+				const c::Buffer *pipelineCache,
+				c::Error *e_rr
+			) noexcept {
 
 				result = Device();
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, &raw, e_rr
+					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
+					&raw, e_rr
 				))
 					return false;
 
@@ -2303,7 +2324,8 @@ namespace oxc {
 			//Reflection-derived layout for one entrypoint.
 			//pushConstantName/pushDescriptorNames name the registers that are NOT ordinary bindings; the C
 			// side requires the matching out parameter to be null when its list is absent, which is enforced
-			// here by passing null through rather than by the caller remembering it.
+			// here by passing null through rather than by the caller remembering it. AssumePushDescriptors
+			// infers the push descriptor bindings from the shader, so that output is forwarded with no names.
 
 			[[nodiscard]] c::Bool detectLayout(
 				const c::SHFile &binary, c::U32 entrypoint,
@@ -2331,13 +2353,16 @@ namespace oxc {
 
 				const c::CharString pushName = pushConstantName ? name(pushConstantName) : c::CharString{};
 
+				const c::Bool forwardPushDescriptorInfo =
+					count || (detectFlags & c::EDetectDescriptorLayoutFlags_AssumePushDescriptors);
+
 				return c::GraphicsDeviceRef_detectLayoutFromEntry(
 					handle(), &binary, entrypoint, flags, detectFlags,
 					count ? &nameList : nullptr,
 					pushConstantName ? &pushName : nullptr,
 					pushConstantOut,
 					&info,
-					count ? pushDescriptorInfo : nullptr,
+					forwardPushDescriptorInfo ? pushDescriptorInfo : nullptr,
 					e_rr
 				);
 			}

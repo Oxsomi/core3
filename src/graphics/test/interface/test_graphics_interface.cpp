@@ -453,8 +453,8 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 		(instance->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
 		c::EGraphicsDeviceFlags_None;
 
-	if(!Test_assert(t, "deviceCreate", c::GraphicsDeviceRef_create(
-		instRef, info, deviceFlags, c::EGraphicsBufferingMode_Default, NULL, NULL, &created, &t->err
+	if(!Test_assert(t, "deviceCreate", GraphicsDeviceRef_create(
+		instRef, info, deviceFlags, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &created, &t->err
 	)))
 		return;
 
@@ -521,6 +521,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsCommandValidation(t, deviceRef);
 	c::Test_graphicsCommandResourceSet(t, deviceRef);
 	c::Test_graphicsRenderPass(t, deviceRef);
+	c::Test_graphicsReadOnlyDraw(t, deviceRef);
 	Test_graphicsRenderCallOps(t, deviceRef);
 	c::Test_graphicsStencilDraw(t, deviceRef);
 	Test_graphicsClearManyImages(t, deviceRef);
@@ -934,7 +935,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		Error err = Error_none();
 
 		const Bool created = GraphicsDeviceRef_create(
-			instRef, &marked, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, &refused, &err
+			instRef, &marked, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &refused, &err
 		);
 
 		Test_assert(t, "ignoredRefused", !created && !refused && err.genericError == EGenericError_UnsupportedOperation);

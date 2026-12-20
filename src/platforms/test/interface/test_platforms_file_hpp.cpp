@@ -103,6 +103,32 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
+	c::Error refusedErr = c::Error_none();
+
+	Test_assert(
+		t, "refusedWriteKeepsFile",
+		!file::write(Buffer_createRefConst(payload, 4), loc, types, 0, 8, 0, true, &refusedErr) &&
+		refusedErr.genericError == EGenericError_OutOfBounds && refusedErr.paramId == 3 && refusedErr.errorSubId == 0 &&
+		file::read(loc, types, whole, 0, 0, 0, e_rr) && Buffer_eq(whole.handle(), Buffer_createRefConst(payload, length))
+	);
+
+	refusedErr = c::Error_none();
+
+	Test_assert(
+		t, "refusedNullBuf",
+		!File_write(nullptr, &loc.handle(), 0, 0, 0, true, &types.fileHandle, &refusedErr) &&
+		refusedErr.genericError == EGenericError_NullPointer && refusedErr.paramId == 0 && refusedErr.errorSubId == 0 &&
+		file::read(loc, types, whole, 0, 0, 0, e_rr) && Buffer_eq(whole.handle(), Buffer_createRefConst(payload, length))
+	);
+
+	const StringView refusedLoc("platform_test_hpp_refused.bin");
+
+	Test_assert(
+		t, "refusedWriteCreatesNothing",
+		!file::write(Buffer_createRefConst(payload, 4), refusedLoc, types, 0, 8, 0, true, &refusedErr) &&
+		!file::has(refusedLoc, &alloc)
+	);
+
 	if(Test_assert(t, "adoptOpen", oxc::FileHandle::open(loc, types, handle, EFileOpenType_Read, false, e_rr))) {
 
 		if(Test_assert(t, "adopt", oxc::FileStream::adopt(handle, types, stream, e_rr))) {

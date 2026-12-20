@@ -182,21 +182,37 @@ static Bool srBuildNamesAsData(Test *t, SRFile *sr) {
 	return DLFile_create(&settings, 0, t->alloc, &sr->names, &t->err);
 }
 
-static Bool srBuildNameLen(Test *t, SRFile *sr, U64 len) {
+//SRFile_write refuses a name that can't be read back, so the file is written with valid names first.
+//The names oiDL is the last part of the file, so it's then written again at its own offset with the long name added.
+static void assertLongName(Test *t, const RefPtrType *type, const C8 *name, U64 len, U32 subId) {
 
-	if(!srBuildMinimal(t, sr))
-		return false;
-
-	CharString s = CharString_createNull();
+	SRFile sr{}, result{};
+	StreamRef *s = nullptr;
+	CharString str = CharString_createNull();
+	Error err = Error_none();
+	U64 off = 0, namesLen = 0, ro = 0;
 	U32 id = 0;
-	Bool ok = CharString_create('x', len, t->alloc, &s, &t->err) && SRFile_addString(sr, &s, t->alloc, &id, &t->err);
-	CharString_free(&s, t->alloc);
-	return ok;
+
+	Bool ok = srBuildMinimal(t, &sr) && srWriteToStream(t, &sr, type, &s, &off) &&
+		DLFile_write(&sr.names, t->alloc, nullptr, nullptr, I32x4_zero(), &namesLen, &t->err);
+
+	U64 namesStart = off - namesLen;
+
+	ok = ok &&
+		CharString_create('x', len, t->alloc, &str, &t->err) &&
+		SRFile_addString(&sr, &str, t->alloc, &id, &t->err) &&
+		DLFile_write(&sr.names, t->alloc, s, nullptr, I32x4_zero(), &namesStart, &t->err);
+
+	if(ok)
+		SRFile_read(s, &ro, false, t->alloc, &result, &err);
+
+	Test_assert(t, name, srRefusalIs(err, EGenericError_InvalidParameter, subId));
+
+	CharString_free(&str, t->alloc);
+	SRFile_free(&result, t->alloc);
+	SRFile_free(&sr, t->alloc);
+	RefPtr_dec(&s);
 }
-
-static Bool srBuildNameAtLimit(Test *t, SRFile *sr) { return srBuildNameLen(t, sr, DLFile_smallLen); }
-
-static Bool srBuildNameOverLimit(Test *t, SRFile *sr) { return srBuildNameLen(t, sr, DLFile_medLen + 1); }
 
 extern "C" void Test_SRReadReasons(Test *t) {
 
@@ -327,13 +343,14 @@ extern "C" void Test_SRReadReasons(Test *t) {
 		{ "type arrayDimStart 2", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].arrayDimStart = 2; },
 			41, EGenericError_InvalidState
 		},
-		{ "names not strings", srBuildNamesAsData, nullptr, 1, EGenericError_InvalidParameter },
-		{ "name over medLen not loaded", srBuildNameOverLimit, nullptr, 2, EGenericError_InvalidParameter },
-		{ "name length 32768", srBuildNameAtLimit, nullptr, 3, EGenericError_InvalidParameter }
+		{ "names not strings", srBuildNamesAsData, nullptr, 1, EGenericError_InvalidParameter }
 	};
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i)
 		assertRefusal(t, &type, &rows[i]);
+
+	assertLongName(t, &type, "name over medLen not loaded", DLFile_medLen + 1, 2);
+	assertLongName(t, &type, "name length 32768", DLFile_smallLen, 3);
 
 	assertTamper(t, &type, "corrupt magic", 0, 0xFF, 0);
 	assertTamper(t, &type, "wrong version", 4, 0xFF, 1);
