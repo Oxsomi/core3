@@ -124,8 +124,8 @@ namespace oxc {
 			return c::Buffer_resize(&self, newLen, preserveContents, clearUnsetContents, alloc, e_rr);
 		}
 
-		[[nodiscard]] c::Bool combine(const c::Buffer *b, c::Buffer *output, c::Error *e_rr = nullptr) const noexcept {
-			return c::Buffer_combine(&self, b, alloc, output, e_rr);
+		[[nodiscard]] c::Bool combine(const Buffer &b, c::Buffer *output, c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_combine(&self, &b.handle(), alloc, output, e_rr);
 		}
 
 		[[nodiscard]] c::Bool readAsUTF8(

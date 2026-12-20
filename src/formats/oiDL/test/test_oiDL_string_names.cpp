@@ -40,7 +40,7 @@ extern "C" void Test_DLStringNames(Test *t) {
 
 	oxc::DLFile dl(*t->alloc);
 
-	if(!Test_assert(t, "create", dl.create(kSettingsStr, 0, &t->err)))
+	if(!Test_assert(t, "create", dl.create(&kSettingsStr, 0, &t->err)))
 		return;
 
 	DLFile &f = dl.handle();

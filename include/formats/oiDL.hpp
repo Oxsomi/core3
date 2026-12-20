@@ -20,13 +20,22 @@
 
 //formats/oiDL.hpp
 //
-//C++ layer over the oiDL reader, the same shape as the other format wrappers:
-// a format wrapper belongs with its format, not with whatever subsystem first read one.
-//Reading needs a StreamRef, which is why this pulls the memory-stream wrapper rather than the file API,
-// a data list can come from anywhere that can produce a stream.
+//GENERATED - do not edit by hand. Generator and source headers:
+//src/tools/generate_hpp.py
+//include/formats/oiDL/dl_file.h
+//include/formats/oiDL/dl_entry.h
+//include/formats/oiDL/dl_list.h
+//include/formats/oiDL/dl_load.h
+//Re-run the generator (or `--check` in CI) after changing the C header.
 
 #pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <assert.h>
 
+#ifdef _MSC_VER
+	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+#endif
 #include "types/container/memory_stream.hpp"
 #include "types/base/bool_arg.hpp"
 
@@ -34,13 +43,16 @@ namespace oxc {
 
 	namespace c {
 		#include "formats/oiDL/dl_file.h"
+		#include "types/base/error.h"
+		#include "types/base/allocator.h"
+		#include "formats/oiDL/dl_entry.h"
+		#include "formats/oiDL/dl_list.h"
+		#include "formats/oiDL/dl_load.h"
 	}
 
-	//Owner over c::DLFile, the generator's home shape (a struct, an allocator and a free),
-	// by hand only because its reader takes a StreamRef.
-	//Move-only like oxc::Buffer:
-	// a copy would need an allocator decision the caller should make explicitly (DLFile_combine, some day).
-
+	//Generated wrapper around the C DLFile.
+	//Owner over c::DLFile, move-only like oxc::Buffer:
+	// a copy would need an allocator decision the caller should make explicitly.
 	class DLFile {
 
 		c::DLFile self;
@@ -75,36 +87,179 @@ namespace oxc {
 			self = c::DLFile{};
 		}
 
-		//An empty data list, cacheSize bytes of entry cache (0 to keep nothing in memory).
-		//Unlike read() this does not reset first: DLFile_create refuses an allocated target,
-		// and freeing what the caller still uses is not this call's decision to make.
-
-		[[nodiscard]] c::Bool create(
-			const c::DLSettings &settings, c::U64 cacheSize, c::Error *e_rr = nullptr
-		) noexcept {
-			return c::DLFile_create(&settings, cacheSize, alloc, &self, e_rr);
+		[[nodiscard]] c::U64 entryCount() const noexcept {
+			return c::DLFile_entryCount(&self);
 		}
 
-		//Resets *this first,
-		// so a DLFile can be refilled (a re-read after a save) without leaking. startOffset advances past the
-		// oiDL, leaving the stream usable for whatever follows it. encryptionKey and iv are for encrypted lists
-		// only, and encryptionStreamType only for lists whose entries live in their own streams.
+		[[nodiscard]] c::Bool isAllocated() const noexcept {
+			return c::DLFile_isAllocated(&self);
+		}
+
+		[[nodiscard]] c::Bool isFullyLoaded(c::U64 i) const noexcept {
+			return c::DLFile_isFullyLoaded(&self, i);
+		}
+
+		[[nodiscard]] c::U64 entrySize(c::U64 i) const noexcept {
+			return c::DLFile_entrySize(&self, i);
+		}
+
+		[[nodiscard]] c::Bool canReadFullyLoaded() const noexcept {
+			return c::DLFile_canReadFullyLoaded(&self);
+		}
+
+		[[nodiscard]] c::Bool validateNames(c::Error *e_rr = nullptr) const noexcept {
+			return c::DLFile_validateNames(&self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool create(const c::DLSettings *settings, c::U64 cacheSize, c::Error *e_rr = nullptr) noexcept {
+			release();
+			return c::DLFile_create(settings, cacheSize, alloc, &self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool createCopy(const DLFile &dlFile, c::Error *e_rr = nullptr) noexcept {
+			release();
+			return c::DLFile_createCopy(&dlFile.handle(), alloc, &self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool reserve(c::U64 reserve, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_reserve(&self, reserve, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool initCache(c::U64 size, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_initCache(&self, size, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool write(
+			c::StreamRef *result, const c::RefPtrType *encryptionStreamType, c::I32x4 iv, c::U64 *startOffset,
+			c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::DLFile_write(&self, alloc, result, encryptionStreamType, iv, startOffset, e_rr);
+		}
 
 		[[nodiscard]] c::Bool read(
-			const MemoryStream &stream, c::U64 *startOffset, const c::U32 encryptionKey[8] = nullptr,
-			c::I32x4 iv = c::I32x4_zero(), BoolArg isSubFile = false, BoolArg forceKeepInStreams = false,
-			const c::RefPtrType *encryptionStreamType = nullptr, c::Error *e_rr = nullptr
+			MemoryStream &file, c::U64 *startOffset, const c::U32 encryptionKey[8], c::I32x4 iv, BoolArg isSubFile,
+			BoolArg forceKeepInStreams, const c::RefPtrType *encryptionStreamType, c::Error *e_rr = nullptr
 		) noexcept {
 			release();
 			return c::DLFile_read(
-				stream.handle(), startOffset, encryptionKey, iv, isSubFile, forceKeepInStreams, alloc,
-				encryptionStreamType, &self, e_rr
+				file.handle(), startOffset, encryptionKey, iv, isSubFile, forceKeepInStreams, alloc, encryptionStreamType,
+				&self, e_rr
 			);
 		}
 
-		//Crosses to C consumers unchanged (a CLI or renderer bridge takes a DLFile*).
+		[[nodiscard]] c::Bool addEntry(c::Buffer *entry, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_addEntry(&self, entry, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool addEntryString(c::CharString *entry, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_addEntryString(&self, entry, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool addEntryStream(
+			c::StreamRef **stream, c::U64 dataOff, c::U64 len, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DLFile_addEntryStream(&self, stream, dataOff, len, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool setEntry(c::U64 id, c::Buffer *entry, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_setEntry(&self, id, entry, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool setEntryString(c::U64 id, c::CharString *entry, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_setEntryString(&self, id, entry, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool setStream(
+			c::U64 id, c::StreamRef **stream, c::U64 dataOff, c::U64 len, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DLFile_setStream(&self, id, stream, dataOff, len, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool remove(c::U64 id, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_remove(&self, id, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool removeEntry(
+			c::U64 id, c::Buffer *buf, c::DLEntryStream *stream, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DLFile_removeEntry(&self, id, buf, stream, e_rr);
+		}
+
+		[[nodiscard]] c::Bool removeEntryString(
+			c::U64 id, c::CharString *str, c::DLEntryStream *stream, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DLFile_removeEntryString(&self, id, str, stream, e_rr);
+		}
+
+		[[nodiscard]] c::Bool insertStream(c::U64 id, c::DLEntryStream *stream, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_insertStream(&self, id, stream, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool insertEntry(c::U64 id, c::Buffer *buf, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_insertEntry(&self, id, buf, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool insertEntryString(c::U64 id, c::CharString *str, c::Error *e_rr = nullptr) noexcept {
+			return c::DLFile_insertEntryString(&self, id, str, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool combine(const DLFile &b, c::DLFile *combined, c::Error *e_rr = nullptr) const noexcept {
+			return c::DLFile_combine(&self, &b.handle(), alloc, combined, e_rr);
+		}
+
+		[[nodiscard]] c::Bool createBufferList(
+			const c::DLSettings *settings, c::ListBuffer *buffers, c::Error *e_rr = nullptr
+		) noexcept {
+			release();
+			return c::DLFile_createBufferList(settings, buffers, alloc, &self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool createStringList(
+			const c::DLSettings *settings, c::ListCharString *strings, c::Error *e_rr = nullptr
+		) noexcept {
+			release();
+			return c::DLFile_createStringList(settings, strings, alloc, &self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool createStreamList(
+			const c::DLSettings *settings, c::ListDLEntryStream *streams, c::Error *e_rr = nullptr
+		) noexcept {
+			release();
+			return c::DLFile_createStreamList(settings, streams, alloc, &self, e_rr);
+		}
+
+		[[nodiscard]] c::Bool loadedStringAtConst(c::U64 i, c::CharString *string, c::Error *e_rr = nullptr) const noexcept {
+			return c::DLFile_loadedStringAtConst(&self, i, string, e_rr);
+		}
+
+		[[nodiscard]] c::Bool loadedBufferAtConst(c::U64 i, c::Buffer *buffer, c::Error *e_rr = nullptr) const noexcept {
+			return c::DLFile_loadedBufferAtConst(&self, i, buffer, e_rr);
+		}
+
+		[[nodiscard]] c::Bool loadEntry(c::U64 i, c::Error *e_rr = nullptr) const noexcept {
+			return c::DLFile_loadEntry(&self, i, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::Bool loadStream(
+			c::U64 i, c::Buffer cache, c::StreamCursor *writeCursor, c::U64 writeOffset, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::DLFile_loadStream(&self, i, cache, writeCursor, writeOffset, alloc, e_rr);
+		}
+
+		[[nodiscard]] c::U64 findLoadedString(c::U64 start, c::U64 end, const c::CharString *string) const noexcept {
+			return c::DLFile_findLoadedString(&self, start, end, string);
+		}
+
+		//Interop with C
 
 		[[nodiscard]] c::DLFile &handle() noexcept { return self; }
 		[[nodiscard]] const c::DLFile &handle() const noexcept { return self; }
+
+		//Caller takes ownership; must free with the same allocator
+		[[nodiscard]] c::DLFile steal() noexcept {
+			c::DLFile tmp = self;
+			self = c::DLFile{};
+			return tmp;
+		}
 	};
 }

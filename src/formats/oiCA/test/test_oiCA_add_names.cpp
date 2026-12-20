@@ -41,7 +41,7 @@ extern "C" void Test_CAAddNames(Test *t) {
 
 	oxc::CAFile archive(*t->alloc);
 
-	if(!Test_assert(t, "create", archive.create(kCASettings, 0, 0, &t->err)))
+	if(!Test_assert(t, "create", archive.create(&kCASettings, 0, 0, &t->err)))
 		return;
 
 	CAFile &ca = archive.handle();

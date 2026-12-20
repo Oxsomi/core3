@@ -92,7 +92,7 @@ extern "C" void Test_CAReadRefusals(Test *t) {
 	const MemoryStream *ms = NULL;
 	U64 size = 0;
 
-	if(!Test_assert(t, "create", ca.create(kCASettings, 0, 0, &t->err)))
+	if(!Test_assert(t, "create", ca.create(&kCASettings, 0, 0, &t->err)))
 		return;
 
 	CharString name = CharString_createRefCStrConst("a");

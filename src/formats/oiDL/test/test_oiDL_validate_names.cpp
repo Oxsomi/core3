@@ -53,7 +53,7 @@ extern "C" void Test_DLValidateNames(Test *t) {
 
 		oxc::DLFile dl(*t->alloc);
 		DLFile &f = dl.handle();
-		Bool setup = dl.create(kSettingsStr, 0, &t->err);
+		Bool setup = dl.create(&kSettingsStr, 0, &t->err);
 
 		for(U64 j = 0; j < rows[i].count && setup; ++j) {
 
