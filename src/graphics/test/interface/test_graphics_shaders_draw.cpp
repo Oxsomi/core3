@@ -502,8 +502,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					t, dev, &fileList, 0, 11, "mainSecondTarget", &gapInfo, gapPipeline
 				)) {
 
-					const Bool beginGap = commandList.begin(true, e_rr);
-					Test_assert(t, "beginGap", beginGap);
+					Test_assert(t, "beginGap", commandList.begin(true, e_rr));
 
 					const AttachmentInfo gapColors[2] = {
 						AttachmentInfo{},
@@ -511,35 +510,26 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					};
 
 					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-					const Bool scopeGap = (Bool) scope;
-					Test_assert(t, "scopeGap", scopeGap);
+					Test_assert(t, "scopeGap", (Bool) scope);
 
 					gfx::CommandRender render = scope.render(
 						I32x2_zero, I32x2_create2(8, 8), { gapColors[0], gapColors[1] }, NULL, e_rr
 					);
 
-					const Bool renderGap = (Bool) render;
-					Test_assert(t, "gapRenderRecorded: render", renderGap);
-
-					const Bool viewportGap = render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
-					Test_assert(t, "viewportGap", viewportGap);
-
-					const Bool bindGap = render.setGraphicsPipeline(gapPipeline, e_rr);
-					Test_assert(t, "bindGap", bindGap);
-
-					const Bool pushGap = render.setPushConstants(drawPush, e_rr);
-					Test_assert(t, "pushGap", pushGap);
-
-					const Bool drawGap = render.drawUnindexed(3, 1, e_rr);
-					Test_assert(t, "gapRenderRecorded: draw", drawGap);
+					Test_assert(t, "gapRenderRecorded: render", (Bool) render);
+					Test_assert(t, "viewportGap", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
+					Test_assert(t, "bindGap", render.setGraphicsPipeline(gapPipeline, e_rr));
+					Test_assert(t, "pushGap", render.setPushConstants(drawPush, e_rr));
+					Test_assert(t, "gapRenderRecorded: draw", render.drawUnindexed(3, 1, e_rr));
 
 					DrawPass pass{
 						static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
 					};
 
 					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
-						const Bool gapPixels = gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
-						Test_assert(t, "gapSecondTargetPixels: second target", gapPixels);
+						Test_assert(t, "gapSecondTargetPixels: second target",
+							gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u)
+						);
 					}
 				}
 			}
