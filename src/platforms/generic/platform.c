@@ -59,6 +59,10 @@ Bool Platform_interruptRequested() {
 	return Platform_interrupted != 0;
 }
 
+void Platform_exit(I32 code) {
+	_Exit(code);
+}
+
 void Platform_deferInterrupts(Bool defer) {
 
 	if(defer) {
@@ -97,7 +101,7 @@ void sigFunc(int sig) {
 	//Forced: no stack trace or log, both allocate and lock, and the thread this interrupted may hold either
 
 	if(sig == SIGINT || sig == SIGTERM)
-		_Exit(sig);
+		Platform_exit(sig);
 
 	const C8 *msg = "Undefined instruction";
 

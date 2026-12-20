@@ -168,6 +168,10 @@ clean:
 
 // -- 3a. InputDevice - Keyboard ------------------------------------------------
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	void Test_platformKeyboardPlatformRows(Test *t);
+#endif
+
 static void Test_platformsKeyboard(Test *t) {
 
 	Test_setModule(t, "InputDevice/Keyboard");
@@ -566,6 +570,7 @@ clean:
 #define LONG_NAME_LEN 240
  
 void Test_fileHandleHpp(Test *t);          //Defined in the C++ TU test_platforms_file_hpp.cpp
+void Test_fileForeachBase(Test *t);
 
 static void Test_fileLongPath(Test *t) {
  
@@ -2015,6 +2020,11 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 void Test_platformsAllocatorAccounting(Test *t);
+void Test_platformsManagerHpp(Test *t);
+void Test_platformsWindowSaveHpp(Test *t);
+void Test_platformsWindowCopyResize(Test *t);
+
+void Test_platformsWindowStoreHpp(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2033,8 +2043,15 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
+	Test_platformsWindowStoreHpp(&t);
+	Test_platformsWindowCopyResize(&t);
 
 	Test_platformsKeyboard(&t);
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		Test_platformKeyboardPlatformRows(&t);
+	#endif
+
 	Test_platformsMouse(&t);
 	Test_keySerialization(&t);
 	Test_mouseExtras(&t);
@@ -2042,6 +2059,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsFilePhysical(&t);
 	Test_fileHandle(&t);
 	Test_fileHandleHpp(&t);
+	Test_fileForeachBase(&t);
 	Test_fileLongPath(&t);
 	Test_fileEdgeCases(&t);
 	Test_fileCaseAndUtf8(&t);
@@ -2065,6 +2083,8 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsAllocatorAccounting(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
+	Test_platformsManagerHpp(&t);
+	Test_platformsWindowSaveHpp(&t);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);

@@ -272,6 +272,8 @@ Bool GraphicsDeviceRef_createTLAS(
 			0, "GraphicsDeviceRef_createTLAS() is unsupported without raytracing support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(tlas->base.flags, e_rr));
+
 	//RTAS_validateDeviceBuffer may normalize len, so validate a local copy; it's committed to the new TLAS below
 
 	DeviceData deviceData = (DeviceData) { 0 };
@@ -289,6 +291,13 @@ Bool GraphicsDeviceRef_createTLAS(
 
 			if(deviceData.len < stride || deviceData.len % stride)
 				retError(clean, Error_invalidOperation(9, "GraphicsDeviceRef_createTLAS() invalid AS buffer size"));
+
+			//Instance data has to start at a multiple of 16 bytes.
+
+			if(deviceData.offset & 15)
+				retError(clean, Error_invalidParameter(
+					1, 4, "GraphicsDeviceRef_createTLAS()::instance address must be 16-byte aligned"
+				));
 		}
 
 		else {

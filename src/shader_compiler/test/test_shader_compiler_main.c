@@ -71,6 +71,7 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	//A byte level difference between desktop and device DXC is exactly the kind of thing worth failing loudly on.
 
 	Test_shaderCompilerCorpus(&t);
+	Test_shaderCompilerTargets(&t);
 
 	int status = Test_end(&t);
 
