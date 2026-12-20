@@ -65,7 +65,6 @@ extern "C" {
 }
 
 //Member function form of the window callbacks, handling every callback the wrapper knows.
-//That is what forces detail::Bind<T> to instantiate all eleven thunks.
 
 struct TypeCheckApp {
 
@@ -88,7 +87,7 @@ struct TypeCheckApp {
 };
 
 //An app that handles a single callback.
-//The other eight detections have to compile to false rather than to an error,
+//The other detections have to compile to false rather than to an error,
 // which is the half of the `if constexpr(requires ...)` chain the app above cannot reach.
 
 struct TypeCheckMinimalApp {

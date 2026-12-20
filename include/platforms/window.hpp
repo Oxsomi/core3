@@ -366,15 +366,13 @@ namespace oxc {
 			}
 
 			inline void onDeviceAdd(void *w, void *d) noexcept {
-				Table *t = tableOf((c::Window*) w);
-
-				if(t && t->onDeviceAdd) t->onDeviceAdd(t->app, Window((c::Window*) w), (c::InputDevice*) d);
+				if(Table *t = tableOf((c::Window*) w); t && t->onDeviceAdd)
+					t->onDeviceAdd(t->app, Window((c::Window*) w), (c::InputDevice*) d);
 			}
 
 			inline void onDeviceRemove(void *w, void *d) noexcept {
-				Table *t = tableOf((c::Window*) w);
-
-				if(t && t->onDeviceRemove) t->onDeviceRemove(t->app, Window((c::Window*) w), (c::InputDevice*) d);
+				if(Table *t = tableOf((c::Window*) w); t && t->onDeviceRemove)
+					t->onDeviceRemove(t->app, Window((c::Window*) w), (c::InputDevice*) d);
 			}
 
 			inline constexpr c::WindowInvoke invoke = {
