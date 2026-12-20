@@ -72,6 +72,11 @@ void AllocationBuffer_free(AllocationBuffer *allocationBuffer, const Allocator *
 // free is a no-op. Neighbouring free blocks merge.
 void AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr);
 
+#ifndef NDEBUG
+	//Checks the stored ranges, alignment and free space between live blocks.
+	Bool AllocationBuffer_validate(const AllocationBuffer *allocationBuffer);
+#endif
+
 //Drops every block but keeps the data buffer; the argument must not be NULL.
 void AllocationBuffer_freeAll(AllocationBuffer *allocationBuffer);
 

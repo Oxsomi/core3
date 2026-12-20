@@ -23,8 +23,11 @@
 #pragma once
 #include "types/base/types.h"
 
+//min and max return v1 unless v0 is strictly smaller (larger), like the SIMD ones. So clamp maps NaN to mi and
+// gives the bound on a tie: -0 clamped to [0, 1] is +0.
+
 #define ARIT_OP(T)                                                                                    \
-static inline T T##_min(T v0, T v1) { return v0 <= v1 ? v0 : v1; }                                    \
-static inline T T##_max(T v0, T v1) { return v0 >= v1 ? v0 : v1; }                                    \
-static inline T T##_clamp(T v, T mi, T ma) { return T##_max(mi, T##_min(ma, v)); }                    \
+static inline T T##_min(T v0, T v1) { return v0 < v1 ? v0 : v1; }                                     \
+static inline T T##_max(T v0, T v1) { return v0 > v1 ? v0 : v1; }                                     \
+static inline T T##_clamp(T v, T mi, T ma) { return T##_min(T##_max(v, mi), ma); }                    \
 static inline T T##_pow2(T v) { return v * v; }
