@@ -2015,7 +2015,7 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-void Test_platformsController(Test *t);    //Defined in the C++ TU test_platforms_controller.cpp
+void Test_platformsController(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 

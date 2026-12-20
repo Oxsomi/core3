@@ -166,7 +166,7 @@ typedef struct LWindow {
  
 	Window *parent;
 
-	//Gamepads this window reads while it has focus; see platforms/linux/controller_evdev.h.
+	//Gamepads this window reads while it has focus.
 	//A closed fd reads -1. A scan is due when the node directory may have changed, and the retry count
 	// paces how often setup and a scan are tried again while there is no watch.
 

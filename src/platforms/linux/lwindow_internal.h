@@ -63,7 +63,7 @@ void ControllerEvdev_applySnapshot(
 	ControllerEvdev *state, Controller *controller, Window *window, const ControllerEvdevSnapshot *sample
 );
 
-//lwindow_input.c; releases the buttons and reset-on-input-loss axes one device still holds.
+//Releases the buttons and reset-on-input-loss axes one device still holds.
 void LWindow_resetDeviceInput(Window *w, InputDevice *dev);
 
 //lwindow_decor.c; client-side decoration bar drawing and (re)allocation.
