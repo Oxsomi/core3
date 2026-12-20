@@ -118,7 +118,7 @@ static inline F32x2 F32x2_negate(F32x2 a) { return F32x2_sub(F32x2_zero, a); }
 static inline F32x2 F32x2_inverse(F32x2 a) { return F32x2_div(F32x2_one, a); }
 
 static inline F32x2 F32x2_pow2(F32x2 a) { return F32x2_mul(a, a); }
-static inline F32x2 F32x2_mod(F32x2 v, F32x2 d) { return F32x2_mul(F32x2_fract(F32x2_div(v, d)), d); }
+static inline F32x2 F32x2_mod(F32x2 v, F32x2 d) { return F32x2_sub(v, F32x2_mul(d, F32x2_floor(F32x2_div(v, d)))); }
 
 static inline F32 F32x2_reduce(F32x2 a) { return F32x2_x(a) + F32x2_y(a); }
 static inline F32 F32x2_dot(F32x2 a, F32x2 b) { return F32x2_reduce(F32x2_mul(a, b)); }
@@ -133,7 +133,7 @@ static inline F32x2 F32x2_normalize(F32x2 v) { return F32x2_div(v, F32x2_xx2(F32
 static inline F32x2 F32x2_min(F32x2 a, F32x2 b) { NONE_OP2F(F32_min(a.v[i], b.v[i])); }
 static inline F32x2 F32x2_max(F32x2 a, F32x2 b) { NONE_OP2F(F32_max(a.v[i], b.v[i])); }
 
-static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { return F32x2_max(mi, F32x2_min(ma, a)); }
+static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { NONE_OP2F(F32_clamp(a.v[i], mi.v[i], ma.v[i])); }
 static inline F32x2 F32x2_saturate(F32x2 a) { return F32x2_clamp(a, F32x2_zero, F32x2_one); }
 
 //Transcedendals

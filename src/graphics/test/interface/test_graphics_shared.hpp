@@ -148,6 +148,12 @@ namespace oxc { namespace gfxtest {
 
 	[[nodiscard]] c::Bool submitAndWait(c::Test *t, gfx::Device &dev, const gfx::CommandList &commandList) noexcept;
 
+	//Whether a big test buffer has room: at most half of the free device memory, else half of the free CPU memory
+	//(flags gets EGraphicsResourceFlag_CPUAllocatedBit). A size over 2 GiB, maxBufferSize or maxAllocationSize
+	//never fits.
+
+	[[nodiscard]] c::Bool bigBufferFits(gfx::Device &dev, c::U64 size, c::EGraphicsResourceFlag &flags) noexcept;
+
 	[[nodiscard]] c::Bool pullBuffer(
 		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, const gfx::DeviceBuffer &buffer
 	) noexcept;
@@ -163,6 +169,14 @@ namespace oxc { namespace gfxtest {
 	[[nodiscard]] c::Bool checkPixels(
 		c::Test *t, gfx::Device &dev, const gfx::CommandList &emptyList, c::RefPtr *target, c::U32 expected
 	) noexcept;
+
+	//A pull moves its own data, so these forms drive it with a submit that carries no command list.
+
+	[[nodiscard]] c::Bool pullPixels(
+		c::Test *t, gfx::Device &dev, c::RefPtr *target, c::TestShaderPixels &pixels
+	) noexcept;
+
+	[[nodiscard]] c::Bool checkPixels(c::Test *t, gfx::Device &dev, c::RefPtr *target, c::U32 expected) noexcept;
 
 	//D3D12's GPU based validation instruments raytracing libs into invalid bytecode, so a module that
 	//executes raytracing pipelines trades the suite's device for a dedicated one with only GPU based

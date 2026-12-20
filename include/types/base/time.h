@@ -29,7 +29,15 @@
 
 typedef ShortString TimeFormat;
 
+//UTC nanoseconds since the Unix epoch. Calendar time can move backwards.
 Ns Time_now();
+
+//Nanoseconds from a monotonic clock with an unspecified origin. Returns U64_MAX on failure.
+//Subtract readings from the same clock to measure an interval.
+//frequency (optional): the clock's ticks per second. Pass 0 the first time and the same variable on later reads,
+// so it is only queried once; on Unix the clock ticks in nanoseconds and it is set to SECOND.
+Ns Time_monotonic(U64 *frequency);
+
 U64 Time_clocks();
 
 //e.g. year: 1970, month: 1, day: 1, hour: 0, minute: 0, seconds: 0, ns: 0 = (Ns)0
