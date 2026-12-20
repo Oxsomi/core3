@@ -66,7 +66,7 @@ enum TagField {
 //A NUL-terminated copy of bytes recorded in the ledger. NULL on failure.
 C8 *Tags_dupTracked(Tags *tags, const U8 *bytes, U64 length, const Allocator *alloc, Error *e_rr);
 
-//Whether bytes[0, length) is text by the one rule in tags.h: valid UTF-8 without control characters;
+//Whether bytes[0, length) is text by one rule: valid UTF-8 without control characters;
 // a NUL byte refuses too.
 Bool Tags_textIsValidUtf8(const U8 *bytes, U64 length);
 

@@ -39,7 +39,7 @@ static Bool setCommentField(Tags *tags, const U8 *key, U64 keyLength, const U8 *
 	const Allocator *alloc, Error *e_rr) {
 
 	//A value that is not valid UTF-8 is refused like a bad ID3 frame: the entry is skipped and the
-	// rest of the block still reads (the rule is in tags.h). A NUL inside the value refuses too.
+	// rest of the block still reads. A NUL inside the value refuses too.
 
 	if(!Tags_textIsValidUtf8(value, valueLength))
 		return true;
@@ -285,7 +285,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	U64 pos = 0;
 
 	//Pictures past the cap are skipped and the block walk goes on; the first TAGS_MAX_PICTURES are
-	// kept (tags.h), so a 65th picture never fails the read.
+	// kept, so a 65th picture never fails the read.
 
 	if(tags->pictureCount >= TAGS_MAX_PICTURES)
 		return true;
@@ -315,7 +315,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	const U64 mimeStart = pos;
 
 	//The MIME goes through the same text rule as every other string: invalid UTF-8, a NUL or a
-	// control character refuses, so a bad MIME skips the picture (tags.h).
+	// control character refuses, so a bad MIME skips the picture.
 
 	if(mimeLength && !Tags_textIsValidUtf8(body + mimeStart, mimeLength))
 		return true;
@@ -333,7 +333,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 		retError(clean, Error_outOfBounds(0, descLength, length - pos, "readPicture()::description past block"));
 
 	//A description that is not valid UTF-8 refuses the picture: the block is skipped, not stored with
-	// a hole in it (the rule is in tags.h).
+	// a hole in it.
 
 	if(descLength && !Tags_textIsValidUtf8(body + pos, descLength))
 		return true;
@@ -442,7 +442,7 @@ Bool Tags_readFlac(StreamRef *stream, U64 off, U64 length,
 	const U64 regionEnd = off + length;
 
 	//A leading ID3v2 tag is common in real files: skip it and read the FLAC stream after it; its ID3
-	// frames are not merged into the result (the rule is in tags.h and docs/formats.md).
+	// frames are not merged into the result.
 
 	U8 head[4];
 
@@ -582,7 +582,7 @@ clean:
 		alloc->free(alloc->ptr, body);
 
 	//infoOut receives the stream info only on success; on failure it is zeroed, so a refused read
-	// never leaves a half-filled struct behind (tags.h).
+	// never leaves a half-filled struct behind.
 
 	if(!s_uccess) {
 

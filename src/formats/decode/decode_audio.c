@@ -26,7 +26,7 @@
 #include "types/container/stream.h"
 #include "types/container/ref_ptr.h"
 
-//The WAV backend lives in decode_wav.c. Extension backends join this table through the core3 registry in a
+//Extension backends join this table through the core3 registry in a
 // later step; until then every backend is a compile-time constant and the layer needs no locking.
 extern const DecodeAudioBackend DecodeWav_backend;
 

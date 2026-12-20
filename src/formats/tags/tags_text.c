@@ -88,7 +88,7 @@ clean:
 	return s_uccess;
 }
 
-//Whether bytes[0, length) is text by the one rule in tags.h. The strict Buffer_readAsUTF8 does the
+//Whether bytes[0, length) is text by one rule. The strict Buffer_readAsUTF8 does the
 // validating (control characters, surrogates, overlongs and truncated sequences included); this loop
 // only walks the codepoints. A NUL byte refuses: it is a control character here, and in the ID3
 // encodings a NUL ends the field instead of appearing inside it.
@@ -114,7 +114,7 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 
 	Bool s_uccess = true;
 
-	//An unknown encoding byte refuses the text; the caller skips the frame (the rule in tags.h).
+	//An unknown encoding byte refuses the text; the caller skips the frame.
 
 	if(encoding >= Id3TextEncoding_Count) {
 		*invalidOut = true;
@@ -133,7 +133,7 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 	if (encoding == Id3TextEncoding_Latin1) {
 
 		//Latin-1: every byte is the codepoint of the same number. core3 has no Latin-1 decoder
-		// (string_unicode.h covers UTF-8, UTF-16 and UTF-32 only), so this small loop stays; the
+		// (the string helpers cover UTF-8, UTF-16 and UTF-32 only), so this small loop stays; the
 		// writing itself goes through Buffer_writeAsUTF8. Stops at the first NUL byte. A control
 		// character (below U+0080, tab, newline and carriage return excepted) refuses the text;
 		// the high bytes stay, as Latin-1 reads them.

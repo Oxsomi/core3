@@ -143,7 +143,7 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	}
 
 	//A synchsafe integer with its top bit set: v2.4 ends the frame walk there and keeps the fields read
-	// so far (tags.h), so the frames before it survive and the read stays a success.
+	// so far, so the frames before it survive and the read stays a success.
 	const U64 tit2 = writeTextFrame(file + 10, "TIT2", 3, "Kept", true);
 
 	body = tit2 + writeTextFrame(file + 10 + tit2, "TALB", 3, "Lost", true);
@@ -202,7 +202,7 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	}
 
 	//A parenthesised genre number the table has no name for (192-255): the frame keeps its own text, and
-	// a later TCON cannot win over it (tags.h).
+	// a later TCON cannot win over it.
 	body = writeTextFrame(file + 10, "TCON", 3, "(200)", true);
 	body += writeTextFrame(file + 10 + body, "TCON", 3, "(17)", true);
 	writeTagHeader(file, 4, 0, body);

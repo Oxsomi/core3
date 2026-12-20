@@ -295,7 +295,7 @@ static inline bool readFlacBytes(Test *t, const C8 *name, const U8 *file, U64 le
 
 #include "types/test/test.h"
 
-//The entries are defined with C linkage in the C++ translation units; the C main in test_tags_main.c
+//The entries are defined with C linkage in the C++ translation units; the C main
 // calls them through these declarations.
 
 //ID3, split by feature across test_tags_id3_*.cpp
@@ -318,7 +318,7 @@ void Test_TagsFlacLeadingId3(Test *t);
 void Test_TagsFlacErrors(Test *t);
 void Test_TagsFlacTruncation(Test *t);
 
-//The format probe dispatch, on its own in test_tags_read_dispatch.cpp
+//The format probe dispatch, on its own
 void Test_TagsReadDispatch(Test *t);
 
 #endif

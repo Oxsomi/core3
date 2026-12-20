@@ -31,13 +31,13 @@
 	extern "C" {
 #endif
 
-//Defined in the C++ TU test_decode_probe.cpp, with extern "C" so this C main resolves them.
+//Declared extern "C" so this C main resolves them.
 void Test_DecodeProbeMagics(Test *t);
 void Test_DecodeProbeId3(Test *t);
 void Test_DecodeProbeStream(Test *t);
 void Test_DecodeFormatTables(Test *t);
 
-//Defined in the C++ TU test_decode_audio.cpp, with extern "C" so this C main resolves them.
+//Declared extern "C" so this C main resolves them.
 void Test_DecodeFindBackend(Test *t);
 void Test_DecodeWavFormats(Test *t);
 void Test_DecodeWavReadSeek(Test *t);
@@ -47,7 +47,7 @@ void Test_DecodeWavLargeRead(Test *t);
 void Test_DecodeWavAllocFailures(Test *t);
 void Test_DecodeWavAdversarial(Test *t);
 
-//A read counter for the probe bound row, in C (test_decode_counting_stream.c): the test swaps a stream's read
+//A read counter for the probe bound row, in C: the test swaps a stream's read
 // for TestDecode_countingRead, which counts every byte it serves and forwards to TestDecode_countedReadBase.
 
 extern U64 TestDecode_countedBytes;

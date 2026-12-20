@@ -274,8 +274,8 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	if (length < 4)
 		return true;
 
-	//Pictures past the cap are skipped and the walk goes on; the first TAGS_MAX_PICTURES are kept
-	// (tags.h), so a 65th picture never fails the read.
+	//Pictures past the cap are skipped and the walk goes on; the first TAGS_MAX_PICTURES are kept,
+	// so a 65th picture never fails the read.
 
 	if (tags->pictureCount >= TAGS_MAX_PICTURES)
 		return true;
@@ -298,7 +298,7 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 		return true;    //No room left for the picture type byte
 
 	//The MIME goes through the same text rule as every other string: Latin-1 bytes at or above 0x80
-	// are invalid UTF-8, and a NUL or control refuses, so a bad MIME skips the picture (tags.h).
+	// are invalid UTF-8, and a NUL or control refuses, so a bad MIME skips the picture.
 
 	if(!Tags_textIsValidUtf8(data + 1, mimeEnd - 1))
 		return true;
@@ -477,7 +477,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 			break;    //Padding starts here, the rest of the tag is zeroes
 
 		//The frame size is big endian in v2.3 and synchsafe in v2.4; a top bit set in the synchsafe
-		// integer ends the walk there and the fields read so far are kept (tags.h).
+		// integer ends the walk there and the fields read so far are kept.
 
 		U64 frameSize = 0;
 
@@ -495,7 +495,7 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 		}
 
 		//A frame past the tag is broken and fails the read; a frame past the reader's 16 MiB cap is
-		// skipped like refused text, so a walkable tag keeps walking (the rule is in tags.h).
+		// skipped like refused text, so a walkable tag keeps walking.
 
 		if (frameSize > framesEnd - pos - 10)
 			retError(clean, Error_outOfBounds(0, pos, framesEnd, "Id3v2_read()::frame size past the tag"));
@@ -596,7 +596,7 @@ Bool Tags_readMp3(StreamRef *stream, U64 off, U64 length, const Allocator *alloc
 	gotoIfError3(clean, Id3v2_read(stream, off, regionEnd, alloc, out, &present, &tagEnd, e_rr));
 
 	//The ID3v1 trailer is the last 128 bytes of the region; when the ID3v2 tag reaches into them the
-	// trailer is skipped, so a region holding only an ID3v2 tag reads no ID3v1 fields (tags.h).
+	// trailer is skipped, so a region holding only an ID3v2 tag reads no ID3v1 fields.
 
 	Bool overlap = present && regionEnd >= off + 128 && tagEnd > regionEnd - 128;
 

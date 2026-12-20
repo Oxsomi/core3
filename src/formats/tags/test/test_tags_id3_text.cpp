@@ -225,7 +225,7 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 	//A frame past the 16 MiB reader limit: the walk skips it on size alone and keeps going, so the frames
 	// behind it are read. The fixture lives on the heap; the suite leak check covers the buffer.
 
-	const U64 hugeData = 16 * 1024 * 1024 + 1;    //one byte past the reader limit, see tags_internal.h
+	const U64 hugeData = 16 * 1024 * 1024 + 1;    //one byte past the reader limit
 	const U64 hugeTotal = 10 + 10 + hugeData + 17 + 21;
 
 	Buffer hugeBuf = Buffer_createNull();

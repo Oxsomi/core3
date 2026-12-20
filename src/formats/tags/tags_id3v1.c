@@ -36,7 +36,7 @@ static U64 trimmedLength(const U8 *field, U64 length) {
 }
 
 //Reads one ISO-8859-1 field into out when out is still unset. Refused text leaves the field unset and
-// the read continues; only an allocation failure fails the read (the rule is in tags.h).
+// the read continues; only an allocation failure fails the read.
 static Bool readField(Tags *tags, const C8 **field, const U8 *raw, U64 length,
 	const Allocator *alloc, Error *e_rr) {
 
