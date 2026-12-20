@@ -51,14 +51,14 @@ static inline I32 jpeg_isub(I32 a, I32 b) {
 }
 
 //Rounding right shift: add the half (wrapping, as above), then shift. The right shift of a
-// negative value is implementation defined in C, but arithmetic (sign-extending) shift is what
+// negative value is left to the implementation by C, but arithmetic (sign-extending) shift is what
 // every target we build for does, and the reference relies on it the same way.
 static inline I32 jpeg_descale(I32 x, U32 n) {
 	return jpeg_iadd(x, 1 << (n - 1)) >> n;
 }
 
-//Range limiting exactly as the reference's 1024-entry wrap table (jdmaster.c's
-// prepare_range_limit_table): the table also folds in the +128 level shift (the IDCT works on
+//Range limiting exactly as the reference's 1024-entry wrap table
+// (prepare_range_limit_table): the table also folds in the +128 level shift (the IDCT works on
 // level-shifted samples), values beyond the guaranteed intermediate range wrap around instead of
 // clamping, and we keep that wrap so corrupt-but-decodable streams produce the same (bogus but
 // in-range) samples.

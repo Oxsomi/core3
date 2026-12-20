@@ -101,14 +101,14 @@ extern const U8 jpeg_zigzag[64];
 //One 8x8 coefficient block in natural (row-major) order, still quantized (the IDCTs dequantize).
 typedef I16 JpegBlock[64];
 
-//IDCTs (jpeg_idct.c): dequantize with the natural-order table and write range-limited samples at
+//IDCTs: dequantize with the natural-order table and write range-limited samples at
 // the given row stride; Islow is the full 8x8, the reduced kernels feed scaled decode.
 void Jpeg_idctIslow(const JpegBlock block, const U8 *quant, U8 *out, U32 outStride);
 void Jpeg_idct4x4(const JpegBlock block, const U8 *quant, U8 *out, U32 outStride);
 void Jpeg_idct2x2(const JpegBlock block, const U8 *quant, U8 *out, U32 outStride);
 void Jpeg_idct1x1(const JpegBlock block, const U8 *quant, U8 *out);
 
-//Entropy decoding (jpeg_entropy.c): a bit reader over the entropy-coded segment that honors
+//Entropy decoding: a bit reader over the entropy-coded segment that honors
 // FF00 stuffing, records a real FF xx marker and stops, and discards leftover padding bits.
 typedef struct JpegBits {
 	const U8 *data;

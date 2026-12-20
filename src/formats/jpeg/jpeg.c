@@ -494,7 +494,7 @@ clean:
 	return s_uccess;
 }
 
-//libjpeg ycc_rgb_convert fixed point (jccolor.c): SCALEBITS 16, ONE_HALF 32768, the four FIX()
+//libjpeg ycc_rgb_convert fixed point: SCALEBITS 16, ONE_HALF 32768, the four FIX()
 // constants below. Bit-identical to the reference conversion (and to the merged upsampler, which
 // uses the same expressions).
 static inline void jpeg_yccToRgb(U8 y, U8 cbIn, U8 crIn, U8 *rgbOut) {
