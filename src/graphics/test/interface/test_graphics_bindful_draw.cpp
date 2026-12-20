@@ -827,6 +827,39 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
+	//An attribute's bounds follow the stride of the buffer its bufferId4 names, not the slot it sits in
+
+	using namespace oxc::c;
+
+	PipelineGraphicsInfo slotInfo = vertexInfo;
+	slotInfo.vertexLayout.bufferStrides12_isInstance1[0] = 0;
+	slotInfo.vertexLayout.bufferStrides12_isInstance1[1] = sizeof(F32) * 2;
+	slotInfo.vertexLayout.attributes[0] = { .bufferId4 = 1, .format = ETextureFormatId_RG32f };
+
+	gfx::Pipeline slotPipeline;
+
+	Test_assert(t, "vertexInSlotOne", dev.createGraphicsPipeline(
+		slotInfo, files, 7, { { "main", 4 }, { "main", 1 } }, "Slot stride attribute", slotPipeline, {},
+		&pipelineLayout, e_rr
+	));
+
+	PipelineGraphicsInfo slotInfoTwo = vertexInfo;
+	slotInfoTwo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+	slotInfoTwo.vertexLayout.bufferStrides12_isInstance1[1] = sizeof(F32);
+	slotInfoTwo.vertexLayout.attributes[0] = { .bufferId4 = 1, .format = ETextureFormatId_RG32f };
+
+	Error slotErr = Error_none();
+	gfx::Pipeline slotTwoPipeline;
+	const Bool slotRefused = !dev.createGraphicsPipeline(
+		slotInfoTwo, files, 7, { { "main", 4 }, { "main", 1 } }, "Slot stride attribute two", slotTwoPipeline, {},
+		&pipelineLayout, &slotErr
+	);
+
+	Test_assert(t, "strideAtFetchBuffer", slotRefused && !slotTwoPipeline &&
+		slotErr.genericError == EGenericError_OutOfBounds && slotErr.paramId == 0 &&
+		slotErr.errorSubId == 0 && slotErr.paramValue0 == 8 && slotErr.paramValue1 == 4
+	);
+
 	//Indirect draw from CPU written arguments: 3 vertices, 1 instance, so it lands the same fullscreen pixels
 
 	const c::U32 drawArgsData[4] = { 3, 1, 0, 0 };
