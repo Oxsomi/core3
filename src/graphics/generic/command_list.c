@@ -401,12 +401,11 @@ Bool CommandListRef_transitionBuffer(
 			if((oldState->type & ~ETransitionType_BufferReadMask) == 0 && (type & ~ETransitionType_BufferReadMask) == 0)
 				oldState->type |= type;
 
-			else
-				retError(clean, Error_invalidOperation(
-					4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
-					" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
-					" copy read, predicate) can be combined"
-				));
+			else retError(clean, Error_invalidOperation(
+				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
+				" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
+				" copy read, predicate) can be combined"
+			));
 		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);
