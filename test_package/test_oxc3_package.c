@@ -28,6 +28,7 @@
 #include "types/container/log.h"
 #include "types/math/mat.h"
 #include "types/base/error.h"
+#include "types/test/test.h"
 
 #if OXC3_TEST_COMPILER
 	#include "shader_compiler/compiler.h"
@@ -112,6 +113,15 @@ static Bool Consumer_check(const Allocator *alloc, Error *e_rr) {
 
 	if(!F32x4_eqApprox4(F32x4x4_transformPoint(inverse, F32x4_create3(2, 4, 8)), F32x4_one()))
 		retError(clean, Error_invalidState(2, "Consumer_check()::matrix ABI differs"));
+
+	//The test library is how a consumer writes its own suites, so one assert proves it links.
+	//Test_skip is taken by address rather than called, since calling it would print a skip.
+	//The skip code is defined twice, in test.h and in oxc3.cmake for ctest, so the two are compared.
+	Test test = (Test) { .alloc = alloc };
+	int (*skip)(Test *suite, const C8 *reason) = Test_skip;
+
+	if(!Test_assert(&test, "Consumer_check", skip && OXC3_TEST_SKIPPED == OXC3_TEST_SKIP_CODE))
+		retError(clean, Error_invalidState(6, "Consumer_check()::test library assert failed"));
 
 	//Creating the interface checks the OpenAL dependency without opening or playing to an audio device.
 	gotoIfError3(clean, AudioInterface_create(&audio, alloc, &audioType, e_rr));

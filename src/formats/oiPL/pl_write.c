@@ -54,6 +54,8 @@ Bool PLFile_write(const PLFile *plFile, const Allocator *alloc, StreamRef *strea
 
 	gotoIfError3(clean, PLFile_validateStructure(plFile, e_rr));
 
+	gotoIfError3(clean, DLFile_validateNames(&plFile->names, e_rr));
+
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 
 	U64 headerSize = sizeof(PLHeader);

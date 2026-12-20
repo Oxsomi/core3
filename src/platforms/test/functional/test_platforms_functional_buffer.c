@@ -262,8 +262,7 @@ static void Test_storeCPUBuffer(Test *t) {
 	Test_assert(t, "ddsMips",   info.mips == 1);
 	Test_assert(t, "ddsLayers", info.layers == 1);
 
-	//Window_storeCPUBufferToDisk maps RGBA8 -> BGRA8 in the DDSInfo
-	//(see the switch in the implementation; RGBA8 falls through to the default BGRA8 case).
+	//AutoRGBA8 resolves to the format supported by the window.
 	Test_assert(t, "ddsFormat",
 		info.textureFormatId == ETextureFormatId_BGRA8 ||
 		info.textureFormatId == ETextureFormatId_RGBA8
