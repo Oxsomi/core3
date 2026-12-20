@@ -306,6 +306,25 @@ clean:
 	return s_uccess;
 }
 
+VkImageViewType VkRegisterType_viewType(EGfxRegisterType type) {
+
+	Bool isArray = type & EGfxRegisterType_IsArray;
+
+	switch(type & EGfxRegisterType_TypeMask) {
+
+		default:
+		case EGfxRegisterType_Texture2D:
+		case EGfxRegisterType_Texture2DMS:
+			return isArray ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+
+		case EGfxRegisterType_TextureCube:
+			return isArray ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_CUBE;
+
+		case EGfxRegisterType_Texture3D:
+			return VK_IMAGE_VIEW_TYPE_3D;
+	}
+}
+
 Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *view, U32 *viewIdOutput, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -320,6 +339,8 @@ Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *
 
 	if(!d.texture.mipCount)
 		d.texture.mipCount = 1;
+
+	const VkImageViewType viewType = VkRegisterType_viewType(type);
 
 	VkImageView tmp = NULL;
 
@@ -362,7 +383,10 @@ Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *
 
 	for (; viewId < texExt->views.length; ++viewId)
 
-		if (texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == d.data[0]) {
+		if (
+			texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == d.data[0] &&
+			texExt->views.ptr[viewId].viewType == viewType
+		) {
 
 			*view = texExt->views.ptr[viewId].view;
 			*viewIdOutput = viewId;
@@ -401,6 +425,7 @@ Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *
 	VkImageViewCreateInfo viewCreate = (VkImageViewCreateInfo) {
 		.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 		.image = texExt->image,
+		.viewType = viewType,
 		.format = vkFormat,
 		.subresourceRange = (VkImageSubresourceRange) {
 			.aspectMask = aspect,
@@ -411,32 +436,13 @@ Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *
 		}
 	};
 
-	Bool isArray = type & EGfxRegisterType_IsArray;
-	type = type & EGfxRegisterType_TypeMask;
-
-	switch (type) {
-
-		default:
-		case EGfxRegisterType_Texture2D:
-		case EGfxRegisterType_Texture2DMS:
-			viewCreate.viewType = isArray ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
-			break;
-
-		case EGfxRegisterType_TextureCube:
-			viewCreate.viewType = isArray ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_CUBE;
-			break;
-
-		case EGfxRegisterType_Texture3D:
-			viewCreate.viewType = VK_IMAGE_VIEW_TYPE_3D;
-			break;
-	}
-
 	gotoIfError3(clean, checkVkError(deviceExt->createImageView(deviceExt->device, &viewCreate, NULL, &tmp), e_rr));
 
 		//Deposit the tmp into our list of views and ensure we don't free it without a reason
 
 	VkImageViewMapping mapping = (VkImageViewMapping) {
 		.textureDesc = d.texture,
+		.viewType = viewType,
 		.view = tmp,
 		.refCount = 1
 	};

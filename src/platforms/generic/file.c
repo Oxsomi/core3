@@ -714,6 +714,12 @@ Bool File_write(
 		goto clean;
 	}
 
+	if(!buf)
+		retError(clean, Error_nullPointer(0, "File_write()::buf is required"));
+
+	if(len > Buffer_length(*buf))
+		retError(clean, Error_outOfBounds(3, len, Buffer_length(*buf), "File_write()::len exceeds buffer size"));
+
 	gotoIfError3(clean, File_open(loc, maxTimeout, EFileOpenType_Write, createParent, ptrType, &handle, e_rr));
 	gotoIfError3(clean, FileHandleRef_write(handle, off, len, buf, e_rr));
 

@@ -58,6 +58,7 @@ OXC3_TEST_MAIN(types_math) {
 	Test_mat(&t);
 
 	Test_pack(&t);
+	Test_packNaN(&t);
 	Test_rand(&t);
 
 	Test_typeCast(&t);
