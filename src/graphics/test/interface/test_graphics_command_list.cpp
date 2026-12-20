@@ -673,6 +673,37 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		Test_assert(t, "renderRejectsOffsetOutside", !scope.render(xy(16, 16), zero, { color }));
 
+		//The render area has to fit in the source from the offset, and a resolve image has to hold offset plus size
+
+		c::Error tooLarge = c::Error_none();
+		const c::Bool tooLargeStarted = (c::Bool) scope.render(xy(8, 0), xy(9, 16), { color }, nullptr, &tooLarge);
+		const c::Bool tooLargeError =
+			tooLarge.genericError == c::EGenericError_InvalidOperation && tooLarge.paramId == 0 && tooLarge.errorSubId == 8;
+
+		Test_assert(t, "renderRejectsAreaPastSource", !tooLargeStarted);
+		Test_assert(t, "renderAreaPastSourceError", tooLargeError);
+
+		RenderTexture msaa;
+
+		if(Test_assert(t, "createResolveSource", dev.createRenderTexture(
+			16, 16, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Render pass resolve source", msaa,
+			c::EMSAASamples_x4, nullptr, e_rr
+		))) {
+
+			c::AttachmentInfo resolve = color;
+			resolve.image = msaa.handle();
+			resolve.resolveMode = c::EMSAAResolveMode_Average;
+			resolve.resolveImage = smaller.handle();
+
+			c::Error tooSmall = c::Error_none();
+			const c::Bool tooSmallStarted = (c::Bool) scope.render(xy(4, 0), xy(8, 8), { resolve }, nullptr, &tooSmall);
+			const c::Bool tooSmallError =
+				tooSmall.genericError == c::EGenericError_InvalidOperation && tooSmall.paramId == 0 && tooSmall.errorSubId == 6;
+
+			Test_assert(t, "renderRejectsSmallResolve", !tooSmallStarted);
+			Test_assert(t, "renderSmallResolveError", tooSmallError);
+		}
+
 		//None of that opened a render pass, so the state that depends on one is still refused.
 		//No CommandRender was ever handed out here, so the unmatched end is the raw command.
 
