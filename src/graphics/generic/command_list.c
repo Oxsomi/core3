@@ -396,7 +396,7 @@ Bool CommandListRef_transitionBuffer(
 
 		//Reads of one buffer combine into one bitset state; anything else is refused
 
-		if(oldState->type != type) {
+		if(oldState->type != (U32) type) {
 
 			if((oldState->type & ~ETransitionType_BufferReadMask) == 0 && (type & ~ETransitionType_BufferReadMask) == 0)
 				oldState->type |= type;
@@ -585,7 +585,7 @@ Bool CommandListRef_transitionRTAS(
 	TransitionInternal *oldState = NULL;
 	if(CommandListRef_isBound(commandList, rtasPtr, (ResourceRange) { 0 }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionRTAS()::rtas was already transitioned in scope!"
 			));
@@ -622,7 +622,7 @@ Bool CommandListRef_transitionImage(
 
 	if(CommandListRef_isBound(commandList, image, (ResourceRange) { .image = range }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionImage()::image was already transitioned in scope!"
 			));
