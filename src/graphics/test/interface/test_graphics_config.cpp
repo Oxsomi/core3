@@ -589,6 +589,184 @@ extern "C" void Test_graphicsConfigVariants(
 		}
 	}
 
+	//39h. Objects of another device are refused by the pipeline layout, descriptor layout, table and descriptors.
+
+	{
+		using namespace oxc::c;
+
+		if(base.flags.features & EGraphicsFeatures_Bindless) {
+
+			const Bool isSpirv = RefPtr_data(instRef, GraphicsInstance)->api == EGraphicsApi_Vulkan;
+
+			Device other = Test_createConfigDevice(
+				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configOtherCreate"
+			);
+
+			if(other) {
+
+				SamplerInfo otherSamplerInfo = { .filter = ESamplerFilterMode_Nearest,
+					.addressU = ESamplerAddressMode_ClampToEdge, .addressV = ESamplerAddressMode_ClampToEdge,
+					.addressW = ESamplerAddressMode_ClampToEdge
+				};
+
+				gfx::DeviceBuffer otherBuf;
+				gfx::Sampler otherSampler;
+				gfx::DescriptorLayout otherLayout, otherPushLayout, immLayout, baseLayout;
+				gfx::PipelineLayout bindingsPl, pushPl;
+
+				gfxtest::OwnedLayoutInfo otherInfo(other.alloc());
+
+				gfxtest::OwnedLayoutInfo pushInfo(other.alloc());
+				pushInfo.list.flags = EDescriptorLayoutFlags_HasPushDescriptors;
+
+				DescriptorBinding bufferBinding = { .registerType = EGfxRegisterType_ByteAddressBuffer, .count = 1,
+					.binding = { .space = 0, .binding = 1 }, .visibility = U32_MAX
+				};
+
+				const CharString bufferName = name("_otherBuffer");
+
+				if (
+					Test_assert(t, "otherBufferCreate", other.createBuffer(
+						EDeviceBufferUsage_None,
+						(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+						"Other device buffer", 64, otherBuf, nullptr, &t->err
+					)) &&
+					Test_assert(t, "otherSamplerCreate", other.createSampler(
+						otherSamplerInfo, "Other device sampler", otherSampler, nullptr, true, &t->err
+					)) &&
+					Test_assert(t, "otherLayoutBinding", ListDescriptorBinding_pushBack(
+						&otherInfo.list.bindings, bufferBinding, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherLayoutName", ListCharString_pushBack(
+						&otherInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherLayoutCreate", other.createDescriptorLayout(
+						otherInfo.list, "Other buffer layout", otherLayout, &t->err
+					)) &&
+					Test_assert(t, "otherPushBinding", ListDescriptorBinding_pushBack(
+						&pushInfo.list.bindings, bufferBinding, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherPushName", ListCharString_pushBack(
+						&pushInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+					)) &&
+					Test_assert(t, "otherPushLayoutCreate", other.createDescriptorLayout(
+						pushInfo.list, "Other push layout", otherPushLayout, &t->err
+					))
+				) {
+					gfxtest::OwnedLayoutInfo immInfo(other.alloc());
+					U32 immId = 0;
+
+					DescriptorBinding immBinding = { .registerType = EGfxRegisterType_Sampler, .count = 1,
+						.binding = { .space = 0, .binding = isSpirv ? 1u : 0u }, .visibility = U32_MAX
+					};
+
+					const Bool immAdded = Test_assert(t, "otherImmAdd", DescriptorLayoutInfo_addImmutableSampler(
+						&immInfo.list, otherSampler.handle(), &immId, other.alloc(), &t->err
+					));
+
+					if(immAdded) {
+
+						immBinding.immutableSamplerId = immId;
+
+						Test_assert(t, "otherImmBinding", ListDescriptorBinding_pushBack(
+							&immInfo.list.bindings, immBinding, other.alloc(), &t->err
+						));
+
+						Test_assert(t, "otherImmName", ListCharString_pushBack(
+							&immInfo.list.bindingNames, bufferName, other.alloc(), &t->err
+						));
+
+						Error refusedBind = Error_none();
+						const Bool createdBind = baseDev.createPipelineLayout(
+							{ .bindings = otherLayout.handle() }, "Other bindings layout", bindingsPl, &refusedBind
+						);
+
+						Test_assert(t, "otherDevicePipelineBindings", !createdBind);
+						Test_assert(t, "otherDevicePipelineBindingsError",
+							refusedBind.genericError == EGenericError_UnsupportedOperation && refusedBind.errorSubId == 0
+						);
+
+						Error refusedPush = Error_none();
+						const Bool createdPush = baseDev.createPipelineLayout(
+							{ .pushDescriptors = otherPushLayout.handle() }, "Other push pipeline layout", pushPl, &refusedPush
+						);
+
+						Test_assert(t, "otherDevicePipelinePush", !createdPush);
+						Test_assert(t, "otherDevicePipelinePushError",
+							refusedPush.genericError == EGenericError_UnsupportedOperation && refusedPush.errorSubId == 1
+						);
+
+						Error refusedImm = Error_none();
+						const Bool createdImm = baseDev.createDescriptorLayout(
+							immInfo.list, "Other sampler layout", immLayout, &refusedImm
+						);
+
+						Test_assert(t, "otherDeviceImmutableSampler", !createdImm);
+						Test_assert(t, "otherDeviceImmutableSamplerError",
+							refusedImm.genericError == EGenericError_UnsupportedOperation && refusedImm.errorSubId == 0
+						);
+
+						const Bool controlCreated = other.createDescriptorLayout(
+							immInfo.list, "Other sampler layout", immLayout, &t->err
+						);
+
+						Test_assert(t, "otherSamplerLayoutControl", controlCreated);
+					}
+
+					gfx::DescriptorHeap baseHeap;
+
+					const Bool heapCreated = Test_assert(t, "otherHeapCreate", baseDev.createDescriptorHeap(
+						{ .maxBuffersRW = 1, .maxDescriptorTables = 2 }, "Other device heap", baseHeap, &t->err
+					));
+
+					if(heapCreated) {
+						gfx::DescriptorTable refusedTable, baseTable;
+						gfxtest::TableGuard tableGuard{ { &baseTable } };
+
+						Error refusedTab = Error_none();
+						const Bool createdTab = baseHeap.createTable(
+							otherLayout, "Other layout table", refusedTable, EDescriptorTableFlags_None, &refusedTab
+						);
+
+						Test_assert(t, "otherDeviceTable", !createdTab);
+						Test_assert(t, "otherDeviceTableError",
+							refusedTab.genericError == EGenericError_UnsupportedOperation && refusedTab.errorSubId == 0
+						);
+
+						gfxtest::OwnedLayoutInfo baseInfo(baseDev.alloc());
+
+						if (
+							Test_assert(t, "otherBaseBinding", ListDescriptorBinding_pushBack(
+								&baseInfo.list.bindings, bufferBinding, baseDev.alloc(), &t->err
+							)) &&
+							Test_assert(t, "otherBaseName", ListCharString_pushBack(
+								&baseInfo.list.bindingNames, bufferName, baseDev.alloc(), &t->err
+							)) &&
+							Test_assert(t, "otherBaseLayoutCreate", baseDev.createDescriptorLayout(
+								baseInfo.list, "Base buffer layout", baseLayout, &t->err
+							)) &&
+							Test_assert(t, "otherBaseTable", baseHeap.createTable(
+								baseLayout, "Base layout table", baseTable, EDescriptorTableFlags_None, &t->err
+							))
+						) {
+							const Descriptor desc = Descriptor_buffer(otherBuf.handle(), 0, 0, NULL, 0);
+
+							Error refusedSet = Error_none();
+							const Bool setDone = baseTable.setRange(0, 0, { desc }, false, &refusedSet);
+
+							Test_assert(t, "otherDeviceSetDescriptors", !setDone);
+							Test_assert(t, "otherDeviceSetDescriptorsError",
+								refusedSet.genericError == EGenericError_UnsupportedOperation && refusedSet.errorSubId == 1
+							);
+						}
+					}
+
+					(void) other.wait();
+				}
+			}
+		}
+	}
+
 	//39i. The compute and graphics pipeline creates refuse a pipeline layout of another device.
 
 	{
