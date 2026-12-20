@@ -131,6 +131,9 @@ void Test_vec2f(Test *test) {
 	Test_assert(test, "F32x2_mod",        !F32x2_neq2(F32x2_mod(v2, F32x2_create2(2, 2)),          F32x2_create2(1.5f, 1.75f)));
 	F32x2 modExact = F32x2_mod(F32x2_create2(7, 100), F32x2_create2(3, 7));
 	Test_assert(test, "F32x2_mod_exact", !F32x2_neq2(modExact, F32x2_create2(1, 2)));
+	const F32x2 modSigns = F32x2_mod(F32x2_create2(5, -5), F32x2_create2(-3, 3));
+	Test_assert(test, "F32x2_mod_signs", !F32x2_neq2(modSigns, F32x2_create2(-1, 1)));
+	Test_assert(test, "F32x2_mod_zero", !F32x2_neq2(F32x2_mod(F32x2_create2(-5, 0), F32x2_xx2(-3)), F32x2_create2(-2, 0)));
 	Test_assert(test, "F32x2_fract",      !F32x2_neq2(F32x2_fract(v2),                             F32x2_create2(0.5f, 0.75f)));
 	Test_assert(test, "F32x2_floor",      !F32x2_neq2(F32x2_floor(v2),                             F32x2_create2(5, -3)));
 	Test_assert(test, "F32x2_ceil",       !F32x2_neq2(F32x2_ceil(v2),                              F32x2_create2(6, -2)));
