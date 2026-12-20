@@ -286,7 +286,7 @@ static Bool HDR_parseDim(const C8 **it, U32 *result, Error *e_rr) {
 	}
 
 	if(!digits || !v)
-		retError(clean, Error_invalidParameter(0, 0, "HDR_read() resolution line malformed"));
+		retError(clean, Error_invalidParameter(0, 1, "HDR_read() resolution line malformed"));
 
 	*result = (U32) v;
 	*it = p;
@@ -311,7 +311,7 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 		gotoIfError3(clean, HDR_readLine(cursor, line, sizeof(line), &lineLen, e_rr));
 
 		if(!HDR_startsWith(line, "#?"))
-			retError(clean, Error_invalidParameter(0, 0, "HDR_readHeader()::stream isn't a Radiance file"));
+			retError(clean, Error_invalidParameter(0, 2, "HDR_readHeader()::stream isn't a Radiance file"));
 
 		Bool sawFormat = false;
 		F32 exposure = 1;
@@ -349,7 +349,7 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 		}
 
 		if(!sawFormat)
-			retError(clean, Error_invalidParameter(0, 0, "HDR_readHeader()::stream had no FORMAT line"));
+			retError(clean, Error_invalidParameter(0, 3, "HDR_readHeader()::stream had no FORMAT line"));
 
 		//---- resolution
 
@@ -360,7 +360,7 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 		// upside down.
 
 		if(!HDR_startsWith(line, "-Y "))
-			retError(clean, Error_unsupportedOperation(0, "HDR_readHeader() only supports the -Y +X orientation"));
+			retError(clean, Error_unsupportedOperation(1, "HDR_readHeader() only supports the -Y +X orientation"));
 
 		const C8 *it = line + 3;
 
@@ -370,7 +370,7 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 			++it;
 
 		if(!HDR_startsWith(it, "+X "))
-			retError(clean, Error_unsupportedOperation(0, "HDR_readHeader() only supports the -Y +X orientation"));
+			retError(clean, Error_unsupportedOperation(2, "HDR_readHeader() only supports the -Y +X orientation"));
 
 		it += 3;
 		gotoIfError3(clean, HDR_parseDim(&it, &w, e_rr));
@@ -412,12 +412,12 @@ Bool HDR_readHeader(
 		retError(clean, Error_nullPointer(!streamRef ? 0 : (!off ? 1 : 3), "HDR_readHeader() requires stream, off and info"));
 
 	if(streamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
-		retError(clean, Error_invalidParameter(0, 0, "HDR_readHeader()::stream needs to be the right type"));
+		retError(clean, Error_invalidParameter(0, 4, "HDR_readHeader()::stream needs to be the right type"));
 
 	OxStream *stream = RefPtr_data(streamRef, OxStream);
 
 	if(!stream->read)
-		retError(clean, Error_invalidParameter(0, 0, "HDR_readHeader()::stream needs to be readable"));
+		retError(clean, Error_invalidParameter(0, 5, "HDR_readHeader()::stream needs to be readable"));
 
 	gotoIfError3(clean, Buffer_createEmptyBytes(sizeof(HDRCursor), alloc, &cursorBuf, e_rr));
 	cursor = (HDRCursor*) cursorBuf.ptr;
@@ -469,7 +469,7 @@ Bool HDR_read(
 		));
 
 	if(streamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
-		retError(clean, Error_invalidParameter(0, 0, "HDR_read()::stream needs to be the right type"));
+		retError(clean, Error_invalidParameter(0, 6, "HDR_read()::stream needs to be the right type"));
 
 	if(outputStreamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
 		retError(clean, Error_invalidParameter(4, 0, "HDR_read()::outputStream needs to be the right type"));
@@ -478,10 +478,10 @@ Bool HDR_read(
 	OxStream *outputStream = RefPtr_data(outputStreamRef, OxStream);
 
 	if(!outputStream->write)
-		retError(clean, Error_invalidParameter(4, 0, "HDR_read()::outputStream needs to be writable"));
+		retError(clean, Error_invalidParameter(4, 1, "HDR_read()::outputStream needs to be writable"));
 
 	if(!stream->read)
-		retError(clean, Error_invalidParameter(0, 0, "HDR_read()::stream needs to be readable"));
+		retError(clean, Error_invalidParameter(0, 7, "HDR_read()::stream needs to be readable"));
 
 	//The window is a KiB scale buffer, which is more than a stack frame should carry.
 
@@ -545,7 +545,7 @@ Bool HDR_read(
 					gotoIfError3(clean, HDRCursor_next(cursor, &count, e_rr));
 
 					if(!count)
-						retError(clean, Error_invalidParameter(0, 0, "HDR_read() zero length run"));
+						retError(clean, Error_invalidParameter(0, 8, "HDR_read() zero length run"));
 
 					if (count > 128) {
 
@@ -601,7 +601,7 @@ Bool HDR_read(
 				if (v[0] == 1 && v[1] == 1 && v[2] == 1) {
 
 					if(!x)
-						retError(clean, Error_invalidParameter(0, 0, "HDR_read() repeat with no previous texel"));
+						retError(clean, Error_invalidParameter(0, 9, "HDR_read() repeat with no previous texel"));
 
 					const U32 run = (U32) v[3] << shift;
 
@@ -612,7 +612,7 @@ Bool HDR_read(
 					// below fires, since a run at shift 16 already covers the widest scanline the format allows.
 
 					if(!run)
-						retError(clean, Error_invalidParameter(0, 0, "HDR_read() zero length repeat"));
+						retError(clean, Error_invalidParameter(0, 10, "HDR_read() zero length repeat"));
 
 					if(x + run > w)
 						retError(clean, Error_outOfBounds(0, x + run, w, "HDR_read() repeat past scanline"));
@@ -1053,13 +1053,13 @@ Bool HDR_readParallel(
 		streamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream ||
 		outputStreamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream
 	)
-		retError(clean, Error_invalidParameter(4, 0, "HDR_readParallel()::stream and outputStream need to be streams"));
+		retError(clean, Error_invalidParameter(4, 2, "HDR_readParallel()::stream and outputStream need to be streams"));
 
 	OxStream *stream = RefPtr_data(streamRef, OxStream);
 	OxStream *outputStream = RefPtr_data(outputStreamRef, OxStream);
 
 	if(!outputStream->write)
-		retError(clean, Error_invalidParameter(4, 0, "HDR_readParallel()::outputStream needs to be writable"));
+		retError(clean, Error_invalidParameter(4, 3, "HDR_readParallel()::outputStream needs to be writable"));
 
 	//The header first, for the output's size; Begin reads it again from the copy, which costs a few hundred bytes
 

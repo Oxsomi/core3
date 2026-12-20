@@ -28,3 +28,4 @@ void Test_jsonSingleRoot(Test *test);   //Exactly one root value per document
 void Test_jsonLocale(Test *test);       //A decimal point whatever LC_NUMERIC says
 void Test_jsonReader(Test *test);   //Tokens, numbers, scratch, refusals
 void Test_jsonTree(Test *test);   //One allocation, walk, member, raw, hex
+void Test_jsonRefusals(Test *test);     //JsonWriter: the error each refusal returns, exact bytes of escapes and number edges
