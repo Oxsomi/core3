@@ -21,7 +21,6 @@
 //graphics/generic/device_allocator.c
 
 #include "types/container/list_impl.h"
-#include <assert.h>
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device_allocator.h"
 #include "graphics/generic/device.h"
@@ -63,9 +62,8 @@ Bool DeviceMemoryAllocator_freeAllocation(DeviceMemoryAllocator *allocator, U32 
 
 	DeviceMemoryBlock *block = &allocator->blocks.ptrNonConst[blockId];
 
-	const Bool freed = AllocationBuffer_freeBlock(&block->allocations, (const U8*) blockOffset);
-	assert(freed && "DeviceMemoryAllocator_freeAllocation()::blockOffset doesn't match a held block");
-	(void) freed;
+	if(!AllocationBuffer_freeBlock(&block->allocations, (const U8*) blockOffset))
+		retError(clean, Error_notFound(0, 2, "DeviceMemoryAllocator_freeAllocation() blockOffset isn't a held block"));
 
 	if (!block->allocations.allocations.length) {
 
