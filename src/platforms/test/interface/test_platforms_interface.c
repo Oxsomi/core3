@@ -2016,6 +2016,7 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 void Test_platformsManagerHpp(Test *t);
+void Test_platformsWindowSaveHpp(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2067,6 +2068,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
 	Test_platformsManagerHpp(&t);
+	Test_platformsWindowSaveHpp(&t);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);
