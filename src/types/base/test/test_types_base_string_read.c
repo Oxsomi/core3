@@ -824,4 +824,37 @@ void Test_stringToken(Test *test) {
 
 	Test_assert(test, "nullPos", !CharString_nextToken(line, NULL, &token));
 	Test_assert(test, "nullToken", !CharString_nextToken(line, &pos, NULL));
+
+	//The splitter: one separator is one cut, empty parts come back, and the list ends once it is exhausted
+
+	const CharString list = CharString_createRefCStrConst("a,,b");
+	pos = 0;
+
+	Test_assert(test, "splitFirst", CharString_nextSplit(list, ',', &pos, &token) && Test_tokenIs(token, "a"));
+	Test_assert(test, "splitEmptyPart", CharString_nextSplit(list, ',', &pos, &token) && Test_tokenIs(token, ""));
+	Test_assert(test, "splitLast", CharString_nextSplit(list, ',', &pos, &token) && Test_tokenIs(token, "b"));
+	Test_assert(test, "splitExhausted", !CharString_nextSplit(list, ',', &pos, &token));
+
+	//A trailing separator hands back its empty part too
+
+	const CharString trailing = CharString_createRefCStrConst("a,");
+	pos = 0;
+
+	Test_assert(test, "splitTrailingValue", CharString_nextSplit(trailing, ',', &pos, &token));
+	Test_assert(
+		test, "splitTrailingEmpty", CharString_nextSplit(trailing, ',', &pos, &token) && Test_tokenIs(token, "")
+	);
+
+	Test_assert(test, "splitTrailingDone", !CharString_nextSplit(trailing, ',', &pos, &token));
+
+	//An empty string is one empty part; missing outputs are refused
+
+	pos = 0;
+
+	const CharString none = CharString_createNull();
+
+	Test_assert(test, "splitEmptyString", CharString_nextSplit(none, ',', &pos, &token) && Test_tokenIs(token, ""));
+
+	Test_assert(test, "splitNullPos", !CharString_nextSplit(list, ',', NULL, &token));
+	Test_assert(test, "splitNullPart", !CharString_nextSplit(list, ',', &pos, NULL));
 }

@@ -59,6 +59,7 @@ OXC3_TEST_MAIN(types_math) {
 	Test_color(&t);
 
 	Test_pack(&t);
+	Test_packNaN(&t);
 	Test_rand(&t);
 
 	Test_typeCast(&t);

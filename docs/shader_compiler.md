@@ -247,6 +247,7 @@ Semantics for input(s) and output(s) for shaders get parsed and have the followi
 
 - SV_ is reserved for HLSL semantic values.
 - Other semantic values should follow TEXCOORD[n], for optimal compatibility and storage. These can be bound through Vulkan as binding n or in D3D12 as TEXCOORD with id n. Semantics for input/output layouts are compatible with the OxC3 shader compiler, but are stored less efficiently and could experience less compatibility for non DirectX pipelines.
+- When all user inputs of a vertex shader use `TEXCOORD`, DXIL reflection puts `TEXCOORDn` at attribute slot `n`. For gaps or out of order attributes, specify `[[vk::location(n)]]` on each input so SPIR-V uses the same slots.
 
 #### Entrypoint annotations
 
