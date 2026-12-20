@@ -2027,6 +2027,7 @@ static void Test_deferInterrupts(Test *t) {
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
+void Test_platformsAllocatorAccounting(Test *t);
 void Test_platformsManagerHpp(Test *t);
 void Test_platformsWindowSaveHpp(Test *t);
 void Test_platformsWindowCopyResize(Test *t);
@@ -2090,6 +2091,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformMemory(&t);
 	Test_allocatorAlignment(&t);
 	Test_allocatorTracking(&t);
+	Test_platformsAllocatorAccounting(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
 	Test_platformsManagerHpp(&t);
