@@ -360,6 +360,15 @@ Bool CommandListRef_copyImageRegions(
 				"one behind the caller's back would hide a heap switch"
 			));
 
+		if(commandList->pushRingSlotsUsed + 2 > boundHeap->info.maxPushDescriptors)
+			retError(clean, Error_outOfBounds(
+				0, commandList->pushRingSlotsUsed + 2, boundHeap->info.maxPushDescriptors,
+				"CommandListRef_copyImage() the bound descriptor heap has no push descriptor slots left for a "
+				"rotated copy in this command list; it records with a heap whose maxPushDescriptors is larger, "
+				"or with fewer fills (1 slot each) and rotated copyImage commands (2 slots each) before it in "
+				"the same command list"
+			));
+
 		if(!(src.resource.flags & EGraphicsResourceFlag_ShaderRead))
 			retError(clean, Error_unsupportedOperation(
 				1,
@@ -420,6 +429,9 @@ Bool CommandListRef_copyImageRegions(
 	);
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_CopyImage, buf, 0, e_rr));
+
+	if(anyRotation)
+		commandList->pushRingSlotsUsed += 2;
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
@@ -649,6 +661,18 @@ Bool CommandListRef_fillBuffer(
 			"(CommandListRef_bindDescriptorHeap); binding one behind the caller's back would hide a heap switch"
 		));
 
+	//A fill takes one push ring slot at execution on D3D12, counted and refused on every backend like the heap check above.
+	//Other command lists of the frame share the window and are not seen here.
+
+	if(commandList->pushRingSlotsUsed + 1 > boundHeap->info.maxPushDescriptors)
+		retError(clean, Error_outOfBounds(
+			0, commandList->pushRingSlotsUsed + 1, boundHeap->info.maxPushDescriptors,
+			"CommandListRef_fillBuffer() the bound descriptor heap has no push descriptor slot left for this "
+			"fill in this command list; it records with a heap whose maxPushDescriptors is larger, or with "
+			"fewer fills (1 slot each) and rotated copyImage commands (2 slots each) before it in the same "
+			"command list"
+		));
+
 	if(!ranges.length || !ranges.ptr)
 		retError(clean, Error_nullPointer(2, "CommandListRef_fillBuffer()::ranges is empty"));
 
@@ -715,6 +739,8 @@ Bool CommandListRef_fillBuffer(
 	));
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
+
+	commandList->pushRingSlotsUsed += 1;
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 

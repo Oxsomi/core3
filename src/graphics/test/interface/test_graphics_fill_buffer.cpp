@@ -54,6 +54,7 @@ namespace {
 		U64 bytes = 64;
 		EDeviceBufferUsage usage = EDeviceBufferUsage_None;
 		Bool bindHeap = true;
+		U32 priorFills = 0;
 	} refused[] = {
 		{ "fillEmpty", {}, EGenericError_NullPointer, 2, 0, fillFlags, true, false },
 		{ "fillUnalignedOffset", { { 2, 16 } }, EGenericError_InvalidParameter, 2, 0, fillFlags, true, false },
@@ -66,7 +67,10 @@ namespace {
 		{ "fillOverlapToEnd", { { 8, 0 }, { 12, 4 } }, EGenericError_InvalidParameter, 2, 4, fillFlags, true, false },
 		{ "fillReadOnly", { { 0, 16 } }, EGenericError_InvalidParameter, 1, 3, EGraphicsResourceFlag_ShaderRead, true, false },
 		{ "fillOutsideScope", { { 0, 16 } }, EGenericError_InvalidOperation, 0, 0, fillFlags, false, false },
-		{ "fillTwiceSameScope", { { 16, 16 } }, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true }
+		{ "fillTwiceSameScope", { { 16, 16 } }, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true },
+		{ "fillPushBudgetExceeded", { { 0, 16 } }, EGenericError_OutOfBounds, 0, 0, fillFlags, true, false, 64,
+			EDeviceBufferUsage_None, true, 2
+		}
 	};
 
 	Bool fillRefused(Test *t, Device &dev, gfx::DescriptorHeap &heap, const FillRefusal &r) {
@@ -91,6 +95,15 @@ namespace {
 				(!r.twice || scope.fillBuffer(buffer, 0, 16, 0x11111111u, &t->err))
 			))
 				return false;
+
+			gfx::DeviceBuffer extras[2];
+
+			for(U32 i = 0; i < r.priorFills; ++i)
+				if(!Test_assert(t, "refusalPrior",
+					dev.createBuffer(r.usage, r.flags, "Fill refusal extra", 64, extras[i], nullptr, &t->err) &&
+					scope.fillBuffer(extras[i], 0, 16, 0x22222222u, &t->err)
+				))
+					return false;
 
 			recorded = scope.fillBuffer(buffer, r.ranges, 0xA5A5A5A5u, &err);
 		}
@@ -212,6 +225,27 @@ namespace {
 
 		return Test_assert(t, name, matches);
 	}
+
+	//One recording of two whole-buffer fills of two different buffers, exactly the heap's budget of 2 push slots.
+	//The list is already begun; the caller ends it.
+	Bool twoFillsFit(Test *t, Device &dev, gfx::DescriptorHeap &heap, gfx::CommandList &list) {
+
+		gfx::DeviceBuffer a, b;
+
+		if(!Test_assert(t, "budgetBuffers",
+			dev.createBuffer(EDeviceBufferUsage_None, fillFlags, "Fill budget A", 64, a, nullptr, &t->err) &&
+			dev.createBuffer(EDeviceBufferUsage_None, fillFlags, "Fill budget B", 64, b, nullptr, &t->err)
+		))
+			return false;
+
+		gfx::CommandScope scope = list.scope({}, 1, {}, &t->err);
+		Bool filled = (Bool) scope && scope.bindDescriptorHeap(heap, &t->err) &&
+			scope.fillBuffer(a, 0, 0, 0x11111111u, &t->err) &&
+			scope.fillBuffer(b, 0, 0, 0x22222222u, &t->err);
+
+		return filled && scope.end(&t->err);
+	}
+
 }
 
 extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
@@ -240,6 +274,52 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		true, false, 64, EDeviceBufferUsage_None, false
 	});
 
+	//The heap's push ring has 2 slots: two fills of two buffers exactly use them in one recording.
+	gfx::CommandList budgetList;
+
+	if(!Test_assert(t, "budgetList", dev.createCommandList(4 * KIBI, 16, 16, budgetList, true, &t->err)))
+		return;
+
+	if(!Test_assert(t, "budgetBegin", budgetList.begin(true, &t->err)))
+		return;
+
+	Test_assert(t, "fillPushBudgetLastSlot", twoFillsFit(t, dev, heap, budgetList) && budgetList.end(&t->err));
+
+	//begin(false) keeps the slots the earlier recording took, so the third fill of the list is refused;
+	//begin(true) restarts the count and the same fill lands.
+	for(const Bool beginClear : { false, true }) {
+
+		gfx::CommandList list;
+		gfx::DeviceBuffer third;
+		Error err = Error_none();
+
+		if(!Test_assert(t, "beginRowSetup",
+			dev.createCommandList(4 * KIBI, 16, 16, list, true, &t->err) && list.begin(true, &t->err) &&
+			twoFillsFit(t, dev, heap, list) && list.end(&t->err) && list.begin(beginClear, &t->err) &&
+			dev.createBuffer(EDeviceBufferUsage_None, fillFlags, "Fill budget C", 64, third, nullptr, &t->err)
+		))
+			continue;
+
+		Bool thirdFill = false;
+
+		{
+			//Scope ids must stay unique in the list, and begin(false) keeps the ones the first recording used.
+			gfx::CommandScope scope = list.scope({}, 2, {}, &t->err);
+			thirdFill = (Bool) scope && scope.bindDescriptorHeap(heap, &t->err) &&
+				scope.fillBuffer(third, 0, 0, 0x33333333u, &err);
+		}
+
+		if(beginClear)
+			Test_assert(t, "clearResetsBudget", thirdFill && list.end(&t->err));
+
+		else
+			Test_assert(t, "beginKeepsBudget", !thirdFill && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 0 && err.errorSubId == 0
+			);
+
+		(void) list.end(nullptr);
+	}
+
 	fillRun(t, dev, heap, "fillWindow", { { 16, 16 } }, 0x12345678u, [](U32 i) {
 		return i >= 4 && i < 8 ? 0x12345678u : pattern[i];
 	});
@@ -260,4 +340,5 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	fillRun(t, dev, heap, "fillThenCopy", { { 0, 16 } }, 0x5a5a5a5au, [](U32 i) {
 		return i < 4 ? 0x5a5a5a5au : 0x87654321u;
 	}, &copyDst);
+
 }
