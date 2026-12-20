@@ -20,7 +20,7 @@
 
 //types/math/u128_internal.h
 
-//What u128.c and its test share: the portable division U128_divMod uses when a platform has no native 128-bit type.
+//What the u128 code and its test share: the portable division U128_divMod uses when a platform has no native 128-bit type.
 
 #pragma once
 #include "types/math/u128_base.h"
