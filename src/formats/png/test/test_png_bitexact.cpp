@@ -22,6 +22,8 @@
 
 #include "test_png_shared.h"
 
+#include "types/base/c8.hpp"
+
 namespace oxc { namespace c {
 	#include "formats/png/png.h"
 	#include "types/container/texture_format.h"

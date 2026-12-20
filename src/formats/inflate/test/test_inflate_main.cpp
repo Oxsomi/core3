@@ -22,6 +22,8 @@
 
 #include "test_inflate_shared.h"
 
+#include "types/base/c8.hpp"
+
 namespace oxc { namespace c {
 	#include "types/container/test/basic_alloc.h"
 }}
