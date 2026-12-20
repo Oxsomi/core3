@@ -51,7 +51,7 @@ typedef enum PngTestFmt {
 
 } PngTestFmt;
 
-//One embedded PNG fixture (see gen_fixtures.py): the file bytes, the expected output format and
+//One embedded PNG fixture: the file bytes, the expected output format and
 // dimensions, and the exact pixel bytes computed independently in python.
 typedef struct PngFixture {
 	const C8 *name;

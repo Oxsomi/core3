@@ -70,27 +70,27 @@ typedef struct PngRowCtx {
 // out + (xStart + px * xStep) * bytesPerPixel of the format. False on a palette index at or past plteCount.
 typedef Bool (*Png_rowConv)(const PngRowCtx *ctx, const U8 *row, U8 *out, U32 passWidth, U32 xStart, U32 xStep);
 
-//png.c: the 8-byte PNG file signature check.
+//The 8-byte PNG file signature check.
 Bool png_signature(const U8 *data, U64 length);
 
 //Table-driven CRC-32 continuing crc: start from 0xFFFFFFFF, xor the result with 0xFFFFFFFF.
 U32 png_crc(U32 crc, const U8 *data, U64 length);
 
-//png.c: output texture format id for a color type and bit depth.
+//Output texture format id for a color type and bit depth.
 U8 png_textureFormat(U8 colorType, U8 bitDepth, Bool withAlpha);
 
-//png.c: walk the chunk stream; collects PLTE/tRNS/gAMA/pHYs and the IDAT total, copies the IDAT
+//Walk the chunk stream; collects PLTE/tRNS/gAMA/pHYs and the IDAT total, copies the IDAT
 // payloads into copyBuf when it is non-NULL, and stops at the first IDAT when infoOnly is set.
 Bool png_walk(const U8 *data, U64 length, PngParsed *p, U8 *copyBuf, Bool infoOnly, Error *e_rr);
 
-//png_pixel.c: Adam7 pass geometry (passCount = 1 for interlace 0).
+//Adam7 pass geometry (passCount = 1 for interlace 0).
 void Png_passes(U32 width, U32 height, U8 interlace, PngPass *passes, U32 *passCount);
 
-//png_pixel.c: unfilter one scanline in place; `prev` is the previous unfiltered scanline (NULL for the
+//Unfilter one scanline in place; `prev` is the previous unfiltered scanline (NULL for the
 // first), bpp = bytes per pixel (min 1). False with the reason in e_rr on a bad filter type.
 Bool Png_unfilter(U8 *row, const U8 *prev, U64 rowLength, U32 bpp, U8 filter, Error *e_rr);
 
-//png_convert.c: fill ctx from the parsed state and return the row converter for this image.
+//Fill ctx from the parsed state and return the row converter for this image.
 Png_rowConv Png_pickRowConv(const PngParsed *p, PngRowCtx *ctx);
 
 #ifdef __cplusplus

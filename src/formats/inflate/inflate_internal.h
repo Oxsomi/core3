@@ -19,7 +19,7 @@
 */
 
 //formats/inflate/inflate_internal.h
-//Internal DEFLATE decoder state (bit buffer, Huffman tables), for inflate.c and its tests only.
+//Internal DEFLATE decoder state (bit buffer, Huffman tables), for the decoder and its tests only.
 
 #pragma once
 #include "types/base/types.h"
@@ -48,7 +48,7 @@ typedef struct InflateBit {
 } InflateBit;
 
 //One Huffman code set: the code-length counts, the primary table and the subtable area for codes
-// longer than INFLATE_FAST_BITS (slot layouts at INFLATE_LONG_MARKER in inflate.c).
+// longer than INFLATE_FAST_BITS (slot layouts at INFLATE_LONG_MARKER).
 typedef struct InflateHuffman {
 	U16 counts[INFLATE_MAX_BITS + 1];   //counts[len] = number of codes of length len
 	U16 primary[1 << INFLATE_FAST_BITS];

@@ -378,7 +378,7 @@ static inline Bool huff_decodeSymbol(const InflateHuffman *h, InflateBit *bs, U3
 }
 
 //Inflate_inflate with the consumed bit count reported; Inflate_zlib locates the trailer from
-// it (see inflate_internal.h). The public Inflate_inflate is this with NULL consumedBitsOut.
+// it. The public Inflate_inflate is this with NULL consumedBitsOut.
 Bool Inflate_inflateConsumed(
 	const U8 *src,
 	U64 srcLen,
