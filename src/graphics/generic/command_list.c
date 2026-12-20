@@ -104,6 +104,7 @@ static void CommandList_resetScopeState(CommandList *commandList) {
 	commandList->debugRegionStack = 0;
 	commandList->timingRegionStack = 0;
 	commandList->currentSize = I32x2_zero;
+	commandList->renderReadOnlyFlags = 0;
 }
 
 //Clear, append, begin and end

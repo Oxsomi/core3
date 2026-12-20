@@ -102,6 +102,15 @@ void Test_vec4f(Test *test) {
 	F32x4 mod = F32x4_mod(F32x4_create4(5.5f, -2.25f, 1, 2), F32x4_xxxx4(2));
 	Test_assert(test, "F32x4_mod",        !F32x4_neqExact4(mod, F32x4_create4(1.5f, 1.75f, 1, 0)));
 
+	F32x4 modExact = F32x4_mod(F32x4_create4(7, 5, 10, 100), F32x4_create4(3, 3, 3, 7));
+	Test_assert(test, "F32x4_mod_exact", !F32x4_neqExact4(modExact, F32x4_create4(1, 2, 1, 2)));
+
+	//The result takes the sign of d; v = 0 gives +0, also for a negative d.
+
+	const F32x4 modSigns = F32x4_mod(F32x4_create4(5, -5, -5, 0), F32x4_create4(-3, 3, -3, -3));
+	Test_assert(test, "F32x4_mod_signs", !F32x4_neqExact4(modSigns, F32x4_create4(-1, 1, -2, 0)));
+	Test_assert(test, "F32x4_mod_zero", U32_fromF32Bits(F32x4_w(modSigns)) == 0);
+
 	//Length, normalize, dot, reduce, sqrt, lerp
 
 	v4 = F32x4_create4(2, 3, 6, 1);    //sqLen4=50, sqLen3=49, sqLen2=13
@@ -246,6 +255,9 @@ void Test_vec4f(Test *test) {
 		c = F32x4_srgb8Unpack(valuesSRGBA8[i]);
 		Test_assert(test, "F32x4_srgb8Unpack", !F32x4_neqApproxAdv4(c, valuesRGBA[i], 1e-2f, 1e-2f));
 	}
+
+	Test_assert(test, "F32x4_rgb8Unpack top byte", F32x4_eqExact4(F32x4_rgb8Unpack(0xFF102030), F32x4_rgb8Unpack(0x102030)));
+	Test_assert(test, "F32x4_srgb8Unpack top byte", F32x4_eqExact4(F32x4_srgb8Unpack(0xFF1020FF), F32x4_srgb8Unpack(0x1020FF)));
 
 	//mul3x3 / mul4x4 / mul3x4
 
