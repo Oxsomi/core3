@@ -1720,9 +1720,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				if (!isImage) {
 
-					//A buffer's storage accesses come only from the ShaderRead or ShaderWrite bit; a vertex,
-					// index, indirect, copy or predicate read must not carry one, since a leftover write
-					// access would mark the buffer as written and desync the barrier
+					//A buffer's storage access comes only from the ShaderRead or ShaderWrite bit.
 
 					access = 0;
 
@@ -1759,10 +1757,8 @@ void VK_WRAP_FUNC(CommandList_process)(
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR |
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
 
-				//Each buffer read bit carries its own pipeline stage together with its access, as sync2
-				// requires. This sits outside the !pipelineStage gate below because a combined read (a
-				// ShaderRead plus a Vertex buffer) already has a non-empty stage mask and would skip the
-				// switch, yet the vertex stage still has to be named.
+				//Each buffer read bit adds its own stage and access; this runs outside the !pipelineStage gate
+				// because a combined read already has a stage mask.
 
 				if(!isImage) {
 

@@ -883,8 +883,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
-	//The vertex and index read merged into one state, and an indirect read is another read bit, so
-	// drawIndirect after setPrimitiveBuffers is accepted now; it is not submitted, so it keeps its own list
+	//A vertex and index read and an indirect read are separate read bits that merge into one state, so
+	// drawIndirect after setPrimitiveBuffers is accepted; it is not submitted, so it keeps its own list
 
 	if(sharedBuffer && vertexPipeline) {
 
@@ -910,8 +910,8 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
-	//The reverse order is accepted now too: the indirect read and the vertex and index read are separate
-	// read bits, so setPrimitiveBuffers after drawIndirect merges into the same state
+	//The reverse order merges the same way: setPrimitiveBuffers after drawIndirect adds the vertex and
+	// index bits to the indirect read
 
 	if(sharedBuffer && vertexPipeline) {
 
@@ -934,6 +934,122 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 
 				Test_assert(t, "primitivesAfterIndirect", bound);
 			}
+
+			(void) list.end(nullptr);
+		}
+	}
+
+	//A write combined with a different state is refused: InvalidOperation, errorSubId 4
+
+	gfx::DeviceBuffer writableBuffer;
+
+	const Bool writableCreated = dev.createBufferData(
+		(EDeviceBufferUsage) (EDeviceBufferUsage_Vertex | EDeviceBufferUsage_Index | EDeviceBufferUsage_Indirect),
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Fixed function writable primitives", &dataRef, writableBuffer, nullptr, nullptr
+	);
+
+	if(!writableCreated)
+		Test_print(t, "Device refuses ShaderWrite with vertex usage, skipping the write rows");
+
+	if(writableCreated) {
+
+		gfx::CommandList list;
+
+		if (
+			Test_assert(t, "writeListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
+			Test_assert(t, "writeBegin", list.begin(true, e_rr))
+		) {
+
+			const Transition writeTransition = {
+				.resource = writableBuffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true
+			};
+
+			gfx::CommandScope scope = list.scopeSpan(&writeTransition, 1, 1, nullptr, 0, e_rr);
+
+			const AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+			gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, nullptr, e_rr);
+
+			SetPrimitiveBuffersCmd writablePrimitives{};
+			writablePrimitives.vertexBuffers[0] = writableBuffer.handle();
+			writablePrimitives.indexBuffer = writableBuffer.handle();
+			writablePrimitives.vertexOffsets[0] = 16;
+			writablePrimitives.indexOffset = sizeof(quad) + 4;
+
+			Error err = Error_none();
+			Test_assert(t, "writeThenReadRefused", !render.setPrimitiveBuffers(writablePrimitives, &err));
+			Test_assert(t, "writeThenReadError", err.genericError == EGenericError_InvalidOperation);
+			Test_assert(t, "writeThenReadSubId", err.errorSubId == 4);
+
+			(void) list.end(nullptr);
+		}
+	}
+
+	//The same write declared twice merges
+
+	if(writableCreated) {
+
+		gfx::CommandList list;
+
+		if (
+			Test_assert(t, "writeTwiceListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
+			Test_assert(t, "writeTwiceBegin", list.begin(true, e_rr))
+		) {
+
+			const Transition writeTwice[2] = {
+				{ .resource = writableBuffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true },
+				{ .resource = writableBuffer.handle(), .stage = EPipelineStage_Compute, .isWrite = true }
+			};
+
+			gfx::CommandScope scope = list.scopeSpan(writeTwice, 2, 1, nullptr, 0, e_rr);
+
+			Test_assert(t, "writeTwiceMerges", (Bool) scope);
+
+			(void) list.end(nullptr);
+		}
+	}
+
+	//A shader read combines with the vertex, index and indirect reads of the same buffer
+
+	gfx::DeviceBuffer shaderReadBuffer;
+
+	const Bool shaderReadCreated = dev.createBufferData(
+		(EDeviceBufferUsage) (EDeviceBufferUsage_Vertex | EDeviceBufferUsage_Index | EDeviceBufferUsage_Indirect),
+		EGraphicsResourceFlag_ShaderRead,
+		"Fixed function shader read primitives", &dataRef, shaderReadBuffer, nullptr, nullptr
+	);
+
+	if(!shaderReadCreated)
+		Test_print(t, "Device refuses ShaderRead with vertex usage, skipping the shader read row");
+
+	if(shaderReadCreated && vertexPipeline) {
+
+		gfx::CommandList list;
+
+		if (
+			Test_assert(t, "shaderReadListCreate", dev.createCommandList(KIBI, 16, 8, list, true, e_rr)) &&
+			Test_assert(t, "shaderReadBegin", list.begin(true, e_rr))
+		) {
+
+			const Transition readTransition = {
+				.resource = shaderReadBuffer.handle(), .stage = EPipelineStage_Vertex, .isWrite = false
+			};
+
+			gfx::CommandScope scope = list.scopeSpan(&readTransition, 1, 1, nullptr, 0, e_rr);
+
+			const AttachmentInfo color = { .image = target.handle(), .load = ELoadAttachmentType_Clear };
+			gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, nullptr, e_rr);
+			(void) render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
+			(void) render.setGraphicsPipeline(vertexPipeline, e_rr);
+
+			SetPrimitiveBuffersCmd readPrimitives{};
+			readPrimitives.vertexBuffers[0] = shaderReadBuffer.handle();
+			readPrimitives.indexBuffer = shaderReadBuffer.handle();
+			readPrimitives.vertexOffsets[0] = 16;
+			readPrimitives.indexOffset = sizeof(quad) + 4;
+
+			Test_assert(t, "shaderReadPrimitives", render.setPrimitiveBuffers(readPrimitives, e_rr));
+			Test_assert(t, "shaderReadIndirect", render.drawIndirect(shaderReadBuffer, 0, 1, false, e_rr));
 
 			(void) list.end(nullptr);
 		}

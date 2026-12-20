@@ -2052,8 +2052,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				else {
 
-					//A buffer's access starts at 0: UNORDERED_ACCESS may not be combined with read
-					// accesses in an enhanced barrier, so it is added only by the ShaderWrite bit
+					//UNORDERED_ACCESS comes only from the ShaderWrite bit; read accesses start at 0.
 
 					access = 0;
 
@@ -2081,10 +2080,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 				if(isImage)
 					layout = isShaderRead ? D3D12_BARRIER_LAYOUT_SHADER_RESOURCE : D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
 
-				//Each buffer read bit carries its own barrier sync together with its access, as the
-				// enhanced barrier requires. This sits outside the !pipelineStage gate below because a
-				// combined read (a ShaderRead plus a Vertex buffer) already has a non-empty stage mask
-				// and would skip the switch, yet the vertex sync still has to be named.
+				//Each buffer read bit adds its own stage and access; this runs outside the !pipelineStage gate
+				// because a combined read already has a stage mask.
 
 				if(!isImage) {
 

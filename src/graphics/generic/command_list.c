@@ -394,30 +394,19 @@ Bool CommandListRef_transitionBuffer(
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
 
-		if(oldState->type == ETransitionType_KeepAlive) {
-			//A KeepAlive transition only keeps the resource alive; the first real use of it replaces that
-			oldState->type = type;
-		}
+		//Reads of one buffer combine into one bitset state; anything else is refused
 
-		else if(type == ETransitionType_KeepAlive) {
-			//KeepAlive is absorbed into whatever the buffer is already transitioned as; it never gets its own error
-		}
+		if(oldState->type != type) {
 
-		else if(oldState->type == type) {
-			//The same type again, including a second write of it: the state merges with itself, nothing to do
-		}
+			if((oldState->type & ~ETransitionType_BufferReadMask) == 0 && (type & ~ETransitionType_BufferReadMask) == 0)
+				oldState->type |= type;
 
-		else if((oldState->type & ~ETransitionType_BufferReadMask) == 0 && (type & ~ETransitionType_BufferReadMask) == 0) {
-			//Two buffer reads of one resource combine into a single bitset state
-			oldState->type |= type;
-		}
-
-		else {
-			retError(clean, Error_invalidOperation(
-				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
-				" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
-				" copy read, predicate) can be combined"
-			));
+			else
+				retError(clean, Error_invalidOperation(
+					4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
+					" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
+					" copy read, predicate) can be combined"
+				));
 		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);

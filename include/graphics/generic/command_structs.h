@@ -139,7 +139,7 @@ typedef enum ETransitionType {
 	ETransitionType_KeepAlive           = 1 << 12,  //If the only reason of this transition is to keep a resource alive
 
 	//Buffer reads that can share one resource in a scope; they are combined into one state (a bitset)
-	// Anything else (writes, image only states) is refused when combined with a different type
+	// Anything else (a write) is refused when combined with a different type
 
 	ETransitionType_BufferReadMask =
 		ETransitionType_Vertex | ETransitionType_Index | ETransitionType_Indirect |
@@ -181,7 +181,7 @@ typedef struct TransitionInternal {      //Transitions issued by a scope.
 	ResourceRange range;
 
 	U32 stageMask;                       //Shader stages that will access this resource (if !type), see above
-	U32 type;     //ETransitionType bits, several for a buffer read
+	U32 type;                            //ETransitionType bits, several for a buffer read
 
 } TransitionInternal;
 
