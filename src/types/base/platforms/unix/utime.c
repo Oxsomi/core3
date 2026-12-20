@@ -24,12 +24,12 @@
 	#define _POSIX_C_SOURCE 200809L
 #endif
 
-#include "../../time_internal.h"
+#include "types/base/constants.h"
 #include <time.h>
 
 Ns Time_readMonotonic(U64 *frequency) {
 
-	(void) frequency;
+	*frequency = SECOND;
 	struct timespec now;
 
 	if(clock_gettime(CLOCK_MONOTONIC, &now))

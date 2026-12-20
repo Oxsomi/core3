@@ -27,7 +27,7 @@
 #include "types/base/platform_types.h"
 #include "types/base/lock.h"
 #include "types/base/constants.h"
-#include "time_internal.h"
+#include "types/base/time.h"
 #include "types/base/thread.h"
 
 #if _ARCH == ARCH_ARM64
@@ -94,7 +94,7 @@ ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 	if(bounded) {
 
-		startTime = Time_readMonotonic(&frequency);
+		startTime = Time_monotonic(&frequency);
 
 		if(startTime == U64_MAX)
 			return ELockAcquire_Invalid;
@@ -118,7 +118,7 @@ ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 		if(bounded) {
 
-			const Ns now = Time_readMonotonic(&frequency);
+			const Ns now = Time_monotonic(&frequency);
 
 			if(now == U64_MAX)
 				return ELockAcquire_Invalid;

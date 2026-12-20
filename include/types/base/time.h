@@ -34,7 +34,9 @@ Ns Time_now();
 
 //Nanoseconds from a monotonic clock with an unspecified origin. Returns U64_MAX on failure.
 //Subtract readings from the same clock to measure an interval.
-Ns Time_monotonic();
+//frequency (optional): the clock's ticks per second. Pass 0 the first time and the same variable on later reads,
+// so it is only queried once; on Unix the clock ticks in nanoseconds and it is set to SECOND.
+Ns Time_monotonic(U64 *frequency);
 
 U64 Time_clocks();
 

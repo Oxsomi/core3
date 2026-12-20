@@ -20,7 +20,7 @@
 
 //types/base/platforms/windows/wtime.c
 
-#include "../../time_internal.h"
+#include "types/base/constants.h"
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -44,5 +44,10 @@ Ns Time_readMonotonic(U64 *frequency) {
 		return U64_MAX;
 
 	const U64 ticks = (U64) counter.QuadPart;
-	return ticks / *frequency * SECOND + (Ns) ((F64) (ticks % *frequency) * SECOND / *frequency);
+
+	//Whole seconds first, then the remainder, all in integers: ticks / f * SECOND overflows only after 584 years of
+	// uptime, and ticks % f * SECOND only for a counter above 18.4 GHz (QPC runs at 10 MHz).
+
+	const U64 f = *frequency;
+	return ticks / f * SECOND + ticks % f * SECOND / f;
 }

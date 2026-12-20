@@ -27,7 +27,6 @@
 #include "types/base/string_base.h"
 #include "types/base/buffer_base.h"
 #include "types/base/mathi.h"
-#include "time_internal.h"
 #include <time.h>
 
 #ifdef _WIN32
@@ -55,9 +54,13 @@ Ns Time_now() {
 	return (Ns) ts.tv_sec * SECOND + (Ns) ts.tv_nsec;
 }
 
-Ns Time_monotonic() {
-	U64 frequency = 0;
-	return Time_readMonotonic(&frequency);
+//Platforms define this: frequency holds the counter's ticks per second; 0 on input means query it.
+
+impl Ns Time_readMonotonic(U64 *frequency);
+
+Ns Time_monotonic(U64 *frequency) {
+	U64 local = 0;
+	return Time_readMonotonic(frequency ? frequency : &local);
 }
 
 #if _PLATFORM_TYPE == PLATFORM_WEB
