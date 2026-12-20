@@ -43,7 +43,7 @@ void Test_descriptorPacking(Test *t);
 void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
-void Test_graphicsHppQueries(Test *t);      //Defined in the C++ TU test_graphics_hpp_wrappers.cpp
+void Test_graphicsHppQueries(Test *t);
 
 //Sets an environment variable (NULL value removes it); per platform in unix/ and windows/
 Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value);
@@ -138,7 +138,7 @@ void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 //A buffer whose upload source is a stream rather than a host buffer.
 
 void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef);
-void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef);    //C++ TU test_graphics_hpp_wrappers.cpp
+void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef);
