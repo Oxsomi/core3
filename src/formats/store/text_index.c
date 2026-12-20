@@ -56,7 +56,7 @@ clean:
 // -- tokenizing --------------------------------------------------------------------------
 
 //Token class per code point: the ASCII alphanumerics, and every code point >= U+0080.
-//unicode.h offers no letter or digit predicate, so the header states the rule: every
+//There is no letter or digit predicate to reuse, so the header states the rule: every
 // non-ASCII code point is a token character.
 
 static Bool _isTokenCodePoint(UnicodeCodePoint c) {

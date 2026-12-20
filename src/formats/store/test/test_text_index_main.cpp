@@ -35,7 +35,6 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The suite bodies, defined in the files above.
 void Test_textIndexSearch(Test *t);
 void Test_textIndexBuild(Test *t);
 void Test_textIndexHostile(Test *t);

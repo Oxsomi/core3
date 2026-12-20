@@ -29,7 +29,7 @@
 	extern "C" {
 #endif
 
-//The seams between text_index.c (add and build) and text_index_query.c (queries); the tests
+//The seams between adding and building and the queries; the tests
 // drive them directly, nobody outside the module does.
 
 //Refuses a U64 that does not fit a U32 with Error_outOfBounds, so every count field of the
