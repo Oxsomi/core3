@@ -1618,7 +1618,8 @@ void VK_WRAP_FUNC(GraphicsDevice_free)(const GraphicsInstance *instance, void *e
 	ListVkBufferCopy_free(&deviceExt->bufferCopies, alloc);
 
 	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-		deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
+		if(deviceExt->dxgiAdapter)
+			deviceExt->dxgiAdapter->lpVtbl->Release(deviceExt->dxgiAdapter);
 	#endif
 }
 
@@ -3141,7 +3142,9 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 	commandBuffer->boundViewport = (VkViewport) { 0 };
 	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
 	commandBuffer->stencilRef = 0;
+	commandBuffer->stencilRefEmitted = false;
 	commandBuffer->blendConstants = F32x4_zero();
+	commandBuffer->blendConstantsEmitted = false;
 
 clean:
 	return s_uccess;
