@@ -467,6 +467,54 @@ clean:
 	return s_uccess;
 }
 
+Bool Buffer_convertUTF8ToUTF16(const Buffer src, const Buffer dst, U64 *dstBytes, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!dstBytes)
+		retError(clean, Error_nullPointer(2, "Buffer_convertUTF8ToUTF16()::dstBytes is required"));
+
+	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
+	U64 i = 0, j = 0;
+	U8 written = 0;
+
+	while(i < Buffer_length(src)) {
+		gotoIfError3(clean, Buffer_readAsUTF8(src, i, &info, e_rr));
+		i += info.bytes;
+		gotoIfError3(clean, Buffer_writeAsUTF16(dst, j, info.index, &written, e_rr));
+		j += written;
+	}
+
+	*dstBytes = j;
+
+clean:
+	return s_uccess;
+}
+
+Bool Buffer_convertUTF16ToUTF8(const Buffer src, const Buffer dst, U64 *dstBytes, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!dstBytes)
+		retError(clean, Error_nullPointer(2, "Buffer_convertUTF16ToUTF8()::dstBytes is required"));
+
+	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
+	U64 i = 0, j = 0;
+	U8 written = 0;
+
+	while(i < Buffer_length(src)) {
+		gotoIfError3(clean, Buffer_readAsUTF16(src, i, &info, e_rr));
+		i += info.bytes;
+		gotoIfError3(clean, Buffer_writeAsUTF8(dst, j, info.index, &written, e_rr));
+		j += written;
+	}
+
+	*dstBytes = j;
+
+clean:
+	return s_uccess;
+}
+
 //Detect unicode
 
 Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16) {

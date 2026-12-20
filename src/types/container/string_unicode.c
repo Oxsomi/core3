@@ -28,42 +28,24 @@ Bool CharString_createFromUTF16(const U16 *ptr, U64 limit, const Allocator *allo
 	Bool s_uccess = true;
 	Bool alloc = false;
 
-	gotoIfError3(clean, CharString_reserve(result, limit == U64_MAX ? 16 : (limit * 4 + 1), allocator, e_rr));
+	U64 units = 0;
+
+	while(units < limit && ptr[units])
+		++units;
+
+	//3 bytes is the most one UTF-16 unit ever becomes, so one reserve covers the string and its terminator.
+
+	gotoIfError3(clean, CharString_reserve(result, units * 3 + 1, allocator, e_rr));
 	alloc = true;
 
-	UnicodeCodePointInfo codepoint = { 0 };
-	U64 j = 0;
+	U64 written = 0;
 
-	const Buffer buf = Buffer_createRefConst(ptr, limit == U64_MAX ? ((U64) 1 << 48) - 1 : limit * sizeof(U16));
-	Buffer buf0 = CharString_allocatedBuffer(*result);
+	gotoIfError3(clean, Buffer_convertUTF16ToUTF8(
+		Buffer_createRefConst(ptr, units * sizeof(U16)), CharString_allocatedBuffer(*result), &written, e_rr
+	));
 
-	for(U64 i = 0; i < limit * 2; ) {
-
-		U16 c = ptr[i >> 1];
-
-		if (!c) {
-			result->lenAndNullTerminated = j | ((U64) 1 << 63);
-			break;
-		}
-
-		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
-		}
-
-		//Read as UTF16 encoding
-
-		gotoIfError3(clean, Buffer_readAsUTF16(buf, i, &codepoint, e_rr));
-		i += codepoint.bytes;
-
-		//Write as UTF8 encoding
-
-		gotoIfError3(clean, Buffer_writeAsUTF8(buf0, j, codepoint.index, &codepoint.bytes, e_rr));
-		j += codepoint.bytes;
-		result->lenAndNullTerminated = j | ((U64) 1 << 63);
-	}
-
-	result->ptrNonConst[j] = '\0';
+	result->lenAndNullTerminated = written | ((U64) 1 << 63);
+	result->ptrNonConst[written] = '\0';
 
 clean:
 
@@ -139,22 +121,9 @@ Bool CharString_toUTF16(const CharString s, const Allocator *allocator, ListU16 
 
 	const Buffer buf0 = isRef ? ListU16_buffer(*arr) : ListU16_allocatedBuffer(*arr);
 	const Buffer buf = CharString_bufferConst(s);
-	UnicodeCodePointInfo codepoint = { 0 };
-
 	U64 j = 0;
 
-	for (U64 i = 0; i < len; ) {
-
-		//Read as UTF8 encoding
-
-		gotoIfError3(clean, Buffer_readAsUTF8(buf, i, &codepoint, e_rr));
-		i += codepoint.bytes;
-
-		//Write as UTF16 encoding
-
-		gotoIfError3(clean, Buffer_writeAsUTF16(buf0, j, codepoint.index, &codepoint.bytes, e_rr));
-		j += codepoint.bytes;
-	}
+	gotoIfError3(clean, Buffer_convertUTF8ToUTF16(buf, buf0, &j, e_rr));
 
 	if(j + 2 > Buffer_length(buf0))
 		retError(clean, Error_outOfBounds(0, j + 1, Buffer_length(buf0), "CharString_toUTF16() no space for null terminator"));

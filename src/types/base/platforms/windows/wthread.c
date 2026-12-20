@@ -191,19 +191,11 @@ Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
 	// so the last unit stays the null terminator.
 
 	WCHAR wide[256] = { 0 };
-	const Buffer src = Buffer_createRefConst(name, length);
-	const Buffer dst = Buffer_createRef(wide, sizeof(wide) - sizeof(WCHAR));
-	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
-	U64 i = 0, j = 0;
+	U64 written = 0;
 
-	while(i < length) {
-
-		gotoIfError3(clean, Buffer_readAsUTF8(src, i, &info, e_rr));
-		i += info.bytes;
-		U8 written = 0;
-		gotoIfError3(clean, Buffer_writeAsUTF16(dst, j, info.index, &written, e_rr));
-		j += written;
-	}
+	gotoIfError3(clean, Buffer_convertUTF8ToUTF16(
+		Buffer_createRefConst(name, length), Buffer_createRef(wide, sizeof(wide) - sizeof(WCHAR)), &written, e_rr
+	));
 
 	const HRESULT hr = SetThreadDescription(GetCurrentThread(), wide);
 
@@ -219,6 +211,9 @@ Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
 	Bool s_uccess = true;
 	WCHAR *wide = NULL;
 
+	if(!capacity)
+		retError(clean, Error_outOfBounds(1, 1, capacity, "Thread_getName() no space for null terminator"));
+
 	const HRESULT hr = GetThreadDescription(GetCurrentThread(), &wide);
 
 	if(FAILED(hr))
@@ -229,24 +224,13 @@ Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
 	while(wide[units])
 		++units;
 
-	const Buffer src = Buffer_createRefConst(wide, units * sizeof(U16));
-	const Buffer dst = Buffer_createRef(buffer, capacity);
-	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
-	U64 i = 0, j = 0;
+	U64 written = 0;
 
-	while(i < Buffer_length(src)) {
+	gotoIfError3(clean, Buffer_convertUTF16ToUTF8(
+		Buffer_createRefConst(wide, units * sizeof(U16)), Buffer_createRef(buffer, capacity - 1), &written, e_rr
+	));
 
-		gotoIfError3(clean, Buffer_readAsUTF16(src, i, &info, e_rr));
-		i += info.bytes;
-		U8 written = 0;
-		gotoIfError3(clean, Buffer_writeAsUTF8(dst, j, info.index, &written, e_rr));
-		j += written;
-	}
-
-	if(j >= capacity)
-		retError(clean, Error_outOfBounds(1, j + 1, capacity, "Thread_getName() no space for null terminator"));
-
-	buffer[j] = 0;
+	buffer[written] = 0;
 
 clean:
 	if(wide)

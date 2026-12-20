@@ -92,6 +92,15 @@ Usage:
 The spec (src/tools/generate_hpp.json) lists one entry per generated header; see that file for the
 fields. Generated files carry a "do not edit" banner and are meant to be committed, so a reader never
 has to run the generator to see what the C++ surface is.
+
+`extraHeaders` maps another C header to the functions of the type to wrap from it, for a header that also
+declares functions the wrapper must not have (Buffer's createRef* helpers in buffer_base.h):
+
+    "extraHeaders": { "include/types/base/buffer_base.h": [ "Buffer_readAsUTF8", ... ] }
+
+Only the listed functions become members, after the main header's own, and a listed name the header
+does not declare fails the run.
+The header is included inside oxc::c next to the main one.
 """
 
 import argparse
@@ -505,14 +514,23 @@ def generate(spec):
 	# Duplicate declarations across headers collapse to the first one seen.
 
 	headers = [ spec["header"] ] + spec.get("alsoParse", [])
+	extraHeaders = spec.get("extraHeaders", {})
 	funcs = []
 	seen = set()
 
-	for header in headers:
+	for header in headers + list(extraHeaders):
+		keep = extraHeaders.get(header)
+
 		for func in parseHeader(os.path.join(ROOT, header), spec["type"]):
-			if func.name not in seen:
+			if func.name not in seen and (keep is None or func.name in keep):
 				seen.add(func.name)
 				funcs.append(func)
+
+	for header, names in extraHeaders.items():
+		missing = [ name for name in names if name not in seen ]
+
+		if missing:
+			sys.exit(f"-- {header} declares no {', '.join(missing)} for {spec['output']}")
 
 	body, skipped = emitClass(spec, funcs)
 
@@ -553,7 +571,9 @@ def generate(spec):
 	out.append("")
 	out.append("\tnamespace c {")
 
-	for inc in [ spec["header"].replace("include/", "") ] + spec.get("extraCIncludes", []):
+	includes = [ spec["header"] ] + list(extraHeaders)
+
+	for inc in [ i.replace("include/", "") for i in includes ] + spec.get("extraCIncludes", []):
 		out.append(f"\t\t#include \"{inc}\"")
 
 	out.append("\t}")

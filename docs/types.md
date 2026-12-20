@@ -46,9 +46,9 @@ unusual names keep the macros from colliding with a caller's. [code_style.md](co
 ## types/base
 
 What everything else needs and nothing else provides: the scalar types and their limits, `Error`, the `Allocator`
-interface, characters and read only string operations, atomics, spin locks, threads, time (clocks, dates,
-formatting), endianness, integer and float math that does not need vectors, sorting, fixed point positions (a
-37.4 format for world scale coordinates), and type ids.
+interface, characters and read only string operations, UTF-8 and UTF-16 conversion between buffers, atomics,
+spin locks, threads, time (clocks, dates, formatting), endianness, integer and float math that does not need
+vectors, sorting, fixed point positions (a 37.4 format for world scale coordinates), and type ids.
 
 Timed spin-lock waits use a monotonic clock, so wall-clock adjustments do not change their timeout.
 `Time_format` and `Time_parseFormat` use a `Z` suffix for UTC and no suffix for local timestamps.
@@ -74,9 +74,8 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
 - **JobQueue**: a pool running jobs over a fixed set of threads, each with a stable id for per thread resources.
   Jobs go into a lane (Critical, Normal, Background), and the workers can be placed by core class: reserved
   performance workers never take Background work, and efficiency workers never take Critical work and run at
-  Background priority. `Thread_setPriority`, `Thread_setAffinity` and `Thread_setName` are the per thread calls
-  underneath, and
-  `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
+  Background priority. `Thread_setPriority`, `Thread_setAffinity` and `Thread_setName` are the per thread calls underneath,
+  and `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA. Many

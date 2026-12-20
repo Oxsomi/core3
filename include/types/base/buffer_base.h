@@ -370,6 +370,14 @@ Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16);
 static inline Bool Buffer_isUTF8(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, false); }
 static inline Bool Buffer_isUTF16(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, true); }
 
+//Converts all of src (UTF-8) into dst as UTF-16 code units and sets *dstBytes to the bytes written.
+//No terminator is written, and *dstBytes is only set on success.
+//Refuses an invalid code point, as Buffer_readAsUTF8 does, and a dst too small for all of src.
+Bool Buffer_convertUTF8ToUTF16(const Buffer src, const Buffer dst, U64 *dstBytes, Error *e_rr);
+
+//The same from UTF-16 (src length in bytes, even) to UTF-8.
+Bool Buffer_convertUTF16ToUTF8(const Buffer src, const Buffer dst, U64 *dstBytes, Error *e_rr);
+
 //Every byte is zero when the first is and each byte equals the one after it, which is one memcmp at libc's own speed.
 //An empty buffer holds no non-zero byte, so it counts as zero.
 static inline Bool Buffer_isZero(const Buffer buf) {
