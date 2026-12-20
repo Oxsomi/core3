@@ -231,6 +231,15 @@ def main():
 		out = run(exe, ["file", "data", "-input", oiDLtext], contains=["length = 5", "length = 4"])
 		check(out.count("length =") == 3, "oiDL --ascii -> exactly 3 line entries")
 
+		# oiDL to a .txt joins the entries with newlines; an entry over the in-memory limit stays streamed.
+		bigLine = "x" * 200000
+		bigTxt = p("bigline.txt"); write(bigTxt, bigLine + "\nend")
+		bigTxtDL = p("bigline.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigTxt, "-output", bigTxtDL, "--ascii"], contains=["Converted"])
+		bigTxtOut = p("bigline_out.txt")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigTxtDL, "-output", bigTxtOut], contains=["Converted"])
+		check(read_bytes(bigTxtOut) == (bigLine + "\nend").encode(), "oiDL from .txt joins a streamed and a loaded entry")
+
 		# oiDL combine concatenates entries: 3 + 2 -> 5.
 		lines2 = p("lines2.txt"); write(lines2, "delta\nepsilon")
 		oiDL2 = p("lines2.oiDL")
@@ -251,6 +260,19 @@ def main():
 		run(exe, ["file", "from", "-format", "oiDL", "-input", singleDL, "-output", singleOut], contains=["Converted"])
 		check(read_bytes(os.path.join(singleOut, "0.bin")) == b"hello-bytes",
 			"oiDL from a single file holds the file's bytes")
+
+		# An entry over the 128 KiB in-memory limit stays in the stream until it is loaded.
+		big = bytes(i % 251 for i in range(204800))
+		bigdl = p("bigdl"); os.makedirs(bigdl)
+		with open(os.path.join(bigdl, "big.bin"), "wb") as f:
+			f.write(big)
+		bigDL = p("bigdl.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", bigdl, "-output", bigDL], contains=["Converted"])
+		run(exe, ["file", "data", "-input", bigDL], contains=["length = 204800"])
+		run(exe, ["file", "data", "-input", bigDL, "-entry", "0"], contains=["Section has 204800 bytes."])
+		bigOut = p("bigout")
+		run(exe, ["file", "from", "-format", "oiDL", "-input", bigDL, "-output", bigOut], contains=["Converted"])
+		check(read_bytes(os.path.join(bigOut, "0.bin")) == big, "oiDL from writes a streamed entry's bytes")
 
 		# ---- aes key input: -aes / -aes-file / --aes-stdin -----------------------------------------
 		# The GMAC tag depends only on (input, key), so the same key supplied three ways must produce the identical tag.

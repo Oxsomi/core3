@@ -534,6 +534,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
 	c::Test_graphicsSubmitFlush(t, deviceRef);
 	c::Test_graphicsSubmitFailure(t, deviceRef);
+	Test_graphicsSubmitArguments(t, deviceRef);
 
 	//40. Runs after submit because half of it needs a resource the device is still holding.
 

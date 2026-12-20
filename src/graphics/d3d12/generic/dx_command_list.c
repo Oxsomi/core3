@@ -1330,6 +1330,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				const DxUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(input.image, Dx, 0);
 				const DxUnifiedTexture *resolveExt = TextureRef_getCurrImgExtT(output.image, Dx, 0);
 				const UnifiedTexture utex = TextureRef_getUnifiedTexture(input.image, NULL);
+				const Bool hasRect = I32x2_neq2(temp->size, I32x2_create2(utex.width, utex.height));
 
 				DXGI_FORMAT format = 0;
 
@@ -1350,9 +1351,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				else format = ETextureFormatId_toDXFormat(utex.textureFormatId);
 
-				//ResolveSubresourceRegion rather than ResolveSubresource, which has no mode parameter at all
-				// and always averages. A NULL rect resolves the whole subresource, so with AVERAGE the two are
-				// the same call; MIN and MAX are only reachable through this one.
+				//ResolveSubresourceRegion, because ResolveSubresource has no mode (so no MIN or MAX) and always averages;
+				// a partial render passes its rect, so only that area resolves.
 
 				D3D12_RESOLVE_MODE resolveMode = D3D12_RESOLVE_MODE_AVERAGE;
 
@@ -1364,9 +1364,9 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				buffer->lpVtbl->ResolveSubresourceRegion(
 					buffer,
-					resolveExt->image, 0, 0, 0,
+					resolveExt->image, 0, I32x2_x(temp->offset), I32x2_y(temp->offset),
 					imageExt->image, 0,
-					NULL,
+					hasRect ? &rect : NULL,
 					format,
 					resolveMode
 				);
@@ -1517,11 +1517,16 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					DeviceBufferRef *bufferRef = temp->tempBoundBuffers.vertexBuffers[i];
 					const U64 offset = temp->tempBoundBuffers.vertexOffsets[i];
+					const U16 stride = (U16) (graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095);
 
 					if (!bufferRef)
 						continue;
 
-					if(temp->boundBuffers.vertexBuffers[i] != bufferRef || temp->boundBuffers.vertexOffsets[i] != offset) {
+					if (
+						temp->boundBuffers.vertexBuffers[i] != bufferRef ||
+						temp->boundBuffers.vertexOffsets[i] != offset ||
+						temp->boundVertexStrides[i] != stride
+					) {
 
 						if(start == 16)
 							start = i;
@@ -1530,6 +1535,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 						temp->boundBuffers.vertexBuffers[i] = bufferRef;
 						temp->boundBuffers.vertexOffsets[i] = offset;
+						temp->boundVertexStrides[i] = stride;
 					}
 
 					DeviceBuffer *buf = DeviceBufferRef_ptr(bufferRef);
@@ -1537,7 +1543,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					vertexBuffers[i] = (D3D12_VERTEX_BUFFER_VIEW) {
 						.BufferLocation = getDxDeviceAddress((DeviceData) { .buffer = bufferRef, .offset = offset }),
 						.SizeInBytes = (U32) (buf->resource.size - offset),
-						.StrideInBytes = graphicsShader->vertexLayout.bufferStrides12_isInstance1[i] & 4095
+						.StrideInBytes = stride
 					};
 				}
 
