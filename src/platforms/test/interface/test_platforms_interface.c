@@ -2030,6 +2030,7 @@ void Test_platformsEnvHpp(Test *t);
 void Test_platformsManagerHpp(Test *t);
 void Test_platformsWindowSaveHpp(Test *t);
 void Test_platformsWindowCopyResize(Test *t);
+void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
@@ -2052,6 +2053,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowVirtual(&t);
 	Test_platformsWindowStoreHpp(&t);
 	Test_platformsWindowCopyResize(&t);
+	Test_platformsWindowDeviceHpp(&t);
 
 	Test_platformsKeyboard(&t);
 
