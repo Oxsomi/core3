@@ -1053,6 +1053,7 @@ clean:
 		commandList->debugRegionStack = 0;
 		commandList->timingRegionStack = 0;
 		commandList->currentSize = I32x2_zero;
+		commandList->renderReadOnlyFlags = 0;
 
 		if(!s_uccess)
 			commandList->state = ECommandListState_Invalid;

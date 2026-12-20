@@ -30,16 +30,41 @@ using namespace oxc;
 using namespace oxc::c;
 
 static constexpr U8 stencilDraw_reference = 0x5A;
+static constexpr U8 stencilDraw_zeroClear = 0xA5;
+
+//The (0.2, 0.4, 0.6, 1) clear color the blend row draws against, as a little-endian RGBA8 word.
+static constexpr U32 blendDraw_clear = 0xFF996633;
+
+struct StencilDrawPull {
+	U64 *matching;
+	U8 expected;
+};
 
 static void Test_stencilDrawPull(void *resource, void *dataPtr, void *context) {
 
 	(void) resource;
 
 	const c::Buffer data = *(const c::Buffer*) dataPtr;
-	U64 *matching = (U64*) context;
+	const StencilDrawPull *pull = (const StencilDrawPull*) context;
 
 	for(U64 i = 0; i < Buffer_length(data); ++i)
-		*matching += data.ptr[i] == stencilDraw_reference;
+		*pull->matching += data.ptr[i] == pull->expected;
+}
+
+struct BlendDrawPull {
+	U64 *matching;
+	U32 expected;
+};
+
+static void Test_blendDrawPull(void *resource, void *dataPtr, void *context) {
+
+	(void) resource;
+	const c::Buffer data = *(const c::Buffer*) dataPtr;
+	const BlendDrawPull *pull = (const BlendDrawPull*) context;
+	const U32 *pixels = (const U32*) data.ptr;
+
+	for(U64 i = 0; i < Buffer_length(data) / sizeof(U32); ++i)
+		*pull->matching += pixels[i] == pull->expected;
 }
 
 extern "C" void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef) {
@@ -134,12 +159,103 @@ extern "C" void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef) 
 			continue;
 
 		U64 matching = 0;
+		StencilDrawPull pull = { &matching, stencilDraw_reference };
 
 		const Bool pulled =
-			stencil.pullRegion(0, 0, 0, 0, 0, 0, rows[i].plane, Test_stencilDrawPull, &matching, e_rr) &&
+			stencil.pullRegion(0, 0, 0, 0, 0, 0, rows[i].plane, Test_stencilDrawPull, &pull, e_rr) &&
 			dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
 
-		if(Test_assert(t, "pull", pulled))
-			Test_assert(t, rows[i].name, matching == 8 * 8);
+		if(!Test_assert(t, "pull", pulled))
+			continue;
+
+		Test_assert(t, rows[i].name, matching == 8 * 8);
+
+		//Zero rows on a fresh list: the backend has to emit the zero commands itself.
+
+		gfx::CommandList zeroList;
+
+		const Bool zeroCreated =
+			dev.createCommandList(KIBI, 32, 8, zeroList, true, e_rr) && zeroList.begin(true, e_rr);
+
+		if(!Test_assert(t, "zeroList", zeroCreated))
+			continue;
+
+		const PipelineGraphicsInfo blendInfo = {
+			.depthStencil = info.depthStencil,
+			.blendState = {
+				.enable = true,
+				.renderTargetMask = 1,
+				.writeMask = { EWriteMask_All },
+				.attachments = { {
+					.srcBlend = EBlend_BlendFactor, .dstBlend = EBlend_One,
+					.srcBlendAlpha = EBlend_BlendFactor, .dstBlendAlpha = EBlend_One,
+					.blendOp = EBlendOp_Add, .blendOpAlpha = EBlendOp_Add
+				} }
+			},
+			.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
+			.attachmentCountExt = 1,
+			.depthFormatExt = rows[i].format
+		};
+
+		gfx::Pipeline blendPipeline;
+
+		const Bool blendCreated = dev.createGraphicsPipeline(
+			blendInfo, files, 2, { { "main", 0 }, { "main", 1 } }, "Stencil blend pipeline", blendPipeline, {},
+			&layout, e_rr
+		);
+
+		if(!Test_assert(t, "blendPipeline", blendCreated))
+			continue;
+
+		const AttachmentInfo blendColor = {
+			.image = target.textureRef(),
+			.load = ELoadAttachmentType_Clear,
+			.color = { .colorf = { 0.2f, 0.4f, 0.6f, 1.f } }
+		};
+
+		const DepthStencilAttachmentInfo zeroAttachment = {
+			.image = stencil.textureRef(),
+			.depthLoad = ELoadAttachmentType_Clear, .stencilLoad = ELoadAttachmentType_Clear,
+			.clearStencil = stencilDraw_zeroClear
+		};
+
+		gfx::CommandScope zeroScope = zeroList.scope({}, 1, {}, e_rr);
+		gfx::CommandRender zeroRender =
+			zeroScope.render(I32x2_zero, I32x2_create2(8, 8), { blendColor }, &zeroAttachment, e_rr);
+
+		const Bool zeroRecorded =
+			zeroRender.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr) &&
+			zeroRender.setGraphicsPipeline(blendPipeline, e_rr) &&
+			zeroRender.setPushConstants(TestShaderPushData { .color = { 1.f, 0.5f, 0.25f, 1.f } }, e_rr) &&
+			zeroRender.setStencil(0, e_rr) && zeroRender.setBlendConstants(F32x4_zero(), e_rr) &&
+			zeroRender.drawUnindexed(3, 1, e_rr) && zeroRender.end(e_rr) &&
+			zeroScope.end(e_rr) && zeroList.end(e_rr);
+
+		if(!Test_assert(t, "zeroRecord", zeroRecorded) || !gfxtest::submitAndWait(t, dev, zeroList))
+			continue;
+
+		U64 zeroMatching = 0;
+		StencilDrawPull zeroPull = { &zeroMatching, 0 };
+
+		const Bool zeroPulled =
+			stencil.pullRegion(0, 0, 0, 0, 0, 0, rows[i].plane, Test_stencilDrawPull, &zeroPull, e_rr) &&
+			dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+		if(!Test_assert(t, "zeroPull", zeroPulled))
+			continue;
+
+		Test_assert(t, "zeroStencil", zeroMatching == 8 * 8);
+
+		U64 pixelMatching = 0;
+		BlendDrawPull pixelPull = { &pixelMatching, blendDraw_clear };
+
+		const Bool pixelsPulled =
+			target.pullRegion(0, 0, 0, 0, 0, 0, Test_blendDrawPull, &pixelPull, e_rr) &&
+			dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+		if(!Test_assert(t, "pixelPull", pixelsPulled))
+			continue;
+
+		Test_assert(t, "blendZero", pixelMatching == 8 * 8);
 	}
 }
