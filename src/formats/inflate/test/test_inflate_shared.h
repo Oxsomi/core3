@@ -71,7 +71,7 @@ extern const U32 inflateFixtureCount;
 extern const InflateBadFixture inflateBadFixtures[];
 extern const U32 inflateBadFixtureCount;
 
-//The in-test bit writer (test_inflate_writer.cpp): emits stored, fixed and dynamic-Huffman
+//The in-test bit writer: emits stored, fixed and dynamic-Huffman
 // blocks; plain and extra bits go LSB-first, Huffman codes MSB-first.
 typedef struct InflateWriter {
 	U8 *out;
