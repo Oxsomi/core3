@@ -134,4 +134,3 @@ clean:
 	RefPtr_dec(&wRefs[1]);
 	RefPtr_dec(&wRefs[0]);
 }
-
