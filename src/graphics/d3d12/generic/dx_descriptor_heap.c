@@ -163,8 +163,6 @@ clean:
 //Each frame in flight owns a window that resets exactly once when its frame comes back around; wrapping
 //WITHIN a frame is never safe, because descriptors are written at record time and read at execution, so a
 //reused slot makes the earlier command read the newer descriptor. That wrap logs and continues.
-//Command lists refuse fills and rotated copies past the heap's budget at record time, but only per list: lists of one
-// frame share this window.
 //Never binds anything: the caller is responsible for the heap already being bound, since a background
 //SetDescriptorHeaps is exactly the cost the explicit heap bind exists to keep visible.
 

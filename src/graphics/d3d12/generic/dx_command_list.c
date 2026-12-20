@@ -1028,7 +1028,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 			//One raw view spans the whole buffer, since raw views are not limited to 2^27 elements.
 			//Every range is a rect of that view, so one clear covers up to 64 ranges.
-			//The view is made in the CPU slot (cpuHeaps) and copied to the push slot.
+			//ClearUnorderedAccessViewUint needs a CPU handle of a non shader visible heap beside the GPU handle, so
+			// the view is made in the CPU slot and copied to the push slot.
 
 			const D3D12_UNORDERED_ACCESS_VIEW_DESC view = (D3D12_UNORDERED_ACCESS_VIEW_DESC) {
 				.Format = DXGI_FORMAT_R32_TYPELESS,

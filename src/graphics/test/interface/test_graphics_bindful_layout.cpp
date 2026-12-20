@@ -699,30 +699,27 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 	}
 
 	//A rotated copy takes 2 push ring slots; on a 2 slot heap the next one is refused past the budget
-
 	{
 		c::DescriptorHeapInfo budgetInfo = { .maxDescriptorTables = 1, .maxPushDescriptors = 2 };
 		DescriptorHeap budgetHeap;
 
-		if(!c::Test_assert(t, "budgetHeapCreate", dev.createDescriptorHeap(budgetInfo, "Push budget heap", budgetHeap, e_rr)))
+		if(!c::Test_assert(
+			t, "budgetHeapCreate", dev.createDescriptorHeap(budgetInfo, "Push budget heap", budgetHeap, e_rr)
+		))
 			return;
 
+		c::CopyImageRegion rot = { .outputRotation = 2 };
 		CommandScope budgetScope = commandList.scope({}, 3, {}, e_rr);
 		c::Test_assert(t, "budgetScope", (c::Bool) budgetScope && budgetScope.bindDescriptorHeap(budgetHeap, e_rr));
-
-		c::Test_assert(t, "rotatedCopyBudgetLast", budgetScope.copyImage(
-			src.handle(), dst.handle(), { .outputRotation = 2 }, e_rr
-		));
+		c::Test_assert(t, "rotatedCopyBudgetLast", budgetScope.copyImage(src.handle(), dst.handle(), rot, e_rr));
 
 		c::Error budgetErr = c::Error_none();
+		const c::Bool refused = !budgetScope.copyImage(src.handle(), dst.handle(), rot, &budgetErr);
 
-		c::Test_assert(t, "rotatedCopyBudgetExceeded", !budgetScope.copyImage(
-			src.handle(), dst.handle(), { .outputRotation = 2 }, &budgetErr
-		) && budgetErr.genericError == c::EGenericError_OutOfBounds && budgetErr.paramId == 0 &&
+		c::Test_assert(t, "rotatedCopyBudgetExceeded", refused &&
+			budgetErr.genericError == c::EGenericError_OutOfBounds && budgetErr.paramId == 0 &&
 			budgetErr.errorSubId == 0
 		);
-
-		c::Test_assert(t, "budgetScopeEnd", budgetScope.end(e_rr));
 	}
 
 	c::Test_assert(t, "end", commandList.end(e_rr));

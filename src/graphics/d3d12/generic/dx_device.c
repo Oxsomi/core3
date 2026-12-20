@@ -526,8 +526,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 		deviceExt, heapDesc, &tmpName, &deviceExt->cpuHeaps[ECPUDescriptorHeapType_RTV], false, alloc, e_rr
 	));
 
-	//ClearUnorderedAccessViewUint needs a CPU handle in a non shader visible heap next to the GPU handle;
-	// every fill creates its view in this slot and copies it to the push ring.
+	//One slot CPU heap holding the view of the buffer fill being recorded.
 
 	heapDesc = (D3D12_DESCRIPTOR_HEAP_DESC) {
 		.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
