@@ -18,18 +18,36 @@
 *  This is called dual licensing.
 */
 
-//platforms/test/interface/windows/test_platforms_kb_focus_windows.cpp
+//types/base/platforms/windows/wtime.c
 
-#include <stdlib.h>
+#include "types/base/constants.h"
 
-#include "platforms/platform.hpp"
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
 
-namespace oxc { namespace c {
-	#include "types/test/test.h"
-}}
+Ns Time_readMonotonic(U64 *frequency) {
 
-using namespace oxc::c;
+	if(!*frequency) {
 
-extern "C" void Test_platformsKbFocusRows(Test *t) {
-	Test_print(t, "Skipping Wayland keyboard focus on Windows");
+		LARGE_INTEGER nativeFrequency;
+
+		if(!QueryPerformanceFrequency(&nativeFrequency) || nativeFrequency.QuadPart <= 0)
+			return U64_MAX;
+
+		*frequency = (U64) nativeFrequency.QuadPart;
+	}
+
+	LARGE_INTEGER counter;
+
+	if(!QueryPerformanceCounter(&counter))
+		return U64_MAX;
+
+	const U64 ticks = (U64) counter.QuadPart;
+
+	//Whole seconds first, then the remainder, all in integers: ticks / f * SECOND overflows only after 584 years of
+	// uptime, and ticks % f * SECOND only for a counter above 18.4 GHz (QPC runs at 10 MHz).
+
+	const U64 f = *frequency;
+	return ticks / f * SECOND + ticks % f * SECOND / f;
 }
