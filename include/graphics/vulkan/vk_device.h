@@ -451,7 +451,10 @@ typedef struct VkCommandBufferState {
 	F32x4 blendConstants, tempBlendConstants;
 
 	U8 stencilRef, tempStencilRef;
-	U16 padding;
+
+	//Zero is a valid request, so a fresh buffer needs these to tell "never emitted" from "emitted as zero"
+
+	Bool stencilRefEmitted, blendConstantsEmitted;
 
 	U32 scopeCounter;
 	U8 curScopeFlags;                                  //ECommandScopeInternalFlags of the open scope, StartScope -> EndScope
@@ -524,6 +527,13 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 // RTX 3070). A 4 byte fill of buffer, a resource in that allocation, submitted and waited on.
 
 Bool VkGraphicsDevice_commitMemory(GraphicsDevice *device, VkBuffer buffer, Error *e_rr);
+
+//Makes room for count more of the instance's binding records on a device with EVkGraphicsFeatures_AddressBindingReport,
+// so the reports of the binds that follow record them without allocating; on any other device it does nothing.
+//A report arrives in a callback, which has no way to fail, so a record it had to allocate for would be lost when memory
+// runs out. Reserving first moves that failure to the bind's caller, which refuses its resource instead.
+
+Bool VkGraphicsDevice_reserveBindings(GraphicsDevice *device, U64 count, Error *e_rr);
 
 //checkVkError that also remembers VK_ERROR_DEVICE_LOST in VkGraphicsDevice::lost for GraphicsDeviceRef_reportLoss.
 //Every result that can report a loss (queue, fence, command buffer, present and query paths) goes through it.

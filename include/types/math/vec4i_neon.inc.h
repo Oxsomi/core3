@@ -70,10 +70,10 @@ static inline I32x4 I32x4_add(I32x4 a, I32x4 b) { return vaddq_s32(a, b); }
 static inline I32x4 I32x4_sub(I32x4 a, I32x4 b) { return vsubq_s32(a, b); }
 static inline I32x4 I32x4_mul(I32x4 a, I32x4 b) { return vmulq_s32(a, b); }
 
+//Unsigned lanes: the add wraps, where a signed vector add that overflows is undefined to gcc.
+
 static inline I32x4 I32x4_addI64x2(I32x4 a, I32x4 b) {
-	int64x2_t a64 = vreinterpretq_s64_s32(a);
-	int64x2_t b64 = vreinterpretq_s64_s32(b);
-	return vreinterpretq_s32_s64(vaddq_s64(a64, b64));
+	return vreinterpretq_s32_u64(vaddq_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
 }
 
 static inline I32x4 I32x4_mulU32x2AsU64x2(I32x4 a, I32x4 b) {
@@ -140,7 +140,7 @@ static inline I32x4 I32x4_rsh32(I32x4 a, U8 bits) {
 	return vreinterpretq_s32_u32(vshlq_u32(vreinterpretq_u32_s32(a), vdupq_n_s32(-(I32) bits)));
 }
 
-static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
+__forceinline__ static I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 	if (!bits) return a;
 	if (bits >= 64) return I32x4_zero();
 	uint64x2_t v = vreinterpretq_u64_s32(a);
@@ -148,7 +148,7 @@ static inline I32x4 I32x4_lsh64(I32x4 a, U8 bits) {
 	return vreinterpretq_s32_u64(v);
 }
 
-static inline I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
+__forceinline__ static I32x4 I32x4_rsh64(I32x4 a, U8 bits) {
 	if (!bits) return a;
 	if (bits >= 64) return I32x4_zero();
 	uint64x2_t v = vreinterpretq_u64_s32(a);
@@ -169,7 +169,9 @@ static inline I32x4 I32x4_blend(I32x4 a, I32x4 b, U8 xyzw) {
 	return vbslq_s32(vreinterpretq_u32_s32(mask), b, a);
 }
 
-static inline I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
+//Forced inline, so a constant v folds to one ext.
+
+__forceinline__ static I32x4 I32x4_combineRightShift(I32x4 a, I32x4 b, U8 v) {
 
 	uint8x16_t va = vreinterpretq_u8_s32(a);
 	uint8x16_t vb = vreinterpretq_u8_s32(b);
@@ -188,3 +190,35 @@ static inline I32x4 I32x4_swapEndianness(I32x4 v) {
 	v = vrev64q_s32(vreinterpretq_s32_u8(vrev32q_u8(vreinterpretq_u8_s32(v))));
 	return vextq_s32(v, v, 2);
 }
+
+static inline I32x4 I32x4_swapEndianness64x2(I32x4 v) { return vreinterpretq_s32_u8(vrev64q_u8(vreinterpretq_u8_s32(v))); }
+
+//SHA-512 instructions (FEAT_SHA512) on two U64 lanes.
+//GCC and Clang have them only in a source built for them (e.g. +sha3); MSVC has them in every source.
+//sha512h and sha512h2 do two rounds, sha512su0 and sha512su1 two schedule words, as the Arm instructions do.
+
+#if defined(__ARM_FEATURE_SHA512) || _COMPILER == COMPILER_MSVC
+
+	static inline I32x4 I32x4_sha512h(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512hq_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha512h2(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512h2q_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+	static inline I32x4 I32x4_sha512su0(I32x4 a, I32x4 b) {
+		return vreinterpretq_s32_u64(vsha512su0q_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
+	}
+
+	static inline I32x4 I32x4_sha512su1(I32x4 a, I32x4 b, I32x4 c) {
+		return vreinterpretq_s32_u64(vsha512su1q_u64(
+			vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b), vreinterpretq_u64_s32(c)
+		));
+	}
+
+#endif

@@ -36,7 +36,7 @@
 #include "platforms/logx.h"
 #include "types/base/constants.h"
 
-void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture) {
+void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfxRegisterType registerType) {
 
 	Bool s_uccess = true;
 
@@ -55,11 +55,16 @@ void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture) {
 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(GraphicsDeviceRef_ptr(tex.resource.device), Vk);
 
+	const VkImageViewType viewType = VkRegisterType_viewType(registerType);
+
 	U64 dat = 0;
 	Buffer_memcpy(Buffer_createRef(&dat, sizeof(dat)), Buffer_createRefConst(&texture, sizeof(texture)));
 
 	for (U64 viewId = 0; viewId < texExt->views.length; ++viewId)
-		if (texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == dat) {
+		if (
+			texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == dat &&
+			texExt->views.ptr[viewId].viewType == viewType
+		) {
 
 			U64 refCnt = --texExt->views.ptrNonConst[viewId].refCount;
 
@@ -93,9 +98,11 @@ void VkDescriptorTable_loseRef(DescriptorTable *table, U64 i, U64 j) {
 	if(type >= EGfxRegisterType_TextureStart && type < EGfxRegisterType_TextureEnd) {
 
 		if(layoutBind.count > 1)
-			VkDescriptor_loseRef(tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j]);
+			VkDescriptor_loseRef(
+				tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j], layoutBind.registerType
+			);
 
-		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture);
+		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture, layoutBind.registerType);
 	}
 }
 
@@ -183,25 +190,23 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	for(; count < 4 && layoutExt->layouts[count]; ++count)
 		;
 
-	//A layout without bindings has no set layouts: allocate no sets and prepare no bind commands
+	if(!count)        //A layout without bindings has no sets
+		goto clean;
 
-	if(count) {
+	VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
+		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+		.descriptorPool = heapExt->pool,
+		.descriptorSetCount = count,
+		.pSetLayouts = layoutExt->layouts
+	};
 
-		VkDescriptorSetAllocateInfo allocInfo = (VkDescriptorSetAllocateInfo) {
-			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-			.descriptorPool = heapExt->pool,
-			.descriptorSetCount = count,
-			.pSetLayouts = layoutExt->layouts
-		};
+	const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
+	const VkResult result = deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets);
 
-		const ELockAcquire acq = SpinLock_lock(&heapExt->lock, U64_MAX);
-		const VkResult result = deviceExt->allocateDescriptorSets(deviceExt->device, &allocInfo, tableExt->sets);
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&heapExt->lock);
 
-		if(acq == ELockAcquire_Acquired)
-			SpinLock_unlock(&heapExt->lock);
-
-		gotoIfError3(clean, checkVkError(result, e_rr));
-	}
+	gotoIfError3(clean, checkVkError(result, e_rr));
 
 	gotoIfError3(clean, ListVkDescriptorTableRange_resize(&tableExt->ranges, layout->info.bindings.length, alloc, e_rr));
 
@@ -247,29 +252,26 @@ Bool VK_WRAP_FUNC(DescriptorHeap_createDescriptorTable)(
 	//Prepare bind command(s)
 	//We should sort the set ids, just in case it's 0,2,1 for example (that'd generate 2 bind commands)
 
-	if(count) {
+	U32 sets[4] = { layoutExt->setIds[0], layoutExt->setIds[1], layoutExt->setIds[2], layoutExt->setIds[3] };
+	ListU32 sortSets = (ListU32) { 0 };
+	gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
+	GenericList_sortU32(ListU32_toList(sortSets));
 
-		U32 sets[4] = { layoutExt->setIds[0], layoutExt->setIds[1], layoutExt->setIds[2], layoutExt->setIds[3] };
-		ListU32 sortSets = (ListU32) { 0 };
-		gotoIfError3(clean, ListU32_createRef(sets, count, &sortSets, e_rr));
-		GenericList_sortU32(ListU32_toList(sortSets));
+	U32 prevSetId = U32_MAX;
 
-		U32 prevSetId = U32_MAX;
+	for(U8 i = 0; i < count; ++i) {
 
-		for(U8 i = 0; i < count; ++i) {
+		//If we're a subsequent id, we can simply increase that bind command
 
-			//If we're a subsequent id, we can simply increase that bind command
+		U32 nextSetId = sets[i];
 
-			U32 nextSetId = sets[i];
-
-			if(prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
-				tableExt->offsets[tableExt->bindCommands] = nextSetId;
-				++tableExt->bindCommands;
-			}
-
-			++tableExt->counts[tableExt->bindCommands - 1];
-			prevSetId = nextSetId;
+		if (prevSetId == U32_MAX || nextSetId != prevSetId + 1) {
+			tableExt->offsets[tableExt->bindCommands] = nextSetId;
+			++tableExt->bindCommands;
 		}
+
+		++tableExt->counts[tableExt->bindCommands - 1];
+		prevSetId = nextSetId;
 	}
 
 clean:
@@ -380,7 +382,7 @@ Bool VK_WRAP_FUNC(DescriptorTable_setDescriptors)(
 
 				if(d.resource && !Descriptor_endBuffer(&d)) {
 					U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				if (d.resource)
@@ -463,7 +465,7 @@ Bool VK_WRAP_FUNC(DescriptorTable_setDescriptors)(
 
 				if(d.resource && !Descriptor_endBuffer(&d)) {
 					U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				if(d.buffer.counter)

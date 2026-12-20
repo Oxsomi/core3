@@ -561,6 +561,26 @@ void Operations_init() {
 		.supportedCategories = { EOperationCategory_Hash }
 	};
 
+	Format_values[EFormat_SHA512] = (Format) {
+		.name = "SHA512",
+		.desc = "SHA512 (512-bit hash)",
+		.operationFlags = EOperationFlags_None,
+		.optionalParameters = EOperationHasParameter_None,
+		.requiredParameters = EOperationHasParameter_Input,
+		.flags = EFormatFlags_SupportFiles | EFormatFlags_SupportFolders | EFormatFlags_SupportAsString,
+		.supportedCategories = { EOperationCategory_Hash }
+	};
+
+	Format_values[EFormat_SHA384] = (Format) {
+		.name = "SHA384",
+		.desc = "SHA384 (384-bit hash)",
+		.operationFlags = EOperationFlags_None,
+		.optionalParameters = EOperationHasParameter_None,
+		.requiredParameters = EOperationHasParameter_Input,
+		.flags = EFormatFlags_SupportFiles | EFormatFlags_SupportFolders | EFormatFlags_SupportAsString,
+		.supportedCategories = { EOperationCategory_Hash }
+	};
+
 	Operation_values[EOperation_HashString] = (Operation) {
 		.category = EOperationCategory_Hash,
 		.name = "string",
@@ -1028,6 +1048,32 @@ void Operations_init() {
 		.desc = "Profiles hashing random data using sha256.",
 
 		.func = &CLI_profileSHA256,
+
+		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		.isFormatLess = true
+	};
+
+	Operation_values[EOperation_ProfileSHA512] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "sha512",
+		.desc = "Profiles hashing random data using sha512.",
+
+		.func = &CLI_profileSHA512,
+
+		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
+		.isFormatLess = true
+	};
+
+	Operation_values[EOperation_ProfileSHA384] = (Operation) {
+
+		.category = EOperationCategory_Profile,
+
+		.name = "sha384",
+		.desc = "Profiles hashing random data using sha384.",
+
+		.func = &CLI_profileSHA384,
 
 		.optionalParameters = EOperationHasParameter_ThreadCount | EOperationHasParameter_Length,
 		.isFormatLess = true

@@ -240,6 +240,35 @@ static void Test_stringAppendFormat(Test *t) {
 
 	Test_assert(t, "s required", !CharString_appendFormat(t->alloc, NULL, NULL, "%d", 1));
 	Test_assert(t, "format required", !CharString_appendFormat(t->alloc, &s, NULL, NULL));
+
+	//formatFixed writes into a caller's C8[]; a local err, because a refusal sets it and t->err fails the next assert
+
+	Error err = Error_none();
+	C8 exact[4] = { 0 };
+	C8 tiny[3] = { 'x', 'x', 'x' };
+	C8 empty[1] = { 'x' };
+
+	Test_assert(
+		t, "fixed fits exactly",
+		CharString_formatFixed(exact, 4, NULL, "%s", "abc") && Test_strEq(CharString_createRefCStrConst(exact), "abc")
+	);
+
+	Test_assert(
+		t, "fixed one too small",
+		!CharString_formatFixed(tiny, 3, &err, "%s", "abcd") && !tiny[0] && err.genericError == EGenericError_OutOfBounds
+	);
+
+	Test_assert(t, "fixed empty format", CharString_formatFixed(empty, 1, NULL, "") && !empty[0]);
+
+	Test_assert(
+		t, "fixed out required",
+		!CharString_formatFixed(NULL, 4, &err, "%s", "ab") && err.genericError == EGenericError_NullPointer
+	);
+
+	Test_assert(
+		t, "fixed capacity 0",
+		!CharString_formatFixed(exact, 0, &err, "%s", "ab") && err.genericError == EGenericError_OutOfBounds
+	);
 }
 
 //========================= replace =========================
