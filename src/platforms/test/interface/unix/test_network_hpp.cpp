@@ -19,7 +19,7 @@
 */
 
 //platforms/test/interface/unix/test_network_hpp.cpp
-//Runs platforms/network.hpp end to end: endpoints, a TCP echo, a UDP round trip and the move semantics.
+//Runs the C++ network wrapper end to end: endpoints, a TCP echo, a UDP round trip and the move semantics.
 
 #include "test_network_loopback.hpp"
 

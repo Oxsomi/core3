@@ -21,7 +21,7 @@
 //platforms/generic/network.c
 //
 //Pure endpoint text with no sockets in sight, so the same on every platform. The parsing is hand-written: the numeric
-// forms are this API's own contract (network.h), not whatever the platform's inet_pton accepts.
+// forms are this API's own contract, not whatever the platform's inet_pton accepts.
 
 #include "platforms/network.h"
 #include "types/base/string_read_helper.h"

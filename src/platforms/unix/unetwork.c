@@ -180,7 +180,7 @@ static Bool _openSocket(I64 *fd, sa_family_t family, int type, Error *e_rr) {
 	if(family == AF_INET6) {
 
 		//v6-only on every OS: without this [::] binds dual-stack on some systems and a later
-		// 0.0.0.0 bind on the same port fails there (network.h).
+		// 0.0.0.0 bind on the same port fails there.
 		const int v6Only = 1;
 
 		if(setsockopt((int) opened, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only)) < 0)
@@ -379,7 +379,7 @@ Bool TcpSocket_finishConnect(TcpSocket *socket, Error *e_rr) {
 
 		//A refused or reset connect: the handshake is over and the socket is dead. Mark it so a
 		// second finishConnect (or a send or receive) fails instead of reporting a connection
-		// that never happened (network.h).
+		// that never happened.
 		socket->connecting = false;
 		socket->failed = true;
 		retError(clean, Error_platformError(1, (U64) soError, "TcpSocket_finishConnect() connect failed"));
