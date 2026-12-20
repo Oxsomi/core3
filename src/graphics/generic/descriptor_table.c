@@ -47,6 +47,8 @@ THashSetImplKeyField(DescriptorTableResourceRef, U64, resource);
 TListImpl(Descriptor);
 TListImpl(DescriptorStackTrace);
 
+static const U32 DescriptorTable_counterOffsetAlignment = 4096;
+
 void DescriptorTableBinding_free(DescriptorTableBinding *binding, const Allocator *alloc, U8 type) {
 
 	if(!(type & 4))
@@ -173,8 +175,10 @@ void DescriptorTable_free(void *tableGeneric, const Allocator *alloc) {
 
 	HashSetDescriptorTableResourceRef_free(&table->resources, alloc);
 
-	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef))
+	if(!(table->flags & EDescriptorTableFlags_InternalWeakDeviceRef)) {
 		RefPtr_dec(&table->parent);
+		RefPtr_dec(&table->layout);
+	}
 }
 
 Bool DescriptorHeapRef_createDescriptorTable(
@@ -226,8 +230,10 @@ Bool DescriptorHeapRef_createDescriptorTable(
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->descriptorTable, tableRef, e_rr));
 
-	if(!(flags & EDescriptorTableFlags_InternalWeakDeviceRef))
+	if(!(flags & EDescriptorTableFlags_InternalWeakDeviceRef)) {
 		gotoIfError3(clean, RefPtr_inc(parent));
+		gotoIfError3(clean, RefPtr_inc(layout));
+	}
 
 	DescriptorTable *table = DescriptorTableRef_ptr(*tableRef);
 
@@ -768,6 +774,11 @@ Bool DescriptorTableRef_setDescriptors(
 					if(counterOffset + 4 > res.size)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() counter offset out of bounds"
+						));
+
+					if(counterOffset % DescriptorTable_counterOffsetAlignment)
+						retError(clean, Error_invalidParameter(
+							3, 1, "DescriptorTableRef_setDescriptors() counter offset must be 4096 byte aligned"
 						));
 
 					if(!(res.flags & EGraphicsResourceFlag_ShaderWrite))
