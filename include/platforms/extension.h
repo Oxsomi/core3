@@ -88,7 +88,7 @@ void ExtensionRegistry_free(ExtensionRegistry *reg);
 Bool ExtensionRegistry_add(ExtensionRegistry *reg, const ExtensionInfo *info, Error *e_rr);
 
 //The load path needs a dynamic loader; platforms without one (web) keep only the static
-// registry, as dynamic_library.h does with SUPPORTS_DYNAMIC_LINKING.
+// registry.
 
 #ifdef SUPPORTS_DYNAMIC_LINKING
 
