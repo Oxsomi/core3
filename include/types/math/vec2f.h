@@ -133,8 +133,8 @@ static inline F32x2 F32x2_normalize(F32x2 v) { return F32x2_div(v, F32x2_xx2(F32
 static inline F32x2 F32x2_min(F32x2 a, F32x2 b) { NONE_OP2F(F32_min(a.v[i], b.v[i])); }
 static inline F32x2 F32x2_max(F32x2 a, F32x2 b) { NONE_OP2F(F32_max(a.v[i], b.v[i])); }
 
-static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { return F32x2_max(mi, F32x2_min(ma, a)); }
-static inline F32x2 F32x2_saturate(F32x2 a) { NONE_OP2F(F32_saturate(a.v[i])); }
+static inline F32x2 F32x2_clamp(F32x2 a, F32x2 mi, F32x2 ma) { NONE_OP2F(F32_clamp(a.v[i], mi.v[i], ma.v[i])); }
+static inline F32x2 F32x2_saturate(F32x2 a) { return F32x2_clamp(a, F32x2_zero, F32x2_one); }
 
 //Transcedendals
 

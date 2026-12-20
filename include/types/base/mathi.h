@@ -63,6 +63,7 @@ static const U64 U64_EXP10[] = {
 //SafeDiv gives 0 instead of dividing by zero.
 #define XINT_OP(T, TUint, TLimit, TSigned)                                                              \
 ARIT_OP(T);                                                                                             \
+static inline T T##_clamp(T v, T mi, T ma) { return T##_max(mi, T##_min(ma, v)); }                      \
 static inline T T##_exp10(T v) {                                                                        \
 	return                                                                                              \
 		(TUint)v >= (TUint)sizeof(U64_EXP10) / sizeof(U64) || U64_EXP10[v] >= (TLimit) ?                \

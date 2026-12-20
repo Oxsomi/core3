@@ -99,6 +99,7 @@ void Test_vec2f(Test *test) {
 	volatile F32 zero = 0;
 	const F32x2 nanAndTwo = F32x2_create2(0 / zero, 2);
 	Test_assert(test, "F32x2_saturate NaN", !F32x2_neq2(F32x2_saturate(nanAndTwo), F32x2_create2(0, 1)));
+	Test_assert(test, "F32x2_clamp NaN", !F32x2_neq2(F32x2_clamp(nanAndTwo, F32x2_xx2(-1), F32x2_one), F32x2_create2(-1, 1)));
 
 	Test_assert(test, "F32x2_sign",       !F32x2_neq2(F32x2_sign(F32x2_create2(-3, 4)),         F32x2_create2(-1, 1)));
 	Test_assert(test, "F32x2_abs",        !F32x2_neq2(F32x2_abs(F32x2_create2(-3, 4)),          F32x2_create2(3, 4)));
