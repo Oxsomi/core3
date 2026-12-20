@@ -154,4 +154,4 @@ Bool Ray##T##_intersectTriangle(                                                
 
 RAY_IMPL(F32, f);
 
-//RAY_IMPL(F64, );        TODO: see MAT_FUNC(F64) in mat.h
+//RAY_IMPL(F64, );        TODO

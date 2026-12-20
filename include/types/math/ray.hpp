@@ -48,7 +48,7 @@ namespace oxc {
 		[[nodiscard]] F32x4 origin() const noexcept { return r.origin; }
 		[[nodiscard]] F32x4 direction() const noexcept { return r.direction; }
 
-		//The ray under a viewport point; the conventions are on the C side in ray.h
+		//The ray under a viewport point
 		[[nodiscard]] static bool fromViewport(
 			const F32x4x4 &inverseViewProjection, c::F32 x, c::F32 y, RayF32 &ray
 		) noexcept {
