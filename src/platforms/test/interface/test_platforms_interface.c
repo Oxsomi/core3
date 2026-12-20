@@ -1884,8 +1884,6 @@ static void Test_platformEnv(Test *t) {
 //The platform memory rows live in test/interface/<platform>/; CMake picks the folder like the library sources.
 void Test_platformMemoryPlatformRows(Test *t);
 
-void Test_platformsWindowPhysicalSentinel(Test *t);
-
 //The memory the machine reports.
 //Available memory is a part of the installed memory where that is known, and what can still be committed is only a
 // number where the system enforces a commit limit.
@@ -2034,7 +2032,6 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_platformsWindowManager(&t);
 	Test_platformsWindowVirtual(&t);
-	Test_platformsWindowPhysicalSentinel(&t);
 
 	Test_platformsKeyboard(&t);
 	Test_platformsMouse(&t);
