@@ -18,17 +18,18 @@
 *  This is called dual licensing.
 */
 
-//graphics/test/interface/test_graphics_wait_frame_dx_stub.c
+//graphics/test/interface/test_graphics_wait_frame_dx_stub.cpp
 //Stand-in for the d3d12 wait-frame helper where the D3D12 backend is not linked statically; those rows skip on false.
 
-#include "graphics/generic/device.h"
+extern "C" {
+	#include "graphics/generic/device.h"
+}
 
-//In C rather than C++: the test declares these symbols extern "C" and CMake swaps this stand-in for the real D3D12
-// helper by the stub's .c name; the real helper must be C (the D3D12 headers declare their COM interfaces for C)
+//The test declares these symbols extern "C" and CMake swaps this stand-in for the real D3D12 helper by the stub's name
 
 //The commit fence values: false, since this build cannot reach the D3D12 backend at all
 
-Bool TestGraphics_dxFences(
+extern "C" Bool TestGraphics_dxFences(
 	GraphicsDeviceRef *deviceRef, U8 slot, U64 *fenceId, U64 *frameFence, U64 *flushFence, U64 *completed
 ) {
 
@@ -44,7 +45,7 @@ Bool TestGraphics_dxFences(
 
 //Holds the graphics queue: false, since this build cannot reach the D3D12 backend at all
 
-Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
+extern "C" Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
 
 	(void) deviceRef;
 	(void) hold;
@@ -52,7 +53,7 @@ Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
 	return false;
 }
 
-void TestGraphics_dxReleaseQueue(void *hold) {
+extern "C" void TestGraphics_dxReleaseQueue(void *hold) {
 
 	(void) hold;
 }

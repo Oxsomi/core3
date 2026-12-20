@@ -2450,7 +2450,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	//Read back and resolve the timestamps of the frame that used this slot framesInFlight submits ago, now that its
 	// fence has proven it done, unless its waitFrame read them already.
 
-	if (device->submitId > device->framesInFlight && slotWasPending)
+	if(device->submitId > device->framesInFlight && slotWasPending)
 		VkGraphicsDevice_readTimings(device, device->fifId, alloc);
 
 	//Acquire swapchain images

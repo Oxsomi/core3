@@ -721,7 +721,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	const Bool nextSkipped = cpuAdapter && queried && nextDone;
 
-	if (nextSkipped)
+	if(nextSkipped)
 		Test_print(
 			t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy rows are skipped "
 			"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
@@ -855,7 +855,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		const Bool behindSkipped = dev.info().type == EGraphicsDeviceType_CPU && waited && stallDone;
 
-		if (behindSkipped)
+		if(behindSkipped)
 			Test_print(
 				t, "The CPU adapter finished the stall frame before frameDone was asked, so the busy row is skipped "
 				"(frames complete in order; the queue hold covers busy where the test links the D3D12 backend)"
@@ -945,6 +945,12 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	//D3D12 only: the queue holds the frame behind the test's fence, so frameDone is false and a second thread's waitFrame
 	// cannot return until the fence is signalled. frameDone is asked first: the waiter holds the device's lock while it waits.
+
+	//Web without pthreads can't spawn the waiting thread.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		return;
+	#endif
 
 	void *hold = nullptr;
 
