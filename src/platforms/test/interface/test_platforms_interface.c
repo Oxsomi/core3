@@ -2050,6 +2050,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowCopyResize(&t);
 
 	Test_platformsKeyboard(&t);
+
 	#if _PLATFORM_TYPE == PLATFORM_LINUX
 		Test_platformKeyboardPlatformRows(&t);
 		Test_platformsKbFocusRows(&t);

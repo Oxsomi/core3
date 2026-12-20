@@ -21,6 +21,7 @@
 //platforms/test/functional/test_platforms_functional_focus.cpp
 
 #include "platforms/window.hpp"
+#include "types/container/string.hpp"
 
 namespace oxc { namespace c {
 	#include "platforms/window_manager.h"
@@ -53,29 +54,20 @@ static void onFocusKey(Window *w, InputDevice *dev, InputHandle h, Bool down) {
 	const U32 i = w == f20.windows[1];
 	++f20.keys[i];
 
-	C8 msg[64] = { 0 };
-	const C8 *prefix = i ? "Window B received: " : "Window A received: ";
-
-	U32 len = 0;
-
-	while(prefix[len]) {
-		msg[len] = prefix[len];
-		++len;
-	}
-
 	const CharString name = InputDevice_getName(dev, h);
 
-	for(U64 j = 0; j < CharString_length(name) && len < sizeof(msg) - 1; ++j)
-		msg[len++] = name.ptr[j];
+	oxc::String msg(f20.t->alloc);
 
-	Test_print(f20.t, msg);
+	if(msg.format(&f20.t->err, "Window %c received: %.*s", i ? 'B' : 'A', (int) CharString_length(name), name.ptr))
+		Test_print(f20.t, (const C8*) msg.handle().ptr);
 }
 
 extern "C" void Test_functionalFocus(Test *t) {
 
 	Test_setModule(t, "F20/FocusTwoWindows");
 
-	f20 = F20State{}; f20.t = t;
+	f20 = F20State{};
+	f20.t = t;
 
 	WindowCallbacks wcbs = WindowCallbacks{};
 	wcbs.onDeviceButton = onFocusKey;
@@ -110,8 +102,6 @@ extern "C" void Test_functionalFocus(Test *t) {
 
 	Test_print(t, ">>> INTERACTIVE: Press keys in window A, switch to window B and press keys there (20s timeout) <<<");
 
-	waited = 0;
-
 	while((!f20.keys[0] || !f20.keys[1]) && waited < 20 * SECOND) {
 
 		WindowManager_step(&windowManager, NULL, NULL);
@@ -122,9 +112,6 @@ extern "C" void Test_functionalFocus(Test *t) {
 		Thread_sleep(16 * MS);
 		waited += 16 * MS;
 	}
-
-	if(!f20.keys[0] || !f20.keys[1])
-		Test_print(t, "WARN: not every window received a key within the timeout");
 
 	Test_assert(t, "operatorWindowA", f20.keys[0]);
 	Test_assert(t, "operatorWindowB", f20.keys[1]);
