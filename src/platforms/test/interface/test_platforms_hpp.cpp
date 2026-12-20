@@ -375,7 +375,6 @@ extern "C" {
 	}
 }
 
-//Defined in test/interface/<platform>/; the shared rows run through it.
 extern "C" void Test_platformsWaitPlatform(oxc::c::Test *t, oxc::c::WindowManager *manager);
 
 extern "C" void Test_platformsWaitEvents(oxc::c::Test *t) {

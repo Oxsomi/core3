@@ -2015,8 +2015,6 @@ static void Test_deferInterrupts(Test *t) {
 
 void Test_platformsEnvHpp(Test *t);
 
-//Defined in the C++ TU test_platforms_hpp.cpp.
-
 void Test_platformsWaitEvents(Test *t);
 
 // -- entry point ---------------------------------------------------------------

@@ -119,7 +119,7 @@ namespace oxc {
 
 			c::Bool terminate() noexcept { return c::Window_terminate(self); }
 
-			//Asks the platform to wake the loop so the next step draws; thread-safe, see platforms/window.h.
+			//Asks the platform to wake the loop so the next step draws; thread-safe.
 
 			c::Bool requestRedraw() noexcept { return c::Window_requestRedraw(self); }
 
