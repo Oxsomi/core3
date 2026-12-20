@@ -4,6 +4,11 @@
 		"output": "include/types/base/time.hpp",
 		"type": "Time",
 		"staticOnly": true,
+		"paramDefaults": {
+			"Time_monotonic": {
+				"frequency": "nullptr"
+			}
+		},
 		"doc": [
 			"Time has no instance state in C - every function is a free function over Ns - so this is a",
 			"namespace, not a class."

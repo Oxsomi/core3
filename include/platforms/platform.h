@@ -221,6 +221,10 @@ static inline Bool Platform_setKeyboardVisible(Bool isVisible) {
 
 void Platform_cleanup();                //Call on exit
 
+//Ends the process at once with code: no cleanup, no atexit handlers and no stdio flush. For a thread that is stuck and
+// can't be joined (a wedged device in a test), where a normal exit would wait on it.
+void Platform_exit(I32 code);
+
 //Whole pages from the OS, page aligned and outside the allocator: for memory a driver imports or maps (a graphics
 // device's breadcrumbs) rather than memory the app works in. NULL on failure; free with the size that was asked.
 

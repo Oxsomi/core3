@@ -23,6 +23,12 @@
 #pragma once
 
 #include "types/test/test.h"
+#include "types/container/texture_format.h"
+#include "formats/dds/dds_headers.h"
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
 
 void Test_DDSLegacyVariants(Test *t);
 
@@ -51,3 +57,11 @@ void Test_DDSSortComparator(Test *t);
 void Test_DDSWriteFailedWrites(Test *t);
 void Test_DDSWriteOffsetOverflow(Test *t);
 void Test_DDSWriteHugeExtents(Test *t);
+void Test_DDSReadReasons(Test *t);  //Defined in the C++ TU test_dds_read_reasons.cpp
+
+DDSHeaderMax makeHeader(U32 w, U32 h, U32 mips, EDDSFlag flags);
+void makeDX10(DDSHeaderMax *d, DXFormat format, EDX10Dim dim, U32 arraySize, EDX10Misc misc);
+
+#ifdef __cplusplus
+	}
+#endif
