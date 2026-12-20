@@ -1021,9 +1021,12 @@ Bool GraphicsDeviceRef_create(
 			1, 0, "GraphicsDeviceRef_create()::*deviceRef wasn't NULL, probably indicates memleak"
 		));
 
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
+
+	gotoIfError3(clean, GraphicsDeviceInfo_checkUsable(info, instance->alloc, e_rr));
+
 	//Create RefPtr
 
-	GraphicsInstance *instance = GraphicsInstanceRef_ptr(instanceRef);
 	alloc = instance->alloc;
 
 	gotoIfError3(clean, RefPtr_create(&instance->types.device, deviceRef, e_rr));
@@ -2177,6 +2180,11 @@ Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 new
 		newAllocations[i] = (AllocationBuffer) { 0 };
 	}
 
+	//The automatic shrink counts its 64 frames from here: what a frame uploads is only noted when its slot comes around
+	// again, so a load could lose the buffer it just grew
+
+	device->stagingQuietFrames = 0;
+
 clean:
 
 	for(U64 i = 0; i < sizeof(newAllocations) / sizeof(newAllocations[0]); ++i)
@@ -2262,6 +2270,10 @@ static Bool GraphicsDeviceRef_resizeStagingReadbackBuffer(GraphicsDeviceRef *dev
 		device->stagingReadbackAllocations[i] = newAllocations[i];
 		newAllocations[i] = (AllocationBuffer) { 0 };
 	}
+
+	//The automatic shrink counts its 64 frames from here, so the frames that grew the buffer keep it
+
+	device->stagingReadbackQuietFrames = 0;
 
 clean:
 

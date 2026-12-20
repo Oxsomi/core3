@@ -343,6 +343,27 @@ else()
 
 endif()
 
+# Keeps the build machine's folders out of the binaries: the source folder becomes ., the build folder build, and OxC3's
+# own folder oxc3 when another project includes this file.
+
+get_filename_component(oxc3Root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(pathMaps "${CMAKE_SOURCE_DIR}=." "${CMAKE_BINARY_DIR}=build")
+
+if(NOT oxc3Root STREQUAL CMAKE_SOURCE_DIR)
+	list(APPEND pathMaps "${oxc3Root}=oxc3")
+endif()
+
+if(isClangCl)
+	list(TRANSFORM pathMaps PREPEND "/clang:-ffile-prefix-map=")
+elseif(MSVC)
+	list(TRANSFORM pathMaps PREPEND "/pathmap:")
+	list(APPEND pathMaps "/experimental:deterministic")
+else()
+	list(TRANSFORM pathMaps PREPEND "-ffile-prefix-map=")
+endif()
+
+list(APPEND OXC3_BUILD_COMPILE_OPTIONS ${pathMaps})
+
 # Called after src declares its targets. BEFORE keeps directory defaults ahead of local overrides (e.g. the preload helper).
 
 function(oxc3_apply_build_options directory)

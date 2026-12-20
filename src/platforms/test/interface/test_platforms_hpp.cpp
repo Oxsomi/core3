@@ -349,3 +349,48 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 
 	Test_setEnv(t, name, NULL);
 }
+
+//Manager::create stores the Registry and the user payload in one block; the test checks a sum that would wrap.
+//The window it opens is virtual, so the test stays headless.
+
+extern "C" void Test_platformsManagerHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "Window/Manager (C++)");
+
+	const U64 overflow = U64_MAX - sizeof(win::Registry) + 1;
+
+	win::Manager manager;
+	WindowManagerCallbacks managerCallbacks{};
+	win::Callbacks callbacks{};
+	Error err = Error_none();
+
+	if(!Test_assert(t, "create with payload", manager.create(managerCallbacks, sizeof(U64), &err)))
+		goto clean;
+
+	Test_assert(t, "payload reachable", manager.data<U64>() != nullptr);
+
+	err = Error_none();
+	Test_assert(
+		t, "sum overflow refused",
+		!manager.create(managerCallbacks, overflow, &err) && err.genericError == EGenericError_Overflow &&
+		err.paramId == 1 && err.paramValue0 == overflow && err.paramValue1 == sizeof(win::Registry)
+	);
+
+	Test_assert(t, "null error sink refused", !manager.create(managerCallbacks, overflow, nullptr));
+
+	//The refusal left the existing manager alone: it still opens a virtual window and keeps its payload.
+
+	Test_assert(
+		t, "virtual window after refusal",
+		manager.createWindow(callbacks, I32x2_create2(64, 64), "manager hpp", 0, &err, EWindowType_Virtual)
+	);
+
+	Test_assert(t, "window visible", (bool) manager.window(0));
+	Test_assert(t, "payload after refusal", manager.data<U64>() != nullptr);
+
+clean:
+	manager.release();
+}

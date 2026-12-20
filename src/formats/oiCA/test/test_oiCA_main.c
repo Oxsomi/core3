@@ -72,6 +72,7 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CAWriteCursorSize(&t);
 	Test_CAReadHugeCounts(&t);
 	Test_CAReadForgedEncryptedCounts(&t);
+	Test_CAReadRefusals(&t);
 	Test_CARefCopies(&t);
 	Test_CAFolderFileLimit(&t);
 	Test_CADateFlags(&t);
@@ -93,6 +94,7 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CASerializeEncryptedTamper(&t);
 	Test_CASerializeMultipleFiles(&t);
 	Test_CASerializeStreamBacked(&t);
+	Test_CAAddNames(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 

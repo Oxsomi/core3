@@ -106,9 +106,6 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 	const c::Bool hasBindless = (dev.info().capabilities.flags.features & c::EGraphicsFeatures_Bindless) != 0;
 
-	//Declared in the order the destructors have to unwind in reverse.
-	//The table reads the layout while it's being freed but never took a ref on it, so it has to go first.
-
 	DescriptorHeap heap;
 	DescriptorLayout layout;
 	DescriptorTable table;
@@ -205,7 +202,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 
 		Test_assert(t, "subpassComputeRefused",
 			!dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassRefused, &subpassErr) &&
-			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && !subpassErr.errorSubId
+			subpassErr.genericError == EGenericError_InvalidState && !subpassErr.paramId && subpassErr.errorSubId == 9
 		);
 
 		subpass.visibility = 1 << EGfxPipelineStage_Pixel;
@@ -214,6 +211,51 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "subpassPixelAccepted",
 				dev.createDescriptorLayout(subpassInfo, "Test descriptor layout", subpassAccepted, e_rr)
 			);
+	}
+
+	//Overlapping bindings and bindless arrays that are too large
+
+	{
+		using namespace oxc::c;
+
+		const EGfxRegisterType type = EGfxRegisterType_ByteAddressBuffer;
+		const Bool isVulkan = dev.api() == EGraphicsApi_Vulkan;
+
+		const struct {
+			const C8 *name;
+			DescriptorBinding bindings[2];
+			Bool allowed;
+		} rows[] = {
+			{ "sameBinding", { Test_makeBinding(type, 1, 0, 5), Test_makeBinding(type, 1, 0, 5) }, false },
+			{ "otherSpace", { Test_makeBinding(type, 1, 0, 5), Test_makeBinding(type, 1, 1, 5) }, true },
+			{ "insideArray", { Test_makeBinding(type, 4, 0, 0), Test_makeBinding(type, 1, 0, 3) }, isVulkan }
+		};
+
+		for(const auto &row : rows) {
+
+			DescriptorLayoutInfo layoutInfo{};
+			Test_assert(t, row.name, ListDescriptorBinding_createRefConst(row.bindings, 2, &layoutInfo.bindings, e_rr));
+
+			gfx::DescriptorLayout result;
+			Error err = Error_none();
+			const Bool created = dev.createDescriptorLayout(layoutInfo, "Test overlapping bindings", result, &err);
+			Test_assert(t, row.name, created == row.allowed);
+			Test_assert(t, row.name, created || (err.genericError == EGenericError_InvalidOperation && err.errorSubId == 3));
+		}
+
+		for(U32 i = 0; i < 2 && hasBindless; ++i) {
+
+			const DescriptorBinding array = Test_makeBinding(type, BindlessDescriptor_MaxArrayCount + i, 0, 2);
+			DescriptorLayoutInfo layoutInfo{};
+			layoutInfo.flags = EDescriptorLayoutFlags_AllowBindlessAny;
+			Test_assert(t, "bindlessArray", ListDescriptorBinding_createRefConst(&array, 1, &layoutInfo.bindings, e_rr));
+
+			gfx::DescriptorLayout result;
+			Error err = Error_none();
+			const Bool created = dev.createDescriptorLayout(layoutInfo, "Test bindless array", result, &err);
+			Test_assert(t, "bindlessArraySize", created == !i);
+			Test_assert(t, "bindlessArrayError", created || err.errorSubId == 4);
+		}
 	}
 
 	//A heap of its own, sized for exactly the 9 buffer descriptors the layout declares.
@@ -444,6 +486,119 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
 		}
 	}
+
+	//The table still works after the caller released the layout
+
+	{
+		using namespace oxc::c;
+
+		DescriptorLayoutInfo refInfo{};
+		DescriptorHeapInfo refHeapInfo{};
+		refHeapInfo.maxBuffersRW = 9;
+		refHeapInfo.maxDescriptorTables = 1;
+
+		gfx::DescriptorHeap refHeap;
+		gfx::DescriptorLayout refLayout;
+		gfx::DescriptorTable refTable;
+
+		const Bool created =
+			ListDescriptorBinding_createRefConst(bindings, 3, &refInfo.bindings, e_rr) &&
+			dev.createDescriptorHeap(refHeapInfo, "Test ref heap", refHeap, e_rr) &&
+			dev.createDescriptorLayout(refInfo, "Test ref layout", refLayout, e_rr) &&
+			refHeap.createTable(refLayout, "Test ref table", refTable, EDescriptorTableFlags_None, e_rr);
+
+		if(!Test_assert(t, "refCreate", created))
+			return;
+
+		Test_assert(t, "refTableKeepsLayout", AtomicI64_load(&refLayout.handle()->refCount) == 2);
+		refLayout.release();
+
+		const Descriptor refDesc = Descriptor_buffer(buffer.handle(), 0, 0, nullptr, 0);
+		Test_assert(t, "refSetThroughTable", refTable.set(2, 0, refDesc, false, e_rr));
+		Test_assert(t, "refUnsetThroughTable", refTable.unset(2, 0, 1, e_rr));
+	}
+}
+
+// -- Counter placement: an append/consume counter offset must be 4096 byte aligned ---
+
+extern "C" void Test_graphicsDescriptorCounter(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Error *e_rr = &t->err;
+
+	Test_setModule(t, "DescriptorTable/counter");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+
+	//An append/consume binding carries the write flag, and a structured buffer's stride can't be 0.
+
+	DescriptorBinding atomicBinding = Test_makeBinding(
+		(EGfxRegisterType)(EGfxRegisterType_StructuredBufferAtomic | EGfxRegisterType_IsWrite), 1, 0, 0
+	);
+
+	atomicBinding.structedBufferStride = 4;
+
+	CharString bindingNames[1] = { gfx::name("counterBuffers") };
+
+	gfx::DescriptorLayout layout;
+	gfx::DescriptorHeap heap;
+	gfx::DescriptorTable table;
+	gfx::DeviceBuffer resource, counter;
+
+	DescriptorLayoutInfo info{};
+
+	Test_assert(t, "bindingsRef", ListDescriptorBinding_createRefConst(&atomicBinding, 1, &info.bindings, e_rr));
+	Test_assert(t, "namesRef", ListCharString_createRefConst(bindingNames, 1, &info.bindingNames, e_rr));
+
+	DescriptorHeapInfo heapInfo{};
+	heapInfo.maxBuffersRW = 1;
+	heapInfo.maxDescriptorTables = 1;
+
+	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Test counter heap", heap, e_rr)))
+		return;
+
+	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(info, "Test counter layout", layout, e_rr)))
+		return;
+
+	if(!Test_assert(t, "tableCreate", heap.createTable(
+		layout, "Test counter table", table, EDescriptorTableFlags_None, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "resourceCreate", dev.createBuffer(
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderWrite, "Test counter resource", 256, resource,
+		nullptr, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "counterCreate", dev.createBuffer(
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Test counter buffer", 8192, counter, nullptr, e_rr
+	)))
+		return;
+
+	Error unalignedErr = Error_none();
+
+	const Descriptor unalignedDesc = Descriptor_buffer(resource.handle(), 0, 0, counter.handle(), 16);
+	const Bool unalignedRefused = !table.set(0, 0, unalignedDesc, false, &unalignedErr);
+
+	Test_assert(t, "counterOffsetUnaligned", unalignedRefused &&
+		unalignedErr.genericError == EGenericError_InvalidParameter && unalignedErr.paramId == 3 &&
+		unalignedErr.errorSubId == 1
+	);
+
+	//An aligned offset reaches the next check, the shader write flag that this counter buffer doesn't have
+
+	Error alignedErr = Error_none();
+
+	const Descriptor alignedDesc = Descriptor_buffer(resource.handle(), 0, 0, counter.handle(), 4096);
+	const Bool alignedRefused = !table.set(0, 0, alignedDesc, false, &alignedErr);
+
+	Test_assert(t, "counterOffsetAligned", alignedRefused &&
+		alignedErr.genericError == EGenericError_InvalidParameter && alignedErr.paramId == 3 &&
+		alignedErr.errorSubId == 0
+	);
 }
 
 // -- 40. Descriptor allocation: filling a binding, recycling, resources in flight -

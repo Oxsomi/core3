@@ -49,7 +49,7 @@ Bool SRFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(!offset || !srFile)
 		retError(clean, Error_nullPointer(!offset ? 1 : 4, "SRFile_read()::srFile and offset are required"));
 
-	if(srFile->nodes.length || srFile->names.entryStrings.length)
+	if(srFile->nodes.length || DLFile_isAllocated(&srFile->names) || srFile->names.cache.ptr)
 		retError(clean, Error_invalidParameter(4, 0, "SRFile_read()::srFile is already present, possible memleak"));
 
 	if(*offset & 15)
