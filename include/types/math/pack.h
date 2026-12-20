@@ -160,6 +160,9 @@ static inline F32x4 F32x4_unpackF21x3(U64 packed) {
 	);
 }
 
+//A NaN channel packs as 0; the integer conversions below cannot take NaN.
+static inline F32 F32_packNaNToZero(F32 v) { return F32_isNaN(v) ? 0 : v; }
+
 //RGB9E5
 
 //DXGI_FORMAT_R9G9B9E5_SHAREDEXP, the layout @pack.hlsli reads:
@@ -170,18 +173,16 @@ static inline F32x4 F32x4_unpackF21x3(U64 packed) {
 //
 //Written out rather than approximated: a value written here is read back by the shader through unpackRGB9E5,
 // so a disagreement between the two is a BIAS rather than a rounding error.
+//
+//NaN channels pack as 0.
 
 static inline U32 U32_packRGB9E5(F32x4 v) {
 
 	const F32 maxV = (511.0f / 512) * 65536;               //((2^9-1)/2^9) * 2^(31-15)
 
-	//NaN passes F32_clamp untouched and would poison the exponent; max against zero maps it (and -0) to +0 first
-
-	const F32x4 c = F32x4_max(v, F32x4_zero());
-
-	const F32 r = F32_clamp(F32x4_x(c), 0, maxV);
-	const F32 g = F32_clamp(F32x4_y(c), 0, maxV);
-	const F32 b = F32_clamp(F32x4_z(c), 0, maxV);
+	const F32 r = F32_clamp(F32_packNaNToZero(F32x4_x(v)), 0, maxV);
+	const F32 g = F32_clamp(F32_packNaNToZero(F32x4_y(v)), 0, maxV);
+	const F32 b = F32_clamp(F32_packNaNToZero(F32x4_z(v)), 0, maxV);
 
 	const F32 maxC = F32_max(r, F32_max(g, b));
 
@@ -222,13 +223,15 @@ static inline F32x4 F32x4_unpackRGB9E5(U32 packed) {
 //DXGI_FORMAT_R10G10B10A2_UNORM, the layout @pack.hlsli reads: r | g<<10 | b<<20 | a<<30.
 //Three unorm10 channels and a unorm2, clamped to [0, 1] and rounded to nearest. 0 and 1 are exact, which is what an
 // albedo of exactly 1 (a furnace surface that loses nothing) needs.
+//
+//NaN channels pack as 0.
 
 static inline U32 U32_packRGB10A2(F32x4 v) {
 	return
-		(U32) F32_floor(F32_clamp(F32x4_x(v), 0, 1) * 1023 + 0.5f) |
-		((U32) F32_floor(F32_clamp(F32x4_y(v), 0, 1) * 1023 + 0.5f) << 10) |
-		((U32) F32_floor(F32_clamp(F32x4_z(v), 0, 1) * 1023 + 0.5f) << 20) |
-		((U32) F32_floor(F32_clamp(F32x4_w(v), 0, 1) * 3 + 0.5f) << 30);
+		(U32) F32_floor(F32_clamp(F32_packNaNToZero(F32x4_x(v)), 0, 1) * 1023 + 0.5f) |
+		((U32) F32_floor(F32_clamp(F32_packNaNToZero(F32x4_y(v)), 0, 1) * 1023 + 0.5f) << 10) |
+		((U32) F32_floor(F32_clamp(F32_packNaNToZero(F32x4_z(v)), 0, 1) * 1023 + 0.5f) << 20) |
+		((U32) F32_floor(F32_clamp(F32_packNaNToZero(F32x4_w(v)), 0, 1) * 3 + 0.5f) << 30);
 }
 
 static inline F32x4 F32x4_unpackRGB10A2(U32 packed) {
@@ -253,6 +256,8 @@ static inline F32x4 F32x4_unpackRGB10A2(U32 packed) {
 //
 //Snorm per axis is symmetric on purpose: -1, 0 and 1 all land exactly, so an axis aligned face normal survives
 // untouched, which is what the walls of any box are.
+//
+//A NaN projected component, which a zero vector or an infinite input also gives, packs as the centre word.
 
 static inline I32 I32_packRoundEven(F32 value) {
 
@@ -274,6 +279,9 @@ static inline U32 U32_packOct18(F32x4 n) {
 	const F32 sum = F32_abs(x) + F32_abs(y) + F32_abs(z);
 
 	F32 e[2] = { x / sum, y / sum };
+
+	if(F32_isNaN(e[0]) || F32_isNaN(e[1]))
+		return 256 | (256u << 9);
 
 	if(z < 0) {
 		const F32 ox = (1 - F32_abs(e[1])) * (e[0] >= 0 ? 1 : -1);
@@ -317,6 +325,8 @@ static inline F32x4 F32x4_unpackOct18(U32 packed) {
 //A unit vector as two snorm16 octahedral axes, x | y<<16, each stored biased by 32768 so the word is unsigned.
 //The layout @pack.hlsli's unpackOct32 reads, and what a SHADING normal wants: about 0.005 degrees, which no lobe
 // can tell from exact, in the four bytes a shading normal should cost.
+//
+//A NaN projected component, which a zero vector or an infinite input also gives, packs as the centre word.
 
 static inline U32 U32_packOct32(F32x4 n) {
 
@@ -324,6 +334,9 @@ static inline U32 U32_packOct32(F32x4 n) {
 	const F32 sum = F32_abs(x) + F32_abs(y) + F32_abs(z);
 
 	F32 e[2] = { x / sum, y / sum };
+
+	if(F32_isNaN(e[0]) || F32_isNaN(e[1]))
+		return 32768 | (32768u << 16);
 
 	if(z < 0) {
 		const F32 ox = (1 - F32_abs(e[1])) * (e[0] >= 0 ? 1 : -1);

@@ -287,6 +287,9 @@ Bool CAFile_rename(CAFile *caFile, CAHandle fileHandle, const Allocator *alloc, 
 	if (!CharString_isValidFileName(*name) || CharString_length(*name) > CAFile_maxFileNameSize)
 		retError(clean, Error_invalidParameter(3, 0, "CAFile_rename()::invalid name (bad chars or exceeds 96 chars)"));
 
+	if(!Buffer_isUTF8(CharString_bufferConst(*name), 1))
+		retError(clean, Error_invalidParameter(3, 1, "CAFile_rename()::name isn't valid UTF-8"));
+
 	CAHandle parent;
 
 	if (CAHandle_isFile(fileHandle)) {
@@ -462,6 +465,9 @@ CAHandle CAFile_add(
 
 	if (!CharString_isValidFileName(*name) || CharString_length(*name) > CAFile_maxFileNameSize)
 		retError(clean, Error_invalidParameter(2, 0, "CAFile_add()::invalid name (bad chars or exceeds 96 chars)"));
+
+	if(!Buffer_isUTF8(CharString_bufferConst(*name), 1))
+		retError(clean, Error_invalidParameter(2, 1, "CAFile_add()::name isn't valid UTF-8"));
 
 	U64 depth = 0;
 
