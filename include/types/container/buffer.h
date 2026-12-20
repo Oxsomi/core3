@@ -95,28 +95,6 @@ Bool Buffer_resize(
 
 Bool Buffer_combine(const Buffer *a, const Buffer *b, const Allocator *alloc, Buffer *output, Error *e_rr);
 
-//UTF-8 helpers
-
-typedef struct UnicodeCodePointInfo {
-	U8 chars, bytes, padding[2];
-	UnicodeCodePoint index;
-} UnicodeCodePointInfo;
-
-Bool Buffer_readAsUTF8(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
-Bool Buffer_writeAsUTF8(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
-Bool Buffer_readAsUTF16(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
-Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
-
-//If the threshold (%) is met, it is identified as (mostly) unicode.
-//If isUTF16 is set, it will try to find 2-byte width encoding (UTF16),
-//otherwise it uses 1-byte width (UTF8).
-//Both UTF16 and UTF8 can be variable length per codepoint.
-
-Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16);
-
-static inline Bool Buffer_isUTF8(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, false); }
-static inline Bool Buffer_isUTF16(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, true); }
-
 //What hash & encryption functions are good for:
 //
 //argon2id (Unsupported):

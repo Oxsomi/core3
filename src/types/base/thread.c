@@ -25,7 +25,6 @@
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
 #include "types/base/string_base.h"
-#include "types/base/unicode.h"
 #include "types/container/buffer.h"
 
 impl void Thread_freeExt(Thread *thread);
@@ -44,17 +43,8 @@ Bool Thread_setName(const C8 *name, Error *e_rr) {
 	if(length > 255)
 		retError(clean, Error_outOfBounds(0, length, 255, "Thread_setName()::name is longer than 255 bytes"));
 
-	UnicodeCodePoint c = 0;
-
-	for(U64 i = 0; i < length; ) {
-
-		const U8 bytes = UnicodeCodePoint_fromUTF8(name + i, length - i, &c);
-
-		if(!bytes)
-			retError(clean, Error_invalidParameter(0, 0, "Thread_setName()::name isn't valid UTF-8"));
-
-		i += bytes;
-	}
+	if(!Buffer_isUTF8(Buffer_createRefConst(name, length), 1))
+		retError(clean, Error_invalidParameter(0, 0, "Thread_setName()::name isn't valid UTF-8"));
 
 	gotoIfError3(clean, Thread_setNameExt(name, length, e_rr));
 

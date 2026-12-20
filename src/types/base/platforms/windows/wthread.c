@@ -187,10 +187,23 @@ Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	WCHAR wide[256] = { 0 };
+	//Thread_setName allows at most 255 bytes of UTF-8, which never takes more than 255 UTF-16 units,
+	// so the last unit stays the null terminator.
 
-	if(length && !MultiByteToWideChar(CP_UTF8, 0, name, (int) length, wide, 256))
-		retError(clean, Error_platformError(0, GetLastError(), "Thread_setName() MultiByteToWideChar failed"));
+	WCHAR wide[256] = { 0 };
+	const Buffer src = Buffer_createRefConst(name, length);
+	const Buffer dst = Buffer_createRef(wide, sizeof(wide) - sizeof(WCHAR));
+	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
+	U64 i = 0, j = 0;
+
+	while(i < length) {
+
+		gotoIfError3(clean, Buffer_readAsUTF8(src, i, &info, e_rr));
+		i += info.bytes;
+		U8 written = 0;
+		gotoIfError3(clean, Buffer_writeAsUTF16(dst, j, info.index, &written, e_rr));
+		j += written;
+	}
 
 	const HRESULT hr = SetThreadDescription(GetCurrentThread(), wide);
 
@@ -211,8 +224,29 @@ Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
 	if(FAILED(hr))
 		retError(clean, Error_platformError(0, (U64) hr, "Thread_getName() GetThreadDescription failed"));
 
-	if(!WideCharToMultiByte(CP_UTF8, 0, wide, -1, buffer, (int) capacity, NULL, NULL))
-		retError(clean, Error_platformError(0, GetLastError(), "Thread_getName() WideCharToMultiByte failed"));
+	U64 units = 0;
+
+	while(wide[units])
+		++units;
+
+	const Buffer src = Buffer_createRefConst(wide, units * sizeof(U16));
+	const Buffer dst = Buffer_createRef(buffer, capacity);
+	UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
+	U64 i = 0, j = 0;
+
+	while(i < Buffer_length(src)) {
+
+		gotoIfError3(clean, Buffer_readAsUTF16(src, i, &info, e_rr));
+		i += info.bytes;
+		U8 written = 0;
+		gotoIfError3(clean, Buffer_writeAsUTF8(dst, j, info.index, &written, e_rr));
+		j += written;
+	}
+
+	if(j >= capacity)
+		retError(clean, Error_outOfBounds(1, j + 1, capacity, "Thread_getName() no space for null terminator"));
+
+	buffer[j] = 0;
 
 clean:
 	if(wide)

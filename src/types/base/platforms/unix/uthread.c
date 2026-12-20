@@ -30,6 +30,7 @@
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
+#include "types/base/string_base.h"
 #include "types/base/platform_types.h"
 
 #include <time.h>
@@ -234,13 +235,7 @@ Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
 	C8 local[64] = { 0 };
 	const U64 limit = _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID ? 15 : 63;
 
-	if (length > limit) {
-
-		length = limit;
-
-		while((name[length] & 0xC0) == 0x80)        //Don't cut a code point in half
-			--length;
-	}
+	length = CharString_clampLengthUTF8(CharString_createRefSizedConst(name, length, true), limit);
 
 	Buffer_memcpy(Buffer_createRef(local, length), Buffer_createRefConst(name, length));
 

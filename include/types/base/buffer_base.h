@@ -26,6 +26,7 @@
 #include "types/base/constants.h"
 #include "types/base/c8.h"
 #include "types/base/algorithm.h"
+#include "types/base/unicode.h"
 
 //The copies and fills below: gcc and clang take their builtins, which need no header, and MSVC what vcruntime_string.h
 // declares, the part of string.h they live in, as atomic.h takes intrin0.h over intrin.h.
@@ -346,6 +347,28 @@ static inline Bool Buffer_isAscii(const Buffer buf) {
 
 	return !!Buffer_length(buf);
 }
+
+//UTF-8 helpers
+
+typedef struct UnicodeCodePointInfo {
+	U8 chars, bytes, padding[2];
+	UnicodeCodePoint index;
+} UnicodeCodePointInfo;
+
+Bool Buffer_readAsUTF8(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
+Bool Buffer_writeAsUTF8(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
+Bool Buffer_readAsUTF16(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr);
+Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr);
+
+//If the threshold (%) is met, it is identified as (mostly) unicode.
+//If isUTF16 is set, it will try to find 2-byte width encoding (UTF16),
+//otherwise it uses 1-byte width (UTF8).
+//Both UTF16 and UTF8 can be variable length per codepoint.
+
+Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16);
+
+static inline Bool Buffer_isUTF8(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, false); }
+static inline Bool Buffer_isUTF16(const Buffer buf, F32 threshold) { return Buffer_isUnicode(buf, threshold, true); }
 
 //Every byte is zero when the first is and each byte equals the one after it, which is one memcmp at libc's own speed.
 //An empty buffer holds no non-zero byte, so it counts as zero.

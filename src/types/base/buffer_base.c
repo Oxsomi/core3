@@ -23,6 +23,7 @@
 #include "types/base/buffer_base.h"
 #include "types/base/error.h"
 #include "types/base/constants.h"
+#include "types/base/unicode.h"
 
 #include <string.h>
 
@@ -311,4 +312,197 @@ static void *(*volatile memset_secure)(void *, int, size_t) = memset;
 void Buffer_clearAllSecure(Buffer buf) {
 	if(buf.ptr && !Buffer_isConstRef(buf))
 		memset_secure(buf.ptrNonConst, 0, Buffer_length(buf));
+}
+
+//UTF-8
+//https://en.wikipedia.org/wiki/UTF-8
+
+Bool Buffer_readAsUTF8(Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!codepoint)
+		retError(clean, Error_nullPointer(3, "Buffer_readAsUTF8()::codepoint is required"));
+
+	if(i >= Buffer_length(buf))
+		retError(clean, Error_outOfBounds(0, i, Buffer_length(buf), "Buffer_readAsUTF8() out of bounds"));
+
+	const C8 lead = (C8) buf.ptr[i];
+	const U64 left = Buffer_length(buf) - i;
+
+	if((U8) lead < 0x80 && !C8_isValidAscii(lead))
+		retError(clean, Error_invalidParameter(0, 0, "Buffer_readAsUTF8()::buf[i] didn't contain valid ascii"));
+
+	UnicodeCodePoint c = 0;
+	const U8 bytes = UnicodeCodePoint_fromUTF8((const C8*) buf.ptr + i, left, &c);
+
+	//A sequence the buffer cuts off is out of bounds, whatever its bytes say
+
+	if(!bytes && UnicodeCodePoint_leadLengthUTF8(lead) > left)
+		retError(clean, Error_outOfBounds(1, i, Buffer_length(buf), "Buffer_readAsUTF8()::buf UTF8 ended unexpectedly"));
+
+	if(!bytes)
+		retError(clean, Error_invalidParameter(0, 1, "Buffer_readAsUTF8()::buf[i] didn't start valid UTF8"));
+
+	*codepoint = (UnicodeCodePointInfo) { .chars = bytes, .bytes = bytes, .index = c };
+
+clean:
+	return s_uccess;
+}
+
+Bool Buffer_writeAsUTF8(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(Buffer_isConstRef(buf))
+		retError(clean, Error_constData(0, 0, "Buffer_writeAsUTF8()::buf should be writable"));
+
+	if(codepoint >= 0xD800 && codepoint <= 0xDFFF)
+		retError(clean, Error_invalidParameter(2, 0, "Buffer_writeAsUTF8()::codepoint is a surrogate"));
+
+	if(codepoint > 0x10FFFF)
+		retError(clean, Error_invalidParameter(2, 0, "Buffer_writeAsUTF8()::codepoint out of bounds (>0x10FFFF)"));
+
+	const U8 length = UnicodeCodePoint_lengthUTF8(codepoint);
+
+	if(i > Buffer_length(buf) || Buffer_length(buf) - i < length)
+		retError(clean, Error_outOfBounds(0, i + length, Buffer_length(buf), "Buffer_writeAsUTF8()::i out of bounds"));
+
+	UnicodeCodePoint_toUTF8(codepoint, (C8*) buf.ptrNonConst + i, length);
+
+	if(bytes)
+		*bytes = length;
+
+clean:
+	return s_uccess;
+}
+
+//https://en.wikipedia.org/wiki/UTF-16
+
+Bool Buffer_readAsUTF16(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!codepoint)
+		retError(clean, Error_nullPointer(3, "Buffer_readAsUTF16()::codepoint is required"));
+
+	if(i > Buffer_length(buf) || Buffer_length(buf) - i < 2)
+		retError(clean, Error_outOfBounds(0, i, Buffer_length(buf), "Buffer_readAsUTF16() out of bounds"));
+
+	//1 U16
+
+	const U16 v0 = Buffer_readU16(buf, i, NULL, NULL);
+	i += 2;
+
+	if (v0 < 0xD800 || v0 > 0xDFFF) {
+
+		if(v0 <= 0x7F && !C8_isValidAscii((C8) v0))
+			retError(clean, Error_invalidParameter(0, 0, "Buffer_readAsUTF16()::buf[i] didn't contain valid ascii"));
+
+		*codepoint = (UnicodeCodePointInfo) { .chars = 1, .bytes = 2, .index = v0 };
+		goto clean;
+	}
+
+	if((v0 - 0xD800) >= (1 << 10))
+		retError(clean, Error_invalidParameter(0, 1, "Buffer_readAsUTF16()::buf[i] didn't contain valid UTF16"));
+
+	//2 U16s
+
+	if(i + 2 > Buffer_length(buf))
+		retError(clean, Error_outOfBounds(1, i, Buffer_length(buf), "Buffer_readAsUTF16()::buf UTF16 ended unexpectedly"));
+
+	const U16 v1 = Buffer_readU16(buf, i, NULL, NULL);
+
+	if(v1 < 0xDC00 || (v1 - 0xDC00) >= (1 << 10))
+		retError(clean, Error_invalidParameter(0, 2, "Buffer_readAsUTF16()::buf[i + 1] had invalid encoding"));
+
+	*codepoint = (UnicodeCodePointInfo) {
+		.chars = 2, .bytes = 4, .index = (((U32) v0 - 0xD800) << 10) + (v1 - 0xDC00) + 0x10000
+	};
+	
+clean:
+	return s_uccess;
+}
+
+Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8 *bytes, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(Buffer_isConstRef(buf))
+		retError(clean, Error_constData(0, 0, "Buffer_writeAsUTF16()::buf should be writable"));
+
+	if(codepoint >= 0xD800 && codepoint <= 0xDFFF)
+		retError(clean, Error_invalidParameter(2, 0, "Buffer_writeAsUTF16()::codepoint is a surrogate"));
+
+	if (codepoint <= 0xFFFF) {
+
+		if(i > Buffer_length(buf) || Buffer_length(buf) - i < 2)
+			retError(clean, Error_outOfBounds(0, i + 2, Buffer_length(buf), "Buffer_writeAsUTF16()::i out of bounds"));
+
+		if(bytes)
+			*bytes = 2;
+
+		Buffer_writeU16(buf, i, (U16) codepoint, NULL);
+		goto clean;
+	}
+
+	if (codepoint <= 0x10FFFF) {
+
+		if(i > Buffer_length(buf) || Buffer_length(buf) - i < 4)
+			retError(clean, Error_outOfBounds(0, i + 4, Buffer_length(buf), "Buffer_writeAsUTF16()::i + 4 out of bounds"));
+
+		if(bytes)
+			*bytes = 4;
+
+		const U32 pair = codepoint - 0x10000;
+
+		Buffer_writeU16(buf, i,     0xD800 | (U16) (pair >> 10), NULL);
+		Buffer_writeU16(buf, i + 2, 0xDC00 | (U16) (pair & 1023), NULL);
+		goto clean;
+	}
+
+	retError(clean, Error_invalidParameter(2, 0, "Buffer_writeAsUTF16()::codepoint out of bounds (>0x10FFFF)"));
+
+clean:
+	return s_uccess;
+}
+
+//Detect unicode
+
+Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16) {
+
+	if (!Buffer_length(buf))
+		return true;
+
+	threshold = 1 - threshold;
+
+	U64 i = 0;
+	F64 counter = 0;
+	const F64 invLen = 1.0 / (F64) Buffer_length(buf);
+	const U64 minWidth = isUTF16 ? 2 : 1;
+
+	if(Buffer_length(buf) & (minWidth - 1))
+		return false;
+
+	while (i + minWidth <= Buffer_length(buf)) {
+
+		UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
+
+		if (
+			(!isUTF16 && !Buffer_readAsUTF8(buf, i, &info, NULL)) ||
+			(isUTF16 && !Buffer_readAsUTF16(buf, i, &info, NULL))
+		) {
+			counter += invLen;
+
+			if(counter >= threshold)
+				return false;
+
+			i += minWidth;
+			continue;
+		}
+
+		i += info.bytes;
+	}
+
+	return !!i;
 }
