@@ -18,34 +18,32 @@
 *  This is called dual licensing.
 */
 
-//graphics/test/interface/d3d12/test_graphics_wait_frame_dx.cpp
+//graphics/test/interface/d3d12/test_graphics_wait_frame_dx.c
 //What GraphicsDevice/waitFrame reads of the D3D12 backend.
 
-extern "C" {
-	#include "graphics/generic/device.h"
-	#include "graphics/generic/instance.h"
-	#include "graphics/d3d12/dx_device.h"
-}
+#include "graphics/generic/device.h"
+#include "graphics/generic/instance.h"
+#include "graphics/d3d12/dx_device.h"
 
-//The library's D3D12 headers are C, so they are included as C and the COM calls go through the vtables (lpVtbl)
-// as the library's own D3D12 backend does
+//In C rather than C++: the D3D12 headers declare their COM interfaces for C, and this file calls them through the
+// vtables (lpVtbl) as the library's own D3D12 backend does; there are no C++ wrappers for those COM types
 
 //The commit fence values: the last one handed out, the frame's, the most recent mid submit flush's and the one the
 // device completed; false where the device does not run on the statically linked D3D12 backend
 
-extern "C" Bool TestGraphics_dxFences(
+Bool TestGraphics_dxFences(
 	GraphicsDeviceRef *deviceRef, U8 slot, U64 *fenceId, U64 *frameFence, U64 *flushFence, U64 *completed
 ) {
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 
-	if(
+	if (
 		!device || slot >= MAX_FRAMES_IN_FLIGHT ||
 		GraphicsInstanceRef_ptr(device->instance)->api != EGraphicsApi_Direct3D12
 	)
 		return false;
 
-	const DxGraphicsDevice *deviceExt = (const DxGraphicsDevice*) GraphicsDevice_ext(device, Dx);
+	const DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
 
 	if(!deviceExt->commitSemaphore)
 		return false;
@@ -64,16 +62,16 @@ extern "C" Bool TestGraphics_dxFences(
 //Holds the graphics queue behind a queue side Wait on a fence of the test's own, so a frame submitted in between is
 // deterministically busy until TestGraphics_dxReleaseQueue signals it; false where the backend is out of reach
 
-extern "C" Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
+Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(deviceRef);
 
 	if(!device || GraphicsInstanceRef_ptr(device->instance)->api != EGraphicsApi_Direct3D12)
 		return false;
 
-	DxGraphicsDevice *deviceExt = (DxGraphicsDevice*) GraphicsDevice_ext(device, Dx);
+	DxGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Dx);
 	const DxCommandQueue queue = deviceExt->queues[EDxCommandQueue_Graphics];
-	ID3D12Fence *fence = nullptr;
+	ID3D12Fence *fence = NULL;
 
 	if(FAILED(deviceExt->device->lpVtbl->CreateFence(
 		deviceExt->device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void**) &fence
@@ -89,7 +87,7 @@ extern "C" Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **ho
 	return true;
 }
 
-extern "C" void TestGraphics_dxReleaseQueue(void *hold) {
+void TestGraphics_dxReleaseQueue(void *hold) {
 
 	ID3D12Fence *fence = (ID3D12Fence*) hold;
 	fence->lpVtbl->Signal(fence, 1);

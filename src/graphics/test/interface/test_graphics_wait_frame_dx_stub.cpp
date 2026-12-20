@@ -21,9 +21,9 @@
 //graphics/test/interface/test_graphics_wait_frame_dx_stub.cpp
 //Stand-in for the d3d12 wait-frame helper where the D3D12 backend is not linked statically; those rows skip on false.
 
-extern "C" {
-	#include "graphics/generic/device.h"
-}
+#include "test_graphics_shared.hpp"
+
+using namespace oxc::c;
 
 //The test declares these symbols extern "C" and CMake swaps this stand-in for the real D3D12 helper by the stub's name
 
