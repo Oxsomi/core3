@@ -29,9 +29,7 @@ namespace oxc { namespace c {
 	#include "formats/oiDL/dl_headers.h"
 	#include "formats/oiSH/sh_headers.h"
 	#include "types/container/list_basic_types.h"
-	extern "C" {
-		#include "test_oiSH_shared.h"
-	}
+	#include "test_oiSH_shared.h"
 } }
 
 using namespace oxc::c;

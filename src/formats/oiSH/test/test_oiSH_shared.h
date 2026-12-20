@@ -24,6 +24,10 @@
 #include "formats/oiSH/sh_file.h"
 #include "types/test/test.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 void Test_SHFileCreateFree(Test *t);
 void Test_SHFileCreateAlreadyAllocated(Test *t);
 void Test_SHFileCreateInvalidFlags(Test *t);
@@ -185,6 +189,8 @@ static inline GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBin
 	return b;
 }
 
+//The helpers below avoid compound literals, because C++ files include this header too.
+
 //Build a minimal valid SHBinaryInfo.
 //Pass entrypoint = NULL + hasShaderAnnotation = true for a lib binary.
 static inline SHBinaryInfo makeBinaryInfo(
@@ -192,18 +198,14 @@ static inline SHBinaryInfo makeBinaryInfo(
 	const C8 *entrypoint,
 	Bool hasShaderAnnotation
 ) {
-	SHBinaryInfo info = (SHBinaryInfo) {
-		.identifier = (SHBinaryIdentifier) {
-			.entrypoint    = entrypoint
-				? CharString_createRefCStrConst(entrypoint)
-				: CharString_createNull(),
-			.extensions    = ESHExtension_None,
-			.shaderVersion = OISH_SHADER_MODEL_MIN,
-			.stageType     = (U16) stage
-		},
-		.vendorMask          = (U16) ((1u << ESHVendor_Count) - 1),
-		.hasShaderAnnotation = hasShaderAnnotation
-	};
+	const CharString entry = entrypoint ? CharString_createRefCStrConst(entrypoint) : CharString_createNull();
+
+	SHBinaryInfo info = { .identifier = { .entrypoint = entry } };
+	info.identifier.extensions = ESHExtension_None;
+	info.identifier.shaderVersion = OISH_SHADER_MODEL_MIN;
+	info.identifier.stageType = (U16) stage;
+	info.vendorMask = (U16) ((1u << ESHVendor_Count) - 1);
+	info.hasShaderAnnotation = hasShaderAnnotation;
 
 	info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(kDummySPIRV, sizeof(kDummySPIRV));
 	return info;
@@ -219,12 +221,17 @@ static inline Bool addComputeEntry(
 	Bool ignoreErr,
 	const U16 *id
 ) {
-	SHEntry e = (SHEntry) { 0 };
-	e.name = CharString_createRefCStrConst(name);
+	SHEntry e = { .name = CharString_createRefCStrConst(name) };
 	e.stage = EGfxPipelineStage_Compute;
 	e.groupX = gx;
 	e.groupY = gy;
 	e.groupZ = gz;
-	e.binaryIds = (ListU16) { .ptr = id, .length = id ? 1u : 0u, .capacityAndRefInfo = U64_MAX };
+	e.binaryIds.ptr = id;
+	e.binaryIds.length = id ? 1u : 0u;
+	e.binaryIds.capacityAndRefInfo = U64_MAX;
 	return SHFile_addEntrypoint(sh, &e, t->alloc, ignoreErr ? NULL : &t->err);
 }
+
+#ifdef __cplusplus
+	}
+#endif
