@@ -1675,7 +1675,8 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = (transition.type & ETransitionType_ShaderRead) != 0;
+				const Bool isWrite = (transition.type & ETransitionType_IsWrite) != 0;
+				Bool isShaderRead = !isWrite && (transition.type & ETransitionType_ShaderRead);
 
 				VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
 				VkAccessFlags2 access = 0;
@@ -1714,7 +1715,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 						}
 					}
 
-					if(transition.type & ETransitionType_ShaderWrite)
+					if(transition.type == ETransitionType_ShaderWrite)
 						access |= VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 				}
 
@@ -1750,7 +1751,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 						access |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
 					}
 
-					if(transition.type & ETransitionType_CopyRead) {
+					if(!isWrite && (transition.type & ETransitionType_CopyRead)) {
 						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
 						access |= VK_ACCESS_2_TRANSFER_READ_BIT;
 					}
@@ -1760,7 +1761,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 						access |= VK_ACCESS_2_CONDITIONAL_RENDERING_READ_BIT_EXT;
 					}
 
-					if(transition.type & ETransitionType_CopyWrite) {
+					if(transition.type == ETransitionType_CopyWrite) {
 						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
 						access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
 					}

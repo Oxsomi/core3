@@ -2075,7 +2075,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = (transition.type & ETransitionType_ShaderRead) != 0;
+				const Bool isWrite = (transition.type & ETransitionType_IsWrite) != 0;
+				Bool isShaderRead = !isWrite && (transition.type & ETransitionType_ShaderRead);
 
 				D3D12_BARRIER_LAYOUT layout = D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
 				D3D12_BARRIER_ACCESS access = 0;
@@ -2102,7 +2103,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						}
 					}
 
-					if(transition.type & ETransitionType_ShaderWrite)
+					if(transition.type == ETransitionType_ShaderWrite)
 						access |= D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 				}
 
@@ -2129,7 +2130,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						access |= D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT;
 					}
 
-					if(transition.type & ETransitionType_CopyRead) {
+					if(!isWrite && (transition.type & ETransitionType_CopyRead)) {
 						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
 						access |= D3D12_BARRIER_ACCESS_COPY_SOURCE;
 					}
@@ -2139,7 +2140,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						access |= D3D12_BARRIER_ACCESS_PREDICATION;
 					}
 
-					if(transition.type & ETransitionType_CopyWrite) {
+					if(transition.type == ETransitionType_CopyWrite) {
 						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
 						access |= D3D12_BARRIER_ACCESS_COPY_DEST;
 					}
