@@ -587,7 +587,7 @@ extern "C" void Test_EGfxTexturePrimitive_fromTextureFormat(Test *t) {
 
 	Test_setModule(t, "EGfxTexturePrimitive_fromTextureFormat: the documented primitive mappings");
 
-	//Hand built rows for the mapping quirks the switch in sh_registers.c resolves explicitly
+	//Hand built rows for the mapping quirks the register switch resolves explicitly
 
 	//An uninitialised format reads back as the SInt primitive
 	Test_assert(t, "Undefined maps to SInt",

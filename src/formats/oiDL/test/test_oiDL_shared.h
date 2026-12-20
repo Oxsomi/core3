@@ -42,5 +42,4 @@ void Test_DLWriteSizeConsistency(Test *t);
 void Test_DLWriteSizeConsistencyEncrypted(Test *t);
 void Test_DLReview(Test *t);
 
-//Defined in the C++ TU test_oiDL_cache_stream.cpp (extern "C").
 void Test_DLCacheStream(Test *t);

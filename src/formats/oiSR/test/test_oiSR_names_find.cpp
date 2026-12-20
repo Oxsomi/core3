@@ -20,8 +20,7 @@
 
 //formats/oiSR/test/test_oiSR_names_find.cpp
 
-//string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-// scope, since the vec4.h chain would otherwise pull it into the namespace block below
+//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -36,7 +35,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //One expected-name row: the assert section (function + member) and the expected string.
-//The tables below are checked against the sr_file.h enums for order, completeness, distinctness and non-emptiness.
+//The tables below are checked against the enums for order, completeness, distinctness and non-emptiness.
 
 typedef struct SRExpectedName {
 	const C8 *section;
@@ -230,7 +229,7 @@ extern "C" void Test_ESRNameTables(Test *t) {
 	}
 }
 
-//One node row for the find file: sentinels for the fields findNodeByName ignores (sr_file.h).
+//One node row for the find file: sentinels for the fields findNodeByName ignores.
 //Parent is U32_MAX throughout; the lookup is a flat scan over SRFile::nodes and never reads it.
 static SRNode srFindNode(ESRNodeType type, U32 nameId) {
 	SRNode node = {

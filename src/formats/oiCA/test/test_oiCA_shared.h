@@ -88,8 +88,6 @@ void Test_CASerializeEncryptedTamper(Test *t);
 void Test_CASerializeMultipleFiles(Test *t);
 void Test_CASerializeStreamBacked(Test *t);
 
-//Defined in the C++ TU test_oiCA_resolve_parent.cpp (extern "C").
 void Test_CAFileParent(Test *t);
 
-//Defined in the C++ TU test_oiCA_resolve_parent.cpp (extern "C").
 void Test_CAAddErrors(Test *t);

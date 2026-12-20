@@ -20,8 +20,7 @@
 
 //formats/oiSP/test/test_oiSP_helpers.cpp
 
-//string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-// scope, since the vec4.h chain would otherwise pull it into the namespace block below
+//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -38,7 +37,7 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The shader entries are built by hand and referenced, as in test_oiSP_main.c, so a case describes exactly
+//The shader entries are built by hand and referenced, so a case describes exactly
 // the signature it wants without satisfying every unrelated rule that adding an entrypoint enforces.
 
 static SHEntry entryOf(const C8 *name, EGfxPipelineStage stage) {
@@ -112,7 +111,7 @@ static void spBudgetFree(void *ctx, Buffer buf) {
 }
 
 //Hand-picked mixed vertex layout: strides on 0,2,..,12, formats on 1,2,5,9,13, and slot 14 with
-// only the per instance bit set (sp_state.h packs the stride in bits 0-11, the flag in bit 12)
+// only the per instance bit set (the stride is packed in bits 0-11, the flag in bit 12)
 static const U16 kMixedStrides[16] = { 16u, 0u, 48u, 0u, 80u, 0u, 112u, 0u, 144u, 0u, 176u, 0u, 208u, 0u, 4096u, 0u };
 static const U8 kMixedFormats[16] = { 0u, 1u, 2u, 0u, 0u, 3u, 0u, 0u, 0u, 4u, 0u, 0u, 0u, 255u, 0u, 0u };
 static const U16 kMixedBufferMask = 0x5555;    // bits set where the stride or instance rate is nonzero
@@ -191,7 +190,7 @@ extern "C" void Test_SPFieldMaxValue(Test *t) {
 }
 
 //Blending reaches an attachment only when it is on, and then only through attachments[0] when
-// independent blending is off, or through the targets the mask selects when it is on (sp_file.h).
+// independent blending is off, or through the targets the mask selects when it is on.
 
 extern "C" void Test_SPBlendStoresAttachment(Test *t) {
 
@@ -251,7 +250,7 @@ extern "C" void Test_SPBlendStoresAttachment(Test *t) {
 }
 
 //Store and expand are the difference between the runtime and stored states: what expand brings
-// back is what store kept, and what store drops reads back as zero (sp_file.h)
+// back is what store kept, and what store drops reads back as zero
 
 extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 
@@ -330,7 +329,7 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 	Test_assert(t, "max state stores every attribute bit", maxStored.inputAssembler.vertexLayout.attributeMask == 65535);
 
 	//Values above the documented domain are kept as they are: clamping belongs to the reader and to
-	// SPFile_supply, not to the store. sp_file.h promises nothing is lost between the two forms.
+	// SPFile_supply, not to the store. Nothing is lost between the two forms.
 
 	SPGraphicsState aboveMax = {
 

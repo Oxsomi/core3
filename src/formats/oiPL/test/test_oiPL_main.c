@@ -28,7 +28,6 @@
 #include "formats/oiPL/pl_file.h"
 #include "types/container/test/failing_stream.h"
 
-//Test functions defined in test_oiPL_sampler_validate.c
 void Test_PLSamplerEnumValues(Test *t);
 void Test_PLSamplerValidateValid(Test *t);
 void Test_PLSamplerValidateRefusals(Test *t);

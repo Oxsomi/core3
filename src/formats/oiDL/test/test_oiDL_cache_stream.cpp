@@ -20,8 +20,7 @@
 
 //formats/oiDL/test/test_oiDL_cache_stream.cpp
 
-//memory_stream.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-// scope, since the vec4.h chain would otherwise pull it into the namespace block below
+//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/memory_stream.hpp"
 #include <stdlib.h>
 
@@ -64,7 +63,6 @@ static const U8 kTruncTailBytes[4] = { 0x01, 0x23, 0x45, 0x67 };
 static const U8 kHelloBytes[11] = { 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x77, 0x6F, 0x72, 0x6C, 0x64 };
 
 //An allocator that always fails, simulating the process being out of memory
-// (the pattern from test_types_container_log_oom.c)
 
 //The callbacks are stored in the C Allocator struct, so they carry C language linkage
 
@@ -90,7 +88,7 @@ static void failingFree(void *allocator, Buffer buf) {
 }
 
 //A read-only MemoryStream holding the given hand laid bytes, like buildMemoryStream in
-// test_oiDL_streams.c but with distinct content per entry instead of one fill byte
+// the stream tests but with distinct content per entry instead of one fill byte
 
 static Bool buildByteStream(
 	Test *t,

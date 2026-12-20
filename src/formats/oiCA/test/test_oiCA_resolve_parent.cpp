@@ -20,8 +20,7 @@
 
 //formats/oiCA/test/test_oiCA_resolve_parent.cpp
 
-//string.hpp leads so the wrapper discipline holds; <stdlib.h> must first appear at global
-// scope, since the vec4.h chain would otherwise pull it into the namespace block below
+//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -44,7 +43,7 @@ extern "C" CAHandle addFile(Test *t, CAFile *ca, CAHandle parent,
 	const C8 *name, Ns time, Bool failIsSuccess);
 extern "C" CAHandle addFolder(Test *t, CAFile *ca, CAHandle parent, const C8 *name, Bool failIsSuccess);
 
-//Tree ids and parent ids computed by oracle_resolve_parent.py, kept as literals so the asserts stay readable
+//Tree ids and parent ids computed by a reference script, kept as literals so the asserts stay readable
 
 static const U64 kFolderSrc             = 1;
 static const U64 kFolderInc             = 2;
@@ -230,7 +229,7 @@ extern "C" void Test_CAFileParent(Test *t) {
 		return;
 	}
 
-	//Tree from the oracle: root holds src and readme.txt, src holds main.c and inc, inc holds app.h
+	//Tree from the oracle: root holds src and readme, src holds main and inc, inc holds app
 
 	CAHandle src    = addFolder(t, &ca, CAHandle_Root, "src", false);
 	CAHandle mainC  = addFile(t, &ca, src, "main.c", 0, false);

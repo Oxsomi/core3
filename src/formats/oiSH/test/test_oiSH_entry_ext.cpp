@@ -23,7 +23,7 @@
 #include "formats/oiSH.hpp"
 
 //The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-// wrapper, which already pulled sh_file.h (and with it the string and stream C headers) in there.
+// wrapper, which already pulled the string and stream C headers in there.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -492,7 +492,7 @@ static void runStringifyFailCase(Test *t, const StringifyFailCase *row) {
 }
 
 //The four entry points below keep their C names and C linkage; the shared header declares them
-// with C linkage for the C registration line in test_oiSH_main.c.
+// with C linkage for the C registration line.
 
 extern "C" void Test_SHEntryIsValidWaveSize(Test *t) {
 

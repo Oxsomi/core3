@@ -23,17 +23,12 @@
 #pragma once
 #include "types/test/test.h"
 
-//Defined in the C++ TU test_oiSP_helpers.cpp (extern "C").
 void Test_SPFieldMaxValue(Test *t);
 
-//Defined in the C++ TU test_oiSP_helpers.cpp (extern "C").
 void Test_SPBlendStoresAttachment(Test *t);
 
-//Defined in the C++ TU test_oiSP_helpers.cpp (extern "C").
 void Test_SPGraphicsStoreExpand(Test *t);
 
-//Defined in the C++ TU test_oiSP_helpers.cpp (extern "C").
 void Test_SPFileAddString(Test *t);
 
-//Defined in the C++ TU test_oiSP_helpers.cpp (extern "C").
 void Test_SPRaytracingStateMut(Test *t);
