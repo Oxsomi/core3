@@ -201,12 +201,7 @@ namespace oxc { namespace gfxtest {
 
 		[[nodiscard]] explicit operator c::Bool() const noexcept { return ok; }
 	};
+
+	//Submitting a list that another thread is still recording is refused; row names that assert.
+	void submitRefusesRecordingList(c::Test *t, gfx::Device &dev, const c::Allocator *alloc, const c::C8 *row) noexcept;
 }}
-
-namespace recordingProbe {
-
-	using namespace oxc::c;
-	using namespace oxc::gfx;
-
-	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const char *row);
-}

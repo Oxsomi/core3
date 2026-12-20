@@ -128,7 +128,7 @@ namespace {
 
 			if(c::Time_now() - start > w->limit) {
 				Log::errorLn(*w->alloc, "%s didn't finish within its time limit, the device is likely wedged", w->what);
-				_Exit(1);
+				c::Platform_exit(1);
 			}
 
 			c::Thread_sleep(50 * c::MS);
@@ -136,10 +136,10 @@ namespace {
 	}
 }
 
-namespace recordingProbe {
+namespace oxc { namespace gfxtest {
 
-	using namespace oxc::c;
-	using namespace oxc::gfx;
+	using namespace c;
+	using namespace gfx;
 
 	struct RecordingWait {
 		AtomicI64 begun;
@@ -148,7 +148,7 @@ namespace recordingProbe {
 		oxc::gfx::CommandList *list;
 	};
 
-	void recordingWorker(void *ptr) {
+	static void recordingWorker(void *ptr) {
 
 		RecordingWait *w = (RecordingWait*) ptr;
 		Error werr = Error_none();
@@ -168,7 +168,7 @@ namespace recordingProbe {
 		AtomicI64_store(&w->finished, w->list->end(&werr) ? 1 : -1);
 	}
 
-	void Test_submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const char *row) {
+	void submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const C8 *row) noexcept {
 
 		//Web without pthreads can't spawn the recording thread.
 
@@ -218,13 +218,13 @@ namespace recordingProbe {
 				(void) oxc::Thread::sleep(MS);
 
 			if(!Test_assert(t, "recordingWorkerFinished", AtomicI64_load(&recording.finished) != 0))
-				_Exit(1);
+				Platform_exit(1);
 
 			Test_assert(t, "recordingWorkerClosed", AtomicI64_load(&recording.finished) == 1);
 			Test_assert(t, "recordingWorkerJoin", thread.join(&t->err));
 		}
 	}
-}
+}}
 
 //A frame of only swapchains is accepted by GraphicsDeviceRef_submitCommands, so it has to work on every backend:
 // nothing is recorded, nothing executes, and the ring still advances.
@@ -489,7 +489,7 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if(!c::Test_assert(t, "warmup", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 			return;
 
-	recordingProbe::Test_submitRefusesRecordingList(t, dev, alloc, "submitRefusesRecordingList");
+	gfxtest::submitRefusesRecordingList(t, dev, alloc, "submitRefusesRecordingList");
 
 	constexpr c::U32 elems = 64;
 	c::U32 source[elems];
