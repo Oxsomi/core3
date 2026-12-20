@@ -886,9 +886,6 @@ static void Test_fileRetryHelper(void *ptr) {
 	else helper->added = File_add(&helper->path, EFileType_File, false, helper->alloc, &helper->err);
 }
 
-//Timeout of the retrying file calls; a helper that failed ends the wait after it
-static const Ns fileRetryTimeout = 3000000000;    //3 s
-
 //Starts a helper, runs the call that retries and returns how long it took
 
 static Ns Test_fileRetryRun(Test *t, FileRetryHelper *helper, Bool remove, const RefPtrType *type, Bool *succeeded) {
@@ -901,8 +898,8 @@ static Ns Test_fileRetryRun(Test *t, FileRetryHelper *helper, Bool remove, const
 	Error callErr = Error_none();
 
 	*succeeded = started && (
-		remove ? File_remove(&helper->path, fileRetryTimeout, t->alloc, &callErr) :
-		File_open(&helper->path, fileRetryTimeout, EFileOpenType_Read, false, type, &opened, &callErr)
+		remove ? File_remove(&helper->path, 3 * SECOND, t->alloc, &callErr) :
+		File_open(&helper->path, 3 * SECOND, EFileOpenType_Read, false, type, &opened, &callErr)
 	);
 
 	const Ns elapsed = Time_now() - start;
@@ -980,7 +977,7 @@ static void Test_fileRetryPause(Test *t) {
 		const Ns elapsed = Test_fileRetryRun(t, &helper, false, &fhType, &opened);
 
 		Test_assert(t, "retryOpenFound", opened);
-		Test_assert(t, "retryOpenPauses", elapsed >= 500 * MS && elapsed < fileRetryTimeout);
+		Test_assert(t, "retryOpenPauses", elapsed >= 500 * MS && elapsed < 3 * SECOND);
 	}
 
 	//Removing a file that is held open (Windows refuses to delete it), which a helper releases after 100 ms; elsewhere the
@@ -997,7 +994,7 @@ static void Test_fileRetryPause(Test *t) {
 			const Ns elapsed = Test_fileRetryRun(t, &helper, true, &fhType, &removed);
 
 			Test_assert(t, "retryRemoveDone", removed);
-			Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < fileRetryTimeout);
+			Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < 3 * SECOND);
 		}
 	}
 	#endif
