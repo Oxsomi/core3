@@ -788,7 +788,7 @@ A graphics resource consists of the following:
   - ExposeBindlessWrite: ^ but for read/write access (an RW descriptor).
   - ExposeBindless: Both of the above (ExposeBindlessRead | ExposeBindlessWrite).
   - Composite flag values: ShaderRWBindful (ShaderRead | ShaderWrite), ShaderReadBindless (ShaderRead | ExposeBindlessRead), ShaderWriteBindless (ShaderWrite | ExposeBindlessWrite) and ShaderRWBindless (all four) are combinations of the flags above.
-  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up.
+  - InternalWeakDeviceRef: Internal only; tells the resource it belongs to the device, so the device is the only one in charge of cleaning it up. createTexture and createRenderTexture refuse InternalWeakDeviceRef and InternalOwnsImages with InvalidParameter; the buffer creators refuse InternalOwnsImages.
   - CPUReadBit: Internal only; places the allocation in CPU readable memory (D3D12 readback heap) for the pullRegion staging buffer. It doesn't compose with user resources: readback heap buffers are limited to copy destination use, mappedMemoryExt isn't meant for direct access and nothing would report when the GPU's writes became visible. Use pullRegion, which handles all of that.
   - DemoteFirst: video memory the OS may move to host memory before the device's other video memory when the adapter runs short, for a cache whose contents also live elsewhere. A DeviceBuffer or an app-created texture (DeviceTexture, RenderTexture, DepthStencil) gets memory of its own, sized to it, at a low residency priority (D3D12 `D3D12_RESIDENCY_PRIORITY_LOW`; Vulkan priority 0.25 where `VK_EXT_memory_priority` is enabled), and its block records `EDeviceMemoryPriority_Low`; a demoted render target or depth stencil drops to that Low, below the High a dedicated one that is not demoted gets. It is a hint the OS and driver may ignore. CPUAllocatedBit (so HostMemory too) and CPUReadBit are refused, and so are swapchain images, which are not app-allocated; it composes with CPUBacked and the shader flags.
   - Only relevant for DeviceTexture and DeviceBuffer:
@@ -1275,7 +1275,7 @@ The graphics pipeline has the following properties:
 - topologyMode: type of mesh topology.
   - Defaults to TriangleList if not specified.
   - TriangleList, TriangleStrip, LineList, LineStrip, PointList, TriangleListAdj, TriangleStripAdj, LineListAdj, LineStripAdj.
-- patchControlPoints: Defines the number of tessellation points (max 32).
+- patchControlPoints: Defines the number of tessellation points (1 to 32). Only used with, and required for, a hull and domain shader.
 - Using DirectRendering:
   - If DirectRendering is enabled, a simpler way of creating can be used to aid porting and simplify development for desktop.
   - attachmentCountExt: how many render targets should be used.
@@ -1571,7 +1571,7 @@ Contains the following properties:
   - AllowUpdate (0): refitting is allowed. This is a faster way of updating acceleration structures, but at the cost of traversal time. See Refitting below.
   - AllowCompaction (1): compaction is allowed. The flag on its own changes nothing about memory; it makes `CommandListRef_compactBLASExt` legal on the structure, and recording that copy is what reclaims the space.
   - FastTrace (2): optimize trace times over build times / memory.
-  - FastBuild (3): optimize build times over trace times / memory.
+  - FastBuild (3): optimize build times over trace times / memory. Can't be combined with FastTrace.
   - MinimizeMemory (4): optimize memory over trace times / build times.
   - Reserved5 (5): reserved.
   - DisableAutomaticUpdate (6): next submitCommands shouldn't build this acceleration structure. This is useful when the mesh has to be initialized by the GPU using commands first (such as copies, compute or stream out).
@@ -1706,7 +1706,7 @@ In the example above, two AABBs are created from a buffer.
 - name: the debug name of the BLAS.
 - Depending on base.asConstructionType: (Geometry, AABB, Serialized):
   - EBLASConstructionType_AABB:
-    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8-byte aligned.
+    - aabbStride, aabbOffset (U32): the stride of the AABB buffer and the offset to encounter the first AABB. E.g. struct: F32x3 min, max at offset + stride * i. The stride has to be 8 byte aligned, and aabbBuffer's offset + aabbOffset has to be 8 byte aligned too.
     - aabbBuffer: DeviceData pointing to the U8[aabbStride].
   - EBLASConstructionType_Serialized
     - cpuData: contains a serialized version of the BLAS. Might become invalidated because of a driver update.
@@ -1715,7 +1715,7 @@ In the example above, two AABBs are created from a buffer.
     - indexFormatId: R16u, R32u or Undefined. The index format; if undefined, the mesh is unindexed.
     - positionBufferStride: >0 and <=2048. The stride between each vertex. It is more optimal to only have positions in this buffer, so building won't waste time looking at other data. This is generally the case for normal mobile rendering as well (or visibility buffer approaches). This stride needs to be a multiple of 2 (if 16-bit formats are used) or 4 (if 32-bit formats are used).
     - positionOffset: offset in the vertex to point to the position. Needs to be less than positionBufferStride (including the position itself).
-    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers.
+    - indexBuffer, positionBuffer: DeviceData pointing to the vertex and index buffers; positionBuffer's offset + positionOffset has to be aligned to one component (2 or 4 bytes), indexBuffer's offset to one index.
 - One BLAS holds at most BLAS_MAX_PRIMITIVES (16Mi - 1) triangles or AABBs, summed over all its geometries, on every device and API: the minimum OxC3 requires of a device (see graphics_spec.md), so a BLAS that creates on one device creates on all of them. A larger mesh is split into several BLASes, each its own TLAS instance; more geometries in one BLAS don't lift the limit.
 - The acceleration structure and its scratch are each one buffer, so they are also capped by maxBufferSize, and how many bytes a primitive costs differs per driver. Under BLAS_MAX_PRIMITIVES a BLAS can still be too big for the device.
 
@@ -1799,7 +1799,7 @@ For GPU construction, the same can be done and has to follow the exact struct; e
   - ETLASConstructionType_Serialized:
     - Buffer cpuData: Indicates cpu memory that represents the TLAS. Might become invalidated because of a driver update.
   - UseDeviceMemory:
-    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU.
+    - deviceData: Represents the resource range that holds the TLASInstance[] on the GPU; its offset has to be 16 byte aligned.
   - else
     - cpuInstances: List of TLASInstance.
 
@@ -2164,7 +2164,7 @@ gotoIfError3(clean, CommandListRef_endRenderExt(commandList, e_rr));
 
 *Keep in mind that during the scope, you can't transition the resources passed into the attachments of the active render call. They're not allowed to be used as a read (SRV) or write textures (UAV); they're only allowed to be output attachments (RTV). Doing otherwise will cause the command list to give an error and remove the current scope.*
 
-Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed. If this is required, the developer can end the render and restart it after this operation.
+Every startRender needs to match an endRender. During the render it's not allowed to access the render textures as a write or read texture. Other operations that change state (implicit transitions) such as clears and copies are also not allowed, and neither are (indirect) dispatches and dispatchRays. If this is required, the developer can end the render and restart it after this operation.
 
 A graphics pipeline for use with DirectRendering needs to set the attachment count (and format(s)) or the depth stencil format. One that doesn't use direct rendering can't be used.
 

@@ -1772,6 +1772,7 @@ Bool DxGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, DxCommandBufferState *
 	commandBuffer->boundPrimitiveTopology = U8_MAX;
 	commandBuffer->stencilRef = 0;
 	commandBuffer->blendConstants = F32x4_zero();
+	commandBuffer->blendConstantsEmitted = false;
 
 	//The fresh buffer has no descriptor state, so the emitted state trackers reset and the next work op's
 	// lazy bind re-emits whatever was last bound (default or custom).
