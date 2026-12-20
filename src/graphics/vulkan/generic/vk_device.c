@@ -365,7 +365,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		}
 	)
 
-	//CoopMat also needs the full subgroups flag the ops require (vk_instance.c reports it only with the feature)
+	//CoopMat also needs the full subgroups flag the ops require (the instance reports it only with the feature)
 
 	bindNextVkStruct(
 		VkPhysicalDeviceSubgroupSizeControlFeaturesEXT,

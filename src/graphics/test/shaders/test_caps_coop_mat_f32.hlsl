@@ -25,7 +25,7 @@
 #include "@buffer.hlsli"
 #include "@extensions.hlsli"
 
-//Per dispatch data this shader reads, declared as a push constant (scalars, as test_caps_subgroup.hlsl explains)
+//Per dispatch data this shader reads, declared as a push constant (scalars)
 
 struct CoopMatPush {
 	U32 input;         //Bindless read handle: A then B, 32 x 32 F32 values each
