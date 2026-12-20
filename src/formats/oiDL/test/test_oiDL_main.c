@@ -51,6 +51,7 @@ OXC3_TEST_MAIN(formats_oiDL) {
 	Test_DLReview(&t);
 	Test_DLStringNames(&t);
 	Test_DLValidateNames(&t);
+	Test_DLHppWrapper(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 

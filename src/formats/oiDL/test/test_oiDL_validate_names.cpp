@@ -22,6 +22,7 @@
 
 #include "types/math/vec4f.hpp"
 #include "types/container/string.hpp"
+#include "formats/oiDL.hpp"
 
 namespace oxc { namespace c {
 	#include "formats/oiDL/dl_entry.h"
@@ -50,8 +51,9 @@ extern "C" void Test_DLValidateNames(Test *t) {
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
 
-		DLFile f{};
-		Bool setup = DLFile_create(&kSettingsStr, 0, t->alloc, &f, &t->err);
+		oxc::DLFile dl(*t->alloc);
+		DLFile &f = dl.handle();
+		Bool setup = dl.create(kSettingsStr, 0, &t->err);
 
 		for(U64 j = 0; j < rows[i].count && setup; ++j) {
 
@@ -67,7 +69,5 @@ extern "C" void Test_DLValidateNames(Test *t) {
 
 		Test_assert(t, "setup", setup);
 		Test_assert(t, rows[i].name, valid == !rows[i].error && err.genericError == rows[i].error);
-
-		DLFile_free(&f, t->alloc);
 	}
 }

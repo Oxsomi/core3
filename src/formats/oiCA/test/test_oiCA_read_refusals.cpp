@@ -20,11 +20,10 @@
 
 //formats/oiCA/test/test_oiCA_read_refusals.cpp
 
-#include "types/container/memory_stream.hpp"
+#include "formats/oiCA.hpp"
 
 namespace oxc { namespace c {
 	#include "formats/oiCA/ca_edit.h"
-	#include "formats/oiCA/ca_file.h"
 	#include "types/test/test.h"
 }}
 
@@ -38,7 +37,7 @@ static Bool Test_caReadPatched(Test *t, const Buffer file, U64 off, U8 value, U6
 
 	const RefPtrType memType = MemoryStream_makeType(t->alloc);
 	const U64 size = Buffer_length(file);
-	CAFile result{};
+	oxc::CAFile result(*t->alloc);
 	StreamRef *stream = NULL;
 	Buffer copy = Buffer_createNull();
 	Bool ok = false;
@@ -55,12 +54,11 @@ static Bool Test_caReadPatched(Test *t, const Buffer file, U64 off, U8 value, U6
 	)))
 		goto clean;
 
-	ok = CAFile_read(stream, NULL, 0, NULL, t->alloc, &result, err);
+	ok = CAFile_read(stream, NULL, 0, NULL, t->alloc, &result.handle(), err);
 
 clean:
 	RefPtr_dec(&stream);
 	Buffer_free(&copy, t->alloc);
-	CAFile_free(&result, t->alloc);
 
 	return ok;
 }
@@ -87,25 +85,25 @@ extern "C" void Test_CAReadRefusals(Test *t) {
 	Test_setModule(t, "CAFile_read refusal ids");
 
 	const RefPtrType memType = MemoryStream_makeType(t->alloc);
-	CAFile ca{};
+	oxc::CAFile ca(*t->alloc);
 	StreamRef *stream = NULL;
 	Buffer file = Buffer_createNull();
 	U64 off = 0;
 	const MemoryStream *ms = NULL;
 	U64 size = 0;
 
-	if(!Test_assert(t, "create", CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)))
+	if(!Test_assert(t, "create", ca.create(kCASettings, 0, 0, &t->err)))
 		return;
 
 	CharString name = CharString_createRefCStrConst("a");
 
-	if(!Test_assert(t, "add", CAFile_addFile(&ca, CAHandle_Root, &name, 0, t->alloc, &t->err) != CAHandle_Invalid))
+	if(!Test_assert(t, "add", CAFile_addFile(&ca.handle(), CAHandle_Root, &name, 0, t->alloc, &t->err) != CAHandle_Invalid))
 		goto clean;
 
 	if(!Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &stream, &t->err)))
 		goto clean;
 
-	if(!Test_assert(t, "write", CAFile_write(&ca, NULL, stream, &off, t->alloc, &t->err)))
+	if(!Test_assert(t, "write", CAFile_write(&ca.handle(), NULL, stream, &off, t->alloc, &t->err)))
 		goto clean;
 
 	ms = RefPtr_data(stream, MemoryStream);
@@ -123,7 +121,6 @@ extern "C" void Test_CAReadRefusals(Test *t) {
 	}
 
 clean:
-	CAFile_free(&ca, t->alloc);
 	RefPtr_dec(&stream);
 	Buffer_free(&file, t->alloc);
 }

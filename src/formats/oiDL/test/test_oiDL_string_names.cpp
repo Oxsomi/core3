@@ -21,6 +21,7 @@
 //formats/oiDL/test/test_oiDL_string_names.cpp
 
 #include "types/math/vec4f.hpp"
+#include "formats/oiDL.hpp"
 
 namespace oxc { namespace c {
 	#include "formats/oiDL/dl_entry.h"
@@ -37,10 +38,12 @@ extern "C" void Test_DLStringNames(Test *t) {
 
 	Test_setModule(t, "DLFile: strings that aren't valid UTF-8");
 
-	DLFile f{};
+	oxc::DLFile dl(*t->alloc);
 
-	if(!Test_assert(t, "create", DLFile_create(&kSettingsStr, 0, t->alloc, &f, &t->err)))
+	if(!Test_assert(t, "create", dl.create(kSettingsStr, 0, &t->err)))
 		return;
+
+	DLFile &f = dl.handle();
 
 	CharString good = CharString_createRefCStrConst("a");
 	CharString bad = CharString_createRefCStrConst("caf\xE9");
@@ -57,6 +60,4 @@ extern "C" void Test_DLStringNames(Test *t) {
 
 	const Bool kept = f.entryStrings.length == 1 && CharString_equalsCStringSensitive(&f.entryStrings.ptr[0], "a");
 	Test_assert(t, "file unchanged", kept);
-
-	DLFile_free(&f, t->alloc);
 }
