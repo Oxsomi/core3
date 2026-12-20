@@ -82,6 +82,20 @@ static void WindowCallbacks_onCursorMove(Window *w) {
 		invoke->onCursorMove(w);
 }
 
+static void WindowCallbacks_onDeviceAdd(Window *w, InputDevice *d) {
+	const WindowInvoke *invoke = WindowCallbacks_invokeOf(w);
+
+	if(invoke && invoke->onDeviceAdd)
+		invoke->onDeviceAdd(w, d);
+}
+
+static void WindowCallbacks_onDeviceRemove(Window *w, InputDevice *d) {
+	const WindowInvoke *invoke = WindowCallbacks_invokeOf(w);
+
+	if(invoke && invoke->onDeviceRemove)
+		invoke->onDeviceRemove(w, d);
+}
+
 static void WindowCallbacks_onDeviceButton(Window *w, InputDevice *d, InputHandle h, Bool down) {
 	const WindowInvoke *invoke = WindowCallbacks_invokeOf(w);
 
@@ -111,6 +125,8 @@ WindowCallbacks WindowCallbacks_wrapper() {
 		.onDraw = WindowCallbacks_onDraw,
 		.onUpdate = WindowCallbacks_onUpdate,
 		.onCursorMove = WindowCallbacks_onCursorMove,
+		.onDeviceAdd = WindowCallbacks_onDeviceAdd,
+		.onDeviceRemove = WindowCallbacks_onDeviceRemove,
 		.onDeviceButton = WindowCallbacks_onDeviceButton,
 		.onDeviceAxis = WindowCallbacks_onDeviceAxis,
 		.onTypeChar = WindowCallbacks_onTypeChar
