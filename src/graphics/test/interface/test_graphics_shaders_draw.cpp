@@ -245,9 +245,10 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer;
+	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer, strideBuffer;
 	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
 	gfx::Pipeline dualPipeline, vertexPipeline, slotPipeline, depthPipeline, msaaPipeline, argsPipeline;
+	gfx::Pipeline stride16Pipeline;
 	gfx::CommandList commandList, emptyList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
@@ -634,6 +635,46 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		}
 	}
 
+	//A stride belongs to the pipeline, not to the buffer, so a pipeline switch alone has to rebind: at stride 8
+	// the fetch is A,A,B, a degenerate triangle that covers nothing, at stride 16 it is A,B,C, which covers all.
+
+	{
+		using namespace oxc::c;
+
+		const F32 stridePairs[12] = { -1, -1, -1, -1, 3, -1, 3, -1, -1, 3, -1, 3 };
+
+		dataRef = Buffer_createRefConst(stridePairs, sizeof(stridePairs));
+		Test_assert(t, "createStrideBuffer", dev.createBufferData(
+			EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
+			"Shader draw stride vertices", &dataRef, strideBuffer, nullptr, e_rr
+		));
+
+		PipelineGraphicsInfo strideInfo = vertexInfo;
+		strideInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 4;
+
+		if(strideBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 4, 1, &strideInfo, stride16Pipeline)) {
+
+			Test_assert(t, "beginStride", commandList.begin(true, e_rr));
+
+			drawPush.color[0] = 51.f / 255; drawPush.color[1] = 204.f / 255;
+			drawPush.color[2] = 102.f / 255; drawPush.color[3] = 1;
+
+			if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), vertexPipeline)) {
+
+				SetPrimitiveBuffersCmd primitives{};
+				primitives.vertexBuffers[0] = strideBuffer.handle();
+
+				Test_assert(t, "setStrideBuffers", pass.render.setPrimitiveBuffers(primitives, e_rr));
+				Test_assert(t, "drawStride8", pass.render.drawUnindexed(3, 2, e_rr));
+				Test_assert(t, "switchStride", pass.render.setGraphicsPipeline(stride16Pipeline, e_rr));
+				Test_assert(t, "drawStride16", pass.render.drawUnindexed(3, 2, e_rr));
+
+				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF66CC33u);
+			}
+		}
+	}
+
 	//Positions in slot 0 and colors in slot 2, slot 1 is empty
 
 	{
@@ -896,6 +937,178 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"-- draw: %" PRIu32 " MSAA sample counts resolved, %" PRIu32 " not claimed by this adapter",
 		msaaRun, msaaSkipped
 	);
+
+	//Partial resolve: a 4 by 8 clear of the 8 by 8 x4 source at (0, 0) resolves only its left columns
+	// into the destination, which keeps the green of an earlier full clear on its right half.
+
+	{
+		using namespace oxc::c;
+
+		if(Test_assert(t, "createPartialResolveTarget", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+			"Shader draw partial resolve target", msaaTarget, EMSAASamples_x4, nullptr, e_rr
+		))) {
+
+			const AttachmentInfo red = {
+				.image = msaaTarget.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.color = { .colorf = { 1, 0, 0, 1 } }
+			};
+
+			const AttachmentInfo green = {
+				.image = target.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.color = { .colorf = { 0, 1, 0, 1 } }
+			};
+
+			const AttachmentInfo blue = {
+				.image = msaaTarget.textureRef(),
+				.load = ELoadAttachmentType_Clear,
+				.resolveMode = EMSAAResolveMode_Average,
+				.resolveImage = target.textureRef(),
+				.color = { .colorf = { 0, 0, 1, 1 } }
+			};
+
+			Test_assert(t, "beginPartialResolve", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopePartialRed", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { red }, nullptr, e_rr);
+				Test_assert(t, "renderPartialRed", (Bool) render);
+				Test_assert(t, "renderEndPartialRed", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialRed", scope.end(e_rr));
+			}
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 2, {}, e_rr);
+				Test_assert(t, "scopePartialGreen", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { green }, nullptr, e_rr);
+				Test_assert(t, "renderPartialGreen", (Bool) render);
+				Test_assert(t, "renderEndPartialGreen", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialGreen", scope.end(e_rr));
+			}
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 3, {}, e_rr);
+				Test_assert(t, "scopePartialBlue", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 8), { blue }, nullptr, e_rr);
+				Test_assert(t, "renderPartialBlue", (Bool) render);
+				Test_assert(t, "renderEndPartialBlue", render.end(e_rr));
+				Test_assert(t, "scopeEndPartialBlue", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endPartialResolve", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 inside = 0, outside = 0;
+
+					for(U64 row = 0; row < 8; ++row) {
+						for(U64 col = 0; col < 4; ++col)
+							inside += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+						for(U64 col = 4; col < 8; ++col)
+							outside += pixels.pixels[row * 8 + col] == 0xFF00FF00u;
+					}
+
+					const Bool partialResolveInside = inside == 32;
+					const Bool partialResolveOutside = outside == 32;
+					Test_assert(t, "partialResolveInside", partialResolveInside);
+					Test_assert(t, "partialResolveOutside", partialResolveOutside);
+				}
+			}
+
+			//A render offset resolves to the same coordinates, so blue at offset (4, 0) covers the right half.
+
+			Test_assert(t, "beginOffsetResolve", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopeOffsetBlue", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(
+					I32x2_create2(4, 0),
+					I32x2_create2(4, 8),
+					{ blue },
+					nullptr,
+					e_rr
+				);
+
+				Test_assert(t, "renderOffsetBlue", (Bool) render);
+				Test_assert(t, "renderEndOffsetBlue", render.end(e_rr));
+				Test_assert(t, "scopeEndOffsetBlue", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endOffsetResolve", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 right = 0;
+
+					for(U64 row = 0; row < 8; ++row)
+						for(U64 col = 4; col < 8; ++col)
+							right += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+					const Bool offsetResolveRightHalf = right == 32;
+					Test_assert(t, "offsetResolveRightHalf", offsetResolveRightHalf);
+				}
+			}
+
+			//A zero size from an offset covers the rest of the target
+
+			Test_assert(t, "beginOffsetRest", commandList.begin(true, e_rr));
+
+			{
+				gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+				Test_assert(t, "scopeOffsetRest", (Bool) scope);
+
+				gfx::CommandRender render = scope.render(I32x2_create2(4, 0), I32x2_zero, { green }, nullptr, e_rr);
+				Test_assert(t, "renderOffsetRest", (Bool) render);
+				Test_assert(t, "renderEndOffsetRest", render.end(e_rr));
+				Test_assert(t, "scopeEndOffsetRest", scope.end(e_rr));
+			}
+
+			Test_assert(t, "endOffsetRest", commandList.end(e_rr));
+
+			if(gfxtest::submitAndWait(t, dev, commandList)) {
+
+				TestShaderPixels pixels{};
+
+				if(gfxtest::pullPixels(t, dev, emptyList, target.textureRef(), pixels)) {
+
+					U32 left = 0;
+					U32 right = 0;
+
+					for(U64 row = 0; row < 8; ++row) {
+						for(U64 col = 0; col < 4; ++col)
+							left += pixels.pixels[row * 8 + col] == 0xFFFF0000u;
+
+						for(U64 col = 4; col < 8; ++col)
+							right += pixels.pixels[row * 8 + col] == 0xFF00FF00u;
+					}
+
+					const Bool offsetRestLeftHalf = left == 32;
+					const Bool offsetRestRightHalf = right == 32;
+					Test_assert(t, "offsetRestLeftHalf", offsetRestLeftHalf);
+					Test_assert(t, "offsetRestRightHalf", offsetRestRightHalf);
+				}
+			}
+
+			msaaTarget.release();
+		}
+	}
 
 	//These are module statics so every pipeline here can share one layout, which means they outlive the
 	//scope that created them AND would otherwise outlive the device, releasing into one that is already gone.

@@ -523,6 +523,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsRenderPass(t, deviceRef);
 	Test_graphicsRenderCallOps(t, deviceRef);
 	c::Test_graphicsStencilDraw(t, deviceRef);
+	Test_graphicsClearManyImages(t, deviceRef);
 	c::Test_graphicsTextureRef(t, deviceRef);
 	c::Test_graphicsResourceRegistry(t, deviceRef);
 	c::Test_graphicsResourceRegistrySet(t, deviceRef);
@@ -533,6 +534,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
 	c::Test_graphicsSubmitFlush(t, deviceRef);
 	c::Test_graphicsSubmitFailure(t, deviceRef);
+	Test_graphicsSubmitArguments(t, deviceRef);
 
 	//40. Runs after submit because half of it needs a resource the device is still holding.
 
@@ -565,6 +567,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBlasCompaction(t, deviceRef);
 	c::Test_graphicsBlasGeometry(t, deviceRef);
 	c::Test_graphicsBlasScratch(t, deviceRef);
+	c::Test_graphicsBlasAlignment(t, deviceRef);
 	c::Test_graphicsOmmRayQuery(t, deviceRef);
 	c::Test_graphicsBindfulOmm(t, deviceRef);
 	c::Test_graphicsBindfulRayQueryGraphics(t, deviceRef);

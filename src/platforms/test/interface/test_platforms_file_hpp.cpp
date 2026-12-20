@@ -32,6 +32,25 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+
+	struct FileForeachBaseCount {
+		U64 files;
+		U64 folders;
+	};
+
+	extern "C" {
+		static Bool Test_fileForeachBaseCount(const FileInfo *info, void *userData, const Allocator *, Error *) {
+
+			FileForeachBaseCount *count = (FileForeachBaseCount *) userData;
+
+			if(info->type == EFileType_File)
+				++count->files;
+
+			else ++count->folders;
+
+			return true;
+		}
+	}
 }}
 
 extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
@@ -103,4 +122,65 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 	}
 
 	Test_assert(t, "remove", file::remove(loc, &alloc, e_rr));
+}
+
+extern "C" void Test_fileForeachBase(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "File/ForeachBase");
+
+	const Allocator &alloc = *t->alloc;
+	Error *e_rr = &t->err;
+
+	const StringView root("platform_foreach_base");
+	const StringView top("platform_foreach_base/top.bin");
+	const StringView sub("platform_foreach_base/sub");
+	const StringView leaf("platform_foreach_base/sub/leaf.bin");
+	const StringView decoyName("platform_foreach_decoy/");
+
+	(void) file::remove(root, &alloc, nullptr, 1 * SECOND);
+
+	Test_assert(t, "setup: root folder", file::add(root, EFileType_Folder, &alloc, e_rr));
+	Test_assert(t, "setup: top file", file::add(top, EFileType_File, &alloc, e_rr));
+	Test_assert(t, "setup: sub folder", file::add(sub, EFileType_Folder, &alloc, e_rr));
+	Test_assert(t, "setup: leaf file", file::add(leaf, EFileType_File, &alloc, e_rr));
+
+	const CharString savedAppDir = Platform_instance->appDirectory;
+	const CharString savedWorkDir = Platform_instance->workDirectory;
+	const Bool savedUseWorkingDir = Platform_instance->useWorkingDir;
+
+	String decoyWorkDir(alloc);
+
+	const Bool decoyCopy = decoyWorkDir.createCopy(StringView(savedWorkDir.ptr));
+
+	Test_assert(t, "setup: decoy path", decoyCopy);
+	Test_assert(t, "setup: decoy name", decoyWorkDir.append(decoyName, e_rr));
+
+	Platform_instance->appDirectory = savedWorkDir;
+	Platform_instance->workDirectory = decoyWorkDir.handle();
+
+	FileForeachBaseCount count{};
+
+	const Bool foreachOk = file::foreach(root, Test_fileForeachBaseCount, &count, true, &alloc, e_rr, true);
+
+	Test_assert(t, "foreachRecursiveInAppDir: returns", foreachOk);
+	Test_assert(t, "foreachRecursiveCounts: folders", count.folders == 1);
+	Test_assert(t, "foreachRecursiveCounts: files", count.files == 2);
+
+	Platform_instance->useWorkingDir = false;
+
+	U64 countAll = 0;
+
+	const Bool countOk = file::countAll(root, true, countAll, &alloc, e_rr);
+
+	Test_assert(t, "countAllInAppDir: returns", countOk);
+	Test_assert(t, "countAllInAppDir: count", countAll == 3);
+
+	Platform_instance->appDirectory = savedAppDir;
+	Platform_instance->workDirectory = savedWorkDir;
+	Platform_instance->useWorkingDir = savedUseWorkingDir;
+
+	(void) file::remove(root, &alloc, nullptr, 1 * SECOND);
 }
