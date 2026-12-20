@@ -30,7 +30,6 @@
 	extern "C" {
 #endif
 
-typedef struct Error Error;
 typedef struct Window Window;
 typedef struct LWindow LWindow;
 

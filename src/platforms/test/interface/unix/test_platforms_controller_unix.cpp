@@ -778,7 +778,7 @@
 			if(fcntl(0, F_GETFD) >= 0)
 				checks |= ZeroKept;
 
-			Bool closed = p.ext.fileDescriptor == -1 && p.ext.padWatchFd == -1;
+			Bool closed = p.ext.fileDescriptor == 0 && p.ext.padWatchFd == -1;
 
 			for(const auto &slot : p.ext.padSlots)
 				closed &= !slot.live && slot.fd == -1;
