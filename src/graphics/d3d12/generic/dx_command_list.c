@@ -1014,10 +1014,10 @@ void DX_WRAP_FUNC(CommandList_process)(
 			const U64 words = DeviceBufferRef_ptr(fill->buffer)->resource.size / 4;
 			const U32 values[4] = { fill->value, 0, 0, 0 };
 
-			DxDescriptorHeap *pushHeap =
-				temp->boundDescriptorHeap ?
-				DescriptorHeap_ext(DescriptorHeapRef_ptr(temp->boundDescriptorHeap), Dx) :
-				NULL;
+			DxDescriptorHeap *pushHeap = NULL;
+
+			if(temp->boundDescriptorHeap)
+				pushHeap = DescriptorHeap_ext(DescriptorHeapRef_ptr(temp->boundDescriptorHeap), Dx);
 
 			U32 slot = 0;
 

@@ -225,6 +225,14 @@ clean:
 	return s_uccess;
 }
 
+//Counts the push ring slots of a fill (1) or rotated copy (2) and keeps the smallest heap they came from, for the submit.
+
+static void CommandList_takePushSlots(CommandList *commandList, const DescriptorHeap *heap, U32 slots) {
+	commandList->pushRingSlotsUsed += slots;
+	if(!commandList->pushRingSlotsLimit || heap->info.maxPushDescriptors < commandList->pushRingSlotsLimit)
+		commandList->pushRingSlotsLimit = heap->info.maxPushDescriptors;
+}
+
 Bool CommandListRef_copyImageRegions(
 	CommandListRef *commandListRef,
 	RefPtr *srcRef,
@@ -431,7 +439,7 @@ Bool CommandListRef_copyImageRegions(
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_CopyImage, buf, 0, e_rr));
 
 	if(anyRotation)
-		commandList->pushRingSlotsUsed += 2;
+		CommandList_takePushSlots(commandList, DescriptorHeapRef_ptr(commandList->boundDescriptorHeap), 2);
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
@@ -662,7 +670,7 @@ Bool CommandListRef_fillBuffer(
 		));
 
 	//A fill takes one push ring slot at execution on D3D12, counted and refused on every backend like the heap check above.
-	//Other command lists of the frame share the window and are not seen here.
+	//The other lists of the same submit are added up by GraphicsDeviceRef_submitCommands.
 
 	if(commandList->pushRingSlotsUsed + 1 > boundHeap->info.maxPushDescriptors)
 		retError(clean, Error_outOfBounds(
@@ -740,7 +748,7 @@ Bool CommandListRef_fillBuffer(
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
 
-	commandList->pushRingSlotsUsed += 1;
+	CommandList_takePushSlots(commandList, boundHeap, 1);
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 

@@ -93,11 +93,12 @@ typedef struct CommandList {
 	U8 pushDescriptorCount;
 	U8 padding2[7];
 
-	//Push ring slots the fills and rotated copies recorded so far take at execution, over every heap bound in the list.
-	//Reset by CommandListRef_clear only, so begin(false) keeps the count.
+	//pushRingSlotsUsed: push ring slots the fills and rotated copies recorded so far take at execution, over every heap
+	// bound in the list. pushRingSlotsLimit: the smallest maxPushDescriptors of the heaps those slots came from (0 while
+	// none is used), for the check at submit. Both reset by CommandListRef_clear only, so begin(false) keeps them.
 
 	U32 pushRingSlotsUsed;
-	U32 padding2b;
+	U32 pushRingSlotsLimit;
 
 	//The (pipeline, table, heap) triple the last successful work op validation ran against.
 	//Bind state validation only depends on those identities, so as long as they match, re-validating is

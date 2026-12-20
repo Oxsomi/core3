@@ -100,6 +100,7 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	commandList->timingSlotCount = 0;
 	commandList->timingRegionStack = 0;
 	commandList->pushRingSlotsUsed = 0;
+	commandList->pushRingSlotsLimit = 0;
 
 	commandList->next = 0;
 

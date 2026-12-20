@@ -2857,6 +2857,9 @@ Bool GraphicsDeviceRef_submitCommands(
 			));
 	}
 
+	U64 pushSlots = 0;
+	U32 pushLimit = U32_MAX;
+
 	//Validate command lists
 
 	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
@@ -2890,7 +2893,23 @@ Bool GraphicsDeviceRef_submitCommands(
 			retError(clean, Error_invalidParameter(
 				1, (U32) i, "GraphicsDeviceRef_submitCommands()::commandLists[i] wasn't closed properly"
 			));
+
+		pushSlots += cmd->pushRingSlotsUsed;
+
+		if(cmd->pushRingSlotsLimit && cmd->pushRingSlotsLimit < pushLimit)
+			pushLimit = cmd->pushRingSlotsLimit;
 	}
+
+	//Every list of a submit takes its push slots from the same per frame window of the heap, and a list given twice
+	// takes them twice. Lists that drew from different heaps are counted against the smallest one.
+
+	if(pushSlots > pushLimit)
+		retError(clean, Error_outOfBounds(
+			1, pushSlots, pushLimit,
+			"GraphicsDeviceRef_submitCommands()::commandLists together use more push descriptor slots than the smallest "
+			"bound heap's maxPushDescriptors (fills take 1, rotated copyImage commands 2); submit them separately or "
+			"bind a heap with more push descriptors"
+		));
 
 	for (U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 

@@ -281,14 +281,45 @@ extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 			if(beginClear)
 				Test_assert(t, "clearResetsBudget", filled && scope.end(&t->err));
 
-			else
-				Test_assert(t, "beginKeepsBudget", !filled && err.genericError == EGenericError_OutOfBounds &&
-					err.paramId == 0 && err.errorSubId == 0
-				);
+			else Test_assert(t, "beginKeepsBudget", !filled && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 0 && err.errorSubId == 0
+			);
 		}
 
 		(void) list.end(nullptr);
 	}
+
+	//Both lists fit the heap's 2 slots alone, but together they need 4 of them.
+
+	gfx::CommandList first, second;
+	gfx::DeviceBuffer a, b;
+	Error err = Error_none();
+
+	if(!Test_assert(t, "submitBudgetSetup",
+		dev.createBuffer(EDeviceBufferUsage_None, fillFlags, "Submit budget A", 64, a, nullptr, &t->err) &&
+		dev.createBuffer(EDeviceBufferUsage_None, fillFlags, "Submit budget B", 64, b, nullptr, &t->err) &&
+		dev.createCommandList(4 * KIBI, 16, 16, first, true, &t->err) && first.begin(true, &t->err) &&
+		dev.createCommandList(4 * KIBI, 16, 16, second, true, &t->err) && second.begin(true, &t->err)
+	))
+		return;
+
+	for(gfx::CommandList *list : { &first, &second }) {
+
+		gfx::CommandScope scope = list->scope({}, 1, {}, &t->err);
+
+		if(!Test_assert(t, "submitBudgetRecord", (Bool) scope && scope.bindDescriptorHeap(heap, &t->err) &&
+			scope.fillBuffer(a, 0, 0, 0x11111111u, &t->err) && scope.fillBuffer(b, 0, 0, 0x22222222u, &t->err) &&
+			scope.end(&t->err) && list->end(&t->err)
+		))
+			return;
+	}
+
+	Test_assert(t, "submitPushBudgetExceeded", !dev.submit({ &first, &second }, {}, 0, 0, &err) &&
+		err.genericError == EGenericError_OutOfBounds && err.paramId == 1
+	);
+
+	Test_assert(t, "submitPushBudgetFits", dev.submit({ &first }, {}, 0, 0, &t->err));
+	Test_assert(t, "submitBudgetWait", dev.wait(&t->err));
 
 	fillRun(t, dev, heap, "fillWindow", { { 16, 16 } }, 0x12345678u, [](U32 i) {
 		return i >= 4 && i < 8 ? 0x12345678u : pattern[i];
