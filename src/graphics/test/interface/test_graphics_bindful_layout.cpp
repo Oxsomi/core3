@@ -385,7 +385,13 @@ extern "C" void Test_graphicsBindfulPushClass(oxc::c::Test *t, oxc::c::GraphicsD
 		const Bool refused =
 			!created && err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId;
 
-		Test_assert(t, "pushTwoSpaces", dev.api() == EGraphicsApi_Vulkan ? refused : created);
+		Test_assert(t, "pushTwoSpaces", refused);
+
+		spaces[1].binding = { .space = 0, .binding = 1 };
+
+		const Bool oneSpaceCreated = dev.createDescriptorLayout(spacesInfo, "Push one space", spacesLayout, &t->err);
+
+		Test_assert(t, "pushOneSpace", oneSpaceCreated);
 	}
 
 	//The integer border colors are reserved: no sampler carries one, so neither backend has to describe a border

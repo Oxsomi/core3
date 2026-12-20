@@ -238,13 +238,6 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 		++uniqueSetCounter;
 	}
 
-	const Bool hasPushDescriptor = info.flags & EDescriptorLayoutFlags_HasPushDescriptors;
-
-	if(hasPushDescriptor && uniqueSetCounter > 1)
-		retError(clean, Error_invalidParameter(
-			1, 0, "GraphicsDeviceRef_createDescriptorLayout() push descriptors must share one register space"
-		));
-
 	for(U8 i = 0; i < uniqueSetCounter; ++i)
 		layoutExt->setIds[i] = sets[i];
 
@@ -277,6 +270,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorLayout)(
 	//Create our sets and bindings
 
 	U8 setPresent = 0;
+	Bool hasPushDescriptor = info.flags & EDescriptorLayoutFlags_HasPushDescriptors;
 
 	//Both kinds of push descriptor are emulated where VK_KHR_push_descriptor is missing, which is what keeps
 	// android emulators usable: gfxstream drops the extension from the guest.

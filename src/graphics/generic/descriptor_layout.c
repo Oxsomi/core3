@@ -819,6 +819,14 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 				"ordinary sampler binding)"
 			));
 
+		//All push descriptors of a layout share one register space, so a layout is valid on every API or on none.
+
+		if(isPushDescriptor && b.binding.space != info->bindings.ptr[0].binding.space)
+			retError(clean, Error_invalidParameter(
+				1, 0,
+				"GraphicsDeviceRef_createDescriptorLayout() all push descriptors in a layout must share one register space"
+			));
+
 		//A baked sampler lives in the layout itself, so it takes no descriptor and no root table. It must not
 		// make the layout look like one a bindless sampler can be allocated into, nor cost a root signature
 		// DWORD, nor make a backend bind a sampler table the signature never declared.

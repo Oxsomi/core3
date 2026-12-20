@@ -1146,7 +1146,7 @@ A DescriptorLayout is the description of how the resources are bound to the pipe
 
 On Vulkan a binding's register space **is** its descriptor set index: SPIR-V reflection reports the set as the space, and every bind places a set at the index its space names. That has two consequences. Only spaces 0 to 3 can be bound at all (`maxBoundDescriptorSets` is required to be at least 4), and createDescriptorLayout refuses anything higher. And a pipeline layout's set list is indexed by space across BOTH of its DescriptorLayouts, the ordinary bindings and the push descriptors, with an empty set layout filling any index neither declares; so a layout whose push descriptor lives in space 0 next to table bindings in space 1 binds exactly as the shader declared it, and a layout using spaces 0 and 2 is legal with nothing at 1. The two layouts of one pipeline layout can't share a space, which createPipelineLayout enforces. D3D12 needs none of this: its root ranges carry the register space and bind by (register, space) natively. When doing full bindless, there's only one descriptor set layout that is declared when creating a device, this descriptor layout can be used by setting the PipelineLayout's DescriptorLayout to NULL.
 
-On Vulkan all push descriptors in a layout must share one register space. This restriction also applies when pushes are emulated.
+All push descriptors in a layout must share one register space, on every API. createDescriptorLayout refuses a push layout whose bindings name more than one space (InvalidParameter on `info`).
 
 ### Properties
 
