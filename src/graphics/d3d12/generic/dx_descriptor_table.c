@@ -424,7 +424,7 @@ Bool DX_WRAP_FUNC(DescriptorTable_setDescriptors)(
 				U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
 
 				if(!Descriptor_endBuffer(&d))
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 
 			} else if(type >= EGfxRegisterType_TextureStart && type < EGfxRegisterType_TextureEnd) {
 

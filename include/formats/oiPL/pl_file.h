@@ -201,6 +201,7 @@ Bool PLFile_copy(const PLFile *src, const Allocator *alloc, PLFile *dst, Error *
 //nameCount/samplerCount of U64_MAX skip those bounds (a caller without the file's pools); device bound rules
 // (feature support, heap capacity, backend space limits) stay with the device.
 //allowReservedSpace is for the runtime's own internal layouts, which are the only ones allowed to bind there.
+//Each refusal has its own sub id, in this order.
 
 Bool PLDescriptorBinding_validate(
 	const PLDescriptorBinding *b, U64 nameCount, U64 samplerCount, Bool allowReservedSpace, Error *e_rr

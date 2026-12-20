@@ -145,6 +145,8 @@ Bool GraphicsDeviceRef_createBufferStream(
 //Initializing to non-zero isn't free due to copies.
 //    Initializing to non-zero will move the buffer to created DeviceBuffer, unless it's a ref (then it will create a new one)
 
+//Only the device passes InternalWeakDeviceRef here; InternalOwnsImages is refused.
+
 Bool GraphicsDeviceRef_createBuffer(
 	GraphicsDeviceRef *dev,
 	EDeviceBufferUsage usage,

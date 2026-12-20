@@ -34,6 +34,7 @@ OXC3_TEST_MAIN(formats_json) {
 	Test_jsonWriter(&t);
 	Test_jsonSingleRoot(&t);
 	Test_jsonLocale(&t);
+	Test_jsonRefusals(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 

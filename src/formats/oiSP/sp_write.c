@@ -106,6 +106,8 @@ Bool SPFile_write(const SPFile *spFile, const Allocator *alloc, StreamRef *strea
 	if((blendAttachmentCount >> 32) || (vertexBufferCount >> 32) || (vertexAttributeCount >> 32))
 		retError(clean, Error_invalidOperation(0, "SPFile_write()::graphics state entries out of bounds"));
 
+	gotoIfError3(clean, DLFile_validateNames(&spFile->names, e_rr));
+
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 
 	//Get header size
