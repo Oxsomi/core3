@@ -97,7 +97,7 @@ namespace oxc { namespace gfxtest {
 
 	constexpr ECommandListFlags REPLAYABLE = ECommandListFlags_AllowResize | ECommandListFlags_Replayable;
 
-	//The kept render pass rows, defined in the file that carries them
+	//The kept render pass rows
 
 	void Test_replayDraw(ReplayRig &rig);
 	void Test_replaySwapchain(ReplayRig &rig);

@@ -65,7 +65,7 @@ namespace {
 
 	static_assert(BoolArg(true) && !BoolArg(false));
 
-	//OXC_FLAG_ENUM (types/base/flag_enum.hpp): each operator gives the enum back, so the result goes straight into a
+	//OXC_FLAG_ENUM: each operator gives the enum back, so the result goes straight into a
 	// parameter of the enum's type; ~ keeps to the known bits, and the compound forms write the result back.
 
 	enum EFlagTest { EFlagTest_None = 0, EFlagTest_A = 1, EFlagTest_B = 2, EFlagTest_All = 3 };
