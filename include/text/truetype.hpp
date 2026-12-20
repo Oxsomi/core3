@@ -20,7 +20,7 @@
 
 //text/truetype.hpp
 //
-//C++ layer over the TrueType parser (text/truetype.h); everything it exposes is here.
+//C++ layer over the TrueType parser; everything it exposes is here.
 //Font borrows the sfnt image: the caller keeps the buffer alive for the Font's lifetime.
 
 #pragma once
@@ -31,7 +31,7 @@
 #include <assert.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+	#include <vcruntime_string.h>        //String copies under MSVC
 #endif
 
 namespace oxc {

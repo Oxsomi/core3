@@ -36,7 +36,7 @@
 #include <stdlib.h>
 
 //The C test framework carries an extern "C" guard; it is included inside oxc::c so its types are
-// the same declarations the wrappers see there (test_http_hpp.cpp does the same).
+// the same declarations the wrappers see there.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"

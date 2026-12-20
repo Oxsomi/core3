@@ -21,7 +21,7 @@
 //text/test/test_raster.cpp
 
 //The raster C++ layer manages its own namespaces, so it's included at global scope; plain C
-// test headers go inside oxc::c (test.h has an extern "C" guard).
+// test headers go inside oxc::c (the test framework has an extern "C" guard).
 #include "text/raster.hpp"
 #include "types/base/error.hpp"
 #include "types/container/buffer.hpp"

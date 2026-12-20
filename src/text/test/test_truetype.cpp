@@ -21,7 +21,7 @@
 //text/test/test_truetype.cpp
 
 //The truetype/raster C++ layer manages its own namespaces, so it's included at global scope;
-//plain C test headers go inside oxc::c (test.h has an extern "C" guard).
+//plain C test headers go inside oxc::c (the test framework has an extern "C" guard).
 #include "text/truetype.hpp"
 #include "text/raster.hpp"
 #include "types/base/error.hpp"

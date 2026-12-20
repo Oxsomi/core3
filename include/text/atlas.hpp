@@ -20,7 +20,7 @@
 
 //text/atlas.hpp
 //
-//C++ layer over the CPU glyph atlas (text/atlas.h); everything it exposes is here.
+//C++ layer over the CPU glyph atlas; everything it exposes is here.
 //Atlas owns its pages and entry set and frees them through the allocator it was created with.
 
 #pragma once

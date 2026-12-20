@@ -20,13 +20,13 @@
 
 //text/test/test_font.cpp
 
-//c8.hpp brings the system headers in at global scope and the basic types into oxc::c.
+//The system headers come in at global scope and the basic types into oxc::c.
 
 #include "types/base/c8.hpp"
 
 #include <string.h>
 
-//The builder and its helpers live in oxc::c, the namespace the sibling test TUs see test_font.h
+//The builder and its helpers live in oxc::c, the namespace the sibling test TUs see them
 // in: TestFont and the extern "C" builders are one declaration everywhere.
 
 namespace oxc { namespace c {

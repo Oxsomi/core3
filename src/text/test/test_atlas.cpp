@@ -20,7 +20,7 @@
 
 //text/test/test_atlas.cpp
 
-//Tests for the CPU glyph atlas (text/atlas.h): shelf packing, the key -> placement set, page pixel writes, and the guards.
+//Tests for the CPU glyph atlas: shelf packing, the key -> placement set, page pixel writes, and the guards.
 
 #include "text/atlas.hpp"
 #include "types/base/error.hpp"
