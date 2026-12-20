@@ -41,6 +41,7 @@
 #include "formats/oiCA/ca_props.h"
 #include "formats/oiDL/dl_file.h"
 #include "formats/oiDL/dl_headers.h"
+#include "formats/oiDL/dl_load.h"
 #include "formats/oiSH/sh_file.h"
 #include "formats/oiSH/sh_headers.h"
 #include "formats/oiSB/sb_file.h"
@@ -281,9 +282,6 @@ Bool CLI_showFile(const ParsedArgs *args, Buffer b, U64 start, U64 length, ECLIS
 
 	const Allocator *alloc = Platform_instance->alloc;
 	const U64 size = Buffer_length(b);
-
-	//An explicit ref, because a memory stream takes ownership of a buffer that owns its allocation and b
-	// belongs to the caller.
 
 	const Buffer ref = Buffer_createRefConst(b.ptr, size);
 
@@ -788,6 +786,27 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 				}
 
 				Bool isAscii = file.settings.dataType == EDLDataType_String;
+
+				//An entry that is still in the input stream only has the shown range read from it
+
+				if(!DLFile_isFullyLoaded(&file, entryI)) {
+
+					const DLEntryStream entryStream = file.entryStreams.ptr[entryI];
+
+					CLI_showFileStream(
+						args,
+						entryStream.stream,
+						entryStream.dataOff,
+						entryStream.len,
+						start,
+						length,
+						isAscii ? ECLIShowFormat_UTF8 : ECLIShowFormat_Binary,
+						false
+					);
+
+					goto cleanDl;
+				}
+
 				Buffer b =
 					isAscii ? CharString_bufferConst(file.entryStrings.ptr[entryI]) :
 					file.entryBuffers.ptr[entryI];
@@ -802,9 +821,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 				for (U64 i = start; i < end && i < DLFile_entryCount(&file); ++i) {
 
-					U64 entrySize =
-						file.settings.dataType == EDLDataType_String ? CharString_length(file.entryStrings.ptr[i]) :
-						Buffer_length(file.entryBuffers.ptr[i]);
+					U64 entrySize = DLFile_entrySize(&file, i);
 
 					const CharString colLen = CharString_createRefCStrConst(": length = ");
 

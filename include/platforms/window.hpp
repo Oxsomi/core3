@@ -167,6 +167,8 @@ namespace oxc {
 			void (*onButton)(void*, Window, c::InputDevice*, c::InputHandle, c::Bool);
 			void (*onAxis)(void*, Window, c::InputDevice*, c::InputHandle, c::F32);
 			void (*onTypeChar)(void*, Window, c::CharString);
+			void (*onDeviceAdd)(void*, Window, c::InputDevice*);
+			void (*onDeviceRemove)(void*, Window, c::InputDevice*);
 			void (*onDropFiles)(void*, Window, c::ListCharString);
 		};
 
@@ -181,6 +183,8 @@ namespace oxc {
 			void (*onButton)(Window, c::InputDevice*, c::InputHandle, c::Bool isDown) = nullptr;
 			void (*onAxis)(Window, c::InputDevice*, c::InputHandle, c::F32 value) = nullptr;
 			void (*onTypeChar)(Window, c::CharString) = nullptr;
+			void (*onDeviceAdd)(Window, c::InputDevice*) = nullptr;
+			void (*onDeviceRemove)(Window, c::InputDevice*) = nullptr;
 			void (*onDropFiles)(Window, c::ListCharString paths) = nullptr;
 		};
 
@@ -212,6 +216,8 @@ namespace oxc {
 
 			inline void plainChar(void *a, Window w, c::CharString s) noexcept { plainOf(a)->onTypeChar(w, s); }
 
+			inline void plainDeviceAdd(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceAdd(w, d); }
+			inline void plainDeviceRemove(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceRemove(w, d); }
 			inline void plainDropFiles(void *a, Window w, c::ListCharString paths) noexcept {
 				plainOf(a)->onDropFiles(w, paths);
 			}
@@ -230,6 +236,8 @@ namespace oxc {
 				if(cb->onButton)     t.onButton = plainButton;
 				if(cb->onAxis)       t.onAxis = plainAxis;
 				if(cb->onTypeChar)   t.onTypeChar = plainChar;
+				if(cb->onDeviceAdd)  t.onDeviceAdd = plainDeviceAdd;
+				if(cb->onDeviceRemove) t.onDeviceRemove = plainDeviceRemove;
 				if(cb->onDropFiles)  t.onDropFiles = plainDropFiles;
 
 				return t;
@@ -259,6 +267,11 @@ namespace oxc {
 		struct Registry {
 
 			static constexpr c::U32 maxWindows = 8;
+
+			//Has to stay the first member: c::WindowCallbacks_wrapper reads the invoke table back out of the start
+			// of the manager's extendedData.
+
+			c::WindowWrapperData wrapper;
 
 			struct Slot {
 				c::WindowRef *ref;         //owned; nullptr while the window is mid-creation
@@ -300,14 +313,17 @@ namespace oxc {
 				return reg->pending < Registry::maxWindows ? &reg->slots[reg->pending].table : nullptr;
 			}
 
-			inline c::Bool onCreate(c::Window *w, c::Error *e_rr) noexcept {
-				Table *t = tableOf(w);
-				return t && t->onCreate ? t->onCreate(t->app, Window(w), e_rr) : true;
+			//The thunks below are what c::WindowCallbacks_wrapper forwards to.
+			//Their signatures are builtin only on purpose, see c::WindowInvoke.
+
+			inline c::Bool onCreate(void *w, void *e_rr) noexcept {
+				Table *t = tableOf((c::Window*) w);
+				return t && t->onCreate ? t->onCreate(t->app, Window((c::Window*) w), (c::Error*) e_rr) : true;
 			}
 
-			inline c::Bool onResize(c::Window *w, c::Error *e_rr) noexcept {
-				Table *t = tableOf(w);
-				return t && t->onResize ? t->onResize(t->app, Window(w), e_rr) : true;
+			inline c::Bool onResize(void *w, void *e_rr) noexcept {
+				Table *t = tableOf((c::Window*) w);
+				return t && t->onResize ? t->onResize(t->app, Window((c::Window*) w), (c::Error*) e_rr) : true;
 			}
 
 			//Marks the slot dead so createWindow can reclaim it later.
@@ -315,8 +331,9 @@ namespace oxc {
 			// Window_free calls forgetWindow which calls this,
 			// so decrementing would re-enter the free that is already running.
 
-			inline void onDestroy(c::Window *w) noexcept {
+			inline void onDestroy(void *window) noexcept {
 
+				c::Window *w = (c::Window*) window;
 				Table *t = tableOf(w);
 
 				if(t && t->onDestroy)
@@ -332,46 +349,71 @@ namespace oxc {
 			// so the thunk is always installed even when the consumer supplies none (WindowManager_createWindow
 			// requires it).
 
-			inline void onDraw(c::Window *w) noexcept {
-				Table *t = tableOf(w);
+			inline void onDraw(void *w) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onDraw) t->onDraw(t->app, Window(w));
+				if(t && t->onDraw) t->onDraw(t->app, Window((c::Window*) w));
 			}
 
-			inline void onUpdate(c::Window *w, c::F64 dt) noexcept {
-				Table *t = tableOf(w);
+			inline void onUpdate(void *w, c::F64 dt) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onUpdate) t->onUpdate(t->app, Window(w), dt);
+				if(t && t->onUpdate) t->onUpdate(t->app, Window((c::Window*) w), dt);
 			}
 
-			inline void onCursorMove(c::Window *w) noexcept {
-				Table *t = tableOf(w);
+			inline void onCursorMove(void *w) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onCursorMove) t->onCursorMove(t->app, Window(w));
+				if(t && t->onCursorMove) t->onCursorMove(t->app, Window((c::Window*) w));
 			}
 
-			inline void onButton(c::Window *w, c::InputDevice *d, c::InputHandle h, c::Bool down) noexcept {
-				Table *t = tableOf(w);
+			inline void onButton(void *w, void *d, c::InputHandle h, c::Bool down) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onButton) t->onButton(t->app, Window(w), d, h, down);
+				if(t && t->onButton) t->onButton(t->app, Window((c::Window*) w), (c::InputDevice*) d, h, down);
 			}
 
-			inline void onAxis(c::Window *w, c::InputDevice *d, c::InputHandle h, c::F32 v) noexcept {
-				Table *t = tableOf(w);
+			inline void onAxis(void *w, void *d, c::InputHandle h, c::F32 v) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onAxis) t->onAxis(t->app, Window(w), d, h, v);
+				if(t && t->onAxis) t->onAxis(t->app, Window((c::Window*) w), (c::InputDevice*) d, h, v);
 			}
 
-			inline void onTypeChar(c::Window *w, c::CharString str) noexcept {
-				Table *t = tableOf(w);
+			inline void onTypeChar(void *w, const void *str) noexcept {
+				Table *t = tableOf((c::Window*) w);
 
-				if(t && t->onTypeChar) t->onTypeChar(t->app, Window(w), str);
+				if(t && t->onTypeChar) t->onTypeChar(t->app, Window((c::Window*) w), *(const c::CharString*) str);
 			}
 
-			inline void onDropFiles(c::Window *w, c::ListCharString paths) noexcept {
-				if(Table *t = tableOf(w); t && t->onDropFiles)
-					t->onDropFiles(t->app, Window(w), paths);
+			inline void onDeviceAdd(void *w, void *d) noexcept {
+				if(Table *t = tableOf((c::Window*) w); t && t->onDeviceAdd)
+					t->onDeviceAdd(t->app, Window((c::Window*) w), (c::InputDevice*) d);
 			}
+
+			inline void onDeviceRemove(void *w, void *d) noexcept {
+				if(Table *t = tableOf((c::Window*) w); t && t->onDeviceRemove)
+					t->onDeviceRemove(t->app, Window((c::Window*) w), (c::InputDevice*) d);
+			}
+
+			inline void onDropFiles(void *w, const void *paths) noexcept {
+				if(Table *t = tableOf((c::Window*) w); t && t->onDropFiles)
+					t->onDropFiles(t->app, Window((c::Window*) w), *(const c::ListCharString*) paths);
+			}
+
+			inline constexpr c::WindowInvoke invoke = {
+				.onCreate = onCreate,
+				.onResize = onResize,
+				.onDestroy = onDestroy,
+				.onDraw = onDraw,
+				.onUpdate = onUpdate,
+				.onCursorMove = onCursorMove,
+				.onDeviceAdd = onDeviceAdd,
+				.onDeviceRemove = onDeviceRemove,
+				.onDeviceButton = onButton,
+				.onDeviceAxis = onAxis,
+				.onTypeChar = onTypeChar,
+				.onDropFiles = onDropFiles
+			};
 
 			//Member-function form:
 			// one thunk per callback, generated for the app type and used only when that member exists,
@@ -407,6 +449,14 @@ namespace oxc {
 
 				static void onTypeChar(void *a, Window w, c::CharString str) noexcept {
 					((T*) a)->onTypeChar(w, str);
+				}
+
+				static void onDeviceAdd(void *a, Window w, c::InputDevice *d) noexcept {
+					((T*) a)->onDeviceAdd(w, d);
+				}
+
+				static void onDeviceRemove(void *a, Window w, c::InputDevice *d) noexcept {
+					((T*) a)->onDeviceRemove(w, d);
 				}
 
 				static void onDropFiles(void *a, Window w, c::ListCharString paths) noexcept {
@@ -448,6 +498,12 @@ namespace oxc {
 
 					if constexpr(requires(T &x, Window w, c::CharString s) { x.onTypeChar(w, s); })
 						t.onTypeChar = onTypeChar;
+
+					if constexpr(requires(T &x, Window w, c::InputDevice *d) { x.onDeviceAdd(w, d); })
+						t.onDeviceAdd = onDeviceAdd;
+
+					if constexpr(requires(T &x, Window w, c::InputDevice *d) { x.onDeviceRemove(w, d); })
+						t.onDeviceRemove = onDeviceRemove;
 
 					if constexpr(requires(T &x, Window w, c::ListCharString s) { x.onDropFiles(w, s); })
 						t.onDropFiles = onDropFiles;
@@ -534,6 +590,19 @@ namespace oxc {
 			[[nodiscard]] c::Bool create(
 				c::WindowManagerCallbacks cb, c::U64 userData, c::Error *e_rr = nullptr
 			) noexcept {
+
+				//The registry and the user payload share one storage block: a wrapped sum would leave a manager
+				// reporting success with no storage behind it. Checked before the existing manager is released.
+
+				if(userData > c::U64_MAX - sizeof(Registry)) {
+					if(e_rr)
+						*e_rr = c::Error_overflow(
+							1, userData, sizeof(Registry), "create()::userData plus the registry size overflows"
+						);
+
+					return false;
+				}
+
 				release();
 				created = c::WindowManager_create(cb, sizeof(Registry) + userData, &self, e_rr);
 				initRegistry();
@@ -559,8 +628,10 @@ namespace oxc {
 		private:
 
 			void initRegistry() noexcept {
-				if(Registry *reg = detail::registryOf(&self))
+				if(Registry *reg = detail::registryOf(&self)) {
+					reg->wrapper.invoke = &detail::invoke;
 					reg->pending = Registry::maxWindows;      //zeroed extendedData would mean slot 0
+				}
 			}
 
 			//Releases the references of windows that have closed.
@@ -632,21 +703,12 @@ namespace oxc {
 
 				Registry *reg = detail::registryOf(&self);
 
-				c::WindowCallbacks raw{};
-				raw.onCreate = detail::onCreate;
-				raw.onResize = detail::onResize;
-				raw.onDestroy = detail::onDestroy;
-				raw.onDraw = detail::onDraw;
-				raw.onUpdate = detail::onUpdate;
-				raw.onCursorMove = detail::onCursorMove;
-				raw.onDeviceButton = detail::onButton;
-				raw.onDeviceAxis = detail::onAxis;
-				raw.onTypeChar = detail::onTypeChar;
+				c::WindowCallbacks raw = c::WindowCallbacks_wrapper();
 
 				//A window only accepts drops when its app handles them
 
-				if(reg && reg->slots[reg->pending].table.onDropFiles)
-					raw.onDropFiles = detail::onDropFiles;
+				if(!reg || !reg->slots[reg->pending].table.onDropFiles)
+					raw.onDropFiles = nullptr;
 
 				c::WindowRef *w = nullptr;
 

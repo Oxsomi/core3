@@ -100,6 +100,19 @@ Bool GraphicsDeviceRef_createPipelineLayout(
 			1, "GraphicsDeviceRef_createPipelineLayout()::info->pushDescriptors must be DescriptorLayout if present"
 		));
 
+	//Both layouts belong to the device they were created on; a layout of another device would hand its
+	// handles to the driver as undefined behaviour, so it is refused here instead.
+
+	if(info->bindings && DescriptorLayoutRef_ptr(info->bindings)->device != dev)
+		retError(clean, Error_unsupportedOperation(
+			0, "GraphicsDeviceRef_createPipelineLayout()::info->bindings's device is incompatible"
+		));
+
+	if(info->pushDescriptors && DescriptorLayoutRef_ptr(info->pushDescriptors)->device != dev)
+		retError(clean, Error_unsupportedOperation(
+			1, "GraphicsDeviceRef_createPipelineLayout()::info->pushDescriptors's device is incompatible"
+		));
+
 	//Validate push constants
 
 	if (

@@ -69,11 +69,8 @@ Bool MemoryStream_createFromBuffer(
 	Error *e_rr
 );
 
-//Create from existing buffer region (needs Buffer to stay valid during the stream lifetime)
-// Note: Resizing is explicitly disallowed for this, since it would need a copy for a buffer.
-//length is optional, if 0 it's the remainder.
-//An owned buffer at offset 0 is taken over by the stream (the caller must not free it); at an offset past 0 an
-// owned buffer is refused.
+//Create a stream over a region of buffer, owned or a ref: the stream only views it, so the caller keeps it and it must
+// outlive the stream. Resizing is refused. length is optional: 0 is the remainder of the buffer.
 Bool MemoryStream_createFromBufferRegion(
 	Buffer buffer,
 	U64 offset,

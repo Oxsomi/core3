@@ -49,6 +49,10 @@ namespace oxc {
 			return c::Time_now();
 		}
 
+		[[nodiscard]] inline c::Ns monotonic(c::U64 *frequency = nullptr) noexcept {
+			return c::Time_monotonic(frequency);
+		}
+
 		[[nodiscard]] inline c::U64 clocks() noexcept {
 			return c::Time_clocks();
 		}

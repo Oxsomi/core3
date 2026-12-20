@@ -234,7 +234,6 @@ Bool File_queryFileObjectCount(
 ) {
 
 	Bool s_uccess = true;
-	CharString resolved = CharString_createNull();
 
 	if(!loc || !res)
 		retError(clean, Error_nullPointer(!loc ? 0 : 3, "File_queryFileObjectCount()::res is required"));
@@ -252,16 +251,16 @@ Bool File_queryFileObjectCount(
 		goto clean;
 	}
 
-	gotoIfError3(clean, File_resolve(loc, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &resolved, e_rr));
-
 	//Normal counter for local files
 
 	FileCounter counter = (FileCounter) { .type = type, .useType = true };
-	gotoIfError3(clean, File_foreach(loc, false, countFileType, &counter, isRecursive, alloc, e_rr));
+	gotoIfError3(clean, File_foreach(
+		loc, !Platform_instance->useWorkingDir, countFileType, &counter, isRecursive, alloc, e_rr
+	));
+
 	*res = counter.counter;
 
 clean:
-	CharString_free(&resolved, alloc);
 	return s_uccess;
 }
 
@@ -731,6 +730,12 @@ Bool File_write(
 		gotoIfError3(clean, File_writeVirtual(buf, loc, maxTimeout, ptrType->alloc, e_rr));
 		goto clean;
 	}
+
+	if(!buf)
+		retError(clean, Error_nullPointer(0, "File_write()::buf is required"));
+
+	if(len > Buffer_length(*buf))
+		retError(clean, Error_outOfBounds(3, len, Buffer_length(*buf), "File_write()::len exceeds buffer size"));
 
 	gotoIfError3(clean, File_open(loc, maxTimeout, EFileOpenType_Write, createParent, ptrType, &handle, e_rr));
 	gotoIfError3(clean, FileHandleRef_write(handle, off, len, buf, e_rr));

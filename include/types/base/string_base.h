@@ -194,7 +194,7 @@ static inline Bool CharString_nextSplit(const CharString s, C8 c, U64 *pos, Char
 	while(i < len && s.ptr[i] != c)
 		++i;
 
-	*part = CharString_createRefSizedConst(s.ptr + *pos, i - *pos, false);
+	*part = CharString_createRefSizedConst(s.ptr ? s.ptr + *pos : NULL, i - *pos, false);
 	*pos = i < len ? i + 1 : len + 1;
 	return true;
 }
