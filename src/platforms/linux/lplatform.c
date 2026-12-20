@@ -306,7 +306,7 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 
 	if(len <= 0 || !utf8[0]) {
 
-		//No text for this key: return its name as the placeholder keyboard.h documents
+		//No text for this key: return its name as the placeholder
 
 		const InputHandle handle = InputDevice_createHandle(keyboard, (U16) key, EInputType_Button);
 		const CharString name = InputDevice_getName(keyboard, handle);
