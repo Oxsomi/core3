@@ -25,9 +25,9 @@
 //Exit code 0: every pixel of both targets matches in both passes. 1: a mismatch. 2: setup failure.
 //
 //Build in a Visual Studio developer prompt (the libraries come from pragmas), with <agility> the extracted nuget
-// Microsoft.Direct3D.D3D12 1.722.0-preview, whose d3d12.h has the device factory this uses:
-//    cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /I <agility>\build\native\include warp_blended_mrt_repro.cpp
-//    clang-cl.exe /std:c++17 /EHsc /O2 /I <agility>\build\native\include warp_blended_mrt_repro.cpp
+// Microsoft.Direct3D.D3D12 1.722.0-preview, whose headers have the device factory this uses:
+//    cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /I <agility>\build\native\include <this source>
+//    clang-cl.exe /std:c++17 /EHsc /O2 /I <agility>\build\native\include <this source>
 //
 //Run from the folder holding the exe, next to which the same WARP as CI is deployed:
 //    d3d10warp.dll: nuget Microsoft.Direct3D.WARP 1.65535.20-preview, build\native\bin\x64
