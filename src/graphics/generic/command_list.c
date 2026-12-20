@@ -452,18 +452,35 @@ Bool CommandListRef_transitionBuffer(
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
 
-		if(oldState->type != type)
-			retError(clean, Error_invalidOperation(
-				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope!"
-			));
-
 		//Same type transitions merge, so a second fill in one scope has to be refused here
 
-		if(type == ETransitionType_FillWrite)
+		if(type == ETransitionType_FillWrite && oldState->type == (U32) type)
 			retError(clean, Error_invalidOperation(
 				5, "CommandListRef_transitionBuffer()::buffer was used as a fill target in the same scope, "
 				"this is a write hazard and needs a separate scope to handle synchronization properly."
 			));
+
+		//Reads of one buffer combine into one state; KeepAlive adds nothing; a write or a NoCombine type is refused
+
+		if(oldState->type != (U32) type) {
+
+			const U32 both = oldState->type | (U32) type;
+
+			if(oldState->type == ETransitionType_KeepAlive)
+				oldState->type = type;
+
+			else if(type != ETransitionType_KeepAlive) {
+
+				if(both & (ETransitionType_IsWrite | ETransitionType_NoCombine))
+					retError(clean, Error_invalidOperation(
+						4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
+						" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
+						" copy read, predicate) can be combined"
+					));
+
+				oldState->type = both;
+			}
+		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);
 		return s_uccess;
@@ -641,7 +658,7 @@ Bool CommandListRef_transitionRTAS(
 	TransitionInternal *oldState = NULL;
 	if(CommandListRef_isBound(commandList, rtasPtr, (ResourceRange) { 0 }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionRTAS()::rtas was already transitioned in scope!"
 			));
@@ -678,7 +695,7 @@ Bool CommandListRef_transitionImage(
 
 	if(CommandListRef_isBound(commandList, image, (ResourceRange) { .image = range }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionImage()::image was already transitioned in scope!"
 			));

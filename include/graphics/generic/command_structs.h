@@ -125,20 +125,28 @@ typedef struct CommandOpInfo {
 } CommandOpInfo;
 
 typedef enum ETransitionType {
-	ETransitionType_Clear,
-	ETransitionType_Vertex,          //TODO: Generic read?
-	ETransitionType_Index,
-	ETransitionType_Indirect,
-	ETransitionType_ShaderRead,
-	ETransitionType_ShaderWrite,
-	ETransitionType_RenderTargetRead,
-	ETransitionType_RenderTargetWrite,
-	ETransitionType_ResolveTargetWrite,
-	ETransitionType_CopyRead,
-	ETransitionType_CopyWrite,
-	ETransitionType_FillWrite,
-	ETransitionType_Predicate,           //Scope predicate read; injected by startScope, never declared by the caller
-	ETransitionType_KeepAlive            //If the only reason of this transition is to keep a resource alive
+
+	//Bit 0 marks a write: a write type is its read type | IsWrite, and a write never combines with another type.
+	//Bit 30 marks a type that never combines with a different one in a scope (30, since an enum constant is an int in C).
+	//Two different types of one buffer in a scope combine into one state only when neither carries either bit.
+
+	ETransitionType_IsWrite             = 1 << 0,
+	ETransitionType_NoCombine           = 1 << 30,
+
+	ETransitionType_ShaderRead          = 1 << 1,
+	ETransitionType_ShaderWrite         = ETransitionType_ShaderRead | ETransitionType_IsWrite,
+	ETransitionType_CopyRead            = 1 << 2,
+	ETransitionType_CopyWrite           = ETransitionType_CopyRead | ETransitionType_IsWrite,
+	ETransitionType_RenderTargetRead    = (1 << 3) | ETransitionType_NoCombine,
+	ETransitionType_RenderTargetWrite   = ETransitionType_RenderTargetRead | ETransitionType_IsWrite,
+	ETransitionType_ResolveTargetWrite  = (1 << 4) | ETransitionType_NoCombine | ETransitionType_IsWrite,
+	ETransitionType_Clear               = (1 << 5) | ETransitionType_NoCombine | ETransitionType_IsWrite,
+	ETransitionType_Vertex              = 1 << 6,
+	ETransitionType_Index               = 1 << 7,
+	ETransitionType_Indirect            = 1 << 8,
+	ETransitionType_Predicate           = 1 << 9,  //Scope predicate read; injected by startScope, never declared by the caller
+	ETransitionType_KeepAlive           = 1 << 10, //Only keeps a resource alive; combined with another type it is that type
+	ETransitionType_FillWrite           = (1 << 11) | ETransitionType_IsWrite  //Buffer fill; a write without a read type
 } ETransitionType;
 
 //Push constant payload. Fixed size rather than variable: payloads are packed back to back with no padding
@@ -176,7 +184,7 @@ typedef struct TransitionInternal {      //Transitions issued by a scope.
 	ResourceRange range;
 
 	U32 stageMask;                       //Shader stages that will access this resource (if !type), see above
-	ETransitionType type;
+	U32 type;                            //ETransitionType bits, several for a buffer read
 
 } TransitionInternal;
 
