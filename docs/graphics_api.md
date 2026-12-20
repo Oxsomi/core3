@@ -990,7 +990,7 @@ If the sampler is used on the GPU, it should be passed as a transition; stage is
   - mipBias, minLod, maxLod:
     - These properties are F16s (halfs) and require conversion from F32 by using F32_castF16 or F64_castF16.
     - `mipBias` offsets the calculated mip level before clamping. A bias of +2 moves level 5 to level 7 if the texture and LOD range allow it.
-      OxC3 supports at least -4 through +4 on every device. Vulkan accepts a bias up to the device's [maxSamplerLodBias](https://docs.vulkan.org/spec/latest/chapters/samplers.html#VUID-VkSamplerCreateInfo-mipLodBias-01069) in either direction. D3D12 accepts [-16 through +15.99](https://learn.microsoft.com/en-us/windows/win32/direct3d12/constants).
+      The bias must be between -15 and +15 on every device; sampler creation refuses anything outside that range. Vulkan devices need a [maxSamplerLodBias](https://docs.vulkan.org/spec/latest/chapters/samplers.html#VUID-VkSamplerCreateInfo-mipLodBias-01069) of at least 15 and D3D12 allows [-16 through +15.99](https://learn.microsoft.com/en-us/windows/win32/direct3d12/constants), so the same range works on both.
     - minLod, maxLod: min and max mip; minLod can't be above maxLod. If maxLod is 0 it is assumed that this property isn't set and 65504 (the largest finite F16) is used. If maxLod of 0 is desired it can be achieved by setting it to >5.97e-8 or just any other small number like 0.001.
 
 ### Used functions and obtained

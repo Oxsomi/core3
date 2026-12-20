@@ -138,7 +138,7 @@ Because of this, a device needs the following requirements to be OxC3 compatible
 - maxSamplerAllocationCount of 996 or higher (see "Why 996 samplers" below).
 - maxSamplerAnisotropy of 16 or higher.
 - maxStorageBufferRange of 128MiB or higher.
-- maxSamplerLodBias of 4 or higher.
+- maxSamplerLodBias of 15 or higher.
 - maxUniformBufferRange of 64KiB or higher.
 - maxVertexInputAttributeOffset of 2047 or higher.
 - maxVertexInputAttributes, maxVertexInputBindings of 16 or higher.

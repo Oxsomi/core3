@@ -156,6 +156,15 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 			1, 9, "GraphicsDeviceRef_createSampler()::info.minLod is greater than info.maxLod"
 		));
 
+	//Every supported device takes -15 to +15: Vulkan requires a maxSamplerLodBias of 15, D3D12 allows -16 to 15.99
+
+	const F32 mipBias = F16_castF32(info.mipBias);
+
+	if(mipBias < -15 || mipBias > 15)
+		retError(clean, Error_invalidParameter(
+			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias is outside -15 to +15"
+		));
+
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->sampler, sampler, e_rr));
 
 	if(!(flags & ESamplerFlags_InternalWeakDeviceRef))

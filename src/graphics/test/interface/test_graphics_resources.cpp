@@ -592,16 +592,11 @@ extern "C" void Test_graphicsSamplerAndData(oxc::c::Test *t, oxc::c::GraphicsDev
 			Test_assert(t, name, errorSubId ? refused : created);
 		};
 
-		checkLod("positiveMipBias", 1, 1, 4, 0);
-		checkLod("negativeMipBias", 1, 1, -4, 0);
+		checkLod("lowestMipBias", 0, 1, -15, 0);
+		checkLod("highestMipBias", 0, 1, 15, 0);
 		checkLod("badLodRange", 2, 1, 0, 9);
-
-		if(dev.api() == EGraphicsApi_Direct3D12) {
-			checkLod("lowestMipBias", 0, 1, -16, 0);
-			checkLod("highestHalfMipBias", 0, 1, 15.984375f, 0);
-			checkLod("belowMinMipBias", 0, 1, -17, 10);
-			checkLod("aboveMaxMipBias", 0, 1, 16, 10);
-		}
+		checkLod("belowMinMipBias", 0, 1, -16, 10);
+		checkLod("aboveMaxMipBias", 0, 1, 16, 10);
 	}
 
 	Test_assert(t, "rejectedNothing", !rawSampler);

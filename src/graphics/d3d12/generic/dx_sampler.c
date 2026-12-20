@@ -20,25 +20,15 @@
 
 //graphics/d3d12/generic/dx_sampler.c
 
-#include "graphics/generic/sampler.h"
 #include "graphics/d3d12/dx_device.h"
+
+typedef struct Sampler Sampler;
 
 void DX_WRAP_FUNC(Sampler_free)(Sampler *sampler) { (void) sampler; }
 
 Bool DX_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 	GraphicsDeviceRef *dev, Sampler *sampler, const CharString *name, Error *e_rr
 ) {
-
-	(void) dev;
-	(void) name;
-	Bool s_uccess = true;
-	const F32 bias = F16_castF32(sampler->info.mipBias);
-
-	if(bias < D3D12_MIP_LOD_BIAS_MIN || bias > D3D12_MIP_LOD_BIAS_MAX)
-		retError(clean, Error_invalidParameter(
-			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias exceeds the D3D12 range"
-		));
-
-clean:
-	return s_uccess;
+	(void) name; (void) dev; (void) sampler; (void) e_rr;
+	return true;
 }
