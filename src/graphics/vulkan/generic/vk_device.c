@@ -368,7 +368,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 	const Bool subgroupControl = (featEx & EVkGraphicsFeatures_SubgroupSizeControl) || (feat & EGraphicsFeatures_CoopMat);
 	const Bool f16Types = types & (EGraphicsDataTypes_F16 | EGraphicsDataTypes_I8);
 
-	//CoopMat also needs the full subgroups flag the ops require (vk_instance.c reports it only with the feature)
+	//CoopMat also needs the full subgroups flag the ops require (it is reported only with the feature)
 
 	bindNextVkStruct(
 		VkPhysicalDeviceSubgroupSizeControlFeaturesEXT,

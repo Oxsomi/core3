@@ -20,7 +20,7 @@
 
 RWStructuredBuffer<uint> buf;
 
-//The same instruction as int8_declared.hlsl, whose entry doesn't declare the I8 extension: the compile is refused
+//The same instruction as the declared variant, whose entry doesn't declare the I8 extension: the compile is refused
 
 [[vk::ext_capability(/* Int8 */ 39)]]
 [[vk::ext_instruction(/* OpNop */ 0)]]
