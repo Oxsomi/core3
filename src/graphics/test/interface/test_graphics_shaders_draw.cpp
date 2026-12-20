@@ -245,9 +245,10 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
-	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer;
+	gfx::DeviceBuffer vertexBuffer, indexBuffer, cpuArgs, gpuArgs, slotBuffer, strideBuffer;
 	gfx::Pipeline flatPipeline, blendPipeline, wirePipeline, mrtPipeline, logicPipeline;
 	gfx::Pipeline dualPipeline, vertexPipeline, slotPipeline, depthPipeline, msaaPipeline, argsPipeline;
+	gfx::Pipeline stride16Pipeline;
 	gfx::CommandList commandList, emptyList;
 
 	Test_assert(t, "createTarget", dev.createRenderTexture(
@@ -631,6 +632,46 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 			if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
 				(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFFCC00CCu);
+		}
+	}
+
+	//A stride belongs to the pipeline, not to the buffer, so a pipeline switch alone has to rebind: at stride 8
+	// the fetch is A,A,B, a degenerate triangle that covers nothing, at stride 16 it is A,B,C, which covers all.
+
+	{
+		using namespace oxc::c;
+
+		const F32 stridePairs[12] = { -1, -1, -1, -1, 3, -1, 3, -1, -1, 3, -1, 3 };
+
+		dataRef = Buffer_createRefConst(stridePairs, sizeof(stridePairs));
+		Test_assert(t, "createStrideBuffer", dev.createBufferData(
+			EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None,
+			"Shader draw stride vertices", &dataRef, strideBuffer, nullptr, e_rr
+		));
+
+		PipelineGraphicsInfo strideInfo = vertexInfo;
+		strideInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 4;
+
+		if(strideBuffer && TestShaders_graphicsPipeline(t, dev, &fileList, 4, 1, &strideInfo, stride16Pipeline)) {
+
+			Test_assert(t, "beginStride", commandList.begin(true, e_rr));
+
+			drawPush.color[0] = 51.f / 255; drawPush.color[1] = 204.f / 255;
+			drawPush.color[2] = 102.f / 255; drawPush.color[3] = 1;
+
+			if(DrawPass pass = TestShaders_openDraw(t, commandList, 1, target.textureRef(), vertexPipeline)) {
+
+				SetPrimitiveBuffersCmd primitives{};
+				primitives.vertexBuffers[0] = strideBuffer.handle();
+
+				Test_assert(t, "setStrideBuffers", pass.render.setPrimitiveBuffers(primitives, e_rr));
+				Test_assert(t, "drawStride8", pass.render.drawUnindexed(3, 2, e_rr));
+				Test_assert(t, "switchStride", pass.render.setGraphicsPipeline(stride16Pipeline, e_rr));
+				Test_assert(t, "drawStride16", pass.render.drawUnindexed(3, 2, e_rr));
+
+				if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF66CC33u);
+			}
 		}
 	}
 
