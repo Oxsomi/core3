@@ -69,6 +69,7 @@ Bool DLFile_setStream(DLFile *dlFile, U64 id, StreamRef **stream, U64 dataOff, U
 
 //Remove
 
+//Removes the entry at id; the stream reference is dropped and the memory the file owns is freed.
 Bool DLFile_remove(DLFile *dlFile, U64 id, const Allocator *alloc, Error *e_rr);
 
 //Removes entry and moves buffer and/or stream
@@ -88,6 +89,8 @@ Bool DLFile_insertEntry(DLFile *dlFile, U64 id, Buffer *buf, const Allocator *al
 //Moves string into DLFile at id and moves everything that's behind it
 Bool DLFile_insertEntryString(DLFile *dlFile, U64 id, CharString *str, const Allocator *alloc, Error *e_rr);
 
+//Combines a and b into combined; a and b must share the same settings and combined has to be unallocated.
+//Neither source is modified and the combined file holds its own references to the stream entries.
 Bool DLFile_combine(const DLFile *a, const DLFile *b, const Allocator *alloc, DLFile *combined, Error *e_rr);
 //TODO: Bool DLFile_split(const DLFile *a, const Buffer *bitset, const Allocator *alloc, DLFile *split, Error *e_rr);
 

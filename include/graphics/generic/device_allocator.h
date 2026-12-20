@@ -34,6 +34,17 @@ typedef struct GraphicsDevice GraphicsDevice;
 
 typedef enum EResourceType EResourceType;
 
+//The residency priority a block's memory was asked to be paged out at, a hint the api and the driver may ignore: memory
+// the OS may demote before the rest is Low (staging, host memory, EGraphicsResourceFlag_DemoteFirst), memory it demotes last
+// is High (acceleration structures, render targets).
+//The api has no getter, so this is what OxC3 asked for and not what the OS did.
+
+typedef enum EDeviceMemoryPriority {
+	EDeviceMemoryPriority_Normal,       //What every block starts at
+	EDeviceMemoryPriority_Low,
+	EDeviceMemoryPriority_High
+} EDeviceMemoryPriority;
+
 typedef struct DeviceMemoryBlock {
 
 	AllocationBuffer allocations;   //Can be absent if dedicated
@@ -42,6 +53,7 @@ typedef struct DeviceMemoryBlock {
 
 	Bool isDedicated;
 	Bool isActive;
+	U8 priority;                    //EDeviceMemoryPriority requested for the block's memory
 	U16 allocationTypeExt;          //Allocation type flags (e.g. host visible)
 
 	U8 *mappedMemoryExt;            //Not always available, can be done on a resource basis

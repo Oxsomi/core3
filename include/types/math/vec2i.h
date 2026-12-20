@@ -129,7 +129,7 @@ static inline I32x2 I32x2_leq(I32x2 a, I32x2 b) { NONE_OP2I((I32) (a.v[i] <= b.v
 static inline I32x2 I32x2_lt(I32x2 a, I32x2 b) { NONE_OP2I((I32) (a.v[i] < b.v[i])); }
 
 static inline Bool I32x2_all(I32x2 a) { return I32x2_reduce(I32x2_neq(a, I32x2_zero)) == 2; }
-static inline Bool I32x2_any(I32x2 a) { return I32x2_reduce(I32x2_neq(a, I32x2_zero)); }
+static inline Bool I32x2_any(I32x2 a) { return I32x2_reduce(I32x2_neq(a, I32x2_zero)) != 0; }
 
 static inline Bool I32x2_eq2(I32x2 a, I32x2 b) { return I32x2_all(I32x2_eq(a, b)); }
 static inline Bool I32x2_neq2(I32x2 a, I32x2 b) { return !I32x2_eq2(a, b); }

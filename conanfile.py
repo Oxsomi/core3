@@ -431,7 +431,7 @@ class oxc3(ConanFile):
 			elif self.settings.arch == "x86_64":
 
 				if self.settings.compiler == "msvc":
-					simdFlags = [ "/d2archSSE42" ]
+					simdFlags = [ "/arch:AVX" ]
 
 				else:
 
@@ -518,7 +518,8 @@ class oxc3(ConanFile):
 			"OxC3_formats_oiSP", "OxC3_formats_oiSH", "OxC3_formats_oiSB", "OxC3_formats_oiPL", "OxC3_formats_oiSR",
 			"OxC3_formats_tags", "OxC3_formats_decode", "OxC3_formats_wav", "OxC3_platforms", "OxC3_formats_dds",
 			"OxC3_formats_oiCA", "OxC3_formats_oiDL",
-			"OxC3_formats_oiXX", "OxC3_formats_json", "OxC3_types_container", "OxC3_types_math", "OxC3_types_base"
+			"OxC3_formats_oiXX", "OxC3_formats_json", "OxC3_types_container_test_util", "OxC3_types_test",
+			"OxC3_types_container", "OxC3_types_math", "OxC3_types_base"
 		]
 
 		self.cpp_info.set_property("cmake_file_name", "oxc3")

@@ -70,6 +70,8 @@ typedef struct VkImageViewMapping {
 		U64 textureDescU64;
 	};
 
+	VkImageViewType viewType;
+
 	VkImageView view;
 	U64 refCount;
 
@@ -100,13 +102,16 @@ typedef enum EGfxRegisterType EGfxRegisterType;
 
 Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *view, U32 *viewId, Error *e_rr);
 
+VkImageViewType VkRegisterType_viewType(EGfxRegisterType type);
+
 typedef enum EVkBlockFlags {
 	EVkBlockFlags_None              = 0,
 	EVkBlockFlags_Readback          = 1 << 0,        //The CPU reads it, so host cached memory is preferred
 	EVkBlockFlags_RequiresDedicated = 1 << 1,
 	EVkBlockFlags_PrefersDedicated  = 1 << 2,
 	EVkBlockFlags_HighPriority      = 1 << 3,        //Paged out last: acceleration structures, render targets
-	EVkBlockFlags_HostMemory        = 1 << 4         //HostMemoryBit: CPU sided, a block of its own, never video memory
+	EVkBlockFlags_HostMemory        = 1 << 4,        //HostMemoryBit: CPU sided, a block of its own, never video memory
+	EVkBlockFlags_DemoteFirst       = 1 << 5         //EGraphicsResourceFlag_DemoteFirst: a block of its own, paged out first
 } EVkBlockFlags;
 
 //What VkDeviceMemoryAllocator_allocate takes as requirementsExt.

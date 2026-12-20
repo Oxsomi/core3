@@ -42,6 +42,10 @@ void Test_bindlessDescriptorPacking(Test *t);
 void Test_descriptorPacking(Test *t);
 void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
+void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
+
+//Sets an environment variable (NULL value removes it); per platform in unix/ and windows/
+Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value);
 
 //Modules that need a live device, called from the device test loop once per adapter.
 //They own everything they create, so they can run in any order.
@@ -49,9 +53,15 @@ void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsCommandList(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandRecording(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsCommandValidation(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsRenderCallOps(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsClearManyImages(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDescriptorCounter(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessInterleave(Test *t, GraphicsDeviceRef *deviceRef);
@@ -95,6 +105,7 @@ void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsBlasAlignment(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef);
@@ -109,6 +120,7 @@ void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitArguments(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef);
@@ -116,8 +128,17 @@ void Test_graphicsDirtyRanges(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudget(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOverBudgetReal(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsResidency(Test *t, GraphicsDeviceRef *deviceRef);
+
+//Platform-specific residency rows, one definition per platform folder under test/interface/ (CMake picks them):
+//the real query rows on Windows, the stub refusal rows on the unix-like platforms.
+void Test_graphicsResidencyPlatform(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingShrink(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsStagingCap(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitEmpty(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 
 //A buffer whose upload source is a stream rather than a host buffer.

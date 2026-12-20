@@ -103,6 +103,16 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 
 	Device dev = Device::share(deviceRef);
 
+	{
+		using namespace oxc::c;
+
+		Device configured;
+
+		(void) Device::create(
+			instance, info, EGraphicsDeviceFlags_None, configured, EGraphicsBufferingMode_Default, nullptr, nullptr, e_rr
+		);
+	}
+
 	//Reflection derived layouts, including the push constant and push descriptor splits.
 
 	c::DescriptorLayoutInfo layoutInfo{};
@@ -177,5 +187,26 @@ extern "C" void Test_graphicsHppTypeCheck(oxc::c::GraphicsDeviceRef *deviceRef, 
 		(void) scope.setPushConstants(constants, e_rr);
 		(void) scope.setPushDescriptors({ descriptor, descriptor }, e_rr);
 		(void) scope.dispatch1D(1, e_rr);
+	}
+
+	//The submit counters straight off the device, and the backing buffer sizes of the two structures.
+	//The U64 locals pin the return types; the body never runs, so no device is needed.
+
+	{
+		using namespace oxc::c;
+
+		const U64 submitId = dev.submitId();
+		const U64 completedSubmitId = dev.completedSubmitId();
+
+		Blas blas;
+		Tlas tlas;
+
+		const U64 blasSize = blas.bufferSize();
+		const U64 tlasSize = tlas.bufferSize();
+
+		(void) submitId;
+		(void) completedSubmitId;
+		(void) blasSize;
+		(void) tlasSize;
 	}
 }

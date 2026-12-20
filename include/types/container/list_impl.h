@@ -43,7 +43,7 @@ typedef struct Allocator Allocator;
 	Bool s_uccess = true;                                                                                                   \
 	Bool isAlloc = false;                                                                                                   \
 	__VA_ARGS__;                                                                                                            \
-	isAlloc = alloc;                                                                                                        \
+	isAlloc = alloc != NULL;                                                                                                \
 																															\
 	gotoIfError3(clean, ListVoid_fromList(list, sizeof(Name##_Type), (ListVoid*)result, e_rr));                             \
 																															\

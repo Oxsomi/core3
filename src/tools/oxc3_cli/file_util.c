@@ -318,6 +318,8 @@ static Bool CLI_fileArchive(const ParsedArgs *args, EFileArchiveOp op) {
 	Bool hasKey = false;
 	Bool s_uccess = true, mutated = false;
 	Error err = Error_none(), *e_rr = &err;
+	CharString outputResolved = CharString_createNull(), caPathResolved = CharString_createNull();
+	Bool isVirtual = false;
 
 	//An encrypted archive needs its -aes key both to decrypt on read and to re-encrypt if we rewrite it (copy/del).
 	//CAFile_read stores the key into caFile.settings, so CAFile_write re-encrypts automatically.
@@ -446,7 +448,24 @@ static Bool CLI_fileArchive(const ParsedArgs *args, EFileArchiveOp op) {
 
 	const Bool isWriteOp = op == EFileArchiveOp_Copy || op == EFileArchiveOp_Delete;
 	const CharString *dest = (op == EFileArchiveOp_Delete && hasOutput) ? &output : &caPath;
-	const Bool inPlace = dest == &caPath;
+	Bool inPlace = dest == &caPath;
+
+	//'del -output' that names the -oiCA file itself must take the in-place branch: opening it for write truncates
+	// the file whose read stream still serves the entries.
+
+	if(op == EFileArchiveOp_Delete && hasOutput) {
+
+		gotoIfError3(clean, File_resolve(
+			&output, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &outputResolved, e_rr
+		));
+
+		gotoIfError3(clean, File_resolve(
+			&caPath, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &caPathResolved, e_rr
+		));
+
+		if(CharString_equalsStringSensitive(&outputResolved, &caPathResolved))
+			inPlace = true;
+	}
 
 	if(mutated) {
 
@@ -518,6 +537,8 @@ clean:
 	Buffer_free(&outBuf, alloc);
 	Buffer_free(&dataCopy, alloc);        //No-op if it was moved into the archive
 	CharString_free(&nameCopy, alloc);    //No-op if it was moved into the archive
+	CharString_free(&outputResolved, alloc);
+	CharString_free(&caPathResolved, alloc);
 	return s_uccess;
 }
 
@@ -694,6 +715,21 @@ Bool CLI_fileCopy(const ParsedArgs *args) {
 	StreamCursor inCur = (StreamCursor) { 0 }, outCur = (StreamCursor) { 0 };
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
+	CharString inputResolved = CharString_createNull(), outputResolved = CharString_createNull();
+	Bool isVirtual = false;
+
+	//Opening -output for write truncates it before -input is read, so copying a file onto itself would empty it; refuse.
+
+	gotoIfError3(clean, File_resolve(
+		&input, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &inputResolved, e_rr
+	));
+
+	gotoIfError3(clean, File_resolve(
+		&output, &isVirtual, 0, &Platform_instance->defaultDir, alloc, &outputResolved, e_rr
+	));
+
+	if(CharString_equalsStringSensitive(&inputResolved, &outputResolved))
+		retError(clean, Error_invalidParameter(0, 0, "CLI_fileCopy()::-input and -output are the same file"));
 
 	gotoIfError3(clean, File_openStream(
 		&input, 1 * SECOND, EFileOpenType_Read, false, NULL, NULL, &inStream, e_rr
@@ -722,6 +758,8 @@ clean:
 	StreamCursor_close(&outCur, alloc);
 	RefPtr_dec(&inStream);
 	RefPtr_dec(&outStream);
+	CharString_free(&inputResolved, alloc);
+	CharString_free(&outputResolved, alloc);
 	return s_uccess;
 }
 
@@ -960,8 +998,6 @@ Bool CLI_openArchiveEntry(
 	const Buffer data = CAFile_getDataConst(ca, h, &valid);
 
 	//A loaded entry becomes a stream over the archive's own bytes, so the two shapes converge without a copy.
-	//It has to go in as an explicit ref: a memory stream takes ownership of a buffer that owns its allocation,
-	// and these bytes belong to the archive, which frees them itself.
 
 	if (valid) {
 
