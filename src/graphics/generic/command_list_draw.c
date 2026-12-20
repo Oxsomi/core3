@@ -365,6 +365,31 @@ clean:
 	return s_uccess;
 }
 
+//D3D12 reports an error for a draw that writes a read-only aspect, but Vulkan would just write it
+
+static Bool CommandList_validateReadOnlyAspects(const CommandList *commandList, PipelineRef *pipelineRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const U16 readOnly = commandList->renderReadOnlyFlags;
+	const DepthStencilState state = Pipeline_info(PipelineRef_ptr(pipelineRef), PipelineGraphicsInfo)->depthStencil;
+
+	if((readOnly & EStartRenderFlags_DepthReadOnly) && (state.flags & EDepthStencilFlags_DepthWriteBit))
+		retError(clean, Error_invalidState(10, "CommandListRef_draw() pipeline writes depth, but depth is read-only"));
+
+	const Bool writesStencil =
+		(state.flags & EDepthStencilFlags_StencilTest) && state.stencilWriteMask && (
+			state.stencilFail != EStencilOp_Keep || state.stencilPass != EStencilOp_Keep ||
+			state.stencilDepthFail != EStencilOp_Keep
+		);
+
+	if((readOnly & EStartRenderFlags_StencilReadOnly) && writesStencil)
+		retError(clean, Error_invalidState(11, "CommandListRef_draw() pipeline writes stencil, but stencil is read-only"));
+
+clean:
+	return s_uccess;
+}
+
 Bool CommandList_validateGraphicsPipeline(
 	Pipeline *pipeline,
 	ImageAndRange images[8],
@@ -652,6 +677,7 @@ Bool CommandListRef_drawBase(CommandListRef *commandListRef, Buffer buf, EComman
 	));
 
 	gotoIfError3(clean, CommandList_validateRayTriPosition(commandList, pipelineRef, e_rr));
+	gotoIfError3(clean, CommandList_validateReadOnlyAspects(commandList, pipelineRef, e_rr));
 
 	gotoIfError3(clean, CommandList_append(commandList, op, buf, 1, e_rr));
 
