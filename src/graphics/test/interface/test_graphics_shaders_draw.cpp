@@ -211,20 +211,21 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"//OxC3_gtest/test_shaders/test_logicop_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH",
-		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH"
+		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH",
+		"//OxC3_gtest/test_shaders/test_draw_second_target_ps.oiSH"
 	};
 
 	//An SHFile has no handle of its own, so the whole set gets one guard that frees on every exit path.
 
 	struct OwnedFiles {
 
-		c::SHFile files[11] = {};
+		c::SHFile files[12] = {};
 		const c::Allocator *alloc;
 
 		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 11; ++i)
+			for(c::U64 i = 0; i < 12; ++i)
 				c::SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
@@ -232,7 +233,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::SHFile *files = owned.files;
 	c::Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 11; ++i)
+	for(c::U64 i = 0; i < 12; ++i)
 		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
@@ -241,7 +242,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	}
 
 	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 11, &fileList, NULL);
+	c::ListSHFile_createRefConst(files, 12, &fileList, NULL);
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
@@ -483,6 +484,62 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
 						(void) gfxtest::checkPixels(t, dev, emptyList, target.textureRef(), 0xFF3366FFu);
 						(void) gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+					}
+				}
+			}
+
+			//Color list whose first slot names no image; the pipeline keeps that slot Undefined.
+			//The pixel shader writes only the second target, so no output lands on the absent slot.
+			{
+				using namespace oxc::c;
+
+				gfx::Pipeline gapPipeline;
+				PipelineGraphicsInfo gapInfo = mrtInfo;
+				gapInfo.attachmentFormatsExt[0] = ETextureFormatId_Undefined;
+				gapInfo.blendState.enable = false;
+
+				if(TestShaders_graphicsPipelineNamed(
+					t, dev, &fileList, 0, 11, "mainSecondTarget", &gapInfo, gapPipeline
+				)) {
+
+					const Bool beginGap = commandList.begin(true, e_rr);
+					Test_assert(t, "beginGap", beginGap);
+
+					const AttachmentInfo gapColors[2] = {
+						AttachmentInfo{},
+						{ .image = mrtTarget.textureRef(), .load = ELoadAttachmentType_Clear }
+					};
+
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					const Bool scopeGap = (Bool) scope;
+					Test_assert(t, "scopeGap", scopeGap);
+
+					gfx::CommandRender render = scope.render(
+						I32x2_zero, I32x2_create2(8, 8), { gapColors[0], gapColors[1] }, NULL, e_rr
+					);
+
+					const Bool renderGap = (Bool) render;
+					Test_assert(t, "gapRenderRecorded: render", renderGap);
+
+					const Bool viewportGap = render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
+					Test_assert(t, "viewportGap", viewportGap);
+
+					const Bool bindGap = render.setGraphicsPipeline(gapPipeline, e_rr);
+					Test_assert(t, "bindGap", bindGap);
+
+					const Bool pushGap = render.setPushConstants(drawPush, e_rr);
+					Test_assert(t, "pushGap", pushGap);
+
+					const Bool drawGap = render.drawUnindexed(3, 1, e_rr);
+					Test_assert(t, "gapRenderRecorded: draw", drawGap);
+
+					DrawPass pass{
+						static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+					};
+
+					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+						const Bool gapPixels = gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u);
+						Test_assert(t, "gapSecondTargetPixels: second target", gapPixels);
 					}
 				}
 			}
