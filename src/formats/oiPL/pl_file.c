@@ -183,19 +183,19 @@ Bool PLDescriptorBinding_validate(
 		(b->registerType & (EGfxRegisterType_IsArray | EGfxRegisterType_IsCombinedSampler))
 	)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() the array and combined sampler flags only exist on textures"
+			1, "PLDescriptorBinding_validate() the array and combined sampler flags only exist on textures"
 		));
 
 	if(PLDescriptorBinding_source(*b) >= EPLSource_Count)
-		retError(clean, Error_invalidState(0, "PLDescriptorBinding_validate() source is unknown"));
+		retError(clean, Error_invalidState(2, "PLDescriptorBinding_validate() source is unknown"));
 
 	if(b->padding)
-		retError(clean, Error_invalidState(0, "PLDescriptorBinding_validate() padding has to be zero"));
+		retError(clean, Error_invalidState(3, "PLDescriptorBinding_validate() padding has to be zero"));
 
 	const U32 name = PLDescriptorBinding_name(*b);
 
 	if(nameCount != U64_MAX && name != PLDescriptorBinding_NAME_NONE && name >= nameCount)
-		retError(clean, Error_invalidState(0, "PLDescriptorBinding_validate() name out of bounds"));
+		retError(clean, Error_invalidState(4, "PLDescriptorBinding_validate() name out of bounds"));
 
 	Bool anyPair = false;
 
@@ -205,12 +205,12 @@ Bool PLDescriptorBinding_validate(
 
 		if((pair.space == U32_MAX) != (pair.binding == U32_MAX))
 			retError(clean, Error_invalidState(
-				0, "PLDescriptorBinding_validate() a binding pair has to be present or absent as a whole"
+				5, "PLDescriptorBinding_validate() a binding pair has to be present or absent as a whole"
 			));
 
 		if(!allowReservedSpace && pair.space == OXC3_RESERVED_SPACE)
 			retError(clean, Error_invalidState(
-				0, "PLDescriptorBinding_validate() register space 0xC3 is reserved for the runtime's bindless set"
+				6, "PLDescriptorBinding_validate() register space 0xC3 is reserved for the runtime's bindless set"
 			));
 
 		if(pair.space != U32_MAX)
@@ -221,7 +221,7 @@ Bool PLDescriptorBinding_validate(
 
 	if(!anyPair && classType != EGfxRegisterType_PushConstants)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() a binding has to exist for at least one binary type"
+			7, "PLDescriptorBinding_validate() a binding has to exist for at least one binary type"
 		));
 
 	const Bool isSampler =
@@ -234,14 +234,14 @@ Bool PLDescriptorBinding_validate(
 		)
 	)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() the register class can't carry the write flag"
+			8, "PLDescriptorBinding_validate() the register class can't carry the write flag"
 		));
 
 	//Input attachments are only read by the pixel stage
 
 	if(classType == EGfxRegisterType_SubpassInput && (b->visibility & ~(U32) (1u << EGfxPipelineStage_Pixel)))
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() a SubpassInput can only be visible to the pixel stage"
+			9, "PLDescriptorBinding_validate() a SubpassInput can only be visible to the pixel stage"
 		));
 
 	if (
@@ -249,7 +249,7 @@ Bool PLDescriptorBinding_validate(
 		(!b->strideOrLength || b->strideOrLength > 64 * KIBI)
 	)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() a constant buffer's size has to be 0 < size <= 64KiB"
+			10, "PLDescriptorBinding_validate() a constant buffer's size has to be 0 < size <= 64KiB"
 		));
 
 	if (
@@ -260,12 +260,12 @@ Bool PLDescriptorBinding_validate(
 		!b->strideOrLength
 	)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() a structured buffer's stride can't be 0"
+			11, "PLDescriptorBinding_validate() a structured buffer's stride can't be 0"
 		));
 
 	if(samplerCount != U64_MAX && isSampler && b->samplerId && b->samplerId - 1 >= samplerCount)
 		retError(clean, Error_invalidState(
-			0, "PLDescriptorBinding_validate() sampler row references a sampler the file hasn't got"
+			12, "PLDescriptorBinding_validate() sampler row references a sampler the file hasn't got"
 		));
 
 clean:
@@ -341,7 +341,7 @@ Bool PLFile_validateStructure(const PLFile *plFile, Error *e_rr) {
 		plFile->hasPushConstant &&
 		(plFile->pushConstant.registerType & EGfxRegisterType_TypeMask) != EGfxRegisterType_PushConstants
 	)
-		retError(clean, Error_invalidState(0, "PLFile_validateStructure() the push constant isn't a push constant register"));
+		retError(clean, Error_invalidState(1, "PLFile_validateStructure() the push constant isn't a push constant register"));
 
 clean:
 	return s_uccess;

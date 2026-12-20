@@ -26,6 +26,7 @@
 
 namespace oxc { namespace c {
 	#include "types/base/constants.h"
+	#include "types/base/atomic.h"
 	#include "types/container/buffer.h"
 	#include "types/test/test.h"
 	#include "graphics/generic/command_list.h"
@@ -114,9 +115,74 @@ namespace {
 	U8 demoteByte(U64 i) noexcept {
 		return (U8) ((i * 7 + 3) % 251);
 	}
+
+	void internalRenderRefused(
+		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+	) {
+
+		gfx::RenderTexture refused;
+		Error err = Error_none();
+		const Bool created = dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, flags, name, refused, EMSAASamples_Off, nullptr, &err
+		);
+
+		Test_assert(t, name, !created);
+		Test_assert(t, name, !refused.data());
+		Test_assert(t, name, demoteErrorIs(err, EGenericError_InvalidParameter, paramId, subId));
+	}
+
+	void internalTextureRefused(
+		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+	) {
+
+		static const U32 texels[16] = {};
+		auto texelRef = Buffer_createRefConst(texels, sizeof(texels));
+		gfx::DeviceTexture refused;
+		Error err = Error_none();
+		const Bool created = dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, flags, 4, 4, 1, name, &texelRef, refused, nullptr, &err
+		);
+
+		Test_assert(t, name, !created);
+		Test_assert(t, name, !refused.data());
+		Test_assert(t, name, demoteErrorIs(err, EGenericError_InvalidParameter, paramId, subId));
+	}
+
+	void internalBufferRefused(
+		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+	) {
+
+		gfx::DeviceBuffer refused;
+		Error err = Error_none();
+		const Bool created = dev.createBuffer(EDeviceBufferUsage_None, flags, name, 4096, refused, nullptr, &err);
+
+		Test_assert(t, name, !created);
+		Test_assert(t, name, !refused.data());
+		Test_assert(t, name, demoteErrorIs(err, EGenericError_InvalidParameter, paramId, subId));
+	}
+
+	//The internal flags are refused by the public creators before anything is allocated or referenced
+
+	void internalFlagRefusals(Test *t, GraphicsDeviceRef *deviceRef) {
+
+		Test_setModule(t, "GraphicsDevice/internalResourceFlags");
+
+		gfx::Device dev = gfx::Device::share(deviceRef);
+		const I64 refCountBefore = AtomicI64_load(&dev.handle()->refCount);
+		internalRenderRefused(t, dev, "internalRenderWeak", EGraphicsResourceFlag_InternalWeakDeviceRef, 6, 1);
+		const I64 refCountAfter = AtomicI64_load(&dev.handle()->refCount);
+		Test_assert(t, "internalRenderWeakNoDeviceRefLeak", refCountBefore == refCountAfter);
+
+		internalRenderRefused(t, dev, "internalRenderOwns", EGraphicsResourceFlag_InternalOwnsImages, 6, 2);
+		internalTextureRefused(t, dev, "internalTextureWeak", EGraphicsResourceFlag_InternalWeakDeviceRef, 3, 1);
+		internalTextureRefused(t, dev, "internalTextureOwns", EGraphicsResourceFlag_InternalOwnsImages, 3, 2);
+		internalBufferRefused(t, dev, "internalBufferOwns", EGraphicsResourceFlag_InternalOwnsImages, 2, 7);
+	}
 }
 
 extern "C" void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef) {
+
+	internalFlagRefusals(t, deviceRef);
 
 	Test_setModule(t, "GraphicsDevice/demoteFirst");
 
