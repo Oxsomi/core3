@@ -292,6 +292,8 @@ Bool MemoryStream_createFromBufferRegion(
 ) {
 	Bool s_uccess = true;
 
+	buffer = Buffer_createRefFromBuffer(buffer, Buffer_isConstRef(buffer));
+
 	gotoIfError3(clean, Buffer_offset(&buffer, offset, e_rr));
 
 	U64 bufl = Buffer_length(buffer);

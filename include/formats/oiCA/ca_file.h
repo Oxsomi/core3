@@ -112,7 +112,7 @@ typedef struct CAFile {
 TList(CAFile);
 
 //Creates an empty archive with the root folder; reservedFiles and reservedFolders are entry capacities, not limits.
-//Requires caFile to be unallocated on entry; it is freed and zeroed on failure.
+//Requires caFile to be unallocated on entry (an allocated one is refused and left as is); it is freed and zeroed on failure.
 Bool CAFile_create(
 	const CASettings *settings,
 	U64 reservedFiles,

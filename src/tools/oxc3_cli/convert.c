@@ -87,7 +87,7 @@ Bool CLI_convert(const ParsedArgs *args, Bool isTo) {
 
 	//Now convert it
 
-	CLIConvert convert = { .args = args, .input = &inputArg, .inputInfo = &info, .output = &outputArg };
+	CLIConvert convert = { .args = args, .input = &inputArg, .inputInfo = &info, .output = &outputArg, .hasKey = hasKey };
 
 	if(encryptionKey)
 		Buffer_memcpy(

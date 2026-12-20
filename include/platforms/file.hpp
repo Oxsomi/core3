@@ -300,6 +300,7 @@ namespace oxc {
 		[[nodiscard]] c::RefPtr *handle() const noexcept { return ref.handle(); }
 		[[nodiscard]] c::FileHandle *data() const noexcept { return ref.data(); }
 		void release() noexcept { ref.release(); }
+		[[nodiscard]] c::RefPtr *steal() noexcept { return ref.steal(); }
 	};
 
 	//---------------------------------------------------------------- streams
@@ -334,9 +335,8 @@ namespace oxc {
 			return true;
 		}
 
-		//TAKES OVER the handle:
-		// it is released here whether or not the stream opens,
-		// so the caller's FileHandle is empty afterwards either way.
+		//TAKES OVER the handle: the caller's FileHandle is empty afterwards either way.
+		// On success the stream keeps its reference, on failure it is dropped here.
 
 		[[nodiscard]] static c::Bool adopt(
 			FileHandle &handle, const file::Types &types, FileStream &result, c::Error *e_rr = nullptr
@@ -344,12 +344,12 @@ namespace oxc {
 
 			result = FileStream();
 
-			c::FileHandleRef *h = handle.handle();
+			c::FileHandleRef *h = handle.steal();
 			c::StreamRef *raw = nullptr;
 
 			const c::Bool ok = c::FileHandle_openStream(&h, &types.fileStream, &raw, e_rr);
 
-			handle.release();
+			c::RefPtr_dec(&h);
 
 			if(!ok)
 				return false;

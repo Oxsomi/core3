@@ -100,8 +100,6 @@ static Bool CLI_imageRead(
 
 	gotoIfError3(clean, File_read(&path, 1 * SECOND, 0, 0, NULL, &file, e_rr));
 
-	//A memory stream frees the buffer it was made from, so both streams here get a ref over memory held elsewhere.
-
 	const Buffer fileRef = Buffer_createRefConst(file.ptr, Buffer_length(file));
 
 	gotoIfError3(clean, MemoryStream_createFromBufferRegion(

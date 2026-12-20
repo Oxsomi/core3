@@ -239,7 +239,9 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 
 	buf->resource.allocated = true;
 
-	//Bind memory
+	//Bind memory, with room for the binding report's record made first (VkGraphicsDevice_reserveBindings)
+
+	gotoIfError3(clean, VkGraphicsDevice_reserveBindings(device, 1, e_rr));
 
 	gotoIfError3(clean, checkVkError(deviceExt->bindBufferMemory(
 		deviceExt->device, bufExt->buffer, (VkDeviceMemory) block.ext, buf->resource.blockOffset
