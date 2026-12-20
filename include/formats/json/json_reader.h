@@ -107,7 +107,7 @@ typedef struct JsonReader {
 	U64 length;
 	U64 at;
 	const JsonReadOptions *options;
-	U8 phase;                       //EJsonReaderPhase, kept in json_reader.c
+	U8 phase;                       //EJsonReaderPhase
 	U8 depth;                       //Open arrays and objects, at most JsonReader_maxDepth
 	Bool done;                      //End has been handed out
 	Bool refused;                   //A refusal happened; every later JsonReader_next is refused
