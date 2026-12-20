@@ -144,7 +144,7 @@ extern "C" void Test_stringReadCompareEquals(Test *test) {
 	);
 
 	//compare (Insensitive): folded code points order byte-differing strings; a byte that doesn't start valid
-	// UTF-8 compares as itself, after every code point (string_read.h)
+	// UTF-8 compares as itself, after every code point
 
 	const CharString eAcute = CharString_createRefCStrConst("\xC3\xA9");
 

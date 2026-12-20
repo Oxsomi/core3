@@ -117,7 +117,7 @@ namespace {
 	};
 
 	//A string over a stack buffer that the cut functions accept as owned; nothing frees it.
-	//The pattern mirrors the owned string helper in test_types_base_unicode.c.
+	//The pattern mirrors the owned string helper.
 
 	static CharString Test_countCutOwned(LongString buf, const C8 *str) {
 
