@@ -113,10 +113,14 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 
 		gfxtest::OwnedLayoutInfo stageViewInfo(dev.alloc());
 
-		if(!Test_assert(t, "detectLayoutStageView", dev.detectLayout(
+		const Bool detected = dev.detectLayout(
 			stageView, (entryId & 0xFFFF0000u) | 1, stageViewInfo.list, nullptr, nullptr, {}, nullptr,
 			EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-		) && stageViewInfo.list.bindings.length == 1 &&
+		);
+
+		if(!Test_assert(
+			t, "detectLayoutStageView",
+			detected && stageViewInfo.list.bindings.length == 1 &&
 			stageViewInfo.list.bindings.ptr[0].visibility == ((U32) 1 << (U32) EGfxPipelineStage_Compute)
 		))
 			return;
