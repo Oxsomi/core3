@@ -66,7 +66,7 @@ namespace {
 		{ "fillOverlapToEnd", { { 8, 0 }, { 12, 4 } }, EGenericError_InvalidParameter, 2, 4, fillFlags, true, false },
 		{ "fillReadOnly", { { 0, 16 } }, EGenericError_InvalidParameter, 1, 3, EGraphicsResourceFlag_ShaderRead, true, false },
 		{ "fillOutsideScope", { { 0, 16 } }, EGenericError_InvalidOperation, 0, 0, fillFlags, false, false },
-		{ "fillTwiceSameScope", { { 16, 16 } }, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true },
+		{ "fillTwiceSameScope", { { 16, 16 } }, EGenericError_InvalidOperation, 0, 5, fillFlags, true, true }
 	};
 
 	Bool fillRefused(Test *t, Device &dev, gfx::DescriptorHeap &heap, const FillRefusal &r) {
@@ -212,7 +212,6 @@ namespace {
 
 		return Test_assert(t, name, matches);
 	}
-
 }
 
 extern "C" void Test_graphicsFillBuffer(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
