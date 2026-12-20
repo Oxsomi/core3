@@ -49,6 +49,7 @@
 #include "formats/oiCA/ca_props.h"
 #include "types/test/test.h"
 #include "types/container/string.h"
+#include "types/container/log.h"
 #include "types/container/buffer.h"
 #include "types/container/memory_stream.h"
 #include "types/container/encryption_stream.h"
@@ -867,9 +868,7 @@ static void Test_fileRepeatedOpenClose(Test *t) {
 // at most a second, the same between every pair of tries.
 //U64_MAX (wait as long as it takes) and every timeout near it pause the full second. A pause that wrapped to a
 // nanosecond would keep a core spinning for as long as the file stays busy.
-//The calls themselves take their pause from File_retryPause: with U64_MAX as the timeout, a file that turns up (or is
-// let go) a moment after the first try is found by the try that follows the full second, where a pause that wrapped
-// finds it at once.
+//The file calls below get a finite timeout, so a failed helper can't stall the suite.
 
 //What a helper thread does a short while after it started: it releases a handle, or creates a file
 
@@ -878,6 +877,8 @@ typedef struct FileRetryHelper {
 	CharString path;
 	FileHandleRef *held;
 	Ns delay;
+	Error err;
+	Bool added;
 } FileRetryHelper;
 
 static void Test_fileRetryHelper(void *ptr) {
@@ -888,7 +889,7 @@ static void Test_fileRetryHelper(void *ptr) {
 	if(helper->held)
 		RefPtr_dec(&helper->held);
 
-	else (void) File_add(&helper->path, EFileType_File, false, helper->alloc, NULL);
+	else helper->added = File_add(&helper->path, EFileType_File, false, helper->alloc, &helper->err);
 }
 
 //Starts a helper, runs the call that retries and returns how long it took
@@ -900,10 +901,11 @@ static Ns Test_fileRetryRun(Test *t, FileRetryHelper *helper, Bool remove, const
 
 	const Ns start = Time_now();
 	FileHandleRef *opened = NULL;
+	Error callErr = Error_none();
 
 	*succeeded = started && (
-		remove ? File_remove(&helper->path, U64_MAX, t->alloc, &t->err) :
-		File_open(&helper->path, U64_MAX, EFileOpenType_Read, false, type, &opened, &t->err)
+		remove ? File_remove(&helper->path, 3 * SECOND, t->alloc, &callErr) :
+		File_open(&helper->path, 3 * SECOND, EFileOpenType_Read, false, type, &opened, &callErr)
 	);
 
 	const Ns elapsed = Time_now() - start;
@@ -911,9 +913,14 @@ static Ns Test_fileRetryRun(Test *t, FileRetryHelper *helper, Bool remove, const
 	if(opened)
 		RefPtr_dec(&opened);
 
-	if(thread)
-		Test_assert(t, "retryJoin", Thread_waitAndCleanup(t->alloc, &thread, &t->err));
+	if(!started)
+		RefPtr_dec(&helper->held);
 
+	else if(Test_assert(t, "retryJoin", Thread_waitAndCleanup(t->alloc, &thread, &t->err)) && !remove)
+		if(!Test_assert(t, "retryAdd", helper->added && !helper->err.genericError))
+			Error_print(t->alloc, &helper->err, ELogLevel_Error, ELogOptions_Default);
+
+	t->err = callErr;
 	return elapsed;
 }
 
@@ -976,7 +983,7 @@ static void Test_fileRetryPause(Test *t) {
 		const Ns elapsed = Test_fileRetryRun(t, &helper, false, &fhType, &opened);
 
 		Test_assert(t, "retryOpenFound", opened);
-		Test_assert(t, "retryOpenPauses", elapsed >= 500 * MS && elapsed < 30 * SECOND);
+		Test_assert(t, "retryOpenPauses", elapsed >= 500 * MS && elapsed < 3 * SECOND);
 	}
 
 	//Removing a file that is held open (Windows refuses to delete it), which a helper releases after 100 ms; elsewhere the
@@ -993,7 +1000,7 @@ static void Test_fileRetryPause(Test *t) {
 			const Ns elapsed = Test_fileRetryRun(t, &helper, true, &fhType, &removed);
 
 			Test_assert(t, "retryRemoveDone", removed);
-			Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < 30 * SECOND);
+			Test_assert(t, "retryRemovePauses", elapsed >= 500 * MS && elapsed < 3 * SECOND);
 		}
 	}
 	#endif
