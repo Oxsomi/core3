@@ -76,6 +76,16 @@ extern "C" void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef)
 		}
 	};
 
+	gfx::RenderTexture target;
+
+	if(!Test_assert(t, "createTarget", dev.createRenderTexture(
+		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+		"Read-only draw target", target, EMSAASamples_Off, nullptr, e_rr
+	)))
+		return;
+
+	const AttachmentInfo color = { .image = target.textureRef(), .load = ELoadAttachmentType_Clear };
+
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
 
 		if(!GraphicsDeviceInfo_supportsDepthStencilFormat(&dev.info(), rows[i].format))
@@ -85,7 +95,12 @@ extern "C" void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef)
 		gfx::Pipeline pipeline;
 		gfx::CommandList commandList;
 
-		const PipelineGraphicsInfo info = { .depthStencil = rows[i].state, .depthFormatExt = rows[i].format };
+		const PipelineGraphicsInfo info = {
+			.depthStencil = rows[i].state,
+			.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
+			.attachmentCountExt = 1,
+			.depthFormatExt = rows[i].format
+		};
 
 		const Bool created =
 			dev.createDepthStencil(8, 8, rows[i].format, false, "Read-only depth", depth, EMSAASamples_Off, e_rr) &&
@@ -102,7 +117,7 @@ extern "C" void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef)
 		};
 
 		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
-		gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), {}, &attachment, e_rr);
+		gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(8, 8), { color }, &attachment, e_rr);
 
 		const Bool bound =
 			render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr) && render.setGraphicsPipeline(pipeline, e_rr) &&
