@@ -711,3 +711,102 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if (traceGeometries(t, dev, pipeline, emptyList, tlasReversed, outputReversed))
 		checkGeometries(t, dev, outputReversed, expectedReversed);
 }
+
+extern "C" void Test_graphicsBlasAlignment(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	Test_setModule(t, "BLAS/alignment");
+
+	Device dev = Device::share(deviceRef);
+	Error *e_rr = &t->err;
+
+	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
+		Test_print(t, "Device lacks raytracing, skipping RTAS alignment tests");
+		return;
+	}
+
+	gfx::DeviceBuffer buffer;
+	const Bool bufferMade = dev.createBuffer(
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, "Alignment buffer", 128, buffer, nullptr, e_rr
+	);
+
+	if (!Test_assert(t, "alignmentBuffer", bufferMade))
+		return;
+
+	enum class ERowKind { Position, Index, Box, Instance };
+
+	struct Row {
+		const C8 *name;
+		ERowKind kind;
+		ETextureFormatId format;
+		U16 stride, offset, inner, subId;
+	};
+
+	const Row rows[] = {
+		{ "position32Refused", ERowKind::Position, ETextureFormatId_RGBA32f, 32, 2, 0, 4 },
+		{ "position32InnerRefused", ERowKind::Position, ETextureFormatId_RGBA32f, 32, 0, 2, 4 },
+		{ "position32PairAccepted", ERowKind::Position, ETextureFormatId_RGBA32f, 32, 2, 2, 0 },
+		{ "position16Refused", ERowKind::Position, ETextureFormatId_RGBA16f, 8, 1, 0, 4 },
+		{ "position16Accepted", ERowKind::Position, ETextureFormatId_RGBA16f, 8, 2, 0, 0 },
+		{ "index16Refused", ERowKind::Index, ETextureFormatId_R16u, 0, 1, 0, 5 },
+		{ "index16Accepted", ERowKind::Index, ETextureFormatId_R16u, 0, 2, 0, 0 },
+		{ "index32Refused", ERowKind::Index, ETextureFormatId_R32u, 0, 2, 0, 5 },
+		{ "index32Accepted", ERowKind::Index, ETextureFormatId_R32u, 0, 4, 0, 0 },
+		{ "aabbRefused", ERowKind::Box, ETextureFormatId_Undefined, 24, 4, 0, 6 },
+		{ "aabbInnerRefused", ERowKind::Box, ETextureFormatId_Undefined, 32, 0, 4, 6 },
+		{ "aabbPairAccepted", ERowKind::Box, ETextureFormatId_Undefined, 32, 4, 4, 0 },
+		{ "instanceRefused", ERowKind::Instance, ETextureFormatId_Undefined, 0, 8, 0, 4 },
+		{ "instanceAccepted", ERowKind::Instance, ETextureFormatId_Undefined, 0, 16, 0, 0 }
+	};
+
+	for (const Row &row : rows) {
+
+		Error e = Error_none();
+		Bool made = false;
+		Blas blas;
+
+		switch (row.kind) {
+
+			case ERowKind::Position:
+			case ERowKind::Index: {
+
+				const DeviceData indexBuf = buffer.region(row.offset, 48);
+				const BLASGeometry geometry = row.kind == ERowKind::Position
+					? BLASGeometry_unindexed(row.format, row.inner, row.stride, buffer.region(row.offset, row.stride * 3))
+					: BLASGeometry_indexed(ETextureFormatId_RGBA32f, 0, 16, buffer.region(4, 48), row.format, indexBuf);
+
+				made = dev.createBlas(BLASCreateInfo_single(ERTASBuildFlags_DefaultBLAS, &geometry), row.name, blas, &e);
+				break;
+			}
+
+			case ERowKind::Box: {
+
+				made = dev.createBlasProcedural(
+					ERTASBuildFlags_DefaultBLAS, EBLASGeometryFlag_None, row.stride, row.inner,
+					buffer.region(row.offset, row.stride * 3), row.name, blas, &e
+				);
+
+				break;
+			}
+
+			case ERowKind::Instance: {
+				Tlas tlas;
+				made = dev.createTlasDevice(ERTASBuildFlags_DefaultTLAS, buffer.region(row.offset, 64), row.name, tlas, &e);
+				break;
+			}
+		}
+
+		if (row.subId) {
+
+			Test_assert(t, row.name, !made);
+
+			const Bool errorOk = e.genericError == EGenericError_InvalidParameter && e.paramId == 1 &&
+				e.errorSubId == row.subId;
+			Test_assert(t, row.name, errorOk);
+		}
+
+		else Test_assert(t, row.name, made);
+	}
+}

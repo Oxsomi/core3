@@ -3138,7 +3138,9 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 	commandBuffer->boundViewport = (VkViewport) { 0 };
 	commandBuffer->boundBuffers = (SetPrimitiveBuffersCmd) { 0 };
 	commandBuffer->stencilRef = 0;
+	commandBuffer->stencilRefEmitted = false;
 	commandBuffer->blendConstants = F32x4_zero();
+	commandBuffer->blendConstantsEmitted = false;
 
 clean:
 	return s_uccess;

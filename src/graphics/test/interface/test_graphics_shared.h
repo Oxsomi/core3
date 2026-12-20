@@ -57,6 +57,7 @@ void Test_graphicsCommandResourceSet(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderPass(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsRenderCallOps(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsClearManyImages(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDescriptorCounter(Test *t, GraphicsDeviceRef *deviceRef);
@@ -103,6 +104,7 @@ void Test_graphicsBindfulRays(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasCompaction(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasGeometry(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBlasScratch(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsBlasAlignment(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsOmmRayQuery(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsTextureRef(Test *t, GraphicsDeviceRef *deviceRef);
@@ -117,6 +119,7 @@ void Test_graphicsSubmit(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitSwapchainOnly(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFlush(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsSubmitFailure(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsSubmitArguments(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsVirtualSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsPhysicalSwapchain(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDeviceMemory(Test *t, GraphicsDeviceRef *deviceRef);

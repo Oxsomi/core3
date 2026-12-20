@@ -291,6 +291,13 @@ Bool GraphicsDeviceRef_createTLAS(
 
 			if(deviceData.len < stride || deviceData.len % stride)
 				retError(clean, Error_invalidOperation(9, "GraphicsDeviceRef_createTLAS() invalid AS buffer size"));
+
+			//Instance data has to start at a multiple of 16 bytes.
+
+			if(deviceData.offset & 15)
+				retError(clean, Error_invalidParameter(
+					1, 4, "GraphicsDeviceRef_createTLAS()::instance address must be 16-byte aligned"
+				));
 		}
 
 		else {

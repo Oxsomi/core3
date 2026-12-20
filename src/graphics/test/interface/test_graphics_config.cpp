@@ -589,6 +589,94 @@ extern "C" void Test_graphicsConfigVariants(
 		}
 	}
 
+	//39i. The compute and graphics pipeline creates refuse a pipeline layout of another device.
+
+	{
+		using namespace oxc::c;
+
+		if(!baseDev.hasBindlessTable())
+			Test_print(t, "No bindless table, skipping the other device layout rows");
+
+		else {
+
+			Device otherDev = Test_createConfigDevice(
+				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+				"configOtherLayoutDevice"
+			);
+
+			if(otherDev) {
+
+				gfxtest::OwnedSHFile file(otherDev.alloc());
+
+				if(!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_write.oiSH", file.list))
+					Test_print(t, "No test shaders, skipping the other device layout rows");
+
+				else {
+
+					gfx::PipelineLayout otherLayout;
+
+					if(gfxtest::pushConstantLayout(
+						t, otherDev, file.list, gfxtest::entry(t, otherDev, file.list, "main"), otherLayout
+					)) {
+
+						gfx::Pipeline refused;
+						Error err = Error_none();
+
+						const Bool computeCreated = baseDev.createComputePipeline(
+							file.list, "main", "Other device layout compute", refused, {}, &otherLayout, &err
+						);
+
+						Test_assert(t, "otherDeviceLayoutCompute", !computeCreated);
+						Test_assert(t, "otherDeviceLayoutComputeError",
+							err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 0
+						);
+					}
+
+					if(base.flags.features & EGraphicsFeatures_DirectRendering) {
+
+						gfxtest::OwnedSHFile vsFile(otherDev.alloc()), psFile(otherDev.alloc());
+
+						if (
+							gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_draw_vs.oiSH", vsFile.list) &&
+							gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_draw_ps.oiSH", psFile.list)
+						) {
+
+							const SHFile files[2] = { vsFile.list, psFile.list };
+							gfx::PipelineLayout otherGraphicsLayout;
+
+							if(gfxtest::pushConstantLayout(
+								t, otherDev, psFile.list, gfxtest::entry(t, otherDev, psFile.list, "main"),
+								otherGraphicsLayout
+							)) {
+
+								const PipelineGraphicsInfo graphicsInfo = {
+									.attachmentFormatsExt = { ETextureFormatId_RGBA8 },
+									.attachmentCountExt = 1
+								};
+
+								gfx::Pipeline refusedGraphics;
+								Error err = Error_none();
+
+								const Bool graphicsCreated = baseDev.createGraphicsPipeline(
+									graphicsInfo, files, 2, { { "main", 0 }, { "main", 1 } },
+									"Other device layout graphics", refusedGraphics, {}, &otherGraphicsLayout,
+									&err
+								);
+
+								Test_assert(t, "otherDeviceLayoutGraphics", !graphicsCreated);
+								Test_assert(t, "otherDeviceLayoutGraphicsError",
+									err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 9
+								);
+							}
+						}
+					}
+				}
+
+				(void) otherDev.wait();
+			}
+		}
+	}
+
 	//39j. Build input buffers of another device are refused at create, for BLAS and TLAS alike.
 
 	{
