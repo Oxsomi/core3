@@ -18,35 +18,28 @@
 *  This is called dual licensing.
 */
 
-//platforms/test/interface/unix/test_platforms_pump_unix.cpp
+//platforms/test/interface/linux/test_platforms_pump_linux.cpp
 //The window event pump row: a failed pump must propagate its error, not return success on a dead display.
 
 #include "platforms/window.hpp"
-#include "types/base/platform_types.h"
 
-#if _PLATFORM_TYPE == PLATFORM_LINUX
+#include <errno.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <wayland-client.h>
+#include <xdg_shell_client_protocol.h>
+#include <xdg_decoration_client_protocol.h>
 
-	#include <errno.h>
-	#include <poll.h>
-	#include <sys/socket.h>
-	#include <unistd.h>
-	#include <wayland-client.h>
-	#include <xdg_shell_client_protocol.h>
-	#include <xdg_decoration_client_protocol.h>
-
-	namespace oxc { namespace c {
-		#include "platforms/linux/lwindow_structs.h"
-	}}
-
-#endif
+namespace oxc { namespace c {
+	#include "platforms/linux/lwindow_structs.h"
+}}
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
 using namespace oxc::c;
-
-#if _PLATFORM_TYPE == PLATFORM_LINUX
 
 extern "C" void Test_platformsPump(Test *t, WindowManager *mgr) {
 
@@ -79,7 +72,6 @@ extern "C" void Test_platformsPump(Test *t, WindowManager *mgr) {
 	Bool stepped = WindowManager_step(mgr, NULL, &err);
 
 	if(!Test_assert(t, "pumpWithPeerOpen", stepped)) {
-
 		mgr->platformData = originalPlatformData;
 		wl_display_disconnect(display);
 		close(pair[1]);
@@ -102,11 +94,3 @@ extern "C" void Test_platformsPump(Test *t, WindowManager *mgr) {
 	mgr->platformData = originalPlatformData;
 	wl_display_disconnect(display);
 }
-
-#else
-
-extern "C" void Test_platformsPump(Test *t, WindowManager *mgr) {
-	(void) t; (void) mgr;
-}
-
-#endif
