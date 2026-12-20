@@ -97,7 +97,7 @@ namespace {
 		}
 
 		if(!Test_assert(t, assertName, c::GraphicsDeviceRef_create(
-			instRef, &selected, flags, mode, layout, reserve, &deviceRef, &t->err
+			instRef, &selected, flags, mode, layout, reserve, nullptr, &deviceRef, &t->err
 		)))
 			return gfx::Device();
 
@@ -319,7 +319,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 					Test_assert(t, "staticSamplerRefRefused", !c::GraphicsDeviceRef_create(
 						instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-						&refLayout.list, nullptr, &refused, nullptr
+						&refLayout.list, nullptr, nullptr, &refused, nullptr
 					));
 
 					Test_assert(t, "staticSamplerRefNoDevice", !refused);
@@ -375,7 +375,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 			if (Test_assert(t, "configStaticSamplerCreate", c::GraphicsDeviceRef_create(
 				instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-				&staticLayout.list, nullptr, &staticRef, &t->err
+				&staticLayout.list, nullptr, nullptr, &staticRef, &t->err
 			))) {
 				Device staticDev = Device::share(staticRef);
 				c::RefPtr_dec(&staticRef);
