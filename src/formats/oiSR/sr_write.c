@@ -75,6 +75,8 @@ Bool SRFile_write(const SRFile *srFile, const Allocator *alloc, StreamRef *strea
 	if(!hasSymbols && srFile->symbols.length)
 		retError(clean, Error_invalidState(0, "SRFile_write() symbols present but HasSymbols isn't set"));
 
+	gotoIfError3(clean, DLFile_validateNames(&srFile->names, e_rr));
+
 	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
 
 	//Get header size
