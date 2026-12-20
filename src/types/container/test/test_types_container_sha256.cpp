@@ -22,7 +22,7 @@
 
 #include "types/container/buffer.hpp"
 
-//test.h has an extern "C" guard, so it is included inside oxc::c
+//The test header has an extern "C" guard, so it is included inside oxc::c
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/platform_types.h"
@@ -63,7 +63,7 @@ extern "C" void Test_sha256Impl(Test *t) {
 	sha256_fillPattern(big.ptrNonConst, Buffer_length(big));
 
 	//The NIST messages (empty, abc, the 56-byte 448-bit message) and the padding boundaries at 55, 63, 64 and 65
-	// bytes: the inputs and digests of Test_sha256 in test_types_container_sha256.c.
+	// bytes: the inputs and digests of Test_sha256.
 
 	static const U32 nistHashes[][8] = {
 		{ 0xE3B0C442, 0x98FC1C14, 0x9AFBF4C8, 0x996FB924, 0x27AE41E4, 0x649B934C, 0xA495991B, 0x7852B855 },

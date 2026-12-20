@@ -38,7 +38,7 @@ typedef void (*Buffer_sha256Fn)(const Buffer buf, U32 *output);
 	void Buffer_sha256HW(const Buffer buf, U32 *output);
 #endif
 
-//Which of those this CPU runs (simd/<backend>/*_buffer_hash.c), detected once.
+//Which of those this CPU runs, detected once.
 
 EHashImplFlags Buffer_sha256CPUImpls();
 
