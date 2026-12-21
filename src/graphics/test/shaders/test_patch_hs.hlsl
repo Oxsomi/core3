@@ -23,7 +23,7 @@
 //Every tessellation factor is 1, so the domain stage sees exactly the control points that came in
 
 struct PatchPoint {
-	F32x4 pos : POSITION;
+	F32x4 pos : TEXCOORD0;
 };
 
 struct PatchFactors {

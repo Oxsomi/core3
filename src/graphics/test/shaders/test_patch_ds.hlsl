@@ -23,7 +23,7 @@
 //Factors are 1, so the barycentric mix of the three clip space corners lands back on those corners
 
 struct PatchPoint {
-	F32x4 pos : POSITION;
+	F32x4 pos : TEXCOORD0;
 };
 
 struct PatchFactors {

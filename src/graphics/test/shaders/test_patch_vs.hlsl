@@ -20,10 +20,10 @@
 
 #include "@types.hlsli"
 
-//The same fullscreen triangle as test_draw_vs, handed on as a plain POSITION because a hull reads user variables
+//The same fullscreen triangle as test_draw_vs, handed on as a user variable because that is what a hull reads
 
 [shader("vertex")]
-F32x4 main(U32 id : SV_VertexID) : POSITION {
+F32x4 main(U32 id : SV_VertexID) : TEXCOORD0 {
 	U32 corner = id % 3;
 	return F32x4(corner == 1 ? 3 : -1, corner == 2 ? 3 : -1, 0, 1);
 }
