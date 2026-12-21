@@ -2272,13 +2272,13 @@ clean:
 
 static void VkReplayStates_restore(ListVkReplayState states, Bool takeExits) {
 
-	for (U64 i = 0; i < states.length; ++i) {
+	for(U64 i = 0; i < states.length; ++i) {
 
 		VkReplayState *state = &states.ptrNonConst[i];
 
-		if (state->isImage) {
+		if(state->isImage) {
 
-			if (takeExits) {
+			if(takeExits) {
 				state->exitStage = state->image->lastStage;
 				state->exitAccess = state->image->lastAccess;
 				state->exitLayout = state->image->lastLayout;
@@ -2290,7 +2290,7 @@ static void VkReplayStates_restore(ListVkReplayState states, Bool takeExits) {
 			continue;
 		}
 
-		if (takeExits) {
+		if(takeExits) {
 			state->exitStage = state->buffer->lastStage;
 			state->exitAccess = state->buffer->lastAccess;
 		}
@@ -2406,7 +2406,7 @@ static Bool VkGraphicsDevice_translateKept(
 
 	const U8 *ptr = commandList->data.ptr;
 
-	for (U64 j = 0; j < commandList->commandOps.length; ++j) {
+	for(U64 j = 0; j < commandList->commandOps.length; ++j) {
 		CommandOpInfo info = commandList->commandOps.ptr[j];
 		(VK_WRAP_FUNC(CommandList_process))(commandList, deviceRef, info.op, ptr, &keptState);
 		ptr += info.opSize;
@@ -2438,7 +2438,7 @@ clean:
 	if(translating)
 		VkReplayStates_restore(kept.states, false);
 
-	if (!installed) {
+	if(!installed) {
 
 		if(kept.cmd)
 			deviceExt->freeCommandBuffers(deviceExt->device, deviceExt->replayPool, 1, &kept.cmd);
@@ -2512,7 +2512,7 @@ static Bool VkGraphicsDevice_replay(
 	//A replay claims the slots its scopes were translated with, at the same position, so the frame's breadcrumbScopes name
 	// what the GPU writes there (a translation claims them as it goes)
 
-	if (found != U64_MAX) {
+	if(found != U64_MAX) {
 
 		if(device->breadcrumbs)
 			gotoIfError3(clean, ListU32_pushAll(crumbs, deviceExt->replayKept.ptr[found].breadcrumbScopes, alloc, e_rr));
@@ -2542,7 +2542,7 @@ static Bool VkGraphicsDevice_replay(
 
 	VkDependencyInfo dependency = (VkDependencyInfo) { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
 
-	for (U64 i = 0; i < kept->states.length; ++i) {
+	for(U64 i = 0; i < kept->states.length; ++i) {
 
 		const VkReplayState *entry = &kept->states.ptr[i];
 
@@ -2590,7 +2590,7 @@ static Bool VkGraphicsDevice_replay(
 
 	ListVkCommandBuffer *segments = &deviceExt->frameSegments[device->fifId];
 
-	if (*segment == segments->length) {
+	if(*segment == segments->length) {
 
 		const VkCommandAllocator *allocator = VkGraphicsDevice_getCommandAllocator(
 			deviceExt, deviceExt->queues[EVkCommandQueue_Graphics].resolvedQueueId, 0, device->fifId, device->framesInFlight
@@ -2626,11 +2626,11 @@ static Bool VkGraphicsDevice_replay(
 
 	//It leaves every resource it transitions in the exit state
 
-	for (U64 i = 0; i < kept->states.length; ++i) {
+	for(U64 i = 0; i < kept->states.length; ++i) {
 
 		const VkReplayState *exit = &kept->states.ptr[i];
 
-		if (exit->isImage) {
+		if(exit->isImage) {
 			exit->image->lastStage = exit->exitStage;
 			exit->image->lastAccess = exit->exitAccess;
 			exit->image->lastLayout = exit->exitLayout;
@@ -2792,7 +2792,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			U64 *t = (U64*) ticks.ptrNonConst;
 			VkResult qr = VK_SUCCESS;
 
-			for (U64 k = 0, at = 0; k <= kept.length && qr == VK_SUCCESS; ++k) {
+			for(U64 k = 0, at = 0; k <= kept.length && qr == VK_SUCCESS; ++k) {
 
 				const U32 end = k < kept.length ? kept.ptr[k].base : slots;
 
@@ -2843,7 +2843,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	ListVkReplayRetired *retired = &deviceExt->replayRetired[device->fifId];
 
-	for (U64 i = 0; i < retired->length; ++i) {
+	for(U64 i = 0; i < retired->length; ++i) {
 
 		deviceExt->freeCommandBuffers(deviceExt->device, deviceExt->replayPool, 1, &retired->ptr[i].cmd);
 
@@ -3568,7 +3568,7 @@ Bool VkCommandBufferState_takeReplayEntry(
 		.isImage = isImage
 	};
 
-	if (isImage) {
+	if(isImage) {
 		state.image = (VkUnifiedTexture*) resource;
 		state.savedStage = state.image->lastStage;
 		state.savedAccess = state.image->lastAccess;
@@ -3586,7 +3586,7 @@ Bool VkCommandBufferState_takeReplayEntry(
 
 	//The translation goes on from the entry state, which the submit puts it in before it runs
 
-	if (isImage) {
+	if(isImage) {
 		state.image->lastStage = state.entryStage;
 		state.image->lastAccess = state.entryAccess;
 		state.image->lastLayout = layout;

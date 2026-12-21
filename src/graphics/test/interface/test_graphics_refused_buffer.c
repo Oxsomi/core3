@@ -317,7 +317,7 @@ static void TestGraphics_refusedListFlags(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Bool kept = true;
 
-	for (U32 flags = ECommandListFlags_None; flags <= ECommandListFlags_All; ++flags) {
+	for(U32 flags = ECommandListFlags_None; flags <= ECommandListFlags_All; ++flags) {
 
 		CommandListRef *list = NULL;
 
@@ -338,7 +338,7 @@ static void TestGraphics_refusedListFlags(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Bool refused = true;
 
-	for (U64 i = 0; i < 2; ++i) {
+	for(U64 i = 0; i < 2; ++i) {
 
 		CommandListRef *list = NULL;
 		err = Error_none();

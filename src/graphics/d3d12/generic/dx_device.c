@@ -1343,13 +1343,13 @@ clean:
 
 static void DxReplayStates_restore(ListDxReplayState states, Bool takeExits) {
 
-	for (U64 i = 0; i < states.length; ++i) {
+	for(U64 i = 0; i < states.length; ++i) {
 
 		DxReplayState *state = &states.ptrNonConst[i];
 
-		if (state->isImage) {
+		if(state->isImage) {
 
-			if (takeExits) {
+			if(takeExits) {
 				state->exitSync = state->image->lastSync;
 				state->exitAccess = state->image->lastAccess;
 				state->exitLayout = state->image->lastLayout;
@@ -1361,7 +1361,7 @@ static void DxReplayStates_restore(ListDxReplayState states, Bool takeExits) {
 			continue;
 		}
 
-		if (takeExits) {
+		if(takeExits) {
 			state->exitSync = state->buffer->lastSync;
 			state->exitAccess = state->buffer->lastAccess;
 		}
@@ -1398,7 +1398,7 @@ Bool DxCommandBufferState_takeReplayEntry(
 		.isImage = isImage
 	};
 
-	if (isImage) {
+	if(isImage) {
 		state.image = (DxUnifiedTexture*) resource;
 		state.savedSync = state.image->lastSync;
 		state.savedAccess = state.image->lastAccess;
@@ -1416,7 +1416,7 @@ Bool DxCommandBufferState_takeReplayEntry(
 
 	//The translation goes on from the entry state, which the submit puts it in before it runs
 
-	if (isImage) {
+	if(isImage) {
 		state.image->lastSync = sync;
 		state.image->lastAccess = access;
 		state.image->lastLayout = layout;
@@ -1521,7 +1521,7 @@ static Bool DxGraphicsDevice_translateKept(
 
 	const U8 *ptr = commandList->data.ptr;
 
-	for (U64 j = 0; j < commandList->commandOps.length; ++j) {
+	for(U64 j = 0; j < commandList->commandOps.length; ++j) {
 		CommandOpInfo info = commandList->commandOps.ptr[j];
 		CommandList_processExt(commandList, deviceRef, info.op, ptr, &keptState);
 		ptr += info.opSize;
@@ -1554,7 +1554,7 @@ clean:
 	if(translating)
 		DxReplayStates_restore(kept.states, false);
 
-	if (!installed) {
+	if(!installed) {
 
 		if(open)
 			kept.cmd->lpVtbl->Close(kept.cmd);        //Best effort, a list that failed recording can't be used anyway
@@ -1630,7 +1630,7 @@ static Bool DxGraphicsDevice_replay(
 	//A replay claims the slots its scopes were translated with, at the same position, so the frame's breadcrumbScopes name
 	// what the GPU writes there (a translation claims them as it goes)
 
-	if (found != U64_MAX) {
+	if(found != U64_MAX) {
 
 		if(device->breadcrumbs)
 			gotoIfError3(clean, ListU32_pushAll(crumbs, deviceExt->replayKept.ptr[found].breadcrumbScopes, alloc, e_rr));
@@ -1664,7 +1664,7 @@ static Bool DxGraphicsDevice_replay(
 		(D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER }
 	};
 
-	for (U64 i = 0; i < kept->states.length; ++i) {
+	for(U64 i = 0; i < kept->states.length; ++i) {
 
 		const DxReplayState *entry = &kept->states.ptr[i];
 
@@ -1715,7 +1715,7 @@ static Bool DxGraphicsDevice_replay(
 
 	//The open list is the frame allocator's or the last segment, whose slot moves when segments grows
 
-	if (*segment == segments->length) {
+	if(*segment == segments->length) {
 		gotoIfError3(clean, ListDxCommandBuffer_pushBack(segments, NULL, alloc, e_rr));
 		state->recording = *segment ? &segments->ptrNonConst[*segment - 1] : state->recording;
 	}
@@ -1732,11 +1732,11 @@ static Bool DxGraphicsDevice_replay(
 
 	//It leaves every resource it transitions in the exit state
 
-	for (U64 i = 0; i < kept->states.length; ++i) {
+	for(U64 i = 0; i < kept->states.length; ++i) {
 
 		const DxReplayState *exit = &kept->states.ptr[i];
 
-		if (exit->isImage) {
+		if(exit->isImage) {
 			exit->image->lastSync = exit->exitSync;
 			exit->image->lastAccess = exit->exitAccess;
 			exit->image->lastLayout = exit->exitLayout;
@@ -2136,7 +2136,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		//The slots of a kept translation the frame ran come from that translation's heap (replayTimings, in slot order),
 		// so the frame's own heap is only resolved in between: it never wrote those.
 
-		if (device->timingSlots[device->fifId]) {
+		if(device->timingSlots[device->fifId]) {
 
 			ID3D12Resource *readback =
 				DeviceBuffer_ext(DeviceBufferRef_ptr(deviceExt->timestampReadback[device->fifId]), Dx)->buffer;
@@ -2144,7 +2144,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 			const ListDxReplayTiming kept = deviceExt->replayTimings;
 			const U32 slots = device->timingSlots[device->fifId];
 
-			for (U64 k = 0, at = 0; k <= kept.length; ++k) {
+			for(U64 k = 0, at = 0; k <= kept.length; ++k) {
 
 				const U32 end = k < kept.length ? kept.ptr[k].base : slots;
 

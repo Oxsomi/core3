@@ -616,7 +616,7 @@ static D3D12_BARRIER_SYNC DxBarrierSync_fromMask(U32 stageMask) {
 
 static void dxTimestampWrite(DxGraphicsDevice *deviceExt, DxCommandBufferState *temp, U8 fifId) {
 
-	if (temp->replayStates) {
+	if(temp->replayStates) {
 
 		if(temp->replayTimestamps && temp->replayCursor < temp->replayTimestampCount)
 			temp->buffer->lpVtbl->EndQuery(

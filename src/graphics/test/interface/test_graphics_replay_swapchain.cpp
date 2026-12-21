@@ -88,7 +88,7 @@ void oxc::gfxtest::Test_replayDraw(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/draw");
 
-	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
 		Test_print(t, "The device lacks direct rendering, so the kept draw isn't checked");
 		return;
 	}
@@ -154,7 +154,7 @@ void oxc::gfxtest::Test_replayDraw(ReplayRig &rig) {
 
 	ReplayCounters before(rig.device);
 
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
+	for(U32 n = 0; n < rig.rounds && ok; ++n) {
 
 		ok = clearList.begin(true, e_rr);
 
@@ -242,7 +242,7 @@ void oxc::gfxtest::Test_replaySwapchain(ReplayRig &rig) {
 		U32 advanced = 0;
 		ReplayCounters before(rig.device);
 
-		for (U32 n = 0; n < 3 * rig.rounds && ok; ++n) {
+		for(U32 n = 0; n < 3 * rig.rounds && ok; ++n) {
 
 			ok = clearList.begin(true, e_rr);
 
@@ -310,7 +310,7 @@ void oxc::gfxtest::Test_replayBreadcrumbs(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/breadcrumbs");
 
-	if (!device->breadcrumbs) {
+	if(!device->breadcrumbs) {
 		Test_print(t, "No breadcrumbs on this device, skipped");
 		return;
 	}
@@ -336,7 +336,7 @@ void oxc::gfxtest::Test_replayBreadcrumbs(ReplayRig &rig) {
 
 	ok = plain.end(e_rr) && ok && kept.begin(true, e_rr);
 
-	for (U32 id = 71; id <= 72; ++id) {
+	for(U32 id = 71; id <= 72; ++id) {
 		oxc::gfx::CommandScope scope = kept.scope({}, id, {}, e_rr);
 		ok = ok && scope.copyBuffer(id == 71 ? b : a, id == 71 ? a : b, { 0, 0, sizeof(zero) }, e_rr);
 	}
@@ -352,7 +352,7 @@ void oxc::gfxtest::Test_replayBreadcrumbs(ReplayRig &rig) {
 
 	ReplayCounters before(device);
 
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
+	for(U32 n = 0; n < rig.rounds && ok; ++n) {
 
 		ok = dev.submit({ &plain, &kept }, {}, 0, 0, e_rr) && dev.wait(e_rr);
 
@@ -362,7 +362,7 @@ void oxc::gfxtest::Test_replayBreadcrumbs(ReplayRig &rig) {
 		for(U64 j = 0; j < scopes.length; ++j)
 			ended &= device->breadcrumbs[(U64) f * GRAPHICS_BREADCRUMBS + j] == 2;
 
-		if (!translatedLength[f]) {
+		if(!translatedLength[f]) {
 
 			Bool inRow = false;
 

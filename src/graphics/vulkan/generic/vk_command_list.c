@@ -465,7 +465,7 @@ static VkPipelineStageFlags2 VkPipelineStage_fromMask(U32 stageMask, const Graph
 
 static void vkTimestampWrite(VkGraphicsDevice *deviceExt, VkCommandBufferState *temp, U8 fifId) {
 
-	if (temp->replayStates) {
+	if(temp->replayStates) {
 
 		if(temp->replayTimestamps && temp->replayCursor < temp->replayTimestampCount)
 			deviceExt->cmdWriteTimestamp(

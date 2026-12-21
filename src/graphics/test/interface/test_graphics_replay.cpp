@@ -187,7 +187,7 @@ static void Test_replayCopy(ReplayRig &rig) {
 	U64 keys[16];
 	U64 keyCount = 0;
 
-	for (U32 n = 0; n < rounds; ++n) {
+	for(U32 n = 0; n < rounds; ++n) {
 
 		ok = ok && round(n, n % 2, false, false);
 
@@ -281,7 +281,7 @@ static void Test_replayImage(ReplayRig &rig) {
 
 	ReplayCounters before(rig.device);
 
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
+	for(U32 n = 0; n < rig.rounds && ok; ++n) {
 
 		ok = clearList.begin(true, e_rr);
 
@@ -316,7 +316,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/timing");
 
-	if (!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps)) {
+	if(!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Timestamps)) {
 		Test_print(t, "The device has no timestamps, so the kept timed scope isn't checked");
 		return;
 	}
@@ -355,7 +355,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 	ReplayCounters before(rig.device);
 	U32 advanced = 0;
 
-	for (U32 n = 0; n < rig.rounds && ok; ++n) {
+	for(U32 n = 0; n < rig.rounds && ok; ++n) {
 
 		ok = roundList.begin(true, e_rr) && roundList.setScopeTiming(true, e_rr);
 
@@ -376,7 +376,7 @@ static void Test_replayTiming(ReplayRig &rig) {
 
 		Bool sawRound = false, sawKept = false;
 
-		for (U64 i = 0; ok && i < timings.length; ++i) {
+		for(U64 i = 0; ok && i < timings.length; ++i) {
 			sawRound |= timings.ptr[i].id == 100 + n;
 			sawKept |= timings.ptr[i].id == 61 && timings.ptr[i].gpuNs < SECOND;
 		}
@@ -598,7 +598,7 @@ static void Test_replayRefused(ReplayRig &rig) {
 
 		//Fewer allocations than failAt: the sweep covered every one, and this submit translated the list
 
-		if (!hit) {
+		if(!hit) {
 			swept = kept && submitted && rig.device->replayMisses == misses + 1;
 			break;
 		}
@@ -630,7 +630,7 @@ static void Test_replayBlas(ReplayRig &rig) {
 
 	Test_setModule(t, "Replay/blas");
 
-	if (!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
+	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
 		Test_print(t, "The device has no raytracing, so the BLAS update in a split frame isn't checked");
 		return;
 	}
@@ -664,7 +664,7 @@ static void Test_replayBlas(ReplayRig &rig) {
 	Bool ok = Test_assert(t, "blasCreate", dev.createBlas(info, "Replay BLAS", blas, e_rr)) &&
 		recordCopy(replay, source, target, 64, e_rr);
 
-	if (ok) {
+	if(ok) {
 
 		ok = updater.begin(true, e_rr);
 
