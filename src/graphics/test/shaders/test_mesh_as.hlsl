@@ -21,10 +21,11 @@
 #include "@types.hlsli"
 
 //Launches one mesh group that gets the value from the constant buffer
+//The payload is two words: DXC's library link refuses one of a single word as larger than declared (8 against 4)
 
 struct Params { U32 leftHalf; };
 
-struct Payload { U32 leftHalf; };
+struct Payload { U32 leftHalf; U32 padding; };
 
 ConstantBuffer<Params> params;
 
@@ -34,5 +35,6 @@ groupshared Payload payload;
 [numthreads(1, 1, 1)]
 void main() {
 	payload.leftHalf = params.leftHalf;
+	payload.padding = 0;
 	DispatchMesh(1, 1, 1, payload);
 }

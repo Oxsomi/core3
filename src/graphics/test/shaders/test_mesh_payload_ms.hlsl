@@ -22,7 +22,7 @@
 
 //Draws the left half if the payload says so, otherwise everything
 
-struct Payload { U32 leftHalf; };
+struct Payload { U32 leftHalf; U32 padding; };
 
 struct MeshVertex { F32x4 pos : SV_Position; };
 
