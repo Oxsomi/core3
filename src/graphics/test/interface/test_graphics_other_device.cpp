@@ -185,60 +185,37 @@ extern "C" void Test_graphicsOtherDevice(
 		//The immutableSamplers list is public, so an entry can be NULL or a ref that is not a Sampler; the layout
 		// creation refuses such an entry before it reads it as one.
 
-		OwnedLayoutInfo bakedInfo(other.alloc());
-		OwnedLayoutInfo nullInfo(other.alloc());
-
 		DescriptorBinding bakedBinding = immBinding;
 		bakedBinding.immutableSamplerId = 1;
 
-		const Bool bakedPushed = Test_assert(t, "otherBakedPush", ListRefPtr_pushBack(
-			&bakedInfo.list.immutableSamplers, otherBuf.handle(), other.alloc(), &t->err
-		));
+		const struct { const C8 *row; c::RefPtr *entry; } bakedEntries[] = {
+			{ "otherDeviceBakedSamplerType", otherBuf.handle() },
+			{ "otherDeviceBakedSamplerNull", nullptr }
+		};
 
-		if(bakedPushed)
-			(void) RefPtr_inc(otherBuf.handle());
+		for(const auto &baked : bakedEntries) {
 
-		Test_assert(t, "otherBakedBinding", ListDescriptorBinding_pushBack(
-			&bakedInfo.list.bindings, bakedBinding, other.alloc(), &t->err
-		));
+			OwnedLayoutInfo bakedInfo(other.alloc());
+			Error refused = Error_none();
 
-		Test_assert(t, "otherBakedName", ListCharString_pushBack(
-			&bakedInfo.list.bindingNames, otherSamplerName, other.alloc(), &t->err
-		));
+			const Bool pushed = ListRefPtr_pushBack(
+				&bakedInfo.list.immutableSamplers, baked.entry, other.alloc(), &t->err
+			);
 
-		Error refusedBaked = Error_none();
-		const Bool createdBaked = baseDev.createDescriptorLayout(
-			bakedInfo.list, "Other buffer as sampler layout", immLayout, &refusedBaked
-		);
+			if(pushed && baked.entry)
+				(void) RefPtr_inc(baked.entry);
 
-		Test_assert(t, "otherDeviceBakedSamplerType", !createdBaked);
-		Test_assert(t, "otherDeviceBakedSamplerTypeError",
-			refusedBaked.genericError == EGenericError_InvalidParameter && refusedBaked.paramId == 1 &&
-			refusedBaked.errorSubId == 0
-		);
+			const Bool created =
+				pushed &&
+				ListDescriptorBinding_pushBack(&bakedInfo.list.bindings, bakedBinding, other.alloc(), &t->err) &&
+				ListCharString_pushBack(&bakedInfo.list.bindingNames, otherSamplerName, other.alloc(), &t->err) &&
+				baseDev.createDescriptorLayout(bakedInfo.list, "Refused sampler layout", immLayout, &refused);
 
-		Test_assert(t, "otherNullPush", ListRefPtr_pushBack(
-			&nullInfo.list.immutableSamplers, nullptr, other.alloc(), &t->err
-		));
-
-		Test_assert(t, "otherNullBinding", ListDescriptorBinding_pushBack(
-			&nullInfo.list.bindings, bakedBinding, other.alloc(), &t->err
-		));
-
-		Test_assert(t, "otherNullName", ListCharString_pushBack(
-			&nullInfo.list.bindingNames, otherSamplerName, other.alloc(), &t->err
-		));
-
-		Error refusedNull = Error_none();
-		const Bool createdNull = baseDev.createDescriptorLayout(
-			nullInfo.list, "Null sampler layout", immLayout, &refusedNull
-		);
-
-		Test_assert(t, "otherDeviceBakedSamplerNull", !createdNull);
-		Test_assert(t, "otherDeviceBakedSamplerNullError",
-			refusedNull.genericError == EGenericError_InvalidParameter && refusedNull.paramId == 1 &&
-			refusedNull.errorSubId == 0
-		);
+			Test_assert(t, baked.row,
+				!created && refused.genericError == EGenericError_InvalidParameter && refused.paramId == 1 &&
+				refused.errorSubId == 0
+			);
+		}
 
 		gfx::DescriptorHeap baseHeap;
 
