@@ -24,6 +24,13 @@
 
 #define FRUSTUM_IMPL(T)                                                                                         \
 																												\
+/* A plane with no length (the far plane of an infinite projection) stays as it is */                           \
+																												\
+static T##x4 Frustum##T##_normalizePlane(T##x4 plane) {                                                         \
+	const T len = T##x4_len3(plane);                                                                            \
+	return len > 0 ? T##x4_div(plane, T##x4_xxxx4(len)) : plane;                                                \
+}                                                                                                               \
+																												\
 /* A clip coordinate is the dot of the point and a column. Reverse Z puts the near plane at z <= w. */          \
 																												\
 Frustum##T Frustum##T##_fromViewProjection(T##x4x4 viewProjection) {                                            \
@@ -33,19 +40,11 @@ Frustum##T Frustum##T##_fromViewProjection(T##x4x4 viewProjection) {            
 	const T##x4 c2 = T##x4x4_column(viewProjection, 2);                                                         \
 	const T##x4 c3 = T##x4x4_column(viewProjection, 3);                                                         \
 																												\
-	const T##x4 raw[EFrustumPlane_Count] = {                                                                    \
-		T##x4_add(c3, c0), T##x4_sub(c3, c0),                                                                   \
-		T##x4_add(c3, c1), T##x4_sub(c3, c1),                                                                   \
-		T##x4_sub(c3, c2), c2                                                                                   \
-	};                                                                                                          \
-																												\
-	Frustum##T frustum;                                                                                         \
-																												\
-	for(U8 i = 0; i < EFrustumPlane_Count; ++i) {                                                               \
-																												\
-		const T len = T##x4_len3(raw[i]);                                                                       \
-		frustum.planes[i] = len > 0 ? T##x4_div(raw[i], T##x4_xxxx4(len)) : raw[i];                             \
-	}                                                                                                           \
+	const Frustum##T frustum = { {                                                                              \
+		Frustum##T##_normalizePlane(T##x4_add(c3, c0)), Frustum##T##_normalizePlane(T##x4_sub(c3, c0)),         \
+		Frustum##T##_normalizePlane(T##x4_add(c3, c1)), Frustum##T##_normalizePlane(T##x4_sub(c3, c1)),         \
+		Frustum##T##_normalizePlane(T##x4_sub(c3, c2)), Frustum##T##_normalizePlane(c2)                         \
+	} };                                                                                                        \
 																												\
 	return frustum;                                                                                             \
 }                                                                                                               \
