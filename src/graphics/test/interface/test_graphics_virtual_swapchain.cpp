@@ -380,7 +380,10 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 
 			//Another color every frame, so drawing to the wrong image of the swapchain is visible
 
-			{
+			if(!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering))
+				c::Test_print(t, "Device lacks direct rendering, skipping the per frame render rows");
+
+			else {
 				using namespace oxc::c;
 
 				for(U8 i = 0; i < 4; ++i) {
@@ -457,6 +460,11 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 	}
 
 	Device dev = Device::share(deviceRef);
+
+	if(!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
+		c::Test_print(t, "Device lacks direct rendering, skipping the presented swapchain leg");
+		return;
+	}
 
 	c::WindowManager manager = {};
 	c::WindowRef *windowRef = NULL;
@@ -606,6 +614,12 @@ namespace oxc { namespace c {
 		Test_setModule(t, "GraphicsDevice/swapchainResizeVersion");
 
 		Device dev = Device::share(deviceRef);
+
+		if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_DirectRendering)) {
+			Test_print(t, "Device lacks direct rendering, skipping the swapchain resize version tests");
+			return;
+		}
+
 		WindowManager manager = {};
 		WindowRef *windowRef = NULL;
 
