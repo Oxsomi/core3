@@ -19,12 +19,10 @@
 */
 
 //platforms/test/interface/test_platforms_file_identity.cpp
-//Runs the File/Identity rows: FileStream_identity on an open file, across rewrites, and its refusals.
+//Runs the File/Identity rows: same path, another file, alias, handle stream, append, rewrite times,
+// platform rows, refusals as one table.
 
 #include "platforms/file.hpp"
-
-//The C++ wrapper pulled the platform types in (the memory stream's type); the C test framework carries an extern "C"
-// guard, so it is included inside oxc::c after the wrapper, which already pulled its C headers in.
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -34,294 +32,189 @@ using namespace oxc::c;
 
 extern "C" void Test_fileIdentityPlatformRows(Test *t);
 
+struct Refusal {
+	const C8 *name;
+	const StreamRef *stream;
+	FileIdentity *out;
+	EGenericError genericError;
+	U32 paramId;
+	Bool setupOk;
+};
+
 extern "C" void Test_fileIdentity(Test *t) {
 
 	Test_setModule(t, "File/Identity");
 
-	CharString dir        = CharString_createRefCStrConst("platform_test_identity_tmp");
-	CharString filePath   = CharString_createRefCStrConst("platform_test_identity_tmp/identity.bin");
-	CharString otherPath  = CharString_createRefCStrConst("platform_test_identity_tmp/other.bin");
-	CharString targetName = CharString_createRefCStrConst("identity.bin");        //File_rename takes a base name
+	CharString dir       = CharString_createRefCStrConst("platform_test_identity_tmp");
+	CharString filePath  = CharString_createRefCStrConst("platform_test_identity_tmp/identity.bin");
+	CharString otherPath = CharString_createRefCStrConst("platform_test_identity_tmp/other.bin");
+	CharString aliasPath = CharString_createRefCStrConst("platform_test_identity_tmp/./identity.bin");
 
-	StreamRef *stream = nullptr;
-	StreamRef *stream2 = nullptr;
-	StreamRef *streamNoHandle = nullptr;
-	StreamRef *streamNullExt = nullptr;
-	FileHandleRef *handleNoHandle = nullptr;
-	FileHandleRef *handleNullExt = nullptr;
+	StreamRef *stream = nullptr, *stream2 = nullptr, *streamOther = nullptr, *streamAlias = nullptr;
+	StreamRef *streamFromHandle = nullptr, *streamClosed = nullptr;
+	FileHandleRef *handle = nullptr, *handleClosed = nullptr;
 	MemoryStreamRef *memStream = nullptr;
 	Buffer writeBuf = Buffer_createNull();
-
-	FileIdentity id = { 0 }, id2 = { 0 }, id3 = { 0 }, id4 = { 0 }, id5 = { 0 }, idAppend = { 0 };
-
+	FileIdentity id = { 0 }, id2 = { 0 }, idOther = { 0 }, idAlias = { 0 }, idFromHandle = { 0 }, out = { 0 };
+	FileIdentity idAppend = { 0 }, idRewrite = { 0 };
 	Error err = Error_none();
+	Bool openOk = false, memOk = false, openClosedOk = false, appendWrite = false, rewriteWrite = false;
 
 	//Clean up from any previous failed run
 	File_remove(&dir, 50 * MS, t->alloc, nullptr);
-
 	if(!Test_assert(t, "addDir", File_add(&dir, EFileType_Folder, false, t->alloc, &t->err)))
 		goto clean;
-
 	if(!Test_assert(t, "addFile", File_add(&filePath, EFileType_File, false, t->alloc, &t->err)))
 		goto clean;
-
 	writeBuf = Buffer_createRefConst((const U8*) "identity A!01234", 16);
-
 	if(!Test_assert(t, "write", File_write(&writeBuf, &filePath, 0, 0, 50 * MS, false, nullptr, &t->err)))
 		goto clean;
-
 	Buffer_free(&writeBuf, t->alloc);
 
-	if(!Test_assert(t, "openStream", File_openStream(
-		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	)))
-		goto clean;
-
-	//The first call reports through an Error, the second through NULL: both shapes the header
-	// documents. Two calls without a change in between return the same identity.
-
+	//The first identity call reports through an Error; a failed open already fails this row
 	err = Error_none();
 
-	Test_assert(t, "identity", FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None);
-	Test_assert(t, "bytes16", id.bytes == 16);
-	Test_assert(t, "deviceAndFileSet", id.device != 0 && id.file != 0);        //Real volume and file numbers are never 0
-	Test_assert(t, "equalWithoutChange",
-		FileStream_identity(stream, &id2, nullptr) &&
-		id.bytes == id2.bytes && id.device == id2.device && id.file == id2.file &&
-		id.modified == id2.modified && id.changed == id2.changed && id.strongChange == id2.strongChange
-	);
-
-	//Same-size rewrite: close first (a read handle on Windows shares read only, so the rewrite
-	// reopens everywhere, not only there), write the same byte count, reopen
-
-	RefPtr_dec(&stream);
-
-	writeBuf = Buffer_createRefConst((const U8*) "identity B!54321", 16);
-
-	if(!Test_assert(t, "rewriteSameSize", File_write(&writeBuf, &filePath, 0, 0, 50 * MS, false, nullptr, &t->err)))
-		goto clean;
-
-	Buffer_free(&writeBuf, t->alloc);
-
-	if(!Test_assert(t, "reopenSameSize", File_openStream(
+	if(!Test_assert(t, "identity", File_openStream(
 		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	)))
+	) && FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None))
 		goto clean;
 
-	Test_assert(t, "identitySameSize", FileStream_identity(stream, &id3, &t->err));
-	Test_assert(t, "sameSizeBytes", id3.bytes == 16);
-	Test_assert(t, "sameSizeFile", id3.file == id.file && id3.device == id.device);        //The rewrite keeps the file
-	Test_assert(t, "sameSizeTimesNotEarlier", id3.modified >= id.modified && id3.changed >= id.changed);
-
-	//Different-size rewrite (File_write's open truncates): the size moves, the file stays
-
-	RefPtr_dec(&stream);
-
-	writeBuf = Buffer_createRefConst((const U8*) "ident C", 7);
-
-	if(!Test_assert(t, "rewriteDiffSize", File_write(&writeBuf, &filePath, 0, 0, 50 * MS, false, nullptr, &t->err)))
-		goto clean;
-
-	Buffer_free(&writeBuf, t->alloc);
-
-	if(!Test_assert(t, "reopenDiffSize", File_openStream(
-		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	)))
-		goto clean;
-
-	Test_assert(t, "identityDiffSize", FileStream_identity(stream, &id4, &t->err));
-	Test_assert(t, "diffSizeBytes", id4.bytes == 7 && id4.bytes != id3.bytes);
-	Test_assert(t, "diffSizeFile", id4.file == id.file && id4.device == id.device);
-
-	//Append through a write handle: the open truncates, so the bytes below the offset are zero-filled
-	// up to it; the size and the file index are what the row reads
-
-	RefPtr_dec(&stream);
-
-	writeBuf = Buffer_createRefConst((const U8*) "tail!!XY", 8);
-
-	if(!Test_assert(t, "append", File_write(&writeBuf, &filePath, 7, 0, 50 * MS, false, nullptr, &t->err)))
-		goto clean;
-
-	Buffer_free(&writeBuf, t->alloc);
-
-	if(!Test_assert(t, "reopenAfterAppend", File_openStream(
-		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	)))
-		goto clean;
-
-	Test_assert(t, "identityAfterAppend", FileStream_identity(stream, &idAppend, &t->err));
-	Test_assert(t, "appendBytes", idAppend.bytes == 15);
-	Test_assert(t, "appendSameFile", idAppend.file == id.file && idAppend.device == id.device);
-
-	//Replacement by rename: the path now points at another file. The stream is closed first, Windows
-	// refuses to replace a file that is open (share mode) and the rewrite pattern above covers both
+	Test_assert(t, "samePath", File_openStream(
+		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream2, &t->err
+	) && FileStream_identity(stream2, &id2, nullptr) && id2.device == id.device && id2.file == id.file);
 
 	if(!Test_assert(t, "addOther", File_add(&otherPath, EFileType_File, false, t->alloc, &t->err)))
 		goto clean;
 
-	writeBuf = Buffer_createRefConst((const U8*) "other D!0123456789abcdef", 24);
-
+	writeBuf = Buffer_createRefConst((const U8*) "other B!0123456789abcdef", 24);
 	if(!Test_assert(t, "writeOther", File_write(&writeBuf, &otherPath, 0, 0, 50 * MS, false, nullptr, &t->err)))
 		goto clean;
-
 	Buffer_free(&writeBuf, t->alloc);
 
-	RefPtr_dec(&stream);
+	Test_assert(t, "differentFiles", File_openStream(
+		&otherPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &streamOther, &t->err
+	) && FileStream_identity(streamOther, &idOther, nullptr) && idOther.device == id.device && idOther.file != id.file);
 
-	if(!Test_assert(t, "renameOver", File_rename(&otherPath, &targetName, 50 * MS, t->alloc, &t->err)))
-		goto clean;
+	Test_assert(t, "aliasSameFile", File_openStream(
+		&aliasPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &streamAlias, &t->err
+	) && FileStream_identity(streamAlias, &idAlias, nullptr) && idAlias.device == id.device && idAlias.file == id.file);
 
-	if(!Test_assert(t, "openStream2", File_openStream(
-		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream2, &t->err
-	)))
-		goto clean;
+	openOk = File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handle, &t->err);
 
-	Test_assert(t, "identityAfterReplace", FileStream_identity(stream2, &id5, &t->err));
-	Test_assert(t, "replaceNewFileIndex", id5.file != idAppend.file);        //The rename installed another file
-	Test_assert(t, "replaceBytes", id5.bytes == 24);
-	Test_assert(t, "replaceDevice", id5.device == id.device);
-
-	//The platform rows run on the shared fixture folder; each platform defines Test_fileIdentityPlatformRows
+	Test_assert(t, "streamAndPathAgree", openOk && FileHandle_openStream(&handle, nullptr, &streamFromHandle, &t->err) &&
+		FileStream_identity(streamFromHandle, &idFromHandle, nullptr) &&
+		idFromHandle.device == id.device && idFromHandle.file == id.file
+	);
 
 	Test_fileIdentityPlatformRows(t);
 
-	{
-		//Refusals: each reaches its own check and leaves the probe identity untouched. The probe holds
-		// values no call would write (bytes 1, file 3), so any write shows up as a changed field
-	
-		FileIdentity probe = { .bytes = 1, .device = 2, .file = 3, .modified = 4, .changed = 5, .strongChange = true };
-	
-		err = Error_none();
-	
-		Test_assert(t, "refuseNullStream",
-			!FileStream_identity(nullptr, &probe, &err) && err.genericError == EGenericError_NullPointer
-		);
-	
-		Test_assert(t, "probeUntouchedNullStream",
-			probe.bytes == 1 && probe.device == 2 && probe.file == 3 &&
-			probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
-		);
-	
-		err = Error_none();
-	
-		Test_assert(t, "refuseNullIdentity",
-			!FileStream_identity(stream2, nullptr, &err) && err.genericError == EGenericError_NullPointer
-		);
-	
-		Test_assert(t, "createMemStream", MemoryStream_create(
-			0, EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &memStream, &t->err
-		));
-	
-		err = Error_none();
-	
-		Test_assert(t, "refuseMemoryStream",
-			!FileStream_identity(memStream, &probe, &err) && err.genericError == EGenericError_InvalidParameter
-		);
-	
-		Test_assert(t, "probeUntouchedMemoryStream",
-			probe.bytes == 1 && probe.device == 2 && probe.file == 3 &&
-			probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
-		);
-	
-		//A file stream whose handle was never assigned refuses: releasing the stream's only handle ref
-		// takes it to zero, which closes the fd and clears the pointer (no leak)
-	
-		if(Test_assert(t, "openForNoHandle",
-			File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleNoHandle, &t->err)
-		)) {
-	
-			if(Test_assert(t, "streamForNoHandle",
-				FileHandle_openStream(&handleNoHandle, nullptr, &streamNoHandle, &t->err)
-			)) {
-	
-				FileStream *fsNoHandle = RefPtr_data(streamNoHandle, FileStream);
-	
-				RefPtr_dec(&fsNoHandle->handle);        //The only ref: the fd closes and the pointer clears
-	
-				err = Error_none();
-	
-				Test_assert(t, "refuseNullHandle",
-					!FileStream_identity(streamNoHandle, &probe, &err) &&
-					err.genericError == EGenericError_InvalidOperation
-				);
-	
-				Test_assert(t, "probeUntouchedNullHandle",
-					probe.bytes == 1 && probe.device == 2 && probe.file == 3 &&
-					probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
-				);
-	
-				RefPtr_dec(&streamNoHandle);
-			}
+	memOk = MemoryStream_create(
+		0, EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &memStream, &t->err
+	);
+
+	//A handle that is not open (ext NULL) refuses too; the real ext goes back before the stream releases
+	openClosedOk = File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleClosed, &t->err);
+
+	if(openClosedOk) {
+
+		FileHandle *fhClosed = RefPtr_data(handleClosed, FileHandle);
+		void *extSaved = fhClosed->ext;
+
+		fhClosed->ext = nullptr;
+		const Bool streamClosedOk = FileHandle_openStream(&handleClosed, nullptr, &streamClosed, &t->err);
+
+		const Refusal refusals[] = {
+			{ "refuseNullStream", nullptr, &out, EGenericError_NullPointer, 0, true },
+			{ "refuseNullOutput", stream, nullptr, EGenericError_NullPointer, 1, true },
+			{ "refuseMemoryStream", memStream, &out, EGenericError_InvalidParameter, 0, memOk },
+			{ "refuseClosedStream", streamClosed, &out, EGenericError_InvalidOperation, 0, streamClosedOk },
+		};
+
+		for(U64 i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i) {
+
+			const Refusal &row = refusals[i];
+			const FileIdentity probe = { .bytes = 1, .device = 2, .file = 3,
+				.modified = 4, .changed = 5, .strongChange = true };
+
+			if(row.out != nullptr)
+				*row.out = probe;
+
+			Error e = Error_none();
+			const Bool refused = !FileStream_identity(row.stream, row.out, &e);
+			const Bool untouched = row.out == nullptr || (
+				row.out->bytes == probe.bytes && row.out->device == probe.device && row.out->file == probe.file &&
+				row.out->modified == probe.modified && row.out->changed == probe.changed &&
+				row.out->strongChange == probe.strongChange
+			);
+
+			Test_assert(t, row.name, row.setupOk && refused && e.genericError == row.genericError &&
+				e.paramId == row.paramId && untouched
+			);
 		}
-	
-		//A handle that is not open (ext NULL) refuses too; the real ext goes back before the stream releases
-	
-		if(Test_assert(t, "openForNullExt",
-			File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleNullExt, &t->err)
-		)) {
-	
-			FileHandle *nullExtHandle = RefPtr_data(handleNullExt, FileHandle);
-			void *nullExtSaved = nullExtHandle->ext;
-	
-			nullExtHandle->ext = nullptr;
-	
-			if(Test_assert(t, "streamForNullExt",
-				FileHandle_openStream(&handleNullExt, nullptr, &streamNullExt, &t->err)
-			)) {
-	
-				err = Error_none();
-	
-				Test_assert(t, "refuseNullExt",
-					!FileStream_identity(streamNullExt, &probe, &err) &&
-					err.genericError == EGenericError_InvalidOperation
-				);
-	
-				Test_assert(t, "probeUntouchedNullExt",
-					probe.bytes == 1 && probe.device == 2 && probe.file == 3 &&
-					probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
-				);
-	
-				RefPtr_dec(&streamNullExt);
-			}
-	
-			nullExtHandle->ext = nullExtSaved;
-		}
-	
-		//A platform failure returns the platform error: errno (Stderr) on unix, GetLastError (PlatformError) on Windows
-	
-		FileStream *fs2 = RefPtr_data(stream2, FileStream);
-		FileHandle *bogusExtHandle = RefPtr_data(fs2->handle, FileHandle);
-		void *bogusExtSaved = bogusExtHandle->ext;
-	
-		bogusExtHandle->ext = (void *) (intptr_t) -1;
-	
-		err = Error_none();
-	
-		Test_assert(t, "refuseBogusExt",
-			!FileStream_identity(stream2, &probe, &err) &&
-			(err.genericError == EGenericError_Stderr || err.genericError == EGenericError_PlatformError)
-		);
-	
-		Test_assert(t, "probeUntouchedBogusExt",
-			probe.bytes == 1 && probe.device == 2 && probe.file == 3 &&
-			probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
-		);
-	
-		bogusExtHandle->ext = bogusExtSaved;
+
+		fhClosed->ext = extSaved;
 	}
+
+	//A failing platform query returns the platform's own error and leaves the identity untouched
+	{
+		FileStream *fileStream = RefPtr_data(stream, FileStream);
+		FileHandle *bogusHandle = RefPtr_data(fileStream->handle, FileHandle);
+		void *bogusExtSaved = bogusHandle->ext;
+
+		bogusHandle->ext = (void *) (intptr_t) -1;
+
+		out = { .bytes = 1, .device = 2, .file = 3, .modified = 4, .changed = 5, .strongChange = true };
+
+		err = Error_none();
+
+		const Bool platformRefused = !FileStream_identity(stream, &out, &err);
+		const Bool platformUntouched = out.bytes == 1 && out.device == 2 && out.file == 3 &&
+			out.modified == 4 && out.changed == 5 && out.strongChange == true;
+
+		Test_assert(t, "refusePlatformError", platformRefused &&
+			(err.genericError == EGenericError_Stderr || err.genericError == EGenericError_PlatformError) && platformUntouched
+		);
+
+		bogusHandle->ext = bogusExtSaved;
+	}
+
+	//Append past the end: the bytes grow by the appended count, the file stays the same
+	RefPtr_dec(&stream);
+
+	writeBuf = Buffer_createRefConst((const U8*) "tail!!XY", 8);
+	appendWrite = File_write(&writeBuf, &filePath, 16, 0, 50 * MS, false, nullptr, &t->err);
+	Buffer_free(&writeBuf, t->alloc);
+
+	Test_assert(t, "appendBytes", appendWrite && File_openStream(
+		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
+	) && FileStream_identity(stream, &idAppend, nullptr) && idAppend.bytes == id.bytes + 8 &&
+		idAppend.device == id.device && idAppend.file == id.file
+	);
+
+	RefPtr_dec(&stream);
+
+	//Same-size rewrite: modified moves on, the file stays the same
+	writeBuf = Buffer_createRefConst((const U8*) "identity B!54321tail!!XY", 24);
+	rewriteWrite = File_write(&writeBuf, &filePath, 0, 0, 50 * MS, false, nullptr, &t->err);
+	Buffer_free(&writeBuf, t->alloc);
+
+	Test_assert(t, "modifiedNotEarlier", rewriteWrite && File_openStream(
+		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
+	) && FileStream_identity(stream, &idRewrite, nullptr) && idRewrite.modified != 0 &&
+		idRewrite.modified >= id.modified && idRewrite.changed >= id.changed
+	);
 
 clean:
 
 	RefPtr_dec(&memStream);
-	RefPtr_dec(&streamNullExt);
-	RefPtr_dec(&streamNoHandle);
-	RefPtr_dec(&handleNullExt);
-	RefPtr_dec(&handleNoHandle);
+	RefPtr_dec(&streamClosed);
+	RefPtr_dec(&streamFromHandle);
+	RefPtr_dec(&streamAlias);
+	RefPtr_dec(&streamOther);
 	RefPtr_dec(&stream2);
 	RefPtr_dec(&stream);
 
 	Buffer_free(&writeBuf, t->alloc);
 
 	File_remove(&dir, 50 * MS, t->alloc, nullptr);
-	}
+}

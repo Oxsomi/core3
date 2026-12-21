@@ -33,14 +33,30 @@
 	#include <sys/vfs.h>
 #endif
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the wrapper, which already
-// pulled its C header dependencies in at global scope (system headers must not be first seen inside a namespace).
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
 using namespace oxc::c;
+
+//Adds a file under the fixture folder, writes the bytes (NULL for none) and opens a read stream (NULL to skip);
+// the steps fold into the calling row, so a failure fails that row with its error in t->err
+
+static Bool unixIdentityFile(Test *t, const CharString *path, const U8 *bytes, U64 size, StreamRef **stream) {
+
+	Bool ok = File_add(path, EFileType_File, false, t->alloc, &t->err);
+
+	if(ok && bytes != nullptr) {
+		Buffer writeBuf = Buffer_createRefConst(bytes, size);
+		ok = File_write(&writeBuf, path, 0, 0, 50 * MS, false, nullptr, &t->err);
+		Buffer_free(&writeBuf, t->alloc);
+	}
+
+	if(ok && stream != nullptr)
+		ok = File_openStream(path, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, stream, &t->err);
+
+	return ok;
+}
 
 extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
@@ -53,41 +69,23 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		CharString movedPath = CharString_createRefCStrConst("platform_test_identity_tmp/unix_moved.bin");
 		CharString movedName = CharString_createRefCStrConst("unix_moved.bin");
 
-		Buffer writeBuf = Buffer_createNull();
 		StreamRef *stream = nullptr;
-		FileIdentity moved = { 0 };
+		FileIdentity idBefore = { 0 }, idAfter = { 0 };
 
-		Bool ok = File_add(&ownPath, EFileType_File, false, t->alloc, &t->err);
-
-		Test_assert(t, "unixAddOwn", ok);
-
-		if(ok) {
-			writeBuf = Buffer_createRefConst((const U8*) "unix A", 6);
-			ok = File_write(&writeBuf, &ownPath, 0, 0, 50 * MS, false, nullptr, &t->err);
-			Test_assert(t, "unixWriteOwn", ok);
-			Buffer_free(&writeBuf, t->alloc);
-		}
-
-		if(ok) {
-			ok = File_openStream(
-				&ownPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-			);
-
-			Test_assert(t, "unixOpenOwn", ok);
-		}
-
-		if(ok) {
-			ok = File_rename(&ownPath, &movedName, 50 * MS, t->alloc, &t->err);
-			Test_assert(t, "unixRenameOwn", ok);
-		}
+		Bool ok = unixIdentityFile(t, &ownPath, (const U8*) "unix A", 6, &stream);
 
 		if(ok)
-			Test_assert(t, "unixRenameKeepsFile",
-				FileStream_identity(stream, &moved, &t->err) && moved.file != 0 && moved.bytes == 6
-			);
+			ok = FileStream_identity(stream, &idBefore, &t->err);
+
+		if(ok)
+			ok = File_rename(&ownPath, &movedName, 50 * MS, t->alloc, &t->err);
+
+		Test_assert(t, "unixRenameKeepsFile",
+			ok && FileStream_identity(stream, &idAfter, &t->err) &&
+			idAfter.device == idBefore.device && idAfter.file == idBefore.file && idAfter.bytes == idBefore.bytes
+		);
 
 		RefPtr_dec(&stream);
-
 		File_remove(&ownPath, 50 * MS, t->alloc, nullptr);
 		File_remove(&movedPath, 50 * MS, t->alloc, nullptr);
 	}
@@ -99,69 +97,37 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		CharString newPath = CharString_createRefCStrConst("platform_test_identity_tmp/unix_new.bin");
 		CharString oldName = CharString_createRefCStrConst("unix_old.bin");
 
-		Buffer writeBuf = Buffer_createNull();
-		StreamRef *stream = nullptr;
+		StreamRef *stream = nullptr, *stream2 = nullptr;
+		FileIdentity oldBefore = { 0 }, oldId = { 0 }, newId = { 0 };
 
-		Bool ok = File_add(&oldPath, EFileType_File, false, t->alloc, &t->err);
+		Bool ok = unixIdentityFile(t, &oldPath, (const U8*) "old!!", 5, &stream);
 
-		Test_assert(t, "unixAddOld", ok);
+		if(ok)
+			ok = unixIdentityFile(t, &newPath, (const U8*) "new!!XY", 8, nullptr);
 
-		if(ok) {
-			writeBuf = Buffer_createRefConst((const U8*) "old!!", 5);
-			ok = File_write(&writeBuf, &oldPath, 0, 0, 50 * MS, false, nullptr, &t->err);
-			Test_assert(t, "unixWriteOld", ok);
-			Buffer_free(&writeBuf, t->alloc);
-		}
+		if(ok)
+			ok = FileStream_identity(stream, &oldBefore, &t->err);
 
-		if(ok) {
-			ok = File_openStream(
-				&oldPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-			);
-
-			Test_assert(t, "unixOpenOld", ok);
-		}
-
-		if(ok) {
-			ok = File_add(&newPath, EFileType_File, false, t->alloc, &t->err);
-			Test_assert(t, "unixAddNew", ok);
-		}
-
-		if(ok) {
-			writeBuf = Buffer_createRefConst((const U8*) "new!!XY", 8);
-			ok = File_write(&writeBuf, &newPath, 0, 0, 50 * MS, false, nullptr, &t->err);
-			Test_assert(t, "unixWriteNew", ok);
-			Buffer_free(&writeBuf, t->alloc);
-		}
-
-		if(ok) {
+		if(ok)
 			ok = File_rename(&newPath, &oldName, 50 * MS, t->alloc, &t->err);
-			Test_assert(t, "unixRenameOver", ok);
-		}
 
-		if(ok) {
-			FileIdentity oldId = { 0 }, newId = { 0 };
+		Test_assert(t, "unixOpenStreamUnaffected",
+			ok && FileStream_identity(stream, &oldId, &t->err) &&
+			oldId.device == oldBefore.device && oldId.file == oldBefore.file && oldId.bytes == oldBefore.bytes
+		);
 
-			Test_assert(t, "unixOpenStreamUnaffected",
-				FileStream_identity(stream, &oldId, &t->err) && oldId.bytes == 5
-			);
+		//Reopening by path sees the new file at the old path
 
-			//Reopening by path sees the new file at the old path
+		const Bool reopened = File_openStream(
+			&oldPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream2, &t->err
+		);
 
-			StreamRef *stream2 = nullptr;
+		Test_assert(t, "unixReopenSeesNew",
+			reopened && FileStream_identity(stream2, &newId, &t->err) && newId.bytes == 8 && newId.file != oldId.file
+		);
 
-			if(Test_assert(t, "unixReopenPath", File_openStream(
-				&oldPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream2, &t->err
-			))) {
-				Test_assert(t, "unixReopenSeesNew",
-					FileStream_identity(stream2, &newId, &t->err) && newId.bytes == 8 && newId.file != oldId.file
-				);
-			}
-
-			RefPtr_dec(&stream2);
-		}
-
+		RefPtr_dec(&stream2);
 		RefPtr_dec(&stream);
-
 		File_remove(&oldPath, 50 * MS, t->alloc, nullptr);
 		File_remove(&newPath, 50 * MS, t->alloc, nullptr);
 	}
@@ -173,15 +139,12 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		CharString linkPath = CharString_createRefCStrConst("platform_test_identity_tmp/procstatus");
 
 		//Symlink and unlink need the full path: the current directory isn't the working directory on Android
-
 		CharString linkAbsolute = CharString_createNull();
 		Bool isVirtual = false;
 
 		const Bool linkResolved = File_resolve(
 			&linkPath, &isVirtual, 0, &Platform_instance->defaultDir, t->alloc, &linkAbsolute, &t->err
 		);
-
-		Test_assert(t, "procResolve", linkResolved);
 
 		const Bool hasProc = access("/proc/self/status", F_OK) == 0;
 		const Bool linked = hasProc && linkResolved && symlink("/proc/self/status", linkAbsolute.ptr) == 0;
@@ -194,29 +157,18 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 			Test_print(t, "/proc row skipped (the folder refuses symlinks)");
 
 		else {
-			Test_assert(t, "procSymlink", linked);
+			StreamRef *procStream = nullptr;
+			FileIdentity procId = { 0 };
+			const Bool opened = linked && File_openStream(
+				&linkPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &procStream, &t->err
+			);
 
-			FileHandleRef *procHandle = nullptr;
+			Test_assert(t, "procStrongChangeFalse",
+				linkResolved && linked && opened && FileStream_identity(procStream, &procId, &t->err) &&
+				procId.strongChange == false
+			);
 
-			if(Test_assert(t, "procOpen",
-				File_open(&linkPath, 50 * MS, EFileOpenType_Read, false, nullptr, &procHandle, &t->err)
-			)) {
-				StreamRef *procStream = nullptr;
-
-				if(Test_assert(t, "procOpenStream",
-					FileHandle_openStream(&procHandle, nullptr, &procStream, &t->err)
-				)) {
-					FileIdentity procId = { 0 };
-
-					Test_assert(t, "procStrongChangeFalse",
-						FileStream_identity(procStream, &procId, &t->err) && procId.strongChange == false
-					);
-
-					RefPtr_dec(&procStream);
-				}
-
-				RefPtr_dec(&procHandle);        //NULL after the stream took the handle over
-			}
+			RefPtr_dec(&procStream);
 
 			if(linked)
 				unlink(linkAbsolute.ptr);
@@ -229,21 +181,10 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 	// itself and skips, naming it, on every other filesystem
 	{
 		CharString fsPath = CharString_createRefCStrConst("platform_test_identity_tmp/fs_strong.bin");
-
 		StreamRef *stream = nullptr;
 		FileIdentity fsId = { 0 };
 
-		Bool ok = File_add(&fsPath, EFileType_File, false, t->alloc, &t->err);
-
-		Test_assert(t, "fsStrongAdd", ok);
-
-		if(ok) {
-			ok = File_openStream(
-				&fsPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-			);
-
-			Test_assert(t, "fsStrongOpen", ok);
-		}
+		const Bool ok = unixIdentityFile(t, &fsPath, nullptr, 0, &stream);
 
 		if(ok)
 			Test_assert(t, "fsStrongIdentity", FileStream_identity(stream, &fsId, &t->err));
@@ -260,67 +201,57 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
 			Test_assert(t, "fsStrongResolve", fsResolved);
 
+			Bool recognized = false, extFamily = false, volumeRead = false;
+			CharString fsName = CharString_createNull();
+
 			#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 				struct statfs volume = { 0 };
-				Bool volumeRead = fsResolved && statfs(fsAbsolute.ptr, &volume) == 0;
 
-				Test_assert(t, "fsStrongVolume", volumeRead);
+				volumeRead = fsResolved && statfs(fsAbsolute.ptr, &volume) == 0;
 
 				if(volumeRead) {
-					CharString fs = CharString_createRefCStrConst(volume.f_fstypename);
+					fsName = CharString_createRefCStrConst(volume.f_fstypename);
 					CharString apfs = CharString_createRefCStrConst("apfs");
-
-					if(CharString_equalsStringSensitive(&fs, &apfs))
-						Test_assert(t, "fsStrongChangeTrue", fsId.strongChange == true);
-					else {
-						CharString skipMsg = CharString_createNull();
-
-						Bool formatted = CharString_format(
-							t->alloc, &skipMsg, nullptr, "strongChange row skipped (filesystem %s)",
-							volume.f_fstypename
-						);
-
-						if(formatted)
-							Test_print(t, skipMsg.ptr);
-
-						CharString_free(&skipMsg, t->alloc);
-					}
+					recognized = CharString_equalsStringSensitive(&fsName, &apfs);
 				}
 			#elif _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 				struct statfs volume = { 0 };
 				int fd = fsResolved ? open(fsAbsolute.ptr, O_RDONLY) : -1;
-				Bool volumeRead = fd >= 0;
 
-				if(volumeRead)
-					volumeRead = fstatfs(fd, &volume) == 0;
+				volumeRead = fd >= 0 && fstatfs(fd, &volume) == 0;
 
 				if(fd >= 0)
 					close(fd);
 
-				Test_assert(t, "fsStrongVolume", volumeRead);
-
 				if(volumeRead) {
-					U32 magic = (U32) volume.f_type;
+					const U32 magic = (U32) volume.f_type;
 
-					if(magic == 0x01021994u || magic == 0x58465342u || magic == 0x9123683Eu)    //tmpfs, XFS, Btrfs
-						Test_assert(t, "fsStrongChangeTrue", fsId.strongChange == true);
-					else if(magic == 0xEF53u)
-						Test_print(t, "strongChange row skipped (ext family: the fractional ctime decides)");
-					else {
-						CharString skipMsg = CharString_createNull();
-
-						Bool formatted = CharString_format(
-							t->alloc, &skipMsg, nullptr, "strongChange row skipped (filesystem magic %X)", magic
-						);
-
-						if(formatted)
-							Test_print(t, skipMsg.ptr);
-
-						CharString_free(&skipMsg, t->alloc);
-					}
+					recognized = magic == 0x01021994u || magic == 0x58465342u || magic == 0x9123683Eu;    //tmpfs, XFS, Btrfs
+					extFamily = magic == 0xEF53u;
+					CharString_format(t->alloc, &fsName, nullptr, "%X", magic);
 				}
 			#endif
 
+			Test_assert(t, "fsStrongVolume", volumeRead);
+
+			if(recognized)
+				Test_assert(t, "fsStrongChangeTrue", fsId.strongChange == true);
+			else if(extFamily)
+				Test_print(t, "strongChange row skipped (ext family: the fractional ctime decides)");
+			else {
+				CharString skipMsg = CharString_createNull();
+
+				const Bool formatted = CharString_format(
+					t->alloc, &skipMsg, nullptr, "strongChange row skipped (filesystem %s)", fsName.ptr
+				);
+
+				if(formatted)
+					Test_print(t, skipMsg.ptr);
+
+				CharString_free(&skipMsg, t->alloc);
+			}
+
+			CharString_free(&fsName, t->alloc);
 			CharString_free(&fsAbsolute, t->alloc);
 		}
 
