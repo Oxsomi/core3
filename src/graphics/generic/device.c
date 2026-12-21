@@ -2437,11 +2437,11 @@ void GraphicsDevice_dropPendingPulls(GraphicsDevice *device, const RefPtr *resou
 
 	U64 end = device->pendingPulls.length;
 
-	for (U64 i = 0; i < end;) {
+	for(U64 i = 0; i < end;) {
 
 		DevicePendingPull pull = device->pendingPulls.ptr[i];
 
-		if (pull.resource != resource) {
+		if(pull.resource != resource) {
 			++i;
 			continue;
 		}
