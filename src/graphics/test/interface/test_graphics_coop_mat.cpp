@@ -257,8 +257,10 @@ namespace {
 		);
 
 		CharString name = CharString_createNull();
-		CharString_format(dev.alloc(), &name, &t->err, "%s: subgroup lanes", tag);
-		Test_assert(t, name.ptr, reported == counted && reported >= caps.waveSizeMin && reported <= caps.waveSizeMax);
+
+		if(CharString_format(dev.alloc(), &name, &t->err, "%s: subgroup lanes", tag))
+			Test_assert(t, name.ptr, reported == counted && reported >= caps.waveSizeMin && reported <= caps.waveSizeMax);
+
 		CharString_free(&name, dev.alloc());
 	}
 
@@ -365,12 +367,7 @@ namespace {
 			for(U32 e = tileWords; e < tileWords + guardWords; ++e)
 				guard &= result[e] == minusOneBits;
 
-		U32 tailFrom = s.guard ? tileWords + guardWords + (s.subgroup ? 2 : 0) : (s.components ? 2 : 0);
-
-		if(s.components)
-			tailFrom += componentWords;
-
-		for(U32 e = tailFrom; e < outWords; ++e)
+		for(U32 e = outWords - sentinelWords; e < outWords; ++e)
 			tail &= result[e] == sentinelBits;
 
 		CharString name = CharString_createNull();
@@ -490,6 +487,19 @@ namespace {
 		return true;
 	}
 
+	//The entry, pipeline, dispatch and pull back on a device that reports the shape: one row, the failed step's error
+	// in t->err
+
+	Bool dispatched(Test *t, Device &dev, const CoopMatShape &s, Bool ran) {
+		CharString name = CharString_createNull();
+
+		if(CharString_format(dev.alloc(), &name, &t->err, "%s: dispatch", s.tag))
+			Test_assert(t, name.ptr, ran);
+
+		CharString_free(&name, dev.alloc());
+		return ran;
+	}
+
 	//One shape end to end: the shader, the availability and skips, the inputs and reference, the dispatch, the tile and
 	// the shape's own checks. The output words carry the tile, then (by shape) the guard, the reported and counted lanes
 	// and the component coverage, then the sentinel.
@@ -504,7 +514,7 @@ namespace {
 		if(!gfxtest::loadFile(t, s.oiSH, file.list))
 			return;
 
-		if(s.tag == shapes[0].tag)
+		if(&s == &shapes[0])
 			checkFeaturesToggle(t, dev, file.list);
 
 		if(!shapeAvailable(t, dev, file.list, s.tag, s.bit, s.what))
@@ -527,7 +537,7 @@ namespace {
 
 			fillI8(s, inputs, expected);
 
-			if(!run(t, dev, file.list, inputs, sizeof(inputs), outputInit, outWords, result))
+			if(!dispatched(t, dev, s, run(t, dev, file.list, inputs, sizeof(inputs), outputInit, outWords, result)))
 				return;
 
 			checkTile(t, dev, s, result, expected);
@@ -546,7 +556,7 @@ namespace {
 
 			fillF32(s, inputs, expected);
 
-			if(!run(t, dev, file.list, inputs, sizeof(inputs), outputInit, outWords, result))
+			if(!dispatched(t, dev, s, run(t, dev, file.list, inputs, sizeof(inputs), outputInit, outWords, result)))
 				return;
 
 			checkTile(t, dev, s, result, (const I32*) expected);

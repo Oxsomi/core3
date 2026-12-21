@@ -46,7 +46,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 //The cooperative matrix words of a SPIR-V binary, read off the instruction stream: a MulAdd's signed component mask and
-	// a load's memory layout, which compile the same whichever they are.
+// a load's memory layout, which compile the same whichever they are.
 
 struct CoopMatWords {
 	U32 mulAdds;
@@ -200,7 +200,7 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 
 	{
 		//Per entry: whether it declares I8, then how many MulAdds carry the signed mask 0xF, and the loads of each layout
-	// (f32: A row, B column; i8: A and the accumulator row, B column; m8: three row, two column)
+		// (f32: A row, B column; i8: A and the accumulator row, B column; m8: three row, two column)
 
 		static const struct { const C8 *file; Bool i8; U32 signedMulAdds, rowLoads, columnLoads; } coopMatFiles[] = {
 			{ "features/coop_mat_f32.hlsl", false, 0, 1, 1 },
