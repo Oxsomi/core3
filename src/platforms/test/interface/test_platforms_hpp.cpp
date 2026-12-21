@@ -668,6 +668,10 @@ namespace {
 	};
 }
 
+//Calls the window's C device callbacks from C
+
+extern "C" void Test_windowDevice(oxc::c::Window *w, oxc::c::InputDevice *device, oxc::c::Bool added);
+
 extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 
 	using namespace oxc;
@@ -696,9 +700,9 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 
 	for(U32 i = 0; i < 2; ++i) {
 		c::Window *w = manager.window(i).handle();
-		w->callbacks.onDeviceAdd(w, &device);
+		Test_windowDevice(w, &device, true);
 		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
-		w->callbacks.onDeviceRemove(w, &device);
+		Test_windowDevice(w, &device, false);
 		Test_assert(t, "device removed", received[i]->removed == &device);
 	}
 }
