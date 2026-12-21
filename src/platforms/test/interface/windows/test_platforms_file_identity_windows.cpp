@@ -19,7 +19,8 @@
 */
 
 //platforms/test/interface/windows/test_platforms_file_identity_windows.cpp
-//Windows File/Identity rows: a rename over an open file is refused with EGenericError_Stderr.
+//Windows File/Identity rows: a rename over an open file is refused with EGenericError_Stderr; strongChange on a
+// local NTFS volume, changed and strongChange on FAT and exFAT.
 
 #include "platforms/file.hpp"
 
@@ -72,5 +73,46 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		RefPtr_dec(&stream);
 
 		File_remove(&ownPath, 50 * MS, t->alloc, nullptr);
+	}
+
+	//strongChange is true on a local NTFS volume. FAT and exFAT have no change time: changed is 0, strongChange false.
+	//Other volumes skip (ReFS, whose 128-bit file IDs can turn it off, and remote ones). The volume is read from
+	// the stream's own handle.
+	{
+		CharString fsPath = CharString_createRefCStrConst("platform_test_identity_tmp/win_strong.bin");
+		StreamRef *stream = nullptr;
+		FileIdentity fsId = { 0 };
+
+		const Bool ok = Test_assert(t, "winStrongIdentity",
+			File_add(&fsPath, EFileType_File, false, t->alloc, &t->err) && File_openStream(
+				&fsPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
+			) && FileStream_identity(stream, &fsId, &t->err)
+		);
+
+		if(ok) {
+			const HANDLE handle = (HANDLE) RefPtr_data(RefPtr_data(stream, FileStream)->handle, FileHandle)->ext;
+			const Bool local = GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_OPENED | VOLUME_NAME_GUID) != 0;
+			WCHAR fs[32] = { 0 };
+
+			const Bool volumeRead = GetVolumeInformationByHandleW(
+				handle, nullptr, 0, nullptr, nullptr, nullptr, fs, sizeof(fs) / sizeof(*fs)
+			);
+
+			if(Test_assert(t, "winStrongVolume", volumeRead)) {
+
+				if(local && !lstrcmpiW(fs, L"NTFS"))
+					Test_assert(t, "winStrongChangeNtfs", fsId.strongChange == true && fsId.changed != 0);
+
+				else if(!lstrcmpiW(fs, L"FAT") || !lstrcmpiW(fs, L"FAT32") || !lstrcmpiW(fs, L"exFAT"))
+					Test_assert(t, "winNoChangeFat", fsId.strongChange == false && fsId.changed == 0);
+
+				else
+					Test_print(t, "strongChange row skipped (not a local NTFS, FAT or exFAT volume)");
+			}
+		}
+
+		RefPtr_dec(&stream);
+
+		File_remove(&fsPath, 50 * MS, t->alloc, nullptr);
 	}
 }

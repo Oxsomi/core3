@@ -23,6 +23,7 @@
 // platform rows, refusals as one table.
 
 #include "platforms/file.hpp"
+#include "types/base/time.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
@@ -62,6 +63,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 	FileIdentity idAppend = { 0 }, idRewrite = { 0 }, idReplace = { 0 };
 	CharString targetName = CharString_createRefCStrConst("identity.bin");
 	Error err = Error_none();
+	Ns now = 0;
 	Bool openOk = false, memOk = false, noHandleOk = false, appendWrite = false, rewriteWrite = false;
 
 	//Clean up from any previous failed run
@@ -75,12 +77,16 @@ extern "C" void Test_fileIdentity(Test *t) {
 		goto clean;
 	Buffer_free(&writeBuf, t->alloc);
 
-	//The first identity call reports through an Error; a failed open already fails this row
+	//The first identity call reports through an Error; a failed open already fails this row.
+	//The times are nanoseconds since the Unix epoch: a day either side of now catches another unit
 	err = Error_none();
+	now = Time_now();
 
 	if(!Test_assert(t, "identity", File_openStream(
 		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	) && FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None && id.device && id.file))
+	) && FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None &&
+		id.device && id.file && id.bytes == 16 && id.modified > now - DAY && id.modified < now + DAY
+	))
 		goto clean;
 
 	Test_assert(t, "samePath", File_openStream(
@@ -219,7 +225,7 @@ extern "C" void Test_fileIdentity(Test *t) {
 
 	RefPtr_dec(&stream);
 
-	//Same-size rewrite: modified moves on, the file stays the same
+	//Same-size rewrite: modified never goes back, the file stays the same
 	writeBuf = Buffer_createRefConst((const U8*) "identity B!54321tail!!XY", 24);
 	rewriteWrite = File_write(&writeBuf, &filePath, 0, 0, 50 * MS, false, nullptr, &t->err);
 	Buffer_free(&writeBuf, t->alloc);

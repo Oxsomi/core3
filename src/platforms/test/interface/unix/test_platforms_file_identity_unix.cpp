@@ -19,7 +19,8 @@
 */
 
 //platforms/test/interface/unix/test_platforms_file_identity_unix.cpp
-//Unix File/Identity rows: rename-while-open keeps the same file; /proc pins strongChange false, recognized filesystems true.
+//Unix File/Identity rows: rename-while-open keeps the same file; /proc pins strongChange false, recognized filesystems
+// true; a device file is refused.
 
 #include "platforms/file.hpp"
 
@@ -103,7 +104,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		Bool ok = unixIdentityFile(t, &oldPath, (const U8*) "old!!", 5, &stream);
 
 		if(ok)
-			ok = unixIdentityFile(t, &newPath, (const U8*) "new!!XY", 8, nullptr);
+			ok = unixIdentityFile(t, &newPath, (const U8*) "new!!XYZ", 8, nullptr);
 
 		if(ok)
 			ok = FileStream_identity(stream, &oldBefore, &t->err);
@@ -169,6 +170,51 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 			);
 
 			RefPtr_dec(&procStream);
+
+			if(linked)
+				unlink(linkAbsolute.ptr);
+		}
+
+		CharString_free(&linkAbsolute, t->alloc);
+	}
+
+	//A file that is not a regular file (the /dev/null device) is refused with InvalidOperation and the identity
+	// stays untouched. It is reached the same way, through a symlink in the fixture folder
+	{
+		CharString linkPath = CharString_createRefCStrConst("platform_test_identity_tmp/devnull");
+		CharString linkAbsolute = CharString_createNull();
+		Bool isVirtual = false;
+
+		const Bool linkResolved = File_resolve(
+			&linkPath, &isVirtual, 0, &Platform_instance->defaultDir, t->alloc, &linkAbsolute, &t->err
+		);
+
+		const Bool hasDevice = access("/dev/null", F_OK) == 0;
+		const Bool linked = hasDevice && linkResolved && symlink("/dev/null", linkAbsolute.ptr) == 0;
+		const Bool refused = hasDevice && linkResolved && !linked && (errno == EPERM || errno == EACCES || errno == ENOSYS);
+
+		if(!hasDevice)
+			Test_print(t, "Device row skipped (no /dev/null on this platform)");
+
+		else if(refused)
+			Test_print(t, "Device row skipped (the folder refuses symlinks)");
+
+		else {
+			StreamRef *deviceStream = nullptr;
+			FileIdentity probe = { .bytes = 1, .device = 2, .file = 3, .modified = 4, .changed = 5, .strongChange = true };
+			Error e = Error_none();
+
+			const Bool opened = linked && File_openStream(
+				&linkPath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &deviceStream, &t->err
+			);
+
+			Test_assert(t, "refuseNotRegular",
+				linkResolved && opened && !FileStream_identity(deviceStream, &probe, &e) &&
+				e.genericError == EGenericError_InvalidOperation && probe.bytes == 1 && probe.device == 2 &&
+				probe.file == 3 && probe.modified == 4 && probe.changed == 5 && probe.strongChange == true
+			);
+
+			RefPtr_dec(&deviceStream);
 
 			if(linked)
 				unlink(linkAbsolute.ptr);
