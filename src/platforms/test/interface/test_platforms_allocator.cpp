@@ -33,17 +33,9 @@ using namespace oxc::c;
 
 #ifndef NDEBUG
 
-	static Bool Test_rejectAllocation(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+	//Refuses every allocation; a C function, as -fsanitize=function rejects C calling a C++ one
 
-		(void) allocator;
-		(void) length;
-		(void) output;
-
-		if(e_rr)
-			*e_rr = Error_outOfMemory(0, "Test_rejectAllocation() refuses the allocation");
-
-		return false;
-	}
+	extern "C" Bool Test_rejectAllocation(void *allocator, U64 length, Buffer *output, Error *e_rr);
 
 #endif
 

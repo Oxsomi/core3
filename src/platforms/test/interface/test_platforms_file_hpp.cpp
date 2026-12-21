@@ -35,24 +35,9 @@
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 
-	struct FileForeachBaseCount {
-		U64 files;
-		U64 folders;
-	};
+	//Counts what foreach finds by EFileType; a C function, as -fsanitize=function rejects C calling a C++ one
 
-	extern "C" {
-		static Bool Test_fileForeachBaseCount(const FileInfo *info, void *userData, const Allocator *, Error *) {
-
-			FileForeachBaseCount *count = (FileForeachBaseCount *) userData;
-
-			if(info->type == EFileType_File)
-				++count->files;
-
-			else ++count->folders;
-
-			return true;
-		}
-	}
+	extern "C" Bool Test_fileForeachCount(const FileInfo *info, void *countsByType, const Allocator *alloc, Error *e_rr);
 }}
 
 extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
@@ -189,13 +174,13 @@ extern "C" void Test_fileForeachBase(oxc::c::Test *t) {
 	Platform_instance->appDirectory = savedWorkDir;
 	Platform_instance->workDirectory = decoyWorkDir.handle();
 
-	FileForeachBaseCount count{};
+	U64 countsByType[2] = {};
 
-	const Bool foreachOk = file::foreach(root, Test_fileForeachBaseCount, &count, true, &alloc, e_rr, true);
+	const Bool foreachOk = file::foreach(root, Test_fileForeachCount, countsByType, true, &alloc, e_rr, true);
 
 	Test_assert(t, "foreachRecursiveInAppDir: returns", foreachOk);
-	Test_assert(t, "foreachRecursiveCounts: folders", count.folders == 1);
-	Test_assert(t, "foreachRecursiveCounts: files", count.files == 2);
+	Test_assert(t, "foreachRecursiveCounts: folders", countsByType[EFileType_Folder] == 1);
+	Test_assert(t, "foreachRecursiveCounts: files", countsByType[EFileType_File] == 2);
 
 	Platform_instance->useWorkingDir = false;
 

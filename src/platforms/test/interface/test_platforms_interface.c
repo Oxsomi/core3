@@ -2032,6 +2032,28 @@ void Test_windowDevice(Window *w, InputDevice *device, Bool added) {
 	else w->callbacks.onDeviceRemove(w, device);
 }
 
+//Callbacks for the C++ tests, as -fsanitize=function rejects C calling a C++ function through a pointer
+
+Bool Test_fileForeachCount(const FileInfo *info, void *countsByType, const Allocator *alloc, Error *e_rr) {
+	(void) alloc;
+	(void) e_rr;
+	++((U64*) countsByType)[info->type];
+	return true;
+}
+
+#ifndef NDEBUG
+
+	Bool Test_rejectAllocation(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+		(void) allocator;
+		(void) length;
+		(void) output;
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "Test_rejectAllocation() refuses the allocation");
+		return false;
+	}
+
+#endif
+
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);
