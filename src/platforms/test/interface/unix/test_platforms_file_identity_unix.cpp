@@ -184,10 +184,10 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 		StreamRef *stream = nullptr;
 		FileIdentity fsId = { 0 };
 
-		const Bool ok = unixIdentityFile(t, &fsPath, nullptr, 0, &stream);
-
-		if(ok)
-			Test_assert(t, "fsStrongIdentity", FileStream_identity(stream, &fsId, &t->err));
+		//The setup is part of the row: a failed add or open fails it instead of skipping the row
+		const Bool ok = Test_assert(t, "fsStrongIdentity",
+			unixIdentityFile(t, &fsPath, nullptr, 0, &stream) && FileStream_identity(stream, &fsId, &t->err)
+		);
 
 		RefPtr_dec(&stream);
 
@@ -201,12 +201,13 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 
 			Test_assert(t, "fsStrongResolve", fsResolved);
 
-			Bool recognized = false, extFamily = false, volumeRead = false;
+			Bool recognized = false, extFamily = false, volumeRead = false, volumeQueried = false;
 			CharString fsName = CharString_createNull();
 
 			#if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
 				struct statfs volume = { 0 };
 
+				volumeQueried = true;
 				volumeRead = fsResolved && statfs(fsAbsolute.ptr, &volume) == 0;
 
 				if(volumeRead) {
@@ -218,6 +219,7 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 				struct statfs volume = { 0 };
 				int fd = fsResolved ? open(fsAbsolute.ptr, O_RDONLY) : -1;
 
+				volumeQueried = true;
 				volumeRead = fd >= 0 && fstatfs(fd, &volume) == 0;
 
 				if(fd >= 0)
@@ -232,23 +234,32 @@ extern "C" void Test_fileIdentityPlatformRows(Test *t) {
 				}
 			#endif
 
-			Test_assert(t, "fsStrongVolume", volumeRead);
+			//Platforms without a filesystem query here (Web) skip the row; the others must read the volume
 
-			if(recognized)
-				Test_assert(t, "fsStrongChangeTrue", fsId.strongChange == true);
-			else if(extFamily)
-				Test_print(t, "strongChange row skipped (ext family: the fractional ctime decides)");
-			else {
-				CharString skipMsg = CharString_createNull();
+			if(!volumeQueried)
+				Test_print(t, "strongChange row skipped (no filesystem query on this platform)");
 
-				const Bool formatted = CharString_format(
-					t->alloc, &skipMsg, nullptr, "strongChange row skipped (filesystem %s)", fsName.ptr
-				);
+			else if(Test_assert(t, "fsStrongVolume", volumeRead)) {
 
-				if(formatted)
-					Test_print(t, skipMsg.ptr);
+				if(recognized)
+					Test_assert(t, "fsStrongChangeTrue", fsId.strongChange == true);
 
-				CharString_free(&skipMsg, t->alloc);
+				else if(extFamily)
+					Test_print(t, "strongChange row skipped (ext family: the fractional ctime decides)");
+
+				else {
+					CharString skipMsg = CharString_createNull();
+
+					const Bool formatted = CharString_format(
+						t->alloc, &skipMsg, nullptr, "strongChange row skipped (filesystem %s)",
+						fsName.ptr ? fsName.ptr : "unknown"
+					);
+
+					if(formatted)
+						Test_print(t, skipMsg.ptr);
+
+					CharString_free(&skipMsg, t->alloc);
+				}
 			}
 
 			CharString_free(&fsName, t->alloc);

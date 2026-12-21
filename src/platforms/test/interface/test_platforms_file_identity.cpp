@@ -32,14 +32,17 @@ using namespace oxc::c;
 
 extern "C" void Test_fileIdentityPlatformRows(Test *t);
 
-struct Refusal {
-	const C8 *name;
-	const StreamRef *stream;
-	FileIdentity *out;
-	EGenericError genericError;
-	U32 paramId;
-	Bool setupOk;
-};
+namespace {
+
+	struct Refusal {
+		const C8 *name;
+		const StreamRef *stream;
+		FileIdentity *out;
+		EGenericError genericError;
+		U32 paramId;
+		Bool setupOk;
+	};
+}
 
 extern "C" void Test_fileIdentity(Test *t) {
 
@@ -51,14 +54,15 @@ extern "C" void Test_fileIdentity(Test *t) {
 	CharString aliasPath = CharString_createRefCStrConst("platform_test_identity_tmp/./identity.bin");
 
 	StreamRef *stream = nullptr, *stream2 = nullptr, *streamOther = nullptr, *streamAlias = nullptr;
-	StreamRef *streamFromHandle = nullptr, *streamClosed = nullptr;
-	FileHandleRef *handle = nullptr, *handleClosed = nullptr;
+	StreamRef *streamFromHandle = nullptr, *streamClosed = nullptr, *streamNoHandle = nullptr;
+	FileHandleRef *handle = nullptr, *handleClosed = nullptr, *handleNoHandle = nullptr;
 	MemoryStreamRef *memStream = nullptr;
 	Buffer writeBuf = Buffer_createNull();
 	FileIdentity id = { 0 }, id2 = { 0 }, idOther = { 0 }, idAlias = { 0 }, idFromHandle = { 0 }, out = { 0 };
-	FileIdentity idAppend = { 0 }, idRewrite = { 0 };
+	FileIdentity idAppend = { 0 }, idRewrite = { 0 }, idReplace = { 0 };
+	CharString targetName = CharString_createRefCStrConst("identity.bin");
 	Error err = Error_none();
-	Bool openOk = false, memOk = false, openClosedOk = false, appendWrite = false, rewriteWrite = false;
+	Bool openOk = false, memOk = false, noHandleOk = false, appendWrite = false, rewriteWrite = false;
 
 	//Clean up from any previous failed run
 	File_remove(&dir, 50 * MS, t->alloc, nullptr);
@@ -76,12 +80,15 @@ extern "C" void Test_fileIdentity(Test *t) {
 
 	if(!Test_assert(t, "identity", File_openStream(
 		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
-	) && FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None))
+	) && FileStream_identity(stream, &id, &err) && err.genericError == EGenericError_None && id.device && id.file))
 		goto clean;
 
 	Test_assert(t, "samePath", File_openStream(
 		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream2, &t->err
-	) && FileStream_identity(stream2, &id2, nullptr) && id2.device == id.device && id2.file == id.file);
+	) && FileStream_identity(stream2, &id2, nullptr) && id2.device == id.device && id2.file == id.file &&
+		id2.bytes == id.bytes && id2.modified == id.modified && id2.changed == id.changed &&
+		id2.strongChange == id.strongChange
+	);
 
 	if(!Test_assert(t, "addOther", File_add(&otherPath, EFileType_File, false, t->alloc, &t->err)))
 		goto clean;
@@ -112,21 +119,32 @@ extern "C" void Test_fileIdentity(Test *t) {
 		0, EMemoryStreamFlags_None, &Platform_instance->types.memoryStream, &memStream, &t->err
 	);
 
+	//A stream whose handle was released: dropping the only ref closes the fd and clears the pointer
+	noHandleOk = File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleNoHandle, &t->err) &&
+		FileHandle_openStream(&handleNoHandle, nullptr, &streamNoHandle, &t->err);
+
+	if(noHandleOk)
+		RefPtr_dec(&RefPtr_data(streamNoHandle, FileStream)->handle);
+
 	//A handle that is not open (ext NULL) refuses too; the real ext goes back before the stream releases
-	openClosedOk = File_open(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleClosed, &t->err);
+	{
+		const Bool openClosedOk = File_open(
+			&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, &handleClosed, &t->err
+		);
 
-	if(openClosedOk) {
+		FileHandle *fhClosed = openClosedOk ? RefPtr_data(handleClosed, FileHandle) : nullptr;
+		void *extSaved = fhClosed ? fhClosed->ext : nullptr;
 
-		FileHandle *fhClosed = RefPtr_data(handleClosed, FileHandle);
-		void *extSaved = fhClosed->ext;
+		if(fhClosed)
+			fhClosed->ext = nullptr;
 
-		fhClosed->ext = nullptr;
-		const Bool streamClosedOk = FileHandle_openStream(&handleClosed, nullptr, &streamClosed, &t->err);
+		const Bool streamClosedOk = fhClosed && FileHandle_openStream(&handleClosed, nullptr, &streamClosed, &t->err);
 
 		const Refusal refusals[] = {
 			{ "refuseNullStream", nullptr, &out, EGenericError_NullPointer, 0, true },
 			{ "refuseNullOutput", stream, nullptr, EGenericError_NullPointer, 1, true },
 			{ "refuseMemoryStream", memStream, &out, EGenericError_InvalidParameter, 0, memOk },
+			{ "refuseNullHandle", streamNoHandle, &out, EGenericError_InvalidOperation, 0, noHandleOk },
 			{ "refuseClosedStream", streamClosed, &out, EGenericError_InvalidOperation, 0, streamClosedOk },
 		};
 
@@ -152,7 +170,8 @@ extern "C" void Test_fileIdentity(Test *t) {
 			);
 		}
 
-		fhClosed->ext = extSaved;
+		if(fhClosed)
+			fhClosed->ext = extSaved;
 	}
 
 	//A failing platform query returns the platform's own error and leaves the identity untouched
@@ -178,7 +197,14 @@ extern "C" void Test_fileIdentity(Test *t) {
 		bogusHandle->ext = bogusExtSaved;
 	}
 
+	//Windows refuses to write a file another stream has open (share mode), so every stream goes first.
 	//Append past the end: the bytes grow by the appended count, the file stays the same
+	RefPtr_dec(&streamNoHandle);
+	RefPtr_dec(&streamClosed);
+	RefPtr_dec(&streamFromHandle);
+	RefPtr_dec(&streamAlias);
+	RefPtr_dec(&streamOther);
+	RefPtr_dec(&stream2);
 	RefPtr_dec(&stream);
 
 	writeBuf = Buffer_createRefConst((const U8*) "tail!!XY", 8);
@@ -201,11 +227,26 @@ extern "C" void Test_fileIdentity(Test *t) {
 	Test_assert(t, "modifiedNotEarlier", rewriteWrite && File_openStream(
 		&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err
 	) && FileStream_identity(stream, &idRewrite, nullptr) && idRewrite.modified != 0 &&
-		idRewrite.modified >= id.modified && idRewrite.changed >= id.changed
+		idRewrite.modified >= id.modified && idRewrite.changed >= id.changed &&
+		idRewrite.file == id.file && idRewrite.bytes == 24
+	);
+
+	//Replacement by rename: the path now points at another file (the stream is closed, Windows refuses to replace
+	// an open file)
+	RefPtr_dec(&stream);
+
+	Test_assert(t, "replaceNewFile", File_rename(&otherPath, &targetName, 50 * MS, t->alloc, &t->err) &&
+		File_openStream(&filePath, 50 * MS, EFileOpenType_Read, false, nullptr, nullptr, &stream, &t->err) &&
+		FileStream_identity(stream, &idReplace, nullptr) && idReplace.file != idRewrite.file &&
+		idReplace.device == id.device && idReplace.bytes == 24
 	);
 
 clean:
 
+	RefPtr_dec(&handleNoHandle);
+	RefPtr_dec(&handleClosed);
+	RefPtr_dec(&handle);
+	RefPtr_dec(&streamNoHandle);
 	RefPtr_dec(&memStream);
 	RefPtr_dec(&streamClosed);
 	RefPtr_dec(&streamFromHandle);
