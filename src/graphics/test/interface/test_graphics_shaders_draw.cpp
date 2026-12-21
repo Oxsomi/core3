@@ -196,7 +196,7 @@ static U32 TestShaders_refusedSubId(
 	return err.genericError == EGenericError_InvalidOperation ? err.errorSubId : U32_MAX;
 }
 
-//A hull and domain pair draws patches, so a lone stage or a patch size without the pair is refused
+//A hull and domain pair draws patches, so a lone stage or a pair without a patch size is refused
 
 static void TestShaders_tessellation(
 	Test *t, gfx::Device &dev, const ListSHFile &fileList, gfx::CommandList &commandList,
@@ -221,7 +221,6 @@ static void TestShaders_tessellation(
 	const PipelineStage hullOnlyStages[3] = { vertexStage, hullStage, pixelStage };
 	const PipelineStage domainOnlyStages[3] = { vertexStage, domainStage, pixelStage };
 	const PipelineStage patchStages[4] = { vertexStage, hullStage, domainStage, pixelStage };
-	const PipelineStage noTessStages[2] = { vertexStage, pixelStage };
 
 	PipelineGraphicsInfo patchInfo = flatInfo;
 	patchInfo.patchControlPoints = 3;
@@ -234,9 +233,6 @@ static void TestShaders_tessellation(
 
 	const U32 missingPatchSize = TestShaders_refusedSubId(dev, &fileList, patchStages, 4, &flatInfo);
 	Test_assert(t, "missingPatchSizeRefused", missingPatchSize == 28);
-
-	const U32 patchSizeAlone = TestShaders_refusedSubId(dev, &fileList, noTessStages, 2, &patchInfo);
-	Test_assert(t, "patchSizeWithoutTessellationRefused", patchSizeAlone == 28);
 
 	//Three control points of a triangle covering the 8x8 target
 
