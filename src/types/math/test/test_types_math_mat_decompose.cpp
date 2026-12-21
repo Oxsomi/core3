@@ -32,11 +32,13 @@ static Bool isClose(const oxc::F32x4 &a, const oxc::F32x4 &b) {
 	return a.eqApprox(b, 1e-4f, 1e-5f);
 }
 
+//Plain floats: an F32x4 member after the name pads the struct, which MSVC on ARM64 refuses (C4324 as an error)
+
 struct DecomposeRow {
 	const C8 *name;
-	oxc::F32x4 scale, axis;
+	F32 scale[3], axis[3];
 	F32 angle;
-	oxc::F32x4 expectedScale;
+	F32 expectedScale[3];
 	Bool sameRotation;
 };
 
@@ -67,15 +69,19 @@ extern "C" void Test_matDecompose(Test *t) {
 
 	for(const DecomposeRow &row : decomposeRows) {
 
-		const QuatF32 rotation = QuatF32_angleAxis(row.axis.handle(), row.angle);
-		const oxc::F32x4x4 matrix = oxc::F32x4x4::transformSRTQuat(row.scale, rotation, translate);
+		const oxc::F32x4 axis(row.axis[0], row.axis[1], row.axis[2]);
+		const oxc::F32x4 rowScale(row.scale[0], row.scale[1], row.scale[2]);
+		const oxc::F32x4 expectedScale(row.expectedScale[0], row.expectedScale[1], row.expectedScale[2]);
+
+		const QuatF32 rotation = QuatF32_angleAxis(axis.handle(), row.angle);
+		const oxc::F32x4x4 matrix = oxc::F32x4x4::transformSRTQuat(rowScale, rotation, translate);
 
 		oxc::F32x4 scale, newTranslate;
 		QuatF32 newRotation = QuatF32_identity();
 		const Bool decomposed = matrix.decompose(scale, newRotation, newTranslate);
 
 		Test_assert(t, row.name, decomposed);
-		Test_assert(t, row.name, isClose(scale, row.expectedScale));
+		Test_assert(t, row.name, isClose(scale, expectedScale));
 		Test_assert(t, row.name, isClose(newTranslate, translate));
 
 		//q and -q are the same rotation
