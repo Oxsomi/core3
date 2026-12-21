@@ -587,12 +587,12 @@ extern "C" Bool Compiler_processSPIRV(
 
 				Bool alias = false;
 
-				if (binding->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+				if(binding->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
 
 					const Bool bindingIsRaw = Compiler_isByteAddressBufferSPIRV(binding);
 					const Bool bindingIsWrite = !(binding->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
 
-					for (U64 l = 0; l < descriptorSet.binding_count && !alias; ++l) {
+					for(U64 l = 0; l < descriptorSet.binding_count && !alias; ++l) {
 
 						const SpvReflectDescriptorBinding *other = descriptorSet.bindings[l];
 

@@ -460,12 +460,12 @@ U8 SHEntryRuntime_getSupportedBinaryTypes(const SHEntryRuntime *runtime) {
 	ESHExtension used = ESHExtension_None;
 	ESHExtension2 used2 = ESHExtension2_None;
 
-	for (U64 i = 0; i < runtime->extensions.length; ++i) {
+	for(U64 i = 0; i < runtime->extensions.length; ++i) {
 		used = (ESHExtension)(used | runtime->extensions.ptr[i].extensions);
 		used2 = (ESHExtension2)(used2 | runtime->extensions.ptr[i].extensions2);
 	}
 
-	if ((used & ESHExtension_NoDxilCompile) || (used2 & ESHExtension2_NoDxilCompile))
+	if((used & ESHExtension_NoDxilCompile) || (used2 & ESHExtension2_NoDxilCompile))
 		mask &= (U8) (1 << EGfxBinaryType_SPIRV);
 
 	if (used & ESHExtension_NoSpirvCompile)

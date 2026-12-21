@@ -61,8 +61,10 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	Test_shaderCompilerBuiltInIncludes(&t);
 	Test_shaderCompilerAnnotations(&t);
 	Test_shaderCompilerFeatures(&t);
+	Test_shaderCompilerFeaturesCoopMat(&t);
 	Test_shaderCompilerStages(&t);
 	Test_shaderCompilerReflection(&t);
+	Test_shaderCompilerReflectionAlias(&t);
 	Test_shaderCompilerDriver(&t);
 	Test_shaderCompilerPermutations(&t);
 	//Runs bundled too: the corpus and its committed reference oiSHs ship in the virtual file system
