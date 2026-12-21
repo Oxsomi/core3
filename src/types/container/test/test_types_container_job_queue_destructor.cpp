@@ -168,7 +168,7 @@ static void jobPushEightDestructorJobs(
 ) {
 	Bool pushed = true;
 
-	for (U64 i = 0; i < 8; ++i) {
+	for(U64 i = 0; i < 8; ++i) {
 		jobs[i] = DestructorJobData { .tally = tally, .ran = ran, .id = (U8) i };
 
 		pushed &= JobQueue_pushDestructor(
@@ -191,14 +191,14 @@ static void jobRunThreadPushers(
 
 	Bool created = true;
 
-	for (U64 i = 0; i < (U64) kThreadPushers; ++i)
+	for(U64 i = 0; i < (U64) kThreadPushers; ++i)
 		created &= Thread_create(alloc, jobPusherThread, &args, &threads[i], e_rr);
 
 	Test_assert(t, createdLabel, created);
 
 	Bool joined = true;
 
-	for (U64 i = 0; i < (U64) kThreadPushers; ++i)
+	for(U64 i = 0; i < (U64) kThreadPushers; ++i)
 		joined &= Thread_waitAndCleanup(alloc, &threads[i], e_rr);
 
 	Test_assert(t, joinedLabel, joined);
@@ -249,7 +249,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 		Bool inOrder = tally.orderCount == 8;
 
-		for (U64 i = 0; inOrder && i < 8; ++i)
+		for(U64 i = 0; inOrder && i < 8; ++i)
 			inOrder = tally.order[i] == (U8) i && tally.data[i] == &jobs[i];
 
 		Test_assert(t, "discard: destructors saw their own data in push order", inOrder);
@@ -284,7 +284,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 		if (Test_assert(t, "mixed: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
-			for (U64 i = 0; i < 4; ++i)
+			for(U64 i = 0; i < 4; ++i)
 				jobs[i] = DestructorJobData { .tally = &tally, .ran = &ran, .id = (U8) i };
 
 			//D0 P0 D1 P1
@@ -312,7 +312,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 		Bool inOrder = tally.orderCount == 2;
 
-		for (U64 i = 0; inOrder && i < 2; ++i)
+		for(U64 i = 0; inOrder && i < 2; ++i)
 			inOrder = tally.order[i] == kMixedDestructorOrder[i] && tally.data[i] == &jobs[kMixedDestructorOrder[i]];
 
 		Test_assert(t, "mixed: destructors saw their own data in push order", inOrder);

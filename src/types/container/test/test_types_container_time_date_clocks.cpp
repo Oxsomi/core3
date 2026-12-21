@@ -58,7 +58,7 @@ extern "C" void Test_timeDateClocks(Test *test) {
 		{ 18446744073709551615ULL, 709551615, 2554, 7, 21, 23, 34, 33, "Time_getDate U64_MAX" }
 	};
 
-	for (U64 i = 0; i < sizeof(getDates) / sizeof(getDates[0]); ++i) {
+	for(U64 i = 0; i < sizeof(getDates) / sizeof(getDates[0]); ++i) {
 		const GetDateCase *c = &getDates[i];
 		Date date = { };
 		const Bool ok = Time_getDate(c->timestamp, &date, false);
@@ -106,7 +106,7 @@ extern "C" void Test_timeDateClocks(Test *test) {
 		{ { 1000000000, 2000, 6, 15, 12, 0, 0, 0 }, U64_MAX, "Time_date ns 1000000000 invalid" }
 	};
 
-	for (U64 i = 0; i < sizeof(dateCases) / sizeof(dateCases[0]); ++i) {
+	for(U64 i = 0; i < sizeof(dateCases) / sizeof(dateCases[0]); ++i) {
 		const DateCase *c = &dateCases[i];
 		Test_assert(test, c->name, Time_date(&c->date, false) == c->want);
 	}

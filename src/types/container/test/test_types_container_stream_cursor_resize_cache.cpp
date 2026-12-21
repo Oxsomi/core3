@@ -53,7 +53,7 @@ static Bool StreamCursorRC_setup(Test *t, const RefPtrType *type, Bool writeOnly
 
 	const Bool created = MemoryStream_create(200, EMemoryStreamFlags_WriteResize, type, stream, &t->err);
 
-	if (!created)
+	if(!created)
 		return false;
 
 	const Bool filled = Stream_write(
@@ -61,14 +61,14 @@ static Bool StreamCursorRC_setup(Test *t, const RefPtrType *type, Bool writeOnly
 		Buffer_createRefConst(StreamPattern_sourceP, 200), t->alloc, &t->err
 	);
 
-	if (!filled) {
+	if(!filled) {
 		RefPtr_dec(stream);
 		return false;
 	}
 
 	const Bool cursorCreated = StreamCursor_create(*stream, 0, writeOnly, t->alloc, cursor, &t->err);
 
-	if (!cursorCreated) {
+	if(!cursorCreated) {
 		StreamCursor_close(cursor, t->alloc);
 		RefPtr_dec(stream);
 		return false;
@@ -95,7 +95,7 @@ static Bool StreamCursorRC_writePending(Test *t, StreamCursor *cursor) {
 
 static Bool StreamCursorRC_allocCache(Test *t, const C8 *section, Buffer *cache) {
 
-	if (Buffer_createUninitializedBytes(32 * KIBI, t->alloc, cache, &t->err))
+	if(Buffer_createUninitializedBytes(32 * KIBI, t->alloc, cache, &t->err))
 		return true;
 
 	Test_assert(t, section, false);
@@ -122,7 +122,7 @@ clean:
 static void StreamCursorRC_refuseFree(void *allocator, Buffer buf) {
 	const Allocator *real = *(const Allocator **) allocator;
 
-	if (real && real->free)
+	if(real && real->free)
 		real->free(real->ptr, buf);
 }
 
@@ -184,9 +184,9 @@ static void StreamCursorRC_shrinkPhase(Test *t, Bool writeOnly) {
 
 	FailingStream_arm(stream, 0);
 
-	if (writeOnly) {
+	if(writeOnly) {
 
-		if (!StreamCursorRC_writePending(t, &cursor)) {
+		if(!StreamCursorRC_writePending(t, &cursor)) {
 			StreamCursor_close(&cursor, t->alloc);
 			RefPtr_dec(&stream);
 			return;
@@ -204,17 +204,17 @@ static void StreamCursorRC_shrinkPhase(Test *t, Bool writeOnly) {
 	const Bool shrunk = StreamCursor_resize(&cursor, 32 * KIBI, true, t->alloc, &err);
 	Test_assert(t, "Shrink to 32KiB", shrunk);
 
-	if (shrunk) {
+	if(shrunk) {
 		Test_assert(t, "Shrink resets the window", cursor.lastLocation == U64_MAX && cursor.lastWriteLocation == U64_MAX);
 		Test_assert(t, "Shrink: cache at new size", Buffer_length(cursor.cacheData) == 32 * KIBI);
 		Test_assert(t, "Shrink made no stream write", FailingStream_writes() == 0);
 	}
 
-	if (writeOnly) {
+	if(writeOnly) {
 		Bool streamRead = StreamCursorRC_readTo(t, stream, 0, 200, check);
 		Test_assert(t, "Stream read after shrink", streamRead);
 
-		if (streamRead)
+		if(streamRead)
 			StreamPattern_assertRange(t, "Stream intact after dropped write", check, false, 0, 200);
 
 		const Bool roSet = StreamCursor_setReadOnly(&cursor, t->alloc, &err);
@@ -225,7 +225,7 @@ static void StreamCursorRC_shrinkPhase(Test *t, Bool writeOnly) {
 	Bool followUp = StreamCursorRC_cursorReadTo(t, &cursor, 0, 100, check);
 	Test_assert(t, "Follow up read", followUp);
 
-	if (followUp)
+	if(followUp)
 		StreamPattern_assertRange(t, "Follow up read returns stream bytes", check, false, 0, 100);
 
 	StreamCursor_close(&cursor, t->alloc);
@@ -264,7 +264,7 @@ static void Test_streamCursorResizeGrow(Test *t) {
 
 	FailingStream_arm(stream, 0);
 
-	if (!StreamCursorRC_writePending(t, &cursor)) {
+	if(!StreamCursorRC_writePending(t, &cursor)) {
 		StreamCursor_close(&cursor, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -276,7 +276,7 @@ static void Test_streamCursorResizeGrow(Test *t) {
 
 	Test_assert(t, "Grow to 192KiB", grown);
 
-	if (grown) {
+	if(grown) {
 		Test_assert(t, "Grow flushed the pending write", FailingStream_writes() == 1);
 		Test_assert(t, "Grow resets the window", cursor.lastLocation == U64_MAX && cursor.lastWriteLocation == U64_MAX);
 		Test_assert(t, "Grow: cache at new size", Buffer_length(cursor.cacheData) == 192 * KIBI);
@@ -302,7 +302,7 @@ static void Test_streamCursorResizeSameSize(Test *t) {
 
 	FailingStream_arm(stream, 0);
 
-	if (!StreamCursorRC_writePending(t, &cursor)) {
+	if(!StreamCursorRC_writePending(t, &cursor)) {
 		StreamCursor_close(&cursor, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -312,7 +312,7 @@ static void Test_streamCursorResizeSameSize(Test *t) {
 	const Bool resized = StreamCursor_resize(&cursor, 128 * KIBI, false, t->alloc, &err);
 	Test_assert(t, "Same size resize", resized);
 
-	if (resized) {
+	if(resized) {
 		Test_assert(t, "Same size: window survives", cursor.lastLocation == 0 && cursor.lastWriteLocation == 100);
 		Test_assert(t, "Same size: no flush ran", FailingStream_writes() == 0);
 		Test_assert(t, "Same size: cache unchanged", Buffer_length(cursor.cacheData) == 128 * KIBI);
@@ -352,7 +352,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool streamCreated = MemoryStream_create(200, EMemoryStreamFlags_WriteResize, &type, &stream, &t->err);
 	Test_assert(t, "Create stream", streamCreated);
 
-	if (!streamCreated)
+	if(!streamCreated)
 		return;
 
 	const Bool streamFilled = Stream_write(
@@ -362,7 +362,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Test_assert(t, "Fill stream", streamFilled);
 
-	if (!streamFilled) {
+	if(!streamFilled) {
 		RefPtr_dec(&stream);
 		return;
 	}
@@ -371,7 +371,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Buffer small = Buffer_createNull();
 
-	if (!Buffer_createUninitializedBytes(32 * KIBI - 1, t->alloc, &small, &t->err)) {
+	if(!Buffer_createUninitializedBytes(32 * KIBI - 1, t->alloc, &small, &t->err)) {
 		Test_assert(t, "Alloc small cache", false);
 		RefPtr_dec(&stream);
 		return;
@@ -397,7 +397,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool firstCreated = StreamCursor_createWithCache(stream, &first, true, &cursor, &err);
 	Test_assert(t, "First cursor with cache", firstCreated);
 
-	if (!firstCreated) {
+	if(!firstCreated) {
 		Buffer_free(&first, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -445,7 +445,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool dsStreamCreated = MemoryStream_create(200, EMemoryStreamFlags_None, &type, &dsStream, &t->err);
 	Test_assert(t, "Create seek-disabled stream", dsStreamCreated);
 
-	if (dsStreamCreated) {
+	if(dsStreamCreated) {
 		RefPtr_data(dsStream, OxStream)->streamType |= EStreamType_DisableSeek;
 
 		Buffer dsCache = Buffer_createNull();
@@ -479,7 +479,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool ownCreated = StreamCursor_createWithCache(stream, &ownCache, true, &cursor, &err);
 	Test_assert(t, "Ownership: cursor created", ownCreated);
 
-	if (ownCreated) {
+	if(ownCreated) {
 		Test_assert(t, "Ownership: cache moved into cursor", cursor.cacheData.ptr == cachePtr);
 		Test_assert(t, "Ownership: caller cache emptied", ownCache.ptr == NULL);
 		Test_assert(t, "Ownership: window reset", cursor.lastLocation == U64_MAX && cursor.lastWriteLocation == U64_MAX);
@@ -500,7 +500,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool roCreated = StreamCursor_createWithCache(stream, &roCache, false, &cursor, &err);
 	Test_assert(t, "Readonly request: cursor created", roCreated);
 
-	if (roCreated) {
+	if(roCreated) {
 		Test_assert(t, "Readonly request: cursor is readonly", cursor.readOnly);
 
 		err = Error_none();
@@ -520,7 +520,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	const Bool roStreamCreated = MemoryStream_create(200, EMemoryStreamFlags_None, &type, &roStream, &t->err);
 	Test_assert(t, "Create readonly stream", roStreamCreated);
 
-	if (roStreamCreated) {
+	if(roStreamCreated) {
 		Buffer rosCache = Buffer_createNull();
 
 		if (StreamCursorRC_allocCache(t, "Alloc readonly stream cache", &rosCache)) {
@@ -528,7 +528,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 			const Bool rosCreated = StreamCursor_createWithCache(roStream, &rosCache, true, &cursor, &err);
 			Test_assert(t, "Readonly stream: cursor created", rosCreated);
 
-			if (rosCreated)
+			if(rosCreated)
 				Test_assert(t, "Readonly stream: cursor is readonly", cursor.readOnly);
 
 			StreamCursor_close(&cursor, t->alloc);
@@ -590,7 +590,7 @@ static void Test_streamCursorCloseAndKeepCache(Test *t) {
 
 	//Success: the pending write is flushed and the cache is returned; the cursor is closed
 
-	if (!StreamCursorRC_writePending(t, &cursor)) {
+	if(!StreamCursorRC_writePending(t, &cursor)) {
 		StreamCursor_close(&cursor, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -602,7 +602,7 @@ static void Test_streamCursorCloseAndKeepCache(Test *t) {
 	const Bool keptOk = StreamCursor_closeAndKeepCache(&cursor, t->alloc, &kept, &err);
 	Test_assert(t, "closeAndKeepCache succeeds", keptOk);
 
-	if (keptOk) {
+	if(keptOk) {
 		Test_assert(t, "Flush made one stream write", FailingStream_writes() == 1);
 		Test_assert(t, "Kept cache is the cursor cache", Buffer_length(kept) == 128 * KIBI);
 		Test_assert(t, "Cursor closed", !cursor.stream && !cursor.cacheData.ptr);
@@ -610,7 +610,7 @@ static void Test_streamCursorCloseAndKeepCache(Test *t) {
 		Bool streamRead = StreamCursorRC_readTo(t, stream, 0, 200, check);
 		Test_assert(t, "Stream read after close", streamRead);
 
-		if (streamRead) {
+		if(streamRead) {
 			StreamPattern_assertRange(t, "Stream head is the flushed write", check, true, 0, 100);
 			StreamPattern_assertRange(t, "Stream tail is the original", check + 100, false, 100, 100);
 		}
@@ -647,7 +647,7 @@ static void Test_streamCursorCloseAndKeepCacheFlushFail(Test *t) {
 	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
-	if (!StreamCursorRC_writePending(t, &cursor)) {
+	if(!StreamCursorRC_writePending(t, &cursor)) {
 		StreamCursor_close(&cursor, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -674,7 +674,7 @@ static void Test_streamCursorCloseAndKeepCacheFlushFail(Test *t) {
 	const Bool retryOk = StreamCursor_closeAndKeepCache(&cursor, t->alloc, &kept, &err);
 	Test_assert(t, "Retry after disarm", retryOk);
 
-	if (retryOk) {
+	if(retryOk) {
 		Test_assert(t, "Retry flushed one write", FailingStream_writes() == 1);
 		Test_assert(t, "Retry kept the cache", Buffer_length(kept) == 128 * KIBI);
 		Test_assert(t, "Retry closed the cursor", !cursor.stream);

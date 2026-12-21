@@ -199,14 +199,14 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(prevs) / sizeof(prevs[0]); ++i) {
+		for(U64 i = 0; i < sizeof(prevs) / sizeof(prevs[0]); ++i) {
 
 			const Buffer empty = Buffer_createRefConst(NULL, 0);
 			const U32 hardware = Buffer_crc32cChained(empty, prevs[i]);
 			const U32 fallback = Buffer_crc32cFallbackChained(empty, prevs[i]);
 
-			if (hardware != prevs[i] || fallback != prevs[i]) {
-				if (mismatches == 0)
+			if(hardware != prevs[i] || fallback != prevs[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -214,7 +214,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "empty chained returns crcPrev", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "empty chained: first mismatch at index %" PRIu64 " of 4", (U64) firstMismatch);
 	}
 
@@ -227,13 +227,13 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "create 5000 bytes", created);
 
-		if (created) {
+		if(created) {
 
 			Test_assert(t, "5000 bytes allocated", Buffer_length(full) == 5000);
 
 			U64 state = 0x9E3779B97F4A7C15ULL;
 
-			for (U64 i = 0; i < 5000; ++i)
+			for(U64 i = 0; i < 5000; ++i)
 				full.ptrNonConst[i] = lcgNextByte(&state);
 
 			const U32 crcFull = Buffer_crc32cChained(full, 0);
@@ -243,15 +243,15 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			U64 mismatches = 0, firstMismatch = 0;
 
-			for (U64 i = 0; i < sizeof(splits) / sizeof(splits[0]); ++i) {
+			for(U64 i = 0; i < sizeof(splits) / sizeof(splits[0]); ++i) {
 
 				const U64 split = splits[i];
 				const Buffer head = Buffer_createRefConst(full.ptr, split);
 				const Buffer tail = Buffer_createRefConst((const U8 *) full.ptr + split, 5000 - split);
 				const U32 crcChained = Buffer_crc32cChained(tail, Buffer_crc32cChained(head, 0));
 
-				if (crcChained != crcFull) {
-					if (mismatches == 0)
+				if(crcChained != crcFull) {
+					if(mismatches == 0)
 						firstMismatch = i;
 					++mismatches;
 				}
@@ -259,7 +259,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			Test_assert(t, "split chains to the whole", mismatches == 0);
 
-			if (mismatches != 0)
+			if(mismatches != 0)
 				Log_debugLn(alloc, "split chains: first mismatch at index %" PRIu64 " of 12", (U64) firstMismatch);
 
 			//Non-zero running CRCs against the oracle table, through both entry points.
@@ -268,12 +268,12 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			mismatches = 0;
 			firstMismatch = 0;
 
-			for (U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
+			for(U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
 
 				const U32 crc = Buffer_crc32cChained(full, seeds[i]);
 
-				if (crc != CRC_EXPECTED_5000[i]) {
-					if (mismatches == 0)
+				if(crc != CRC_EXPECTED_5000[i]) {
+					if(mismatches == 0)
 						firstMismatch = i;
 					++mismatches;
 				}
@@ -281,7 +281,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			Test_assert(t, "seeded whole matches oracle (hardware)", mismatches == 0);
 
-			if (mismatches != 0)
+			if(mismatches != 0)
 				Log_debugLn(alloc, "seeded whole (hardware): first mismatch at index %" PRIu64 " of 4", (U64) firstMismatch);
 
 			//The chaining property has to hold for a seed that is not in the table either.
@@ -308,11 +308,11 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "create 60000 bytes", created);
 
-		if (created) {
+		if(created) {
 
 			U64 state = 0x1234567890ABCDEFULL;
 
-			for (U64 i = 0; i < 60000; ++i)
+			for(U64 i = 0; i < 60000; ++i)
 				full.ptrNonConst[i] = lcgNextByte(&state);
 
 			const U32 crcFull = Buffer_crc32cChained(full, 0);
@@ -321,15 +321,15 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			U64 mismatches = 0, firstMismatch = 0;
 
-			for (U64 i = 0; i < sizeof(CRC60000_SPLITS) / sizeof(CRC60000_SPLITS[0]); ++i) {
+			for(U64 i = 0; i < sizeof(CRC60000_SPLITS) / sizeof(CRC60000_SPLITS[0]); ++i) {
 
 				const U64 split = CRC60000_SPLITS[i];
 				const Buffer head = Buffer_createRefConst(full.ptr, split);
 				const Buffer tail = Buffer_createRefConst((const U8 *) full.ptr + split, 60000 - split);
 				const U32 crcChained = Buffer_crc32cChained(tail, Buffer_crc32cChained(head, 0));
 
-				if (crcChained != crcFull) {
-					if (mismatches == 0)
+				if(crcChained != crcFull) {
+					if(mismatches == 0)
 						firstMismatch = i;
 					++mismatches;
 				}
@@ -337,7 +337,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 			Test_assert(t, "60000 split chains to the whole", mismatches == 0);
 
-			if (mismatches != 0)
+			if(mismatches != 0)
 				Log_debugLn(alloc, "60000 split chains: first mismatch at index %" PRIu64 " of 23", (U64) firstMismatch);
 
 			Buffer_free(&full, alloc);
@@ -359,19 +359,19 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < 100; ++i) {
+		for(U64 i = 0; i < 100; ++i) {
 
 			const U64 length = lcgNextByte(&state) % 301;
 
-			for (U64 j = 0; j < length; ++j)
+			for(U64 j = 0; j < length; ++j)
 				buf.ptrNonConst[j] = lcgNextByte(&state);
 
 			const Buffer view = Buffer_createRefConst(buf.ptr, length);
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			if (hardware != CRC_EXPECTED_RANDOM[i] || fallback != CRC_EXPECTED_RANDOM[i]) {
-				if (mismatches == 0)
+			if(hardware != CRC_EXPECTED_RANDOM[i] || fallback != CRC_EXPECTED_RANDOM[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -379,7 +379,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "CRC random vectors match", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "CRC random vectors: first mismatch at index %" PRIu64 " of 100", (U64) firstMismatch);
 
 		Buffer_free(&buf, alloc);
@@ -394,19 +394,19 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 state = 0x0BADC0FFEE123456ULL;
 
-		for (U64 i = 0; i < 300; ++i)
+		for(U64 i = 0; i < 300; ++i)
 			stream.ptrNonConst[i] = lcgNextByte(&state);
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(CRC_EXTREME_LENS) / sizeof(CRC_EXTREME_LENS[0]); ++i) {
+		for(U64 i = 0; i < sizeof(CRC_EXTREME_LENS) / sizeof(CRC_EXTREME_LENS[0]); ++i) {
 
 			const Buffer view = Buffer_createRefConst(stream.ptr, CRC_EXTREME_LENS[i]);
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			if (hardware != CRC_EXPECTED_EXTREME[i] || fallback != CRC_EXPECTED_EXTREME[i]) {
-				if (mismatches == 0)
+			if(hardware != CRC_EXPECTED_EXTREME[i] || fallback != CRC_EXPECTED_EXTREME[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -414,7 +414,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "extreme vectors match", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "extreme vectors: first mismatch at index %" PRIu64 " of 8", (U64) firstMismatch);
 
 		Buffer_free(&stream, alloc);
@@ -429,19 +429,19 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 state = 0x9E3779B97F4A7C15ULL;
 
-		for (U64 i = 0; i < 5016; ++i)
+		for(U64 i = 0; i < 5016; ++i)
 			storage.ptrNonConst[i] = lcgNextByte(&state);
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 off = 0; off < 16; ++off) {
+		for(U64 off = 0; off < 16; ++off) {
 
 			const Buffer view = Buffer_createRefConst((const U8 *) storage.ptr + off, 5000);
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			if (hardware != CRC_EXPECTED_UNALIGNED[off] || fallback != CRC_EXPECTED_UNALIGNED[off]) {
-				if (mismatches == 0)
+			if(hardware != CRC_EXPECTED_UNALIGNED[off] || fallback != CRC_EXPECTED_UNALIGNED[off]) {
+				if(mismatches == 0)
 					firstMismatch = off;
 				++mismatches;
 			}
@@ -449,20 +449,20 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "CRC unaligned vectors match", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "CRC unaligned vectors: first mismatch at offset %" PRIu64 " of 16", (U64) firstMismatch);
 
 		mismatches = 0;
 		firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(CRC_SHORT_LENS) / sizeof(CRC_SHORT_LENS[0]); ++i) {
+		for(U64 i = 0; i < sizeof(CRC_SHORT_LENS) / sizeof(CRC_SHORT_LENS[0]); ++i) {
 
 			const Buffer view = Buffer_createRefConst((const U8 *) storage.ptr + 1, CRC_SHORT_LENS[i]);
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			if (hardware != CRC_EXPECTED_SHORT[i] || fallback != CRC_EXPECTED_SHORT[i]) {
-				if (mismatches == 0)
+			if(hardware != CRC_EXPECTED_SHORT[i] || fallback != CRC_EXPECTED_SHORT[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -470,7 +470,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "short vectors match", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "CRC short vectors: first mismatch at index %" PRIu64 " of 6", (U64) firstMismatch);
 
 		Buffer_free(&storage, alloc);
@@ -485,7 +485,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 state = 0x9E3779B97F4A7C15ULL;
 
-		for (U64 i = 0; i < 5000; ++i)
+		for(U64 i = 0; i < 5000; ++i)
 			full.ptrNonConst[i] = lcgNextByte(&state);
 
 		static const U64 splits[] = { 0, 1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 4099 };
@@ -493,15 +493,15 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(splits) / sizeof(splits[0]); ++i) {
+		for(U64 i = 0; i < sizeof(splits) / sizeof(splits[0]); ++i) {
 
 			const U64 split = splits[i];
 			const Buffer head = Buffer_createRefConst(full.ptr, split);
 			const Buffer tail = Buffer_createRefConst((const U8 *) full.ptr + split, 5000 - split);
 			const U32 crcChained = Buffer_crc32cFallbackChained(tail, Buffer_crc32cFallbackChained(head, 0));
 
-			if (crcChained != crcFull) {
-				if (mismatches == 0)
+			if(crcChained != crcFull) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -509,7 +509,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "fallback split chains to the whole", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "fallback split chains: first mismatch at index %" PRIu64 " of 12", (U64) firstMismatch);
 
 		Buffer_free(&full, alloc);
@@ -524,19 +524,19 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		U64 state = 0x9E3779B97F4A7C15ULL;
 
-		for (U64 i = 0; i < 5000; ++i)
+		for(U64 i = 0; i < 5000; ++i)
 			full.ptrNonConst[i] = lcgNextByte(&state);
 
 		static const U32 seeds[] = { 0x00000000, 0x00000001, 0x9E3779B9, 0xFFFFFFFF };
 
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
+		for(U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
 
 			const U32 crc = Buffer_crc32cFallbackChained(full, seeds[i]);
 
-			if (crc != CRC_EXPECTED_5000[i]) {
-				if (mismatches == 0)
+			if(crc != CRC_EXPECTED_5000[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -544,7 +544,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "seeded whole matches oracle (fallback)", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "seeded whole (fallback): first mismatch at index %" PRIu64 " of 4", (U64) firstMismatch);
 
 		Buffer_free(&full, alloc);
@@ -610,10 +610,10 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 	{
 		U8 sixteen[16];
 
-		for (U64 i = 0; i < 16; ++i)
+		for(U64 i = 0; i < 16; ++i)
 			sixteen[i] = 'a';
 
-		for (U64 i = 6; i < 10; ++i)
+		for(U64 i = 6; i < 10; ++i)
 			sixteen[i] = 0x80;
 
 		const Buffer sixteenBuf = Buffer_createRefConst(sixteen, 16);
@@ -646,16 +646,16 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 		U8 one[1], two[2];
 		Bool allOneByte = true, allTwoByte = true;
 
-		for (U64 b = 0; b < 256; ++b) {
+		for(U64 b = 0; b < 256; ++b) {
 			one[0] = (U8) b;
 			const Bool got = Buffer_isUTF8(Buffer_createRefConst(one, 1), 1.0f);
 			allOneByte = allOneByte && (got == utf8SeqValid1((U8) b));
 		}
 
-		for (U64 b0 = 0; b0 < 256; ++b0) {
+		for(U64 b0 = 0; b0 < 256; ++b0) {
 			two[0] = (U8) b0;
 
-			for (U64 b1 = 0; b1 < 256; ++b1) {
+			for(U64 b1 = 0; b1 < 256; ++b1) {
 				two[1] = (U8) b1;
 				const Bool got = Buffer_isUTF8(Buffer_createRefConst(two, 2), 1.0f);
 				allTwoByte = allTwoByte && (got == utf8SeqValid2((U8) b0, (U8) b1));
@@ -670,12 +670,12 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 		//The boundary leads, each checked at threshold 1.0 against the oracle's expected validity.
 		U64 mismatches = 0, firstMismatch = 0;
 
-		for (U64 i = 0; i < sizeof(UTF8_BOUNDARY_NAME) / sizeof(UTF8_BOUNDARY_NAME[0]); ++i) {
+		for(U64 i = 0; i < sizeof(UTF8_BOUNDARY_NAME) / sizeof(UTF8_BOUNDARY_NAME[0]); ++i) {
 
 			const Buffer seq = Buffer_createRefConst(UTF8_BOUNDARY_SEQ[i], UTF8_BOUNDARY_LEN[i]);
 
-			if (Buffer_isUTF8(seq, 1.0f) != UTF8_BOUNDARY_WANT[i]) {
-				if (mismatches == 0)
+			if(Buffer_isUTF8(seq, 1.0f) != UTF8_BOUNDARY_WANT[i]) {
+				if(mismatches == 0)
 					firstMismatch = i;
 				++mismatches;
 			}
@@ -683,7 +683,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 
 		Test_assert(t, "boundary leads match oracle", mismatches == 0);
 
-		if (mismatches != 0)
+		if(mismatches != 0)
 			Log_debugLn(alloc, "boundary leads: first mismatch at index %" PRIu64 " of 21 (%s)",
 				(U64) firstMismatch, UTF8_BOUNDARY_NAME[firstMismatch]
 			);

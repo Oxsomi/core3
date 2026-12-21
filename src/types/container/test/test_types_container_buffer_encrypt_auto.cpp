@@ -113,7 +113,7 @@ static void fillPattern(Buffer buf) {
 
 	U8 *const ptr = buf.ptrNonConst;
 
-	for (U64 i = 0; i < Buffer_length(buf); ++i)
+	for(U64 i = 0; i < Buffer_length(buf); ++i)
 		ptr[i] = (U8) (i * 31 + 7);
 }
 
@@ -128,7 +128,7 @@ static void runRoundTrip(Test *t, U64 size, const Buffer aad) {
 	const Bool targetCreated = Buffer_createUninitializedBytes(size, t->alloc, &target, &err);
 	Test_assert(t, "Round trip create", targetCreated);
 
-	if (!targetCreated)
+	if(!targetCreated)
 		return;
 
 	fillPattern(target);
@@ -138,7 +138,7 @@ static void runRoundTrip(Test *t, U64 size, const Buffer aad) {
 	const Bool plaintextCreated = Buffer_createCopy(target, t->alloc, &pt, &err);
 	Test_assert(t, "Round trip plaintext copy", plaintextCreated);
 
-	if (!plaintextCreated) {
+	if(!plaintextCreated) {
 		Buffer_free(&target, t->alloc);
 		return;
 	}
@@ -152,7 +152,7 @@ static void runRoundTrip(Test *t, U64 size, const Buffer aad) {
 
 	//A 1 byte ciphertext matches its plaintext 1 time in 256 under a random key, from 8 bytes on that is 2^-64
 
-	if (size >= 8)
+	if(size >= 8)
 		Test_assert(t, "Round trip ciphertext differs", Buffer_neq(target, pt));
 
 	Test_assert(t, "Round trip iv w lane zero", I32x4_w(iv) == 0);
@@ -246,13 +246,13 @@ static void runTamper(
 
 	CharString_free(&section, t->alloc);
 
-	if (flipCtBit)
+	if(flipCtBit)
 		ct.ptrNonConst[0] ^= 1;
 
-	if (flipTagBit)
+	if(flipTagBit)
 		tagLocal = I32x4_xor(tagLocal, I32x4_create4(0, 0, 0, (I32) 0x01000000));
 
-	if (flipIvBit)
+	if(flipIvBit)
 		ivLocal = I32x4_xor(ivLocal, I32x4_create4(1, 0, 0, 0));
 
 	CharString_format(t->alloc, &section, NULL, "%s decrypt refused", label);
@@ -288,7 +288,7 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 	const U64 sizes[7] = { 0, 1, 15, 16, 17, 1023, 65537 };
 
-	for (U64 i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
+	for(U64 i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
 		runRoundTrip(t, sizes[i], aad);
 
 	//The same plaintext encrypted twice gives a different iv, key and ciphertext
@@ -472,7 +472,7 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 		Bool keySame = true;
 
-		for (U64 i = 0; i < 8; ++i)
+		for(U64 i = 0; i < 8; ++i)
 			keySame &= key[i] == keyBefore[i];
 
 		Test_assert(t, "Encrypt refusal null tag key", keySame);

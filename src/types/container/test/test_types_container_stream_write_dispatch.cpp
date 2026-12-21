@@ -58,7 +58,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool roCreated = MemoryStream_create(64, EMemoryStreamFlags_None, &type, &roStream, &t->err);
 	Test_assert(t, "Create readonly stream", roCreated);
 
-	if (roCreated) {
+	if(roCreated) {
 		const Buffer roSrc = Buffer_createRefConst(StreamPattern_sourceQ, 10);
 
 		err = Error_none();
@@ -75,7 +75,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool streamCreated = MemoryStream_create(100, EMemoryStreamFlags_WriteResize, &type, &stream, &t->err);
 	Test_assert(t, "Create writable stream", streamCreated);
 
-	if (streamCreated) {
+	if(streamCreated) {
 		OxStream *s = RefPtr_data(stream, OxStream);
 		const Buffer src = Buffer_createRefConst(StreamPattern_sourceQ, 50);
 
@@ -86,7 +86,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 		Bool readBack = Stream_read(s, 10, 50, Buffer_createRef(check, 50), t->alloc, &t->err);
 		Test_assert(t, "Read back delegated write", readBack);
 
-		if (readBack)
+		if(readBack)
 			StreamPattern_assertRange(t, "Delegated data", check, true, 0, 50);
 
 		RefPtr_dec(&stream);
@@ -99,7 +99,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool growCreated = MemoryStream_create(100, EMemoryStreamFlags_WriteResize, &type, &growStream, &t->err);
 	Test_assert(t, "Create grow stream", growCreated);
 
-	if (growCreated) {
+	if(growCreated) {
 		OxStream *s = RefPtr_data(growStream, OxStream);
 		const Buffer src = Buffer_createRefConst(StreamPattern_sourceQ, 20);
 
@@ -111,7 +111,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 		Bool readBack = Stream_read(s, 90, 20, Buffer_createRef(check, 20), t->alloc, &t->err);
 		Test_assert(t, "Read back grown write", readBack);
 
-		if (readBack)
+		if(readBack)
 			StreamPattern_assertRange(t, "Grown data", check, true, 0, 20);
 
 		RefPtr_dec(&growStream);
@@ -125,7 +125,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool fixedCreated = MemoryStream_create(100, EMemoryStreamFlags_IsWritable, &type, &fixedStream, &t->err);
 	Test_assert(t, "Create fixed stream", fixedCreated);
 
-	if (fixedCreated) {
+	if(fixedCreated) {
 		OxStream *s = RefPtr_data(fixedStream, OxStream);
 		const Buffer exactSrc = Buffer_createRefConst(StreamPattern_sourceQ, 20);
 		const Buffer refuseSrc = Buffer_createRefConst(StreamPattern_sourceP, 20);
@@ -144,7 +144,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 		Bool readBack = Stream_read(s, 80, 20, Buffer_createRef(check, 20), t->alloc, &t->err);
 		Test_assert(t, "Read back exact fit write", readBack);
 
-		if (readBack)
+		if(readBack)
 			StreamPattern_assertRange(t, "Exact fit data untouched after refusal", check, true, 0, 20);
 
 		RefPtr_dec(&fixedStream);
@@ -158,7 +158,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool bigCreated = MemoryStream_create(64, EMemoryStreamFlags_WriteResize, &type, &bigStream, &t->err);
 	Test_assert(t, "Create stream for overflow", bigCreated);
 
-	if (bigCreated) {
+	if(bigCreated) {
 		OxStream *s = RefPtr_data(bigStream, OxStream);
 		const Buffer src = Buffer_createRefConst(StreamPattern_sourceQ, 10);
 
@@ -180,7 +180,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool zeroCreated = MemoryStream_create(64, EMemoryStreamFlags_WriteResize, &type, &zeroStream, &t->err);
 	Test_assert(t, "Create stream for zero length", zeroCreated);
 
-	if (zeroCreated) {
+	if(zeroCreated) {
 		OxStream *s = RefPtr_data(zeroStream, OxStream);
 		const Buffer src = Buffer_createRefConst(StreamPattern_sourceQ, 50);
 
@@ -191,7 +191,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 		Bool readBack = Stream_read(s, 0, 50, Buffer_createRef(check, 50), t->alloc, &t->err);
 		Test_assert(t, "Read back zero length write", readBack);
 
-		if (readBack)
+		if(readBack)
 			StreamPattern_assertRange(t, "Zero length wrote whole buffer", check, true, 0, 50);
 
 		RefPtr_dec(&zeroStream);
@@ -204,7 +204,7 @@ extern "C" void Test_streamWriteDispatch(Test *t) {
 	const Bool failCreated = MemoryStream_create(64, EMemoryStreamFlags_WriteResize, &type, &failStream, &t->err);
 	Test_assert(t, "Create failing stream", failCreated);
 
-	if (failCreated) {
+	if(failCreated) {
 		FailingStream_arm(failStream, 1);
 
 		const Buffer src = Buffer_createRefConst(StreamPattern_sourceQ, 20);
