@@ -26,6 +26,16 @@ add_executable(OxC3_wpage wpage_main.c index.html style.css CMakeLists.txt)
 target_link_libraries(OxC3_wpage PUBLIC OxC3_platforms)
 set_target_properties(OxC3_wpage PROPERTIES FOLDER Oxsomi/test/web RUNTIME_OUTPUT_DIRECTORY "${pageDir}")
 
+# conanfile.py hands even single-config generators CMAKE_CONFIGURATION_TYPES, so the root CMakeLists sets
+#  CMAKE_RUNTIME_OUTPUT_DIRECTORY_<CONFIG>, and that wins over RUNTIME_OUTPUT_DIRECTORY.
+
+foreach(config ${CMAKE_CONFIGURATION_TYPES})
+	string(TOUPPER ${config} CONFIG)
+	set_target_properties(
+		OxC3_wpage PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${CONFIG} "${oxc3OutRoot}/${config}${oxc3OutTail}/page"
+	)
+endforeach()
+
 # A browser module rather than a node one (apply_web_link_options): no host file system, and the runtime stays up after
 #  main for the frame loop. The ASan flavor needs the larger start heap the test bundle takes too.
 
@@ -40,5 +50,5 @@ target_link_options(OxC3_wpage PRIVATE "-sENVIRONMENT=web" "-sINITIAL_MEMORY=${p
 add_custom_command(
 	TARGET OxC3_wpage POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different
-		"${CMAKE_CURRENT_SOURCE_DIR}/index.html" "${CMAKE_CURRENT_SOURCE_DIR}/style.css" "${pageDir}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/index.html" "${CMAKE_CURRENT_SOURCE_DIR}/style.css" "$<TARGET_FILE_DIR:OxC3_wpage>"
 )
