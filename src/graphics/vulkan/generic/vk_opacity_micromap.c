@@ -81,18 +81,8 @@ Bool VK_WRAP_FUNC(OpacityMicromap_init)(OpacityMicromap *micromap, Error *e_rr) 
 		};
 	}
 
-	//The build inputs must sit at 128 aligned device addresses
-	// (VUID-vkCmdBuildAccelerationStructuresKHR-micromap-11552).
-	//OxC3's own ASRead buffers are allocated that aligned when micromaps are on, so only a caller supplied
-	// OFFSET can break this, which is why it is checked here where the mistake is visible.
-
 	const U64 inputAddr = getVkDeviceAddress(micromap->inputBuffer);
 	const U64 entryAddr = getVkDeviceAddress(micromap->entryBuffer);
-
-	if((inputAddr & 127) || (entryAddr & 127))
-		retError(clean, Error_invalidParameter(
-			1, 0, "VkOpacityMicromap_init() input and entry buffers must sit at 128 byte aligned addresses"
-		));
 
 	VkBuildAccelerationStructureFlagsKHR buildFlags = 0;
 

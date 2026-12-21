@@ -79,7 +79,7 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 			"GraphicsDeviceRef_createSampler()::bindlessDescriptorTable should be valid if non NULL"
 		));
 
-	//A device whose layout declares no sampler array has nowhere to put a bindless sampler, which is the
+	//A device whose layout declares no array for this type of sampler has nowhere to put a bindless sampler, which is the
 	// default now that EGraphicsDeviceFlags_EnableDynamicSamplers is opt in.
 	//Taking the table anyway would fail every plain createSampler on such a device, for a slot the caller
 	// never asked for; the sampler still works bound, or better, as an immutable one.
@@ -92,8 +92,12 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 		const DescriptorLayout *defaultLayout =
 			device->defaultDescLayout ? DescriptorLayoutRef_ptr(device->defaultDescLayout) : NULL;
 
-		if(defaultLayout && defaultLayout->anySampler)
-			bindlessDescriptorTable = device->defaultDescriptorTable;
+		const EGfxRegisterType type = info.enableComparison ?
+			EGfxRegisterType_SamplerComparisonState : EGfxRegisterType_Sampler;
+
+		for(U64 i = 0; i < (defaultLayout ? defaultLayout->bindlessTypeToBinding.length : 0); ++i)
+			if(defaultLayout->info.bindings.ptr[defaultLayout->bindlessTypeToBinding.ptr[i]].registerType == type)
+				bindlessDescriptorTable = device->defaultDescriptorTable;
 	}
 
 	if(info.filter &~ ESamplerFilterMode_All)
@@ -146,6 +150,20 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 
 	if(!info.maxLod)
 		info.maxLod = F32_castF16(65504.f);        //Set to F16 max
+
+	if(F16_castF32(info.minLod) > F16_castF32(info.maxLod))
+		retError(clean, Error_invalidParameter(
+			1, 9, "GraphicsDeviceRef_createSampler()::info.minLod is greater than info.maxLod"
+		));
+
+	//Every supported device takes -15 to +15: Vulkan requires a maxSamplerLodBias of 15, D3D12 allows -16 to 15.99
+
+	const F32 mipBias = F16_castF32(info.mipBias);
+
+	if(mipBias < -15 || mipBias > 15)
+		retError(clean, Error_invalidParameter(
+			1, 10, "GraphicsDeviceRef_createSampler()::info.mipBias is outside -15 to +15"
+		));
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->sampler, sampler, e_rr));
 

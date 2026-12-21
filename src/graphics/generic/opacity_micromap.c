@@ -140,6 +140,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 			0, "GraphicsDeviceRef_createOpacityMicromapExt() is unsupported without opacity micromap support"
 		));
 
+	gotoIfError3(clean, RTAS_validateBuildFlags(info->buildFlags, e_rr));
+
 	//Rejected rather than ignored, so a caller can't believe an update happened.
 	//Micromaps have no update mode at all: Vulkan only allows VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR.
 
@@ -196,6 +198,22 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 
 	gotoIfError3(clean, RTAS_validateDeviceBuffer(&inputBuffer, e_rr));
 	gotoIfError3(clean, RTAS_validateDeviceBuffer(&entryBuffer, e_rr));
+
+	//OxC3's own ASRead buffers are allocated 128 byte aligned when micromaps are on, so only a caller supplied
+	// offset can break this.
+
+	const U64 inputAddr = DeviceBufferRef_ptr(inputBuffer.buffer)->resource.deviceAddress + inputBuffer.offset;
+	const U64 entryAddr = DeviceBufferRef_ptr(entryBuffer.buffer)->resource.deviceAddress + entryBuffer.offset;
+
+	if(inputAddr & 127)
+		retError(clean, Error_invalidParameter(
+			1, 1, "GraphicsDeviceRef_createOpacityMicromapExt()::inputBuffer must sit at a 128 byte aligned address"
+		));
+
+	if(entryAddr & 127)
+		retError(clean, Error_invalidParameter(
+			1, 2, "GraphicsDeviceRef_createOpacityMicromapExt()::entryBuffer must sit at a 128 byte aligned address"
+		));
 
 	if(entryBuffer.len / info->entryStride < entryCount)
 		retError(clean, Error_unsupportedOperation(

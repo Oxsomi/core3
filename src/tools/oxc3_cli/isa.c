@@ -128,7 +128,7 @@ static Bool CLI_isaPrintLiveTargets(const Allocator *alloc, Error *e_rr) {
 
 		if(!GraphicsDeviceRef_create(
 			instanceRef, &infos.ptr[amdDevice], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-			NULL, NULL, &deviceRef, &gErr
+			NULL, NULL, NULL, &deviceRef, &gErr
 		))
 			goto clean;
 
@@ -1060,7 +1060,7 @@ clean:
 
 			gotoIfError3(clean, GraphicsDeviceRef_create(
 				instanceRef, &infos.ptr[deviceId], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-				NULL, NULL, &targetRef, e_rr
+				NULL, NULL, NULL, &targetRef, e_rr
 			));
 
 			//Resolving is what names a target the driver hasn't got, so that is reported here rather than reaching
@@ -1146,7 +1146,7 @@ clean:
 
 		gotoIfError3(clean, GraphicsDeviceRef_create(
 			instanceRef, &infos.ptr[deviceId], EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
-			NULL, NULL, &deviceRef, e_rr
+			NULL, NULL, NULL, &deviceRef, e_rr
 		));
 
 		//Without introspection the run still builds the pipeline, which validates the binary and the state; it just

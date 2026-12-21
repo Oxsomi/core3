@@ -240,7 +240,7 @@ Bool SBFile_addVariableAsType(
 		retError(clean, Error_outOfBounds(6, arrays->length, 32, "SBFile_addVariableAsType()::arrays.length limited to 32"));
 
 	if (arrays && !arrays->length)
-		retError(clean, Error_invalidState(0, "SBFile_addVariableAsType()::arrays should be NULL if the array is empty"));
+		retError(clean, Error_invalidState(1, "SBFile_addVariableAsType()::arrays should be NULL if the array is empty"));
 
 	if (
 		ESBType_getPrimitive(type) == ESBPrimitive_Invalid || (type >> 8) || (
@@ -259,7 +259,7 @@ Bool SBFile_addVariableAsType(
 		));
 
 	if (CharString_length(*name) > 128)
-		retError(clean, Error_invalidParameter(1, 0, "SBFile_addVariableAsType()::*name must be leq 128 bytes"));
+		retError(clean, Error_invalidParameter(1, 1, "SBFile_addVariableAsType()::*name must be leq 128 bytes"));
 
 	//Padding happens each element of an array that isn't 16-byte aligned.
 	//The last element doesn't have padding.
@@ -272,7 +272,7 @@ Bool SBFile_addVariableAsType(
 	//Every type is self aligned, in both packings
 
 	if (offset & (typeSize - 1))
-		retError(clean, Error_invalidParameter(5, 0, "SBFile_addVariableAsType()::offset doesn't follow req type alignment"));
+		retError(clean, Error_invalidParameter(5, 1, "SBFile_addVariableAsType()::offset doesn't follow req type alignment"));
 
 	U64 totalSizeBytes = isTightlyPacked ? size : ((size + 15) & ~15);
 
@@ -301,7 +301,7 @@ Bool SBFile_addVariableAsType(
 	//CBuffer packing: something that spans a 16-byte boundary starts on one (this makes arrays start aligned too)
 
 	if (!isTightlyPacked && ((((U64) offset + sizeU64 - 1) >> 4) != ((U64) offset >> 4)) && (offset & 15))
-		retError(clean, Error_invalidParameter(5, 0, "SBFile_addVariableAsType()::offset spans 16 bytes, needs alignment"));
+		retError(clean, Error_invalidParameter(5, 2, "SBFile_addVariableAsType()::offset spans 16 bytes, needs alignment"));
 
 	gotoIfError3(clean, SBFile_validateVariableExtent(sbFile, offset, sizeU64, parentId, true, e_rr));
 
@@ -313,7 +313,7 @@ Bool SBFile_addVariableAsType(
 			continue;
 
 		if (CharString_equalsStringSensitive(&sbFile->names.entryStrings.ptr[sbFile->structs.length + i], name))
-			retError(clean, Error_invalidState(0, "SBFile_addVariableAsType() parent already contains this member name"));
+			retError(clean, Error_invalidState(2, "SBFile_addVariableAsType() parent already contains this member name"));
 	}
 
 	Bool reuseArray = false;
@@ -340,7 +340,7 @@ Bool SBFile_addVariableAsType(
 			if (!reuseArray) {
 
 				if(sbFile->arrays.length >= (U16) I16_MAX)
-					retError(clean, Error_invalidState(0, "SBFile_addVariableAsType() no arrays left"));
+					retError(clean, Error_invalidState(3, "SBFile_addVariableAsType() no arrays left"));
 
 				arrayDimOrArrayId = (U16) sbFile->arrays.length | (U16) I16_MIN;
 			}
@@ -427,13 +427,13 @@ Bool SBFile_addVariableAsStruct(
 		retError(clean, Error_nullPointer(!sbFile ? 0 : 1, "SBFile_addVariableAsStruct()::sbFile and name are required"));
 
 	if(flags & ESBVarFlag_Invalid)
-		retError(clean, Error_invalidParameter(5, 0, "SBFile_addVariableAsStruct()::flags is invalid"));
+		retError(clean, Error_invalidParameter(5, 3, "SBFile_addVariableAsStruct()::flags is invalid"));
 
 	if(arrays && arrays->length > 32)
 		retError(clean, Error_outOfBounds(6, arrays->length, 32, "SBFile_addVariableAsStruct()::arrays.length limited to 32"));
 
 	if(arrays && !arrays->length)
-		retError(clean, Error_invalidState(0, "SBFile_addVariableAsStruct()::arrays should be NULL if the array is empty"));
+		retError(clean, Error_invalidState(4, "SBFile_addVariableAsStruct()::arrays should be NULL if the array is empty"));
 
 	if(structId >= sbFile->structs.length)
 		retError(clean, Error_outOfBounds(
@@ -451,14 +451,14 @@ Bool SBFile_addVariableAsStruct(
 		));
 
 	if(CharString_length(*name) > 128)
-		retError(clean, Error_invalidParameter(1, 0, "SBFile_addVariableAsStruct()::*name must be leq 128 bytes"));
+		retError(clean, Error_invalidParameter(1, 2, "SBFile_addVariableAsStruct()::*name must be leq 128 bytes"));
 
 	//Alignment: starts at 16 byte boundary if CBuffer
 
 	Bool isTightlyPacked = sbFile->flags & ESBSettingsFlags_IsTightlyPacked;
 
 	if(!isTightlyPacked && (offset & 15))
-		retError(clean, Error_invalidParameter(5, 0, "SBFile_addVariableAsStruct()::offset needs 16-byte alignment"));
+		retError(clean, Error_invalidParameter(5, 4, "SBFile_addVariableAsStruct()::offset needs 16-byte alignment"));
 
 	SBStruct strc = sbFile->structs.ptr[structId];
 
@@ -470,7 +470,7 @@ Bool SBFile_addVariableAsStruct(
 			U32 arrayi = arrays->ptr[i];
 
 			if(!arrayi)
-				retError(clean, Error_invalidParameter(0, 0, "SBFile_addVariableAsStruct()::arrays[i] is 0"));
+				retError(clean, Error_invalidParameter(0, 1, "SBFile_addVariableAsStruct()::arrays[i] is 0"));
 
 			size *= arrayi;
 
@@ -497,7 +497,7 @@ Bool SBFile_addVariableAsStruct(
 			continue;
 
 		if (CharString_equalsStringSensitive(&sbFile->names.entryStrings.ptr[sbFile->structs.length + i], name))
-			retError(clean, Error_invalidState(0, "SBFile_addVariableAsStruct() parent already contains this member name"));
+			retError(clean, Error_invalidState(5, "SBFile_addVariableAsStruct() parent already contains this member name"));
 	}
 
 	Bool reuseArray = false;
@@ -524,7 +524,7 @@ Bool SBFile_addVariableAsStruct(
 			if (!reuseArray) {
 
 				if(sbFile->arrays.length >= (U16) I16_MAX)
-					retError(clean, Error_invalidState(0, "SBFile_addVariableAsStruct() no arrays left"));
+					retError(clean, Error_invalidState(6, "SBFile_addVariableAsStruct() no arrays left"));
 
 				arrayDimOrArrayId = (U16) sbFile->arrays.length | (U16) I16_MIN;
 			}
