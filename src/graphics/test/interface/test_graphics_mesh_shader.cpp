@@ -39,7 +39,7 @@ namespace oxc { namespace c {
 using namespace oxc;
 using namespace oxc::c;
 
-static const U32 MeshShader_color = 0xFF3366FF;        //What test_bindful_flat_ps writes
+static const U32 MeshShader_color = 0xFF3366FF;        //The constant color the flat pixel shader writes, packed
 
 typedef Bool (*MeshShaderRecord)(gfx::CommandRender &render, Error *e_rr);
 

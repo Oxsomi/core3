@@ -182,7 +182,7 @@ extern "C" void Test_graphicsConfigVariants(
 			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "No mesh buffer", 256, buffer, nullptr, &t->err
 		) && meshOff.createCommandList(KIBI, 16, 8, list, true, &t->err) && list.begin(true, &t->err);
 
-		if (Test_assert(t, "configNoMeshSetup", created)) {
+		if(Test_assert(t, "configNoMeshSetup", created)) {
 
 			const Transition transition = { .resource = buffer.handle(), .stage = EPipelineStage_MeshExt };
 			Error err = Error_none();
