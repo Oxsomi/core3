@@ -22,9 +22,11 @@
 
 //Launches one mesh group that gets the value from the constant buffer
 
+struct Params { U32 leftHalf; };
+
 struct Payload { U32 leftHalf; };
 
-ConstantBuffer<Payload> params;
+ConstantBuffer<Params> params;
 
 groupshared Payload payload;
 
