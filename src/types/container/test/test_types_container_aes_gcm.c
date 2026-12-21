@@ -571,6 +571,207 @@ static void Test_aesExpertMisuse(Test *t) {
 	}
 }
 
+//A message started from a keyed context gives the bytes and tag of a context created for its iv: on every batch size and
+// path the CPU has, for both key sizes, for every message that shares the keyed context and whatever it has seen itself.
+//A missing pointer, ctx being keyed and a keyed context without a key are refused, and a refusal poisons the message.
+
+static Bool aesCreateWithIv(
+	Test *t, const C8 *label,
+	I32x4 iv, EBufferEncryptionType type, I64 blockSizeHint, U8 cryptoSt,
+	AESEncryptionKey key, AESEncryptionContext *ctx,
+	U8 *blockSizeMax, U8 *use256Or512
+) {
+	return Test_assert(t, label, Buffer_aesExpertCreate(
+		iv, type, key, blockSizeHint, 0, cryptoSt, blockSizeMax, use256Or512, ctx, &t->err
+	));
+}
+
+static void Test_aesExpertRestartMatchesCreate(Test *t, AESEncryptionKey key, Buffer plain, Buffer expected, Buffer work) {
+
+	static const U32 lengths[] = { 0, 13, 16, 100, 1213 };
+	static const I64 batches[] = { -16, -8, -4, -2, -1 };
+	static const EBufferEncryptionType types[] = { EBufferEncryptionType_AES256GCM, EBufferEncryptionType_AES128GCM };
+
+	alignas(16) U8 aad[32];
+
+	for (U8 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 11 + 3);
+
+	const I32x4 keyedIv = I32x4_create4(0x0BADF00D, 0x12345678, 0x7EADBEEF, 0);
+
+	for (U64 k = 0; k < sizeof(types) / sizeof(types[0]); ++k)
+		for (U64 s = 0; s < sizeof(cryptoState) / sizeof(cryptoState[0]); ++s)
+			for (U64 b = 0; b < sizeof(batches) / sizeof(batches[0]); ++b) {
+
+				AESEncryptionContext keyed = { 0 }, ctx = { 0 };
+				U8 blockSizeMax = 0, use256Or512 = 0, refBlockSizeMax = 0, refUse256Or512 = 0;
+
+				if (!aesCreateWithIv(
+					t, "keyed create", keyedIv, types[k], batches[b], cryptoState[s], key, &keyed,
+					&blockSizeMax, &use256Or512
+				))
+					continue;
+
+				//Every length is its own message with its own iv, all started from the one keyed context.
+				//The odd ones get AAD that ends on a partial block.
+
+				for (U64 n = 0; use256Or512 == cryptoState[s] && n < sizeof(lengths) / sizeof(lengths[0]); ++n) {
+
+					const U64 len = lengths[n];
+					const U64 aadLen = (n & 1) ? 20 : 0;
+					const Buffer aadPart = Buffer_createRef(aad, aadLen);
+					const Buffer plainPart = Buffer_createRefConst(plain.ptr, len);
+					const Buffer expectedPart = Buffer_createRef(expected.ptrNonConst, len);
+					const Buffer workPart = Buffer_createRef(work.ptrNonConst, len);
+					const I32x4 iv = I32x4_create4((I32) (0x10203040 + n), (I32) (0x05566778 * (n + 1)), (I32) n, 0);
+
+					if (!aesCreateWithIv(
+						t, "reference create", iv, types[k], batches[b], cryptoState[s], key, &ctx,
+						&refBlockSizeMax, &refUse256Or512
+					))
+						continue;
+
+					Buffer_memcpy(expectedPart, plainPart);
+					Buffer_aesExpertUpdateAAD(&ctx, aadPart, refBlockSizeMax, refUse256Or512);
+					Buffer_aesExpertEncUpdate(&ctx, expectedPart, 0, refBlockSizeMax, refUse256Or512);
+					Buffer_aesExpertFinalize(&ctx, aadLen, len, I32x4_zero());
+
+					const I32x4 expectedTag = ctx.tag;
+
+					if (!Test_assert(t, "restart for encrypt", Buffer_aesExpertRestart(&keyed, iv, &ctx, &t->err)))
+						continue;
+
+					Buffer_memcpy(workPart, plainPart);
+					Buffer_aesExpertUpdateAAD(&ctx, aadPart, blockSizeMax, use256Or512);
+					Buffer_aesExpertEncUpdate(&ctx, workPart, 0, blockSizeMax, use256Or512);
+					Buffer_aesExpertFinalize(&ctx, aadLen, len, I32x4_zero());
+
+					Test_assert(t, "restart ciphertext matches a created context", Buffer_eq(workPart, expectedPart));
+					Test_assert(t, "restart tag matches a created context", !I32x4_neq4(ctx.tag, expectedTag));
+
+					if (!Test_assert(t, "restart for decrypt", Buffer_aesExpertRestart(&keyed, iv, &ctx, &t->err)))
+						continue;
+
+					Buffer_aesExpertUpdateAAD(&ctx, aadPart, blockSizeMax, use256Or512);
+					Buffer_aesExpertDecUpdate(&ctx, workPart, 0, blockSizeMax, use256Or512);
+
+					Test_assert(t, "restart decrypt verifies", Buffer_aesExpertFinalize(&ctx, aadLen, len, expectedTag));
+					Test_assert(t, "restart decrypt restores", Buffer_eq(workPart, plainPart));
+				}
+
+				Buffer_aesExpertFinalize(&keyed, 0, 0, I32x4_zero());
+			}
+}
+
+static void Test_aesExpertRestartRefuses(Test *t, AESEncryptionKey key) {
+
+	alignas(16) U8 aad[32];
+
+	for (U8 i = 0; i < sizeof(aad); ++i)
+		aad[i] = (U8) (i * 5 + 9);
+
+	const I32x4 keyedIv = I32x4_create4(0x600DF00D, 0x31415926, 0x27182818, 0);
+	const I32x4 iv = I32x4_create4(1, 2, 3, 0);
+
+	AESEncryptionContext keyed = { 0 }, ctx = { 0 }, zeroed = { 0 };
+	U8 blockSizeMax = 0, use256Or512 = 0;
+	Error err = Error_none();
+
+	if (!aesCreateWithIv(
+		t, "reference create", iv, EBufferEncryptionType_AES256GCM, 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512
+	))
+		return;
+
+	Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(aad, sizeof(aad)), blockSizeMax, use256Or512);
+	Buffer_aesExpertFinalize(&ctx, sizeof(aad), 0, I32x4_zero());
+
+	const I32x4 referenceTag = ctx.tag;
+
+	if (!aesCreateWithIv(
+		t, "keyed create", keyedIv, EBufferEncryptionType_AES256GCM, 0, U8_MAX, key, &keyed, &blockSizeMax, &use256Or512
+	))
+		return;
+
+	//keyed's own AAD ended on a partial block, which would refuse more AAD, and went into its tag: neither carries over
+
+	Test_assert(t, "keyed takes partial aad", Buffer_aesExpertUpdateAAD(
+		&keyed, Buffer_createRef(aad, 20), blockSizeMax, use256Or512
+	));
+
+	if (Test_assert(t, "restart after keyed's aad", Buffer_aesExpertRestart(&keyed, iv, &ctx, &t->err))) {
+
+		Test_assert(t, "restart takes aad", Buffer_aesExpertUpdateAAD(
+			&ctx, Buffer_createRef(aad, sizeof(aad)), blockSizeMax, use256Or512
+		));
+
+		Test_assert(t, "keyed's updates don't carry over", Buffer_aesExpertFinalize(
+			&ctx, sizeof(aad), 0, referenceTag
+		));
+	}
+
+	Test_assert(t, "no keyed refused", !Buffer_aesExpertRestart(NULL, iv, &ctx, &err));
+	Test_assert(t, "no keyed is a null pointer", err.genericError == EGenericError_NullPointer);
+	aesExpertPoisoned(t, "no keyed: finalize fails with a zero tag", &ctx, 0, 0);
+
+	err = Error_none();
+	Test_assert(t, "no ctx refused", !Buffer_aesExpertRestart(&keyed, iv, NULL, &err));
+	Test_assert(t, "no ctx is a null pointer", err.genericError == EGenericError_NullPointer);
+
+	err = Error_none();
+	Test_assert(t, "keyed as ctx refused", !Buffer_aesExpertRestart(&keyed, iv, &keyed, &err));
+	Test_assert(t, "keyed as ctx is an invalid parameter", err.genericError == EGenericError_InvalidParameter);
+
+	if (Test_assert(t, "keyed as ctx leaves keyed", Buffer_aesExpertRestart(&keyed, iv, &ctx, &t->err))) {
+		Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(aad, sizeof(aad)), blockSizeMax, use256Or512);
+		Test_assert(t, "keyed still keys", Buffer_aesExpertFinalize(&ctx, sizeof(aad), 0, referenceTag));
+	}
+
+	err = Error_none();
+	Test_assert(t, "zeroed keyed refused", !Buffer_aesExpertRestart(&zeroed, iv, &ctx, &err));
+	Test_assert(t, "zeroed keyed is an invalid state", err.genericError == EGenericError_InvalidState);
+	aesExpertPoisoned(t, "zeroed keyed: finalize fails with a zero tag", &ctx, 0, 0);
+
+	//Finalize wipes keyed's key, after which it starts nothing
+
+	Buffer_aesExpertFinalize(&keyed, 0, 0, I32x4_zero());
+
+	err = Error_none();
+	Test_assert(t, "finalized keyed refused", !Buffer_aesExpertRestart(&keyed, iv, &ctx, &err));
+	Test_assert(t, "finalized keyed is an invalid state", err.genericError == EGenericError_InvalidState);
+	aesExpertPoisoned(t, "finalized keyed: finalize fails with a zero tag", &ctx, 0, 0);
+}
+
+static void Test_aesExpertRestart(Test *t) {
+
+	Test_setModule(t, "aes gcm expert restart");
+
+	const U64 maxLength = 1213;
+	AESEncryptionKey key = { 0 };
+
+	for (U8 i = 0; i < 8; ++i)
+		key.u32x8[i] = 0x2468ACE1u * (i + 5);
+
+	Buffer plain = Buffer_createNull(), expected = Buffer_createNull(), work = Buffer_createNull();
+
+	if (
+		!Test_assert(t, "plain", Buffer_createUninitializedBytes(maxLength, t->alloc, &plain, &t->err)) ||
+		!Test_assert(t, "expected", Buffer_createUninitializedBytes(maxLength, t->alloc, &expected, &t->err)) ||
+		!Test_assert(t, "work", Buffer_createUninitializedBytes(maxLength, t->alloc, &work, &t->err))
+	)
+		goto clean;
+
+	for (U64 i = 0; i < maxLength; ++i)
+		plain.ptrNonConst[i] = (U8) (i * 29 + 7);
+
+	Test_aesExpertRestartMatchesCreate(t, key, plain, expected, work);
+	Test_aesExpertRestartRefuses(t, key);
+
+clean:
+	Buffer_free(&work, t->alloc);
+	Buffer_free(&expected, t->alloc);
+	Buffer_free(&plain, t->alloc);
+}
+
 //Test vectors 13-16: https://luca-giuzzi.unibs.it/corsi/Support/papers-cryptography/gcm-spec.pdf
 //Test vectors 2.1.2, 2.8.2: https://www.ieee802.org/1/files/public/docs2011/bn-randall-test-vectors-0511-v1.pdf
 
@@ -862,6 +1063,7 @@ void Test_aes256gcm(Test *t) {
 	Test_aesValidation(t);
 	Test_aesBatchTails(t);
 	Test_aesExpertMisuse(t);
+	Test_aesExpertRestart(t);
 }
 
 void Test_aes128gcm(Test *t) {

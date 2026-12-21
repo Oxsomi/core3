@@ -77,8 +77,12 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
+  Debug builds expose `AllocationBuffer_validate` to check block boundaries, alignment and free ranges.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
-  scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA.
+  scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA. Many
+  messages under one AES key share a keyed context: `Buffer_aesExpertCreate` expands the key once, then
+  `Buffer_aesExpertRestart` starts each message from it with its own iv, encrypting one block instead of redoing the
+  key schedule and the powers of H.
 - **SHA-512/SHA-384** (`Buffer_sha512` / `Buffer_sha384`): one-shot FIPS 180-4 hashes over a Buffer, run by the
   fastest implementation this CPU and build support (`EHashImpl`, fastest first): `HW`, the Armv8.2 SHA-512
   instructions where the CPU has them; `SWSimd`, scalar rounds with the message schedule two words at a time in
@@ -108,7 +112,7 @@ exact multiples produce zero, including `I32_MIN` modulo -1. A zero divisor is u
 `I32x4_swapEndianness64x2` (bytes reversed within each lane), which the SHA-512 schedule uses on every SIMD target.
 `I32x8` (`vec8i.h`) is one AVX2 register in a source built for AVX2 (`vec8i_sse.h`), which only runs after an
 `ECPUFeatures_Vec8i` check, and two `I32x4` halves everywhere else
-(`vec8i_fallback.h`), with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
+(`vec8i_fallback.h`), 32 byte aligned in both, with the same results: the four-lane twins (`I32x8_addI64x4`, `I32x8_ror64`,
 `I32x8_swapEndianness64x4`, `I32x8_combineRightShift`, ...), and element shifts, 32 bit shifts and byte swaps that stay
 within each `I32x4` half, as AVX2's do. `I32x8_aesEnc`, `I32x8_aesEncLast` and `I32x8_clmul64` are the VAES and
 VPCLMULQDQ instructions, x64 only, for a source built for them.
@@ -136,6 +140,10 @@ buffers and an acceleration structure never needs to know which format the bytes
 
 The test framework every suite uses: modules, named asserts, a summary with counts, and one entry point that runs
 as its own executable on desktop and inside the bundled test app on Android and the web.
+Every package carries the library, so a consumer writes its own suites against it through `oxc3_add_test`.
+A suite that cannot run on the machine returns `Test_skip`, which ctest reports as skipped rather than passed.
+A suite that needs a graphics device passes `GPU`, which labels it `gpu` in ctest, so a machine with a device can
+run just those (`ctest -L gpu`) and one without can leave them out (`ctest -LE gpu`).
 
 ## Nytodecimal
 

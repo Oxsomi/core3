@@ -322,7 +322,7 @@ MD5Hash Buffer_md5(const Buffer buf) {
 
 	if (off >= 56) {
 		MD5State_update(&state, Buffer_createRefConst(tmp, 64));
-		Buffer_unsetAllBits(Buffer_createRefConst(tmp, 64), NULL);
+		Buffer_unsetAllBits(Buffer_createRef(tmp, 64), NULL);
 	}
 
 	*(U64*) (tmp + 56) = bufLen << 3;

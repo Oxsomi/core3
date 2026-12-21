@@ -253,7 +253,7 @@ Alongside the older `OxC3 compile shaders` operation (which still exists and is 
 
 It can also be used to print GPU info regarding devices that support OxC3 and what their features are. It uses the currently active graphics API if statically linked (be it Direct3D12 or Vulkan) or shows all available APIs and their devices when dynamically linked.
 
-`OxC3 graphics devices` will show all OxC3 compatible devices with minimal info (such as VRAM, LUID/UUID).
+`OxC3 graphics devices` will show all OxC3 compatible devices with minimal info (such as VRAM, LUID/UUID and the PCI address, `unknown` where the api reports none). An adapter OxC3 ignores (`OXC3_GPU_IGNORE`, or on Linux a card off the bus) is listed at its place with the reason on its PCI line, and no device is created on it.
 
 `graphics devices -entry 0 -count 0` can be used to show detailed info about all OxC3 devices. Not mentioning `-count` with `-entry` is the same as `-count 1` (0 means 'remainder').
 
@@ -383,7 +383,7 @@ The `devices` category reports this machine's hardware (distinct from the `graph
 Float format conversion and inspection:
 
 - `OxC3 float convert -input <value>`: Convert a decimal value to a float format (`-type F8/F16/F32/F64/BF16/TF19/PXR24/FP24`) or, with `--fixed`, emit a fixed-point value instead of a float format.
-- `OxC3 float dissect -input <value>`: Show sign/exponent/mantissa/class of a value (decimal or 0x bits) in a float format (`-type`).
+- `OxC3 float dissect -input <value>`: Show sign/exponent/mantissa/class of a value (decimal or 0x bits) in a float format (`-type`). A 0x bit pattern wider than `-type` is refused.
 
 ## Time
 
