@@ -2,11 +2,13 @@
 
 A page to check web windows by hand: two physical windows, one on `#canvas` and one on `#canvas1`, drawn from their
 CPU buffers. Both start grey; R, G, B and W give each window its own colour (the table is on the page), any other key
-turns both grey, and every key is logged under the canvases.
+turns both grey, and every key is logged under the canvases. Keys held with Ctrl, Alt or Meta, and repeats, change
+nothing and keep their browser shortcuts.
 
 ## Build
 
-The page builds with the web test bundle, so it needs a local emsdk (`$EMSDK`, default `~/emsdk`):
+The page builds with the web test bundle (`-tests False` skips both), so it needs a local emsdk (`$EMSDK`, default
+`~/emsdk`):
 
 ```sh
 python3 build_web.py -mode Release

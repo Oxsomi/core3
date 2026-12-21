@@ -32,7 +32,7 @@
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 
-//The colour of each window for a key, by KeyboardEvent.code; index.html lists the same table.
+//The colour of each window for a key, by KeyboardEvent.code.
 
 typedef struct PageKeyColour {
 	const C8 *code;
@@ -49,11 +49,12 @@ static const PageKeyColour Page_keyColours[] = {
 static const U8 Page_grey[3] = { 128, 128, 128 };
 
 typedef struct PageState {
+	WindowRef *refs[2];
 	Window *windows[2];
 	U8 rgb[2][3];
 } PageState;
 
-//The frame loop outlives main, so the manager can't live on its stack.
+//Stepped by the frame loop for as long as the page is open.
 
 static WindowManager Page_manager;
 
@@ -72,12 +73,15 @@ static void Page_onDraw(Window *w) {
 	}
 }
 
-//The web backend doesn't deliver key events to a window, so the page listens on the browser window itself.
-//Only a listed key is consumed; every other key keeps its browser shortcut and turns both windows grey.
+//Keys come from the browser window. With Ctrl, Alt or Meta held, or on a repeat, a key changes nothing and keeps its
+// browser shortcut; otherwise a listed key sets both colours and is consumed, any other key turns both windows grey.
 
 static EM_BOOL Page_onKey(int eventType, const EmscriptenKeyboardEvent *e, void *userData) {
 
 	(void) eventType;
+	if(e->ctrlKey || e->altKey || e->metaKey || e->repeat)
+		return EM_FALSE;
+
 	PageState *state = (PageState*) userData;
 	const CharString code = CharString_createRefCStrConst(e->code);
 	const PageKeyColour *found = NULL;
@@ -114,12 +118,13 @@ Platform_defineEntrypoint() {
 
 	Bool s_uccess = true;
 	Error err = Error_none();
+	PageState *state = NULL;
 	WindowCallbacks callbacks = (WindowCallbacks) { 0 };
 	callbacks.onDraw = Page_onDraw;
 
 	gotoIfError3(clean, WindowManager_create((WindowManagerCallbacks) { 0 }, sizeof(PageState), &Page_manager, &err));
 
-	PageState *state = (PageState*) Page_manager.extendedData.ptrNonConst;
+	state = (PageState*) Page_manager.extendedData.ptrNonConst;
 
 	for(U8 i = 0; i < 2; ++i)
 		for(U8 j = 0; j < 3; ++j)
@@ -129,15 +134,13 @@ Platform_defineEntrypoint() {
 
 	for(U8 i = 0; i < 2; ++i) {
 
-		WindowRef *ref = NULL;
-
 		gotoIfError3(clean, WindowManager_createWindow(
 			&Page_manager, EWindowType_Physical, I32x2_zero, EResolution_get(EResolution_SD),
 			EResolution_get(EResolution_SD), I32x2_xx2(4096), EWindowHint_ProvideCPUBuffer,
-			CharString_createRefCStrConst("OxC3 web windows"), callbacks, EWindowFormat_AutoRGBA8, 0, &ref, &err
+			CharString_createRefCStrConst("OxC3 web windows"), callbacks, EWindowFormat_AutoRGBA8, 0, &state->refs[i], &err
 		));
 
-		state->windows[i] = RefPtr_data(ref, Window);
+		state->windows[i] = RefPtr_data(state->refs[i], Window);
 	}
 
 	emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, state, true, Page_onKey);
@@ -148,6 +151,10 @@ Platform_defineEntrypoint() {
 
 clean:
 	Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_NewLine);
+
+	for(U8 i = 0; state && i < 2; ++i)
+		RefPtr_dec(&state->refs[i]);
+
 	WindowManager_free(&Page_manager);
 	Platform_cleanup();
 	Platform_return(s_uccess ? 0 : 1);
