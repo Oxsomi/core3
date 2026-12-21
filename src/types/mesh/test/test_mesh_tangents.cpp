@@ -78,11 +78,13 @@ struct TangentMesh {
 static const F32 square[4][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 } };
 static const F32 squareUvs[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 
+//Plain floats: an F32x4 member after the arrays pads the struct, which MSVC on ARM64 refuses (C4324 as an error)
+
 struct TangentRow {
 	const C8 *name;
 	F32 positions[4][3], uvs[4][2];
-	oxc::F32x4 normal;
-	oxc::F32x4 first, last;        //The tangents of vertex 0, which both triangles use, and vertex 3
+	F32 normal[3];
+	F32 first[4], last[4];        //The tangents of vertex 0, which both triangles use, and vertex 3
 };
 
 static const TangentRow tangentRows[] = {
@@ -127,13 +129,13 @@ extern "C" void Test_meshTangents(Test *t) {
 
 	for(const TangentRow &row : tangentRows) {
 
-		TangentMesh mesh(row.positions, row.uvs, row.normal);
+		TangentMesh mesh(row.positions, row.uvs, oxc::F32x4(row.normal[0], row.normal[1], row.normal[2]));
 		const Bool computed = MeshFlat_computeTangents(&mesh.mesh, t->alloc, &t->err);
 		Test_assert(t, row.name, computed);
 
 		const oxc::F32x4 first = oxc::F32x4::load(mesh.vertices[0].tangent), last = oxc::F32x4::load(mesh.vertices[3].tangent);
-		Test_assert(t, row.name, first.eqApprox(row.first, 0, 2e-3f));
-		Test_assert(t, row.name, last.eqApprox(row.last, 0, 2e-3f));
+		Test_assert(t, row.name, first.eqApprox(oxc::F32x4::load(row.first), 0, 2e-3f));
+		Test_assert(t, row.name, last.eqApprox(oxc::F32x4::load(row.last), 0, 2e-3f));
 		Test_assert(t, row.name, mesh.vertices[3].uv[1] == row.uvs[3][1]);
 	}
 
