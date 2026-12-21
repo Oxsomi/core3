@@ -20,7 +20,7 @@
 
 #include "@types.hlsli"
 
-//The same fullscreen triangle as test_draw_vs, handed on as a user variable because that is what a hull reads
+//A fullscreen triangle, handed on as a user variable because that is what a hull reads
 
 [shader("vertex")]
 F32x4 main(U32 id : SV_VertexID) : TEXCOORD0 {
