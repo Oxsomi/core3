@@ -34,10 +34,6 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
-
-	//Counts what foreach finds by EFileType; a C function, as -fsanitize=function rejects C calling a C++ one
-
-	extern "C" Bool Test_fileForeachCount(const FileInfo *info, void *countsByType, const Allocator *alloc, Error *e_rr);
 }}
 
 extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
@@ -174,9 +170,14 @@ extern "C" void Test_fileForeachBase(oxc::c::Test *t) {
 	Platform_instance->appDirectory = savedWorkDir;
 	Platform_instance->workDirectory = decoyWorkDir.handle();
 
-	U64 countsByType[2] = {};
+	U64 countsByType[EFileType_Invalid] = {};
 
-	const Bool foreachOk = file::foreach(root, Test_fileForeachCount, countsByType, true, &alloc, e_rr, true);
+	const auto countFile = [&countsByType](const FileInfo &info) {
+		++countsByType[info.type];
+		return true;
+	};
+
+	const Bool foreachOk = file::foreach(root, countFile, true, &alloc, e_rr, true);
 
 	Test_assert(t, "foreachRecursiveInAppDir: returns", foreachOk);
 	Test_assert(t, "foreachRecursiveCounts: folders", countsByType[EFileType_Folder] == 1);

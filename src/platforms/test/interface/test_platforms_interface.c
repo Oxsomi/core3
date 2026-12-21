@@ -2032,14 +2032,7 @@ void Test_windowDevice(Window *w, InputDevice *device, Bool added) {
 	else w->callbacks.onDeviceRemove(w, device);
 }
 
-//Callbacks for the C++ tests, as -fsanitize=function rejects C calling a C++ function through a pointer
-
-Bool Test_fileForeachCount(const FileInfo *info, void *countsByType, const Allocator *alloc, Error *e_rr) {
-	(void) alloc;
-	(void) e_rr;
-	++((U64*) countsByType)[info->type];
-	return true;
-}
+//Callback for the C++ tests, as -fsanitize=function rejects C calling a C++ function through a pointer
 
 #ifndef NDEBUG
 
