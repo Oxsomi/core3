@@ -438,11 +438,6 @@ extern "C" void Test_graphicsPhysicalSwapchain(oxc::c::Test *t, oxc::c::Graphics
 
 	Device dev = Device::share(deviceRef);
 
-	if(!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering)) {
-		c::Test_print(t, "Device lacks direct rendering, skipping the presented swapchain leg");
-		return;
-	}
-
 	c::WindowManager manager = {};
 	c::WindowRef *windowRef = NULL;
 
