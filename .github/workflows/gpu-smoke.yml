@@ -113,11 +113,12 @@ jobs:
         run: |
           $script:bad = 0
           function T($name, $good) { if ($good) { "ok    $name" } else { "::error::$name"; $script:bad = 1 } }
-          function Code($url, [string[]]$more) { curl.exe -s -m 15 -o NUL -w '%{http_code}' @more $url }
+          # Best effort: the certificate revocation servers are blocked too, and curl on Windows insists on them otherwise
+          function Get-Code($what, $url, [string[]]$more = @()) { curl.exe -s -m 15 --ssl-revoke-best-effort -o NUL -w "%{$what}" @more $url }
           function Tcp($ip, $port) { $c = New-Object Net.Sockets.TcpClient; try { $c.ConnectAsync($ip, $port).Wait(5000) -and $c.Connected } catch { $false } finally { $c.Dispose() } }
-          T 'GitHub works through the proxy' ((Code 'https://github.com') -eq '200')
-          T 'PyPI is blocked' ((Code 'https://pypi.org') -ne '200')
-          T 'no way out without the proxy' ((Code 'https://github.com' @('--noproxy', '*')) -ne '200')
+          T 'GitHub works through the proxy' ((Get-Code http_code 'https://github.com') -eq '200')
+          T 'PyPI is refused by the proxy' ((Get-Code http_connect 'https://pypi.org') -eq '403')
+          T 'no way out without the proxy' ((Get-Code http_code 'https://github.com' @('--noproxy', '*')) -ne '200')
           T 'no access to the LAN' (-not (Tcp '192.168.2.254' 80))
           T 'no SSH to the server' (-not (Tcp '10.32.0.1' 22))
           T 'hand off folder is there' (Test-Path C:\ci\builds\Oxsomi\)
@@ -125,4 +126,5 @@ jobs:
           try { Set-Content C:\ci\builds\Oxsomi\smoke.txt 'x' -ErrorAction Stop; $wrote = $true } catch { }
           T 'hand off folder is read only' (-not $wrote)
           "time  $(Get-Date -Format o)"
+          if ($script:bad) { curl.exe -sv -m 15 -o NUL https://github.com 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 15 }
           exit $script:bad
