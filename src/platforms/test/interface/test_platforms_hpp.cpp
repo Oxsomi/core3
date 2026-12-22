@@ -51,21 +51,6 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//File_foreach's callback type is declared inside extern "C",
-// so the callback handed to it is defined with C linkage rather than written as a captureless lambda.
-//A lambda would convert in practice, but its function type carries C++ language linkage,
-// which -fsanitize=function reads as a call through an incorrect function type,
-// the same reason test_types_container_hpp.cpp keeps its comparator in C.
-
-extern "C" {
-
-	static Bool Test_platformsHppOnFile(
-		const FileInfo*, void*, const Allocator*, Error*
-	) {
-		return true;
-	}
-}
-
 //Member function form of the window callbacks, handling every callback the wrapper knows.
 
 struct TypeCheckApp {
@@ -131,12 +116,11 @@ extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *pat
 	(void) file::write(data.handle(), loc, types, 0, 0, U64_MAX, true, e_rr);
 
 	//Directory queries.
-	//The callback is the C typed one defined above.
 
 	U64 fileCount = 0;
 	(void) file::count(loc, EFileType_File, true, fileCount, alloc, e_rr);
 	(void) file::countAll(loc, true, fileCount, alloc, e_rr);
-	(void) file::foreach(loc, Test_platformsHppOnFile, nullptr, true, alloc, e_rr, false);
+	(void) file::foreach(loc, [](const FileInfo&) { return true; }, true, alloc, e_rr, false);
 
 	//Mutating the filesystem.
 	//rename takes a NAME, move takes the destination directory.
@@ -670,6 +654,10 @@ namespace {
 	};
 }
 
+//Calls the window's C device callbacks from C
+
+extern "C" void Test_windowDevice(Window *w, InputDevice *device, Bool added);
+
 extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 
 	using namespace oxc;
@@ -698,9 +686,9 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 
 	for(U32 i = 0; i < 2; ++i) {
 		Window *w = manager.window(i).handle();
-		w->callbacks.onDeviceAdd(w, &device);
+		Test_windowDevice(w, &device, true);
 		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
-		w->callbacks.onDeviceRemove(w, &device);
+		Test_windowDevice(w, &device, false);
 		Test_assert(t, "device removed", received[i]->removed == &device);
 	}
 }

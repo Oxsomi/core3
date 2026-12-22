@@ -2024,6 +2024,29 @@ static void Test_deferInterrupts(Test *t) {
 	#endif
 }
 
+//-fsanitize=function rejects C++ calling the C device callbacks through their pointers, so the C++ test calls this
+
+void Test_windowDevice(Window *w, InputDevice *device, Bool added) {
+	if(added)
+		w->callbacks.onDeviceAdd(w, device);
+	else w->callbacks.onDeviceRemove(w, device);
+}
+
+//Callback for the C++ tests, as -fsanitize=function rejects C calling a C++ function through a pointer
+
+#ifndef NDEBUG
+
+	Bool Test_rejectAllocation(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+		(void) allocator;
+		(void) length;
+		(void) output;
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "Test_rejectAllocation() refuses the allocation");
+		return false;
+	}
+
+#endif
+
 //Defined in the C++ TU test_platforms_hpp.cpp.
 
 void Test_platformsEnvHpp(Test *t);

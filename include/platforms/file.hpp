@@ -46,6 +46,7 @@
 //include order this header should not depend on (lock.hpp documents the same discipline).
 
 #include <atomic>
+#include <type_traits>
 #include <stdalign.h>
 #include <assert.h>
 #include <stdbool.h>
@@ -171,6 +172,27 @@ namespace oxc {
 			const c::Allocator *alloc, c::Error *e_rr = nullptr, BoolArg inAppDir = false
 		) noexcept {
 			return c::File_foreach(&loc.handle(), inAppDir, callback, userData, isRecursive, alloc, e_rr);
+		}
+
+		//Takes a C++ callable of c::Bool(const c::FileInfo &info) instead; the thunk's signature is builtin only on purpose,
+		// see c::FileInvoke.
+
+		namespace detail {
+
+			template<typename F>
+			inline c::Bool foreachThunk(const void *info, void *userData, const void *, void *) noexcept {
+				return (*(F*) userData)(*(const c::FileInfo*) info);
+			}
+		}
+
+		template<typename F>
+		[[nodiscard]] inline c::Bool foreach(
+			const StringView &loc, F &&callback, BoolArg isRecursive,
+			const c::Allocator *alloc, c::Error *e_rr = nullptr, BoolArg inAppDir = false
+		) noexcept {
+			using Callable = typename std::remove_reference<F>::type;
+			c::FileInvoke invoke = { detail::foreachThunk<Callable>, (void*) &callback };
+			return c::File_foreach(&loc.handle(), inAppDir, c::FileInvoke_forward, &invoke, isRecursive, alloc, e_rr);
 		}
 
 		//Files only; countAll includes folders.
