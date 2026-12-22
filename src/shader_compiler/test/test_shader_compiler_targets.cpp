@@ -80,18 +80,18 @@ extern "C" void Test_shaderCompilerTargets(Test *t) {
 		"\treturn float4(p, 0, 1) + c;\n"
 		"}\n";
 
-	const auto compile = [&](U8 mode, oxc::SHFile &file) {
+	const auto compile = [&](const C8 *src, const C8 *name, U8 mode, oxc::SHFile &file) {
 		List<ListBuffer> out(*t->alloc);
-		return compileInlineShaders(t->alloc, &source, 1, mode, 1, "vertexSlots", false, &out.handle(), &t->err) &&
+		return compileInlineShaders(t->alloc, &src, 1, mode, 1, name, false, &out.handle(), &t->err) &&
 			out.size() == 1 && readOiSH(t->alloc, out[0], &file.handle(), &t->err);
 	};
 
 	oxc::SHFile spv(*t->alloc), dxil(*t->alloc), combined(*t->alloc);
 
-	const Bool spirvCompiled = compile(EGfxBinaryType_SPIRV, spv);
+	const Bool spirvCompiled = compile(source, "vertexSlots", EGfxBinaryType_SPIRV, spv);
 	Test_assert(t, "A vertex shader with a gap in its inputs compiles to SPIRV", spirvCompiled);
 
-	const Bool dxilCompiled = compile(EGfxBinaryType_DXIL, dxil);
+	const Bool dxilCompiled = compile(source, "vertexSlots", EGfxBinaryType_DXIL, dxil);
 	Test_assert(t, "A vertex shader with a gap in its inputs compiles to DXIL", dxilCompiled);
 
 	const Bool combinedOk = spirvCompiled && dxilCompiled &&
@@ -114,4 +114,34 @@ extern "C" void Test_shaderCompilerTargets(Test *t) {
 
 	const Bool semantic2 = oneEntry && entries.ptr[0].inputSemanticNames[2] == 2;
 	Test_assert(t, "Input 2 keeps TEXCOORD2", semantic2);
+
+	const C8 *pixelSource =
+		"[shader(\"pixel\")]\n"
+		"float4 main() : SV_Target1 { return float4(1, 0, 0, 1); }\n";
+
+	oxc::SHFile spvPixel(*t->alloc), dxilPixel(*t->alloc), combinedPixel(*t->alloc);
+
+	const Bool spirvPixelCompiled = compile(pixelSource, "pixelSlots", EGfxBinaryType_SPIRV, spvPixel);
+	Test_assert(t, "A pixel shader with only SV_Target1 compiles to SPIRV", spirvPixelCompiled);
+
+	const Bool dxilPixelCompiled = compile(pixelSource, "pixelSlots", EGfxBinaryType_DXIL, dxilPixel);
+	Test_assert(t, "A pixel shader with only SV_Target1 compiles to DXIL", dxilPixelCompiled);
+
+	const Bool combinedPixelOk = spirvPixelCompiled && dxilPixelCompiled &&
+		SHFile_combine(&spvPixel.handle(), &dxilPixel.handle(), t->alloc, &combinedPixel.handle(), &t->err);
+
+	Test_assert(t, "SPIRV and DXIL combine when a pixel shader has only SV_Target1", combinedPixelOk);
+
+	const ListSHEntry &pixelEntries = combinedPixel.handle().entries;
+	const Bool pixelOneEntry = combinedPixelOk && pixelEntries.length == 1;
+	Test_assert(t, "The combined pixel file has one entry", pixelOneEntry);
+
+	const Bool pixelOutput0Empty = pixelOneEntry && !pixelEntries.ptr[0].outputs[0];
+	Test_assert(t, "Output 0 stays empty", pixelOutput0Empty);
+
+	const Bool pixelOutput1 = pixelOneEntry && pixelEntries.ptr[0].outputs[1] == ESBType_F32x4;
+	Test_assert(t, "Output 1 keeps its float4", pixelOutput1);
+
+	const Bool pixelSemantic1 = pixelOneEntry && pixelEntries.ptr[0].outputSemanticNames[1] == 1;
+	Test_assert(t, "Output 1 keeps SV_Target1", pixelSemantic1);
 }

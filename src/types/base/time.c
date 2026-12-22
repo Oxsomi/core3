@@ -54,6 +54,15 @@ Ns Time_now() {
 	return (Ns) ts.tv_sec * SECOND + (Ns) ts.tv_nsec;
 }
 
+//Platforms define this: frequency holds the counter's ticks per second; 0 on input means query it.
+
+impl Ns Time_readMonotonic(U64 *frequency);
+
+Ns Time_monotonic(U64 *frequency) {
+	U64 local = 0;
+	return Time_readMonotonic(frequency ? frequency : &local);
+}
+
 #if _PLATFORM_TYPE == PLATFORM_WEB
 
 	//__builtin_readcyclecounter lowers to 0 on wasm; use the monotonic sub-ms timer instead.

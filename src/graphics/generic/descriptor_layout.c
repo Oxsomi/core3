@@ -344,7 +344,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 			U32 visibility = 0;
 
 			if ((reg->reg.isUsedFlag >> binaryType) & 1)
-				visibility |= (U32) 1 << binary->entries.ptr[i].stage;
+				visibility |= (U32) 1 << entryInfo->stage;
 
 			//Unique register, create another
 
@@ -820,6 +820,20 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 					"GraphicsDeviceRef_createDescriptorLayout() an immutable sampler binding can't be an array; "
 					"a dynamically indexed sampler array needs real descriptors"
 				));
+
+			//A baked sampler has to belong to the device the layout is created on.
+			//The static form is created by this device itself, so only the ref form is compared.
+
+			if(!(info->flags & EDescriptorLayoutFlags_InternalStaticSamplers)) {
+
+				SamplerRef *baked = info->immutableSamplers.ptr[samplerIndex - 1];
+
+				if(SamplerRef_ptr(baked)->device != dev)
+					retError(clean, Error_unsupportedOperation(
+						0, "GraphicsDeviceRef_createDescriptorLayout()::info.immutableSamplers's device is "
+						"incompatible"
+					));
+			}
 		}
 
 		//A push descriptor set has no descriptors of its own to write a sampler into, and D3D12 has no root
@@ -836,6 +850,14 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 				"GraphicsDeviceRef_createDescriptorLayout() a sampler can't be in a push descriptor layout; "
 				"declare it in the regular layout instead (immutable via immutableSamplerId, or as an "
 				"ordinary sampler binding)"
+			));
+
+		//All push descriptors of a layout share one register space, so a layout is valid on every API or on none.
+
+		if(isPushDescriptor && b.binding.space != info->bindings.ptr[0].binding.space)
+			retError(clean, Error_invalidParameter(
+				1, 0,
+				"GraphicsDeviceRef_createDescriptorLayout() all push descriptors in a layout must share one register space"
 			));
 
 		//A baked sampler lives in the layout itself, so it takes no descriptor and no root table. It must not

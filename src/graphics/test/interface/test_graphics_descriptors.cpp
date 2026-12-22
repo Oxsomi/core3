@@ -30,11 +30,7 @@
 //Modules 7 to 10 live in Test_graphicsDeviceForApi (test_graphics_interface.c), which brings up the device
 //the rest of these run against.
 
-#include "graphics/graphics.hpp"
-
-namespace oxc { namespace c {
-	#include "test_graphics_shared.h"
-}}
+#include "test_graphics_shared.hpp"
 
 namespace {
 
@@ -437,6 +433,63 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "allocByNameNonArray", !table.allocByName("testBuffer", arrayId, desc));
 	Test_assert(t, "allocByNameMissing", !table.allocByName("notARegister", arrayId, desc));
 
+	//Buffer descriptor start and length against the device limits.
+
+	{
+		using namespace oxc::c;
+
+		const GraphicsDeviceCapabilities &caps = dev.info().capabilities;
+		const U64 limit = caps.maxBufferDescriptorRange;
+		const U64 alignment = caps.minBufferViewOffsetAlignment;
+		const U64 bigLen = (limit &~ (U64) 3) + 2 * alignment;
+		EGraphicsResourceFlag bigFlags = EGraphicsResourceFlag_None;
+
+		if(limit && gfxtest::bigBufferFits(dev, bigLen, bigFlags)) {
+
+			Error err = Error_none();
+			gfx::DeviceBuffer bigBuffer;
+
+			if(!Test_assert(t, "bigBufferCreate", dev.createBuffer(
+				EDeviceBufferUsage_None, (EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | bigFlags),
+				"Test descriptor table big buffer", bigLen, bigBuffer, nullptr, &err
+			)))
+				return;
+
+			const Descriptor offsetDesc = Descriptor_buffer(bigBuffer.handle(), 2 * alignment, 0, NULL, 0);
+			const Descriptor tooLong = Descriptor_buffer(bigBuffer.handle(), alignment, 0, NULL, 0);
+
+			Test_assert(t, "offsetDescriptorAccepted", table.set(2, 0, offsetDesc, false, &err));
+			err = Error_none();
+
+			const Bool lengthRefused = !table.set(2, 0, tooLong, false, &err);
+
+			Test_assert(
+				t, "lengthRefused", lengthRefused && err.genericError == EGenericError_OutOfBounds &&
+				err.paramId == 3 && !err.errorSubId && err.paramValue0 == bigLen - alignment && err.paramValue1 == limit
+			);
+
+			if(alignment > 4) {
+
+				err = Error_none();
+
+				const Descriptor misaligned = Descriptor_buffer(
+					bigBuffer.handle(), alignment + 4, alignment + 8, NULL, 0
+				);
+
+				const Bool alignRefused = !table.set(2, 0, misaligned, false, &err);
+
+				Test_assert(
+					t, "offsetAlignmentRefused", alignRefused && err.genericError == EGenericError_OutOfBounds &&
+					err.paramId == 3 && !err.errorSubId && err.paramValue0 == alignment + 4 && err.paramValue1 == alignment
+				);
+			}
+
+			Test_assert(t, "unsetBigBuffer", table.unset(2, 0, 1, e_rr));
+		}
+
+		else Test_print(t, "Buffer descriptor range rows: the big buffer doesn't fit on this device, skipping");
+	}
+
 	if (hasBindless) {
 
 		//A bindless allocation finds the array whose register type matches, which is the first binding here.
@@ -485,6 +538,31 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 			Test_assert(t, "routedValid", c::BindlessDescriptor_isValid(deviceRef, table.handle(), routed.readHandle()));
 			Test_assert(t, "routedNoWriteHandle", routed.writeHandle() == c::BindlessDescriptor_None);
 		}
+	}
+
+	//A layout without bindings
+
+	{
+		using namespace oxc::c;
+
+		DescriptorLayoutInfo emptyInfo{};
+		gfx::DescriptorLayout emptyLayout;
+		gfx::DescriptorHeap otherHeap;
+		gfx::DescriptorTable emptyTable;
+
+		const Bool created =
+			dev.createDescriptorLayout(emptyInfo, "Test empty layout", emptyLayout, e_rr) &&
+			dev.createDescriptorHeap(heapInfo, "Test empty layout heap", otherHeap, e_rr) &&
+			otherHeap.createTable(emptyLayout, "Test empty layout table", emptyTable, EDescriptorTableFlags_None, e_rr);
+
+		Test_assert(t, "emptyLayoutTable", created);
+
+		PipelineLayoutInfo pipelineInfo{};
+		pipelineInfo.bindings = emptyLayout.handle();
+
+		gfx::PipelineLayout pipelineLayout;
+		const Bool createdPipeline = dev.createPipelineLayout(pipelineInfo, "Test empty layout", pipelineLayout, e_rr);
+		Test_assert(t, "emptyLayoutPipeline", createdPipeline);
 	}
 
 	//The table still works after the caller released the layout

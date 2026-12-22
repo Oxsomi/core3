@@ -75,6 +75,38 @@ clean:
 	return s_uccess;
 }
 
+//The per scope bind state, validation cache and region counters; reset when a scope ends and with the rest of
+// the recording, so nothing of one recording leaks into the next.
+
+static void CommandList_resetScopeState(CommandList *commandList) {
+
+	for(U64 i = 0; i < EPipelineType_Count; ++i)
+		commandList->pipeline[i] = NULL;
+
+	commandList->boundImageCount = 0;
+	commandList->boundDepthFormat = EDepthStencilFormat_None;
+	commandList->boundSampleCount = EMSAASamples_Off;
+	commandList->boundDescriptorTable = NULL;
+	commandList->boundDescriptorHeap = NULL;
+	commandList->pushConstantSize = 0;
+	commandList->pushDescriptorCount = 0;
+
+	//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
+	// new one, so the cache doesn't outlive the scope that proved it.
+
+	commandList->validatedPipeline = NULL;
+	commandList->validatedTable = NULL;
+	commandList->validatedHeap = NULL;
+
+	ListTransitionInternal_clear(&commandList->pendingTransitions, NULL);
+
+	commandList->tempStateFlags = 0;
+	commandList->debugRegionStack = 0;
+	commandList->timingRegionStack = 0;
+	commandList->currentSize = I32x2_zero;
+	commandList->renderReadOnlyFlags = 0;
+}
+
 //Clear, append, begin and end
 
 Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
@@ -97,9 +129,10 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	// each frame counts only its own slots rather than accumulating across frames.
 
 	commandList->timingSlotCount = 0;
-	commandList->timingRegionStack = 0;
 
 	commandList->next = 0;
+
+	CommandList_resetScopeState(commandList);
 
 clean:
 	return s_uccess;
@@ -124,12 +157,17 @@ Bool CommandListRef_begin(CommandListRef *commandListRef, Bool doClear, U64 lock
 	if(commandList->state == ECommandListState_Open)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_begin() can only be called on non open cmdlist"));
 
+	if(!doClear && commandList->state == ECommandListState_Invalid)
+		retError(clean, Error_invalidState(2, "CommandListRef_begin() must clear an invalid recording"));
+
 	commandList->state = ECommandListState_Open;
 
 	if(doClear)
 		gotoIfError3(clean, CommandListRef_clear(commandListRef, e_rr));
 
 	if (!doClear) {        //Reacquire swapchains to ensure versions are the same
+
+		CommandList_resetScopeState(commandList);
 
 		for (U64 i = 0; i < commandList->activeSwapchains.length; ++i ) {
 
@@ -394,10 +432,27 @@ Bool CommandListRef_transitionBuffer(
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
 
-		if(oldState->type != type)
-			retError(clean, Error_invalidOperation(
-				4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope!"
-			));
+		//Reads of one buffer combine into one state; KeepAlive adds nothing; a write or a NoCombine type is refused
+
+		if(oldState->type != (U32) type) {
+
+			const U32 both = oldState->type | (U32) type;
+
+			if(oldState->type == ETransitionType_KeepAlive)
+				oldState->type = type;
+
+			else if(type != ETransitionType_KeepAlive) {
+
+				if(both & (ETransitionType_IsWrite | ETransitionType_NoCombine))
+					retError(clean, Error_invalidOperation(
+						4, "CommandListRef_transitionBuffer()::buffer was already transitioned in scope with an"
+						" incompatible type; only the same type again or reads (vertex, index, indirect, shader read,"
+						" copy read, predicate) can be combined"
+					));
+
+				oldState->type = both;
+			}
+		}
 
 		oldState->stageMask |= EPipelineStage_toMask(stage);
 		return s_uccess;
@@ -575,7 +630,7 @@ Bool CommandListRef_transitionRTAS(
 	TransitionInternal *oldState = NULL;
 	if(CommandListRef_isBound(commandList, rtasPtr, (ResourceRange) { 0 }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionRTAS()::rtas was already transitioned in scope!"
 			));
@@ -638,7 +693,7 @@ Bool CommandListRef_transitionImage(
 
 	if(CommandListRef_isBound(commandList, image, (ResourceRange) { .image = range }, &oldState)) {
 
-		if(oldState->type != type)
+		if(oldState->type != (U32) type)
 			retError(clean, Error_invalidOperation(
 				4, "CommandListRef_transitionImage()::image was already transitioned in scope!"
 			));
@@ -1063,27 +1118,7 @@ clean:
 
 	if (commandList) {
 
-		for(U64 i = 0; i < EPipelineType_Count; ++i)
-			commandList->pipeline[i] = NULL;
-
-		commandList->boundDescriptorTable = NULL;
-		commandList->boundDescriptorHeap = NULL;
-		commandList->pushConstantSize = 0;
-		commandList->pushDescriptorCount = 0;
-
-		//The cached triple names objects by identity, and a freed pipeline's address could be reused by a
-		// new one, so the cache doesn't outlive the scope that proved it.
-
-		commandList->validatedPipeline = NULL;
-		commandList->validatedTable = NULL;
-		commandList->validatedHeap = NULL;
-
-		ListTransitionInternal_clear(&commandList->pendingTransitions, e_rr);
-
-		commandList->tempStateFlags = 0;
-		commandList->debugRegionStack = 0;
-		commandList->timingRegionStack = 0;
-		commandList->currentSize = I32x2_zero;
+		CommandList_resetScopeState(commandList);
 
 		if(!s_uccess)
 			commandList->state = ECommandListState_Invalid;

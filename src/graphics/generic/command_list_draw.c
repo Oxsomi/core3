@@ -23,7 +23,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/command_list.h"
 #include "graphics/generic/commands.h"
-#include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/pipeline.h"
@@ -217,6 +217,25 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 					continue;
 				}
 
+				if(!d.resource || d.resource->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+					retError(clean, Error_invalidParameter(
+						1, 0, "CommandList_validateBindState() a buffer push descriptor requires a buffer"
+					));
+
+				const U64 size = DeviceBufferRef_ptr(d.resource)->resource.size;
+				const U64 end = Descriptor_endBuffer(&d) ? Descriptor_endBuffer(&d) : size;
+
+				if(end > size || end <= Descriptor_startBuffer(&d))
+					retError(clean, Error_invalidParameter(
+						1, 1, "CommandList_validateBindState() the push descriptor range must fit the buffer and be nonempty"
+					));
+
+				if(type != EGfxRegisterType_ConstantBuffer)
+					gotoIfError3(clean, GraphicsDevice_validateBufferView(
+						GraphicsDeviceRef_ptr(commandList->device), Descriptor_startBuffer(&d),
+						Descriptor_bufferViewLength(&d, type), 1, e_rr
+					));
+
 				const BufferRange range = (BufferRange) {
 					.startRange = Descriptor_startBuffer(&d),
 					.endRange = Descriptor_endBuffer(&d)
@@ -360,6 +379,31 @@ static Bool CommandList_validateRayTriPosition(CommandList *commandList, Pipelin
 			"CommandList_validateRayTriPosition() the pipeline uses RayTriPosition, but every TLAS transitioned "
 			"in this scope has a BLAS built without ERTASBuildFlags_AllowDataAccessExt"
 		));
+
+clean:
+	return s_uccess;
+}
+
+//D3D12 reports an error for a draw that writes a read-only aspect, but Vulkan would just write it
+
+static Bool CommandList_validateReadOnlyAspects(const CommandList *commandList, PipelineRef *pipelineRef, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	const U16 readOnly = commandList->renderReadOnlyFlags;
+	const DepthStencilState state = Pipeline_info(PipelineRef_ptr(pipelineRef), PipelineGraphicsInfo)->depthStencil;
+
+	if((readOnly & EStartRenderFlags_DepthReadOnly) && (state.flags & EDepthStencilFlags_DepthWriteBit))
+		retError(clean, Error_invalidState(10, "CommandListRef_draw() pipeline writes depth, but depth is read-only"));
+
+	const Bool writesStencil =
+		(state.flags & EDepthStencilFlags_StencilTest) && state.stencilWriteMask && (
+			state.stencilFail != EStencilOp_Keep || state.stencilPass != EStencilOp_Keep ||
+			state.stencilDepthFail != EStencilOp_Keep
+		);
+
+	if((readOnly & EStartRenderFlags_StencilReadOnly) && writesStencil)
+		retError(clean, Error_invalidState(11, "CommandListRef_draw() pipeline writes stencil, but stencil is read-only"));
 
 clean:
 	return s_uccess;
@@ -652,6 +696,7 @@ Bool CommandListRef_drawBase(CommandListRef *commandListRef, Buffer buf, EComman
 	));
 
 	gotoIfError3(clean, CommandList_validateRayTriPosition(commandList, pipelineRef, e_rr));
+	gotoIfError3(clean, CommandList_validateReadOnlyAspects(commandList, pipelineRef, e_rr));
 
 	gotoIfError3(clean, CommandList_append(commandList, op, buf, 1, e_rr));
 

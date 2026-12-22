@@ -358,7 +358,7 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 			//Another color every frame, so drawing to the wrong image of the swapchain is visible
 
 			if(!(dev.info().capabilities.flags.features & c::EGraphicsFeatures_DirectRendering))
-				c::Test_print(t, "Device lacks direct rendering, skipping the per frame render rows");
+				c::Test_print(t, "Device lacks direct rendering, skipping the swapchain render rows");
 
 			else {
 				using namespace oxc::c;
