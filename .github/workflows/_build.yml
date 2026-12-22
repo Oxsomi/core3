@@ -721,6 +721,9 @@ jobs:
           clang -g -o "$RUNNER_TEMP/leak" "$RUNNER_TEMP/leak.c"
           rc=0
           MallocStackLogging=1 leaks --atExit -- "$RUNNER_TEMP/leak" > "$RUNNER_TEMP/leak.log" 2>&1 || rc=$?
+          # leaks can leave the program it examined stopped, which would keep the job from finishing.
+          pid=$(grep -oE '^Process [0-9]+:' "$RUNNER_TEMP/leak.log" | head -n 1 | grep -oE '[0-9]+' || true)
+          if [ -n "$pid" ]; then kill -CONT "$pid" 2>/dev/null || true; kill -KILL "$pid" 2>/dev/null || true; fi
           if [ "$rc" = 0 ] || ! grep -Eq "leaks? for" "$RUNNER_TEMP/leak.log" ||
             grep -Eq ": 0 leaks for" "$RUNNER_TEMP/leak.log"; then
             cat "$RUNNER_TEMP/leak.log"

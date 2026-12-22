@@ -24,8 +24,10 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 
 IGNORED = "hlsl::DxcCreateBlob"
 STACK = re.compile(r"^STACK OF (\d+) INSTANCES? OF ", re.M)
@@ -61,6 +63,18 @@ def analyse(text):
 
 	return m.group(0), kept, ignored
 
+def release(text):
+
+	# On macOS ARM64 leaks exits after its report but leaves the process it examined stopped, which keeps the
+	# step's output open and the job from finishing. Let each one it named carry on and end.
+
+	for pid in {int(x) for x in re.findall(r"^Process (\d+): \d+ leaks? for \d+ total leaked bytes\.", text, re.M)}:
+		for sig in (signal.SIGCONT, signal.SIGKILL):
+			try:
+				os.kill(pid, sig)
+			except OSError:
+				pass
+
 def main():
 
 	with open(sys.argv[1]) as f:
@@ -80,6 +94,12 @@ def main():
 			print(f"skip {t['name']} (leaks on purpose)", flush=True)
 			continue
 
+		# leaks would only examine the interpreter, never OxC3, and on macOS ARM64 it can't examine it at all.
+
+		if re.fullmatch(r"python[0-9.]*", os.path.basename(t["command"][0])):
+			print(f"skip {t['name']} (runs under Python)", flush=True)
+			continue
+
 		for p in t.get("properties", []):
 
 			if p["name"] == "WORKING_DIRECTORY":
@@ -90,15 +110,36 @@ def main():
 					k, _, v = kv.partition("=")
 					env[k] = v
 
-		try:
-			r = subprocess.run(
-				["leaks", "--atExit", "--"] + t["command"], cwd=cwd, env=env,
-				capture_output=True, text=True, errors="replace", timeout=1500
-			)
-			rc, text = r.returncode, r.stdout + r.stderr
+		# A file rather than a pipe: the examined process inherits it, and a pipe stays open while it is stopped.
 
-		except subprocess.TimeoutExpired as e:
-			rc, text = "timeout", str(e.stdout) + str(e.stderr)
+		with tempfile.TemporaryFile(mode="w+", errors="replace") as out:
+
+			proc = subprocess.Popen(
+				["leaks", "--atExit", "--"] + t["command"], cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT,
+				start_new_session=True
+			)
+
+			try:
+				rc = proc.wait(timeout=1500)
+
+			except subprocess.TimeoutExpired:
+
+				# A killed leaks names nothing, so end everything it started.
+
+				rc = "timeout"
+
+				for sig in (signal.SIGCONT, signal.SIGKILL):
+					try:
+						os.killpg(proc.pid, sig)
+					except OSError:
+						pass
+
+				proc.wait()
+
+			out.seek(0)
+			text = out.read()
+
+		release(text)
 
 		summary, kept, ignored = analyse(text)
 
