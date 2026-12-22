@@ -76,6 +76,10 @@ def main():
 
 		env, cwd = dict(os.environ, MallocStackLogging="1"), None
 
+		if any(p["name"] == "LABELS" and "leak_self_check" in p["value"] for p in t.get("properties", [])):
+			print(f"skip {t['name']} (leaks on purpose)", flush=True)
+			continue
+
 		for p in t.get("properties", []):
 
 			if p["name"] == "WORKING_DIRECTORY":

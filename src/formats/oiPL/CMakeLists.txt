@@ -50,5 +50,6 @@ if(EnableTests AND OxC3TestExecutables)
 	set_target_properties(OxC3_formats_oiPL_test PROPERTIES FOLDER Oxsomi/test/formats)
 	target_include_directories(OxC3_formats_oiPL_test PUBLIC "../../../include")
 	add_test(NAME OxC3_formats_oiPL_test COMMAND OxC3_formats_oiPL_test)
+	set_tests_properties(OxC3_formats_oiPL_test PROPERTIES FAIL_REGULAR_EXPRESSION "${OXC3_LEAK_REGEX}")
 
 endif()

@@ -179,7 +179,8 @@ jobs:
     #
     # Leak detection runs on the Linux sanitizer legs, with third-party leaks suppressed; detect_leaks is 0 on the
     # other legs. Apple clang's AddressSanitizer has no LeakSanitizer, so the macOS jobs built without sanitizers
-    # run every suite under Apple's leaks tool instead. Windows has no leak check yet.
+    # run every suite under Apple's leaks tool instead. On every OS, Windows included, a ctest suite also fails when the
+    # engine reports leaked allocations at the platform cleanup.
     #
     # detect_odr_violation=0: OxC3 deliberately links its core static libs into both the executable and a
     # shared module (the shader compiler .so/.dylib, dynamic graphics), so a file-scope global like

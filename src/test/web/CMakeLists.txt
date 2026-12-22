@@ -74,3 +74,5 @@ add_test(
 	COMMAND OxC3_wtest
 		-packages "${testRoot}/../build/$<CONFIG>/web"
 )
+
+set_tests_properties(OxC3_wtest PROPERTIES FAIL_REGULAR_EXPRESSION "${OXC3_LEAK_REGEX}")

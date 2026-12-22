@@ -50,6 +50,7 @@ foreach(target oxc3_c oxc3_cpp)
 	if(NOT ANDROID)
 		add_test(NAME ${target} COMMAND ${target})
 		set_tests_properties(${target} PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:${target}>")
+		set_tests_properties(${target} PROPERTIES FAIL_REGULAR_EXPRESSION "${OXC3_LEAK_REGEX}")
 	endif()
 
 endforeach()
