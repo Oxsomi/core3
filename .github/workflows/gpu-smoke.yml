@@ -90,7 +90,7 @@ jobs:
               if (desc.vendor, desc.device) == (0x1002, want): break
               i += 1
           print(f"{desc.name}, {desc.vram >> 20} MiB")
-          hr = c.WinDLL("d3d12").D3D12CreateDevice(adapter, 0xb000, iid("189819f1-1db6-4b57-be54-1839339b85f7"), c.byref(dev))
+          hr = c.WinDLL("d3d12").D3D12CreateDevice(adapter, 0xb000, iid("189819f1-1db6-4b57-be54-1821339b85f7"), c.byref(dev))
           if hr < 0: sys.exit(f"::error::D3D12CreateDevice failed: 0x{hr & 0xffffffff:08x}")
           def query(feature, count, first=0):   # CheckFeatureSupport on a struct of 'count' 32 bit values
               data = (c.c_uint * count)(first)
@@ -108,7 +108,7 @@ jobs:
           for k, v in need.items(): print(f"ok    {k}" if v else f"::warning::OxC3 needs {k}, which this card and driver do not have")
 
       - name: Network and hand off folder (Windows)
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}      # also when a check above failed
         shell: powershell
         run: |
           $script:bad = 0
