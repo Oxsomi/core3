@@ -109,9 +109,41 @@ on:
         type: boolean
         required: false
         default: false
+      # A self-hosted runner, whose image already carries what the Linux install steps below add and which runs jobs
+      # without sudo, so those steps are skipped.
+      # It never saves the Conan cache either: only GitHub's own runners write it, so a self-hosted machine can never
+      # put anything into what the hosted jobs restore.
+      self_hosted:
+        type: boolean
+        required: false
+        default: false
+      # The runner whose Conan cache to restore when it isn't this job's own, for a self-hosted image that matches a
+      # hosted one (same OS, same compiler), so dxc comes out of that cache instead of being built from source.
+      cache_runner:
+        type: string
+        required: false
+        default: ''
+      # A folder Debug and Release each hand their built tree off to, as a subfolder named after the configuration,
+      # for jobs on other machines to run suites from without building (see _handoff_test.yml).
+      handoff:
+        type: string
+        required: false
+        default: ''
+      # build.py flags for the ctest pass of each host configuration, such as a label filter that leaves the suites
+      # a hand off carries elsewhere to the jobs that run them there.
+      ctest_flags:
+        type: string
+        required: false
+        default: ''
     secrets:
       WEBHOOK_URL:
         required: true
+    outputs:
+      # The folder this run's build handed off to, for the jobs that test from it.
+      # They take it from here rather than spelling it out again, because a rerun of only those jobs carries a
+      # newer run attempt while the build it tests is still the one this output came from.
+      handoff:
+        value: ${{ jobs.build.outputs.handoff }}
 
 # `inputs.os` selects what is built (android vs. a host build), `runner.os` selects the host toolchain to install.
 # They're independent, because android is cross compiled from all three hosts.
@@ -120,8 +152,14 @@ on:
 jobs:
   build:
     name: ${{ inputs.name }}
-    runs-on: ${{ inputs.runner }}
+
+    # A runner name, or a JSON array of labels for a self-hosted machine picked by what it has.
+
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
     container: ${{ inputs.container }}
+
+    outputs:
+      handoff: ${{ inputs.handoff }}
 
     # A hung job held its runner (one of the few macOS slots) for GitHub's 6 hour default. A cold run takes 25-35
     # minutes before its three build and test passes, so the limit stays well above that; android also boots an emulator.
@@ -129,11 +167,12 @@ jobs:
 
     # github.workflow resolves to the caller's name inside a reusable workflow, which the webhook step at the
     # bottom already relies on, so this one block gives each of the 30 configurations its own group.
+    # hook_name is in it too, for a caller with more than one job in it; each has a hook name of its own.
     # Without it a superseded push leaves 30 jobs running to completion, each writing a cache entry, which is
     # a large part of why the caches evict each other.
 
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
       cancel-in-progress: true
 
     # Only meaningful for a job that built with -asan/-ubsan, harmless (empty) everywhere else.
@@ -219,7 +258,7 @@ jobs:
       # command with exit 100 even though every index we need refreshed fine. One retry for real hiccups,
       # then the installs below are the actual gate and fail loudly if a package can't be resolved.
       - name: Install Conan (Linux)
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: |
           sudo apt-get update -y || (sleep 10 && sudo apt-get update -y) || true
           sudo apt-get install -y python3-pip
@@ -234,13 +273,13 @@ jobs:
       # wayland-protocols supplies the protocol xml that packages/xdg_shell and packages/xdg_decoration used to
       # download from freedesktop, which now answers CI with an Anubis challenge instead of the file.
       - name: Install Wayland deps
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: sudo apt-get install --no-install-recommends libwayland-dev libxkbcommon-dev wayland-protocols
 
       # The decimal comma tests (string, JSON, OBJ, PLY and HDR writers) need a locale whose decimal point isn't
       # '.', and the hosted image only generates C and en_US. Without one they run in the C locale and say so.
       - name: Generate a decimal comma locale
-        if: inputs.os != 'steamos' && runner.os == 'Linux'
+        if: inputs.os != 'steamos' && runner.os == 'Linux' && !inputs.self_hosted
         run: |
           sudo apt-get install --no-install-recommends -y locales
           sudo locale-gen de_DE.UTF-8
@@ -378,8 +417,11 @@ jobs:
       # Restore here, save after the prune step below: actions/cache saves only when the job succeeds, so a job that
       # fails every run (a toolchain break, a deterministic test failure) never saved and rebuilt from cold each time.
       # A cancelled run (a superseded push) does not save: its store may be half filled.
+      # cache_runner stands in for the runner in both keys, so a self-hosted job restores the hosted cache it names.
+      # A runner given as a list of labels needs one: a cache key can't hold the commas in it.
       - name: Restore Conan packages
         id: conan-cache
+        if: inputs.cache_runner != '' || !startsWith(inputs.runner, '[')
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2/p
@@ -388,8 +430,8 @@ jobs:
           # 16 groups (~11 GB) on edits that cannot alter a single dependency package id.
           # The profiles are in because they pin compiler versions: bumping one changes every package id, which
           # would otherwise hit an unchanged key, find nothing useful, rebuild, and never save.
-          key: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
-          restore-keys: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-
+          key: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
+          restore-keys: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-
 
       # emsdk pinned rather than 'latest': docs/bug_wasm64_o3_constfold.md records an LLVM wasm64 -O3
       # miscompile against a specific emsdk, and the workaround is validated per version, so a silent
@@ -655,9 +697,15 @@ jobs:
           fi
           grep "SUMMARY" "$RUNNER_TEMP/leak.log"
 
+      # With handoff set, Debug and Release each hand their tree off as soon as it is built, under the name their step
+      # gives it, and run their own ctest pass afterwards. The SIMD fallback rebuilds into the tree Release just used,
+      # so Release's hand off can't wait until every configuration is built.
+      # The SIMD fallback itself is not handed off: SIMD only changes code on the CPU, which its own ctest pass here
+      # covers, so its device suites on another machine would only repeat Release's.
+
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
+        run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/debug"', inputs.handoff) || '' }}
 
       # Apple's leaks tool reads the allocation stacks MallocStackLogging records, so the suites run as built.
       # It first has to report a program that leaks on purpose, so a tool that finds nothing can't pass for a clean run.
@@ -685,11 +733,11 @@ jobs:
 
       - name: Build Release
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }}
+        run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
 
       - name: Build Release (SIMD fallback)
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }}
+        run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
       # A segfault only reaches the log through the engine's own signal handler, which can't symbolize a frame
@@ -697,13 +745,14 @@ jobs:
       # On failure, every test ctest recorded as failed is rerun once under gdb, which names the frames in the
       # driver's own libraries as well. Diagnostic only: it runs after the job has already failed, from the
       # binary's own directory so it finds its packages, and it never changes the job's result.
+      # A gdb that is already there is used as is, which is the only way on a runner without sudo.
 
       - name: Backtrace failed tests (Linux)
         if: failure() && runner.os == 'Linux' && inputs.os != 'android' && inputs.os != 'web'
         continue-on-error: true
         shell: bash
         run: |
-          sudo apt-get install -y gdb >/dev/null || exit 0
+          command -v gdb >/dev/null || sudo apt-get install -y gdb >/dev/null || exit 0
           for failed in $(find build -name LastTestsFailed.log 2>/dev/null); do
             cut -d: -f2 "$failed" | while read -r test; do
               exe=$(find build -type f -name "$test" -perm -u+x 2>/dev/null | head -1)
@@ -768,8 +817,9 @@ jobs:
       # Saved from main only and restored everywhere: every branch saving its own copy of the same key filled the
       # repository's 10 GB cache with duplicates and evicted main's entries, so branches then started cold.
       # A branch whose dependencies differ from main's rebuilds them until main has them.
+      # Never from a self-hosted runner, see the self_hosted input.
       - name: Save Conan packages
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.conan-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.conan-cache.outputs.cache-hit != 'true' && !inputs.self_hosted }}
         uses: actions/cache/save@v4
         with:
           path: ~/.conan2/p
@@ -778,101 +828,11 @@ jobs:
       # ── Discord notification ───────────────────────────────────────────────
       # continue-on-error, because ~25 jobs fire this at once on every push and Discord throttles some of them.
       # A notification hiccup must never turn a green build red.
-      # The curl retries with backoff first, then the step gives up gracefully.
       - name: Send Webhook Notification
         if: always()
         continue-on-error: true
-        shell: bash
-        env:
-          JOB_STATUS: ${{ job.status }}
-          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
-          HOOK_OS_NAME: ${{ inputs.hook_name }}
-          WORKFLOW_NAME: ${{ github.workflow }}
-          # Everything below is there to say WHICH build the status belongs to.
-          # Around 25 notifications land per push, and pushes often follow each other closely, so a status on
-          # its own doesn't identify what it was the status of.
-          # These are passed as env rather than interpolated into the script, since a ${{ }} inside run: is
-          # substituted as source text and anything quote-like in it would rewrite the script.
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          COMMIT_SHA: ${{ github.sha }}
-          # Only push events carry a head_commit, so this is empty for a dispatched nightly and the subject is
-          # then simply left out.
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-          ACTOR: ${{ github.actor }}
-          REPO_NAME: ${{ github.repository }}
-          SERVER_URL: ${{ github.server_url }}
-          API_URL: ${{ github.api_url }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Post directly to the Discord webhook
-          if [ -z "$WEBHOOK_URL" ]; then
-            echo "WEBHOOK_URL not set; skipping Discord notification"
-            exit 0
-          fi
-
-          # A commit subject is arbitrary text and routinely holds quotes and backslashes, either of which
-          # would close the JSON string early and make Discord reject the payload as malformed.
-          # The backslash has to be escaped before the quote, or this would re-escape what it just added.
-          # Control characters cannot appear raw inside a JSON string at all, so they are dropped.
-          jsonEscape() {
-            printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '[:cntrl:]'
-          }
-
-          # Kept in a variable because a bare backtick would open a command substitution inside the
-          # double quoted strings below.
-          BT='`'
-
-          COLOR=$([ "$JOB_STATUS" = "success" ] && echo 3066993 || echo 15158332)
-          RUN_URL="$SERVER_URL/$REPO_NAME/actions/runs/$RUN_ID"
-          SHORT_SHA=$(printf '%s' "$COMMIT_SHA" | cut -c1-8)
-
-          # First line only and clipped: an embed field value caps out at 1024 characters and the commit
-          # bodies in this repo run well past that.
-          SUBJECT=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-140)
-
-          FIELDS="{\"name\":\"Commit\",\"value\":\"[${BT}${SHORT_SHA}${BT}]($SERVER_URL/$REPO_NAME/commit/$COMMIT_SHA)"
-
-          if [ -n "$SUBJECT" ]; then
-            FIELDS="$FIELDS $(jsonEscape "$SUBJECT")"
-          fi
-
-          FIELDS="$FIELDS\"}"
-          FIELDS="$FIELDS,{\"name\":\"Branch\",\"value\":\"${BT}$(jsonEscape "$REF_NAME")${BT}\",\"inline\":true}"
-          FIELDS="$FIELDS,{\"name\":\"Trigger\",\"value\":\"$(jsonEscape "$EVENT_NAME") by $(jsonEscape "$ACTOR")\",\"inline\":true}"
-
-          # No workflow here is pull_request triggered, so a PR number can only come from asking which pull
-          # requests contain this commit.
-          # Only the number is read, and with grep rather than jq. jq is on every runner image the matrix
-          # currently uses, so this is not about availability: a PR number is plain digits, which grep matches
-          # exactly, and that keeps the step free of a JSON parser it would otherwise only need for this.
-          # The PR title is deliberately left out for the same reason. Rendering it means un-escaping it back
-          # out of the JSON, which does need a real parser, and the linked number already says which PR it is.
-          # Best effort throughout: no token, no network or no matching PR each just leave the field off.
-          if [ -n "$GH_TOKEN" ]; then
-
-            PR_JSON=$(curl -fsS --max-time 10 \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "$API_URL/repos/$REPO_NAME/commits/$COMMIT_SHA/pulls" 2>/dev/null || true)
-
-            # The first "number" in the response is the pull request's own. A milestone carries one too, but
-            # it sits far later in the object, so first match wins is right rather than merely convenient.
-            PR_NUM=$(printf '%s' "$PR_JSON" \
-              | grep -o '"number"[[:space:]]*:[[:space:]]*[0-9]\+' \
-              | head -n 1 \
-              | grep -o '[0-9]\+$' || true)
-
-            if [ -n "$PR_NUM" ]; then
-              FIELDS="$FIELDS,{\"name\":\"Pull request\",\"value\":\"[#$PR_NUM]($SERVER_URL/$REPO_NAME/pull/$PR_NUM)\",\"inline\":true}"
-            fi
-          fi
-
-          # The title carries the run link, since an embed title only becomes clickable through its url and
-          # markdown does not render there.
-          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -H "Content-Type: application/json" \
-            -d "{\"embeds\":[{\"title\":\"$(jsonEscape "$WORKFLOW_NAME") ($(jsonEscape "$HOOK_OS_NAME"))\",\"url\":\"$RUN_URL\",\"description\":\"Status: ${JOB_STATUS}\",\"color\":${COLOR},\"fields\":[${FIELDS}],\"footer\":{\"text\":\"Run #${RUN_NUMBER} - attempt ${RUN_ATTEMPT}\"}}]}" \
-            "$WEBHOOK_URL"
+        uses: ./.github/actions/discord_notify
+        with:
+          webhook_url: ${{ secrets.WEBHOOK_URL }}
+          status: ${{ job.status }}
+          hook_name: ${{ inputs.hook_name }}

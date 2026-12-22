@@ -71,6 +71,23 @@ Bool DLFile_canReadFullyLoaded(const DLFile *file) {
 	return true;
 }
 
+Bool DLFile_validateNames(const DLFile *names, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	for(U64 i = 0; i < DLFile_entryCount(names); ++i)
+		if(DLFile_entrySize(names, i) >= DLFile_smallLen)
+			retError(clean, Error_outOfBounds(
+				0, DLFile_entrySize(names, i), DLFile_smallLen, "DLFile_validateNames()::names contains a name that's too long"
+			));
+
+	if(!DLFile_canReadFullyLoaded(names))
+		retError(clean, Error_invalidParameter(0, 0, "DLFile_validateNames()::names are too large to be loaded at once"));
+
+clean:
+	return s_uccess;
+}
+
 Bool DLFile_read(
 	StreamRef *file,
 	U64 *startOffset,
