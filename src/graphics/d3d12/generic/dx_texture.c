@@ -333,9 +333,11 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 
 			gotoIfError3(clean, AllocationBuffer_create(&bufferCreate, true, e_rr));
 
+			//A dedicated block holds one allocation at offset 0, so it asks for no alignment inside
+
 			const AllocationBufferAllocate allocate = (AllocationBufferAllocate) {
 				.allocationBuffer = allocBuf,
-				.alignment = allocInfo.Alignment,
+				.alignment = 1,
 				.isNonLinearResource = false,
 				.alloc = alloc
 			};
