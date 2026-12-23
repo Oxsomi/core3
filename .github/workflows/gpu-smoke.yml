@@ -35,7 +35,6 @@ jobs:
         exclude:      # no Windows image yet: remove a line once its card is ready
           - { os: windows, gpu: polaris }
           - { os: windows, gpu: rdna1 }
-          - { os: windows, gpu: rdna2 }
 
     env:
       DEVICE: ${{ fromJSON('{"polaris":"67df","rdna1":"731f","rdna2":"743f","rdna3":"7480","rdna4":"7590"}')[matrix.gpu] }}
