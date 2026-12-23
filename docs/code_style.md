@@ -248,7 +248,7 @@ For example, `render: scene gpu | types` lets files under src/render and include
 from render, scene, gpu, their transitive module dependencies and types. External roots are local to
 the declaring module. An include without a folder is always allowed. One that starts with ./ or ../ is resolved from the
 file it is in, and any other one has to start with a module or an external root. Every module needs a directory under src.
-Unknown dependencies, duplicate modules and dependency cycles fail configuration.
+Unknown dependencies, duplicate modules and dependency cycles fail the check.
 
 `src/tools/check_docs.py` checks the markdown docs, except `docs/proposals/`, `docs/roadmap.md` and `Changelog.md`. An OxC3-style name (uppercase first letter, an underscore and a lowercase letter, e.g. `CharString_parseDec`) in a code span or in a fenced block that is untagged or tagged as C, C++, HLSL, CMake or Python must occur as a word in the code. A name that is deliberately not real goes in `PLACEHOLDER_NAMES` in the script, with the reason. Relative links must point at an existing file or directory and their `#anchor` at a heading of the target, using GitHub's slugs. `docs/OxC3_tool.md` must name every category, operation, format, flag and parameter the CLI defines in `src/tools/oxc3_cli/operations.c`, and every OxC3 flag it shows must exist there. The accepted and rejected examples in `src/tools/test_check_docs.py` run with the docs build target and as `OxC3_docs_test` in CTest.
 

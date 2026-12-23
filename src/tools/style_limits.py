@@ -174,12 +174,20 @@ def _count_parameters(tokens, pairs, start, ignore):
     return _count_declarators(words, ignore)
 
 
+# Specifiers whose bracket is neither a function's parameters nor part of the declaration.
+
+_ATTRIBUTE_SPECIFIERS = ("alignas", "_Alignas", "__declspec", "__attribute__")
+
+
 def _members(statement):
     """Count the data members that one statement in a class declares."""
     if not statement or statement[0] in ("using", "typedef", "static", "friend", "enum", "class", "struct", "union"):
         return 0
 
-    # A bracket before any = is a function.
+    # A bracket before any = is a function, as is an operator, whose name may hold the =.
+    if "operator" in statement:
+        return 0
+
     if "(" in statement and ("=" not in statement or statement.index("(") < statement.index("=")):
         return 0
 
@@ -256,14 +264,24 @@ def _declarations(tokens, pairs, start, end, limits, brace_semicolon, in_class=F
             statement = []
             parameters = None
 
+        # An attribute is skipped together with its bracket, so it isn't taken for a function.
+
+        elif word in _ATTRIBUTE_SPECIFIERS and at + 1 in pairs:
+            at = pairs[at + 1] + 1
+            continue
+
         # Anything else belongs to the statement. The first bracket after a name opens the parameters of a function.
+        # An operator's name may end in punctuation; the () of operator() is still part of the name.
 
         else:
 
             opens = word == "(" and close is not None and parameters is None
-            after_name = statement and tokens[at - 1].kind == "identifier" and statement[-1] != "requires"
+            is_operator = "operator" in statement
+            after_name = statement and statement[-1] not in ("requires", "operator") and (
+                is_operator or tokens[at - 1].kind == "identifier"
+            )
 
-            if opens and after_name and "=" not in statement:
+            if opens and after_name and (is_operator or "=" not in statement):
                 parameters = at
 
             statement.append(word)
