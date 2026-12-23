@@ -53,16 +53,20 @@ void *Platform_getDataImpl(void *ptr) { (void) ptr; return (struct android_app*)
 typedef struct AWindowManager {
 	struct android_app *app;
 	I32 wakeupPipe[2];    //read end registered on the looper, write end used by WindowManager_wakeup
+	Bool wakeupPending;   //Set when a wakeup is read, cleared by the wait it ends
 } AWindowManager;
 
 //Drains the wakeup pipe; returning 1 keeps the fd registration alive.
 static int AWindowManager_onWakeup(int fd, int events, void *data) {
 
-	(void) events; (void) data;
+	(void) events;
 
 	C8 buf[32];
 
-	while(read(fd, buf, sizeof(buf)) > 0);
+	//Any poll can run this, also the one in WindowManager_updateExt, so the wakeup is latched for the next wait.
+
+	while(read(fd, buf, sizeof(buf)) > 0)
+		((AWindowManager*) data)->wakeupPending = true;
 
 	return 1;
 }
@@ -76,6 +80,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 	AWindowManager *amanager = (AWindowManager*) w->platformData.ptrNonConst;
 	amanager->app = (struct android_app*) Platform_instance->data;
 	amanager->wakeupPipe[0] = amanager->wakeupPipe[1] = -1;
+	amanager->wakeupPending = false;
 
 	//Without the pipe WindowManager_wakeup refuses, and the wait caps at 16 ms like the headless path.
 
@@ -85,7 +90,7 @@ Bool WindowManager_createNative(WindowManager *w, Error *e_rr) {
 			!(amanager->app && amanager->app->looper) ||
 			ALooper_addFd(
 				amanager->app->looper, amanager->wakeupPipe[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT,
-				AWindowManager_onWakeup, NULL
+				AWindowManager_onWakeup, amanager
 			) < 0
 		) {
 			close(amanager->wakeupPipe[0]);
@@ -263,14 +268,17 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 
 	//Without the registered pipe there is no wakeup source, so the poll caps at 16 ms.
 
-	const AWindowManager *amanager = (const AWindowManager*) manager->platformData.ptr;
+	AWindowManager *amanager = (AWindowManager*) manager->platformData.ptrNonConst;
 	const Bool pipeRegistered = amanager && amanager->wakeupPipe[0] >= 0;
 
 	const U64 waitMs = pipeRegistered
 		? WindowManager_waitMs(timeout, false, I32_MAX - 1)
 		: WindowManager_waitMs(timeout, true, 16);
 
-	const I32 ms = waitMs == U64_MAX ? -1 : (I32) waitMs;
+	//A wakeup that another poll already read still ends this wait.
+
+	const Bool woken = amanager && amanager->wakeupPending;
+	const I32 ms = woken ? 0 : (waitMs == U64_MAX ? -1 : (I32) waitMs);
 
 	int events;
 	struct android_poll_source *source;
@@ -279,6 +287,9 @@ Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
 
 	if(pollResult == ALOOPER_POLL_ERROR)
 		retError(clean, Error_platformError(0, 0, "WindowManager_waitExt() ALooper_pollOnce() failed"));
+
+	if(amanager)
+		amanager->wakeupPending = false;
 
 	if(pollResult >= 0 && source)
 		source->process(app, source);

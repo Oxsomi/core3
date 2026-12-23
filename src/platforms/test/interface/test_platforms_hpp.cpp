@@ -809,7 +809,7 @@ extern "C" void Test_platformsWaitNativeCommon(oxc::c::Test *t, oxc::c::WindowMa
 	);
 }
 
-//The two wake rows, for a manager with a registered wake source.
+//The wake rows, for a manager with a registered wake source.
 
 extern "C" void Test_platformsWaitWakeNative(oxc::c::Test *t, oxc::c::WindowManager *manager) {
 
@@ -824,6 +824,17 @@ extern "C" void Test_platformsWaitWakeNative(oxc::c::Test *t, oxc::c::WindowMana
 	Test_assert(
 		t, "wakeupPending", WindowManager_wakeup(manager) &&
 		WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - queuedStart < SECOND
+	);
+
+	if(!Test_assert(t, "waitEventsDrainStep", WindowManager_waitEvents(manager, 0, &t->err)))
+		return;
+
+	const Bool stepped = WindowManager_wakeup(manager) && WindowManager_step(manager, NULL, &t->err);
+	const Ns steppedStart = Time_now();
+
+	Test_assert(
+		t, "wakeupKeptOverStep", stepped &&
+		WindowManager_waitEvents(manager, 3 * SECOND, &t->err) && Time_now() - steppedStart < SECOND
 	);
 
 	if(!Test_assert(t, "waitEventsDrainWorker", WindowManager_waitEvents(manager, 0, &t->err)))

@@ -555,7 +555,7 @@ clean:
 //and fails while this thread still has events queued, so the loop drains those first; the poll with a
 //zero timeout then asks whether anything is actually waiting, and only then is the socket read. Nothing
 //here waits on the compositor, and events that have arrived are still dispatched the same frame.
-//The wakeup fd is in the same poll set, so a wakeup from another thread is consumed here too.
+//The wakeup fd isn't read here, so a wakeup stays pending until the next wait.
 
 void WindowManager_updateExt(WindowManager *manager) {
 
@@ -571,17 +571,12 @@ void WindowManager_updateExt(WindowManager *manager) {
 
 	wl_display_flush(display);
 
-	struct pollfd pfds[2] = {
-		(struct pollfd){ .fd = wl_display_get_fd(display), .events = POLLIN },
-		(struct pollfd){ .fd = lmanager->wakeupFd,         .events = POLLIN }
-	};
+	struct pollfd pfd = (struct pollfd){ .fd = wl_display_get_fd(display), .events = POLLIN };
 
-	if(poll(pfds, 2, 0) > 0 && (pfds[0].revents & POLLIN))
+	if(poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
 		wl_display_read_events(display);
 
 	else wl_display_cancel_read(display);
-
-	LWindowManager_drainWakeup(lmanager);
 
 	wl_display_dispatch_pending(display);
 }

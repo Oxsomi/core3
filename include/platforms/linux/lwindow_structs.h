@@ -74,7 +74,7 @@ typedef struct LWindowManager {
 	struct wl_cursor       *cursors[9];          //One per resize edge + default
 	struct wl_surface      *cursorSurface;
 
-	//eventfd that WindowManager_wakeup writes to; in the poll set of both updateExt and waitExt
+	//eventfd that WindowManager_wakeup writes to; in the poll set of waitExt
 	I32 wakeupFd;
 	U32 pad0;
 
