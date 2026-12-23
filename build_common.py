@@ -1143,10 +1143,12 @@ def writeHandoff(folder, testDir, mode, flags):
 		print(f"-- Error: ctest lists nothing to hand off in {testDir}", file=sys.stderr)
 		sys.exit(1)
 
-	parent = os.path.dirname(os.path.realpath(folder))
+	# Not realpath: on Windows it fails for a folder that a VM shares with its host (WinError 1005).
+
+	folder = os.path.abspath(folder)
+	parent, name = os.path.split(folder)
 	os.makedirs(parent, exist_ok=True)
 
-	name = os.path.basename(folder)
 	staging = os.path.join(parent, f".{name}.{uuid.uuid4().hex}")
 	archivePath = os.path.join(staging, HANDOFF_ARCHIVE)
 
@@ -1173,11 +1175,7 @@ def writeHandoff(folder, testDir, mode, flags):
 			json.dump(manifest, f, indent=2)
 
 		size = os.path.getsize(archivePath)
-
-		# Named through parent rather than folder, which can reach it over a link: on Windows that would be a rename
-		# between two drive letters.
-
-		os.rename(staging, os.path.join(parent, name))
+		os.rename(staging, folder)
 
 	except BaseException:
 		shutil.rmtree(staging, ignore_errors=True)
