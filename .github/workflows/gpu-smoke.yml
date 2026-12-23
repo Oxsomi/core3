@@ -102,6 +102,9 @@ jobs:
           o, o1, o5, o6, o7, o8, o12 = query(0, 15), query(8, 6), query(27, 3), query(30, 5), query(32, 2), query(36, 1), query(41, 3)
           print(f"feature level {fl.max >> 12 & 15}_{fl.max >> 8 & 15}, shader model {sm >> 4}.{sm & 15}, wave size {o1[1]} to {o1[2]}")
           print(f"tiers: tiled resources {o[3]}, binding {o[4]}, heap {o[14]}, ray tracing {o5[2] / 10}, mesh shader {o7[0] / 10}, VRS {o6[2]}")
+          o16 = (c.c_uint * 2)()                # D3D12_OPTIONS16, asked directly: a runtime that doesn't know it isn't a "no"
+          known = call(dev, 13, 45, c.byref(o16), c.sizeof(o16)) >= 0
+          print(f"GPU upload heaps (D3D12's ReBAR): {('yes' if o16[1] else 'no') if known else 'this D3D12 runtime does not say'}")
           need = {"shader model 6.5": sm >= 0x65, "TypedUAVLoadAdditionalFormats": o[6], "OutputMergerLogicOp": o[1], "WaveOps": o1[0],
                   "Int64ShaderOps": o1[5], "UnalignedBlockTexturesSupported": o8[0], "EnhancedBarriersSupported": o12[1]}
           for k, v in need.items(): print(f"ok    {k}" if v else f"::warning::OxC3 needs {k}, which this card and driver do not have")

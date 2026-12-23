@@ -303,11 +303,13 @@ Bool DX_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 				device, &cpuSided, allocInfo.Alignment, EResourceType_Undefined, false, false, false, false
 			);
 
+			block.isVideoMemory = DxGraphicsDevice_heapInVideoMemory(device, &heap);
+
 			const Bool forbidden = DxGraphicsDevice_forbidsOverBudget(device);
 
 			if(forbidden) {
 				gotoIfError3(clean, DxGraphicsDevice_checkBudget(
-					device, DxGraphicsDevice_heapInVideoMemory(device, &heap), allocInfo.SizeInBytes, e_rr
+					device, block.isVideoMemory, allocInfo.SizeInBytes, e_rr
 				));
 
 				heap.Flags |= D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT;
