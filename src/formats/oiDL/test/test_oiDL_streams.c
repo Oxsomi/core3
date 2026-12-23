@@ -371,6 +371,7 @@ void Test_DLRoundtripStream(Test *t) {
 		Test_assert(t, "[2] len 3",              DLFile_entrySize(&f, 2) == 3);
 
 		Error noOffset = Error_none();
+
 		Test_assert(
 			t, "write without offset names it",
 			!DLFile_write(&f, t->alloc, NULL, NULL, I32x4_zero(), NULL, &noOffset) &&

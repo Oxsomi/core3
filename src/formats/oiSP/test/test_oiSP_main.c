@@ -358,6 +358,7 @@ void Test_SPFileValidate(Test *t) {
 		Test_assert(t, "noIssues", issues.length == 0);
 
 		Error noOffset = Error_none();
+
 		Test_assert(
 			t, "write without offset names it",
 			!SPFile_write(&sp, t->alloc, NULL, NULL, &noOffset) &&

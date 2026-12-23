@@ -277,6 +277,7 @@ void Test_SRReadFwdDeclare(Test *t) {
 			Test_assert(t, "fwd link survives", ok && result.nodes.ptr[0].fwdBckDeclareNode == 1);
 
 			Error noOffset = Error_none();
+
 			Test_assert(
 				t, "write without offset names it",
 				!SRFile_write(&sr, t->alloc, NULL, NULL, &noOffset) &&
