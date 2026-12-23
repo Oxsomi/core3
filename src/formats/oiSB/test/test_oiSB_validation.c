@@ -360,6 +360,13 @@ static void Test_SBFileInterleavedHash(Test *t) {
 
 	Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &type, &stream, &t->err));
 	Test_assert(t, "write", SBFile_write(&sb, t->alloc, stream, &writeOff, &t->err));
+
+	Error noOffset = Error_none();
+	Test_assert(
+		t, "write without offset names it",
+		!SBFile_write(&sb, t->alloc, NULL, NULL, &noOffset) &&
+		noOffset.paramId == 3
+	);
 	Test_assert(t, "read", SBFile_read(stream, &readOff, false, t->alloc, &readBack, &t->err));
 	Test_assert(t, "hash survives table ordering", sb.hash == readBack.hash);
 	Test_assert(t, "equal after round trip", SBFile_equals(&sb, &readBack));

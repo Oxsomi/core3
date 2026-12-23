@@ -357,6 +357,13 @@ void Test_SPFileValidate(Test *t) {
 		Test_assert(t, "validateClean", SPFile_validate(&sp, pipelineId, &files, stages, t->alloc, &issues, &t->err));
 		Test_assert(t, "noIssues", issues.length == 0);
 
+		Error noOffset = Error_none();
+		Test_assert(
+			t, "write without offset names it",
+			!SPFile_write(&sp, t->alloc, NULL, NULL, &noOffset) &&
+			noOffset.paramId == 3
+		);
+
 		//Declaring fewer targets than the pixel stage writes can't be compiled.
 
 		SPFile_graphicsStateMut(&sp, pipelineId)->renderTargetCount = 1;
