@@ -20,11 +20,10 @@
 
 //types/base/test/test_types_base_thread_hpp.cpp
 
-#include "types/base/thread.hpp"
-#include "types/base/time.hpp"
-
 #include <utility>
 #include <stdio.h>
+#include "types/base/thread.hpp"
+#include "types/base/time.hpp"
 #include "types/base/error.hpp"
 
 namespace oxc { namespace c {
