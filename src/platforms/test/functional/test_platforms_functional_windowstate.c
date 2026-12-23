@@ -30,7 +30,6 @@
 //F17. Min/max size enforcement (virtual clamp + physical compositor enforcement)
 //F20. Borderless window
 //F21. Transparent window (per-pixel alpha)
-//F23. Blocking wait and wakeup
 
 #include "test_platforms_functional_shared.h"
 #include "platforms/platform.h"
@@ -1007,25 +1006,6 @@ clean:
 	RefPtr_dec(&wRef);
 }
 
-#if _PLATFORM_TYPE != PLATFORM_WEB
-
-	static void Test_waitWakeup(Test *t) {
-
-		Test_setModule(t, "F23/WaitWakeup");
-
-		const Bool stepped =
-			WindowManager_wakeup(&windowManager) && WindowManager_step(&windowManager, NULL, &t->err);
-
-		const Ns start = Time_now();
-
-		Test_assert(
-			t, "wakeupKeptOverStep", stepped &&
-			WindowManager_waitEvents(&windowManager, 3 * SECOND, &t->err) && Time_now() - start < SECOND
-		);
-	}
-
-#endif
-
 void Test_functionalWindowState(Test *t) {
 	Test_fullScreen(t);
 	Test_resizeVirtual(t);
@@ -1038,7 +1018,9 @@ void Test_functionalWindowState(Test *t) {
 	Test_borderless(t);
 	Test_transparent(t);
 
-	#if _PLATFORM_TYPE != PLATFORM_WEB
-		Test_waitWakeup(t);
-	#endif
+	Test_setModule(t, "F23/WaitWakeup");
+	const Bool stepped = WindowManager_wakeup(&windowManager) && WindowManager_step(&windowManager, NULL, &t->err);
+	const Ns start = Time_now();
+	Test_assert(t, "wakeupKeptOverStep", stepped && WindowManager_waitEvents(&windowManager, 3 * SECOND, &t->err));
+	Test_assert(t, "keptWakeupEndsWait", Time_now() - start < SECOND);
 }

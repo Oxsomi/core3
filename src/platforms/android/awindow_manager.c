@@ -60,7 +60,6 @@ typedef struct AWindowManager {
 static int AWindowManager_onWakeup(int fd, int events, void *data) {
 
 	(void) events;
-
 	C8 buf[32];
 
 	//Any poll can run this, also the one in WindowManager_updateExt, so the wakeup is latched for the next wait.
