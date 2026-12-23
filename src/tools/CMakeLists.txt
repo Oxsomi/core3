@@ -37,6 +37,13 @@ if(EnableTests AND Python3_Interpreter_FOUND)
 	)
 endif()
 
+if(EnableTests)
+	add_test(
+		NAME OxC3_style_args_test
+		COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_style_check_args.cmake"
+	)
+endif()
+
 add_custom_target(check_docs ALL
 	COMMAND ${CMAKE_COMMAND} -E echo "-- Running OxC3 docs check..."
 	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_check_docs.py
