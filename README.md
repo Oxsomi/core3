@@ -87,9 +87,9 @@ validation on:
 
 Each workflow builds once, on a machine without a GPU, and then runs the suites that need a device in one job per card.
 The other suites give the same result on any device, so they run once in the build instead. The cards run Debug and
-Release; the SIMD fallback only changes code on the CPU, so it is tested in the build alone. Each card's job runs from
-the build's hand off rather than building anything (`-ctest_stage run` and `-handoff` below), which keeps a card busy
-only while its suites run.
+Release; the SIMD fallback only changes code on the CPU, so the hosted workflow with the same build covers it. Each
+card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and `-handoff` below),
+which keeps a card busy only while its suites run.
 
 ## Modules
 

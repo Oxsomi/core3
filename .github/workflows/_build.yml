@@ -668,10 +668,10 @@ jobs:
       # fallback build below (which reuses the same output directory) cannot overwrite what gets uploaded.
 
       # With handoff set, Debug and Release each hand their tree off as soon as it is built, under the name their step
-      # gives it, and run their own ctest pass afterwards. The SIMD fallback rebuilds into the tree Release just used,
-      # so Release's hand off can't wait until every configuration is built.
-      # The SIMD fallback itself is not handed off: SIMD only changes code on the CPU, which its own ctest pass here
-      # covers, so its device suites on another machine would only repeat Release's.
+      # gives it, and run their own ctest pass afterwards.
+      # A build that hands off skips the SIMD fallback: SIMD only changes code on the CPU, so its device suites on
+      # another machine would repeat Release's, and the hosted workflow with the same build_flags already builds the
+      # fallback and runs every suite on it. A new caller with a handoff needs such a hosted workflow next to it.
 
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
@@ -682,7 +682,7 @@ jobs:
         run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
 
       - name: Build Release (SIMD fallback)
-        if: inputs.os != 'android' && inputs.os != 'web'
+        if: inputs.os != 'android' && inputs.os != 'web' && inputs.handoff == ''
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
