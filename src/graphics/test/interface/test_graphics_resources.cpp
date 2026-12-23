@@ -1151,6 +1151,7 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 		if(dev.api() == EGraphicsApi_Direct3D12) {
 			++bigRegs[0].reg.bindings.arr[EGfxBinaryType_DXIL].binding;
 			Test_assert(t, "pushVisibilityBindingRefused", refused(8, true));
+			--bigRegs[0].reg.bindings.arr[EGfxBinaryType_DXIL].binding;
 		}
 
 		bigRegs[0].reg.registerType = EGfxRegisterType_PushConstants;
