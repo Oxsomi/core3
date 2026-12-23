@@ -187,8 +187,8 @@ Bool Raster_flattenQuad(
 	I64 qx = (I64) ((U64) bx << bShift) + (I64) ((U64) ax << aShift);
 	I64 qy = (I64) ((U64) by << bShift) + (I64) ((U64) ay << aShift);
 
-	I64 px = (I64) x0 << 32;
-	I64 py = (I64) y0 << 32;
+	I64 px = (I64) ((U64) x0 << 32);
+	I64 py = (I64) ((U64) y0 << 32);
 
 	I32 lastX = x0;
 	I32 lastY = y0;

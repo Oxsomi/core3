@@ -293,6 +293,17 @@ extern "C" void Test_rasterQuadSteps(Test *t) {
 		Test_assert(t, "stepsAt", atSegs.length == 4);
 
 	ListRasterSegment_free(&atSegs, t->alloc);
+
+	//Negative start coordinates: the curve's midpoint is (-3, -1) px.
+
+	ListRasterSegment negative = {};
+
+	if(Test_assert(t, "flattenNegative", flattenQuad(PX(-4), PX(-4), PX(-4), 0, 0, 0, &negative, t->alloc, NULL))) {
+		const RasterSegment mid = negative.ptr[negative.length / 2 - 1];
+		Test_assert(t, "negativeMidpoint", mid.x1 == PX(-3) && mid.y1 == PX(-1));
+	}
+
+	ListRasterSegment_free(&negative, t->alloc);
 }
 
 extern "C" void Test_rasterBounds(Test *t) {
