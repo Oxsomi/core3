@@ -21,7 +21,7 @@
 //types/container/test/windows/test_types_container_idle_windows.cpp
 //Measure process CPU time while all workers are idle.
 
-//Windows.h comes first: the C headers the wrappers include inside oxc::c pull in intrinsics it declares globally.
+//The Windows header comes first, so its intrinsics are declared globally before the wrappers pull them into oxc::c.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
