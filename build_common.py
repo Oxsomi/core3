@@ -37,7 +37,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
+import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 
@@ -1146,13 +1146,16 @@ def writeHandoff(folder, testDir, mode, flags):
 	parent = os.path.dirname(os.path.realpath(folder))
 	os.makedirs(parent, exist_ok=True)
 
-	staging = tempfile.mkdtemp(prefix=f".{os.path.basename(folder)}.", dir=parent)
+	name = os.path.basename(folder)
+	staging = os.path.join(parent, f".{name}.{uuid.uuid4().hex}")
 	archivePath = os.path.join(staging, HANDOFF_ARCHIVE)
 
 	try:
 
-		# mkdtemp makes the folder private to this user, and the machines that read it may run as another one.
+		# The machines that read it may run as another user, which a strict umask would keep out.
+		# tempfile.mkdtemp would keep them out on Windows too, through an ACL that chmod can't lift.
 
+		os.mkdir(staging)
 		os.chmod(staging, 0o755)
 
 		# Level 1 already more than halves the binaries; the higher levels take several times as long for a few
@@ -1170,7 +1173,11 @@ def writeHandoff(folder, testDir, mode, flags):
 			json.dump(manifest, f, indent=2)
 
 		size = os.path.getsize(archivePath)
-		os.rename(staging, folder)
+
+		# Named through parent rather than folder, which can reach it over a link: on Windows that would be a rename
+		# between two drive letters.
+
+		os.rename(staging, os.path.join(parent, name))
 
 	except BaseException:
 		shutil.rmtree(staging, ignore_errors=True)

@@ -109,8 +109,8 @@ on:
         type: boolean
         required: false
         default: false
-      # A self-hosted runner, whose image already carries what the Linux install steps below add and which runs jobs
-      # without sudo, so those steps are skipped.
+      # A self-hosted runner, whose image already carries what the install steps below add on Linux and Windows and
+      # which runs jobs without sudo or administrator rights, so those steps are skipped.
       # It never saves the Conan cache either: only GitHub's own runners write it, so a self-hosted machine can never
       # put anything into what the hosted jobs restore.
       self_hosted:
@@ -258,7 +258,7 @@ jobs:
           sudo pip3 install conan --break-system-packages
 
       - name: Install Conan
-        if: inputs.os != 'steamos' && runner.os != 'Linux'
+        if: inputs.os != 'steamos' && runner.os != 'Linux' && !inputs.self_hosted
         uses: turtlebrowser/get-conan@e41c1e039be765c0ed9d9d38cc2a287566e1d8b3 # = main on 2026-10-02 (unchanged since its last commit, 2023-02-28)
 
       # ── Host platform deps ─────────────────────────────────────────────────
@@ -624,7 +624,7 @@ jobs:
       # worth knowing about rather than worth stopping for.
 
       - name: Enable Graphics Tools (the D3D12 debug layer lives there)
-        if: runner.os == 'Windows' && inputs.graphics_validation
+        if: runner.os == 'Windows' && inputs.graphics_validation && !inputs.self_hosted
         shell: pwsh
         run: |
           $cap = Get-WindowsCapability -Online |
@@ -646,7 +646,7 @@ jobs:
           Write-Host "Graphics Tools now: $((Get-WindowsCapability -Online -Name $cap.Name).State)"
 
       - name: Enable Developer Mode (the preview Agility SDK requires it)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.self_hosted
         shell: pwsh
         run: |
           $k = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"

@@ -110,7 +110,8 @@ jobs:
             git clean -ffdxq
 
             # A manifest that can't be read leaves the flags empty, and the command then fails on a hand off it can't match.
-            flags="$("$PYTHON_CMD" -c 'import json, sys; print(json.load(open(sys.argv[1]))["flags"])' "$dir/handoff.json")"
+            # Written without a newline, since Windows would end it in a carriage return that sticks to the last flag.
+            flags="$("$PYTHON_CMD" -c 'import json, sys; sys.stdout.write(json.load(open(sys.argv[1]))["flags"])' "$dir/handoff.json")"
 
             echo "::group::$name"
             HANDOFF_DIR="$dir" HANDOFF_FLAGS="$flags" bash -c "$TEST_COMMAND" 2>&1 | tee "$log"
