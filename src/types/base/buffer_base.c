@@ -394,7 +394,7 @@ Bool Buffer_readAsUTF16(const Buffer buf, U64 i, UnicodeCodePointInfo *codepoint
 	const U16 v0 = Buffer_readU16(buf, i, NULL, NULL);
 	i += 2;
 
-	if (v0 < 0xD800 || v0 > 0xDFFF) {
+	if(v0 < 0xD800 || v0 > 0xDFFF) {
 
 		if(v0 <= 0x7F && !C8_isValidAscii((C8) v0))
 			retError(clean, Error_invalidParameter(0, 0, "Buffer_readAsUTF16()::buf[i] didn't contain valid ascii"));
@@ -434,7 +434,7 @@ Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8
 	if(codepoint >= 0xD800 && codepoint <= 0xDFFF)
 		retError(clean, Error_invalidParameter(2, 0, "Buffer_writeAsUTF16()::codepoint is a surrogate"));
 
-	if (codepoint <= 0xFFFF) {
+	if(codepoint <= 0xFFFF) {
 
 		if(i > Buffer_length(buf) || Buffer_length(buf) - i < 2)
 			retError(clean, Error_outOfBounds(0, i + 2, Buffer_length(buf), "Buffer_writeAsUTF16()::i out of bounds"));
@@ -446,7 +446,7 @@ Bool Buffer_writeAsUTF16(const Buffer buf, U64 i, UnicodeCodePoint codepoint, U8
 		goto clean;
 	}
 
-	if (codepoint <= 0x10FFFF) {
+	if(codepoint <= 0x10FFFF) {
 
 		if(i > Buffer_length(buf) || Buffer_length(buf) - i < 4)
 			retError(clean, Error_outOfBounds(0, i + 4, Buffer_length(buf), "Buffer_writeAsUTF16()::i + 4 out of bounds"));
@@ -519,7 +519,7 @@ clean:
 
 Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16) {
 
-	if (!Buffer_length(buf))
+	if(!Buffer_length(buf))
 		return true;
 
 	threshold = 1 - threshold;
@@ -532,7 +532,7 @@ Bool Buffer_isUnicode(const Buffer buf, F32 threshold, Bool isUTF16) {
 	if(Buffer_length(buf) & (minWidth - 1))
 		return false;
 
-	while (i + minWidth <= Buffer_length(buf)) {
+	while(i + minWidth <= Buffer_length(buf)) {
 
 		UnicodeCodePointInfo info = (UnicodeCodePointInfo) { 0 };
 

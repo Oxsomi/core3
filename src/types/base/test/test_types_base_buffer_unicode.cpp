@@ -191,6 +191,15 @@ extern "C" void Test_bufferUnicode(oxc::c::Test *t) {
 			Buffer_createRefConst(badUtf16, sizeof(badUtf16)), Buffer_createRef(narrow, sizeof(narrow)), &untouched, &err
 		) && err.genericError == EGenericError_InvalidParameter && untouched == 7);
 
+		//A UTF-16 source that ends halfway through a unit
+
+		err = oxc::Error::none();
+		untouched = 7;
+
+		Test_assert(t, "convertOddLength", !Buffer_convertUTF16ToUTF8(
+			Buffer_createRefConst(utf16, 3), Buffer_createRef(narrow, sizeof(narrow)), &untouched, &err
+		) && err.genericError == EGenericError_OutOfBounds && untouched == 7);
+
 		err = oxc::Error::none();
 
 		Test_assert(t, "convert dstBytes NULL", !Buffer_convertUTF8ToUTF16(

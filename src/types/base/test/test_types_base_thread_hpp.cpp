@@ -131,4 +131,12 @@ extern "C" void Test_threadName(oxc::c::Test *test, const oxc::c::Allocator *all
 	err = Error_none();
 	const Bool setInvalid = Thread_setName("A\xC3" "(", &err);
 	Test_assert(test, "name invalid UTF-8", !setInvalid && err.genericError == EGenericError_InvalidParameter);
+
+	err = Error_none();
+	const Bool setNull = Thread_setName(nullptr, &err);
+	Test_assert(test, "name NULL", !setNull && err.genericError == EGenericError_NullPointer);
+
+	err = Error_none();
+	const Bool getNull = Thread_getName(nullptr, 1, &err);
+	Test_assert(test, "name buffer NULL", !getNull && err.genericError == EGenericError_NullPointer);
 }
