@@ -1085,7 +1085,7 @@ extern "C" void Test_graphicsShaderReflectionPushShared(oxc::c::Test *t, oxc::c:
 		(void) ListU16_createRefConst(&binaryId, 1, &binaryIds, nullptr);
 
 		for(U64 i = 0; i < 2; ++i) {
-			conflictEntries[i].stage = (i == 0) ? EGfxPipelineStage_Vertex : EGfxPipelineStage_Pixel;
+			conflictEntries[i].stage = (SHPipelineStage) ((i == 0) ? EGfxPipelineStage_Vertex : EGfxPipelineStage_Pixel);
 			conflictEntries[i].binaryIds = binaryIds;
 		}
 
