@@ -1,0 +1,53 @@
+name: Device matrix
+
+# One table of what OxC3 supports on every device, driver and api that this commit's jobs tested (tools/device_matrix.py).
+# The table is in this run's summary, and in its device-matrix artifact.
+# It reads what the finished jobs uploaded, so start it once the workflows it should cover are done. That includes the
+# ones that only run by hand, such as windows_gpu.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full hash of the commit (empty for the newest one on this branch)
+        type: string
+        default: ''
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A run without reports makes gh fail, which is the normal case for a build that tests no device.
+
+      - name: Download the reports of every run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha != '' && inputs.sha || github.sha }}
+        run: |
+          mkdir reports
+          runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .status == \"completed\") | .id")
+
+          for run in $runs; do
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'test-report-*' --dir "reports/$run" 2>/dev/null || true
+          done
+
+          find reports -name devices.jsonl | sort
+
+      - name: Make the table
+        run: |
+          python3 tools/device_matrix.py reports -o device-matrix.md
+          cat device-matrix.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-matrix
+          path: |
+            device-matrix.md
+            reports/**

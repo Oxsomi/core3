@@ -53,6 +53,18 @@ typedef struct FileInfo {
 
 typedef Bool (*FileCallback)(const FileInfo*, void*, const Allocator*, Error*);
 
+//The callback of a wrapper written in another language; it mentions no struct or enum type so both sides agree on it.
+//The wrapper passes FileInvoke_forward as the FileCallback and a pointer to a FileInvoke as the user data.
+
+typedef struct FileInvoke {
+	Bool (*onFile)(const void *info, void *userData, const void *alloc, void *e_rr);
+	void *userData;
+} FileInvoke;
+
+//A C function, so the foreach call uses the type it was defined with. Forwards to FileInvoke::onFile.
+
+Bool FileInvoke_forward(const FileInfo *info, void *invoke, const Allocator *alloc, Error *e_rr);
+
 #define MAX_OXC_PATH 1023    //Safest path across all platforms (Apple, Windows, Linux-based)
 
 //maxFilePathLimit bounds the resolved UTF8 byte length without its terminator; zero uses MAX_OXC_PATH.

@@ -34,6 +34,15 @@
 #include "types/base/error.h"
 #include "types/base/string_mut.h"
 #include "platforms/platform.h"
+#include "formats/json/json_writer.h"
+
+const C8 *EGraphicsDeviceType_names[EGraphicsDeviceType_Count] = {
+	"Dedicated",
+	"Integrated",
+	"Simulated",
+	"CPU",
+	"Other"
+};
 
 //Bit indexed: entry i names 1 << i. A bit with nothing behind it is still named, so the index of a name is
 // always the bit it refers to and a table can never drift out of step with its enum.
@@ -203,6 +212,100 @@ Bool GraphicsDeviceInfo_disableCapability(GraphicsDeviceInfo *deviceInfo, EGraph
 		}
 
 	return false;
+}
+
+//The names of the bits that are set, from one of the bit indexed tables above
+
+static Bool GraphicsDeviceInfo_writeFlags(
+	JsonWriter *w, const C8 *key, U32 flags, const C8 *const *names, U64 count, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+
+	gotoIfError3(clean, JsonWriter_keyArray(w, key, e_rr));
+
+	for(U64 i = 0; i < count; ++i)
+		if((flags >> i) & 1)
+			gotoIfError3(clean, JsonWriter_cstr(w, names[i], e_rr));
+
+	gotoIfError3(clean, JsonWriter_endArray(w, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+Bool GraphicsDeviceInfo_writeJson(JsonWriter *w, EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w || !deviceInfo)
+		retError(clean, Error_nullPointer(!w ? 0 : 2, "GraphicsDeviceInfo_writeJson()::w and deviceInfo are required"));
+
+	if((U32) api >= EGraphicsApi_Count)
+		retError(clean, Error_invalidParameter(1, 0, "GraphicsDeviceInfo_writeJson()::api is invalid"));
+
+	const GraphicsDeviceCapabilities *cap = &deviceInfo->capabilities;
+	const GraphicsDeviceCapFlags *flags = &cap->flags;
+
+	const EGraphicsDeviceType type =
+		(U32) deviceInfo->type < EGraphicsDeviceType_Count ? deviceInfo->type : EGraphicsDeviceType_Other;
+
+	const Bool isDx = api == EGraphicsApi_Direct3D12;
+	const C8 **extNames = isDx ? EDxGraphicsFeatures_names : EVkGraphicsFeatures_names;
+	const U64 extCount = isDx ? (U64) EDxGraphicsFeatures_Count : (U64) EVkGraphicsFeatures_Count;
+
+	gotoIfError3(clean, JsonWriter_beginObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "api", EGraphicsApi_name[api], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "platform", EPlatform_names[_PLATFORM_TYPE], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "arch", EArch_names[_ARCH], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "name", deviceInfo->name, e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "driver", deviceInfo->driverInfo, e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "vendor", ESHVendor_names[deviceInfo->vendor], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "type", EGraphicsDeviceType_names[type], e_rr));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "features", (U32) flags->features, EGraphicsFeatures_names, EGraphicsFeatures_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "features2", (U32) flags->features2, EGraphicsFeatures2_names, EGraphicsFeatures2_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "dataTypes", (U32) flags->dataTypes, EGraphicsDataTypes_names, EGraphicsDataTypes_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(w, "featuresExt", flags->featuresExt, extNames, extCount, e_rr));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "experimentalFeatures", (U32) cap->experimentalFeatures, EGraphicsFeatures_names, EGraphicsFeatures_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "experimentalFeatures2", (U32) cap->experimentalFeatures2, EGraphicsFeatures2_names, EGraphicsFeatures2_Count,
+		e_rr
+	));
+
+	gotoIfError3(clean, JsonWriter_keyObject(w, "limits", e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeMin", cap->waveSizeMin, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeMax", cap->waveSizeMax, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeDefault", cap->waveSizeDefault, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxBufferSize", cap->maxBufferSize, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxAllocationSize", cap->maxAllocationSize, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxBufferDescriptorRange", cap->maxBufferDescriptorRange, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "minBufferViewOffsetAlignment", cap->minBufferViewOffsetAlignment, e_rr));
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_keyObject(w, "memory", e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "dedicated", cap->dedicatedMemory, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "shared", cap->sharedMemory, e_rr));
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+clean:
+	return s_uccess;
 }
 
 void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Bool printCapabilities) {
