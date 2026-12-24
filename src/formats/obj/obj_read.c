@@ -253,7 +253,7 @@ static Bool Obj_keywordIs(CharString keyword, const C8 *literal) {
 
 //An mtllib name that climbs out of its directory, names another disk or carries a control byte.
 
-static U32 Obj_mtllibNameIsRefused(const CharString name) {
+static U32 Obj_mtllibNameRefusal(const CharString name) {
 
 	const U64 len = CharString_length(name);
 
@@ -479,10 +479,10 @@ Bool Obj_readEx(
 
 			while(CharString_nextToken(lineStr, &pos, &token)) {
 
-				const U32 refusal = Obj_mtllibNameIsRefused(token);
+				const U32 refusal = Obj_mtllibNameRefusal(token);
 
 				if(refusal)
-					retError(clean, Error_invalidParameter(0, refusal, "Obj_read() an mtllib name is refused"));
+					retError(clean, Error_invalidParameter(0, refusal, "Obj_readEx() an mtllib name is refused"));
 
 				CharString copy = CharString_createNull();
 				gotoIfError3(clean, CharString_createCopy(token, alloc, &copy, e_rr));

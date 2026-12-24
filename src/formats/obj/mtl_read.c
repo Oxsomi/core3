@@ -417,7 +417,6 @@ Bool Mtl_resolveIndices(
 	gotoIfError3(clean, ListU32_resizeUninitialized(out, names->length, alloc, e_rr));
 
 	for(U64 i = 0; i < names->length; ++i) {
-
 		const CharString name = names->ptr[i];
 		const U64 found = HashSetMtlName_find(&lookup, &name);
 		out->ptrNonConst[i] = found == U64_MAX ? U32_MAX : lookup.list.ptr[found].index;
