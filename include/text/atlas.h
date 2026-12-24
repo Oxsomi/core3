@@ -88,6 +88,7 @@ Bool GlyphAtlas_init(
 	const Allocator *alloc,
 	Error *e_rr
 );
+
 void GlyphAtlas_done(GlyphAtlas *atlas);
 
 //Reserves a w x h slot (the padding is added on top) and reports its page and rect. Slots larger
