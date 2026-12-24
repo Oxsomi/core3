@@ -137,7 +137,6 @@ static inline U64 writeFrame(
 	Bool synchsafe,
 	U8 frameFlagsLo
 ) {
-
 	writeFrameHeader(p, id, dataLength, synchsafe, frameFlagsLo);
 	Buffer_memcpy(Buffer_createRef(p + 10, dataLength), Buffer_createRefConst(data, dataLength));
 	return 10 + dataLength;
