@@ -42,7 +42,6 @@ namespace oxc { namespace c {
 	#include "test_graphics_shared.h"
 } }
 
-using namespace oxc;
 using namespace oxc::gfx;
 using namespace oxc::c;
 using namespace oxc::gfxtest;
@@ -103,12 +102,10 @@ namespace {
 	Bool makeFrameTextures(
 		Device &dev,
 		const VideoFrameData &f,
-		gfx::DeviceTexture &yTex,
-		gfx::DeviceTexture &uvTex,
+		oxc::gfx::DeviceTexture &yTex,
+		oxc::gfx::DeviceTexture &uvTex,
 		Error *e_rr
 	) {
-		using oxc::c::Buffer;
-
 		U8 lumaBytes[targetWidth * targetHeight];
 
 		for(U32 i = 0; i < f.width * f.height; ++i)
@@ -129,18 +126,18 @@ namespace {
 	}
 
 	Bool renderFrame(
-		gfx::CommandList &cl,
-		const gfx::DeviceTexture &yTex,
-		const gfx::DeviceTexture &uvTex,
-		const gfx::DescriptorHeap &heap,
-		const gfx::DescriptorTable &table,
-		const gfx::Pipeline &pipeline,
-		const gfx::RenderTexture &target,
+		oxc::gfx::CommandList &cl,
+		const oxc::gfx::DeviceTexture &yTex,
+		const oxc::gfx::DeviceTexture &uvTex,
+		const oxc::gfx::DescriptorHeap &heap,
+		const oxc::gfx::DescriptorTable &table,
+		const oxc::gfx::Pipeline &pipeline,
+		const oxc::gfx::RenderTexture &target,
 		U32 tag,
 		const VideoCombo &combo,
 		Error *e_rr
 	) {
-		gfx::CommandScope scope = cl.scope(
+		oxc::gfx::CommandScope scope = cl.scope(
 			{ { .resource = yTex.handle(), .stage = EPipelineStage_Pixel },
 				{ .resource = uvTex.handle(), .stage = EPipelineStage_Pixel } },
 			tag, {}, e_rr
@@ -168,7 +165,12 @@ namespace {
 		return ok;
 	}
 
-	Bool setPlanes(gfx::DescriptorTable &table, const gfx::DeviceTexture &y, const gfx::DeviceTexture &uv, Error *e_rr) {
+	Bool setPlanes(
+		oxc::gfx::DescriptorTable &table,
+		const oxc::gfx::DeviceTexture &y,
+		const oxc::gfx::DeviceTexture &uv,
+		Error *e_rr
+	) {
 		return table.setByName("yPlane", Descriptor_texture(y.handle(), 0, 0, 0, 0, 0, 0), 0, false, e_rr) &&
 			table.setByName("uvPlane", Descriptor_texture(uv.handle(), 0, 0, 0, 0, 0, 0), 0, false, e_rr);
 	}
@@ -242,15 +244,15 @@ extern "C" void Test_graphicsVideoFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 	pushConstants.visibility = (U32) 1 << EGfxPipelineStage_Pixel;
 
-	gfx::DescriptorLayout layout{};
-	gfx::DescriptorHeap heap{};
-	gfx::DescriptorTable table{};
-	gfx::PipelineLayout pipelineLayout{};
-	gfx::Pipeline pipeline{};
-	gfx::DeviceTexture yTextures[2]{}, uvTextures[2]{};
-	gfx::Sampler sampler{};
-	gfx::RenderTexture targets[comboCount]{};
-	gfx::CommandList commandList{};
+	oxc::gfx::DescriptorLayout layout{};
+	oxc::gfx::DescriptorHeap heap{};
+	oxc::gfx::DescriptorTable table{};
+	oxc::gfx::PipelineLayout pipelineLayout{};
+	oxc::gfx::Pipeline pipeline{};
+	oxc::gfx::DeviceTexture yTextures[2]{}, uvTextures[2]{};
+	oxc::gfx::Sampler sampler{};
+	oxc::gfx::RenderTexture targets[comboCount]{};
+	oxc::gfx::CommandList commandList{};
 
 	//The table holds no reference of its own, so its descriptors go back before the textures they name do.
 	TableGuard tableGuard{ { &table } };
