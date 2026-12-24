@@ -923,9 +923,8 @@ extern "C" void Test_graphicsConfigVariants(
 	{
 		using namespace oxc::c;
 
-		if(!(base.flags.features & EGraphicsFeatures_Raytracing)) {
+		if(!(base.flags.features & EGraphicsFeatures_Raytracing))
 			Test_print(t, "No raytracing on this device, skipping the other-device RTAS rows");
-		}
 
 		else {
 
