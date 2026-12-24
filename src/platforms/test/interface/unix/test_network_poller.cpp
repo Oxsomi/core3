@@ -23,6 +23,7 @@
 #include "test_network_loopback.hpp"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -270,18 +271,25 @@ extern "C" void Test_networkPoller(Test *t) {
 		if(!Test_assert(t, "pipe create", pipe(fds) == 0))
 			return;
 
+		//Both ends go above the standard descriptors: with stdin closed pipe() hands out 0, which
+		// SocketPoller_add refuses.
+		const int readFd = fcntl(fds[0], F_DUPFD, 3);
+		const int writeFd = fcntl(fds[1], F_DUPFD, 3);
+		close(fds[0]);
+		close(fds[1]);
+
 		net::Poller hup;
 		U32 slot = 0;
 		U32 count = 0;
 		const U32 wanted = mode ? ESocketEvent_Write : ESocketEvent_Read;
 		const U32 expected = mode ? ESocketEvent_Error : ESocketEvent_Read;
 		Test_assert(t, mode ? "write hangup" : "read hangup",
-			!close(fds[1]) && hup.create(1, alloc, &t->err) && hup.add(fds[0], wanted, NULL, &slot, &t->err) &&
+			!close(writeFd) && hup.create(1, alloc, &t->err) && hup.add(readFd, wanted, NULL, &slot, &t->err) &&
 			hup.poll(0, &count, &t->err) && count == 1 && (hup.entry(slot).ready & expected) &&
 			(!mode || !(hup.entry(slot).ready & ESocketEvent_Read))
 		);
 
-		close(fds[0]);
+		close(readFd);
 	}
 
 	SocketPoller_free(&poller);
