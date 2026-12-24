@@ -161,7 +161,6 @@ static Bool RingTest_waitFlag(AtomicI64 *flag, I64 value) {
 static Bool RingTest_failThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_rr) {
 
 	(void) ptr;
-
 	if(size == sizeof(Thread)) {
 		if(e_rr)
 			*e_rr = Error_outOfMemory(0, "RingTest::thread allocation refused");
@@ -173,7 +172,6 @@ static Bool RingTest_failThreadAlloc(void *ptr, U64 size, Buffer *output, Error 
 
 static void RingTest_freeThreadAlloc(void *ptr, Buffer buf) {
 	(void) ptr;
-
 	BasicAllocator_instance.free(BasicAllocator_instance.ptr, buf);
 }
 

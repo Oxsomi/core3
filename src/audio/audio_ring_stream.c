@@ -174,7 +174,6 @@ static Bool AudioRingStream_read(
 	AudioRingStream *ring = (AudioRingStream *) parent;
 
 	(void) alloc;
-
 	if(offset > parent->size || parent->size - offset < length)
 		retError(clean, Error_outOfBounds(
 			1, offset + length, parent->size, "AudioRingStream_read()::out of bounds"
