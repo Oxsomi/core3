@@ -107,12 +107,15 @@ namespace {
 		gfx::DeviceTexture &uvTex,
 		Error *e_rr
 	) {
+		using oxc::c::Buffer;
+
 		U8 lumaBytes[targetWidth * targetHeight];
 
 		for(U32 i = 0; i < f.width * f.height; ++i)
 			lumaBytes[i] = refLuma(f, i % f.width, i / f.width);
-		c::Buffer yRef = Buffer_createRefConst(lumaBytes, f.width * f.height);
-		c::Buffer uvRef = Buffer_createRefConst(f.uv, f.chromaWidth * f.chromaHeight * 2);
+
+		Buffer yRef = Buffer_createRefConst(lumaBytes, f.width * f.height);
+		Buffer uvRef = Buffer_createRefConst(f.uv, f.chromaWidth * f.chromaHeight * 2);
 
 		const Bool yOk = dev.createTexture(ETextureType_2D, ETextureFormatId_R8, EGraphicsResourceFlag_ShaderRead,
 			(U16) f.width, (U16) f.height, 1, "Video frame luma", &yRef, yTex, nullptr, e_rr
@@ -145,6 +148,7 @@ namespace {
 
 		if(!(Bool) scope)
 			return false;
+
 		Bool ok = true;
 		ok &= scope.bindDescriptorHeap(heap, e_rr);
 		ok &= scope.bindDescriptorTable(table, e_rr);
@@ -153,6 +157,7 @@ namespace {
 
 		if(!(Bool) render)
 			return false;
+
 		const VideoFramePush push = { combo.matrix, combo.range, 0, 0 };
 		ok &= render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr);
 		ok &= render.setGraphicsPipeline(pipeline, e_rr);
@@ -231,8 +236,10 @@ extern "C" void Test_graphicsVideoFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 	DescriptorBinding pushConstants{};
 
 	if(!Test_assert(t, "detectLayout", dev.detectLayout(files[1], pixelId, layoutInfo.list, nullptr, &pushConstants, {},
-		nullptr, EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr)))
+		nullptr, EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr)
+	))
 		return;
+
 	pushConstants.visibility = (U32) 1 << EGfxPipelineStage_Pixel;
 
 	gfx::DescriptorLayout layout{};
@@ -285,9 +292,12 @@ extern "C" void Test_graphicsVideoFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		if(!drawOk)
 			break;
+
 		drawOk &= commandList.end(e_rr);
+
 		if(!submitAndWait(t, dev, commandList))
 			return;
+
 		for(U32 combo = f.firstCombo; combo < f.firstCombo + f.comboCount; ++combo) {
 			TestShaderPixels pixels{};
 			const Bool pulled = pullPixels(t, dev, targets[combo].handle(), pixels);
