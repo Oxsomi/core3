@@ -89,8 +89,7 @@ static void failingFree(void *allocator, Buffer buf) {
 
 }
 
-//A read-only MemoryStream holding the given hand laid bytes, like buildMemoryStream in
-// the stream tests but with distinct content per entry instead of one fill byte
+//A read-only MemoryStream holding the given hand laid bytes
 
 static Bool buildByteStream(
 	Test *t,

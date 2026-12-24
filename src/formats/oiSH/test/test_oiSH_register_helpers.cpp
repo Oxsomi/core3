@@ -28,19 +28,10 @@ namespace oxc { namespace c {
 	#include "types/base/string_read_helper.h"
 	#include "types/container/buffer.h"
 	#include "types/container/list_basic_types.h"
+	#include "test_oiSH_shared.h"
 }}
 
 using namespace oxc::c;
-
-static GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
-
-	GfxBindings b = GfxBindings_dummy();
-	b.arr[EGfxBinaryType_SPIRV].space = set;
-	b.arr[EGfxBinaryType_SPIRV].binding = spirvBinding;
-	b.arr[EGfxBinaryType_DXIL].space = set;
-	b.arr[EGfxBinaryType_DXIL].binding = dxilBinding;
-	return b;
-}
 
 //An allocator that always fails, used to prove SHRegisterRuntime_createCopy propagates allocation errors
 
