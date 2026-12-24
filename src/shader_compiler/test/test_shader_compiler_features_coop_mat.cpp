@@ -147,7 +147,7 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 
 		const Bool compiled = compileFileShader(alloc, coopMatF32, backends[b].mode, true, false, &out.handle(), &err);
 		const Bool hasBinary = compiled && out.size() == 1 && Buffer_length(out[0]);
-		const c::SHFile &shFile = file.handle();
+		const SHFile &shFile = file.handle();
 
 		const Bool reflected =
 			hasBinary && readOiSH(alloc, out[0], &file.handle(), &err) &&
@@ -189,7 +189,7 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 				compileFileShader(alloc, path, EGfxBinaryType_SPIRV, true, false, &out.handle(), &err) &&
 				out.size() == 1 && readOiSH(alloc, out[0], &file.handle(), &err);
 
-			const c::SHFile &shFile = file.handle();
+			const SHFile &shFile = file.handle();
 
 			const Bool carried =
 				read && shFile.binaries.length == 1 &&
