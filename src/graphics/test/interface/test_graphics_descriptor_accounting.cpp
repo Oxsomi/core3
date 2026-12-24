@@ -543,6 +543,25 @@ extern "C" void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *de
 			}
 		}
 	}
+
+	{
+		//The Vulkan pool sizes its sets as maxDescriptorTables * 4, so past U32_MAX / 4 the create is refused
+		DescriptorHeapInfo heapInfo{};
+		heapInfo.maxTextures = 1;
+		heapInfo.maxDescriptorTables = U32_MAX;
+
+		gfx::DescriptorHeap heap;
+		Error refused = Error_none();
+
+		const Bool created = dev.createDescriptorHeap(heapInfo, "account huge tables", heap, &refused);
+
+		if(dev.api() == EGraphicsApi_Vulkan)
+			Test_assert(t, "accountHugeTablesRefused", !created && refused.genericError == EGenericError_OutOfBounds &&
+				refused.paramId == 1 && refused.paramValue0 == U32_MAX && refused.paramValue1 == U32_MAX / 4
+			);
+
+		else Test_print(t, "maxDescriptorTables past U32_MAX / 4 is only refused on Vulkan, the row is skipped");
+	}
 }
 
 extern "C" void Test_graphicsDescriptorAccountingBindless(
