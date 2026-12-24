@@ -1893,7 +1893,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64
 		goto clean;
 
 	//GraphicsDeviceRef_setWaitSpin: the fence is polled before the blocking wait: polling spends the host's core
-	// instead of sleeping in the OS's wait; what that saves over the blocked wait was not measured here
+	// instead of sleeping in the OS's wait
 
 	const Ns waitSpin = (Ns) AtomicI64_load(&device->waitSpin);
 
@@ -1905,10 +1905,8 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_waitFrame)(GraphicsDeviceRef *deviceRef, U64
 		while (
 			deviceExt->waitForFences(deviceExt->device, 1, &deviceExt->commitFence[fifId], true, 0) == VK_TIMEOUT &&
 			Time_now() - start < waitSpin
-		) {
-
+		)
 			SpinLock_backoff(&spins);
-		}
 	}
 
 	gotoIfError3(clean, VkGraphicsDevice_waitCommitFence(deviceExt, fifId, "GraphicsDeviceRef_waitFrame()", e_rr));

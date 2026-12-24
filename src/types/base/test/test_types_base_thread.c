@@ -149,9 +149,8 @@ void Test_thread(Test *test) {
 	SpinLock_backoff(&backoffSpins);
 	Test_assert(test, "backoff past the short spin does not count", backoffSpins == 255);
 
-	//The null counter takes the plain yield branch and must not touch memory; the row records that it returns.
+	//The null counter takes the plain yield branch and must not touch memory
 	SpinLock_backoff(NULL);
-	Test_assert(test, "backoff NULL does not crash", true);
 
 	void *captured[STACKTRACE_SIZE];
 

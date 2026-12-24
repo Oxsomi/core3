@@ -188,7 +188,6 @@ static const U32 raytracingShaderAlignment = 64;
 
 TList(D3D12_TEXTURE_BARRIER);
 TList(D3D12_BUFFER_BARRIER);
-TList(ID3D12PipelineState);
 
 Bool dxCheck(HRESULT result, Error *e_rr);
 

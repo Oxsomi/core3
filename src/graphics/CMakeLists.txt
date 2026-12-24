@@ -140,7 +140,7 @@ if(EnableTests AND OxC3TestExecutables)
 
 	if(graphicsAllowD3D12 AND NOT DynamicLinkingGraphics)
 		list(FILTER testsInterface EXCLUDE REGEX "/test_graphics_wait_frame_dx_stub\\.cpp$")
-		list(APPEND testsInterface "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/d3d12/test_graphics_wait_frame_dx.c")
+		list(APPEND testsInterface "${CMAKE_CURRENT_SOURCE_DIR}/test/interface/d3d12/test_graphics_wait_frame_dx.cpp")
 	endif()
 
 	# Platform-specific residency rows live in test/interface/${platform}/ (and test/interface/unix/ for the

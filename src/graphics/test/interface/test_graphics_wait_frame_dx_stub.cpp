@@ -25,8 +25,6 @@
 
 using namespace oxc::c;
 
-//The test declares these symbols extern "C" and CMake swaps this stand-in for the real D3D12 helper by the stub's name
-
 //The commit fence values: false, since this build cannot reach the D3D12 backend at all
 
 extern "C" Bool TestGraphics_dxFences(
@@ -39,21 +37,17 @@ extern "C" Bool TestGraphics_dxFences(
 	(void) frameFence;
 	(void) flushFence;
 	(void) completed;
-
 	return false;
 }
 
 //Holds the graphics queue: false, since this build cannot reach the D3D12 backend at all
 
 extern "C" Bool TestGraphics_dxHoldQueue(GraphicsDeviceRef *deviceRef, void **hold) {
-
 	(void) deviceRef;
 	(void) hold;
-
 	return false;
 }
 
 extern "C" void TestGraphics_dxReleaseQueue(void *hold) {
-
 	(void) hold;
 }

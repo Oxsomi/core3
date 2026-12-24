@@ -57,7 +57,6 @@ namespace {
 
 	void countFramePull(void *resource, void *context) {
 		(void) resource;
-
 		++*(U32*) context;
 	}
 
@@ -129,12 +128,11 @@ namespace {
 	void poison(gfx::DeviceBuffer &buffer) {
 
 		auto *data = buffer.data();
-
 		for(U64 j = 0; j < Buffer_length(data->cpuData); ++j)
 			data->cpuData.ptrNonConst[j] = 0xCC;
 	}
 
-	//Whether the buffer's first words hold what test_write writes: base plus the thread id
+	//Whether the buffer's first words hold base plus their index
 
 	Bool written(gfx::DeviceBuffer &buffer, U32 base, U32 words) {
 
@@ -147,7 +145,7 @@ namespace {
 		return equal;
 	}
 
-	//A list whose scope id runs test_write over groups of 64 threads into output; the list's scopes are timed when timed
+	//A list whose scope id writes base plus the thread id over groups of 64 threads into output, timed when timed
 
 	Bool recordWrite(
 		Test *t, gfx::CommandList &list, gfx::Pipeline &pipeline, gfx::DeviceBuffer &output,
@@ -574,8 +572,9 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 
 		Test_assert(t, "spinReset", GraphicsDeviceRef_setWaitSpin(deviceRef, 0, e_rr));
 
-		const Bool landed = spun && spinPulled == 1 && written(outputs[0], base, 64);
-		Test_assert(t, spinCase ? "spinShortLanded" : "spinLongLanded", landed);
+		Test_assert(t, spinCase ? "spinShortLanded" : "spinLongLanded",
+			spun && spinPulled == 1 && written(outputs[0], base, 64)
+		);
 
 		//With at most 3 frames in flight one of these submits recycles the slot of frame 0, whose waitFrame read its
 		// timestamps already: that read is the only one, so the timings stay frame 1's
@@ -684,8 +683,7 @@ extern "C" void Test_graphicsWaitFrame(Test *t, GraphicsDeviceRef *deviceRef) {
 		else if(newest)
 			pullOk = Test_assert(t, "newestPull", outputs[1].pullRegion(0, 0, countFramePull, &newestPulled, e_rr));
 
-		else
-			pullOk = Test_assert(t, "middlePull", pullSource.pullRegion(0, 0, countFramePull, &pullSourcePulled, e_rr));
+		else pullOk = Test_assert(t, "middlePull", pullSource.pullRegion(0, 0, countFramePull, &pullSourcePulled, e_rr));
 
 		if(!Test_assert(t, "boundaryNextSubmit", pullOk && (
 			list ? dev.submit({ list }, {}, 0, 0, e_rr) : dev.submit({}, {}, 0, 0, e_rr)
