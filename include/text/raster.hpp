@@ -20,7 +20,7 @@
 
 //text/raster.hpp
 //
-//C++ layer over the text rasterizer; everything it exposes is here.
+//C++ layer over the text rasterizer
 //Path owns its segment list and frees it through the allocator it was created with; it moves
 // like any other owner.
 
@@ -32,7 +32,7 @@
 #include <assert.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //String copies under MSVC
+	#include <vcruntime_string.h>
 #endif
 
 namespace oxc {

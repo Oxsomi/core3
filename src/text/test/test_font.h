@@ -34,8 +34,8 @@
 // 3 a composite of glyph 1 (half scale, translated). Codepoints 'A'..'C' map to 1..3.
 //Kerning: pair (1, 2) = -50.
 
-#define TEST_FONT_UNITS_PER_EM 1024
-#define TEST_FONT_NUM_GLYPHS 4
+static const U16 TEST_FONT_UNITS_PER_EM = 1024;
+static const U16 TEST_FONT_NUM_GLYPHS = 4;
 
 typedef struct TestFont {
 	U8 bytes[4096];

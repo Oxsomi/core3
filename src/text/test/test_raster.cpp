@@ -20,8 +20,6 @@
 
 //text/test/test_raster.cpp
 
-//The raster C++ layer manages its own namespaces, so it's included at global scope; plain C
-// test headers go inside oxc::c (the test framework has an extern "C" guard).
 #include "text/raster.hpp"
 #include "types/base/error.hpp"
 #include "types/container/buffer.hpp"
@@ -31,15 +29,13 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
+using namespace oxc::text;
 
 #define PX(v) ((I32) ((v) * RASTER_ONE))
 
-static void Raster_testRender(Test *t, const RasterPath *path, U32 w, U32 h, Buffer *out) {
-
-	if(!Buffer_createZeroBits((U64) w * h * 8, t->alloc, out, NULL))
-		Test_assert(t, "allocCoverage", false);
-	else if(!Raster_render(path, w, h, out->ptrNonConst, t->alloc, NULL))
-		Test_assert(t, "render", false);
+static Bool Raster_testRender(Test *t, const Path &path, U32 w, U32 h, oxc::Buffer &out) {
+	return Test_assert(t, "allocCoverage", out.createZeroBits((U64) w * h * 8, &t->err)) &&
+		Test_assert(t, "render", render(path, w, h, out.handle().ptrNonConst, t->alloc, &t->err));
 }
 
 extern "C" void Test_rasterNullguards(Test *t) {
@@ -61,9 +57,9 @@ extern "C" void Test_rasterSquare(Test *t) {
 
 	Test_setModule(t, "Raster/Square");
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "init", RasterPath_init(&path, t->alloc, NULL)))
+	if(!Test_assert(t, "init", path.init(t->alloc, nullptr)))
 		return;
 
 	//x in [1, 3.5], y in [0.25, 2.75] (y up), in a 4 x 3 buffer.
@@ -73,19 +69,20 @@ extern "C" void Test_rasterSquare(Test *t) {
 	const I32 sqY0 = RASTER_ONE / 4;
 	const I32 sqY1 = 2 * RASTER_ONE + 3 * (RASTER_ONE / 4);
 
-	RasterPath_moveTo(&path, sqX0, sqY0);
-	RasterPath_lineTo(&path, sqX1, sqY0);
-	RasterPath_lineTo(&path, sqX1, sqY1);
-	RasterPath_lineTo(&path, sqX0, sqY1);
-	RasterPath_close(&path);
+	path.moveTo(sqX0, sqY0);
+	path.lineTo(sqX1, sqY0);
+	path.lineTo(sqX1, sqY1);
+	path.lineTo(sqX0, sqY1);
+	path.close();
 
-	Buffer cov = {};
-	Raster_testRender(t, &path, 4, 3, &cov);
+	oxc::Buffer cov(*t->alloc);
+	if(!Raster_testRender(t, path, 4, 3, cov))
+		return;
 
 	const I32 x0 = sqX0, x1 = sqX1;
 	const I32 y0 = sqY0, y1 = sqY1;
 
-	Bool allExact = cov.ptrNonConst != NULL;
+	Bool allExact = cov.handle().ptrNonConst != NULL;
 
 	for(U32 row = 0; row < 3 && allExact; ++row) {
 
@@ -106,15 +103,12 @@ extern "C" void Test_rasterSquare(Test *t) {
 			if(expected > 255)
 				expected = 255;
 
-			if(cov.ptrNonConst[(U64) row * 4 + x] != (U8) expected)
+			if(cov.handle().ptrNonConst[(U64) row * 4 + x] != (U8) expected)
 				allExact = false;
 		}
 	}
 
 	Test_assert(t, "squareExactCoverage", allExact);
-
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&path, t->alloc);
 }
 
 //Total coverage of a triangle equals its analytic area: summing the exact per-pixel areas can
@@ -124,36 +118,34 @@ extern "C" void Test_rasterTriangleSum(Test *t) {
 
 	Test_setModule(t, "Raster/TriangleSum");
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "init", RasterPath_init(&path, t->alloc, NULL)))
+	if(!Test_assert(t, "init", path.init(t->alloc, nullptr)))
 		return;
 
 	//(0, 0) to (4, 0) to (0, 2): area 4 px^2.
 
-	RasterPath_moveTo(&path, 0, 0);
-	RasterPath_lineTo(&path, PX(4), 0);
-	RasterPath_lineTo(&path, 0, PX(2));
-	RasterPath_close(&path);
+	path.moveTo(0, 0);
+	path.lineTo(PX(4), 0);
+	path.lineTo(0, PX(2));
+	path.close();
 
-	Buffer cov = {};
-	Raster_testRender(t, &path, 4, 2, &cov);
+	oxc::Buffer cov(*t->alloc);
+	if(!Raster_testRender(t, path, 4, 2, cov))
+		return;
 
 	U64 sum = 0;
 	U64 nonZero = 0;
 
 	for(U64 i = 0; i < 8; ++i) {
-		sum += cov.ptrNonConst[i];
-		if(cov.ptrNonConst[i])
+		sum += cov.handle().ptrNonConst[i];
+		if(cov.handle().ptrNonConst[i])
 			++nonZero;
 	}
 
 	//Each pixel loses at most 1 to truncation and 1 to the clamp: sum within 2 * nonZero of 4 * 256.
 
-	Test_assert(t, "triangleAreaSum", cov.ptrNonConst != NULL && sum <= 4 * 256 && sum + 2 * nonZero >= 4 * 256);
-
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&path, t->alloc);
+	Test_assert(t, "triangleAreaSum", cov.handle().ptrNonConst != NULL && sum <= 4 * 256 && sum + 2 * nonZero >= 4 * 256);
 }
 
 //A reversed inner contour punches a hole: coverage is the path's net signed area, so the inner
@@ -163,42 +155,40 @@ extern "C" void Test_rasterHole(Test *t) {
 
 	Test_setModule(t, "Raster/Hole");
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "init", RasterPath_init(&path, t->alloc, NULL)))
+	if(!Test_assert(t, "init", path.init(t->alloc, nullptr)))
 		return;
 
 	//Outer 4 x 4 counter clockwise, inner 1..3 clockwise.
 
-	RasterPath_moveTo(&path, 0, 0);
-	RasterPath_lineTo(&path, PX(4), 0);
-	RasterPath_lineTo(&path, PX(4), PX(4));
-	RasterPath_lineTo(&path, 0, PX(4));
-	RasterPath_close(&path);
+	path.moveTo(0, 0);
+	path.lineTo(PX(4), 0);
+	path.lineTo(PX(4), PX(4));
+	path.lineTo(0, PX(4));
+	path.close();
 
-	RasterPath_moveTo(&path, PX(1), PX(1));
-	RasterPath_lineTo(&path, PX(1), PX(3));
-	RasterPath_lineTo(&path, PX(3), PX(3));
-	RasterPath_lineTo(&path, PX(3), PX(1));
-	RasterPath_close(&path);
+	path.moveTo(PX(1), PX(1));
+	path.lineTo(PX(1), PX(3));
+	path.lineTo(PX(3), PX(3));
+	path.lineTo(PX(3), PX(1));
+	path.close();
 
-	Buffer cov = {};
-	Raster_testRender(t, &path, 4, 4, &cov);
+	oxc::Buffer cov(*t->alloc);
+	if(!Raster_testRender(t, path, 4, 4, cov))
+		return;
 
-	Bool ok = cov.ptrNonConst != NULL;
+	Bool ok = cov.handle().ptrNonConst != NULL;
 
 	for(U32 row = 0; row < 4; ++row)
 		for(U32 x = 0; x < 4; ++x) {
 			const Bool inHole = x >= 1 && x < 3 && row >= 1 && row < 3;
 
-			if(cov.ptrNonConst[(U64) row * 4 + x] != (inHole ? 0 : 255))
+			if(cov.handle().ptrNonConst[(U64) row * 4 + x] != (inHole ? 0 : 255))
 				ok = false;
 		}
 
 	Test_assert(t, "holePunched", ok);
-
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&path, t->alloc);
 }
 
 //Quadratic flattening: endpoints land exactly, the step count is a power of two, and every
@@ -214,7 +204,7 @@ extern "C" void Test_rasterQuadFlatten(Test *t) {
 
 	const I32 r = PX(16);
 
-	if(!Test_assert(t, "flatten", Raster_flattenQuad(r, 0, r, r, 0, r, &segs, t->alloc, NULL)))
+	if(!Test_assert(t, "flatten", flattenQuad(r, 0, r, r, 0, r, &segs, t->alloc, NULL)))
 		return;
 
 	Test_assert(t, "someSegments", segs.length >= 2 && (segs.length & (segs.length - 1)) == 0);
@@ -262,7 +252,7 @@ extern "C" void Test_rasterQuadFlatten(Test *t) {
 
 	ListRasterSegment again = {};
 
-	if(Test_assert(t, "flattenAgain", Raster_flattenQuad(r, 0, r, r, 0, r, &again, t->alloc, NULL))) {
+	if(Test_assert(t, "flattenAgain", flattenQuad(r, 0, r, r, 0, r, &again, t->alloc, NULL))) {
 
 		Bool same = again.length == segs.length;
 
@@ -290,7 +280,7 @@ extern "C" void Test_rasterQuadSteps(Test *t) {
 
 	ListRasterSegment segs = {};
 
-	if(Test_assert(t, "flattenBelow", Raster_flattenQuad(0, 0, 0, 0, belowX, 0, &segs, t->alloc, NULL)))
+	if(Test_assert(t, "flattenBelow", flattenQuad(0, 0, 0, 0, belowX, 0, &segs, t->alloc, NULL)))
 		Test_assert(t, "stepsBelow", segs.length == 2);
 
 	ListRasterSegment_free(&segs, t->alloc);
@@ -299,10 +289,21 @@ extern "C" void Test_rasterQuadSteps(Test *t) {
 
 	ListRasterSegment atSegs = {};
 
-	if(Test_assert(t, "flattenAt", Raster_flattenQuad(0, 0, 0, 0, atX, 0, &atSegs, t->alloc, NULL)))
+	if(Test_assert(t, "flattenAt", flattenQuad(0, 0, 0, 0, atX, 0, &atSegs, t->alloc, NULL)))
 		Test_assert(t, "stepsAt", atSegs.length == 4);
 
 	ListRasterSegment_free(&atSegs, t->alloc);
+
+	//Negative start coordinates: the curve's midpoint is (-3, -1) px.
+
+	ListRasterSegment negative = {};
+
+	if(Test_assert(t, "flattenNegative", flattenQuad(PX(-4), PX(-4), PX(-4), 0, 0, 0, &negative, t->alloc, NULL))) {
+		const RasterSegment mid = negative.ptr[negative.length / 2 - 1];
+		Test_assert(t, "negativeMidpoint", mid.x1 == PX(-3) && mid.y1 == PX(-1));
+	}
+
+	ListRasterSegment_free(&negative, t->alloc);
 }
 
 extern "C" void Test_rasterBounds(Test *t) {
@@ -312,65 +313,59 @@ extern "C" void Test_rasterBounds(Test *t) {
 	//The coverage buffer must match the largest size that still reaches the render code, or a
 	// missing size bound would corrupt the heap instead of failing the assert.
 
-	Buffer cov = {};
+	oxc::Buffer cov(*t->alloc);
 
-	if(!Test_assert(t, "covInit", Buffer_createZeroBits((1u << 16) * 16 * 8, t->alloc, &cov, NULL)))
+	if(!Test_assert(t, "covInit", cov.createZeroBits((1u << 16) * 16 * 8, nullptr)))
 		return;
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "pathInit", RasterPath_init(&path, t->alloc, NULL))) {
-		Buffer_free(&cov, t->alloc);
+	if(!Test_assert(t, "pathInit", path.init(t->alloc, nullptr)))
 		return;
-	}
 
-	RasterPath_moveTo(&path, 0, 0);
-	RasterPath_lineTo(&path, 8 * RASTER_ONE, 0);
-	RasterPath_lineTo(&path, 8 * RASTER_ONE, 8 * RASTER_ONE);
-	RasterPath_lineTo(&path, 0, 8 * RASTER_ONE);
-	RasterPath_close(&path);
+	path.moveTo(0, 0);
+	path.lineTo(8 * RASTER_ONE, 0);
+	path.lineTo(8 * RASTER_ONE, 8 * RASTER_ONE);
+	path.lineTo(0, 8 * RASTER_ONE);
+	path.close();
 
 	//Huge dimensions are rejected, not wrapped: a U32 width of 0xFFFFFFFF wraps width + 2 to 1, so
 	// Raster_render must fail instead of walking a cell array that small.
 
-	Test_assert(t, "hugeWidth", !Raster_render(&path, 0xFFFFFFFFu, 1, cov.ptrNonConst, t->alloc, NULL));
-	Test_assert(t, "hugeHeight", !Raster_render(&path, 1, 0x80000001u, cov.ptrNonConst, t->alloc, NULL));
-	Test_assert(t, "overLimit", !Raster_render(&path, 1u << 16, 16, cov.ptrNonConst, t->alloc, NULL));
+	Test_assert(t, "hugeWidth", !render(path, 0xFFFFFFFFu, 1, cov.handle().ptrNonConst, t->alloc, NULL));
+	Test_assert(t, "hugeHeight", !render(path, 1, 0x80000001u, cov.handle().ptrNonConst, t->alloc, NULL));
+	Test_assert(t, "overLimit", !render(path, 1u << 16, 16, cov.handle().ptrNonConst, t->alloc, NULL));
 
 	//Sane sizes still render.
 
-	Test_assert(t, "normalRender", Raster_render(&path, 16, 16, cov.ptrNonConst, t->alloc, NULL));
-
-	RasterPath_done(&path, t->alloc);
-	Buffer_free(&cov, t->alloc);
+	Test_assert(t, "normalRender", render(path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL));
 }
 
 extern "C" void Test_rasterGuard(Test *t) {
 
 	Test_setModule(t, "Raster/Guard");
 
-	Buffer cov = {};
+	oxc::Buffer cov(*t->alloc);
 
-	if(!Test_assert(t, "covInit", Buffer_createZeroBits(16 * 16 * 8, t->alloc, &cov, NULL)))
+	if(!Test_assert(t, "covInit", cov.createZeroBits(16 * 16 * 8, nullptr)))
 		return;
 
 	//Quads: the control point is part of the geometry the walker steps through and must respect
 	// the coordinate limit too.
 
-	RasterPath quad = {};
+	Path quad;
 
-	if(Test_assert(t, "quadInit", RasterPath_init(&quad, t->alloc, NULL))) {
+	if(Test_assert(t, "quadInit", quad.init(t->alloc, nullptr))) {
 
-		RasterPath_moveTo(&quad, 0, 0);
-		RasterPath_quadTo(&quad, (I32) ((RASTER_COORD_LIMIT + 1) << RASTER_BITS), 0,
+		quad.moveTo(0, 0);
+		quad.quadTo((I32) ((RASTER_COORD_LIMIT + 1) << RASTER_BITS), 0,
 			RASTER_ONE, RASTER_ONE
 		);
 
-		const Bool over = Raster_render(&quad, 16, 16, cov.ptrNonConst, t->alloc, NULL);
+		const Bool over = render(quad, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL);
 
 		Test_assert(t, "ctrlPointOverLimit", !over);
 
-		RasterPath_done(&quad, t->alloc);
 	}
 
 	//A path whose segment push failed is poisoned: rendering it must be an error, not a silently
@@ -386,15 +381,13 @@ extern "C" void Test_rasterGuard(Test *t) {
 		RasterPath_close(&path);
 
 		path.failed = true;
-		Test_assert(t, "failedPath", !Raster_render(&path, 16, 16, cov.ptrNonConst, t->alloc, NULL));
+		Test_assert(t, "failedPath", !Raster_render(&path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL));
 
 		path.failed = false;
-		Test_assert(t, "clearedRenders", Raster_render(&path, 16, 16, cov.ptrNonConst, t->alloc, NULL));
+		Test_assert(t, "clearedRenders", Raster_render(&path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL));
 
 		RasterPath_done(&path, t->alloc);
 	}
-
-	Buffer_free(&cov, t->alloc);
 }
 
 //Render bitmap: a hand built 'Q' (a circle of four quadratics plus a tail) at 24 px, checked
@@ -404,9 +397,9 @@ extern "C" void Test_rasterGolden(Test *t) {
 
 	Test_setModule(t, "Raster/Golden");
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "init", RasterPath_init(&path, t->alloc, NULL)))
+	if(!Test_assert(t, "init", path.init(t->alloc, nullptr)))
 		return;
 
 	//Circle of radius 8 around (11.5, 13.5), four quadratics with the control point at the corner
@@ -417,33 +410,29 @@ extern "C" void Test_rasterGolden(Test *t) {
 	const I32 r = 8 * RASTER_ONE;
 	const I32 k = r;    //control offset from the center: the corner of the bounding box
 
-	RasterPath_moveTo(&path, c + r, d);
-	RasterPath_quadTo(&path, c + k, d + k, c, d + r);
-	RasterPath_quadTo(&path, c - k, d + k, c - r, d);
-	RasterPath_quadTo(&path, c - k, d - k, c, d - r);
-	RasterPath_quadTo(&path, c + k, d - k, c + r, d);
-	RasterPath_close(&path);
+	path.moveTo(c + r, d);
+	path.quadTo(c + k, d + k, c, d + r);
+	path.quadTo(c - k, d + k, c - r, d);
+	path.quadTo(c - k, d - k, c, d - r);
+	path.quadTo(c + k, d - k, c + r, d);
+	path.close();
 
 	//The tail.
 
-	RasterPath_moveTo(&path, c + 2 * RASTER_ONE, d - 4 * RASTER_ONE);
-	RasterPath_lineTo(&path, c + 8 * RASTER_ONE, d - 10 * RASTER_ONE);
-	RasterPath_lineTo(&path, c + 10 * RASTER_ONE, d - 8 * RASTER_ONE);
-	RasterPath_lineTo(&path, c + 4 * RASTER_ONE, d - 2 * RASTER_ONE);
-	RasterPath_close(&path);
+	path.moveTo(c + 2 * RASTER_ONE, d - 4 * RASTER_ONE);
+	path.lineTo(c + 8 * RASTER_ONE, d - 10 * RASTER_ONE);
+	path.lineTo(c + 10 * RASTER_ONE, d - 8 * RASTER_ONE);
+	path.lineTo(c + 4 * RASTER_ONE, d - 2 * RASTER_ONE);
+	path.close();
 
-	Buffer cov = {};
-	Raster_testRender(t, &path, 24, 24, &cov);
-
-	if(!cov.ptrNonConst) {
-		RasterPath_done(&path, t->alloc);
+	oxc::Buffer cov(*t->alloc);
+	if(!Raster_testRender(t, path, 24, 24, cov))
 		return;
-	}
 
 	//The golden rows below pin the 'Q' bitmap: the border rows stay zero, row 10 cuts the circle
 	// near its centre, and the tail's covered pixels match the path geometry.
 
-	const U8 *bmp = cov.ptrNonConst;
+	const U8 *bmp = cov.handle().ptrNonConst;
 
 	Bool frameZero = true;
 
@@ -492,9 +481,6 @@ extern "C" void Test_rasterGolden(Test *t) {
 			tail = false;
 
 	Test_assert(t, "qTail", tail);
-
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&path, t->alloc);
 }
 
 //Leftward multi-column coverage: a descending edge crossing four columns in one pixel row places
@@ -504,34 +490,27 @@ extern "C" void Test_rasterLeftwardEdge(Test *t) {
 
 	Test_setModule(t, "Raster/LeftwardEdge");
 
-	RasterPath path = {};
+	Path path;
 
-	if(!Test_assert(t, "init", RasterPath_init(&path, t->alloc, NULL)))
+	if(!Test_assert(t, "init", path.init(t->alloc, nullptr)))
 		return;
 
 	//Path order keeps the long edge (4, 1) to (0, 0) descending.
 
-	RasterPath_moveTo(&path, 0, 0);
-	RasterPath_lineTo(&path, PX(4), 0);
-	RasterPath_lineTo(&path, PX(4), PX(1));
-	RasterPath_close(&path);
+	path.moveTo(0, 0);
+	path.lineTo(PX(4), 0);
+	path.lineTo(PX(4), PX(1));
+	path.close();
 
-	Buffer cov = {};
-	Raster_testRender(t, &path, 5, 1, &cov);
-
-	if(!cov.ptrNonConst) {
-		RasterPath_done(&path, t->alloc);
+	oxc::Buffer cov(*t->alloc);
+	if(!Raster_testRender(t, path, 5, 1, cov))
 		return;
-	}
 
-	const U8 *bmp = cov.ptrNonConst;
+	const U8 *bmp = cov.handle().ptrNonConst;
 
 	Test_assert(t, "col0", bmp[0] == 32);
 	Test_assert(t, "col1", bmp[1] == 96);
 	Test_assert(t, "col2", bmp[2] == 160);
 	Test_assert(t, "col3", bmp[3] == 224);
 	Test_assert(t, "col4", bmp[4] == 0);
-
-	Buffer_free(&cov, t->alloc);
-	RasterPath_done(&path, t->alloc);
 }

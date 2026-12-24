@@ -37,14 +37,14 @@ TListImpl(RasterSegment);
 
 //A quadratic is stepped until its deviation from the chord is at most this, in raster units.
 //Each bisection quarters the deviation, so the step count is a power of two: deterministic.
-#define RASTER_FLAT_DEV (RASTER_ONE >> 6)
+static const I32 RASTER_FLAT_DEV = 1 << 10;        //1/64 of a pixel in 16.16
 
 Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 
-	if(!path) {
-		if(e_rr) *e_rr = Error_nullPointer(0, "RasterPath_init()::path is required");
-		return false;
-	}
+	Bool s_uccess = true;
+
+	if(!path)
+		retError(clean, Error_nullPointer(0, "RasterPath_init()::path is required"));
 
 	path->segments.ptrNonConst = NULL;
 	path->segments.length = 0;
@@ -58,7 +58,8 @@ Bool RasterPath_init(RasterPath *path, const Allocator *alloc, Error *e_rr) {
 	path->inContour = false;
 	path->failed = false;
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 void RasterPath_done(RasterPath *path, const Allocator *alloc) {
@@ -85,12 +86,10 @@ void RasterPath_lineTo(RasterPath *path, I32 x, I32 y) {
 
 	const RasterSegment seg = { .x0 = path->curX, .y0 = path->curY, .cx = 0, .cy = 0, .x1 = x, .y1 = y, .isQuad = false };
 
-	Error err = Error_none();
+	//No error sink here: the caller reports once, from the failed flag.
 
-	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, NULL))
 		path->failed = true;
-	}
 
 	path->curX = x;
 	path->curY = y;
@@ -105,12 +104,10 @@ void RasterPath_quadTo(RasterPath *path, I32 cx, I32 cy, I32 x, I32 y) {
 		.x0 = path->curX, .y0 = path->curY, .cx = cx, .cy = cy, .x1 = x, .y1 = y, .isQuad = true
 	};
 
-	Error err = Error_none();
+	//No error sink here: the caller reports once, from the failed flag.
 
-	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, &err)) {
-		Error_print(path->alloc, &err, ELogLevel_Error, ELogOptions_Default);
+	if(!ListRasterSegment_pushBack(&path->segments, seg, path->alloc, NULL))
 		path->failed = true;
-	}
 
 	path->curX = x;
 	path->curY = y;
@@ -190,8 +187,8 @@ Bool Raster_flattenQuad(
 	I64 qx = (I64) ((U64) bx << bShift) + (I64) ((U64) ax << aShift);
 	I64 qy = (I64) ((U64) by << bShift) + (I64) ((U64) ay << aShift);
 
-	I64 px = (I64) x0 << 32;
-	I64 py = (I64) y0 << 32;
+	I64 px = (I64) ((U64) x0 << 32);
+	I64 py = (I64) ((U64) y0 << 32);
 
 	I32 lastX = x0;
 	I32 lastY = y0;
@@ -393,38 +390,20 @@ Bool Raster_render(
 			(I64) seg->y1 < -lim || (I64) seg->y1 > lim ||
 			(I64) seg->cx < -lim || (I64) seg->cx > lim ||
 			(I64) seg->cy < -lim || (I64) seg->cy > lim
-		) {
+		)
+			retError(clean, Error_outOfBounds(0, 0, RASTER_COORD_LIMIT,
+				"Raster_render()::segment coordinates exceed the raster limit"
+			));
 
-			s_uccess = false;
+		if(seg->isQuad)
+			gotoIfError3(clean, Raster_flattenQuad(seg->x0, seg->y0, seg->cx, seg->cy, seg->x1, seg->y1, &flat, alloc, e_rr));
 
-			if(e_rr)
-				*e_rr = Error_outOfBounds(0, 0, RASTER_COORD_LIMIT,
-					"Raster_render()::segment coordinates exceed the raster limit"
-				);
-
-			goto clean;
-		}
-
-		if(seg->isQuad) {
-
-			if(!Raster_flattenQuad(seg->x0, seg->y0, seg->cx, seg->cy, seg->x1, seg->y1, &flat, alloc, e_rr)) {
-				s_uccess = false;
-				goto clean;
-			}
-		}
-
-		else if(!ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr)) {
-			s_uccess = false;
-			goto clean;
-		}
+		else gotoIfError3(clean, ListRasterSegment_pushBack(&flat, *seg, alloc, e_rr));
 	}
 
 	const U64 cellsBits = (U64) height * ((U64) width + 2) * sizeof(RasterCells) * 8;
 
-	if(!Buffer_createZeroBits(cellsBits, alloc, &cellsBuf, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Buffer_createZeroBits(cellsBits, alloc, &cellsBuf, e_rr));
 
 	RasterCells *cells = (RasterCells*) cellsBuf.ptrNonConst;
 

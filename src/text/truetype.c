@@ -28,22 +28,24 @@
 
 #define TT_TAG(a, b, c, d) (((U32) (a) << 24) | ((U32) (b) << 16) | ((U32) (c) << 8) | (U32) (d))
 
-#define TT_HEAD TT_TAG('h', 'e', 'a', 'd')
-#define TT_HHEA TT_TAG('h', 'h', 'e', 'a')
-#define TT_MAXP TT_TAG('m', 'a', 'x', 'p')
-#define TT_LOCA TT_TAG('l', 'o', 'c', 'a')
-#define TT_GLYF TT_TAG('g', 'l', 'y', 'f')
-#define TT_HMTX TT_TAG('h', 'm', 't', 'x')
-#define TT_CMAP TT_TAG('c', 'm', 'a', 'p')
-#define TT_KERN TT_TAG('k', 'e', 'r', 'n')
+static const U32 TT_HEAD = TT_TAG('h', 'e', 'a', 'd');
+static const U32 TT_HHEA = TT_TAG('h', 'h', 'e', 'a');
+static const U32 TT_MAXP = TT_TAG('m', 'a', 'x', 'p');
+static const U32 TT_LOCA = TT_TAG('l', 'o', 'c', 'a');
+static const U32 TT_GLYF = TT_TAG('g', 'l', 'y', 'f');
+static const U32 TT_HMTX = TT_TAG('h', 'm', 't', 'x');
+static const U32 TT_CMAP = TT_TAG('c', 'm', 'a', 'p');
+static const U32 TT_KERN = TT_TAG('k', 'e', 'r', 'n');
 
 //Composite recursion limit: real fonts nest a handful deep; anything deeper is a cycle.
-#define TT_MAX_COMPOSITE_DEPTH 10
+static const U32 TT_MAX_COMPOSITE_DEPTH = 10;
 
 //Simple-glyph decode caps, generous for real fonts and small enough to keep the decode on the
 // stack. A glyph bigger than this is rejected rather than heap-allocated.
+static const U32 TT_MAX_TOTAL_COMPONENTS = 256;
+
+//The point and contour arrays need integer constant expressions in C.
 #define TT_MAX_POINTS 4096
-#define TT_MAX_TOTAL_COMPONENTS 256
 #define TT_MAX_CONTOURS 256
 
 typedef struct TrueTypeCursor {
@@ -505,11 +507,8 @@ Bool TrueType_advance(const TrueType *font, U16 gid, U32 *advance, Error *e_rr) 
 	const U32 metric = gid < font->numHMetrics ? gid : font->numHMetrics - 1;
 	const U64 at = (U64) metric * 4;
 
-	if(at + 2 > font->hmtxLength) {
-		s_uccess = false;
-		if(e_rr) *e_rr = Error_invalidParameter(0, 3, "TrueType_advance()::hmtx entry out of bounds");
-		goto clean;
-	}
+	if(at + 2 > font->hmtxLength)
+		retError(clean, Error_invalidParameter(0, 3, "TrueType_advance()::hmtx entry out of bounds"));
 
 	const U8 *atPtr = (const U8 *) font->sfnt.ptr + font->hmtxOffset + at;
 
@@ -522,23 +521,22 @@ clean:
 //One glyph's glyf bytes; an empty glyph (loca entry pair equal) is valid and returns length 0.
 static Bool Tt_glyphData(const TrueType *font, U16 gid, const U8 **data, U64 *length, Error *e_rr) {
 
-	if(gid >= font->numGlyphs) {
-		if(e_rr) *e_rr = Error_outOfBounds(1, gid, font->numGlyphs, "glyf::gid outside the font");
-		return false;
-	}
+	Bool s_uccess = true;
+
+	if(gid >= font->numGlyphs)
+		retError(clean, Error_outOfBounds(1, gid, font->numGlyphs, "Tt_glyphData()::gid outside the font"));
 
 	const U64 start = Tt_locaEntry(font, gid);
 	const U64 end = Tt_locaEntry(font, gid + 1);
 
-	if(start > end || end > font->glyfLength) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 4, "glyf::loca offsets outside the table");
-		return false;
-	}
+	if(start > end || end > font->glyfLength)
+		retError(clean, Error_invalidParameter(0, 4, "Tt_glyphData()::loca offsets outside the table"));
 
 	*data = (const U8 *) font->sfnt.ptr + font->glyfOffset + start;
 	*length = end - start;
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_rr) {
@@ -562,11 +560,8 @@ Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_
 	const U64 at = pair ? (U64) gid * 4
 		: (U64) font->numHMetrics * 4 + (U64) (gid - font->numHMetrics) * 2;
 
-	if(at + (pair ? 4 : 2) > font->hmtxLength) {
-		s_uccess = false;
-		if(e_rr) *e_rr = Error_invalidParameter(0, 4, "TrueType_leftSideBearing()::hmtx entry out of bounds");
-		goto clean;
-	}
+	if(at + (pair ? 4 : 2) > font->hmtxLength)
+		retError(clean, Error_invalidParameter(0, 23, "TrueType_leftSideBearing()::hmtx entry out of bounds"));
 
 	const U8 *atPtr = (const U8 *) font->sfnt.ptr + font->hmtxOffset + at;
 
@@ -594,21 +589,15 @@ Bool TrueType_glyphBounds(
 	const U8 *data = NULL;
 	U64 length = 0;
 
-	if(!Tt_glyphData(font, gid, &data, &length, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Tt_glyphData(font, gid, &data, &length, e_rr));
 
 	if(length == 0) {
 		*xMin = *yMin = *xMax = *yMax = 0;
 		goto clean;
 	}
 
-	if(length < 10) {
-		s_uccess = false;
-		if(e_rr) *e_rr = Error_invalidParameter(0, 5, "TrueType_glyphBounds()::glyph header truncated");
-		goto clean;
-	}
+	if(length < 10)
+		retError(clean, Error_invalidParameter(0, 5, "TrueType_glyphBounds()::glyph header truncated"));
 
 	*xMin = (I32) (I16) (((U16) data[2] << 8) | data[3]);
 	*yMin = (I32) (I16) (((U16) data[4] << 8) | data[5]);
@@ -768,17 +757,17 @@ static Bool Tt_outlineSimple(
 	Error *e_rr
 ) {
 
+	Bool s_uccess = true;
+
 	TrueTypeCursor c = { .ptr = data + 10, .remaining = length > 10 ? length - 10 : 0, .ok = true };
 
 	const I16 numContours = (I16) (((U16) data[0] << 8) | data[1]);
 
 	if(numContours <= 0)
-		return true;    //Empty or composite handled elsewhere; empty is a valid answer
+		goto clean;    //Empty or composite handled elsewhere; empty is a valid answer
 
-	if((U32) numContours > TT_MAX_CONTOURS) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 6, "glyf::too many contours");
-		return false;
-	}
+	if((U32) numContours > TT_MAX_CONTOURS)
+		retError(clean, Error_invalidParameter(0, 6, "Tt_outlineSimple()::too many contours"));
 
 	U32 ends[TT_MAX_CONTOURS];
 	U32 lastEnd = 0;
@@ -787,18 +776,14 @@ static Bool Tt_outlineSimple(
 
 		ends[i] = Tt_u16(&c);
 
-		if(!c.ok || ends[i] < lastEnd || ends[i] - lastEnd > TT_MAX_POINTS) {
-			if(e_rr) *e_rr = Error_invalidParameter(0, 7, "glyf::contour end codes not increasing");
-			return false;
-		}
+		if(!c.ok || ends[i] < lastEnd || ends[i] - lastEnd > TT_MAX_POINTS)
+			retError(clean, Error_invalidParameter(0, 7, "Tt_outlineSimple()::contour end codes not increasing"));
 
 		lastEnd = ends[i] + 1;
 	}
 
-	if(lastEnd > TT_MAX_POINTS) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 7, "glyf::point count exceeds the limit");
-		return false;
-	}
+	if(lastEnd > TT_MAX_POINTS)
+		retError(clean, Error_invalidParameter(0, 24, "Tt_outlineSimple()::point count exceeds the limit"));
 
 	const U32 numPoints = lastEnd;
 
@@ -816,19 +801,15 @@ static Bool Tt_outlineSimple(
 		if(flag & 0x08)
 			repeat = 1 + Tt_u8(&c);
 
-		if(!c.ok || idx + repeat > numPoints) {
-			if(e_rr) *e_rr = Error_invalidParameter(0, 8, "glyf::flag repeat out of bounds");
-			return false;
-		}
+		if(!c.ok || idx + repeat > numPoints)
+			retError(clean, Error_invalidParameter(0, 8, "Tt_outlineSimple()::flag repeat out of bounds"));
 
 		for(U32 r = 0; r < repeat; ++r, ++idx)
 			flagsArr[idx] = flag;
 	}
 
-	if(!c.ok) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 9, "glyf::flags out of bounds");
-		return false;
-	}
+	if(!c.ok)
+		retError(clean, Error_invalidParameter(0, 9, "Tt_outlineSimple()::flags out of bounds"));
 
 	//The spec stores all x deltas, then all y deltas: two runs, not interleaved pairs.
 
@@ -840,10 +821,8 @@ static Bool Tt_outlineSimple(
 
 			const U8 delta = Tt_u8(&c);
 
-			if(!c.ok) {
-				if(e_rr) *e_rr = Error_invalidParameter(0, 10, "glyf::x byte out of bounds");
-				return false;
-			}
+			if(!c.ok)
+				retError(clean, Error_invalidParameter(0, 10, "Tt_outlineSimple()::x byte out of bounds"));
 
 			xs[i] = (flag & 0x10) ? (I32) delta : -(I32) delta;
 		}
@@ -851,13 +830,9 @@ static Bool Tt_outlineSimple(
 		else if(flag & 0x10)
 			xs[i] = 0;
 		else {
-
 			xs[i] = Tt_i16(&c);
-
-			if(!c.ok) {
-				if(e_rr) *e_rr = Error_invalidParameter(0, 11, "glyf::x word out of bounds");
-				return false;
-			}
+			if(!c.ok)
+				retError(clean, Error_invalidParameter(0, 11, "Tt_outlineSimple()::x word out of bounds"));
 		}
 	}
 
@@ -869,10 +844,8 @@ static Bool Tt_outlineSimple(
 
 			const U8 delta = Tt_u8(&c);
 
-			if(!c.ok) {
-				if(e_rr) *e_rr = Error_invalidParameter(0, 12, "glyf::y byte out of bounds");
-				return false;
-			}
+			if(!c.ok)
+				retError(clean, Error_invalidParameter(0, 12, "Tt_outlineSimple()::y byte out of bounds"));
 
 			ys[i] = (flag & 0x20) ? (I32) delta : -(I32) delta;
 		}
@@ -880,13 +853,9 @@ static Bool Tt_outlineSimple(
 		else if(flag & 0x20)
 			ys[i] = 0;
 		else {
-
 			ys[i] = Tt_i16(&c);
-
-			if(!c.ok) {
-				if(e_rr) *e_rr = Error_invalidParameter(0, 13, "glyf::y word out of bounds");
-				return false;
-			}
+			if(!c.ok)
+				retError(clean, Error_invalidParameter(0, 13, "Tt_outlineSimple()::y word out of bounds"));
 		}
 	}
 
@@ -905,7 +874,8 @@ static Bool Tt_outlineSimple(
 		contourStart = ends[i] + 1;
 	}
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 static Bool Tt_outlineGlyph(const TrueType *font, RasterPath *path, const TrueTypeTransform *t,
@@ -922,10 +892,10 @@ static Bool Tt_outlineComposite(
 	Error *e_rr
 ) {
 
-	if(depth >= TT_MAX_COMPOSITE_DEPTH) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 14, "glyf::composite recursion too deep");
-		return false;
-	}
+	Bool s_uccess = true;
+
+	if(depth >= TT_MAX_COMPOSITE_DEPTH)
+		retError(clean, Error_invalidParameter(0, 14, "Tt_outlineComposite()::composite recursion too deep"));
 
 	TrueTypeCursor c = { .ptr = data + 10, .remaining = length > 10 ? length - 10 : 0, .ok = true };
 
@@ -936,20 +906,16 @@ static Bool Tt_outlineComposite(
 		//A component budget per outline call: depth alone does not bound the work, because a
 		// glyph listing hundreds of self/sibling references costs depth^N expansions.
 
-		if(*components >= TT_MAX_TOTAL_COMPONENTS) {
-			if(e_rr) *e_rr = Error_invalidParameter(0, 20, "glyf::too many components");
-			return false;
-		}
+		if(*components >= TT_MAX_TOTAL_COMPONENTS)
+			retError(clean, Error_invalidParameter(0, 20, "Tt_outlineComposite()::too many components"));
 
 		++*components;
 
 		const U16 flags = Tt_u16(&c);
 		const U16 compGid = Tt_u16(&c);
 
-		if(!c.ok || compGid >= font->numGlyphs) {
-			if(e_rr) *e_rr = Error_invalidParameter(0, 15, "glyf::composite references a missing glyph");
-			return false;
-		}
+		if(!c.ok || compGid >= font->numGlyphs)
+			retError(clean, Error_invalidParameter(0, 15, "Tt_outlineComposite()::composite references a missing glyph"));
 
 		TrueTypeTransform child = tt_identity;
 
@@ -968,8 +934,10 @@ static Bool Tt_outlineComposite(
 
 		if(flags & 0x0002) {    //ARGS_ARE_XY_VALUES
 
-			child.tx = (I64) dx << 14;
-			child.ty = (I64) dy << 14;
+			//Multiply, do not shift: a negative dx shifted left is undefined behaviour.
+
+			child.tx = (I64) dx * 16384;
+			child.ty = (I64) dy * 16384;
 		}
 
 		else {
@@ -977,10 +945,9 @@ static Bool Tt_outlineComposite(
 			//Point-based attachment is not supported: placing the component unshifted would draw
 			// a wrong glyph silently, so the outline fails instead.
 
-			if(e_rr)
-				*e_rr = Error_invalidParameter(0, 21, "glyf::point-based component attachment unsupported");
-
-			return false;
+			retError(clean, Error_invalidParameter(0, 21,
+				"Tt_outlineComposite()::point-based component attachment unsupported"
+			));
 		}
 
 		if(flags & 0x0008) {    //WE_HAVE_A_SCALE
@@ -1002,26 +969,22 @@ static Bool Tt_outlineComposite(
 			child.d = Tt_i16(&c);
 		}
 
-		if(!c.ok) {
-			if(e_rr) *e_rr = Error_invalidParameter(0, 16, "glyf::composite transform out of bounds");
-			return false;
-		}
+		if(!c.ok)
+			retError(clean, Error_invalidParameter(0, 16, "Tt_outlineComposite()::composite transform out of bounds"));
 
 		TrueTypeTransform composed = *parent;
 		Tt_compose(&composed, &child);
 
-		if(!Tt_outlineGlyph(font, path, &composed, compGid, depth + 1, components, e_rr))
-			return false;
+		gotoIfError3(clean, Tt_outlineGlyph(font, path, &composed, compGid, depth + 1, components, e_rr));
 
 		more = (flags & 0x0020) != 0;    //MORE_COMPONENTS
 	}
 
-	if(!c.ok) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 17, "glyf::composite components out of bounds");
-		return false;
-	}
+	if(!c.ok)
+		retError(clean, Error_invalidParameter(0, 17, "Tt_outlineComposite()::composite components out of bounds"));
 
-	return true;
+clean:
+	return s_uccess;
 }
 
 static Bool Tt_outlineGlyph(
@@ -1034,26 +997,28 @@ static Bool Tt_outlineGlyph(
 	Error *e_rr
 ) {
 
+	Bool s_uccess = true;
+
 	const U8 *data = NULL;
 	U64 length = 0;
 
-	if(!Tt_glyphData(font, gid, &data, &length, e_rr))
-		return false;
+	gotoIfError3(clean, Tt_glyphData(font, gid, &data, &length, e_rr));
 
 	if(length == 0)
-		return true;    //Empty glyph
+		goto clean;    //Empty glyph
 
-	if(length < 12) {
-		if(e_rr) *e_rr = Error_invalidParameter(0, 18, "glyf::glyph header truncated");
-		return false;
-	}
+	if(length < 12)
+		retError(clean, Error_invalidParameter(0, 18, "Tt_outlineGlyph()::glyph header truncated"));
 
 	const I16 numContours = (I16) (((U16) data[0] << 8) | data[1]);
 
 	if(numContours >= 0)
-		return Tt_outlineSimple(path, t, data, length, e_rr);
+		gotoIfError3(clean, Tt_outlineSimple(path, t, data, length, e_rr));
 
-	return Tt_outlineComposite(path, t, font, data, length, depth, components, e_rr);
+	else gotoIfError3(clean, Tt_outlineComposite(path, t, font, data, length, depth, components, e_rr));
+
+clean:
+	return s_uccess;
 }
 
 Bool TrueType_outline(const TrueType *font, U16 gid, RasterPath *path, Error *e_rr) {
@@ -1103,13 +1068,20 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 		const U16 subLength = Tt_u16(&c);
 		const U16 coverage = Tt_u16(&c);
 
-		if(!c.ok || subLength < 14)
+		//The subtable header is three U16s: six bytes.
+
+		if(!c.ok || subLength < 6 || (U64) subLength - 6 > c.remaining)
 			return 0;
 
 		//Coverage: high byte is the format, low byte the flags (bit 0 horizontal, bit 4 cross
 		// stream). Only horizontal format 0 pairs are usable.
 
 		if((coverage >> 8) == 0 && (coverage & 0x01) && !(coverage & 0x10)) {
+
+			//Format 0 adds four U16s before the pair array: fourteen bytes in total.
+
+			if(subLength < 14)
+				return 0;
 
 			const U16 nPairs = Tt_u16(&c);
 			Tt_u16(&c);    //searchRange
@@ -1122,7 +1094,9 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 			const U32 key = ((U32) left << 16) | right;
 			const U64 pairsAt = (U64) (c.ptr - (const U8 *) font->sfnt.ptr);
 
-			if((U64) nPairs * 6 > c.remaining)
+			//The pair array must fit inside the subtable, not just inside the remaining table.
+
+			if((U64) nPairs * 6 > (U64) subLength - 14)
 				return 0;
 
 			U32 lo = 0;
@@ -1156,14 +1130,9 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 			return 0;    //Format 0 subtable found, pair absent
 		}
 
-		//Skip to the next subtable: the cursor has consumed 8 bytes of the header.
-		if(subLength <= 8)
-			return 0;
+		//Skip to the next subtable: the header consumed six bytes, the payload the rest.
 
-		const U64 skip = (U64) subLength - 8;
-
-		if(skip > c.remaining)
-			return 0;
+		const U64 skip = (U64) subLength - 6;
 
 		c.ptr += skip;
 		c.remaining -= skip;
