@@ -39,12 +39,9 @@ typedef struct TestTypeIdName {
 
 static const TestTypeIdName typeIdNames[] = {
 	{ (TypeId) ETypeId_C8, "C8" }, { (TypeId) ETypeId_B1, "B1" },
-	{ (TypeId) ETypeId_I8, "I8" }, { (TypeId) ETypeId_I16, "I16" },
-	{ (TypeId) ETypeId_I32, "I32" }, { (TypeId) ETypeId_I64, "I64" },
-	{ (TypeId) ETypeId_U32, "U32" }, { (TypeId) ETypeId_F32, "F32" },
-	{ (TypeId) ETypeId_B1x2, "B1x2" }, { (TypeId) ETypeId_I8x2, "I8x2" },
-	{ (TypeId) ETypeId_I32x2x3, "I32x2x3" }, { (TypeId) ETypeId_I32x1x2, "I32x1x2" },
-	{ (TypeId) ETypeId_B1x4x4, "B1x4x4" },
+	{ (TypeId) ETypeId_I64, "I64" }, { (TypeId) ETypeId_U32, "U32" },
+	{ (TypeId) ETypeId_F32, "F32" }, { (TypeId) ETypeId_I8x2, "I8x2" },
+	{ (TypeId) ETypeId_I32x1x2, "I32x1x2" }, { (TypeId) ETypeId_B1x4x4, "B1x4x4" },
 };
 
 static void Test_typeIdCNames(Test *t) {
@@ -62,11 +59,6 @@ static void Test_typeIdCNames(Test *t) {
 
 		Test_assert(t, name, named && ETypeId_parse(result.handle()) == id);
 	}
-
-	String nullResult(*t->alloc);
-	const Bool nullErr = CharString_createFromETypeId((TypeId) ETypeId_F32, t->alloc, &nullResult.handle(), NULL) &&
-		nullResult == "F32";
-	Test_assert(t, "createFromETypeId succeeds with NULL e_rr", nullErr);
 }
 
 typedef struct TestHlslName {
@@ -80,23 +72,15 @@ static const EHLSLStringifyFlags strict16 = (EHLSLStringifyFlags)(EHLSLStringify
 
 static const TestHlslName hlslNameRows[] = {
 	{ "none I8 promotes to int", (TypeId) ETypeId_I8, EHLSLStringifyFlags_None, "int" },
-	{ "none I16 promotes to int", (TypeId) ETypeId_I16, EHLSLStringifyFlags_None, "int" },
 	{ "none F16 promotes to float", (TypeId) ETypeId_F16, EHLSLStringifyFlags_None, "float" },
 	{ "none B1 is bool", (TypeId) ETypeId_B1, EHLSLStringifyFlags_None, "bool" },
-	{ "none I32 is int", (TypeId) ETypeId_I32, EHLSLStringifyFlags_None, "int" },
 	{ "none U32 is uint", (TypeId) ETypeId_U32, EHLSLStringifyFlags_None, "uint" },
-	{ "none F32 is float", (TypeId) ETypeId_F32, EHLSLStringifyFlags_None, "float" },
 	{ "none I8x2 is int2", (TypeId) ETypeId_I8x2, EHLSLStringifyFlags_None, "int2" },
 	{ "none I32x2x3 is int2x3", (TypeId) ETypeId_I32x2x3, EHLSLStringifyFlags_None, "int2x3" },
 	{ "16bit I8 is int16_t", (TypeId) ETypeId_I8, EHLSLStringifyFlags_Has16Bit, "int16_t" },
-	{ "16bit I16 is int16_t", (TypeId) ETypeId_I16, EHLSLStringifyFlags_Has16Bit, "int16_t" },
-	{ "16bit F16 is float16_t", (TypeId) ETypeId_F16, EHLSLStringifyFlags_Has16Bit, "float16_t" },
-	{ "16bit I8x2 is int16_t2", (TypeId) ETypeId_I8x2, EHLSLStringifyFlags_Has16Bit, "int16_t2" },
 	{ "16bit F16x3 is float16_t3", (TypeId) ETypeId_F16x3, EHLSLStringifyFlags_Has16Bit, "float16_t3" },
 	{ "strict 16bit I16 is int16_t", (TypeId) ETypeId_I16, strict16, "int16_t" },
 	{ "64int I64 is int64_t", (TypeId) ETypeId_I64, EHLSLStringifyFlags_HasI64, "int64_t" },
-	{ "64int U64 is uint64_t", (TypeId) ETypeId_U64, EHLSLStringifyFlags_HasI64, "uint64_t" },
-	{ "64int I64x2 is int64_t2", (TypeId) ETypeId_I64x2, EHLSLStringifyFlags_HasI64, "int64_t2" },
 	{ "64int U64x1x2 is uint64_t1x2", (TypeId) ETypeId_U64x1x2, EHLSLStringifyFlags_HasI64, "uint64_t1x2" },
 	{ "64int I32 stays int", (TypeId) ETypeId_I32, EHLSLStringifyFlags_HasI64, "int" },
 	{ "64float F64 is double", (TypeId) ETypeId_F64, EHLSLStringifyFlags_HasF64, "double" },

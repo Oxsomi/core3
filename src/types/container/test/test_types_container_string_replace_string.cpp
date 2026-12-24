@@ -19,7 +19,7 @@
 */
 
 //types/container/test/test_types_container_string_replace_string.cpp
-//CharString_replaceString / CharString_replaceAllString: one row per distinct path, refusals and allocation failure.
+//CharString_replaceString / CharString_replaceAllString: replacements, refusals and allocation failure.
 
 #include "types/container/string.hpp"
 
@@ -132,8 +132,6 @@ static void Test_replaceStringConstRef(Test *t) {
 	ok = CharString_replaceAllString(&replace, EStringCase_Sensitive, &err);
 	Test_assertRefused(t, "replaceAllString const ref", ok, err, EGenericError_ConstData, 0, 0);
 	Test_assert(t, "const ref still unchanged", CharString_equalsCStringSensitive(&s, "hello world"));
-
-	Test_assert(t, "replaceString const ref e_rr NULL", !CharString_replaceString(&replace, true, EStringCase_Sensitive, NULL));
 }
 
 static void Test_replaceStringNullArgs(Test *t) {

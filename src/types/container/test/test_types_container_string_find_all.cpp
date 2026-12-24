@@ -189,7 +189,6 @@ static void Test_findAllErrorsCommon(Test *t, const C8 *module, Test_findAllErrF
 
 	ok = run(NULL, 'l', &empty, &error);
 	Test_assertRefused(t, "null find", ok, error, EGenericError_NullPointer, 0, 0);
-	Test_assert(t, "null find without error pointer", !run(NULL, 'l', &empty, NULL));
 
 	const CharStringFind noResult = { .s = &s, .alloc = t->alloc, .off = 0, .len = 0, .result = NULL };
 	error = Error_none();

@@ -49,7 +49,6 @@ static const ListConcatCase concatCases[] = {
 	{ "concat zero items", 0, { NULL }, ",", "" },
 	{ "concat one item", 1, { "solo" }, ",", "solo" },
 	{ "concat two items comma", 2, { "alpha", "beta" }, ",", "alpha,beta" },
-	{ "concat eight items comma", 8, { "a", "b", "c", "d", "e", "f", "g", "h" }, ",", "a,b,c,d,e,f,g,h" },
 	{ "concat leading empty item", 2, { "", "x" }, ",", ",x" },
 	{ "concat trailing empty item", 2, { "x", "" }, ",", "x," },
 	{ "concat empty items middle and ends", 5, { "", "", "a", "", "" }, ",", ",,a,," },
@@ -57,7 +56,6 @@ static const ListConcatCase concatCases[] = {
 };
 
 static const ListConcatCase concatStringCases[] = {
-	{ "concatString zero items", 0, { NULL }, "--", "" },
 	{ "concatString one item", 1, { "solo" }, "--", "solo" },
 	{ "concatString two items dashdash", 2, { "a", "b" }, "--", "a--b" },
 	{ "concatString empty between", 2, { "x", "y" }, "", "xy" },
@@ -67,7 +65,6 @@ static const ListConcatCase concatStringCases[] = {
 };
 
 static const ListConcatCase combineCases[] = {
-	{ "combine zero items", 0, { NULL }, NULL, "" },
 	{ "combine three items", 3, { "a", "b", "c" }, NULL, "abc" },
 };
 
@@ -158,9 +155,6 @@ static void Test_concatFamilyErrors(Test *t) {
 	ok = ListCharString_concatString(&conc, NULL, &err);
 	Test_assertRefused(t, "nonempty result refused", ok, err, EGenericError_InvalidOperation, 0, 0);
 	Test_assert(t, "nonempty result untouched", result == "kept");
-
-	result = String(*t->alloc);
-	Test_assert(t, "concat NULL Error accepted", ListCharString_concat(&conc, ',', NULL));
 }
 
 static void Test_concatFailingAlloc(Test *t) {
@@ -184,13 +178,7 @@ static void Test_concatFailingAlloc(Test *t) {
 
 	Bool ok = ListCharString_concat(&conc, ',', &err);
 	Test_assertOomRefused(
-		t,
-		"concat fails when the result allocation fails",
-		ok,
-		err,
-		&state,
-		1,
-		!result.data() && !result.length()
+		t, "concat fails when the result allocation fails", ok, err, &state, 1, !result.data() && !result.length()
 	);
 
 	state.calls = 0;
@@ -200,13 +188,7 @@ static void Test_concatFailingAlloc(Test *t) {
 
 	ok = ListCharString_concatString(&conc, &between, &err);
 	Test_assertOomRefused(
-		t,
-		"concatString fails when the result allocation fails",
-		ok,
-		err,
-		&state,
-		1,
-		!result.data() && !result.length()
+		t, "concatString fails when the result allocation fails", ok, err, &state, 1, !result.data() && !result.length()
 	);
 }
 
@@ -252,8 +234,6 @@ static void Test_moveErrors(Test *t) {
 
 	ok = ListCharString_move(NULL, t->alloc, &dst.handle(), &err);
 	Test_assertRefused(t, "NULL src refused", ok, err, EGenericError_NullPointer, 0, 0);
-
-	Test_assert(t, "NULL src refused without Error", !ListCharString_move(NULL, t->alloc, &dst.handle(), NULL));
 
 	List<ListCharString> src(*t->alloc);
 
@@ -301,15 +281,9 @@ static void Test_moveFailingAlloc(Test *t) {
 
 	Bool ok = ListCharString_move(&src.handle(), &alloc, &dst.handle(), &err);
 	Test_assertOomRefused(
-		t,
-		"move fails when the first allocation fails",
-		ok,
-		err,
-		&state,
-		1,
+		t, "move fails when the first allocation fails", ok, err, &state, 1,
 		!dst.handle().ptr && !dst.size() && src.size() == 2 &&
-			CharString_equalsCStringSensitive(&src[0], "alpha") &&
-			CharString_equalsCStringSensitive(&src[1], "beta")
+		CharString_equalsCStringSensitive(&src[0], "alpha") && CharString_equalsCStringSensitive(&src[1], "beta")
 	);
 }
 

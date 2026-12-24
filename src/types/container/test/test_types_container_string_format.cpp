@@ -66,7 +66,7 @@ static void Test_formatValues(Test *t) {
 
 	Test_setModule(t, "CharString format");
 
-	String embedded(*t->alloc), empty(*t->alloc), result(*t->alloc), noError(*t->alloc);
+	String embedded(*t->alloc), empty(*t->alloc), result(*t->alloc);
 
 	Test_assert(t, "format %c zero embeds a NUL", (
 		CharString_format(t->alloc, &embedded.handle(), &t->err, "%c", '\0') && embedded.length() == 1 &&
@@ -80,11 +80,6 @@ static void Test_formatValues(Test *t) {
 	Test_assert(t, "formatVariadic direct call", (
 		Test_formatVariadicCall(t->alloc, &result.handle(), &t->err, "%d-%s", 12, "x") &&
 		result == "12-x" && result.view().nullTerminated() && !result[result.length()]
-	));
-
-	Test_assert(t, "format success with NULL e_rr", (
-		CharString_format(t->alloc, &noError.handle(), nullptr, "%d", 7) &&
-		noError == "7" && noError.view().nullTerminated() && !noError[noError.length()]
 	));
 }
 

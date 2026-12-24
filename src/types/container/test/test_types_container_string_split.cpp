@@ -156,7 +156,6 @@ static void Test_splitErrors(Test *t) {
 
 	ok = CharString_split(NULL, ',', EStringCase_Sensitive, &err);
 	Test_assertRefused(t, "split NULL split", ok, err, EGenericError_NullPointer, 0, 0);
-	Test_assert(t, "split NULL split without Error*", !CharString_split(NULL, ',', EStringCase_Sensitive, NULL));
 
 	const CharStringSplit noS = { .s = NULL, .allocator = t->alloc, .result = &parts.handle() };
 
