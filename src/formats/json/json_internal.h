@@ -19,7 +19,7 @@
 */
 
 //formats/json/json_internal.h
-//What the json reader and tree share and nothing else needs; internal, so it lives beside them, not in include/.
+//What the json reader and tree share.
 
 #pragma once
 #include "types/base/error.h"
