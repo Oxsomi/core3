@@ -30,9 +30,6 @@ namespace oxc { namespace c {
 	#include "types/base/constants.h"
 }}
 
-//The tables pin the acceptances the
-// grammar comment does not spell out and the ASCII-only Bool compare.
-
 using namespace oxc::c;
 
 namespace {
@@ -115,9 +112,6 @@ namespace {
 
 		const U64 sentinel = 0xDEADBEEFDEADBEEF;    //Not among the expected values, so a no-write fails
 
-		//Accepted values: 0 and 1, leading zeros (a leading 0 is NOT octal), 2^63, U64_MAX - 1 and
-		// U64_MAX (exact fit), hex behind 0x in either prefix case and either digit case, 0x0, U64_MAX in hex.
-
 		const struct { const C8 *text; U64 value; } s_u64[] = {
 			{ "0", 0 },
 			{ "1", 1 },
@@ -135,9 +129,6 @@ namespace {
 			{ "0xffffffffffffffff", U64_MAX },
 			{ "0XDeAdBeEf", 3735928559 },
 		};
-
-		//Refused values: U64_MAX + 1 and 2^64 (one past the type), leading +/-, the bare 0x/0X prefix,
-		// garbage in or after the digits, empty, whitespace, underscores, other bases, 23 digits.
 
 		const C8 *s_u64Reject[] = {
 			"18446744073709551616",
@@ -184,9 +175,6 @@ namespace {
 
 		const I64 sentinel = 12345678;    //Not among the expected values, so a no-write fails
 
-		//Accepted values: 0, 1, -1, +5 (a leading plus is allowed), leading zeros, -0 (zero), I64_MAX and
-		// I64_MIN (both exact fits).
-
 		const struct { const C8 *text; I64 value; } s_i64[] = {
 			{ "0", 0 },
 			{ "1", 1 },
@@ -198,9 +186,6 @@ namespace {
 			{ "9223372036854775807", I64_MAX },
 			{ "-9223372036854775808", I64_MIN },
 		};
-
-		//Refused values: I64_MAX + 1 and I64_MIN - 1 (one past the type), doubled signs, a bare sign,
-		// a fraction, hex, whitespace, empty, garbage.
 
 		const C8 *s_i64Reject[] = {
 			"9223372036854775808",
@@ -242,9 +227,6 @@ namespace {
 
 		const F64 sentinel = 12345.0;    //Not among the expected values, so a no-write fails
 
-		//Accepted values: integers, fractions, exponents in either case and sign, a trailing f/F suffix
-		// (ignored), and 1e-999 (documented underflow: rounds to zero).
-
 		const struct { const C8 *text; F64 value; } s_f64[] = {
 			{ "1", 1.0 },
 			{ "-1.5", -1.5 },
@@ -262,9 +244,6 @@ namespace {
 			{ "1E3", 1000.0 },
 			{ "1e-999", 0.0 },
 		};
-
-		//Refused values: inf/nan in any case, 1e999 (documented overflow), dangling exponent markers or
-		// signs, bare points, fractions in the exponent, whitespace, empty, underscores, hex.
 
 		const C8 *s_f64Reject[] = {
 			"inf",

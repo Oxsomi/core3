@@ -237,7 +237,6 @@ namespace {
 } // namespace
 
 extern "C" void Test_typeCastSafeFloat(Test *test) {
-
 	Test_typeCastSafeFloatI32(test);
 	Test_typeCastSafeFloatBounds(test);
 	Test_typeCastSafeFloatToFloat(test);
