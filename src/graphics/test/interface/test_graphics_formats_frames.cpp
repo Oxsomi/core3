@@ -25,9 +25,22 @@
 //  34. GraphicsDevice/formatRoundTrip - upload known bytes per texture format, pull them back, compare
 //  35. GraphicsDevice/textureShapes   - the 3D / array creation gates, asserted where they are today
 //  36. GraphicsDevice/framesInFlight  - cycling the frame ring harder than the other modules do
-//      GraphicsDevice/mipLevels      - the packed mip chain round trip, a scope, and what mips still refuse
+//      GraphicsDevice/mipLevels       - the packed mip chain round trip, a scope, and what mips still refuse
+//
+//Group B originally also called for 3D and texture array round trips, which are not reachable.
+//UnifiedTexture_create refuses every type except 2D and refuses length > 1 for anything that isn't 3D,
+// see src/graphics/generic/texture.c.
+//Module 35 pins those refusals instead.
+//So the day the resource layer grows 3D support the asserts flip and say so rather than silently passing.
+//
+//Written against the C++ layer (graphics/graphics.hpp), so every handle releases itself. Module 36 reads the
+//frame ring's own counters, which are device internals the wrapper deliberately does not expose; those go
+//through the C handle and are called out where they happen.
 
 #include "test_graphics_shared.hpp"
+
+//Log::debugLn is the C++ front for Log_debugLnx; the x macros name ELogOptions_NewLine unqualified and so
+//cannot be reached through the c namespace.
 
 #include "types/container/log.hpp"
 
@@ -586,7 +599,6 @@ namespace mipProbe {
 
 	const U16 mipW = 8, mipH = 8;
 	const U8 mipLevels = 4;
-	const ETextureFormatId formatId = ETextureFormatId_RGBA8;
 
 	Bool fillChain(oxc::Buffer &expected, U64 size, Error *e_rr) {
 
@@ -602,7 +614,7 @@ namespace mipProbe {
 	void roundTrip(Test *t, GraphicsDeviceRef *deviceRef, Bool throughScope) {
 
 		Device dev = Device::share(deviceRef);
-		const auto format = ETextureFormatId_unpack[formatId];
+		const auto format = ETextureFormatId_unpack[ETextureFormatId_RGBA8];
 		const U64 chainSize = Texture_mipChainDataSize(format, mipW, mipH, mipLevels);
 
 		if(!throughScope) {
@@ -627,7 +639,8 @@ namespace mipProbe {
 		gfx::DeviceTexture texture;
 
 		if(!Test_assert(t, "createMips", dev.createTexture(
-			ETextureType_2D, formatId, flags, mipW, mipH, 1, mipLevels, "Mip round trip", &upload, texture, nullptr, &t->err
+			ETextureType_2D, ETextureFormatId_RGBA8, flags, mipW, mipH, 1, mipLevels, "Mip round trip",
+			&upload, texture, nullptr, &t->err
 		)))
 			return;
 
@@ -780,7 +793,7 @@ namespace mipProbe {
 			Error err = Error_none();
 
 			Test_assert(t, row.name, !dev.createTexture(
-				ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
+				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
 				mipW, mipH, 1, row.levels, "Mip refusal", &dat.handle(), tex, nullptr, &err
 			) && err.genericError == EGenericError_InvalidParameter && err.paramId == row.param &&
 				err.errorSubId == row.sub && !tex.valid() && Buffer_length(dat.handle()) == 344
@@ -793,7 +806,7 @@ namespace mipProbe {
 			Error err = Error_none();
 
 			Test_assert(t, "refuseNullData", !dev.createTexture(
-				ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
+				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
 				mipW, mipH, 1, mipLevels, "Mip refusal", nullptr, tex, nullptr, &err
 			) && err.genericError == EGenericError_NullPointer && err.paramId == 10 && !tex.valid());
 		}

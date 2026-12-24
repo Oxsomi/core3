@@ -74,9 +74,17 @@
 //
 //Run in CI, no display, no human interaction required.
 
+//The shared helpers in terms of the handle types, plus the shims for the macros a module cannot reach
+//through a namespace qualifier.
+//Both C++ headers come BEFORE the block below: a standard header included after the C headers landed in
+//oxc::c finds its guard already tripped and leaves its symbols in that namespace.
+
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
+
+//Log::debugLn is the C++ front for Log_debugLnx; the x macros name ELogOptions_NewLine unqualified and so
+//cannot be reached through the c namespace.
 
 #include "types/container/log.hpp"
 

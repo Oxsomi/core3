@@ -2217,7 +2217,7 @@ namespace oxc {
 				);
 			}
 
-			//levels is a packed mip chain.
+			//Creates a packed mip chain of levels levels.
 
 			[[nodiscard]] c::Bool createTexture(
 				c::ETextureType type,

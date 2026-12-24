@@ -152,8 +152,7 @@ void GraphicsDevice_startBreadcrumbs(GraphicsDevice *device);
 
 Bool GraphicsDeviceRef_waitFlush(GraphicsDeviceRef *deviceRef, Error *e_rr);
 
-//The mip side of pulls is shared by the generic staging size, both backends' copies and the completion, so the
-// three can't drift apart.
+//Mip helpers shared by the staging size, both backends' pull copies and the completion.
 //Only a whole texture request spans levels, even when a smaller region rounds up to the same blocks.
 static inline U8 GraphicsDevice_pullLevelCount(const UnifiedTexture *utex, const TextureRange *range) {
 	return range->levelId == U16_MAX ? utex->levels : 1;
