@@ -292,7 +292,8 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::ETextureType_3D, formatId, c::EGraphicsResourceFlag_CPUBacked,
 				4, 4, 4, "Shape gate", &dat, tex, nullptr, &err
 			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
-				err.errorSubId == 0);
+				err.errorSubId == 0
+			);
 
 			c::Test_assert(t, "refuse3DNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -314,7 +315,8 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::ETextureType_Cube, formatId, c::EGraphicsResourceFlag_CPUBacked,
 				4, 4, 1, "Shape gate", &dat, tex, nullptr, &err
 			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
-				err.errorSubId == 0);
+				err.errorSubId == 0
+			);
 
 			c::Test_assert(t, "refuseCubeNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -388,7 +390,8 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 			c::ETextureType_2D, formatId, c::EGraphicsResourceFlag_ShaderWrite,
 			4, 4, 1, "Shape gate", &empty, tex, nullptr, &err
 		) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 3 &&
-			err.errorSubId == 0 && !tex.valid());
+			err.errorSubId == 0 && !tex.valid()
+		);
 	}
 }
 
