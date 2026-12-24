@@ -67,7 +67,7 @@ Bool Flac_parseStreamInfo(const Buffer *bytes, FlacStreamInfo *out, Error *e_rr)
 			0, 3, "Flac_parseStreamInfo()::bytes min frame size must not exceed max"
 		));
 
-	if(si.bitsPerSample < 4 || si.bitsPerSample > 32)
+	if(si.bitsPerSample < 4)
 		retError(clean, Error_invalidParameter(0, 4, "Flac_parseStreamInfo()::bytes bit depth must be 4-32 bits"));
 
 	*out = si;
