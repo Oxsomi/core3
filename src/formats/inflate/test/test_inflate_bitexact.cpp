@@ -255,6 +255,7 @@ void Test_inflateWriterRows(Test *t) {
 
 			if(length == 258)
 				InflateWriter_fixedLit(&w, 285);
+
 			else {
 				InflateWriter_fixedLit(&w, 269);
 				InflateWriter_putBits(&w, 1, 2);
