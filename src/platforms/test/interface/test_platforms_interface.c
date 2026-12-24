@@ -2058,7 +2058,9 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
-void Test_platformsJniEnv(Test *t);
+#if _PLATFORM_TYPE == PLATFORM_ANDROID
+	void Test_platformsJniEnv(Test *t);
+#endif
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2119,7 +2121,9 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsAllocatorAccounting(&t);
 	Test_platformEnv(&t);
 	Test_platformsEnvHpp(&t);
-	Test_platformsJniEnv(&t);
+	#if _PLATFORM_TYPE == PLATFORM_ANDROID
+		Test_platformsJniEnv(&t);
+	#endif
 	Test_platformsManagerHpp(&t);
 	Test_platformsWindowSaveHpp(&t);
 

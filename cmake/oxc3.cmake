@@ -177,8 +177,13 @@ function(oxc3_add_bundled_test)
 	# platforms/test/interface/<platform>/ holds the rows for one platform each, picked by the module's own CMakeLists.
 	# A bundle compiles every interface suite on every bundling platform, so it keeps the unix folder (android and web
 	#  are unix-like) and never the Windows or Linux one, which need Windows.h and Wayland.
+	# The android one needs jni.h, so only Android keeps it.
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/linux/")
+
+	if(NOT ANDROID)
+		list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/android/")
+	endif()
 
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
