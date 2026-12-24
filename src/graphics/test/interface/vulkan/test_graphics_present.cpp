@@ -20,6 +20,14 @@
 
 //graphics/test/interface/vulkan/test_graphics_present.cpp
 
+//The backend header reaches for DXGI on Windows: it is included first, outside any namespace.
+
+#ifdef _WIN32
+	#define WIN32_LEAN_AND_MEAN
+	#define NOMINMAX
+	#include <dxgi1_4.h>
+#endif
+
 #include "../test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
