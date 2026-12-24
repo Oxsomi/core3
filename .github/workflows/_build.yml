@@ -117,8 +117,7 @@ on:
         type: boolean
         required: false
         default: false
-      # Empties a self-hosted runner's Conan cache first and leaves the package server alone, so every dependency is built
-      # from source, dxc included.
+      # Empties a self-hosted runner's Conan cache first, so every dependency is built from source, dxc included.
       fresh:
         type: boolean
         required: false
@@ -128,12 +127,6 @@ on:
         type: boolean
         required: false
         default: false
-      # Address of a Conan server on the self-hosted machine, asked before anything is built from source.
-      # A server that doesn't answer is left out, since Conan fails a build over a remote it can't reach.
-      package_server:
-        type: string
-        required: false
-        default: ''
       # Continues from the build this runner made last time instead of starting from an empty checkout. For a runner that
       # keeps its work folder only.
       incremental:
@@ -160,9 +153,6 @@ on:
     secrets:
       WEBHOOK_URL:
         required: true
-      # Only for a job with a package_server: lets main add the packages it built to it.
-      PACKAGE_SERVER_PASSWORD:
-        required: false
     outputs:
       # The folder this run's build handed off to, for the jobs that test from it.
       # They take it from here rather than spelling it out again, because a rerun of only those jobs carries a
@@ -460,8 +450,8 @@ jobs:
           echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
 
-      # What the build makes again stays, so the next job is a normal one. If the build fails, that job gets what's missing
-      # from the package server.
+      # What the build makes again stays, so the next job is a normal one.
+      # The remote is one that earlier versions of this workflow left on the runners.
 
       - name: Empty the Conan cache
         if: inputs.fresh && inputs.self_hosted
@@ -470,23 +460,6 @@ jobs:
           conan remote remove ci >/dev/null 2>&1 || true
           rm -f "$(conan config home)"/oxc3_deps_*.json
           conan remove "*" --confirm
-
-      # The remote is set again by every job, because a runner that keeps its Conan home keeps its remotes too.
-
-      - name: Use this machine's package server
-        id: package-server
-        if: inputs.package_server != '' && !inputs.fresh
-        shell: bash
-        env:
-          SERVER: ${{ inputs.package_server }}
-        run: |
-          conan remote remove ci >/dev/null 2>&1 || true
-          if curl -sf --retry 3 --retry-all-errors --max-time 10 -o /dev/null "$SERVER/v1/ping"; then
-            conan remote add ci "$SERVER" --index 0
-            echo "up=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No answer from the package server at $SERVER, building without it"
-          fi
 
       # ── Conan package cache ────────────────────────────────────────────────
       # cache_name keeps toolchains apart.
@@ -500,7 +473,7 @@ jobs:
       # fails every run (a toolchain break, a deterministic test failure) never saved and rebuilt from cold each time.
       # A cancelled run (a superseded push) does not save: its store may be half filled.
       # Hosted runners only: a cache unpacks relative to the workspace, which lands outside a self-hosted runner's Conan
-      # home. Those keep their packages between runs, and get what they miss from their package server.
+      # home. Those keep their packages between runs instead.
       - name: Restore Conan packages
         id: conan-cache
         if: ${{ !inputs.self_hosted }}
@@ -870,30 +843,6 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-
-      # ── Package server upload ──────────────────────────────────────────────
-      # From main only, so what the server hands out was built from reviewed code.
-      # A failed job uploads too: Conan only stores a package whose own build finished, and OxC3 isn't among these.
-      # What the server already has is skipped. The login is dropped afterwards, or a runner that keeps its Conan home
-      # would leave later jobs able to upload.
-
-      - name: Upload packages to this machine's package server
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.package-server.outputs.up == 'true' }}
-        continue-on-error: true
-        shell: bash
-        env:
-          CONAN_LOGIN_USERNAME_CI: ci
-          CONAN_PASSWORD_CI: ${{ secrets.PACKAGE_SERVER_PASSWORD }}
-        run: |
-          if [ -z "$CONAN_PASSWORD_CI" ]; then
-            echo "::warning::PACKAGE_SERVER_PASSWORD isn't set, nothing uploaded"
-            exit 0
-          fi
-          trap 'conan remote logout ci' EXIT
-          for recipe in packages/*/conanfile.py; do
-            name="$(sed -nE 's/^[[:space:]]+name = "([^"]+)".*/\1/p' "$recipe" | head -1)"
-            conan upload "$name/*" -r ci --confirm
-          done
 
       # ── Cleanup before cache save ──────────────────────────────────────────
       # The LRU pass matters because restore-keys chains caches across conanfile changes.

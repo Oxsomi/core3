@@ -48,8 +48,6 @@ jobs:
       runner: '["self-hosted", "linux", "linux-build"]'
       os: linux
       self_hosted: true
-      # The machine's own address on the build network; nothing outside that network reaches it.
-      package_server: http://172.30.0.1:9300
       build_flags: '-o cliGraphics=False'
       ctest_flags: ${{ inputs.full && '-ctest_exclude_labels gpu' || '-ctest_stage build' }}
       fresh: ${{ inputs.fresh == true }}
@@ -62,7 +60,6 @@ jobs:
       hook_name: Linux-x64-gpu-build
     secrets:
       WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
-      PACKAGE_SERVER_PASSWORD: ${{ secrets.PACKAGE_SERVER_PASSWORD }}
 
   # OXC3_TEST_GPU makes a run that finds no RADV device fail instead of skipping: every RADV device name says RADV,
   # and a card that went missing would otherwise leave the graphics suite skipped and the job green.

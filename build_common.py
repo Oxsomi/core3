@@ -388,6 +388,9 @@ def ensureCompilerOnPath(exe):
 	if resolved:
 		os.environ["PATH"] = os.path.dirname(resolved) + os.pathsep + os.environ.get("PATH", "")
 
+# Once per compiler: asking conan for its versions starts it, and that takes seconds on Windows.
+
+@functools.lru_cache(None)
 def verifyHostCompiler(compiler, system):
 	"""Fail early when the profile can't describe this machine.
 

@@ -41,8 +41,8 @@ jobs:
   # them on every push (see linux_gpu.yml).
   # The runner keeps its work folder, so a push only builds what changed. That workflow builds the same from scratch, and
   # so does the nightly's full run here.
-  # The runner is a VM that keeps its Conan cache between runs, so there is no hosted cache to restore, and a new
-  # VM fills it from the machine's package server.
+  # The runner is a VM that keeps its Conan cache between runs, so there is no hosted cache to restore. A new VM
+  # builds its packages from source once.
 
   build:
     uses: ./.github/workflows/_build.yml
@@ -51,8 +51,6 @@ jobs:
       runner: '["self-hosted", "windows", "win-build"]'
       os: windows
       self_hosted: true
-      # The machine's own address on the build network; nothing outside that network reaches it.
-      package_server: http://10.33.0.1:9300
       build_flags: '-dynamic_linking True -o forceVulkan=True -o cliGraphics=False'
       ctest_flags: ${{ inputs.full && '-ctest_exclude_labels gpu' || '-ctest_stage build' }}
       fresh: ${{ inputs.fresh == true }}
@@ -67,7 +65,6 @@ jobs:
       hook_name: Windows-x64-gpu-build
     secrets:
       WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
-      PACKAGE_SERVER_PASSWORD: ${{ secrets.PACKAGE_SERVER_PASSWORD }}
 
   # OXC3_TEST_GPU makes a run that finds no Radeon fail instead of skipping, and leaves out WARP, which every hosted
   # Windows job already covers.
