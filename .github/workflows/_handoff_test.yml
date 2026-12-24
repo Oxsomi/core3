@@ -61,7 +61,8 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - uses: actions/checkout@v4
+      # Not v4, which can't check out a repository with SHA-256 commits, and callers can have those.
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
