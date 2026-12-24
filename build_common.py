@@ -27,7 +27,10 @@ same code path as a normal host build.
 """
 
 import ast
+import collections
+import concurrent.futures
 import functools
+import gzip
 import hashlib
 import json
 import os
@@ -1151,6 +1154,57 @@ def handoffMembers(testDir, mode):
 
 	return sorted(os.path.relpath(member, ROOT) for member in members)
 
+class ParallelGzip:
+	"""A file to write to that gzips on every core, since packing a build on one is slower than compiling a small change.
+
+	Each chunk becomes a gzip member of its own. Those one after another are a normal .gz file, for tarfile too.
+	"""
+
+	CHUNK = 4 << 20
+
+	def __init__(self, file):
+		self.file    = file
+		self.cores   = os.cpu_count() or 1
+		self.pool    = concurrent.futures.ThreadPoolExecutor(self.cores)		# zlib runs without Python's lock
+		self.pending = collections.deque()
+		self.buffer  = bytearray()
+		self.written = 0
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, kind, *_):
+
+		with self.pool:
+
+			if kind is None:
+				self.submit(self.buffer)
+				self.drain(0)
+
+	# Level 1 already more than halves the binaries; the higher levels take several times as long for a few percent more.
+
+	def submit(self, data):
+		self.pending.append(self.pool.submit(gzip.compress, bytes(data), 1))
+
+	def drain(self, left):
+		while len(self.pending) > left:
+			self.file.write(self.pending.popleft().result())
+
+	def write(self, data):
+
+		self.buffer  += data
+		self.written += len(data)
+
+		while len(self.buffer) >= self.CHUNK:
+			self.submit(self.buffer[:self.CHUNK])
+			del self.buffer[:self.CHUNK]
+
+		self.drain(self.cores * 2)		# so that memory stays bounded when the disk is what's slow
+		return len(data)
+
+	def tell(self):		# tarfile asks where it is, though it never goes back
+		return self.written
+
 def writeHandoff(folder, testDir, mode, flags):
 	"""Hand the test tree at testDir off into folder, which must not exist yet.
 
@@ -1186,12 +1240,10 @@ def writeHandoff(folder, testDir, mode, flags):
 		os.mkdir(staging)
 		os.chmod(staging, 0o755)
 
-		# Level 1 already more than halves the binaries; the higher levels take several times as long for a few
-		# percent more.
-
-		with tarfile.open(archivePath, "w:gz", compresslevel=1) as archive:
-			for member in members:
-				archive.add(os.path.join(ROOT, member), arcname=member)
+		with open(archivePath, "wb") as file, ParallelGzip(file) as packed:
+			with tarfile.open(fileobj=packed, mode="w") as archive:
+				for member in members:
+					archive.add(os.path.join(ROOT, member), arcname=member)
 
 		manifest = {
 			"format": HANDOFF_FORMAT, "commit": gitCommit(), "root": ROOT, "flags": flags, "members": members
