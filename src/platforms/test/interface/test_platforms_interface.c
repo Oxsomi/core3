@@ -2061,9 +2061,9 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsFilePhysical(&t);
 	Test_fileHandle(&t);
 	Test_fileHandleHpp(&t);
-#if _PLATFORM_TYPE != PLATFORM_WINDOWS
+	#if _PLATFORM_TYPE != PLATFORM_WINDOWS
 		Test_filePlatformRows(&t);
-#endif
+	#endif
 	Test_fileForeachBase(&t);
 	Test_fileLongPath(&t);
 	Test_fileEdgeCases(&t);
