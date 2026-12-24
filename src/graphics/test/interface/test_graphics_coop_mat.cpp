@@ -64,13 +64,11 @@ namespace {
 
 	void coopMatPulled(void *resource, void *context) {
 		(void) resource;
-
 		++*(U32*) context;
 	}
 
-	//One row per shape: the tag the asserts and logs carry, the shader, the bit that says the device has the shape, and
-	// what it computes (an F32 or an int8 fragment of M rows over a K deep reduction). The checks the shape runs beyond
-	// the tile itself: a store guard, a subgroup report, a component coverage of componentElems elements.
+	//One row per shape: tag, shader, feature bit and fragment size (M rows over a K deep reduction),
+	// then the checks it runs beyond the tile.
 
 	struct CoopMatShape {
 		const C8 *tag, *module, *oiSH, *what;
@@ -82,17 +80,31 @@ namespace {
 	constexpr CoopMatShape shapes[4] = {
 		{ "coopMat", "GraphicsDevice/coopMat", "//OxC3_gtest/test_shaders/test_caps_coop_mat_f32.oiSH",
 			"F32 accumulator cooperative matrix shape", EGraphicsFeatures2_CoopMatF32Acc, false, true, false, false,
-			16, 16, splatF32, 0 },
+			16, 16, splatF32, 0
+		},
 		{ "coopMatI8", "GraphicsDevice/coopMatI8", "//OxC3_gtest/test_shaders/test_caps_coop_mat_i8.oiSH",
 			"int8 cooperative matrix shape", EGraphicsFeatures2_CoopMatI8, true, false, false, true,
-			16, 32, splatI8, 256 },
+			16, 32, splatI8, 256
+		},
 		{ "coopMatM8", "GraphicsDevice/coopMatM8", "//OxC3_gtest/test_shaders/test_caps_coop_mat_f32_m8.oiSH",
 			"8 row F32 accumulator cooperative matrix shape", EGraphicsFeatures2_CoopMatF32AccM8, false, true, true,
-			false, 8, 16, splatF32, 0 },
+			false, 8, 16, splatF32, 0
+		},
 		{ "coopMatI8M8", "GraphicsDevice/coopMatI8M8", "//OxC3_gtest/test_shaders/test_caps_coop_mat_i8_m8.oiSH",
 			"8 row int8 cooperative matrix shape", EGraphicsFeatures2_CoopMatI8M8, true, false, true, true,
-			8, 32, splatI8, 128 },
+			8, 32, splatI8, 128
+		},
 	};
+
+	//A shape's row, named "tag: suffix"
+
+	void assertShape(Test *t, Device &dev, const C8 *tag, const C8 *suffix, Bool result) {
+
+		oxc::String name(*dev.alloc());
+
+		if(name.format(&t->err, "%s: %s", tag, suffix))
+			Test_assert(t, name.data(), result);
+	}
 
 	//Where a shape is executed: whether the device reports it, else (without CoopMat) the refusal rows, and the skips
 
@@ -101,7 +113,6 @@ namespace {
 	) {
 
 		const GraphicsDeviceCapabilities caps = dev.info().capabilities;
-		Error *e_rr = &t->err;
 
 		if(!(caps.flags.features2 & bit)) {
 
@@ -133,18 +144,8 @@ namespace {
 					) && featuresRefused(aloneErr);
 				}
 
-				CharString label = CharString_createNull();
-
-				if(CharString_format(dev.alloc(), &label, e_rr, "%s: entry and pipeline refused", tag))
-					Test_assert(t, label.ptr, entryRefused && pipelineRefused);
-
-				CharString_free(&label, dev.alloc());
-				label = CharString_createNull();
-
-				if(CharString_format(dev.alloc(), &label, e_rr, "%s: refused for CoopMat", tag))
-					Test_assert(t, label.ptr, aloneRefused);
-
-				CharString_free(&label, dev.alloc());
+				assertShape(t, dev, tag, "entry and pipeline refused", entryRefused && pipelineRefused);
+				assertShape(t, dev, tag, "refused for CoopMat", aloneRefused);
 			}
 
 			Log::debugLn(*dev.alloc(), "-- %s: %s reports no %s, executes nothing", tag, dev.info().name, what);
@@ -172,9 +173,12 @@ namespace {
 		const void *inputs, U64 inputBytes, const U32 *outputInit, U32 outputWordCount, U32 *result
 	) {
 
+		using oxc::c::Buffer;
+
 		Error *e_rr = &t->err;
-		c::Buffer inputData = Buffer_createRefConst(inputs, inputBytes);
-		c::Buffer outputData = Buffer_createRefConst(outputInit, outputWordCount * sizeof(U32));
+
+		Buffer inputData = Buffer_createRefConst(inputs, inputBytes);
+		Buffer outputData = Buffer_createRefConst(outputInit, outputWordCount * sizeof(U32));
 
 		gfx::DeviceBuffer input, output;
 		gfx::PipelineLayout layout;
@@ -256,17 +260,14 @@ namespace {
 			tag, dev.info().name, reported, counted, (U32) caps.waveSizeMin, (U32) caps.waveSizeMax
 		);
 
-		CharString name = CharString_createNull();
-
-		if(CharString_format(dev.alloc(), &name, &t->err, "%s: subgroup lanes", tag))
-			Test_assert(t, name.ptr, reported == counted && reported >= caps.waveSizeMin && reported <= caps.waveSizeMax);
-
-		CharString_free(&name, dev.alloc());
+		assertShape(
+			t, dev, tag, "subgroup lanes",
+			reported == counted && reported >= caps.waveSizeMin && reported <= caps.waveSizeMax
+		);
 	}
 
-	//The inputs and the reference tile. The F32 shapes stage A then B as F32 values; the int8 shapes pack A's M rows and
-	// B's 16 columns of 32 bytes into words, row n of the second part holding column n. The tile sits at (outRow, outCol)
-	// of the outSide by outSide output and is the splat plus the reduction over K.
+	//The inputs and the reference tile at (outRow, outCol): the splat plus the reduction over K.
+	//The int8 shapes pack bytes into words, row n of the second part holding column n of B.
 
 	void fillF32(const CoopMatShape &s, F32 *inputs, F32 *expected) {
 
@@ -346,14 +347,7 @@ namespace {
 			s.tag, dev.info().name, s.M == 8 ? "8 x 16" : "16 x 16", tileWords
 		);
 
-		CharString name = CharString_createNull();
-
-		if(CharString_format(dev.alloc(), &name, &t->err, "%s: %s fragment", s.tag,
-			s.i8 ? "int8" : "F32 accumulator"
-		))
-			Test_assert(t, name.ptr, !differing);
-
-		CharString_free(&name, dev.alloc());
+		assertShape(t, dev, s.tag, s.i8 ? "int8 fragment" : "F32 accumulator fragment", !differing);
 		return !differing;
 	}
 
@@ -370,23 +364,14 @@ namespace {
 		for(U32 e = outWords - sentinelWords; e < outWords; ++e)
 			tail &= result[e] == sentinelBits;
 
-		CharString name = CharString_createNull();
+		if(s.guard)
+			assertShape(t, dev, s.tag, "store guard", guard);
 
-		if(s.guard && CharString_format(dev.alloc(), &name, &t->err, "%s: store guard", s.tag))
-			Test_assert(t, name.ptr, guard);
-
-		CharString_free(&name, dev.alloc());
-		name = CharString_createNull();
-
-		if(CharString_format(dev.alloc(), &name, &t->err, "%s: copy bound", s.tag))
-			Test_assert(t, name.ptr, tail);
-
-		CharString_free(&name, dev.alloc());
+		assertShape(t, dev, s.tag, "copy bound", tail);
 	}
 
-	//The components: with at most componentElems / lanes a lane, every element of the fragment exactly once over all
-	// lanes. Outside the range the kernel reads too few components of a lane for the coverage to be checked, so the case
-	// says so rather than passing without looking.
+	//The components: every element of the fragment exactly once over all lanes.
+	//Outside the checked lane range the case prints a skip.
 
 	void checkComponents(Test *t, Device &dev, const CoopMatShape &s, const U32 *result, U32 lanesAt, U32 compAt) {
 		const U32 lanes = result[lanesAt];
@@ -412,29 +397,21 @@ namespace {
 				s.tag, dev.info().name, lanes, components, result[compAt]
 			);
 
-			CharString name = CharString_createNull();
-
-			if(CharString_format(dev.alloc(), &name, &t->err, "%s: component coverage", s.tag))
-				Test_assert(t, name.ptr, covered);
-
-			CharString_free(&name, dev.alloc());
+			assertShape(t, dev, s.tag, "component coverage", covered);
 		}
 
 		else {
-			CharString name = CharString_createNull();
+			oxc::String skip(*dev.alloc());
 
-			if(CharString_format(dev.alloc(), &name, &t->err,
-				"SKIP: the %s component coverage is checked from %" PRIu32 " to 128 lanes of a subgroup", s.tag, s.M * 2
+			if(skip.format(
+				&t->err, "SKIP: the %s component coverage is checked from %" PRIu32 " to 128 lanes of a subgroup",
+				s.tag, s.M * 2
 			))
-				Test_print(t, name.ptr);
-
-			CharString_free(&name, dev.alloc());
+				Test_print(t, skip.data());
 		}
 	}
 
-	//The F32 accumulator shape's features check: a binary declaring CoopMat alone is held to the device's CoopMat bit,
-	// the bit taken off and put on around the check so no other reason can refuse it; declared but dormant (the ops are
-	// not in the binary) is no use of CoopMat, so it is not held to the bit
+	//A binary declaring CoopMat alone is held to the CoopMat bit, toggled around the check; a dormant one is not
 
 	Bool checkFeaturesToggle(Test *t, Device &dev, const SHFile &file) {
 
@@ -491,18 +468,12 @@ namespace {
 	// in t->err
 
 	Bool dispatched(Test *t, Device &dev, const CoopMatShape &s, Bool ran) {
-		CharString name = CharString_createNull();
-
-		if(CharString_format(dev.alloc(), &name, &t->err, "%s: dispatch", s.tag))
-			Test_assert(t, name.ptr, ran);
-
-		CharString_free(&name, dev.alloc());
+		assertShape(t, dev, s.tag, "dispatch", ran);
 		return ran;
 	}
 
-	//One shape end to end: the shader, the availability and skips, the inputs and reference, the dispatch, the tile and
-	// the shape's own checks. The output words carry the tile, then (by shape) the guard, the reported and counted lanes
-	// and the component coverage, then the sentinel.
+	//One shape end to end. The output words carry the tile, then by shape the guard, lane counts and components,
+	// then the sentinel.
 
 	void runShape(Test *t, GraphicsDeviceRef *deviceRef, const CoopMatShape &s) {
 

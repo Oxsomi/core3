@@ -45,6 +45,8 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
+OXC_BIND_LIST_UNDERLYING(ListBuffer, ListBuffer_freeUnderlying(&l, &a))
+
 //The cooperative matrix words of a SPIR-V binary, read off the instruction stream: a MulAdd's signed component mask and
 // a load's memory layout, which compile the same whichever they are.
 
@@ -127,9 +129,8 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 	const Allocator *alloc = t->alloc;
 	Error err = Error_none();
 
-	//The F32 accumulator shape loaded from and stored to groupshared memory with an offset and a stride: DXIL's
-	// dx::linalg Matrix, SPIRV's KHR ops on Workgroup pointers. Expressible on both backends, so each one must
-	// compile, carry ESHExtension_CoopMat and round-trip (the features table row of the C suite).
+	//The F32 accumulator shape on both backends: each compiles, round trips and carries ESHExtension_CoopMat,
+	// never dormant.
 
 	static const struct { U8 mode; const C8 *name; } backends[] = {
 		{ EGfxBinaryType_SPIRV, "spirv" },
@@ -140,30 +141,27 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 
 	for(U64 b = 0; b < sizeof(backends) / sizeof(backends[0]); ++b) {
 
-		ListBuffer out = {};
-		SHFile shFile = {};
-		CharString label = CharString_createNull();
+		oxc::List<ListBuffer> out(*alloc);
+		oxc::SHFile file(*alloc);
+		oxc::String label(*alloc);
 
-		const Bool compiled = compileFileShader(alloc, coopMatF32, backends[b].mode, true, false, &out, &err);
-		const Bool hasBinary = compiled && out.length == 1 && Buffer_length(out.ptr[0]);
+		const Bool compiled = compileFileShader(alloc, coopMatF32, backends[b].mode, true, false, &out.handle(), &err);
+		const Bool hasBinary = compiled && out.size() == 1 && Buffer_length(out[0]);
+		const c::SHFile &shFile = file.handle();
 
 		const Bool reflected =
-			hasBinary && readOiSH(alloc, out.ptr[0], &shFile, &err) &&
+			hasBinary && readOiSH(alloc, out[0], &file.handle(), &err) &&
 			shFile.binaries.length >= 1 &&
 			(shFile.binaries.ptr[0].identifier.extensions & ESHExtension_CoopMat) &&
-			oiSHRoundtrips(alloc, out.ptr[0], &err);
+			!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_CoopMat) &&
+			oiSHRoundtrips(alloc, out[0], &err);
 
 		if(!reflected)
 			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
 
-		if(!CharString_format(alloc, &label, &err, "%s (%s)", coopMatF32, backends[b].name))
-			label = CharString_createRefCStrConst(coopMatF32);
+		const Bool named = label.format(&err, "%s (%s)", coopMatF32, backends[b].name);
 
-		Test_assert(t, label.ptr, reflected);
-
-		CharString_free(&label, alloc);
-		SHFile_free(&shFile, alloc);
-		ListBuffer_freeUnderlying(&out, alloc);
+		Test_assert(t, named ? label.data() : coopMatF32, reflected);
 		err = Error_none();
 	}
 
@@ -182,13 +180,16 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 
 		for(U64 i = 0; i < sizeof(coopMatFiles) / sizeof(coopMatFiles[0]); ++i) {
 
-			ListBuffer out = {};
-			SHFile shFile = {};
-			CharString label = CharString_createNull();
+			oxc::List<ListBuffer> out(*alloc);
+			oxc::SHFile file(*alloc);
+			oxc::String label(*alloc);
 
+			const C8 *path = coopMatFiles[i].file;
 			const Bool read =
-				compileFileShader(alloc, coopMatFiles[i].file, EGfxBinaryType_SPIRV, true, false, &out, &err) &&
-				out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
+				compileFileShader(alloc, path, EGfxBinaryType_SPIRV, true, false, &out.handle(), &err) &&
+				out.size() == 1 && readOiSH(alloc, out[0], &file.handle(), &err);
+
+			const c::SHFile &shFile = file.handle();
 
 			const Bool carried =
 				read && shFile.binaries.length == 1 &&
@@ -196,16 +197,13 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 				!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_CoopMat) &&
 				(!coopMatFiles[i].i8 || (shFile.binaries.ptr[0].identifier.extensions2 & ESHExtension2_I8)) &&
 				(!coopMatFiles[i].i8 || !(shFile.binaries.ptr[0].dormantExtensions2 & ESHExtension2_I8)) &&
-				oiSHRoundtrips(alloc, out.ptr[0], &err);
+				oiSHRoundtrips(alloc, out[0], &err);
 
 			if(!carried)
 				Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
 
-			if(!CharString_format(alloc, &label, &err, "%s carries CoopMat (and I8) (spirv)", coopMatFiles[i].file))
-				label = CharString_createRefCStrConst(coopMatFiles[i].file);
-
-			Test_assert(t, label.ptr, carried);
-			CharString_free(&label, alloc);
+			const Bool carriedNamed = label.format(&err, "%s carries CoopMat (and I8) (spirv)", path);
+			Test_assert(t, carriedNamed ? label.data() : path, carried);
 
 			const CoopMatWords words =
 				carried ? Test_spirvCoopMatWords(shFile.binaries.ptr[0].binaries[EGfxBinaryType_SPIRV]) : CoopMatWords{};
@@ -216,44 +214,14 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 					coopMatFiles[i].file, words.mulAdds, words.signedMulAdds, words.rowLoads, words.columnLoads
 				);
 
-			if(!CharString_format(alloc, &label, &err, "%s MulAdd masks and load layouts (spirv)", coopMatFiles[i].file))
-				label = CharString_createRefCStrConst(coopMatFiles[i].file);
+			const Bool layoutNamed = label.format(&err, "%s MulAdd masks and load layouts (spirv)", path);
 
-			Test_assert(t, label.ptr,
+			Test_assert(t, layoutNamed ? label.data() : path,
 				carried && words.mulAdds && words.signedMulAdds == coopMatFiles[i].signedMulAdds &&
 				words.rowLoads == coopMatFiles[i].rowLoads && words.columnLoads == coopMatFiles[i].columnLoads
 			);
 
-			CharString_free(&label, alloc);
-			SHFile_free(&shFile, alloc);
-			ListBuffer_freeUnderlying(&out, alloc);
 			err = Error_none();
 		}
-	}
-
-	//The DXIL binary of a cooperative matrix entry records CoopMat too, and never as dormant: CoopMat is not among the
-	// extensions DXIL reflection can find (ESHExtension_DxilNative), so the device holds that binary to the CoopMat feature.
-
-	{
-		ListBuffer out = {};
-		SHFile shFile = {};
-
-		const Bool read =
-			compileFileShader(alloc, coopMatF32, EGfxBinaryType_DXIL, true, false, &out, &err) &&
-			out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
-
-		const Bool recorded =
-			read && shFile.binaries.length == 1 &&
-			(shFile.binaries.ptr[0].identifier.extensions & ESHExtension_CoopMat) &&
-			!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_CoopMat);
-
-		if(!recorded)
-			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
-
-		Test_assert(t, "coop_mat_f32.hlsl records CoopMat, not dormant (dxil)", recorded);
-
-		SHFile_free(&shFile, alloc);
-		ListBuffer_freeUnderlying(&out, alloc);
-		err = Error_none();
 	}
 }

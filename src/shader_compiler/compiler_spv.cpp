@@ -575,15 +575,8 @@ extern "C" Bool Compiler_processSPIRV(
 				if(!binding)
 					continue;
 
-				//A word view of a bindless byte address buffer is the same descriptors, so it adds no register.
-				//The rule: a storage buffer that is not a byte address buffer, on the binding number of one in
-				// the same set with the same descriptor type and array count. It is what a cooperative matrix
-				// load needs, as it takes an element of a typed buffer as its pointer; the byte address buffer's
-				// register stays and describes the binding. When the writabilities differ, the writable register
-				// stays and the read-only one is dropped, whether the read-only one is the view or the byte
-				// address buffer, so a write through the writable view is never left unchecked.
-				//Anything else on one binding (two typed buffers, another type or another count) is not a view and
-				// still reaches the duplicate binding error.
+				//A typed view of a byte address buffer on the same binding, type and count adds no register;
+				// the writable one is kept.
 
 				Bool alias = false;
 
@@ -604,10 +597,6 @@ extern "C" Bool Compiler_processSPIRV(
 							continue;
 
 						const Bool otherIsWrite = !(other->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
-
-						//The same writability on both merges the view into the byte address buffer's register.
-						//A different writability keeps the writable register and drops the read-only one, so a
-						// write through the writable view is never left unchecked.
 						alias = (otherIsWrite && !bindingIsWrite) ||
 							(!bindingIsRaw && otherIsWrite == bindingIsWrite);
 					}
