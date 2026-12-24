@@ -119,6 +119,7 @@ static const U8 sortWantU8LcgFirst8[] = {
 static const U8 sortWantU8LcgLast8[] = {
 	0xfe, 0xfe, 0xfe, 0xfe, 0xff, 0xff, 0xff, 0xff
 };
+
 static const U64 sortWantU8LcgSum = 0x4D6349AB9B17F40DULL;
 
 static const U16 sortWantU16LcgFirst8[] = {
@@ -128,6 +129,7 @@ static const U16 sortWantU16LcgFirst8[] = {
 static const U16 sortWantU16LcgLast8[] = {
 	0xfd67, 0xfdc3, 0xfe72, 0xff40, 0xff6e, 0xff73, 0xff76, 0xff8d
 };
+
 static const U64 sortWantU16LcgSum = 0x5942B6CCE79F9964ULL;
 
 static const U32 sortWantU32LcgFirst8[] = {
@@ -137,6 +139,7 @@ static const U32 sortWantU32LcgFirst8[] = {
 static const U32 sortWantU32LcgLast8[] = {
 	0xfd3a9900, 0xfda7e34e, 0xfdbbe142, 0xfdd71b99, 0xfe94e472, 0xfebfd94d, 0xfeda9a20, 0xfee0b389
 };
+
 static const U64 sortWantU32LcgSum = 0xA28E861390C74E1BULL;
 
 static const U64 sortWantU64LcgFirst8[] = {
@@ -148,6 +151,7 @@ static const U64 sortWantU64LcgLast8[] = {
 	0xfd8be1ee849a2f05U, 0xfd9258879dfa6ad0U, 0xfdd1710881157c47U, 0xfe0a211ba5823c22U, 0xfe0c3fbb00efc9a1U,
 	0xfec5806562de0054U, 0xff4b09efe0ad7b67U, 0xffda9f9a3f771183U
 };
+
 static const U64 sortWantU64LcgSum = 0x0E8291488AF19555ULL;
 
 static const I8 sortWantI8LcgFirst8[] = {
@@ -157,6 +161,7 @@ static const I8 sortWantI8LcgFirst8[] = {
 static const I8 sortWantI8LcgLast8[] = {
 	125, 126, 126, 126, 126, 127, 127, 127
 };
+
 static const U64 sortWantI8LcgSum = 0x18A6B2AFEC36966DULL;
 
 static const I16 sortWantI16LcgFirst8[] = {
@@ -166,6 +171,7 @@ static const I16 sortWantI16LcgFirst8[] = {
 static const I16 sortWantI16LcgLast8[] = {
 	32427, 32469, 32493, 32504, 32596, 32698, 32714, 32723
 };
+
 static const U64 sortWantI16LcgSum = 0xD77A73AAF689DB54ULL;
 
 static const I32 sortWantI32LcgFirst8[] = {
@@ -175,6 +181,7 @@ static const I32 sortWantI32LcgFirst8[] = {
 static const I32 sortWantI32LcgLast8[] = {
 	2121629651, 2122451591, 2123451245, 2123653536, 2123791552, 2131119140, 2132872484, 2136613326
 };
+
 static const U64 sortWantI32LcgSum = 0xB3961EB581BFE873ULL;
 
 static const I64 sortWantI64LcgFirst8[] = {
@@ -186,6 +193,7 @@ static const I64 sortWantI64LcgLast8[] = {
 	9103299913322016586, 9105633255096326570, 9117515473749657067, 9181734702327479090, 9187370649469113528,
 	9189551956363950968, 9199968158566750348, 9209924249650325003
 };
+
 static const U64 sortWantI64LcgSum = 0xDD8B9BF266737775ULL;
 
 static const F32 sortWantF32LcgFirst8[] = {
@@ -195,6 +203,7 @@ static const F32 sortWantF32LcgFirst8[] = {
 static const F32 sortWantF32LcgLast8[] = {
 	24827.75f, 24924.375f, 24930.875f, 24953.375f, 24958.0f, 24963.0f, 24985.25f, 24988.375f
 };
+
 static const U64 sortWantF32LcgSum = 0xD1FAF2360FA231CFULL;
 
 static const F64 sortWantF64LcgFirst8[] = {
@@ -204,6 +213,7 @@ static const F64 sortWantF64LcgFirst8[] = {
 static const F64 sortWantF64LcgLast8[] = {
 	24827.75, 24924.375, 24930.875, 24953.375, 24958.0, 24963.0, 24985.25, 24988.375
 };
+
 static const U64 sortWantF64LcgSum = 0x4479B07425CC6FBBULL;
 
 //5000 value LCG rows, pasted as constants. The qsort path.
@@ -216,6 +226,7 @@ static const U64 sortWantU64QsortLast8[] = {
 	0xff9e8be0a81cb31eU, 0xff9f2eb9bc1d4664U, 0xffa2156b0af490ecU, 0xffa4d18a6a3e5f74U, 0xffba26f2a1275862U,
 	0xffc1ebf02e29a59cU, 0xffc64c0b8d2f4d47U, 0xffda9f9a3f771183U
 };
+
 static const U64 sortWantU64QsortSum = 0xBA31D8426278501DULL;
 
 static const F64 sortWantF64QsortFirst8[] = {
@@ -225,6 +236,7 @@ static const F64 sortWantF64QsortFirst8[] = {
 static const F64 sortWantF64QsortLast8[] = {
 	24958.0, 24963.0, 24974.5, 24985.25, 24986.25, 24988.375, 24997.875, 24998.375
 };
+
 static const U64 sortWantF64QsortSum = 0xD6B0ADB5CBD2363EULL;
 
 //The path boundary rows: 8192 U8 takes the insertion path and 8193 U8 the qsort path, and the 10000 U8
@@ -236,6 +248,7 @@ static const U8 sortWantU8Bound8192First8[] = {
 static const U8 sortWantU8Bound8192Last8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
+
 static const U64 sortWantU8Bound8192Sum = 0x473C632882277B25ULL;
 
 static const U8 sortWantU8Bound8193First8[] = {
@@ -245,6 +258,7 @@ static const U8 sortWantU8Bound8193First8[] = {
 static const U8 sortWantU8Bound8193Last8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
+
 static const U64 sortWantU8Bound8193Sum = 0xE630F297EA418B9FULL;
 
 static const U8 sortWantU8QsortDupsFirst8[] = {
@@ -254,6 +268,7 @@ static const U8 sortWantU8QsortDupsFirst8[] = {
 static const U8 sortWantU8QsortDupsLast8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
+
 static const U64 sortWantU8QsortDupsSum = 0x986F39BC37224DF9ULL;
 
 //Fills a list from the input table, sorts it with the typed entry and compares element by element.

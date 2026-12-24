@@ -253,9 +253,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			static const U32 seeds[] = { 0x00000000, 0x00000001, 0x9E3779B9, 0xFFFFFFFF };
 
 			for(U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
-
 				const U32 crc = Buffer_crc32cChained(full, seeds[i]);
-
 				assertEntry(t, "seeded whole matches (hardware), seed", seeds[i], crc == CRC_EXPECTED_5000[i]);
 			}
 
@@ -447,9 +445,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 		static const U32 seeds[] = { 0x00000000, 0x00000001, 0x9E3779B9, 0xFFFFFFFF };
 
 		for(U64 i = 0; i < sizeof(seeds) / sizeof(seeds[0]); ++i) {
-
 			const U32 crc = Buffer_crc32cFallbackChained(full, seeds[i]);
-
 			assertEntry(t, "seeded whole matches (fallback), seed", seeds[i], crc == CRC_EXPECTED_5000[i]);
 		}
 
@@ -575,9 +571,7 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 	{
 		//The boundary leads, each checked at threshold 1.0 against their expected validity.
 		for(U64 i = 0; i < sizeof(UTF8_BOUNDARY_NAME) / sizeof(UTF8_BOUNDARY_NAME[0]); ++i) {
-
 			const Buffer seq = Buffer_createRefConst(UTF8_BOUNDARY_SEQ[i], UTF8_BOUNDARY_LEN[i]);
-
 			Test_assert(t, UTF8_BOUNDARY_NAME[i], Buffer_isUTF8(seq, 1.0f) == UTF8_BOUNDARY_WANT[i]);
 		}
 	}

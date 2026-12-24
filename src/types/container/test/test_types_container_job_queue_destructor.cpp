@@ -36,7 +36,7 @@ using namespace oxc::c;
 
 //--- Row sizes and expected counts ------
 
-enum { kThreadPushers = 4 };                        //enum, not const: it sizes the threads[] arrays
+enum { kThreadPushers = 4 };
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
 	static const U64 kPushesPerThread = 25;             //Each pusher pushes 25 jobs: 4 x 25 = 100
 	static const U64 kThreadedTotal = 100;
@@ -47,7 +47,7 @@ static const U8 kMixedDestructorOrder[] = { 0, 2 }; //The destructor ids of the 
 
 //Counts destructor calls and records which job data each destructor saw.
 
-enum { kDestructorTallySize = 8 };              //enum, not const: a const U64 is not a constant expression in C
+enum { kDestructorTallySize = 8 };
 
 typedef struct DestructorTally {
 	AtomicI64 ran;
