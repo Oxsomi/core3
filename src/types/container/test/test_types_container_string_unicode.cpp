@@ -19,7 +19,7 @@
 */
 
 //types/container/test/test_types_container_string_unicode.cpp
-//No known length limit: the UTF-8 result grows geometrically, not once per code point.
+//No known length limit: the units are counted first and the result reserved once, not once per code point.
 
 #include "types/container/string.hpp"
 
@@ -74,34 +74,51 @@ extern "C" void Test_stringUnicode(Test *t) {
 	CountAlloc counter = { t->alloc, 0 };
 	const Allocator counting = { .ptr = &counter, .alloc = countAlloc, .free = countFree };
 
+	//The creates are C functions with a CharString out-param and no oxc::String equivalent, so the raw
+	// CharString goes through String::adopt: it owns the string and frees it with the counting allocator.
+
+	oxc::String result(counting);
+	CharString raw = CharString_createNull();
+
 	//UTF16: 4096 'a' units plus a NUL, no known length limit.
 
-	CharString result = CharString_createNull();
 	Error e = Error_none();
-	const Bool ok = CharString_createFromUTF16(utf16, U64_MAX, &counting, &result, &e);
+	const Bool ok = CharString_createFromUTF16(utf16, U64_MAX, &counting, &raw, &e);
 
 	if(!Test_assert(t, "createFromUTF16 no limit succeeds", ok))
 		return;
 
-	Test_assert(t, "createFromUTF16 no limit length", CharString_length(result) == units);
-	Test_assert(t, "createFromUTF16 no limit bytes", allA(result, units));
-	Test_assert(t, "createFromUTF16 no limit NUL", result.ptr[units] == '\0');
-	Test_assert(t, "createFromUTF16 no limit at most 20 allocations", counter.allocations <= 20);
+	result.adopt(raw);
 
-	CharString_free(&result, &counting);
+	Test_assert(t, "createFromUTF16 no limit length", result.length() == units);
+	Test_assert(t, "createFromUTF16 no limit bytes", allA(result.handle(), units));
+	Test_assert(t, "createFromUTF16 no limit NUL", result.handle().ptr[units] == '\0');
+	Test_assert(t, "createFromUTF16 no limit one allocation", counter.allocations == 1);
+
+	//A high surrogate right before the NUL has no second unit to read.
+
+	const U16 loneSurrogate[2] = { 0xD800, 0 };
+	Error loneErr = Error_none();
+	const Bool loneOk = CharString_createFromUTF16(loneSurrogate, U64_MAX, &counting, &raw, &loneErr);
+
+	Test_assert(
+		t, "createFromUTF16 lone high surrogate refused",
+		!loneOk && loneErr.genericError == EGenericError_OutOfBounds && loneErr.paramId == 1
+	);
 
 	//UTF32: 4096 'a' units plus a NUL, no known length limit; the error pointer stays NULL.
 
 	counter.allocations = 0;
-	const Bool ok32 = CharString_createFromUTF32(utf32, U64_MAX, &counting, &result, NULL);
+	raw = CharString_createNull();
+	const Bool ok32 = CharString_createFromUTF32(utf32, U64_MAX, &counting, &raw, NULL);
 
 	if(!Test_assert(t, "createFromUTF32 no limit succeeds", ok32))
 		return;
 
-	Test_assert(t, "createFromUTF32 no limit length", CharString_length(result) == units);
-	Test_assert(t, "createFromUTF32 no limit bytes", allA(result, units));
-	Test_assert(t, "createFromUTF32 no limit NUL", result.ptr[units] == '\0');
-	Test_assert(t, "createFromUTF32 no limit at most 20 allocations", counter.allocations <= 20);
+	result.adopt(raw);
 
-	CharString_free(&result, &counting);
+	Test_assert(t, "createFromUTF32 no limit length", result.length() == units);
+	Test_assert(t, "createFromUTF32 no limit bytes", allA(result.handle(), units));
+	Test_assert(t, "createFromUTF32 no limit NUL", result.handle().ptr[units] == '\0');
+	Test_assert(t, "createFromUTF32 no limit one allocation", counter.allocations == 1);
 }
