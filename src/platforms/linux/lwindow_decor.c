@@ -237,7 +237,6 @@ void LWindow_redrawBar(Window *w) {
 }
 
 //The bar of this width can be redrawn in place when the stored width matches and the bar resources exist.
-//Pure state check: no Wayland object is created or called for this decision.
 Bool LWindow_barReusable(const LWindow *lwin, U32 width) {
 	return lwin->barWidth == width && lwin->barBuffer && lwin->barPixels;
 }

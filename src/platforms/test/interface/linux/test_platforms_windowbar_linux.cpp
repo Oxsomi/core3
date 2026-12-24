@@ -21,23 +21,15 @@
 //platforms/test/interface/linux/test_platforms_windowbar_linux.cpp
 //The linux window bar rows: the reuse decision of LWindow_initBar is pure state, inspected without a compositor.
 
-#include <assert.h>
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
 
 using namespace oxc::c;
 
-#include "platforms/linux/lwindow_structs.h"
-
-extern "C" {
-	#include "../../../linux/lwindow_internal.h"
-}
+#include "../../../linux/lwindow_internal.h"
 
 extern "C" void Test_platformWindowBarPlatformRows(Test *t) {
-
-	using namespace oxc;
 
 	Test_setModule(t, "Window/Bar");
 
@@ -46,7 +38,7 @@ extern "C" void Test_platformWindowBarPlatformRows(Test *t) {
 	U32 pixel = 0;
 
 	lwin.barWidth = width;
-	lwin.barBuffer = reinterpret_cast<wl_buffer*>(&pixel);
+	lwin.barBuffer = (wl_buffer*) &pixel;
 	lwin.barPixels = &pixel;
 
 	Test_assert(t, "sameWidthIntactBarStaysReusable", LWindow_barReusable(&lwin, width));
@@ -55,9 +47,7 @@ extern "C" void Test_platformWindowBarPlatformRows(Test *t) {
 	lwin.barPixels = nullptr;
 	Test_assert(t, "missingPixelsRebuild", !LWindow_barReusable(&lwin, width));
 
-	lwin.barBuffer = nullptr;
-	Test_assert(t, "releasedResourcesRebuildAtSameWidth", !LWindow_barReusable(&lwin, width));
-
 	lwin.barPixels = &pixel;
+	lwin.barBuffer = nullptr;
 	Test_assert(t, "missingBufferRebuilds", !LWindow_barReusable(&lwin, width));
 }
