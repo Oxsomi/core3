@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!--
+	OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+	Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
+
+	This program is free software: you can redistribute it and/or modify
+	it under the terms of the GNU General Public License as published by
+	the Free Software Foundation, either version 3 of the License, or
+	(at your option) any later version.
+
+	This program is distributed in the hope that it will be useful,
+	but WITHOUT ANY WARRANTY; without even the implied warranty of
+	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+	GNU General Public License for more details.
+
+	You should have received a copy of the GNU General Public License
+	along with this program. If not, see https://github.com/Oxsomi/core3/blob/main/LICENSE.
+	Be aware that GPL3 requires closed source products to be GPL3 too if released to the public.
+	To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
+	This is called dual licensing.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>OxC3 web windows</title>
+	<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+	<h1>OxC3 web windows</h1>
+
+	<p>
+		Two physical windows, each on its own canvas. Both start grey once the module is loaded.
+		Press a key with the page focused:
+	</p>
+
+	<table>
+		<tr><th>Key</th><th>Left window (#canvas)</th><th>Right window (#canvas1)</th></tr>
+		<tr><td>R</td><td class="red">red</td><td class="cyan">cyan</td></tr>
+		<tr><td>G</td><td class="green">green</td><td class="magenta">magenta</td></tr>
+		<tr><td>B</td><td class="blue">blue</td><td class="yellow">yellow</td></tr>
+		<tr><td>W</td><td class="white">white</td><td class="black">black</td></tr>
+		<tr><td>Any other key</td><td class="grey">grey</td><td class="grey">grey</td></tr>
+	</table>
+
+	<div class="windows">
+		<canvas id="canvas"></canvas>
+		<canvas id="canvas1"></canvas>
+	</div>
+
+	<pre id="log"></pre>
+
+	<script>
+		var Module = {
+			print: function(text) {
+				document.getElementById('log').textContent += text.replace(/\x1b\[[0-9;]*m/g, '') + '\n';
+			}
+		};
+
+		Module.printErr = Module.print;
+
+		window.addEventListener('error', function(e) {
+			Module.print('Error: ' + e.message);
+		});
+	</script>
+
+	<script src="OxC3_wpage.js"></script>
+
+</body>
+</html>

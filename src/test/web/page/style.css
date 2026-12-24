@@ -1,0 +1,61 @@
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
+*
+*  This program is free software: you can redistribute it and/or modify
+*  it under the terms of the GNU General Public License as published by
+*  the Free Software Foundation, either version 3 of the License, or
+*  (at your option) any later version.
+*
+*  This program is distributed in the hope that it will be useful,
+*  but WITHOUT ANY WARRANTY; without even the implied warranty of
+*  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+*  GNU General Public License for more details.
+*
+*  You should have received a copy of the GNU General Public License
+*  along with this program. If not, see https://github.com/Oxsomi/core3/blob/main/LICENSE.
+*  Be aware that GPL3 requires closed source products to be GPL3 too if released to the public.
+*  To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
+*  This is called dual licensing.
+*/
+
+body {
+	font-family: sans-serif;
+	margin: 2em;
+	background: #202020;
+	color: #e0e0e0;
+}
+
+table {
+	border-collapse: collapse;
+	margin-bottom: 1.5em;
+}
+
+th, td {
+	border: 1px solid #606060;
+	padding: 0.3em 0.8em;
+}
+
+.windows {
+	display: flex;
+	gap: 1em;
+}
+
+canvas {
+	border: 1px solid #a0a0a0;
+}
+
+#log {
+	margin-top: 1.5em;
+	font-size: 0.9em;
+	color: #a0a0a0;
+}
+
+.red     { color: #ff0000; }
+.green   { color: #00ff00; }
+.blue    { color: #4080ff; }
+.cyan    { color: #00ffff; }
+.magenta { color: #ff00ff; }
+.yellow  { color: #ffff00; }
+.white   { color: #ffffff; }
+.black   { color: #000000; background: #c0c0c0; }
+.grey    { color: #808080; }

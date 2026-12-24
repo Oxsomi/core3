@@ -516,6 +516,16 @@ jobs:
         if: inputs.os == 'web'
         run: ${{ inputs.python_cmd }} build_web.py -mode Release --run_tests --skip_host_package ${{ inputs.build_flags }}
 
+      # The page to check web windows by hand in a browser, downloadable from the run.
+      - name: Upload the web window page
+        if: success() && inputs.os == 'web' && !inputs.sanitizers
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-window-page
+          path: build/Release/web/wasm64/page/
+          if-no-files-found: error
+          retention-days: 14
+
       # ── Build: Android ─────────────────────────────────────────────────────
       # An android build can't run its own packager, so it tool_requires a host oxc3 that has OxC3_package in it,
       # as set up by conanfile.py's build_requirements.
