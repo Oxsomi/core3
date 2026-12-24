@@ -85,7 +85,6 @@ static void assertMaxSupplied(Test *t, SPFile *sp, U32 pipelineId, const SupplyB
 	if(!Test_assert(t, row.name, MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &type, &raw, &t->err)))
 		return;
 
-	//The C++ wrapper only builds read-only streams, so the writable one stays a C create and the wrapper adopts it.
 	oxc::RefPtr<MemoryStream> stream = oxc::RefPtr<MemoryStream>::adopt(raw);
 
 	U64 off = 0;
