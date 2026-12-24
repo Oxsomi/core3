@@ -63,7 +63,7 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(WIN32)
-	# WaitOnAddress and WakeByAddress* in platforms/windows/wthread.c live in Synchronization.lib.
+	# WaitOnAddress and WakeByAddress* live in Synchronization.lib.
 	target_link_libraries(OxC3_types_base PUBLIC Synchronization)
 endif()
 

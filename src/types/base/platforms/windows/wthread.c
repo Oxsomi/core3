@@ -184,7 +184,7 @@ clean:
 	return s_uccess;
 }
 
-//WaitOnAddress and WakeByAddress* are Windows 8 and up; Synchronization.lib is linked in CMakeLists.
+//WaitOnAddress and WakeByAddress* are Windows 8 and up.
 
 U32 WaitAddress_load(volatile U32 *word) {
 	return _InterlockedCompareExchange((volatile LONG*) word, 0, 0);
