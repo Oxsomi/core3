@@ -76,35 +76,34 @@ static void assertMaxSupplied(Test *t, SPFile *sp, U32 pipelineId, const SupplyB
 
 	Error err = Error_none();
 
-	if(!Test_assert(t, "supplyMax", SPFile_supply(sp, pipelineId, row.field, row.index, row.value, &err)))
+	if(!Test_assert(t, row.name, SPFile_supply(sp, pipelineId, row.field, row.index, row.value, &err)))
 		return;
 
-	Test_assert(t, "finalize", SPFile_finalize(sp, t->alloc, &t->err));
+	Test_assert(t, row.name, SPFile_finalize(sp, t->alloc, &t->err));
 
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
-	StreamRef *stream = NULL;
+	MemoryStreamRef *raw = NULL;
 
-	if(!Test_assert(t, "stream", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &type, &stream, &t->err)))
+	if(!Test_assert(t, row.name, MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &type, &raw, &t->err)))
 		return;
+
+	//The C++ wrapper only builds read-only streams, so the writable one stays a C create and the wrapper adopts it.
+	oxc::RefPtr<MemoryStream> stream = oxc::RefPtr<MemoryStream>::adopt(raw);
 
 	U64 off = 0;
 
-	if(!Test_assert(t, "write", SPFile_write(sp, t->alloc, stream, &off, &t->err))) {
-		RefPtr_dec(&stream);
+	if(!Test_assert(t, row.name, SPFile_write(sp, t->alloc, stream.handle(), &off, &t->err)))
 		return;
-	}
 
 	SPFile read = {};
 	U64 readOff = 0;
 
-	if(!Test_assert(t, "read", SPFile_read(stream, &readOff, false, t->alloc, &read, &t->err))) {
-		RefPtr_dec(&stream);
+	if(!Test_assert(t, row.name, SPFile_read(stream.handle(), &readOff, false, t->alloc, &read, &t->err)))
 		return;
-	}
 
 	const SPGraphicsState *gfx = SPFile_graphicsState(&read, 0);
 
-	if(Test_assert(t, "hasGraphicsState", gfx != NULL)) {
+	if(Test_assert(t, row.name, gfx != NULL)) {
 
 		switch(row.field) {
 			case ESPField_Msaa: Test_assert(t, row.name, gfx->msaa == (U8) row.value); break;
@@ -125,7 +124,6 @@ static void assertMaxSupplied(Test *t, SPFile *sp, U32 pipelineId, const SupplyB
 	}
 
 	SPFile_free(&read, t->alloc);
-	RefPtr_dec(&stream);
 }
 
 extern "C" void Test_oiSP_supplyBounds(Test *t) {
@@ -144,7 +142,14 @@ extern "C" void Test_oiSP_supplyBounds(Test *t) {
 		{ "cullModePastCount", ESPField_CullMode, 0, (U32) ECullMode_Count },
 		{ "rasterizerFlagsPastMask", ESPField_RasterizerFlags, 0, (U32) (ERasterizerFlags_EnableDepthBias << 1) },
 		{ "patchControlPointsPast32", ESPField_PatchControlPoints, 0, 33 },
-		{ "renderTargetCountPast8", ESPField_RenderTargetCount, 0, 9 }
+		{ "renderTargetCountPast8", ESPField_RenderTargetCount, 0, 9 },
+
+		//The sampler limits refuse before the layout gate resolves, so these rows need no stored layout.
+		{ "samplerFilterPastMask", ESPField_LayoutSamplerFilter, 0, (U32) (ESamplerFilterMode_All + 1) },
+		{ "samplerAddressUPastCount", ESPField_LayoutSamplerAddressU, 0, (U32) ESamplerAddressMode_Count },
+		{ "samplerAnisoPast16", ESPField_LayoutSamplerAniso, 0, 17 },
+		{ "samplerBorderPastCount", ESPField_LayoutSamplerBorder, 0, (U32) ESamplerBorderColor_Count },
+		{ "samplerCompareOpPastCount", ESPField_LayoutSamplerCompareOp, 0, (U32) ECompareOp_Count }
 	};
 
 	//Acceptance rows: the largest valid value of each class, supplied, written and read back unchanged.
