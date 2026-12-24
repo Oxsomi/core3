@@ -121,12 +121,10 @@ namespace {
 		if(known)
 			Test_assert(t, row, gpuNs <= 2 * (U64) hostNs + 1000000);
 
-		else
-			Test_print(t, "The stall frame's GPU time is unavailable (no timestamps), its done report was not checked");
+		else Test_print(t, "The stall frame's GPU time is unavailable (no timestamps), its done report was not checked");
 	}
 
 	void poison(gfx::DeviceBuffer &buffer) {
-
 		auto *data = buffer.data();
 		for(U64 j = 0; j < Buffer_length(data->cpuData); ++j)
 			data->cpuData.ptrNonConst[j] = 0xCC;
