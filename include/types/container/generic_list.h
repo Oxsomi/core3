@@ -253,6 +253,8 @@ static inline Bool GenericList_reverse(GenericList l) {
 	return true;
 }
 
+//Sorted indices are erased in one pass. Unsorted ones are searched once per index (quadratic), so sort large lists first.
+
 Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Error *e_rr);
 
 static inline U64 GenericList_findFirst(const GenericList list, const Buffer *buf, U64 index, EqualsFunction eq) {

@@ -546,7 +546,6 @@ static U64 GenericList_nextIndex(const ListU64 *indices, U64 prev) {
 	U64 next = U64_MAX;
 
 	for(U64 i = 0; i < indices->length; ++i) {
-
 		const U64 index = indices->ptr[i];
 
 		if((prev == U64_MAX || index > prev) && index < next)

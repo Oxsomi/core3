@@ -188,7 +188,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Bool ok = true;
 		const U32 values[3] = { 10, 20, 30 };
 
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= list.pushBack(values[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices setup", ok && list.size() == 3);
 
@@ -198,14 +198,14 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		const U64 owned[2] = { 2, 0 };
 
 		ok = true;
-		for (U32 i = 0; i < 2; ++i)
+		for(U32 i = 0; i < 2; ++i)
 			ok &= indices.pushBack(owned[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices indices setup", ok && indices.size() == 2);
 
-		const Bool erased = ListU32_eraseAllIndices(&list.handle(), &indices.handle(), e_rr);
 		Test_assert(
 			t, "List: eraseAllIndices owned indices unchanged",
-			erased && indices.size() == 2 && indices[0] == 2 && indices[1] == 0
+			ListU32_eraseAllIndices(&list.handle(), &indices.handle(), e_rr) &&
+			indices.size() == 2 && indices[0] == 2 && indices[1] == 0
 		);
 
 		Test_assert(t, "List: eraseAllIndices owned result", list.size() == 1 && list[0] == 20);
@@ -217,15 +217,16 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		const U64 gapValues[3] = { 4, 0, 1 };
 
 		ok = true;
-		for (U32 i = 0; i < 7; ++i)
+		for(U32 i = 0; i < 7; ++i)
 			ok &= gaps.pushBack(i, e_rr);
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= gapIndices.pushBack(gapValues[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices gaps setup", ok);
 
-		const Bool erasedGaps = ListU32_eraseAllIndices(&gaps.handle(), &gapIndices.handle(), e_rr);
-		Test_assert(t, "List: eraseAllIndices gaps result",
-			erasedGaps && gaps.size() == 4 && gaps[0] == 2 && gaps[1] == 3 && gaps[2] == 5 && gaps[3] == 6
+		Test_assert(
+			t, "List: eraseAllIndices gaps result",
+			ListU32_eraseAllIndices(&gaps.handle(), &gapIndices.handle(), e_rr) &&
+			gaps.size() == 4 && gaps[0] == 2 && gaps[1] == 3 && gaps[2] == 5 && gaps[3] == 6
 		);
 
 		//A const ref indices list erases too
@@ -233,7 +234,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		List<ListU32> refList(alloc);
 
 		ok = true;
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= refList.pushBack(values[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices const setup list", ok && refList.size() == 3);
 
@@ -242,8 +243,10 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 
 		Test_assert(t, "List: eraseAllIndices const setup", ListU64_createRefConst(refValues, 2, &ref, e_rr));
 
-		const Bool erasedRef = ListU32_eraseAllIndices(&refList.handle(), &ref, e_rr);
-		Test_assert(t, "List: eraseAllIndices const ref erases", erasedRef && refList.size() == 1 && refList[0] == 20);
+		Test_assert(
+			t, "List: eraseAllIndices const ref erases",
+			ListU32_eraseAllIndices(&refList.handle(), &ref, e_rr) && refList.size() == 1 && refList[0] == 20
+		);
 
 		//Duplicate indices are refused on their own list, where every index is in bounds;
 		//the list and the indices both stay as they were.
@@ -251,7 +254,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		List<ListU32> dupList(alloc);
 
 		ok = true;
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= dupList.pushBack(values[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices duplicate setup", ok && dupList.size() == 3);
 
@@ -259,7 +262,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		const U64 dupValues[3] = { 2, 0, 2 };
 
 		ok = true;
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= duplicates.pushBack(dupValues[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices duplicate indices setup", ok && duplicates.size() == 3);
 
@@ -282,7 +285,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		List<ListU32> oobList(alloc);
 
 		ok = true;
-		for (U32 i = 0; i < 3; ++i)
+		for(U32 i = 0; i < 3; ++i)
 			ok &= oobList.pushBack(values[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices out of bounds setup", ok && oobList.size() == 3);
 
@@ -290,7 +293,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		const U64 oobValues[2] = { 0, 3 };
 
 		ok = true;
-		for (U32 i = 0; i < 2; ++i)
+		for(U32 i = 0; i < 2; ++i)
 			ok &= outOfRange.pushBack(oobValues[i], e_rr);
 		Test_assert(t, "List: eraseAllIndices out of bounds indices setup", ok && outOfRange.size() == 2);
 
