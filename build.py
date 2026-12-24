@@ -257,7 +257,7 @@ def main():
 			print(f"-- Error: -ctest_stage run found no built tree at {test_dir}", file=sys.stderr)
 			sys.exit(1)
 
-		common.run(ctestCommand(args, test_dir, test_mode), cwd=os.getcwd())
+		runCtest(args, test_dir, test_mode)
 		return
 
 	# Build dependencies (skipped when hash unchanged)
@@ -407,7 +407,33 @@ def main():
 	# reports per test rather than as a single build failure.
 
 	if args.tests == "True" and args.ctest == "True" and args.ctest_stage == "all":
-		common.run(ctestCommand(args, test_dir, test_mode), cwd=os.getcwd())
+		runCtest(args, test_dir, test_mode)
+
+def runCtest(args, testDir, testMode):
+	"""Runs a tree's suites, and keeps what they reported even if one of them failed."""
+
+	try:
+		common.run(ctestCommand(args, testDir, testMode), cwd=os.getcwd())
+	finally:
+		collectDeviceReports(testDir)
+
+def collectDeviceReports(testDir):
+	"""Adds the device reports the graphics suite printed to $TEST_REPORT_DIR/devices.jsonl, which CI uploads."""
+
+	reportDir = os.environ.get("TEST_REPORT_DIR")
+	log = os.path.join(testDir, "Testing", "Temporary", "LastTest.log")
+
+	if not reportDir or not os.path.isfile(log):
+		return
+
+	marker = ": DeviceReport {"
+
+	with open(log, encoding="utf-8", errors="replace") as f:
+		reports = [ line[line.index(marker) + len(marker) - 1:] for line in f if line.startswith("-- ") and marker in line ]
+
+	if reports:
+		with open(os.path.join(reportDir, "devices.jsonl"), "a", encoding="utf-8", newline="\n") as f:
+			f.writelines(reports)
 
 def ctestCommand(args, testDir, testMode):
 	"""The ctest run of a tree's suites, the same whether this call just built the tree or an earlier one did."""
