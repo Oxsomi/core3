@@ -183,11 +183,12 @@ Bool U128_divModFallback(U128 a, U128 b, U128 *quot, U128 *rem) {
 //Returns false for b == 0 and leaves the outputs untouched then.
 #if U128_NATIVE
 
-	//Both values fit in 64 bits and b is nonzero, so one U64 division settles it.
 	Bool U128_divMod(U128 a, U128 b, U128 *quot, U128 *rem) {
 
 		if(U128_eq(b, U128_zero()))
 			return false;
+
+		//Both values fit in 64 bits and b is nonzero, so one U64 division settles it.
 
 		if(U128_hi(a) == 0 && U128_hi(b) == 0) {
 

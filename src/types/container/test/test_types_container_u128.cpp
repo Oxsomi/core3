@@ -154,7 +154,8 @@ extern "C" void Test_u128DivMod(Test *t) {
 	//256 random pairs in four divisor shapes; b is never zero: divMod and the fallback must succeed,
 	// satisfy a == q * b + r with r < b, and agree with each other.
 	U32 seed = Random_seed(123, 456);
-	Bool ok = true;
+	U64 failDivMod = 0, failIdentity = 0, failRemainder = 0, failFallback = 0, failAgree = 0;
+	Bool printed = false;
 
 	for(U64 i = 0; i < 256; ++i) {
 
@@ -189,16 +190,38 @@ extern "C" void Test_u128DivMod(Test *t) {
 		U128 fq = U128_zero();
 		U128 fr = U128_zero();
 
-		Bool rowOk = U128_divMod(a, b, &q, &r) &&
-			U128_eq(U128_add(U128_mul(q, b), r), a) &&
-			U128_lt(r, b) &&
-			U128_divModFallback(a, b, &fq, &fr) &&
-			U128_eq(fq, q) && U128_eq(fr, r);
+		const Bool divided = U128_divMod(a, b, &q, &r);
+		const Bool identity = U128_eq(U128_add(U128_mul(q, b), r), a);
+		const Bool below = U128_lt(r, b);
+		const Bool fallback = U128_divModFallback(a, b, &fq, &fr);
+		const Bool agree = U128_eq(fq, q) && U128_eq(fr, r);
 
-		ok = ok && rowOk;
+		failDivMod += !divided;
+		failIdentity += !identity;
+		failRemainder += !below;
+		failFallback += !fallback;
+		failAgree += !agree;
+
+		if(!printed && !(divided && identity && below && fallback && agree)) {
+
+			CharString msg = CharString_createNull();
+
+			if(CharString_format(
+				t->alloc, &msg, NULL, "first failing pair: a = 0x%016llX_%016llX, b = 0x%016llX_%016llX",
+				(unsigned long long) ahi, (unsigned long long) alo, (unsigned long long) bhi, (unsigned long long) blo
+			))
+				Test_print(t, msg.ptr);
+
+			CharString_free(&msg, t->alloc);
+			printed = true;
+		}
 	}
 
-	Test_assert(t, "U128 prop", ok);
+	Test_assert(t, "U128 prop divMod", !failDivMod);
+	Test_assert(t, "U128 prop q * b + r == a", !failIdentity);
+	Test_assert(t, "U128 prop r < b", !failRemainder);
+	Test_assert(t, "U128 prop fallback", !failFallback);
+	Test_assert(t, "U128 prop fallback agrees", !failAgree);
 
 	//Division by zero: divMod returns false and leaves the outputs untouched, div and mod return zero.
 	const U128 sentinelQ = U128_createU64x2(0xDEADBEEFCAFEBABE, 0x1234567890ABCDEF);
