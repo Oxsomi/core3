@@ -150,12 +150,10 @@ static void WWindow_showCursor(Window *w) {
 
 	const WWindow *ww = WindowExt(w, WWindow);
 
-	if(ww->cursorShape == ECursorShape_Hidden) {
+	if(ww->cursorShape == ECursorShape_Hidden)
 		SetCursor(NULL);
-	} else {
-		HCURSOR cursor = LoadCursorW(NULL, cursorIds[ww->cursorShape]);
-		SetCursor(cursor);
-	}
+
+	else SetCursor(LoadCursorW(NULL, cursorIds[ww->cursorShape]));
 }
 
 LRESULT CALLBACK WWindow_onCallback(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
