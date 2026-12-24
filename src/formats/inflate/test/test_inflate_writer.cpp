@@ -104,10 +104,13 @@ void InflateWriter_fixedLit(InflateWriter *w, U32 lit) {
 
 	if(lit <= 143)
 		InflateWriter_putCode(w, 0x30 + lit, 8);
+
 	else if(lit <= 255)
 		InflateWriter_putCode(w, 0x190 + lit - 144, 9);
+
 	else if(lit <= 279)
 		InflateWriter_putCode(w, lit - 256, 7);
+
 	else InflateWriter_putCode(w, 0xC0 + lit - 280, 8);
 }
 

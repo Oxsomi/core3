@@ -24,6 +24,8 @@
 #include "test_inflate_shared.h"
 
 static const U64 INFLATE_REJECT_CAP = (64 * 1024);
+
+//Run one reject row: decode into a buffer with a guard
 // region behind it, and assert the exact subId plus an untouched guard.
 static void rejectRow(
 	Test *t,
@@ -147,6 +149,49 @@ void Test_inflateRejects(Test *t) {
 			InflateWriter_putBits(&w, (U32) (i + 1), 8);
 
 		rejectRow(t, "stored_exceeds_input", stream, w.len, true, 4096, 5);
+	}
+
+	//Dynamic headers and code length runs that are refused. The code length code is the two symbols at
+	// one bit each, out of 16, 17, 18 and 0; a row with a length stops the stream there.
+
+	{
+		static const struct {
+			const C8 *name;
+			U32 hlit, clA, clB;
+			struct { U32 sym, extra, extraBits; } ops[3];
+			U32 opCount;
+			U64 streamLen;      //0 for everything written
+			U32 subId;
+		} rows[] = {
+			{ "dyn_too_large", 287, 0, 18, {}, 0, 0, 8 },
+			{ "dyn_trunc_cl_table", 257, 0, 18, {}, 0, 3, 9 },
+			{ "dyn_trunc_cl_symbol", 257, 0, 18, { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, 3, 0, 11 },
+			{ "dyn_trunc_repeat", 257, 0, 16, { { 0, 0, 0 }, { 16, 0, 0 } }, 2, 0, 13 },
+			{ "dyn_trunc_zero_repeat", 257, 0, 17, { { 17, 0, 0 } }, 1, 0, 15 },
+			{ "dyn_zero_repeat_overflow", 257, 17, 18, { { 18, 127, 7 }, { 18, 107, 7 }, { 17, 0, 3 } }, 3, 0, 16 },
+			{ "dyn_trunc_long_zero_repeat", 257, 0, 18, { { 18, 0, 0 } }, 1, 0, 17 },
+			{ "dyn_long_zero_repeat_overflow", 257, 0, 18, { { 18, 127, 7 }, { 18, 127, 7 } }, 2, 0, 18 }
+		};
+
+		for(const auto &row : rows) {
+
+			U8 clLens[19] = {0};
+			clLens[row.clA] = 1;
+			clLens[row.clB] = 1;
+
+			InflateWriter w = {0};
+
+			InflateWriter_init(&w, stream, INFLATE_REJECT_CAP);
+			InflateWriter_dynamicBegin(&w, true, row.hlit, 1, clLens, 4);
+
+			for(U32 i = 0; i < row.opCount; ++i) {
+				InflateWriter_dynamicCl(&w, clLens, row.ops[i].sym);
+				InflateWriter_putBits(&w, row.ops[i].extra, row.ops[i].extraBits);
+			}
+
+			InflateWriter_align(&w);
+			rejectRow(t, row.name, stream, row.streamLen ? row.streamLen : w.len, true, 4096, row.subId);
+		}
 	}
 
 	{

@@ -293,10 +293,13 @@ static void huff_buildFixed(InflateHuffman *lit, InflateHuffman *dist) {
 
 		if(i < 144)
 			litLens[i] = 8;
+
 		else if(i < 256)
 			litLens[i] = 9;
+
 		else if(i < 280)
 			litLens[i] = 7;
+
 		else litLens[i] = 8;
 	}
 
@@ -582,8 +585,7 @@ static Bool Inflate_inflateConsumed(
 			distT = &dist;
 		}
 
-		else if(btype == 3)
-			retError(clean, Error_invalidParameter(0, 21, "Inflate_inflate()::reserved block type"));
+		else retError(clean, Error_invalidParameter(0, 21, "Inflate_inflate()::reserved block type"));
 
 		//Block body.
 		for(;;) {
@@ -601,6 +603,7 @@ static Bool Inflate_inflateConsumed(
 
 			else if(sym == 256)
 				break;    //end of block
+
 			else {
 
 				//286 and 287 are reserved; a dynamic header cannot reach them (hlit stops at
