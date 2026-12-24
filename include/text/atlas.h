@@ -72,18 +72,22 @@ TList(GlyphAtlasEntry);
 THashSet(GlyphAtlasEntry);
 
 typedef struct GlyphAtlas {
-
 	ListGlyphAtlasPage pages;
 	HashSetGlyphAtlasEntry entries;
 	U32 pageSize;               //Square page edge in pixels
 	U32 padding;                //Transparent pixels kept right of and below each slot
 	U32 maxPages;
 	const Allocator *alloc;
-
 } GlyphAtlas;
 
-Bool GlyphAtlas_init(GlyphAtlas *atlas, U32 pageSize, U32 padding, U32 maxPages,
-	const Allocator *alloc, Error *e_rr);
+Bool GlyphAtlas_init(
+	GlyphAtlas *atlas,
+	U32 pageSize,
+	U32 padding,
+	U32 maxPages,
+	const Allocator *alloc,
+	Error *e_rr
+);
 void GlyphAtlas_done(GlyphAtlas *atlas);
 
 //Reserves a w x h slot (the padding is added on top) and reports its page and rect. Slots larger
@@ -94,8 +98,16 @@ Bool GlyphAtlas_alloc(GlyphAtlas *atlas, U32 w, U32 h, U32 *pageIndex, AtlasRect
 //Copies srcW x srcH coverage rows (srcPitch >= srcW) into a slot's rect area. Only the first
 // min(srcW, rect->w) x min(srcH, rect->h) source pixels are read; the rest of the slot is zeroed
 // so stale bytes from an earlier use never show through. The padding stays zero.
-Bool GlyphAtlas_write(GlyphAtlas *atlas, U32 pageIndex, const AtlasRect *rect, const U8 *src,
-	U32 srcW, U32 srcH, U32 srcPitch, Error *e_rr);
+Bool GlyphAtlas_write(
+	GlyphAtlas *atlas,
+	U32 pageIndex,
+	const AtlasRect *rect,
+	const U8 *src,
+	U32 srcW,
+	U32 srcH,
+	U32 srcPitch,
+	Error *e_rr
+);
 
 //Placement lookup: find copies the entry, put inserts or updates it. put does not check that the
 // slot belongs to the atlas; it is the caller's cache, keyed by the (font, glyph, size) tuple.

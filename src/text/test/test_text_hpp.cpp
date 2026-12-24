@@ -98,13 +98,13 @@ extern "C" void Test_textHpp(Test *t) {
 
 	//Atlas cycle: alloc a slot, write coverage, cache and find the placement, reset.
 
-	oxc::text::Atlas atlas;
+	text::Atlas atlas;
 
 	if(!Test_assert(t, "atlasInit", atlas.init(64, 2, 2, t->alloc, NULL)))
 		return;
 
 	U32 page = 0;
-	oxc::text::Rect rect = {};
+	text::Rect rect = {};
 
 	if(Test_assert(t, "atlasAlloc", atlas.alloc(10, 10, &page, &rect, NULL))) {
 

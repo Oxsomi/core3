@@ -74,21 +74,35 @@ namespace oxc {
 			//Square R8 pages of pageSize with `padding` transparent pixels between slots, at most
 			// maxPages; a previous atlas is freed first.
 
-			[[nodiscard]] c::Bool init(c::U32 pageSize, c::U32 padding, c::U32 maxPages,
-				const c::Allocator *alloc, c::Error *e_rr
+			[[nodiscard]] c::Bool init(
+				c::U32 pageSize,
+				c::U32 padding,
+				c::U32 maxPages,
+				const c::Allocator *alloc,
+				c::Error *e_rr
 			) noexcept {
 				c::GlyphAtlas_done(&_a);
 				return c::GlyphAtlas_init(&_a, pageSize, padding, maxPages, alloc, e_rr);
 			}
 
-			[[nodiscard]] c::Bool alloc(c::U32 w, c::U32 h, c::U32 *pageIndex, c::AtlasRect *rect,
+			[[nodiscard]] c::Bool alloc(
+				c::U32 w,
+				c::U32 h,
+				c::U32 *pageIndex,
+				c::AtlasRect *rect,
 				c::Error *e_rr
 			) noexcept {
 				return c::GlyphAtlas_alloc(&_a, w, h, pageIndex, rect, e_rr);
 			}
 
-			[[nodiscard]] c::Bool write(c::U32 pageIndex, const c::AtlasRect *rect, const c::U8 *src,
-				c::U32 srcW, c::U32 srcH, c::U32 srcPitch, c::Error *e_rr
+			[[nodiscard]] c::Bool write(
+				c::U32 pageIndex,
+				const c::AtlasRect *rect,
+				const c::U8 *src,
+				c::U32 srcW,
+				c::U32 srcH,
+				c::U32 srcPitch,
+				c::Error *e_rr
 			) noexcept {
 				return c::GlyphAtlas_write(&_a, pageIndex, rect, src, srcW, srcH, srcPitch, e_rr);
 			}
@@ -97,7 +111,10 @@ namespace oxc {
 				return c::GlyphAtlas_find(&_a, key, out);
 			}
 
-			[[nodiscard]] c::Bool put(Key key, c::U32 pageIndex, const c::AtlasRect *rect,
+			[[nodiscard]] c::Bool put(
+				Key key,
+				c::U32 pageIndex,
+				const c::AtlasRect *rect,
 				c::Error *e_rr
 			) noexcept {
 				return c::GlyphAtlas_put(&_a, key, pageIndex, rect, e_rr);
