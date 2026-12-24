@@ -117,10 +117,8 @@ static Bool _fromSockaddr(const struct sockaddr *sockaddr, socklen_t length, IpA
 		retError(clean, Error_platformError(0, 0, "_fromSockaddr() unexpected sockaddr size or NULL"));
 
 	if(sockaddr->sa_family == AF_INET) {
-
 		const struct sockaddr_in *v4 = (const struct sockaddr_in *) sockaddr;
 		*address = (IpAddress) { .family = EAddressFamily_IPv4, .port = ntohs(v4->sin_port) };
-
 		Buffer_memcpy(Buffer_createRef(address->bytes, 4), Buffer_createRefConst(&v4->sin_addr.s_addr, 4));
 	}
 

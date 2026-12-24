@@ -81,9 +81,9 @@ mix listeners, TCP sockets and UDP sockets, and anything else that is a descript
 
 ## Platforms
 
-Linux, and the other unixes, are implemented in `src/platforms/unix/unetwork.c`. Windows is a
-stub that answers `Error_unsupportedOperation` until it gets its winsock implementation; see
-the [Platforms table](../STATUS.md#platforms).
+Linux, and the other unixes, are implemented in `src/platforms/unix/unetwork.c`. Windows and web
+share a stub that answers `Error_unsupportedOperation` until they get an implementation; see the
+[Platforms table](../STATUS.md#platforms).
 
 ## Tests
 
@@ -91,11 +91,6 @@ CMake picks the platform test folder: `src/platforms/test/interface/unix/` holds
 tests, `windows/` and `web/` pin the network_stub.c contract, and the shared
 `test_platforms_interface.c` only calls `Test_networkAll`.
 
-`unix/test_network_interface.cpp` runs address parsing and formatting, TCP echo over IPv4 and
-IPv6 loopback including the close notification and a refused connect, UDP datagram boundaries and
-truncation, and the poller's add, modify, remove and timeout behaviour. `unix/test_network_hpp.cpp`
-runs the same loopback exchanges through the C++ wrappers. `windows/test_network_windows.cpp`
-asserts that the stub refuses every entry point with `Error_unsupportedOperation`, that
-`Error_isWouldBlock` is false for everything, that close and free are idempotent and that the
-receive outputs stay unchanged. Everything runs on loopback, so the suite needs no network, no name
-resolution and no firewall exceptions.
+The loopback tests cover the C API and the C++ wrappers, and the stub tests check that every socket
+call is refused. Everything runs on loopback, so the suite needs no network, no name resolution and
+no firewall exceptions.

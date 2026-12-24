@@ -19,7 +19,7 @@
 */
 
 //platforms/test/interface/unix/test_network_unix.cpp
-//Registration TU for the unix build: runs the seven loopback network modules in this folder.
+//Registration TU for the unix build: runs the loopback network modules in this folder.
 
 #include "platforms/network.hpp"
 

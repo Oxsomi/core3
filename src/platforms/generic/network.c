@@ -254,14 +254,13 @@ Bool IpAddress_parse(CharString text, IpAddress *address, Error *e_rr) {
 
 			U64 scope = 0;
 
-			if(CharString_isEmpty(zone) || !CharString_parseDec(zone, &scope) || scope > 0xFFFFFFFF)
+			if(CharString_isEmpty(zone) || !CharString_parseDec(zone, &scope) || scope > U32_MAX)
 				retError(clean, Error_invalidParameter(0, 7, "IpAddress_parse() zone is not a numeric scope id"));
 			parsed.scopeId = (U32) scope;
 		}
 	}
 
 	else if(_parseIPv4Text(host, parsed.bytes)) {
-
 		if(bracketed || percent != U64_MAX)
 			retError(clean, Error_invalidParameter(0, 8, "IpAddress_parse() IPv4 cannot be bracketed or zoned"));
 	}

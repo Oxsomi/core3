@@ -402,7 +402,7 @@ def makeApk(args, packageDirs):
 	sanitized = args.asan == "True" or args.ubsan == "True"
 
 	# The network suites loop back over 127.0.0.1 and ::1, which android only lets through with the
-	# INTERNET permission, so the test apk asks for it; a shipped app gets no new permission.
+	#  INTERNET permission, so the test apk asks for it; a shipped app gets no new permission.
 
 	internetPermission = (
 		'<uses-permission android:name="android.permission.INTERNET" />'

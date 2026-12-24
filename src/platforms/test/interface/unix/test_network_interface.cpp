@@ -149,8 +149,10 @@ extern "C" void Test_networkConnect(Test *t) {
 
 			const U32 mask = ESocketEvent_Read | ESocketEvent_Write;
 
-			if(!Test_assert(t, "refusal readiness", LoopbackPair::wait(t, socket.raw()->handle, mask)))
+			if(!LoopbackPair::wait(t, socket.raw()->handle, mask)) {
+				Test_assert(t, "refusal readiness", false);
 				return;
+			}
 
 			err = Error_none();
 
