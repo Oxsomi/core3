@@ -140,15 +140,19 @@ extern "C" void Test_typeCastSafeIntRows(Test *test) {
 	Test_typeCastSafeIntRun(
 		test, [](I64 v, I16 *res, Error *e) { return I16_fromInt(v, res, e); }, (I16) 0x5A5A, typeCastSafeIntI16fromIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](I64 v, I32 *res, Error *e) { return I32_fromInt(v, res, e); }, (I32) 0x5A5A5A5A, typeCastSafeIntI32fromIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](I64 v, U16 *res, Error *e) { return U16_fromInt(v, res, e); }, (U16) 0xA5A5, typeCastSafeIntU16fromIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](I64 v, U32 *res, Error *e) { return U32_fromInt(v, res, e); }, (U32) 0xA5A5A5A5, typeCastSafeIntU32fromIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](I64 v, U64 *res, Error *e) { return U64_fromInt(v, res, e); },
 		(U64) 0xA5A5A5A5A5A5A5A5, typeCastSafeIntU64fromIntRows
@@ -159,17 +163,21 @@ extern "C" void Test_typeCastSafeIntRows(Test *test) {
 	Test_typeCastSafeIntRun(
 		test, [](U64 v, I16 *res, Error *e) { return I16_fromUInt(v, res, e); }, (I16) 0x5A5A, typeCastSafeIntI16fromUIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](U64 v, I32 *res, Error *e) { return I32_fromUInt(v, res, e); },
 		(I32) 0x5A5A5A5A, typeCastSafeIntI32fromUIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](U64 v, I64 *res, Error *e) { return I64_fromUInt(v, res, e); },
 		(I64) 0x5A5A5A5A5A5A5A5A, typeCastSafeIntI64fromUIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](U64 v, U16 *res, Error *e) { return U16_fromUInt(v, res, e); }, (U16) 0xA5A5, typeCastSafeIntU16fromUIntRows
 	);
+
 	Test_typeCastSafeIntRun(
 		test, [](U64 v, U32 *res, Error *e) { return U32_fromUInt(v, res, e); },
 		(U32) 0xA5A5A5A5, typeCastSafeIntU32fromUIntRows
