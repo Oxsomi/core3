@@ -258,7 +258,6 @@ Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
 
 	Bool s_uccess = true;
 	(void) capacity;
-
 	int err = 0;
 
 	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
