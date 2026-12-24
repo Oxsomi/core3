@@ -662,6 +662,17 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "ALSOFT_DRIVERS=null" >> "$GITHUB_ENV"
 
+      # The folder a suite can leave a report in, such as the graphics suite's devices.jsonl, which the last steps upload.
+      # Read back as an environment variable, since the runner.temp expression names the host's path inside a container.
+
+      - name: Make a folder for test reports
+        if: inputs.os != 'android' && inputs.os != 'web'
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/test-report"
+          mkdir -p "$RUNNER_TEMP/test-report"
+          echo "TEST_REPORT_DIR=$RUNNER_TEMP/test-report" >> "$GITHUB_ENV"
+
       # -deploy exports the conan package and lays it out under prebuilt/<mode>, so what ends up published
       # is defined by conanfile.py's package() rather than by a second list of globs that can drift from it.
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD
@@ -744,6 +755,19 @@ jobs:
             build/**/Testing/Temporary/LastTest.log
             build/**/Testing/Temporary/LastTestsFailed.log
           if-no-files-found: ignore
+          retention-days: 14
+
+      # Kept for device_matrix.yml. A report never decides whether a job is green.
+
+      - name: Upload test reports
+        if: always() && env.TEST_REPORT_DIR != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ inputs.hook_name }}
+          path: ${{ env.TEST_REPORT_DIR }}
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
 
       # ── Cleanup before cache save ──────────────────────────────────────────

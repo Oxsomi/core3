@@ -91,6 +91,9 @@ Release; the SIMD fallback only changes code on the CPU, so the hosted workflow 
 card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and `-handoff` below),
 which keeps a card busy only while its suites run.
 
+`device_matrix.yml`, started by hand, makes one table of what OxC3 supports on every device, driver and api that a
+commit's jobs tested, from the report each graphics suite leaves behind.
+
 ## Modules
 
 - **OxC3_types**, the foundation, split in three:

@@ -72,6 +72,14 @@ jobs:
           TEST_ENV: ${{ inputs.test_env }}
         run: printf '%s\n' "$TEST_ENV" | sed '/^[[:space:]]*$/d' >> "$GITHUB_ENV"
 
+      # The folder a suite can leave a report in, whatever the suite is; it is uploaded once they all ran.
+      - name: Make a folder for test reports
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/test-report"
+          mkdir -p "$RUNNER_TEMP/test-report"
+          echo "TEST_REPORT_DIR=$RUNNER_TEMP/test-report" >> "$GITHUB_ENV"
+
       # Every configuration runs whatever happened to the ones before it, and the step fails at the end if any of
       # them did, so one red configuration never hides another.
       # Each gets a group of its own in the log, and a row in the job summary.
@@ -154,6 +162,18 @@ jobs:
             echo "Failed:$failed"
             exit 1
           fi
+
+      # A report never decides whether a job is green.
+      - name: Upload test reports
+        if: always() && env.TEST_REPORT_DIR != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ inputs.hook_name }}
+          path: ${{ env.TEST_REPORT_DIR }}
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
 
   # The runner above may reach nothing but GitHub, so the notification goes out from one of GitHub's own instead,
   # once the test job is done, and the test job itself never references the webhook.
