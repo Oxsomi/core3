@@ -22,9 +22,6 @@
 
 #include "formats/oiSH.hpp"
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-// wrapper, which already pulled the sh headers this file tests against in there
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/allocator.h"
@@ -34,9 +31,6 @@ namespace oxc { namespace c {
 }}
 
 using namespace oxc::c;
-
-//The shared test header keeps compound literals in its helpers and stays C only, so the one
-// helper this file needs from it is defined here instead (its body is plain assignments).
 
 static GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
 
@@ -49,7 +43,6 @@ static GfxBindings makeDualBinding(U32 set, U32 spirvBinding, U32 dxilBinding) {
 }
 
 //An allocator that always fails, used to prove SHRegisterRuntime_createCopy propagates allocation errors
-// The callbacks are stored in the C Allocator struct, so they carry C language linkage
 
 extern "C" {
 
@@ -117,36 +110,28 @@ extern "C" void Test_SHRegister_arrayCount(Test *t) {
 
 	Test_setModule(t, "SHRegister_arrayCount: flattened descriptor counts");
 
-	//One row per distinct case: the zero-iteration path, a zero dim, the products, the exact fits and the
-	// saturate, including the row that sits exactly on the overflow guard boundary
-
-	//A NULL list never enters the loop, so it flattens to one
 	Test_assert(t, "NULL list is one", SHRegister_arrayCount(NULL) == 1);
 
 	ListU32 empty = { };
 
-	//An empty list takes the same zero-iteration path as NULL and also flattens to one
 	Test_assert(t, "empty list is one", SHRegister_arrayCount(&empty) == 1);
 
 	ListU32 dims = { };
 
 	static const U32 four[] = { 4 };
 
-	//A single dim is the product itself
 	Test_assert(t, "dims ref [4]", ListU32_createRefConst(four, 1, &dims, &t->err));
 	Test_assert(t, "[4] single dim is four", SHRegister_arrayCount(&dims) == 4);
 
 	static const U32 twoThree[] = { 2, 3 };
 	dims = ListU32{ };
 
-	//Two dims multiply into their product
 	Test_assert(t, "dims ref [2,3]", ListU32_createRefConst(twoThree, 2, &dims, &t->err));
 	Test_assert(t, "[2,3] product is six", SHRegister_arrayCount(&dims) == 6);
 
 	static const U32 twoZeroThree[] = { 2, 0, 3 };
 	dims = ListU32{ };
 
-	//Any zero dim zeroes the count, whatever follows it
 	Test_assert(t, "dims ref [2,0,3]", ListU32_createRefConst(twoZeroThree, 3, &dims, &t->err));
 	Test_assert(t, "[2,0,3] any zero dim is zero", SHRegister_arrayCount(&dims) == 0);
 
@@ -167,7 +152,6 @@ extern "C" void Test_SHRegister_arrayCount(Test *t) {
 	static const U32 umaxTwiceTwo[] = { U32_MAX, U32_MAX, 2 };
 	dims = ListU32{ };
 
-	//One factor past the largest fit overflows far beyond the guard and saturates
 	Test_assert(t, "dims ref [U32_MAX,U32_MAX,2]", ListU32_createRefConst(umaxTwiceTwo, 3, &dims, &t->err));
 	Test_assert(t, "[U32_MAX,U32_MAX,2] overflows to U64_MAX", SHRegister_arrayCount(&dims) == U64_MAX);
 
@@ -183,8 +167,6 @@ extern "C" void Test_SHRegister_isPresentIn(Test *t) {
 
 	Test_setModule(t, "SHRegister_isPresentIn: binding and push constant presence");
 
-	//One row per branch: the NULL/type guard, the dummy-binding absence, a set binding per type and the
-	// push constant used-flag path (SPIRV) versus the binding fallback (everything else)
 	Test_assert(t, "NULL register", !SHRegister_isPresentIn(NULL, EGfxBinaryType_SPIRV));
 
 	SHRegister reg = { };
@@ -204,7 +186,7 @@ extern "C" void Test_SHRegister_isPresentIn(Test *t) {
 	Test_assert(t, "SPIRV only", SHRegister_isPresentIn(&reg, EGfxBinaryType_SPIRV));
 	Test_assert(t, "SPIRV only leaves DXIL absent", !SHRegister_isPresentIn(&reg, EGfxBinaryType_DXIL));
 
-	//One half of the binding alone marks presence: the other half stays U32_MAX
+	//One half of the binding alone marks presence
 	reg.bindings = GfxBindings_dummy();
 	reg.bindings.arr[EGfxBinaryType_SPIRV].binding = 0;
 	Test_assert(t, "SPIRV binding set, space U32_MAX", SHRegister_isPresentIn(&reg, EGfxBinaryType_SPIRV));
@@ -219,7 +201,6 @@ extern "C" void Test_SHRegister_isPresentIn(Test *t) {
 	Test_assert(t, "DXIL only", SHRegister_isPresentIn(&reg, EGfxBinaryType_DXIL));
 	Test_assert(t, "DXIL only leaves SPIRV absent", !SHRegister_isPresentIn(&reg, EGfxBinaryType_SPIRV));
 
-	//Push constants read the used flag for SPIRV and the bindings otherwise
 	reg = SHRegister{ };
 	reg.registerType = EGfxRegisterType_PushConstants;
 	reg.isUsedFlag = 0x1;
@@ -241,19 +222,16 @@ extern "C" void Test_SHRegisterRuntime_equals(Test *t) {
 
 	SHRegisterRuntime base = makeSamplerRegisterRuntime();
 
-	//Self and identical copies
 	Test_assert(t, "self", SHRegisterRuntime_equals(&base, &base));
 
 	SHRegisterRuntime same = base;
 	Test_assert(t, "identical copy", SHRegisterRuntime_equals(&base, &same));
 
-	//Name content
 	SHRegisterRuntime otherName = base;
 	otherName.name = CharString_createRefCStrConst("otherSampler");
 	otherName.hash = base.hash;
 	Test_assert(t, "different name", !SHRegisterRuntime_equals(&base, &otherName));
 
-	//Register bytes
 	SHRegisterRuntime diffBinding = base;
 	diffBinding.reg.bindings.arr[EGfxBinaryType_SPIRV].binding = 1;
 	diffBinding.hash = base.hash;
@@ -288,7 +266,6 @@ extern "C" void Test_SHRegisterRuntime_equals(Test *t) {
 	diffNameId.hash = base.hash;
 	Test_assert(t, "different name id", !SHRegisterRuntime_equals(&base, &diffNameId));
 
-	//Arrays compare by content, not by storage
 	static const U32 dimOne[] = { 1 };
 	static const U32 dimTwo[] = { 2 };
 	static const U32 dimOneTwo[] = { 1, 1 };
@@ -315,7 +292,6 @@ extern "C" void Test_SHRegisterRuntime_equals(Test *t) {
 	sameArrays.hash = a.hash;
 	Test_assert(t, "equal array values across storage", SHRegisterRuntime_equals(&a, &sameArrays));
 
-	//Shader buffers: a filled file differs from a zeroed one, two equal files compare equal
 	SHRegisterRuntime filled = base;
 	filled.shaderBuffer = makeRegisterHelpersTimeSBFile(t);
 	filled.hash = base.hash;
@@ -329,17 +305,13 @@ extern "C" void Test_SHRegisterRuntime_equals(Test *t) {
 	SBFile_free(&filled.shaderBuffer, t->alloc);
 	SBFile_free(&filledTwo.shaderBuffer, t->alloc);
 
-	//The hash prefilter refuses before any field comparison
 	SHRegisterRuntime diffHash = base;
 	diffHash.hash ^= 1;
 	Test_assert(t, "different hash", !SHRegisterRuntime_equals(&base, &diffHash));
 
-	//NULL sides
 	Test_assert(t, "NULL a", !SHRegisterRuntime_equals(NULL, &base));
 	Test_assert(t, "NULL b", !SHRegisterRuntime_equals(&base, NULL));
 
-	//Note: SHRegisterRuntime_equals(NULL, NULL) returns true (a == b first). Deliberately not asserted:
-	//the contract says at least one side must be non NULL, so the both NULL row is out of scope.
 }
 
 extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
@@ -353,7 +325,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 
 	Test_assert(t, "array ref [2,3]", ListU32_createRefConst(dims, 2, &arrayRef, &t->err));
 
-	//Determinism and success with a NULL Error
 	U64 hash1 = 0, hash2 = 0, hashNoErr = 0, hashEmpty = 0, hashArrays = 0;
 
 	Test_assert(t, "hash once", SHRegisterRuntime_hash(&base.reg, &base.name, NULL, NULL, &hash1, &t->err));
@@ -363,7 +334,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "hash without e_rr", SHRegisterRuntime_hash(&base.reg, &base.name, NULL, NULL, &hashNoErr, NULL));
 	Test_assert(t, "e_rr NULL gives the same value", hashNoErr == hash1);
 
-	//NULL arrays and an empty list contribute identically
 	ListU32 emptyArrays = { };
 
 	Test_assert(t, "hash with empty arrays", SHRegisterRuntime_hash(
@@ -375,7 +345,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "hash with arrays", SHRegisterRuntime_hash(&base.reg, &base.name, &arrayRef, NULL, &hashArrays, &t->err));
 	Test_assert(t, "arrays change the hash", hashArrays != hash1);
 
-	//The stored hash of an added sampler equals a direct hash of its stored parts
 	ListSHRegisterRuntime list = { };
 	CharString name = CharString_createRefCStrConst("mySampler");
 	GfxBindings bindings = makeDualBinding(0, 0, 2);
@@ -395,7 +364,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 
 	ListSHRegisterRuntime_freeUnderlying(&list, t->alloc);
 
-	//registr NULL
 	Error err = Error_none();
 	U64 res = 0xDEADBEEFCAFEBABE;
 
@@ -405,7 +373,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "registr NULL res untouched", res == 0xDEADBEEFCAFEBABE);
 	Test_assert(t, "registr NULL without e_rr", !SHRegisterRuntime_hash(NULL, &base.name, NULL, NULL, NULL, NULL));
 
-	//name NULL
 	err = Error_none();
 	res = 0xDEADBEEFCAFEBABE;
 
@@ -415,7 +382,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "name NULL res untouched", res == 0xDEADBEEFCAFEBABE);
 	Test_assert(t, "name NULL without e_rr", !SHRegisterRuntime_hash(&base.reg, NULL, NULL, NULL, NULL, NULL));
 
-	//res NULL
 	err = Error_none();
 
 	Test_assert(t, "res NULL", !SHRegisterRuntime_hash(&base.reg, &base.name, NULL, NULL, NULL, &err));
@@ -423,8 +389,7 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "res NULL paramId", err.paramId == 4);
 	Test_assert(t, "res NULL without e_rr", !SHRegisterRuntime_hash(&base.reg, &base.name, NULL, NULL, NULL, NULL));
 
-	//Name length above U32_MAX is refused before the buffer is read.
-	//The exact fit (length == U32_MAX) is not constructible without a 4 GiB buffer, so it is not tested.
+	//The exact fit (length == U32_MAX) would need a 4 GiB buffer
 	static C8 shortName[4] = { 'a', 'b', 'c', 0 };
 
 	CharString lyingName = {
@@ -442,7 +407,6 @@ extern "C" void Test_SHRegisterRuntime_hash(Test *t) {
 	Test_assert(t, "name overflow res untouched", res == 0xDEADBEEFCAFEBABE);
 	Test_assert(t, "name overflow without e_rr", !SHRegisterRuntime_hash(&base.reg, &lyingName, NULL, NULL, NULL, NULL));
 
-	//Arrays length above U32_MAX is refused before the buffer is read.
 	ListU32 lyingArrays = {
 		.ptr = NULL,
 		.length = (U64) U32_MAX + 1,
@@ -475,7 +439,6 @@ extern "C" void Test_SHRegisterRuntime_createCopy(Test *t) {
 	src.arrays = arrayRef;
 	src.shaderBuffer = makeRegisterHelpersTimeSBFile(t);
 
-	//Error rows: nothing is written to res
 	SHRegisterRuntime copy = { };
 
 	Error err = Error_none();
@@ -493,7 +456,6 @@ extern "C" void Test_SHRegisterRuntime_createCopy(Test *t) {
 	Test_assert(t, "res NULL paramId", err.paramId == 2);
 	Test_assert(t, "res NULL without e_rr", !SHRegisterRuntime_createCopy(&src, t->alloc, NULL, NULL));
 
-	//An already defined res is refused before any write
 	CharString preset = CharString_createRefCStrConst("preset");
 
 	copy.name = preset;
@@ -507,7 +469,6 @@ extern "C" void Test_SHRegisterRuntime_createCopy(Test *t) {
 	Test_assert(t, "res defined registerType untouched", copy.reg.registerType == 0xFF);
 	Test_assert(t, "res defined without e_rr", !SHRegisterRuntime_createCopy(&src, t->alloc, &copy, NULL));
 
-	//A failing allocator propagates the error
 	Allocator failAlloc = { NULL, registerHelpersFailingAlloc, registerHelpersFailingFree };
 
 	copy = SHRegisterRuntime{ };
@@ -516,7 +477,6 @@ extern "C" void Test_SHRegisterRuntime_createCopy(Test *t) {
 	Test_assert(t, "failing allocator", !SHRegisterRuntime_createCopy(&src, &failAlloc, &copy, &err));
 	Test_assert(t, "failing allocator error kind", err.genericError == EGenericError_OutOfMemory);
 
-	//Success: the copy equals the original in every member
 	copy = SHRegisterRuntime{ };
 
 	Test_assert(t, "copy", SHRegisterRuntime_createCopy(&src, t->alloc, &copy, &t->err));
@@ -527,7 +487,6 @@ extern "C" void Test_SHRegisterRuntime_createCopy(Test *t) {
 	Test_assert(t, "copy arrays", ListU32_eq(copy.arrays, src.arrays));
 	Test_assert(t, "copy shader buffer", SBFile_equals(&copy.shaderBuffer, &src.shaderBuffer));
 
-	//Two independent copies stay equal after the original is freed
 	SHRegisterRuntime copy2 = { };
 
 	Test_assert(t, "second copy", SHRegisterRuntime_createCopy(&src, t->alloc, &copy2, &t->err));
@@ -553,7 +512,6 @@ extern "C" void Test_SHRegisterRuntime_free(Test *t) {
 	SHRegisterRuntime_free(&zeroed, t->alloc);
 	Test_assert(t, "zeroed free leaves it empty", zeroed.name.ptr == NULL);
 
-	//Owned members are freed and the struct is left empty
 	SHRegisterRuntime owned = makeSamplerRegisterRuntime();
 
 	static const U32 dims[] = { 1, 2, 3 };
@@ -578,7 +536,6 @@ extern "C" void Test_SHRegisterRuntime_free(Test *t) {
 	Test_assert(t, "arrays freed", owned.arrays.length == 0);
 	Test_assert(t, "shader buffer freed", !SBFile_isFilled(&owned.shaderBuffer));
 
-	//Every member free zeroes its target, so a second free is safe
 	SHRegisterRuntime_free(&owned, t->alloc);
 	Test_assert(t, "double free leaves it empty", owned.arrays.length == 0);
 }
@@ -587,9 +544,6 @@ extern "C" void Test_EGfxTexturePrimitive_fromTextureFormat(Test *t) {
 
 	Test_setModule(t, "EGfxTexturePrimitive_fromTextureFormat: the documented primitive mappings");
 
-	//Hand built rows for the mapping quirks the register switch resolves explicitly
-
-	//An uninitialised format reads back as the SInt primitive
 	Test_assert(t, "Undefined maps to SInt",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_Undefined) == EGfxTexturePrimitive_SInt
 	);
@@ -599,24 +553,20 @@ extern "C" void Test_EGfxTexturePrimitive_fromTextureFormat(Test *t) {
 		EGfxTexturePrimitive_fromTextureFormat((ETextureFormat) 0) == 0xff
 	);
 
-	//BGR10A2 is a UNormBGR kind that reports as UNorm with four components
 	Test_assert(t, "BGR10A2 is UNorm with four components",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_BGR10A2)
 			== (EGfxTexturePrimitive) (EGfxTexturePrimitive_UNorm | EGfxTexturePrimitive_Component4)
 	);
 
-	//RGB9E5 packs as a three-component float
 	Test_assert(t, "RGB9E5 is Float with three components",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_RGB9E5)
 			== (EGfxTexturePrimitive) (EGfxTexturePrimitive_Float | EGfxTexturePrimitive_Component3)
 	);
 
-	//BC4 is a single-component compressed block, so it maps to bare Float
 	Test_assert(t, "BC4 is Float",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_BC4) == EGfxTexturePrimitive_Float
 	);
 
-	//The single-channel R8 family maps to its primitive with no component bits
 	Test_assert(t, "R8u is UInt",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_R8u) == EGfxTexturePrimitive_UInt
 	);
@@ -633,24 +583,20 @@ extern "C" void Test_EGfxTexturePrimitive_fromTextureFormat(Test *t) {
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_R8) == EGfxTexturePrimitive_UNorm
 	);
 
-	//A single-channel float carries no component bits
 	Test_assert(t, "R32f is Float",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_R32f) == EGfxTexturePrimitive_Float
 	);
 
-	//RGBA16f packs as a four-component float
 	Test_assert(t, "RGBA16f is Float with four components",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_RGBA16f)
 			== (EGfxTexturePrimitive) (EGfxTexturePrimitive_Float | EGfxTexturePrimitive_Component4)
 	);
 
-	//ASTC_4x4 is a four-component compressed float block
 	Test_assert(t, "ASTC_4x4 is Float with four components",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_ASTC_4x4)
 			== (EGfxTexturePrimitive) (EGfxTexturePrimitive_Float | EGfxTexturePrimitive_Component4)
 	);
 
-	//BC7_sRGB is the sRGB four-component compressed float block
 	Test_assert(t, "BC7_sRGB is Float with four components",
 		EGfxTexturePrimitive_fromTextureFormat(ETextureFormat_BC7_sRGB)
 			== (EGfxTexturePrimitive) (EGfxTexturePrimitive_Float | EGfxTexturePrimitive_Component4)

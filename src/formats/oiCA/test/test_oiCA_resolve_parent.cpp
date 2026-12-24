@@ -20,7 +20,6 @@
 
 //formats/oiCA/test/test_oiCA_resolve_parent.cpp
 
-//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -43,8 +42,6 @@ extern "C" CAHandle addFile(Test *t, CAFile *ca, CAHandle parent,
 	const C8 *name, Ns time, Bool failIsSuccess);
 extern "C" CAHandle addFolder(Test *t, CAFile *ca, CAHandle parent, const C8 *name, Bool failIsSuccess);
 
-//Tree ids and parent ids computed by a reference script, kept as literals so the asserts stay readable
-
 static const U64 kFolderSrc             = 1;
 static const U64 kFolderInc             = 2;
 static const U64 kFileMain              = 0;
@@ -62,8 +59,7 @@ static const U64 kSceneKipFile          = 0;
 static const U64 kSceneATxtFile         = 1;
 static const U64 kSceneDocsFolder       = 1;
 
-//Hand built for the empty folder scene with the same layout rule as the oracle tree: the first file
-// added gets file id 0 and the first folder after the root gets folder id 1
+//The first file added gets file id 0 and the first folder after the root gets folder id 1
 
 static const U64 kSceneEmptyFile        = 0;
 static const U64 kSceneEmptyFolder      = 1;
@@ -148,14 +144,10 @@ static Bool caAddStateSame(CAAddState a, CAAddState b) {
 	return true;
 }
 
-static CharString nameFromCStr(Test *t, const C8 *str) {
+static void nameFromCStr(Test *t, const C8 *str, oxc::String &s) {
 
-	CharString s = CharString_createNull();
-
-	if(!CharString_createCopy(CharString_createRefCStrConst(str), t->alloc, &s, &t->err))
+	if(!s.createCopy(CharString_createRefCStrConst(str), &t->err))
 		Test_assert(t, "CharString_createCopy nameFromCStr", false);
-
-	return s;
 }
 
 //Runs one refused CAFile_add row: the handle must come back invalid, the error kind must match and
@@ -169,20 +161,19 @@ static void refuseAddRow(
 	CAAddState before = snapshotCAAdd(ca);
 
 	Error err = Error_none();
-	CharString s = nameFromCStr(t, name);
+	oxc::String s(*t->alloc);
+	nameFromCStr(t, name, s);
 
-	CAHandle h = CAFile_add(ca, parent, &s, 0, isFile, t->alloc, &err);
+	CAHandle h = CAFile_add(ca, parent, &s.handle(), 0, isFile, t->alloc, &err);
 
 	Test_assert(t, label, h == CAHandle_Invalid);
 	Test_assert(t, label, err.genericError == kind);
 	Test_assert(t, label, caAddStateSame(before, snapshotCAAdd(ca)));
 
-	h = CAFile_add(ca, parent, &s, 0, isFile, t->alloc, NULL);
+	h = CAFile_add(ca, parent, &s.handle(), 0, isFile, t->alloc, NULL);
 
 	Test_assert(t, label, h == CAHandle_Invalid);
 	Test_assert(t, label, caAddStateSame(before, snapshotCAAdd(ca)));
-
-	CharString_free(&s, t->alloc);
 }
 
 //Wrapper around the tracked test allocator that fails the Nth allocation and lets the others through,
@@ -229,7 +220,7 @@ extern "C" void Test_CAFileParent(Test *t) {
 		return;
 	}
 
-	//Tree from the oracle: root holds src and readme, src holds main and inc, inc holds app
+	//Root holds src and readme, src holds main and inc, inc holds app
 
 	CAHandle src    = addFolder(t, &ca, CAHandle_Root, "src", false);
 	CAHandle mainC  = addFile(t, &ca, src, "main.c", 0, false);
@@ -299,18 +290,17 @@ extern "C" void Test_CAAddErrors(Test *t) {
 	{       //Null caFile is refused before anything else
 
 		Error err = Error_none();
-		CharString s = nameFromCStr(t, "x.txt");
+		oxc::String s(*t->alloc);
+		nameFromCStr(t, "x.txt", s);
 
-		CAHandle h = CAFile_add(NULL, CAHandle_Root, &s, 0, true, t->alloc, &err);
+		CAHandle h = CAFile_add(NULL, CAHandle_Root, &s.handle(), 0, true, t->alloc, &err);
 
 		Test_assert(t, "null caFile refused", h == CAHandle_Invalid);
 		Test_assert(t, "null caFile error kind", err.genericError == EGenericError_NullPointer);
 
-		h = CAFile_add(NULL, CAHandle_Root, &s, 0, true, t->alloc, NULL);
+		h = CAFile_add(NULL, CAHandle_Root, &s.handle(), 0, true, t->alloc, NULL);
 
 		Test_assert(t, "null caFile null e_rr", h == CAHandle_Invalid);
-
-		CharString_free(&s, t->alloc);
 	}
 
 	{       //Null name is refused and leaves the archive unchanged
@@ -422,11 +412,13 @@ extern "C" void Test_CAAddErrors(Test *t) {
 			//SUCCESS rows with e_rr NULL: the handles are valid, the counts grew and the archive resolves both
 
 			CAAddState beforeNull = snapshotCAAdd(&ca);
-			CharString nullFile   = nameFromCStr(t, "null.txt");
-			CharString nullFolder = nameFromCStr(t, "nulldir");
+			oxc::String nullFile(*t->alloc);
+			oxc::String nullFolder(*t->alloc);
+			nameFromCStr(t, "null.txt", nullFile);
+			nameFromCStr(t, "nulldir", nullFolder);
 
-			CAHandle nullF = CAFile_add(&ca, CAHandle_Root, &nullFile, 0, true, t->alloc, NULL);
-			CAHandle nullD = CAFile_add(&ca, CAHandle_Root, &nullFolder, 0, false, t->alloc, NULL);
+			CAHandle nullF = CAFile_add(&ca, CAHandle_Root, &nullFile.handle(), 0, true, t->alloc, NULL);
+			CAHandle nullD = CAFile_add(&ca, CAHandle_Root, &nullFolder.handle(), 0, false, t->alloc, NULL);
 
 			Test_assert(t, "null e_rr file add succeeds",   nullF != CAHandle_Invalid);
 			Test_assert(t, "null e_rr folder add succeeds", nullD != CAHandle_Invalid);
@@ -438,9 +430,6 @@ extern "C" void Test_CAAddErrors(Test *t) {
 
 			Test_assert(t, "null e_rr file resolves",   nullFileFound   == nullF);
 			Test_assert(t, "null e_rr folder resolves", nullFolderFound == nullD);
-
-			CharString_free(&nullFile, t->alloc);
-			CharString_free(&nullFolder, t->alloc);
 
 			//The same name under a different parent is fine, duplicates are per parent
 
@@ -530,118 +519,110 @@ extern "C" void Test_CAAddErrors(Test *t) {
 	//Fail the Nth allocation of one CAFile_add until the add succeeds, checking the refusal and success rows
 	{
 		Bool fileLoopDone = false;
-		U64 fileLoopFailures = 0;
 
 		for(U64 failN = 1; failN <= 16 && !fileLoopDone; ++failN) {
 
 			CAFile ca = { };
 
 			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
-				Test_assert(t, "alloc loop: create ca", false);
+				Test_assert(t, "alloc loop file: create ca", false);
 				break;
 			}
 
 			CAAddFailNAllocator state = { .alloc = t->alloc, .failAt = failN };
 			const Allocator alloc = { .ptr = &state, .alloc = CAAddFailN_alloc, .free = CAAddFailN_free };
-			CharString s = nameFromCStr(t, "x.txt");
+			oxc::String s(*t->alloc);
+			nameFromCStr(t, "x.txt", s);
 			CAAddState before = snapshotCAAdd(&ca);
 			Error err = Error_none();
 
-			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s, 0, true, &alloc, &err);
+			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s.handle(), 0, true, &alloc, &err);
 
 			if(h != CAHandle_Invalid) {
 
 				CAHandle found = CAFile_resolve(&ca, CharString_createRefCStrConst("x.txt"));
 
-				fileLoopFailures += failN <= 1;
-				fileLoopFailures += !(ca.version == before.version + 1);
-				fileLoopFailures += !(ca.files.length == before.files + 1);
-				fileLoopFailures += !(found == h);
+				Test_assert(t, "alloc loop file: the first allocation is refused", failN > 1);
+				Test_assert(t, "alloc loop file: success bumps the version", ca.version == before.version + 1);
+				Test_assert(t, "alloc loop file: success adds one file", ca.files.length == before.files + 1);
+				Test_assert(t, "alloc loop file: success resolves", found == h);
 
 				CAFile_free(&ca, t->alloc);
 				fileLoopDone = true;
 				continue;
 			}
 
-			fileLoopFailures += !(h == CAHandle_Invalid);
-			fileLoopFailures += !(err.genericError == EGenericError_OutOfMemory);
-			fileLoopFailures += !(state.calls == failN);
-			fileLoopFailures += !caAddStateSame(before, snapshotCAAdd(&ca));
+			Test_assert(t, "alloc loop file: refusal is OutOfMemory", err.genericError == EGenericError_OutOfMemory);
+			Test_assert(t, "alloc loop file: refusal is the injected allocation", state.calls == failN);
+			Test_assert(t, "alloc loop file: refusal keeps the tree", caAddStateSame(before, snapshotCAAdd(&ca)));
 
 			//The null e_rr variant must fail at the same allocation point; the counter restarts,
 			// so the injection check proves the refusal came from the Nth allocation
 
 			state.calls = 0;
 
-			h = CAFile_add(&ca, CAHandle_Root, &s, 0, true, &alloc, NULL);
+			h = CAFile_add(&ca, CAHandle_Root, &s.handle(), 0, true, &alloc, NULL);
 
-			fileLoopFailures += !(h == CAHandle_Invalid);
-			fileLoopFailures += !(state.calls == failN);
-
-			CharString_free(&s, t->alloc);
+			Test_assert(t, "alloc loop file: null e_rr refused", h == CAHandle_Invalid);
+			Test_assert(t, "alloc loop file: null e_rr same allocation", state.calls == failN);
 
 			CAFile_free(&ca, t->alloc);
 		}
 
-		Test_assert(t, "alloc loop file: every row holds", fileLoopFailures == 0);
 		Test_assert(t, "alloc loop file: an add succeeded", fileLoopDone);
 	}
 
 	{
 		Bool folderLoopDone = false;
-		U64 folderLoopFailures = 0;
 
 		for(U64 failN = 1; failN <= 16 && !folderLoopDone; ++failN) {
 
 			CAFile ca = { };
 
 			if(!CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)) {
-				Test_assert(t, "alloc loop: create ca", false);
+				Test_assert(t, "alloc loop folder: create ca", false);
 				break;
 			}
 
 			CAAddFailNAllocator state = { .alloc = t->alloc, .failAt = failN };
 			const Allocator alloc = { .ptr = &state, .alloc = CAAddFailN_alloc, .free = CAAddFailN_free };
-			CharString s = nameFromCStr(t, "xdir");
+			oxc::String s(*t->alloc);
+			nameFromCStr(t, "xdir", s);
 			CAAddState before = snapshotCAAdd(&ca);
 			Error err = Error_none();
 
-			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s, 0, false, &alloc, &err);
+			CAHandle h = CAFile_add(&ca, CAHandle_Root, &s.handle(), 0, false, &alloc, &err);
 
 			if(h != CAHandle_Invalid) {
 
 				CAHandle found = CAFile_resolve(&ca, CharString_createRefCStrConst("xdir"));
 
-				folderLoopFailures += failN <= 1;
-				folderLoopFailures += !(ca.version == before.version + 1);
-				folderLoopFailures += !(ca.folders.length == before.folders + 1);
-				folderLoopFailures += !(found == h);
+				Test_assert(t, "alloc loop folder: the first allocation is refused", failN > 1);
+				Test_assert(t, "alloc loop folder: success bumps the version", ca.version == before.version + 1);
+				Test_assert(t, "alloc loop folder: success adds one folder", ca.folders.length == before.folders + 1);
+				Test_assert(t, "alloc loop folder: success resolves", found == h);
 
 				CAFile_free(&ca, t->alloc);
 				folderLoopDone = true;
 				continue;
 			}
 
-			folderLoopFailures += !(h == CAHandle_Invalid);
-			folderLoopFailures += !(err.genericError == EGenericError_OutOfMemory);
-			folderLoopFailures += !(state.calls == failN);
+			Test_assert(t, "alloc loop folder: refusal is OutOfMemory", err.genericError == EGenericError_OutOfMemory);
+			Test_assert(t, "alloc loop folder: refusal is the injected allocation", state.calls == failN);
 
 			//The null e_rr variant must fail at the same allocation point; the counter restarts,
 			// so the injection check proves the refusal came from the Nth allocation
 
 			state.calls = 0;
 
-			h = CAFile_add(&ca, CAHandle_Root, &s, 0, false, &alloc, NULL);
+			h = CAFile_add(&ca, CAHandle_Root, &s.handle(), 0, false, &alloc, NULL);
 
-			folderLoopFailures += !(h == CAHandle_Invalid);
-			folderLoopFailures += !(state.calls == failN);
-
-			CharString_free(&s, t->alloc);
+			Test_assert(t, "alloc loop folder: null e_rr refused", h == CAHandle_Invalid);
+			Test_assert(t, "alloc loop folder: null e_rr same allocation", state.calls == failN);
 
 			CAFile_free(&ca, t->alloc);
 		}
 
-		Test_assert(t, "alloc loop folder: every row holds", folderLoopFailures == 0);
 		Test_assert(t, "alloc loop folder: an add succeeded", folderLoopDone);
 	}
 }

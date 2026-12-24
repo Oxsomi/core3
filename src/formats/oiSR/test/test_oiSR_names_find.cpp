@@ -20,7 +20,6 @@
 
 //formats/oiSR/test/test_oiSR_names_find.cpp
 
-//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -44,7 +43,6 @@ typedef struct SRExpectedName {
 
 //Expected name per enum value, in header enum order.
 
-//ESREnumType: 6 values, _Count == 6, expected strings distinct and non-empty (checked by the script).
 static const SRExpectedName srEnumTypeExpected[] = {
 	{ "ESREnumType_name: U32", "uint" },
 	{ "ESREnumType_name: I32", "int" },
@@ -54,7 +52,6 @@ static const SRExpectedName srEnumTypeExpected[] = {
 	{ "ESREnumType_name: I16", "int16_t" },
 };
 
-//ESRInterpolation: 8 values, _Count == 8, expected strings distinct and non-empty (checked by the script).
 static const SRExpectedName srInterpolationExpected[] = {
 	{ "ESRInterpolation_name: Undefined", "Undefined" },
 	{ "ESRInterpolation_name: Constant", "Constant" },
@@ -66,7 +63,6 @@ static const SRExpectedName srInterpolationExpected[] = {
 	{ "ESRInterpolation_name: LinearNoperspectiveSample", "LinearNoperspectiveSample" },
 };
 
-//ESRResourceType: 14 values, _Count == 14, expected strings distinct and non-empty (checked by the script).
 static const SRExpectedName srResourceTypeExpected[] = {
 	{ "ESRResourceType_name: CBuffer", "cbuffer" },
 	{ "ESRResourceType_name: TBuffer", "tbuffer" },
@@ -84,7 +80,6 @@ static const SRExpectedName srResourceTypeExpected[] = {
 	{ "ESRResourceType_name: UAVFeedbackTexture", "FeedbackTexture" },
 };
 
-//ESRTypeClass: 8 values, _Count == 8, expected strings distinct and non-empty (checked by the script).
 static const SRExpectedName srTypeClassExpected[] = {
 	{ "ESRTypeClass_name: Scalar", "Scalar" },
 	{ "ESRTypeClass_name: Vector", "Vector" },
@@ -232,6 +227,7 @@ extern "C" void Test_ESRNameTables(Test *t) {
 //One node row for the find file: sentinels for the fields findNodeByName ignores.
 //Parent is U32_MAX throughout; the lookup is a flat scan over SRFile::nodes and never reads it.
 static SRNode srFindNode(ESRNodeType type, U32 nameId) {
+
 	SRNode node = {
 		.nameId = nameId, .semanticId = U32_MAX, .localId = U32_MAX, .parent = U32_MAX,
 		.fwdBckDeclareNode = U32_MAX, .childCount = 0, .annotationStart = U32_MAX, .annotationCount = 0,

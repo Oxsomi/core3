@@ -20,7 +20,6 @@
 
 //formats/oiPL/test/test_oiPL_sampler_validate.cpp
 
-//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 #include <stddef.h>

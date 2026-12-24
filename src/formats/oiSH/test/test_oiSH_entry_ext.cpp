@@ -22,9 +22,6 @@
 
 #include "formats/oiSH.hpp"
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-// wrapper, which already pulled the string and stream C headers in there.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/base/string_read_helper.h"
@@ -34,11 +31,9 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 static const struct {
-
 	const C8 *section;
 	U16 value;
 	Bool expected;
-
 } kWaveSpot[] = {
 	{ "SHEntry_isValidWaveSize 0x0000 all zero, none", 0x0000, true },
 	{ "SHEntry_isValidWaveSize 0x0003 required only, 4 lanes", 0x0003, true },
@@ -66,70 +61,46 @@ static const struct {
 };
 
 static const struct {
-
 	const C8 *section;
 	ESHExtension extensions;
 	U16 expected;
-
 } kMinShaderModel[] = {
-	//None: no bit set, the base 6.5 model is returned untouched.
 	{ "ESHExtension_minShaderModel None", ESHExtension_None, 0x0605 },
-	//AtomicI64: one bit of the 6.6 group (AtomicI64, ComputeDeriv, PAQ, DescriptorHeap).
 	{ "ESHExtension_minShaderModel AtomicI64", ESHExtension_AtomicI64, 0x0606 },
-	//ComputeDeriv: alone, it pins the ComputeDeriv bit of the 6.6 mask.
 	{ "ESHExtension_minShaderModel ComputeDeriv", ESHExtension_ComputeDeriv, 0x0606 },
-	//PAQ: alone, it pins the PAQ bit of the 6.6 mask.
 	{ "ESHExtension_minShaderModel PAQ", ESHExtension_PAQ, 0x0606 },
-	//DescriptorHeap: alone, it pins the DescriptorHeap bit of the 6.6 mask.
 	{ "ESHExtension_minShaderModel DescriptorHeap", ESHExtension_DescriptorHeap, 0x0606 },
-	//WriteMSTexture: the only extension that bumps to 6.7 on its own.
 	{ "ESHExtension_minShaderModel WriteMSTexture", ESHExtension_WriteMSTexture, 0x0607 },
-	//RayMicromapOpacity: one bit of the 6.9 ray group (RayReorder, RayMicromapOpacity).
 	{ "ESHExtension_minShaderModel RayMicromapOpacity", ESHExtension_RayMicromapOpacity, 0x0609 },
-	//RayReorder: alone, it pins the RayReorder bit of the 6.9 mask.
 	{ "ESHExtension_minShaderModel RayReorder", ESHExtension_RayReorder, 0x0609 },
-	//CoopVec: one bit of the 6.10 group (CoopVec, CoopMat, CoopFP8, CoopVecTraining, RayTriPosition).
 	{ "ESHExtension_minShaderModel CoopVec", ESHExtension_CoopVec, 0x060A },
-	//CoopMat: alone, it pins the CoopMat bit of the 6.10 mask.
 	{ "ESHExtension_minShaderModel CoopMat", ESHExtension_CoopMat, 0x060A },
-	//CoopFP8: alone, it pins the CoopFP8 bit of the 6.10 mask.
 	{ "ESHExtension_minShaderModel CoopFP8", ESHExtension_CoopFP8, 0x060A },
-	//CoopVecTraining: alone, it pins the CoopVecTraining bit of the 6.10 mask.
 	{ "ESHExtension_minShaderModel CoopVecTraining", ESHExtension_CoopVecTraining, 0x060A },
-	//RayTriPosition: alone, it pins the RayTriPosition bit of the 6.10 mask.
 	{ "ESHExtension_minShaderModel RayTriPosition", ESHExtension_RayTriPosition, 0x060A },
-	//AtomicI64 | WriteMSTexture: a 6.6 bit under a 6.7 bit, the higher bump wins.
 	{ "ESHExtension_minShaderModel AtomicI64 | WriteMSTexture",
 		(ESHExtension) (ESHExtension_AtomicI64 | ESHExtension_WriteMSTexture), 0x0607
 	},
-	//WriteMSTexture | CoopVec: a 6.7 bit under a 6.10 bit, the higher bump wins.
 	{ "ESHExtension_minShaderModel WriteMSTexture | CoopVec",
 		(ESHExtension) (ESHExtension_WriteMSTexture | ESHExtension_CoopVec), 0x060A
 	},
-	//RayReorder | RayMicromapOpacity: both bits of the 6.9 ray group together.
 	{ "ESHExtension_minShaderModel RayReorder | RayMicromapOpacity",
 		(ESHExtension) (ESHExtension_RayReorder | ESHExtension_RayMicromapOpacity), 0x0609
 	},
-	//DescriptorHeap | RayTriPosition: a 6.6 bit under a 6.10 bit from two different groups.
 	{ "ESHExtension_minShaderModel DescriptorHeap | RayTriPosition",
 		(ESHExtension) (ESHExtension_DescriptorHeap | ESHExtension_RayTriPosition), 0x060A
 	},
-	//ESHExtension_All: every bit set, the highest bump of all four groups wins.
 	{ "ESHExtension_minShaderModel ESHExtension_All", ESHExtension_All, 0x060A },
-	//bit 30: a bit past the named extensions matches no group, the base model stays.
 	{ "ESHExtension_minShaderModel bit 30", (ESHExtension) (1u << 30), 0x0605 },
-	//bit 31: the topmost bit matches no group either, the base model stays.
 	{ "ESHExtension_minShaderModel bit 31", (ESHExtension) (1u << 31), 0x0605 },
 };
 
 static const struct {
-
 	const C8 *section;
 	TypeId typeId;
 	EHLSLStringifyFlags flags;
 	SHValue value;
 	const C8 *expected;
-
 } kStringifyHLSL[] = {
 	{ "SHValue_stringifyHLSL B1 false", (TypeId) ETypeId_B1, EHLSLStringifyFlags_None,
 		SHValue { .vu64 = { 0 } },
@@ -339,8 +310,7 @@ static const struct {
 	},
 };
 
-//An allocator that always fails, for the out-of-memory rows; the callbacks travel to the C
-// Allocator struct, so they keep C linkage
+//An allocator that always fails, for the out-of-memory rows
 
 static U64 failingAllocCalls = 0;
 
@@ -407,7 +377,6 @@ static const SHValue kStringifyAnyValue = { .vu32 = { 0x3F800000 } };
 static const SHValue kStringifyOomValue = { .vu64 = { 1 } };
 
 typedef struct StringifyFailCase {
-
 	const C8 *section;
 	const C8 *sectionNullErr;
 	const SHValue *value;
@@ -417,52 +386,43 @@ typedef struct StringifyFailCase {
 	EGenericError expected;
 	const C8 *seed;
 	Bool nullVal;
-
 } StringifyFailCase;
 
 static const StringifyFailCase kStringifyFail[] = {
-	//F1: a missing value is a null pointer
 	{ "SHValue_stringifyHLSL null value rejected",
 		"SHValue_stringifyHLSL null value rejected with null e_rr",
 		NULL, (TypeId) ETypeId_F32, EHLSLStringifyFlags_None, NULL, EGenericError_NullPointer, NULL, false
 	},
-	//F2: a null output is rejected before anything is written
 	{ "SHValue_stringifyHLSL null val rejected",
 		"SHValue_stringifyHLSL null val rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_F32, EHLSLStringifyFlags_None, NULL, EGenericError_InvalidState,
 		NULL, true
 	},
-	//F3: a val that is not empty is rejected and keeps its content
 	{ "SHValue_stringifyHLSL non-empty val rejected",
 		"SHValue_stringifyHLSL non-empty val rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_F32, EHLSLStringifyFlags_None, NULL, EGenericError_InvalidState,
 		"keep", false
 	},
-	//F4: an F64x2 without HasF64 is refused by the prefix check
 	{ "SHValue_stringifyHLSL F64x2 without HasF64 rejected",
 		"SHValue_stringifyHLSL F64x2 without HasF64 rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_F64x2, EHLSLStringifyFlags_None, NULL, EGenericError_InvalidState,
 		NULL, false
 	},
-	//F5: an I64x2 without HasI64 is refused by the prefix check
 	{ "SHValue_stringifyHLSL I64x2 without HasI64 rejected",
 		"SHValue_stringifyHLSL I64x2 without HasI64 rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_I64x2, EHLSLStringifyFlags_None, NULL, EGenericError_InvalidState,
 		NULL, false
 	},
-	//F6: strict mode refuses 8-bit integers outright
 	{ "SHValue_stringifyHLSL I8x2 with IsStrict rejected",
 		"SHValue_stringifyHLSL I8x2 with IsStrict rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_I8x2, EHLSLStringifyFlags_IsStrict, NULL, EGenericError_InvalidState,
 		NULL, false
 	},
-	//F7: strict mode without 16-bit types refuses halves
 	{ "SHValue_stringifyHLSL F16x2 with IsStrict without Has16Bit rejected",
 		"SHValue_stringifyHLSL F16x2 with IsStrict without Has16Bit rejected with null e_rr",
 		&kStringifyAnyValue, (TypeId) ETypeId_F16x2, EHLSLStringifyFlags_IsStrict, NULL, EGenericError_InvalidState,
 		NULL, false
 	},
-	//F8: the failing allocator fails the first append of a Bool scalar
 	{ "SHValue_stringifyHLSL out of memory rejected",
 		"SHValue_stringifyHLSL out of memory rejected with null e_rr",
 		&kStringifyOomValue, (TypeId) ETypeId_B1, EHLSLStringifyFlags_None, &kFailingAllocator,
@@ -474,25 +434,24 @@ static const StringifyFailCase kStringifyFail[] = {
 static void runStringifyFailCase(Test *t, const StringifyFailCase *row) {
 
 	const Allocator *alloc = row->allocator ? row->allocator : t->alloc;
-	CharString val = row->seed ? CharString_createRefCStrConst(row->seed) : CharString_createNull();
+	oxc::String val(*t->alloc);
+
+	if(row->seed)
+		val.handle() = CharString_createRefCStrConst(row->seed);
+
 	Error err = Error_none();
-	CharString *valPtr = row->nullVal ? NULL : &val;
+	CharString *valPtr = row->nullVal ? NULL : &val.handle();
 	const Bool ok = SHValue_stringifyHLSL(row->value, row->typeId, row->flags, alloc, valPtr, &err);
 	const Bool okNull = SHValue_stringifyHLSL(row->value, row->typeId, row->flags, alloc, valPtr, NULL);
 	const Bool seedKept = row->seed
-		? CharString_equalsCStringSensitive(&val, row->seed)
-		: CharString_length(val) == 0;
+		? CharString_equalsCStringSensitive(&val.handle(), row->seed)
+		: CharString_length(val.handle()) == 0;
 	const Bool untouched = row->nullVal || seedKept;
 	const Bool allocTried = alloc != &kFailingAllocator || failingAllocCalls > 0;
 
 	Test_assert(t, row->section, !ok && err.genericError == row->expected && untouched && allocTried);
 	Test_assert(t, row->sectionNullErr, !okNull && untouched);
-
-	CharString_free(&val, t->alloc);
 }
-
-//The four entry points below keep their C names and C linkage; the shared header declares them
-// with C linkage for the C registration line.
 
 extern "C" void Test_SHEntryIsValidWaveSize(Test *t) {
 
@@ -529,17 +488,15 @@ extern "C" void Test_SHValueStringifyHLSL(Test *t) {
 
 	for(U64 i = 0; i < sizeof(kStringifyHLSL) / sizeof(kStringifyHLSL[0]); ++i) {
 
-		CharString val = CharString_createNull();
+		oxc::String val(*t->alloc);
 		Error err = Error_none();
 		const Bool ok = SHValue_stringifyHLSL(
-			&kStringifyHLSL[i].value, kStringifyHLSL[i].typeId, kStringifyHLSL[i].flags, t->alloc, &val, &err
+			&kStringifyHLSL[i].value, kStringifyHLSL[i].typeId, kStringifyHLSL[i].flags, t->alloc, &val.handle(), &err
 		);
 
 		Test_assert(t, kStringifyHLSL[i].section,
-			ok && CharString_equalsCStringSensitive(&val, kStringifyHLSL[i].expected)
+			ok && CharString_equalsCStringSensitive(&val.handle(), kStringifyHLSL[i].expected)
 		);
-
-		CharString_free(&val, t->alloc);
 	}
 
 	//The table above lists every failing case; each runs twice inside runStringifyFailCase, and the

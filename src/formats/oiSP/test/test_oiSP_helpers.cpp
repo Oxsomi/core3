@@ -20,7 +20,6 @@
 
 //formats/oiSP/test/test_oiSP_helpers.cpp
 
-//The C standard library must be included at global scope first, or the headers below pull it into the namespace
 #include "types/container/string.hpp"
 #include <stdlib.h>
 
@@ -85,8 +84,6 @@ typedef struct SPBudgetAlloc {
 	const Allocator *inner;
 	U64 remaining;        //Allocations left before every further one is refused
 } SPBudgetAlloc;
-
-//The callbacks are stored in the C Allocator struct, so they carry C language linkage
 
 extern "C" {
 
@@ -353,7 +350,7 @@ extern "C" void Test_SPGraphicsStoreExpand(Test *t) {
 
 	Test_assert(t, "above-max values are kept, not clamped", spStateRoundTrips(&aboveMax, &aboveMaxExpected));
 
-	//The oracle's mixed layout: masks say which entries follow, and expand leaves the entries that
+	//A mixed layout: masks say which entries follow, and expand leaves the entries that
 	// were not stored zeroed.
 
 	SPGraphicsState mixed = {
@@ -648,6 +645,4 @@ extern "C" void Test_SPRaytracingStateMut(Test *t) {
 
 clean:
 	SPFile_free(&sp, t->alloc);
-	ListSHFile_free(&files, t->alloc);
-	ListSHEntry_free(&sh.entries, t->alloc);
 }

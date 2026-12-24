@@ -25,9 +25,6 @@
 #include "types/container/texture_format.hpp"
 #include "formats/hdr.hpp"
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-// wrappers, which already pulled their C header dependencies in there.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
@@ -38,7 +35,6 @@ using namespace oxc::c;
 // byte counts, never from the code under test; each row runs with a real Error and with NULL e_rr
 
 struct HDRHeaderCase {
-
 	const C8 *name;
 	const void *bytes;
 	U64 len;
@@ -51,7 +47,6 @@ struct HDRHeaderCase {
 	U8 formatId;
 	U64 expectOff;
 	EGenericError expectError;
-
 };
 
 static const HDRHeaderCase hdrReadHeaderValidCases[] = {
@@ -226,7 +221,8 @@ static Bool headerInfoUntouched(const HDRInfo *info) {
 static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
-	StreamRef *src = NULL;
+	oxc::RefPtr<MemoryStream> src;
+	MemoryStreamRef *raw = NULL;
 	HDRInfo info = headerInfoSentinel();
 	U64 off = c->inputOff;
 	Error err = Error_none();
@@ -235,16 +231,17 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 	if(c->len)
 		setup = MemoryStream_createFromBufferRegion(
 			Buffer_createRefConst(c->bytes, c->len), 0, c->len, EMemoryStreamFlags_None,
-			&type, (MemoryStreamRef **) &src, &t->err
+			&type, &raw, &t->err
 		);
-	else setup = MemoryStream_create(0, EMemoryStreamFlags_None, &type, &src, &t->err);
 
-	if(!Test_assert(t, c->name, setup)) {
-		RefPtr_dec(&src);
+	else setup = MemoryStream_create(0, EMemoryStreamFlags_None, &type, &raw, &t->err);
+
+	src = oxc::RefPtr<MemoryStream>::adopt(raw);
+
+	if(!Test_assert(t, c->name, setup))
 		return;
-	}
 
-	const Bool ok = HDR_readHeader(src, &off, c->flags, &info, t->alloc, &err);
+	const Bool ok = HDR_readHeader(src.handle(), &off, c->flags, &info, t->alloc, &err);
 
 	Test_assert(t, c->name, ok == c->expectOk);
 
@@ -267,7 +264,7 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 	off = c->inputOff;
 	info = headerInfoSentinel();
 
-	const Bool okNull = HDR_readHeader(src, &off, c->flags, &info, t->alloc, NULL);
+	const Bool okNull = HDR_readHeader(src.handle(), &off, c->flags, &info, t->alloc, NULL);
 
 	Test_assert(t, c->name, okNull == c->expectOk);
 
@@ -275,8 +272,6 @@ static void runHeaderCase(Test *t, const HDRHeaderCase *c) {
 		Test_assert(t, c->name, off == c->inputOff);
 		Test_assert(t, c->name, headerInfoUntouched(&info));
 	}
-
-	RefPtr_dec(&src);
 }
 
 extern "C" void Test_HDRReadHeaderValid(Test *t) {
@@ -308,13 +303,15 @@ extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 	const U64 len = sizeof(hdr) - 1;
 
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
-	StreamRef *src = NULL;
+	MemoryStreamRef *raw = NULL;
 
 	if(!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
 		Buffer_createRefConst(hdr, len), 0, len, EMemoryStreamFlags_None,
-		&type, (MemoryStreamRef **) &src, &t->err
+		&type, &raw, &t->err
 	)))
 		return;
+
+	const oxc::RefPtr<MemoryStream> src = oxc::RefPtr<MemoryStream>::adopt(raw);
 
 	HDRInfo info = headerInfoSentinel();
 	U64 off = 0;
@@ -331,21 +328,21 @@ extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 	Test_assert(t, "stream NULL no e_rr keeps info", headerInfoUntouched(&info));
 
 	err = Error_none();
-	Test_assert(t, "off NULL", !HDR_readHeader(src, NULL, EHDRReadFlags_None, &info, t->alloc, &err));
+	Test_assert(t, "off NULL", !HDR_readHeader(src.handle(), NULL, EHDRReadFlags_None, &info, t->alloc, &err));
 	Test_assert(t, "off NULL kind", err.genericError == EGenericError_NullPointer && err.paramId == 1);
 	Test_assert(t, "off NULL keeps info", headerInfoUntouched(&info));
 
 	err = Error_none();
-	Test_assert(t, "off NULL no e_rr", !HDR_readHeader(src, NULL, EHDRReadFlags_None, &info, t->alloc, NULL));
+	Test_assert(t, "off NULL no e_rr", !HDR_readHeader(src.handle(), NULL, EHDRReadFlags_None, &info, t->alloc, NULL));
 	Test_assert(t, "off NULL no e_rr keeps info", headerInfoUntouched(&info));
 
 	err = Error_none();
-	Test_assert(t, "info NULL", !HDR_readHeader(src, &off, EHDRReadFlags_None, NULL, t->alloc, &err));
+	Test_assert(t, "info NULL", !HDR_readHeader(src.handle(), &off, EHDRReadFlags_None, NULL, t->alloc, &err));
 	Test_assert(t, "info NULL kind", err.genericError == EGenericError_NullPointer && err.paramId == 3);
 	Test_assert(t, "info NULL keeps off", off == 0);
 
 	err = Error_none();
-	Test_assert(t, "info NULL no e_rr", !HDR_readHeader(src, &off, EHDRReadFlags_None, NULL, t->alloc, NULL));
+	Test_assert(t, "info NULL no e_rr", !HDR_readHeader(src.handle(), &off, EHDRReadFlags_None, NULL, t->alloc, NULL));
 	Test_assert(t, "info NULL no e_rr keeps off", off == 0);
 
 	err = Error_none();
@@ -354,8 +351,6 @@ extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 
 	err = Error_none();
 	Test_assert(t, "all NULL no e_rr", !HDR_readHeader(NULL, NULL, EHDRReadFlags_None, NULL, t->alloc, NULL));
-
-	RefPtr_dec(&src);
 }
 
 //HDR_readHeader makes exactly one allocation before it reads anything, so an allocator that
@@ -393,30 +388,30 @@ extern "C" void Test_HDRReadHeaderFailedAlloc(Test *t) {
 	const U64 len = sizeof(hdr) - 1;
 
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
-	StreamRef *src = NULL;
+	MemoryStreamRef *raw = NULL;
 
 	if(!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
 		Buffer_createRefConst(hdr, len), 0, len, EMemoryStreamFlags_None,
-		&type, (MemoryStreamRef **) &src, &t->err
+		&type, &raw, &t->err
 	)))
 		return;
+
+	const oxc::RefPtr<MemoryStream> src = oxc::RefPtr<MemoryStream>::adopt(raw);
 
 	HDRInfo info = headerInfoSentinel();
 	U64 off = 0;
 	Error err = Error_none();
 
-	Test_assert(t, "alloc refused", !HDR_readHeader(src, &off, EHDRReadFlags_None, &info, &refusedAllocator, &err));
+	Test_assert(t, "alloc refused", !HDR_readHeader(src.handle(), &off, EHDRReadFlags_None, &info, &refusedAllocator, &err));
 	Test_assert(t, "alloc refused kind", err.genericError == EGenericError_OutOfMemory);
 	Test_assert(t, "alloc refused keeps off", off == 0);
 	Test_assert(t, "alloc refused keeps info", headerInfoUntouched(&info));
 
 	err = Error_none();
 	Test_assert(t, "alloc refused no e_rr",
-		!HDR_readHeader(src, &off, EHDRReadFlags_None, &info, &refusedAllocator, NULL)
+		!HDR_readHeader(src.handle(), &off, EHDRReadFlags_None, &info, &refusedAllocator, NULL)
 	);
 
 	Test_assert(t, "alloc refused no e_rr keeps off", off == 0);
 	Test_assert(t, "alloc refused no e_rr keeps info", headerInfoUntouched(&info));
-
-	RefPtr_dec(&src);
 }

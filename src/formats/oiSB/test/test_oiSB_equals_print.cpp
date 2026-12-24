@@ -24,9 +24,6 @@
 
 #include <stdlib.h>
 
-//The C test framework carries an extern "C" guard, so it is included inside oxc::c after the
-// wrapper, which already pulled the string C headers in there.
-
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "formats/oiSB/sb_file.h"
@@ -77,8 +74,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 
 	Test_setModule(t, "SBFile equals: hash prefilters, layout decides");
 
-	//NULL equals NULL and nothing else
-
 	SBFile sb = {};
 	Test_assert(t, "create", SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &sb, &t->err));
 	Test_assert(t, "NULL equals NULL", SBFile_equals(NULL, NULL));
@@ -86,8 +81,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	Test_assert(t, "file vs NULL", !SBFile_equals(&sb, NULL));
 	Test_assert(t, "same instance", SBFile_equals(&sb, &sb));
 	SBFile_free(&sb, t->alloc);
-
-	//Two empty files with the same settings are equal
 
 	SBFile a = {};
 	SBFile b = {};
@@ -97,15 +90,11 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//Identical built twice are equal
-
 	Test_assert(t, "build A", sbBuildVar(t, &a, "v", ESBType_F32, NULL, 0));
 	Test_assert(t, "build B", sbBuildVar(t, &b, "v", ESBType_F32, NULL, 0));
 	Test_assert(t, "identical equal", SBFile_equals(&a, &b));
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
-
-	//A different hash prefilters to not equal, before any layout is read
 
 	Test_assert(t, "build A type", sbBuildVar(t, &a, "v", ESBType_F32, NULL, 0));
 	Test_assert(t, "build B type", sbBuildVar(t, &b, "v", ESBType_I32, NULL, 0));
@@ -113,16 +102,12 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//Same hash, differ in name: the names loop decides, not the hash
-
 	Test_assert(t, "build A name", sbBuildVar(t, &a, "va", ESBType_F32, NULL, 0));
 	Test_assert(t, "build B name", sbBuildVar(t, &b, "vb", ESBType_F32, NULL, 0));
 	b.hash = a.hash;
 	Test_assert(t, "same hash differ in name", !SBFile_equals(&a, &b));
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
-
-	//Same hash, only a later name differs: the names loop walks every entry
 
 	Test_assert(t, "create LA", SBFile_create(ESBSettingsFlags_None, 64, t->alloc, &a, &t->err));
 	Test_assert(t, "create LB", SBFile_create(ESBSettingsFlags_None, 64, t->alloc, &b, &t->err));
@@ -139,8 +124,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//Same hash, differ in array shape: the arrays loop decides
-
 	U32 dimsA[2] = { 2, 3 };
 	U32 dimsB[2] = { 2, 4 };
 	Test_assert(t, "build A arr", sbBuildVar(t, &a, "m", ESBType_F32, dimsA, 2));
@@ -150,8 +133,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//Same hash, the array dims are in a different order: still not equal
-
 	U32 dimsC[2] = { 2, 3 };
 	U32 dimsD[2] = { 3, 2 };
 	Test_assert(t, "build A order", sbBuildVar(t, &a, "m", ESBType_F32, dimsC, 2));
@@ -160,8 +141,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	Test_assert(t, "same hash differ in array order", !SBFile_equals(&a, &b));
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
-
-	//Same hash, differ in struct stride: the struct bytes decide
 
 	CharString sName = CharString_createRefCStrConst("S");
 	SBStruct structA = { .stride = 16 };
@@ -175,16 +154,12 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//Same hash, differ in a settings flag: the flags compare decides
-
 	Test_assert(t, "create FA", SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &a, &t->err));
 	Test_assert(t, "create FB", SBFile_create(ESBSettingsFlags_IsTightlyPacked, 16, t->alloc, &b, &t->err));
 	b.hash = a.hash;
 	Test_assert(t, "same hash differ in flags", !SBFile_equals(&a, &b));
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
-
-	//Same hash, differ in bufferSize: the bufferSize compare decides
 
 	Test_assert(t, "create BA", SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &a, &t->err));
 	Test_assert(t, "create BB", SBFile_create(ESBSettingsFlags_None, 32, t->alloc, &b, &t->err));
@@ -193,15 +168,11 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
 
-	//HideMagicNumber is the only ignored flag
-
 	Test_assert(t, "create HA", SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &a, &t->err));
 	Test_assert(t, "create HB", SBFile_create(ESBSettingsFlags_HideMagicNumber, 16, t->alloc, &b, &t->err));
 	Test_assert(t, "HideMagicNumber ignored", SBFile_equals(&a, &b));
 	SBFile_free(&a, t->alloc);
 	SBFile_free(&b, t->alloc);
-
-	//Same hash, differ in a variable's bytes: the vars compare decides
 
 	Test_assert(t, "build MA", sbBuildVar(t, &a, "v", ESBType_F32, NULL, 0));
 	Test_assert(t, "build MB", sbBuildVar(t, &b, "v", ESBType_I32, NULL, 0));
@@ -211,7 +182,6 @@ extern "C" void Test_SBFileEqualsEdges(Test *t) {
 	SBFile_free(&b, t->alloc);
 }
 
-//The counting allocator callbacks travel to the C allocator struct, so they keep C linkage.
 extern "C" {
 
 static Bool sbCountAlloc(void *ctx, U64 length, Buffer *output, Error *e_rr) {
@@ -239,19 +209,13 @@ extern "C" void Test_ListSBFileFreeUnderlying(Test *t) {
 	SbLiveCount count = {};
 	Allocator alloc = { .ptr = &count, .alloc = sbCountAlloc, .free = sbCountFree };
 
-	//A NULL list is a no-op
-
 	ListSBFile_freeUnderlying(NULL, &alloc);
 	Test_assert(t, "NULL list no-op", count.live == 0);
-
-	//An empty list frees without touching the heap
 
 	ListSBFile empty = {};
 	Test_assert(t, "empty list create", ListSBFile_create(0, &alloc, &empty, &t->err));
 	ListSBFile_freeUnderlying(&empty, &alloc);
 	Test_assert(t, "empty list nothing live", count.live == 0);
-
-	//Three files, each with a variable, all freed with the list
 
 	ListSBFile files = {};
 	Test_assert(t, "list create", ListSBFile_create(3, &alloc, &files, &t->err));
