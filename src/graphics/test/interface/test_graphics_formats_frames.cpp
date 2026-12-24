@@ -286,11 +286,13 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if (c::Test_assert(t, "alloc3D", c::Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
 			DeviceTexture tex;
+			c::Error err = c::Error_none();
 
 			c::Test_assert(t, "refuse3D", !dev.createTexture(
 				c::ETextureType_3D, formatId, c::EGraphicsResourceFlag_CPUBacked,
-				4, 4, 4, "Shape gate", &dat, tex, nullptr, nullptr
-			));
+				4, 4, 4, "Shape gate", &dat, tex, nullptr, &err
+			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
+				err.errorSubId == 0);
 
 			c::Test_assert(t, "refuse3DNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -306,11 +308,13 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if (c::Test_assert(t, "allocCube", c::Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
 			DeviceTexture tex;
+			c::Error err = c::Error_none();
 
 			c::Test_assert(t, "refuseCube", !dev.createTexture(
 				c::ETextureType_Cube, formatId, c::EGraphicsResourceFlag_CPUBacked,
-				4, 4, 1, "Shape gate", &dat, tex, nullptr, nullptr
-			));
+				4, 4, 1, "Shape gate", &dat, tex, nullptr, &err
+			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
+				err.errorSubId == 0);
 
 			c::Test_assert(t, "refuseCubeNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -371,6 +375,20 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		));
 
 		c::Test_assert(t, "refuseTooWideNoLeak", !tex.valid());
+	}
+
+	//ShaderWrite is refused on the flag parameter.
+
+	{
+		DeviceTexture tex;
+		c::Buffer empty = c::Buffer_createNull();
+		c::Error err = c::Error_none();
+
+		c::Test_assert(t, "refuseShaderWrite", !dev.createTexture(
+			c::ETextureType_2D, formatId, c::EGraphicsResourceFlag_ShaderWrite,
+			4, 4, 1, "Shape gate", &empty, tex, nullptr, &err
+		) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 3 &&
+			err.errorSubId == 0 && !tex.valid());
 	}
 }
 
@@ -764,6 +782,17 @@ namespace mipProbe {
 			) && err.genericError == EGenericError_InvalidParameter && err.paramId == row.param &&
 				err.errorSubId == row.sub && !tex.valid() && Buffer_length(dat.handle()) == 344
 			);
+		}
+
+		//NULL data is refused with its own error type, before the size check.
+		{
+			gfx::DeviceTexture tex;
+			Error err = Error_none();
+
+			Test_assert(t, "refuseNullData", !dev.createTexture(
+				ETextureType_2D, formatId, EGraphicsResourceFlag_CPUBacked,
+				mipW, mipH, 1, mipLevels, "Mip refusal", nullptr, tex, nullptr, &err
+			) && err.genericError == EGenericError_NullPointer && err.paramId == 10 && !tex.valid());
 		}
 	}
 }
