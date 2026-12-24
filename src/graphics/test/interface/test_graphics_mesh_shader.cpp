@@ -223,7 +223,7 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 			);
 		}
 
-		const gfx::Pipeline ownedCapture(oxc::RefPtr<c::Pipeline>::adopt(capturePipeline));    //Only set if not refused
+		const gfx::Pipeline ownedCapture(oxc::RefPtr<Pipeline>::adopt(capturePipeline));    //Only set if not refused
 	}
 
 	//Drawing
