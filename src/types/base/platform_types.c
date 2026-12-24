@@ -22,6 +22,23 @@
 
 #include "types/base/platform_types.h"
 
+const C8 *EPlatform_names[PLATFORM_COUNT] = {
+	[PLATFORM_UNINITIALIZED] = "Uninitialized",
+	[PLATFORM_WINDOWS]       = "Windows",
+	[PLATFORM_LINUX]         = "Linux",
+	[PLATFORM_ANDROID]       = "Android",
+	[PLATFORM_WEB]           = "Web",
+	[PLATFORM_IOS]           = "iOS",
+	[PLATFORM_OSX]           = "macOS"
+};
+
+const C8 *EArch_names[ARCH_COUNT] = {
+	[ARCH_NONE]              = "None",
+	[ARCH_X86_64]            = "x64",
+	[ARCH_ARM64]             = "arm64",
+	[ARCH_WASM64]            = "wasm64"
+};
+
 #if _ARCH == ARCH_X86_64
 
 	//MSVC declares __cpuid(ex) and _xgetbv only in intrin.h and immintrin.h, which are too heavy for three

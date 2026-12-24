@@ -41,6 +41,16 @@ struct RefusalRow {
 	EGenericError genericError;
 };
 
+//-fsanitize=function rejects calling the C builders through a pointer from C++, so the rows use these forwards
+
+static Bool srRowMinimal(Test *t, SRFile *sr) {
+	return srBuildMinimal(t, sr);
+}
+
+static Bool srRowSample(Test *t, SRFile *sr) {
+	return srBuildSample(t, sr);
+}
+
 static Bool srRefusalIs(const Error &err, EGenericError genericError, U32 subId) {
 	return err.genericError == genericError && err.paramId == 0 && err.errorSubId == subId;
 }
@@ -220,56 +230,56 @@ extern "C" void Test_SRReadReasons(Test *t) {
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
 
 	static const RefusalRow rows[] = {
-		{ "node type Count", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].type = ESRNodeType_Count; },
+		{ "node type Count", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].type = ESRNodeType_Count; },
 			4, EGenericError_InvalidState
 		},
-		{ "node interpolation Count", srBuildMinimal,
+		{ "node interpolation Count", srRowMinimal,
 			[](SRFile &s) { s.nodes.ptrNonConst[1].interpolation = ESRInterpolation_Count; },
 			5, EGenericError_InvalidState
 		},
-		{ "node flag bit 5", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags = (U8) (ESRNodeFlag_ParamOut << 1); },
+		{ "node flag bit 5", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags = (U8) (ESRNodeFlag_ParamOut << 1); },
 			6, EGenericError_InvalidState
 		},
-		{ "node nameId OOB", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].nameId = 1; },
+		{ "node nameId OOB", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].nameId = 1; },
 			7, EGenericError_InvalidState
 		},
-		{ "node semanticId OOB", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].semanticId = 1; },
+		{ "node semanticId OOB", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].semanticId = 1; },
 			8, EGenericError_InvalidState
 		},
-		{ "node parent not earlier", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].parent = 1; },
+		{ "node parent not earlier", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].parent = 1; },
 			9, EGenericError_InvalidState
 		},
-		{ "node childCount OOB", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].childCount = 2; },
+		{ "node childCount OOB", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].childCount = 2; },
 			10, EGenericError_InvalidState
 		},
-		{ "node fwdBck OOB", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 9; },
+		{ "node fwdBck OOB", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 9; },
 			11, EGenericError_InvalidState
 		},
-		{ "node type Interface", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].type = ESRNodeType_Interface; },
+		{ "node type Interface", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].type = ESRNodeType_Interface; },
 			12, EGenericError_InvalidState
 		},
-		{ "fwd on namespace", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[0].flags |= ESRNodeFlag_IsFwdDeclare; },
+		{ "fwd on namespace", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[0].flags |= ESRNodeFlag_IsFwdDeclare; },
 			13, EGenericError_InvalidState
 		},
-		{ "HasReturn on struct", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_HasReturn; },
+		{ "HasReturn on struct", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_HasReturn; },
 			14, EGenericError_InvalidState
 		},
-		{ "ParamReturn flag", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_ParamReturn; },
+		{ "ParamReturn flag", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_ParamReturn; },
 			15, EGenericError_InvalidState
 		},
-		{ "ParamIn on struct", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_ParamIn; },
+		{ "ParamIn on struct", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].flags |= ESRNodeFlag_ParamIn; },
 			16, EGenericError_InvalidState
 		},
-		{ "node annotation range", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].annotationCount = 1; },
+		{ "node annotation range", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].annotationCount = 1; },
 			17, EGenericError_InvalidState
 		},
-		{ "fwdBck links to itself", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 1; },
+		{ "fwdBck links to itself", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 1; },
 			18, EGenericError_InvalidState
 		},
-		{ "fwd link type mismatch", srBuildMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 0; },
+		{ "fwd link type mismatch", srRowMinimal, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 0; },
 			19, EGenericError_InvalidState
 		},
-		{ "fwd link name mismatch", srBuildSample, [](SRFile &s) { s.nodes.ptrNonConst[2].fwdBckDeclareNode = 3; },
+		{ "fwd link name mismatch", srRowSample, [](SRFile &s) { s.nodes.ptrNonConst[2].fwdBckDeclareNode = 3; },
 			20, EGenericError_InvalidState
 		},
 		{ "fwd points backward", srBuildPair,
@@ -290,10 +300,10 @@ extern "C" void Test_SRReadReasons(Test *t) {
 		{ "definition back-link", srBuildPair, [](SRFile &s) { s.nodes.ptrNonConst[1].fwdBckDeclareNode = 0; },
 			24, EGenericError_InvalidState
 		},
-		{ "symbol fileNameId OOB", srBuildSample, [](SRFile &s) { s.symbols.ptrNonConst[0].fileNameId = 99; },
+		{ "symbol fileNameId OOB", srRowSample, [](SRFile &s) { s.symbols.ptrNonConst[0].fileNameId = 99; },
 			25, EGenericError_InvalidState
 		},
-		{ "annotation nameId OOB", srBuildSample, [](SRFile &s) { s.annotations.ptrNonConst[0].nameId = 99; },
+		{ "annotation nameId OOB", srRowSample, [](SRFile &s) { s.annotations.ptrNonConst[0].nameId = 99; },
 			26, EGenericError_InvalidState
 		},
 		{ "register nodeId OOB", srBuildSampleRegister, [](SRFile &s) { s.registers.ptrNonConst[0].nodeId = 99; },
@@ -316,31 +326,31 @@ extern "C" void Test_SRReadReasons(Test *t) {
 			[](SRFile &s) { s.enumValues.ptrNonConst[0].enumType = ESREnumType_Count; },
 			32, EGenericError_InvalidState
 		},
-		{ "type nodeId OOB", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].nodeId = 99; },
+		{ "type nodeId OOB", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].nodeId = 99; },
 			33, EGenericError_InvalidState
 		},
-		{ "type on non-value node", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].nodeId = 0; },
+		{ "type on non-value node", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].nodeId = 0; },
 			34, EGenericError_InvalidState
 		},
-		{ "type class Count", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].typeClass = ESRTypeClass_Count; },
+		{ "type class Count", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].typeClass = ESRTypeClass_Count; },
 			35, EGenericError_InvalidState
 		},
-		{ "type typeNameId OOB", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].typeNameId = 99; },
+		{ "type typeNameId OOB", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].typeNameId = 99; },
 			36, EGenericError_InvalidState
 		},
-		{ "type displayNameId OOB", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].displayNameId = 99; },
+		{ "type displayNameId OOB", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].displayNameId = 99; },
 			37, EGenericError_InvalidState
 		},
-		{ "type defNodeId OOB", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].defNodeId = 99; },
+		{ "type defNodeId OOB", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].defNodeId = 99; },
 			38, EGenericError_InvalidState
 		},
-		{ "type baseNodeId OOB", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].baseNodeId = 99; },
+		{ "type baseNodeId OOB", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].baseNodeId = 99; },
 			39, EGenericError_InvalidState
 		},
-		{ "type arrayDim disagree", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].arrayDimCount = 1; },
+		{ "type arrayDim disagree", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].arrayDimCount = 1; },
 			40, EGenericError_InvalidState
 		},
-		{ "type arrayDimStart 2", srBuildSample, [](SRFile &s) { s.types.ptrNonConst[0].arrayDimStart = 2; },
+		{ "type arrayDimStart 2", srRowSample, [](SRFile &s) { s.types.ptrNonConst[0].arrayDimStart = 2; },
 			41, EGenericError_InvalidState
 		},
 		{ "names not strings", srBuildNamesAsData, nullptr, 1, EGenericError_InvalidParameter }

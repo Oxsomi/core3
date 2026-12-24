@@ -44,6 +44,9 @@ void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
 
+//Prints the report of an adapter that CI makes its device matrix from (test_graphics_report.cpp)
+void Test_graphicsReportDevice(Test *t, EGraphicsApi api, const GraphicsDeviceInfo *info);
+
 //Sets an environment variable (NULL value removes it); per platform in unix/ and windows/
 Bool Test_graphicsSetEnv(const Test *t, const C8 *name, const C8 *value);
 
