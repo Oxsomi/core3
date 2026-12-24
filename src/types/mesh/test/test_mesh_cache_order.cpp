@@ -399,7 +399,9 @@ enum CacheOrderCut {
 	CacheOrder_cutBadLayout = 2048,
 	CacheOrder_cutZeroStride = 4096,
 	CacheOrder_cutShortStride = 8192,
-	CacheOrder_cutBadFormat = 16384
+	CacheOrder_cutBadFormat = 16384,
+	CacheOrder_cutTrianglesTooLarge = 32768,
+	CacheOrder_cutVerticesTooLarge = 65536
 };
 
 typedef Bool (*CacheOrderPass)(const MeshFlat *mesh, U32 cacheSize, const Allocator *alloc, F32 *acmr, Error *e_rr);
@@ -462,6 +464,10 @@ static void CacheOrder_expectRefusal(Test *t, const CacheOrderRefusal *row) {
 		mesh.attributeLayout.stride = 3;
 	if(row->cut & CacheOrder_cutBadFormat)
 		mesh.attributeLayout.entries[0].format = U8_MAX;
+	if(row->cut & CacheOrder_cutTrianglesTooLarge)
+		mesh.triangleCount = U32_MAX;
+	if(row->cut & CacheOrder_cutVerticesTooLarge)
+		mesh.vertexCount = U32_MAX;
 
 	const CacheOrderStreams before = s;
 
@@ -549,6 +555,18 @@ static void Test_cacheOrder_refusals(Test *t) {
 		},
 		{ "const attributes refuse the fetch pass", CacheOrder_fetchPass, CacheOrder_cutAttributesConst,
 			EGenericError_ConstData, 0, 3
+		},
+		{ "a huge triangle count refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutTrianglesTooLarge,
+			EGenericError_OutOfBounds, 0, 0, (U64) U32_MAX * 3, U32_MAX
+		},
+		{ "a max vertex count refuses the cache pass", CacheOrder_cachePass, CacheOrder_cutVerticesTooLarge,
+			EGenericError_OutOfBounds, 0, 0, U32_MAX, U32_MAX - 1
+		},
+		{ "a huge triangle count refuses the simulation", MeshFlat_simulateCache, CacheOrder_cutTrianglesTooLarge,
+			EGenericError_OutOfBounds, 0, 0, (U64) U32_MAX * 3, U32_MAX
+		},
+		{ "a max vertex count refuses the simulation", MeshFlat_simulateCache, CacheOrder_cutVerticesTooLarge,
+			EGenericError_OutOfBounds, 0, 0, U32_MAX, U32_MAX - 1
 		},
 	};
 
