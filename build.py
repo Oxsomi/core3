@@ -215,6 +215,12 @@ def main():
 		generatorConf = f'-c tools.cmake.cmaketoolchain:generator="{ninjaGenerator}" '
 		generatorConf += common.visualStudioNinjaConf(compiler)
 
+	# MSBuild builds one project at a time unless it's told a number, and here a project is one library or one suite.
+	# /MP doesn't make up for that, since it only spreads the files inside a project.
+
+	elif system == "Windows":
+		generatorConf = f"-c tools.microsoft.msbuild:max_cpu_count={os.cpu_count()} "
+
 	if system == "Windows":
 		dep_modes = common.ALL_MODES if args.mode is None else [ args.mode ]
 		build_dir = f"build/{platform_name}/{arch}{suffix}"
@@ -343,6 +349,13 @@ def main():
 	if system == "Windows":
 		buildEnv = dict(os.environ) if buildEnv is None else buildEnv
 		buildEnv["MSBUILDDISABLENODEREUSE"] = "1"
+
+		# Projects in parallel (max_cpu_count above) times files in parallel (/MP) would start cores * cores compilers.
+		# With these, MSBuild hands out the compilers itself and holds all projects together to one per core.
+		# MSBuild reads environment variables as properties.
+
+		buildEnv["UseMultiToolTask"] = "true"
+		buildEnv["EnforceProcessCountAcrossBuilds"] = "true"
 
 	# A previous install's generator files for other build types are still globbed in by CMakeDeps, and
 	# they outlive the packages they name.

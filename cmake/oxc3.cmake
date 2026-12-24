@@ -297,6 +297,7 @@ function(apply_dependencies target)
 		COMMAND ${CMAKE_COMMAND}
 			-D "DESTDIR=$<TARGET_FILE_DIR:${target}>"
 			-D "LIBDIRS=\"${CONAN_RUNTIME_LIB_DIRS}\""
+			-D "LOCKFILE=${CMAKE_BINARY_DIR}/copy_dlls.lock"
 			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/copy_dlls.cmake"
 	)
 	
