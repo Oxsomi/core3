@@ -198,7 +198,7 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 
 	{
 		oxc::gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
-		oxc::gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
+		CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
 		Test_assert(t, "render", (Bool) render);
 	}
 
