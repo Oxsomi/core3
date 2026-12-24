@@ -97,11 +97,13 @@ if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsFunctionalH CONFIGURE_DEPENDS "test/functional/*.h")
 	file(GLOB testsFunctionalC CONFIGURE_DEPENDS "test/functional/*.c")
+	file(GLOB testsFunctionalCpp CONFIGURE_DEPENDS "test/functional/*.cpp")
 
 	add_executable(
 		OxC3_platforms_functional_test
 		${testsFunctionalH}
 		${testsFunctionalC}
+		${testsFunctionalCpp}
 		CMakeLists.txt
 	)
 
