@@ -1493,8 +1493,6 @@ namespace oxc {
 			}
 		};
 
-		//The strings are refs, only the list is owned
-
 		template<> struct OwnedListFree<c::ListCharString> {
 			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
 				c::ListCharString_free(l, alloc);
