@@ -82,6 +82,8 @@ static const RefusalRow refusalRows[] = {
 
 	{ "kdTooFew", "newmtl a\nKd 1\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 5 },
 	{ "kdTooMany", "newmtl a\nKd 1 2 3 4\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 7 },
+	{ "kaTooFew", "newmtl a\nKa 1 2\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 5 },
+	{ "trTooMany", "newmtl a\nTr 1 2\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 7 },
 	{ "nsOverflow", "newmtl a\nNs 1e999\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 6 },
 	{ "illumNoValue", "newmtl a\nillum\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 8 },
 	{ "illumHigh", "newmtl a\nillum 11\n", NULL, 0, 0, 0, false, EGenericError_InvalidParameter, 0, 9 },
@@ -367,6 +369,97 @@ extern "C" void Test_mtlRead(Test *t) {
 	);
 
 	Mtl_free(&pushed, &failAlloc);
+
+	//The argument guards, and that a refusal leaves out and off untouched.
+
+	oxc::Buffer guardInput(*t->alloc);
+	oxc::MemoryStreamType guardTypes(t->alloc);
+	oxc::MemoryStream guardStream;
+	StreamRef *guardRef = NULL;
+	static const C8 guardMtl[] = "#c\nKd 1 2 3\n";
+
+	if (
+		Test_assert(t, "guardBuf", guardInput.createUninitializedBytes(sizeof(guardMtl) - 1, &t->err)) &&
+		Test_assert(t, "guardCopy", Buffer_memcpy(
+			guardInput.handle(), Buffer_createRefConst(guardMtl, sizeof(guardMtl) - 1)
+		)) &&
+		Test_assert(t, "guardStream", oxc::MemoryStream::fromBufferRegion(
+			guardInput, guardTypes, guardStream, 0, sizeof(guardMtl) - 1, &t->err
+		))
+	)
+		guardRef = (StreamRef*) guardStream.handle();
+
+	if(guardRef) {
+
+		Error err = Error_none();
+		ListMaterial guardOut = {};
+		U64 off = 0;
+
+		Test_assert(
+			t, "nullStreamRefused",
+			!Mtl_read(NULL, &off, &guardOut, t->alloc, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "nullOffRefused",
+			!Mtl_read(guardRef, NULL, &guardOut, t->alloc, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
+		err = Error_none();
+		Test_assert(
+			t, "nullOutRefused",
+			!Mtl_read(guardRef, &off, NULL, t->alloc, &err) &&
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
+		//A refusal past the guards leaves off and out exactly as they were.
+
+		err = Error_none();
+		off = 3;
+		Test_assert(
+			t, "refusalLeavesOffAndOut",
+			!Mtl_read(guardRef, &off, &guardOut, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 10 &&
+			off == 3 && !guardOut.length && !guardOut.ptr
+		);
+
+		//A non-empty out is refused before anything is read, and the list keeps what it holds.
+
+		static const C8 oneMtl[] = "newmtl a\n";
+		oxc::Buffer oneInput(*t->alloc);
+		oxc::MemoryStream oneStream;
+
+		if (
+			Test_assert(t, "oneBuf", oneInput.createUninitializedBytes(sizeof(oneMtl) - 1, &t->err)) &&
+			Test_assert(t, "oneCopy", Buffer_memcpy(
+				oneInput.handle(), Buffer_createRefConst(oneMtl, sizeof(oneMtl) - 1)
+			)) &&
+			Test_assert(t, "oneStreamCreate", oxc::MemoryStream::fromBufferRegion(
+				oneInput, guardTypes, oneStream, 0, sizeof(oneMtl) - 1, &t->err
+			))
+		) {
+
+			err = Error_none();
+			ListMaterial one = {};
+			U64 oneOff = 0;
+			const Bool oneOk = Mtl_read((StreamRef*) oneStream.handle(), &oneOff, &one, t->alloc, &err);
+
+			err = Error_none();
+			const Bool secondRefused = !Mtl_read((StreamRef*) oneStream.handle(), &oneOff, &one, t->alloc, &err) &&
+				err.genericError == EGenericError_InvalidOperation && !err.paramId && !err.errorSubId;
+
+			Test_assert(
+				t, "nonEmptyOutRefused",
+				oneOk && secondRefused &&
+				one.length == 1 && StringView(one.ptr[0].name) == "a"
+			);
+
+			Mtl_free(&one, t->alloc);
+		}
+	}
 }
 
 extern "C" void Test_mtlResolve(Test *t) {
@@ -398,6 +491,45 @@ extern "C" void Test_mtlResolve(Test *t) {
 	}
 
 	Mtl_free(&materials, t->alloc);
+
+	//The argument guards of the resolver.
+
+	Error err = Error_none();
+	List<ListU32> guardOut(*t->alloc);
+
+	Test_assert(
+		t, "resolveNullMaterials",
+		!Mtl_resolveIndices(NULL, &names.handle(), &guardOut.handle(), t->alloc, &err) &&
+		err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+	);
+
+	err = Error_none();
+	Test_assert(
+		t, "resolveNullNames",
+		!Mtl_resolveIndices(&materials, NULL, &guardOut.handle(), t->alloc, &err) &&
+		err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+	);
+
+	err = Error_none();
+	Test_assert(
+		t, "resolveNullOut",
+		!Mtl_resolveIndices(&materials, &names.handle(), NULL, t->alloc, &err) &&
+		err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+	);
+
+	//A non-empty out is refused before anything is written, and the list keeps what it holds.
+
+	err = Error_none();
+	const Bool guardPush = guardOut.pushBack(7, &t->err);
+	t->err = Error_none();
+
+	Test_assert(
+		t, "resolveNonEmptyOutRefused",
+		guardPush &&
+		!Mtl_resolveIndices(&materials, &names.handle(), &guardOut.handle(), t->alloc, &err) &&
+		err.genericError == EGenericError_InvalidOperation && !err.paramId && !err.errorSubId &&
+		guardOut.size() == 1 && guardOut[0] == 7
+	);
 }
 
 extern "C" void Test_objReadEx(Test *t) {
