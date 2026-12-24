@@ -22,8 +22,7 @@
 
 #pragma once
 
-//An allocator that fails one chosen allocation and counts what is still live. Its callbacks have to be C,
-// so a C++ translation unit includes this inside extern "C".
+//An allocator that fails one chosen allocation and counts what is still live.
 typedef struct FailingAllocator {
 	Allocator alloc;
 	const Allocator *inner;

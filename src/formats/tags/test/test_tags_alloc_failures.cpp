@@ -39,7 +39,7 @@ static void failEveryAllocation(Test *t, const U8 *file, U64 length, Bool isFlac
 	FailingAllocator failing;
 	TestTags_failingInit(&failing, t->alloc);
 
-	Bool refusedClean = true, read = false;
+	Bool refusedClean = true, read = false, swallowed = false;
 
 	for(U64 failAt = 1; failAt < 256 && !read; ++failAt) {
 
@@ -55,12 +55,14 @@ static void failEveryAllocation(Test *t, const U8 *file, U64 length, Bool isFlac
 			continue;
 		}
 
-		read = failing.calls < failAt;    //A success with a failed allocation would be a swallowed failure
+		read = failing.calls < failAt;
+		swallowed = swallowed || !read;    //A success with a failed allocation
 		Test_assert(t, "six pictures", tags.pictures.length == 6);
 		Tags_clear(&tags, &failing.alloc);
 	}
 
 	Test_assert(t, "every failure refused clean", refusedClean);
+	Test_assert(t, "no failure swallowed", !swallowed);
 	Test_assert(t, "read once nothing fails", read);
 	Test_assert(t, "nothing left allocated", !failing.live);
 }
@@ -71,7 +73,7 @@ extern "C" void Test_TagsAllocFailures(Test *t) {
 
 	const U8 img[4] = { 1, 2, 3, 4 };
 
-	//Six pictures of three allocations each: past four picture slots and sixteen ledger entries
+	//Six pictures of three allocations each, so the picture list and the ledger both grow several times
 
 	U8 flac[1024] = { 'f', 'L', 'a', 'C' };
 	U64 q = 4;

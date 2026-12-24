@@ -594,7 +594,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 		Test_assert(t, "cap at 64 pictures", capTags.pictures.length == 64);
 
 		//Content of the first, a middle and the last slot: type, size and the image byte written to
-		// that block. The grow only zeroes the slots it adds, so a wiped earlier slot fails these.
+		// that block. A list grow that lost an earlier slot fails these.
 
 		Test_assert(t, "cap picture 0 content", capTags.pictures.ptr[0].type == ETagPictureType_CoverFront &&
 			Buffer_length(capTags.pictures.ptr[0].data) == 1 &&
