@@ -58,8 +58,14 @@ typedef struct TestFontGlyph {
 //glyphOverrides is a TEST_FONT_NUM_GLYPHS-entry array (entries with bytes NULL keep the built-in
 // glyph); kernCoverage overrides the kern subtable coverage word (0xFFFF keeps the default).
 
-void TestFont_buildEx(TestFont *font, Bool longLoca, Bool cmapFormat12, Bool withKern,
-	const TestFontGlyph *glyphOverrides, U16 kernCoverage);
+void TestFont_buildEx(
+	TestFont *font,
+	Bool longLoca,
+	Bool cmapFormat12,
+	Bool withKern,
+	const TestFontGlyph *glyphOverrides,
+	U16 kernCoverage
+);
 
 #ifdef __cplusplus
 	}

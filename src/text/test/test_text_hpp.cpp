@@ -52,7 +52,7 @@ extern "C" void Test_textHpp(Test *t) {
 
 	TestFont_build(&font, false, false, true);
 
-	oxc::text::Font f;
+	text::Font f;
 
 	if(!Test_assert(t, "fontInit", f.init(Buffer_createRef(font.bytes, font.length), NULL)))
 		return;
@@ -69,13 +69,13 @@ extern "C" void Test_textHpp(Test *t) {
 
 	//Move: after the move only the target parses and answers.
 
-	oxc::text::Font moved = std::move(f);
+	text::Font moved = std::move(f);
 
 	Test_assert(t, "movedGlyphId", moved.glyphId('B') == 2);
 
 	//Path and render: an 8 x 8 px square at the origin, fully covered inside.
 
-	oxc::text::Path path;
+	text::Path path;
 
 	if(!Test_assert(t, "pathInit", path.init(t->alloc, NULL)))
 		return;
@@ -91,7 +91,7 @@ extern "C" void Test_textHpp(Test *t) {
 	oxc::Buffer cov(*t->alloc);
 
 	if(Test_assert(t, "covInit", cov.createZeroBits(16 * 16 * 8, nullptr))) {
-		if(Test_assert(t, "render", oxc::text::render(path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL)))
+		if(Test_assert(t, "render", text::render(path, 16, 16, cov.handle().ptrNonConst, t->alloc, NULL)))
 			Test_assert(t, "inside", cov.handle().ptrNonConst[(16 - 4) * 16 + 4] == 255);
 	}
 }
