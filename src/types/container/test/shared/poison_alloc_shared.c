@@ -64,6 +64,5 @@ void Poison_release(PoisonAlloc *allocator) {
 
 	for(U64 i = 0; i < allocator->count; ++i)
 		free(allocator->blocks[i]);
-
 	allocator->count = 0;
 }

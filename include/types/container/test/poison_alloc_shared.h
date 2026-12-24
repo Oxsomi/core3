@@ -27,8 +27,7 @@
 	extern "C" {
 #endif
 
-//A quarantine allocator for test rows: Poison_free() fills freed blocks with 0xDD and keeps
-// them in the state instead of handing them back, so a read after free sees 0xDD.
+//Test allocator: Poison_free() fills blocks with 0xDD and keeps them until Poison_release().
 //While refuse is set, Poison_alloc() fails.
 typedef struct PoisonAlloc {
 	void *blocks[16];

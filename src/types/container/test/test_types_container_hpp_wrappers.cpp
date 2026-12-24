@@ -184,23 +184,19 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 			Test_assert(t, "String: append self seed", s.createCopy(StringView("abc"), e_rr));
 
-			const Bool appended = s.append(s, e_rr);
-			Test_assert(t, "String: append self", appended && s == StringView("abcabc"));
+			Test_assert(t, "String: append self", s.append(s, e_rr) && s == StringView("abcabc"));
 
 			Test_assert(t, "String: copy own substring seed", s.createCopy(StringView("abcdef"), e_rr));
 
-			const Bool copied = s.createCopy(s.view().substr(1), e_rr);
-			Test_assert(t, "String: copy own substring", copied && s == StringView("bcdef"));
+			Test_assert(t, "String: copy own substring", s.createCopy(s.view().substr(1), e_rr) && s == StringView("bcdef"));
 
 			Test_assert(t, "String: format self seed", s.createCopy(StringView("abc"), e_rr));
 
-			const Bool formatted = s.format(e_rr, "[%s]", s.data());
-			Test_assert(t, "String: format over own data", formatted && s == StringView("[abc]"));
+			Test_assert(t, "String: format over own data", s.format(e_rr, "[%s]", s.data()) && s == StringView("[abc]"));
 
 			Test_assert(t, "String: insert self seed", s.createCopy(StringView("abcdef"), e_rr));
 
-			const Bool inserted = s.insert(3, s.view().substr(1, 4), e_rr);
-			Test_assert(t, "String: insert own view across the position", inserted && s == StringView("abcbcdedef"));
+			Test_assert(t, "String: insert own view across the position", s.insert(3, s.view().substr(1, 4), e_rr) && s == StringView("abcbcdedef"));
 
 			//createCopy and format keep the old contents if they fail
 
