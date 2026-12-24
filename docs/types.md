@@ -30,6 +30,7 @@ instead of copying flags into the consumer; project warnings and optimization po
   OS X, iOS, Android, web), `_ARCH` (x64, arm64), `_SIMD` (SSE, NEON, wasm, or none, the scalar fallback) and
   `_COMPILER` (MSVC, clang-cl, clang, gcc, emscripten). Code compares against `_COMPILER` rather than the compilers'
   own predefines, which overlap: clang-cl defines `_MSC_VER` and emscripten defines `__GNUC__`.
+  `EPlatform_names` and `EArch_names` hold the name of each platform and architecture.
   `_FORCE_FLOAT_FALLBACK` simulates every float conversion in software.
 
 ## Errors

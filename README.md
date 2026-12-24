@@ -6,7 +6,7 @@ For per-module maturity, see [STATUS.md](STATUS.md). For how the modules fit tog
 
 | Platforms | x64 -> Vulkan | x64 -> Native API | x64 dynamic (Vk + Native) | ARM -> Vulkan | ARM -> Native API | ARM dynamic (Vk + Native) |
 | --------- | ------------- | ----------------- | ------------------------- | ------------- | ----------------- | ------------------------- |
-| Windows   | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows.yml/badge.svg) | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12.yml/badge.svg) | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_dynamic.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows_arm.yml/badge.svg)** | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12_arm.yml/badge.svg) | **![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_arm_dynamic.yml/badge.svg)** |
+| Windows   | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows.yml/badge.svg) | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12.yml/badge.svg) | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_dynamic.yml/badge.svg) *Radeon:* ![radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows_arm.yml/badge.svg)** | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12_arm.yml/badge.svg) | **![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_arm_dynamic.yml/badge.svg)** |
 | Mac OS X  | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/osx.yml/badge.svg) | **Metal**: **TBD** | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/osx_dynamic.yml/badge.svg) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/osx_arm.yml/badge.svg) | **Metal**: **TBD** | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/osx_arm_dynamic.yml/badge.svg) |
 | Linux     | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux.yml/badge.svg) *Radeon:* ![radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | N/A | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/linux_dynamic.yml/badge.svg) | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm.yml/badge.svg)** | N/A | **![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_dynamic.yml/badge.svg)** |
 | SteamOS   | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/steamos.yml/badge.svg) | N/A | See linux, but not recommended | N/A | N/A | N/A |
@@ -66,13 +66,33 @@ Android), so the graphics suites actually execute rather than self-skipping: a s
 adapter goes green having tested none of the allocators or descriptor tables. Vulkan on Windows has no
 software driver here, so it is built but never run under a sanitizer.
 
-Real GPUs come from `linux_gpu.yml`, on every push to main: it builds each configuration `linux.yml` builds,
-once and on a machine without a GPU, and runs the suites that need a device on Radeon cards (Polaris, RDNA 1,
-RDNA 3 and RDNA 4) under RADV with validation on, one job per card. The other suites give the same result on
-any device, so they run once in the build instead. The cards run Debug and Release; the SIMD fallback only
-changes code on the CPU, so it is tested in the build alone, and `linux.yml` runs its device suites on
-lavapipe. Each card's job runs from the build's hand off rather than
-building anything (`-ctest_stage run` and `-handoff` below), which keeps a card busy only while its suites run.
+### Local GPU runners (Radeon)
+
+GitHub's hosted runners have no GPU, so the jobs above run the graphics suites on a software driver or skip them. Real
+GPUs come from our own machine, which has one Radeon card per runner and tests each of them on both systems, with
+validation on:
+
+| Card | Architecture | Linux (RADV) | Windows (AMD's driver) |
+| ---- | ------------ | ------------ | ---------------------- |
+| RX 480 | GCN 4 (Polaris) | Vulkan | Vulkan, the card is below the Direct3D12 minimum spec |
+| RX 5700 XT | RDNA 1 | Vulkan | Vulkan + Direct3D12 |
+| RX 6500 XT | RDNA 2 | Vulkan | Vulkan + Direct3D12 |
+| RX 7600 | RDNA 3 | Vulkan | Vulkan + Direct3D12 |
+| RX 9060 XT | RDNA 4 | Vulkan | Vulkan + Direct3D12 |
+
+| System | Workflow | Status | Runs | Builds the same as |
+| ------ | -------- | ------ | ---- | ------------------ |
+| Linux | `linux_gpu.yml` | ![linux radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | on every push to main | `linux.yml` |
+| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | on every push to main | `windows_dynamic.yml` |
+
+Each workflow builds once, on a machine without a GPU, and then runs the suites that need a device in one job per card.
+The other suites give the same result on any device, so they run once in the build instead. The cards run Debug and
+Release; the SIMD fallback only changes code on the CPU, so the hosted workflow with the same build covers it. Each
+card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and `-handoff` below),
+which keeps a card busy only while its suites run.
+
+`device_matrix.yml`, started by hand, makes one table of what OxC3 supports on every device, driver and api that a
+commit's jobs tested, from the report each graphics suite leaves behind.
 
 ## Modules
 
