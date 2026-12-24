@@ -24,10 +24,8 @@
 #include "test_tags_shared.h"
 
 static Bool readFailing(MemoryStreamRef *stream, Bool isFlac, const Allocator *alloc, Tags *tags, Error *err) {
-
 	if(isFlac)
 		return Tags_readFlac(stream, 0, 0, alloc, tags, NULL, err);
-
 	return Tags_readMp3(stream, 0, 0, alloc, tags, err);
 }
 
