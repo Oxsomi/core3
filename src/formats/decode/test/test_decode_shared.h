@@ -22,22 +22,18 @@
 
 #pragma once
 #include "types/test/test.h"
+#include "types/base/allocator.h"
 #include "types/container/stream.h"
-
-//C++ test TUs include this inside oxc::c, so the declarations need C linkage to match the C compiled
-// definitions; without it the helpers below mangle as C++ and fail to link.
 
 #ifdef __cplusplus
 	extern "C" {
 #endif
 
-//Declared extern "C" so this C main resolves them.
 void Test_DecodeProbeMagics(Test *t);
 void Test_DecodeProbeId3(Test *t);
 void Test_DecodeProbeStream(Test *t);
 void Test_DecodeFormatTables(Test *t);
 
-//Declared extern "C" so this C main resolves them.
 void Test_DecodeFindBackend(Test *t);
 void Test_DecodeWavFormats(Test *t);
 void Test_DecodeWavReadSeek(Test *t);
@@ -47,11 +43,22 @@ void Test_DecodeWavLargeRead(Test *t);
 void Test_DecodeWavAllocFailures(Test *t);
 void Test_DecodeWavAdversarial(Test *t);
 
-//A read counter for the probe bound row, in C: the test swaps a stream's read
-// for TestDecode_countingRead, which counts every byte it serves and forwards to TestDecode_countedReadBase.
+typedef struct TestDecodeCounter {
+	OxStream parent;
+	OxStream *source;
+	U64 bytes;
+} TestDecodeCounter;
 
-extern U64 TestDecode_countedBytes;
-extern StreamFunc TestDecode_countedReadBase;
+typedef struct RecordingAllocator {
+	Allocator alloc;
+	const Allocator *inner;
+	U64 sizes[16];
+	U64 sizeCount;
+	U64 failAt;
+	U64 calls;
+} RecordingAllocator;
+
+void TestDecode_recordingInit(RecordingAllocator *rec, const Allocator *inner);
 
 Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr);
 

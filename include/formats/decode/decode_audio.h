@@ -37,7 +37,7 @@ typedef RefPtr StreamRef;
 
 //Bump when the shape or a contract of DecodeAudioBackend changes.
 //A backend built against another version is refused by DecodeAudio_findBackend.
-#define DECODE_AUDIO_INTERFACE_VERSION 1
+enum { DECODE_AUDIO_INTERFACE_VERSION = 1 };
 
 //Every audio backend produces interleaved F32, one block of channels floats per frame, normalized to
 // [-1, 1]. Float is the common output so one consumer path serves every backend, and it is what core3 audio
@@ -69,8 +69,14 @@ typedef struct DecodeAudioBackend {
 	//Opens stream[off, off+length) (length 0 = to the end) and fills decoder->info and decoder->backendData.
 	//decoder->stream already holds the decoder's own reference when this is called.
 	//On failure it frees everything it allocated and leaves backendData null.
-	Bool (*open)(StreamRef *stream, U64 off, U64 length,
-		const Allocator *alloc, DecodeAudio *decoder, Error *e_rr);
+	Bool (*open)(
+		StreamRef *stream,
+		U64 off,
+		U64 length,
+		const Allocator *alloc,
+		DecodeAudio *decoder,
+		Error *e_rr
+	);
 
 	//Reads up to maxFrames frames at the read position into out (maxFrames * channels floats) and reports
 	// how many it read to *framesRead; 0 is the end. Consecutive calls continue where the last one stopped.
@@ -95,9 +101,9 @@ typedef struct DecodeAudio {
 	Buffer storage;            //The DecodeAudio allocation itself, kept so close can free it
 } DecodeAudio;
 
-//The built-in backends, a const table. Extension backends join through the core3 registry in a later step.
+//The built-in backend table is read-only.
 //Either output may be NULL if unwanted.
-void DecodeAudio_builtinBackends(const DecodeAudioBackend ***backends, U64 *count);
+void DecodeAudio_builtinBackends(const DecodeAudioBackend *const **backends, U64 *count);
 
 //The backend DecodeAudio_open would pick for a format, applying the preference order of
 // DecodeFormat_backendOrder: the first backend whose kind comes first in that order, whose interfaceVersion
@@ -123,6 +129,7 @@ void DecodeAudio_close(DecodeAudio **decoder);
 //0 is the end, not a failure. out must hold maxFrames * channels floats (one block of channels per frame):
 //the caller capacity is not passed and not checked, and backends write framesRead * channels floats into it
 // unchecked. Consecutive calls continue where the last one stopped.
+//On failure the contents of out are unspecified.
 Bool DecodeAudio_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, U64 *framesRead, Error *e_rr);
 
 //Moves the read position to frame. A position past the end is accepted; the next read then reports the end

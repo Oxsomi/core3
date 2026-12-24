@@ -26,19 +26,15 @@
 #include "types/container/stream.h"
 #include "types/container/ref_ptr.h"
 
-//Extension backends join this table through the core3 registry in a
-// later step; until then every backend is a compile-time constant and the layer needs no locking.
 extern const DecodeAudioBackend DecodeWav_backend;
 
-//Not `*const` on the array itself: DecodeAudio_builtinBackends hands out a `const DecodeAudioBackend **`
-// and the extra qualifier on the elements would not survive the assignment.
-static const DecodeAudioBackend *builtinBackends[] = {
+static const DecodeAudioBackend *const builtinBackends[] = {
 	&DecodeWav_backend
 };
 
-#define DECODE_AUDIO_BUILTIN_COUNT (sizeof(builtinBackends) / sizeof(builtinBackends[0]))
+static const U64 DECODE_AUDIO_BUILTIN_COUNT = sizeof(builtinBackends) / sizeof(builtinBackends[0]);
 
-void DecodeAudio_builtinBackends(const DecodeAudioBackend ***backends, U64 *count) {
+void DecodeAudio_builtinBackends(const DecodeAudioBackend *const **backends, U64 *count) {
 
 	if(backends)
 		*backends = builtinBackends;
@@ -90,8 +86,6 @@ Bool DecodeAudio_open(
 	if(!out)
 		retError(clean, Error_nullPointer(5, "DecodeAudio_open()::out is required"));
 
-	*out = NULL;
-
 	if(!stream)
 		retError(clean, Error_nullPointer(1, "DecodeAudio_open()::stream is required"));
 
@@ -99,12 +93,12 @@ Bool DecodeAudio_open(
 		retError(clean, Error_nullPointer(4, "DecodeAudio_open()::alloc is required"));
 
 	if(format >= EDecodeFormat_Count)
-		retError(clean, Error_invalidParameter(0, format, "DecodeAudio_open()::format is not an EDecodeFormat"));
+		retError(clean, Error_invalidEnum(
+			0, (U64) format, EDecodeFormat_Count, "DecodeAudio_open()::format is not an EDecodeFormat"
+		));
 
 	if(format == EDecodeFormat_Unknown) {
-
 		gotoIfError3(clean, DecodeFormat_probeStream(stream, off, length, alloc, &format, e_rr));
-
 		if(format == EDecodeFormat_Unknown)
 			retError(clean, Error_invalidParameter(1, 0, "DecodeAudio_open()::stream is not a recognized format"));
 	}
@@ -127,7 +121,7 @@ Bool DecodeAudio_open(
 	};
 
 	if(!RefPtr_inc(stream))
-		retError(clean, Error_invalidState(0, "DecodeAudio_open()::stream can't be referenced"));
+		retError(clean, Error_invalidState(1, "DecodeAudio_open()::stream can't be referenced"));
 
 	decoder->stream = stream;    //Owned from here on; the clean path below drops it again
 
@@ -179,7 +173,7 @@ Bool DecodeAudio_readFrames(DecodeAudio *decoder, U64 maxFrames, F32 *out, U64 *
 		retError(clean, Error_nullPointer(0, "DecodeAudio_readFrames()::decoder is required"));
 
 	if(!out || !framesRead)
-		retError(clean, Error_nullPointer(2, "DecodeAudio_readFrames()::out and framesRead are required"));
+		retError(clean, Error_nullPointer(!out ? 2 : 3, "DecodeAudio_readFrames()::out and framesRead are required"));
 
 	gotoIfError3(clean, decoder->backend->readFrames(decoder, maxFrames, out, framesRead, e_rr));
 

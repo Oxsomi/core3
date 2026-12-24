@@ -32,7 +32,7 @@
 
 //One read through the scratch. A bigger request is served in chunks of this size, so the scratch stays small
 // however large the caller asks.
-#define DECODE_WAV_CHUNK_FRAMES 4096
+static const U32 DECODE_WAV_CHUNK_FRAMES = 4096;
 
 typedef struct WavDecode {
 	WAVFile file;
@@ -47,8 +47,14 @@ static Bool WavDecode_supports(DecodeFormat format) {
 	return format == EDecodeFormat_Wav;
 }
 
-static Bool WavDecode_open(StreamRef *stream, U64 off, U64 length,
-	const Allocator *alloc, DecodeAudio *decoder, Error *e_rr) {
+static Bool WavDecode_open(
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	DecodeAudio *decoder,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 

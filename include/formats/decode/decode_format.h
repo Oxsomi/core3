@@ -52,7 +52,7 @@ extern const C8 *EDecodeFormat_name[EDecodeFormat_Count];
 
 //Who implements a decode. Formats we own use our own code first, on every platform, so output and behaviour
 // are the same everywhere and the OS decoder is only a fallback. Formats we do not own prefer the OS decoder,
-// then hardware video decode, then an extension.
+// then an extension.
 typedef enum EDecodeBackendKind {
 	EDecodeBackendKind_Own,
 	EDecodeBackendKind_Os,
@@ -84,8 +84,14 @@ U64 DecodeFormat_probeWindow();
 //e_rr only reports stream read errors. It reads the window, at most DecodeFormat_probeWindow() + 4 bytes,
 // and up to 4 more for the bytes behind a leading ID3v2 tag the window does not reach past:
 //DecodeFormat_probeWindow() + 8 bytes in all.
-Bool DecodeFormat_probeStream(StreamRef *stream, U64 off, U64 length, const Allocator *alloc,
-	DecodeFormat *out, Error *e_rr);
+Bool DecodeFormat_probeStream(
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	DecodeFormat *out,
+	Error *e_rr
+);
 
 #ifdef __cplusplus
 	}
