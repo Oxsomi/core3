@@ -722,6 +722,20 @@ namespace oxc { namespace c {
 			gfx::CommandList &list = lists[EResizeList_Clear];
 			Test_assert(t, "pendingRecord", resizeRecord(t, list, swapchain, copyTarget, EResizeList_Clear));
 			Test_assert(t, "pendingNotPassedRefused", resizeRefused(dev, list, nullptr, 4));
+
+			//A scope that only transitions is hidden, the list still has to keep the swapchain it pins alive.
+
+			Test_setModule(t, "Swapchain/releasedPin");
+
+			gfx::CommandList &hidden = lists[EResizeList_Transition];
+			Test_assert(t, "releasedResize", swapchain.resize(e_rr));
+			Test_assert(t, "releasedRecord", resizeRecord(t, hidden, swapchain, copyTarget, EResizeList_Transition));
+
+			RefPtr *pinned = swapchain.handle();
+			Test_assert(t, "hiddenScopeRetains", HashSetRefPtr_find(&hidden.data()->resources, &pinned) != U64_MAX);
+
+			swapchain.release();
+			Test_assert(t, "releasedSubmit", dev.submit({ &hidden }, {}, 0, 0, e_rr) && dev.wait(e_rr));
 		}
 	}
 

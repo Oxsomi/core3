@@ -657,10 +657,13 @@ Bool CommandList_addSwapchainVersion(CommandList *commandList, TextureRef *image
 
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(commandList->device);
 
-	//Swapchain needs to maintain version, so CommandList can be invalidated on resize
+	//Swapchain needs to maintain version, so CommandList can be invalidated on resize.
+	// A submit reads the pinned swapchain, so it's retained here: a hidden scope drops its transitions.
 
-	if(version.resource && !ListDeviceResourceVersion_contains(commandList->activeSwapchains, version, 0, NULL))
+	if(version.resource && !ListDeviceResourceVersion_contains(commandList->activeSwapchains, version, 0, NULL)) {
+		gotoIfError3(clean, CommandList_trackResource(commandList, version.resource, alloc, e_rr));
 		gotoIfError3(clean, ListDeviceResourceVersion_pushBack(&commandList->activeSwapchains, version, alloc, e_rr));
+	}
 
 clean:
 	return s_uccess;
