@@ -631,13 +631,11 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		const Descriptor texture2D = Descriptor_texture(texture.handle(), 0, 0, 0, 0, 0, 0);
 
 		Error err = Error_none();
-		const Bool set3D = textureTable.set(0, 0, texture2D, true, &err);
-		Test_assert(t, "texture2DAs3D", !set3D);
+		Test_assert(t, "texture2DAs3D", !textureTable.set(0, 0, texture2D, true, &err));
 		Test_assert(t, "texture2DAs3DError", err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1);
 
 		err = Error_none();
-		const Bool setMSAA = textureTable.set(1, 0, texture2D, true, &err);
-		Test_assert(t, "texture2DAsMSAA", !setMSAA);
+		Test_assert(t, "texture2DAsMSAA", !textureTable.set(1, 0, texture2D, true, &err));
 		Test_assert(t, "texture2DAsMSAAError", err.genericError == EGenericError_InvalidParameter && err.errorSubId == 1);
 	}
 }

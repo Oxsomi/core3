@@ -574,8 +574,7 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 			Test_assert(t, "setPushNegMSAA", neg.setPushDescriptors({ inputMSAADesc, outputDesc }, e_rr));
 
 			Error err = Error_none();
-			const Bool dispatched = neg.dispatch2D(1, 1, &err);
-			Test_assert(t, "pushMSAARefused", !dispatched);
+			Test_assert(t, "pushMSAARefused", !neg.dispatch2D(1, 1, &err));
 			Test_assert(t, "pushMSAARefusedError",
 				err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 2
 			);
