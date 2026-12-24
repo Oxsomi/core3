@@ -2241,7 +2241,7 @@ namespace oxc {
 				return c::GraphicsDeviceRef_checkShaderFeatures(handle(), &binary, &entry, e_rr);
 			}
 
-			//The resource is not referenced (see the C function).
+			//The resource is returned without a reference.
 
 			[[nodiscard]] c::Bool findResourceByAddress(
 				c::U64 address, c::WeakRefPtr *&resource, c::U64 &offset

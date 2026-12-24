@@ -277,8 +277,7 @@ Roughly ordered by how often the gap bites.
   local core3 edits reach consumers without a push.
 - **C++ wrapper gaps:** missing wrappers (pipeline serialization, `getPipelineExecutables`, AS from cache, shader
   targets, pulls from a Swapchain); weaker than C (`getFirstShaderEntry` without defines and uniforms,
-  `createSwapchain` and `createDepthStencil` take no bindless table, `submit` / `submitJob` cap command lists at 16
-  where only swapchains are limited).
+  `createSwapchain` and `createDepthStencil` take no bindless table).
 - **Accessors so applications stop reaching into internals:** `Device::submitId()` / `completedSubmitId()`,
   `Blas::bufferSize()` / `Tlas::bufferSize()`, a typed DeviceBuffer with `cpuData()` in pull callbacks, a
   skip-null option on `scope()`; and stop exposing `Handle::data()` publicly.

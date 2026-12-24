@@ -23,6 +23,7 @@
 #include "test_graphics_shared.hpp"
 #include "types/container/memory_stream.hpp"
 
+using namespace oxc::gfx;
 using namespace oxc::c;
 
 extern "C" void Test_graphicsHppQueries(Test *t) {
@@ -36,26 +37,26 @@ extern "C" void Test_graphicsHppQueries(Test *t) {
 		EGraphicsDataTypes_BCn | EGraphicsDataTypes_D24S8 | EGraphicsDataTypes_LinearFilter32f
 	);
 
-	Test_assert(t, "format", oxc::gfx::supportsFormat(all, ETextureFormat_BC7));
-	Test_assert(t, "formatMissing", !oxc::gfx::supportsFormat(none, ETextureFormat_BC7));
-	Test_assert(t, "renderTexture", oxc::gfx::supportsRenderTextureFormat(none, ETextureFormat_RGBA8));
-	Test_assert(t, "renderTextureBC7", !oxc::gfx::supportsRenderTextureFormat(all, ETextureFormat_BC7));
-	Test_assert(t, "linearFilter", oxc::gfx::supportsFormatLinearFilter(all, ETextureFormat_R32f));
-	Test_assert(t, "linearFilterMissing", !oxc::gfx::supportsFormatLinearFilter(none, ETextureFormat_R32f));
-	Test_assert(t, "depthStencil", oxc::gfx::supportsDepthStencilFormat(all, EDepthStencilFormat_D24S8Ext));
-	Test_assert(t, "depthStencilMissing", !oxc::gfx::supportsDepthStencilFormat(none, EDepthStencilFormat_D24S8Ext));
-	Test_assert(t, "vertexAttribute", oxc::gfx::supportsFormatVertexAttribute(ETextureFormat_RGBA8));
-	Test_assert(t, "vertexAttributeBC7", !oxc::gfx::supportsFormatVertexAttribute(ETextureFormat_BC7));
+	Test_assert(t, "format", supportsFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "formatMissing", !supportsFormat(none, ETextureFormat_BC7));
+	Test_assert(t, "renderTexture", supportsRenderTextureFormat(none, ETextureFormat_RGBA8));
+	Test_assert(t, "renderTextureBC7", !supportsRenderTextureFormat(all, ETextureFormat_BC7));
+	Test_assert(t, "linearFilter", supportsFormatLinearFilter(all, ETextureFormat_R32f));
+	Test_assert(t, "linearFilterMissing", !supportsFormatLinearFilter(none, ETextureFormat_R32f));
+	Test_assert(t, "depthStencil", supportsDepthStencilFormat(all, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "depthStencilMissing", !supportsDepthStencilFormat(none, EDepthStencilFormat_D24S8Ext));
+	Test_assert(t, "vertexAttribute", supportsFormatVertexAttribute(ETextureFormat_RGBA8));
+	Test_assert(t, "vertexAttributeBC7", !supportsFormatVertexAttribute(ETextureFormat_BC7));
 
 	//The sampler array is only there with dynamic samplers
 
 	oxc::gfxtest::OwnedLayoutInfo dynamic(alloc), plain(alloc);
 
-	const Bool hasDynamic = oxc::gfx::defaultBindlessLayout(
+	const Bool hasDynamic = defaultBindlessLayout(
 		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_EnableDynamicSamplers, dynamic.list, alloc, &t->err
 	);
 
-	const Bool hasPlain = oxc::gfx::defaultBindlessLayout(
+	const Bool hasPlain = defaultBindlessLayout(
 		all, EGfxBinaryType_SPIRV, EGraphicsDeviceFlags_None, plain.list, alloc, &t->err
 	);
 
@@ -64,7 +65,7 @@ extern "C" void Test_graphicsHppQueries(Test *t) {
 
 	U32 id = 0;
 	const SamplerInfo nearest = { .filter = ESamplerFilterMode_Nearest };
-	const Bool added = oxc::gfx::addStaticSampler(plain.list, nearest, id, alloc, &t->err);
+	const Bool added = addStaticSampler(plain.list, nearest, id, alloc, &t->err);
 	Test_assert(t, "staticSampler", added && id == (DescriptorLayoutInfo_staticSamplerBit | 1));
 }
 
@@ -84,7 +85,7 @@ struct StreamPull {
 //Queues a readback into a stream of 64 bytes, runs it and compares the first bytes
 
 template<typename Queue>
-static void checkPull(Test *t, oxc::gfx::Device &dev, const C8 *name, const void *expected, U64 length, const Queue &queue) {
+static void checkPull(Test *t, Device &dev, const C8 *name, const void *expected, U64 length, const Queue &queue) {
 
 	const oxc::MemoryStreamType types(dev.alloc());
 	MemoryStreamRef *stream = NULL;
@@ -109,7 +110,7 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 
 	Test_setModule(t, "GraphicsHpp/resources");
 
-	oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	Error *e_rr = &t->err;
 
 	oxc::gfxtest::OwnedLayoutInfo layout(dev.alloc());
@@ -119,7 +120,7 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 
 	const Bool immutable =
 		dev.createSampler(nearest, "Hpp sampler", sampler, nullptr, false, e_rr) &&
-		oxc::gfx::addImmutableSampler(layout.list, sampler, id, dev.alloc(), e_rr);
+		addImmutableSampler(layout.list, sampler, id, dev.alloc(), e_rr);
 
 	Test_assert(t, "immutableSampler", immutable && id == 1);
 
@@ -196,8 +197,8 @@ extern "C" void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef)
 	};
 
 	{
-		oxc::gfx::CommandScope scope = list.scope({}, 1, {}, e_rr);
-		oxc::gfx::CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
+		CommandScope scope = list.scope({}, 1, {}, e_rr);
+		CommandRender render = scope.render(I32x2_zero, I32x2_create2(4, 4), { color }, &depthAttachment, e_rr);
 		Test_assert(t, "render", (Bool) render);
 	}
 
