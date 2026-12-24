@@ -134,7 +134,11 @@ static void AudioRingStream_worker(void *objectHandle) {
 		if(gen == ring->gen) {
 
 			if(!ok) {
-				ring->error = local;
+
+				ring->error = local.genericError ? local : Error_invalidState(
+					0, "AudioRingStream worker::the decoder failed without an error"
+				);
+
 				ring->done = true;
 			}
 
@@ -170,6 +174,7 @@ static Bool AudioRingStream_read(
 	AudioRingStream *ring = (AudioRingStream *) parent;
 
 	(void) alloc;
+
 	if(offset > parent->size || parent->size - offset < length)
 		retError(clean, Error_outOfBounds(
 			1, offset + length, parent->size, "AudioRingStream_read()::out of bounds"
@@ -310,7 +315,7 @@ Bool AudioRingStream_create(
 		retError(clean, Error_nullPointer(7, "AudioRingStream_create()::stream is required"));
 
 	if(!type)
-		retError(clean, Error_invalidParameter(6, 0, "AudioRingStream_create()::type is required"));
+		retError(clean, Error_nullPointer(6, "AudioRingStream_create()::type is required"));
 
 	if (
 		type->typeId != (TypeId) EContainerTypeId_Stream ||

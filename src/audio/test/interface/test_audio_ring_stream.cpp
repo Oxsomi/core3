@@ -46,7 +46,6 @@ using namespace oxc::c;
 // the worker did in counters and atomic flags the test thread reads.
 
 struct RingTestSrc {
-
 	RefPtr *source;
 	AtomicI64 calls;
 	AtomicI64 workerThreadId;
@@ -56,7 +55,7 @@ struct RingTestSrc {
 	AtomicI64 inFlight;      //1 while a gated decode is spinning
 	AtomicI64 reached;       //1 once a gated decode has been entered; never cleared again
 	AtomicI64 release;       //set to let a gated decode through early
-
+	AtomicI64 silentFail;    //1 = the decode returns false without setting an error
 };
 
 static const U64 RingTest_gateSpins = 5000;
@@ -98,6 +97,9 @@ static Bool RingTest_decodeSource(
 		AtomicI64_store(&src->inFlight, 0);
 	}
 
+	if(AtomicI64_load(&src->silentFail))
+		return false;
+
 	//A distinctive error kind so the read tests can tell a propagated decode failure apart from
 	// the ring's own errors.
 
@@ -125,17 +127,18 @@ static Bool RingTest_decodeSource(
 	*written = AtomicI64_load(&src->overflow) ? len + 1 : len;
 	return true;
 }
+
 //A byte pattern over the whole source, so every position of every read is checked against what the
-// source would have produced there. One Buffer_cmp per read, not per byte.
+// source would have produced there. One Buffer_eq per read, not per byte.
 
 static U8 RingTest_patternByte(U64 pos) { return (U8) (pos * 31u + (pos >> 8) * 17u + (pos >> 16) * 7u); }
 
 static void RingTest_checkPattern(Test *t, const char *name, oxc::Buffer &pattern, U64 offset, const U8 *bytes, U64 length) {
 
-	Test_assert(t, name, Buffer_cmp(
+	Test_assert(t, name, Buffer_eq(
 		Buffer_createRefConst(pattern.handle().ptr + offset, length),
 		Buffer_createRefConst(bytes, length)
-	) == ECompareResult_Eq);
+	));
 }
 
 //A bounded wait on a decoder-set flag: when the wait runs out it returns false, so the caller's
@@ -158,6 +161,7 @@ static Bool RingTest_waitFlag(AtomicI64 *flag, I64 value) {
 static Bool RingTest_failThreadAlloc(void *ptr, U64 size, Buffer *output, Error *e_rr) {
 
 	(void) ptr;
+
 	if(size == sizeof(Thread)) {
 		if(e_rr)
 			*e_rr = Error_outOfMemory(0, "RingTest::thread allocation refused");
@@ -169,6 +173,7 @@ static Bool RingTest_failThreadAlloc(void *ptr, U64 size, Buffer *output, Error 
 
 static void RingTest_freeThreadAlloc(void *ptr, Buffer buf) {
 	(void) ptr;
+
 	BasicAllocator_instance.free(BasicAllocator_instance.ptr, buf);
 }
 
@@ -243,7 +248,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 	} rows[] = {
 		{ "nullDecoder", nullptr, dataLen, 4096, 8192, &ringType, true, EGenericError_NullPointer, 0, 0 },
 		{ "nullOutput", RingTest_decodeSource, dataLen, 4096, 8192, &ringType, false, EGenericError_NullPointer, 7, 0 },
-		{ "nullType", RingTest_decodeSource, dataLen, 4096, 8192, nullptr, true, EGenericError_InvalidParameter, 6, 0 },
+		{ "nullType", RingTest_decodeSource, dataLen, 4096, 8192, nullptr, true, EGenericError_NullPointer, 6, 0 },
 		{
 			"memoryType", RingTest_decodeSource, dataLen, 4096, 8192, &memTypes.type, true,
 			EGenericError_InvalidParameter, 6, 1
@@ -661,10 +666,10 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		if(!Test_assert(t, "the gate released", RingTest_waitFlag(&wsrc.inFlight, 0)))
 			return;
 
-		if(Test_assert(t, "wrap read", Stream_read(
+		if(Test_assert(t, "ring-wrap read", Stream_read(
 			ring.data(), 2048, 4096, Buffer_createRef(out, 4096), alloc, &err
 		)))
-			RingTest_checkPattern(t, "wrap pattern", pattern, 2048, out, 4096);
+			RingTest_checkPattern(t, "ring-wrap pattern", pattern, 2048, out, 4096);
 	}
 
 	//A seek while the worker is mid-decode: the in-flight piece is discarded and production
@@ -757,5 +762,33 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		));
 
 		Test_assert(t, "the overflow is an invalid state", err.genericError == EGenericError_InvalidState);
+	}
+
+	//A decoder that returns false without an error stops production and isn't called again
+
+	{
+		RingTestSrc nsrc = {};
+		nsrc.source = source.handle();
+		AtomicI64_store(&nsrc.failFrom, (I64) U64_MAX);
+		AtomicI64_store(&nsrc.gateFrom, (I64) U64_MAX);
+		AtomicI64_store(&nsrc.silentFail, 1);
+
+		oxc::RefPtr<OxStream> ring = RingTest_create(
+			t, "silent failure create", &nsrc, dataLen, 4096, 8192, alloc, &ringType, &err
+		);
+
+		if(!ring.valid())
+			return;
+
+		err = Error_none();
+		Test_assert(t, "read after a silent failure fails", !Stream_read(
+			ring.data(), 0, 4096, Buffer_createRef(out, 4096), alloc, &err
+		));
+
+		Test_assert(t, "a silent failure is an invalid state", err.genericError == EGenericError_InvalidState);
+
+		Thread_sleep(RingTest_gatePollNs * 100);    //settle: a worker that keeps decoding would show up here
+
+		Test_assert(t, "a silent failure stops production", AtomicI64_load(&nsrc.calls) == 1);
 	}
 }

@@ -22,7 +22,6 @@ that was not made for it.
   and gain. Its `AudioDeviceInfo` says which sample formats the hardware takes natively (`EAudioDeviceFlags_HasF32Ext`
   and its siblings) and whether it is the main output. A debug device is refused if the device lacks the OpenAL debug
   extension, rather than silently made without it.
-- [Audio ring streams](file/audio_ring_stream.md) let one reader consume decoded bytes while a worker fills a ring.
 - **`AudioStream`**: a sound read from a stream while it plays (`AudioDeviceRef_createStream`, or
   `AudioDeviceRef_createFromFile` to detect the file type from its first bytes). It can loop a number of times or
   forever, seek (`AudioStreamRef_seekTime`), play and stop. Only WAV is recognized; any other file is refused.
@@ -35,6 +34,35 @@ that was not made for it.
 A stream and a source each keep a reference to the device, and a source keeps one to its stream. A device keeps a
 reference to its interface, so the interface lives until everything made from it is released. The device also tracks
 its streams and pending sources, but only weakly.
+
+## Audio ring stream
+
+An audio ring stream lets one consumer read decoded bytes while a worker fills a buffer ahead of it.
+The consumer can read more than the ring holds in one call. Each piece it consumes frees room for the next.
+
+### Creating and releasing a stream
+
+Use `AudioRingStream_makeType` with the same allocator passed to `AudioRingStream_create`.
+Supply a decoder, its context, the total decoded byte count and an empty stream output.
+A zero chunk size selects 64 KiB. A zero capacity selects four chunks. An explicit capacity must hold
+at least two chunks, and a chunk above `U32_MAX / 4` bytes needs one. Reads beyond the decoded length
+fail before touching the ring.
+
+The caller owns the decoder context and must keep it alive until the last reference is released.
+Releasing that reference stops and joins the worker, including when a decode has failed.
+
+### Decoding and seeking
+
+The worker calls the decoder with a byte offset and a writable span. It may request any position,
+so the decoder must be able to start at that offset. Report how many bytes were written, up to the
+span length. Returning zero bytes before the declared end fails reads that need further data.
+If the decoder returns false, the consumer can still read bytes that were already produced.
+Reads that need missing bytes receive the stored error.
+
+A read outside the buffered range starts a new range at the requested offset and clears any stored error.
+The worker discards a pending result from the previous range. Use one reader at a time.
+When it needs data the reader releases the lock, sleeps for one millisecond and checks again.
+Reads have no timeout, so the decoder must return.
 
 ## How a WAV file gets played
 

@@ -52,7 +52,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 
 | Feature | Windows | Linux | Notes |
 |---|---|---|---|
-| Ring stream | 🚧 | ✅ | `AudioRingStream_create`: a decode callback on a worker thread fills a ring buffer; consumer reads (any offset, oversize reads streamed in pieces) are served from the ring, seeks restart production with stale-in-flight discard. `docs/file/audio_ring_stream.md` |
+| Ring stream | 🚧 | ✅ | `AudioRingStream_create`: a decode callback on a worker thread fills a ring buffer; consumer reads (any offset, oversize reads streamed in pieces) are served from the ring, seeks restart production with stale-in-flight discard. `docs/audio.md` |
 
 ## Platforms
 

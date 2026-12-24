@@ -34,11 +34,11 @@
 //offset is the byte position in the stream's data space that out must start at; the callback may be
 // asked for any offset (a consumer seek restarts production there), so it must be able to start cold.
 //out has room for at most out.length bytes; *written is the number of bytes produced, 1..out.length
-// normally. *written below out.length is fine mid-stream (production just runs smaller); 0 below
-// out.length ends the data early, and reads needing bytes past the produced end fail. A *written
+// normally. *written below out.length is fine mid-stream (production just runs smaller); 0 ends the
+// data early, and reads needing bytes past the produced end fail. A *written
 // above out.length is refused: the ring stores an invalid-state error and stops production.
-//Returning false stops production with that error: every read that needs bytes past the produced
-// end fails with it, until a consumer seek retries.
+//Returning false stops production with that error (an invalid-state error if it set none): every
+// read that needs bytes past the produced end fails with it, until a consumer seek retries.
 //The callback must return: consumer reads wait for production and have no timeout.
 typedef Bool (*AudioRingStreamDecode)(
 	void *context,

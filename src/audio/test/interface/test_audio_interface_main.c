@@ -1577,11 +1577,11 @@ OXC3_TEST_MAIN(audio_interface) {
 	Test_audioDeviceListenerTransformNull(&t);
 	Test_audioDeviceInfoPrint(&t);
 
+	Test_audioRingStreamRead(&t);    //The ring itself needs no device.
+
 	//Tests that require an actual audio device.
 	//Headless environments (CI without audio hardware) enumerate zero devices,
 	// so skip these there rather than failing every device-dependent assertion.
-	Test_audioRingStreamRead(&t);    //The ring itself needs no device.
-
 	if (hasAudioDevice) {
 		Test_audioInterfaceGetPreferredDevice(&t);
 		Test_audioDeviceCreateDestroy(&t);
