@@ -249,7 +249,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		);
 
 		//Duplicate indices are refused on their own list, where every index is in bounds;
-		//the list and the indices both stay as they were.
+		// the list and the indices both stay as they were.
 
 		List<ListU32> dupList(alloc);
 
