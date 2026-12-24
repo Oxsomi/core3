@@ -20,9 +20,9 @@
 
 //graphics/test/interface/vulkan/test_graphics_present.cpp
 
-//The backend header reaches for DXGI on Windows: it is included first, outside any namespace.
+//The backend header reaches for DXGI where there is one: it is included first, outside any namespace.
 
-#ifdef _WIN32
+#if __has_include(<dxgi1_4.h>)
 	#define WIN32_LEAN_AND_MEAN
 	#define NOMINMAX
 	#include <dxgi1_4.h>
