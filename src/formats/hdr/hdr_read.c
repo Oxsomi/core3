@@ -33,6 +33,7 @@
 #include "types/base/error.h"
 #include "types/base/constants.h"
 #include "types/base/string_read.h"
+#include "types/base/string_mut.h"
 #include "types/container/string.h"
 #include "types/base/mathf.h"
 #include "types/base/mathi.h"
@@ -341,10 +342,15 @@ static Bool HDR_parseHeader(HDRCursor *cursor, U32 *wOut, U32 *hOut, F32 *exposu
 				//Radiance defines repeated EXPOSURE lines as cumulative, so they multiply.
 
 				F64 parsed = 0;
-				CharString value = CharString_createRefCStrConst(line + 9);
+				CharString value = CharString_trim(CharString_createRefCStrConst(line + 9));
 
-				if(CharString_parseDouble(value, &parsed) && parsed > 0)
-					exposure *= (F32) parsed;
+				if(!CharString_parseDouble(value, &parsed))
+					retError(clean, Error_invalidParameter(0, 11, "HDR_readHeader()::EXPOSURE value isn't a number"));
+
+				if(!(parsed > 0))
+					retError(clean, Error_invalidParameter(0, 12, "HDR_readHeader()::EXPOSURE value isn't above 0"));
+
+				exposure *= (F32) parsed;
 			}
 		}
 
