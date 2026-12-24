@@ -185,6 +185,7 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 			oxc::String label(*alloc);
 
 			const C8 *path = coopMatFiles[i].file;
+
 			const Bool read =
 				compileFileShader(alloc, path, EGfxBinaryType_SPIRV, true, false, &out.handle(), &err) &&
 				out.size() == 1 && readOiSH(alloc, out[0], &file.handle(), &err);

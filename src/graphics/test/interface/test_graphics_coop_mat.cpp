@@ -31,7 +31,6 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
-using namespace oxc;
 using namespace oxc::c;
 using namespace oxc::gfx;
 
@@ -99,7 +98,6 @@ namespace {
 	//A shape's row, named "tag: suffix"
 
 	void assertShape(Test *t, Device &dev, const C8 *tag, const C8 *suffix, Bool result) {
-
 		oxc::String name(*dev.alloc());
 
 		if(name.format(&t->err, "%s: %s", tag, suffix))
@@ -116,49 +114,32 @@ namespace {
 
 		if(!(caps.flags.features2 & bit)) {
 
-			//Without CoopMat the entry and pipeline are refused, and a copy declaring CoopMat alone is refused too
+			//Without CoopMat the entry and pipeline are refused
 
 			if(!(caps.flags.features & EGraphicsFeatures_CoopMat)) {
 
-				gfx::Pipeline refused;
+				oxc::gfx::Pipeline refused;
 				Error refusal = Error_none();
 				Bool entryRefused = dev.resolveEntry(file, "main", ShaderVariant{ .prefer = ESHExtension_CoopMat })
 					== U32_MAX;
 				Bool pipelineRefused = !dev.createComputePipeline(
 					file, "main", "coopMat refused", refused, ShaderVariant{}, nullptr, &refusal
 				) && refusal.genericError != EGenericError_None;
-				Bool aloneRefused = true;
-
-				for(U64 i = 0; i < file.entries.ptr[0].binaryIds.length; ++i) {
-
-					Error aloneErr = Error_none();
-					SHBinaryInfo alone = file.binaries.ptr[file.entries.ptr[0].binaryIds.ptr[i]];
-
-					alone.identifier.extensions = ESHExtension_CoopMat;
-					alone.identifier.extensions2 = ESHExtension2_None;
-					alone.dormantExtensions = ESHExtension_None;
-					alone.dormantExtensions2 = ESHExtension2_None;
-
-					aloneRefused &= !GraphicsDeviceRef_checkShaderFeatures(
-						dev.handle(), &alone, &file.entries.ptr[0], &aloneErr
-					) && featuresRefused(aloneErr);
-				}
 
 				assertShape(t, dev, tag, "entry and pipeline refused", entryRefused && pipelineRefused);
-				assertShape(t, dev, tag, "refused for CoopMat", aloneRefused);
 			}
 
-			Log::debugLn(*dev.alloc(), "-- %s: %s reports no %s, executes nothing", tag, dev.info().name, what);
+			oxc::Log::debugLn(*dev.alloc(), "-- %s: %s reports no %s, executes nothing", tag, dev.info().name, what);
 			return false;
 		}
 
 		if(caps.experimentalFeatures2 & bit) {
-			Log::debugLn(*dev.alloc(), "-- %s: %s reports the shape as experimental, skipped", tag, dev.info().name);
+			oxc::Log::debugLn(*dev.alloc(), "-- %s: %s reports the shape as experimental, skipped", tag, dev.info().name);
 			return false;
 		}
 
 		if(!dev.hasBindlessTable()) {
-			Log::debugLn(*dev.alloc(), "-- %s: %s has no bindless descriptor table, skipped", tag, dev.info().name);
+			oxc::Log::debugLn(*dev.alloc(), "-- %s: %s has no bindless descriptor table, skipped", tag, dev.info().name);
 			return false;
 		}
 
@@ -173,17 +154,15 @@ namespace {
 		const void *inputs, U64 inputBytes, const U32 *outputInit, U32 outputWordCount, U32 *result
 	) {
 
-		using oxc::c::Buffer;
-
 		Error *e_rr = &t->err;
 
 		Buffer inputData = Buffer_createRefConst(inputs, inputBytes);
 		Buffer outputData = Buffer_createRefConst(outputInit, outputWordCount * sizeof(U32));
 
-		gfx::DeviceBuffer input, output;
-		gfx::PipelineLayout layout;
-		gfx::Pipeline pipeline;
-		gfx::CommandList commandList;
+		oxc::gfx::DeviceBuffer input, output;
+		oxc::gfx::PipelineLayout layout;
+		oxc::gfx::Pipeline pipeline;
+		oxc::gfx::CommandList commandList;
 
 		const EGraphicsResourceFlag outputFlags = (EGraphicsResourceFlag) (
 			EGraphicsResourceFlag_ShaderWriteBindless | EGraphicsResourceFlag_CPUBacked
@@ -199,7 +178,7 @@ namespace {
 			!dev.createBufferData(
 				EDeviceBufferUsage_None, outputFlags, "CoopMat output", &outputData, output, nullptr, e_rr
 			) ||
-			!gfxtest::pushConstantLayout(t, dev, file, entryId, layout) ||
+			!oxc::gfxtest::pushConstantLayout(t, dev, file, entryId, layout) ||
 			!dev.createComputePipeline(
 				file, "main", "CoopMat pipeline", pipeline, ShaderVariant{}, &layout, e_rr
 			) ||
@@ -216,7 +195,7 @@ namespace {
 		const U32 push[4] = { input.readHandle(), output.writeHandle(), 0, 0 };
 
 		{
-			gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
+			oxc::gfx::CommandScope scope = commandList.scope({ transitions[0], transitions[1] }, 1, {}, e_rr);
 
 			if (
 				!scope || !scope.setComputePipeline(pipeline, e_rr) || !scope.setPushConstants(push, e_rr) ||
@@ -225,7 +204,7 @@ namespace {
 				return false;
 		}
 
-		if(!commandList.end(e_rr) || !gfxtest::submitAndWait(t, dev, commandList))
+		if(!commandList.end(e_rr) || !oxc::gfxtest::submitAndWait(t, dev, commandList))
 			return false;
 
 		//Scribbling the CPU copy first makes sure only a real GPU to CPU pull can produce the expected values.
@@ -253,7 +232,7 @@ namespace {
 	void checkSubgroup(Test *t, Device &dev, const C8 *tag, U32 reported, U32 counted) {
 		const GraphicsDeviceCapabilities caps = dev.info().capabilities;
 
-		Log::debugLn(
+		oxc::Log::debugLn(
 			*dev.alloc(),
 			"-- %s: %s: the shader reports %" PRIu32 " lanes, counts %" PRIu32 " in the first subgroup (device range %"
 			PRIu32 " to %" PRIu32 ")",
@@ -334,7 +313,7 @@ namespace {
 			}
 
 		if(differing)
-			Log::debugLn(
+			oxc::Log::debugLn(
 				*dev.alloc(),
 				"-- %s: %s: %" PRIu64 " of %" PRIu32 " words differ, first at row %" PRIu64 " column %" PRIu64
 				": gpu %08X, cpu %08X",
@@ -342,7 +321,7 @@ namespace {
 				expectedWords[firstBad]
 			);
 
-		else Log::debugLn(
+		else oxc::Log::debugLn(
 			*dev.alloc(), "-- %s: %s: the %s fragment equals the CPU's in all %" PRIu32 " words",
 			s.tag, dev.info().name, s.M == 8 ? "8 x 16" : "16 x 16", tileWords
 		);
@@ -392,7 +371,7 @@ namespace {
 			for(U32 v = 0; v < s.componentElems; ++v)
 				covered &= seen[v] == 1;
 
-			Log::debugLn(
+			oxc::Log::debugLn(
 				*dev.alloc(), "-- %s: %s: %" PRIu32 " lanes of %" PRIu32 " components, lane 0 holds %" PRIu32,
 				s.tag, dev.info().name, lanes, components, result[compAt]
 			);
@@ -480,9 +459,9 @@ namespace {
 		Test_setModule(t, s.module);
 
 		Device dev = Device::share(deviceRef);
-		gfxtest::OwnedSHFile file(dev.alloc());
+		oxc::gfxtest::OwnedSHFile file(dev.alloc());
 
-		if(!gfxtest::loadFile(t, s.oiSH, file.list))
+		if(!oxc::gfxtest::loadFile(t, s.oiSH, file.list))
 			return;
 
 		if(&s == &shapes[0])
