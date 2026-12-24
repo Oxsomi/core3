@@ -95,7 +95,7 @@ static Bool spBudgetAlloc(void *ctx, U64 length, Buffer *output, Error *e_rr) {
 	SPBudgetAlloc *budget = (SPBudgetAlloc*) ctx;
 
 	if(!budget->remaining) {
-		if (e_rr) *e_rr = Error_outOfMemory(0, "spBudgetAlloc() budget is spent");
+		if(e_rr) *e_rr = Error_outOfMemory(0, "spBudgetAlloc() budget is spent");
 		return false;
 	}
 

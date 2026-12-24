@@ -310,7 +310,7 @@ extern "C" void Test_HDRReadHeaderNullArguments(Test *t) {
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
 	StreamRef *src = NULL;
 
-	if (!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
+	if(!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
 		Buffer_createRefConst(hdr, len), 0, len, EMemoryStreamFlags_None,
 		&type, (MemoryStreamRef **) &src, &t->err
 	)))
@@ -395,7 +395,7 @@ extern "C" void Test_HDRReadHeaderFailedAlloc(Test *t) {
 	const RefPtrType type = MemoryStream_makeType(t->alloc);
 	StreamRef *src = NULL;
 
-	if (!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
+	if(!Test_assert(t, "setup", MemoryStream_createFromBufferRegion(
 		Buffer_createRefConst(hdr, len), 0, len, EMemoryStreamFlags_None,
 		&type, (MemoryStreamRef **) &src, &t->err
 	)))
