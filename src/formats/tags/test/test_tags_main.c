@@ -23,6 +23,35 @@
 #include "types/test/test.h"
 #include "test_tags_shared.h"
 #include "types/container/test/basic_alloc.h"
+#include "types/base/allocator.h"
+#include "types/base/error.h"
+#include "types/container/buffer.h"
+#include "test_tags_alloc.h"
+
+static Bool failingAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
+
+	Bool s_uccess = true;
+	FailingAllocator *failing = (FailingAllocator*) allocator;
+
+	if(++failing->calls == failing->failAt)
+		retError(clean, Error_outOfMemory(0, "failingAlloc() forced failure"));
+
+	gotoIfError3(clean, failing->inner->alloc(failing->inner->ptr, length, output, e_rr));
+	++failing->live;
+
+clean:
+	return s_uccess;
+}
+
+static void failingFree(void *allocator, Buffer buf) {
+	FailingAllocator *failing = (FailingAllocator*) allocator;
+	--failing->live;
+	failing->inner->free(failing->inner->ptr, buf);
+}
+
+void TestTags_failingInit(FailingAllocator *failing, const Allocator *inner) {
+	*failing = (FailingAllocator) { .alloc = { failing, failingAlloc, failingFree }, .inner = inner };
+}
 
 OXC3_TEST_MAIN(formats_tags) {
 
@@ -52,6 +81,7 @@ OXC3_TEST_MAIN(formats_tags) {
 	Test_TagsFlacErrors(&t);
 	Test_TagsFlacTruncation(&t);
 	Test_TagsReadDispatch(&t);
+	Test_TagsAllocFailures(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

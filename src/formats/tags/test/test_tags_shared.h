@@ -30,6 +30,9 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "formats/tags/tags.h"
 	#include "types/container/log.h"
+	extern "C" {
+		#include "test_tags_alloc.h"
+	}
 } }
 
 using namespace oxc::c;
@@ -340,5 +343,8 @@ void Test_TagsFlacTruncation(Test *t);
 
 //The format probe dispatch, on its own
 void Test_TagsReadDispatch(Test *t);
+
+//Failing allocations, across both readers
+void Test_TagsAllocFailures(Test *t);
 
 #endif
