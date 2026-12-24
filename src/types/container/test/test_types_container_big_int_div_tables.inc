@@ -20,8 +20,8 @@
 
 //types/container/test/test_types_container_big_int_div_tables.inc
 
-// Expected quotients and remainders are Python floor division and modulo, e.g.
-//   python3 -I -c "a = 2**96 + 13; b = 2**95 + 5; print(a // b, a % b)"
+//Expected quotients and remainders are Python floor division and modulo, e.g.
+// python3 -I -c "a = 2**96 + 13; b = 2**95 + 5; print(a // b, a % b)"
 
 typedef struct BigIntDivCase {
 	const C8 *name;
@@ -35,7 +35,7 @@ typedef struct BigIntDivCase {
 	U64 rWords;
 } BigIntDivCase;
 
-// F00: 0 / 7
+//0 / 7
 static const U64 bigIntDivCase00A[] = {
 	0x0000000000000000,
 };
@@ -52,7 +52,7 @@ static const U64 bigIntDivCase00R[] = {
 	0x0000000000000000,
 };
 
-// F01: 0 / 2-word
+//0 / 2 words
 static const U64 bigIntDivCase01A[] = {
 	0x0000000000000000,
 };
@@ -69,7 +69,7 @@ static const U64 bigIntDivCase01R[] = {
 	0x0000000000000000, 0x0000000000000000,
 };
 
-// F03: x / x
+//x / x
 static const U64 bigIntDivCase03A[] = {
 	0x0123456789ABCDEF,
 };
@@ -86,7 +86,7 @@ static const U64 bigIntDivCase03R[] = {
 	0x0000000000000000,
 };
 
-// F05: 2-word / single-word
+//2 words / 1 word
 static const U64 bigIntDivCase05A[] = {
 	0x0123456789ABCDEF, 0xFEDCBA9876543210,
 };
@@ -103,7 +103,7 @@ static const U64 bigIntDivCase05R[] = {
 	0x000000000000E1F0,
 };
 
-// F06: 3-word / 2-word
+//3 words / 2 words
 static const U64 bigIntDivCase06A[] = {
 	0x05FD146CFDAA8D85, 0x73A2544A2CFE19DE, 0xB6B5CFC2E0C0526D,
 };
@@ -120,7 +120,7 @@ static const U64 bigIntDivCase06R[] = {
 	0x842AFC55BDFB8D1F, 0xB32A2423B3C60536,
 };
 
-// F07: 4-word / 3-word
+//4 words / 3 words
 static const U64 bigIntDivCase07A[] = {
 	0xCABFF4B0E5ED9B23, 0x43FB23949D8EE8D5, 0x614CB76FCA9D6044, 0xEF0E30118950CB84,
 };
@@ -137,7 +137,7 @@ static const U64 bigIntDivCase07R[] = {
 	0x9FA6DC099B6588D4, 0x3DAB09B20BF27BF7, 0x960450DAFDCFB753,
 };
 
-// F08: 6-word / 4-word
+//6 words / 4 words
 static const U64 bigIntDivCase08A[] = {
 	0x8129F335196F0A24, 0x23405D0F73BBDD30, 0xC88D80053519E68A, 0x01AAB75D2A5537C7,
 	0x7788D75ABB648C68, 0xE3D5CA4EF85C5F70,
@@ -156,7 +156,7 @@ static const U64 bigIntDivCase08R[] = {
 	0xBF9399696BC99FD1, 0xD1666D4E34306461, 0x37834FB1113CD444, 0x7D73165745FA23D4,
 };
 
-// F08b: 3-word < 4-word
+//3 words < 4 words
 static const U64 bigIntDivCase12A[] = {
 	0xC3FE9C1DED5A663B, 0xA7B64249B4B03C37, 0xFB4C92976F4EB18F,
 };
@@ -173,7 +173,7 @@ static const U64 bigIntDivCase12R[] = {
 	0xC3FE9C1DED5A663B, 0xA7B64249B4B03C37, 0xFB4C92976F4EB18F, 0x0000000000000000,
 };
 
-// F10: identical top words
+//Identical top words
 static const U64 bigIntDivCase14A[] = {
 	0xFFFFFFFFFFFFFFFF, 0x8000000000000000,
 };
@@ -190,7 +190,7 @@ static const U64 bigIntDivCase14R[] = {
 	0xFFFFFFFFFFFFFFFE, 0x0000000000000000,
 };
 
-// F11: constructed add-back, estimate 3 vs true 2
+//Constructed add-back: the estimate is 3, the true digit 2
 static const U64 bigIntDivCase16A[] = {
 	0x0000000000000000, 0x8000000000000000, 0x0000000000000001,
 };
@@ -207,7 +207,7 @@ static const U64 bigIntDivCase16R[] = {
 	0x0000000000000002, 0x7FFFFFFFFFFFFFFE,
 };
 
-// F34: U64_MAX / 1
+//U64_MAX / 1
 static const U64 bigIntDivCase38A[] = {
 	0xFFFFFFFFFFFFFFFF,
 };
@@ -224,7 +224,7 @@ static const U64 bigIntDivCase38R[] = {
 	0x0000000000000000,
 };
 
-// F35: U64_MAX / 2
+//U64_MAX / 2
 static const U64 bigIntDivCase39A[] = {
 	0xFFFFFFFFFFFFFFFF,
 };
@@ -241,7 +241,7 @@ static const U64 bigIntDivCase39R[] = {
 	0x0000000000000001,
 };
 
-// F36: (U64_MAX - 1) / U64_MAX
+//(U64_MAX - 1) / U64_MAX
 static const U64 bigIntDivCase40A[] = {
 	0xFFFFFFFFFFFFFFFE,
 };
@@ -258,7 +258,7 @@ static const U64 bigIntDivCase40R[] = {
 	0xFFFFFFFFFFFFFFFE,
 };
 
-// F37: U64_MAX / (U64_MAX - 1)
+//U64_MAX / (U64_MAX - 1)
 static const U64 bigIntDivCase41A[] = {
 	0xFFFFFFFFFFFFFFFF,
 };
@@ -275,8 +275,8 @@ static const U64 bigIntDivCase41R[] = {
 	0x0000000000000001,
 };
 
-// C0: vTop 0x80000000 2-word divisor, shift 0, Q 0xFFFFFFFF, R b - 2: the raw estimate overshoots by 2 at the
-// final digit and the D3 loop steps it down, and by 1 at the earlier digit which the add-back corrects
+//Top digit 0x80000000, shift 0, Q 0xFFFFFFFF, R b - 2: the raw estimate overshoots by 2 at the final digit and the
+// D3 loop steps it down, and by 1 at the earlier digit, which the add-back corrects
 static const U64 bigIntDivCase42A[] = {
 	0xFFFFFFFEFFFFFFFE, 0x80000000FFFFFFFF,
 };
@@ -293,7 +293,7 @@ static const U64 bigIntDivCase42R[] = {
 	0xFFFFFFFFFFFFFFFD, 0x0000000080000000,
 };
 
-// C: vTop 0x80000000 2-word, Q 0xFFFFFFFF, R b-1: vTop 0x80000000 two word divisor, estimate 0xFFFFFFFF, r = b - 1
+//Top digit 0x80000000, 2 word divisor, estimate 0xFFFFFFFF, R b - 1
 static const U64 bigIntDivCase43A[] = {
 	0xFFFFFFFEFFFFFFFF, 0xDEADBEEFFFFFFFFF, 0x0000000080000000,
 };
@@ -310,7 +310,7 @@ static const U64 bigIntDivCase43R[] = {
 	0xFFFFFFFFFFFFFFFE, 0x80000000DEADBEEF,
 };
 
-// C: vTop 0x80000000 4-word, Q 0xFFFFFFFF, R b-1: same shape as C1 with a four word divisor
+//Top digit 0x80000000, 4 word divisor, Q 0xFFFFFFFF, R b - 1
 static const U64 bigIntDivCase44A[] = {
 	0xFFFFFFFEFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0xDEADBEEFFFFFFFFF,
 	0x0000000080000000,
@@ -328,7 +328,7 @@ static const U64 bigIntDivCase44R[] = {
 	0xFFFFFFFFFFFFFFFE, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x80000000DEADBEEF,
 };
 
-// C: vTop 0xFFFFFFFF 2-word, random R: vTop 0xFFFFFFFF two word divisor, random remainder
+//Top digit 0xFFFFFFFF, 2 word divisor, random remainder
 static const U64 bigIntDivCase45A[] = {
 	0xE8FAEBDEC00225C5, 0x4F7B5AFAF65C76D1, 0x00000000FFFFFFFF,
 };
@@ -345,7 +345,7 @@ static const U64 bigIntDivCase45R[] = {
 	0xB22F677F777BF2AC, 0x4F7B5AFB75AE2E49,
 };
 
-// C: vTop 0xFFFFFFFF 3-word, random R: vTop 0xFFFFFFFF three word divisor, random remainder
+//Top digit 0xFFFFFFFF, 3 word divisor, random remainder
 static const U64 bigIntDivCase46A[] = {
 	0xCA3BBFD95A3DBE28, 0x043AF524D0752263, 0xE19025B257F2C9B4, 0x000000003C39B184,
 	0x00000000FFFFFFFF,
@@ -363,7 +363,7 @@ static const U64 bigIntDivCase46R[] = {
 	0xDC6FA3988DA2E2A9, 0x3EDD9BE0D20C2D2C, 0x09FEE8AFE9EAFE76,
 };
 
-// M2a: 2-word / 64 bit divisor, vTop 0x60000000 shift 1: Knuth path, two digits, Q 0xFFFFFFFF, R b - 1
+//1 word divisor, top digit 0x60000000, shift 1: two digits of Knuth, Q 0xFFFFFFFF, R b - 1
 static const U64 bigIntDivCase47A[] = {
 	0xDEADBEEEFFFFFFFF, 0x0000000060000000,
 };
@@ -380,7 +380,7 @@ static const U64 bigIntDivCase47R[] = {
 	0x60000000DEADBEEE,
 };
 
-// M2b: 4-word / 64 bit divisor, vTop 0xFFFFFFFF shift 0: Knuth path with m = two digits, random quotient and remainder
+//1 word divisor, top digit 0xFFFFFFFF, shift 0: Knuth over a 4 word dividend, random quotient and remainder
 static const U64 bigIntDivCase48A[] = {
 	0x8000000000000001, 0x0F0F0F0F0F0F0F0F,
 	0xFEDCBA9876543210, 0x0123456789ABCDEF,
@@ -399,7 +399,7 @@ static const U64 bigIntDivCase48R[] = {
 	0x1B0167CE6A6A6A6B,
 };
 
-// Z1: padded 2-word divisor holding 5 on the short path, Q 20, R 0: the zero high word is padding, not a zero divisor
+//Padded 2 word divisor holding 5 on the short path, Q 20, R 0: the zero high word is padding, not a zero divisor
 static const U64 bigIntDivCase50A[] = {
 	0x0000000000000064, 0x0000000000000000,
 };
@@ -416,7 +416,7 @@ static const U64 bigIntDivCase50R[] = {
 	0x0000000000000000, 0x0000000000000000,
 };
 
-// Z2: 2-word divisor 2^64 with a zero low word on the Knuth path, Q 2^64 + 3, R 7
+//2 word divisor 2^64 with a zero low word on the Knuth path, Q 2^64 + 3, R 7
 static const U64 bigIntDivCase51A[] = {
 	0x0000000000000007, 0x0000000000000003, 0x0000000000000001,
 };
@@ -433,7 +433,7 @@ static const U64 bigIntDivCase51R[] = {
 	0x0000000000000007, 0x0000000000000000,
 };
 
-// Z3: 256-bit dividend over a 4-word divisor holding 10, R 5: the three zero high words are padding, not a zero divisor
+//256 bit dividend over a 4 word divisor holding 10, R 5: the three zero high words are padding, not a zero divisor
 static const U64 bigIntDivCase52A[] = {
 	0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF,
 	0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF,
@@ -455,28 +455,28 @@ static const U64 bigIntDivCase52R[] = {
 };
 
 static const BigIntDivCase bigIntDivCases[] = {
-	{ "division 00", bigIntDivCase00A, 1, bigIntDivCase00B, 1, bigIntDivCase00Q, 1, bigIntDivCase00R, 1 },
-	{ "division 01", bigIntDivCase01A, 1, bigIntDivCase01B, 2, bigIntDivCase01Q, 1, bigIntDivCase01R, 2 },
-	{ "division 03", bigIntDivCase03A, 1, bigIntDivCase03B, 1, bigIntDivCase03Q, 1, bigIntDivCase03R, 1 },
-	{ "division 05", bigIntDivCase05A, 2, bigIntDivCase05B, 1, bigIntDivCase05Q, 2, bigIntDivCase05R, 1 },
-	{ "division 06", bigIntDivCase06A, 3, bigIntDivCase06B, 2, bigIntDivCase06Q, 3, bigIntDivCase06R, 2 },
-	{ "division 07", bigIntDivCase07A, 4, bigIntDivCase07B, 3, bigIntDivCase07Q, 4, bigIntDivCase07R, 3 },
-	{ "division 08", bigIntDivCase08A, 6, bigIntDivCase08B, 4, bigIntDivCase08Q, 6, bigIntDivCase08R, 4 },
-	{ "division 12", bigIntDivCase12A, 3, bigIntDivCase12B, 4, bigIntDivCase12Q, 3, bigIntDivCase12R, 4 },
-	{ "division 14", bigIntDivCase14A, 2, bigIntDivCase14B, 2, bigIntDivCase14Q, 2, bigIntDivCase14R, 2 },
-	{ "division 16", bigIntDivCase16A, 3, bigIntDivCase16B, 2, bigIntDivCase16Q, 3, bigIntDivCase16R, 2 },
-	{ "division 38", bigIntDivCase38A, 1, bigIntDivCase38B, 1, bigIntDivCase38Q, 1, bigIntDivCase38R, 1 },
-	{ "division 39", bigIntDivCase39A, 1, bigIntDivCase39B, 1, bigIntDivCase39Q, 1, bigIntDivCase39R, 1 },
-	{ "division 40", bigIntDivCase40A, 1, bigIntDivCase40B, 1, bigIntDivCase40Q, 1, bigIntDivCase40R, 1 },
-	{ "division 41", bigIntDivCase41A, 1, bigIntDivCase41B, 1, bigIntDivCase41Q, 1, bigIntDivCase41R, 1 },
-	{ "division 42", bigIntDivCase42A, 2, bigIntDivCase42B, 2, bigIntDivCase42Q, 1, bigIntDivCase42R, 2 },
-	{ "division 43", bigIntDivCase43A, 3, bigIntDivCase43B, 2, bigIntDivCase43Q, 1, bigIntDivCase43R, 2 },
-	{ "division 44", bigIntDivCase44A, 5, bigIntDivCase44B, 4, bigIntDivCase44Q, 1, bigIntDivCase44R, 4 },
-	{ "division 45", bigIntDivCase45A, 3, bigIntDivCase45B, 2, bigIntDivCase45Q, 1, bigIntDivCase45R, 2 },
-	{ "division 46", bigIntDivCase46A, 5, bigIntDivCase46B, 3, bigIntDivCase46Q, 2, bigIntDivCase46R, 3 },
-	{ "division 47", bigIntDivCase47A, 2, bigIntDivCase47B, 1, bigIntDivCase47Q, 1, bigIntDivCase47R, 1 },
-	{ "division 48", bigIntDivCase48A, 4, bigIntDivCase48B, 1, bigIntDivCase48Q, 3, bigIntDivCase48R, 1 },
-	{ "division 50", bigIntDivCase50A, 2, bigIntDivCase50B, 2, bigIntDivCase50Q, 2, bigIntDivCase50R, 2 },
-	{ "division 51", bigIntDivCase51A, 3, bigIntDivCase51B, 2, bigIntDivCase51Q, 3, bigIntDivCase51R, 2 },
-	{ "division 52", bigIntDivCase52A, 4, bigIntDivCase52B, 4, bigIntDivCase52Q, 4, bigIntDivCase52R, 4 },
+	{ "0 / 7", bigIntDivCase00A, 1, bigIntDivCase00B, 1, bigIntDivCase00Q, 1, bigIntDivCase00R, 1 },
+	{ "0 / 2 words", bigIntDivCase01A, 1, bigIntDivCase01B, 2, bigIntDivCase01Q, 1, bigIntDivCase01R, 2 },
+	{ "x / x", bigIntDivCase03A, 1, bigIntDivCase03B, 1, bigIntDivCase03Q, 1, bigIntDivCase03R, 1 },
+	{ "2 words / 1 word", bigIntDivCase05A, 2, bigIntDivCase05B, 1, bigIntDivCase05Q, 2, bigIntDivCase05R, 1 },
+	{ "3 words / 2 words", bigIntDivCase06A, 3, bigIntDivCase06B, 2, bigIntDivCase06Q, 3, bigIntDivCase06R, 2 },
+	{ "4 words / 3 words", bigIntDivCase07A, 4, bigIntDivCase07B, 3, bigIntDivCase07Q, 4, bigIntDivCase07R, 3 },
+	{ "6 words / 4 words", bigIntDivCase08A, 6, bigIntDivCase08B, 4, bigIntDivCase08Q, 6, bigIntDivCase08R, 4 },
+	{ "3 words < 4 words", bigIntDivCase12A, 3, bigIntDivCase12B, 4, bigIntDivCase12Q, 3, bigIntDivCase12R, 4 },
+	{ "identical top words", bigIntDivCase14A, 2, bigIntDivCase14B, 2, bigIntDivCase14Q, 2, bigIntDivCase14R, 2 },
+	{ "add-back", bigIntDivCase16A, 3, bigIntDivCase16B, 2, bigIntDivCase16Q, 3, bigIntDivCase16R, 2 },
+	{ "U64_MAX / 1", bigIntDivCase38A, 1, bigIntDivCase38B, 1, bigIntDivCase38Q, 1, bigIntDivCase38R, 1 },
+	{ "U64_MAX / 2", bigIntDivCase39A, 1, bigIntDivCase39B, 1, bigIntDivCase39Q, 1, bigIntDivCase39R, 1 },
+	{ "(U64_MAX - 1) / U64_MAX", bigIntDivCase40A, 1, bigIntDivCase40B, 1, bigIntDivCase40Q, 1, bigIntDivCase40R, 1 },
+	{ "U64_MAX / (U64_MAX - 1)", bigIntDivCase41A, 1, bigIntDivCase41B, 1, bigIntDivCase41Q, 1, bigIntDivCase41R, 1 },
+	{ "estimate two too big", bigIntDivCase42A, 2, bigIntDivCase42B, 2, bigIntDivCase42Q, 1, bigIntDivCase42R, 2 },
+	{ "top 0x80000000, 2 words", bigIntDivCase43A, 3, bigIntDivCase43B, 2, bigIntDivCase43Q, 1, bigIntDivCase43R, 2 },
+	{ "top 0x80000000, 4 words", bigIntDivCase44A, 5, bigIntDivCase44B, 4, bigIntDivCase44Q, 1, bigIntDivCase44R, 4 },
+	{ "top 0xFFFFFFFF, 2 words", bigIntDivCase45A, 3, bigIntDivCase45B, 2, bigIntDivCase45Q, 1, bigIntDivCase45R, 2 },
+	{ "top 0xFFFFFFFF, 3 words", bigIntDivCase46A, 5, bigIntDivCase46B, 3, bigIntDivCase46Q, 2, bigIntDivCase46R, 3 },
+	{ "one word, shift 1", bigIntDivCase47A, 2, bigIntDivCase47B, 1, bigIntDivCase47Q, 1, bigIntDivCase47R, 1 },
+	{ "one word, shift 0", bigIntDivCase48A, 4, bigIntDivCase48B, 1, bigIntDivCase48Q, 3, bigIntDivCase48R, 1 },
+	{ "padded divisor, short path", bigIntDivCase50A, 2, bigIntDivCase50B, 2, bigIntDivCase50Q, 2, bigIntDivCase50R, 2 },
+	{ "zero low divisor word", bigIntDivCase51A, 3, bigIntDivCase51B, 2, bigIntDivCase51Q, 3, bigIntDivCase51R, 2 },
+	{ "padded divisor, 256 bit", bigIntDivCase52A, 4, bigIntDivCase52B, 4, bigIntDivCase52Q, 4, bigIntDivCase52R, 4 },
 };

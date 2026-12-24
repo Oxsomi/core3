@@ -36,8 +36,7 @@ using namespace oxc::c;
 
 extern "C" Bool bigIntDivFailAlloc(void *allocator, U64 length, Buffer *output, Error *e_rr);
 
-//xorshift64 exactly as the Python generator uses it, so the stream is deterministic and a
-// failure names the pair index.
+//Fixed seed xorshift64, so the stream is deterministic and a failure names the pair index.
 static U64 Test_bigIntDivXs(U64 state) {
 
 	state ^= state << 13;
@@ -185,8 +184,10 @@ static void Test_bigIntDivProperty(Test *t) {
 					rBuf[w] = state;
 				}
 
-				if(BigInt_geq(sRBig, divisor) && !Test_assert(t, "reduce remainder", BigInt_sub(&sRBig, divisor)))
+				if(BigInt_geq(sRBig, divisor) && !BigInt_sub(&sRBig, divisor)) {
+					Test_assert(t, "reduce remainder", false);
 					return;
+				}
 			}
 
 			else {
@@ -194,11 +195,14 @@ static void Test_bigIntDivProperty(Test *t) {
 				const U64 delta = 1 + sSel;
 				BigInt difference = {};
 
-				if(!Test_assert(
-					t, "near divisor", BigInt_createRefConst(&delta, 1, &difference, &t->err) &&
-					BigInt_set(&sRBig, divisor, false, t->alloc, &t->err) && BigInt_sub(&sRBig, difference)
-				))
+				if (
+					!BigInt_createRefConst(&delta, 1, &difference, &t->err) ||
+					!BigInt_set(&sRBig, divisor, false, t->alloc, &t->err) ||
+					!BigInt_sub(&sRBig, difference)
+				) {
+					Test_assert(t, "near divisor", false);
 					return;
+				}
 			}
 
 			if(!BigInt_mul(&bQBig, sQBig, t->alloc, &t->err)) {
