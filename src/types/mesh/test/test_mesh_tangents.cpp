@@ -152,6 +152,61 @@ extern "C" void Test_meshTangents(Test *t) {
 	mesh.attributeLayout = MeshAttributeLayout_create(entries, 3);
 	Test_tangentRefused(t, "threeChannelTangent", mesh, EGenericError_InvalidParameter, 3);
 
+	//Normals and tangents carry values that go negative, so unsigned formats are refused for them; the uv
+	// may stay unsigned. A format with too few channels is refused with the attribute's position (1 normal, 2 uv).
+
+	MeshAttributeEntry unsignedTangent[3] = { tangentEntries[0], tangentEntries[1], tangentEntries[2] };
+	unsignedTangent[2].format = ETextureFormatId_RGBA8;
+	mesh.attributeLayout = MeshAttributeLayout_create(unsignedTangent, 3);
+	Test_tangentRefused(t, "unsignedTangent", mesh, EGenericError_InvalidParameter, 3);
+
+	MeshAttributeEntry unsignedNormal[3] = { tangentEntries[0], tangentEntries[1], tangentEntries[2] };
+	unsignedNormal[0].encoding = EMeshAttributeEncoding_Raw;
+	unsignedNormal[0].format = ETextureFormatId_RGBA8;
+	mesh.attributeLayout = MeshAttributeLayout_create(unsignedNormal, 3);
+	Test_tangentRefused(t, "unsignedNormal", mesh, EGenericError_InvalidParameter, 1);
+
+	MeshAttributeEntry fewNormal[3] = { tangentEntries[0], tangentEntries[1], tangentEntries[2] };
+	fewNormal[0].encoding = EMeshAttributeEncoding_Raw;
+	fewNormal[0].format = ETextureFormatId_R32f;
+	mesh.attributeLayout = MeshAttributeLayout_create(fewNormal, 3);
+	Test_tangentRefused(t, "oneChannelNormal", mesh, EGenericError_InvalidParameter, 1);
+
+	MeshAttributeEntry fewUv[3] = { tangentEntries[0], tangentEntries[1], tangentEntries[2] };
+	fewUv[1].format = ETextureFormatId_R32f;
+	mesh.attributeLayout = MeshAttributeLayout_create(fewUv, 3);
+	Test_tangentRefused(t, "oneChannelUv", mesh, EGenericError_InvalidParameter, 2);
+
+	//The missing-attribute refusal names which one is missing: 0 normal, 1 uv0, 2 tangent
+
+	MeshAttributeEntry noNormal[2] = { tangentEntries[1], tangentEntries[2] };
+	mesh.attributeLayout = MeshAttributeLayout_create(noNormal, 2);
+	Test_tangentRefused(t, "noNormal", mesh, EGenericError_InvalidState, 0);
+
+	MeshAttributeEntry noUv[2] = { tangentEntries[0], tangentEntries[2] };
+	mesh.attributeLayout = MeshAttributeLayout_create(noUv, 2);
+	Test_tangentRefused(t, "noUv", mesh, EGenericError_InvalidState, 1);
+
+	//An attribute past the stride is refused with 4 + its position in the entries
+
+	MeshAttributeLayout pastStride = MeshAttributeLayout_create(tangentEntries, 3);
+	pastStride.entries[2].offset = 24;
+	mesh.attributeLayout = pastStride;
+	Test_tangentRefused(t, "tangentPastStride", mesh, EGenericError_InvalidParameter, 6);
+
+	//A layout with more entries than the max is refused before any attribute is looked at
+
+	MeshFlat wide = source.mesh;
+	wide.attributeLayout.entryCount = MeshAttributeLayout_maxEntries + 1;
+	Test_tangentRefused(t, "layoutAboveMax", wide, EGenericError_InvalidParameter, 0);
+
+	//A NULL mesh is refused before anything else
+
+	Error err = Error_none();
+	const Bool nullRefused = MeshFlat_computeTangents(NULL, t->alloc, &err);
+	Test_assert(t, "nullMesh", !nullRefused);
+	Test_assert(t, "nullMesh", err.genericError == EGenericError_NullPointer && err.errorSubId == 0);
+
 	mesh = source.mesh;
 	mesh.attributes = Buffer_createRefConst(source.vertices, sizeof(source.vertices));
 	Test_tangentRefused(t, "constAttributes", mesh, EGenericError_ConstData, 0);

@@ -286,6 +286,15 @@ static void MeshFlat_attributeAt(const MeshFlat *mesh, const MeshAttributeEntry 
 	ETextureFormatId_decode(data, (ETextureFormatId) entry->format, result, channels);
 }
 
+//The codec saturates values outside a format's range, so a format whose channels cannot be negative would
+// clamp the negative halves of normals and tangents; only the signed primitives carry them
+
+static Bool ETextureFormatId_canGoNegative(ETextureFormatId id) {
+
+	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[id]);
+	return prim == ETexturePrimitive_SNorm || prim == ETexturePrimitive_SInt || prim == ETexturePrimitive_Float;
+}
+
 Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -319,11 +328,14 @@ Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Erro
 		const MeshAttributeEntry *entry = entries[i];
 		const Bool isOct = !i && entry->encoding == EMeshAttributeEncoding_Oct;
 
+		//An oct normal packs into one U32 and so bypasses the format check entirely.
+
 		if (
 			!isOct && (
 				entry->encoding != EMeshAttributeEncoding_Raw ||
 				!ETextureFormatId_canCodec((ETextureFormatId) entry->format) ||
-				ETextureFormat_getChannels(ETextureFormatId_unpack[entry->format]) < minChannels[i]
+				ETextureFormat_getChannels(ETextureFormatId_unpack[entry->format]) < minChannels[i] ||
+				(i != 1 && !ETextureFormatId_canGoNegative((ETextureFormatId) entry->format))
 			)
 		)
 			retError(clean, Error_invalidParameter(
