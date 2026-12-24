@@ -494,6 +494,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		Test_assert(t, "empty list fails",
 			!DLFile_createStreamList(&kSettingsData, &list.handle(), t->alloc, &f, &err)
 		);
+
 		Test_assert(t, "empty list error is NullPointer", err.genericError == EGenericError_NullPointer);
 		Test_assert(t, "file untouched", DLFile_entryCount(&f) == 0 && f.cache.ptr == NULL);
 		Test_assert(t, "list untouched", list.handle().ptr == NULL && list.handle().length == 0);
@@ -515,6 +516,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 			Test_assert(t, "NULL dlFile fails",
 				!DLFile_createStreamList(&kSettingsData, &list.handle(), t->alloc, NULL, &err)
 			);
+
 			Test_assert(t, "NULL dlFile error is NullPointer", err.genericError == EGenericError_NullPointer);
 			Test_assert(t, "list intact", list.handle().length == 1 && list.handle().ptr != NULL);
 
@@ -543,12 +545,15 @@ void Test_DLCacheStreamCreateList(Test *t) {
 			Test_assert(t, "invalid dataType fails",
 				!DLFile_createStreamList(&bad, &list.handle(), t->alloc, &f, &err)
 			);
+
 			Test_assert(t, "invalid dataType error is invalidParameter",
 				err.genericError == EGenericError_InvalidParameter
 			);
+
 			Test_assert(t, "file stays zero",
 				DLFile_entryCount(&f) == 0 && f.cache.ptr == NULL && f.settings.dataType == 0
 			);
+
 			Test_assert(t, "list intact", list.handle().length == 1 && list.handle().ptr != NULL);
 
 			Test_assert(t, "invalid dataType with e_rr NULL fails",
@@ -616,6 +621,7 @@ void Test_DLCacheStreamCreateList(Test *t) {
 		Test_assert(t, "createStreamList oom fails",
 			!DLFile_createStreamList(&kSettingsData, &list.handle(), &oom, &f, &err)
 		);
+
 		Test_assert(t, "oom error is OutOfMemory", err.genericError == EGenericError_OutOfMemory);
 		Test_assert(t, "file has no entries", DLFile_entryCount(&f) == 0);
 		Test_assert(t, "list intact", list.handle().length == 1 && list.handle().ptr != NULL);
@@ -657,6 +663,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		Test_assert(t, "NULL writeCursor fails",
 			!DLFile_loadStream(&f, 0, Buffer_createNull(), NULL, 0, t->alloc, &err)
 		);
+
 		Test_assert(t, "NULL writeCursor error is NullPointer", err.genericError == EGenericError_NullPointer);
 		Test_assert(t, "NULL writeCursor paramId is 3", err.paramId == 3);
 
@@ -759,6 +766,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 		Test_assert(t, "load entry 0 at offset 0",
 			DLFile_loadStream(&f, 0, Buffer_createNull(), &wc, 0, t->alloc, &err)
 		);
+
 		Test_assert(t, "load entry 1 at offset 100",
 			DLFile_loadStream(&f, 1, Buffer_createNull(), &wc, 100, t->alloc, &err)
 		);
@@ -960,6 +968,7 @@ void Test_DLCacheStreamLoadStream(Test *t) {
 				Test_assert(t, "32 KiB cache load ok",
 					DLFile_loadStream(&f, 0, cache.handle(), &wc, 0, t->alloc, &err)
 				);
+
 				StreamCursor_close(&wc, t->alloc);
 			}
 		}
