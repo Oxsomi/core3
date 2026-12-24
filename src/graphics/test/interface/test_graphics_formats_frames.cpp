@@ -28,12 +28,11 @@
 //      GraphicsDevice/mipLevels       - the packed mip chain round trip, a scope, and what mips still refuse
 //
 //Group B originally also called for 3D and texture array round trips, which are not reachable.
-//UnifiedTexture_create refuses every type except 2D and refuses length > 1 for anything that isn't 3D,
-// see src/graphics/generic/texture.c.
+//UnifiedTexture_create refuses every type except 2D and refuses length > 1 for anything that isn't 3D.
 //Module 35 pins those refusals instead.
 //So the day the resource layer grows 3D support the asserts flip and say so rather than silently passing.
 //
-//Written against the C++ layer (graphics/graphics.hpp), so every handle releases itself. Module 36 reads the
+//Written against the C++ layer, so every handle releases itself. Module 36 reads the
 //frame ring's own counters, which are device internals the wrapper deliberately does not expose; those go
 //through the C handle and are called out where they happen.
 
