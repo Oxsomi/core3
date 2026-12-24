@@ -86,12 +86,6 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createDescriptorHeap)(
 	if(info.maxConstantBuffers)
 		poolSizes[counter++] = (VkDescriptorPoolSize) { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, info.maxConstantBuffers };
 
-	if(info.maxDescriptorTables > U32_MAX / 4)
-		retError(clean, Error_outOfBounds(
-			1, info.maxDescriptorTables, U32_MAX / 4,
-			"GraphicsDeviceRef_createDescriptorHeap()::maxDescriptorTables exceeds the pool's set count"
-		));
-
 	VkDescriptorPoolCreateInfo poolInfo = (VkDescriptorPoolCreateInfo) {
 		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
 		.flags =

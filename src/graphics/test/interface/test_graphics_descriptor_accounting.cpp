@@ -20,8 +20,6 @@
 
 //graphics/test/interface/test_graphics_descriptor_accounting.cpp
 
-#include <stdlib.h>
-
 #include "types/base/lock.hpp"
 #include "types/base/thread.hpp"
 #include "test_graphics_shared.hpp"
@@ -29,6 +27,7 @@
 namespace oxc { namespace c {
 	#include "types/base/constants.h"
 	#include "types/base/time.h"
+	#include "platforms/platform.h"
 	#include "graphics/generic/descriptor_heap_internal.h"
 	#include "test_graphics_shared.h"
 }}
@@ -277,7 +276,7 @@ namespace {
 			while((U32) AtomicI64_load(&finished) < started && Time_now() - start < 10 * SECOND) { }
 
 			if(!Test_assert(t, "accountRaceFinished", (U32) AtomicI64_load(&finished) == started))
-				_Exit(1);
+				Platform_exit(1);
 
 			const Bool firstJoined = threads[0].join(&t->err);
 			const Bool secondJoined = threads[1].join(&t->err);
@@ -545,7 +544,7 @@ extern "C" void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *de
 	}
 
 	{
-		//The Vulkan pool sizes its sets as maxDescriptorTables * 4, so past U32_MAX / 4 the create is refused
+		//Past U32_MAX / 4 tables the create is refused
 		DescriptorHeapInfo heapInfo{};
 		heapInfo.maxTextures = 1;
 		heapInfo.maxDescriptorTables = U32_MAX;
@@ -555,12 +554,9 @@ extern "C" void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *de
 
 		const Bool created = dev.createDescriptorHeap(heapInfo, "account huge tables", heap, &refused);
 
-		if(dev.api() == EGraphicsApi_Vulkan)
-			Test_assert(t, "accountHugeTablesRefused", !created && refused.genericError == EGenericError_OutOfBounds &&
-				refused.paramId == 1 && refused.paramValue0 == U32_MAX && refused.paramValue1 == U32_MAX / 4
-			);
-
-		else Test_print(t, "maxDescriptorTables past U32_MAX / 4 is only refused on Vulkan, the row is skipped");
+		Test_assert(t, "accountHugeTablesRefused", !created && refused.genericError == EGenericError_OutOfBounds &&
+			refused.paramId == 1 && refused.paramValue0 == U32_MAX && refused.paramValue1 == U32_MAX / 4
+		);
 	}
 }
 

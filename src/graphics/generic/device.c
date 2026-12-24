@@ -713,25 +713,14 @@ static DescriptorHeapInfo GraphicsDevice_heapForLayout(const DescriptorLayoutInf
 	U64 counts[EDescriptorAccount_Count];
 	GraphicsDescriptorHeap_accountLayout(layout, counts);
 
-	heapInfo.maxSamplers = (U16) U64_min(U16_MAX, (U64) heapInfo.maxSamplers + counts[EDescriptorAccount_Samplers]);
-
-	heapInfo.maxAccelerationStructures =
-		(U16) U64_min(U16_MAX, (U64) heapInfo.maxAccelerationStructures + counts[EDescriptorAccount_AccelerationStructures]);
-
-	heapInfo.maxInputAttachments =
-		(U16) U64_min(U16_MAX, (U64) heapInfo.maxInputAttachments + counts[EDescriptorAccount_InputAttachments]);
-
-	heapInfo.maxCombinedSamplers =
-		(U16) U64_min(U16_MAX, (U64) heapInfo.maxCombinedSamplers + counts[EDescriptorAccount_CombinedSamplers]);
-
-	heapInfo.maxConstantBuffers =
-		(U32) U64_min(U32_MAX, (U64) heapInfo.maxConstantBuffers + counts[EDescriptorAccount_ConstantBuffers]);
-	heapInfo.maxTextures =
-		(U32) U64_min(U32_MAX, (U64) heapInfo.maxTextures + counts[EDescriptorAccount_Textures]);
-	heapInfo.maxTexturesRW =
-		(U32) U64_min(U32_MAX, (U64) heapInfo.maxTexturesRW + counts[EDescriptorAccount_TexturesRW]);
-	heapInfo.maxBuffersRW =
-		(U32) U64_min(U32_MAX, (U64) heapInfo.maxBuffersRW + counts[EDescriptorAccount_BuffersRW]);
+	heapInfo.maxSamplers = (U16) U64_min(U16_MAX, counts[EDescriptorAccount_Samplers]);
+	heapInfo.maxAccelerationStructures = (U16) U64_min(U16_MAX, counts[EDescriptorAccount_AccelerationStructures]);
+	heapInfo.maxInputAttachments = (U16) U64_min(U16_MAX, counts[EDescriptorAccount_InputAttachments]);
+	heapInfo.maxCombinedSamplers = (U16) U64_min(U16_MAX, counts[EDescriptorAccount_CombinedSamplers]);
+	heapInfo.maxConstantBuffers = (U32) U64_min(U32_MAX, counts[EDescriptorAccount_ConstantBuffers]);
+	heapInfo.maxTextures = (U32) U64_min(U32_MAX, counts[EDescriptorAccount_Textures]);
+	heapInfo.maxTexturesRW = (U32) U64_min(U32_MAX, counts[EDescriptorAccount_TexturesRW]);
+	heapInfo.maxBuffersRW = (U32) U64_min(U32_MAX, counts[EDescriptorAccount_BuffersRW]);
 
 	return heapInfo;
 }

@@ -163,6 +163,14 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 			0, "GraphicsDeviceRef_createDescriptorHeap()::info contains maxDescriptorTables of 0"
 		));
 
+	//A table can take four descriptor sets, and the set count of a heap has to fit in a U32
+
+	if(info->maxDescriptorTables > U32_MAX / 4)
+		retError(clean, Error_outOfBounds(
+			1, info->maxDescriptorTables, U32_MAX / 4,
+			"GraphicsDeviceRef_createDescriptorHeap()::info.maxDescriptorTables can't exceed U32_MAX / 4"
+		));
+
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 
 	if (
