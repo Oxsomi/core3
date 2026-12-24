@@ -124,6 +124,8 @@ extern "C" void Test_CAHppWrapper(Test *t) {
 	Test_assert(t, "fileCount", moved.fileCount(CAHandle_Root, false) == 1 && moved.fileCount(CAHandle_Root, true) == 2);
 	Test_assert(t, "dirCount", moved.dirCount(CAHandle_Root, false) == 1 && moved.dirCount(fileA, false) == 0);
 	Test_assert(t, "fileObjectCount", moved.fileObjectCount(CAHandle_Root, true) == 3);
+	Test_assert(t, "getFolderInfoPtr", moved.getFolderInfoPtr(dir) == moved.handle().folders.ptr + CAHandle_getId(dir));
+	Test_assert(t, "getFileInfoPtr", moved.getFileInfoPtr(fileA) == moved.handle().files.ptr + CAHandle_getId(fileA));
 	Test_assert(t, "resolveSubFile", moved.resolveSubFile(CAHandle_Root, CharString_createRefCStrConst("a")) == fileA);
 	Test_assert(t, "resolveSubFolder", moved.resolveSubFolder(CAHandle_Root, CharString_createRefCStrConst("d")) == dir);
 	Test_assert(t, "resolveSubObject", moved.resolveSubObject(dir, CharString_createRefCStrConst("b")) == sub);
