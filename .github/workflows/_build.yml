@@ -111,18 +111,12 @@ on:
         default: false
       # A self-hosted runner, whose image already carries what the install steps below add on Linux and Windows and
       # which runs jobs without sudo or administrator rights, so those steps are skipped.
-      # It never saves the Conan cache either: only GitHub's own runners write it, so a self-hosted machine can never
-      # put anything into what the hosted jobs restore.
+      # It never touches the hosted Conan cache either: only GitHub's own runners write it, so a self-hosted machine can
+      # never put anything into what the hosted jobs restore.
       self_hosted:
         type: boolean
         required: false
         default: false
-      # The runner whose Conan cache to restore when it isn't this job's own, for a self-hosted image that matches a
-      # hosted one (same OS, same compiler), so dxc comes out of that cache instead of being built from source.
-      cache_runner:
-        type: string
-        required: false
-        default: ''
       # Address of a Conan server on the self-hosted machine, asked before anything is built from source.
       # A server that doesn't answer is left out, since Conan fails a build over a remote it can't reach.
       package_server:
@@ -421,9 +415,6 @@ jobs:
           if curl -sf --retry 3 --retry-all-errors --max-time 10 -o /dev/null "$SERVER/v1/ping"; then
             conan remote add ci "$SERVER" --index 0
             echo "up=true" >> "$GITHUB_OUTPUT"
-            if conan list "dxc/*:*" -r ci --format=json 2>/dev/null | grep -q "\"os\": \"$RUNNER_OS\""; then
-              echo "has_dxc=true" >> "$GITHUB_OUTPUT"
-            fi
           else
             echo "::warning::No answer from the package server at $SERVER, building without it"
           fi
@@ -439,12 +430,11 @@ jobs:
       # Restore here, save after the prune step below: actions/cache saves only when the job succeeds, so a job that
       # fails every run (a toolchain break, a deterministic test failure) never saved and rebuilt from cold each time.
       # A cancelled run (a superseded push) does not save: its store may be half filled.
-      # cache_runner stands in for the runner in both keys, so a self-hosted job restores the hosted cache it names.
-      # A runner given as a list of labels needs one: a cache key can't hold the commas in it.
-      # A job whose package server already has a dxc for this OS gets its packages there and skips this download.
+      # Hosted runners only: a cache unpacks relative to the workspace, which lands outside a self-hosted runner's Conan
+      # home. Those keep their packages between runs, and get what they miss from their package server.
       - name: Restore Conan packages
         id: conan-cache
-        if: steps.package-server.outputs.has_dxc != 'true' && (inputs.cache_runner != '' || !startsWith(inputs.runner, '['))
+        if: ${{ !inputs.self_hosted }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2/p
@@ -453,8 +443,8 @@ jobs:
           # 16 groups (~11 GB) on edits that cannot alter a single dependency package id.
           # The profiles are in because they pin compiler versions: bumping one changes every package id, which
           # would otherwise hit an unchanged key, find nothing useful, rebuild, and never save.
-          key: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
-          restore-keys: ${{ inputs.os }}-${{ inputs.cache_runner || inputs.runner }}-${{ inputs.cache_name }}-
+          key: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-${{ hashFiles('packages/**/conanfile.py', 'packages/**/conandata.yml', 'packages/conan/profiles/**') }}
+          restore-keys: ${{ inputs.os }}-${{ inputs.runner }}-${{ inputs.cache_name }}-
 
       # emsdk pinned rather than 'latest': docs/bug_wasm64_o3_constfold.md records an LLVM wasm64 -O3
       # miscompile against a specific emsdk, and the workaround is validated per version, so a silent

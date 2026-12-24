@@ -34,9 +34,6 @@ jobs:
       runner: '["self-hosted", "linux", "linux-build"]'
       os: linux
       self_hosted: true
-      # The image is ubuntu-latest's Ubuntu and gcc, and this builds what linux.yml builds with the same flags, so
-      # that job's cache already holds every package. Only restored while the package server below has no dxc.
-      cache_runner: ubuntu-latest
       # The machine's own address on the build network; nothing outside that network reaches it.
       package_server: http://172.30.0.1:9300
       build_flags: '-o cliGraphics=False'
