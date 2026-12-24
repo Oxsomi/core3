@@ -196,7 +196,9 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 			Test_assert(t, "String: insert self seed", s.createCopy(StringView("abcdef"), e_rr));
 
-			Test_assert(t, "String: insert own view across the position", s.insert(3, s.view().substr(1, 4), e_rr) && s == StringView("abcbcdedef"));
+			Test_assert(t, "String: insert own view across the position",
+				s.insert(3, s.view().substr(1, 4), e_rr) && s == StringView("abcbcdedef")
+			);
 
 			//createCopy and format keep the old contents if they fail
 
