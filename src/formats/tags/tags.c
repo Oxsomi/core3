@@ -21,6 +21,9 @@
 //formats/tags/tags.c
 
 #include "tags_internal.h"
+#include "types/container/list_impl.h"
+
+TListImpl(TagPicture);
 
 //The genre table: 0-79 from the ID3v1 specification, 80-147 from the Winamp extension of 1998 and 148-191
 // from Winamp 5.6. ID3v1 genre bytes and ID3v2 "(NN)" references both index it; 255 means unset and every
@@ -61,62 +64,35 @@ void Tags_clear(Tags *tags, const Allocator *alloc) {
 	if(!tags)
 		return;
 
-	Buffer *ledger = (Buffer*) tags->allocations.ptrNonConst;
-
-	for(U64 i = 0; i < tags->allocationCount; ++i)
-		alloc->free(alloc->ptr, ledger[i]);
-
-	if(tags->allocations.ptr)
-		alloc->free(alloc->ptr, tags->allocations);
-
-	if(tags->pictureStorage.ptr)
-		alloc->free(alloc->ptr, tags->pictureStorage);
-
+	ListBuffer_freeUnderlying(&tags->allocations, alloc);
+	ListTagPicture_free(&tags->pictures, alloc);
 	*tags = (Tags) { 0 };
 }
 
 Bool Tags_isEmpty(const Tags *tags) {
 	return !tags->title && !tags->artist && !tags->albumArtist && !tags->album && !tags->genre &&
 		!tags->composer && !tags->comment && !tags->year && !tags->trackNumber && !tags->trackTotal &&
-		!tags->discNumber && !tags->discTotal && !tags->pictureCount;
+		!tags->discNumber && !tags->discTotal && !tags->pictures.length;
 }
 
 Bool Tags_recordAlloc(Tags *tags, const Allocator *alloc, U64 length, Buffer *out, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Buffer entry = Buffer_createNull();
 
-	if(tags->allocationCount == tags->allocationsCapacity) {
-
-		const U64 newCapacity = tags->allocationsCapacity ? tags->allocationsCapacity * 2 : 16;
-
-		Buffer grown = Buffer_createNull();
-
-		gotoIfError3(clean, alloc->alloc(alloc->ptr, newCapacity * sizeof(Buffer), &grown, e_rr));
-
-		Buffer old = tags->allocations;
-
-		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->allocationCount * sizeof(Buffer)))) {
-			alloc->free(alloc->ptr, grown);
-			retError(clean, Error_invalidOperation(0, "Tags_recordAlloc()::ledger copy failed"));
-		}
-
-		tags->allocations = grown;
-		tags->allocationsCapacity = newCapacity;
-
-		if(old.ptr)
-			alloc->free(alloc->ptr, old);
-	}
-
-	Buffer *entry = &((Buffer*) tags->allocations.ptrNonConst)[tags->allocationCount];
-
-	gotoIfError3(clean, alloc->alloc(alloc->ptr, length, entry, e_rr));
-
-	++tags->allocationCount;
+	gotoIfError3(clean, alloc->alloc(alloc->ptr, length, &entry, e_rr));
+	gotoIfError3(clean, ListBuffer_pushBack(&tags->allocations, entry, alloc, e_rr));
 
 	if(out)
-		*out = *entry;
+		*out = entry;
 
 clean:
+
+	//An entry the ledger could not take has no owner
+
+	if(!s_uccess && entry.ptr)
+		alloc->free(alloc->ptr, entry);
+
 	return s_uccess;
 }
 
@@ -137,45 +113,12 @@ C8 *Tags_dupTracked(Tags *tags, const U8 *bytes, U64 length, const Allocator *al
 
 TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr) {
 
-	Bool s_uccess = true;
+	//Readers skip pictures past the cap, so the length never exceeds it here.
 
-	//Readers skip pictures past the cap, so the count never exceeds it here.
-
-	if(tags->pictureCount == tags->pictureCapacity) {
-
-		const U64 oldCapacity = tags->pictureCapacity;
-		const U64 newCapacity = oldCapacity ? oldCapacity * 2 : 4;
-
-		Buffer grown = Buffer_createNull();
-
-		gotoIfError3(clean, alloc->alloc(alloc->ptr, newCapacity * sizeof(TagPicture), &grown, e_rr));
-
-		Buffer old = tags->pictureStorage;
-
-		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->pictureCount * sizeof(TagPicture)))) {
-			alloc->free(alloc->ptr, grown);
-			retError(clean, Error_invalidOperation(0, "Tags_addPicture()::array copy failed"));
-		}
-
-		tags->pictureStorage = grown;
-		tags->pictures = (TagPicture*) grown.ptrNonConst;
-		tags->pictureCapacity = newCapacity;
-
-		//Only the slots this grow adds are zeroed; the earlier ones were zeroed when they arrived.
-
-		for(U64 i = oldCapacity; i < newCapacity; ++i)
-			tags->pictures[i] = (TagPicture) { 0 };
-
-		if(old.ptr)
-			alloc->free(alloc->ptr, old);
-	}
-
-clean:
-
-	if(!s_uccess)
+	if(!ListTagPicture_pushBack(&tags->pictures, (TagPicture) { 0 }, alloc, e_rr))
 		return NULL;
 
-	return &tags->pictures[tags->pictureCount++];
+	return &tags->pictures.ptrNonConst[tags->pictures.length - 1];
 }
 
 Bool Tags_read(

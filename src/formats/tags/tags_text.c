@@ -96,25 +96,6 @@ clean:
 	return s_uccess;
 }
 
-//Whether bytes[0, length) is text by one rule. The strict Buffer_readAsUTF8 does the
-// validating (control characters, surrogates, overlongs and truncated sequences included); this loop
-// only walks the codepoints. A NUL byte refuses: it is a control character here, and in the ID3
-// encodings a NUL ends the field instead of appearing inside it.
-
-Bool Tags_textIsValidUtf8(const U8 *bytes, U64 length) {
-
-	const Buffer buf = Buffer_createRefConst(bytes, length);
-	UnicodeCodePointInfo codepoint = { 0 };
-
-	for(U64 i = 0; i < length; ) {
-		if(!Buffer_readAsUTF8(buf, i, &codepoint, NULL))
-			return false;
-		i += codepoint.chars;
-	}
-
-	return true;
-}
-
 C8 *Tags_decodeText(
 	Tags *tags,
 	U8 encoding,
@@ -169,13 +150,13 @@ C8 *Tags_decodeText(
 		const C8 *nulHit = memchr(bytes, 0, length);
 		const U64 textLength = nulHit ? (U64) (nulHit - (const C8 *) bytes) : length;
 
-		if(!Tags_textIsValidUtf8(bytes, textLength)) {
+		if(!Buffer_isUTF8(Buffer_createRefConst(bytes, textLength), 1)) {
 			*invalidOut = true;
 			goto clean;
 		}
 
-		while(j < length && bytes[j])
-			out[j] = bytes[j], ++j;
+		Buffer_memcpy(buf, Buffer_createRefConst(bytes, textLength));
+		j = textLength;
 	}
 
 	else {
@@ -208,7 +189,7 @@ clean:
 
 	if(buf.ptr && *invalidOut) {
 		alloc->free(alloc->ptr, buf);
-		--tags->allocationCount;
+		ListBuffer_popBack(&tags->allocations, NULL, NULL);
 	}
 
 	return (s_uccess && !*invalidOut) ? (C8*) buf.ptr : NULL;

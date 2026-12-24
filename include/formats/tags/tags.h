@@ -23,6 +23,7 @@
 #pragma once
 #include "types/base/types.h"
 #include "types/base/buffer_base.h"
+#include "types/container/list_basic_types.h"
 #include "formats/decode/decode_format.h"
 
 #ifdef __cplusplus
@@ -83,24 +84,21 @@ typedef struct TagPicture {
 	Buffer data;               //The encoded image bytes, allocated with the reader's allocator
 } TagPicture;
 
+TList(TagPicture);
+
 //The tag fields a music library runs on. Every string is UTF-8 and NUL-terminated, NULL when unset.
 //Numbers are 0 when unset; "12/14" splits into number 12 and total 14, a bare "12" leaves the total 0.
 //Within one read the first frame or comment entry for a field wins, and an empty value counts: fieldsSet
 // records which fields were set, so a later duplicate frame never decodes over it.
-//The two Buffers and the counts below are the readers' bookkeeping: allocations holds every allocation the
-// readers made (as the exact Buffers alloc returned) and pictureStorage holds the pictures array, so
-// Tags_clear can hand each allocation back with its own length. Nothing outside the readers touches them.
+//allocations is the readers' bookkeeping: every string and image they made, as the exact Buffers alloc
+// returned, so Tags_clear can hand each one back with its own length. Nothing outside the readers touches it.
 typedef struct Tags {
 	const C8 *title, *artist, *albumArtist, *album, *genre, *composer, *comment;
 	U16 year;
 	U16 trackNumber, trackTotal, discNumber, discTotal;
 	U64 fieldsSet;             //Readers only: which fields above an earlier frame or entry set
-	TagPicture *pictures;        //Alias into pictureStorage
-	U64 pictureCount;
-	Buffer pictureStorage;
-	U64 pictureCapacity;        //Slots in pictureStorage
-	Buffer allocations;        //A list of Buffers, the ledger
-	U64 allocationCount, allocationsCapacity;    //Entries in the ledger
+	ListTagPicture pictures;
+	ListBuffer allocations;    //The ledger
 } Tags;
 
 //STREAMINFO, the first FLAC block. Returned by Tags_readFlac so callers (the FLAC decoder included) do not

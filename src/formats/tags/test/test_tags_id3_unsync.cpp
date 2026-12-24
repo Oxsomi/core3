@@ -78,7 +78,7 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 
 	if(readMp3Bytes(t, "v24 footer", file, paddedRegion(10 + body + 10), &tags, false)) {
 		Test_assert(t, "v24 footer title", textEq(tags.title, "With Footer"));
-		Test_assert(t, "v24 footer no junk", tags.album == NULL && tags.pictureCount == 0);
+		Test_assert(t, "v24 footer no junk", tags.album == NULL && tags.pictures.length == 0);
 		Tags_clear(&tags, t->alloc);
 	}
 

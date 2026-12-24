@@ -119,7 +119,7 @@ static Bool setCommentField(
 	//A value that is not valid UTF-8 is refused like a bad ID3 frame: the entry is skipped and the
 	// rest of the block still reads. A NUL inside the value refuses too.
 
-	if(!Tags_textIsValidUtf8(value, valueLength))
+	if(!Buffer_isUTF8(Buffer_createRefConst(value, valueLength), 1))
 		return true;
 
 	const C8 **field = NULL;
@@ -282,7 +282,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	//Pictures past the cap are skipped and the block walk goes on; the first TAGS_MAX_PICTURES are
 	// kept, so a 65th picture never fails the read.
 
-	if(tags->pictureCount >= TAGS_MAX_PICTURES)
+	if(tags->pictures.length >= TAGS_MAX_PICTURES)
 		return true;
 
 	if(length < 4)
@@ -312,7 +312,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	//The MIME goes through the same text rule as every other string: invalid UTF-8, a NUL or a
 	// control character refuses, so a bad MIME skips the picture.
 
-	if(mimeLength && !Tags_textIsValidUtf8(body + mimeStart, mimeLength))
+	if(mimeLength && !Buffer_isUTF8(Buffer_createRefConst(body + mimeStart, mimeLength), 1))
 		return true;
 
 	pos += mimeLength;
@@ -330,7 +330,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	//A description that is not valid UTF-8 refuses the picture: the block is skipped, not stored with
 	// a hole in it.
 
-	if(descLength && !Tags_textIsValidUtf8(body + pos, descLength))
+	if(descLength && !Buffer_isUTF8(Buffer_createRefConst(body + pos, descLength), 1))
 		return true;
 
 	const U64 descStart = pos;
@@ -383,7 +383,7 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 
 		if(!Tags_recordAlloc(tags, alloc, dataLength, &picture->data, e_rr)) {
 			picture->data = Buffer_createNull();
-			--tags->pictureCount;
+			ListTagPicture_popBack(&tags->pictures, NULL, NULL);
 			return false;
 		}
 

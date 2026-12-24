@@ -266,7 +266,7 @@ static Bool handlePictureFrame(
 	//Pictures past the cap are skipped and the walk goes on; the first TAGS_MAX_PICTURES are kept,
 	// so a 65th picture never fails the read.
 
-	if(tags->pictureCount >= TAGS_MAX_PICTURES)
+	if(tags->pictures.length >= TAGS_MAX_PICTURES)
 		return true;
 
 	const U8 encoding = data[0];
@@ -289,7 +289,7 @@ static Bool handlePictureFrame(
 	//The MIME goes through the same text rule as every other string: Latin-1 bytes at or above 0x80
 	// are invalid UTF-8, and a NUL or control refuses, so a bad MIME skips the picture.
 
-	if(!Tags_textIsValidUtf8(data + 1, mimeEnd - 1))
+	if(!Buffer_isUTF8(Buffer_createRefConst(data + 1, mimeEnd - 1), 1))
 		return true;
 
 	//A "-->" MIME is a reference to an external file, not embedded art.
@@ -338,7 +338,7 @@ static Bool handlePictureFrame(
 
 	if(!Tags_recordAlloc(tags, alloc, imageLength, &picture->data, e_rr)) {
 		picture->data = Buffer_createNull();
-		--tags->pictureCount;
+		ListTagPicture_popBack(&tags->pictures, NULL, NULL);
 		return false;
 	}
 

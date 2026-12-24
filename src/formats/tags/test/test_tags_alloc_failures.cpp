@@ -58,7 +58,7 @@ static void failEveryAllocation(Test *t, const U8 *file, U64 length, Bool isFlac
 		}
 
 		read = failing.calls < failAt;    //A success with a failed allocation would be a swallowed failure
-		Test_assert(t, "six pictures", tags.pictureCount == 6);
+		Test_assert(t, "six pictures", tags.pictures.length == 6);
 		Tags_clear(&tags, &failing.alloc);
 	}
 

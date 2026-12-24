@@ -59,24 +59,24 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 	if(readMp3Bytes(t, "apic and comm", file, paddedRegion(10 + body), &tags, false)) {
 
-		Test_assert(t, "two pictures", tags.pictureCount == 2);
+		Test_assert(t, "two pictures", tags.pictures.length == 2);
 
-		if(tags.pictureCount == 2) {
+		if(tags.pictures.length == 2) {
 
-			Test_assert(t, "picture 0 type", tags.pictures[0].type == ETagPictureType_CoverFront);
-			Test_assert(t, "picture 0 mime", textEq(tags.pictures[0].mime, "image/jpeg"));
-			Test_assert(t, "picture 0 desc", textEq(tags.pictures[0].description, "front"));
-			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures[0].data) == 4);
+			Test_assert(t, "picture 0 type", tags.pictures.ptr[0].type == ETagPictureType_CoverFront);
+			Test_assert(t, "picture 0 mime", textEq(tags.pictures.ptr[0].mime, "image/jpeg"));
+			Test_assert(t, "picture 0 desc", textEq(tags.pictures.ptr[0].description, "front"));
+			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures.ptr[0].data) == 4);
 
-			if(Buffer_length(tags.pictures[0].data) == 4) {
-				const U8 *img = (const U8*) tags.pictures[0].data.ptr;
+			if(Buffer_length(tags.pictures.ptr[0].data) == 4) {
+				const U8 *img = (const U8*) tags.pictures.ptr[0].data.ptr;
 				Test_assert(t, "picture 0 bytes", img[0] == 1 && img[1] == 2 && img[2] == 3 && img[3] == 4);
 			}
 
-			Test_assert(t, "picture 1 type", tags.pictures[1].type == ETagPictureType_CoverBack);
-			Test_assert(t, "picture 1 empty desc", textEq(tags.pictures[1].description, ""));
+			Test_assert(t, "picture 1 type", tags.pictures.ptr[1].type == ETagPictureType_CoverBack);
+			Test_assert(t, "picture 1 empty desc", textEq(tags.pictures.ptr[1].description, ""));
 			Test_assert(t, "picture 1 no dimensions",
-				tags.pictures[1].width == 0 && tags.pictures[1].height == 0
+				tags.pictures.ptr[1].width == 0 && tags.pictures.ptr[1].height == 0
 			);
 		}
 
@@ -99,8 +99,8 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 	if(readMp3Bytes(t, "apic type past table", file, paddedRegion(10 + body), &tags, false)) {
 
-		Test_assert(t, "odd type clamped", tags.pictureCount == 1 &&
-			tags.pictures[0].type == ETagPictureType_Other
+		Test_assert(t, "odd type clamped", tags.pictures.length == 1 &&
+			tags.pictures.ptr[0].type == ETagPictureType_Other
 		);
 
 		Tags_clear(&tags, t->alloc);
@@ -118,7 +118,7 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "bad mime skipped", file, paddedRegion(10 + body), &tags, false)) {
-		Test_assert(t, "bad mime skipped", tags.pictureCount == 0);
+		Test_assert(t, "bad mime skipped", tags.pictures.length == 0);
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -139,24 +139,24 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 	if(readMp3Bytes(t, "cap at 64", capFile, 10 + capBody, &capTags, false)) {
 
-		Test_assert(t, "64 pictures", capTags.pictureCount == 64);
+		Test_assert(t, "64 pictures", capTags.pictures.length == 64);
 
 		//Content of the first, a middle and the last slot: type, size and the image byte written to
 		// that frame. The grow only zeroes the slots it adds, so a wiped earlier slot fails these.
 
-		Test_assert(t, "cap picture 0 content", capTags.pictures[0].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[0].data) == 1 &&
-			((const U8*) capTags.pictures[0].data.ptr)[0] == 1
+		Test_assert(t, "cap picture 0 content", capTags.pictures.ptr[0].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[0].data) == 1 &&
+			((const U8*) capTags.pictures.ptr[0].data.ptr)[0] == 1
 		);
 
-		Test_assert(t, "cap picture 4 content", capTags.pictures[4].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[4].data) == 1 &&
-			((const U8*) capTags.pictures[4].data.ptr)[0] == 5
+		Test_assert(t, "cap picture 4 content", capTags.pictures.ptr[4].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[4].data) == 1 &&
+			((const U8*) capTags.pictures.ptr[4].data.ptr)[0] == 5
 		);
 
-		Test_assert(t, "cap picture 63 content", capTags.pictures[63].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[63].data) == 1 &&
-			((const U8*) capTags.pictures[63].data.ptr)[0] == 64
+		Test_assert(t, "cap picture 63 content", capTags.pictures.ptr[63].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[63].data) == 1 &&
+			((const U8*) capTags.pictures.ptr[63].data.ptr)[0] == 64
 		);
 
 		Tags_clear(&capTags, t->alloc);
@@ -170,7 +170,7 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 	Tags capMore = {};
 
 	if(readMp3Bytes(t, "65th picture skipped", capFile, 10 + capBody, &capMore, false)) {
-		Test_assert(t, "cap holds at 64", capMore.pictureCount == 64);
+		Test_assert(t, "cap holds at 64", capMore.pictures.length == 64);
 		Tags_clear(&capMore, t->alloc);
 	}
 }

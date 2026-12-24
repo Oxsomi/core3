@@ -81,7 +81,7 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 		Test_assert(t, "year", tags.year == 1997);
 		Test_assert(t, "track", tags.trackNumber == 12 && tags.trackTotal == 14);
 		Test_assert(t, "disc of", tags.discNumber == 2 && tags.discTotal == 3);
-		Test_assert(t, "no pictures", tags.pictureCount == 0);
+		Test_assert(t, "no pictures", tags.pictures.length == 0);
 		Test_assert(t, "not empty", !Tags_isEmpty(&tags));
 
 		Tags_clear(&tags, t->alloc);

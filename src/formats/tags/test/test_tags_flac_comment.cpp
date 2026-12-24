@@ -153,7 +153,7 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 		Test_assert(t, "date year", tags.year == 1999);
 		Test_assert(t, "track", tags.trackNumber == 5 && tags.trackTotal == 11);
 		Test_assert(t, "disc of", tags.discNumber == 1 && tags.discTotal == 2);
-		Test_assert(t, "no pictures", tags.pictureCount == 0);
+		Test_assert(t, "no pictures", tags.pictures.length == 0);
 		Test_assert(t, "not empty", !Tags_isEmpty(&tags));
 
 		Tags_clear(&tags, t->alloc);
@@ -462,28 +462,28 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 
 	if(readFlacBytes(t, "pictures read", file, pos, &tags, NULL, false)) {
 
-		Test_assert(t, "two pictures", tags.pictureCount == 2);    //The "-->" reference is skipped
+		Test_assert(t, "two pictures", tags.pictures.length == 2);    //The "-->" reference is skipped
 
-		if(tags.pictureCount == 2) {
+		if(tags.pictures.length == 2) {
 
-			Test_assert(t, "picture 0 type", tags.pictures[0].type == ETagPictureType_Media);
-			Test_assert(t, "picture 0 mime", textEq(tags.pictures[0].mime, "image/png"));
-			Test_assert(t, "picture 0 desc", textEq(tags.pictures[0].description, "cover"));
+			Test_assert(t, "picture 0 type", tags.pictures.ptr[0].type == ETagPictureType_Media);
+			Test_assert(t, "picture 0 mime", textEq(tags.pictures.ptr[0].mime, "image/png"));
+			Test_assert(t, "picture 0 desc", textEq(tags.pictures.ptr[0].description, "cover"));
 			Test_assert(t, "picture 0 geometry",
-				tags.pictures[0].width == 100 && tags.pictures[0].height == 200 &&
-				tags.pictures[0].colorDepth == 8 && tags.pictures[0].colorsUsed == 0
+				tags.pictures.ptr[0].width == 100 && tags.pictures.ptr[0].height == 200 &&
+				tags.pictures.ptr[0].colorDepth == 8 && tags.pictures.ptr[0].colorsUsed == 0
 			);
 
-			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures[0].data) == 4);
+			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures.ptr[0].data) == 4);
 
-			if(Buffer_length(tags.pictures[0].data) == 4) {
-				const U8 *img = (const U8 *) tags.pictures[0].data.ptr;
+			if(Buffer_length(tags.pictures.ptr[0].data) == 4) {
+				const U8 *img = (const U8 *) tags.pictures.ptr[0].data.ptr;
 				Test_assert(t, "picture 0 bytes", img[0] == 0x89 && img[1] == 'P' && img[2] == 'N' && img[3] == 'G');
 			}
 
-			Test_assert(t, "picture 1 type", tags.pictures[1].type == ETagPictureType_CoverFront);
-			Test_assert(t, "picture 1 empty desc", textEq(tags.pictures[1].description, ""));
-			Test_assert(t, "picture 1 size", Buffer_length(tags.pictures[1].data) == 2);
+			Test_assert(t, "picture 1 type", tags.pictures.ptr[1].type == ETagPictureType_CoverFront);
+			Test_assert(t, "picture 1 empty desc", textEq(tags.pictures.ptr[1].description, ""));
+			Test_assert(t, "picture 1 size", Buffer_length(tags.pictures.ptr[1].data) == 2);
 		}
 
 		Tags_clear(&tags, t->alloc);
@@ -522,11 +522,11 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 
 	if(readFlacBytes(t, "empty picture", badFile, pos, &tags, NULL, false)) {
 
-		Test_assert(t, "empty picture kept", tags.pictureCount == 1);
+		Test_assert(t, "empty picture kept", tags.pictures.length == 1);
 
-		if(tags.pictureCount == 1) {
-			Test_assert(t, "empty picture no data", Buffer_length(tags.pictures[0].data) == 0);
-			Test_assert(t, "empty picture mime", textEq(tags.pictures[0].mime, "image/png"));
+		if(tags.pictures.length == 1) {
+			Test_assert(t, "empty picture no data", Buffer_length(tags.pictures.ptr[0].data) == 0);
+			Test_assert(t, "empty picture mime", textEq(tags.pictures.ptr[0].mime, "image/png"));
 		}
 
 		Tags_clear(&tags, t->alloc);
@@ -547,7 +547,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 	bpos += writeBlock(badDescFile + bpos, true, 6, picBad, pb);
 
 	if(readFlacBytes(t, "bad description picture skipped", badDescFile, bpos, &tags, NULL, false)) {
-		Test_assert(t, "bad description skipped", tags.pictureCount == 0);
+		Test_assert(t, "bad description skipped", tags.pictures.length == 0);
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -566,7 +566,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 	mpos += writeBlock(badMimeFile + mpos, true, 6, picBadMime, pm);
 
 	if(readFlacBytes(t, "bad mime picture skipped", badMimeFile, mpos, &tags, NULL, false)) {
-		Test_assert(t, "bad mime skipped", tags.pictureCount == 0);
+		Test_assert(t, "bad mime skipped", tags.pictures.length == 0);
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -591,24 +591,24 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 
 	if(readFlacBytes(t, "65th picture skipped", capFlac, cpos, &capTags, NULL, false)) {
 
-		Test_assert(t, "cap at 64 pictures", capTags.pictureCount == 64);
+		Test_assert(t, "cap at 64 pictures", capTags.pictures.length == 64);
 
 		//Content of the first, a middle and the last slot: type, size and the image byte written to
 		// that block. The grow only zeroes the slots it adds, so a wiped earlier slot fails these.
 
-		Test_assert(t, "cap picture 0 content", capTags.pictures[0].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[0].data) == 1 &&
-			((const U8 *) capTags.pictures[0].data.ptr)[0] == 1
+		Test_assert(t, "cap picture 0 content", capTags.pictures.ptr[0].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[0].data) == 1 &&
+			((const U8 *) capTags.pictures.ptr[0].data.ptr)[0] == 1
 		);
 
-		Test_assert(t, "cap picture 4 content", capTags.pictures[4].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[4].data) == 1 &&
-			((const U8 *) capTags.pictures[4].data.ptr)[0] == 5
+		Test_assert(t, "cap picture 4 content", capTags.pictures.ptr[4].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[4].data) == 1 &&
+			((const U8 *) capTags.pictures.ptr[4].data.ptr)[0] == 5
 		);
 
-		Test_assert(t, "cap picture 63 content", capTags.pictures[63].type == ETagPictureType_CoverFront &&
-			Buffer_length(capTags.pictures[63].data) == 1 &&
-			((const U8 *) capTags.pictures[63].data.ptr)[0] == 64
+		Test_assert(t, "cap picture 63 content", capTags.pictures.ptr[63].type == ETagPictureType_CoverFront &&
+			Buffer_length(capTags.pictures.ptr[63].data) == 1 &&
+			((const U8 *) capTags.pictures.ptr[63].data.ptr)[0] == 64
 		);
 
 		Tags_clear(&capTags, t->alloc);

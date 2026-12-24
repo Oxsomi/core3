@@ -66,10 +66,6 @@ enum TagField {
 //A NUL-terminated copy of bytes recorded in the ledger. NULL on failure.
 C8 *Tags_dupTracked(Tags *tags, const U8 *bytes, U64 length, const Allocator *alloc, Error *e_rr);
 
-//Whether bytes[0, length) is text by one rule: valid UTF-8 without control characters;
-// a NUL byte refuses too.
-Bool Tags_textIsValidUtf8(const U8 *bytes, U64 length);
-
 //Decodes an ID3 text field to a NUL-terminated UTF-8 string recorded in the ledger; a multi-value field
 // yields its first value. A refused text sets *invalidOut with e_rr clear; only an allocation failure sets e_rr.
 C8 *Tags_decodeText(
@@ -133,5 +129,5 @@ Bool Id3v1_read(StreamRef *stream, U64 off, U64 regionEnd, const Allocator *allo
 // length. out may be NULL when the caller only wants the recording (it still fails if the alloc fails).
 Bool Tags_recordAlloc(Tags *tags, const Allocator *alloc, U64 length, Buffer *out, Error *e_rr);
 
-//Grows the pictures array to hold one more entry and returns the new (zeroed) slot. NULL on failure.
+//Appends a zeroed picture and returns it. NULL on failure.
 TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr);
