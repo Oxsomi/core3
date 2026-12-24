@@ -21,34 +21,14 @@
 //platforms/test/interface/android/test_platforms_jni_android.cpp
 
 #include <assert.h>
-#include "types/base/platform_types.h"
+#include <jni.h>
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "test_platforms_jni_shared.h"
 }}
 
 using namespace oxc::c;
-
-#include <jni.h>
-
-extern "C" {
-	Bool Test_jniPhysical();
-	Bool Test_jniToggle();
-	Bool Test_jniRemap();
-	Bool Test_jniOrientation();
-	Bool Test_jniUnicode();
-	Bool Test_jniRefresh();
-
-	Bool Test_platformsJniQuery(
-		Bool (*query)(),
-		I32 lookup,
-		I32 attach,
-		Bool throws,
-		U32 *attaches,
-		U32 *detaches,
-		U32 *clears
-	);
-}
 
 extern "C" void Test_platformsJniEnv(Test *t) {
 

@@ -32,6 +32,7 @@
 #include "types/base/atomic.h"
 #include "types/base/lock.h"
 #include "types/base/mathf.h"
+#include "aplatform_internal.h"
 
 #include <android_native_app_glue.h>
 #include <android/configuration.h>
@@ -41,9 +42,6 @@ U32 Window_extSize = 0;
 //awindow_manager.c owns the display query, since that's where WindowManager_updateMonitors needs it too
 
 Bool AWindowManager_getMonitor(Monitor *monitor);
-
-Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr);
-Bool APlatform_releaseEnv(JavaVM *vm, JNIEnv *env, Bool attached);
 
 void AWindow_onUpdateSize(Window *w) {
 

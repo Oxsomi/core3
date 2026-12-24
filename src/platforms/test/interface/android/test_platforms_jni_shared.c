@@ -32,6 +32,9 @@
 	#include "types/container/string.h"
 	#include <stddef.h>
 
+	#include "test_platforms_jni_shared.h"
+	#include "../../../android/aplatform_internal.h"
+
 	typedef struct TestJni {
 		JavaVM vm;
 		JNIEnv env;
@@ -112,10 +115,6 @@
 		(void) env;
 		(void) obj;
 	}
-
-	I32 APlatform_getDeviceOrientation();
-	I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId);
-	F32 APlatform_getRefreshRate();
 
 	Bool Test_jniPhysical() { return Platform_hasPhysicalKeyboard(); }
 	Bool Test_jniToggle() { return Platform_setKeyboardVisibleForced(true, true); }

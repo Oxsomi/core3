@@ -30,6 +30,7 @@
 #include "types/base/string_mut.h"
 #include "types/base/atomic.h"
 #include "types/base/error.h"
+#include "aplatform_internal.h"
 
 #include <android/asset_manager.h>
 #include <android/keycodes.h>

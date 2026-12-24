@@ -28,6 +28,7 @@
 #include "types/container/buffer.h"
 #include "types/base/error.h"
 #include "types/base/thread.h"
+#include "aplatform_internal.h"
 
 #include <android_native_app_glue.h>
 #include <android/configuration.h>
@@ -64,8 +65,6 @@ Bool WindowManager_freeNative(WindowManager *w) {
 	return true;
 }
 
-I32 APlatform_getDeviceOrientation();
-F32 APlatform_getRefreshRate();
 void AWindow_onUpdateSize(Window *w);
 void AWindow_flushTypeChar(Window *w);
 
