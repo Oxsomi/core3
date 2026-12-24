@@ -48,6 +48,10 @@ There are two file systems behind one API:
 The library names `access`, `function` and `network` are reserved: for files the user picks outside the root, for
 file systems an application mounts itself, and for network paths.
 
+`file::foreach` takes a C++ callable of `c::Bool(const c::FileInfo &)` (a lambda that captures works); it reaches
+`File_foreach` through `FileInvoke_forward`, a C function, so the call has the type the C side expects. Plain C
+callbacks keep the `FileCallback` overload.
+
 Every call that opens a file takes a timeout: how long a failed open is retried before it fails. It defaults to 0
 everywhere, `FileHandle::open` and `FileStream::open` included, so a missing file fails at once. Pass a timeout only
 to wait out another process holding the file; `U64_MAX` retries a file that never appears forever. Between tries it
