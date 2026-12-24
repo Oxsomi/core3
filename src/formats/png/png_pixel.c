@@ -22,6 +22,7 @@
 //Adam7 pass geometry and the five scanline filters.
 
 #include "png_internal.h"
+#include "types/base/mathi.h"
 
 //RFC 2083 8.2: Adam7 pass geometry.
 static const U32 s_xStart[7] = {0, 4, 0, 2, 0, 1, 0};
@@ -67,9 +68,9 @@ void Png_passes(U32 width, U32 height, U8 interlace, PngPass *passes, U32 *passC
 static U8 png_paeth(U8 a, U8 b, U8 c) {
 
 	const I32 p = (I32) a + (I32) b - (I32) c;
-	I32 pa = p > (I32) a ? p - (I32) a : (I32) a - p;
-	I32 pb = p > (I32) b ? p - (I32) b : (I32) b - p;
-	I32 pc = p > (I32) c ? p - (I32) c : (I32) c - p;
+	const I32 pa = I32_abs(p - (I32) a);
+	const I32 pb = I32_abs(p - (I32) b);
+	const I32 pc = I32_abs(p - (I32) c);
 
 	if(pa <= pb && pa <= pc)
 		return a;

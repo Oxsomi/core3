@@ -81,7 +81,7 @@ the caller.
 
 - **Entry points** (`formats/png/png.h`): `Png_readInfo` returns dimensions, bit depth, color type,
   interlace, gamma, pHYs and the texture format the decode will produce, from the signature and IHDR
-  alone (plus gAMA/pHYs when they precede the first IDAT); it does not decode pixels. `Png_decode`
+  (plus gAMA/pHYs/tRNS when they precede the first IDAT); it does not decode pixels. `Png_decode`
   returns the whole image in one buffer in that format (`ETextureFormat_R8/RG8/RGBA8` or the 16-bit
   twins, indexed resolved through PLTE), and refuses a `pixelsOut` that already holds data: it must
   be empty or null on entry.

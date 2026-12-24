@@ -48,13 +48,13 @@ typedef struct PngInfo {
 
 } PngInfo;
 
-//Signature + IHDR only (plus gAMA/pHYs when seen before the first IDAT): for loaders that need
+//Signature + IHDR, plus gAMA/pHYs/tRNS when seen before the first IDAT: for loaders that need
 // dimensions and format before committing to a decode.
 Bool Png_readInfo(const U8 *data, U64 length, PngInfo *infoOut, Error *e_rr);
 
 //Full decode. pixelsOut receives width*height pixels in infoOut->textureFormatId. It must be empty
 // or null on entry (a live buffer would be silently leaked); on success it owns the allocation, on
-// failure it is untouched.
+// failure it is untouched. infoOut may be NULL.
 Bool Png_decode(
 	const U8 *data,
 	U64 length,

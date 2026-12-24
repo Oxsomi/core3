@@ -91,6 +91,7 @@ void Test_PngReadInfo(Test *t) {
 		PngInfo decoded{};
 		oxc::Buffer pixels(*t->alloc);
 		Error local = Error_none();
+
 		Test_assert(t, fx->name,
 			Png_readInfo(fx->data, fx->dataLen, &info, &local) &&
 			Png_decode(fx->data, fx->dataLen, t->alloc, &decoded, &pixels.handle(), &local) &&

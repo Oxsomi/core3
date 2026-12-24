@@ -123,25 +123,18 @@ Bool Png_decode(
 	if(p.idatTotal > (U64) (size_t) -1 || filteredSize > (U64) (size_t) -1 || pixelTotal > (U64) (size_t) -1)
 		retError(clean, Error_invalidParameter(0, 46, "Png_decode()::size beyond the addressable range"));
 
-	if(!alloc->alloc(alloc->ptr, (U64) p.idatTotal, &idatBuf, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Buffer_createUninitializedBytes(p.idatTotal, alloc, &idatBuf, e_rr));
 
 	gotoIfError3(clean, png_walk(data, length, &p, idatBuf.ptrNonConst, false, e_rr));
 
-	if(!alloc->alloc(alloc->ptr, filteredSize, &filteredBuf, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Buffer_createUninitializedBytes(filteredSize, alloc, &filteredBuf, e_rr));
 
 	U64 inflated = 0;
 	U64 consumed = 0;
 
-	if(!Inflate_zlibConsumed(idatBuf.ptr, p.idatTotal, filteredBuf.ptrNonConst, filteredSize, &inflated, &consumed, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Inflate_zlibConsumed(
+		idatBuf.ptr, p.idatTotal, filteredBuf.ptrNonConst, filteredSize, &inflated, &consumed, e_rr
+	));
 
 	if(inflated != filteredSize)
 		retError(clean, Error_invalidParameter(0, 49, "Png_decode()::IDAT stream size mismatch"));
@@ -151,10 +144,7 @@ Bool Png_decode(
 	if(consumed != p.idatTotal)
 		retError(clean, Error_invalidParameter(0, 48, "Png_decode()::IDAT trailing data"));
 
-	if(!alloc->alloc(alloc->ptr, pixelTotal, &pixels, e_rr)) {
-		s_uccess = false;
-		goto clean;
-	}
+	gotoIfError3(clean, Buffer_createUninitializedBytes(pixelTotal, alloc, &pixels, e_rr));
 
 	PngPass passes[7];
 	U32 passCount = 0;
@@ -209,17 +199,8 @@ Bool Png_decode(
 
 clean:
 
-	if(alloc) {
-
-		if(idatBuf.ptr)
-			alloc->free(alloc->ptr, idatBuf);
-
-		if(filteredBuf.ptr)
-			alloc->free(alloc->ptr, filteredBuf);
-
-		if(pixels.ptr)
-			alloc->free(alloc->ptr, pixels);
-	}
-
+	Buffer_free(&idatBuf, alloc);
+	Buffer_free(&filteredBuf, alloc);
+	Buffer_free(&pixels, alloc);
 	return s_uccess;
 }
