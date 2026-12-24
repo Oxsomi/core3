@@ -131,7 +131,7 @@ Roughly ordered by how often the gap bites.
   way, and the material stays hidden in the per-triangle word. What is missing is a stable sort by material
   index with the index stream permuted to match, and a first/count per material that a consumer hands
   straight to the BLAS geometry list. It belongs in the reader, since it is the same work for every consumer
-  and the cache-order pass has to run after it. The ranges have nowhere to live in the flat form today,
+  and MeshFlat_optimizeVertexCache has to run after it. The ranges have nowhere to live in the flat form today,
   so the form grows a submesh table before the sort has anywhere to put its result.
 - **The mesh readers still pay per record where they could pay per block.** The binary PLY path now decodes
   in place out of the cursor's window against a plan resolved once per element, and the sink stages records

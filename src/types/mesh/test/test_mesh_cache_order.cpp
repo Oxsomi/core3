@@ -125,9 +125,10 @@ static void CacheOrder_expectGridOrder(Test *t, U32 cacheSize, Bool words, const
 	MeshFlat mesh{};
 	CacheOrder_flat(g.positions, g.indices, words ? g.words : NULL, CacheOrder_gridVertices, CacheOrder_gridTriangles, &mesh);
 
-	Test_assert(t, name, MeshFlat_optimizeVertexCache(&mesh, cacheSize, t->alloc, &t->err) && Buffer_eq(
-		Buffer_createRefConst(g.indices, sizeof(g.indices)), Buffer_createRefConst(expect, sizeof(g.indices))
-	));
+	Test_assert(t, name,
+		MeshFlat_optimizeVertexCache(&mesh, cacheSize, t->alloc, &t->err) &&
+		CacheOrder_same(g.indices, expect, sizeof(g.indices))
+	);
 }
 
 static void Test_cacheOrder_gridRows(Test *t) {
