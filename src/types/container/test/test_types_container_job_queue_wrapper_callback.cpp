@@ -111,7 +111,7 @@ extern "C" void Test_jobQueueWrapperCallback(Test *t) {
 		U64 threadId = 0;
 		WrapperPayload payload = { .job = { .invoke = jobWrapperInvoke }, .ran = &ran, .lastThreadId = &threadId };
 
-		if (Test_assert(t, "wrapper queue: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "wrapper queue: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			Test_assert(t, "wrapper queue: push accepted", JobQueue_push(
 				&q, JobQueue_wrapperCallback, &payload, e_rr
@@ -137,7 +137,7 @@ extern "C" void Test_jobQueueWrapperCallback(Test *t) {
 			.job = { .invoke = jobWrapperInvoke }, .ran = &ran, .lastThreadId = &threadId, .fail = true
 		};
 
-		if (Test_assert(t, "wrapper fail: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "wrapper fail: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			Test_assert(t, "wrapper fail: push accepted", JobQueue_push(
 				&q, JobQueue_wrapperCallback, &payload, e_rr
@@ -163,7 +163,7 @@ extern "C" void Test_jobQueueWrapperCallback(Test *t) {
 			.job = { .invoke = jobWrapperInvoke }, .ran = &ran, .lastThreadId = &threadId, .destroyed = &destroyed
 		};
 
-		if (Test_assert(t, "wrapper destructor: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "wrapper destructor: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			//The wrapper is the callback and the payload is the data; the destructor counts the discard.
 			Test_assert(t, "wrapper destructor: push accepted", JobQueue_pushDestructor(

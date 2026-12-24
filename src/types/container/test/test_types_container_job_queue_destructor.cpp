@@ -180,6 +180,7 @@ static void jobPushEightDestructorJobs(
 }
 
 //Spawns the pusher threads and joins them; asserts both phases succeeded.
+//OXC3_TEST_JOBQUEUE_THREADS is 1 without __EMSCRIPTEN_PTHREADS__ (web), so this block is skipped there.
 
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
 static void jobRunThreadPushers(
@@ -239,7 +240,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[8];
 
-		if (Test_assert(t, "discard: queue", JobQueue_create(1, alloc, &q, e_rr)))
+		if(Test_assert(t, "discard: queue", JobQueue_create(1, alloc, &q, e_rr)))
 			jobPushEightDestructorJobs(t, &q, &tally, &ran, jobs, "discard: all pushed", e_rr);
 
 		JobQueue_free(&q);
@@ -263,7 +264,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[8];
 
-		if (Test_assert(t, "run: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "run: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 			jobPushEightDestructorJobs(t, &q, &tally, &ran, jobs, "run: all pushed", e_rr);
 			Test_assert(t, "run: queue drains", JobQueue_wait(&q, e_rr));
 			Test_assert(t, "run: every callback ran once", AtomicI64_load(&ran) == 8);
@@ -282,7 +283,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		DestructorJobData jobs[4];
 
-		if (Test_assert(t, "mixed: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "mixed: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			for(U64 i = 0; i < 4; ++i)
 				jobs[i] = DestructorJobData { .tally = &tally, .ran = &ran, .id = (U8) i };
@@ -327,7 +328,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		DestructorJobData job = { .tally = &tally, .ran = &ran };
 		Error err = Error_none();
 
-		if (Test_assert(t, "refusals: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "refusals: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			//NULL queue: refused before anything else can touch it
 			err = Error_none();
@@ -372,7 +373,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		JobQueue q = { };
 		Error err = Error_none();
 
-		if (Test_assert(t, "null data: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "null data: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			//The run path: a callback that ignores its data runs fine with NULL data
 			Test_assert(t, "null data: run push accepted", JobQueue_pushDestructor(
@@ -402,7 +403,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		GroupLeaveWork work = { .group = &group, .ran = &ran };
 
-		if (Test_assert(t, "group wait: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "group wait: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			Test_assert(t, "group wait: create", JobGroup_create(&group, &q, NULL, NULL, NULL, e_rr));
 			Test_assert(t, "group wait: enter token", JobGroup_enter(&group, 1, e_rr));
@@ -428,7 +429,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		DestructorJobData job = { .tally = &tally, .ran = &ran };
 
-		if (Test_assert(t, "group discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "group discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			Test_assert(t, "group discard: create", JobGroup_create(&group, &q, NULL, NULL, NULL, e_rr));
 			Test_assert(t, "group discard: enter token", JobGroup_enter(&group, 1, e_rr));
@@ -450,7 +451,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 ran = { 0 };
 		DestructorJobData job = { .tally = NULL, .ran = &ran };
 
-		if (Test_assert(t, "group no token: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "group no token: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			Test_assert(t, "group no token: create", JobGroup_create(&group, &q, NULL, NULL, NULL, e_rr));
 
@@ -480,7 +481,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 pushFailures = { 0 };
 		ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
 
-		if (Test_assert(t, "threaded: queue", JobQueue_create(OXC3_TEST_JOBQUEUE_THREADS, alloc, &q, e_rr))) {
+		if(Test_assert(t, "threaded: queue", JobQueue_create(OXC3_TEST_JOBQUEUE_THREADS, alloc, &q, e_rr))) {
 
 			jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
 				"threaded: pushers created", "threaded: pushers joined", e_rr
@@ -505,7 +506,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		AtomicI64 pushFailures = { 0 };
 		ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
 
-		if (Test_assert(t, "threaded discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+		if(Test_assert(t, "threaded discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
 			jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
 				"threaded discard: pushers created", "threaded discard: pushers joined", e_rr
@@ -532,7 +533,7 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 		const Allocator failAlloc = { .alloc = jobFailAlloc, .free = jobNoFree };
 		Error err = Error_none();
 
-		if (Test_assert(t, "oom: queue", JobQueue_create(1, &failAlloc, &q, e_rr))) {
+		if(Test_assert(t, "oom: queue", JobQueue_create(1, &failAlloc, &q, e_rr))) {
 
 			err = Error_none();
 			Test_assert(t, "oom: push refused", !JobQueue_pushDestructor(

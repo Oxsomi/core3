@@ -150,7 +150,7 @@ static void Test_streamCursorResizeInvalid(Test *t) {
 	const Bool noCache = !StreamCursor_resize(&cursor, 32 * KIBI, false, t->alloc, &err);
 	Test_assert(t, "Cursor without cache rejected", noCache && err.genericError == EGenericError_NullPointer);
 
-	if (!Test_assert(t, "Create stream", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
+	if(!Test_assert(t, "Create stream", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
 	//A size below the 32 KiB cache minimum is rejected with InvalidParameter
@@ -179,7 +179,7 @@ static void StreamCursorRC_shrinkPhase(Test *t, Bool writeOnly) {
 	U8 check[200];
 	Error err;
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, writeOnly, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, writeOnly, &stream, &cursor)))
 		return;
 
 	FailingStream_arm(stream, 0);
@@ -259,7 +259,7 @@ static void Test_streamCursorResizeGrow(Test *t) {
 	RefPtr *stream = NULL;
 	StreamCursor cursor = { };
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
 	FailingStream_arm(stream, 0);
@@ -297,7 +297,7 @@ static void Test_streamCursorResizeSameSize(Test *t) {
 	StreamCursor cursor = { };
 	Error err;
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
 	FailingStream_arm(stream, 0);
@@ -388,7 +388,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Buffer first = Buffer_createNull();
 
-	if (!StreamCursorRC_allocCache(t, "Alloc first cache", &first)) {
+	if(!StreamCursorRC_allocCache(t, "Alloc first cache", &first)) {
 		RefPtr_dec(&stream);
 		return;
 	}
@@ -405,7 +405,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Buffer second = Buffer_createNull();
 
-	if (!StreamCursorRC_allocCache(t, "Alloc second cache", &second)) {
+	if(!StreamCursorRC_allocCache(t, "Alloc second cache", &second)) {
 		StreamCursor_close(&cursor, t->alloc);
 		RefPtr_dec(&stream);
 		return;
@@ -450,7 +450,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 		Buffer dsCache = Buffer_createNull();
 
-		if (!StreamCursorRC_allocCache(t, "Alloc seek-disabled cache", &dsCache)) {
+		if(!StreamCursorRC_allocCache(t, "Alloc seek-disabled cache", &dsCache)) {
 			RefPtr_dec(&dsStream);
 			return;
 		}
@@ -468,7 +468,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Buffer ownCache = Buffer_createNull();
 
-	if (!StreamCursorRC_allocCache(t, "Alloc ownership cache", &ownCache)) {
+	if(!StreamCursorRC_allocCache(t, "Alloc ownership cache", &ownCache)) {
 		RefPtr_dec(&stream);
 		return;
 	}
@@ -491,7 +491,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 
 	Buffer roCache = Buffer_createNull();
 
-	if (!StreamCursorRC_allocCache(t, "Alloc readonly cache", &roCache)) {
+	if(!StreamCursorRC_allocCache(t, "Alloc readonly cache", &roCache)) {
 		RefPtr_dec(&stream);
 		return;
 	}
@@ -523,7 +523,7 @@ static void Test_streamCursorCreateWithCache(Test *t) {
 	if(roStreamCreated) {
 		Buffer rosCache = Buffer_createNull();
 
-		if (StreamCursorRC_allocCache(t, "Alloc readonly stream cache", &rosCache)) {
+		if(StreamCursorRC_allocCache(t, "Alloc readonly stream cache", &rosCache)) {
 			err = Error_none();
 			const Bool rosCreated = StreamCursor_createWithCache(roStream, &rosCache, true, &cursor, &err);
 			Test_assert(t, "Readonly stream: cursor created", rosCreated);
@@ -560,7 +560,7 @@ static void Test_streamCursorCloseAndKeepCache(Test *t) {
 	const Bool nullOutRejected = !StreamCursor_closeAndKeepCache(&cursor, t->alloc, NULL, &err);
 	Test_assert(t, "NULL output rejected", nullOutRejected && err.genericError == EGenericError_NullPointer);
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
 	FailingStream_arm(stream, 0);
@@ -644,7 +644,7 @@ static void Test_streamCursorCloseAndKeepCacheFlushFail(Test *t) {
 	StreamCursor cursor = { };
 	Error err;
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, true, &stream, &cursor)))
 		return;
 
 	if(!StreamCursorRC_writePending(t, &cursor)) {
@@ -705,7 +705,7 @@ static void Test_streamCursorResizeAllocFail(Test *t) {
 		.free = StreamCursorRC_refuseFree
 	};
 
-	if (!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, false, &stream, &cursor)))
+	if(!Test_assert(t, "Setup stream and cursor", StreamCursorRC_setup(t, &type, false, &stream, &cursor)))
 		return;
 
 	err = Error_none();
