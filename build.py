@@ -103,7 +103,7 @@ def main():
 		     "handler rather than using UBSan's own reporting runtime"
 	)
 
-	parser.add_argument("--force_deps", action="store_true", help="Ignore hash cache and rebuild all dependencies")
+	parser.add_argument("--force_deps", action="store_true", help="Ask conan about every dependency again, instead of trusting the hashes")
 
 	parser.add_argument(
 		"-mesa", type=str, default=None,

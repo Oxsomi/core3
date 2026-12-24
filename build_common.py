@@ -27,6 +27,7 @@ same code path as a normal host build.
 """
 
 import ast
+import functools
 import hashlib
 import json
 import os
@@ -41,7 +42,12 @@ import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 
-HASH_CACHE_FILE = os.path.join(ROOT, ".dep_hashes.json")
+# Which dependencies are in the conan cache already, so an unchanged one isn't even asked about.
+# It sits beside that cache rather than in the checkout, since it has to outlive a clean checkout and go with the cache.
+# One per checkout, because two of them can have different recipes.
+
+CONAN_HOME = os.environ.get("CONAN_HOME") or os.path.join(os.path.expanduser("~"), ".conan2")
+HASH_CACHE_FILE = os.path.join(CONAN_HOME, f"oxc3_deps_{hashlib.sha256(ROOT.encode()).hexdigest()[:12]}.json")
 
 ALL_MODES = [ "Release", "Debug", "RelWithDebInfo", "MinSizeRel" ]
 
@@ -663,10 +669,27 @@ def hostToolOptionArgs():
 
 SHARED_RECIPES = ( "packages/sanitizers", )
 
+@functools.lru_cache(None)
+def profileCompilerVersion(profilePath):
+	"""The version a host profile will detect, which its text doesn't name but every package id depends on.
+
+	Empty for the profile of a cross build, whose compiler isn't one of the host's.
+	"""
+
+	parts    = os.path.basename(profilePath).split("_")
+	compiler = parts[1] if len(parts) > 1 else ""
+	exe      = PROFILE_COMPILER_EXE.get(( hostSystem(), compiler ))
+
+	try:
+		return detectedCompilerVersion(exe, compiler) or "" if exe else ""
+	except subprocess.TimeoutExpired:
+		return ""
+
 def hashPackage(packagePath, profilePath, mode):
 
 	h = hashlib.sha256()
 	h.update(mode.encode())
+	h.update(profileCompilerVersion(profilePath).encode())
 
 	if os.path.isfile(profilePath):
 		with open(profilePath, "rb") as f:
@@ -727,6 +750,9 @@ def loadHashCache():
 	return {}
 
 def saveHashCache(cache):
+
+	os.makedirs(CONAN_HOME, exist_ok=True)
+
 	with open(HASH_CACHE_FILE, "w") as f:
 		json.dump(cache, f, indent=2)
 

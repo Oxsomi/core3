@@ -443,11 +443,11 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   and comes back clean. A clean ASan run next to an MSVC-Release crash is evidence FOR this bug, not against
   it. Fixed in the fork @044649868 (dxc/2026.08.23). Third instance of this class after 5fed79f4 and the
   DxcCreateInstance2 custom-IMalloc attempt.
-- **Wiping conan packages leaves .dep_hashes.json lying, and the error names the wrong culprit.**
+- **Wiping conan packages leaves the dependency hashes lying, and the error names the wrong culprit.**
   build_common's conanCreateIfChanged skips a package whose hash is unchanged, so after a manual cache clean
   you get `ERROR: Package 'X/version' not resolved` together with `-- Skipping packages/X, unchanged` in the
-  same log. Delete that package's entries from .dep_hashes.json (or the whole file after a full clean) rather
-  than reaching for --force_deps, which rebuilds everything including DXC.
+  same log. Delete that package's entries from oxc3_deps_*.json in the conan home (or the whole file after a full
+  clean). --force_deps deletes the file for you: conan is then asked about every package, and builds what is missing.
 - **oiSH extension bits are append-only and Count-sized tables live in sh_binaries.c**: adding a bit means
   bumping ESHExtension_Count and BOTH the names and defines tables, in bit order; a merge that lands two
   new bits needs them renumbered sequentially (this collided once already: SubgroupQuad and DynamicSamplers

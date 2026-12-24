@@ -467,6 +467,7 @@ jobs:
         run: |
           conan remote remove ci >/dev/null 2>&1 || true
           conan remove "*" --confirm
+          rm -f "$(conan config home)"/oxc3_deps_*.json
 
       # The remote is set again by every job, because a runner that keeps its Conan home keeps its remotes too.
 
