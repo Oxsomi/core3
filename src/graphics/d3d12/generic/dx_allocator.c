@@ -456,6 +456,7 @@ Bool DX_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 	block = (DeviceMemoryBlock) {
 		.isActive = true,
+		.isVideoMemory = inVideoMemory,
 		.priority = (U8) priority,
 		.typeExt = (U32) heapAlignment | isRenderTarget,           //The heap's own alignment (64 KiB or 4 MiB), render targets
 		//Don't share GPU mem and CPU mem or heap sharing if no support

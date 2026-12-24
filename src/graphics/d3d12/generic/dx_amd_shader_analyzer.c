@@ -856,11 +856,15 @@ Bool DxAmdShaderAnalyzer_getExecutables(
 	}
 
 	//The ISA buffer is queried for its size first, then filled; the per stage pointers point into it.
+	//The size query needs the disassembly struct too: the driver crashes on NULL there.
 
 	U64 isaSize = 0;
-	gotoIfError3(clean, dxCheck(sa->lpVtbl->GetShaderIsaCode(sa, handle, NULL, &isaSize, NULL), e_rr));
-
 	AmdExtD3DPipelineDisassembly disassembly = (AmdExtD3DPipelineDisassembly) { 0 };
+	gotoIfError3(clean, dxCheck(sa->lpVtbl->GetShaderIsaCode(sa, handle, NULL, &isaSize, &disassembly), e_rr));
+
+	//Nothing the size query left in there points into a buffer that exists
+
+	disassembly = (AmdExtD3DPipelineDisassembly) { 0 };
 
 	if (isaSize) {
 

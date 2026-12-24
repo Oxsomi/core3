@@ -289,11 +289,13 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 			!!(buf->usage & EDeviceBufferUsage_ASExt), hostMemory, hostRead
 		);
 
+		block.isVideoMemory = DxGraphicsDevice_heapInVideoMemory(device, &heap);
+
 		const Bool forbidden = DxGraphicsDevice_forbidsOverBudget(device);
 
 		if(forbidden) {
 			gotoIfError3(clean, DxGraphicsDevice_checkBudget(
-				device, DxGraphicsDevice_heapInVideoMemory(device, &heap), allocInfo.SizeInBytes, e_rr
+				device, block.isVideoMemory, allocInfo.SizeInBytes, e_rr
 			));
 
 			heap.Flags |= D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT;
@@ -319,9 +321,12 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 
 		gotoIfError3(clean, AllocationBuffer_create(&allocCreate, true, e_rr));
 
+		//A dedicated block holds one allocation at offset 0, so it asks for no alignment inside: with tight alignment a
+		// small buffer's size can be below its alignment, which a block of that size would refuse
+
 		const AllocationBufferAllocate allocBuffer = (AllocationBufferAllocate) {
 			.allocationBuffer = allocBuf,
-			.alignment = allocInfo.Alignment,
+			.alignment = 1,
 			.isNonLinearResource = false,
 			.alloc = alloc
 		};
