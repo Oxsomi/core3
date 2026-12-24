@@ -60,8 +60,15 @@ Bool TrueType_advance(const TrueType *font, U16 gid, U32 *advance, Error *e_rr);
 Bool TrueType_leftSideBearing(const TrueType *font, U16 gid, I32 *lsb, Error *e_rr);
 
 //Bounding box in font units, from the glyph header (authoritative for composites too).
-Bool TrueType_glyphBounds(const TrueType *font, U16 gid, I32 *xMin, I32 *yMin, I32 *xMax, I32 *yMax,
-	Error *e_rr);
+Bool TrueType_glyphBounds(
+	const TrueType *font,
+	U16 gid,
+	I32 *xMin,
+	I32 *yMin,
+	I32 *xMax,
+	I32 *yMax,
+	Error *e_rr
+);
 
 //Decodes the glyph outline into `path` in font units, y up, each contour closed. TrueType
 // quadratic outlines map straight onto RasterPath quadratics: off-curve points are control points,

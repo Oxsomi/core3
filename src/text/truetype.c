@@ -361,8 +361,11 @@ static U16 Tt_glyphIdFormat4(const TrueType *font, U32 codepoint) {
 		if(endCodesAt + (U64) mid * 2 + 2 > total)
 			return 0;
 
-		TrueTypeCursor probe = { .ptr = (const U8 *) font->sfnt.ptr + endCodesAt + (U64) mid * 2,
-			.remaining = total - endCodesAt - (U64) mid * 2, .ok = true };
+		TrueTypeCursor probe = {
+			.ptr = (const U8 *) font->sfnt.ptr + endCodesAt + (U64) mid * 2,
+			.remaining = total - endCodesAt - (U64) mid * 2,
+			.ok = true
+		};
 
 		if(Tt_u16(&probe) < (U16) codepoint)
 			lo = mid + 1;
@@ -381,8 +384,11 @@ static U16 Tt_glyphIdFormat4(const TrueType *font, U32 codepoint) {
 		return 0;
 	}
 
-	TrueTypeCursor segc = { .ptr = (const U8 *) font->sfnt.ptr + endCodesAt + (U64) seg * 2,
-		.remaining = total - endCodesAt - (U64) seg * 2, .ok = true };
+	TrueTypeCursor segc = {
+		.ptr = (const U8 *) font->sfnt.ptr + endCodesAt + (U64) seg * 2,
+		.remaining = total - endCodesAt - (U64) seg * 2,
+		.ok = true
+	};
 
 	const U16 endCode = Tt_u16(&segc);
 	segc.ptr = (const U8 *) font->sfnt.ptr + startCodesAt + (U64) seg * 2;
@@ -878,8 +884,15 @@ clean:
 	return s_uccess;
 }
 
-static Bool Tt_outlineGlyph(const TrueType *font, RasterPath *path, const TrueTypeTransform *t,
-	U16 gid, U32 depth, U64 *components, Error *e_rr);
+static Bool Tt_outlineGlyph(
+	const TrueType *font,
+	RasterPath *path,
+	const TrueTypeTransform *t,
+	U16 gid,
+	U32 depth,
+	U64 *components,
+	Error *e_rr
+);
 
 static Bool Tt_outlineComposite(
 	RasterPath *path,
@@ -1106,8 +1119,11 @@ I32 TrueType_kerning(const TrueType *font, U16 left, U16 right) {
 
 				const U32 mid = lo + (hi - lo) / 2;
 
-				TrueTypeCursor probe = { .ptr = (const U8 *) font->sfnt.ptr + pairsAt + (U64) mid * 6,
-					.remaining = 6, .ok = true };
+				TrueTypeCursor probe = {
+					.ptr = (const U8 *) font->sfnt.ptr + pairsAt + (U64) mid * 6,
+					.remaining = 6,
+					.ok = true
+				};
 
 				const U16 probeLeft = Tt_u16(&probe);
 				const U16 probeRight = Tt_u16(&probe);

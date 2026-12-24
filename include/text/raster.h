@@ -83,13 +83,28 @@ void RasterPath_close(RasterPath *path);
 //The buffer is width * height bytes and is fully written. Coordinates must stay within
 // RASTER_COORD_LIMIT pixels and width/height at most RASTER_COORD_LIMIT; anything bigger reports
 // an error rather than wrapping.
-Bool Raster_render(const RasterPath *path, U32 width, U32 height, U8 *coverage,
-	const Allocator *alloc, Error *e_rr);
+Bool Raster_render(
+	const RasterPath *path,
+	U32 width,
+	U32 height,
+	U8 *coverage,
+	const Allocator *alloc,
+	Error *e_rr
+);
 
 //Steps the quadratic from (x0, y0) through control (cx, cy) to (x1, y1) with the same exact DDA
 // Raster_render uses and appends the resulting line segments to `out` (endpoint inclusive).
-Bool Raster_flattenQuad(I32 x0, I32 y0, I32 cx, I32 cy, I32 x1, I32 y1, ListRasterSegment *out,
-	const Allocator *alloc, Error *e_rr);
+Bool Raster_flattenQuad(
+	I32 x0,
+	I32 y0,
+	I32 cx,
+	I32 cy,
+	I32 x1,
+	I32 y1,
+	ListRasterSegment *out,
+	const Allocator *alloc,
+	Error *e_rr
+);
 
 #ifdef __cplusplus
 	}

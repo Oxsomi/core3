@@ -107,16 +107,29 @@ namespace oxc {
 
 		//Rasterizes into R8 coverage (width * height bytes, row 0 at the top).
 
-		[[nodiscard]] inline c::Bool render(const Path &path, c::U32 width, c::U32 height, c::U8 *coverage,
-			const c::Allocator *alloc, c::Error *e_rr
+		[[nodiscard]] inline c::Bool render(
+			const Path &path,
+			c::U32 width,
+			c::U32 height,
+			c::U8 *coverage,
+			const c::Allocator *alloc,
+			c::Error *e_rr
 		) noexcept {
 			return c::Raster_render(&path.raw(), width, height, coverage, alloc, e_rr);
 		}
 
 		//Steps a quadratic to line segments with the exact DDA.
 
-		[[nodiscard]] inline c::Bool flattenQuad(c::I32 x0, c::I32 y0, c::I32 cx, c::I32 cy, c::I32 x1,
-			c::I32 y1, c::ListRasterSegment *out, const c::Allocator *alloc, c::Error *e_rr
+		[[nodiscard]] inline c::Bool flattenQuad(
+			c::I32 x0,
+			c::I32 y0,
+			c::I32 cx,
+			c::I32 cy,
+			c::I32 x1,
+			c::I32 y1,
+			c::ListRasterSegment *out,
+			const c::Allocator *alloc,
+			c::Error *e_rr
 		) noexcept {
 			return c::Raster_flattenQuad(x0, y0, cx, cy, x1, y1, out, alloc, e_rr);
 		}

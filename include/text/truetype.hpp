@@ -91,8 +91,13 @@ namespace oxc {
 				return c::TrueType_leftSideBearing(&_f, gid, lsb, e_rr);
 			}
 
-			[[nodiscard]] c::Bool glyphBounds(c::U16 gid, c::I32 *xMin, c::I32 *yMin, c::I32 *xMax,
-				c::I32 *yMax, c::Error *e_rr
+			[[nodiscard]] c::Bool glyphBounds(
+				c::U16 gid,
+				c::I32 *xMin,
+				c::I32 *yMin,
+				c::I32 *xMax,
+				c::I32 *yMax,
+				c::Error *e_rr
 			) const noexcept {
 				return c::TrueType_glyphBounds(&_f, gid, xMin, yMin, xMax, yMax, e_rr);
 			}
