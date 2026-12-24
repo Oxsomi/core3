@@ -793,7 +793,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		caps.flags.dataTypes |=
 			EGraphicsDataTypes_I64 | EGraphicsDataTypes_BCn | EGraphicsDataTypes_MSAA2x | EGraphicsDataTypes_MSAA8x |
-			EGraphicsDataTypes_D32S8;
+			EGraphicsDataTypes_D32S8 |
+			EGraphicsDataTypes_LinearFilter16Norm | EGraphicsDataTypes_LinearFilter32f;        //Required by feature level 11_0
 
 		if(vendorId != EGraphicsVendorId_AMD)            //AMD creates D24X8 and S8X24 internally, don't want to report D24S8.
 			caps.flags.dataTypes |= EGraphicsDataTypes_D24S8;
@@ -1381,6 +1382,17 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			format.Support1 & D3D12_FORMAT_SUPPORT1_RENDER_TARGET
 		)
 			caps.flags.dataTypes |= EGraphicsDataTypes_RGB32u;
+
+		//Reading RGB9E5 is required, so only the write half is probed: as render target and as UAV, like Vulkan.
+
+		format.Format = DXGI_FORMAT_R9G9B9E5_SHAREDEXP;
+		mask1 = D3D12_FORMAT_SUPPORT1_RENDER_TARGET | D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW;
+
+		if (
+			SUCCEEDED(device->lpVtbl->CheckFeatureSupport(device, D3D12_FEATURE_FORMAT_SUPPORT, &format, sizeof(format))) &&
+			(format.Support1 & mask1) == mask1 && (format.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE)
+		)
+			caps.flags.dataTypes |= EGraphicsDataTypes_WriteRGB9E5;
 
 		//8x MSAA is optional for RGBA32f and RGB32f
 

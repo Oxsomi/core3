@@ -72,6 +72,7 @@
 //  test_graphics_pci.cpp        - 69 (pure, headless)
 //  Wait frame                   - 70 (its D3D12 helper is swapped in by CMake: the real one on a statically linked
 //                                 D3D12 backend, a stub elsewhere)
+//  test_graphics_report.cpp     - no test: prints the device report CI makes its matrix from
 //
 //Numbering follows the order the modules were added, not the order they run in.
 //
@@ -1102,6 +1103,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		//A device that matches but fails to create is already a failed deviceCreate assert, so it counts as tested.
 
 		++report->tested;
+		Test_graphicsReportDevice(t, api, &infos.ptr[i]);
 		Test_graphicsDeviceSingle(t, instRef, &infos.ptr[i]);
 	}
 
